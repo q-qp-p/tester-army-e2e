@@ -1,0 +1,601 @@
+---
+title: Desktop
+description: "Referência da API de @e2e-dev/desktop, a engine protótipo para apps nativos do macOS, com as opções, a fixture desktop e o comportamento de entrada, teclas e janelas."
+---
+
+`@e2e-dev/desktop` é a engine para apps nativos do macOS. Ela lê e controla o
+app pela árvore de acessibilidade e fornece a fixture `desktop`. `agent`,
+`app`, `screen` e `expect` funcionam como em qualquer lugar; esta página cobre
+o que é específico de um alvo desktop.
+
+<Note>
+  A engine desktop é um protótipo e roda somente no macOS 13 ou posterior. Uma
+  configuração com um alvo desktop carrega mesmo assim no Windows e no Linux, e
+  os outros alvos dela rodam nesses sistemas quando você os escolhe com `--target`. Uma
+  execução que inclui o alvo desktop é interrompida com
+  `UNSUPPORTED_CAPABILITY` antes de qualquer teste começar.
+</Note>
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { desktop } from '@e2e-dev/desktop';
+
+export default {
+  targets: [{ name: 'mac', engine: desktop(), app: { appPath: 'build/MyApp.app' } }],
+} satisfies E2EConfig;
+```
+
+Importe `test` do pacote para ter `desktop` tipado:
+
+```ts title="tests/settings.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/desktop';
+
+test('opens settings in its own window', async ({ app, desktop, screen }) => {
+  await app.open();
+  const settings = await desktop.waitForWindow(() =>
+    screen.getByRole('button', 'Settings…').tap(),
+  );
+  await expect(screen.getByRole('checkbox', 'Launch at login')).toBeVisible();
+  await settings.close();
+});
+```
+
+## Referência
+
+### Opções
+
+`desktop(options)` define como a engine controla o app. O próprio app é o
+`app` do alvo; veja [O app em teste](#the-app-under-test).
+
+```ts
+desktop({ physicalInput: true, maxDepth: 32 });
+```
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
+| [`physicalInput`](#physicalinput) | `boolean` | `false` |
+| [`settle`](#settle) | `number \| false` | `150` |
+| [`maxDepth`](#maxdepth) | `number` | `24` |
+
+Todo valor opcional também aceita `undefined`, então um valor de `process.env`
+não definido não precisa de spread condicional. Converta antes um valor
+definido: uma string no lugar de um booleano ou de um número é
+`INVALID_CONFIG`.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_CONFIG` | As opções não são um objeto, ou nomeiam uma opção que `desktop()` não recebe. |
+| `INVALID_CONFIG` | `snapshot` não é `'full'` nem `'interactive'`. |
+| `INVALID_CONFIG` | `physicalInput` não é booleano. |
+| `INVALID_CONFIG` | `settle` não é um número inteiro não negativo de milissegundos nem `false`. |
+| `INVALID_CONFIG` | `maxDepth` não é um número inteiro de 1 a 50. |
+
+#### `snapshot`
+
+```ts
+readonly snapshot?: 'full' | 'interactive' | undefined;
+```
+
+```ts
+desktop({ snapshot: 'interactive' }); // default: 'full'
+```
+
+O que uma observação captura. `'full'` inclui texto estático, então os
+julgamentos conseguem ler rótulos. `'interactive'` mantém só os controles e os
+nós que os contêm. Os localizadores leem a janela inteira de qualquer forma.
+
+#### `physicalInput`
+
+```ts
+readonly physicalInput?: boolean | undefined;
+```
+
+```ts
+desktop({ physicalInput: true }); // default: false
+```
+
+Permite que a engine envie entrada real de ponteiro e de teclado quando a API
+de acessibilidade não consegue realizar uma ação. [Entrada](#input) lista o que
+cada modo envia e o que recusa.
+
+#### `settle`
+
+```ts
+readonly settle?: number | false | undefined;
+```
+
+```ts
+desktop({ settle: 300 }); // default: 150
+```
+
+Quanto tempo a engine espera, em milissegundos, depois de uma ação do agente
+antes que o agente observe de novo. `false` pula a espera. Os passos do
+próprio teste nunca esperam: `expect` faz polling do resultado deles.
+
+#### `maxDepth`
+
+```ts
+readonly maxDepth?: number | undefined;
+```
+
+```ts
+desktop({ maxDepth: 40 }); // default: 24
+```
+
+Quantos níveis da árvore de acessibilidade uma leitura percorre. Aumente o
+valor para um app mais aninhado.
+[Ler uma janela](#reading-a-window) traz os outros limites de uma leitura.
+
+#### O app em teste
+
+O app é o `app` do alvo, documentado na seção
+[O app em teste](/reference/config).
+
+```ts title="e2e.config.ts"
+export default {
+  targets: [
+    {
+      name: 'mac',
+      engine: desktop(),
+      app: { appPath: 'build/MyApp.app', launchArguments: { AppleLanguages: ['fr'] } },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+- [`app.appPath`](/reference/config#apppath) nomeia um bundle `.app` compilado,
+  relativo à raiz do projeto.
+  [`app.bundleId`](/reference/config#bundleid) nomeia um app instalado pelo
+  bundle id ou pelo nome, como `com.apple.calculator`.
+- Com os dois, o build de `appPath` é iniciado, e o bundle id desse build
+  precisa ser `bundleId`.
+- [`app.launchArguments`](/reference/config#launcharguments) vão para toda
+  inicialização. Uma entrada de objeto vira `-name value`, como no iOS, então
+  `{ AppleLanguages: ['fr'] }` abre o app em francês.
+- Toda inicialização também recebe `-ApplePersistenceIgnoreState YES`
+  primeiro, então não volta nenhuma janela nem documento que o app salvou no
+  último encerramento.
+- `app.open()` encerra a cópia que a engine iniciou antes e depois inicia o
+  app do zero. O app fica em segundo plano, a menos que a execução seja
+  `--headed` ou que [`physicalInput`](#physicalinput) esteja ativado.
+- Uma cópia que você mesmo abriu fica como está, e a engine nunca a lê nem a
+  controla. Um app que roda uma cópia por vez entrega a inicialização a uma
+  cópia que já está rodando, então `app.open()` falha e nomeia essa cópia:
+  encerre-a primeiro.
+- Todo teste termina com o app encerrado.
+- `app.clearState()` e `app.back()` ainda não são suportados.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_CONFIG` | Ao carregar a configuração: um `app.url`; nenhum `app.bundleId` e nenhum `app.appPath`; um `app.appPath` que não termina em `.app`; ou `app.permissions`. |
+| `UNSUPPORTED_CAPABILITY` | A execução inclui este alvo em qualquer sistema operacional que não seja o macOS. Falha antes de qualquer teste começar. |
+| `ENGINE_FAILURE` | Quando o worker inicia: o app que inicia o e2e não tem a permissão de Acessibilidade, o driver nativo não pôde ser carregado, ou o bundle de `appPath` não é um que a engine consiga iniciar, como um cujo bundle id não é `bundleId`. |
+| `ENGINE_FAILURE` | `app.open()`: nenhum app tem o `bundleId` do alvo nem está no `appPath` do alvo, o app se encerrou logo depois de ser iniciado, o app não listou nenhuma janela em 10 s, a tela do Mac está bloqueada, ou a janela do app não pode ser lida pela acessibilidade. |
+
+#### Ambiente
+
+O app iniciado recebe só um ambiente mínimo, então seus segredos, chaves de
+modelo e tokens de CI nunca vazam para ele: `HOME`, `USER`, `LOGNAME`, `SHELL`,
+`PATH`, `TMPDIR`, `LANG`, `LC_*` e `__CF_USER_TEXT_ENCODING` do ambiente da
+execução, além de `E2E_DESKTOP_LAUNCH`, que a engine define.
+
+Os apps do próprio macOS, os apps da Mac App Store e os builds assinados com a
+flag `restrict` também recebem `-E2EDesktopLaunch=<token>` como último
+argumento de inicialização.
+
+#### Configuração e `e2e doctor`
+
+- O npm instala o driver para o seu Mac junto com a engine, como
+  `@e2e-dev/desktop-darwin-arm64` ou `@e2e-dev/desktop-darwin-x64`. Você não
+  precisa de Rust nem de Xcode.
+- O app que inicia o e2e (o seu terminal, a sua IDE ou o seu agente de CI)
+  precisa de duas permissões em **Ajustes do Sistema > Privacidade e
+  Segurança**: **Acessibilidade**, para ler e controlar o app, e **Gravação de
+  Tela**, para capturas de tela.
+
+`npx e2e doctor` informa estas verificações para um alvo desktop:
+
+| Verificação | Falha ou avisa quando |
+| --- | --- |
+| `platform` | Falha em qualquer sistema operacional que não seja o macOS. |
+| `desktop-driver` | Falha quando o driver nativo não pode ser carregado. |
+| `accessibility` | Falha sem a permissão de Acessibilidade. |
+| `screen-recording` | Avisa sem a permissão de Gravação de Tela. |
+| `app-path` | Falha quando `app.appPath` não existe ou não é um bundle que a engine consiga iniciar. |
+
+#### Capabilities
+
+| Membro do contrato | Em um alvo desktop |
+| --- | --- |
+| `observe` | A árvore de acessibilidade da janela ativa, com sheets e menus de contexto ou pop-up abertos. Veja [Ler uma janela](#reading-a-window). |
+| `perform` | `tap`, `secondaryTap`, `fill`, `clear`, `check`, `uncheck`, `focus`, `scrollIntoView`, `selectOption`, `swipe` e `press`. Com [`physicalInput`](#physicalinput), também `doubleTap` e `hover`. `blur`, `longPress`, `dragTo`, `setInputFiles` e `modifiers` em toques não são declarados. |
+| `performAt` | Só com `physicalInput`: `tap`, `doubleTap`, `secondaryTap` e `hover` em um ponto. |
+| `keyboard` | `type` e `press` no que estiver em foco. Veja [Teclas](#keys). |
+| `locate` | Toda consulta de `screen`, exceto `getByPlaceholder`. |
+| `validateApp` | Veja [O app em teste](#the-app-under-test). |
+| `session` | Só `restart`. Sem `open`: `app.open()` é atendido com `restart`, uma nova inicialização. |
+| `artifacts` | Capturas de tela, com campos de senha pintados de preto. Sem vídeo: `video: 'on'` é recusado quando os testes são coletados. |
+| `state` | Não declarado. Uma sessão de `test.setup` é recusada quando os testes são coletados, já que a engine não salva estado. |
+| Workers | Um worker por alvo desktop. |
+
+### A fixture desktop
+
+`desktop` é o que um teste pede ao próprio desktop, não a um controle na
+tela.
+
+```ts
+test('quits and reopens', async ({ app, desktop, screen }) => {
+  await app.open();
+  await desktop.closeApp();
+  await app.open();
+  await expect(screen.getByRole('button', 'Sign in')).toBeVisible();
+});
+```
+
+| Membro | Retorna |
+| --- | --- |
+| [`platform`](#platform) | `'macos'` |
+| [`windows`](#windows) | `Promise<readonly DesktopWindow[]>` |
+| [`waitForWindow`](#waitforwindow) | `Promise<DesktopWindow>` |
+| [`window`](#window) | `Promise<DesktopWindow>` |
+| [`keyboard`](#keyboard) | `{ press, type }` |
+| [`closeApp`](#closeapp) | `Promise<void>` |
+
+Todo membro assíncrono é um passo registrado chamado `desktop.<method>`,
+limitado por [`actionTimeout`](/reference/config#actiontimeout).
+`waitForWindow` e `window` recebem uma opção `timeout`, em milissegundos, que
+substitui esse limite. Os tipos que as entradas usam estão em
+[Tipos](#types).
+
+| Lança | Quando |
+| --- | --- |
+| `ACTION_FAILED` | O orçamento do membro se esgotou. |
+| `ENGINE_FAILURE` | O driver nativo falhou. Sem a permissão de Acessibilidade, a mensagem diz qual permissão conceder. |
+
+#### `platform`
+
+```ts
+readonly platform: DesktopPlatform;
+```
+
+```ts
+expect(desktop.platform).toBe('macos');
+```
+
+#### `windows`
+
+```ts
+windows(): Promise<readonly DesktopWindow[]>;
+```
+
+```ts
+const windows = await desktop.windows();
+```
+
+- Lista as janelas da cópia do app que a engine iniciou, e nenhuma enquanto
+  esse app não está rodando.
+- A mesma janela é o mesmo objeto enquanto continuar aberta.
+- [Janelas](#windows-and-the-active-window) lista o que uma janela pode fazer.
+
+#### `waitForWindow`
+
+```ts
+waitForWindow(trigger: () => Promise<void>, options?: { readonly timeout?: number }): Promise<DesktopWindow>;
+```
+
+```ts
+const settings = await desktop.waitForWindow(() =>
+  screen.getByRole('button', 'Settings…').tap(),
+);
+```
+
+- Pega a primeira janela que não estava aberta antes de o gatilho rodar. Um
+  diálogo que o macOS coloca sobre o app não conta.
+- A janela continua ativa, seja qual for a janela em foco, até fechar.
+- A espera inclui o tempo do próprio gatilho. Um gatilho que lança um erro
+  falha com esse mesmo erro.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | `trigger` não é uma função. |
+| `ACTION_FAILED` | Nenhuma janela abriu a tempo. A mensagem é `no window opened within <n>ms; the trigger resolved after <m>ms`. |
+
+#### `window`
+
+```ts
+window(which: WindowMatcher, options?: { readonly timeout?: number }): Promise<DesktopWindow>;
+```
+
+```ts
+const main = await desktop.window({ title: 'My App' });
+await main.activate();
+```
+
+- `title` aceita uma string exata ou um `RegExp`. A primeira janela aberta que
+  corresponder é a escolhida.
+- A janela não se torna ativa: chame `activate()`.
+- Use-o para uma janela que o app abre sozinho.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | `which.title` não é uma string nem um `RegExp`. |
+| `ACTION_FAILED` | Nenhuma janela correspondeu a tempo. A mensagem nomeia o título e lista os títulos das janelas abertas. |
+
+#### `keyboard`
+
+```ts
+readonly keyboard: {
+  press(key: string): Promise<void>;
+  type(text: string): Promise<void>;
+};
+```
+
+```ts
+await desktop.keyboard.press('ControlOrMeta+2');
+await desktop.keyboard.type('hello');
+```
+
+- O `press` de um localizador precisa de um controle que receba o foco do
+  teclado. Para um app sem nenhum, como a Calculadora, use
+  `desktop.keyboard.press()`.
+- `type` acrescenta ao que o campo em foco contém; não limpa o campo antes.
+- [Teclas](#keys) lista as teclas que `press` aceita e onde uma tecla chega.
+
+| Lança | Quando |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | `press`: a tecla não está na gramática de teclas, não corresponde a nenhuma tecla no macOS (`Insert`, `+` ou um caractere como `!` ou `é`), ou é um atalho que a engine recusa. |
+| `APP_NOT_OPEN` | `press`: o app não está rodando. Abra o app com `app.open()`. |
+| `ACTION_FAILED` | `press` sem `physicalInput`: a janela ativa não é a key window do app. Nada foi enviado. |
+| `INVALID_ARGUMENT` | `type`: `text` não é uma string. |
+| `ACTION_FAILED` | `type`: nenhum campo tem o foco do teclado, o controle em foco não aceita texto, ou o texto contém um caractere NUL. Nada foi enviado. |
+
+#### `closeApp`
+
+```ts
+closeApp(): Promise<void>;
+```
+
+```ts
+await desktop.closeApp();
+await app.open(); // launches it again
+```
+
+Encerra o app. Use-o onde um teste pressionaria Encerrar: a engine recusa
+`ControlOrMeta+q`.
+
+#### Janelas e a janela ativa
+
+`screen`, `expect` e o agente agem sobre uma única janela ativa:
+
+1. A janela que um teste tornou ativa, com `waitForWindow` ou `activate()`,
+   até ela fechar ou o app ser encerrado.
+2. Caso contrário, a janela em foco do app, então um diálogo que recebe o foco
+   é lido sem um passo próprio. Uma janela com uma sheet aberta conta como em
+   foco.
+3. Caso contrário, a janela principal do app.
+4. Caso contrário, a primeira janela visível.
+
+```ts
+const main = await desktop.window({ title: 'My App' });
+await main.activate();
+expect(await main.isActive()).toBe(true);
+```
+
+| Método | Retorna |
+| --- | --- |
+| `title()` | `Promise<string>` |
+| `isActive()` | `Promise<boolean>` |
+| `isClosed()` | `Promise<boolean>` |
+| `activate()` | `Promise<void>` |
+| `close()` | `Promise<void>` |
+
+- Cada método é um passo registrado chamado `window.<method>`, limitado por
+  `actionTimeout`.
+- `close()` pressiona o botão de fechar da janela, então falha em uma janela
+  que continua aberta para perguntar sobre alterações não salvas. Fechar uma
+  janela que já fechou não faz nada.
+- Quando a janela ativa fecha, `screen` volta a ler a janela em foco.
+- O diálogo da Siri que o macOS 27 pode colocar sobre um app só é lido quando
+  um teste o torna ativo.
+- Janelas em outro Espaço do macOS continuam legíveis.
+- [`DesktopWindow`](#types) traz a declaração.
+
+| Lança | Quando |
+| --- | --- |
+| `ACTION_FAILED` | `title` ou `activate` em uma janela que já fechou. |
+| `ACTION_FAILED` | `close` em uma janela sem botão de fechar, ou que continua aberta. O botão da janela foi pressionado. |
+
+## Entrada
+
+Sem [`physicalInput`](#physicalinput), o app roda em segundo plano e seu mouse
+e seu teclado ficam livres. Apps que não abrem uma janela em segundo plano,
+como apps baseados em documentos, precisam de `--headed` ou
+`physicalInput: true`.
+
+- Um `tap`, `doubleTap`, `secondaryTap`, `check`, `uncheck`, `fill`, `clear`
+  ou `selectOption` em um controle desabilitado espera, dentro do tempo limite
+  da ação, que o app habilite o controle, e depois falha com `ACTION_FAILED`.
+  Nada foi enviado.
+- Uma caixa que já mostra o estado pedido por `check` ou `uncheck` fica como
+  está.
+- Um toque, um toque secundário, `check` ou `uncheck` em um nó oculto primeiro
+  rola o nó até a área visível, ou é recusado. Uma falha depois dessa rolagem
+  falha com `ACTION_FAILED` como uma ação que pode ter tido efeito, e a ação
+  nunca é tentada novamente.
+- `scrollTo(edge)` falha com `UNSUPPORTED_CAPABILITY`. Use
+  `scrollUntilVisible` em vez disso.
+
+### Entrada física
+
+`doubleTap`, `hover` e toques por coordenadas exigem
+`desktop({ physicalInput: true })`, que traz o app para a frente e usa o
+ponteiro real. Teclas e digitação passam então a usar o teclado real.
+
+- Um clique é recusado quando outra janela, do app ou de qualquer outro, ou um
+  controle dentro do elemento (o botão ou o campo de texto de uma linha) está
+  sob o ponteiro, antes ou depois do movimento.
+- Um toque em um ponto, ou um hover, é recusado quando outra janela está por
+  cima ali.
+- Depois que o primeiro clique de um clique duplo é enviado, o segundo vem
+  logo em seguida, seja o que for que o primeiro abriu.
+- Dois alvos desktop rodam ao mesmo tempo. Com `physicalInput: true`, eles
+  dividiriam o ponteiro e o teclado, então defina `workers: 1`.
+
+### Teclas
+
+`press` e a digitação enviam teclas só para o controle em foco na key window do
+app. Sem `physicalInput`, uma janela tornada ativa com `activate()` que não é a
+key window não recebe nenhuma.
+
+- `press` suporta teclas nomeadas, letras, dígitos e
+  ``, . / ; ' [ ] \ - = ` ``. `Insert` não tem tecla em um teclado de Mac.
+  Qualquer outro caractere, como `!` ou `é`, é rejeitado.
+- A engine recusa atalhos que encerram o app, fazem logout, forçam o
+  encerramento ou bloqueiam a sessão: `ControlOrMeta+q`,
+  `ControlOrMeta+Alt+Escape` e `ControlOrMeta+Shift+Backspace`, com ou sem
+  outros modificadores. Encerre o app com
+  [`desktop.closeApp()`](#closeapp).
+- A letra de um atalho é a do layout de teclado do Mac, então
+  `ControlOrMeta+a` também é Selecionar Tudo no AZERTY. Um atalho com um
+  dígito ou uma pontuação precisa de um layout que o digite sem Shift: no
+  AZERTY, `ControlOrMeta+2` falha como não suportado.
+- Sem `physicalInput`, um atalho `ControlOrMeta` chega só à barra de menus do
+  app. O atalho de um item de menu funciona, mas um atalho que o controle em
+  foco ou a key window trata (Copiar, Colar, Selecionar Tudo, o
+  `.keyboardShortcut` de um botão SwiftUI) não faz nada, e `press` é
+  bem-sucedido mesmo assim. Use `physicalInput: true` para esses casos.
+
+### Seleção
+
+`selectOption` encontra a opção pelo rótulo, não pelo índice.
+
+- O rótulo de uma linha de tabela é todo o texto que a linha mostra, célula
+  por célula, assim como o nome acessível da linha. Um rótulo que duas linhas
+  mostram é recusado.
+- Em um botão pop-up, a seleção verifica se o botão mostra a opção escolhida.
+- Uma opção desabilitada espera, dentro do tempo limite da ação, que o app
+  habilite a opção, e depois falha com `ACTION_FAILED` nomeando a opção, e o
+  menu fecha.
+- Entre duas opções com o mesmo título, a seleção escolhe uma habilitada no menu.
+  Um pop-up que já mostra o título fica como está.
+- Escolher uma opção inexistente em um botão pop-up fecha o menu de novo. Se o
+  menu continuar aberto, o erro diz isso.
+- Para um combo box editável, use `fill()` em vez disso. Um combo box que não
+  aceita valor digitado é recusado, então toque nele e depois na opção.
+
+## Ler uma janela
+
+Uma leitura é um snapshot da janela ativa. Sheets e menus de contexto ou pop-up
+abertos são incluídos, então `getByRole('menuitem', 'Copy')` encontra os itens
+de um menu. Os botões da janela (Fechar, Minimizar, Zoom) ficam de fora.
+
+- Só um app sem janelas abertas é lido como vazio. Uma janela que não pode ser
+  lida nunca é lida como vazia, então `not.toBeVisible()` não pode passar
+  nessa janela.
+- Uma leitura desce [`maxDepth`](#maxdepth) níveis e aceita no máximo 8.000
+  elementos.
+- Se a tela estiver bloqueada, se a árvore da janela for mais profunda que
+  `maxDepth` ou se a janela tiver mais de 8.000 elementos, os localizadores
+  continuam tentando até o tempo limite em vez de retornar falsos negativos, e
+  capturas de tela dessa janela são recusadas.
+- A barra de menus do app ainda não é legível. Acione um item de menu com um
+  atalho de teclado (`press`).
+- Janelas de navegador, apps Electron e web views não são suportados. Use
+  [`@e2e-dev/web`](/reference/web) para apps web e
+  [`@e2e-dev/electron`](/reference/electron) para apps Electron.
+
+### Papéis e nomes
+
+Os papéis usam os nomes que a web usa: `textbox`, `checkbox`, `combobox`,
+`button`. Um papel sem nome ARIA mantém o nome que o driver dá.
+
+| Elemento do macOS | Papel |
+| --- | --- |
+| Texto estático | `text`, que não é um papel de `getByRole`: encontre-o com `getByText` |
+| Campo de texto | `textbox` |
+| Botão de opção | `radio` |
+| Controle de expansão, botão de menu | `button` |
+| Sheet, popover | `dialog` |
+| Outline | `tree` |
+| Stepper (incrementor) | `spinbutton` |
+| Coluna de tabela | `columnheader` |
+| Área web | `document` |
+
+- O nome de um controle é o que a acessibilidade do macOS atribui a ele: o
+  título ou o rótulo de acessibilidade.
+- O título de um botão é o nome e o texto do botão, então
+  `getByText('Sign in')` encontra o botão e também qualquer texto estático com
+  as mesmas palavras. `getByRole('button', 'Sign in')` encontra só o botão.
+- `getByPlaceholder` não é suportado: a engine nomeia um campo sem rótulo pelo
+  placeholder do campo, então encontre esse campo com
+  `getByRole('textbox', 'Username')` ou `getByLabel('Username')`.
+- `getByTestId` encontra o `AXIdentifier` do controle
+  (`accessibilityIdentifier` no AppKit, `.accessibilityIdentifier` no
+  SwiftUI).
+- `getByText` e `getByTestId` encontram o nó que carrega o texto ou o
+  identificador, então `getByText('Item 40')` encontra o rótulo de uma linha,
+  não a linha.
+
+### Visibilidade
+
+Janelas minimizadas e linhas roladas para fora da lista são lidas como
+ocultas, então `getByRole` as ignora. `getByText` e `getByTestId` correspondem
+mesmo assim a nós ocultos.
+
+### Não suportado
+
+`getByPlaceholder`, `toBeInViewport`, `toBeEmpty`, `blur`, `longPress`,
+`dragTo`, `setInputFiles`, `modifiers` em toques e `selectOption({ index })`
+falham com uma mensagem que diz isso.
+
+## Segurança e limpeza
+
+- Campos de senha nunca expõem o valor e aparecem pintados de preto nas
+  capturas de tela.
+- Se uma captura de tela não consegue cobrir um campo de senha, ou se a janela
+  é mais profunda que `maxDepth` ou maior do que uma leitura aceita, a captura
+  falha com `POLICY_DENIED` em vez de ser salva.
+- O estado temporário é limpo quando a execução termina. Se um app ou um
+  worker for encerrado à força no meio da execução, a próxima execução desktop
+  limpa automaticamente o processo do app que sobrou.
+
+## Tipos
+
+`DesktopEngine`, `DesktopOptions`, `DesktopPlatform`, `Desktop`,
+`DesktopFixtures`, `DesktopWindow` e `WindowMatcher` são exportados de
+`@e2e-dev/desktop`. As exportações de runtime são `desktop`, que também é a
+exportação padrão, e `test`, `describe`, `beforeEach`, `afterEach`,
+`beforeAll` e `afterAll`, tipados com a fixture `desktop`.
+
+`@e2e-dev/desktop/engine` exporta `desktop` e os tipos sem `test`, para um
+programa que controla um app desktop com [`@e2e-dev/core`](/reference/core).
+Sem o `e2e` instalado, `desktop()` carrega mesmo assim, e `test` da entrada
+principal lança `RUNNER_NOT_INSTALLED` quando usado.
+
+Cada membro de `DesktopOptions` é declarado na própria entrada em
+[Opções](#options), e cada membro de `Desktop`, na própria entrada da
+[fixture](#the-desktop-fixture).
+
+```ts
+export type DesktopPlatform = 'macos';
+
+export interface DesktopWindow {
+  title(): Promise<string>;
+  isActive(): Promise<boolean>;
+  isClosed(): Promise<boolean>;
+  activate(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface WindowMatcher {
+  readonly title: string | RegExp;
+}
+```
+
+## Relacionados
+
+O guia [Desktop](/desktop) cobre a configuração, como apontar para o seu app e
+como escrever um teste. Os métodos portáveis de ciclo de vida ficam em
+[`app`](/reference/app).

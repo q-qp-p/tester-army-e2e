@@ -355,6 +355,15 @@ translation moves or goes with it in the same change.
 | sandbox | sandbox (keep in English, o sandbox) |
 | tunnel | túnel |
 | daemon | daemon (keep in English, o daemon) |
+| user-data directory (Electron) | diretório de dados do usuário |
+| local file boundary | fronteira de arquivos locais |
+| menu accelerator | acelerador de menu |
+| guest page (`<webview>`) | página convidada |
+| window chrome (Close, Minimize, Zoom) | os botões da janela (Fechar, Minimizar, Zoom) |
+| key grammar (`press`) | gramática de teclas |
+| quit (the app on its own; the engine quits it) | se encerrar (o app se encerrou); encerrar (a engine encerra o app) |
+| contract member (a capability table) | membro do contrato |
+| enabled, disabled (a control) | habilitado, desabilitado (`ativo` is for the active window) |
 | crashed, died (a worker or run) | que caiu, cair |
 | killed (the runner) | encerrado à força |
 | idle timeout | tempo limite de inatividade |

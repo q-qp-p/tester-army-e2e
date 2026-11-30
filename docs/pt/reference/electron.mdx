@@ -1,0 +1,797 @@
+---
+title: Electron
+description: "Referência da API de @e2e-dev/electron, a engine para apps Electron, com suas opções, seus argumentos de inicialização e seu ambiente, e a fixture electron e suas janelas."
+---
+
+`@e2e-dev/electron` é a engine para apps Electron. Ela inicia o app, lê a
+árvore de acessibilidade de cada janela e controla o app com entrada
+confiável. Ela fornece a fixture `electron`.
+`agent`, `app`, `screen` e `expect` funcionam como em qualquer outro lugar;
+esta página trata do que é específico de um alvo Electron.
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { electron } from '@e2e-dev/electron';
+
+export default {
+  targets: [{ name: 'electron', engine: electron(), app: { appPath: '.' } }],
+} satisfies E2EConfig;
+```
+
+Importe `test` do pacote para ter `electron` tipado:
+
+```ts title="tests/settings.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/electron';
+
+test('opens settings in its own window', async ({ app, electron, screen }) => {
+  await app.open();
+  const settings = await electron.waitForWindow(() =>
+    screen.getByRole('button', 'Open settings').tap(),
+  );
+  await expect(screen.getByRole('heading', 'Settings')).toBeVisible();
+  await settings.close();
+});
+```
+
+## Referência
+
+### Opções
+
+`electron(options)` define como a engine inicia o Electron e lê as janelas
+dele. O próprio app é o `app` do alvo; veja
+[O app em teste](#the-app-under-test).
+
+```ts
+electron({ executablePath: 'dist/mac/MyApp.app/Contents/MacOS/MyApp', env: { APP_ENV: 'test' } });
+```
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| [`executablePath`](#executablepath) | `string` | o `electron` do projeto |
+| [`env`](#env) | `Record<string, string>` | `{}` |
+| [`cwd`](#cwd) | `string` | a raiz do projeto |
+| [`testIdAttribute`](#testidattribute) | `string` | `'data-testid'` |
+| [`settle`](#settle) | `number \| false` | `100` |
+
+Todo valor opcional também aceita `undefined`, então um valor de
+`process.env` não definido não precisa de spread condicional. Para `settle`,
+converta antes um valor definido: uma string ali é `INVALID_CONFIG`.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_CONFIG` | As opções não são um objeto, ou nomeiam uma opção que `electron()` não aceita. |
+| `INVALID_CONFIG` | `executablePath` não é uma string não vazia. |
+| `INVALID_CONFIG` | `env` não é um objeto que associa nomes de variáveis a valores string, ou define `ELECTRON_RUN_AS_NODE` ou `NODE_OPTIONS`, com qualquer combinação de maiúsculas e minúsculas. |
+| `INVALID_CONFIG` | `cwd` não é uma string não vazia ou, quando o worker inicia, indica um caminho que não é um diretório. |
+| `INVALID_CONFIG` | `testIdAttribute` não é um nome de atributo como `data-testid`. |
+| `INVALID_CONFIG` | `settle` não é um número inteiro não negativo de milissegundos nem `false`. |
+
+#### `executablePath`
+
+```ts
+readonly executablePath?: string | undefined;
+```
+
+```ts
+electron(); // default: the project's electron package
+electron({ executablePath: 'dist/win-unpacked/MyApp.exe' });
+```
+
+- O binário de um app empacotado, ou o seu próprio binário do Electron. Um
+  caminho relativo é resolvido a partir da raiz do projeto.
+- No macOS, indique o binário dentro do bundle, não o diretório `.app`.
+- No Windows, indique o `.exe` do app, não a pasta do app nem um atalho. Um
+  app instalado por um instalador Squirrel (`electron-winstaller`, o padrão
+  do Electron Forge) mantém um inicializador de mesmo nome ao lado das pastas
+  `app-<version>`: indique o `.exe` dentro da pasta da versão.
+- Com o padrão, a engine baixa o binário do pacote `electron` antes do
+  primeiro teste quando o binário está ausente, como acontece do Electron 45
+  em diante, até o primeiro uso. Apps empacotados funcionam a partir do
+  Electron 22.
+- [Teste um app empacotado](/electron#test-a-packaged-app) traz a receita.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_CONFIG` | O caminho não indica nenhum executável que a engine consiga iniciar. A mensagem diz o que está errado com o caminho. |
+| `ELECTRON_INSTALL_FAILED` | O binário do pacote `electron` está ausente e o download desse binário falhou, ou o pacote não tem o `install.js` que faz esse download. |
+
+#### `env`
+
+```ts
+readonly env?: Readonly<Record<string, string>> | undefined;
+```
+
+```ts
+electron({ env: { APP_ENV: 'test' } }); // default: {}
+```
+
+[Ambiente](#environment) lista as outras variáveis com que o app é iniciado.
+
+#### `cwd`
+
+```ts
+readonly cwd?: string | undefined;
+```
+
+```ts
+electron({ cwd: 'apps/desktop' }); // default: the project root
+```
+
+O diretório em que o processo do app começa: absoluto, ou relativo à raiz do
+projeto.
+
+#### `testIdAttribute`
+
+```ts
+readonly testIdAttribute?: string | undefined;
+```
+
+```ts
+electron({ testIdAttribute: 'data-qa' }); // default: 'data-testid'
+```
+
+O atributo que `getByTestId` lê.
+
+#### `settle`
+
+```ts
+readonly settle?: number | false | undefined;
+```
+
+```ts
+electron({ settle: 250 }); // default: 100
+```
+
+Quanto tempo a engine espera, em milissegundos, depois de uma ação do agente
+antes que o agente observe de novo. `false` pula a espera. Os passos do
+próprio teste nunca esperam: `expect` faz polling do resultado deles.
+
+#### O app em teste
+
+O app é o `app` do alvo, documentado em
+[o app em teste](/reference/config).
+
+```ts title="e2e.config.ts"
+export default {
+  targets: [
+    {
+      name: 'electron',
+      engine: electron(),
+      app: { appPath: '.', launchArguments: ['--no-update-check'] },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+- [`app.appPath`](/reference/config#apppath) é o diretório ou o script
+  principal do app, relativo à raiz do projeto. Omita essa chave quando
+  `executablePath` indicar um app empacotado, que conhece o próprio caminho.
+- [`app.launchArguments`](/reference/config#launcharguments) guarda as flags
+  que toda inicialização recebe: as do seu app e as do Electron ou do
+  Chromium, como `--lang=en-US`.
+- `app.open()` inicia o app e espera uma janela carregar. Qualquer janela
+  conta, então uma tela de abertura pode fechar primeiro. Depois, `screen` lê
+  a janela que carregou.
+- Todo teste começa com um diretório de dados do usuário próprio e vazio, e
+  termina com o app encerrado. `app.restart()` reinicia o app com os mesmos
+  dados, e `app.clearState()` reinicia o app sem dados.
+- `app.back()` vai para a entrada anterior do histórico da janela ativa e
+  falha com `ACTION_FAILED` quando essa janela não tem nenhuma.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_CONFIG` | Ao carregar a configuração: um `app.url`, um `app.bundleId` ou `app.permissions`; nem `app.appPath` nem `executablePath`; ou uma entrada de `app.launchArguments` que pertence à engine (veja [Argumentos de inicialização](#launch-arguments)). |
+| `INVALID_CONFIG` | Quando o worker inicia: `app.appPath` não indica um app que o binário consiga rodar. A mensagem diz o que está errado com o caminho. |
+| `APP_NOT_OPEN` | O app se encerrou antes de abrir uma janela, ou logo depois de abrir a primeira. A mensagem cita as últimas linhas que o app escreveu no stderr. |
+| `ENGINE_FAILURE` | O sistema operacional se recusou a iniciar o binário. |
+
+#### Argumentos de inicialização
+
+A engine inicia todo app com flags próprias, antes do `app.launchArguments`
+do alvo e do [`launch({ launchArguments })`](#launch) de um teste. Um app com
+um parser de argumentos estrito precisa aceitar essas flags.
+
+| Flag | Por quê |
+| --- | --- |
+| `--inspect=0` | O inspector do processo principal, em uma porta que o próprio inspector escolhe, para [`evaluate`](#evaluate). |
+| `--remote-debugging-pipe` | A automação das janelas, em um pipe privado, sem porta. |
+| `--force-color-profile=srgb` | Os mesmos pixels em qualquer monitor. Fica de fora quando os seus argumentos definem `--force-color-profile`. |
+| `--disable-backgrounding-occluded-windows`, `--disable-renderer-backgrounding`, `--disable-background-timer-throttling` | Uma janela coberta ou oculta continua sendo desenhada e rodando os próprios timers. |
+| `--disable-features=CalculateNativeWinOcclusion` | O mesmo. Fica de fora quando os seus argumentos definem `--disable-features`. |
+| `--no-sandbox` | Só no Linux. |
+| `--user-data-dir=<directory>` | O [diretório de dados do usuário](#userdatadir) do próprio teste. |
+
+`app.launchArguments` e `launch({ launchArguments })` não podem definir
+`--user-data-dir`, `--inspect`, `--inspect-brk`, `--remote-debugging-port` nem
+`--remote-debugging-pipe`: essas flags pertencem à engine.
+
+#### Ambiente
+
+O app não herda o ambiente do runner, então chaves de modelo e tokens de CI
+ficam fora do app. O app é iniciado com estas variáveis do ambiente da
+execução, depois com o [`env`](#env) da engine e depois com o
+[`launch({ env })`](#launch) de um teste:
+
+| Tipo | Variáveis |
+| --- | --- |
+| Shell e localidade | `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LANGUAGE`, `LC_*`, `TZ`, `TMPDIR`, `TMP`, `TEMP`, `__CF_USER_TEXT_ENCODING` |
+| Display | `DISPLAY`, `XAUTHORITY`, `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, `XDG_SESSION_TYPE`, `XDG_CURRENT_DESKTOP`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `DBUS_SESSION_BUS_ADDRESS` |
+| Windows | `SYSTEMROOT`, `SYSTEMDRIVE`, `WINDIR`, `COMSPEC`, `PATHEXT`, `USERPROFILE`, `USERNAME`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMDATA`, `PROGRAMFILES`, `PROGRAMFILES(X86)` |
+
+Nenhuma das duas camadas pode definir `ELECTRON_RUN_AS_NODE` nem
+`NODE_OPTIONS`.
+
+#### Capabilities
+
+| Membro do contrato | No Electron |
+| --- | --- |
+| `observe` | A árvore de acessibilidade da janela ativa. Nada é observado em uma janela que mostra uma página `file:` fora do diretório do app; veja [Segurança](#security). |
+| `perform` | `tap`, `doubleTap`, `multiTap`, `secondaryTap`, `longPress`, `fill`, `clear`, `press`, `check`, `uncheck`, `focus`, `blur`, `hover`, `scrollIntoView`, `selectOption`, `setInputFiles` com caminhos ou arquivos em memória, `dragTo` e `swipe`, com `modifiers` nos toques. `scrollTo` é `UNSUPPORTED_CAPABILITY`. `press` aceita as teclas nomeadas e os caracteres de um teclado americano; qualquer outro caractere é `UNSUPPORTED_CAPABILITY`. |
+| `performAt` | `tap`, `doubleTap`, `secondaryTap`, `longPress`, `hover`, `dragTo`, `swipe` e `swipeTo` em um ponto da janela. |
+| `keyboard` | `type` e `press` no que estiver com o foco na janela ativa. |
+| `locate` | Toda consulta de `screen`, e seletores CSS por [`electron.locator`](#locator). |
+| `readStyle`, `viewportIntersection` | Declarados: valores CSS computados de um nó, e [`toBeInViewport`](/reference/expect#tobeinviewport). |
+| `validateApp` | Veja [O app em teste](#the-app-under-test). |
+| `session` | `back`, `restart`, `reset` e os verbos de aba do agente, que alternam entre janelas e fecham janelas. Sem `open`: `app.open()` é atendido com `restart`, uma nova inicialização. O agente não consegue fechar a única janela do app. |
+| `artifacts` | Capturas de tela, com os campos de senha pintados de preto, e vídeo como `video/video.webm`. Uma gravação que um teste inicia depois, na mesma tentativa, é `video/video-part<n>.webm`. |
+| `state` | Não declarado. `test.setup` e `session:` não estão disponíveis. |
+
+### A fixture electron
+
+`electron` é o que um teste pede ao próprio app, não a um controle em uma
+janela.
+
+```ts
+test('opens on saved settings', async ({ electron, screen }) => {
+  await electron.launch({ launchArguments: ['--skip-onboarding'] });
+  await expect(screen.getByRole('heading', 'Projects')).toBeVisible();
+});
+```
+
+| Membro | Retorna |
+| --- | --- |
+| [`userDataDir`](#userdatadir) | `string` |
+| [`launch`](#launch) | `Promise<void>` |
+| [`evaluate`](#evaluate) | `Promise<R>` |
+| [`windows`](#windows) | `readonly ElectronWindow[]` |
+| [`activeWindow`](#activewindow) | `ElectronWindow` |
+| [`waitForWindow`](#waitforwindow) | `Promise<ElectronWindow>` |
+| [`window`](#window) | `Promise<ElectronWindow>` |
+| [`waitForDownload`](#waitfordownload) | `Promise<{ path, absolutePath, … }>` |
+| [`onDialog`](#ondialog) | `Promise<() => Promise<void>>` |
+| [`locator`](#locator) | `Locator` |
+| [`keyboard`](#keyboard) | `ElectronKeyboard` |
+| [`mouse`](#mouse) | `ElectronMouse` |
+
+Todo membro assíncrono é um passo registrado chamado `electron.<method>`. A
+[configuração](/reference/config) define o orçamento de cada membro:
+
+- `launch`: o [`timeout`](/reference/config#timeout) do teste, ou a opção
+  `timeout` passada a esse método.
+- `waitForWindow`, `window` e `waitForDownload`:
+  [`actionTimeout`](/reference/config#actiontimeout), ou a própria opção
+  `timeout` de cada um.
+- `keyboard.type`: `actionTimeout` mais `delay` para cada caractere.
+- Todos os outros membros assíncronos: `actionTimeout`.
+- `userDataDir`, `windows`, `activeWindow` e `locator` não são passos.
+- Toda opção `timeout` é em milissegundos.
+
+Os tipos que as entradas usam estão em [Tipos](#types).
+
+| Lança | Quando |
+| --- | --- |
+| `APP_NOT_OPEN` | O app não está rodando, não tem nenhuma janela aberta ou se encerrou sozinho. Abra o app com `app.open()`. |
+| `APP_NOT_OPEN` | O passo vem depois de um diálogo que nenhum handler respondeu. Veja [`onDialog`](#ondialog). |
+| `ACTION_FAILED` | O orçamento do membro se esgotou. |
+
+#### `userDataDir`
+
+```ts
+readonly userDataDir: string;
+```
+
+```ts
+writeFileSync(path.join(electron.userDataDir, 'settings.json'), '{"theme":"dark"}');
+```
+
+- O diretório existe antes de o app ser iniciado e fica vazio até o app
+  escrever nele, então um teste pode colocar dados nele antes, ou repassar o
+  diretório com [`launch({ env })`](#launch).
+- Cada tentativa recebe um diretório novo dentro do diretório temporário do
+  sistema operacional, com o nome `e2e-electron-<random>`. Esse diretório é
+  excluído quando a tentativa termina.
+- `app.restart()` mantém o diretório. `app.clearState()` esvazia o diretório.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_STATE` | A propriedade é lida fora de um teste. |
+
+#### `launch`
+
+```ts
+launch(options?: ElectronLaunchOptions): Promise<void>;
+```
+
+```ts
+await electron.launch({
+  launchArguments: ['--skip-onboarding'],
+  env: { APP_DATA_PATH: electron.userDataDir },
+});
+```
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| `launchArguments` | `readonly string[]` | `[]` |
+| `env` | `Record<string, string>` | `{}` |
+| `cwd` | `string` | o `cwd` da engine |
+| `timeout` | `number` | o `timeout` do teste |
+
+- `launchArguments` vêm depois do `app.launchArguments` do alvo.
+- `env` se sobrepõe ao [`env`](#env) da engine. `cwd` substitui o
+  [`cwd`](#cwd) da engine, absoluto ou relativo à raiz do projeto.
+- Um app que está rodando é encerrado antes, e o app inicia do zero, como faz
+  `app.open()`.
+- As opções valem até o fim do teste: `app.open()`, `app.restart()` e
+  `app.clearState()` também iniciam o app com elas. Outro `launch()`
+  substitui as opções; não acrescenta nada a elas.
+
+| Lança | Quando |
+| --- | --- |
+| `POLICY_DENIED` | Um segredo em qualquer parte das opções. |
+| `INVALID_ARGUMENT` | As opções não são um objeto, ou nomeiam uma opção além destas quatro. |
+| `INVALID_ARGUMENT` | `launchArguments` não é uma lista de strings, ou define uma flag que pertence à engine (veja [Argumentos de inicialização](#launch-arguments)). |
+| `INVALID_ARGUMENT` | `env` não é um objeto que associa nomes de variáveis a valores string, ou define `ELECTRON_RUN_AS_NODE` ou `NODE_OPTIONS`. |
+| `INVALID_ARGUMENT` | `cwd` não é uma string não vazia, ou indica um caminho que não é um diretório. |
+
+Uma inicialização que falha lança o mesmo que `app.open()`; veja
+[O app em teste](#the-app-under-test).
+
+#### `evaluate`
+
+```ts
+evaluate<R>(fn: (electron: ElectronMainModule) => R | Promise<R>): Promise<R>;
+evaluate<R, A>(fn: (electron: ElectronMainModule, arg: A) => R | Promise<R>, arg: A): Promise<R>;
+```
+
+```ts
+const userData = await electron.evaluate(({ app }) => app.getPath('userData'));
+await electron.evaluate(({ dialog }, filePath) => {
+  dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
+}, '/tmp/report.csv');
+```
+
+- `fn` roda no processo principal do app e recebe o módulo `electron` desse
+  processo, tipado pelo próprio pacote `electron` do projeto.
+- `fn` é enviada como código-fonte: ela não pode capturar as variáveis do
+  teste, então passe essas variáveis como `arg`.
+- `require` não está no escopo dentro de `fn`. Use o argumento `electron` ou
+  `process.getBuiltinModule('node:fs')`.
+- `arg` precisa ser JSON simples.
+- Uma promise é aguardada. O resultado volta como dados simples: uma função
+  ou um símbolo fica de fora, assim como uma referência de volta a um objeto
+  que contém essa referência e qualquer coisa aninhada a mais de 32 níveis de
+  profundidade. Um `bigint` volta como string, e um `Date` como a string JSON
+  dele.
+
+| Lança | Quando |
+| --- | --- |
+| `POLICY_DENIED` | `arg` é ou contém um segredo. |
+| `INVALID_ARGUMENT` | `arg` não é JSON, `fn` não é uma função, ou `fn` não pode ser enviada como código-fonte. Passe uma arrow function ou uma expressão de função. |
+| `EVALUATE_FAILED` | `fn` lançou um erro. O erro traz a mensagem do erro lançado. |
+| `UNSUPPORTED_CAPABILITY` | O processo principal não abriu nenhum inspector, como acontece em um app empacotado com o fuse `EnableNodeCliInspectArguments` desativado. |
+| `APP_NOT_OPEN` | O app não está rodando, ou se encerrou enquanto `fn` rodava. |
+
+#### `windows`
+
+```ts
+windows(): readonly ElectronWindow[];
+```
+
+```ts
+const [main] = electron.windows();
+await main.activate();
+```
+
+- As janelas são listadas na ordem em que abriram.
+- Uma janela é uma `BrowserWindow`, uma `WebContentsView` ou a página
+  convidada de um `<webview>`. Uma janela do DevTools que o app abre não é
+  listada.
+- A mesma janela é o mesmo objeto enquanto o app estiver rodando.
+- [Janelas](#windows-and-the-active-window) lista o que uma janela pode fazer.
+
+#### `activeWindow`
+
+```ts
+activeWindow(): ElectronWindow;
+```
+
+```ts
+const window = electron.activeWindow();
+```
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_STATE` | O app não está rodando ou não tem nenhuma janela aberta. |
+
+#### `waitForWindow`
+
+```ts
+waitForWindow(trigger: () => Promise<void>, options?: { readonly timeout?: number }): Promise<ElectronWindow>;
+```
+
+```ts
+const settings = await electron.waitForWindow(() =>
+  screen.getByRole('button', 'Open settings').tap(),
+);
+```
+
+- Pega a primeira janela que não estava aberta antes de o gatilho rodar.
+- A espera inclui o tempo do próprio gatilho. Um gatilho que lança um erro
+  falha com o próprio erro.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | `trigger` não é uma função. |
+| `ACTION_FAILED` | Nenhuma janela abriu a tempo. A mensagem é `no window opened within <n>ms; the trigger resolved after <m>ms`. |
+
+#### `window`
+
+```ts
+window(which: WindowMatcher, options?: { readonly timeout?: number }): Promise<ElectronWindow>;
+```
+
+```ts
+const main = await electron.window({ title: 'My App' });
+await main.activate();
+const docs = await electron.window({ url: /\/docs\// });
+```
+
+- `title` e `url` aceitam, cada um, uma string exata ou um `RegExp`. Com os
+  dois, uma janela precisa corresponder aos dois. A primeira janela aberta
+  que corresponde é a escolhida.
+- A janela não se torna ativa: chame `activate()`.
+- `title` corresponde ao título do documento ou ao da janela do sistema
+  operacional.
+- Quando o processo principal não abriu nenhum inspector, `title` só
+  corresponde a títulos de documento.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | `which` não tem nem `title` nem `url`. |
+| `ACTION_FAILED` | Nenhuma janela correspondeu a tempo. A mensagem lista os títulos das janelas abertas. |
+
+#### `waitForDownload`
+
+```ts
+waitForDownload(trigger: () => Promise<void>, options?: { readonly timeout?: number }): Promise<{ readonly path: string; readonly absolutePath: string; readonly suggestedFilename: string }>;
+```
+
+```ts
+const file = await electron.waitForDownload(() => screen.getByRole('link', 'Export').tap());
+expect(file.suggestedFilename).toBe('report.csv');
+```
+
+- Registra o arquivo como um artefato `download`, salvo como
+  `downloads/<NNN>-<name>`, e retorna esse `path` relativo, o
+  `absolutePath` da cópia salva e `suggestedFilename`.
+- Os downloads nunca vão parar na sua própria pasta Downloads: o app os salva
+  na pasta `Downloads` do [diretório de dados do usuário](#userdatadir) do
+  teste.
+- Um gatilho que lança um erro falha com o próprio erro.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | `trigger` não é uma função. |
+| `ACTION_FAILED` | Nenhum download terminou a tempo. A mensagem é `no download finished within <n>ms of the trigger`. |
+| `ENGINE_FAILURE` | O download terminou sem ser concluído, como um que o app cancelou. |
+
+#### `onDialog`
+
+```ts
+onDialog(handler: DialogHandler): Promise<() => Promise<void>>;
+```
+
+```ts
+const off = await electron.onDialog('accept');
+await screen.getByRole('button', 'Delete').tap();
+await off();
+
+await electron.onDialog(async (dialog) => {
+  expect(dialog.message).toBe('Discard changes?');
+  await dialog.dismiss();
+});
+```
+
+- Responde aos diálogos `alert` e `confirm` que o app abre a partir daí. O
+  handler mais recente prevalece.
+- Resolve com uma função que remove o handler.
+- Um `confirm()` dispensado retorna `false` na página.
+- Quando um handler em forma de função retorna sem chamar `accept` nem
+  `dismiss`, o diálogo é dispensado, como acontece com um diálogo não tratado.
+- Um handler que lança um erro faz o próximo passo falhar com esse erro ou,
+  quando nenhum passo vem depois, faz a tentativa falhar no final. Se o
+  handler lançar antes de responder, o diálogo é dispensado.
+- Os handlers duram até o fim do teste.
+- O Electron não implementa `window.prompt()`, então não há diálogo `prompt`
+  para responder.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | `handler` não é `'accept'`, `'dismiss'` nem uma função. |
+
+Os outros erros aparecem no próximo passo, não em `onDialog`:
+
+| Lança | Quando |
+| --- | --- |
+| `APP_NOT_OPEN` | Nenhum handler tratou o diálogo, ou um handler em forma de função não respondeu de nenhum dos dois jeitos. |
+| `ASSERTION_FAILED` | O `expect` do handler falhou. |
+| `ENGINE_FAILURE` | O handler lançou um erro não classificado. |
+
+#### `locator`
+
+```ts
+locator(selector: string): Locator;
+```
+
+```ts
+await electron.locator('.toolbar [data-action="export"]').tap();
+```
+
+- O seletor busca correspondências na janela que `screen` lê: no documento
+  dessa janela e em cada shadow root aberto, uma raiz por vez. Ele nunca
+  entra em um frame.
+- Use esse método para um elemento que nenhum papel, rótulo, texto ou test id
+  nomeia.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | `selector` não é uma string, ou está em branco. |
+| `INVALID_LOCATOR` | O seletor não é CSS válido. Lançado quando o localizador é usado. |
+
+#### `keyboard`
+
+```ts
+readonly keyboard: ElectronKeyboard;
+```
+
+```ts
+await electron.keyboard.press('Escape');
+await electron.keyboard.press('ControlOrMeta+P');
+await electron.keyboard.type('hello', { delay: 20 });
+```
+
+| Método | Retorna |
+| --- | --- |
+| `press(key)` | `Promise<void>` |
+| `down(key)` | `Promise<void>` |
+| `up(key)` | `Promise<void>` |
+| `type(text, { delay }?)` | `Promise<void>` |
+| `insertText(text)` | `Promise<void>` |
+
+- A entrada vai para o que estiver com o foco na janela ativa. Prefira
+  `locator.press()` e `locator.fill()` quando houver um elemento a nomear.
+- `press` aceita uma tecla com os modificadores dela. `down` segura uma tecla
+  até `up` soltar essa tecla; cada um aceita uma tecla sem modificadores, e um
+  modificador segurado vale para as teclas e os eventos de mouse que vêm
+  depois dele.
+- `type` digita texto simples tecla por tecla, com `delay` milissegundos
+  entre elas (padrão `0`). `insertText` envia eventos de input e nenhum
+  evento de tecla, como faz a confirmação de um método de entrada.
+- Um atalho que a página trata funciona. Um acelerador de menu não funciona,
+  e `before-input-event` nunca recebe as teclas. Acione um item de menu com
+  [`evaluate`](#evaluate).
+- [`ElectronKeyboard`](#types) traz a declaração.
+
+| Lança | Quando |
+| --- | --- |
+| `POLICY_DENIED` | Um segredo. Preencha um segredo com `locator.fill()`. |
+| `INVALID_ARGUMENT` | A tecla ou o texto não é uma string, ou `delay` não é um número não negativo. |
+| `UNSUPPORTED_CAPABILITY` | O teclado não tem essa tecla: só as teclas nomeadas e os caracteres de um teclado americano têm uma. |
+
+#### `mouse`
+
+```ts
+readonly mouse: ElectronMouse;
+```
+
+```ts
+await electron.mouse.move(120, 240);
+await electron.mouse.down();
+await electron.mouse.move(320, 240);
+await electron.mouse.up();
+```
+
+| Método | Retorna |
+| --- | --- |
+| `move(x, y)` | `Promise<void>` |
+| `down({ button }?)` | `Promise<void>` |
+| `up({ button }?)` | `Promise<void>` |
+| `wheel(deltaX, deltaY)` | `Promise<void>` |
+
+- Os pontos são em pixels CSS do viewport. `down`, `up` e `wheel` agem onde
+  o ponteiro está.
+- `button` é `'left'`, `'right'` ou `'middle'`. Padrão: `'left'`.
+- [`ElectronMouse`](#types) traz a declaração.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | `move` ou `wheel` recebe qualquer coisa além de dois números finitos, ou `button` não é um dos três nomes. |
+
+#### Janelas e a janela ativa
+
+As janelas funcionam como [abas em um teste de navegador](/reference/web#tabs).
+`screen`, `expect` e o agente agem sobre uma única janela ativa, começando
+pela janela que carregou quando o app foi iniciado. Uma janela que o app abre
+não se torna ativa sozinha: [`waitForWindow`](#waitforwindow) ou `activate()`
+torna essa janela ativa.
+
+```ts
+const window = electron.activeWindow();
+const theme = await window.evaluate((key) => localStorage.getItem(key), 'theme');
+await window.reload();
+```
+
+| Método | Retorna |
+| --- | --- |
+| `title()` | `Promise<string>` |
+| `url()` | `Promise<string>` |
+| `isActive()` | `boolean` |
+| `isClosed()` | `boolean` |
+| `activate()` | `Promise<void>` |
+| `evaluate(fn, arg?)` | `Promise<R>` |
+| `reload()` | `Promise<void>` |
+| `close()` | `Promise<void>` |
+
+- `title()` retorna o título do documento, ou o da janela do sistema
+  operacional quando o documento não tem título ou não responde.
+- `evaluate()` roda `fn` na página da janela, onde ficam as variáveis globais
+  do próprio app. O método segue as regras de
+  [`electron.evaluate`](#evaluate): `fn` é enviada como texto, e `arg` e o
+  resultado são JSON simples.
+- `reload()` resolve assim que o documento termina de carregar de novo.
+- `close()` fecha a janela passando por cima de qualquer proteção
+  `beforeunload`, inclusive a última janela do app. Fechar uma janela que já
+  fechou não faz nada.
+- Quando a janela ativa fecha, a janela que a abriu volta a ficar ativa;
+  senão, a janela ativa antes dela que ainda está aberta; senão, a mais nova.
+- O agente vê as janelas como abas e alterna entre elas por conta própria.
+- Os métodos assíncronos são passos registrados chamados `window.<method>`,
+  limitados por `actionTimeout`.
+- [`ElectronWindow`](#types) traz a declaração.
+
+| Lança | Quando |
+| --- | --- |
+| `ACTION_FAILED` | `activate`, `evaluate` ou `reload` em uma janela que fechou. |
+| `POLICY_DENIED` | `evaluate` com um `arg` que é ou contém um segredo. |
+| `INVALID_ARGUMENT` | `evaluate` com um `arg` que não é JSON, ou com uma `fn` que não é uma função ou não pode ser enviada como código-fonte. |
+| `EVALUATE_FAILED` | A função que `evaluate` rodou lançou um erro. |
+
+## Comportamento no Electron
+
+Estes comportamentos valem em um alvo Electron e diferem dos de um alvo web.
+
+| Área | No Electron |
+| --- | --- |
+| Encontrar elementos | Um elemento dentro de uma subárvore `inert`, como a página atrás de um modal, não tem papel nem rótulo: `getByRole` e `getByLabel` não encontram esse elemento. `getByText`, `getByTestId` e [`electron.locator()`](#locator) encontram, e uma ação nesse elemento, como `tap()` ou `fill()`, falha com `it is inert`. |
+| `aria-owns` | Um elemento que `aria-owns` nomeia é lido sob o elemento dono, então os resultados de consultas, `.or()` e `first()` ordenam esse elemento ali, não na ordem do documento. |
+| Workers paralelos | Cada teste recebe o próprio diretório de dados do usuário, então os testes rodam em paralelo. Se o seu app redefine esse diretório com `app.setPath('userData', ...)`, defina `workers: 1`. |
+| Área de transferência | O app usa a área de transferência do seu sistema operacional, então o que um teste copia substitui o que você copiou. Defina `workers: 1` para testes de área de transferência. |
+| Tema e idioma | `prefers-color-scheme` segue `nativeTheme` e o sistema operacional. Os textos da UI do Chromium seguem o idioma do sistema operacional; adicione `--lang=en-US` a `app.launchArguments` para fixar o inglês. |
+| Toque longo | Segura por 800 ms por padrão, em vez dos 500 ms da web. |
+| Upload | `setInputFiles` anexa arquivos por caminho, resolvido a partir da raiz do projeto, ou direto da memória. Funciona em um `<input>` de arquivo e em um botão que abre um diálogo de escolha de arquivos, e `[]` limpa um campo. Um caminho que não indica nenhum arquivo é `INVALID_ARGUMENT`, assim como vários arquivos para um diálogo que aceita só um. |
+| Renderers que caíram | Uma janela cujo renderer caiu faz as leituras falharem com `APP_NOT_OPEN` até você recarregar essa janela com `electron.evaluate()` ou reiniciar o app. |
+| Vídeo | A gravação acompanha a janela ativa, inclusive depois de `app.restart()`, e é salva como um único `.webm`. A codificação precisa do ffmpeg com VP9: o que `E2E_FFMPEG_PATH` indica; senão, o que estiver no seu `PATH`; senão, um que a engine baixa na primeira gravação e guarda no cache do e2e. Em uma plataforma sem build para baixar, a gravação falha com `UNSUPPORTED_CAPABILITY` até você definir `E2E_FFMPEG_PATH`. |
+| Modo headless | O Electron sempre abre janelas, a menos que o seu app as esconda, e `--headed` não tem efeito. Na CI no Linux, rode com `xvfb-run`. |
+
+### Ainda não suportado
+
+- Conteúdo dentro de um `iframe` ou `webview`. A página convidada de um
+  `webview` é listada como uma janela, então
+  [`electron.window()`](#window) alcança essa página.
+- Rotas e cookies. Use `session.defaultSession` em
+  [`electron.evaluate()`](#evaluate) em vez disso.
+- Salvar e restaurar sessões.
+- Ler o console do app a partir de um teste.
+
+## Segurança
+
+- **Ambiente isolado:** o app recebe só as variáveis listadas em
+  [Ambiente](#environment). Passe o que o seu app precisar com
+  [`env`](#env).
+- **Campos de senha:** os valores de senha não podem ser lidos e aparecem
+  pintados de preto nas capturas de tela. Se um campo de senha fica dentro de
+  um shadow root fechado, onde as máscaras não chegam, as capturas de tela
+  dessa janela são retidas com `POLICY_DENIED`.
+- **Fronteira de arquivos locais:** se uma janela navega para um caminho
+  `file:` fora do diretório do seu app, o agente não recebe nenhuma
+  observação, e as capturas de tela e os quadros de vídeo dessa janela são
+  recusados. O diretório do app é o que o processo principal informa; senão,
+  `app.appPath`; senão, o diretório ou o arquivo `.asar` da primeira página
+  local que o app mostrou. Quando `app.appPath` indica um script principal, o
+  diretório do app é o pacote desse script dentro do projeto. Quando nenhum
+  diretório é conhecido, toda página `file:` fica fora.
+- **Porta do inspector:** a automação das janelas roda por um pipe privado,
+  enquanto o processo principal escuta em uma porta de loopback sem
+  autenticação para [`electron.evaluate()`](#evaluate) durante cada teste.
+- **Segredos:** `launch`, `evaluate`, `keyboard` e o `evaluate` de uma janela
+  recusam um segredo com `POLICY_DENIED`. Preencha um segredo em um campo com
+  `locator.fill()`.
+
+## Tipos
+
+`ElectronEngine`, `ElectronOptions`, `Electron`, `ElectronFixtures`,
+`ElectronWindow`, `ElectronKeyboard`, `ElectronMouse`,
+`ElectronLaunchOptions`, `ElectronMainModule`, `WindowMatcher`, `Dialog` e
+`DialogHandler` são exportados de `@e2e-dev/electron`. As exportações de
+runtime são `electron`, que também é a exportação padrão, e `test`,
+`describe`, `beforeEach`, `afterEach`, `beforeAll` e `afterAll`, tipados com a
+fixture `electron`.
+
+`@e2e-dev/electron/engine` exporta `electron` e os tipos sem `test`, para um
+programa que controla um app Electron com
+[`@e2e-dev/core`](/reference/core). Sem o `e2e` instalado, `electron()`
+carrega mesmo assim, e `test` da entrada principal lança
+`RUNNER_NOT_INSTALLED` quando é usado.
+
+Cada membro de `ElectronOptions` é declarado na entrada dele em
+[Opções](#options), e cada membro de `Electron`, na entrada dele na
+[fixture](#the-electron-fixture).
+
+```ts
+export interface ElectronWindow {
+  title(): Promise<string>;
+  url(): Promise<string>;
+  isActive(): boolean;
+  isClosed(): boolean;
+  activate(): Promise<void>;
+  evaluate<R>(fn: () => R | Promise<R>): Promise<R>;
+  evaluate<R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>;
+  reload(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface WindowMatcher {
+  readonly title?: string | RegExp;
+  readonly url?: string | RegExp;
+}
+
+export type ElectronMainModule = typeof import('electron');
+
+export interface ElectronLaunchOptions {
+  readonly launchArguments?: readonly string[] | undefined;
+  readonly env?: Readonly<Record<string, string>> | undefined;
+  readonly cwd?: string | undefined;
+  readonly timeout?: number | undefined;
+}
+
+export interface ElectronKeyboard {
+  press(key: string): Promise<void>;
+  down(key: string): Promise<void>;
+  up(key: string): Promise<void>;
+  type(text: string, options?: { readonly delay?: number }): Promise<void>;
+  insertText(text: string): Promise<void>;
+}
+
+export interface ElectronMouse {
+  move(x: number, y: number): Promise<void>;
+  down(options?: { readonly button?: 'left' | 'right' | 'middle' }): Promise<void>;
+  up(options?: { readonly button?: 'left' | 'right' | 'middle' }): Promise<void>;
+  wheel(deltaX: number, deltaY: number): Promise<void>;
+}
+
+export interface Dialog {
+  readonly type: 'alert' | 'confirm';
+  readonly message: string;
+  accept(): Promise<void>;
+  dismiss(): Promise<void>;
+}
+
+export type DialogHandler = 'accept' | 'dismiss' | ((dialog: Dialog) => void | Promise<void>);
+```
+
+## Relacionados
+
+O guia [Electron](/electron) cobre a configuração, receitas para cada membro
+da fixture, apps empacotados e a CI no Linux. Os métodos portáteis de ciclo de
+vida estão em [`app`](/reference/app).
