@@ -172,6 +172,7 @@
             "icon": "book-open",
             "pages": [
               "test-emails",
+              "test-emails-resend",
               "security",
               "telemetry",
               "agent-steps",

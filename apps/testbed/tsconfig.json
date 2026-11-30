@@ -11,9 +11,11 @@
   "include": [
     "e2e.config.ts",
     "e2e.moli.config.ts",
+    "e2e.resend.config.ts",
     "e2e.scroll.config.ts",
     "fixtures/**/*.ts",
     "tests/**/*.ts",
-    "tests-scroll/**/*.ts"
+    "tests-scroll/**/*.ts",
+    "tests-resend/**/*.ts"
   ]
 }

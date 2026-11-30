@@ -19,7 +19,8 @@
     "explore": "node node_modules/e2e/dist/cli/bin.js explore --config e2e.agent.config.ts",
     "explore:garden": "node node_modules/e2e/dist/cli/bin.js explore --config e2e.explore.config.ts",
     "explore:bench": "node scripts/explore-bench.mjs",
-    "test:notte": "node node_modules/e2e/dist/cli/bin.js run --config e2e.notte.config.ts"
+    "test:notte": "node node_modules/e2e/dist/cli/bin.js run --config e2e.notte.config.ts",
+    "test:resend": "node node_modules/e2e/dist/cli/bin.js run --config e2e.resend.config.ts"
   },
   "dependencies": {
     "@e2e-dev/browser-run": "workspace:*",
@@ -28,7 +29,8 @@
     "@e2e-dev/moli": "workspace:*",
     "@e2e-dev/notte": "workspace:*",
     "@e2e-dev/web": "workspace:*",
-    "e2e": "workspace:*"
+    "e2e": "workspace:*",
+    "resend": "6.40.1"
   },
   "devDependencies": {
     "@ai-sdk/devtools": "1.0.88",
