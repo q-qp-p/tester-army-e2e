@@ -226,6 +226,33 @@ describe('snapshot projection', () => {
     expect(project(webDriver).viewport).toEqual({ width: 390, height: 844 });
   });
 
+  it('reads a tab bar or segmented control button nested in an Other wrapper as a tab', () => {
+    const projected = project([
+      { ref: 'e1', index: 0, depth: 0, type: 'Application', label: 'Rechka' },
+      { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'TabBar', label: 'Tab Bar' },
+      { ref: 'e3', index: 2, parentIndex: 1, depth: 2, type: 'Other', label: 'Recordings' },
+      { ref: 'e4', index: 3, parentIndex: 2, depth: 3, type: 'Button', label: 'Recordings', selected: true },
+      { ref: 'e5', index: 4, parentIndex: 2, depth: 3, type: 'Button', label: 'Search' },
+      { ref: 'e6', index: 5, parentIndex: 0, depth: 1, type: 'SegmentedControl' },
+      { ref: 'e7', index: 6, parentIndex: 5, depth: 2, type: 'Other' },
+      { ref: 'e8', index: 7, parentIndex: 6, depth: 3, type: 'Button', label: 'Weekly' },
+      { ref: 'e9', index: 8, parentIndex: 0, depth: 1, type: 'Other' },
+      { ref: 'e10', index: 9, parentIndex: 8, depth: 2, type: 'Button', label: 'Save' },
+    ]);
+    expect(projected.index.map((entry) => entry.node.role)).toEqual([
+      'application',
+      'tablist',
+      'other',
+      'tab',
+      'tab',
+      'tablist',
+      'other',
+      'tab',
+      'other',
+      'button',
+    ]);
+  });
+
   it('maps iOS composite widgets onto the vocabulary roles a browser reports for them', () => {
     const projected = project([
       { ref: 'e1', index: 0, depth: 0, type: 'Application', label: 'Shop' },

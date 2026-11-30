@@ -400,6 +400,17 @@ function roleOf(kind: string, android: boolean, parentKind: string | undefined):
 }
 
 /**
+ * The kind of the nearest ancestor that is not an `Other` wrapper. XCTest can
+ * nest a tab bar's buttons in one, as it does for the whole app after a
+ * document picker closes, and the tab bar still says what they are.
+ */
+function containerKind(parent: ProjectedNode | undefined): string | undefined {
+  let node = parent;
+  while (node?.kind === 'other') node = node.parent;
+  return node?.kind;
+}
+
+/**
  * The role an app declared beside the platform's class: Android's heading
  * flag (React Native's `accessibilityRole="header"`), else the localized role
  * description React Native writes for the roles Android has no class for
@@ -701,7 +712,7 @@ export function projectSnapshot(
     // `Other`: it is the role the app declared, and iOS had no trait for it.
     // Only an `Other` carries that encoding; a native control's value is its own.
     const spelled = android || kind !== 'other' ? undefined : reactNativeValue(source.value);
-    const role = editableRole(spelled?.role ?? describedRole(source, echoedTexts.has(position)) ?? roleOf(kind, android, parent?.kind), source.editable);
+    const role = editableRole(spelled?.role ?? describedRole(source, echoedTexts.has(position)) ?? roleOf(kind, android, containerKind(parent)), source.editable);
     const editable = source.editable === true || (role !== undefined && TEXT_INPUT_ROLES.has(role));
     const value = showsHint(source, android, editable) ? '' : spelled === undefined ? source.value : spelled.value;
     // iOS names a secure field by class; UIAutomator flags a password
