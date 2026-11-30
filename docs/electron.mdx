@@ -306,11 +306,10 @@ expect(file.suggestedFilename).toBe('report.csv');
 // file.absolutePath is the saved file
 ```
 
-Downloads never land in your own Downloads folder: the app saves them inside
-the test's user-data directory. A name a file there had at launch, or another
-download took, gets a number, as `note (1).txt`; a file the app writes there
-itself is not counted. A download that starts before the app's first window
-loads goes where the app would save it.
+Downloads go inside the test's user-data directory, not your own Downloads
+folder, unless the app picks the path itself or the download starts before its
+first window loads. A name already taken there gets a number, as
+`note (1).txt` ([details](/reference/electron#waitfordownload)).
 
 ## Record video
 
@@ -352,8 +351,9 @@ Forge's default) keeps a launcher of the same name beside its `app-<version>`
 folders. Name the `.exe` inside the version folder.
 
 - If the build disables the `EnableNodeCliInspectArguments` fuse, `screen`,
-  `expect`, and the agent still work, but `electron.evaluate()` fails and
-  `electron.window({ title })` matches document titles only. On Windows and
+  `expect`, and the agent still work, but `electron.evaluate()` and
+  `electron.waitForDownload()` fail and `electron.window({ title })` matches
+  document titles only. On Windows and
   Linux, a screenshot of a window the app hid with `hide()` also times out,
   and a recording of one has no frames.
 - On macOS, an unsigned build that reads the keychain (`safeStorage`) can

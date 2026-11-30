@@ -14,7 +14,7 @@
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ConfigurationError, Deadline, EngineError, pollCondition, sleep, TestError, validateComputedStyleProperties } from '@e2e-dev/core/engine';
+import { ConfigurationError, Deadline, EngineError, pollCondition, raceAbort, sleep, TestError, validateComputedStyleProperties, withTimeout } from '@e2e-dev/core/engine';
 import type {
   ComputedStyleProperty,
   ComputedStyleValues,
@@ -455,8 +455,14 @@ export class ElectronSurface {
   /** `window.activate()`: reads and acts in the window from now on. */
   async activateWindow(window: AppWindow, operation: OperationContext): Promise<void> {
     this.failOnDialog();
-    this.windowList.activate(window);
-    await withBudget(operation, 'activate window', () => window.page.bringToFront().catch(() => undefined));
+    await withBudget(operation, 'activate window', async (budget) => {
+      // A call cancelled meanwhile (a waitForWindow whose trigger outlasted the step) shows no other window, one cancelled
+      // while the window is raised included: the window `screen` reads changes last.
+      budget.check();
+      await window.page.bringToFront().catch(() => undefined);
+      budget.check();
+      this.windowList.activate(window);
+    });
   }
 
   /** `window.close()`: any window, the app's last one too. */
@@ -503,19 +509,21 @@ export class ElectronSurface {
     this.failOnDialog();
     if (!this.app.running) throw this.app.notRunning();
     const before = new Set(this.windowList.open());
-    const started = Date.now();
-    await trigger();
-    const triggerMs = Date.now() - started;
+    const deadline = new Deadline(operation.timeoutMs);
+    const triggerMs = await runTrigger(trigger, deadline, 'electron.waitForWindow', operation);
+    const timedOut = (): TestError => new TestError('ACTION_FAILED', `no window opened within ${operation.timeoutMs}ms; the trigger resolved after ${triggerMs}ms`);
+    // The wait includes the trigger's own time: a window it opened after that ran out is not taken.
+    if (deadline.expired()) throw timedOut();
     let opened: AppWindow | undefined;
     await pollCondition({
-      deadline: new Deadline(Math.max(1, operation.timeoutMs - triggerMs)),
+      deadline,
       signal: operation.signal,
       negated: false,
       evaluate: () => {
         opened = this.windowList.open().find((window) => !before.has(window));
         return Promise.resolve(opened !== undefined);
       },
-      onTimeout: () => new TestError('ACTION_FAILED', `no window opened within ${operation.timeoutMs}ms; the trigger resolved after ${triggerMs}ms`),
+      onTimeout: timedOut,
     });
     if (opened === undefined) throw invalidState('the window was lost');
     await this.activateWindow(opened, operation);
@@ -640,21 +648,39 @@ export class ElectronSurface {
     const attempt = this.attempt;
     if (attempt === undefined) throw invalidState('a download is waited for inside a test');
     this.failOnDialog();
-    const before = (await this.app.downloads()).length;
-    await trigger();
+    const deadline = new Deadline(operation.timeoutMs);
+    const unanswered = (): TestError => new TestError('ACTION_FAILED', `no download finished within ${operation.timeoutMs}ms: the app's main process did not answer`);
+    // Read in the main process, which a busy app keeps from answering: each read ends with the wait. Its timeout is an
+    // operation timeout, which the poll takes for a read the deadline cut off when it started with under a tick left.
+    const readTimedOut = (): EngineError => new EngineError('OPERATION_TIMEOUT', 'electron.waitForDownload: the app\'s main process did not answer', { retryable: false });
+    // A step cancelled while the app was asked ends then, as cancelled.
+    const downloads = (): Promise<readonly AppDownload[]> =>
+      raceAbort(() => withTimeout(this.app.downloads(), Math.max(1, deadline.remaining()), readTimedOut), operation.signal, 'electron.waitForDownload');
+    // Any other read that timed out had time to answer in: the main process did not.
+    const blocked = (cause: unknown): unknown => (cause instanceof EngineError && cause.code === 'OPERATION_TIMEOUT' ? unanswered() : cause);
+    const before = (await downloads().catch((cause: unknown) => Promise.reject(blocked(cause)))).length;
+    // A trigger never runs once the wait is out of time, or its step was cancelled while the app was asked.
+    // Worded as raceAbort words the same cancel.
+    if (operation.signal.aborted) throw new EngineError('CANCELLED', 'electron.waitForDownload cancelled', { retryable: false });
+    if (deadline.expired()) throw unanswered();
+    const triggerMs = await runTrigger(trigger, deadline, 'electron.waitForDownload', operation);
+    const timedOut = (): TestError => new TestError('ACTION_FAILED', `no download finished within ${operation.timeoutMs}ms; the trigger resolved after ${triggerMs}ms`);
+    // The wait includes the trigger's own time, as the window wait's does.
+    if (deadline.expired()) throw timedOut();
     let finished: AppDownload | undefined;
+    // The last read starts at the deadline with almost no time: the poll ends that one with the ordinary timeout.
     await pollCondition({
-      deadline: new Deadline(operation.timeoutMs),
+      deadline,
       signal: operation.signal,
       negated: false,
       evaluate: async () => {
-        const next = (await this.app.downloads())[before];
+        const next = (await downloads())[before];
         if (next === undefined || next.state === 'progressing') return false;
         finished = next;
         return true;
       },
-      onTimeout: () => new TestError('ACTION_FAILED', `no download finished within ${operation.timeoutMs}ms of the trigger`),
-    });
+      onTimeout: timedOut,
+    }).catch((cause: unknown) => Promise.reject(blocked(cause)));
     if (finished === undefined) throw invalidState('the download was lost');
     if (finished.state !== 'completed') throw new EngineError('ENGINE_FAILURE', `the download of ${finished.filename} was ${finished.state}`, { retryable: false });
     this.artifactCounter += 1;
@@ -698,4 +724,26 @@ export class ElectronSurface {
     this.recorder = undefined;
     return (await recorder?.stop()) ?? [];
   }
+}
+
+/**
+ * Runs a wait's trigger, test code, within the wait's deadline, and returns
+ * how long it took. A trigger still running at the deadline fails the wait
+ * and is left to finish on its own; its error, before then, is its own.
+ */
+async function runTrigger(trigger: () => Promise<void>, deadline: Deadline, api: string, operation: OperationContext): Promise<number> {
+  const started = Date.now();
+  // A step cancelled before its trigger runs never runs it; one cancelled while it runs ends then, as cancelled, not at
+  // its timeout.
+  await raceAbort(
+    () => {
+      // Test code: a trigger written in JavaScript, or one that does not return its promise, returns none.
+      const running = (async () => await trigger())();
+      running.catch(() => undefined);
+      return withTimeout(running, Math.max(1, deadline.remaining()), () => new TestError('ACTION_FAILED', `${api} exceeded its timeout of ${operation.timeoutMs}ms while its trigger ran`));
+    },
+    operation.signal,
+    api,
+  );
+  return Date.now() - started;
 }

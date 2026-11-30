@@ -49,8 +49,27 @@ test.describe('what an Electron target shares with the web', () => {
     expect(file.suggestedFilename).toBe('note.txt');
     expect(file.path).toMatch(/^downloads\/\d+-note\.txt$/);
     expect(readFileSync(file.absolutePath, 'utf8')).toBe('downloaded note');
-    const none = await electron.waitForDownload(() => Promise.resolve(), { timeout: 500 }).then(() => undefined, (error: unknown) => error);
-    expect(none).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/no download finished/) });
+    // A second leaves a loaded machine's main process time to answer the read before the trigger.
+    const none = await electron.waitForDownload(() => Promise.resolve(), { timeout: 1000 }).then(() => undefined, (error: unknown) => error);
+    expect(none).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/^no download finished within 1000ms; the trigger resolved after \d+ms$/) });
+    // The wait includes the trigger's own time: one still running when it is out fails the wait then, not when it returns.
+    const started = Date.now();
+    const slow = await electron.waitForDownload(() => new Promise<void>((resolve) => setTimeout(resolve, 3000)), { timeout: 500 }).then(() => undefined, (error: unknown) => error);
+    // The read before the trigger shares that half second, so a loaded machine can end the wait there too.
+    expect(slow).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/^(electron\.waitForDownload exceeded its timeout of 500ms while its trigger ran|no download finished within 500ms: the app's main process did not answer)$/) });
+    expect(Date.now() - started).toBeLessThan(2500);
+  });
+
+  test('says the app did not answer when its main process is too busy to list its downloads', async ({ electron }) => {
+    // The main process loops for two seconds once this call has returned.
+    await electron.evaluate(() => {
+      setTimeout(() => {
+        const until = Date.now() + 2000;
+        while (Date.now() < until);
+      }, 0);
+    });
+    const blocked = await electron.waitForDownload(() => Promise.resolve(), { timeout: 500 }).then(() => undefined, (error: unknown) => error);
+    expect(blocked).toMatchObject({ code: 'ACTION_FAILED', message: 'no download finished within 500ms: the app\'s main process did not answer' });
   });
 
   test('refuses a tap on a link another element covers, though both sit in a checkbox label', async ({ screen }) => {

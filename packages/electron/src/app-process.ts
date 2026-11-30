@@ -456,7 +456,7 @@ export class AppProcess {
 }
 
 const NO_INSPECTOR =
-  'the app\'s main process opened no inspector, so electron.evaluate cannot run in it and windows are known by their document titles only: a packaged app built with the EnableNodeCliInspectArguments fuse off ignores --inspect';
+  'the app\'s main process opened no inspector, so electron.evaluate and electron.waitForDownload cannot run in it and windows are known by their document titles only: a packaged app built with the EnableNodeCliInspectArguments fuse off ignores --inspect';
 
 /** Ends an app: a graceful quit within `graceMs`, then its process tree killed and waited for. */
 async function stop(app: RunningApp, graceMs: number): Promise<void> {
@@ -590,11 +590,15 @@ async function placeDownloads(main: MainProcess, directory: string, withinMs: nu
       electronApp.setPath('downloads', downloads);
       // Compared without case: two names that differ only in case are one file on macOS and Windows.
       const taken = new Set(earlier.map((name) => name.toLowerCase()));
+      // A file the app wrote there itself since launch is taken too; an Electron before getBuiltinModule knows only the list.
+      const files = (process as { getBuiltinModule?: (id: string) => unknown }).getBuiltinModule?.('node:fs') as { existsSync(file: string): boolean } | undefined;
+      // A file's folder, its separators either way round: an app on Windows may write either.
+      const folderOf = (file: string): string => file.replace(/[\\/][^\\/]*$/, '').replaceAll('\\', '/').toLowerCase();
       const unique = (name: string): string => {
         const dot = name.lastIndexOf('.');
         const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
         let candidate = name;
-        for (let count = 1; taken.has(candidate.toLowerCase()); count += 1) candidate = `${stem} (${count})${extension}`;
+        for (let count = 1; taken.has(candidate.toLowerCase()) || files?.existsSync(`${downloads}/${candidate}`) === true; count += 1) candidate = `${stem} (${count})${extension}`;
         taken.add(candidate.toLowerCase());
         return candidate;
       };
@@ -605,7 +609,10 @@ async function placeDownloads(main: MainProcess, directory: string, withinMs: nu
         if (placed.has(target)) return;
         placed.add(target);
         target.on('will-download', (_event, item) => {
-          if (item.getSavePath() === '') item.setSavePath(`${downloads}/${unique(item.getFilename())}`);
+          const chosen = item.getSavePath();
+          if (chosen === '') item.setSavePath(`${downloads}/${unique(item.getFilename())}`);
+          // A path the app chose in the downloads folder is taken, so a later download is not given it.
+          else if (folderOf(chosen) === folderOf(`${downloads}/-`)) taken.add((chosen.split(/[\\/]/).pop() ?? '').toLowerCase());
           // What `electron.waitForDownload` reads: each download the app started, and how it ended.
           const entry = { filename: item.getFilename(), path: item.getSavePath(), state: 'progressing' };
           const log = ((globalThis as { e2eDownloads?: (typeof entry)[] }).e2eDownloads ??= []);

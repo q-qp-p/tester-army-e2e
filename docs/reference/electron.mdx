@@ -442,7 +442,7 @@ const settings = await electron.waitForWindow(() =>
 | Throws | When |
 | --- | --- |
 | `INVALID_ARGUMENT` | `trigger` is not a function. |
-| `ACTION_FAILED` | No window opened in time. The message is `no window opened within <n>ms; the trigger resolved after <m>ms`. |
+| `ACTION_FAILED` | No window opened in time. The message is `no window opened within <n>ms; the trigger resolved after <m>ms`, or `electron.waitForWindow exceeded its timeout of <n>ms while its trigger ran`. |
 
 #### `window`
 
@@ -482,15 +482,24 @@ expect(file.suggestedFilename).toBe('report.csv');
 - It registers the file as a `download` artifact, saved as
   `downloads/<NNN>-<name>`, and returns that relative `path`, the
   `absolutePath` of the saved copy, and `suggestedFilename`.
-- Downloads never land in your own Downloads folder: the app saves them in
-  the `Downloads` folder of the test's [user-data directory](#userdatadir).
-- A trigger that throws fails with its own error.
+- The engine saves a download in the `Downloads` folder of the test's
+  [user-data directory](#userdatadir), not your own Downloads folder. A name
+  already taken there gets a number, as `note (1).txt`: by a file there at
+  launch, one the app wrote or saved there itself, or another download. An
+  Electron older than 32 knows only the files there at launch and the
+  downloads. A path the app sets in its own `will-download` handler stays as
+  the app set it, with no number. A download that starts before the app's
+  first window loads goes where the app would save it, and `waitForDownload`
+  does not see it.
+- The wait includes the trigger's own time. A trigger that throws fails with
+  its own error.
 
 | Throws | When |
 | --- | --- |
 | `INVALID_ARGUMENT` | `trigger` is not a function. |
-| `ACTION_FAILED` | No download finished in time. The message is `no download finished within <n>ms of the trigger`. |
+| `ACTION_FAILED` | No download finished in time. The message is `no download finished within <n>ms; the trigger resolved after <m>ms`, `electron.waitForDownload exceeded its timeout of <n>ms while its trigger ran`, or `no download finished within <n>ms: the app's main process did not answer` while it is too busy to. |
 | `ENGINE_FAILURE` | The download ended without completing, such as one the app cancelled. |
+| `UNSUPPORTED_CAPABILITY` | The main process opened no inspector, as a packaged app built with the `EnableNodeCliInspectArguments` fuse off does: the engine reads the app's downloads there. |
 
 #### `onDialog`
 

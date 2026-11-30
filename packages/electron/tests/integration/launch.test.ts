@@ -5,7 +5,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { Transformer } from '@napi-rs/image';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -17,6 +17,7 @@ import { DevTools } from '../../src/devtools.ts';
 import { ensureFfmpeg } from '../../src/ffmpeg.ts';
 import { readWindow } from '../../src/locate.ts';
 import { resolveOptions } from '../../src/options.ts';
+import { ElectronSurface } from '../../src/surface.ts';
 import { Recorder } from '../../src/video.ts';
 import { DialogRouter } from '../../src/dialogs.ts';
 import { Windows, type AppWindow } from '../../src/windows.ts';
@@ -327,6 +328,139 @@ describe('dialogs', () => {
   });
 });
 
+describe('electron.waitForWindow', () => {
+  it('shows no window for a wait cancelled while its trigger ran', async () => {
+    const { app, windows, dialogs, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const first = windows.require();
+    const cancel = new AbortController();
+    const operation = { signal: cancel.signal, timeoutMs: 5000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const failure = await surface.waitForWindow(async () => {
+      await app.evaluate(({ BrowserWindow }) => void new BrowserWindow({ show: false }).loadURL('data:text/html,<title>Second</title>'), undefined);
+      await expect.poll(() => windows.open().length).toBe(2);
+      cancel.abort();
+    }, operation).then(() => undefined, (error: unknown) => error);
+    expect(failure).toMatchObject({ code: 'CANCELLED' });
+    expect(windows.current()).toBe(first);
+  });
+
+  it('shows no window for a wait cancelled while the window is brought to the front', async () => {
+    const { app, windows, dialogs, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const first = windows.require();
+    const cancel = new AbortController();
+    const operation = { signal: cancel.signal, timeoutMs: 5000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const failure = await surface.waitForWindow(async () => {
+      await app.evaluate(({ BrowserWindow }) => void new BrowserWindow({ show: false }).loadURL('data:text/html,<title>Second</title>'), undefined);
+      await expect.poll(() => windows.open().length).toBe(2);
+      const second = windows.open()[1]!;
+      // The step is cancelled while the engine raises the new window.
+      Object.assign(second.page, {
+        bringToFront: () => {
+          cancel.abort();
+          return Promise.resolve();
+        },
+      });
+    }, operation).then(() => undefined, (error: unknown) => error);
+    expect(failure).toMatchObject({ code: 'CANCELLED' });
+    expect(windows.current()).toBe(first);
+  });
+
+  it('ends as cancelled, then, when its step is cancelled while its trigger still runs', async () => {
+    const { app, windows, dialogs, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const cancel = new AbortController();
+    setTimeout(() => cancel.abort(), 50);
+    const operation = { signal: cancel.signal, timeoutMs: 2000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const started = Date.now();
+    const failure = await surface.waitForWindow(() => new Promise<void>(() => undefined), operation).then(() => undefined, (error: unknown) => error);
+    expect(failure).toMatchObject({ code: 'CANCELLED' });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('runs no trigger for a step cancelled before it starts', async () => {
+    const { app, windows, dialogs, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const cancel = new AbortController();
+    cancel.abort();
+    const operation = { signal: cancel.signal, timeoutMs: 2000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    let triggered = false;
+    const failure = await surface.waitForWindow(() => {
+      triggered = true;
+      return Promise.resolve();
+    }, operation).then(() => undefined, (error: unknown) => error);
+    expect(failure).toMatchObject({ code: 'CANCELLED' });
+    expect(triggered).toBe(false);
+  });
+});
+
+describe('electron.waitForDownload', () => {
+  it('fails in its time, and runs no trigger, while the app\'s main process is too busy to answer', async () => {
+    const { app, windows, dialogs, directory, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs, attempt: { artifactsDir: path.join(directory, 'artifacts') } });
+    // The main process loops for four seconds: nothing it is asked is answered until then.
+    void app.evaluate(() => {
+      const until = Date.now() + 4000;
+      while (Date.now() < until);
+    }, undefined).catch(() => undefined);
+    let triggered = false;
+    const operation = { signal: new AbortController().signal, timeoutMs: 1000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const started = Date.now();
+    const failure = await surface.waitForDownload(() => {
+      triggered = true;
+      return Promise.resolve();
+    }, operation).then(() => undefined, (error: unknown) => error);
+    expect(failure).toMatchObject({ code: 'ACTION_FAILED', message: 'no download finished within 1000ms: the app\'s main process did not answer' });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(triggered).toBe(false);
+  });
+
+  it('ends as cancelled, at once, when its step is cancelled while the busy main process is asked', async () => {
+    const { app, windows, dialogs, directory, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs, attempt: { artifactsDir: path.join(directory, 'artifacts') } });
+    void app.evaluate(() => {
+      const until = Date.now() + 1500;
+      while (Date.now() < until);
+    }, undefined).catch(() => undefined);
+    const cancel = new AbortController();
+    setTimeout(() => cancel.abort(), 50);
+    const operation = { signal: cancel.signal, timeoutMs: 1000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const started = Date.now();
+    const failure = await surface.waitForDownload(() => Promise.resolve(), operation).then(() => undefined, (error: unknown) => error);
+    expect(failure).toMatchObject({ code: 'CANCELLED', message: 'electron.waitForDownload cancelled' });
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it('runs no trigger for a step cancelled while the app was asked for its downloads', async () => {
+    const { app, windows, dialogs, directory, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs, attempt: { artifactsDir: path.join(directory, 'artifacts') } });
+    const cancel = new AbortController();
+    cancel.abort();
+    let triggered = false;
+    const operation = { signal: cancel.signal, timeoutMs: 5000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const failure = await surface.waitForDownload(() => {
+      triggered = true;
+      return Promise.resolve();
+    }, operation).then(() => undefined, (error: unknown) => error);
+    expect(failure).toMatchObject({ code: 'CANCELLED', message: 'electron.waitForDownload cancelled' });
+    expect(triggered).toBe(false);
+  });
+});
+
 describe('electron.evaluate', () => {
   it('returns a number JSON has no word for, and refuses an argument that is not JSON as the test\'s own mistake', async () => {
     const { app, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
@@ -363,6 +497,100 @@ describe('downloads', () => {
     const downloads = path.join(launched.directory, 'data', 'Downloads');
     await expect.poll(() => (existsSync(downloads) ? readdirSync(downloads) : [])).toContain('later.txt');
     expect(existsSync(path.join(launched.directory, 'outside', 'later.txt'))).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('numbers a download whose name the app took itself, by a download or a file written after launch', async () => {
+    const launched = appWith(`let first = true;
+      app.whenReady().then(() => {
+        require('electron').session.defaultSession.on('will-download', (_event, item) => {
+          // The app saves its first download itself, under the name it suggests.
+          if (first) item.setSavePath(require('node:path').join(app.getPath('downloads'), item.getFilename()));
+          first = false;
+        });
+        const server = require('node:http').createServer((request, response) => {
+          if (request.url === '/') return response.end('<title>Loaded</title>');
+          response.setHeader('Content-Disposition', 'attachment; filename="' + request.url.slice(1) + '"');
+          response.end(request.url);
+        });
+        server.listen(0, '127.0.0.1', () => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + server.address().port + '/'));
+      });`);
+    await launched.launch();
+    const origin = new URL(launched.windows.require().page.url()).origin;
+    const downloads = path.join(launched.directory, 'data', 'Downloads');
+    const download = async (name: string, expected: string): Promise<void> => {
+      await launched.app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows()[0]?.webContents.downloadURL(url), `${origin}/${name}`);
+      await expect.poll(() => (existsSync(downloads) ? readdirSync(downloads).toSorted() : [])).toContain(expected);
+    };
+    await download('report.txt', 'report.txt');
+    await download('report.txt', 'report (1).txt');
+    // A file the app wrote there itself after launch.
+    writeFileSync(path.join(downloads, 'notes.txt'), 'the app\'s own');
+    await download('notes.txt', 'notes (1).txt');
+    expect(readFileSync(path.join(downloads, 'report.txt'), 'utf8')).toBe('/report.txt');
+    expect(readFileSync(path.join(downloads, 'notes.txt'), 'utf8')).toBe('the app\'s own');
+  });
+
+  it.skipIf(process.platform === 'win32')('numbers a download whose name the app took for one still downloading, with no file of that name on disk', async () => {
+    const launched = appWith(`let first = true;
+      app.whenReady().then(() => {
+        require('electron').session.defaultSession.on('will-download', (_event, item) => {
+          // The app saves its first download itself, under the name it suggests.
+          if (first) item.setSavePath(require('node:path').join(app.getPath('downloads'), item.getFilename()));
+          first = false;
+        });
+        const server = require('node:http').createServer((request, response) => {
+          if (request.url === '/') return response.end('<title>Loaded</title>');
+          response.setHeader('Content-Disposition', 'attachment; filename="report.txt"');
+          if (request.url === '/now') return response.end('now');
+          // The first download never finishes: Chromium starts a download once it has a kilobyte of the body.
+          response.write(' '.repeat(2048));
+        });
+        server.listen(0, '127.0.0.1', () => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + server.address().port + '/'));
+      });`);
+    await launched.launch();
+    const origin = new URL(launched.windows.require().page.url()).origin;
+    const downloads = path.join(launched.directory, 'data', 'Downloads');
+    const download = (route: string): Promise<unknown> => launched.app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows()[0]?.webContents.downloadURL(url), `${origin}${route}`);
+    const placed = async (): Promise<string[][]> => (await launched.app.downloads()).map(({ path: saved, state }) => [path.basename(saved), state]);
+    await download('/held');
+    await expect.poll(placed).toEqual([['report.txt', 'progressing']]);
+    // Chromium writes the file as soon as the app names it, so it is removed: only the name the app took is left to number around.
+    await expect.poll(() => existsSync(path.join(downloads, 'report.txt'))).toBe(true);
+    rmSync(path.join(downloads, 'report.txt'));
+    await download('/now');
+    await expect.poll(placed).toEqual([
+      ['report.txt', 'progressing'],
+      ['report (1).txt', 'completed'],
+    ]);
+    expect(readFileSync(path.join(downloads, 'report (1).txt'), 'utf8')).toBe('now');
+  });
+
+  it.skipIf(process.platform === 'win32')('gives a download the name of one the app saved in a folder of its own', async () => {
+    const launched = appWith(`let first = true;
+      app.whenReady().then(() => {
+        require('electron').session.defaultSession.on('will-download', (_event, item) => {
+          // The app saves its first download itself, in a folder outside the downloads folder.
+          if (first) item.setSavePath(require('node:path').join(__dirname, 'exports', item.getFilename()));
+          first = false;
+        });
+        const server = require('node:http').createServer((request, response) => {
+          if (request.url === '/') return response.end('<title>Loaded</title>');
+          response.setHeader('Content-Disposition', 'attachment; filename="' + request.url.slice(1) + '"');
+          response.end(request.url);
+        });
+        server.listen(0, '127.0.0.1', () => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + server.address().port + '/'));
+      });`);
+    await launched.launch();
+    const origin = new URL(launched.windows.require().page.url()).origin;
+    const downloads = path.join(launched.directory, 'data', 'Downloads');
+    const exports = path.join(launched.directory, 'exports');
+    const download = async (name: string): Promise<void> => {
+      await launched.app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows()[0]?.webContents.downloadURL(url), `${origin}/${name}`);
+    };
+    await download('report.txt');
+    await expect.poll(() => (existsSync(exports) ? readdirSync(exports) : [])).toContain('report.txt');
+    await download('report.txt');
+    await expect.poll(() => (existsSync(downloads) ? readdirSync(downloads) : [])).toEqual(['report.txt']);
   });
 });
 

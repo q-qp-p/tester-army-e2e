@@ -386,6 +386,14 @@ test.describe('windows', () => {
     const none = await electron.waitForWindow(() => Promise.resolve(), { timeout: 500 }).then(() => undefined, (error: unknown) => error);
     expect(none).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/no window opened within 500ms/) });
     expect(await electron.evaluate(() => (globalThis as unknown as { testbedState: { settingsOpened: number } }).testbedState.settingsOpened)).toBe(1);
+    // The wait includes the trigger's own time: a trigger still running when it ran out fails the wait, and the window
+    // it opened before then is not taken.
+    const late = await electron.waitForWindow(async () => {
+      await screen.getByRole('button', 'Open settings').tap();
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    }, { timeout: 500 }).then(() => undefined, (error: unknown) => error);
+    expect(late).toMatchObject({ code: 'ACTION_FAILED', message: 'electron.waitForWindow exceeded its timeout of 500ms while its trigger ran' });
+    expect(main!.isActive()).toBe(true);
   });
 
   test('gives a window with no document title the OS window\'s, which is a title it is found by', async ({ app, electron }) => {
@@ -409,6 +417,11 @@ test.describe('windows', () => {
     expect(electron.windows()[0]?.isActive()).toBe(true);
     await expect(screen.getByTestId('status')).toHaveText('Not signed in');
     expect(await settings.activate().then(() => undefined, (error: unknown) => error)).toMatchObject({ code: 'ACTION_FAILED' });
+    // A trigger that does not return its promise, as JavaScript allows: the window it opens is still waited for.
+    const unreturned = await electron.waitForWindow((() => {
+      void screen.getByRole('button', 'Open settings').tap();
+    }) as unknown as () => Promise<void>);
+    expect(await unreturned.title()).toBe('Settings');
   });
 
   test('types into a field inside a closed shadow root', async ({ app, screen, electron }) => {
