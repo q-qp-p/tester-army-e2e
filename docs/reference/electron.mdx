@@ -730,7 +730,7 @@ These hold on an Electron target and differ from a web target.
 | Long press | Holds for 800 ms by default, compared to 500 ms on the web. |
 | Upload | `setInputFiles` attaches files by path, resolved from the project root, or from memory. It works on a file `<input>` and on a button that opens a file chooser, and `[]` clears an input. A path that names no file is `INVALID_ARGUMENT`, and so are several files for a chooser that takes one. |
 | Crashed renderers | A crashed window fails reads with `APP_NOT_OPEN` until you reload it with `electron.evaluate()` or restart the app. |
-| Video | The recording follows the active window, through `app.restart()` too, and is saved as one `.webm`. Encoding needs ffmpeg with VP9: the one `E2E_FFMPEG_PATH` names, else the one on your `PATH`, else one the engine downloads on the first recording and keeps in the e2e cache. On a platform with no build to download, recording fails with `UNSUPPORTED_CAPABILITY` until you set `E2E_FFMPEG_PATH`. |
+| Video | The recording follows the active window, through `app.restart()` too, and is saved as one `.webm`. Encoding needs ffmpeg with VP9: the one `E2E_FFMPEG_PATH` names, else the one the engine downloaded before and keeps in the e2e cache, else the one on your `PATH`, else one the engine downloads on the first recording. A failed download fails the recording with `ELECTRON_INSTALL_FAILED`. On a platform with no build to download, recording fails with `UNSUPPORTED_CAPABILITY` until you set `E2E_FFMPEG_PATH`. |
 | Headless mode | Electron always opens windows unless your app hides them, and `--headed` has no effect. On Linux CI, run under `xvfb-run`. |
 
 ### Not supported yet

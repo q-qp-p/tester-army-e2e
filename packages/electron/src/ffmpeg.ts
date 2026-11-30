@@ -57,7 +57,7 @@ export async function ensureFfmpeg(env: Env, signal: AbortSignal): Promise<strin
   if (configured !== undefined && configured !== '') return configured;
   const cached = cachedFfmpeg(env);
   if (existsSync(cached)) return cached;
-  systemFfmpeg ??= encodesVp9('ffmpeg') ? 'ffmpeg' : null;
+  if (systemFfmpeg === undefined) systemFfmpeg = encodesVp9('ffmpeg') ? 'ffmpeg' : null;
   if (systemFfmpeg !== null) return systemFfmpeg;
   // Windows on Arm runs the x64 build.
   const platform = process.platform === 'win32' ? 'win32-x64' : `${process.platform}-${process.arch}`;

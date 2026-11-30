@@ -252,7 +252,8 @@ export function appPathProblem(projectRoot: string, appPath: string): string | u
   let main = 'index.js';
   if (existsSync(manifest)) {
     try {
-      const parsed: unknown = JSON.parse(readFileSync(manifest, 'utf8'));
+      // A byte order mark at the start, which an editor on Windows may write, Electron reads past, as Node does.
+      const parsed: unknown = JSON.parse(readFileSync(manifest, 'utf8').replace(/^\uFEFF/, ''));
       if (typeof parsed === 'object' && parsed !== null && 'main' in parsed && typeof parsed.main === 'string' && parsed.main !== '') main = parsed.main;
     } catch {
       return `app.appPath names ${resolved}, whose package.json is not valid JSON`;

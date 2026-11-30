@@ -56,6 +56,11 @@ describe('app.appPath', () => {
     expect(appPathProblem(root, 'app/main.cjs')).toBeUndefined();
     expect(appPathProblem(root, 'missing')).toMatch(/does not exist/);
     expect(appPathProblem(root, 'app/no-main')).toMatch(/index\.js does not exist/);
+    // A package.json that starts with a byte order mark, which Electron reads past.
+    mkdirSync(path.join(root, 'bom'), { recursive: true });
+    writeFileSync(path.join(root, 'bom', 'package.json'), `\uFEFF${JSON.stringify({ name: 'bom', main: 'main.js' })}`);
+    writeFileSync(path.join(root, 'bom', 'main.js'), '');
+    expect(appPathProblem(root, 'bom')).toBeUndefined();
   });
 });
 

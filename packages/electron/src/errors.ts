@@ -1,6 +1,6 @@
 /** The engine errors this surface raises, and the translation of a protocol failure into them. */
 
-import { ConfigurationError, EngineError, TestError } from '@e2e-dev/core/engine';
+import { ConfigurationError, EngineError, InfrastructureError, TestError } from '@e2e-dev/core/engine';
 
 export function stale(message: string, cause?: unknown): EngineError {
   return new EngineError('NODE_STALE', message, { retryable: true, ...(cause === undefined ? {} : { cause }) });
@@ -38,8 +38,9 @@ export function closedWindow(cause: unknown): boolean {
  * is `ACTION_MAY_HAVE_COMMITTED`, never something the harness retries.
  */
 export function translate(cause: unknown, label: string, committed: boolean): Error {
-  // A refusal by policy (a screenshot it cannot mask) or of the test's own input is the harness's to report as it is.
-  if (cause instanceof ConfigurationError || cause instanceof TestError) return cause;
+  // A refusal by policy (a screenshot it cannot mask), of the test's own input, or of the machine (a download of ffmpeg
+  // that failed) is the harness's to report as it is.
+  if (cause instanceof ConfigurationError || cause instanceof TestError || cause instanceof InfrastructureError) return cause;
   if (cause instanceof EngineError) {
     if (committed && (cause.code === 'OPERATION_TIMEOUT' || cause.code === 'CANCELLED' || cause.retryable)) {
       return new EngineError('ACTION_MAY_HAVE_COMMITTED', `${label}: ${cause.message}; its input may have reached the app`, { retryable: false, cause });

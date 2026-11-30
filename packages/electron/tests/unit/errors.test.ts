@@ -1,4 +1,4 @@
-import { ConfigurationError, EngineError, TestError } from '@e2e-dev/core/engine';
+import { ConfigurationError, EngineError, InfrastructureError, TestError } from '@e2e-dev/core/engine';
 import { describe, expect, it } from 'vitest';
 import { closedWindow, translate } from '../../src/errors.ts';
 
@@ -12,6 +12,9 @@ describe('translate', () => {
     const invalid = new TestError('INVALID_ARGUMENT', 'no file');
     expect(translate(denied, 'screenshot', true)).toBe(denied);
     expect(translate(invalid, 'setInputFiles', true)).toBe(invalid);
+    // The machine's failure, a download of ffmpeg, keeps its code.
+    const download = new InfrastructureError('ELECTRON_INSTALL_FAILED', 'downloading ffmpeg failed: HTTP 500');
+    expect(translate(download, 'video start', false)).toBe(download);
   });
 
   it('maps a protocol failure by what went away', () => {

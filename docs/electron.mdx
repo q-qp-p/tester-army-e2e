@@ -311,8 +311,8 @@ The video follows the window `screen` reads, through `app.restart()` too, and
 is saved as one `.webm` with the test's results. To record part of a test,
 call `app.startRecording()` and `app.stopRecording()`.
 
-Encoding needs ffmpeg. The engine uses the one on your `PATH`, or downloads
-one on the first recording. Set `E2E_FFMPEG_PATH` to use your own.
+Encoding needs ffmpeg: the engine finds one, or downloads it on the first
+recording. Set `E2E_FFMPEG_PATH` to use your own.
 
 ## Test a packaged app
 
