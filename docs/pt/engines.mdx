@@ -41,22 +41,6 @@ inteiro:
 | Um membro, hook, capability, tipo ou código de erro do contrato | [`e2e/engine`](/reference/engine) |
 | Os parâmetros e o resultado de uma mensagem, um transporte, ou `connectEngine` e `serveEngine` | [Protocolo de engine](/reference/engine-protocol) |
 
-## Aprenda com a engine Electron
-
-[`@e2e-dev/electron`](/electron) é o modelo a seguir para uma engine construída
-fora deste repositório. Ela importa só `@e2e-dev/core/engine` e fala o protocolo
-DevTools por conta própria: nenhuma biblioteca de automação e nada de outra
-engine. Construí-la mostrou
-onde o contrato supunha um navegador ou um dispositivo:
-
-| Suposição | O que mudou |
-| --- | --- |
-| Um seletor é respondido de forma síncrona em `resolveExpression` | O core exporta `expressionSelectors`, então uma engine consulta todos os seletores primeiro, por qualquer protocolo |
-| Um app sem URL é um app de dispositivo | `app.open()` chama `session.restart`, uma nova inicialização. Sem `session.open`, uma engine não precisa de navegação nem de um contexto de navegador por tentativa |
-| Uma superfície tem abas | As janelas se encaixam em `EngineSnapshot.tabs`, `switchTab` e `closeTab` |
-| A engine decide entre headed e headless | O Electron não tem nenhum dos dois. O app decide, e a engine ignora `--headed` |
-| Uma página `file:` pertence a um app de arquivo | Não foi corrigido. O limite de app de arquivo depende de `app.url`, então as páginas `file:` que um app Electron carrega por conta própria ficam fora desse limite |
-
 ## Próximos passos
 
 <CardGroup cols={2}>

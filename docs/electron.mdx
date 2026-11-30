@@ -1,20 +1,17 @@
 ---
 title: Electron
-description: "Test an Electron app end to end with @e2e-dev/electron, which launches the app, drives each window through Chromium's accessibility tree, and runs code in the main process."
+description: "Test an Electron app end to end with @e2e-dev/electron."
 keywords: [desktop app, Chromium]
 ---
 
-`@e2e-dev/electron` tests Electron apps. It launches your app, reads each
-window through Chromium's accessibility tree over the DevTools protocol, and
-drives it with trusted input. Tests use the same `agent`, `screen`, and
-`expect` APIs as tests on every other platform.
+`@e2e-dev/electron` launches your Electron app and drives its windows. Tests
+use the same `agent`, `screen`, and `expect` APIs as on every other platform.
 
 <Warning>
-  **Electron support is experimental.** The `electron()` options, the `electron`
-  fixture, and how the engine behaves can change in any release, including a
-  patch, until it's stable. Pin `@e2e-dev/electron` to an exact version in
-  `package.json`, with no `^`, and read the
-  [release notes](https://github.com/e2e-inc/e2e/releases) before you upgrade.
+  **Electron support is experimental.** Its API and behavior can change in any
+  release, including a patch. Pin `@e2e-dev/electron` to an exact version and
+  read the [release notes](https://github.com/e2e-inc/e2e/releases) before you
+  upgrade.
 </Warning>
 
 ## Set up
@@ -41,19 +38,13 @@ writes the config and an example test for you.
 [Electron example](https://github.com/e2e-inc/e2e/tree/main/examples/with-electron)
 instead.
 
-The engine launches the `electron` package installed in your project. On
-Electron 45 and newer, it downloads the binary once per run before the first
-test. Runs that share one `electron` package wait for its download to finish,
-including when `ELECTRON_OVERRIDE_DIST_PATH` points to that package's `dist`
-directory. An override pointing to a separate installation can start immediately.
-Packaged apps work back to Electron 22. Run
+The engine launches the `electron` package installed in your project. Run
 `npx e2e doctor` to check your setup.
 
 ## Point at your app
 
-Set `app.appPath` to your app's directory or main script, relative to the
-project root. `app.launchArguments` holds the switches every launch gets:
-your app's own, and Electron's or Chromium's, such as `--lang=en-US`.
+Set `app.appPath` to your app's directory or main script. Every launch gets
+the switches in `app.launchArguments`.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -111,10 +102,8 @@ test('signs in and opens settings', async ({ app, screen, electron }) => {
 
 ## The electron fixture
 
-`electron` is what a test asks of the app itself: launch it with arguments of
-its own, find and switch windows, run code in the main process, send keys,
-answer dialogs, wait for downloads, and assert on the window. The sections
-below show each one. The
+The `electron` fixture controls the app itself: its launch, windows, main
+process, keys, dialogs, and downloads. The sections below show each one. The
 [Electron engine reference](/reference/electron#the-electron-fixture) lists
 every member with its parameters, defaults, and errors.
 
@@ -440,6 +429,6 @@ details.
     Let the agent fill a form or check the screen.
   </Card>
   <Card title="Engines" icon="gears" href="/engines">
-    How this engine was built, as a model for your own.
+    Write an engine of your own.
   </Card>
 </CardGroup>

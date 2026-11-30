@@ -174,8 +174,7 @@ the way a user would.
   `@e2e-dev/core/engine` and nothing else at run time: it starts the binary
   and speaks the DevTools protocol itself (`src/cdp/`, typed by
   `devtools-protocol`), never another engine or an automation library. What it needs from core becomes public
-  contract (`expressionSelectors` came from it); `docs/engines.mdx` lists the
-  assumptions it broke. `app.open()` launches the project's `electron`
+  contract (`expressionSelectors` came from it). `app.open()` launches the project's `electron`
   package on `app.appPath` (or `executablePath`) with a private
   `--user-data-dir` per attempt; `prepare` downloads the Electron binary,
   since Electron 45 has no install script. Reads join

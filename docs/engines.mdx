@@ -39,22 +39,6 @@ Every path implements one contract, and two pages hold all of it:
 | A member, hook, capability, type, or error code of the contract | [`e2e/engine`](/reference/engine) |
 | A message's params and result, a transport, or `connectEngine` and `serveEngine` | [Engine protocol](/reference/engine-protocol) |
 
-## Learn from the Electron engine
-
-[`@e2e-dev/electron`](/electron) is the model for an engine built outside
-this repository. It imports only `@e2e-dev/core/engine`, and speaks the
-DevTools protocol itself: no automation library and nothing from another
-engine. Building it showed
-where the contract assumed a browser or a device:
-
-| Assumption | What changed |
-| --- | --- |
-| A selector is answered synchronously in `resolveExpression` | Core exports `expressionSelectors`, so an engine queries every selector first, over any protocol |
-| An app without a URL is a device app | `app.open()` calls `session.restart`, a fresh launch. Without `session.open`, an engine needs no navigation and no browser context per attempt |
-| A surface has tabs | Windows fit `EngineSnapshot.tabs`, `switchTab`, and `closeTab` |
-| The engine decides headed or headless | Electron has neither. The app decides, and the engine ignores `--headed` |
-| A `file:` page belongs to a file app | Not fixed. The file-app bound keys on `app.url`, so the `file:` pages an Electron app loads on its own are outside it |
-
 ## Next
 
 <CardGroup cols={2}>

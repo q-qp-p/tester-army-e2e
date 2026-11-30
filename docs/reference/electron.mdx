@@ -96,7 +96,13 @@ electron({ executablePath: 'dist/win-unpacked/MyApp.exe' });
   folders: name the `.exe` inside the version folder.
 - With the default, the engine downloads the `electron` package's binary
   before the first test when it is missing, as it is on Electron 45 and newer
-  until first use. Packaged apps work back to Electron 22.
+  until first use. Runs that share one `electron` package wait for its
+  download to finish, including when `ELECTRON_OVERRIDE_DIST_PATH` points to
+  that package's `dist` directory. An override pointing to a separate
+  installation starts immediately. An override directory with no binary fails
+  with `INVALID_CONFIG` instead of downloading, unless it is the package's
+  `dist` and an install there is unfinished. Packaged apps work back to
+  Electron 22.
 - [Test a packaged app](/electron#test-a-packaged-app) has the recipe.
 
 | Throws | When |
