@@ -171,7 +171,7 @@ export default {
 | --- | --- |
 | `INVALID_CONFIG` | At config load: an `app.url`; neither `app.bundleId` nor `app.appPath`; an `app.appPath` that does not end in `.app`; or `app.permissions`. |
 | `UNSUPPORTED_CAPABILITY` | The run includes this target on any OS but macOS. Fails before any test starts. |
-| `ENGINE_FAILURE` | When the worker starts: the app that starts e2e has no Accessibility permission, the native driver could not be loaded, or the `appPath` bundle is not one the engine can launch, such as one whose bundle id is not `bundleId`. |
+| `ENGINE_FAILURE` | When the worker starts: the app that starts e2e has no Accessibility permission, the native driver could not be loaded, or the `appPath` bundle is not one the engine can launch, such as one whose bundle id is not `bundleId`, or whose executable is missing from a build cut short or lost its execute permission in a copy. |
 | `ENGINE_FAILURE` | `app.open()`: no app has the target's `bundleId` or is at its `appPath`, the app quit right after it launched, it listed no window within 10 s, the Mac's screen is locked, or its window cannot be read through accessibility. |
 
 #### Environment

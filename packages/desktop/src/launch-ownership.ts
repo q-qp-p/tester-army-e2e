@@ -7,8 +7,8 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { lstat, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { access, lstat, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -60,18 +60,30 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
 
 /**
  * What `init` needs of an `appPath` bundle: an Info.plist naming the
- * bundle id, which is the target's `bundleId` when that is set too.
+ * bundle id, which is the target's `bundleId` when that is set too, and the
+ * executable macOS launches, present and runnable by this user.
  */
 export async function checkBundle(bundle: string, bundleId: string | undefined, signal: AbortSignal): Promise<{ bundleId: string } | { problem: string }> {
   const plist = path.join(bundle, 'Contents', 'Info.plist');
   if (!existsSync(plist)) return { problem: `app.appPath ${bundle} is not an app bundle: it has no Contents/Info.plist. Build the app first` };
   // plutil exits with an error when the key is missing or the file is no plist.
-  const { stdout } = await execFileAsync('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', plist], { signal }).catch(() => ({ stdout: '' }));
-  const declared = stdout.trim();
+  const read = async (key: string): Promise<string> => {
+    const { stdout } = await execFileAsync('plutil', ['-extract', key, 'raw', '-o', '-', plist], { signal }).catch(() => ({ stdout: '' }));
+    return stdout.trim();
+  };
+  const declared = await read('CFBundleIdentifier');
   if (declared === '') return { problem: `${plist} declares no CFBundleIdentifier` };
   if (bundleId !== undefined && bundleId !== declared) {
     return { problem: `app.bundleId "${bundleId}" is not the CFBundleIdentifier "${declared}" of app.appPath ${bundle}; the build at appPath is what app.open() launches` };
   }
+  // A build cut short can leave the plist without the binary it names, and a copy can drop its execute bits: macOS
+  // refuses to launch either. With no CFBundleExecutable, macOS runs the binary named after the bundle: the bundle a
+  // symlinked appPath leads to, which is what app.open() launches.
+  const executable = (await read('CFBundleExecutable')) || path.basename(await realpath(bundle), '.app');
+  const binary = path.join(bundle, 'Contents', 'MacOS', executable);
+  if (!existsSync(binary)) return { problem: `app.appPath ${bundle} has no executable Contents/MacOS/${executable}. Build the app first` };
+  const runnable = await stat(binary).then((info) => info.isFile(), () => false) && (await access(binary, constants.X_OK).then(() => true, () => false));
+  if (!runnable) return { problem: `${binary} is not an executable file, so macOS cannot launch app.appPath ${bundle}; rebuild it, or restore its execute permission` };
   return { bundleId: declared };
 }
 

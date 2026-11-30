@@ -188,8 +188,9 @@ describe('DesktopSurface: launching', () => {
   it.skipIf(process.platform !== 'darwin')('launches an appPath build by its path, and refuses a bundleId that is not its own', async () => {
     const directory = artifacts();
     const bundle = path.join(directory, 'Built.app');
-    mkdirSync(path.join(bundle, 'Contents'), { recursive: true });
-    writeFileSync(path.join(bundle, 'Contents', 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.e2e.built</string></dict></plist>');
+    mkdirSync(path.join(bundle, 'Contents', 'MacOS'), { recursive: true });
+    writeFileSync(path.join(bundle, 'Contents', 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.e2e.built</string><key>CFBundleExecutable</key><string>Built</string></dict></plist>');
+    writeFileSync(path.join(bundle, 'Contents', 'MacOS', 'Built'), '', { mode: 0o755 });
     const { surface, fake } = await initialized({}, { projectRoot: directory, app: { appPath: 'Built.app', bundleId: 'dev.e2e.built' } });
     await surface.restart(operation());
     expect(last<{ path: string }>(fake, 'launch')?.path).toBe(realpathSync(bundle));
@@ -2229,17 +2230,35 @@ describe('DesktopSurface: doctor', () => {
     expect(await appPath({ appPath: 'Missing.app' })).toMatchObject({ status: 'fail', message: expect.stringMatching(/does not exist/) });
   });
 
-  it.skipIf(process.platform !== 'darwin')("fails doctor on a bundle init would refuse: no bundle id, or not the target's", async () => {
+  it.skipIf(process.platform !== 'darwin')("fails doctor on a bundle init would refuse: no bundle id, not the target's, or no executable", async () => {
     const directory = artifacts();
     const plist = (body: string) => `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>${body}</dict></plist>`;
-    for (const [name, body] of [['Anonymous.app', ''], ['Built.app', '<key>CFBundleIdentifier</key><string>dev.e2e.built</string>']] as const) {
-      mkdirSync(path.join(directory, name, 'Contents'), { recursive: true });
+    const named = '<key>CFBundleIdentifier</key><string>dev.e2e.built</string><key>CFBundleExecutable</key><string>Built</string>';
+    for (const [name, body] of [['Anonymous.app', ''], ['Built.app', named], ['Partial.app', named]] as const) {
+      mkdirSync(path.join(directory, name, 'Contents', 'MacOS'), { recursive: true });
       writeFileSync(path.join(directory, name, 'Contents', 'Info.plist'), plist(body));
     }
+    // A build cut short: the plist names a binary that is not there. A copy that lost its execute bits.
+    writeFileSync(path.join(directory, 'Built.app', 'Contents', 'MacOS', 'Built'), '', { mode: 0o755 });
+    mkdirSync(path.join(directory, 'Copied.app', 'Contents', 'MacOS'), { recursive: true });
+    writeFileSync(path.join(directory, 'Copied.app', 'Contents', 'Info.plist'), plist(named));
+    writeFileSync(path.join(directory, 'Copied.app', 'Contents', 'MacOS', 'Built'), '', { mode: 0o644 });
+    // With no CFBundleExecutable, macOS launches the binary named after the bundle.
+    mkdirSync(path.join(directory, 'Unnamed.app', 'Contents', 'MacOS'), { recursive: true });
+    writeFileSync(path.join(directory, 'Unnamed.app', 'Contents', 'Info.plist'), plist('<key>CFBundleIdentifier</key><string>dev.e2e.unnamed</string>'));
+    writeFileSync(path.join(directory, 'Unnamed.app', 'Contents', 'MacOS', 'Unnamed'), '', { mode: 0o755 });
     const surface = new DesktopSurface(resolveOptions({}), 'macos', () => fakeDriver());
     const appPath = async (app: { appPath: string; bundleId?: string }) => (await surface.doctor({ targetName: 'mac', projectRoot: directory, app, env: {}, headed: false, signal, log: () => undefined })).find((check) => check.id === 'app-path');
     expect(await appPath({ appPath: 'Anonymous.app' })).toMatchObject({ status: 'fail', message: expect.stringMatching(/declares no CFBundleIdentifier/) });
     expect(await appPath({ appPath: 'Built.app', bundleId: 'com.example.other' })).toMatchObject({ status: 'fail', message: expect.stringMatching(/is not the CFBundleIdentifier "dev.e2e.built"/) });
     expect(await appPath({ appPath: 'Built.app', bundleId: 'dev.e2e.built' })).toMatchObject({ status: 'pass' });
+    expect(await appPath({ appPath: 'Partial.app' })).toMatchObject({ status: 'fail', message: expect.stringMatching(/has no executable Contents\/MacOS\/Built/) });
+    expect(await appPath({ appPath: 'Copied.app' })).toMatchObject({ status: 'fail', message: expect.stringMatching(/is not an executable file/) });
+    expect(await appPath({ appPath: 'Unnamed.app' })).toMatchObject({ status: 'pass' });
+    // A symlinked appPath launches the bundle it leads to, whose name names the binary.
+    symlinkSync(path.join(directory, 'Unnamed.app'), path.join(directory, 'Link.app'));
+    expect(await appPath({ appPath: 'Link.app' })).toMatchObject({ status: 'pass' });
+    rmSync(path.join(directory, 'Unnamed.app', 'Contents', 'MacOS', 'Unnamed'));
+    expect(await appPath({ appPath: 'Unnamed.app' })).toMatchObject({ status: 'fail', message: expect.stringMatching(/has no executable Contents\/MacOS\/Unnamed/) });
   });
 });
