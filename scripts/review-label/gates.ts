@@ -41,7 +41,6 @@ export interface Thread {
 
 export interface Candidate extends LabeledPullRequest {
   author: string | null;
-  labels: string[];
   checks: Check[];
   /**
    * The workflow runs on the head. One held for a maintainer's approval, as a

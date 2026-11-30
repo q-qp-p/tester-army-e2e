@@ -62,11 +62,12 @@ test('passes a green, mergeable PR with skipped and neutral checks', () => {
 });
 
 test('blocks on what makes the label stale', () => {
-  assert.deepEqual(readyBlockers(pr({ mergeable: 'CONFLICTING', isDraft: true, verdicts: [{ state: 'CHANGES_REQUESTED', author: 'grace' }] })), [
-    'merge conflict',
-    'draft',
-    'changes requested by grace',
-  ]);
+  assert.deepEqual(
+    readyBlockers(
+      pr({ mergeable: 'CONFLICTING', isDraft: true, labels: ['needs:maintainer-decision'], verdicts: [{ state: 'CHANGES_REQUESTED', author: 'grace' }] }),
+    ),
+    ['merge conflict', 'draft', 'a maintainer has not decided on this PR yet (`needs:maintainer-decision`); nothing to fix, a maintainer removes the label', 'changes requested by grace'],
+  );
 });
 
 test('blocks while mergeability is unknown and on the compliance label', () => {

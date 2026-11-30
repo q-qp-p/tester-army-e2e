@@ -1,7 +1,8 @@
 name: pr-policy-sweep
 
 # Closes community PRs still flagged by pr-policy after 72 hours, and ones open
-# for over a month with fewer than 2 positive reactions
+# for over a month with fewer than 2 positive reactions unless they carry
+# `needs:maintainer-decision`. `maintainer takeover` exempts a PR from both
 # (scripts/pr-policy/sweep.ts). A manual run is a dry run unless told otherwise.
 on:
   schedule:

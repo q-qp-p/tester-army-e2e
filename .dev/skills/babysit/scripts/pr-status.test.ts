@@ -18,6 +18,7 @@ function pr(overrides: Partial<Input['pr']> = {}): Input['pr'] {
     headRefOid: 'abc123',
     baseRefName: 'main',
     isDraft: false,
+    labels: [],
     mergeable: 'MERGEABLE',
     commits: [{ committedDate: '2026-09-28T09:00:00Z' }, { committedDate: pushedAt }],
     statusCheckRollup: [
@@ -155,6 +156,16 @@ test('every failed conclusion and a draft block the PR', () => {
   assert.deepEqual(summarize({ now: later, pr: pr({ isDraft: true }), threads: [], comments: [] }).blockers, [
     'draft',
   ]);
+});
+
+test('a pending maintainer decision blocks the PR', () => {
+  const labels = [{ name: 'size:S' }, { name: 'needs:maintainer-decision' }];
+  const status = summarize({ now: later, pr: pr({ labels }), threads: [], comments: [] });
+  assert.deepEqual(status.blockers, ['maintainer-decision']);
+  assert.equal(status.verdict, 'ACTION');
+  const running = [{ name: 'ci', status: 'IN_PROGRESS', conclusion: null }];
+  const pending = summarize({ now: later, pr: pr({ labels, statusCheckRollup: running }), threads: [], comments: [] });
+  assert.equal(pending.verdict, 'WAITING');
 });
 
 test('the head push time is the first check start, not the commit date', () => {

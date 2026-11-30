@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  DECISION_LABEL,
   GRACE_MS,
   STALE_LABEL,
   TAKEOVER_LABEL,
@@ -175,6 +176,7 @@ test('a month-old community PR with under 2 positive reactions is stale', () => 
   assert.equal(isStale({ ...old, approved: true }, now), false);
   assert.equal(isStale({ ...old, labels: [STALE_LABEL] }, now), false);
   assert.equal(isStale({ ...old, labels: [TAKEOVER_LABEL] }, now), false);
+  assert.equal(isStale({ ...old, labels: ['size:S', DECISION_LABEL] }, now), false);
   assert.equal(isStale({ ...old, author: { ...community, association: 'OWNER' } }, now), false);
 });
 

@@ -3,18 +3,22 @@ name: review-label
 # `Ready for Human Review` vouches for one head: the babysit skill sets it once
 # that head is green, conflict-free, with every thread handled. The label comes
 # off as soon as that stops being true:
-# - `drop`: any later push, from the agent, a bot, or a human, and a move back
-#   to draft.
-# - `sweep`: a merge conflict or a maintainer's standing change request,
-#   checked on every labeled PR (scripts/review-label/sweep.ts) when main
-#   moves and when a review requests changes.
+# - `drop`: any later push, from the agent, a bot, or a human, a move back to
+#   draft, and the `needs:maintainer-decision` label. A label event drops it
+#   only while the PR's live labels carry that one, and runs in a group of
+#   its own, so the labels bots add after a push never replace a queued push
+#   run.
+# - `sweep`: a merge conflict, a maintainer's standing change request, or the
+#   `needs:maintainer-decision` label, checked on every labeled PR
+#   (scripts/review-label/sweep.ts) when main moves and when a review requests
+#   changes.
 # pull_request_target so fork pushes get a token that can edit labels. A
 # `pull_request_review` run on a fork PR gets a read-only token, so
 # review-verdict.yml only marks the event and the sweep follows it through
 # workflow_run. No job checks out or runs PR code.
 on:
   pull_request_target:
-    types: [synchronize, converted_to_draft]
+    types: [synchronize, converted_to_draft, labeled]
   push:
     branches: [main]
   workflow_run:
@@ -35,7 +39,7 @@ permissions:
 # after it would be missed; the jobs read the live labels instead, one run at
 # a time per PR, and one sweep at a time.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'sweep' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'sweep' }}${{ github.event.action == 'labeled' && '-labeled' || '' }}
 
 jobs:
   drop:
@@ -47,10 +51,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
         run: |
           labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')
-          if grep -qx 'Ready for Human Review' <<< "$labels"; then
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/Ready%20for%20Human%20Review" --silent
+          if [ "$ACTION" = labeled ] && ! grep -qx 'needs:maintainer-decision' <<< "$labels"; then exit 0; fi
+          if ! grep -qx 'Ready for Human Review' <<< "$labels"; then exit 0; fi
+          # A push run and a label run can both see the label; the second DELETE is a 404.
+          if ! out=$(gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/Ready%20for%20Human%20Review" --silent 2>&1); then
+            grep -q 'HTTP 404' <<< "$out" || { echo "$out" >&2; exit 1; }
           fi
 
   sweep:

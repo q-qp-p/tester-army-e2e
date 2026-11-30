@@ -1,7 +1,7 @@
 /**
  * Removes `Ready for Human Review` from every open pull request it no longer
- * describes: one with a merge conflict, a standing change request, or back in
- * draft (`.github/workflows/review-label.yml`, when the base branch moves and
+ * describes: one with a merge conflict, a standing change request, back in
+ * draft, or waiting on a maintainer decision (`.github/workflows/review-label.yml`, when the base branch moves and
  * when a review requests changes).
  *
  * Reads the labeled PRs live. Never checks out or runs a PR's code. `--dry-run`
@@ -26,6 +26,7 @@ interface Page {
         number: number;
         mergeable: string;
         isDraft: boolean;
+        labels: { nodes: { name: string }[] };
         latestOpinionatedReviews: { nodes: { state: string; author: { login: string } | null }[] };
       }[];
     };
@@ -44,6 +45,7 @@ async function labeled(): Promise<LabeledPullRequest[]> {
             pageInfo { hasNextPage endCursor }
             nodes {
               number mergeable isDraft
+              labels(first: 100) { nodes { name } }
               latestOpinionatedReviews(first: 100, writersOnly: true) { nodes { state author { login } } }
             }
           }
@@ -57,6 +59,7 @@ async function labeled(): Promise<LabeledPullRequest[]> {
         number: node.number,
         mergeable: node.mergeable,
         isDraft: node.isDraft,
+        labels: node.labels.nodes.map(({ name }) => name),
         verdicts: node.latestOpinionatedReviews.nodes.map(({ state, author }) => ({ state, author: author?.login ?? null })),
       });
     }

@@ -6,7 +6,8 @@
  * - open for more than a month with fewer than 2 positive reactions, unless a
  *   maintainer approved it or it was reopened after an earlier sweep.
  *
- * A PR labeled `maintainer takeover` is never closed.
+ * A PR labeled `maintainer takeover` is never closed, and the stale close
+ * skips one labeled `needs:maintainer-decision`.
  *
  * `--dry-run` lists what it would close. `--max-close <n>` caps the closes
  * per run (default 20).
