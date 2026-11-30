@@ -86,13 +86,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   };
   /** An input's type as the browser reads it (an unknown type is `text`); another element's type attribute. */
   const typeOf = (target: Element): string => (target instanceof HTMLInputElement ? target.type : (target.getAttribute('type') ?? '').toLowerCase());
-  /** The nearest element matching `selector`, from `target` up through the hosts of the shadow roots it sits in: `closest` stops at a root. */
+  /**
+   * The nearest element matching `selector`, from `target` up the tree it is
+   * drawn in, as Chromium's tree reads it: a slotted element's slot, and the
+   * host of each shadow root (`closest` stops at a root and skips the slot).
+   */
   const above = (target: Element, selector: string): Element | null => {
-    for (let at: Element | null = target; at !== null; ) {
-      const found = at.closest(selector);
-      if (found !== null) return found;
-      const root = at.getRootNode();
-      at = root instanceof ShadowRoot ? root.host : null;
+    for (let at: Element | null = target; at !== null; at = at.assignedSlot ?? at.parentElement ?? (at.getRootNode() as ShadowRoot).host ?? null) {
+      if (at.matches(selector)) return at;
     }
     return null;
   };

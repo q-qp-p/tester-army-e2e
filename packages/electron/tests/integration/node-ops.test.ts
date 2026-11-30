@@ -42,6 +42,12 @@ describe('nodeOp', () => {
     expect(await run(await element('#marked'), 'checkEnabled', true)).toEqual({ ok: false, reason: 'it is disabled' });
     expect(await run(await element('#unmarked'), 'checkEnabled', true)).toEqual({ ok: true });
     expect(await run(await element('#hidden'), 'checkEnabled', false)).toEqual({ ok: false, reason: 'it is not visible' });
+    // A button slotted into an aria-disabled part of a shadow tree is disabled, as Chromium's tree reads it.
+    await window.setContent(`<span id="host"><button id="slotted">S</button></span>`);
+    await window.inPage(() => {
+      document.querySelector('#host')!.attachShadow({ mode: 'open' }).innerHTML = '<div aria-disabled="true"><slot></slot></div>';
+    });
+    expect(await run(await element('#slotted'), 'checkEnabled', true)).toEqual({ ok: false, reason: 'it is disabled' });
   });
 
   it('finds an element inert through the slot it is shown in, and refuses a file input under an inert element', async () => {

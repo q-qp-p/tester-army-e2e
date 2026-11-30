@@ -9,13 +9,13 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { EngineAttemptContext, OperationContext } from '@e2e-dev/core/engine';
+import type { EngineAttemptContext, OperationContext, SemanticNode } from '@e2e-dev/core/engine';
 import { AppProcess, type LaunchSetup } from '../../src/app-process.ts';
 import { Budget } from '../../src/budget.ts';
 import { screenshotFile, withPixels } from '../../src/capture.ts';
 import { DevTools } from '../../src/devtools.ts';
 import { ensureFfmpeg } from '../../src/ffmpeg.ts';
-import { readWindow } from '../../src/locate.ts';
+import { projectRead, readWindow } from '../../src/locate.ts';
 import { resolveOptions } from '../../src/options.ts';
 import { ElectronSurface } from '../../src/surface.ts';
 import { Recorder } from '../../src/video.ts';
@@ -638,6 +638,152 @@ describe('an app with no inspector', () => {
     await launched.app.launch(setup, { signal: new AbortController().signal, timeoutMs: 20_000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext);
     expect(await launched.windows.require().page.title()).toBe('ui');
     expect(launched.app.appDirectory).toBe(realpathSync(path.join(launched.directory, 'bundle', 'ui')));
+  });
+});
+
+describe('values and states read from the DOM', () => {
+  it('reads an editing host\'s text, an option\'s value, and a hidden switch\'s checked state', async () => {
+    const page = `<body><div contenteditable data-testid="editor">Hello</div><div contenteditable hidden data-testid="hidden-editor">Hidden <b>text</b></div><select data-testid="country"><option data-testid="us" value="us">United States</option><option data-testid="plain">Plain text</option></select><div role="switch" aria-checked="true" data-testid="switch" hidden>Wi-Fi</div></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    const byTestId = (testId: string): SemanticNode | undefined => nodes.find((node) => node.testId === testId);
+    expect(byTestId('editor')?.value).toBe('Hello');
+    expect(byTestId('hidden-editor')?.value).toBe('Hidden text');
+    expect(byTestId('us')?.value).toBe('us');
+    expect(byTestId('plain')?.value).toBe('Plain text');
+    expect(byTestId('switch')?.states?.checked).toBe(true);
+  });
+
+  it('reads a hidden control as disabled by a fieldset in its own tree only', async () => {
+    const page = `<body><fieldset disabled><div id="host"></div><input type="checkbox" data-testid="light" style="display:none"></fieldset><script>
+      document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<input type="checkbox" data-testid="shadowed" style="display:none">';
+    </script></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    const light = nodes.find((node) => node.testId === 'light');
+    const shadowed = nodes.find((node) => node.testId === 'shadowed');
+    expect([light?.states?.disabled, shadowed === undefined, Boolean(shadowed?.states?.disabled)]).toEqual([true, false, false]);
+  });
+
+  it('reads the role an inherited aria-disabled needs from the first valid role token, and a hidden cell\'s from its table', async () => {
+    const hidden = 'style="display:none"';
+    const page = `<body><div aria-disabled="true">
+      <div role="x-foo button" data-testid="listed" ${hidden}>Save</div>
+      <table role="grid"><tr><td data-testid="gridcell" ${hidden}>1</td></tr></table>
+      <table><tr><td data-testid="cell" ${hidden}>1</td></tr></table>
+      <table><tr><th data-testid="lone" ${hidden}>Name</th></tr></table>
+      <table><tr><th data-testid="header" ${hidden}>Name</th></tr><tr><td>1</td></tr></table>
+    </div></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    // A missing node fails the test: `undefined` must mean a projected node with no disabled state.
+    const disabled = (testId: string): boolean | undefined => {
+      const node = nodes.find((each) => each.testId === testId);
+      if (node === undefined) throw new Error(`no node with test id ${testId}`);
+      return node.states?.disabled;
+    };
+    expect(['listed', 'gridcell', 'cell', 'lone', 'header'].map(disabled)).toEqual([true, true, undefined, undefined, true]);
+  });
+
+  it('reads a hidden control slotted into a shadow tree as disabled by a fieldset around its host', async () => {
+    const page = `<body><fieldset disabled><div id="host"><input type="checkbox" data-testid="slotted" style="display:none"></div></fieldset><script>
+      document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<div><slot></slot></div>';
+    </script></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    const slotted = nodes.find((node) => node.testId === 'slotted');
+    expect(slotted).toBeDefined();
+    expect(slotted?.states?.disabled).toBe(true);
+  });
+
+  it('reads a hidden control in a shadow tree as enabled when a fieldset in a nested component\'s shadow tree is disabled', async () => {
+    // A Lit-style app: the control sits in #outer's shadow tree, slotted into an inner component whose own shadow tree
+    // wraps the slot in a disabled fieldset. The fieldset is in another tree, so the browser does not disable it.
+    const page = `<body><div id="outer"></div><script>
+      customElements.define('x-group', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<fieldset disabled><slot></slot></fieldset>'; } });
+      document.getElementById('outer').attachShadow({ mode: 'open' }).innerHTML = '<x-group><input type="checkbox" data-testid="nested" style="display:none"></x-group>';
+    </script></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    expect(await window.page.evaluate(() => document.getElementById('outer')?.shadowRoot?.querySelector('input')?.matches(':disabled'))).toBe(false);
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    const nested = nodes.find((node) => node.testId === 'nested');
+    expect(nested).toBeDefined();
+    expect(nested?.states?.disabled).toBe(false);
+  });
+});
+
+describe('a checkbox its label draws', () => {
+  it('is shown through a label in its own shadow tree, and not through a label outside it', async () => {
+    const page = `<body><label for="inner">Outside</label><div id="host"></div><div id="paired"></div><script>
+      document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<input type="checkbox" id="inner" data-testid="inner" style="display:none">';
+      document.getElementById('paired').attachShadow({ mode: 'open' }).innerHTML = '<div><label for="pair">Box</label></div><div><input type="checkbox" id="pair" data-testid="pair" style="display:none"></div>';
+    </script></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    const pair = nodes.find((node) => node.testId === 'pair');
+    expect(pair).toBeDefined();
+    expect(pair?.states?.hidden).toBeUndefined();
+    expect(nodes.find((node) => node.testId === 'inner')?.states?.hidden).toBe(true);
+  });
+
+  it('is shown through a label around the host of the shadow tree it is slotted into', async () => {
+    const page = `<body><label>Wrapped <span id="host"><input type="checkbox" data-testid="wrapped" style="display:none"></span></label><script>
+      document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<b><slot></slot></b>';
+    </script></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    const wrapped = nodes.find((node) => node.testId === 'wrapped');
+    expect(wrapped).toBeDefined();
+    expect(wrapped?.states?.hidden).toBeUndefined();
   });
 });
 

@@ -208,6 +208,211 @@ describe('projectTree', () => {
     expect(find(root, (node) => node.testId === 'user')).toMatchObject({ value: 'a', inputPurpose: 'username', states: { hidden: true, empty: false } });
   });
 
+  it('takes a control the tree leaves out as disabled inside a disabled fieldset, outside its first legend', () => {
+    const strings = ['#document', 'BODY', 'FIELDSET', 'LEGEND', 'INPUT', 'disabled', '', 'hidden', 'data-testid', 'in-legend', 'inside'];
+    const document: SnapshotDocument = {
+      nodes: {
+        backendNodeId: [1, 2, 3, 4, 5, 6],
+        nodeName: [0, 1, 2, 3, 4, 4],
+        parentIndex: [-1, 0, 1, 2, 3, 2],
+        attributes: [[], [], [5, 6, 7, 6], [], [8, 9], [8, 10]],
+      },
+      layout: { nodeIndex: [], bounds: [] },
+    };
+    const ax: AXNode[] = [{ nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1 }];
+    const { root } = projectTree(ax, new DomSnapshot(document, strings), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    expect(find(root, (node) => node.testId === 'inside').states?.disabled).toBe(true);
+    expect(find(root, (node) => node.testId === 'in-legend').states?.disabled).toBe(false);
+  });
+
+  it('shows a checkbox with no box through a label that draws it, but not through an invisible label or one in another tree', () => {
+    // As Chromium captures it: no node for a shadow root, every node inside one marked with its type, and the root's
+    // children parented to the host.
+    // #document > BODY > [LABEL for=shown (box), INPUT#shown, LABEL for=ghost (box, visibility hidden), INPUT#ghost,
+    //   LABEL for=inner (box), DIV host > {INPUT#inner}, DIV host > {DIV > LABEL for=pair (box), DIV > INPUT#pair}]
+    const strings = ['#document', 'BODY', 'LABEL', 'INPUT', 'DIV', 'for', 'shown', 'ghost', 'inner', 'id', 'type', 'checkbox', 'data-testid', 'hidden', 'visible', 'open', 'pair'];
+    const document: SnapshotDocument = {
+      nodes: {
+        backendNodeId: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+        nodeName: [0, 1, 2, 3, 2, 3, 2, 4, 3, 4, 4, 2, 4, 3],
+        parentIndex: [-1, 0, 1, 1, 1, 1, 1, 1, 7, 1, 9, 10, 9, 12],
+        attributes: [[], [], [5, 6], [9, 6, 10, 11, 12, 6], [5, 7], [9, 7, 10, 11, 12, 7], [5, 8], [], [9, 8, 10, 11, 12, 8], [], [], [5, 16], [], [9, 16, 10, 11, 12, 16]],
+        shadowRootType: { index: [8, 10, 11, 12, 13], value: [15, 15, 15, 15, 15] },
+      },
+      layout: { nodeIndex: [2, 4, 6, 11], bounds: [[0, 0, 50, 10], [0, 20, 50, 10], [0, 40, 50, 10], [0, 60, 50, 10]], styles: [[14], [13], [14], [14]] },
+    };
+    const ax: AXNode[] = [{ nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1 }];
+    const { root } = projectTree(ax, new DomSnapshot(document, strings), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    expect(find(root, (node) => node.testId === 'shown').states?.hidden).toBeUndefined();
+    expect(find(root, (node) => node.testId === 'ghost').states?.hidden).toBe(true);
+    // A document label names no element inside a shadow tree.
+    expect(find(root, (node) => node.testId === 'inner').states?.hidden).toBe(true);
+    // A label and a checkbox in one shadow tree, under different parents, are in the same tree.
+    expect(find(root, (node) => node.testId === 'pair').states?.hidden).toBeUndefined();
+  });
+
+  it('reads a native checkbox as checked by its own state, though Chromium\'s tree says mixed for an indeterminate one', () => {
+    const strings = ['#document', 'BODY', 'INPUT', 'type', 'checkbox', 'data-testid', 'indeterminate'];
+    const document: SnapshotDocument = {
+      nodes: { backendNodeId: [1, 2, 3], nodeName: [0, 1, 2], parentIndex: [-1, 0, 1], attributes: [[], [], [3, 4, 5, 6]], inputChecked: { index: [2] } },
+      layout: { nodeIndex: [2], bounds: [[0, 0, 10, 10]] },
+    };
+    const ax: AXNode[] = [
+      { nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1, childIds: ['3'] },
+      { nodeId: '3', ignored: false, role: { value: 'checkbox' }, backendDOMNodeId: 3, properties: [{ name: 'checked', value: { value: 'mixed' } }] },
+    ];
+    const { root } = projectTree(ax, new DomSnapshot(document, strings), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    expect(find(root, (node) => node.testId === 'indeterminate').states?.checked).toBe(true);
+  });
+
+  it('takes a control the tree leaves out as disabled under aria-disabled, and an option in a disabled optgroup', () => {
+    const strings = ['#document', 'BODY', 'DIV', 'BUTTON', 'SELECT', 'OPTGROUP', 'OPTION', 'aria-disabled', 'true', 'false', 'data-testid', 'marked', 'unmarked', 'disabled', '', 'grouped'];
+    const document: SnapshotDocument = {
+      nodes: {
+        backendNodeId: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        nodeName: [0, 1, 2, 3, 2, 3, 4, 5, 6],
+        parentIndex: [-1, 0, 1, 2, 2, 4, 1, 6, 7],
+        attributes: [[], [], [7, 8], [10, 11], [7, 9], [10, 12], [], [13, 14], [10, 15]],
+      },
+      layout: { nodeIndex: [], bounds: [] },
+    };
+    const ax: AXNode[] = [{ nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1 }];
+    const { root } = projectTree(ax, new DomSnapshot(document, strings), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    expect(find(root, (node) => node.testId === 'marked').states?.disabled).toBe(true);
+    // A nearer aria-disabled="false" enables it again.
+    expect(find(root, (node) => node.testId === 'unmarked').states?.disabled).toBe(false);
+    expect(find(root, (node) => node.testId === 'grouped').states?.disabled).toBe(true);
+    expect(find(root, (node) => node.testId === 'grouped').states?.selected).toBe(false);
+  });
+
+  it('reads a hidden option the tree leaves out as selected by its own state', () => {
+    const strings = ['#document', 'BODY', 'SELECT', 'OPTION', 'data-testid', 'first', 'second'];
+    const document: SnapshotDocument = {
+      nodes: { backendNodeId: [1, 2, 3, 4, 5], nodeName: [0, 1, 2, 3, 3], parentIndex: [-1, 0, 1, 2, 2], attributes: [[], [], [], [4, 5], [4, 6]], optionSelected: { index: [3] } },
+      layout: { nodeIndex: [], bounds: [] },
+    };
+    const ax: AXNode[] = [{ nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1 }];
+    const { root } = projectTree(ax, new DomSnapshot(document, strings), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    expect(find(root, (node) => node.testId === 'first').states?.selected).toBe(true);
+    expect(find(root, (node) => node.testId === 'second').states?.selected).toBe(false);
+  });
+
+  it('takes a widget of the app\'s own the tree leaves out as disabled by its aria-disabled', () => {
+    const strings = ['#document', 'BODY', 'DIV', 'role', 'button', 'aria-disabled', 'true', 'data-testid', 'save'];
+    const document: SnapshotDocument = {
+      nodes: { backendNodeId: [1, 2, 3], nodeName: [0, 1, 2], parentIndex: [-1, 0, 1], attributes: [[], [], [3, 4, 5, 6, 7, 8]] },
+      layout: { nodeIndex: [], bounds: [] },
+    };
+    const ax: AXNode[] = [{ nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1 }];
+    const { root } = projectTree(ax, new DomSnapshot(document, strings), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    expect(find(root, (node) => node.testId === 'save').states?.disabled).toBe(true);
+  });
+
+  it('takes an element the tree leaves out as disabled by its own aria-disabled, and a link by one above it', () => {
+    // #document > BODY > [A href aria-disabled=true #own, SPAN aria-disabled=true #plain, DIV aria-disabled=true > [A href #inherited, SPAN #text]]
+    const strings = ['#document', 'BODY', 'A', 'SPAN', 'DIV', 'href', '/next', 'aria-disabled', 'true', 'data-testid', 'own', 'plain', 'inherited', 'text'];
+    const document: SnapshotDocument = {
+      nodes: {
+        backendNodeId: [1, 2, 3, 4, 5, 6, 7],
+        nodeName: [0, 1, 2, 3, 4, 2, 3],
+        parentIndex: [-1, 0, 1, 1, 1, 4, 4],
+        attributes: [[], [], [5, 6, 7, 8, 9, 10], [7, 8, 9, 11], [7, 8], [5, 6, 9, 12], [9, 13]],
+      },
+      layout: { nodeIndex: [], bounds: [] },
+    };
+    const ax: AXNode[] = [{ nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1 }];
+    const { root } = projectTree(ax, new DomSnapshot(document, strings), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    expect(find(root, (node) => node.testId === 'own').states?.disabled).toBe(true);
+    expect(find(root, (node) => node.testId === 'plain').states?.disabled).toBe(true);
+    expect(find(root, (node) => node.testId === 'inherited').states?.disabled).toBe(true);
+    // aria-disabled above it reaches a widget only: text takes no disabled state.
+    expect(find(root, (node) => node.testId === 'text').states?.disabled).toBeUndefined();
+  });
+
+  it('takes the aria-disabled above an element the tree leaves out only for a role it applies to, as the web reads it', () => {
+    // #document > BODY > DIV aria-disabled=true > [DIV role=heading, DIV role=none, DIV role=button, TABLE > TBODY > TR, HR]
+    const strings = ['#document', 'BODY', 'DIV', 'TABLE', 'TBODY', 'TR', 'HR', 'aria-disabled', 'true', 'role', 'heading', 'none', 'button', 'data-testid', 'title', 'plain', 'widget', 'row', 'rule'];
+    const document: SnapshotDocument = {
+      nodes: {
+        backendNodeId: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        nodeName: [0, 1, 2, 2, 2, 2, 3, 4, 5, 6],
+        parentIndex: [-1, 0, 1, 2, 2, 2, 2, 6, 7, 2],
+        attributes: [[], [], [7, 8], [9, 10, 13, 14], [9, 11, 13, 15], [9, 12, 13, 16], [], [], [13, 17], [13, 18]],
+      },
+      layout: { nodeIndex: [], bounds: [] },
+    };
+    const ax: AXNode[] = [{ nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1 }];
+    const { root } = projectTree(ax, new DomSnapshot(document, strings), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    expect(find(root, (node) => node.testId === 'title').states?.disabled).toBeUndefined();
+    expect(find(root, (node) => node.testId === 'plain').states?.disabled).toBeUndefined();
+    expect(find(root, (node) => node.testId === 'widget').states?.disabled).toBe(true);
+    expect(find(root, (node) => node.testId === 'row').states?.disabled).toBe(true);
+    expect(find(root, (node) => node.testId === 'rule').states?.disabled).toBe(true);
+  });
+
+  it('reads the role an inherited aria-disabled needs as the web does: the first valid role token, and a cell\'s role from its table', () => {
+    // #document > BODY > DIV aria-disabled=true > [
+    //   DIV role="x-foo button" #listed,
+    //   TABLE role=grid > TBODY > TR > TD #gridcell,
+    //   TABLE > TBODY > TR > TD #cell,
+    //   TABLE > TR > TH #lone,
+    //   TABLE > TBODY > [TR > TH #header, TR > TD],
+    // ]
+    const strings = ['#document', 'BODY', 'DIV', 'TABLE', 'TBODY', 'TR', 'TD', 'TH', 'aria-disabled', 'true', 'role', 'x-foo button', 'grid', 'data-testid', 'listed', 'gridcell', 'cell', 'lone', 'header'];
+    const document: SnapshotDocument = {
+      nodes: {
+        backendNodeId: Array.from({ length: 21 }, (_, at) => at + 1),
+        nodeName: [0, 1, 2, 2, 3, 4, 5, 6, 3, 4, 5, 6, 3, 5, 7, 3, 4, 5, 7, 5, 6],
+        nodeType: [9, ...Array.from({ length: 20 }, () => 1)],
+        parentIndex: [-1, 0, 1, 2, 2, 4, 5, 6, 2, 8, 9, 10, 2, 12, 13, 2, 15, 16, 17, 16, 19],
+        attributes: [[], [], [8, 9], [10, 11, 13, 14], [10, 12], [], [], [13, 15], [], [], [], [13, 16], [], [], [13, 17], [], [], [], [13, 18], [], []],
+      },
+      layout: { nodeIndex: [], bounds: [] },
+    };
+    const ax: AXNode[] = [{ nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1 }];
+    const { root } = projectTree(ax, new DomSnapshot(document, strings), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    // `x-foo` is no WAI-ARIA role: the element is a button.
+    expect(find(root, (node) => node.testId === 'listed').states?.disabled).toBe(true);
+    // A grid's cell is a gridcell, which aria-disabled reaches; a plain table's is a cell, which it does not.
+    expect(find(root, (node) => node.testId === 'gridcell').states?.disabled).toBe(true);
+    expect(find(root, (node) => node.testId === 'cell').states?.disabled).toBeUndefined();
+    // A header alone in a table of one row has no role; in a table of two rows it is a column header.
+    expect(find(root, (node) => node.testId === 'lone').states?.disabled).toBeUndefined();
+    expect(find(root, (node) => node.testId === 'header').states?.disabled).toBe(true);
+  });
+
+  it('reads a hidden treeitem and option the tree leaves out as checked by their aria-checked, as check() does', () => {
+    const strings = ['#document', 'BODY', 'DIV', 'role', 'treeitem', 'option', 'aria-checked', 'true', 'false', 'data-testid', 'item', 'choice'];
+    const document: SnapshotDocument = {
+      nodes: { backendNodeId: [1, 2, 3, 4], nodeName: [0, 1, 2, 2], parentIndex: [-1, 0, 1, 1], attributes: [[], [], [3, 4, 6, 7, 9, 10], [3, 5, 6, 8, 9, 11]] },
+      layout: { nodeIndex: [], bounds: [] },
+    };
+    const ax: AXNode[] = [{ nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1 }];
+    const { root } = projectTree(ax, new DomSnapshot(document, strings), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    expect(find(root, (node) => node.testId === 'item').states?.checked).toBe(true);
+    expect(find(root, (node) => node.testId === 'choice').states?.checked).toBe(false);
+  });
+
+  it('reads a hidden editing host the tree leaves out by its text, and an invisible one as empty, as innerText does', () => {
+    // #document > BODY > [DIV contenteditable #hidden > [#text "Hello ", B > #text "world"], DIV contenteditable #invisible (box, visibility hidden) > #text "Hi"]
+    const strings = ['#document', 'BODY', 'DIV', 'B', '#text', 'contenteditable', '', 'data-testid', 'hidden', 'invisible', 'Hello ', 'world', 'Hi'];
+    const document: SnapshotDocument = {
+      nodes: {
+        backendNodeId: [1, 2, 3, 4, 5, 6, 7, 8],
+        nodeName: [0, 1, 2, 4, 3, 4, 2, 4],
+        nodeType: [9, 1, 1, 3, 1, 3, 1, 3],
+        nodeValue: [-1, -1, -1, 10, -1, 11, -1, 12],
+        parentIndex: [-1, 0, 1, 2, 2, 4, 1, 6],
+        attributes: [[], [], [5, 6, 7, 8], [], [], [], [5, 6, 7, 9], []],
+      },
+      layout: { nodeIndex: [6, 7], bounds: [[0, 0, 50, 10], [0, 0, 20, 10]], styles: [[13], [13]] },
+    };
+    const ax: AXNode[] = [{ nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, backendDOMNodeId: 1 }];
+    const { root } = projectTree(ax, new DomSnapshot(document, [...strings, 'hidden']), { scale: 1, scrollX: 0, scrollY: 0, width: 640, height: 480 }, { mode: 'node', testIdAttribute: 'data-testid', idOf: (id) => `1.${id}`, rootId: 'window' });
+    expect(find(root, (node) => node.testId === 'hidden').value).toBe('Hello world');
+    expect(find(root, (node) => node.testId === 'invisible').value).toBe('');
+  });
+
   it('shows an element with no box of its own while something inside it is rendered, and hides one whose box has no size', () => {
     const strings = ['#document', 'BODY', 'UL', 'LI', 'DIV', 'P'];
     const document: SnapshotDocument = {

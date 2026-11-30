@@ -6,7 +6,7 @@
  */
 
 import type { SemanticNode } from '@e2e-dev/core/engine';
-import { isSecureField, type DomFacts } from './snapshot.ts';
+import { explicitRoleOf, isSecureField, type DomFacts } from './snapshot.ts';
 
 /** The fields of a Chromium `AXValue` the projection reads. */
 interface AXValue {
@@ -214,6 +214,18 @@ function rangeValueOf(node: AXNode | undefined, facts: DomFacts | undefined, rol
   return native ?? (role === 'slider' || role === 'spinbutton' ? '' : undefined);
 }
 
+/**
+ * The value of an editing host the tree leaves out, as the web reads it from
+ * `innerText`: a host with no box reads as its text content, one that is
+ * invisible as nothing. The zero-width no-break space an editor pads an empty
+ * line with is no text, and a lone newline is an empty editor.
+ */
+function hiddenEditorValue(facts: DomFacts): string {
+  if (facts.invisible) return '';
+  const text = (facts.editorText ?? '').replaceAll('\uFEFF', '');
+  return text === '\n' ? '' : text;
+}
+
 function valueOf(node: AXNode | undefined, facts: DomFacts | undefined, role: string, policy: ProjectionPolicy): string | undefined {
   // A select's value is what its chosen option submits, as `select.value` reads it; its options name the labels.
   if (facts?.nodeName === 'SELECT') return facts.selectValue ?? '';
@@ -223,9 +235,13 @@ function valueOf(node: AXNode | undefined, facts: DomFacts | undefined, role: st
   // A field's value is the element's own, whatever role Chromium gives it (a date input is no textbox).
   if (isTextField(facts)) return (facts!.nodeName === 'INPUT' ? facts!.inputValue : facts!.textValue) ?? '';
   if (RANGE_ROLES.has(role)) return rangeValueOf(node, facts, role);
-  // An editing host or an ARIA widget has no DOM value: its value is the one Chromium computes. A combobox that only
-  // shows its choice (a div) has none, as on the web; Chromium would echo its text.
-  if (VALUE_ROLES.has(role) && (role !== 'combobox' || isEditingHost(facts))) return stringOf(node?.value) ?? '';
+  // An option submits its value attribute, else its text, as option.value reads it.
+  if (facts?.nodeName === 'OPTION') return facts.optionValue ?? '';
+  // An editing host or an ARIA widget has no DOM value: its value is the one Chromium computes, for an editing host
+  // with no role as for one with a textbox role. A combobox that only shows its choice (a div) has none, as on the
+  // web; Chromium would echo its text.
+  if (isEditingHost(facts)) return node === undefined ? hiddenEditorValue(facts!) : (stringOf(node.value) ?? '');
+  if (VALUE_ROLES.has(role) && role !== 'combobox') return stringOf(node?.value) ?? '';
   return undefined;
 }
 
@@ -276,8 +292,51 @@ function shownAttributes(facts: DomFacts, policy: ProjectionPolicy, baseUrl: str
   return shown;
 }
 
+/**
+ * The roles an `aria-checked` gives a checked state, read from the DOM for an
+ * element the tree leaves out. The same list as `CHECKED_ROLES` in
+ * `in-page/node-ops.ts` and in `@e2e-dev/core`'s `internal/roles.ts`, which
+ * `@e2e-dev/core/engine` does not export: a change belongs in all three.
+ */
+const ARIA_CHECKABLE = new Set(['checkbox', 'switch', 'radio', 'menuitemcheckbox', 'menuitemradio', 'option', 'treeitem']);
+
 /** The elements a `disabled` attribute disables. */
 const NATIVE_CONTROLS = new Set(['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'OPTION', 'OPTGROUP', 'FIELDSET']);
+
+/**
+ * The roles an `aria-disabled` above an element reaches, as WAI-ARIA 1.2 and
+ * Playwright's `toBeDisabled` list them. The web engine's in-page copy is
+ * `ARIA_DISABLED_ROLES` in `packages/web/src/in-page/read-semantics.ts`.
+ */
+const ARIA_DISABLED_ROLES = new Set([
+  'application', 'button', 'composite', 'gridcell', 'group', 'input', 'link', 'menuitem', 'scrollbar',
+  'separator', 'tab', 'checkbox', 'columnheader', 'combobox', 'grid', 'listbox', 'menu', 'menubar',
+  'menuitemcheckbox', 'menuitemradio', 'option', 'radio', 'radiogroup', 'row', 'rowheader', 'searchbox',
+  'select', 'slider', 'spinbutton', 'switch', 'tablist', 'textbox', 'toolbar', 'tree', 'treegrid', 'treeitem',
+]);
+
+/**
+ * The tags outside `NATIVE_CONTROLS` and table cells whose role, as the web
+ * engine's `tagRole` reads it, is one `ARIA_DISABLED_ROLES` holds. A link
+ * needs an `href`.
+ */
+const TAG_WIDGET_ROLES: Readonly<Record<string, string>> = { A: 'link', TR: 'row', HR: 'separator', DETAILS: 'group', ADDRESS: 'group' };
+
+/**
+ * The role of an element the tree leaves out, as far as an inherited
+ * `aria-disabled` needs it: the first token of its `role` that names a
+ * WAI-ARIA role, else an editing host's textbox, else its tag's (a table
+ * cell's from its table). The tree's role for such an element is `generic`,
+ * which says nothing.
+ */
+function domRoleOf(facts: DomFacts): string | undefined {
+  const explicit = explicitRoleOf(facts.attributes);
+  if (explicit !== undefined) return explicit;
+  if (isEditingHost(facts)) return 'textbox';
+  if (facts.nodeName === 'TD' || facts.nodeName === 'TH') return facts.cellRole?.();
+  if (facts.nodeName === 'A' && !('href' in facts.attributes)) return undefined;
+  return TAG_WIDGET_ROLES[facts.nodeName];
+}
 
 function statesOf(node: AXNode | undefined, facts: DomFacts | undefined, role: string): Record<string, boolean> {
   const states: Record<string, boolean> = {};
@@ -287,9 +346,18 @@ function statesOf(node: AXNode | undefined, facts: DomFacts | undefined, role: s
   }
   // An element the accessibility tree leaves out (a control with `hidden`) still has the state its own DOM gives it.
   if (node === undefined && facts !== undefined) {
-    if (NATIVE_CONTROLS.has(facts.nodeName)) states['disabled'] = 'disabled' in facts.attributes;
-    if (isCheckable(facts)) states['checked'] = facts.checked;
+    if (NATIVE_CONTROLS.has(facts.nodeName)) states['disabled'] = 'disabled' in facts.attributes || facts.inheritsDisabled || facts.ariaDisabled;
+    // Anything else has only the state aria-disabled gives it, as the web reads it: its own, whatever it is, and one
+    // above it for a role it applies to (role="button", a link, a table row), not a heading or a plain container.
+    else if (facts.attributes['aria-disabled']?.toLowerCase() === 'true' || (ARIA_DISABLED_ROLES.has(domRoleOf(facts) ?? '') && facts.ariaDisabled)) states['disabled'] = true;
+    // A native option is selected by its own state, which the tree would have read had it kept the option.
+    if (facts.nodeName === 'OPTION') states['selected'] = facts.selected;
+    const checked = facts.attributes['aria-checked']?.toLowerCase();
+    if (ARIA_CHECKABLE.has(facts.attributes['role']?.toLowerCase() ?? '') && checked !== undefined) states['checked'] = checked === 'true';
   }
+  // A native checkbox or radio is checked by its own checked state, as check() and web() read it: Chromium's tree says
+  // mixed for an indeterminate one, checked or not.
+  if (facts !== undefined && isCheckable(facts)) states['checked'] = facts.checked;
   const readOnly = readOnlyOf(node, facts, role);
   if (readOnly !== undefined) states['readonly'] = readOnly;
   return states;
