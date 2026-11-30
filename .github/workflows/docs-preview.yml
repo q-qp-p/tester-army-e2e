@@ -1,0 +1,224 @@
+name: docs preview
+
+# Builds a Vercel preview of e2e.com from a pull request's docs/ and examples
+# registry, the same files site.yml deploys from `main`, and posts its link as
+# one comment that every run edits (scripts/docs-preview/post.ts). The site's
+# build reads the docs at the commit `E2E_DOCS_REF` names. Each pull request
+# keeps one address, `e2e-inc-docs-pr-<number>.vercel.app`, which moves to its
+# newest preview. A workflow-level `paths:` filter is fine here: no ruleset
+# requires this workflow.
+#
+# The site compiles and runs every MDX page as JavaScript, so a preview runs
+# the pull request's docs as code in the site's preview build. A pull request
+# from this repository's branches previews on every push. A fork's previews
+# when someone with write access comments `/docs-preview <full sha>` after reading
+# it; the run refuses any commit other than the pull request's head, so a
+# push after the review is never built on that approval. pull_request_target
+# and issue_comment give those runs the secrets; the checkout is the base
+# branch's script, never the pull request's code.
+#
+# Needs the `VERCEL_TOKEN` and `DOCS_SITE_TOKEN` (read access to the site's
+# repository) secrets, and the `DOCS_SITE_REPOSITORY`, `VERCEL_ORG_ID`, and
+# `VERCEL_PROJECT_ID` variables.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+    paths:
+      - 'docs/**'
+      - 'examples/examples.json'
+      - 'examples/icons/**'
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  # Tells a fork's pull request how to get a preview of its head.
+  awaiting-approval:
+    if: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - name: Comment on the pull request
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/docs-preview/post.ts awaiting-approval
+
+  # Picks the commit to preview. Every comment anywhere starts a run, so the
+  # command is matched and checked here, outside the deploy job's
+  # concurrency group: only a valid request cancels a running deploy.
+  pick:
+    if: >-
+      ${{
+        github.event_name == 'pull_request_target'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && github.actor != 'dependabot[bot]'
+        || github.event_name == 'issue_comment'
+          && github.event.issue.pull_request
+          && startsWith(github.event.comment.body, '/docs-preview')
+          && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+      }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reacts to the command comment.
+      issues: write
+      pull-requests: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      # A push builds its own head while it is still the head, so a rerun of
+      # an older push builds nothing. A command builds the commit it names in
+      # full (a short prefix can be ground for a second commit), only while
+      # that commit is still the pull request's head, its author can push to
+      # this repository (an association alone does not say so), and the pull
+      # request changes what the site reads. The command comment gets 👀 when
+      # accepted and 😕 when refused, since an issue_comment run does not show
+      # on the pull request.
+      - name: Pick the commit
+        id: commit
+        env:
+          PUSHED_SHA: ${{ github.event.pull_request.head.sha }}
+          COMMAND: ${{ github.event.comment.body }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)"
+          if [ -n "$PUSHED_SHA" ]; then
+            if [ "$PUSHED_SHA" != "$head" ]; then
+              echo "::notice::the head moved past $PUSHED_SHA to $head; its own run previews it"
+              exit 0
+            fi
+            echo "sha=$PUSHED_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          react() {
+            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content="$1" --silent
+          }
+          refuse() {
+            echo "::error::$1"
+            react confused
+            exit 1
+          }
+          permission="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$COMMENTER/permission" --jq .permission)"
+          case "$permission" in
+            admin | write) ;;
+            *) refuse "$COMMENTER has $permission access; a preview needs write access" ;;
+          esac
+          files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
+          grep -qE '^(docs/|examples/examples\.json$|examples/icons/)' <<< "$files" \
+            || refuse "the pull request changes nothing under docs/ or the examples registry"
+          requested="$(printf '%s\n' "$COMMAND" | head -n 1 | sed -nE 's/^\/docs-preview +([0-9a-f]{40})[[:space:]]*$/\1/p')"
+          [ -n "$requested" ] || refuse "write the command as /docs-preview <the full 40-character commit sha>"
+          if [ "$requested" != "$head" ]; then
+            react confused
+            echo "::warning::$requested is not the head ($head)"
+            PR_SHA="$head" REQUESTED_SHA="$requested" node scripts/docs-preview/post.ts head-moved
+            exit 0
+          fi
+          react eyes
+          echo "sha=$head" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: pick
+    if: ${{ needs.pick.outputs.sha }}
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TELEMETRY_DISABLED: '1'
+      GITHUB_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+      PR_SHA: ${{ needs.pick.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - name: Require the configuration
+        env:
+          SITE_REPOSITORY: ${{ vars.DOCS_SITE_REPOSITORY }}
+          HAS_SITE_TOKEN: ${{ secrets.DOCS_SITE_TOKEN != '' }}
+          HAS_VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN != '' }}
+        run: |
+          missing=""
+          [ -n "$SITE_REPOSITORY" ] || missing="$missing DOCS_SITE_REPOSITORY"
+          [ -n "$VERCEL_ORG_ID" ] || missing="$missing VERCEL_ORG_ID"
+          [ -n "$VERCEL_PROJECT_ID" ] || missing="$missing VERCEL_PROJECT_ID"
+          [ "$HAS_SITE_TOKEN" = true ] || missing="$missing DOCS_SITE_TOKEN"
+          [ "$HAS_VERCEL_TOKEN" = true ] || missing="$missing VERCEL_TOKEN"
+          [ -z "$missing" ] || { echo "::error::not set:$missing"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.DOCS_SITE_REPOSITORY }}
+          token: ${{ secrets.DOCS_SITE_TOKEN }}
+          path: site
+          persist-credentials: false
+      # Vercel builds the site's main branch with the docs of the picked
+      # commit, then the pull request's address moves to it, unless the head
+      # moved during the build. The build cache is keyed by branch, so a
+      # preview restores main's cache but never uploads one the production
+      # build would restore.
+      - name: Deploy the preview
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          deployment="$(npx --yes vercel@68.0.0 deploy --cwd site --yes --format json --token "$VERCEL_TOKEN" \
+            --build-env "E2E_DOCS_REF=$PR_SHA" --build-env VERCEL_FORCE_NO_BUILD_CACHE_UPLOAD=1 --meta "e2ePullRequest=$PR_NUMBER" --meta "e2eCommit=$PR_SHA")"
+          # The CLI wraps the deployment in `{ status, deployment }` when it
+          # detects an agent, and prints it bare otherwise.
+          url="$(jq -er '(.deployment // .).url' <<< "$deployment")" || { printf '%s\n' "$deployment"; exit 1; }
+          id="$(jq -er '(.deployment // .).id' <<< "$deployment")"
+          alias="e2e-inc-docs-pr-$PR_NUMBER.vercel.app"
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)"
+          if [ "$head" != "$PR_SHA" ]; then
+            echo "::notice::the head moved to $head during the build; $alias stays where it is"
+          # The REST call, since `vercel alias set` looks up a user that a team token has none of.
+          elif curl --fail-with-body --silent --show-error --request POST \
+            --header "Authorization: Bearer $VERCEL_TOKEN" --header 'Content-Type: application/json' \
+            --data "{\"alias\":\"$alias\"}" "https://api.vercel.com/v2/deployments/$id/aliases?teamId=$VERCEL_ORG_ID"; then
+            url="https://$alias"
+          else
+            echo "::warning::could not point $alias at $url; the comment links the deployment"
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Comment on the pull request
+        if: ${{ !cancelled() }}
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: node scripts/docs-preview/post.ts "$([ -n "$PREVIEW_URL" ] && echo ready || echo failed)"
