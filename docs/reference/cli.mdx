@@ -866,7 +866,10 @@ anything starts, as the config value would. `--target`, `--tag`,
 `--exclude-tag`, and `--agent` take each name once. An empty value (`--tag ''`,
 or `--tag "$TAGS"` with the variable unset) is a usage error, exit 2, never a
 wider selection. An empty `--reporter` is the same usage error, never a run
-with no reporters.
+with no reporters. A numeric flag (`--retries`, `--workers`,
+`--max-failures`, a timeout) takes decimal digits only: an empty value
+(`--retries "$RETRIES"` with the variable unset), `0x1`, or `1e3` is the same
+usage error, never read as some other number.
 
 Filters only narrow, and each applies after the one before: positionals, then
 `.only`, `--tag`, `--exclude-tag`, `--grep`, `--grep-invert`, `--last-failed`,

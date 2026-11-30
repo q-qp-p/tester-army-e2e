@@ -49,9 +49,18 @@ import { telemetry as telemetryCommand, TELEMETRY_ACTIONS, type TelemetryAction 
 import { parseUpgradeTarget, type UpgradeTarget } from './upgrade-target.ts';
 import { wordmarkBanner } from './wordmark.ts';
 
+/**
+ * The decimal digits of a flag value as a number, else NaN. `Number` alone
+ * reads `''` and `' '` as 0 and takes `0x10` and `1e3`, so an unset
+ * `--retries "$RETRIES"` would turn retries off instead of failing.
+ */
+function integerOf(value: string): number {
+  return /^\d+$/u.test(value) ? Number(value) : Number.NaN;
+}
+
 /** An integer of at least one, for `--max-failures` and `--repeat-each`. */
 function parsePositiveInt(value: string): number {
-  const parsed = Number(value);
+  const parsed = integerOf(value);
   if (!Number.isSafeInteger(parsed) || parsed < 1) throw new InvalidArgumentError('must be a positive integer');
   return parsed;
 }
@@ -65,7 +74,7 @@ function parseDevice(value: string): string {
 
 /** Shape check only; the config resolver applies each flag's bounds. */
 function parseNonNegativeInt(value: string): number {
-  const parsed = Number(value);
+  const parsed = integerOf(value);
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
     throw new InvalidArgumentError('must be a nonnegative integer');
   }
@@ -99,7 +108,7 @@ function parseShard(value: string): Shard {
 /** An integer inside a closed range, for the explore budgets, `--max-duration`, and the timeout overrides. */
 function parseBoundedInt(bounds: { readonly min: number; readonly max: number }): (value: string) => number {
   return (value) => {
-    const parsed = Number(value);
+    const parsed = integerOf(value);
     if (!Number.isSafeInteger(parsed) || parsed < bounds.min || parsed > bounds.max) {
       throw new InvalidArgumentError(`must be an integer from ${bounds.min} through ${bounds.max}`);
     }

@@ -213,7 +213,7 @@ describe('e2e run argument parsing', () => {
     await invoke('run', '--max-failures', '3');
     expect(lastRunOptions().maxFailures).toBe(3);
     runMock.mockClear();
-    for (const value of ['0', '-1', '2.5', 'many']) {
+    for (const value of ['0', '-1', '2.5', 'many', '', '1e1']) {
       stderrSpy.mockClear();
       process.exitCode = undefined;
       await invoke('run', '--max-failures', value);
@@ -230,7 +230,7 @@ describe('e2e run argument parsing', () => {
     await invoke('run', '--max-duration', '2147483647');
     expect(lastRunOptions().maxDuration).toBe(2_147_483_647);
     runMock.mockClear();
-    for (const value of ['0', '-1', '2.5', '15m', '2147483648']) {
+    for (const value of ['0', '-1', '2.5', '15m', '2147483648', '', '0x10']) {
       stderrSpy.mockClear();
       process.exitCode = undefined;
       await invoke('run', '--max-duration', value);
@@ -467,12 +467,14 @@ describe('e2e run argument parsing', () => {
   });
 
   it('rejects negative and non-integer numeric flags with exit code 2', async () => {
-    for (const value of ['-1', '1.5', 'abc']) {
-      runMock.mockClear();
-      process.exitCode = undefined;
-      await invoke('run', '--retries', value);
-      expect(runMock).not.toHaveBeenCalled();
-      expect(process.exitCode).toBe(2);
+    for (const flag of ['--retries', '--workers']) {
+      for (const value of ['-1', '1.5', 'abc', '', ' ', '0x1', '1e1']) {
+        runMock.mockClear();
+        process.exitCode = undefined;
+        await invoke('run', flag, value);
+        expect(runMock, `${flag} '${value}'`).not.toHaveBeenCalled();
+        expect(process.exitCode, `${flag} '${value}'`).toBe(2);
+      }
     }
   });
 
