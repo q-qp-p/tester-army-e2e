@@ -171,13 +171,7 @@
             "group": "Guides",
             "icon": "book-open",
             "pages": [
-              "guides/agentmail"
-            ]
-          },
-          {
-            "group": "Deep dive",
-            "icon": "lightbulb",
-            "pages": [
+              "test-emails",
               "security",
               "telemetry",
               "agent-steps",
@@ -278,6 +272,10 @@
     {
       "source": "/page-objects",
       "destination": "/page-object-model"
+    },
+    {
+      "source": "/guides/agentmail",
+      "destination": "/test-emails"
     },
     {
       "source": "/integrations/testmu-browsers",
