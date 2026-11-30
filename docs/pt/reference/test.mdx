@@ -1,6 +1,6 @@
 ---
 title: test
-description: Testes, testes de preparação, grupos, hooks, opções e fixtures.
+description: "Referência da API de test no e2e, a função que declara testes, testes de preparação, grupos e hooks, define opções, pula testes e adiciona fixtures com test.extend."
 "og:image": "https://e2e.com/docs/images/og/reference/test.png?v=d1ad3b01c3"
 "twitter:image": "https://e2e.com/docs/images/og/reference/test.png?v=d1ad3b01c3"
 ---
@@ -58,10 +58,10 @@ mesmas funções que `test.describe`, `test.beforeEach` e as demais:
 
 - Um hook por teste importado de `e2e` é tipado com as
   [fixtures embutidas](#fixtures) que toda engine tem.
-- `@e2e-dev/web`, `@e2e-dev/mobile` e `@e2e-dev/desktop` exportam `test`,
-  `describe` e os quatro hooks tipados com a fixture `browser`, `device` ou
-  `desktop` de cada um, então um arquivo de teste registra tudo com uma só
-  importação.
+- `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/desktop` e
+  `@e2e-dev/electron` exportam `test`, `describe` e os quatro hooks tipados
+  com a fixture `browser`, `device`, `desktop` ou `electron` de cada um, então
+  um arquivo de teste registra tudo com uma só importação.
 - Um `test` que você estendeu com suas próprias fixtures registra hooks que as
   enxergam por meio de `test.beforeEach`.
 
@@ -107,17 +107,7 @@ test.skip('not on this tenant'); // inside a body, always
 - Para pular na coleta por opção, use a opção [`skip`](#skip).
 - No registro, retorna um `TestCase`; dentro de um corpo, `void`.
 
-Chame `test.skip(condition, reason)` dentro de um teste para uma condição que
-você só conhece em tempo de execução, como uma feature flag desativada:
-
-```ts
-test('switches organizations', { session: 'admin' }, async ({ app, agent }) => {
-  const organizations = await listOrganizations();
-  test.skip(organizations.length < 2, 'the demo tenant has a single organization');
-  await app.open('/backend');
-  await agent.act(`switch to the organization "${organizations[1].name}"`);
-});
-```
+Dentro de um corpo, para uma condição que você só conhece em tempo de execução:
 
 - Quando a condição é verdadeira, a chamada lança um erro, como a do
   Playwright. Nada depois da chamada roda.
@@ -152,8 +142,8 @@ test.todo('add checkout coverage');
 
 - O teste nunca roda e não tem tentativas. Ele é informado como `skipped`,
   com `skip.cause` e `skip.reason` iguais a `todo`.
-- Uma seleção só de testes TODO falha com `NO_TESTS`, como qualquer seleção
-  sem nada para rodar, a menos que `--pass-with-no-tests` esteja definida.
+- Uma seleção só de testes TODO falha com `NO_TESTS`, a menos que
+  `--pass-with-no-tests` esteja definida.
 - Não aceita opções de teste e retorna um `TestCase`.
 
 | Lança | Quando |
@@ -206,8 +196,6 @@ test.skipIf(process.env.CI)('opens the system dialog', async ({ app }) => {});
   nunca roda, e as outras opções dele são mantidas.
 - Uma opção [`skip`](#skip) pula o teste qualquer que seja a condição, e a
   string de motivo dessa opção é o motivo informado.
-- Fora de um grupo serial, uma condição falsy registra o teste como `test`
-  registraria.
 - Aceita as mesmas duas formas que [`test`](#test) e tem as mesmas fixtures,
   também em um `test` estendido.
 
@@ -394,7 +382,6 @@ test('renders the report', async ({ platform }) => {
   `test.setTimeout` posterior substitui o tempo limite mesmo assim.
 - Com uma condição falsa, não faz nada. O motivo é para quem lê e não vai
   para o relatório.
-- Uma nova tentativa volta a usar a opção [`timeout`](#timeout).
 - Não existe `test.slow(title, fn)`. Chame `test.slow()` no início do corpo,
   ou passe `timeout`.
 
@@ -476,7 +463,6 @@ test.setup('authenticate', { sessions: ['member'] }, async ({ app, screen, sessi
 
 ```ts
 export interface SetupSession {
-  /** Saves state under a setup-declared name. */
   save(name: string): Promise<void>;
 }
 ```
@@ -607,8 +593,7 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 - Um teste pulado em um grupo focado continua focado e é informado com a
   própria causa de pulo, `explicit`, `fixme` ou `todo`.
 - Uma execução na CI com um grupo focado falha com `ONLY_IN_CI`.
-- Um grupo serial pode ser focado inteiro. `only` dentro de um grupo serial é
-  recusado, já que o grupo roda como uma unidade.
+- Um grupo serial pode ser focado inteiro.
 
 | Lança | Quando |
 | --- | --- |
@@ -689,28 +674,18 @@ O hook recebe só [fixtures de worker](#worker-fixtures):
 Em um alvo de navegador, `browser`, `app` e `screen` são fixtures de teste.
 Coloque a preparação da UI em `beforeEach`.
 
-Em um alvo mobile:
-
-- Os hooks `beforeAll` dos escopos em que um teste entra rodam em uma tentativa
-  curta e própria da engine, que não inicia nada. O mesmo vale para os hooks
-  `afterAll` dos escopos de que um teste sai.
-- A tentativa é aberta para o primeiro hook que nomeia `device`, `app` ou
-  `screen`, ou uma fixture de worker que nomeia uma delas. Hooks que não
-  nomeiam nenhuma não abrem tentativa.
-- Em um grupo serial, ou em um teste que uma sessão de `e2e mcp` roda, os
-  hooks rodam na tentativa já aberta.
-- Quando essa tentativa não consegue abrir, ou a execução foi interrompida, os
-  hooks rodam mesmo assim. Ler `device`, `app` ou `screen` então lança um erro
-  com o motivo. Uma abertura com falha gera um único erro da execução, na fase
-  `launch`.
+Em um alvo mobile, os hooks `beforeAll` e `afterAll` não iniciam nada. Quando
+a engine não consegue abrir para eles, ou a execução foi interrompida, os hooks
+rodam mesmo assim. Ler `device`, `app` ou `screen` então lança um erro com o
+motivo. Uma abertura com falha gera um único erro da execução, na fase
+`launch`.
 
 Os passos que um hook de suíte dá não ficam no registro de nenhum teste. Uma
 falha nomeia o escopo do hook.
 
 Cada hook `beforeAll` roda com o `timeout` da configuração.
 [`test.setTimeout`](#test-settimeout) ou [`test.slow`](#test-slow) dentro dele
-muda o tempo limite desse hook, e as chamadas à engine que o hook faz depois
-disso rodam com o novo valor. As fixtures de worker que o hook nomeia são
+muda o tempo limite desse hook. As fixtures de worker que o hook nomeia são
 preparadas antes de o corpo dele rodar, então mantêm o `timeout` da
 configuração.
 
@@ -722,7 +697,7 @@ configuração.
 #### `afterAll`
 
 Registra um hook de desmontagem da instância da suíte. Ele roda assim que o
-último teste do escopo no realm termina.
+último teste do escopo termina.
 
 ```ts
 afterAll(async () => {
@@ -730,16 +705,17 @@ afterAll(async () => {
 });
 ```
 
-Um realm que uma falha descarta roda `afterAll` para todo escopo cujo
-`beforeAll` começou. Esse hook recebe as mesmas fixtures que
-[`beforeAll`](#beforeall) e tem `cleanupTimeout` para terminar. Um erro lançado
-é `HOOK_FAILED`, como em `beforeAll`.
+Depois de uma falha, `afterAll` roda mesmo assim para todo escopo em que um
+teste entrou, incluindo um escopo sem `beforeAll`. O hook não consegue rodar
+quando o próprio worker é encerrado à força. Esse hook recebe as mesmas
+fixtures que [`beforeAll`](#beforeall) e tem `cleanupTimeout` para terminar.
+Um erro lançado é `HOOK_FAILED`, como em `beforeAll`.
 
 #### Event loop bloqueado
 
-Um teste que bloqueia o event loop do worker dele (`while (true) {}` em uma
-fixture, em `beforeEach`, no corpo ou em `afterEach`) congela todos os timers
-desse worker, então o worker não consegue encerrar o teste por tempo limite.
+Quando um teste bloqueia o event loop do worker dele (`while (true) {}` em
+uma fixture, em `beforeEach`, no corpo ou em `afterEach`), esse worker não
+consegue encerrar o teste por tempo limite.
 
 - Quando o worker passa `cleanupTimeout` (pelo menos 5 s) sem responder depois
   do tempo limite do teste, o runner o encerra à força.
@@ -960,7 +936,6 @@ describe('checkout', { serial: true }, () => {
   pulados em vez disso.
 - Se uma nova tentativa é interrompida ou nunca chega aos membros, eles mantêm
   os vereditos e as durações da última tentativa que os rodou.
-- O código de saída segue a categoria do erro, como em qualquer outro teste.
 
 | Lança | Quando |
 | --- | --- |
@@ -983,11 +958,10 @@ describe('reports', { parallel: true }, () => {
   nível superior. Para todos os arquivos, defina
   [`fullyParallel`](/reference/config#fullyparallel).
 - Testes que rodam separados no mesmo worker compartilham o estado do arquivo de
-  teste: o worker importa o arquivo uma vez para eles. Testes em workers
-  diferentes não compartilham, então não guarde no arquivo um estado que um
-  teste deixa para outro. Um `beforeAll` e o `afterAll` correspondente podem
-  rodar várias vezes sobre esse estado, então crie em `beforeAll` o que
-  `afterAll` fecha.
+  teste. Testes em workers diferentes não compartilham, então não guarde no
+  arquivo um estado que um teste deixa para outro. Um `beforeAll` e o
+  `afterAll` correspondente podem rodar várias vezes sobre esse estado, então
+  crie em `beforeAll` o que `afterAll` fecha.
 - Declare testes e hooks compartilhados em módulos ES do seu projeto. Um módulo
   CommonJS, um pacote de `node_modules` e todo módulo importado no Bun continuam
   sendo uma única instância, então os testes e hooks que esse módulo declara
@@ -1050,10 +1024,8 @@ O escopo decide que código pode usar uma fixture embutida:
 - Uma fixture de worker dura mais que um teste. `beforeAll`, `afterAll` e as
   [fixtures de worker](#worker-fixtures) também a recebem.
 
-Um teste de navegador recebe um contexto novo, então na web `app`, `screen` e
-`browser` são fixtures de teste. Um dispositivo mantém o estado entre testes,
-então no mobile `app`, `screen` e `device` são fixtures de worker. Uma engine
-própria define isso com [`isolation`](/reference/engine#fixture-isolation).
+Uma engine própria define o escopo com
+[`isolation`](/reference/engine#fixture-isolation).
 
 `session` só chega aos corpos de `test.setup`. [`TestFixtures`](#testfixtures)
 descreve cada uma das fixtures principais. Qualquer outra fixture é uma das
@@ -1065,9 +1037,8 @@ fixture. Veja
 
 Um corpo de teste, um hook e uma função de fixture nomeiam as fixtures que
 usam desestruturando o primeiro parâmetro: `async ({ app, screen }) => {}`.
-O e2e lê os nomes no código-fonte da função. Um corpo de
-[`test.each`](#test-each) ou [`test.for`](#test-for) nomeia as fixtures no
-parâmetro que vem depois da linha.
+Um corpo de [`test.each`](#test-each) ou [`test.for`](#test-for) nomeia as
+fixtures no parâmetro que vem depois da linha.
 
 | Lança | Quando |
 | --- | --- |
@@ -1110,9 +1081,7 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 ```
 
 Todos os workers compartilham uma única instância de cada serviço, então um
-teste pode observar estado criado por outros testes. No exemplo acima, o teste
-cria uma caixa de entrada com um endereço único e conta só os e-mails enviados
-a ela.
+teste pode observar estado criado por outros testes.
 
 | Lança | Quando |
 | --- | --- |
@@ -1197,16 +1166,15 @@ verificado contra as fixtures desse alvo.
 | Uma definição que lança um erro depois de `use` | A tentativa, em `afterEach`, com esse erro |
 
 <Note>
-Um corpo ou hook que atinge o `timeout` do teste é abandonado, não
-cancelado, então a desmontagem começa enquanto ele talvez ainda esteja
-rodando. Se uma preparação abandonada dessa forma chegar a `use` mais tarde,
-a chamada resolve na hora. A desmontagem dessa fixture roda desvinculada da
-execução, então o que a fixture alocou é liberado mesmo assim. Fixtures
-posteriores, hooks e o corpo do teste não começam depois que uma preparação
-ou um hook abandonado termina. Uma chamada ao app ou ao dispositivo que a
-preparação ou o hook faz depois do fim da própria fase falha com
-`CANCELLED`. O restante do código deles, como um `fetch` do Node, continua
-rodando.
+Um corpo ou hook que atinge o `timeout` do teste é abandonado, não cancelado,
+então a desmontagem começa enquanto ele talvez ainda esteja rodando. Se uma
+preparação abandonada dessa forma chegar a `use` mais tarde, `use` resolve na
+hora, então o código de desmontagem dessa fixture roda desvinculado da execução,
+onde um erro lançado não é informado. Fixtures posteriores, hooks e o corpo do
+teste não começam depois que uma preparação ou um hook abandonado termina. Uma
+chamada ao app ou ao dispositivo que a preparação ou o hook faz depois do fim da
+própria fase falha com `CANCELLED`. O restante do código deles, como um `fetch`
+do Node, continua rodando.
 </Note>
 
 #### Fixtures de worker
@@ -1241,8 +1209,7 @@ export const test = base.extend<{}, { database: Database }>({
   fixture de teste é `COLLECTION_ERROR`.
 - Em um alvo mobile, os `device`, `app` e `screen` da fixture agem no teste ou
   hook que está rodando quando ela os chama. Mesmo assim, a desmontagem dela
-  consegue controlar o dispositivo: roda em uma tentativa curta da engine quando
-  a fixture nomeia um deles, e sem tentativa quando não nomeia nenhum.
+  consegue controlar o dispositivo quando a fixture nomeia um deles.
 - Um worker mantém uma única instância de uma fixture de worker, também
   quando o módulo que declara a fixture é avaliado de novo: um arquivo de
   teste depois de um teste que falhou, ou um módulo que declara testes ou
@@ -1323,7 +1290,7 @@ export const test = base.extend({
   outra fixture. Sem opções, ela é uma fixture de teste, preparada para o
   código que a nomeia, mesmo que a fixture estendida seja uma fixture de
   worker ou `auto`.
-- Para rodar uma substituição de `device` uma vez por worker e usá-la em
+- Para rodar uma sobrescrita de `device` uma vez por worker e usá-la em
   `beforeAll`, passe `{ scope: 'worker' }`. Como qualquer fixture de worker,
   ela não pode usar fixtures de teste, então falha em um alvo onde a fixture
   estendida é uma fixture de teste, como `app` na web.
@@ -1331,37 +1298,30 @@ export const test = base.extend({
   tipo de `extend` são para fixtures novas.
 - Se só alguns alvos têm a fixture, a função é chamada mesmo assim nos
   outros alvos, com `undefined` sob o nome da fixture.
+- Em uma chamada de `extend` que também adiciona fixtures novas, a
+  sobrescrita de uma fixture de worker é declarada com `{ scope: 'worker' }`.
+- Com opções, a sobrescrita de uma fixture de worker é tipada só com fixtures
+  de worker, qualquer que seja o escopo dela. Sem opções, ela recebe todas as
+  fixtures.
 
 ## Tipos
 
 ### `TestAPI`
 
 ```ts
-/** The two call forms of `describe`. */
 export interface DescribeRegistrar<Options = DescribeOptions> {
-  /** Declares a group synchronously. */
   <Result>(title: string, body: SynchronousBody<Result>): void;
-  /** Declares a configured group synchronously. */
   <Result>(title: string, options: Options, body: SynchronousBody<Result>): void;
 }
 
 export interface DescribeAPI extends DescribeRegistrar {
-  /** Declares a group whose tests are expected to fail, as if it had `fail: true`; a reason goes in the `fail` option of `describe`. */
   fail: DescribeRegistrar<Omit<DescribeOptions, 'fail'>>;
-  /** Configures the scope it is called in: the enclosing `describe`, or the whole file at the top level. */
   configure(options: DescribeConfigureOptions): void;
-  /** Declares a focused group, as if it had `only: true`: its tests are focused the way `test.only` focuses one. CI rejects it with `ONLY_IN_CI`. */
   only: DescribeRegistrar<Omit<DescribeOptions, 'only'>>;
 }
 
-/** The two call forms of `test`, shared with what `test.skipIf` and `test.runIf` return. */
 export interface TestRegistrar<Fixtures = TestFixtures & WorkerFixtures> {
-  /** Registers one test synchronously during module evaluation. */
   (title: string, fn: TestFn<Fixtures>): TestCase;
-  /**
-   * Registers one configured test synchronously during module evaluation.
-   * Its fixtures are typed for the targets its `platforms` option keeps.
-   */
   <const Platform extends string = string>(
     title: string,
     options: TestOptions & { readonly platforms?: readonly Platform[] },
@@ -1369,201 +1329,41 @@ export interface TestRegistrar<Fixtures = TestFixtures & WorkerFixtures> {
   ): TestCase;
 }
 
-/**
- * The two call forms of `test` for `test.each` and `test.for`: one test per
- * row, each titled from the row. `Args` are the body's arguments.
- */
 export interface EachRegistrar<Args extends readonly unknown[]> {
-  /** Registers one test per row synchronously during module evaluation. */
   (title: string, fn: EachFn<Args>): readonly TestCase[];
-  /** Registers one configured test per row synchronously during module evaluation. */
   (title: string, options: TestOptions, fn: EachFn<Args>): readonly TestCase[];
 }
 
 export interface TestAPI<Fixtures = TestFixtures, Worker = WorkerFixtures> extends TestRegistrar<Fixtures & Worker> {
-  /** Registers one skipped test. */
   skip(title: string, fn: TestFn<Fixtures & Worker>): TestCase;
-  /**
-   * Inside a running test: skips it when `condition` is true (or always,
-   * with no condition) by throwing, so nothing after the call runs. The
-   * attempt is reported `skipped` with `reason`; steps that already ran stay
-   * in the report without deciding the status, and teardown still runs. A
-   * setup test cannot skip: its sessions are owed.
-   * Outside a test body this form is `COLLECTION_ERROR`; use the `skip`
-   * option to skip at collection.
-   */
   skip(condition: boolean, reason?: string): void;
   skip(reason?: string): void;
-  /** Registers an unfinished test, reported as skipped with cause and reason `todo`. */
   todo(title: string): TestCase;
-  /** Registers one skipped test marked fixme, reported with the skip cause and reason `fixme`. */
   fixme(title: string, fn: TestFn<Fixtures & Worker>): TestCase;
-  /**
-   * Inside a running test: skips it as fixme when `condition` is true (or
-   * always, with no condition), as `test.skip` does. The skip cause is
-   * `fixme`, and the reason `fixme`, or `fixme: <reason>` when `reason` is not
-   * blank. A setup test cannot skip. Outside a test body this form is
-   * `COLLECTION_ERROR`; use `test.fixme(title, fn)` to mark a test fixme at
-   * collection.
-   */
   fixme(condition: boolean, reason?: string): void;
   fixme(reason?: string): void;
-  /**
-   * Returns a function that registers one test, like `test(title, fn)`:
-   * skipped when `condition` is truthy, as if it had the `skip` option. The
-   * condition is read once, at this call, so it can only depend on what is
-   * known while the file is collected (`process.platform`, `process.env.CI`):
-   *
-   *   test.skipIf(process.platform === 'win32')('file watcher', async () => {});
-   *
-   * A `skip` option skips the test whatever the condition. A serial group
-   * rejects the call: set `skip` on the serial `describe` instead. A Promise
-   * condition also fails the call: await it first.
-   */
   skipIf<Condition>(condition: SynchronousCondition<Condition>): TestRegistrar<Fixtures & Worker>;
-  /**
-   * Returns a function that registers one test, like `test(title, fn)`:
-   * skipped when `condition` is falsy, `test.skipIf(!condition)`.
-   */
   runIf<Condition>(condition: SynchronousCondition<Condition>): TestRegistrar<Fixtures & Worker>;
-  /**
-   * Returns a function that registers one test per row, like `test(title,
-   * fn)`, in row order. The title is formatted from the row: `$name` and
-   * `$name.path` read an object row, and `%s`, `%d`, `%i`, `%f`, `%j`, `%o`
-   * take an array row's items in order (any other row is the one item). `%#`
-   * is the row index, `%$` the row number, `%%` a percent sign. When every
-   * row is an array, each row is spread into the body's arguments; otherwise
-   * every row is the first one. The fixtures come last:
-   *
-   *   test.each([{ user: 'Ada' }, { user: 'Grace' }])('signs in as $user', async ({ user }, { app }) => {});
-   *   test.each([[1, 2, 3]])('%i + %i = %i', async (a, b, sum, { app }) => {});
-   *
-   * Rows must be a non-empty array. Two rows that format to the same title
-   * fail as duplicate titles. As in a test body, destructure the fixtures
-   * (`{ app }`): e2e sets up only the ones named there.
-   */
   each<Row extends readonly unknown[] | [unknown]>(rows: readonly Row[]): EachRegistrar<[...Row, Fixtures & Worker]>;
   each<Row>(rows: readonly Row[]): EachRegistrar<EachArgs<Row, Fixtures & Worker>>;
-  /**
-   * `test.each` that never spreads: the body takes `(row, fixtures)` for
-   * every row, an array row included. Titles format as in `test.each`.
-   */
   for<Row extends readonly unknown[] | [unknown]>(rows: readonly Row[]): EachRegistrar<[Row, Fixtures & Worker]>;
   for<Row>(rows: readonly Row[]): EachRegistrar<[Row, Fixtures & Worker]>;
-  /** Registers one test that is expected to fail. */
   fail(title: string, fn: TestFn<Fixtures & Worker>): TestCase;
-  /**
-   * Inside a running test: marks it expected to fail when `condition` is
-   * true (or always, with no condition). The body keeps running. A test
-   * failure then passes the test, keeping the error and `reason` in the
-   * report; a pass fails it with `UNEXPECTED_PASS`. Infrastructure failures
-   * and interrupts are not covered. A setup test or a serial group member
-   * cannot be marked. Outside a test body this form is `COLLECTION_ERROR`;
-   * use `test.fail(title, fn)` or the `fail` option to mark at collection.
-   */
   fail(condition: boolean, reason?: string): void;
   fail(reason?: string): void;
-  /**
-   * Triples the running test's timeout in force when `condition` is true (or
-   * always), as Playwright's `test.slow()` does: once per attempt, so a
-   * second call does nothing. In a `beforeAll` hook it triples that hook's
-   * timeout. Otherwise it follows `setTimeout`'s rules; `reason` is not
-   * reported.
-   */
   slow(condition: boolean, reason?: string): void;
   slow(reason?: string): void;
-  /**
-   * Inside a running test or a `beforeEach` hook: gives the test a timeout
-   * of `timeout` ms, counted from the start of the attempt like the
-   * `timeout` option, which it replaces for this attempt. A timeout shorter
-   * than the time already spent times the test out at once. Inside a
-   * `beforeAll` hook: gives that hook a timeout of `timeout` ms, counted from
-   * its start. `afterEach` and `afterAll` hooks run on `cleanupTimeout` and
-   * cannot change it. A timeout that is not a positive integer is
-   * `INVALID_ARGUMENT`; outside a running test or hook the call is
-   * `COLLECTION_ERROR`, so use the `timeout` option there.
-   */
   setTimeout(timeout: number): void;
-  /**
-   * Inside a running test, hook, or fixture: runs `body` as one step named
-   * `title` and returns what it returns. Reports show the title, with the
-   * calls `body` makes nested under it; steps nest. The step fails when
-   * `body` throws, and the error goes on to the test:
-   *
-   *   await test.step('Log in as test user', async () => {
-   *     await screen.getByTestId('login_button').tap();
-   *   });
-   *
-   * Outside a test the call is `COLLECTION_ERROR`.
-   */
   step<T>(title: string, body: () => T | Promise<T>): Promise<T>;
-  /** Registers one focused local test. CI rejects focused tests. */
   only(title: string, fn: TestFn<Fixtures & Worker>): TestCase;
-  /** Registers one setup test with statically declared session outputs. */
   setup(title: string, options: SetupOptions, fn: SetupFn<Fixtures & Worker>): TestCase;
-  /**
-   * Returns the same runtime `test`, typed with an engine's contributed
-   * fixtures. A pure type refinement, the fixtures still resolve from the
-   * target's engine at runtime, so a project types its device/desktop/web
-   * surface without a global `declare module` augmentation:
-   *
-   *   export const test = base.extend<{ device: Device }>();
-   */
   extend<Extra = {}, ExtraWorker = {}, Config extends InferredConfig<Config> = {}>(): TestAPI<
     ConfigBase<Fixtures, Config> & Extra & ConfigFixtures<Config, 'test'>,
     ConfigBase<Worker, Config> & ExtraWorker & ConfigFixtures<Config, 'worker'>
   >;
-  /**
-   * Returns a new `test` whose registrations extend fixtures it already
-   * has, built-in ones included. Inside the function the fixture's own name
-   * is the fixture it extends; the value it hands to `use` is what tests,
-   * hooks, and other fixtures receive under that name. It keeps the type of
-   * the fixture it extends. Its scope is the one it declares, else `test`:
-   *
-   *   export const test = base.extend({
-   *     app: async ({ app }, use) => {
-   *       await app.open('/dashboard');
-   *       await use(app);
-   *     },
-   *   });
-   */
   extend<const Overrides extends FixtureOverrides<Fixtures & Worker, Worker>>(
     overrides: Overrides,
   ): TestAPI<Fixtures & PickEach<Worker, TestOverrides<Overrides>>, OmitEach<Worker, TestOverrides<Overrides>>>;
-  /**
-   * Returns a new `test` whose registrations carry these fixture
-   * definitions on top of the ones it already had. Each attempt sets up the
-   * ones its body and its `beforeEach` and `afterEach` hooks name, and the
-   * ones those fixtures name, in declaration order with each after the
-   * fixtures it names; it runs the hooks and the body with them, and tears
-   * them down in reverse order after `afterEach`. A fixture nothing names is
-   * not set up:
-   *
-   *   export const test = base.extend<{ workspace: Workspace }>({
-   *     workspace: async ({ browser }, use) => {
-   *       const workspace = await createWorkspace();
-   *       await use(workspace);
-   *       await workspace.cleanup();
-   *     },
-   *   });
-   *
-   * A worker fixture (the second type argument, `[fn, { scope: 'worker' }]`)
-   * is set up once per worker and target, the first time a test or suite
-   * hook of the chain names it, and torn down when the worker ends:
-   *
-   *   export const test = base.extend<{}, { database: Database }>({
-   *     database: [async ({}, use) => {
-   *       const database = await startDatabase();
-   *       await use(database);
-   *       await database.stop();
-   *     }, { scope: 'worker' }],
-   *   });
-   *
-   * `auto: true` sets a fixture up whether or not anything names it: for
-   * every test (`[fn, { auto: true }]`), or once per worker
-   * (`[fn, { scope: 'worker', auto: true }]`). A suite hook sets up the auto
-   * worker fixtures of its chain, never a test fixture.
-   */
   extend<Extra = {}, ExtraWorker = {}, Config extends InferredConfig<Config> = {}>(
     fixtures: FixtureDefinitions<
       ConfigBase<Fixtures, Config> & ConfigBase<Worker, Config> & ConfigFixtures<Config, 'test'> & ConfigFixtures<Config, 'worker'>,
@@ -1575,15 +1375,10 @@ export interface TestAPI<Fixtures = TestFixtures, Worker = WorkerFixtures> exten
     ConfigBase<Fixtures, Config> & Extra & ConfigFixtures<Config, 'test'>,
     ConfigBase<Worker, Config> & ExtraWorker & ConfigFixtures<Config, 'worker'>
   >;
-  /** Declares a group synchronously; `describe.fail` declares one whose tests are expected to fail, `describe.only` a focused one. */
   describe: DescribeAPI;
-  /** Registers a test-attempt setup hook: it runs after the test's fixtures are set up. */
   beforeEach(fn: TestHookFn<Fixtures & Worker>): void;
-  /** Registers a test-attempt teardown hook: it runs before the test's fixtures are torn down. */
   afterEach(fn: TestHookFn<Fixtures & Worker>): void;
-  /** Registers a suite setup hook, run once per describe between attempts, with the worker fixtures. */
   beforeAll(fn: TestHookFn<Worker>): void;
-  /** Registers a suite teardown hook, run once per describe between attempts, with the worker fixtures. */
   afterAll(fn: TestHookFn<Worker>): void;
 }
 
@@ -1599,75 +1394,31 @@ export const afterAll: TestAPI['afterAll'];
 
 ```ts
 export interface TestOptions {
-  /** Attempt deadline in milliseconds; defaults to `config.timeout`. Innermost wins. */
   timeout?: number;
-  /** Retries, 0 through 10; defaults to `config.retries`. Inside a serial group the group's value applies. */
   retries?: number;
-  /** Tags for `--tag`: distinct names, none blank, with no comma and no leading or trailing whitespace; every layer's tags are unioned. */
   tags?: readonly string[];
-  /** Skips the test; a string is the reason. Any truthy layer skips. */
   skip?: boolean | string;
-  /**
-   * Expects the test to fail; a string is the reason. A test failure then
-   * passes it, and a pass fails it with `UNEXPECTED_PASS`. A layer with `true`
-   * or any string marks; the innermost reason wins. Not allowed on, inside, or
-   * around a serial group.
-   */
   fail?: boolean | string;
-  /**
-   * Focuses the test locally; on a group, focuses every test in it, skipped
-   * ones included, unless a test or group inside it is focused too, which
-   * narrows the focus to that one. CI rejects it with `ONLY_IN_CI`. Not
-   * allowed inside a serial group; a serial group itself can be focused.
-   */
   only?: boolean;
-  /** Platforms the test runs on; other targets skip it. Innermost wins. */
   platforms?: readonly string[];
-  /** Session a setup test saved, restored before the body runs. */
   session?: string;
-  /** Extra context for agent steps; layers are concatenated outermost first. */
   agentContext?: string;
-  /**
-   * The configured agent (`agents.<name>`) this test or group runs with, in
-   * place of the run's agents. A list runs the test once per agent named, as
-   * one result each. Innermost wins; a call's own `agent` option wins over
-   * it. `--agent` narrows a list to the names both name and never overrides
-   * a pin the flag does not name.
-   */
   agent?: string | readonly string[];
-  /**
-   * Which of the test's attempts keep a trace, in place of the run's: the
-   * same modes as the config's `trace`. Innermost wins, over `--trace` too;
-   * inside a serial group the group's value applies, since the group runs as
-   * one unit.
-   */
   trace?: RecordingMode;
-  /**
-   * Which of the test's attempts record a video, in place of the run's:
-   * the same modes as the config's `video`. Innermost wins, over `--video`
-   * too; inside a serial group the group's value applies, since the group
-   * records as one unit. A mode set here is required of the target's engine.
-   */
   video?: RecordingMode;
 }
 
 export interface DescribeOptions extends TestOptions {
-  /** Runs the group as one ordered retry unit with shared app state. Nesting one serial group in another is a `COLLECTION_ERROR`. */
   serial?: boolean;
-  /** `true` runs the group's tests at the same time on separate workers; `false` keeps a group inside a parallel scope in order on one worker. */
   parallel?: boolean;
 }
 
-/** What `test.describe.configure()` sets on the scope it is called in. */
 export interface DescribeConfigureOptions {
-  /** The scope's `parallel`; at the top of a file it applies to the whole file. */
   parallel?: boolean;
 }
 
 export interface SetupOptions extends Omit<TestOptions, 'session' | 'only' | 'skip' | 'fail' | 'agent'> {
-  /** Session names this setup test MUST save. */
   sessions: readonly string[];
-  /** A setup test runs once per target, so it pins at most one agent. */
   agent?: string;
 }
 ```
@@ -1676,112 +1427,54 @@ export interface SetupOptions extends Omit<TestOptions, 'session' | 'only' | 'sk
 
 ```ts
 export interface TestFixtures {
-  /** Agent steps. Acquiring the built-in agent without a configured model is `MODEL_UNAVAILABLE`. */
   readonly agent: Agent;
-  /** App lifecycle: open, restart, clear state, back, screenshot, recording. */
   readonly app: App;
-  /** Semantic queries and the actions on their matches. */
   readonly screen: Screen;
-  /** The target's platform label: `web`, `ios`, `android`, or an engine's own string. */
   readonly platform: string;
-  /** HTTP calls, each one a step; a path resolves against the app URL. */
   readonly request: APIRequest;
-  /**
-   * Values yielded by the config's `services`, keyed by name. Each worker, each
-   * `e2e mcp` session, and each `openHost` host receives a copy of the data
-   * (sessions on one host share the same copy). Each function becomes an async
-   * function called in the process that started the services.
-   */
   readonly services: Readonly<Record<string, unknown>>;
 }
 
 export interface SetupFixtures extends TestFixtures {
-  /** Saves the sessions the setup test declared. */
   readonly session: SetupSession;
 }
 
-/**
- * How long one fixture instance lives. `test`, the default, is one instance
- * per test attempt that names it, shared by its `beforeEach` hooks, its
- * body, and its `afterEach` hooks. `worker` is one instance per worker and
- * target, set up the first time a test or suite hook names it and torn down
- * when the worker ends.
- */
 export type FixtureScope = 'test' | 'worker';
 
-/**
- * The fixtures that outlive a test: what `beforeAll`, `afterAll`, and a
- * worker-scoped `test.extend()` fixture receive. An engine whose state
- * outlives an attempt (a device keeps permissions and installed apps) adds
- * its own fixtures, `app`, and `screen` here; on an engine that gives each
- * attempt a fresh surface (a browser context) they are test fixtures.
- */
 export interface WorkerFixtures {
-  /** The target's platform label: `web`, `ios`, `android`, or an engine's own string. */
   readonly platform: string;
-  /**
-   * Values yielded by the config's `services`, keyed by name. Each worker, each
-   * `e2e mcp` session, and each `openHost` host receives a copy of the data
-   * (sessions on one host share the same copy). Each function becomes an async
-   * function called in the process that started the services.
-   */
   readonly services: Readonly<Record<string, unknown>>;
 }
 
-/** @deprecated `beforeAll` and `afterAll` receive the worker fixtures: use `WorkerFixtures`. */
 export type SuiteFixtures = WorkerFixtures;
 ```
+
+| Campo | Descrição |
+| --- | --- |
+| `agent` | Passos do agente. Adquirir o agente embutido sem um modelo configurado é `MODEL_UNAVAILABLE`. |
+| `app` | Ciclo de vida do app: abrir, reiniciar, limpar o estado, voltar, captura de tela, gravação. |
+| `screen` | Consultas semânticas e as ações nas correspondências de cada consulta. |
+| `platform` | O rótulo da plataforma do alvo: `web`, `ios`, `android` ou uma string própria de uma engine. |
+| `request` | Chamadas HTTP, cada uma delas um passo. Um caminho é resolvido em relação à URL do app. |
+| `services` | Veja [`services`](#services). As sessões de um mesmo host de `openHost` compartilham a mesma cópia. |
+
+`SuiteFixtures` está obsoleto: use `WorkerFixtures`.
 
 ### `FixtureDefinitions`
 
 ```ts
-/**
- * Defines one fixture: everything before `await use(value)` is its setup,
- * everything after is its teardown. The fixtures it destructures in its
- * first parameter are the ones it depends on, set up before it; one that
- * needs none writes `async ({}, use) => {}`. The body, its hooks, and the
- * fixtures that name it run while `use` is pending; it resolves once they
- * are done, whether or not the body failed.
- */
 export type FixtureFn<Fixtures, Value> = (
   fixtures: Fixtures,
   use: (value: Value) => Promise<void>,
 ) => Promise<void>;
 
-/**
- * A test fixture: its function, or the function and its options. With
- * `auto: true` it is set up for every test of its chain, whether or not
- * anything names it.
- */
 export type TestFixtureDefinition<Fixtures, Value> =
   | FixtureFn<Fixtures, Value>
   | readonly [FixtureFn<Fixtures, Value>, { readonly scope?: 'test'; readonly auto?: boolean }];
-/**
- * A worker fixture: its function and `{ scope: 'worker' }`. It sees worker
- * fixtures only. With `auto: true` it is set up once per worker, before the
- * first test or suite hook of its chain, whether or not anything names it.
- */
 export type WorkerFixtureDefinition<Worker, Value> = readonly [
   FixtureFn<Worker, Value>,
   { readonly scope: 'worker'; readonly auto?: boolean },
 ];
-/**
- * One definition per fixture `test.extend()` adds: `Extra` holds the test
- * fixtures, `ExtraWorker` the worker fixtures. A definition sees the fixtures
- * of the `test` it extends and the ones declared beside it, in any order: it
- * is set up after the ones it names. A test fixture sees every fixture a
- * test sees; a worker fixture sees worker fixtures only, since it outlives
- * every test fixture.
- *
- * A name the base already has is not a new fixture, so declaring it in
- * `Extra` or `ExtraWorker` is a type error. Defined beside them, it extends
- * that fixture, a built-in one included: inside its function its own name is
- * the fixture it extends, and it keeps that fixture's type. The override of
- * a worker fixture is declared with `scope: 'worker'` here, since the
- * fixtures this call returns keep it a worker fixture:
- *
- *   base.extend({ app: async ({ app }, use) => { await app.open('/'); await use(app); } })
- */
 export type FixtureDefinitions<Base, Extra, Worker = {}, ExtraWorker = {}> = {
   readonly [K in keyof Extra]: K extends keyof Base
     ? never
@@ -1798,87 +1491,51 @@ export type FixtureDefinitions<Base, Extra, Worker = {}, ExtraWorker = {}> = {
     ? WorkerFixtureDefinition<Worker & NoInfer<ExtraWorker>, Base[K]>
     : TestFixtureDefinition<Base & NoInfer<Extra> & NoInfer<ExtraWorker>, Base[K]>;
 };
-/**
- * Fixtures that extend ones the base already has, each optional. `Sees` and
- * `WorkerSees` are what an override's function receives: the base's
- * fixtures, and the ones declared beside it.
- */
 export type FixtureOverrides<Sees, WorkerSees, Base = Sees, Worker = WorkerSees> = {
   readonly [K in Extract<keyof Base, PropertyKey>]?: FixtureOverride<Base, Worker, K, Sees, WorkerSees>;
 };
-/**
- * A fixture that extends `K`, one the base already has: it hands over the
- * same type. Its scope is the one it declares, else `test`, and only the
- * override of a worker fixture can be a worker fixture.
- *
- * The override of a worker fixture with options receives worker fixtures
- * (`WorkerSees`) only, whatever its scope: TypeScript can't type the
- * function of a tuple by the `scope` beside it. A function without options
- * is a test fixture, so it receives every fixture (`Sees`).
- */
 export type FixtureOverride<Base, Worker, K extends keyof Base, Sees, WorkerSees> = K extends keyof Worker
   ? FixtureFn<Sees, Base[K]> | readonly [FixtureFn<WorkerSees, Base[K]>, { readonly scope?: FixtureScope; readonly auto?: boolean }]
   : TestFixtureDefinition<Sees, Base[K]>;
-/** The names in `Overrides` that are test fixtures: every override not declared with `scope: 'worker'`. */
 export type TestOverrides<Overrides> = {
   [K in keyof Overrides]-?: Overrides[K] extends readonly [unknown, { readonly scope: 'worker' }] ? never : K;
 }[keyof Overrides];
-/** `Worker` without the fixtures in `Names`, one target at a time. */
 export type OmitEach<Worker, Names extends PropertyKey> = Worker extends unknown ? Omit<Worker, Names> : never;
-/** The fixtures in `Names` that `Worker` has, and `platform`, one target at a time. */
 export type PickEach<Worker, Names extends PropertyKey> = Worker extends unknown ? Pick<Worker, Extract<Names | 'platform', keyof Worker>> : never;
 ```
 
 ### Tipos de função
 
 ```ts
-/**
- * A test body. It names the fixtures it uses by destructuring its first
- * parameter (`async ({ app, screen }) => {}`), and the runner sets up only
- * those; a body that takes the whole object (`async (fixtures) => {}`) or a
- * rest property is a `COLLECTION_ERROR`. The same holds for a hook and for
- * the first parameter of a `test.extend()` fixture.
- */
 export type TestFn<Fixtures = TestFixtures> = (fixtures: Fixtures) => void | Promise<void>;
 
-/** A setup test body; `session.save` is the extra fixture. */
 export type SetupFn<Fixtures = TestFixtures> = (
   fixtures: Fixtures & SetupFixtures,
 ) => void | Promise<void>;
 
-/** A hook body: `beforeEach` and `afterEach` get the test's fixtures, `beforeAll` and `afterAll` its worker fixtures. */
 export type TestHookFn<Fixtures = TestFixtures> = (fixtures: Fixtures) => void | Promise<void>;
 
-/** @deprecated use `TestHookFn<WorkerFixtures>`. */
 export type SuiteHookFn = TestHookFn<WorkerFixtures>;
 
-/** A `describe` body. An async body is a type error. */
 export type SynchronousBody<Result> = Extract<Result, PromiseLike<unknown>> extends never
   ? () => Result
   : never;
 
-/**
- * The `test.each` body arguments for the rows' type: array rows spread, then
- * the fixtures. Rows that are not all arrays are passed whole. Not
- * distributive, so a mixed table is decided once, as at run time. An
- * `unknown` row may be either at run time, so only the fixtures, last, are known.
- */
 export type EachArgs<Row, Fixtures> = [Row] extends [readonly unknown[]]
   ? [...Row, Fixtures]
   : unknown extends Row
     ? [...unknown[], Fixtures]
     : [Row, Fixtures];
 
-/** A `test.each` or `test.for` body: the row's arguments, then the fixtures. */
 export type EachFn<Args extends readonly unknown[]> = (...args: Args) => void | Promise<void>;
 
-/** A `test.skipIf` or `test.runIf` condition. A Promise is a type error. */
 export type SynchronousCondition<Condition> = Extract<Condition, PromiseLike<unknown>> extends never
   ? Condition
   : never;
 
-/** Opaque handle of a registered test. */
 export interface TestCase {
   readonly [testCaseBrand]: true;
 }
 ```
+
+`SuiteHookFn` está obsoleto: use `TestHookFn<WorkerFixtures>`.

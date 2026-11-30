@@ -1,6 +1,6 @@
 ---
 title: app
-description: A fixture portátil do ciclo de vida do app, disponível em todas as plataformas.
+description: "Referência da API da fixture app, em todas as plataformas, que abre, reinicia e redefine o app em teste e faz capturas de tela e gravações."
 "og:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 "twitter:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 ---
@@ -173,10 +173,11 @@ test('the dialog slides in', { video: 'off' }, async ({ app, screen }) => {
 });
 ```
 
-- Uma gravação por vez. A engine tem um único gravador, então defina
-  `video: 'off'` no teste: iniciar uma gravação falha enquanto o
-  [vídeo](/reference/config#video) do teste grava. Isso inclui `--video`,
-  `retain-on-failure` e as novas tentativas que `on-first-retry` grava.
+- Uma gravação por vez. Defina `video: 'off'` no teste: iniciar uma gravação
+  falha enquanto o [vídeo](/reference/config#video) do teste grava. Isso
+  inclui `--video`, `retain-on-failure` e as novas tentativas que
+  `on-first-retry` grava.
+- `name` é o radical do nome do arquivo, `recording` por padrão.
 - Uma gravação ainda em andamento quando o teste termina é encerrada e mantida.
 - Como o vídeo do teste, uma gravação não mascara nada.
 
@@ -200,6 +201,9 @@ if ('path' in video) console.log(video.path);
 - Há um único vídeo. Já o screencast da web gera um por página exibida:
   um novo começa quando a aba ativa muda ou a página é substituída
   (`app.restart()`, `app.clearState()`).
+- Cada vídeo tem `startedAt`, um timestamp ISO de quando começou a ser
+  gravado. Um vídeo `url` é uma URL `http(s)` com um `mediaType`:
+  `video/mp4`, ou `text/html` para uma página de player.
 - No trace, o passo traz um link para cada vídeo.
 
 | Lança | Quando |
@@ -211,71 +215,30 @@ if ('path' in video) console.log(video.path);
 
 ```ts
 export interface App {
-  /**
-   * The resolved base URL of the target's app, with the port the run
-   * allocated when `app.url` declared port 0 and no trailing slash, so
-   * `${app.baseUrl}/api/users` joins with one slash; undefined for a target
-   * that declares no `app.url`.
-   */
   readonly baseUrl: string | undefined;
-  /**
-   * Opens the app: the declared URL, a path relative to it, or any absolute
-   * http(s) URL. On a device target, which has no URL, it launches the pinned
-   * app fresh; a path opens as a link in it when the target declares
-   * `app.linkBase`.
-   */
   open(path?: string): Promise<void>;
-  /**
-   * Recreates the execution context while preserving persisted state, then
-   * reopens the app at its base URL when the target declares one.
-   */
   restart(): Promise<void>;
-  /**
-   * Clears persisted client state, recreates the execution context, then
-   * reopens the app at its base URL when the target declares one.
-   */
   clearState(): Promise<void>;
-  /** Navigates back once. */
   back(): Promise<void>;
-  /** Captures a redacted evidence screenshot and returns its absolute path. */
   screenshot(label?: string): Promise<string>;
-  /**
-   * Starts recording the screen, until `stopRecording`. One recording at a
-   * time, and none while the test's `video` records: set `{ video: 'off' }`
-   * on the test.
-   */
   startRecording(options?: RecordingOptions): Promise<void>;
-  /**
-   * Stops the recording and returns its videos in play order: one, or on the
-   * web one per page it showed: a tab switch or a replaced page starts another.
-   */
   stopRecording(): Promise<readonly [RecordedVideo, ...RecordedVideo[]]>;
 }
 
-/** How `app.startRecording` names its file. */
 export interface RecordingOptions {
-  /** File name stem, `recordings/001-<name>.<ext>`; defaults to `recording`. */
   readonly name?: string;
 }
 
-/** One video `app.stopRecording` returns: a file, or a link to a recording a hosted service keeps. */
 export type RecordedVideo = RecordedVideoFile | RecordedVideoLink;
 
-/** A video file under the attempt's `recordings/` directory. */
 export interface RecordedVideoFile {
-  /** Absolute path of the file. */
   readonly path: string;
-  /** When it started recording, as an ISO timestamp. */
   readonly startedAt: string;
 }
 
-/** A recording a hosted browser or device service keeps, by URL. */
 export interface RecordedVideoLink {
-  /** `http(s)` URL of the recording. */
   readonly url: string;
-  /** Media type of what the URL serves: `video/mp4`, or `text/html` for a player page. */
   readonly mediaType: string;
-  /** When it started recording, as an ISO timestamp. */
   readonly startedAt: string;
 }
 ```

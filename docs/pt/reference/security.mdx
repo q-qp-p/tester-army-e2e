@@ -1,6 +1,6 @@
 ---
 title: Regras de segurança
-description: Cada regra que o runner aplica à entrada do modelo, às chamadas de ferramenta, aos segredos, à ocultação, às sessões, ao cache de replay, aos artefatos e às conexões de rede.
+description: "Referência de cada regra de segurança que o runner do e2e aplica à entrada do modelo, às chamadas de ferramenta, aos segredos, à ocultação, às sessões, ao cache de replay, aos artefatos e às conexões de rede."
 "og:image": "https://e2e.com/docs/images/og/reference/security.png?v=888009ffe4"
 "twitter:image": "https://e2e.com/docs/images/og/reference/security.png?v=888009ffe4"
 ---
@@ -62,16 +62,15 @@ pode conceder ferramentas, credenciais nem um orçamento maior.
   shell ou configuração. A única exceção é o
   [`run_code`](/reference/mcp#run_code) do servidor MCP: ele roda o JavaScript
   de um agente de código no processo Node do servidor, sem confinamento, com a
-  autoridade de um arquivo de teste. O agente já consegue escrever um teste e
-  rodá-lo. No que `run_code` retorna, o valor exato de cada segredo configurado
-  é ocultado. Isso evita acidentes e não é uma fronteira: o código pode ler todo
-  segredo e toda credencial configurados, do arquivo de configuração, do
-  ambiente ou do app, e pode retornar um deles de forma alterada. Não conecte
-  aos arquivos e segredos do projeto um agente em que você não confia, e saiba
-  que um cliente que confina o shell do agente pode, mesmo assim, rodar este
-  servidor fora desse confinamento. `run_code` vem ativado por padrão, e nenhuma
-  flag o desativa: um cliente que aprova a ferramenta `call` do servidor aprova
-  `run_code` junto com ela.
+  autoridade de um arquivo de teste. No que `run_code` retorna, o valor exato
+  de cada segredo configurado é ocultado. Isso não é uma fronteira: o código
+  pode ler todo segredo e toda credencial configurados, do arquivo de
+  configuração, do ambiente ou do app, e pode retornar um deles de forma
+  alterada. Não conecte aos arquivos e segredos do projeto um agente em que
+  você não confia. Um cliente que confina o shell do agente pode, mesmo assim,
+  rodar este servidor fora desse confinamento. `run_code` vem ativado por
+  padrão, e nenhuma flag o desativa: um cliente que aprova a ferramenta `call`
+  do servidor aprova `run_code` junto com ela.
 
 | Falha com | Quando |
 | --- | --- |
@@ -87,8 +86,8 @@ Estas chamadas falham com `POLICY_DENIED`.
 | --- | --- |
 | Navegação para qualquer esquema que não seja `http:` nem `https:`, exceto `about:blank` | `file:`, `data:`, `javascript:` e esquemas que envolvem outros, como `view-source:file:`, carregariam conteúdo local ou inline. |
 | Uma chamada de `request` para qualquer esquema que não seja `http:` nem `https:`, `about:blank` incluído | Ela envia uma requisição HTTP; nenhum outro esquema tem uma resposta para ler. |
-| Em um alvo cujo `app.url` é um arquivo: navegação para um arquivo fora do diretório desse arquivo, ou para um diretório | O agente escolhe as URLs de navegação, e uma página pode dizer a ele qual escolher. Ele poderia abrir qualquer arquivo que você pode ler e depois levar esse arquivo a um endereço http(s). A listagem de um diretório tem um link para o diretório pai. |
-| Em um alvo assim: a observação de um passo do agente depois que a própria página foi para um arquivo fora do diretório, ou para um diretório | Um link ou um script em uma página local pode levar o navegador até lá, o que uma URL digitada não consegue. A tela é retida e não chega ao modelo, ao trace nem às evidências da falha. |
+| Em um alvo cujo `app.url` é um arquivo: navegação para um arquivo fora do diretório desse arquivo, ou para um diretório | O agente poderia abrir qualquer arquivo que você possa ler e levar esse arquivo a um endereço http(s). |
+| Em um alvo assim: a observação de um passo do agente depois que a própria página foi para um arquivo fora do diretório, ou para um diretório | A tela é retida e não chega ao modelo, ao trace nem às evidências da falha. |
 | Uma URL malformada | Nada é corrigido. |
 | Um `Secret` que chega a um destino JSON | Referências não carregam valor, e nenhum valor pode ser serializado. |
 | Ler um valor, texto ou atributo de um campo seguro, com um getter ou um matcher `toHaveValue`, `toHaveText`, `toContainText` ou `toHaveAttribute` | Faça a asserção sobre o resultado, não sobre o segredo. Um valor retido vem ocultado, e não vazio nem ausente. |
@@ -123,8 +122,7 @@ Estas chamadas falham com `POLICY_DENIED`.
   de teste é confiável.
 - Nenhuma captura de tela de um app de arquivo é enviada a um modelo nem
   mantida automaticamente. `agent.assert` e uma falha não mantêm nenhuma, e
-  `vision: 'only'` é `POLICY_DENIED`. Uma página local pode embutir outro
-  arquivo em um frame, que a árvore deixa de fora e os pixels mostrariam.
+  `vision: 'only'` é `POLICY_DENIED`.
 - Um [`video`](/reference/config#video) que você ativa grava o navegador aonde
   quer que ele vá, inclusive um arquivo fora do diretório.
 - O diretório do arquivo do app é todo o escopo legível. Na raiz de um
@@ -159,21 +157,17 @@ extras que `credentialOrigins` lista.
   não recebe resposta, a menos que você liste a origem onde ele termina.
 - No WebKit, `basicAuth` responde a um `401` de qualquer origem quando uma
   origem permitida está na porta padrão do próprio esquema
-  (`https://staging.example.com`) ou tem um host IPv6. O WebKit não consegue
-  restringir uma credencial a uma origem assim.
+  (`https://staging.example.com`) ou tem um host IPv6.
 - Uma origem extra é uma origem `http:` ou `https:` sem caminho, query string
   nem fragmento, como `https://api.example.com`. Qualquer outra coisa, um `*`
   no host e a porta `0` são `INVALID_CONFIG` no carregamento da configuração.
 
 ### Verificação de site
 
-A engine de navegador compara nomes de host para decidir o que conta como o
-site do alvo. As observações deixam de fora frames filhos de outros sites e
-frames `data:`.
-
-A verificação aproxima o domínio registrável sem uma lista de sufixos
-públicos. Um domínio de hospedagem compartilhado como `vercel.app` conta como
-um único site.
+As observações deixam de fora frames filhos de outros sites e frames `data:`.
+A engine de navegador compara nomes de host sem uma lista de sufixos
+públicos, então um domínio de hospedagem compartilhado como `vercel.app`
+conta como um único site.
 
 ### Preenchimentos de segredo
 
@@ -198,8 +192,7 @@ test('connect Stripe', async ({ screen, agent }) => {
 | Guiado pelo modelo (`type_secret`) | O passo declarou o segredo. O segredo está configurado. O campo escolhido está habilitado, é editável e está na observação mais recente. Uma senha vai para um campo de senha. O replay repete essas verificações. |
 | `fill(secret)` determinístico | Nenhuma sobre o campo: foi o código de teste que o escolheu. Mesmo assim, o valor é registrado para a ocultação. |
 
-O runner resolve o valor no host e o passa para a engine. O modelo nunca vê
-nem escolhe esse valor.
+O modelo nunca vê nem escolhe o valor.
 
 ### Capturas de tela depois de um preenchimento de segredo
 
@@ -284,9 +277,7 @@ As chaves com que o seu provedor de modelo ou o seu agente de código se
 autentica são ocultadas do terminal, dos relatórios, das páginas de trace e do
 que a execução envia ao modelo, seja da tela, dos resultados de ferramentas, da
 prosa do próprio modelo ou de um texto `system` do agente embutido ou de `acp()`
-escrito por uma configuração. Um provedor ou proxy que repete uma chave
-rejeitada na própria mensagem de erro não consegue colocá-la em um relatório.
-Cada chave aparece como `<secret:NAME>`.
+escrito por uma configuração. Cada chave aparece como `<secret:NAME>`.
 
 | Origem | Nome no marcador |
 | --- | --- |
@@ -298,10 +289,10 @@ Cada chave aparece como `<secret:NAME>`.
 
 | Regra | Detalhe |
 | --- | --- |
-| Só chaves inteiras | Uma chave corresponde como um todo, nas formas acima. Cortada em um limite de tamanho, ela corresponde quando pelo menos metade dela está presente, e nunca menos de 16 caracteres. Qualquer outra parte de uma chave não é uma correspondência: as chaves de um mesmo provedor começam de forma parecida. |
-| Tamanho | Um valor com menos de 20 caracteres é deixado como está, para que um placeholder de um servidor de modelos local, como `ollama`, não reescreva palavras comuns. Declare uma chave real mais curta sob [`secrets`](/reference/config#secrets). Um valor com mais de 8.192 caracteres também é deixado como está, assim como um mais curto para o qual a ocultação não consegue montar um padrão, como milhares de caracteres de pontuação: nenhum dos dois é uma chave ou um token que um provedor emite. |
+| Só chaves inteiras | Uma chave corresponde como um todo, nas formas acima. Cortada em um limite de tamanho, ela corresponde quando pelo menos metade dela está presente, e nunca menos de 16 caracteres. Qualquer outra parte de uma chave não é uma correspondência. |
+| Tamanho | Um valor com menos de 20 caracteres, como o placeholder `ollama` de um servidor de modelos local, é deixado como está. Declare uma chave real mais curta sob [`secrets`](/reference/config#secrets). Um valor com mais de 8.192 caracteres também é deixado como está. |
 | Saída | A execução retém o fim de uma linha inacabada que ainda pode virar uma chave, como faz com um segredo. Um prompt impresso sem quebra de linha aparece junto com a próxima saída, e se perde se o teste depois bloquear o processo até que ele seja interrompido. |
-| Chaves carregadas durante um teste | O worker lê de novo as variáveis de provedor da lista antes de registrar um passo e antes de registrar um passo que falhou. Uma chave carregada em `beforeEach` passa a ser coberta nos passos seguintes. |
+| Chaves carregadas durante um teste | As variáveis de provedor da lista são lidas de novo antes de cada passo ser registrado. Uma chave carregada em `beforeEach` passa a ser coberta nos passos seguintes. |
 | Downloads | Um app pode servir uma chave do runner passada por `inheritEnv`. Para cobrir uma chave fornecida apenas por `command.env`, declare também o valor dela sob `secrets`. Veja [Downloads](#downloads) para os limites da varredura. |
 | Erros | Quando um passo lança `MODEL_PROVIDER_FAILED`, `CONTEXT_OVERFLOW` ou `MODEL_OUTPUT_INVALID`, o erro capturado tem o texto ocultado e omite a causa bruta do SDK do provedor. Compare por `error.code`. |
 | Sessões | Uma chave de provedor nunca é adicionada aos segredos salvos de uma [sessão](#sessions). O que o app guarda no próprio estado, como o armazenamento do navegador, é salvo como o app o escreveu, criptografado. |
@@ -313,18 +304,12 @@ Estas chaves não são ocultadas:
   você a registre ou a declare sob [`secrets`](/reference/config#secrets),
 - uma chave em outra variável, como a de um provedor personalizado,
 - uma chave escrita no título de um teste ou de um `describe`, em um motivo
-  para pular ou em um objetivo de `e2e explore`. O runner e os workers dele
-  constroem ids de teste a partir desses textos e não precisam conhecer as
-  mesmas chaves. Declare a chave sob `secrets`,
-- `command.log`, como para todo segredo: o runner mantém a saída do seu app
-  como foi escrita, e o seu app recebe o que `inheritEnv` e `command.env` dão
-  a ele,
+  para pular ou em um objetivo de `e2e explore`. Declare a chave sob `secrets`,
+- `command.log`, como para todo segredo,
 - um login que um agente de código guarda no chaveiro do sistema operacional,
   e o próprio arquivo de login do Claude Code,
 - o raciocínio do modelo e os argumentos das chamadas de ferramenta do próprio
-  modelo quando são enviados de volta a ele: um provedor assina o raciocínio
-  e recusa um raciocínio alterado, e uma chamada é reenviada como foi feita. A
-  prosa do modelo é ocultada,
+  modelo quando são enviados de volta a ele. A prosa do modelo é ocultada,
 - uma chave de serviço em JSON ou um arquivo de chave, como
   `AICORE_SERVICE_KEY` e `GOOGLE_APPLICATION_CREDENTIALS`,
 - no que o Node imprime quando `NODE_DEBUG` inclui `child_process` ou `net`,
@@ -408,8 +393,8 @@ envelope guarda os nomes dos segredos, sem criptografia, mas autenticados.
 | Propriedade | Valor |
 | --- | --- |
 | Local | `sessions/<runId>/` sob o [diretório de saída](/reference/config#output) (padrão `.e2e/sessions/<runId>/`), modo de diretório `0700`, arquivos `0600` |
-| Cifra | AES-256-GCM, um IV novo de 12 bytes a cada salvamento |
-| Chave | 32 bytes aleatórios gerados por execução e mantidos em memória. Os workers recebem a chave por IPC, nunca pelo disco ou pelo ambiente. |
+| Cifra | AES-256-GCM |
+| Chave | 32 bytes aleatórios gerados por execução e mantidos em memória, nunca escritos no disco nem no ambiente. |
 | Vinculada a | Id da execução, alvo, nome e versão da engine, plataforma e identidade do app, todos autenticados como dados adicionais |
 | Tempo de vida | No máximo 24 horas, menos se o estado salvo declarar uma expiração anterior |
 | Limpeza | O diretório é removido quando a execução termina |
@@ -474,11 +459,11 @@ relatório registra.
 | `registry.npmjs.org` | No máximo uma requisição por dia a partir de um comando da CLI rodado em um terminal, para verificar se há uma versão mais nova do e2e. Pulada na CI, quando o stderr passa por um pipe, em `e2e mcp` e `e2e upgrade`, e com `E2E_UPDATE_CHECK_DISABLED`, `NO_UPDATE_NOTIFIER`, `E2E_TELEMETRY_DISABLED` ou `DO_NOT_TRACK`. Uma requisição por `e2e feedback` que você roda, pulada com `--allow-outdated` e com `E2E_TELEMETRY_DISABLED` ou `DO_NOT_TRACK`. Uma requisição por pacote `e2e` ou `@e2e-dev/*` que o projeto lista com uma versão do registry, a cada vez que você roda `e2e upgrade`, feita a `npm_config_registry` no lugar deste endereço quando o gerenciador de pacotes define essa variável; depois, o gerenciador de pacotes instala a partir do próprio registry. |
 | `api.limrun.com` (ou `LIMRUN_BASE_URL`) e os dispositivos dele | Apenas a partir de [`limrun()`](/integrations/limrun). Ele se autentica com `LIMRUN_API_KEY`. |
 | A API do Kernel e os navegadores hospedados dela | Apenas a partir de [`kernel()`](/integrations/kernel). |
-| `api.notte.cc` (ou `NOTTE_API_URL`) e os navegadores hospedados dele | Apenas a partir de [`notte()`](/integrations/notte). Ele se autentica com `NOTTE_API_KEY`. Para cada tentativa, ele inicia uma sessão, se conecta pela URL CDP da sessão, lê os downloads de volta do armazenamento de arquivos da sessão e encerra a sessão quando a tentativa termina. O link do console da sessão vai para o log; a URL do visualizador da sessão, que carrega um token, nunca vai. |
+| `api.notte.cc` (ou `NOTTE_API_URL`) e os navegadores hospedados dele | Apenas a partir de [`notte()`](/integrations/notte). Ele se autentica com `NOTTE_API_KEY`. O link do console da sessão vai para o log; a URL do visualizador da sessão, que carrega um token, nunca vai. |
 | O hub CDP do TestMu AI e os navegadores hospedados dele | Apenas a partir de [`testmuBrowsers()`](/integrations/testmu#run-web-targets-in-browsers). O nome de usuário e a chave de acesso trafegam apenas na URL CDP, nunca em uma linha de log. |
-| `mobile-hub.lambdatest.com`, `mobile-api.lambdatest.com` (ou `TESTMU_API_ENDPOINT`) e `manual-api.lambdatest.com` | Apenas a partir de [`testmu()`](/integrations/testmu#run-mobile-targets-on-devices). Ele se autentica com `LT_USERNAME` e `LT_ACCESS_KEY`. Para cada sessão, o agent-device procura o dispositivo no catálogo da API, faz upload de um `app` local para `manual-api.lambdatest.com` e roda a sessão no hub Appium do TestMu AI. O provedor só pede à API o vídeo da sessão quando uma tentativa grava um. |
-| `hub-cloud.browserstack.com` e `api-cloud.browserstack.com` (ou `BROWSERSTACK_API_ENDPOINT`) | Apenas a partir de [`browserstack()`](/integrations/browserstack). Ele se autentica com `BROWSERSTACK_USERNAME` e `BROWSERSTACK_ACCESS_KEY`. Para cada sessão, o agent-device procura o dispositivo na API do App Automate, faz upload de um `app` local e roda a sessão no hub Appium da BrowserStack. Com uma URL `https` em `app`, o provedor faz a API buscar o build uma vez por execução, e só pede à API o vídeo da sessão quando uma tentativa grava um. |
-| `backend.revyl.ai` (ou `REVYL_API_URL`) | Apenas a partir de [`revyl()`](/integrations/revyl) e [`revylBrowsers()`](/integrations/revyl#run-web-targets-in-browsers). Os dois se autenticam com `REVYL_API_KEY`. Para cada worker, `revyl()` faz o plugin Revyl do agent-device iniciar um dispositivo Revyl, que baixa por conta própria o build da URL `https` em `app`, e encerra o dispositivo quando a execução o libera. Para cada tentativa, `revylBrowsers()` inicia uma sessão web da Revyl, se conecta por uma URL CDP de uso único que a Revyl repassa ao navegador da sessão e encerra a sessão quando a tentativa termina. Para uma tentativa que grava vídeo, ele baixa a gravação da sessão pela URL de armazenamento assinada que a Revyl retorna. A URL CDP nunca vai para o log. |
+| `mobile-hub.lambdatest.com`, `mobile-api.lambdatest.com` (ou `TESTMU_API_ENDPOINT`) e `manual-api.lambdatest.com` | Apenas a partir de [`testmu()`](/integrations/testmu#run-mobile-targets-on-devices). Ele se autentica com `LT_USERNAME` e `LT_ACCESS_KEY`. Um `app` local é enviado por upload para `manual-api.lambdatest.com`. |
+| `hub-cloud.browserstack.com` e `api-cloud.browserstack.com` (ou `BROWSERSTACK_API_ENDPOINT`) | Apenas a partir de [`browserstack()`](/integrations/browserstack). Ele se autentica com `BROWSERSTACK_USERNAME` e `BROWSERSTACK_ACCESS_KEY`. Um `app` local é enviado por upload, e a própria API baixa o build de uma URL `https` em `app`. |
+| `backend.revyl.ai` (ou `REVYL_API_URL`) | Apenas a partir de [`revyl()`](/integrations/revyl) e [`revylBrowsers()`](/integrations/revyl#run-web-targets-in-browsers). Os dois se autenticam com `REVYL_API_KEY`. O dispositivo Revyl baixa por conta própria o build da URL `https` em `app`. Para uma tentativa que grava vídeo, `revylBrowsers()` baixa a gravação pela URL de armazenamento assinada que a Revyl retorna. A URL CDP nunca vai para o log. |
 | `api.e2b.app` e os sandboxes dele (ou `E2B_DOMAIN`, `E2B_API_URL`, `E2B_SANDBOX_URL`) | Apenas a partir de [`e2b()`](/integrations/e2b#run-android-targets) e [`e2bBrowsers()`](/integrations/e2b#run-web-targets-in-browsers). Ele se autentica com `E2B_API_KEY`. A engine alcança o agent-device ou o Chromium de cada sandbox por um túnel em `127.0.0.1` ([Como os sandboxes ficam privados](/integrations/e2b#how-the-sandboxes-stay-private)), e `e2b()` envia o `.apk` por esse túnel. Cada sandbox Android baixa o Node de `nodejs.org` se o Node não estiver presente e instala o agent-device pelo npm. |
 | A API do Expo e os daemons do agent-device dos simuladores | Apenas a partir de [`expoSimulators()`](/integrations/eas), ou do alias descontinuado dele, `easSimulators()`. Ele se autentica com `EXPO_TOKEN`, ou recorre ao login do eas-cli em `~/.expo/state.json`. Em um runner de CI, defina `EXPO_TOKEN` ou mantenha esse login fora do diretório home do runner. |
 | `mcr.microsoft.com` | Apenas a partir de [`smol()`](/integrations/smol), para baixar a imagem do Playwright. As máquinas então têm acesso irrestrito à rede e alcançam todas as portas do loopback do seu computador por `host.smolvm.internal`, não só as de `hostPorts` ([Configure o provedor](/integrations/smol#set-up-the-provider)). |

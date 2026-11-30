@@ -1,6 +1,6 @@
 ---
 title: "e2e/runner"
-description: "Rode uma suíte de testes ou uma exploração, liste uma seleção ou hospede sessões do e2e em outro runner de testes."
+description: "Referência da API de e2e/runner, que roda uma suíte de testes ou uma exploração a partir do código, lista uma seleção ou hospeda sessões do e2e em outro runner de testes."
 "og:image": "https://e2e.com/docs/images/og/reference/runner.png?v=a4609b13d7"
 "twitter:image": "https://e2e.com/docs/images/og/reference/runner.png?v=a4609b13d7"
 ---
@@ -8,8 +8,7 @@ description: "Rode uma suíte de testes ou uma exploração, liste uma seleção
 `e2e/runner` roda uma suíte a partir do código, sem chamar a CLI. `run` roda
 os testes e retorna o relatório deles, `explore` roda uma exploração e
 retorna os achados dela, `list` retorna uma seleção, e `openHost` hospeda
-sessões do e2e em outro runner de testes. Importar `e2e` em um arquivo de
-teste não carrega o runner.
+sessões do e2e em outro runner de testes.
 
 <Note>
 `run`, `list`, `explore` e `openHost` precisam do Node.js. No Bun, eles lançam
@@ -105,9 +104,8 @@ o status e os erros no relatório.
 - Cada execução que retorna um relatório envia um evento anônimo
   [`e2e_run_completed`](/telemetry), com as mesmas formas de desativação da
   CLI. A primeira chamada pode imprimir o aviso de telemetria no stderr.
-- A saída da suíte passa por ocultação de texto em UTF-8 e não preserva dados
-  binários. Os logs do seu app e a saída do callback de progresso ficam sob o
-  seu controle.
+- A saída da suíte passa por ocultação como texto UTF-8, então dados
+  binários não são preservados.
 
 #### `explore`
 
@@ -241,17 +239,16 @@ posterior no mesmo processo enxerga uma edição.
 | `output` | `'.e2e'` | `string` | o `output` da configuração |
 | `env` | `{ ...process.env, CI: '1' }` | `NodeJS.ProcessEnv` | `process.env` |
 
-- `targets` nomeia alvos, como faz `--target`.
+- `targets`, `tags`, `tagMode`, `excludeTags` e `shard` são as flags
+  `--target`, `--tag`, `--tag-mode`, `--exclude-tag` e
+  `--shard index/total`.
 - `files` é a seleção posicional de arquivos: caminhos, globs, nomes simples e
   `file:line`.
-- `tags`, `tagMode` e `excludeTags` são os filtros `--tag`, `--tag-mode` e
-  `--exclude-tag`.
 - `grep` e `grepInvert`: os títulos de describe e o título de um teste, unidos
   por espaços, precisam corresponder a um padrão de `grep` e a nenhum padrão
   de `grepInvert`.
 - `lastFailed` mantém só os testes que não passaram na execução anterior,
   lidos do `report.json` em `output`.
-- `shard` é a fatia de `--shard index/total`.
 - `changedSince` funciona como `--changed-since`. Os
   [filtros de testes](/filters) rodam no processo que chama; `list` não
   imprime nenhuma das linhas deles, e `e2e list` imprime.
@@ -294,18 +291,6 @@ erro com [`isE2EError`](#ise2eerror) e escolha o tratamento pelo
 ocultação e não traz um `cause` bruto: uma configuração que carrega uma chave
 e depois falha pode citar essa chave.
 
-```ts
-import { isE2EError, list } from 'e2e/runner';
-
-try {
-  await list({ targets: ['missing'] });
-} catch (error) {
-  if (isE2EError(error) && error.code === 'UNKNOWN_TARGET') {
-    console.error(error.message);
-  }
-}
-```
-
 | Lança | Quando |
 | --- | --- |
 | `NO_TESTS` | A seleção está vazia e `passWithNoTests` não está definido. Um `ConfigurationError`. Quando os filtros de testes não deixam nada para rodar, `list` resolve em vez de lançar, com todos os pares `filtered` ou `skip`. |
@@ -328,12 +313,10 @@ await session.fixtures.app.open('/checkout');
 ```
 
 - A coleta, as novas tentativas e os relatórios ficam a cargo do seu runner.
-- O host inicia os [serviços](/services) da configuração, prepara a engine do
-  alvo, inicia os processos do app e inicializa a engine uma vez por tempo de
-  vida do worker. Use um host com escopo por worker e uma sessão com escopo
-  por teste; veja o [exemplo com o Playwright Test](#playwright-test-fixtures).
-- Cada [`host.openSession`](#host-opensession) cria uma tentativa que vive o
-  tempo de um teste, com fixtures novas, um prazo, passos e artefatos.
+- O host inicia os [serviços](/services) da configuração e os processos do
+  app, e inicializa a engine do alvo uma vez por tempo de vida do worker. Use
+  um host com escopo por worker e uma sessão com escopo por teste; veja o
+  [exemplo com o Playwright Test](#playwright-test-fixtures).
 - Se a abertura falhar, antes de lançar o erro, o e2e desmonta
   o que já tinha iniciado.
 
@@ -408,16 +391,14 @@ Só uma tentativa hospedada por processo pode estar em abertura, ao vivo ou em
 fechamento, mesmo entre hosts diferentes, seja a configuração um arquivo ou um
 valor.
 
-- Uma abertura sobreposta é rejeitada antes de o estado de tentativa da
-  engine começar. Aguarde `session.close()` antes de abrir a próxima sessão no
-  mesmo host.
+- Uma abertura sobreposta é rejeitada. Aguarde `session.close()` antes de
+  abrir a próxima sessão no mesmo host.
 - Uma inicialização que falha ou é cancelada encerra o que abriu e deixa o
-  host utilizável, assim como uma execução mantém o worker dela para a nova
-  tentativa.
+  host utilizável.
 - Quando a limpeza da engine falha em uma sessão ou em uma inicialização que
-  falhou, o host fecha de vez, já que o isolamento dele fica incerto; abra um
-  novo host. A falha de limpeza de uma sessão volta de `session.close()`, e a
-  de uma inicialização que falhou, de `host.close()`.
+  falhou, o host fecha de vez; abra um novo host. A falha de limpeza de uma
+  sessão volta de `session.close()`, e a de uma inicialização que falhou, de
+  `host.close()`.
 
 | Lança | Quando |
 | --- | --- |
@@ -465,7 +446,6 @@ const session = await host.openSession({
   traz `status`, `durationMs`, `modelCalls`, o `cache` do cache de replay em um
   passo de `agent.act` e um `error` já com a ocultação aplicada quando o passo
   falhou.
-- `timeout`, `agent` e `onStep` pertencem à sessão, não a `openHost`.
 
 | Lança | Quando |
 | --- | --- |
@@ -475,9 +455,9 @@ const session = await host.openSession({
 
 #### `host.close`
 
-`host.close()` cancela qualquer sessão ativa ou pendente, espera que ela feche
-e depois descarta a engine, encerra os processos do app, libera o
-provisionamento e encerra os serviços da configuração.
+`host.close()` cancela e fecha qualquer sessão ativa ou pendente, depois
+encerra a engine, os processos do app e os serviços da configuração, e libera
+o provisionamento.
 
 ```ts
 const failures = await host.close();
@@ -557,16 +537,12 @@ o resultado de `close()` para fazer o teste do seu runner falhar.
 #### Artefatos
 
 Os artefatos ficam em `<output>/results/host/<resultSegment>/`. No
-fechamento, o e2e escreve `trace.md` ali, pela mesma formatação com
-ocultação que os relatórios usam.
+fechamento, o e2e escreve ali um `trace.md` com a ocultação aplicada.
 
-- O e2e gera um `resultSegment` seguro a partir do nome e da identidade única
-  da tentativa. O nome nunca vira um componente bruto de caminho.
-- Nomes repetidos e novas tentativas ganham diretórios separados.
-- Com segredos fornecidos por um provedor, o diretório usa um segmento feito
-  só da identidade, já que valores não resolvidos não podem ser ocultados de
-  um slug do título. Mesmo assim, o trace mostra o nome, com a ocultação
-  aplicada.
+- `resultSegment` vem do nome e da identidade única da tentativa, então
+  nomes repetidos e novas tentativas ganham diretórios separados.
+- Com segredos fornecidos por um provedor, o segmento contém só a
+  identidade. Mesmo assim, o trace mostra o nome, com a ocultação aplicada.
 - Os caminhos de artefatos são relativos a `<output>/results`, não a
   `session.artifactsDir`.
 - O vídeo segue o modo do alvo em uma primeira tentativa. O vídeo só em falhas é
@@ -577,9 +553,7 @@ ocultação que os relatórios usam.
 Uma sessão hospedada escreve o trace dela, não o `report.json`. Para os
 relatórios do seu runner, use `onStep`, `steps()`, `report()` e as falhas de
 `close()`. As falhas do corpo do teste no seu runner não são repassadas ao e2e.
-
-A tentativa avulsa que o `e2e mcp` usa continua interna. Não existe uma
-exportação `openSession` de nível superior.
+Não existe uma exportação `openSession` de nível superior.
 </Note>
 
 ## Tipos

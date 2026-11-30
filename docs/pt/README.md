@@ -366,6 +366,13 @@ translation moves or goes with it in the same change.
 | enabled, disabled (a control) | habilitado, desabilitado (`ativo` is for the active window) |
 | crashed, died (a worker or run) | que caiu, cair |
 | killed (the runner) | encerrado à força |
+| override (a fixture, with `test.extend`) | sobrescrita (`substituição` is for a value replaced per run) |
+| held (a device another session holds) | deter (outra sessão detém o dispositivo) |
+| file name stem | radical do nome do arquivo |
+| cover display (a foldable) | tela externa |
+| nearby matches (a failed locator) | correspondências próximas |
+| deprecated | obsoleto |
+| Field, Description (table headers) | Campo, Descrição |
 | idle timeout | tempo limite de inatividade |
 | layout engine | motor de layout (not engine, which names an e2e engine) |
 | below the fold | abaixo da dobra |

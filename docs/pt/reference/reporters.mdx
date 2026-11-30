@@ -1,6 +1,6 @@
 ---
 title: Reporters
-description: Receba os eventos da execução e publique os resultados com um reporter personalizado.
+description: "Referência dos reporters do e2e, com os reporters embutidos, os eventos da execução que um reporter personalizado recebe e como publicar os resultados dos testes."
 "og:image": "https://e2e.com/docs/images/og/reference/reporters.png?v=6f74d2a2a5"
 "twitter:image": "https://e2e.com/docs/images/og/reference/reporters.png?v=6f74d2a2a5"
 ---
@@ -71,9 +71,15 @@ reporters: ['list'], // default
   teste é impresso ao terminar.
 - O [`onSummary`](#onsummary) dele imprime as linhas de resumo de todos os
   reporters abaixo do próprio resumo.
+- A seção `Failed Tests` dele mostra o erro de cada falha, a linha que falhou,
+  as correspondências próximas de um localizador que falhou, o que o app
+  registrou no log e a página de trace. Ela cita os 3 primeiros erros do app
+  (erros do console, exceções não capturadas, requisições que falharam,
+  respostas 5xx), ocultados como na
+  [página de trace](/reference/config).
 - A saída termina com uma linha `Failed` por teste que falhou: o arquivo e a
   linha do teste, a primeira linha do erro e a página de trace, quando uma foi
-  escrita, então `e2e run | tail` mesmo assim nomeia o que quebrou.
+  escrita.
 
 #### `dot`
 
@@ -92,12 +98,9 @@ terminal; `NO_COLOR` as desativa. O cabeçalho da execução, os detalhes e os
 locais das falhas, o resumo e os prompts dos passos usam o mesmo formato do
 `list`.
 
-Por padrão, ele imprime no stdout; `dot({ stream: 'stderr' })` muda o destino.
-Junto com `json`, como em `--reporter dot,json`, `dot` imprime tudo no
-stderr, então o stdout fica com o relatório JSON.
-
-Ao contrário do Playwright, o e2e usa marcas ASCII e imprime só o resultado
-final depois das novas tentativas, sem marca para cada tentativa repetida.
+Ele imprime no stdout, ou no stderr junto com `json`;
+`dot({ stream: 'stderr' })` muda o destino. Um teste recebe uma única marca,
+para o resultado final depois das novas tentativas.
 
 #### `line`
 
@@ -116,7 +119,7 @@ reporters: ['line'],
   teste imprime a própria linha ao terminar.
 - `[3/12]` conta os testes selecionados com um resultado final, depois das
   novas tentativas. O total é `?` quando a execução é encerrada antes de
-  conhecer os próprios testes.
+  conhecer os próprios testes. A linha não nomeia nenhum passo.
 - Um teste que falhou ou excedeu o tempo limite imprime os detalhes da falha
   na hora, não em `Failed Tests` no final. Esses detalhes não nomeiam nenhuma
   página de trace, que é escrita quando a execução termina: as linhas
@@ -124,13 +127,8 @@ reporters: ['line'],
 - O cabeçalho da execução, o resumo e os prompts dos passos usam o mesmo
   formato do `list`, assim como o que o seu código imprime.
 
-Por padrão, ele imprime no stdout; `line({ stream: 'stderr' })` muda o destino.
-Junto com `json`, como em `--reporter line,json`, `line` imprime tudo no
-stderr, então o stdout fica com o relatório JSON.
-
-Ao contrário do Playwright, o e2e conta um teste quando chega o resultado
-final dele, não cada tentativa quando ela começa, e a linha não nomeia nenhum
-passo.
+Ele imprime no stdout, ou no stderr junto com `json`;
+`line({ stream: 'stderr' })` muda o destino.
 
 #### `json`
 
@@ -141,7 +139,8 @@ reporters: ['json'],
 ```
 
 Ele não é [interativo](#interactive). Sem `list`, `dot` ou `line` junto com ele,
-o que o seu código imprime vai para o stderr.
+o que o seu código imprime vai para o stderr. [`report.json`](#report-json)
+lista os campos que um script lê.
 
 #### `junit`
 
@@ -155,8 +154,8 @@ reporters: ['list', 'junit'],
   arquivo em outro lugar, como um caminho a partir da raiz do projeto. Padrão:
   `junit.xml` no [diretório de saída](/reference/config#output).
 - O [`reportFiles`](#reportfiles) dele renderiza `run.report` como um arquivo
-  com uma linha `JUnit`. É o menor exemplo completo de um reporter, e não
-  escreve nada quando o relatório não foi escrito.
+  com uma linha `JUnit`. Ele não escreve nada quando o relatório não foi
+  escrito.
 - Quando um teste que falhou, excedeu o tempo limite, passou só em uma nova
   tentativa ou falhou como [`test.fail`](/reference/test#fail) esperava
   registrou uma captura de tela da falha, o `<testcase>` dele a vincula como
@@ -175,7 +174,8 @@ reporters: ['list', 'markdown'],
 
 Ele faz o que o `junit` faz, mas com `summary.md`, por meio de
 [`renderMarkdownReport`](#rendermarkdownreport), e aceita o mesmo
-`outputFile`: `markdown({ outputFile: 'reports/summary.md' })`.
+`outputFile`: `markdown({ outputFile: 'reports/summary.md' })`. Para cada
+falha, ele cita os 3 primeiros erros do app, como o [`list`](#list) faz.
 
 <a id="rendermarkdownreport" />
 
@@ -203,9 +203,7 @@ const reporter: Reporter = {
 #### `ctrf`
 
 Escreve `ctrf.json` ao lado do relatório, no
-[Common Test Report Format](https://ctrf.io) 0.3.0. Qualquer ferramenta CTRF
-consegue lê-lo: actions de relatório de testes, notificadores de chat,
-dashboards.
+[Common Test Report Format](https://ctrf.io) 0.3.0.
 
 ```ts
 reporters: ['list', 'ctrf'],
@@ -320,35 +318,16 @@ const reporter = htmlReporter({ media: 'embed' });
 - A página mostra só a execução que a escreveu: depois de `--last-failed`, os
   testes da reexecução sem as falhas que ela carregou das execuções
   anteriores, e no `e2e explore`, a exploração sem os achados.
-- Os testes aparecem como uma árvore: cada arquivo, os blocos describe dele e
-  depois os testes desses blocos, com as falhas primeiro. Selecionar o
-  caminho de um arquivo recolhe os testes dele.
-- Uma execução que selecionou mais de um alvo ganha abas de alvo acima das
-  abas de status. Escolher uma delas mostra só os testes desse alvo e as
-  contagens deles; a URL carrega a escolha, então uma visualização filtrada
-  continua funcionando como link.
-- Cada passo mostra onde começa no vídeo da tentativa; selecionar o tempo
-  reproduz o vídeo a partir dali, e o passo em que o vídeo está fica
-  destacado. A linha do tempo do vídeo marca o início de cada passo, e o
-  botão de velocidade vai de 0.25× a 4×; uma gravação com menos de cinco
-  segundos começa em câmera lenta. A gravação de um celular fica ao lado dos
-  passos em vez de acima deles.
-- Uma asserção que falhou e informa os valores esperado e recebido (uma
-  asserção de localizador, por exemplo) mostra esses valores com os
-  caracteres diferentes marcados. Quando o arquivo de teste está no projeto,
-  a falha mostra o código em volta da chamada que falhou, e cada passo abre no
-  código que o rodou. Para isso, a página guarda algumas linhas dos arquivos
-  de teste em volta de cada passo, então um relatório compartilhado também
-  as mostra.
+- Uma execução que selecionou mais de um alvo ganha abas de alvo. A URL
+  carrega a escolha, então uma visualização filtrada continua funcionando
+  como link.
+- Quando o arquivo de teste está no projeto, a página guarda algumas linhas
+  dos arquivos de teste em volta de cada passo, então um relatório
+  compartilhado também as mostra.
 - **copy prompt** no erro de uma tentativa que falhou copia a falha para um
   agente de código: o erro, os passos, o que o passo que falhou fez e os
   caminhos, a partir da raiz do projeto, do que existir entre a página de
   trace, a árvore da tela, a captura de tela e o vídeo dessa tentativa.
-- Os passos do agente mostram a explicação, as ações que tomaram, o modelo,
-  os tokens e o custo, se o passo foi reproduzido do cache e os últimos
-  turnos.
-- A página segue o tema claro ou escuro do sistema. O sol e a lua no topo
-  fixam um deles, e o navegador guarda a escolha para todo relatório que abrir.
 
 ### Reporters personalizados
 
@@ -492,8 +471,7 @@ interface ReportFile {
 ```
 
 - Tem o mesmo prazo de um minuto e o mesmo `signal` que `onRunFinished`.
-  Depois de um segundo Ctrl-C, restam 5 segundos, então raramente um arquivo
-  da execução anterior fica ao lado do novo relatório.
+  Depois de um segundo Ctrl-C, restam 5 segundos.
 - Um arquivo no caminho do `report.json`, um arquivo que não pode ser escrito
   ou um valor de retorno que não é uma lista de arquivos vira uma linha no
   stderr.
@@ -898,7 +876,7 @@ interface PausedStep {
   `Promise.all`.
 - `keys` lista o que o teclado faz agora, na ordem em que um prompt as mostra,
   como `{ key: 'enter', does: 'run this step' }`. Fica vazio quando nenhum
-  teclado é lido, como em uma execução [avançada por comandos](/debugging#step-through-a-test-without-a-terminal).
+  teclado é lido, como em uma execução [avançada por comandos](/reference/cli).
 - Testes que esperam aparecem um de cada vez. Um segundo `paused` para o
   mesmo teste substitui o primeiro: um passo se juntou a ele, ou as teclas
   mudaram.
@@ -910,6 +888,68 @@ interface PausedStep {
   Ele continua o mesmo entre as pausas da tentativa.
 - A menos que um reporter [interativo](#interactive) rode, uma pausa que o
   teclado responde também é impressa no stderr como uma linha.
+
+## Saída do console
+
+`console.log` e `console.error` em um teste são impressos enquanto ele roda,
+sob um cabeçalho que nomeia o stream, o alvo, o arquivo e o teste:
+
+```text
+stdout | |web| tests/todos.e2e.ts > adds a todo
+hello from the test
+```
+
+- A saída de fora de um teste, como do nível superior de um arquivo ou de um
+  reporter, é impressa sob `stdout | runner` ou `stderr | runner`.
+- Os dois streams são impressos onde o `list` imprime: no stdout, ou no
+  stderr junto com `json`. Sem um reporter [interativo](#interactive), a
+  saída é impressa no stderr como foi escrita.
+- A saída do carregamento da configuração é impressa no stderr antes do
+  cabeçalho da execução, ou um aviso a substitui se o carregamento falhar.
+- O runner [oculta](/reference/security#redaction) os valores de segredos.
+- O relatório não inclui a saída do console, então use `expect` ou um
+  artefato para tudo de que um leitor posterior precise.
+
+Um reporter recebe essas mesmas escritas como eventos [`output`](#output).
+
+## `report.json`
+
+Toda execução que chega aos testes escreve `report.json` no
+[diretório de saída](/reference/config#output), `.e2e` por padrão. Ele
+guarda todos os resultados da execução em um schema versionado.
+`--reporter json` o imprime no stdout.
+
+```bash
+jq '.run | {status, exitCode, errors}' .e2e/report.json
+jq '.run.results[] | select(.status != "passed") | .attempts[-1] | select(. != null)
+    | {status, error, failure, steps: [.steps[] | select(.status != "passed") | {api, label, source, status, error}], artifacts}' .e2e/report.json
+```
+
+`run.errors` guarda as falhas no nível da execução. A última tentativa de
+cada resultado com falha guarda:
+
+| Campo | Guarda |
+| --- | --- |
+| `error` | O código, a mensagem, a linha do código-fonte e os detalhes da asserção |
+| `failure` | Os artefatos de tela e de captura de tela, e quaisquer candidatos do localizador |
+| `steps` | As chamadas que levaram à falha. Os `events` de cada passo guardam o que ele fez (`engine`), o que ele consultou em polling (`poll`) e para onde o app foi (`navigation`). Os passos do agente acrescentam `cache` e os turnos recentes do modelo. `observationTruncated: true` significa que pelo menos uma observação semântica ficou incompleta. |
+| `appLog` | O que o app registrou no log. O `step` de cada linha é o `index` do passo dela, ausente antes do primeiro passo. |
+| `artifacts` | Os arquivos capturados |
+
+Os testes de um grupo serial não têm `attempts` próprios. Os resultados
+deles ficam em `run.serialGroups`, um membro para cada teste em cada
+tentativa. Uma nova tentativa que a execução interrompeu ou que nunca chegou
+aos membros tem `cutRetry: true` e não guarda os vereditos, então pule-a:
+
+```bash
+jq '.run.serialGroups[] | (.attempts | map(select(.cutRetry != true)) | last).members[]? | select(.status != "passed")
+    | {testId, status, error, failure}' .e2e/report.json
+```
+
+- [`FinishedRun`](#onrunfinished) entrega o mesmo documento a um reporter,
+  como `run.report`.
+- [O que uma execução captura](/reference/config) lista
+  os arquivos que `artifacts` nomeia.
 
 ## O que `--reporter` faz com objetos reporter
 
