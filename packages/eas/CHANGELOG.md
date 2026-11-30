@@ -1,5 +1,11 @@
 # @e2e-dev/eas
 
+## 0.3.7
+
+### Patch Changes
+
+- [#2509](https://github.com/e2e-inc/e2e/pull/2509) [`dcfa0b5`](https://github.com/e2e-inc/e2e/commit/dcfa0b503717879865ee532a345357fbde2132b6) Thanks [@leninworld](https://github.com/leninworld)! - Device providers now get the installed agent-device version in `agentDeviceVersion`, including one forced by a package-manager override. With TestMu or Revyl, the provider plugin must then match that installed version.
+
 ## 0.3.6
 
 ### Patch Changes
