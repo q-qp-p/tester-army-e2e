@@ -13,7 +13,7 @@ export interface Outcome {
   id: string;
   /** The example's display name, e.g. `Flutter`. */
   name: string;
-  platform: 'web' | 'android' | 'ios';
+  platform: 'web' | 'desktop' | 'android' | 'ios';
   /** The job's name, as GitHub lists it, to link the line to its log. */
   job: string;
   setup: StepOutcome;
@@ -61,8 +61,8 @@ export interface RunInfo {
 type Verdict = 'passed' | 'flaky' | 'failed' | 'cancelled';
 
 const ICON: Record<Verdict, string> = { passed: '✅', flaky: '🟡', failed: '❌', cancelled: '⏹️' };
-const PLATFORM_ORDER = ['web', 'android', 'ios'] as const;
-const PLATFORM_LABEL: Record<Outcome['platform'], string> = { web: 'web', android: 'Android', ios: 'iOS' };
+const PLATFORM_ORDER = ['web', 'desktop', 'android', 'ios'] as const;
+const PLATFORM_LABEL: Record<Outcome['platform'], string> = { web: 'web', desktop: 'desktop', android: 'Android', ios: 'iOS' };
 const SECOND_PASS: Record<SecondPass, string> = {
   'last-failed': 'infrastructure failure, then the tests it stopped once more: ',
   full: 'infrastructure failure before any report, then the suite once more: ',

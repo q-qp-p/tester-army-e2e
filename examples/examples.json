@@ -491,6 +491,31 @@
       }
     },
     {
+      "slug": "with-electron",
+      "title": "e2e with Electron",
+      "shortTitle": "Electron",
+      "description": "An Electron desktop app, launched by the runner and tested through Chromium's accessibility tree.",
+      "icon": "electron.svg",
+      "source": "official",
+      "repository": "https://github.com/e2e-inc/e2e/tree/main/examples/with-electron",
+      "author": {
+        "name": "e2e",
+        "github": "e2e-inc"
+      },
+      "license": "Apache-2.0",
+      "tags": {
+        "framework": [
+          "electron"
+        ],
+        "useCase": [
+          "starter"
+        ],
+        "platform": [
+          "desktop"
+        ]
+      }
+    },
+    {
       "slug": "ai-chat",
       "title": "Testing an AI chat with e2e",
       "shortTitle": "AI chat",

@@ -37,6 +37,9 @@ bun add --dev e2e @e2e-dev/electron electron
 
 In a project with no e2e config yet, `npx e2e init --yes --engine electron`
 writes the config and an example test for you.
+`npx e2e init my-app --example with-electron` starts a new project from the
+[Electron example](https://github.com/e2e-inc/e2e/tree/main/examples/with-electron)
+instead.
 
 The engine launches the `electron` package installed in your project. On
 Electron 45 and newer, it downloads the binary once per run before the first

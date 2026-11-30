@@ -44,7 +44,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Builds the packages once and packs the three an example installs, so every
+  # Builds the packages once and packs the ones an example installs, so every
   # job below installs the same main build. Only this repository runs it:
   # GitHub turns a fork's schedules off, but a fork's owner can still
   # dispatch the workflow, and it would spend their runners and model key.
@@ -94,6 +94,7 @@ jobs:
           pnpm --filter e2e pack --out "$RUNNER_TEMP/packed/e2e.tgz"
           pnpm --filter @e2e-dev/web pack --out "$RUNNER_TEMP/packed/web.tgz"
           pnpm --filter @e2e-dev/mobile pack --out "$RUNNER_TEMP/packed/mobile.tgz"
+          pnpm --filter @e2e-dev/electron pack --out "$RUNNER_TEMP/packed/electron.tgz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packed
@@ -145,7 +146,7 @@ jobs:
           # The setup, build, and test steps' outcomes; web jobs have no build step.
           STEPS: ${{ toJSON(steps) }}
           TESTS_DIR: ${{ matrix.tests }}
-          # The job id: web, android, or ios.
+          # The job id: web, desktop, android, or ios.
           PLATFORM: ${{ github.job }}
         run: &record-outcome |
           mkdir -p "$RUNNER_TEMP/outcome"
@@ -179,6 +180,68 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-web-${{ matrix.id }}
+          path: ${{ matrix.tests }}/.e2e/results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Electron has no headless mode, so the app runs under a virtual display.
+  # The engine downloads the Electron binary itself on the first run.
+  desktop:
+    name: desktop ${{ matrix.id }}
+    needs: pack
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: electron, name: Electron, tests: examples/with-electron }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the packages
+        id: setup
+        uses: ./.github/actions/example-packages
+        with:
+          working-directory: ${{ matrix.tests }}
+          agent-device-version: ${{ inputs.agent-device-version }}
+      # Electron needs the system libraries Chromium links against, and
+      # Playwright's list includes Xvfb. The example has no playwright-core of
+      # its own, so this runs the one the web engine pins.
+      - name: Chromium system dependencies
+        run: |
+          set -euo pipefail
+          PLAYWRIGHT="$(node -p "require('./packages/web/package.json').dependencies['playwright-core']")"
+          npx --yes "playwright-core@$PLAYWRIGHT" install-deps chromium
+      # Downloaded here, before the model key is in the environment, so the
+      # engine never runs Electron's installer during the tests.
+      - name: Download the Electron binary
+        working-directory: ${{ matrix.tests }}
+        run: node node_modules/electron/install.js
+      - name: Run the tests
+        id: test
+        working-directory: ${{ matrix.tests }}
+        env:
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+        run: |
+          xvfb-run --auto-servernum "$GITHUB_WORKSPACE/scripts/examples-nightly/run-tests.sh" --retries 1
+      - name: Record the outcome
+        if: ${{ always() }}
+        env: *outcome-env
+        run: *record-outcome
+      - name: Upload the outcome
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: outcome-desktop-${{ matrix.id }}
+          path: ${{ runner.temp }}/outcome
+          retention-days: 14
+      - name: Upload the results
+        if: *upload-evidence
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-desktop-${{ matrix.id }}
           path: ${{ matrix.tests }}/.e2e/results
           if-no-files-found: ignore
           retention-days: 7
@@ -519,7 +582,7 @@ jobs:
 
   # One Slack message for the whole night, whatever failed.
   summary:
-    needs: [pack, web, android, ios]
+    needs: [pack, web, desktop, android, ios]
     if: ${{ always() && github.repository == 'e2e-inc/e2e' && inputs.agent-device-version == '' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5

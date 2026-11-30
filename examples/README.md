@@ -15,6 +15,7 @@ Every app uses the same demo: enter a name and press greet.
 | [with-kotlin-multiplatform](with-kotlin-multiplatform) | Kotlin Multiplatform + Compose Multiplatform | Android emulator, iOS simulator |
 | [with-flutter](with-flutter) | Flutter | Android emulator, iOS simulator |
 | [with-maui](with-maui) | .NET MAUI | Android emulator, iOS simulator |
+| [with-electron](with-electron) | Electron | macOS, Windows, Linux |
 
 Each folder installs published packages from npm and works outside this
 repository. See its README for run commands. Agent tests need

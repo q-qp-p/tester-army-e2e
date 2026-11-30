@@ -41,6 +41,7 @@ export const EXAMPLES: readonly ExamplePreset[] = [
   { id: 'with-kotlin-multiplatform', label: 'Kotlin Multiplatform', runsOn: 'Android emulator, iOS simulator', project: 'e2e', script: 'test:e2e:android', build: true },
   { id: 'with-flutter', label: 'Flutter', runsOn: 'Android emulator, iOS simulator', project: 'e2e', script: 'test:e2e:android', build: true },
   { id: 'with-maui', label: '.NET MAUI', runsOn: 'Android emulator, iOS simulator', project: 'e2e', script: 'test:e2e:android', build: true },
+  { id: 'with-electron', label: 'Electron', runsOn: 'macOS, Windows, Linux', project: '.', script: 'test:e2e', build: false },
 ];
 
 /** The preset a flag value names: the folder name, or the same without `with-`. */

@@ -15,14 +15,16 @@ function report(over: Partial<ReportCounts> = {}): ReportCounts {
 test('an all-green run says so and lists every example', () => {
   const rows: Row[] = [
     { outcome: outcome({ id: 'flutter', name: 'Flutter', platform: 'ios', job: 'ios flutter' }), report: report() },
+    { outcome: outcome({ id: 'electron', name: 'Electron', platform: 'desktop', job: 'desktop electron' }), report: report({ durationMs: 12_000 }) },
     { outcome: outcome(), report: report({ durationMs: 9_400 }) },
   ];
   assert.equal(
     formatMessage(rows, run),
     [
-      '✅ *Nightly examples*: all 2 passed on `main@abcdef1`. <https://github.com/o/r/actions/runs/1|run>',
+      '✅ *Nightly examples*: all 3 passed on `main@abcdef1`. <https://github.com/o/r/actions/runs/1|run>',
       '',
       '✅ *Vite* · web: 5 passed (9s)',
+      '✅ *Electron* · desktop: 5 passed (12s)',
       '✅ *Flutter* · iOS: 5 passed (1m 05s)',
     ].join('\n'),
   );

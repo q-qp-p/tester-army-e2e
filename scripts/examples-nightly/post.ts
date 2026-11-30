@@ -20,7 +20,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { formatMessage, type Outcome, type ReportCounts, type Row, type SecondPass } from './format.ts';
 
-const MATRIX_JOB = /^(web|android|ios) /;
+const MATRIX_JOB = /^(web|desktop|android|ios) /;
 
 type NightlyReport = {
   run: { durationMs?: number; summary: Omit<ReportCounts, 'durationMs'> };
