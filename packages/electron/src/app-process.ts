@@ -415,13 +415,24 @@ export class AppProcess {
     const main = this.app === undefined ? undefined : await answerWithin(this.app.main, TITLE_MS);
     if (main === undefined) return undefined;
     const title = await answerWithin(
-      main.evaluate(({ BrowserWindow, webContents }, targetId) => {
-        const contents = webContents.fromDevToolsTargetId(targetId);
-        return contents === undefined ? undefined : BrowserWindow.fromWebContents(contents)?.getTitle();
-      }, page.targetId),
+      main.evaluate(osWindowTitle, page.targetId),
       TITLE_MS,
     );
     return title ?? undefined;
+  }
+
+  /**
+   * The OS window title of a page's `BrowserWindow`, as `windowTitle` reads
+   * it, but waited for as long as the caller waits: '' only when the app
+   * answered with none (a view, or an app with no main-process inspector),
+   * never because it answered late.
+   */
+  async answeredWindowTitle(page: PageTarget): Promise<string> {
+    const app = this.app;
+    if (app === undefined) throw this.notRunning();
+    const main = await app.main;
+    if (main === undefined) return '';
+    return (await main.evaluate(osWindowTitle, page.targetId)) ?? '';
   }
 
   /** Closes one window, past any `beforeunload` guard, and resolves once it is gone. */
@@ -551,6 +562,12 @@ function describeExit({ code, signal }: ProcessExit): string {
 }
 
 /** The Electron and Chromium versions of the running app, for the report's environment. */
+/** Runs in the main process: the title of the `BrowserWindow` that shows a DevTools target, undefined for a view. */
+function osWindowTitle({ BrowserWindow, webContents }: ElectronMainModule, targetId: string): string | undefined {
+  const contents = webContents.fromDevToolsTargetId(targetId);
+  return contents === undefined ? undefined : BrowserWindow.fromWebContents(contents)?.getTitle();
+}
+
 async function readVersions(app: RunningApp, main: MainProcess | undefined): Promise<{ electron: string; chromium: string }> {
   if (main !== undefined) return await main.evaluate(() => ({ electron: process.versions.electron ?? '', chromium: process.versions.chrome ?? '' }), undefined);
   // Without the main process, the browser's own answer: the app can change its user agent, so this is the fallback.
