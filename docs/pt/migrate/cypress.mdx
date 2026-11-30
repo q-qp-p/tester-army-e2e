@@ -1,6 +1,6 @@
 ---
 title: Migrar do Cypress
-description: Substitua as cadeias de comandos do Cypress por testes assíncronos e mantenha seus atributos data-cy.
+description: "Migre do Cypress para o e2e substituindo as cadeias de comandos por testes TypeScript assíncronos, mantendo seus atributos data-cy e mapeando cada comando do Cypress."
 "og:image": "https://e2e.com/docs/images/og/migrate/cypress.png?v=e4e71f42dc"
 "twitter:image": "https://e2e.com/docs/images/og/migrate/cypress.png?v=e4e71f42dc"
 ---
@@ -31,7 +31,7 @@ você move uma spec por vez.
 
 </SetupPrompt>
 
-Para uma migração que se estende por várias sessões, a [skill `migrate-to-e2e`](/coding-agents#migrate-an-existing-suite) registra o que foi movido em um arquivo de progresso e mantém a suíte antiga rodando até você aposentar cada teste.
+Para uma migração que se estende por várias sessões, a [skill `migrate-to-e2e`](/migrate#let-an-agent-migrate-the-suite) registra o que foi movido em um arquivo de progresso e mantém a suíte antiga rodando até você aposentar cada teste.
 
 ## Porte a configuração
 
@@ -181,7 +181,7 @@ As lacunas em “Planejado” estão no roadmap, e as lacunas em “Ainda não�
   <Card title="Conceitos principais" icon="pen-to-square" href="/core-concepts">
     Objetivos, asserções e localizadores em vez de seletores roteirizados.
   </Card>
-  <Card title="Trabalhando com o navegador" icon="globe" href="/reference/web#the-browser-fixture">
+  <Card title="Referência da engine web" icon="globe" href="/reference/web#the-browser-fixture">
     Rotas, diálogos, downloads, iframes e avaliação na página.
   </Card>
 </CardGroup>

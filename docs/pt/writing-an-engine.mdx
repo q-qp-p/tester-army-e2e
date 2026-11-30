@@ -1,6 +1,6 @@
 ---
 title: Escrevendo uma engine
-description: Implemente o contrato de engine do e2e para outra plataforma de UI.
+description: "Implemente o contrato e2e/engine com defineEngine para ligar as chamadas de screen, de app e do agente a outra plataforma de UI, como um app desktop ou uma TV."
 "og:image": "https://e2e.com/docs/images/og/writing-an-engine.png?v=093c02efc1"
 "twitter:image": "https://e2e.com/docs/images/og/writing-an-engine.png?v=093c02efc1"
 ---
@@ -12,7 +12,8 @@ pública `defineEngine` e são exemplos completos.
 
 Esta página constrói uma em TypeScript, servida no processo do runner. Para
 rodar uma em outro processo ou em outra linguagem, veja
-[Servidores de engine](/reference/engine-protocol).
+[Servidores de engine](/reference/engine-protocol#engine-servers).
+[Engines](/engines) compara os dois caminhos.
 
 Engines controlam apenas interfaces de usuário. Para uma caixa de entrada, um
 banco de dados ou uma API de teste, escreva uma fixture com
@@ -121,15 +122,15 @@ estes:
 | `observe(context, options?)` | Observações do agente e o cache de replay |
 | `perform(ref, action, context)` + `actions` | Ações em nós dos tipos declarados, incluindo a rolagem do viewport por `swipe` |
 | `locate(expression, context)` | `screen`, `Locator` e `expect(locator)` |
-| `validateApp(app, info)` | Uma verificação do `app` do alvo no carregamento da configuração. Lance `INVALID_CONFIG` nomeando `info.targetName` para um campo de que a plataforma precisa ou que ela não consegue controlar. [Referência](/reference/engine#app) |
+| `validateApp(app, info)` | Uma verificação do `app` do alvo no carregamento da configuração. Lance `INVALID_CONFIG` nomeando `info.targetName` para um campo de que a plataforma precisa ou que ela não consegue controlar. Veja [`validateApp`](/reference/engine#validateapp) |
 | `session.{open?,back?,resize?,switchTab?,closeTab?,restart?,reset?}` | `app.open()`, `app.back()`, `app.restart()`, `app.clearState()` e os verbos `navigate`, `back`, `resize_viewport`, `switch_tab` e `close_tab` do agente |
 
 Ações de ponteiro, o teclado, o estado salvo, os artefatos e as fixtures
 contribuídas também são capabilities opcionais. `actions`, `location`, `pointer`
 e `keyboard` exigem `observe`. O agente recebe só as ferramentas que os tipos
-declarados por você liberam; a
-[referência da engine](/reference/engine#capabilities) lista cada membro e qual
-tipo libera qual ferramenta.
+declarados por você liberam;
+[Capabilities em `e2e/engine`](/reference/engine#capabilities) lista cada
+membro e qual tipo libera qual ferramenta.
 
 As ações do agente e as dos localizadores chegam a `perform` como uma
 `LocatorAction`. Quando um nó não consegue fazer uma ação declarada, lance
@@ -148,12 +149,12 @@ sua engine não tiver `open`, inicie o app de novo nesses hooks.
 | `startAttempt` | Antes de cada tentativa | Criar a UI do teste |
 | `settleAttempt` | Depois do corpo, e de novo depois da desmontagem | Lançar o erro de um callback do teste que nenhum passo aguardou, como um handler de diálogo |
 | `endAttempt` | Depois de cada tentativa, também depois de um início que falhou | Limpar a UI do teste. Torne o hook idempotente |
-| `dispose` | No encerramento do worker, mesmo que `init` nunca tenha rodado | Liberar os recursos do worker |
+| `dispose` | No encerramento do worker, se `init` foi chamado, mesmo que a chamada tenha falhado | Liberar os recursos do worker |
 | `finish` | Uma vez por alvo, depois que o último worker se encerra, sempre que `prepare` rodou | Liberar o que `prepare` adquiriu |
 
 Use `info.env` para os processos que você inicia e `info.log` para informar o
-progresso. A [referência da engine](/reference/engine#lifecycle) traz os
-argumentos e os orçamentos de cada hook.
+progresso. [Ciclo de vida em `e2e/engine`](/reference/engine#lifecycle) traz
+os argumentos e os orçamentos de cada hook.
 
 ## Nós e refs
 
@@ -247,8 +248,7 @@ estado persistido do app, não se mesclar a ele.
 
 ## Erros
 
-Lance `EngineError` com um código da
-[referência da engine](/reference/engine).
+Lance [`EngineError`](/reference/engine#engineerror) com um dos códigos dele.
 
 - Só `NODE_STALE` e `FRAME_NOT_FOUND` podem permitir nova tentativa.
 - Use `ACTION_MAY_HAVE_COMMITTED` quando uma ação pode já ter tido efeito,
@@ -265,7 +265,7 @@ delas com `context.fixture` para registrar cada chamada como um passo
 `<fixture>.<method>`, com artefatos e falhas próprios. As fixtures rodam no
 processo do runner, ao lado do teste. Um servidor de engine as recebe de
 `connectEngine`; veja
-[Mantenha o trabalho do host no cliente](/reference/engine-protocol).
+[Mantenha o trabalho do host no cliente](/reference/engine-protocol#keep-host-work-on-the-client).
 
 ```ts
 fixtures: {
@@ -288,8 +288,8 @@ export const test = base.extend<{ device: Device }>();
 
 O contexto da fixture também oferece verificações da política de URL, tempos
 limite, orçamentos, artefatos e factories de localizadores e de asserções, como
-`expectable(target, factory)` para `expect(fixture)`. Veja a
-[referência da engine](/reference/engine#contributed-fixtures).
+`expectable(target, factory)` para `expect(fixture)`. Veja
+[Fixtures contribuídas em `e2e/engine`](/reference/engine#contributed-fixtures).
 
 ## Publique um pacote de ferramentas
 
@@ -328,13 +328,13 @@ tem exemplos dessas verificações.
 ## Próximos passos
 
 <CardGroup cols={2}>
-  <Card title="Contrato de engine" icon="gear" href="/reference/engine">
-    Cada tipo e cada hook de `e2e/engine`.
+  <Card title="e2e/engine" icon="book" href="/reference/engine">
+    Cada tipo, cada hook e cada código de erro do contrato.
   </Card>
   <Card title="Referência da engine mobile" icon="mobile-screen" href="/reference/mobile">
     Uma engine de dispositivo completa para ler junto.
   </Card>
-  <Card title="Servidores de engine" icon="network-wired" href="/reference/engine-protocol">
+  <Card title="Servidores de engine" icon="network-wired" href="/reference/engine-protocol#engine-servers">
     Rode a engine em outro processo, outra máquina ou outra linguagem.
   </Card>
 </CardGroup>

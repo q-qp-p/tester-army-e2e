@@ -1,6 +1,6 @@
 ---
 title: Servidor MCP (e2e mcp)
-description: Deixe um agente de código inspecionar o seu app e interagir com ele por MCP.
+description: "Referência do e2e mcp, o servidor MCP que permite que agentes de código como Claude Code e Cursor inspecionem o seu app, experimentem localizadores e rodem linhas de teste."
 "og:image": "https://e2e.com/docs/images/og/reference/mcp.png?v=3d3880edad"
 "twitter:image": "https://e2e.com/docs/images/og/reference/mcp.png?v=3d3880edad"
 ---
@@ -8,8 +8,8 @@ description: Deixe um agente de código inspecionar o seu app e interagir com el
 `e2e mcp` permite que agentes de código, como Claude Code e Cursor, inspecionem
 seu app, experimentem localizadores, rodem linhas de teste e tirem capturas de
 tela mascaradas enquanto escrevem testes. Ele roda por stdio e usa a engine
-configurada no projeto. Para a configuração e o que pedir ao agente, veja o
-guia [Servidor MCP](/coding-agents#let-the-agent-use-the-app).
+configurada no projeto. Para a configuração e o que pedir ao agente, veja
+[Deixe o agente usar o app](/coding-agents#let-the-agent-use-the-app).
 
 ```json title=".mcp.json"
 {
@@ -19,9 +19,8 @@ guia [Servidor MCP](/coding-agents#let-the-agent-use-the-app).
 }
 ```
 
-Quatro ferramentas MCP gerenciam a sessão e chamam as ferramentas do app
-disponíveis nela. O catálogo de ferramentas do app é recarregado da
-configuração sempre que uma sessão abre.
+O catálogo de ferramentas do app é recarregado da configuração sempre que uma
+sessão abre.
 
 ## Referência
 
@@ -67,8 +66,6 @@ O alvo em que uma sessão abre quando `open_session` não indica nenhum.
 Mostra o navegador ou o simulador, quando a engine suporta isso, em toda
 sessão cujo `open_session` não define `headed`.
 
-- As sessões são headless por padrão, como no `e2e run`.
-
 #### `--max-sessions`
 
 Quantas sessões podem ficar abertas ao mesmo tempo, de 1 a 16. No
@@ -102,7 +99,7 @@ resultados das ações informam mudanças em relação a essa tela. O catálogo 
 resposta traz as ações individuais só pelo nome e pelos argumentos;
 [`tools`](#tools-2) descreve cada uma. O resumo diz ao agente para ler o guia
 `writing-tests` (`e2e://guide/writing-tests`) antes de escrever ou editar um
-teste; as instruções do servidor dizem o mesmo.
+teste.
 
 O resumo indica a URL do app, com a porta atribuída a uma `url` de porta
 livre, e o comando do app: o executável, a URL de prontidão, os nomes em `env`
@@ -168,19 +165,14 @@ call {tool: "tap", args: {target: "n42"}, session: "<id>"}
   `navigate file:///etc/passwd failed: POLICY_DENIED: forbidden URL scheme: file:`.
 - As ferramentas do projeto respeitam o renderizador `toModelOutput` do AI SDK
   delas, inclusive quando `execute` retorna uma string. As saídas `error-text` e
-  `error-json` renderizadas são resultados de erro do MCP (`isError: true`). O
-  agente de código consegue distinguir uma chamada de ferramenta que falhou de
-  uma bem-sucedida.
+  `error-json` renderizadas são resultados de erro do MCP (`isError: true`).
 
 #### `close_session`
 
 Salva uma gravação ainda em andamento, encerra a tentativa e descarta a
 engine. Encerra processos de app e serviços quando a sessão é a última que os
-usa, com os processos de app encerrados antes dos serviços. A sessão libera o
-slot dela quando a própria limpeza termina, mesmo enquanto outro app ainda está
-sendo encerrado.
-Use essa ferramenta em uma sessão conectada para se desconectar e deixar o
-teste pausado.
+usa. Use essa ferramenta em uma sessão conectada para se desconectar e deixar
+o teste pausado.
 
 ```txt
 close_session {session: "<id>"}
@@ -229,7 +221,7 @@ que mudou na tela.
 
 | Entrada | Faz |
 | --- | --- |
-| Um id de nó | Da observação mais recente. Um id que só uma observação anterior listou é encontrado de novo na mais recente pela forma como o nó dele foi lido (papel, nome, test id, placeholder e o texto de um nó sem nome nem test id), quando exatamente um nó ali é lido da mesma forma; caso contrário, a ação falha com `LOCATOR_NOT_FOUND`. |
+| Um id de nó | Da observação mais recente. Um id que só uma observação anterior listou é encontrado de novo na mais recente quando exatamente um nó ali é lido da mesma forma; caso contrário, a ação falha com `LOCATOR_NOT_FOUND`. |
 | O valor, a tecla, o estado `checked`, a direção, o alvo onde soltar, caminhos relativos ao projeto ou `sample:` em `files`, a URL, `width` e `height`, ou o nome do segredo | O que o verbo precisa. |
 | `modifiers` (opcional) | Em `tap`, `double_tap` e `right_click`, quando a engine declara `tapModifiers`: uma lista de `Shift`, `Control`, `Alt`, `Meta`, `ControlOrMeta`, mantidas pressionadas durante o clique. |
 
@@ -257,20 +249,26 @@ a chamada `screen.*` a escrever.
 | `role` (com `name` opcional), `text`, `label`, `placeholder`, `testId` | Exatamente uma delas. |
 | `exact` | Correspondência exata; `false` para substring, sem diferenciar maiúsculas de minúsculas. |
 
+```text wrap
+0 nodes match getByLabel("Email").
+A test using this locator would fail with LOCATOR_NOT_FOUND. ...
+
+1 node matches getByRole("button", name: "Sign in").
+Use: screen.getByRole("button", "Sign in")
+```
+
 - Zero ou várias correspondências indicam o erro que um teste receberia.
 - Um `name` corresponde só ao nome acessível. `observe` mostra um `status`,
   `alert` ou `listitem` pelo texto dele, então, para um desses com um nome que
   não corresponde a nada, o resultado também aponta para
   `getByRole(role).filter({ hasText })` e `getByText`.
-- O que o resultado mostra de um nó passa pelo registro de segredos, como em
+- O que o resultado mostra de um nó vem com os segredos ocultados, como em
   `observe`: um segredo preenchido aparece como `<secret:name>`.
 
 #### `run_code`
 
 Roda JavaScript na sessão ao vivo e retorna o que o código retornou, o que ele
-registrou no log, cada linha que ele rodou no app e o que mudou na tela. Use
-essa ferramenta para ler valores, fazer cálculos com eles e agir em uma única
-chamada, e para rodar uma linha antes de escrevê-la em um teste.
+registrou no log, cada linha que ele rodou no app e o que mudou na tela.
 
 ```txt
 call {tool: "run_code", args: {code: "const rows = screen.getByRole('listitem');\nconst prices = (await rows.allTextContents()).map((text) => Number(text.match(/\\$([\\d.]+)/)[1]));\nawait expect(rows).toHaveCount(12);\nreturn prices;"}}
@@ -279,7 +277,7 @@ call {tool: "run_code", args: {code: "const rows = screen.getByRole('listitem');
 | Entrada | Faz |
 | --- | --- |
 | `code` | O corpo de uma função assíncrona. `screen`, `app`, `expect`, `credentials`, `secrets`, `services`, `console` e a fixture da engine (`browser`, `device`, `desktop` ou `electron`) estão no escopo, inclusive em uma sessão conectada a um teste pausado. |
-| `timeout` | Opcional. Quanto tempo cada ação ou matcher em `screen` espera por padrão, em ms, de 1 a 120000. Sem ele: `5000`, ou o tempo limite da configuração quando for menor. |
+| `timeout` | Opcional. Quanto tempo cada ação ou matcher em `screen` espera por padrão, em ms, de 1 a 120000. |
 
 ```txt
 Returned: [12.5,18,24]
@@ -287,21 +285,30 @@ Test lines: 2, 1 read not listed.
 1. await expect(screen.getByRole('listitem')).toHaveCount(12);
 ```
 
-- O código é JavaScript comum no processo Node do servidor, e os objetos no
-  escopo são os que o corpo de um teste recebe. Uma chamada espera, corresponde
-  e falha como em um teste, e uma função que você passa, como um handler de
-  `browser.route`, é chamada como a de um teste.
+O resultado marca uma linha que falha:
+
+```text wrap
+Failed: LOCATOR_NOT_FOUND: locator matched no nodes within getByRole("button", name: "Save")
+Test lines: 2, 1 failed.
+1. await screen.getByLabel('Full name').fill('Grace Hopper');
+2. failed: await screen.getByRole('button', 'Save').tap();
+   LOCATOR_NOT_FOUND: locator matched no nodes within getByRole("button", name: "Save")
+```
+
+- O código roda no processo Node do servidor com os objetos que o corpo de um
+  teste recebe. Uma chamada espera, corresponde e falha como em um teste, e
+  uma função que você passa, como um handler de `browser.route`, é chamada
+  como a de um teste.
 - Use `return` com um valor JSON para recebê-lo de volta. As linhas de
   `console.log` também voltam.
 - Uma linha que falha lança o erro que um teste recebe, com o `code` dele. Sem
   captura, o erro interrompe o código, e o resultado é um resultado de erro. O
   app fica onde as linhas que passaram o deixaram.
-- Use `await` em cada linha. Linhas sem `await` começam juntas e não rodam em
-  ordem, então uma leitura pode terminar antes do toque acima dela. Uma falha
-  não aguardada faz a chamada falhar. O mesmo vale para uma
-  promise que o código deixou rejeitar e para um erro que um callback de
-  `setTimeout` lança: a chamada termina ali. Um erro que um handler deixa
-  depois que a chamada dele terminou vira um aviso no log do servidor.
+- Use `await` em cada linha. Linhas sem `await` não rodam em ordem, então uma
+  leitura pode terminar antes do toque acima dela. Uma falha não aguardada,
+  uma promise que o código deixou rejeitar ou um erro que um callback de
+  `setTimeout` lança faz a chamada falhar. Um erro que um handler deixa depois
+  que a chamada dele terminou vira um aviso no log do servidor.
 - O código que ainda está rodando depois que a chamada retorna, como uma função
   assíncrona que o código iniciou e não aguardou, continua agindo no app. Essas
   ações não aparecem no resultado nem no rascunho.
@@ -314,11 +321,10 @@ Test lines: 2, 1 read not listed.
   [`test_lines`](#test_lines) na ordem em que rodaram. Uma leitura é uma
   chamada em `screen` ou em um localizador que resolve com um valor. Uma
   chamada em `app` ou na fixture da engine entra no rascunho seja qual for o
-  retorno, já que ela também pode agir. Um objeto com que uma chamada resolve,
-  como uma nova aba, ganha uma linha `const` que o nomeia. Uma linha que passa
-  uma função que o servidor chama, como um handler de rota, entra no rascunho
-  com o texto da função e um comentário: declare no teste as variáveis que a
-  função usa. O que a própria função chama não entra no rascunho de novo. Um
+  retorno. Um objeto com que uma chamada resolve, como uma nova aba, ganha uma
+  linha `const` que o nomeia. Uma linha que passa uma função que o servidor
+  chama, como um handler de rota, entra no rascunho com o texto da função e um
+  comentário: declare no teste as variáveis que a função usa. Um
   `expect(value)` que passa não deixa linha.
 - Cada ação ou matcher em `screen` espera `timeout` por padrão. Um `timeout`
   nas opções da própria linha o substitui. Sem `timeout`, cada um espera
@@ -353,13 +359,9 @@ em que foi lançado.
 Retorna, em ordem, as linhas de teste das ações da sessão e das instruções de
 [`run_code`](#run_code) que passaram. Não recebe argumentos.
 
-Para um fluxo novo, divida o rascunho em testes com um comportamento cada e
-verifique o resultado no fim de cada teste (quando o agente da sessão configura
-um modelo ou um executor personalizado, o rascunho também recomenda usar
-`agent.act` para os fluxos do usuário). Se você abriu um teste existente com
-`open_session {test}`, use as linhas para continuar esse teste de onde ele
-parou. Se você se conectou a um teste pausado com `open_session {attach}`,
-coloque as linhas no ponto de pausa desse teste.
+Depois de `open_session {test}`, as linhas continuam esse teste de onde ele
+parou. Depois de `open_session {attach}`, elas entram no ponto de pausa do
+teste pausado.
 
 O resultado de cada ação traz a linha dela depois do resumo:
 
@@ -369,22 +371,16 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 ```
 
 - O localizador vem do alvo como a observação mais recente o listou, antes de a
-  ação rodar. Um id que uma observação anterior listou corresponde ao nó em que
-  a ação age na mais recente (veja [Ações](#actions)). Papel e nome, rótulo,
-  placeholder, texto e test id são testados nessa ordem, e prevalece o primeiro
-  que corresponde ao alvo e a nada mais na tela ao vivo, como
+  ação rodar. Ele é o primeiro entre papel e nome, rótulo, placeholder, texto
+  e test id que corresponde ao alvo e a nada mais na tela ao vivo, como
   [`locate`](#locate) o informaria.
-- Um localizador que também corresponde a nós gêmeos é restringido: aos nós
+- Um localizador que também corresponde a outros nós é restringido: aos nós
   que renderizam (`{ visible: true }`), depois dentro de um contêiner
   (`getByRole("listitem").filter({ hasText: "Offer B" })`), depois pela posição
-  (`.nth(1)`, com um comentário que diz isso). Uma posição só é usada quando os
-  gêmeos ao vivo são os que a observação listou, cada um no lugar ou todos
-  movidos juntos.
+  (`.nth(1)`, com um comentário que diz isso).
 - Um controle sem nome, rótulo, placeholder, texto ou test id é encontrado
-  pelo papel: sozinho quando é o único (`getByRole("spinbutton")`, com
-  um comentário), caso contrário restringido como os gêmeos.
-- No máximo 10 localizadores são testados por alvo. Em um dispositivo, cada
-  verificação lê a tela inteira.
+  pelo papel (`getByRole("spinbutton")`, com um comentário) e restringido da
+  mesma forma quando não é o único.
 - Quando nada alcança só o alvo, o resultado diz `No test line:` e o motivo.
   Uma linha que falharia nunca é impressa.
 - Uma ação que falhou não imprime nem registra linha. O rascunho mostra uma
@@ -411,9 +407,9 @@ Sem linha: `type` ou `press` sem alvo, `press` com `times` acima de 1,
 web), `switch_tab` e `close_tab` (`browser.tabs()[tab - 1].activate()` e
 `.close()` na web), um `type` ou `type_at` que o nó recebeu pelo teclado,
 `hover_at` e `drag_at` em pontos soltos (nenhuma chamada de `screen` os
-repete), e `type_at` e `press_at` em um ponto onde nada está listado. Uma
-[ferramenta de ponto](#point-tools) chamada antes da primeira captura de tela
-não faz nada e não imprime nada.
+repete), `type_at` e `press_at` em um ponto onde nada está listado, e uma
+[ferramenta de ponto](#point-tools) chamada antes da primeira captura de
+tela.
 
 #### `screenshot`
 
@@ -448,8 +444,8 @@ recebe o ponto onde soltar como `to_x` e `to_y`.
 | `select_at` | `x`, `y`, `value` (o rótulo visível da opção) | Escolhe a opção no controle do tipo select listado sob o ponto. Um ponto sem nada listado falha. | `select` |
 
 <Note>
-Antes do primeiro `screenshot` da sessão, cada ferramenta de ponto responde
-com a linha que diz para tirar uma captura, sem custo.
+Antes do primeiro `screenshot` da sessão, cada ferramenta de ponto não faz
+nada e responde com a linha que diz para tirar uma captura.
 </Note>
 
 #### Gravação
@@ -511,36 +507,77 @@ O servidor vem com o `e2e`. O `e2e init` se oferece para registrá-lo em
 `.mcp.json` (Claude Code), `.cursor/mcp.json` (Cursor) e
 `.codex/config.toml` (Codex). Instale as dependências e inicie o cliente MCP
 no diretório do projeto para que o comando use a versão do e2e instalada. O
-init escreve o comando do seu gerenciador de pacotes; veja
-[Servidor MCP](/coding-agents). Manualmente:
+init escreve o comando do seu gerenciador de pacotes: `npx e2e mcp`,
+`pnpm exec e2e mcp`, `yarn exec e2e mcp` (`yarn --silent exec -- e2e mcp` no
+Yarn 1) ou `bunx e2e mcp`. Manualmente:
 
-<CodeGroup>
-```bash npm
-claude mcp add --scope project e2e -- npx e2e mcp
-```
+<Tabs>
+  <Tab title="Claude Code">
+    <CodeGroup>
+    ```bash npm
+    claude mcp add --scope project e2e -- npx e2e mcp
+    ```
 
-```bash pnpm
-claude mcp add --scope project e2e -- pnpm exec e2e mcp
-```
+    ```bash pnpm
+    claude mcp add --scope project e2e -- pnpm exec e2e mcp
+    ```
 
-```bash bun
-claude mcp add --scope project e2e -- bunx e2e mcp
-```
-</CodeGroup>
+    ```bash bun
+    claude mcp add --scope project e2e -- bunx e2e mcp
+    ```
+    </CodeGroup>
+  </Tab>
+  <Tab title="Codex">
+    Rode `e2e init --yes --skills none --mcp .codex/config.toml` com a CLI
+    instalada, ou adicione a entrada abaixo. O Codex lê o
+    `.codex/config.toml` do projeto assim que o projeto é marcado como
+    confiável. Inicie uma nova sessão depois de registrar o servidor.
+    `codex mcp list`, rodado no projeto, mostra o registro.
 
-Para clientes que usam uma configuração `mcpServers`, adicione a entrada
-mostrada acima. O Codex lê o `.codex/config.toml` do projeto assim que o
-projeto é marcado como confiável. Inicie uma nova sessão depois de registrar o
-servidor:
+    ```toml title=".codex/config.toml"
+    [mcp_servers.e2e]
+    command = "npx"
+    args = ["e2e", "mcp"]
+    ```
+  </Tab>
+  <Tab title="Cursor">
+    Adicione o servidor ao `.cursor/mcp.json`. Outros clientes que leem um
+    mapa `mcpServers` aceitam o mesmo bloco.
 
-```toml title=".codex/config.toml"
-[mcp_servers.e2e]
-command = "npx"
-args = ["e2e", "mcp"]
-```
+    ```json title=".cursor/mcp.json"
+    {
+      "mcpServers": {
+        "e2e": { "command": "npx", "args": ["e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="OpenCode">
+    Adicione o servidor a `mcp` no `opencode.json` do projeto.
+    `opencode mcp list`, rodado no projeto, mostra o servidor como conectado.
 
-O OpenCode lê o servidor de `mcp` no `opencode.json` do projeto. Veja a aba
-OpenCode em [Servidor MCP](/coding-agents).
+    ```json title="opencode.json"
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "mcp": {
+        "e2e": { "type": "local", "command": ["npx", "e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+- **O plugin.** O [plugin do e2e](/coding-agents#install-the-skill) para Codex e
+  Cursor inclui o servidor como `npx -y e2e@<version> mcp`, que roda a release
+  do e2e que vem com o plugin mesmo quando o projeto tem outra versão instalada.
+  No Claude Code, ou sem o plugin, registre o servidor no projeto.
+- **`Connection closed`.** Quando o cliente mostra essa mensagem e o comando
+  falha em um terminal com `EBADDEVENGINES`, o `devEngines` do projeto fixa
+  outro gerenciador de pacotes. Registre o comando desse gerenciador, como
+  `pnpm exec e2e mcp`.
+- **Serviços.** A primeira sessão em um arquivo de configuração inicia os
+  [serviços](/services) desse arquivo, e a última a fechar encerra esses
+  serviços.
 
 O servidor também está listado no
 [MCP Registry](https://registry.modelcontextprotocol.io) como
@@ -556,10 +593,6 @@ sessões e controla o app com as ferramentas determinísticas. Um teste que uma
 sessão [roda](#running-a-test) chama o modelo configurado para um passo do
 agente que o cache de replay não consegue atender.
 
-Inicie o servidor no diretório do projeto. A descoberta da configuração
-funciona como no `e2e run`. Para outra configuração, veja
-[`--config`](#config) e [`open_session`](#open_session).
-
 ## Sem uma configuração
 
 Em um diretório sem arquivo de configuração, `open_session` precisa de
@@ -571,8 +604,8 @@ open_session {engine: "@e2e-dev/web", app: {url: "http://localhost:3000"}}
 open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios"}}, app: {bundleId: "com.example.app"}}
 ```
 
-Um nome de pacote basta para uma engine que não precisa de opções. Para passar
-opções, ou para indicar um export, escreva `engine` como um objeto:
+Para passar opções, ou para indicar um export, escreva `engine` como um
+objeto:
 
 | Campo | Tipo | Faz |
 | --- | --- | --- |
@@ -605,9 +638,7 @@ opções, ou para indicar um export, escreva `engine` como um objeto:
 - **Busca.** O servidor procura cada pacote no projeto, depois ao lado do
   `e2e` em execução, depois em `~/.e2e/engines`. Quando o pacote não está em
   nenhum desses lugares, o erro indica o comando que o instala para todos os
-  projetos: `npm install --prefix ~/.e2e/engines @e2e-dev/web`. Um agente que
-  não consegue rodar o comando, como um em um sandbox sem acesso à rede, pede
-  que você o rode.
+  projetos: `npm install --prefix ~/.e2e/engines @e2e-dev/web`.
 - **`app`** aceita todas as chaves que o
   [`app`](/reference/config#the-app-under-test) de um alvo aceita, como
   [`launchArguments`](/reference/config#launcharguments),
@@ -678,18 +709,14 @@ e o servidor termina.
 
 As sessões impõem as mesmas regras que os testes:
 
-- Ids de nó são resolvidos em relação à observação mais recente. Um id que
-  só uma observação anterior listou é encontrado de novo pela forma como o nó
-  dele foi lido, quando exatamente um nó na tela mais recente é lido da mesma
-  forma, como um passo do agente faz; caso contrário, a ação falha com
-  `LOCATOR_NOT_FOUND`. Um preenchimento de segredo então verifica o nó
+- Ids de nó são resolvidos em relação à observação mais recente, como
+  [Ações](#actions) descreve. Um preenchimento de segredo verifica o nó
   encontrado, como em qualquer preenchimento.
 - As ações individuais preenchem um segredo só por `type_secret`.
   [`run_code`](#run_code) preenche um como um teste faz.
 - Depois que a configuração carrega, os valores de segredos dela são ocultados
-  de todo texto que uma ferramenta retorna, de um nó que `locate` encontrou, do
-  resultado de uma ação, de uma falha de `open_session` ou `close_session`, de
-  uma linha de limpeza e das próprias linhas de log do servidor.
+  de todo texto que uma ferramenta retorna, incluindo falhas e linhas de
+  limpeza, e das próprias linhas de log do servidor.
 - Nada que uma sessão faz é registrado como resultado de teste. Só um teste
   que a sessão roda lê ou escreve o cache de replay
   ([Rodar um teste](#running-a-test)). Os artefatos da sessão ficam em
@@ -733,11 +760,20 @@ chegarem depois que a chamada termina.
 ## Rodar um teste
 
 `open_session {test}` roda um teste do projeto na tentativa da sessão e depois
-entrega a sessão na tela onde o teste parou. Um agente de código corrige um
-teste que falha a partir dali, sem percorrer o fluxo clicando de novo.
+entrega a sessão na tela onde o teste parou.
 
 ```txt
 open_session {test: "tests/checkout.e2e.ts:12"}
+```
+
+Um teste que falhou abre a sessão com a falha dele:
+
+```text wrap
+Test "a member checks out" (tests/checkout.e2e.ts:12) failed after 30.25s; 8 steps ran.
+LOCATOR_NOT_FOUND: locator matched no nodes within getByLabel("Name")
+At tests/checkout.e2e.ts:20:3
+On screen, closest to what the locator asked for:
+  #n32 textbox "Full name"
 ```
 
 - **Seleção.** `test` aceita o que `e2e run` aceita como argumento posicional:
@@ -751,10 +787,9 @@ open_session {test: "tests/checkout.e2e.ts:12"}
   `assertionTimeout` de uma execução. A sessão não abre a URL do app nem
   inicia o app fixado antes; o próprio teste abre o app.
 - **Onde ele fica parado.** Na primeira falha ou no fim do corpo. Nada é
-  desmontado. O texto de abertura começa com o resultado: passou, ou falhou
-  com o código, a mensagem, a linha que falhou e o código ao redor dela, a
-  URL, os nós mais próximos de um localizador que não correspondeu a nada e os
-  últimos 15 passos. Em seguida vêm o resumo da sessão, o catálogo e a linha que identifica a tela.
+  desmontado. O texto de abertura começa com o resultado, como acima, com os
+  últimos 15 passos de um teste que falhou. Em seguida vêm o resumo da sessão,
+  o catálogo e a linha que identifica a tela.
 - **Linhas de teste.** Os passos do próprio teste não imprimem
   [linha de teste](#test_lines). As linhas da sessão começam com a primeira
   ação do agente, e `test_lines` as retorna como as linhas que continuam o
@@ -780,10 +815,9 @@ open_session {test: "tests/checkout.e2e.ts:12"}
   `toHaveScreenshot`: uma captura de tela armazenada que uma sessão escreve
   serve de comparação na próxima.
 - **Várias sessões.** O código de teste em duas sessões se reveza: uma sessão
-  por vez roda o teste ou a desmontagem dela, já que `expect.poll`,
-  `expect.soft` e `test.skip` encontram o teste em execução por um slot por
-  processo. Uma abertura cancelada enquanto o teste dela espera a vez não
-  roda nada do código do teste.
+  por vez roda o próprio teste ou a própria desmontagem. Uma abertura
+  cancelada enquanto o teste dela espera a vez não roda nada do código do
+  teste.
 
 | Lança | Quando |
 | --- | --- |
@@ -792,15 +826,31 @@ open_session {test: "tests/checkout.e2e.ts:12"}
 | `SESSION_TEST_UNSUPPORTED` | O teste está em um grupo serial, começa a partir da `session` de um teste de preparação ou roda como vários agentes. |
 | `COLLECTION_ERROR` | Um arquivo de teste falha na coleta, como no `e2e run`. |
 
+## Rodar testes ao lado de uma sessão
+
+Uma sessão pode ficar aberta enquanto o `e2e run` roda a suíte, para que o
+agente possa ir depois à tela de uma falha. Na web, o `app` do alvo decide se
+os dois podem rodar ao mesmo tempo:
+
+| `app` do alvo | `e2e run` enquanto uma sessão está aberta |
+| --- | --- |
+| Sem `command` | Os dois compartilham o servidor que você mesmo iniciou. |
+| `url` na porta [`0`](/web#let-the-runner-pick-the-port) | Cada um inicia o próprio servidor. Servidores como o `next dev` não permitem duas instâncias no mesmo diretório. |
+| `command` com [`reuseExisting: true`](/web#starting-your-app) | A execução reutiliza o servidor da sessão. Fechar a sessão encerra esse servidor. |
+| `command` em uma porta fixa sem `reuseExisting` | Falha porque a porta já está em uso. |
+
+- Na CI, o e2e ignora `reuseExisting`, então uma porta fixa se comporta como
+  na última linha.
+- Feche a sessão antes de uma execução que disputaria com ela a porta ou um
+  dispositivo mobile.
+
 ## Várias sessões
 
 Várias sessões podem ficar abertas ao mesmo tempo, até `--max-sessions`, cada
 uma na própria tentativa e com o próprio navegador ou dispositivo. Agentes em
 paralelo, como os subagentes de um agente de código, compartilham um servidor
 assim: cada um abre uma sessão e passa o id dela em todo `tools`, `call` e
-`close_session`. Os [Bug bashes](/explore) usam isso: um subagente de
-verificação que transforma uma reprodução em um teste roteirizado controla a
-própria sessão.
+`close_session`.
 
 | Lança | Quando |
 | --- | --- |
@@ -814,12 +864,7 @@ própria sessão.
 - Uma sessão ocupa o slot dela de `open_session` até a tentativa dela fechar,
   então as sessões que ainda estão inicializando ou fechando contam para o
   limite.
-- As sessões abertas ao mesmo tempo compartilham uma configuração: credenciais e
-  segredos são resolvidos por um registro de credenciais por processo.
-- Enquanto o servidor é encerrado, ele cancela as sessões que ainda estão
-  abrindo e espera por elas, fecha todas as sessões e recusa novas. Uma
-  abertura cancelada falha depois que o que ela iniciou (um comando do app que
-  ainda espera pela `readyUrl` dele, por exemplo) foi encerrado.
+- As sessões abertas ao mesmo tempo compartilham uma configuração.
 - Cada sessão carrega a configuração de novo, até os arquivos que a configuração
   importa por caminho, como uma configuração base incluída por spread, então
   cada sessão recebe as próprias instâncias de engine. Uma sessão que roda um
@@ -828,9 +873,7 @@ própria sessão.
 - Sessões no mesmo comando do app compartilham o processo dele: a primeira
   sessão o inicia, e ele é encerrado quando a última delas fecha. Uma URL
   declarada com a porta `0` recebe uma porta própria em cada sessão e,
-  portanto, um processo próprio. Uma inicialização compartilhada da qual todas
-  as sessões em espera desistiram é cancelada, e a próxima sessão a inicia do
-  zero.
+  portanto, um processo próprio.
 - No mobile, cada sessão precisa do próprio simulador ou emulador: declare um
   alvo por dispositivo, cada um indicando o seu `device`, e abra cada sessão
   no próprio alvo.

@@ -351,6 +351,14 @@ translation moves or goes with it in the same change.
 | scope (`'attempt'`, `'worker'`) | escopo por tentativa, escopo por worker (where English names the value in code, keep it: escopo `'attempt'`) |
 | release (a lease or device) | liberar, liberação |
 | live view | visualização ao vivo |
+| registration (an MCP server) | registro (o registro do servidor MCP) |
+| trusted (a Codex project) | marcado como confiável |
+| orphan (a lease a dead worker left) | reserva órfã |
+| consequential action (WebMCP) | ação com consequências |
+| stop at (a closed shadow root) | não atravessar |
+| abort signal | sinal de aborto |
+| factory form (`serveEngine`) | forma de factory |
+| mixed in (agent steps among locator steps) | intercalados |
 | cloud browser | navegador em nuvem |
 | sandbox | sandbox (keep in English, o sandbox) |
 | tunnel | túnel |

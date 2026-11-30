@@ -1,12 +1,13 @@
 ---
 title: Protocolo de engine
-description: Rode uma engine em outro processo, em outra máquina ou em outra linguagem.
+description: "Referência do protocolo de engine do e2e, as mensagens JSON-RPC que o runner usa para controlar uma engine em outro processo, em outra máquina ou em outra linguagem."
 ---
 
 O protocolo de engine é o [contrato de engine](/reference/engine) em forma de
-mensagens JSON-RPC. O runner controla toda engine por meio dele. Para rodar
-uma engine em outro processo, em outra máquina ou em outra linguagem, veja
-[Servidores de engine](/reference/engine-protocol).
+mensagens JSON-RPC. O runner controla toda engine por meio dele. Um
+[servidor de engine](#engine-servers) responde ao protocolo fora do processo
+do runner: em um processo filho, em outra máquina ou em um dispositivo,
+escrito em qualquer linguagem.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -17,7 +18,14 @@ export default {
     {
       name: 'kiosk',
       engine: connectEngine({
-        manifest: { name: 'kiosk', version: '1.0.0', spiVersion: 1, platform: 'kiosk', methods: ['engine/observe'] },
+        manifest: {
+          name: 'kiosk',
+          version: '1.0.0',
+          spiVersion: 1,
+          platform: 'kiosk',
+          methods: ['engine/observe', 'engine/perform'],
+          actions: ['tap'],
+        },
         transport: spawnTransport({ command: './kiosk-engine' }),
         resolveLocators: true,
       }),
@@ -46,55 +54,50 @@ Transforma um servidor de engine em um handle de engine, o valor que o
 export function connectEngine(options: ConnectEngineOptions): EngineHandle;
 
 export interface ConnectEngineOptions {
-  /** What the server is; the server's manifest from `initialize` must match it. */
   readonly manifest: EngineManifest;
-  /** How to reach the server. */
   readonly transport: EngineTransport;
-  /** Engine options the server receives in `initialize`, as JSON. */
   readonly initializationOptions?: JsonValue;
-  /** The `secrets.get()` handles the server may resolve. */
   readonly secrets?: readonly Secret[];
-  /** Fixtures that run on the client, beside the test. */
   readonly fixtures?: Engine['fixtures'];
-  /** Checks the target's app at config load, on the client. */
   readonly validateApp?: Engine['validateApp'];
-  /** Answers locators on the client from observations, for a server without `engine/locate`. */
   readonly resolveLocators?: boolean;
-  /** Session hooks the client answers instead of the server. */
   readonly session?: EngineSession;
 }
 ```
 
-O runner lê o manifesto no carregamento da configuração, antes de qualquer
-servidor rodar. Um servidor cujo manifesto é diferente falha na primeira conexão.
+O manifesto diz o que o servidor atende. O runner lê o manifesto no
+carregamento da configuração, antes de qualquer servidor rodar. Um servidor
+cujo manifesto é diferente falha na primeira conexão, e o erro informa cada
+campo que difere.
 
-Um handle abre as próprias conexões onde o harness chama a engine. No runner,
-uma conexão por alvo vive de `prepare` até `finish`, e só abre quando o
-servidor atende `lifecycle/prepare` ou `lifecycle/finish`. Em cada worker,
-uma conexão vive de `init` até `dispose`. `e2e doctor` abre uma conexão
-`doctor` por alvo só para `lifecycle/doctor` e a fecha depois. Um transporte
-pode iniciar o servidor para essa conexão, como `spawnTransport` faz, mas não
-pode provisionar uma máquina, reservar um dispositivo nem instalar o app. Ao
-sinal do doctor, o servidor tem 5 segundos para responder antes de a conexão
-fechar. Uma chamada de operação fora de `init`..`dispose` falha com
-`INVALID_STATE`.
+No runner, uma conexão por alvo vive de `prepare` até `finish`, e só abre
+quando o servidor atende `lifecycle/prepare` ou `lifecycle/finish`. Em cada
+worker, uma conexão vive de `init` até `dispose`. `e2e doctor` abre uma
+conexão `doctor` por alvo só para `lifecycle/doctor` e a fecha depois. Um
+transporte pode iniciar o servidor para essa conexão, como `spawnTransport`
+faz, mas não pode provisionar uma máquina, reservar um dispositivo nem
+instalar o app. Ao sinal do doctor, o servidor tem 5 segundos para responder
+antes de a conexão fechar. Uma chamada de operação fora de `init`..`dispose`
+falha com `INVALID_STATE`.
 Um worker que nunca rodou `init` não tem conexão, então o servidor não recebe
 nenhum `lifecycle/dispose` para ele.
 Cabe ao servidor decidir se duas conexões compartilham estado: um servidor
 iniciado como processo filho ganha um processo por conexão, e um servidor de
 loopback ou de socket pode atender todas elas com uma única engine.
 
-Com `resolveLocators`, cada `locate` observa e resolve a expressão com
-[`resolveExpression`](/reference/engine#resolveexpression).
-`fixtures`, `validateApp`, `secrets` e os hooks de `session` rodam no cliente;
-um hook de `session` substitui o método de mesmo nome do servidor. Veja
-[Mantenha o trabalho do host no cliente](/reference/engine-protocol).
+Com `resolveLocators`, para um servidor sem `engine/locate`, cada `locate`
+observa e resolve a expressão com
+[`resolveExpression`](/reference/engine#resolveexpression), então um servidor
+só precisa produzir uma árvore.
+`fixtures`, `validateApp`, `secrets` e `session` rodam no cliente; veja
+[Mantenha o trabalho do host no cliente](#keep-host-work-on-the-client).
 
 <Warning>
 `lifecycle/prepare`, `lifecycle/init`, `lifecycle/finish` e `lifecycle/doctor` levam o
 ambiente da execução, incluindo as chaves de modelo e os valores de
-`E2E_SECRET_*`, e `attempt/resolveSecret` responde com texto simples. Conecte-se
-apenas a um servidor em que você confia: `socketTransport` não criptografa.
+`E2E_SECRET_*`, e `attempt/resolveSecret` responde com texto puro. Conecte-se
+apenas a um servidor em que você confia, por um canal em que você confia:
+`socketTransport` não criptografa.
 </Warning>
 
 | Lança | Quando |
@@ -114,8 +117,9 @@ export function serveEngine(
 ): Promise<void>;
 ```
 
-Mantenha os logs do próprio servidor no stderr: o stdout carrega o protocolo.
-Veja [Sirva uma engine TypeScript](/reference/engine-protocol).
+A forma de factory recebe as `initializationOptions` que o cliente enviou.
+Veja [Sirva uma engine TypeScript](#serve-a-typescript-engine) para um
+servidor e a configuração dele, e para o que manter fora do stdout.
 
 ### `describeEngine`
 
@@ -132,25 +136,22 @@ export function describeEngine(engine: EngineHandle): EngineManifest;
 ### `spawnTransport`
 
 Inicia o servidor como um processo filho por conexão e se comunica pelo stdin
-e pelo stdout desse processo, do jeito que um editor inicia um servidor de
-linguagem.
+e pelo stdout desse processo.
 
 ```ts
 export function spawnTransport(options: {
   readonly command: string;
   readonly args?: readonly string[];
-  /** Added to the worker's environment. */
   readonly env?: Readonly<Record<string, string>>;
   readonly cwd?: string; // default: the project root
 }): EngineTransport;
 ```
 
+`env` é adicionado ao ambiente do worker.
 Fechar uma conexão encerra o stdin, envia `SIGTERM` e envia `SIGKILL` quando
 o orçamento de limpeza se esgota.
-Quando o stdout do servidor termina, a conexão fecha assim que o servidor
-tiver encerrado e o stderr dele tiver fechado, ou 2 segundos depois.
-O erro informa o que o transporte viu até ali: o código de saída ou o sinal,
-e as últimas linhas de stderr.
+Quando o stdout do servidor termina, a conexão fecha. O erro informa o código
+de saída ou o sinal e as últimas linhas de stderr.
 
 ### `socketTransport`
 
@@ -168,6 +169,114 @@ chamada atravessa o protocolo, serializada como em qualquer outro transporte.
 
 ```ts
 export function loopbackTransport(engine: EngineHandle): EngineTransport;
+```
+
+## Servidores de engine
+
+Um servidor de engine é qualquer coisa que responda às [mensagens](#messages)
+abaixo. [`connectEngine`](#connectengine) transforma um servidor em um handle
+de engine.
+
+### Mantenha o trabalho do host no cliente
+
+Alguns membros contêm funções ou precisam da máquina em que o runner está.
+Passe esses membros para `connectEngine`; eles rodam no processo do runner:
+
+| Opção | Roda no cliente |
+| --- | --- |
+| `fixtures` | Factories de fixtures, como uma fixture `device`. Elas chegam ao servidor pelos membros da engine. |
+| `validateApp` | A verificação do app no carregamento da configuração. |
+| `secrets` | As referências de `secrets.get()` que o servidor pode resolver. |
+| `session` | Hooks de sessão que substituem os do servidor, como iniciar um app de novo com `simctl`. |
+
+```ts
+const engine = connectEngine({
+  manifest,
+  transport,
+  session: { restart: (operation) => relaunch(operation) },
+  fixtures: {
+    device: (context) => context.fixture('device', { back: () => engine.session!.back!(context.operation()) }, { back: { kind: 'resource' } }),
+  },
+});
+```
+
+### Sirva uma engine TypeScript
+
+[`serveEngine`](#serveengine) responde ao protocolo com uma engine de
+`defineEngine`. Rode o servidor como o comando de um `spawnTransport` e
+declare o manifesto da engine com [`describeEngine`](#describeengine).
+
+```ts title="server.ts"
+import { serveEngine } from 'e2e/engine';
+import { kiosk } from './src/index.ts';
+
+await serveEngine((options) => kiosk(options as { host: string }));
+```
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { connectEngine, describeEngine, spawnTransport } from 'e2e/engine';
+import { kiosk } from './src/index.ts';
+
+export default {
+  targets: [
+    {
+      name: 'kiosk',
+      engine: connectEngine({
+        manifest: describeEngine(kiosk({ host: 'localhost' })),
+        transport: spawnTransport({ command: 'node', args: ['server.ts'] }),
+        initializationOptions: { host: 'localhost' },
+      }),
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+Mantenha os logs do próprio servidor no stderr, já que o stdout carrega o
+protocolo. Garanta que os processos filhos que o servidor inicia não herdem o
+stdout, ou as requisições ficam travadas esperando esses processos
+terminarem. Quando o servidor termina inesperadamente durante uma requisição,
+o erro
+[informa o código de saída ou o sinal e as últimas linhas de stderr](#spawntransport).
+
+### Escreva um servidor em outra linguagem
+
+Um servidor lê e escreve o [protocolo base](#messages) e responde a:
+
+1. [`initialize`](#lifecycle), com `{ protocolVersion: 1, manifest }`.
+   Recuse qualquer outra versão do protocolo.
+2. Cada [método](#engine-methods) que o [manifesto](#manifest) do servidor
+   lista, como `engine/observe`.
+3. `shutdown` e, em seguida, a notificação `exit`, depois da qual o servidor se
+   encerra.
+
+Ignore as notificações que você não conhece. Informe uma falha como um
+[erro](#errors) que o runner consiga classificar como o de uma engine local.
+
+### Escreva um transporte
+
+Escreva um transporte quando um servidor precisa de uma preparação antes, como
+um app instalado em um dispositivo e uma porta redirecionada para o
+dispositivo. `open` recebe o app do alvo, porque um servidor em outro lugar
+não consegue ler os arquivos do projeto. Uma conexão `doctor`, que
+`e2e doctor` abre, só faz verificações: pule a instalação nela.
+[Tipos](#types) traz as interfaces.
+
+```ts
+import type { EngineTransport } from 'e2e/engine';
+
+export function deviceTransport(serial: string): EngineTransport {
+  return {
+    label: `device ${serial}`,
+    async open(context) {
+      if (context.role !== 'doctor' && context.app?.appPath !== undefined) {
+        await install(serial, context.app.appPath);
+      }
+      const socket = await forward(serial, context.signal);
+      return { input: socket, output: socket, close: async () => void socket.destroy() };
+    },
+  };
+}
 ```
 
 ## Mensagens
@@ -205,25 +314,28 @@ export interface EngineManifest {
   readonly spiVersion: 1;
   readonly platform?: string;
   readonly workers?: number;
-  /** The engine methods the server answers; one left out is a capability the engine lacks. */
   readonly methods: readonly EngineMethod[];
-  /** Required with `engine/perform`. */
   readonly actions?: readonly LocatorActionKind[];
-  /** Required with `engine/performAt`. */
   readonly pointerActions?: readonly PointerActionKind[];
   readonly tapModifiers?: boolean;
-  /** Requires `lifecycle/prepare`: `prepare` binds the device `e2e run --device` names. */
   readonly selectsDevice?: boolean;
-  /** See `Engine.grantsAllPermissions`. */
   readonly grantsAllPermissions?: boolean;
-  /** The engine reads the object form of `app.launchArguments` from `EngineAppInfo.launchArgumentValues`. */
   readonly launchArgumentValues?: boolean;
-  /** The engine opens an app whose `url` is a `file:` URL, read from the disk of the machine the harness runs on. */
   readonly fileApps?: boolean;
-  /** See `Engine.isolation`; left out for `attempt`. */
   readonly isolation?: 'worker';
 }
 ```
+
+| Campo | Descrição |
+| --- | --- |
+| `methods` | Os métodos da engine que o servidor atende. Um método deixado de fora é uma capability que a engine não tem. |
+| `actions` | Obrigatório com `engine/perform`. |
+| `pointerActions` | Obrigatório com `engine/performAt`. |
+| `selectsDevice` | Exige `lifecycle/prepare`. |
+| `isolation` | Deixado de fora para `'attempt'`. |
+
+Os outros membros têm o mesmo significado que em
+[`Engine`](/reference/engine#capabilities).
 
 ### Métodos da engine
 
@@ -323,16 +435,15 @@ Qualquer outro código de erro traz só a mensagem. O harness trata esse erro
 como uma falha de infraestrutura, como trata um `Error` simples de uma engine
 local. O `data` de qualquer erro também pode trazer `stack`, `errno` (um
 código de erro do Node, como `ECONNREFUSED`) e `cause`, um objeto de erro com
-o mesmo formato, para que os relatórios mostrem onde a engine falhou.
+o mesmo formato.
 
 ## Tipos
 
 Um transporte abre os streams de bytes de uma conexão. Veja
-[Escreva um transporte](/reference/engine-protocol).
+[Escreva um transporte](#write-a-transport).
 
 ```ts
 export interface EngineTransport {
-  /** For error messages: the command, or the address. */
   readonly label: string;
   open(context: TransportContext): Promise<TransportConnection>;
 }
@@ -340,26 +451,30 @@ export interface EngineTransport {
 export interface TransportContext {
   readonly role: 'run' | 'worker' | 'doctor';
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** The project root. */
   readonly cwd: string;
   readonly signal: AbortSignal;
-  /** The target's app, from `prepare`, `init`, or `doctor`: what a transport installs, since a server elsewhere cannot read the project's files. */
   readonly app?: EngineAppInfo;
 }
 
 export interface TransportConnection {
   readonly input: Readable;
   readonly output: Writable;
-  /** Releases the process or socket, within `timeoutMs`. */
   close(timeoutMs: number): Promise<void>;
-  /** What went wrong, for an error message. */
   diagnostics?(): string;
 }
 ```
+
+| Campo | Descrição |
+| --- | --- |
+| `label` | Nomeia o transporte nas mensagens de erro: o comando ou o endereço. |
+| `cwd` | A raiz do projeto. |
+| `app` | O app do alvo, de `prepare`, `init` ou `doctor`. |
+| `close` | Libera o processo ou o socket, dentro de `timeoutMs`. |
+| `diagnostics` | Diz o que deu errado, para uma mensagem de erro. |
 
 ## Relacionados
 
 [Engines](/engines) compara as formas de construir uma.
 [`e2e/engine`](/reference/engine) é o contrato que cada mensagem carrega.
-[Servidores de engine](/reference/engine-protocol) e [Escrever uma engine](/writing-an-engine)
-mostram passo a passo como construir uma.
+[Escrevendo uma engine](/writing-an-engine) mostra passo a passo como
+construir uma com `defineEngine`.

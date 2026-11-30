@@ -1,13 +1,13 @@
 ---
 title: Navegadores do smol machines
 sidebarTitle: smol machines
-description: Rode cada tentativa de teste web em uma branch própria de uma microVM Chromium aquecida no seu computador, com o provedor de navegadores smol() de @e2e-dev/smol.
+description: "Rode cada tentativa de teste web do e2e em uma branch própria de uma microVM Chromium aquecida no seu computador, com o provedor de navegadores smol() de @e2e-dev/smol."
 "og:image": "https://e2e.com/docs/images/og/integrations/smol.png?v=93b61e0399"
 "twitter:image": "https://e2e.com/docs/images/og/integrations/smol.png?v=93b61e0399"
 ---
 
 `smol()` de `@e2e-dev/smol` é um
-[provedor de navegadores](/reference/web) que roda o Chromium em
+[provedor de navegadores](/reference/web#hosted-browsers) que roda o Chromium em
 microVMs do [smol machines](https://smolmachines.com) no seu computador. Cada
 slot de worker faz o boot de uma máquina de navegador. Por padrão, cada
 tentativa de teste roda em uma branch copy-on-write dessa máquina, pronta em
@@ -162,7 +162,7 @@ Defina `app.url` como `http://localhost:<port>` e não declare
 
 `scope: 'attempt'`, o padrão, dá a cada tentativa a própria branch do
 navegador aquecido do slot, com os limites de uma
-[reserva por tentativa](/reference/web).
+[reserva por tentativa](/reference/web#hosted-browsers).
 
 `scope: 'worker'` mantém uma máquina por slot de worker durante a execução.
 Cada tentativa recebe um novo contexto de navegador nessa máquina, como em
@@ -200,7 +200,7 @@ nomes que começam com `e2e-`. Liste e exclua essas máquinas com a
   <Card title="Segurança" icon="shield-halved" href="/security">
     O que roda no seu computador e o que ainda pode vazar.
   </Card>
-  <Card title="Navegadores hospedados" icon="globe" href="/reference/web">
+  <Card title="Navegadores hospedados" icon="globe" href="/reference/web#hosted-browsers">
     Como um provedor de navegadores reserva navegadores, e os limites do escopo `'attempt'`.
   </Card>
 </CardGroup>
