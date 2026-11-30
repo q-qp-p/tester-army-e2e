@@ -33,6 +33,8 @@ export interface LoopCall {
   readonly system: string;
   /** How the loop asked for tools: `required`, `auto`, or `tool:<name>` for a named tool. */
   readonly toolChoice: string;
+  /** Request-level `providerOptions` sent to `doGenerate`, if any. */
+  readonly providerOptions?: Record<string, unknown> | undefined;
   /** The provider options of every tool call in the history, oldest first; `undefined` where a call carries none. */
   readonly toolCallOptions: readonly unknown[];
   /** Reasoning parts in the assistant messages of the request: what a provider replays as thinking. */
@@ -80,6 +82,7 @@ interface RawOptions {
   readonly prompt: readonly RawMessage[];
   readonly tools?: readonly { readonly name: string }[];
   readonly toolChoice?: { readonly type: string; readonly toolName?: string };
+  readonly providerOptions?: Record<string, unknown>;
 }
 
 /** Builds the scripted tool-loop model and clears the call log. */
@@ -109,6 +112,7 @@ export function installFakeLoopModel(respond: LoopResponder): ModelInstance {
           : options.toolChoice.type === 'tool'
             ? `tool:${options.toolChoice.toolName ?? ''}`
             : options.toolChoice.type,
+      ...(options.providerOptions === undefined ? {} : { providerOptions: options.providerOptions }),
       toolCallOptions: options.prompt.flatMap((message) =>
         message.role === 'assistant' && typeof message.content !== 'string'
           ? message.content.filter((part) => part.type === 'tool-call').map((part) => part.providerOptions)
