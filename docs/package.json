@@ -23,6 +23,7 @@
     "@e2e-dev/web": "workspace:*",
     "@openrouter/ai-sdk-provider": "3.1.0",
     "@types/node": "26.6.11",
+    "agentmail": "0.5.54",
     "ai": "7.0.184",
     "e2b": "2.66.0",
     "e2e": "workspace:*",

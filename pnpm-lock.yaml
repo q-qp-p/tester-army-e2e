@@ -420,6 +420,9 @@ importers:
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
+      agentmail:
+        specifier: 0.5.54
+        version: 0.5.54
       ai:
         specifier: 7.0.184
         version: 7.0.184(zod@4.6.7)
@@ -3936,6 +3939,15 @@ packages:
       ai: ^6.0.0 || ^7.0.0
     peerDependenciesMeta:
       ai:
+        optional: true
+
+  agentmail@0.5.54:
+    resolution: {integrity: sha512-4PsUX8tyl6SEk/+r4KsiYPtSL4d5pn3dGhBiwsZDc6FDd9pFQsUDJxwGKKniBR+QI2W5kX+lDglYc2AskJb8tg==}
+    engines: {node: '>=18.0.0'}
+    peerDependencies:
+      '@x402/fetch': ^2
+    peerDependenciesMeta:
+      '@x402/fetch':
         optional: true
 
   ai@7.0.134:
@@ -9089,6 +9101,13 @@ snapshots:
   agent-device@0.21.44(ai@7.0.184(zod@4.6.7)):
     optionalDependencies:
       ai: 7.0.184(zod@4.6.7)
+
+  agentmail@0.5.54:
+    dependencies:
+      ws: 8.21.3
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
 
   ai@7.0.134(zod@4.6.7):
     dependencies:
