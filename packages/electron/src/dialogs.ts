@@ -34,7 +34,9 @@ function classified(cause: unknown): cause is Error {
 export class DialogRouter {
   private registrations: { readonly handler: DialogHandler }[] = [];
   private pending: Error | undefined;
-  private readonly running = new Set<Promise<void>>();
+  private running = new Set<Promise<void>>();
+  /** Bumped by `reset`: a handler of an earlier attempt that is still running reports into none of the next one's state. */
+  private generation = 0;
 
   /** Registers a handler, the newest winning, and returns what removes it. */
   add(handler: DialogHandler): () => void {
@@ -49,6 +51,8 @@ export class DialogRouter {
   reset(): void {
     this.registrations = [];
     this.pending = undefined;
+    this.running = new Set();
+    this.generation += 1;
   }
 
   /** The failure a dialog left for the next step, once. */
@@ -66,16 +70,18 @@ export class DialogRouter {
   /** Answers one dialog through the newest handler. */
   dispatch(dialog: OpenDialog): void {
     const work = this.route(dialog).catch(() => undefined);
-    this.running.add(work);
-    void work.then(() => this.running.delete(work));
+    const { running } = this;
+    running.add(work);
+    void work.then(() => running.delete(work));
   }
 
   private async route(dialog: OpenDialog): Promise<void> {
     const handler = this.registrations.at(-1)?.handler;
     const { type, message } = dialog;
+    const { generation } = this;
     // The first failure is the one to report: the app's later dialogs follow from it.
     const fail = (error: Error): void => {
-      this.pending ??= error;
+      if (this.generation === generation) this.pending ??= error;
     };
     if (handler === undefined) {
       fail(new EngineError('INVALID_STATE', `unhandled ${type} dialog: ${message}; answer it with electron.onDialog('accept'), 'dismiss', or a handler`, { retryable: false }));

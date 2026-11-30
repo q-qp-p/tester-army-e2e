@@ -191,14 +191,15 @@ export default {
 | --- | --- |
 | `INVALID_CONFIG` | At config load: an `app.url`, an `app.bundleId`, or `app.permissions`; neither `app.appPath` nor `executablePath`; or an `app.launchArguments` entry the engine owns (see [Launch arguments](#launch-arguments)). |
 | `INVALID_CONFIG` | When the worker starts: `app.appPath` does not name an app the binary can run. The message says what is wrong with the path. |
-| `APP_NOT_OPEN` | The app quit before it opened a window, or right after it opened its first one. The message quotes the last lines the app wrote to stderr. |
+| `APP_NOT_OPEN` | The app quit before it opened a window, or right after it opened its first one. The message quotes the last lines the app wrote to stderr; a line over 500 characters shows only its length. |
+| `APP_NOT_OPEN` | No window loaded a page in the launch's time: the app opened none, its windows loaded nothing, or Electron never became ready. The message says which, and on macOS suggests `--use-mock-keychain` for an app that waits on a keychain prompt. |
 | `ENGINE_FAILURE` | The operating system refused to start the binary. |
 
 #### Launch arguments
 
 The engine starts every app with switches of its own, before the target's
 `app.launchArguments` and a test's
-[`launch({ launchArguments })`](#launch). An app with a strict argument parser must allow
+[`launch({ launchArguments })`](#launch), and on macOS one after them. An app with a strict argument parser must allow
 them.
 
 | Switch | Why |
@@ -210,6 +211,7 @@ them.
 | `--disable-features=CalculateNativeWinOcclusion` | The same. Left out when your arguments set `--disable-features`. |
 | `--no-sandbox` | On Linux only. |
 | `--user-data-dir=<directory>` | The test's own [user-data directory](#userdatadir). |
+| `-ApplePersistenceIgnoreState YES` | On macOS only, after your arguments: an app the engine killed is not asked, in a modal alert, whether to reopen its windows. macOS reads the setting only as two arguments, so the app's `process.argv` ends with both, `-ApplePersistenceIgnoreState` and then `YES`, which is no switch. An app that opens its leftover arguments as files or URLs must skip both. |
 
 `app.launchArguments` and `launch({ launchArguments })` must not set `--user-data-dir`,
 `--inspect`, `--inspect-brk`, `--remote-debugging-port`, or

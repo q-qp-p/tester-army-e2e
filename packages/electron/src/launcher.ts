@@ -36,8 +36,21 @@ export interface ProcessExit {
   readonly signal: NodeJS.Signals | null;
 }
 
+/** The command line an app starts with: the engine's switches, the caller's own (the app path first), then the engine's for the OS. */
+export function processArguments(args: readonly string[], platform: NodeJS.Platform = process.platform): string[] {
+  return [
+    ...engineArguments(args, platform),
+    ...args,
+    // macOS asks, in a modal alert before the app is ready, whether to reopen the windows of an app that quit uncleanly,
+    // as the engine's kills leave it: the launch would wait out its timeout. After the app's own arguments, since Electron
+    // takes the first one that is no switch as the app's path. Two arguments, both left in the app's argv, the YES no switch: macOS
+    // reads no one-argument form (`-ApplePersistenceIgnoreState=YES` sets nothing on Electron 45).
+    ...(platform === 'darwin' ? ['-ApplePersistenceIgnoreState', 'YES'] : []),
+  ];
+}
+
 /** The switches the engine starts every app with, before the caller's own. */
-export function engineArguments(args: readonly string[], platform: NodeJS.Platform = process.platform): string[] {
+function engineArguments(args: readonly string[], platform: NodeJS.Platform): string[] {
   return [
     // The main process's inspector, on a port of its own choosing, for electron.evaluate.
     '--inspect=0',
@@ -86,7 +99,7 @@ export class ElectronProcess {
 
   constructor(command: LaunchCommand) {
     killAtExit();
-    this.child = spawn(command.executable, [...engineArguments(command.args), ...command.args], {
+    this.child = spawn(command.executable, processArguments(command.args), {
       cwd: command.cwd,
       env: command.env,
       // fd 3 carries the engine's commands and fd 4 the browser's answers. stdout is not read: an unread pipe would stall the app.

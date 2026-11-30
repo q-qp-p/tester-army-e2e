@@ -136,14 +136,19 @@ export class ElectronSurface {
     this.recorder = undefined;
     await uncollected?.abandon().catch(() => undefined);
     await this.app.serialized(() => this.app.quit(context, DISCARD_CLOSE_MS));
-    // Retried: Chromium's helper processes can still be closing their files in it.
-    if (this.userDataDir !== undefined) rmSync(this.userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    const { userDataDir, uploadsDir } = this;
     this.userDataDir = undefined;
-    if (this.uploadsDir !== undefined) rmSync(this.uploadsDir, { recursive: true, force: true });
     this.uploadsDir = undefined;
     this.attempt = undefined;
     // settleAttempt reported what the attempt's dialogs left; its handlers go with it.
     this.dialogs.reset();
+    try {
+      // Retried: Chromium's helper processes can still be closing their files in it.
+      if (userDataDir !== undefined) rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } finally {
+      // Removed even when the user-data directory could not be, so the next attempt never finds this one's files.
+      if (uploadsDir !== undefined) rmSync(uploadsDir, { recursive: true, force: true });
+    }
   }
 
   /** A dialog the test's last step opened has no next step to fail: the attempt fails with it, as a step would. */

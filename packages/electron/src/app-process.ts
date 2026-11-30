@@ -54,6 +54,16 @@ const ANSWER_MS = 500;
 /** How long a killed app gets to exit, and let go of its files, before its data is deleted. */
 const EXIT_WAIT_MS = 2_000;
 
+/** How long a failed launch waits for each answer it asks the app for, to say why it failed. */
+const FAILURE_ANSWER_MS = 250;
+
+/**
+ * What a failed launch keeps of its time to say why and end the app: the main
+ * process and its ready state asked, then the app killed and its exit waited
+ * for as long again.
+ */
+const FAILURE_REPORT_MS = 3 * FAILURE_ANSWER_MS;
+
 /** How long setting the downloads directory may take of a launch's budget. */
 const DOWNLOADS_SETUP_MS = 2_000;
 
@@ -72,6 +82,9 @@ const INSPECTOR_GRACE_MS = 500;
 
 /** How many of the app's last stderr lines a failed launch quotes. */
 const QUOTED_STDERR_LINES = 10;
+
+/** The longest stderr line a launch failure quotes, in characters. */
+const QUOTED_LINE_CHARS = 500;
 
 /** One launched app. */
 interface RunningApp {
@@ -101,6 +114,8 @@ export interface AppDownload {
 export class AppProcess {
   private app: RunningApp | undefined;
   private exit: string | undefined;
+  /** The exit of an app a failed launch killed, which the next quit waits for. */
+  private exiting: Promise<unknown> | undefined;
   private directory: string | undefined;
   private queue: Promise<void> = Promise.resolve();
 
@@ -138,14 +153,20 @@ export class AppProcess {
   }
 
   /** Quits the running app, if any: a graceful quit within `graceMs` and the budget, then its process tree killed. */
-  async quit(budget: { readonly timeoutMs: number }, graceMs: number): Promise<void> {
+  async quit(budget: { readonly timeoutMs: number }, graceMs: number, exitWaitMs = EXIT_WAIT_MS): Promise<void> {
+    // A failed launch waited only briefly for the app it killed: its files in the user-data directory, removed after
+    // this quit, are let go of first.
+    const exiting = this.exiting;
+    this.exiting = undefined;
+    if (exiting !== undefined) await answerWithin(exiting, EXIT_WAIT_MS);
     const app = this.app;
     this.app = undefined;
     this.exit = undefined;
     this.directory = undefined;
     this.windows.clear();
     if (app === undefined) return;
-    await stop(app, Math.min(budget.timeoutMs, graceMs));
+    await stop(app, Math.min(budget.timeoutMs, graceMs), exitWaitMs);
+    if (app.process.ended === undefined && exitWaitMs < EXIT_WAIT_MS) this.exiting = app.process.exited;
   }
 
   /**
@@ -158,9 +179,11 @@ export class AppProcess {
     // rather than the operation timing out; each phase gets what the ones before it left.
     // An operation cancelled, or out of time after the quit before it, starts no app.
     budget.check();
-    const timeout = Math.max(1, budget.waits.remaining());
+    // A failed launch then asks the app why and quits it: that is left out of the launch's own time, up to half of it.
+    // With under 1.5 s left, half is less than the report can take, so a very short launch can still end in TEST_TIMEOUT.
+    const available = budget.waits.remaining();
+    const timeout = Math.max(1, available - Math.min(FAILURE_REPORT_MS, available / 2));
     const deadline = new Deadline(timeout);
-    const left = (): number => Math.max(1, deadline.remaining());
     let app: RunningApp;
     let opened = false;
     try {
@@ -181,7 +204,10 @@ export class AppProcess {
       const window = (): Promise<PageTarget> => raceAbort(() => Promise.race([loaded(open, deadline, operation.signal), quitEarly]), operation.signal, 'waiting for the first window to load');
       let first = await window();
       opened = true;
-      // Still inside the launch: an app that quits here, or a caller that stopped waiting, fails it.
+      // Still inside the launch: an app that quits here, or a caller that stopped waiting, fails it. A window that loaded
+      // as the wait for one ran out still gets the operation's time to connect its main process and place its downloads:
+      // with none left, an app with an inspector would be taken for one with none, and save downloads where it likes.
+      const left = (): number => Math.max(1, budget.waits.remaining());
       const reported = await raceAbort(() => Promise.race([this.setUp(app, setup, left), quitEarly]), operation.signal, 'setting up the app');
       // A splash screen can close while the app is set up: the launch ends on a window that is there.
       while (first.isClosed()) first = await window();
@@ -193,11 +219,13 @@ export class AppProcess {
     } catch (cause) {
       // Read before the engine's own quit, which ends the process too.
       const exited = app.process.ended;
-      const main = exited === undefined ? await answerWithin(app.main, ANSWER_MS) : undefined;
+      const main = exited === undefined ? await answerWithin(app.main, FAILURE_ANSWER_MS) : undefined;
       // Electron can stall before its ready event on a loaded machine; say so rather than blame the app's window.
-      const ready = main === undefined ? undefined : await answerWithin(main.evaluate(({ app: electronApp }) => electronApp.isReady(), undefined), ANSWER_MS);
+      const ready = main === undefined ? undefined : await answerWithin(main.evaluate(({ app: electronApp }) => electronApp.isReady(), undefined), FAILURE_ANSWER_MS);
       const stuck = [...app.pages.values()].filter((page) => !this.windows.has(page)).length;
-      await this.quit({ timeoutMs: DISCARD_CLOSE_MS }, DISCARD_CLOSE_MS);
+      // Killed, with no graceful quit and only a moment's wait for its exit: an app that failed to launch has nothing to
+      // save, and the time is the report's. The next quit waits for the rest.
+      await this.quit({ timeoutMs: 0 }, 0, FAILURE_ANSWER_MS);
       if (cause instanceof EngineError) throw cause;
       throw launchError(setup, app.process, { exited, ready, stuck, timeout, opened }, cause);
     }
@@ -455,13 +483,32 @@ export class AppProcess {
   }
 }
 
+/**
+ * A stderr line as a failed launch quotes it: whole up to `QUOTED_LINE_CHARS`
+ * characters, and only its length past that. Any cut, at white space too,
+ * could keep the start of a secret, which the run's redaction, matching whole
+ * values only, would let through.
+ */
+function quotedLine(line: string): string {
+  return line.length <= QUOTED_LINE_CHARS ? line : `(a line of ${line.length} characters)`;
+}
+
 const NO_INSPECTOR =
   'the app\'s main process opened no inspector, so electron.evaluate and electron.waitForDownload cannot run in it and windows are known by their document titles only: a packaged app built with the EnableNodeCliInspectArguments fuse off ignores --inspect';
 
 /** Ends an app: a graceful quit within `graceMs`, then its process tree killed and waited for. */
-async function stop(app: RunningApp, graceMs: number): Promise<void> {
+async function stop(app: RunningApp, graceMs: number, exitWaitMs: number): Promise<void> {
   const { process } = app;
   if (process.ended !== undefined) return;
+  if (graceMs > 0 && (await quitGracefully(app, graceMs))) return;
+  process.killNow();
+  // Its files in the user-data directory are deleted next: wait, briefly, until it has let go of them.
+  await answerWithin(process.exited, exitWaitMs);
+}
+
+/** Asks the app to quit, and whether it exited within `graceMs`. */
+async function quitGracefully(app: RunningApp, graceMs: number): Promise<boolean> {
+  const { process } = app;
   const main = await answerWithin(app.main, ANSWER_MS);
   if (main === undefined) {
     void process.browser.root.send('Browser.close').catch(() => undefined);
@@ -476,10 +523,7 @@ async function stop(app: RunningApp, graceMs: number): Promise<void> {
     );
     void main.evaluate(({ app: electronApp }) => electronApp.quit(), undefined).catch(() => undefined);
   }
-  if ((await answerWithin(process.exited, graceMs)) !== undefined) return;
-  process.killNow();
-  // Its files in the user-data directory are deleted next: wait, briefly, until it has let go of them.
-  await answerWithin(process.exited, EXIT_WAIT_MS);
+  return (await answerWithin(process.exited, graceMs)) !== undefined;
 }
 
 /** The first of the app's open windows, in the order they opened, to have a parsed document: a window is read from then on. */
@@ -543,7 +587,8 @@ function launchError(
 
 /** What the app wrote to stderr, for a failure's message; empty when it wrote nothing. */
 function stderrQuote(process: ElectronProcess): string {
-  const lines = process.stderrTail(QUOTED_STDERR_LINES);
+  // A longer line is left out: a minified stack or a data: URL in one would fill the report.
+  const lines = process.stderrTail(QUOTED_STDERR_LINES).map(quotedLine);
   return lines.length === 0 ? '' : `. The app wrote to stderr:\n${lines.join('\n')}`;
 }
 

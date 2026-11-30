@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { keyChord } from '../../src/actions.ts';
 import { launchEnv } from '../../src/app-process.ts';
-import { engineArguments } from '../../src/launcher.ts';
+import { processArguments } from '../../src/launcher.ts';
 
 describe('launchEnv', () => {
   it('gives the app what a process needs to start and draw, never the rest of the run\'s environment', () => {
@@ -23,17 +23,22 @@ describe('launchEnv', () => {
   });
 });
 
-describe('engineArguments', () => {
-  it('opens the main process\'s inspector and the DevTools pipe, and no port', () => {
+describe('processArguments', () => {
+  it('opens the main process\'s inspector and the DevTools pipe, and no port, before the caller\'s arguments', () => {
     const drawing = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
-    expect(engineArguments([], 'darwin')).toEqual(['--inspect=0', '--remote-debugging-pipe', '--force-color-profile=srgb', ...drawing, '--disable-features=CalculateNativeWinOcclusion']);
-    expect(engineArguments(['--force-color-profile=display-p3-d65', '--disable-features=Other'], 'darwin')).toEqual(['--inspect=0', '--remote-debugging-pipe', ...drawing]);
+    expect(processArguments(['/app'], 'win32')).toEqual(['--inspect=0', '--remote-debugging-pipe', '--force-color-profile=srgb', ...drawing, '--disable-features=CalculateNativeWinOcclusion', '/app']);
+    expect(processArguments(['--force-color-profile=display-p3-d65', '--disable-features=Other'], 'win32')).toEqual(['--inspect=0', '--remote-debugging-pipe', ...drawing, '--force-color-profile=display-p3-d65', '--disable-features=Other']);
   });
 
   it('turns Chromium\'s sandbox off on Linux, once', () => {
-    expect(engineArguments([], 'linux')).toContain('--no-sandbox');
-    expect(engineArguments(['--no-sandbox'], 'linux')).not.toContain('--no-sandbox');
-    expect(engineArguments([], 'win32')).not.toContain('--no-sandbox');
+    expect(processArguments([], 'linux')).toContain('--no-sandbox');
+    expect(processArguments(['--no-sandbox'], 'linux').filter((argument) => argument === '--no-sandbox')).toHaveLength(1);
+    expect(processArguments([], 'win32')).not.toContain('--no-sandbox');
+  });
+
+  it('keeps macOS from asking to reopen the windows of an app that quit uncleanly, after the app\'s path and arguments', () => {
+    expect(processArguments(['/app', '--greeting=hi'], 'darwin').slice(-4)).toEqual(['/app', '--greeting=hi', '-ApplePersistenceIgnoreState', 'YES']);
+    expect(processArguments(['/app'], 'linux')).not.toContain('-ApplePersistenceIgnoreState');
   });
 });
 

@@ -161,6 +161,14 @@ describe('launch', () => {
     expect(String(await launch().then(() => undefined, (error: unknown) => error))).toMatch(/license failure/);
   });
 
+  it('quotes no part of a long stderr line, which could cut a secret that holds white space', async () => {
+    const { launch } = appWith(`process.stderr.write('short line\\n' + 'x'.repeat(498) + ' secret value ' + 'y'.repeat(5000) + '\\n'); process.exit(3);`);
+    const message = String(await launch().then(() => undefined, (error: unknown) => error));
+    expect(message).toContain('short line\n(a line of 5512 characters)');
+    expect(message).not.toMatch(/x{2}|secret/);
+    expect(message.length).toBeLessThan(2000);
+  });
+
   it('says how the app ended, with what it wrote to stderr, when it quits before a window', async () => {
     const { directory, launch } = appWith(`console.error('license check failed'); process.exit(3);`);
     const failure = await launch().then(() => undefined, (error: unknown) => error);
@@ -182,6 +190,22 @@ describe('launch', () => {
     const failure = await launch(4000, AbortSignal.timeout(4000), 2000).then(() => undefined, (error: unknown) => error);
     expect(failure).not.toMatchObject({ code: 'CANCELLED' });
     expect(String(failure)).toMatch(/1 window has loaded nothing yet/);
+  });
+
+  it('reports why a launch failed within the operation\'s time, for an app whose main process is stuck', async () => {
+    const { directory, launch } = appWith(`app.whenReady().then(() => { new BrowserWindow({ show: false }); const until = Date.now() + 60_000; while (Date.now() < until); });`);
+    const started = Date.now();
+    const failure = await launch(8000, AbortSignal.timeout(8000)).then(() => undefined, (error: unknown) => error);
+    // Its reasons and its quit fit in what the launch left, so the caller's own timeout never takes the failure's place.
+    expect(Date.now() - started).toBeLessThan(8000);
+    expect(String(failure)).toMatch(/the app opened no window within \d+ms/);
+    expect(await gone(directory)).toBe(true);
+  });
+
+  it('gives the first window nearly all of the launch\'s time, keeping only a moment to say why it failed', async () => {
+    const { windows, launch } = appWith(`app.whenReady().then(() => setTimeout(() => { ${LOADED}; }, 2500));`);
+    await launch(4000);
+    expect(windows.open()).toHaveLength(1);
   });
 
   it('starts no app when the operation spent all its time before the launch', async () => {
