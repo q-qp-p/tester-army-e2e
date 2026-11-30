@@ -96,9 +96,10 @@ readonly physicalInput?: boolean | undefined;
 desktop({ physicalInput: true }); // default: false
 ```
 
-Lets the engine send real pointer and keyboard input when the accessibility
-API cannot perform an action. [Input](#input) lists what each mode sends and
-what it refuses.
+Turns on the real pointer and keyboard. `app.open()` brings the app forward,
+keys and typing go through the real keyboard, and the engine also offers
+`doubleTap`, `hover`, and taps at a point. [Input](#input) lists what each
+mode sends and what it refuses.
 
 #### `settle`
 

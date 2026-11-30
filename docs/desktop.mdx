@@ -125,8 +125,9 @@ test('signs in', async ({ app, screen }) => {
 ```
 
 Roles use the names the web uses: `textbox`, `checkbox`, `combobox`,
-`button`. Find static text with `getByText`, and a field with no label by
-its placeholder: `getByRole('textbox', 'Username')`. `getByTestId` finds the
+`button`. Find static text with `getByText`. macOS names a field with no
+label by its placeholder, so find it with `getByRole('textbox', 'Username')`
+or `getByLabel('Username')`; `getByPlaceholder` isn't supported. `getByTestId` finds the
 control's `AXIdentifier` (`accessibilityIdentifier` in AppKit and SwiftUI).
 See [Roles and names](/reference/desktop#roles-and-names) for how macOS
 elements map to roles.
