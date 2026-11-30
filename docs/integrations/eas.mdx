@@ -138,7 +138,7 @@ The simulator boots with no apps. Choose one way to put yours on it:
 | `device`                | Expo's pick | iOS device name or UDID (`'iPhone 17 Pro'`), or an Android AVD hardware profile (`'pixel_9'`). |
 | `maxIdleTimeMinutes`    | `10`        | Minutes without an agent-device command before Expo stops the session, which also stops the sessions of a run that died. A shorter `maxDurationMinutes` lowers the default to one less. |
 | `maxDurationMinutes`    | account cap | Minutes a session can run after it is ready. Expo caps it at 40, or 115 on a high-priority plan. |
-| `agentDeviceVersion`    | the engine's | The agent-device version of the session's daemon. The default matches the client that `@e2e-dev/mobile` pins. |
+| `agentDeviceVersion`    | the engine's | The agent-device version of the session's daemon. The default is the version `@e2e-dev/mobile` reports for its client. |
 | `tags`                  | `[]`        | Tags on every session, beside the run's own. |
 
 An unknown option, `buildId` with `applicationArchiveUrl`, or a

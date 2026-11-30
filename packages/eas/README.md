@@ -53,7 +53,7 @@ Tests start once every slot has a simulator.
 - `maxDurationMinutes` caps a session's life (40 minutes by default, 115 on
   a high-priority plan), so a run must fit in it.
 - `agentDeviceVersion` is the agent-device Expo starts, by default the one
-  `@e2e-dev/mobile` pins.
+  `@e2e-dev/mobile` reports for its client.
 - `tags` are added to the run's own.
 
 Set the engine's `videoTouches: false` for video: drawing touches into a

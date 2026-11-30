@@ -88,8 +88,8 @@ export interface ExpoSimulatorsOptions {
   readonly maxDurationMinutes?: number | undefined;
   /**
    * The agent-device version Expo starts the session's daemon at. Defaults to
-   * the one `@e2e-dev/mobile` pins, so the remote daemon answers as the
-   * engine's client expects; Expo otherwise starts the latest.
+   * the one `@e2e-dev/mobile` reports for its client, so the remote daemon
+   * answers as the engine's client expects; Expo otherwise starts the latest.
    */
   readonly agentDeviceVersion?: string | undefined;
   /** Tags on every session, beside the run's own; Expo stores them lowercased. */
