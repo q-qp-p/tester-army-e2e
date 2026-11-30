@@ -1,6 +1,6 @@
 ---
 title: "@e2e-dev/core"
-description: launch, hosts, sessões, estado salvo e createAgent, a API de um programa que controla um navegador ou um dispositivo sem o runner de testes.
+description: "Referência da API de @e2e-dev/core, com launch, hosts, sessões, estado salvo e createAgent, para um programa que controla um navegador ou um dispositivo sem o runner de testes."
 ---
 
 `@e2e-dev/core` é a API de um programa que controla um navegador ou um
@@ -177,10 +177,7 @@ lança um `AggregateError` com as falhas.
 | `close` | `Promise<void>` |
 
 `close` encerra a sessão, como `await using` faz. Uma chamada que ainda está
-rodando falha com `CANCELLED`. Uma ação, uma espera ou uma chamada de `app` ou
-do agente se identifica na mensagem:
-`the session closed while app.open "/" was running`. Depois de `close`, toda
-operação falha com `CANCELLED`.
+rodando falha com `CANCELLED`, assim como toda operação depois de `close`.
 
 <Note>
   Aguarde toda chamada. Uma chamada não aguardada é rejeitada sem

@@ -1,6 +1,6 @@
 ---
 title: Variáveis de ambiente
-description: Todas as variáveis que o runner e as engines oficiais leem, e o que cada uma faz.
+description: "Referência de todas as variáveis de ambiente que o runner do e2e e as engines oficiais leem, e o que cada uma faz."
 "og:image": "https://e2e.com/docs/images/og/reference/environment.png?v=67a4d71e70"
 "twitter:image": "https://e2e.com/docs/images/og/reference/environment.png?v=67a4d71e70"
 ---
@@ -71,17 +71,14 @@ variável.
   trocado por `_`, então `power-user` vira `E2E_USER_POWER_USER_USERNAME`.
 - Duas credenciais, ou dois segredos, cujos nomes correspondem a um mesmo
   `<NAME>` resultam em `INVALID_CONFIG` ao carregar a configuração, com a
-  variável definida ou não. Assim, uma rotação nunca substitui duas entradas.
-  A mensagem indica as entradas e as variáveis.
-  Por exemplo, `api-key` e `api_key` leem ambos `E2E_SECRET_API_KEY`;
-  `svc-a` e `svc_a` leem ambos `E2E_USER_SVC_A_USERNAME` e `_PASSWORD`.
+  variável definida ou não. Por exemplo, `api-key` e `api_key` leem ambos
+  `E2E_SECRET_API_KEY`.
 - Uma credencial e um segredo podem ter o mesmo nome, já que os prefixos são
   diferentes.
 - Uma variável para um nome ausente da configuração é ignorada.
 - Uma senha ou um segredo vazio é `INVALID_CONFIG`, assim como uma senha ou um
-  segredo com menos de 6 caracteres (pontos de código). A ocultação reescreve
-  toda ocorrência de um valor, e um valor tão curto levaria texto comum junto.
-  Um nome de usuário vazio é aceito.
+  segredo com menos de 6 caracteres (pontos de código). Um nome de usuário
+  vazio é aceito.
 
 ### Modo de execução
 
@@ -173,7 +170,7 @@ execução termina:
 | Variável | Exemplo | Leitura | Efeito |
 | --- | --- | --- | --- |
 | `GITHUB_ACTIONS` | `GITHUB_ACTIONS=true` | value | Sem ela, o reporter não publica nada e avisa isso |
-| `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`, `GITHUB_EVENT_NAME`, `GITHUB_WORKFLOW`, `GITHUB_JOB` | `GITHUB_REPOSITORY=acme/shop` | value | Sempre definidas pelo runner. A falta de uma delas faz o reporter falhar, e a mensagem indica a variável. O repositório e o id da execução montam o link dos artefatos. O nome do evento aparece na linha “not a pull request”. O workflow e o job entram no marcador pelo qual uma reexecução encontra o próprio comentário |
+| `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`, `GITHUB_EVENT_NAME`, `GITHUB_WORKFLOW`, `GITHUB_JOB` | `GITHUB_REPOSITORY=acme/shop` | value | Sempre definidas pelo runner. A falta de uma delas faz o reporter falhar, e a mensagem indica a variável |
 | `GITHUB_TOKEN`, `GH_TOKEN` | `GITHUB_TOKEN=<token>` | value | Publica o comentário; prevalece a primeira que estiver definida. Sem nenhuma definida, o resumo do job é escrito mesmo assim. O token de `pull_request` de um fork é somente leitura e não consegue publicar; veja [Quando nada é publicado](/github#when-nothing-is-posted) |
 | `GITHUB_EVENT_PATH`, `GITHUB_REF` | `GITHUB_REF=refs/pull/42/merge` | value | O número e o commit head do pull request, do payload do evento, ou o número de `refs/pull/N/merge` |
 | `GITHUB_SHA` | `GITHUB_SHA=<commit>` | value | O commit para o qual os links de código-fonte apontam quando o evento não é sobre um pull request |
@@ -206,8 +203,8 @@ execução termina:
 | `E2B_DOMAIN` | `E2B_DOMAIN=e2b.example.com` | value | O domínio da E2B em que os provedores criam sandboxes. Padrão `e2b.app`. Defina-a para um cluster dedicado da E2B |
 | `E2B_API_URL` | `E2B_API_URL=<url>` | value | A URL da API da E2B que os provedores chamam. Padrão `https://api.<E2B_DOMAIN>` |
 | `E2B_SANDBOX_URL` | `E2B_SANDBOX_URL=<url>` | value | A URL para a qual os provedores enviam comandos e uploads do sandbox. Padrão: o SDK da E2B a monta a partir de `E2B_DOMAIN`. Se o shell que inicia o e2e a define, o ambiente da execução precisa definir o mesmo valor, ou a reserva falha com `INVALID_CONFIG` |
-| `E2E_WEB_BROWSERS_<TARGET>_<digest>` | - | value | `@e2e-dev/web` a escreve em `prepare`; cada worker a lê para encontrar o próprio navegador reservado. Não a defina manualmente |
-| `E2E_AGENT_DEVICE_POOL_<TARGET>_<digest>` | - | value | `@e2e-dev/mobile` a escreve em `prepare`; cada worker a lê para encontrar o próprio dispositivo inicializado. Não a defina manualmente |
+| `E2E_WEB_BROWSERS_<TARGET>_<digest>` | - | value | Definida por `@e2e-dev/web` para os workers da engine. Não a defina manualmente |
+| `E2E_AGENT_DEVICE_POOL_<TARGET>_<digest>` | - | value | Definida por `@e2e-dev/mobile` para os workers da engine. Não a defina manualmente |
 
 #### `EXPO_TOKEN`
 

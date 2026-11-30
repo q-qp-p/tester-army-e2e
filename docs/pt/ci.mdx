@@ -1,7 +1,7 @@
 ---
 title: Integração contínua
 sidebarTitle: Configurar a CI
-description: Rode o e2e no GitHub Actions, em deploys da Vercel, no GitLab CI/CD, no Expo Workflows, no Bitrise, no Codemagic, no Norrix ou em qualquer serviço de CI que rode Node.
+description: "Rode testes do e2e em CI no GitHub Actions, na Vercel, no GitLab CI/CD, no Expo Workflows, no Bitrise, no Codemagic, no Norrix ou em qualquer serviço de CI que rode Node, com relatórios e sharding."
 "og:image": "https://e2e.com/docs/images/og/ci.png?v=01be716140"
 "twitter:image": "https://e2e.com/docs/images/og/ci.png?v=01be716140"
 ---
@@ -196,8 +196,7 @@ Todo código de saída diferente de zero faz o job falhar, inclusive passos do
 agente que falharam. Torne o job do e2e uma verificação obrigatória para
 bloquear merges quando houver falhas; não dependa só da contagem de testes que
 falharam em um arquivo de relatório, já que ela não vê erros no nível da
-execução. Veja os códigos de saída em
-[Depurar uma execução](/debugging#read-the-failure).
+execução. Veja os códigos de saída em [Erros](/reference/errors).
 
 Para manter as verificações de PR rápidas e previsíveis:
 

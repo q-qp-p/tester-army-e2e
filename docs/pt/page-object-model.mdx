@@ -1,6 +1,6 @@
 ---
 title: Page objects
-description: Reúna os localizadores e as ações de uma tela em uma classe e entregue-a aos testes como uma fixture.
+description: "Use o page object model no e2e, reunindo os localizadores e as ações de uma tela em uma classe e entregando-a aos testes como uma fixture, com objetivos do agente onde couberem."
 "og:image": "https://e2e.com/docs/images/og/page-objects.png?v=c53bbc6604"
 "twitter:image": "https://e2e.com/docs/images/og/page-objects.png?v=c53bbc6604"
 ---
@@ -105,7 +105,13 @@ precisar de um modelo configurado, inclusive os determinísticos.
 Muitos métodos de page object existem só para clicar ao longo de um fluxo.
 Um único [objetivo de `agent.act`](/core-concepts#goals) pode substituir
 esses métodos. Mantenha métodos para os passos que todo teste repete e que
-precisam ser exatos.
+precisam ser exatos. Mantenha as verificações de resultado visíveis no teste,
+não dentro de um método.
+
+Escreva direto no teste uma instrução curta que só esse teste usa, ou dê nome
+a uma instrução longa com uma `const` local. Exporte de um módulo TypeScript
+uma instrução que vários testes repetem e passe os dados de teste por
+`params`.
 
 Para começar os testes com o login feito, não chame `signIn` em cada um. Em
 vez disso, salve uma sessão uma única vez. Veja

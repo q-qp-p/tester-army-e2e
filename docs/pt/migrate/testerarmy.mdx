@@ -1,6 +1,6 @@
 ---
 title: Migrar do TesterArmy
-description: Transforme os testes salvos do TesterArmy em testes do e2e que rodam no seu repositório e na sua CI.
+description: "Migre do TesterArmy para o e2e transformando os testes salvos em testes do e2e que rodam no seu próprio repositório e na sua CI, com um mapa de cada passo."
 ---
 
 import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
@@ -33,7 +33,7 @@ servidor MCP do TesterArmy e escreve os testes do e2e.
 
 </SetupPrompt>
 
-Para uma migração que se estende por várias sessões, a [skill `migrate-to-e2e`](/coding-agents#migrate-an-existing-suite) registra o que foi movido em um arquivo de progresso e mantém os testes do TesterArmy até você aposentar cada um.
+Para uma migração que se estende por várias sessões, a [skill `migrate-to-e2e`](/migrate#let-an-agent-migrate-the-suite) registra o que foi movido em um arquivo de progresso e mantém os testes do TesterArmy até você aposentar cada um.
 
 ## Conecte o servidor MCP do TesterArmy
 

@@ -1,7 +1,7 @@
 ---
 title: Migrar para o e2e
 sidebarTitle: Visão geral
-description: Mova uma suíte de Playwright, Cypress, Selenium, Appium, Detox, Maestro ou TesterArmy para o e2e, um teste por vez.
+description: "Migre uma suíte de testes de Playwright, Cypress, Selenium, Appium, Detox, Maestro ou TesterArmy para o e2e, um teste por vez, manualmente ou com um agente de código."
 ---
 
 Um guia de migração mapeia a configuração, a API e os comandos de um runner de
@@ -59,10 +59,35 @@ Cada guia segue os mesmos passos:
 ## Deixe um agente migrar a suíte
 
 Para mover um teste com um agente de código, copie o prompt do agente no topo
-do guia do seu runner. Para uma migração ao longo de várias sessões, use a
-[skill `migrate-to-e2e`](/coding-agents#migrate-an-existing-suite). Ela
-registra o progresso em um arquivo `MIGRATION.md` e mantém a suíte antiga
-rodando.
+do guia do seu runner. Para uma migração ao longo de várias sessões, instale a
+skill `migrate-to-e2e`, que o [plugin do e2e](/coding-agents#install-the-skill)
+também inclui:
+
+<CodeGroup>
+```bash npm
+npx skills add e2e-inc/e2e --skill migrate-to-e2e
+```
+
+```bash pnpm
+pnpm dlx skills add e2e-inc/e2e --skill migrate-to-e2e
+```
+
+```bash bun
+bunx skills add e2e-inc/e2e --skill migrate-to-e2e
+```
+</CodeGroup>
+
+Depois, peça ao agente `/migrate-to-e2e`. Ele move a suíte uma fatia por
+sessão, e a suíte antiga continua rodando ao lado dos novos testes, então você
+pode parar depois de qualquer sessão.
+
+- Ele lê primeiro o guia de migração do seu runner, depois porta a fatia que
+  você escolher e roda cada teste portado três vezes em cada alvo.
+- Um arquivo `MIGRATION.md` registra o progresso para a próxima sessão.
+- Ele pergunta antes e, só quando você concorda, planta um bug temporário no
+  app, como um total errado na finalização de compra, e verifica se as duas
+  suítes falham com esse bug.
+- Ele só apaga um teste antigo quando você confirma.
 
 ## Migre de um runner sem guia
 

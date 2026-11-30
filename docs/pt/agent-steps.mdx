@@ -1,6 +1,6 @@
 ---
 title: Como funcionam os passos do agente
-description: O que o modelo vê, o que ele pode fazer, como um passo termina e quanto ele custa.
+description: "Entenda como um passo do agente roda no e2e, do que o modelo de IA vê e de quais ações ele pode realizar até como um passo termina e quanto ele custa em chamadas ao modelo."
 "og:image": "https://e2e.com/docs/images/og/agent-steps.png?v=321767dc3b"
 "twitter:image": "https://e2e.com/docs/images/og/agent-steps.png?v=321767dc3b"
 ---
@@ -142,6 +142,49 @@ Use `expect` para verificações exatas, e dê a cada `act` os passos rumo a um
 único [objetivo](/core-concepts#goals). Quando o provedor faz cache dos
 prompts, `--debug` mostra, por passo, a parcela dos tokens de entrada que
 veio do cache.
+
+## Divida um fluxo longo em objetivos
+
+Comece com uma chamada a `agent.act` para o comportamento em teste. Divida a
+chamada no ponto de uma transição significativa quando o próximo passo
+precisar de um estado conhecido (como a página de pagamento de uma
+finalização de compra longa), quando um fluxo longo arriscar estourar os
+orçamentos `maxSteps` ou `maxModelCalls`, ou quando uma falha no meio
+precisar de uma fronteira de passo própria. Explique por que a divisão é
+necessária e espere pelo estado de tela intermediário antes de continuar.
+Cada chamada tem seus próprios [orçamentos](/reference/agent#budgets) e pode
+ser reproduzida a partir da sua própria gravação.
+
+```ts title="Complete one checkout across two screens"
+import { expect, test } from 'e2e';
+
+test('places an order with a saved card', async ({ app, agent, screen }) => {
+  await app.open('/checkout');
+
+  // The saved card can load after the Payment heading appears.
+  await agent.act('Fill the Shipping address with {address}, then choose Continue to payment.', {
+    params: { address: '12 Market Street' },
+  });
+  await screen.getByRole('radio', 'Test card').waitFor();
+  await agent.act('Select the saved Test card and choose Place order.');
+
+  await expect(screen.getByText('Order confirmed')).toBeVisible();
+});
+```
+
+- **Espere depois da preparação e faça as asserções no fim.** Quando a
+  preparação usa `agent.act`, termine a preparação com uma espera pelo estado
+  inicial e verifique o resultado final no bloco de asserções. Uma verificação
+  posterior que passe, como uma asserção de localizador ou
+  `locator.waitFor()`, confirma os objetivos anteriores para o
+  [cache de replay](/cache#when-a-recording-is-written). Um `expect` sobre um
+  valor simples e `expect.poll` não confirmam.
+- **Siga o texto da UI.** Use os nomes de campos e botões mostrados na tela e
+  indique a ordem quando ela importar, como preencher os dados de envio,
+  escolher uma opção de entrega e depois fazer o pedido.
+- **Quando um objetivo falhar, torne a instrução mais precisa.** Termos que
+  todos os objetivos compartilham vão, em vez disso, para o
+  [`context`](/agents) do agente.
 
 ## Próximos passos
 

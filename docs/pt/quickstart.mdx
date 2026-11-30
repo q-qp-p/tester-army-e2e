@@ -1,6 +1,6 @@
 ---
 title: Início rápido
-description: Configure o e2e com um prompt para seu agente de código, ou passo a passo.
+description: "Instale o e2e e rode seu primeiro teste end-to-end em minutos, com um prompt para um agente de código como o Claude Code ou o Cursor, ou passo a passo com npx e2e init."
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -268,22 +268,17 @@ primeiro. Passe `--headed` para assistir à execução de um teste web, ou
 ### Configure o projeto
 
 O `e2e.config.ts` contém as configurações do seu projeto. A maioria dos
-projetos ajusta algumas destas depois do `init`:
+projetos muda estas configurações depois do `init`:
 
-| Para | Defina | Veja |
-| --- | --- | --- |
-| apontar para seu app | `app.url`, ou `app.bundleId` no mobile | [O app em teste](/reference/config#the-app-under-test) |
-| iniciar o app junto com a execução | `app.command` | [Iniciar seu app](/web#starting-your-app) |
-| usar um modelo | `agents.default.model` | [Modelos](/models) |
-| testar vários navegadores ou dispositivos | uma entrada em `targets` para cada um, com um `name` | [targets](/reference/config#targets) |
-| dar mais tempo aos testes | `timeout`, `actionTimeout`, `assertionTimeout` | [timeout](/reference/config#timeout) |
-| tentar novamente testes que falharam | `retries`, `1` na CI | [retries](/reference/config#retries) |
-| rodar testes em paralelo | `workers`, `1` na CI | [workers](/reference/config#workers) |
-| escolher os arquivos de teste | `tests` | [tests](/reference/config#tests) |
-| manter traces e vídeos | `trace`, `video` | [Gravação](/reference/config#recording) |
-| gerar um relatório JUnit | `reporters: ['list', 'junit']` | [reporters](/reference/config#reporters) |
-| fazer login e passar chaves de API | `credentials`, `secrets` | [Autenticação](/authentication) |
-| escrever o cache de replay na CI | `cache: 'read-write'` | [Cache](/cache) |
+| Para | Defina |
+| --- | --- |
+| apontar para seu app | [`app.url`](/reference/config#the-app-under-test), ou `app.bundleId` no mobile |
+| iniciar o app junto com a execução | [`app.command`](/web#starting-your-app) |
+| usar um modelo | [`agents.default.model`](/models) |
+| testar vários navegadores ou dispositivos | uma entrada em [`targets`](/reference/config#targets) para cada um |
+
+A [referência da configuração](/reference/config) lista todas as chaves, como
+tempos limite, novas tentativas, workers, gravação e reporters.
 
 <Accordion title="Exemplo de configuração com opções comuns">
 ```ts title="e2e.config.ts"
