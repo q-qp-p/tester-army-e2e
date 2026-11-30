@@ -31,6 +31,7 @@ const EXAMPLES: Record<string, string> = {
   'docs/examples/core/prices.ts': 'docs/core.mdx',
   'docs/examples/core/checkout.ts': 'docs/core.mdx',
   'docs/examples/core/chat.e2e.ts': 'docs/core.mdx',
+  'docs/examples/core/desktop.ts': 'docs/core.mdx',
   'docs/examples/runner/explore.ts': 'docs/reference/runner.mdx',
   'docs/examples/limrun/e2e.config.ts': 'docs/integrations/limrun.mdx',
   'docs/examples/limrun/greeting.e2e.ts': 'docs/integrations/limrun.mdx',

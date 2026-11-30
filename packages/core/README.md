@@ -1,9 +1,9 @@
 # @e2e-dev/core
 
-Drive a browser or an iOS or Android app from code. `@e2e-dev/core` is the
-engines, `screen`, and agent of [e2e](https://github.com/e2e-inc/e2e) without
-the test runner: no config file, no report, no `expect`. The test runner,
-`e2e`, is built on it.
+Drive a browser, an iOS or Android app, or a Mac app from code.
+`@e2e-dev/core` is the engines, `screen`, and agent of
+[e2e](https://github.com/e2e-inc/e2e) without the test runner: no config
+file, no report, no `expect`. The test runner, `e2e`, is built on it.
 
 ## When to use it
 
