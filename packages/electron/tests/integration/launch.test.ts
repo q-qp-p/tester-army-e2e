@@ -566,11 +566,11 @@ describe('video', () => {
     return frames;
   }
 
-  async function twoWindows(): Promise<{ readonly windows: Windows; readonly directory: string; readonly ffmpeg: string }> {
-    const { windows, launch, directory } = appWith(TWO_WINDOWS);
+  async function twoWindows(): Promise<{ readonly app: AppProcess; readonly windows: Windows; readonly directory: string; readonly ffmpeg: string }> {
+    const { app, windows, launch, directory } = appWith(TWO_WINDOWS);
     await launch();
     await expect.poll(() => windows.open().length).toBe(2);
-    return { windows, directory, ffmpeg: await ensureFfmpeg(process.env, new AbortController().signal) };
+    return { app, windows, directory, ffmpeg: await ensureFfmpeg(process.env, new AbortController().signal) };
   }
 
   it('records the shown window, and the next one shown, into one file', async () => {
@@ -608,6 +608,64 @@ describe('video', () => {
     const frames = frameColours(ffmpeg, path.join(directory, 'video', 'hidden.webm'));
     expect(frames.some(([red, , blue]) => red > 180 && blue < 80)).toBe(true);
     expect(frames.some(([red, , blue]) => red < 80 && blue > 180)).toBe(true);
+  });
+
+  it.skipIf(process.platform === 'win32')('fails, and keeps no file, when the encoder fails before it writes any video', async () => {
+    const { windows, directory } = await twoWindows();
+    // An encoder that opens its output, as ffmpeg does before it reads a frame, and then fails.
+    const failing = path.join(directory, 'failing-ffmpeg.sh');
+    writeFileSync(failing, '#!/bin/sh\nfor output; do :; done\n: > "$output"\ncat > /dev/null\nexit 23\n', { mode: 0o755 });
+    const recorder = new Recorder(failing, directory, 'video/failed.webm', () => true);
+    recorder.follow(windows.open()[0]!.page);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await recorder.stop().then(() => undefined, (error: unknown) => error)).toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('exited with 23') as string });
+    expect(existsSync(path.join(directory, 'video', 'failed.webm'))).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('ends, in its close time, a recording whose encoder stopped reading', async () => {
+    // Noise, redrawn every frame: each JPEG is large, so the encoder's input pipe fills in a moment.
+    const { windows, launch, directory } = appWith(`const noise = '<body style="margin:0"><canvas width="600" height="400"></canvas><script>const c = document.querySelector("canvas").getContext("2d"); const image = c.createImageData(600, 400); setInterval(() => { for (let i = 0; i < image.data.length; i += 1) image.data[i] = Math.random() * 256; c.putImageData(image, 0, 0); }, 30)</script>';
+      app.whenReady().then(() => new BrowserWindow({ show: ${SHOWN}, width: 600, height: 400 }).loadURL('data:text/html,' + encodeURIComponent(noise)));`);
+    await launch();
+    // An encoder that never reads a frame: its input pipe fills, and a write waits on it for good.
+    const stuck = path.join(directory, 'stuck-ffmpeg.sh');
+    writeFileSync(stuck, '#!/bin/sh\nexec sleep 60\n', { mode: 0o755 });
+    const recorder = new Recorder(stuck, directory, 'video/stuck.webm', () => true);
+    recorder.follow(windows.require().page);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const started = Date.now();
+    await expect(recorder.stop()).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    expect(Date.now() - started).toBeLessThan(14_000);
+  });
+
+  it('ends a recording whose window never answers the start of its screencast', async () => {
+    const { windows, directory, ffmpeg } = await twoWindows();
+    const busy = windows.open()[0]!.page;
+    // A page that never yields: the window answers no DevTools call its renderer handles.
+    void busy.session.send('Runtime.evaluate', { expression: 'while (true) {}' }).catch(() => undefined);
+    const recorder = new Recorder(ffmpeg, directory, 'video/busy.webm', () => true);
+    recorder.follow(busy);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const started = Date.now();
+    expect(await recorder.stop()).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(existsSync(path.join(directory, 'video', 'busy.webm'))).toBe(false);
+  });
+
+  it('ends a recording, in its close time, while the app\'s main process answers nothing', async () => {
+    const { app, windows, directory, ffmpeg } = await twoWindows();
+    const recorder = new Recorder(ffmpeg, directory, 'video/blocked.webm', () => true);
+    recorder.follow(windows.open()[0]!.page);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    // The main process runs the browser's DevTools handlers: while it is busy, no window answers the end of its screencast.
+    void app.evaluate(() => {
+      const end = Date.now() + 15_000;
+      while (Date.now() < end);
+    }, undefined).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const started = Date.now();
+    expect(await recorder.stop()).toEqual([{ path: 'video/blocked.webm', startedAt: expect.any(String) as string }]);
+    expect(Date.now() - started).toBeLessThan(8000);
   });
 
   it('keeps no frame of a window it may not show, and writes no file for a recording with none', async () => {

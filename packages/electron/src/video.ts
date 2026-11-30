@@ -6,7 +6,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { EngineError, type VideoFile } from '@e2e-dev/core/engine';
 import { answerWithin } from './budget.ts';
@@ -23,6 +23,10 @@ const CLOSE_TIMEOUT_MS = 10_000;
 const STDERR_TAIL = 2_000;
 /** How long a window gets to hand over its last screen when the recording stops. */
 const LAST_SCREEN_MS = 2_000;
+/** How long the end of a recording waits for a window switch, which a window that does not answer can hold up. */
+const SWITCH_WAIT_MS = 2_000;
+/** How long a window gets to answer the end of its screencast: a busy main process answers no DevTools call. */
+const STOP_SCREENCAST_MS = 2_000;
 
 interface Size {
   readonly width: number;
@@ -66,11 +70,15 @@ export class Recorder {
   private async switchTo(page: PageTarget | undefined): Promise<void> {
     if (this.stopped || this.source?.page === page) return;
     await this.source?.stop();
+    // The recording ended while the window before was stopped: the window shown next gets no screencast.
+    if (this.stopped) return;
     this.source = undefined;
     if (page === undefined || page.isClosed()) return;
     const { session } = page;
     if (this.encoder === undefined) {
       const { cssVisualViewport } = await session.send('Page.getLayoutMetrics');
+      // The recording ended while the window was asked: it gets no encoder.
+      if (this.stopped) return;
       // Even sides: the encoder's pixel format halves them.
       const size = { width: Math.max(2, Math.floor(cssVisualViewport.clientWidth / 2) * 2), height: Math.max(2, Math.floor(cssVisualViewport.clientHeight / 2) * 2) };
       mkdirSync(path.dirname(this.absolute), { recursive: true });
@@ -89,9 +97,10 @@ export class Recorder {
       stop: async () => {
         off();
         page.recording = false;
-        await session.send('Page.stopScreencast').catch(() => undefined);
+        await answerWithin(session.send('Page.stopScreencast'), STOP_SCREENCAST_MS);
       },
     };
+    const source = this.source;
     try {
       await session.send('Page.startScreencast', { format: 'jpeg', quality: JPEG_QUALITY, maxWidth: encoder.size.width, maxHeight: encoder.size.height });
     } catch {
@@ -99,6 +108,11 @@ export class Recorder {
       off();
       page.recording = false;
       this.source = undefined;
+      return;
+    }
+    // The recording ended while the screencast started: it sends no frame to an encoder that closed.
+    if (this.stopped && this.source !== source) {
+      await source.stop();
       return;
     }
     // A window shown again repaints nothing: the video would hold the window before it.
@@ -110,22 +124,49 @@ export class Recorder {
    * ever shown.
    */
   async stop(): Promise<readonly VideoFile[]> {
-    await this.switching;
-    this.stopped = true;
-    const { source, encoder, startedAt } = this;
-    if (encoder === undefined || startedAt === undefined) return [];
-    try {
-      await this.snap();
-      await source?.stop();
-    } finally {
-      this.source = undefined;
-      await encoder.close().catch((cause: unknown) => {
-        if (!existsSync(this.absolute)) {
+    return await this.withinCloseTime(async () => {
+      await this.settleSwitching();
+      const { source, encoder, startedAt } = this;
+      if (encoder === undefined || startedAt === undefined) return [];
+      try {
+        await this.snap();
+        await source?.stop();
+      } finally {
+        this.source = undefined;
+        await encoder.close().catch((cause: unknown) => {
+          // What ffmpeg wrote before it failed still plays; an empty file is no video.
+          if ((statSync(this.absolute, { throwIfNoEntry: false })?.size ?? 0) > 0) return;
+          rmSync(this.absolute, { force: true });
           throw new EngineError('ENGINE_FAILURE', `the video ${this.relative} could not be finalized: ${cause instanceof Error ? cause.message : String(cause)}`, { retryable: false, cause });
-        }
-      });
+        });
+      }
+      return existsSync(this.absolute) ? [{ path: this.relative, startedAt }] : [];
+    });
+  }
+
+  /**
+   * Waits for the window switch in progress, for at most `SWITCH_WAIT_MS`: a
+   * window that does not answer the switch's DevTools calls holds it up for
+   * good. A switch that answers later backs out (`stopped`).
+   */
+  private async settleSwitching(): Promise<void> {
+    await answerWithin(this.switching, SWITCH_WAIT_MS);
+    this.stopped = true;
+  }
+
+  /**
+   * Runs the end of a recording with the encoder killed once it has had
+   * `CLOSE_TIMEOUT_MS`: an ffmpeg that stops reading holds a frame's write,
+   * and the window switch and the last snapshot that wait on it, before its
+   * own close would start a timer.
+   */
+  private async withinCloseTime<T>(end: () => Promise<T>): Promise<T> {
+    const stuck = setTimeout(() => this.encoder?.kill(), CLOSE_TIMEOUT_MS);
+    try {
+      return await end();
+    } finally {
+      clearTimeout(stuck);
     }
-    return existsSync(this.absolute) ? [{ path: this.relative, startedAt }] : [];
   }
 
   /**
@@ -136,17 +177,21 @@ export class Recorder {
   async snap(): Promise<void> {
     const { source, encoder } = this;
     if (source === undefined || encoder === undefined || source.page.isClosed() || !this.allowed(source.page)) return;
+    const { generation } = source.page;
     const screen = await answerWithin(source.page.session.send('Page.captureScreenshot', { format: 'jpeg', quality: JPEG_QUALITY }), LAST_SCREEN_MS);
-    if (screen !== undefined) await encoder.frame(Buffer.from(screen.data, 'base64'));
+    // A window that loaded another document while it was captured may show what no frame may: the capture is dropped.
+    if (screen === undefined || source.page.generation !== generation || !this.allowed(source.page)) return;
+    await encoder.frame(Buffer.from(screen.data, 'base64'));
   }
 
   /** Ends a recording nobody collects: the file it wrote is removed. */
   async abandon(): Promise<void> {
-    await this.switching;
-    this.stopped = true;
-    await this.source?.stop();
-    this.source = undefined;
-    await this.encoder?.abort();
+    await this.withinCloseTime(async () => {
+      await this.settleSwitching();
+      await this.source?.stop();
+      this.source = undefined;
+      await this.encoder?.abort();
+    });
   }
 }
 
@@ -225,6 +270,13 @@ class FrameEncoder {
     const { code, signal } = await this.exited.finally(() => clearTimeout(timer));
     if (this.failure !== undefined) throw new Error(`ffmpeg failed: ${this.failure.message}`);
     if (code !== 0) throw new Error(`ffmpeg ${signal === null ? `exited with ${String(code)}` : `was killed (${signal})`}${this.stderr === '' ? '' : `: ${this.stderr.trim()}`}`);
+  }
+
+  /** Kills the encoder: the frames it holds are dropped, and a write waiting on it returns. */
+  kill(): void {
+    this.process.kill('SIGKILL');
+    // Its input closes on this side too, so a write waiting for room in it returns whatever still holds the pipe.
+    this.process.stdin?.destroy();
   }
 
   /** Kills the encoder and removes what it wrote. */
