@@ -54,12 +54,11 @@ pub(super) fn type_text(entry: &Entry, text: &str, physical: bool, deadline: Ins
     // Set once a key showed no change in its whole wait: a field that drops or caps characters would spend the wait on
     // every key after it, so the rest get the short one.
     let quiet = std::cell::Cell::new(false);
-    let still = || -> Outcome<()> {
-        // A key posted to the app is in its queue, not yet handled: wait until the element it went to shows it, or focus
-        // moved, so a window the key opened (a handler on the text, a Return) holds the keyboard by the time the check
-        // below reads it.
-        let last = sent_to.borrow().clone();
-        if let Some((target, before)) = &last {
+    // A key posted to the app is in its queue, not yet handled: wait until the element it went to shows it, or focus
+    // moved, so a window the key opened (a handler on the text, a Return) holds the keyboard by the time the next check
+    // reads it, and the text has landed by the time typing answers.
+    let taken_last = |last: &Option<(Option<Element>, Option<f64>)>| {
+        if let Some((target, before)) = last {
             let settle = deadline.min(Instant::now() + if quiet.get() { KEY_SETTLE_UNREAD } else { KEY_SETTLE });
             match (target, *before) {
                 (Some(target), Some(count)) => {
@@ -78,6 +77,10 @@ pub(super) fn type_text(entry: &Entry, text: &str, physical: bool, deadline: Ins
                 _ => sleep(KEY_SETTLE_UNREAD.min(settle.saturating_duration_since(Instant::now()))),
             }
         }
+    };
+    let still = || -> Outcome<()> {
+        let last = sent_to.borrow().clone();
+        taken_last(&last);
         // The element the key will reach, read before the checks below, so nothing reads the app between them and the
         // key: focus that moves while they run is caught by them, not followed. The first key goes only to the field.
         // Past the first key, an unanswered read only shortens the wait for the next key's effect.
@@ -115,7 +118,7 @@ pub(super) fn type_text(entry: &Entry, text: &str, physical: bool, deadline: Ins
         }
     };
     CURRENT.with(|current| match current.borrow().as_ref() {
-        Some((run, _)) => input::type_text(text, route, run, deadline, &still),
+        Some((run, _)) => input::type_text(text, route, run, deadline, &still, &|| taken_last(&sent_to.borrow().clone())),
         None => Err(Failure::refused(codes::INTERNAL, "type ran outside an action")),
     })
 }

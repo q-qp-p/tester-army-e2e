@@ -93,9 +93,9 @@ export function toCombo(key: string): string {
   if (name === undefined) {
     throw new EngineError('UNSUPPORTED_CAPABILITY', `the desktop engine cannot press "${key}" on macOS`, { retryable: false });
   }
+  // A capital letter under Command, Control, or Option is its key alone, as on the web: `ControlOrMeta+A` is Select All.
+  // The driver adds Shift only for a capital with no such modifier.
   const modifiers = parsed.modifiers.map(modifierName);
-  // A capital letter with other modifiers is matched by its key alone, so Shift says it.
-  if (parsed.key.kind === 'char' && /^[A-Z]$/.test(parsed.key.char) && modifiers.length > 0 && !modifiers.includes('shift')) modifiers.push('shift');
   const pressed = name.toLowerCase();
   if (REFUSED_SHORTCUTS.some((shortcut) => shortcut.key === pressed && shortcut.modifiers.every((modifier) => modifiers.includes(modifier)))) {
     throw new EngineError('UNSUPPORTED_CAPABILITY', `the desktop engine refuses to press "${key}", a shortcut that quits, logs out, force-quits, or locks the session; end the app with desktop.closeApp()`, { retryable: false });

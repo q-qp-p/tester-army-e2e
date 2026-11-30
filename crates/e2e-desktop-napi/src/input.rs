@@ -206,7 +206,14 @@ pub struct Combo {
     flags: CGEventFlags,
 }
 
-/// Parses `cmd+shift+a`: modifiers, then one key. A lone capital letter adds Shift.
+/// Whether a combo's key adds Shift: a capital letter does, so it types a capital, but not under Command, Control, or
+/// Option, where it is its key alone, as on the web: `cmd+A` is Command-A.
+fn adds_shift(character: char, flags: CGEventFlags) -> bool {
+    character.is_ascii_uppercase()
+        && !flags.intersects(CGEventFlags::CGEventFlagCommand | CGEventFlags::CGEventFlagControl | CGEventFlags::CGEventFlagAlternate)
+}
+
+/// Parses `cmd+shift+a`: modifiers, then one key (`adds_shift` says when a capital letter adds Shift).
 pub fn parse_combo(combo: &str) -> Outcome<Combo> {
     let parts: Vec<&str> = combo.split('+').collect();
     let Some((last, modifiers)) = parts.split_last() else {
@@ -225,7 +232,7 @@ pub fn parse_combo(combo: &str) -> Outcome<Combo> {
     let mut characters = last.chars();
     let key = match (characters.next(), characters.next()) {
         (Some(character), None) => {
-            if character.is_ascii_uppercase() {
+            if adds_shift(character, flags) {
                 flags |= CGEventFlags::CGEventFlagShift;
             }
             let lower = character.to_ascii_lowercase();
@@ -327,8 +334,9 @@ fn pieces(text: &str) -> Vec<Piece> {
 /// Before each event it checks `run` and `deadline`: a cancelled run, or one out of time, sends nothing more, so keys never
 /// keep going after the caller gave up, when another app may have taken the keyboard.
 /// `still` is asked before each key too: a Return can open another window or app, and the keys after it must not follow
-/// the keyboard there.
-pub fn type_text(text: &str, route: Route, run: &TypingRun, deadline: std::time::Instant, still: &dyn Fn() -> Outcome<()>) -> Outcome<()> {
+/// the keyboard there. `finished` runs once after the last key, so the caller can wait for the app to take it: a key posted
+/// to the app is only in its queue, and a read right after typing would miss it.
+pub fn type_text(text: &str, route: Route, run: &TypingRun, deadline: std::time::Instant, still: &dyn Fn() -> Outcome<()>, finished: &dyn Fn()) -> Outcome<()> {
     let source = source()?;
     // The key that types each character on this Mac's layout, and Shift when it takes Shift, so a control that reads the
     // key code sees the key a person would press; a character no key types keeps code 0, and its text says what it is.
@@ -371,6 +379,7 @@ pub fn type_text(text: &str, route: Route, run: &TypingRun, deadline: std::time:
         }
         sleep(Duration::from_millis(1));
     }
+    finished();
     Ok(())
 }
 
@@ -494,6 +503,12 @@ mod tests {
             assert_eq!(parsed.key.character, typed, "{combo}");
         }
         assert!(parse_combo("shift+a").unwrap().flags.contains(CGEventFlags::CGEventFlagShift));
+        // A lone capital types a capital; under Command, Control, or Option it is its key alone, as on the web.
+        assert!(parse_combo("A").unwrap().flags.contains(CGEventFlags::CGEventFlagShift));
+        assert!(!super::adds_shift('A', CGEventFlags::CGEventFlagCommand));
+        assert!(!super::adds_shift('A', CGEventFlags::CGEventFlagControl));
+        assert!(!super::adds_shift('A', CGEventFlags::CGEventFlagAlternate));
+        assert!(!super::adds_shift('a', CGEventFlags::CGEventFlagNull));
     }
 
     #[test]
@@ -511,11 +526,24 @@ mod tests {
         let later = std::time::Instant::now() + std::time::Duration::from_secs(60);
         // A pid no process has: nothing below may reach it.
         let route = super::Route::Process(-1);
-        let lost = super::type_text("ab", route, &TypingRun::start(None), later, &|| Err(Failure::refused(codes::ACTION_FAILED, "lost the keyboard")));
+        let finished = std::cell::Cell::new(0);
+        let count = || finished.set(finished.get() + 1);
+        let lost = super::type_text("ab", route, &TypingRun::start(None), later, &|| Err(Failure::refused(codes::ACTION_FAILED, "lost the keyboard")), &count);
         assert_eq!(lost.expect_err("stopped").delivery, Delivery::NotDelivered);
         cancel_input(1_000_041);
-        let cancelled = super::type_text("ab", route, &TypingRun::start(Some(1_000_041)), later, &|| Ok(()));
+        let cancelled = super::type_text("ab", route, &TypingRun::start(Some(1_000_041)), later, &|| Ok(()), &count);
         assert_eq!(cancelled.expect_err("cancelled").delivery, Delivery::NotDelivered);
+        // Typing that stopped waits for no last key.
+        assert_eq!(finished.get(), 0);
+    }
+
+    #[test]
+    fn calls_finished_once_for_empty_text() {
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let finished = std::cell::Cell::new(0);
+        // No text sends no key, and still answers once the wait for the last one ran.
+        super::type_text("", super::Route::Process(-1), &TypingRun::start(None), later, &|| Ok(()), &|| finished.set(finished.get() + 1)).expect("typed");
+        assert_eq!(finished.get(), 1);
     }
 
     #[test]

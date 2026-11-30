@@ -21,9 +21,11 @@ describe('toCombo', () => {
     expect(toCombo('Control+c')).toBe('ctrl+c');
   });
 
-  it('keeps a capital letter capital, with Shift beside other modifiers', () => {
+  it('keeps a lone capital letter capital, and reads one under a modifier as its key, as the web does', () => {
     expect(toCombo('A')).toBe('A');
-    expect(toCombo('Control+A')).toBe('ctrl+shift+A');
+    expect(toCombo('Shift+A')).toBe('shift+A');
+    expect(toCombo('Control+A')).toBe('ctrl+A');
+    expect(toCombo('ControlOrMeta+A')).toBe('cmd+A');
   });
 
   it('refuses what the driver cannot press', () => {
