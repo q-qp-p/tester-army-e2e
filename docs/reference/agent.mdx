@@ -577,7 +577,8 @@ export type ActionName =
   | 'tap' | 'doubleTap' | 'longPress' | 'secondaryTap' | 'hover' | 'scrollTo'
   | 'type' | 'typeSecret' | 'press' | 'select' | 'check' | 'upload' | 'drag'
   | 'scroll' | 'scrollUntil' | 'navigate' | 'back' | 'resize' | 'typeText'
-  | 'pressKey' | 'dismissKeyboard' | 'tapAt' | 'hoverAt' | 'dragAt';
+  | 'pressKey' | 'dismissKeyboard' | 'tapAt' | 'hoverAt' | 'dragAt'
+  | 'switchTab' | 'closeTab';
 
 export interface ActionDetails {
   readonly tapAt: { readonly point: Point };
