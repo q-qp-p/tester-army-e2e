@@ -42,6 +42,6 @@ For your own app, see the [Electron guide](https://e2e.com/docs/electron).
 Electron support is experimental: read the release notes before you upgrade
 `@e2e-dev/electron`.
 
-Last checked on 2026-11-30 with e2e and @e2e-dev/electron built from main
-(before the e2e 0.26.0 and @e2e-dev/electron 0.0.1 releases), Electron 45.5,
-and Node 24 on macOS 26. The locator tests and the agent tests passed.
+Last checked on 2026-11-30 with e2e 0.26.0, @e2e-dev/electron 0.1.0,
+Electron 45.5, and Node 24 on macOS 27. The locator tests and the agent tests
+passed.
