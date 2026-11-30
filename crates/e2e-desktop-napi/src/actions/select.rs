@@ -275,9 +275,15 @@ pub(super) fn select(entry: &Entry, label: &str, deadline: Instant) -> Outcome<(
         ));
     }
     if roles::collection(role) {
-        let rows = match all(element, "AXRows", "read the list's rows")? {
-            rows if rows.is_empty() => all(element, "AXChildren", "read the list's rows")?,
-            rows => rows,
+        // A tab view's children hold the active tab's content beside its tabs: only a tab is an option of it, or a radio
+        // button inside the content could be pressed by its label, and a text there could make a tab look ambiguous.
+        let rows = if ax_role == "AXTabGroup" {
+            tabs_of(element)?
+        } else {
+            match all(element, "AXRows", "read the list's rows")? {
+                rows if rows.is_empty() => all(element, "AXChildren", "read the list's rows")?,
+                rows => rows,
+            }
         };
         // A row the app did not answer in time may be the option asked for: that is no proof it is missing.
         // Two rows that show the label leave the choice open: neither is selected, as no handler of the wrong one may run.
@@ -313,6 +319,22 @@ pub(super) fn select(entry: &Entry, label: &str, deadline: Instant) -> Outcome<(
         return Err(Failure::refused(codes::ACTION_NOT_SUPPORTED, "the list takes no selection through accessibility"));
     }
     Err(Failure::refused(codes::ACTION_NOT_SUPPORTED, format!("a {role} has no options to select")))
+}
+
+/// The tabs of a tab view: its `AXTabs`, else those of its children that read as tabs. A plain radio button among the
+/// children is the page's, not a tab: AppKit's tab buttons carry the `AXTabButton` subrole, which reads as `tab`.
+fn tabs_of(group: &Element) -> Outcome<Vec<Element>> {
+    let tabs = all(group, "AXTabs", "read the tabs")?;
+    if !tabs.is_empty() {
+        return Ok(tabs);
+    }
+    let mut found = Vec::new();
+    for child in all(group, "AXChildren", "read the tabs")? {
+        if role_of(&child, "read the tabs")?.1 == "tab" {
+            found.push(child);
+        }
+    }
+    Ok(found)
 }
 
 /// Selects `row`, through `list`'s `AXSelectedRows` when the list takes it, else through the row's own `AXSelected`, and

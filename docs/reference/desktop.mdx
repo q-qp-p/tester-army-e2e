@@ -469,6 +469,8 @@ is not the key window gets none.
 - A table row's label is all the text it shows, cell by cell, as its
   accessible name is. A label that two rows show is refused.
 - On a pop-up button it checks that the button shows the chosen option.
+- On a tab view the options are its tabs only, not the controls or text on
+  the open tab's page.
 - A disabled option waits within the action's timeout for the app to enable
   it, then fails with `ACTION_FAILED` naming the option, and the menu closes.
 - Of two options with one title, the select chooses an enabled one from the

@@ -235,6 +235,13 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
       item.view = NSView()
       tabs.addTabViewItem(item)
     }
+    // The first tab's page holds a radio button and a text that names the other tab: they are not options of the tabs.
+    let third = NSButton(radioButtonWithTitle: "Third", target: nil, action: nil)
+    third.frame = NSRect(x: 4, y: 2, width: 80, height: 18)
+    let echo = NSTextField(labelWithString: "Second")
+    echo.frame = NSRect(x: 100, y: 2, width: 80, height: 18)
+    tabs.tabViewItems[0].view?.addSubview(third)
+    tabs.tabViewItems[0].view?.addSubview(echo)
     tabs.setAccessibilityIdentifier("tabs")
     tabs.widthAnchor.constraint(equalToConstant: 260).isActive = true
     tabs.heightAnchor.constraint(equalToConstant: 60).isActive = true

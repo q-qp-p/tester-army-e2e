@@ -166,6 +166,11 @@ test.describe('controls window', () => {
     // A tab list selects by label too, and checks the tab shows it is selected.
     await screen.getByRole('tablist').selectOption('First');
     await expect(first).toBeSelected();
+    // Its options are its tabs alone: the first tab's page holds a radio button "Third" and a text "Second".
+    const missing = await screen.getByRole('tablist').selectOption('Third').then(() => undefined, (error: unknown) => error);
+    expect(String(missing)).toMatch(/no option "Third"/);
+    await screen.getByRole('tablist').selectOption('Second');
+    await expect(second).toBeSelected();
   });
 
   test('types text whose characters take two UTF-16 units each, whole', async ({ screen }) => {
