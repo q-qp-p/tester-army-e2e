@@ -7,10 +7,12 @@
  */
 
 import { spawn } from 'node:child_process';
-import { accessSync, closeSync, constants, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ConfigurationError, InfrastructureError } from '@e2e-dev/core/engine';
+import { INCOMPLETE_INSTALL } from './install-lock.ts';
 
 /** How much of a failed download's output its error quotes, in characters. */
 const INSTALL_OUTPUT_TAIL = 2000;
@@ -28,8 +30,37 @@ interface ElectronPackage {
 /** The environment a lookup reads and a download runs in: the run's, which a host may hand other than this process's own. */
 type RunEnv = Readonly<Record<string, string | undefined>>;
 
+/** What the package's `path.txt` names, empty when there is none: a download removes one left by an earlier download, and writes its own last. */
+function namedBinary(directory: string): string {
+  try {
+    return readFileSync(path.join(directory, 'path.txt'), 'utf8').trim();
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw cause;
+  }
+}
+
+/** Where a dist directory keeps the binary on `platform`: what the package's `install.js` writes to `path.txt`. */
+function platformBinary(platform: NodeJS.Platform): string {
+  if (platform === 'darwin') return path.join('Electron.app', 'Contents', 'MacOS', 'Electron');
+  return platform === 'win32' ? 'electron.exe' : 'electron';
+}
+
+/** Whether this override points back into the package distribution an install has started writing: the directory is that one, or the binary found in it is really a file inside it. */
+function usesIncompleteDistribution(directory: string, override: string, binary: string | undefined): boolean {
+  if (!existsSync(path.join(directory, INCOMPLETE_INSTALL))) return false;
+  const dist = path.join(directory, 'dist');
+  if (path.resolve(override) === dist) return true;
+  try {
+    const written = realpathSync(dist);
+    return realpathSync(override) === written || (binary !== undefined && realpathSync(binary).startsWith(written + path.sep));
+  } catch {
+    return false;
+  }
+}
+
 /** The project's `electron` package, or undefined when the project has none. */
-function electronPackage(projectRoot: string, env: RunEnv): ElectronPackage | undefined {
+function electronPackage(projectRoot: string, env: RunEnv, platform: NodeJS.Platform): ElectronPackage | undefined {
   let manifest: string;
   try {
     manifest = createRequire(path.join(projectRoot, 'package.json')).resolve('electron/package.json');
@@ -39,13 +70,18 @@ function electronPackage(projectRoot: string, env: RunEnv): ElectronPackage | un
   const directory = path.dirname(manifest);
   const parsed: unknown = JSON.parse(readFileSync(manifest, 'utf8'));
   const version = typeof parsed === 'object' && parsed !== null && 'version' in parsed && typeof parsed.version === 'string' ? parsed.version : 'unknown';
-  const pathFile = path.join(directory, 'path.txt');
-  const relative = existsSync(pathFile) ? readFileSync(pathFile, 'utf8').trim() : '';
-  // Electron's own index.js takes the binary from ELECTRON_OVERRIDE_DIST_PATH when it is set (a build of your own, Nix).
+  const relative = namedBinary(directory);
+  // Electron's own index.js takes the binary from ELECTRON_OVERRIDE_DIST_PATH when it is set (a build of your own, Nix), under the name in `path.txt`, else `electron`. A download removes `path.txt` while it writes, so with none the platform's own name is looked for too.
   const override = env['ELECTRON_OVERRIDE_DIST_PATH'];
-  const overridden = override !== undefined && override !== '';
-  const binary = overridden ? path.join(override, relative === '' ? 'electron' : relative) : relative === '' ? undefined : path.join(directory, 'dist', relative);
-  return { directory, binary: binary !== undefined && existsSync(binary) ? binary : undefined, version, ...(overridden && binary !== undefined ? { override: binary } : {}) };
+  if (override) {
+    const names = relative === '' ? ['electron', platformBinary(platform)] : [relative];
+    const binary = names.map((name) => path.join(override, name)).find((file) => existsSync(file));
+    // Check after looking for the binary: extraction can start between reading path.txt and finding the new file.
+    if (!usesIncompleteDistribution(directory, override, binary)) return { directory, binary, version, override: binary ?? path.join(override, relative || 'electron') };
+  }
+  const binary = relative === '' ? undefined : path.join(directory, 'dist', relative);
+  const ready = binary !== undefined && existsSync(binary) && namedBinary(directory) === relative;
+  return { directory, binary: ready ? binary : undefined, version };
 }
 
 /**
@@ -154,7 +190,7 @@ function locateExecutable(projectRoot: string, executablePath: string | undefine
     }
     return { kind: 'named', file: resolved };
   }
-  const installed = electronPackage(projectRoot, env);
+  const installed = electronPackage(projectRoot, env, platform);
   if (installed === undefined) {
     return {
       kind: 'misconfigured',
@@ -196,12 +232,22 @@ export async function ensureElectronBinary(projectRoot: string, executablePath: 
   if (found.kind === 'misconfigured') throw new ConfigurationError('INVALID_CONFIG', found.problem);
   if (found.kind !== 'undownloaded') return;
   await download(found.package, env, log, signal);
-  if (electronPackage(projectRoot, env)?.binary === undefined) {
+  if (electronPackage(projectRoot, env, process.platform)?.binary === undefined) {
     throw new InfrastructureError('ELECTRON_INSTALL_FAILED', `electron ${found.package.version}'s install.js finished, but its binary is still missing at ${found.package.directory}`);
   }
 }
 
-/** Runs the package's own `install.js` (what its first `require` would run), its output sent to `log`. */
+/** The engine's script that runs `install.js` under the package's install lock: `.js` in a build, `.ts` from source. */
+function installProcess(): string {
+  const built = fileURLToPath(new URL('./install-process.js', import.meta.url));
+  return existsSync(built) ? built : fileURLToPath(new URL('./install-process.ts', import.meta.url));
+}
+
+/**
+ * Runs the package's own `install.js` (what its first `require` would run)
+ * in a process that holds the package's install lock, its output sent to
+ * `log`.
+ */
 async function download(installed: ElectronPackage, env: RunEnv, log: (line: string) => void, signal: AbortSignal): Promise<void> {
   const script = path.join(installed.directory, 'install.js');
   if (!existsSync(script)) {
@@ -209,7 +255,8 @@ async function download(installed: ElectronPackage, env: RunEnv, log: (line: str
   }
   log(`downloading the Electron ${installed.version} binary`);
   const failure = await new Promise<string | undefined>((resolve) => {
-    const child = spawn(process.execPath, [script], { cwd: installed.directory, env, stdio: ['ignore', 'pipe', 'pipe'], signal });
+    // Started without ELECTRON_OVERRIDE_DIST_PATH: after extraction `install.js` would look for an `electron.d.ts` in the override directory and move it into the package.
+    const child = spawn(process.execPath, [installProcess(), script], { cwd: installed.directory, env: { ...env, ELECTRON_OVERRIDE_DIST_PATH: undefined }, stdio: ['ignore', 'pipe', 'pipe'], signal });
     let tail = '';
     const read = (chunk: Buffer): void => {
       const text = chunk.toString('utf8');
@@ -219,7 +266,7 @@ async function download(installed: ElectronPackage, env: RunEnv, log: (line: str
     child.stdout.on('data', read);
     child.stderr.on('data', read);
     child.on('error', (cause) => resolve(cause.message));
-    child.on('close', (code) => resolve(code === 0 ? undefined : `install.js exited with ${code}: ${tail.trim()}`));
+    child.on('close', (code, killSignal) => resolve(code === 0 ? undefined : `install.js ${killSignal === null ? `exited with ${String(code)}` : `was killed (${killSignal})`}${tail.trim() === '' ? '' : `: ${tail.trim()}`}`));
   });
   if (failure !== undefined) throw new InfrastructureError('ELECTRON_INSTALL_FAILED', `downloading the Electron ${installed.version} binary failed: ${failure}`);
 }
