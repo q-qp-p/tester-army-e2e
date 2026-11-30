@@ -18,7 +18,7 @@ const MAX_NODES: usize = 8_000;
 pub(crate) const MAX_CHILDREN: usize = MAX_NODES;
 
 /// Every attribute one request reads of a node.
-const ATTRIBUTES: [&str; 18] = [
+const ATTRIBUTES: [&str; 19] = [
     "AXRole",
     "AXSubrole",
     "AXTitle",
@@ -37,6 +37,7 @@ const ATTRIBUTES: [&str; 18] = [
     "AXVerticalScrollBar",
     "AXHorizontalScrollBar",
     "AXHeadingLevel",
+    "AXDisclosing",
 ];
 
 #[derive(Serialize)]
@@ -174,6 +175,7 @@ struct Read {
     focused: Option<bool>,
     selected: Option<bool>,
     expanded: Option<bool>,
+    disclosing: Option<bool>,
     bounds: Option<Rect>,
     placeholder: Option<String>,
     help: Option<String>,
@@ -198,6 +200,7 @@ fn read(element: &Element) -> Result<Read, ax::AXError> {
     let focused = take(7).and_then(|value| value.boolean());
     let selected = take(8).and_then(|value| value.boolean());
     let expanded = take(9).and_then(|value| value.boolean());
+    let disclosing = take(18).and_then(|value| value.boolean());
     let bounds = match (take(10), take(11)) {
         (Some(Value::Point(x, y)), Some(Value::Size(width, height))) => Some(Rect { x, y, width, height }),
         _ => None,
@@ -222,6 +225,7 @@ fn read(element: &Element) -> Result<Read, ax::AXError> {
         focused,
         selected,
         expanded,
+        disclosing,
         bounds,
         placeholder,
         help,
@@ -276,9 +280,10 @@ fn floats(role: &str) -> bool {
     matches!(role, "menu" | "popover")
 }
 
-/// Whether a node shows as expanded. A disclosure triangle shows its state as its value, and has no `AXExpanded`.
-fn expanded(role: &str, expanded: Option<bool>, toggle: Option<u8>) -> bool {
-    expanded == Some(true) || (role == "disclosure" && toggle == Some(1))
+/// Whether a node shows as expanded. A disclosure triangle shows its state as its value, and an outline row says
+/// whether its children show as `AXDisclosing`; neither has `AXExpanded`, which wins when an element has both.
+fn expanded(role: &str, expanded: Option<bool>, disclosing: Option<bool>, toggle: Option<u8>) -> bool {
+    expanded.or(disclosing) == Some(true) || (role == "disclosure" && toggle == Some(1))
 }
 
 /// Whether a node shows as selected. A menu reports its highlighted item as selected: that is where the pointer is, not
@@ -585,6 +590,7 @@ impl Walk {
                     focused: None,
                     selected: None,
                     expanded: None,
+                    disclosing: None,
                     bounds: None,
                     placeholder: None,
                     help: None,
@@ -646,7 +652,7 @@ impl Walk {
             states.push("secure");
         }
         let toggle = parse_toggle(read.value.as_ref());
-        if expanded(role, read.expanded, toggle) {
+        if expanded(role, read.expanded, read.disclosing, toggle) {
             states.push("expanded");
         }
         if roles::toggleable(role) {
@@ -907,10 +913,14 @@ mod tests {
 
     #[test]
     fn reads_a_disclosure_triangle_by_its_value_and_no_menu_item_as_selected() {
-        assert!(expanded("disclosure", None, Some(1)));
-        assert!(!expanded("disclosure", None, Some(0)));
-        assert!(!expanded("checkbox", None, Some(1)));
-        assert!(expanded("treeitem", Some(true), None));
+        assert!(expanded("disclosure", None, None, Some(1)));
+        assert!(!expanded("disclosure", None, None, Some(0)));
+        assert!(!expanded("checkbox", None, None, Some(1)));
+        assert!(expanded("treeitem", Some(true), None, None));
+        // An outline row has no AXExpanded and says it shows its children as AXDisclosing.
+        assert!(expanded("treeitem", None, Some(true), None));
+        assert!(!expanded("treeitem", None, Some(false), None));
+        assert!(!expanded("treeitem", Some(false), Some(true), None));
         assert!(!selected("menuitem", Some(true), None));
         assert!(selected("row", Some(true), None));
         // An AppKit tab is the active one by its value, and no other role is selected by it.
