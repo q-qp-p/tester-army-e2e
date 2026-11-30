@@ -1426,6 +1426,16 @@ export class InfrastructureError extends E2EError {
 }
 ```
 
+To test a caught error, use `isE2EError` and read its `category` and `code`.
+`instanceof` misses an error thrown by another copy of `@e2e-dev/core`, such
+as the one a device provider package loads.
+
+```ts
+import { isE2EError } from '@e2e-dev/core/engine';
+
+if (isE2EError(error) && error.category === 'configuration') throw error;
+```
+
 ### Shared semantics
 
 Helpers for semantics every engine reproduces. Import them instead of

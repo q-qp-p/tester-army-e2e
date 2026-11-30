@@ -693,7 +693,11 @@ the object `acquire` returned, so a provider can keep its own fields on it,
 and `context` carrying `timeoutMs`, the remaining cleanup budget, in
 milliseconds, when `release` starts. Only the `DeviceLease` fields reach the
 workers. When one slot fails to lease, the run ends before any test, and the
-engine still releases every lease it got.
+engine still releases every lease it got. A `ConfigurationError` from
+`e2e/engine` thrown by `acquire` or `release`, such as a missing API key,
+fails the run as a configuration error with the provider's code, such as
+`INVALID_CONFIG` (exit code 2); any other error is
+`ENGINE_FAILURE` (exit code 3).
 
 **`client`** is agent-device client configuration, as JSON data, applied on
 top of the session name and the `daemon` address. A lease that sets

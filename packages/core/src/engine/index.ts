@@ -35,7 +35,7 @@ export type { EngineFinishInfo, EnginePrepareInfo, EnginePrepareResult } from '.
 // semantic tree, URL matching, assertion polling, option-bag validation, the
 // JSON-value rules for data a fixture returns, and the unknown-key check
 // config options get.
-export { ConfigurationError, InfrastructureError, TestError } from '../internal/errors.ts';
+export { ConfigurationError, InfrastructureError, isE2EError, TestError } from '../internal/errors.ts';
 export { rejectUnknownKeys, rejectUnknownOptions } from '../internal/options.ts';
 export { appleUserDefaults, checkLaunchArguments } from '../internal/launch-arguments.ts';
 export { validateJsonValue, type JsonValueRules } from '../internal/json-value.ts';

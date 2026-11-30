@@ -13,6 +13,7 @@ import path from 'node:path';
 import {
   ConfigurationError,
   EngineError,
+  isE2EError,
   isProviderRecording,
   obj,
   type EngineFinishInfo,
@@ -226,6 +227,11 @@ async function allOrFirstFailure<T>(tasks: readonly (() => Promise<T>)[], descri
   const settled = await Promise.allSettled(tasks.map(async (task) => task()));
   const failed = settled.find((result) => result.status === 'rejected');
   if (failed !== undefined) {
+    // A provider's configuration error (a missing key, an unknown device) stays one, so the run exits with its code.
+    // `isE2EError`, not `instanceof`: a provider package with its own copy of `@e2e-dev/core` throws another class.
+    if (isE2EError(failed.reason) && failed.reason.category === 'configuration') {
+      throw new ConfigurationError(failed.reason.code, `${describe}: ${failed.reason.message}`, { cause: failed.reason });
+    }
     throw new EngineError('ENGINE_FAILURE', `${describe}: ${message(failed.reason)}`, { retryable: false, cause: failed.reason });
   }
   return settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
