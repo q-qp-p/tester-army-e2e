@@ -187,9 +187,9 @@ console.log(await Promise.all(windows.map((window) => window.title())));
 ```
 
 <Note>
-The desktop engine is a prototype that runs on macOS 13 or later only. The
-program that starts your script needs the Accessibility and Screen Recording
-permissions: see [Desktop](/desktop#set-up). Core doesn't need the `e2e`
+The desktop engine is [experimental](/desktop) and runs on macOS 13 or later
+only. The program that starts your script needs the Accessibility and Screen
+Recording permissions: see [Desktop](/desktop#set-up). Core doesn't need the `e2e`
 package; only the `e2e doctor` check on that page uses it.
 </Note>
 

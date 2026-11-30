@@ -1,6 +1,6 @@
 ---
 title: Electron
-description: "API reference for @e2e-dev/electron, the engine for Electron apps, with its options, launch arguments and environment, and the electron fixture and its windows."
+description: "API reference for @e2e-dev/electron, the experimental engine for Electron apps, with its options, launch arguments and environment, and the electron fixture and its windows."
 keywords: [desktop app, Chromium]
 ---
 
@@ -9,6 +9,14 @@ each window's accessibility tree, and drives it with trusted input. It
 contributes the `electron` fixture.
 `agent`, `app`, `screen`, and `expect` work as they do everywhere; this page
 covers what is specific to an Electron target.
+
+<Note>
+  **Electron support is experimental.** The `electron()` options, the `electron`
+  fixture, and how the engine behaves can change in any release, including a
+  patch, until it's stable. Pin `@e2e-dev/electron` to an exact version in
+  `package.json`, with no `^`, and read the
+  [release notes](https://github.com/e2e-inc/e2e/releases) before you upgrade.
+</Note>
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';

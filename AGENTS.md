@@ -166,7 +166,7 @@ the way a user would.
   `THIRD_PARTY_LICENSES.md` of the crates the addon links. After a change under
   `crates/`, run `cargo clippy --workspace` and `cargo fmt --all --check` at the root, rebuild, and
   run the desktop testbed; after a dependency change, also
-  `pnpm --filter @e2e-dev/desktop licenses:native`, which CI checks. A prototype that runs on macOS only: `prepare`
+  `pnpm --filter @e2e-dev/desktop licenses:native`, which CI checks. Experimental, and runs on macOS only: `prepare`
   and `init` refuse any other OS.
 - `packages/electron` - the published `@e2e-dev/electron` package: the
   Electron engine, contributing the `electron` fixture, and the reference

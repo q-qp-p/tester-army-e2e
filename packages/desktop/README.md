@@ -8,10 +8,16 @@ test written against `screen`, `expect`, `app`, and `agent` runs on a desktop
 target unchanged.
 
 > [!NOTE]
-> This is a prototype, and it runs on macOS 13 or later only. A config with a desktop
-> target still loads elsewhere, and its other targets run there when you pick
-> them with `--target`. A run that includes the desktop target stops with
-> `UNSUPPORTED_CAPABILITY` before any test starts.
+> **Desktop support is experimental.** The `desktop()` options, the `desktop`
+> fixture, and how the engine behaves can change in any release, including a
+> patch, until it's stable. Pin `@e2e-dev/desktop` to an exact version in
+> `package.json`, with no `^`, and read the
+> [release notes](https://github.com/e2e-inc/e2e/releases) before you upgrade.
+
+The engine runs on macOS 13 or later only. A config with a desktop target
+still loads elsewhere, and its other targets run there when you pick them
+with `--target`. A run that includes the desktop target stops with
+`UNSUPPORTED_CAPABILITY` before any test starts.
 
 ## Install
 

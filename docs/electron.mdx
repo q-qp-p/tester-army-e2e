@@ -9,6 +9,14 @@ window through Chromium's accessibility tree over the DevTools protocol, and
 drives it with trusted input. Tests use the same `agent`, `screen`, and
 `expect` APIs as tests on every other platform.
 
+<Note>
+  **Electron support is experimental.** The `electron()` options, the `electron`
+  fixture, and how the engine behaves can change in any release, including a
+  patch, until it's stable. Pin `@e2e-dev/electron` to an exact version in
+  `package.json`, with no `^`, and read the
+  [release notes](https://github.com/e2e-inc/e2e/releases) before you upgrade.
+</Note>
+
 ## Set up
 
 Install the runner, the engine, and Electron:

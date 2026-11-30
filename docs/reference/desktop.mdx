@@ -1,6 +1,6 @@
 ---
 title: Desktop
-description: "API reference for @e2e-dev/desktop, the prototype engine for native macOS apps, with its options, the desktop fixture, and how input, keys, and windows behave."
+description: "API reference for @e2e-dev/desktop, the experimental engine for native macOS apps, with its options, the desktop fixture, and how input, keys, and windows behave."
 keywords: [macOS, Mac, native app]
 ---
 
@@ -10,12 +10,17 @@ fixture. `agent`, `app`, `screen`, and `expect` work as they do everywhere;
 this page covers what is specific to a desktop target.
 
 <Note>
-  The desktop engine is a prototype, and it runs on macOS 13 or later only. A
-  config with a desktop target still loads on Windows and Linux, and its other
-  targets run there when you pick them with `--target`. A run that includes
-  the desktop target stops with `UNSUPPORTED_CAPABILITY` before any test
-  starts.
+  **Desktop support is experimental.** The `desktop()` options, the `desktop`
+  fixture, and how the engine behaves can change in any release, including a
+  patch, until it's stable. Pin `@e2e-dev/desktop` to an exact version in
+  `package.json`, with no `^`, and read the
+  [release notes](https://github.com/e2e-inc/e2e/releases) before you upgrade.
 </Note>
+
+The engine runs on macOS 13 or later only. A config with a desktop target
+still loads on Windows and Linux, and its other targets run there when you
+pick them with `--target`. A run that includes the desktop target stops with
+`UNSUPPORTED_CAPABILITY` before any test starts.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';

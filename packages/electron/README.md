@@ -7,6 +7,13 @@ DevTools protocol and driven with trusted input, through the same
 implement. A test written against `screen`, `expect`, `app`, and `agent` runs
 on an Electron target unchanged.
 
+> [!NOTE]
+> **Electron support is experimental.** The `electron()` options, the `electron`
+> fixture, and how the engine behaves can change in any release, including a
+> patch, until it's stable. Pin `@e2e-dev/electron` to an exact version in
+> `package.json`, with no `^`, and read the
+> [release notes](https://github.com/e2e-inc/e2e/releases) before you upgrade.
+
 It is also the reference for an engine built outside this repository: it
 imports only `@e2e-dev/core/engine` and speaks the DevTools protocol itself,
 with no automation library and never another engine. [Engines](https://e2e.com/docs/engines) lists what
