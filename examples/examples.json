@@ -1058,6 +1058,28 @@
       }
     },
     {
+      "slug": "electron",
+      "title": "Testing an Electron app with e2e",
+      "shortTitle": "Electron app",
+      "description": "A demo Electron app, tested on macOS, Windows, and Linux with locator tests and agent tests.",
+      "source": "official",
+      "repository": "https://github.com/e2e-inc/e2e-electron",
+      "author": {
+        "name": "e2e",
+        "github": "e2e-inc"
+      },
+      "license": "MIT",
+      "licenseUrl": "https://github.com/e2e-inc/e2e-electron/blob/main/LICENSE",
+      "tags": {
+        "framework": [
+          "electron"
+        ],
+        "platform": [
+          "desktop"
+        ]
+      }
+    },
+    {
       "slug": "smolmachines",
       "title": "Testing in smol machines with e2e",
       "shortTitle": "smol machines",
