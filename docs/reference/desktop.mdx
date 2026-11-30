@@ -343,7 +343,7 @@ await desktop.keyboard.type('hello');
 | Throws | When |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | `press`: the key is not in the press grammar, has no key on macOS (`Insert`, `+`, or a character such as `!` or `é`), or is a shortcut the engine refuses. |
-| `APP_NOT_OPEN` | `press`: the app is not running. Open it with `app.open()`. |
+| `APP_NOT_OPEN` | `press` or `type`: the app is not running. Open it with `app.open()`. |
 | `ACTION_FAILED` | `press` without `physicalInput`: the active window is not the app's key window. Nothing was sent. |
 | `INVALID_ARGUMENT` | `type`: `text` is not a string. |
 | `ACTION_FAILED` | `type`: no field has keyboard focus, the focused control takes no text, or the text holds a NUL character. Nothing was sent. |
@@ -488,6 +488,9 @@ items. Window chrome (Close, Minimize, Zoom) is left out.
 
 - Only an app with no open windows reads as empty. A window that can't be
   read never reads as empty, so `not.toBeVisible()` can't pass on it.
+- Before `app.open()`, or after [`desktop.closeApp()`](#closeapp), a locator
+  fails at once with `APP_NOT_OPEN`, so a negative assertion can't pass on an
+  app that is not running.
 - A read goes down [`maxDepth`](#maxdepth) levels and takes at most 8,000
   elements.
 - If the screen is locked, the window tree is deeper than `maxDepth`, or the

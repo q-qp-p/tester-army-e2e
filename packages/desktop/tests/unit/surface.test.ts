@@ -551,13 +551,18 @@ describe('DesktopSurface: reading', () => {
   });
 
   it('reads and drives nothing before the app is opened, or once it quit', async () => {
+    const unopened = await initialized();
+    await expect(unopened.surface.locate(testId('username'), operation())).rejects.toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/open it with app\.open\(\)/) });
+    await expect(unopened.surface.typeText('x', { replace: false }, operation())).rejects.toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/open it with app\.open\(\)/) });
+    expect(inputs(unopened.fake)).toEqual([]);
     const { surface, fake } = await launched({}, { observe: false });
     await surface.closeApp(signal, 5_000);
     const before = fake.calls.filter((call) => call.method === 'snapshot' || call.method === 'listWindows').length;
     const observed = await surface.observe(operation(), undefined);
     expect(observed.root.children).toBeUndefined();
-    expect(await surface.locate(testId('username'), operation())).toEqual([]);
+    await expect(surface.locate(testId('username'), operation())).rejects.toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/open it with app\.open\(\)/) });
     await expect(surface.pressKey('Enter', operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    await expect(surface.typeText('x', { replace: false }, operation())).rejects.toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/open it with app\.open\(\)/) });
     expect(fake.calls.filter((call) => call.method === 'snapshot' || call.method === 'listWindows')).toHaveLength(before);
     expect(inputs(fake)).toEqual([]);
   });

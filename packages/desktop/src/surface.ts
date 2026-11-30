@@ -874,6 +874,9 @@ export class DesktopSurface {
     if (queryKinds(expression).has('placeholder')) {
       throw unsupported("macOS names a field with no label by its placeholder, so find it with getByRole('textbox', name) or getByLabel(name)");
     }
+    // An app the engine has not launched, or closed, has nothing to find, ever: say so rather than let a locator wait
+    // out its timeout, or a negative assertion pass on an empty screen. An app that runs with no window still reads empty.
+    if (this.pid === undefined) throw invalidState('the app is not running; open it with app.open()');
     const operation = withDeadline(context);
     // A locator reads the whole window whatever `snapshot` says, as on the mobile engine: the interactive read leaves out static text.
     const screen = await this.capture(operation, undefined, false, true);
@@ -1255,6 +1258,7 @@ export class DesktopSurface {
     if (text.includes('\0')) throw notActionable('a NUL character cannot be typed');
     const operation = withDeadline(context);
     const screen = await this.capture(operation);
+    if (screen === undefined && this.pid === undefined) throw invalidState('the app is not running; open it with app.open()');
     const focused = screen === undefined ? undefined : [...screen.bindings.values()].find((binding) => binding.ref !== undefined && binding.states?.focused === true);
     // A read that ran out of time may stop short of the focused field: no proof that none has focus.
     if (focused === undefined && screen?.cutShort === true) throw partialRead('which field has keyboard focus');
