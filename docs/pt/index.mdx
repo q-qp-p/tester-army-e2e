@@ -1,15 +1,15 @@
 ---
 title: Introdução
-description: Testes com IA open source para apps web e mobile. Gaste menos tempo com testes e mais tempo construindo.
+description: "O e2e é um framework open source de testes com IA para apps web, iOS e Android, em que você escreve testes end-to-end com localizadores exatos, passos do agente em linguagem natural ou os dois."
 ---
 
 import { VideoCard } from '../snippets/video-card.jsx';
 
-O e2e é um framework de testes open source para apps web e mobile. Um teste
-pode usar [localizadores](/core-concepts#locators) e
+O e2e é um framework de testes open source para apps web e mobile. Escreva
+[localizadores](/core-concepts#locators) e
 [asserções](/reference/expect#locator-matchers) exatos,
-[objetivos](/core-concepts#goals) em linguagem natural que um agente cumpre,
-ou os dois no mesmo teste.
+[objetivos](/core-concepts#goals) em linguagem natural que um agente de IA
+realiza, ou misture os dois no mesmo teste.
 
 <VideoCard
   id="NEawZb6Hssw"
@@ -30,47 +30,48 @@ test('a member upgrades to Pro', async ({ app, agent, screen }) => {
 });
 ```
 
-## Liberar ou bloquear uma release na CI
-
-Uma suíte que libera ou bloqueia uma release precisa dar o mesmo resultado
-toda vez que roda no mesmo commit. O e2e consegue rodar essa suíte sem
-nenhuma chamada ao modelo:
-
-- **Testes exatos.** Seu [agente de código](/coding-agents) escreve testes com
-  localizadores e asserções. Eles não precisam de modelo nem de chave. Na web,
-  eles rodam em navegadores que a [engine web](/web) controla pelo Playwright.
-- **Objetivos gravados.** [Faça commit das gravações](/cache#commit-the-replay-cache)
-  e a CI [reproduz](/cache) um `agent.act` gravado sem chamar o modelo. Com
-  [`--strict-cache`](/cache#fail-on-a-stale-recording), uma gravação que não
-  corresponde mais ao app faz o passo falhar, e nenhum modelo assume. Um passo
-  que nunca foi gravado, ou cuja gravação tem uma lacuna, ainda
-  [roda ao vivo](/cache#fail-on-a-stale-recording).
-- **Verificações de localizador.** `expect(locator)` não chama modelo. Com o
-  agente embutido, `agent.assert`, `agent.waitFor` e `agent.extract` chamam o
-  modelo em toda execução.
-
 ## Por que e2e
 
-- **Menos tempo com testes.** Escreva um objetivo em vez de um script de
-  seletores e esperas. Quando a UI muda, o agente se adapta, então você
-  conserta menos testes.
-- **Execuções baratas.** O e2e grava um passo `agent.act` quando uma
-  verificação posterior passa. A próxima execução [reproduz esse passo](/cache)
-  sem chamadas ao modelo e devolve o controle ao agente quando o app mudou.
+- **Menos manutenção de testes.** Descreva o objetivo do usuário em vez de
+  cadeias frágeis de seletores e esperas. Quando a UI muda, o agente se adapta,
+  então você conserta menos testes.
+- **Reexecuções rápidas e baratas.** Depois que um passo `agent.act` passa e
+  uma verificação posterior confirma o resultado, o e2e
+  [guarda as ações gravadas em cache](/cache). As próximas execuções reproduzem
+  essas ações sem nenhuma chamada ao modelo e só voltam ao agente quando o app
+  muda.
 
 ## Como funciona
 
-- **Alvos.** Cada teste roda uma vez por alvo, como o Chromium ou um
-  simulador de iPhone. A [engine web](/web) controla navegadores pelo
-  Playwright. A [engine mobile](/mobile) controla simuladores iOS e
-  emuladores Android pelo agent-device. Você também pode
-  [escrever a sua](/writing-an-engine).
-- **Passos do agente.** `agent.act` cumpre um objetivo. `agent.assert`,
-  `agent.waitFor` e `agent.extract` avaliam a tela. Use sua própria
+- **Alvos.** Escreva um teste uma vez e rode-o no Chromium, no Firefox, no
+  WebKit, em simuladores iOS ou em emuladores Android. A [engine web](/web)
+  controla navegadores com o Playwright, a [engine mobile](/mobile) controla
+  dispositivos com o agent-device, e você pode
+  [conectar sua própria engine](/writing-an-engine).
+- **Passos do agente.** `agent.act` cumpre um objetivo; `agent.assert`,
+  `agent.waitFor` e `agent.extract` inspecionam a tela. Traga sua própria
   [assinatura](/subscriptions), [chave de API ou modelo local](/models).
-- **Relatórios.** O runner [oculta os segredos registrados](/security) da
-  entrada do modelo. Ele registra passos, falhas e artefatos em um
-  [relatório](/debugging) que você ou seu agente de código podem ler.
+- **Relatórios e segurança.** O e2e [oculta os segredos registrados](/security)
+  da entrada do modelo e escreve passos, capturas de tela e traces em um
+  [relatório](/debugging) para você ou seu agente de código lerem.
+
+## Liberar ou bloquear uma release na CI
+
+Uma suíte que libera ou bloqueia uma release precisa de resultados
+determinísticos em todo commit. Você pode rodar o e2e na CI sem chamar um modelo:
+
+- **Testes só com localizadores.** Escreva testes com localizadores e
+  `expect()` (ou deixe seu [agente de código](/coding-agents) escrevê-los).
+  Eles não precisam de modelo nem de chave de API.
+- **Gravações commitadas.** [Faça commit do seu cache de replay](/cache#commit-the-replay-cache)
+  para que a CI reproduza passos `agent.act` gravados sem nenhuma chamada ao
+  modelo. Passe [`--strict-cache`](/cache#fail-on-a-stale-recording) para
+  falhar em gravações desatualizadas em vez de chamar um modelo. Um passo que
+  nunca foi gravado, ou cuja gravação tem uma lacuna, ainda
+  [roda ao vivo](/cache#fail-on-a-stale-recording).
+- **Verificações determinísticas.** `expect(locator)` roda localmente sem
+  modelo. Com o agente embutido, `agent.assert`, `agent.waitFor` e
+  `agent.extract` sempre chamam o modelo.
 
 ## Comece agora
 
