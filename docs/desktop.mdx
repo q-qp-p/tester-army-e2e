@@ -9,13 +9,13 @@ the app through the OS accessibility tree with a native driver that runs in
 the test process. Tests use the same `agent`, `screen`, and `expect` APIs as
 browser tests.
 
-<Note>
+<Warning>
   **Desktop support is experimental.** The `desktop()` options, the `desktop`
   fixture, and how the engine behaves can change in any release, including a
   patch, until it's stable. Pin `@e2e-dev/desktop` to an exact version in
   `package.json`, with no `^`, and read the
   [release notes](https://github.com/e2e-inc/e2e/releases) before you upgrade.
-</Note>
+</Warning>
 
 The engine runs on macOS 13 or later only. A config with a desktop target
 still loads on Windows and Linux, and its other targets run there when you
