@@ -728,7 +728,11 @@ então um provedor pode guardar campos próprios nele, e recebe também
 `context`, com `timeoutMs`, o orçamento de limpeza restante em milissegundos
 no momento em que `release` começa. Somente os campos de `DeviceLease` chegam
 aos workers. Quando um slot não consegue fazer a reserva, a execução termina
-antes de qualquer teste, e a engine ainda libera toda reserva que obteve.
+antes de qualquer teste, e a engine mesmo assim libera toda reserva que obteve.
+Um `ConfigurationError` de `e2e/engine` lançado por `acquire` ou `release`,
+como uma chave de API ausente, faz a execução falhar como um erro de
+configuração com o código do provedor, como `INVALID_CONFIG`
+(código de saída 2); qualquer outro erro é `ENGINE_FAILURE` (código de saída 3).
 
 **`client`** é a configuração do cliente do agent-device, como dados JSON,
 aplicada por cima do nome da sessão e do endereço `daemon`. Uma reserva que
