@@ -1,0 +1,260 @@
+---
+title: Vercel Previews
+description: "Uji setiap deployment preview dan produksi Vercel dengan e2e dan GitHub Actions, dan tahan rilis produksi sampai tes end-to-end lolos."
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+import { Video } from '../../snippets/video.jsx';
+
+export const setupPrompt = `Jalankan tes e2e proyek ini terhadap deployment Vercel. Dokumentasi: \`https://e2e.com/docs/ci/vercel-previews.md\`
+
+1. Baca halaman ini dan sesuaikan konfigurasinya dengan perintah lokal, URL, dan provider model aplikasi ini.
+2. Tambahkan workflow repository_dispatch untuk vercel.deployment.ready. Pertahankan checkout commit yang di-deploy dan status per lingkungan.
+3. Minta saya mengaktifkan event repository dispatch Vercel dan menyimpan secret bypass otomatisasi serta kunci model di GitHub.
+4. Jelaskan bahwa workflow harus sampai ke branch default sebelum Vercel dapat memicunya.
+5. Setelah saya melakukan deploy, periksa hasil workflow dan perbaiki error sampai rangkaian tes lolos. Lalu pandu saya menambahkan Deployment Check e2e - production.`;
+
+[Vercel](https://vercel.com) memberi setiap deployment aplikasi URL-nya
+sendiri. GitHub Actions menjalankan e2e terhadapnya.
+[Deployment Check](https://vercel.com/docs/deployment-checks) menahan rilis
+produksi sampai tes lolos.
+
+Lihat [contoh e2e-vercel](https://github.com/e2e-inc/e2e-vercel) untuk
+aplikasi Next.js dengan tes locator dan tes agent.
+
+<Video>
+  <video src="/images/vercel-previews.mp4" aria-label="Pull request yang membuat form sapaan crash gagal pada check e2e di preview Vercel. Komentar pull request menampilkan langkah agent yang gagal dan error aplikasi yang tidak tertangani, dan video rekaman menunjukkan crash tersebut." muted loop playsInline controls />
+
+  e2e menggagalkan pull request yang rusak pada preview Vercel-nya. Komentar berasal dari [reporter GitHub](#post-results-on-the-pull-request).
+</Video>
+
+<SetupPrompt>
+
+<Prompt description={setupPrompt} children={setupPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+## Siapkan secara manual
+
+Mulailah dengan [rangkaian tes web](/web) dan proyek Vercel yang terhubung ke
+repositori GitHub-nya. Workflow di bawah memakai npm dan `package-lock.json`
+yang sudah di-commit.
+
+### Konfigurasikan URL deployment
+
+Baca `APP_URL` untuk menguji deployment. Tanpa itu, konfigurasi ini
+menjalankan aplikasi lokal Anda. Sesuaikan perintah dan port:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { gateway } from 'ai';
+
+const appUrl = process.env.APP_URL;
+const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+
+export default {
+  agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  targets: [
+    {
+      engine: web(bypassSecret ? { headers: { 'x-vercel-protection-bypass': bypassSecret } } : {}),
+      app: {
+        identity: 'my-app',
+        environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
+        ...(appUrl
+          ? { url: appUrl }
+          : {
+              url: 'http://localhost:3000',
+              command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
+            }),
+      },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+Gunakan `app.open('/')` di tes agar navigasi mengikuti URL yang dikonfigurasi.
+
+### Aktifkan event dan akses deployment
+
+Di **Settings → Git** proyek Vercel Anda, aktifkan
+[event `repository_dispatch`](https://vercel.com/docs/git/vercel-for-github#repository-dispatch-events).
+Di bawah **Settings → Deployment Protection**, buat secret
+[Protection Bypass for Automation](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation).
+Konfigurasi mengirimkannya sebagai header `x-vercel-protection-bypass`.
+
+Di **Settings → Secrets and variables → Actions** milik GitHub, tambahkan:
+
+| Secret | Digunakan untuk |
+| --- | --- |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | Membuka deployment preview yang terlindungi dan deployment produksi yang belum dirilis |
+| `AI_GATEWAY_API_KEY` | Panggilan model dengan konfigurasi di atas; rangkaian tes yang hanya memakai locator tidak memerlukannya |
+
+<Note>
+Contoh ini secara eksplisit melewati tes agent bila tidak ada kredensial model
+yang diatur. e2e tidak melewatinya secara otomatis. Berikan kunci ke CI untuk
+menjalankan seluruh rangkaian tes.
+</Note>
+
+### Tambahkan workflow
+
+Gunakan `vercel.deployment.ready`, yang terpicu setelah build dan sebelum
+Deployment Check. Atur `APP_URL` ke URL deployment dari event agar tes
+menjangkau build yang menunggu promosi.
+
+```yaml title=".github/workflows/e2e.yml" expandable
+name: e2e
+
+on:
+  repository_dispatch:
+    types: [vercel.deployment.ready]
+
+run-name: e2e - ${{ github.event.client_payload.environment }} - ${{ github.event.client_payload.git.shortSha }}
+
+permissions:
+  contents: read
+  actions: read
+  statuses: write
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: vercel/repository-dispatch/actions/status@30f760c6640485cd92f8c785ef361382555fb712 # v1
+        with:
+          name: e2e - ${{ github.event.client_payload.environment }}
+      - uses: vercel/repository-dispatch/actions/checkout@30f760c6640485cd92f8c785ef361382555fb712 # v1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - run: npx e2e-web install chromium --with-deps
+
+      - name: Run e2e against the deployment
+        run: npx e2e run --reporter list,junit --video on
+        env:
+          APP_URL: ${{ github.event.client_payload.url }}
+          DEPLOYMENT_ENVIRONMENT: ${{ github.event.client_payload.environment }}
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report-${{ github.event.client_payload.environment }}
+          path: |
+            .e2e/report.json
+            .e2e/junit.xml
+            .e2e/results
+          if-no-files-found: warn
+          retention-days: 7
+```
+
+Action checkout milik Vercel memilih commit yang di-deploy. Action status-nya
+melaporkan hasil job pada commit tersebut. Status `e2e - preview` dan
+`e2e - production` yang terpisah mencegah hasil satu lingkungan menimpa hasil
+lingkungan lainnya.
+
+<Note>
+Letakkan workflow di branch default sebelum menguji deployment. Perubahan
+workflow pada pull request tidak mengubah workflow yang dipicu Vercel.
+</Note>
+
+Jalankan workflow ini hanya untuk kode deployment yang tepercaya. Workflow ini
+menginstal dan menjalankan commit tersebut dengan secret repositori dan token
+tulis. Lihat [Kredensial model](/ci#model-credentials).
+
+### Jadikan hasilnya syarat untuk produksi
+
+Setelah eksekusi produksi pertama, buka
+**Settings → Build and Deployment → Deployment Checks** di Vercel. Pilih
+**Add Checks**, pilih **GitHub**, lalu pilih `e2e - production`.
+
+Build produksi berikutnya menunggu check tersebut sebelum Vercel memberikan
+domain produksinya. Check yang gagal membuat deployment sebelumnya tetap
+aktif. Samakan nama status di Vercel dan di workflow. Lihat
+[Deployment Checks](https://vercel.com/docs/deployment-checks#adding-github-checks).
+
+## Gunakan ulang rekaman agent
+
+Commit [`.e2e/cache`](/cache#commit-the-replay-cache) untuk memutar ulang
+langkah `agent.act` yang sudah direkam di CI. `app.identity` yang tetap dan
+lingkungan `test` pada konfigurasi memungkinkan eksekusi lokal dan preview
+berbagi rekaman di berbagai URL. Produksi memakai entri cache-nya sendiri
+karena lingkungannya berbeda.
+
+CI membaca rekaman secara bawaan dan memanggil model saat cache tidak
+ditemukan. `agent.assert`, `agent.waitFor`, dan `agent.extract` selalu berjalan
+langsung, sehingga rekaman tidak menghilangkan kebutuhan akan kunci model.
+
+## Posting hasil di pull request
+
+Payload dispatch tidak memuat nomor pull request. Cari dari commit yang
+di-deploy untuk [reporter `@e2e-dev/github`](/github).
+
+<Accordion title="Tambahkan komentar pull request ke workflow">
+
+Ikuti [penyiapan](/github#setup) reporter untuk memasang `@e2e-dev/github`
+dan menambahkan `github()` ke `reporters` di konfigurasi Anda.
+`--reporter list,junit` pada CLI tetap mengaktifkan reporter kustom.
+
+Tambahkan `pull-requests: write` ke izin workflow. Sisipkan langkah ini
+sebelum **Run e2e against the deployment**:
+
+```yaml
+      - name: Find the pull request
+        id: pull-request
+        run: |
+          number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
+            --jq '[.[] | select(.state == "open")][0].number // empty')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.client_payload.git.sha }}
+```
+
+Ganti langkah run. File event sementara memberi reporter nomor pull request
+dan commit yang di-deploy untuk tautan sumbernya:
+
+```yaml
+      - name: Run e2e against the deployment
+        run: |
+          export GITHUB_SHA="$SHA"
+          if [ -n "$PULL_REQUEST" ]; then
+            jq -n --argjson number "$PULL_REQUEST" --arg sha "$SHA" \
+              '{pull_request: {number: $number, head: {sha: $sha}}}' > "$RUNNER_TEMP/pull-request.json"
+            export GITHUB_EVENT_PATH="$RUNNER_TEMP/pull-request.json"
+          fi
+          npx e2e run --reporter list,junit --video on
+        env:
+          PULL_REQUEST: ${{ steps.pull-request.outputs.number }}
+          SHA: ${{ github.event.client_payload.git.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+          APP_URL: ${{ github.event.client_payload.url }}
+          DEPLOYMENT_ENVIRONMENT: ${{ github.event.client_payload.environment }}
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+```
+
+Reporter memperbarui satu komentar pada eksekusi ulang dan menulis ringkasan
+job. Tanpa pull request yang terbuka, reporter hanya menulis ringkasan.
+
+</Accordion>
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Komentar pull request" icon="code-pull-request" href="/github">
+    Baca kegagalan, screenshot, dan trace dari pull request.
+  </Card>
+  <Card title="Integrasi berkelanjutan" icon="rotate" href="/ci">
+    Bawaan CI, artefak, dan kredensial model.
+  </Card>
+</CardGroup>

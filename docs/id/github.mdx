@@ -1,0 +1,224 @@
+---
+title: Komentar pull request
+sidebarTitle: Komentar PR GitHub
+description: "Posting hasil tes e2e sebagai komentar pull request dari GitHub Actions dengan reporter @e2e-dev/github, yang menjaga satu komentar per eksekusi tetap terbaru."
+"og:image": "https://e2e.com/docs/images/og/github.png?v=be9fcc65d9"
+"twitter:image": "https://e2e.com/docs/images/og/github.png?v=be9fcc65d9"
+---
+
+`@e2e-dev/github` adalah reporter yang memposting hasil tes sebagai komentar
+pull request dari GitHub Actions, dan menuliskannya ke ringkasan job.
+Eksekusi ulang memperbarui komentar yang sama.
+
+## Penyiapan
+
+<CodeGroup>
+```bash npm
+npm install --save-dev @e2e-dev/github
+```
+
+```bash pnpm
+pnpm add -D @e2e-dev/github
+```
+
+```bash bun
+bun add -d @e2e-dev/github
+```
+</CodeGroup>
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { github } from '@e2e-dev/github';
+
+export default {
+  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  reporters: ['list', github()],
+} satisfies E2EConfig;
+```
+
+Berikan `pull-requests: write` kepada workflow. Teruskan `GITHUB_TOKEN` ke
+langkah tes:
+
+```yaml title=".github/workflows/e2e.yml"
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  e2e:
+    steps:
+      # ...checkout, install, browsers
+      - name: Run e2e
+        run: npx e2e run --reporter list,junit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Upload artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts
+          path: .e2e/results
+```
+
+Unggah artefak juga ketika percobaan ulang lolos: tautan bukti setiap kegagalan
+membuka bagian Artifacts pada eksekusi. Pertahankan `path: .e2e/results` agar
+unduhan memiliki direktori per tes yang sama dengan laporan.
+
+Tautan sumber dimulai dari direktori terdekat yang memiliki `.git` di dalam
+`GITHUB_WORKSPACE`. Proyek di bawahnya, seperti `packages/e2e-tests`, mendapat
+tautan di bawah jalur itu. `actions/checkout` dengan input `path` juga
+berfungsi.
+
+## Komentar
+
+```markdown expandable
+### 🔴 e2e: 1 failed, 1 flaky, 3 passed, 1 skipped
+9 agent steps · 4 replayed from cache · 31 model calls · 128k tokens (62% cached) · $0.31
+
+**🔴 billing › upgrades to Pro**  
+[tests/billing.e2e.ts:12](https://github.com/acme/shop/blob/1a2b3c/tests/billing.e2e.ts#L12)
+
+**ASSERTION_FAILED** at step 4 of 6: `agent.act` "Pick the Pro plan and pay", after 38.0s and 12 model calls
+
+> expected heading "Your cart" to be visible
+> The Pay button opened a page that still shows the Free plan.
+
+- Failed the same way on both attempts: **ASSERTION_FAILED** at step 4.
+- Turn 9: `tap({"target":"n41"})` → Screen changed: /checkout/plan. New: #n50 heading "Free plan"
+- Screen: `/checkout/plan`
+
+Evidence: [screenshot](https://github.com/acme/shop/actions/runs/123#artifacts), [video](https://github.com/acme/shop/actions/runs/123#artifacts)
+
+<details>
+<summary>⚠️ 1 flaky test passed on a retry</summary>
+
+**⚠️ invite a member by email**  
+[tests/team.e2e.ts:21](https://github.com/acme/shop/blob/1a2b3c/tests/team.e2e.ts#L21)
+
+**STEP_TIMEOUT** at step 3 of 3: `agent.waitFor` "the invitation email", after 30.0s
+
+> the invitation email took too long
+
+Evidence: [screenshot](https://github.com/acme/shop/actions/runs/123#artifacts)
+</details>
+
+<details>
+<summary>All 6 tests in 5 files</summary>
+
+| | Test | Agent | Time |
+| --- | --- | --- | --- |
+| 🔴 | **tests/billing.e2e.ts** · 1 failed | 3 steps · 19 calls | 41.2s |
+| 🔴 | billing › upgrades to Pro | 3 steps · 19 calls | 41.2s |
+| ⚠️ | **tests/team.e2e.ts** · 1 flaky | 1 step | 6.4s |
+| ⚠️ | invite a member by email (1 failed attempt first) | 1 step | 6.4s |
+...
+</details>
+
+<sub>Tested by [e2e](https://e2e.com) 0.13.0 · 2m 15s · web · [run artifacts](https://github.com/acme/shop/actions/runs/123#artifacts)</sub>
+```
+
+Error tingkat eksekusi, bila ada, muncul sebelum kegagalan. Daftar tes
+memiliki kolom agent hanya bila eksekusi memakai agent.
+
+Eksekusi yang [filter tes](/filters)-nya menyisihkan sebagian tes menyatakannya
+di judul, seperti `e2e: 7 passed, 35 left out by filters`, sehingga tidak
+pernah terbaca sebagai seluruh rangkaian tes. Di atas daftar tes, satu baris
+menyebut perubahan yang dinilai filter, seperti
+`12 files changed since abc1234`, lalu satu baris per filter menyatakan apa
+yang dipertahankannya, dan tabel terlipat mencantumkan setiap tes yang
+disisihkannya beserta alasannya.
+Bila tidak ada filter yang berjalan, seperti saat tidak ada file yang berubah,
+satu baris menyebut alasannya.
+
+Reporter memperpendek laporan yang besar agar muat dalam batas komentar
+GitHub. Teks aplikasi yang akan diubah GitHub menjadi mention, tautan issue,
+atau URL ditampilkan sebagai kode, sehingga layar yang berisi `@someone` tidak
+memberi notifikasi kepada siapa pun. Reporter `markdown` bawaan menulis
+ringkasan yang sama ke `.e2e/summary.md`.
+
+## Menjalankan ulang tes yang gagal
+
+Eksekusi ulang `--last-failed` memperbarui komentar sebagai satu eksekusi
+bersama eksekusi pertama, yang mencakup seluruh rangkaian tes:
+
+```yaml
+      - name: Run e2e
+        run: npx e2e run || npx e2e run --last-failed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+```
+
+| Eksekusi pertama | Eksekusi ulang | Komentar menampilkan |
+| --- | --- | --- |
+| failed | passed | flaky |
+| failed | failed | failed |
+| interrupted | passed | passed |
+| hasil lain apa pun | tidak dijalankan | hasil eksekusi pertama |
+
+Komentar mempertahankan baris filter dan tes yang disisihkan dari eksekusi
+pertama. Eksekusi ulang kedua digabungkan dengan cara yang sama, sehingga hasil
+eksekusi pertama tetap ada di komentar.
+
+Komentar tetap merah selama eksekusi ulang menyisihkan sesuatu yang menjadi
+kewajibannya: tes yang gagal, tes yang dihentikan `--max-failures` atau
+`--max-duration` sebelum sempat berjalan, atau `beforeAll` atau `afterAll` yang
+gagal yang tes-tesnya disisihkan filter lain. Komentar menampilkan ⏹️ ketika
+eksekusi ulang menyisihkan tes yang tidak pernah diselesaikan eksekusi
+pertama. Exit code eksekusi ulang hanya menghitung apa yang dijalankannya.
+Bukti setiap percobaan tertaut ke file-nya sendiri.
+
+## Job matrix
+
+Reporter menemukan komentarnya berdasarkan proyek, workflow, dan job, yang
+dibagi bersama oleh job matrix. Beri setiap entri matrix `key`-nya sendiri:
+
+```ts
+reporters: ['list', github({ key: process.env.MATRIX_BROWSER })],
+```
+
+Atur `MATRIX_BROWSER: ${{ matrix.browser }}` di `env` langkah. Key tampil di
+judul, seperti `e2e chromium: 77 passed`. Jaga agar key tetap stabil di antara
+eksekusi supaya eksekusi ulang memperbarui komentar yang sudah ada.
+
+## Eksplorasi
+
+Eksekusi [`e2e explore`](/explore) memposting komentarnya sendiri, sehingga
+satu job dapat menjalankan tes lalu melakukan eksplorasi. Beri eksplorasi
+`--output` tersendiri, seperti `npx e2e explore --output .e2e-explore`, dan
+unggah direktori itu juga. Jika tidak, eksplorasi menggantikan hasil eksekusi
+tes, dan tautan bukti di komentar eksekusi tes rusak.
+
+## Saat tidak ada yang diposting
+
+Reporter tidak pernah mengubah status atau exit code eksekusi. Ketika tidak
+dapat memposting, satu baris di bawah ringkasan menyebut alasannya:
+
+```
+       GitHub  not posted: set GITHUB_TOKEN in the step's env (GITHUB_TOKEN: ${{ github.token }}); written to the job summary
+```
+
+| Situasi | Yang terjadi |
+| --- | --- |
+| Bukan di GitHub Actions | Tidak ada yang ditulis. Baris itu menyatakannya. |
+| Eksekusi `push`, `schedule`, atau `workflow_dispatch` | Ringkasan job ditulis. Tidak ada pull request untuk dikomentari. |
+| Tidak ada `GITHUB_TOKEN` di `env` langkah | Ringkasan job ditulis. Baris itu menampilkan baris yang harus ditambahkan. Reporter juga membaca `GH_TOKEN`. |
+| Event `pull_request` dari fork | Token hanya-baca, sehingga posting gagal. Baris itu menyebut alasannya. |
+| Event `issue_comment` | Pada thread pull request, komentar tidak memiliki tautan sumber, karena commit yang di-checkout berada di branch default. |
+| `pull-requests: write` tidak ada | Posting gagal, dan reporter menyebut izin tersebut. |
+| Batas laju API GitHub | Posting berhenti dan melaporkan pembatasan. Tunggu reset atau `Retry-After` sebelum menjalankan ulang job. |
+
+Reporter membaca token saat eksekusi selesai, dan laporan tidak
+menyertakannya. Pada GitHub Enterprise Server, reporter memakai
+`GITHUB_SERVER_URL` dan `GITHUB_API_URL`.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="GitHub Actions" icon="/images/integrations/github-actions.svg" href="/ci/github-actions">
+    Workflow lengkap: instalasi, browser, cache, dan artefak.
+  </Card>
+  <Card title="Men-debug eksekusi" icon="magnifying-glass" href="/debugging">
+    Baca halaman trace yang ditautkan oleh setiap kegagalan.
+  </Card>
+</CardGroup>

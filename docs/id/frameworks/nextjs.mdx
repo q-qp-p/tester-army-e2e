@@ -1,0 +1,259 @@
+---
+title: Next.js
+description: "Tambahkan tes end-to-end ke aplikasi Next.js dengan e2e, jalankan di `next dev` secara lokal dan di build produksi di CI, dan atasi masalah umum Next.js."
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const setupPrompt = `Siapkan tes end-to-end e2e di aplikasi Next.js ini. Dokumentasi: \`https://e2e.com/docs/frameworks/nextjs.md\`
+
+1. Jalankan \`npx e2e init --yes\` (atau perintah pnpm atau bun yang setara untuk proyek ini).
+2. Periksa bahwa target yang ditulis init di e2e.config.ts cocok dengan yang ada di halaman: \`next dev\` secara lokal, \`next start\` ketika CI diatur, pada port dan dengan package manager yang dipakai aplikasi ini. Perbaiki bila tidak.
+3. Tanyakan model yang ingin saya gunakan untuk langkah agent, dan konfigurasikan seperti yang dijelaskan di \`https://e2e.com/docs/models.md\`.
+4. Instal dependensi, jalankan tes contoh, dan perbaiki error sampai berhasil. Periksa dulu bagian "Atasi masalah Next.js" di halaman.
+5. Tulis satu tes untuk alur pengguna terpenting di aplikasi ini, jalankan, lalu perbaiki sampai berhasil.`;
+
+Tambahkan e2e ke aplikasi Next.js yang sudah ada. e2e menjalankan `next dev`
+secara lokal dan `next start` di CI, dan menjalankan tes Anda di Chromium.
+Mulai dari awal? [Gunakan aplikasi contoh](#start-a-new-app).
+
+<SetupPrompt>
+
+<Prompt description={setupPrompt} children={setupPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+## Tambahkan e2e ke aplikasi Anda
+
+Di direktori aplikasi Anda, jalankan wizard:
+
+<CodeGroup>
+```bash npm
+npx e2e init
+```
+
+```bash pnpm
+pnpm dlx e2e init
+```
+
+```bash bun
+bunx e2e init
+```
+</CodeGroup>
+
+Pilih **Web (Playwright)** dan sebuah provider model. Wizard menulis
+`e2e.config.ts` dan `tests/example.e2e.ts`, menambahkan dependensi, dan
+menambahkan output eksekusi `.e2e/` ke `.gitignore`. Lihat
+[Quickstart](/quickstart) untuk setiap pilihan.
+
+Wizard menemukan Next.js di `package.json`, menulis target yang menjalankan
+aplikasi Anda, dan mencetak apa yang ditulisnya:
+
+```text title="Output"
+Found Next.js: the web target starts npm run dev on http://localhost:3000, and npm run start in CI after npm run build
+```
+
+## Jalankan aplikasi dari konfigurasi
+
+`app.command` menjalankan aplikasi Anda dan menunggu sampai `app.url`
+merespons. `init` menghasilkan target dengan package manager dan port dev
+Anda. Jika Anda menambahkan ini ke konfigurasi yang sudah ada, pertahankan
+entri `agents` Anda:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+
+// e2e reads CI the same way: unset, '', '0', and 'false' mean a local run.
+const ci = !['', '0', 'false'].includes(process.env.CI?.trim().toLowerCase() ?? '');
+
+export default {
+  // Keep the `agents` entry that `init` wrote.
+  targets: [{
+    engine: web(),
+    app: {
+      url: 'http://localhost:3000',
+      // CI serves the production build: run `next build` before `e2e run`.
+      command: ci
+        ? { executable: 'npm', args: ['run', 'start'] }
+        : { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
+    },
+  }],
+} satisfies E2EConfig;
+```
+
+- **Secara lokal**, e2e menjalankan `next dev` (dan memakai ulang dev server
+  yang sudah berjalan bila `reuseExisting: true` diatur).
+- **Di CI**, e2e menjalankan `next start` terhadap build produksi Anda (dan
+  mengabaikan `reuseExisting`).
+- **Kecocokan port:** `dev` dan `start` sama-sama harus mendengarkan di port
+  pada `app.url` (3000 secara bawaan). Jika `package.json` Anda tidak memiliki
+  skrip `start` atau memakai port yang berbeda, `init` kembali memakai
+  `next dev` di mana-mana.
+
+Lalu jalankan tesnya:
+
+<CodeGroup>
+```bash npm
+npx e2e run
+```
+
+```bash pnpm
+pnpm exec e2e run
+```
+
+```bash bun
+bunx e2e run
+```
+</CodeGroup>
+
+Untuk opsi `command` lainnya, seperti `log`, `env`, dan port `0`, lihat
+[Menjalankan aplikasi](/web#starting-your-app).
+
+## Jalankan di CI
+
+Build aplikasi sebelum tes. Layanan CI mengatur `CI`, sehingga konfigurasi
+menjalankan `next start`:
+
+<CodeGroup>
+```bash npm
+npm run build
+npx e2e run
+```
+
+```bash pnpm
+pnpm build
+pnpm exec e2e run
+```
+
+```bash bun
+bun run build
+bunx e2e run
+```
+</CodeGroup>
+
+Untuk workflow lengkap, jalankan `e2e init --ci github-actions` atau
+`--ci gitlab`: job web yang ditulisnya menjalankan build sebelum tes
+([Pipeline CI](/reference/cli#ci-pipeline)). Untuk menulis job secara manual,
+tambahkan langkah build ke job [GitHub Actions](/ci/github-actions#web) dan
+hilangkan `APP_URL`-nya. Untuk bawaan CI, lihat
+[Integrasi berkelanjutan](/ci).
+
+Untuk menguji setiap deployment preview Vercel, lihat
+[Vercel Previews](/ci/vercel-previews).
+
+## Atasi masalah Next.js
+
+<AccordionGroup>
+<Accordion title="Halaman tampil tetapi tidak pernah di-hydrate">
+Next.js 16 memblokir permintaan lintas origin ke resource dev-nya. Ketika
+target membuka `127.0.0.1` atau `[::1]`, seperti yang dilakukan
+[port `0`](/web#let-the-runner-pick-the-port), `next dev` tetap
+mengidentifikasi diri sebagai `localhost`. Halaman tampil, locator ditemukan,
+dan klik mendarat, tetapi tidak ada handler React yang berjalan.
+
+Tambahkan host yang dibuka target ke `allowedDevOrigins`. Gunakan `'[::1]'`
+ketika `app.url` membuka `http://[::1]:0`:
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+
+const nextConfig: NextConfig = {
+  allowedDevOrigins: ['127.0.0.1'],
+};
+
+export default nextConfig;
+```
+
+Target `localhost` dan target `next start` produksi tidak memerlukan entri.
+</Accordion>
+
+<Accordion title="getByRole('alert') menemukan elemen tambahan">
+App Router merender route announcer `role="alert"` yang kosong di setiap
+halaman. `screen.getByRole('alert')` ikut mencocokkannya. Pilih alert Anda
+berdasarkan teksnya:
+
+```ts title="Test fragment"
+await expect(screen.getByRole('alert').filter({ hasText: 'Enter a name first.' })).toBeVisible();
+```
+
+Agent tidak melihat route announcer, dan [cache replay](/cache) tidak
+menghitungnya sebagai perubahan.
+</Accordion>
+
+<Accordion title="next dev mengompilasi ulang saat tes berjalan">
+e2e menulis output eksekusinya di bawah `.e2e/`: hasil, log, trace, dan cache
+replay. Watcher yang membaca folder ini dapat membangun ulang aplikasi
+berulang kali selama eksekusi.
+
+- Pertahankan entri `.e2e/` yang ditambahkan `init` ke `.gitignore`. Tool yang
+  memindai proyek untuk mencari file sumber, seperti Tailwind CSS, melewati
+  file yang diabaikan.
+- Dengan webpack, bawaan `next dev` sebelum Next.js 16, tambahkan `.e2e` ke
+  jalur yang diabaikan watcher:
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+
+const nextConfig: NextConfig = {
+  webpack: (config, { dev }) => {
+    if (dev) {
+      config.watchOptions = {
+        ...config.watchOptions,
+        ignored: ['**/.git/**', '**/.next/**', '**/node_modules/**', '**/.e2e/**'],
+      };
+    }
+    return config;
+  },
+};
+
+export default nextConfig;
+```
+
+Daftar ini mempertahankan bawaan Next.js. Bila konfigurasi Anda sudah
+mengatur `ignored`, tambahkan `'**/.e2e/**'` ke dalamnya.
+</Accordion>
+</AccordionGroup>
+
+## Mulai aplikasi baru
+
+Buat aplikasi Next.js App Router dengan e2e yang sudah disiapkan, dari
+[contoh `with-next`](https://github.com/e2e-inc/e2e/tree/main/examples/with-next):
+
+<CodeGroup>
+```bash npm
+npx create-next-app --example https://github.com/e2e-inc/e2e/tree/main/examples/with-next my-app
+cd my-app
+npm run test:e2e
+```
+
+```bash pnpm
+pnpm create next-app --example https://github.com/e2e-inc/e2e/tree/main/examples/with-next my-app
+cd my-app
+pnpm test:e2e
+```
+
+```bash bun
+bun create next-app --example https://github.com/e2e-inc/e2e/tree/main/examples/with-next my-app
+cd my-app
+bun run test:e2e
+```
+</CodeGroup>
+
+Aplikasi ini memiliki tiga tes locator dan dua tes agent. Tes agent dilewati
+sampai Anda mengatur `AI_GATEWAY_API_KEY`.
+
+Untuk melakukan deploy ke Vercel dan menguji setiap deployment, mulailah dari
+[template Next.js dengan e2e](https://github.com/e2e-inc/e2e-vercel-previews).
+README-nya memiliki tombol **Deploy**.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Web" icon="globe" href="/web">
+    Setiap cara menjalankan aplikasi, preview yang dilindungi, dan viewport.
+  </Card>
+  <Card title="Vercel Previews" icon="/images/integrations/vercel.svg" href="/ci/vercel-previews">
+    Uji setiap deployment preview dan tahan produksi sampai tes lolos.
+  </Card>
+</CardGroup>

@@ -1,0 +1,138 @@
+---
+title: Norrix
+description: "Build aplikasi NativeScript dengan Norrix dan jalankan rangkaian tes end-to-end e2e-nya di simulator atau emulator Norrix."
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const setupPrompt = `Tambahkan rangkaian tes e2e ke aplikasi NativeScript ini dan jalankan di Norrix. Dokumentasi: \`https://e2e.com/docs/ci/norrix.md\` dan \`https://e2e.com/docs/mobile.md\`
+
+1. Baca kedua halaman.
+2. Buat \`e2e/\` dengan \`package.json\`, \`e2e.config.ts\`, dan tes pertama miliknya sendiri. Atur \`bundleId\` ke id di \`nativescript.config.ts\`.
+3. Tambahkan \`testID\` pada setiap elemen yang diperiksa tes.
+4. Minta saya menyimpan kunci model dengan \`norrix env set\`, dengan cakupan proyek ini.
+5. Minta saya menjalankan \`norrix build ios debug --simulator\` dan memberi tahu Anda saat berhasil. Lalu jalankan \`norrix test ios --runner e2e --wait\` dan perbaiki error sampai rangkaian tes lolos.`;
+
+[Norrix](https://norrix.net) mem-build aplikasi NativeScript di cloud.
+`norrix test` menjalankan rangkaian tes e2e terhadap build simulator atau
+emulator di mesin Norrix. Norrix menginstal dependensi rangkaian tes,
+menginstal build pada perangkat yang sudah menyala, dan menjalankan `e2e run`
+untuk target pada platform build tersebut. Tes E2E memerlukan organisasi
+Norrix Enterprise.
+
+<Note>
+[Panduan E2E Testing](https://docs.norrix.net/guides/e2e-testing/) milik
+Norrix membawa aplikasi NativeScript dari belum memiliki tes hingga memiliki
+rangkaian tes yang berjalan secara lokal, di Norrix, dan di CI.
+[Referensi `norrix test`](https://docs.norrix.net/cli/test/) mencantumkan
+setiap flag.
+</Note>
+
+<SetupPrompt>
+
+<Prompt description={setupPrompt} children={setupPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+## Rangkaian tes
+
+Simpan rangkaian tes di direktorinya sendiri, biasanya `e2e/`, dengan
+`package.json` dan `e2e.config.ts` miliknya sendiri. Norrix
+menginstalnya tanpa dependensi aplikasi Anda:
+
+```text
+my-app/
+├── app/
+├── nativescript.config.ts
+└── e2e/
+    ├── package.json      # e2e, @e2e-dev/mobile, ai, and your provider package if not the gateway
+    ├── e2e.config.ts
+    └── tests/
+```
+
+```ts title="e2e/e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { gateway } from 'ai';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  targets: [
+    { name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'org.example.myapp' } },
+    { name: 'android', engine: mobile({ platform: 'android' }), app: { bundleId: 'org.example.myapp' } },
+  ],
+  workers: 1,
+} satisfies E2EConfig;
+```
+
+- Norrix mengatur `app.appPath` setiap target ke build-nya. Jangan cantumkan
+  `device` di `mobile()` agar memakai simulator atau emulator yang dijalankan
+  Norrix.
+- Beri elemen yang diperiksa tes Anda sebuah `testID`, dan temukan dengan
+  `getByTestId`. Lihat [ID tes per kerangka kerja](/mobile#test-ids-by-framework).
+- Norrix menyimpan [cache replay](/cache) di antara eksekusi, per organisasi,
+  proyek, dan platform, dan menulis ke sana meskipun bawaan CI hanya-baca.
+  Konfigurasi dengan `cache: 'off'` atau `store` kustom menyimpan cache-nya
+  sendiri.
+
+## Jalankan di Norrix
+
+Dari direktori aplikasi, build untuk simulator:
+
+```bash
+norrix build ios debug --simulator
+```
+
+`norrix build` kembali begitu build dimulai. Tunggu sampai
+`norrix build-status <id>` melaporkan `success`, lalu jalankan rangkaian tes:
+
+```bash
+norrix test ios --runner e2e --wait
+```
+
+Untuk Android, build dengan `norrix build android debug --emulator` dan
+jalankan `norrix test android --runner e2e --wait`. `--wait` keluar dengan
+kode bukan nol ketika eksekusi gagal, dibatalkan, atau melewati batas waktu.
+
+| Flag | Fungsinya |
+| --- | --- |
+| `--suite-dir <path>` | Direktori rangkaian tes, bila bukan `.` atau `./e2e` |
+| `--target <name>` | Satu target dari `e2e.config.ts`. Bawaan: setiap target pada platform build |
+| `--tests`, `--grep`, `--tag` | Jalankan beberapa file tes, tes yang judulnya cocok, atau tes dengan sebuah tag |
+| `--junit-output <dir>` | Unduh `junit.xml` ke direktori tersebut. Menyiratkan `--wait` |
+| `--build <id>`, `-n` | Uji satu build tanpa prompt, untuk CI |
+
+**View Report** di dasbor menampilkan laporan dan video setiap percobaan yang
+gagal. Untuk workflow GitHub Actions yang menunggu build, lihat
+[Run in CI](https://docs.norrix.net/guides/e2e-testing/#run-in-ci) di panduan
+Norrix.
+
+## Kunci model
+
+Simpan kunci provider Anda, seperti `AI_GATEWAY_API_KEY`, sebagai variabel
+environment Norrix. Tes yang tidak pernah memakai `agent` tidak
+memerlukannya:
+
+```bash
+norrix env set AI_GATEWAY_API_KEY "$AI_GATEWAY_API_KEY" --project my-app
+```
+
+Setiap rangkaian tes yang berjalan dalam cakupan sebuah variabel dapat
+membacanya, dan tanpa `--project` itu berarti setiap rangkaian tes yang
+dijalankan organisasi. Jalankan hanya kode yang Anda percayai di sana. Lihat
+[Kredensial model](/ci#model-credentials).
+
+Variabel environment Norrix juga mengisi
+[secret dan kredensial](/authentication) pada konfigurasi, melalui
+`E2E_SECRET_<NAME>` dan `E2E_USER_<NAME>_PASSWORD`.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Mobile" icon="mobile-screen" href="/mobile">
+    Tulis tes perangkat, dan atur ID tes di setiap kerangka kerja UI.
+  </Card>
+  <Card title="Integrasi berkelanjutan" icon="rotate" href="/ci">
+    Bawaan CI, sharding, eksekusi ulang, dan exit code.
+  </Card>
+</CardGroup>

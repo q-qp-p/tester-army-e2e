@@ -1,0 +1,269 @@
+---
+title: GitHub Actions
+description: "Jalankan tes e2e web, iOS, dan Android di GitHub Actions dengan workflow siap salin, unggah laporannya, dan tampilkan hasilnya di pull request."
+"og:image": "https://e2e.com/docs/images/og/ci/github-actions.png?v=1a59aebfc8"
+"twitter:image": "https://e2e.com/docs/images/og/ci/github-actions.png?v=1a59aebfc8"
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const setupPrompt = `Tambahkan workflow GitHub Actions yang menjalankan tes e2e proyek ini. Dokumentasi: \`https://e2e.com/docs/ci/github-actions.md\` dan \`https://e2e.com/docs/ci.md\`
+
+1. Baca kedua halaman. Gunakan workflow web untuk target web dan workflow iOS dan Android untuk target mobile.
+2. Sesuaikan workflow dengan proyek ini: package manager, versi Node, cara aplikasi dijalankan atau di-build, dan jalur aplikasi.
+3. Untuk job mobile, ganti runtime iOS dengan runtime yang tersedia di image runner, dan tetap pin versinya.
+4. Daftarkan secret repositori yang dibaca workflow, seperti kunci model, dan minta saya menambahkannya.
+5. Setelah saya push, baca log job dan perbaiki error sampai job berhasil.`;
+
+Kedua workflow ini menjalankan target web, serta target iOS dan Android. Untuk
+bawaan CI, kunci model, dan exit code, lihat
+[Integrasi berkelanjutan](/ci). `e2e init --ci github-actions` menuliskan job
+ini untuk target dan package manager Anda, beserta build untuk aplikasi Expo
+atau React Native biasa; lihat [Pipeline CI](/reference/cli#ci-pipeline).
+
+<SetupPrompt>
+
+<Prompt description={setupPrompt} children={setupPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+## Web
+
+Workflow ini menjalankan tes deterministik dan tes agent dalam satu job. Ia
+mengandalkan [perintah](/web#starting-your-app) pada konfigurasi yang
+menjalankan aplikasi, serta AI Gateway untuk panggilan model. Kunci model dan
+kredensial pengguna berasal dari secret repositori:
+
+```yaml title=".github/workflows/e2e.yml" expandable
+name: e2e
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@9fd676a19091d4595eefd76e4bd31c97133911f1 # v4.2.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install browsers
+        run: pnpm exec e2e-web install chromium --with-deps
+
+      - name: Run e2e
+        run: npx e2e run --reporter list,junit
+        env:
+          APP_URL: http://127.0.0.1:3000
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+          E2E_USER_ADMIN_USERNAME: ${{ secrets.E2E_USER_ADMIN_USERNAME }}
+          E2E_USER_ADMIN_PASSWORD: ${{ secrets.E2E_USER_ADMIN_PASSWORD }}
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: |
+            .e2e/report.json
+            .e2e/junit.xml
+          if-no-files-found: warn
+
+      - name: Upload artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts
+          path: .e2e/results
+          if-no-files-found: warn
+          retention-days: 7
+```
+
+`npx e2e` menjalankan versi yang diinstal oleh lockfile.
+[Perintah instalasi](/reference/web#installing-browsers) mengunduh browser
+untuk versi Playwright yang dipin engine, beserta pustaka sistemnya; langkah
+cache melewati unduhan sampai lockfile berubah. Tes yang lolos pada percobaan
+ulang tetap menyimpan bukti dari percobaan yang gagal di unggahan.
+
+## Cache riwayat timing
+
+Pulihkan dan simpan [`.e2e/timings.json`](/ci#cache-the-timings-history)
+dengan `actions/cache`, agar runner baru menjalankan file terpanjang lebih
+dulu. Tambahkan langkah ini sebelum eksekusi:
+
+```yaml
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .e2e/timings.json
+          key: e2e-timings-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            e2e-timings-${{ github.ref_name }}-
+            e2e-timings-main-
+```
+
+Setiap eksekusi, dan setiap eksekusi ulang, menyimpan entri baru dan memulihkan
+entri terbaru untuk branch-nya. Pull request dapat membaca cache branch dasar
+tetapi tidak dapat menulis ke sana, sehingga eksekusi pertama pada branch baru
+dimulai dari riwayat `main`.
+
+Langkah ini menyimpan setelah job berhasil. Untuk menyimpan setelah eksekusi
+yang gagal juga, gunakan `actions/cache/restore` sebelum eksekusi dan
+`actions/cache/save` sesudahnya dengan `if: ${{ !cancelled() }}`. Riwayat ini
+hanya berguna dengan [`workers`](/reference/config#workers) sebanyak 2 atau
+lebih, sedangkan workflow di atas hanya menjalankan satu.
+
+## iOS dan Android
+
+Workflow ini menjalankan satu job untuk setiap platform dan mengikuti aturan di
+[Job mobile](/ci#mobile-jobs). Perintah build apa pun yang menulis `.app`
+simulator tanpa menjalankan aplikasinya dapat menggantikan `xcodebuild`. Untuk
+Expo,
+`npx expo run:ios --configuration Release --device generic --no-bundler --output build/ios`
+melakukan build tanpa simulator dan menulis `.app` di bawah `build/ios`.
+
+```yaml title=".github/workflows/e2e-mobile.yml" expandable
+name: e2e mobile
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: pod install
+        working-directory: ios
+
+      - name: Build for the simulator
+        run: |
+          xcodebuild -workspace ios/MyApp.xcworkspace -scheme MyApp \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.agent-device/apple-runner/derived
+          key: agent-device-runner-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Boot a simulator and install the app
+        run: |
+          UDID=$(xcrun simctl create e2e "iPhone 17" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/Build/Products/Release-iphonesimulator/MyApp.app
+
+      - run: npx e2e run --target ios --reporter list,junit
+        env:
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-ios
+          path: .e2e
+          if-no-files-found: warn
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # React Native and Expo templates sign release builds with the debug keystore.
+      - name: Build the APK
+        run: cd android && ./gradlew :app:assembleRelease
+
+      - name: Run on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            adb install -r android/app/build/outputs/apk/release/app-release.apk
+            npx e2e run --target android --reporter list,junit
+        env:
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-android
+          path: .e2e
+          if-no-files-found: warn
+```
+
+Action emulator runner menjalankan setiap baris `script` di shell baru dan
+menghentikan emulator saat langkah selesai. Instal dan jalankan dalam langkah
+yang sama.
+
+[`mobile.yml`](https://github.com/e2e-inc/e2e/blob/main/.github/workflows/mobile.yml)
+milik repositori ini menambahkan build Expo ber-cache per fingerprint native,
+dua simulator untuk dua worker, dan eksekusi ulang `--last-failed`.
+
+## Komentar pull request
+
+Tambahkan [reporter `@e2e-dev/github`](/github) untuk memposting hasil setiap
+job sebagai satu komentar pull request, yang diperbarui saat eksekusi ulang
+dan disalin ke ringkasan job.
+
+Job memerlukan `pull-requests: write` dan `GITHUB_TOKEN` di env langkah tes;
+workflow di atas hanya-baca. Lihat [Penyiapan](/github#setup). Eksekusi
+`pull_request` dari fork mendapat token hanya-baca, sehingga tidak ada yang
+diposting ([alasannya](/github#when-nothing-is-posted)).
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Komentar pull request" icon="code-pull-request" href="/github">
+    Satu komentar per eksekusi, diedit di tempat saat eksekusi ulang.
+  </Card>
+  <Card title="Integrasi berkelanjutan" icon="rotate" href="/ci">
+    Bawaan CI, sharding, eksekusi ulang, dan exit code.
+  </Card>
+</CardGroup>
