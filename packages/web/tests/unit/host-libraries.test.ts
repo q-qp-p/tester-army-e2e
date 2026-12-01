@@ -95,9 +95,12 @@ describe('missingHostLibraries', () => {
       const loader = path.join(bin, 'loader.pid');
       // As the real ldd does, the script waits on a child of its own.
       const env = withLdd(`printf "\\tlibnss3.so => not found\\n"\n/bin/sleep 30 &\necho $! > ${loader}\nwait`);
+      // A kill between the redirect and the echo leaves the file empty, and `Number('')` is pid 0: our own process group.
       const alive = (): boolean => {
         try {
-          process.kill(Number(readFileSync(loader, 'utf8')), 0);
+          const pid = Number(readFileSync(loader, 'utf8'));
+          if (!Number.isInteger(pid) || pid <= 0) return false;
+          process.kill(pid, 0);
           return true;
         } catch {
           return false;
