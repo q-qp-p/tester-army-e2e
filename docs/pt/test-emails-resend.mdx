@@ -1,0 +1,189 @@
+---
+title: Teste e-mails com Resend
+description: Teste os e-mails que o seu app envia e recebe com o SDK do Resend.
+---
+
+Você pode usar o [SDK do Resend](https://resend.com/docs/send-with-nodejs) nos
+seus testes para ler os e-mails que o seu app envia pelo
+[Resend](https://resend.com).
+
+Neste guia, criamos um endereço de e-mail de teste único e verificamos se o
+e-mail chegou usando o SDK do Resend.
+
+## Conecte sua conta
+
+Você precisa de uma chave de API com acesso total para ler e-mails com o SDK do
+Resend. Então, antes de rodar os testes, crie uma
+[chave de API do Resend](https://resend.com/api-keys) com acesso total e
+defina a chave na variável de ambiente `RESEND_API_KEY`.
+
+## Instalação
+
+Para instalar o SDK, rode:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev resend
+```
+
+```bash pnpm
+pnpm add -D resend
+```
+
+```bash bun
+bun add -d resend
+```
+
+</CodeGroup>
+
+## Configure o e2e
+
+Em seguida, registramos a chave de API com `registerProviderKey` para que o e2e
+a oculte dos relatórios, dos traces e da entrada do modelo. Depois, passe a
+chave para o seu app com `inheritEnv`:
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { registerProviderKey } from 'e2e/agent';
+import { web } from '@e2e-dev/web';
+
+registerProviderKey('resend', process.env.RESEND_API_KEY);
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          inheritEnv: ['RESEND_API_KEY'],
+          env: { PORT: '{port}' },
+        },
+      },
+    },
+  ],
+});
+```
+
+## Leia um e-mail enviado
+
+Agora podemos escrever um teste que faz o cadastro com um
+[endereço de teste do Resend](https://resend.com/docs/dashboard/emails/send-test-emails)
+único, como `delivered+<id>@resend.dev`. O nosso app continua enviando do próprio
+[domínio verificado](https://resend.com/docs/dashboard/domains/introduction),
+mas o e-mail não chega a uma caixa de entrada real. Como a entrega leva um
+instante, esperamos o e-mail dentro do `toPass()` e depois lemos a mensagem com
+`emails.get()`:
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect, test } from 'e2e';
+import { Resend } from 'resend';
+
+const resend = new Resend(process.env.RESEND_API_KEY);
+
+test('signing up sends a welcome email', async ({ app, screen }) => {
+  const address = `delivered+${randomUUID()}@resend.dev`;
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  let id = '';
+
+  await expect(async () => {
+    const { data, error } = await resend.emails.list({ limit: 100 });
+
+    expect(error).toBeNull();
+
+    const sent = data?.data.find((email) => email.to.includes(address));
+
+    expect(sent?.last_event).toBe('delivered');
+    id = sent?.id ?? '';
+  }).toPass();
+
+  const { data: email, error } = await resend.emails.get(id);
+
+  expect(error).toBeNull();
+  expect(email?.subject).toMatch(/welcome/i);
+  expect(email?.html).toContain('Confirm your email');
+});
+```
+
+Aqui verificamos `error` depois de cada chamada ao Resend, porque cada chamada
+devolve `{ data, error }` em vez de lançar um erro.
+
+Para testar como o nosso app lida com uma devolução (bounce) ou uma denúncia de
+spam, podemos fazer o cadastro com `bounced+<id>@resend.dev` ou
+`complained+<id>@resend.dev` em vez disso. Nesse caso, esperamos que
+`last_event` seja `'bounced'` ou `'complained'` em vez de `'delivered'`.
+
+<Note>
+  Mesmo antes de você verificar um domínio, o nosso app já pode enviar para
+  esses endereços de teste a partir de `onboarding@resend.dev`.
+</Note>
+
+## Receba e-mails reais
+
+Se quisermos testar um e-mail do jeito que o destinatário o vê, podemos enviar
+o e-mail para um endereço no domínio `<id>.resend.app` da sua equipe ou em
+outro domínio que
+[receba e-mails pelo Resend](https://resend.com/docs/dashboard/receiving/introduction).
+Aqui o nosso app precisa enviar do próprio domínio verificado, já que
+`onboarding@resend.dev` só envia para os endereços de teste. Depois, esperamos
+o e-mail chegar e lemos a mensagem com `emails.receiving`:
+
+```ts
+const address = `${randomUUID()}@<id>.resend.app`;
+
+// Sign up with the address, then:
+
+let id = '';
+
+await expect(async () => {
+  const { data, error } = await resend.emails.receiving.list({ to: [address] });
+
+  expect(error).toBeNull();
+  expect(data?.data).toHaveLength(1);
+  id = data?.data[0]?.id ?? '';
+}).toPass();
+
+const { data: email, error } = await resend.emails.receiving.get(id);
+
+expect(error).toBeNull();
+expect(email?.subject).toMatch(/welcome/i);
+expect(email?.html).toContain('Confirm your email');
+```
+
+## Limites
+
+- Você consegue buscar no máximo 100 e-mails por página com `emails.list` e não
+  consegue filtrar por destinatário. Rode os testes em uma equipe do Resend
+  dedicada a eles, para que outros e-mails não empurrem o e-mail do teste para
+  fora da primeira página.
+- Todas as chaves de API da sua equipe compartilham o [limite de
+  taxa](https://resend.com/docs/api-reference/rate-limit) do Resend, inclusive a
+  chave que o app usa. Enquanto um teste espera um e-mail, o `toPass()` verifica
+  cerca de quatro vezes no primeiro segundo e depois uma vez por segundo, então
+  o app pode receber `429` ao enviar se você rodar muitos testes de e-mail em
+  paralelo. Se isso acontecer, você pode diminuir `workers` ou rodar menos
+  testes de e-mail.
+- Tanto os e-mails de teste quanto os e-mails recebidos contam para a sua cota
+  do Resend.
+
+## Próximos passos
+
+<CardGroup cols={2}>
+  <Card title="Tentar um bloco novamente" href="/reference/expect#retrying-a-block">
+    Como o `toPass()` tenta as asserções novamente até elas passarem ou o teste
+    atingir o tempo limite.
+  </Card>
+  <Card title="Referência da configuração" href="/reference/config#command">
+    Como passar variáveis de ambiente para o seu app com `inheritEnv` e `env` em
+    `app.command`.
+  </Card>
+</CardGroup>

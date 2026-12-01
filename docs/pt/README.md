@@ -348,6 +348,11 @@ translation moves or goes with it in the same change.
 | warm browser | navegador aquecido |
 | device provider, browser provider | provedor de dispositivos, provedor de navegadores |
 | worker slot | slot de worker |
+| email, inbox | e-mail, caixa de entrada |
+| slot (an inbox under a plan's cap) | vaga (vagas livres) |
+| quota (an email provider's) | cota |
+| bounce, spam report (an email) | devolução (bounce), denúncia de spam |
+| team (a Resend team) | equipe |
 | scope (`'attempt'`, `'worker'`) | escopo por tentativa, escopo por worker (where English names the value in code, keep it: escopo `'attempt'`) |
 | release (a lease or device) | liberar, liberação |
 | live view | visualização ao vivo |

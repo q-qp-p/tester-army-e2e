@@ -1,0 +1,156 @@
+---
+title: Teste e-mails com AgentMail
+description: Dê a cada teste a própria caixa de entrada do AgentMail e leia os e-mails que o seu app envia para ela.
+---
+
+Você pode usar o [SDK do AgentMail](https://docs.agentmail.to/quickstart) nos
+seus testes para criar uma caixa de entrada para cada teste e ler os e-mails
+que o seu app envia para ela. Como o seu app envia e-mails reais pelo provedor
+configurado nele, você testa a entrega junto com o conteúdo do e-mail.
+
+Neste guia, criamos uma caixa de entrada temporária para um teste e
+verificamos se o e-mail chegou usando o SDK do AgentMail.
+
+## Conecte sua conta
+
+Antes de rodar os testes, precisamos de uma chave de API do
+[console do AgentMail](https://console.agentmail.to) definida na variável de
+ambiente `AGENTMAIL_API_KEY`.
+
+## Instalação
+
+Para instalar o SDK, rode:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev agentmail
+```
+
+```bash pnpm
+pnpm add -D agentmail
+```
+
+```bash bun
+bun add -d agentmail
+```
+
+</CodeGroup>
+
+## Configure o e2e
+
+Em seguida, registramos a chave de API com `registerProviderKey` para que o
+e2e a oculte dos relatórios, dos traces e da entrada do modelo:
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { registerProviderKey } from 'e2e/agent';
+import { web } from '@e2e-dev/web';
+
+registerProviderKey('agentmail', process.env.AGENTMAIL_API_KEY);
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          env: { PORT: '{port}' },
+        },
+      },
+    },
+  ],
+});
+```
+
+O nosso app continua enviando o e-mail pelo próprio provedor. Se o app lê do
+ambiente a chave desse provedor, passamos a chave para o app com
+[`inheritEnv`](/reference/config#command) em `app.command` e também a
+registramos com `registerProviderKey`.
+
+## Crie uma caixa de entrada e leia o e-mail
+
+No topo do nosso arquivo de teste, adicionamos uma função auxiliar
+`createInbox()` que cria e depois apaga a caixa de entrada.
+
+Com a caixa de entrada criada, fazemos o cadastro com o endereço dela,
+esperamos o e-mail com [`toPass()`](/reference/expect#retrying-a-block) e
+lemos a mensagem com `messages.get()`:
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect, test } from 'e2e';
+import { AgentMailClient } from 'agentmail';
+
+const agentmail = new AgentMailClient();
+
+async function createInbox() {
+  const inbox = await agentmail.inboxes.create({ clientId: randomUUID() });
+
+  return {
+    ...inbox,
+    [Symbol.asyncDispose]: () => agentmail.inboxes.delete(inbox.inboxId),
+  };
+}
+
+test('signing up sends a welcome email', async ({ app, screen }) => {
+  await using inbox = await createInbox();
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(inbox.email);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  let id = '';
+
+  await expect(async () => {
+    const { messages } = await agentmail.inboxes.messages.list(inbox.inboxId);
+
+    expect(messages).toHaveLength(1);
+    id = messages[0]?.messageId ?? '';
+  }).toPass({ timeout: 60_000 });
+
+  const email = await agentmail.inboxes.messages.get(inbox.inboxId, id);
+
+  expect(email.subject).toMatch(/welcome/i);
+  expect(email.html).toContain('Confirm your email');
+});
+```
+
+Como criamos uma caixa de entrada nova para este teste, o único e-mail nela é
+o que o nosso app enviou.
+
+Damos ao `toPass()` um tempo limite menor que o tempo limite do teste. Se o
+e-mail nunca chegar, o teste falha na asserção e mesmo assim apaga a caixa de
+entrada. Um teste que atinge o próprio tempo limite é interrompido sem esperar
+pela remoção, que por isso pode não terminar. O `clientId` permite que o
+AgentMail devolva a mesma caixa de entrada quando o SDK tenta novamente uma
+criação que falhou, então uma nova tentativa não deixa uma segunda caixa de
+entrada para trás.
+
+## Limites
+
+- Há um limite de quantas caixas de entrada você pode ter ao mesmo tempo, que
+  depende do seu plano. No plano gratuito, são 3, e as caixas de entrada que já
+  existem contam para esse limite. Apagar uma caixa de entrada libera uma vaga.
+  Mantenha `workers` no máximo igual ao número de vagas livres, senão
+  `inboxes.create()` falha com um erro 403.
+- Os limites diários e mensais de e-mails dependem do seu plano. Os números
+  atuais estão na
+  [página de preços do AgentMail](https://www.agentmail.to/pricing).
+- Como o app envia e-mails reais, cada teste conta para a cota do seu provedor
+  de e-mail.
+
+## Próximos passos
+
+<CardGroup cols={2}>
+  <Card title="Escrevendo fixtures" href="/fixtures">
+    Como compartilhar a preparação da caixa de entrada entre testes com uma fixture.
+  </Card>
+  <Card title="Tentar um bloco novamente" href="/reference/expect#retrying-a-block">
+    Como o `toPass()` tenta as asserções novamente até elas passarem ou o teste atingir o tempo limite.
+  </Card>
+</CardGroup>
