@@ -1,6 +1,6 @@
 ---
 title: Desktop
-description: "Referência da API de @e2e-dev/desktop, a engine protótipo para apps nativos do macOS, com as opções, a fixture desktop e o comportamento de entrada, teclas e janelas."
+description: "Referência da API de @e2e-dev/desktop, a engine experimental para apps nativos do macOS, com as opções, a fixture desktop e o comportamento de entrada, teclas e janelas."
 ---
 
 `@e2e-dev/desktop` é a engine para apps nativos do macOS. Ela lê e controla o
@@ -8,13 +8,19 @@ app pela árvore de acessibilidade e fornece a fixture `desktop`. `agent`,
 `app`, `screen` e `expect` funcionam como em qualquer lugar; esta página cobre
 o que é específico de um alvo desktop.
 
-<Note>
-  A engine desktop é um protótipo e roda somente no macOS 13 ou posterior. Uma
-  configuração com um alvo desktop carrega mesmo assim no Windows e no Linux, e
-  os outros alvos dela rodam nesses sistemas quando você os escolhe com `--target`. Uma
-  execução que inclui o alvo desktop é interrompida com
-  `UNSUPPORTED_CAPABILITY` antes de qualquer teste começar.
-</Note>
+<Warning>
+  **O suporte a desktop é experimental.** As opções de `desktop()`, a fixture
+  `desktop` e o comportamento da engine podem mudar em qualquer release,
+  inclusive em uma release de patch, enquanto o suporte não for estável. Fixe
+  `@e2e-dev/desktop` em uma versão exata no `package.json`, sem `^`, e leia as
+  [notas de release](https://github.com/e2e-inc/e2e/releases) antes de atualizar.
+</Warning>
+
+A engine roda somente no macOS 13 ou posterior. Uma configuração com um alvo
+desktop carrega mesmo assim no Windows e no Linux, e os outros alvos dela rodam
+nesses sistemas quando você os escolhe com `--target`. Uma execução que inclui
+o alvo desktop é interrompida com `UNSUPPORTED_CAPABILITY` antes de qualquer
+teste começar.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -96,9 +102,10 @@ readonly physicalInput?: boolean | undefined;
 desktop({ physicalInput: true }); // default: false
 ```
 
-Permite que a engine envie entrada real de ponteiro e de teclado quando a API
-de acessibilidade não consegue realizar uma ação. [Entrada](#input) lista o que
-cada modo envia e o que recusa.
+Ativa o ponteiro e o teclado reais. `app.open()` traz o app para a frente, as
+teclas e a digitação passam pelo teclado real, e a engine também oferece
+`doubleTap`, `hover` e toques em um ponto. [Entrada](#input) lista o que cada
+modo envia e o que recusa.
 
 #### `settle`
 
@@ -131,7 +138,7 @@ valor para um app mais aninhado.
 #### O app em teste
 
 O app é o `app` do alvo, documentado na seção
-[O app em teste](/reference/config).
+[O app em teste](/reference/config#the-app-under-test).
 
 ```ts title="e2e.config.ts"
 export default {
@@ -171,7 +178,7 @@ export default {
 | --- | --- |
 | `INVALID_CONFIG` | Ao carregar a configuração: um `app.url`; nenhum `app.bundleId` e nenhum `app.appPath`; um `app.appPath` que não termina em `.app`; ou `app.permissions`. |
 | `UNSUPPORTED_CAPABILITY` | A execução inclui este alvo em qualquer sistema operacional que não seja o macOS. Falha antes de qualquer teste começar. |
-| `ENGINE_FAILURE` | Quando o worker inicia: o app que inicia o e2e não tem a permissão de Acessibilidade, o driver nativo não pôde ser carregado, ou o bundle de `appPath` não é um que a engine consiga iniciar, como um cujo bundle id não é `bundleId`. |
+| `ENGINE_FAILURE` | Quando o worker inicia: o app que inicia o e2e não tem a permissão de Acessibilidade, o driver nativo não pôde ser carregado, ou o bundle de `appPath` não é um que a engine consiga iniciar, como um cujo bundle id não é `bundleId`, ou cujo executável está ausente de um build interrompido ou perdeu a permissão de execução em uma cópia. |
 | `ENGINE_FAILURE` | `app.open()`: nenhum app tem o `bundleId` do alvo nem está no `appPath` do alvo, o app se encerrou logo depois de ser iniciado, o app não listou nenhuma janela em 10 s, a tela do Mac está bloqueada, ou a janela do app não pode ser lida pela acessibilidade. |
 
 #### Ambiente
@@ -346,7 +353,7 @@ await desktop.keyboard.type('hello');
 | Lança | Quando |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | `press`: a tecla não está na gramática de teclas, não corresponde a nenhuma tecla no macOS (`Insert`, `+` ou um caractere como `!` ou `é`), ou é um atalho que a engine recusa. |
-| `APP_NOT_OPEN` | `press`: o app não está rodando. Abra o app com `app.open()`. |
+| `APP_NOT_OPEN` | `press` ou `type`: o app não está rodando. Abra o app com `app.open()`. |
 | `ACTION_FAILED` | `press` sem `physicalInput`: a janela ativa não é a key window do app. Nada foi enviado. |
 | `INVALID_ARGUMENT` | `type`: `text` não é uma string. |
 | `ACTION_FAILED` | `type`: nenhum campo tem o foco do teclado, o controle em foco não aceita texto, ou o texto contém um caractere NUL. Nada foi enviado. |
@@ -457,6 +464,10 @@ key window não recebe nenhuma.
   `ControlOrMeta+Alt+Escape` e `ControlOrMeta+Shift+Backspace`, com ou sem
   outros modificadores. Encerre o app com
   [`desktop.closeApp()`](#closeapp).
+- Uma letra maiúscula sozinha digita uma maiúscula, como `Shift+a` faz. Com
+  `ControlOrMeta`, `Meta`, `Control` ou `Alt`, não importa se a letra é
+  maiúscula ou minúscula, como na web: `ControlOrMeta+A` é `ControlOrMeta+a`.
+  Inclua `Shift` em um atalho que use essa tecla.
 - A letra de um atalho é a do layout de teclado do Mac, então
   `ControlOrMeta+a` também é Selecionar Tudo no AZERTY. Um atalho com um
   dígito ou uma pontuação precisa de um layout que o digite sem Shift: no
@@ -475,6 +486,8 @@ key window não recebe nenhuma.
   por célula, assim como o nome acessível da linha. Um rótulo que duas linhas
   mostram é recusado.
 - Em um botão pop-up, a seleção verifica se o botão mostra a opção escolhida.
+- Em uma tab view, as opções são só as abas dela, não os controles ou o texto
+  na página da aba aberta.
 - Uma opção desabilitada espera, dentro do tempo limite da ação, que o app
   habilite a opção, e depois falha com `ACTION_FAILED` nomeando a opção, e o
   menu fecha.
@@ -494,6 +507,9 @@ de um menu. Os botões da janela (Fechar, Minimizar, Zoom) ficam de fora.
 - Só um app sem janelas abertas é lido como vazio. Uma janela que não pode ser
   lida nunca é lida como vazia, então `not.toBeVisible()` não pode passar
   nessa janela.
+- Antes de `app.open()`, ou depois de [`desktop.closeApp()`](#closeapp), um
+  localizador falha na hora com `APP_NOT_OPEN`, então uma asserção negativa não
+  pode passar em um app que não está rodando.
 - Uma leitura desce [`maxDepth`](#maxdepth) níveis e aceita no máximo 8.000
   elementos.
 - Se a tela estiver bloqueada, se a árvore da janela for mais profunda que

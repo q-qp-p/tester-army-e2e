@@ -1,6 +1,6 @@
 ---
 title: agent
-description: Rode ações do agente, verifique condições e extraia dados estruturados.
+description: "Referência da API da fixture agent, com agent.act, agent.assert, agent.waitFor e agent.extract, seus orçamentos, as ferramentas de ação e a visão."
 "og:image": "https://e2e.com/docs/images/og/reference/agent.png?v=9a239b0466"
 "twitter:image": "https://e2e.com/docs/images/og/reference/agent.png?v=9a239b0466"
 ---
@@ -20,11 +20,10 @@ test('invite a teammate', async ({ agent }) => {
 });
 ```
 
-O agente embutido precisa de um modelo configurado. Sem um, a primeira
-aquisição da fixture `agent` registra um único `MODEL_UNAVAILABLE` no nível
-da execução e encerra a execução (código de saída 2).
-[Executores personalizados](/executors) podem rodar `act` e `assert` sem um
-modelo; `waitFor` e `extract` continuam precisando de um, a menos que o
+O agente embutido precisa de um modelo configurado. Sem um, o primeiro uso
+da fixture `agent` encerra a execução com `MODEL_UNAVAILABLE` (código de
+saída 2). [Executores personalizados](/executors) podem rodar `act` e `assert`
+sem um modelo; `waitFor` e `extract` continuam precisando de um, a menos que o
 executor [responda a eles por conta própria](/executors#what-the-executor-handles).
 
 ## Referência
@@ -37,10 +36,9 @@ executor [responda a eles por conta própria](/executors#what-the-executor-handl
 | [`agent.extract`](#agent-extract) | `Promise<InferOutput<Schema>>` |
 
 [Tipos](#types) traz as assinaturas. [Orçamentos](#budgets) lista o tempo
-limite padrão, as chamadas ao modelo e os passos de ação de cada método, e as
-regras para reduzi-los. Todo método aceita `agent`: o nome de um agente
-configurado (`agents.<name>`) que roda só essa chamada no lugar do agente do
-teste.
+limite padrão, as chamadas ao modelo e os passos de ação de cada método. Todo
+método aceita `agent`: o nome de um agente configurado (`agents.<name>`) que
+roda só essa chamada no lugar do agente do teste.
 
 ### agent.act
 
@@ -61,7 +59,10 @@ const { summary, cache } = await agent.act('Sign in', {
 - `instruction` tem de 1 a 8192 bytes UTF-8 depois da normalização NFC.
 - O [`ActResult`](#types) traz o `summary` do passo, o que o passo gastou em
   `modelCalls` e `actions`, e `cache`: como o [cache de replay](/cache)
-  participou.
+  participou. `summary` é o do replay quando o cache concluiu o passo, e
+  `modelCalls` é então 0. `actions` conta as ações da gramática e as
+  chamadas de ferramentas que alteram o estado. `cache` fica ausente quando o
+  cache está desligado para o passo.
 - O agente age pelas [ferramentas de ação](#action-tools) e pede as próprias
   capturas de tela pelas
   [ferramentas de pixels](#pixel-tools-screenshot-and-the-point-verbs).
@@ -76,12 +77,12 @@ const { summary, cache } = await agent.act('Sign in', {
 | `onAction` | [`ActionHook`](#types) | nenhum |
 | `onBeforeAction` | [`BeforeActionHook`](#types) | nenhum |
 
-Os valores de `params` vêm do seu código, nunca do modelo. Envolva em
+Os valores de `params` vêm do seu código, nunca do modelo. Eles são seguros
+para JSON, com no máximo 64 KiB e 32 níveis de profundidade. Envolva em
 [`unique()`](#unique) um valor que muda a cada execução. De um `Secret`, o
-modelo vê só o nome e a finalidade. Antes de preencher o segredo, o runner
-verifica o campo que o modelo escolheu: um campo habilitado e editável, e um
-campo de senha para uma senha. `locator.fill` não faz essa verificação, já
-que foi o seu código que escolheu o campo.
+modelo vê só o nome e a finalidade. Um `Secret` só é preenchido em um campo
+habilitado e editável, e uma senha só em um campo de senha. `locator.fill`
+não faz essa verificação.
 
 `onAction` roda depois de cada ação que o passo conclui, assim que a tela se
 estabiliza, e antes da próxima ação. Isso inclui as ações que o
@@ -90,6 +91,13 @@ hook conta para o `timeout`. Use o hook para observar, nunca para controlar o
 app. Se o hook lançar um erro, o passo falha com uma mensagem que começa com
 `agent.act onAction failed`. Uma verificação dentro do hook nunca confirma a
 gravação do passo.
+
+| Campo do evento | Descrição |
+| --- | --- |
+| `index` | Posição, a partir de 1, no orçamento de ações do passo. Uma tentativa que falhou também usa um número. |
+| `action` | Um [`ActionName`](#types), ou `tool:<name>` para uma ferramenta do projeto que altera o estado. |
+| `summary` | O que a ação fez, com os segredos ocultados. |
+| `source` | `model` quando o executor escolheu a ação, `replay` quando o cache reproduziu a ação. |
 
 ```ts
 await agent.act('open settings and turn on dark mode', {
@@ -112,10 +120,11 @@ await agent.act('move the pin to Warsaw', {
 ```
 
 `onBeforeAction` roda antes de cada ação, incluindo as reproduzidas, com o
-mesmo `index` que o `onAction` dessa ação recebe. Use o hook para capturar a
-tela em que uma ação começou. O passo espera pelo hook, e o hook não espera a
-tela se estabilizar antes. Se o hook lançar um erro, o passo falha antes de a
-ação rodar, com uma mensagem que começa com `agent.act onBeforeAction failed`.
+mesmo `index` e o mesmo `source` que o `onAction` dessa ação recebe. Use o
+hook para capturar a tela em que uma ação começou. O passo espera pelo hook,
+e o hook não espera a tela se estabilizar antes. Se o hook lançar um erro, o
+passo falha antes de a ação rodar, com uma mensagem que começa com
+`agent.act onBeforeAction failed`.
 Mesmo assim, uma ação pode falhar depois do hook, sem chamada a `onAction`.
 
 ```ts
@@ -183,8 +192,8 @@ await agent.assert('the table lists {name}', { params: { name } });
 | `vision` | [`VisionMode`](#vision) | `false` |
 | `agent` | `string` | o agente do teste |
 
-`screenshot` controla as evidências anexadas depois do julgamento, quer ele
-passe, quer falhe.
+`screenshot` controla a captura de tela com dados ocultados anexada como
+evidência depois do julgamento, quer ele passe, quer falhe.
 `vision` controla o que o modelo vê antes do julgamento. Nenhuma evidência é
 capturada com `screenshot: false`.
 
@@ -199,15 +208,10 @@ uma asserção com localizador.
 | `ASSERTION_INCONCLUSIVE` | A tela não mostrou o bastante para decidir. |
 
 Os dois trazem a explicação e, quando permitido, o caminho de uma captura de
-tela. Um julgamento inconclusivo feito só a partir da árvore acrescenta uma
-dica de visão à mensagem:
-
-- A dica diz `pass vision: true when the answer is in pixels`. Até que um
-  passo da tentativa tenha recebido pixels, a dica é escrita como uma
-  condição (`if the engine captures pixels, ...`).
-- Não há dica quando a engine não declara captura de tela, ou quando o pedido
-  de pixels de um passo anterior foi degradado: nesse caso, `vision: true` não
-  acrescentaria nenhuma evidência.
+tela. Um julgamento inconclusivo feito só a partir da árvore acrescenta à
+mensagem uma dica para passar `vision: true`, a menos que a engine não declare
+captura de tela ou que o pedido de pixels de um passo anterior tenha sido
+degradado.
 
 <Note>
 Um `StepExecutor` personalizado julga a asserção ele mesmo, e `assert` traz
@@ -221,8 +225,7 @@ limite do executor estão em [Orçamentos](#budgets).
 #### Exploração do viewport
 
 Com `explore: true`, `agent.assert` pode rolar a tela atual e combinar
-evidências de vários viewports. Isso ajuda quando uma lista cabe em um tablet
-mas precisa de rolagem em um celular.
+evidências de vários viewports.
 
 ```ts
 await agent.assert('Settings lists HOS Settings, Account, Language and Theme', {
@@ -237,12 +240,10 @@ projeto declaradas com `mutates: false`. O executor embutido também oferece
 `screenshot` quando `vision` é `true` ou `'only'`; o padrão é só a árvore.
 Outras ações são rejeitadas. O viewport fica onde a exploração termina.
 
-Os padrões são 10 ações de rolagem e 6 chamadas ao modelo, cada um com teto
-no limite configurado do agente selecionado. As substituições podem passar
-dos padrões 10/6, até os limites configurados. O prazo tem `judgmentTimeout`
-como padrão. `maxSteps` ou `maxModelCalls` sem `explore: true` lança
-`INVALID_ARGUMENT`. O executor embutido usa `agents.<name>.model`, mesmo
-quando `judge` está configurado.
+`maxSteps` e `maxModelCalls` podem passar dos padrões 10 e 6, até os limites
+configurados do agente selecionado. Qualquer um dos dois sem `explore: true`
+lança `INVALID_ARGUMENT`. O executor embutido usa `agents.<name>.model`,
+mesmo quando `judge` está configurado.
 
 Uma contradição é `ASSERTION_FAILED`; evidências insuficientes dentro do
 tempo ou do orçamento de ações e de chamadas ao modelo são
@@ -262,15 +263,11 @@ await agent.waitFor('the upload progress reports completion', { interval: 500 })
 
 - Ele observa e julga de imediato, e termina com sucesso no primeiro
   julgamento que confirma a condição.
-- Depois de um julgamento falso ou inconclusivo, ele observa a cada 500 ms (ou
-  a cada `interval`, quando for menor) sem chamar o modelo. Ele só julga de
-  novo quando a tela ou a localização dela difere da última julgada, incluindo
-  os pixels com `vision`. Com `vision: 'only'`, uma mudança só de localização
-  não conta, já que esse modo não recebe a localização.
-- Uma mudança é julgada assim que é vista quando a tela não tinha mudado no
-  `interval` anterior a essa mudança, ou não tinha mudado nada desde o início
-  da espera. Enquanto a tela continua mudando (um contador de progresso, um
-  relógio), há no máximo um julgamento por `interval` depois do anterior.
+- Depois de um julgamento falso ou inconclusivo, ele só julga de novo quando a
+  tela ou a localização dela difere da última julgada, incluindo os pixels com
+  `vision`. Com `vision: 'only'`, uma mudança só de localização não conta.
+- Enquanto a tela continua mudando (um contador de progresso, um relógio), há
+  no máximo um julgamento por `interval`.
 - Os julgamentos seguem as regras de [`agent.assert`](#agent-assert): um valor
   mostrado em mais de um lugar só se confirma quando todas as ocorrências
   concordam.
@@ -313,8 +310,9 @@ const summary = await agent.extract('the workspace name and plan', {
 
 - Quando o schema tem uma projeção em JSON Schema (o zod tem), o modelo
   recebe o formato do schema: tipos, campos, campos obrigatórios e literais
-  permitidos. Regras de valor como `min`, `max`, comprimentos, padrões e
-  formatos ficam com o seu schema, que julga o valor que o modelo leu.
+  permitidos. O modelo não recebe regras de valor como `min`, `max`,
+  comprimentos, padrões e formatos; o seu schema continua verificando essas
+  regras.
 - O modelo pode responder que a tela não mostra os dados. Isso lança
   `ASSERTION_INCONCLUSIVE` com o que estava faltando, em vez de retornar um
   placeholder como `""` ou `0`. Para aceitar a ausência como resposta, diga
@@ -352,7 +350,6 @@ do tempo limite do teste é o teto de todo tempo limite.
 - Os orçamentos por chamada (`maxSteps`, `maxModelCalls`) só podem reduzir os
   limites configurados. Eles precisam ser inteiros positivos que não passem
   desses limites; um valor maior é `INVALID_ARGUMENT`.
-- Todas as durações são em milissegundos.
 
 Sem exploração, a linha de `assert` descreve o agente embutido. Um `executor`
 personalizado roda as asserções sem exploração com `maxSteps` e
@@ -385,7 +382,7 @@ com Shift estende uma seleção.
 | `select({ target, value })` | `selectOption` | Escolhe uma opção pelo rótulo visível. |
 | `check({ target, checked? })` | `check` e `uncheck` | Coloca um checkbox, switch ou radio em um estado (`true` por padrão). Um controle que já está nesse estado fica como está, ao contrário de um toque, que inverte o estado. |
 | `scroll({ direction, target?, times? })` | `swipe` | Rola o viewport ou um nó rolável, até 20 telas por chamada. |
-| `scroll_to({ target })` ou `scroll_to({ text, direction?, target? })` | `scrollIntoView`; com `text`, `swipe` | Só com `target`, traz um nó listado para o viewport, para um nó que a árvore lista abaixo ou acima da dobra. Com `text`, pagina a lista (`target`, ou o viewport) tela por tela na `direction` (para baixo por padrão) até aparecer um nó com esse texto, e então traz o nó para o viewport quando a engine consegue. Isso serve para uma linha no fundo de uma lista longa ou virtualizada que a árvore ainda não renderizou. O rótulo do nó precisa ser o texto, ou conter o texto sem parte de palavra de nenhum dos lados, então a busca por `Row 12` nunca termina em `Row 120`. Quando `target` indica uma lista, o nó precisa estar dentro dela, então um título em outro lugar com o mesmo texto não encerra a paginação. Uma única ação, qualquer que seja o número de telas, até 800; uma tela que deixa de se mover ou o teto atingido é `LOCATOR_NOT_FOUND`. Cada forma só é oferecida com o seu tipo de ação. |
+| `scroll_to({ target })` ou `scroll_to({ text, direction?, target? })` | `scrollIntoView`; com `text`, `swipe` | Só com `target`, traz um nó listado para o viewport. Com `text`, pagina a lista (`target`, ou o viewport) na `direction` (para baixo por padrão) até aparecer um nó com esse texto, para uma linha que uma lista longa ou virtualizada ainda não renderizou. O rótulo do nó precisa ser o texto, ou conter o texto como palavras inteiras, então a busca por `Row 12` nunca termina em `Row 120`, e, quando `target` indica uma lista, o nó precisa estar dentro dela. Uma única ação, qualquer que seja o número de telas, até 800; uma tela que deixa de se mover ou o teto atingido é `LOCATOR_NOT_FOUND`. Uma lista que acrescenta itens ao chegar ao fim continua sendo paginada. Cada forma só é oferecida com o seu tipo de ação. |
 | `drag({ target, to })` | `dragTo` | Arrasta um nó e o solta sobre outro: reordenação, colunas de kanban, áreas de soltura. |
 | `upload({ target, files })` | `setInputFiles` | Anexa arquivos a um campo de arquivo, ou a um controle visível que abre um seletor de arquivos nativo. Os caminhos são relativos ao projeto ou indicam um arquivo `sample:`; veja a política abaixo. |
 | `navigate({ url })` | `session.open` | Abre uma URL ou um caminho relativo ao app. |
@@ -396,16 +393,6 @@ com Shift estende uma seleção.
 | `observe()` | | Olha de novo e informa o que mudou desde a última tela que o modelo recebeu. |
 | `dismiss_keyboard()` | `keyboard.dismiss` | Esconde um teclado virtual. Só engines de dispositivo. |
 
-`scroll_to({ text })` lê cada tela uma vez quando ela rolou visivelmente e,
-caso contrário, relê a tela por até um segundo, o mesmo tempo que uma
-observação espera a tela ficar parada, antes de considerar que essa tela deixou de se
-mover. Uma lista que acrescenta itens ao chegar ao fim continua sendo
-paginada. Um único valor de horário que muda (`12:05`) ao lado de outro texto
-não conta como movimento da lista. Em um dispositivo, a próxima observação
-verifica a estabilidade sem esperar um segundo efeito de rolagem. Engines com
-`scrollIntoView` mesmo assim esperam o ajuste final que traz o nó
-correspondente para a área visível. O replay segue a mesma regra.
-
 `upload` recebe o caminho do modelo, mas quem decide é o runner:
 
 - Cada caminho é resolvido a partir da raiz do projeto, como em
@@ -413,8 +400,7 @@ correspondente para a área visível. O replay segue a mesma regra.
 - Um caminho fora do projeto (também por um link simbólico), ou um que indica
   um arquivo oculto ou um arquivo dentro de um diretório oculto como `.env`,
   `.git` ou `.e2e`, é recusado com `POLICY_DENIED`.
-- Um caminho que não indica um arquivo regular é `INVALID_ARGUMENT`, uma falha
-  de ação comum que o modelo lê e corrige.
+- Um caminho que não indica um arquivo regular é `INVALID_ARGUMENT`.
 - `sample:photo.png`, `sample:photo.jpg`, `sample:document.pdf`,
   `sample:notes.txt`, `sample:table.csv` e `sample:empty.txt` indicam
   pequenos arquivos que o e2e inclui, para que o agente possa tentar um upload
@@ -426,46 +412,29 @@ Em engines com teclado, incluindo as engines de navegador e de dispositivo,
 `type` e `press` podem omitir `target` para agir no campo em foco. `type`
 então insere o texto na posição do cursor; `replace: true` limpa o campo
 antes. A engine de navegador rejeita a digitação quando nenhum campo editável
-tem o foco. A engine verifica o elemento em foco também dentro de shadow roots
-e frames, então o foco em um botão ali é recusado. Quando uma ação fecha um
-teclado virtual, o resultado informa isso. Em uma tela sensível ao toque,
-aquele toque muitas vezes foi gasto em fechar o teclado, e o modelo age no
-controle de novo.
+tem o foco, também dentro de shadow roots e frames.
 
 Quando a engine informa um texto selecionado dentro do campo em foco, a tela
 que o modelo lê mostra esse texto como `selection="..."` depois do valor. A
-engine web faz isso para um input, uma textarea e um editor `contenteditable`;
-um campo seguro não informa nenhuma seleção. O runner remove a seleção de um
-campo cujo valor ou texto contém um segredo registrado. O runner também remove
-a seleção de um campo cortado no limite de comprimento quando ela não está na
-parte mostrada. Assim, caracteres selecionados de um segredo nunca chegam ao
-modelo. Um `press` de `Shift+ArrowLeft` mostra o que selecionou, e `times`
-repete a tecla em uma chamada. Com isso, o agente estende uma seleção
-exatamente até a palavra que quer em mais um turno, antes de formatar ou
-substituir o texto.
-
-As variantes de toque são ferramentas separadas, e não uma opção de `tap`, de
-propósito. Quando eram oferecidas como um `kind` opcional, um modelo
-preenchia esse campo em botões comuns (um clique duplo em Save), e um clique
-duplo em um botão de envio envia duas vezes. Uma ferramenta precisa ser
-escolhida, e cada uma diz o que pede um toque simples no lugar dela.
+engine web faz isso para um input, uma textarea e um editor `contenteditable`.
+Um campo seguro não informa nenhuma seleção, e um campo cujo valor ou texto
+contém um segredo registrado tem a seleção removida, então caracteres
+selecionados de um segredo nunca chegam ao modelo.
 
 As engines mobile declaram `hover`, `doubleTap`, `longPress`, `check`,
 `uncheck`, `dragTo` e `session.back`. Então um dispositivo oferece `hover`,
 `double_tap`, `long_press`, `check`, `drag` e `back`. Essas engines não
 declaram `secondaryTap`, `selectOption`, `scrollIntoView` nem `setInputFiles`.
 
-Uma aba que o app abre na web fica em segundo plano. O resultado da ação que
-abriu a aba diz `The app opened a new tab (tab 2 of 2). The
-screen still shows tab 1; use switch_tab to see it.` Enquanto mais de uma aba
-está aberta, todo cabeçalho de tela indica a aba (`tab 1 of 2`). `switch_tab`
-mostra outra aba e envia a tela inteira dessa aba. `close_tab` fecha uma aba.
-Se a aba fechada estava na tela, a tela volta para a aba de origem dela, ou
-para a aba mostrada mais recentemente quando a de origem também está fechada.
-As duas ferramentas são reproduzidas do cache pelo mesmo número de aba. Uma
-aba recebe o número quando a primeira página dela carrega, então, quando uma
-ação abre duas abas cujas páginas carregam em outra ordem em uma execução
-posterior, os dois números se invertem.
+Uma aba que o app abre na web fica em segundo plano até que `switch_tab` a
+mostre. Enquanto mais de uma aba está aberta, todo cabeçalho de tela indica a
+aba (`tab 1 of 2`). Quando `close_tab` fecha a aba que está na tela, a tela
+volta para a aba que abriu a aba fechada, ou para a aba mostrada mais
+recentemente quando essa também está fechada. As duas ferramentas são
+reproduzidas do cache pelo mesmo número de aba. Uma aba recebe o número quando a
+primeira página dela carrega, então, quando uma ação abre duas abas cujas
+páginas carregam em outra ordem em uma execução posterior, os dois números se
+invertem.
 
 ## Ferramentas de pixels: screenshot e os verbos de ponto
 
@@ -502,22 +471,15 @@ O agente embutido oferece estas ferramentas:
   continha o ponto. Um arraste posiciona assim cada um dos seus dois pontos.
 - Quando as capturas de tela estão em uso, a espera depois de cada ação também
   detecta mudanças de pixels, incluindo redesenhos de canvas.
-- O lado maior das capturas de tela tem no máximo 768 px. As imagens mais
-  antigas são removidas em lotes, e as duas mais recentes são mantidas.
+- O lado maior das capturas de tela tem no máximo 768 px.
 - Um passo que enviou pixels registra `visionInput: true` e
   `metrics.pixelBytes`.
 
 Se a captura semântica estoura o tempo limite, uma engine que prova o
 mascaramento de forma independente pode retornar uma captura de tela nova com
-um aviso explícito de árvore indisponível. Toda observação de `act` com a
-semântica indisponível inclui essa imagem e esse aviso. Os ids de nó
-anteriores passam a ser inválidos, e a próxima captura semântica bem-sucedida
-apresenta a árvore inteira de novo. A captura de tela mostra o viewport atual;
-uma árvore indisponível não prova que um controle ou uma mensagem está
-ausente.
-
-Se a captura semântica falha, o replay do trace é interrompido. O passo não
-pode gravar uma nova entrada de trace, mesmo que a árvore se recupere depois.
+um aviso de árvore indisponível, e `act` continua a partir dessa captura. O
+replay do trace é interrompido, e o passo não pode gravar uma nova entrada de
+trace, mesmo que a árvore se recupere depois.
 
 ## Visão
 
@@ -542,7 +504,7 @@ formulário ou se um gráfico parece correto. As capturas de tela mostram o
 viewport atual, então role até o conteúdo relevante antes.
 
 A árvore semântica da engine de navegador deixa de fora o conteúdo de um
-[frame de outro site](/reference/web). Para julgar esse
+[frame de outro site](/reference/web#framelocator). Para julgar esse
 conteúdo, use `true` ou `'only'`.
 
 Os pixels são retidos, e a árvore é enviada sozinha, quando:
@@ -556,182 +518,98 @@ No modo `'only'`, esses casos falham com `POLICY_DENIED` em vez disso.
 Com `vision: true` ou `'only'`, uma falha recuperável da captura semântica
 pode usar uma captura de tela nova quando a engine prova o mascaramento de
 forma independente. Com `vision: false`, a falha de captura interrompe o
-julgamento antes de qualquer chamada ao modelo: uma árvore ausente não pode
-sustentar um julgamento sobre uma tela vazia.
+julgamento antes de qualquer chamada ao modelo.
 
 Se a captura falha antes de um julgamento, o relatório registra zero chamadas
 ao modelo e omite `observationRevision` e `explanation`. O erro do passo
-descreve a falha de captura. Uma resposta que a gramática fechada rejeita é um
-evento `schema` no passo e ganha uma rodada de reparo. Quando a resposta
-reparada também é rejeitada, o passo falha com `MODEL_OUTPUT_INVALID`, e a
-`explanation` do passo é a rejeição.
+descreve a falha de captura. Uma resposta malformada é um evento `schema` no
+passo e ganha uma rodada de reparo. Quando a resposta reparada também é
+rejeitada, o passo falha com `MODEL_OUTPUT_INVALID`, e a `explanation` do passo
+é a rejeição.
 
 ## Tipos
 
 ```ts
 export interface Agent {
-  /** Plans and executes a bounded multi-action flow; resolves with what the step did. */
   act(instruction: string, options?: ActOptions): Promise<ActResult>;
-  /** Polls a natural-language condition until true or timed out. */
   waitFor(condition: string, options?: WaitForOptions): Promise<void>;
-  /** Extracts and validates structured screen data. */
   extract<Schema extends StandardSchemaV1>(
     instruction: string,
     options: ExtractOptions<Schema>,
   ): Promise<StandardSchemaV1.InferOutput<Schema>>;
-  /** Judges a natural-language assertion against a fresh observation. */
   assert(assertion: string, options?: AssertOptions): Promise<void>;
 }
 
-/**
- * Parameters and budgets for one `act` call.
- */
 export interface ActOptions extends AgentOption {
-  /**
-   * JSON-safe values the instruction refers to, at most 64 KiB and 32 levels
-   * deep. A `Secret` reaches the model by name only; the runner fills it. A
-   * value wrapped in `unique()` is different on every run, and the replay
-   * cache records a slot for it instead of the value.
-   */
   params?: AgentParams;
-  /** Step deadline in milliseconds; defaults to `config.timeout`. */
   timeout?: number;
-  /** Action budget; defaults to `agents.<name>.maxSteps` and can only lower it. */
   maxSteps?: number;
-  /** Model-call budget; defaults to `agents.<name>.maxModelCalls` and can only lower it. */
   maxModelCalls?: number;
-  /**
-   * Runs after each action the step completes, once the screen settles, and
-   * before the next one. Awaited, and its time counts toward `timeout`.
-   * Observe only: drive nothing from it. A throw fails the step.
-   */
   onAction?: ActionHook;
-  /**
-   * Runs before each action, replayed ones included, and the step waits for
-   * it. Observe only: drive nothing from it. A throw fails the step before
-   * the action runs.
-   */
   onBeforeAction?: BeforeActionHook;
 }
 
-/** The `onBeforeAction` hook of an `act` call. */
 export type BeforeActionHook = (event: BeforeActionEvent) => void | Promise<void>;
 
-/** The `onAction` hook of an `act` call. */
 export type ActionHook = (event: ActionEvent) => void | Promise<void>;
 
-/** The configured agent (`agents.<name>`) one call runs with, in place of the test's. */
 export interface AgentOption {
   agent?: string;
 }
 
-/** `assert` options: one judgment, or opt-in bounded viewport exploration. */
 export interface AssertOptions extends VisionOption, AgentOption {
-  /** Look around by scrolling before judging; defaults to false. */
   explore?: boolean;
-  /** Scroll budget; requires explore, defaults to min(10, configured maxSteps). */
   maxSteps?: number;
-  /** Model-call budget; requires explore, defaults to min(6, configured maxModelCalls). */
   maxModelCalls?: number;
-  /**
-   * Values the assertion refers to as `{name}`, with the same rules as `act`
-   * params. A `Secret` reaches the judge by name only, never its value.
-   */
   params?: AgentParams;
-  /** Deadline in milliseconds; defaults to the agent's `judgmentTimeout`, 30000. */
   timeout?: number;
-  /** Attach a redacted screenshot to the step; on by default. */
   screenshot?: boolean;
 }
 
-/** `waitFor` options: a judgment on each screen change, at most once per `interval` while it keeps changing, until `timeout`. */
 export interface WaitForOptions extends VisionOption, AgentOption {
-  /**
-   * Values the condition refers to as `{name}`, with the same rules as `act`
-   * params. A `Secret` reaches the judge by name only, never its value.
-   */
   params?: AgentParams;
-  /** Deadline in milliseconds; defaults to the agent's `judgmentTimeout`, 30000. */
   timeout?: number;
-  /** Least time between two judgments of a screen that keeps changing, in milliseconds; 100 through 60000, default 3000. */
   interval?: number;
-  /** Judgment budget; defaults to `agents.<name>.maxModelCalls` and can only lower it. */
   maxModelCalls?: number;
 }
 
-/** `extract` options: one extraction plus one repair round, validated against `schema`. */
 export interface ExtractOptions<Schema extends StandardSchemaV1> extends VisionOption, AgentOption {
-  /** Any Standard Schema v1 validator; the output is validated against it, with one repair round. */
   schema: Schema;
-  /** Deadline in milliseconds; defaults to the agent's `judgmentTimeout`, 30000. */
   timeout?: number;
 }
 
 export interface VisionOption {
-  /** What the judge is shown; `false` by default. */
   vision?: VisionMode;
 }
 
-/**
- * Evidence for `assert`, `waitFor`, and `extract`.
- *
- * - `false`: the tree.
- * - `true`: the tree and a screenshot, on every call.
- * - `'only'`: the screenshot, and not the tree.
- *
- * When pixels cannot be safely captured, `true` falls back to the tree;
- * `'only'` fails with `POLICY_DENIED`.
- */
 export type VisionMode = boolean | 'only';
 
-/** What one passing `act` step did, as the report records it. */
 export interface ActResult {
-  /** The executor's one-line account of the step, or the replay's when the cache finished it. */
   readonly summary: string;
-  /** How the replay cache took part; absent when caching is off for the step. */
   readonly cache?: StepCacheInfo;
-  /** Model calls the step spent; 0 when a cached replay finished it. */
   readonly modelCalls: number;
-  /** Grammar actions and mutating tool calls the step performed. */
   readonly actions: number;
 }
 
-/** The name `onAction` reports a committed grammar action under, e.g. `tap`, `navigate`, or `dragAt`. */
 export type ActionName =
   | 'tap' | 'doubleTap' | 'longPress' | 'secondaryTap' | 'hover' | 'scrollTo'
   | 'type' | 'typeSecret' | 'press' | 'select' | 'check' | 'upload' | 'drag'
   | 'scroll' | 'scrollUntil' | 'navigate' | 'back' | 'resize' | 'typeText'
-  | 'pressKey' | 'dismissKeyboard' | 'tapAt' | 'hoverAt' | 'dragAt';
+  | 'pressKey' | 'dismissKeyboard' | 'tapAt' | 'hoverAt' | 'dragAt'
+  | 'switchTab' | 'closeTab';
 
-/**
- * The fields `onAction` adds for an action, by action name; other actions add
- * none. Points are in the same space as `screen.tapAt` and `boundingBox()`,
- * rounded and clamped to the viewport.
- */
 export interface ActionDetails {
-  /** The dispatched point. */
   readonly tapAt: { readonly point: Point };
-  /** The dispatched point. Mobile engines have no `hoverAt`. */
   readonly hoverAt: { readonly point: Point };
-  /** The dispatched start and end. Mobile engines have no `dragAt`. */
   readonly dragAt: { readonly from: Point; readonly to: Point };
 }
 
-/** What every `onAction` event carries. */
 interface ActionEventBase {
-  /** 1-based position in the step's action budget; a failed attempt uses a number too. */
   readonly index: number;
-  /** What the action did, secrets redacted. */
   readonly summary: string;
-  /** `model` when the executor chose the action, `replay` when the cache replayed it. */
   readonly source: 'model' | 'replay';
 }
 
-/**
- * One completed action of an `act` step, as `onAction` receives it. Narrow on
- * `action` to read its {@link ActionDetails}; a mutating project tool reads
- * `tool:<name>`.
- */
 export type ActionEvent = ActionEventBase &
   (
     | { readonly action: 'tapAt' | 'hoverAt'; readonly point: Point }
@@ -739,47 +617,20 @@ export type ActionEvent = ActionEventBase &
     | { readonly action: Exclude<ActionName, keyof ActionDetails> | `tool:${string}` }
   );
 
-/** One action of an `act` step about to run, as `onBeforeAction` receives it. */
 export interface BeforeActionEvent {
-  /** The same `index` the action's `onAction` event carries. */
   readonly index: number;
-  /** `model` when the executor chose the action, `replay` when the cache replays it. */
   readonly source: 'model' | 'replay';
 }
 
-/**
- * How the replay cache took part in one agent step. `self-finalized` means
- * the full trace replayed and the step passed with zero model calls;
- * `agent-concluded` means a replayed prefix handed the step to the executor;
- * `missed` means the executor ran the step from the top.
- */
 export interface StepCacheInfo {
   mode: 'self-finalized' | 'agent-concluded' | 'missed';
-  /** The miss or hand-off reason token; absent on `self-finalized`. */
   reason?: TraceReplayMissReason | ReplayHandOffReason;
-  /**
-   * On a `gap` at a typed value: the rule that made the value this run's
-   * data rather than the flow's. Absent for a gap at a project tool.
-   */
   derived?: DerivedReason;
-  /**
-   * Why a passing step that ran live was still not recorded, when the cause
-   * is the call itself: `param-collision` when a `unique()` value equals, is
-   * spelled inside, or is the encoded form of another param's value, so the
-   * recording could not tell which param a recorded input came from.
-   */
   notRecorded?: 'param-collision';
   replayedActions: number;
   totalActions: number;
-  /** The step's cache key, which names its entry file (`<cache.dir>/<entry>.json` in the file store). */
   entry?: string;
-  /**
-   * Why the replay missed or handed off, past what the reason token says:
-   * the recorded action it stopped at and what went wrong there, or the
-   * screen the recording started on against the one the step did.
-   */
   detail?: string;
-  /** Configured model when the consulted entry was recorded; absent on older entries. */
   recordedBy?: { readonly provider: string; readonly model: string };
 }
 
@@ -794,10 +645,8 @@ export type ReplayHandOffReason =
   | 'end-mismatch';
 export type DerivedReason = 'pixels' | 'whole-node' | 'minted-token' | 'date';
 
-/** Values an `act` instruction refers to. */
 export type AgentParams = Readonly<Record<string, AgentParam>>;
 
-/** A JSON-safe value, a `Secret`, or a `Unique` string. */
 export type AgentParam =
   | JsonPrimitive
   | Secret
@@ -806,8 +655,17 @@ export type AgentParam =
   | { readonly [key: string]: AgentParam };
 ```
 
-Cada `StepCacheInfo.reason` é explicado em
-[Por que um passo não foi reproduzido](/cache#why-a-step-was-not-replayed).
+`StepCacheInfo` diz como o cache de replay participou de um passo do agente:
+
+| Campo | Descrição |
+| --- | --- |
+| `mode` | `self-finalized`: o trace inteiro foi reproduzido e o passo passou com zero chamadas ao modelo. `agent-concluded`: um prefixo reproduzido entregou o passo ao executor. `missed`: o executor rodou o passo desde o início. |
+| `reason` | O motivo do cache miss ou de o agente ter assumido o passo, ausente em `self-finalized`. Cada motivo é explicado em [Por que um passo não foi reproduzido](/cache#why-a-step-was-not-replayed). |
+| `derived` | Em um `gap` em um valor digitado, a regra que tornou o valor um dado desta execução, e não do fluxo. Ausente para uma lacuna em uma ferramenta do projeto. |
+| `notRecorded` | Por que um passo bem-sucedido que rodou ao vivo não foi gravado. `param-collision`: um valor de `unique()` é igual ao valor de outro parâmetro, aparece escrito dentro desse valor ou é a forma codificada desse valor. |
+| `entry` | A chave de cache do passo, que dá nome ao arquivo da entrada (`<cache.dir>/<entry>.json` no armazenamento em arquivos). |
+| `detail` | A ação gravada em que o replay foi interrompido e o que deu errado ali, ou a tela em que a gravação começou comparada com a tela em que o passo começou. |
+| `recordedBy` | O modelo configurado quando a entrada consultada foi gravada. Ausente em entradas mais antigas. |
 
 `Unique` é o que [`unique()`](#unique) retorna.
 
@@ -815,7 +673,9 @@ Cada `StepCacheInfo.reason` é explicado em
 
 Marca um parâmetro de `act` cujo valor muda a cada execução. O
 [cache de replay](/cache) grava um slot no lugar do valor e, no replay, usa o
-valor desta execução.
+valor desta execução. Marque os valores que o fluxo digita ou procura, não as
+escolhas que o direcionam: duas execuções cujos valores de `unique()` diferem
+reproduzem a mesma gravação.
 
 ```ts
 await agent.act('create a company named {name}', {
@@ -826,16 +686,10 @@ await agent.act('create a company named {name}', {
 ```ts
 import { unique } from 'e2e';
 
-/** A string param that differs on every run; the model sees `value`, the replay cache a slot. */
 export interface Unique {
   readonly value: string;
 }
 
-/**
- * Marks a value that is different on every run. Mark values the flow types
- * or looks for, not choices that steer it: two runs whose `unique()` values
- * differ replay the same recording.
- */
 export function unique(value: string): Unique;
 ```
 

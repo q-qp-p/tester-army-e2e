@@ -78,15 +78,12 @@ pull requests vindos de forks.
 
 O modo CI é ativado sempre que a variável de ambiente `CI` tem qualquer valor
 diferente de vazio, `0` ou `false`. Para testar o comportamento da CI
-localmente, rode `CI=1 npx e2e run`:
+localmente, rode `CI=1 npx e2e run`.
 
-| Configuração | Local | CI |
-| --- | --- | --- |
-| `retries` | `0` | `1` |
-| `workers` | metade dos seus núcleos | `1` |
-| `cache` quando não definido | `read-write` | `read-only` |
-| `.only` | permitido | faz a execução falhar |
-| `command.reuseExisting` | respeitado | ignorado |
+Por padrão, o e2e usa um worker, tenta novamente uma vez os testes que falharam
+e lê o cache sem escrever nele. A CI também recusa testes focados (`.only`) e
+ignora `command.reuseExisting`. Veja [padrões de CI](/reference/config#ci) para
+os detalhes.
 
 Para mudar os padrões de workers e de novas tentativas, use flags:
 
@@ -196,7 +193,7 @@ Todo código de saída diferente de zero faz o job falhar, inclusive passos do
 agente que falharam. Torne o job do e2e uma verificação obrigatória para
 bloquear merges quando houver falhas; não dependa só da contagem de testes que
 falharam em um arquivo de relatório, já que ela não vê erros no nível da
-execução. Veja os códigos de saída em [Erros](/reference/errors).
+execução. Veja os códigos de saída em [Erros](/reference/errors#exit-codes).
 
 Para manter as verificações de PR rápidas e previsíveis:
 

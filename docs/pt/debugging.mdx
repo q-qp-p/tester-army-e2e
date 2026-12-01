@@ -26,8 +26,8 @@ LOCATOR_NOT_FOUND: locator did not become visible: getByRole("heading", name: "T
 ```
 
 O código de erro indica a causa, e
-[Erros comuns](/reference/errors) traz a causa habitual e a
-correção de cada um. O [código de saída](/reference/errors)
+[Erros comuns](/reference/errors#common-errors) traz a causa habitual e a
+correção de cada um. O [código de saída](/reference/errors#exit-codes)
 indica o tipo de falha e se uma nova tentativa pode ajudar.
 
 Para um resumo da execução inteira, adicione o reporter
@@ -112,7 +112,7 @@ What the app logged, oldest first, with the step it happened in.
 
 `--trace` mantém uma página para cada teste de uma execução, incluindo os
 que passam. Veja [`trace`](/reference/config#trace) para os modos e
-[O que uma página de trace contém](/reference/config)
+[O que uma página de trace contém](/reference/config#what-a-trace-page-holds)
 para cada parte.
 
 ## Veja a tela e o log do app
@@ -129,7 +129,7 @@ mudaram entrou em uma condição de corrida com o app.
 <a id="artifacts" /><a id="console-output" />
 
 A captura de tela, qualquer vídeo e os downloads são arquivos no diretório
-do teste. [O que uma execução captura](/reference/config)
+do teste. [O que uma execução captura](/reference/config#what-a-run-captures)
 lista esses arquivos. Um `console.log` no teste é impresso enquanto o teste
 roda, sob um [cabeçalho que nomeia o teste](/reference/reporters#console-output).
 
@@ -184,7 +184,7 @@ bunx e2e run tests/checkout.e2e.ts --step --headed
 No prompt, Enter roda o passo pausado, `s` mostra a tela, `l` mostra o log
 do app e `q` interrompe a execução. O tempo em pausa não conta para os
 tempos limite de passo, de teste ou de execução.
-[Modo passo a passo](/reference/cli) lista todas as teclas e o que
+[Modo passo a passo](/reference/cli#step-mode) lista todas as teclas e o que
 roda sem pausar.
 
 <a id="step-through-a-test-without-a-terminal" />
@@ -193,7 +193,7 @@ Sem um terminal, como no shell de um agente de código, `--step` roda o teste
 em segundo plano e retorna no primeiro passo pausado, com a tela desse
 passo. Rode `e2e run --step next` para cada passo seguinte, `--step rest`
 para rodar o resto ou `--step stop` para encerrar a execução. Veja
-[Comandos do modo passo a passo](/reference/cli).
+[Comandos do modo passo a passo](/reference/cli#step-commands).
 
 ## Pause um teste
 

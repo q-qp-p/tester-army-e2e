@@ -76,7 +76,7 @@ reporters: ['list'], // default
   registrou no log e a página de trace. Ela cita os 3 primeiros erros do app
   (erros do console, exceções não capturadas, requisições que falharam,
   respostas 5xx), ocultados como na
-  [página de trace](/reference/config).
+  [página de trace](/reference/config#what-a-trace-page-holds).
 - A saída termina com uma linha `Failed` por teste que falhou: o arquivo e a
   linha do teste, a primeira linha do erro e a página de trace, quando uma foi
   escrita.
@@ -876,7 +876,7 @@ interface PausedStep {
   `Promise.all`.
 - `keys` lista o que o teclado faz agora, na ordem em que um prompt as mostra,
   como `{ key: 'enter', does: 'run this step' }`. Fica vazio quando nenhum
-  teclado é lido, como em uma execução [avançada por comandos](/reference/cli).
+  teclado é lido, como em uma execução [avançada por comandos](/reference/cli#step-commands).
 - Testes que esperam aparecem um de cada vez. Um segundo `paused` para o
   mesmo teste substitui o primeiro: um passo se juntou a ele, ou as teclas
   mudaram.
@@ -948,7 +948,7 @@ jq '.run.serialGroups[] | (.attempts | map(select(.cutRetry != true)) | last).me
 
 - [`FinishedRun`](#onrunfinished) entrega o mesmo documento a um reporter,
   como `run.report`.
-- [O que uma execução captura](/reference/config) lista
+- [O que uma execução captura](/reference/config#what-a-run-captures) lista
   os arquivos que `artifacts` nomeia.
 
 ## O que `--reporter` faz com objetos reporter

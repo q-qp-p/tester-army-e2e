@@ -1,6 +1,6 @@
 ---
 title: CLI
-description: Comandos, flags, formatos de saída e códigos de saída.
+description: "Referência da CLI do e2e, com todos os comandos e flags para rodar, listar e explorar testes, os formatos de saída e os códigos de saída."
 "og:image": "https://e2e.com/docs/images/og/reference/cli.png?v=e0e03be674"
 "twitter:image": "https://e2e.com/docs/images/og/reference/cli.png?v=e0e03be674"
 ---
@@ -33,9 +33,7 @@ bunx e2e run tests/signup.e2e.ts --headed  # one file, with a visible browser
 A CLI precisa do Node.js 24.8 ou mais recente (22.22.3 ou mais recente no
 Node.js 22), ou do [Bun](#bun) 1.4.3 ou mais recente. Qualquer gerenciador de
 pacotes a instala: npm, pnpm, Yarn com ou sem Plug'n'Play, ou Bun. Com o Yarn
-Plug'n'Play no Node.js 24.8 até o 24.11.0, um arquivo `.cts` não carrega: o
-Node.js rejeita o código-fonte que o loader do Yarn repassa. O 24.11.1 e as
-versões posteriores carregam esse arquivo.
+Plug'n'Play no Node.js 24.8 até o 24.11.0, um arquivo `.cts` não carrega.
 </Note>
 
 ## Referência
@@ -55,15 +53,11 @@ $ npx e2e --version
 - A saída é colorida em um terminal ou na CI, e sem cores quando redirecionada
   por pipe ou quando `NO_COLOR` está definida. `FORCE_COLOR` mantém as cores.
 - O `e2e` sem um comando imprime a ajuda no stderr e sai com código 2.
-- Em um terminal com 52 colunas ou mais de largura, `e2e --help` abre com o
-  logo do e2e em caracteres de bloco. A saída redirecionada por pipe e
-  terminais mais estreitos recebem só o texto.
 - Quando há um `e2e` mais novo no npm, um comando rodado em um terminal
-  termina com a versão, o comando [`e2e upgrade`](#e2e-upgrade) para o
-  gerenciador de pacotes do projeto e um link para dar uma estrela ao e2e no
-  GitHub. O registry é consultado uma vez por dia. Nada é impresso na CI,
-  quando o stderr não é um terminal, em `e2e mcp` e `e2e upgrade`, ou com
-  `E2E_UPDATE_CHECK_DISABLED=1`, `NO_UPDATE_NOTIFIER=1`,
+  termina com a versão e o comando [`e2e upgrade`](#e2e-upgrade) para o
+  gerenciador de pacotes do projeto. O registry é consultado uma vez por dia.
+  Nada é impresso na CI, quando o stderr não é um terminal, em `e2e mcp` e
+  `e2e upgrade`, ou com `E2E_UPDATE_CHECK_DISABLED=1`, `NO_UPDATE_NOTIFIER=1`,
   `E2E_TELEMETRY_DISABLED=1` ou `DO_NOT_TRACK=1` definida.
 
 ### Comandos
@@ -115,8 +109,8 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 | --- | --- |
 | `[directory]` | Onde criar a estrutura; o diretório é criado quando não existe. Padrão: o diretório de trabalho. |
 | `-y`, `--yes` | Pula as perguntas. Cada resposta não dada como flag assume o padrão: engine Web, Vercel AI Gateway, skill e configuração do MCP nos dois locais, sem pipeline de CI, sem instalação. |
-| `--example [name]` | Começa a partir de um app de exemplo: `with-vite`, `with-next`, `with-astro`, `with-angular`, `with-expo`, `with-swiftui`, `with-compose`, `with-kotlin-multiplatform`, `with-flutter` ou `with-maui`. O prefixo `with-` é opcional. Sem um nome, lista os exemplos para você escolher. Veja [Começar a partir de um exemplo](#starting-from-an-example). |
-| `--engine <ids>` | As engines de uma configuração nova: `web`, `mobile`, `electron` ou `none`. Separadas por vírgula ou repetidas; `web,mobile` escreve um alvo para cada uma. Padrão: o assistente pergunta. |
+| `--example [name]` | Começa a partir de um app de exemplo: `with-vite`, `with-next`, `with-astro`, `with-angular`, `with-expo`, `with-swiftui`, `with-compose`, `with-kotlin-multiplatform`, `with-flutter`, `with-maui` ou `with-electron`. O prefixo `with-` é opcional. Sem um nome, lista os exemplos para você escolher. Veja [Começar a partir de um exemplo](#starting-from-an-example). |
+| `--engine <ids>` | As engines de uma configuração nova: `web`, `mobile`, `electron`, `desktop` ou `none`. Separadas por vírgula ou repetidas; `web,mobile` escreve um alvo para cada uma. Padrão: o assistente pergunta. |
 | `--gateway <id>` | O gateway de modelo para os passos do agente em uma configuração nova: `vercel`, `openrouter`, `openai-compatible`, `chatgpt`, `copilot`, `opencode-console`, `grok` ou `none`. Padrão: o assistente pergunta. |
 | `--endpoint <url>` | URL base para `--gateway openai-compatible`, e implica esse gateway. HTTPS, ou HTTP em um host de loopback. Padrão: o assistente pergunta; `http://127.0.0.1:11434/v1` com `--yes`. |
 | `--skills <dirs>` | Onde instalar a skill do agente: `.agents/skills`, `.claude/skills` ou `none`. `.agents/skills` também adiciona a linha da skill ao `AGENTS.md`, e `.claude/skills`, ao `CLAUDE.md`; `none` não mexe em nenhum dos dois arquivos. Separados por vírgula ou repetidos. Padrão: o assistente pergunta. |
@@ -141,31 +135,22 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 
 ##### Perguntas
 
-Em um terminal com 52 colunas ou mais de largura, o assistente abre com o
-logo do e2e, que se preenche de ░ a █, começando pelas linhas de cima, em
-cerca de meio segundo. Com `--yes`, na CI, em um terminal dumb ou em um
-terminal com menos de 7 linhas, o logo é impresso de uma vez. A saída
-redirecionada por pipe e terminais mais estreitos nunca mostram o logo.
-
-Em um terminal fora da CI, uma criação de estrutura concluída termina com um
-link para dar uma estrela ao e2e no GitHub, a menos que o init siga direto
-para o comando para o qual foi iniciado.
-
 Para um projeto novo, o assistente pergunta:
 
 - **As engines.** Selecione quantas quiser, ou nenhuma. **Web** (Playwright, o
   padrão) adiciona `@e2e-dev/web`. **Mobile (iOS/Android)** adiciona
   `@e2e-dev/mobile`, usa iOS por padrão no macOS e Android nos outros
   sistemas, e abre o app Settings. **Electron** adiciona `@e2e-dev/electron`
-  e um alvo cujo `app.appPath` é o diretório do projeto. Sem nenhuma
-  selecionada, nenhuma engine é adicionada, para testes HTTP ou uma engine
-  sua.
+  e um alvo cujo `app.appPath` é o diretório do projeto. **Desktop (macOS)**
+  adiciona `@e2e-dev/desktop` e abre a Calculadora; fora do macOS, o `init`
+  avisa que o alvo não roda ali. Sem nenhuma selecionada, nenhuma engine é
+  adicionada, para testes HTTP ou uma engine sua.
 - **Um provedor de modelo ou uma assinatura para os passos do agente:** Vercel
   AI Gateway, OpenRouter, um endpoint compatível com a OpenAI ou local,
   ChatGPT, GitHub Copilot, OpenCode Console, SuperGrok ou **Skip for now**
-  (para testes que usam só localizadores). O assistente escreve a
-  configuração e os pacotes sem pedir uma chave de API. Quem usa assinatura
-  faz login depois com [`e2e login`](#e2e-login). Veja [Modelos](/models) e
+  (para testes que usam só localizadores). O assistente não pede nenhuma
+  chave de API. Quem usa assinatura faz login depois com
+  [`e2e login`](#e2e-login). Veja [Modelos](/models) e
   [Assinaturas](/subscriptions).
 - **Onde instalar a skill do agente** (veja [e2e guide](#e2e-guide)).
   `.agents/skills/` atende Codex, Cursor, Copilot, Gemini CLI, OpenCode e
@@ -187,20 +172,17 @@ Depois que você confirma as mudanças nos arquivos, o assistente pergunta se de
 instalar as dependências selecionadas. O instalador segue o campo
 `packageManager` ou o lockfile do projeto ou, em um membro de workspace, os da
 raiz do workspace. Na falta deles, usa o gerenciador de pacotes que chamou o
-comando, depois o npm; um membro de workspace faz o mesmo, com um aviso, quando
-o gerenciador da raiz do workspace não está instalado. O pnpm recebe
-`--no-frozen-lockfile`, e o Yarn, `YARN_ENABLE_IMMUTABLE_INSTALLS=false`, para
-que o lockfile possa mudar também na CI.
+comando, depois o npm. A instalação pode mudar o lockfile, também na CI.
 
 ##### Arquivos
 
 | Cria | Conteúdo |
 | --- | --- |
-| `package.json` | Criado como um pacote ESM privado quando não existe; caso contrário, recebe só as dependências e os scripts que faltam. Os pacotes irmãos (`@e2e-dev/web`, `@e2e-dev/mobile`) recebem o intervalo com circunflexo da versão lançada com a CLI, ou essa versão exata quando a CLI é uma versão de pré-lançamento. Adiciona um script `test:e2e` que roda `e2e run`, a menos que já exista um |
-| `e2e.config.ts` | Um alvo por engine selecionada, com o app na chave `app` do alvo. O Playwright lê `APP_URL` (padrão `http://localhost:3000`) e o usa em `app.url` e mostra `app.command` em um comentário. Em um app Next.js, define `app.url` e `app.command` em vez disso; veja [Apps Next.js](#nextjs-apps). O mobile define `app: { bundleId: 'Settings' }` no iOS e `com.android.settings` no Android, e `workers: 1`. Com um gateway, `agents.default` é `{ model, system }` |
-| `tests/example.e2e.ts` | Só com uma configuração nova. Um teste que abre o app e passa em qualquer página, mais um teste de agente comentado. Uma configuração de dispositivo recebe uma verificação do Settings em vez disso. Com várias engines, um arquivo por engine no lugar deste, como `tests/web.e2e.ts` e `tests/electron.e2e.ts`, cada teste com `platforms` definido como a plataforma do próprio alvo, para que o outro alvo pule esse teste |
+| `package.json` | Criado como um pacote ESM privado quando não existe; caso contrário, recebe só as dependências e os scripts que faltam. Os pacotes irmãos (`@e2e-dev/core`, `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/electron`, `@e2e-dev/desktop`) recebem o intervalo com circunflexo da versão lançada com a CLI, ou essa versão exata quando a CLI é uma versão de pré-lançamento. Adiciona um script `test:e2e` que roda `e2e run`, a menos que já exista um |
+| `e2e.config.ts` | Um alvo por engine selecionada, com o app na chave `app` do alvo. O Playwright lê `APP_URL` (padrão `http://localhost:3000`) e o usa em `app.url` e mostra `app.command` em um comentário. Em um app Next.js, define `app.url` e `app.command` em vez disso; veja [Apps Next.js](#nextjs-apps). O mobile define `app: { bundleId: 'Settings' }` no iOS e `com.android.settings` no Android, e `workers: 1`. O desktop define `app: { bundleId: 'com.apple.calculator' }`. Com um gateway, `agents.default` é `{ model, system }` |
+| `tests/example.e2e.ts` | Só com uma configuração nova. Um teste que abre o app e passa em qualquer página, mais um teste de agente comentado. Uma configuração de dispositivo recebe uma verificação do Settings em vez disso, e o desktop, uma verificação da Calculadora. Com várias engines, um arquivo por engine no lugar deste, como `tests/web.e2e.ts` e `tests/electron.e2e.ts`, cada teste com `platforms` definido como a plataforma do próprio alvo, para que o outro alvo pule esse teste |
 | `.gitignore` | Acrescenta `node_modules/`, `.e2e/results/`, `.e2e/cache/`, `.e2e/sessions/`, `.e2e/report.json`, `.e2e/ai-trace.json`, `.e2e/timings.json`, `.e2e/junit.xml`, `.e2e/summary.md`, `.e2e/ctrf.json`, `.e2e/logs/` e `.e2e/videos/`. Fazer commit do cache é opcional; veja [faça commit do cache de replay](/cache#commit-the-replay-cache) |
-| `.agents/skills/e2e/`, `.claude/skills/e2e/` | `SKILL.md` e um `references/<topic>.md` por tópico do `e2e guide`. Com os dois escolhidos, o diretório do Claude Code é um link simbólico relativo (`../../.agents/skills/e2e`) para a cópia, o layout que o `npx skills add` produz |
+| `.agents/skills/e2e/`, `.claude/skills/e2e/` | `SKILL.md` e um `references/<topic>.md` por tópico do `e2e guide`. Com os dois escolhidos, o diretório do Claude Code é um link simbólico relativo (`../../.agents/skills/e2e`) para a cópia |
 | `AGENTS.md`, `CLAUDE.md` | Acrescenta `End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or running one.` ao `AGENTS.md` quando a skill está em `.agents/skills/`, e a mesma linha com `.claude/skills/e2e/SKILL.md` ao `CLAUDE.md` quando ela está em `.claude/skills/`. Criados quando não existem; o resto de um arquivo existente fica inalterado. Nenhum dos dois com `--skills none` |
 | `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml` | Registra o `e2e mcp` com o gerenciador de pacotes do projeto (`npx e2e mcp`, `pnpm exec e2e mcp`, `yarn exec e2e mcp`, `bunx e2e mcp`) sem mudar outros servidores |
 | `.github/workflows/e2e.yml`, `.gitlab-ci.yml` | Com `--ci`: um job para cada plataforma em que os alvos rodam. Na raiz do repositório, também para um projeto em uma subpasta. Veja [Pipeline de CI](#ci-pipeline) |
@@ -267,11 +249,15 @@ bunx e2e init --yes --ci gitlab
   confirma as mudanças e depois da instalação. Quando uma configuração
   existente ainda assim não carrega, o `init` diz por quê e recorre ao
   `package.json`: só com a engine web, um job web roda todos os alvos; com a
-  engine mobile ou a Electron, não há pipeline.
-- O job web roda todo alvo que não é iOS, Android nem Electron, incluindo
-  testes HTTP, e todos os alvos quando a configuração não tem nenhum desses.
+  engine mobile, a Electron ou a desktop, não há pipeline.
+- O job web roda todo alvo que não é iOS, Android, Electron nem macOS,
+  incluindo testes HTTP, e todos os alvos quando a configuração não tem
+  nenhum desses.
 - Um alvo Electron não recebe job, já que precisa de um servidor gráfico, e o
   `init` avisa isso. Veja [Rode na CI no Linux](/electron#run-in-ci-on-linux).
+- Um alvo macOS também não recebe job, e o `init` avisa isso: ele precisa de
+  um runner Mac cujo agente de CI tenha a permissão de Acessibilidade. Veja
+  [Desktop](/desktop#set-up).
 - Os jobs mobile fazem o build do app. Um app Expo faz o build com
   `expo run:ios` e com `expo prebuild` e Gradle. Um app React Native puro faz
   o build do `ios/*.xcworkspace` com `xcodebuild` (pelo Bundler, quando há um
@@ -287,9 +273,6 @@ bunx e2e init --yes --ci gitlab
   emulador, então os jobs mobile do GitLab precisam de runners
   autogerenciados: defina as `tags` desses runners. Veja
   [GitLab CI/CD](/ci/gitlab#ios-and-android).
-- O arquivo parte de um template que o pacote traz em `templates/ci/`, um
-  pipeline completo para npm na raiz do repositório e um app Expo. O `init`
-  preenche o template para o seu projeto e mantém os comentários dele.
 - Os jobs usam o gerenciador de pacotes do projeto e a versão do Node em
   `.nvmrc` ou `.node-version` (24 sem nenhum dos dois). O GitHub lê o
   arquivo, então usa a versão exata. O GitLab roda o job web na imagem `node`
@@ -324,9 +307,8 @@ bunx e2e init --yes --ci gitlab
 `--example` copia um dos
 [apps de exemplo](https://github.com/e2e-inc/e2e/tree/main/examples) para um
 diretório novo ou vazio e depois roda o assistente no projeto e2e do exemplo.
-Esse projeto é o próprio diretório para um app web ou Expo, e a pasta `e2e/`
-do diretório para um app nativo. Sem um nome, lista os exemplos para você
-escolher.
+Esse projeto é o próprio diretório para um app web, Expo ou Electron, e a pasta
+`e2e/` do diretório para um app nativo.
 
 <CodeGroup>
 ```bash npm
@@ -352,18 +334,48 @@ bunx e2e init my-app --example with-expo
   `AGENTS.md` e no `CLAUDE.md`. Em um app nativo, esses arquivos ficam em
   `e2e/`, então abra seu agente de código ali.
 - O `package.json` do projeto e2e recebe o nome do diretório (com `-e2e` ao
-  lado de um app nativo). `e2e`, `@e2e-dev/web` e `@e2e-dev/mobile` recebem
-  os intervalos que o `init` escreve para um projeto novo.
+  lado de um app nativo). `e2e` e os pacotes `@e2e-dev/*`, como `@e2e-dev/web` e
+  `@e2e-dev/electron`, recebem os intervalos que o `init` escreve para um
+  projeto novo.
 - A linha final `Next:` indica o script de teste do exemplo. Um app nativo
   precisa de um build antes; o `README.md` do app diz como.
+
+<a id="skills-linked-by-pnpm" />
+
+##### Skills com link do pnpm
+
+O pnpm 12.11 ou posterior pode criar um link para a skill a partir do pacote
+`e2e` instalado, em vez da cópia que o `init` escreve. Até você escolher, todo
+`pnpm install` lista `e2e skills` como aguardando aprovação. Escolha no
+`pnpm-workspace.yaml` da raiz do workspace, onde o pnpm cria os links das
+skills:
+
+```yaml title="pnpm-workspace.yaml"
+permissions:
+  e2e:
+    skills: true # false keeps the copy
+```
+
+- **Mantenha a cópia.** Defina `skills: false`. A linha de aprovação some.
+- **Deixe o pnpm criar o link.** Use o pnpm 12.18 ou posterior: versões
+  anteriores chamam o link de `pnpm-e2e-e2e`, não de `e2e`, o nome que o
+  `AGENTS.md` usa. Apague `.agents/skills/e2e` e `.claude/skills/e2e` e
+  depois defina `skills: true` ou rode `pnpm approve`. Cada instalação cria o
+  link da skill nas pastas de skills da raiz e adiciona o link ao
+  `.gitignore` dessas pastas, então a skill acompanha cada atualização do
+  `e2e`. Antes da primeira instalação, a skill não existe: um agente que lê
+  um clone novo não encontra nada nesse caminho.
+- **Uma cópia e um link.** Quando ainda existe uma cópia, o pnpm cria o link
+  da skill ao lado dela, com o nome `pnpm-e2e-e2e`, e os agentes carregam duas
+  skills `e2e`. O `init` e o `upgrade` avisam sobre isso: apague a cópia e
+  depois rode `pnpm install --force` para renomear o link para `e2e`. Os dois
+  comandos preservam os links do pnpm.
 
 ##### Rodar o init de novo
 
 - Uma configuração existente e os arquivos de teste existentes ficam
-  inalterados, byte a byte. As respostas sobre engine e gateway valem só para
-  uma configuração nova. Nenhum teste de exemplo é escrito ao lado de uma
-  configuração existente, então um teste de exemplo que você apagou continua
-  apagado.
+  inalterados, byte a byte. Nenhum teste de exemplo é escrito ao lado de uma
+  configuração existente.
 - O `package.json` e o `.gitignore` ainda recebem o que falta neles: a
   dependência de desenvolvimento `e2e`, o script `test:e2e` e as entradas de
   ignore. Dependências, scripts e entradas existentes ficam como estão.
@@ -372,16 +384,13 @@ bunx e2e init my-app --example with-expo
   `@e2e-dev/web` e `@e2e-dev/mobile` com `@e2e-dev/core`, `ai` com `zod`, e
   os pacotes de provedor de um gateway que o `init` oferece. Qualquer outro
   pacote que a configuração importa fica por sua conta, incluindo `zod`
-  sozinho. Um import que o `tsconfig.json` mapeia para um arquivo do projeto
-  por `paths` ou `baseUrl` não é um pacote.
+  sozinho.
 - Esses intervalos pertencem ao `e2e` que roda o `init`. Quando o
   `package.json` declara outro `e2e`, como uma versão fixada mais antiga
   quando você roda `npx e2e@latest init`, o `init` indica os pacotes que
   faltam e não adiciona nenhum. Instale as dependências e rode o próprio
   `e2e init` do projeto, ou adicione os pacotes em versões compatíveis com o
-  seu `e2e`. Uma versão exata e um intervalo `^` ou `~` são comparados com a
-  versão que está rodando; qualquer outra especificação, como `workspace:*`,
-  com o `e2e` em `node_modules`.
+  seu `e2e`.
 - Uma configuração que não pode ser analisada gera um aviso, e os pacotes
   dela não são verificados.
 - O registro do MCP mantém as configurações extras do servidor e2e, como
@@ -395,36 +404,31 @@ bunx e2e init my-app --example with-expo
   `--mcp` indicam os locais exatos em vez disso e deixam os outros como estão.
 - Quando o `init` encontra um link de skill do pnpm no projeto ou na raiz do
   workspace que ele detecta
-  ([Deixe o pnpm criar o link da skill](/coding-agents)), ele deixa o link
+  ([Skills com link do pnpm](#skills-linked-by-pnpm)), ele deixa o link
   como está e não cria cópias novas. Ele pode reparar uma cópia sem
   `SKILL.md` em outro diretório de skills e avisa sobre uma cópia e um link
   na mesma pasta quando os agentes podem carregar duas skills ali.
 - Uma cópia em `.claude/skills/e2e/` de uma versão anterior vira o link
   simbólico quando contém só os arquivos distribuídos. Uma cópia com outros
   arquivos continua sendo uma cópia e é atualizada.
-- O `init` nunca escreve através de um diretório de skill que é um link
-  simbólico para outro lugar ou que fica dentro de um. `--yes` pula esse
-  diretório com um aviso que cita o link e para onde ele aponta. Uma
-  execução interativa se oferece para substituir o diretório por uma cópia,
-  ou pelo link no lugar para onde o link aponta.
+- O `init` nunca escreve através de um link simbólico: um diretório de skill
+  que é um link simbólico para outro lugar ou que fica dentro de um, um
+  arquivo de instruções que é um link simbólico cujo destino não tem a
+  linha, ou um arquivo de configuração do MCP alcançado por um link simbólico
+  ou dentro de um diretório que é um link. Ele pula cada um com um aviso que
+  cita o link e para onde ele aponta. Para um diretório de skill, uma execução
+  interativa se oferece para substituir o diretório por uma cópia, ou pelo
+  link no lugar para onde o link aponta.
 - O `AGENTS.md` e o `CLAUDE.md` ficam como estão quando já citam um arquivo
   de skill instalado. O mesmo vale para um `CLAUDE.md` que é um link
   simbólico para um `AGENTS.md` com a linha, ou que importa esse arquivo em
   uma linha própria com `@AGENTS.md`, fora de um bloco de código. Quando o
   `init` não consegue escrever o `AGENTS.md`, esse `CLAUDE.md` recebe a
-  própria linha. Um arquivo UTF-16 que começa com uma marca de ordem de bytes
-  recebe a linha em UTF-16. O `init` nunca escreve através de um arquivo de
-  instruções que é um link simbólico: um link cujo destino não tem a linha
-  é pulado com um aviso que cita o link e para onde ele aponta. Um diretório
-  no lugar do arquivo, ou um arquivo que o `init` não consegue ler ou
-  escrever, também é pulado com um aviso.
-- Uma cópia com um diretório onde deveria haver um arquivo, ou um arquivo
-  onde deveria haver um diretório, é pulada com um aviso que cita a entrada.
-  O `init` não remove nada para corrigir a cópia.
-- Um arquivo de configuração do MCP alcançado por um link simbólico, ou
-  dentro de um diretório que é um link, é pulado com o mesmo aviso e fica
-  inalterado, então o servidor não é registrado ali. Uma configuração comum
-  é mesclada como de costume.
+  própria linha. Um diretório no lugar do arquivo, ou um arquivo que o `init`
+  não consegue ler ou escrever, é pulado com um aviso.
+- Uma cópia de skill com um diretório onde deveria haver um arquivo, ou um
+  arquivo onde deveria haver um diretório, é pulada com um aviso que cita a
+  entrada. O `init` não remove nada para corrigir a cópia.
 
 #### `e2e login`
 
@@ -576,9 +580,7 @@ bunx e2e guide setup      # one topic
 | `[topic]` | Um destes: `setup`, `writing-tests`, `agent`, `running`, `explore`, `debugging`, `mcp` ou `bug-bash`. Padrão: a visão geral. Um tópico desconhecido sai com código 2 e lista os válidos. |
 
 O guia vai para o stdout, e uma linha com a versão dele vai para o stderr.
-Essa versão acompanha o projeto, já que o `npx e2e guide` baixa a release
-mais recente quando nada está instalado, e uma instalação global tem a
-própria versão:
+Essa versão acompanha o projeto:
 
 | O projeto | `guide` imprime |
 | --- | --- |
@@ -595,6 +597,78 @@ Com um intervalo, instale primeiro: o lockfile escolhe a release, e
 ```text
 Guide for e2e 0.24.0, but package.json declares e2e 0.23.0 and no installed copy was found. For the matching guide, run `npm install` and then `npm exec -- e2e guide`, or run `npx e2e@0.23.0 guide`.
 ```
+
+<a id="plugins-and-skill-registries" />
+
+##### Plugins e registries de skills
+
+O plugin do e2e instala as skills `e2e`, `create-verification-skill` e
+`migrate-to-e2e` para todos os projetos, não o pacote npm. O repositório do
+e2e é um marketplace de plugins para Claude Code e Codex, e para o Grok Build,
+que lê os arquivos do Claude Code. O Cursor carrega o plugin da própria pasta
+de plugins locais.
+
+<CodeGroup>
+```bash Claude
+claude plugin marketplace add e2e-inc/e2e
+claude plugin install e2e@e2e
+```
+
+```bash Codex
+codex plugin marketplace add e2e-inc/e2e
+codex plugin add e2e@e2e
+```
+
+```bash Cursor
+repo=$(mktemp -d)
+git clone --depth 1 https://github.com/e2e-inc/e2e "$repo"
+mkdir -p ~/.cursor/plugins/local
+rm -rf ~/.cursor/plugins/local/e2e
+cp -R "$repo/plugins/e2e" ~/.cursor/plugins/local/
+```
+</CodeGroup>
+
+- Inicie uma nova sessão depois de instalar. No Cursor, rode **Developer:
+  Reload Window**.
+- No Cursor Teams e Enterprise, plugins locais precisam da configuração de
+  administrador **Allow Local Plugin Imports**, ou um administrador importa
+  `e2e-inc/e2e` como marketplace da equipe.
+- Invoque as outras duas skills sob o nome do plugin: `/e2e:<skill>` no
+  Claude Code, `$e2e:<skill>` no Codex e `/<skill>` no Cursor.
+- No Codex e no Cursor, o plugin também adiciona o
+  [servidor MCP](/reference/mcp#setup). No Claude Code e no Grok Build,
+  registre o servidor no projeto.
+
+A versão do plugin acompanha as releases do e2e. Para atualizá-lo, rode
+estes comandos e inicie uma nova sessão. No Cursor, rode de novo os comandos
+de instalação.
+
+<CodeGroup>
+```bash Claude
+claude plugin marketplace update e2e
+claude plugin update e2e@e2e
+```
+
+```bash Codex
+codex plugin marketplace upgrade e2e
+```
+</CodeGroup>
+
+As três skills também estão publicadas no [ClawHub](https://clawhub.ai/) sob
+`@e2e`, para o OpenClaw. O Hermes Agent lê o repositório como um tap:
+
+<CodeGroup>
+```bash OpenClaw
+openclaw skills install @e2e/e2e
+openclaw skills install @e2e/create-verification-skill
+openclaw skills install @e2e/migrate-to-e2e
+```
+
+```bash Hermes
+hermes skills tap add e2e-inc/e2e
+hermes skills install e2e-inc/e2e/e2e
+```
+</CodeGroup>
 
 #### `e2e mcp`
 
@@ -635,54 +709,42 @@ Roda os testes que a configuração descobre e escreve `report.json` no
 npx e2e run
 npx e2e run tests/signup.e2e.ts --tag smoke
 npx e2e run tests/signup.e2e.ts:12
-npx e2e run tests/agent
 npx e2e run 'tests/**/*.smoke.e2e.ts'
 npx e2e run --target web,webkit --tag smoke,billing --tag-mode all
-npx e2e run --tag smoke --exclude-tag slow
 npx e2e run --grep checkout --grep-invert '/refund/i'
 npx e2e run --last-failed
 npx e2e run --changed-since origin/main
 npx e2e run --shard 2/3
 npx e2e run --reporter json --workers 4 --retries 2
-npx e2e run --max-failures 3
 npx e2e run --repeat-each 5 --no-cache tests/checkout.e2e.ts
-npx e2e run --reporter list,junit
 ```
 
 ```bash pnpm
 pnpm exec e2e run
 pnpm exec e2e run tests/signup.e2e.ts --tag smoke
 pnpm exec e2e run tests/signup.e2e.ts:12
-pnpm exec e2e run tests/agent
 pnpm exec e2e run 'tests/**/*.smoke.e2e.ts'
 pnpm exec e2e run --target web,webkit --tag smoke,billing --tag-mode all
-pnpm exec e2e run --tag smoke --exclude-tag slow
 pnpm exec e2e run --grep checkout --grep-invert '/refund/i'
 pnpm exec e2e run --last-failed
 pnpm exec e2e run --changed-since origin/main
 pnpm exec e2e run --shard 2/3
 pnpm exec e2e run --reporter json --workers 4 --retries 2
-pnpm exec e2e run --max-failures 3
 pnpm exec e2e run --repeat-each 5 --no-cache tests/checkout.e2e.ts
-pnpm exec e2e run --reporter list,junit
 ```
 
 ```bash bun
 bunx e2e run
 bunx e2e run tests/signup.e2e.ts --tag smoke
 bunx e2e run tests/signup.e2e.ts:12
-bunx e2e run tests/agent
 bunx e2e run 'tests/**/*.smoke.e2e.ts'
 bunx e2e run --target web,webkit --tag smoke,billing --tag-mode all
-bunx e2e run --tag smoke --exclude-tag slow
 bunx e2e run --grep checkout --grep-invert '/refund/i'
 bunx e2e run --last-failed
 bunx e2e run --changed-since origin/main
 bunx e2e run --shard 2/3
 bunx e2e run --reporter json --workers 4 --retries 2
-bunx e2e run --max-failures 3
 bunx e2e run --repeat-each 5 --no-cache tests/checkout.e2e.ts
-bunx e2e run --reporter list,junit
 ```
 </CodeGroup>
 
@@ -710,38 +772,29 @@ Arquivos de teste, diretórios ou globs relativos à raiz do projeto:
   linha indicada, `NO_TESTS` nomeia o posicional e as linhas em que o arquivo
   declara testes. Um posicional que existe no disco exatamente como escrito é
   um caminho, mesmo quando termina em `:12`.
-- **Globs.** Chaves, classes de caracteres e extglobs são `INVALID_GLOB` com
-  uma dica, e não um padrão que não corresponde a nada. Não há expansão,
-  então indique um glob por alternativa. `./`, `..`, uma `/` no final e um
-  caminho absoluto dentro do projeto são resolvidos como qualquer caminho
-  posicional. Um arquivo ou diretório existente é selecionado pelo caminho,
-  sejam quais forem os caracteres do nome dele.
+- **Globs.** Chaves, classes de caracteres e extglobs são `INVALID_GLOB`:
+  indique um glob por alternativa. `./`, `..`, uma `/` no final e um caminho
+  absoluto dentro do projeto são resolvidos como qualquer caminho posicional.
+  Um arquivo ou diretório existente é selecionado pelo caminho, sejam quais
+  forem os caracteres do nome dele.
 - Os posicionais restringem os globs da configuração e os filtros de tag,
   plataforma e capacidade; nunca os contornam. Nomes e globs diferenciam
   maiúsculas de minúsculas em todo sistema operacional. Um caminho fora da
   raiz do projeto é `COLLECTION_ERROR`.
-- O runner importa todo arquivo de teste descoberto, mesmo quando você
-  seleciona só alguns, para que um teste selecionado encontre a preparação da
-  sessão dele em outro arquivo. Os outros testes comuns continuam fora da
-  seleção. Um erro de coleta faz a execução falhar quando está em um arquivo
-  selecionado, ou em qualquer arquivo de uma execução sem posicionais. Um
-  arquivo que os posicionais deixaram de fora e que falha ao importar ou ao
-  registrar os testes é pulado com um aviso. Assim, um arquivo escrito pela
-  metade em outro lugar não interrompe
-  `npx e2e run tests/login.e2e.ts`. Se a sessão de um teste selecionado ficar
-  sem teste de preparação, o erro nomeia esse arquivo como o lugar onde a
-  preparação pode estar.
+- Todo arquivo de teste descoberto é importado, mesmo quando você seleciona
+  só alguns, para que um teste selecionado encontre a preparação da sessão
+  dele em outro arquivo. Um erro de coleta faz a execução falhar quando está
+  em um arquivo selecionado, ou em qualquer arquivo de uma execução sem
+  posicionais. Um arquivo que os posicionais deixaram de fora e que falha ao
+  importar ou ao registrar os testes é pulado com um aviso. Se a sessão de um
+  teste selecionado ficar sem teste de preparação, o erro nomeia esse
+  arquivo como o lugar onde a preparação pode estar.
 - Um posicional que começa com `-` e não nomeia nenhum arquivo é um erro de
-  uso, código de saída 2. `pnpm test:e2e -- --headed` causa isso: o `--`
-  chega ao e2e, que de outro modo tomaria `--headed` por um arquivo. A
-  mensagem indica a forma direta, `pnpm exec e2e run --headed`. Para o npm,
-  ela é `npm exec -- e2e run --headed`; o npm precisa do separador antes do
-  binário para repassar as flags.
-- Quando não sobra nada para rodar, `NO_TESTS` nomeia a causa: nenhum
-  arquivo correspondeu aos globs (com nomes parecidos, como
-  `tests/login.test.ts`), um posicional não correspondeu a nada (com o
-  caminho mais próximo), um arquivo correspondente não registrou testes, ou
-  todos os testes foram filtrados.
+  uso, código de saída 2. `pnpm test:e2e -- --headed` causa isso. A mensagem
+  indica a forma direta: `pnpm exec e2e run --headed`, ou
+  `npm exec -- e2e run --headed`.
+- Quando não sobra nada para rodar, a execução falha com
+  [`NO_TESTS`](/reference/errors#runner-codes), que nomeia a causa.
 
 <a id="flags" />
 
@@ -760,7 +813,7 @@ Arquivos de teste, diretórios ou globs relativos à raiz do projeto:
 | `--grep-invert <pattern>` | Deixa de fora os testes cujo título corresponde a uma das expressões regulares; repetível, com o texto e as formas de `--grep`. Com as duas, a execução mantém o que corresponde a `--grep`, menos o que corresponde a `--grep-invert`. |
 | `--changed-since <ref>` | Roda os [filtros de testes](/filters) configurados sobre a mudança desde a ref: todo arquivo que difere da base de merge entre a ref e `HEAD`, incluindo arquivos sem commit e não rastreados. Cada alvo começa pelos arquivos dos testes que os filtros pontuam como mais prováveis. Sem ela, nenhum filtro roda. Sem filtros configurados, um aviso diz que todos os testes rodam. |
 | `--last-failed` | Só os testes que não passaram na execução anterior; a lista depois destas tabelas diz quais. |
-| `--shard <index/total>` | Roda uma fatia contínua dos testes selecionados, como `2/3`, cortada depois de aplicadas todas as outras flags. As fatias diferem em no máximo um teste. Um grupo serial conta como um e nunca é dividido. Cada shard traz só os testes de preparação de que os próprios testes precisam. Testes pulados não entram no corte: quem informa um deles é o shard que roda o teste mais próximo antes dele (ou o primeiro shard), de modo que só um shard o informa. Todo shard roda o mesmo comando com um índice diferente. A ordem é a do relatório, então uma suíte é dividida em shards do mesmo jeito em toda máquina. Um shard sem nenhum teste é `NO_TESTS`, a menos que haja `--pass-with-no-tests`. O relatório registra o shard como `run.shard` e marca cada teste que o corte dá a outro shard com `skip.otherShard`. Com `--last-failed`, o corte fatia os testes que não passaram na última execução. Veja [Sharding](/ci#sharding). |
+| `--shard <index/total>` | Roda uma fatia contínua dos testes selecionados, como `2/3`, cortada depois de aplicadas todas as outras flags. As fatias diferem em no máximo um teste. Um grupo serial conta como um e nunca é dividido. Cada shard traz só os testes de preparação de que os próprios testes precisam. Cada teste pulado é informado por um único shard. Todo shard roda o mesmo comando com um índice diferente, e uma suíte é dividida em shards do mesmo jeito em toda máquina. Um shard sem nenhum teste é `NO_TESTS`, a menos que haja `--pass-with-no-tests`. O relatório registra o shard como `run.shard` e marca cada teste que o corte dá a outro shard com `skip.otherShard`. Com `--last-failed`, o corte fatia os testes que não passaram na última execução. Veja [Sharding](/ci#sharding). |
 | `--pass-with-no-tests` | Sai com código 0 em vez de `NO_TESTS` quando nada é selecionado. Uma execução sem nada para rodar não prepara nenhuma engine e não inicia nenhum comando de app ou de serviço. |
 
 **Execução**
@@ -773,16 +826,16 @@ Arquivos de teste, diretórios ou globs relativos à raiz do projeto:
 | `--retries <n>` | Substitui `config.retries`; um inteiro de 0 a 10. Padrão: a configuração. |
 | `--workers <n>` | Substitui `config.workers`; um inteiro de 1 a 1024. Padrão: a configuração. |
 | `--fully-parallel` | Roda os testes de um arquivo em paralelo em todo alvo, prevalecendo sobre [`fullyParallel`](/reference/config#fullyparallel) na configuração e em um alvo. |
-| `--action-timeout <ms>` | Substitui [`actionTimeout`](/reference/config#actiontimeout) nesta execução; um inteiro de 1 a 2147483647, e qualquer outro valor é um erro de uso, código de saída 2. Padrão: a configuração, senão `30000`. O `timeout` da própria chamada ainda prevalece. Enquanto você escreve um teste, um valor baixo como `5000` faz um localizador errado falhar com `LOCATOR_NOT_FOUND` depois de 5 s em vez de 30 s. |
+| `--action-timeout <ms>` | Substitui [`actionTimeout`](/reference/config#actiontimeout) nesta execução; um inteiro de 1 a 2147483647, e qualquer outro valor é um erro de uso, código de saída 2. Padrão: a configuração, senão `30000`. O `timeout` da própria chamada ainda prevalece. |
 | `--assertion-timeout <ms>` | Substitui [`assertionTimeout`](/reference/config#assertiontimeout) nesta execução; um inteiro de 1 a 2147483647, e qualquer outro valor é um erro de uso, código de saída 2. Padrão: a configuração, senão `5000`. O `timeout` do próprio matcher ainda prevalece. |
-| `--max-failures <n>` | Interrompe a execução quando esse número de testes (pelo menos 1) falhou ou excedeu o tempo limite. Nada mais é despachado, e os testes que estão rodando em outros workers terminam `interrupted`. Os testes não iniciados, incluindo o resto do arquivo cujo teste atingiu o limite, são pulados com a causa `failure-limit` e o motivo `run stopped after 3 failures (--max-failures 3)`. Sai com código 1, o código das próprias falhas, não com 130. |
+| `--max-failures <n>` | Interrompe a execução quando esse número de testes (pelo menos 1) falhou ou excedeu o tempo limite. Os testes que estão rodando em outros workers terminam `interrupted`. Os testes não iniciados, incluindo o resto do arquivo cujo teste atingiu o limite, são pulados com a causa `failure-limit` e o motivo `run stopped after 3 failures (--max-failures 3)`. Sai com código 1, o código das próprias falhas, não com 130. |
 | `--max-duration <ms>` | Substitui [`maxDuration`](/reference/config#maxduration) em uma execução; um inteiro de 1 a 2147483647. Padrão: a configuração. Sai com código 1, não com 130. |
 | `--repeat-each <n>` | Roda cada teste selecionado esse número de vezes, pelo menos 1. Padrão: `1`. Cada rodada é um resultado próprio, com `repeat` de 0 a `n - 1` e um `id` próprio. O reporter list dá às rodadas seguintes os títulos `(repeat #1)`, `(repeat #2)` e coloca os artefatos delas em um diretório `repeat-<n>`. Os testes de preparação rodam uma vez. Com o cache de replay ligado, a primeira rodada grava e as demais reproduzem; adicione `--no-cache` para chamar o modelo a cada vez. O resumo do `list` ganha uma linha `Repeats` (`1 of 2 tests passed all 5 runs`) e uma linha por teste que não passou em todas as rodadas, nomeando as rodadas que falharam. A página `markdown` traz a mesma contagem. |
 | `--no-cache` | Desliga o cache de replay nesta execução, seja o que for que `config.cache` diga. |
 | `--strict-cache` | Liga `cache.strict` nesta execução. Um passo cuja gravação existe, mas não é mais reproduzida, falha com `REPLAY_STALE` em vez de deixar o agente assumir. As novas tentativas também reproduzem, e a execução nunca escreve no cache. Veja [Falhe quando uma gravação estiver desatualizada](/cache#fail-on-a-stale-recording). |
 | `-u`, `--update-snapshots` | Escreve cada captura de tela armazenada que [`toHaveScreenshot`](/reference/expect#screenshot-matchers) encontra ausente ou diferente, e faz o matcher passar. Sem a flag, uma captura ausente é escrita e falha; na CI, ela só é anexada aos resultados. |
 | `-w`, `--watch` | Roda e depois roda de novo quando um arquivo de teste ou a configuração muda, ou quando você aperta uma tecla. Veja [Modo watch](#watch-mode). |
-| `--step` | Roda o primeiro passo e depois pausa antes de cada passo seguinte até você apertar uma tecla no prompt dele: Enter o roda, `s` mostra a tela, `l` o log do app, `n` roda o resto do teste, `a` o resto da execução, `h` lista as teclas, `q` encerra com o código de saída 130. O tempo em pausa não conta para nenhum tempo limite. Sem um terminal, a execução continua em segundo plano e cada comando retorna no próximo passo pausado, com a tela dele: `--step next` roda o passo, `--step rest` roda o resto, `--step stop` encerra a execução. `--step next`, `rest` e `stop` também retomam ou encerram um teste em um [`screen.pause()`](/debugging#pause-a-test). Roda um worker; é recusada na CI, com `--watch` e com `--workers` acima de 1 (código de saída 2); com o reporter json, precisa de um terminal. Veja [Avance um teste passo a passo](/debugging#step-through-a-test) e [sem um terminal](/debugging#step-through-a-test-without-a-terminal). |
+| `--step` | Roda o primeiro passo e depois pausa cada passo seguinte até você apertar uma tecla no prompt dele, ou até `--step next` em um shell sem terminal. Roda um worker. Veja [Modo passo a passo](#step-mode) e [Comandos do modo passo a passo](#step-commands). |
 
 **Saída**
 
@@ -804,9 +857,8 @@ opcional e guloso: `--trace tests/a.e2e.ts` lê o arquivo como um modo e
 falha. Escreva `--trace=<mode>` ou coloque os arquivos de teste antes da
 flag.
 
-A flag removida `--artifacts <dir>` falha e indica o `--output`
-correspondente: `--artifacts out/artifacts` é `--output out`, e um diretório
-cujo pai é a raiz do projeto ou fica fora dela corresponde a `--output .e2e`.
+A flag removida `--artifacts <dir>` falha e indica o `--output` a passar no
+lugar dela.
 
 `--last-failed` seleciona os testes que não passaram na execução anterior.
 Ela os lê do `report.json` que esta execução sobrescreve,
@@ -827,8 +879,8 @@ Ela os lê do `report.json` que esta execução sobrescreve,
   reexecução traz o último resultado desse teste, e a falha de hook em cujo
   escopo ele está, em `run.carried`. O próximo `--last-failed` o seleciona de
   novo, e a página do [`@e2e-dev/github`](/github) fica vermelha até ele
-  passar (⏹️ para um teste que a execução anterior interrompeu). O código de
-  saída e o resumo da própria reexecução contam só o que ela rodou.
+  passar. O código de saída e o resumo da própria reexecução contam só o
+  que ela rodou.
 - A reexecução mantém os artefatos que as execuções anteriores nomeiam e
   escreve os seus em `rerun-<n>/` de cada teste, então nenhuma tentativa
   sobrescreve os arquivos de uma tentativa anterior.
@@ -836,14 +888,9 @@ Ela os lê do `report.json` que esta execução sobrescreve,
   primeira execução e todas as reexecuções desde então como um único documento
   report-1, com o mesmo id de execução de `report.json`. Ele mantém os testes
   que passaram na primeira execução e as tentativas de cada teste ao longo das
-  execuções, então um teste que falhou e depois passou é `flaky`. Se um teste
-  passa a ser membro de um grupo serial, uma falha anterior, de quando ele
-  rodava isolado, ainda torna `flaky` um sucesso posterior. O histórico omite
-  essa tentativa isolada. O histórico descarta os testes que a coleta confirma
-  terem sido removidos. Se uma reexecução de uma execução dividida em shards
-  chega a um teste atribuído a outro shard e o teste falha, o histórico mostra
-  um erro de execução e mantém o teste fora dos totais do shard. Uma execução
-  sem `--last-failed` remove o arquivo de histórico.
+  execuções, então um teste que falhou e depois passou é `flaky`. O
+  histórico descarta os testes que a coleta confirma terem sido removidos.
+  Uma execução sem `--last-failed` remove o arquivo de histórico.
 - Um teste é identificado por alvo e agente.
 - Sem relatório, é `NO_LAST_RUN`. Quando nada falhou na execução anterior, a
   flag não seleciona nada: `NO_TESTS`, a menos que haja `--pass-with-no-tests`.
@@ -853,7 +900,11 @@ de qualquer coisa iniciar, como falharia o valor da configuração. `--target`,
 `--tag`, `--exclude-tag` e `--agent` consideram cada nome uma só vez. Um
 valor vazio (`--tag ''`, ou `--tag "$TAGS"` com a variável não definida) é um
 erro de uso, código de saída 2, nunca uma seleção mais ampla. Um `--reporter`
-vazio é o mesmo erro de uso, nunca uma execução sem reporters.
+vazio é o mesmo erro de uso, nunca uma execução sem reporters. Uma flag
+numérica (`--retries`, `--workers`, `--max-failures`, um tempo limite) aceita
+só dígitos decimais: um valor vazio (`--retries "$RETRIES"` com a variável
+não definida), `0x1` ou `1e3` é o mesmo erro de uso, nunca lido como outro
+número.
 
 Os filtros só restringem, e cada um se aplica depois do anterior:
 posicionais, depois `.only`, `--tag`, `--exclude-tag`, `--grep`,
@@ -894,6 +945,9 @@ $ npx e2e run --debug
   assert "the list shows groceries"      1.2s    1.1s     88ms     0ms      1  3120/41        0% (0)       $0.0114
 ```
 
+Cada passo planejado do agente também salva a transcrição do modelo como um
+artefato.
+
 `cached` é a parcela dos tokens de entrada que o provedor serviu do cache de
 prompt dele, `-` quando ele não informa a divisão. O relatório registra o
 mesmo por passo (`model.cacheReadTokens`, `model.cacheWriteTokens`) e por
@@ -905,7 +959,7 @@ execução (`usage.modelCachedTokens`).
 
 | Reporter | Escreve |
 | --- | --- |
-| `list` | Progresso no terminal, falhas com trechos de código e um resumo da execução. Em um TTY, o progresso ao vivo mostra o passo atual do agente, os turnos do modelo, as chamadas de ferramenta e trechos do raciocínio; quando o stdout não é um terminal (com pipe, redirecionada, na maioria das CIs), cada teste é impresso ao terminar. A saída termina com o arquivo e a linha de cada teste que falhou, a primeira linha do erro e a página de trace, quando uma foi escrita. Campos não confiáveis são limitados a 8 KiB e têm os caracteres de controle removidos. |
+| `list` | Progresso no terminal, falhas com trechos de código e um resumo da execução. Em um TTY, o progresso ao vivo mostra o passo atual do agente, os turnos do modelo, as chamadas de ferramenta e trechos do raciocínio; quando o stdout não é um terminal (com pipe, redirecionada, na maioria das CIs), cada teste é impresso ao terminar. A saída termina com o arquivo e a linha de cada teste que falhou, a primeira linha do erro e a página de trace, quando uma foi escrita. |
 | `dot` | Uma marca por resultado de teste selecionado, seguida dos detalhes das falhas e de um resumo da execução. Veja [`dot`](/reference/reporters#dot) para as marcas, as cores e a quebra de linha. Com `dot,json`, toda a saída do terminal vai para o stderr. |
 | `line` | Uma linha de progresso, substituída no lugar em um TTY e impressa a cada teste concluído nos outros casos. Uma falha é impressa quando acontece, e o resumo da execução vem em seguida. Veja [`line`](/reference/reporters#line). Com `line,json`, toda a saída do terminal vai para o stderr. |
 | `json` | O documento do relatório no stdout, e nada mais ali, então `e2e run --reporter json \| jq` funciona. É o documento `<output>/report.json`, descrito por `schema/report-v1.schema.json` no pacote. O formato só muda junto com o campo `schemaVersion` (`report-1` hoje). |
@@ -952,14 +1006,36 @@ impresso no stderr como `CODE: message`, também com `json`.
   a interrupção da execução impediu de começar não rodou.
 
 Com `--ai-trace`, a execução também escreve `<output>/ai-trace.json`, um
-banco de dados do devtools do AI SDK. Ele tem uma entrada por ida e volta ao
-modelo: o prompt exato, as definições de ferramentas, a resposta, o uso e os
-metadados do provedor. As observações nele já vêm com os dados sensíveis
-ocultados, e os bytes de imagens e arquivos inline viram contagens de bytes.
-Abra-o com [unbox-ai](https://github.com/e2e-inc/unbox-ai):
-`npx unbox-ai runs .e2e/ai-trace.json` lista as execuções dele. Veja
-[Depurar uma execução](/debugging#agent-steps). As chamadas ao modelo de um
-[filtro de testes](/filters) não são registradas.
+banco de dados do devtools do AI SDK. Ele tem uma execução por passo do
+agente e uma entrada por ida e volta ao modelo: o prompt exato, as definições
+de ferramentas, a resposta, o uso e os metadados do provedor. As observações
+nele já vêm com os dados sensíveis ocultados, e os bytes de imagens e
+arquivos inline viram contagens de bytes. Leia o arquivo com
+[unbox-ai](https://github.com/e2e-inc/unbox-ai) para ver os prompts, as
+chamadas de ferramenta e o uso de tokens:
+
+<CodeGroup>
+```bash npm
+npx unbox-ai runs .e2e/ai-trace.json
+npx unbox-ai summary .e2e/ai-trace.json --run 0
+```
+
+```bash pnpm
+pnpm dlx unbox-ai runs .e2e/ai-trace.json
+pnpm dlx unbox-ai summary .e2e/ai-trace.json --run 0
+```
+
+```bash bun
+bunx unbox-ai runs .e2e/ai-trace.json
+bunx unbox-ai summary .e2e/ai-trace.json --run 0
+```
+</CodeGroup>
+
+- Um passo reproduzido não faz chamada ao modelo e não deixa trace de IA.
+  Adicione `--no-cache` para capturar o fluxo inteiro no trace ou descartar a
+  hipótese de uma [gravação](/cache) desatualizada.
+- As chamadas ao modelo de um [filtro de testes](/filters) não são
+  registradas.
 
 <a id="watch-mode" />
 
@@ -994,7 +1070,7 @@ bunx e2e run --watch tests/checkout.e2e.ts --headed
   `t`.
 - Mudanças durante uma execução esperam por ela e rodam em seguida, juntas.
   Durante a primeira execução, só a configuração e o diretório dela são
-  observados, já que os diretórios de teste vêm da configuração.
+  observados.
 - Em um terminal, a tela é limpa antes de cada reexecução, e um banner
   indica o que a disparou.
 - Cada reexecução lê os arquivos do projeto do zero, incluindo os helpers
@@ -1009,7 +1085,7 @@ Em um terminal, as teclas controlam o modo como no vitest:
 | `f` | os testes que não passaram na última execução, lidos do relatório dela como `--last-failed` faz, onde quer que estejam; os posicionais e o filtro `p` não os restringem |
 | `u` | a seleção atual com `--update-snapshots` |
 | `p` | pede um posicional (um arquivo, um nome simples, um glob) que as próximas execuções usam para selecionar; vazio o limpa |
-| `t` | pede um padrão de título, como `--grep`; vazio o limpa |
+| `t` | pede um padrão de título, lido como `--grep` lê um padrão (`/refund/i` adiciona flags); vazio o limpa |
 | `h` | mostra as teclas |
 | `q` | sai |
 
@@ -1032,11 +1108,149 @@ Em um terminal, as teclas controlam o modo como no vitest:
 - Sem um terminal no stdin, só mudanças de arquivo disparam reexecuções.
 
 <Note>
-`--watch` não é para a CI: um processo que nunca sai sozinho trava o job,
-então a flag é recusada quando `CI` está definido. Ela também é recusada com
-`--reporter json` e sai com código 2 depois da primeira execução quando os
-`reporters` da configuração incluem `json`.
+`--watch` é recusada quando `CI` está definida e com `--reporter json`, e sai
+com código 2 depois da primeira execução quando os `reporters` da
+configuração incluem `json`.
 </Note>
+
+<a id="step-mode" />
+
+##### Modo passo a passo
+
+`--step` roda o primeiro passo e depois pausa cada passo seguinte até você
+apertar uma tecla. Adicione `--headed` para acompanhar o navegador entre os
+passos.
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/checkout.e2e.ts --step --headed
+```
+
+```bash pnpm
+pnpm exec e2e run tests/checkout.e2e.ts --step --headed
+```
+
+```bash bun
+bunx e2e run tests/checkout.e2e.ts --step --headed
+```
+</CodeGroup>
+
+O passo pausado aparece sob o teste dele, abaixo dos passos que já rodaram:
+
+```text
+ ❯ |web| tests/checkout.e2e.ts 0/1
+   └── pays with a card (k3f9)
+       ✓ app.open "/checkout" 412ms
+       ⏸ step 2  locator.fill "getByLabel("Email")"  tests/checkout.e2e.ts:9
+
+ Test Files  0 passed (1)
+      Tests  0 passed (1)
+
+Paused (k3f9) at step 2
+  press enter to run this step, press h to show help, press q to quit
+```
+
+As teclas seguem as do [Modo watch](#watch-mode). Estas funcionam em um
+prompt:
+
+| Tecla | Faz |
+| --- | --- |
+| Enter | roda o passo pausado e pausa o seguinte |
+| `s` | mostra a árvore de acessibilidade da tela |
+| `l` | mostra o log do app da tentativa atual, começando pelas linhas mais novas |
+| `n` | roda o resto deste teste, incluindo as novas tentativas, e pausa no próximo teste |
+| `a` | roda o resto da execução sem pausar passos |
+| `h` | mostra todas as teclas abaixo do prompt, ou as esconde |
+| `q`, Esc | interrompe a execução como o Ctrl-C: o teste termina `interrupted`, os outros são pulados, código de saída 130 |
+
+`s` e `l` abrem um visualizador que você pode rolar enquanto o teste
+continua pausado:
+
+| Tecla do visualizador | Faz |
+| --- | --- |
+| Seta para cima, seta para baixo, `k`, `j` | Rola uma linha |
+| Page Up, Page Down, `b`, Espaço | Rola uma página |
+| `g`, `G` | Vai para o topo ou para o fim |
+| `s`, `l` | Alterna para a tela ou para o log |
+| `p` | Fecha o visualizador e imprime o texto dele acima do resumo ao vivo |
+| `q`, Esc | Volta ao prompt |
+
+- Teclas apertadas por engano logo que um prompt abre são ignoradas,
+  enquanto o Ctrl-C funciona a qualquer momento.
+- O tempo em pausa não conta para os tempos limite de passo, de teste ou de
+  execução.
+- Testes de preparação, novas tentativas, hooks `afterEach`, desmontagens de
+  fixtures e callbacks de polling rodam sem pausar. Cada `agent.act` conta
+  como um passo.
+- Passos concorrentes (como `Promise.all`) compartilham um único prompt, então
+  um `waitForResponse` combinado com um clique roda junto com esse clique.
+- Navegadores ou dispositivos hospedados podem, mesmo assim, fechar sessões
+  inativas se ficarem pausados por tempo demais.
+- `--step` roda um teste por vez. A flag é recusada na CI, com `--watch` e
+  com `--workers` acima de 1 (código de saída 2).
+- Com o reporter json, ela precisa que o stdin e o stdout sejam um terminal:
+  o prompt é impresso no stderr, e o relatório, no stdout, no fim.
+- As mesmas teclas respondem a um
+  [`screen.pause()`](/reference/screen#screen-pause).
+
+<a id="step-commands" />
+
+##### Comandos do modo passo a passo
+
+Quando o stdin ou o stdout não é um terminal, como no shell de um agente de
+código, `--step` roda o teste em segundo plano. O comando retorna no
+primeiro passo pausado, com a tela em que esse passo espera.
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/checkout.e2e.ts --step
+npx e2e run --step next
+```
+
+```bash pnpm
+pnpm exec e2e run tests/checkout.e2e.ts --step
+pnpm exec e2e run --step next
+```
+
+```bash bun
+bunx e2e run tests/checkout.e2e.ts --step
+bunx e2e run --step next
+```
+</CodeGroup>
+
+```text
+✓ app.open "/checkout" 124ms
+Paused (k3f9) before step 2 of pays with a card [web]:
+  locator.fill "getByLabel("Email")" (tests/checkout.e2e.ts:9)
+Screen:
+  http://localhost:3000/checkout
+  heading "Checkout"
+  textbox "Email"
+  button "Pay"
+Next: e2e run --step next to run it, e2e run --step rest to run the rest, or e2e run --step stop to end the run.
+```
+
+| Comando | Faz |
+| --- | --- |
+| `e2e run --step next` | roda o passo pausado e retorna no próximo |
+| `e2e run --step rest` | roda o resto da execução sem pausar passos |
+| `e2e run --step stop` | interrompe a execução como o `q`, com código de saída 130, mesmo enquanto outro comando espera |
+
+- Rode cada comando a partir do diretório em que a execução começou.
+- Um shell que dá um terminal aos comandos recebe o prompt de teclas no
+  lugar disso. Redirecione o stdin do dispositivo nulo (`< /dev/null`, ou
+  `< NUL` no `cmd` do Windows).
+- Cada comando imprime tudo o que aconteceu desde o comando anterior, junto
+  com a árvore de acessibilidade da tela atual, com os dados sensíveis
+  ocultados.
+- Só uma execução passo a passo pode estar ativa por diretório de cada vez,
+  e um passo inativo atinge o tempo limite automaticamente depois de 30
+  minutos.
+- Se um arquivo ou diretório se chama literalmente `next`, `rest` ou `stop`,
+  passe-o com um caminho relativo como `./next`.
+- `--step next`, `rest` e `stop` também retomam ou encerram um teste em um
+  [`screen.pause()`](/reference/screen#screen-pause), com ou sem um
+  terminal.
 
 ##### Sinais
 
@@ -1044,9 +1258,9 @@ Os sinais escalam.
 
 1. O primeiro `SIGINT` ou `SIGTERM` interrompe. O teste em andamento termina
    `interrupted`; os hooks `afterEach` dele e o fechamento da sessão rodam
-   dentro do orçamento de limpeza, e todo worker descarta a engine dele. Os
-   testes não iniciados são pulados com a causa `infrastructure-unavailable`
-   e o motivo `run interrupted before execution`. Assim, o relatório lista
+   dentro do orçamento de limpeza. Os testes não iniciados são pulados com a
+   causa `infrastructure-unavailable` e o motivo
+   `run interrupted before execution`. Assim, o relatório lista
    todos os testes planejados, e `--last-failed` roda de novo os
    interrompidos e os não iniciados. O runner escreve o relatório e sai
    com código 130. Uma interrupção antes de qualquer teste começar (durante a
@@ -1061,15 +1275,12 @@ Os sinais escalam.
    todos os comandos de app que a execução iniciou. Um processo conectado
    por `reuseExisting` não é tocado.
 
-Um worker cujo runner desaparece descarta a engine dele e sai dentro do
-orçamento de limpeza.
-
 #### `e2e explore`
 
 Uma execução sem arquivo de teste. O agente recebe um objetivo, planeja um
 passo de exploração por vez, relata defeitos pela ferramenta `report_finding`
 e termina com uma avaliação. Veja
-[Explorar sem um teste](/explore).
+[Exploração e bug bashes](/explore).
 
 <CodeGroup>
 ```bash npm
@@ -1261,7 +1472,7 @@ bunx e2e doctor --target web --headed
 | `--config <path>` | Como em [`run`](#flags). |
 | `--target <ids>` | Verifica só esses alvos. Como em [`run`](#flags). |
 | `--headed` | Verifica o que uma execução headed precisa, como o build completo do Chromium em vez do headless shell. |
-| `--check-model` | Chama o modelo de cada agente, e o juiz dele quando é um modelo diferente, uma vez, com um prompt curto e as opções de provedor do agente. Agentes que compartilham o modelo, opções de provedor iguais e `maxInputTokens` compartilham a chamada. Uma resposta que não é o JSON pedido, ou uma recusa, ainda conta como resposta. |
+| `--check-model` | Chama o modelo de cada agente, e o juiz dele quando é um modelo diferente, uma vez, com um prompt curto e as opções de provedor do agente. Uma resposta que não é o JSON pedido, ou uma recusa, ainda conta como resposta. |
 | `--json` | Imprime o relatório `doctor-1` em vez de uma linha por verificação. |
 
 | Verificação | Status |
@@ -1328,8 +1539,8 @@ tests/billing.e2e.ts::upgrades   web     4f1c0a9d3b62  2h   4
 tests/signup.e2e.ts::signs%20up  web     9ab7715ce004  3d   7 (truncated)
 ```
 
-- Uma entrada gravada antes de as entradas terem procedência imprime `-`
-  nessas colunas e ainda é reproduzida.
+- Uma entrada sem procedência registrada imprime `-` nessas colunas e ainda
+  é reproduzida.
 - Um arquivo que o armazenamento não consegue ler (truncado, acima do teto
   de 1 MiB ou de um schema mais novo) é contado à parte no stderr, tratado
   como um cache miss por uma execução e removido por `clear`.
@@ -1396,9 +1607,6 @@ Updated the agent skill in .agents/skills/e2e/ (12 files)
 
 - **O projeto.** O `package.json` mais próximo, do diretório de trabalho
   para cima, que lista `e2e`.
-- **Em um terminal.** Depois que um novo `e2e` é instalado, vêm o logo do e2e
-  e um link para dar uma estrela ao e2e no GitHub. Não na CI nem em saída
-  redirecionada por pipe.
 - **Versões dos pacotes irmãos.** Cada pacote `@e2e-dev/*` recebe a release
   dele sob a mesma dist-tag (`latest` para uma versão nomeada), quando os
   intervalos de peer dessa release aceitam as novas versões. Caso contrário,
@@ -1419,8 +1627,7 @@ Updated the agent skill in .agents/skills/e2e/ (12 files)
   uma na seção em que estava, e depois um único `install` resolve todas
   juntas. O pnpm recebe `--no-frozen-lockfile`, e o Yarn,
   `YARN_ENABLE_IMMUTABLE_INSTALLS=false`, para que o lockfile possa mudar
-  também na CI. O Ctrl-C chega ao gerenciador de pacotes; o comando espera
-  que ele termine.
+  também na CI.
 - **Uma instalação que falha.** O `package.json` e qualquer lockfile que a
   instalação mudou voltam a ser como eram. O `node_modules` pode manter
   algumas versões novas até a próxima instalação.
@@ -1444,10 +1651,11 @@ Updated the agent skill in .agents/skills/e2e/ (12 files)
   arquivo que uma versão anterior trazia e a nova não traz é removido; um
   arquivo que você adicionou fica. Um link que o pnpm mantém apontando para a
   skill instalada fica como está, e uma cópia ao lado de um link desses é
-  indicada como uma segunda skill ([Deixe o pnpm criar o link da
-  skill](/coding-agents)). Nada é escrito através de um link simbólico para uma
-  cópia fora do projeto e, sem `node_modules`, como no Yarn Plug'n'Play, o
-  comando indica `e2e init` no lugar disso.
+  indicada como uma segunda skill
+  ([Skills com link do pnpm](#skills-linked-by-pnpm)). Nada é escrito
+  através de um link simbólico para uma cópia fora do projeto e, sem
+  `node_modules`, como no Yarn Plug'n'Play, o comando indica `e2e init` no
+  lugar disso.
 
 | Código de saída | Quando |
 | --- | --- |
@@ -1512,8 +1720,7 @@ bunx e2e feedback --type feature -m "Need a way to set the viewport per test" --
   uma reprodução mínima e envie a issue você mesmo.
 - **Releases desatualizadas são recusadas.** Antes de enviar, o comando
   pergunta ao registry do npm qual é a release mais recente do e2e. Quando a
-  sua é mais antiga, ele sai com código 2 e não envia nada, já que o
-  problema pode já estar corrigido. Atualize com
+  sua é mais antiga, ele sai com código 2 e não envia nada. Atualize com
   [`e2e upgrade`](#e2e-upgrade), confirme que o problema ainda acontece e
   envie de novo, ou passe `--allow-outdated`. Com uma variável de desativação
   definida, o comando pula essa verificação.
@@ -1523,11 +1730,8 @@ bunx e2e feedback --type feature -m "Need a way to set the viewport per test" --
 - **Desativação.** O feedback só é enviado quando você roda o comando, então
   um `e2e telemetry disable` salvo não o impede. `E2E_TELEMETRY_DISABLED=1` e
   `DO_NOT_TRACK=1` impedem: com qualquer uma delas definida, o comando não
-  envia nada, e um relatório que ele enviaria sai com código 2. Assim, um
-  job de CI ou uma frota que desativou a telemetria não envia nada, mesmo
-  quando um agente roda o comando. `--dry-run`,
-  `E2E_TELEMETRY_DEBUG=1` (imprime o evento como `--dry-run`) e um bug sem
-  `--repro` não enviam nada de qualquer forma, então saem com código 0.
+  envia nada, e um relatório que ele enviaria sai com código 2.
+  `E2E_TELEMETRY_DEBUG=1` imprime o evento como `--dry-run`.
 
 | Código de saída | Quando |
 | --- | --- |
@@ -1538,11 +1742,10 @@ bunx e2e feedback --type feature -m "Need a way to set the viewport per test" --
 <Warning>
 Antes do envio, o valor de toda variável de ambiente cujo nome contém `KEY`,
 `TOKEN`, `SECRET`, `PASS`, `_PWD`, `CREDENTIAL`, `AUTH`, `COOKIE` ou
-`PRIVATE` vira `<secret:NAME>` quando tem seis ou mais caracteres. Esse é o
-mínimo para um segredo de configuração; um valor mais curto reescreveria
-palavras comuns. Tokens Bearer, credenciais em URLs, chaves privadas, JWTs e
-formatos comuns de chave de API viram `<redacted>`. Não cole dados do app,
-conteúdo de páginas nem arquivos de teste.
+`PRIVATE` vira `<secret:NAME>` quando tem seis ou mais caracteres. Tokens
+Bearer, credenciais em URLs, chaves privadas, JWTs e formatos comuns de chave
+de API viram `<redacted>`. Não cole dados do app, conteúdo de páginas nem
+arquivos de teste.
 </Warning>
 
 #### `e2e telemetry`

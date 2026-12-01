@@ -407,3 +407,13 @@ translation moves or goes with it in the same change.
 | query engine (browser) | motor de consultas |
 | display server | servidor gráfico |
 | owner (`aria-owns`) | elemento dono |
+| negative assertion | asserção negativa |
+| toggle button | botão de alternância |
+| model transcript | transcrição do modelo |
+| viewer (step mode `s`, `l`) | visualizador |
+| JSON-safe | seguro para JSON |
+| mutating (a tool or call) | que altera o estado |
+| file store (replay cache) | armazenamento em arquivos |
+| failure recap | resumo da falha |
+| best-effort | com o melhor esforço |
+| tool pack | pacote de ferramentas |

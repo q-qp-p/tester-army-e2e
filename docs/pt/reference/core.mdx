@@ -1,11 +1,11 @@
 ---
 title: "@e2e-dev/core"
-description: "Referência da API de @e2e-dev/core, com launch, hosts, sessões, estado salvo e createAgent, para um programa que controla um navegador ou um dispositivo sem o runner de testes."
+description: "Referência da API de @e2e-dev/core, com launch, hosts, sessões, estado salvo e createAgent, para um programa que controla um navegador, um dispositivo ou um app para Mac sem o runner de testes."
 ---
 
-`@e2e-dev/core` é a API de um programa que controla um navegador ou um
-dispositivo sem um runner de testes em volta. `launch` retorna um host, um
-host abre sessões, e `createAgent` coloca um agente sobre uma sessão. O
+`@e2e-dev/core` é a API de um programa que controla um navegador, um dispositivo
+ou um app para Mac sem um runner de testes em volta. `launch` retorna um host,
+um host abre sessões, e `createAgent` coloca um agente sobre uma sessão. O
 [guia](/core) mostra cada um deles em uso.
 
 ```ts title="prices.ts"
@@ -68,7 +68,8 @@ const shop = await launch(web(), {
 
 - `secrets`: valores por nome, cada um com 6 caracteres ou mais. Veja
   [Passar segredos](/core#pass-secrets).
-- `headed`: mostra a janela do navegador. Um dispositivo ignora essa opção.
+- `headed`: mostra a janela do navegador, ou traz um app desktop para a frente
+  quando ele abre. Um dispositivo ignora essa opção.
 - `signal`: cancela a inicialização e todas as sessões e operações no host.
 - `handleSignals`: fecha o host em SIGINT, SIGTERM e SIGHUP, depois deixa o
   sinal encerrar o programa, a menos que o próprio programa escute esse sinal.
@@ -83,24 +84,24 @@ const shop = await launch(web(), {
 | Lança | Quando |
 | --- | --- |
 | `INVALID_ARGUMENT` | O primeiro argumento não é uma engine, ou uma opção ou chave de `app` é desconhecida. |
-| `INVALID_CONFIG` | A engine recusa o app: `web()` sem `app.url`, `mobile()` sem `app.bundleId` ou `app.appPath`. |
+| `INVALID_CONFIG` | A engine recusa o app: `web()` sem `app.url`, `mobile()` ou `desktop()` sem `app.bundleId` ou `app.appPath`, `desktop()` com `app.url`, `app.permissions` ou um `app.appPath` que não é um bundle `.app`. |
 | `WORKER_PROTOCOL` | Outro host é dono desta instância da engine. Chame a factory de novo: `launch(web())`. |
 
 <a id="app" />
 
 ##### `app`
 
-O que `app.open()` abre em um navegador ou inicia em um dispositivo.
+O que `app.open()` abre em um navegador ou inicia em um dispositivo ou em um Mac.
 
 | Campo | Para | Significado |
 | --- | --- | --- |
 | `url` | `web()` | A URL do app. `app.open(path)` resolve o caminho em relação a ela. |
-| `bundleId` | `mobile()` | O app instalado que será iniciado. |
-| `appPath` | `mobile()` | O build do app contra o qual o programa roda, um `.app` ou um `.apk`. Veja a [configuração](/reference/config#apppath). |
+| `bundleId` | `mobile()`, `desktop()` | O app instalado que será iniciado. |
+| `appPath` | `mobile()`, `desktop()` | O build do app contra o qual o programa roda, um `.app` ou um `.apk` (`desktop()` aceita só um `.app`). Veja a [configuração](/reference/config#apppath). |
 | `linkBase` | `mobile()` | A base à qual `app.open(path)` junta o caminho, abrindo o resultado como link. Veja a [configuração](/reference/config#linkbase). |
-| `identity` | ambos | O nome do app para estados salvos e gravações. Padrão: para uma `url` HTTP(S), a origem e o caminho base dela; para um valor `file:` em `url`, a URL do arquivo; sem `url`, `bundleId`, senão `appPath`. Veja a [configuração](/reference/config#identity). |
-| `launchArguments` | `mobile()` | Os argumentos de inicialização do app, uma lista ou um objeto. Veja a [configuração](/reference/config#launcharguments). |
-| `permissions` | ambos | Permissões a conceder ou negar, ou `'all'` para conceder todas as que a engine consegue. Veja a [configuração](/reference/config#permissions). |
+| `identity` | todos | O nome do app para estados salvos e gravações. Padrão: para uma `url` HTTP(S), a origem e o caminho base dela; para um valor `file:` em `url`, a URL do arquivo; sem `url`, `bundleId`, senão `appPath`. Veja a [configuração](/reference/config#identity). |
+| `launchArguments` | `mobile()`, `desktop()` | Os argumentos de inicialização do app, uma lista ou um objeto. Veja a [configuração](/reference/config#launcharguments). |
+| `permissions` | `web()`, `mobile()` | Permissões a conceder ou negar, ou `'all'` para conceder todas as que a engine consegue. Veja a [configuração](/reference/config#permissions). |
 
 <a id="timeout" />
 
@@ -172,6 +173,7 @@ lança um `AggregateError` com as falhas.
 | `platform` | `string` |
 | `browser` | [`Browser`](/reference/web), com `web()` |
 | `device` | [`Device`](/reference/mobile), com `mobile()` |
+| `desktop` | [`Desktop`](/reference/desktop), com `desktop()` |
 | [`saveState`](#savestate) | `Promise<SessionState>` |
 | [`setDefaultTimeout`](#setdefaulttimeout) | `void` |
 | `close` | `Promise<void>` |

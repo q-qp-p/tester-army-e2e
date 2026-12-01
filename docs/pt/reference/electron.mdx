@@ -1,6 +1,6 @@
 ---
 title: Electron
-description: "Referência da API de @e2e-dev/electron, a engine para apps Electron, com suas opções, seus argumentos de inicialização e seu ambiente, e a fixture electron e suas janelas."
+description: "Referência da API de @e2e-dev/electron, a engine experimental para apps Electron, com suas opções, seus argumentos de inicialização e seu ambiente, e a fixture electron e suas janelas."
 ---
 
 `@e2e-dev/electron` é a engine para apps Electron. Ela inicia o app, lê a
@@ -8,6 +8,14 @@ description: "Referência da API de @e2e-dev/electron, a engine para apps Electr
 confiável. Ela fornece a fixture `electron`.
 `agent`, `app`, `screen` e `expect` funcionam como em qualquer outro lugar;
 esta página trata do que é específico de um alvo Electron.
+
+<Warning>
+  **O suporte a Electron é experimental.** As opções de `electron()`, a fixture
+  `electron` e o comportamento da engine podem mudar em qualquer release,
+  inclusive em uma release de patch, enquanto o suporte não for estável. Fixe
+  `@e2e-dev/electron` em uma versão exata no `package.json`, sem `^`, e leia as
+  [notas de release](https://github.com/e2e-inc/e2e/releases) antes de atualizar.
+</Warning>
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -87,8 +95,13 @@ electron({ executablePath: 'dist/win-unpacked/MyApp.exe' });
   `app-<version>`: indique o `.exe` dentro da pasta da versão.
 - Com o padrão, a engine baixa o binário do pacote `electron` antes do
   primeiro teste quando o binário está ausente, como acontece do Electron 45
-  em diante, até o primeiro uso. Apps empacotados funcionam a partir do
-  Electron 22.
+  em diante, até o primeiro uso. As execuções que compartilham um pacote
+  `electron` esperam o download dele terminar, inclusive quando
+  `ELECTRON_OVERRIDE_DIST_PATH` aponta para o diretório `dist` desse pacote. Um
+  override que aponta para uma instalação separada começa na hora. Um diretório
+  de override sem binário falha com `INVALID_CONFIG` em vez de baixar o binário,
+  a menos que seja o `dist` do pacote e uma instalação ali não tenha terminado.
+  Apps empacotados funcionam a partir do Electron 22.
 - [Teste um app empacotado](/electron#test-a-packaged-app) traz a receita.
 
 | Lança | Quando |
@@ -149,8 +162,8 @@ próprio teste nunca esperam: `expect` faz polling do resultado deles.
 
 #### O app em teste
 
-O app é o `app` do alvo, documentado em
-[o app em teste](/reference/config).
+O app é o `app` do alvo, documentado na seção
+[O app em teste](/reference/config#the-app-under-test).
 
 ```ts title="e2e.config.ts"
 export default {
@@ -183,14 +196,16 @@ export default {
 | --- | --- |
 | `INVALID_CONFIG` | Ao carregar a configuração: um `app.url`, um `app.bundleId` ou `app.permissions`; nem `app.appPath` nem `executablePath`; ou uma entrada de `app.launchArguments` que pertence à engine (veja [Argumentos de inicialização](#launch-arguments)). |
 | `INVALID_CONFIG` | Quando o worker inicia: `app.appPath` não indica um app que o binário consiga rodar. A mensagem diz o que está errado com o caminho. |
-| `APP_NOT_OPEN` | O app se encerrou antes de abrir uma janela, ou logo depois de abrir a primeira. A mensagem cita as últimas linhas que o app escreveu no stderr. |
+| `APP_NOT_OPEN` | O app se encerrou antes de abrir uma janela, ou logo depois de abrir a primeira. A mensagem cita as últimas linhas que o app escreveu no stderr; uma linha com mais de 500 caracteres mostra só o tamanho dela. |
+| `APP_NOT_OPEN` | Nenhuma janela carregou uma página dentro do tempo da inicialização: o app não abriu nenhuma, as janelas dele não carregaram nada, ou o Electron nunca ficou pronto. A mensagem diz qual foi o caso e, no macOS, sugere `--use-mock-keychain` para um app que espera um prompt do keychain. |
 | `ENGINE_FAILURE` | O sistema operacional se recusou a iniciar o binário. |
 
 #### Argumentos de inicialização
 
 A engine inicia todo app com flags próprias, antes do `app.launchArguments`
-do alvo e do [`launch({ launchArguments })`](#launch) de um teste. Um app com
-um parser de argumentos estrito precisa aceitar essas flags.
+do alvo e do [`launch({ launchArguments })`](#launch) de um teste, e no macOS
+com uma depois deles. Um app com um parser de argumentos estrito precisa
+aceitar essas flags.
 
 | Flag | Por quê |
 | --- | --- |
@@ -201,6 +216,7 @@ um parser de argumentos estrito precisa aceitar essas flags.
 | `--disable-features=CalculateNativeWinOcclusion` | O mesmo. Fica de fora quando os seus argumentos definem `--disable-features`. |
 | `--no-sandbox` | Só no Linux. |
 | `--user-data-dir=<directory>` | O [diretório de dados do usuário](#userdatadir) do próprio teste. |
+| `-ApplePersistenceIgnoreState YES` | Só no macOS, depois dos seus argumentos: o macOS não pergunta a um app que a engine encerrou à força, em um alerta modal, se ele deve reabrir as janelas. O macOS só lê essa configuração como dois argumentos, então o `process.argv` do app termina com os dois, `-ApplePersistenceIgnoreState` e depois `YES`, que não é uma flag. Um app que abre os argumentos que sobram como arquivos ou URLs precisa ignorar os dois. |
 
 `app.launchArguments` e `launch({ launchArguments })` não podem definir
 `--user-data-dir`, `--inspect`, `--inspect-brk`, `--remote-debugging-port` nem
@@ -263,6 +279,8 @@ test('opens on saved settings', async ({ electron, screen }) => {
 | [`locator`](#locator) | `Locator` |
 | [`keyboard`](#keyboard) | `ElectronKeyboard` |
 | [`mouse`](#mouse) | `ElectronMouse` |
+| [`waitForURL`](#waitforurl) | `Promise<void>` |
+| [`expect(electron)`](#window-matchers) | `ElectronExpectation` |
 
 Todo membro assíncrono é um passo registrado chamado `electron.<method>`. A
 [configuração](/reference/config) define o orçamento de cada membro:
@@ -273,6 +291,8 @@ Todo membro assíncrono é um passo registrado chamado `electron.<method>`. A
   [`actionTimeout`](/reference/config#actiontimeout), ou a própria opção
   `timeout` de cada um.
 - `keyboard.type`: `actionTimeout` mais `delay` para cada caractere.
+- `waitForURL`: [`assertionTimeout`](/reference/config#assertiontimeout), ou a
+  própria opção `timeout`.
 - Todos os outros membros assíncronos: `actionTimeout`.
 - `userDataDir`, `windows`, `activeWindow` e `locator` não são passos.
 - Toda opção `timeout` é em milissegundos.
@@ -283,7 +303,7 @@ Os tipos que as entradas usam estão em [Tipos](#types).
 | --- | --- |
 | `APP_NOT_OPEN` | O app não está rodando, não tem nenhuma janela aberta ou se encerrou sozinho. Abra o app com `app.open()`. |
 | `APP_NOT_OPEN` | O passo vem depois de um diálogo que nenhum handler respondeu. Veja [`onDialog`](#ondialog). |
-| `ACTION_FAILED` | O orçamento do membro se esgotou. |
+| `ACTION_FAILED` | O orçamento do membro se esgotou. `waitForURL` lança `ASSERTION_FAILED` em vez disso. |
 
 #### `userDataDir`
 
@@ -433,7 +453,7 @@ const settings = await electron.waitForWindow(() =>
 | Lança | Quando |
 | --- | --- |
 | `INVALID_ARGUMENT` | `trigger` não é uma função. |
-| `ACTION_FAILED` | Nenhuma janela abriu a tempo. A mensagem é `no window opened within <n>ms; the trigger resolved after <m>ms`. |
+| `ACTION_FAILED` | Nenhuma janela abriu a tempo. A mensagem é `no window opened within <n>ms; the trigger resolved after <m>ms` ou `electron.waitForWindow exceeded its timeout of <n>ms while its trigger ran`. |
 
 #### `window`
 
@@ -475,16 +495,24 @@ expect(file.suggestedFilename).toBe('report.csv');
 - Registra o arquivo como um artefato `download`, salvo como
   `downloads/<NNN>-<name>`, e retorna esse `path` relativo, o
   `absolutePath` da cópia salva e `suggestedFilename`.
-- Os downloads nunca vão parar na sua própria pasta Downloads: o app os salva
-  na pasta `Downloads` do [diretório de dados do usuário](#userdatadir) do
-  teste.
-- Um gatilho que lança um erro falha com o próprio erro.
+- A engine salva um download na pasta `Downloads` do
+  [diretório de dados do usuário](#userdatadir) do teste, não na sua própria
+  pasta Downloads. Um nome já usado ali recebe um número, como `note (1).txt`,
+  seja por um arquivo que estava ali na inicialização, por um que o próprio app
+  escreveu ou salvou ali, ou por outro download. Um Electron anterior à versão
+  32 só conhece os arquivos que estavam ali na inicialização e os downloads. Um
+  caminho que o app define no próprio handler de `will-download` fica como o app
+  o definiu, sem número. Um download que começa antes de a primeira janela do
+  app carregar vai para onde o app o salvaria, e `waitForDownload` não o vê.
+- A espera inclui o tempo do próprio gatilho. Um gatilho que lança um erro
+  falha com o próprio erro.
 
 | Lança | Quando |
 | --- | --- |
 | `INVALID_ARGUMENT` | `trigger` não é uma função. |
-| `ACTION_FAILED` | Nenhum download terminou a tempo. A mensagem é `no download finished within <n>ms of the trigger`. |
+| `ACTION_FAILED` | Nenhum download terminou a tempo. A mensagem é `no download finished within <n>ms; the trigger resolved after <m>ms`, `electron.waitForDownload exceeded its timeout of <n>ms while its trigger ran` ou `no download finished within <n>ms: the app's main process did not answer` quando o processo principal está ocupado demais para responder. |
 | `ENGINE_FAILURE` | O download terminou sem ser concluído, como um que o app cancelou. |
+| `UNSUPPORTED_CAPABILITY` | O processo principal não abriu nenhum inspector, como acontece em um app empacotado com o fuse `EnableNodeCliInspectArguments` desativado: é ali que a engine lê os downloads do app. |
 
 #### `onDialog`
 
@@ -618,6 +646,62 @@ await electron.mouse.up();
 | --- | --- |
 | `INVALID_ARGUMENT` | `move` ou `wheel` recebe qualquer coisa além de dois números finitos, ou `button` não é um dos três nomes. |
 
+#### `waitForURL`
+
+```ts
+waitForURL(url: string | RegExp, options?: { timeout?: number }): Promise<void>;
+```
+
+```ts
+await electron.waitForURL(/\/workspace\/[^/]+\/debug$/);
+```
+
+- Espera a URL da janela ativa, fazendo polling até o `timeout` ou, sem ele,
+  até o [`assertionTimeout`](/reference/config#assertiontimeout).
+- Uma string é uma URL absoluta e é comparada como tal. Um app Electron não tem
+  URL base, então uma string sem esquema é recusada. Uma string nunca é um
+  glob: use um `RegExp` para um padrão.
+- A espera continua durante uma navegação e mesmo se a janela fechar, enquanto
+  o app ainda estiver rodando.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | `url` não é uma URL absoluta nem um `RegExp`, ou há uma opção que não seja `timeout`. |
+| `ASSERTION_FAILED` | A URL não correspondeu a tempo. O erro traz a última URL lida. |
+
+#### Matchers de janela
+
+`expect(electron)` faz asserções sobre a janela ativa.
+
+```ts
+await expect(electron).toHaveURL(/\/settings$/);
+await expect(electron).toHaveTitle('Settings');
+await expect(electron).toHaveClass(screen.getByRole('row', 'Draft'), /selected/);
+await expect(electron).not.toHaveTitle('Sign in');
+```
+
+| Matcher | Descrição |
+| --- | --- |
+| `toHaveURL(expected, { ignoreCase, timeout }?)` | A URL da janela ativa, pelas regras de [`waitForURL`](#waitforurl). `ignoreCase` compara sem diferenciar maiúsculas de minúsculas |
+| `toHaveTitle(expected, { timeout }?)` | O título da janela: o do documento, ou o da janela do sistema operacional quando o documento não tem título |
+| `toHaveClass(target, expected, { timeout }?)` | O atributo `class` do único nó que corresponde a `target` |
+| `not` | Os mesmos matchers, negados |
+
+- Cada matcher é um passo registrado `expect.<matcher>` que faz polling até o
+  `assertionTimeout` ou até o próprio `timeout`.
+- Em `toHaveClass`, uma string é a lista inteira de classes, com os espaços em
+  branco colapsados, e um `RegExp` é testado contra essa lista. Um elemento sem
+  atributo `class` não corresponde a nenhuma string, nem mesmo a `''`.
+- Um `target` que ainda não corresponde a nada é só mais uma rodada do polling.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | `expected` não é uma string nem um `RegExp`, é uma string de URL que não é absoluta, ou há uma opção que o matcher não aceita. |
+| `LOCATOR_AMBIGUOUS` | `target` corresponde a vários nós. |
+| `APP_NOT_OPEN` | O app não está rodando ou se encerrou durante a espera, o passo vem depois de um diálogo que nenhum handler respondeu, ou `toHaveTitle` ou `toHaveClass` lê uma janela cujo renderer caiu. |
+| `ACTION_FAILED` | Uma leitura da janela não respondeu a tempo. |
+| `ASSERTION_FAILED` | A condição não foi satisfeita a tempo. O erro traz o último valor lido. |
+
 #### Janelas e a janela ativa
 
 As janelas funcionam como [abas em um teste de navegador](/reference/web#tabs).
@@ -681,7 +765,7 @@ Estes comportamentos valem em um alvo Electron e diferem dos de um alvo web.
 | Toque longo | Segura por 800 ms por padrão, em vez dos 500 ms da web. |
 | Upload | `setInputFiles` anexa arquivos por caminho, resolvido a partir da raiz do projeto, ou direto da memória. Funciona em um `<input>` de arquivo e em um botão que abre um diálogo de escolha de arquivos, e `[]` limpa um campo. Um caminho que não indica nenhum arquivo é `INVALID_ARGUMENT`, assim como vários arquivos para um diálogo que aceita só um. |
 | Renderers que caíram | Uma janela cujo renderer caiu faz as leituras falharem com `APP_NOT_OPEN` até você recarregar essa janela com `electron.evaluate()` ou reiniciar o app. |
-| Vídeo | A gravação acompanha a janela ativa, inclusive depois de `app.restart()`, e é salva como um único `.webm`. A codificação precisa do ffmpeg com VP9: o que `E2E_FFMPEG_PATH` indica; senão, o que estiver no seu `PATH`; senão, um que a engine baixa na primeira gravação e guarda no cache do e2e. Em uma plataforma sem build para baixar, a gravação falha com `UNSUPPORTED_CAPABILITY` até você definir `E2E_FFMPEG_PATH`. |
+| Vídeo | A gravação acompanha a janela ativa, inclusive depois de `app.restart()`, e é salva como um único `.webm`. A codificação precisa do ffmpeg com VP9: o que `E2E_FFMPEG_PATH` indica; senão, o que a engine baixou antes e guarda no cache do e2e; senão, o que estiver no seu `PATH`; senão, um que a engine baixa na primeira gravação. Se o download falhar, a gravação falha com `ELECTRON_INSTALL_FAILED`. Em uma plataforma sem build para baixar, a gravação falha com `UNSUPPORTED_CAPABILITY` até você definir `E2E_FFMPEG_PATH`. |
 | Modo headless | O Electron sempre abre janelas, a menos que o seu app as esconda, e `--headed` não tem efeito. Na CI no Linux, rode com `xvfb-run`. |
 
 ### Ainda não suportado
@@ -721,7 +805,7 @@ Estes comportamentos valem em um alvo Electron e diferem dos de um alvo web.
 ## Tipos
 
 `ElectronEngine`, `ElectronOptions`, `Electron`, `ElectronFixtures`,
-`ElectronWindow`, `ElectronKeyboard`, `ElectronMouse`,
+`ElectronWindow`, `ElectronKeyboard`, `ElectronMouse`, `ElectronExpectation`,
 `ElectronLaunchOptions`, `ElectronMainModule`, `WindowMatcher`, `Dialog` e
 `DialogHandler` são exportados de `@e2e-dev/electron`. As exportações de
 runtime são `electron`, que também é a exportação padrão, e `test`,

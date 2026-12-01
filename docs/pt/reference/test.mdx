@@ -410,10 +410,11 @@ test('buys a ticket', async ({ screen }) => {
 - Quando a função lança um erro, o passo falha e o erro segue para o
   teste. Capture o erro para continuar.
 - Chame-o no corpo de um teste, em um hook `beforeEach` ou `afterEach`, ou em
-  uma fixture. Em um hook `beforeAll` ou `afterAll`, a função roda, mas nenhum
-  relatório traz o passo.
-- Em uma fixture, chame-o antes ou depois de `use()`. Um `test.step` em volta
-  de `use()` faz o teste falhar com `STEP_NOT_AWAITED`.
+  uma fixture. Em um hook `beforeAll` ou `afterAll`, em uma fixture de worker ou
+  em uma sessão de `openHost()`, a função roda, mas nenhum relatório traz o
+  passo.
+- Em uma fixture, chame-o antes ou depois de `use()`. Em uma fixture de teste,
+  um `test.step` em volta de `use()` faz o teste falhar com `STEP_NOT_AWAITED`.
 - Um [`expect.soft`](/reference/expect#soft-assertions) com falha dentro do
   passo não faz esse passo falhar. Um `test.skip()` ali dentro pula o teste, e o
   passo passa.
@@ -423,7 +424,8 @@ test('buys a ticket', async ({ screen }) => {
 | Lança | Quando |
 | --- | --- |
 | `INVALID_ARGUMENT` | Um título que não é uma string não vazia, ou nenhuma função. |
-| `COLLECTION_ERROR` | Uma chamada fora de um teste, hook ou fixture em execução. |
+| `CANCELLED` | Uma chamada de um trabalho que continuou rodando depois do fim da fase dele, como um corpo ou um hook que passou do tempo limite. |
+| `COLLECTION_ERROR` | Qualquer outra chamada fora de um teste, hook, fixture ou sessão de `openHost()` em execução, como uma chamada durante a coleta. |
 
 #### `test.only`
 

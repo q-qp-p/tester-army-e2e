@@ -564,7 +564,7 @@ A [configuração](/reference/config) define o orçamento de cada membro:
   não têm orçamento.
 
 Uma opção `{ timeout }` substitui o orçamento em `goto`, `reload`, `back`,
-`forward`, `waitForResponse`, `waitForRequest`, `waitForPopup`,
+`forward`, `waitForURL`, `waitForResponse`, `waitForRequest`, `waitForPopup`,
 `waitForDownload` e `waitForDownloads`, limitada pelo prazo do teste
 (`cleanupTimeout` em `afterEach`); `0` espera até esse prazo. Nenhum outro
 membro aceita substituição.
@@ -721,7 +721,7 @@ Um frame de outro site, como um campo de cartão hospedado, precisa de
   ([verificação de site](/reference/security#site-check)). O agente só
   alcança o conteúdo por capturas de tela.
 - Para julgar o conteúdo do frame com `agent.assert`, passe
-  [`vision`](/reference/agent).
+  [`vision`](/reference/agent#vision).
 - Um `agent.act` cuja única mudança fica nesse frame nunca grava um
   [replay](/cache#when-a-recording-is-written).
 
