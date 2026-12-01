@@ -82,7 +82,7 @@ pub fn process_started(pid: i32) -> Option<f64> {
     process::started(pid).map(|micros| micros as f64)
 }
 
-/// Every process that carries the launch `token`; `null` when the processes cannot be listed. It reads
+/// Every process the worker may signal that carries the launch `token`, and their descendants; `null` when the processes cannot be listed. It reads
 /// every process, which takes tens of milliseconds, so it runs on a blocking thread, off the JavaScript thread.
 #[napi]
 pub async fn processes_carrying(token: String) -> Option<Vec<i32>> {

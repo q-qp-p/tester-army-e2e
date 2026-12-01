@@ -169,7 +169,9 @@ export default {
   drives it. An app that runs one copy at a time hands the launch to a copy
   that is already running, so `app.open()` fails and names that copy: quit it
   first.
-- Every test ends with the app quit.
+- Every test ends with the app quit, and with it the processes the app
+  started that still run, such as a helper tool. An app it opened through
+  LaunchServices (`NSWorkspace`, `open`) is not one of them and keeps running.
 - `app.clearState()` and `app.back()` are not supported yet.
 
 | Throws | When |
@@ -364,7 +366,13 @@ await desktop.closeApp();
 await app.open(); // launches it again
 ```
 
-Quits the app. Use it where a test would press Quit: the engine refuses
+Ends the app at once, with the processes it started, as the end of a test
+does. An app that the app opened through LaunchServices keeps running, and so
+does a process it started as another user, such as through `sudo`. When the
+engine cannot list the app's processes, `closeApp()` throws `ENGINE_FAILURE`
+before it ends any of them; call it again. The app's quit handlers do not
+run: it does not save state or ask about unsaved changes as it would on Quit. To test what the app does on Quit,
+trigger Quit from the app's own controls; the engine refuses
 `ControlOrMeta+q`.
 
 #### Windows and the active window

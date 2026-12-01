@@ -731,7 +731,9 @@ describe('DesktopSurface: reading', () => {
   it('takes a process whose start time changed as the app quit, as when another process took its id, and kills nothing', async () => {
     const { surface, fake } = await launched({}, { observe: false });
     const pid = fake.pid;
+    // Another process holds the id: its start time differs from the app's, and it carries no launch token of the engine's.
     fake.startTimes.set(pid, 42);
+    fake.carriers.delete(pid);
     await expect(surface.locate(testId('nowhere'), operation())).rejects.toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/quit/) });
     await expect(surface.windows({ signal, timeoutMs: 5_000 })).resolves.toEqual([]);
     await surface.endAttempt({ signal, timeoutMs: 5_000 });
@@ -1940,6 +1942,32 @@ describe('DesktopSurface: quitting', () => {
     expect(await gone(fake.pid)).toBe(true);
     expect(await gone(theirs, 300)).toBe(false);
     expect(fake.of('forgetProcess').map((call) => call.args[0])).toEqual([fake.pid]);
+  });
+
+  it('quits the processes the app started with it, by its launch token, and leaves the token of another launch alone', async () => {
+    const { surface, fake } = await launched({}, { observe: false });
+    const { token } = last<{ token: string }>(fake, 'launch')!;
+    const helper = standIn();
+    fake.carriers.set(helper, token);
+    const other = standIn();
+    fake.carriers.set(other, 'another-token');
+    await surface.endAttempt({ signal, timeoutMs: 5_000 });
+    expect(await gone(fake.pid)).toBe(true);
+    expect(await gone(helper)).toBe(true);
+    expect(await gone(other, 300)).toBe(false);
+  });
+
+  it('keeps the app its own when the processes it started cannot be looked up, and quits them on the next try', async () => {
+    const { surface, fake } = await launched({}, { observe: false });
+    const { token } = last<{ token: string }>(fake, 'launch')!;
+    const helper = standIn();
+    fake.carriers.set(helper, token);
+    fake.lookupFails = true;
+    await expect(surface.closeApp(signal, 5_000)).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringMatching(/launch token/) });
+    fake.lookupFails = false;
+    await surface.closeApp(signal, 5_000);
+    expect(await gone(fake.pid)).toBe(true);
+    expect(await gone(helper)).toBe(true);
   });
 
   it('closes the app on desktop.closeApp(), and opens it fresh again', async () => {

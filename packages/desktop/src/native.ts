@@ -104,7 +104,7 @@ export interface PressOptions {
 }
 
 /**
- * Every process that carries the launch `token`; `null` when the processes cannot be listed. It reads
+ * Every process the worker may signal that carries the launch `token`, and their descendants; `null` when the processes cannot be listed. It reads
  * every process, which takes tens of milliseconds, so it runs on a blocking thread, off the JavaScript thread.
  */
 export declare function processesCarrying(token: string): Promise<Array<number> | null>

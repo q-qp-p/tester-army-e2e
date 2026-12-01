@@ -146,7 +146,7 @@ elements map to roles.
 
 `desktop` is what a test asks of the desktop itself: list and switch windows
 with `windows()`, `waitForWindow()`, and `window()`, send keys with
-`keyboard.press()` and `keyboard.type()`, and quit the app with `closeApp()`.
+`keyboard.press()` and `keyboard.type()`, and end the app with `closeApp()`.
 The [desktop engine reference](/reference/desktop#the-desktop-fixture) lists
 every member with its parameters, defaults, and errors.
 
@@ -182,7 +182,7 @@ for which window `screen` reads when a test picked none.
 | --- | --- |
 | Input | The app runs in the background. Actions use the macOS Accessibility API, so your mouse and keyboard stay free. Apps that don't open a window in the background, like document-based apps, need `--headed` or `physicalInput: true`. See [Input](/reference/desktop#input) |
 | Physical input | `doubleTap`, `hover`, and coordinate taps require `desktop({ physicalInput: true })`, which brings the app forward and uses the real pointer and keyboard. See [Physical input](/reference/desktop#physical-input) |
-| Keys | `press` and typing reach only the focused control in the app's key window, and system shortcuts like `ControlOrMeta+q` are blocked: use `desktop.closeApp()`. Without `physicalInput`, a `ControlOrMeta` shortcut reaches only the app's menu bar. For an app with no control that takes keyboard focus, like Calculator, use `desktop.keyboard.press()`. See [Keys](/reference/desktop#keys) |
+| Keys | `press` and typing reach only the focused control in the app's key window, and system shortcuts like `ControlOrMeta+q` are blocked: `desktop.closeApp()` ends the app without running its quit handlers. Without `physicalInput`, a `ControlOrMeta` shortcut reaches only the app's menu bar. For an app with no control that takes keyboard focus, like Calculator, use `desktop.keyboard.press()`. See [Keys](/reference/desktop#keys) |
 | Select | `selectOption` matches by option label, not index. For editable combo boxes, use `fill()` instead. See [Select](/reference/desktop#select) |
 | Windows | `screen` reads the [active window](#work-with-several-windows), with its sheets and open menus. Minimized windows and rows scrolled out of their list read as hidden, so `getByRole` skips them. See [Visibility](/reference/desktop#visibility) |
 | Reading | If the screen is locked or the window is too deep or too large to read whole, locators keep retrying until timeout instead of returning false negatives. See [Reading a window](/reference/desktop#reading-a-window) |

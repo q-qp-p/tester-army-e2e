@@ -602,10 +602,15 @@ export class DesktopSurface {
       if (owned.size > 0 || !reportMissing) return;
       throw new EngineError('ENGINE_FAILURE', `a launch of ${pending.target} failed, and no process it started was found; if the app is running, quit it by hand`, { retryable: false });
     }
-    const { pid } = this;
+    const { pid, token } = this;
     this.forget();
     if (pid === undefined) return;
-    if ((await this.running(pid)) && !(await killed([pid], deadline, signal))) throw new EngineError('ENGINE_FAILURE', `the app (process ${pid}) did not exit`, { retryable: false });
+    const owned = (await this.running(pid)) ? [pid] : [];
+    // The processes that carry the app's launch token, as the sweep after a killed worker finds them, and their descendants: they go with the app, so none outlives the test.
+    const carriers = token === undefined ? [] : await this.requireDriver().processesCarrying(token);
+    if (carriers === null) throw new EngineError('ENGINE_FAILURE', `could not tell which processes the app (process ${pid}) started: looking for its launch token failed; quitting tries again`, { retryable: false });
+    for (const carrier of carriers) if (!owned.includes(carrier)) owned.push(carrier);
+    if (!(await killed(owned, deadline, signal))) throw new EngineError('ENGINE_FAILURE', `the app (process ${pid}) or a process it started did not exit`, { retryable: false });
     this.driver?.forgetProcess(pid);
     this.dropProcess();
     if (this.home !== undefined) await rm(path.join(this.home, APP_FILE), { force: true }).catch(() => undefined);

@@ -13,18 +13,20 @@ pub fn alive(pid: i32) -> bool {
     result == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
-/// When a process started, in microseconds since the epoch; `None` when it is not running.
-pub fn started(pid: i32) -> Option<u64> {
+/// A process's BSD info; `None` when it is not running.
+fn bsd_info(pid: i32) -> Option<libc::proc_bsdinfo> {
     if pid <= 0 {
         return None;
     }
     let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
     let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, &mut info as *mut _ as *mut libc::c_void, size) };
-    if read != size {
-        return None;
-    }
-    Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
+    (read == size).then_some(info)
+}
+
+/// When a process started, in microseconds since the epoch; `None` when it is not running.
+pub fn started(pid: i32) -> Option<u64> {
+    bsd_info(pid).map(|info| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
 /// A process's arguments (after the executable path) and its environment; the environment is `None` when macOS hides it,
@@ -93,8 +95,10 @@ pub fn carries(pid: i32, marker: &str) -> Option<bool> {
     environment(pid).map(|entries| entries.iter().any(|entry| entry == marker))
 }
 
-/// Every process of this user that carries the launch `token`, in its environment or, where macOS hides that, in its
-/// arguments; `None` when the processes cannot be listed.
+/// Every process the worker may signal that carries the launch `token`, in its environment or, where macOS hides that,
+/// in its arguments, and every live process those started that it may signal; `None` when the processes cannot be
+/// listed. A helper the app starts keeps its environment, but macOS hides that of its own tools (`/bin/sh`), and only
+/// the launch itself has the argument: its parent is what shows it is the app's.
 pub fn carrying(token: &str) -> Option<Vec<i32>> {
     let count = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) };
     if count <= 0 {
@@ -113,12 +117,78 @@ pub fn carrying(token: &str) -> Option<Vec<i32>> {
         Some(carried) => carried,
         None => holds_argument(pid, &argument),
     };
-    Some(pids.into_iter().filter(|pid| *pid > 0 && *pid != own && holds(*pid)).collect())
+    let (ruid, euid) = unsafe { (libc::getuid(), libc::geteuid()) };
+    let infos: Vec<(i32, libc::proc_bsdinfo)> = pids.iter().filter_map(|&pid| bsd_info(pid).map(|info| (pid, info))).collect();
+    let found: Vec<i32> = infos.iter().map(|(pid, _)| *pid).filter(|pid| *pid > 0 && *pid != own && holds(*pid)).collect();
+    let parents: Vec<(i32, i32)> = infos.iter().map(|(pid, info)| (*pid, info.pbi_ppid as i32)).collect();
+    let killable: Vec<i32> = infos.iter().filter(|(_, info)| signallable(ruid, euid, info.pbi_ruid, info.pbi_svuid)).map(|(pid, _)| *pid).collect();
+    Some(only(with_descendants(found, &parents, own), &killable))
+}
+
+/// The processes of `tree` this worker may signal. The walk goes through every process, so a helper of this user
+/// that another user's process started is still found; only the kill leaves out the processes of another user (one
+/// `sudo` started), since a kill of one fails with EPERM and the quit would wait for a process that never exits.
+fn only(mut tree: Vec<i32>, killable: &[i32]) -> Vec<i32> {
+    tree.retain(|pid| killable.contains(pid));
+    tree
+}
+
+/// Whether a process of this real and effective uid may signal one of `target`'s real and saved uid, as macOS
+/// decides it: root may signal any process, another uid one whose real or saved uid is its real or effective uid.
+fn signallable(ruid: libc::uid_t, euid: libc::uid_t, target_ruid: libc::uid_t, target_svuid: libc::uid_t) -> bool {
+    euid == 0 || [ruid, euid].iter().any(|uid| *uid == target_ruid || *uid == target_svuid)
+}
+
+/// `found` with every process whose parent is in it, transitively, from `(pid, parent)` pairs; never `own`.
+fn with_descendants(mut found: Vec<i32>, parents: &[(i32, i32)], own: i32) -> Vec<i32> {
+    loop {
+        let before = found.len();
+        for &(pid, parent) in parents {
+            if pid > 0 && pid != own && found.contains(&parent) && !found.contains(&pid) {
+                found.push(pid);
+            }
+        }
+        if found.len() == before {
+            return found;
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::parse_procargs;
+
+    #[test]
+    fn walks_through_another_users_process_but_kills_only_this_users() {
+        // 10 carries the token and started 11 as root through `sudo`; 11 started 12, which runs as the user again.
+        let parents = [(11, 10), (12, 11)];
+        let tree = super::with_descendants(vec![10], &parents, 99);
+        assert_eq!(super::only(tree, &[10, 12]), vec![10, 12]);
+    }
+
+    #[test]
+    fn signals_only_a_process_macos_lets_this_user_signal() {
+        // The worker's own uid, and a setuid tool it started (real uid the user's, saved uid root).
+        assert!(super::signallable(501, 501, 501, 501));
+        assert!(super::signallable(501, 501, 501, 0));
+        // A child running wholly as root (one `sudo` started), or as another user.
+        assert!(!super::signallable(501, 501, 0, 0));
+        assert!(!super::signallable(501, 501, 502, 502));
+        // A worker running as root signals any process.
+        assert!(super::signallable(0, 0, 502, 502));
+        assert!(super::signallable(501, 0, 0, 0));
+    }
+
+    #[test]
+    fn takes_every_process_a_carrier_started_and_nothing_else() {
+        // 10 carries the token; 11 is its child, 12 its grandchild; 20 is another's; 1 is launchd, the parent of all.
+        let parents = [(11, 10), (12, 11), (20, 1), (10, 1), (5, 20)];
+        let mut all = super::with_descendants(vec![10], &parents, 99);
+        all.sort_unstable();
+        assert_eq!(all, vec![10, 11, 12]);
+        // The worker itself is never one, even started by the app.
+        assert_eq!(super::with_descendants(vec![10], &[(99, 10)], 99), vec![10]);
+    }
 
     /// A `KERN_PROCARGS2` buffer as the kernel lays it out.
     fn buffer(path: &str, argv: &[&str], environment: &[&str]) -> Vec<u8> {
