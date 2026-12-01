@@ -30,7 +30,7 @@
     "@e2e-dev/notte": "workspace:*",
     "@e2e-dev/web": "workspace:*",
     "e2e": "workspace:*",
-    "resend": "6.40.1"
+    "resend": "6.41.0"
   },
   "devDependencies": {
     "@ai-sdk/devtools": "1.0.88",
