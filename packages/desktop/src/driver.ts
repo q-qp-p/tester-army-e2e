@@ -10,7 +10,8 @@
  * | `STALE_REF`, `ELEMENT_NOT_FOUND`, sent nothing                | NODE_STALE (retryable)    |
  * | `APP_UNRESPONSIVE` that `details.retryable` says is safe to retry | NODE_STALE (retryable) |
  * | `ACTION_NOT_SUPPORTED`, `POLICY_DENIED`                       | UNSUPPORTED_CAPABILITY    |
- * | `APP_NOT_FOUND`, `WINDOW_NOT_FOUND`                           | INVALID_STATE             |
+ * | `APP_NOT_FOUND`                                               | INVALID_STATE             |
+ * | `WINDOW_NOT_FOUND`: the app runs, the window is gone          | NOT_ACTIONABLE            |
  * | `ACTION_FAILED`, `TIMEOUT`, sent nothing                      | NOT_ACTIONABLE            |
  * | `TIMEOUT` of a read                                           | OPERATION_TIMEOUT         |
  * | any failure of an input that may have been delivered          | ACTION_MAY_HAVE_COMMITTED |
@@ -214,7 +215,7 @@ export async function call<T>(start: () => Promise<Envelope<T>>, options: Driver
 
 const STALE_CODES = new Set(['STALE_REF', 'ELEMENT_NOT_FOUND']);
 const UNSUPPORTED_CODES = new Set(['ACTION_NOT_SUPPORTED', 'POLICY_DENIED']);
-const GONE_CODES = new Set(['APP_NOT_FOUND', 'WINDOW_NOT_FOUND']);
+const GONE_CODES = new Set(['APP_NOT_FOUND']);
 const REFUSED_CODES = new Set(['ACTION_FAILED', 'TIMEOUT']);
 
 /**
@@ -231,6 +232,8 @@ export function translate(cause: unknown, label: string, input: boolean): Error 
   if (cause.code === 'APP_UNRESPONSIVE' && cause.details.retryable === true) return new EngineError('NODE_STALE', text, { retryable: true, cause });
   if (UNSUPPORTED_CODES.has(cause.code)) return new EngineError('UNSUPPORTED_CAPABILITY', text, { retryable: false, cause });
   if (GONE_CODES.has(cause.code)) return new EngineError('INVALID_STATE', `${text}; open the app with app.open()`, { retryable: false, cause });
+  // The app still runs; only the window the command went to closed, or accessibility has no element for it.
+  if (cause.code === 'WINDOW_NOT_FOUND') return new EngineError('NOT_ACTIONABLE', text, { retryable: false, cause });
   // A read that ran out of time is a timeout; only an input that could not be delivered in time is not actionable.
   if (cause.code === 'TIMEOUT' && !input) return new EngineError('OPERATION_TIMEOUT', text, { retryable: false, cause });
   if (REFUSED_CODES.has(cause.code)) return new EngineError('NOT_ACTIONABLE', text, { retryable: false, cause });

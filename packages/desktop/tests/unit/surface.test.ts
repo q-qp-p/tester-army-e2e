@@ -1924,11 +1924,11 @@ describe('DesktopSurface: pixels', () => {
     expect(after.root.children?.[0]?.ref.id).toBe(before.root.children?.[0]?.ref.id);
   });
 
-  it('refuses a screenshot outside an attempt, and of an app with no window', async () => {
+  it('refuses a screenshot outside an attempt, and of an app that runs on with no window, naming no quit', async () => {
     const { surface } = await launched({ listWindows: [windows(() => [{ id: 'w-mine', is_focused: true }]), ok([])] }, { observe: false });
     await expect(surface.screenshot('outside', operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
     await startAttempt(surface);
-    await expect(surface.screenshot('none', operation())).rejects.toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/no window/) });
+    await expect(surface.screenshot('none', operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/runs but has no window to capture/) });
   });
 });
 
@@ -1958,6 +1958,17 @@ describe('DesktopSurface: quitting', () => {
     expect(await gone(fake.pid, 300)).toBe(false);
     await surface.closeApp(signal, 5_000);
     expect(await gone(fake.pid)).toBe(true);
+  });
+
+  it('refuses a key, naming no quit, when the app runs on with no window', async () => {
+    const { surface, fake } = await launched({ listWindows: [windows(() => [{ id: 'w-mine', is_focused: true }]), ok([])] }, { observe: false });
+    await expect(surface.pressKey('ControlOrMeta+n', operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/has no window/) });
+    expect(fake.of('press')).toHaveLength(0);
+    // A locked screen lists no window of the app either: that is no proof it has none, and the call reads again.
+    fake.locked = true;
+    await expect(surface.pressKey('ControlOrMeta+n', operation())).rejects.toMatchObject({ code: 'NODE_STALE', retryable: true, message: expect.stringMatching(/screen is locked/) });
+    await startAttempt(surface);
+    await expect(surface.screenshot('locked', operation())).rejects.toMatchObject({ code: 'NODE_STALE', retryable: true, message: expect.stringMatching(/screen is locked/) });
   });
 
   it("presses a key into the app's window through desktop.keyboard.press(), for an app with no control that takes focus", async () => {

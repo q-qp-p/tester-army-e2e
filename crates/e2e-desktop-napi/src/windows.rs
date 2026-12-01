@@ -130,7 +130,11 @@ fn server_windows() -> Vec<ServerWindow> {
 /// The app's accessibility windows, front to back, each with its window server id when it has one.
 pub fn ax_windows(app: &Element) -> Outcome<Vec<(Element, Option<u32>)>> {
     // Every window, however many a document app restored: one past a fixed cap would list but never read.
-    let count = app.count("AXWindows").unwrap_or(256).max(1);
+    let count = app.count("AXWindows").unwrap_or(256);
+    // An app that runs with no window left: asking for one element of an empty list fails, which is no stall.
+    if count == 0 {
+        return Ok(Vec::new());
+    }
     match app.elements("AXWindows", count) {
         Ok(windows) => Ok(windows
             .into_iter()
