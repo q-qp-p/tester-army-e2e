@@ -74,15 +74,18 @@ scheme.addEventListener('change', showScheme);
 showScheme();
 
 // An HTML drag: the drop reads what dragstart put in the data transfer, which only a real drag carries.
-const tray = document.querySelector('#tray');
+// The far tray is pinned to the top right, away from the card: the halfway point of a drag there is not on it.
 document.querySelector('#card').addEventListener('dragstart', (event) => {
   event.dataTransfer.setData('text/plain', 'card');
 });
-tray.addEventListener('dragover', (event) => event.preventDefault());
-tray.addEventListener('drop', (event) => {
-  event.preventDefault();
-  document.querySelector('[data-testid="tray-status"]').textContent = `Tray holds ${event.dataTransfer.getData('text/plain')}`;
-});
+for (const [selector, name] of [['#tray', 'Tray'], ['#far-tray', 'Far tray']]) {
+  const tray = document.querySelector(selector);
+  tray.addEventListener('dragover', (event) => event.preventDefault());
+  tray.addEventListener('drop', (event) => {
+    event.preventDefault();
+    document.querySelector('[data-testid="tray-status"]').textContent = `${name} holds ${event.dataTransfer.getData('text/plain')}`;
+  });
+}
 
 // A control its own change handler replaces: the click did its work, and the checkbox is gone.
 document.querySelector('[data-testid="replace-box"]').addEventListener('change', () => document.querySelector('#replace-label').replaceWith('Saved'));

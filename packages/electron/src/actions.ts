@@ -391,7 +391,8 @@ async function longPress(budget: Budget, window: AppWindow, at: ViewportPoint, d
 /**
  * Presses at `from` and drags to the point `target` answers once the pointer
  * is down, through a move in between so drag handlers see motion before the
- * drop; paced over `durationMs` when given.
+ * drop, and a second move at the target so an HTML drag drops there; paced
+ * over `durationMs` when given.
  */
 async function drag(budget: Budget, window: AppWindow, from: ViewportPoint, target: () => Promise<ViewportPoint>, durationMs?: number): Promise<void> {
   const { mouse } = window.page;
@@ -404,6 +405,9 @@ async function drag(budget: Budget, window: AppWindow, from: ViewportPoint, targ
       await budget.send(() => mouse.move(Math.round(from.x + ((to.x - from.x) * step) / steps), Math.round(from.y + ((to.y - from.y) * step) / steps)));
       if (durationMs !== undefined) await sleep(durationMs / steps, budget.operation.signal);
     }
+    // An HTML drag drops only once the target has seen a move after the one that entered it: a release right after the
+    // first move over the target ends the drag with no drop.
+    await budget.send(() => mouse.move(to.x, to.y));
   } finally {
     await mouse.up();
   }
