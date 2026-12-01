@@ -55,21 +55,17 @@ export default {
  ✓ target "web" command at http://localhost:3000/ ready 1.20s
 ```
 
-The command runs directly without a shell (`executable` is resolved from
-`PATH`, and `args` pass as-is). The child process only receives `PATH`,
-`HOME`, temp-directory variables, `inheritEnv`, and `env`.
-
 | Option | Purpose |
 | --- | --- |
-| `reuseExisting: true` | Reuse a server that's already running (for example, one started by an [MCP session](/reference/mcp#running-tests-beside-a-session)). Ignored in CI, where an already-running server fails the run. |
-| `log` | Save the app's stdout and stderr to a project-relative file. If the server fails to start or crashes mid-run, e2e prints the relevant lines from this log (`env` and `inheritEnv` values of 4+ characters are redacted in the quote). The log file itself isn't redacted. |
-| `env` | Environment variables for the app, or a function that returns them from the config's [services](/services). |
-| `inheritEnv` | Host variables to pass through when set, by name or prefix: `['DATABASE_URL', 'STRIPE_*']`. `env` wins over them. |
-| `startupTimeout` | How long to wait for the app to respond. Default 60 seconds. |
-| `readyUrl` | Set beside `command` (not inside it) to probe a health endpoint instead of `app.url`. |
+| `reuseExisting: true` | Reuse a server on a fixed port, such as one started by an [MCP session](/reference/mcp#running-tests-beside-a-session). In CI, e2e ignores this option and fails if the readiness URL already answers. For multiple checkouts, [let the runner pick the port](#let-the-runner-pick-the-port). |
+| `log` | Save stdout and stderr to a project-relative file. On a startup timeout or unexpected exit, e2e quotes recent output with limited redaction. The saved file is unredacted. |
+| `env` | Pass variables to the app, or return them from a function that reads your [services](/services). |
+| `inheritEnv` | e2e doesn't pass the full host environment. Copy set variables by name or prefix: `['DATABASE_URL', 'STRIPE_*']`. `env` wins. |
+| `startupTimeout` | Increase how long e2e waits for a slow app to respond. |
+| `app.readyUrl` | Set beside `command` to probe a health endpoint instead of `app.url`. |
 
-See the [command reference](/reference/config#command) for all options and
-log truncation details.
+See the [command reference](/reference/config#command) for execution rules,
+the default environment and timeouts, and what log excerpts include and redact.
 
 <Note>
 To start a database, an API mock, or another dependency before the app, add
