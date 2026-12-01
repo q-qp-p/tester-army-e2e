@@ -31,9 +31,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The base branch and the merge base, for the testbed's --changed-since.
-          fetch-depth: 0
       - uses: pnpm/action-setup@9fd676a19091d4595eefd76e4bd31c97133911f1 # v4.2.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -90,38 +87,85 @@ jobs:
         run: |
           pnpm exec tsc -p .dev/skills/babysit/scripts
           node --test .dev/skills/babysit/scripts/pr-status.test.ts
+
+  # The built CLI on the playground app. The suite runs on one worker, about
+  # three minutes of it, so it is cut into parts that run side by side. On a
+  # pull request the parts are the two runs it always made, with the commands
+  # they had: the tests Jev rates the change can affect, and every test
+  # ported from Playwright. The merge queue, a push to main, and a
+  # compatibility run pass no --changed-since and run every test, as three
+  # shards.
+  testbed:
+    name: testbed (${{ matrix.part }})
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2]' || '[1, 2, 3]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The base branch and the merge base, for --changed-since.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@9fd676a19091d4595eefd76e4bd31c97133911f1 # v4.2.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: ./.github/actions/workspace-install
+        with:
+          agent-device-version: ${{ inputs.agent-device-version }}
+      - run: pnpm run build
       - name: Install browsers
         uses: ./.github/actions/chromium
-      # On a pull request, Jev leaves out the tests the change can't affect;
-      # a push to main passes no --changed-since and runs every test.
-      # Without the key (a fork's pull request), every test runs.
-      - name: Testbed
-        run: pnpm --filter @e2e-dev/testbed test ${{ github.event_name == 'pull_request' && format('--changed-since origin/{0} --exclude-tag playwright', github.base_ref) || '' }}
+      # Jev leaves out the tests the change can't affect. Without the key (a
+      # fork's pull request), every test runs.
+      - name: Testbed, the tests the change can affect
+        if: ${{ github.event_name == 'pull_request' && matrix.part == 1 }}
+        run: pnpm --filter @e2e-dev/testbed test --changed-since origin/${{ github.base_ref }} --exclude-tag playwright
         env:
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
-      # `scroll_to` by text under a scripted executor; the default suite's
-      # arguments would not reach it, so it is a step of its own.
-      - name: Testbed, scroll_to
-        run: pnpm --filter @e2e-dev/testbed test:scroll
       # The tests ported from Playwright pin the web engine's behavior, so a
       # pull request runs all of them, not only the ones Jev picks.
       - name: Testbed, Playwright tests
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && matrix.part == 2 }}
         run: pnpm --filter @e2e-dev/testbed exec e2e run --tag playwright
+      - name: Testbed, shard ${{ matrix.part }} of 3
+        if: ${{ github.event_name != 'pull_request' }}
+        run: pnpm --filter @e2e-dev/testbed test --shard ${{ matrix.part }}/3
+      # `scroll_to` by text under a scripted executor; the default suite's
+      # arguments would not reach it, so it is a step of its own.
+      - name: Testbed, scroll_to
+        if: ${{ matrix.part == 1 }}
+        run: pnpm --filter @e2e-dev/testbed test:scroll
 
   test:
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    # The suite takes about 14 minutes on a slow runner, so 15 cancelled jobs
-    # whose tests all passed.
+    # A leg takes about two minutes, and a browser install that misses its
+    # cache up to 14 more (.github/actions/chromium).
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         # The newest release of each line, and the floors in engines.node.
         node: [22, 24, 26, 22.22.3, 24.8.0]
-        # `pnpm test` in two halves of about seven minutes each: one job for
-        # all of it ran within a minute of the timeout on every Node.js.
-        suite: [runner, packages]
+        # `pnpm test`, cut so that no leg runs tests for much over a minute
+        # and a half: the workflow takes as long as its slowest job. The
+        # step below says what each leg runs.
+        suite:
+          - runner 1/8
+          - runner 2/8
+          - runner 3/8
+          - runner 4/8
+          - runner 5/8
+          - runner 6/8
+          - runner 7/8
+          - runner 8/8
+          - web
+          - desktop launch wait
+          - desktop and mobile
+          - packages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@9fd676a19091d4595eefd76e4bd31c97133911f1 # v4.2.0
@@ -135,12 +179,48 @@ jobs:
       - uses: ./.github/actions/workspace-install
         with:
           agent-device-version: ${{ inputs.agent-device-version }}
+      # The desktop and mobile engines' tests drive scripted drivers, no browser.
       - name: Install browsers
+        if: ${{ !startsWith(matrix.suite, 'desktop') }}
         uses: ./.github/actions/chromium
         with:
           only-shell: false
+      # Each leg runs one or two of the root `test:*` scripts, which
+      # `pnpm test` runs one after another, so the legs and `pnpm test` name
+      # the same packages. `runner n/8` is a shard of e2e's suite: its integration
+      # tests are six of the seven minutes, three files at a time
+      # (vitest.config.ts), so more machines is what shortens them. Vitest
+      # shards whole files, and one file of the desktop engine takes two and
+      # a half minutes, 106 seconds of it in one `describe`, where ten tests
+      # wait out the ten second launch wait.
+      # That group is a leg of its own, and the leg beside it runs every
+      # desktop test whose name does not start with the group's. Between them
+      # they run each test once whatever it is called: rename the group and
+      # its leg runs nothing, while the other runs it all and takes as long as
+      # the file. `packages` is every package no other leg names, so a new
+      # package is tested without a change here, and the script tests.
       - name: Unit and integration tests
-        run: pnpm run build && pnpm run test:${{ matrix.suite }}
+        env:
+          SUITE: ${{ matrix.suite }}
+          LAUNCH_WAIT: 'DesktopSurface: the launch wait '
+        run: |
+          pnpm run build
+          case "$SUITE" in
+            'runner '*)
+              pnpm run test:runner --shard="${SUITE#runner }" ;;
+            web)
+              pnpm run test:web ;;
+            'desktop launch wait')
+              pnpm run test:desktop -t "^$LAUNCH_WAIT" ;;
+            'desktop and mobile')
+              pnpm run test:desktop -t "^(?!$LAUNCH_WAIT)"
+              pnpm run test:mobile ;;
+            packages)
+              pnpm run test:packages ;;
+            *)
+              echo "::error::no tests are named for the suite '$SUITE'"
+              exit 1 ;;
+          esac
 
   # The built CLI on Bun with no Node.js on its PATH
   # (packages/e2e/tests/integration/bun-runtime.test.ts): the floor
@@ -197,10 +277,24 @@ jobs:
           AGENT_DEVICE_VERSION: ${{ inputs.agent-device-version }}
         run: node scripts/install-smoke.ts ${{ matrix.pnpm }}
 
-  # The Cargo workspace (crates/) formatted, lint-clean, and tested, and the
-  # desktop engine's native driver building for both Mac architectures through
-  # the script the release runs, the arm64 addon loading in Node and the x64
-  # one in an x86_64 Node under Rosetta. rustup comes from a pinned,
+  # The Cargo workspace (crates/) formatted, lint-clean, and tested. A job
+  # beside `native`, not steps of it: clippy, the tests, and the two release
+  # builds each compile the crates for themselves, and a Mac takes about half
+  # a minute to pick a job up, so one after another they finished three
+  # minutes after the run began.
+  crates:
+    runs-on: blacksmith-6vcpu-macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rust-toolchain
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+
+  # The desktop engine's native driver building for both Mac architectures
+  # through the script the release runs, the arm64 addon loading in Node and
+  # the x64 one in an x86_64 Node under Rosetta. rustup comes from a pinned,
   # checksum-verified rustup-init when the image has none; the toolchain is
   # pinned in the root rust-toolchain.toml.
   native:
@@ -214,9 +308,6 @@ jobs:
           node-version: 26
           cache: pnpm
       - uses: ./.github/actions/rust-toolchain
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
       # The notices of the crates the addon links, committed in each platform package, must match Cargo.lock.
       - run: node scripts/native/native-licenses.ts desktop --check
       # `--types` needs the workspace: it writes the driver's TypeScript types from the crate, and the engine is
@@ -244,10 +335,16 @@ jobs:
         run: pnpm --filter @e2e-dev/core run build && pnpm --filter @e2e-dev/desktop exec vitest run tests/unit/driver.test.ts
 
   # The Electron engine on its testbed app. Electron has no headless mode, so
-  # the app runs under a virtual display.
+  # the app runs under a virtual display. One job per suite: each takes over
+  # a minute, and neither needs the other.
   electron:
+    name: electron (${{ matrix.suite }})
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [integration, testbed]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@9fd676a19091d4595eefd76e4bd31c97133911f1 # v4.2.0
@@ -265,17 +362,26 @@ jobs:
         run: pnpm --filter @e2e-dev/core --filter e2e --filter @e2e-dev/electron run build
       # The engine's own launches and page-side code on real Electron windows.
       - name: Electron integration tests
+        if: ${{ matrix.suite == 'integration' }}
         run: xvfb-run --auto-servernum pnpm --filter @e2e-dev/electron run test:integration
       - name: Electron testbed
+        if: ${{ matrix.suite == 'testbed' }}
         run: xvfb-run --auto-servernum pnpm --filter @e2e-dev/electron-testbed test
 
   # The same engine on Windows: its own process tree, paths, and environment.
+  # A Windows job spends most of a minute before its first test, and the
+  # testbed two minutes after that, so the testbed is two shards.
   electron-windows:
+    name: electron-windows (${{ matrix.suite }})
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
       run:
         shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [integration, testbed 1/2, testbed 2/2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@9fd676a19091d4595eefd76e4bd31c97133911f1 # v4.2.0
@@ -289,19 +395,22 @@ jobs:
       - name: Build
         run: pnpm --filter @e2e-dev/core --filter e2e --filter @e2e-dev/electron run build
       - name: Electron unit tests
+        if: ${{ matrix.suite == 'integration' }}
         run: pnpm --filter @e2e-dev/electron test
       - name: Electron integration tests
+        if: ${{ matrix.suite == 'integration' }}
         run: pnpm --filter @e2e-dev/electron run test:integration
-      # Each suite reports on its own: one failing does not hide the other.
       - name: Electron testbed
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @e2e-dev/electron-testbed test
+        if: ${{ startsWith(matrix.suite, 'testbed ') }}
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: pnpm --filter @e2e-dev/electron-testbed test --shard "${SUITE#testbed }"
 
   # The one check the ruleset requires from this workflow. A skipped job
   # passes (the change cannot reach it); a failed or cancelled one fails it.
   gate:
     name: spec gate
-    needs: [check, test, bun, install, native, electron, electron-windows]
+    needs: [check, testbed, test, bun, install, crates, native, electron, electron-windows]
     if: ${{ always() }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5

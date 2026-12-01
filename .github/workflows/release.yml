@@ -203,10 +203,12 @@ jobs:
 
       # `spec.yml` runs on every push to main; a nightly ships only a commit
       # it passed. A red main fails this run instead of skipping it, so a
-      # rerun of spec on the same commit lets the next night ship it.
+      # rerun of spec on the same commit lets the next night ship it. The
+      # gate is asked for by name: a commit on main has more check runs than
+      # one page lists, and the gate is rarely among the first hundred.
       - name: Require a green spec gate on this commit
         run: |
-          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=spec%20gate&per_page=100" \
             --jq '[.check_runs[] | select(.name == "spec gate")] | sort_by(.completed_at) | last | .conclusion // "pending"')"
           [ "$conclusion" = "success" ] || { echo "::error::spec gate on $GITHUB_SHA is $conclusion, not publishing"; exit 1; }
 
