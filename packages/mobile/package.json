@@ -68,7 +68,7 @@
   },
   "dependencies": {
     "@napi-rs/image": "1.16.0",
-    "agent-device": "0.21.44",
+    "agent-device": "0.21.45",
     "zod": "4.6.7"
   },
   "peerDependencies": {
@@ -87,7 +87,7 @@
   "devDependencies": {
     "@e2e-dev/core": "workspace:*",
     "@types/node": "26.6.11",
-    "ai": "7.0.184",
+    "ai": "7.0.186",
     "e2e": "workspace:*",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
