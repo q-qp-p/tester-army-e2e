@@ -1,0 +1,145 @@
+---
+title: Browser Kernel
+sidebarTitle: Kernel
+description: "Jalankan tes web e2e di browser Chromium cloud milik Kernel dengan provider browser kernel() dari @e2e-dev/kernel, satu browser per worker atau per percobaan tes."
+"og:image": "https://e2e.com/docs/images/og/integrations/kernel.png?v=c116b9983d"
+"twitter:image": "https://e2e.com/docs/images/og/integrations/kernel.png?v=c116b9983d"
+---
+
+`kernel()` dari `@e2e-dev/kernel` adalah
+[provider browser](/reference/web#hosted-browsers) untuk [Kernel](https://kernel.sh).
+Setiap slot worker, atau setiap percobaan, mendapat Chromium cloud-nya sendiri.
+Tes tetap sama. Hanya `browser` milik target yang berubah.
+
+## Penyiapan
+
+Pasang provider dan SDK Kernel:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev @e2e-dev/kernel @onkernel/sdk
+```
+
+```bash pnpm
+pnpm add -D @e2e-dev/kernel @onkernel/sdk
+```
+
+```bash bun
+bun add -d @e2e-dev/kernel @onkernel/sdk
+```
+</CodeGroup>
+
+Atur `browser` milik target ke `kernel()`:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { kernel } from '@e2e-dev/kernel';
+
+export default {
+  targets: [
+    {
+      name: 'kernel',
+      engine: web({ browser: kernel() }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+Atur `KERNEL_API_KEY` di environment tempat `e2e run` dimulai, seperti secret
+CI. `workers` menentukan berapa browser yang berjalan bersamaan.
+
+Tanpa key, atau saat terjadi error Kernel, lease gagal dengan pesan itu. Pada
+scope `worker`, eksekusi berakhir sebelum tes apa pun. Pada scope `attempt`,
+hanya percobaan itu yang gagal.
+
+## Penuhi layar
+
+Atur ukuran layar dengan `viewport` milik Kernel, dan `viewport: null` milik
+engine web agar halaman mengikuti ukuran jendela:
+
+```ts
+web({
+  browser: kernel({ viewport: { width: 1920, height: 1080 } }),
+  viewport: null,
+})
+```
+
+Jendela terbuka dalam keadaan maksimal, dan halaman
+[memenuhinya](/web#fill-the-window): 1920 kali 993 pada layar 1920 kali 1080.
+Dengan `viewport` web yang tetap, tampilan langsung menampilkan halaman yang
+terpotong, atau hanya di sebagian jendela.
+
+## Opsi
+
+`kernel(options)` menerima body create-browser milik Kernel apa adanya:
+`stealth`, `headless`, `timeout_seconds`, `profile`, `proxy_id`, `viewport`,
+`tags`, dan sisa `BrowserCreateParams` di `@onkernel/sdk` Anda. Ia menambahkan
+dua opsi:
+
+| Opsi     | Bawaan     | Artinya |
+| -------- | ---------- | ------- |
+| `scope`  | `'worker'` | Satu browser per slot worker, atau per percobaan. Lihat [Scope](#scopes). |
+| `replay` | `true`     | Replay Kernel atau screencast milik engine. Lihat [Rekaman](#recordings). |
+
+## Scope
+
+`scope: 'worker'` menyimpan satu browser per slot worker selama eksekusi.
+Setiap percobaan mendapat browser context baru di atasnya, seperti pada
+eksekusi lokal, sehingga tes tidak pernah melihat cookie, storage, atau izin
+milik tes lain. Tab pertama Kernel tetap terbuka di belakangnya. `profile`
+Kernel tidak berpengaruh, karena hanya berlaku pada context bawaan browser.
+
+`scope: 'attempt'` menyewa browser baru untuk setiap percobaan, termasuk
+percobaan ulang. Percobaan berjalan di context bawaannya, pada tab
+pertamanya, sehingga `profile` berlaku dan tampilan langsung menampilkan satu
+tab. Setiap tes membayar biaya memulai browser, dan
+[batasan lease per percobaan](/reference/web#hosted-browsers) berlaku,
+termasuk sesi.
+
+## Rekaman
+
+Percobaan yang merekam [video](/reference/config#video) mendapat replay Kernel
+dari layar browser, disimpan sebagai `video/replay.mp4` di direktori
+artefaknya. Replay menampilkan seluruh jendela, termasuk tab dan address bar,
+pada ukuran yang ditetapkan `viewport` milik Kernel.
+
+Replay berjalan pada 10 fps bawaan Kernel. Untuk mengubahnya, berikan body
+start-replay milik Kernel (`framerate`, `max_duration_in_seconds`,
+`record_audio`): `kernel({ replay: { framerate: 20 } })`. `framerate` di atas
+20 memerlukan `gpu: true` pada browser.
+
+Kernel hanya me-replay browser headed, yang merupakan bawaannya. Dengan
+`headless: true` atau `replay: false`, engine web merekam screencast halaman
+sebagai gantinya.
+
+## Unduhan
+
+`browser.waitForDownload` bekerja seperti secara lokal, di kedua scope.
+Provider menyalin setiap file dari disk browser ke artefak percobaan.
+
+## Pantau dan bersihkan browser
+
+Reporter mencatat `browser <id>` untuk setiap browser baru. URL tampilan
+langsung tidak dicatat di log: URL itu membawa token yang dapat bertindak pada
+sesi, dan log eksekusi sering kali berupa output CI publik. Pada scope
+`'attempt'`, setiap browser membawa tag `e2e_run`, `e2e_target`, `e2e_slot`,
+dan `e2e_attempt`, di atas `tags` Anda. Dasbor Kernel menemukan browser dari
+tag tersebut lalu menyebut eksekusi yang memulainya.
+
+Saat eksekusi berakhir, provider menghapus setiap browser aktif yang bertag
+eksekusi dan target tersebut, termasuk browser milik worker yang mati. Jika
+eksekusinya sendiri mati lebih dulu, Kernel menghapus setiap browser setelah
+`timeout_seconds` tanpa aktivitas, 600 kecuali Anda memberikan nilai sendiri.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Browser cloud" icon="globe" href="/reference/web#hosted-browsers">
+    Cara provider browser menyewa browser, dan batasan scope `'attempt'`.
+  </Card>
+  <Card title="Integrasi berkelanjutan" icon="rotate" href="/ci">
+    Jalankan rangkaian tes di GitHub Actions atau layanan CI lain.
+  </Card>
+</CardGroup>

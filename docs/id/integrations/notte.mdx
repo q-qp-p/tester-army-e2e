@@ -1,0 +1,131 @@
+---
+title: Browser Notte
+sidebarTitle: Notte
+description: "Jalankan tes web e2e di browser cloud Notte dengan provider browser notte() dari @e2e-dev/notte, satu sesi per percobaan tes."
+---
+
+`notte()` dari `@e2e-dev/notte` adalah
+[provider browser](/reference/web#hosted-browsers) untuk [Notte](https://notte.cc).
+Setiap percobaan tes mendapat sesi browser cloud-nya sendiri. Tes tetap sama.
+Hanya `browser` milik target yang berubah.
+
+## Penyiapan
+
+Pasang provider dan SDK Notte:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev @e2e-dev/notte notte-sdk
+```
+
+```bash pnpm
+pnpm add -D @e2e-dev/notte notte-sdk
+```
+
+```bash bun
+bun add -d @e2e-dev/notte notte-sdk
+```
+</CodeGroup>
+
+Atur `browser` milik target ke `notte()`:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { notte } from '@e2e-dev/notte';
+
+export default {
+  targets: [
+    {
+      name: 'notte',
+      engine: web({ browser: notte() }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+Atur `NOTTE_API_KEY` di environment tempat `e2e run` dimulai, seperti secret
+CI. Salin key dari [konsol Notte](https://console.notte.cc/apikeys).
+`workers` menentukan berapa sesi yang berjalan bersamaan. Aplikasi harus dapat
+dijangkau dari browser cloud, jadi arahkan `app.url` ke URL yang sudah
+di-deploy atau melalui tunnel, bukan `localhost`.
+
+Tanpa key, atau saat terjadi error Notte, percobaan gagal dengan pesan itu.
+
+## Opsi
+
+`notte(options)` menerima body start-session milik Notte apa adanya:
+`solve_captchas`, `proxies`, `browser_type`, `idle_timeout_minutes`,
+`max_duration_minutes`, `viewport_width` dan `viewport_height`, `profile`,
+`user_agent`, `extra_http_headers`, `block_ads`, dan sisa
+`ApiSessionStartRequest` di `notte-sdk` Anda:
+
+```ts
+web({
+  browser: notte({ solve_captchas: true, proxies: true, idle_timeout_minutes: 5 }),
+})
+```
+
+`cdp_url` dan field autentikasi terkelola (`auth_ids`, `auth_retry`,
+`wait_for_authentication`) tidak disertakan: yang pertama menyebut browser dari
+provider lain, dan yang lainnya mengembalikan sesi sebelum dapat dihubungkan.
+
+## Satu sesi per percobaan
+
+Provider hanya menyewa pada scope `attempt`. Sesi Notte memiliki satu browser
+context dan menolak context baru, yang dibutuhkan scope `worker` untuk
+memisahkan tes. Setiap percobaan, termasuk percobaan ulang, berjalan di
+context bawaan sesi yang baru, pada tab pertamanya. Setiap tes membayar biaya
+memulai sesi, dan [batasan lease per percobaan](/reference/web#hosted-browsers)
+berlaku, termasuk sesi.
+
+## Pantau dan bersihkan sesi
+
+Reporter mencatat `session <id>, watch at <console URL>` untuk setiap sesi
+baru. Tautan itu membuka sesi di konsol Notte, secara langsung selama tes
+berjalan dan sebagai replay setelah selesai. Tautan memerlukan login konsol,
+sehingga aman di log CI publik. Dengan `NOTTE_API_URL` diatur, reporter hanya
+mencatat `session <id>`, karena provider tidak dapat mengetahui konsol mana
+yang melayani API itu.
+
+Saat percobaan berakhir, di setiap jalur keluar, provider menghentikan
+sesinya. Saat eksekusi berakhir, provider menghentikan sesi milik worker mana
+pun yang mati sebelum sempat melakukannya. Jika eksekusinya sendiri mati,
+Notte menutup setiap sesi setelah `idle_timeout_minutes` tanpa aktivitas, 3
+secara bawaan. Notte juga mengakhiri setiap sesi setelah
+`max_duration_minutes`, 15 secara bawaan, jadi naikkan untuk tes yang berjalan
+lebih lama.
+
+## Unduhan
+
+`browser.waitForDownload` bekerja seperti secara lokal. Notte menyimpan setiap
+file yang diunduh browser di penyimpanan file sesi, dengan nama yang disarankan
+situs, dan provider menyalin file dengan nama itu ke artefak percobaan.
+
+## Perbedaan dari browser lokal
+
+- Notte menjawab dialog JavaScript sendiri: `confirm` mengembalikan `false` dan
+  `prompt` mengembalikan `null` sebelum handler dialog milik tes dapat
+  menerimanya.
+- Browser menerima kombinasi tombol Windows. `ControlOrMeta` mengikuti sistem
+  runner, jadi di Mac ia mengirim `Meta`, yang diabaikan browser: tulis
+  `Control+A` untuk tes yang juga berjalan dari Mac.
+- `setInputFiles` mengunggah file hingga 50 MB, dan tidak mendukung folder.
+- Aplikasi harus dapat dijangkau dari cloud Notte, sehingga alamat `localhost`
+  tidak dimuat. Arahkan `app.url` ke URL yang sudah di-deploy atau melalui
+  tunnel.
+- `app.clearState()` dan [sesi](/authentication) tersimpan tidak tersedia,
+  seperti pada lease per percobaan mana pun. Setiap percobaan sudah dimulai
+  pada sesi yang baru.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Browser cloud" icon="globe" href="/reference/web#hosted-browsers">
+    Cara provider browser menyewa browser, dan batasan scope `'attempt'`.
+  </Card>
+  <Card title="Integrasi berkelanjutan" icon="rotate" href="/ci">
+    Jalankan rangkaian tes di GitHub Actions atau layanan CI lain.
+  </Card>
+</CardGroup>

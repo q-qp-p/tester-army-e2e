@@ -1,0 +1,228 @@
+---
+title: Expo Simulators
+sidebarTitle: Expo Simulators
+description: "Jalankan tes mobile e2e di Expo Simulators, simulator iOS dan emulator Android cloud, dengan provider perangkat expoSimulators() dari @e2e-dev/eas."
+"og:image": "https://e2e.com/docs/images/og/integrations/eas.png?v=d8cb1fd2c5"
+"twitter:image": "https://e2e.com/docs/images/og/integrations/eas.png?v=d8cb1fd2c5"
+---
+
+`expoSimulators()` dari `@e2e-dev/eas` adalah
+[provider perangkat](/mobile#hosted-devices) untuk
+[Expo Simulators](https://expo.dev/services/simulators): simulator iOS dan
+emulator Android cloud. Engine mengendalikan masing-masing melalui daemon
+agent-device yang dijalankan Expo di sampingnya. Anda tidak memerlukan Mac,
+Xcode, atau Android SDK untuk menjalankan e2e dengan perangkat milik Expo.
+
+<Note>
+Untuk menjalankan e2e di layanan CI milik Expo, lihat
+[Expo Workflows](/ci/eas-workflows).
+</Note>
+
+## Penyiapan
+
+Expo Simulators berada dalam akses terbatas. Untuk memeriksa akun Anda,
+jalankan `npx eas-cli@latest simulator:availability`. Lalu pasang provider.
+Provider tidak memerlukan SDK.
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/mobile @e2e-dev/eas
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/mobile @e2e-dev/eas
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/mobile @e2e-dev/eas
+```
+</CodeGroup>
+
+Atur `device` milik target ke `expoSimulators()`:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+import { expoSimulators } from '@e2e-dev/eas';
+
+export default {
+  targets: [
+    {
+      name: 'ios',
+      engine: mobile({
+        platform: 'ios',
+        device: expoSimulators({ buildId: process.env.E2E_IOS_BUILD_ID }),
+        videoTouches: false,
+      }),
+      app: { bundleId: 'com.example.app' },
+    },
+  ],
+  workers: 2,
+} satisfies E2EConfig;
+```
+
+Atur `E2E_IOS_BUILD_ID` ke ID build simulator. Jangan membaca `EAS_BUILD_ID`:
+pada job [Expo Workflows](/ci/eas-workflows), Expo mengaturnya ke ID job yang
+sedang berjalan. Dalam workflow, atur variabel itu di `env` job tes, dari
+output job build yang dibutuhkannya:
+
+```yaml title=".eas/workflows/e2e.yml"
+jobs:
+  e2e_ios:
+    needs: [build_ios]
+    env:
+      E2E_IOS_BUILD_ID: ${{ needs.build_ios.outputs.build_id }}
+```
+
+<Note>
+`expoSimulators()` dahulu bernama `easSimulators()`. Nama lama masih
+berfungsi tetapi sudah deprecated.
+</Note>
+
+## Tautkan proyek Expo
+
+Provider membaca id proyek dari `extra.eas.projectId` di konfigurasi aplikasi
+di samping `e2e.config.ts`, yang ditulis oleh `eas init`. Jika konfigurasi
+aplikasi berada di tempat lain atau tidak menautkan proyek, berikan
+`projectId`: id-nya, bukan slug.
+
+<Accordion title="Cara provider membaca konfigurasi aplikasi">
+- **`app.json` atau `app.config.json`**: dibaca sebagai JSON, dari bawah
+  `expo` bila file memiliki key itu.
+- **Konfigurasi dinamis** (`app.config.ts`, `.js`, `.mjs`, `.cjs`, `.mts`,
+  atau `.cts`): dievaluasi dengan `expo config --type public` milik proyek
+  sendiri, di environment eksekusi, karena konfigurasi dapat menghitung id.
+  Ini memerlukan `expo` terpasang di proyek. Seperti pada eas-cli, file `.env`
+  tidak dimuat (`EXPO_NO_DOTENV=1`). Variabel yang dibaca konfigurasi harus
+  ada di environment tempat `e2e run` dimulai.
+
+Konfigurasi yang tidak menautkan proyek membuat lease gagal sebelum sesi apa
+pun dimulai, dengan menyebut file-nya. `@e2e-dev/mobile` yang terlalu lama
+untuk meneruskan `projectRoot` ke provider juga membuat lease gagal: upgrade
+atau berikan `projectId`.
+</Accordion>
+
+## Autentikasi
+
+Provider mengautentikasi seperti eas-cli:
+
+- **`EXPO_TOKEN`**: [access token](https://expo.dev/settings/access-tokens)
+  milik akun atau robot yang memiliki akses ke proyek, di environment tempat
+  `e2e run` dimulai. Ini didahulukan dari login.
+- **Login eas-cli** dari `eas login`, yang disimpan eas-cli di
+  `~/.expo/state.json` (`USERPROFILE` di Windows).
+
+Sesi selalu menuju `api.expo.dev` produksi, jadi login `EXPO_STAGING` dan
+`EXPO_LOCAL` milik eas-cli tidak dihitung.
+
+<Warning>
+Pada runner CI atau mesin bersama, atur `EXPO_TOKEN`. Tanpa itu, login yang
+ditinggalkan seseorang di home runner memulai sesi berbayar atas nama akun
+mereka.
+</Warning>
+
+## Instal aplikasi
+
+Simulator menyala tanpa aplikasi apa pun. Pilih satu cara untuk memasang
+aplikasi Anda:
+
+| Cara | `expoSimulators()` | `app` milik target |
+| --- | --- | --- |
+| Build dari Expo Build | `buildId`: build simulator (`"ios": { "simulator": true }` di `eas.json`) atau APK. Expo menginstal dan menjalankannya sebelum sesi siap. Build tidak pernah meninggalkan Expo. | `bundleId`, agar `app.open()` tahu apa yang dijalankan. Tanpa `appPath`, atau lease gagal. |
+| URL | `applicationArchiveUrl`: arsip aplikasi yang diunduh dan diinstal Expo dengan cara yang sama. | `bundleId`, tanpa `appPath`. |
+| Build lokal | Tidak ada dari kedua opsi itu. | `appPath`. Provider mengunggah build melalui daemon sesi ke setiap simulator dan menginstalnya. Jangan juga memanggil `device.installApp()` untuk build itu: ia mengunggah untuk kedua kalinya. |
+
+## Opsi
+
+| Opsi                    | Bawaan      | Artinya |
+| ----------------------- | ----------- | ------- |
+| `projectId`             | milik konfigurasi aplikasi | Lihat [Tautkan proyek Expo](#link-the-expo-project). |
+| `buildId`               | tidak ada   | Lihat [Instal aplikasi](#install-the-app). |
+| `applicationArchiveUrl` | tidak ada   | Lihat [Instal aplikasi](#install-the-app). |
+| `device`                | pilihan Expo | Nama atau UDID perangkat iOS (`'iPhone 17 Pro'`), atau profil hardware AVD Android (`'pixel_9'`). |
+| `maxIdleTimeMinutes`    | `10`        | Menit tanpa perintah agent-device sebelum Expo menghentikan sesi, yang juga menghentikan sesi dari eksekusi yang mati. `maxDurationMinutes` yang lebih pendek menurunkan bawaan ini menjadi satu kurangnya. |
+| `maxDurationMinutes`    | batas akun  | Menit sebuah sesi dapat berjalan setelah siap. Expo membatasinya pada 40, atau 115 pada paket prioritas tinggi. |
+| `agentDeviceVersion`    | milik engine | Versi agent-device untuk daemon sesi. Bawaannya adalah versi yang dilaporkan `@e2e-dev/mobile` untuk kliennya. |
+| `tags`                  | `[]`        | Tag pada setiap sesi, di samping tag milik eksekusi. |
+
+Opsi yang tidak dikenal, `buildId` bersama `applicationArchiveUrl`, atau
+`maxIdleTimeMinutes` yang tidak lebih kecil dari `maxDurationMinutes` yang
+diberikan bersamanya membuat pemuatan konfigurasi gagal dengan
+`INVALID_CONFIG`. Kedua batas menit harus berupa bilangan bulat non-negatif.
+
+## Sesi
+
+Setiap target memulai hingga `workers` sesi, lebih sedikit bila memiliki lebih
+sedikit file tes. Sesi dimulai secara paralel sebelum jam eksekusi dimulai,
+dan masing-masing memerlukan sekitar tiga menit (antrean, boot, instalasi
+build). Tes dimulai ketika semuanya siap.
+
+Sebuah eksekusi harus muat dalam satu sesi, karena Expo menghentikan sesi
+`maxDurationMinutes` setelah siap. Bagi rangkaian tes yang lebih panjang ke
+lebih banyak worker atau job CI.
+
+Expo mengantrekan sesi di luar batas konkurensi akun. Tidak ada sesi yang
+berakhir sebelum eksekusi berakhir, jadi jaga agar `workers` dikali jumlah
+target Expo tetap dalam batas itu:
+
+- Sesi yang masih mengantre setelah dua menit mencatat
+  `still queued at Expo after two minutes`.
+- Target disiapkan satu per satu, sehingga sesi siap milik satu target
+  menganggur selagi antrean dan boot target berikutnya berlangsung.
+- Sesi yang masih mengantre ketika sesi lain sudah siap selama
+  `maxIdleTimeMinutes` membuat lease gagal, karena Expo mungkin sedang
+  menghentikan sesi yang menganggur itu. Eksekusi kemudian menghentikan setiap
+  sesi.
+
+## Pantau eksekusi
+
+Provider mencatat halaman expo.dev setiap sesi saat membuatnya:
+
+```text
+ℹ leasing 2 ios device(s) from expo-simulators
+ℹ expo-simulators (1 of 2): simulator session 01a0…, https://expo.dev/accounts/acme/projects/shop/simulator-sessions/01a0…
+ℹ expo-simulators: leased 01a0…
+```
+
+Pratinjau browser yang terbuka tanpa token dicatat sebagai `watch at <url>`.
+Yang memerlukan token tidak dicatat di log, karena token itu mengendalikan
+simulator.
+
+Sesi dinamai `e2e <target> <n> of <total>` dan diberi tag `e2e`,
+`e2e-run:<run id>`, dan `e2e-target:<target>`. Untuk mendaftar sesi sebuah
+eksekusi, gunakan `eas simulator:list --tag e2e-run:<run id>`.
+
+## Rekaman
+
+Percobaan yang merekam [video](/reference/config#video) merekam melalui
+agent-device, seperti secara lokal, ke `video/video.mp4` di direktori
+artefaknya.
+
+Atur `videoTouches: false` pada engine mobile, seperti di
+[Penyiapan](#setup). agent-device menggambar sentuhan ke dalam rekaman saat
+berhenti, yang memakan waktu beberapa menit pada simulator iOS Expo. Percobaan
+kemudian menghabiskan `cleanupTimeout`-nya dan tidak menyimpan file. Tanpa
+sentuhan, penghentian memakan sekitar dua detik.
+
+## Saat sesi gagal dimulai
+
+Lease gagal, dan eksekusi berakhir sebelum tes apa pun, ketika tidak ada
+`EXPO_TOKEN` dan tidak ada login eas-cli, ketika akun tidak memiliki Expo
+Simulators, atau ketika sesi gagal dimulai. Sesi gagal ketika terjadi error,
+mengantre terlalu lama (lihat [Sesi](#sessions)), atau masih melakukan boot 15
+menit setelah keluar dari antrean.
+
+Provider menghentikan sesi yang gagal dan sesi lain milik eksekusi. Provider
+membatalkan job sesi yang masih mengantre, sehingga Expo tidak memulainya
+nanti dan menagih akun.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Perangkat cloud" icon="mobile" href="/mobile#hosted-devices">
+    Cara provider perangkat menyewa perangkat, dan cara menulis provider sendiri.
+  </Card>
+  <Card title="Expo Workflows" icon="/images/integrations/expo.svg" href="/ci/eas-workflows">
+    Jalankan rangkaian tes dalam workflow Expo.
+  </Card>
+</CardGroup>

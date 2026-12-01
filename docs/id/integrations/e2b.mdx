@@ -1,0 +1,179 @@
+---
+title: E2B
+sidebarTitle: E2B
+description: "Jalankan tes Android dan tes web e2e di sandbox E2B dengan provider perangkat e2b() dan provider browser e2bBrowsers() dari @e2e-dev/e2b."
+---
+
+`@e2e-dev/e2b` menjalankan target Anda di sandbox [E2B](https://e2b.dev):
+Android 16 dengan `e2b()`, sebuah [provider perangkat](/mobile#hosted-devices),
+dan Chromium dengan `e2bBrowsers()` dari `@e2e-dev/e2b/web`, sebuah
+[provider browser](/reference/web#hosted-browsers). Tes Anda tetap sama.
+
+## Autentikasi
+
+Atur `E2B_API_KEY` di environment yang menjalankan e2e. Di CI, simpan sebagai
+secret. Salin key dari [dasbor E2B](https://e2b.dev/dashboard). Untuk cluster
+E2B khusus, atur juga `E2B_DOMAIN`. Tanpa key, provider gagal dengan
+`INVALID_CONFIG`.
+
+## Jalankan target Android
+
+Setiap worker mendapat sandbox Android sendiri, siap dengan `.apk` Anda dalam
+sekitar 15 sampai 45 detik. Provider menginstal `.apk` melalui agent-device,
+seperti `device.installApp()`, dan menghapus sandbox saat eksekusi berakhir.
+
+<Tip>
+Tidak diperlukan Android SDK, emulator, atau `adb` di mesin yang menjalankan
+e2e.
+</Tip>
+
+Pasang integrasi bersama engine mobile:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/mobile @e2e-dev/e2b e2b
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/mobile @e2e-dev/e2b e2b
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/mobile @e2e-dev/e2b e2b
+```
+</CodeGroup>
+
+Atur `device` milik target ke `e2b()`:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+import { e2b } from '@e2e-dev/e2b';
+
+export default {
+  targets: [
+    {
+      name: 'android',
+      engine: mobile({ platform: 'android', device: e2b() }),
+      app: { bundleId: 'com.example.app', appPath: 'build/app-debug.apk' },
+    },
+  ],
+  workers: 4,
+} satisfies E2EConfig;
+```
+
+`bundleId` bersifat opsional: tanpanya, `app.open()` membuka paket yang
+dilaporkan agent-device untuk `.apk`.
+
+## Jalankan target web di browser
+
+Setiap worker mendapat sandbox Chromium sendiri, dan setiap percobaan mendapat
+browser context baru di dalamnya, seperti pada eksekusi lokal. Dengan
+`scope: 'attempt'`, setiap percobaan mendapat sandbox baru sebagai gantinya
+([batasan scope itu](/reference/web#pick-a-lease-scope)).
+
+Pasang integrasi bersama engine web:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/web @e2e-dev/e2b e2b
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/web @e2e-dev/e2b e2b
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/web @e2e-dev/e2b e2b
+```
+</CodeGroup>
+
+Bangun template browser sekali, dari image Playwright. Gunakan tag image
+sesuai versi Playwright yang dipakai `@e2e-dev/web` Anda, dan beri template
+memori 4 GB, seperti di bawah:
+
+```ts title="build-template.ts"
+import { Template, defaultBuildLogger } from 'e2b';
+
+const template = Template().fromImage('mcr.microsoft.com/playwright:v1.65.1-noble');
+await Template.build(template, 'e2e-chromium', {
+  cpuCount: 4,
+  memoryMB: 4096,
+  onBuildLogs: defaultBuildLogger(),
+});
+```
+
+Lalu atur `browser` milik target ke `e2bBrowsers()`. Jika Anda menamai
+template dengan nama lain, berikan nama itu sebagai `template`:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { e2bBrowsers } from '@e2e-dev/e2b/web';
+
+export default {
+  targets: [
+    {
+      name: 'e2b-web',
+      engine: web({ browser: e2bBrowsers() }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+  workers: 4,
+} satisfies E2EConfig;
+```
+
+Browser berjalan di cloud E2B, jadi `app.url` harus dapat dijangkau dari
+internet, bukan hanya dari `localhost`.
+
+## Opsi Android
+
+| Opsi        | Bawaan         | Artinya |
+| ----------- | -------------- | ------- |
+| `template`  | `'android-16'` | Template sandbox yang menyalakan Android. |
+| `timeoutMs` | `3600000` (1 jam) | Masa hidup sandbox. E2B mematikan sandbox setelahnya, bahkan ketika eksekusi masih memakainya. |
+
+## Opsi browser
+
+| Opsi        | Bawaan           | Artinya |
+| ----------- | ---------------- | ------- |
+| `template`  | `'e2e-chromium'` | Template sandbox dengan Chromium milik Playwright. |
+| `scope`     | `'worker'`       | `'worker'`: satu sandbox per slot worker selama eksekusi. `'attempt'`: sandbox baru untuk setiap percobaan. |
+| `timeoutMs` | `3600000` (1 jam) | Masa hidup sandbox. E2B mematikan sandbox setelahnya, bahkan ketika eksekusi masih memakainya. |
+
+Opsi yang tidak dikenal atau nilai yang tidak valid gagal dengan
+`INVALID_CONFIG` saat konfigurasi dimuat.
+
+## Cara sandbox tetap privat
+
+Sandbox menolak lalu lintas publik: provider menjangkau masing-masing melalui
+tunnel di `127.0.0.1` yang menambahkan access token E2B, dan, seperti pada
+Chromium lokal, program mana pun di mesin Anda dapat memakai tunnel itu selama
+eksekusi memegang lease.
+
+## Batasan
+
+- **Hanya Android.** E2B tidak memiliki sandbox iOS, sehingga `e2b()` menolak
+  target iOS.
+- **Image Android.** Android 16 di E2B hanya x86_64, tanpa Google Play
+  Services, dan merender dengan software. Aplikasi dengan pustaka native
+  memerlukan build x86_64; lihat
+  [halaman Android milik E2B](https://e2b.dev/docs/use-cases/android).
+  Provider menginstal `.apk`, bukan `.aab`.
+- **Penagihan.** Sandbox ditagih selama berjalan. Sandbox Android dan sandbox
+  browser scope worker berjalan dari awal sampai akhir eksekusi, bahkan ketika
+  tidak ada tes yang memakainya; sandbox browser scope attempt hanya berjalan
+  selama percobaannya.
+- **Eksekusi yang dihentikan.** Jika runner dimatikan sebelum menghapus
+  sandbox, E2B menghapusnya ketika `timeoutMs` berakhir.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Perangkat cloud" icon="mobile" href="/mobile#hosted-devices">
+    Cara provider perangkat menyewa perangkat.
+  </Card>
+  <Card title="Browser cloud" icon="globe" href="/reference/web#hosted-browsers">
+    Cara provider browser menyewa browser.
+  </Card>
+</CardGroup>

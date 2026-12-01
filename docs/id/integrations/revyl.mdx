@@ -1,0 +1,265 @@
+---
+title: Uji aplikasi dan situs web di Revyl
+sidebarTitle: Revyl
+description: "Jalankan tes aplikasi mobile e2e di simulator iOS dan emulator Android cloud milik Revyl, serta tes web di Chrome cloud milik Revyl, dengan @e2e-dev/revyl."
+---
+
+`@e2e-dev/revyl` adalah provider perangkat cloud untuk engine mobile.
+Ia menyalakan perangkat Revyl untuk setiap worker, menginstal aplikasi Anda di dalamnya, dan melepas perangkat saat eksekusi berakhir.
+Gunakan API standar `app`, `screen`, dan `expect` untuk menguji alur pengguna aplikasi Anda.
+Untuk situs web, `revylBrowsers()` dari `@e2e-dev/revyl/web` adalah
+[provider browser](/reference/web#hosted-browsers) yang menjalankan setiap tes di Chrome di
+Revyl ([Jalankan target web di browser](#run-web-targets-in-browsers)).
+
+## Instal dan autentikasi
+
+Pasang integrasi bersama engine mobile:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/mobile @e2e-dev/revyl
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/mobile @e2e-dev/revyl
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/mobile @e2e-dev/revyl
+```
+</CodeGroup>
+
+Atur `REVYL_API_KEY` di environment yang menjalankan e2e. Di CI, simpan
+sebagai secret. Tanpa itu, lease gagal sebelum tes apa pun dimulai.
+
+Test runner hanya memerlukan Node.js dan dependensi paket: tanpa Mac, Xcode,
+atau Android SDK. Build aplikasi Anda secara terpisah, sebagai `.app`
+simulator iOS yang di-zip atau `.apk` Android, dan host di URL `https` yang
+dapat diunduh Revyl.
+
+## Konfigurasikan target
+
+Atur `device: revyl({ app, device })` pada engine mobile. `app` adalah URL
+`https` build, dan `device` adalah model dari katalog Revyl. Untuk menguji
+build lokal, jangan cantumkan `app` dan atur `app.appPath` milik target.
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+import { revyl } from '@e2e-dev/revyl';
+
+export default {
+  targets: [
+    {
+      name: 'ios',
+      engine: mobile({
+        platform: 'ios',
+        device: revyl({ app: 'https://builds.example.com/MyApp-simulator.zip', device: 'iPhone 17 Pro Max', osVersion: 'iOS 27.0' }),
+      }),
+      app: { bundleId: 'com.example.app' },
+    },
+    {
+      name: 'android',
+      engine: mobile({
+        platform: 'android',
+        device: revyl({ app: 'https://builds.example.com/app.apk', device: 'Pixel 7' }),
+      }),
+      app: { bundleId: 'com.example.app' },
+    },
+  ],
+  workers: 2,
+  assertionTimeout: 15_000,
+} satisfies E2EConfig;
+```
+
+Revyl menginstal `app` saat menyalakan setiap perangkat, jadi jangan cantumkan
+`app.appPath` pada target. Di Android, `bundleId` adalah nama paket aplikasi.
+
+Tanpa `app`, setiap perangkat menyala tanpa aplikasi, dan provider perangkat
+mengunggah `app.appPath` milik target ke perangkat itu dan menginstalnya di
+sana: `.app` simulator iOS yang di-zip atau `.apk` Android. Jangan juga
+memanggil `device.installApp()` untuk build itu, karena akan mengunggahnya
+untuk kedua kalinya.
+
+```ts title="e2e.config.ts"
+{
+  name: 'android-local',
+  engine: mobile({ platform: 'android', device: revyl({ device: 'Pixel 7' }) }),
+  app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' },
+}
+```
+
+Pembacaan layar di perangkat Revyl memakan waktu sekitar 2,5 detik (kadang
+lebih dari 5 detik), jadi atur `assertionTimeout` ke `15_000`. Dengan bawaan 5
+detik, `expect` dapat melewati batas waktu sebelum sempat membaca layar satu
+kali pun.
+
+## Uji alur aplikasi
+
+Tes memakai API mobile yang sama seperti pada perangkat lain, kecuali yang
+tercantum di [Batasan](#limits):
+
+```ts title="tests/checkout.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/mobile';
+
+test('opens the cart', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByText('Cart').click();
+  await expect(screen.getByText('Your cart is empty')).toBeVisible();
+  await app.screenshot('cart');
+});
+```
+
+## Pilih opsi perangkat
+
+| Opsi | Bawaan | Tujuan |
+| --- | --- | --- |
+| `app` | tidak ada, sehingga `app.appPath` milik target yang diinstal | URL `https` build. Jalur lokal ditolak, karena Revyl tidak dapat membacanya; gunakan `app.appPath` untuk build lokal. |
+| `device` | wajib | Model perangkat seperti yang dicantumkan Revyl, seperti `iPhone 17 Pro Max` atau `Pixel 7`. |
+| `osVersion` | bawaan Revyl untuk model itu | Versi OS seperti yang dicantumkan Revyl, seperti `iOS 27.0` atau `Android 14`. |
+
+Opsi yang tidak dikenal atau tidak valid membuat pemuatan konfigurasi gagal
+dengan `INVALID_CONFIG`.
+
+## Batasan
+
+- Jaga `workers` dalam jumlah perangkat bersamaan yang diizinkan paket Revyl
+  Anda.
+- Perangkat berjalan dari saat disewa sampai dilepas. Engine melepas setiap
+  perangkat yang diperoleh saat eksekusi selesai atau terinterupsi.
+- Jika runner dimatikan sebelum melepas perangkat, tidak ada yang mengirim
+  perintah lagi ke sesi, dan Revyl mengakhirinya setelah 5 menit menganggur.
+- Pelepasan menggagalkan eksekusi ketika agent-device tidak dapat memastikan
+  bahwa sesi telah diakhiri, bahkan ketika semua tes lolos. Ini terjadi ketika
+  pembersihan sesi Revyl gagal (dengan `cleanupTimeout` tersisa lebih dari 20
+  detik) atau tidak terkonfirmasi sepanjang penghentian daemon, atau ketika
+  daemon keluar selama eksekusi. Di Windows, mengakhiri sesi sebelum
+  penghentian daemon juga memerlukan `cleanupTimeout` tersisa lebih dari 20
+  detik (pertahankan bawaan 30 detik).
+- `app` harus dapat dijangkau melalui `https` tanpa kredensial di URL. URL
+  penyimpanan presigned berfungsi. Atur `app` atau `app.appPath`, bukan
+  keduanya.
+- Build `app.appPath` diunggah ke sesi setiap perangkat, sehingga eksekusi
+  dengan `workers: 4` mengunggahnya empat kali. Untuk mengunggah build besar
+  sekali saja, host di URL `https` dan berikan sebagai `app`.
+- Aplikasi berjalan di jaringan Revyl, bukan jaringan Anda, dan port reverse
+  tidak tersedia, sehingga tidak dapat menjangkau `localhost` atau server di
+  jaringan Anda. Arahkan ke server yang dapat dijangkaunya melalui `https`.
+- Perangkat Revyl tidak merekam video: percobaan yang merekam video, seperti
+  dengan `--video`, gagal dengan `UNSUPPORTED_CAPABILITY`. Gunakan
+  `app.screenshot()` sebagai bukti.
+- Revyl memasukkan teks pada sebuah titik. Gunakan `fill`.
+  `pressSequentially` dan mengetik ke field yang difokuskan gagal dengan
+  `UNSUPPORTED_CAPABILITY`.
+- `setAppearance` dan `setPermission` berfungsi di kedua platform, tetapi
+  simulator iOS milik Revyl menolak izin `camera` dan `notifications`.
+  `setOrientation` memutar perangkat Android ke keempat sisi, dan perangkat iOS
+  hanya ke `portrait` dan `landscape-left`. `setLocation` berfungsi di iOS,
+  dan `clearKeychain` hanya berfungsi di iOS.
+- Metode `device` berikut gagal dengan `UNSUPPORTED_CAPABILITY`:
+  `setNetwork`, `setAirplaneMode`, `setLocation` di Android, `clearLocation`,
+  `setBiometrics`, `enrollBiometrics`, `clipboard`, dan `setClipboard`.
+  `foregroundApp` gagal di Android, dan `back` gagal di iOS.
+
+## Jalankan target web di browser
+
+`revylBrowsers()` memulai sesi web Revyl untuk setiap percobaan tes dan
+menghubungkan engine web ke Chrome-nya melalui CDP, sehingga tes web memakai
+API `app`, `screen`, `browser`, dan `expect` yang sama seperti pada browser
+lokal.
+
+Pasang integrasi bersama engine web:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/web @e2e-dev/revyl
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/web @e2e-dev/revyl
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/web @e2e-dev/revyl
+```
+</CodeGroup>
+
+Buat aplikasi Web di Revyl, misalnya dengan
+`revyl app create --name "My site" --platform web`, dan berikan id-nya sebagai
+`app`. `url` adalah halaman yang dibuka setiap sesi; Revyl mendaftarkannya
+sebagai build dari aplikasi dan memeriksa bahwa halaman itu dimuat sebelum tes
+dimulai. Atur `viewport` milik engine ke `null` dan berikan ukuran sesi ke
+`revylBrowsers()` sebagai gantinya, karena browser Revyl mempertahankan ukuran
+saat sesinya dibuka:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { revylBrowsers } from '@e2e-dev/revyl/web';
+
+export default {
+  targets: [
+    {
+      name: 'revyl',
+      engine: web({
+        browser: revylBrowsers({ app: '<Revyl Web app id>', url: 'https://staging.example.com', viewport: { width: 1280, height: 800 } }),
+        viewport: null,
+      }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+Reporter mencatat `session <id>, watch at <link>` untuk setiap sesi. Tautan
+itu membuka sesi di Revyl, secara langsung selama tes berjalan, dan memerlukan
+login Revyl. Dengan `REVYL_API_URL` diatur, reporter hanya mencatat
+`session <id>`.
+
+| Opsi | Bawaan | Tujuan |
+| --- | --- | --- |
+| `app` | wajib | Id aplikasi Web Revyl tempat sesi berjalan. |
+| `url` | wajib | URL `http(s)` yang dibuka setiap sesi, tanpa kredensial di dalamnya. Revyl harus dapat memuatnya. |
+| `viewport` | `{ width: 1280, height: 800 }` | `{ width, height }` dalam piksel CSS, 320 sampai 3840 kali 240 sampai 2160. Browser mempertahankannya selama seluruh sesi. |
+| `idleTimeoutSeconds` | `600` | Detik tanpa aktivitas sebelum Revyl mengakhiri sesi yang ditinggalkan eksekusi, minimal 60. |
+
+Opsi yang tidak dikenal atau tidak valid membuat pemuatan konfigurasi gagal
+dengan `INVALID_CONFIG`.
+
+### Batasan web
+
+- Setiap percobaan, termasuk percobaan ulang, memulai sesi baru, pada satu
+  browser context sesi dan tab pertamanya. Setiap tes membayar biaya memulai
+  sesi, dan [batasan lease per percobaan](/reference/web#pick-a-lease-scope)
+  berlaku.
+- `viewport` milik engine web harus `null`. Revyl menolak mengubah ukuran
+  browser: `browser.setViewport` langsung gagal, dan `viewport` engine yang
+  diatur membuat percobaan menunggu sampai tes melewati batas waktu.
+- URL CDP hanya berfungsi sekali. Koneksi yang terputus tidak dihubungkan
+  ulang, dan percobaan gagal; percobaan ulang memulai sesi baru.
+- Percobaan yang merekam video, seperti dengan `--video`, mendapat rekaman
+  sesi dari Revyl sendiri sebagai `video/recording.mp4`. Revyl
+  menerbitkannya hanya setelah sesi berakhir, sehingga menghentikan rekaman
+  mengakhiri sesi. Pada tes dengan `video: 'off'` yang memanggil
+  `app.startRecording()`, pemanggilan `app.stopRecording()` mengakhiri sesi,
+  dan sisa tes tidak memiliki browser.
+- Unduhan tidak tersedia: browser Revyl menolaknya.
+- Situs berjalan di jaringan Revyl, jadi arahkan `url` dan `app.url` ke URL
+  yang sudah di-deploy, bukan `localhost`.
+- Saat percobaan berakhir, di setiap jalur keluar, provider menghentikan
+  sesinya. Saat eksekusi berakhir, provider menghentikan sesi milik worker
+  mana pun yang mati sebelum sempat melakukannya. Jika eksekusinya sendiri
+  mati, Revyl mengakhiri setiap sesi setelah `idleTimeoutSeconds` tanpa
+  aktivitas.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Pengujian mobile" icon="mobile-screen" href="/mobile">
+    Konfigurasikan peluncuran aplikasi, izin, dan locator mobile.
+  </Card>
+  <Card title="API mobile" icon="code" href="/reference/mobile">
+    Cari fixture perangkat dan kontrak provider.
+  </Card>
+</CardGroup>

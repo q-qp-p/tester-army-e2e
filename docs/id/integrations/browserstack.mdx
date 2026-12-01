@@ -1,0 +1,151 @@
+---
+title: BrowserStack
+sidebarTitle: BrowserStack
+description: "Jalankan tes mobile e2e di perangkat Android dan iOS asli di BrowserStack App Automate dengan provider perangkat browserstack() dari @e2e-dev/browserstack."
+"og:image": "https://e2e.com/docs/images/og/integrations/browserstack.png?v=e37c085f7a"
+"twitter:image": "https://e2e.com/docs/images/og/integrations/browserstack.png?v=e37c085f7a"
+---
+
+`browserstack()` dari `@e2e-dev/browserstack` adalah
+[provider perangkat](/mobile#hosted-devices) untuk perangkat Android dan iOS
+asli di [BrowserStack App Automate](https://www.browserstack.com/app-automate).
+Setiap slot worker menyewa satu perangkat saat eksekusi dimulai dan
+melepasnya saat eksekusi berakhir.
+
+<Tip>
+Tidak diperlukan Mac, Xcode, atau Android SDK untuk menjalankan e2e dengan
+perangkat cloud.
+</Tip>
+
+## Penyiapan
+
+Pasang integrasi bersama engine mobile:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/mobile @e2e-dev/browserstack
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/mobile @e2e-dev/browserstack
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/mobile @e2e-dev/browserstack
+```
+</CodeGroup>
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+import { browserstack } from '@e2e-dev/browserstack';
+
+const apk = 'https://www.browserstack.com/app-automate/sample-apps/android/WikipediaSample.apk';
+
+export default {
+  targets: [
+    {
+      name: 'pixel-7',
+      engine: mobile({
+        platform: 'android',
+        device: browserstack({ device: 'Google Pixel 7', osVersion: '13.0', app: apk, appiumVersion: '3.2.0' }),
+      }),
+      app: { bundleId: 'org.wikipedia.alpha' },
+    },
+  ],
+  workers: 1,
+} satisfies E2EConfig;
+```
+
+`device` dan `osVersion` harus persis sama dengan katalog App Automate milik
+BrowserStack, seperti yang ditampilkan
+[daftar perangkat](https://www.browserstack.com/list-of-browsers-and-platforms/app_automate):
+`13.0` di Android, `18` di iOS.
+
+`app` adalah build yang diinstal BrowserStack pada setiap sesi: id aplikasi
+`bs://` dari unggahan sebelumnya; URL `https`, yang diambil BrowserStack sekali
+per eksekusi; atau jalur lokal, yang ditentukan dari direktori
+`e2e.config.ts` lalu diunggah. Gunakan `.apk` atau `.aab` di Android dan
+`.ipa` yang sudah ditandatangani di iOS. Jangan cantumkan `app.appPath`
+milik target, dan pertahankan `app.bundleId` untuk `app.open()`.
+
+Atur `appiumVersion`: tanpanya BrowserStack menjalankan Appium 1.x bawaannya,
+yang tidak memiliki perintah `mobile:` yang dipakai deep link dan tombol
+hardware.
+
+Tes sama seperti pada perangkat lokal:
+
+```ts title="tests/home.e2e.ts"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('Wikipedia home screen', async ({ app, screen }) => {
+  await app.open();
+  await expect(screen.getByText('Search Wikipedia').first()).toBeVisible();
+});
+```
+
+## Autentikasi
+
+Atur `BROWSERSTACK_USERNAME` dan `BROWSERSTACK_ACCESS_KEY` di environment
+tempat `e2e run` dimulai, seperti secret CI. Salin dari **Account & Profile →
+My profile → Authentication & Security**. Username adalah yang ditampilkan di
+sana, bukan alamat email Anda. Tanpa salah satunya, lease gagal sebelum
+apa pun dimulai. Paket Anda memerlukan App Automate.
+
+## Opsi
+
+| Opsi             | Bawaan          | Artinya |
+| ---------------- | --------------- | ------- |
+| `device`         | wajib           | Nama perangkat seperti yang dicantumkan katalog App Automate (`'Google Pixel 7'`, `'iPhone 16'`). |
+| `osVersion`      | wajib           | Versi OS seperti yang dicantumkan katalog untuk perangkat itu. |
+| `app`            | wajib           | Build yang diinstal BrowserStack: id aplikasi `bs://`, URL `https`, atau jalur lokal. |
+| `project`        | `'e2e'`         | Proyek di dasbor tempat sesi dikelompokkan. |
+| `build`          | id eksekusi     | Build di dasbor tempat sesi dikelompokkan. |
+| `sessionName`    | `e2e-<run id>-<target>-<slot>` | Nama sesi di dasbor. Dengan lebih dari satu slot worker, `-<slot>` ditambahkan. |
+| `orientation`    | milik perangkat | `'portrait'` atau `'landscape'`. |
+| `geoLocation`    | milik BrowserStack | Kode negara tempat IP perangkat dilokasikan (`'US'`). |
+| `timezone`       | milik perangkat | Zona waktu (`'New_York'`). |
+| `language`       | milik aplikasi  | Bahasa (`'fr'`). |
+| `locale`         | milik perangkat | Locale (`'fr_FR'`). |
+| `appiumVersion`  | milik BrowserStack (1.x) | Versi Appium untuk sesi (`'3.2.0'`). |
+| `networkProfile` | tidak ada       | Profil kondisi jaringan bernama (`'4g-lte-advanced-good'`). Tidak bersama `customNetwork`. |
+| `customNetwork`  | tidak ada       | Bentuk jaringan kustom. Tidak bersama `networkProfile`. |
+| `noResignApp`    | `false`         | Hanya iOS: pertahankan tanda tangan aplikasi yang diunggah alih-alih penandatanganan ulang oleh BrowserStack, yang menghapus entitlement seperti push notification. |
+
+Fitur perangkat diatur saat sesi dimulai dan berlaku selama seluruh sesi.
+Opsi yang tidak dikenal dan tipe opsi yang tidak valid membuat pemuatan
+konfigurasi gagal dengan `INVALID_CONFIG`; nilai katalog dan batasan khusus
+platform diperiksa saat lease perangkat dimulai.
+
+Percobaan yang merekam [video](/reference/config#video) menautkan rekaman
+sesi dari BrowserStack, ditemukan lewat `build` dan `sessionName`-nya. Rekaman
+mencakup seluruh sesi, sehingga setiap percobaan pada satu slot worker
+menautkan video yang sama. Eksekusi yang tumpang tindih dan berbagi `build`
+dan `sessionName` yang tetap dapat menautkan video satu sama lain; nilai
+bawaan tidak pernah demikian.
+
+## Batasan
+
+- Setiap sesi dimulai saat perangkat slot-nya disewa, selagi e2e menyiapkan
+  target. Penyediaan memakan waktu sekitar 20 sampai 50 detik, dan sesi
+  ditagih sampai eksekusi melepasnya, bahkan ketika tidak ada tes yang
+  berjalan di dalamnya. Jaga `workers` dikali jumlah target BrowserStack tetap
+  dalam jumlah sesi paralel di paket Anda.
+- BrowserStack menyimpan unggahan selama 30 hari setelah pemakaian terakhir.
+  Eksekusi dengan `app` `https` mengunggahnya lagi; pakai ulang id `bs://`
+  untuk melewatinya.
+- Jika runner dimatikan sebelum melepas perangkat, batas waktu menganggur
+  BrowserStack mengakhiri sesi setelah perintah terakhirnya.
+- Pelepasan menggagalkan eksekusi ketika agent-device tidak dapat memastikan
+  bahwa sesi telah diakhiri, bahkan ketika semua tes lolos. Ini terjadi ketika
+  pembersihan sesi BrowserStack gagal (dengan `cleanupTimeout` tersisa lebih
+  dari 20 detik) atau tidak terkonfirmasi sepanjang penghentian daemon, atau
+  ketika daemon keluar selama eksekusi. Di Windows, mengakhiri sesi sebelum
+  penghentian daemon juga memerlukan `cleanupTimeout` tersisa lebih dari 20
+  detik (pertahankan bawaan 30 detik). Temukan sesi di dasbor lewat `build`
+  dan `sessionName`-nya.
+- Pengaturan perangkat (izin, lokasi, jaringan, tampilan), system alert,
+  perekaman dan log perangkat melalui agent-device, serta port reverse tidak
+  tersedia. Baca log di dasbor BrowserStack, dan gunakan BrowserStack Local
+  untuk menjangkau server di jaringan Anda.

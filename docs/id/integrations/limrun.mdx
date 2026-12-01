@@ -1,0 +1,161 @@
+---
+title: Uji aplikasi mobile di Limrun
+sidebarTitle: Limrun
+description: "Jalankan tes aplikasi mobile e2e di simulator iOS dan emulator Android cloud milik Limrun dengan @e2e-dev/limrun, yang menginstal aplikasi Anda dan membersihkan setiap perangkat."
+"og:image": "https://e2e.com/docs/images/og/integrations/limrun.png?v=9be019105e"
+"twitter:image": "https://e2e.com/docs/images/og/integrations/limrun.png?v=9be019105e"
+---
+
+`@e2e-dev/limrun` adalah provider perangkat cloud untuk engine mobile.
+Ia membuat perangkat untuk setiap worker, menginstal aplikasi Anda, dan melepas perangkat saat eksekusi berakhir.
+Gunakan API standar `app`, `screen`, dan `expect` untuk menguji alur pengguna aplikasi Anda.
+
+## Instal dan autentikasi
+
+Pasang integrasi bersama engine mobile dan peer-nya:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/mobile @e2e-dev/limrun @limrun/api
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/mobile @e2e-dev/limrun @limrun/api
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/mobile @e2e-dev/limrun @limrun/api
+```
+</CodeGroup>
+
+Atur `LIMRUN_API_KEY` di environment yang menjalankan e2e. Di CI, simpan
+sebagai secret. Gunakan key yang memiliki izin untuk membuat dan mengendalikan
+instance. Provider membaca environment eksekusi. Provider tidak membaca sesi
+`lim login` atau `LIM_API_KEY`.
+
+Test runner memerlukan Node.js dan dependensi paket. Untuk Android, letakkan
+`adb` dari [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
+di `PATH`. Tidak diperlukan emulator lokal. Runner iOS tidak memerlukan Xcode
+atau simulator lokal. Build aplikasi Anda secara terpisah untuk simulator iOS
+atau sebagai APK Android.
+
+## Konfigurasikan target
+
+Atur `device: limrun()` pada engine mobile dan arahkan `appPath` ke build
+Anda. Konfigurasi ini menjalankan aplikasi SwiftUI dari
+[contoh alur aplikasi](https://github.com/limrun-inc/testerarmy-e2e-limrun)
+milik Limrun.
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+import { limrun } from '@e2e-dev/limrun';
+
+export default {
+  targets: [{
+    name: 'ios',
+    engine: mobile({ platform: 'ios', device: limrun() }),
+    app: {
+      bundleId: 'dev.e2e.examples.swiftui',
+      appPath: 'build/HelloApp.app',
+    },
+  }],
+  workers: 2,
+} satisfies E2EConfig;
+```
+
+Untuk Android, gunakan `platform: 'android'`, nama paket aplikasi sebagai
+`bundleId`, dan APK sebagai `appPath`. Jalur ditentukan dari root proyek.
+Provider menginstal build sebelum tes dimulai.
+
+## Uji alur aplikasi
+
+Gunakan ID tes yang stabil dan teks yang terlihat untuk mengisi form dan
+memeriksa hasilnya. Tes ini memperbaiki pengiriman kosong dan menyimpan
+screenshot sapaan.
+
+```ts title="tests/greeting.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/mobile';
+
+test('corrects an empty submission', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByTestId('greet').click();
+  await expect(screen.getByText('Enter a name first.', { exact: true })).toBeVisible();
+
+  await screen.getByTestId('name').fill('Ada');
+  await screen.getByTestId('greet').click();
+  await expect(screen.getByText('Hello, Ada!', { exact: true })).toBeVisible();
+  await expect(screen.getByText('Enter a name first.', { exact: true })).not.toBeVisible();
+  await app.screenshot('greeting');
+});
+```
+
+Limrun memelihara [contoh yang dapat dijalankan](https://github.com/limrun-inc/testerarmy-e2e-limrun)
+yang memakai lima tes yang sama pada aplikasi SwiftUI dan Compose.
+Contoh itu mencakup form awal, pemulihan dari validasi, input yang dipangkas, pengiriman berulang, dan restart aplikasi.
+Limrun mem-build kedua aplikasi secara jarak jauh, dan konfigurasinya memiliki kedua target. Tidak diperlukan key AI.
+
+## Rekam eksekusi
+
+Tambahkan `--video` untuk merekam setiap percobaan:
+
+<CodeGroup>
+```bash npm
+npx e2e run --video
+```
+```bash pnpm
+pnpm exec e2e run --video
+```
+```bash bun
+bunx e2e run --video
+```
+</CodeGroup>
+
+Video dan screenshot berada di bawah `.e2e/`, bersama laporan eksekusi.
+
+## Pilih opsi perangkat
+
+| Opsi | Bawaan | Tujuan |
+| --- | --- | --- |
+| `region` | Dipilih Limrun | Preferensi region, seperti `eu` atau `us-east1`. Kapasitas dapat menyebabkan limpahan ke region lain. |
+| `hardTimeout` | `1h` | Masa hidup maksimum perangkat, termasuk eksekusi yang ditinggalkan. Gunakan durasi Go seperti `30m` atau `2h`. |
+| `ios.model` | Dipilih Limrun | `iphone` atau `ipad`. |
+| `android.model` | Dipilih Limrun | `phone` atau `tablet`. |
+| `android.osVersion` | `15` | Versi mayor Android yang diminta sebagai petunjuk penjadwalan. |
+
+Setiap worker mendapat daemon agent-device terisolasi di test runner dan satu
+instance Limrun. Daemon memakai driver Limrun milik agent-device untuk kontrol
+aplikasi dan perekaman. Integrasi memin versi agent-device yang sama dengan
+engine mobile dan memeriksanya sebelum alokasi.
+
+Perangkat harus siap dan menyelesaikan instalasi dalam lima menit. Provider
+membersihkan setelah penyiapan yang gagal dan engine melepas semua perangkat
+yang diperoleh saat eksekusi selesai atau terinterupsi. Provider memperbarui
+lease driver yang menganggur selagi target lain berjalan. Daemon menjaga
+perangkat aktif tetap hidup di antara perintah; hard timeout tetap menjadi
+batas atas jika runner menghilang. Pilih timeout yang lebih panjang dari
+eksekusi.
+
+ID instance muncul di output progres. Temukan instance sebuah eksekusi lewat
+label `source=e2e` dan `run=<run id>` di Limrun. Rekaman memakai jalur artefak
+mobile yang biasa, `video/video.mp4` di dalam direktori setiap percobaan.
+
+## Periksa kompatibilitas aplikasi
+
+Transport iOS Limrun menolak tindakan keyboard seperti `locator.press('Enter')` dengan `UNSUPPORTED_CAPABILITY`.
+Ketuk tombol submit aplikasi bila alurnya menyediakannya.
+
+Uji locator dan pustaka yang dipakai aplikasi Anda pada runtime targetnya.
+Contoh sapaan memperlihatkan alur form native; contoh itu tidak membuktikan kompatibilitas dengan setiap framework atau kontrol mobile.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Pengujian mobile" icon="mobile-screen" href="/mobile">
+    Konfigurasikan peluncuran aplikasi, izin, dan locator mobile.
+  </Card>
+  <Card title="API mobile" icon="code" href="/reference/mobile">
+    Cari fixture perangkat dan kontrak provider.
+  </Card>
+</CardGroup>

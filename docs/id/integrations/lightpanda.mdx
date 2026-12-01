@@ -1,0 +1,200 @@
+---
+title: Lightpanda
+sidebarTitle: Lightpanda
+description: "Jalankan tes web e2e di Lightpanda, browser headless open-source yang dibangun tanpa Chromium, dengan provider browser lightpanda() dari @e2e-dev/lightpanda."
+"og:image": "https://e2e.com/docs/images/og/integrations/lightpanda.png?v=b97a3ebae4"
+"twitter:image": "https://e2e.com/docs/images/og/integrations/lightpanda.png?v=b97a3ebae4"
+---
+
+[Lightpanda](https://lightpanda.io) adalah browser headless open-source yang
+ditulis dari nol, tanpa Chromium. Browser ini menyala dalam hitungan
+milidetik, memakai sebagian kecil memori Chrome, dan berbicara Chrome
+DevTools Protocol. `lightpanda()` dari `@e2e-dev/lightpanda` adalah
+[provider browser](/reference/web#hosted-browsers) untuknya: setiap slot
+worker mendapat `lightpanda serve` sendiri, dijalankan pada port kosong saat
+eksekusi dimulai dan dihentikan saat eksekusi berakhir. Tes dan CI tetap
+sama; konfigurasi hanya berubah pada `browser` milik target.
+
+Lightpanda tidak memiliki layout engine. Browser ini membangun DOM,
+menjalankan JavaScript, dan mengekspos pohon aksesibilitas yang dibaca engine,
+yang dipakai oleh locator, assertion, dan [langkah agent](/agent-steps).
+Apa pun yang bergantung pada di mana sebuah node digambar akan berperilaku
+berbeda; lihat [Yang tidak berfungsi](#what-does-not-work) sebelum
+memindahkan rangkaian tes.
+
+## Penyiapan
+
+Pasang paketnya:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev @e2e-dev/lightpanda
+```
+
+```bash pnpm
+pnpm add -D @e2e-dev/lightpanda
+```
+
+```bash bun
+bun add -d @e2e-dev/lightpanda
+```
+</CodeGroup>
+
+Dan binari nightly Lightpanda, yang dijalankan oleh provider:
+
+<CodeGroup>
+```bash macOS
+brew install lightpanda-io/browser/lightpanda
+```
+
+```bash Linux
+curl -L -o lightpanda https://github.com/lightpanda-io/browser/releases/download/nightly/lightpanda-x86_64-linux
+install -D -m 755 lightpanda ~/.local/bin/lightpanda
+```
+</CodeGroup>
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { lightpanda } from '@e2e-dev/lightpanda';
+
+export default {
+  targets: [
+    {
+      name: 'lightpanda',
+      engine: web({ browser: lightpanda() }),
+      app: { url: 'http://localhost:3000' },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+Provider menjalankan `lightpanda` dari `PATH`, `~/.lightpanda/lightpanda`, atau
+`~/.local/bin/lightpanda`, tempat yang juga dicari
+[agent-browser](https://agent-browser.dev/engines/lightpanda), atau binari
+yang disebut `LIGHTPANDA_PATH` di environment tempat `e2e run` dimulai, atau
+`binary` di opsi. Jika tidak ada yang ditemukan, eksekusi gagal sebelum tes
+apa pun, dengan menyebut halaman instalasi. Setiap worker mendapat servernya
+sendiri, sehingga `workers` menentukan berapa yang berjalan sekaligus, dan log
+eksekusi menyebut masing-masing:
+
+```text
+ℹ lightpanda (1 of 2): lightpanda 1.1.0-nightly at ws://127.0.0.1:51165/
+```
+
+## Hubungkan ke server yang sedang berjalan
+
+Lightpanda yang sudah berjalan, seperti image Docker di CI, adalah target
+[`connect`](/reference/web#options), bukan provider: engine terhubung ke
+endpoint CDP-nya dan membiarkannya tetap berjalan.
+
+```ts title="e2e.config.ts"
+web({ connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' } })
+```
+
+```bash
+docker run -d --name lightpanda -p 127.0.0.1:9222:9222 lightpanda/browser:nightly
+```
+
+Setiap worker kemudian berbagi server itu. Satu `lightpanda serve` menerima 16
+koneksi secara bawaan; naikkan `--cdp-max-connections`-nya di atas `workers`
+bila Anda menjalankan lebih banyak.
+
+## Opsi
+
+| Opsi            | Bawaan                          | Artinya |
+| --------------- | ------------------------------- | ------- |
+| `binary`        | `LIGHTPANDA_PATH` atau terdeteksi otomatis | Binari yang dijalankan: jalur, atau nama di `PATH`. |
+| `loadResources` | `['stylesheet']`                | Sub-resource yang diambil server: `iframe`, `image`, `stylesheet`. Lihat [Ambil lebih banyak isi halaman](#fetch-more-of-the-page). |
+| `args`          | `[]`                            | Flag `lightpanda serve` tambahan, setelah flag yang diatur provider. |
+
+Provider menyewa satu server per slot worker selama eksekusi; tidak ada
+`scope: 'attempt'`, karena Lightpanda tidak mengekspos identitas context
+bawaan yang dipakai lease per percobaan untuk menghubungkan ulang. Server yang
+tidak menjawab di port-nya dalam sepuluh detik membuat lease gagal, begitu
+juga binari yang keluar lebih dulu, dengan stderr-nya di pesan.
+
+## Ambil lebih banyak isi halaman
+
+`lightpanda serve` secara bawaan tidak meminta sub-resource apa pun: tanpa
+gambar, tanpa stylesheet eksternal, tanpa iframe. Provider meminta
+stylesheet, dan `loadResources` menetapkan daftarnya, sebagai
+`--load-resources` pada server. Daftar menggantikan bawaan itu, jadi
+pertahankan `stylesheet` di dalamnya, dan `[]` tidak mengambil apa pun:
+
+```ts
+web({ browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }) })
+```
+
+Gaya inline, blok `<style>`, dan atribut `hidden` sudah menentukan
+visibilitas; `stylesheet` membuat aturan dari file eksternal ikut dihitung,
+sehingga node yang disembunyikan stylesheet yang ditautkan tersembunyi bagi
+kueri. `image` mengambil header gambar agar `load` dan `error` mencerminkan
+status sebenarnya.
+
+## Yang berfungsi
+
+Terhadap rangkaian tes lokal testbed e2e di Lightpanda 1.0.4, hal-hal ini
+lolos tanpa perubahan:
+
+- `app.open`, `app.back`, serta `expect(browser).toHaveURL` dan
+  `toHaveTitle`.
+- Setiap kueri `screen` (`getByRole`, `getByLabel`, `getByText`,
+  `getByTestId`, filter, `nth`) dan tindakan padanya: `tap`, `fill`, `check`,
+  `select`, `press`, dan input keyboard.
+- Assertion polling pada teks, nilai, jumlah, dan state.
+- Mock `browser.route` dan penantian permintaan.
+- [Unduhan](/reference/web#waitfordownload) dengan `browser.waitForDownload`.
+- `browser.setCookies` dari sebuah tes.
+- [Sesi](/authentication): `test.setup` dengan `session.save`, dan `session:`
+  pada sebuah tes.
+- `app.screenshot` dan screenshot kegagalan. Lightpanda menggambar render
+  polos dari DOM, bukan halaman seperti yang ditampilkan Chrome.
+- Langkah agent: `agent.act`, `agent.assert`, `agent.extract`, dan
+  `agent.waitFor` membaca pohon layar, yang disediakan Lightpanda secara
+  lengkap. Rangkaian agent milik testbed lolos pada alur yang digerakkan
+  pohon (todos, wizard, sign-in, hover, context menu, long press, upload);
+  yang gagal adalah yang digambar di canvas, diseret, atau berada di bawah
+  lipatan. Penilaian berbasis piksel melihat render polos, jadi pertahankan
+  agent pada pohon.
+
+Tes yang melakukan assertion pada apa yang dilihat pengguna, bukan di mana
+sesuatu digambar, dapat dipindahkan apa adanya.
+
+## Yang tidak berfungsi
+
+Masing-masing menggagalkan tes dengan error biasa milik engine, bukan hang.
+Alasannya ada pada Lightpanda, dan
+[isu kompatibilitas Playwright](https://github.com/lightpanda-io/browser/issues/3076)-nya
+melacak sebagian besarnya.
+
+| Fitur | Yang terjadi | Mengapa |
+| ----- | ------------ | ------- |
+| [Dialog](/reference/web#ondialog) | `browser.onDialog` berjalan, lalu menggagalkan tes dengan `ENGINE_FAILURE`: `Page.handleJavaScriptDialog` melaporkan tidak ada dialog. | Lightpanda menjawab `alert`, `confirm` (`false`), dan `prompt` (`null`) sendiri sebelum klien sempat. |
+| [Unggah file](/reference/screen#setinputfiles) melalui tombol yang membuka input file tersembunyi | `setInputFiles` pada tombol gagal setelah batas waktu tindakan: klik tidak membuka file chooser. `setInputFiles` pada input itu sendiri berfungsi. | Lightpanda menerima `Page.setInterceptFileChooserDialog` tetapi tidak pernah mengirim `Page.fileChooserOpened`. |
+| [Iframe](/reference/web#framelocator) | `frameLocator` tidak menemukan apa pun. | Iframe tidak dimuat secara bawaan. `loadResources: ['stylesheet', 'iframe']` memuatnya; kueri dan pengisian kemudian berfungsi, tetapi listener di halaman induk pada elemen yang dibuat frame tidak terpicu. |
+| Drag and drop: `locator.swipeTo`, atau jalur `screen.swipe` ke target drop | Pointer bergerak, tetapi tidak ada yang dijatuhkan: node yang diseret tetap di tempatnya. | Input mouse belum memulai drag HTML di Lightpanda. |
+| `browser.setViewport` | Halaman mengukur ukuran baru, tetapi listener `resize` tidak pernah berjalan. | Event `resize` tidak dikirim. |
+| [Emulasi media](/reference/web#media-emulation): `colorScheme`, `reducedMotion`, `browser.emulateMedia` | Halaman tetap melaporkan `light` dan animasi penuh. | `Emulation.setEmulatedMedia` tidak mengubah jawaban `matchMedia`. |
+| Scroll: `scrollIntoView`, `scrollUntilVisible`, dan tindakan pada node "outside of the viewport" | Scroll tidak berefek, dan penantian actionability bisa melewati batas waktu. | Tanpa layout tidak ada posisi scroll yang dapat digeser. Render polos menumpuk setiap blok dalam satu kolom, sehingga lebih banyak isi halaman berada di bawah lipatan dibanding di Chrome, dan tidak ada yang di bawahnya dapat dijangkau. |
+| Konten `<canvas>`: pin, keypad, atau grafik yang digambar dengan context 2D | Screenshot tidak menampilkan gambar, dan canvas tidak memakan ruang. Tingkat piksel milik agent (`tap_at`, `type_at`, penilaian vision) tidak memiliki apa pun untuk dilihat. | `getContext('2d')` mengembalikan context yang tidak merekam apa pun yang digambar painter. |
+
+Rilis Lightpanda yang menutup salah satunya membuat barisnya hilang tanpa
+perubahan di sisi e2e; engine mengirim perintah CDP yang sama dengan yang
+dikirimnya ke Chrome.
+
+## Di mana cocok dipakai
+
+Lightpanda cocok untuk rangkaian tes yang banyak mengandalkan pembacaan layar
+oleh agent dan sedikit geometri: alur smoke, form, navigasi, halaman berbasis
+API, dan langkah `agent.act` yang pemeriksaannya berupa teks dan state.
+Rangkaian itu berjalan dalam sebagian kecil waktu dan memori Chrome, di mesin
+tanpa Chrome terpasang.
+
+Pertahankan target Chromium untuk sisanya, dan pilih berdasarkan target saat
+keduanya ada dalam satu konfigurasi:
+
+```bash
+e2e run --target lightpanda
+e2e run --target chromium
+```

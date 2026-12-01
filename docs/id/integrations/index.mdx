@@ -1,0 +1,59 @@
+---
+title: Browser dan perangkat cloud
+sidebarTitle: Ringkasan
+description: "Jalankan tes e2e di browser dan perangkat cloud dengan integrasi resmi untuk Kernel, Cloudflare, Notte, Expo, Limrun, BrowserStack, TestMu AI, E2B, Revyl, dan lainnya."
+"og:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
+"twitter:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
+---
+
+Integrasi resmi adalah satu paket yang memberi target `browser` atau `device`
+dari layanan cloud, melalui antarmuka provider milik engine. Hanya `browser`
+atau `device` milik target di konfigurasi yang berubah.
+
+<CardGroup cols={2}>
+  <Card title="Cloudflare Browser Run" icon="/images/integrations/cloudflare.svg" href="/integrations/browser-run">
+    `@e2e-dev/browser-run`: Chromium cloud untuk target web, per worker atau per tes.
+  </Card>
+  <Card title="Kernel" icon="/images/integrations/kernel.svg" href="/integrations/kernel">
+    `@e2e-dev/kernel`: Chromium cloud untuk target web, satu browser per worker atau per tes.
+  </Card>
+  <Card title="Notte" icon="/images/integrations/notte.svg" href="/integrations/notte">
+    `@e2e-dev/notte`: browser cloud Notte untuk target web, satu sesi per percobaan tes.
+  </Card>
+  <Card title="Lightpanda" icon="/images/integrations/lightpanda.svg" href="/integrations/lightpanda">
+    `@e2e-dev/lightpanda`: browser headless open-source, dijalankan per slot worker di komputer Anda sendiri, tanpa Chromium.
+  </Card>
+  <Card title="Moli" icon="/images/integrations/moli.png" href="/integrations/moli">
+    `@e2e-dev/moli`: browser Moli lokal dengan layout dan screenshot sesuai permintaan, dijalankan per slot worker.
+  </Card>
+  <Card title="Expo Simulators" icon="/images/integrations/expo.svg" href="/integrations/eas">
+    `@e2e-dev/eas`: simulator iOS dan emulator Android cloud untuk target mobile.
+  </Card>
+  <Card title="smol machines" icon="/images/integrations/smol.png" href="/integrations/smol">
+    `@e2e-dev/smol`: microVM Chromium di komputer Anda, setiap tes dalam sebuah branch dari browser yang sudah hangat.
+  </Card>
+  <Card title="Limrun" icon="/images/integrations/limrun.svg" href="/integrations/limrun">
+    `@e2e-dev/limrun`: simulator iOS dan emulator Android cloud, dengan instalasi aplikasi dan pembersihan perangkat.
+  </Card>
+  <Card title="TestMu AI" icon="/images/integrations/testmu.svg" href="/integrations/testmu">
+    `@e2e-dev/testmu`: emulator Android, simulator iOS, dan perangkat asli cloud untuk target mobile, serta Chrome dan Edge untuk target web.
+  </Card>
+  <Card title="BrowserStack" icon="/images/integrations/browserstack.svg" href="/integrations/browserstack">
+    `@e2e-dev/browserstack`: perangkat Android dan iOS asli BrowserStack App Automate untuk target mobile.
+  </Card>
+  <Card title="E2B" icon="/images/integrations/e2b.svg" href="/integrations/e2b">
+    `@e2e-dev/e2b`: sandbox Android 16 untuk target mobile, dan sandbox Chromium untuk target web.
+  </Card>
+  <Card title="Revyl" icon="/images/integrations/revyl.svg" href="/integrations/revyl">
+    `@e2e-dev/revyl`: simulator iOS dan emulator Android cloud untuk target mobile, dengan aplikasi yang diinstal dari URL `https`, serta Chrome cloud untuk target web.
+  </Card>
+</CardGroup>
+
+## Gunakan layanan tanpa integrasi
+
+Untuk layanan lain, tulis provider kecil di proyek Anda:
+[`BrowserProvider`](/reference/web#hosted-browsers) untuk engine web, atau
+[`DeviceProvider`](/mobile#hosted-devices) untuk engine mobile.
+
+Untuk menjalankan e2e di layanan CI seperti GitHub Actions, Expo Workflows,
+atau Norrix, lihat [Integrasi berkelanjutan](/ci).

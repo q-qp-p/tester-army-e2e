@@ -1,0 +1,206 @@
+---
+title: Browser smol machines
+sidebarTitle: smol machines
+description: "Jalankan setiap percobaan tes web e2e dalam branch tersendiri dari microVM Chromium yang sudah hangat di komputer Anda dengan provider browser smol() dari @e2e-dev/smol."
+"og:image": "https://e2e.com/docs/images/og/integrations/smol.png?v=93b61e0399"
+"twitter:image": "https://e2e.com/docs/images/og/integrations/smol.png?v=93b61e0399"
+---
+
+`smol()` dari `@e2e-dev/smol` adalah
+[provider browser](/reference/web#hosted-browsers) yang menjalankan Chromium
+dalam microVM [smol machines](https://smolmachines.com) di komputer Anda.
+Setiap slot worker menyalakan satu mesin browser. Secara bawaan, setiap
+percobaan tes berjalan dalam branch copy-on-write darinya, siap dalam sekitar
+satu detik, sehingga setiap percobaan ulang dimulai dari state browser yang
+sama. Data aplikasi hanya direset ketika aplikasi
+[berjalan di dalam mesin](#run-the-app-in-the-machine). State di komputer
+Anda atau di layanan eksternal tetap dibagi bersama.
+
+## Siapkan provider
+
+<Note>
+smol machines berjalan di macOS pada Apple Silicon, atau di Linux dengan KVM
+(`/dev/kvm`). Tidak memerlukan akun atau API key. Boot pertama mengunduh image
+Playwright Ubuntu, sehingga lebih lama.
+</Note>
+
+Pasang provider dan SDK smol machines:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev @e2e-dev/smol smolmachines
+```
+
+```bash pnpm
+pnpm add -D @e2e-dev/smol smolmachines
+```
+
+```bash bun
+bun add -d @e2e-dev/smol smolmachines
+```
+</CodeGroup>
+
+Atur `browser` milik target ke `smol()`:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { smol } from '@e2e-dev/smol';
+
+export default {
+  targets: [
+    {
+      name: 'web',
+      engine: web({ browser: smol({ hostPorts: [3000] }) }),
+      app: {
+        url: 'http://localhost:3000',
+        command: { executable: 'npm', args: ['run', 'dev'] },
+      },
+    },
+  ],
+  workers: 4,
+} satisfies E2EConfig;
+```
+
+Di dalam mesin, `localhost` adalah mesin itu sendiri. `hostPorts` mencantumkan
+port di komputer Anda yang dijangkau browser sebagai `localhost`-nya sendiri,
+sehingga `app.url` tetap `http://localhost:3000`.
+
+<Warning>
+`hostPorts` bukan allowlist. Mesin dapat menjangkau port loopback mana pun di
+komputer Anda melalui `host.smolvm.internal`, dan memiliki akses jaringan
+keluar tanpa batasan. Hentikan layanan loopback yang sensitif sebelum Anda
+menguji aplikasi yang tidak tepercaya dengan `smol()`.
+</Warning>
+
+## Mulai setiap tes dalam keadaan masuk
+
+`prepare` menjalankan setiap browser hangat sekali sebelum percobaan apa pun
+membuat branch darinya. Setiap percobaan pada slot itu dimulai dengan cookie,
+storage, dan halaman yang ditinggalkannya. Fitur ini menggantikan
+[sesi](/authentication), yang tidak dapat dipakai scope `'attempt'`.
+
+`prepare` menerima endpoint DevTools milik browser. Bekerjalah di context
+bawaan, tempat percobaan berjalan. Putuskan koneksi sebelum `prepare` selesai,
+dan biarkan browser tetap berjalan.
+
+<Accordion title="Masuk dengan Playwright">
+Pasang versi `playwright-core` yang dipin `@e2e-dev/web`, 1.65.1 saat ini, dan
+samakan saat Anda melakukan upgrade. pnpm tidak mengizinkan konfigurasi Anda
+mengimpor dependensi dari dependensi.
+
+<CodeGroup>
+```bash npm
+npm install --save-dev playwright-core@1.65.1
+```
+
+```bash pnpm
+pnpm add -D playwright-core@1.65.1
+```
+
+```bash bun
+bun add -d playwright-core@1.65.1
+```
+</CodeGroup>
+
+```ts title="Provider options"
+import { chromium } from 'playwright-core';
+
+smol({
+  hostPorts: [3000],
+  prepare: async (cdpEndpoint) => {
+    const browser = await chromium.connectOverCDP(cdpEndpoint);
+    const page = browser.contexts()[0]!.pages()[0]!;
+    await page.goto('http://localhost:3000/login');
+    await page.getByLabel('Email').fill('qa@example.com');
+    await page.getByLabel('Password').fill(process.env.QA_PASSWORD!);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.waitForURL('**/dashboard');
+    await browser.close();
+  },
+})
+```
+
+Pada browser dari `connectOverCDP`, `browser.close()` hanya memutus koneksi.
+</Accordion>
+
+## Jalankan aplikasi di dalam mesin
+
+Dengan `app`, aplikasi yang diuji berjalan di setiap mesin browser, bukan di
+komputer Anda, sehingga tidak ada yang dilakukan tes atau agent terhadapnya
+yang berjalan di host. Mesin tetap dapat menjangkau port loopback Anda,
+seperti yang diperingatkan [Siapkan provider](#set-up-the-provider). Pada
+scope `'attempt'`, setiap percobaan mendapat salinan sendiri dari aplikasi
+yang berjalan beserta file-nya, termasuk database lokal.
+
+```ts title="Provider options"
+smol({
+  app: {
+    source: '.',
+    setup: 'npm ci && npm run db:seed',
+    start: 'npm start',
+    port: 3000,
+    env: { DATABASE_URL: 'file:/app/dev.db' },
+  },
+})
+```
+
+Atur `app.url` ke `http://localhost:<port>` dan jangan deklarasikan
+`app.command`. `setup` dan `start` berjalan di setiap boot mesin, sebelum
+`prepare`.
+
+| Field `app` | Artinya |
+| ----------- | ------- |
+| `start`     | Wajib. Perintah shell yang melayani aplikasi, dijalankan di latar belakang di `/app`. Provider menunggu hingga 180 detik agar aplikasi menjawab di `port`. |
+| `port`      | Wajib. Port yang didengarkan aplikasi di dalam mesin. Bukan 80 atau 9229, yang dipakai browser, dan tidak ada di `hostPorts`. |
+| `source`    | Direktori yang disalin ke `/app`, tanpa `node_modules`, `.git`, atau `.e2e`. Ditentukan dari tempat eksekusi dimulai. Bawaannya `.`. |
+| `setup`     | Skrip shell yang dijalankan sebagai root di `/app` sebelum `start`. Image menyertakan Node.js dan npm, sehingga `npm ci` menginstal dependensi untuk Linux milik mesin. |
+| `env`       | Variabel environment untuk `setup` dan `start`. Namanya harus berupa nama variabel shell. |
+
+## Pilih scope
+
+`scope: 'attempt'`, yang menjadi bawaan, memberi setiap percobaan branch
+sendiri dari browser hangat milik slot, dengan batasan
+[lease per percobaan](/reference/web#hosted-browsers).
+
+`scope: 'worker'` menyimpan satu mesin per slot worker selama eksekusi.
+Setiap percobaan mendapat browser context baru di atasnya, seperti pada
+eksekusi lokal, sehingga sesi dan opsi seperti `headers` dan `locale`
+berfungsi. Tidak ada yang di-branch, dan `prepare` menghasilkan
+`INVALID_CONFIG`.
+
+## Opsi
+
+| Opsi        | Bawaan      | Artinya |
+| ----------- | ----------- | ------- |
+| `scope`     | `'attempt'` | Lihat [Pilih scope](#choose-a-scope). |
+| `prepare`   | tidak ada   | Lihat [Mulai setiap tes dalam keadaan masuk](#start-every-test-signed-in). |
+| `hostPorts` | `[]`        | Lihat [Siapkan provider](#set-up-the-provider). Bukan 80 atau 9229. |
+| `app`       | tidak ada   | Lihat [Jalankan aplikasi di dalam mesin](#run-the-app-in-the-machine). |
+| `setup`     | tidak ada   | Skrip shell yang dijalankan sebagai root di setiap mesin sebelum Chromium dimulai, seperti `apt-get update && apt-get install -y fonts-noto-cjk` untuk font tambahan. |
+| `cpus`      | `2`         | vCPU per mesin. |
+| `memoryMb`  | `2048`      | Memori per mesin dalam MiB. |
+
+## Perbedaan dari browser lokal
+
+Back/forward cache browser dimatikan, sehingga kembali ke halaman sebelumnya
+memuat ulang halaman. `browser.waitForDownload` bekerja seperti secara lokal.
+
+## Bersihkan mesin yang tersisa
+
+Runner menghapus mesin milik eksekusi saat eksekusi berakhir, termasuk mesin
+milik worker yang crash. Runner yang dimatikan paksa, seperti pada job CI yang
+dibatalkan, meninggalkan mesin scope `'worker'` miliknya, dalam keadaan
+berhenti, dengan nama yang diawali `e2e-`. Daftarkan dan hapus dengan
+[CLI smol](https://smolmachines.com), misalnya `smol machine ls`.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Keamanan" icon="shield-halved" href="/security">
+    Apa yang berjalan di komputer Anda, dan apa yang masih dapat bocor.
+  </Card>
+  <Card title="Browser cloud" icon="globe" href="/reference/web#hosted-browsers">
+    Cara provider browser menyewa browser, dan batasan scope `'attempt'`.
+  </Card>
+</CardGroup>

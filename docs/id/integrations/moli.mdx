@@ -1,0 +1,90 @@
+---
+title: Moli
+sidebarTitle: Moli
+description: "Jalankan tes web e2e di browser Moli lokal, browser open-source yang berbicara Chrome DevTools Protocol, dengan startup dan pembersihan otomatis melalui @e2e-dev/moli."
+---
+
+[Moli](https://github.com/lexmount/moli) adalah browser open-source yang
+berbicara Chrome DevTools Protocol. `moli()` dari `@e2e-dev/moli` menjalankan
+satu browser lokal per slot worker dan menghentikannya bersama eksekusi.
+
+## Jalankan target Moli
+
+Pasang [binari Moli](https://github.com/lexmount/moli#direct-installation)
+dan paket berikut:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/web @e2e-dev/moli
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/web @e2e-dev/moli
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/web @e2e-dev/moli
+```
+</CodeGroup>
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { moli } from '@e2e-dev/moli';
+
+export default {
+  targets: [
+    {
+      name: 'moli',
+      engine: web({ browser: moli() }),
+      app: { url: 'http://localhost:3000' },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+Jalankan tes Anda dengan [`e2e run`](/reference/cli#e2e-run). Setiap worker
+memakai proses Moli terpisah pada port loopback yang tersedia. Server yang
+tidak membuka CDP dalam sepuluh detik membuat lease-nya gagal.
+
+## Konfigurasikan browser
+
+| Opsi | Bawaan | Artinya |
+| --- | --- | --- |
+| `binary` | `MOLI_PATH`, lalu `PATH`, lalu `~/.local/bin/moli` | Jalur atau nama executable. Ditentukan dari environment eksekusi saat browser dimulai. |
+| `layout` | `true` | Berikan `--layout` untuk layout dan screenshot sesuai permintaan. |
+| `loadResources` | `true` | Berikan `--resource` untuk mengambil gambar, font, audio, video, media, dan text track opsional. |
+| `args` | `[]` | Argumen `moli serve` tambahan. |
+
+Provider mendukung scope worker. Lease per percobaan belum diimplementasikan.
+
+<Accordion title="Hubungkan ke server yang Anda jalankan sendiri">
+Jalankan Moli di terminal terpisah:
+
+```bash
+moli serve --host 127.0.0.1 --port 19222 --layout --resource
+```
+
+Gunakan opsi `connect` milik engine web untuk menghubungkan. Eksekusi membiarkan server ini tetap berjalan:
+
+```ts
+web({ connect: { cdpEndpoint: () => process.env.MOLI_CDP_URL?.trim() || 'http://127.0.0.1:19222' } })
+```
+</Accordion>
+
+## Periksa kompatibilitas browser
+
+Jalankan rangkaian tes Anda terhadap build Moli yang Anda deploy. Periksa
+[isu upstream](https://github.com/lexmount/moli/issues) untuk celah
+kompatibilitas CDP.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="API browser" icon="globe" href="/reference/web#the-browser-fixture">
+    Navigasi, intersepsi jaringan, unduhan, dan screenshot.
+  </Card>
+  <Card title="Autentikasi" icon="key" href="/authentication">
+    Simpan dan pulihkan sesi yang sudah masuk di berbagai tes.
+  </Card>
+</CardGroup>

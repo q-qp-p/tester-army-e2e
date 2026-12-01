@@ -1,0 +1,84 @@
+---
+title: Cloudflare Browser Run
+sidebarTitle: Browser Run
+description: "Jalankan tes web e2e di Chromium cloud milik Cloudflare Browser Run dengan provider browser browserRun() dari @e2e-dev/browser-run."
+---
+
+`browserRun()` dari `@e2e-dev/browser-run` memberi setiap slot worker, atau setiap percobaan tes, browser Chromium yang di-host Cloudflare.
+Tes memakai engine web dan fixture yang sama.
+
+## Hubungkan akun Anda
+
+Buat [API token Cloudflare](https://developers.cloudflare.com/browser-run/cdp/) dengan izin `Browser Rendering - Edit` untuk akun Anda.
+Atur `CLOUDFLARE_ACCOUNT_ID` dan `CLOUDFLARE_API_TOKEN` di environment tempat `e2e run` dimulai.
+
+Pasang provider bersama `e2e` dan `@e2e-dev/web`:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev @e2e-dev/browser-run
+```
+
+```bash pnpm
+pnpm add -D @e2e-dev/browser-run
+```
+
+```bash bun
+bun add -d @e2e-dev/browser-run
+```
+</CodeGroup>
+
+Atur browser milik target:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { browserRun } from '@e2e-dev/browser-run';
+
+export default {
+  targets: [{
+    name: 'cloudflare',
+    engine: web({ browser: browserRun() }),
+    app: { url: 'https://staging.example.com' },
+  }],
+  workers: 2,
+} satisfies E2EConfig;
+```
+
+Gunakan URL aplikasi HTTPS yang publik. Browser cloud tidak dapat menjangkau `localhost` milik runner; ekspos aplikasi lokal melalui tunnel.
+
+## Atur masa hidup browser
+
+| Opsi | Bawaan | Artinya |
+| --- | --- | --- |
+| `scope` | `'worker'` | Satu browser per slot worker. `'attempt'` menyewa browser baru untuk setiap percobaan dan percobaan ulang. |
+| `keepAlive` | `600000` | Batas waktu tanpa aktivitas dalam milidetik, dari `10000` sampai `1200000`. |
+
+Batas waktu menghitung waktu tanpa perintah CDP, bahkan saat masih terhubung. Naikkan `keepAlive` bila tes dapat berhenti lebih dari sepuluh menit.
+
+Scope worker membuat context terisolasi untuk setiap percobaan.
+Scope attempt memakai context bawaan browser baru dan mendukung koneksi ulang ke browser itu setelah transport terputus.
+[Batasan provider per percobaan](/reference/web#hosted-browsers) berlaku.
+
+Sesi dihapus saat teardown. Jika runner keluar sebelum pembersihan, batas waktu tanpa aktivitas mengakhiri browser.
+
+## Periksa kompatibilitas
+
+Chromium, navigasi, locator, route jaringan, cookie, screenshot, dan video screencast engine web memakai CDP.
+Header otorisasi CDP mengautentikasi koneksi browser dan tidak menjadi header permintaan halaman.
+
+Navigasi riwayat dapat melewati batas waktu di Browser Run saat menunggu event `load` halaman setelah `browser.back()` atau `browser.forward()`.
+
+Unduhan file jarak jauh tidak didukung. Browser Run tidak menyediakan API filesystem browser yang dapat dibaca provider.
+Rekaman sesi bawaan Cloudflare tidak dilampirkan ke laporan.
+Saat [video](/reference/config#video) diaktifkan, engine web merekam screencast WebM per percobaan.
+
+Jaga `workers` dalam [batas konkurensi dan akuisisi](https://developers.cloudflare.com/browser-run/limits/) akun Anda.
+HTTP `401` atau `403` menyebut izin token yang perlu diperiksa.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Browser cloud" href="/reference/web#hosted-browsers">Pahami scope dan isolasi provider.</Card>
+  <Card title="Engine web" href="/web">Konfigurasikan viewport, akses aplikasi, dan video.</Card>
+</CardGroup>

@@ -1,0 +1,270 @@
+---
+title: TestMu AI
+sidebarTitle: TestMu AI
+description: "Jalankan tes mobile e2e di emulator, simulator, dan perangkat asli TestMu AI (dahulu LambdaTest), serta tes web di Chrome dan Edge cloud miliknya, dengan @e2e-dev/testmu."
+"og:image": "https://e2e.com/docs/images/og/integrations/testmu.png?v=4bc1e43b07"
+"twitter:image": "https://e2e.com/docs/images/og/integrations/testmu.png?v=4bc1e43b07"
+---
+
+`@e2e-dev/testmu` menjalankan target di
+[TestMu AI](https://www.lambdatest.com) (dahulu LambdaTest). `testmu()` adalah
+[provider perangkat](/mobile#hosted-devices) untuk emulator Android,
+simulator iOS, dan perangkat asli. `testmuBrowsers()` dari
+`@e2e-dev/testmu/web` adalah
+[provider browser](/reference/web#hosted-browsers) untuk Chrome dan Edge
+cloud. Tes tetap sama.
+
+## Autentikasi
+
+Atur `LT_USERNAME` dan `LT_ACCESS_KEY` di environment tempat `e2e run`
+dimulai, seperti secret CI. Salin dari **Account Settings → Password &
+Security → Username and Access Key**
+([accounts.lambdatest.com/security/username-accesskey](https://accounts.lambdatest.com/security/username-accesskey)).
+Tanpa salah satunya, lease gagal sebelum tes apa pun dimulai.
+`testmuBrowsers()` mengirimkannya hanya di URL CDP setiap sesi, tidak pernah
+di baris log.
+
+## Jalankan target mobile di perangkat
+
+Setiap slot worker menyewa satu perangkat saat eksekusi dimulai dan
+melepasnya saat eksekusi berakhir.
+
+<Tip>
+Tidak diperlukan Mac, Xcode, atau Android SDK untuk menjalankan e2e dengan
+perangkat cloud.
+</Tip>
+
+Pasang integrasi bersama engine mobile:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/mobile @e2e-dev/testmu
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/mobile @e2e-dev/testmu
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/mobile @e2e-dev/testmu
+```
+</CodeGroup>
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+import { testmu } from '@e2e-dev/testmu';
+
+const apk = 'https://prod-mobile-artefacts.lambdatest.com/assets/docs/proverbial_android.apk';
+const ipa = 'https://prod-mobile-artefacts.lambdatest.com/assets/docs/proverbial_ios.ipa';
+
+export default {
+  targets: [
+    {
+      name: 'android-emulator',
+      engine: mobile({
+        platform: 'android',
+        device: testmu({ device: 'Galaxy S22 Ultra 5G', osVersion: '14', app: apk }),
+      }),
+      app: { bundleId: 'com.lambdatest.proverbial' },
+    },
+    {
+      name: 'ios-real',
+      engine: mobile({
+        platform: 'ios',
+        device: testmu({ device: 'iPhone 16', osVersion: '18', app: ipa, deviceType: 'real' }),
+      }),
+      app: { bundleId: 'proverbial' },
+    },
+    {
+      name: 'android-real',
+      engine: mobile({
+        platform: 'android',
+        device: testmu({ device: 'Pixel 6', osVersion: '14', app: apk, deviceType: 'real' }),
+      }),
+      app: { bundleId: 'com.lambdatest.proverbial' },
+    },
+  ],
+  workers: 1,
+} satisfies E2EConfig;
+```
+
+`device` dan `osVersion` harus persis sama dengan katalog TestMu AI, seperti
+yang dicantumkan [capabilities generator](https://www.lambdatest.com/capabilities-generator):
+`18.0` untuk perangkat iOS virtual, `18` untuk yang asli, `14` untuk Android.
+Perangkat asli dan virtual memiliki katalog terpisah.
+
+`app` adalah build yang diinstal TestMu AI pada setiap sesi: id aplikasi
+`lt://`, URL `https`, atau jalur lokal, yang ditentukan dari direktori
+`e2e.config.ts` lalu diunggah. Gunakan `.apk` atau `.aab` di Android, `.app`
+yang di-zip di simulator iOS, dan `.ipa` yang sudah ditandatangani di
+perangkat iOS asli. Jangan cantumkan `app.appPath` milik target, dan
+pertahankan `app.bundleId` untuk `app.open()`.
+
+<Accordion title="Contoh tes">
+
+```ts title="tests/home.e2e.ts"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('Proverbial home screen', async ({ app, screen }) => {
+  await app.open();
+  await expect(screen.getByText('Proverbial')).toBeVisible();
+  // Android labels the button GEOLOCATION, iOS GeoLocation.
+  await expect(screen.getByRole('button', /^geolocation$/i)).toBeVisible();
+});
+```
+</Accordion>
+
+## Jalankan target web di browser
+
+Setiap slot worker mendapat sesi Chrome atau Edge sendiri selama eksekusi.
+Setiap percobaan mendapat browser context baru dalam sesi itu, seperti pada
+eksekusi lokal, sehingga tes tidak pernah melihat cookie, storage, atau izin
+milik tes lain.
+
+Pasang integrasi bersama engine web:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/web @e2e-dev/testmu
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/web @e2e-dev/testmu
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/web @e2e-dev/testmu
+```
+</CodeGroup>
+
+Atur `browser` milik target ke `testmuBrowsers()`:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { testmuBrowsers } from '@e2e-dev/testmu/web';
+
+export default {
+  targets: [
+    {
+      name: 'testmu-web',
+      engine: web({ browser: testmuBrowsers(), viewport: null }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+## Opsi perangkat
+
+| Opsi          | Bawaan          | Artinya |
+| ------------- | --------------- | ------- |
+| `device`      | wajib           | Nama perangkat seperti yang dicantumkan katalog TestMu AI (`'Galaxy S22 Ultra 5G'`, `'iPhone 16'`). |
+| `osVersion`   | wajib           | Versi OS seperti yang dicantumkan katalog untuk perangkat itu. |
+| `app`         | wajib           | Build yang diinstal TestMu AI: id aplikasi `lt://`, URL `https`, atau jalur lokal. |
+| `deviceType`  | `'virtual'`     | `'virtual'` untuk emulator atau simulator, `'real'` untuk perangkat asli. |
+| `project`     | `'e2e'`         | Proyek di dasbor tempat sesi dikelompokkan. |
+| `build`       | id eksekusi     | Build di dasbor tempat sesi dikelompokkan. |
+| `sessionName` | `e2e-<run id>-<target>-<slot>` | Nama sesi di dasbor. Dengan lebih dari satu slot worker, `-<slot>` ditambahkan. |
+| `orientation` | milik perangkat | `'portrait'` atau `'landscape'`. |
+| `geoLocation` | milik TestMu AI | Kode negara tempat IP perangkat dilokasikan (`'US'`). |
+| `timezone`    | milik perangkat | Zona waktu (`'UTC+05:30'`). |
+| `language`    | milik perangkat | Kode bahasa (`'fr'`). |
+| `locale`      | milik perangkat | Locale (`'fr_FR'`). |
+| `appiumVersion` | milik TestMu AI | Versi Appium untuk sesi (`'2.16.2'`). |
+
+Fitur perangkat diatur saat sesi dimulai dan berlaku selama seluruh sesi.
+Opsi yang tidak dikenal atau nilai yang tidak valid membuat pemuatan
+konfigurasi gagal dengan `INVALID_CONFIG`.
+
+## Opsi browser
+
+| Opsi | Bawaan | Artinya |
+| ------ | ------- | ------- |
+| `browserName` | `'Chrome'` | `'Chrome'` atau `'MicrosoftEdge'`. Engine web terhubung melalui CDP, sehingga browser lain membuat konfigurasi gagal. |
+| `capabilities` | tidak ada | `browserVersion`, dikirim di samping `browserName`, dan field `LT:Options` milik TestMu AI, seperti `platform`, `geoLocation`, `timezone`, `video`, `network`, atau `tunnel` dan `tunnelName` untuk [TestMu AI Tunnel](https://www.lambdatest.com/support/docs/testing-locally-hosted-pages/). |
+
+Provider mengirim `platform` (`Windows 11`, karena TestMu AI menolak sesi
+tanpa itu), `build` (id eksekusi), `project` (`e2e`), dan `idleTimeout` (600
+detik) kecuali `capabilities` mengaturnya. Sesi Edge mendapat
+`--user-data-dir=remote-debug-profile-edge` di `browserOptions` kecuali
+`capabilities` mengaturnya. Provider mengatur `user`, `accessKey`, dan `name`
+sendiri, sehingga `capabilities` yang mengatur salah satunya membuat
+konfigurasi gagal dengan `INVALID_CONFIG`. Begitu juga `LT:Options` yang
+bersarang, `browserName` (gunakan opsinya), nilai yang tidak dapat dibawa JSON,
+dan opsi `testmuBrowsers()` yang salah eja. Key `capabilities` lainnya dikirim
+ke TestMu AI tanpa diperiksa.
+
+```ts
+testmuBrowsers({
+  browserName: 'MicrosoftEdge',
+  capabilities: { browserVersion: '140', platform: 'Windows 10', build: `checkout ${process.env.GITHUB_SHA}`, video: true },
+})
+```
+
+## Temukan sesi dan video
+
+Secara bawaan, dasbor menamai setiap sesi `e2e-<run id>-<target>-<slot>`.
+
+Percobaan yang merekam [video](/reference/config#video) mendapat:
+
+- **Di perangkat**, tautan ke rekaman sesi dari TestMu AI, ditemukan lewat
+  `build` dan `sessionName`-nya. Rekaman mencakup seluruh sesi, sehingga
+  setiap percobaan pada satu slot worker menautkan video yang sama. Eksekusi
+  yang tumpang tindih dan berbagi `build` dan `sessionName` yang tetap dapat
+  menautkan video satu sama lain; nilai bawaan tidak pernah demikian.
+- **Di browser**, screencast halaman dari engine web, seperti pada eksekusi
+  lokal. TestMu AI merekam layar sesi ketika Anda memberikan
+  `capabilities: { video: true }`. Tonton di dasbor TestMu AI.
+
+## Batasan
+
+- **Sesi paralel.** Jaga `workers` dikali jumlah target TestMu AI tetap dalam
+  jumlah sesi paralel di paket Anda. Sesi browser di luar paket menunggu di
+  antrean TestMu AI.
+- **Sesi perangkat ditagih selama disewa.** Sesi perangkat dimulai saat
+  slot-nya disewa, yang memakan waktu sekitar 30 sampai 75 detik. Sesi ditagih
+  sampai eksekusi melepasnya, bahkan ketika tidak ada tes yang berjalan di
+  dalamnya.
+- **Runner dihentikan pada perangkat.** Jika runner dimatikan sebelum melepas
+  perangkat, tidak ada yang mengirim perintah lagi ke sesi.
+  [Batas waktu menganggur](https://www.lambdatest.com/support/docs/desired-capabilities-in-appium/)
+  TestMu AI (120 detik secara bawaan) mengakhirinya, sekitar tiga menit
+  setelah perintah terakhirnya.
+- **Pelepasan yang tidak terkonfirmasi menggagalkan eksekusi.** Pelepasan
+  menggagalkan eksekusi ketika agent-device tidak dapat memastikan bahwa sesi
+  perangkat telah diakhiri, bahkan ketika semua tes lolos. Ini terjadi ketika
+  pembersihan sesi TestMu AI gagal (dengan `cleanupTimeout` tersisa lebih dari
+  20 detik) atau tidak terkonfirmasi sepanjang penghentian daemon, atau ketika
+  daemon keluar selama eksekusi. Di Windows, mengakhiri sesi sebelum
+  penghentian daemon juga memerlukan `cleanupTimeout` tersisa lebih dari 20
+  detik (pertahankan bawaan 30 detik). Temukan sesi di dasbor lewat `build`
+  dan `sessionName`-nya.
+- **Pengaturan perangkat dan log.** Pengaturan perangkat (izin, lokasi,
+  jaringan, tampilan), system alert, perekaman dan log perangkat melalui
+  agent-device, serta port reverse tidak tersedia. Baca log di dasbor TestMu
+  AI, dan gunakan TestMu AI Tunnel untuk menjangkau server di jaringan Anda.
+- **Koneksi browser 60 detik.** Engine web menunggu paling lama 60 detik
+  hingga sesi browser menerima koneksi CDP. `launchTimeout` yang lebih pendek
+  mengakhiri penantian lebih cepat, tetapi yang lebih panjang tidak
+  memperpanjangnya. Sesi yang masih mengantre atau disediakan setelah itu
+  gagal dengan `LAUNCH_TIMEOUT`, atau dengan `ENGINE_FAILURE` ketika
+  `launchTimeout` lebih dari 60 detik.
+- **Koneksi browser terputus.** Sesi browser tidak dapat dilanjutkan, sehingga
+  koneksi yang terputus menggagalkan percobaan.
+- **Unduhan browser.** Browser TestMu AI menyimpan unduhan di mesinnya
+  sendiri, sehingga `browser.waitForDownload` gagal dengan `ENGINE_FAILURE`.
+  Lakukan assertion pada tautan unduhan atau permintaannya sebagai gantinya.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Perangkat cloud" icon="mobile" href="/mobile#hosted-devices">
+    Cara provider perangkat menyewa perangkat.
+  </Card>
+  <Card title="Browser cloud" icon="globe" href="/reference/web#hosted-browsers">
+    Cara provider browser menyewa browser.
+  </Card>
+</CardGroup>
