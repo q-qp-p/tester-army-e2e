@@ -1,0 +1,272 @@
+---
+title: Telemetri
+description: "Lihat data penggunaan anonim yang dikirim CLI e2e, apa yang tidak pernah dikirimnya, ke mana data itu pergi, dan cara memilih keluar dari telemetri."
+"og:image": "https://e2e.com/docs/images/og/telemetry.png?v=723dc5172f"
+"twitter:image": "https://e2e.com/docs/images/og/telemetry.png?v=723dc5172f"
+---
+
+CLI `e2e` mengirim data penggunaan anonim: perintah, engine, dan fitur mana
+yang dipakai orang, dan di mana eksekusi gagal. Telemetri aktif secara bawaan.
+Yang dikirim adalah jumlah dan versi, tidak pernah isi tes, isi aplikasi, atau
+kredensial.
+
+## Pilih keluar
+
+Salah satu dari ini mematikan telemetri:
+
+<CodeGroup>
+```bash npm
+npx e2e telemetry disable   # saved in ~/.config/e2e/telemetry.json
+export E2E_TELEMETRY_DISABLED=1          # for a shell or a CI job
+export DO_NOT_TRACK=1                    # the cross-tool convention
+```
+
+```bash pnpm
+pnpm exec e2e telemetry disable   # saved in ~/.config/e2e/telemetry.json
+export E2E_TELEMETRY_DISABLED=1          # for a shell or a CI job
+export DO_NOT_TRACK=1                    # the cross-tool convention
+```
+
+```bash bun
+bunx e2e telemetry disable   # saved in ~/.config/e2e/telemetry.json
+export E2E_TELEMETRY_DISABLED=1          # for a shell or a CI job
+export DO_NOT_TRACK=1                    # the cross-tool convention
+```
+</CodeGroup>
+
+Variabel environment didahulukan dari pengaturan yang tersimpan.
+`e2e telemetry enable` membatalkan `disable` yang tersimpan. `e2e telemetry`
+mencetak statusnya dan, bila mati, alasannya. File preferensi berada di bawah
+`$XDG_CONFIG_HOME/e2e/` bila variabel itu diatur, dan `%APPDATA%\e2e\` di
+Windows.
+
+`disable` juga menghentikan perintah yang sudah berjalan di terminal lain.
+Tidak ada yang dikirim bila direktori preferensi tidak dapat ditulis, atau dari
+checkout sumber repositori e2e.
+
+## Lihat apa yang akan dikirim
+
+<CodeGroup>
+```bash npm
+E2E_TELEMETRY_DEBUG=1 npx e2e run
+```
+
+```bash pnpm
+E2E_TELEMETRY_DEBUG=1 pnpm exec e2e run
+```
+
+```bash bun
+E2E_TELEMETRY_DEBUG=1 bunx e2e run
+```
+</CodeGroup>
+
+CLI mencetak payload persisnya ke stderr sebagai `[telemetry] {...}` dan tidak
+mengirim apa pun.
+
+## Apa yang dikirim
+
+Setiap perintah mengirim satu event `e2e_cli_session`. `run` dan `explore`
+juga mengirim `e2e_run_completed`, `init` mengirim `e2e_init_completed` (begitu
+juga `explore` ketika menjalankan wizard init lebih dulu), `upgrade` mengirim
+`e2e_upgrade_completed`, dan `mcp` mengirim satu `e2e_mcp_session` per sesi
+MCP. `--help` dan `--version` tidak mengirim apa pun, pada perintah mana pun.
+`run()` dan `explore()` dari `e2e/runner` tidak mengirim event sesi, hanya satu
+`e2e_run_completed` per panggilan yang mengembalikan laporan.
+
+Event dikirim dalam satu permintaan ketika perintah, `run()`, atau `explore()`
+berakhir, dengan tenggat dua detik. `e2e mcp` mengirim setiap event sesi dalam
+permintaannya sendiri, dan `e2e run --watch` mengirim event setiap eksekusi
+ketika eksekusi itu berakhir.
+
+Event hanya memuat properti di bawah. Kode error yang bukan token huruf besar
+dikirim sebagai `OTHER`. Nama engine, platform, model, fleet, atau klien MCP,
+atau versi klien MCP, yang bukan token biasa berisi huruf, angka, titik, tanda
+hubung, dan garis bawah dikirim sebagai `other`. Versi engine yang bukan semver
+dikirim sebagai `unversioned`. Pada jumlah panggilan tindakan dan tool, tool
+milik proyek sendiri dihitung bersama sebagai `tool`, dan nama lain sebagai
+`other`.
+
+<AccordionGroup>
+<Accordion title="Setiap event">
+
+| Properti | Nilai |
+| --- | --- |
+| `distinct_id` | ID acak yang disimpan di file preferensi. CI memakai `ci:<vendor>` sebagai gantinya, dan fleet memakai `fleet:<name>` (lihat [Dalam fleet](#in-a-fleet)) |
+| `project_id` | Hash dari commit akar repositori, dibagi di seluruh clone penuh. `null` di luar git dan pada clone dangkal |
+| `session_id` | ID acak untuk satu pemanggilan ini |
+| `first_run`, `days_since_first_run` | Apakah perintah ini membuat file preferensi, dan jumlah hari penuh sejak itu. `null` di CI, di fleet, dan untuk file preferensi dari sebelum waktunya dicatat |
+| `os`, `os_release`, `arch`, `cpu_count`, `memory_gb`, `docker`, `wsl`, `tty` | Kelas mesin |
+| `sandbox` | microVM yang dinyatakan kernel sebagai dirinya (`firecracker`), selain itu `null` |
+| `ci`, `ci_name` | Apakah `CI` diatur, dan vendor bila ada yang menyatakan dirinya (`github-actions`, `gitlab`, `circleci`, ...) |
+| `fleet` | Nilai `E2E_TELEMETRY_FLEET`, `null` bila tidak diatur |
+| `coding_agent` | Coding agent yang shell-nya menjalankan perintah, bila ada yang menyatakan dirinya (`claude-code`, `cursor`, `codex`, ...) |
+| `e2e_version`, `package_manager` | Versi e2e, dan package manager yang memulai CLI |
+| `runtime`, `runtime_version`, `node_version` | `node`, `bun`, atau `deno`, beserta versinya. `node_version` adalah versi Node itu sendiri, atau versi kompatibilitas Node di bawah Bun atau Deno |
+| `$lib`, `$lib_version`, `$process_person_profile`, `$geoip_disable` | `e2e`, versinya, `false`, dan `true`: PostHog tidak menyimpan profil orang dan tidak menurunkan lokasi |
+
+</Accordion>
+<Accordion title="e2e_cli_session, sekali per perintah">
+
+| Properti | Nilai |
+| --- | --- |
+| `command` | `init`, `run`, `list`, `cache ls`, `guide`, `telemetry`, ... |
+| `flags` | Nama flag yang diberikan, seperti `--headed` atau `--tag`. Tidak pernah nilainya |
+| `exit_code`, `duration_ms` | Bagaimana perintah berakhir dan berapa lama waktunya |
+| `error_code` | Kode runner dari kegagalan yang menghentikan perintah sebelum sempat berjalan (`CONFIG_NOT_FOUND`, `INVALID_CONFIG`, ...), `CLI_USAGE` untuk flag/argumen yang ditolak, atau `null` |
+
+</Accordion>
+<Accordion title="e2e_init_completed, sekali per wizard init">
+
+| Properti | Nilai |
+| --- | --- |
+| `result` | `scaffolded`, `already-initialized`, `cancelled`, `install-failed`, `not-interactive`, `invalid-project`, atau `example-failed` |
+| `yes`, `existing_config` | Apakah `--yes` diberikan, dan apakah konfigurasi sudah ada, sehingga tidak ada engine atau gateway yang ditanyakan |
+| `example` | Nama `--example` (`with-vite`, `with-expo`, ...), `null` tanpa flag |
+| `engine`, `gateway` | ID engine dan gateway model yang dipilih untuk konfigurasi baru (`web`, `mobile`, `electron`, `desktop`, daftar dipisah koma seperti `web,mobile`, `none`; `vercel`, `openrouter`, `openai-compatible`, `chatgpt`, `copilot`, `opencode-console`, `grok`, `none`), `null` bila tidak ditanyakan. Tidak pernah endpoint yang diketik untuk gateway yang kompatibel dengan OpenAI |
+| `skill`, `mcp`, `install` | Apakah skill agent, pendaftaran MCP, dan instalasi dependensi dipilih |
+| `ci` | Pipeline CI yang dipilih (`github-actions`, `gitlab`, atau `none`), `null` bila tidak ditanyakan |
+
+</Accordion>
+<Accordion title="e2e_upgrade_completed, sekali per e2e upgrade">
+
+| Properti | Nilai |
+| --- | --- |
+| `result` | `upgraded`, `up-to-date`, `dry-run`, `no-project`, `invalid-project`, `linked`, `unknown-target`, `incompatible`, `registry-failed`, atau `install-failed` |
+| `target` | `version` untuk versi yang disebut, atau dist-tag: `latest`, `nightly`, `canary`, `beta`, atau `other` |
+| `from_version`, `to_version`, `prerelease` | Versi `e2e` yang terpasang sebelumnya, versi yang menjadi tujuan, dan apakah versi itu prerelease. `null` bila tidak diketahui |
+| `manager` | Package manager yang dipilih perintah untuk proyek: `npm`, `pnpm`, `yarn`, atau `bun`. Ia menginstal hanya pada `upgraded`. `null` bila perintah berhenti sebelum memilih |
+| `siblings` | Paket `@e2e-dev` dalam rencana upgrade, tanpa scope: `["web", "kernel"]`. Paket yang ditautkan dan yang tidak ada di registry dihilangkan |
+| `packages_moved`, `packages_linked` | Berapa entri `e2e` dan `@e2e-dev` di `package.json` yang ditulis ulang upgrade, dan berapa yang dibiarkan karena bukan versi registry (`workspace:`, `file:`, `catalog:`, jalur, git, alias). Bukan jumlah paket di lockfile |
+
+</Accordion>
+<Accordion title="e2e_run_completed, sekali per e2e run, e2e explore, atau run() atau explore() yang selesai">
+
+| Properti | Nilai |
+| --- | --- |
+| `command` | `run`, `explore`, `runner.run` untuk `run()` dari `e2e/runner`, atau `runner.explore` untuk `explore()` |
+| `status`, `exit_code`, `duration_ms` | Hasil eksekusi |
+| `flags` | Nama flag yang diberikan ke perintah run, tidak pernah nilainya |
+| `tests_discovered`, `tests_selected`, `tests_executed`, `tests_passed`, `tests_failed`, `tests_interrupted`, `tests_flaky`, `tests_skipped` | Jumlah ringkasan |
+| `tests_failed_as_expected` | Tes yang kegagalannya ditutup `test.fail`, dihitung sebagai lolos |
+| `attempts_total`, `tests_retried` | Berapa percobaan yang dibuat eksekusi di seluruh tes dan grup serial, dan berapa dari itu yang memerlukan lebih dari satu |
+| `filters_run`, `filters_timed_out`, `filters_failed`, `filters_skipped`, `filters_changed_files`, `tests_left_out_by_filters` | Berapa [filter tes](/filters) yang diterapkan eksekusi, berapa yang kehabisan waktu, dan berapa yang gagal, apakah eksekusi dengan `--changed-since` tidak memanggil satu pun, seperti ketika tidak ada file yang berubah, berapa file dalam perubahan, dan berapa tes yang disisihkan filter. Tidak pernah nama, alasan, atau catatan filter, jalur, atau commit |
+| `targets`, `platforms`, `engines` | Berapa target, pada platform mana, dan dengan engine dan versi apa: `web`, `ios`, `web@0.6.1`, atau nama dan versi engine Anda sendiri |
+| `steps_total`, `steps_agent`, `steps_locator`, `steps_assertion`, `steps_screen`, `steps_app`, `steps_session`, `steps_resource`, `steps_step` | Jumlah langkah menurut jenisnya |
+| `steps_agent_act`, `steps_agent_assert`, `steps_agent_extract`, `steps_agent_waitfor` | Langkah agent menurut titik masuknya |
+| `tests_with_agent_steps`, `tests_with_act` | Berapa tes yang dijalankan menjalankan langkah agent apa pun, dan berapa yang menjalankan `agent.act` |
+| `agent_steps_replayed`, `agent_steps_partial`, `agent_steps_missed`, `agent_steps_uncached`, `agent_steps_vision` | Bagaimana cache replay melayani langkah agent, berapa langkah `agent.act` yang berjalan dengan cache mati, dan berapa yang memakai bukti piksel |
+| `agent_miss_reasons`, `agent_handoff_reasons` | Mengapa langkah melewatkan cache dan mengapa replay menyerahkan ke agent, menurut nama alasan milik runner sendiri: `{"no-entry": 3, "retry": 1}` |
+| `tests_code_only`, `tests_replayed`, `tests_assisted`, `tests_live` | Tes yang dijalankan menurut cara cache membawanya: tanpa langkah agent, setiap langkah agent diputar ulang dari cache, agent berjalan tetapi cache membawa sebagian langkah, agent menjalankan setiap langkah agent |
+| `agent_actions` | Seberapa sering agent mengambil setiap tindakan, menurut nama milik runner sendiri: `{"tap": 12, "typeText": 3, "scroll": 2}` |
+| `model_gateway`, `model_provider`, `model_id`, `model_calls`, `model_tokens`, `model_cached_tokens`, `estimated_cost_usd` | Untuk langkah pertama yang memakai model: provider AI SDK (`gateway`, `openrouter.chat`, `openai.chat`, ...), vendor (segmen pertama `vendor/model`, atau provider), dan ID model publik, ditambah total eksekusi |
+| `model_calls_act`, `model_calls_assert`, `model_calls_extract`, `model_calls_waitfor` | Panggilan model menurut titik masuk agent |
+| `cost_source` | `provider` bila provider memberi harga pada panggilan, `none` bila tidak ada yang memberi harga, `null` untuk eksekusi tanpa panggilan model |
+| `artifact_bytes` | Ukuran artefak yang ditulis eksekusi |
+| `errors`, `error_codes` | Berapa error tingkat eksekusi, dan kode error berbeda yang terlihat di mana pun dalam eksekusi (`LOCATOR_NOT_FOUND`, `APP_UNREACHABLE`, ...), paling banyak 20 |
+| `primary_error_code` | Error pertama yang menentukan status eksekusi (error tingkat eksekusi, verdict percobaan yang gagal, atau error langkah), atau `null` untuk eksekusi yang bersih |
+| `error_kinds` | Untuk `ENGINE_FAILURE`, `MODEL_PROVIDER_FAILED`, dan `ERROR`: kode dan jenis yang dibaca dari pesan terhadap daftar tertutup (`auth`, `rate-limit`, `overloaded`, `timeout`, `network`, `server`, `bad-request`, `device`, `daemon`, `browser`, `permission`, `not-found`, `memory`, `other`), seperti `MODEL_PROVIDER_FAILED:rate-limit`. Hanya nama jenisnya yang meninggalkan mesin, tidak pernah pesannya |
+
+Fitur konfigurasi, tidak ada bila konfigurasi tidak dimuat. Masing-masing
+berupa jumlah, boolean, atau salah satu nilai opsi milik runner sendiri, tidak
+pernah teks yang Anda tulis:
+
+| Properti | Nilai |
+| --- | --- |
+| `config_workers`, `config_retries` | Jumlah worker dan percobaan ulang yang ditentukan eksekusi |
+| `config_agents`, `config_custom_executor`, `config_separate_judge`, `config_project_tools` | Berapa agent yang dikonfigurasi, apakah ada yang memiliki executor kustom atau model judge sendiri, dan berapa tool proyek berbeda yang mereka deklarasikan |
+| `config_credentials`, `config_secrets` | Berapa kredensial dan secret yang dikonfigurasi |
+| `config_cache_mode`, `config_cache_store`, `config_cache_strict` | `off`, `read-only`, atau `read-write`; `file` atau `custom`; apakah replay ketat menyala |
+| `config_reporters`, `config_custom_reporters`, `config_artifact_store` | ID reporter bawaan (`list`, `dot`, `line`, `json`, `junit`, `markdown`, `ctrf`), berapa objek reporter yang ditambahkan konfigurasi, dan apakah artifact store diatur |
+| `config_filters` | Berapa filter tes yang dideklarasikan konfigurasi |
+| `config_trace_modes`, `config_video_modes` | Mode perekaman berbeda di seluruh target (`off`, `on`, `retain-on-failure`, `on-first-retry`, `on-all-retries`) |
+| `config_app_commands`, `config_environments` | Berapa target yang menjalankan perintah aplikasi, dan environment aplikasi berbeda (`test`, `staging`, `production`) |
+
+Hanya pada `e2e explore` dan `explore()`, jumlah dari apa yang diberikan dan
+ditemukan eksplorasi:
+
+| Properti | Nilai |
+| --- | --- |
+| `explore_ended` | Mengapa berhenti: `finished`, `skipped`, `step-limit`, `time`, `stuck`, atau `aborted` |
+| `explore_max_steps`, `explore_timeout_ms` | Anggaran yang dipakainya |
+| `explore_steps`, `explore_steps_passed`, `explore_steps_failed`, `explore_steps_blocked`, `explore_steps_exhausted` | Langkah eksplorasi, menurut cara masing-masing berakhir |
+| `explore_assessed` | Apakah agent memberikan penilaian penutup |
+| `explore_issues`, `explore_warnings`, `explore_findings_by_severity` | Temuan menurut jenis, dan menurut tingkat keparahan: `{"1": 0, "2": 1, "3": 0, "4": 0, "5": 1}` |
+
+</Accordion>
+<Accordion title="e2e_mcp_session, sekali per sesi MCP">
+
+Server `e2e mcp` mengirim satu untuk setiap `open_session` yang diterimanya,
+ketika sesi ditutup atau pembukaan gagal. Sesi yang masih terbuka ketika klien
+mematikan server tidak dikirim.
+
+| Properti | Nilai |
+| --- | --- |
+| `client`, `client_version` | Nama dan versi yang diberikan klien MCP pada dirinya (`claude-code`, `cursor-vscode`, ...). `null` sebelum klien memperkenalkan dirinya |
+| `outcome`, `error_code` | `closed` untuk sesi yang terbuka, `open-failed` dengan kode runner dari kegagalan (`APP_UNREACHABLE`, `ENGINE_FAILURE`, ...) |
+| `ended_by` | `agent` untuk `close_session`, `idle`, `step` ketika sesi mencapai batas waktunya atau tes yang ditahan dilanjutkan, `server` ketika server dimatikan. `null` untuk pembukaan yang gagal |
+| `platform`, `engine`, `headed` | Platform dan engine target beserta versinya, seperti pada eksekusi, dan apakah UI ditampilkan |
+| `attached` | Apakah sesi terhubung ke tes yang ditahan |
+| `duration_ms`, `sessions_open` | Berapa lama sesi hidup, dan berapa sesi lain yang terbuka ketika sesi ini dibuka |
+| `calls_total`, `calls_failed`, `calls` | Panggilan tool, panggilan yang gagal, dan panggilan menurut nama tool milik sesi sendiri: `{"observe": 4, "tap": 9, "locate": 2, "screenshot": 1}` |
+| `error_codes` | Seberapa sering setiap kode runner menggagalkan panggilan: `{"LOCATOR_NOT_FOUND": 2}`, paling banyak 20 kode |
+
+</Accordion>
+</AccordionGroup>
+
+## Apa yang tidak pernah dikirim
+
+Telemetri tidak pernah mengirim judul tes, jalur file, URL, origin, instruksi,
+observasi, isi halaman, screenshot, pesan error, stack trace, nilai variabel
+environment, kredensial, atau isi file. Telemetri tidak pernah mengirim nama
+target, agent, kredensial, secret, atau tool proyek, argumen atau hasil tool
+MCP, tujuan atau charter eksplorasi, maupun kata-kata dari temuannya.
+
+## Di CI
+
+Eksekusi CI dihitung sebagai vendor CI, bukan sebagai mesin, tanpa file
+preferensi dan tanpa pemberitahuan. Coding agent yang mengatur `CI` di
+shell-nya, tanpa vendor CI di sekitarnya, dihitung sebagai mesin tempatnya
+berjalan.
+
+Di CI, hanya variabel environment yang mematikan telemetri. Atur
+`E2E_TELEMETRY_DISABLED: '1'` di `env` job.
+
+## Dalam fleet
+
+Platform yang menjalankan e2e untuk penggunanya di mesin baru akan menghitung
+setiap mesin sebagai pengguna baru. Atur `E2E_TELEMETRY_FLEET=<name>` pada
+mesin-mesin itu. Event-nya dihitung sebagai `fleet:<name>`, tanpa file
+preferensi dan tanpa pemberitahuan, seperti di CI. Atau atur
+`E2E_TELEMETRY_DISABLED=1` agar tidak mengirim apa pun.
+
+## Ke mana data pergi
+
+Event dikirim ke `eu.i.posthog.com`, proyek PostHog yang dioperasikan
+maintainer e2e. PostHog tidak menyimpan profil orang, tidak menyimpan alamat
+permintaan, dan menonaktifkan GeoIP. Data dibaca secara agregat.
+
+Telemetri tunduk pada
+[kebijakan keamanan](https://github.com/e2e-inc/e2e/blob/main/SECURITY.md).
+[Koneksi keluar](/reference/security#outbound-connections) mencantumkan setiap
+koneksi lain yang dapat dibuat sebuah eksekusi.
+
+## Masukan
+
+[`e2e feedback`](/reference/cli#e2e-feedback) bukan telemetri. Perintah ini
+mengirim kata-kata di flag-nya sebagai satu event `e2e_feedback` ke proyek
+PostHog yang sama, beserta fakta mesin di atas. Ketika telemetri menyala,
+perintah ini memiliki ID anonim yang sama dengan event telemetri Anda.
+
+`e2e telemetry disable` yang tersimpan tidak menghentikannya.
+`E2E_TELEMETRY_DISABLED=1` dan `DO_NOT_TRACK=1` menghentikannya.
+[Referensi CLI](/reference/cli#e2e-feedback) membahas penyamaran, `--dry-run`,
+dan bug tanpa `--repro`.
+
+## Pemberitahuan
+
+Perintah pertama, atau `run()` atau `explore()` pertama dari `e2e/runner`,
+mencetak pemberitahuan di stderr yang menjelaskan cara memilih keluar.
+Pemberitahuan tidak mengganggu output `--reporter json`. `e2e init` dan
+`e2e telemetry` tidak mencetaknya, sehingga ia menunggu perintah berikutnya.
+Pemberitahuan tampil lagi setelah perubahan besar pada data yang
+dikumpulkan.

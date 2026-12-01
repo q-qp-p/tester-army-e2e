@@ -1,0 +1,139 @@
+---
+title: Tes yang memperbaiki dirinya sendiri
+description: "Pelajari cara kerja tes yang memperbaiki dirinya sendiri di e2e, saat langkah agent yang diputar ulang pulih ketika UI berubah dan rekamannya memperbaiki dirinya untuk eksekusi berikutnya."
+---
+
+Tes yang memperbaiki dirinya sendiri tetap lolos meskipun UI berubah di bawah
+langkah `agent.act()` yang sudah direkam. e2e memutar ulang rekaman selama
+masih cocok dengan layar, lalu menyerahkannya ke agent langsung untuk
+menyelesaikan tujuan. Dalam mode `read-write`, alur yang diperbarui disimpan
+otomatis setelah assertion berikutnya lolos.
+
+Ringkasan eksekusi menghitung setiap langkah yang pulih dengan cara ini
+sebagai `handed off`:
+
+```text
+        Cache  4 replayed · 1 handed off · 1 missed
+```
+
+## Apa yang terjadi saat UI berubah
+
+Ambil langkah yang direkam dengan dua tindakan, dan tombol yang sejak itu
+diganti namanya:
+
+```ts title="tests/checkout.e2e.ts"
+import { expect, test } from 'e2e';
+
+test('applies a discount code', async ({ app, agent, screen }) => {
+  await app.open('/checkout');
+  await agent.act('apply the discount code SUMMER');
+  await expect(screen.getByRole('status')).toHaveText('10% off');
+});
+```
+
+1. Replay mengetik `SUMMER` ke field `Discount code` tanpa panggilan model.
+2. Replay mencari tombol yang direkam, `Apply`. Tombol itu kini bernama
+   `Redeem`, sehingga tidak ada kontrol yang cocok dalam 15 detik. Replay
+   berhenti dengan `target-not-found`.
+3. Agent menerima langkah itu beserta catatan tentang apa yang dilakukan
+   replay. Agent membaca layar, melihat `Redeem`, dan mengetuknya.
+4. `expect` lolos. Di akhir percobaan, runner menyimpan rekaman baru, dengan
+   `Redeem` sebagai ganti `Apply`.
+5. Eksekusi berikutnya memutar ulang seluruh langkah tanpa panggilan model.
+
+Replay tidak pernah menebak. Kontrol yang direkam dan tidak lagi cocok adalah
+penyerahan, tidak pernah ketukan pada kontrol yang paling mirip. Lihat
+[Cara kerja replay](/cache#how-a-replay-works) untuk cara kontrol dicocokkan.
+
+## Apa yang diberitahukan kepada agent
+
+Prompt pertama agent mencantumkan tindakan yang sudah dilakukan replay dan
+alasan replay berhenti. Untuk langkah di atas, bunyinya:
+
+```text
+Cached replay already performed these recorded actions for this step:
+1. type "SUMMER" into textbox "Discount code"
+Replay stopped (target-not-found) after 1 of 2 recorded actions.
+Continue the step from the CURRENT screen state shown below — do NOT redo the actions above.
+```
+
+Prompt memberi tahu agent agar tidak mengulang tindakan itu, seperti
+pengiriman yang sudah berhasil. Dua alasan berhenti menambahkan peringatan:
+
+- `end-mismatch`: setiap tindakan berjalan, tetapi replay tidak dapat
+  menunjukkan bahwa tindakan itu menghasilkan hasil yang direkam. Hasilnya
+  tidak muncul, atau sudah ada di layar sebelum replay bertindak. Agent
+  diminta memeriksa apakah langkah itu berefek sebelum bertindak.
+- `action-uncertain`: sebuah tindakan gagal, dan mungkin sudah sampai ke
+  aplikasi. Agent diminta memeriksa state saat ini sebelum mencoba sesuatu
+  yang serupa lagi.
+
+Tindakan yang diputar ulang dan penantiannya dihitung terhadap
+[anggaran](/reference/agent#budgets) dan tenggat langkah.
+[Halaman cache](/cache#why-a-step-was-not-replayed) mencantumkan setiap alasan
+berhenti. Ketika replay berhenti sebelum tindakan pertamanya, langkah itu
+adalah miss, bukan penyerahan: agent menjalankannya dari awal tanpa
+pemberitahuan.
+
+## Bagaimana rekaman memperbaiki dirinya
+
+Langkah yang pulih menyimpan rekaman baru dalam mode `read-write` setelah
+pemeriksaan verifikasi berikutnya (seperti assertion locator atau engine, atau
+`agent.assert()`) lolos. Jika tidak, entri yang usang dihapus, misalnya bila
+langkah itu gagal, tidak dikonfirmasi oleh pemeriksaan berikutnya, tidak
+mengubah apa pun di layar, atau memerlukan perbaikan setelah `end-mismatch`.
+
+Jika eksekusi dibatalkan atau model tidak dapat dijangkau, entri yang ada
+tetap utuh. Lihat
+[Saat rekaman ditulis](/cache#when-a-recording-is-written) untuk aturan
+lengkapnya.
+
+## Tangkap regresi, bukan hanya perubahan UI
+
+Agent memperbaiki menuju tujuan di instruksi, bukan menuju klik yang direkam.
+Jika tombol diskon berpindah, agent menemukannya. Jika diskon berhenti
+berfungsi, langkah itu atau pemeriksaan sesudahnya gagal.
+
+Tujuan tetap bisa lolos dengan cara yang tidak Anda maksudkan, misalnya dengan
+diskon yang berbeda. Akhiri tes dengan pemeriksaan deterministik atas
+hasilnya, seperti `toHaveText('10% off')` di atas. Pemeriksaan itu berjalan
+pada setiap eksekusi, diputar ulang maupun diperbaiki.
+
+## Lihat langkah mana yang pulih
+
+Setiap langkah yang pulih melaporkan `step.cache.mode: 'agent-concluded'`
+beserta alasan berhenti, dan `step.cache.detail` menyebutkan di mana dan
+mengapa replay berhenti. [Halaman trace](/debugging#traces) menampilkannya di
+bawah langkah:
+
+```text
+cache: replayed 1 of 2 recorded actions, then the agent took over: a recorded target is not on the screen; recorded with `openai/gpt-6-luna-fast`; at action 2 of 2, tap button "Apply"; recording saved (`.e2e/cache/<entry>.json`)
+```
+
+`agent.act()` mengembalikan catatan yang sama, tanpa `write`, sebagai
+`result.cache`. [Executor kustom](/executors#replay-cache) menerima
+penyerahan di `ctx.replayedPrefix` dan juga harus melanjutkan dari layar saat
+ini.
+
+## Cegah pemulihan menghabiskan panggilan model di CI
+
+Di CI, `cache` bawaannya `read-only`, sehingga langkah yang pulih tidak
+disimpan kembali ke disk dan akan menyerahkan (dan membayar panggilan model)
+pada setiap eksekusi CI sampai Anda memperbaruinya. Jalankan ulang secara
+lokal dalam mode `read-write` dan
+[commit cache yang diperbarui](/cache#commit-the-replay-cache).
+
+Jika Anda lebih suka CI langsung gagal alih-alih memanggil model, berikan
+`--strict-cache`. Lihat
+[Gagal pada rekaman yang usang](/cache#fail-on-a-stale-recording).
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Cache" icon="box-archive" href="/cache">
+    Mode, alasan berhenti, dan isi sebuah rekaman.
+  </Card>
+  <Card title="Cara kerja langkah agent" icon="list-check" href="/agent-steps">
+    Apa yang dilihat agent dan bagaimana langkah berakhir.
+  </Card>
+</CardGroup>

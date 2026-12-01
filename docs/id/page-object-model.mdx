@@ -1,0 +1,124 @@
+---
+title: Page object
+description: "Gunakan page object model di e2e dengan membungkus locator dan tindakan satu layar dalam sebuah class dan memberikannya ke tes sebagai fixture, dengan tujuan agent di tempat yang cocok."
+"og:image": "https://e2e.com/docs/images/og/page-objects.png?v=c53bbc6604"
+"twitter:image": "https://e2e.com/docs/images/og/page-objects.png?v=c53bbc6604"
+---
+
+Page object menyimpan locator dan tindakan satu layar di satu tempat, sehingga
+tes Anda memanggil metodenya alih-alih mengulang kueri yang sama. Ini adalah
+pola desain, dan bekerja sama di kerangka kerja tes mana pun. Jika Anda pernah
+menulis page object di Playwright atau Selenium, ini akan terasa familier.
+
+Di e2e, page object adalah class TypeScript biasa yang menerima `screen`.
+Anda memberikannya ke tes melalui fixture.
+
+## Tulis page object
+
+Constructor menerima `screen` dan membangun locator. Locator bersifat lazy,
+sehingga tidak ada yang dicari sampai sebuah metode memakainya:
+
+```ts title="tests/pages/sign-in-page.ts"
+import type { Locator, Screen, Secret } from 'e2e';
+
+export class SignInPage {
+  readonly email: Locator;
+  readonly password: Locator;
+  readonly submit: Locator;
+  readonly error: Locator;
+
+  constructor(readonly screen: Screen) {
+    this.email = screen.getByLabel('Email');
+    this.password = screen.getByLabel('Password');
+    this.submit = screen.getByRole('button', 'Sign in');
+    this.error = screen.getByRole('alert');
+  }
+
+  async signIn(email: string, password: string | Secret) {
+    await this.email.fill(email);
+    await this.password.fill(password);
+    await this.submit.tap();
+  }
+}
+```
+
+Jangan akhiri nama file dengan `.e2e.ts`, atau runner mengumpulkannya sebagai
+tes.
+
+## Bagikan sebagai fixture
+
+Buat page object di dalam fixture dengan `test.extend`. Setiap tes yang
+mengimpor `test` ini mendapatkannya, tanpa `beforeEach`:
+
+```ts title="tests/fixtures.ts"
+import { test as base } from 'e2e';
+import { SignInPage } from './pages/sign-in-page.ts';
+
+export const test = base.extend<{ signInPage: SignInPage }>({
+  signInPage: async ({ screen }, use) => {
+    await use(new SignInPage(screen));
+  },
+});
+```
+
+```ts title="tests/sign-in.e2e.ts"
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('rejects a wrong password', async ({ app, signInPage }) => {
+  await app.open();
+  await signInPage.signIn('ada@example.test', 'not-the-password');
+  await expect(signInPage.error).toHaveText('Wrong email or password');
+});
+```
+
+## Jaga agar portabel
+
+Gunakan `screen` untuk page object yang Anda bagikan di target web dan
+mobile. Untuk API browser seperti input keyboard, selector CSS, atau
+`evaluate`, gunakan `browser`. Gunakan `device` untuk API perangkat.
+
+Fixture page object yang dibangun di atas `browser` atau `device` tetap
+disiapkan di setiap target. Pada target yang tidak memilikinya, `browser` atau
+`device` bernilai `undefined`, sehingga Anda mendapat `TypeError` saat
+memanggil salah satu metodenya.
+
+Untuk menjalankan tes dengan page object `browser` hanya di web, atur
+`platforms: ['web']` pada tes itu. Tes tanpa itu dijalankan di setiap target.
+
+## Di mana tujuan agent cocok
+
+Metode dapat menerima `agent` sebagai argumen dan membungkus tujuan yang
+sering berubah di aplikasi:
+
+```ts
+async addCard(agent: Agent, name: string) {
+  await agent.act('add a new card named {name}', { params: { name } });
+}
+```
+
+Jangan baca `agent` di dalam fixture. Setiap tes pada `test` itu kemudian
+memerlukan model yang dikonfigurasi, termasuk yang deterministik.
+
+Banyak metode page object ada hanya untuk mengklik sebuah alur. Satu
+[tujuan `agent.act`](/core-concepts#goals) dapat menggantikannya. Simpan
+metode untuk langkah yang diulang setiap tes dan perlu persis. Biarkan
+pemeriksaan hasil terlihat di tes, bukan di dalam metode.
+
+Simpan instruksi pendek yang dipakai satu tes secara inline, atau beri nama
+yang panjang dengan `const` lokal. Ekspor instruksi yang diulang beberapa tes
+dari modul TypeScript, dan teruskan data tes melalui `params`.
+
+Untuk memulai tes dalam keadaan masuk, jangan panggil `signIn` di setiap tes.
+Simpan sesi sekali saja. Lihat [Autentikasi](/authentication).
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Autentikasi" icon="key" href="/authentication">
+    Masuk sekali dan pakai ulang sesinya.
+  </Card>
+  <Card title="API tes" icon="code" href="/reference/test#your-own-fixtures">
+    Penyiapan fixture, teardown, dan urutan.
+  </Card>
+</CardGroup>

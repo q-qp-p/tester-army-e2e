@@ -1,0 +1,187 @@
+---
+title: Uji email dengan Resend
+description: Uji email yang dikirim dan diterima aplikasi Anda dengan SDK Resend.
+---
+
+Anda dapat memakai [SDK Resend](https://resend.com/docs/send-with-nodejs) di
+tes untuk membaca email yang dikirim aplikasi Anda melalui
+[Resend](https://resend.com).
+
+Pada panduan ini, kita membuat alamat email tes yang unik dan memeriksa
+emailnya dengan SDK Resend.
+
+## Hubungkan akun Anda
+
+Anda memerlukan API key dengan akses penuh untuk membaca email dengan SDK
+Resend. Jadi sebelum menjalankan tes, buat
+[API key Resend](https://resend.com/api-keys) dengan akses penuh dan atur
+sebagai variabel environment `RESEND_API_KEY`.
+
+## Instalasi
+
+Untuk memasang SDK, jalankan:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev resend
+```
+
+```bash pnpm
+pnpm add -D resend
+```
+
+```bash bun
+bun add -d resend
+```
+
+</CodeGroup>
+
+## Konfigurasikan e2e
+
+Selanjutnya, kita mendaftarkan API key dengan `registerProviderKey` agar e2e
+menyamarkannya dari laporan, trace, dan input model. Lalu teruskan ke aplikasi
+Anda dengan `inheritEnv`:
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { registerProviderKey } from 'e2e/agent';
+import { web } from '@e2e-dev/web';
+
+registerProviderKey('resend', process.env.RESEND_API_KEY);
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          inheritEnv: ['RESEND_API_KEY'],
+          env: { PORT: '{port}' },
+        },
+      },
+    },
+  ],
+});
+```
+
+## Baca email yang terkirim
+
+Sekarang kita dapat menulis tes yang mendaftar dengan
+[alamat tes Resend](https://resend.com/docs/dashboard/emails/send-test-emails)
+yang unik seperti `delivered+<id>@resend.dev`. Aplikasi kita tetap mengirim
+dari [domain terverifikasi](https://resend.com/docs/dashboard/domains/introduction)-nya,
+tetapi email tidak sampai ke inbox sungguhan. Karena pengiriman memerlukan
+waktu sejenak, kita menunggu email di `toPass()` lalu membacanya dengan
+`emails.get()`:
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect, test } from 'e2e';
+import { Resend } from 'resend';
+
+const resend = new Resend(process.env.RESEND_API_KEY);
+
+test('signing up sends a welcome email', async ({ app, screen }) => {
+  const address = `delivered+${randomUUID()}@resend.dev`;
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  let id = '';
+
+  await expect(async () => {
+    const { data, error } = await resend.emails.list({ limit: 100 });
+
+    expect(error).toBeNull();
+
+    const sent = data?.data.find((email) => email.to.includes(address));
+
+    expect(sent?.last_event).toBe('delivered');
+    id = sent?.id ?? '';
+  }).toPass();
+
+  const { data: email, error } = await resend.emails.get(id);
+
+  expect(error).toBeNull();
+  expect(email?.subject).toMatch(/welcome/i);
+  expect(email?.html).toContain('Confirm your email');
+});
+```
+
+Di sini kita memeriksa `error` setelah setiap panggilan Resend karena kita
+mendapat `{ data, error }` kembali, bukan error yang dilempar.
+
+Untuk menguji cara aplikasi kita menangani bounce atau laporan spam, kita
+dapat mendaftar dengan `bounced+<id>@resend.dev` atau
+`complained+<id>@resend.dev` sebagai gantinya. Lalu kita mengharapkan
+`last_event` bernilai `'bounced'` atau `'complained'`, bukan `'delivered'`.
+
+<Note>
+  Sebelum kita memverifikasi domain, aplikasi kita tetap dapat mengirim ke
+  alamat tes ini dari `onboarding@resend.dev`.
+</Note>
+
+## Terima email sungguhan
+
+Jika kita ingin menguji email seperti yang dilihat penerima, kita dapat
+mengirimnya ke alamat di domain `<id>.resend.app` milik tim kita atau domain
+lain yang
+[menerima email melalui Resend](https://resend.com/docs/dashboard/receiving/introduction).
+Aplikasi kita perlu mengirim dari domain terverifikasinya di sini, karena
+`onboarding@resend.dev` hanya mengirim ke alamat tes. Lalu kita menunggu email
+tiba dan membacanya dengan `emails.receiving`:
+
+```ts
+const address = `${randomUUID()}@<id>.resend.app`;
+
+// Sign up with the address, then:
+
+let id = '';
+
+await expect(async () => {
+  const { data, error } = await resend.emails.receiving.list({ to: [address] });
+
+  expect(error).toBeNull();
+  expect(data?.data).toHaveLength(1);
+  id = data?.data[0]?.id ?? '';
+}).toPass();
+
+const { data: email, error } = await resend.emails.receiving.get(id);
+
+expect(error).toBeNull();
+expect(email?.subject).toMatch(/welcome/i);
+expect(email?.html).toContain('Confirm your email');
+```
+
+## Batasan
+
+- Kita hanya dapat mengambil 100 email per halaman dari `emails.list`, dan
+  tidak dapat memfilter berdasarkan penerima. Sebaiknya kita menjalankan tes
+  pada tim Resend khusus agar email lain tidak mendorong email tes kita keluar
+  dari halaman pertama.
+- Semua API key di tim kita berbagi
+  [batas laju](https://resend.com/docs/api-reference/rate-limit) Resend,
+  termasuk key yang dipakai aplikasi kita. Selagi tes menunggu email,
+  `toPass()` memeriksa sekitar empat kali dalam detik pertama lalu sekali
+  setiap detik, sehingga aplikasi kita dapat terkena `429` saat mengirim jika
+  kita menjalankan banyak tes email secara paralel. Jika itu terjadi, kita
+  dapat menurunkan `workers` atau menjalankan lebih sedikit tes email.
+- Email tes maupun email yang diterima dihitung terhadap kuota Resend kita.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Mengulang sebuah blok" href="/reference/expect#retrying-a-block">
+    Cara `toPass()` mengulang assertion sampai lolos atau tes melewati batas waktu.
+  </Card>
+  <Card title="Referensi konfigurasi" href="/reference/config#command">
+    Cara meneruskan variabel environment ke aplikasi Anda dengan `inheritEnv` dan `env` pada
+    `app.command`.
+  </Card>
+</CardGroup>

@@ -1,0 +1,117 @@
+---
+title: Keamanan
+description: "Pahami model keamanan e2e: apa yang dapat dilihat dan dilakukan model AI, bagaimana kata sandi dan secret tetap di luar model, apa yang keluar dari komputer Anda, dan apa yang perlu diwaspadai."
+"og:image": "https://e2e.com/docs/images/og/security.png?v=6c43d95c56"
+"twitter:image": "https://e2e.com/docs/images/og/security.png?v=6c43d95c56"
+---
+
+e2e memercayai kode yang Anda tulis dan memperlakukan semua yang ditampilkan
+aplikasi sebagai tidak tepercaya. Konten aplikasi tidak dapat memberi model
+tool, kredensial, atau anggaran yang lebih besar.
+
+## Bagaimana secret tetap di luar model
+
+`Secret` adalah handle tanpa accessor plaintext. Model hanya melihat nama dan
+tujuannya. Ketika model meminta untuk mengisi satu secret, runner memeriksa
+field-nya dan mengetik nilainya sendiri.
+
+Setiap nilai secret yang dikenal menjadi `<secret:name>` pada input teks
+model, laporan, output konsol, dan unduhan `.txt`, `.csv`, `.json`, `.html`,
+dan `.htm`.
+
+## Apa yang masih dapat bocor
+
+Penyamaran mencocokkan string, dan screenshot hanya menyamarkan field aman:
+
+- **Screenshot, termasuk milik model.** Secret generik yang diisi ke input
+  biasa, atau nilai yang ditampilkan aplikasi di luar field aman, ada di
+  gambar dan sampai ke provider model Anda. Gunakan kredensial tes, bukan
+  secret produksi.
+- **Video dan unduhan.** Video tidak menyamarkan apa pun, dan unduhan selain
+  file teks yang disamarkan disimpan apa adanya. Jika tes mengetik kata
+  sandi, periksa keduanya sebelum Anda membagikannya.
+- **`command.log`.** Berisi stdout dan stderr aplikasi Anda apa adanya. Jaga
+  secret tetap di luar output aplikasi Anda.
+- **Nilai yang ditransformasi.** Empat karakter terakhir sebuah key, atau
+  base64-nya, lolos. Lakukan assertion pada hasilnya, bukan pada secret.
+- **Nilai yang tidak diisi sebagai secret.** Hanya nilai secret yang
+  dikonfigurasi yang disamarkan. Nilai yang diatur proses masuk di cookie
+  tidak.
+- **Kredensial permintaan.** `headers` dikirim pada setiap permintaan yang
+  dimulai dari origin aplikasi atau salah satu di `credentialOrigins`
+  (bahkan permintaan yang dimulai oleh halaman pihak ketiga), dan tetap ada
+  pada pengalihan ke origin mana pun. `basicAuth` menjawab `401` dari origin
+  tersebut, dan di WebKit dari origin mana pun ketika salah satunya memakai
+  port bawaan atau host IPv6. Lihat
+  [kredensial permintaan](/reference/security#request-credentials).
+- **Rekaman yang di-commit.** Entri cache menyimpan nilai yang diketik apa
+  adanya, kecuali pengisian secret. Entri tidak ditandatangani dan diputar
+  ulang dengan izin Anda, jadi tinjau seperti Anda meninjau kode tes.
+
+[Di mana penyamaran berhenti](/reference/security#where-redaction-stops)
+mencantumkan setiap kasusnya.
+
+## Apa yang dilihat dan dilakukan model
+
+Model melihat instruksi Anda, layar sebagai pohon aksesibilitas, URL yang
+disamarkan, dan catatan langkah sebelumnya dalam tes. Model mendapat
+screenshot yang disamarkan ketika memintanya atau sebuah langkah mengatur
+`vision`.
+
+Model hanya dapat bertindak melalui tool yang dideklarasikan. e2e memvalidasi
+panggilan tool terhadap schema tertutup sebelum menjalankannya (tool bawaan
+tanpa field membuang key tambahan lalu berjalan) dan tidak pernah
+mengevaluasi teks model sebagai kode. Tindakan yang tidak diizinkan (seperti
+menavigasi ke `file:`) diblokir. Tidak ada allowlist origin: jika aplikasi
+Anda menautkan ke situs lain, agent dapat mengikutinya dan memakai secret
+langkah itu di sana.
+
+Di macOS dan Windows, Chromium diluncurkan dengan sandbox OS-nya menyala, yang
+membantu menahan eksploit renderer pada halaman yang dijangkau agent. Di
+Linux, sandbox bersifat opt-in: lihat
+[`chromiumSandbox`](/reference/web#chromiumsandbox).
+
+## Apa yang berjalan dengan izin Anda
+
+Tes, konfigurasi, engine, tool, reporter, store, secret provider, dan
+perintah aplikasi Anda berjalan dengan izin sistem operasi Anda, tanpa
+sandbox. Jalankan kode pull request yang tidak tepercaya di sandbox eksternal
+tanpa secret atau token tulis.
+
+Aplikasi macOS yang diluncurkan [`@e2e-dev/desktop`](/desktop) hanya mendapat
+beberapa variabel dari environment eksekusi, seperti `HOME` dan `PATH`,
+sehingga secret dan kunci model Anda tidak pernah sampai ke sana.
+
+## Apa yang keluar dari komputer Anda
+
+Eksekusi terhubung ke provider model Anda, aplikasi yang diuji, dan, kecuali
+Anda memilih keluar, [telemetri](/telemetry) di `eu.i.posthog.com`. Tidak ada
+pelaporan crash. Perintah CLI di terminal memeriksa `registry.npmjs.org` untuk
+rilis yang lebih baru paling banyak sekali sehari, `e2e feedback` memeriksa
+sebelum setiap laporan kecuali `--allow-outdated`, dan `e2e upgrade` membaca
+versi paket e2e yang dicantumkan proyek. Integrasi seperti Kernel, Expo
+Simulators, Limrun, dan smol menambahkan tujuan masing-masing, yang
+dicantumkan bersama sisanya di
+[Koneksi keluar](/reference/security#outbound-connections).
+
+## Laporkan kerentanan
+
+Laporkan secara privat melalui
+[GitHub security advisories](https://github.com/e2e-inc/e2e/security/advisories/new)
+atau lewat email ke security@e2e.com.
+[Kebijakan keamanan](https://github.com/e2e-inc/e2e/blob/main/SECURITY.md)
+menyebutkan waktu respons dan versi yang didukung.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Aturan keamanan" icon="lock" href="/reference/security">
+    Setiap aturan di balik halaman ini, seperti yang ditegakkan kode.
+  </Card>
+  <Card title="Autentikasi" icon="key" href="/authentication">
+    Teruskan secret ke tes dan langkah agent, dan simpan sesi.
+  </Card>
+  <Card title="Integrasi berkelanjutan" icon="rotate" href="/ci">
+    Berikan kunci model hanya kepada build yang Anda percayai.
+  </Card>
+</CardGroup>
