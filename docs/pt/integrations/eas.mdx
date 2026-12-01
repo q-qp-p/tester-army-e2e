@@ -143,7 +143,7 @@ nele:
 | `device`                | escolha do Expo | Nome ou UDID do dispositivo iOS (`'iPhone 17 Pro'`), ou um perfil de hardware de AVD do Android (`'pixel_9'`). |
 | `maxIdleTimeMinutes`    | `10`        | Minutos sem um comando do agent-device antes de o Expo encerrar a sessão, o que também encerra as sessões de uma execução que caiu. Um `maxDurationMinutes` menor baixa o padrão para um minuto a menos que ele. |
 | `maxDurationMinutes`    | limite da conta | Minutos que uma sessão pode rodar depois de ficar pronta. O Expo limita esse valor a 40, ou a 115 em um plano de alta prioridade. |
-| `agentDeviceVersion`    | a da engine | A versão do agent-device do daemon da sessão. O padrão corresponde ao cliente que o `@e2e-dev/mobile` fixa. |
+| `agentDeviceVersion`    | a da engine | A versão do agent-device do daemon da sessão. O padrão é a versão que o `@e2e-dev/mobile` informa para o cliente dele. |
 | `tags`                  | `[]`        | Tags em toda sessão, além das tags da própria execução. |
 
 Uma opção desconhecida, `buildId` junto com `applicationArchiveUrl`, ou um

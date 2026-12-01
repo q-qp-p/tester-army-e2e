@@ -174,12 +174,17 @@ especificação de modelo de linguagem do AI SDK, v2 ou posterior.
 </Steps>
 
 <Accordion title="Modelos que recusam uma escolha de ferramenta forçada">
-Os passos do agente pedem a todo modelo uma chamada de ferramenta em todo
-turno. Claude Opus 5.5, Sonnet 5.5 e Fable 5.1 rejeitam esse formato de
-requisição, os modelos V4 da DeepSeek (`@ai-sdk/deepseek`) o recusam porque
-raciocinam por padrão, e os modelos Muse Spark aceitam apenas `auto`. O e2e
-continua com `auto`, e os passos seguintes nesse modelo já começam assim. O
-raciocínio pode continuar ativado.
+Os passos do agente pedem a todo modelo uma chamada de ferramenta em todo turno.
+Claude Opus 5.5, Sonnet 5.5 e Fable 5.1 rejeitam esse formato de requisição, os
+modelos V4 da DeepSeek (`@ai-sdk/deepseek`) o recusam porque raciocinam por
+padrão, e os modelos Muse Spark aceitam apenas `auto`. O Claude também recusa o
+uso forçado de ferramentas quando o raciocínio estendido manual está ativado. Em
+cada caso, o e2e continua com `auto` e mantém as configurações de raciocínio.
+Quando a recusa diz que o modelo nunca aceita uma escolha forçada, como acontece
+com o Fable 5.1 e o Muse Spark, todo passo seguinte nesse modelo começa com
+`auto`. Caso contrário, os passos seguintes nesse modelo com as mesmas opções de
+provedor começam com `auto`, e os agentes com outras opções de provedor mantêm a
+chamada de ferramenta forçada.
 </Accordion>
 
 <Accordion title="Claude Opus 5.5, Sonnet 5.5 e Fable 5.1">

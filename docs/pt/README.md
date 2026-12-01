@@ -221,6 +221,9 @@ translation moves or goes with it in the same change.
 | repro test | teste de reprodução |
 | persona | persona (a persona) |
 | pin (an agent) | fixar (agentes fixados) |
+| extended thinking | raciocínio estendido |
+| forced tool use | uso forçado de ferramentas |
+| Mac app | app para Mac |
 | custom executor | executor personalizado |
 | step executor | executor de passos |
 | test filter, decision filter | filtro de testes, filtro de decisão |

@@ -8,13 +8,19 @@ app pela árvore de acessibilidade do sistema operacional, com um driver nativo
 que roda no processo de teste. Os testes usam as mesmas APIs `agent`, `screen`
 e `expect` dos testes de navegador.
 
-<Note>
-  A engine desktop é um protótipo e roda somente no macOS 13 ou posterior. Uma
-  configuração com um alvo desktop carrega mesmo assim no Windows e no Linux, e
-  os outros alvos dela rodam ali quando você os escolhe com `--target`. Uma
-  execução que inclui o alvo desktop é interrompida com
-  `UNSUPPORTED_CAPABILITY` antes de qualquer teste começar.
-</Note>
+<Warning>
+  **O suporte a desktop é experimental.** As opções de `desktop()`, a fixture
+  `desktop` e o comportamento da engine podem mudar em qualquer release,
+  inclusive em uma release de patch, enquanto o suporte não for estável. Fixe
+  `@e2e-dev/desktop` em uma versão exata no `package.json`, sem `^`, e leia as
+  [notas de release](https://github.com/e2e-inc/e2e/releases) antes de atualizar.
+</Warning>
+
+A engine roda somente no macOS 13 ou posterior. Uma configuração com um alvo
+desktop carrega mesmo assim no Windows e no Linux, e os outros alvos dela
+rodam ali quando você os escolhe com `--target`. Uma execução que inclui o
+alvo desktop é interrompida com `UNSUPPORTED_CAPABILITY` antes de qualquer
+teste começar.
 
 ## Configuração
 
@@ -127,11 +133,13 @@ test('signs in', async ({ app, screen }) => {
 ```
 
 Os papéis usam os nomes que a web usa: `textbox`, `checkbox`, `combobox`,
-`button`. Encontre texto estático com `getByText`, e um campo sem rótulo pelo
-placeholder do campo: `getByRole('textbox', 'Username')`. `getByTestId`
-encontra o `AXIdentifier` do controle (`accessibilityIdentifier` no AppKit e
-no SwiftUI). Veja [Papéis e nomes](/reference/desktop#roles-and-names) para
-saber como os elementos do macOS são mapeados para papéis.
+`button`. Encontre texto estático com `getByText`. O macOS usa o placeholder de
+um campo sem rótulo como o nome desse campo, então encontre o campo com
+`getByRole('textbox', 'Username')` ou `getByLabel('Username')`;
+`getByPlaceholder` não é suportado. `getByTestId` encontra o `AXIdentifier` do
+controle (`accessibilityIdentifier` no AppKit e no SwiftUI). Veja [Papéis e
+nomes](/reference/desktop#roles-and-names) para saber como os elementos do macOS
+são mapeados para papéis.
 
 ## A fixture desktop
 

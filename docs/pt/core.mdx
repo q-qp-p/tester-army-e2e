@@ -1,12 +1,13 @@
 ---
 title: Automação de navegadores e dispositivos
 sidebarTitle: Scripts de automação
-description: "Automatize um navegador ou um app iOS ou Android a partir do seu próprio script com @e2e-dev/core, usando as engines do e2e, screen e um agente de IA opcional, sem runner de testes."
+description: "Automatize um navegador, um app iOS ou Android, ou um app para Mac a partir do seu próprio script com @e2e-dev/core, usando as engines do e2e, screen e um agente de IA opcional, sem runner de testes."
 ---
 
-`@e2e-dev/core` controla um navegador ou um app iOS ou Android a partir de
-código comum. Ele usa as engines do e2e, `screen` e o agente, sem o runner de
-testes: não há arquivo de configuração, nem relatório, nem `expect`.
+`@e2e-dev/core` controla um navegador, um app iOS ou Android, ou um app para
+Mac a partir de código comum. Ele usa as engines do e2e, `screen` e o agente,
+sem o runner de testes: não há arquivo de configuração, nem relatório, nem
+`expect`.
 
 ## Quando usar
 
@@ -36,8 +37,9 @@ bun add @e2e-dev/core @e2e-dev/web
 </CodeGroup>
 
 Instale `@e2e-dev/mobile` no lugar de `@e2e-dev/web` (ou junto com ele) para
-controlar dispositivos mobile. `@e2e-dev/core` não precisa do runner de testes
-`e2e` instalado e roda no Node.js 22.22.3+ ou 24.8+.
+controlar dispositivos mobile, ou `@e2e-dev/desktop` para controlar apps para
+Mac. `@e2e-dev/core` não precisa do runner de testes `e2e` instalado e roda no
+Node.js 22.22.3+ ou 24.8+.
 
 <Note>
 Sempre importe as engines do subcaminho `/engine` de cada uma (como
@@ -168,6 +170,40 @@ um alvo do `e2e.config.ts`; veja a [configuração](/reference/config#linkbase).
 O simulador iOS pode interromper um link de esquema personalizado em um prompt
 “Open in ...?”. Toque no botão `Open` do prompt quando ele aparecer:
 `session.screen.getByRole('button', 'Open')`.
+
+## Controle um app desktop
+
+Passe `desktop()` e um app para Mac: `appPath` para um bundle `.app` já
+compilado, ou `bundleId` para um app instalado. A sessão contém uma fixture
+`desktop` ao lado de `screen` e `app`.
+
+```ts title="sign-in.ts"
+import { launch } from '@e2e-dev/core';
+import { desktop } from '@e2e-dev/desktop/engine';
+
+await using myApp = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await using session = await myApp.newSession();
+await session.app.open();
+await session.screen.getByRole('textbox', 'Username').fill('ada');
+await session.screen.getByRole('button', 'Sign in').tap();
+const windows = await session.desktop.windows();
+console.log(await Promise.all(windows.map((window) => window.title())));
+```
+
+<Note>
+A engine desktop é [experimental](/desktop) e roda somente no macOS 13 ou
+posterior. O programa que inicia o seu script precisa das permissões de
+Acessibilidade e de Gravação de Tela: veja [Desktop](/desktop#set-up). O core
+não precisa do pacote `e2e`; só a verificação `e2e doctor` daquela página usa
+o pacote.
+</Note>
+
+`app.open()` inicia o app em segundo plano, a menos que você passe
+`headed: true` para `launch`. Um app que não abre nenhuma janela em segundo
+plano, como um app baseado em documentos, precisa de `headed: true` ou de
+`desktop({ physicalInput: true })`.
+[A fixture desktop](/desktop#the-desktop-fixture) cobre as janelas e a
+entrada pelo teclado.
 
 ## Mantenha um estado autenticado
 

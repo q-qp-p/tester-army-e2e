@@ -1,12 +1,18 @@
 ---
 title: Electron
-description: "Faça testes end-to-end de um app Electron com @e2e-dev/electron, que inicia o app, controla cada janela pela árvore de acessibilidade do Chromium e roda código no processo principal."
+description: "Faça testes end-to-end de um app Electron com @e2e-dev/electron."
 ---
 
-`@e2e-dev/electron` testa apps Electron. Ele inicia o seu app, lê cada janela
-pela árvore de acessibilidade do Chromium, por meio do protocolo DevTools, e
-controla o app com entrada confiável. Os testes usam as mesmas APIs `agent`,
-`screen` e `expect` dos testes de todas as outras plataformas.
+`@e2e-dev/electron` inicia o seu app Electron e controla as janelas dele. Os
+testes usam as mesmas APIs `agent`, `screen` e `expect` de todas as outras
+plataformas.
+
+<Warning>
+  **O suporte a Electron é experimental.** A API e o comportamento podem mudar
+  em qualquer release, inclusive em uma release de patch. Fixe
+  `@e2e-dev/electron` em uma versão exata e leia as
+  [notas de release](https://github.com/e2e-inc/e2e/releases) antes de atualizar.
+</Warning>
 
 ## Configuração
 
@@ -28,18 +34,17 @@ bun add --dev e2e @e2e-dev/electron electron
 
 Em um projeto ainda sem configuração do e2e, `npx e2e init --yes --engine electron`
 escreve a configuração e um teste de exemplo para você.
+`npx e2e init my-app --example with-electron` cria, em vez disso, um projeto novo
+a partir do
+[exemplo do Electron](https://github.com/e2e-inc/e2e/tree/main/examples/with-electron).
 
-A engine inicia o pacote `electron` instalado no seu projeto. No Electron 45 ou
-mais recente, ela baixa o binário uma vez por execução, antes do primeiro
-teste. Apps empacotados funcionam a partir do Electron 22. Rode
+A engine inicia o pacote `electron` instalado no seu projeto. Rode
 `npx e2e doctor` para verificar sua configuração.
 
 ## Aponte para o seu app
 
-Defina `app.appPath` como o diretório ou o script principal do seu app,
-relativo à raiz do projeto. `app.launchArguments` guarda as flags que toda
-inicialização recebe: as do seu app e as do Electron ou do Chromium, como
-`--lang=en-US`.
+Defina `app.appPath` como o diretório ou o script principal do seu app. Toda
+inicialização recebe as flags de `app.launchArguments`.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -97,10 +102,9 @@ test('signs in and opens settings', async ({ app, screen, electron }) => {
 
 ## A fixture electron
 
-`electron` é o que um teste pede ao próprio app: iniciar o app com argumentos
-deste teste, encontrar janelas e alternar entre elas, rodar código no processo
-principal, enviar teclas, responder a diálogos e esperar downloads. As seções
-abaixo mostram cada um desses usos. A
+A fixture `electron` controla o próprio app: a inicialização, as janelas, o
+processo principal, as teclas, os diálogos e os downloads. As seções abaixo
+mostram cada um. A
 [referência da engine Electron](/reference/electron#the-electron-fixture) lista
 cada membro com seus parâmetros, padrões e erros.
 
@@ -202,6 +206,39 @@ const theme = await window.evaluate((key) => localStorage.getItem(key), 'theme')
 await window.reload();
 ```
 
+## Espere e faça asserções sobre a janela
+
+`expect(electron)` faz asserções sobre a janela ativa e tenta novamente até o
+tempo limite de asserção, como [`expect(browser)`](/reference/expect) faz na
+web:
+
+```ts
+await expect(electron).toHaveURL(/\/settings$/);
+await expect(electron).toHaveTitle('Settings');
+await expect(electron).toHaveClass(screen.getByRole('row', 'Draft'), /selected/);
+await expect(electron).not.toHaveTitle('Sign in');
+```
+
+- `toHaveURL` e `waitForURL` aceitam uma URL absoluta ou um `RegExp`. Um app
+  Electron não tem URL base, então uma string sem esquema, como
+  `'settings.html'` ou `'**/settings'`, é recusada com `INVALID_ARGUMENT`. Uma
+  string nunca é um glob: use um `RegExp` para um padrão.
+- `toHaveClass` recebe o localizador primeiro. Uma string é a lista inteira de
+  classes. Um elemento sem atributo `class` não corresponde a nenhuma string,
+  nem mesmo a `''`.
+- Todo matcher aceita `{ timeout }`, e `toHaveURL` também aceita
+  `{ ignoreCase }`.
+
+`electron.waitForURL()` roda a mesma espera como um passo próprio:
+
+```ts
+await electron.waitForURL(/\/workspace\/[^/]+\/debug$/);
+```
+
+Para qualquer outra condição da página, como um estilo computado, faça polling
+de [`window.evaluate()`](#run-code-in-a-window) com
+[`expect.poll`](/reference/expect#polling-a-value).
+
 ## Teclado e mouse
 
 `electron.keyboard` e `electron.mouse` enviam entrada para a janela ativa,
@@ -274,12 +311,11 @@ expect(file.suggestedFilename).toBe('report.csv');
 // file.absolutePath is the saved file
 ```
 
-Os downloads nunca vão parar na sua própria pasta Downloads: o app os salva
-dentro do diretório de dados do usuário do teste. Um nome que um arquivo já
-tinha nesse diretório na inicialização, ou que outro download já usou, recebe
-um número, como `note (1).txt`; um arquivo que o próprio app escreve ali não
-entra na contagem. Um download que começa antes de a primeira janela do app
-carregar vai para onde o app o salvaria.
+Os downloads vão para dentro do diretório de dados do usuário do teste, não
+para a sua própria pasta Downloads, a menos que o app escolha o caminho por
+conta própria ou que o download comece antes de a primeira janela do app
+carregar. Um nome já usado ali recebe um número, como `note (1).txt`
+([detalhes](/reference/electron#waitfordownload)).
 
 ## Grave vídeo
 
@@ -289,9 +325,8 @@ testes. O vídeo acompanha a janela que `screen` lê, inclusive depois de
 teste. Para gravar só parte de um teste, chame `app.startRecording()` e
 `app.stopRecording()`.
 
-A codificação precisa do ffmpeg. A engine usa o que estiver no seu `PATH`, ou
-baixa um na primeira gravação. Defina `E2E_FFMPEG_PATH` para usar o seu
-próprio.
+A codificação precisa do ffmpeg: a engine encontra um ou baixa o ffmpeg na
+primeira gravação. Defina `E2E_FFMPEG_PATH` para usar o seu próprio.
 
 ## Teste um app empacotado
 
@@ -324,11 +359,11 @@ do Electron Forge) mantém um inicializador de mesmo nome ao lado das pastas
 `app-<version>`. Aponte para o `.exe` dentro da pasta da versão.
 
 - Se o build desativar o fuse `EnableNodeCliInspectArguments`, `screen`,
-  `expect` e o agente continuam funcionando, mas `electron.evaluate()` falha e
-  `electron.window({ title })` só corresponde a títulos de documento. No
-  Windows e no Linux, a captura de tela de uma janela que o app escondeu com
-  `hide()` também estoura o tempo limite, e a gravação dessa janela não tem
-  quadros.
+  `expect` e o agente continuam funcionando, mas `electron.evaluate()` e
+  `electron.waitForDownload()` falham e `electron.window({ title })` só
+  corresponde a títulos de documento. No Windows e no Linux, a captura de tela
+  de uma janela que o app escondeu com `hide()` também estoura o tempo limite, e
+  a gravação dessa janela não tem quadros.
 - No macOS, um build sem assinatura que lê o keychain (`safeStorage`) pode
   travar em um prompt do sistema. Adicione `--use-mock-keychain` a
   `app.launchArguments`.
