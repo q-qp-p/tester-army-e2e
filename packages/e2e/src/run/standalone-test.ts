@@ -281,7 +281,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
     } else {
       // The test's own timeout bounds its hooks and body; `test.setTimeout` changes it for this run.
       const bodyAbort = budget.enter(env.signal, pair.options.timeout);
-      const timeout = new AttemptTimeout(budget, pair.options.timeout);
+      const timeout = new AttemptTimeout(budget, pair.options.timeout, steps);
       // Planned and bound before the attempt is published: a fixture rule broken here leaves nothing to undo.
       const attemptFixtures = planAttemptFixtures(env.target, registered, {
         beforeEach: executor.realms.hooksFor(realm, registered, 'beforeEach'),
@@ -496,7 +496,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
           for (const hook of started.teardowns) {
             const hookAbort = budget.enter(env.signal, config.cleanupTimeout);
             try {
-              await runHook(hook.label, hook.run, config.cleanupTimeout, () => hookAbort.abort());
+              await runHook(hook.label, hook.run, new AttemptTimeout(budget, config.cleanupTimeout, steps), () => hookAbort.abort());
             } catch (cause) {
               errors.push(serialize(cause, 'afterEach'));
             }

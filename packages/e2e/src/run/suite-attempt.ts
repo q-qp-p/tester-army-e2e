@@ -147,7 +147,7 @@ export class SuiteAttempt implements SuiteHookSession {
     const hookAbort = attempt?.budget.enter(host.interruptSignal, timeoutMs) ?? new AbortController();
     // On the attempt's budget, so the device calls the code makes stop at the deadline `test.setTimeout` moved.
     const budget = attempt?.budget ?? new AttemptBudget(AbortSignal.any([host.interruptSignal, hookAbort.signal]), new Deadline(timeoutMs));
-    const timeout = new AttemptTimeout(budget, timeoutMs);
+    const timeout = new AttemptTimeout(budget, timeoutMs, attempt?.steps);
     const retryMessages: string[] = [];
     const hook: RunningSuiteHook = {
       name: running.name,

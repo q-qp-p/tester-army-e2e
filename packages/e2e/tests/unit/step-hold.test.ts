@@ -6,7 +6,7 @@ import { AttemptHolds } from '../../src/run/step-hold.ts';
 const never = (): Promise<never> => new Promise<never>(() => {});
 
 function attemptTimeout(timeoutMs: number, onMoved?: (remainingMs: number) => void): AttemptTimeout {
-  return new AttemptTimeout(new AttemptBudget(new AbortController().signal, new Deadline(timeoutMs)), timeoutMs, onMoved);
+  return new AttemptTimeout(new AttemptBudget(new AbortController().signal, new Deadline(timeoutMs)), timeoutMs, undefined, onMoved);
 }
 
 describe('AttemptTimeout', () => {

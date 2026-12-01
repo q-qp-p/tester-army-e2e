@@ -14,6 +14,7 @@ import { classifyError, redactErrorDetails, serializeError, TestError, withHint,
 import { timestamp } from '../internal/ids.ts';
 import { abortError, cancelledError, withAbort } from '../internal/time.ts';
 import { sourceLocation, type SourceLocation } from '../internal/source.ts';
+import type { PhaseTimeout } from './budget.ts';
 import type { GuestRecord } from './guest-steps.ts';
 import type { AppLogEntry, AppLogSource } from '../engine/index.ts';
 import { APP_LOG_LIMITS } from '../engine/session.ts';
@@ -577,6 +578,8 @@ export class StepRecorder {
    * of the attempt, and after the body ends.
    */
   holdable = false;
+  /** What times the running phase out, while a race does. */
+  private phaseTimeout: PhaseTimeout | undefined;
   /** Step calls waiting at their hold, in call order. */
   private readonly held = new Set<HeldCall>();
   /** Pauses waiting at `hold`, ordered by when they were called. */
@@ -622,6 +625,14 @@ export class StepRecorder {
     this.redactThrown = options.redactThrown === true;
     this.retainSteps = options.retainSteps;
     this.hold = options.hold;
+  }
+
+  /** Names what times the running phase out, until the returned function is called. One at a time: a phase has one timeout. */
+  timedBy(timeout: PhaseTimeout): () => void {
+    this.phaseTimeout = timeout;
+    return () => {
+      if (this.phaseTimeout === timeout) this.phaseTimeout = undefined;
+    };
   }
 
   /** Replaces secret values in text the way every record is redacted; identity without a redactor. */
@@ -956,10 +967,13 @@ export class StepRecorder {
         throw rejection;
       }
       record.durationMs = Date.now() - startedMs;
-      const error = classifyError(cause);
+      const failed = classifyError(cause);
+      // A step that fails as its phase's deadline arrives lost to the deadline: it is cut, as the timeout cuts a step still running.
+      const cut = failed.code !== 'CANCELLED' && this.phaseTimeout?.timeOutIfDue() === true ? cancelledError(failure ?? cause) : undefined;
+      const error = cut ?? failed;
       record.status = failedStatus(error, cause);
       record.error = serializeError(error, { projectRoot: this.projectRoot, redact: this.redact });
-      const onward = failure ?? (this.redactThrown ? error : cause);
+      const onward = cut ?? failure ?? (this.redactThrown ? error : cause);
       if (reading?.aborted === true && (error.code === 'CANCELLED' || thrown === reading.reason)) {
         markAbandonedRejection(onward);
       }

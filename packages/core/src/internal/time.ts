@@ -74,9 +74,9 @@ export function abortError(signal: AbortSignal, fallback: () => Error): Error {
   return isE2EError(signal.reason) ? signal.reason : fallback();
 }
 
-/** The error a bare cancellation stands for. */
-export function cancelledError(): E2EError {
-  return new E2EError('infrastructure', 'CANCELLED', 'operation cancelled');
+/** The error a bare cancellation stands for, over what it cut short when that is known. */
+export function cancelledError(cause?: unknown): E2EError {
+  return new E2EError('infrastructure', 'CANCELLED', 'operation cancelled', cause === undefined ? {} : { cause });
 }
 
 /** Sleeps for ms, rejecting early if the signal aborts. */
