@@ -335,6 +335,11 @@ Alternate-key detection only applies to the built-in file store (not a
 custom `cache.store`), and steps that were never recorded yet, hit a store
 read failure, or have a `gap` or `truncated` recording still run live.
 
+A step recorded by an earlier release also runs live, with the reason
+`no-entry`, when the path to one of its `unique()` values contains `|` or
+`}}`, or ends in `}`: strict mode can't tell that its cache key changed.
+Refresh it with the steps below.
+
 To refresh a stale recording:
 
 1. Run the test locally in `read-write` mode without `--strict-cache` (turn
