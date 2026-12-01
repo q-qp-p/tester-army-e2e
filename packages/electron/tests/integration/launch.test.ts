@@ -910,7 +910,8 @@ describe('pixels', () => {
   it('captures the part of the document the window shows, one image pixel per CSS pixel, on a dense display', async () => {
     const page = `<body style="margin:0"><div style="height:2000px;background:rgb(255,0,0)"></div><div style="height:2000px;background:rgb(0,128,0)"></div></body>`;
     // Shown where it can be without taking the screen: a window never shown draws no frame under xvfb, and a capture waits seconds for one.
-    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: ${SHOWN}, width: 400, height: 300 }).loadURL('data:text/html,${page}'));`, ['--force-device-scale-factor=2']);
+    // The menu bar is hidden because on Linux it arrives tens of milliseconds after the page loads, and shrinks the viewport between the capture and the size read below.
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: ${SHOWN}, width: 400, height: 300, autoHideMenuBar: true }).loadURL('data:text/html,${page}'));`, ['--force-device-scale-factor=2']);
     await launch();
     const window = windows.require();
     expect(await window.page.evaluate(() => devicePixelRatio)).toBe(2);
