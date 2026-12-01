@@ -366,7 +366,7 @@
       "slug": "with-swiftui",
       "title": "e2e with SwiftUI",
       "shortTitle": "SwiftUI",
-      "description": "A native iOS app, tested on an iPhone simulator.",
+      "description": "A native iOS and macOS app, tested on an iPhone simulator and on the Mac.",
       "icon": "swiftui.png",
       "source": "official",
       "repository": "https://github.com/e2e-inc/e2e/tree/main/examples/with-swiftui",
@@ -383,7 +383,8 @@
           "starter"
         ],
         "platform": [
-          "ios"
+          "ios",
+          "desktop"
         ]
       }
     },

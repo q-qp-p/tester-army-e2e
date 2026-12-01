@@ -36,7 +36,7 @@ export const EXAMPLES: readonly ExamplePreset[] = [
   { id: 'with-angular', label: 'Angular', runsOn: 'Chromium', project: '.', script: 'test:e2e', build: false },
   // The web target starts the dev server itself; the device targets need a build first.
   { id: 'with-expo', label: 'Expo + React Native', runsOn: 'Chromium, iOS simulator, Android emulator', project: '.', script: 'test:e2e:web', build: false },
-  { id: 'with-swiftui', label: 'SwiftUI', runsOn: 'iOS simulator', project: 'e2e', script: 'test:e2e', build: true },
+  { id: 'with-swiftui', label: 'SwiftUI', runsOn: 'iOS simulator, macOS', project: 'e2e', script: 'test:e2e:ios', build: true },
   { id: 'with-compose', label: 'Jetpack Compose', runsOn: 'Android emulator', project: 'e2e', script: 'test:e2e', build: true },
   { id: 'with-kotlin-multiplatform', label: 'Kotlin Multiplatform', runsOn: 'Android emulator, iOS simulator', project: 'e2e', script: 'test:e2e:android', build: true },
   { id: 'with-flutter', label: 'Flutter', runsOn: 'Android emulator, iOS simulator', project: 'e2e', script: 'test:e2e:android', build: true },

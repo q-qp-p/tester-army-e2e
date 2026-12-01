@@ -95,6 +95,7 @@ jobs:
           pnpm --filter @e2e-dev/web pack --out "$RUNNER_TEMP/packed/web.tgz"
           pnpm --filter @e2e-dev/mobile pack --out "$RUNNER_TEMP/packed/mobile.tgz"
           pnpm --filter @e2e-dev/electron pack --out "$RUNNER_TEMP/packed/electron.tgz"
+          pnpm --filter @e2e-dev/desktop pack --out "$RUNNER_TEMP/packed/desktop.tgz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packed
@@ -426,6 +427,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Its macos target is run by hand only: the desktop engine needs
+          # Accessibility and Screen Recording permission, which no runner here grants.
           - id: swiftui
             name: SwiftUI
             project: examples/with-swiftui

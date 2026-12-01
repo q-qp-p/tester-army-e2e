@@ -48,8 +48,11 @@ struct ContentView: View {
                         TextField("", text: $name)
                             .accessibilityIdentifier("name")
                             .accessibilityLabel("name")
+                            .textFieldStyle(.plain)
                             .autocorrectionDisabled()
+                            #if os(iOS)
                             .textInputAutocapitalization(.never)
+                            #endif
                             .focused($nameFocused)
                             .onSubmit(greet)
                             .font(Brand.sans(16))
@@ -97,6 +100,10 @@ struct ContentView: View {
             Spacer()
         }
         .padding(.horizontal, 24)
+        #if os(macOS)
+        // A phone-sized window; the app sizes its window to this.
+        .frame(width: 440, height: 540, alignment: .top)
+        #endif
         .background(Brand.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
     }

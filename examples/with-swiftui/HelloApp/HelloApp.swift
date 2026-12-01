@@ -12,8 +12,11 @@ struct HelloApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("with-swiftui") {
             ContentView()
         }
+        #if os(macOS)
+        .windowResizability(.contentSize)
+        #endif
     }
 }

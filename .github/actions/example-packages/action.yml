@@ -1,7 +1,7 @@
 name: Example packages
 description: >-
   Installs an example's dependencies with e2e, @e2e-dev/web,
-  @e2e-dev/mobile, and @e2e-dev/electron swapped for the tarballs the examples workflow packed from
+  @e2e-dev/mobile, @e2e-dev/electron, and @e2e-dev/desktop swapped for the tarballs the examples workflow packed from
   main, so the example runs this checkout's packages instead of the npm
   releases its package.json names. @e2e-dev/core, which they all build on, comes
   from its tarball through an override, since e2e names its exact snapshot.
@@ -38,7 +38,7 @@ runs:
         node -e '
           const fs = require("node:fs");
           const manifest = JSON.parse(fs.readFileSync("package.json", "utf8"));
-          const tarballs = { "e2e": "e2e.tgz", "@e2e-dev/web": "web.tgz", "@e2e-dev/mobile": "mobile.tgz", "@e2e-dev/electron": "electron.tgz" };
+          const tarballs = { "e2e": "e2e.tgz", "@e2e-dev/web": "web.tgz", "@e2e-dev/mobile": "mobile.tgz", "@e2e-dev/electron": "electron.tgz", "@e2e-dev/desktop": "desktop.tgz" };
           for (const field of ["dependencies", "devDependencies"]) {
             for (const [name, file] of Object.entries(tarballs)) {
               if (manifest[field]?.[name] === undefined) continue;
