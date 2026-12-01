@@ -1328,6 +1328,35 @@
       }
     },
     {
+      "slug": "codemagic",
+      "title": "Testing a Flutter app on Codemagic with e2e",
+      "shortTitle": "Codemagic",
+      "description": "A Flutter coffee-ordering app tested on an iOS simulator and an Android emulator in Codemagic, with the suite gating each release and the agent test replayed from a committed recording.",
+      "icon": "codemagic.svg",
+      "source": "partner",
+      "repository": "https://github.com/codemagic-ci-cd/codemagic-e2e-flutter-sample",
+      "author": {
+        "name": "Codemagic",
+        "github": "codemagic-ci-cd",
+        "website": "https://codemagic.io"
+      },
+      "license": "MIT",
+      "licenseUrl": "https://github.com/codemagic-ci-cd/codemagic-e2e-flutter-sample/blob/main/LICENSE",
+      "tags": {
+        "framework": [
+          "flutter"
+        ],
+        "useCase": [
+          "ci",
+          "replay-cache"
+        ],
+        "platform": [
+          "ios",
+          "android"
+        ]
+      }
+    },
+    {
       "slug": "pipedash",
       "title": "Testing Pipedash's App Store screenshot editor with e2e",
       "shortTitle": "Pipedash",
