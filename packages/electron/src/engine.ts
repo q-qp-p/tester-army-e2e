@@ -28,7 +28,7 @@ import { ElectronSurface } from './surface.ts';
  * names this package: a project sees `@e2e-dev/core` only through its
  * dependencies, and TypeScript cannot write that path in a declaration.
  */
-export interface ElectronEngine extends EngineHandle<ElectronFixtures> {}
+export interface ElectronEngine extends EngineHandle<ElectronFixtures, 'electron', 'attempt'> {}
 
 /**
  * Creates one Electron engine. A test launches the app with `app.open()`, on
@@ -40,7 +40,7 @@ export interface ElectronEngine extends EngineHandle<ElectronFixtures> {}
 export function electron(options: ElectronOptions = {}): ElectronEngine {
   const resolved = resolveOptions(options);
   const surface = new ElectronSurface(resolved);
-  return defineEngine<ElectronFixtures>({
+  return defineEngine<ElectronFixtures, 'electron', 'attempt'>({
     name: 'electron',
     version: ownVersion(),
     spiVersion: 1,
