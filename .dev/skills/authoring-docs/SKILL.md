@@ -132,7 +132,7 @@ Keep user guides and API reference pages cleanly separated:
   here.
 
 Guides and deep dives are the same kind of page. A walkthrough of one task
-(`docs/test-emails.mdx`) and an explainer of how something works
+(`docs/page-object-model.mdx`) and an explainer of how something works
 (`docs/security.mdx`, `docs/self-healing.mdx`) both go in the one "Guides"
 group in `docs/docs.json`. Don't add a separate "Deep dive" group.
 

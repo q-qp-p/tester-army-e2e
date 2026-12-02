@@ -1,14 +1,14 @@
 ---
-title: Hosted browsers and devices
+title: Integrations
 sidebarTitle: Overview
-description: "Run e2e tests on hosted browsers and devices with official integrations for Kernel, Cloudflare, Notte, Expo, Limrun, BrowserStack, TestMu AI, E2B, Revyl, and more."
-"og:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
-"twitter:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
+description: "Run e2e tests on hosted browsers and devices, read app emails with AgentMail and Resend, and run local API emulators with emulate."
 ---
 
-An official integration is one package that gives a target its `browser` or
-`device` from a hosted service, through the engine's provider interface.
-Only the target's `browser` or `device` in the config changes.
+You can use e2e with hosted browsers and devices, email services, and API
+emulators. Plug in a hosted provider for your targets, read emails your app
+sends, or run local emulators for third-party APIs.
+
+## Browsers and devices
 
 <CardGroup cols={2}>
   <Card title="Cloudflare Browser Run" icon="/images/integrations/cloudflare.svg" href="/integrations/browser-run">
@@ -49,11 +49,33 @@ Only the target's `browser` or `device` in the config changes.
   </Card>
 </CardGroup>
 
+## Email
+
+<CardGroup cols={2}>
+  <Card title="AgentMail" icon="/images/integrations/agentmail.svg" href="/integrations/agentmail">
+    `agentmail`: a temporary AgentMail inbox per test, for reading the emails your app sends.
+  </Card>
+  <Card title="Resend" icon="/images/integrations/resend.svg" href="/integrations/resend">
+    `resend`: the emails your app sends through Resend, read from your tests.
+  </Card>
+</CardGroup>
+
+## API emulators
+
+<CardGroup cols={2}>
+  <Card title="emulate" icon="/images/integrations/emulate.svg" href="/integrations/emulate">
+    `emulate`: local emulators for APIs like GitHub, Stripe, and Resend, started as an e2e service, no API keys or network.
+  </Card>
+</CardGroup>
+
 ## Use a service with no integration
 
-For any other service, write a small provider in your project: a
-[`BrowserProvider`](/reference/web#hosted-browsers) for the web engine, or a
-[`DeviceProvider`](/mobile#hosted-devices) for the mobile engine.
+For a browser or device service with no integration, write a small provider in
+your project: a [`BrowserProvider`](/reference/web#hosted-browsers) for the web
+engine, or a [`DeviceProvider`](/mobile#hosted-devices) for the mobile engine.
+For any other dependency your app needs, write a [service](/services) yourself.
+
+## Run in CI
 
 To run e2e on a CI service such as GitHub Actions, Expo Workflows, or Norrix, see
 [Continuous integration](/ci).

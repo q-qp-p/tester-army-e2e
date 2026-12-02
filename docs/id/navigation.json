@@ -11,7 +11,7 @@
     "Features": "Fitur",
     "Models and agents": "Model dan agent",
     "Run in CI": "Jalankan di CI",
-    "Hosted browsers and devices": "Browser dan perangkat cloud",
+    "Integrations": "Integrasi",
     "Extend": "Perluas",
     "Engines": "Engine",
     "Guides": "Panduan",
@@ -21,6 +21,8 @@
     "Browsers": "Browser",
     "Devices": "Perangkat",
     "Browsers and devices": "Browser dan perangkat",
+    "Email": "Email",
+    "API emulators": "Emulator API",
     "Ecosystem": "Ekosistem"
   }
 }

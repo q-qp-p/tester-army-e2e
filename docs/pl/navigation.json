@@ -11,7 +11,7 @@
     "Features": "Funkcje",
     "Models and agents": "Modele i agenci",
     "Run in CI": "Uruchamianie w CI",
-    "Hosted browsers and devices": "Przeglądarki i urządzenia w chmurze",
+    "Integrations": "Integracje",
     "Extend": "Rozszerzanie",
     "Engines": "Silniki",
     "Guides": "Poradniki",
@@ -21,6 +21,8 @@
     "Browsers": "Przeglądarki",
     "Devices": "Urządzenia",
     "Browsers and devices": "Przeglądarki i urządzenia",
+    "Email": "E-mail",
+    "API emulators": "Emulatory API",
     "Ecosystem": "Ekosystem"
   }
 }

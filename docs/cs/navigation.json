@@ -10,7 +10,7 @@
     "Features": "Funkce",
     "Models and agents": "Modely a agenti",
     "Run in CI": "Spuštění v CI",
-    "Hosted browsers and devices": "Hostované prohlížeče a zařízení",
+    "Integrations": "Integrace",
     "Extend": "Rozšíření",
     "Engines": "Enginy",
     "Guides": "Návody",
@@ -20,6 +20,8 @@
     "Browsers": "Prohlížeče",
     "Devices": "Zařízení",
     "Browsers and devices": "Prohlížeče a zařízení",
+    "Email": "E-mail",
+    "API emulators": "Emulátory API",
     "Ecosystem": "Ekosystém"
   }
 }

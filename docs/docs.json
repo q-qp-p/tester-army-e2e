@@ -134,7 +134,7 @@
             ]
           },
           {
-            "group": "Hosted browsers and devices",
+            "group": "Integrations",
             "icon": "cloud",
             "pages": [
               "integrations/index",
@@ -164,6 +164,19 @@
                   "integrations/e2b",
                   "integrations/revyl"
                 ]
+              },
+              {
+                "group": "Email",
+                "pages": [
+                  "integrations/agentmail",
+                  "integrations/resend"
+                ]
+              },
+              {
+                "group": "API emulators",
+                "pages": [
+                  "integrations/emulate"
+                ]
               }
             ]
           },
@@ -171,8 +184,6 @@
             "group": "Guides",
             "icon": "book-open",
             "pages": [
-              "test-emails",
-              "test-emails-resend",
               "security",
               "telemetry",
               "agent-steps",
@@ -276,7 +287,7 @@
     },
     {
       "source": "/guides/agentmail",
-      "destination": "/test-emails"
+      "destination": "/integrations/agentmail"
     },
     {
       "source": "/integrations/testmu-browsers",

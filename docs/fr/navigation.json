@@ -10,7 +10,7 @@
     "Features": "Fonctionnalités",
     "Models and agents": "Modèles et agents",
     "Run in CI": "Exécuter en CI",
-    "Hosted browsers and devices": "Navigateurs et appareils hébergés",
+    "Integrations": "Intégrations",
     "Extend": "Étendre",
     "Engines": "Moteurs",
     "Guides": "Guides",
@@ -20,6 +20,8 @@
     "Browsers": "Navigateurs",
     "Devices": "Appareils",
     "Browsers and devices": "Navigateurs et appareils",
+    "Email": "E-mail",
+    "API emulators": "Émulateurs d’API",
     "Ecosystem": "Écosystème"
   }
 }

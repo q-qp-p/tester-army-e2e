@@ -11,7 +11,7 @@
     "Features": "फ़ीचर",
     "Models and agents": "मॉडल और एजेंट",
     "Run in CI": "CI में चलाएँ",
-    "Hosted browsers and devices": "होस्टेड ब्राउज़र और डिवाइस",
+    "Integrations": "इंटीग्रेशन",
     "Extend": "एक्सटेंड करें",
     "Engines": "इंजन",
     "Guides": "गाइड",
@@ -21,6 +21,8 @@
     "Browsers": "ब्राउज़र",
     "Devices": "डिवाइस",
     "Browsers and devices": "ब्राउज़र और डिवाइस",
+    "Email": "ईमेल",
+    "API emulators": "API एम्युलेटर",
     "Ecosystem": "इकोसिस्टम"
   }
 }

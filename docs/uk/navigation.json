@@ -11,7 +11,7 @@
     "Features": "Можливості",
     "Models and agents": "Моделі та агенти",
     "Run in CI": "Запуск у CI",
-    "Hosted browsers and devices": "Хмарні браузери та пристрої",
+    "Integrations": "Інтеграції",
     "Extend": "Розширення",
     "Engines": "Рушії",
     "Guides": "Посібники",
@@ -21,6 +21,8 @@
     "Browsers": "Браузери",
     "Devices": "Пристрої",
     "Browsers and devices": "Браузери та пристрої",
+    "Email": "Електронна пошта",
+    "API emulators": "Емулятори API",
     "Ecosystem": "Екосистема"
   }
 }

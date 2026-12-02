@@ -11,7 +11,7 @@
     "Features": "機能",
     "Models and agents": "モデルとエージェント",
     "Run in CI": "CI で実行する",
-    "Hosted browsers and devices": "ホスト型ブラウザとデバイス",
+    "Integrations": "連携",
     "Extend": "拡張する",
     "Engines": "エンジン",
     "Guides": "ガイド",
@@ -21,6 +21,8 @@
     "Browsers": "ブラウザ",
     "Devices": "デバイス",
     "Browsers and devices": "ブラウザとデバイス",
+    "Email": "メール",
+    "API emulators": "API エミュレーター",
     "Ecosystem": "エコシステム"
   }
 }
