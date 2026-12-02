@@ -55,21 +55,17 @@ export default {
  ✓ target "web" command at http://localhost:3000/ ready 1.20s
 ```
 
-O comando roda diretamente, sem shell (`executable` é resolvido a partir do
-`PATH`, e `args` são passados como estão). O processo filho recebe apenas
-`PATH`, `HOME`, as variáveis de diretório temporário, `inheritEnv` e `env`.
-
 | Opção | Finalidade |
 | --- | --- |
-| `reuseExisting: true` | Reutiliza um servidor que já está rodando (por exemplo, um iniciado por uma [sessão MCP](/coding-agents)). Ignorado na CI, onde um servidor que já está rodando faz a execução falhar. |
-| `log` | Salva o stdout e o stderr do app em um arquivo relativo ao projeto. Se o servidor não conseguir iniciar ou cair no meio da execução, o e2e imprime as linhas relevantes desse log (valores de `env` e `inheritEnv` com 4 ou mais caracteres são ocultados na citação). O arquivo de log em si não é ocultado. |
-| `env` | Variáveis de ambiente para o app, ou uma função que as retorna a partir dos [serviços](/services) da configuração. |
-| `inheritEnv` | Variáveis do host a repassar quando definidas, por nome ou prefixo: `['DATABASE_URL', 'STRIPE_*']`. `env` tem precedência sobre elas. |
-| `startupTimeout` | Quanto tempo esperar o app responder. Padrão: 60 segundos. |
-| `readyUrl` | Defina ao lado de `command` (não dentro dele) para verificar um endpoint de health check em vez de `app.url`. |
+| `reuseExisting: true` | Reutiliza um servidor em uma porta fixa, como um iniciado por uma [sessão MCP](/reference/mcp#running-tests-beside-a-session). Na CI, o e2e ignora essa opção e falha se a URL de prontidão já responder. Para vários checkouts, [deixe o runner escolher a porta](#let-the-runner-pick-the-port). |
+| `log` | Salva o stdout e o stderr em um arquivo relativo ao projeto. Se a inicialização atingir o tempo limite ou o app sair inesperadamente, o e2e cita a saída recente com ocultação limitada. O arquivo salvo não é ocultado. |
+| `env` | Passa variáveis para o app, ou uma função que as retorna a partir dos seus [serviços](/services). |
+| `inheritEnv` | O e2e não repassa o ambiente inteiro do host. Copia as variáveis definidas, por nome ou prefixo: `['DATABASE_URL', 'STRIPE_*']`. `env` prevalece. |
+| `startupTimeout` | Aumenta quanto tempo o e2e espera um app lento responder. |
+| `app.readyUrl` | Defina ao lado de `command` para verificar um endpoint de health check em vez de `app.url`. |
 
-Veja a [referência do comando](/reference/config#command) para todas as opções e
-os detalhes do truncamento do log.
+Veja a [referência do comando](/reference/config#command) para as regras de execução,
+o ambiente e os tempos limite padrão, e o que os trechos do log incluem e ocultam.
 
 <Note>
 Para iniciar um banco de dados, um mock de API ou outra dependência antes do
@@ -282,7 +278,7 @@ Um viewport estreito testa apenas o layout responsivo. O navegador continua
 sendo um navegador de desktop: fator de escala 1, ponteiro de desktop e seu
 user agent de sempre. Ele não emula toque. Para testar em um simulador ou
 emulador, use a [engine mobile](/mobile). Para modo escuro e movimento
-reduzido, veja a [emulação de mídia](/reference/web).
+reduzido, veja a [emulação de mídia](/reference/web#media-emulation).
 
 Um vídeo mantém o tamanho que a página tinha quando a gravação começou. Defina
 `web({ screencast: { size } })` para um tamanho fixo. Um provedor de navegador
@@ -319,7 +315,7 @@ app usar a área de transferência, conceda-a no alvo:
   <Card title="Referência da engine web" icon="masks-theater" href="/reference/web">
     Todas as opções de `web()` e todos os métodos de `browser`: rotas, cookies, diálogos e downloads.
   </Card>
-  <Card title="Navegadores hospedados" icon="globe" href="/reference/web">
+  <Card title="Navegadores hospedados" icon="globe" href="/reference/web#hosted-browsers">
     Reserve navegadores de um serviço em vez de iniciá-los localmente.
   </Card>
 </CardGroup>
