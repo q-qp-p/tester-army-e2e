@@ -17,7 +17,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: ./.github/actions/node
       with:
         # The examples' READMEs are checked on Node 22.
         node-version: 22

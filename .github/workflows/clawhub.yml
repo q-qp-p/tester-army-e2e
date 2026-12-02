@@ -54,16 +54,18 @@ jobs:
           ref: e2e@${{ inputs.version }}
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26
-
-      # From the default branch: a release tag can predate the action.
+      # From the default branch: a release tag can predate the actions.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/actions/clawhub
+          sparse-checkout: |
+            .github/actions/clawhub
+            .github/actions/node
           path: ci
           persist-credentials: false
+
+      - uses: ./ci/.github/actions/node
+        with:
+          node-version: 26
 
       - uses: ./ci/.github/actions/clawhub
 

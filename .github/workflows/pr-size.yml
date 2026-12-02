@@ -27,9 +27,11 @@ jobs:
         with:
           # Cone mode also checks out the files directly under scripts/, where
           # the docs-languages.ts that size.ts imports lives.
-          sparse-checkout: scripts/pr-size
+          sparse-checkout: |
+            scripts/pr-size
+            .github/actions/node
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/node
         with:
           node-version: 26
       - name: Label the PR

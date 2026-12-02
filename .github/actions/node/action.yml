@@ -1,0 +1,33 @@
+name: node
+description: >-
+  Installs Node.js through actions/setup-node without spending the
+  repository's GitHub API budget on it.
+
+# setup-node reads the actions/node-versions manifest through the GitHub API
+# with the workflow token whenever the version is not in the runner's tool
+# cache: two requests a job, four with `check-latest`. Every workflow token
+# of the repository shares 1,000 requests an hour, and one `spec` run alone
+# used 270, so a busy hour ran dry and failed every job that needs the API.
+# Without the token setup-node reads the manifest anonymously, against the
+# runner's own allowance, and downloads from nodejs.org when GitHub refuses
+# that.
+inputs:
+  node-version:
+    description: The version to install, as setup-node's `node-version` input.
+    required: true
+  check-latest:
+    description: Take the newest release that matches, as setup-node's `check-latest` input.
+    default: 'false'
+  cache:
+    description: Package manager whose store setup-node caches, as its `cache` input.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        check-latest: ${{ inputs.check-latest }}
+        cache: ${{ inputs.cache }}
+        token: ''

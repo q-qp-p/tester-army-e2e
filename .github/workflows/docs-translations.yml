@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       # The script has no dependencies: Node runs its TypeScript as is.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/node
         with:
           node-version: 26
       # Only the sections the pull request changes: the whole docs are about

@@ -11,6 +11,7 @@
 # change to the gate runs what it gates.
 runner: &runner
   - '.github/actions/workspace-install/**'
+  - '.github/actions/node/**'
   - '.github/scripts/agent-device.cjs'
   - 'packages/e2e/**'
   - 'packages/core/**'
@@ -52,5 +53,6 @@ docs:
   - 'scripts/public-packages.ts'
   - 'package.json'
   - 'pnpm-lock.yaml'
+  - '.github/actions/node/**'
   - '.github/filters.yml'
   - '.github/workflows/docs.yml'
