@@ -344,10 +344,15 @@ the way a user would.
   `tests-agent/` both gate PRs; the agentic one runs from its committed
   recordings, see "Committed recordings" under Gotchas). Scenario files are
   copies: keep diffs against the source minimal so scenarios port both ways,
-  and never fix a planted bug. The one exception is Control Inventory, ours
-  like the mobile benchmark's: plain controls, one exercise per agent verb the
-  hard scenarios never reach, with one agentic test per verb in
-  `tests-agent/control-inventory.e2e.ts`.
+  and never fix a planted bug. The exceptions are ours and say so in their
+  source: Control Inventory, like the mobile benchmark's (plain controls, one
+  exercise per agent verb the hard scenarios never reach, with one agentic
+  test per verb in `tests-agent/control-inventory.e2e.ts`), and the scenarios
+  added here to make the benchmark harder (Card Fields, Support Refund, Team
+  Directory, and the bug-book Profile Settings and Audit Log). A new agentic
+  test no keyed run has passed yet is declared with `skip: UNRECORDED`
+  (`tests-agent/recordings.ts`) until one passes it and the recordings of its
+  `act` steps, when it has any, are committed.
 - `apps/mobile-benchmark` (`@e2e-dev/mobile-benchmark`, private) — an Expo
   app of hard mobile surfaces (merged or hidden accessibility trees, native
   alerts over modals, keyboard-covered submits, virtualized lists, a WebView,
