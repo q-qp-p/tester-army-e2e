@@ -261,6 +261,31 @@ describe('names from content and precedence', () => {
     expect(JSON.stringify(reads)).not.toContain('hunter2');
   });
 
+  it('leaves noscript fallback markup out of names and label text, as the role and label selectors do', async () => {
+    await page.setContent(`
+      <a href="#" data-testid="lazy-image"><img alt=""><noscript><img src="shoe.jpg" alt="Running shoe"></noscript>Running shoe</a>
+      <button data-testid="button"><noscript>Enable JavaScript</noscript>Buy</button>
+      <span id="coupon">Coupon<noscript> code</noscript></span><input aria-labelledby="coupon" data-testid="referenced">
+      <label for="q">Search<noscript> (needs JavaScript)</noscript></label><input id="q" data-testid="label-for">
+    `);
+    const { tree } = await capture();
+    const byTestId = new Map(flatten(tree).map((node) => [node.testId, node]));
+    const cases: readonly [testId: string, role: 'link' | 'button' | 'textbox', name: string][] = [
+      ['lazy-image', 'link', 'Running shoe'],
+      ['button', 'button', 'Buy'],
+      ['referenced', 'textbox', 'Coupon'],
+      ['label-for', 'textbox', 'Search'],
+    ];
+    for (const [testId, role, name] of cases) {
+      expect(byTestId.get(testId), testId).toMatchObject({ role, name });
+      expect(await locatedTestId(role, name), name).toBe(testId);
+    }
+    const options = { testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' as const } };
+    const labelFor = await page.locator('[data-testid="label-for"]').evaluate(readSemanticsFunction<typeof options.mode>, options);
+    expect(labelFor.labels).toEqual(['Search']);
+    expect(await page.getByLabel('Search', { exact: true }).getAttribute('data-testid')).toBe('label-for');
+  });
+
   it('reads aria-labelledby before aria-label, and either before a label element', async () => {
     await page.setContent(`
       <span id="heading">Shipping address</span>

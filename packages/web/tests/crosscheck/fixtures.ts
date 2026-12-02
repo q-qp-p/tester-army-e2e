@@ -240,6 +240,8 @@ export const FIXTURE_PAGES: readonly FixturePage[] = [
       <svg role="presentation" aria-label="Painted chart" width="10" height="10"></svg>
       <div role="presentation" aria-checked="true">Decorative state</div>
       <figure><img alt="Cat" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAAAAAAALAAAAAABAAEAAAIBRAA7"><figcaption>A cat</figcaption></figure>
+      <a href="/shoe"><noscript><img src="shoe.jpg" alt="Running shoe"></noscript>Running shoe</a>
+      <button><noscript>Enable JavaScript</noscript>Buy</button>
     `,
   },
   {

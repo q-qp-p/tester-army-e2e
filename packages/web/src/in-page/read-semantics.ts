@@ -879,7 +879,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode>(
     return childrenNameOf(el, nameWalk([el, named], accessible, fromContent)).replace(/\s+/g, ' ').trim();
   };
 
-  const NAME_OPAQUE_TAGS: ReadonlySet<string> = new Set(['TEXTAREA', 'SELECT', 'INPUT', 'SCRIPT', 'STYLE']);
+  // NOSCRIPT: with scripts on, its content is raw markup that renders nothing, though its computed display is inline.
+  const NAME_OPAQUE_TAGS: ReadonlySet<string> = new Set(['TEXTAREA', 'SELECT', 'INPUT', 'SCRIPT', 'STYLE', 'NOSCRIPT']);
 
   /** Roles accname names from their content (2F), the list Playwright's role selector uses. */
   const ACCNAME_CONTENT_ROLES: ReadonlySet<string> = new Set([
