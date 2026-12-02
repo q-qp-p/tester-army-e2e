@@ -638,7 +638,28 @@ export class ElectronSurface {
       const { currentIndex, entries } = await session.send('Page.getNavigationHistory');
       const previous = entries[currentIndex - 1];
       if (previous === undefined) throw notActionable('the window has no page to go back to');
+      const { page } = window;
+      const before = { document: page.generation, withinDocument: page.sameDocumentNavigations, inChildFrames: page.childFrameNavigations };
       await budget.send(() => session.send('Page.navigateToHistoryEntry', { entryId: previous.id }));
+      // The command answers as the navigation starts: the step ends once the window shows the entry, a document that
+      // loaded or, for an entry of the same document (a fragment, pushState, at the same URL too), the navigation to it,
+      // as web()'s back waits for load. An entry only a frame inside the page made moves no part of the page's own
+      // document, and is at the URL the window shows: a frame's navigation ends the step only while the window shows
+      // the entry's URL, so a frame of the page being left that navigates on its own does not end a back to another
+      // URL. The history's current entry cannot tell: it names the pending entry as soon as the command answers. Out of
+      // time, the window may already be on its way to the entry (a document that committed and is still loading): a
+      // timeout, which the budget reports as a back that may have happened, so the next step checks the window first.
+      await pollCondition({
+        deadline: budget.waits,
+        signal: operation.signal,
+        negated: false,
+        evaluate: () => {
+          if (page.generation !== before.document) return Promise.resolve(page.hasLoaded);
+          if (page.sameDocumentNavigations !== before.withinDocument) return Promise.resolve(true);
+          return Promise.resolve(page.childFrameNavigations !== before.inChildFrames && page.url() === previous.url);
+        },
+        onTimeout: () => new EngineError('OPERATION_TIMEOUT', 'the window did not show its previous page in time', { retryable: false }),
+      });
     });
   }
 

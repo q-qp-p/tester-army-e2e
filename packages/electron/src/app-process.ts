@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { Protocol } from 'devtools-protocol';
 import { Deadline, EngineError, pollCondition, raceAbort, TestError, type EngineAppInfo, type EngineAttemptContext, type OperationContext } from '@e2e-dev/core/engine';
 import { answerWithin, Budget } from './budget.ts';
+import type { Connection, Session } from './cdp/connection.ts';
 import { consoleText } from './console-text.ts';
 import type { DialogRouter } from './dialogs.ts';
 import type { ElectronMainModule } from './fixtures.ts';
@@ -316,7 +317,7 @@ export class AppProcess {
       const page = new PageTarget(info.targetId, app.process.browser.session(sessionId), info.url, info.openerId === undefined ? undefined : app.pages.get(info.openerId));
       app.pages.set(info.targetId, page);
       // A window that has loaded nothing has no renderer and never answers: it becomes a window once it does.
-      await this.follow(page, report);
+      await this.follow(page, report, app.process.browser);
       if (current() && !page.isClosed()) this.windows.add(page);
     };
     root.on('Target.targetCreated', ({ targetInfo }) => void attach(targetInfo).catch(() => undefined));
@@ -343,7 +344,7 @@ export class AppProcess {
    * answers its dialogs, and keeps its crashed and navigated states.
    * Resolves once the page answers, which a page with a renderer does.
    */
-  private async follow(page: PageTarget, report: AppReport): Promise<void> {
+  private async follow(page: PageTarget, report: AppReport, browser: Connection): Promise<void> {
     const { session } = page;
     const { log } = report;
     let mainFrame: string | undefined;
@@ -382,14 +383,23 @@ export class AppProcess {
       page.markLoaded();
     });
     session.on('Page.frameNavigated', ({ frame }) => {
-      if (frame.parentId !== undefined) return;
+      if (frame.parentId !== undefined) {
+        page.navigatedInChildFrame();
+        return;
+      }
       mainFrame = frame.id;
       page.documentChanged();
       navigatedTo(frame.url + (frame.urlFragment ?? ''));
     });
     session.on('Page.navigatedWithinDocument', ({ frameId, url }) => {
-      if (frameId === mainFrame) navigatedTo(url);
+      if (frameId !== mainFrame) {
+        if (mainFrame !== undefined) page.navigatedInChildFrame();
+        return;
+      }
+      page.navigatedWithinDocument();
+      navigatedTo(url);
     });
+    followOtherRenderers(page, session, browser);
     const enabled = session.send('Page.enable');
     for (const start of [
       session.send('Page.getFrameTree').then(({ frameTree }) => {
@@ -732,4 +742,22 @@ const INHERITED_ENV: ReadonlySet<string> = new Set([
 
 function levelOf(type: string): 'error' | 'warning' | 'info' {
   return type === 'error' ? 'error' : type === 'warning' ? 'warning' : 'info';
+}
+
+/**
+ * Counts the navigations of the page's frames that run in renderers of their
+ * own (a frame of another site), which the page's session never reports: each
+ * such frame is attached on a session of its own as it appears, and so are
+ * the frames of other sites inside it.
+ */
+function followOtherRenderers(page: PageTarget, parent: Session, browser: Connection): void {
+  parent.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => {
+    if (targetInfo.type !== 'iframe') return;
+    const frame = browser.session(sessionId);
+    frame.on('Page.frameNavigated', () => page.navigatedInChildFrame());
+    frame.on('Page.navigatedWithinDocument', () => page.navigatedInChildFrame());
+    followOtherRenderers(page, frame, browser);
+    frame.send('Page.enable').catch(() => undefined);
+  });
+  parent.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true, filter: [{ type: 'iframe' }] }).catch(() => undefined);
 }

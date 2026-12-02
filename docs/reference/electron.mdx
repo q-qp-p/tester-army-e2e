@@ -190,8 +190,12 @@ export default {
 - Every test starts on an empty user-data directory of its own and ends with
   the app quit. `app.restart()` relaunches on the same data, and
   `app.clearState()` relaunches on empty data.
-- `app.back()` goes to the active window's previous history entry, and fails
-  with `ACTION_FAILED` when it has none.
+- `app.back()` goes to the active window's previous history entry and returns
+  once the window shows it. A navigation the app or one of its frames starts
+  meanwhile can end that wait early. It fails with `NOT_ACTIONABLE` when there
+  is no entry, and with `ACTION_MAY_HAVE_COMMITTED` when the step's timeout
+  runs out after the window was sent back, for example while the page before
+  is still loading.
 
 | Throws | When |
 | --- | --- |
