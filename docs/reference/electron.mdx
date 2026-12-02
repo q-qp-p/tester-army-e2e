@@ -254,7 +254,7 @@ Neither layer can set `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`.
 | `readStyle`, `viewportIntersection` | Declared: computed CSS values of a node, and [`toBeInViewport`](/reference/expect#tobeinviewport). |
 | `validateApp` | See [The app under test](#the-app-under-test). |
 | `session` | `back`, `restart`, `reset`, and the agent's tab verbs, which switch between and close windows. No `open`: `app.open()` is served with `restart`, a fresh launch. The agent cannot close the app's only window. |
-| `artifacts` | Screenshots, with password fields painted black, and video as `video/video.webm`. A recording a test starts later in the same attempt is `video/video-part<n>.webm`. |
+| `artifacts` | Screenshots of the window, or with `fullPage` of the whole page, with password fields painted black, and video as `video/video.webm`. A recording a test starts later in the same attempt is `video/video-part<n>.webm`. |
 | `state` | Not declared. `test.setup` and `session:` are unavailable. |
 
 ### The electron fixture
@@ -784,7 +784,7 @@ These hold on an Electron target and differ from a web target.
   [Environment](#environment). Pass anything your app needs with
   [`env`](#env).
 - **Password fields:** password values can't be read and are painted black in
-  screenshots. If a password field sits inside a closed shadow root where
+  screenshots, below the window's edge too in a `fullPage` one. If a password field sits inside a closed shadow root where
   masks can't reach, screenshots of that window are withheld with
   `POLICY_DENIED`.
 - **Local file boundary:** if a window navigates to a `file:` path outside

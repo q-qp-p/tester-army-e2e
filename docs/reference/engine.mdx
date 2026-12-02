@@ -135,6 +135,7 @@ rules:
 | `grantsAllPermissions` | Not a boolean. |
 | `launchArgumentValues` | Not a boolean. |
 | `fileApps` | Not a boolean. |
+| `fullPageScreenshots` | Not a boolean, or `true` without `artifacts`. |
 | `isolation` | Anything but `'attempt'` or `'worker'`. |
 | `keyboard`, `state`, `artifacts`, `session` | An unknown key or a non-function member. `keyboard` without `type` and `press`; `state` without both `capture` and `restore`; `artifacts` without `screenshot`; `startVideo` without `stopVideo`, or the reverse. |
 | `secrets` | Not an array of `secrets.get()` handles. |
@@ -169,6 +170,7 @@ The body of one target. Every member but `name`, `version`, and
 | [`grantsAllPermissions`](#capabilities) | `boolean` |
 | [`launchArgumentValues`](#engineappinfo) | `boolean` |
 | [`fileApps`](#capabilities) | `boolean` |
+| [`fullPageScreenshots`](#capabilities) | `boolean` |
 | [`keyboard`](#keyboard) | `EngineKeyboard` |
 | [`fixtures`](#contributed-fixtures) | factories |
 | [`isolation`](#fixture-isolation) | `'attempt' \| 'worker'` |
@@ -202,6 +204,7 @@ export interface Engine {
   readonly grantsAllPermissions?: boolean;
   readonly launchArgumentValues?: boolean;
   readonly fileApps?: boolean;
+  readonly fullPageScreenshots?: boolean;
   readonly keyboard?: EngineKeyboard;
   readonly fixtures?: Readonly<Record<string, EngineFixtureFactory>>;
   readonly isolation?: EngineIsolation;
@@ -277,6 +280,7 @@ member. Two gaps end differently:
 | `grantsAllPermissions: true` | - | - | `app.permissions: 'all'`, which the engine receives as `EngineAppInfo.allPermissions`. Without it, config load refuses `'all'`. |
 | `launchArgumentValues: true` | - | - | The object form of `app.launchArguments`, in `EngineAppInfo.launchArgumentValues`. |
 | `fileApps: true` | - | - | A target whose `app.url` is a `file:` URL, read from the disk of the machine the harness runs on. `validateApp` is told with `fileApp: true`. Without it, config load refuses a file `app.url`. |
+| `fullPageScreenshots: true` | - | `artifacts` | `app.screenshot({ fullPage })` and `expect(screen).toHaveScreenshot({ fullPage })`, with every secure field on the page masked. A `clip` of the viewport needs no flag: the harness cuts it. |
 | `performAt` + `pointerActions` | `pointer` | `observe` | One pointer action at a viewport point, with no node behind it. |
 | `keyboard.{type,press,dismiss?}` | `keyboard` | `observe` | Input to whatever holds focus. |
 | `fixtures.<name>` | `<name>` | - | A contributed fixture. |
@@ -397,6 +401,8 @@ engine.
 | `test.setup` sessions, the `session:` option | `state` |
 | `app.screenshot()`, assertion evidence, the failure screenshot | `artifacts` |
 | `locator.screenshot()` | `artifacts`, with `observe` and `locate`; the `scrollIntoView` action when declared |
+| `app.screenshot({ clip })` | `artifacts`, with `observe` |
+| `app.screenshot({ fullPage })`, `toHaveScreenshot({ fullPage })` | `fullPageScreenshots: true` |
 | every [`video` mode](/reference/config#recording) but `off`, from the config, a target, a test, or `--video` | `artifacts` |
 | `app.open()` | `session.open`; on a target with no app URL, `session.restart`, or `session.openLink` for a path on a target with `app.linkBase` |
 | `app.back()` | `session.back` |
@@ -842,6 +848,7 @@ export interface EngineObserveOptions {
   readonly pixels?: boolean;
   readonly pixelFallback?: boolean;
   readonly comparable?: boolean;
+  readonly fullPage?: boolean;
 }
 ```
 
@@ -852,9 +859,15 @@ export interface EngineObserveOptions {
 | `viewport` | The viewport `SemanticNode.rect` and `ViewportPoint` are measured in, in CSS pixels. |
 | `keyboardVisible` | Whether an on-screen keyboard is showing, as the engine measured it apart from `root`. Set `false` when it measured none; omit it only when the engine did not measure it. |
 | `pixels` | Masked pixels, when requested and producible; omitted otherwise. |
-| `options.pixels` | Requests masked viewport pixels for the same revision as the tree. |
+| `options.pixels` | Requests masked pixels of the viewport, or of the whole page with `fullPage`, for the same revision as the tree. |
 | `options.pixelFallback` | Permits the [pixel fallback](#pixel-fallback). |
 | `options.comparable` | The pixels are compared against a stored screenshot: hold system chrome, such as a status bar's clock and battery, in a fixed state where the platform can. |
+| `options.fullPage` | With `pixels`, the whole scrollable page rather than the viewport. Mask every secure field on the page and count them all in `maskedRegionCount`: the harness checks the count against the tree's secure nodes, so a tree read only to the viewport proves nothing below it. Only an engine that declares `fullPageScreenshots` receives it. |
+
+Full-page pixels set `ObservationPixels.scroll` to how far the page is
+scrolled, in CSS pixels, and `scale` to image pixels per CSS pixel of the
+page. The harness moves every node rect by `scroll` to place masks on the
+page.
 
 #### Truncated trees
 
@@ -1858,7 +1871,7 @@ or at a provider.
 
 | Member | Returns |
 | --- | --- |
-| `screenshot(label, context)` | `Promise<string>` |
+| `screenshot(label, context, options?)` | `Promise<string>` |
 | [`startVideo(context)`](#videos) | `Promise<void>` |
 | [`stopVideo(context)`](#videos) | `Promise<readonly VideoSegment[]>` |
 
@@ -1866,6 +1879,11 @@ or at a provider.
 screenshot is redacted: mask secure fields at the source. Every path is
 relative to the attempt artifact directory the engine received in
 `startAttempt`.
+Only an engine that declares `fullPageScreenshots` receives `options`: the
+whole page, at the density a viewport screenshot has, and a `clip` in the
+page's CSS pixels to cut it to. Mask every secure field on the page, not only
+those in the viewport, and throw `TestError('INVALID_ARGUMENT')` when none of
+the clip is on the page.
 
 ```ts
 artifacts: {
@@ -1881,9 +1899,14 @@ artifacts: {
 
 ```ts
 export interface EngineArtifacts {
-  screenshot(label: string | undefined, context: OperationContext): Promise<string>;
+  screenshot(label: string | undefined, context: OperationContext, options?: EngineScreenshotOptions): Promise<string>;
   startVideo?(context: OperationContext): Promise<void>;
   stopVideo?(context: OperationContext): Promise<readonly VideoSegment[]>;
+}
+
+export interface EngineScreenshotOptions {
+  readonly fullPage: true;
+  readonly clip?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 }
 
 export type VideoSegment = VideoFile | VideoLink;

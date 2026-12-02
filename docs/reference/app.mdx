@@ -129,11 +129,28 @@ await app.back();
 
 ### `screenshot`
 
-Captures a redacted evidence screenshot and returns its path.
+Captures a redacted evidence screenshot and returns its path: the viewport,
+the whole page, or a part of either.
 
 ```ts
 const shot = await app.screenshot('after-checkout');
+const page = await app.screenshot('receipt', { fullPage: true });
+const header = await app.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 80 } });
 ```
+
+| Option | Type | Default |
+| --- | --- | --- |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
+
+- `fullPage` captures the whole scrollable page. It needs an engine that
+  declares [`fullPageScreenshots`](/reference/engine#capabilities): the web
+  and Electron engines do, the mobile and desktop engines don't.
+- `clip` keeps one rectangle in CSS pixels, measured from the viewport's
+  top-left corner, or from the page's with `fullPage`. The part outside the
+  screenshot is left out. A clip of the viewport needs no flag: e2e cuts it
+  from the engine's screenshot at the screenshot's own density, on any engine
+  that observes and writes PNG screenshots.
 
 - The file is an attempt artifact under `screenshots/`. The returned path is
   absolute. The report records the path relative to the artifact root.
@@ -145,7 +162,8 @@ const shot = await app.screenshot('after-checkout');
 
 | Throws | When |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | The engine takes no screenshots. |
+| `INVALID_ARGUMENT` | An unknown option, a `clip` that is not a rectangle with a positive size, or a `clip` with nothing inside the viewport or page. |
+| `UNSUPPORTED_CAPABILITY` | The engine takes no screenshots, `fullPage` on an engine that doesn't declare `fullPageScreenshots`, `clip` on an engine without `observe` or whose screenshot is not a PNG, or on Electron a full page more than 16384 image pixels on a side (clip it). |
 | `POLICY_DENIED` | On iOS and Android, a secure field on screen has no bounds to mask. |
 | `ENGINE_FAILURE` | The capture failed. |
 
@@ -215,9 +233,22 @@ export interface App {
   restart(): Promise<void>;
   clearState(): Promise<void>;
   back(): Promise<void>;
-  screenshot(label?: string): Promise<string>;
+  screenshot(label?: string, options?: AppScreenshotOptions): Promise<string>;
+  screenshot(options: AppScreenshotOptions): Promise<string>;
   startRecording(options?: RecordingOptions): Promise<void>;
   stopRecording(): Promise<readonly [RecordedVideo, ...RecordedVideo[]]>;
+}
+
+export interface ScreenshotClip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface AppScreenshotOptions {
+  fullPage?: boolean;
+  clip?: ScreenshotClip;
 }
 
 export interface RecordingOptions {

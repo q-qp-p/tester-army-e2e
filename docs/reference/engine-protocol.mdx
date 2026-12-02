@@ -314,6 +314,7 @@ export interface EngineManifest {
   readonly grantsAllPermissions?: boolean;
   readonly launchArgumentValues?: boolean;
   readonly fileApps?: boolean;
+  readonly fullPageScreenshots?: boolean;
   readonly isolation?: 'worker';
 }
 ```
@@ -348,7 +349,7 @@ params are the member's arguments by name, with every `OperationContext` as
 | `keyboard/dismiss` | `{ operation }` | `null` |
 | `state/capture` | `{ operation }` | `EngineState` |
 | `state/restore` | `{ state, operation }` | `null` |
-| `artifacts/screenshot` | `{ label?, operation }` | `{ path }` or `{ data, mediaType }` |
+| `artifacts/screenshot` | `{ label?, operation, options? }` | `{ path }` or `{ data, mediaType }` |
 | `artifacts/startVideo` | `{ operation }` | `null` |
 | `artifacts/stopVideo` | `{ operation }` | `VideoSegment[]` |
 | `session/open` | `{ url, operation }` | `null` |
