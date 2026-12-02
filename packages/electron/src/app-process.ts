@@ -526,7 +526,7 @@ async function quitGracefully(app: RunningApp, graceMs: number): Promise<boolean
   return (await answerWithin(process.exited, graceMs)) !== undefined;
 }
 
-/** The first of the app's open windows, in the order they opened, to have a parsed document: a window is read from then on. */
+/** The first of the app's open windows, in the order they were registered (see `Windows.open`), to have a parsed document: a window is read from then on. */
 async function loaded(pages: () => PageTarget[], deadline: Deadline, signal: AbortSignal): Promise<PageTarget> {
   let first: PageTarget | undefined;
   await pollCondition({

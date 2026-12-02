@@ -103,6 +103,14 @@ describe('launch', () => {
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length, undefined)).toBe(2);
   });
 
+  it('lists a <webview> guest as a window of its own', async () => {
+    const page = `<title>Host</title><webview src="data:text/html,<title>Guest</title>"></webview>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false, webPreferences: { webviewTag: true } }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    // A window is listed once it starts loading, before its document has a title.
+    await expect.poll(() => Promise.all(windows.open().map((window) => window.page.title()))).toEqual(['Host', 'Guest']);
+  });
+
   it('opens an app with a view that loads nothing', async () => {
     const { windows, launch } = appWith(`app.whenReady().then(() => { const window = new BrowserWindow({ show: false }); window.contentView.addChildView(new WebContentsView()); window.loadURL('data:text/html,<title>Loaded</title>'); });`);
     await launch();
@@ -497,6 +505,11 @@ describe('electron.evaluate', () => {
     cyclic['self'] = cyclic;
     expect(await app.evaluate(() => 1, cyclic).then(() => undefined, (error: unknown) => error)).toMatchObject({ code: 'INVALID_ARGUMENT' });
     expect(await app.evaluate(() => 1, 10n).then(() => undefined, (error: unknown) => error)).toMatchObject({ code: 'INVALID_ARGUMENT' });
+    // The protocol would send these as null, or leave them out: the function would run on other data than the test's.
+    expect(await app.evaluate(() => 1, { value: Number.POSITIVE_INFINITY }).then(() => undefined, (error: unknown) => error)).toMatchObject({ code: 'INVALID_ARGUMENT' });
+    expect(await app.evaluate(() => 1, { fn: () => 42 }).then(() => undefined, (error: unknown) => error)).toMatchObject({ code: 'INVALID_ARGUMENT' });
+    expect(await app.evaluate(() => 1, { id: 1, extra: undefined }).then(() => undefined, (error: unknown) => error)).toMatchObject({ code: 'INVALID_ARGUMENT' });
+    expect(await app.evaluate(() => 1, { at: new Date(0) }).then(() => undefined, (error: unknown) => error)).toMatchObject({ code: 'INVALID_ARGUMENT' });
     expect(await app.evaluate(() => { throw new Error('mine'); }, undefined).then(() => undefined, (error: unknown) => error)).toMatchObject({ code: 'EVALUATE_FAILED', message: 'electron.evaluate: Error: mine' });
   });
 });

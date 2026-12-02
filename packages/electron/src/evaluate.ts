@@ -5,19 +5,19 @@
  */
 
 import type { Protocol } from 'devtools-protocol';
-import { TestError } from '@e2e-dev/core/engine';
+import { TestError, validateJsonValue } from '@e2e-dev/core/engine';
 import type { Session } from './cdp/connection.ts';
 
 /** What a function run in the app threw: its own failure, not the engine's. */
 export class EvaluateError extends Error {}
 
-/** Refuses an argument that is not JSON, in the caller's name: it crosses the protocol as a value. */
+/**
+ * Refuses an argument that is not plain JSON, in the caller's name: it crosses
+ * the protocol as a value, where a function or a non-finite number would be
+ * changed rather than refused.
+ */
 export function checkJsonArgument(arg: unknown, caller: string): void {
-  try {
-    JSON.stringify(arg);
-  } catch (cause) {
-    throw new TestError('INVALID_ARGUMENT', `${caller}: its argument is not JSON (${cause instanceof Error ? (cause.message.split('\n')[0] ?? '') : String(cause)}); pass plain data`, { cause });
-  }
+  validateJsonValue(arg, `${caller} argument`);
 }
 
 /**

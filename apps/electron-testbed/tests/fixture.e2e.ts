@@ -109,6 +109,8 @@ test.describe('electron.keyboard and a window\'s page', () => {
     expect(await window.evaluate(async () => await Promise.resolve({ nested: [1, 2] }))).toEqual({ nested: [1, 2] });
     expect(await failure(window.evaluate(() => { throw new Error('from the page'); }))).toMatchObject({ code: 'EVALUATE_FAILED', message: expect.stringContaining('from the page') });
     expect(await failure(window.evaluate((held: unknown) => held, { nested: [credentials.user('ada').password] }))).toMatchObject({ code: 'POLICY_DENIED' });
+    // An argument JSON would change (Infinity becomes null) is refused rather than sent changed.
+    expect(await failure(window.evaluate((held: unknown) => held, { v: Number.POSITIVE_INFINITY }))).toMatchObject({ code: 'INVALID_ARGUMENT' });
     // What comes back is plain data, as from the main process: a bigint as its digits, a function left out.
     expect(await window.evaluate(() => ({ big: 10n, run: () => 1, kept: 'yes' }))).toEqual({ big: '10', kept: 'yes' });
     // The new document is there when reload() resolves: what the old one held is gone, with no wait.

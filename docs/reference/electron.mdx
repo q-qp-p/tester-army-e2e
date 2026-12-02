@@ -386,7 +386,10 @@ await electron.evaluate(({ dialog }, filePath) => {
   pass them as `arg`.
 - `require` is not in scope inside `fn`. Use the `electron` argument or
   `process.getBuiltinModule('node:fs')`.
-- `arg` must be plain JSON.
+- `arg` must be plain JSON: strings, finite numbers, booleans, `null`, and
+  arrays and plain objects of them. An `undefined` property, a non-finite
+  number, a function, a `Date`, or a class instance is refused rather than
+  changed on the way, as in the web engine's `evaluate`.
 - A promise is awaited. The result comes back as plain data: a function or a
   symbol is left out, as is a reference back to an object that holds it and
   anything nested more than 32 levels deep. A `bigint` comes back as a string
@@ -411,7 +414,11 @@ const [main] = electron.windows();
 await main.activate();
 ```
 
-- Windows are listed in the order they opened.
+- Windows are listed in the order the engine registered them: each once it
+  has a renderer, after it started loading its first page, not when that page
+  finished loading. This is not strictly the order they started loading: a
+  window that starts loading late can come after one opened after it, and two
+  windows that start loading at about the same time can come in either order.
 - A window is a `BrowserWindow`, a `WebContentsView`, or a `<webview>` guest.
   A DevTools window the app opens is not listed.
 - The same window is the same object for as long as the app runs.
@@ -473,8 +480,8 @@ const docs = await electron.window({ url: /\/docs\// });
 
 | Throws | When |
 | --- | --- |
-| `INVALID_ARGUMENT` | `which` has neither `title` nor `url`. |
-| `ACTION_FAILED` | No window matched in time. The message lists the titles of the open windows. |
+| `INVALID_ARGUMENT` | `which` has neither `title` nor `url`, or one of them is neither a string nor a `RegExp`. |
+| `ACTION_FAILED` | No window matched in time. The message lists the titles of the open windows at a URL `url` takes, or the URLs of the open windows when `which` has no `title` or no window is at such a URL. |
 
 #### `waitForDownload`
 

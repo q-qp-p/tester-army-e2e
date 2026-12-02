@@ -4,6 +4,7 @@
  * `electron.<method>` step bounded by the action timeout.
  */
 
+import { types } from 'node:util';
 import { ConfigurationError, isSecret, stepTimeout, TestError, type EngineFixtureContext, type Expectable, type FixtureOperation } from '@e2e-dev/core/engine';
 import { EXPECTATION_OPERATIONS, WindowConditions } from './expectation.ts';
 import type { Electron, ElectronExpectation, ElectronMainModule, ElectronWindow } from './fixtures.ts';
@@ -109,17 +110,19 @@ export function createElectronFixture(surface: ElectronSurface, context: EngineF
     },
     windows: () => surface.openWindows().map(handle),
     async waitForWindow(trigger, options) {
-      if (typeof trigger !== 'function') throw new ConfigurationError('INVALID_ARGUMENT', 'electron.waitForWindow() takes the function that opens the window');
+      if (typeof trigger !== 'function') throw new TestError('INVALID_ARGUMENT', 'electron.waitForWindow() takes the function that opens the window');
       return handle(await surface.waitForWindow(trigger, context.operation(stepTimeout(options?.timeout, 'electron.waitForWindow'))));
     },
     async window(which, options) {
       if (typeof which !== 'object' || which === null || (which.title === undefined && which.url === undefined)) {
-        throw new ConfigurationError('INVALID_ARGUMENT', 'electron.window() takes { title } or { url }; electron.windows() lists every window');
+        throw new TestError('INVALID_ARGUMENT', 'electron.window() takes { title } or { url }; electron.windows() lists every window');
       }
+      // Anything else would read as an empty pattern and match every window.
+      if (!(which.title === undefined || isPattern(which.title)) || !(which.url === undefined || isPattern(which.url))) throw new TestError('INVALID_ARGUMENT', 'electron.window() takes a string or a RegExp for title and url');
       return handle(await surface.findWindow(which, context.operation(stepTimeout(options?.timeout, 'electron.window'))));
     },
     async waitForDownload(trigger, options) {
-      if (typeof trigger !== 'function') throw new ConfigurationError('INVALID_ARGUMENT', 'electron.waitForDownload() takes the function that starts the download');
+      if (typeof trigger !== 'function') throw new TestError('INVALID_ARGUMENT', 'electron.waitForDownload() takes the function that starts the download');
       const file = await surface.waitForDownload(trigger, context.operation(stepTimeout(options?.timeout, 'electron.waitForDownload')));
       context.attachArtifact('download', file.path);
       return file;
@@ -127,7 +130,7 @@ export function createElectronFixture(surface: ElectronSurface, context: EngineF
     // Async so the harness records the registration as an `electron.onDialog` step.
     async onDialog(handler) {
       if (handler !== 'accept' && handler !== 'dismiss' && typeof handler !== 'function') {
-        throw new ConfigurationError('INVALID_ARGUMENT', "electron.onDialog() takes 'accept', 'dismiss', or a function that answers the dialog");
+        throw new TestError('INVALID_ARGUMENT', "electron.onDialog() takes 'accept', 'dismiss', or a function that answers the dialog");
       }
       const off = surface.onDialog(handler);
       return () => {
@@ -136,7 +139,7 @@ export function createElectronFixture(surface: ElectronSurface, context: EngineF
       };
     },
     locator(selector) {
-      if (typeof selector !== 'string' || selector.trim() === '') throw new ConfigurationError('INVALID_ARGUMENT', 'electron.locator() takes a CSS selector string');
+      if (typeof selector !== 'string' || selector.trim() === '') throw new TestError('INVALID_ARGUMENT', 'electron.locator() takes a CSS selector string');
       return context.locator({ kind: 'selector', selector });
     },
   };
@@ -154,10 +157,24 @@ export function createElectronFixture(surface: ElectronSurface, context: EngineF
     mouse: { move: input, down: input, up: input, wheel: input },
     evaluate: { kind: 'resource' },
     waitForWindow: { kind: 'resource', timeout: false },
-    window: { kind: 'resource', timeout: (_which, options) => options?.timeout, label: (which) => JSON.stringify({ title: which.title?.toString(), url: which.url?.toString() }) },
+    window: { kind: 'resource', timeout: false, label: (which) => (typeof which === 'object' && which !== null ? JSON.stringify({ title: patternText(which.title), url: patternText(which.url) }) : '') },
     waitForDownload: { kind: 'resource', timeout: false },
     onDialog: { kind: 'resource' },
   });
+}
+
+/**
+ * Whether a value is a window matcher's title or url pattern: a string, or a
+ * RegExp from any realm (`vm`, another frame), whose source and flags the
+ * lookup reads.
+ */
+function isPattern(value: unknown): value is string | RegExp {
+  return typeof value === 'string' || types.isRegExp(value);
+}
+
+/** A pattern as a step's label shows it; nothing for a value that is none, which `electron.window()` then refuses. */
+function patternText(value: unknown): string | undefined {
+  return isPattern(value) ? String(value) : undefined;
 }
 
 /** Whether a value is a secret handle or holds one in an array or a plain object, at any depth. */
