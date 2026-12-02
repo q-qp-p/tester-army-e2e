@@ -6,7 +6,7 @@ import path from 'node:path';
 import { envFlag, envValue } from '../internal/env.ts';
 import { ConfigurationError } from '../internal/errors.ts';
 import { canonicalDigest, sha256Hex } from '../internal/ids.ts';
-import { realpathOfExisting } from '../internal/paths.ts';
+import { isStrictlyInside, realpathOfExisting } from '../internal/paths.ts';
 import { didYouMean } from '../internal/suggest.ts';
 import { isRecordingMode, legacyTraceSpelling, RECORDING_MODES, type RecordingKind, type ResolvedRecording } from '../internal/recording-modes.ts';
 import { isStepExecutor } from '../agent/executor.ts';
@@ -485,10 +485,12 @@ function expandHome(value: string): string {
 /** The directories under the output a run clears or owns, which nothing else may live in. */
 const OUTPUT_OWNED_DIRS = ['results', 'sessions', 'videos'] as const;
 
-/** Whether `inner` is `outer` or a path below it. */
+/**
+ * Whether `inner` is `outer` or a path below it. A name that merely starts
+ * with `..` (`..reports`, `..cache`) is an entry inside, not a way out.
+ */
 function isWithin(inner: string, outer: string): boolean {
-  const relative = path.relative(outer, inner);
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+  return path.relative(outer, inner) === '' || isStrictlyInside(outer, inner);
 }
 
 /** The nearest of `target` and its ancestors that exists, or undefined when none does. */

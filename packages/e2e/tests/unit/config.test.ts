@@ -1420,6 +1420,14 @@ describe('resolveConfig', () => {
       expect(refusal({ output: 'e2e', tests: 'e2e/login.e2e.ts' })).toContain('holds e2e,');
     });
 
+    it('reads a directory whose name starts with two dots as a directory inside, not a way out', () => {
+      expect(resolve({ output: '..reports' }).output).toBe(path.join(ROOT, '..reports'));
+      expect(resolve({ output: 'out/...e2e' }).output).toBe(path.join(ROOT, 'out', '...e2e'));
+      expect(refusal({ output: '.cache/..results', cache: { dir: '.cache' } })).toContain('is the cache directory .cache or inside it');
+      expect(refusal({ cache: { dir: '.e2e/results/..cache' } })).toContain('would hold cache.dir .e2e/results/..cache under results/');
+      expect(refusal({ output: 'out', tests: 'out/..specs/**/*.e2e.ts' })).toContain('holds out/..specs');
+    });
+
     it('names the default output when it is the one refused', () => {
       expect(refusal({ cache: { dir: '.e2e' } })).toBe(
         'output ".e2e" (the default) is the cache directory .e2e or inside it; keep results and the replay cache apart',
