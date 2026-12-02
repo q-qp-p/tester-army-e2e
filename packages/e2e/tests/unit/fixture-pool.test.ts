@@ -616,6 +616,82 @@ describe('worker fixtures', () => {
     expect(seen).toEqual(['toy:S']);
   });
 
+  describe('when a later extend() overrides a worker fixture another one names', () => {
+    /** A worker fixture that logs its setup and hands over what it was built from. */
+    const derived = (log: string[], name: string, from: string, layer = 0): FixtureDefinition =>
+      fixture(name, async (fixtures, use) => {
+        log.push(`setup:${name}`);
+        await use({ [from]: fixtures[from] });
+      }, { scope: 'worker', layer, uses: [from] });
+
+    /** Sets `chain` up for a test naming `names` on `pool`, and returns what the body was handed. */
+    async function body(pool: WorkerFixturePool, chain: readonly FixtureDefinition[], names: readonly string[]): Promise<Fixtures> {
+      const bound = attempt(chain, names, { pool, target: toyTarget() });
+      await bound.setUp();
+      return bound.body();
+    }
+
+    it('sets the fixture up again for the overriding chain, whichever chain runs first, and shares it within each', async () => {
+      for (const adminFirst of [false, true]) {
+        const log: string[] = [];
+        const pool = new WorkerFixturePool(toyTarget());
+        const base = [logged(log, 'account', 'customer', { scope: 'worker' }), derived(log, 'client', 'account')];
+        const admin = [...base, logged(log, 'account', 'admin', { scope: 'worker', layer: 1 })];
+        const runs = adminFirst ? [admin, base, admin, base] : [base, admin, base, admin];
+        for (const chain of runs) {
+          const { account, client } = await body(pool, chain, ['account', 'client']);
+          expect(client).toEqual({ account });
+        }
+        expect(log.toSorted()).toEqual(['setup:account', 'setup:account', 'setup:client', 'setup:client']);
+      }
+    });
+
+    it('reaches a fixture through the ones in between, and sets up the fixtures both chains share once', async () => {
+      const log: string[] = [];
+      const pool = new WorkerFixturePool(toyTarget());
+      const base = [logged(log, 'region', 'eu', { scope: 'worker' }), logged(log, 'account', 'customer', { scope: 'worker' }), derived(log, 'link', 'account'), derived(log, 'client', 'link')];
+      const admin = [...base, logged(log, 'account', 'admin', { scope: 'worker', layer: 1 })];
+      expect((await body(pool, base, ['client', 'region'])).client).toEqual({ link: { account: 'customer' } });
+      expect((await body(pool, admin, ['client', 'region'])).client).toEqual({ link: { account: 'admin' } });
+      expect(log).toEqual(['setup:region', 'setup:account', 'setup:link', 'setup:client', 'setup:account', 'setup:link', 'setup:client']);
+    });
+
+    it('gives an override that hands over the very value it extends instances of its own', async () => {
+      const log: string[] = [];
+      const pool = new WorkerFixturePool(toyTarget());
+      const shared = { id: 'customer' };
+      const base = [logged(log, 'account', shared, { scope: 'worker' }), derived(log, 'client', 'account')];
+      const passThrough = fixture('account', async ({ account }, use) => use(account), { scope: 'worker', layer: 1, uses: ['account'] });
+      const first = await body(pool, base, ['client']);
+      const second = await body(pool, [...base, passThrough], ['client']);
+      expect(second.client).toEqual(first.client);
+      expect(second.client).not.toBe(first.client);
+      expect(log).toEqual(['setup:account', 'setup:client', 'setup:client']);
+    });
+
+    it("forgets only the failing chain when setup throws, keeping another chain's instance intact", async () => {
+      const log: string[] = [];
+      let adminClientTries = 0;
+      const pool = new WorkerFixturePool(toyTarget());
+      const client = fixture('client', async ({ account }, use) => {
+        log.push(`setup:client:${String(account)}`);
+        if (account === 'admin' && ++adminClientTries === 1) throw new Error('admin client not ready');
+        await use({ account });
+      }, { scope: 'worker', uses: ['account'] });
+      const base = [logged(log, 'account', 'customer', { scope: 'worker' }), client];
+      const admin = [...base, logged(log, 'account', 'admin', { scope: 'worker', layer: 1 })];
+
+      const customerFirst = await body(pool, base, ['client']);
+      await expect(body(pool, admin, ['client'])).rejects.toThrow('admin client not ready');
+      const customerSecond = await body(pool, base, ['client']);
+      const adminRetry = await body(pool, admin, ['client']);
+
+      expect(customerSecond.client).toBe(customerFirst.client);
+      expect(adminRetry.client).toEqual({ account: 'admin' });
+      expect(log).toEqual(['setup:account', 'setup:client:customer', 'setup:account', 'setup:client:admin', 'setup:client:admin']);
+    });
+  });
+
   it('forwards a device-like built-in to whichever attempt is running, and marks the teardown as needing the engine', async () => {
     const target = toyTarget('worker');
     const pool = new WorkerFixturePool(target);

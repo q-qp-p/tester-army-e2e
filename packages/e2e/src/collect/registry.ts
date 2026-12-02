@@ -63,8 +63,8 @@ export type TestBody = TestHookFn<object>;
 
 /**
  * One fixture a `test.extend()` call defined: its name, its setup/teardown
- * function, and how long one instance lives. The object is the fixture's
- * identity: a worker keeps one instance per definition. The fixtures it
+ * function, and how long one instance lives. A worker keeps one instance per
+ * `identity` and the instances of the worker fixtures it names. The fixtures it
  * depends on are the ones its function names (`fixtureNames`). One named
  * like a built-in fixture, or like an earlier fixture of its chain, extends
  * it: inside its function its own name is the fixture it extends.
@@ -92,7 +92,7 @@ export interface FixtureDefinition {
   readonly layer: number;
   /** Where its `test.extend()` call is. */
   readonly source?: SourceLocation | undefined;
-  /** What every evaluation of its module calls it (`fixture-identity.ts`); a worker keeps one instance per identity. */
+  /** What every evaluation of its module calls it (`fixture-identity.ts`); a worker keys instances by identity and the instances of the worker fixtures it names. */
   readonly identity?: string | undefined;
 }
 

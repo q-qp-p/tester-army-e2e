@@ -1182,6 +1182,12 @@ export const test = base.extend<{}, { database: Database }>({
   declares gets a new instance each time the file is imported again, and
   the old one stays set up until the worker ends: declare it in a module
   the file imports.
+- A worker fixture that names another worker fixture gets a separate instance
+  for each `test` that overrides that fixture with `extend`, directly or
+  through a fixture in between. A `client` built from `account` is set up
+  once for `test` and once for `adminTest = test.extend({ account })`, and
+  each test gets the client of its own account. Tests whose chains share
+  every fixture it names share one instance.
 - `extend({ ... })` without type arguments infers test fixtures only.
 
 #### Engine fixtures across targets

@@ -81,6 +81,48 @@ test.describe('suite', () => {
   );
 
   it(
+    'sets a worker fixture up again for a file whose extend() overrides a worker fixture it names, in either file order',
+    async () => {
+      const support = `import { test as base } from 'e2e';
+import { log } from './log.ts';
+
+export const test = base.extend<{}, { account: string; client: { account: string } }>({
+  account: [async ({}, use) => { await use('customer'); }, { scope: 'worker' }],
+  client: [async ({ account }, use) => {
+    log('setup:client:' + account);
+    await use({ account });
+  }, { scope: 'worker' }],
+});
+export const adminTest = test.extend<{}, { account: string }>({
+  account: [async ({}, use) => { await use('admin'); }, { scope: 'worker' }],
+});
+`;
+      const check = `async ({ account, client }) => {
+  if (client.account !== account) throw new Error('account ' + account + ' but client is ' + client.account);
+}`;
+      const customerFile = `import { test } from './support.ts';\ntest('customer client', ${check});\n`;
+      const adminFile = `import { adminTest } from './support.ts';\nadminTest('admin client', ${check});\n`;
+      for (const [first, second] of [['customer', 'admin'], ['admin', 'customer']] as const) {
+        const files = { customer: customerFile, admin: adminFile };
+        const log = hookLog(`worker-override-${first}-first`);
+        const { outcome, project } = await runProject(
+          { 'tests/log.ts': LOG_MODULE, 'tests/support.ts': support, [`tests/a-${first}.e2e.ts`]: files[first], [`tests/b-${second}.e2e.ts`]: files[second] },
+          { config: engineConfig(createFakeEngine({ fixtures: true }).engine, { retries: 0, workers: 1 }) },
+        );
+        try {
+          assertValidReport(outcome.report);
+          expect(resultByTitle(outcome, 'customer client').status).toBe('passed');
+          expect(resultByTitle(outcome, 'admin client').status).toBe('passed');
+          expect(log.lines().toSorted()).toEqual(['setup:client:admin', 'setup:client:customer']);
+        } finally {
+          project.cleanup();
+        }
+      }
+    },
+    120_000,
+  );
+
+  it(
     "hands suite hooks and worker fixtures the engine's fixtures when its state outlives an attempt",
     async () => {
       const support = `import { test as base } from 'e2e';
