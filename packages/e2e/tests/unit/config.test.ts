@@ -79,6 +79,16 @@ describe('resolveConfig', () => {
     }
   });
 
+  it('reads the telemetry switch, on by default, without invalidating recordings', () => {
+    expect(resolve({}).telemetry).toBe(true);
+    expect(resolve({ telemetry: true }).telemetry).toBe(true);
+    expect(resolve({ telemetry: false }).telemetry).toBe(false);
+    expect(resolve({ telemetry: false }).configDigest).toBe(resolve({}).configDigest);
+    for (const value of ['false', 0, null, {}]) {
+      expect(() => resolve(invalid({ telemetry: value }))).toThrow(/telemetry must be a boolean/);
+    }
+  });
+
   it('resolves fullyParallel for each target, the flag over the target over the config, without invalidating recordings', () => {
     const targets: Target[] = [
       { name: 'plain', platform: 'web' },

@@ -33,9 +33,14 @@ export DO_NOT_TRACK=1                    # the cross-tool convention
 ```
 </CodeGroup>
 
-The environment variables win over the saved setting. `e2e telemetry enable`
-reverses a saved `disable`. `e2e telemetry` prints the status and, when off,
-the reason. The preferences file is under `$XDG_CONFIG_HOME/e2e/` when that is
+To turn it off for a project, on every machine and in CI, set
+[`telemetry: false`](/reference/config#telemetry) in `e2e.config.ts`.
+Every command that loads the config reads it. For commands that don't, such
+as `upgrade` and `guide`, set `E2E_TELEMETRY_DISABLED=1`.
+
+The environment variables and the config win over the saved setting.
+`e2e telemetry enable` reverses a saved `disable`. `e2e telemetry` prints the
+status and, when off, the reason, the project config's `telemetry` included. The preferences file is under `$XDG_CONFIG_HOME/e2e/` when that is
 set, and `%APPDATA%\e2e\` on Windows.
 
 A `disable` also stops commands already running in another terminal. Nothing
@@ -222,8 +227,9 @@ CI runs count as the CI vendor, not as a machine, with no preferences file
 and no notice. A coding agent that sets `CI` in its shell, with no CI vendor
 around it, counts as the machine it runs on.
 
-In CI, only the environment variables turn telemetry off. Set
-`E2E_TELEMETRY_DISABLED: '1'` in the job's `env`.
+In CI, the environment variables and the config turn telemetry off. Set
+`E2E_TELEMETRY_DISABLED: '1'` in the job's `env`, or
+[`telemetry: false`](/reference/config#telemetry) in the config.
 
 ## In a fleet
 
@@ -257,7 +263,9 @@ covers redaction, `--dry-run`, and bugs without `--repro`.
 ## The notice
 
 The first command, or the first `run()` or `explore()` from `e2e/runner`, prints a notice
-on stderr that tells how to opt out. It leaves `--reporter json` output
-intact. `e2e init` and `e2e telemetry` don't print it, so it waits for the
-next command. The notice shows again after a large change to the data
+on stderr that tells how to opt out. A command that loads the config prints
+it once the config leaves telemetry on. Another command prints it right before
+it sends. A command that sends nothing prints none. It leaves
+`--reporter json` output intact. `e2e init` and `e2e telemetry` don't print
+it, so it waits for the next command. The notice shows again after a large change to the data
 collected.

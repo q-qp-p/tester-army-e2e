@@ -8,12 +8,15 @@
  */
 
 import { Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 import { isAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
 import { errorMessage, exitCodeForCategory, classifyError } from '@e2e-dev/core/lib/internal/errors';
 import { onBun } from './internal/runtime.ts';
 import { McpOutput } from './mcp/output.ts';
 import { serveMcp, type ServeOptions } from './mcp/server.ts';
-import { processSecrets } from '@e2e-dev/core/lib/run/secrecy';
+import { processSecrets, registerStaticSecrets } from '@e2e-dev/core/lib/run/secrecy';
+import { discoverConfig, onConfigLoaded } from './config/load.ts';
+import { loadProjectConfig } from './mcp/config.ts';
 import { warnOfNodeDebug } from './run/node-debug.ts';
 import { claimStrayRejection } from './run/standalone-test.ts';
 import { claimRunCodeStray } from './session-tools/code-strays.ts';
@@ -83,6 +86,34 @@ export function sessionTelemetry(telemetry: Telemetry): NonNullable<ServeOptions
   };
 }
 
+/** How long the exit waits on the project config for its `telemetry` key. */
+const EXIT_CONFIG_READ_MS = 2_000;
+
+/**
+ * Reads the server's project config's `telemetry` before the server's
+ * session event goes out at exit: sessions load a config only when an agent
+ * opens one, and may open another project's, so a server whose sessions
+ * never loaded its own has not seen it. `loaded` holds the paths sessions
+ * loaded. Read at exit, not at startup, so a config that is slow or broken
+ * never holds up the handshake. Held and redacted like a session's load; a
+ * config that does not load in time leaves telemetry as it is.
+ */
+export async function readProjectTelemetry(
+  project: { readonly cwd: string; readonly config: string | undefined; readonly loaded: ReadonlySet<string> },
+  output: Pick<McpOutput, 'withholdDuring'>,
+  telemetry: Telemetry,
+): Promise<void> {
+  if (!telemetry.enabled) return;
+  const read = output.withholdDuring(async () => {
+    const { configPath } = discoverConfig(project.cwd, project.config);
+    if (configPath === undefined || project.loaded.has(configPath)) return;
+    const config = await loadProjectConfig(configPath, process.env, 'mcp-exit');
+    registerStaticSecrets(config.allSecrets);
+    telemetry.applyConfig(config);
+  });
+  await Promise.race([read.catch(() => undefined), delay(EXIT_CONFIG_READ_MS, undefined, { ref: false })]);
+}
+
 /** Runs the server until the client disconnects or a signal arrives; returns the exit code. */
 export async function mcp(version: string, options: McpCommandOptions, telemetry: Telemetry): Promise<number> {
   const { protocol, output } = claimStdio();
@@ -116,6 +147,8 @@ export async function mcp(version: string, options: McpCommandOptions, telemetry
   process.once('SIGTERM', onSignal);
   process.on('unhandledRejection', onRejection);
   process.on('uncaughtException', onUncaught);
+  const loadedConfigs = new Set<string>();
+  const stopRecordingConfigs = onConfigLoaded((_config, configPath) => void loadedConfigs.add(configPath));
   // Bun keeps one instance of each project module (`config/bun-loader.ts`): two live sessions would share their helpers.
   if (onBun && (options.maxSessions ?? 1) > 1) output.log(`e2e mcp: --max-sessions ${options.maxSessions} ignored: on Bun, one session is open at a time`);
   try {
@@ -134,6 +167,7 @@ export async function mcp(version: string, options: McpCommandOptions, telemetry
       signal: stop.signal,
       onSessionEnd: sessionTelemetry(telemetry),
     });
+    await readProjectTelemetry({ cwd: process.cwd(), config: options.config, loaded: loadedConfigs }, output, telemetry);
     return crashed ? 1 : code;
   } catch (cause) {
     const error = classifyError(cause);
@@ -143,6 +177,7 @@ export async function mcp(version: string, options: McpCommandOptions, telemetry
     output.end();
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
+    stopRecordingConfigs();
     process.off('unhandledRejection', onRejection);
     process.off('uncaughtException', onUncaught);
   }

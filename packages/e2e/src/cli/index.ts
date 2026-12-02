@@ -519,8 +519,8 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
   // Commander would exit(1) on a usage error itself; the exit-code table reserves 1
   // for product failures and 2 for CLI errors, so exits are decided in main.
   program.exitOverride();
-  // Every command that runs is one session. The notice precedes the first
-  // of them on a machine, with two exceptions: `init`, whose prompts and
+  // Every command that runs is one session. The notice goes out with the
+  // first of them a machine sends, with two exceptions: `init`, whose prompts and
   // summary are a newcomer's first sight of the CLI and should not open with a
   // disclaimer, and `telemetry` itself, where someone who read the notice goes
   // to act on it.
@@ -1210,9 +1210,10 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
     .command('telemetry')
     .summary('show, enable, or disable anonymous usage telemetry')
     .description(
-      'Print whether anonymous usage telemetry is on, and why not when it is off, or switch it. enable and disable save the choice to the preferences file; E2E_TELEMETRY_DISABLED=1 or DO_NOT_TRACK=1 in the environment overrides it, and E2E_TELEMETRY_DEBUG=1 prints every event to stderr instead of sending it.',
+      'Print whether anonymous usage telemetry is on, and why not when it is off, or switch it. enable and disable save the choice to the preferences file; E2E_TELEMETRY_DISABLED=1 or DO_NOT_TRACK=1 in the environment, or telemetry: false in the project config, overrides it, and E2E_TELEMETRY_DEBUG=1 prints every event to stderr instead of sending it.',
     )
     .addArgument(new Argument('[action]', 'status, enable, or disable').choices(TELEMETRY_ACTIONS).default('status'))
+    .option('--config <path>', 'config file whose telemetry key the status reads (default: the nearest e2e.config.ts, .mts, .js, or .mjs)')
     .addHelpText(
       'after',
       [
@@ -1222,8 +1223,8 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
         docsLine('/telemetry'),
       ].join('\n'),
     )
-    .action((action: TelemetryAction) => {
-      process.exitCode = telemetryCommand(action, telemetry);
+    .action(async (action: TelemetryAction, options: { config?: string }) => {
+      process.exitCode = await telemetryCommand(action, telemetry, { cwd: process.cwd(), config: options.config });
     });
 
   // A session is named as soon as commander turns to a subcommand, before it
@@ -1242,6 +1243,8 @@ export async function main(argv: readonly string[]): Promise<void> {
   // Working on e2e itself is not usage: the CLI run from the repository sends nothing.
   const checkout = runsFromCheckout(import.meta.url);
   const telemetry = new Telemetry({ version, checkout });
+  // Any command that loads the project config honors its `telemetry: false`: run, explore, mcp, list, doctor, cache, ...
+  const stopFollowingConfigs = telemetry.followConfigs();
   const updateCheck = new UpdateCheck({ version, checkout });
   const program = createProgram(version, telemetry, updateCheck);
   try {
@@ -1260,6 +1263,7 @@ export async function main(argv: readonly string[]): Promise<void> {
       telemetry.failSession(classifyError(cause).code);
     }
   } finally {
+    stopFollowingConfigs();
     telemetry.endSession(typeof process.exitCode === 'number' ? process.exitCode : 0);
     // Bounded requests; the deadlines, not the network, decide when the CLI is done.
     await Promise.all([telemetry.flush(), updateCheck.notify()]);

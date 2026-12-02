@@ -84,7 +84,7 @@ describe('Telemetry', () => {
     expect(sent.calls).toEqual([]);
   });
 
-  it('is on by default, prints the notice once, and sends one batch with identity and environment', async () => {
+  it('is on by default, prints the notice once as the first batch goes, and sends it with identity and environment', async () => {
     const cwd = tempDir();
     initRepo(cwd);
     const { telemetry, output, sent, configDir } = create({ cwd });
@@ -93,15 +93,15 @@ describe('Telemetry', () => {
 
     telemetry.notice();
     telemetry.notice();
+    expect(output).toEqual([]);
+    telemetry.session('run', ['--headed']);
+    await telemetry.flush();
     expect(output).toHaveLength(1);
     expect(output[0]).toContain('e2e collects anonymous usage telemetry');
     expect(output[0]).toContain('e2e telemetry disable');
     expect(output[0]).toContain('E2E_TELEMETRY_DISABLED=1');
     expect(output[0]).toContain('/telemetry');
     expect(TelemetryStore.open(configDir)!.wasNotified(NOTICE_VERSION)).toBe(true);
-
-    telemetry.session('run', ['--headed']);
-    await telemetry.flush();
 
     expect(sent.calls).toHaveLength(1);
     const [call] = sent.calls;
@@ -319,6 +319,67 @@ describe('Telemetry', () => {
     expect(other.telemetry.setEnabled(false)).toBe(preferencesPath(configDir));
     await running.telemetry.flush();
     expect(running.sent.calls).toEqual([]);
+  });
+
+  it('keeps an opt-out another process saved before the notice was due, and prints no notice', async () => {
+    const configDir = tempDir();
+    const running = create({ configDir });
+    running.telemetry.notice();
+    running.telemetry.session('run', []);
+    expect(create({ configDir }).telemetry.setEnabled(false)).toBe(preferencesPath(configDir));
+    running.telemetry.applyConfig({ telemetry: true });
+    await running.telemetry.flush();
+    expect(running.output).toEqual([]);
+    expect(running.sent.calls).toEqual([]);
+    expect(JSON.parse(readFileSync(preferencesPath(configDir), 'utf8'))).toMatchObject({ enabled: false });
+  });
+
+  it('drops a batch when a config turns telemetry off while the project lookup runs', async () => {
+    let lookedUp: (id: string) => void = () => undefined;
+    const { telemetry, sent } = create({ projectId: () => new Promise((resolve) => (lookedUp = resolve)) });
+    telemetry.session('run', []);
+    const flushed = telemetry.flush();
+    telemetry.applyConfig({ telemetry: false });
+    lookedUp('project');
+    await flushed;
+    expect(sent.calls).toEqual([]);
+  });
+
+  it('prints the notice as soon as a loaded config leaves telemetry on, before anything is sent', () => {
+    const { telemetry, output, configDir } = create();
+    telemetry.notice();
+    telemetry.applyConfig(undefined);
+    expect(output).toEqual([]);
+    telemetry.applyConfig({ telemetry: true });
+    expect(output).toHaveLength(1);
+    expect(output[0]).toContain('e2e collects anonymous usage telemetry');
+    expect(TelemetryStore.open(configDir)!.wasNotified(NOTICE_VERSION)).toBe(true);
+  });
+
+  it('prints no notice and records none when a loaded config turns telemetry off before the flush', async () => {
+    const { telemetry, output, sent, configDir } = create();
+    telemetry.notice();
+    telemetry.session('run', []);
+    telemetry.applyConfig({ telemetry: false });
+    await telemetry.flush();
+    expect(output).toEqual([]);
+    expect(sent.calls).toEqual([]);
+    expect(TelemetryStore.open(configDir)!.wasNotified(NOTICE_VERSION)).toBe(false);
+  });
+
+  it('drops what was queued once a loaded config says telemetry: false, in CI too', async () => {
+    const { telemetry, sent } = create({ env: { CI: 'true', GITHUB_ACTIONS: 'true' } });
+    telemetry.session('run', []);
+    telemetry.record({ name: 'e2e_run_completed', properties: {} });
+    telemetry.applyConfig(undefined);
+    telemetry.applyConfig({ telemetry: true });
+    expect(telemetry.disabledBy).toBeUndefined();
+    telemetry.applyConfig({ telemetry: false });
+    expect(telemetry.disabledBy).toBe('config');
+    telemetry.applyConfig({ telemetry: true });
+    expect(telemetry.disabledBy).toBe('config');
+    await telemetry.flush();
+    expect(sent.calls).toEqual([]);
   });
 
   it('treats an unwritable preferences directory as off', async () => {

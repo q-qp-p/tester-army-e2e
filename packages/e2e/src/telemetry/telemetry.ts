@@ -10,10 +10,12 @@
  * `e2e/runner` constructs this class, one per call.
  *
  * Off means off at every step. `E2E_TELEMETRY_DISABLED`, `DO_NOT_TRACK`, a
- * source checkout of the repository, an `e2e telemetry disable`, or a
+ * source checkout of the repository, `telemetry: false` in the project
+ * config once a command has loaded it, an `e2e telemetry disable`, or a
  * preferences directory that cannot be written each stop events from being
- * queued, and `flush` reads the preferences file again before sending, so a
- * choice saved from another terminal while the command ran wins too. `E2E_TELEMETRY_DEBUG` prints every event to stderr
+ * queued, and nothing already queued is sent once one applies. `flush` reads
+ * the preferences file again before sending, so a choice saved from another
+ * terminal while the command ran wins too. `E2E_TELEMETRY_DEBUG` prints every event to stderr
  * instead of sending it, so anyone can read exactly what would have left the
  * machine.
  *
@@ -31,6 +33,7 @@ import picocolors from 'picocolors';
 import { DOCS_URL } from '../cli/docs-url.ts';
 import { envFlag } from '@e2e-dev/core/lib/internal/env';
 import { timestamp } from '@e2e-dev/core/lib/internal/ids';
+import { onConfigLoaded } from '../config/load.ts';
 import { collectEnvironment, statedIdentity } from './environment.ts';
 import { cliSessionEvent, type TelemetryEvent } from './events.ts';
 import { postBatch, type PostHogEvent } from './posthog.ts';
@@ -42,7 +45,7 @@ export const NOTICE_VERSION = 3;
 /** The longest a flush may hold the process; the project lookup and the request share it. */
 const DEFAULT_FLUSH_MS = 2_000;
 
-export type TelemetryDisabledBy = 'E2E_TELEMETRY_DISABLED' | 'DO_NOT_TRACK' | 'checkout' | 'preference' | 'store';
+export type TelemetryDisabledBy = 'E2E_TELEMETRY_DISABLED' | 'DO_NOT_TRACK' | 'checkout' | 'config' | 'preference' | 'store';
 
 export interface TelemetryOptions {
   /** The e2e version, sent with every event. */
@@ -90,6 +93,8 @@ export class Telemetry {
   private readonly write: (text: string) => void;
   private readonly projectId: typeof anonymousProjectId;
   private readonly checkout: boolean;
+  /** Set once a loaded project config says `telemetry: false`; never cleared. */
+  private configDisabled = false;
   /** The fleet or CI vendor that stands in for the machine; undefined when the preferences file is the identity. */
   private readonly statedId: string | undefined;
   /** The store once `store()` opened it, whether or not the file could exist. */
@@ -103,6 +108,8 @@ export class Telemetry {
   private exitCode: number | undefined;
   /** Sends `sendQueued` started that have not settled; the flush waits for them. */
   private readonly sending = new Set<Promise<void>>();
+  /** Set by `notice()`; the notice prints with the first batch that is sent. */
+  private noticeDue = false;
 
   constructor(options: TelemetryOptions) {
     this.version = options.version;
@@ -110,7 +117,12 @@ export class Telemetry {
     this.cwd = options.cwd ?? process.cwd();
     this.configDir = options.configDir ?? telemetryConfigDir(this.env);
     this.fetchImpl = options.fetch ?? fetch;
-    this.write = options.write ?? ((text) => void process.stderr.write(text));
+    // The writer as it is now, before a run or `e2e mcp` takes over stderr:
+    // they hold what is printed while a config loads and drop it when the
+    // load fails, and the notice, printed as a config loads, would be lost
+    // while recorded as shown. What this writes holds no secret to redact.
+    const stderr = process.stderr.write.bind(process.stderr);
+    this.write = options.write ?? ((text) => void stderr(text));
     this.projectId = options.projectId ?? anonymousProjectId;
     this.checkout = options.checkout ?? false;
     this.statedId = statedIdentity(this.env);
@@ -127,10 +139,34 @@ export class Telemetry {
     if (envFlag(this.env, 'E2E_TELEMETRY_DISABLED')) return 'E2E_TELEMETRY_DISABLED';
     if (envFlag(this.env, 'DO_NOT_TRACK')) return 'DO_NOT_TRACK';
     if (this.checkout) return 'checkout';
+    if (this.configDisabled) return 'config';
     if (this.statedId !== undefined) return undefined;
     const store: TelemetryStore | undefined = this.store();
     if (store === undefined) return 'store';
     return store.enabled ? undefined : 'preference';
+  }
+
+  /**
+   * Honors the `telemetry` key of a config the command loaded: `false` turns
+   * telemetry off for the rest of the invocation, what is queued included.
+   * A config that leaves it on prints the notice `notice()` asked for, now
+   * that the project's choice is known. Undefined, for a config that did not
+   * load, changes nothing.
+   */
+  applyConfig(config: { readonly telemetry: boolean } | undefined): void {
+    if (config === undefined) return;
+    if (config.telemetry) this.printNotice();
+    else this.configDisabled = true;
+  }
+
+  /**
+   * Applies every config this process loads until the returned stop is
+   * called, whichever command loads it, before it is resolved: a config that
+   * then fails to resolve still turns telemetry off. A `telemetry` that is
+   * not a boolean, which resolution rejects, counts as unset.
+   */
+  followConfigs(): () => void {
+    return onConfigLoaded((config) => this.applyConfig({ telemetry: config.telemetry !== false }));
   }
 
   get enabled(): boolean {
@@ -165,14 +201,29 @@ export class Telemetry {
   }
 
   /**
-   * Prints the notice the first time this machine runs a version of it, and
-   * records that it did. Nothing in CI or a fleet, where the output is a log
-   * nobody is reading and there is no file to remember it in; nothing when off.
+   * Asks for the notice, shown the first time this machine runs a version of
+   * it. It waits until telemetry is known to stay on, since a command may
+   * still load a config that turns it off: it prints once a config loads
+   * with telemetry on, early enough that an `e2e telemetry disable` from
+   * another terminal still stops the command's events, or right before the
+   * first batch leaves for a command that loads no config. Nothing in CI or
+   * a fleet, where the output is a log nobody is reading and there is no
+   * file to remember it in, and nothing when off.
    */
   notice(): void {
-    if (this.statedId !== undefined || !this.enabled) return;
+    this.noticeDue = true;
+  }
+
+  /** Prints the notice `notice()` asked for, once per machine and version, and records that it did. */
+  private printNotice(): void {
+    if (!this.noticeDue) return;
+    this.noticeDue = false;
+    if (this.statedId !== undefined) return;
     const store: TelemetryStore | undefined = this.store();
-    if (store === undefined || store.wasNotified(NOTICE_VERSION)) return;
+    if (store === undefined) return;
+    // Marking writes the whole file: an opt-out another terminal saved since `open` must survive it.
+    store.reload();
+    if (!this.enabled || store.wasNotified(NOTICE_VERSION)) return;
     store.markNotified(NOTICE_VERSION, timestamp());
     this.write(noticeText());
   }
@@ -264,8 +315,11 @@ export class Telemetry {
     // Undefined when off; nothing is sent that cannot be attributed.
     const distinctId = this.distinctId;
     if (distinctId === undefined) return;
+    this.printNotice();
     const deadline = AbortSignal.timeout(maxWaitMs);
     const project = await Promise.race([this.project, aborted(deadline)]);
+    // A config may have turned telemetry off while the project lookup ran.
+    if (!this.enabled) return;
     const environment = collectEnvironment({ env: this.env, cwd: this.cwd, version: this.version });
     // The debug output and the request body are the same objects, so what
     // `E2E_TELEMETRY_DEBUG` shows is what would have been sent, key for key.

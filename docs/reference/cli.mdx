@@ -1721,15 +1721,20 @@ E2E_TELEMETRY_DEBUG=1 bunx e2e run
 
 | Command | Effect |
 | --- | --- |
-| `e2e telemetry`, `e2e telemetry status` | Prints `Status: enabled`, or `Status: disabled` with the reason: the variable that is set, the saved choice, or a preferences directory that cannot be written. `status` is the default. |
+| `e2e telemetry`, `e2e telemetry status` | Prints `Status: enabled`, or `Status: disabled` with the reason: the variable that is set, `telemetry: false` in the project config, the saved choice, or a preferences directory that cannot be written. `status` is the default. |
 | `e2e telemetry disable` | Saves the opt-out to `~/.config/e2e/telemetry.json` (`$XDG_CONFIG_HOME/e2e/` when set, `%APPDATA%\e2e\` on Windows) and prints the status. |
 | `e2e telemetry enable` | Saves the opt-in and prints the status. A variable set in the environment still wins, and the status says so. |
 
 - `E2E_TELEMETRY_DISABLED=1` and `DO_NOT_TRACK=1` turn telemetry off without
   touching the file.
+- The status reads the nearest config, or the one `--config <path>` names. A
+  nearest config that doesn't load is named on stderr, and the status leaves
+  it out. A `--config` that is missing or doesn't load exits 2, and nothing is
+  saved.
 - `E2E_TELEMETRY_DEBUG=1` prints every event to stderr and sends nothing.
-- The first command on a machine, other than `e2e init` and
-  `e2e telemetry`, prints a notice once. In CI nothing is printed and no
+- The first command on a machine that sends telemetry, other than `e2e init`
+  and `e2e telemetry`, prints a notice once: when its config loads, or right
+  before it sends when it loads none. In CI nothing is printed and no
   file is written.
 
 #### `e2e merge-reports`

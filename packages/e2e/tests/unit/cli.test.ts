@@ -1306,6 +1306,73 @@ describe('e2e telemetry', () => {
     expect(written(stderrSpy)).toContain('e2e collects anonymous usage telemetry');
   });
 
+  it('names telemetry: false in the project config as the reason', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-cli-telemetry-config-'));
+    try {
+      const off = path.join(dir, 'off.config.mjs');
+      writeFileSync(off, "export default { telemetry: false, targets: [] };\n");
+      await invoke('telemetry', '--config', off);
+      expect(written(stdoutSpy)).toContain('Status: disabled (telemetry: false in the project config)\n');
+      expect(written(stdoutSpy)).toContain('No usage data is sent for this project.\n');
+      expect(printedEvents()).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails a --config that is missing or does not load, before saving anything', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-cli-telemetry-config-'));
+    try {
+      await invoke('telemetry', 'disable', '--config', path.join(dir, 'typo.config.mjs'));
+      expect(written(stderrSpy)).toContain('CONFIG_NOT_FOUND');
+      expect(written(stdoutSpy)).not.toContain('Status:');
+      expect(process.exitCode).toBe(2);
+      await invoke('telemetry');
+      expect(written(stdoutSpy)).toContain('Status: enabled\n');
+
+      const broken = path.join(dir, 'broken.config.mjs');
+      writeFileSync(broken, "export default { telemetry: 'no', targets: [] };\n");
+      await invoke('telemetry', '--config', broken);
+      expect(written(stderrSpy)).toContain('telemetry must be a boolean, got "no"');
+      expect(process.exitCode).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports a nearest config that does not load and prints the status without it', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-cli-telemetry-config-'));
+    const cwd = process.cwd();
+    try {
+      writeFileSync(path.join(dir, 'e2e.config.mjs'), "export default { telemetry: 'no', targets: [] };\n");
+      process.chdir(dir);
+      await invoke('telemetry');
+      expect(written(stderrSpy)).toContain('the project config did not load, so the status leaves it out: telemetry must be a boolean, got "no"');
+      expect(written(stdoutSpy)).toContain('Status: enabled\n');
+      expect(process.exitCode).toBe(0);
+    } finally {
+      process.chdir(cwd);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('prints no notice and sends nothing for any command that loads a config with telemetry: false', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-cli-telemetry-config-'));
+    try {
+      const off = path.join(dir, 'e2e.config.mjs');
+      writeFileSync(off, "export default { telemetry: false, targets: [{ name: 'web', platform: 'web' }] };\n");
+      await invoke('doctor', '--config', off, '--json');
+      expect(written(stderrSpy)).not.toContain('e2e collects anonymous usage telemetry');
+      expect(printedEvents()).toEqual([]);
+      // The next invocation, without the config, sends and prints the notice as usual.
+      await invoke('list');
+      expect(written(stderrSpy)).toContain('e2e collects anonymous usage telemetry');
+      expect(printedEvents().map((event) => event.properties['command'])).toEqual(['list']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('records the run event from the report the run returned, with the flag names only', async () => {
     runMock.mockResolvedValue({ exitCode: 1, report: sampleReport() });
     await invoke('run', '--workers', '3', '--headed', 'tests/secret.e2e.ts');

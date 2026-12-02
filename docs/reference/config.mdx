@@ -97,6 +97,7 @@ export function defineConfig<
 | [`cache`](#cache) | `CacheMode \| CacheConfig` | `'read-write'`, `'read-only'` in CI |
 | [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
 | [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
+| [`telemetry`](#telemetry) | `boolean` | `true` |
 
 The full declaration is [`E2EConfig`](#e2econfig).
 
@@ -335,6 +336,26 @@ reporters: ['list', 'junit'], // default: ['list']
 
 An id is its factory called with no options. An unknown id is
 `INVALID_CONFIG`, and so are two of `list`, `dot`, and `line` together. See [Reporters](/reference/reporters).
+
+#### `telemetry`
+
+Turns anonymous usage [telemetry](/telemetry) off for the project, on every
+machine and in CI.
+
+```ts
+telemetry: false, // default: true
+```
+
+- Every command that loads the config reads it, such as `run`, `explore`,
+  `mcp`, `list`, `doctor`, `cache`, `report`, and `run()` and `explore()` from
+  `e2e/runner`.
+  That command sends nothing and prints no telemetry notice. `e2e mcp` also
+  reads it at exit when no session loaded the config.
+- Commands that don't load the config, such as `upgrade` and `guide`, don't
+  read it. Set `E2E_TELEMETRY_DISABLED=1` for them.
+- `e2e telemetry` loads the config too, and names it as the reason.
+- `true` leaves the choice to `e2e telemetry` and the environment variables.
+- It doesn't change the replay cache.
 
 ### targets
 
@@ -1842,6 +1863,7 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
   cache?: CacheMode | CacheConfig;
   credentials?: Readonly<Record<string, CredentialConfig | undefined>>;
   secrets?: Readonly<Record<string, SecretConfig | undefined>>;
+  telemetry?: boolean;
 }
 ```
 

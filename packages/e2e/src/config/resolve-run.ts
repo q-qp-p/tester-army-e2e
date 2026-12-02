@@ -1,12 +1,12 @@
 /**
  * The runner's config: the project config `@e2e-dev/core` resolves too
- * (`resolveProjectConfig`), plus the reporters, test filters, and services
- * only a run reads.
+ * (`resolveProjectConfig`), plus the reporters, test filters, services,
+ * and telemetry switch only a run reads.
  */
 
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import { isPlainObject, rejectUnknownKeys } from '@e2e-dev/core/lib/internal/options';
-import { timerMs } from '@e2e-dev/core/lib/config/validate';
+import { optionalBoolean, timerMs } from '@e2e-dev/core/lib/config/validate';
 import { didYouMean } from '@e2e-dev/core/lib/internal/suggest';
 import type { Service } from '@e2e-dev/core/lib/types';
 import { BUILTIN_REPORTER_LIST, builtinReporter } from '../report/builtin.ts';
@@ -28,6 +28,8 @@ export interface ResolvedRunConfig extends ResolvedConfig {
   readonly filters: readonly TestFilter[];
   /** Configured services as name and service pairs in startup order. Empty when unset. */
   readonly services: readonly (readonly [string, Service])[];
+  /** False when the config turned telemetry off; the CLI then sends nothing for the command. */
+  readonly telemetry: boolean;
 }
 
 /** The flags that replace config keys, `--reporter` among them. */
@@ -35,7 +37,7 @@ export interface RunCliOverrides extends CliOverrides {
   reporters?: readonly BuiltinReporter[];
 }
 
-/** Resolves a config file's export for the runner: the project config, then its reporters, filters, and services. */
+/** Resolves a config file's export for the runner: the project config, then its reporters, filters, services, and telemetry switch. */
 export function resolveConfig(
   raw: E2EConfig,
   options: {
@@ -52,6 +54,7 @@ export function resolveConfig(
     reporters: resolveReporters(raw, options.cli ?? {}),
     filters: resolveTestFilters(raw.filters),
     services: resolveServices(raw.services),
+    telemetry: optionalBoolean(raw.telemetry, 'telemetry') ?? true,
   };
 }
 

@@ -257,4 +257,10 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> extends
    * `app.command.env` function receives them through its argument.
    */
   services?: ServiceMap;
+  /**
+   * `false` turns anonymous usage telemetry off for every command that loads
+   * this config, on every machine and in CI; default `true`, which leaves the
+   * choice to `e2e telemetry` and the environment.
+   */
+  telemetry?: boolean;
 }

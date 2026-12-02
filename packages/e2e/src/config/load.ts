@@ -143,6 +143,19 @@ function importFresh(absolutePath: string, cacheKey: string, graph: boolean | st
   return { key, module: runInLoad(key, () => import(freshModuleURL(absolutePath, key, graphName))) };
 }
 
+/** Every listener `onConfigLoaded` registered, told each config this process loads. */
+const loadedListeners = new Set<(config: E2EConfig, configPath: string) => void>();
+
+/**
+ * Tells `listener` the raw export and path of every config this process
+ * loads from now on, whichever command loads it: the CLI turns telemetry off this way
+ * for a config that says `telemetry: false`. Returns the unsubscribe.
+ */
+export function onConfigLoaded(listener: (config: E2EConfig, configPath: string) => void): () => void {
+  loadedListeners.add(listener);
+  return () => void loadedListeners.delete(listener);
+}
+
 /** Loads and returns the raw default export of a config module. */
 export async function loadConfigModule(configPath: string, options: ConfigLoadOptions = {}): Promise<E2EConfig> {
   // Outside the try: an unsupported Node.js is that, not a config that failed to load.
@@ -179,5 +192,7 @@ export async function loadConfigModule(configPath: string, options: ConfigLoadOp
       `config ${configPath} ${found}; write export default { targets: [...] }${/\.m?js$/u.test(configPath) ? '' : ' satisfies E2EConfig'}`,
     );
   }
-  return defaultExport as E2EConfig;
+  const config = defaultExport as E2EConfig;
+  for (const listener of loadedListeners) listener(config, configPath);
+  return config;
 }

@@ -170,6 +170,7 @@ const TOP_LEVEL_KEYS = new Set([
   'cache',
   'credentials',
   'secrets',
+  'telemetry',
 ]);
 
 const CACHE_KEYS = new Set(['mode', 'store', 'dir', 'strict']);
@@ -1031,7 +1032,7 @@ function resolveAgents(
 }
 
 function computeConfigDigest(
-  raw: ProjectConfig & { readonly reporters?: unknown; readonly filters?: unknown; readonly services?: unknown },
+  raw: ProjectConfig & { readonly reporters?: unknown; readonly filters?: unknown; readonly services?: unknown; readonly telemetry?: unknown },
   projectId: string,
   targets: readonly ResolvedTarget[],
 ): string {
@@ -1056,7 +1057,8 @@ function computeConfigDigest(
   // A test filter decides what runs before any worker starts and never
   // changes what a test does, so adding one leaves the replays valid, like
   // a reporter. A service is a dependency the app uses at runtime, so it
-  // isn't included in the digest either.
+  // isn't included in the digest either. `telemetry` decides only what the
+  // CLI sends about the run.
   // `targets` digest by declaration below and never enter the clone: an
   // engine holds `secrets.get()` handles, which refuse to serialize.
   const {
@@ -1065,6 +1067,7 @@ function computeConfigDigest(
     fullyParallel: _fullyParallel,
     filters: _filters,
     services: _services,
+    telemetry: _telemetry,
     artifacts: _artifacts,
     output: _output,
     trace: _trace,
