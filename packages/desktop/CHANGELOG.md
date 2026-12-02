@@ -1,5 +1,17 @@
 # @e2e-dev/desktop
 
+## 0.1.1
+
+### Patch Changes
+
+- [#2522](https://github.com/e2e-inc/e2e/pull/2522) [`fe8e9bc`](https://github.com/e2e-inc/e2e/commit/fe8e9bce98340c48db2ddafb9b69681132aec169) Thanks [@kdy1](https://github.com/kdy1)! - Closing the last window of an app that keeps running, as most AppKit apps do, no longer fails with "the window stayed open", and reading its windows afterwards no longer fails as an app that does not answer. The driver now reads an app with no window as one with an empty window list.
+
+- [#2522](https://github.com/e2e-inc/e2e/pull/2522) [`fe8e9bc`](https://github.com/e2e-inc/e2e/commit/fe8e9bce98340c48db2ddafb9b69681132aec169) Thanks [@kdy1](https://github.com/kdy1)! - On an app that keeps running with no window, `desktop.keyboard.press()` and a screenshot now fail with `ACTION_FAILED` saying the app runs but has no window. A key, typing, or a screenshot sent to a window that closed while the app runs now fails with `ACTION_FAILED` too. Before, these failed with `APP_NOT_OPEN`, telling you to open an app that was still running.
+
+- [#2523](https://github.com/e2e-inc/e2e/pull/2523) [`432e7df`](https://github.com/e2e-inc/e2e/commit/432e7df07f466d302a8e203b37b03a488f0191e4) Thanks [@kdy1](https://github.com/kdy1)! - Quitting the app now also quits the processes it started whose environment macOS hides, such as `/bin/sh` and the tools it runs, which the launch token alone did not find.
+
+- [#2523](https://github.com/e2e-inc/e2e/pull/2523) [`432e7df`](https://github.com/e2e-inc/e2e/commit/432e7df07f466d302a8e203b37b03a488f0191e4) Thanks [@kdy1](https://github.com/kdy1)! - Quitting the app, at the end of every test or with `desktop.closeApp()`, now also quits the processes the app started that carry its launch token, such as a helper tool, instead of leaving them running into the next test. A killed worker's leftovers were already swept this way.
+
 ## 0.1.0
 
 ### Minor Changes

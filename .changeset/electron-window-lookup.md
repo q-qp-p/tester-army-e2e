@@ -1,5 +1,0 @@
----
-'@e2e-dev/electron': patch
----
-
-`electron.window({ url })` finds a window by its URL without reading the other windows' titles, and `electron.window({ title })` reads them in the order `electron.windows()` lists them, each within the lookup's time, so one busy window no longer holds up the match after it. A lookup that finds no window lists the open windows' titles or URLs. `electron.window()` refuses a matcher with no `title` or `url`, or one that is not a string or a RegExp, as `INVALID_ARGUMENT` (a RegExp from another realm is accepted), and every `electron` call reports a bad argument as the test's own mistake. `electron.evaluate()` and `window.evaluate()` refuse an argument that is not plain JSON as `INVALID_ARGUMENT`, as the web engine's `evaluate` does, instead of passing the app a different value. Arguments that used to pass and now fail: an object property that is `undefined` (`{ id, extra: undefined }`), a `Date`, a class instance, a non-finite number such as `Infinity`, and a function. Pass `undefined` properties left out, and a `Date` as `date.toISOString()`.

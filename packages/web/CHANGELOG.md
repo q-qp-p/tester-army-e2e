@@ -1,5 +1,11 @@
 # @e2e-dev/web
 
+## 0.17.2
+
+### Patch Changes
+
+- [#2549](https://github.com/e2e-inc/e2e/pull/2549) [`614bb3d`](https://github.com/e2e-inc/e2e/commit/614bb3d73677c199fa6fd66e10f60f34eb1da377) Thanks [@Toraastrta](https://github.com/Toraastrta)! - The web engine no longer reads a `<noscript>` element's content into a name or label text. With scripts on, that content is raw markup the page never shows, so a link wrapping a lazy-loaded image read as `<img src="shoe.jpg" alt="Running shoe">Running shoe`: `getByRole('link', { name: 'Running shoe' })` found it and `toHaveAccessibleName('Running shoe')` then failed, and `getByLabel` missed a label holding a `<noscript>`. Names now match Chrome's accessibility tree and Playwright's `getByRole` and `getByLabel`.
+
 ## 0.17.1
 
 ### Patch Changes

@@ -1,5 +1,19 @@
 # e2e
 
+## 0.26.1
+
+### Patch Changes
+
+- [#2576](https://github.com/e2e-inc/e2e/pull/2576) [`990e0dc`](https://github.com/e2e-inc/e2e/commit/990e0dc38eadd20d3015d58b57b48c87eab7ede9) Thanks [@okwasniewski](https://github.com/okwasniewski)! - Bump `oxc-parser`, `oxc-transform`, and `@oxc-project/runtime` to 0.161.0.
+
+- [#2563](https://github.com/e2e-inc/e2e/pull/2563) [`d1860bf`](https://github.com/e2e-inc/e2e/commit/d1860bf6098e38fbdd5c6416593d03fabef30497) Thanks [@okwasniewski](https://github.com/okwasniewski)! - A test whose timeout arrives while a step waits on the app, a `waitFor` for example, is reported as `timed-out` with the step cancelled. The engine call under the step ends at the test deadline too, and when it ended a moment ahead of the timeout the test was reported as `failed` with `operation timed out` instead. A `beforeAll` or `afterEach` hook and a fixture teardown report their own timeout the same way.
+
+- [#2579](https://github.com/e2e-inc/e2e/pull/2579) [`e77eea2`](https://github.com/e2e-inc/e2e/commit/e77eea2e695558b4e769d443d9e1f8cadb81980d) Thanks [@kacperkapusciak](https://github.com/kacperkapusciak)! - The SwiftUI example that `e2e init --example with-swiftui` copies now runs on macOS as well as iOS: one Xcode target builds both apps, and the same tests run on an iPhone simulator with `@e2e-dev/mobile` and on the Mac with `@e2e-dev/desktop`. Its test scripts are now `test:e2e:ios` and `test:e2e:macos`. [Example projects](https://e2e.com/docs/example-projects)
+
+- [#2554](https://github.com/e2e-inc/e2e/pull/2554) [`616153e`](https://github.com/e2e-inc/e2e/commit/616153e72ea6b987010bef64eaa4f96721f42d91) Thanks [@KrzysztofMoch](https://github.com/KrzysztofMoch)! - Fix a worker fixture keeping its first instance when a later `test.extend()` overrides a worker fixture it names. A `client` built from `account` was shared between `test` and `adminTest = test.extend({ account })`, so whichever file ran second got the other file's client. Each chain that overrides a fixture the worker fixture names, directly or through another fixture, now gets its own instance.
+- Updated dependencies [[`e914d16`](https://github.com/e2e-inc/e2e/commit/e914d164b5af003848d5db232711f2fa002291ba), [`a071cfe`](https://github.com/e2e-inc/e2e/commit/a071cfe91816486021083d34a173f517a007c558), [`1a484a7`](https://github.com/e2e-inc/e2e/commit/1a484a706dfd1485ba5c66d8cb70ce98184fc17b), [`d1860bf`](https://github.com/e2e-inc/e2e/commit/d1860bf6098e38fbdd5c6416593d03fabef30497)]:
+  - @e2e-dev/core@0.26.1
+
 ## 0.26.0
 
 ### Minor Changes

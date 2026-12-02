@@ -1,5 +1,19 @@
 # @e2e-dev/electron
 
+## 0.1.1
+
+### Patch Changes
+
+- [#2505](https://github.com/e2e-inc/e2e/pull/2505) [`8fcd857`](https://github.com/e2e-inc/e2e/commit/8fcd857f537cfcd098ff35d0f56803ee5f4fafdf) Thanks [@kdy1](https://github.com/kdy1)! - `app.back()` returns once the window shows the page before: the document that loaded, or for an entry of the same document (a fragment or `pushState`, at the same URL too), the navigation to it. It used to return as the navigation started, so the next step could read the page it was leaving. With no page to go back to it fails with `NOT_ACTIONABLE`, as the reference now says. When the step's timeout runs out after the window was sent back, for example while the page before is still loading, it fails with `ACTION_MAY_HAVE_COMMITTED`.
+
+- [#2568](https://github.com/e2e-inc/e2e/pull/2568) [`1619883`](https://github.com/e2e-inc/e2e/commit/161988329ee9dca3fb7348cca503464f135f0efc) Thanks [@21prnv](https://github.com/21prnv)! - `dragTo` drops on its target when the target is not next to the source. Before, an HTML drag to a target further away started but never dropped, and the step still passed.
+
+- [#2599](https://github.com/e2e-inc/e2e/pull/2599) [`32d8043`](https://github.com/e2e-inc/e2e/commit/32d8043efcfdc8dfabce9372c00f74218b9a3352) Thanks [@KrzysztofMoch](https://github.com/KrzysztofMoch)! - `electron()` types its platform as `'electron'`, so a test typed from a config with an Electron target can narrow its fixtures on `platform`.
+
+- [#2512](https://github.com/e2e-inc/e2e/pull/2512) [`c182e1f`](https://github.com/e2e-inc/e2e/commit/c182e1fdbe79ba620d8d51383e37835216877ced) Thanks [@kdy1](https://github.com/kdy1)! - Text behind a modal dialog is found by `getByText`, as text behind inert content already was. A scoped query reaches the controls inside a `display: contents` wrapper. Node boxes sit where the page draws them under a page zoom, and a relative link reads against the page's `<base href>`.
+
+- [#2506](https://github.com/e2e-inc/e2e/pull/2506) [`83a6319`](https://github.com/e2e-inc/e2e/commit/83a6319ffc857487641edc9c6735431c25ff535e) Thanks [@kdy1](https://github.com/kdy1)! - `electron.window({ url })` finds a window by its URL without reading the other windows' titles, and `electron.window({ title })` reads them in the order `electron.windows()` lists them, each within the lookup's time, so one busy window no longer holds up the match after it. A lookup that finds no window lists the open windows' titles or URLs. `electron.window()` refuses a matcher with no `title` or `url`, or one that is not a string or a RegExp, as `INVALID_ARGUMENT` (a RegExp from another realm is accepted), and every `electron` call reports a bad argument as the test's own mistake. `electron.evaluate()` and `window.evaluate()` refuse an argument that is not plain JSON as `INVALID_ARGUMENT`, as the web engine's `evaluate` does, instead of passing the app a different value. Arguments that used to pass and now fail: an object property that is `undefined` (`{ id, extra: undefined }`), a `Date`, a class instance, a non-finite number such as `Infinity`, and a function. Pass `undefined` properties left out, and a `Date` as `date.toISOString()`.
+
 ## 0.1.0
 
 ### Minor Changes
