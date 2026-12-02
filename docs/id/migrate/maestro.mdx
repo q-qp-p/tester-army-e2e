@@ -1,0 +1,239 @@
+---
+title: Dari Maestro
+description: "Migrasikan dari Maestro ke e2e dengan memindahkan flow Maestro ke tes TypeScript yang memakai locator, assertion, dan tujuan agent, beserta peta setiap perintah Maestro."
+"og:image": "https://e2e.com/docs/images/og/migrate/maestro.png?v=227549ed41"
+"twitter:image": "https://e2e.com/docs/images/og/migrate/maestro.png?v=227549ed41"
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const migrationPrompt = `Migrasikan flow Maestro proyek ini ke e2e, satu flow demi satu flow. Dokumentasi: \`https://e2e.com/docs/migrate/maestro.md\` dan \`https://e2e.com/docs/mobile.md\`
+
+1. Baca panduan migrasi di atas. Panduan itu memetakan opsi konfigurasi dan perintah Maestro yang dimiliki e2e, serta mencantumkan apa yang belum dimiliki e2e beserta yang dipakai hari ini. Panduan mobile membahas perangkat dan build aplikasi.
+2. Tes e2e berupa TypeScript. Jika proyek tidak punya \`package.json\`, seperti pada proyek iOS atau Android native, buat proyek tes di folder \`e2e/\` di samping aplikasi.
+3. Jika proyek tes belum punya konfigurasi e2e (\`e2e.config.ts\`, \`.mts\`, \`.js\`, atau \`.mjs\`), jalankan \`npx e2e init --yes --engine mobile\` (atau padanannya di pnpm atau bun) di sana. Perintah itu menulis konfigurasi mobile dengan satu target untuk platform mesin ini dan tes contoh pada aplikasi Settings, dan belum memasang apa pun. Tulis ulang \`tests/example.e2e.ts\` untuk aplikasi Anda atau hapus.
+4. Baca skill e2e (\`npx e2e guide\` mencetaknya, \`npx e2e guide <topic>\` mencetak satu topik) dan ikuti untuk setiap langkah di bawah.
+5. Jika Anda menjalankan init, tanyakan model mana yang dipakai untuk langkah agent: langganan ChatGPT, GitHub Copilot, OpenCode Console, atau SuperGrok, API key, atau model lokal. Konfigurasikan dengan paket providernya. Jika perlu masuk, berikan saya perintah \`npx e2e login\` dan tunggu sampai saya mengonfirmasi.
+6. Porting \`appId\` flow dan \`.maestro/config.yaml\` ke konfigurasi e2e: satu target per platform dengan \`mobile({ platform })\`, \`app: { bundleId }\` pada setiap target, dan tag sebagai \`{ tags }\` pada tes. Pindahkan kata sandi dan token dari \`env\` ke \`credentials\` atau \`secrets\`.
+7. Pasang dependensi, lalu jalankan \`npx e2e doctor\` (e2e 0.23.0 atau lebih baru) dan perbaiki yang dilaporkannya.
+8. Daftarkan flow dan tanyakan flow mana yang dipindahkan lebih dulu. Sarankan yang langkah \`optional\` dan cabang \`runFlow: { when }\`-nya sering perlu diperbarui.
+9. Tulis ulang flow itu sebagai tes \`.e2e.ts\` di bawah \`tests/\` (e2e menjalankan \`tests/**/*.e2e.ts\` secara bawaan), dengan satu panggilan yang di-await per perintah. Mulai dengan \`app.open()\`, karena tidak ada yang diluncurkan sendiri. Ikuti bagian "Tulis ulang selector" dan "Apa yang sengaja berbeda" di panduan: e2e mencocokkan seluruh string, gagal pada beberapa kecocokan, dan tidak memberi izin yang tidak disebut konfigurasi. Periksa "Yang belum dimiliki e2e" sebelum mem-porting flow: untuk perintah yang tercantum di sana, pakai solusi "Gunakan hari ini", atau biarkan flow itu di Maestro dan beri tahu saya alasannya.
+10. Jaga peluncuran dan assertion akhir tetap deterministik, dengan \`app.open()\` dan assertion locator. Jika serangkaian ketukan berskrip sering rusak, usulkan tujuan \`agent.act\` sebagai gantinya.
+11. Bangun dan pasang aplikasi, jalankan file baru dengan \`npx e2e run <file>\` pada setiap target platform, dan perbaiki sampai lolos. Simpan flow Maestro sampai saya mengonfirmasi bahwa flow itu boleh dihapus.
+12. Ringkas flow mana yang dipindahkan, mana yang tetap di Maestro, dan alasannya.`;
+
+e2e mengganti flow YAML Maestro dengan tes TypeScript. Setiap perintah menjadi
+panggilan yang di-await, biasanya pada locator, atau satu tujuan agent
+mencakup beberapa perintah. Kedua runner dapat memakai simulator atau emulator
+yang sama selagi Anda memindahkan satu flow demi satu flow.
+
+<SetupPrompt>
+
+<Prompt description={migrationPrompt} children={migrationPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+Untuk migrasi yang berlangsung lintas beberapa sesi, [skill `migrate-to-e2e`](/migrate#let-an-agent-migrate-the-suite) mencatat apa yang sudah dipindahkan di file progres dan menjaga rangkaian tes lama tetap berjalan sampai Anda memensiunkan setiap tes.
+
+## Porting konfigurasi
+
+<Note>Siapkan target dengan [panduan mobile](/mobile) dan model dengan [quickstart](/quickstart).</Note>
+
+| Maestro | e2e |
+| --- | --- |
+| `appId` di bagian atas setiap flow | `app: { bundleId: 'com.example.app' }` pada target, aplikasi yang diluncurkan `app.open()` |
+| `appId` berbeda per flow, atau yang kedua di tengah flow | `device.openApp(id)` di dalam tes, atau satu konfigurasi per aplikasi |
+| `--platform`, `--device` | `mobile({ platform: 'ios', device: 'iPhone 17' })`, satu target per platform; daftar `device` adalah pool. Untuk satu eksekusi, `e2e run --target ios --device 'iPhone 17'` |
+| `.maestro/config.yaml` `flows`, `'!helper.yaml'` | `tests: ['tests/**/*.e2e.ts', '!tests/helpers/**']` |
+| `tags`, `--include-tags`, `--exclude-tags` | `{ tags: [...] }` pada tes atau grup; `--tag`, `--exclude-tag` di CLI |
+| `env` dan `${VAR}` | konstanta modul, dan `params` dalam tujuan: `agent.act('sign in as {email}', { params: { email } })` |
+| variabel `MAESTRO_*` | `process.env` di konfigurasi; kata sandi dan token ditaruh di `credentials` atau `secrets`, lihat [Autentikasi](/authentication) |
+| `--format junit` | `--reporter list,junit` menulis `.e2e/junit.xml` |
+| `--format html` | `htmlReporter()` dari `@e2e-dev/html-reporter` menulis `.e2e/report.html` |
+| `--shards`, `--shard-split` | `device: [...]` ditambah `workers` pada satu mesin; `--shard <index/total>` lintas mesin, lihat [Sharding](/ci#sharding) |
+| `maestro record` | `npx e2e run --video`, satu MP4 perangkat per percobaan, atau rekaman bawaan provider cloud |
+| `maestro test -c` | `npx e2e run --watch` |
+| `maestro hierarchy` | `await screen.debug()` di dalam tes mencetak pohon layar; `screen.tree()` mengembalikannya |
+
+## Tulis ulang satu flow
+
+Mulailah dengan flow yang langkah `optional` dan cabang `runFlow: { when }`-nya
+sering perlu diperbarui.
+
+```yaml title="Maestro"
+appId: com.example.app
+---
+- launchApp:
+    clearState: true
+- tapOn: "Get started"
+- tapOn:
+    id: "email"
+- inputText: "ada@example.test"
+- tapOn: "Continue"
+- assertVisible: "Check your inbox"
+- scrollUntilVisible:
+    element: "Resend"
+- assertVisible:
+    id: "resend"
+```
+
+```ts title="e2e"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('asks for the email', async ({ app, agent, screen }) => {
+  await app.clearState();
+  await agent.act('get started with the email {email}', { params: { email: 'ada@example.test' } });
+  await expect(screen.getByText('Check your inbox')).toBeVisible();
+  await screen.scrollUntilVisible(screen.getByTestId('resend'));
+  await expect(screen.getByTestId('resend')).toBeVisible();
+});
+```
+
+## Petakan setiap perintah
+
+Panggilan pada `device` hanya berjalan di perangkat, jadi tes yang
+memakainya mendeklarasikan `platforms: ['ios', 'android']` dan target lain
+melewatinya. Untuk signature, lihat [screen](/reference/screen),
+[expect](/reference/expect), [test](/reference/test), dan
+[engine mobile](/reference/mobile).
+
+<AccordionGroup>
+<Accordion title="Aplikasi dan perangkat">
+
+| Maestro | e2e |
+| --- | --- |
+| `launchApp` | `app.open()`, peluncuran baru aplikasi target; tidak ada yang diluncurkan sendiri |
+| `clearState`, `launchApp: { clearState: true }` | `app.clearState()` |
+| `launchApp: { stopApp: false }` | `device.openApp(id)` tanpa `relaunch` |
+| `launchApp: { arguments }` | `app.launchArguments` pada target, dengan key yang sama, atau daftar string untuk aplikasi iOS yang membaca `ProcessInfo.processInfo.arguments` (objek ditulis untuk `UserDefaults`: `NO` untuk `false`, tanda kutip di sekitar `a b` atau `-1`); `device.openApp(app, { relaunch: true, launchArguments })` untuk satu peluncuran |
+| `launchApp: { permissions }`, `setPermissions` | `app.permissions` pada target, atau `device.openApp(app, { relaunch: true, permissions })` untuk satu peluncuran; `grant`, `deny`, `reset` untuk `allow`, `deny`, `unset`. `device.setPermission(name, state)` sebelum `app.open()` |
+| `permissions: { all: allow }` | `app.permissions: 'all'` |
+| `stopApp`, `killApp` | `device.closeApp()`, berhenti paksa; `app.restart()` untuk menghentikan aplikasi dan meluncurkannya lagi |
+| `clearKeychain`, `openLink`, `setLocation`, `setAirplaneMode`, `setOrientation`, `setClipboard` | sama pada `device`, seperti `device.openLink(url)`. `clearKeychain` hanya untuk simulator iOS, `setAirplaneMode(true)` Android 11 atau lebih baru. Untuk `travel`, lakukan perulangan `device.setLocation` |
+| `back`, `pressKey: Home`, `hideKeyboard`, `setDarkMode` | `app.back()`, `device.home()`, `device.dismissKeyboard()`, `device.setAppearance('dark')` |
+| `pressKey: lock` | [`device.lock()`](/reference/mobile#lock) di Android 11 atau lebih baru atau simulator iOS; [`device.unlock()`](/reference/mobile#unlock) untuk kembali |
+| `pressKey: Remote Dpad Up`, `Down`, `Left`, `Right`, `Remote Dpad Center` | `device.pressRemote('up')`, `'down'`, `'left'`, `'right'`, `'select'` |
+| `pressKey: Remote Media Play Pause`, `Remote Media Stop`, `Remote Media Next`, `Remote Media Previous`, `Remote Media Rewind`, `Remote Media Fast Forward`, `Remote Menu` | `device.pressRemote('play-pause')`, `'stop'`, `'next'`, `'previous'`, `'rewind'`, `'fast-forward'`, `'menu'`; [tombol remote](/reference/engine#keys) mencantumkan sisanya |
+| `pressKey: volume up`, `volume down`, `power` | [`device.pressButton('volume-up')`](/reference/mobile#pressbutton), `'volume-down'`, `'power'`; tidak tersedia di simulator iOS |
+
+</Accordion>
+<Accordion title="Ketukan, input, dan swipe">
+
+| Maestro | e2e |
+| --- | --- |
+| `tapOn: "Text"`, `tapOn: { id: x }` | `screen.getByText('Text').tap()`, `screen.getByTestId('x').tap()`, lihat [Tulis ulang selector](#rewrite-selectors) |
+| `index: 2`, `containsDescendants`, `childOf` | `.nth(2)`, `.filter({ has: other })`, `parent.getByText('Text')` |
+| selector khusus platform | `device.locator('role=text label="..."')`, istilah selector agent-device |
+| `tapOn: { point: "x,y" }`, `point: "50%,50%"` | `screen.tapAt({ x, y })`, `screen.tapAt({ x: '50%', y: '50%' })`; di dalam node, `.tap({ position: { x, y } })` |
+| `doubleTapOn`, `longPressOn` | `.doubleTap()`, `.longPress({ duration })` |
+| `inputText`, `eraseText`, `pressKey: Enter` setelah `tapOn` | `.fill('text')`, `.clear()`, `.press('Enter')` pada locator field |
+| `inputRandomEmail`, `inputRandomText`, `faker` | `unique()` di sekitar nilai pada param `act`, sehingga cache tetap diputar ulang; faker npm apa pun untuk sisanya |
+| `copyTextFrom`, `pasteText` | `await locator.textContent()`, lalu `.fill(text)` |
+| `swipe: { direction: UP }`, `scroll` | `screen.swipe({ direction: 'down' })`; Maestro menamai arah jari, e2e arah konten |
+| `swipe: { start, end }`, `scrollUntilVisible` | `screen.swipe({ from, to })` dalam piksel atau persentase, `screen.scrollUntilVisible(locator, { direction })` |
+
+</Accordion>
+<Accordion title="Assertion dan flow">
+
+| Maestro | e2e |
+| --- | --- |
+| `assertVisible`, `assertNotVisible`, `extendedWaitUntil` | `await expect(locator).toBeVisible({ timeout })`, `.toBeHidden()` |
+| `assertVisible: { enabled, checked, selected, focused }` | `.toBeVisible()`, lalu `.toBeEnabled()`, `.toBeChecked()`, `.toBeSelected()`, atau `.toBeFocused()` |
+| `assertTrue: ${...}` | `expect(value).toBe(true)`, atau `expect.poll` untuk nilai yang masih berubah |
+| `assertScreenshot: { path, thresholdPercentage }` | `await expect(screen).toHaveScreenshot(name, { maxDiffPixelRatio })`, lihat [Perbandingan visual](/visual-testing) |
+| `takeScreenshot`, `startRecording`, `stopRecording` | `app.screenshot('label')`, [`app.startRecording()`, `app.stopRecording()`](/reference/app#startrecording) |
+| `assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI` | `agent.assert('...', { vision: true })`, `agent.extract('...', { schema })` |
+| `label` pada perintah | [`test.step('label', fn)`](/reference/test#test-step) di sekitar panggilan; laporan menampilkan label dengan panggilan di bawahnya |
+| `runFlow: file.yaml`, `onFlowStart`, `onFlowComplete` | sebuah fungsi atau fixture `test.extend`; `beforeEach`, `afterEach` |
+| `runFlow: { when: { visible } }` | `if (await locator.isVisible()) { ... }`, lihat [Tulis ulang selector](#rewrite-selectors) |
+| `repeat`, `runScript`, `evalScript`, `${output.x}`, `http.get` | TypeScript di dalam tes: perulangan, variabel, dan fixture `request`, lihat [API](/api-testing) |
+
+</Accordion>
+</AccordionGroup>
+
+## Tulis ulang selector
+
+- Maestro membaca teks dan id sebagai regular expression yang tidak peka
+  huruf besar-kecil. `getByText` dan `getByTestId` mencocokkan seluruh string,
+  termasuk huruf besar-kecilnya. Tulis `getByText(/^mute account$/i)`, atau
+  `{ exact: false }` untuk potongan teks.
+- Maestro mengetuk yang pertama dari beberapa kecocokan. e2e gagal dengan
+  `LOCATOR_AMBIGUOUS`, jadi tambahkan `.first()` bila kecocokan pertama memang
+  yang Anda maksud.
+- `isVisible()` menggantikan `optional` dan `runFlow: { when }`. Fungsi ini
+  memeriksa layar sekali tanpa menunggu dan gagal pada beberapa kecocokan,
+  jadi tambahkan `{ visible: true }` atau `.first()` bila duplikat tersembunyi
+  mungkin ada.
+- `below`, `above`, `leftOf`, dan `rightOf` tidak punya porting, lihat
+  [Belum ada](#not-yet). `filter({ has })` dan rantai tidak mencocokkan apa
+  pun pada `View` React Native biasa di iOS, lihat
+  [Keterbatasan perangkat yang diketahui](/mobile#known-device-limitations).
+
+## Yang belum dimiliki e2e
+
+Direncanakan ada di roadmap, dan Belum ada tidak punya tanggal. Tidak
+direncanakan sengaja ditinggalkan.
+
+### Direncanakan
+
+| Maestro | Gunakan hari ini |
+| --- | --- |
+| Bawaan grant-all, nama seperti `bluetooth` dan `storage` | `app.permissions: 'all'`, yang di Android memberikan setiap izin runtime yang dideklarasikan aplikasi, atau terima prompt dengan `device.alert('accept')` |
+| `inputText` dan `pressKey: Enter` tanpa field, `eraseText: N`, `pressKey: backspace`, `tab` | `fill` atau `press` pada locator field; `fill` dengan `inputValue()` yang dipersingkat untuk menghapus; ketuk field berikutnya untuk Tab |
+| `addMedia` | Di simulator iOS, `xcrun simctl addmedia` sebelum `app.open()`; Android belum diperiksa. Lihat "Foto untuk tes pemilih" di bagian [Fixture device](/mobile#the-device-fixture) |
+| `scrollUntilVisible: { centerElement, visibilityPercentage }` | Tidak ada padanan persis. Setelah terselesaikan, baca `boundingBox()`, lalu `screen.swipe({ direction, momentum: 'slow' })` bila node tidak berada di tengah |
+| Log perangkat dan laporan crash di samping kegagalan | `adb logcat` atau `xcrun simctl spawn <udid> log stream`, dikumpulkan di fixture |
+| `maestro hierarchy` sebagai perintah terminal | Tes satu baris yang memanggil `screen.debug()` |
+| `--device-locale` | `app.launchArguments: { AppleLanguages: ['de'], AppleLocale: 'de_DE' }` di iOS, lihat [Jalankan aplikasi dalam bahasa lain](/mobile#run-the-app-in-another-language); di Android, atur bahasa perangkat sebelum eksekusi |
+| Maestro Cloud | [CI](/ci) Anda dengan [provider perangkat cloud](/mobile#hosted-devices) |
+| `properties` JUnit, jalur JUnit dengan `--output` | Id di tag atau judul; salin `.e2e/junit.xml` setelah eksekusi |
+
+### Belum ada
+
+| Maestro | Gunakan hari ini |
+| --- | --- |
+| `optional: true` | `if (await locator.isVisible())` atau try/catch; laporan tidak menampilkan peringatan |
+| `executionOrder` | Satu `describe(..., { serial: true })` yang memanggil setiap flow sebagai fungsi |
+| `retry: { maxRetries, commands }` | Perulangan `for` dengan try/catch; `expect.poll` untuk nilai, `{ retries }` untuk seluruh tes |
+| Proses Android dimatikan dengan `killApp` | `device.home()`, lalu `adb shell am kill <package>`, lalu `device.openApp(id)` |
+| `assertDarkMode`, `assertLightMode` | Lakukan assertion pada kontrol bertema, atau `toHaveScreenshot` |
+| `Remote System Navigation Up`, `Down`, `Remote Button A`, `B` | `-` |
+
+### Tidak direncanakan
+
+| Maestro | Gunakan sebagai gantinya |
+| --- | --- |
+| Teks dan id sebagai regex, kecocokan pertama menang | `RegExp` dan `.first()`, lihat [Tulis ulang selector](#rewrite-selectors) |
+| `retryTapIfNoChange` | Lakukan assertion pada hasilnya, lalu ketuk lagi di dalam tes. Ketukan kedua yang membabi buta dapat menjalankan kontrol dua kali |
+| `waitToSettleTimeoutMs` | Assertion dengan `timeout` sendiri setelah tindakan; assertion itu adalah penantiannya |
+| `toggleAirplaneMode`, `toggleDarkMode` | Atur state yang Anda inginkan: `device.setAirplaneMode(true)`, `device.setAppearance('dark')` |
+| Maestro Studio | Coding agent lewat [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app), atau `screen.debug()` dengan `npx e2e run --watch` atau `--step` |
+| `waitForAnimationToEnd` | `await expect(locator).toBeVisible()` pada apa yang menjadi hasil akhir animasi |
+| `below`, `above`, `leftOf`, `rightOf` | `getByLabel`, test id, `filter({ has })` pada kontainer bersama, atau tujuan `agent.act` |
+
+## Apa yang sengaja berbeda
+
+- Maestro memberikan setiap izin saat meluncurkan aplikasi. e2e tidak memberi
+  apa pun kecuali Anda menyebutkannya, jadi flow hasil porting bertemu prompt
+  sistem yang tidak pernah ditampilkan Maestro. Atur
+  [`app.permissions: 'all'`](/mobile#launch-arguments-and-permissions), atau
+  sebut tiap izin dengan `grant`, `deny`, dan `reset` untuk `allow`, `deny`,
+  dan `unset` di Maestro. Di simulator iOS, `'all'` tidak menyertakan
+  notifikasi, yang ditolak simulator untuk diatur: terima prompt itu dengan
+  `device.alert('accept')`.
+- Panggilan lewat [`device.unstable_raw`](/reference/mobile#unstable_raw)
+  bukan langkah. Laporan, trace, cache agent, dan penyamaran melewatinya.
+- Perangkat tidak punya `test.setup` atau `{ session }`, lihat
+  [apa yang berbeda dari web](/mobile#what-differs-from-the-web).
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Mobile" icon="mobile-screen" href="/mobile">
+    Konfigurasikan aplikasi dan perangkat Anda.
+  </Card>
+  <Card title="Konsep inti" icon="pen-to-square" href="/core-concepts">
+    Tujuan, assertion, dan locator sebagai pengganti selector berskrip.
+  </Card>
+</CardGroup>

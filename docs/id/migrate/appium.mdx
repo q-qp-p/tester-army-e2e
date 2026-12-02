@@ -1,0 +1,393 @@
+---
+title: Dari Appium
+description: "Migrasikan tes mobile Appium dan WebdriverIO ke e2e dengan mem-porting capability dan selector ke tes TypeScript yang memakai locator, panggilan device, dan tujuan agent."
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const migrationPrompt = `Migrasikan tes Appium proyek ini ke e2e, satu tes demi satu tes. Dokumentasi: \`https://e2e.com/docs/migrate/appium.md\` dan \`https://e2e.com/docs/mobile.md\`
+
+1. Baca panduan migrasi di atas. Panduan itu memetakan capability, selector, dan perintah Appium ke e2e, serta mencantumkan apa yang belum dimiliki e2e. Panduan mobile membahas perangkat dan build aplikasi.
+2. Tes e2e berjalan di Node, dengan TypeScript secara bawaan atau JavaScript. Jika rangkaian tes Appium berupa Java, Python, atau bahasa lain, atau proyek tidak punya \`package.json\`, buat proyek tes di folder \`e2e/\` di samping aplikasi.
+3. Jika proyek tes belum punya konfigurasi e2e (\`e2e.config.ts\`, \`.mts\`, \`.js\`, atau \`.mjs\`), jalankan \`npx e2e init --yes --engine mobile\` (atau padanannya di pnpm atau bun) di sana. Perintah itu menulis konfigurasi mobile dengan satu target untuk platform mesin ini dan tes contoh pada aplikasi Settings, dan belum memasang apa pun. Tulis ulang \`tests/example.e2e.ts\` untuk aplikasi Anda atau hapus.
+4. Baca skill e2e (\`npx e2e guide\` mencetaknya, \`npx e2e guide <topic>\` mencetak satu topik) dan ikuti untuk setiap langkah di bawah.
+5. Jika Anda menjalankan init, tanyakan model mana yang dipakai untuk langkah agent: langganan ChatGPT, GitHub Copilot, OpenCode Console, atau SuperGrok, API key, atau model lokal. Konfigurasikan dengan paket providernya. Jika perlu masuk, berikan saya perintah \`npx e2e login\` dan tunggu sampai saya mengonfirmasi.
+6. Porting capability ke konfigurasi e2e dengan tabel di panduan: satu target per platform dengan \`mobile({ platform, device })\`, dan \`app: { bundleId, appPath, launchArguments, permissions }\` pada setiap target. Pindahkan kata sandi dan token ke \`credentials\` atau \`secrets\`.
+7. Pasang dependensi, lalu jalankan \`npx e2e doctor\` (e2e 0.23.0 atau lebih baru) dan perbaiki yang dilaporkannya.
+8. Daftarkan tes Appium dan tanyakan tes mana yang dipindahkan lebih dulu. Sarankan yang memakai selector XPath atau wait eksplisit yang sering rusak.
+9. Tulis ulang tes itu sebagai file \`.e2e.ts\` di bawah \`tests/\` (e2e menjalankan \`tests/**/*.e2e.ts\` secara bawaan). Mulai dengan \`app.open()\`, karena tidak ada yang diluncurkan sendiri. Ikuti bagian "Tulis ulang selector" di panduan: XPath tidak punya porting, dan e2e gagal pada beberapa kecocokan. Sebelum mem-porting tes, periksa bagian "Yang belum dimiliki e2e" di panduan untuk setiap capability dan perintah yang dipakai tes. Pakai solusi "Gunakan hari ini", atau biarkan tes itu di Appium dan beri tahu saya alasannya.
+10. Jaga peluncuran dan assertion akhir tetap deterministik, dengan \`app.open()\` dan assertion locator. Jika serangkaian ketukan berskrip sering rusak, usulkan tujuan \`agent.act\` sebagai gantinya.
+11. Bangun dan pasang aplikasi, jalankan file baru dengan \`npx e2e run <file>\` pada setiap target platform, dan perbaiki sampai lolos. Simpan tes Appium sampai saya mengonfirmasi bahwa tes itu boleh dihapus.
+12. Ringkas tes mana yang dipindahkan, mana yang tetap di Appium, dan alasannya.`;
+
+e2e menggantikan server Appium, driver-nya, dan pustaka kliennya dengan satu
+paket Node. `@e2e-dev/mobile` menggerakkan simulator iOS, emulator Android,
+dan ponsel yang tersambung lewat
+[agent-device](https://github.com/callstack/agent-device), yang sudah
+disertakannya. Capability menjadi target di `e2e.config.ts`, dan perintah
+`driver` menjadi fixture `app` dan `device`. Build aplikasi dan accessibility
+id Anda tetap seperti semula.
+
+Contohnya memakai WebdriverIO. Klien Java atau Python dipetakan dengan cara
+yang sama.
+
+<SetupPrompt>
+
+<Prompt description={migrationPrompt} children={migrationPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+Untuk migrasi yang berlangsung lintas beberapa sesi, [skill `migrate-to-e2e`](/migrate#let-an-agent-migrate-the-suite) mencatat apa yang sudah dipindahkan di file progres dan menjaga rangkaian tes lama tetap berjalan sampai Anda memensiunkan setiap tes.
+
+## Porting capability
+
+<Note>Siapkan target dengan [panduan mobile](/mobile) dan model dengan [quickstart](/quickstart). Hanya langkah agent yang memerlukan model.</Note>
+
+| Appium | e2e |
+| --- | --- |
+| `platformName`, `appium:automationName` | `mobile({ platform: 'ios' })` atau `'android'` |
+| `appium:deviceName`, `appium:udid` | `mobile({ device: 'iPhone 17' })`: nama, UDID simulator, atau serial `emulator-5554`. Ponsel dipilih berdasarkan namanya |
+| `appium:app` | `app: { appPath }`. Pasang build itu sendiri, lihat [Arahkan ke aplikasi Anda](/mobile#point-at-your-app) |
+| `appium:bundleId`, `appium:appPackage` | `app: { bundleId }`, aplikasi yang diluncurkan `app.open()` |
+| `appium:processArguments`, `appium:optionalIntentArguments` | `app.launchArguments`, daftar string atau objek berisi nama argumen ke nilai |
+| `appium:permissions` | `app.permissions: { camera: 'grant' }`. Setiap nama [`DevicePermission`](/reference/mobile#device-fixture) menerima `grant`, `deny`, atau `reset` |
+| `appium:autoGrantPermissions` (Android) | `app.permissions: 'all'`, yang memberikan setiap izin runtime yang dideklarasikan aplikasi |
+| `appium:noReset` | `true` adalah bawaan, jadi tidak ada yang menghapus data aplikasi. Untuk `false`, panggil `app.clearState()` di awal tes |
+| `appium:fullReset` | `device.installApp(path, { reinstall: true })` |
+| `appium:newCommandTimeout`, batas waktu WebDriverAgent | Tidak diperlukan. Tindakan memakai `actionTimeout`, assertion `assertionTimeout`, dan tes `timeout` |
+| `bstack:options`, `lt:options` | Provider perangkat: [`browserstack()`](/integrations/browserstack) atau [`testmu()`](/integrations/testmu) |
+| `appium:platformVersion`, `appium:language`, `appium:locale` pada perangkat cloud | `osVersion`, `language`, dan `locale` pada `browserstack()` dan `testmu()`; `android.osVersion` pada [`limrun()`](/integrations/limrun) |
+| Beberapa capability, `maxInstances` | Satu target per platform, `workers`, dan daftar `device` dengan satu worker per perangkat |
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [
+    {
+      name: 'ios',
+      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
+      app: {
+        bundleId: 'com.example.app',
+        appPath: 'ios/build/MyApp.app',
+        launchArguments: ['-e2e', 'YES'],
+        permissions: { notifications: 'grant' },
+      },
+    },
+    {
+      name: 'android',
+      engine: mobile({ platform: 'android' }),
+      app: {
+        bundleId: 'com.example.app',
+        appPath: 'android/app/build/outputs/apk/release/app-release.apk',
+        launchArguments: ['--ez', 'e2e', 'true'],
+        permissions: { notifications: 'grant' },
+      },
+    },
+  ],
+  workers: 1,
+} satisfies E2EConfig;
+```
+
+## Tulis ulang satu tes
+
+Mulailah dengan tes yang selector XPath atau wait eksplisitnya sering rusak.
+
+```js title="Appium (WebdriverIO)"
+describe('login', () => {
+  it('signs in', async () => {
+    await $('~email').setValue('ada@example.test');
+    await $('~password').setValue('hunter2');
+    await $('//XCUIElementTypeButton[@name="Sign in"]').click();
+    await $('~welcome').waitForDisplayed({ timeout: 10000 });
+    await expect($('~welcome')).toHaveText('Welcome, Ada');
+  });
+});
+```
+
+```ts title="e2e"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('signs in', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByTestId('email').fill('ada@example.test');
+  await screen.getByTestId('password').fill('hunter2');
+  await screen.getByRole('button', 'Sign in').tap();
+  await expect(screen.getByText('Welcome, Ada')).toBeVisible({ timeout: 10_000 });
+});
+```
+
+- Tidak ada yang diluncurkan sendiri, jadi tes dimulai dengan `app.open()`.
+- Tindakan menunggu elemennya dan assertion mencoba ulang, jadi wait eksplisit
+  tidak diperlukan lagi.
+
+Jika serangkaian ketukan berskrip sering rusak, satu tujuan `agent.act` dapat
+menggantikannya. [Cache replay](/cache) merekam tindakannya setelah
+pemeriksaan berikutnya lolos, dan eksekusi berikutnya memutar ulang tindakan
+itu tanpa panggilan model. Kata sandi sebaiknya ditaruh di
+[kredensial yang dikonfigurasi](/authentication), yang tidak pernah dilihat
+model:
+
+```ts
+import { credentials } from 'e2e';
+
+const ada = credentials.user('ada');
+await agent.act('sign in as {username}', { params: { username: ada.username, password: ada.password } });
+```
+
+## Tulis ulang selector
+
+| Appium | e2e |
+| --- | --- |
+| `$('~login')` di iOS, accessibility identifier atau `testID` React Native | `screen.getByTestId('login')` |
+| `$('~Log in')` di Android, content description atau `accessibilityLabel` React Native | `screen.getByLabel('Log in')` |
+| `$('id=com.example:id/email')`, `resourceId` | `screen.getByTestId('email')`; awalan `com.example:id/` bersifat opsional |
+| `-ios predicate string:label == "Sign in"`, `android=new UiSelector().text("Sign in")` | `screen.getByText('Sign in')` atau `getByLabel('Sign in')` |
+| `-ios class chain`, nama class (`XCUIElementTypeButton`, `android.widget.Button`) | `screen.getByRole('button', 'Sign in')` |
+| `$$(selector)[2]` | `.nth(2)`; `.all()` mengembalikan setiap kecocokan |
+| Selector yang tidak bisa diungkapkan query | `device.locator('role=text label="Total"')`, sintaks selector agent-device |
+
+- `getByText`, `getByLabel`, dan `getByTestId` mencocokkan seluruh string,
+  termasuk huruf besar-kecilnya. Berikan `RegExp`, atau `{ exact: false }`
+  untuk potongan teks atau label yang tidak peka huruf besar-kecil.
+- `$()` di Appium mengembalikan kecocokan pertama. Tindakan e2e memerlukan
+  tepat satu dan gagal dengan `LOCATOR_AMBIGUOUS` pada beberapa. Persempit
+  dengan `.filter()`, `.first()`, atau `.nth()`.
+- Role seperti `button`, `textbox`, dan `switch` sama di iOS dan Android,
+  sehingga satu tes berjalan di keduanya. Lihat [Role](/reference/mobile#roles).
+
+## Petakan setiap perintah
+
+Panggilan pada `device` hanya berjalan di perangkat. Rangkaian tes yang juga
+berjalan di web mendeklarasikan `platforms: ['ios', 'android']` pada tes-tes
+itu.
+
+<AccordionGroup>
+<Accordion title="Elemen dan gestur">
+
+| Appium | e2e |
+| --- | --- |
+| `.click()`, `.doubleClick()` | `.tap()`, `.doubleTap()` |
+| `mobile: longClickGesture`, `mobile: touchAndHold` pada elemen | `.longPress({ duration })` |
+| `.setValue(t)`, `.clearValue()` | `.fill(t)`, yang mengganti isinya, dan `.clear()` |
+| `.addValue(t)` | `.pressSequentially(t)`, yang mengetik tombol demi tombol di posisi kursor |
+| `driver.keys('Enter')`, `pressKeyCode(66)` | `.press('Enter')` pada field |
+| `.getText()`, `.getValue()`, `.getAttribute('value')` | `.textContent()`, `.inputValue()` |
+| `.isDisplayed()`, `.isEnabled()`, `.getAttribute('checked')` | `.isVisible()`, `.isEnabled()`, `.isChecked()` |
+| `.getAttribute('label')` | `.getAttribute('label')`. [`getAttribute`](/reference/screen#getattribute) mencantumkan apa yang dibaca setiap atribut |
+| `.getAttribute('resource-id')`, iOS `.getAttribute('name')` | `.getAttribute('resource-id')`. Elemen iOS tanpa identifier tidak memilikinya; baca `label`. Di device cloud iOS, `resource-id` dan `label` dapat saling mengembalikan nilai yang lain |
+| Android `.getAttribute('name')`, `.getAttribute('text')` | `.textContent()`. Pada node yang hanya punya content description, fungsi ini membaca deskripsinya |
+| `.getAttribute('class')`, iOS `.getAttribute('type')`, `.getTagName()` | `.getAttribute('class')`. Di iOS awalan `XCUIElementType` dibuang: `Button`, bukan `XCUIElementTypeButton` |
+| `.getAttribute('content-desc')` | `.getAttribute('content-desc')`, hanya Android |
+| `.getAttribute('hint')` | `.getAttribute('placeholder')` |
+| `.isExisting()` | `(await locator.count()) > 0` |
+| `.getLocation()`, `.getSize()` | `.boundingBox()` |
+| `.waitForDisplayed({ timeout })` | `await expect(locator).toBeVisible({ timeout })`, atau `locator.waitFor()` |
+| `.waitForDisplayed({ reverse: true })` | `await expect(locator).toBeHidden()` |
+| `mobile: swipeGesture`, `mobile: swipe`, `driver.swipe({ direction: 'up' })` | `locator.swipe({ direction: 'down' })` atau `screen.swipe(...)`. e2e menamai arah konten, bukan arah jari |
+| `mobile: scrollGesture`, `mobile: scroll` ke elemen, `.scrollIntoView()` | `screen.scrollUntilVisible(locator)` |
+| `UiScrollable` `scrollToEnd()`, `scrollToBeginning()` | `list.scrollTo('bottom')`, `list.scrollTo('top')` |
+| `.dragAndDrop(target)`, drag yang berakhir pada elemen | `locator.dragTo(target)` |
+| Swipe `performActions` di antara dua titik | `screen.swipe({ from: { x, y }, to: { x, y } })` |
+| Ketukan pada koordinat | `screen.tapAt({ x, y })`; di dalam elemen, `.tap({ position: { x, y } })` |
+
+</Accordion>
+<Accordion title="Aplikasi dan perangkat">
+
+| Appium | e2e |
+| --- | --- |
+| Peluncuran saat sesi dimulai | `app.open()`, peluncuran baru aplikasi target |
+| `driver.activateApp(id)` | `device.openApp(id)`; `{ relaunch: true }` memulainya ulang |
+| `driver.terminateApp(id)` pada aplikasi yang diuji | `device.closeApp()`. Ini mengakhiri sesi, jadi buka aplikasi berikutnya |
+| `terminateApp`, lalu `activateApp` | `app.restart()` |
+| `mobile: clearApp`, `driver.installApp(path)` | `app.clearState()`, `device.installApp(path)` |
+| `driver.removeApp(id)`, `driver.isAppInstalled(id)` | `device.uninstallApp(id)`, `device.isAppInstalled(id)`. Keduanya menghasilkan boolean |
+| `driver.background(seconds)` | `device.home()`, lalu `device.openApp(id)` |
+| `driver.url('myapp://x')`, `mobile: deepLink` | `device.openLink('myapp://x')` |
+| `driver.back()`, `driver.hideKeyboard()`, `pressKeyCode` untuk Home | `app.back()`, `device.dismissKeyboard()`, `device.home()` |
+| `mobile: pressButton` dengan `volumeUp` atau `volumeDown`, `pressKeyCode` untuk power atau volume | [`device.pressButton('volume-up')`](/reference/mobile#pressbutton), `'volume-down'`, `'power'`; tidak tersedia di simulator iOS |
+| `driver.lock()`, `driver.unlock()`, `mobile: lock`, `mobile: unlock` | [`device.lock()`](/reference/mobile#lock), [`device.unlock()`](/reference/mobile#unlock); Android 11 atau lebih baru, atau simulator iOS. Untuk `lock(seconds)`, tunggu di antara keduanya |
+| `driver.isKeyboardShown()` | `device.isKeyboardShown()`. Fungsi ini membaca layar saat ini: setelah tindakan yang membuka atau menutup keyboard, lakukan polling dengan `expect.poll` |
+| `driver.getPageSource()` | `screen.tree()`, atau `screen.debug()` untuk mencetaknya |
+| `driver.getWindowSize()` | [`device.viewport()`](/reference/mobile#viewport), `{ width, height }` dalam piksel CSS |
+| `driver.takeScreenshot()` | `app.screenshot('label')`, field aman disamarkan |
+| `startRecordingScreen()`, `stopRecordingScreen()` | `app.startRecording()`, `app.stopRecording()`, atau `npx e2e run --video` |
+| `mobile: setPermission`, `mobile: changePermissions` | `device.setPermission('camera', 'grant')`, satu per panggilan, sebelum `app.open()` |
+| `driver.acceptAlert()`, `driver.dismissAlert()` | `device.alert('accept')`, `device.alert('dismiss')` |
+| `driver.setGeoLocation({ latitude, longitude })` | `device.setLocation({ latitude, longitude })` |
+| `driver.setOrientation('LANDSCAPE')`, `mobile: setAppearance` | `device.setOrientation('landscape-left')`, `device.setAppearance('dark')` |
+| `driver.setClipboard(t)`, `driver.getClipboard()` | `device.setClipboard(t)`, `device.clipboard()`, teks biasa di tempat Appium memakai base64 |
+| `driver.toggleWiFi(false)`, `mobile: setConnectivity` dengan `wifi: false` | `device.setNetwork('offline')`, hanya Wi-Fi; hanya Android |
+| `driver.toggleAirplaneMode()`, `mobile: setConnectivity` dengan `airplaneMode: true` | `device.setAirplaneMode(true)`, Wi-Fi dan seluler; Android 11 atau lebih baru |
+| `mobile: enrollBiometric`, `mobile: sendBiometricMatch`, `driver.fingerPrint(1)` | `device.enrollBiometrics('faceid', true)`, `device.setBiometrics('faceid', 'match')`, atau `'fingerprint'` |
+| `mobile: clearKeychains` | `device.clearKeychain()`; hanya simulator iOS |
+| `driver.isIOS`, `driver.isAndroid` | `{ platforms: ['ios'] }` pada tes, atau fixture `platform` |
+
+</Accordion>
+<Accordion title="Assertion dan runner">
+
+| Appium | e2e |
+| --- | --- |
+| `toBeDisplayed()`, `not.toBeDisplayed()` | `toBeVisible()`, `toBeHidden()` |
+| `toExist()`, `toBeElementsArrayOfSize(n)` | `toBeAttached()`, `toHaveCount(n)` |
+| `toHaveText(t)`, `toHaveText(t, { containing: true })` | `toHaveText(t)`, `toContainText(t)` |
+| `toHaveValue`, `toBeEnabled`, `toBeDisabled`, `toBeSelected`, `toBeChecked` | Sama |
+| Perbandingan layar `@wdio/visual-service` | `await expect(screen).toHaveScreenshot('name.png')`, lihat [Perbandingan visual](/visual-testing) |
+| `remote()`, `deleteSession()` | Tidak ada yang perlu dipanggil. Runner membuka dan menutup satu sesi perangkat per worker |
+| `specs` di `wdio.conf.ts` | `tests`, bawaan `tests/**/*.e2e.ts` |
+| `specFileRetries`, Mocha `retries` | `retries` di konfigurasi, atau `{ retries }` pada tes |
+| Mocha `--grep`, tag di judul | `--grep`, atau `{ tags }` pada tes dan `--tag` |
+| Hook `before`, `beforeEach` | `beforeAll`, `beforeEach` |
+| Reporter JUnit dan spec | `--reporter list,junit`, yang menulis `.e2e/junit.xml` |
+| Laporan HTML | [`htmlReporter()`](/reference/reporters#htmlreporter) dari `@e2e-dev/html-reporter` |
+
+</Accordion>
+</AccordionGroup>
+
+## Izin dan deep link
+
+Atur izin sebelum `app.open()`, karena perubahan menghentikan aplikasi yang
+sedang berjalan di iOS. Izin yang dibutuhkan setiap tes ditaruh di
+`app.permissions`.
+
+```js title="Appium (WebdriverIO)"
+await driver.execute('mobile: setPermission', {
+  bundleId: 'com.example.app',
+  access: { location: 'yes' },
+});
+await driver.activateApp('com.example.app');
+await driver.url('myapp://orders/42');
+await expect($('~order-title')).toHaveText('Order #42');
+```
+
+```ts title="e2e"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('opens an order from a link', async ({ app, device, screen }) => {
+  await device.setPermission('location', 'grant');
+  await app.open();
+  await device.openLink('myapp://orders/42');
+  await expect(screen.getByText('Order #42')).toBeVisible();
+});
+```
+
+## Jalankan di CI
+
+Tanpa server yang perlu dijalankan, job e2e memasang build lalu menjalankan
+rangkaian tes. Setiap platform memerlukan job sendiri, lihat
+[Job mobile](/ci#mobile-jobs).
+
+<CodeGroup>
+```bash npm
+xcrun simctl install booted ios/build/MyApp.app
+npx e2e run --target ios --reporter list,junit
+```
+
+```bash pnpm
+xcrun simctl install booted ios/build/MyApp.app
+pnpm exec e2e run --target ios --reporter list,junit
+```
+
+```bash bun
+xcrun simctl install booted ios/build/MyApp.app
+bunx e2e run --target ios --reporter list,junit
+```
+</CodeGroup>
+
+## Yang belum dimiliki e2e
+
+Baris Direncanakan ada di roadmap, dan baris Belum ada tidak punya tanggal.
+Baris Tidak direncanakan sengaja ditinggalkan. Panggilan lewat
+[`unstable_raw`](/reference/mobile#unstable_raw) bukan langkah, jadi melewati
+laporan dan penyamaran secret.
+
+### Direncanakan
+
+<AccordionGroup>
+<Accordion title="Capability dan perangkat">
+
+| Appium | Gunakan hari ini |
+| --- | --- |
+| Izin Android di luar daftar, lokasi `always` di iOS | `app.permissions: 'all'` memberikan setiap izin runtime yang dideklarasikan aplikasi Android, dan lokasi `always` di simulator iOS. Atau jalankan `adb shell pm grant` sebelum eksekusi, dan di iPhone fisik ketuk tombol di prompt |
+| Pengaturan perangkat dan alert pada perangkat `browserstack()` atau `testmu()` | Ketuk prompt sebagai UI. Jalankan tes itu di perangkat lokal |
+| `bstack:options.local`, `lt:options.tunnel` | Arahkan aplikasi ke backend yang dapat dijangkau perangkat cloud |
+| `appium:appActivity`, `appWaitActivity`, `startActivity()` | `device.openLink(url)`, atau `client.apps.open` lewat [`unstable_raw`](/reference/mobile#unstable_raw) |
+| `appium:processArguments.env` | Berikan argumen peluncuran dan baca di aplikasi |
+| `appium:language`, `appium:locale` pada perangkat lokal | Di iOS, `app.launchArguments: { AppleLanguages: ['fr'], AppleLocale: 'fr_FR' }`, lihat [Jalankan aplikasi dalam bahasa lain](/mobile#run-the-app-in-another-language). Di Android, atur bahasa perangkat sebelum eksekusi |
+| `appium:disableWindowAnimation`, `reduceMotion` | Di Android, `client.settings.update` lewat [`unstable_raw`](/reference/mobile#unstable_raw) |
+
+</Accordion>
+<Accordion title="Elemen dan gestur">
+
+| Appium | Gunakan hari ini |
+| --- | --- |
+| `.isSelected()` | `toBeSelected` untuk state terpilih |
+| `pressKeyCode(code)`, `driver.keys('Backspace')` | `.press()` menerima `Enter`, `Space`, atau satu karakter. Gunakan `.clear()` dan `.fill()` |
+| `driver.getWindowRect()`, `mobile: deviceInfo` | `device.viewport()` hanya mengembalikan ukuran. Posisi jendela dan informasi perangkat lengkap tidak punya padanan |
+| `mobile: selectPickerWheelValue`, picker tanggal dan waktu, nilai slider | Geser roda dan baca `.inputValue()`, atau gunakan tujuan `agent.act` |
+| `mobile: pinchOpenGesture`, `mobile: pinch`, `mobile: dragGesture` ke koordinat, `mobile: dragFromToForDuration` | `client.interactions.pinch` atau `.drag` lewat [`unstable_raw`](/reference/mobile#unstable_raw) |
+
+</Accordion>
+<Accordion title="Aplikasi, perangkat, dan runner">
+
+| Appium | Gunakan hari ini |
+| --- | --- |
+| `driver.getLogs('logcat')`, `'syslog'`, `'crashlog'` | Jalankan `adb logcat` atau `xcrun simctl spawn <udid> log stream` dari hook |
+| `driver.queryAppState(id)` | Sebagian: `device.isAppInstalled(id)` untuk terpasang, `device.foregroundApp()` untuk aplikasi di depan. Berjalan di latar belakang tidak punya padanan |
+| `driver.openNotifications()`, `mobile: pushNotification` | `screen.swipe({ from, to })` dari tepi atas; `xcrun simctl push` dari Node |
+| `driver.pushFile()`, `pullFile()`, `pullFolder()` | `adb push`, `adb pull`, atau `xcrun simctl addmedia` dari Node; hanya perangkat lokal |
+| `driver.getAlertText()` | `screen.getByRole('alert').textContent()` di iOS, `getByText` di Android |
+| Hook `wdio.conf.ts` seperti `onPrepare` dan `afterTest` | `afterEach`, fixture, atau [reporter kustom](/reference/reporters#custom-reporters) |
+
+</Accordion>
+</AccordionGroup>
+
+### Belum ada
+
+| Appium | Gunakan hari ini |
+| --- | --- |
+| `appium:autoAcceptAlerts`, `appium:autoDismissAlerts` | Atur `app.permissions`, atau panggil `device.alert('accept')` |
+| Konteks webview: `getContexts()`, `switchContext()`, selector CSS, `execute(js)` | Query node aksesibilitas webview dengan `getByText` dan `getByRole` |
+| Mobile web: `browserName: 'Safari'` atau `'Chrome'` | Target `web()` pada [viewport ponsel](/web#viewports), hanya tata letak |
+| `appium:unlockType`, `unlockKey` | Biarkan perangkat tetap terbuka. `device.unlock()` tidak memasukkan PIN atau kode sandi |
+| `driver.getPageSource()` sebagai XML | Tidak ada ekspor XML. `screen.tree()` mengembalikan pohon sebagai teks, dan `client.capture.snapshot()` lewat [`unstable_raw`](/reference/mobile#unstable_raw) mengembalikan node-nya. Biarkan konsumen XML di Appium |
+| `performActions()` dengan beberapa jari atau waypoint | Gestur tunggal, atau `client.interactions.gesture` lewat [`unstable_raw`](/reference/mobile#unstable_raw) |
+| `mobile: shell`, `getPerformanceData()` | Jalankan `adb` atau `simctl` dari Node dengan `device.unstable_raw.deviceId`; hanya perangkat lokal |
+| `mobile: setSimulatedLocation`, `mobile: setAppearance`, `mobile: setPasteboard` di iPhone | Jalankan tes itu di simulator, lihat [Perangkat fisik](/mobile#physical-devices) |
+| Key `bstack:options` lain, seperti `gpsLocation` dan `uploadMedia` | - |
+| `appium:platformVersion` pada perangkat lokal, `appium:udid` ponsel | Sebut simulator atau emulator yang menjalankan versi itu. Taruh nama ponsel di `device` |
+| `appium:avd`, `avdArgs`, `isHeadless` | Nyalakan emulator sebelum eksekusi dan sebut serialnya |
+| Tes dalam Java, Python, Ruby, atau C# | Tes e2e berjalan di Node. Tulis ulang dalam TypeScript di folder `e2e/` di samping aplikasi |
+
+### Tidak direncanakan
+
+| Appium | Gunakan sebagai gantinya |
+| --- | --- |
+| XPath | Rangkaikan query (`screen.getByTestId('row').getByText('Delete')`) atau gunakan `filter({ has, hasText })`. XPath mengikat tes pada pohon satu platform |
+| Selector `-image`, `findImage` | `screen.tapAt({ x, y })`, atau tujuan `agent.act` |
+| `$(selector)` yang bertindak pada kecocokan pertama dari beberapa | `.first()`, lihat [Tulis ulang selector](#rewrite-selectors) |
+| Capability WebDriverAgent seperti `usePrebuiltWDA` | Tidak ada yang perlu diatur. agent-device membangun dan menandatangani runner-nya sendiri |
+| Logika `-ios predicate string` majemuk, flag `UiSelector` dan `fromParent()` | Query `getBy*` dengan `filter({ has })` atau `RegExp` |
+| File feature Gherkin | Satu tes per skenario. Satu langkah dapat berupa tujuan `agent.act` |
+| Sesi tersimpan, `test.setup` dan `{ session }` | Masuk di setiap tes atau isi data awal aplikasi. Perangkat tidak punya sesi yang bisa disimpan, lihat [Apa yang berbeda dari web](/mobile#what-differs-from-the-web) |
+| Grid atau hub perangkat, device cloud lain | Provider cloud, atau `DeviceProvider` yang Anda tulis |
+| `sauce:options` | Tulis [`DeviceProvider`](/mobile#hosted-devices) |
+| Appium Inspector | `screen.debug()`, atau [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) untuk sesi langsung coding agent |
+| `driver.updateSettings()`, `appium:settings[...]` | `snapshot`, `settle`, dan `transition` pada [`mobile()`](/reference/mobile#engine) |
+| `.getAttribute('clickable')`, `.isClickable()` | Bertindaklah pada elemen. Tindakan menunggu sampai elemen dapat ditindak |
+| Server Appium jarak jauh (`hostname`, `port`) | Jalankan e2e di mesin yang memiliki perangkatnya |
+| Allure | Berikan `.e2e/junit.xml`, atau gunakan `htmlReporter()` |
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Mobile" icon="mobile-screen" href="/mobile">
+    Konfigurasikan aplikasi, perangkat, dan perangkat cloud Anda.
+  </Card>
+  <Card title="Referensi engine mobile" icon="book" href="/reference/mobile">
+    Setiap opsi, fixture `device`, dan tool agent.
+  </Card>
+</CardGroup>

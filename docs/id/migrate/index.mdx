@@ -1,0 +1,109 @@
+---
+title: Migrasi ke e2e
+sidebarTitle: Ikhtisar
+description: "Migrasikan rangkaian tes Playwright, Cypress, Selenium, Appium, Detox, Maestro, atau TesterArmy ke e2e satu tes demi satu tes, secara manual atau dengan coding agent."
+---
+
+Panduan migrasi memetakan konfigurasi, API, dan perintah sebuah test runner ke
+e2e. Panduan itu juga mencantumkan apa yang belum dimiliki e2e: yang sudah
+direncanakan, yang belum punya tanggal, dan yang sengaja tidak disertakan e2e,
+beserta solusi sementara bila ada. Tes tanpa solusi sementara tetap berada di
+runner lama. Pertahankan rangkaian tes lama terpasang selama Anda memindahkan
+satu tes demi satu tes, agar kedua rangkaian tetap hijau.
+
+## Pilih runner Anda
+
+<CardGroup cols={2}>
+  <Card title="Playwright" icon="/images/integrations/playwright.svg" href="/migrate/playwright">
+    Web. Setiap key konfigurasi, panggilan `page`, dan flag CLI, dipetakan ke e2e.
+  </Card>
+  <Card title="Cypress" icon="/images/integrations/cypress.svg" href="/migrate/cypress">
+    Web. Rantai perintah menjadi tes async. Atribut `data-cy` Anda tetap dipakai.
+  </Card>
+  <Card title="Selenium" icon="/images/integrations/selenium.svg" href="/migrate/selenium">
+    Web. Panggilan WebDriver dan page object, ditulis ulang dalam TypeScript.
+  </Card>
+  <Card title="Appium" icon="/images/integrations/appium.png" href="/migrate/appium">
+    Mobile. Capability, selector, dan perintah `mobile:`, tanpa server.
+  </Card>
+  <Card title="Detox" icon="/images/integrations/detox.png" href="/migrate/detox">
+    Mobile. Build aplikasi dan testID Anda, tanpa kerangka kerja Detox.
+  </Card>
+  <Card title="Maestro" icon="/images/integrations/maestro.svg" href="/migrate/maestro">
+    Mobile. Flow YAML menjadi tes TypeScript.
+  </Card>
+  <Card title="TesterArmy" icon="/images/integrations/testerarmy.png" href="/migrate/testerarmy">
+    Web dan mobile. Tes tersimpan menjadi langkah agent di repositori Anda.
+  </Card>
+</CardGroup>
+
+## Pindahkan satu tes demi satu tes
+
+<Note>Pasang e2e dengan [quickstart](/quickstart) terlebih dahulu. Hanya langkah agent yang memerlukan model.</Note>
+
+Tes e2e berjalan di Node, dengan TypeScript secara bawaan. Untuk tes
+[JavaScript](/reference/config#javascript), atur `tests` agar cocok dengan
+tes tersebut. Untuk rangkaian tes Java, Python, atau native, pasang e2e di
+folder `e2e/` dengan `package.json` sendiri.
+
+Setiap panduan mengikuti langkah yang sama:
+
+1. Porting konfigurasi. URL dasar, perintah aplikasi, dan perangkat dari
+   runner lama menjadi target di `e2e.config.ts`.
+2. Tulis ulang satu tes sebagai file `.e2e.ts` di bawah `tests/`. Jaga pola
+   file kedua runner tetap terpisah, agar tidak ada yang menjalankan tes
+   milik yang lain.
+3. Jalankan tes baru dengan `npx e2e run <file>` sampai lolos.
+4. Hapus tes lama ketika Anda sudah memercayai yang baru.
+
+## Biarkan agent memigrasikan rangkaian tes
+
+Untuk memindahkan satu tes dengan coding agent, salin prompt agent di bagian
+atas panduan runner Anda. Untuk migrasi yang berlangsung lintas banyak sesi,
+pasang skill `migrate-to-e2e`, yang juga disertakan
+[plugin e2e](/coding-agents#install-the-skill):
+
+<CodeGroup>
+```bash npm
+npx skills add e2e-inc/e2e --skill migrate-to-e2e
+```
+
+```bash pnpm
+pnpm dlx skills add e2e-inc/e2e --skill migrate-to-e2e
+```
+
+```bash bun
+bunx skills add e2e-inc/e2e --skill migrate-to-e2e
+```
+</CodeGroup>
+
+Lalu minta agent menjalankan `/migrate-to-e2e`. Skill ini memindahkan
+rangkaian tes satu bagian per sesi, dan rangkaian tes lama tetap berjalan di
+samping tes baru, sehingga Anda bisa berhenti setelah sesi mana pun.
+
+- Skill membaca panduan migrasi untuk runner Anda terlebih dahulu, lalu
+  memindahkan bagian yang Anda pilih dan menjalankan setiap tes hasil porting
+  tiga kali di setiap target.
+- File `MIGRATION.md` mencatat kemajuan untuk sesi berikutnya.
+- Skill bertanya dulu, dan hanya bila Anda setuju, menanam bug sementara di
+  aplikasi, seperti total checkout yang salah, lalu memeriksa apakah kedua
+  rangkaian tes gagal karenanya.
+- Skill menghapus tes lama hanya setelah Anda mengonfirmasi.
+
+## Migrasi dari runner tanpa panduan
+
+WebdriverIO untuk web belum punya panduan. Petakan panggilan WebDriver-nya
+dengan panduan [Selenium](/migrate/selenium). Pemetaannya parsial: tidak ada
+panduan yang mencakup API WebdriverIO itu sendiri. Untuk WebdriverIO dengan
+Appium pada aplikasi mobile, lihat [Dari Appium](/migrate/appium).
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Konsep inti" icon="pen-to-square" href="/core-concepts">
+    Tujuan, assertion, dan locator sebagai pengganti selector berskrip.
+  </Card>
+  <Card title="Coding agent" icon="robot" href="/coding-agents">
+    Skill e2e, server MCP, dan cara agent menulis tes.
+  </Card>
+</CardGroup>

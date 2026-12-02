@@ -1,0 +1,478 @@
+---
+title: Dari Playwright
+description: "Migrasikan dari Playwright ke e2e dengan menjalankan keduanya berdampingan, mem-porting konfigurasi, dan memindahkan tes satu file demi satu file dengan peta setiap API Playwright."
+"og:image": "https://e2e.com/docs/images/og/migrate/playwright.png?v=e01f34cedb"
+"twitter:image": "https://e2e.com/docs/images/og/migrate/playwright.png?v=e01f34cedb"
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const migrationPrompt = `Migrasikan tes Playwright proyek ini ke e2e, satu spec demi satu spec. Dokumentasi: \`https://e2e.com/docs/migrate/playwright.md\`
+
+1. Baca panduan migrasi di atas. Panduan itu memetakan key konfigurasi, API, dan flag CLI Playwright yang berfungsi di e2e, serta mencantumkan apa yang belum dimiliki e2e.
+2. Jika proyek belum punya konfigurasi e2e (\`e2e.config.ts\`, \`.mts\`, \`.js\`, atau \`.mjs\`), jalankan \`npx e2e init --yes\` (atau padanannya di pnpm atau bun). Perintah itu menulis konfigurasi dan tes contoh, dan belum memasang apa pun.
+3. Baca skill e2e (\`npx e2e guide\` mencetaknya, \`npx e2e guide <topic>\` mencetak satu topik) dan ikuti untuk setiap langkah di bawah.
+4. Jika Anda menjalankan init, tanyakan model mana yang dipakai untuk langkah agent: langganan ChatGPT, GitHub Copilot, OpenCode Console, atau SuperGrok, API key, atau model lokal. Konfigurasikan dengan paket providernya. Jika perlu masuk, berikan saya perintah \`npx e2e login\` dan tunggu sampai saya mengonfirmasi.
+5. Porting \`playwright.config.ts\` ke konfigurasi e2e dengan tabel konfigurasi di panduan. Biarkan \`@playwright/test\` tetap terpasang dan jaga kedua pola file tetap terpisah.
+6. Pasang dependensi.
+7. Daftarkan spec Playwright dan tanyakan spec mana yang dipindahkan lebih dulu. Sarankan alur yang langkahnya sering berubah, seperti wizard atau checkout.
+8. Periksa setiap API Playwright di spec itu terhadap "Yang belum dimiliki e2e". Pakai entri "Gunakan hari ini" atau "Gunakan sebagai gantinya", atau biarkan tes itu di Playwright dan beri tahu saya alasannya. Lalu tulis ulang spec sebagai file \`.e2e.ts\` di bawah \`tests/\` (e2e menjalankan \`tests/**/*.e2e.ts\` secara bawaan). Petakan setiap panggilan \`page\` ke \`screen\`, \`app\`, atau \`browser\` dengan panduan. Jika query Playwright mencocokkan potongan teks, tambahkan \`{ exact: false }\` atau RegExp.
+9. Jaga navigasi dan assertion akhir tetap deterministik, dengan \`app.open()\` dan assertion locator. Jika serangkaian interaksi berskrip sering rusak, usulkan tujuan \`agent.act\` sebagai gantinya.
+10. Jalankan file baru dengan \`npx e2e run <file>\` dan perbaiki sampai lolos. Simpan spec Playwright sampai saya mengonfirmasi bahwa spec itu boleh dihapus.
+11. Ringkas tes mana yang dipindahkan, mana yang tetap di Playwright, dan alasannya.`;
+
+e2e dapat berjalan di samping Playwright dalam satu proyek selagi Anda
+memindahkan tes satu file demi satu file. `@e2e-dev/web` membawa
+`playwright-core` yang di-pin sendiri, sehingga versi `@playwright/test` Anda
+tetap milik Anda. e2e membaca `e2e.config.ts` dan secara bawaan menemukan
+`tests/**/*.e2e.ts`, jadi jaga kedua pola file tetap terpisah.
+
+<SetupPrompt>
+
+<Prompt description={migrationPrompt} children={migrationPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+Untuk migrasi yang berlangsung lintas beberapa sesi, [skill `migrate-to-e2e`](/migrate#let-an-agent-migrate-the-suite) mencatat apa yang sudah dipindahkan di file progres dan menjaga rangkaian tes lama tetap berjalan sampai Anda memensiunkan setiap tes.
+
+## Porting konfigurasi
+
+<Note>Pasang e2e dan konfigurasikan model dengan [quickstart](/quickstart).</Note>
+
+Key Playwright seperti `testDir`, `baseURL`, `use`, `webServer`, atau
+`projects` gagal dengan pesan yang menyebut key e2e yang harus dipakai.
+[Referensi konfigurasi](/reference/config) mencantumkan setiap key.
+
+| Playwright | e2e |
+| --- | --- |
+| `use.baseURL`, `webServer` | `app: { url, command }` pada target, lihat [Menjalankan aplikasi Anda](/web#starting-your-app) |
+| `webServer.reuseExistingServer` | `app.command: { reuseExisting: true }`; CI mengabaikannya |
+| `globalSetup`, `globalTeardown`, array `webServer` | [Service](/services) untuk dependensi, atau skrip yang membungkus eksekusi |
+| `projects` | `targets`, masing-masing satu instance engine |
+| `testDir`, `testMatch`, `testIgnore` | `tests`, glob dari root proyek; awalan `!` mengecualikan |
+| `retries`, `workers`, `timeout` | nama yang sama, dengan [nilai bawaan lain](#defaults-that-differ); `workers` adalah bilangan bulat |
+| `expect.timeout`, `use.actionTimeout`, `globalTimeout` | `assertionTimeout`, `actionTimeout`, `maxDuration`; jam `maxDuration` mulai bersama tes, bukan saat aplikasi dijalankan |
+| `expect.toPass` | [`toPass`](/reference/config#topass) tingkat atas |
+| `maxFailures`, `use.headless: false` | `--max-failures <n>` dan `--headed` di CLI |
+| `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`, dengan `htmlReporter` dari `@e2e-dev/html-reporter`; juga `dot`, `line`, `json`, `markdown`, dan `ctrf`; `output`, bawaan `.e2e` |
+| `use.viewport`, `deviceScaleFactor`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | key yang sama di `web({ ... })` |
+| `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, basicAuth, headers })`; `basicAuth` dan `headers` hanya berlaku untuk origin aplikasi, [`credentialOrigins`](/reference/web#credentialorigins) menambah yang lain |
+| `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })`, hanya chromium |
+| `use.trace`, `use.video` | `trace`, `video`: mode di konfigurasi, pada target, atau pada tes. `web({ screencast: { size } })` mengatur ukuran video |
+| `use.permissions` | `app.permissions` pada target, lihat [Memberikan izin browser](/web#granting-browser-permissions) |
+| `use.storageState` dari project `setup` | `test.setup` dengan `session.save(name)`, lalu `{ session }` pada tes, lihat [Autentikasi](/authentication) |
+| `use.storageState: { cookies }` dengan nilai tetap | `browser.setCookies(cookies)` di fixture |
+
+## Tulis ulang satu spec
+
+Mulailah dengan alur yang langkahnya sering berubah, seperti wizard atau
+checkout. Tes Playwright yang stabil boleh tetap di tempatnya.
+
+```ts title="Playwright"
+import { test, expect } from '@playwright/test';
+
+test('checkout', async ({ page }) => {
+  await page.goto('/cart');
+  await page.getByRole('button', { name: 'Checkout' }).click();
+  await page.getByLabel('Card number').fill('4242424242424242');
+  await page.getByLabel('Expiry').fill('12/30');
+  await page.getByLabel('CVC').fill('123');
+  await page.getByRole('button', { name: 'Pay' }).click();
+  await expect(page.getByRole('heading')).toHaveText('Order confirmed');
+});
+```
+
+```ts title="e2e"
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('checkout', async ({ app, agent, screen }) => {
+  await app.open('/cart');
+  await agent.act('pay with the test card 4242 4242 4242 4242, expiry 12/30, CVC 123');
+  await expect(screen.getByRole('heading')).toHaveText('Order confirmed');
+});
+```
+
+Agent melakukan langkah checkout dan menyesuaikan diri ketika formulir
+berubah. Tes juga dapat tetap sepenuhnya deterministik, dengan satu baris
+`screen.getBy*` untuk setiap baris `page.getBy*`.
+
+Selagi mem-porting spec, beri tindakan batas waktu yang pendek, agar locator
+yang tidak cocok dengan apa pun gagal dalam hitungan detik, bukan 30 detik
+bawaan. Jalankan ulang kegagalan dengan `--last-failed`: opsi itu menyimpan
+[hasil](/debugging#artifacts) eksekusi yang gagal, sedangkan eksekusi biasa
+memulai `results/` dalam keadaan kosong.
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/checkout.e2e.ts --action-timeout 5000
+npx e2e run --last-failed --action-timeout 5000
+```
+
+```bash pnpm
+pnpm exec e2e run tests/checkout.e2e.ts --action-timeout 5000
+pnpm exec e2e run --last-failed --action-timeout 5000
+```
+
+```bash bun
+bunx e2e run tests/checkout.e2e.ts --action-timeout 5000
+bunx e2e run --last-failed --action-timeout 5000
+```
+</CodeGroup>
+
+## Petakan setiap API
+
+Setiap baris berfungsi hari ini. Untuk API yang tidak ada di sini, periksa
+[Yang belum dimiliki e2e](#what-e2e-doesnt-have-yet). Panggilan pada `browser`
+hanya berjalan di browser, jadi tes yang memakainya mendeklarasikan
+`platforms: ['web']` dan target lain melewatinya.
+
+<AccordionGroup>
+<Accordion title="Locator">
+
+| Playwright | e2e |
+| --- | --- |
+| `page.getByRole`, `getByLabel`, `getByText`, `getByTestId`, `getByPlaceholder` | sama pada `screen`; string mencocokkan [seluruh teks](#what-differs-on-purpose) |
+| `getByAltText(alt)` | `getByRole('image', alt)` |
+| `filter({ hasText, hasNotText, has, hasNot })`, `first()`, `last()`, `nth(i)`, `count()`, `or()`, `all()` | sama |
+| `page.locator(selector)`, `page.frameLocator(selector)` | sama pada `browser`; CSS, `xpath=`, dan rantai `>>` berfungsi |
+| `page.click(selector)`, `page.fill(selector, value)`, `page.waitForSelector(selector)` | `browser.locator(selector).tap()`, `.fill(value)`, `.waitFor()` |
+
+</Accordion>
+<Accordion title="Tindakan">
+
+| Playwright | e2e |
+| --- | --- |
+| `click()`, `dblclick()` | `tap()`, `doubleTap()`; `click()` dan `dblclick()` adalah alias |
+| `click({ button: 'right' })`, `click({ delay })` | `secondaryTap()`, `longPress({ duration })` |
+| `click({ position })`, `click({ modifiers })`, `click({ clickCount: 3 })` | `tap({ position })`, `tap({ modifiers })`, `tap({ count: 3 })` |
+| `fill()`, `pressSequentially()`, `clear()`, `focus()`, `blur()`, `hover()`, `check()`, `uncheck()`, `dragTo()`, `setInputFiles(path)`, `selectOption({ label })` atau `{ value }` | sama, tanpa `force`, `trial`, atau `position` |
+| `setInputFiles({ name, mimeType, buffer })` | Hanya web. Berikan objek biasa yang hanya berisi `name`, `mimeType`, dan `buffer`. |
+| `press(key)` | sama untuk satu karakter atau [tombol bernama](/reference/engine#keys); `browser.keyboard.press` setelah `focus()` untuk kode tombol |
+| `innerText()`, `allInnerTexts()`, `scrollIntoViewIfNeeded()` | `textContent()`, `allTextContents()`, `scrollIntoView()` |
+| `textContent()`, `allTextContents()`, `inputValue()`, `getAttribute()`, `boundingBox()`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `isChecked()`, `waitFor({ state })` | sama |
+| `page.keyboard.press`, `type`, `down`, `up`; `page.mouse.move`, `wheel`, `down`, `up` | sama pada `browser.keyboard` dan `browser.mouse` |
+| `page.mouse.click(x, y)`, `page.mouse.dblclick(x, y)`, `page.dragAndDrop(source, target)` | `screen.tapAt({ x, y })`, `screen.doubleTapAt({ x, y })`, `source.dragTo(target)` |
+
+</Accordion>
+<Accordion title="Assertion">
+
+| Playwright | e2e |
+| --- | --- |
+| `toBeVisible()`, `toBeHidden()`, `toBeEnabled()`, `toBeDisabled()`, `toBeChecked()`, `toBeFocused()`, `toBeAttached()`, `toBeInViewport()`, `toHaveText()`, `toContainText()`, `toHaveValue()`, `toHaveAttribute()`, `toHaveCount()`, `toHaveAccessibleName()`, `toHaveRole()`, `toBeEditable()` | sama, dengan `{ visible }`, `{ enabled }`, `{ editable }`, `{ checked }`, `{ attached }`, `{ ratio }`, dan `{ ignoreCase }`; `toBeInViewport` membaca elemen berukuran nol sebagai di luar viewport dan [berbeda di perangkat](/reference/expect#tobeinviewport) |
+| `toBeEmpty()` | sama, dengan `{ timeout }` |
+| `.not` pada matcher locator atau `expect(page)` | sama pada matcher locator atau `expect(browser)`: lolos pada pembacaan pertama yang memenuhi negasinya |
+| `toHaveId(id)`, `toContainClass(name)` | `toHaveAttribute('id', id)`, `toHaveAttribute('class', RegExp)` |
+| `expect(page).toHaveURL()`, `toHaveTitle()` | `expect(browser).toHaveURL()`, `toHaveTitle()` |
+| `expect(page).toHaveScreenshot()`, `expect(locator).toHaveScreenshot()` | `expect(screen).toHaveScreenshot()` dan bentuk locator-nya, lihat [Perbandingan visual](/visual-testing) |
+| `expect(value)` dengan `toBe()`, `toEqual()`, `toMatchObject()`, `toContain()`, `toHaveLength()`, `toHaveProperty()`, `toMatch()`, serta matcher kebenaran dan angka | sama, lihat [matcher nilai](/reference/expect#value-matchers) |
+| `expect(locator, 'message')`, `expect(page, 'message').toHaveScreenshot()`, `expect(value, 'message')` | sama, `expect(screen, 'message')` untuk halaman; pesan mengawali kegagalan, lihat [matcher locator](/reference/expect#locator-matchers) |
+| `expect.any()`, `anything()`, `objectContaining()`, `arrayContaining()`, `stringMatching()`, `stringContaining()`, `expect.poll()`, `expect.soft()` | sama |
+| `expect.poll(read, { intervals })` | sama. Lihat [Polling nilai](/reference/expect#polling-a-value) |
+| `expect(response).toBeOK()` | sama, pada apa yang dikembalikan `request`, `waitForResponse`, dan `route.fetch()`. Lihat [`toBeOK`](/reference/expect#tobeok) |
+| `expect(fn).toPass(options?)` | sama. Lihat [Mencoba ulang satu blok](/reference/expect#retrying-a-block) |
+
+</Accordion>
+<Accordion title="Navigasi dan aplikasi">
+
+| Playwright | e2e |
+| --- | --- |
+| `page.goto(path)` | `app.open(path)`; `browser.goto(url, { waitUntil, timeout })` untuk opsinya |
+| `page.goBack()`, `goForward()`, `reload()`, `url()`, `title()`, `setViewportSize()` | `browser.back()`, `forward()`, `reload()`, `url()`, `title()`, `setViewport()` |
+| `page.waitForURL(url)` | `browser.waitForURL(url)` dengan glob, `RegExp`, atau URL persis |
+| `page.screenshot()` | `app.screenshot(label)`, viewport, dilampirkan ke laporan |
+| `locator.screenshot()` | `locator.screenshot(label)`, bagian kecocokan di dalam viewport, dilampirkan ke laporan |
+| `context` baru untuk setiap tes | sama untuk setiap percobaan; `app.restart()` membuatnya ulang, `app.clearState()` juga menghapus storage |
+
+</Accordion>
+<Accordion title="Jaringan dan browser">
+
+| Playwright | e2e |
+| --- | --- |
+| `page.route(pattern, handler)`, `unroute()`, `unrouteAll()` | sama pada `browser`; pola adalah `RegExp`, glob URL yang diselesaikan terhadap URL aplikasi, atau `{ method, url }` untuk satu metode HTTP |
+| `route.fulfill()`, `continue()`, `fallback()`, `abort()`, `fetch()` | sama, lihat [`route`](/reference/web#route) untuk opsi yang diterima masing-masing |
+| `page.waitForResponse(urlOrPredicate)`, `page.waitForRequest(urlOrPredicate)` | `browser.waitForResponse` dan `browser.waitForRequest` dengan glob URL, `RegExp`, `{ method, url }`, atau predikat. Hanya `body()`, `text()`, dan `json()` yang berupa metode; `response.status`, `response.request.method`, dan `request.postData` adalah properti. `timeout` adalah satu-satunya opsi |
+| `page.on('dialog')`, `page.waitForEvent('download')` | `browser.onDialog('accept')` atau handler; `browser.waitForDownload(() => trigger)` |
+| `page.waitForEvent('popup')` | `browser.waitForPopup(() => trigger)`, yang membuat tab baru aktif, lihat [Tab](/reference/web#tabs) |
+| `context.pages()`, `context.newPage()`, `page.bringToFront()` | `browser.tabs()`, `browser.newTab()`, `tab.activate()`; tidak ada event `context.on('page')` |
+| `page.evaluate(fn, arg)` | `browser.evaluate(fn, arg)`, JSON masuk dan keluar |
+| `page.webmcp.tools()`, `page.webmcp.callTool(name, input)` | sama pada `browser.webmcp`, dengan `web({ webmcp: true })` sebagai pengganti argumen peluncuran atau preferensi; hanya frame utama, lihat [WebMCP](/reference/web#webmcp) |
+| `page.addInitScript()`, `page.emulateMedia({ colorScheme, reducedMotion })` | `browser.addInitScript()` atau `web({ initScripts })`; `browser.emulateMedia()` |
+| `page.clock.install()`, `pauseAt()`, `runFor()`, `fastForward()`, `resume()`, `setFixedTime()`, `setSystemTime()` | `browser.clock`, metode dan argumen yang sama; mencakup setiap tab, seperti `context.clock` |
+| `context.addCookies()`, `cookies(urls)`, `clearCookies()` | `browser.setCookies()`, `browser.cookies(urls)`, `browser.clearCookies()` |
+| Fixture `browserName`, `browser.browserType().name()`, `browser.version()` | [`browser.name`](/reference/web#name-version), `browser.version`; `test.skip(browser.name === 'firefox', reason)` di dalam isi tes |
+| `context.setOffline(true)` | [`browser.setNetwork('offline')`](/reference/web#setnetwork), `'online'` untuk kembali |
+| Fixture `request`: `get()`, `post()`, `put()`, `patch()`, `delete()`, `head()`, `fetch()` | sama pada [`request`](/reference/request): `{ json }` untuk `data` (menolak nilai `undefined` atau `Date`), query di URL untuk `params`, `{ redirect: 'manual' }` untuk `maxRedirects: 0`, `status` dan `headers` sebagai properti. Tidak menyimpan cookie antarpanggilan: berikan token atau cookie sesi di `headers` |
+| `page.request`, yang berbagi cookie halaman | `request` dengan header `cookie` dari `browser.cookies(url)`, lihat [Request dengan sesi masuk](/api-testing#signed-in-requests) |
+
+</Accordion>
+<Accordion title="Struktur tes">
+
+| Playwright | e2e |
+| --- | --- |
+| `import { test, expect } from '@playwright/test'` | `import { test } from '@e2e-dev/web'` dan `import { expect } from 'e2e'` |
+| `{ page }` dalam tes | `{ screen, app, browser }` |
+| `test()`, `test.describe()`, `test.only`, `test.fail()`, `test.skip(title, fn)`, `test.skip(condition, reason)`, `test.fixme(title, fn)`, `test.fixme(condition, reason)` | sama, tetapi grup serial menerima `skip` pada grup itu sendiri; bentuk bersyarat berfungsi di dalam isi tes atau `beforeEach` |
+| `test.setTimeout()` | sama di dalam isi tes, `beforeEach`, atau `beforeAll` (batas waktu hook itu sendiri); `afterEach` dan `afterAll` tidak dapat memanggilnya. Di callback `describe`, berikan `{ timeout }` ke `test.describe` sebagai gantinya. Tidak ada `0` untuk tanpa batas waktu: berikan nilai yang besar |
+| `test.slow()`, `test.slow(condition, description)` | sama di dalam isi tes atau `beforeEach`: menjadikan batas waktu tes yang berlaku tiga kali lipat; di `beforeAll`, batas waktu hook itu sendiri. Sekali per percobaan, seperti di Playwright. Di tingkat describe (bentuk apa pun) hasilnya `COLLECTION_ERROR`: panggil di `beforeEach` |
+| `beforeEach`, `afterEach`, `beforeAll`, `afterAll` | sama, tanpa judul; `beforeAll` dan `afterAll` mendapat fixture worker, bukan `browser`, `app`, atau `screen` |
+| `test.describe.skip`, `test.describe.serial`, `describe.configure({ mode: 'serial', retries, timeout })` | `test.describe(title, { skip, serial, retries, timeout }, fn)` |
+| `fullyParallel` di konfigurasi atau project, `--fully-parallel` | sama, di konfigurasi atau pada target |
+| `describe.configure({ mode: 'parallel' })`, `test.describe.parallel` | `describe.configure({ parallel: true })`, atau `{ parallel: true }` pada `describe`, lihat [`parallel`](/reference/test#parallel) |
+| `describe.configure({ mode: 'default' })` | `describe.configure({ parallel: false })`, atau `{ parallel: false }` pada `describe` |
+| `test.step(title, body)` | [sama](/reference/test#test-step), tetapi tidak di sekitar `use()` milik fixture, dan `expect.soft` yang gagal di dalamnya tidak menggagalkan langkah; tidak ada opsi `box`, `location`, atau `timeout`, tidak ada argumen langkah, dan tidak ada `test.step.skip` |
+| `test.fail()` pada describe | `test.describe.fail(title, fn)`, atau `{ fail: 'reason' }` pada grup; untuk kondisi, `test.fail(condition, 'reason')` di `beforeEach` |
+| `test.describe.only()` | sama, atau `{ only: true }` pada grup; CI menolaknya dengan `ONLY_IN_CI`, seperti `test.only` |
+| `{ tag: '@smoke' }` | `{ tags: ['smoke'] }` pada tes atau grup |
+| `test.extend({ fixture })` | bentuk yang sama, disiapkan sesuai kebutuhan: tes, hook, atau fixture mendapat fixture yang disebutnya di parameter pertamanya |
+| fixture `[fn, { scope: 'worker' }]` | sama, bertipe dengan argumen tipe kedua `extend` |
+| fixture `[fn, { auto: true }]` | sama, di scope mana pun |
+| Menimpa fixture, `page: async ({ page }, use) => {}` | sama untuk `app`, `screen`, `browser`, dan fixture Anda sendiri, lihat [Memperluas fixture](/reference/test#extending-a-fixture) |
+| `page.pause()` | `screen.pause()`, dengan `--headed` untuk melihat browser |
+
+</Accordion>
+<Accordion title="CLI">
+
+| Playwright | e2e |
+| --- | --- |
+| `npx playwright test tests/login.spec.ts:12` | `npx e2e run tests/login.e2e.ts:12`; direktori, nama saja, atau glob juga dapat memilih |
+| `--project web`, `--list` | `--target web`, `npx e2e list` |
+| `--grep`, `--grep-invert`, `--headed`, `--retries`, `--workers`, `--config`, `--output`, `--reporter`, `--trace`, `--shard`, `--repeat-each`, `--max-failures`, `--last-failed`, `--pass-with-no-tests`, `-u` | sama; dari flag singkat, hanya `-u` |
+| `npx playwright install` | `npx @e2e-dev/web install`; eksekusi juga memasang browser yang belum ada |
+
+</Accordion>
+</AccordionGroup>
+
+## Porting page object
+
+Page object menerima `screen` untuk query dan tindakan, dan `browser` untuk
+keyboard, mouse, selector CSS, dan `evaluate`. Bagikan sebagai fixture:
+
+```ts title="tests/page-models/account-page.ts"
+import type { Locator, Screen } from 'e2e';
+import type { Browser } from '@e2e-dev/web';
+
+export class AccountPage {
+  readonly accountName: Locator;
+
+  constructor(
+    readonly screen: Screen,
+    readonly browser: Browser,
+  ) {
+    this.accountName = screen.getByTestId('account-name');
+  }
+
+  async filterByNote(note: string) {
+    await this.screen.getByRole('button', 'Filter').click();
+    await this.screen.getByRole('button', 'Note').click();
+    await this.browser.keyboard.type(note);
+  }
+}
+```
+
+```ts title="tests/fixtures.ts"
+import { test as base } from '@e2e-dev/web';
+import { AccountPage } from './page-models/account-page.ts';
+
+export const test = base.extend<{ accountPage: AccountPage }>({
+  accountPage: async ({ screen, browser }, use) => {
+    await use(new AccountPage(screen, browser));
+  },
+});
+```
+
+Fixture yang menyebut `browser` membuat setiap tes yang memakainya hanya
+untuk web, lihat [Jaga agar portabel](/page-object-model#keep-it-portable).
+Buang `newPage()` dan `page.close()` dari hook: setiap percobaan dimulai di
+konteks baru.
+
+## Yang belum dimiliki e2e
+
+Direncanakan ada di roadmap. Belum ada tidak punya tanggal. Tidak direncanakan
+sengaja ditinggalkan. Gunakan solusi sementara, atau biarkan tes di
+Playwright.
+
+### Direncanakan
+
+<AccordionGroup>
+<Accordion title="Locator dan tindakan">
+
+| Playwright | Gunakan hari ini |
+| --- | --- |
+| `locator.and()`, `filter({ visible })` | Satu selector `browser.locator`, atau query `screen` di dalam scope |
+| `locator.evaluate()`, `expect(locator).toHaveClass()`, `toHaveCSS()`, `dispatchEvent()` | `browser.evaluate(fn, selector)`; `expect(browser).toHaveClass(locator, cls)` |
+| `selectOption([...])`, `hover({ position })` | `browser.evaluate` untuk multi-select; `browser.mouse` dengan `boundingBox()` |
+
+</Accordion>
+<Accordion title="Assertion">
+
+| Playwright | Gunakan hari ini |
+| --- | --- |
+| `{ fullPage, clip }`, `snapshotPathTemplate`, `ignoreSnapshots` | Viewport atau satu locator di `toHaveScreenshot`; tag dan `--exclude-tag` untuk melewati tes visual |
+| `expect.configure()` | `{ timeout }` pada setiap panggilan |
+| `@axe-core/playwright` | axe-core lewat `browser.addInitScript({ path: 'node_modules/axe-core/axe.min.js' })`, lalu `axe.run()` di `browser.evaluate` |
+| `.resolves`, `.rejects`, `toThrow()`, `toStrictEqual()`, `toContainEqual()`, `toBeInstanceOf()`, `expect.closeTo()` | `await` dulu, atau tangkap error lalu lakukan assertion padanya; `toEqual`; `toContain`, yang membandingkan dengan kesamaan mendalam; `toBeCloseTo` |
+| `expect.extend()` | Fungsi helper async yang memanggil `expect` |
+
+</Accordion>
+<Accordion title="Navigasi, jaringan, dan browser">
+
+| Playwright | Gunakan hari ini |
+| --- | --- |
+| `devices['iPhone 15']`, `isMobile`, `hasTouch` | `web({ viewport, userAgent, deviceScaleFactor })`; target mobile untuk sentuhan sungguhan |
+| `waitForFunction()` | `expect.poll` pada `browser.evaluate` |
+| `page.on('request')`, `response.ok()` | Tunggu satu request dengan `browser.waitForRequest` atau `browser.waitForResponse`. Untuk mengamati setiap request, catat `route.request` di handler `browser.route` dan panggil `route.fallback()`. Untuk `response.ok()`, gunakan `expect(response).toBeOK()` atau periksa `response.status` |
+| `route.fulfill({ response })`, `route.abort(code)`, `route.fetch(options)`, `request.postDataJSON()` | Berikan `status`, `headers`, dan `body` dari `route.fetch()` ke `route.fulfill()`. Untuk `postDataJSON()`, baca `postData` pada `WebRequest`: `undefined` bila tanpa body, di tempat Playwright mengembalikan `null`; `JSON.parse` untuk JSON, `Object.fromEntries(new URLSearchParams(postData))` untuk formulir |
+| `page.addLocatorHandler()` | Tutup overlay di `beforeEach`, atau atur cookie persetujuannya dengan `browser.setCookies` |
+| `page.on('console')`, `page.on('pageerror')` | `browser.addInitScript` yang mencatat ke array `window` |
+| `setGeolocation()`, `grantPermissions()` | Stub `browser.addInitScript`; `app.permissions` pada target |
+| `ignoreHTTPSErrors`, `proxy`, `channel`, `launchOptions` | Sajikan aplikasi lewat `http`; jalankan browser sendiri dan sambungkan dengan `web({ connect })` |
+
+</Accordion>
+<Accordion title="Struktur tes, laporan, dan CLI">
+
+| Playwright | Gunakan hari ini |
+| --- | --- |
+| `testInfo.attach()` | `app.screenshot(label)` melampirkan screenshot |
+| `test.info()`, `testInfo` di hook dan fixture, `annotations` | Fixture Anda sendiri atau state modul; id issue di judul atau tag |
+| `mergeTests()` | Satu rangkaian panggilan `extend` |
+| `projects[].testMatch`, `testDir`, `testIgnore`, `grep` | `platforms` atau tag pada tes, atau satu eksekusi untuk setiap target |
+| `--ui`, `npx playwright show-report`, `--reporter html` | `--watch --headed`; `npx e2e report` (membuka `<output>/report.html` yang ditulis `htmlReporter()`) |
+| `test.describe.fixme()`, `test.fixme(title, details, body)` | `{ timeout }` atau `{ skip: 'fixme' }` pada tes atau grup, dengan `tags` apa pun dari details di sampingnya, dilaporkan dengan penyebab skip `explicit`, bukan `fixme` |
+| `test.skip(callback, description)`, `test.fixme(callback, description)` | `test.skip(condition, reason)` atau `test.fixme(condition, reason)` di dalam isi tes, atau `platforms` pada tes |
+| `failOnFlakyTests`, `use.navigationTimeout`, `--timeout`, `--quiet` | `run.summary.flaky` di `report.json`; `browser.goto(url, { timeout })`; `timeout` di konfigurasi |
+| Reporter `blob` dan `merge-reports` | [`e2e merge-reports`](/reference/cli#e2e-merge-reports) membaca direktori laporan selesai dari setiap shard |
+| Image Docker Playwright | Image untuk versi `playwright-core` yang di-pin `@e2e-dev/web`, atau `npx @e2e-dev/web install chromium --with-deps` |
+| `test.use({ ... })` dalam file atau describe | Opsi runner pada grup, opsi engine pada target, `browser.setViewport` saat runtime |
+| `projects[].dependencies`, `teardown` | `test.setup` tingkat atas untuk proses masuk; skrip yang membungkus eksekusi |
+| Reporter `github` | `github()` memposting komentar pull request |
+
+</Accordion>
+</AccordionGroup>
+
+### Belum ada
+
+| Playwright | Gunakan hari ini |
+| --- | --- |
+| `projects[].retries`, `projects[].timeout` | Opsi pada grup |
+| `--debug`, ekstensi VS Code | `--step --headed` menjalankan langkah pertama, lalu menahan setiap langkah berikutnya sampai ada tombol ditekan; `screen.debug()` mencetak pohon |
+| Fixture opsi, menimpa `page` atau `context` di `extend` | `process.env` di fixture; fixture baru dengan nama sendiri |
+| `const response = await page.goto()` | Mulai `browser.waitForResponse` sebelum navigasi |
+| Class `Reporter` Playwright, reporter pihak ketiga | [Reporter kustom](/reference/reporters#custom-reporters) dengan `onEvent` dan `onRunFinished`; `junit.xml` untuk dashboard |
+| `browser.newContext()` untuk pengguna kedua | Gerakkan pengguna kedua lewat API dengan `request` |
+| `page.exposeFunction()`, `addStyleTag()`, `innerHTML()`, `page.viewportSize()` | `browser.evaluate` |
+| `routeFromHAR()`, `routeWebSocket()`, `page.setExtraHTTPHeaders()` | `browser.route` untuk setiap endpoint atau header; `browser.addInitScript` yang men-stub `WebSocket` |
+| `emulateMedia({ media, forcedColors, contrast })` | - |
+| `npx playwright show-trace`, `trace.zip`, `context.tracing` | `trace.md` di direktori tes di bawah `.e2e/results/`. Trace adalah halaman markdown, tanpa zip dan tanpa viewer |
+
+### Tidak direncanakan
+
+| Playwright | Gunakan sebagai gantinya |
+| --- | --- |
+| `selectOption('pro')` berdasarkan value | `selectOption({ value: 'pro' })`. String biasa hanya mencocokkan label |
+| `use.storageState: 'file.json'`, `context.storageState({ path })` | `test.setup` dan `{ session }`. [Sesi hanya berlaku satu eksekusi](#what-differs-on-purpose), jadi tidak ada file |
+| `page.waitForTimeout(ms)`, `page.waitForNavigation()` | Assertion locator pada state yang ditunggu; `browser.waitForURL(url)` |
+| `--only-changed` | `--changed-since <ref>` dengan [filter tes](/filters) di `filters` |
+| `page.$()`, `$eval()`, `elementHandle()`, nilai `evaluate` non-JSON, `locator.page()` | Locator, dan `browser.evaluate` dengan JSON masuk dan keluar, yang dicatat dan disamarkan laporan. Berikan `browser` ke page object |
+| Dialog tanpa handler, ditutup secara senyap | `browser.onDialog('dismiss')`. Dialog tanpa handler menggagalkan langkah berikutnya |
+| `page.goto('data:...')`, `'file://...'` | `route.fulfill({ body, contentType: 'text/html' })` pada URL aplikasi. Hanya `http` dan `https` yang dibuka |
+| `getByRole(role, { includeHidden })` | `browser.locator('role=button[include-hidden=true]')`. Query role mengikuti pohon aksesibilitas |
+| `--grep @smoke` untuk tag, regex posisional, `file:line:column` | `--tag smoke`; glob atau nama saja; `file:line` |
+| `locator.locator(selector)` | Query `screen` di dalam scope, seperti `card.getByRole('button', { name: 'Close' })`, atau satu selector `browser.locator`, seperti `'.card >> .close'` |
+| `getByTitle()` | `browser.locator('[title="Close"]')`. Title adalah atribut DOM, jadi tidak punya query `screen` |
+| `page.waitForLoadState()` | Assertion pada apa yang ditampilkan halaman berikutnya. Navigasi menunggu `load`, dan setiap tindakan dan assertion menunggu node-nya |
+| `npx playwright codegen`, Inspector | [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) membiarkan coding agent menggerakkan aplikasi selagi menulis tes; `screen.debug()` mencetak pohon |
+| `{ force: true }`, `{ trial: true }` | `tap({ position })` melewati pemeriksaan actionability; `toBeVisible()` dan `toBeEnabled()` untuk trial |
+| `ariaSnapshot()`, `toMatchAriaSnapshot()`, `toMatchSnapshot()` | `expect(await screen.tree()).toContain(...)`; file fixture dan `toEqual` |
+| `keyboard.insertText()`, `inputValue()` pada `<label>` | `fill()`; kontrol itu sendiri, dicari dengan `getByLabel` |
+| `use.connectOptions`, mode trace `retain-on-first-failure` dan `retain-on-failure-and-retries` | `web({ connect })` lewat CDP, hanya chromium; `retain-on-failure` |
+
+## Apa yang sengaja berbeda
+
+- String mencocokkan seluruh teks, peka huruf besar-kecil. Nama `getByRole`,
+  `getByLabel`, `getByPlaceholder`, dan `getByText` di Playwright mencocokkan
+  potongan teks yang tidak peka huruf besar-kecil. Berikan `{ exact: false }`
+  atau `RegExp` untuk potongan teks. Lihat [query](/reference/screen#queries).
+
+  ```ts
+  // <button>Save changes</button>, <label>Email address <input></label>
+  screen.getByRole('button', 'Save');                  // no match
+  screen.getByRole('button', { name: 'Save', exact: false });    // matches
+  screen.getByRole('button', 'save changes');          // no match, case differs
+  screen.getByLabel('Email');                                    // no match
+  ```
+- Pembacaan teks adalah teks yang dirender. `textContent()`, `toHaveText`, dan
+  `toContainText` membaca apa yang dikembalikan `innerText`, sehingga teks
+  tersembunyi tidak diikutkan dan `text-transform` berlaku. Lihat
+  [pembacaan locator](/reference/screen#locator-reads). `toBeEmpty` justru
+  mempertahankan aturan Playwright, sehingga teks tersembunyi membuat node
+  tidak kosong.
+- `toHaveRole` memakai kosakata `getByRole`, jadi `paragraph`, `generic`, dan
+  role lain yang tidak disertakannya adalah error tipe, dan `img` dibaca
+  sebagai `image`. Fungsi ini membandingkan role yang dibaca pohon, di tempat
+  editor `contenteditable` adalah `textbox`.
+- Locator bersifat ketat. Tindakan, pembacaan, atau matcher positif pada
+  beberapa kecocokan adalah `LOCATOR_AMBIGUOUS`, sedangkan `page.click(selector)`
+  dan `isVisible()` di Playwright mengambil yang pertama. Persempit dengan
+  `filter` atau `first()`.
+- `.not.toBeChecked()` lolos pada tombol atau heading. Query kontrol
+  berdasarkan rolenya, agar assertion gagal bila jenis kontrol berubah.
+- Jika pembacaan `expect.poll` melempar error, pembacaan itu dicoba ulang.
+- Untuk `toPass`, laporan hanya menampilkan langkah di dalam setiap percobaan.
+- Sesi hanya berlaku satu eksekusi. `test.setup` menyimpan state dengan nama
+  dan `{ session }` memulihkannya. File itu dienkripsi dan dihapus saat
+  pembersihan, jadi tidak ada `.auth/user.json` yang dapat dipakai ulang.
+- Tes tidak mendapat `Page` mentah, karena tidak ada yang ada padanya yang
+  dicatat, disamarkan, atau ditutupi. `surfaceOf(engine)` untuk
+  [executor kustom](/executors#driving-the-page-yourself), bukan kode tes.
+
+## Nilai bawaan yang berbeda
+
+| Pengaturan | Playwright | e2e |
+| --- | --- | --- |
+| Batas waktu tes | 30 s | 120 s, `timeout` |
+| Batas waktu tindakan | tidak ada | 30 s, `actionTimeout` |
+| Batas waktu expect | 5 s | 5 s, `assertionTimeout` |
+| Batas waktu navigasi | tidak ada | 120 s, anggaran tes |
+| Percobaan ulang | 0 | 1 di CI, 0 secara lokal |
+| Worker | setengah dari inti CPU | 1 di CI, setengah dari inti CPU secara lokal |
+| Trace | `off` (`on-first-retry` di konfigurasi scaffold) | `retain-on-failure` |
+
+## Aplikasi Electron
+
+Rangkaian tes yang menggerakkan aplikasi Electron dengan `_electron` milik
+Playwright pindah ke [engine Electron](/electron), bukan engine web: target
+dengan `engine: electron()` dan `app: { appPath: '.' }`, serta `test` dari
+`@e2e-dev/electron`. `npx e2e init --yes --engine electron` menulis konfigurasi
+itu dan tes contoh.
+
+| Playwright | e2e |
+| --- | --- |
+| `_electron.launch({ args })` di fixture, `electronApp.firstWindow()` | `await app.open()` di `beforeEach`. Argumen yang dibaca aplikasi, dan switch Chromium, ditaruh di `app.launchArguments` milik target, sama untuk setiap tes |
+| `_electron.launch({ args, env })` dengan nilai satu tes, direktori data yang diisi sebelum peluncuran | `await electron.launch({ launchArguments, env })` dan `electron.userDataDir`, lihat [argumen per tes](/electron#launch-with-per-test-arguments). Aplikasi tidak mewarisi environment runner: sebut variabel yang dibacanya, seperti `PLAYWRIGHT_TEST`, di `electron({ env })` |
+| `electronApp.evaluate(fn, arg)` | `electron.evaluate(fn, arg)` |
+| `page.evaluate(fn, arg)` di renderer, `page.reload()`, `page.url()` | `electron.activeWindow().evaluate(fn, arg)`, `reload()`, `url()` |
+| `page.keyboard`, `page.mouse` | `electron.keyboard`, `electron.mouse` |
+| `page.waitForURL(re)` | `electron.waitForURL(re)`. String adalah URL absolut: tulis ulang glob atau jalur sebagai `RegExp` |
+| `page.waitForFunction(fn, arg)` | `await expect.poll(() => electron.activeWindow().evaluate(fn, arg)).toBeTruthy()` |
+| `expect(page).toHaveURL(url)`, `toHaveTitle(title)` | `expect(electron).toHaveURL(url)`, `toHaveTitle(title)` |
+| `expect(locator).toHaveClass(cls)` | `expect(electron).toHaveClass(locator, cls)` |
+| `expect(locator).toHaveCSS(name, value)` | `expect.poll` pada `electron.activeWindow().evaluate()` dengan `getComputedStyle` |
+| `electronApp.waitForEvent('window')` | `await electron.waitForWindow(() => screen.getByRole('button', 'Open').tap())`, yang membuat jendela baru aktif. Untuk jendela yang dibuka aplikasi sendiri, `await electron.window({ title: 'Settings' })` |
+| `page.on('dialog')` | `await electron.onDialog('accept')`, `'dismiss'`, atau handler |
+| `page.waitForEvent('close')` | `await expect.poll(() => window.isClosed()).toBe(true)` |
+| `page.getByRole`, `getByLabel`, `getByTestId`, `locator(css)` | `screen.getByRole`, `getByLabel`, `getByTestId`, dan `electron.locator(css)`, yang hanya menerima CSS: tanpa `text=`, `:has-text()`, `:visible`, atau `>>`. Gunakan `.filter({ hasText })` dan `.filter({ has })` |
+| Query untuk elemen di balik modal yang terbuka | `getByText`, `getByTestId`, atau `electron.locator(css)`: halaman di balik modal bersifat `inert`, dan `getByRole` serta `getByLabel` tidak menyertakan subpohon yang inert. Elemen itu dapat dibaca, tetapi `tap()` atau `fill()` padanya gagal |
+| `page.on('console')`, `electronApp.on('console')` | Dicatat di trace tes pada App log, baris proses utama diawali `[main]`. Tes tidak dapat membacanya |
+| `electronApp.close()` | Tidak ada: setiap tes berakhir dengan aplikasi keluar |
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Konsep inti" icon="pen-to-square" href="/core-concepts">
+    Tujuan, assertion, dan locator sebagai pengganti selector berskrip.
+  </Card>
+  <Card title="Referensi engine web" icon="masks-theater" href="/reference/web">
+    Setiap opsi dan setiap metode `browser`.
+  </Card>
+</CardGroup>

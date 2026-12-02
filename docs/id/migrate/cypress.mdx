@@ -1,0 +1,187 @@
+---
+title: Dari Cypress
+description: "Migrasikan dari Cypress ke e2e dengan mengganti rantai perintah menjadi tes TypeScript async, mempertahankan atribut data-cy Anda, dan memetakan setiap perintah Cypress."
+"og:image": "https://e2e.com/docs/images/og/migrate/cypress.png?v=e4e71f42dc"
+"twitter:image": "https://e2e.com/docs/images/og/migrate/cypress.png?v=e4e71f42dc"
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const migrationPrompt = `Migrasikan tes Cypress proyek ini ke e2e, satu spec demi satu spec. Dokumentasi: \`https://e2e.com/docs/migrate/cypress.md\`
+
+1. Baca panduan migrasi di atas. Panduan itu memetakan konfigurasi, perintah, dan assertion Cypress ke e2e, serta mencantumkan apa yang belum dimiliki e2e.
+2. Jika proyek belum punya konfigurasi e2e (\`e2e.config.ts\`, \`.mts\`, \`.js\`, atau \`.mjs\`), jalankan \`npx e2e init --yes\` (atau padanannya di pnpm atau bun). Perintah itu menulis konfigurasi dan tes contoh, dan belum memasang apa pun.
+3. Baca skill e2e (\`npx e2e guide\` mencetaknya, \`npx e2e guide <topic>\` mencetak satu topik) dan ikuti untuk setiap langkah di bawah.
+4. Jika Anda menjalankan init, tanyakan model mana yang dipakai untuk langkah agent: langganan ChatGPT, GitHub Copilot, OpenCode Console, atau SuperGrok, API key, atau model lokal. Konfigurasikan dengan paket providernya. Jika perlu masuk, berikan saya perintah \`npx e2e login\` dan tunggu sampai saya mengonfirmasi.
+5. Porting \`cypress.config.*\` ke konfigurasi e2e: \`baseUrl\` dan perintah dev server menjadi \`app\` milik target, dan jika spec memilih elemen dengan \`data-cy\`, atur \`web({ testIdAttribute: 'data-cy' })\` agar \`screen.getByTestId\` membacanya. Biarkan Cypress tetap terpasang selama kedua rangkaian tes berjalan.
+6. Pasang dependensi.
+7. Daftarkan spec end-to-end Cypress dan tanyakan spec mana yang dipindahkan lebih dulu. Sarankan yang sering rusak atau menunggu dengan \`cy.wait(ms)\`. Tes komponen tidak punya padanan di e2e; biarkan di Cypress.
+8. Tulis ulang spec itu sebagai file \`.e2e.ts\` di bawah \`tests/\` (e2e menjalankan \`tests/**/*.e2e.ts\` secara bawaan) dengan tabel di panduan, satu panggilan yang di-await per baris. Sebelum mem-porting tes, periksa "Yang belum dimiliki e2e": pakai solusi "Gunakan hari ini", atau biarkan tes di Cypress dan sebutkan alasannya. Jika \`cy.contains\` mencocokkan potongan teks, berikan \`{ exact: false }\`. Ganti setiap \`cy.wait(ms)\` dengan assertion pada state yang ditunggu tes.
+9. Jaga navigasi dan assertion akhir tetap deterministik, dengan \`app.open()\` dan assertion locator. Jika serangkaian interaksi berskrip sering rusak, usulkan tujuan \`agent.act\` sebagai gantinya.
+10. Jalankan file baru dengan \`npx e2e run <file>\` dan perbaiki sampai lolos. Simpan spec Cypress sampai saya mengonfirmasi bahwa spec itu boleh dihapus.
+11. Ringkas tes mana yang dipindahkan, mana yang tetap di Cypress, dan alasannya.`;
+
+e2e mengganti rantai perintah Cypress dengan tes TypeScript async yang berjalan
+di Node. Kedua rangkaian tes dapat tetap berada di proyek selagi Anda memindahkan
+satu spec demi satu spec.
+
+<SetupPrompt>
+
+<Prompt description={migrationPrompt} children={migrationPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+Untuk migrasi yang berlangsung lintas beberapa sesi, [skill `migrate-to-e2e`](/migrate#let-an-agent-migrate-the-suite) mencatat apa yang sudah dipindahkan di file progres dan menjaga rangkaian tes lama tetap berjalan sampai Anda memensiunkan setiap tes.
+
+## Porting konfigurasi
+
+<Note>Pasang e2e dan konfigurasikan model dengan [quickstart](/quickstart). Contoh di bawah memakai panggilan agent.</Note>
+
+| Cypress | e2e |
+| --- | --- |
+| `baseUrl`, `start-server-and-test` | `app: { url, command }` pada target, lihat [Menjalankan aplikasi Anda](/web#starting-your-app) |
+| selector `data-cy` | `web({ testIdAttribute: 'data-cy' })`, lalu `screen.getByTestId` |
+| `viewportWidth`, `viewportHeight`, `cy.visit(url, { auth, headers })` | `web({ viewport, basicAuth, headers })` |
+| `retries: { runMode: 2, openMode: 0 }` | `retries: process.env.CI ? 2 : 0`, hanya berupa angka |
+| `env`, `Cypress.env()`, `cypress.env.json` | `process.env`; nilai untuk masuk ditaruh di `credentials` dan `secrets`, lihat [Autentikasi](/authentication) |
+| `cypress run --browser firefox` | Target dengan `web({ browser: 'firefox' })`, dijalankan dengan `--target <name>` |
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+
+export default {
+  targets: [{
+    engine: web({ testIdAttribute: 'data-cy' }),
+    app: { url: 'http://localhost:3000' },
+  }],
+} satisfies E2EConfig;
+```
+
+## Tulis ulang satu spec
+
+```js title="Cypress"
+describe('todos', () => {
+  it('completes one', () => {
+    cy.visit('/todos');
+    cy.get('[data-cy=new-todo]').type('Buy milk{enter}');
+    cy.get('[data-cy=new-todo]').type('Walk the dog{enter}');
+    cy.contains('li', 'Buy milk').find('[data-cy=toggle]').click();
+    cy.get('[data-cy=todo]').should('have.length', 2);
+    cy.contains('1 item left').should('be.visible');
+  });
+});
+```
+
+```ts title="e2e"
+import { describe, test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+describe('todos', () => {
+  test('completes one', async ({ app, agent, screen }) => {
+    await app.open('/todos');
+    await agent.act('add todos "Buy milk" and "Walk the dog"');
+    await expect(screen.getByTestId('todo')).toHaveCount(2);
+    await agent.act('complete "Buy milk"');
+    await expect(screen.getByText('1 item left')).toBeVisible();
+  });
+});
+```
+
+## Petakan setiap perintah
+
+| Cypress | e2e |
+| --- | --- |
+| `cy.visit(path)`, `cy.reload()`, `cy.viewport(w, h)`, `cy.setCookie()` | `app.open(path)`, `browser.reload()`, `browser.setViewport({ width, height })`, `browser.setCookies()` |
+| `cy.get('[data-cy=x]')`, `.find('[data-cy=x]')` | `screen.getByTestId('x')`, `row.getByTestId('x')` |
+| `cy.get('css')` | `browser.locator('css')`, hanya web; utamakan role atau label |
+| `cy.contains('text')`, `cy.contains('li', 'text')` | `screen.getByText('text', { exact: false })`, `screen.getByRole('listitem').filter({ hasText: 'text' })` |
+| `.click()`, `.dblclick()`, `.clear()`, `.check()`, `.uncheck()`, `.focus()`, `.blur()`, `.first()`, `.last()`, `.scrollIntoView()` | Sama |
+| `.rightclick()`, `.eq(n)`, `.selectFile(path)` | `.secondaryTap()`, `.nth(n)`, `.setInputFiles(path)` |
+| `cy.scrollTo('bottom')`, `cy.get('.feed').scrollTo('right')` | `screen.scrollTo('bottom')`, `screen.getByTestId('feed').scrollTo('right')`. Hanya tepi: untuk posisi seperti `cy.scrollTo(0, 500)`, gunakan `browser.evaluate(() => { scrollTo(0, 500); return null; })` |
+| `.type('text')`, `.type('{enter}')`, `.clear().type('text')` | `.pressSequentially('text')` menambahkan dengan event tombol, `.press('Enter')`, `.fill('text')` |
+| `.select('Pro')` | `.selectOption('Pro')` mencocokkan label; value memerlukan `{ value: 'pro' }`, indeks memerlukan `{ index: 1 }` |
+| `.should('be.visible')`, `be.checked`, `be.disabled`, `be.focused`, `exist` | `await expect(locator).toBeVisible()`, `toBeChecked()`, `toBeDisabled()`, `toBeFocused()`, `toBeAttached()` |
+| `.should($el => ...)` | Gunakan [`expect(fn).toPass()`](/reference/expect#retrying-a-block) untuk beberapa assertion. Gunakan [`expect.poll`](/reference/expect#polling-a-value) untuk satu nilai yang berubah |
+| `have.text`, `contain`, `have.value`, `have.attr`, `have.length`, `not.exist` | `toHaveText`, `toContainText`, `toHaveValue`, `toHaveAttribute`, `toHaveCount(n)`, `toHaveCount(0)` |
+| `cy.url().should('include', p)`, `cy.title()` | `expect(browser).toHaveURL(/p/)`, `expect(browser).toHaveTitle(t)` |
+| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`browser.name`](/reference/web#name-version), `browser.name === 'firefox'`, `browser.version`. Chrome, Edge, dan Electron semuanya `chromium`. Untuk melewati, gunakan `test.skip(browser.name === 'firefox', reason)` di dalam isi tes |
+| `Cypress.platform`, `Cypress.arch` | `process.platform`, `process.arch`. Tes berjalan di Node |
+| `cy.intercept('/api/users', body)` | `browser.route('**/api/users', route => route.fulfill({ json: body }))`, glob URL yang diselesaikan terhadap URL aplikasi |
+| `cy.intercept('POST', '/api/users', body)` | `browser.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |
+| `cy.on('window:confirm')`, `cy.on('window:alert')` | `await browser.onDialog('accept')` sebelum tindakan, `'dismiss'` untuk membatalkan |
+| `cy.session` | `test.setup` dan `{ session }` |
+| `cy.request(method, url, body)` | `request.fetch(url, { method, json: body })`, atau `{ body }` untuk string. `cy.request` gagal pada status di luar 2xx dan 3xx sedangkan `request` tidak, jadi periksa `response.status`. Lihat [`request`](/reference/request) |
+| `cy.task`, `cy.exec`, `cy.fixture` | Kode Node: `fs`, klien database Anda, `import data from './fixture.json'` |
+| `Cypress.Commands.add` | Sebuah fungsi, atau fixture dari `test.extend` |
+
+## Yang belum dimiliki e2e
+
+Celah Direncanakan ada di roadmap, dan celah Belum ada tidak punya tanggal. Celah Tidak direncanakan sengaja ditinggalkan.
+
+### Direncanakan
+
+| Cypress | Gunakan hari ini |
+| --- | --- |
+| `.find('css')`, `.filter('css')`, `.not('css')` | Rangkaikan query `getBy*`, atau tulis satu selector: `browser.locator('li.active >> .title')` |
+| `.invoke()`, `.its()`, `.then($el => ...)` | `getAttribute()`, `textContent()`, `inputValue()`, atau `browser.evaluate`; bungkus dengan `expect.poll` untuk mencoba ulang |
+| `have.class`, `have.css`, `have.prop`, `be.empty` | `expect(browser).toHaveClass(locator, /regexp/)`, `expect(locator).toBeEmpty()` untuk field kosong atau node tanpa teks (`be.empty` di Cypress berarti tanpa node anak), atau `expect.poll(() => browser.evaluate(...))` |
+| `.trigger()` | `hover()`, `dragTo()`; untuk event sintetis lain gunakan `browser.evaluate` |
+| `cy.intercept({ headers })` dan pencocok header lainnya | Periksa `route.request.headers` di handler, jika tidak panggil `route.fallback()` |
+| `cy.wait('@alias')`, `.its('request.body')`, `@alias.all` | Mulai `browser.waitForResponse` atau `browser.waitForRequest` sebelum tindakan dengan pola atau predikat, lalu parse string `postData` mentah pada `response.request` atau `WebRequest` yang dikembalikan. Untuk `@alias.all`, catat setiap request di handler `browser.route` |
+| `Cypress.on('uncaught:exception')` | Error aplikasi tidak menggagalkan tes. Untuk menggagalkannya, kumpulkan `window.onerror` di `browser.addInitScript`, lalu pastikan daftarnya kosong dengan `browser.evaluate` |
+| `--browser chrome`, `edge`, `electron`, `before:browser:launch` | `web({ browser: 'chromium' })`, atau sambungkan ke Chrome Anda sendiri dengan `web({ connect: { cdpEndpoint } })` |
+| `cypress open`, snapshot time-travel | `npx e2e run --headed --watch`, atau `--step`; [halaman trace](/debugging#traces) menampilkan setiap langkah setelah eksekusi |
+| `before()` dan `after()` yang menggerakkan aplikasi | Penyiapan UI di `beforeEach`, pembersihan di `afterEach`; proses masuk di `test.setup` tingkat atas yang menyimpan sesi |
+| `cy.clock(now)`, `cy.tick(ms)` | `browser.clock.install({ time })`, lalu `browser.clock.pauseAt()` pada waktu berikutnya, yang menghentikan timer; `browser.clock.runFor(ms)` |
+| `cy.request()` dengan cookie browser | Kirim `browser.cookies(url)` di header `cookie` pada panggilan `request`, lihat [Request dengan sesi masuk](/api-testing#signed-in-requests) |
+
+### Belum ada
+
+| Cypress | Gunakan hari ini |
+| --- | --- |
+| `supportFile`, `blockHosts` | `test` bersama dari `test.extend` yang diimpor setiap file; batalkan host di sana dengan `browser.route` |
+| `cypress run --record --parallel`, Cypress Cloud | `--shard` pada setiap job CI, reporter `junit` dan `github()`, `.e2e` diunggah sebagai artifact |
+| `cy.visit()` gagal pada halaman 4xx atau 5xx | `app.open` mengabaikan status. Lakukan assertion pada konten halaman |
+| `cy.stub()`, `cy.spy()`, `cy.clearLocalStorage()` | Bungkus fungsi dengan `browser.addInitScript`; baca panggilan atau bersihkan storage dengan `browser.evaluate` |
+
+### Tidak direncanakan
+
+| Cypress | Gunakan sebagai gantinya |
+| --- | --- |
+| `cy.wait(ms)` | Assertion locator pada state yang ditunggu tes |
+| `it`, `context`, `specify`, `xit` | `test`, `describe`, `test.skip` |
+| chai `expect(x).to...`, `assert.*` | `toEqual`, `toContain`, `toMatchObject` pada `expect(value)`, atau impor `chai` sendiri |
+| `cy.window()`, `cy.document()`, `onBeforeLoad(win)` | `browser.evaluate` dan `browser.addInitScript` dengan nilai JSON. Tes berjalan di Node, bukan di halaman |
+| reporter Mocha, `reporterOptions` | `list`, `dot`, `line`, `json`, `junit`, `markdown`, `ctrf`, `htmlReporter()`, `github()`, atau [reporter](/reference/reporters) buatan Anda |
+| file `.feature` Cucumber, `file:preprocessor` | Tulis ulang fitur sebagai tes. TypeScript tidak memerlukan preprocessor |
+| Pengujian komponen | Biarkan di Cypress. e2e menguji aplikasi yang sedang berjalan |
+| `.parent()`, `.closest()`, `.siblings()`, `.next()` | Cari leluhurnya lalu persempit: `card.filter({ has: child })` |
+| `{ force: true }` | Bertindaklah pada label yang terlihat, atau `tap({ position })`, yang melewati pemeriksaan actionability |
+
+## Apa yang sengaja berbeda
+
+- Tidak ada rantai perintah. Await setiap panggilan dan simpan locator atau nilainya dalam variabel, di tempat Cypress memakai `.as()`, `.within()`, atau `.then()`.
+- [Locator](/reference/screen) bersifat ketat. Tindakan atau assertion satu node pada beberapa kecocokan gagal dengan `LOCATOR_AMBIGUOUS`. Persempit dengan `.filter()`, `.first()`, atau `.nth()`, atau lakukan perulangan pada `await locator.all()`.
+- String dalam query mencocokkan seluruh teks. `{ exact: false }` mencocokkan potongan teks dalam huruf apa pun. `cy.contains` peka huruf besar-kecil dan mengambil kecocokan pertama, jadi berikan RegExp atau tambahkan `.first()`.
+- Pencocok teks membandingkan teks yang dirender. CSS `text-transform` berlaku dan anak yang tersembunyi tidak diikutkan, lihat [pembacaan locator](/reference/screen#locator-reads).
+- Dialog tidak diterima untuk Anda. `alert` atau `confirm` tanpa handler menggagalkan langkah berikutnya, sedangkan Cypress menerimanya.
+
+## Nilai bawaan yang berbeda
+
+| Pengaturan | Cypress | e2e |
+| --- | --- | --- |
+| Viewport | 1000 kali 660 | 1280 kali 720 |
+| Batas waktu tindakan dan assertion | `defaultCommandTimeout`, 4 s | `actionTimeout` 30 s, `assertionTimeout` 5 s |
+| Percobaan ulang di CI | `0` | `1` |
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Konsep inti" icon="pen-to-square" href="/core-concepts">
+    Tujuan, assertion, dan locator sebagai pengganti selector berskrip.
+  </Card>
+  <Card title="Referensi engine web" icon="globe" href="/reference/web#the-browser-fixture">
+    Route, dialog, unduhan, iframe, dan evaluasi halaman.
+  </Card>
+</CardGroup>

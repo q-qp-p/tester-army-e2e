@@ -1,0 +1,210 @@
+---
+title: Dari TesterArmy
+description: "Migrasikan dari TesterArmy ke e2e dengan mengubah tes tersimpan menjadi tes e2e yang berjalan di repositori dan CI Anda sendiri, beserta peta setiap langkah."
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const migrationPrompt = `Migrasikan tes tersimpan TesterArmy proyek ini ke e2e, satu grup demi satu grup. Dokumentasi: \`https://e2e.com/docs/migrate/testerarmy.md\`
+
+1. Baca panduan migrasi di atas. Panduan itu memetakan pengaturan proyek, langkah, dan grup TesterArmy ke e2e, dan menandai apa yang belum dimiliki e2e.
+2. Jika Anda tidak punya tool MCP \`testerarmy\`, tambahkan server dengan \`npx add-mcp --global --name testerarmy https://tester.army/mcp\`. Jika Claude Code memakai \`CLAUDE_CONFIG_DIR\` kustom, jalankan \`claude mcp add --transport http testerarmy https://tester.army/mcp\` sebagai gantinya. Minta saya masuk dan memulai ulang sesi, lalu tunggu sampai saya mengonfirmasi.
+3. Panggil \`list_projects\` dan tanyakan proyek mana yang dimigrasikan. Baca proyek itu dengan \`get_project\`, \`list_project_environments\`, \`list_project_credentials\`, \`list_project_memories\`, \`list_project_files\`, \`list_groups\`, dan \`list_tests\`. Pakai tool baca saja. Jangan pernah membuat, mengubah, menghapus, atau menjalankan apa pun di TesterArmy.
+4. Jika proyek belum punya konfigurasi e2e (\`e2e.config.ts\`, \`.mts\`, \`.js\`, atau \`.mjs\`), jalankan \`npx e2e init --yes\` (atau padanannya di pnpm atau bun), dengan \`--engine mobile\` untuk proyek mobile. Tulis ulang \`tests/example.e2e.ts\` untuk aplikasinya atau hapus.
+5. Baca skill e2e (\`npx e2e guide\` mencetaknya, \`npx e2e guide <topic>\` mencetak satu topik) dan ikuti untuk setiap langkah di bawah.
+6. Jika Anda menjalankan init, tanyakan model mana yang dipakai untuk langkah agent: langganan ChatGPT, GitHub Copilot, OpenCode Console, atau SuperGrok, API key, atau model lokal. Konfigurasikan dengan paket providernya. Jika perlu masuk, berikan saya perintah \`npx e2e login\` dan tunggu sampai saya mengonfirmasi.
+7. Porting proyek ke konfigurasi e2e dengan tabel "Porting proyek" di panduan. TesterArmy tidak pernah mengembalikan kata sandi. Sebutkan setiap kredensial di \`credentials\`, baca kata sandinya dari variabel environment, dan minta saya mengaturnya.
+8. Daftarkan grup beserta tesnya, lalu tanyakan grup mana yang dipindahkan lebih dulu. Sarankan yang kecil, atau yang memiliki tes persiapan yang dibutuhkan tes lain.
+9. Untuk setiap tes, baca dengan \`get_test\` dan tulis file \`.e2e.ts\` di bawah \`tests/\`, satu panggilan yang di-await per langkah yang aktif, dengan tabel "Petakan setiap langkah" di panduan. Ubah tes persiapan atau tes masuk menjadi \`test.setup\` yang menyimpan sesi. Jika langkah, kredensial, atau pengaturan proyek tercantum di "Yang belum dimiliki e2e", pakai solusi di barisnya ("Gunakan hari ini" atau "Gunakan sebagai gantinya"). Jika barisnya tidak punya solusi, biarkan tes itu di TesterArmy dan beri tahu saya alasannya.
+10. Setelah \`agent.assert\` terakhir di setiap tes, tambahkan assertion locator pada state akhir yang sama bila label atau test id menamainya.
+11. Jalankan file baru dengan \`npx e2e run <file>\` dan perbaiki sampai lolos. Simpan tes TesterArmy sampai saya mengonfirmasi bahwa tes itu boleh dihapus.
+12. Ringkas tes mana yang dipindahkan, mana yang tetap di TesterArmy, dan alasannya.`;
+
+Tes tersimpan TesterArmy adalah daftar langkah berbahasa biasa yang dijalankan
+agent QA di cloud TesterArmy. Di e2e, setiap langkah menjadi satu baris dalam
+tes TypeScript yang berjalan di mesin Anda atau di CI Anda: panggilan
+`agent.act` atau `agent.assert`, atau panggilan locator bila langkah itu tidak
+memerlukan penilaian. Coding agent membaca proyek dan tes Anda lewat server MCP
+TesterArmy lalu menulis tes e2e.
+
+<SetupPrompt>
+
+<Prompt description={migrationPrompt} children={migrationPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+Untuk migrasi yang berlangsung lintas beberapa sesi, [skill `migrate-to-e2e`](/migrate#let-an-agent-migrate-the-suite) mencatat apa yang sudah dipindahkan di file progres dan menyimpan tes TesterArmy sampai Anda memensiunkan satu per satu.
+
+## Hubungkan server MCP TesterArmy
+
+Coding agent membaca tes Anda dari server yang di-host di
+`https://tester.army/mcp`. Tambahkan ke coding agent di mesin Anda:
+
+<CodeGroup>
+```bash npm
+npx add-mcp --global --name testerarmy https://tester.army/mcp
+```
+
+```bash pnpm
+pnpm dlx add-mcp --global --name testerarmy https://tester.army/mcp
+```
+
+```bash bun
+bunx add-mcp --global --name testerarmy https://tester.army/mcp
+```
+</CodeGroup>
+
+`add-mcp` menulis entri Claude Code ke `~/.claude.json`. Jika Anda mengatur
+`CLAUDE_CONFIG_DIR`, jalankan
+`claude mcp add --transport http testerarmy https://tester.army/mcp` sebagai
+gantinya. Masuk saat klien memintanya. Cara lain menambahkan server ada di
+[penyiapan MCP TesterArmy](https://tester.army/docs/cli/mcp).
+
+Migrasi hanya membaca dari TesterArmy. Migrasi tidak pernah mengubah,
+menghapus, atau menjalankan tes Anda di sana.
+
+## Porting proyek
+
+<Note>Pasang e2e dan konfigurasikan model dengan [quickstart](/quickstart). Panggilan agent memerlukan model.</Note>
+
+| TesterArmy | e2e |
+| --- | --- |
+| `url` proyek web | `app: { url }` pada target `web()` |
+| proyek mobile dan build yang diunggah | target `mobile({ platform })` dengan `app: { bundleId, appPath }`. Anda membangun aplikasinya, dan `device.installApp()` memasangnya, lihat [Mobile](/mobile) |
+| environment statis (Staging, QA) | satu target per environment, masing-masing dengan `app.url` sendiri. `--target staging` menjalankan satu target |
+| environment pratinjau PR | job CI yang mengatur `app.url` ke URL pratinjau, lihat [Pratinjau yang dilindungi](/web#protected-previews) |
+| kredensial `login` | entri `credentials`. TesterArmy tidak pernah mengembalikan kata sandi atau secret TOTP, jadi baca dari variabel environment, lihat [Autentikasi](/authentication#credentials) |
+| `totpSecret` kredensial | entri `secrets` yang nilainya fungsi penghitung kode. e2e tidak menyertakan generator TOTP, jadi tambahkan pustaka TOTP |
+| override environment pada kredensial | satu entri `credentials`, dengan `E2E_USER_<NAME>_PASSWORD` diatur per environment, lihat [Override nilai per eksekusi](/authentication#override-a-value-per-run) |
+| `agentInstructions` | `system` pada agent, lihat [Instruksi dan kosakata](/agents#instructions-and-vocabulary) |
+| memori | `context` pada agent |
+| file proyek | file di repositori, seperti `tests/fixtures/receipt.jpg` |
+| pengaturan `viewport` tes | `web({ viewport: { width, height } })`, satu target per ukuran |
+| pengujian PR | job e2e pada setiap pull request, dengan [reporter GitHub](/github) untuk komentarnya |
+| jadwal grup | workflow CI terjadwal |
+
+## Tulis ulang satu tes
+
+Setiap langkah menjadi satu panggilan yang di-await. Langkah `login` menjadi
+tes setup yang masuk satu kali dan menyimpan sesi:
+
+```json title="TesterArmy (get_test)"
+{
+  "title": "Creates a project",
+  "steps": [
+    { "type": "login", "title": "Log in as the admin" },
+    { "type": "act", "title": "Open Projects from the sidebar and click New Project" },
+    { "type": "act", "title": "Name the project Apollo and save" },
+    { "type": "assert", "title": "Apollo appears in the project list" }
+  ]
+}
+```
+
+<Tabs>
+  <Tab title="tests/projects.e2e.ts">
+
+```ts
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('creates a project', { session: 'admin' }, async ({ app, agent, screen }) => {
+  await app.open('/');
+  await agent.act('open Projects from the sidebar and click New Project');
+  await agent.act('name the project {name} and save', { params: { name: 'Apollo' } });
+  await agent.assert('Apollo appears in the project list');
+  await expect(screen.getByText('Apollo')).toBeVisible();
+});
+```
+
+  </Tab>
+  <Tab title="tests/auth.setup.e2e.ts">
+
+```ts
+import { test } from '@e2e-dev/web';
+import { credentials } from 'e2e';
+
+test.setup('log in as the admin', { sessions: ['admin'] }, async ({ app, agent, session }) => {
+  const admin = credentials.user('admin');
+
+  await app.open('/login');
+  await agent.act('log in', { params: { username: admin.username, password: admin.password } });
+  await agent.assert('the dashboard is shown');
+  await session.save('admin');
+});
+```
+
+  </Tab>
+</Tabs>
+
+TesterArmy membuka URL proyek sebelum langkah pertama. Di e2e, tidak ada yang
+terbuka sendiri, jadi setiap tes dimulai dengan `app.open()`.
+
+## Petakan setiap langkah
+
+| TesterArmy | e2e |
+| --- | --- |
+| langkah `act` | `agent.act('...')`, atau panggilan locator bila langkah itu membuka rute yang dikenal atau bertindak pada satu kontrol bernama |
+| langkah `assert` | `agent.assert('...')`, lalu assertion locator bila label atau test id menamai state akhirnya |
+| langkah `login` | `test.setup` yang masuk dan memanggil `session.save()`, serta `{ session }` pada setiap tes, lihat [Autentikasi](/authentication) |
+| langkah `files`, `@receipt.jpg` dalam langkah, di web | jalur repositori file itu dalam tujuan: `agent.act('attach tests/fixtures/receipt.jpg')`, atau `locator.setInputFiles()` |
+| langkah `screenshot` | `app.screenshot('label')` |
+| langkah `javascript` | `browser.evaluate()`. Gagal hanya bila kodenya melempar error, jadi periksa return `{ success: false }` dengan `expect` |
+| langkah dengan `disabled: true` | hilangkan |
+| tes yang dinonaktifkan | `test.skip` |
+| grup | `describe` dengan `tags`, dijalankan dengan `npx e2e run --tag <tag>` |
+| grup `runMode: sequential` | `{ serial: true }` pada grup |
+| grup `maxConcurrentRuns` | `workers` di konfigurasi. Membatasi seluruh eksekusi, bukan satu grup |
+| grup `prepTestId` | `test.setup` yang menyimpan sesi, dan `{ session }` pada grup |
+| `run_test`, `run_group` | `npx e2e run <file>`, `npx e2e run --tag <tag>` |
+
+Pertahankan agent untuk langkah yang membaca layar untuk memutuskan,
+mencakup beberapa layar, atau tidak menamai kontrol yang stabil. Sebelum
+mengganti langkah dengan locator, temukan nama persis kontrolnya, dan periksa
+state akhir yang sama.
+
+## Yang belum dimiliki e2e
+
+Direncanakan ada di roadmap. Belum ada tidak punya tanggal. Tidak direncanakan
+sengaja ditinggalkan. Gunakan solusi sementara, atau biarkan tes di TesterArmy.
+
+### Direncanakan
+
+| TesterArmy | Gunakan hari ini |
+| --- | --- |
+| kredensial `inbox`, `login` dengan `temporaryEmail` | Panggil inbox tes Anda sendiri dari [fixture](/fixtures) |
+| langkah `files` di mobile (pustaka foto) | Di simulator iOS, `xcrun simctl addmedia` sebelum `app.open()`, lalu pilih foto di pemilih sistem; Android belum diperiksa. Lihat "Foto untuk tes pemilih" di bagian [Fixture device](/mobile#the-device-fixture) |
+| `accessibilityAuditEnabled` | - |
+
+### Belum ada
+
+| TesterArmy | Gunakan hari ini |
+| --- | --- |
+| langkah `microphone` | - |
+
+### Tidak direncanakan
+
+| TesterArmy | Gunakan sebagai gantinya |
+| --- | --- |
+| `browserRegion`, `simulatorRegion` | Browser berjalan di tempat `e2e run` dijalankan, atau di [provider cloud](/integrations) |
+| `webSearchEnabled` | Taruh apa yang harus diketahui agent di `context` pada agent |
+
+## Apa yang sengaja berbeda
+
+- Tes berjalan di mesin atau CI Anda, bukan di cloud TesterArmy. Anda memilih
+  URL aplikasi dan perangkatnya.
+- Model tidak pernah melihat kata sandi. Runner mengetiknya dari handle, lihat
+  [Autentikasi](/authentication#the-password-is-a-handle).
+- Langkah `agent.act` memutar ulang tindakan yang direkam tanpa panggilan
+  model. Ketika layar tidak lagi cocok, agent mengambil alih, lihat
+  [Cache replay](/cache).
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Langkah agent" icon="wand-magic-sparkles" href="/agent-steps">
+    Apa yang dilihat model, apa yang boleh dilakukannya, dan bagaimana langkah berakhir.
+  </Card>
+  <Card title="Autentikasi" icon="key" href="/authentication">
+    Sesi, kredensial, dan secret yang tidak pernah dilihat model.
+  </Card>
+</CardGroup>
