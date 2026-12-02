@@ -17,7 +17,7 @@ import type { Connection } from '../../src/cdp/connection.ts';
 import { screenshotFile, withPixels } from '../../src/capture.ts';
 import { DevTools } from '../../src/devtools.ts';
 import { ensureFfmpeg } from '../../src/ffmpeg.ts';
-import { projectRead, readWindow } from '../../src/locate.ts';
+import { locateIn, projectRead, readWindow } from '../../src/locate.ts';
 import { resolveOptions } from '../../src/options.ts';
 import { ElectronSurface } from '../../src/surface.ts';
 import { Recorder } from '../../src/video.ts';
@@ -1046,6 +1046,122 @@ describe('a checkbox its label draws', () => {
     const wrapped = nodes.find((node) => node.testId === 'wrapped');
     expect(wrapped).toBeDefined();
     expect(wrapped?.states?.hidden).toBeUndefined();
+  });
+});
+
+describe('a modal dialog', () => {
+  it('leaves the page behind it to a text query, with no role, as inert content is', async () => {
+    // The field's wrapper is one Chromium's tree leaves out; the script's source is text only the DOM holds.
+    const page = `<body><button>Behind modal</button><dialog id="modal"><p>In modal</p><div class="field"><input aria-label="Name"><span style="display:none">Required</span></div><button>Submit</button></dialog><script>document.getElementById('modal').showModal(); // only-in-script</script></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const raw = await readWindow(new DevTools(), window);
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(raw, 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    expect(nodes.filter((node) => node.text === 'Behind modal').map((node) => node.role)).toEqual(['generic']);
+    expect(nodes.filter((node) => node.role === 'button').map((node) => node.name)).toEqual(['Submit']);
+    expect(nodes.some((node) => node.role === 'dialog')).toBe(true);
+    // The dialog's content and the elements that hold the dialog are in the tree, so none of them reads the DOM's
+    // text: not the hidden message in the dialog, nor the script.
+    expect(nodes.filter((node) => node.text?.includes('Required') === true)).toEqual([]);
+    expect(nodes.filter((node) => node.text?.includes('only-in-script') === true)).toEqual([]);
+  });
+
+  it.each([
+    ['aria-modal="false"', 'aria-modal="false"'],
+    ['role="menu"', 'role="menu"'],
+  ])('that Chromium does not call modal (%s) leaves no container to answer with the DOM text', async (_label, attributes) => {
+    // showModal() still blocks the page, but the dialog's node carries no `modal: true`, so no dialog is found to
+    // exempt the elements that hold it: blocking everything would place <body> with the script's source.
+    const page = `<body><button>Behind modal</button><dialog id="modal" ${attributes}><p>In modal</p></dialog><script>document.getElementById('modal').showModal(); // only-in-script</script></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    expect(nodes.filter((node) => node.text?.includes('only-in-script') === true)).toEqual([]);
+  });
+});
+
+describe('node boxes', () => {
+  it('are where the page draws them under a page zoom, far down the document', async () => {
+    const page = `<body style="margin:0"><div style="height:30000px"></div><button id="far" style="height:12px">Far</button></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false, width: 800, height: 600, webPreferences: { zoomFactor: 1.5 } }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const drawn = (await window.page.evaluateInPage(`() => { const far = document.getElementById('far'); far.scrollIntoView(); return far.getBoundingClientRect().y; }`, undefined)) as number;
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'tree', { testIdAttribute: 'data-testid', open: [window] }).root);
+    const far = nodes.find((node) => node.role === 'button');
+    expect(Math.abs((far?.rect?.y ?? Number.NaN) - drawn)).toBeLessThan(1);
+  });
+});
+
+describe('a link', () => {
+  it('reads as the page resolves it, against its <base href>', async () => {
+    const page = `<head><base href="https://example.com/help/"></head><body><a href="faq">FAQ</a></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const tree = JSON.stringify(projectRead(await readWindow(new DevTools(), window), 'tree', { testIdAttribute: 'data-testid', open: [window] }).root);
+    expect(tree).toContain('https://example.com/help/faq');
+  });
+});
+
+describe('a display: contents wrapper', () => {
+  it('holds the controls in it for a query scoped to it', async () => {
+    // With no id or other attribute of note, Chromium's tree leaves the wrapper out.
+    const page = `<body><span style="display:contents"><button>Inside</button></span><button>Outside</button></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const devtools = new DevTools();
+    const found = await locateIn(devtools, await readWindow(devtools, window), { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true } }, scope: { kind: 'selector', selector: 'span[style="display:contents"]' } }, { testIdAttribute: 'data-testid', open: [window] });
+    expect(found.map((node) => node.name)).toEqual(['Inside']);
+  });
+
+  it('takes the controls it holds from beside it, so each is read once', async () => {
+    const page = `<body><span style="display:contents" data-testid="wrapper"><button>Inside</button></span><button>Outside</button></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    expect(nodes.filter((node) => node.role === 'button').map((node) => node.name)).toEqual(['Inside', 'Outside']);
+    expect(nodes.find((node) => node.testId === 'wrapper')?.children?.map((child) => child.name)).toEqual(['Inside']);
+  });
+
+  it('keeps the text of hidden content in it beside the controls it holds', async () => {
+    const page = `<body><span style="display:contents" data-testid="wrapper"><button>Go</button><span aria-hidden="true">Note</span></span></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    const wrapper = nodes.find((node) => node.testId === 'wrapper');
+    expect(wrapper?.children?.some((child) => child.role === 'button')).toBe(true);
+    expect(wrapper?.text).toContain('Note');
   });
 });
 

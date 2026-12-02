@@ -22,6 +22,8 @@ export interface RawRead {
   readonly generation: number;
   readonly title: string;
   readonly url: string;
+  /** What the document resolves its relative links against: its <base href>, else its URL. */
+  readonly baseUrl: string | undefined;
 }
 
 /** What a projection reads beside the window itself. */
@@ -39,8 +41,10 @@ export async function readWindow(devtools: DevTools, window: AppWindow): Promise
   const [{ nodes }, snapshot, metrics] = await inDocument(window, generation, () =>
     Promise.all([session.send('Accessibility.getFullAXTree'), devtools.snapshot(window.page), session.send('Page.getLayoutMetrics')]),
   );
-  const css = metrics.cssLayoutViewport;
-  const device = metrics.layoutViewport;
+  // The visual viewport's sizes are exact; the layout viewport's are whole pixels, which under a page zoom such as 1.5
+  // give a scale a little off, and an error that grows down the document.
+  const css = metrics.cssVisualViewport;
+  const device = metrics.visualViewport;
   if (snapshot === undefined) throw stale('the window has no document yet');
   return {
     window,
@@ -55,6 +59,7 @@ export async function readWindow(devtools: DevTools, window: AppWindow): Promise
       height: metrics.cssVisualViewport.clientHeight,
     },
     title: snapshot.title,
+    baseUrl: snapshot.baseUrl,
     url: window.page.url(),
   };
 }
@@ -86,7 +91,8 @@ export function projectRead(raw: RawRead, mode: ProjectionMode, context: Project
     testIdAttribute: context.testIdAttribute,
     idOf: (backendNodeId) => nodeId(raw.window, raw.generation, backendNodeId),
     rootId: ROOT_ID,
-    baseUrl: raw.url,
+    // A link reads as the page resolves it: against its <base href> when it has one.
+    baseUrl: raw.baseUrl ?? raw.url,
     ...(raw.title === '' ? {} : { title: raw.title }),
   });
   const active = context.open.indexOf(raw.window);

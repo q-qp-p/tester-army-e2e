@@ -82,7 +82,7 @@ export interface ProjectionOptions {
   readonly idOf: (backendNodeId: number) => string;
   /** The root's id, stable for the surface. */
   readonly rootId: string;
-  /** The document's URL, which a relative link resolves against. */
+  /** What a relative link resolves against: the document's <base href>, else its URL. */
   readonly baseUrl?: string;
   /** The document's title, the root's name. */
   readonly title?: string;
@@ -212,17 +212,38 @@ class TreeProjector {
   placeAbsent(roots: Draft[]): void {
     const wanted = new Set(this.options.keep ?? []);
     if (this.policy.hiddenTestIds) {
-      // Content under aria-hidden or inert is out of the accessibility tree and on screen all the same: a text query
-      // finds it, as on the web, on the element that holds the text, each one under the element that hides them. It
-      // has no role, so a role query still does not.
+      // Content under aria-hidden or inert, or behind a modal dialog, is out of the accessibility tree and on screen
+      // all the same: a text query finds it, as on the web, on the element that holds the text, each one under the
+      // element that hides them. It has no role, so a role query still does not.
       const hides = (facts: DomFacts): boolean => facts.attributes['aria-hidden']?.toLowerCase() === 'true' || facts.attributes['inert'] !== undefined;
       const hiding = new Set<number>();
       for (const [backend, facts] of this.snapshot.elements()) if (hides(facts)) hiding.add(backend);
+      // A modal dialog showModal() opened holds the rest of the page inert with no attribute: Chromium's tree keeps
+      // only the document's root, ignored for the dialog, and the dialog under it, and leaves out what the dialog
+      // blocks. The dialog's own content and the elements that hold it are not blocked, so they are not placed.
+      const blocking = new Set<number>();
+      const dialogs: number[] = [];
+      for (const node of this.nodes.values()) {
+        const backend = node.backendDOMNodeId;
+        if (backend === undefined) continue;
+        if (node.ignored && node.ignoredReasons?.some((reason) => reason.name === 'activeModalDialog') === true) blocking.add(backend);
+        const index = this.snapshot.element(backend)?.index;
+        if (!node.ignored && index !== undefined && node.properties?.some((entry) => entry.name === 'modal' && entry.value.value === true) === true) dialogs.push(index);
+      }
+      // A dialog showModal() opened that Chromium does not call modal (`aria-modal="false"`, `role="menu"`) blocks the
+      // page all the same, but nothing says which elements hold it: blocking without one would place <body> with the
+      // script's source and the dialog's text, so nothing is placed for the dialog, as before.
+      if (dialogs.length === 0) blocking.clear();
+      const holdsDialog = new Set(dialogs.flatMap((index) => [...this.snapshot.ancestors(index)]));
+      const inDialog = new Set(dialogs.flatMap((index) => [...this.snapshot.subtree(index)]));
       /** Whether the element hides itself or sits under one that does; a page that hides nothing is not walked. */
       const hidden = (backend: number, index: number): boolean => {
-        if (hiding.size === 0) return false;
+        if (hiding.size === 0 && blocking.size === 0) return false;
         if (hiding.has(backend)) return true;
         for (const ancestor of this.snapshot.ancestors(index)) if (hiding.has(ancestor)) return true;
+        if (blocking.size === 0 || holdsDialog.has(backend) || inDialog.has(index)) return false;
+        if (blocking.has(backend)) return true;
+        for (const ancestor of this.snapshot.ancestors(index)) if (blocking.has(ancestor)) return true;
         return false;
       };
       for (const [backend, facts] of this.snapshot.elements()) {
@@ -238,7 +259,7 @@ class TreeProjector {
     for (const { backend, facts } of absent.toSorted((a, b) => a.facts.index - b.facts.index)) {
       const draft = this.element(backend, undefined, facts, 'generic');
       const siblings = this.parentOf(facts.index)?.children ?? roots;
-      if (!isSecure(facts) && !isTextField(facts)) this.adoptText(draft, siblings);
+      if (!isSecure(facts) && !isTextField(facts)) this.adoptContent(draft, siblings);
       const at = siblings.findIndex((sibling) => sibling.order > draft.order);
       siblings.splice(at < 0 ? siblings.length : at, 0, draft);
     }
@@ -374,21 +395,25 @@ class TreeProjector {
   }
 
   /**
-   * The text of an element the tree left out. The text runs the tree already
-   * holds for it move under it, so its text is not read twice; with none
-   * (nothing rendered), the text comes from the DOM.
+   * The content of an element the tree left out. The text runs and elements
+   * the tree already holds for it move under it, so its text is not read
+   * twice and a query scoped to it finds them. With no text run among them,
+   * the text comes from the DOM: the elements it adopted may hold only part
+   * of it, and hidden content placed under it later has its text there.
    */
-  private adoptText(draft: Draft, siblings: Draft[]): void {
+  private adoptContent(draft: Draft, siblings: Draft[]): void {
     const inside = this.snapshot.subtree(draft.order);
-    const runs = siblings.filter((sibling) => sibling.isText && inside.has(sibling.order));
-    if (runs.length === 0) {
-      const text = this.snapshot.textContent(draft.order);
-      if (text !== '') draft.text = cut(text, this.policy.textLimit);
+    // Its text runs, and the elements in it the tree kept (a button in a display: contents wrapper), so a query scoped
+    // to it finds them.
+    const adopted = siblings.filter((sibling) => inside.has(sibling.order));
+    for (const child of adopted) siblings.splice(siblings.indexOf(child), 1);
+    draft.children = adopted;
+    if (adopted.some((child) => child.isText)) {
+      this.foldText(draft);
       return;
     }
-    for (const run of runs) siblings.splice(siblings.indexOf(run), 1);
-    draft.children = runs;
-    this.foldText(draft);
+    const text = this.snapshot.textContent(draft.order);
+    if (text !== '') draft.text = cut(text, this.policy.textLimit);
   }
 
   /** The nearest DOM ancestor of the node at `index` that is an element in the tree; undefined when it sits under the root. */

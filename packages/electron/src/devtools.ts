@@ -25,6 +25,8 @@ function newObjectGroup(): string {
 export interface DocumentSnapshot {
   readonly dom: DomSnapshot;
   readonly title: string;
+  /** The URL the document resolves its relative links against: its <base href>, else its own. */
+  readonly baseUrl: string | undefined;
 }
 
 export class DevTools {
@@ -117,6 +119,6 @@ export class DevTools {
   async snapshot(page: PageTarget): Promise<DocumentSnapshot | undefined> {
     const { documents, strings } = await page.session.send('DOMSnapshot.captureSnapshot', { computedStyles: [...SNAPSHOT_STYLES] });
     const document = documents[0];
-    return document === undefined ? undefined : { dom: new DomSnapshot(document, strings), title: strings[document.title] ?? '' };
+    return document === undefined ? undefined : { dom: new DomSnapshot(document, strings), title: strings[document.title] ?? '', baseUrl: strings[document.baseURL] };
   }
 }
