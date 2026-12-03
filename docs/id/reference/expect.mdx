@@ -1,0 +1,1229 @@
+---
+title: expect
+description: "Referensi API untuk expect di e2e, dengan assertion locator yang mencoba ulang, perbandingan screenshot, matcher nilai biasa, expect.poll, dan expect.soft."
+"og:image": "https://e2e.com/docs/images/og/reference/expect.png?v=118436cc41"
+"twitter:image": "https://e2e.com/docs/images/og/reference/expect.png?v=118436cc41"
+---
+
+`expect(locator)` menunggu kondisi aplikasi, `expect(screen)` membandingkan
+layar dengan screenshot yang tersimpan, dan `expect(value)` memeriksa sebuah
+nilai seketika. `expect.poll` membaca ulang nilai sampai matcher-nya lolos,
+`expect.soft` menyimpan kegagalan sampai akhir isi tes alih-alih
+melemparkannya, dan `expect.any` serta
+[matcher asimetris](#asymmetric-matchers) lainnya menjadi pengganti nilai di
+dalam perbandingan struktural.
+
+```ts title="tests/checkout.e2e.ts"
+import { expect, test } from 'e2e';
+
+test('checkout summary', async ({ screen }) => {
+  await expect(screen.getByRole('heading', 'Checkout')).toBeVisible();
+  await expect(screen.getByTestId('line-item')).toHaveCount(2);
+  const total = await screen.getByTestId('total').textContent();
+  expect(total).toContain('$');
+});
+```
+
+## Referensi
+
+| Panggilan | Mengembalikan |
+| --- | --- |
+| [`expect(locator, message?)`](#locator-matchers) | `AsyncExpectation` |
+| [`expect(screen, message?)`](#screenshot-matchers) | `ScreenExpectation` |
+| [`expect(fixture)`](#browser-matchers) | Kumpulan matcher milik engine |
+| [`expect(value, message?)`](#value-matchers) | `ValueExpectation<T>` |
+| [`expect.poll(read, options?)`](#polling-a-value) | `PollExpectation<T>` |
+| [`expect(fn).toPass(options?)`](#retrying-a-block) | `Promise<void>` |
+| [`expect.soft(actual, message?)`](#soft-assertions) | Matcher yang sama, kegagalan disimpan |
+| [`expect.any(Class)` dan lainnya](#asymmetric-matchers) | `AsymmetricMatcher` |
+
+`expect` membedakan argumen berdasarkan apa adanya:
+
+- Fixture bawaan yang disumbangkan engine dapat menyediakan matcher, seperti
+  `expect(browser).toHaveURL()`. Engine-nya memasangnya lewat
+  [`expectable`](/reference/engine#contributed-fixtures).
+- Setiap argumen lain mendapat matcher nilai, promise termasuk. `await`
+  promise sebelum meneruskan hasilnya ke `expect`.
+
+Deklarasinya ada di bawah [Tipe](#types).
+
+### Matcher locator
+
+`expect(locator)` mengembalikan `AsyncExpectation`. Setiap matcher melakukan
+polling sampai terpenuhi atau batas waktunya lewat, dengan aturan di
+[Perilaku](#behavior): di antaranya [Ketegasan](#strictness),
+[Pencocokan teks](#text-matching), dan [Field aman](#secure-fields). Opsinya
+ada di [`AsyncExpectation`](#asyncexpectation-and-textmatcheroptions).
+
+Argumen kedua mendeskripsikan pemeriksaan, pada `expect(locator, message)` dan
+`expect.soft(locator, message)`. Argumen itu mengawali setiap kegagalan
+assertion dari matcher di bawah, `.not` termasuk, sebelum matcher dan
+locator-nya, serta error `LOCATOR_AMBIGUOUS` dari locator yang cocok dengan
+lebih dari satu node. Opsi yang tidak valid atau pembacaan yang ditolak gagal
+tanpanya. `expect(screen, message)` menerimanya dengan cara yang sama.
+
+```ts
+await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible();
+// ASSERTION_FAILED: the cart is empty: expect.toBeVisible failed
+// locator: getByTestId("cart-empty")
+```
+
+| Matcher | Deskripsi |
+| --- | --- |
+| [`toBeVisible`](#tobevisible-and-tobehidden) | Menunggu terlihat |
+| [`toBeHidden`](#tobevisible-and-tobehidden) | Menunggu state tersembunyi atau tidak ada |
+| [`toBeInViewport`](#tobeinviewport) | Menunggu kecocokan berada dalam pandangan |
+| [`toBeAttached`](#tobeattached) | Menunggu satu kecocokan ada |
+| [`toBeEnabled`](#tobeenabled-and-tobedisabled) | Menunggu state aktif |
+| [`toBeDisabled`](#tobeenabled-and-tobedisabled) | Menunggu state nonaktif |
+| [`toBeEditable`](#tobeeditable) | Menunggu kontrol aktif yang tidak read-only |
+| [`toBeChecked`](#tobechecked-tobeselected-and-tobeexpanded) | Menunggu state dicentang |
+| [`toBeSelected`](#tobechecked-tobeselected-and-tobeexpanded) | Menunggu state terpilih |
+| [`toBeExpanded`](#tobechecked-tobeselected-and-tobeexpanded) | Menunggu state terbuka |
+| [`toBeFocused`](#tobefocused) | Menunggu state fokus |
+| [`toBeEmpty`](#tobeempty) | Menunggu field kosong atau node tanpa teks |
+| [`toHaveText`](#tohavetext-and-tocontaintext) | Menunggu teks ternormalisasi yang persis |
+| [`toContainText`](#tohavetext-and-tocontaintext) | Menunggu teks ternormalisasi yang terkandung |
+| [`toHaveValue`](#tohavevalue) | Menunggu nilai sebuah kontrol |
+| [`toHaveAttribute`](#tohaveattribute) | Menunggu sebuah atribut |
+| [`toHaveCount`](#tohavecount) | Menunggu jumlah kecocokan yang persis |
+| [`toHaveAccessibleName`](#tohaveaccessiblename) | Menunggu accessible name |
+| [`toHaveRole`](#tohaverole) | Menunggu sebuah role |
+| [`toHaveScreenshot`](#screenshot-matchers) | Membandingkan dengan screenshot tersimpan |
+
+#### `toBeVisible` dan `toBeHidden`
+
+`toBeVisible` menunggu satu kecocokan itu tampil. `toBeHidden` menunggu state
+tersembunyi atau tidak ada. Pada perangkat, node yang titik tengahnya tertutup
+keyboard layar dianggap tersembunyi; [Visibilitas](/reference/mobile#visibility)
+mencantumkan pengecualiannya.
+
+```ts
+await expect(screen.getByRole('dialog')).toBeVisible();
+await expect(screen.getByRole('dialog')).not.toBeVisible({ timeout: 10_000 });
+await expect(screen.getByRole('dialog')).toBeVisible({ visible: false }); // as toBeHidden()
+```
+
+#### `toBeInViewport`
+
+Menunggu sebagian dari satu kecocokan berada di dalam viewport. Fungsi ini
+tidak pernah men-scroll, dan tidak menyatakan apa pun tentang elemen lain yang
+menutupi kecocokan. Tanpa kecocokan dihitung sebagai di luar viewport, jadi
+`.not` menerima nol kecocokan. Kotak berukuran nol, atau elemen web tanpa
+kotak seperti `display: none`, juga dihitung sebagai di luar.
+
+```ts
+await expect(screen.getByRole('toolbar', 'Selection')).toBeInViewport();
+await expect(screen.getByRole('toolbar', 'Selection')).toBeInViewport({ ratio: 0.5 });
+await expect(screen.getByRole('alert')).not.toBeInViewport();
+```
+
+`ratio` adalah angka dari `0` sampai `1` yang menetapkan porsi kotak yang harus
+berada di dalam. `0` berarti luas positif berapa pun, sama seperti
+menghilangkan `ratio`. Nilai di luar `0` sampai `1` gagal dengan
+`INVALID_ARGUMENT`. Apa yang dihitung sebagai di dalam bergantung pada engine:
+
+| Engine | Mengukur | `ratio` |
+| --- | --- | --- |
+| `@e2e-dev/web` | Viewport, leluhur yang di-scroll atau `overflow`, dan frame memotong kotak, seperti di Playwright | Didukung |
+| `@e2e-dev/mobile` | Kontainer scroll memotong batas yang dilaporkan perangkat, dan node di luar layar keluar dari pohon | `ratio > 0` gagal dengan `UNSUPPORTED_CAPABILITY` setelah node berada di layar |
+
+Fungsi ini langsung gagal dengan `UNSUPPORTED_CAPABILITY`, `.not` termasuk,
+jika engine target tidak mengimplementasikan
+[`viewportIntersection`](/reference/engine#viewport-intersection), atau jika
+engine tidak dapat melaporkan batas atau posisi layar sebuah node.
+
+#### `toBeAttached`
+
+Menunggu satu kecocokan ada, tersembunyi atau tampil, sedangkan
+`toBeVisible` memerlukan yang tampil.
+
+```ts
+await expect(screen.getByText('Loaded')).toBeAttached();
+await expect(screen.getByText('Loading')).toBeAttached({ attached: false });
+```
+
+Dinegasikan, atau dengan `attached: false`, fungsi ini menunggu tanpa
+kecocokan dan lolos begitu tidak ada yang cocok.
+
+#### `toBeEnabled` dan `toBeDisabled`
+
+`toBeEnabled` menunggu node yang aktif; `toBeDisabled` menunggu yang nonaktif.
+
+```ts
+await expect(screen.getByRole('button', 'Pay')).toBeEnabled();
+await expect(screen.getByRole('button', 'Pay')).toBeEnabled({ enabled: false }); // as toBeDisabled()
+```
+
+Node aktif kecuali ia melaporkan `disabled`. Di web, `disabled` adalah state
+yang diterapkan browser, bukan atributnya saja, seperti di Playwright:
+
+- Kontrol di dalam `<fieldset disabled>` nonaktif kecuali berada di
+  `<legend>` pertama fieldset itu.
+- `aria-disabled="true"` pada leluhur menonaktifkan widget di bawahnya sampai
+  `aria-disabled="false"` memutus rantainya.
+
+#### `toBeEditable`
+
+Menunggu kontrol aktif yang tidak read-only.
+
+```ts
+await expect(screen.getByLabel('Email')).toBeEditable();
+await expect(screen.getByLabel('Order id')).toBeEditable({ editable: false }); // read-only or disabled
+```
+
+- Di web, read-only mengikuti aturan Playwright: `input`, `textarea`, atau
+  `select` membaca atribut `readonly`-nya, dengan nilai apa pun, dan elemen
+  dengan role yang menerima `aria-readonly` (`textbox`, `combobox`,
+  `gridcell`, dan lainnya) membaca `aria-readonly="true"`, dalam huruf apa
+  pun. Editing host tanpa role seperti itu, misalnya `<div contenteditable>`
+  biasa, dan elemen apa pun di dalamnya, tidak pernah read-only.
+- Node yang nonaktif juga tidak dapat diedit, seperti dibaca
+  [`toBeEnabled`](#tobeenabled-and-tobedisabled).
+- Node lain, seperti tombol, tidak punya state read-only. Node itu menggagalkan
+  matcher, dinegasikan juga, dan pesan kegagalan menyatakannya.
+- Pada perangkat, field teks hanya punya state read-only bila platform
+  melaporkan apakah ia menerima teks, seperti Android. iOS tidak, jadi field
+  iOS menggagalkan matcher alih-alih lolos sebagai tebakan.
+- Di Mac, field teks read-only bila macOS melaporkan nilainya tidak dapat
+  diatur. Combo box dapat diedit bila menerima teks; menu pop-up, yang tidak
+  menerima teks, tidak punya state read-only.
+- Engine melaporkan state ini dari rilis `@e2e-dev/web`, `@e2e-dev/mobile`,
+  dan `@e2e-dev/desktop` yang memerlukan `e2e` 0.25.0. Dengan engine yang
+  lebih lama, setiap node gagal dengan `no read-only state`: perbarui engine
+  bersama `e2e`.
+
+#### `toBeChecked`, `toBeSelected`, dan `toBeExpanded`
+
+Masing-masing menunggu state-nya: dicentang, terpilih, atau terbuka.
+
+```ts
+await expect(screen.getByLabel('Subscribe')).toBeChecked({ checked: false });
+await expect(screen.getByRole('tab', 'Billing')).toBeSelected();
+```
+
+State `checked`, `selected`, atau `expanded` yang tidak ada dihitung sebagai
+`false`, jadi `.not.toBeChecked()` lolos pada tombol atau heading.
+
+#### `toBeFocused`
+
+Menunggu state fokus.
+
+```ts
+await expect(screen.getByLabel('Email')).toBeFocused();
+```
+
+#### `toBeEmpty`
+
+Menunggu satu kecocokan itu kosong.
+
+```ts
+await expect(screen.getByLabel('Search')).toBeEmpty();
+await expect(screen.getByTestId('cart')).not.toBeEmpty();
+```
+
+- Kosong adalah state yang dilaporkan engine. Engine web mengikuti Playwright:
+  `input` atau `textarea` kosong bila nilainya `''`, dibaca apa adanya, jadi
+  spasi bukan kosong. Elemen lain kosong bila konten teksnya, setelah
+  di-trim, adalah `''`. Teks tersembunyi dihitung, berbeda dengan
+  [`toHaveText`](#tohavetext-and-tocontaintext), sehingga `select` dengan opsi
+  tidak pernah kosong, begitu pula `<div>` yang satu-satunya teksnya
+  tersembunyi.
+- Engine mobile membaca field teks dari nilainya, jadi label atau petunjuk
+  bukan konten, dan node lain dari teks dan nilai di subpohonnya. iOS
+  melaporkan field yang digambar Flutter atau Compose Multiplatform sebagai
+  view biasa, sehingga placeholder-nya dihitung dan yang kosong tidak dianggap
+  kosong.
+- Engine desktop belum melaporkan state kosong. Di sana, dan pada rilis engine
+  sebelum matcher ini, matcher gagal dalam kedua arah, dan pesan kegagalan
+  menyatakannya.
+
+#### `toHaveText` dan `toContainText`
+
+`toHaveText` menunggu teks ternormalisasi yang persis; `toContainText`
+menunggu teks ternormalisasi yang terkandung. Keduanya menerima satu
+`TextMatch` atau sebuah daftar.
+
+```ts
+await expect(screen.getByRole('status')).toHaveText('Saved');
+await expect(screen.getByRole('alert')).not.toContainText('error', { ignoreCase: true });
+await expect(screen.getByTestId('todo')).toHaveText(['Write spec', /^Ship/, 'Release']);
+await expect(screen.getByTestId('todo')).toContainText(['spec', 'Release']);
+```
+
+Pesan kegagalan bentuk daftar mencantumkan setiap teks yang teramati.
+
+| Bentuk | Terpenuhi bila |
+| --- | --- |
+| `toHaveText([...])` | Jumlah kecocokan sama dengan panjang daftar, dan kecocokan di setiap posisi memenuhi entri di posisi itu: string persis setelah normalisasi, `RegExp` dengan test. Daftar kosong terpenuhi bila tidak ada yang cocok |
+| `toContainText([...])` | Setiap entri terkandung dalam kecocokan yang berbeda, dalam urutan daftar, seperti di Playwright. Kecocokan tambahan sebelum, di antara, atau sesudahnya tidak masalah, entri yang berulang memerlukan kecocokan tersendiri, dan daftar kosong selalu terpenuhi |
+
+<Note>
+Dinegasikan, `toContainText([...])` gagal begitu subsekuens berurutan itu ada,
+jadi `not.toContainText(['Deleted'])` gagal selama ada kecocokan yang memuat
+`Deleted`.
+</Note>
+
+#### `toHaveValue`
+
+Menunggu nilai sebuah kontrol, dibandingkan apa adanya.
+
+```ts
+await expect(screen.getByLabel('Email')).toHaveValue('ada@example.test');
+await expect(screen.getByLabel('Search')).toHaveValue('');
+```
+
+- Tanpa normalisasi: baris baru dan spasi di akhir dihitung, dan pesan
+  kegagalan mencetak nilai dengan cara itu.
+- Nilai editor `contenteditable` adalah teks yang dirender, dipertahankan
+  dengan cara yang sama. Editor kosong terbaca sebagai `''`.
+- Kontrol yang dilaporkan platform tanpa nilai, seperti field yang dikosongkan
+  di perangkat, terbaca sebagai `''`.
+- Di web, `slider`, `spinbutton`, `progressbar`, `meter`, atau `scrollbar`
+  yang bukan kontrol formulir native atau editor membaca `aria-valuetext`-nya,
+  jika tidak `aria-valuenow`-nya, dengan melewati yang kosong. Tanpa keduanya,
+  `<progress>` atau `<meter>` native dengan atribut `value` membaca `.value`
+  bawaan browser, dijepit ke rentangnya. `slider` atau `spinbutton` tanpa
+  keduanya terbaca sebagai `''`, dan widget lain tanpa keduanya, seperti
+  `<progress>` yang indeterminate, tidak punya nilai dan ditolak.
+- Pada perangkat, node membaca nilai aksesibilitas yang dilaporkan platform.
+  Android membuang nilai node yang tidak dapat diedit bila nilainya sama
+  dengan label node itu.
+- Node lain tanpa nilai, seperti heading atau tautan, tidak pernah memenuhi
+  `toHaveValue`, dinegasikan atau tidak. Pesannya berbunyi
+  `no value (not a form control)`.
+
+#### `toHaveAttribute`
+
+Menunggu atribut ada; dengan `value`, menunggunya cocok.
+
+```ts
+await expect(screen.getByRole('link', 'Help')).toHaveAttribute('target');
+await expect(screen.getByRole('link', 'Help')).toHaveAttribute('href', '/help');
+```
+
+#### `toHaveCount`
+
+Menunggu jumlah kecocokan yang persis.
+
+```ts
+await expect(screen.getByTestId('todo')).toHaveCount(3);
+```
+
+#### `toHaveAccessibleName`
+
+Menunggu accessible name.
+
+```ts
+await expect(screen.getByRole('button', { name: /close/i })).toHaveAccessibleName('Close');
+```
+
+#### `toHaveRole`
+
+Menunggu satu kecocokan itu memiliki role, dibandingkan sebagai string.
+
+```ts
+await expect(screen.getByTestId('save')).toHaveRole('button');
+await expect(screen.getByTestId('wifi')).not.toHaveRole('checkbox');
+```
+
+- `role` menerima kosakata yang diterima [`getByRole`](/reference/screen#getbyrole).
+  Alias `img` terbaca sebagai `image`. Dari JavaScript, string lain
+  dibandingkan sebagaimana ditulis, dan string kosong adalah
+  `INVALID_ARGUMENT`.
+- Fungsi ini membandingkan role yang ditampilkan
+  [`screen.tree()`](/reference/screen#screen-tree), jadi hierarki role tidak
+  dihitung: `switch` bukan `checkbox`.
+- Di web, editing host (`contenteditable`) terbaca sebagai `textbox` apa pun
+  tag-nya, meskipun `getByRole` menemukannya dengan role milik tag-nya.
+- Node yang ditampilkan pohon tanpa role, seperti `<div>` berisi teks,
+  menggagalkannya, dan pesan kegagalan berbunyi `no role`.
+
+### Matcher screenshot
+
+`expect(screen)` dan `expect(locator)` membandingkan dengan PNG yang disimpan
+di samping file tes, pada setiap engine yang mengambil piksel. Panduan
+[Perbandingan visual](/visual-testing) menunjukkan alur kerjanya.
+
+| Matcher | Deskripsi |
+| --- | --- |
+| [`expect(screen).toHaveScreenshot`](#tohavescreenshot) | Membandingkan seluruh layar |
+| [`expect(locator).toHaveScreenshot`](#tohavescreenshot) | Membandingkan satu kecocokan locator |
+
+#### `toHaveScreenshot`
+
+Menunggu layar, atau satu kecocokan locator, terlihat seperti screenshot
+tersimpannya: `name`, atau yang dinamai menurut tes.
+
+```ts
+await expect(screen).toHaveScreenshot('home.png');
+await expect(screen.getByRole('navigation')).toHaveScreenshot();
+await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('timestamp')], maxDiffPixels: 50 });
+await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
+```
+
+Kedua bentuk menerima [Opsi screenshot](#screenshot-options). `fullPage` dan
+`clip` hanya untuk `expect(screen)`: locator membandingkan kotak kecocokannya.
+
+| Properti | Nilai |
+| --- | --- |
+| Disimpan di | `<test file>-snapshots/<name>-<target>-<os>.png`; `.png` ditambahkan pada nama yang tidak memilikinya |
+| Tanpa nama | Jalur judul tes, huruf kecil, dan hitungan: `checkout-pays-by-card-1` |
+| Belum ada | Diambil dari dua screenshot berturut-turut yang sama dalam toleransi, lalu `ASSERTION_FAILED`. Ditulis di samping tes; di CI tanpa `--update-snapshots` hanya dilampirkan ke hasil, di `snapshots/<path in the project>` |
+| Ditulis lebih awal dalam eksekusi | Tanpa `--update-snapshots`, dan selalu untuk `.not`, tidak ada perbandingan yang lolos terhadap screenshot yang ditulis eksekusi yang sama (percobaan ulang, pengulangan, tes lain yang menamainya): `ASSERTION_FAILED` sampai eksekusi berikutnya. Dengan `--update-snapshots`, matcher positif membandingkan dan boleh menulisnya lagi |
+| Berbeda | Dicoba ulang sampai ada yang cocok atau batas waktu; lalu `ASSERTION_FAILED` dengan gambar `-expected`, `-actual`, dan `-diff` pada langkah |
+| `--update-snapshots`, `-u` | Screenshot tersimpan yang belum ada atau berbeda ditulis dari layar yang diam, dan matcher lolos |
+| `.not` | Lolos begitu layar berbeda; bila tidak ada yang tersimpan adalah `ASSERTION_FAILED` |
+| Toleransi | `maxDiffPixels` dan `maxDiffPixelRatio` keduanya diatur: yang lebih kecil menang |
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Sebelum layar dibaca: nama dengan pemisah jalur, opsi yang tidak diterima matcher (`animations`, `caret`, `scale` milik Playwright), `fullPage` atau `clip` pada locator, nilai di luar rentang, atau `expect` pada layar yang dicakup ke sebuah frame. Bandingkan locator di dalam frame sebagai gantinya. Setelah pembacaan pertama: `clip` yang tidak memiliki apa pun dari viewport di dalamnya |
+| `UNSUPPORTED_CAPABILITY` | `fullPage` pada engine yang tidak mendeklarasikan [`fullPageScreenshots`](/reference/engine#capabilities), sebelum layar dibaca |
+| `ASSERTION_FAILED` | Screenshot tersimpan yang belum ada, berbeda, atau berasal dari eksekusi yang sama, seperti pada tabel di atas |
+| `POLICY_DENIED` | Engine tidak dapat membuktikan setiap field aman di layar disamarkan |
+
+#### Opsi screenshot
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `threshold` | `number` | `0.2` |
+| `maxDiffPixels` | `number` | `0` |
+| `maxDiffPixelRatio` | `number` | `0` |
+| `mask` | `readonly Locator[]` | - |
+| `maskColor` | `string` | `#ff00ff` |
+| `timeout` | `number` | `config.assertionTimeout` |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
+
+- `threshold` adalah seberapa jauh warna satu piksel boleh bergeser dan tetap
+  dihitung sama, dari 0 (persis) sampai 1.
+- `maxDiffPixels` adalah berapa banyak piksel yang boleh berbeda.
+- `maxDiffPixelRatio` adalah porsi piksel yang boleh berbeda, dari 0 sampai 1.
+- `mask` mencantumkan locator yang dicat sebelum membandingkan, untuk konten
+  yang berubah dari eksekusi ke eksekusi.
+- `maskColor` adalah warna kotak `mask`, sebagai `#rrggbb`.
+- `timeout` adalah anggaran assertion dalam milidetik.
+
+Tipenya adalah [`ScreenshotOptions`](#screenexpectation-and-screenshotoptions).
+
+- `fullPage` membandingkan seluruh halaman yang dapat di-scroll. Engine web dan
+  Electron mendeklarasikannya; engine mobile dan desktop tidak. Mask berada di
+  tempat locator-nya berada pada halaman, sejauh apa pun halaman di-scroll.
+- `clip` membandingkan satu persegi panjang dalam piksel CSS, diukur dari
+  sudut kiri atas viewport, atau dari sudut kiri atas halaman bila memakai
+  `fullPage`. Bagian di luar screenshot dibuang. `clip` yang tidak memiliki apa
+  pun dari viewport di dalamnya langsung menjadi `INVALID_ARGUMENT`; yang
+  melewati ujung halaman dicoba ulang sampai batas waktu, karena halaman
+  mungkin masih bertambah panjang.
+
+### Matcher browser
+
+Disumbangkan oleh `@e2e-dev/web`; tipe `BrowserExpectation` diekspor dari paket
+itu. Setiap pemanggilan matcher adalah langkah assertion `expect.<matcher>`
+yang direkam.
+
+| Matcher | Deskripsi |
+| --- | --- |
+| [`toHaveURL`](#tohaveurl) | Menunggu URL saat ini |
+| [`toHaveTitle`](#tohavetitle) | Menunggu judul saat ini |
+| [`toHaveClass`](#tohaveclass) | Menunggu `class` sebuah target |
+
+Key opsi lain adalah `INVALID_ARGUMENT`, seperti `ignoreCase` pada
+`toHaveTitle`, yang juga tidak diterima Playwright.
+
+#### `toHaveURL`
+
+Menunggu URL saat ini cocok.
+
+```ts
+await expect(browser).toHaveURL('/dashboard');
+await expect(browser).toHaveURL(/\/orders\/\d+$/);
+```
+
+- String relatif diselesaikan terhadap base URL dan cocok secara persis
+  setelah normalisasi. Seperti di Playwright, `*` dan `{` bersifat literal di
+  sini; glob untuk [`browser.waitForURL`](/reference/web#waitforurl).
+- `RegExp` menguji URL lengkap.
+- Yang lain, seperti fungsi predikat, adalah `INVALID_ARGUMENT`.
+- Fungsi ini menerima `ignoreCase` milik Playwright, seperti matcher locator
+  ([Pencocokan teks](#text-matching)).
+
+#### `toHaveTitle`
+
+Menunggu judul saat ini cocok.
+
+```ts
+await expect(browser).toHaveTitle(/Dashboard/);
+```
+
+#### `toHaveClass`
+
+Menunggu atribut `class` target cocok: string adalah seluruh daftar class yang
+ternormalisasi, `RegExp` diujikan terhadapnya.
+
+```ts
+await expect(browser).toHaveClass(browser.locator('.card'), 'card active');
+```
+
+- Fungsi ini juga melakukan polling untuk node: target yang belum cocok dengan
+  apa pun hanyalah satu polling lagi, bukan kegagalan, sampai batas waktu
+  assertion habis.
+- Target yang ambigu tetap langsung gagal dengan `LOCATOR_AMBIGUOUS`.
+- Fungsi ini membaca atribut `class`, jadi `''` cocok dengan `class=""` dan
+  bukan elemen tanpa atribut `class` sama sekali. `toHaveClass('')` milik
+  Playwright menerima keduanya.
+
+### Matcher nilai
+
+`expect(value)` berjalan sinkron tanpa mencoba ulang. Untuk nilai yang masih
+dapat berubah, gunakan [Polling nilai](#polling-a-value).
+
+| Matcher | Deskripsi |
+| --- | --- |
+| [`toBe`](#tobe) | Membandingkan dengan `Object.is` |
+| [`toEqual`](#toequal) | Kesamaan struktural rekursif |
+| [`toMatchObject`](#tomatchobject) | Pencocokan subset rekursif |
+| [`toBeTruthy`, `toBeFalsy`](#tobetruthy-and-tobefalsy) | Nilai truthy atau falsy |
+| [`toBeNull`, `toBeUndefined`, `toBeDefined`](#tobenull-tobeundefined-and-tobedefined) | `null`, `undefined`, atau terdefinisi |
+| [`toHaveLength`](#tohavelength) | `length` sama dengan `expected` |
+| [`toHaveProperty`](#tohaveproperty) | Properti pada sebuah jalur |
+| [`toContain`](#tocontain) | Pengandungan string atau koleksi |
+| [`toMatch`](#tomatch) | Pencocokan string atau `RegExp` |
+| [`toBeGreaterThan` dan lainnya](#numeric-comparisons) | Batas numerik terpenuhi |
+| [`toBeCloseTo`](#tobecloseto) | Dalam `10 ** -digits / 2` |
+| [`toMatchSchema`](#matching-a-schema) | Validasi Standard Schema |
+| [`toBeOK`](#tobeok) | Status respons adalah 2xx |
+
+Matcher yang tidak dapat mengevaluasi nilainya gagal sebagai
+`ASSERTION_FAILED`, seperti ketidakcocokan. Contohnya `toContain` pada angka,
+atau `toHaveLength` pada nilai tanpa `length` numerik. Jadi di bawah
+`expect.poll`, nilai yang belum mencapai bentuk akhirnya hanyalah satu sampel
+gagal lagi.
+
+#### `toBe`
+
+Membandingkan dengan `Object.is`.
+
+```ts
+expect(status).toBe('paid');
+```
+
+#### `toEqual`
+
+Melakukan kesamaan struktural rekursif seperti milik Jest.
+
+```ts
+expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
+```
+
+- Primitif dibandingkan dengan `Object.is`, jadi `NaN` sama dengan `NaN` dan
+  `0` tidak sama dengan `-0`.
+- Array dan objek biasa dibandingkan dari isinya, `Date` dari waktunya,
+  `RegExp` dari source dan flag-nya, `Map` dan `Set` dari entri-nya.
+- Properti bernilai `undefined` dianggap tidak ada, dan array renggang sama
+  dengan array yang berisi `undefined`.
+- Tipe class tidak dibandingkan: instance class sama dengan objek biasa
+  dengan properti yang sama. Tidak ada `toStrictEqual`; lihat
+  [Tidak disertakan](#not-included).
+
+#### `toMatchObject`
+
+Mewajibkan setiap properti `expected` cocok secara rekursif. Matcher ini
+mengembalikan `void`. Simpan nilai aslinya bila Anda perlu membaca properti
+setelah pemeriksaan.
+
+```ts
+expect(order).toMatchObject({ customer: { name: 'Ada' }, lines: [{ sku: 'a' }, { sku: 'b' }] });
+```
+
+- Properti yang tidak disebut `expected` diabaikan.
+- Array di `expected` cocok dengan array yang panjangnya sama, elemen demi
+  elemen, masing-masing lagi sebagai subset.
+- Kedua sisi harus berupa objek; primitif di salah satu sisi ditolak.
+
+#### `toBeTruthy` dan `toBeFalsy`
+
+Mewajibkan nilai truthy atau falsy.
+
+```ts
+expect(created).toBeTruthy();
+```
+
+#### `toBeNull`, `toBeUndefined`, dan `toBeDefined`
+
+`toBeNull` mewajibkan `null` dan `toBeUndefined` mewajibkan `undefined`.
+`toBeDefined` mewajibkan nilai apa pun selain `undefined`; `null` lolos.
+
+```ts
+expect(row).toBeDefined();
+```
+
+#### `toHaveLength`
+
+Mewajibkan properti `length` yang sama dengan `expected`: string, array, atau
+apa pun yang mirip array.
+
+```ts
+expect(items).toHaveLength(3);
+```
+
+#### `toHaveProperty`
+
+Mewajibkan properti pada `path` ada; dengan `expected`, nilainya sama menurut
+aturan `toEqual`.
+
+```ts
+expect(order).toHaveProperty('customer.email', 'ada@example.test');
+expect(order).toHaveProperty(['lines', 0, 'sku'], 'a');
+```
+
+- `path` berupa notasi titik (`'user.address.city'`) atau array key
+  (`['user', 'address', 'city']`). Gunakan bentuk array bila sebuah key
+  memuat titik, atau untuk mengindeks array dengan angka.
+- Properti turunan dihitung, dan properti yang bernilai `undefined` dianggap
+  ada.
+- String, angka, atau boolean pada jalur dibaca lewat objek pembungkusnya,
+  seperti di Jest, jadi `toHaveProperty('label.length', 3)` dan
+  `toHaveProperty(['label', 0], 'a')` menjangkau ke dalam string.
+- `null` dan `undefined` tidak punya properti.
+
+#### `toContain`
+
+Mewajibkan pengandungan string atau koleksi.
+
+```ts
+expect(total).toContain('$');
+expect(rows).toContain(expect.objectContaining({ status: 'paid' }));
+```
+
+- Pada string, `expected` harus berupa string, dan ini adalah pemeriksaan
+  substring. Matcher asimetris ditolak di sana:
+  `expect('abc').toContain(expect.stringContaining('a'))` gagal.
+- Pada koleksi, sebuah elemen harus sama dengan `expected`. Bentuk ini
+  menerima [matcher asimetris](#asymmetric-matchers).
+
+#### `toMatch`
+
+Mewajibkan kecocokan string atau `RegExp`.
+
+```ts
+expect(id).toMatch(/^usr_/);
+```
+
+Pola yang bukan string maupun `RegExp` adalah `INVALID_ARGUMENT`.
+
+#### Perbandingan numerik
+
+`toBeGreaterThan` dan `toBeLessThan` mewajibkan batas numerik;
+`toBeGreaterThanOrEqual` dan `toBeLessThanOrEqual` mewajibkannya inklusif.
+
+```ts
+expect(count).toBeGreaterThan(1);
+expect(count).toBeLessThanOrEqual(10);
+```
+
+#### `toBeCloseTo`
+
+Mewajibkan angka dalam jarak `10 ** -digits / 2` dari `expected`.
+
+```ts
+expect(totals.lineTotal).toBeCloseTo(60); // digits default: 2
+```
+
+`toBeCloseTo(60)` menerima 59.996 dan menolak 59.99. Nilai tak hingga hanya
+lolos bila merupakan tak hingga yang sama.
+
+#### Mencocokkan skema
+
+`toMatchSchema` memvalidasi nilai terhadap
+[Standard Schema](https://standardschema.dev): skema Zod, Valibot, atau
+ArkType, atau pustaka apa pun yang mengimplementasikan spesifikasinya.
+Fungsi ini mengembalikan output skema, bertipe, sehingga sisa tes membaca
+properti tanpa casting.
+
+```ts
+import { z } from 'zod';
+
+const User = z.object({ id: z.number(), name: z.string(), email: z.email() });
+
+const users = expect(await response.json()).toMatchSchema(z.array(User));
+expect(users.map((user) => user.name)).toContain('Ada');
+```
+
+- Kegagalan mencantumkan setiap isu berdasarkan jalurnya
+  (`1.email: Invalid email address`).
+- Outputnya milik skema, jadi nilai bawaan dan transformasi berlaku.
+- Skema yang memvalidasi secara asinkron (refinement async) adalah
+  `INVALID_ARGUMENT`.
+- Dinegasikan, fungsi ini lolos bila nilai tidak cocok dan tidak
+  mengembalikan apa pun.
+
+#### `toBeOK`
+
+Mewajibkan [`WebResponse`](/reference/request#webresponse) yang statusnya 2xx,
+dari 200 sampai 299. Fungsi ini menerima apa yang dikembalikan `request`,
+`browser.waitForResponse`, dan `route.fetch()`.
+
+```ts
+const created = await request.post('/api/orders', { json: { sku: 'A1' } });
+expect(created).toBeOK();
+// ASSERTION_FAILED: expected a 2xx status, got 404 from https://shop.test/api/orders
+```
+
+- Kegagalan menyebut status serta origin dan jalur `response.url`, tanpa
+  kredensial, query, atau fragment-nya. URL yang bukan `http` atau `https`
+  absolut tidak disertakan. Body tidak pernah dibaca.
+- Angka status dan tipe lain yang bukan `WebResponse` gagal dikompilasi,
+  begitu pula `WebResponse | undefined` di bawah `strictNullChecks`. Nilai
+  bertipe `any` lolos kompilasi. Pada helper generik, beri tipe parameter
+  sebagai `WebResponse`: `R extends WebResponse` tidak dapat dikompilasi.
+- Saat runtime, objek dengan `status` numerik dan `url` string diperiksa
+  sebagai respons. Nilai yang salah satu field-nya hilang atau bertipe lain
+  gagal sebagai `ASSERTION_FAILED`, dinegasikan juga.
+- Untuk menunggu status 2xx, lakukan polling pada panggilannya:
+  `await expect.poll(() => request.get('/api/jobs/7')).toBeOK()`.
+
+#### Pesan kegagalan
+
+Berikan argumen kedua untuk mendeskripsikan pemeriksaan di pesan kegagalannya:
+
+```ts
+expect(created, 'the company exists through the API').toBeTruthy();
+// ASSERTION_FAILED: the company exists through the API: expected undefined to be truthy
+```
+
+Ekspektasi [locator](#locator-matchers) atau `screen` menerima pesan dengan
+cara yang sama. Ekspektasi `browser` tidak menerimanya; kegagalannya menyebut
+matcher.
+
+#### Tidak disertakan
+
+Matcher unit-runner (`toThrow`, `toBeInstanceOf`, `toBeNaN`,
+`toStrictEqual`, `resolves`, `rejects`, `expect.extend`) bukan bagian dari
+`expect`. Pemeriksaan tingkat kode ada di unit runner.
+
+### Matcher asimetris
+
+Matcher asimetris menggantikan sebuah nilai di dalam `toEqual`,
+`toMatchObject`, bentuk koleksi `toContain`, dan nilai `toHaveProperty`.
+Matcher ini adalah matcher Jest, dengan aturan Jest.
+
+| Matcher | Mencocokkan |
+| --- | --- |
+| `expect.any(Class)` | Instance dari class itu. Untuk `String`, `Number`, `Boolean`, `BigInt`, `Symbol`, dan `Function`, primitifnya juga; untuk `Object`, apa pun yang disebut `typeof` sebagai objek, `null` termasuk |
+| `expect.anything()` | Apa pun kecuali `null` dan `undefined` |
+| `expect.objectContaining(sample)` | Objek yang propertinya mencakup setiap properti `sample`, masing-masing dibandingkan menurut aturan `toEqual` |
+| `expect.arrayContaining(sample)` | Array yang memuat setiap elemen `sample`, dalam urutan apa pun, masing-masing dibandingkan menurut aturan `toEqual` |
+| `expect.stringContaining(text)` | String dengan `text` sebagai substring |
+| `expect.stringMatching(text \| RegExp)` | String yang lolos uji RegExp; sampel teks dikompilasi menjadi RegExp, jadi `'a.b'` cocok dengan `'axb'` |
+
+```ts
+expect(created).toEqual({
+  id: expect.stringMatching(/^usr_/),
+  createdAt: expect.any(String),
+  roles: expect.arrayContaining(['member']),
+  profile: expect.objectContaining({ name: 'Ada' }),
+});
+expect(rows).toContain(expect.objectContaining({ status: 'paid' }));
+expect(response).toHaveProperty('body.total', expect.any(Number));
+```
+
+- Dalam pesan kegagalan, matcher dicetak sebagai deskripsinya: `Any<Number>`,
+  `ObjectContaining {"name":"Ada"}`.
+- Matcher dapat bersarang: sampel `objectContaining` boleh memuat `expect.any`.
+- Bentuk string `toContain` menolaknya; lihat [`toContain`](#tocontain).
+
+### Assertion soft
+
+`expect.soft(actual, message?)` menerima apa yang diterima
+`expect(actual, message?)` dan mengembalikan matcher yang sama. Matcher soft
+yang gagal tidak melempar: kegagalan disimpan pada percobaan yang berjalan dan
+isi tes dilanjutkan.
+
+```ts
+test('checkout summary', async ({ agent, screen }) => {
+  await agent.act('add the "Pro" plan to the cart and open the summary');
+  expect.soft(await screen.getByTestId('subtotal').textContent()).toBe('$40.00');
+  expect.soft(await screen.getByTestId('tax').textContent()).toBe('$8.00');
+  await expect.soft(screen.getByRole('button', 'Pay')).toBeEnabled();
+  await expect(screen.getByTestId('total')).toHaveText('$48.00');
+});
+```
+
+```text
+ASSERTION_FAILED: 2 soft assertions failed
+1. expected "$41.00" to be "$40.00"
+2. expect.toBeEnabled failed
+   locator: getByRole('button', 'Pay')
+   expected: enabled
+   observed: states: disabled (match count 1)
+```
+
+- Setelah isi tes selesai, dan sebelum `afterEach`, percobaan gagal dengan satu
+  `ASSERTION_FAILED` yang mencantumkan setiap kegagalan yang disimpan secara
+  berurutan. Baris sumber error adalah matcher soft pertama yang gagal.
+- Matcher locator atau `browser` yang soft tetap merupakan langkah
+  `expect.<matcher>` yang direkam, ditandai gagal, sehingga laporan
+  menunjukkan di mana ia berada dalam alur.
+- Matcher nilai yang soft bukan langkah, sama seperti yang hard; kegagalannya
+  muncul di catatan error percobaan.
+- Ketika isi tes melempar error sendiri, atau melewati batas waktu, error itu
+  tetap menjadi verdict percobaan dan kegagalan soft dicatat di sampingnya di
+  bawah `secondaryErrors`.
+- Isi tes yang melewati dirinya sendiri dengan `test.skip(...)` setelah
+  kegagalan soft tetap gagal: kegagalan soft adalah error percobaan, dan
+  alasan skip disimpan di `skip` milik percobaan.
+- `toMatchSchema` yang soft mengembalikan output skema bila nilai cocok dan
+  `undefined` setelah kegagalan yang disimpan, dan tipenya menyatakan itu.
+
+<Note>
+Di luar isi tes tidak ada tempat menyimpan kegagalan, jadi `expect.soft`
+langsung melempar seperti `expect`: di skrip mandiri, dan di hook
+`afterEach`, yang berjalan setelah kegagalan soft diselesaikan. Tidak ada
+`expect.soft.poll`; `expect.poll` memiliki batas waktunya sendiri untuk gagal.
+</Note>
+
+### Polling nilai
+
+`expect.poll(read)` membaca ulang nilai sampai sebuah matcher lolos. Gunakan
+untuk menunggu respons API atau data tersimpan setelah tindakan aplikasi.
+
+```ts
+await agent.act('create a test named "AI checkout regression" described as {description}', {
+  params: { description },
+});
+await expect
+  .poll(() => getTest(workspace).then((row) => row?.title), { timeout: 15_000 })
+  .toBe('AI checkout regression');
+await expect.poll(async () => (await listTests(workspace)).length).toBeGreaterThan(1);
+await expect.poll(() => readStatus(), { message: 'the batch never finished' }).not.toBe('running');
+```
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `timeout` | `number` | `config.assertionTimeout` selama percobaan atau hook, 5000 ms di luar keduanya |
+| `interval` (deprecated) | `number` | - |
+| `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
+| `message` | `string` | - |
+
+- `timeout` adalah tenggat dalam milidetik, angka terhingga 0 atau lebih. Nilai
+  ini dibatasi oleh tenggat tes di isi tes, atau `cleanupTimeout` hook selama
+  `afterEach`. Di `beforeAll`, `afterAll`, dan teardown fixture worker,
+  dibatasi oleh tenggat hook. `0` melakukan polling sampai batas itu, jadi di
+  luar tes, hook, atau sesi hosted nilainya `INVALID_CONFIG`. Batas waktu
+  maksimum adalah 2147483647 ms. Sesi hosted (`openHost()`) juga secara bawaan
+  memakai `config.assertionTimeout`.
+- `interval` adalah jeda antar pembacaan dalam milidetik, angka terhingga di
+  atas 0. Opsi ini deprecated: berikan `intervals: [<ms>]`. Opsi ini akan
+  dihapus paling cepat 1 April 2027.
+- `intervals` adalah daftar jeda yang tidak kosong dalam milidetik. Setiap
+  entri harus berupa bilangan bulat aman yang positif. Jeda dipakai
+  berurutan. Jeda terakhir diulang.
+- `message` adalah baris tambahan di error batas waktu, setelah baris matcher.
+
+Setiap matcher nilai tersedia, mengembalikan promise.
+
+- Setiap sampel memanggil `read` dan menjalankan matcher. Kegagalan matcher
+  atau `read` yang melempar adalah satu sampel gagal kecuali `read` memanggil
+  `test.skip()` atau `test.fixme()`; `read` yang menggantung dipotong pada
+  tenggat. Kedua panggilan itu mengakhiri polling dan menandai tes dilewati.
+- `toMatchSchema` diselesaikan dengan output skema untuk pembacaan yang lolos.
+- Ketika percobaan dibatalkan, perulangan berhenti dengan `CANCELLED`. Pada
+  tenggat percobaan, tes atau sesi hosted gagal dengan `TEST_TIMEOUT`. Jika
+  sebuah sampel gagal, kegagalan terakhir dicatat di bawah `secondaryErrors`
+  untuk isi tes atau sesi hosted. Untuk hook suite atau teardown fixture
+  worker, kegagalan terakhir disertakan dalam pesan batas waktu. `read` yang
+  sedang berjalan ditinggalkan, bukan dihentikan: pekerjaan yang dimulainya
+  dapat berlanjut, kecuali langkah yang berjalan dibatalkan dan panggilan
+  langkah berikutnya ditolak.
+- `expect.poll` tidak direkam sebagai langkah laporan; batas waktu hanya
+  muncul sebagai kegagalan tes.
+
+Pada tenggat, fungsi ini melempar `ASSERTION_FAILED` yang menyebut matcher,
+lalu `message` bila diberikan, lalu sampel terakhir: kegagalan matcher
+terakhir, error `read` terakhir, atau `no read completed`.
+
+```text
+expect.poll(...).not.toBe(...) timed out after 5000 ms
+the batch never finished
+last: expected "running" not to be "running"
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `ASSERTION_FAILED` | Tenggat lewat tanpa sampel yang lolos |
+| `INVALID_CONFIG` | Opsi bukan objek biasa, opsi yang tidak dikenal, `timeout`, `interval`, atau `intervals` di luar rentang, atau `interval` dan `intervals` sama-sama diatur, sebelum pembacaan pertama |
+| `CANCELLED` | Percobaan dibatalkan atau melewati batas waktu |
+| `STEP_NOT_AWAITED` | Fase yang memulai polling selesai ketika polling masih berjalan |
+| `HOOK_FAILED` | Hook `beforeAll` atau `afterAll` selesai ketika pollingnya masih berjalan |
+
+<Note>
+`await` setiap polling. Polling menjadi milik fase yang memulainya: isi tes
+(dengan fixture dan hook `beforeEach`-nya), satu hook `afterEach` atau teardown
+fixture, atau satu hook `beforeAll` atau `afterAll`. Ketika fase itu selesai
+sementara polling masih berjalan, polling dibatalkan dan fase gagal dengan
+`STEP_NOT_AWAITED` pada baris panggilannya, entah polling itu akan lolos atau
+tidak. Isi tes yang melempar mempertahankan error-nya sendiri dan mencatat ini
+di bawah `secondaryErrors`, dan hook suite melaporkannya sebagai
+`HOOK_FAILED`.
+</Note>
+
+Polling tidak pernah menggagalkan tes berikutnya: polling yang dimulai oleh
+pekerjaan yang ditinggalkan fasenya, seperti isi tes yang melewati batas
+waktu, dibatalkan sebelum pembacaan pertamanya.
+
+### Mencoba ulang satu blok
+
+`expect(fn).toPass()` mencoba ulang sebuah blok sampai berhenti melempar.
+Gunakan bila beberapa assertion harus lolos dalam percobaan yang sama. Untuk
+satu nilai yang berubah, gunakan [`expect.poll`](#polling-a-value).
+
+```ts
+await expect(async () => {
+  const response = await fetch(`${app.baseUrl}/api/orders/42`);
+  expect(response.status).toBe(200);
+  await expect(screen.getByRole('status')).toHaveText('Ready', { timeout: 200 });
+}, 'the order is ready').toPass({ timeout: 5_000 });
+```
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `timeout` | `number` | [`config.toPass.timeout`](/reference/config#topass), atau `0` |
+| `intervals` | `readonly number[]` | [`config.toPass.intervals`](/reference/config#topass), atau `[100, 250, 500, 1000]` |
+
+- `timeout` adalah tenggat dalam milidetik, dari 0 sampai 2147483647. Pada `0`
+  tidak ada batas waktu, dan blok dicoba ulang sampai tenggat tes atau hook.
+  Di luar tes, hook, atau sesi hosted (`openHost()`), `timeout` yang positif
+  diperlukan.
+- `intervals` adalah daftar jeda antar percobaan, dalam milidetik. Setiap
+  entri harus berupa bilangan bulat aman yang positif. Entri terakhir
+  diulang.
+
+Setiap percobaan memanggil blok dan meng-await-nya.
+
+- Percobaan gagal ketika blok melempar atau promise-nya ditolak, kecuali bila
+  memanggil `test.skip()` atau `test.fixme()`. Kedua panggilan itu mengakhiri
+  percobaan ulang dan menandai tes dilewati. Blok dipanggil lagi setelah jeda
+  berikutnya bila percobaan gagal.
+- `.not.toPass()` lolos pada percobaan pertama yang gagal. Fungsi ini gagal
+  pada tenggat bila setiap percobaan lolos.
+- `expect.soft(fn).toPass()` menyimpan batas waktu sebagai kegagalan soft, dan
+  isi tes dilanjutkan.
+- `expect(fn, message)` menambahkan `message` ke error batas waktu.
+- `await` setiap panggilan `toPass`. Aturannya sama seperti
+  [polling](#polling-a-value).
+
+Di dalam blok:
+
+- Matcher locator menunggu seluruh batas waktu assertion pada setiap
+  percobaan. Beri `timeout` yang pendek agar lebih banyak percobaan muat
+  sebelum tenggat.
+- `expect.soft` tidak pernah menggagalkan percobaan, karena kegagalannya
+  disimpan sampai akhir isi tes. Gunakan `expect`.
+- Langkah dari setiap percobaan muncul di laporan, jadi tes yang lolos dapat
+  menampilkan langkah yang gagal dari percobaan awalnya.
+- Ketika percobaan gagal atau dipotong pada tenggat, langkah yang masih
+  berjalan di dalamnya dibatalkan. Panggilan langkah berikutnya dari percobaan
+  itu ditolak.
+
+Pada tenggat, fungsi ini melempar `ASSERTION_FAILED` yang menyebut panggilan,
+lalu `message` bila diberikan, lalu error terakhir.
+
+```text
+expect(...).toPass() timed out after 5000 ms
+the order is ready
+last: expected 202 to be 200
+```
+
+Baris terakhir adalah `last: no try completed` bila tidak ada percobaan yang
+selesai, dan `last: the block passed` untuk `.not.toPass()`.
+
+Tanpa `timeout`, blok yang tidak pernah lolos berjalan sampai tes melewati
+batas waktu. Error-nya lalu `TEST_TIMEOUT`, atau error batas waktu hook di
+dalam hook. Jika sebuah percobaan gagal, error terakhir blok dicatat di bawah
+`secondaryErrors` untuk isi tes atau sesi hosted. Untuk hook suite atau
+teardown fixture worker, error terakhir disertakan dalam pesan batas waktu.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ASSERTION_FAILED` | Tenggat lewat tanpa percobaan yang lolos |
+| `INVALID_ARGUMENT` | Nilai yang diberikan ke `expect` bukan fungsi |
+| `INVALID_CONFIG` | Opsi bukan objek biasa, opsi yang tidak dikenal, `timeout` atau `intervals` di luar rentang, atau tidak ada `timeout` positif di luar tes atau hook, sebelum percobaan pertama |
+| `CANCELLED` | Percobaan dibatalkan atau melewati batas waktu |
+| `STEP_NOT_AWAITED` | Fase yang memulai panggilan selesai ketika panggilan masih berjalan |
+| `HOOK_FAILED` | Hook `beforeAll` atau `afterAll` selesai ketika panggilannya masih berjalan |
+
+## Perilaku
+
+### Batas waktu dan kegagalan
+
+| Properti | Nilai |
+| --- | --- |
+| Batas waktu bawaan | [`config.assertionTimeout`](/reference/config#assertiontimeout) |
+| Override | `{ timeout }` dalam milidetik, pada setiap matcher locator dan `browser` |
+| Opsi tidak dikenal | `INVALID_ARGUMENT`; lihat [Validasi opsi](#option-validation) |
+| Kode kegagalan | `ASSERTION_FAILED`, exit code 1 |
+
+### Negasi
+
+`.not` membalik matcher. Matcher yang dinegasikan lolos pada pembacaan pertama
+yang memenuhi negasinya, seperti di Playwright, dan gagal bila tidak ada
+sebelum batas waktu.
+
+### Ketegasan
+
+- Matcher locator positif mewajibkan tepat satu kecocokan. Pengecualiannya
+  adalah `toHaveCount` dan bentuk daftar `toHaveText` dan `toContainText`.
+- Nol kecocokan terus di-polling sampai batas waktu, kecuali untuk matcher di
+  bawah yang menerimanya.
+- Beberapa kecocokan langsung gagal dengan `LOCATOR_AMBIGUOUS`.
+- `toBeHidden`, `toBeVisible({ visible: false })`,
+  `toBeAttached({ attached: false })`, visibilitas yang dinegasikan,
+  `toBeAttached` yang dinegasikan, dan `toBeInViewport` yang dinegasikan
+  menerima nol kecocokan.
+- Untuk itu, untuk `toHaveCount` dan bentuk daftar, serta untuk
+  `waitFor({ state: 'detached' })` dan `'hidden'`, locator di bawah frame
+  yang tidak ada di dokumen dianggap nol kecocokan alih-alih menunggu frame.
+  `toHaveCount(0)` lolos setelah iframe ditutup.
+
+### Pencocokan teks
+
+- Perbandingan teks dinormalisasi: spasi di awal dan akhir di-trim dan setiap
+  rangkaian spasi diciutkan menjadi satu spasi.
+- `toHaveText` dan `toContainText` membaca teks terender yang sama seperti
+  [`textContent()`](/reference/screen#locator-reads), `innerText` di web.
+- String `TextMatch` cocok secara persis. `RegExp` memakai source dan flag-nya
+  sendiri. Yang lain, seperti fungsi predikat, adalah `INVALID_ARGUMENT`.
+- `ignoreCase: true` pada `toHaveText`, `toContainText`,
+  `toHaveAccessibleName`, dan bentuk nilai `toHaveAttribute` membandingkan
+  string tanpa peka huruf besar-kecil dan menambahkan flag `i` pada `RegExp`;
+  `ignoreCase: false` menghapusnya.
+- `toHaveAttribute(name, value)` membandingkan seperti `toHaveText`, setelah
+  normalisasi.
+- [`toHaveValue`](#tohavevalue) adalah pengecualian: fungsi ini membandingkan
+  nilai apa adanya.
+
+### Field aman
+
+Field aman, seperti input kata sandi, tidak pernah dinilai: engine menahan
+nilai dan teksnya.
+
+| Matcher | Pada field aman |
+| --- | --- |
+| `toHaveValue`, `toHaveText`, `toContainText`, `toBeEmpty` | `POLICY_DENIED`, seperti `inputValue()` dan `textContent()`, dinegasikan atau dalam bentuk daftar juga |
+| `toHaveAttribute` | `POLICY_DENIED`, seperti `getAttribute()`, untuk setiap nama atribut dan dinegasikan juga |
+| `toHaveAccessibleName`, `toHaveRole`, dan matcher state | Menjawab seperti biasa |
+
+Lakukan assertion pada hasil pengisian, bukan pada field-nya.
+
+### Validasi opsi
+
+- Matcher menolak key opsi yang tidak diterimanya, dan flag yang bukan
+  boolean, dengan `INVALID_ARGUMENT` sebelum membaca layar. `e2e run` tidak
+  melakukan pengecekan tipe, jadi ini adalah pemeriksaan yang didapat tes
+  JavaScript atau objek opsi hasil komputasi.
+- Opsi Playwright yang tidak diimplementasikan e2e, seperti `indeterminate`
+  pada `toBeChecked` atau `useInnerText` pada `toHaveText`, gagal dengan cara
+  ini alih-alih lolos dengan nilai bawaan.
+- Opsi boolean yang diberikan Playwright pada matcher ini (`checked`,
+  `enabled`, `visible`, `attached`) bekerja dengan cara yang sama di sini.
+
+## Tipe
+
+### `ExpectCall`, `SoftExpectCall`, dan `Expect`
+
+```ts
+type NotAny<T> = 0 extends 1 & T ? never : T;
+
+export interface ExpectCall {
+  <L extends Locator>(actual: NotAny<L>, message?: string): AsyncExpectation;
+  <S extends Screen>(actual: NotAny<S>, message?: string): ScreenExpectation;
+  <E extends object>(actual: Expectable<E>): E;
+  <F extends () => unknown>(actual: NotAny<F>, message?: string): PassExpectation<F>;
+  <T>(actual: T, message?: string): ValueExpectation<T>;
+}
+
+export interface SoftExpectCall {
+  <L extends Locator>(actual: NotAny<L>, message?: string): AsyncExpectation;
+  <S extends Screen>(actual: NotAny<S>, message?: string): ScreenExpectation;
+  <E extends object>(actual: Expectable<E>): E;
+  <F extends () => unknown>(actual: NotAny<F>, message?: string): PassExpectation<F, SoftValueExpectation<F>>;
+  <T>(actual: T, message?: string): SoftValueExpectation<T>;
+}
+
+export interface Expect extends ExpectCall {
+  poll<T>(read: () => T | Promise<T>, options?: PollOptions): PollExpectation<T>;
+  readonly soft: SoftExpectCall;
+  any(sample: Class | typeof BigInt | typeof Symbol): AsymmetricMatcher;
+  anything(): AsymmetricMatcher;
+  objectContaining(sample: object): AsymmetricMatcher;
+  arrayContaining(sample: readonly unknown[]): AsymmetricMatcher;
+  stringContaining(sample: string): AsymmetricMatcher;
+  stringMatching(sample: string | RegExp): AsymmetricMatcher;
+}
+```
+
+### `AsyncExpectation` dan `TextMatcherOptions`
+
+```ts
+export interface AsyncExpectation {
+  readonly not: AsyncExpectation;
+  toBeVisible(options?: { visible?: boolean; timeout?: number }): Promise<void>;
+  toBeHidden(options?: { timeout?: number }): Promise<void>;
+  toBeInViewport(options?: { ratio?: number; timeout?: number }): Promise<void>;
+  toBeAttached(options?: { attached?: boolean; timeout?: number }): Promise<void>;
+  toBeEnabled(options?: { enabled?: boolean; timeout?: number }): Promise<void>;
+  toBeDisabled(options?: { timeout?: number }): Promise<void>;
+  toBeEditable(options?: { editable?: boolean; timeout?: number }): Promise<void>;
+  toBeChecked(options?: { checked?: boolean; timeout?: number }): Promise<void>;
+  toBeSelected(options?: { timeout?: number }): Promise<void>;
+  toBeExpanded(options?: { timeout?: number }): Promise<void>;
+  toBeFocused(options?: { timeout?: number }): Promise<void>;
+  toBeEmpty(options?: { timeout?: number }): Promise<void>;
+  toHaveText(expected: TextMatch, options?: TextMatcherOptions): Promise<void>;
+  toHaveText(expected: readonly TextMatch[], options?: TextMatcherOptions): Promise<void>;
+  toContainText(expected: TextMatch, options?: TextMatcherOptions): Promise<void>;
+  toContainText(expected: readonly TextMatch[], options?: TextMatcherOptions): Promise<void>;
+  toHaveValue(expected: TextMatch, options?: { timeout?: number }): Promise<void>;
+  toHaveAttribute(name: string, options?: { timeout?: number }): Promise<void>;
+  toHaveAttribute(name: string, value: TextMatch, options?: TextMatcherOptions): Promise<void>;
+  toHaveCount(expected: number, options?: { timeout?: number }): Promise<void>;
+  toHaveAccessibleName(expected: TextMatch, options?: TextMatcherOptions): Promise<void>;
+  toHaveRole(role: Role | RoleAlias, options?: { timeout?: number }): Promise<void>;
+  toHaveScreenshot(name: string, options?: ScreenshotOptions): Promise<void>;
+  toHaveScreenshot(options?: ScreenshotOptions): Promise<void>;
+}
+
+export interface TextMatcherOptions {
+  ignoreCase?: boolean;
+  timeout?: number;
+}
+```
+
+### `ScreenExpectation` dan `ScreenshotOptions`
+
+```ts
+export interface ScreenExpectation {
+  readonly not: ScreenExpectation;
+  toHaveScreenshot(name: string, options?: ScreenScreenshotOptions): Promise<void>;
+  toHaveScreenshot(options?: ScreenScreenshotOptions): Promise<void>;
+}
+
+export interface ScreenScreenshotOptions extends ScreenshotOptions, AppScreenshotOptions {}
+
+export interface ScreenshotOptions {
+  threshold?: number;
+  maxDiffPixels?: number;
+  maxDiffPixelRatio?: number;
+  mask?: readonly Locator[];
+  maskColor?: string;
+  timeout?: number;
+}
+```
+
+### `BrowserExpectation`
+
+```ts
+export interface BrowserExpectation {
+  readonly not: BrowserExpectation;
+  toHaveURL(expected: string | RegExp, options?: { ignoreCase?: boolean; timeout?: number }): Promise<void>;
+  toHaveTitle(expected: TextMatch, options?: { timeout?: number }): Promise<void>;
+  toHaveClass(target: Locator, expected: TextMatch, options?: { timeout?: number }): Promise<void>;
+}
+```
+
+### `ValueExpectation`
+
+```ts
+export interface ValueExpectation<T> {
+  readonly not: NegatedValueExpectation<T>;
+  toBe(expected: T): void;
+  toEqual(expected: unknown): void;
+  toMatchObject(expected: object): void;
+  toBeTruthy(): void;
+  toBeFalsy(): void;
+  toBeNull(): void;
+  toBeUndefined(): void;
+  toBeDefined(): void;
+  toHaveLength(expected: number): void;
+  toHaveProperty(path: PropertyPath, ...expected: [] | [expected: unknown]): void;
+  toContain(expected: unknown): void;
+  toMatch(expected: string | RegExp): void;
+  toBeGreaterThan(expected: number): void;
+  toBeGreaterThanOrEqual(expected: number): void;
+  toBeLessThan(expected: number): void;
+  toBeLessThanOrEqual(expected: number): void;
+  toBeCloseTo(expected: number, digits?: number): void;
+  toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): StandardSchemaV1.InferOutput<Schema>;
+  toBeOK(...valueIsNotAResponse: [T] extends [WebResponse] ? [] : [never]): void;
+}
+
+export type NegatedValueExpectation<T, Back = ValueExpectation<T>> = {
+  readonly not: Back;
+} & {
+  readonly [K in Exclude<keyof ValueExpectation<T>, 'not'>]: (...args: Parameters<ValueExpectation<T>[K]>) => void;
+};
+
+export type SoftValueExpectation<T> = Omit<ValueExpectation<T>, 'toMatchSchema' | 'not'> & {
+  readonly not: NegatedValueExpectation<T, SoftValueExpectation<T>>;
+  toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): StandardSchemaV1.InferOutput<Schema> | undefined;
+};
+
+export type Class = abstract new (...args: never[]) => unknown;
+
+export type PropertyPath = string | readonly (string | number)[];
+```
+
+### `AsymmetricMatcher`
+
+```ts
+export interface AsymmetricMatcher {
+  asymmetricMatch(other: unknown): boolean;
+  toString(): string;
+}
+```
+
+### `PollOptions` dan `PollExpectation`
+
+```ts
+export interface PollOptions {
+  timeout?: number;
+  interval?: number;
+  intervals?: readonly number[];
+  message?: string;
+}
+
+export type PollExpectation<T> = {
+  readonly not: NegatedPollExpectation<T>;
+} & {
+  readonly [K in Exclude<keyof ValueExpectation<T>, 'not' | 'toMatchSchema'>]: (
+    ...args: Parameters<ValueExpectation<T>[K]>
+  ) => Promise<void>;
+} & {
+  toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): Promise<StandardSchemaV1.InferOutput<Schema>>;
+};
+
+export type NegatedPollExpectation<T> = {
+  readonly not: PollExpectation<T>;
+} & {
+  readonly [K in Exclude<keyof ValueExpectation<T>, 'not'>]: (...args: Parameters<ValueExpectation<T>[K]>) => Promise<void>;
+};
+```
+
+### `PassOptions` dan `PassExpectation`
+
+```ts
+export type PassOptions = {
+  timeout?: number;
+  intervals?: readonly number[];
+};
+
+type PassMatcher = {
+  toPass(options?: PassOptions): Promise<void>;
+};
+
+export type PassExpectation<T, Value = ValueExpectation<T>> = Omit<Value, 'not'> & PassMatcher & {
+  readonly not: NegatedValueExpectation<T, PassExpectation<T, Value>> & PassMatcher;
+};
+```

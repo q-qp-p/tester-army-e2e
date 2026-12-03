@@ -1,0 +1,280 @@
+---
+title: app
+description: "Referensi API untuk fixture app, di semua platform, yang membuka, memulai ulang, dan mereset aplikasi yang diuji serta mengambil screenshot dan rekaman."
+"og:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
+"twitter:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
+---
+
+Fixture `app` membuka, memulai ulang, dan mereset aplikasi yang diuji, serta
+mengambil screenshot dan rekaman. Fixture ini ada di setiap target. Metode yang
+tidak dapat dilakukan engine gagal dengan `UNSUPPORTED_CAPABILITY`.
+
+```ts title="tests/billing.e2e.ts"
+import { expect, test } from 'e2e';
+
+test('billing page', async ({ app, screen }) => {
+  await app.open('/settings/billing');
+  await expect(screen.getByRole('heading', { name: 'Billing' })).toBeVisible();
+  await app.screenshot('billing');
+});
+```
+
+## Referensi
+
+| Anggota | Mengembalikan |
+| --- | --- |
+| [`baseUrl`](#baseurl) | `string \| undefined` |
+| [`open`](#open) | `Promise<void>` |
+| [`restart`](#restart) | `Promise<void>` |
+| [`clearState`](#clearstate) | `Promise<void>` |
+| [`back`](#back) | `Promise<void>` |
+| [`screenshot`](#screenshot) | `Promise<string>` |
+| [`startRecording`](#startrecording) | `Promise<void>` |
+| [`stopRecording`](#stoprecording) | `Promise<[RecordedVideo, ...RecordedVideo[]]>` |
+
+`open`, `restart`, dan `clearState` dibatasi oleh `timeout`. Yang lain dibatasi
+oleh `actionTimeout`. Keduanya berasal dari [konfigurasi](/reference/config):
+`timeout` bawaannya 120000 ms dan `actionTimeout` 30000 ms. Sisa batas waktu
+tes membatasi keduanya. Metode `app` tidak menerima opsi batas waktu per
+panggilan.
+
+### `baseUrl`
+
+Base URL aplikasi target yang sudah diselesaikan.
+
+```ts
+const health = await fetch(`${app.baseUrl}/api/health`);
+```
+
+- Tidak memiliki garis miring di akhir, sehingga `${app.baseUrl}/path`
+  tersambung dengan satu garis miring.
+- Ketika `app.url` mendeklarasikan port `0`, `baseUrl` memuat port yang
+  dialokasikan eksekusi.
+- Pada target yang tidak mendeklarasikan `app.url`, nilainya `undefined`.
+  Dengan `test` dari `@e2e-dev/web` bertipe `string`: target `web()` selalu
+  mendeklarasikan `app.url`.
+
+### `open`
+
+Membuka aplikasi: URL yang dideklarasikan, jalur relatif terhadapnya, atau URL
+`http(s)` absolut apa pun.
+
+```ts
+await app.open(); // the target's app.url
+await app.open('/settings/billing'); // a path relative to app.url
+await app.open('https://example.com/login'); // any http(s) URL
+```
+
+Pada target perangkat, yang tidak punya URL, `open()` meluncurkan aplikasi yang
+disematkan dari awal. Jalur dibuka sebagai tautan di aplikasi bila target
+mendeklarasikan [`app.linkBase`](/reference/config#linkbase), dan menghasilkan
+`APP_URL_REQUIRED` tanpanya. Dengan link base, tautan absolut dibuka apa
+adanya, termasuk skema aplikasi kustom.
+
+| Melempar | Kapan |
+| --- | --- |
+| `APP_URL_REQUIRED` | Jalur, pada target yang tidak mendeklarasikan `app.url` (atau, pada perangkat, tidak ada `app.linkBase`). |
+| `POLICY_DENIED` | URL dengan skema selain `http:` atau `https:`. `about:blank` diizinkan. Pada target yang [`app.url`-nya berupa file](/reference/config#a-file-as-the-app), URL `file:` di luar direktori file itu, atau berupa direktori. Pada perangkat dengan `app.linkBase`, tautan dengan skema `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, atau `filesystem:`. |
+| `APP_UNREACHABLE` | URL aplikasi tidak dapat dijangkau. |
+| `ACTION_FAILED` | Operasi gagal atau melewati batas waktu. |
+| `UNSUPPORTED_CAPABILITY` | Tidak ada `session.open` pada target dengan URL, atau tidak ada `session.restart` pada target tanpa URL. Pada perangkat tanpa `app.bundleId`, juga build target yang belum terpasang ([mobile](/reference/mobile#the-app-under-test)). |
+
+### `restart`
+
+Membuat ulang konteks eksekusi dan mempertahankan state yang tersimpan. Lalu
+membuka kembali aplikasi di base URL-nya bila target mendeklarasikannya.
+
+```ts
+await app.restart();
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED`, `ENGINE_FAILURE` | Operasi atau engine gagal. |
+| `UNSUPPORTED_CAPABILITY` | Tidak ada `session.restart`, atau pada perangkat tanpa `app.bundleId`, build yang belum terpasang. |
+
+### `clearState`
+
+Menghapus state klien yang tersimpan dan membuat ulang konteks eksekusi. Lalu
+membuka kembali aplikasi di base URL-nya bila target mendeklarasikannya.
+
+```ts
+test.beforeEach(async ({ app }) => {
+  await app.clearState();
+});
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED`, `ENGINE_FAILURE` | Operasi atau engine gagal. |
+| `UNSUPPORTED_CAPABILITY` | Tidak ada `session.reset`, atau pada perangkat tanpa `app.bundleId`, build yang belum terpasang. |
+
+<Warning>
+`clearState` di dalam grup serial menghancurkan state bersama yang menjadi
+andalan grup itu. Gunakan di `beforeEach` pada grup biasa sebagai gantinya.
+</Warning>
+
+### `back`
+
+Menavigasi mundur satu kali.
+
+```ts
+await app.back();
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `APP_NOT_OPEN` | `app.open()` belum berjalan, atau engine melaporkan state yang tidak valid. |
+| `ACTION_FAILED` | Operasi gagal atau melewati batas waktu. |
+| `UNSUPPORTED_CAPABILITY` | Tidak ada `session.back`. |
+
+### `screenshot`
+
+Mengambil screenshot bukti yang disamarkan dan mengembalikan jalurnya:
+viewport, seluruh halaman, atau sebagian dari keduanya.
+
+```ts
+const shot = await app.screenshot('after-checkout');
+const page = await app.screenshot('receipt', { fullPage: true });
+const header = await app.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 80 } });
+```
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
+
+- `fullPage` mengambil seluruh halaman yang dapat di-scroll. Memerlukan engine
+  yang mendeklarasikan [`fullPageScreenshots`](/reference/engine#capabilities):
+  engine web dan Electron mendeklarasikannya, engine mobile dan desktop tidak.
+- `clip` menyimpan satu persegi panjang dalam piksel CSS, diukur dari sudut
+  kiri atas viewport, atau dari sudut kiri atas halaman bila memakai
+  `fullPage`. Bagian di luar screenshot dibuang. Clip pada viewport tidak
+  memerlukan flag: e2e memotongnya dari screenshot engine pada kerapatan
+  screenshot itu sendiri, di engine mana pun yang melakukan observe dan
+  menulis screenshot PNG.
+
+- File ini adalah artifact percobaan di bawah `screenshots/`. Jalur yang
+  dikembalikan bersifat absolut. Laporan mencatat jalur relatif terhadap root
+  artifact.
+- Ringkasan reporter `list` menyebut hingga 10 file di baris `Screenshots`,
+  lalu menghitung sisanya. Baris itu juga memuat file
+  [`locator.screenshot`](/reference/screen#screenshot).
+- `label` menamai langkah dan ikut menjadi nama file.
+- Screenshot yang diambil saat halaman bernavigasi menangkap dokumen yang
+  sedang tampil.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Opsi yang tidak dikenal, `clip` yang bukan persegi panjang berukuran positif, atau `clip` yang tidak memiliki apa pun di dalam viewport atau halaman. |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak mengambil screenshot, `fullPage` pada engine yang tidak mendeklarasikan `fullPageScreenshots`, `clip` pada engine tanpa `observe` atau yang screenshot-nya bukan PNG, atau di Electron halaman penuh yang lebih dari 16384 piksel gambar pada satu sisi (potong dengan clip). |
+| `POLICY_DENIED` | Di iOS dan Android, field aman di layar tidak memiliki batas yang dapat disamarkan. |
+| `ENGINE_FAILURE` | Pengambilan gagal. |
+
+<Note>
+Screenshot hanya menyamarkan field aman, setelah pengisian `Secret` juga.
+Secret yang ditampilkan aplikasi di tempat lain ada di dalam gambar. Lihat
+[screenshot setelah pengisian secret](/reference/security#screenshots-after-a-secret-fill).
+</Note>
+
+### `startRecording`
+
+Mulai merekam layar, sampai `stopRecording`.
+
+```ts
+test('the dialog slides in', { video: 'off' }, async ({ app, screen }) => {
+  await app.open();
+  await app.startRecording({ name: 'dialog' });
+  await screen.getByRole('button', 'Open').tap();
+  await expect(screen.getByRole('dialog')).toBeVisible();
+  const [video] = await app.stopRecording();
+});
+```
+
+- Satu rekaman pada satu waktu. Atur `video: 'off'` pada tes: pemanggilan
+  start gagal selagi [video](/reference/config#video) tes merekam. Itu
+  mencakup `--video`, `retain-on-failure`, dan percobaan ulang yang direkam
+  `on-first-retry`.
+- `name` adalah awalan nama file, bawaannya `recording`.
+- Rekaman yang masih berjalan ketika tes berakhir dihentikan dan disimpan.
+- Seperti video tes, rekaman tidak menyamarkan apa pun.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Video tes sedang merekam, atau engine tidak merekam video. |
+| `INVALID_ARGUMENT` | Rekaman lain sedang berjalan. |
+
+### `stopRecording`
+
+Menghentikan rekaman dan mengembalikan videonya, dalam urutan putar.
+
+```ts
+const [video] = await app.stopRecording();
+if ('path' in video) console.log(video.path);
+```
+
+- Video adalah file (`path`, absolut) di bawah `recordings/` milik percobaan,
+  bernama `001-<name>.<ext>`, atau `url` bila browser atau perangkat cloud
+  menyimpan rekamannya.
+- Ada satu video. Screencast web justru menulis satu per halaman yang
+  ditampilkannya: yang baru dimulai ketika tab aktif berganti atau halaman
+  diganti (`app.restart()`, `app.clearState()`).
+- Setiap video memiliki `startedAt`, stempel waktu ISO kapan perekaman
+  dimulai. Video `url` adalah URL `http(s)` dengan `mediaType`: `video/mp4`,
+  atau `text/html` untuk halaman pemutar.
+- Langkah menautkan setiap video di trace.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Tidak ada rekaman yang berjalan. |
+| `ENGINE_FAILURE` | Engine tidak menulis video. |
+
+## Tipe
+
+```ts
+export interface App {
+  readonly baseUrl: string | undefined;
+  open(path?: string): Promise<void>;
+  restart(): Promise<void>;
+  clearState(): Promise<void>;
+  back(): Promise<void>;
+  screenshot(label?: string, options?: AppScreenshotOptions): Promise<string>;
+  screenshot(options: AppScreenshotOptions): Promise<string>;
+  startRecording(options?: RecordingOptions): Promise<void>;
+  stopRecording(): Promise<readonly [RecordedVideo, ...RecordedVideo[]]>;
+}
+
+export interface ScreenshotClip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface AppScreenshotOptions {
+  fullPage?: boolean;
+  clip?: ScreenshotClip;
+}
+
+export interface RecordingOptions {
+  readonly name?: string;
+}
+
+export type RecordedVideo = RecordedVideoFile | RecordedVideoLink;
+
+export interface RecordedVideoFile {
+  readonly path: string;
+  readonly startedAt: string;
+}
+
+export interface RecordedVideoLink {
+  readonly url: string;
+  readonly mediaType: string;
+  readonly startedAt: string;
+}
+```
+
+## Terkait
+
+Operasi khusus browser ada di fixture [`browser`](/reference/web), dan operasi
+perangkat di [`device`](/reference/mobile).

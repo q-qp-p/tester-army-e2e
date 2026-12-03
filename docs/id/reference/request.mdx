@@ -1,0 +1,212 @@
+---
+title: request
+description: "Referensi API untuk fixture request, yang mengirim panggilan HTTP dari sebuah tes, masing-masing sebagai satu langkah di laporan, dengan URL, batas waktu, dan cookie."
+---
+
+Fixture `request` mengirim request HTTP dari sebuah tes. Jalur diselesaikan
+terhadap URL aplikasi milik target. Setiap panggilan adalah satu langkah di
+laporan, dan berakhir ketika seluruh body respons selesai dibaca.
+
+```ts title="tests/orders.e2e.ts"
+import { expect, test } from 'e2e';
+
+test('creates an order', async ({ request }) => {
+  const created = await request.post('/api/orders', { json: { sku: 'A1' } });
+  expect(created.status).toBe(201);
+  expect(await created.json()).toMatchObject({ sku: 'A1' });
+});
+```
+
+## Referensi
+
+| Metode | Mengembalikan |
+| --- | --- |
+| [`fetch`](#fetch) | `Promise<WebResponse>` |
+| [`get`](#shorthands) | `Promise<WebResponse>` |
+| [`post`](#shorthands) | `Promise<WebResponse>` |
+| [`put`](#shorthands) | `Promise<WebResponse>` |
+| [`patch`](#shorthands) | `Promise<WebResponse>` |
+| [`delete`](#shorthands) | `Promise<WebResponse>` |
+| [`head`](#shorthands) | `Promise<WebResponse>` |
+
+Setiap metode menerima URL dan [opsi](#options), dan mengembalikan
+[`WebResponse`](#webresponse).
+
+### `fetch`
+
+Mengirim request dengan metode di `options.method`, `GET` secara bawaan.
+
+```ts
+const removed = await request.fetch('/api/orders/7', { method: 'DELETE' });
+```
+
+Metode dapat berupa nama metode HTTP apa pun kecuali `CONNECT`, `TRACE`, dan
+`TRACK`. e2e mengirimnya dalam huruf kapital.
+
+### Shorthand
+
+`get`, `post`, `put`, `patch`, `delete`, dan `head` mengirim request dengan
+metodenya masing-masing.
+
+```ts
+const found = await request.get('/api/orders?reference=r1');
+```
+
+Request `GET` atau `HEAD` tidak menerima body.
+
+### Opsi
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `headers` | `Record<string, string>` | - |
+| `json` | `unknown` | - |
+| `body` | `string` | - |
+| `timeout` | `number` | `actionTimeout` |
+| `redirect` | `'follow' \| 'manual' \| 'error'` | `'follow'` |
+| `method` | `string` | `'GET'` |
+
+- `json` dikirim sebagai JSON, dengan `content-type: application/json` kecuali
+  `headers` mengatur content type. Hanya menerima nilai yang aman untuk JSON:
+  objek biasa, array, string, angka yang terhingga, boolean, dan `null`. Key
+  dengan nilai `undefined`, `Date`, dan handle `secrets.get()` ditolak.
+- `body` dikirim apa adanya, dengan `content-type: text/plain;charset=UTF-8`
+  kecuali `headers` mengaturnya. Berikan `json` atau `body`, jangan keduanya.
+  Body formulir, multipart, dan biner belum didukung.
+- `timeout` dalam milidetik, paling besar 2147483647. `0` tidak menetapkan
+  batas waktu sendiri, sehingga hanya anggaran tes atau hook yang sedang
+  berjalan yang membatasi panggilan.
+- `redirect` mengatur cara pengalihan ditangani. `'follow'` mengikutinya;
+  `'manual'` mengembalikan respons 3xx apa adanya, dengan header `location`
+  dan `set-cookie`-nya; `'error'` menggagalkan panggilan dengan
+  `ACTION_FAILED` ketika server mengalihkan.
+- `method` hanya merupakan opsi untuk `fetch`.
+
+### `WebResponse`
+
+Respons HTTP yang body-nya sudah dibaca `request`. `route.fetch()` milik
+engine web mengembalikan tipe yang sama.
+[`browser.waitForResponse`](/reference/web#waitforresponse) mengembalikan
+`PageResponse`, yang memperluas `WebResponse` dengan `request`.
+
+| Anggota | Tipe |
+| --- | --- |
+| `status` | `number` |
+| `url` | `string` |
+| `headers` | `Record<string, string>` |
+| `body()` | `Promise<Buffer>` |
+| `text()` | `Promise<string>` |
+| `json<T>()` | `Promise<T>` |
+
+- `url` adalah URL setelah pengalihan bila `redirect` adalah `'follow'`, atau
+  URL yang diminta bila `redirect` adalah `'manual'`.
+- `headers` memakai nama dalam huruf kecil. Beberapa nilai `set-cookie`
+  digabung dengan `\n`. `browser.waitForResponse` tidak menyertakan header
+  cookie.
+- `body()`, `text()`, dan `json()` menunggu body, dan ditolak dengan
+  `ACTION_FAILED` bila body tidak dapat dibaca.
+- `text()` mendekode body sebagai UTF-8. `json()` mem-parse-nya, bertipe
+  `unknown` kecuali Anda menyebut tipe. Tidak ada yang memeriksa tipe itu:
+  gunakan [`toMatchSchema`](/reference/expect#matching-a-schema) untuk
+  memeriksanya.
+- Periksa status 2xx dengan [`toBeOK`](/reference/expect#tobeok), atau status
+  yang persis dengan matcher nilai: `expect(response.status).toBe(201)`.
+
+## URL
+
+Jalur diselesaikan terhadap `app.url` milik target seperti
+[`app.open`](/reference/app#open) menyelesaikannya. URL `http` atau `https`
+absolut menuju tempat yang disebutnya, di target mana pun.
+
+- `/` di awal dimulai dari origin. Dengan `app.url` diatur ke
+  `https://example.com/shop`, `/api/orders` menuju
+  `https://example.com/api/orders`. Untuk mempertahankan base path, tulis
+  ``request.get(`${app.baseUrl}/api/orders`)``.
+- Panggilan berjalan di proses runner, pada jaringan runner. Aplikasi yang
+  tidak dapat dijangkau runner, seperti yang berada di dalam mesin virtual
+  tempat runner hanya menggerakkan browser, juga di luar jangkauan `request`.
+- Opsi `headers` dan `basicAuth` milik engine web hanya berlaku untuk browser.
+  Berikan nilai yang sama di `headers` pada panggilan.
+
+| Melempar | Kapan |
+| --- | --- |
+| `APP_URL_REQUIRED` | URL berupa jalur dan target tidak mendeklarasikan `app.url`. |
+| `POLICY_DENIED` | URL tidak valid, atau memiliki skema selain `http` atau `https`, termasuk `about:blank`. Juga `Secret` di `json`. |
+| `INVALID_ARGUMENT` | URL bukan string yang tidak kosong atau memiliki kredensial (`https://user:pass@...`), sebuah opsi bertipe salah atau bukan opsi yang diterima `request` (misalnya `data` atau `params` milik Playwright), `headers` bukan objek biasa, nama atau nilai header tidak valid, headernya adalah `content-length`, `host`, `sec-fetch-mode`, `expect`, `keep-alive`, `transfer-encoding`, atau `upgrade`, header `connection` selain `close` atau `keep-alive`, `accept-encoding` digabung dengan `range`, `json` dan `body` sama-sama diatur, `json` tidak aman untuk JSON, request `GET` atau `HEAD` memiliki body, `timeout` negatif atau melebihi 2147483647, `redirect` bukan `'follow'`, `'manual'`, atau `'error'`, atau metodenya bukan nama metode HTTP atau adalah `CONNECT`, `TRACE`, atau `TRACK`. |
+
+## Langkah dan batas waktu
+
+Setiap panggilan adalah langkah berjenis `resource`, dengan label berisi metode
+dan jalur: `POST /api/orders`. Label tidak menyertakan query string. Jalur di
+origin lain juga menampilkan origin-nya.
+
+Panggilan yang ditolak pemeriksaan ini tetap menjadi langkah yang gagal, dan
+promise-nya ditolak; metodenya tidak pernah melempar. Bila metode atau URL
+yang ditolak, langkah itu tidak punya label, dan tidak ada pesan error yang
+mengutip URL atau nilai header.
+
+Panggilan dibatasi oleh `timeout`-nya, secara bawaan `actionTimeout` (bawaan 30000 ms), dan oleh anggaran
+kode yang membuatnya: batas waktu tes di isi tes, batas waktu pembersihan di
+hook `afterEach`. Bila salah satunya habis, e2e membatalkan request. Tes yang
+kehabisan waktu gagal dengan error batas waktunya yang biasa.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | Panggilan melewati `timeout`-nya, server mengalihkan dengan `redirect: 'error'`, atau jaringan gagal: server menolak koneksi, atau host tidak dapat diresolusi. |
+
+e2e tidak mencoba ulang panggilan. Untuk mencoba ulang pembacaan, bungkus
+dengan [`expect.poll`](/reference/expect#polling-a-value).
+
+## Cookie dan cakupan
+
+`request` tidak mengirim cookie browser, dan tidak menyimpan cookie di antara
+panggilan. Berikan token atau cookie sesi aplikasi Anda di `headers`, seperti
+ditunjukkan [Request dengan sesi masuk](/api-testing#signed-in-requests).
+
+`request` adalah fixture tes. Isi tes, `beforeEach`, dan `afterEach`
+mendapatkannya. `beforeAll`, `afterAll`, dan fixture worker tidak.
+
+## Tipe
+
+```ts
+export interface APIRequest {
+  fetch(url: string, options?: APIRequestFetchOptions): Promise<WebResponse>;
+  get(url: string, options?: APIRequestOptions): Promise<WebResponse>;
+  post(url: string, options?: APIRequestOptions): Promise<WebResponse>;
+  put(url: string, options?: APIRequestOptions): Promise<WebResponse>;
+  patch(url: string, options?: APIRequestOptions): Promise<WebResponse>;
+  delete(url: string, options?: APIRequestOptions): Promise<WebResponse>;
+  head(url: string, options?: APIRequestOptions): Promise<WebResponse>;
+}
+
+export interface APIRequestOptions {
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly json?: unknown;
+  readonly body?: string;
+  readonly timeout?: number;
+  readonly redirect?: 'follow' | 'manual' | 'error';
+}
+
+export interface APIRequestFetchOptions extends APIRequestOptions {
+  readonly method?: string;
+}
+
+export interface WebResponse {
+  readonly url: string;
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  body(): Promise<Buffer>;
+  json<T = unknown>(): Promise<T>;
+  text(): Promise<string>;
+}
+```
+
+## Terkait
+
+<CardGroup cols={2}>
+  <Card title="API" icon="plug" href="/api-testing">
+    Tulis tes API di file yang sama dan jalankan seperti tes UI.
+  </Card>
+  <Card title="expect" icon="circle-check" href="/reference/expect">
+    Matcher nilai untuk field dan body respons.
+  </Card>
+</CardGroup>

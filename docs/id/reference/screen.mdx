@@ -1,0 +1,1596 @@
+---
+title: screen dan Locator
+description: "Referensi API untuk fixture screen dan Locator di e2e, dengan query, penyempitan, tindakan, pembacaan, dan aturan pencocokan."
+"og:image": "https://e2e.com/docs/images/og/reference/screen.png?v=1b21c45d37"
+"twitter:image": "https://e2e.com/docs/images/og/reference/screen.png?v=1b21c45d37"
+---
+
+Fixture `screen` membangun locator. `Locator` menyimpan query dan
+menyelesaikannya ketika tindakan, pembacaan, atau assertion berjalan. Setiap
+query juga berjalan pada locator, dicakup ke subpohonnya.
+
+```ts title="tests/invoices.e2e.ts"
+import { expect, test } from 'e2e';
+
+test('void an invoice', async ({ app, screen }) => {
+  await app.open('/invoices');
+  const row = screen.getByRole('listitem').filter({ hasText: 'Invoice 42' });
+  await row.getByRole('button', 'Void').tap();
+  await expect(row.getByText('Voided')).toBeVisible();
+});
+```
+
+## Referensi
+
+### Query
+
+| Metode | Mengembalikan |
+| --- | --- |
+| [`getByRole`](#getbyrole) | `Locator` |
+| [`getByLabel`](#getbylabel) | `Locator` |
+| [`getByPlaceholder`](#getbyplaceholder) | `Locator` |
+| [`getByText`](#getbytext) | `Locator` |
+| [`getByDisplayValue`](#getbydisplayvalue) | `Locator` |
+| [`getByTestId`](#getbytestid) | `Locator` |
+
+Setiap query mengembalikan `Locator` secara sinkron dan tidak melakukan
+pekerjaan apa pun. Key opsi yang tidak diterima query (`{ nam: 'Save' }`)
+melempar `INVALID_LOCATOR` yang menyebut key yang diterimanya.
+
+String yang diberikan ke `getByRole` sebagai nama, `getByLabel`,
+`getByPlaceholder`, `getByText`, atau `getByDisplayValue` mencocokkan seluruh
+teks, peka huruf besar-kecil, setelah normalisasi spasi:
+`getByRole('button', 'Save')` tidak cocok dengan `Save changes`.
+`{ exact: false }` menjadikannya pencocokan substring yang tidak peka huruf
+besar-kecil, dan `RegExp` cocok sebagaimana ditulis.
+
+Setiap query menerima `visible: true`; lihat
+[Duplikat tersembunyi](#hidden-duplicates).
+
+#### `getByRole`
+
+Mencocokkan node berdasarkan [role](#types), opsional dipersempit ke accessible
+name dan state.
+
+```ts
+getByRole(role: Role | RoleAlias, options?: RoleOptions): Locator;
+getByRole(role: Role | RoleAlias, name: TextMatch, options?: Omit<RoleOptions, 'name'>): Locator;
+```
+
+```ts
+screen.getByRole('button', 'Save');
+screen.getByRole('button', 'Save', { exact: false });
+screen.getByRole('button', { name: 'Save', disabled: true }); // the object form
+screen.getByRole('heading', /welcome/i, { level: 1 });
+```
+
+Accessible name berada di posisi kedua, string atau `RegExp`, dengan opsi lain
+setelahnya. Bentuk objek, `{ name: 'Save' }`, adalah query yang sama. Opsinya
+adalah [`RoleOptions`](#types): `pressed` adalah state ditekan pada tombol
+toggle, dan `level` adalah level heading, 1 sampai 6. Untuk konten terlihat di
+dalam item daftar atau status tanpa label, filter berdasarkan teks, misalnya
+`screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })`.
+
+<Note>
+Query role tidak pernah mencocokkan node yang tersembunyi dari pohon
+aksesibilitas: yang tidak dirender, atau yang berada di bawah `aria-hidden`.
+Pada jenis query lain, `visible: true` hanya menyimpan node yang dirender,
+pemeriksaan yang sama dengan `toBeVisible()`, sehingga node `aria-hidden` yang
+tetap tergambar dihitung sebagai terlihat. Lihat
+[Duplikat tersembunyi](#hidden-duplicates). Pada perangkat atau aplikasi
+desktop, query role melewati setiap node yang ditandai tersembunyi oleh
+engine, yang dapat mencakup node yang tergulir keluar dari pandangan: lihat
+[mobile](/reference/mobile#visibility) dan
+[desktop](/reference/desktop#visibility) untuk apa yang ditandai masing-masing.
+</Note>
+
+##### Alias `img`
+
+`img` adalah alias, bukan role ([`RoleAlias`](#types)).
+`getByRole('img', { name })` membangun query yang sama dengan
+`getByRole('image', { name })`. Di web, `image` mencakup `<img>` dengan teks
+alt dan elemen apa pun dengan `role="img"`. `<img alt="">` adalah dekorasi dan
+tidak cocok dengan apa pun, kecuali memiliki `title`, `tabindex`, atau atribut
+ARIA global: maka ia adalah `image`.
+
+##### Role di web
+
+Engine web menurunkan role dari HTML seperti yang dilakukan HTML-AAM:
+
+- `<progress>` adalah `progressbar`, `<meter>` adalah `meter`, `<hr>` adalah
+  `separator`.
+- `<fieldset>` dan `<details>` adalah `group`.
+- `<input type="number">` adalah `spinbutton`. `<input type="file">` adalah
+  `button`.
+- `<select size="3">` adalah `listbox`, seperti yang `multiple`. `<input list>`
+  yang menyebut `<datalist>` adalah `combobox`.
+- `<td>` pada tabel `role="grid"` adalah `gridcell`.
+- `<thead>` dan `<tbody>` adalah `rowgroup`.
+- `<th scope="row">` adalah `rowheader`. `<th>` tanpa scope di samping sel data
+  dengan teks atau anak juga merupakan `rowheader`; baris yang hanya berisi
+  header tetap `columnheader`. Satu `<th>` tanpa scope pada tabel satu baris
+  tidak punya role header, tetapi `scope="col"` atau `scope="colgroup"` yang
+  eksplisit tetap `columnheader`.
+- `<figure>` adalah `figure`, `<article>` adalah `article`.
+- `<header>` dan `<footer>` adalah `banner` dan `contentinfo` hanya di luar
+  konten sectioning atau elemen dengan role sectioning (`article`,
+  `complementary`, `main`, `navigation`, `region`).
+- `<form>` dan `<section>` adalah `form` dan `region` hanya bila memiliki
+  `aria-label`, `aria-labelledby`, atau `title`.
+- `<menu>` adalah `list`; hanya `role="menu"` yang merupakan `menu`.
+- `role="presentation"` dan `role="none"` diabaikan pada elemen yang dapat
+  difokuskan atau yang memiliki atribut ARIA global seperti `aria-label`:
+  `<button role="none">` tetap `button`.
+
+Nama mengikuti aturan yang sama:
+
+- `<legend>`, `<figcaption>`, atau `<caption>` menamai fieldset, figure, atau
+  tabelnya.
+- Role yang dinamai accname dari konten (tombol, tautan, heading, tab, item
+  menu, opsi, checkbox, radio, switch, sel, header baris atau kolom, baris,
+  item pohon, tooltip) mengambil namanya dari turunannya, termasuk shadow tree
+  custom element. Turunan dengan role sendiri yang bukan teks atau struktur
+  (badge `status`, `group` anak dari item pohon, `img`) hanya menambahkan
+  label atau `title`-nya: tab yang memuat `Inbox <span role="status">3</span>`
+  bernama `Inbox`.
+- `<input type="submit">` atau `type="reset"` tanpa `value` terbaca `Submit`
+  atau `Reset`.
+
+##### Role di perangkat
+
+Engine perangkat memetakan tipe platform yang dimilikinya: tab bar atau
+segmented control adalah `tablist`, indikator progres adalah `progressbar`,
+stepper adalah `spinbutton`. Tipe lain dipertahankan apa adanya, jadi role
+tanpa widget native, seperti `tooltip` atau `figure`, tidak cocok dengan apa
+pun di ponsel.
+
+##### Editing host
+
+Editing host `contenteditable`, root tempat editor TipTap, ProseMirror,
+Lexical, atau Slate dirender, adalah `textbox`.
+
+- Nilainya adalah teksnya sebagaimana dirender. Selama fokus, `selection`-nya
+  adalah teks yang dipilih di dalamnya. Nilai mempertahankan spasi dan baris
+  baru, sehingga `toHaveValue` dan `inputValue()` membaca editor
+  `white-space: pre-wrap` seperti textarea.
+- Editor kosong terbaca sebagai `''`: yang hanya memuat `<p><br></p>` atau
+  spasi tanpa jeda berlebar nol yang dipakai editornya untuk mengisi baris
+  kosong. Isian itu tidak pernah menjadi bagian dari nilai.
+- Dinamai oleh `aria-label`, `aria-placeholder`, atau `data-placeholder` yang
+  digambar editornya. Blok di dalamnya adalah konten, bukan textbox.
+- Tag tidak berpengaruh: `<article contenteditable>` adalah editor, bukan
+  article. Kontrol native atau permukaan gambar yang dibuat dapat diedit
+  mempertahankan role-nya sendiri.
+- Nama dari `data-placeholder` sebuah blok (TipTap, ProseMirror) hilang setelah
+  editor berisi konten, seperti petunjuk yang digambar. Sejak itu host adalah
+  `textbox` tanpa nama. Nama dari `aria-label`, `aria-labelledby`,
+  `aria-placeholder`, atau `data-placeholder` milik host sendiri (Quill)
+  tetap ada.
+
+`getByRole` menemukan editor hanya bila host memiliki `role="textbox"`;
+`getByLabel` dan `getByTestId` menjangkaunya dalam kedua kasus. Jangkarkan tes
+pada label atau test id, bukan pada placeholder.
+
+#### `getByLabel`
+
+```ts
+getByLabel(text: TextMatch, options?: TextMatchOptions): Locator;
+```
+
+```ts
+await screen.getByLabel('Email').fill('ada@example.test');
+```
+
+#### `getByPlaceholder`
+
+```ts
+getByPlaceholder(text: TextMatch, options?: TextMatchOptions): Locator;
+```
+
+```ts
+await screen.getByPlaceholder('Search memory...').fill('launch');
+```
+
+#### `getByText`
+
+```ts
+getByText(text: TextMatch, options?: TextMatchOptions): Locator;
+```
+
+```ts
+screen.getByText('Welcome back', { exact: false });
+```
+
+Pada perangkat atau aplikasi desktop, `getByText` mencocokkan teks yang
+ditampilkan node, bukan accessible name-nya. Teks yang diberi aplikasi
+accessible name lain (`5` bernama `Words`, atau teks Android dengan content
+description) dijawab oleh `getByText('5')` dan `getByLabel('Words')`, tidak
+pernah `getByText('Words')`. Hanya node yang tidak menampilkan teks, seperti
+tombol ikon, yang cocok berdasarkan accessible name-nya. Di browser,
+`getByText` hanya membaca konten teks.
+
+Apa yang ditampilkan field teks bergantung pada platform:
+
+| Platform | `getByText` menemukan field berdasarkan |
+| --- | --- |
+| Android | Apa yang dimuatnya, atau petunjuknya saat kosong. Content description-nya dijawab oleh `getByLabel`. |
+| iOS | Labelnya, satu string yang dilaporkan iOS untuknya. |
+| macOS | Accessible name-nya: field tidak punya teks sendiri. |
+
+##### Teks yang bergema
+
+`getByText` menjawab dengan node terdalam yang cocok, sehingga kontainer yang
+menggemakan teks anaknya dihitung sekali, di browser dan di perangkat. Dua
+kecocokan yang tidak saling memuat tetap `LOCATOR_AMBIGUOUS`.
+
+#### `getByDisplayValue`
+
+Mencocokkan kontrol berdasarkan nilai yang ditampilkannya.
+
+```ts
+getByDisplayValue(value: TextMatch, options?: TextMatchOptions): Locator;
+```
+
+```ts
+await screen.getByDisplayValue('ada@example.test').clear();
+```
+
+<Note>
+Di engine web, locator `getByDisplayValue` tidak dapat menjadi cakupan query
+anak atau filter `has`; keduanya gagal dengan `UNSUPPORTED_CAPABILITY`.
+</Note>
+
+#### `getByTestId`
+
+Mencocokkan `testId` node.
+
+```ts
+getByTestId(id: TextMatch, options?: { visible?: boolean }): Locator;
+```
+
+```ts
+screen.getByTestId('todo-3');
+screen.getByTestId(/total-budgeted$/);
+```
+
+- Di web, `testId` adalah nilai atribut test-id milik engine
+  (`web({ testIdAttribute })`, bawaan `data-testid`).
+- Di perangkat, nilainya adalah accessibility identifier atau resource id.
+  Untuk namespace, lihat
+  [resource id Android](/reference/mobile#capabilities) milik engine mobile.
+- String mencocokkan seluruh id, peka huruf besar-kecil; `RegExp` mengujinya.
+- `visible` adalah satu-satunya opsi.
+
+#### Duplikat tersembunyi
+
+Setiap query menerima `visible: true`, yang membuang node yang dilaporkan
+platform sebagai tersembunyi sebelum aturan tepat-satu berjalan. Kerangka
+kerja sering menyimpan salinan tersembunyi dari konten di dokumen, seperti
+drawer yang tertutup atau panel tab yang tidak aktif, dan tanpa `visible`
+kedua salinan cocok.
+
+```ts
+await browser.reload();
+// Two "No memories yet" nodes exist for a moment; one is display:none.
+await expect(screen.getByText('No memories yet', { visible: true })).toBeVisible();
+await screen.getByPlaceholder('Search memory...', { visible: true }).fill('launch');
+await screen.getByTestId('memory-list', { visible: true }).getByRole('listitem').first().tap();
+```
+
+`visible` memakai pemeriksaan visibilitas yang sama seperti `toBeVisible()`,
+`isVisible()`, dan `waitFor()`: apa yang dirender, sebagaimana dibaca
+Playwright.
+
+- Tersembunyi: `display: none`, `visibility: hidden`, kotak tanpa ukuran, isi
+  `<details>` yang tertutup, termasuk konten shadow dan slotted, dan konten di
+  bawah `content-visibility: hidden`.
+- Tidak tersembunyi: isi `<details>` yang tertutup yang ditampilkan CSS
+  halaman lewat `::details-content`, dan konten di bawah
+  `content-visibility: hidden` yang diatur pada elemen yang kotaknya tidak
+  melewatinya (`display: contents`, elemen inline, tabel, baris tabel, ruby).
+  `<svg>`, `<button>`, atau `<fieldset>` inline membuat kotak sendiri, jadi
+  konten di bawahnya tetap terbaca tersembunyi.
+- Tidak tersembunyi: `aria-hidden`, karena spinner dekoratif yang
+  ditandainya tetap tergambar, sehingga `toBeHidden()` padanya menunggu sampai
+  ia pergi.
+- Anak yang mengatur `visibility: visible` di bawah induk tersembunyi adalah
+  terlihat.
+- Di web, teks langsung di bawah elemen `display: contents` dengan
+  `visibility: hidden` adalah tersembunyi, sedangkan Playwright menyebutnya
+  terlihat.
+- Di web, semua yang ada di dalam `<iframe>` tersembunyi adalah tersembunyi,
+  termasuk frame lintas origin.
+- Berfungsi dengan cakupan, `filter`, `first`, `last`, dan `nth`:
+  `getByText('Save', { visible: true }).first()` adalah kecocokan terlihat
+  pertama.
+
+Utamakan ini daripada `browser.locator('p:visible')`, yang mengikat tes pada
+CSS.
+
+### Penyempitan
+
+| Metode | Mengembalikan |
+| --- | --- |
+| [`filter`](#filter) | `Locator` |
+| [`or`](#or) | `Locator` |
+| [`first`](#first) | `Locator` |
+| [`last`](#last) | `Locator` |
+| [`nth`](#nth) | `Locator` |
+
+Penyempitan mengembalikan locator baru tanpa meng-query aplikasi.
+
+#### `filter`
+
+```ts
+filter(options: { hasText?: TextMatch; hasNotText?: TextMatch; has?: Locator; hasNot?: Locator }): Locator;
+```
+
+```ts
+const row = screen.getByRole('listitem').filter({ hasText: 'Invoice 42', hasNotText: 'Paid' });
+await row.getByRole('button', 'Void').tap();
+```
+
+- `hasText` dengan string adalah pencocokan substring yang tidak peka huruf
+  besar-kecil atas kecocokan dan turunannya, berbeda dengan teks query yang
+  mencocokkan secara persis. Berikan `RegExp` untuk yang lebih ketat. Pada
+  perangkat atau aplikasi desktop, fungsi ini membaca accessible name dan nilai
+  selain teks, sehingga menyimpan node yang tidak ditemukan `getByText` dengan
+  string itu.
+- `hasNotText` mengecualikan kecocokan dengan teks subpohon itu, dengan aturan
+  substring atau `RegExp` yang sama.
+- `has` menyimpan kecocokan yang subpohonnya menyelesaikan locator di
+  dalamnya.
+- `hasNot` membuang kecocokan yang subpohonnya menyelesaikan locator di
+  dalamnya. Aturan cakupannya sama seperti `has`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_LOCATOR` | Tidak satu pun dari `hasText`, `hasNotText`, `has`, atau `hasNot` diberikan. |
+| `INVALID_LOCATOR` | Key lain mana pun, bahkan di samping keempatnya: `visible` bukan filter di sini. |
+| `INVALID_LOCATOR` | `has` atau `hasNot` bukan locator runner, atau dibuat oleh screen target lain. |
+
+#### `or`
+
+```ts
+or(other: Locator): Locator;
+```
+
+`a.or(b)` mencocokkan salah satu cabang sekali, dalam urutan dokumen. Fungsi
+ini tetap ketat: bila keduanya cocok dengan node yang berbeda, tindakan
+melempar `LOCATOR_AMBIGUOUS`. Tambahkan `first()` bila salah satunya boleh.
+Kedua locator harus berasal dari screen dan percobaan yang sama. Di web,
+keduanya memerlukan rantai frame-selector literal yang identik; cabang
+display-value tidak dapat digabungkan.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_LOCATOR` | `other` bukan locator runner, atau milik screen atau percobaan lain. |
+| `UNSUPPORTED_CAPABILITY` | Cabang web memiliki rantai frame-selector yang berbeda, atau cabangnya adalah query display-value. |
+
+#### `first`
+
+```ts
+first(): Locator;
+```
+
+```ts
+await screen.getByRole('listitem').first().tap();
+```
+
+#### `last`
+
+```ts
+last(): Locator;
+```
+
+```ts
+await screen.getByRole('listitem').last().tap();
+```
+
+#### `nth`
+
+```ts
+nth(index: number): Locator;
+```
+
+```ts
+await screen.getByRole('row').nth(2).getByRole('checkbox').check();
+```
+
+`index` berbasis nol.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_LOCATOR` | Indeks negatif atau bukan bilangan bulat. |
+
+### Tindakan screen
+
+| Metode | Mengembalikan |
+| --- | --- |
+| [`screen.tapAt`](#screen-tapat) | `Promise<void>` |
+| [`screen.doubleTapAt`](#screen-doubletapat) | `Promise<void>` |
+| [`screen.swipe`](#screen-swipe) | `Promise<void>` |
+| [`screen.scrollUntilVisible`](#screen-scrolluntilvisible) | `Promise<void>` |
+| [`screen.scrollTo`](#screen-scrollto) | `Promise<void>` |
+
+`tapAt`, `doubleTapAt`, dan `swipe` bertindak pada viewport.
+
+#### `screen.tapAt`
+
+Gunakan untuk pin di canvas atau kontrol yang tidak terdaftar di pohon.
+
+```ts
+tapAt(point: ScreenPoint, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+const map = (await screen.getByRole('image', 'Map').boundingBox())!;
+await screen.tapAt({ x: map.x + 360, y: map.y + 70 });
+
+await screen.tapAt({ x: '50%', y: '50%' });
+```
+
+- Setiap koordinat adalah piksel CSS dari sudut kiri atas viewport, ruang
+  tempat `boundingBox()` melapor, atau persentase viewport dari `'0%'` sampai
+  `'100%'`, dibulatkan ke piksel terdekat (`'100%'` adalah piksel terakhir).
+  Keduanya boleh dicampur: `{ x: '50%', y: 120 }`.
+- Tidak ada yang diselesaikan atau ditunggu; halaman yang menentukan apa yang
+  terkena ketukan.
+- Memakai `config.actionTimeout`.
+- Utamakan locator bila pohon mencantumkan kontrolnya, karena titik bergeser
+  mengikuti tata letak. Untuk titik di dalam node, `tap({ position })`
+  membaca kotak node untuk Anda.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Koordinat negatif atau tidak terhingga, atau string yang bukan persentase dari `'0%'` sampai `'100%'`. |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak mencantumkan `tap` di pointer actions-nya. |
+
+<Note>
+`tapAt` tidak dicakup: pada locator, fungsi ini tetap mengetuk titik viewport.
+</Note>
+
+#### `screen.doubleTapAt`
+
+Gunakan untuk mengetuk dua kali titik viewport ketika pohon tidak
+mencantumkan targetnya.
+
+```ts
+doubleTapAt(point: ScreenPoint, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
+```
+
+- Menerima `ScreenPoint`, piksel atau persentase, seperti
+  [`tapAt`](#screen-tapat).
+- Halaman atau perangkat yang menentukan apa yang menerima gestur. Di web,
+  ini mengirim klik ganda tombol utama.
+- Di perangkat, ini mengirim dua tekanan di titik itu, seperti `doubleTap()`
+  pada node. Lihat [Keterbatasan perangkat yang diketahui](/mobile#known-device-limitations)
+  untuk waktunya di iOS.
+- Bawaannya `config.actionTimeout`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Koordinat negatif atau tidak terhingga, string yang bukan persentase dari `'0%'` sampai `'100%'`, atau opsi yang tidak dikenal. |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak mencantumkan `doubleTap` di pointer actions-nya. |
+
+<Note>
+`doubleTapAt` tidak dicakup: pada locator, fungsi ini tetap mengetuk dua kali
+titik viewport.
+</Note>
+
+#### `screen.swipe`
+
+```ts
+swipe(options: SwipeOptions | SwipePathOptions): Promise<void>;
+```
+
+```ts
+await screen.swipe({ direction: 'up', momentum: 'fast' });
+
+const row = (await screen.getByText('Design review').boundingBox())!;
+await screen.swipe({
+  from: { x: row.x + row.width - 10, y: row.y + row.height / 2 },
+  to: { x: row.x + 10, y: row.y + row.height / 2 },
+  duration: 300,
+});
+
+await screen.swipe({ from: { x: '50%', y: '80%' }, to: { x: '50%', y: '20%' } });
+```
+
+`{ direction, momentum? }` adalah gestur scroll pada layar:
+
+- `direction` adalah arah konten bergulir, bukan arah jari: `'down'`
+  menampilkan apa yang ada di bawah.
+- `momentum` adalah kekuatan lemparannya, `'none'` secara bawaan. `'none'`
+  adalah seretan biasa sejauh setengah permukaan, `'slow'` lemparan pendek,
+  `'fast'` yang panjang. Engine menentukan seberapa jauh masing-masing.
+
+`{ from, to, duration? }` adalah swipe sepanjang jalur di antara dua titik
+viewport: swipe sentuh di perangkat, seretan pointer di platform dokumen.
+Gunakan untuk menampilkan aksi baris, menutup sheet, atau menyeret kartu antar
+kolom.
+
+- `from` dan `to` adalah `ScreenPoint`, piksel atau persentase, seperti yang
+  diterima [`tapAt`](#screen-tapat).
+- `duration` adalah lama gestur, bilangan bulat dari 16 sampai 10000 ms. Bila
+  dihilangkan, memakai bawaan engine.
+
+Memakai `config.actionTimeout` dan tidak menerima opsi `timeout`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | Gestur ditolak. |
+| `INVALID_ARGUMENT` | Campuran kedua bentuk, durasi di luar rentang, koordinat di luar bidang atau bukan persentase dari `'0%'` sampai `'100%'`, atau key `timeout`. |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak mencantumkan `swipe` di actions-nya (arah) atau `swipeTo` di pointer actions-nya (jalur). |
+
+#### `screen.scrollUntilVisible`
+
+```ts
+scrollUntilVisible(
+  target: Locator,
+  options?: { direction?: ScrollDirection; momentum?: Momentum; timeout?: number },
+): Promise<void>;
+```
+
+```ts
+await screen.scrollUntilVisible(screen.getByRole('button', 'Accept'));
+await screen.getByTestId('feed').scrollUntilVisible(row);
+```
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `target` | `Locator` | - |
+| `options.direction` | `ScrollDirection` | `'down'` |
+| `options.momentum` | `Momentum` | `'slow'` |
+| `options.timeout` | `number` | `30000` |
+
+- `momentum` seperti yang didefinisikan [`screen.swipe`](#screen-swipe).
+  Langkah yang lebih panjang lebih cepat, tetapi tidak boleh membawa target
+  melewati permukaan tanpa terlihat, seperti pada daftar virtual.
+- `timeout` memiliki bawaan sendiri, bukan `config.actionTimeout`. Nilai ini
+  membatasi seluruh scroll, setiap swipe termasuk.
+- Pada `screen`, setiap langkah men-swipe viewport. Pada locator, setiap
+  langkah men-swipe node itu. Jadi feed atau tabel yang merupakan kontainer
+  scroll sendiri berpindah halaman tanpa pointer harus di atasnya lebih dulu.
+- Berhenti pada kecocokan pertama yang tidak tersembunyi. Di perangkat, node
+  di bawah keyboard layar tersembunyi, sehingga scroll berlanjut
+  ([Visibilitas mobile](/reference/mobile#visibility)).
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_LOCATOR` | `target` bukan locator runner, atau dibuat oleh screen target lain. |
+| `INVALID_ARGUMENT` | Opsi yang tidak diterimanya. |
+| `LOCATOR_NOT_FOUND` | Tenggat habis lebih dulu, swipe yang terpotong termasuk. |
+
+#### `screen.scrollTo`
+
+Men-scroll ke tepi halaman atau daftar, sejauh yang bisa. Gunakan untuk
+`cy.scrollTo('bottom')` di Cypress, `scrollTo('bottom')` di Detox, atau
+`scrollToEnd()` di Appium.
+
+```ts
+scrollTo(edge: ScrollEdge, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.scrollTo('bottom');
+await expect(screen.getByRole('contentinfo')).toBeInViewport();
+
+await screen.getByTestId('feed').scrollTo('top', { timeout: 60_000 });
+```
+
+`edge` adalah `'top'`, `'bottom'`, `'left'`, atau `'right'`. Untuk men-scroll
+daftar di dalam halaman, panggil pada daftar itu: [`scrollTo`](#scrollto).
+
+- Di web, `screen` men-scroll halaman. Bila halaman itu sendiri tidak
+  bergulir, seperti pada app shell, fungsi ini men-scroll kontainer scroll di
+  bawah titik tengah viewport; iframe di sana tidak dimasuki, jadi panggil
+  pada locator di dalam frame. `scroll-behavior: smooth` dilewati dan tidak
+  ada event wheel yang dipicu.
+- Di perangkat, fungsi ini menyeret ke arah tepi dari tengah kontainer (layar
+  pada `screen`) sampai seretan tidak menggerakkan apa pun. Spinner tidak
+  dihitung sebagai gerakan. Daftar sepanjang 45 layar memakan sekitar 22 detik
+  di emulator Android dan 50 detik di simulator iOS, jadi beri `timeout` yang
+  lebih lama untuk daftar yang sangat panjang.
+- Konten yang bertambah ketika ujung tercapai diikuti, tetapi pemuatan lambat
+  tidak ditunggu. Untuk mencapai baris yang dimuat feed, gunakan
+  [`scrollUntilVisible`](#screen-scrolluntilvisible).
+- Di perangkat, seretan yang mendarat pada sesuatu yang tidak bergulir tidak
+  menggerakkan apa pun, sehingga terbaca sebagai tepi.
+- Di perangkat, seretan terakhir melewati tepi, jadi `scrollTo('top')` pada
+  daftar dengan pull-to-refresh me-refresh-nya. Konten yang berubah sendiri di
+  dalam kontainer, seperti timer atau carousel yang maju otomatis, terbaca
+  sebagai gerakan dan terus menyeret sampai batas waktu: panggil `scrollTo`
+  pada daftar, bukan pada layar.
+- Batas waktunya adalah [`config.actionTimeout`](/reference/config#actiontimeout).
+  Nilai ini membatasi seluruh scroll.
+- Di web, fungsi ini selesai seketika bila kontainer sudah di tepi atau tidak
+  ada yang bergulir. Di perangkat, fungsi ini tetap mengirim satu seretan
+  untuk memastikan, yang dapat memicu pull-to-refresh.
+- Screen milik frame (`browser.frameLocator()`) menolaknya. Panggil pada
+  locator di dalam frame.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Tepi yang tidak dikenal, opsi selain `timeout`, atau screen milik frame. |
+| `ACTION_FAILED` | Tepi tidak tercapai sebelum batas waktu: `scrollTo('bottom') did not reach the edge within 30000ms (the content was still moving after 24 drags when the budget ran out)`. Tanda kurung memuat alasan dari engine. |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak mencantumkan `scrollTo` di actions-nya, seperti engine desktop. |
+
+### Pembacaan screen
+
+| Metode | Mengembalikan |
+| --- | --- |
+| [`screen.tree`](#screen-tree) | `Promise<string>` |
+| [`screen.debug`](#screen-debug) | `Promise<void>` |
+| [`screen.pause`](#screen-pause) | `Promise<void>` |
+
+`tree` dan `debug` membaca seluruh layar sekali, tanpa menunggu, dan berfungsi
+di setiap engine. Keduanya berjalan sebagai langkah. Locator tidak
+memilikinya, dan frame melempar `INVALID_ARGUMENT`.
+
+#### `screen.tree`
+
+Mengembalikan layar sebagaimana dibaca agent. Gunakan untuk menulis locator.
+
+```ts
+tree(options?: ActionOptions): Promise<string>;
+```
+
+```text
+#n29 textbox "New todo"
+#n30 button "Add"
+ #n35 listitem "Milk Delete Milk" testid="todo"
+  #n36 checkbox "Milk" [checked]
+```
+
+- Satu node per baris, sebagai `#id role "name" text="…" [states]`, dengan
+  anak yang diindentasi dan secret disamarkan.
+- Memakai `config.actionTimeout`.
+- Teksnya memiliki format dan batas ukuran yang sama dengan
+  [layar saat gagal](/debugging#traces) di trace.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Dipanggil pada frame, atau dengan opsi yang tidak diterimanya. |
+
+#### `screen.debug`
+
+Mencetak [`screen.tree()`](#screen-tree) ke
+[output konsol](/reference/reporters#console-output) tes.
+
+```ts
+debug(options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.debug();
+```
+
+#### `screen.pause`
+
+Tes dijeda pada baris ini, dengan aplikasi terbuka, sampai dilanjutkan. Anda
+dapat memakainya di `e2e run` mana pun, dengan atau tanpa
+[`--step`](/reference/cli#step-mode).
+
+```ts
+pause(): Promise<void>;
+```
+
+```ts
+await screen.pause();
+```
+
+Di terminal, jeda ditampilkan di bawah tesnya. Tambahkan `--headed` untuk
+melihat browser selagi tes dijeda.
+
+```text
+ ❯ |web| tests/checkout.e2e.ts 0/1
+   └── pays with a card (k3f9)
+       ⏸ paused  screen.pause()  tests/checkout.e2e.ts:5
+
+ Test Files  0 passed (1)
+      Tests  0 passed (1)
+
+Paused (k3f9) at screen.pause()
+  press enter to resume, press h to show help, press q to quit
+```
+
+Tekan Enter untuk melanjutkan tes, `h` untuk mencantumkan tombol, atau `q`
+untuk menghentikan eksekusi dengan exit 130, seperti pada
+[prompt `--step`](/reference/cli#step-mode). Tekan `s` untuk layar atau `l`
+untuk log aplikasi, lalu gunakan tombol viewer yang tercantum di sana.
+
+Tanpa terminal, seperti di shell milik coding agent, jeda dicetak beserta
+layar yang ditunggunya:
+
+```text
+Paused (k3f9) in pays with a card [web]:
+  screen.pause() (tests/checkout.e2e.ts:5)
+Screen:
+  http://localhost:3000/checkout
+  heading "Checkout"
+Next: e2e run --step next to resume the test, or e2e run --step stop to end the run.
+```
+
+- Untuk melanjutkan tes, jalankan `e2e run --step next` dari shell lain di
+  direktori yang sama. Untuk mengakhiri eksekusi dengan exit 130, jalankan
+  `e2e run --step stop`. Perintah ini dapat dipakai dengan atau tanpa
+  terminal. Pada jeda ini, Anda dapat mengirim `rest` sebagai pengganti
+  `next`.
+- Anda mendapat jawaban begitu tes dijeda lagi atau eksekusi berakhir. Di
+  akhir, Anda mendapat `The run has ended.` dan exit code eksekusi.
+  [Perintah langkah](/reference/cli#step-commands) menjelaskan isi setiap
+  jawaban.
+- Untuk [menyambung lewat MCP](/reference/mcp#attaching-to-a-held-test) dari
+  direktori yang sama, berikan ID dari header jeda, seperti
+  `open_session {attach: "k3f9"}`.
+- Eksekusi tanpa terminal melewati batas waktu setelah 30 menit tanpa
+  perintah.
+- Dengan beberapa worker, jeda mengantre satu per satu selagi worker lain
+  melanjutkan.
+- Hanya satu eksekusi per direktori yang dapat dikendalikan dengan perintah
+  `--step` pada satu waktu.
+- Tes dijeda setiap kali baris itu berjalan, pada setiap percobaan, termasuk
+  percobaan ulang dan tes setup.
+- Pada eksekusi `--step`, tes tetap dijeda di `screen.pause()` setelah `n`,
+  `a`, atau `e2e run --step rest`.
+- Waktu jeda tidak dihitung terhadap batas waktu apa pun.
+- Tes tidak dijeda dalam sesi yang dibuka `open_session {test}`
+  [MCP](/coding-agents#let-the-agent-use-the-app), dalam program di
+  `@e2e-dev/core` atau `openHost`, atau dalam `run()` dari `e2e/runner`.
+  Dengan `CI` diatur, tes tetap gagal dengan `PAUSE_UNAVAILABLE` di `run()`,
+  seperti di `e2e run`.
+- Di `e2e run --watch`, hanya eksekusi yang sedang berjalan yang dibatalkan
+  ketika `q` ditekan pada jeda atau `e2e run --step stop` dijalankan.
+- Locator tidak memilikinya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `PAUSE_UNAVAILABLE` | `CI` diatur. Hapus panggilan sebelum commit, atau jalankan tes dengan `e2e run` di terminal. Panggilan di tempat yang tidak mengizinkan jeda gagal dengan error di bawahnya. |
+| `INVALID_ARGUMENT` | Dipanggil pada locator atau frame, di hook [`afterEach`](/reference/test#aftereach), teardown fixture, atau kode yang tidak di-await yang berjalan setelah isi tes selesai. Panggil pada `screen`, di antara langkah pada penyiapan fixture, hook `beforeEach`, atau isi tes. |
+| `ACTION_FAILED` | Dipanggil di dalam langkah agent, seperti hook [`onAction`](/reference/agent#agent-act) atau [executor kustom](/executors). Langkah gagal dengan pesan jeda, dan tes tidak dijeda. Di [tool proyek](/tools) pada agent bawaan, penolakan kembali ke model sebagai hasil tool yang gagal dan langkah berlanjut. Panggil di antara langkah sebagai gantinya. |
+| `ASSERTION_FAILED` | Dipanggil di dalam pembacaan [`expect.poll`](/reference/expect#polling-a-value). Pembacaan dicoba ulang sampai polling melewati batas waktu. Panggil di luar pembacaan. |
+| `STEP_NOT_AWAITED` | Isi tes selesai sementara `screen.pause()` yang tidak di-await masih menunggu. Tes gagal pada baris jeda itu. Taruh `await` di depan panggilan. |
+| `RUNNER_BUSY` | Eksekusi tidak punya terminal, dan eksekusi lain di direktori sudah dikendalikan dengan `e2e run --step`. Akhiri eksekusi itu dengan `e2e run --step stop`, atau jalankan tes ini di terminal. Setelah eksekusi lain berakhir, tes dijeda pada `screen.pause()` berikutnya di eksekusi ini. |
+
+### Tindakan locator
+
+| Metode | Mengembalikan |
+| --- | --- |
+| [`tap`](#tap) | `Promise<void>` |
+| [`click`](#tap) | `Promise<void>` |
+| [`doubleTap`](#doubletap) | `Promise<void>` |
+| [`dblclick`](#doubletap) | `Promise<void>` |
+| [`secondaryTap`](#secondarytap) | `Promise<void>` |
+| [`longPress`](#longpress) | `Promise<void>` |
+| [`fill`](#fill) | `Promise<void>` |
+| [`pressSequentially`](#presssequentially) | `Promise<void>` |
+| [`clear`](#clear) | `Promise<void>` |
+| [`press`](#press) | `Promise<void>` |
+| [`check`](#check) | `Promise<void>` |
+| [`uncheck`](#uncheck) | `Promise<void>` |
+| [`selectOption`](#selectoption) | `Promise<void>` |
+| [`focus`](#focus) | `Promise<void>` |
+| [`blur`](#blur) | `Promise<void>` |
+| [`hover`](#hover) | `Promise<void>` |
+| [`setInputFiles`](#setinputfiles) | `Promise<void>` |
+| [`dragTo`](#dragto) | `Promise<void>` |
+| [`scrollIntoView`](#scrollintoview) | `Promise<void>` |
+| [`swipe`](#swipe) | `Promise<void>` |
+| [`scrollTo`](#scrollto) | `Promise<void>` |
+
+Setiap tindakan menyelesaikan satu node, menunggu actionability, dan melakukan
+satu operasi. Batas waktunya adalah
+[`config.actionTimeout`](/reference/config#actiontimeout), dan setiap
+tindakan menerima `{ timeout }`, dalam milidetik, untuk menggantinya: `0`
+menunggu sampai batas waktu tes, atau `cleanupTimeout` di `afterEach`.
+Tindakan hanya menerima opsi yang disebut signature-nya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak mencantumkan jenis tindakan di `actions`; dilempar sebelum mencapai engine. |
+| `INVALID_ARGUMENT` | Key opsi yang tidak diterima tindakan, termasuk `trial`, `force`, atau `noWaitAfter` milik Playwright, atau `timeout` yang negatif, `NaN`, atau tak hingga. Dilempar sebelum node diselesaikan, sehingga kontrol tidak pernah disentuh. |
+| `LOCATOR_NOT_FOUND` | Tidak ada kecocokan sebelum batas waktu. |
+| `LOCATOR_AMBIGUOUS` | Lebih dari satu kecocokan. |
+| `ACTION_FAILED` | Tindakan mungkin sudah ter-commit; tidak pernah diulang. |
+
+#### `tap`
+
+```ts
+tap(options?: TapOptions): Promise<void>;
+click(options?: TapOptions): Promise<void>;
+```
+
+```ts
+await screen.getByRole('button', 'Save').tap({ timeout: 10_000 });
+await screen.getByRole('image', 'Seat map').tap({ position: { x: 120, y: 48 } });
+await row.click({ modifiers: ['Shift'] });
+await screen.getByText('Shipping address').tap({ count: 3 });
+```
+
+`click` adalah alias `tap`. Opsinya adalah [`TapOptions`](#types):
+
+- `count`: berapa banyak ketukan berturut-turut, bilangan bulat aman yang
+  positif, bawaan 1. Di browser, klik tiba sebagai satu rangkaian klik (multi-klik), sehingga
+  klik tiga kali memilih satu paragraf. Di perangkat, ada `count` tekanan
+  dengan irama `doubleTap`. `count: 2` adalah tindakan yang sama dengan
+  [`doubleTap()`](#doubletap). Tiga atau lebih memerlukan engine yang
+  mencantumkan tindakan `multiTap`; engine browser dan mobile keduanya
+  mencantumkannya.
+- `modifiers`: tombol yang ditahan selagi pointer mengklik: `Shift`,
+  `Control`, `Alt`, `Meta`, atau `ControlOrMeta` (Control di Windows dan
+  Linux, Meta di macOS). Engine browser menahannya.
+- `position`: offset dari sudut kiri atas node, di dalam border-nya, dalam
+  piksel CSS. Tanpanya platform memilih titik, biasanya tengah node. Engine
+  men-scroll node ke dalam pandangan bila mencantumkan `scrollIntoView`.
+  Pemeriksaan actionability platform lainnya (aktif, tidak tertutup) tidak
+  berjalan.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Modifier yang tidak dikenal atau berulang, `modifiers` di samping `position`, `count` yang bukan bilangan bulat aman positif, atau `count` di atas 1 di samping `position`. |
+| `UNSUPPORTED_CAPABILITY` | `modifiers` pada engine yang tidak mendeklarasikan `tapModifiers`, termasuk engine mobile; dilempar sebelum bertindak. |
+| `UNSUPPORTED_CAPABILITY` | `count` 3 atau lebih pada engine tanpa tindakan `multiTap`, atau di atas batas engine (200 pada engine mobile); dilempar sebelum bertindak. |
+| `UNSUPPORTED_CAPABILITY` | `position` pada engine tanpa pointer action `tap`. |
+| `ACTION_FAILED` | `position` pada node yang tidak dapat dibawa ke pandangan oleh engine browser; scroll-nya menunggu visibilitas. Engine lain gagal sebagaimana dilaporkannya. |
+| `LOCATOR_NOT_FOUND` | `position` pada node yang terselesaikan tetapi tidak pernah menampilkan kotak yang terlihat dalam batas waktu. |
+
+#### `doubleTap`
+
+```ts
+doubleTap(options?: ClickOptions): Promise<void>;
+dblclick(options?: ClickOptions): Promise<void>;
+```
+
+```ts
+await screen.getByRole('cell', 'Q3 budget').doubleTap();
+```
+
+`dblclick` adalah alias `doubleTap`. Menerima `timeout` dan `modifiers`, dengan
+aturan dan error yang sama seperti [`tap`](#tap).
+
+#### `secondaryTap`
+
+```ts
+secondaryTap(options?: ClickOptions): Promise<void>;
+```
+
+```ts
+await screen.getByRole('row', /Invoice 42/).secondaryTap();
+```
+
+Klik kanan, atau ketukan dua jari. Menerima `timeout` dan `modifiers`, dengan
+aturan dan error yang sama seperti [`tap`](#tap).
+
+#### `longPress`
+
+```ts
+longPress(options?: LongPressOptions): Promise<void>;
+```
+
+```ts
+await screen.getByText('Design review').longPress({ duration: 800 });
+```
+
+- `duration` adalah lama menahan, bilangan bulat dari 100 sampai 10000 ms.
+  Yang lain adalah `INVALID_ARGUMENT`.
+- Tanpanya, bawaan engine berlaku: 500 ms pada engine browser, satu detik pada
+  engine mobile.
+
+#### `fill`
+
+Mengganti konten input saat ini.
+
+```ts
+fill(value: string | Secret, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByLabel('Email').fill('ada@example.test');
+await screen.getByLabel('Password').fill(credentials.user('member').password);
+```
+
+`Secret` tidak pernah dicatat, dilaporkan, atau dikirim ke model.
+
+<Note>
+`fill` mengatur nilai secara langsung dan tidak memicu event tombol.
+Autocomplete, kotak search-as-you-type, atau input bertopeng yang terhubung ke
+`keydown` atau `keyup` tidak pernah bereaksi padanya. Gunakan
+[`pressSequentially`](#presssequentially) untuk itu.
+</Note>
+
+#### `pressSequentially`
+
+Mengetik lewat keyboard engine dan menambahkan ke konten saat ini.
+
+```ts
+pressSequentially(text: string, options?: PressSequentiallyOptions): Promise<void>;
+```
+
+```ts
+await screen.getByLabel('City').pressSequentially('War', { delay: 50 });
+```
+
+- `delay` menunggu sekian milidetik di antara karakter, masing-masing dikirim
+  dalam panggilan keyboard sendiri. Tanpanya seluruh teks masuk dalam satu
+  panggilan.
+- Fokus, jeda, dan ketukan tombol berbagi satu tenggat tindakan: jeda dipotong
+  pada tenggat itu dan tidak ada karakter yang dikirim melewatinya.
+- Langkah mencatat locator, bukan teksnya, seperti `fill`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | Tenggat lewat di tengah teks; error menyebut berapa karakter yang masuk. |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak memiliki tindakan `focus` atau kapabilitas `keyboard`; dilempar sebelum node apa pun diselesaikan. |
+| `INVALID_ARGUMENT` | `Secret` saat runtime (error tipe saat kompilasi): secret diisikan, tidak pernah diketik sebagai ketukan tombol. |
+
+#### `clear`
+
+```ts
+clear(options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByLabel('Search').clear();
+```
+
+#### `press`
+
+```ts
+press(key: string, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByRole('textbox', 'Search').press('Enter');
+await screen.getByRole('textbox', 'Notes').press('ControlOrMeta+a');
+```
+
+Tombol adalah nol atau lebih modifier dan satu tombol, digabung dengan `+`,
+seperti yang dicantumkan [tata bahasa tombol](/reference/engine#keys).
+`Shift++` menekan `+`.
+
+Pada engine web, karakter yang tidak ada di keyboard AS (`é`, `中`) hanya
+ditekan di Chromium. Halaman mendapat `keydown`, `input`, dan `keyup` yang sama
+seperti tombol lain, dengan `code` kosong dan `keyCode` 0. Masukkan dengan
+[`fill`](#fill) atau [`pressSequentially`](#presssequentially) di Firefox dan
+WebKit.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Tombol yang tidak dimiliki platform. Pada engine web, karakter yang tidak ada di keyboard AS, di Firefox atau WebKit. |
+
+#### `check`
+
+```ts
+check(options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByRole('checkbox', 'Remember me').check();
+```
+
+Pada engine web, checkbox atau radio yang tersembunyi di bawah labelnya sendiri
+(seperti di Element Plus) diklik lewat label itu. Hal lain yang berada di atas
+titik yang dituju klik tetap gagal dengan `ACTION_FAILED`.
+
+#### `uncheck`
+
+```ts
+uncheck(options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByRole('checkbox', 'Remember me').uncheck();
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | Tombol radio native yang tercentang, yang hanya dikosongkan oleh radio lain dalam grupnya. |
+
+#### `selectOption`
+
+```ts
+selectOption(value: SelectOption, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByLabel('Plan').selectOption('Pro');
+await screen.getByLabel('Plan').selectOption({ label: 'Pro' });
+await screen.getByLabel('Plan').selectOption({ value: 'pro' });
+```
+
+Berikan string label, atau objek dengan tepat satu dari `label`, `value`
+(atribut value, yang dikirim formulir), atau `index` (berbasis nol).
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Lebih dari satu opsi per panggilan: array, atau objek dengan lebih dari satu key itu. Juga `index` yang negatif atau pecahan. Dilempar sebelum engine bertindak. |
+
+#### `focus`
+
+```ts
+focus(options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByLabel('Email').focus();
+```
+
+#### `blur`
+
+```ts
+blur(options?: ActionOptions): Promise<void>;
+```
+
+Hanya web. Jika node yang cocok memang tidak sedang fokus, ini tidak berefek.
+
+```ts
+await screen.getByLabel('Email').blur();
+```
+
+#### `hover`
+
+```ts
+hover(options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByRole('button', 'Account').hover();
+```
+
+#### `setInputFiles`
+
+```ts
+setInputFiles(files: string | readonly string[] | FilePayload | readonly FilePayload[], options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByLabel('Receipt').setInputFiles('fixtures/receipt.pdf');
+await screen.getByLabel('Receipt').setInputFiles({
+  name: 'receipt.txt', mimeType: 'text/plain', buffer: Buffer.from('Receipt total: 12.00'),
+});
+await screen.getByLabel('Receipt').setInputFiles([]);
+```
+
+Hanya web. Jalur diselesaikan dari root proyek. Berikan objek biasa yang hanya berisi field `FilePayload`: `name: string`, `mimeType: string`, dan `buffer: Buffer`. Berikan satu payload atau array payload; jangan mencampur jalur dan payload dalam satu array. Gabungan ukuran payload harus kurang dari 50 MiB. Untuk file yang lebih besar, gunakan jalur bila target mendukung pemindahan file seukuran itu. Array kosong mengosongkan input dan memicu `input` dan `change`. Tombol yang membuka pemilih file menerima masukan yang sama.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Jalur kosong atau hilang, jalur di bawah direktori yang tidak dapat dicari runner, payload tidak valid, jalur dan payload bercampur, atau total payload 50 MiB atau lebih. |
+| `UNSUPPORTED_CAPABILITY` | Pada perangkat, atau untuk payload pada engine yang tidak mendeklarasikan `setInputFilePayloads`. |
+| `ACTION_FAILED` | Tombol yang tidak membuka pemilih file. |
+
+#### `dragTo`
+
+```ts
+dragTo(target: Locator, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByText('Design review').dragTo(screen.getByRole('region', 'Done'));
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_LOCATOR` | `target` bukan locator runner, atau dibuat oleh screen target lain. |
+
+#### `scrollIntoView`
+
+```ts
+scrollIntoView(options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByRole('contentinfo').scrollIntoView();
+```
+
+#### `swipe`
+
+```ts
+swipe(options: SwipeOptions & ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByTestId('feed').swipe({ direction: 'down', momentum: 'slow' });
+```
+
+Fungsi ini menerima `{ direction, momentum? }` seperti yang didefinisikan
+[`screen.swipe`](#screen-swipe), ditambah `timeout`, yang ditolak
+`screen.swipe`. Tidak ada bentuk `{ from, to }`.
+
+#### `scrollTo`
+
+```ts
+scrollTo(edge: ScrollEdge, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByTestId('feed').scrollTo('bottom');
+await screen.getByRole('list', 'Photos').scrollTo('right');
+```
+
+Men-scroll node, atau leluhur terdekatnya yang bergulir sepanjang sumbu tepi,
+ke sebuah tepi. Di perangkat, fungsi ini menyeret di dalam kotak node, jadi
+tentukan daftarnya sendiri, bukan satu baris. Selebihnya seperti yang
+dijelaskan [`screen.scrollTo`](#screen-scrollto).
+
+### Pembacaan locator
+
+| Metode | Mengembalikan |
+| --- | --- |
+| [`textContent`](#textcontent) | `Promise<string \| null>` |
+| [`inputValue`](#inputvalue) | `Promise<string>` |
+| [`getAttribute`](#getattribute) | `Promise<string \| null>` |
+| [`isVisible`](#isvisible) | `Promise<boolean>` |
+| [`isHidden`](#ishidden) | `Promise<boolean>` |
+| [`isEnabled`](#isenabled) | `Promise<boolean>` |
+| [`isDisabled`](#isdisabled) | `Promise<boolean>` |
+| [`isChecked`](#ischecked) | `Promise<boolean>` |
+| [`boundingBox`](#boundingbox) | `Promise<{ x, y, width, height } \| null>` |
+| [`screenshot`](#screenshot) | `Promise<string>` |
+| [`count`](#count) | `Promise<number>` |
+| [`all`](#all) | `Promise<Locator[]>` |
+| [`allTextContents`](#alltextcontents) | `Promise<string[]>` |
+| [`waitFor`](#waitfor) | `Promise<void>` |
+
+Pembacaan mengikuti [Aturan pencocokan](#match-rules). `count`, `all`, dan
+`allTextContents` mengambil snapshot dan tidak menunggu.
+
+Pada field aman, `textContent`, `inputValue`, `getAttribute`, dan
+`allTextContents` melempar `POLICY_DENIED`, seperti
+[matcher `expect`](/reference/expect#secure-fields) yang bersesuaian.
+`isEnabled`, `isDisabled`, `isChecked`, dan `boundingBox` diizinkan di sana,
+dan `screenshot` menyamarkan field itu.
+
+#### `textContent`
+
+Membaca teks node yang dirender dengan spasi diciutkan menjadi satu spasi.
+
+```ts
+textContent(): Promise<string | null>;
+```
+
+```ts
+const message = await screen.getByRole('alert').textContent();
+```
+
+- Di web, itu adalah apa yang dibaca `innerText`, bukan `textContent` milik
+  DOM: CSS `text-transform` berlaku, turunan `display: none` tidak
+  diikutkan, dan `<br>` terbaca sebagai spasi.
+- Node yang sendiri tidak dirender, seperti yang `display: none`, membaca teks
+  DOM-nya, seperti `innerText`.
+
+#### `inputValue`
+
+```ts
+inputValue(): Promise<string>;
+```
+
+```ts
+const email = await screen.getByLabel('Email').inputValue();
+```
+
+Pada checkbox atau radio, `inputValue()` dan `toHaveValue` membaca atribut
+value-nya, `on` bila tidak punya, apa pun state centangnya. `isChecked()`
+membaca state-nya.
+
+`inputValue()` membaca widget rentang seperti
+[`toHaveValue`](/reference/expect#tohavevalue). `inputValue()` milik
+Playwright melempar error pada widget ARIA.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | Node tanpa nilai, seperti heading atau tombol. Field tanpa nilai terbaca `""`. |
+
+#### `getAttribute`
+
+```ts
+getAttribute(name: string): Promise<string | null>;
+```
+
+```ts
+const href = await screen.getByRole('link', 'Docs').getAttribute('href');
+```
+
+Pada perangkat, sebuah node membawa hingga lima atribut:
+
+- `label`: label aksesibilitas. Di iOS, itu adalah label milik perangkat
+  sendiri, jadi field kosong yang placeholder-nya sudah dilipat keluar
+  mempertahankan label lengkapnya. Di Android, itu adalah content description,
+  atau teks node bila tidak ada deskripsi. Field Android kosong yang hanya
+  menampilkan petunjuknya tidak punya `label`, begitu pula field Android
+  kosong yang content description-nya sama dengan petunjuknya.
+- `resource-id`: test id node, yaitu resource id Android atau accessibility
+  identifier iOS (yang dibaca Appium sebagai `name`).
+- `class`: nama class Android, atau tipe elemen iOS tanpa awalan
+  `XCUIElementType`, seperti `TextField` (yang dibaca Appium sebagai `type`).
+- `content-desc`: hanya Android. Tidak ada bila content description sama
+  dengan teks atau petunjuk yang terlihat.
+- `placeholder`: ada bila platform melaporkan petunjuk atau placeholder.
+
+Pada device cloud iOS yang menyajikan page source Appium, kedua nilai kembali
+ke `name` milik Appium. `name` adalah identifier, atau label bila elemen tidak
+punya identifier. Jadi `resource-id` dan `label` dapat saling mengembalikan
+nilai yang lain di sana: elemen dengan test id dan tanpa label membaca test
+id-nya sebagai `label`. Untuk teks yang dimuat field, gunakan `inputValue()`.
+
+Di macOS (`@e2e-dev/desktop`), sebuah node membawa `label` (accessible name
+kontrol, hingga 1.000 karakter; teks tidak punya, karena `textContent`
+membacanya), `identifier` (accessibility identifier dari developer, juga test
+id-nya), `description` (tidak disertakan bila sama dengan accessible name,
+yang dibaca `label`, seperti deskripsi field AppKit yang sering demikian),
+`placeholder`, dan `hint` (teks bantuannya), masing-masing bila dilaporkan
+aplikasi. Pada field kata sandi, `getAttribute` melempar `POLICY_DENIED`,
+seperti di setiap engine.
+
+#### `isVisible`
+
+```ts
+isVisible(): Promise<boolean>;
+```
+
+```ts
+const open = await screen.getByRole('dialog').isVisible();
+```
+
+- `false` untuk nol kecocokan, dan untuk `frameLocator` yang frame-nya tidak
+  ada di dokumen.
+- Memakai pemeriksaan visibilitas yang sama seperti `visible: true` (lihat
+  [Duplikat tersembunyi](#hidden-duplicates)).
+
+| Melempar | Kapan |
+| --- | --- |
+| `LOCATOR_AMBIGUOUS` | Beberapa kecocokan. |
+
+#### `isHidden`
+
+```ts
+isHidden(): Promise<boolean>;
+```
+
+```ts
+const gone = await screen.getByTestId('spinner').isHidden();
+```
+
+Ketegasannya sama dengan `isVisible`: `true` untuk nol kecocokan.
+
+| Melempar | Kapan |
+| --- | --- |
+| `LOCATOR_AMBIGUOUS` | Beberapa kecocokan. |
+
+#### `isEnabled`
+
+```ts
+isEnabled(): Promise<boolean>;
+```
+
+```ts
+const ready = await screen.getByRole('button', 'Pay').isEnabled();
+```
+
+#### `isDisabled`
+
+```ts
+isDisabled(): Promise<boolean>;
+```
+
+```ts
+const blocked = await screen.getByRole('button', 'Pay').isDisabled();
+```
+
+Ketegasannya sama dengan `isEnabled`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `LOCATOR_NOT_FOUND` | Nol kecocokan. |
+| `LOCATOR_AMBIGUOUS` | Beberapa kecocokan. |
+
+#### `isChecked`
+
+```ts
+isChecked(): Promise<boolean>;
+```
+
+```ts
+const remembered = await screen.getByRole('checkbox', 'Remember me').isChecked();
+```
+
+Role yang dapat dicentang tanpa state yang dilaporkan, seperti switch ARIA
+tanpa `aria-checked`, terbaca `false`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | Node tanpa state dicentang, seperti tombol atau heading. |
+
+#### `boundingBox`
+
+```ts
+boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null>;
+```
+
+```ts
+const map = (await screen.getByRole('image', 'Map').boundingBox())!;
+```
+
+Kotak relatif terhadap viewport, dalam piksel CSS, dan pada perangkat dalam
+point (piksel fisik di Android). Nilainya `null` untuk node yang tidak
+menghasilkan kotak tata letak (`display: none` padanya atau leluhurnya). Node
+`visibility: hidden` mempertahankan kotaknya.
+
+#### `screenshot`
+
+```ts
+screenshot(label?: string): Promise<string>;
+```
+
+```ts
+const card = await screen.getByTestId('order-summary').screenshot('summary');
+```
+
+- File ini adalah apa yang disimpan [`app.screenshot`](/reference/app#screenshot),
+  dipotong ke kotak kecocokan: artifact percobaan di bawah `screenshots/`,
+  dengan penyamaran dan kerapatan piksel yang sama.
+- `label` bergabung dengan nama langkah dan nama file.
+- Fungsi ini mengembalikan jalur absolut file.
+- Kecocokan di-scroll ke pandangan lebih dulu. Yang lebih besar dari viewport
+  mempertahankan bagian di dalamnya.
+- Fungsi ini menunggu sampai kecocokan terlihat, dan kotaknya serta viewport
+  diam selama pengambilan. Kecocokan yang dipindahkan halaman ke luar viewport
+  di-scroll kembali.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `label` yang bukan string. |
+| `LOCATOR_NOT_FOUND` | Tidak ada kecocokan terlihat dalam batas waktu tindakan, yang terus bergerak, atau yang berada di luar viewport pada engine yang tidak dapat men-scroll ke sana. |
+| `LOCATOR_AMBIGUOUS` | Lebih dari satu kecocokan. |
+| `ACTION_FAILED`, `ENGINE_FAILURE` | Scroll atau pengambilan gagal atau melewati batas waktu, seperti pada kecocokan web yang tidak pernah berhenti beranimasi. |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak mengambil screenshot, atau menulis yang bukan PNG. |
+| `POLICY_DENIED` | Di iOS dan Android, field aman di layar tidak memiliki batas yang dapat disamarkan. |
+
+#### `count`
+
+```ts
+count(): Promise<number>;
+```
+
+```ts
+const rows = await screen.getByRole('row').count();
+```
+
+`0` untuk nol kecocokan, dan untuk `frameLocator` yang frame-nya tidak ada di
+dokumen.
+
+#### `all`
+
+Menyelesaikan query sekali, sehingga perulangan dapat bertindak pada setiap
+baris.
+
+```ts
+all(): Promise<Locator[]>;
+```
+
+```ts
+for (const row of await screen.getByRole('row').all()) {
+  await row.getByRole('checkbox').check();
+}
+```
+
+- Fungsi ini tidak menunggu dan tidak menegakkan tepat-satu: nol kecocokan
+  adalah array kosong, aturan snapshot yang sama seperti `count()`.
+  `frameLocator` yang frame-nya tidak ada di dokumen dihitung sebagai nol
+  kecocokan di sini, sedangkan tindakan atau assertion melakukan polling
+  untuknya.
+- Setiap locator yang dikembalikan `all()` diselesaikan ulang saat dipakai.
+  Daftar yang berubah di bawah perulangan dapat membuat `nth(i)` berikutnya
+  menunjuk baris yang berbeda, atau tidak menunjuk apa pun. Ikuti perulangan
+  dengan assertion pada daftar.
+
+#### `allTextContents`
+
+```ts
+allTextContents(): Promise<string[]>;
+```
+
+```ts
+expect(await screen.getByRole('listitem').allTextContents()).toEqual(['Alpha', 'Beta']);
+```
+
+- Teks dibaca seperti pada [`textContent`](#textcontent).
+- Fungsi ini tidak menunggu dan tidak menegakkan tepat-satu: nol kecocokan
+  adalah array kosong, seperti pada [`all`](#all).
+- Untuk memeriksa teks-teksnya, gunakan
+  [`toHaveText([...])`](/reference/expect#locator-matchers) alih-alih
+  perulangan.
+
+#### `waitFor`
+
+```ts
+waitFor(options?: { state?: 'attached' | 'detached' | 'visible' | 'hidden'; timeout?: number }): Promise<void>;
+```
+
+```ts
+await screen.getByTestId('spinner').waitFor({ state: 'hidden' }); // default state: 'visible'
+```
+
+| State | Menunggu |
+| --- | --- |
+| `'visible'` (bawaan) | Satu kecocokan terlihat. |
+| `'attached'` | Satu kecocokan, tersembunyi atau tampil. |
+| `'detached'` | Tanpa kecocokan. |
+| `'hidden'` | Kecocokan tersembunyi, atau tidak ada. |
+
+`timeout` secara bawaan `config.actionTimeout`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `LOCATOR_NOT_FOUND` | Batas waktu habis. |
+| `LOCATOR_AMBIGUOUS` | Beberapa kecocokan, pada setiap state. |
+| `INVALID_ARGUMENT` | State lain mana pun, atau key opsi selain `state` dan `timeout`; dilempar sebelum apa pun diselesaikan. |
+
+## Aturan pencocokan
+
+Sebagian besar operasi memerlukan tepat satu kecocokan. Pembacaan melakukan
+polling untuk satu kecocokannya sampai batas waktu tindakan, seperti
+tindakan. Lalu mengembalikan nilai saat ini tanpa menunggunya berubah. Gunakan
+[`expect`](/reference/expect) untuk menunggu sebuah nilai.
+
+Node yang dilaporkan engine sebagai usang diselesaikan ulang dalam batas waktu
+yang sama: penyelesaian yang berlomba dengan navigasi, atau kecocokan yang
+digantikan aplikasi selagi dibaca.
+
+| Operasi | Nol kecocokan | Beberapa kecocokan |
+| --- | --- | --- |
+| Tindakan | Polling sampai batas waktu, lalu `LOCATOR_NOT_FOUND` | `LOCATOR_AMBIGUOUS` |
+| Pembacaan | Polling sampai batas waktu, lalu `LOCATOR_NOT_FOUND` | `LOCATOR_AMBIGUOUS` |
+| `count()`, `all()`, `allTextContents()` | `0`, `[]`, `[]` | Jumlahnya, satu locator per kecocokan, satu teks per kecocokan |
+| `isVisible()`, `isHidden()` | `false`, `true` | `LOCATOR_AMBIGUOUS` |
+| Assertion | Polling sampai batas waktu, lalu `ASSERTION_FAILED` | `LOCATOR_AMBIGUOUS` |
+| Salah satu di atas di bawah frame yang tidak ada di dokumen | Sebagai nol kecocokan untuk `count()`, `all()`, `allTextContents()`, `isVisible()`, dan `isHidden()`; tindakan dan pembacaan melakukan polling untuk frame sampai batas waktu, lalu `LOCATOR_NOT_FOUND`; assertion, lalu `ASSERTION_FAILED` | `LOCATOR_AMBIGUOUS` bila beberapa frame cocok |
+
+## Tipe
+
+```ts
+export type Role =
+  | 'button'
+  | 'link'
+  | 'textbox'
+  | 'searchbox'
+  | 'combobox'
+  | 'listbox'
+  | 'option'
+  | 'checkbox'
+  | 'radio'
+  | 'radiogroup'
+  | 'switch'
+  | 'slider'
+  | 'spinbutton'
+  | 'progressbar'
+  | 'meter'
+  | 'image'
+  | 'heading'
+  | 'tab'
+  | 'tablist'
+  | 'tabpanel'
+  | 'menu'
+  | 'menubar'
+  | 'menuitem'
+  | 'menuitemcheckbox'
+  | 'menuitemradio'
+  | 'toolbar'
+  | 'tooltip'
+  | 'tree'
+  | 'treeitem'
+  | 'list'
+  | 'listitem'
+  | 'table'
+  | 'grid'
+  | 'row'
+  | 'rowgroup'
+  | 'rowheader'
+  | 'cell'
+  | 'gridcell'
+  | 'columnheader'
+  | 'separator'
+  | 'group'
+  | 'article'
+  | 'figure'
+  | 'form'
+  | 'status'
+  | 'alert'
+  | 'dialog'
+  | 'alertdialog'
+  | 'main'
+  | 'navigation'
+  | 'banner'
+  | 'contentinfo'
+  | 'complementary'
+  | 'region';
+
+export type RoleAlias = 'img';
+
+export type TextMatch = string | RegExp;
+
+export interface TextMatchOptions {
+  exact?: boolean;
+  visible?: boolean;
+}
+
+export interface RoleOptions extends TextMatchOptions {
+  name?: TextMatch;
+  checked?: boolean;
+  disabled?: boolean;
+  selected?: boolean;
+  expanded?: boolean;
+  pressed?: boolean;
+  level?: number;
+}
+
+export interface ActionOptions {
+  timeout?: number;
+}
+
+export interface LongPressOptions extends ActionOptions {
+  duration?: number;
+}
+
+export interface PressSequentiallyOptions extends ActionOptions {
+  delay?: number;
+}
+
+export interface SwipeOptions {
+  direction: ScrollDirection;
+  momentum?: Momentum;
+  from?: never;
+  to?: never;
+  duration?: never;
+}
+
+export interface SwipePathOptions {
+  from: ScreenPoint;
+  to: ScreenPoint;
+  duration?: number;
+  direction?: never;
+  momentum?: never;
+}
+
+export type Point = ViewportPoint; // { x: number; y: number }
+
+export type ScreenCoordinate = number | `${number}%`;
+
+export interface ScreenPoint {
+  readonly x: ScreenCoordinate;
+  readonly y: ScreenCoordinate;
+}
+
+export interface ClickOptions extends ActionOptions {
+  modifiers?: readonly KeyModifier[];
+}
+
+export type KeyModifier = 'Shift' | 'Control' | 'Alt' | 'Meta' | 'ControlOrMeta';
+
+export interface TapOptions extends ClickOptions {
+  position?: Point;
+  count?: number;
+}
+
+export type SelectOption =
+  | string
+  | { label: string; value?: never; index?: never }
+  | { value: string; label?: never; index?: never }
+  | { index: number; label?: never; value?: never };
+
+export type ScrollDirection = 'up' | 'down' | 'left' | 'right';
+
+export type ScrollEdge = 'top' | 'bottom' | 'left' | 'right';
+
+export type Momentum = 'none' | 'slow' | 'fast';
+```
+
+## Terkait
+
+[`expect`](/reference/expect) menunggu state sebuah locator. Fixture
+[`browser`](/reference/web) menambahkan locator CSS dan frame.

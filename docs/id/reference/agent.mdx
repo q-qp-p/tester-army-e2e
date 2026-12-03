@@ -1,0 +1,701 @@
+---
+title: agent
+description: "Referensi API untuk fixture agent, dengan agent.act, agent.assert, agent.waitFor, dan agent.extract, anggarannya, tool tindakan, dan vision."
+"og:image": "https://e2e.com/docs/images/og/reference/agent.png?v=9a239b0466"
+"twitter:image": "https://e2e.com/docs/images/og/reference/agent.png?v=9a239b0466"
+---
+
+Fixture `agent` menjalankan langkah bahasa alami terhadap aplikasi: `act`
+berinteraksi dengannya, `assert` memeriksa layar saat ini, `waitFor` menunggu
+sebuah kondisi, dan `extract` membaca data terstruktur. Setiap panggilan
+memiliki batas waktu dan anggaran panggilan model sendiri.
+
+```ts title="tests/team.e2e.ts"
+import { test } from 'e2e';
+
+test('invite a teammate', async ({ agent }) => {
+  await agent.act('invite {email} as an editor', { params: { email: 'ada@example.test' } });
+  await agent.waitFor('the members list shows ada@example.test');
+  await agent.assert('ada@example.test is listed as an editor');
+});
+```
+
+Agent bawaan memerlukan model yang dikonfigurasi. Tanpa model, pemakaian
+pertama fixture `agent` menghentikan eksekusi dengan `MODEL_UNAVAILABLE`
+(exit 2). [Executor kustom](/executors) dapat menjalankan `act` dan `assert`
+tanpa model; `waitFor` dan `extract` tetap memerlukannya kecuali executor
+[menjawabnya sendiri](/executors#what-the-executor-handles).
+
+## Referensi
+
+| Metode | Mengembalikan |
+| --- | --- |
+| [`agent.act`](#agent-act) | `Promise<ActResult>` |
+| [`agent.assert`](#agent-assert) | `Promise<void>` |
+| [`agent.waitFor`](#agent-waitfor) | `Promise<void>` |
+| [`agent.extract`](#agent-extract) | `Promise<InferOutput<Schema>>` |
+
+[Tipe](#types) memuat signature-nya. [Anggaran](#budgets) mencantumkan batas
+waktu bawaan, panggilan model, dan langkah tindakan setiap metode. Setiap
+metode menerima `agent`: nama agent yang dikonfigurasi (`agents.<name>`) yang
+menjalankan satu panggilan itu sebagai pengganti agent milik tes.
+
+### agent.act
+
+Merencanakan dan menjalankan satu alur multi-tindakan yang terbatas. Verdict
+lolos diselesaikan dengan `ActResult`. Verdict gagal atau diblokir melempar
+[`AgentError`](#agenterror) yang `code` dan flag `blocked`-nya menjelaskan
+alasannya.
+
+```ts
+await agent.act('invite {email} as an editor', { params: { email: 'ada@example.test' } });
+
+const member = credentials.user('member');
+const { summary, cache } = await agent.act('Sign in', {
+  params: { username: member.username, password: member.password },
+});
+```
+
+- `instruction` panjangnya 1 sampai 8192 byte UTF-8 setelah normalisasi NFC.
+- [`ActResult`](#types) memuat `summary` langkah, `modelCalls` dan `actions`
+  yang dipakainya, dan `cache`: bagaimana [cache replay](/cache) ikut serta.
+  `summary` adalah milik replay bila cache menyelesaikan langkah, dan
+  `modelCalls` menjadi 0. `actions` menghitung tindakan grammar dan panggilan
+  tool yang mengubah. `cache` tidak ada bila cache dimatikan untuk langkah itu.
+- Agent bertindak lewat [tool tindakan](#action-tools) dan meminta screenshot
+  sendiri lewat [tool piksel](#pixel-tools-screenshot-and-the-point-verbs).
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `params` | `AgentParams` | tidak ada |
+| `timeout` | `number` | `config.timeout`, 120000 |
+| `maxSteps` | `number` | `agents.<name>.maxSteps`, 25 |
+| `maxModelCalls` | `number` | `agents.<name>.maxModelCalls`, 25 |
+| `agent` | `string` | agent milik tes |
+| `onAction` | [`ActionHook`](#types) | tidak ada |
+| `onBeforeAction` | [`BeforeActionHook`](#types) | tidak ada |
+
+Nilai `params` berasal dari kode Anda, tidak pernah dari model. Nilainya aman
+untuk JSON, paling besar 64 KiB dan sedalam 32 tingkat. Bungkus nilai yang
+berbeda di setiap eksekusi dengan [`unique()`](#unique). Model melihat
+`Secret` hanya sebagai nama dan tujuannya. `Secret` hanya diisikan ke input
+yang aktif dan dapat diedit, dan kata sandi hanya ke field kata sandi.
+`locator.fill` tidak menjalankan pemeriksaan semacam itu.
+
+`onAction` berjalan setelah setiap tindakan yang diselesaikan langkah, begitu
+layar tenang, dan sebelum tindakan berikutnya. Itu mencakup tindakan yang
+diputar ulang [cache replay](/cache). Langkah menunggunya, dan waktunya
+dihitung terhadap `timeout`. Gunakan untuk mengamati, tidak pernah untuk
+menggerakkan aplikasi. Jika melempar error, langkah gagal dengan pesan yang
+diawali `agent.act onAction failed`. Pemeriksaan di dalamnya tidak pernah
+mengonfirmasi rekaman langkah itu.
+
+| Field event | Deskripsi |
+| --- | --- |
+| `index` | Posisi berbasis 1 dalam anggaran tindakan langkah. Percobaan yang gagal juga memakai nomor. |
+| `action` | [`ActionName`](#types), atau `tool:<name>` untuk tool proyek yang mengubah. |
+| `summary` | Apa yang dilakukan tindakan, secret disamarkan. |
+| `source` | `model` bila executor memilih tindakan, `replay` bila cache memutarnya ulang. |
+
+```ts
+await agent.act('open settings and turn on dark mode', {
+  onAction: ({ index, action }) => app.screenshot(`${index} ${action}`),
+});
+```
+
+Persempit pada `event.action` untuk membaca detail tindakan: `point` untuk
+`tapAt` dan `hoverAt`, `from` dan `to` untuk `dragAt`. Titik berada di ruang
+yang sama dengan `screen.tapAt` dan `boundingBox()`, dibulatkan dan dijepit ke
+viewport. Replay melaporkan titik yang dikirimnya pada layar saat ini. Engine
+mobile tidak memiliki `hoverAt` atau `dragAt`.
+
+```ts
+await agent.act('move the pin to Warsaw', {
+  onAction: (event) => {
+    if (event.action === 'dragAt') console.log(event.from, event.to);
+  },
+});
+```
+
+`onBeforeAction` berjalan sebelum setiap tindakan, termasuk yang diputar ulang,
+dengan `index` dan `source` yang sama seperti yang didapat `onAction` tindakan
+itu. Gunakan untuk menangkap layar tempat tindakan dimulai. Langkah
+menunggunya, dan fungsi ini tidak menunggu layar tenang lebih dulu. Jika
+melempar error, langkah gagal sebelum tindakan berjalan, dengan pesan yang
+diawali `agent.act onBeforeAction failed`. Tindakan masih bisa gagal setelahnya,
+tanpa panggilan `onAction`.
+
+```ts
+await agent.act('open settings and turn on dark mode', {
+  onBeforeAction: ({ index }) => app.screenshot(`before ${index}`),
+});
+```
+
+Verdict gagal adalah `ACTION_FAILED` kecuali executor menyebut kode yang lebih
+spesifik, seperti `LOCATOR_NOT_FOUND` atau `AUTHENTICATION_FAILED`. Verdict
+diblokir berarti langkah tidak dapat mencapai verdict produk. Verdict itu
+membawa salah satu kode ini:
+
+| Diblokir oleh | Kode |
+| --- | --- |
+| kredensial | `AUTH_CREDENTIAL_UNAVAILABLE`, `AUTH_CREDENTIAL_INVALID`, `SECRET_UNAVAILABLE` |
+| environment | `ENVIRONMENT_UNAVAILABLE`, `APP_UNREACHABLE`, `APP_ALREADY_RUNNING` |
+| data awal | `SEED_DATA_MISSING` |
+| penyiapan tes | `TEST_SETUP_FAILED`, `APP_NOT_OPEN`, `POLICY_DENIED` |
+| otomatisasi | `MODEL_UNAVAILABLE`, `AUTOMATION_UNSUPPORTED`, `STEP_BUDGET_EXHAUSTED`, `STEP_TIMEOUT`, `CONTEXT_OVERFLOW`, `MODEL_REFUSED` |
+
+Penghentian oleh runner sendiri, dan pemeriksaan pada panggilan itu sendiri:
+
+| Melempar | Kapan |
+| --- | --- |
+| `STEP_BUDGET_EXHAUSTED`, `STEP_TIMEOUT` | Anggaran atau tenggat habis. |
+| `CANCELLED` | Runner membatalkan langkah. |
+| `STEP_NO_CONCLUSION` | Giliran habis tanpa kesimpulan. |
+| `CONTEXT_OVERFLOW` | Request melebihi jendela konteks model. |
+| `MODEL_REFUSED` | Model menolak request. |
+| `MODEL_PROVIDER_FAILED` | Transport provider gagal setelah percobaan ulangnya. |
+| `MODEL_OUTPUT_INVALID` | Verdict di luar grammar. |
+| `REPLAY_STALE` | Di bawah cache strict, rekaman langkah tidak lagi dapat diputar ulang. |
+| `INVALID_ARGUMENT` | Instruksi cacat, `params` terlalu besar, opsi yang tidak dikenal, `onAction` atau `onBeforeAction` yang bukan fungsi, atau anggaran di atas batas yang dikonfigurasi. Nama `agent` yang tidak dikenal gagal sebelum langkah dibuka. |
+| `UNSUPPORTED_CAPABILITY` | `schema` atau `vision`, yang tidak diterima `act`. |
+
+### agent.assert
+
+Memeriksa satu observasi baru tanpa polling secara bawaan.
+
+```ts
+await agent.assert('the dashboard shows a trial badge');
+await agent.assert('the table lists {name}', { params: { name } });
+```
+
+- Penilai melihat assertion, `params`-nya, observasi saat ini beserta
+  lokasinya, dan `context` milik agent, tidak pernah langkah sebelumnya atau
+  ringkasan `act`. Penilai menjawab `holds`, `fails`, atau `inconclusive`.
+- Ketika subjeknya muncul lebih dari sekali, seperti total di ringkasan dan di
+  tombol bayar, setiap kemunculan harus sepakat: satu yang bertentangan
+  menggagalkannya. Sebutkan tempatnya (`the order summary total is $42.00`)
+  untuk menilai hanya yang itu.
+- Klaim tentang suatu item, seperti `a todo is marked done`, terpenuhi bila
+  satu item cocok.
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `explore` | `boolean` | `false` |
+| `maxSteps` | `number`, memerlukan `explore` | min(10, batas yang dikonfigurasi) |
+| `maxModelCalls` | `number`, memerlukan `explore` | min(6, batas yang dikonfigurasi) |
+| `params` | `AgentParams` | tidak ada |
+| `timeout` | `number` | `agents.<name>.judgmentTimeout`, 30000 |
+| `screenshot` | `boolean` | `true` |
+| `vision` | [`VisionMode`](#vision) | `false` |
+| `agent` | `string` | agent milik tes |
+
+`screenshot` mengatur screenshot yang disamarkan dan dilampirkan sebagai bukti
+setelah penilaian, lolos maupun gagal. `vision` mengatur apa yang ditunjukkan
+kepada model sebelumnya. Tidak ada bukti yang diambil dengan
+`screenshot: false`.
+
+`params` mengikuti aturan [`agent.act`](#agent-act), dan yang tidak valid
+melempar `INVALID_ARGUMENT`. Param `Secret` sampai ke penilai sebagai namanya,
+tidak pernah nilainya. Untuk memeriksa bahwa nilai secret ada di layar,
+gunakan assertion locator.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ASSERTION_FAILED` | Penilaiannya salah. |
+| `ASSERTION_INCONCLUSIVE` | Layar tidak menunjukkan cukup bukti untuk memutuskan. |
+
+Keduanya membawa penjelasan dan, bila diizinkan, jalur screenshot. Penilaian
+yang tidak meyakinkan dan hanya dibuat dari pohon menambahkan petunjuk pada
+pesannya agar memberikan `vision: true`, kecuali engine tidak mendeklarasikan
+pengambilan screenshot atau permintaan piksel langkah sebelumnya diturunkan.
+
+<Note>
+`StepExecutor` kustom menilai assertion sendiri, dan `assert` hanya membawa
+penjelasan executor, tanpa petunjuk vision. Executor menghormati `screenshot`,
+karena runner mengambil bukti itu setelah verdict. Executor menerima `vision`
+sebagai `step.vision` bila mendeklarasikan `vision: true`; jika tidak,
+`vision` adalah `UNSUPPORTED_CAPABILITY`. Anggaran dan batas waktunya ada di
+[Anggaran](#budgets).
+</Note>
+
+#### Eksplorasi viewport
+
+Dengan `explore: true`, `agent.assert` dapat men-scroll layar saat ini dan
+menggabungkan bukti dari beberapa viewport.
+
+```ts
+await agent.assert('Settings lists HOS Settings, Account, Language and Theme', {
+  explore: true,
+  maxSteps: 10,
+  maxModelCalls: 6,
+});
+```
+
+Eksplorasi menawarkan `observe`, `scroll`, `scroll_to`, dan tool proyek yang
+dideklarasikan `mutates: false`. Executor bawaan juga menawarkan `screenshot`
+bila `vision` adalah `true` atau `'only'`; bawaannya hanya pohon. Tindakan lain
+ditolak. Viewport tetap berada di tempat eksplorasi berakhir.
+
+`maxSteps` dan `maxModelCalls` boleh melebihi bawaan 10 dan 6, sampai batas
+yang dikonfigurasi pada agent yang dipilih. Salah satunya tanpa
+`explore: true` melempar `INVALID_ARGUMENT`. Executor bawaan memakai
+`agents.<name>.model`, bahkan ketika `judge` dikonfigurasi.
+
+Kontradiksi adalah `ASSERTION_FAILED`; bukti yang tidak cukup dalam batas
+waktu atau anggaran tindakan/model adalah `ASSERTION_INCONCLUSIVE`.
+
+Gunakan `waitFor` untuk kondisi yang berubah dari waktu ke waktu, dan
+`explore` untuk konten di tempat lain pada layar saat ini.
+
+### agent.waitFor
+
+Melakukan polling kondisi bahasa alami sampai sebuah penilaian terpenuhi.
+
+```ts
+await agent.waitFor('the upload progress reports completion', { interval: 500 }); // default: 3000
+```
+
+- Fungsi ini mengamati dan menilai sekaligus, dan berhasil pada penilaian
+  pertama yang terpenuhi.
+- Setelah penilaian yang salah atau tidak meyakinkan, fungsi ini menilai lagi
+  hanya ketika layar atau lokasinya berbeda dari yang terakhir dinilai,
+  termasuk piksel di bawah `vision`. Di bawah `vision: 'only'`, perubahan
+  lokasi saja tidak dihitung.
+- Selama layar terus berubah (penghitung progres, jam), fungsi ini menilai
+  paling banyak sekali per `interval`.
+- Penilaian mengikuti aturan [`agent.assert`](#agent-assert): nilai yang
+  ditampilkan di lebih dari satu tempat terpenuhi hanya bila setiap
+  kemunculan sepakat.
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `params` | `AgentParams` | tidak ada |
+| `timeout` | `number` | `agents.<name>.judgmentTimeout`, 30000 |
+| `interval` | `number` | 3000 |
+| `maxModelCalls` | `number` | `agents.<name>.maxModelCalls`, 25 |
+| `vision` | [`VisionMode`](#vision) | `false` |
+| `agent` | `string` | agent milik tes |
+
+`interval` adalah waktu terpendek di antara dua penilaian terhadap layar yang
+terus berubah, 100 sampai 60000 ms. `params` bekerja seperti di
+[`agent.assert`](#agent-assert).
+
+| Melempar | Kapan |
+| --- | --- |
+| `STEP_TIMEOUT` | Tenggat berakhir. |
+| `STEP_BUDGET_EXHAUSTED` | Anggaran habis. |
+| `INVALID_ARGUMENT` | Opsi di luar rentang, `params` tidak valid, atau opsi yang tidak diterima `waitFor`. |
+
+`STEP_TIMEOUT` dan `STEP_BUDGET_EXHAUSTED` membawa penilaian terakhir. Bila
+putaran itu tidak meyakinkan, keduanya menambahkan petunjuk vision yang sama
+seperti `agent.assert`.
+
+### agent.extract
+
+Membaca output terstruktur dari satu observasi baru, memvalidasinya terhadap
+`schema`, dan mengembalikan nilai yang tervalidasi. Fungsi ini tidak
+melakukan tindakan aplikasi.
+
+```ts
+import { z } from 'zod';
+
+const summary = await agent.extract('the workspace name and plan', {
+  schema: z.object({ name: z.string(), plan: z.string() }),
+});
+```
+
+- Bila skema memiliki proyeksi JSON Schema (zod punya), model menerima
+  bentuknya: tipe, field, field wajib, dan literal yang diizinkan. Model tidak
+  menerima aturan nilai seperti `min`, `max`, panjang, pola, dan format;
+  skema Anda tetap memeriksanya.
+- Model dapat menjawab bahwa layar tidak menampilkan data itu. Itu melempar
+  `ASSERTION_INCONCLUSIVE` beserta apa yang tidak ada, alih-alih
+  mengembalikan placeholder seperti `""` atau `0`. Untuk menerima ketiadaan
+  sebagai jawaban, nyatakan di instruksi dan skema (`'the phone number, or null when none is
+  shown'` dengan `z.string().nullable()`).
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `schema` | `StandardSchemaV1` | wajib |
+| `timeout` | `number` | `agents.<name>.judgmentTimeout`, 30000 |
+| `vision` | [`VisionMode`](#vision) | `false` |
+| `agent` | `string` | agent milik tes |
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Skema bukan Standard Schema v1. |
+| `ASSERTION_INCONCLUSIVE` | Layar tidak menampilkan data itu. |
+| `MODEL_OUTPUT_INVALID` | Validasi tetap gagal setelah putaran perbaikan. |
+
+## Anggaran
+
+Panggilan model menghitung setiap request model, putaran perbaikan termasuk.
+Langkah tindakan menghitung tindakan engine yang di-commit. Sisa batas waktu
+tes membatasi setiap batas waktu.
+
+| Metode | Panggilan model | Langkah tindakan | Batas waktu bawaan |
+| --- | ---: | ---: | --- |
+| `act` | `agents.<name>.maxModelCalls`, 25 | `agents.<name>.maxSteps`, 25 | `config.timeout`, 120000 ms |
+| `waitFor` | `agents.<name>.maxModelCalls`, 25 | 0 | `agents.<name>.judgmentTimeout`, 30000 ms |
+| `extract` | 2 | 0 | `agents.<name>.judgmentTimeout`, 30000 ms |
+| `assert` tanpa eksplorasi | 2 | 0 | `agents.<name>.judgmentTimeout`, 30000 ms |
+| `assert` dengan eksplorasi | min(6, batas yang dikonfigurasi) | min(10, batas yang dikonfigurasi) | `agents.<name>.judgmentTimeout`, 30000 ms |
+
+- `actionTimeout` membatasi operasi engine, bukan panggilan model.
+- Anggaran per panggilan (`maxSteps`, `maxModelCalls`) hanya dapat menurunkan
+  batas yang dikonfigurasi. Nilainya harus bilangan bulat positif yang tidak
+  lebih besar dari batas itu; yang lebih besar adalah `INVALID_ARGUMENT`.
+
+Tanpa eksplorasi, baris `assert` menggambarkan agent bawaan. `executor` kustom
+menjalankan assertion tanpa eksplorasi dengan `maxSteps` dan `maxModelCalls`
+milik agent, dan `config.timeout` sebagai tenggat bawaan. Assertion dengan
+eksplorasi memakai bawaan yang dibatasi dan `judgmentTimeout` dengan executor
+mana pun. Untuk `vision` dan `screenshot` di sana, lihat Note di bawah
+[`agent.assert`](#agent-assert).
+
+## Tool tindakan
+
+Agent bawaan menawarkan satu tool per verb yang dideklarasikan engine target,
+dan tidak ada untuk verb yang tidak dideklarasikannya. Tool yang menarget node
+mengambil id-nya dari observasi terbaru. Setiap tool mengembalikan apa yang
+berubah di layar dan direkam untuk [cache replay](/cache), beserta node-nya
+bila ada. Pada engine yang mendeklarasikan `tapModifiers`, `tap`, `double_tap`,
+dan `right_click` menerima `modifiers` (`Shift`, `Control`, `Alt`, `Meta`,
+`ControlOrMeta`) untuk menahan tombol selama klik, seperti Shift-click
+memperluas seleksi.
+
+| Tool | Tindakan engine | Fungsinya |
+| --- | --- | --- |
+| `tap({ target, modifiers? })` | `tap` | Mengetuk atau mengklik satu node: gestur untuk tombol, tautan, item menu, tab, checkbox, baris, atau field. |
+| `double_tap({ target, modifiers? })` | `doubleTap` | Mengklik dua kali satu node, untuk item yang terbuka atau masuk mode edit pada klik kedua. |
+| `long_press({ target })` | `longPress` | Menekan satu node dan menahannya, untuk menu atau tindakan tekan-lama. |
+| `right_click({ target, modifiers? })` | `secondaryTap` | Mengklik kanan satu node untuk membuka menu konteksnya. |
+| `hover({ target })` | `hover` | Memindahkan pointer ke atas satu node tanpa menekan: menu hover, flyout, tooltip, kontrol yang muncul saat mouse di atasnya. |
+| `type({ target?, value, replace? })` | `fill`; tanpa `target`, `keyboard` | Mengganti nilai node; tanpa target, mengetik ke apa pun yang sedang fokus. |
+| `type_secret({ target, name })` | `fill` | Mengisi secret yang dideklarasikan di param langkah. Pada langkah yang tidak mendeklarasikannya, tidak mengisi apa pun. |
+| `press({ target?, key, times? })` | `press`; tanpa `target`, `keyboard` | Mengirim satu tombol ke node atau kontrol yang fokus, sampai 20 kali dalam satu panggilan. Setiap penekanan adalah satu tindakan; dengan target, penekanan pertama ditujukan ke node dan sisanya ke apa pun yang fokus, sehingga `Tab` berulang berjalan maju. |
+| `select({ target, value })` | `selectOption` | Memilih opsi berdasarkan label yang terlihat. |
+| `check({ target, checked? })` | `check` dan `uncheck` | Mengatur checkbox, switch, atau radio ke suatu state (`true` secara bawaan). Kontrol yang sudah dalam state itu dibiarkan, berbeda dengan ketukan yang membaliknya. |
+| `scroll({ direction, target?, times? })` | `swipe` | Men-scroll viewport atau satu node yang dapat di-scroll, sampai 20 layar per panggilan. |
+| `scroll_to({ target })` atau `scroll_to({ text, direction?, target? })` | `scrollIntoView`; dengan `text`, `swipe` | Dengan `target` saja, membawa satu node yang terdaftar ke viewport. Dengan `text`, menelusuri daftar (`target`, atau viewport) ke `direction` (bawah secara bawaan) sampai node dengan teks itu tampil, untuk baris yang belum dirender daftar panjang atau berjendela. Label node harus berupa teks itu, atau memuatnya sebagai kata utuh, sehingga `Row 12` tidak pernah berhenti di `Row 120`, dan node harus berada di dalam `target` bila itu menyebut sebuah daftar. Satu tindakan berapa pun jumlah layarnya, sampai 800; layar yang berhenti bergerak atau batas itu adalah `LOCATOR_NOT_FOUND`. Daftar yang menambah isi saat mencapai ujung terus ditelusuri. Setiap bentuk hanya ditawarkan dengan jenis tindakannya. |
+| `drag({ target, to })` | `dragTo` | Menyeret satu node dan menjatuhkannya ke node lain: pengurutan ulang, kolom kanban, area drop. |
+| `upload({ target, files })` | `setInputFiles` | Melampirkan file ke input file, atau ke kontrol terlihat yang membuka pemilih file native. Jalurnya relatif terhadap proyek atau menyebut file `sample:`; lihat kebijakan di bawah. |
+| `navigate({ url })` | `session.open` | Membuka URL atau jalur relatif terhadap aplikasi. |
+| `back()` | `session.back` | Kembali satu kali: riwayat browser di halaman, tombol kembali di dalam aplikasi pada perangkat. |
+| `resize_viewport({ width, height })` | `session.resize` | Mengatur ukuran viewport dalam piksel CSS, 200 sampai 4096 per sisi, untuk memeriksa tata letak pada lebar lain. Ukuran bertahan sampai perubahan ukuran berikutnya. Engine dengan `session.resize`, seperti web. |
+| `switch_tab({ tab })` | `session.switchTab` | Menampilkan tab terbuka lain, bernomor mulai dari 1 menurut urutan tab dibuka. Engine dengan `session.switchTab`, seperti web. |
+| `close_tab({ tab })` | `session.closeTab` | Menutup tab terbuka, bernomor seperti dihitung `switch_tab`. Tab terbuka terakhir tetap terbuka. Engine dengan `session.closeTab`, seperti web. |
+| `observe()` | | Melihat lagi dan melaporkan apa yang berubah sejak layar terakhir yang diterima model. |
+| `dismiss_keyboard()` | `keyboard.dismiss` | Menyembunyikan keyboard di layar. Hanya engine perangkat. |
+
+`upload` menerima jalur dari model, tetapi runner yang memutuskan:
+
+- Setiap jalur diselesaikan terhadap root proyek, seperti pada
+  `locator.setInputFiles`.
+- Jalur di luar proyek (lewat symlink juga), atau yang menyebut file
+  tersembunyi atau file di bawah direktori tersembunyi seperti `.env`, `.git`,
+  atau `.e2e`, ditolak dengan `POLICY_DENIED`.
+- Jalur yang tidak menyebut file biasa adalah `INVALID_ARGUMENT`.
+- `sample:photo.png`, `sample:photo.jpg`, `sample:document.pdf`,
+  `sample:notes.txt`, `sample:table.csv`, dan `sample:empty.txt` menyebut file
+  kecil yang disertakan e2e, sehingga agent dapat mencoba unggahan bila
+  proyek tidak punya file untuk diberikan. Tool mencantumkannya.
+- Setiap penolakan dan izin akhir adalah event `policy` bernama `upload.path`
+  pada langkah. Tidak ada yang sampai ke engine sebelum setiap jalur lolos.
+
+Pada engine dengan keyboard, termasuk engine browser dan perangkat, `type` dan
+`press` dapat menghilangkan `target` untuk bertindak pada field yang fokus.
+`type` lalu menyisipkan di posisi kursor; `replace: true` mengosongkan lebih
+dulu. Engine browser menolak pengetikan bila tidak ada field yang dapat diedit
+yang fokus, di dalam shadow root dan frame juga.
+
+Ketika engine melaporkan teks terpilih di dalam field yang fokus, layar yang
+dibaca model mencantumkannya sebagai `selection="..."` setelah nilai. Engine
+web melakukannya untuk input, textarea, dan editor `contenteditable`. Field
+aman tidak melaporkan apa pun, dan field yang nilai atau teksnya memuat secret
+terdaftar membuangnya, sehingga karakter terpilih dari sebuah secret tidak
+pernah sampai ke model.
+
+Engine mobile mendeklarasikan `hover`, `doubleTap`, `longPress`, `check`,
+`uncheck`, `dragTo`, dan `session.back`. Jadi perangkat menawarkan `hover`,
+`double_tap`, `long_press`, `check`, `drag`, dan `back`. Engine itu tidak
+mendeklarasikan `secondaryTap`, `selectOption`, `scrollIntoView`, atau
+`setInputFiles`.
+
+Tab yang dibuka aplikasi di web tetap di latar belakang sampai `switch_tab`
+menampilkannya. Selama lebih dari satu tab terbuka, setiap header layar
+menyebut tabnya (`tab 1 of 2`). Ketika `close_tab` menutup tab yang sedang
+tampil, layar kembali ke tab yang membukanya, atau ke tab yang paling baru
+ditampilkan bila tab itu juga sudah ditutup. Keduanya diputar ulang dari cache
+dengan nomor tab yang sama. Tab mendapat nomornya ketika halaman pertamanya
+dimuat, jadi bila satu tindakan membuka dua tab yang halamannya dimuat dalam
+urutan lain pada eksekusi berikutnya, kedua nomor itu bertukar.
+
+## Tool piksel: screenshot dan verb titik
+
+`act` membaca pohon semantik dan meminta screenshot ketika memerlukannya;
+model yang sama membaca keduanya. Layar tanpa node interaktif yang terdaftar,
+seperti canvas, dibuka dengan screenshot.
+
+Agent bawaan menawarkan tool ini:
+
+| Tool | Fungsinya |
+| --- | --- |
+| `screenshot()` | Mengembalikan screenshot viewport yang disamarkan dan menyertakan screenshot baru setelah setiap tindakan berikutnya pada langkah itu. |
+| `tap_at({ x, y })` | Mengetuk koordinat. Pada engine yang tidak bisa, mengetuk kontrol terdaftar di titik itu berdasarkan id node. |
+| `hover_at({ x, y })` | Memindahkan pointer ke koordinat. Pada engine yang tidak bisa, melakukan hover pada kontrol terdaftar di titik itu berdasarkan id node. Memerlukan tindakan `hover` atau jenis pointer. |
+| `drag_at({ x, y, to_x, to_y })` | Menyeret dari satu titik ke titik lain, untuk bentuk di canvas atau pin di peta. Pada engine yang tidak bisa, menyeret berdasarkan id node bila kedua titik jatuh pada dua kontrol terdaftar yang berbeda. Memerlukan tindakan `dragTo` atau jenis pointer. |
+| `type_at({ x, y, value, replace? })` | Mengganti nilai input yang terdaftar. Untuk input yang tidak terdaftar, mengetuk untuk memberi fokus dan mengetik di posisi kursor kecuali `replace` diatur. Input yang tidak terdaftar memerlukan dukungan keyboard. |
+| `press_at({ x, y, key })` | Mengirim tombol ke kontrol di titik itu. Bila tidak ada kontrol terdaftar, mengetuk untuk memberi fokus dan memakai keyboard engine. |
+| `select_at({ x, y, value })` | Memilih opsi berdasarkan label yang terlihat pada kontrol di titik itu. |
+
+- Koordinat merujuk pada screenshot terbaru. Model harus mengambil screenshot
+  sebelum memakai tool titik, dan sebaiknya memilih id node untuk kontrol yang
+  terdaftar.
+- `type_at`, `press_at`, dan `select_at` memeriksa setiap titik terhadap
+  pohon. Titik pada kontrol terdaftar mendapat pemeriksaan kebijakan dan
+  perekaman [cache replay](/cache) yang sama seperti tindakan berdasarkan id.
+  Titik `tap_at` atau `hover_at` diputar ulang di dalam node di bawahnya.
+- `tap_at` memerlukan engine yang `actions` atau `pointerActions`-nya memuat
+  `tap`, `hover_at` yang memuat `hover`, dan `drag_at` yang memuat `dragTo`.
+  Tanpa jenis pointer, titik harus jatuh pada kontrol terdaftar, dan kedua
+  titik `drag_at` pada dua kontrol terdaftar yang berbeda. Jika tidak,
+  panggilan gagal dengan `UNSUPPORTED_CAPABILITY`.
+- Ketukan, hover, atau seretan pada titik polos hanya diputar ulang pada
+  viewport berukuran sama dengan yang direkam, atau pada tempat yang sama di
+  dalam node terdaftar yang memuatnya. Seretan menempatkan masing-masing dari
+  kedua titiknya dengan cara itu.
+- Setelah screenshot dipakai, penantian pascatindakan juga mendeteksi
+  perubahan piksel, termasuk penggambaran ulang canvas.
+- Screenshot memiliki sisi terpanjang maksimum 768 px.
+- Langkah yang mengirim piksel mencatat `visionInput: true` dan
+  `metrics.pixelBytes`.
+
+Bila pengambilan semantik melewati batas waktu, engine yang dapat membuktikan
+penyamaran secara mandiri dapat mengembalikan screenshot baru dengan
+peringatan pohon tidak tersedia, dan `act` melanjutkan darinya. Replay trace
+berhenti, dan langkah tidak dapat merekam entri trace baru, bahkan bila pohon
+pulih kemudian.
+
+## Vision
+
+`assert`, `waitFor`, dan `extract` menerima `vision`; `act` meminta screenshot
+sendiri lewat [tool piksel](#pixel-tools-screenshot-and-the-point-verbs).
+Screenshot dikirim ke model yang memintanya, sehingga model itu harus
+menerima gambar: penilai (atau `model`) untuk penilaian, `model` untuk `act`.
+
+```ts
+await agent.assert('no overlay covers the checkout form', { vision: 'only' }); // default: false
+```
+
+| `vision` | Bukti yang dikirim ke penilai |
+| --- | --- |
+| `false`, bawaan | Pohon semantik |
+| `true` | Pohon semantik dan screenshot yang disamarkan |
+| `'only'` | Hanya screenshot yang disamarkan, tanpa pohon atau lokasi |
+
+Gunakan `'only'` untuk pemeriksaan visual, seperti apakah overlay menutupi
+formulir atau grafik tampak benar. Screenshot menampilkan viewport saat ini,
+jadi scroll ke konten yang relevan lebih dulu.
+
+Pohon semantik engine browser tidak menyertakan konten
+[frame dari situs lain](/reference/web#framelocator). Untuk menilai konten itu,
+gunakan `true` atau `'only'`.
+
+Piksel ditahan, dan pohon dikirim sendirian, ketika:
+
+- engine menyamarkan lebih sedikit wilayah daripada field aman yang
+  diamatinya (`MASKING_UNPROVEN`), atau
+- engine tidak dapat mengambil piksel (`UNSUPPORTED_CAPABILITY`).
+
+Pada mode `'only'`, kasus itu gagal dengan `POLICY_DENIED`.
+
+Dengan `vision: true` atau `'only'`, kegagalan pengambilan semantik yang dapat
+dipulihkan dapat memakai screenshot baru bila engine membuktikan penyamaran
+secara mandiri. Dengan `vision: false`, kegagalan pengambilan menghentikan
+penilaian sebelum panggilan model apa pun.
+
+Jika pengambilan gagal sebelum penilaian, laporan mencatat nol panggilan model
+dan tidak menyertakan `observationRevision` dan `explanation`. Error langkah
+menjelaskan kegagalan pengambilan. Jawaban yang cacat adalah event `schema`
+pada langkah dan mendapat satu putaran perbaikan. Ketika jawaban yang
+diperbaiki juga ditolak, langkah gagal dengan `MODEL_OUTPUT_INVALID`, dan
+`explanation`-nya adalah penolakan itu.
+
+## Tipe
+
+```ts
+export interface Agent {
+  act(instruction: string, options?: ActOptions): Promise<ActResult>;
+  waitFor(condition: string, options?: WaitForOptions): Promise<void>;
+  extract<Schema extends StandardSchemaV1>(
+    instruction: string,
+    options: ExtractOptions<Schema>,
+  ): Promise<StandardSchemaV1.InferOutput<Schema>>;
+  assert(assertion: string, options?: AssertOptions): Promise<void>;
+}
+
+export interface ActOptions extends AgentOption {
+  params?: AgentParams;
+  timeout?: number;
+  maxSteps?: number;
+  maxModelCalls?: number;
+  onAction?: ActionHook;
+  onBeforeAction?: BeforeActionHook;
+}
+
+export type BeforeActionHook = (event: BeforeActionEvent) => void | Promise<void>;
+
+export type ActionHook = (event: ActionEvent) => void | Promise<void>;
+
+export interface AgentOption {
+  agent?: string;
+}
+
+export interface AssertOptions extends VisionOption, AgentOption {
+  explore?: boolean;
+  maxSteps?: number;
+  maxModelCalls?: number;
+  params?: AgentParams;
+  timeout?: number;
+  screenshot?: boolean;
+}
+
+export interface WaitForOptions extends VisionOption, AgentOption {
+  params?: AgentParams;
+  timeout?: number;
+  interval?: number;
+  maxModelCalls?: number;
+}
+
+export interface ExtractOptions<Schema extends StandardSchemaV1> extends VisionOption, AgentOption {
+  schema: Schema;
+  timeout?: number;
+}
+
+export interface VisionOption {
+  vision?: VisionMode;
+}
+
+export type VisionMode = boolean | 'only';
+
+export interface ActResult {
+  readonly summary: string;
+  readonly cache?: StepCacheInfo;
+  readonly modelCalls: number;
+  readonly actions: number;
+}
+
+export type ActionName =
+  | 'tap' | 'doubleTap' | 'longPress' | 'secondaryTap' | 'hover' | 'scrollTo'
+  | 'type' | 'typeSecret' | 'press' | 'select' | 'check' | 'upload' | 'drag'
+  | 'scroll' | 'scrollUntil' | 'navigate' | 'back' | 'resize' | 'typeText'
+  | 'pressKey' | 'dismissKeyboard' | 'tapAt' | 'hoverAt' | 'dragAt'
+  | 'switchTab' | 'closeTab';
+
+export interface ActionDetails {
+  readonly tapAt: { readonly point: Point };
+  readonly hoverAt: { readonly point: Point };
+  readonly dragAt: { readonly from: Point; readonly to: Point };
+}
+
+interface ActionEventBase {
+  readonly index: number;
+  readonly summary: string;
+  readonly source: 'model' | 'replay';
+}
+
+export type ActionEvent = ActionEventBase &
+  (
+    | { readonly action: 'tapAt' | 'hoverAt'; readonly point: Point }
+    | { readonly action: 'dragAt'; readonly from: Point; readonly to: Point }
+    | { readonly action: Exclude<ActionName, keyof ActionDetails> | `tool:${string}` }
+  );
+
+export interface BeforeActionEvent {
+  readonly index: number;
+  readonly source: 'model' | 'replay';
+}
+
+export interface StepCacheInfo {
+  mode: 'self-finalized' | 'agent-concluded' | 'missed';
+  reason?: TraceReplayMissReason | ReplayHandOffReason;
+  derived?: DerivedReason;
+  notRecorded?: 'param-collision';
+  replayedActions: number;
+  totalActions: number;
+  entry?: string;
+  detail?: string;
+  recordedBy?: { readonly provider: string; readonly model: string };
+}
+
+type TraceReplayMissReason = 'retry' | 'no-entry' | 'invalid-entry' | 'truncated' | 'wrong-context';
+export type ReplayHandOffReason =
+  | 'gap'
+  | 'target-not-found'
+  | 'target-ambiguous'
+  | 'viewport-changed'
+  | 'action-failed'
+  | 'action-uncertain'
+  | 'end-mismatch';
+export type DerivedReason = 'pixels' | 'whole-node' | 'minted-token' | 'date';
+
+export type AgentParams = Readonly<Record<string, AgentParam>>;
+
+export type AgentParam =
+  | JsonPrimitive
+  | Secret
+  | Unique
+  | readonly AgentParam[]
+  | { readonly [key: string]: AgentParam };
+```
+
+`StepCacheInfo` menyatakan bagaimana cache replay ikut serta dalam satu
+langkah agent:
+
+| Field | Deskripsi |
+| --- | --- |
+| `mode` | `self-finalized`: trace penuh diputar ulang dan langkah lolos dengan nol panggilan model. `agent-concluded`: prefiks yang diputar ulang menyerahkan langkah ke executor. `missed`: executor menjalankan langkah dari awal. |
+| `reason` | Alasan miss atau penyerahan, tidak ada pada `self-finalized`. Masing-masing dijelaskan di [Mengapa langkah tidak diputar ulang](/cache#why-a-step-was-not-replayed). |
+| `derived` | Pada `gap` di nilai yang diketik, aturan yang menjadikan nilai itu data eksekusi ini dan bukan milik alur. Tidak ada untuk gap pada tool proyek. |
+| `notRecorded` | Mengapa langkah yang lolos dan berjalan langsung tidak direkam. `param-collision`: nilai `unique()` sama dengan, dieja di dalam, atau merupakan bentuk terenkode dari nilai param lain. |
+| `entry` | Key cache langkah, yang menamai file entri-nya (`<cache.dir>/<entry>.json` di penyimpanan file). |
+| `detail` | Tindakan terekam tempat replay berhenti dan apa yang salah di sana, atau layar tempat rekaman dimulai dibandingkan dengan yang dikerjakan langkah. |
+| `recordedBy` | Model yang dikonfigurasi ketika entri yang dirujuk direkam. Tidak ada pada entri lama. |
+
+`Unique` adalah yang dikembalikan [`unique()`](#unique).
+
+## unique
+
+Menandai param `act` yang nilainya berbeda di setiap eksekusi.
+[Cache replay](/cache) merekam slot alih-alih nilainya, dan menggantikannya
+dengan nilai eksekusi ini saat replay. Tandai nilai yang diketik atau dicari
+alur, bukan pilihan yang mengarahkannya: dua eksekusi yang nilai `unique()`-nya
+berbeda memutar ulang rekaman yang sama.
+
+```ts
+await agent.act('create a company named {name}', {
+  params: { name: unique(`Acme ${Date.now()}`) },
+});
+```
+
+```ts
+import { unique } from 'e2e';
+
+export interface Unique {
+  readonly value: string;
+}
+
+export function unique(value: string): Unique;
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Nilai bukan string, kosong atau hanya spasi, atau memuat teks placeholder `{{param:`. |
+
+## AgentError
+
+Setiap kegagalan adalah `AgentError` dengan `code` tertutup, `explanation`,
+jalur `screenshot` opsional, dan flag `blocked`. Periksa dengan
+`isAgentError(error)` dari `e2e`, bukan `instanceof`. Class dan setiap
+kodenya ada di [Error](/reference/errors#agenterror).
