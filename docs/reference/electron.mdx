@@ -71,7 +71,7 @@ string there is `INVALID_CONFIG`.
 | --- | --- |
 | `INVALID_CONFIG` | The options are not an object, or name an option `electron()` does not take. |
 | `INVALID_CONFIG` | `executablePath` is not a non-empty string. |
-| `INVALID_CONFIG` | `env` is not an object of variable name to string value, or sets `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`, in any letter case. |
+| `INVALID_CONFIG` | `env` is not an object of variable name to string value, has an empty variable name or one containing `=`, or sets `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`, in any letter case. |
 | `INVALID_CONFIG` | `cwd` is not a non-empty string, or, when the worker starts, names a path that is not a directory. |
 | `INVALID_CONFIG` | `testIdAttribute` is not an attribute name such as `data-testid`. |
 | `INVALID_CONFIG` | `settle` is not a non-negative whole number of milliseconds or `false`. |
@@ -224,8 +224,10 @@ them.
 | `-ApplePersistenceIgnoreState YES` | On macOS only, after your arguments: an app the engine killed is not asked, in a modal alert, whether to reopen its windows. macOS reads the setting only as two arguments, so the app's `process.argv` ends with both, `-ApplePersistenceIgnoreState` and then `YES`, which is no switch. An app that opens its leftover arguments as files or URLs must skip both. |
 
 `app.launchArguments` and `launch({ launchArguments })` must not set `--user-data-dir`,
-`--inspect`, `--inspect-brk`, `--remote-debugging-port`, or
-`--remote-debugging-pipe`: the engine owns them.
+`--inspect`, `--inspect-brk`, `--inspect-brk-node`, `--inspect-port`,
+`--debug-port`, `--inspect-publish-uid`, `--remote-debugging-port`, or
+`--remote-debugging-pipe`, with `-` or `--` (or `/` on Windows) and in any letter case: the engine
+owns them.
 
 #### Environment
 
@@ -364,7 +366,7 @@ await electron.launch({
 | `POLICY_DENIED` | A secret anywhere in the options. |
 | `INVALID_ARGUMENT` | The options are not an object, or name an option other than these four. |
 | `INVALID_ARGUMENT` | `launchArguments` is not a list of strings, or sets a switch the engine owns (see [Launch arguments](#launch-arguments)). |
-| `INVALID_ARGUMENT` | `env` is not an object of variable name to string value, or sets `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`. |
+| `INVALID_ARGUMENT` | `env` is not an object of variable name to string value, has an empty variable name or one containing `=`, or sets `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`, in any letter case. |
 | `INVALID_ARGUMENT` | `cwd` is not a non-empty string, or names a path that is not a directory. |
 
 A launch that fails throws what `app.open()` does; see
@@ -605,7 +607,14 @@ await electron.keyboard.type('hello', { delay: 20 });
   `locator.press()` and `locator.fill()` when there is an element to name.
 - `press` takes one key with its modifiers. `down` holds one key until `up`
   releases it; each takes one key without modifiers, and a held modifier
-  applies to the keys and mouse events after it.
+  applies to the keys and mouse events after it, across windows too. `up`
+  sends its key-up event to the active window, and closing or crashing every
+  window where a key went down releases it. One keyboard serves every window:
+  pressing a key that is held releases it, in whichever window. Releasing
+  `ShiftLeft` keeps `Shift` held while `ShiftRight` is, and releasing the
+  plain `Shift` releases both. A held `Shift` does not shift a
+  character passed to `press` or `type`: pass `'A'` or `'!'`, not `'a'` or
+  `'1'`.
 - `type` types plain text key by key, `delay` milliseconds apart (default
   `0`). `insertText` sends input events and no key events, as an input
   method's commit does.
@@ -641,7 +650,12 @@ await electron.mouse.up();
 | `wheel(deltaX, deltaY)` | `Promise<void>` |
 
 - Points are in viewport CSS pixels. `down`, `up`, and `wheel` act where the
-  pointer is.
+  pointer is. A held button applies across windows until `up` sends its
+  release event to the active window, or until every window where it went
+  down closes or crashes. An `up` whose window closes before its event is
+  sent still releases. One mouse serves every window: a tap, a long press,
+  a drag, or another action that clicks releases the button it presses when
+  that button is held, in whichever window.
 - `button` is `'left'`, `'right'`, or `'middle'`. Default: `'left'`.
 - [`ElectronMouse`](#types) has the declaration.
 
@@ -735,7 +749,9 @@ await window.reload();
 - `evaluate()` runs `fn` in the window's page, where the app's own globals
   are. It follows the rules of [`electron.evaluate`](#evaluate): `fn` is sent
   as text, and `arg` and the result are plain JSON.
-- `reload()` resolves once the document has loaded again.
+- `reload()` resolves once the document has loaded again. A `beforeunload`
+  guard that cancels the unload is not bypassed, and `reload()` times out
+  with `ACTION_FAILED`.
 - `close()` closes the window past any `beforeunload` guard, the app's last
   window too. Closing a window that already closed does nothing.
 - When the active window closes, the window that opened it is active again,

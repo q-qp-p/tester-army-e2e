@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Deadline, type OperationContext } from '@e2e-dev/core/engine';
-import { withModifiers } from '../../src/actions.ts';
+import { performAtPoint, withModifiers, type ActionContext } from '../../src/actions.ts';
 import { Budget } from '../../src/budget.ts';
 import type { Session } from '../../src/cdp/connection.ts';
-import { Keyboard } from '../../src/cdp/input.ts';
+import { HeldInput, Keyboard } from '../../src/cdp/input.ts';
 import { PageTarget } from '../../src/page.ts';
 import type { AppWindow } from '../../src/windows.ts';
 
@@ -17,7 +17,7 @@ function slowWindow(): { readonly window: AppWindow; readonly events: string[]; 
       return new Promise<object>((resolve) => void waiting.push(() => resolve({})));
     },
   } as unknown as Session;
-  const window = { page: { keyboard: new Keyboard({ session }) } } as unknown as AppWindow;
+  const window = { page: { keyboard: new Keyboard({ session }, new HeldInput()) } } as unknown as AppWindow;
   return { window, events, answer: () => waiting.shift()?.() };
 }
 
@@ -135,4 +135,126 @@ describe('withModifiers', () => {
     await Promise.all([holding, impatient, third]);
     expect(order).toEqual(['first', 'second', 'third']);
   }, 5000);
+});
+
+describe('withModifiers across windows', () => {
+  it('preserves a modifier across windows and through mid-chord closes while isolating overlapping and hung gestures', async () => {
+    const events: string[] = [];
+    let hangTwo = false;
+    const waitingOne: (() => void)[] = [];
+    const waitingTwo: (() => void)[] = [];
+    let gateTwo = false;
+    const session = (label: 'one' | 'two', gated = false): Session =>
+      ({
+        send: (_method: string, params: { readonly type: string; readonly key?: string; readonly text?: string; readonly modifiers: number; readonly buttons?: number }) => {
+          events.push(`${label}:${params.type}:${params.key ?? ''}:${params.text ?? ''}:${params.modifiers}:${params.buttons ?? '-'}`);
+          if (label === 'two' && hangTwo) return new Promise<object>(() => undefined);
+          if (label === 'two' && gateTwo) return new Promise<object>((resolve) => void waitingTwo.push(() => resolve({})));
+          if (gated) return new Promise<object>((resolve) => void waitingOne.push(() => resolve({})));
+          return Promise.resolve({});
+        },
+      }) as unknown as Session;
+    const one = new PageTarget('one', session('one', true), 'file:///one.html');
+    const two = new PageTarget('two', session('two'), 'file:///two.html', one);
+    const winOne = { page: one } as unknown as AppWindow;
+    const winTwo = { page: two } as unknown as AppWindow;
+
+    // A Shift held on `one` is already held for a chord on `two`, which keeps it held afterwards.
+    const flushOne = setInterval(() => waitingOne.shift()?.(), 1);
+    await one.keyboard.down('Shift');
+    await withModifiers(new Budget(operation(new AbortController().signal), 'press'), winTwo, ['Shift', 'Control'], () => two.keyboard.press('Enter'));
+    expect(two.keyboard.holds('Shift')).toBe(true);
+    await two.keyboard.up('Shift');
+    clearInterval(flushOne);
+
+    // If `third` holds Shift and closes while `two` is mid-chord on Shift+Control+ArrowLeft, `two` still sends Shift+Control.
+    const third = new PageTarget('three', session('two'), 'file:///three.html', one);
+    await third.keyboard.down('Shift');
+    events.length = 0;
+    gateTwo = true;
+    const midCloseChord = withModifiers(new Budget(operation(new AbortController().signal), 'press'), winTwo, ['Shift', 'Control'], () => two.keyboard.press('ArrowLeft'));
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    // `two` pinned Shift and is awaiting Control keyDown when `third` closes.
+    third.emit('close');
+    gateTwo = false;
+    while (waitingTwo.length > 0) waitingTwo.shift()?.();
+    await midCloseChord;
+    expect(events).toContain('two:rawKeyDown:ArrowLeft::10:-');
+    await two.mouse.move(1, 1);
+    expect(events.at(-1)).toBe('two:mouseMoved:::0:0');
+
+    // Overlapping Shift chords on `one` and `two` do not release each other's Shift.
+    events.length = 0;
+    const chordOne = withModifiers(new Budget(operation(new AbortController().signal), 'press'), winOne, ['Shift'], () => one.keyboard.press('ArrowLeft'));
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    let releaseTwoBody: () => void = () => undefined;
+    const chordTwo = withModifiers(new Budget(operation(new AbortController().signal), 'press'), winTwo, ['Shift'], async () => {
+      await new Promise<void>((resolve) => void (releaseTwoBody = resolve));
+      await two.keyboard.press('ArrowLeft');
+    });
+    while (waitingOne.length > 0) {
+      waitingOne.shift()?.();
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    await chordOne;
+    releaseTwoBody();
+    await chordTwo;
+    expect(events).toContain('two:rawKeyDown:ArrowLeft::8:-');
+
+    // Overlapping Shift chords on `one` and `two` while `holder` holds Shift pin it and leave the hold in place.
+    const holder = new PageTarget('holder', session('two'), 'file:///holder.html', one);
+    await holder.keyboard.down('Shift');
+    events.length = 0;
+    const pinnedOne = withModifiers(new Budget(operation(new AbortController().signal), 'press'), winOne, ['Shift'], () => one.keyboard.press('ArrowRight'));
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    let releasePinnedTwo: () => void = () => undefined;
+    const pinnedTwo = withModifiers(new Budget(operation(new AbortController().signal), 'press'), winTwo, ['Shift'], async () => {
+      await new Promise<void>((resolve) => void (releasePinnedTwo = resolve));
+      await two.keyboard.press('ArrowRight');
+    });
+    while (waitingOne.length > 0) {
+      waitingOne.shift()?.();
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    await pinnedOne;
+    releasePinnedTwo();
+    await pinnedTwo;
+    expect(events).toContain('one:rawKeyDown:ArrowRight::8:-');
+    expect(events).toContain('two:rawKeyDown:ArrowRight::8:-');
+    expect(events.filter((event) => event.includes(':keyUp:Shift:'))).toEqual([]);
+    expect(holder.keyboard.holds('Shift')).toBe(true);
+    await holder.keyboard.up('Shift');
+
+    // Hung chords, key presses, long presses, and drags on `two` never leak modifiers or buttons into `one`.
+    events.length = 0;
+    const actionCtx = {} as unknown as ActionContext;
+    const pressTarget = new PageTarget('press', session('two'), 'file:///press.html', one);
+    // Let move() answer on drag and longPress, then hang on mousePressed.
+    let hangOnPress = false;
+    const hangOnMouseDown = (): Session =>
+      ({
+        send: (_method: string, params: { readonly type: string }) => {
+          if (hangOnPress && params.type === 'mousePressed') return new Promise<object>(() => undefined);
+          return Promise.resolve({});
+        },
+      }) as unknown as Session;
+    const dragPage = new PageTarget('drag2', hangOnMouseDown(), 'file:///drag2.html', one);
+    const longPage = new PageTarget('long2', hangOnMouseDown(), 'file:///long2.html', one);
+    hangTwo = true;
+    hangOnPress = true;
+    const cancel = new AbortController();
+    void withModifiers(new Budget(operation(cancel.signal), 'press'), winTwo, ['Control'], () => two.keyboard.press('A')).catch(() => undefined);
+    void pressTarget.keyboard.press('Shift').catch(() => undefined);
+    void performAtPoint(actionCtx, { page: longPage } as unknown as AppWindow, { x: 5, y: 5 }, { kind: 'longPress', durationMs: 200 }, new Budget(operation(cancel.signal), 'longPress')).catch(() => undefined);
+    void performAtPoint(actionCtx, { page: dragPage } as unknown as AppWindow, { x: 5, y: 5 }, { kind: 'dragTo', target: { x: 15, y: 15 } }, new Budget(operation(cancel.signal), 'dragTo')).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    cancel.abort();
+
+    const flushAgain = setInterval(() => waitingOne.shift()?.(), 1);
+    await one.keyboard.press('x');
+    await one.mouse.move(5, 5);
+    clearInterval(flushAgain);
+    expect(events).toContain('one:keyDown:x:x:0:-');
+    expect(events).toContain('one:mouseMoved:::0:0');
+  });
 });

@@ -102,7 +102,7 @@ function validateApp(app: EngineAppDeclaration, { targetName }: EngineAppCheckIn
   }
   if (app.bundleId !== undefined) throw new ConfigurationError('INVALID_CONFIG', `${where} declares app.bundleId, which an electron() target cannot launch; name the app with app.appPath`);
   if (app.permissions !== undefined) throw new ConfigurationError('INVALID_CONFIG', `${where} declares app.permissions, which an electron() target cannot set`);
-  const owned = app.launchArguments?.map(ownedArgument).find((reason) => reason !== undefined);
+  const owned = app.launchArguments?.map((argument) => ownedArgument(argument)).find((reason) => reason !== undefined);
   if (owned !== undefined) throw new ConfigurationError('INVALID_CONFIG', `${where} app.launchArguments ${owned}`);
   if (app.appPath === undefined && executablePath === undefined) {
     throw new ConfigurationError(

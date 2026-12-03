@@ -482,13 +482,13 @@ async function hover(budget: Budget, window: AppWindow, at: ViewportPoint): Prom
 async function longPress(budget: Budget, window: AppWindow, at: ViewportPoint, durationMs = LONG_PRESS_MS): Promise<void> {
   const { mouse } = window.page;
   await budget.send(() => mouse.move(at.x, at.y));
-  await budget.send(() => mouse.down());
+  await budget.send(() => mouse.down('left', 1, { local: true }));
   // The release lands before the operation's bound fires, so a press its budget cuts short is up when the step fails.
   const held = Math.min(durationMs, Math.max(0, budget.deadline.remaining() - RELEASE_MARGIN_MS));
   try {
     await sleep(held, budget.operation.signal);
   } finally {
-    await mouse.up();
+    await mouse.up('left', 1, { local: true });
   }
   budget.check();
   if (held < durationMs) throw new EngineError('OPERATION_TIMEOUT', `the press was released after ${Math.round(held)}ms of ${durationMs}ms: the step's timeout ran out`, { retryable: false });
@@ -503,7 +503,7 @@ async function longPress(budget: Budget, window: AppWindow, at: ViewportPoint, d
 async function drag(budget: Budget, window: AppWindow, from: ViewportPoint, target: () => Promise<ViewportPoint>, durationMs?: number): Promise<void> {
   const { mouse } = window.page;
   await budget.send(() => mouse.move(from.x, from.y));
-  await budget.send(() => mouse.down());
+  await budget.send(() => mouse.down('left', 1, { local: true }));
   try {
     const to = await target();
     const steps = durationMs === undefined ? 2 : Math.max(2, Math.round(durationMs / FRAME_MS));
@@ -515,7 +515,7 @@ async function drag(budget: Budget, window: AppWindow, from: ViewportPoint, targ
     // first move over the target ends the drag with no drop.
     await budget.send(() => mouse.move(to.x, to.y));
   } finally {
-    await mouse.up();
+    await mouse.up('left', 1, { local: true });
   }
 }
 
@@ -539,18 +539,24 @@ async function swipe(budget: Budget, window: AppWindow, at: ViewportPoint, box: 
 export async function withModifiers(budget: Budget, window: AppWindow, modifiers: readonly string[], input: () => Promise<void>): Promise<void> {
   const { keyboard } = window.page;
   const held: string[] = [];
+  const pinned: string[] = [];
   try {
     for (const modifier of modifiers) {
-      // One the test already holds (`electron.keyboard.down('Shift')`) stays the test's to release.
-      if (keyboard.holds(modifier)) continue;
+      // One the test already holds (`electron.keyboard.down('Shift')`) stays the test's to release, and is pinned here in case another window closes.
+      if (keyboard.holds(modifier)) {
+        keyboard.pinModifier(modifier);
+        pinned.push(modifier);
+        continue;
+      }
       await budget.send(() => {
         held.push(modifier);
-        return keyboard.down(modifier);
+        return keyboard.down(modifier, { local: true });
       });
     }
     await budget.send(input);
   } finally {
-    for (const modifier of held.toReversed()) await keyboard.up(modifier);
+    for (const modifier of pinned) keyboard.unpinModifier(modifier);
+    for (const modifier of held.toReversed()) await keyboard.up(modifier, { local: true });
   }
 }
 

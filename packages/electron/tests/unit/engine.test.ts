@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { electron } from '../../src/engine.ts';
-import { checkCwd, checkLaunchArguments, checkLaunchOptions, resolveOptions } from '../../src/options.ts';
+import { checkCwd, checkLaunchArguments, checkLaunchOptions, ownedArgument, resolveOptions } from '../../src/options.ts';
 
 describe('electron()', () => {
   it('declares the capabilities of a Chromium window driven over the DevTools protocol', () => {
@@ -62,6 +62,27 @@ describe('resolveOptions', () => {
     expect(resolveOptions({ cwd: 'app' }).cwd).toBe('app');
   });
 
+  it('refuses empty variable names and variable names holding =', () => {
+    expect(() => resolveOptions({ env: { '': '1' } })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/empty variable name/) }));
+    expect(() => resolveOptions({ env: { 'NODE_OPTIONS=--inspect': '1' } })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/variable name containing "="/) }));
+    let withSecretKey = '';
+    try {
+      resolveOptions({ env: { 'secret-pad==': '1' } });
+    } catch (error) {
+      withSecretKey = (error as Error).message;
+    }
+    expect(withSecretKey).toMatch(/must not have a variable name containing "="/);
+    expect(withSecretKey).not.toContain('secret-pad');
+    let withValueAfterEq = '';
+    try {
+      resolveOptions({ env: { 'A=secret-value': '1' } });
+    } catch (error) {
+      withValueAfterEq = (error as Error).message;
+    }
+    expect(withValueAfterEq).toMatch(/must not have a variable name containing "="/);
+    expect(withValueAfterEq).not.toContain('secret-value');
+  });
+
   it('refuses a cwd that names no directory, from the project root', () => {
     const root = import.meta.dirname;
     expect(() => checkCwd('electron({ cwd })', root, '.', 'INVALID_CONFIG')).not.toThrow();
@@ -92,5 +113,43 @@ describe('checkLaunchOptions', () => {
     refused({ cwd: '' }, /cwd \}\) must be a path/);
     refused({ cwd: 'no-such-directory' }, /not a directory/);
     refused(null, /takes an object/);
+  });
+
+  it('refuses owned switches with one dash, surrounding whitespace, any letter case, or other inspector flags', () => {
+    const info = { targetName: 'desktop' };
+    for (const flag of [
+      '-user-data-dir=/tmp/x',
+      '-user-data-dir',
+      ' --user-data-dir=/tmp/x ',
+      '\t--user-data-dir=/tmp/x\r\n',
+      '\u00a0--user-data-dir=/tmp/x',
+      '--USER-DATA-DIR=/tmp/x',
+      '-inspect=9229',
+      '--INSPECT-BRK',
+      '--inspect-brk-node',
+      '--inspect-brk-node=0',
+      '--inspect-port=9229',
+      '--debug-port=9229',
+      '--inspect-publish-uid=http',
+      '-remote-debugging-port=9222',
+      '--REMOTE-DEBUGGING-PIPE',
+    ]) {
+      expect(() => electron().validateApp?.({ appPath: '.', launchArguments: [flag] }, info), flag).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }));
+      expect(() => checkLaunchArguments([flag]), flag).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }));
+      expect(() => checkLaunchOptions({ launchArguments: [flag] }, root), flag).toThrow(expect.objectContaining({ code: 'INVALID_ARGUMENT' }));
+    }
+    expect(() => checkLaunchOptions({ launchArguments: ['--user-data-directory=/tmp/x', '--inspector-theme=dark'] }, root)).not.toThrow();
+    // Chromium reads `/` as a switch prefix on Windows only; elsewhere `/...` is a path.
+    for (const flag of ['/user-data-dir=C:\\elsewhere', '/remote-debugging-port=9222', '/INSPECT']) {
+      expect(ownedArgument(flag, 'win32'), flag).toMatch(/must not set --/);
+      expect(ownedArgument(flag, 'linux'), flag).toBeUndefined();
+    }
+    // Chromium trims U+0085 (NEXT LINE) from an argument on Windows, which `trim()` keeps; elsewhere such an argument is no switch.
+    for (const flag of ['\u0085--user-data-dir=C:\\elsewhere', ' \u0085 /INSPECT \u0085\t', '--inspect\u0085']) {
+      expect(ownedArgument(flag, 'win32'), JSON.stringify(flag)).toMatch(/must not set --/);
+      expect(ownedArgument(flag, 'linux'), JSON.stringify(flag)).toBeUndefined();
+    }
+    expect(() => checkLaunchOptions({ env: { '': '1' } }, root)).toThrow(expect.objectContaining({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/empty variable name/) }));
+    expect(() => checkLaunchOptions({ env: { 'NODE_OPTIONS=--inspect': '1' } }, root)).toThrow(expect.objectContaining({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/variable name containing "="/) }));
   });
 });
