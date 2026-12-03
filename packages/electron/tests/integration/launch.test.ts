@@ -267,7 +267,9 @@ describe('quit', () => {
     const { app, windows, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
     await launch();
     await app.evaluate(({ app: main }) => void setTimeout(() => main.exit(4), 20), undefined);
-    await expect.poll(() => app.running).toBe(false);
+    // The engine reports the app gone once its process has ended, and on Windows a process that called `app.exit()`
+    // takes its time to: half a second on a CI runner, and over a second on a busy one. The default second is under that.
+    await expect.poll(() => app.running, { timeout: 10_000 }).toBe(false);
     expect(windows.open()).toEqual([]);
     expect(app.notRunning().message).toMatch(/quit on its own with exit code 4/);
   });
