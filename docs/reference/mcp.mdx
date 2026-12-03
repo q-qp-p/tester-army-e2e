@@ -200,6 +200,10 @@ What `call` can run depends on the session's target.
 A fresh observation, one node per line as `#id role "name" ...`, with the
 current path and revision. Takes no arguments.
 
+On a large screen, hidden nodes and long lists, such as table rows, fold
+into one line that counts them: `… 94 more rows like these`. Folded nodes
+keep their ids, [`locate`](#locate) finds them, and `run_code` reads them.
+
 - A link's `href` is its path when it is on the app URL's origin, else
   origin and path.
 - `mailto:`, `tel:`, and `blob:` targets keep their scheme.

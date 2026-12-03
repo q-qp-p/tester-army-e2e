@@ -177,15 +177,16 @@ async function saveScreenshot(
 }
 
 /**
- * The session's `observe`: the whole screen, every time. Action results
- * report what changed since the last screen, as they do
- * for the testing agent; a coding agent that asks to look wants everything,
- * and the presenter takes that screen as the new baseline for later changes.
+ * The session's `observe`: the whole screen, every time, folded as the
+ * session's presenter folds it. Action results report what changed since the
+ * last screen, as they do for the testing agent; a coding agent that asks to
+ * look wants the whole screen, and the presenter takes it as the new
+ * baseline for later changes.
  */
 function fullObserveTool(context: Pick<StepExecutorContext, 'observe'>, screen: Pick<ScreenPresenter, 'initial'>): ToolSet[string] {
   return {
     description:
-      'Look at the whole current screen: every node with its id, role, name, and state. Action results report only what changed since the last screen; call this to list everything, or after waiting for something in progress.',
+      'Look at the whole current screen: each node with its id, role, name, and state. On a large screen, hidden nodes and long runs of like nodes are counted on one line each; read those with run_code. Action results report only what changed since the last screen; call this to see the whole screen again, or after waiting for something in progress.',
     inputSchema: z.object({}).strict(),
     execute: async () => screen.initial(await context.observe()),
   };
