@@ -10,6 +10,9 @@ use crate::windows::{self, Rect};
 use serde::Serialize;
 use std::time::Instant;
 
+mod chrome;
+use chrome::{system_title_bar_control, title_bar_band, window_chrome};
+
 /// The most nodes one snapshot reads; a window with more is read in part (`truncated`).
 const MAX_NODES: usize = 8_000;
 
@@ -136,6 +139,11 @@ struct Walk {
     focus_unknown: bool,
     /// The window's own title-bar buttons, as it names them (`AXCloseButton`, ...); `None` when it names none.
     chrome: Option<Vec<Element>>,
+    /// The band of the screen, top to bottom, the window's title-bar buttons sit in; `None` when it names none.
+    title_bar: Option<(f64, f64)>,
+    /// What macOS draws over the window's title bar as windows of the app's own (`windows::drawn_over_title_bar`), read
+    /// only when a menu button sits in the title-bar band: listing every window on screen is not free.
+    drawn: Option<Vec<Rect>>,
     nodes: usize,
     complete: bool,
     /// Whether the deadline stopped the read.
@@ -419,6 +427,11 @@ fn push(actions: &mut Vec<&'static str>, action: &'static str) {
 }
 
 impl Walk {
+    /// What macOS draws over the title bar, read the first time it is asked for in this snapshot.
+    fn drawn_rects(&mut self) -> Vec<Rect> {
+        self.drawn.get_or_insert_with(|| windows::drawn_over_title_bar(self.pid, self.window)).clone()
+    }
+
     fn expired(&self) -> bool {
         Instant::now() >= self.deadline
     }
@@ -607,7 +620,7 @@ impl Walk {
         let chrome = match &self.chrome {
             Some(chrome) => chrome.contains(element),
             None => roles::window_control_name(read.subrole.as_deref()).is_some(),
-        };
+        } || system_title_bar_control(level == 2, &read.ax_role, read.bounds, self.title_bar, || self.drawn_rects());
         if !root && chrome {
             return None;
         }
@@ -791,13 +804,6 @@ pub(crate) fn content_name(texts: &[String]) -> Option<String> {
     label(Some(texts.iter().map(|text| text.trim()).filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" ")))
 }
 
-/// The title-bar buttons a window names as its own; `None` when it names none, so the walk falls back to their subrole.
-fn window_chrome(window: &Element) -> Option<Vec<Element>> {
-    let buttons: Vec<Element> =
-        ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].iter().filter_map(|name| window.element(name)).collect();
-    (!buttons.is_empty()).then_some(buttons)
-}
-
 /// Reads one window of a process.
 pub fn snapshot(request: Request) -> Outcome<RawSnapshot> {
     let window = windows::find(request.pid, request.window)?;
@@ -809,6 +815,7 @@ pub fn snapshot(request: Request) -> Outcome<RawSnapshot> {
     };
     let window_bounds = window.frame().map(|(x, y, width, height)| Rect { x, y, width, height });
     let title = window.text("AXTitle");
+    let chrome = window_chrome(&window);
     let mut walk = Walk {
         pid: request.pid,
         window: request.window,
@@ -818,7 +825,9 @@ pub fn snapshot(request: Request) -> Outcome<RawSnapshot> {
         deadline: request.deadline,
         focused,
         focus_unknown,
-        chrome: window_chrome(&window),
+        title_bar: chrome.as_deref().and_then(title_bar_band),
+        chrome,
+        drawn: None,
         nodes: 0,
         complete: !focus_unknown,
         timed_out: false,

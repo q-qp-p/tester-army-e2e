@@ -282,6 +282,9 @@ const windows = await desktop.windows();
 - It lists the windows of the copy of the app the engine launched, and none
   while that app is not running.
 - The same window is the same object for as long as it stays open.
+- While a window is recorded or shared, macOS 27 puts a Window sharing
+  button, and a small window of its own, in its title bar. Neither is read:
+  the button is window chrome, and the window isn't listed.
 - [Windows](#windows-and-the-active-window) lists what a window can do.
 
 #### `waitForWindow`
@@ -531,6 +534,7 @@ Roles use the names the web uses: `textbox`, `checkbox`, `combobox`,
 | Text field | `textbox` |
 | Radio button | `radio` |
 | Disclosure control, menu button | `button` |
+| Toolbar search field with no room to show | `button`, named by macOS (`Search` in English): tap it to open the `textbox` |
 | Sheet, popover | `dialog` |
 | Outline | `tree` |
 | Stepper (incrementor) | `spinbutton` |

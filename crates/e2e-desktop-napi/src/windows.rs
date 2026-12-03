@@ -252,6 +252,9 @@ pub fn list(pid: i32) -> Outcome<Vec<WindowInfo>> {
         if window.bounds.is_none_or(|bounds| bounds.width < 1.0 || bounds.height < 1.0) {
             continue;
         }
+        if window.bounds.is_some_and(|bounds| drawn_in_title_bar(bounds, &out)) {
+            continue;
+        }
         out.push(WindowInfo {
             id: window.id.to_string(),
             title: window.title.clone(),
@@ -320,9 +323,63 @@ pub fn find(pid: i32, id: u32) -> Outcome<Element> {
     Err(Failure::refused(codes::WINDOW_NOT_FOUND, format!("the app has no window {id}")))
 }
 
+/// The windows of `pid` on screen that lie in the title bar of its window `window`: what macOS draws there as a window
+/// of the app's own, such as the Window sharing button while the window is recorded. A control of the app's own is part
+/// of its window and never has one.
+pub fn drawn_over_title_bar(pid: i32, window: u32) -> Vec<Rect> {
+    // A window accessibility lists is one of the app's own, such as a utility panel: when the list cannot be read,
+    // nothing counts as drawn by macOS, and no control is left out on a guess.
+    let Ok(listed) = ax_windows(&Element::application(pid)) else { return Vec::new() };
+    match known_windows(listed.into_iter().map(|(_, id)| id)) {
+        Some(listed) => drawn_over(pid, window, &server_windows(), &listed),
+        None => Vec::new(),
+    }
+}
+
+/// The ids of every window accessibility lists, or `None` when the list cannot be trusted whole: the window being read
+/// is one of them, so an empty list was not read, and a window whose id is unknown could be any.
+fn known_windows(ids: impl IntoIterator<Item = Option<u32>>) -> Option<Vec<u32>> {
+    let ids: Vec<u32> = ids.into_iter().collect::<Option<_>>()?;
+    (!ids.is_empty()).then_some(ids)
+}
+
+/// `drawn_over_title_bar` over a window list: only while `window` is on screen, as for `drawn_in_title_bar`, only
+/// windows at the normal level, where macOS draws the Window sharing button (a menu the app opened there sits higher),
+/// and only those accessibility does not list (`listed`): the overlay has no accessibility element, an app's window does.
+fn drawn_over(pid: i32, window: u32, all: &[ServerWindow], listed: &[u32]) -> Vec<Rect> {
+    let Some(outer) = all.iter().find(|candidate| candidate.id == window && candidate.onscreen).and_then(|candidate| candidate.bounds) else {
+        return Vec::new();
+    };
+    all.iter()
+        .filter(|candidate| candidate.pid == pid && candidate.id != window && candidate.onscreen && candidate.layer == 0 && !listed.contains(&candidate.id))
+        .filter_map(|candidate| candidate.bounds)
+        .filter(|bounds| in_title_bar(*bounds, outer))
+        .collect()
+}
+
 /// The window server's bounds of one window.
 pub fn server_bounds(id: u32) -> Option<Rect> {
     server_windows().into_iter().find(|window| window.id == id).and_then(|window| window.bounds)
+}
+
+/// Whether a window accessibility does not list lies in the title bar of one it does list that is on screen. macOS
+/// draws a control into a window's title bar as a window of the app's own (the Window sharing button while the window
+/// is recorded): it is part of that window, not one of the app's. A minimized window's remembered frame, or another
+/// window accessibility does not list, has no title bar on screen to hold it.
+fn drawn_in_title_bar(bounds: Rect, listed: &[WindowInfo]) -> bool {
+    listed.iter().any(|outer| outer.accessible && outer.visible && outer.bounds.is_some_and(|outer| in_title_bar(bounds, outer)))
+}
+
+/// How far below a window's top edge its title bar and a toolbar unified with it reach, in points.
+const TITLE_BAR_POINTS: f64 = 60.0;
+
+/// Whether `inner` lies wholly in the title bar band of `outer`: inside its frame and within `TITLE_BAR_POINTS` of its
+/// top, so a window shorter than the band holds nothing below its own bottom edge.
+fn in_title_bar(inner: Rect, outer: Rect) -> bool {
+    inner.x >= outer.x
+        && inner.x + inner.width <= outer.x + outer.width
+        && inner.y >= outer.y
+        && inner.y + inner.height <= outer.y + outer.height.min(TITLE_BAR_POINTS)
 }
 
 /// How many menus `pid` has open on screen: windows at the menu level.
@@ -332,8 +389,69 @@ pub fn open_menus(pid: i32) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{complete, may_be_window, system_dialog};
+    use super::{
+        MENU_LAYER, Rect, ServerWindow, WindowInfo, complete, drawn_in_title_bar, drawn_over, in_title_bar, known_windows, may_be_window, system_dialog,
+    };
     use crate::ax;
+
+    #[test]
+    fn reads_a_window_drawn_into_another_window_s_title_bar_as_part_of_it() {
+        let window = Rect { x: 414.0, y: 329.0, width: 900.0, height: 512.0 };
+        // The Window sharing button macOS 27 draws while the window is recorded.
+        assert!(in_title_bar(Rect { x: 430.0, y: 345.0, width: 66.0, height: 20.0 }, window));
+        // A helper window the app opens over its content (Calculator's mode picker) is a window of its own.
+        assert!(!in_title_bar(Rect { x: 500.0, y: 400.0, width: 468.0, height: 101.0 }, window));
+        assert!(!in_title_bar(Rect { x: 430.0, y: 345.0, width: 66.0, height: 60.0 }, window));
+        assert!(!in_title_bar(Rect { x: 1300.0, y: 345.0, width: 66.0, height: 20.0 }, window));
+        // A window shorter than the band, such as a 30-point panel, holds nothing below its own bottom edge.
+        let short = Rect { height: 30.0, ..window };
+        assert!(!in_title_bar(Rect { x: 430.0, y: 365.0, width: 66.0, height: 20.0 }, short));
+        assert!(in_title_bar(Rect { x: 430.0, y: 333.0, width: 66.0, height: 20.0 }, short));
+    }
+
+    #[test]
+    fn counts_only_a_normal_window_over_the_title_bar_of_a_window_on_screen_as_drawn_there() {
+        let server = |id: u32, layer: i64, onscreen: bool, bounds: Rect| ServerWindow { id, pid: 7, layer, bounds: Some(bounds), onscreen, title: None };
+        let frame = Rect { x: 414.0, y: 329.0, width: 900.0, height: 512.0 };
+        let sharing = Rect { x: 430.0, y: 345.0, width: 66.0, height: 20.0 };
+        assert_eq!(drawn_over(7, 1, &[server(1, 0, true, frame), server(2, 0, true, sharing)], &[1]), [sharing]);
+        // A menu the app opened in the band sits at the menu level, above the windows.
+        assert!(drawn_over(7, 1, &[server(1, 0, true, frame), server(2, MENU_LAYER, true, sharing)], &[1]).is_empty());
+        // A minimized window's remembered frame has no title bar on screen.
+        assert!(drawn_over(7, 1, &[server(1, 0, false, frame), server(2, 0, true, sharing)], &[1]).is_empty());
+        // Another app's window is not this app's.
+        assert!(drawn_over(7, 1, &[server(1, 0, true, frame), ServerWindow { pid: 8, ..server(2, 0, true, sharing) }], &[1]).is_empty());
+        // An accessibility list that was not read, or that names a window it gives no id, says nothing.
+        assert_eq!(known_windows([Some(1), Some(2)]), Some(vec![1, 2]));
+        assert_eq!(known_windows([]), None);
+        assert_eq!(known_windows([Some(1), None]), None);
+        // A utility panel of the app's own in the band is one accessibility lists: it is not macOS's.
+        assert!(drawn_over(7, 1, &[server(1, 0, true, frame), server(2, 0, true, sharing)], &[1, 2]).is_empty());
+    }
+
+    #[test]
+    fn leaves_out_only_a_window_in_the_title_bar_of_a_listed_window_on_screen() {
+        let frame = Rect { x: 414.0, y: 329.0, width: 900.0, height: 512.0 };
+        let sharing = Rect { x: 430.0, y: 345.0, width: 66.0, height: 20.0 };
+        let window = |accessible: bool, visible: bool| WindowInfo {
+            id: "1".into(),
+            title: None,
+            is_focused: false,
+            sheet_focused: false,
+            sheet_id: None,
+            is_main: false,
+            visible,
+            accessible,
+            minimized: !visible,
+            pid: 1,
+            bounds: Some(frame),
+            system: false,
+        };
+        assert!(drawn_in_title_bar(sharing, &[window(true, true)]));
+        assert!(!drawn_in_title_bar(sharing, &[window(true, false)]), "a minimized window's frame holds nothing on screen");
+        assert!(!drawn_in_title_bar(sharing, &[window(false, true)]), "a window accessibility does not list holds nothing");
+        assert!(!drawn_in_title_bar(sharing, &[]));
+    }
 
     #[test]
     fn counts_an_entry_whose_role_the_app_did_not_answer_as_a_window() {
