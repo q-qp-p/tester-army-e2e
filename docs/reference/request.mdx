@@ -82,8 +82,8 @@ A `GET` or `HEAD` request takes no body.
 
 ### `WebResponse`
 
-An HTTP response whose body `request` has already read. The web engine's
-`route.fetch()` returns the same type.
+The HTTP response returned by `request`. The web engine's `route.fetch()`
+returns the same type.
 [`browser.waitForResponse`](/reference/web#waitforresponse) returns a
 `PageResponse`, which extends `WebResponse` with `request`.
 
@@ -100,10 +100,15 @@ An HTTP response whose body `request` has already read. The web engine's
   requested URL when `redirect` is `'manual'`.
 - `headers` has lower-cased names. Several `set-cookie` values are joined
   with `\n`. `browser.waitForResponse` leaves cookie headers out.
-- `body()`, `text()`, and `json()` wait for the body, and reject with
-  `ACTION_FAILED` when it could not be read.
-- `text()` decodes the body as UTF-8. `json()` parses it, `unknown` unless
-  you name a type. Nothing checks that type: use
+- If the body can't be read, the `request` call itself rejects with
+  `ACTION_FAILED`. If `route.fetch()` or `browser.waitForResponse()`
+  returns a response whose body can't be read, its `body()`, `text()`, and
+  `json()` methods reject with `ACTION_FAILED`. `browser.waitForResponse()`
+  can return before the body finishes, so these methods may still have to
+  wait for it.
+- `text()` decodes the body as UTF-8. `json()` rejects with `SyntaxError`
+  if the body isn't valid JSON. The parsed value is typed as `unknown`
+  unless you name a type. Nothing checks that type: use
   [`toMatchSchema`](/reference/expect#matching-a-schema) to check it.
 - Check a 2xx status with [`toBeOK`](/reference/expect#tobeok), or an exact
   one with the value matchers: `expect(response.status).toBe(201)`.
@@ -147,7 +152,7 @@ test that runs out of time fails with its usual timeout error.
 
 | Throws | When |
 | --- | --- |
-| `ACTION_FAILED` | The call ran past its `timeout`, the server redirected with `redirect: 'error'`, or the network failed: the server refused the connection, or the host does not resolve. |
+| `ACTION_FAILED` | The call ran past its `timeout`, the server redirected with `redirect: 'error'`, or the network failed, including when the server refused the connection, the host did not resolve, or the response body could not be read. |
 
 e2e does not retry a call. To retry a read, wrap it in
 [`expect.poll`](/reference/expect#polling-a-value).

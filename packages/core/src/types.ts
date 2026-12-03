@@ -840,6 +840,12 @@ export interface APIRequestFetchOptions extends APIRequestOptions {
 /**
  * An HTTP response: what `request` calls, the web engine's
  * `browser.waitForResponse`, and `route.fetch()` return.
+ *
+ * `request` reads the body before returning and rejects the call with
+ * `ACTION_FAILED` if the body cannot be read. For `route.fetch()` and
+ * `browser.waitForResponse()`, the returned response's body readers reject
+ * with `ACTION_FAILED` if the body cannot be read. `browser.waitForResponse()`
+ * can return before the body finishes, so its readers may wait for it.
  */
 export interface WebResponse {
   /** Response URL. */
@@ -848,11 +854,20 @@ export interface WebResponse {
   readonly status: number;
   /** Response headers, lower-cased names; `request` and `route.fetch()` join several `set-cookie` values with `\n`, `waitForResponse` leaves cookie headers out. */
   readonly headers: Readonly<Record<string, string>>;
-  /** Waits for the body and returns its bytes; rejects with `ACTION_FAILED` when the body could not be read. */
+  /**
+   * Returns the body bytes. For responses from `route.fetch()` or
+   * `browser.waitForResponse()`, rejects with `ACTION_FAILED` if the body cannot be read.
+   */
   body(): Promise<Buffer>;
-  /** Waits for the body and parses it as JSON; rejects with `ACTION_FAILED` when the body could not be read. */
+  /**
+   * Parses the body as JSON. Rejects with `SyntaxError` if the body is not valid JSON,
+   * or with `ACTION_FAILED` if a `route.fetch()` or `browser.waitForResponse()` body cannot be read.
+   */
   json<T = unknown>(): Promise<T>;
-  /** Waits for the body and reads it as text; rejects with `ACTION_FAILED` when the body could not be read. */
+  /**
+   * Decodes the body as UTF-8 text. For responses from `route.fetch()` or
+   * `browser.waitForResponse()`, rejects with `ACTION_FAILED` if the body cannot be read.
+   */
   text(): Promise<string>;
 }
 
