@@ -1,0 +1,22 @@
+name: pr-pushed-docs
+
+# Starts docs-preview.yml through workflow_run when a pull request that
+# changes the docs or the examples registry gets a new head. The same split
+# as pr-pushed.yml, which has the reasons; this run gets a read-only token and
+# no secrets on a fork's pull request and runs nothing.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    paths:
+      - 'docs/**'
+      - 'examples/examples.json'
+      - 'examples/icons/**'
+
+permissions: {}
+
+jobs:
+  pushed:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - run: 'true'

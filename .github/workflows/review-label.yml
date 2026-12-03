@@ -3,27 +3,27 @@ name: review-label
 # `Ready for Human Review` vouches for one head: the babysit skill sets it once
 # that head is green, conflict-free, with every thread handled. The label comes
 # off as soon as that stops being true:
-# - `drop`: any later push, from the agent, a bot, or a human, a move back to
-#   draft, and the `needs:maintainer-decision` label. A label event drops it
-#   only while the PR's live labels carry that one, and runs in a group of
-#   its own, so the labels bots add after a push never replace a queued push
-#   run.
+# - `drop`: any later push, from the agent, a bot, or a human (pr-pushed), a
+#   move back to draft, and the `needs:maintainer-decision` label
+#   (pr-updated). A pr-updated run drops it only while the PR is a draft or
+#   its live labels carry that one, and runs in a group of its own, so the
+#   labels people add after a push never replace a queued push run.
 # - `sweep`: a merge conflict, a maintainer's standing change request, or the
 #   `needs:maintainer-decision` label, checked on every labeled PR
 #   (scripts/review-label/sweep.ts) when main moves and when a review requests
 #   changes.
-# pull_request_target so fork pushes get a token that can edit labels. A
-# `pull_request_review` run on a fork PR gets a read-only token, so
-# review-verdict.yml only marks the event and the sweep follows it through
-# workflow_run. No job checks out or runs PR code.
+# A `pull_request` or `pull_request_review` run on a fork PR gets a
+# read-only token, so pr-pushed.yml, pr-updated.yml, and review-verdict.yml
+# only mark the event and these jobs follow it through workflow_run, without
+# pull_request_target (pr-pushed.yml has why). A fork's PR runs its own copy
+# of those files, so the run's name only picks the job, and both jobs read
+# the PR as it is. No job checks out or runs PR code.
 on:
-  pull_request_target:
-    types: [synchronize, converted_to_draft, labeled]
   push:
     branches: [main]
   workflow_run:
-    workflows: [review-verdict]
-    types: [completed]
+    workflows: [pr-pushed, pr-updated, review-verdict]
+    types: [requested, completed]
   workflow_dispatch:
     inputs:
       dry-run:
@@ -37,24 +37,42 @@ permissions:
 
 # The event's label list is a snapshot from the push, so a label added right
 # after it would be missed; the jobs read the live labels instead, one run at
-# a time per PR, and one sweep at a time.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'sweep' }}${{ github.event.action == 'labeled' && '-labeled' || '' }}
-
+# a time per PR, and one sweep at a time. The groups are on the jobs, so the
+# runs where neither job applies (every marking run starts this workflow
+# twice, once requested and once completed) never replace a queued one.
 jobs:
   drop:
-    if: ${{ github.event_name == 'pull_request_target' }}
+    # Starts as soon as the marking run is requested, not when it finishes.
+    if: ${{ github.event_name == 'workflow_run' && github.event.action == 'requested' && github.event.workflow_run.name != 'review-verdict' }}
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}:${{ github.event.workflow_run.head_branch }}${{ github.event.workflow_run.name == 'pr-updated' && '-updated' || '' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/workflow-run
+            .github/actions/node
+          persist-credentials: false
+      - uses: ./.github/actions/node
+        with:
+          node-version: 26
+      - name: Find the PR
+        id: pr
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/workflow-run/pull-request.ts
       - name: Remove the label
+        if: ${{ steps.pr.outputs.number }}
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          ACTION: ${{ github.event.action }}
+          PR: ${{ steps.pr.outputs.number }}
+          PUSHED: ${{ github.event.workflow_run.name == 'pr-pushed' }}
         run: |
-          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')
-          if [ "$ACTION" = labeled ] && ! grep -qx 'needs:maintainer-decision' <<< "$labels"; then exit 0; fi
+          read -r draft labels < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '[.draft, ([.labels[].name] | join("|"))] | @tsv')
+          labels=$(tr '|' '\n' <<< "$labels")
+          if [ "$PUSHED" != true ] && [ "$draft" != true ] && ! grep -qx 'needs:maintainer-decision' <<< "$labels"; then exit 0; fi
           if ! grep -qx 'Ready for Human Review' <<< "$labels"; then exit 0; fi
           # A push run and a label run can both see the label; the second DELETE is a 404.
           if ! out=$(gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/Ready%20for%20Human%20Review" --silent 2>&1); then
@@ -65,7 +83,9 @@ jobs:
     # review-verdict skips its only job unless the review requests changes.
     # That run uses the PR's copy of the file, so nothing is read from it and
     # any other conclusion sweeps too; the push to main is the backstop.
-    if: ${{ github.event_name != 'pull_request_target' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped') }}
+    if: ${{ github.event_name != 'workflow_run' || github.event.action == 'completed' && github.event.workflow_run.name == 'review-verdict' && github.event.workflow_run.conclusion != 'skipped' }}
+    concurrency:
+      group: ${{ github.workflow }}-sweep
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:

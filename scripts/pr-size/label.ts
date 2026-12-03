@@ -2,25 +2,26 @@
  * Gives a pull request one `size:*` label from its changed lines
  * (`.github/workflows/pr-size.yml`, on every open and push).
  *
- * Reads the PR number from the `pull_request_target` payload at
- * `GITHUB_EVENT_PATH` and the changed files and labels live, over `fetch`
+ * Finds the PR from the `workflow_run` event (`../workflow-run/pull-request.ts`)
+ * and reads the changed files and labels live, over `fetch`
  * with `GITHUB_TOKEN` against `GITHUB_REPOSITORY`. Never checks out or runs
  * the PR's code. `--dry-run` prints the size and changes nothing.
  */
 
-import { readFileSync } from 'node:fs';
+import { triggeringPullRequest } from '../workflow-run/pull-request.ts';
 import { SIZE_LABELS, sizeOf, type ChangedFile } from './size.ts';
 
 const API = 'https://api.github.com';
 const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
 const repo = process.env.GITHUB_REPOSITORY;
-const eventPath = process.env.GITHUB_EVENT_PATH;
-if (!token || !repo || !eventPath) {
-  process.stderr.write('GITHUB_TOKEN, GITHUB_REPOSITORY, and GITHUB_EVENT_PATH are required\n');
+if (!token || !repo) {
+  process.stderr.write('GITHUB_TOKEN and GITHUB_REPOSITORY are required\n');
   process.exit(2);
 }
 const dryRun = process.argv.includes('--dry-run');
-const { number } = (JSON.parse(readFileSync(eventPath, 'utf8')) as { pull_request: { number: number } }).pull_request;
+const pr = await triggeringPullRequest();
+if (pr === undefined) process.exit(0);
+const { number } = pr;
 
 /** One authenticated request under `/repos/{owner}/{name}`; throws on a non-2xx response. */
 async function rest(path: string, init: { method?: string; body?: unknown } = {}): Promise<unknown> {

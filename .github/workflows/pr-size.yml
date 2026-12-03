@@ -3,11 +3,13 @@ name: pr-size
 # Labels every PR size:XS..size:XXL by changed lines, not counting tests,
 # fixtures, snapshots, translated docs, or the lockfile
 # (scripts/pr-size/label.ts).
-# pull_request_target so fork PRs get a token that can label; the checkout is
-# the base branch's script, never PR code.
+# workflow_run after pr-pushed, so fork PRs get a token that can label
+# without pull_request_target (pr-pushed.yml has why); the checkout is the
+# default branch's script, never PR code.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize]
+  workflow_run:
+    workflows: [pr-pushed]
+    types: [requested]
 
 permissions:
   contents: read
@@ -15,7 +17,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}:${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
@@ -29,6 +31,7 @@ jobs:
           # the docs-languages.ts that size.ts imports lives.
           sparse-checkout: |
             scripts/pr-size
+            scripts/workflow-run
             .github/actions/node
           persist-credentials: false
       - uses: ./.github/actions/node

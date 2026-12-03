@@ -8,34 +8,19 @@
  * once the grace period ends. A PR that is fixed, or that a maintainer took
  * over, loses both.
  *
- * Reads the author from the `pull_request_target` payload at
- * `GITHUB_EVENT_PATH` and the title, body, and labels live. Never
- * checks out or runs the PR's code. `--dry-run` prints the verdict and
- * changes nothing.
+ * Finds the PR and its author from the `workflow_run` event
+ * (`../workflow-run/pull-request.ts`) and reads the title, body, and labels
+ * live. Never checks out or runs the PR's code. `--dry-run` prints the
+ * verdict and changes nothing.
  */
 
-import { readFileSync } from 'node:fs';
+import { triggeringPullRequest } from '../workflow-run/pull-request.ts';
 import { clear, flag, livePullRequest, policyComment } from './github.ts';
 import { COMPLIANCE_LABEL, POLICY_START, isCommunity, outstanding, payloadAuthor } from './rules.ts';
 
-interface Payload {
-  pull_request: {
-    number: number;
-    created_at: string;
-    author_association: string;
-    user: { login: string; type: string };
-    head: { repo: { full_name: string } | null };
-    base: { repo: { full_name: string } };
-  };
-}
-
 const dryRun = process.argv.includes('--dry-run');
-const eventPath = process.env.GITHUB_EVENT_PATH;
-if (!eventPath) {
-  process.stderr.write('GITHUB_EVENT_PATH is required\n');
-  process.exit(2);
-}
-const pr = (JSON.parse(readFileSync(eventPath, 'utf8')) as Payload).pull_request;
+const pr = await triggeringPullRequest();
+if (pr === undefined) process.exit(0);
 
 const author = payloadAuthor(pr);
 if (!isCommunity(author)) {

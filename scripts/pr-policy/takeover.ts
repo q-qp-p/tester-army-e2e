@@ -8,26 +8,19 @@
  * off: the comment is removed. Only people with triage access can label, so
  * whoever added it is a maintainer.
  *
- * Reads the author from the `pull_request_target` payload at
- * `GITHUB_EVENT_PATH` and the labels, timeline, and comments live.
+ * Finds the PR and its author from the `workflow_run` event
+ * (`../workflow-run/pull-request.ts`) and reads the labels, timeline, and
+ * comments live.
  * `--dry-run` prints what it would do and changes nothing.
  */
 
-import { readFileSync } from 'node:fs';
+import { triggeringPullRequest } from '../workflow-run/pull-request.ts';
 import { announceTakeover, labeledBy, livePullRequest, takeoverAnnouncement, withdrawTakeover } from './github.ts';
 import { TAKEOVER_LABEL, isCommunity, payloadAuthor, takeoverChange } from './rules.ts';
 
-interface Payload {
-  pull_request: Parameters<typeof payloadAuthor>[0] & { number: number; state: string };
-}
-
 const dryRun = process.argv.includes('--dry-run');
-const eventPath = process.env.GITHUB_EVENT_PATH;
-if (!eventPath) {
-  process.stderr.write('GITHUB_EVENT_PATH is required\n');
-  process.exit(2);
-}
-const pr = (JSON.parse(readFileSync(eventPath, 'utf8')) as Payload).pull_request;
+const pr = await triggeringPullRequest();
+if (pr === undefined) process.exit(0);
 
 const author = payloadAuthor(pr);
 if (pr.state !== 'open' || !isCommunity(author)) {

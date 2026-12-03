@@ -4,11 +4,13 @@ name: team-label
 # login per line. The list is explicit because `author_association` reports a
 # member with private org membership as a collaborator, the same as an outside
 # collaborator.
-# pull_request_target so the token can edit labels; the list is read from the
-# default branch and the job never checks out or runs PR code.
+# workflow_run after pr-pushed, so the token can edit labels on fork PRs
+# without pull_request_target (pr-pushed.yml has why); the list is read from
+# the default branch and the job never checks out or runs PR code.
 on:
-  pull_request_target:
-    types: [opened, reopened]
+  workflow_run:
+    workflows: [pr-pushed]
+    types: [requested]
 
 permissions:
   contents: read
@@ -19,11 +21,26 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/workflow-run
+            .github/actions/node
+          persist-credentials: false
+      - uses: ./.github/actions/node
+        with:
+          node-version: 26
+      - name: Find the PR
+        id: pr
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/workflow-run/pull-request.ts
       - name: Add the label
+        if: ${{ steps.pr.outputs.number }}
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR: ${{ steps.pr.outputs.number }}
+          AUTHOR: ${{ steps.pr.outputs.author }}
         run: |
           team=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/team.txt" -H 'accept: application/vnd.github.raw')
           if grep -qixF -- "$AUTHOR" <<< "$team"; then

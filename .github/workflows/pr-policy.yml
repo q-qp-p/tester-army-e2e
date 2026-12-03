@@ -5,11 +5,13 @@ name: pr-policy
 # maintainer finishes it (scripts/pr-policy/takeover.ts). Both steps read the
 # PR as it is, on every label change: a queued run is dropped when a newer
 # event arrives, so the run that survives has to settle whatever it missed.
-# pull_request_target so fork PRs get a token that can label and comment; the
-# checkout is the base branch's script, never PR code.
+# workflow_run after pr-pushed and pr-updated, so fork PRs get a token that
+# can label and comment without pull_request_target (pr-pushed.yml has why);
+# the checkout is the default branch's script, never PR code.
 on:
-  pull_request_target:
-    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+  workflow_run:
+    workflows: [pr-pushed, pr-updated]
+    types: [requested]
 
 permissions:
   contents: read
@@ -17,7 +19,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}:${{ github.event.workflow_run.head_branch }}
 
 jobs:
   check:
@@ -28,6 +30,7 @@ jobs:
         with:
           sparse-checkout: |
             scripts/pr-policy
+            scripts/workflow-run
             .github/actions/node
           persist-credentials: false
       - uses: ./.github/actions/node

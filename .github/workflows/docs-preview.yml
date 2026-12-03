@@ -5,28 +5,26 @@ name: docs preview
 # one comment that every run edits (scripts/docs-preview/post.ts). The site's
 # build reads the docs at the commit `E2E_DOCS_REF` names. Each pull request
 # keeps one address, `e2e-inc-docs-pr-<number>.vercel.app`, which moves to its
-# newest preview. A workflow-level `paths:` filter is fine here: no ruleset
-# requires this workflow.
+# newest preview. pr-pushed-docs.yml starts it only for pull requests that
+# change those files.
 #
 # The site compiles and runs every MDX page as JavaScript, so a preview runs
 # the pull request's docs as code in the site's preview build. A pull request
 # from this repository's branches previews on every push. A fork's previews
 # when someone with write access comments `/docs-preview <full sha>` after reading
 # it; the run refuses any commit other than the pull request's head, so a
-# push after the review is never built on that approval. pull_request_target
-# and issue_comment give those runs the secrets; the checkout is the base
+# push after the review is never built on that approval. workflow_run after
+# pr-pushed-docs and issue_comment give those runs the secrets, without
+# pull_request_target (pr-pushed.yml has why); the checkout is the default
 # branch's script, never the pull request's code.
 #
 # Needs the `VERCEL_TOKEN` and `DOCS_SITE_TOKEN` (read access to the site's
 # repository) secrets, and the `DOCS_SITE_REPOSITORY`, `VERCEL_ORG_ID`, and
 # `VERCEL_PROJECT_ID` variables.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize]
-    paths:
-      - 'docs/**'
-      - 'examples/examples.json'
-      - 'examples/icons/**'
+  workflow_run:
+    workflows: [pr-pushed-docs]
+    types: [requested]
   issue_comment:
     types: [created]
 
@@ -36,7 +34,7 @@ permissions:
 jobs:
   # Tells a fork's pull request how to get a preview of its head.
   awaiting-approval:
-    if: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository }}
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name != github.repository }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     permissions:
@@ -52,11 +50,17 @@ jobs:
       - uses: ./.github/actions/node
         with:
           node-version: 26
-      - name: Comment on the pull request
+      - name: Find the pull request
+        id: pr
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/workflow-run/pull-request.ts
+      - name: Comment on the pull request
+        if: ${{ steps.pr.outputs.number }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          PR_SHA: ${{ github.event.workflow_run.head_sha }}
         run: node scripts/docs-preview/post.ts awaiting-approval
 
   # Picks the commit to preview. Every comment anywhere starts a run, so the
@@ -65,9 +69,9 @@ jobs:
   pick:
     if: >-
       ${{
-        github.event_name == 'pull_request_target'
-          && github.event.pull_request.head.repo.full_name == github.repository
-          && github.actor != 'dependabot[bot]'
+        github.event_name == 'workflow_run'
+          && github.event.workflow_run.head_repository.full_name == github.repository
+          && github.event.workflow_run.actor.login != 'dependabot[bot]'
         || github.event_name == 'issue_comment'
           && github.event.issue.pull_request
           && startsWith(github.event.comment.body, '/docs-preview')
@@ -82,9 +86,9 @@ jobs:
       pull-requests: write
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
+      number: ${{ steps.pr.outputs.number || github.event.issue.number }}
     env:
       GITHUB_TOKEN: ${{ github.token }}
-      PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,6 +99,10 @@ jobs:
       - uses: ./.github/actions/node
         with:
           node-version: 26
+      - name: Find the pull request
+        id: pr
+        if: ${{ github.event_name == 'workflow_run' }}
+        run: node scripts/workflow-run/pull-request.ts
       # A push builds its own head while it is still the head, so a rerun of
       # an older push builds nothing. A command builds the commit it names in
       # full (a short prefix can be ground for a second commit), only while
@@ -106,11 +114,16 @@ jobs:
       - name: Pick the commit
         id: commit
         env:
-          PUSHED_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ steps.pr.outputs.number || github.event.issue.number }}
+          PUSHED_SHA: ${{ github.event.workflow_run.head_sha }}
           COMMAND: ${{ github.event.comment.body }}
           COMMENTER: ${{ github.event.comment.user.login }}
           COMMENT_ID: ${{ github.event.comment.id }}
         run: |
+          if [ -n "$PUSHED_SHA" ] && [ -z "$PR_NUMBER" ]; then
+            echo "::notice::no open pull request is at $PUSHED_SHA any more; the run of its new head previews it"
+            exit 0
+          fi
           head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)"
           if [ -n "$PUSHED_SHA" ]; then
             if [ "$PUSHED_SHA" != "$head" ]; then
@@ -151,7 +164,7 @@ jobs:
     needs: pick
     if: ${{ needs.pick.outputs.sha }}
     concurrency:
-      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number }}
+      group: ${{ github.workflow }}-${{ needs.pick.outputs.number }}
       cancel-in-progress: true
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 20
@@ -163,7 +176,7 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       VERCEL_TELEMETRY_DISABLED: '1'
       GITHUB_TOKEN: ${{ github.token }}
-      PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+      PR_NUMBER: ${{ needs.pick.outputs.number }}
       PR_SHA: ${{ needs.pick.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
