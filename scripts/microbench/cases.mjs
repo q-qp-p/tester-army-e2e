@@ -145,6 +145,32 @@ export const CASES = [
     },
   },
   {
+    name: 'redact/stream',
+    description: 'StreamRedactor over the same text in 256-character writes, with an already-redacted marker on every 20th line',
+    warmup: 100,
+    iterations: 100,
+    async load(root) {
+      const { SecretLedger, StreamRedactor } = await load(root, 'packages/core/dist/internal/redact.js');
+      const ledger = new SecretLedger(SECRETS);
+      // Output that echoes redacted text, such as a runner log, carries markers the redactor must leave as they are.
+      const input = screenText()
+        .split('\n')
+        .map((line, index) => (index % 20 === 0 ? `<secret:apiKey> ${line}` : line))
+        .join('\n');
+      const writes = [];
+      for (let at = 0; at < input.length; at += 256) writes.push(input.slice(at, at + 256));
+      return {
+        run: () => {
+          const stream = new StreamRedactor(ledger);
+          let out = '';
+          for (const write of writes) out += stream.push(write);
+          return out + stream.flush();
+        },
+        check: checkRedacted,
+      };
+    },
+  },
+  {
     name: 'locate/catalog',
     description: 'resolveExpression: a role, a text, and a filtered query over a 400-card tree',
     warmup: 15,
