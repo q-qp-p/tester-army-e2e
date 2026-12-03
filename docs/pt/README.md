@@ -420,3 +420,5 @@ translation moves or goes with it in the same change.
 | failure recap | resumo da falha |
 | best-effort | com o melhor esforço |
 | tool pack | pacote de ferramentas |
+| end (an app, `closeApp`; no quit handlers run) | finalizar (`encerrar` stays for quit) |
+| variable group (Codemagic) | grupo de variáveis |

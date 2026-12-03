@@ -171,7 +171,10 @@ export default {
   controla. Um app que roda uma cópia por vez entrega a inicialização a uma
   cópia que já está rodando, então `app.open()` falha e nomeia essa cópia:
   encerre-a primeiro.
-- Todo teste termina com o app encerrado.
+- Todo teste termina com o app encerrado, e com ele os processos que o app
+  iniciou e que ainda rodam, como uma ferramenta auxiliar. Um app que ele
+  abriu pelo LaunchServices (`NSWorkspace`, `open`) não é um deles e continua
+  rodando.
 - `app.clearState()` e `app.back()` ainda não são suportados.
 
 | Lança | Quando |
@@ -354,7 +357,7 @@ await desktop.keyboard.type('hello');
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | `press`: a tecla não está na gramática de teclas, não corresponde a nenhuma tecla no macOS (`Insert`, `+` ou um caractere como `!` ou `é`), ou é um atalho que a engine recusa. |
 | `APP_NOT_OPEN` | `press` ou `type`: o app não está rodando. Abra o app com `app.open()`. |
-| `ACTION_FAILED` | `press` sem `physicalInput`: a janela ativa não é a key window do app. Nada foi enviado. |
+| `ACTION_FAILED` | `press`: o app roda mas não tem janela, ou, sem `physicalInput`, a janela ativa não é a key window do app. Nada foi enviado. |
 | `INVALID_ARGUMENT` | `type`: `text` não é uma string. |
 | `ACTION_FAILED` | `type`: nenhum campo tem o foco do teclado, o controle em foco não aceita texto, ou o texto contém um caractere NUL. Nada foi enviado. |
 
@@ -369,8 +372,15 @@ await desktop.closeApp();
 await app.open(); // launches it again
 ```
 
-Encerra o app. Use-o onde um teste pressionaria Encerrar: a engine recusa
-`ControlOrMeta+q`.
+Finaliza o app na hora, com os processos que ele iniciou, como faz o fim de
+um teste. Um app que o app abriu pelo LaunchServices continua rodando, assim
+como um processo que ele iniciou como outro usuário, por exemplo via `sudo`.
+Quando a engine não consegue listar os processos do app, `closeApp()` lança
+`ENGINE_FAILURE` antes de finalizar qualquer um deles; chame-o de novo. Os
+handlers de encerramento do app não rodam: ele não salva o estado nem pergunta
+sobre alterações não salvas como faria ao Encerrar. Para testar o que o app
+faz em Encerrar, acione Encerrar pelos próprios controles do app; a engine
+recusa `ControlOrMeta+q`.
 
 #### Janelas e a janela ativa
 
@@ -462,7 +472,7 @@ key window não recebe nenhuma.
 - A engine recusa atalhos que encerram o app, fazem logout, forçam o
   encerramento ou bloqueiam a sessão: `ControlOrMeta+q`,
   `ControlOrMeta+Alt+Escape` e `ControlOrMeta+Shift+Backspace`, com ou sem
-  outros modificadores. Encerre o app com
+  outros modificadores. Finalize o app com
   [`desktop.closeApp()`](#closeapp).
 - Uma letra maiúscula sozinha digita uma maiúscula, como `Shift+a` faz. Com
   `ControlOrMeta`, `Meta`, `Control` ou `Alt`, não importa se a letra é

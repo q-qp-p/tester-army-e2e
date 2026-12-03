@@ -1220,6 +1220,13 @@ export const test = base.extend<{}, { database: Database }>({
   fixture de worker que o arquivo de teste declara ganha uma nova instância
   cada vez que o arquivo é importado de novo, e a antiga continua preparada
   até o worker terminar: declare a fixture em um módulo que o arquivo importa.
+- Uma fixture de worker que nomeia outra fixture de worker ganha uma
+  instância separada para cada `test` que sobrescreve essa fixture com
+  `extend`, diretamente ou por uma fixture intermediária. Um `client`
+  construído a partir de `account` é preparado uma vez para `test` e uma vez
+  para `adminTest = test.extend({ account })`, e cada teste recebe o cliente
+  da própria conta. Testes cujas cadeias compartilham todas as fixtures que a
+  fixture de worker nomeia compartilham uma instância.
 - `extend({ ... })` sem argumentos de tipo infere só fixtures de teste.
 
 #### Fixtures de engine em vários alvos

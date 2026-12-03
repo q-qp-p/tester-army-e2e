@@ -190,7 +190,12 @@ export default {
   termina com o app encerrado. `app.restart()` reinicia o app com os mesmos
   dados, e `app.clearState()` reinicia o app sem dados.
 - `app.back()` vai para a entrada anterior do histórico da janela ativa e
-  falha com `ACTION_FAILED` quando essa janela não tem nenhuma.
+  retorna assim que a janela a mostra. Uma navegação que o app ou um dos
+  frames dele inicie nesse meio-tempo pode interromper essa espera antes da
+  hora. Ele falha com `NOT_ACTIONABLE` quando não há entrada, e com
+  `ACTION_MAY_HAVE_COMMITTED` quando o tempo limite do passo se esgota depois
+  que a janela foi mandada de volta, por exemplo enquanto a página anterior
+  ainda está carregando.
 
 | Lança | Quando |
 | --- | --- |
@@ -387,7 +392,10 @@ await electron.evaluate(({ dialog }, filePath) => {
   teste, então passe essas variáveis como `arg`.
 - `require` não está no escopo dentro de `fn`. Use o argumento `electron` ou
   `process.getBuiltinModule('node:fs')`.
-- `arg` precisa ser JSON simples.
+- `arg` precisa ser JSON simples: strings, números finitos, booleanos, `null`,
+  e arrays e objetos simples deles. Uma propriedade `undefined`, um número não
+  finito, uma função, um `Date` ou uma instância de classe é recusado em vez
+  de alterado no caminho, como no `evaluate` da engine web.
 - Uma promise é aguardada. O resultado volta como dados simples: uma função
   ou um símbolo fica de fora, assim como uma referência de volta a um objeto
   que contém essa referência e qualquer coisa aninhada a mais de 32 níveis de
@@ -413,7 +421,12 @@ const [main] = electron.windows();
 await main.activate();
 ```
 
-- As janelas são listadas na ordem em que abriram.
+- As janelas são listadas na ordem em que a engine as registrou: cada uma
+  assim que tem um renderer, depois de começar a carregar a primeira página,
+  não quando essa página terminou de carregar. Essa não é exatamente a ordem
+  em que começaram a carregar: uma janela que começa a carregar tarde pode
+  vir depois de uma aberta depois dela, e duas janelas que começam a carregar
+  quase ao mesmo tempo podem vir em qualquer ordem.
 - Uma janela é uma `BrowserWindow`, uma `WebContentsView` ou a página
   convidada de um `<webview>`. Uma janela do DevTools que o app abre não é
   listada.
@@ -478,8 +491,8 @@ const docs = await electron.window({ url: /\/docs\// });
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | `which` não tem nem `title` nem `url`. |
-| `ACTION_FAILED` | Nenhuma janela correspondeu a tempo. A mensagem lista os títulos das janelas abertas. |
+| `INVALID_ARGUMENT` | `which` não tem nem `title` nem `url`, ou um deles não é nem uma string nem uma `RegExp`. |
+| `ACTION_FAILED` | Nenhuma janela correspondeu a tempo. A mensagem lista os títulos das janelas abertas em uma URL que `url` aceita, ou as URLs das janelas abertas quando `which` não tem `title` ou nenhuma janela está em uma URL assim. |
 
 #### `waitForDownload`
 

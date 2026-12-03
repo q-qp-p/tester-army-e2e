@@ -3,19 +3,20 @@ title: Serviços
 description: "Inicie as dependências de que o seu app precisa, como uma API de e-mail, um provedor de OAuth ou um banco de dados, antes de o app rodar, e use-as nos seus testes."
 ---
 
-Um serviço é uma dependência de que o seu app precisa, como uma API de e-mail,
-um provedor de OAuth ou um banco de dados. Quando você roda `e2e run` ou
-`e2e explore`, cada serviço inicia antes dos comandos do app e é encerrado no
-fim da execução. Os serviços também iniciam no
+Um serviço inicia uma dependência de que o seu app precisa, como uma API de
+e-mail, um provedor de OAuth ou um banco de dados. Os serviços iniciam antes
+do seu app e são encerrados depois que o seu app é encerrado. Você pode usá-los
+no `e2e run` e no `e2e explore`, e também no
 [`e2e mcp` e no `openHost`](#services-in-e2e-mcp-and-openhost).
 
 ## Defina um serviço
 
-Chame `defineService` com um objeto cuja propriedade `start` seja um gerador
-assíncrono. O gerador inicia a dependência antes do `yield`, e a configuração
-e os testes recebem o objeto entregue pelo yield como o valor do serviço.
-Quando a execução termina, tudo o que vem depois do `yield` encerra a
-dependência:
+Em `defineService`, use um gerador assíncrono para `start`. Inicie a
+dependência antes do `yield`, faça yield do objeto de que a sua configuração e
+os seus testes precisam e coloque a limpeza depois do `yield`. Passe `signal`
+para tudo o que você inicia ou encerra: assim, nada fica esperando quando a
+inicialização é cancelada ou um
+[tempo limite](#timeouts-and-cancellation) se esgota.
 
 ```ts title="services/email.ts" expandable
 import { randomUUID } from 'node:crypto';
@@ -77,30 +78,6 @@ export const email = defineService({
 });
 ```
 
-Passe `signal` para tudo o que você inicia e encerra no serviço. O sinal é
-abortado nestes casos:
-
-- A inicialização é cancelada (por exemplo, com Ctrl+C), ou o serviço não faz
-  yield dentro do `startupTimeout` (60 segundos por padrão).
-- Quando os serviços não são mais necessários, o código depois do `yield` não
-  termina dentro do `shutdownTimeout` (10 segundos por padrão).
-- Ctrl+C é pressionado uma segunda vez no `e2e run` ou no `e2e explore`,
-  durante os testes ou enquanto os serviços estão sendo encerrados.
-
-Um serviço pode levar mais tempo para iniciar ou ser encerrado (como um que
-baixa uma imagem Docker). Defina `startupTimeout` ou `shutdownTimeout` (os
-mesmos nomes de [`app.command`](/reference/config#command)) em milissegundos
-no objeto que você passa para `defineService`:
-
-```ts
-export const database = defineService({
-  startupTimeout: 180_000, // default: 60000
-  async *start({ signal }) {
-    // ...
-  },
-});
-```
-
 ## Passe o serviço para o app
 
 Adicione o serviço em `services` na sua configuração e passe o endereço do
@@ -134,8 +111,8 @@ export default defineConfig({
 });
 ```
 
-Os serviços iniciam na ordem das chaves, antes de qualquer comando do app, e
-são encerrados na ordem inversa, depois que os comandos do app terminam.
+Os serviços iniciam na ordem das chaves em `services` e são encerrados na
+ordem inversa.
 
 A função `env` é chamada uma vez por execução, depois que os serviços iniciam
 e antes de qualquer comando do app iniciar. Para as outras regras de `env`,
@@ -227,13 +204,40 @@ método depende de `this`, envolva-o em uma arrow function (como
 teste, os argumentos e o valor de retorno podem ser de qualquer um dos tipos
 de dados acima, mas não podem conter funções.
 
+## Tempos limite e cancelamento
+
+Um serviço lento para iniciar ou ser encerrado pode precisar de mais tempo.
+Defina os tempos limite em milissegundos no objeto que você passa para
+`defineService`:
+
+- `startupTimeout`: quanto tempo `start` pode levar para chegar ao `yield`. O
+  padrão é 60 segundos.
+- `shutdownTimeout`: quanto tempo o código depois do `yield` pode levar para
+  terminar. O padrão é 10 segundos.
+
+A inicialização é cancelada quando:
+
+- Ctrl+C é pressionado no `e2e run`, no `e2e explore` ou no `e2e mcp`.
+- A chamada `open_session` é cancelada no `e2e mcp`, e nenhuma outra sessão
+  está esperando os mesmos serviços.
+- A opção `signal` passada para `openHost` é abortada.
+
+Quando a inicialização é cancelada ou um tempo limite se esgota, o `signal`
+passado para `start` é abortado. Para a lista completa, veja
+[`ServiceStartContext`](/reference/config#service).
+
 ## Quando um serviço falha
 
-| Código | Quando |
-| --- | --- |
-| [`SERVICE_START_FAILED`](/reference/errors#runner-codes) | `start` lança um erro, termina sem fazer yield, não é um gerador assíncrono ou não faz yield dentro do seu `startupTimeout`. Os serviços que já iniciaram são encerrados, e a execução falha. No `e2e mcp`, quem falha é o `open_session`. `openHost()` rejeita com esse erro. |
-| [`INVALID_SERVICE_VALUE`](/reference/errors#runner-codes) | O valor entregue pelo yield não é um objeto simples, ou contém um valor que não pode ser copiado. |
-| [`SERVICE_STOP_FAILED`](/reference/errors#runner-codes) | O código depois do `yield` lança um erro, faz yield uma segunda vez ou não termina dentro do `shutdownTimeout` do serviço. A execução falha com um erro de limpeza. No `e2e mcp`, o resumo de fechamento da última sessão inclui esse erro como uma linha de limpeza. `openHost` retorna esse erro em `host.close()`. |
+A [referência de erros](/reference/errors#runner-codes) lista os códigos de
+falha:
+
+- `SERVICE_START_FAILED`: o e2e encerra os serviços que já iniciaram. A
+  execução falha, o `e2e mcp` faz o `open_session` falhar, ou `openHost()`
+  rejeita.
+- `INVALID_SERVICE_VALUE`: veja [o que um serviço pode entregar pelo yield](#what-a-service-can-yield).
+- `SERVICE_STOP_FAILED`: a execução falha com um erro de limpeza. No
+  `e2e mcp`, o resumo de fechamento da última sessão inclui esse erro como
+  uma linha de limpeza. `host.close()` retorna esse erro.
 
 ## Serviços no e2e mcp e no openHost
 

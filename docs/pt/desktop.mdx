@@ -149,7 +149,7 @@ são mapeados para papéis.
 
 `desktop` é o que um teste pede ao próprio desktop: listar janelas e alternar
 entre elas com `windows()`, `waitForWindow()` e `window()`, enviar teclas com
-`keyboard.press()` e `keyboard.type()` e encerrar o app com `closeApp()`. A
+`keyboard.press()` e `keyboard.type()` e finalizar o app com `closeApp()`. A
 [referência da engine desktop](/reference/desktop#the-desktop-fixture) lista
 cada membro com seus parâmetros, padrões e erros.
 
@@ -185,7 +185,7 @@ para saber qual janela `screen` lê quando um teste não escolheu nenhuma.
 | --- | --- |
 | Entrada | O app roda em segundo plano. As ações usam a API de acessibilidade do macOS, então seu mouse e seu teclado ficam livres. Apps que não abrem uma janela em segundo plano, como apps baseados em documentos, precisam de `--headed` ou `physicalInput: true`. Veja [Entrada](/reference/desktop#input) |
 | Entrada física | `doubleTap`, `hover` e toques por coordenadas exigem `desktop({ physicalInput: true })`, que traz o app para a frente e usa o ponteiro e o teclado reais. Veja [Entrada física](/reference/desktop#physical-input) |
-| Teclas | `press` e a digitação chegam só ao controle em foco na key window do app, e atalhos do sistema como `ControlOrMeta+q` são bloqueados: use `desktop.closeApp()`. Sem `physicalInput`, um atalho `ControlOrMeta` chega só à barra de menus do app. Para um app sem nenhum controle que receba o foco do teclado, como a Calculadora, use `desktop.keyboard.press()`. Veja [Teclas](/reference/desktop#keys) |
+| Teclas | `press` e a digitação chegam só ao controle em foco na key window do app, e atalhos do sistema como `ControlOrMeta+q` são bloqueados: `desktop.closeApp()` finaliza o app sem rodar os handlers de encerramento dele. Sem `physicalInput`, um atalho `ControlOrMeta` chega só à barra de menus do app. Para um app sem nenhum controle que receba o foco do teclado, como a Calculadora, use `desktop.keyboard.press()`. Veja [Teclas](/reference/desktop#keys) |
 | Seleção | `selectOption` encontra a opção pelo rótulo, não pelo índice. Para combo boxes editáveis, use `fill()` em vez disso. Veja [Seleção](/reference/desktop#select) |
 | Janelas | `screen` lê a [janela ativa](#work-with-several-windows), com as sheets e os menus abertos dessa janela. Janelas minimizadas e linhas roladas para fora da lista são lidas como ocultas, então `getByRole` as ignora. Veja [Visibilidade](/reference/desktop#visibility) |
 | Leitura | Se a tela estiver bloqueada ou se a janela for profunda ou grande demais para ser lida inteira, os localizadores continuam tentando até o tempo limite em vez de retornar falsos negativos. Veja [Ler uma janela](/reference/desktop#reading-a-window) |

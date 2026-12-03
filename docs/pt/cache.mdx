@@ -352,6 +352,11 @@ e passos que ainda não foram gravados, que esbarram em uma falha de leitura do
 armazenamento ou que têm uma gravação `gap` ou `truncated` ainda rodam ao
 vivo.
 
+Um passo gravado por uma versão anterior também roda ao vivo, com o motivo
+`no-entry`, quando o caminho até um dos valores `unique()` dele contém `|` ou
+`}}`, ou termina em `}`: o modo estrito não consegue saber que a chave do
+cache desse passo mudou. Atualize-o com as etapas abaixo.
+
 Para atualizar uma gravação desatualizada:
 
 1. Rode o teste localmente no modo `read-write` sem `--strict-cache` (desligue
