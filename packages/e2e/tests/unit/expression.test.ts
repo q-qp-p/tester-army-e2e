@@ -51,6 +51,19 @@ describe('locator expressions', () => {
     );
   });
 
+  it('renders level, states, and exact: false, so locators that differ by one option read apart', () => {
+    expect(describeExpression(roleQuery('heading', { level: 2 }, undefined))).toBe('getByRole("heading", level: 2)');
+    expect(describeExpression(roleQuery('checkbox', { name: 'Agree', checked: false }, undefined))).toBe(
+      'getByRole("checkbox", name: "Agree", checked: false)',
+    );
+    expect(describeExpression(roleQuery('button', { name: 'Save', exact: false, pressed: true, disabled: false }, undefined))).toBe(
+      'getByRole("button", name: "Save", exact: false, disabled: false, pressed: true)',
+    );
+    expect(describeExpression(textQuery('text', 'Pro', { exact: false }, undefined))).toBe('getByText("Pro", exact: false)');
+    expect(describeExpression(textQuery('text', /pro/i, { exact: false }, undefined))).toBe('getByText(/pro/i)');
+    expect(describeExpression(roleQuery('button', { name: 'Save' }, undefined))).toBe('getByRole("button", name: "Save")');
+  });
+
   it('scopes queries under a parent expression', () => {
     const scope = testIdQuery('card', undefined, undefined);
     const expression = textQuery('text', 'Pro', undefined, scope);

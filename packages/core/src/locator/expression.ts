@@ -186,9 +186,14 @@ export function describeExpression(expression: LocatorExpression): string {
       const query = expression.query;
       const value = describePattern(query.value);
       const name = query.name === undefined ? '' : `, name: ${describePattern(query.name)}`;
+      // Every option a query was built with, so two locators that differ by one read apart in a failure.
+      const loose = [query.value, query.name].some((pattern) => pattern?.kind === 'string' && !pattern.exact);
+      const exact = loose ? ', exact: false' : '';
+      const level = query.level === undefined ? '' : `, level: ${query.level}`;
+      const states = Object.entries(query.states ?? {}).map(([state, on]) => `, ${state}: ${on}`).join('');
       const visible = query.visible === true ? ', visible: true' : '';
       const scope = expression.scope === undefined ? '' : `${describeExpression(expression.scope)} >> `;
-      return `${scope}getBy${query.kind[0]!.toUpperCase()}${query.kind.slice(1)}(${value}${name}${visible})`;
+      return `${scope}getBy${query.kind[0]!.toUpperCase()}${query.kind.slice(1)}(${value}${name}${exact}${level}${states}${visible})`;
     }
     case 'filter': {
       const parts: string[] = [];
