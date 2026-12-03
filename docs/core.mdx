@@ -402,6 +402,7 @@ The test's report covers the session:
 | --- | --- |
 | Steps | Each step of the session, under `launch-1`, `launch-2`, in the order the test opened the sessions. |
 | Model usage | Counted with the test's. |
+| Screenshots | Attached to the test's attempt and the step that captured them, beside the test's own screenshots (also when `artifactsDir` is set). |
 | Video | Kept beside the test's when the test records one, as `video/launch-1.webm`. The session must be opened inside the test, and `app.startRecording()` on it fails while it records. |
 | Secrets | The host redacts the config's secrets, and the report redacts the host's until the test ends. |
 | A host or session the test opened | Closed when the test ends, if still open. One a worker fixture or a `beforeAll` hook opened is left open, and records no video. |

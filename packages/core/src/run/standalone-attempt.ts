@@ -20,7 +20,7 @@ import { createAttemptArtifacts, type AttemptArtifacts } from './artifacts.ts';
 import { AttemptBudget } from './budget.ts';
 import { classifyAttemptStatus, type ClosingRecord, type EngineSessions, type RestoredState } from './engine-sessions.ts';
 import { createFixtures, type AttemptEnvironment } from './fixtures.ts';
-import type { AttemptRecord, SessionVideo } from './records.ts';
+import type { AttemptRecord, SessionScreenshot, SessionVideo } from './records.ts';
 import { redactForSession, sessionLedger } from './secrecy.ts';
 import { StepRecorder, type StepProgress, type StepRecord } from './steps.ts';
 import { WorkerModels } from './worker-models.ts';
@@ -33,6 +33,8 @@ export interface StandaloneSessionOptions {
   readonly onProgress?: (progress: StepProgress) => void;
   /** See `StepRecorderOptions.mirror`. */
   readonly mirror?: (progress: StepProgress, record: StepRecord) => void;
+  /** Called when a screenshot artifact is registered in this session, while its file is on disk. */
+  readonly onScreenshot?: (screenshot: SessionScreenshot) => void;
   /**
    * Makes closing the way the session's owner cancels what runs on it.
    * Absent, a step still running at close was not awaited and fails the
@@ -218,6 +220,7 @@ export async function launchAttempt<Sessions extends EngineSessions, Extra>(
   const artifacts = createAttemptArtifacts({
     artifactsRoot: worker.resultsDir, segments: identity.segments, attemptId, currentStepId: () => steps.currentStepId,
     ...(config.artifactStore === undefined ? {} : { store: config.artifactStore }),
+    ...(options.onScreenshot === undefined ? {} : { onScreenshot: options.onScreenshot }),
     ledger: () => session === undefined ? undefined : sessionLedger(session, config.allSecrets),
     identity: { runId, testId: identity.testId, attemptId },
   });

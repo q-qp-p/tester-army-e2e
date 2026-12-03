@@ -55,6 +55,8 @@ export interface ArtifactRegistration {
   readonly startedAt?: string;
   /** The session that produced it when it is not the test's own; see `StepRecord.actor`. */
   readonly actor?: string;
+  /** The step that produced it, when not the recorder's currently running own step. */
+  readonly stepId?: string;
 }
 
 export interface AttemptEnvironment {

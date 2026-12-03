@@ -77,6 +77,13 @@ export type SessionVideo =
   | { readonly path: string; readonly startedAt?: string | undefined }
   | { readonly url: string; readonly mediaType: string; readonly startedAt: string };
 
+/** A screenshot a session captured, as its owner hands it on: the file on disk, its relative path, and the step that produced it. */
+export interface SessionScreenshot {
+  readonly path: string;
+  readonly relativePath: string;
+  readonly stepId?: string | undefined;
+}
+
 export interface ArtifactRecord {
   id: string;
   kind: 'screenshot' | 'video' | 'download' | 'log';

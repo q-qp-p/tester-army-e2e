@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -230,6 +230,49 @@ describe('what an attempt offers the hosts and sessions a test opens', () => {
     expect(visitor.seen).toEqual({ closed: 0, abandoned: 0 });
     finish();
     await running;
+  });
+
+  it('copies a guest session screenshot into the attempt, registers it under the actor and mirrored step, and deduplicates repeated filenames', async () => {
+    const srcDir = mkdtempSync(path.join(tmpdir(), 'e2e-guest-src-'));
+    try {
+      const steps = new StepRecorder('test-attempt', { projectRoot: ROOT });
+      const registered: { kind: string; relativePath: string; actor?: string; stepId?: string }[] = [];
+      const sink: ArtifactSink = {
+        dir: mkdtempSync(path.join(tmpdir(), 'e2e-guest-dst-')),
+        register: (kind, relativePath, options) => {
+          registered.push({ kind, relativePath, ...(options?.actor === undefined ? {} : { actor: options.actor }), ...(options?.stepId === undefined ? {} : { stepId: options.stepId }) });
+          return `test-attempt:artifact:${registered.length - 1}`;
+        },
+        link: () => 'artifact',
+      };
+      try {
+        const guests = new AttemptGuestSessions(steps, sink, { keep: undefined, videoPrefix: '', cleanupTimeout: 1_000 });
+        const guest = guests.offer.session().take(session().session)!;
+        const firstPng = path.join(srcDir, 'fake.png');
+        writeFileSync(firstPng, Buffer.from('png-one'));
+        const theirs = new StepRecorder('guest-attempt', { mirror: guest.progress });
+        await theirs.run('app', 'app.screenshot', 'first', async () => {
+          await guest.screenshot!({ path: firstPng, relativePath: 'screenshots/fake.png', stepId: theirs.currentStepId });
+        });
+        writeFileSync(firstPng, Buffer.from('png-two'));
+        await theirs.run('app', 'app.screenshot', 'second', async () => {
+          await guest.screenshot!({ path: firstPng, relativePath: 'screenshots/fake.png', stepId: theirs.currentStepId });
+        });
+        expect(await guests.settle('passed')).toEqual([]);
+        expect(registered).toEqual([
+          { kind: 'screenshot', relativePath: 'screenshots/launch-1-fake.png', actor: 'launch-1', stepId: 'test-attempt:0' },
+          { kind: 'screenshot', relativePath: 'screenshots/launch-1-fake-2.png', actor: 'launch-1', stepId: 'test-attempt:1' },
+        ]);
+        expect(steps.all().map((step) => step.artifacts)).toEqual([['test-attempt:artifact:0'], ['test-attempt:artifact:1']]);
+        expect(readFileSync(path.join(sink.dir, 'screenshots/launch-1-fake.png'), 'utf8')).toBe('png-one');
+        expect(readFileSync(path.join(sink.dir, 'screenshots/launch-1-fake-2.png'), 'utf8')).toBe('png-two');
+        expect(existsSync(path.join(sink.dir, 'screenshots/launch-1-fake.png'))).toBe(true);
+      } finally {
+        rmSync(sink.dir, { recursive: true, force: true });
+      }
+    } finally {
+      rmSync(srcDir, { recursive: true, force: true });
+    }
   });
 
   it('follows a session of another copy of the package, as a project with two installs loads', async () => {

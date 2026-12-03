@@ -268,6 +268,7 @@ export async function launch<Fixtures extends object = {}>(engine: EngineHandle<
       timeoutMs: MAX_TIMER_MS,
       onProgress: failures.onProgress,
       mirror: guest.mirror,
+      onScreenshot: guest.screenshot,
       // A test that keeps videos keeps one of each session it opens too, when the engine can record it; a program's own session records none.
       ...(guest.recordsVideo ? { video: { keep: 'always', policy: 'best-effort' } as const } : {}),
       cancelsOnClose: {
@@ -337,6 +338,7 @@ function coreSession<Fixtures extends object>(
         try { await closer(); } catch (cause) { errors.push(serializeError(classifyError(cause), { phase: 'cleanup', redact: processSecrets.redact })); }
       }
       errors.push(...await attempt.close());
+      try { await guest.settleScreenshots(); } catch (cause) { errors.push(serializeError(classifyError(cause), { phase: 'cleanup', redact: processSecrets.redact })); }
       try { await guest.videos(attempt.videos()); } catch (cause) { errors.push(serializeError(classifyError(cause), { phase: 'cleanup', redact: processSecrets.redact })); }
       onClosed();
       throwClosingErrors(errors, 'closing the session');

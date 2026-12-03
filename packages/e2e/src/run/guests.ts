@@ -1,11 +1,13 @@
 /**
  * The hosts and sessions a test opened beside its own with `launch()` from
  * `@e2e-dev/core`, as one attempt keeps them: their steps in its record, each
- * under the session's name, the videos they recorded among its artifacts,
- * and their end. What the test opened and left open is closed with it; a
- * session opened outside every test only has its steps recorded.
+ * under the session's name, the videos and screenshots they produced among its
+ * artifacts, and their end. What the test opened and left open is closed with
+ * it; a session opened outside every test has its steps and screenshots
+ * recorded while it runs inside the attempt.
  */
 
+import { existsSync } from 'node:fs';
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { markAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
@@ -14,11 +16,13 @@ import { keeps, type Keep } from '@e2e-dev/core/lib/internal/recording-modes';
 import { withTimeout } from '@e2e-dev/core/lib/internal/time';
 import type { ArtifactSink } from '@e2e-dev/core/lib/run/fixtures';
 import { mirrorGuestSteps, type AttemptGuests, type GuestHost, type GuestMirror, type GuestSeat, type GuestSession, type GuestSteps } from '@e2e-dev/core/lib/run/guest-steps';
-import type { AttemptRecord, SessionVideo } from '@e2e-dev/core/lib/run/records';
+import type { AttemptRecord, SessionScreenshot, SessionVideo } from '@e2e-dev/core/lib/run/records';
 import type { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 
 /** Where an attempt's videos go, beside its own `video.webm`; a report path, so POSIX. */
 const VIDEO_DIR = 'video';
+/** Where an attempt's screenshots go, beside its own; a report path, so POSIX. */
+const SCREENSHOT_DIR = 'screenshots';
 
 /** A video a session handed over: the attempt's own copy of a file, or a hosted link. */
 type HeldVideo = { readonly actor: string } & (
@@ -46,6 +50,10 @@ export class AttemptGuestSessions {
   /** Each close this attempt asked for, by what it closes: asked again, it is the same wait, not a second budget. */
   private readonly closing = new Map<object, Promise<void>>();
   private readonly videos: HeldVideo[] = [];
+  /** Screenshot paths reserved under the attempt's artifacts so concurrent or repeated captures never collide. */
+  private readonly screenshots = new Set<string>();
+  /** Serializes guest screenshot copies so report artifact order matches capture order. */
+  private screenshotQueue: Promise<void> = Promise.resolve();
   /** Copies still being written; `settle` waits for them, so none outlives it unregistered. */
   private readonly copying = new Set<Promise<void>>();
   private readonly failures: E2EError[] = [];
@@ -122,7 +130,7 @@ export class AttemptGuestSessions {
     // A host closes its open session first, so that session's video is handed over before the copies are waited for.
     await Promise.all(this.hosts.map((host) => this.close(host)));
     this.holding = false;
-    await Promise.all(this.copying);
+    while (this.copying.size > 0) await Promise.all(this.copying);
     for (const mirror of this.mirrors) mirror.cut();
     const kept = this.options.keep !== undefined && keeps(this.options.keep, status);
     for (const video of this.videos.splice(0)) {
@@ -175,7 +183,11 @@ export class AttemptGuestSessions {
   private mirror(actor: string, root: string): GuestSteps {
     const mirror = mirrorGuestSteps(this.steps, actor, root);
     this.mirrors.push(mirror);
-    return { progress: mirror.progress, video: (recording) => this.hold(actor, recording) };
+    return {
+      progress: mirror.progress,
+      video: (recording) => this.hold(actor, recording),
+      screenshot: (capture) => this.holdScreenshot(actor, mirror, capture),
+    };
   }
 
   /** Closes a host or session within the cleanup budget, once; a failure is the attempt's cleanup failure, not a throw. */
@@ -213,6 +225,48 @@ export class AttemptGuestSessions {
       if (failed !== -1) this.videos.splice(failed, 1);
     });
     this.copying.add(copying);
+    void copying.finally(() => this.copying.delete(copying));
     return copying;
+  }
+
+  /**
+   * Takes a screenshot a session captured. The file is copied under the
+   * attempt's artifacts first — its host removes the original on close unless
+   * `artifactsDir` was set — then registered on the attempt's sink and
+   * attached to the mirrored step that captured it.
+   */
+  private holdScreenshot(actor: string, mirror: GuestMirror, capture: SessionScreenshot): Promise<void> {
+    if (!this.holding) return Promise.resolve();
+    const step = mirror.step(capture.stepId);
+    const file = this.reserveScreenshotPath(actor, capture);
+    const copying = this.screenshotQueue
+      .then(async () => {
+        await mkdir(path.join(this.artifacts.dir, SCREENSHOT_DIR), { recursive: true });
+        await copyFile(capture.path, path.join(this.artifacts.dir, file));
+        const id = this.artifacts.register('screenshot', file, { actor, ...(step === undefined ? {} : { stepId: step.id }) });
+        step?.attachArtifact(id);
+      })
+      .catch((cause: unknown) => {
+        this.failures.push(classifyError(cause));
+      });
+    this.screenshotQueue = copying;
+    this.copying.add(copying);
+    void copying.finally(() => this.copying.delete(copying));
+    return copying;
+  }
+
+  /** Reserves a report-relative path under `screenshots/` for one guest screenshot, deduplicating collisions. */
+  private reserveScreenshotPath(actor: string, capture: SessionScreenshot): string {
+    const rawBase = path.posix.basename(capture.relativePath.replaceAll('\\', '/'));
+    const safeBase = rawBase === '' || rawBase === '.' || rawBase === '..' ? 'screenshot.png' : rawBase;
+    const ext = path.posix.extname(safeBase) || path.extname(capture.path) || '.png';
+    const stem = safeBase.endsWith(ext) ? safeBase.slice(0, -ext.length) : safeBase;
+    const prefix = `${this.options.videoPrefix}${actor}-${stem}`;
+    let file = path.posix.join(SCREENSHOT_DIR, `${prefix}${ext}`);
+    for (let n = 2; this.screenshots.has(file) || existsSync(path.join(this.artifacts.dir, file)); n += 1) {
+      file = path.posix.join(SCREENSHOT_DIR, `${prefix}-${n}${ext}`);
+    }
+    this.screenshots.add(file);
+    return file;
   }
 }

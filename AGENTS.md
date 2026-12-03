@@ -57,7 +57,7 @@ the way a user would.
   at session close. A host shares its static secrets with every session in
   the process while it is open (`run/secrecy.ts`), and inside a test the
   running attempt takes charge of the host and its sessions, records their
-  steps, and keeps their video (`run/guest-steps.ts`), both through
+  steps, and keeps their screenshots and video (`run/guest-steps.ts`), both through
   `globalThis`, so they hold between two installed copies of the package. It
   imports
   nothing of `e2e`:

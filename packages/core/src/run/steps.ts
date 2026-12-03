@@ -1257,6 +1257,10 @@ export class StepRecorder {
     this.runsInside(group, new Promise<void>((resolve) => { ended = resolve; }));
     this.publishStart(record);
     return {
+      id: record.id,
+      attachArtifact: (artifactId) => {
+        record.artifacts.push(artifactId);
+      },
       tell: (progress) => {
         if (progress.phase === 'event') this.push(record, progress.event);
         else this.publish(record, progress);

@@ -10,7 +10,7 @@ import { writeFileAtomic } from '../internal/atomic-write.ts';
 import type { SecretLedger } from '../internal/redact.ts';
 import type { ArtifactStore } from '../types.ts';
 import type { ArtifactRegistration, ArtifactSink } from './fixtures.ts';
-import type { ArtifactRecord } from './records.ts';
+import type { ArtifactRecord, SessionScreenshot } from './records.ts';
 import { redactsDownloads } from './secrecy.ts';
 
 /**
@@ -74,6 +74,8 @@ export function createAttemptArtifacts(options: {
    * scanned before being hashed or stored.
    */
   ledger?: () => SecretLedger | undefined;
+  /** Called when a screenshot artifact is registered on this sink, while its file is on disk. */
+  onScreenshot?: (screenshot: SessionScreenshot) => void;
   /**
    * Report identity handed to the store with each artifact. `attemptId` is
    * the attempt the REPORT files the artifact under; a serial member's
@@ -93,7 +95,7 @@ export function createAttemptArtifacts(options: {
     register: (kind, relativePath, registration?: ArtifactRegistration) => {
       const id = `${options.attemptId}:artifact:${records.length}`;
       const absolute = path.join(dir, relativePath);
-      const stepId = options.currentStepId?.();
+      const stepId = registration?.stepId ?? (registration?.actor === undefined ? options.currentStepId?.() : undefined);
       const startedAt = registration?.startedAt;
       const record: ArtifactRecord = {
         id,
@@ -105,6 +107,7 @@ export function createAttemptArtifacts(options: {
         producer: stepId === undefined ? { kind: 'attempt' } : { kind: 'step', stepId },
       };
       records.push(record);
+      if (kind === 'screenshot') options.onScreenshot?.({ path: absolute, relativePath, ...(stepId === undefined ? {} : { stepId }) });
       const reportPath = path.posix.join(...options.segments, relativePath);
       const ledger = kind === 'download' ? options.ledger?.() : undefined;
       pending.push(
