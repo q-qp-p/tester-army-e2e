@@ -80,7 +80,6 @@ export class ElectronSurface {
   private userDataDir: string | undefined;
   /** What `electron.launch()` added to this attempt's launches. */
   private launchExtra: LaunchExtra = NO_EXTRA;
-  private uploadsDir: string | undefined;
   private artifactCounter = 0;
   private recorder: Recorder | undefined;
   /** Recordings started this attempt, for their file names. */
@@ -137,19 +136,13 @@ export class ElectronSurface {
     this.recorder = undefined;
     await uncollected?.abandon().catch(() => undefined);
     await this.app.serialized(() => this.app.quit(context, DISCARD_CLOSE_MS));
-    const { userDataDir, uploadsDir } = this;
+    const { userDataDir } = this;
     this.userDataDir = undefined;
-    this.uploadsDir = undefined;
     this.attempt = undefined;
     // settleAttempt reported what the attempt's dialogs left; its handlers go with it.
     this.dialogs.reset();
-    try {
-      // Retried: Chromium's helper processes can still be closing their files in it.
-      if (userDataDir !== undefined) rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    } finally {
-      // Removed even when the user-data directory could not be, so the next attempt never finds this one's files.
-      if (uploadsDir !== undefined) rmSync(uploadsDir, { recursive: true, force: true });
-    }
+    // Retried: Chromium's helper processes can still be closing their files in it.
+    if (userDataDir !== undefined) rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 
   /** A dialog the test's last step opened has no next step to fail: the attempt fails with it, as a step would. */
@@ -349,10 +342,6 @@ export class ElectronSurface {
       devtools: this.devtools,
       windows: this.windowList,
       projectRoot: this.projectRoot,
-      uploads: () => {
-        this.uploadsDir ??= mkdtempSync(path.join(tmpdir(), 'e2e-electron-uploads-'));
-        return this.uploadsDir;
-      },
     };
   }
 

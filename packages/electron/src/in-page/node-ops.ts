@@ -40,10 +40,25 @@ export interface NodeOps {
    * change events; null when the value is to be typed instead.
    */
   setValue(value: string): Readiness | null;
-  /** Focuses the element and selects its whole content; false when the app moved focus away. */
-  selectContents(): boolean;
+  /**
+   * Focuses the element and selects its whole content: `selected`, or
+   * `empty` when an element in an editing host has no content and the
+   * selection is a caret (a key that deletes would take what follows it),
+   * or `moved` when the app moved focus away.
+   */
+  selectContents(): 'selected' | 'empty' | 'moved';
+  /**
+   * The element a field action on the node works on: the node, or the
+   * control of the label it is the text of. Returned as an object, never by
+   * value: `DevTools.followLabel` reads its backend id.
+   */
+  followLabel(): Element;
+  /** Not disabled, whether or not it shows: the control a label names can be hidden while the label draws it. */
+  checkControlEnabled(): Readiness;
   /** A checkbox's or radio's checked state, or `aria-checked` on a role that has one; null when it has none (a toggle button's `aria-pressed` is not a checked state, as on the web). */
   readChecked(): boolean | null;
+  /** A native checkbox's or radio's checked state, read whether or not it is still in the document; null for any other node. */
+  readCheckedAsLeft(): boolean | null;
   /** A `<select>` that is enabled and holds the option, enabled. */
   checkSelect(wanted: WantedOption): Readiness;
   selectOption(wanted: WantedOption): Readiness;
@@ -51,8 +66,12 @@ export interface NodeOps {
   checkFileInput(): Readiness;
   /** Whether the file input takes `count` files: more than one needs `multiple`. */
   takesFiles(count: number): Readiness;
-  /** Empties a file input, with its input and change events. */
-  clearFiles(): void;
+  /** Whether the file input takes a directory, the files under it, as one with `webkitdirectory` does; whether or not it is still in the document, as a chooser's input need not be. */
+  takesDirectory(): boolean;
+  /** Empties a file input, with its input and change events; `inDocument` fails it as detached once the document dropped it. */
+  clearFiles(inDocument: boolean): void;
+  /** Sets a file input's files, made here from their bytes, with its input and change events; `inDocument` as for `clearFiles`. */
+  setFiles(files: readonly { readonly name: string; readonly mimeType: string; readonly base64: string }[], inDocument: boolean): void;
   /** A native radio: one a click never clears. A custom one clears if its app says so. */
   isNativeRadio(): boolean;
   /** Whether the node is a file input, which takes files itself. */
@@ -79,10 +98,53 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const TYPED_PICKER_TYPES = new Set(['date', 'time', 'datetime-local', 'month', 'week']);
   /** What a click inside a label presses instead of the label's own control. */
   const INTERACTIVE = 'a,button,input,select,textarea,summary,[contenteditable],[role="button"],[role="link"]';
+  /**
+   * What a field action on a node inside a label acts on itself, not
+   * retargeted to the label's control: Playwright's follow-label list, which
+   * differs from `INTERACTIVE` on purpose (a contenteditable is checked by
+   * `isContentEditable`, which covers its descendants too).
+   */
+  const FOLLOW_LABEL_STOPS = 'a, input, textarea, button, select, [role=link], [role=button], [role=checkbox], [role=switch], [role=radio]';
   /** The node's element. A node the document dropped fails as one: the harness locates it again, where a reason would only wait out the deadline. */
   const live = (): Element => {
     if (owner?.isConnected !== true) throw new Error('Node is detached: it is no longer in the document');
     return owner;
+  };
+  /**
+   * The element a field action works on: the node, or, for a node inside a
+   * label that is no control itself (the label's own text), the label's
+   * control, as Playwright's follow-label retargeting does for web(). Read
+   * once, by `followLabel`: the checks and the writes after it take the
+   * control's own node, so a label that comes to name another control in
+   * between cannot send the write past the checks.
+   */
+  const labelled = (): Element => {
+    const element = live();
+    if (element.matches(FOLLOW_LABEL_STOPS) || (element instanceof HTMLElement && element.isContentEditable)) return element;
+    return element.closest('label')?.control ?? element;
+  };
+  /** The editing host an element in a contenteditable sits in, which takes focus for it: the element itself otherwise. */
+  const editingHost = (target: Element): Element => {
+    let host = target;
+    if (target instanceof HTMLElement && target.isContentEditable) while (host.parentElement?.isContentEditable === true) host = host.parentElement;
+    return host;
+  };
+  /** Fails as `live` does for an element a handler took out of the document while the action ran. */
+  const stillThere = (element: Element): void => {
+    if (!element.isConnected) throw new Error('Node is detached: it is no longer in the document');
+  };
+  /**
+   * The file input to give files to, read again right before they are given:
+   * the click that opened a file chooser can run a handler that makes the
+   * input a text one, which would take no files and still fire its events.
+   * An input the test named must still be in the document, as for any other
+   * action. A chooser's input need not be (`inDocument` false): the app can
+   * make one and click it without placing it, as DOM.setFileInputFiles allows.
+   */
+  const fileInput = (inDocument: boolean): HTMLInputElement => {
+    if (inDocument) live();
+    if (owner instanceof HTMLInputElement && owner.type === 'file') return owner;
+    throw new Error(`the input no longer takes files: it is ${owner instanceof HTMLInputElement ? `a ${owner.type} input` : owner === null ? 'no element' : `a <${owner.tagName.toLowerCase()}>`}`);
   };
   /** An input's type as the browser reads it (an unknown type is `text`); another element's type attribute. */
   const typeOf = (target: Element): string => (target instanceof HTMLInputElement ? target.type : (target.getAttribute('type') ?? '').toLowerCase());
@@ -228,8 +290,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (field === undefined && !(element instanceof HTMLElement && element.isContentEditable)) return { ok: false, reason: 'it is not a text field' };
       if (isDisabled(element)) return { ok: false, reason: 'it is disabled' };
       if (isInert(element)) return { ok: false, reason: 'it is inert (a modal or the app blocks it)' };
-      // An editing host says so itself: it has no readOnly of its own.
-      if (field?.readOnly === true || (field === undefined && element.getAttribute('aria-readonly')?.toLowerCase() === 'true')) return { ok: false, reason: 'it is read-only' };
+      // An editing host says so itself: it has no readOnly of its own. An element inside one is as read-only as its host.
+      const readOnly = (at: Element): boolean => at.getAttribute('aria-readonly')?.toLowerCase() === 'true';
+      if (field?.readOnly === true || (field === undefined && (readOnly(element) || readOnly(editingHost(element))))) return { ok: false, reason: 'it is read-only' };
       // A value can be set on a field no user reaches; typing into one would fail on its own.
       if (!element.checkVisibility({ visibilityProperty: true })) return { ok: false, reason: 'it is not visible' };
       return { ok: true };
@@ -251,32 +314,54 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         if (probe.value !== set) return refused;
       }
       element.focus();
+      // A focus handler that rendered a new input leaves this one detached, and no value is set: the action fails as
+      // selectOption's does for a replaced select.
+      stillThere(element);
       element.value = set;
       fire(element);
       return { ok: true };
     },
     selectContents() {
       const target = live();
-      if (target instanceof HTMLElement) target.focus();
-      if (!holdsFocus(target)) return false;
+      // An element inside an editing host takes no focus of its own: the host does, and the target's contents are selected in it.
+      const host = editingHost(target);
+      if (host instanceof HTMLElement) host.focus();
+      // A focus handler that replaced the element, or its whole host, leaves nothing of it to select: the focus already
+      // reached the app, so the action fails as detached, not as focus lost. A host still there that handed focus on is
+      // focus lost.
+      stillThere(target);
+      if (!holdsFocus(host)) return 'moved';
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
         target.select();
-        return true;
+        return 'selected';
       }
       const range = target.ownerDocument.createRange();
       range.selectNodeContents(target);
       const selection = target.ownerDocument.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
-      return true;
+      // A range around only a comment or an empty text node is not collapsed, but the caret it leaves is, and a Delete
+      // there would take the text after it: an element with no text and no child element has nothing to select.
+      if (target.textContent === '' && target.firstElementChild === null) return 'empty';
+      return selection?.isCollapsed === false ? 'selected' : 'empty';
+    },
+    followLabel() {
+      return labelled();
+    },
+    checkControlEnabled() {
+      return isDisabled(live()) ? { ok: false, reason: 'the control its label names is disabled' } : { ok: true };
     },
     readChecked() {
       const target = live();
       if (target instanceof HTMLInputElement && (target.type === 'checkbox' || target.type === 'radio')) return target.checked;
-      if (!CHECKED_ROLES.has(target.getAttribute('role') ?? '')) return null;
-      const aria = target.getAttribute('aria-checked');
+      // A role list names the role first and a fallback after it; ARIA's values are read in any case.
+      if (!CHECKED_ROLES.has(target.getAttribute('role')?.trim().split(/\s+/)[0]?.toLowerCase() ?? '')) return null;
+      const aria = target.getAttribute('aria-checked')?.toLowerCase();
       // A mixed checkbox is not checked: check() clicks it.
       return aria === 'true' ? true : aria === 'false' || aria === 'mixed' ? false : null;
+    },
+    readCheckedAsLeft() {
+      return owner instanceof HTMLInputElement && (owner.type === 'checkbox' || owner.type === 'radio') ? owner.checked : null;
     },
     checkSelect(wanted) {
       const element = live();
@@ -290,9 +375,13 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     selectOption(wanted) {
       const element = live();
       if (!(element instanceof HTMLSelectElement)) return { ok: false, reason: 'it is not a <select>' };
+      // Focused first: a focus handler can reorder the options, and the option is the one there after it. One that replaced
+      // the select leaves this one detached, and nothing is selected: the focus already went out, so the action fails as
+      // ACTION_MAY_HAVE_COMMITTED, which the harness does not retry.
+      element.focus();
+      live();
       const found = findOption(element, wanted);
       if (!('index' in found)) return found;
-      element.focus();
       element.selectedIndex = found.index;
       fire(element);
       return { ok: true };
@@ -309,10 +398,20 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (count > 1 && input instanceof HTMLInputElement && !input.multiple) return { ok: false, reason: `the file input takes one file, not ${count}: it has no multiple attribute` };
       return { ok: true };
     },
-    clearFiles() {
-      const input = live();
-      if (!(input instanceof HTMLInputElement) || input.files === null || input.files.length === 0) return;
+    takesDirectory() {
+      return owner instanceof HTMLInputElement && owner.webkitdirectory;
+    },
+    clearFiles(inDocument) {
+      const input = fileInput(inDocument);
+      if (input.files === null || input.files.length === 0) return;
       input.value = '';
+      fire(input);
+    },
+    setFiles(files, inDocument) {
+      const input = fileInput(inDocument);
+      const transfer = new DataTransfer();
+      for (const file of files) transfer.items.add(new File([Uint8Array.from(atob(file.base64), (character) => character.charCodeAt(0))], file.name, { type: file.mimeType }));
+      input.files = transfer.files;
       fire(input);
     },
     isNativeRadio() {

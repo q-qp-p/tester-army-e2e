@@ -64,6 +64,27 @@ export class DevTools {
   }
 
   /**
+   * The backend id of the element a field action on the node works on: the
+   * node's own, or, for the text of a label, the control the label names
+   * (`followLabel` in `NodeOps`).
+   */
+  followLabel(page: PageTarget, backendNodeId: number): Promise<number> {
+    return this.inWorld(page, async (session, executionContextId, objectGroup) => {
+      const { object } = await session.send('DOM.resolveNode', { backendNodeId, executionContextId, objectGroup });
+      if (object.objectId === undefined) throw stale(`node ${backendNodeId} is no longer in the window`);
+      const { result, exceptionDetails } = await session.send('Runtime.callFunctionOn', {
+        objectId: object.objectId,
+        functionDeclaration: NODE_OP,
+        arguments: [{ objectId: object.objectId }, { value: 'followLabel' satisfies keyof NodeOps }, { value: [] }],
+        objectGroup,
+      });
+      if (exceptionDetails !== undefined) throw new Error(thrown(exceptionDetails));
+      if (result.objectId === undefined) return backendNodeId;
+      return (await session.send('DOM.describeNode', { objectId: result.objectId })).node.backendNodeId;
+    });
+  }
+
+  /**
    * Whether the element with keyboard focus takes typed text. Page script
    * stops at the host of a closed shadow root; the DevTools protocol reaches
    * into one, so the walk goes on inside until it finds the focused element.

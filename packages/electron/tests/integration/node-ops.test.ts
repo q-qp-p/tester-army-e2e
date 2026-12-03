@@ -115,7 +115,7 @@ describe('nodeOp', () => {
     await window.setContent(`<input id="one" type="file"><input id="many" type="file" multiple><input id="radio" type="radio"><div id="aria" role="radio"></div><input id="box" type="checkbox">`);
     expect(await run(await element('#one'), 'takesFiles', 2)).toEqual({ ok: false, reason: 'the file input takes one file, not 2: it has no multiple attribute' });
     expect(await run(await element('#many'), 'takesFiles', 2)).toEqual({ ok: true });
-    await run(await element('#one'), 'clearFiles');
+    await run(await element('#one'), 'clearFiles', true);
     expect(await run(await element('#radio'), 'isNativeRadio')).toBe(true);
     // A custom radio's click may clear it: uncheck() tries.
     expect(await run(await element('#aria'), 'isNativeRadio')).toBe(false);
@@ -145,6 +145,116 @@ describe('nodeOp', () => {
     expect(await window.inputValue('#pick')).toBe('b');
     expect(await run(pick, 'selectOption', { index: 0 })).toEqual({ ok: true });
     expect(await window.inputValue('#pick')).toBe('a');
+    // An app that sorts its options when the select takes focus: the option is found where it is after that.
+    await window.setContent(`<select id="sorted"><option value="original">Original</option><option value="wanted">Wanted</option></select>`);
+    await window.inPage(() => {
+      const sorted = document.querySelector('#sorted')!;
+      sorted.addEventListener('focus', () => sorted.prepend(sorted.querySelector('[value="wanted"]')!), { once: true });
+    });
+    expect(await run(await element('#sorted'), 'selectOption', { value: 'wanted' })).toEqual({ ok: true });
+    expect(await window.inputValue('#sorted')).toBe('wanted');
+    // An app that renders a new select when this one takes focus: this one is stale, and nothing is set on it.
+    await window.setContent(`<select id="replaced"><option value="a">A</option><option value="b">B</option></select>`);
+    await window.inPage(() => {
+      const replaced = document.querySelector('#replaced')!;
+      replaced.addEventListener('focus', () => replaced.replaceWith(replaced.cloneNode(true)), { once: true });
+    });
+    const replaced = await element('#replaced');
+    await expect(run(replaced, 'selectOption', { value: 'b' })).rejects.toThrow(/Node is detached/);
+    expect(await window.inputValue('#replaced')).toBe('a');
+    // The same for a picker input whose value fill sets.
+    await window.setContent(`<input id="date" type="date" value="2026-01-02">`);
+    await window.inPage(() => {
+      const date = document.querySelector('#date')!;
+      date.addEventListener('focus', () => date.replaceWith(date.cloneNode(true)), { once: true });
+    });
+    await expect(run(await element('#date'), 'setValue', '2026-03-04')).rejects.toThrow(/Node is detached/);
+    expect(await window.inputValue('#date')).toBe('2026-01-02');
+  });
+
+  it('selects the contents of an element inside an editing host, focusing the host', async () => {
+    await window.setContent(`<div id="editor" contenteditable>Before <span id="part">Old</span> after</div>`);
+    expect(await run(await element('#part'), 'selectContents')).toBe('selected');
+    expect(await window.inPage(() => [document.activeElement?.id, document.getSelection()?.toString()])).toEqual(['editor', 'Old']);
+    // An empty element leaves a caret, which a Delete key would take the text after.
+    await window.setContent(`<div id="editor" contenteditable>Before <span id="part"></span> after</div>`);
+    expect(await run(await element('#part'), 'selectContents')).toBe('empty');
+    // So does an element that holds only a comment or an empty text node, though a range around it is not collapsed.
+    await window.setContent(`<div id="editor" contenteditable>Before <span id="part"><!-- note --></span> after</div>`);
+    expect(await run(await element('#part'), 'selectContents')).toBe('empty');
+    await window.setContent(`<div id="editor" contenteditable>Before <span id="part"></span> after</div>`);
+    await window.inPage(() => document.getElementById('part')?.append(document.createTextNode('')));
+    expect(await run(await element('#part'), 'selectContents')).toBe('empty');
+  });
+
+  it('selects nothing in an editing host whose focus handler replaced the element', async () => {
+    await window.setContent(`<div id="editor" contenteditable onfocus="this.innerHTML = 'Before <span>New</span> after'">Before <span id="part">Old</span> after</div>`);
+    await expect(run(await element('#part'), 'selectContents')).rejects.toThrow(/Node is detached/);
+  });
+
+  it('refuses an element inside an editing host that says it is read-only', async () => {
+    await window.setContent(`<div contenteditable aria-readonly="true">Keep <span id="part">original</span></div>`);
+    expect(await run(await element('#part'), 'checkEditable')).toEqual({ ok: false, reason: 'it is read-only' });
+  });
+
+  it('fails as detached when the focus handler replaced the editing host, and as lost focus when the host hands focus on', async () => {
+    await window.setContent(`<div id="editor" contenteditable onfocus="this.replaceWith(Object.assign(document.createElement('div'), { contentEditable: 'true', textContent: 'Replaced' }))">Old</div>`);
+    await expect(run(await element('#editor'), 'selectContents')).rejects.toThrow(/Node is detached/);
+    await window.setContent(`<div id="editor" contenteditable onfocus="document.getElementById('other').focus()">Old</div><input id="other">`);
+    expect(await run(await element('#editor'), 'selectContents')).toBe('moved');
+  });
+
+  it('checks and writes the node fill names, never a control a label around it comes to name', async () => {
+    // followLabel reads the label's control once; the text it returned stays the node the checks and writes act on.
+    await window.setContent(`<label><span id="text">Name</span></label>`);
+    const text = await element('#text');
+    expect(await run(text, 'followLabel')).toBeDefined();
+    await window.inPage(() => {
+      document.querySelector('label')!.append(Object.assign(document.createElement('input'), { id: 'late' }));
+    });
+    expect(await run(text, 'checkEditable')).toEqual({ ok: false, reason: 'it is not a text field' });
+    expect(await run(text, 'setValue', 'x')).toBeNull();
+    expect(await window.inPage(() => (document.querySelector('#late') as HTMLInputElement).value)).toBe('');
+  });
+
+  it('refuses to set files on an input that no longer takes them', async () => {
+    const files = [{ name: 'note.txt', mimeType: 'text/plain', base64: btoa('note') }];
+    await window.setContent(`<input id="changed" type="file" onchange="document.title = 'changed'">`);
+    const changed = await element('#changed');
+    await window.inPage(() => {
+      (document.querySelector('#changed') as HTMLInputElement).type = 'text';
+    });
+    await expect(run(changed, 'setFiles', files, true)).rejects.toThrow(/no longer takes files/);
+    expect(await window.inPage(() => document.title)).not.toBe('changed');
+  });
+
+  it('sets files on an input outside the document, as a chooser an app made and never placed reports', async () => {
+    const files = [{ name: 'note.txt', mimeType: 'text/plain', base64: btoa('note') }];
+    await window.setContent(`<input id="off" type="file">`);
+    const off = await element('#off');
+    await window.inPage(() => {
+      const input = document.querySelector('#off') as HTMLInputElement;
+      Object.assign(globalThis, { offInput: input });
+      input.addEventListener('change', () => (document.title = 'off changed'));
+      input.remove();
+    });
+    await run(off, 'setFiles', files, false);
+    expect(await window.inPage(() => [((globalThis as unknown as { offInput: HTMLInputElement }).offInput.files?.[0])?.name, document.title])).toEqual(['note.txt', 'off changed']);
+  });
+
+  it('fails as detached to set files on an input the test named that a handler took out of the document', async () => {
+    const files = [{ name: 'note.txt', mimeType: 'text/plain', base64: btoa('note') }];
+    await window.setContent(`<input id="dropped" type="file">`);
+    const dropped = await element('#dropped');
+    await window.inPage(() => {
+      const input = document.querySelector('#dropped') as HTMLInputElement;
+      Object.assign(globalThis, { droppedInput: input });
+      input.addEventListener('change', () => (document.title = 'dropped changed'));
+      input.remove();
+    });
+    await expect(run(dropped, 'setFiles', files, true)).rejects.toThrow(/Node is detached/);
+    await expect(run(dropped, 'clearFiles', true)).rejects.toThrow(/Node is detached/);
+    expect(await window.inPage(() => [(globalThis as unknown as { droppedInput: HTMLInputElement }).droppedInput.files?.length, document.title === 'dropped changed'])).toEqual([0, false]);
   });
 
   it('follows focus through open shadow roots, and stops at a closed one', async () => {

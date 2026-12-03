@@ -5,7 +5,7 @@
  * makes there.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { statSync, type Stats } from 'node:fs';
 import path from 'node:path';
 import type { Protocol } from 'devtools-protocol';
 import {
@@ -38,6 +38,8 @@ const RELEASE_MARGIN_MS = 100;
 /** How long a paced drag (`swipeTo`) takes by default. */
 const SWIPE_TO_MS = 300;
 
+/** Why a directory is refused to a file input that takes files only. */
+
 /** The time between two moves of a paced drag: one frame at 60 Hz. */
 const FRAME_MS = 16;
 
@@ -49,8 +51,6 @@ export interface ActionContext {
   readonly devtools: DevTools;
   readonly windows: Windows;
   readonly projectRoot: string;
-  /** The attempt's directory for files the engine writes for the app to read, made on first use and removed with the attempt. */
-  uploads(): string;
 }
 
 /** One action on one node: the node it waits on, and the budget its input goes through. */
@@ -200,8 +200,13 @@ async function scrollIntoView(step: Step): Promise<void> {
 }
 
 async function fill(step: Step, value: string): Promise<void> {
-  const { devtools, window, backendNodeId, budget } = step;
-  await waitReady(step, 'checkEditable');
+  const { devtools, window, budget } = step;
+  // The text of a label fills the control the label names, as check() acts on it: the control is the one that must be
+  // editable and that no modal dialog blocks, since it is the one written to. A label inside a modal can name a control
+  // behind it.
+  const control: Step = { ...step, backendNodeId: await devtools.followLabel(window.page, step.backendNodeId) };
+  const { backendNodeId } = control;
+  await waitReady(control, 'checkEditable');
   // A date, time, color, or range input takes no typed text: its value is set, as a browser's own picker does.
   const set = await budget.send(() => devtools.callOn(window.page, backendNodeId, 'setValue', value));
   if (set !== null) {
@@ -209,22 +214,76 @@ async function fill(step: Step, value: string): Promise<void> {
     return;
   }
   // The app's focus handler can hand focus on; text goes only to the node that still holds it.
-  if (!(await budget.send(() => devtools.callOn(window.page, backendNodeId, 'selectContents')))) throw lostFocus();
+  const selected = await budget.send(() => devtools.callOn(window.page, backendNodeId, 'selectContents'));
+  if (selected === 'moved') throw lostFocus();
   // Text replaces the selection as typing would, with input events and no key events, as fill promises; an empty value
-  // is a Delete key, so an editor that keeps its own model sees beforeinput.
-  if (value === '') await budget.send(() => window.page.keyboard.press('Delete'));
-  else await budget.send(() => window.page.keyboard.insertText(value));
+  // is a Delete key, so an editor that keeps its own model sees beforeinput. An empty element in an editing host leaves
+  // only a caret, and Delete there would take the text after it: there is nothing to clear.
+  if (value !== '') await budget.send(() => window.page.keyboard.insertText(value));
+  else if (selected === 'selected') await budget.send(() => window.page.keyboard.press('Delete'));
+}
+
+/**
+ * The checked state of a node, as the page reads it, else as Chromium's tree
+ * does: a custom element can give itself a role and a state through its
+ * ElementInternals, which no attribute shows. Null when it has none.
+ */
+async function readChecked(step: Step): Promise<boolean | null> {
+  const { devtools, window, backendNodeId } = step;
+  const own = await devtools.callOn(window.page, backendNodeId, 'readChecked');
+  if (own !== null) return own;
+  const { nodes } = await window.page.session.send('Accessibility.getPartialAXTree', { backendNodeId, fetchRelatives: false });
+  const checked = nodes[0]?.properties?.find((property) => property.name === 'checked')?.value.value;
+  // A mixed checkbox is not checked: check() clicks it.
+  return checked === undefined ? null : checked === true || checked === 'true';
+}
+
+/**
+ * The checked state a native checkbox or radio had when it left the page,
+ * or null when the node is no such input or can no longer be reached.
+ */
+async function leftChecked(control: Step): Promise<boolean | null> {
+  try {
+    return await control.devtools.callOn(control.window.page, control.backendNodeId, 'readCheckedAsLeft');
+  } catch (cause) {
+    if (isGone(cause)) return null;
+    throw cause;
+  }
+}
+
+/**
+ * The checked state of the control that the label the step clicked names
+ * now, when the label is still in the page and names a control other than
+ * `gone`, the one that left. Null when the step's node is the control itself,
+ * the label left too, or it names no control with a checked state.
+ */
+async function checkedNamedNow(step: Step, gone: Step): Promise<boolean | null> {
+  if (gone.backendNodeId === step.backendNodeId) return null;
+  try {
+    const backendNodeId = await step.devtools.followLabel(step.window.page, step.backendNodeId);
+    if (backendNodeId === step.backendNodeId || backendNodeId === gone.backendNodeId) return null;
+    return await readChecked({ ...step, backendNodeId });
+  } catch (cause) {
+    if (isGone(cause)) return null;
+    throw cause;
+  }
 }
 
 async function setChecked(step: Step, want: boolean): Promise<void> {
-  const { devtools, window, backendNodeId } = step;
+  const { devtools, window } = step;
   const kind = want ? 'check' : 'uncheck';
-  const now = await devtools.callOn(window.page, backendNodeId, 'readChecked');
+  // The text of a label acts on the control the label names, as on the web: the control is the one whose state is read
+  // and that must be enabled, and the label is only what is clicked. A label that replaces itself on the click leaves
+  // the control to read.
+  const control: Step = { ...step, backendNodeId: await devtools.followLabel(window.page, step.backendNodeId) };
+  const now = await readChecked(control);
   if (now === null) throw notActionable(`the element has no checked state to ${kind}: it is no checkbox, radio, or switch`);
   if (now === want) return;
   // A click on a checked native radio leaves it checked: only another radio of its group clears it. A custom radio
   // clears if its app says so, which the read after the click finds out.
-  if (!want && (await devtools.callOn(window.page, backendNodeId, 'isNativeRadio'))) throw notActionable('uncheck cannot clear a radio button; select another radio in its group');
+  if (!want && (await devtools.callOn(window.page, control.backendNodeId, 'isNativeRadio'))) throw notActionable('uncheck cannot clear a radio button; select another radio in its group');
+  // An enabled label still toggles a control marked aria-disabled: the control is waited on to be enabled, as the node clicked is.
+  if (control.backendNodeId !== step.backendNodeId) await waitReady(control, 'checkControlEnabled');
   await click(step.budget, window, await actionablePoint(step, true), {});
   // A custom widget can set its state in a later task: the state is polled until the deadline, as the checks before the click are.
   let read = false;
@@ -235,11 +294,25 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
     evaluate: async () => {
       let state: boolean | null;
       try {
-        state = await devtools.callOn(window.page, backendNodeId, 'readChecked');
+        state = await readChecked(control);
       } catch (cause) {
-        // The app answered the click by replacing the control (a "Saved" in its place): the click did its work. One
-        // that goes away after it was read unchanged did not take it.
-        if (!read && isGone(cause)) return true;
+        // The control left the page before its state was read. A label that stays and names a new control now, as an
+        // app that renders the box again does, is followed again and that control read, as Playwright reads the
+        // label's control after the click. Otherwise leaving says nothing either way: a todo list removes a row once
+        // its box is checked, and an app can answer the click with a "Saved" in the box's place, but it can also
+        // cancel the click and render an unchecked copy along with its label. A native box is read as it left the
+        // page; a custom control, whose state no detached node keeps, is taken to have done its work. One that goes
+        // away after it was read unchanged did not take the click.
+        if (!isGone(cause)) throw cause;
+        const renamed = await checkedNamedNow(step, control);
+        if (renamed !== null) {
+          if (renamed === want) return true;
+          throw notActionable(`clicking the element did not ${kind} it: the control its label names now is ${want ? 'unchecked' : 'checked'}`);
+        }
+        if (!read) {
+          if ((await leftChecked(control)) !== !want) return true;
+          throw notActionable(`clicking the element did not ${kind} it: ${control.backendNodeId === step.backendNodeId ? 'it' : 'the control its label names'} left the page ${want ? 'unchecked' : 'checked'}`);
+        }
         throw cause;
       }
       read = true;
@@ -268,38 +341,71 @@ async function selectOption(step: Step, action: ActionOf<'selectOption'>): Promi
 
 async function setInputFiles(step: Step, action: ActionOf<'setInputFiles'>): Promise<void> {
   const files = action.paths.map((file) => path.resolve(step.context.projectRoot, file));
-  // The DevTools call takes a path that names nothing and attaches nothing, reporting success.
-  const missing = files.find((file) => !existsSync(file));
-  if (missing !== undefined) throw new TestError('INVALID_ARGUMENT', `setInputFiles: no file at ${missing}`);
-  if (!(await step.devtools.callOn(step.window.page, step.backendNodeId, 'isFileInput'))) return await chooseFiles(step, files);
-  await waitReady(step, 'checkFileInput');
-  const takes = await step.devtools.callOn(step.window.page, step.backendNodeId, 'takesFiles', files.length);
-  if (!takes.ok) throw new TestError('INVALID_ARGUMENT', `setInputFiles: ${takes.reason}`);
-  // The DevTools call leaves the input as it was for an empty list; `[]` clears it.
-  if (files.length === 0) {
-    await step.budget.send(() => step.devtools.callOn(step.window.page, step.backendNodeId, 'clearFiles'));
-    return;
+  // The DevTools call takes a path that names nothing and attaches nothing, reporting success. It attaches a directory as
+  // a file named after it, except to an input with webkitdirectory, which takes the files under it: one directory, alone,
+  // as a folder upload is.
+  let directory = false;
+  for (const file of files) {
+    const stat = statOf(file);
+    if (stat === undefined) throw new TestError('INVALID_ARGUMENT', `setInputFiles: no file at ${file}`);
+    if (stat.isDirectory() && files.length === 1) directory = true;
+    else if (stat.isDirectory()) throw new TestError('INVALID_ARGUMENT', `setInputFiles: ${file} is a directory; pass the files themselves, or one directory alone`);
+    else if (!stat.isFile()) throw new TestError('INVALID_ARGUMENT', `setInputFiles: ${file} is not a regular file; pass the files themselves`);
   }
-  await step.budget.send(() => step.window.page.session.send('DOM.setFileInputFiles', { files, backendNodeId: step.backendNodeId }));
+  await attachFiles(step, files.length, (backendNodeId) => step.window.page.session.send('DOM.setFileInputFiles', { files, backendNodeId }), directory);
 }
 
 /**
- * In-memory files. The DevTools protocol sets a file input from paths only,
- * so each file is written to the attempt's upload directory, which lasts as
- * long as the app may read it: a page reads a chosen file when it sends it,
- * not when it is chosen.
+ * What is at a path to upload, or undefined when nothing is. A path the file
+ * system refuses to read (too long, a link loop, no permission) is the test's
+ * argument to fix, as a missing file is.
+ */
+function statOf(file: string): Stats | undefined {
+  try {
+    return statSync(file, { throwIfNoEntry: false });
+  } catch (cause) {
+    const code = (cause as NodeJS.ErrnoException).code;
+    throw new TestError('INVALID_ARGUMENT', `setInputFiles: cannot read ${file}${code === undefined ? '' : ` (${code})`}`, { cause });
+  }
+}
+
+/**
+ * In-memory files, made in the page with the name and MIME type the test
+ * gave: the DevTools protocol sets a file input from paths only, and the
+ * type of a file read from disk is the one its name implies.
  */
 async function setInputFilePayloads(step: Step, action: ActionOf<'setInputFilePayloads'>): Promise<void> {
-  const directory = mkdtempSync(path.join(step.context.uploads(), 'files-'));
-  const paths = action.files.map((file, index) => {
-    // A directory per file: two files may share a name, and a name is the page's to read, never a path to follow.
-    const own = path.join(directory, String(index));
-    mkdirSync(own);
-    const written = path.join(own, path.basename(file.name) || 'file');
-    writeFileSync(written, file.buffer);
-    return written;
-  });
-  await setInputFiles(step, { kind: 'setInputFiles', paths });
+  const files = action.files.map((file) => ({ name: file.name, mimeType: file.mimeType, base64: Buffer.from(file.buffer).toString('base64') }));
+  await attachFiles(step, files.length, (backendNodeId, inDocument) => step.devtools.callOn(step.window.page, backendNodeId, 'setFiles', files, inDocument));
+}
+
+/**
+ * Gives `count` files, through `attach`, to the file input the node is, or
+ * to the one the file chooser it opens belongs to. `[]` clears the input:
+ * the DevTools call leaves it as it was for an empty list. `attach` is told
+ * whether the input must still be in the document: the one the test named
+ * must, a chooser's need not.
+ */
+async function attachFiles(step: Step, count: number, attach: (backendNodeId: number, inDocument: boolean) => Promise<unknown>, directory = false): Promise<void> {
+  if (!(await step.devtools.callOn(step.window.page, step.backendNodeId, 'isFileInput'))) return await chooseFiles(step, count, attach, directory);
+  await waitReady(step, 'checkFileInput');
+  const takes = await step.devtools.callOn(step.window.page, step.backendNodeId, 'takesFiles', count);
+  if (!takes.ok) throw new TestError('INVALID_ARGUMENT', `setInputFiles: ${takes.reason}`);
+  await checkFolderUpload(step, step.backendNodeId, count, directory);
+  if (count === 0) await step.budget.send(() => step.devtools.callOn(step.window.page, step.backendNodeId, 'clearFiles', true));
+  else await step.budget.send(() => attach(step.backendNodeId, true));
+}
+
+/**
+ * Refuses a directory to a file input without webkitdirectory, and files to
+ * one with it, as Playwright does: such an input lets the user pick a folder
+ * only. Clearing the input passes either way.
+ */
+async function checkFolderUpload(step: Step, backendNodeId: number, count: number, directory: boolean): Promise<void> {
+  if (count === 0) return;
+  const folders = await step.devtools.callOn(step.window.page, backendNodeId, 'takesDirectory');
+  if (directory && !folders) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: the file input takes no directory: it has no webkitdirectory attribute; pass the files themselves');
+  if (!directory && folders) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: the file input takes a directory: it has a webkitdirectory attribute; pass the path of one directory');
 }
 
 /**
@@ -307,7 +413,7 @@ async function setInputFilePayloads(step: Step, action: ActionOf<'setInputFilePa
  * opens a file chooser. The chooser is held back from the screen, the control
  * clicked, and the files given to the input the chooser belongs to.
  */
-async function chooseFiles(step: Step, files: readonly string[]): Promise<void> {
+async function chooseFiles(step: Step, count: number, attach: (backendNodeId: number, inDocument: boolean) => Promise<unknown>, directory: boolean): Promise<void> {
   const { session } = step.window.page;
   let opened: (event: Protocol.Page.FileChooserOpenedEvent) => void = () => undefined;
   const chooser = new Promise<Protocol.Page.FileChooserOpenedEvent>((resolve) => {
@@ -319,10 +425,10 @@ async function chooseFiles(step: Step, files: readonly string[]): Promise<void> 
     await click(step.budget, step.window, await actionablePoint(step, true), {});
     const { backendNodeId, mode } = await withTimeout(chooser, Math.max(1, step.deadline.remaining()), () => notActionable('the element is not a file input, and clicking it opened no file chooser'));
     if (backendNodeId === undefined) throw notActionable('the file chooser the element opened belongs to no input in the window');
-    if (files.length > 1 && mode !== 'selectMultiple') throw new TestError('INVALID_ARGUMENT', `setInputFiles: the file chooser takes one file, not ${files.length}`);
-    // The DevTools call leaves the input as it was for an empty list, as on the input itself.
-    if (files.length === 0) await step.budget.send(() => step.devtools.callOn(step.window.page, backendNodeId, 'clearFiles'));
-    else await step.budget.send(() => session.send('DOM.setFileInputFiles', { files: [...files], backendNodeId }));
+    if (count > 1 && mode !== 'selectMultiple') throw new TestError('INVALID_ARGUMENT', `setInputFiles: the file chooser takes one file, not ${count}`);
+    await checkFolderUpload(step, backendNodeId, count, directory);
+    if (count === 0) await step.budget.send(() => step.devtools.callOn(step.window.page, backendNodeId, 'clearFiles', false));
+    else await step.budget.send(() => attach(backendNodeId, false));
   } finally {
     stopListening();
     await session.send('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => undefined);

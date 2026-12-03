@@ -1180,6 +1180,162 @@ function pageApp(page: string, { width, height, scale }: { readonly width: numbe
   return launched;
 }
 
+/** A surface on an app whose one hidden window shows `page`, with a way to find a node by role and name. */
+async function surfaceOn(page: string): Promise<{ surface: ElectronSurface; windows: Windows; operation: OperationContext; named(role: string, name: string): Promise<SemanticNode> }> {
+  const { app, windows, dialogs, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+  await launch();
+  const surface = new ElectronSurface(resolveOptions({}));
+  Object.assign(surface, { app, windowList: windows, dialogs });
+  const operation = { signal: new AbortController().signal, timeoutMs: 3000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+  const named = async (role: string, name: string): Promise<SemanticNode> => (await surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: role, exact: true }, name: { kind: 'string', value: name, exact: true } } }, operation))[0]!;
+  return { surface, windows, operation, named };
+}
+
+describe('check()', () => {
+  it('reads a switch Chromium knows by ElementInternals, a role list, or an upper-case aria-checked', async () => {
+    const page = `<body>
+      <x-switch tabindex="0" style="display:block;width:40px;height:20px">Internal</x-switch>
+      <div role="switch checkbox" aria-checked="false" tabindex="0" style="width:40px;height:20px" onclick="this.setAttribute('aria-checked', String(this.getAttribute('aria-checked') !== 'true'))">Listed</div>
+      <div role="checkbox" aria-checked="TRUE" tabindex="0" style="width:40px;height:20px" onclick="document.title = 'clicked'">Upper</div>
+      <script>
+        customElements.define('x-switch', class extends HTMLElement {
+          constructor() {
+            super();
+            this.internals = this.attachInternals();
+            this.internals.role = 'switch';
+            this.internals.ariaChecked = 'false';
+            this.addEventListener('click', () => { this.internals.ariaChecked = String(this.internals.ariaChecked !== 'true'); });
+          }
+        });
+      </script></body>`;
+    const { surface, windows, operation, named } = await surfaceOn(page);
+    await surface.perform((await named('switch', 'Internal')).ref, { kind: 'check' }, operation);
+    expect((await named('switch', 'Internal')).states?.checked).toBe(true);
+    await surface.perform((await named('switch', 'Listed')).ref, { kind: 'check' }, operation);
+    expect((await named('switch', 'Listed')).states?.checked).toBe(true);
+    // Already checked: nothing is clicked.
+    await surface.perform((await named('checkbox', 'Upper')).ref, { kind: 'check' }, operation);
+    expect(await windows.require().page.title()).not.toBe('clicked');
+  });
+
+  it('checks the control a label\'s text names, waits on that control to be enabled, and reads it after the click', async () => {
+    const page = `<body>
+      <label><input type="checkbox">Plain</label>
+      <label><input type="checkbox" aria-disabled="true">Locked</label>
+      <input type="checkbox" id="kept"><label for="kept" onclick="event.preventDefault(); this.replaceWith(this.cloneNode(true))">Kept</label>
+      <label onclick="event.preventDefault(); this.replaceWith(this.cloneNode(true))"><input type="checkbox">Wrapped</label>
+      <ul><li><label><input type="checkbox" onchange="document.title = 'done ' + this.checked; this.closest('li').remove()">Buy milk</label></li>
+      <li><input type="checkbox" id="eggs" onchange="this.closest('li').remove()"><label for="eggs">Buy eggs</label></li></ul>
+      <input type="checkbox" id="swap" onclick="event.preventDefault(); this.replaceWith(Object.assign(document.createElement('input'), { type: 'checkbox', id: 'swap' }))"><label for="swap">Swap</label>
+      <input type="checkbox" id="taken" onchange="this.replaceWith(Object.assign(document.createElement('input'), { type: 'checkbox', id: 'taken' }))"><label for="taken">Taken</label>
+      <label><input type="checkbox" onclick="event.preventDefault(); this.replaceWith(Object.assign(document.createElement('input'), { type: 'checkbox', checked: true }))">Clone</label>
+      <input type="checkbox" id="saved" onchange="this.replaceWith(Object.assign(document.createElement('span'), { textContent: 'Saved' }))"><label for="saved">Save</label>
+      <input type="checkbox" aria-label="Reset" onclick="event.preventDefault(); this.replaceWith(Object.assign(document.createElement('input'), { type: 'checkbox', ariaLabel: 'Reset again' }))"></body>`;
+    const { surface, windows, operation, named } = await surfaceOn(page);
+    const text = async (value: string): Promise<SemanticNode> => (await surface.locate({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value, exact: true } } }, operation))[0]!;
+    await surface.perform((await text('Plain')).ref, { kind: 'check' }, operation);
+    expect((await named('checkbox', 'Plain')).states?.checked).toBe(true);
+    // The label is enabled; the checkbox it names is not, and a click on the label would toggle it.
+    await expect(surface.perform((await text('Locked')).ref, { kind: 'check' }, operation)).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/the control its label names is disabled/) });
+    expect((await named('checkbox', 'Locked')).states?.checked).not.toBe(true);
+    // The label cancels the click and puts a copy of itself in its place: the checkbox it names is still unchecked.
+    await expect(surface.perform((await text('Kept')).ref, { kind: 'check' }, operation)).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/did not check it/) });
+    expect((await named('checkbox', 'Kept')).states?.checked).not.toBe(true);
+    // The same with a label that wraps its checkbox: the checkbox leaves the page with the label, and its copy is unchecked.
+    await expect(surface.perform((await text('Wrapped')).ref, { kind: 'check' }, operation)).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/did not check it/) });
+    expect((await named('checkbox', 'Wrapped')).states?.checked).not.toBe(true);
+    // A todo list removes the row, label and box, once the box is checked: the click took.
+    await surface.perform((await text('Buy milk')).ref, { kind: 'check' }, operation);
+    expect(await windows.require().page.title()).toBe('done true');
+    await surface.perform((await text('Buy eggs')).ref, { kind: 'check' }, operation);
+    // The label stays and names a new box: that box is read, as the page shows it, whatever the one that left was.
+    await expect(surface.perform((await text('Swap')).ref, { kind: 'check' }, operation)).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/the control its label names now is unchecked/) });
+    await expect(surface.perform((await text('Taken')).ref, { kind: 'check' }, operation)).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/the control its label names now is unchecked/) });
+    await surface.perform((await text('Clone')).ref, { kind: 'check' }, operation);
+    expect((await named('checkbox', 'Clone')).states?.checked).toBe(true);
+    // The label stays and its box, checked, gives way to a "Saved": the click took.
+    await surface.perform((await text('Save')).ref, { kind: 'check' }, operation);
+    // The box itself, clicked and replaced by an unchecked one.
+    await expect(surface.perform((await named('checkbox', 'Reset')).ref, { kind: 'check' }, operation)).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/did not check it: it left the page unchecked/) });
+  });
+});
+
+describe('fill()', () => {
+  it('clears an empty element in an editing host without deleting the text after it', async () => {
+    const page = `<body><div id="editor" contenteditable>Before <span data-testid="part"></span> after</div></body>`;
+    const { surface, windows, operation } = await surfaceOn(page);
+    const [part] = await surface.locate({ kind: 'query', query: { kind: 'testId', value: { kind: 'string', value: 'part', exact: true } } }, operation);
+    await surface.perform(part!.ref, { kind: 'clear' }, operation);
+    expect(await windows.require().page.evaluate(() => document.getElementById('editor')?.textContent)).toBe('Before  after');
+    // A comment inside the element leaves the same caret.
+    await windows.require().page.evaluate(() => document.querySelector('[data-testid="part"]')?.append(document.createComment('note')));
+    await surface.perform(part!.ref, { kind: 'clear' }, operation);
+    expect(await windows.require().page.evaluate(() => document.getElementById('editor')?.textContent)).toBe('Before  after');
+  });
+
+  it('refuses the text of a label inside an open modal dialog when the control it names is behind the modal', async () => {
+    const page = `<body><input id="due" type="date" value="2026-01-02" oninput="document.title = 'written'"><dialog id="modal"><label for="due">Due</label></dialog>
+      <script>document.getElementById('modal').showModal()</script></body>`;
+    const { surface, windows, operation } = await surfaceOn(page);
+    const [label] = await surface.locate({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'Due', exact: true } } }, operation);
+    await expect(surface.perform(label!.ref, { kind: 'fill', value: '2026-03-04', sensitive: false }, operation)).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/inert/) });
+    expect(await windows.require().page.evaluate(() => [(document.getElementById('due') as HTMLInputElement).value, document.title])).toEqual(['2026-01-02', '']);
+  });
+});
+
+describe('setInputFiles', () => {
+  const note = { kind: 'setInputFilePayloads', files: [{ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('note') }] } as const;
+
+  it('fails through a file chooser whose click handler made its input a text one, and fires no change', async () => {
+    const page = `<body>
+      <input id="picker" type="file" style="display:none" onchange="document.title = 'changed'">
+      <button onclick="const picker = document.getElementById('picker'); picker.click(); picker.type = 'text'">Pick</button></body>`;
+    const { surface, windows, operation, named } = await surfaceOn(page);
+    await expect(surface.perform((await named('button', 'Pick')).ref, note, operation)).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', message: expect.stringMatching(/no longer takes files/) });
+    expect(await windows.require().page.title()).not.toBe('changed');
+  });
+
+  it('gives a directory, the files under it, to an input with webkitdirectory, and refuses it to one without, and files to one with it', async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'e2e-electron-folder-'));
+    directories.push(folder);
+    mkdirSync(path.join(folder, 'sub'));
+    writeFileSync(path.join(folder, 'a.txt'), 'a');
+    writeFileSync(path.join(folder, 'sub', 'b.txt'), 'b');
+    const listed = "document.title = [...this.files].map((file) => file.webkitRelativePath).sort().join(',')";
+    const page = `<body>
+      <input type="file" webkitdirectory data-testid="folder" onchange="${listed}">
+      <input type="file" data-testid="plain" onchange="document.title = 'plain'">
+      <button onclick="const picker = document.createElement('input'); picker.type = 'file'; picker.webkitdirectory = true; picker.onchange = function () { ${listed} }; picker.click()">Pick folder</button>
+      <button onclick="const picker = document.createElement('input'); picker.type = 'file'; picker.onchange = () => { document.title = 'picked'; }; picker.click()">Pick files</button></body>`;
+    const { surface, windows, operation, named } = await surfaceOn(page);
+    const byTestId = async (value: string): Promise<SemanticNode> => (await surface.locate({ kind: 'query', query: { kind: 'testId', value: { kind: 'string', value, exact: true } } }, operation))[0]!;
+    const base = path.basename(folder);
+    const uploaded = `${base}/a.txt,${base}/sub/b.txt`;
+    // Chromium lists the directory in a later task, and the input's change event fires after it.
+    await surface.perform((await byTestId('folder')).ref, { kind: 'setInputFiles', paths: [folder] }, operation);
+    await expect.poll(() => windows.require().page.title()).toBe(uploaded);
+    await windows.require().page.evaluate(() => (document.title = ''));
+    await surface.perform((await named('button', 'Pick folder')).ref, { kind: 'setInputFiles', paths: [folder] }, operation);
+    await expect.poll(() => windows.require().page.title()).toBe(uploaded);
+    await expect(surface.perform((await byTestId('plain')).ref, { kind: 'setInputFiles', paths: [folder] }, operation)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/takes no directory/) });
+    await expect(surface.perform((await named('button', 'Pick files')).ref, { kind: 'setInputFiles', paths: [folder] }, operation)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/takes no directory/) });
+    // A directory beside another path is no folder upload.
+    await expect(surface.perform((await byTestId('folder')).ref, { kind: 'setInputFiles', paths: [folder, path.join(folder, 'a.txt')] }, operation)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/one directory alone/) });
+    // An input with webkitdirectory lets the user pick a folder only: a file, from disk or from memory, is refused.
+    await expect(surface.perform((await byTestId('folder')).ref, { kind: 'setInputFiles', paths: [path.join(folder, 'a.txt')] }, operation)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/takes a directory/) });
+    await expect(surface.perform((await byTestId('folder')).ref, note, operation)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/takes a directory/) });
+    await expect(surface.perform((await named('button', 'Pick folder')).ref, { kind: 'setInputFiles', paths: [path.join(folder, 'a.txt')] }, operation)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/takes a directory/) });
+    expect(await windows.require().page.title()).toBe(uploaded);
+  });
+
+  it('gives the files to a file chooser\'s input the app never put in the document', async () => {
+    const page = `<body><button onclick="const picker = document.createElement('input'); picker.type = 'file'; picker.onchange = () => { document.title = picker.files[0].name + ' ' + picker.files[0].type; }; picker.click()">Pick</button></body>`;
+    const { surface, windows, operation, named } = await surfaceOn(page);
+    await surface.perform((await named('button', 'Pick')).ref, note, operation);
+    expect(await windows.require().page.title()).toBe('note.txt text/plain');
+  });
+});
+
 describe('pixels', () => {
   it('withholds the pixels when the page takes the masks away', async () => {
     const page = `<body style="margin:0"><iframe style="border:0;width:300px;height:200px" srcdoc="<body style=margin:0;background:red>"></iframe><script>new MutationObserver((records) => { for (const record of records) for (const node of record.addedNodes) if (node.popover) node.remove(); }).observe(document.documentElement, { childList: true });</script></body>`;

@@ -9,10 +9,18 @@ test.describe('what an Electron target shares with the web', () => {
     await expect(screen.getByRole('heading', 'Controls')).toBeVisible();
   });
 
-  test('attaches a file from memory, which the page reads by its name and content', async ({ screen }) => {
-    await screen.getByTestId('attachment').setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('written in the test') });
+  test('attaches a file from memory, which the page reads by its name, type, and content', async ({ screen, electron }) => {
+    // A type the name does not imply: the page reads the one the test gave.
+    await screen.getByTestId('attachment').setInputFiles({ name: 'note.txt', mimeType: 'application/x-note', buffer: Buffer.from('written in the test') });
     await expect(screen.getByTestId('attachment-count')).toHaveText('1 files');
     await expect(screen.getByTestId('attachment-text')).toHaveText('written in the test');
+    // The page's own reading of the input: the test's tsconfig has no DOM types.
+    type Page = { document: { querySelector(selector: string): { files: Iterable<{ name: string; type: string }> } } };
+    const filesOf = (selector: string): Promise<string[]> => electron.activeWindow().evaluate((at) => Array.from((globalThis as unknown as Page).document.querySelector(at).files, (file) => `${file.name} ${file.type}`), selector);
+    expect(await filesOf('[data-testid="attachment"]')).toEqual(['note.txt application/x-note']);
+    await screen.getByTestId('upload-button').setInputFiles({ name: 'data.bin', mimeType: 'text/csv', buffer: Buffer.from('a,b') });
+    await expect(screen.getByTestId('picked-name')).toHaveText('data.bin');
+    expect(await filesOf('#picked')).toEqual(['data.bin text/csv']);
   });
 
   test('says whether an element is in the viewport, before and after scrolling to it', async ({ screen }) => {
