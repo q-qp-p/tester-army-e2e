@@ -36,8 +36,8 @@ const STORED = `${SNAPSHOTS}/home-fake-${process.platform}.png`;
 /** A screen whose bytes are no PNG: a decode that got as far as reading them would fail differently. */
 function config(): E2EConfig {
   const pixels = { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png', width: 1, height: 1, scale: 1 } as const;
-  const fake = createFakeEngine({ fixtures: true, pixels: () => ({ pixels }) });
-  return { targets: [{ name: 'fake', platform: 'web', engine: fake.engine, app: FAKE_APP }] } as E2EConfig;
+  const fake = createFakeEngine({ fixtures: true, pixels: () => ({ pixels }), platform: 'web' });
+  return { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }] } as E2EConfig;
 }
 
 function attemptError(outcome: RunOutcome) {

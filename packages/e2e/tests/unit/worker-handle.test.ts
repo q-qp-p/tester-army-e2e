@@ -124,6 +124,7 @@ describe('TargetWorker disposal', () => {
     const finished = deferred<void>();
     const events: string[] = [];
     const engine = defineEngine({
+      platform: 'ios',
       name: 'cleanup', version: '1.0.0', spiVersion: 1,
       async dispose(context: EngineCleanupContext & { readonly reuseSignal?: AbortSignal }) {
         events.push(context.reuseSignal !== undefined && !context.reuseSignal.aborted ? 'dispose-reusable' : 'dispose-final');
@@ -133,7 +134,7 @@ describe('TargetWorker disposal', () => {
         events.push('disposed');
       },
     });
-    const config = resolveConfig({ targets: [{ name: 'fake', platform: 'ios', engine }], cache: 'off' }, { projectRoot: PACKAGE_ROOT, env: {} });
+    const config = resolveConfig({ targets: [{ name: 'fake', engine }], cache: 'off' }, { projectRoot: PACKAGE_ROOT, env: {} });
     await initialized(config.targets[0]!.engine!);
     const worker = new TargetWorker({
       emit: (message) => {
@@ -172,12 +173,13 @@ describe('TargetWorker disposal', () => {
     const finished = deferred<void>();
     const events: string[] = [];
     const engine = defineEngine({
+      platform: 'ios',
       name: 'cleanup', version: '1.0.0', spiVersion: 1,
       async dispose(context: EngineCleanupContext & { readonly reuseSignal?: AbortSignal }) {
         events.push(context.reuseSignal !== undefined && !context.reuseSignal.aborted ? 'reusable' : 'final');
       },
     });
-    const config = resolveConfig({ targets: [{ name: 'fake', platform: 'ios', engine }], cache: 'off' }, { projectRoot: PACKAGE_ROOT, env: {} });
+    const config = resolveConfig({ targets: [{ name: 'fake', engine }], cache: 'off' }, { projectRoot: PACKAGE_ROOT, env: {} });
     await initialized(config.targets[0]!.engine!);
     const worker = new TargetWorker({
       emit: (message) => { if (message.type === 'ready') ready.resolve(); },

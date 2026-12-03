@@ -23,10 +23,13 @@ function writeConfig(body: string): void {
   writeFileSync(path.join(root, 'e2e.config.ts'), body, 'utf8');
 }
 
+/** The config line that declares `engine`, the one web target's engine. */
+const ENGINE = `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nconst engine = defineEngine({ name: 'stub', version: '1.0.0', spiVersion: 1, platform: 'web' });\n`;
+
 /** The default config of these tests: one target, cache in `store/`. */
 function writeDefaultConfig(): void {
   writeConfig(
-    `export default { targets: [{ name: 'web', platform: 'web' }], cache: { dir: ${JSON.stringify(CACHE_DIR)} } };\n`,
+    `${ENGINE}export default { targets: [{ name: 'web', engine }], cache: { dir: ${JSON.stringify(CACHE_DIR)} } };\n`,
   );
 }
 
@@ -205,8 +208,9 @@ describe('e2e cache configuration', () => {
   it('refuses a custom store it cannot enumerate', async () => {
     writeConfig(
       [
+        ENGINE,
         "const store = { writable: false, read: async () => ({ status: 'miss' }), write: async () => undefined };",
-        "export default { targets: [{ name: 'web', platform: 'web' }], cache: { store } };",
+        "export default { targets: [{ name: 'web', engine }], cache: { store } };",
         '',
       ].join('\n'),
     );

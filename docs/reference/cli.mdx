@@ -110,7 +110,7 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 | `[directory]` | Where to scaffold; created when missing. Default: the working directory. |
 | `-y`, `--yes` | Skips the prompts. Each answer not given as a flag takes its default: Web engine, Vercel AI Gateway, skill and MCP config in both locations, no CI pipeline, no install. |
 | `--example [name]` | Starts from an example app: `with-vite`, `with-next`, `with-astro`, `with-angular`, `with-expo`, `with-swiftui`, `with-compose`, `with-kotlin-multiplatform`, `with-flutter`, `with-maui`, or `with-electron`. The `with-` prefix is optional. Without a name, lists them to pick from. See [Starting from an example](#starting-from-an-example). |
-| `--engine <ids>` | The engines for a new config: `web`, `mobile`, `electron`, `desktop`, or `none`. Comma-separated or repeated; `web,mobile` writes a target for each. Default: asked. |
+| `--engine <ids>` | The engines for a new config: `web`, `mobile`, `electron`, or `desktop`. Comma-separated or repeated; `web,mobile` writes a target for each. Default: asked. |
 | `--gateway <id>` | The model gateway for agent steps in a new config: `vercel`, `openrouter`, `openai-compatible`, `chatgpt`, `copilot`, `opencode-console`, `grok`, or `none`. Default: asked. |
 | `--endpoint <url>` | Base URL for `--gateway openai-compatible`, and implies it. HTTPS, or HTTP on a loopback host. Default: asked; `http://127.0.0.1:11434/v1` with `--yes`. |
 | `--skills <dirs>` | Where to install the agent skill: `.agents/skills`, `.claude/skills`, or `none`. `.agents/skills` also adds the skill line to `AGENTS.md`, and `.claude/skills` to `CLAUDE.md`; `none` leaves both files alone. Comma-separated or repeated. Default: asked. |
@@ -137,14 +137,13 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 
 For a new project, the wizard asks for:
 
-- **The engines.** Select any, or none. **Web** (Playwright, the
+- **The engines.** Select at least one. **Web** (Playwright, the
   default) adds `@e2e-dev/web`. **Mobile (iOS/Android)** adds
   `@e2e-dev/mobile`, defaults to iOS on macOS and Android elsewhere, and opens
   Settings. **Electron** adds `@e2e-dev/electron` and a target whose
   `app.appPath` is the project directory. **Desktop (macOS)** adds
   `@e2e-dev/desktop` and opens Calculator; off macOS, `init` says the target
-  doesn't run there. Selecting none adds no engine, for
-  HTTP tests or your own.
+  doesn't run there.
 - **A model provider or subscription for agent steps:** Vercel AI Gateway,
   OpenRouter, an OpenAI-compatible or local endpoint, ChatGPT, GitHub
   Copilot, OpenCode Console, SuperGrok, or **Skip for now** (for tests that
@@ -267,7 +266,7 @@ bunx e2e init --yes --ci gitlab
   runs every target; with the mobile, the Electron, or the desktop engine,
   there's no pipeline.
 - The web job runs every target that isn't iOS, Android, Electron, or macOS,
-  HTTP tests included, and all of them when the config has none of those.
+  and all of them when the config has none of those.
 - An Electron target gets no job, since it needs a display, and `init` says
   so. See [Run in CI on Linux](/electron#run-in-ci-on-linux).
 - A macOS target gets no job either, and `init` says so: it needs a Mac

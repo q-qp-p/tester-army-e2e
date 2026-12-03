@@ -719,6 +719,7 @@ describe('LocatorEngine visible queries', () => {
         name: 'twins',
         version: '1.0.0',
         spiVersion: 1,
+        platform: 'fake',
         observe: async () => snapshot([]),
         locate: async (expression) => {
           expressions.push(expression);

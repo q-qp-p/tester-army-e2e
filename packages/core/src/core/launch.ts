@@ -109,7 +109,7 @@ export interface SessionControls extends AsyncDisposable {
 
 /** One engine instance, initialized: the owner of the sessions opened on it, one at a time. */
 export interface Host<Fixtures extends object = {}> extends AsyncDisposable {
-  /** The engine's platform label: `web`, `ios`, `android`, or an engine's own string; its name when it declares none. */
+  /** The engine's platform label: `web`, `ios`, `android`, or an engine's own string. */
   readonly platform: string;
   /** The handle of a secret passed to `launch`, for `fill` or an agent's params. An unknown name throws `SECRET_UNAVAILABLE`. */
   secret(name: string): Secret;
@@ -182,8 +182,7 @@ export async function launch<Fixtures extends object = {}>(engine: EngineHandle<
       registerProviderKeys(env);
       const resolved = resolveProjectConfig(
         {
-          // An engine that declares no platform labels its host with its name.
-          targets: [{ engine, ...(engine.platform === undefined ? { platform: engine.name } : {}), ...(options.app === undefined ? {} : { app: options.app }) }],
+          targets: [{ engine, ...(options.app === undefined ? {} : { app: options.app }) }],
           trace: 'off',
           video: 'off',
           cache: 'off',
@@ -218,7 +217,7 @@ export async function launch<Fixtures extends object = {}>(engine: EngineHandle<
   }
   const { config, target, host } = opened;
   const identity: StateIdentity = {
-    engine: target.engine?.name ?? 'none',
+    engine: target.engine.name,
     platform: target.platform,
     appIdentity: targetIdentity(target).appIdentity,
     ...(target.app.identity === undefined ? {} : { app: target.app.identity }),

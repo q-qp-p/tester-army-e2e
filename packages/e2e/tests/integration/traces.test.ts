@@ -34,6 +34,7 @@ describe('traces', () => {
     async () => {
       let log: ((entry: AppLogEntry) => void) | undefined;
       const fake = createFakeEngine({
+        platform: 'web',
         onStartAttempt: (context: EngineAttemptContext) => {
           log = context.appLog;
           log({ source: 'console', level: 'warning', text: 'booting' });
@@ -47,7 +48,7 @@ describe('traces', () => {
         { 'tests/save.e2e.ts': SUITE },
         {
           appUrl: FAKE_APP_URL,
-          config: { targets: [{ name: 'fake', platform: 'web', engine: fake.engine, app: FAKE_APP }], actionTimeout: 300 } as E2EConfig,
+          config: { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }], actionTimeout: 300 } as E2EConfig,
           runOptions: { onEvent: (event) => void events.push(event) },
         },
       );
@@ -96,6 +97,7 @@ describe('traces', () => {
           location: `${FAKE_APP_URL}/`,
         });
       const fake = createFakeEngine({
+        platform: 'web',
         onStartAttempt: (attempt: EngineAttemptContext) => {
           context = attempt;
           attempt.environment({ device: 'Pixel 9', os: 'Android 16' });
@@ -108,7 +110,7 @@ describe('traces', () => {
       const suite = SUITE.replace("await screen.getByRole('button', { name: 'Submit' }).tap();", "await screen.getByRole('button', { name: 'Submit' }).tap();\n  await screen.getByRole('button', { name: 'Submit' }).tap();");
       const { outcome, project } = await runProject(
         { 'tests/save.e2e.ts': suite },
-        { appUrl: FAKE_APP_URL, config: { targets: [{ name: 'fake', platform: 'web', engine: fake.engine, app: FAKE_APP }], actionTimeout: 300 } as E2EConfig },
+        { appUrl: FAKE_APP_URL, config: { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }], actionTimeout: 300 } as E2EConfig },
       );
       try {
         assertValidReport(outcome.report);
@@ -130,7 +132,7 @@ describe('traces', () => {
       } });
       const off = await runProject(
         { 'tests/save.e2e.ts': suite },
-        { appUrl: FAKE_APP_URL, config: { targets: [{ name: 'fake', platform: 'web', engine: untraced.engine, app: FAKE_APP }], actionTimeout: 300, trace: 'off' } as E2EConfig },
+        { appUrl: FAKE_APP_URL, config: { targets: [{ name: 'fake', engine: untraced.engine, app: FAKE_APP }], actionTimeout: 300, trace: 'off' } as E2EConfig },
       );
       off.project.cleanup();
       expect(asked).toBe(false);
@@ -146,6 +148,7 @@ describe('traces', () => {
     async () => {
       // Every locator resolves but the banner, whose waitFor the test catches.
       const fake = createFakeEngine({
+        platform: 'web',
         locate: (expression) => (JSON.stringify(expression).includes('Banner') ? [] : [{ ref: { id: 'node-1', revision: '' }, role: 'button', name: 'Submit', states: { hidden: false } }]),
       });
       const suite = `import { test, expect } from 'e2e';
@@ -168,7 +171,7 @@ test('tolerates a missing banner, then expects two buttons', async ({ screen }) 
         { 'tests/banner.e2e.ts': suite },
         {
           appUrl: FAKE_APP_URL,
-          config: { targets: [{ name: 'fake', platform: 'web', engine: fake.engine, app: FAKE_APP }], reporters: ['markdown'], actionTimeout: 300 } as E2EConfig,
+          config: { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }], reporters: ['markdown'], actionTimeout: 300 } as E2EConfig,
         },
       );
       try {
@@ -202,7 +205,7 @@ test('tolerates a missing banner, then expects two buttons', async ({ screen }) 
   it(
     'names the step of a call split across lines, whose error unwinds through the line above its call site',
     async () => {
-      const fake = createFakeEngine();
+      const fake = createFakeEngine({ platform: 'web' });
       const suite = `import { test, expect } from 'e2e';
 
 test('split call', async ({ app, screen }) => {
@@ -216,7 +219,7 @@ test('split call', async ({ app, screen }) => {
         { 'tests/split.e2e.mjs': suite },
         {
           appUrl: FAKE_APP_URL,
-          config: { tests: 'tests/**/*.e2e.mjs', targets: [{ name: 'fake', platform: 'web', engine: fake.engine, app: FAKE_APP }], reporters: ['markdown'], actionTimeout: 300 } as E2EConfig,
+          config: { tests: 'tests/**/*.e2e.mjs', targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }], reporters: ['markdown'], actionTimeout: 300 } as E2EConfig,
         },
       );
       try {
@@ -236,11 +239,11 @@ test('split call', async ({ app, screen }) => {
   it(
     'writes no page for a passing run by default',
     async () => {
-      const fake = createFakeEngine();
+      const fake = createFakeEngine({ platform: 'web' });
       const passing = SUITE.replace('toHaveCount(2', 'toHaveCount(1');
       const { outcome, project } = await runProject(
         { 'tests/save.e2e.ts': passing },
-        { appUrl: FAKE_APP_URL, config: { targets: [{ name: 'fake', platform: 'web', engine: fake.engine, app: FAKE_APP }] } as E2EConfig },
+        { appUrl: FAKE_APP_URL, config: { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }] } as E2EConfig },
       );
       try {
         expect(outcome.status).toBe('passed');
@@ -268,10 +271,10 @@ test('fails', async ({ app }) => {
 `;
       /** The titles of the results a run with `config` and `runOptions` kept a trace page for. */
       const traced = async (config: Partial<E2EConfig>, runOptions: { trace?: 'on-first-retry' } = {}): Promise<string[]> => {
-        const fake = createFakeEngine();
+        const fake = createFakeEngine({ platform: 'web' });
         const { outcome, project } = await runProject(
           { 'tests/modes.e2e.ts': suite },
-          { appUrl: FAKE_APP_URL, config: { targets: [{ name: 'fake', platform: 'web', engine: fake.engine, app: FAKE_APP }], ...config } as E2EConfig, runOptions },
+          { appUrl: FAKE_APP_URL, config: { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }], ...config } as E2EConfig, runOptions },
         );
         try {
           const finished = outcome.report.run.results.filter((result) => readTrace(project.dir, result.id) !== undefined);

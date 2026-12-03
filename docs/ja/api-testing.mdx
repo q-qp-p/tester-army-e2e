@@ -60,12 +60,6 @@ export const test = base.extend<{ api: (path: string, init?: RequestInit) => Pro
 });
 ```
 
-## ブラウザなしで実行する
-
-Web ターゲットでは、API テストでもブラウザコンテキストが開きます。
-エンジンのないターゲットは何も開かず、`app.baseUrl` も持たないため、URL を環境変数から読み取ります。
-`e2e init` でエンジンなしを選ぶと、この構成が作られます。
-
 ## 次のステップ
 
 <CardGroup cols={2}>

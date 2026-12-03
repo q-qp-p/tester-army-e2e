@@ -17,7 +17,6 @@ export default {
   targets: [
     {
       name: 'web',
-      platform: 'web',
       engine: web(),
       app: {
         url: 'http://127.0.0.1:4280',

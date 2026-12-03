@@ -22,6 +22,8 @@ export const testCaseBrand = brand('e2e.testCase');
 export const engineBrand = brand('e2e.engine.v1');
 /** Type-only slot naming the fixtures an engine contributes; no handle carries a value under it. */
 export const engineFixtures = brand('e2e.engine.fixtures.v1');
+/** Type-only slot that only the `Target` type declares, so a target typed by an annotation is told apart from one the config wrote; no target carries a value under it. */
+export const targetAnnotation = brand('e2e.target.annotated.v1');
 export const locatorBrand = brand('e2e.locator');
 /** Slot under which a fixture carries its attached expectation surface. */
 export const expectationBrand = brand('e2e.expectation.v1');

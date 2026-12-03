@@ -52,7 +52,7 @@ import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
 
 export default {
   tests: 'tests/**/*.e2e.ts',
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
   workers: 1,
   cache: 'off',
   agents: { default: { model: createOpenAI({ baseURL: ${JSON.stringify(providerUrl)} })(${modelId})${judge} } },
@@ -76,7 +76,7 @@ import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
 
 export default {
   tests: 'tests/**/*.e2e.ts',
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
   workers: 1,
   agents: { default: { executor: {
     name: 'registration-check', version: '1', cache: 'off',
@@ -344,7 +344,7 @@ describe('a key a program hands e2e itself', () => {
         "import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';",
         "process.loadEnvFile('.env');",
         "const model = { specificationVersion: 'v2', provider: 'openai.chat', modelId: process.env.OPENAI_API_KEY, supportedUrls: {}, doGenerate: async () => { throw new Error('not called'); }, doStream: async () => { throw new Error('not called'); } };",
-        "export default { targets: [{ name: 'web', platform: 'web', engine: createFakeEngine().engine, app: FAKE_APP }], agents: { default: { model } } };",
+        "export default { targets: [{ name: 'web', engine: createFakeEngine({ platform: 'web' }).engine, app: FAKE_APP }], agents: { default: { model } } };",
         '',
       ].join('\n'),
     });

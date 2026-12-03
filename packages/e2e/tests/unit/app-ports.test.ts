@@ -15,8 +15,7 @@ function configOf(apps: Readonly<Record<string, TargetApp>>, ports: PortAssignme
     {
       targets: Object.entries(apps).map(([name, app]) => ({
         name,
-        platform: 'web',
-        engine: defineEngine({ name: 'fake', version: '1.0.0', spiVersion: 1, observe: async () => snapshot([]) }),
+        engine: defineEngine({ name: 'fake', version: '1.0.0', spiVersion: 1, platform: 'web', observe: async () => snapshot([]) }),
         app,
       })),
     },

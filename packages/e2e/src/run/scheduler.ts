@@ -909,7 +909,7 @@ class Scheduler {
    * it is gone.
    */
   private hasCapacity(state: TargetState): boolean {
-    const capacity = state.workers ?? state.target.engine?.workers ?? this.options.workers;
+    const capacity = state.workers ?? state.target.engine.workers ?? this.options.workers;
     return this.workersOf(state.target.name).length < capacity;
   }
 

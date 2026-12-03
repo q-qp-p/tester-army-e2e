@@ -17,9 +17,9 @@ runAgentStepsOnFakeTime();
 
 /** A real fixture graph with an in-memory engine and no runner process or model provider. */
 function runtime(overrides: Partial<E2EConfig>, agentContext?: string, titlePath?: readonly string[]) {
-  const engine = defineEngine({ name: 'fake', version: '1', spiVersion: 1, observe: async () => snapshot([]) });
+  const engine = defineEngine({ name: 'fake', version: '1', spiVersion: 1, platform: 'custom', observe: async () => snapshot([]) });
   const config = resolveConfig(
-    { targets: [{ name: 'fake', platform: 'custom', engine }], cache: 'off', ...overrides },
+    { targets: [{ name: 'fake', engine }], cache: 'off', ...overrides },
     { projectRoot: process.cwd(), env: {} },
   );
   const signal = new AbortController().signal;

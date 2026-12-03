@@ -24,6 +24,7 @@ const TOKEN = 'user-output-token-42';
 const KIOSK = `import { createFakeEngine } from '../../helpers/fake-engine.ts';
 
 export const kiosk = createFakeEngine({
+  platform: 'kiosk',
   tree: { ref: { id: 'root', revision: '' }, role: 'root', children: [
     { ref: { id: 'k-1', revision: '' }, role: 'button', name: 'Start order', states: { hidden: false } },
   ] },
@@ -39,7 +40,7 @@ const token = '${TOKEN}';
 console.log(\`config top level: \${token}\`);
 
 export default {
-  targets: [{ name: 'kiosk', platform: 'kiosk', engine: kiosk.engine }],
+  targets: [{ name: 'kiosk', engine: kiosk.engine }],
   secrets: { apiToken: token },
   agents: { default: {
     tools: {

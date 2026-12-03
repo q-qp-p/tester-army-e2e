@@ -52,7 +52,7 @@ const engine = createFakeEngine({
 }).engine;
 
 export default {
-  targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine, app: FAKE_APP }],
   workers: 1,
 } satisfies E2EConfig;
 `;
@@ -210,7 +210,7 @@ describe('reading the held screen', () => {
     const { outcome, project } = await runProject(
       { 'tests/screen.e2e.ts': suite },
       {
-        config: { targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }] },
+        config: { targets: [{ name: 'fake', engine, app: FAKE_APP }] },
         runOptions: { hold: { ask: readAtSecond(screens), steps: true } },
       },
     );
@@ -236,7 +236,7 @@ test('${name} is paused', async ({ app, screen }) => {
       {
         configSource: `import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
 const { engine } = createFakeEngine({ scene: () => [] });
-export default { targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }], workers: 3 };
+export default { targets: [{ name: 'fake', engine, app: FAKE_APP }], workers: 3 };
 `,
         runOptions: {
           hold: {
@@ -582,7 +582,7 @@ test('opens a page after the pause', async ({ app, screen }) => {
 });
 ` });
   const run = runExisting(project, {
-    config: { targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }], trace: 'on' },
+    config: { targets: [{ name: 'fake', engine, app: FAKE_APP }], trace: 'on' },
     runOptions: {
       hold: {
         steps: false,
@@ -638,7 +638,7 @@ test('continues after the pause', async ({ app, screen }) => {
   }, {
     config: {
       cleanupTimeout: 500,
-      targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }],
+      targets: [{ name: 'fake', engine, app: FAKE_APP }],
     },
     runOptions: {
       onEvent: (event) => {

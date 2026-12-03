@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 
-export const ATTACH_PROTOCOL = 3;
+export const ATTACH_PROTOCOL = 4;
 
 export const AttachHello = z.object({
   type: z.literal('hello'),
@@ -39,7 +39,7 @@ export const AttachReply = z.discriminatedUnion('type', [
     opening: z.object({
       target: z.string(),
       platform: z.string(),
-      engine: z.object({ name: z.string(), version: z.string() }).optional(),
+      engine: z.object({ name: z.string(), version: z.string() }),
       headed: z.boolean(),
       projectTools: z.array(z.string()).readonly(),
       summary: z.string(),

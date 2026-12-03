@@ -68,7 +68,7 @@ export function hostHarness() {
 
   /** A config value exercises cwd resolution without importing source runtime modules. */
   function config(engine: EngineHandle, extra: Partial<E2EConfig> = {}): E2EConfig {
-    return { targets: [{ name: 'kiosk', platform: 'kiosk', engine, app: FAKE_APP }], ...extra };
+    return { targets: [{ name: 'kiosk', engine, app: FAKE_APP }], ...extra };
   }
 
   async function host(engine: EngineHandle, options: Partial<OpenHostOptions> = {}) {

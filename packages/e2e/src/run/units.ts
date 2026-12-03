@@ -277,7 +277,7 @@ export function plannedSlots(plan: TargetWorkPlan, runWorkers: number): number {
 
 /** The workers a target can have at once: the run's worker cap, or the fewer its engine declares. */
 function targetWorkers(target: ResolvedTarget, runWorkers: number): number {
-  return Math.min(runWorkers, target.engine?.workers ?? runWorkers);
+  return Math.min(runWorkers, target.engine.workers ?? runWorkers);
 }
 
 /** Skip info for a pair whose session-producing setup did not pass. */

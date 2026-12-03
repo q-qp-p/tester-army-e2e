@@ -175,6 +175,7 @@ describe('resolving an engine secret', () => {
   it('hands the engine a declared value and refuses one it did not declare', async () => {
     const resolved: string[] = [];
     const fake = createFakeEngine({
+      platform: 'web',
       secrets: [secrets.get('declared')],
       async onStartAttempt(context, attemptIndex) {
         resolved.push(await context.resolveSecret(secrets.get(attemptIndex === 0 ? 'declared' : 'undeclared')));
@@ -188,7 +189,7 @@ describe('resolving an engine secret', () => {
       {
         appUrl: FAKE_APP_URL,
         config: {
-          targets: [{ name: 'fake', platform: 'web', engine: fake.engine, app: FAKE_APP }],
+          targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }],
           workers: 1,
           secrets: { declared: () => 'declared-value', undeclared: 'undeclared-value' },
         } as Partial<E2EConfig>,

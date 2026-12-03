@@ -28,7 +28,7 @@ function engine(selects: boolean): { engine: EngineHandle; prepares: EnginePrepa
   };
 }
 
-const target = (name: string, handle: EngineHandle) => ({ name, platform: name, engine: handle, app: FAKE_APP });
+const target = (name: string, handle: EngineHandle) => ({ name, engine: handle, app: FAKE_APP });
 const runErrors = (outcome: Awaited<ReturnType<typeof runProject>>['outcome']) =>
   outcome.report.run.errors.map(({ code, message }) => ({ code, message }));
 

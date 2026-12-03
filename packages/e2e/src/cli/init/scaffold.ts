@@ -28,22 +28,14 @@ function agentConfig(model: ScaffoldModel): string {
   },`;
 }
 
+/** A list with at least one item. */
+export type NonEmpty<Item> = readonly [Item, ...Item[]];
+
 /** One test file the scaffold writes, as `tests/<name>.e2e.ts`. */
 interface ScaffoldTest {
   readonly name: string;
   readonly content: string;
 }
-
-const NO_ENGINE_CONFIG = `  // Add an engine here when your tests need to drive an app.
-  targets: [{ name: 'default', platform: 'custom' }],`;
-
-const NO_ENGINE_EXAMPLE = `import { test, expect } from 'e2e';
-
-test('app responds', async () => {
-  const response = await fetch(process.env.APP_URL ?? 'http://localhost:3000');
-  expect(response.ok).toBe(true);
-});
-`;
 
 /** A detected app the web target starts with the project's package manager. */
 export interface ScaffoldApp {
@@ -93,10 +85,9 @@ function indentTail(text: string, prefix: string): string {
  * target inline; several get one entry each, and a setting two engines share
  * is written once.
  */
-function targetsConfig(engines: readonly EnginePreset[], app: ScaffoldApp | undefined): string {
+function targetsConfig(engines: NonEmpty<EnginePreset>, app: ScaffoldApp | undefined): string {
   const target = (preset: EnginePreset): string => (preset.id === 'web' && app !== undefined ? appTarget(app) : preset.target);
   const [engine, ...others] = engines;
-  if (engine === undefined) return NO_ENGINE_CONFIG;
   const settings = [...new Set(engines.flatMap((preset) => preset.settings))];
   if (others.length === 0) {
     return [
@@ -121,9 +112,8 @@ function targetsConfig(engines: readonly EnginePreset[], app: ScaffoldApp | unde
  * one file per engine, each test scoped to its engine's platform so the other
  * engines' targets skip it.
  */
-function exampleTests(engines: readonly EnginePreset[], ai: boolean): ScaffoldTest[] {
+function exampleTests(engines: NonEmpty<EnginePreset>, ai: boolean): ScaffoldTest[] {
   const [engine, ...others] = engines;
-  if (engine === undefined) return [{ name: 'example', content: NO_ENGINE_EXAMPLE }];
   if (others.length === 0) return [{ name: 'example', content: engine.example('') + (ai ? engine.aiExample('') : '') }];
   return engines.map((preset) => {
     const options = `{ platforms: ['${preset.platform}'] }, `;
@@ -131,13 +121,19 @@ function exampleTests(engines: readonly EnginePreset[], ai: boolean): ScaffoldTe
   });
 }
 
+/** The runner, the dev dependency every project gets, whether init writes its config or the project keeps its own. */
+export function runnerDependency(): Readonly<Record<string, string>> {
+  return { e2e: dependencyRange(packageVersion(import.meta.url, '../../../package.json', '0.0.0')) };
+}
+
 /**
- * Composes common setup, the selected engines (none for an engine-less
- * config), and optional AI support. With `app`, the web target starts the
+ * Composes common setup, the selected engines, at least one, and optional
+ * AI support. With `app`, the web target starts the
  * detected app instead of reading `APP_URL`.
  */
-export function createScaffold(engineIds: readonly EngineId[], model: ScaffoldModel | undefined, app?: ScaffoldApp) {
-  const engines = engineIds.map(getEnginePreset);
+export function createScaffold(engineIds: NonEmpty<EngineId>, model: ScaffoldModel | undefined, app?: ScaffoldApp) {
+  const [first, ...rest] = engineIds;
+  const engines: NonEmpty<EnginePreset> = [getEnginePreset(first), ...rest.map(getEnginePreset)];
   const gateway = model === undefined ? undefined : getGatewayPreset(model.gateway);
   const imports = [
     "import type { E2EConfig } from 'e2e';",
@@ -154,10 +150,10 @@ export function createScaffold(engineIds: readonly EngineId[], model: ScaffoldMo
 
   return {
     dependencies: {
-      'e2e': dependencyRange(packageVersion(import.meta.url, '../../../package.json', '0.0.0')),
+      ...runnerDependency(),
       ...Object.fromEntries(engines.flatMap((engine) => Object.entries(engine.dependencies))),
       // Every engine peers on `@e2e-dev/core`; npm and pnpm install peers, Yarn does not, and Plug'n'Play then cannot load the engine.
-      ...(engines.length === 0 ? {} : siblingDependency('@e2e-dev/core')),
+      ...siblingDependency('@e2e-dev/core'),
       ...(gateway === undefined ? {} : { ...AI_DEPENDENCIES, ...gateway.dependencies }),
     },
     config: `${imports.join('\n')}
@@ -167,8 +163,8 @@ ${configFields.join('\n')}
 } satisfies E2EConfig;
 `,
     tests: exampleTests(engines, gateway !== undefined),
-    // An engine-less config's example fetches APP_URL too; a detected app's target has its own URL.
-    needsAppUrl: engines.length === 0 || engines.some((engine) => engine.needsAppUrl && !(engine.id === 'web' && webApp !== undefined)),
+    // A detected app's target has its own URL.
+    needsAppUrl: engines.some((engine) => engine.needsAppUrl && !(engine.id === 'web' && webApp !== undefined)),
     /** Whether the config starts the app, which a fresh CI machine needs. */
     startsApp: webApp !== undefined,
   };

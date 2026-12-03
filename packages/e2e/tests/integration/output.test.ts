@@ -339,7 +339,7 @@ test('${title}', async ({ app }) => {
         }
         const unrecordable = await runExisting(project, {
           appUrl: FAKE_APP_URL,
-          config: { targets: [{ name: 'fake', platform: 'fake', engine: fake.engine, app: FAKE_APP, video: 'on' }] },
+          config: { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP, video: 'on' }] },
           runOptions: { files },
         });
         expect(unrecordable.report.run.errors.map((error) => error.code)).toEqual(['UNSUPPORTED_ARTIFACT']);
@@ -351,7 +351,6 @@ test('${title}', async ({ app }) => {
             targets: [
               {
                 name: 'fake',
-                platform: 'fake',
                 engine: createFakeEngine({ artifacts: true }).engine,
                 app: { url: FAKE_APP_URL, readyUrl: 'http://127.0.0.1:1/', command: { executable: process.execPath, args, startupTimeout: 60_000 } },
               },

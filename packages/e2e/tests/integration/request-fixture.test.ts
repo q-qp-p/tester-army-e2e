@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defineEngine } from '@e2e-dev/core/lib/engine/index';
 import type { E2EConfig } from '../../src/index.ts';
-import { createFakeEngine } from '../helpers/fake-engine.ts';
+import { createFakeEngine, stubEngine } from '../helpers/fake-engine.ts';
 import { freePort } from '../helpers/free-port.ts';
 import { hookLog, LOG_MODULE } from '../helpers/hook-log.ts';
 import { assertValidReport } from '../helpers/report-schema.ts';
@@ -129,7 +129,7 @@ function reportedRequestSteps(report: unknown): { label: string }[] {
 
 /** One fake-engine target whose app is the API. */
 function onApi(extra: Partial<E2EConfig> = {}): Partial<E2EConfig> {
-  return { targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine().engine, app: { url: api.url } }], ...extra };
+  return { targets: [{ name: 'fake', engine: createFakeEngine().engine, app: { url: api.url } }], ...extra };
 }
 
 describe('request fixture', () => {
@@ -259,7 +259,7 @@ test.describe('cleanup', () => {
     await vi.waitFor(() => expect(api.closed.toSorted()).toEqual(['action', 'body', 'deadline', 'own']));
   });
 
-  it('takes an absolute URL on a target with no engine, and names the missing app URL for a path', async () => {
+  it('takes an absolute URL on a target with no app URL, and names the missing app URL for a path', async () => {
     const file = `import { test, expect } from 'e2e';
 
 test('absolute', async ({ request }) => {
@@ -282,7 +282,7 @@ test('a blank page', async ({ request }) => {
   await request.get('about:blank');
 });
 `;
-    const { outcome } = await runFixture({ 'tests/api.e2e.ts': file }, { config: { targets: [{ name: 'api', platform: 'api' }] } });
+    const { outcome } = await runFixture({ 'tests/api.e2e.ts': file }, { config: { targets: [{ name: 'api', engine: stubEngine('api') }] } });
     const absolute = resultByTitle(outcome, 'absolute');
     expect(absolute.status, JSON.stringify(absolute.attempts[0]?.error)).toBe('passed');
     expect(absolute.attempts[0]!.steps.map((step) => step.label)).toEqual([`GET ${api.url}/api/ok`]);

@@ -83,7 +83,7 @@ export interface AgentSelection {
 export interface AgentContext {
   readonly engine: LocatorEngine;
   /**
-   * What the target's engine declares; empty for an agent-tools-only target.
+   * What the target's engine declares.
    * `artifacts` is the nearest declaration of pixel capture the SPI has: an
    * engine says whether it produces pixels only once `observe` asks.
    */

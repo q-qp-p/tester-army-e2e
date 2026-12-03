@@ -28,7 +28,7 @@ function runReporters(reporters: readonly BuiltinReporter[], outputAtEnd = '', o
 import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
 export default {
   tests: 'tests/**/*.e2e.ts',
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({}).engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine: createFakeEngine({}).engine, app: FAKE_APP }],
   workers: 1,
   cache: 'off',
   reporters: [

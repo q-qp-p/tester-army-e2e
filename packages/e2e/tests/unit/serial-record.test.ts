@@ -11,6 +11,7 @@ import type { CollectedTest } from '../../src/collect/collect.ts';
 import type { ResolvedTestOptions, TestTargetPair } from '../../src/collect/select.ts';
 import type { ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
 import { createEngineSession } from '@e2e-dev/core/lib/engine/session';
+import { protocolEngine } from '@e2e-dev/core/lib/engine/protocol/client';
 import { classifyError, serializeError } from '@e2e-dev/core/lib/internal/errors';
 import { buildReport } from '../../src/report/build.ts';
 import { outcome } from '../../src/report/outcome.ts';
@@ -18,6 +19,7 @@ import { RealmManager } from '../../src/run/realm.ts';
 import type { AttemptRecord, ResultRecord, SerialAttemptRecord, SerialGroupRecord } from '@e2e-dev/core/lib/run/records';
 import { runSerialUnit, type SerialHost } from '../../src/run/serial.ts';
 import { plainSuiteHooks } from '../helpers/suite-hooks.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const OPTIONS: ResolvedTestOptions = {
   timeout: 30_000,
@@ -51,7 +53,7 @@ function makeTarget(name: string, index: number): ResolvedTarget {
     name,
     index,
     platform: 'web',
-    engine: undefined,
+    engine: protocolEngine(stubEngine('web')),
     app: {
       base: undefined,
       portRequest: undefined,
@@ -142,7 +144,7 @@ describe('serial attempt record provenance', () => {
       realms,
       launchSession: async () => {
         if (created === 2 && mode === 'launch') throw new Error('retry launch failed');
-        return createEngineSession({ engine: undefined, targetName: target.name });
+        return createEngineSession({ engine: stubEngine('web'), targetName: target.name });
       },
       closeSession: async () => {},
       runAttempt: async (_pair, _registered, _realm, index) => {

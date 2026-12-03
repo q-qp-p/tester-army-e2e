@@ -771,7 +771,7 @@ const engine = createFakeEngine({
 }).engine;
 
 export default {
-  targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine, app: FAKE_APP }],
   workers: 1,
   timeout: ${TIMEOUT_MS},
 } satisfies E2EConfig;

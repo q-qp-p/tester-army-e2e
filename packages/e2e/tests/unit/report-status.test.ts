@@ -13,6 +13,7 @@ import { buildReport, type BuildReportOptions } from '../../src/report/build.ts'
 import type { AttemptRecord, ResultRecord, SerialAttemptRecord, SerialGroupRecord } from '@e2e-dev/core/lib/run/records';
 import type { StepRecord } from '@e2e-dev/core/lib/run/steps';
 import { assertValidReport } from '../helpers/report-schema.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const AT = '2026-01-01T00:00:00.000Z';
 
@@ -300,7 +301,7 @@ describe('run limits', () => {
   it('fills the block from the largest per-agent values and the fixed ones, in the report-1 shape', () => {
     const config = resolveConfig(
       {
-        targets: [{ name: 'web', platform: 'web' }],
+        targets: [{ name: 'web', engine: stubEngine('web') }],
         agents: {
           default: { maxObservationBytes: 4_096, maxInputTokens: 200_000 },
           ux: { maxObservationBytes: 65_536, maxInputTokens: 8_000 },

@@ -143,7 +143,7 @@ export class SuiteAttempt implements SuiteHookSession {
     const { host, config } = this.context;
     const acquired = await this.acquire(usesEngine);
     const attempt = isOpen(acquired) ? acquired : undefined;
-    const builtIns = isOpen(acquired) ? acquired.builtIns : attemptlessBuiltIns(host.target, host.services, unavailable(acquired, label, host.target.engine?.name ?? 'none'));
+    const builtIns = isOpen(acquired) ? acquired.builtIns : attemptlessBuiltIns(host.target, host.services, unavailable(acquired, label, host.target.engine.name));
     const hookAbort = attempt?.budget.enter(host.interruptSignal, timeoutMs) ?? new AbortController();
     // On the attempt's budget, so the device calls the code makes stop at the deadline `test.setTimeout` moved.
     const budget = attempt?.budget ?? new AttemptBudget(AbortSignal.any([host.interruptSignal, hookAbort.signal]), new Deadline(timeoutMs));
@@ -195,7 +195,7 @@ export class SuiteAttempt implements SuiteHookSession {
   /** The attempt the code runs in, opened at the first call that needs one, or why it has none. */
   private async acquire(usesEngine: boolean): Promise<OpenAttempt | NoAttempt> {
     const { host, config, runErrors } = this.context;
-    if (host.target.engine?.isolation !== 'worker') return 'isolated';
+    if (host.target.engine.isolation !== 'worker') return 'isolated';
     if (!usesEngine) return 'unnamed';
     if (this.opened === undefined && host.interruptSignal.aborted) return 'interrupted';
     this.opened ??= this.open().catch((cause: unknown) => {

@@ -48,7 +48,7 @@ class Counting {
 }
 
 export default {
-  targets: [{ name: 'headless', platform: 'test', engine: defineEngine({ name: 'noop', version: '1', spiVersion: 1 }) }],
+  targets: [{ name: 'headless', engine: defineEngine({ name: 'noop', version: '1', spiVersion: 1, platform: 'test' }) }],
   workers: 1,
   secrets: { apiToken: 'stress-token-1234' },
   reporters: [${reporters}],

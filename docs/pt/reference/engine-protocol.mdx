@@ -312,7 +312,7 @@ export interface EngineManifest {
   readonly name: string;
   readonly version: string;
   readonly spiVersion: 1;
-  readonly platform?: string;
+  readonly platform: string;
   readonly workers?: number;
   readonly methods: readonly EngineMethod[];
   readonly actions?: readonly LocatorActionKind[];

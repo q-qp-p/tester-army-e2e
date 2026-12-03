@@ -78,7 +78,6 @@ export default defineConfig({
   targets: [
     {
       name: 'fake',
-      platform: 'fake',
       engine: createFakeEngine().engine,
       app: {
         url: 'http://127.0.0.1:0',
@@ -119,7 +118,6 @@ const failureOf = (outcome: RunOutcome, title: string): string | undefined =>
 function commandTarget(env: NonNullable<CommandConfig['env']>, extra: Partial<CommandConfig> = {}) {
   return {
     name: 'fake',
-    platform: 'fake',
     engine: createFakeEngine().engine,
     app: { url: 'http://127.0.0.1:0', command: { executable: process.execPath, args: ['server.cjs'], shutdownTimeout: 2000, env, ...extra } },
   };
@@ -162,7 +160,6 @@ function loggingConfig(dir: string, port: number, failing?: string): E2EConfig {
     targets: [
       {
         name: 'kiosk',
-        platform: 'kiosk',
         engine: createFakeEngine().engine,
         app: {
           url: `http://127.0.0.1:${port}`,
@@ -399,8 +396,8 @@ test('adds an item', async ({ services }) => {
           }),
         },
         targets: [
-          { name: 'a', platform: 'fake', engine: createFakeEngine().engine, app: FAKE_APP },
-          { name: 'b', platform: 'fake', engine: createFakeEngine().engine, app: FAKE_APP },
+          { name: 'a', engine: createFakeEngine().engine, app: FAKE_APP },
+          { name: 'b', engine: createFakeEngine().engine, app: FAKE_APP },
         ],
       },
     );
@@ -487,7 +484,7 @@ const counter = defineService({
 export default defineConfig({
   workers: 2,
   services: { counter },
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine().engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine: createFakeEngine().engine, app: FAKE_APP }],
 });
 `,
       'tests/one.e2e.ts': changingTest('one'),
@@ -769,8 +766,8 @@ test('reads each type', async ({ services }) => {
     const outcome = await runExisting(project, {
       config: {
         targets: [
-          { name: 'a', platform: 'fake', engine: createFakeEngine().engine, app: { url: `http://127.0.0.1:${port}`, command } },
-          { name: 'b', platform: 'fake', engine: createFakeEngine().engine, app: { url: `http://127.0.0.1:${port}`, command } },
+          { name: 'a', engine: createFakeEngine().engine, app: { url: `http://127.0.0.1:${port}`, command } },
+          { name: 'b', engine: createFakeEngine().engine, app: { url: `http://127.0.0.1:${port}`, command } },
         ],
       },
     });
@@ -788,7 +785,6 @@ test('reads each type', async ({ services }) => {
 
     const target = (name: string, port: number) => ({
       name,
-      platform: 'fake',
       engine: createFakeEngine().engine,
       app: {
         readyUrl: `http://127.0.0.1:${port}`,
@@ -828,7 +824,6 @@ test('reads each type', async ({ services }) => {
           targets: [
             {
               name: 'fake',
-              platform: 'fake',
               engine: createFakeEngine().engine,
               app: {
                 url: `http://127.0.0.1:${port}`,
@@ -1571,10 +1566,10 @@ test('reads each type', async ({ services }) => {
     const engine = createFakeEngine().engine;
     const app = { url: 'http://127.0.0.1:4000', command: { executable: 'node', args: ['server.cjs'] } };
     const digest = (config: E2EConfig): string => resolveConfig(config, { projectRoot: '/repo', env: {} }).configDigest;
-    const plain = digest({ targets: [{ name: 'fake', platform: 'fake', engine, app }] });
+    const plain = digest({ targets: [{ name: 'fake', engine, app }] });
 
-    expect(digest({ services: { service }, targets: [{ name: 'fake', platform: 'fake', engine, app }] })).toBe(plain);
-    expect(digest({ targets: [{ name: 'fake', platform: 'fake', engine, app: { ...app, command: { ...app.command, env: () => ({}) } } }] })).toBe(plain);
+    expect(digest({ services: { service }, targets: [{ name: 'fake', engine, app }] })).toBe(plain);
+    expect(digest({ targets: [{ name: 'fake', engine, app: { ...app, command: { ...app.command, env: () => ({}) } } }] })).toBe(plain);
   });
 
   it('refuses an engine fixture named services', () => {
@@ -1812,7 +1807,7 @@ test('reads a service', async ({ services }) => {
             },
           }),
         },
-        targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine().engine, app: FAKE_APP }],
+        targets: [{ name: 'fake', engine: createFakeEngine().engine, app: FAKE_APP }],
       };
 
       const host = new SessionHost({
@@ -1954,7 +1949,7 @@ test('reads a service', async ({ services }) => {
           .replace("url: 'http://127.0.0.1:0',", `url: 'http://127.0.0.1:${port}',${ready ? '' : " readyUrl: 'http://127.0.0.1:1/',"}`)
           .replace("PORT: '{port}'", `PORT: '${port}'`)
           .replace('shutdownTimeout: 2000', 'startupTimeout: 60_000, shutdownTimeout: 15_000')
-          .replace('  ],', "    { name: 'independent', platform: 'fake', engine: createFakeEngine().engine },\n  ],"),
+          .replace('  ],', "    { name: 'independent', engine: createFakeEngine().engine },\n  ],"),
       });
       projects.push(project);
       return project;

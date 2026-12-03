@@ -3,6 +3,7 @@ import type { SdkLanguageModel } from '@e2e-dev/core/lib/agent/ai-sdk';
 import { AgentError } from '@e2e-dev/core/lib/agent/error';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
 import { WorkerModels } from '@e2e-dev/core/lib/run/worker-models';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const ENV = { APP_URL: 'http://localhost:3000' } as NodeJS.ProcessEnv;
 
@@ -18,7 +19,7 @@ function model(modelId: string): SdkLanguageModel {
 }
 
 function agents(raw: NonNullable<Parameters<typeof resolveConfig>[0]['agents']>) {
-  return resolveConfig({ targets: [{ name: 'web', platform: 'web' }], agents: raw }, { projectRoot: '/tmp/e2e-worker-models', env: ENV }).agents;
+  return resolveConfig({ targets: [{ name: 'web', engine: stubEngine('web') }], agents: raw }, { projectRoot: '/tmp/e2e-worker-models', env: ENV }).agents;
 }
 
 describe('WorkerModels', () => {

@@ -32,7 +32,7 @@ runAgentStepsOnFakeTime();
 /** A real fixture graph with an in-memory engine and no runner process. */
 function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {}) {
   const config = resolveConfig(
-    { targets: [{ name: 'fake', platform: 'custom', engine }], cache: 'off', ...overrides },
+    { targets: [{ name: 'fake', engine }], cache: 'off', ...overrides },
     { projectRoot: process.cwd(), env: {} },
   );
   const signal = new AbortController().signal;
@@ -68,6 +68,7 @@ function changingScreen(rows: number, variant: () => number): EngineHandle {
     name: 'fake',
     version: '1',
     spiVersion: 1,
+    platform: 'custom',
     observe: async () =>
       snapshot(
         Array.from({ length: rows }, (_, i) => ({

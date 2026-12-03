@@ -22,7 +22,7 @@ describe('host.openSession', { timeout: 60_000 }, () => {
   const writeConfig = (targets: Record<string, FakeEngineHandle>): void => {
     (globalThis as Record<string, unknown>)[ENGINES] = Object.fromEntries(Object.entries(targets).map(([name, fake]) => [name, fake.engine]));
     const entries = Object.keys(targets).map(
-      (name) => `{ name: ${JSON.stringify(name)}, platform: 'kiosk', engine: globalThis.${ENGINES}[${JSON.stringify(name)}], app: ${JSON.stringify(FAKE_APP)} }`,
+      (name) => `{ name: ${JSON.stringify(name)}, engine: globalThis.${ENGINES}[${JSON.stringify(name)}], app: ${JSON.stringify(FAKE_APP)} }`,
     );
     writeFileSync(path.join(dir, 'e2e.config.ts'), `export default { targets: [${entries.join(', ')}] };\n`);
   };
@@ -48,7 +48,7 @@ describe('host.openSession', { timeout: 60_000 }, () => {
 
   it('opens the target with its fixtures, streams steps, and closes each owner once', async () => {
     const cleanup: string[] = [];
-    const fake = createFakeEngine({ fixtures: true, artifacts: true, onDispose: (context) => {
+    const fake = createFakeEngine({ fixtures: true, artifacts: true, platform: 'kiosk', onDispose: (context) => {
       cleanup.push(context.reuseSignal === undefined ? 'final' : 'reusable');
     } });
     writeConfig({ kiosk: fake });
@@ -127,9 +127,9 @@ describe('host.openSession', { timeout: 60_000 }, () => {
   });
 
   it('opens a config value, resolved against cwd, with AsyncDisposable sessions', async () => {
-    const fake = createFakeEngine();
+    const fake = createFakeEngine({ platform: 'kiosk' });
     await using host = await open({
-      config: { targets: [{ name: 'kiosk', platform: 'kiosk', engine: fake.engine, app: FAKE_APP }] },
+      config: { targets: [{ name: 'kiosk', engine: fake.engine, app: FAKE_APP }] },
     });
     {
       await using session = await host.openSession({ name: 'config value' });

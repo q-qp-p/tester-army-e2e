@@ -254,8 +254,8 @@ test('names it', ({ seed }) => log('body:' + seed));
         {
           config: {
             targets: [
-              { name: 'plain', platform: 'plain', engine: createFakeEngine().engine, app: FAKE_APP },
-              { name: 'fake', platform: 'fake', engine: createFakeEngine({ fixtures: true, isolation: 'worker' }).engine, app: FAKE_APP },
+              { name: 'plain', engine: createFakeEngine({ platform: 'plain' }).engine, app: FAKE_APP },
+              { name: 'fake', engine: createFakeEngine({ fixtures: true, isolation: 'worker' }).engine, app: FAKE_APP },
             ],
           },
         },
@@ -281,8 +281,8 @@ test('everywhere', ({ platform }) => log('body:' + platform));
 test('gadget only', { platforms: ['fake'] }, async ({ gadget }) => log('body:' + await gadget.poke('only')));
 `;
       const targets = [
-        { name: 'plain', platform: 'plain', engine: createFakeEngine().engine, app: FAKE_APP },
-        { name: 'fake', platform: 'fake', engine: createFakeEngine({ fixtures: true }).engine, app: FAKE_APP },
+        { name: 'plain', engine: createFakeEngine({ platform: 'plain' }).engine, app: FAKE_APP },
+        { name: 'fake', engine: createFakeEngine({ fixtures: true }).engine, app: FAKE_APP },
       ];
       const log = hookLog('override-lacking-target');
       const ran = await runProject(

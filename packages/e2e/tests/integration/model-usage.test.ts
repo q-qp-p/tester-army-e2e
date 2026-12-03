@@ -22,7 +22,7 @@ describe('reported model usage', () => {
     }));
     try {
       const outcome = await runExisting(project, { appUrl: 'http://127.0.0.1:4599', config: {
-        targets: [{ name: 'fake', platform: 'custom', engine: defineEngine({
+        targets: [{ name: 'fake', engine: defineEngine({ platform: 'custom',
           name: 'fake', version: '1', spiVersion: 1, observe: async () => snapshot([]),
         }) }], agents: { default: { model } }, cache: 'off',
       } });
@@ -48,7 +48,7 @@ describe('reported model usage', () => {
     }));
     try {
       const outcome = await runExisting(project, { appUrl: 'http://127.0.0.1:4599', config: {
-        targets: [{ name: 'fake', platform: 'custom', engine: defineEngine({
+        targets: [{ name: 'fake', engine: defineEngine({ platform: 'custom',
           name: 'fake', version: '1', spiVersion: 1, observe: async () => snapshot([]),
         }) }], agents: { default: { model } }, cache: 'off',
       } });

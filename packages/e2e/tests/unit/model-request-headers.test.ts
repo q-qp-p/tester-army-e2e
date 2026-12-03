@@ -92,9 +92,9 @@ describe('model request headers', () => {
   });
 
   it('identifies e2e on every turn of an act loop', async () => {
-    const engine = defineEngine({ name: 'fake', version: '1', spiVersion: 1, observe: async () => snapshot([]) });
+    const engine = defineEngine({ name: 'fake', version: '1', spiVersion: 1, platform: 'custom', observe: async () => snapshot([]) });
     const config = resolveConfig(
-      { targets: [{ name: 'fake', platform: 'custom', engine }], cache: 'off', agents: { default: { model: chatModel(), tools: { peek } } } },
+      { targets: [{ name: 'fake', engine }], cache: 'off', agents: { default: { model: chatModel(), tools: { peek } } } },
       { projectRoot: process.cwd(), env: {} },
     );
     const signal = new AbortController().signal;

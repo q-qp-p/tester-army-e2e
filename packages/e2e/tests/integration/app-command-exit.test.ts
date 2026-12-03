@@ -63,7 +63,7 @@ export default {
   timeout: ${timeout},
   cleanupTimeout: ${cleanupTimeout},
   targets: [${targets.map(({ name, port, control }) => `{
-    name: '${name}', platform: 'fake', engine: createFakeEngine().engine,
+    name: '${name}', engine: createFakeEngine().engine,
     app: { url: 'http://127.0.0.1:${port}', command: {
       executable: ${JSON.stringify(process.execPath)},
       args: ['server.cjs', '${port}', '1', '${control}'],
@@ -164,7 +164,7 @@ export default {
   workers: 1,
   timeout: 5000,
   cleanupTimeout: 2000,
-  targets: [{ name: 'managed-app', platform: 'fake', engine: createFakeEngine({ state: true }).engine,
+  targets: [{ name: 'managed-app', engine: createFakeEngine({ state: true }).engine,
     app: { url: 'http://127.0.0.1:${port}', command: {
       executable: ${JSON.stringify(process.execPath)},
       args: ['server.cjs', '${port}', '${mode}'],
@@ -277,7 +277,7 @@ test('passes before disposal', async () => {});`,
     try {
       const outcome = await runExisting(project, {
         config: {
-          targets: [{ name: 'finished', platform: 'fake', engine: fake.engine,
+          targets: [{ name: 'finished', engine: fake.engine,
             app: { url, command: { executable: process.execPath, args: ['server.cjs', String(port), '1'], shutdownTimeout: 1000 } },
           }],
         },

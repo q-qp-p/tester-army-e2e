@@ -361,7 +361,6 @@ targets: [
 | Opção | Tipo | Padrão |
 | --- | --- | --- |
 | [`name`](#name) | `string` | a plataforma |
-| [`platform`](#platform) | `string` | a plataforma da engine |
 | [`engine`](#engine) | `EngineHandle` | - |
 | [`app`](#the-app-under-test) | `TargetApp` | - |
 | [`trace`](#trace) | `RecordingMode` | o `trace` da configuração |
@@ -386,18 +385,6 @@ name: 'chromium', // default: the platform
 - Letras ASCII, dígitos, `_`, `-` e `.`, mas não apenas pontos (`.` e `..` são
   segmentos de caminho).
 - Único entre os alvos. Dois alvos na mesma plataforma precisam de nomes.
-
-#### `platform`
-
-O rótulo da plataforma.
-
-```ts
-platform: 'web', // default: inherited from the engine
-```
-
-- Obrigatório para um alvo sem engine.
-- Quando o alvo e a engine dele indicam uma plataforma, ela precisa ser a
-  mesma nos dois.
 
 #### `engine`
 
@@ -1924,8 +1911,7 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
 ```ts
 export interface Target<Services = Readonly<Record<string, unknown>>> {
   name?: string;
-  platform?: string;
-  engine?: EngineHandle;
+  engine: EngineHandle;
   app?: TargetApp<Services>;
   trace?: RecordingMode;
   video?: RecordingMode;

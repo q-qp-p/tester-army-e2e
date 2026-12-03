@@ -142,6 +142,7 @@ describe('e2e/core', { timeout: 60_000 }, () => {
     // `prepare`, `init`, and `finish` of one host see one token.
     const seen: (string | undefined)[] = [];
     const opened = await host(defineEngine({
+      platform: 'fake',
       name: 'hooks', version: '1', spiVersion: ENGINE_SPI_VERSION,
       async prepare(info) { seen.push(info.hostId); },
       async init(info) { seen.push(info.hostId); },
@@ -159,7 +160,7 @@ describe('e2e/core', { timeout: 60_000 }, () => {
       `import { launch } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core'))};`,
       `import { defineEngine, ENGINE_SPI_VERSION } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};`,
       `let id;`,
-      `const engine = defineEngine({ name: 'fake', version: '1', spiVersion: ENGINE_SPI_VERSION, init(info) { id = info.hostId; }, startAttempt() {}, endAttempt() {}, dispose() {} });`,
+      `const engine = defineEngine({ name: 'fake', version: '1', spiVersion: ENGINE_SPI_VERSION, platform: 'fake', init(info) { id = info.hostId; }, startAttempt() {}, endAttempt() {}, dispose() {} });`,
       `const opened = await launch(engine, { cwd: ${JSON.stringify(dir)}, env: {}, handleSignals: false });`,
       `await opened.close();`,
       `parentPort.postMessage(id);`,

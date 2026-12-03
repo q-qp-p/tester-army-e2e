@@ -30,7 +30,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "platform"],
+            "required": ["name", "platform", "engine"],
             "properties": {
               "name": { "type": "string", "minLength": 1 },
               "platform": { "type": "string", "minLength": 1 },

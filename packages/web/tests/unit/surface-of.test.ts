@@ -18,7 +18,7 @@ describe('surfaceOf', () => {
   it('returns a live surface for a playwright handle and undefined for a foreign one', () => {
     const handle = web();
     expect(surfaceOf(handle)).toBeDefined();
-    const other = defineEngine({ name: 'other', version: '1', spiVersion: 1 });
+    const other = defineEngine({ name: 'other', version: '1', spiVersion: 1, platform: 'other' });
     expect(surfaceOf(other)).toBeUndefined();
   });
 

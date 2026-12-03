@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { collect, excludingEntry, relativeToRoot, selectPositionals } from '../../src/collect/collect.ts';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 // What the config globs discovered, in discovery order. `tests/agent/notes.md`
 // exists on disk but is not in this list: positionals only narrow it.
@@ -181,7 +182,7 @@ describe('collect', () => {
       mkdirSync(path.join(projectRoot, 'tests'));
       writeFileSync(path.join(projectRoot, 'tests', 'login.test.ts'), '');
       const config = resolveConfig(
-        { targets: [{ name: 'web', platform: 'web' }], tests: './tests/**/*.e2e.ts' },
+        { targets: [{ name: 'web', engine: stubEngine('web') }], tests: './tests/**/*.e2e.ts' },
         { projectRoot, env: {} as NodeJS.ProcessEnv },
       );
       const collection = await collect(config);
@@ -201,7 +202,7 @@ describe('collect', () => {
       }
       const resolve = (): ReturnType<typeof resolveConfig> =>
         resolveConfig(
-          { targets: [{ name: 'web', platform: 'web' }], tests: ['tests/**/*.e2e.ts', '!tests/wip/**'] },
+          { targets: [{ name: 'web', engine: stubEngine('web') }], tests: ['tests/**/*.e2e.ts', '!tests/wip/**'] },
           { projectRoot, env: {} as NodeJS.ProcessEnv },
         );
       const empty = await collect(resolve());

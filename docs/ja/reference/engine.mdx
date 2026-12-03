@@ -152,9 +152,9 @@ export interface Engine {
    * Platform label this engine drives (`web`, `ios`, `android`, or a label of
    * the engine's own). Tests filter on it through `platforms` and tool packs
    * are scoped by it; the harness attaches no meaning to any value. A target
-   * inherits it; a target that names a platform of its own must agree with it.
+   * inherits it.
    */
-  readonly platform?: string;
+  readonly platform: string;
   /**
    * Maximum workers for this target, such as the number of devices in a
    * pool. The scheduler applies this cap even when `config.workers` is

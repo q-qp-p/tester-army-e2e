@@ -98,7 +98,7 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 | `[directory]` | 生成脚手架的目录；不存在时创建。默认：工作目录。 |
 | `-y`、`--yes` | 跳过提示。未通过标志给出的答案使用默认值：网页端引擎、Vercel AI Gateway、在两个位置安装技能和 MCP 配置、不添加 CI 流水线、不安装依赖项。 |
 | `--example [name]` | 从示例应用开始：`with-vite`、`with-next`、`with-astro`、`with-angular`、`with-expo`、`with-swiftui`、`with-compose`、`with-kotlin-multiplatform`、`with-flutter` 或 `with-maui`。`with-` 前缀可省略。不带名称时，从列表中选择。参阅[从示例开始](#starting-from-an-example)。 |
-| `--engine <ids>` | 新配置使用的引擎：`web`、`mobile` 或 `none`。以逗号分隔或重复传入；`web,mobile` 会为每个引擎写入一个测试目标。默认：询问。 |
+| `--engine <ids>` | 新配置使用的引擎：`web`、`mobile`、`electron` 或 `desktop`。以逗号分隔或重复传入；`web,mobile` 会为每个引擎写入一个测试目标。默认：询问。 |
 | `--gateway <id>` | 新配置中智能体步骤使用的模型网关：`vercel`、`openrouter`、`openai-compatible`、`chatgpt`、`copilot`、`opencode-console`、`grok` 或 `none`。默认：询问。 |
 | `--endpoint <url>` | `--gateway openai-compatible` 的基础 URL，并隐含该选项。支持 HTTPS，或回环主机上的 HTTP。默认：询问；使用 `--yes` 时为 `http://127.0.0.1:11434/v1`。 |
 | `--skills <dirs>` | 智能体技能的安装位置：`.agents/skills`、`.claude/skills` 或 `none`。以逗号分隔或重复传入。默认：询问。 |

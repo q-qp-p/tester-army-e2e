@@ -70,7 +70,7 @@ function listExisting(project: FixtureProject, options: Omit<Partial<ListOptions
     env: LOCAL_ENV,
     changedSince: 'main',
     ...options,
-    config: { targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine().engine, app: FAKE_APP }], ...options.config },
+    config: { targets: [{ name: 'fake', engine: createFakeEngine().engine, app: FAKE_APP }], ...options.config },
   });
 }
 
@@ -143,7 +143,6 @@ async function markedTarget(dir: string): Promise<Target> {
   const port = await freePort();
   return {
     name: 'fake',
-    platform: 'fake',
     engine: {
       ...fake,
       async prepare() {
@@ -192,7 +191,7 @@ import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
 
 export default {
   tests: 'tests/**/*.e2e.ts',
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
   workers: 1,
   cache: 'off',
   filters: ${filters},
@@ -274,7 +273,7 @@ describe('test filters on a run', () => {
   it('calls no filter without changedSince through the public e2e/runner run(), and applies them with it', async () => {
     const project = fixture(THREE_TESTS);
     const { filter, calls } = recording(keepOnly('areas', ['alpha']));
-    const config = { targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }], filters: [filter] } satisfies E2EConfig;
+    const config = { targets: [{ name: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }], filters: [filter] } satisfies E2EConfig;
 
     const unfiltered = await publicRunner.run({ cwd: project.dir, config });
     expect(unfiltered.exitCode).toBe(0);
@@ -335,7 +334,6 @@ describe('test filters on a run', () => {
     const fake = createFakeEngine().engine;
     const target: Target = {
       name: 'fake',
-      platform: 'fake',
       engine: {
         ...fake,
         prepare() {

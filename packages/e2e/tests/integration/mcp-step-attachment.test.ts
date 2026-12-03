@@ -60,7 +60,7 @@ const { engine } = createFakeEngine({
 });
 
 export default {
-  targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine, app: FAKE_APP }],
   secrets: { password: '${PASSWORD}' },
   credentials: { buyer: { username: 'buyer@example.test', password: '${CREDENTIAL_PASSWORD}' } },
   agents: {
@@ -355,6 +355,7 @@ describe('MCP attachments to held tests', { timeout: 60_000 }, () => {
               opening: {
                 target: 'fake',
                 platform: 'fake',
+                engine: { name: 'fake', version: '1.0.0' },
                 headed: false,
                 projectTools: [],
                 summary: '',

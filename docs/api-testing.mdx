@@ -74,15 +74,26 @@ of the browser.
 
 ## Without a browser
 
-On a web target, an API test still opens a browser context. If you want
-pure API tests with no browser overhead, omit the engine on the target and
-pass an absolute URL from an environment variable:
+On a web target, an API test still opens a browser context. To run API
+tests without a browser, use a target with an engine that drives nothing:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { defineEngine } from 'e2e/engine';
+
+const empty = defineEngine({ name: 'empty', version: '1.0.0', spiVersion: 1, platform: 'none' });
+
+export default {
+  targets: [{ name: 'api', engine: empty }],
+} satisfies E2EConfig;
+```
+
+This target has no app to open. Pass an absolute URL to `request`, for
+example from an environment variable:
 
 ```ts
 const response = await request.get(`${process.env.API_URL}/api/users`);
 ```
-
-`e2e init` can scaffold an engine-free target for you.
 
 ## Next
 

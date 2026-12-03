@@ -43,7 +43,7 @@ import {
 } from './surface.ts';
 
 export interface EngineSessionOptions {
-  readonly engine: EngineHandle | undefined;
+  readonly engine: EngineHandle;
   readonly targetName: string;
   /** Whether the attempt keeps a trace; without one, no screen is taken for it, from the engine or an observation. */
   readonly traced?: boolean;
@@ -228,25 +228,25 @@ function leftSince(operation: OperationContext, startedMs: number): OperationCon
 }
 
 /** The grammar verbs an engine declaration can honor. */
-function declaredVerbs(engine: EngineHandle | undefined): ReadonlySet<GrammarVerb> {
+function declaredVerbs(engine: EngineHandle): ReadonlySet<GrammarVerb> {
   const verbs = new Set<GrammarVerb>();
-  const kinds = new Set(engine?.actions ?? []);
+  const kinds = new Set(engine.actions ?? []);
   for (const [verb, required] of KINDS_BY_VERB) {
     if (required.every((kind) => kinds.has(kind))) verbs.add(verb);
   }
-  if (engine?.pointerActions?.includes('tap') === true) verbs.add('tapAt');
-  if (engine?.pointerActions?.includes('hover') === true) verbs.add('hoverAt');
-  if (engine?.pointerActions?.includes('dragTo') === true) verbs.add('dragAt');
-  if (engine?.session?.back !== undefined) verbs.add('back');
-  if (engine?.session?.resize !== undefined) verbs.add('resize');
-  if (engine?.session?.switchTab !== undefined) verbs.add('switchTab');
-  if (engine?.session?.closeTab !== undefined) verbs.add('closeTab');
-  if (engine?.keyboard !== undefined) {
+  if (engine.pointerActions?.includes('tap') === true) verbs.add('tapAt');
+  if (engine.pointerActions?.includes('hover') === true) verbs.add('hoverAt');
+  if (engine.pointerActions?.includes('dragTo') === true) verbs.add('dragAt');
+  if (engine.session?.back !== undefined) verbs.add('back');
+  if (engine.session?.resize !== undefined) verbs.add('resize');
+  if (engine.session?.switchTab !== undefined) verbs.add('switchTab');
+  if (engine.session?.closeTab !== undefined) verbs.add('closeTab');
+  if (engine.keyboard !== undefined) {
     verbs.add('typeText');
     verbs.add('pressKey');
     if (engine.keyboard.dismiss !== undefined) verbs.add('dismissKeyboard');
   }
-  if (engine?.session?.open !== undefined) verbs.add('navigate');
+  if (engine.session?.open !== undefined) verbs.add('navigate');
   return verbs;
 }
 
@@ -261,13 +261,9 @@ export function createEngineSession(options: EngineSessionOptions): TargetSessio
   let root: NodeRef | undefined;
 
   const unsupported = (what: string): never => {
-    const remedy =
-      engine === undefined
-        ? 'the target declares no engine; add one, such as web() from @e2e-dev/web or mobile({ platform }) from @e2e-dev/mobile'
-        : `engine ${engine.name} does not implement it`;
     throw new ConfigurationError(
       'UNSUPPORTED_CAPABILITY',
-      `target "${targetName}" has no engine capability for ${what}: ${remedy}`,
+      `target "${targetName}" has no engine capability for ${what}: engine ${engine.name} does not implement it`,
     );
   };
 
@@ -308,34 +304,34 @@ export function createEngineSession(options: EngineSessionOptions): TargetSessio
     if (known !== undefined && known.ref.revision !== ref.revision) throw stale(ref);
   };
 
-  const locateRaw = guard('locators (screen)', engine?.locate);
-  const observeRaw = guard('observation', engine?.observe);
-  const readStyleRaw = guard('computed styles', engine?.readStyle);
-  const viewportIntersectionRaw = guard('viewport geometry (toBeInViewport)', engine?.viewportIntersection);
-  const performRaw = guard('actions', engine?.perform);
-  const actions: ReadonlySet<LocatorActionKind> = new Set(engine?.actions ?? []);
-  const performAtRaw = guard('point actions', engine?.performAt);
-  const pointerActions: ReadonlySet<PointerActionKind> = new Set(engine?.pointerActions ?? []);
-  const tapModifiers = engine?.tapModifiers === true;
+  const locateRaw = guard('locators (screen)', engine.locate);
+  const observeRaw = guard('observation', engine.observe);
+  const readStyleRaw = guard('computed styles', engine.readStyle);
+  const viewportIntersectionRaw = guard('viewport geometry (toBeInViewport)', engine.viewportIntersection);
+  const performRaw = guard('actions', engine.perform);
+  const actions: ReadonlySet<LocatorActionKind> = new Set(engine.actions ?? []);
+  const performAtRaw = guard('point actions', engine.performAt);
+  const pointerActions: ReadonlySet<PointerActionKind> = new Set(engine.pointerActions ?? []);
+  const tapModifiers = engine.tapModifiers === true;
   /** A full-page capture reaches only an engine that declared it, so one that predates the option never returns the viewport in its place. */
   const requireFullPage = (): void => {
-    if (engine?.fullPageScreenshots === true) return;
+    if (engine.fullPageScreenshots === true) return;
     throw new ConfigurationError(
       'UNSUPPORTED_CAPABILITY',
-      `target "${targetName}" cannot capture the whole page: engine ${engine?.name ?? 'none'} does not declare fullPageScreenshots; capture the viewport, or a clip of it`,
+      `target "${targetName}" cannot capture the whole page: engine ${engine.name} does not declare fullPageScreenshots; capture the viewport, or a clip of it`,
     );
   };
-  const screenshotRaw = guard('screenshots', engine?.artifacts?.screenshot);
+  const screenshotRaw = guard('screenshots', engine.artifacts?.screenshot);
 
   const app: SessionApp = {
-    open: guard('navigation', engine?.session?.open),
-    openLink: guard('app links', engine?.session?.openLink),
-    back: guard('back navigation', engine?.session?.back),
-    resize: guard('viewport resizing', engine?.session?.resize),
-    switchTab: guard('tab switching', engine?.session?.switchTab),
-    closeTab: guard('tab closing', engine?.session?.closeTab),
-    restart: guard('app restart', engine?.session?.restart),
-    reset: guard('app state reset', engine?.session?.reset),
+    open: guard('navigation', engine.session?.open),
+    openLink: guard('app links', engine.session?.openLink),
+    back: guard('back navigation', engine.session?.back),
+    resize: guard('viewport resizing', engine.session?.resize),
+    switchTab: guard('tab switching', engine.session?.switchTab),
+    closeTab: guard('tab closing', engine.session?.closeTab),
+    restart: guard('app restart', engine.session?.restart),
+    reset: guard('app state reset', engine.session?.reset),
   };
 
   const artifacts: SessionArtifacts = {
@@ -344,7 +340,7 @@ export function createEngineSession(options: EngineSessionOptions): TargetSessio
       requireFullPage();
       return screenshotRaw(label, operation, screenshotOptions);
     },
-    ...(engine?.artifacts?.startVideo === undefined || engine.artifacts.stopVideo === undefined
+    ...(engine.artifacts?.startVideo === undefined || engine.artifacts.stopVideo === undefined
       ? {}
       : {
           startVideo: guard('video recording', engine.artifacts.startVideo),
@@ -371,7 +367,7 @@ export function createEngineSession(options: EngineSessionOptions): TargetSessio
     actions,
     pointerActions,
     tapModifiers,
-    measuresViewport: engine?.viewportIntersection !== undefined,
+    measuresViewport: engine.viewportIntersection !== undefined,
     app,
     artifacts,
     appLog: createAppLogRoute(),
@@ -398,7 +394,7 @@ export function createEngineSession(options: EngineSessionOptions): TargetSessio
       },
     },
     environment: createEnvironmentFacts(),
-    ...(engine?.state === undefined
+    ...(engine.state === undefined
       ? {}
       : {
           captureState: guard('state capture', engine.state.capture),
@@ -491,7 +487,7 @@ export function createEngineSession(options: EngineSessionOptions): TargetSessio
       return refs;
     },
     async read(ref) {
-      if (engine?.locate === undefined) unsupported('locators (screen)');
+      if (engine.locate === undefined) unsupported('locators (screen)');
       const node = located.get(ref.id);
       if (node === undefined || node.ref.revision !== ref.revision) throw stale(ref);
       return node;
@@ -499,7 +495,7 @@ export function createEngineSession(options: EngineSessionOptions): TargetSessio
     readStyle: readStyleRaw,
     async viewportIntersection(ref, operation) {
       rejectSupersededLocate(ref);
-      return checkIntersection(await viewportIntersectionRaw(ref, operation), engine?.name ?? targetName);
+      return checkIntersection(await viewportIntersectionRaw(ref, operation), engine.name);
     },
     async perform(ref, action, operation) {
       if (!actions.has(action.kind)) unsupported(`the "${action.kind}" action`);
@@ -527,22 +523,22 @@ export function createEngineSession(options: EngineSessionOptions): TargetSessio
       await performAtRaw(point, action, operation);
     },
     keyboard: {
-      type: guard('keyboard input', engine?.keyboard?.type),
+      type: guard('keyboard input', engine.keyboard?.type),
       press: (key, operation) => {
         requireKey(key);
-        return guard('keyboard input', engine?.keyboard?.press)(key, operation);
+        return guard('keyboard input', engine.keyboard?.press)(key, operation);
       },
-      dismiss: guard('keyboard dismissal', engine?.keyboard?.dismiss),
+      dismiss: guard('keyboard dismissal', engine.keyboard?.dismiss),
     },
     settle: guard('attempt settle', async (operation) => {
-      await engine?.settleAttempt?.({ signal: operation.signal, timeoutMs: operation.timeoutMs });
+      await engine.settleAttempt?.({ signal: operation.signal, timeoutMs: operation.timeoutMs });
     }),
     // The engine outlives the attempt; only the per-attempt isolation ends
     // here, exactly once. dispose() belongs to the worker.
     close: guard('attempt end', async (operation) => {
       if (ended) return;
       ended = true;
-      await engine?.endAttempt?.({ signal: operation.signal, timeoutMs: operation.timeoutMs });
+      await engine.endAttempt?.({ signal: operation.signal, timeoutMs: operation.timeoutMs });
     }),
   };
   return session;

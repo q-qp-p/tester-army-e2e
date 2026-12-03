@@ -11,10 +11,10 @@ describe('openHost: report', { timeout: 60_000 }, () => {
   it('returns independent closed reports that remain stable across host reuse', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'e2e-host-report-'));
     try {
-      const fake = createFakeEngine({ fixtures: true, artifacts: true });
+      const fake = createFakeEngine({ fixtures: true, artifacts: true, platform: 'kiosk' });
       const opened = await openHost<GadgetFixtures>({
         cwd: dir, env: {},
-        config: { targets: [{ name: 'kiosk', platform: 'kiosk', engine: fake.engine, app: FAKE_APP }] },
+        config: { targets: [{ name: 'kiosk', engine: fake.engine, app: FAKE_APP }] },
       });
       try {
         const session = await opened.openSession({ name: 'snapshot' });
@@ -63,10 +63,10 @@ describe('openHost: report', { timeout: 60_000 }, () => {
   it('returns undefined when the trace write fails', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'e2e-host-report-'));
     try {
-      const fake = createFakeEngine();
+      const fake = createFakeEngine({ platform: 'kiosk' });
       const opened = await openHost({
         cwd: dir, env: {},
-        config: { targets: [{ name: 'kiosk', platform: 'kiosk', engine: fake.engine, app: FAKE_APP }] },
+        config: { targets: [{ name: 'kiosk', engine: fake.engine, app: FAKE_APP }] },
       });
       try {
         const session = await opened.openSession({ name: 'failed write' });

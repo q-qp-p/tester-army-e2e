@@ -18,7 +18,7 @@ function runSkipped(source: string, policy = '', retries = 0, engineMembers = ''
   const project = createProject({
     'e2e.config.ts': `import { defineEngine } from 'e2e/engine';
       export default {
-        targets: [{ name: 'headless', platform: 'test', engine: defineEngine({ name: 'noop', version: '1', spiVersion: 1, ${engineMembers} }) }],
+        targets: [{ name: 'headless', engine: defineEngine({ name: 'noop', version: '1', spiVersion: 1, platform: 'test', ${engineMembers} }) }],
         workers: 1, retries: ${retries}, ${policy}
       };`,
     'tests/skip.e2e.ts': `import { test, expect } from 'e2e';

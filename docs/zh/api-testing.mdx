@@ -51,10 +51,6 @@ export const test = base.extend<{ api: (path: string, init?: RequestInit) => Pro
 });
 ```
 
-## 不使用浏览器
-
-在网页端测试目标上，API 测试仍会打开浏览器上下文。不带引擎的测试目标不会打开任何内容，也没有 `app.baseUrl`，因此需要从环境变量读取 URL。在 `e2e init` 中选择不使用引擎时，它会创建这种配置。
-
 ## 下一步
 
 <CardGroup cols={2}>

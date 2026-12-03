@@ -33,6 +33,7 @@ import {
 } from '../../src/run/test-filters.ts';
 import type { E2EConfig, TestFilter, TestFilterCandidate, TestFilterContext, TestFilterResult } from '../../src/run-types.ts';
 import { invalid } from '../helpers/invalid.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 /** What `leaveWorkBehind` was told: a timeout records the work it left behind, for the CLI to exit on. */
 const leaveWorkBehind = vi.hoisted(() => vi.fn());
@@ -49,7 +50,7 @@ const CHANGES = Object.freeze({ base: 'a'.repeat(40), root: ROOT, files: Object.
 const SECRET = 'sk-live-0123456789';
 const PASSWORD = 'correct-horse-battery';
 /** An engine that saves and restores state, so a test may use a session. */
-const ENGINE = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1, state: { capture: async () => ({ format: 'toy', version: 1, data: {} }), restore: async () => undefined } });
+const ENGINE = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1, platform: 'web', state: { capture: async () => ({ format: 'toy', version: 1, data: {} }), restore: async () => undefined } });
 
 /** One collected file of `body`'s tests. */
 async function collection(body: () => void, file = 'tests/a.e2e.ts'): Promise<Collection> {
@@ -62,7 +63,7 @@ async function collection(body: () => void, file = 'tests/a.e2e.ts'): Promise<Co
 function config(raw: Partial<E2EConfig> = {}): ResolvedConfig {
   return resolveConfig(
     {
-      targets: [{ name: 'web', platform: 'web' }],
+      targets: [{ name: 'web', engine: stubEngine('web') }],
       secrets: { apiKey: SECRET },
       credentials: { admin: { username: 'admin', password: PASSWORD } },
       ...raw,
@@ -200,8 +201,8 @@ describe('filterCandidates', () => {
     const cfg = resolveConfig(
       {
         targets: [
-          { name: 'web', platform: 'web', engine: ENGINE },
-          { name: 'web-2', platform: 'web', engine: ENGINE },
+          { name: 'web', engine: ENGINE },
+          { name: 'web-2', engine: ENGINE },
         ],
         agents: { default: {}, admin: {} },
       },
@@ -236,7 +237,7 @@ describe('filterCandidates', () => {
       test('b ios only', { platforms: ['ios'] }, noop);
     }, 'tests/b.e2e.ts');
     const col: Collection = { ...a, files: [...a.files, ...b.files], tests: [...a.tests, ...b.tests] };
-    const cfg = config({ targets: [{ name: 'web', platform: 'web' }, { name: 'ios', platform: 'ios' }] });
+    const cfg = config({ targets: [{ name: 'web', engine: stubEngine('web') }, { name: 'ios', engine: stubEngine('ios') }] });
     expect(filterCandidates(select(col, cfg)).map((candidate) => candidate.id)).toEqual([
       'tests/a.e2e.ts::a%20ios%20only',
       'tests/a.e2e.ts::a%20anywhere',
@@ -255,7 +256,7 @@ describe('filterCandidates', () => {
       test('guest page', noop);
     }, 'tests/pages.e2e.ts');
     const col: Collection = { ...setups, files: [...setups.files, ...pages.files], tests: [...setups.tests, ...pages.tests] };
-    const selection = select(col, config({ targets: [{ name: 'web', platform: 'web', engine: ENGINE }] }), { excludeTags: ['slow'] });
+    const selection = select(col, config({ targets: [{ name: 'web', engine: ENGINE }] }), { excludeTags: ['slow'] });
     expect(filterCandidates(selection).map(({ titlePath, setupFile }) => [titlePath.at(-1), setupFile])).toEqual([
       ['member page', 'tests/auth.setup.e2e.ts'],
       ['guest page', undefined],
@@ -969,7 +970,7 @@ describe('rankingNotice', () => {
       test('c', { tags: ['slow'] }, noop);
       test.skip('d', noop);
     });
-    const cfg = config({ targets: [{ name: 'web', platform: 'web' }, { name: 'web-2', platform: 'web' }] });
+    const cfg = config({ targets: [{ name: 'web', engine: stubEngine('web') }, { name: 'web-2', engine: stubEngine('web') }] });
     const selection = select(col, cfg, { excludeTags: ['slow'] });
     const candidates = filterCandidates(selection);
     const [a, b] = [idOf(candidates, 'a'), idOf(candidates, 'b')] as [string, string];
@@ -1013,7 +1014,7 @@ describe('filterRecords and filterSummary', () => {
       test('pays', noop);
       test('refunds', noop);
     });
-    const cfg = config({ targets: [{ name: 'web', platform: 'web' }, { name: 'web-2', platform: 'web' }] });
+    const cfg = config({ targets: [{ name: 'web', engine: stubEngine('web') }, { name: 'web-2', engine: stubEngine('web') }] });
     const applied = await applyTestFilters(filters, filterCandidates(select(col, cfg)), scope().scope);
     const records = filterRecords(applied.decisions, select(col, cfg, { excluded: applied.excluded }, { passWithNoTests: true }));
     return { records, summaries: records.map((record) => filterSummary(record)) };

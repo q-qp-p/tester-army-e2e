@@ -1377,7 +1377,7 @@ async function prepareEngines(
   for (const plan of plans) {
     const { target } = plan;
     const engine = target.engine;
-    if (engine?.prepare === undefined || scope.signal.aborted) {
+    if (engine.prepare === undefined || scope.signal.aborted) {
       prepared.push(plan);
       continue;
     }
@@ -1605,7 +1605,7 @@ function selectRunTargets(
  * the run asks for `--target` instead of guessing.
  */
 function deviceTarget(targets: readonly ResolvedTarget[], name: string): NonNullable<PrepareScope['device']> {
-  const takers = targets.filter((target) => target.engine?.selectsDevice === true);
+  const takers = targets.filter((target) => target.engine.selectsDevice === true);
   const quoted = (some: readonly ResolvedTarget[]): string => some.map((target) => `"${target.name}"`).join(', ');
   if (takers.length === 1) return { target: takers[0]!.name, name };
   if (takers.length === 0) {

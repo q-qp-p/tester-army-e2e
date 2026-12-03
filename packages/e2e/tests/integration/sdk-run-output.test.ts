@@ -36,8 +36,8 @@ async function inHost(files: Record<string, string>) {
 }
 
 const config = `import { defineEngine } from 'e2e/engine';
-const engine = defineEngine({ name: 'noop', version: '1', spiVersion: 1 });
-const config = { targets: [{ name: 'noop', platform: 'test', engine }], secrets: { sentinel: '${SECRET}' } };`;
+const engine = defineEngine({ name: 'noop', version: '1', spiVersion: 1, platform: 'test' });
+const config = { targets: [{ name: 'noop', engine }], secrets: { sentinel: '${SECRET}' } };`;
 
 describe('public run output', () => {
   it('preserves caller output while a config load fails', async () => {

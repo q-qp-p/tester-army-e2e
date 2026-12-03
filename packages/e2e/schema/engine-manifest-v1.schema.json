@@ -9,6 +9,7 @@
     "name",
     "version",
     "spiVersion",
+    "platform",
     "methods"
   ],
   "properties": {

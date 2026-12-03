@@ -3,7 +3,7 @@
  * `tests/types/sdk-types.ts` pins the parts that are easy to loosen by accident.
  */
 
-import type { expectationBrand, testCaseBrand } from './internal/brands.ts';
+import type { expectationBrand, targetAnnotation, testCaseBrand } from './internal/brands.ts';
 import type { CredentialConfig, Secret, SecretConfig } from './config/secrets.ts';
 import type { Unique } from './params.ts';
 import type { StepExecutor } from './agent/executor.ts';
@@ -1793,24 +1793,23 @@ export interface TargetApp<Services = Readonly<Record<string, unknown>>> {
 }
 
 /**
- * One target: a named surface on one platform, served by an engine.
- * What the target can do is graded from the engine's declared capabilities;
- * with no `engine` the target runs agent tools and `request` calls to
- * absolute URLs, and everything runs opaque.
+ * One target: a named surface on the platform its engine drives.
+ * What the target can do is graded from the engine's declared capabilities.
  * The app under test is the target's `app`; the engine only drives it.
  * `Services` is the type of `services` passed to an `app.command.env`
  * function.
  */
 export interface Target<Services = Readonly<Record<string, unknown>>> {
-  /** Label in reports and for `--target`; defaults to the platform. */
-  name?: string;
   /**
-   * Platform label, inherited from the engine when omitted. Required for a
-   * target without an engine; when both name one, they must agree.
+   * Never set. The `Target` type alone declares it, so a target typed by an
+   * annotation, and one spread from such a target, keep it, while a target
+   * written in the config has no such key: `test.extend` refuses the first.
    */
-  platform?: string;
-  /** The engine driving the surface: `web(...)`, `mobile(...)`, or any `defineEngine` handle. */
-  engine?: EngineHandle;
+  readonly [targetAnnotation]?: never;
+  /** Label in reports and for `--target`; defaults to the engine's platform. */
+  name?: string;
+  /** The engine driving the surface: `web(...)`, `mobile(...)`, or any `defineEngine` handle. Its `platform` is the target's. */
+  engine: EngineHandle;
   /** The app under test: what it is, where it is served, and the command that starts it. */
   app?: TargetApp<Services>;
   /**

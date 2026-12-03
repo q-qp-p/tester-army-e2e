@@ -24,7 +24,7 @@ function engine(name: string, platform: string) {
 
 /** The project id `resolveConfig` gives a project at `projectRoot` declaring `projectId`. */
 function projectIdOf(projectRoot: string, projectId?: string): string {
-  const raw = { targets: [{ name: 'web', platform: 'web' }], ...(projectId === undefined ? {} : { projectId }) };
+  const raw = { targets: [{ name: 'web', engine: engine('web', 'web') }], ...(projectId === undefined ? {} : { projectId }) };
   return resolveConfig(raw, { projectRoot, env: {} }).projectId;
 }
 

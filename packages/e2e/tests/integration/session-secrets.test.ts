@@ -40,6 +40,7 @@ describe('session secrecy across save and restore', () => {
         name: 'fake',
         version: '1',
         spiVersion: 1,
+        platform: 'custom',
         startAttempt: async () => {
           echo = '';
         },
@@ -70,7 +71,7 @@ describe('session secrecy across save and restore', () => {
         const outcome = await runExisting(project, {
           appUrl: 'http://127.0.0.1:4599',
           config: {
-            targets: [{ name: 'fake', platform: 'custom', engine }],
+            targets: [{ name: 'fake', engine }],
             cache: 'off',
             secrets: { token: source === 'static' ? SENTINEL : () => SENTINEL },
             agents: {

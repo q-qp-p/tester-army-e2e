@@ -297,6 +297,7 @@ test('sets up and finishes', async ({ app, agent, screen }) => {
 describe('trace cache: a press right after scrolling to text', () => {
   it('trusts the count of a press addressed from the look the scroll ended on', async () => {
     const fake = createFakeEngine({
+      platform: 'ios',
       actions: ['tap', 'swipe'],
       scene: () => {
         const status: ScriptedNode = { id: 'status', role: 'status', name: 'Setup', text: 'Not started' };
@@ -332,7 +333,7 @@ test('scrolls and sets up', async ({ app, agent, screen }) => {
         appUrl: FAKE_APP_URL,
         config: {
           tests: 'tests/**/*.e2e.ts',
-          targets: [{ name: 'device', platform: 'ios' as const, engine: fake.engine, app: FAKE_APP }],
+          targets: [{ name: 'device', engine: fake.engine, app: FAKE_APP }],
           agents: { default: { executor } },
           cache: 'read-write' as const,
         },
@@ -348,6 +349,7 @@ test('scrolls and sets up', async ({ app, agent, screen }) => {
 
   it('keeps the earlier-look mark when the text is already in view and the scroll takes no page', async () => {
     const fake = createFakeEngine({
+      platform: 'ios',
       actions: ['tap', 'swipe'],
       scene: () => {
         const status: ScriptedNode = { id: 'status', role: 'status', name: 'Setup', text: 'Not started' };
@@ -384,7 +386,7 @@ test('sets up twice', async ({ app, agent, screen }) => {
         appUrl: FAKE_APP_URL,
         config: {
           tests: 'tests/**/*.e2e.ts',
-          targets: [{ name: 'device', platform: 'ios' as const, engine: fake.engine, app: FAKE_APP }],
+          targets: [{ name: 'device', engine: fake.engine, app: FAKE_APP }],
           agents: { default: { executor } },
           cache: 'read-write' as const,
         },

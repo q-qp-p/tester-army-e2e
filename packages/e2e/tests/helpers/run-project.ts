@@ -38,7 +38,7 @@ export function webTarget(name: string, url: string): Target {
  * and so passes none, a fake engine that starts no browser.
  */
 function defaultTargets(appUrl: string | undefined): NonNullable<E2EConfig['targets']> {
-  if (appUrl === undefined) return [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }];
+  if (appUrl === undefined) return [{ name: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }];
   return [webTarget('web', appUrl)];
 }
 
@@ -163,7 +163,7 @@ export function workerFakeConfigSource(workers: number, extra = ''): string {
 import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
 
 export default {
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
   workers: ${workers},${extra}
 } satisfies E2EConfig;
 `;

@@ -11,6 +11,7 @@ import type { E2EConfig } from '../../src/run-types.ts';
 import { HARNESS_TOOL_NAMES } from '@e2e-dev/core/lib/agent/action-names';
 import { FINDING_TOOL_NAME } from '../../src/explore/executor.ts';
 import { recordingTools } from '../../src/session-tools/recording.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const ROOT = '/tmp/e2e-agent-config-project';
 const BASE_ENV = { APP_URL: 'http://localhost:3000' } as NodeJS.ProcessEnv;
@@ -32,7 +33,7 @@ function resolve(
   env: NodeJS.ProcessEnv = BASE_ENV,
   cli?: CliOverrides,
 ) {
-  return resolveConfig({ targets: [{ name: 'web', platform: 'web' }], ...raw }, {
+  return resolveConfig({ targets: [{ name: 'web', engine: stubEngine('web') }], ...raw }, {
     projectRoot: ROOT,
     env,
     ...(cli === undefined ? {} : { cli }),

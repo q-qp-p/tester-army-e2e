@@ -20,7 +20,7 @@ import { runProject, type RunOutcome } from '../helpers/run-project.ts';
 
 function fakeConfig(fake: FakeEngineHandle, extra: Partial<E2EConfig> = {}): E2EConfig {
   return {
-    targets: [{ name: 'fake', platform: 'web', engine: fake.engine, app: FAKE_APP }],
+    targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }],
     actionTimeout: 300,
     ...extra,
   } as E2EConfig;

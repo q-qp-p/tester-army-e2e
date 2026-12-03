@@ -10,6 +10,7 @@ import { resolveConfig } from '../../src/config/resolve-run.ts';
 import { defineEngine } from '@e2e-dev/core/lib/engine/index';
 import { resultId } from '@e2e-dev/core/lib/internal/ids';
 import type { E2EConfig } from '../../src/run-types.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const noop = async () => {};
 /** A project root that does not exist, so the diagnostics that stat a positional find nothing, on every host. */
@@ -45,13 +46,16 @@ function emptyCollection(nearMisses: readonly string[] = []): Collection {
   return { files: [], tests: [], nearMisses, unmatchedPositionals: [], uncollected: [] };
 }
 
+/** The web target's engine: it saves and restores sessions, as the setups these tests select need. */
+const WEB_ENGINE = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1, platform: 'web', state: { capture: async () => ({ format: 'toy', version: 1, data: {} }), restore: async () => undefined } });
+
 function config(raw: Partial<E2EConfig> = {}, env: NodeJS.ProcessEnv = ENV) {
-  return resolveConfig({ targets: [{ name: 'web', platform: 'web' }], ...raw }, { projectRoot: ROOT, env });
+  return resolveConfig({ targets: [{ name: 'web', engine: WEB_ENGINE }], ...raw }, { projectRoot: ROOT, env });
 }
 
 /** `config()` with command-line overrides, the way `--agent` reaches selection. */
 function configWith(raw: Partial<E2EConfig>, cli: NonNullable<Parameters<typeof resolveConfig>[1]['cli']>) {
-  return resolveConfig({ targets: [{ name: 'web', platform: 'web' }], ...raw }, { projectRoot: ROOT, env: ENV, cli });
+  return resolveConfig({ targets: [{ name: 'web', engine: WEB_ENGINE }], ...raw }, { projectRoot: ROOT, env: ENV, cli });
 }
 
 /** The titles of the pairs `selection` runs, in order. */
@@ -730,12 +734,12 @@ describe('select', () => {
       test.setup('auth', { sessions: ['member'] }, noop);
       test('uses session', { session: 'member' }, noop);
     });
-    const stateless = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1 });
-    expect(() => select(col, config({ targets: [{ name: 'web', platform: 'web', engine: stateless }] }))).toThrow(
+    const stateless = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1, platform: 'web' });
+    expect(() => select(col, config({ targets: [{ name: 'web', engine: stateless }] }))).toThrow(
       /^setup test .+ saves session "member" for a selected test, but target "web" cannot save or restore a session: engine toy, as configured, has no state capability$/,
     );
-    const stateful = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1, state: { capture: async () => ({ format: 'toy', version: 1, data: {} }), restore: async () => undefined } });
-    const selection = select(col, config({ targets: [{ name: 'web', platform: 'web', engine: stateful }] }));
+    const stateful = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1, platform: 'web', state: { capture: async () => ({ format: 'toy', version: 1, data: {} }), restore: async () => undefined } });
+    const selection = select(col, config({ targets: [{ name: 'web', engine: stateful }] }));
     expect(selection.pairs.find((pair) => pair.test.kind === 'setup')!.disposition).toBe('run');
   });
 
@@ -870,7 +874,7 @@ describe('select with what the test filters left out', () => {
       test('refunds', noop);
     });
     const cfg = resolveConfig(
-      { targets: [{ name: 'web', platform: 'web' }, { name: 'web-2', platform: 'web' }], agents: { default: {}, admin: {} } },
+      { targets: [{ name: 'web', engine: WEB_ENGINE }, { name: 'web-2', engine: WEB_ENGINE }], agents: { default: {}, admin: {} } },
       { projectRoot: ROOT, env: ENV, cli: { agents: ['default', 'admin'] } },
     );
     const selection = select(col, cfg, { excluded: leftOut(col, [['refunds', 'areas', 'the diff misses it']]) });
@@ -949,8 +953,8 @@ describe('select with what the test filters left out', () => {
       test('web only', { platforms: ['web'] }, noop);
       test('kept', noop);
     });
-    const engine = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1, fixtures: { web: () => ({}) } });
-    const cfg = config({ targets: [{ name: 'web', platform: 'web', engine }, { name: 'ios', platform: 'ios' }] });
+    const engine = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1, platform: 'web', fixtures: { web: () => ({}) } });
+    const cfg = config({ targets: [{ name: 'web', engine }, { name: 'ios', engine: stubEngine('ios') }] });
     const filtered = select(col, cfg, { excluded: leftOut(col, [['web only', 'areas', 'unaffected']]) });
     /** The pair of the test titled `title` on `target`. */
     const pair = (title: string, target: string) => filtered.pairs.find((entry) => entry.test.title === title && entry.target.name === target)!;

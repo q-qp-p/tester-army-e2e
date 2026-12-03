@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GATEWAYS } from '../../src/cli/init/gateways.ts';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const EXPORTS = (JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
   exports: Record<string, { default: string }>;
@@ -37,7 +38,7 @@ describe('init gateway scaffolds', () => {
       expect(typeof module[binding!], `${specifier} exports ${binding}`).toBe('function');
       const model = new Function(binding!, `return ${gateway.model(undefined)};`)(module[binding!]) as object;
       const config = resolveConfig(
-        { targets: [{ name: 'web', platform: 'web' }], agents: { default: { model: model as never } } },
+        { targets: [{ name: 'web', engine: stubEngine('web') }], agents: { default: { model: model as never } } },
         { projectRoot: '/tmp/e2e-init-gateways', env: {} },
       );
       expect(config.agent.model).toMatchObject({ provider: expect.any(String), id: expect.any(String) });

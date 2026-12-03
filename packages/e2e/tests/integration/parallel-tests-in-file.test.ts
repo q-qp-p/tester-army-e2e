@@ -205,7 +205,7 @@ ${[1, 2, 3, 4].map((n) => `withWorker('t${n}', async ({ perWorker }) => { ran +=
 import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
 
 export default {
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true, preparedWorkers: ${workers} }).engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine: createFakeEngine({ state: true, preparedWorkers: ${workers} }).engine, app: FAKE_APP }],
   workers: 4,
 } satisfies E2EConfig;
 `;

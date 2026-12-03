@@ -488,7 +488,7 @@ test.describe('wizard', { serial: true, retries: 1 }, () => {
     const { outcome, project } = await runProject({ 'tests/refused.e2e.ts': PASSING_TEST }, {
       appUrl: url,
       config: engineConfig(refused.engine, {
-        targets: [{ name: 'managed', platform: 'fake', engine: refused.engine,
+        targets: [{ name: 'managed', engine: refused.engine,
           app: { url, command: {
             executable: process.execPath,
             args: ['-e', `require('node:http').createServer((_request, response) => response.end('ready')).listen(${port}, '127.0.0.1');`],
@@ -607,15 +607,15 @@ test.describe('wizard', { serial: true, retries: 1 }, () => {
   it(
     'boots the same handle again after dispose when an in-process worker is retired for another target',
     async () => {
-      const fake = createFakeEngine();
+      const fake = createFakeEngine({ platform: 'web' });
       const { outcome, project } = await runProject(
         { 'tests/two-targets.e2e.ts': PASSING_TEST },
         {
           appUrl: APP_URL,
           config: engineConfig(fake.engine, {
             targets: [
-              { name: 'first', platform: 'web', engine: fake.engine, app: FAKE_APP },
-              { name: 'second', platform: 'web', engine: fake.engine, app: FAKE_APP },
+              { name: 'first', engine: fake.engine, app: FAKE_APP },
+              { name: 'second', engine: fake.engine, app: FAKE_APP },
             ],
           }),
         },
@@ -663,8 +663,8 @@ test('needs browser', async ({ app, browser }) => {
   it(
     'a fixture that only another target has is undefined, so one test runs on every target',
     async () => {
-      const plain = createFakeEngine();
-      const gadgets = createFakeEngine({ fixtures: true, isolation: 'worker' });
+      const plain = createFakeEngine({ platform: 'plain' });
+      const gadgets = createFakeEngine({ fixtures: true, isolation: 'worker', platform: 'gadgets' });
       const file = `import { test } from 'e2e';
 
 test.beforeAll(async ({ platform, gadget }) => {
@@ -697,8 +697,8 @@ withStandIn('an override runs where the target has no gadget', async ({ platform
           appUrl: APP_URL,
           config: {
             targets: [
-              { name: 'plain', platform: 'plain', engine: plain.engine, app: FAKE_APP },
-              { name: 'gadgets', platform: 'gadgets', engine: gadgets.engine, app: FAKE_APP },
+              { name: 'plain', engine: plain.engine, app: FAKE_APP },
+              { name: 'gadgets', engine: gadgets.engine, app: FAKE_APP },
             ],
           },
         },
@@ -720,12 +720,12 @@ withStandIn('an override runs where the target has no gadget', async ({ platform
   it.each(['attempt', 'worker'] as const)(
     'a fixture that only other targets have is a test fixture if any of them has it as one, so a suite hook can\'t name it (%s-isolated engine listed first)',
     async (first) => {
-      const plain = createFakeEngine();
-      const gadgets = createFakeEngine({ fixtures: true });
-      const workerGadgets = createFakeEngine({ fixtures: true, isolation: 'worker' });
+      const plain = createFakeEngine({ platform: 'plain' });
+      const gadgets = createFakeEngine({ fixtures: true, platform: 'gadgets' });
+      const workerGadgets = createFakeEngine({ fixtures: true, isolation: 'worker', platform: 'worker-gadgets' });
       const gadgetTargets = [
-        { name: 'gadgets', platform: 'gadgets', engine: gadgets.engine, app: FAKE_APP },
-        { name: 'worker-gadgets', platform: 'worker-gadgets', engine: workerGadgets.engine, app: FAKE_APP },
+        { name: 'gadgets', engine: gadgets.engine, app: FAKE_APP },
+        { name: 'worker-gadgets', engine: workerGadgets.engine, app: FAKE_APP },
       ];
       const file = `import { test } from 'e2e';
 
@@ -741,7 +741,7 @@ test('runs', async () => {});
           appUrl: APP_URL,
           config: {
             targets: [
-              { name: 'plain', platform: 'plain', engine: plain.engine, app: FAKE_APP },
+              { name: 'plain', engine: plain.engine, app: FAKE_APP },
               ...(first === 'attempt' ? gadgetTargets : gadgetTargets.toReversed()),
             ],
           },
@@ -964,7 +964,7 @@ test('asserts after a degraded pixel request', async ({ app, agent }) => {
       const fake = createFakeEngine();
       const { outcome, project } = await runProject(
         { 'tests/artifact.e2e.ts': PASSING_TEST },
-        { appUrl: APP_URL, config: { targets: [{ name: 'fake', platform: 'fake', engine: fake.engine, video: 'on' }] } },
+        { appUrl: APP_URL, config: { targets: [{ name: 'fake', engine: fake.engine, video: 'on' }] } },
       );
       expect(outcome.status).toBe('error');
       expect(fake.stats().attemptsStarted).toBe(0);
@@ -1162,7 +1162,7 @@ test('fails on purpose', async ({ app }) => {
 
   /** A config that sets no recording, so `--video` is the only one asking. */
   const plainConfig = (fake: FakeEngineHandle): Partial<E2EConfig> => ({
-    targets: [{ name: 'fake', platform: 'fake', engine: fake.engine, app: FAKE_APP }],
+    targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }],
   });
 
   it(
@@ -1331,7 +1331,7 @@ test('follows the run', async ({ app }) => {
       const targeted = createFakeEngine({ video: true });
       const byTarget = await runProject(
         { 'tests/video.e2e.ts': PASSING_TEST },
-        { appUrl: APP_URL, config: { targets: [{ name: 'fake', platform: 'fake', engine: targeted.engine, video: 'off' }], video: 'on' } },
+        { appUrl: APP_URL, config: { targets: [{ name: 'fake', engine: targeted.engine, video: 'off' }], video: 'on' } },
       );
       expect(videosOf(byTarget.outcome, 'taps a node')).toEqual([]);
       byTarget.project.cleanup();
@@ -1363,7 +1363,7 @@ test.describe('checkout', () => {
       const targeted = createFakeEngine({ artifacts: true });
       const byTarget = await runProject(
         { 'tests/video.e2e.ts': PASSING_TEST },
-        { appUrl: APP_URL, config: { targets: [{ name: 'fake', platform: 'fake', engine: targeted.engine, video: 'retain-on-failure' }] } },
+        { appUrl: APP_URL, config: { targets: [{ name: 'fake', engine: targeted.engine, video: 'retain-on-failure' }] } },
       );
       expect(byTarget.outcome.report.run.errors.find((error) => error.code === 'UNSUPPORTED_ARTIFACT')?.message).toBe(
         "target \"fake\" (engine fake) cannot record video, and the target sets video: 'retain-on-failure'",

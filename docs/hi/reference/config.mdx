@@ -353,7 +353,6 @@ targets: [
 | ऑप्शन | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
 | [`name`](#name) | `string` | प्लेटफ़ॉर्म |
-| [`platform`](#platform) | `string` | इंजन का प्लेटफ़ॉर्म |
 | [`engine`](#engine) | `EngineHandle` | - |
 | [`app`](#the-app-under-test) | `TargetApp` | - |
 | [`trace`](#trace) | `RecordingMode` | कॉन्फ़िग का `trace` |
@@ -379,17 +378,6 @@ name: 'chromium', // default: the platform
   होते हैं)।
 - सभी टारगेट्स में अलग होना चाहिए। एक ही प्लेटफ़ॉर्म पर दो टारगेट हों तो उन्हें नाम देना
   ज़रूरी है।
-
-#### `platform`
-
-प्लेटफ़ॉर्म लेबल।
-
-```ts
-platform: 'web', // default: inherited from the engine
-```
-
-- बिना इंजन वाले टारगेट के लिए ज़रूरी है।
-- जब टारगेट और उसका इंजन दोनों एक नाम दें, तो दोनों का मेल खाना ज़रूरी है।
 
 #### `engine`
 
@@ -1821,10 +1809,8 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
 export interface Target<Services = Readonly<Record<string, unknown>>> {
   /** Label in reports and for `--target`; defaults to the platform. */
   name?: string;
-  /** Platform label; inherited from the engine when omitted. */
-  platform?: string;
   /** The engine driving the surface. */
-  engine?: EngineHandle;
+  engine: EngineHandle;
   /** The app under test: what it is, where it is served, and the command that starts it. */
   app?: TargetApp<Services>;
   /** Which tests on this target keep a trace page, in place of the config's `trace`. */

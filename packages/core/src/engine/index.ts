@@ -761,9 +761,9 @@ export interface Engine {
    * Platform label this engine drives (`web`, `ios`, `android`, or a label of
    * the engine's own). Tests filter on it through `platforms` and tool packs
    * are scoped by it; the harness attaches no meaning to any value. A target
-   * inherits it; a target that names a platform of its own must agree with it.
+   * inherits it.
    */
-  readonly platform?: string;
+  readonly platform: string;
   /**
    * The most workers this engine can serve at once for one target: one per
    * surface it drives concurrently (a device pool's size; 1 for a single
@@ -1019,7 +1019,7 @@ export interface EngineHandle<
   readonly [engineBrand]: true;
   readonly capabilities: ReadonlySet<EngineCapability>;
   readonly [engineFixtures]?: Fixtures;
-  readonly platform?: Platform;
+  readonly platform: Platform;
   readonly isolation?: Isolation;
 }
 

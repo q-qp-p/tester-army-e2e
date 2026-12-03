@@ -21,7 +21,7 @@ runAgentStepsOnFakeTime();
 /** A real fixture graph with an in-memory engine and no runner process or model provider. */
 function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {}) {
   const config = resolveConfig(
-    { targets: [{ name: 'fake', platform: 'custom', engine }], cache: 'off', ...overrides },
+    { targets: [{ name: 'fake', engine }], cache: 'off', ...overrides },
     { projectRoot: process.cwd(), env: {} },
   );
   const signal = new AbortController().signal;
@@ -44,7 +44,7 @@ function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {}) {
   return { fixtures, steps };
 }
 
-const engine = () => defineEngine({ name: 'fake', version: '1', spiVersion: 1, observe: async () => snapshot([]) });
+const engine = () => defineEngine({ name: 'fake', version: '1', spiVersion: 1, platform: 'custom', observe: async () => snapshot([]) });
 
 /** A screen whose text is far longer than the overflow clip, as a dense page is. */
 const bigScreen = () =>
@@ -52,6 +52,7 @@ const bigScreen = () =>
     name: 'fake',
     version: '1',
     spiVersion: 1,
+    platform: 'custom',
     observe: async () =>
       snapshot(Array.from({ length: 600 }, (_, i) => ({ ref: { id: `n${String(i)}`, revision: '' }, role: 'text', name: `row ${String(i)} ${'x'.repeat(40)}` }))),
   });
@@ -62,6 +63,7 @@ const changingBigScreen = (variant: () => number) =>
     name: 'fake',
     version: '1',
     spiVersion: 1,
+    platform: 'custom',
     observe: async (_context, options) =>
       snapshot(
         Array.from({ length: 600 }, (_, i) => ({

@@ -38,7 +38,7 @@ process.stdout.write(\`config split: \${token.slice(0, 9)}\`);
 process.stdout.write(\`\${token.slice(9)}\\n\`);
 ${AFTER_RUN}
 export default {
-  targets: [{ name: 'headless', platform: 'test', engine: defineEngine({ name: 'noop', version: '1', spiVersion: 1 }) }],
+  targets: [{ name: 'headless', engine: defineEngine({ name: 'noop', version: '1', spiVersion: 1, platform: 'test' }) }],
   workers: 1,
   secrets: { apiToken: token },
   reporters: ['list', {
@@ -301,7 +301,7 @@ describe('e2e run redacts what user code prints outside a test', () => {
 process.stdout.write('${hex('config hex\n')}', 'hex');
 
 export default {
-  targets: [{ name: 'headless', platform: 'test', engine: defineEngine({ name: 'noop', version: '1', spiVersion: 1 }) }],
+  targets: [{ name: 'headless', engine: defineEngine({ name: 'noop', version: '1', spiVersion: 1, platform: 'test' }) }],
   workers: 1,
   secrets: { apiToken: '${TOKEN}' },
 };
@@ -356,7 +356,7 @@ import { z } from 'zod';
 import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
 
 export default {
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({}).engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine: createFakeEngine({}).engine, app: FAKE_APP }],
   agents: { default: { tools: {
     print_line: defineTool({
       inputSchema: z.object({}),

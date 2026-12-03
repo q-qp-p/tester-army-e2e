@@ -56,7 +56,7 @@ describe('e2e report', () => {
   it('uses the configured output directory from e2e.config.ts and allows --output to override it', async () => {
     writeFileSync(
       path.join(root, 'e2e.config.ts'),
-      "export default { targets: [{ name: 'web', platform: 'web' }], output: 'artifacts/run' };\n",
+      `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { targets: [{ name: 'web', engine: defineEngine({ name: 'stub', version: '1.0.0', spiVersion: 1, platform: 'web' }) }], output: 'artifacts/run' };\n`,
       'utf8',
     );
     const configured = path.join(root, 'artifacts', 'run', 'report.html');

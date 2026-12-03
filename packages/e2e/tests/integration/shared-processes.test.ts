@@ -71,7 +71,7 @@ describe('SharedProcesses', { timeout: 30_000 }, () => {
   /** One config load, as a live session loads it: one target per declaration, named t0, t1, and so on. */
   const load = (...declared: Pick<Target, 'app'>[]) =>
     resolveConfig(
-      { targets: declared.map((target, index) => ({ name: `t${index}`, platform: 'kiosk', engine: createFakeEngine().engine, ...target })) } as never,
+      { targets: declared.map((target, index) => ({ name: `t${index}`, engine: createFakeEngine({ platform: 'kiosk' }).engine, ...target })) } as never,
       { projectRoot: dir, env: {} },
     );
 

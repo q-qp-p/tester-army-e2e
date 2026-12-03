@@ -751,16 +751,16 @@ describe('e2e init argument parsing', () => {
   });
 
   it('reads none as no location, and --no-install as declining the install', async () => {
-    await invoke('init', '--engine', 'none', '--gateway', 'none', '--skills', 'none', '--mcp', 'none', '--no-install');
+    await invoke('init', '--gateway', 'none', '--skills', 'none', '--mcp', 'none', '--no-install');
     expect(initMock).toHaveBeenCalledExactlyOnceWith(
       process.cwd(),
-      expect.objectContaining({ engines: [], gateway: 'none', skills: [], mcp: [], install: false }),
+      expect.objectContaining({ gateway: 'none', skills: [], mcp: [], install: false }),
     );
   });
 
   it.each([
-    [['--engine', 'playwright'], 'error: --engine: unknown engine "playwright"; expected web, mobile, electron, desktop, none'],
-    [['--engine', 'web,none'], 'error: --engine: none cannot be combined with other values'],
+    [['--engine', 'playwright'], 'error: --engine: unknown engine "playwright"; expected web, mobile, electron, desktop'],
+    [['--engine', 'none'], 'error: --engine: unknown engine "none"; expected web, mobile, electron, desktop'],
     [['--gateway', 'anthropic'], 'Allowed choices are vercel, openrouter, openai-compatible, chatgpt, copilot, opencode-console, grok, none.'],
     [['--example'], 'error: --example without a name asks which example, and --yes skips the prompts; name one of with-vite'],
     [['--example', 'my-app'], 'unknown example "my-app"; expected with-vite'],
@@ -835,7 +835,10 @@ describe('e2e explore without a config', () => {
   it('goes on to explore once init is ready', async () => {
     terminal(true);
     initMock.mockImplementation(async () => {
-      writeFileSync(path.join(dir, 'e2e.config.ts'), "export default { targets: [{ name: 'local', platform: 'test' }] };\n");
+      writeFileSync(
+        path.join(dir, 'e2e.config.ts'),
+        `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { targets: [{ name: 'local', engine: defineEngine({ name: 'stub', version: '1.0.0', spiVersion: 1, platform: 'test' }) }] };\n`,
+      );
       return { ...initOutcome(0), ready: true };
     });
     await invoke('explore');
@@ -861,7 +864,10 @@ describe('e2e explore without a config', () => {
 
   it('leaves a project with a config alone', async () => {
     terminal(true);
-    writeFileSync(path.join(dir, 'e2e.config.ts'), "export default { targets: [{ name: 'local', platform: 'test' }] };\n");
+    writeFileSync(
+      path.join(dir, 'e2e.config.ts'),
+      `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', spiVersion: 1, platform: 'test' }) }] };\n`,
+    );
     await invoke('explore');
     expect(initMock).not.toHaveBeenCalled();
   });
@@ -1360,7 +1366,7 @@ describe('e2e telemetry', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-cli-telemetry-config-'));
     try {
       const off = path.join(dir, 'e2e.config.mjs');
-      writeFileSync(off, "export default { telemetry: false, targets: [{ name: 'web', platform: 'web' }] };\n");
+      writeFileSync(off, `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { telemetry: false, targets: [{ name: 'web', engine: defineEngine({ name: 'stub', version: '1.0.0', spiVersion: 1, platform: 'web' }) }] };\n`);
       await invoke('doctor', '--config', off, '--json');
       expect(written(stderrSpy)).not.toContain('e2e collects anonymous usage telemetry');
       expect(printedEvents()).toEqual([]);

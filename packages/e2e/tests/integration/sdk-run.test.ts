@@ -56,9 +56,9 @@ test('home', async ({ app, screen }) => {
   });
 
   it('returns failed assertions and completes engine cleanup without exiting the caller', async () => {
-    const fake = createFakeEngine();
+    const fake = createFakeEngine({ platform: 'test' });
     const fixture = project({ 'tests/failure.e2e.ts': `import { test, expect } from 'e2e'; test('fails', async () => { expect(1).toBe(2); });` });
-    const outcome = await run({ cwd: fixture.dir, config: { targets: [{ name: 'fake', platform: 'test', engine: fake.engine, app: FAKE_APP }] } });
+    const outcome = await run({ cwd: fixture.dir, config: { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }] } });
     expect(outcome.exitCode).toBe(1);
     expect(outcome.status).toBe('failed');
     expect(outcome.report.run.summary.failed).toBe(1);
@@ -68,9 +68,9 @@ test('home', async ({ app, screen }) => {
   });
 
   it('runs past screen.pause() right away, and fails the test at the pause with PAUSE_UNAVAILABLE when CI is set', async () => {
-    const fake = createFakeEngine();
+    const fake = createFakeEngine({ platform: 'test' });
     const fixture = project({ 'tests/pause.e2e.ts': `import { test } from 'e2e';\ntest('pauses', async ({ app, screen }) => {\n  await app.open('/');\n  await screen.pause();\n});\n` });
-    const targets = [{ name: 'fake', platform: 'test', engine: fake.engine, app: FAKE_APP }];
+    const targets = [{ name: 'fake', engine: fake.engine, app: FAKE_APP }];
     const ci = process.env['CI'];
 
     try {
@@ -96,12 +96,12 @@ test('home', async ({ app, screen }) => {
   });
 
   it('runs past screen.pause() right away in a session openHost opens', async () => {
-    const fake = createFakeEngine();
+    const fake = createFakeEngine({ platform: 'test' });
     const fixture = project({});
 
     const host = await openHost({
       cwd: fixture.dir,
-      config: { targets: [{ name: 'fake', platform: 'test', engine: fake.engine, app: FAKE_APP }] },
+      config: { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }] },
     });
 
     try {
@@ -156,7 +156,7 @@ test('waits', async ({ app, screen }) => {
     const fixture = project({ 'tests/target.e2e.ts': `import { test } from 'e2e'; test('target', async () => {});` });
     const outcome = await run({
       cwd: fixture.dir,
-      config: { targets: [first, second].map((fake, index) => ({ name: `target-${index}`, platform: 'test', engine: fake.engine, app: FAKE_APP })) },
+      config: { targets: [first, second].map((fake, index) => ({ name: `target-${index}`, engine: fake.engine, app: FAKE_APP })) },
     });
     expect(outcome.exitCode).toBe(0);
     expect(outcome.report.run.summary.passed).toBe(2);
@@ -166,8 +166,8 @@ test('waits', async ({ app, screen }) => {
 
   it('returns configuration failures in the report and releases the run reservation', async () => {
     const fixture = project({ 'tests/empty.e2e.ts': `import { test } from 'e2e'; test('empty', async () => {});` });
-    const fake = createFakeEngine();
-    const config = { targets: [{ name: 'fake', platform: 'test', engine: fake.engine, app: FAKE_APP }] };
+    const fake = createFakeEngine({ platform: 'test' });
+    const config = { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }] };
     const invalid = await run({ cwd: fixture.dir, config: { ...config, timeout: 0 } });
     expect(invalid.status).toBe('error');
     expect(invalid.exitCode).toBe(2);
@@ -176,9 +176,9 @@ test('waits', async ({ app, screen }) => {
   });
 
   it('rejects overlapping calls before they can alter an active run', async () => {
-    const fake = createFakeEngine();
+    const fake = createFakeEngine({ platform: 'test' });
     const fixture = project({ 'tests/one.e2e.ts': `import { test } from 'e2e'; test('one', async () => {});` });
-    const config = { targets: [{ name: 'fake', platform: 'test', engine: fake.engine, app: FAKE_APP }] };
+    const config = { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }] };
     let overlap: Promise<unknown> | undefined;
     const outcome = await run({
       cwd: fixture.dir, config,
@@ -191,9 +191,9 @@ test('waits', async ({ app, screen }) => {
   });
 
   it('refuses a suite while a hosted session is live without changing its credentials', async () => {
-    const fake = createFakeEngine();
+    const fake = createFakeEngine({ platform: 'test' });
     const fixture = project({ 'tests/one.e2e.ts': `import { test } from 'e2e'; test('one', async () => {});` });
-    const targets = [{ name: 'fake', platform: 'test', engine: fake.engine, app: FAKE_APP }];
+    const targets = [{ name: 'fake', engine: fake.engine, app: FAKE_APP }];
     const host = await openHost({ cwd: fixture.dir, config: { targets, credentials: { admin: { username: 'account-A', password: 'password-A' } } } });
     try {
       const session = await host.openSession({ name: 'existing session' });
@@ -211,29 +211,29 @@ test('waits', async ({ app, screen }) => {
   it('refuses host config loading inside a non-hosted suite attempt', async () => {
     const internalModule = new URL('../../dist/run/runner.js', import.meta.url).href;
     const { run: executeSuite } = (await import(internalModule)) as typeof import('../../src/run/runner.ts');
-    const fake = createFakeEngine();
+    const fake = createFakeEngine({ platform: 'test' });
     const fixture = project({
       'tests/one.e2e.ts': `import { test, expect } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 import { openHost } from 'e2e/runner';
 test('refuses host', async () => {
-  const engine = defineEngine({ name: 'other', version: '1', spiVersion: 1 });
+  const engine = defineEngine({ name: 'other', version: '1', spiVersion: 1, platform: 'test' });
   let code;
   try {
-    const host = await openHost({ config: { targets: [{ name: 'other', platform: 'test', engine }] } });
+    const host = await openHost({ config: { targets: [{ name: 'other', engine }] } });
     await host.close();
   } catch (cause) { code = cause.code; }
   expect(code).toBe('RUNNER_BUSY');
 });`,
     });
-    const rawConfig = { targets: [{ name: 'fake', platform: 'test', engine: fake.engine, app: FAKE_APP }] };
+    const rawConfig = { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }] };
     expect((await executeSuite({ cwd: fixture.dir, rawConfig, quiet: true })).exitCode).toBe(0);
   });
 
   it('refuses a host opening while a suite owns the process', async () => {
-    const fake = createFakeEngine();
+    const fake = createFakeEngine({ platform: 'test' });
     const fixture = project({ 'tests/one.e2e.ts': `import { test } from 'e2e'; test('one', async () => {});` });
-    const config = { targets: [{ name: 'fake', platform: 'test', engine: fake.engine, app: FAKE_APP }] };
+    const config = { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }] };
     let refusal: Promise<unknown> | undefined;
     const outcome = await run({
       cwd: fixture.dir, config,
@@ -250,9 +250,9 @@ test('refuses host', async () => {
   it('shares its reservation with another module instance', async () => {
     const copyModule = new URL('../../dist/run/public-run.js?other-realm', import.meta.url).href;
     const { runSuite: otherRun } = (await import(copyModule)) as typeof import('../../src/run/public-run.ts');
-    const fake = createFakeEngine();
+    const fake = createFakeEngine({ platform: 'test' });
     const fixture = project({ 'tests/one.e2e.ts': `import { test } from 'e2e'; test('one', async () => {});` });
-    const config = { targets: [{ name: 'fake', platform: 'test', engine: fake.engine, app: FAKE_APP }] };
+    const config = { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }] };
     let refusal: Promise<unknown> | undefined;
     const outcome = await run({
       cwd: fixture.dir, config,

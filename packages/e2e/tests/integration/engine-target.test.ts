@@ -54,10 +54,11 @@ const node = { ref: { id: 'n1', revision: '' }, role: 'button', name: 'Go', stat
 
 export default {
   tests: 'tests/**/*.e2e.ts',
-  targets: [{ name: 'hosted', platform: 'ios', engine: defineEngine({
+  targets: [{ name: 'hosted', engine: defineEngine({
     name: 'hosted-fake',
     version: '1.0.0',
     spiVersion: 1,
+    platform: 'ios',
     async init(info) { info.log('watch live at https://example.test/sessions/abc'); },
     async observe() { return { location: 'app://fake/Home', root: node, viewport: { width: 1280, height: 720 } }; },
     async locate() { return [node]; },
@@ -86,6 +87,7 @@ function toyEngine(
     name: 'toy-device',
     version: '1.0.0',
     spiVersion: 1,
+    platform: 'ios',
     ...(options.withPrepare === undefined
       ? {}
       : {
@@ -188,7 +190,7 @@ describe('engine targets', () => {
       const outcome = await run({
         cwd: project.dir,
         rawConfig: {
-          targets: [{ name: 'toy-sim', platform: 'ios', engine: toy.engine }],
+          targets: [{ name: 'toy-sim', engine: toy.engine }],
           agents: { default: { executor: tapper, maxModelCalls: 10 } },
           cache: 'off',
         },
@@ -214,7 +216,7 @@ describe('engine targets', () => {
       const outcome = await run({
         cwd: project.dir,
         rawConfig: {
-          targets: [{ name: 'toy-sim', platform: 'ios', engine: toy.engine }],
+          targets: [{ name: 'toy-sim', engine: toy.engine }],
           agents: { default: { executor: tapper } },
           cache: 'off',
         },
@@ -235,7 +237,7 @@ describe('engine targets', () => {
       const outcome = await run({
         cwd: project.dir,
         rawConfig: {
-          targets: [{ name: 'toy-sim', platform: 'ios', engine: toy.engine }],
+          targets: [{ name: 'toy-sim', engine: toy.engine }],
           cache: 'off',
         },
         env: { ...process.env, APP_URL: '', CI: '' },
@@ -265,7 +267,7 @@ describe('engine targets', () => {
       const outcome = await run({
         cwd: project.dir,
         rawConfig: {
-          targets: [{ name: 'toy-sim', platform: 'ios', engine: toy.engine }],
+          targets: [{ name: 'toy-sim', engine: toy.engine }],
           cache: 'off',
         },
         env,
@@ -353,7 +355,7 @@ describe('engine targets', () => {
       const outcome = await run({
         cwd: project.dir,
         rawConfig: {
-          targets: [{ name: 'toy-sim', platform: 'ios', engine: toy.engine }],
+          targets: [{ name: 'toy-sim', engine: toy.engine }],
           cache: 'off',
         },
         env: { ...process.env, APP_URL: '', CI: '' },
@@ -385,7 +387,7 @@ describe('engine targets', () => {
       const outcome = await run({
         cwd: project.dir,
         rawConfig: {
-          targets: [{ name: 'toy-sim', platform: 'ios', engine: toy.engine }],
+          targets: [{ name: 'toy-sim', engine: toy.engine }],
           cache: 'off',
           cleanupTimeout: 300,
         },

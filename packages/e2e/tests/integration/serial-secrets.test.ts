@@ -22,6 +22,7 @@ describe('serial session secrecy', () => {
     const observations: { step: string; secretVisible: boolean; pixels: boolean; withheld: string | undefined }[] = [];
     let pixelCaptures = 0;
     const engine = defineEngine({
+      platform: 'custom',
       name: 'fake', version: '1', spiVersion: 1,
       startAttempt: async () => { echo = ''; launches += 1; },
       observe: async (_operation, options) => {
@@ -38,7 +39,7 @@ describe('serial session secrecy', () => {
     const project = createProject({ 'tests/serial.e2e.ts': suite });
     try {
       const outcome = await runExisting(project, { appUrl: 'http://127.0.0.1:4599', config: {
-        targets: [{ name: 'fake', platform: 'custom', engine }], cache: 'off',
+        targets: [{ name: 'fake', engine }], cache: 'off',
         credentials: { audit: { username: 'audit', password: source === 'static' ? SENTINEL : () => SENTINEL } },
         agents: {
           default: { executor: { name: 'probe', async runStep(context) {

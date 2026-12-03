@@ -80,13 +80,12 @@ function owners(): WeakSet<object> {
 }
 
 /** No host may drive an engine instance another host owns. */
-function refuseOwnedEngine(engine: object | undefined): void {
-  if (engine !== undefined && owners().has(engine)) throw new InfrastructureError('WORKER_PROTOCOL', 'the engine instance already belongs to an e2e host');
+function refuseOwnedEngine(engine: object): void {
+  if (owners().has(engine)) throw new InfrastructureError('WORKER_PROTOCOL', 'the engine instance already belongs to an e2e host');
 }
 
 /** A hosted worker owns its engine from before prepare until its teardown settles cleanly. */
-function claimEngine(engine: object | undefined): () => void {
-  if (engine === undefined) return () => undefined;
+function claimEngine(engine: object): () => void {
   owners().add(engine);
   return () => owners().delete(engine);
 }

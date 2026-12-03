@@ -232,7 +232,6 @@ targets: [
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
 | [`name`](#name) | `string` | プラットフォーム |
-| [`platform`](#platform) | `string` | エンジンのプラットフォーム |
 | [`engine`](#engine) | `EngineHandle` | - |
 | [`app`](#the-app-under-test) | `TargetApp` | - |
 | [`trace`](#trace) | `RecordingMode` | 設定の `trace` |
@@ -253,17 +252,6 @@ name: 'chromium', // default: the platform
 
 - ASCII の英字、数字、`_`、`-`、`.` を使えます。ただしドットだけにはできません（`.` と `..` はパスのセグメントです）。
 - ターゲット間で一意にします。同じプラットフォームに 2 つのターゲットがある場合は、名前が必要です。
-
-#### `platform`
-
-プラットフォームのラベルです。
-
-```ts
-platform: 'web', // default: inherited from the engine
-```
-
-- エンジンのないターゲットでは必須です。
-- ターゲットとエンジンの両方が指定する場合、一致している必要があります。
 
 #### `engine`
 
@@ -1341,10 +1329,8 @@ export interface E2EConfig {
 export interface Target {
   /** Label in reports and for `--target`; defaults to the platform. */
   name?: string;
-  /** Platform label; inherited from the engine when omitted. */
-  platform?: string;
   /** The engine driving the surface. */
-  engine?: EngineHandle;
+  engine: EngineHandle;
   /** The app under test: what it is, where it is served, and the command that starts it. */
   app?: TargetApp;
   /** Which tests on this target keep a trace page, in place of the config's `trace`. */

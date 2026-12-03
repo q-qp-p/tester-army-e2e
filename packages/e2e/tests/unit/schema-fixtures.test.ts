@@ -46,6 +46,18 @@ describe.each(schemas)('%s schema', (name) => {
     }
   });
 
+  if (name === 'doctor-v1') {
+    it('rejects the invalid fixture for an unknown status and a target without its engine', () => {
+      expect(validate(readJson('fixtures', 'doctor-v1.invalid.json'))).toBe(false);
+      expect(validate.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ instancePath: '/checks/0/status', keyword: 'enum' }),
+          expect.objectContaining({ instancePath: '/checks/1/targets/0', keyword: 'required', params: { missingProperty: 'engine' } }),
+        ]),
+      );
+    });
+  }
+
   if (name === 'engine-manifest-v1') {
     it('accepts a web manifest declaring payload uploads', () => {
       expect(validate({
@@ -57,17 +69,18 @@ describe.each(schemas)('%s schema', (name) => {
 
     it('rejects the duplicate payload action specifically', () => {
       expect(validate({
-        name: 'web', version: '0.1.0', spiVersion: 1,
+        name: 'web', version: '0.1.0', spiVersion: 1, platform: 'web',
         methods: ['engine/observe', 'engine/perform'],
         actions: ['setInputFiles', 'setInputFilePayloads', 'setInputFilePayloads'],
       })).toBe(false);
       expect(validate.errors).toEqual([expect.objectContaining({ instancePath: '/actions', keyword: 'uniqueItems' })]);
     });
 
-    it('rejects the invalid fixture for viewportIntersection without engine/observe, a non-boolean fileApps or fullPageScreenshots, and an unknown action kind', () => {
+    it('rejects the invalid fixture for a missing platform, viewportIntersection without engine/observe, a non-boolean fileApps or fullPageScreenshots, and an unknown action kind', () => {
       expect(validate(readJson('fixtures', 'engine-manifest-v1.invalid.json'))).toBe(false);
       expect(validate.errors).toEqual(
         expect.arrayContaining([
+          expect.objectContaining({ instancePath: '', keyword: 'required', params: { missingProperty: 'platform' } }),
           expect.objectContaining({ instancePath: '/methods', keyword: 'contains' }),
           expect.objectContaining({ instancePath: '/fileApps', keyword: 'type' }),
           expect.objectContaining({ instancePath: '/fullPageScreenshots', keyword: 'type' }),

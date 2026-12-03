@@ -20,7 +20,7 @@ function project() {
   const fixture = createProject({
     'e2e.config.ts': `import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
 export default {
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
   workers: 1, cache: 'off',
   reporters: ['markdown', { name: 'finished', onRunFinished(run) {
     console.log('finished report:', run.report.run.summary.selected);
@@ -272,11 +272,11 @@ it('can merge a report when the engine never produced a screenshot file', () => 
   writeFileSync(path.join(fixture.dir, 'e2e.config.ts'), `
 import { defineEngine, ENGINE_SPI_VERSION } from 'e2e/engine';
 const engine = defineEngine({
-  name: 'fake', version: '1.0.0', spiVersion: ENGINE_SPI_VERSION,
+  name: 'fake', version: '1.0.0', spiVersion: ENGINE_SPI_VERSION, platform: 'fake',
   async observe() { throw new Error('no observation required'); },
   artifacts: { async screenshot() { return 'missing.png'; } },
 });
-export default { targets: [{ name: 'fake', platform: 'fake', engine }], workers: 1, cache: 'off' };
+export default { targets: [{ name: 'fake', engine }], workers: 1, cache: 'off' };
 `);
   writeFileSync(path.join(fixture.dir, 'tests/shop.e2e.ts'), `
 import { test } from 'e2e';

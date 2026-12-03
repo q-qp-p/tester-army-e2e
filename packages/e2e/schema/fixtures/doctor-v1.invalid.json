@@ -2,5 +2,8 @@
   "schemaVersion": "doctor-1",
   "version": "0.22.1",
   "ok": true,
-  "checks": [{ "id": "browser", "status": "missing", "target": "web" }]
+  "checks": [
+    { "id": "browser", "status": "missing", "target": "web" },
+    { "id": "config", "status": "pass", "targets": [{ "name": "api", "platform": "api" }] }
+  ]
 }

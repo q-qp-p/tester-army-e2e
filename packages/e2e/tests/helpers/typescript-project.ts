@@ -21,6 +21,9 @@ test('fails at a known line', () => {
 });
 `;
 
+/** Config source that declares `engine`, a stub engine on the `test` platform that the fixture's `local` target runs on. */
+export const LOCAL_ENGINE = "import { defineEngine } from 'e2e/engine';\n\nconst engine = defineEngine({ name: 'local', version: '1.0.0', spiVersion: 1, platform: 'test' });\n";
+
 export const FILES: Readonly<Record<string, string>> = {
   'tsconfig.json': `{
   // tsc reads JSONC, and so does the loader.
@@ -35,8 +38,8 @@ export const FILES: Readonly<Record<string, string>> = {
 `,
   'e2e.config.ts': `import type { E2EConfig } from 'e2e';
 import { targetName } from './lib/config-helper';
-
-export default { targets: [{ name: targetName, platform: 'test' }] } satisfies E2EConfig;
+${LOCAL_ENGINE}
+export default { targets: [{ name: targetName, engine }] } satisfies E2EConfig;
 `,
   'lib/config-helper.ts': "export const targetName: string = 'local';\n",
   'lib/alias.ts': "export const alias = 'paths';\n",

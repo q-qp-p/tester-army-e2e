@@ -9,7 +9,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { isAlias, isMap, isNode, isScalar, isSeq, parseAllDocuments, parseDocument, visit, type Document, type Scalar, type YAMLMap, type YAMLSeq } from 'yaml';
-import { resolvePlatform, targetName } from '@e2e-dev/core/lib/config/targets';
+import { TARGET_KEYS } from '@e2e-dev/core/lib/config/app';
+import { isRecord } from '@e2e-dev/core/lib/config/command';
+import { targetName } from '@e2e-dev/core/lib/config/targets';
+import { isEngineHandle } from '@e2e-dev/core/lib/engine/index';
 import { isLoopbackHost } from '@e2e-dev/core/lib/internal/urls';
 import { runScriptCommand, type PackageManager } from '../../internal/package-manager.ts';
 import type { E2EConfig } from '../../run-types.ts';
@@ -279,14 +282,12 @@ export function ciJobs(targets: readonly CiTarget[], builds: { ios: IosBuild; an
  * would refuse it too.
  */
 export function configTargets(config: E2EConfig): CiTarget[] {
-  return (Array.isArray(config.targets) ? config.targets : []).flatMap((target, index) => {
-    try {
-      const platform = resolvePlatform(target, `targets[${index}]`);
-      const name = targetName(target, platform);
-      return typeof name === 'string' ? [{ name, platform }] : [];
-    } catch {
-      return [];
-    }
+  return (Array.isArray(config.targets) ? config.targets : []).flatMap((target: unknown) => {
+    if (!isRecord(target) || Object.keys(target).some((key) => !TARGET_KEYS.has(key))) return [];
+    const { engine } = target;
+    if (!isEngineHandle(engine)) return [];
+    const name = targetName(target, engine.platform);
+    return typeof name === 'string' ? [{ name, platform: engine.platform }] : [];
   });
 }
 

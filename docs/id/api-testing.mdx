@@ -72,18 +72,6 @@ yang akan dikirim browser ke URL tersebut. Cookie dari situs lain, seperti
 penyedia sign-in, tidak disertakan di header. Jika URL tidak diberikan,
 fungsi ini mengembalikan semua cookie browser.
 
-## Tanpa browser
-
-Pada target web, tes API tetap membuka konteks browser. Jika Anda hanya ingin
-menjalankan tes API tanpa beban browser, hilangkan engine dari target dan
-berikan URL absolut dari variabel lingkungan:
-
-```ts
-const response = await request.get(`${process.env.API_URL}/api/users`);
-```
-
-`e2e init` dapat membuatkan target tanpa engine.
-
 ## Selanjutnya
 
 <CardGroup cols={2}>

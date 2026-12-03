@@ -97,7 +97,10 @@ try {
       },
     }),
   );
-  writeFileSync(join(project, 'e2e.config.ts'), "import type { E2EConfig } from 'e2e';\n\nexport default { targets: [{ name: 'local', platform: 'test' }] } satisfies E2EConfig;\n");
+  writeFileSync(
+    join(project, 'e2e.config.ts'),
+    "import type { E2EConfig } from 'e2e';\nimport { defineEngine } from 'e2e/engine';\n\nconst engine = defineEngine({ name: 'local', version: '1.0.0', spiVersion: 1, platform: 'test' });\n\nexport default { targets: [{ name: 'local', engine }] } satisfies E2EConfig;\n",
+  );
   writeFileSync(
     join(project, 'tests', 'smoke.e2e.ts'),
     "import { expect, test } from 'e2e';\n\nenum Answer { Yes = 'yes' }\n\ntest('TypeScript runs', () => {\n  expect(Answer.Yes).toBe('yes');\n});\n",

@@ -14,6 +14,7 @@ import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
 import type { ActionTrace, CacheStore } from '@e2e-dev/core/lib/types';
 import type { E2EConfig } from '../../src/run-types.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const ROOT = path.resolve('/tmp/e2e-cache-config-tests');
 const BASE_ENV = {} as NodeJS.ProcessEnv;
@@ -23,7 +24,7 @@ function resolve(
   env: NodeJS.ProcessEnv = BASE_ENV,
   cli: Parameters<typeof resolveConfig>[1]['cli'] = {},
 ) {
-  return resolveConfig({ targets: [{ name: 'web', platform: 'web' }], ...raw }, { projectRoot: ROOT, env, cli });
+  return resolveConfig({ targets: [{ name: 'web', engine: stubEngine('web') }], ...raw }, { projectRoot: ROOT, env, cli });
 }
 
 const APP = {};

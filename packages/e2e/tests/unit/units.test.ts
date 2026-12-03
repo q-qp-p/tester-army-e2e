@@ -21,6 +21,7 @@ import {
 } from '../../src/run/units.ts';
 import { decodeResult } from '../../src/run/worker/protocol.ts';
 import { encodeResult, type ResultRecord } from '@e2e-dev/core/lib/run/records';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const EMPTY_APP: ResolvedTarget['app'] = {
   base: undefined,
@@ -52,7 +53,7 @@ const target: ResolvedTarget = {
   name: 'web',
   index: 0,
   platform: 'web',
-  engine: undefined,
+  engine: protocolEngine(stubEngine('web')),
   app: EMPTY_APP,
   declaredApp: EMPTY_DECLARED,
   trace: { mode: 'off', source: 'default' },
@@ -394,7 +395,7 @@ describe('buildWorkPlans with parallel scopes', () => {
     ];
     const cut = [['plain'], ['one'], ['two'], ['hooked 1', 'hooked 2']];
     expect(unitsOf(tests, { workers: 1 })).toEqual(cut);
-    const single: ResolvedTarget = { ...target, engine: protocolEngine(defineEngine({ name: 'pool', version: '1.0.0', spiVersion: 1, workers: 1 })) };
+    const single: ResolvedTarget = { ...target, engine: protocolEngine(defineEngine({ name: 'pool', version: '1.0.0', spiVersion: 1, platform: 'web', workers: 1 })) };
     expect(unitsOf(tests, { target: single })).toEqual(cut);
   });
 });

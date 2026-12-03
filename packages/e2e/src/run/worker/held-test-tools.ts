@@ -193,7 +193,7 @@ export class HeldTestTools {
         opening: {
           target: redact(target.name),
           platform: redact(target.platform),
-          engine: engine === undefined ? undefined : {
+          engine: {
             name: redact(engine.name),
             version: redact(engine.version),
           },
@@ -503,7 +503,7 @@ export class HeldTestTools {
         }
       },
       runCode: {
-        engineFixtures: Object.keys(this.options.target.engine?.fixtures ?? {}),
+        engineFixtures: Object.keys(this.options.target.engine.fixtures ?? {}),
         attempt: (requestSignal) => {
           // Each call runs in its own phase of the attachment's one budget, cancelled with that call.
           statementBudget.enter(requestSignal ?? signal, Number.POSITIVE_INFINITY);

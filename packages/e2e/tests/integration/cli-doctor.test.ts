@@ -77,7 +77,7 @@ export default {
   secrets: { 'stripe-key': 'sk_live_generic_4242' },
   targets: [
     { name: 'checked', engine: checked, app: FAKE_APP },
-    { name: 'plain', platform: 'fake', engine: createFakeEngine({}).engine, app: FAKE_APP },
+    { name: 'plain', engine: createFakeEngine({}).engine, app: FAKE_APP },
   ],
   ${agents}
 } satisfies E2EConfig;
@@ -165,7 +165,6 @@ export default defineConfig({
   targets: [
     {
       name: 'plain',
-      platform: 'fake',
       engine: createFakeEngine({}).engine,
       app: {
         url: 'http://127.0.0.1:4000',

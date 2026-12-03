@@ -107,7 +107,7 @@ export interface EngineManifest {
   readonly name: string;
   readonly version: string;
   readonly spiVersion: EngineSpiVersion;
-  readonly platform?: string;
+  readonly platform: string;
   readonly workers?: number;
   /** The engine methods the server answers; a method left out is a capability the engine lacks. */
   readonly methods: readonly EngineMethod[];

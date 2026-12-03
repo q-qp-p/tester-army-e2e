@@ -5,7 +5,6 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ResolvedTarget } from '../config/resolve.ts';
-import { ENGINE_SPI_VERSION } from '../engine/contract.ts';
 import type { EngineSpiVersion, EngineState } from '../engine/surface.ts';
 import { writeFileAtomic } from '../internal/atomic-write.ts';
 import { ConfigurationError, E2EError } from '../internal/errors.ts';
@@ -36,9 +35,9 @@ export interface SessionIdentity {
 export function targetIdentity(target: ResolvedTarget): SessionIdentity {
   return {
     targetId: target.name,
-    engineName: target.engine?.name ?? 'none',
-    engineVersion: target.engine?.version ?? 'unversioned',
-    spiVersion: target.engine?.spiVersion ?? ENGINE_SPI_VERSION,
+    engineName: target.engine.name,
+    engineVersion: target.engine.version,
+    spiVersion: target.engine.spiVersion,
     platform: target.platform,
     appIdentity: canonicalDigest(obj({ identity: target.app.identity, environment: target.app.environment })),
   };

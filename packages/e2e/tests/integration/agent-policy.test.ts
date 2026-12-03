@@ -459,7 +459,7 @@ test('reveals the output', async ({ app, agent, screen }) => {
     const options = {
       appUrl: FAKE_APP_URL,
       config: {
-        targets: [{ name: 'fake', platform: 'fake', engine: fake.engine, app: FAKE_APP }],
+        targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }],
         agents: { default: { executor } },
         secrets: { probe, multiline },
         cache: 'read-write' as const,
@@ -520,7 +520,7 @@ test('fills a token the engine rejects', async ({ agent }) => {
       {
         appUrl: FAKE_APP_URL,
         config: {
-          targets: [{ name: 'fake', platform: 'fake', engine: fake.engine }],
+          targets: [{ name: 'fake', engine: fake.engine }],
           agents: { default: { executor } },
           secrets: { token: () => 'tok-7Qz-rejected' },
           cache: 'off',
@@ -564,7 +564,7 @@ describe('tool output sent to the model', () => {
     const { outcome, project } = await runProject({
       'tests/redact.e2e.ts': `import { test } from 'e2e'; test('tool redaction', async ({ agent }) => { await agent.act('try the tools'); });`,
     }, { config: {
-      targets: [{ name: 'fake', platform: 'fake', engine: fake.engine }],
+      targets: [{ name: 'fake', engine: fake.engine }],
       secrets: { key: token }, cache: 'off',
       agents: { default: { model, tools: {
         lookup: defineTool({ description: 'lookup', inputSchema: z.object({}), execute: async () => `row ${token}` }, { mutates: false }),

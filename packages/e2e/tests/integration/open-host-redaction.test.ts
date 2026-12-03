@@ -208,7 +208,7 @@ describe('openHost: redaction', { timeout: 60_000 }, () => {
       const reference = secrets.get('onlyB');
       export default {
         secrets: { onlyB: 'file-registry-value-B' },
-        targets: [{ name: 'kiosk', platform: 'kiosk', engine: { ...shared.two, secrets: [reference] }, app: ${JSON.stringify(FAKE_APP)} }]
+        targets: [{ name: 'kiosk', engine: { ...shared.two, secrets: [reference] }, app: ${JSON.stringify(FAKE_APP)} }]
       };`);
     const opening = host(second.engine, { config: filename });
     try {

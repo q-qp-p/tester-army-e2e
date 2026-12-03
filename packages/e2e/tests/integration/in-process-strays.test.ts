@@ -19,10 +19,10 @@ const hostScript = (engineMembers: string) => `import { defineEngine } from 'e2e
 const { run } = await import(new URL('../../../dist/run/runner.js', import.meta.url).href);
 const listeners = () => [process.listenerCount('unhandledRejection'), process.listenerCount('uncaughtException')];
 const before = listeners();
-const engine = defineEngine({ name: 'noop', version: '1', spiVersion: 1, ${engineMembers} });
+const engine = defineEngine({ name: 'noop', version: '1', spiVersion: 1, platform: 'test', ${engineMembers} });
 const outcome = await run({
   cwd: process.cwd(),
-  rawConfig: { targets: [{ name: 'headless', platform: 'test', engine }] },
+  rawConfig: { targets: [{ name: 'headless', engine }] },
   env: { ...process.env, CI: '' },
   quiet: true,
 });

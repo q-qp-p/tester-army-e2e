@@ -12,6 +12,7 @@ import { createEngineSession } from '@e2e-dev/core/lib/engine/session';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
 import { secrets } from '@e2e-dev/core/lib/secrets';
 import { snapshot } from '../helpers/snapshot.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 import type { OperationContext, SemanticNode } from '@e2e-dev/core/lib/engine/surface';
 
 const OP: OperationContext = {
@@ -33,6 +34,7 @@ function observingEngine(extra: Partial<Engine> = {}): Engine {
     name: 'toy',
     version: '1.0.0',
     spiVersion: 1,
+    platform: 'toy',
     observe: async () => snapshot([node('n1', 'Save'), node('n2', 'Cancel')]),
     ...extra,
   };
@@ -48,7 +50,7 @@ describe('defineEngine', () => {
   });
 
   it('rejects perform, locate, and performAt without observe: their refs are observation refs', () => {
-    const bare = { name: 'toy', version: '1', spiVersion: 1 as const };
+    const bare = { name: 'toy', version: '1', spiVersion: 1 as const, platform: 'toy' };
     expect(() => defineEngine({ ...bare, actions: LOCATOR_ACTION_KINDS, perform: async () => undefined })).toThrow(/perform without observe/);
     expect(() => defineEngine({ ...bare, locate: async () => [] })).toThrow(/locate without observe/);
     expect(() => defineEngine({ ...bare, pointerActions: ['tap'], performAt: async () => undefined })).toThrow(/performAt without observe/);
@@ -142,7 +144,7 @@ describe('defineEngine', () => {
     const handle = defineEngine(observingEngine({ keyboard }));
     expect([...handle.capabilities].toSorted()).toEqual(['keyboard', 'observation']);
     expect(handle.keyboard?.dismiss).toBeUndefined();
-    const bare = { name: 'toy', version: '1', spiVersion: 1 as const };
+    const bare = { name: 'toy', version: '1', spiVersion: 1 as const, platform: 'toy' };
     expect(() => defineEngine({ ...bare, keyboard })).toThrow(/keyboard without observe/);
     expect(() => defineEngine(observingEngine({ keyboard: { type: keyboard.type } as never }))).toThrow(/keyboard\.press/);
     expect(() => defineEngine(observingEngine({ keyboard: { ...keyboard, hide: keyboard.press } as never }))).toThrow(
@@ -271,6 +273,7 @@ describe('defineEngine', () => {
       readonly name = 'class-toy';
       readonly version = '2.0.0';
       readonly spiVersion = 1 as const;
+      readonly platform = 'toy';
       /** Own state: a class body may carry fields a literal may not. */
       observed = 0;
       readonly actions = ['tap'] as const;
@@ -561,7 +564,7 @@ describe('createEngineSession', () => {
 
   it('reports missing observation as an unsupported capability', async () => {
     const session = createEngineSession({
-      engine: undefined,
+      engine: defineEngine({ name: 'bare', version: '1.0.0', spiVersion: 1, platform: 'bare' }),
       targetName: 'bare',
     });
     await expect(session.observe(OP)).rejects.toThrow(/no engine capability for observation/);
@@ -601,6 +604,7 @@ describe('createEngineSession pixels-only observation', () => {
         name: 'vision',
         version: '1.0.0',
         spiVersion: 1,
+        platform: 'fake',
         observe: async () => snapshot([], { pixels, maskedRegionCount: 0 }),
       }),
       targetName: 'desktop',
@@ -647,16 +651,19 @@ describe('createEngineSession pixels-only observation', () => {
 describe('engine targets in config', () => {
   const ROOT = '/tmp/e2e-engine-config';
 
-  it('rejects an empty platform declaration', () => {
+  it('rejects an engine without a platform, or with an empty one, naming the engine', () => {
     expect(() => defineEngine({ name: 'x', version: '1', spiVersion: 1, platform: ' ' })).toThrow(
-      'platform must be a non-empty string when declared',
+      'engine "x": platform must be a non-empty string',
+    );
+    expect(() => defineEngine({ name: 'x', version: '1', spiVersion: 1 } as never)).toThrow(
+      expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('engine "x": platform must be a non-empty string') }),
     );
   });
 
   it('resolves an engine target on any platform without an app url', () => {
-    const engine = defineEngine(observingEngine());
+    const engine = defineEngine(observingEngine({ platform: 'ios' }));
     const config = resolveConfig(
-      { targets: [{ name: 'ios-simulator', platform: 'ios', engine }] },
+      { targets: [{ name: 'ios-simulator', engine }] },
       { projectRoot: ROOT, env: {} as NodeJS.ProcessEnv },
     );
     const target = config.targets[0];
@@ -668,15 +675,15 @@ describe('engine targets in config', () => {
   it('rejects a non-handle engine value', () => {
     expect(() =>
       resolveConfig(
-        { targets: [{ name: 'ios', platform: 'ios', engine: { name: 'raw' } as never }] },
+        { targets: [{ name: 'ios', engine: { name: 'raw' } as never }] },
         { projectRoot: ROOT, env: {} as NodeJS.ProcessEnv },
       ),
     ).toThrow(/defineEngine/);
   });
 
-  it('accepts a video mode on a target without an engine; the runner grades it later', () => {
+  it('accepts a video mode on a target whose engine records none; the runner grades it later', () => {
     const config = resolveConfig(
-      { targets: [{ name: 'ios', platform: 'ios', video: 'on' }] },
+      { targets: [{ name: 'ios', engine: stubEngine('ios'), video: 'on' }] },
       { projectRoot: ROOT, env: {} as NodeJS.ProcessEnv },
     );
     expect(config.targets[0]!.video).toEqual({ mode: 'on', source: 'target' });
@@ -686,7 +693,7 @@ describe('engine targets in config', () => {
     const executor = { name: 'custom-brain', runStep: async () => ({ status: 'passed' as const, summary: 'ok' }) };
     const config = resolveConfig(
       {
-        targets: [{ name: 'ios', platform: 'ios' }],
+        targets: [{ name: 'ios', engine: stubEngine('ios') }],
         agents: { default: { executor, maxModelCalls: 40, context: 'device hints' } },
       },
       { projectRoot: ROOT, env: {} as NodeJS.ProcessEnv },

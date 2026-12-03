@@ -53,7 +53,7 @@ describe('secret fill stale retry', () => {
       const project = createProject({ 'tests/input.e2e.ts': SUITE });
       const options = {
         config: {
-          targets: [{ name: 'fake', platform: 'fake', engine: fake.engine }],
+          targets: [{ name: 'fake', engine: fake.engine }],
           agents: { default: { executor } },
           credentials: { member: { username: 'example', password: 'private-fixture-value' } },
           cache: 'read-write' as const,

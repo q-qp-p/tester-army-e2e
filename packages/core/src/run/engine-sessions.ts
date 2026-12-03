@@ -123,7 +123,7 @@ export class EngineSessions {
    */
   initEngineOnce(): Promise<void> {
     const engine = this.target.engine;
-    const init = engine?.init?.bind(engine);
+    const init = engine.init?.bind(engine);
     if (init === undefined) return Promise.resolve();
     // Memoized for the worker's lifetime, failure included: an engine that
     // could not boot fails every attempt on this worker with the same cause
@@ -131,7 +131,7 @@ export class EngineSessions {
     // attempt, so it aborts on worker interrupt, not on one test's deadline.
     this.engineReady ??= this.debug.time('engine.init', () =>
       this.lifecycle(
-        `initializing engine ${engine?.name ?? 'none'}`,
+        `initializing engine ${engine.name}`,
         this.config.launchTimeout,
         'LAUNCH_TIMEOUT',
         this.interruptSignal,
@@ -182,7 +182,7 @@ export class EngineSessions {
    * connection, so the engine has nothing of it to release.
    */
   async dispose(options: Pick<EngineDisposeContext, 'reuseSignal'> = {}): Promise<void> {
-    const disposeEngine = this.target.engine?.dispose?.bind(this.target.engine);
+    const disposeEngine = this.target.engine.dispose?.bind(this.target.engine);
     if (disposeEngine === undefined) return;
     try {
       await this.lifecycle(
@@ -218,7 +218,7 @@ export class EngineSessions {
     // before any per-attempt isolation opens, so a misconfigured session never
     // orphans a started attempt.
     const sessionName = plan.session;
-    if (sessionName !== undefined && engine?.state === undefined) {
+    if (sessionName !== undefined && engine.state === undefined) {
       throw new ConfigurationError(
         'UNSUPPORTED_CAPABILITY',
         `target "${this.target.name}" has no engine state capability for session restore`,
@@ -231,10 +231,10 @@ export class EngineSessions {
     const launchOp = (launchSignal: AbortSignal) =>
       this.op(attemptId, this.config.launchTimeout, launchSignal);
     try {
-      const startAttempt = engine?.startAttempt?.bind(engine);
+      const startAttempt = engine.startAttempt?.bind(engine);
       if (startAttempt !== undefined) {
         await this.debug.time('session.launch', () =>
-          launch(`starting an attempt on engine ${engine?.name ?? 'none'}`, (launchSignal) =>
+          launch(`starting an attempt on engine ${engine.name}`, (launchSignal) =>
             startAttempt({
               attemptId,
               artifactsDir,
@@ -287,11 +287,11 @@ export class EngineSessions {
    */
   private async resolveEngineSecret(session: TargetSession, secret: Secret, options?: ResolveSecretOptions): Promise<string> {
     const engine = this.target.engine;
-    if (!isSecret(secret) || !(engine?.secrets ?? []).some((declared) => declared.name === secret.name)) {
+    if (!isSecret(secret) || !(engine.secrets ?? []).some((declared) => declared.name === secret.name)) {
       const name = isSecret(secret) ? `"${secret.name}"` : 'a value that is not a secrets.get() handle';
       throw new ConfigurationError(
         'SECRET_UNAVAILABLE',
-        `engine ${engine?.name ?? 'none'} asked for secret ${name}, which it did not declare in its secrets`,
+        `engine ${engine.name} asked for secret ${name}, which it did not declare in its secrets`,
       );
     }
     const ledger = sessionLedger(session, this.config.allSecrets);

@@ -113,7 +113,7 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 | `[directory]` | कहाँ स्कैफ़ोल्ड करना है; न होने पर बन जाती है। डिफ़ॉल्ट: वर्किंग डायरेक्टरी। |
 | `-y`, `--yes` | प्रॉम्प्ट्स छोड़ देता है। फ़्लैग में न दिया गया हर जवाब डिफ़ॉल्ट लेता है: Web इंजन, Vercel AI Gateway, दोनों जगहों पर स्किल और MCP कॉन्फ़िग, कोई CI पाइपलाइन नहीं, कोई इंस्टॉल नहीं। |
 | `--example [name]` | किसी उदाहरण ऐप से शुरू करता है: `with-vite`, `with-next`, `with-astro`, `with-angular`, `with-expo`, `with-swiftui`, `with-compose`, `with-kotlin-multiplatform`, `with-flutter`, या `with-maui`। `with-` प्रीफ़िक्स ऑप्शनल है। नाम न देने पर चुनने के लिए लिस्ट दिखाता है। [उदाहरण से शुरू करना](#starting-from-an-example) देखें। |
-| `--engine <ids>` | नए कॉन्फ़िग के लिए इंजन: `web`, `mobile`, या `none`। कॉमा से अलग या बार-बार; `web,mobile` दोनों के लिए टारगेट लिखता है। डिफ़ॉल्ट: पूछा जाता है। |
+| `--engine <ids>` | नए कॉन्फ़िग के लिए इंजन: `web`, `mobile`, `electron`, या `desktop`। कॉमा से अलग या बार-बार; `web,mobile` दोनों के लिए टारगेट लिखता है। डिफ़ॉल्ट: पूछा जाता है। |
 | `--gateway <id>` | नए कॉन्फ़िग में एजेंट स्टेप्स के लिए मॉडल गेटवे: `vercel`, `openrouter`, `openai-compatible`, `chatgpt`, `copilot`, `opencode-console`, `grok`, या `none`। डिफ़ॉल्ट: पूछा जाता है। |
 | `--endpoint <url>` | `--gateway openai-compatible` का बेस URL, और इसे अपने आप चुन लेता है। HTTPS, या लूपबैक होस्ट पर HTTP। डिफ़ॉल्ट: पूछा जाता है; `--yes` के साथ `http://127.0.0.1:11434/v1`। |
 | `--skills <dirs>` | एजेंट स्किल कहाँ इंस्टॉल हो: `.agents/skills`, `.claude/skills`, या `none`। `.agents/skills` `AGENTS.md` में और `.claude/skills` `CLAUDE.md` में स्किल लाइन भी जोड़ता है; `none` दोनों फ़ाइलों को छोड़ देता है। कॉमा से अलग या बार-बार। डिफ़ॉल्ट: पूछा जाता है। |

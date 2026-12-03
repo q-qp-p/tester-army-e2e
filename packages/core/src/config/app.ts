@@ -101,13 +101,20 @@ const TARGET_APP_KEYS: readonly string[] = Object.keys({
 } satisfies Record<keyof TargetApp, true>);
 
 /** Keys a target itself takes; anything else is refused, naming where it belongs. */
-export const TARGET_KEYS: ReadonlySet<string> = new Set(['name', 'platform', 'engine', 'app', 'trace', 'video', 'fullyParallel']);
+export const TARGET_KEYS: ReadonlySet<string> = new Set(['name', 'engine', 'app', 'trace', 'video', 'fullyParallel']);
 
-/** Why a key is not a target's, with the nearest one when it reads like a typo. */
+/** Keys a target took before, each with what to do instead. */
+const REMOVED_TARGET_KEYS: ReadonlyMap<string, string> = new Map([
+  ['platform', 'A target gets its platform from the engine, so delete platform here or declare it on the engine'],
+]);
+
+/** Why a key is not a target's: removed, with what to do instead, or unknown, with the nearest one when it reads like a typo. */
 export function unknownTargetKey(where: string, key: string): ConfigurationError {
+  const removed = REMOVED_TARGET_KEYS.get(key);
+  if (removed !== undefined) return new ConfigurationError('INVALID_CONFIG', `${where} sets ${key}, which targets no longer accept. ${removed}`);
   return new ConfigurationError(
     'INVALID_CONFIG',
-    `${where} has unknown key "${key}"; a target is { name?, platform?, engine?, app?, trace?, video?, fullyParallel? }${didYouMean(key, [...TARGET_KEYS])}`,
+    `${where} has unknown key "${key}"; a target is { name?, engine, app?, trace?, video?, fullyParallel? }${didYouMean(key, [...TARGET_KEYS])}`,
   );
 }
 
@@ -122,29 +129,21 @@ function nonEmptyString(value: unknown, label: string): string | undefined {
 
 /**
  * Checks the shape of a target's `app` and hands what the engine reads of it
- * to the engine's `validateApp`. A target without an engine has nothing to
- * drive an app, so any `app` there is a mistake. Every field is checked
- * here, where the error can name the target; what each platform needs is the
- * engine's to say.
+ * to the engine's `validateApp`. Every field is checked here, where the
+ * error can name the target; what each platform needs is the engine's to say.
  */
-export function checkTargetApp(targetName: string, engine: EngineHandle | undefined, declared: unknown): TargetAppDeclaration {
+export function checkTargetApp(targetName: string, engine: EngineHandle, declared: unknown): TargetAppDeclaration {
   const where = `target "${targetName}" app`;
   if (declared !== undefined && !isRecord(declared)) throw new ConfigurationError('INVALID_CONFIG', `${where} must be an object`);
   // The shape is checked field by field below; until then the declaration is what the types say it is.
   const app = (declared ?? {}) as TargetApp;
   rejectUnknownKeys(where, app, TARGET_APP_KEYS);
-  if (declared !== undefined && engine === undefined) {
-    throw new ConfigurationError(
-      'INVALID_CONFIG',
-      `target "${targetName}" declares app without an engine; only an engine can drive an app, so name one: engine: web() or mobile({ platform })`,
-    );
-  }
   const { environment } = app;
   if (environment !== undefined && !ENVIRONMENTS.has(environment)) {
     throw new ConfigurationError('INVALID_CONFIG', `${where}.environment must be one of test, staging, production, got ${JSON.stringify(environment)}`);
   }
   const launchArguments = checkLaunchArguments(`${where}.launchArguments`, app.launchArguments);
-  if (launchArguments !== undefined && !Array.isArray(launchArguments) && engine !== undefined && engine.launchArgumentValues !== true) {
+  if (launchArguments !== undefined && !Array.isArray(launchArguments) && engine.launchArgumentValues !== true) {
     throw new ConfigurationError(
       'INVALID_CONFIG',
       `${where}.launchArguments is an object, and engine "${engine.name}" takes only a list of strings: write the arguments as a list, or use an engine version that supports the object syntax`,
@@ -152,7 +151,7 @@ export function checkTargetApp(targetName: string, engine: EngineHandle | undefi
   }
   const permissions = checkPermissions(app.permissions, where);
   // An engine that predates 'all' would read the string as a map of names.
-  if (permissions === 'all' && engine !== undefined && engine.grantsAllPermissions !== true) {
+  if (permissions === 'all' && engine.grantsAllPermissions !== true) {
     throw new ConfigurationError(
       'INVALID_CONFIG',
       `${where}.permissions is 'all', which engine "${engine.name}" does not take (it declares no grantsAllPermissions)`,
@@ -172,13 +171,13 @@ export function checkTargetApp(targetName: string, engine: EngineHandle | undefi
   };
   const { url, bundleId, appPath } = checked;
   const file = url !== undefined && namesFile(url);
-  if (file && engine !== undefined && engine.fileApps !== true) {
+  if (file && engine.fileApps !== true) {
     throw new ConfigurationError(
       'INVALID_CONFIG',
       `${where}.url is a file, and engine "${engine.name}" does not declare that it opens one from this machine's disk: use an engine version that does, or serve the app over http(s)`,
     );
   }
-  engine?.validateApp?.(obj({ url, bundleId, appPath, ...engineLaunchArguments(launchArguments), ...enginePermissions(permissions) }) satisfies EngineAppDeclaration, { targetName, ...(file ? { fileApp: true } : {}) });
+  engine.validateApp?.(obj({ url, bundleId, appPath, ...engineLaunchArguments(launchArguments), ...enginePermissions(permissions) }) satisfies EngineAppDeclaration, { targetName, ...(file ? { fileApp: true } : {}) });
   return checked;
 }
 
@@ -217,13 +216,13 @@ function checkPermissions(declared: unknown, where: string): Readonly<Record<str
  * no query or fragment for a path to land after, on an engine that opens
  * links. The message never echoes the value: it may carry a token.
  */
-function checkLinkBase(value: unknown, engine: EngineHandle | undefined, where: string): string | undefined {
+function checkLinkBase(value: unknown, engine: EngineHandle, where: string): string | undefined {
   const linkBase = nonEmptyString(value, `${where}.linkBase`);
   if (linkBase === undefined) return undefined;
-  if (engine?.session?.openLink === undefined) {
+  if (engine.session?.openLink === undefined) {
     throw new ConfigurationError(
       'INVALID_CONFIG',
-      `${where}.linkBase opens links in a device app, and engine ${engine?.name ?? 'none'} opens none; a browser target opens paths against app.url`,
+      `${where}.linkBase opens links in a device app, and engine ${engine.name} opens none; a browser target opens paths against app.url`,
     );
   }
   let url: URL;

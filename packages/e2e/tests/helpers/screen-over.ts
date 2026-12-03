@@ -67,6 +67,7 @@ export function screenOver(options: ScreenOverOptions): { screen: Screen; steps:
     name: 'fake',
     version: '1',
     spiVersion: 1,
+    platform: 'fake',
     observe: async () => options.observe(),
     locate: async (expression, operation) => options.locate(expression, operation),
     ...(perform === undefined

@@ -24,6 +24,7 @@ import {
   type CiJobs,
   type WorkflowContext,
 } from '../../src/cli/init/ci.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const base: WorkflowContext = { manager: 'npm', projectDir: '', installDir: '', secrets: [], jobs: { web: 'all' } };
 
@@ -333,12 +334,15 @@ describe('ciJobs', () => {
 describe('configTargets', () => {
   it('names and places each target the way e2e run resolves it, leaving out a target it would refuse', () => {
     expect(configTargets({ targets: [
-      { engine: { platform: 'web' } },
-      { name: 'iphone', engine: { platform: 'ios' } },
-      { name: 'api', platform: 'custom' },
+      { engine: stubEngine('web') },
+      { name: 'iphone', engine: stubEngine('ios') },
+      { name: 'api', engine: stubEngine('custom') },
+      // A target that is no object, or has no engine handle, is a config error to e2e run.
+      null,
       { name: 'unknown' },
-      // A platform that contradicts its engine is a config error to e2e run.
-      { name: 'mixed', platform: 'web', engine: { platform: 'ios' } },
+      { name: 'plain', engine: { platform: 'web' } },
+      // A platform on the target is refused by e2e run too.
+      { name: 'mixed', platform: 'web', engine: stubEngine('ios') },
     ] } as never)).toEqual([{ name: 'web', platform: 'web' }, { name: 'iphone', platform: 'ios' }, { name: 'api', platform: 'custom' }]);
     expect(configTargets({} as never)).toEqual([]);
   });

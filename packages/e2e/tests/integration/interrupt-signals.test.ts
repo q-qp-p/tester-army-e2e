@@ -45,10 +45,11 @@ const node = { ref: { id: 'n1', revision: '' }, role: 'button', name: 'Go', stat
 
 export default {
   tests: 'tests/**/*.e2e.ts',
-  targets: [{ name: 'fake', platform: 'ios', engine: defineEngine({
+  targets: [{ name: 'fake', engine: defineEngine({
     name: 'signal-fake',
     version: '1.0.0',
     spiVersion: 1,
+    platform: 'ios',
     async prepare() { log('prepare'); },
     async finish() { log('finish'); },
     async init() { log('init'); },

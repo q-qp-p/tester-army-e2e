@@ -9,7 +9,7 @@ import { checkTargetApp, engineAppInfo, resolveTargetApp, type ResolvedApp } fro
 const url = 'file:///tmp/e2e-file-app/site/index.html';
 
 /** An engine that declares it opens a file app. */
-const fileEngine = defineEngine({ name: 'files', version: '1.0.0', spiVersion: 1, fileApps: true, observe: async () => snapshot([]) });
+const fileEngine = defineEngine({ name: 'files', version: '1.0.0', spiVersion: 1, platform: 'fake', fileApps: true, observe: async () => snapshot([]) });
 
 /** The app a target named `web` resolves to from what its config declares. */
 const resolve = (declared: object): ResolvedApp => resolveTargetApp('web', checkTargetApp('web', fileEngine, declared), '/tmp/project');
@@ -40,7 +40,7 @@ describe('a file app.url', () => {
   });
 
   it('is refused for an engine that does not declare it opens one', () => {
-    const plain = defineEngine({ name: 'plain', version: '1.0.0', spiVersion: 1, observe: async () => snapshot([]) });
+    const plain = defineEngine({ name: 'plain', version: '1.0.0', spiVersion: 1, platform: 'fake', observe: async () => snapshot([]) });
     expect(() => checkTargetApp('web', plain, { url })).toThrowError(
       expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('engine "plain" does not declare that it opens one from this machine\'s disk') }),
     );
@@ -49,7 +49,7 @@ describe('a file app.url', () => {
 
   it('tells the engine it is a file app, by the harness\'s own reading of the URL', () => {
     const seen: unknown[] = [];
-    const engine = defineEngine({ name: 'files', version: '1.0.0', spiVersion: 1, fileApps: true, observe: async () => snapshot([]), validateApp: (_app, info) => void seen.push(info) });
+    const engine = defineEngine({ name: 'files', version: '1.0.0', spiVersion: 1, platform: 'fake', fileApps: true, observe: async () => snapshot([]), validateApp: (_app, info) => void seen.push(info) });
     checkTargetApp('web', engine, { url });
     checkTargetApp('web', engine, { url: 'FILE:/tmp/e2e-file-app/site/index.html' });
     checkTargetApp('web', engine, { url: 'https://app.example.com' });

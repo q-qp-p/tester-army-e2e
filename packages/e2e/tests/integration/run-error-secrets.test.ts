@@ -16,7 +16,7 @@ import { defineEngine } from 'e2e/engine';
 const node = { ref: { id: 'n1', revision: '' }, role: 'button', name: 'Go', states: { hidden: false } };
 
 export default {
-  targets: [{ name: 'fake', platform: 'custom', engine: defineEngine({
+  targets: [{ name: 'fake', engine: defineEngine({ platform: 'custom',
     name: 'fake', version: '1.0.0', spiVersion: 1,
     async observe() { return { location: 'app://fake/Home', root: node, viewport: { width: 100, height: 100 } }; },
     async locate() { return [node]; },

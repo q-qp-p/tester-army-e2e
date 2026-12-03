@@ -65,6 +65,7 @@ async function scrollTo(text: string, turning: Turning, withClock = false, textO
     list.children = rowsOf(to, count, textOf);
   };
   const fake = createFakeEngine({
+    platform: 'ios',
     actions: ['swipe'],
     observe: () => {
       observations += 1;
@@ -108,7 +109,7 @@ async function scrollTo(text: string, turning: Turning, withClock = false, textO
   try {
     const outcome = await runExisting(project, {
       appUrl: FAKE_APP_URL,
-      config: { tests: 'tests/**/*.e2e.ts', targets: [{ name: 'device', platform: 'ios' as const, engine: fake.engine, app: FAKE_APP }], agents: { default: { executor } } },
+      config: { tests: 'tests/**/*.e2e.ts', targets: [{ name: 'device', engine: fake.engine, app: FAKE_APP }], agents: { default: { executor } } },
     });
     expect(outcome.exitCode, JSON.stringify(outcome.report.run.errors)).toBe(0);
   } finally {

@@ -20,7 +20,7 @@ import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { unsupportedRuntimeMessage } from '../../src/internal/runtime.ts';
-import { createTypeScriptProject, FILES, PACKAGE_ROOT, writeFiles } from '../helpers/typescript-project.ts';
+import { createTypeScriptProject, FILES, LOCAL_ENGINE, PACKAGE_ROOT, writeFiles } from '../helpers/typescript-project.ts';
 
 const CLI = path.join(PACKAGE_ROOT, 'dist', 'cli', 'bin.js');
 
@@ -171,7 +171,7 @@ for (const title of ['one', 'two', 'three']) {
     const value = 'bun-console-sentinel-4521';
     createTypeScriptProject(dir, { type: 'module' }, {
       ...BUN_FILES,
-      'e2e.config.ts': "console.log(`config ${process.env.API_KEY}`);\nexport default { targets: [{ name: 'local', platform: 'test' }], secrets: { apiKey: process.env.API_KEY! } };\n",
+      'e2e.config.ts': `${LOCAL_ENGINE}console.log(\`config \${process.env.API_KEY}\`);\nexport default { targets: [{ name: 'local', engine }], secrets: { apiKey: process.env.API_KEY! } };\n`,
       'tests/secret.e2e.ts': "import { test } from 'e2e';\n\nconsole.log(`collected ${process.env.API_KEY}`);\n\ntest('prints a secret', () => {\n  console.log(`body ${process.env.API_KEY}`);\n  console.error(`error ${process.env.API_KEY}`);\n});\n",
     });
     const { code, stdout, stderr } = await runBun([CLI, 'run', '--no-cache', 'tests/secret.e2e.ts', '--reporter', 'json'], { API_KEY: value });
@@ -221,7 +221,7 @@ for (const title of ['one', 'two', 'three']) {
       ...BUN_FILES,
       // A dotted alias, an import with a query, which Bun keeps in the module's identity, an import in a .js file holding JSX, and a data file.
       'e2e.config.ts':
-        "import { first } from '@lib/value.config';\nimport { second } from './lib/queried.ts?v=1';\nimport { third } from './lib/view.js';\nimport data from './lib/data.toml';\nexport default { targets: [{ name: `${first}-${second}-${third}-${data.fourth}`, platform: 'test' }] };\n",
+        `${LOCAL_ENGINE}import { first } from '@lib/value.config';\nimport { second } from './lib/queried.ts?v=1';\nimport { third } from './lib/view.js';\nimport data from './lib/data.toml';\nexport default { targets: [{ name: \`\${first}-\${second}-\${third}-\${data.fourth}\`, engine }] };\n`,
       'lib/view.js': "/** @jsxRuntime classic */\n/** @jsx h */\nexport { third } from './third.ts';\nconst h = (tag) => tag;\nexport const view = () => <b />;\n",
     });
     const helpers = (value: string): string =>
@@ -278,7 +278,7 @@ process.stdout.write(JSON.stringify(outcomes));
     createTypeScriptProject(dir, { type: 'module' }, {
       ...BUN_FILES,
       // A target with an engine, which a session needs.
-      'kiosk.config.ts': `import { createFakeEngine } from ${JSON.stringify(path.join(PACKAGE_ROOT, 'tests', 'helpers', 'fake-engine.ts'))};\n\nexport default { targets: [{ name: 'kiosk', platform: 'kiosk', engine: createFakeEngine().engine }] };\n`,
+      'kiosk.config.ts': `import { createFakeEngine } from ${JSON.stringify(path.join(PACKAGE_ROOT, 'tests', 'helpers', 'fake-engine.ts'))};\n\nexport default { targets: [{ name: 'kiosk', engine: createFakeEngine({ platform: 'kiosk' }).engine }] };\n`,
     });
     const transport = new StdioClientTransport({ command: path.join(bin, 'bun'), args: [CLI, 'mcp', '--max-sessions', '3'], cwd: dir, env: env as Record<string, string>, stderr: 'pipe' });
     let stderr = '';

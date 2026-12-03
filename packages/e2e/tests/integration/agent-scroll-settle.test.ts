@@ -22,6 +22,7 @@ describe('the look after scrolling to text', () => {
     let observationsAtLastSwipe = 0;
     const beforeTap: number[] = [];
     const fake = createFakeEngine({
+      platform: 'ios',
       actions: ['tap', 'swipe'],
       observe: () => { observations += 1; },
       perform: (_ref, action) => {
@@ -53,7 +54,7 @@ describe('the look after scrolling to text', () => {
     const project = createProject({ 'tests/scroll.e2e.ts': SUITE });
     const options = {
       appUrl: FAKE_APP_URL,
-      config: { tests: 'tests/**/*.e2e.ts', targets: [{ name: 'device', platform: 'ios' as const, engine: fake.engine, app: FAKE_APP }], agents: { default: { executor } }, cache: 'read-write' as const },
+      config: { tests: 'tests/**/*.e2e.ts', targets: [{ name: 'device', engine: fake.engine, app: FAKE_APP }], agents: { default: { executor } }, cache: 'read-write' as const },
     };
     try {
       const recorded = await runExisting(project, options);
@@ -73,6 +74,7 @@ describe('the look after scrolling to text', () => {
   it('still waits for the final scrollIntoView operation to change the screen', async () => {
     let afterScroll: string | undefined;
     const fake = createFakeEngine({
+      platform: 'web',
       actions: ['tap', 'swipe', 'scrollIntoView'],
       scene: (stage) => {
         const result: ScriptedNode = { id: 'result', role: 'status', name: 'Result', text: 'waiting' };
@@ -101,7 +103,7 @@ describe('the look after scrolling to text', () => {
     try {
       const outcome = await runExisting(project, {
         appUrl: FAKE_APP_URL,
-        config: { tests: 'tests/**/*.e2e.ts', targets: [{ name: 'surface', platform: 'web', engine: fake.engine, app: FAKE_APP }], agents: { default: { executor } } },
+        config: { tests: 'tests/**/*.e2e.ts', targets: [{ name: 'surface', engine: fake.engine, app: FAKE_APP }], agents: { default: { executor } } },
       });
       expect(outcome.exitCode, JSON.stringify(outcome.report.run.errors)).toBe(0);
       expect(afterScroll).toContain('in view');

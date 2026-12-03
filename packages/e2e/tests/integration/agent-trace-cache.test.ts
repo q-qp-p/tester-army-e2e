@@ -451,7 +451,7 @@ describe('trace cache: an engine-independent executor is not gated by the cache'
       const outcome = await runExisting(project, {
         appUrl: FAKE_APP_URL,
         config: {
-          targets: [{ name: 'toy', platform: 'web', engine }],
+          targets: [{ name: 'toy', engine }],
           cache: 'read-write',
           agents: {
             default: {

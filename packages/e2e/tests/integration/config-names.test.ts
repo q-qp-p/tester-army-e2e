@@ -12,14 +12,14 @@ const SUITE = { 'tests/noop.e2e.ts': `import { test } from 'e2e';
 const APP_URL = 'http://127.0.0.1:4599';
 
 function fakeEngine() {
-  return defineEngine({ name: 'fake', version: '1', spiVersion: 1, observe: async () => snapshot([]) });
+  return defineEngine({ name: 'fake', version: '1', spiVersion: 1, platform: 'custom', observe: async () => snapshot([]) });
 }
 
 describe('all-dot names', () => {
   it('refuses a target named `..` as INVALID_CONFIG, so nothing is written beside report.json', async () => {
     const { outcome, project } = await runProject(SUITE, {
       appUrl: APP_URL,
-      config: { targets: [{ name: '..', platform: 'custom', engine: fakeEngine() }] },
+      config: { targets: [{ name: '..', engine: fakeEngine() }] },
     });
     try {
       expect(outcome.exitCode).toBe(2);

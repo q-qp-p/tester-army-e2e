@@ -22,12 +22,11 @@ function targets(port: number): Target[] {
   return [
     {
       name: 'unused',
-      platform: 'fake',
       engine: createFakeEngine().engine,
       app: { url: 'http://127.0.0.1:1', command: { executable: process.execPath, args: ['service.cjs', 'unused-command'] } },
     },
-    { name: 'selected-a', platform: 'fake', engine: createFakeEngine().engine, app },
-    { name: 'selected-b', platform: 'fake', engine: createFakeEngine().engine, app },
+    { name: 'selected-a', engine: createFakeEngine().engine, app },
+    { name: 'selected-b', engine: createFakeEngine().engine, app },
   ];
 }
 
@@ -92,7 +91,7 @@ require('node:http').createServer((_request, response) => response.end('ready'))
     try {
       const outcome = await runExisting(project, {
         appUrl: url,
-        config: { targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine().engine, app }] },
+        config: { targets: [{ name: 'fake', engine: createFakeEngine().engine, app }] },
         runOptions: { env: { ...process.env, CI: '', E2E_TEST_RUN_VALUE: 'per-run' } },
       });
       expect(outcome.report.run.errors).toEqual([]);

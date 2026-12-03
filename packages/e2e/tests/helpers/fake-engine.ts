@@ -31,6 +31,15 @@ import type {
 import { defineEngine, ENGINE_SPI_VERSION, LOCATOR_ACTION_KINDS } from './engine-runtime.ts';
 import { createScene, type Scene, type ScriptedNode, type Stage } from './scripted-scene.ts';
 
+/**
+ * An engine that declares `platform` and nothing else: the engine a target
+ * needs in a test that never opens an attempt on it, such as one of config
+ * resolution or test selection.
+ */
+export function stubEngine<Platform extends string>(platform: Platform, name = 'stub'): EngineHandle<{}, Platform> {
+  return defineEngine({ name, version: '1.0.0', spiVersion: ENGINE_SPI_VERSION, platform });
+}
+
 /** The EBML magic every WebM file starts with, followed by nothing worth decoding. */
 const FAKE_WEBM = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0x00, 0x00, 0x00]);
 /** The PNG signature, followed by nothing worth decoding. */
@@ -141,7 +150,7 @@ export interface FakeEngineBehavior {
   fullPageScreenshots?: boolean;
   /** Declares `session.back`, `restart`, and `reset` beside `open`; with a scene, the last two close the app. */
   navigation?: boolean;
-  /** The platform the engine declares it drives; default none, so its target names one. */
+  /** The platform the engine declares it drives; default `fake`. */
   platform?: string;
   /**
    * A device with a pinned app: no `session.open`, and `restart` relaunches
@@ -265,7 +274,7 @@ export function createFakeEngine(behavior: FakeEngineBehavior = {}): FakeEngineH
     name: 'fake',
     version: '1.0.0',
     spiVersion: ENGINE_SPI_VERSION,
-    ...(behavior.platform === undefined ? {} : { platform: behavior.platform }),
+    platform: behavior.platform ?? 'fake',
     ...(preparedWorkers === undefined ? {} : { prepare: async () => ({ workers: preparedWorkers }) }),
     async init(info) {
       events.push('init');

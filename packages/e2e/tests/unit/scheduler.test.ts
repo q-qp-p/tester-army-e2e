@@ -22,6 +22,7 @@ import { serialGroupId } from '../../src/run/serial.ts';
 import { buildWorkPlans, type TargetWorkPlan, type TimeLimit } from '../../src/run/units.ts';
 import type { SpawnUnitRunner, UnitRunner, UnitRunnerEvents } from '../../src/run/unit-runner.ts';
 import type { MainToWorker, RunUnitMessage } from '../../src/run/worker/protocol.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const defaultOptions: ResolvedTestOptions = {
   timeout: 30_000,
@@ -63,12 +64,13 @@ const EMPTY_DECLARED: ResolvedTarget['declaredApp'] = {
   command: undefined,
   readyUrl: undefined,
 };
-function makeTarget(name: string, index: number, engine?: EngineHandle): ResolvedTarget {
+function makeTarget(name: string, index: number, engine: EngineHandle = stubEngine('web')): ResolvedTarget {
+  const client = protocolEngine(engine);
   return {
     name,
     index,
-    platform: 'web',
-    engine: engine === undefined ? undefined : protocolEngine(engine),
+    platform: client.platform,
+    engine: client,
     app: EMPTY_APP,
     declaredApp: EMPTY_DECLARED,
     trace: { mode: 'off', source: 'default' },
@@ -80,7 +82,7 @@ function makeTarget(name: string, index: number, engine?: EngineHandle): Resolve
 
 /** An engine that serves at most `workers` workers per target, like a device pool of that size. */
 function boundedEngine(workers: number): EngineHandle {
-  return defineEngine({ name: 'pool', version: '1.0.0', spiVersion: 1, workers });
+  return defineEngine({ name: 'pool', version: '1.0.0', spiVersion: 1, platform: 'web', workers });
 }
 
 function makeTest(file: string, title: string, overrides: Partial<CollectedTest> = {}): CollectedTest {

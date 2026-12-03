@@ -71,6 +71,7 @@ const toy = (extra: Partial<Engine> = {}): Engine => ({
   name: 'toy',
   version: '1.0.0',
   spiVersion: 1,
+  platform: 'toy',
   observe: async () => ({ root: ROOT, viewport: { width: 1280, height: 720 } }),
   ...extra,
 });
@@ -85,7 +86,7 @@ describe('engine protocol', () => {
     await expect(remote.readStyle!(ref, ['color'], operation())).resolves.toEqual({ color: 'rgb(255, 0, 0)' });
     expect(read).toHaveBeenCalledExactlyOnceWith(ref, ['color'], expect.objectContaining({ origin: 'test' }));
     await remote.dispose!(cleanup);
-    expect(() => defineEngine({ name: 'bad', version: '1', spiVersion: 1, readStyle: read })).toThrow(/readStyle without observe/);
+    expect(() => defineEngine({ name: 'bad', version: '1', spiVersion: 1, platform: 'fake', readStyle: read })).toThrow(/readStyle without observe/);
   });
   it('declares the same capabilities over the protocol as the engine itself', () => {
     const { local, remote } = overLoopback(
@@ -593,8 +594,9 @@ describe('engine protocol', () => {
     expect(validate(describeEngine(local))).toBe(true);
     expect(describeEngine(local).grantsAllPermissions).toBe(true);
     expect(connectEngine({ manifest: describeEngine(local), transport: loopbackTransport(local) }).grantsAllPermissions).toBe(true);
-    const base = { name: 'x', version: '1', spiVersion: 1 };
+    const base = { name: 'x', version: '1', spiVersion: 1, platform: 'x' };
     for (const refused of [
+      { name: 'x', version: '1', spiVersion: 1, methods: ['engine/observe'] },
       { ...base, methods: ['engine/observe', 'engine/teleport'] },
       { ...base, methods: ['engine/readStyle'] },
       { ...base, methods: ['engine/observe'], actions: ['tap'] },
@@ -622,7 +624,7 @@ describe('engine protocol', () => {
   describe('launch arguments', () => {
     const resolveTarget = (engine: EngineHandle, launchArguments: unknown) =>
       resolveConfig(
-        { targets: [{ name: 'phone', platform: 'toy', engine, app: { bundleId: 'dev.shop.app', launchArguments: launchArguments as never } }] },
+        { targets: [{ name: 'phone', engine, app: { bundleId: 'dev.shop.app', launchArguments: launchArguments as never } }] },
         { projectRoot: process.cwd(), env: {} as NodeJS.ProcessEnv },
       ).targets[0]!;
 
@@ -731,7 +733,7 @@ describe('engine protocol', () => {
         },
       );
       const target = resolveConfig(
-        { targets: [{ name: 'phone', platform: 'toy', engine: remote, app: { bundleId: 'dev.shop.app', permissions: 'all' } }] },
+        { targets: [{ name: 'phone', engine: remote, app: { bundleId: 'dev.shop.app', permissions: 'all' } }] },
         { projectRoot: process.cwd(), env: {} as NodeJS.ProcessEnv },
       ).targets[0]!;
       await target.engine!.prepare!({ runId: 'run', targetName: target.name, projectRoot: process.cwd(), app: engineAppInfo(target.app), slots: 1, env: {}, headed: false, signal: new AbortController().signal, log: () => {} });
@@ -752,7 +754,7 @@ describe('engine protocol', () => {
     const engine = defineEngine(toy());
     const { remote } = overLoopback(toy());
     const config = resolveConfig(
-      { targets: [{ name: 'toy', platform: 'toy', engine }, { name: 'remote', platform: 'toy', engine: remote }] },
+      { targets: [{ name: 'toy', engine }, { name: 'remote', engine: remote }] },
       { projectRoot: process.cwd(), env: {} as NodeJS.ProcessEnv },
     );
     const served = config.targets[0]?.engine;
@@ -761,17 +763,18 @@ describe('engine protocol', () => {
     expect(served?.name).toBe('toy');
     expect([...(served?.capabilities ?? [])]).toEqual([...engine.capabilities]);
     expect(config.targets[1]?.engine).toBe(remote);
-    expect(resolveConfig({ targets: [{ name: 'toy', platform: 'toy', engine }] }, { projectRoot: process.cwd(), env: {} as NodeJS.ProcessEnv }).targets[0]?.engine).toBe(served);
+    expect(resolveConfig({ targets: [{ name: 'toy', engine }] }, { projectRoot: process.cwd(), env: {} as NodeJS.ProcessEnv }).targets[0]?.engine).toBe(served);
   });
 
   it('rejects a malformed manifest at config load', () => {
     const transport = loopbackTransport(defineEngine(toy()));
-    expect(() => connectEngine({ manifest: { name: 'x', version: '1', spiVersion: 1, methods: ['engine/teleport' as never] }, transport })).toThrow(ConfigurationError);
-    expect(() => connectEngine({ manifest: { name: 'x', version: '1', spiVersion: 1, methods: ['engine/perform'] }, transport })).toThrow(/perform without observe/);
-    expect(() => connectEngine({ manifest: { name: 'x', version: '1', spiVersion: 1, methods: ['engine/observe', 'engine/perform'] }, transport })).toThrow(/perform without actions/);
-    expect(() => connectEngine({ manifest: { name: 'x', version: '1', spiVersion: 1, methods: ['engine/observe', 'engine/observe'] }, transport })).toThrow(/twice/);
+    expect(() => connectEngine({ manifest: { name: 'x', version: '1', spiVersion: 1, platform: 'x', methods: ['engine/teleport' as never] }, transport })).toThrow(ConfigurationError);
+    expect(() => connectEngine({ manifest: { name: 'x', version: '1', spiVersion: 1, platform: 'x', methods: ['engine/perform'] }, transport })).toThrow(/perform without observe/);
+    expect(() => connectEngine({ manifest: { name: 'x', version: '1', spiVersion: 1, platform: 'x', methods: ['engine/observe', 'engine/perform'] }, transport })).toThrow(/perform without actions/);
+    expect(() => connectEngine({ manifest: { name: 'x', version: '1', spiVersion: 1, platform: 'x', methods: ['engine/observe', 'engine/observe'] }, transport })).toThrow(/twice/);
+    expect(() => connectEngine({ manifest: { name: 'x', version: '1', spiVersion: 1, methods: ['engine/observe'] } as never, transport })).toThrow('engine "x": platform must be a non-empty string');
     // The schema cannot require engine/locate beside it: resolveLocators builds locate on the client.
-    const measuring = { name: 'x', version: '1', spiVersion: 1 as const, methods: ['engine/observe', 'engine/viewportIntersection'] as const };
+    const measuring = { name: 'x', version: '1', spiVersion: 1 as const, platform: 'x', methods: ['engine/observe', 'engine/viewportIntersection'] as const };
     expect(() => connectEngine({ manifest: measuring, transport })).toThrow(/viewportIntersection without locate/);
     expect(connectEngine({ manifest: measuring, transport, resolveLocators: true }).capabilities.has('viewport-intersection')).toBe(true);
   });
@@ -887,7 +890,7 @@ describe('engine protocol against a server written from the messages alone', () 
       async open() {
         const toServer = new PassThrough();
         const toClient = new PassThrough();
-        const manifest = { name: 'hand', version: '1', spiVersion: 1, methods };
+        const manifest = { name: 'hand', version: '1', spiVersion: 1, platform: 'hand', methods };
         const record = (method: string) => async (params: unknown) => {
           received.push(method);
           return params;
@@ -926,7 +929,7 @@ describe('engine protocol against a server written from the messages alone', () 
   it('closes the transport when a server ignores its dispose budget', async () => {
     const methods = ['engine/observe', 'lifecycle/dispose'] as const;
     const { transport, received } = handWritten([...methods], { 'lifecycle/dispose': () => new Promise(() => {}) });
-    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, methods: [...methods] }, transport });
+    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, platform: 'hand', methods: [...methods] }, transport });
     await remote.init!(initInfo());
     await expect(remote.dispose!({ signal: new AbortController().signal, timeoutMs: 50 })).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
     expect(received).toContain('transport closed');
@@ -934,9 +937,9 @@ describe('engine protocol against a server written from the messages alone', () 
 
   it('refuses a server that speaks another protocol version', async () => {
     const { transport } = handWritten(['engine/observe'], {
-      initialize: async () => ({ protocolVersion: 999, manifest: { name: 'hand', version: '1', spiVersion: 1, methods: ['engine/observe'] } }),
+      initialize: async () => ({ protocolVersion: 999, manifest: { name: 'hand', version: '1', spiVersion: 1, platform: 'hand', methods: ['engine/observe'] } }),
     });
-    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, methods: ['engine/observe'] }, transport });
+    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, platform: 'hand', methods: ['engine/observe'] }, transport });
     await expect(remote.init!(initInfo())).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('protocol 999') });
   });
 
@@ -978,7 +981,7 @@ describe('engine protocol against a server written from the messages alone', () 
               initialize: async () => {
                 server.notify('engine/log');
                 server.notify('engine/log', { line: 'still here' });
-                return { protocolVersion: 1, manifest: { name: 'bad', version: '1', spiVersion: 1, methods: ['engine/observe'] } };
+                return { protocolVersion: 1, manifest: { name: 'bad', version: '1', spiVersion: 1, platform: 'bad', methods: ['engine/observe'] } };
               },
               'engine/observe': async () => ({ root: { ref: { id: 'root', revision: '' } }, viewport: { width: 1, height: 1 } }),
             },
@@ -987,7 +990,7 @@ describe('engine protocol against a server written from the messages alone', () 
         return { input: toClient, output: toServer, close: async () => void toServer.end() };
       },
     };
-    const remote = connectEngine({ manifest: { name: 'bad', version: '1', spiVersion: 1, methods: ['engine/observe'] }, transport });
+    const remote = connectEngine({ manifest: { name: 'bad', version: '1', spiVersion: 1, platform: 'bad', methods: ['engine/observe'] }, transport });
     await remote.init!(initInfo((line) => logs.push(line)));
     await remote.observe!(operation());
     expect(logs).toEqual([expect.stringMatching(/^engine server malformed sent a malformed "engine\/log" notification: /), 'still here']);
@@ -996,7 +999,7 @@ describe('engine protocol against a server written from the messages alone', () 
 
   it('writes a screenshot a server returned as bytes into the attempt directory', async () => {
     const { transport, received } = handWritten();
-    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, methods: ['engine/observe', 'artifacts/screenshot', 'lifecycle/startAttempt'] }, transport });
+    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, platform: 'hand', methods: ['engine/observe', 'artifacts/screenshot', 'lifecycle/startAttempt'] }, transport });
     const artifactsDir = mkdtempSync(path.join(tmpdir(), 'e2e-protocol-'));
     const facts: Record<string, string>[] = [];
     await remote.init!(initInfo());
@@ -1023,7 +1026,7 @@ describe('engine protocol against a server written from the messages alone', () 
     const asked: unknown[] = [];
     const png = Buffer.from('png bytes').toString('base64');
     const { transport } = handWritten([...methods], {
-      initialize: async () => ({ protocolVersion: 1, manifest: { name: 'hand', version: '1', spiVersion: 1, methods, fullPageScreenshots: true } }),
+      initialize: async () => ({ protocolVersion: 1, manifest: { name: 'hand', version: '1', spiVersion: 1, platform: 'web', methods, fullPageScreenshots: true } }),
       'artifacts/screenshot': async (params) => {
         asked.push((params as { options?: unknown }).options);
         return { data: png, mediaType: 'image/png' };
@@ -1037,7 +1040,7 @@ describe('engine protocol against a server written from the messages alone', () 
         };
       },
     });
-    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, methods: [...methods], fullPageScreenshots: true }, transport });
+    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, platform: 'web', methods: [...methods], fullPageScreenshots: true }, transport });
     expect(remote.fullPageScreenshots).toBe(true);
     const artifactsDir = mkdtempSync(path.join(tmpdir(), 'e2e-protocol-'));
     await remote.init!(initInfo());
@@ -1054,7 +1057,7 @@ describe('engine protocol against a server written from the messages alone', () 
   it('writes a screenshot\'s bytes into the attempt directory for a server that does not answer startAttempt', async () => {
     const methods = ['engine/observe', 'artifacts/screenshot'] as const;
     const { transport } = handWritten(methods);
-    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, methods: [...methods] }, transport });
+    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, platform: 'hand', methods: [...methods] }, transport });
     const artifactsDir = mkdtempSync(path.join(tmpdir(), 'e2e-protocol-'));
     await remote.init!(initInfo());
     await remote.startAttempt!({ attemptId: 'attempt-1', artifactsDir, signal: new AbortController().signal, resolveSecret: async () => '', appLog: () => {}, navigation: () => {}, environment: () => {} });
@@ -1073,7 +1076,7 @@ describe('engine protocol against a server written from the messages alone', () 
         return { data: Buffer.from('late png bytes').toString('base64'), mediaType: 'image/png' };
       },
     });
-    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, methods: [...methods] }, transport });
+    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, platform: 'hand', methods: [...methods] }, transport });
     const first = mkdtempSync(path.join(tmpdir(), 'e2e-protocol-'));
     const second = mkdtempSync(path.join(tmpdir(), 'e2e-protocol-'));
     const attempt = (attemptId: string, artifactsDir: string): EngineAttemptContext => ({
@@ -1108,7 +1111,7 @@ describe('engine protocol against a server written from the messages alone', () 
         return { data: Buffer.from('late png bytes').toString('base64'), mediaType: 'image/png' };
       },
     });
-    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, methods: [...methods] }, transport });
+    const remote = connectEngine({ manifest: { name: 'hand', version: '1', spiVersion: 1, platform: 'hand', methods: [...methods] }, transport });
     const artifactsDir = mkdtempSync(path.join(tmpdir(), 'e2e-protocol-'));
     await remote.init!(initInfo());
     await remote.startAttempt!({ attemptId: 'attempt-1', artifactsDir, signal: new AbortController().signal, resolveSecret: async () => '', appLog: () => {}, navigation: () => {}, environment: () => {} });

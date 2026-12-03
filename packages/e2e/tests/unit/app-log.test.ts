@@ -10,6 +10,7 @@ import { createEngineSession } from '@e2e-dev/core/lib/engine/session';
 import type { AppLogEntry } from '@e2e-dev/core/lib/engine/index';
 import type { AppEvent } from '@e2e-dev/core/lib/engine/surface';
 import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const ERROR: AppLogEntry = { source: 'console', level: 'error', text: 'boom' };
 const log = (entry: AppLogEntry): AppEvent => ({ kind: 'log', entry });
@@ -81,7 +82,7 @@ describe('StepRecorder.recordAppEvent', () => {
 
 describe('the session app log route', () => {
   it('holds lines and navigations until a sink is routed, drops malformed ones, and sends later ones straight through', () => {
-    const session = createEngineSession({ engine: undefined, targetName: 'web' });
+    const session = createEngineSession({ engine: stubEngine('web'), targetName: 'web' });
     session.appLog.push(ERROR);
     session.appLog.navigated('navigated to /login');
     session.appLog.push({ source: 'stdout', level: 'error', text: 'not a source' } as unknown as AppLogEntry);
@@ -95,7 +96,7 @@ describe('the session app log route', () => {
   });
 
   it('holds each kind within its own quota before a sink is routed, so chatter never crowds out an error', () => {
-    const session = createEngineSession({ engine: undefined, targetName: 'web' });
+    const session = createEngineSession({ engine: stubEngine('web'), targetName: 'web' });
     for (let index = 0; index < 400; index += 1) session.appLog.push({ source: 'console', level: 'info', text: `tick ${index}` });
     for (let index = 0; index < 80; index += 1) session.appLog.navigated(`navigated to /${index}`);
     session.appLog.push(ERROR);

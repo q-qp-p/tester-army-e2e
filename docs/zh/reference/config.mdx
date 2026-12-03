@@ -232,7 +232,6 @@ targets: [
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
 | [`name`](#name) | `string` | 平台名 |
-| [`platform`](#platform) | `string` | 引擎的平台 |
 | [`engine`](#engine) | `EngineHandle` | - |
 | [`app`](#the-app-under-test) | `TargetApp` | - |
 | [`trace`](#trace) | `RecordingMode` | 配置中的 `trace` |
@@ -253,17 +252,6 @@ name: 'chromium', // default: the platform
 
 - 可使用 ASCII 字母、数字、`_`、`-` 和 `.`，不能仅由点组成（`.` 和 `..` 是路径段）。
 - 在所有测试目标中唯一。同一平台上的两个测试目标需要设置名称。
-
-#### `platform`
-
-平台标签。
-
-```ts
-platform: 'web', // default: inherited from the engine
-```
-
-- 没有引擎的测试目标必须设置。
-- 测试目标和引擎都指定平台时，两者必须一致。
 
 #### `engine`
 
@@ -1340,10 +1328,8 @@ export interface E2EConfig {
 export interface Target {
   /** Label in reports and for `--target`; defaults to the platform. */
   name?: string;
-  /** Platform label; inherited from the engine when omitted. */
-  platform?: string;
   /** The engine driving the surface. */
-  engine?: EngineHandle;
+  engine: EngineHandle;
   /** The app under test: what it is, where it is served, and the command that starts it. */
   app?: TargetApp;
   /** Which tests on this target keep a trace page, in place of the config's `trace`. */

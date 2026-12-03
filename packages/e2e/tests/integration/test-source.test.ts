@@ -25,11 +25,11 @@ export default {
   targets: [
     {
       name: 'fake',
-      platform: 'custom',
       engine: defineEngine({
         name: 'fake',
         version: '1',
         spiVersion: 1,
+        platform: 'custom',
         observe: async () => snapshot([]),
       }),
     },

@@ -14,7 +14,7 @@ describe('openHost: lifecycle', { timeout: 60_000 }, () => {
   const { host, config, heldGate, dir } = hostHarness();
 
   it('prepares and initializes once, with fresh fixtures, steps, ids and artifacts per session', async () => {
-    const fake = createFakeEngine({ fixtures: true, artifacts: true });
+    const fake = createFakeEngine({ fixtures: true, artifacts: true, platform: 'kiosk' });
     const pool = provisioned(fake);
     const notices: string[] = [];
     const opened = await host(pool.engine, {
@@ -109,8 +109,8 @@ describe('openHost: lifecycle', { timeout: 60_000 }, () => {
       url: `http://127.0.0.1:${port}`,
       command: { executable: process.execPath, args: ['-e', script], startupTimeout: 15_000, shutdownTimeout: 2_000 },
     };
-    const fake = createFakeEngine();
-    const opened = await host(fake.engine, { config: { targets: [{ name: 'kiosk', platform: 'kiosk', engine: fake.engine, app }] } });
+    const fake = createFakeEngine({ platform: 'kiosk' });
+    const opened = await host(fake.engine, { config: { targets: [{ name: 'kiosk', engine: fake.engine, app }] } });
     const pid = await (await fetch(app.url)).text();
     const first = await opened.openSession({ name: 'first request' });
     await first.close();
@@ -131,10 +131,10 @@ describe('openHost: lifecycle', { timeout: 60_000 }, () => {
       url: `http://127.0.0.1:${port}`,
       command: { executable: process.execPath, args: ['-e', script], inheritEnv: ['E2E_TEST_HOST_VALUE'], shutdownTimeout: 2_000 },
     };
-    const fake = createFakeEngine();
+    const fake = createFakeEngine({ platform: 'kiosk' });
     const opened = await host(fake.engine, {
       env: { E2E_TEST_HOST_VALUE: 'per-host' },
-      config: { targets: [{ name: 'kiosk', platform: 'kiosk', engine: fake.engine, app }] },
+      config: { targets: [{ name: 'kiosk', engine: fake.engine, app }] },
     });
     expect(await (await fetch(app.url)).text()).toBe('per-host');
     await opened.close();
@@ -145,8 +145,8 @@ describe('openHost: lifecycle', { timeout: 60_000 }, () => {
     const two = createFakeEngine();
     (globalThis as Record<string, unknown>)[ENGINES] = { one: one.engine, two: two.engine };
     writeFileSync(path.join(dir(), 'host.config.ts'), `export default { targets: [
-      { name: 'one', platform: 'kiosk', engine: globalThis.${ENGINES}.one, app: ${JSON.stringify(FAKE_APP)} },
-      { name: 'two', platform: 'kiosk', engine: globalThis.${ENGINES}.two, app: ${JSON.stringify(FAKE_APP)} }
+      { name: 'one', engine: globalThis.${ENGINES}.one, app: ${JSON.stringify(FAKE_APP)} },
+      { name: 'two', engine: globalThis.${ENGINES}.two, app: ${JSON.stringify(FAKE_APP)} }
     ] };\n`);
     await expect(openHost({ cwd: dir(), env: {}, config: 'host.config.ts' })).rejects.toMatchObject({ code: 'TARGET_REQUIRED' });
     await expect(openHost({ cwd: dir(), env: {}, config: 'host.config.ts', target: 'missing' })).rejects.toMatchObject({ code: 'UNKNOWN_TARGET' });
@@ -321,8 +321,8 @@ describe('openHost: lifecycle', { timeout: 60_000 }, () => {
   });
 
   it('retires the worker when a launch whose fixtures failed cannot end its attempt', async () => {
-    const fake = createFakeEngine({ onEndAttempt: () => { throw new Error('isolation did not close'); } });
-    const resolved = resolveConfig({ targets: [{ name: 'kiosk', platform: 'kiosk', engine: fake.engine, app: FAKE_APP }] }, { projectRoot: dir(), env: {} });
+    const fake = createFakeEngine({ onEndAttempt: () => { throw new Error('isolation did not close'); }, platform: 'kiosk' });
+    const resolved = resolveConfig({ targets: [{ name: 'kiosk', engine: fake.engine, app: FAKE_APP }] }, { projectRoot: dir(), env: {} });
     const worker = await openWorker({ config: resolved, target: resolved.targets[0]!, headed: false, env: {}, signal: new AbortController().signal }, {
       claimsEngine: true,
       holdsRegistry: false,

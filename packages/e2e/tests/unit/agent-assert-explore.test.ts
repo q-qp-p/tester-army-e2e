@@ -19,7 +19,7 @@ runAgentStepsOnFakeTime();
 /** A real fixture graph with an in-memory engine and no runner process or model provider. */
 function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {}) {
   const config = resolveConfig(
-    { targets: [{ name: 'fake', platform: 'custom', engine }], cache: 'off', ...overrides },
+    { targets: [{ name: 'fake', engine }], cache: 'off', ...overrides },
     { projectRoot: process.cwd(), env: {} },
   );
   const signal = new AbortController().signal;
@@ -43,7 +43,7 @@ function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {}) {
 }
 
 const ready = () =>
-  defineEngine({ name: 'fake', version: '1', spiVersion: 1, observe: async () => snapshot([{ ref: { id: 'n1', revision: '' }, role: 'text', name: 'Ready' }]) });
+  defineEngine({ name: 'fake', version: '1', spiVersion: 1, platform: 'custom', observe: async () => snapshot([{ ref: { id: 'n1', revision: '' }, role: 'text', name: 'Ready' }]) });
 
 it("appends the agents entry's system to the exploring assertion's rules", async () => {
   const model = installFakeLoopModel(() => [{ toolName: 'complete_step', input: { status: 'passed', summary: 'Ready is shown' } }]);
@@ -64,7 +64,7 @@ it('drops an inconclusive code an act verdict sends, so the act fails with its o
 
 it('refuses fallback pixels when a built-in exploring assertion requests semantic evidence', async () => {
   const model = installFakeLoopModel(() => [{ toolName: 'complete_step', input: { status: 'passed', summary: 'must not see pixels' } }]);
-  const pixelsOnly = defineEngine({ name: 'pixels-only', version: '1', spiVersion: 1, observe: async () => snapshot([{ ref: { id: 'root', revision: '' } }], { treeUnavailable: true, pixels: { data: new Uint8Array([1]), mediaType: 'image/png', width: 1, height: 1, scale: 1 } }) });
+  const pixelsOnly = defineEngine({ name: 'pixels-only', version: '1', spiVersion: 1, platform: 'custom', observe: async () => snapshot([{ ref: { id: 'root', revision: '' } }], { treeUnavailable: true, pixels: { data: new Uint8Array([1]), mediaType: 'image/png', width: 1, height: 1, scale: 1 } }) });
   const { fixtures } = runtime(pixelsOnly, { agents: { default: { model } } });
   await expect(fixtures.agent.assert('inspect the screen', { explore: true, screenshot: false })).rejects.toMatchObject({ code: 'POLICY_DENIED' });
   expect(loopCalls).toHaveLength(0);
@@ -79,6 +79,7 @@ it.each([
     name: 'fake',
     version: '1',
     spiVersion: 1,
+    platform: 'custom',
     observe: async (_context, options) =>
       snapshot(
         [{ ref: { id: 'n1', revision: '' }, role: 'text', name: 'Ready' }],

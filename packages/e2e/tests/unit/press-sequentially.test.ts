@@ -10,6 +10,7 @@ import { resolveConfig } from '../../src/config/resolve-run.ts';
 import { secrets, setSecretRegistry } from '@e2e-dev/core/lib/secrets';
 import { screenOver } from '../helpers/screen-over.ts';
 import { snapshot } from '../helpers/snapshot.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 const FIELD = { ref: { id: 'city', revision: '' }, role: 'textbox' as const, name: 'City' };
 
@@ -111,7 +112,7 @@ describe('locator.pressSequentially', () => {
   it('refuses a Secret with INVALID_ARGUMENT and points at fill, without touching the engine', async () => {
     const { screen, locate, log, steps } = fieldScreen();
     const config = resolveConfig(
-      { targets: [{ name: 'fake', platform: 'custom' }], secrets: { key: 'sk_live_2718' } },
+      { targets: [{ name: 'fake', engine: stubEngine('custom') }], secrets: { key: 'sk_live_2718' } },
       { projectRoot: process.cwd(), env: {} },
     );
     setSecretRegistry(config);

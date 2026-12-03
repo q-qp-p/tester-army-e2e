@@ -4,8 +4,11 @@
  * defines a single service.
  */
 
-import type { CopyableServiceValue, Service, ServiceMap, ServiceStartContext, ServiceValues } from '@e2e-dev/core/lib/types';
+import type { CopyableServiceValue, Service, ServiceMap, ServiceStartContext, ServiceValues, Target } from '@e2e-dev/core/lib/types';
 import type { E2EConfig } from '../run-types.ts';
+
+/** Each target with the keys `Target` doesn't have typed as `never`, so `defineConfig` refuses one, such as `platform`, as `satisfies E2EConfig` does. */
+type KnownTargetKeys<Targets> = { readonly [Index in keyof Targets]: { readonly [Key in Exclude<keyof Targets[Index], keyof Target>]: never } };
 
 /**
  * Returns `config` unchanged with its inferred type, so `typeof config` can
@@ -14,7 +17,7 @@ import type { E2EConfig } from '../run-types.ts';
  * config are typed.
  */
 export function defineConfig<const Config extends E2EConfig<ServiceValues<Services>>, Services extends ServiceMap = {}>(
-  config: Config & { readonly services?: Services } & { readonly [Key in Exclude<keyof Config, keyof E2EConfig>]: never },
+  config: Config & { readonly services?: Services } & { readonly [Key in Exclude<keyof Config, keyof E2EConfig>]: never } & { readonly targets: KnownTargetKeys<Config['targets']> },
 ): Config {
   return config;
 }

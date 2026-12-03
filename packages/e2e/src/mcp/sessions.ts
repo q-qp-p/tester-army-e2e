@@ -95,8 +95,8 @@ export class SessionRegistry<S extends NamedSession> {
   }
 
   /** Claims the target's engine instance for an opening session, or refuses one another session is driving. */
-  claimEngine(id: string, target: string, engine: EngineHandle | undefined): void {
-    const holder = this.others(id).find(([, entry]) => engine !== undefined && entry.engine === engine);
+  claimEngine(id: string, target: string, engine: EngineHandle): void {
+    const holder = this.others(id).find(([, entry]) => entry.engine === engine);
     if (holder !== undefined) {
       const [holderId] = holder;
       throw new ConfigurationError(

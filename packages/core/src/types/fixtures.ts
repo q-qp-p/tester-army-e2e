@@ -4,6 +4,7 @@
  */
 
 import type { EngineHandle, EngineIsolation } from '../engine/index.ts';
+import type { targetAnnotation } from '../internal/brands.ts';
 import type { TestFixtures } from '../types.ts';
 import type { ServiceValues } from './services.ts';
 
@@ -193,14 +194,19 @@ type InferredTargets<Targets> = Targets extends readonly (infer Each)[]
     : "The config's targets don't have inferred types because of a type annotation. Write the config with `as const satisfies E2EConfig` or `defineConfig` instead."
   : Targets;
 
-/** Targets whose `engine` is optional and can hold an engine, or `never`. */
+/**
+ * Targets typed by an annotation, or `never`: they carry the key only the
+ * `Target` type declares, and their engine is still the `EngineHandle` it
+ * declares. A target spread from an annotated one that sets an inferred
+ * engine of its own keeps the key but has engine types again.
+ */
 type UninferredTarget<Each> = Each extends unknown
-  ? 'engine' extends keyof Each
-    ? undefined extends Each['engine']
-      ? [Exclude<Each['engine'], undefined>] extends [never]
-        ? never
-        : Each
-      : never
+  ? typeof targetAnnotation extends keyof Each
+    ? Each extends { readonly engine: infer Engine }
+      ? [EngineHandle] extends [Engine]
+        ? Each
+        : never
+      : Each
     : never
   : never;
 
@@ -217,19 +223,12 @@ export type SelectedFixtures<Fixtures, Platform> = Fixtures extends unknown
     : Fixtures
   : never;
 
-/**
- * The engine handle of each target in `Config`. A target without an engine
- * has a plain `EngineHandle`. If the engine's platform type is `string`, the
- * target's `platform` is used instead.
- */
+/** The engine handle of each target in `Config`. */
 type ConfigEngines<Config> = Config extends { readonly targets: readonly (infer Each)[] }
   ? Each extends { readonly engine: EngineHandle<infer Fixtures extends object, infer Platform extends string, infer Isolation extends EngineIsolation> }
-    ? EngineHandle<Fixtures, string extends Platform ? TargetPlatform<Each> : Platform, Isolation>
-    : EngineHandle<{}, TargetPlatform<Each>>
+    ? EngineHandle<Fixtures, Platform, Isolation>
+    : never
   : never;
-
-/** The `platform` a target declares, else `string`. */
-type TargetPlatform<Target> = Target extends { readonly platform: infer Platform extends string } ? Platform : string;
 
 /**
  * Engine fixture names from `Handle`, excluding core fixtures. Core

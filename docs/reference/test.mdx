@@ -1221,10 +1221,9 @@ test('signs out', async ({ app, platform, device }) => {
   fixture that only other targets have is typed as `undefined`.
 - A target's engine fixtures, `app`, and `screen` are worker fixtures if
   `isolation: 'worker'` is set on its engine, and test fixtures otherwise.
-- If a target's platform type is `string`, as on a target without an
-  engine when `as const` isn't used on the config object, fixtures aren't
-  narrowed by a `platform` check. Check the fixture instead
-  (`device !== undefined`).
+- If a target's platform type is `string`, for example when the engine
+  factory types it as `string`, a `platform` check does not narrow
+  fixtures. Check the fixture instead (`device !== undefined`).
 - With `platforms` on a test, its fixtures are typed for the targets that
   run it. With `platforms: ['ios']`, `device` is typed as `Device`. On a
   `describe`, `platforms` doesn't change the types.

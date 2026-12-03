@@ -93,7 +93,7 @@ describe('e2e mcp telemetry', () => {
 
   it('sends nothing more once a session loads a config with telemetry: false', async () => {
     const cwd = tempDir();
-    writeFileSync(path.join(cwd, 'e2e.config.mjs'), "export default { telemetry: false, targets: [{ name: 'web', platform: 'web' }] };\n");
+    writeFileSync(path.join(cwd, 'e2e.config.mjs'), `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { telemetry: false, targets: [{ name: 'web', engine: defineEngine({ name: 'stub', version: '1.0.0', spiVersion: 1, platform: 'web' }) }] };\n`);
     const { telemetry, stdin, served, send, answered, events } = await servedWithTelemetry(cwd);
     // As the CLI's `main` does for every command.
     onTestFinished(telemetry.followConfigs());
@@ -108,7 +108,7 @@ describe('e2e mcp telemetry', () => {
 
   it('reads the project config at exit for a server that opened no session', async () => {
     const cwd = tempDir();
-    writeFileSync(path.join(cwd, 'e2e.config.mjs'), "export default { telemetry: false, targets: [{ name: 'web', platform: 'web' }] };\n");
+    writeFileSync(path.join(cwd, 'e2e.config.mjs'), `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { telemetry: false, targets: [{ name: 'web', engine: defineEngine({ name: 'stub', version: '1.0.0', spiVersion: 1, platform: 'web' }) }] };\n`);
     const { telemetry, stdin, served, events } = await servedWithTelemetry(cwd);
     stdin.end();
     await served;

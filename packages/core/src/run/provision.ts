@@ -9,7 +9,7 @@
 import { engineAppInfo, returnedEnv } from '../config/app.ts';
 import type { ResolvedTarget } from '../config/resolve.ts';
 import type { EnginePrepareResult } from '../engine/index.ts';
-import { ENGINE_SPI_VERSION, type EngineSpiVersion } from '../engine/contract.ts';
+import type { EngineSpiVersion } from '../engine/contract.ts';
 import type { DebugTrace } from '../internal/debug.ts';
 import { ConfigurationError, errorMessage, InfrastructureError, isE2EError, translateProvisioningError } from '../internal/errors.ts';
 import { Deadline, NEVER_ABORTS, sleep, withScopedBudget } from '../internal/time.ts';
@@ -38,25 +38,24 @@ export interface TargetProvenance {
 
 /**
  * What a target's engine declaration says about it: the one description the
- * runner grades against and the report records. A target without an engine is
- * agent-tools-only and honestly reports no capabilities.
+ * runner grades against and the report records.
  */
 export function describeTarget(target: ResolvedTarget): TargetProvenance {
   const engine = target.engine;
   const artifactCapabilities: TargetProvenance['artifactCapabilities'] = [];
-  if (engine?.artifacts !== undefined) {
+  if (engine.artifacts !== undefined) {
     artifactCapabilities.push('screenshot');
     if (engine.artifacts.startVideo !== undefined) artifactCapabilities.push('video');
   }
   return {
     engine: {
-      name: engine?.name ?? 'none',
-      version: engine?.version ?? 'unversioned',
-      spiVersion: engine?.spiVersion ?? ENGINE_SPI_VERSION,
+      name: engine.name,
+      version: engine.version,
+      spiVersion: engine.spiVersion,
     },
-    capabilities: [...(engine?.capabilities ?? [])].toSorted(),
+    capabilities: [...engine.capabilities].toSorted(),
     artifactCapabilities,
-    stateCapability: engine?.state !== undefined,
+    stateCapability: engine.state !== undefined,
   };
 }
 
@@ -208,7 +207,7 @@ export class PreparedEngines {
    */
   async prepare(target: ResolvedTarget, slots: number, scope: PrepareScope): Promise<EnginePrepareResult | void> {
     const engine = target.engine;
-    if (engine?.prepare === undefined) return;
+    if (engine.prepare === undefined) return;
     // Registered before the hook runs: a `prepare` that throws part-way still gets its `finish`.
     this.targets.push(target);
     try {
@@ -242,7 +241,7 @@ export class PreparedEngines {
     await Promise.all(
       this.targets.splice(0).map(async (target) => {
         const engine = target.engine;
-        if (engine?.finish === undefined) return;
+        if (engine.finish === undefined) return;
         // A handle's members are bound at `defineEngine`, so the hook travels on its own.
         const { finish } = engine;
         const timeoutMs = deadline.remaining();

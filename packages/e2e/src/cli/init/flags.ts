@@ -30,7 +30,7 @@ export function addInitOptions(command: Command): Command {
         `start from an example app downloaded from GitHub: ${EXAMPLE_IDS}; without a name, pick one from the list`,
       ).argParser(parseExample),
     )
-    .option('--engine <ids>', `engines for a new config, comma-separated: ${ENGINE_IDS.join(', ')}, or none`, parseNames('engine'))
+    .option('--engine <ids>', `engines for a new config, comma-separated: ${ENGINE_IDS.join(', ')}`, parseNames('engine'))
     .addOption(
       new Option('--gateway <id>', 'model gateway for agent steps in a new config; none for deterministic tests only').choices([
         ...GATEWAYS.map((gateway) => gateway.id),
@@ -73,18 +73,20 @@ export function checkInitFlags(options: InitFlagValues, command: Command): Omit<
   const { engine, skills, mcp, ...rest } = options;
   return {
     ...rest,
-    ...(engine === undefined ? {} : { engines: checkNames(command, '--engine', 'engine', engine, ENGINE_IDS) }),
-    ...(skills === undefined ? {} : { skills: checkNames(command, '--skills', 'skill directory', skills, SKILL_DIRS) }),
-    ...(mcp === undefined ? {} : { mcp: checkNames(command, '--mcp', 'MCP config file', mcp, MCP_FILES) }),
+    ...(engine === undefined ? {} : { engines: checkNames(command, '--engine', 'engine', engine, ENGINE_IDS, false) }),
+    ...(skills === undefined ? {} : { skills: checkNames(command, '--skills', 'skill directory', skills, SKILL_DIRS, true) }),
+    ...(mcp === undefined ? {} : { mcp: checkNames(command, '--mcp', 'MCP config file', mcp, MCP_FILES, true) }),
   };
 }
 
 /**
  * What an `--engine`, `--skills`, or `--mcp` list names: known values, each
- * once, or none for `none` alone. Anything else exits 2 with the valid values.
+ * once, or none for `none` alone where `takesNone` (every target needs an
+ * engine, so `--engine` takes no `none`). Anything else exits 2 with the
+ * valid values.
  */
-function checkNames<Name extends string>(command: Command, flag: string, noun: string, names: readonly string[], known: readonly Name[]): Name[] {
-  if (names.includes('none')) {
+function checkNames<Name extends string>(command: Command, flag: string, noun: string, names: readonly string[], known: readonly Name[], takesNone: boolean): Name[] {
+  if (takesNone && names.includes('none')) {
     if (names.length > 1) command.error(`error: ${flag}: none cannot be combined with other values`, { exitCode: 2 });
     return [];
   }
@@ -92,7 +94,7 @@ function checkNames<Name extends string>(command: Command, flag: string, noun: s
   const isKnown = (name: string): name is Name => (known as readonly string[]).includes(name);
   const unknown = locations.find((name) => !isKnown(name));
   if (unknown !== undefined) {
-    command.error(`error: ${flag}: unknown ${noun} "${unknown}"; expected ${[...known, 'none'].join(', ')}`, { exitCode: 2 });
+    command.error(`error: ${flag}: unknown ${noun} "${unknown}"; expected ${[...known, ...(takesNone ? ['none'] : [])].join(', ')}`, { exitCode: 2 });
   }
   return [...new Set(locations.filter(isKnown))];
 }

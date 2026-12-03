@@ -293,8 +293,8 @@ test('everywhere', ({ platform }) => log('body:' + platform));
         {
           config: {
             targets: [
-              { name: 'plain', platform: 'plain', engine: createFakeEngine().engine, app: FAKE_APP },
-              { name: 'fake', platform: 'fake', engine: createFakeEngine({ fixtures: true }).engine, app: FAKE_APP },
+              { name: 'plain', engine: createFakeEngine({ platform: 'plain' }).engine, app: FAKE_APP },
+              { name: 'fake', engine: createFakeEngine({ fixtures: true }).engine, app: FAKE_APP },
             ],
             workers: 1,
           },

@@ -19,7 +19,7 @@ export interface McpSessionSummary {
   readonly openErrorCode: string | undefined;
   /** Undefined when the open failed before the target resolved. */
   readonly platform: string | undefined;
-  /** Undefined before the target resolved, and for a target without an engine. */
+  /** Undefined before the target resolved. */
   readonly engine: SessionEngine | undefined;
   readonly headed: boolean;
   /** True when the session attached to an attempt held by a run. */
@@ -50,7 +50,7 @@ export class SessionUsage {
   private projectToolCalls = 0;
   private failedCalls = 0;
   private readonly errorCodes = new Map<string, number>();
-  private target: { readonly platform: string; readonly engine: SessionEngine | undefined } | undefined;
+  private target: { readonly platform: string; readonly engine: SessionEngine } | undefined;
 
   constructor(
     private readonly concurrent: number,
@@ -59,7 +59,7 @@ export class SessionUsage {
   ) {}
 
   /** Notes the target once the open resolved it, so a later failure still names the platform it failed on. */
-  resolved(platform: string, engine: SessionEngine | undefined, headed = this.headed): void {
+  resolved(platform: string, engine: SessionEngine, headed = this.headed): void {
     this.headed = headed;
     this.target = { platform, engine };
   }

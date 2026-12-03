@@ -20,6 +20,7 @@ import type { StepEvent } from '@e2e-dev/core/lib/run/steps';
 import { REPORT_AT, reportAttempt, reportDocument, reportError, reportResult, reportStep } from '../helpers/report.ts';
 import { SAMPLE_REPORT_SECRETS, sampleReport } from '../helpers/sample-report.ts';
 import { snapshot } from '../helpers/snapshot.ts';
+import { stubEngine } from '../helpers/fake-engine.ts';
 
 /** A structurally valid AI SDK model that is never called. */
 function fakeModel(provider: string, modelId: string): unknown {
@@ -454,12 +455,12 @@ describe('telemetry events', () => {
   });
 
   it('reports which config features a run used by count and option id, never a name the project chose', () => {
-    const engine = defineEngine({ name: 'acme-engine', version: '1.0.0', spiVersion: 1, observe: async () => snapshot([]) });
+    const engine = defineEngine({ name: 'acme-engine', version: '1.0.0', spiVersion: 1, platform: 'web', observe: async () => snapshot([]) });
     const config = resolveConfig(
       {
         targets: [
-          { name: 'acme-web', platform: 'web', engine, app: { url: 'https://acme.example/', command: { executable: 'node', args: ['acme-server.mjs'] } } },
-          { name: 'acme-staging', platform: 'web', engine, app: { url: 'https://staging.acme.example/', environment: 'staging' }, video: 'retain-on-failure' },
+          { name: 'acme-web', engine, app: { url: 'https://acme.example/', command: { executable: 'node', args: ['acme-server.mjs'] } } },
+          { name: 'acme-staging', engine, app: { url: 'https://staging.acme.example/', environment: 'staging' }, video: 'retain-on-failure' },
         ],
         workers: 3,
         retries: 1,
@@ -498,7 +499,7 @@ describe('telemetry events', () => {
 
   it('counts a judge as separate only when it is another model, not another instance of the same one', () => {
     const separate = (agent: Record<string, unknown>) =>
-      runCompletedEvent(sampleReport(), { ...RUN, config: resolveConfig({ targets: [{ platform: 'web' }], agents: { default: agent } } as never, { projectRoot: '/tmp/acme', env: {} }) })
+      runCompletedEvent(sampleReport(), { ...RUN, config: resolveConfig({ targets: [{ engine: stubEngine('web') }], agents: { default: agent } } as never, { projectRoot: '/tmp/acme', env: {} }) })
         .properties['config_separate_judge'];
     expect(separate({ model: fakeModel('openai', 'gpt-5'), judge: fakeModel('openai', 'gpt-5') })).toBe(false);
     expect(separate({ model: fakeModel('openai', 'gpt-5-mini'), judge: fakeModel('openai', 'gpt-5') })).toBe(true);

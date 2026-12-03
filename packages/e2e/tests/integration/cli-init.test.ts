@@ -24,7 +24,7 @@ const { createScaffold } = await import(scaffoldModule) as typeof import('../../
 const execFileAsync = promisify(execFile);
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(PACKAGE_ROOT, 'dist', 'cli', 'bin.js');
-const CONFIG = "export default { targets: [{ name: 'local', platform: 'test' }] };\n";
+const CONFIG = "import { defineEngine } from 'e2e/engine';\nexport default { targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', spiVersion: 1, platform: 'test' }) }] };\n";
 let dir: string;
 
 /** Links workspace packages into the fixture's node_modules, standing in for an install: the runner as `e2e`, everything else under `@e2e-dev`. */
@@ -78,7 +78,7 @@ describe('initializing standalone projects', () => {
     const originalLink = readlinkSync(agentsLink);
 
     await execFileAsync(process.execPath, [
-      CLI, 'init', '--yes', '--engine', 'none', '--gateway', 'none', '--skills', '.claude/skills', '--mcp', 'none', '--no-install',
+      CLI, 'init', '--yes', '--gateway', 'none', '--skills', '.claude/skills', '--mcp', 'none', '--no-install',
     ], { cwd: dir });
 
     expect(readFileSync(note, 'utf8')).toBe('project note');
@@ -176,27 +176,6 @@ describe('initializing standalone projects', () => {
     expect(config.targets[0]!.app.base).toMatchObject({ origin: 'http://localhost:3100' });
     expect(config.targets[0]!.app.command).toMatchObject({ executable: 'pnpm', args: ['run', script] });
     expect(config.targets[0]!.app.command?.reuseExisting).toBe(reuseExisting);
-  });
-
-  it('loads the engine-less scaffold and collects its HTTP example', async () => {
-    const scaffold = createScaffold([], { gateway: 'openrouter' });
-    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module', devDependencies: scaffold.dependencies }));
-    writeFileSync(path.join(dir, 'e2e.config.ts'), scaffold.config);
-    mkdirSync(path.join(dir, 'tests'));
-    for (const test of scaffold.tests) writeFileSync(path.join(dir, 'tests', `${test.name}.e2e.ts`), test.content);
-    linkPackages('e2e');
-    linkModules('ai', '@openrouter/ai-sdk-provider');
-
-    const raw = await loadConfigModule(path.join(dir, 'e2e.config.ts'));
-    const config = resolveConfig(raw, { projectRoot: dir, env: {} });
-    const collection = await collect(config);
-
-    expect(scaffold.dependencies).not.toHaveProperty('@e2e-dev/web');
-    expect(scaffold.dependencies).not.toHaveProperty('@e2e-dev/core');
-    expect(scaffold.dependencies).toMatchObject({ ai: '^7.0.0', '@openrouter/ai-sdk-provider': '^3.0.0' });
-    expect(config.agent.model).toMatchObject({ provider: expect.stringMatching(/^openrouter/), id: 'openai/gpt-6-luna-fast' });
-    expect(config.targets[0]!.app.base).toBeUndefined();
-    expect(collection.tests.map((test) => test.title)).toEqual(['app responds']);
   });
 
   it.each([
@@ -391,7 +370,7 @@ describe('initializing standalone projects', () => {
     writeFileSync(path.join(dir, 'package.json'), '{}');
     writeFileSync(
       path.join(dir, config),
-      "/** @type {import('e2e').E2EConfig} */\nexport default { tests: 'tests/**/*.e2e.js', targets: [{ name: 'local', platform: 'test' }] };\n",
+      "import { defineEngine } from 'e2e/engine';\n/** @type {import('e2e').E2EConfig} */\nexport default { tests: 'tests/**/*.e2e.js', targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', spiVersion: 1, platform: 'test' }) }] };\n",
     );
     mkdirSync(path.join(dir, 'tests'));
     writeFileSync(path.join(dir, 'tests', 'example.e2e.js'), "import { expect, test } from 'e2e';\n\ntest('plain JavaScript', () => {\n  expect(1 + 1).toBe(2);\n});\n");

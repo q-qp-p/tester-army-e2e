@@ -14,8 +14,7 @@ function configOf(...apps: TargetApp[]) {
     {
       targets: apps.map((app, index) => ({
         name: `t${index}`,
-        platform: 'web',
-        engine: defineEngine({ name: 'fake', version: '1.0.0', spiVersion: 1, observe: async () => snapshot([]) }),
+        engine: defineEngine({ name: 'fake', version: '1.0.0', spiVersion: 1, platform: 'web', observe: async () => snapshot([]) }),
         app,
       })),
     },

@@ -82,7 +82,7 @@ import { isLoopbackHost } from '@e2e-dev/core/lib/internal/urls';
 import { planAgentInstructions, writeAgentInstructions } from './init/agent-instructions.ts';
 import { findRegisteredMcpFiles, linkOnPath, planMcpRegistration } from './init/mcp-config.ts';
 import { addDependencies, addScripts, declaresDependency, describeManifestError, readPackage, serializePackage } from './init/package.ts';
-import { createScaffold, type ScaffoldModel } from './init/scaffold.ts';
+import { createScaffold, runnerDependency, type NonEmpty, type ScaffoldModel } from './init/scaffold.ts';
 import { MISSING_SKILL_MESSAGE, readSkillFiles } from './skill.ts';
 import { playWordmark } from './wordmark.ts';
 import type { InitOutcome, InitResult } from '../telemetry/events.ts';
@@ -108,7 +108,7 @@ export interface InitOptions {
   example?: string | true;
   /**
    * The answers given as flags; each one skips its prompt, and an omitted one
-   * takes the `--yes` default or asks. `engines` is empty for a config with no engine.
+   * takes the `--yes` default or asks.
    */
   engines?: readonly EngineId[];
   gateway?: GatewayChoice;
@@ -319,7 +319,7 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
   };
 
   // Engine and model gateway are choices for a new config only; an existing config's dependencies come from its imports.
-  let engines: readonly EngineId[] = [];
+  let newEngines: NonEmpty<EngineId> | undefined;
   let model: ScaffoldModel | undefined;
   const configFlags = ([['engines', 'engine'], ['gateway', 'gateway'], ['endpoint', 'endpoint']] as const)
     .filter(([option]) => options[option] !== undefined)
@@ -329,15 +329,20 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
   }
   if (existingConfig === undefined) {
     const selectedEngines = given.engines ?? await clack.multiselect<EngineId>({
-      message: 'Which engines? Select none for HTTP tests or your own engine.',
+      message: 'Which engines?',
       options: getEnginePresets().map(({ id, label, hint }) => ({ value: id, label, hint })),
       initialValues: [...DEFAULT_ENGINE_IDS],
-      required: false,
+      required: true,
     });
     if (isCancelled(selectedEngines)) return cancel();
     // Preset order, whatever order they were toggled or typed in, so the config and telemetry read the same each time.
-    engines = getEnginePresets().map(({ id }) => id).filter((id) => selectedEngines.includes(id));
-    for (const { label, host } of engines.map(getEnginePreset)) {
+    const [firstEngine, ...otherEngines] = getEnginePresets().map(({ id }) => id).filter((id) => selectedEngines.includes(id));
+    if (firstEngine === undefined) {
+      clack.log.error(`A new config needs at least one engine: pick one, or pass --engine with ${getEnginePresets().map(({ id }) => id).join(', ')}`);
+      return done('invalid-project', 2);
+    }
+    newEngines = [firstEngine, ...otherEngines];
+    for (const { label, host } of newEngines.map(getEnginePreset)) {
       if (host !== undefined && host !== os.platform()) clack.log.warn(`${label} does not run on this operating system: pick the other targets here with --target`);
     }
 
@@ -363,9 +368,10 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
     } else if (gateway !== 'none') {
       model = { gateway };
     }
-    facts.engine = engines.length === 0 ? 'none' : engines.join(',');
+    facts.engine = newEngines.join(',');
     facts.gateway = model?.gateway ?? 'none';
   }
+  const engines: readonly EngineId[] = newEngines ?? [];
 
   const skillDirs = given.skills ?? await askLocations(
     SKILL_LOCATIONS.map(({ dir, hint }) => ({ value: dir, hint })),
@@ -436,11 +442,12 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
   } else if (framework?.kind === 'unsupported') {
     clack.log.warn(`Found ${framework.framework}, but ${framework.reason}; set app.url and app.command in e2e.config.ts, see ${DOCS_URL}${framework.docs}`);
   }
-  const scaffold = createScaffold(engines, model, app === undefined ? undefined : { app, manager });
-  // The scaffold's config and example read APP_URL; an existing config says where its own app is.
-  const needsAppUrl = existingConfig === undefined && scaffold.needsAppUrl;
+  // Only a new config has a scaffold: an existing config keeps its engines, its example tests, and where its app is.
+  const scaffold = newEngines === undefined ? undefined : createScaffold(newEngines, model, app === undefined ? undefined : { app, manager });
+  // The scaffold's config and example read APP_URL.
+  const needsAppUrl = scaffold?.needsAppUrl === true;
   // The example belongs to a new config: beside an existing one, a test that is gone was deleted on purpose.
-  const tests = existingConfig !== undefined
+  const tests = scaffold === undefined
     ? []
     : scaffold.tests.map((test) => ({ relative: path.join('tests', `${test.name}.e2e.ts`), content: test.content }));
   const newTests = tests.filter((test) => !existsSync(path.join(cwd, test.relative)));
@@ -455,7 +462,7 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
     ? undefined
     : missingConfigDependencies({ cwd, config: existingConfig, source: existingConfigText, manifest: pkg.manifest, manager });
   if (imported?.warning !== undefined) clack.log.warn(imported.warning);
-  const dependencies = addDependencies(pkg.manifest, { ...scaffold.dependencies, ...imported?.dependencies });
+  const dependencies = addDependencies(pkg.manifest, { ...(scaffold?.dependencies ?? runnerDependency()), ...imported?.dependencies });
   const { manifest, additions: scripts } = addScripts(dependencies.manifest, SCRIPTS);
   if (example === undefined && dependencies.additions.length > 0) {
     clack.log.info(`Add dev dependencies: ${dependencies.additions.map(([name, version]) => `${name}@${version}`).join(', ')}`);
@@ -511,7 +518,7 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
     ...(pkg.original === undefined || dependencies.additions.length > 0 || scripts.length > 0
       ? [{ relative: 'package.json', content: serializePackage(manifest, pkg.original), existing: pkg.original !== undefined }]
       : []),
-    ...(existingConfig === undefined ? [{ relative: 'e2e.config.ts', content: scaffold.config, existing: false }] : []),
+    ...(scaffold === undefined ? [] : [{ relative: 'e2e.config.ts', content: scaffold.config, existing: false }]),
     ...newTests.map((test) => ({ ...test, existing: false })),
   ];
 
@@ -610,7 +617,7 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
       existingConfig,
       existingConfigText,
       newTargets: engines.map((id) => getEnginePreset(id).platform).map((platform) => ({ name: platform, platform })),
-      newStartsApp: scaffold.startsApp,
+      newStartsApp: scaffold?.startsApp === true,
       webBuild: existingConfigText === undefined ? app?.production?.build : servedBuild(manifest, existingConfigText),
       dependsOn: (name) => declaresDependency(manifest, name),
     });
@@ -885,7 +892,6 @@ function continueSteps(engines: readonly EngineId[], model: ScaffoldModel | unde
   return [
     ...(model === undefined ? ['add a model to agents in e2e.config.ts'] : []),
     ...(keys.length > 0 && !keys.some((key) => process.env[key] !== undefined) ? [`set ${keys[0]}`] : []),
-    ...(engines.length === 0 ? ['add an engine target to e2e.config.ts'] : []),
     ...engines.flatMap((id) => getEnginePreset(id).pointAtApp ?? []),
   ];
 }

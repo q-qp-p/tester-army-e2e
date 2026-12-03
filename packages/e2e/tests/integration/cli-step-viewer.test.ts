@@ -100,7 +100,7 @@ const { engine } = createFakeEngine({
   },
 });
 
-export default { targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }] };
+export default { targets: [{ name: 'fake', engine, app: FAKE_APP }] };
 `;
 
 /** Starts a project on the terminal stand-in. The child is stopped before the project is removed. */
@@ -353,7 +353,7 @@ const executor = {
     return { status: 'passed', summary: 'Tapped Submit' };
   },
 };
-export default { targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }], agents: { default: { executor } } };
+export default { targets: [{ name: 'fake', engine, app: FAKE_APP }], agents: { default: { executor } } };
 `;
     const suite = `import { test } from 'e2e';
 
@@ -661,7 +661,7 @@ const { engine } = createFakeEngine({
     }
   },
 });
-export default { targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }] };
+export default { targets: [{ name: 'fake', engine, app: FAKE_APP }] };
 `;
     const run = await heldRun(context, { config });
     const opened = run.press('s');
