@@ -1,15 +1,16 @@
 ---
 title: Integrasi berkelanjutan
 sidebarTitle: Siapkan CI
-description: Jalankan e2e di GitHub Actions, deployment Vercel, GitLab CI/CD, Expo Workflows, Bitrise, Codemagic, Norrix, atau layanan CI apa pun yang menjalankan Node.
+description: "Jalankan tes e2e di CI pada GitHub Actions, Vercel, GitLab CI/CD, Expo Workflows, Bitrise, Codemagic, Norrix, atau layanan CI apa pun yang menjalankan Node, dengan laporan dan sharding."
 "og:image": "https://e2e.com/docs/images/og/ci.png?v=01be716140"
 "twitter:image": "https://e2e.com/docs/images/og/ci.png?v=01be716140"
+keywords: [CI, continuous integration, pipeline, sharding]
 ---
 
 e2e berjalan di layanan CI yang dapat menjalankan Node 24.8 atau lebih baru
 (22.22.3 atau lebih baru untuk Node 22), atau [Bun](/reference/cli#bun) 1.4.3
 atau lebih baru untuk tes web. Setiap job menginstal dependensi, menjalankan
-aplikasi atau perangkat, menjalankan tes, lalu mengunggah `.e2e/`.
+aplikasi atau perangkat, menjalankan `e2e run`, lalu mengunggah `.e2e/`.
 
 ## Pilih layanan CI
 
@@ -39,51 +40,49 @@ aplikasi atau perangkat, menjalankan tes, lalu mengunggah `.e2e/`.
 
 Untuk layanan CI lain, salin workflow [GitHub Actions](/ci/github-actions).
 Untuk menyewa browser atau perangkat dari layanan cloud, lihat
-[Browser dan perangkat cloud](/integrations).
+[Integrasi](/integrations).
 
 ## Unggah laporan
 
-Unggah `.e2e/` di akhir setiap job, termasuk saat tes gagal. Folder ini berisi:
+Selalu unggah `.e2e/` di akhir job, termasuk saat tes gagal:
 
 | Jalur | Isi |
 | --- | --- |
-| `report.json` | Laporan setiap eksekusi yang mencapai tahap tes |
-| `junit.xml` | Dengan reporter `junit` (`--reporter list,junit`): hasil, tes yang dilewati oleh [filter tes](/filters), serta kegagalan startup seperti `APP_UNREACHABLE` dalam rangkaian `run` |
-| `results/` | Halaman trace, screenshot, dan dump layar dari setiap tes. Dengan `--video`, folder ini juga berisi video untuk setiap target yang engine-nya dapat merekam |
+| `report.json` | Laporan JSON lengkap untuk eksekusi |
+| `junit.xml` | JUnit XML (dengan `--reporter list,junit`), termasuk tes yang difilter sebagai dilewati dan kegagalan startup |
+| `results/` | Halaman trace, screenshot, dump layar, dan video (dengan `--video`) |
 
-Arahkan integrasi laporan tes layanan CI Anda ke `.e2e/junit.xml`.
-Di GitLab, `junit.xml` juga menautkan screenshot setiap kegagalan agar tampil
-di laporan tes. Opsi [`output`](/reference/config#output) memindahkan `.e2e/`.
+Arahkan tampilan laporan tes layanan CI Anda ke `.e2e/junit.xml`. Di GitLab,
+`junit.xml` otomatis menautkan screenshot kegagalan secara inline. Anda dapat
+memindahkan `.e2e/` dengan opsi [`output`](/reference/config#output).
 
 ## Kredensial model
 
-Berikan job kredensial yang diperlukan provider, misalnya
-`AI_GATEWAY_API_KEY` (lihat [Model](/models)). Tes yang tidak menggunakan
-`agent` tidak memerlukannya.
+Berikan API key yang diharapkan provider Anda, seperti `AI_GATEWAY_API_KEY`
+(lihat [Model](/models)). Rangkaian tes yang hanya memakai locator tidak
+memerlukan kunci model apa pun.
 
 <Warning>
-Setiap job yang memiliki key tersebut memberikannya kepada kode yang dijalankan:
-tes, konfigurasi, dan dependensi. Berikan key hanya pada build dari branch yang
-Anda percayai. Jalankan kode pull request yang tidak tepercaya tanpa secret dan
-token dengan izin tulis. Lihat [Keamanan](/security).
+Setiap job dengan API key memaparkannya kepada kode tes, konfigurasi, dan
+dependensi Anda. Berikan secret hanya kepada branch yang Anda percayai.
+Jalankan kode pull request yang tidak tepercaya tanpa secret dan tanpa token
+tulis. Lihat [Keamanan](/security).
 </Warning>
 
-Simpan key sebagai secret CI dan tetapkan batas pengeluaran jika tersedia.
-GitHub tidak memberikan secret kepada pull request dari fork.
+Simpan key di secret CI dan atur batas pengeluaran bila provider Anda
+mendukungnya. GitHub Actions otomatis tidak memberikan secret kepada pull
+request dari fork.
 
 ## Perubahan saat CI aktif
 
 Mode CI aktif jika `CI` memiliki nilai selain string kosong, `0`, atau
 `false`. Untuk menggunakan nilai default ini secara lokal, jalankan
-`CI=1 npx e2e run`:
+`CI=1 npx e2e run`.
 
-| Pengaturan | Lokal | CI |
-| --- | --- | --- |
-| `retries` | `0` | `1` |
-| `workers` | setengah jumlah core | `1` |
-| `cache` jika belum ditetapkan | `read-write` | `read-only` |
-| `.only` | diizinkan | ditolak dengan `ONLY_IN_CI` |
-| `command.reuseExisting` | digunakan | diabaikan dengan pemberitahuan |
+Secara bawaan, e2e memakai satu worker, mencoba ulang tes yang gagal satu
+kali, dan membaca cache tanpa menulisnya. CI juga menolak tes yang difokuskan
+(`.only`) dan mengabaikan `command.reuseExisting`. Lihat
+[nilai bawaan CI](/reference/config#ci) untuk detailnya.
 
 Untuk mengubah nilai default worker dan retry, gunakan flag:
 
@@ -188,71 +187,58 @@ Aturan berikut berlaku di setiap layanan:
 ## Jadikan tes sebagai syarat pull request
 
 Setiap exit code non-zero, termasuk kegagalan langkah agent, membuat job gagal.
-Untuk mencegah penggabungan saat eksekusi gagal, jadikan job e2e sebagai
-pemeriksaan wajib. [Men-debug eksekusi](/debugging#read-the-failure) mencantumkan
-setiap exit code dan menjelaskan apakah menjalankan ulang job dapat membantu.
+Jadikan job e2e sebagai pemeriksaan wajib untuk memblokir penggabungan saat
+ada kegagalan; jangan hanya mengandalkan penghitungan tes yang gagal dari file
+laporan, karena cara itu melewatkan error tingkat eksekusi. Lihat
+[Error](/reference/errors#exit-codes) untuk exit code-nya.
 
-Agar hasil pemeriksaan tetap konsisten:
+Agar pemeriksaan PR tetap cepat dan dapat diprediksi:
 
-- Berikan satu [tujuan atomik](/core-concepts#goals) untuk setiap `agent.act`.
-  Lalu periksa hasilnya dengan assertion locator atau `agent.assert`.
-- [Commit cache replay](/cache#commit-the-replay-cache). `agent.act` yang
-  diputar ulang tidak memanggil model. Dengan agent bawaan, cache miss,
-  penyerahan kendali, dan setiap penilaian agent (`agent.assert`, `agent.waitFor`,
-  `agent.extract`) akan memanggil model.
-- Pantau tes flaky. Laporan menandai tes yang hanya berhasil saat retry di CI
-  sebagai flaky.
-- Tambahkan `--max-failures <n>` agar eksekusi berhenti setelah sejumlah tes gagal.
-  Dengan begitu, deployment yang rusak tidak menghabiskan pemanggilan model
-  untuk setiap langkah berikutnya. Job keluar dengan kode 1.
-- Tambahkan `--max-duration <ms>` untuk membatasi waktu eksekusi tes. Penghitung
-  waktu dimulai saat tes berjalan, bukan saat aplikasi mulai. Job keluar dengan
-  kode 1.
+- Berikan setiap `agent.act` langkah menuju satu [tujuan](/core-concepts#goals),
+  diikuti assertion locator atau `agent.assert`.
+- [Commit cache replay](/cache#commit-the-replay-cache) agar langkah
+  `agent.act` yang direkam diputar ulang tanpa panggilan model. (Cache miss,
+  penyerahan kendali, dan penilaian agent tetap memanggil model.)
+- Waspadai tes flaky: e2e menandai setiap tes yang hanya lolos pada percobaan
+  ulang sebagai flaky.
+- Gunakan `--max-failures <n>` untuk berhenti lebih awal pada deployment yang
+  rusak, alih-alih menghabiskan panggilan model pada setiap tes yang tersisa.
+- Gunakan `--max-duration <ms>` untuk membatasi waktu eksekusi tes (penghitung
+  waktu dimulai setelah tes berjalan, tidak termasuk startup aplikasi).
 
 ## Jalankan hanya tes yang terdampak
 
-Pada pull request, berikan `--changed-since` agar [filter tes](/filters) dapat
-melewati tes yang kemungkinan tidak terdampak oleh perubahan. Jika filter
-memberi skor pada tes, seperti decision filter, setiap target memulai file yang
-paling mungkin gagal terlebih dahulu. Tanpa flag ini, seperti di `main`, seluruh
-rangkaian tes dijalankan. Lihat [Tambahkan decision filter](/filters#add-the-decision-filter).
-
-Dengan nilai default CI satu worker, file hanya diurutkan berdasarkan kelompok
-relevansi, lalu urutan pengumpulan tes menentukan urutan jika skornya sama.
-e2e membaca [riwayat durasi](#cache-the-timings-history) hanya jika jumlah
-worker lebih dari satu. Lihat [Mulai dari yang paling mungkin gagal](/filters#start-the-likeliest-first).
+Berikan `--changed-since` pada pull request agar [filter tes](/filters)
+melewati tes yang kecil kemungkinan terdampak oleh diff dan menjalankan file
+yang paling berisiko lebih dulu. Tanpa flag ini (seperti di `main`), seluruh
+rangkaian tes dijalankan. Lihat
+[Tambahkan decision filter](/filters#add-the-decision-filter).
 
 ## Cache riwayat durasi
 
-Dengan lebih dari satu worker, `e2e run` memulai file terlama terlebih dahulu,
-setelah file yang belum memiliki riwayat durasi. Urutan diambil dari
-`<output>/timings.json` (default-nya `.e2e/timings.json`), file berukuran beberapa
-KB yang diperbarui setelah setidaknya satu file selesai dijalankan. Checkout CI
-yang baru belum memiliki file ini, jadi pulihkan dari cache CI sebelum eksekusi
-dan simpan kembali sesudahnya. Langkahnya tersedia di
-[GitHub Actions](/ci/github-actions#cache-the-timings-history).
+Saat berjalan dengan beberapa worker, `e2e run` memakai
+`<output>/timings.json` (`.e2e/timings.json` secara bawaan) untuk memulai file
+tes yang paling lambat lebih dulu. Simpan dan pulihkan file ini di cache CI
+agar checkout baru tetap mendapat percepatannya. Lihat
+[GitHub Actions](/ci/github-actions#cache-the-timings-history) untuk
+contohnya.
 
-- File ini hanya memberi saran urutan. Jika hilang, rusak, atau tidak valid,
-riwayat dianggap kosong dan eksekusi menggunakan `report.json` sebelumnya. File
-  yang dipulihkan dapat mengubah urutan file, tetapi tidak mengubah hasil tes.
-- Durasi file dicatat hanya jika seluruh isinya dijalankan. Eksekusi dengan `--grep`
-  atau `--last-failed` tidak mengubah entri file yang hanya dijalankan sebagian.
-- CI menggunakan satu worker secara default. Tetapkan
-  [`workers`](/reference/config#workers) atau berikan `--workers` untuk
-  memanfaatkan riwayat durasi.
-- Gunakan branch sebagai key cache, dengan `main` sebagai fallback, agar pull
-  request baru menggunakan riwayat dari `main`. Jika memakai
-  [sharding](#sharding), tambahkan indeks shard ke key.
-- `--timings <file>` membaca dan menulis jalur lain.
+- File ini hanya bersifat saran: file yang hilang atau tidak valid tidak
+  pernah memengaruhi hasil tes.
+- Eksekusi parsial (`--grep`, `--last-failed`) tidak menimpa durasi untuk
+  file yang tidak dijalankan seluruhnya.
+- Gunakan branch sebagai key cache dengan `main` sebagai fallback (dan
+  sertakan indeks shard bila Anda memakai [sharding](#sharding)).
+- Ingat bahwa CI secara bawaan memakai `workers: 1`; atur `workers` atau
+  berikan `--workers` agar berjalan paralel.
 
 ## Pembagian tes ke shard
 
-`--shard <index/total>` menjalankan satu bagian dari rangkaian tes. Setiap job
-menjalankan perintah yang sama dengan indeksnya sendiri, dan setiap mesin
-membagi rangkaian tes dengan cara yang sama. Shard tanpa tes gagal dengan
-`NO_TESTS`. Jika jumlah shard pada matrix dapat melebihi jumlah tes, tambahkan
-`--pass-with-no-tests`. Aturan pembagian tersedia di
-[referensi CLI](/reference/cli#flags).
+Berikan `--shard <index/total>` untuk membagi rangkaian tes ke beberapa job CI
+paralel. Setiap mesin membagi rangkaian tes dengan cara yang sama. Jika sebuah
+shard bisa berakhir tanpa tes (misalnya matrix yang lebih lebar daripada
+rangkaian tes), tambahkan `--pass-with-no-tests`. Lihat
+[referensi CLI](/reference/cli#flags) untuk detail pembagiannya.
 
 Di GitHub Actions, matrix menjalankan satu job untuk setiap shard:
 
@@ -265,34 +251,64 @@ jobs:
         shard: [1, 2, 3]
     steps:
       # ...
-      - run: npx e2e run --shard ${{ matrix.shard }}/3 --reporter list,junit
+      - run: npx e2e run --shard ${{ matrix.shard }}/3 --pass-with-no-tests --output .e2e/shard-${{ matrix.shard }}
 ```
 
-Unggah `report.json` dan `junit.xml` dari setiap shard dengan nama yang
-mencantumkan indeks shard. e2e belum dapat menggabungkan laporan shard.
+Untuk menjalankan ulang kegagalan sebuah shard sebelum mengunggah, jalankan
+`e2e run --last-failed` dengan `--output` asli shard itu. Jangan berikan
+`--shard` agar eksekusi ulang memakai kegagalan yang sudah dipilih dari shard
+tersebut.
 
-## Jalankan ulang tes yang tidak lulus
+Gunakan job terakhir untuk menerbitkan satu laporan bagi seluruh matrix:
 
-`--last-failed` hanya menjalankan tes yang tidak lulus pada eksekusi sebelumnya,
-berdasarkan `report.json` di direktori output. Jalankan flag ini pada langkah
-yang sama dengan eksekusi pertama:
+1. Unggah direktori output setiap shard dengan `if: always()`. Sertakan
+   `report.json`, `report-with-reruns.json` bila ada, dan `results/`.
+2. Beri job penggabungan `needs: e2e` dan `if: always()`. Checkout revisi yang
+   sama, pasang proyek, dan unduh artifact dari eksekusi dan percobaan
+   workflow ini ke direktori terpisah seperti `.e2e/shard-1`,
+   `.e2e/shard-2`, dan `.e2e/shard-3`.
+3. Jalankan [`e2e merge-reports`](/reference/cli#e2e-merge-reports) pada
+   direktori-direktori itu. Setiap shard harus ada, termasuk yang kosong.
+   Unggah seluruh direktori hasil penggabungan dengan `if: always()` agar
+   tautan trace tetap berfungsi.
+
+<CodeGroup>
+```bash npm
+npx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+
+```bash pnpm
+pnpm exec e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+
+```bash bun
+bunx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+</CodeGroup>
+
+Konfigurasikan penerbit PR seperti `github()` hanya di job penggabungan,
+misalnya dengan memberikan `--config` terpisah di sana. Beri job itu izin yang
+dibutuhkan penerbitnya. Jika konfigurasi penggabungan Anda simpan di
+subdirektori, berikan jalur `--output` absolut agar laporan berada di luar
+direktori itu. Untuk menjalankan ulang kegagalan dari seluruh matrix, unduh
+direktori hasil penggabungan dan berikan `--last-failed --output` dengan jalur
+direktori itu ke perintah eksekusi.
+
+## Menjalankan ulang kegagalan
+
+`--last-failed` hanya menjalankan ulang tes yang gagal pada eksekusi sebelumnya
+(dibaca dari `.e2e/report.json`). Anda dapat merangkainya di langkah CI yang
+sama:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed
 ```
 
-Eksekusi ulang mempertahankan artefak dari eksekusi pertama dan menulis artefaknya sendiri
-di `rerun-<n>/` dalam direktori setiap tes, sehingga satu unggahan berisi
-keduanya. Selain `report.json`, eksekusi ulang menulis `report-with-reruns.json`
-yang menggabungkan hasil eksekusi pertama dan semua eksekusi ulang berikutnya
-dalam satu laporan. [Referensi CLI](/reference/cli#flags)
-menjelaskan status yang termasuk gagal.
-
-Untuk menjalankan ulang di job terpisah, unduh `report.json` dari job sebelumnya
-ke direktori output. Jika job sebelumnya juga merupakan eksekusi ulang, unduh
-juga `report-with-reruns.json` yang sesuai agar hasil dan percobaan sebelumnya
-tetap tercakup. Unduh juga `results/` jika Anda memerlukan berkas dari tiap
-percobaan.
+Eksekusi ulang mempertahankan artifact asli, menyimpan artifact miliknya di
+`rerun-<n>/`, dan menulis `report-with-reruns.json` gabungan di samping
+`report.json`. Jika Anda menjalankan percobaan ulang di job CI terpisah, unduh
+`report.json` dari job sebelumnya (beserta `report-with-reruns.json` dan
+`results/` bila Anda ingin riwayat lengkap).
 
 ## Berikutnya
 

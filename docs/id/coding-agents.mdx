@@ -1,15 +1,16 @@
 ---
 title: Coding agent
-description: Berikan skill, sesi aplikasi aktif, dan laporan kepada coding agent agar dapat menulis serta men-debug tes.
+description: "Biarkan Claude Code, Codex, atau Cursor menulis, menjalankan, dan men-debug tes e2e dengan skill e2e, sesi aplikasi langsung lewat server MCP e2e, dan laporan trace."
 "og:image": "https://e2e.com/docs/images/og/coding-agents.png?v=c6990935d7"
 "twitter:image": "https://e2e.com/docs/images/og/coding-agents.png?v=c6990935d7"
 ---
 
-Coding agent seperti Claude Code, Codex, atau Cursor dapat menulis, menjalankan,
-dan men-debug tes e2e. Agent mempelajari e2e dari skill, menggunakan aplikasi
-melalui server `e2e mcp`, dan membaca halaman trace dari tes yang gagal.
+Coding agent seperti Claude Code, Codex, atau Cursor dapat menulis,
+menjalankan, dan men-debug tes e2e. Agent mempelajari e2e dari skill, memakai
+aplikasi lewat server `e2e mcp`, dan membaca halaman trace dari tes yang
+gagal.
 
-## Instal skill
+## Pasang skill
 
 <CodeGroup>
 ```bash npm
@@ -25,274 +26,221 @@ bunx e2e init
 ```
 </CodeGroup>
 
-| Jalur | Digunakan oleh |
+| Jalur | Dipakai oleh |
 | --- | --- |
 | `.agents/skills/e2e/` | Codex, Cursor, OpenCode, dan agent lain yang membaca `.agents/skills` |
-| `.claude/skills/e2e/` | Claude Code. Symlink ke `.agents/skills/e2e/` jika keduanya dipasang. |
+| `.claude/skills/e2e/` | Claude Code. Symlink ke `.agents/skills/e2e/` bila keduanya dipasang. |
 
-Salinan ini berisi `SKILL.md` dan referensi tiap topik.
-[`e2e upgrade`](/reference/cli#e2e-upgrade) memperbaruinya, termasuk setelah Anda
-melakukan upgrade dengan pengelola paket. Tanpa `init`, `npx skills add e2e-inc/e2e`
-menginstal skill, sementara `npx e2e guide [topic]` menampilkan skill dari paket
-yang telah diinstal. Plugin di bawah ini memasang ketiga skill e2e di setiap proyek.
-
-`init` juga menambahkan baris ini ke `AGENTS.md`, sehingga prompt seperti
-"tambahkan tes untuk checkout" dapat mengarahkan agent ke skill. Untuk Claude
-Code, baris di `CLAUDE.md` menggunakan jalur `.claude/skills`; jika file belum
-ada, `init` akan membuatnya. Tambahkan baris ini sendiri jika Anda memasang
-skill dengan cara lain:
+`init` menulis `SKILL.md` dan referensi topik di sana, dan
+[`e2e upgrade`](/reference/cli#e2e-upgrade) menjaganya tetap mutakhir. Perintah
+itu juga menambahkan penunjuk ke `AGENTS.md` (dan ke `CLAUDE.md`, dengan jalur
+`.claude/skills`), membuat file bila perlu, sehingga prompt seperti "tambahkan
+tes untuk checkout" memakai skill tersebut:
 
 ```md title="AGENTS.md"
 End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or running one.
 ```
 
-Paket e2e juga menyertakan dokumentasi ini sebagai halaman `.mdx` agar dapat
-dibaca offline, di `node_modules/e2e/docs` untuk proyek satu paket. Tautan
-seperti `/reference/cli` mengarah ke `docs/reference/cli.mdx`.
+Tanpa `init`, pasang skill dengan `npx skills add e2e-inc/e2e` dan tambahkan
+baris itu sendiri, atau cetak skill dengan `npx e2e guide [topic]`. Paket ini
+juga menyertakan dokumentasi ini secara offline di `node_modules/e2e/docs/`.
 
-<Accordion title="Instal plugin Claude Code, Codex, atau Cursor">
+Claude Code, Codex, dan Cursor juga dapat memasang ketiga skill e2e sebagai
+[plugin](/reference/cli#plugins-and-skill-registries), dan pnpm dapat
+[menautkan skill](/reference/cli#skills-linked-by-pnpm) alih-alih menyimpan
+salinan.
 
-Repository e2e menyediakan marketplace plugin untuk Claude Code, Codex, dan
-Grok Build yang membaca file Claude Code. Cursor memuat plugin dari folder
-plugin lokal:
+## Biarkan agent memakai aplikasi
 
-<CodeGroup>
-```bash Claude
-claude plugin marketplace add e2e-inc/e2e
-claude plugin install e2e@e2e
+`e2e mcp` adalah server MCP yang memberi agent sesi langsung pada aplikasi
+Anda, di web, iOS, atau Android. Agent melihat layar, bertindak padanya, dan
+memeriksa hasil kerjanya.
+
+| Tugas | Tanpa `e2e mcp` | Dengan `e2e mcp` |
+| --- | --- | --- |
+| Menulis tes | Menebak locator, menjalankan, gagal, menebak lagi | Menulis tes selagi menelusuri alur, dari baris tes yang sudah diperiksa sesi |
+| Mengubah UI | Selesai bila berhasil dikompilasi | Membuka halaman dan memeriksa hasilnya |
+| Mereproduksi bug | Menebak dari kode | Mengikuti langkah-langkahnya di aplikasi |
+| Memperbaiki tes yang gagal | Mengklik alurnya lagi | Menjalankan tes dan berhenti pada kegagalan |
+| Menunjukkan perubahan di PR | Mendeskripsikannya | Merekam video |
+
+Server ini tidak memerlukan model. Anda hanya memerlukannya bila agent
+menjalankan tes dengan langkah agent yang belum ada di cache.
+
+### Daftarkan server
+
+`e2e init` menawarkan untuk menulis pendaftaran bagi Claude Code, Cursor, dan
+Codex, dan plugin Codex dan Cursor sudah menyertakan servernya. Untuk
+menambahkannya secara manual, pasang dependensi Anda dan jalankan klien di
+direktori proyek:
+
+<Tabs>
+  <Tab title="Claude Code">
+    ```json title=".mcp.json"
+    {
+      "mcpServers": {
+        "e2e": { "command": "npx", "args": ["e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Codex">
+    ```toml title=".codex/config.toml"
+    [mcp_servers.e2e]
+    command = "npx"
+    args = ["e2e", "mcp"]
+    ```
+  </Tab>
+  <Tab title="Cursor">
+    ```json title=".cursor/mcp.json"
+    {
+      "mcpServers": {
+        "e2e": { "command": "npx", "args": ["e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="OpenCode">
+    ```json title="opencode.json"
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "mcp": {
+        "e2e": { "type": "local", "command": ["npx", "e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+Percayai proyek di Codex, dan mulai sesi baru di klien mana pun. Jika target
+Anda mendefinisikan `app.command`, sesi menjalankan aplikasi Anda dan mencetak
+URL serta port-nya. Konfigurasi membaca environment server MCP, bukan shell
+agent Anda.
+
+Lihat [Penyiapan](/reference/mcp#setup) untuk `claude mcp add`, package
+manager lain, dan error `Connection closed`. Tanpa `e2e.config.ts`, agent
+membuka sesi dengan [menyebut engine-nya](/reference/mcp#without-a-config).
+
+## Minta kepada agent
+
+- "Tambahkan checkbox Remember me ke formulir login. Periksa di aplikasi dengan e2e."
+- "Tulis tes untuk checkout selagi kamu menelusurinya di aplikasi."
+- "Reproduksi issue #123 di aplikasi dan rekam videonya."
+
+Tambahkan "headed" untuk menonton browser atau simulator lokal.
+
+## Bagaimana agent menulis dan menjalankan tes
+
+Skill menyuruh agent membaca konfigurasi dan satu tes yang sudah ada lebih
+dulu. Dengan `e2e mcp`, agent kemudian menelusuri alur dalam sebuah sesi.
+Setiap tindakan dijawab dengan [baris tes](/reference/mcp#test_lines) yang
+mengulanginya, dan agent mencoba baris lain, seperti assertion, dengan
+[`run_code`](/reference/mcp#run_code) sebelum menuliskannya:
+
+```text wrap
+Tapped #n31.
+Test line: await screen.getByRole("button", "Sign in").tap();
 ```
 
-```bash Codex
-codex plugin marketplace add e2e-inc/e2e
-codex plugin add e2e@e2e
-```
+Setiap tes memeriksa satu perilaku: siapkan state awal, bertindak menuju satu
+tujuan, lalu periksa hasilnya di akhir.
 
-```bash Cursor
-repo=$(mktemp -d)
-git clone --depth 1 https://github.com/e2e-inc/e2e "$repo"
-mkdir -p ~/.cursor/plugins/local
-rm -rf ~/.cursor/plugins/local/e2e
-cp -R "$repo/plugins/e2e" ~/.cursor/plugins/local/
-```
-</CodeGroup>
+```ts title="tests/shop.e2e.ts"
+import { test, expect } from 'e2e';
 
-Mulai sesi baru. Di Cursor, jalankan **Developer: Reload Window**. Di Cursor
-Teams dan Enterprise, plugin lokal memerlukan pengaturan admin **Allow Local
-Plugin Imports**, atau admin dapat mengimpor `e2e-inc/e2e` sebagai marketplace
-untuk tim. Plugin menambahkan skill `e2e`, `create-verification-skill`, dan
-`migrate-to-e2e`, bukan paket npm. Di Codex dan Cursor, plugin juga menambahkan
-[MCP server](/reference/mcp); di Claude Code dan Grok Build, daftarkan server itu
-pada proyek. Panggil dua skill lainnya dengan nama plugin: `/e2e:<skill>` di
-Claude Code, `$e2e:<skill>` di Codex, dan `/<skill>` di Cursor.
+test('filters the shop to items under $20', { session: 'customer' }, async ({ app, agent, screen }) => {
+  const results = screen.getByRole('status', 'Results');
+  const products = screen.getByRole('list', 'Products').getByRole('listitem');
+  await app.open('/shop');
+  await results.waitFor();
+  await products.filter({ hasText: 'Leather Backpack, $90' }).waitFor();
 
-Versi plugin mengikuti rilis e2e. Untuk memperbaruinya, jalankan perintah
-berikut lalu mulai sesi baru. Di Cursor, jalankan kembali perintah di atas.
+  await agent.act('show only items under $20');
 
-<CodeGroup>
-```bash Claude
-claude plugin marketplace update e2e
-claude plugin update e2e@e2e
-```
-
-```bash Codex
-codex plugin marketplace upgrade e2e
-```
-</CodeGroup>
-
-</Accordion>
-
-<Accordion title="Instal di OpenClaw atau Hermes Agent">
-
-Ketiga skill diterbitkan di [ClawHub](https://clawhub.ai/) dengan nama
-`@e2e`. Hermes Agent membaca repository sebagai tap:
-
-<CodeGroup>
-```bash OpenClaw
-openclaw skills install @e2e/e2e
-openclaw skills install @e2e/create-verification-skill
-openclaw skills install @e2e/migrate-to-e2e
-```
-
-```bash Hermes
-hermes skills tap add e2e-inc/e2e
-hermes skills install e2e-inc/e2e/e2e
-```
-</CodeGroup>
-
-</Accordion>
-
-## Izinkan agent menggunakan aplikasi
-
-`e2e mcp` memberi agent sesi aktif pada aplikasi Anda. Sebelum menulis locator,
-server memeriksanya terhadap layar dan memeriksa perubahan UI yang dibuat agent.
-`init` mendaftarkan server tersebut. Lihat [MCP server](/reference/mcp) untuk
-penyiapan dan prompt.
-
-## Cara agent menulis dan menjalankan tes
-
-Skill mengarahkan agent untuk membaca konfigurasi dan tes yang sudah ada terlebih
-dahulu. Dengan `e2e mcp`, agent menjalani alur dalam sebuah sesi dan menulis
-setiap langkah saat melakukannya. Untuk kolom yang diketahui dan nilai pasti,
-agent menggunakan pemanggilan `screen` dari locator yang cocok dengan satu node:
-
-```ts title="tests/checkout.e2e.ts"
-import { test, expect, credentials } from 'e2e';
-
-test('a signed-in user reaches checkout', async ({ screen, app, agent }) => {
-  const user = credentials.user('customer');
-  await app.open('/login');
-  await screen.getByLabel('Email').fill(user.username);
-  await screen.getByLabel('Password').fill(user.password);
-  await screen.getByRole('button', 'Sign in').click();
-  await expect(screen.getByRole('heading', 'Welcome back')).toBeVisible();
-
-  await agent.act('Add the cheapest item on the page to the cart');
-  await expect(screen.getByRole('status', 'Cart')).toHaveText('1 item');
-  await agent.act('Open the cart');
-  await expect(screen.getByRole('heading', 'Your cart')).toBeVisible();
+  await expect(results).toHaveText('2 items under $20');
+  await expect(products).toHaveText(['Canvas Tote, $14', 'Steel Bottle, $18']);
 });
 ```
 
-- **Satu `agent.act` untuk setiap [tujuan atomik](/core-concepts#goals), lalu
-  gunakan `expect`.** `expect` gagal jika agent melakukan hal yang salah. Matcher
-  locator atau [pemeriksaan verifikasi](/cache#when-a-recording-is-written)
-  lain juga memungkinkan cache memutar ulang langkah.
-- **Jangan gunakan jeda.** Locator terus memeriksa, tindakan menunggu targetnya,
-  dan `expect` mencoba ulang sampai batas waktunya tercapai.
-- **Berikan secret melalui `credentials.user(name)`.** Deklarasikan secret di
-  konfigurasi. Jangan pernah menuliskannya dalam tes.
+- **Satu perilaku dan satu [tujuan](/core-concepts#goals) per tes.** Agent
+  [memecah alur panjang](/agent-steps#split-a-long-flow-into-goals) hanya bila
+  langkah berikutnya memerlukan state yang diketahui. Pemeriksaan di akhir
+  juga mengonfirmasi [rekaman](/cache#when-a-recording-is-written).
+- **Locator bernama, tanpa sleep.** Locator yang dipakai tes dua kali, seperti
+  `results`, dijadikan `const`, sehingga kontrol yang berganti nama cukup satu
+  perubahan. Locator melakukan polling, tindakan menunggu targetnya, dan
+  `expect` mencoba ulang sampai batas waktunya.
+- **Sesi terpisah untuk setiap pengguna, dan tanpa secret di dalam tes.**
+  [Tes setup](/authentication) masuk dengan `credentials.user(name)` dan
+  menyimpan sesi pengguna itu. Alur seperti chat
+  [membuka sesi kedua](/core#open-a-host-inside-a-test), yang mendapat
+  secret-nya lewat `launch({ secrets })`.
 
-Saat melakukan iterasi, agent hanya menjalankan tes yang sedang dikerjakannya,
-berdasarkan nomor baris tempat `test(` dimulai. Dengan `--action-timeout 5000`,
-locator yang salah gagal setelah 5 detik, bukan 30 detik:
+Selagi beriterasi, agent hanya menjalankan tes yang sedang diedit, berdasarkan
+nomor baris, seperti `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000`,
+sehingga locator yang salah gagal dalam 5 detik, bukan 30. Agent membiarkan
+cache replay tetap aktif, dan setelah tes lolos, agent membuang
+`--action-timeout` dan menjalankan tes sekali dengan `--no-cache`: lihat
+[Jalankan ulang tes selagi memperbaikinya](/cache#rerun-a-test-while-you-fix-it).
 
-<CodeGroup>
-```bash npm
-npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000
-```
+<a id="run-tests-next-to-a-session" />
 
-```bash pnpm
-pnpm exec e2e run tests/checkout.e2e.ts:3 --action-timeout 5000
-```
+Sesi dapat tetap terbuka selama `e2e run` kecuali keduanya
+[berbenturan pada port atau perangkat mobile](/reference/mcp#running-tests-beside-a-session).
+Setiap agent, termasuk subagent, membuka [sesinya sendiri](/reference/mcp#several-sessions).
 
-```bash bun
-bunx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000
-```
-</CodeGroup>
+## Bagaimana agent membaca kegagalan
 
-Sebelum menjalankan tes lagi, agent memperbaiki error CLI, konfigurasi, dan
-pengumpulan tes. Agent tidak mengubah rekaman cache.
+Terminal mencetak jalur [halaman trace](/debugging#traces) di bawah setiap
+kegagalan (`❯ trace .e2e/results/<test>/trace.md`). Agent membaca `trace.md`
+dan bukan `report.json` mentah: halaman itu memuat baris yang gagal, target
+dan hasil setiap langkah, error konsol, request jaringan yang gagal, giliran
+terakhir agent, dan layar saat gagal.
 
-Agent membiarkan cache replay aktif agar tujuan yang pemeriksaannya berhasil
-dapat diputar ulang tanpa pemanggilan model. Agent menonaktifkan retry karena
-setiap retry menjalankan semua tujuan secara langsung. Setelah tes berhasil,
-agent menghapus `--action-timeout` dan menjalankannya sekali dengan `--no-cache`
-untuk memastikan agent langsung mencapai setiap tujuan. Lihat
-[Jalankan ulang tes saat memperbaikinya](/cache#rerun-a-test-while-you-fix-it).
+- **Layar yang tidak ada di trace.** Agent membuka URL itu dalam sesi alih-alih
+  menelusuri alurnya lagi.
+- **Layar yang gagal itu sendiri.** `open_session {test: "tests/checkout.e2e.ts:12"}`
+  [menjalankan tes dalam sesi](/reference/mcp#running-a-test) dan berhenti di
+  tempat tes itu gagal. Agent memperbaiki barisnya di sana.
+- **Panggilan model satu per satu.** Agent menjalankan ulang dengan
+  `--ai-trace --no-cache` dan membaca hasilnya dengan
+  [unbox-ai](/debugging#agent-steps), tidak pernah `ai-trace.json` mentah:
+  file itu mengulang prompt di setiap giliran dan dapat membengkak menjadi
+  beberapa megabyte.
 
-## Cara agent membaca kegagalan
+## Buat skill verifikasi untuk aplikasi Anda
 
-Secara default ([`trace`](/reference/config#trace)), setiap eksekusi membuat halaman
-trace untuk tes yang gagal, melewati batas waktu, terinterupsi, atau flaky. File
-tersebut disimpan di direktori tes di bawah `.e2e/results/`. `.e2e` adalah nilai
-`output` default. Terminal menampilkan lokasi halaman di bawah setiap tes gagal,
-misalnya `❯ trace .e2e/results/<test>/trace.md`.
+Skill `e2e` mengajarkan kerangka kerjanya, bukan aplikasi Anda. Skill
+`create-verification-skill` menulis skill `.agents/skills/verify-<app>/` lokal
+proyek untuk aplikasi Anda dan mengujinya sekali sebelum selesai. Pasang
+dengan plugin atau dengan
+`npx skills add e2e-inc/e2e --skill create-verification-skill`, lalu minta
+agent menjalankan `/create-verification-skill`. Bila dipasang lewat plugin,
+namanya `/e2e:create-verification-skill` di Claude Code dan
+`$e2e:create-verification-skill` di Codex.
 
-Agent membaca halaman itu, bukan `.e2e/report.json`, yang menyimpan fakta sama
-untuk [script](/debugging). Halaman tersebut mencantumkan baris yang gagal dan
-semua langkah beserta tindakannya: node yang disentuh, nilai yang dibaca oleh
-assertion, keputusan cache, error console, dan request yang gagal. Halaman itu
-juga memuat percakapan terakhir agent dan tampilan layar saat kegagalan terjadi.
-
-Agent memperbaiki tes berdasarkan bukti tersebut. Agent memperbaiki semua baris
-yang terkait dengan bukti, bukan hanya baris yang gagal. Tes berhenti pada
-langkah pertama yang gagal, jadi sebelum eksekusi berikutnya agent juga memeriksa
-baris-baris setelahnya.
-
-Untuk melihat layar yang tidak ditampilkan di halaman trace, agent membukanya
-dalam sesi MCP melalui cara tercepat, misalnya langsung memakai URL di web.
-Agent tidak mengulangi alur dari awal.
-
-Untuk detail pemanggilan model, agent menambahkan `--ai-trace` lalu membaca trace
-dengan [unbox-ai](/debugging#agent-steps). Gunakan bersama `--no-cache` untuk
-merekam setiap pemanggilan model dalam alur. Jangan membuka trace mentah di
-konteks agent. Isinya mengulang prompt dan ukurannya dapat mencapai beberapa
-megabyte.
-
-## Buat skill verifikasi untuk aplikasi
-
-Skill e2e mengajarkan cara menggunakan runner, bukan aplikasi Anda. Skill
-`create-verification-skill` membuat skill `.agents/skills/verify-<app>/` khusus
-proyek yang mengenali aplikasi Anda, lalu mengujinya sekali sebelum diserahkan.
-
-<CodeGroup>
-```bash npm
-npx skills add e2e-inc/e2e --skill create-verification-skill
-```
-
-```bash pnpm
-pnpm dlx skills add e2e-inc/e2e --skill create-verification-skill
-```
-
-```bash bun
-bunx skills add e2e-inc/e2e --skill create-verification-skill
-```
-</CodeGroup>
-
-Lalu minta agent menjalankan `/create-verification-skill`.
-
-<Accordion title="Isi skill yang dihasilkan">
-- Perintah launch dan doctor dari konfigurasi Anda.
-- Dua cara mengendalikan aplikasi: sesi `e2e mcp` aktif dan tes.
-- Bukti yang disimpan sebagai hasil verifikasi.
-- Peta fitur dengan satu charter `e2e explore` untuk setiap fitur, sehingga
-  [bug bash](/explore) dapat dijalankan berdasarkan peta tersebut.
-
-Skill yang dihasilkan hanya menyatakan hal yang benar tentang aplikasi Anda
-serta menautkan skill e2e untuk hal lainnya. Skill ini didasarkan pada
+Skill yang dihasilkan memuat perintah peluncuran dan doctor dari konfigurasi
+Anda, dua cara menggerakkan aplikasi (sesi `e2e mcp` langsung dan sebuah tes),
+bukti yang disimpan sebuah pembuktian, dan peta fitur dengan satu charter
+`e2e explore` untuk setiap fitur, sehingga [bug bash](/explore#bug-bashes)
+bercabang dari peta itu. Skill ini didasarkan pada
 [create-verification-skill](https://github.com/cursor/plugins/tree/main/pstack/skills/create-verification-skill)
 dari pstack milik poteto, dengan e2e sebagai pengganti harness buatan sendiri.
-</Accordion>
 
 ## Migrasikan rangkaian tes yang sudah ada
 
-Skill `migrate-to-e2e` memigrasikan rangkaian tes Playwright, Cypress, Selenium,
-Appium, Detox, Maestro, atau TesterArmy ke e2e sedikit demi sedikit dalam setiap
-sesi. Rangkaian tes lama tetap berjalan bersama tes baru, sehingga Anda dapat
-berhenti setelah sesi mana pun.
+Skill `migrate-to-e2e` memindahkan rangkaian tes Playwright, Cypress,
+Selenium, Appium, Detox, Maestro, atau TesterArmy ke e2e satu bagian per sesi,
+selagi rangkaian tes lama tetap berjalan. Lihat
+[Biarkan agent memigrasikan rangkaian tes](/migrate#let-an-agent-migrate-the-suite).
 
-<CodeGroup>
-```bash npm
-npx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-
-```bash pnpm
-pnpm dlx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-
-```bash bun
-bunx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-</CodeGroup>
-
-Lalu minta agent menjalankan `/migrate-to-e2e`. Agent memigrasikan bagian yang
-Anda pilih dan menjalankan setiap tes hasil migrasi tiga kali pada tiap target.
-File `MIGRATION.md` mencatat progres untuk sesi berikutnya. Jika diinginkan,
-agent menanam bug sementara di aplikasi, seperti total checkout yang salah,
-lalu memeriksa apakah kedua rangkaian tes mendeteksinya. Agent hanya menghapus
-tes lama setelah Anda mengonfirmasi. Agent terlebih dahulu membaca panduan
-migrasi untuk runner Anda:
-[Playwright](/migrate/playwright), [Cypress](/migrate/cypress),
-[Selenium](/migrate/selenium), [Appium](/migrate/appium), [Detox](/migrate/detox),
-[Maestro](/migrate/maestro), atau [TesterArmy](/migrate/testerarmy).
-
-## Berikutnya
+## Selanjutnya
 
 <CardGroup cols={2}>
-  <Card title="Referensi CLI" icon="terminal" href="/reference/cli">
-    Penjelasan setiap flag untuk init, guide, mcp, dan perintah `run`.
+  <Card title="Referensi server MCP" icon="book" href="/reference/mcp">
+    Setiap tool, flag, aturan sesi, dan kode error.
   </Card>
   <Card title="Men-debug eksekusi" icon="bug" href="/debugging">
-    Laporan, artefak, dan flag agent.
+    Laporan, artifact, dan flag agent.
   </Card>
 </CardGroup>

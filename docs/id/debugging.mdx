@@ -1,0 +1,261 @@
+---
+title: Men-debug eksekusi
+description: "Debug tes end-to-end yang gagal dengan halaman trace, screenshot dan log aplikasi saat gagal, eksekusi ulang dengan browser terlihat, menelusuri tes langkah demi langkah, dan panggilan model milik agent."
+"og:image": "https://e2e.com/docs/images/og/debugging.png?v=38a51086e1"
+"twitter:image": "https://e2e.com/docs/images/og/debugging.png?v=38a51086e1"
+keywords: [trace, failure, report, artifacts]
+---
+
+Tes yang gagal mencetak error-nya dan jalur ke halaman trace-nya. Kerjakan
+langkah di bawah secara berurutan dan berhenti di langkah yang menjelaskan
+kegagalannya.
+
+## Baca kegagalannya
+
+Bagian `Failed Tests` pada reporter `list` menampilkan error, baris yang gagal,
+kecocokan terdekat untuk locator yang gagal, apa yang dicatat aplikasi, dan
+halaman trace:
+
+```text
+ FAIL  |web| tests/todos.e2e.ts > shows the remaining count
+LOCATOR_NOT_FOUND: locator did not become visible: getByRole("heading", name: "Todos")
+ ❯ tests/todos.e2e.ts:31:3
+ ❯ at http://127.0.0.1:4271/nope
+ ❯ app 2 errors, 2 warnings logged
+   × console error: Error occurred prerendering page "/todos"
+   × network error: GET /api/todos 500 Internal Server Error
+ ❯ trace .e2e/results/todos-shows-the-remaining-count-796fac5f12ab34cd/trace.md
+```
+
+Kode error menyebutkan penyebabnya, dan
+[Error umum](/reference/errors#common-errors) memuat penyebab dan perbaikan
+yang biasa untuk masing-masing. [Exit code](/reference/errors#exit-codes)
+menunjukkan jenis kegagalan dan apakah percobaan ulang dapat membantu.
+
+Untuk ringkasan seluruh eksekusi, tambahkan reporter
+[`markdown`](/reference/reporters#markdown), yang menulis `.e2e/summary.md`.
+Skrip membaca fakta yang sama dari
+[`report.json`](/reference/reporters#report-json).
+
+<a id="traces" />
+
+## Buka halaman trace
+
+Secara bawaan, setiap tes yang gagal, melewati batas waktu, terputus, atau
+flaky mendapat halaman trace, `trace.md`, di direktorinya di bawah
+`.e2e/results/`. Buka di pratinjau markdown editor agar tautannya berfungsi.
+Halaman itu mencantumkan setiap langkah beserta apa yang dilakukannya, lalu
+log aplikasi, giliran terakhir agent, dan layar saat gagal.
+
+<Accordion title="Contoh halaman trace">
+
+````markdown
+# ✗ todos › shows the remaining count
+
+`tests/todos.e2e.ts` · failed · 2.2s
+
+**ASSERTION_FAILED**
+
+```text
+expect.toHaveText failed
+locator: getByRole("status", name: "Remaining")
+expected: text "1 remaining"
+observed: text "0 remaining" (match count 1)
+```
+
+Ran on: browser `chromium 141.0.7390.37` · user agent `Mozilla/5.0 (Macintosh; …) HeadlessChrome/141.0.7390.37 Safari/537.36`
+
+Look at: `tests/todos.e2e.ts:15`
+
+## Steps
+
+1. ✓ `app.open` `/todos` (37ms in beforeEach) — `tests/todos.e2e.ts:4`
+2. ✓ `agent.act` "Add a todo named Milk." (429ms, 2 model calls) — `tests/todos.e2e.ts:12`
+   - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/1227d5a6….json`)
+   - type "Milk" into textbox "New todo" (17ms)
+   - press "Enter" on the focused field (5ms)
+   - ✗ network error: `POST /api/todos 500 Internal Server Error`
+   - screen: 6 changes since step 1 at `/todos`, 38 nodes
+     - `added listitem "Milk Delete Milk" testid="todo"`
+     - `added checkbox "Milk"`
+     - `changed status "Remaining" text="1 remaining" (was: status "Remaining" text="0 remaining")`
+     - 3 more
+3. ✓ `locator.check` `getByLabel("Milk")` (13ms) — `tests/todos.e2e.ts:14`
+   - check checkbox "Milk" (13ms)
+   - screen: 3 changes since step 2 at `/todos`, 38 nodes
+     - `added checkbox "Milk" [checked]`
+     - `changed status "Remaining" text="0 remaining" (was: status "Remaining" text="1 remaining")`
+     - `removed checkbox "Milk"`
+4. ✗ `expect.toHaveText` `getByRole("status", name: "Remaining")` (1.6s) — **ASSERTION_FAILED** — `tests/todos.e2e.ts:15`
+   - expect gave up after 16 reads in 1.6s: text "0 remaining" (1 match) x16
+
+## App log
+
+What the app logged, oldest first, with the step it happened in.
+
+- step 2 · ✗ network error: `POST /api/todos 500 Internal Server Error`
+
+## Screen at failure
+`http://127.0.0.1:4271/todos` · viewport 1280x720 · 38 nodes
+
+![screenshot at failure](attempt-1/screenshots/001-failure.png)
+
+```text
+#n29 textbox "New todo"
+#n30 button "Add"
+ #n35 listitem "Milk Delete Milk" testid="todo"
+  #n36 checkbox "Milk" [checked]
+#n40 status "Remaining" text="0 remaining"
+```
+````
+
+</Accordion>
+
+`--trace` menyimpan halaman untuk setiap tes dalam sebuah eksekusi, termasuk
+yang lolos. Lihat [`trace`](/reference/config#trace) untuk mode-modenya dan
+[Isi halaman trace](/reference/config#what-a-trace-page-holds) untuk setiap
+bagiannya.
+
+## Lihat layar dan log aplikasi
+
+Bagian **Screen at failure** berisi screenshot dan pohon semantik yang dilihat
+tes. Bandingkan keduanya dengan locator atau ekspektasi yang gagal.
+
+Bagian **App log** berisi output konsol aplikasi, exception yang tidak
+tertangkap, dan request yang gagal, masing-masing dengan langkahnya. Periksa
+bagian ini ketika assertion membaca nilai salah yang sama sepanjang waktu:
+request yang gagal sering menjelaskannya. Assertion yang hasil pembacaannya
+berubah-ubah berarti berlomba dengan aplikasi.
+
+<a id="artifacts" /><a id="console-output" />
+
+Screenshot, video apa pun, dan unduhan adalah file di direktori tes.
+[Apa yang ditangkap sebuah eksekusi](/reference/config#what-a-run-captures)
+mencantumkannya. `console.log` di dalam tes dicetak selagi tes berjalan, di
+bawah [heading yang menyebut nama tes](/reference/reporters#console-output).
+
+## Tonton langsung
+
+Jalankan ulang tes dengan browser yang terlihat. Tambahkan `--video` untuk
+merekam eksekusinya.
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/todos.e2e.ts --headed
+```
+
+```bash pnpm
+pnpm exec e2e run tests/todos.e2e.ts --headed
+```
+
+```bash bun
+bunx e2e run tests/todos.e2e.ts --headed
+```
+</CodeGroup>
+
+Setiap rekaman masuk ke direktori percobaannya, dan ringkasan kegagalan
+mencetak jalurnya. Di CI, atur `video: 'on-first-retry'` di konfigurasi. Tes
+yang lolos pada percobaan pertama tidak merekam apa pun, dan tes flaky
+meninggalkan rekaman percobaan ulangnya.
+
+[Perekaman](/reference/config#recording) memuat setiap mode, pengaturan mana
+yang menang, dan apa yang terjadi pada engine yang tidak dapat merekam.
+
+## Telusuri tes langkah demi langkah
+
+`--step` menjalankan langkah pertama, lalu menahan setiap langkah berikutnya
+sampai Anda menekan tombol. Tambahkan `--headed` untuk menonton browser di
+antara langkah.
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/checkout.e2e.ts --step --headed
+```
+
+```bash pnpm
+pnpm exec e2e run tests/checkout.e2e.ts --step --headed
+```
+
+```bash bun
+bunx e2e run tests/checkout.e2e.ts --step --headed
+```
+</CodeGroup>
+
+Pada prompt, Enter menjalankan langkah yang ditahan, `s` menampilkan layar,
+`l` menampilkan log aplikasi, dan `q` menghentikan eksekusi. Waktu jeda tidak
+dihitung terhadap batas waktu langkah, tes, atau eksekusi.
+[Mode langkah](/reference/cli#step-mode) mencantumkan setiap tombol dan apa
+yang berjalan tanpa jeda.
+
+<a id="step-through-a-test-without-a-terminal" />
+
+Tanpa terminal, seperti di shell milik coding agent, `--step` menjalankan tes
+di latar belakang dan kembali pada langkah pertama yang ditahan beserta
+layarnya. Jalankan `e2e run --step next` untuk setiap langkah berikutnya,
+`--step rest` untuk menjalankan sisanya, atau `--step stop` untuk mengakhiri
+eksekusi. Lihat [Perintah langkah](/reference/cli#step-commands).
+
+## Jeda sebuah tes
+
+Dengan [`screen.pause()`](/reference/screen#screen-pause), Anda dapat menjeda
+tes pada sebuah baris, dengan aplikasi terbuka, sampai Anda melanjutkannya.
+Tes dijeda setiap kali baris itu berjalan, seperti pada setiap putaran
+perulangan.
+
+```ts title="tests/checkout.e2e.ts"
+import { test } from '@e2e-dev/web';
+
+test('pays with a card', async ({ app, screen }) => {
+  await app.open('/checkout');
+  await screen.pause();
+});
+```
+
+Jalankan tes dengan `--headed` untuk melihat browser selagi dijeda. Tekan
+Enter untuk melanjutkan, atau `s` dan `l` untuk layar dan log aplikasi, seperti
+pada prompt `--step`. Tanpa terminal, lanjutkan dengan `e2e run --step next`
+dari shell lain di direktori yang sama. Di CI, `screen.pause()` langsung
+menggagalkan tes, jadi hapus sebelum commit.
+
+<a id="agent-steps" />
+
+## Periksa apa yang dikirim ke model
+
+Jalankan ulang langkah `agent.act` atau `agent.assert` secara langsung dan
+rekam apa yang dilakukan agent:
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
+```
+
+```bash pnpm
+pnpm exec e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
+```
+
+```bash bun
+bunx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
+```
+</CodeGroup>
+
+`--debug` mencetak tabel dengan satu baris per langkah agent: durasi, panggilan
+model, token, porsi prompt-cache, dan biaya bila provider melaporkannya. Lihat
+[Output debug](/reference/cli#debug-output).
+
+`--ai-trace` menulis `.e2e/ai-trace.json` berisi setiap panggilan model. Baca
+dengan unbox-ai, seperti ditunjukkan [Output](/reference/cli#output), untuk
+melihat prompt dan panggilan tool. Langkah yang diputar ulang tidak memanggil
+model dan tidak meninggalkan trace AI, jadi `--no-cache` men-trace seluruh
+alur dan menyingkirkan [rekaman](/cache) yang usang. [Langkah agent](/agent-steps)
+menjelaskan apa yang dilihat model dan apa yang boleh dilakukannya.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Referensi CLI" icon="terminal" href="/reference/cli#e2e-run">
+    Setiap flag `e2e run`.
+  </Card>
+  <Card title="Error" icon="triangle-exclamation" href="/reference/errors">
+    Setiap kode error, beserta penyebab dan perbaikan yang umum.
+  </Card>
+</CardGroup>

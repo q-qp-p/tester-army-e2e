@@ -1,19 +1,42 @@
 ---
 title: Konsep inti
-description: Tujuan, assertion, dan locator, serta cara menyusun dan menjalankan tes dengannya.
+description: "Pelajari tiga jenis langkah tes di e2e (tujuan agent, assertion AI, dan locator yang persis), kapan memakai langkah berbasis agent atau deterministik, dan cara memadukannya dalam satu tes."
 "og:image": "https://e2e.com/docs/images/og/core-concepts.png?v=e4829aef06"
 "twitter:image": "https://e2e.com/docs/images/og/core-concepts.png?v=e4829aef06"
 ---
 
-Sebuah tes menggabungkan tiga jenis langkah:
+Sebuah tes dibangun dari tiga jenis langkah, dan Anda menentukan seberapa
+berbasis agent tes itu. Agent mencari tahu interaksi untuk sebuah tujuan dan
+menilai sebuah assertion, sedangkan locator melakukan persis apa yang Anda
+tulis.
 
-| Langkah | API | Panggilan model |
+| Langkah | API | Memanggil model? |
 | --- | --- | --- |
-| [Tujuan](#goals) | `agent.act` | Ya, kecuali [cache](/cache) memutarnya ulang |
+| [Tujuan](#goals) | `agent.act` | Ya, kecuali diputar ulang dari [cache](/cache) |
 | [Assertion](#assertions) | `agent.assert`, `agent.waitFor`, `agent.extract` | Ya |
 | [Locator](#locators) | `screen` dan `expect` | Tidak |
 
-Dengan [executor kustom](/executors), `act` dan `assert` tidak memerlukan model.
+Sebuah tes dapat sepenuhnya deterministik: bila ditulis hanya dengan
+locator, tes itu tidak pernah memanggil model dan tidak memerlukan API key.
+Tes juga dapat sepenuhnya berbasis agent, atau memadukan keduanya. Mulailah
+dengan salah satunya dan ubah satu langkah demi satu langkah.
+
+Tes deterministik, tanpa panggilan model:
+
+```ts title="tests/add-todo.e2e.ts"
+import { test, expect } from 'e2e';
+
+test('adds a todo', async ({ app, screen }) => {
+  await app.open('/todos');
+  await screen.getByLabel('New todo').fill('Buy milk');
+  await screen.getByRole('button', 'Add').tap();
+
+  await expect(screen.getByTestId('todo')).toHaveCount(1);
+  await expect(screen.getByText('Buy milk')).toBeVisible();
+});
+```
+
+Aplikasi yang sama, dengan langkah agent yang dipadukan:
 
 ```ts title="tests/todos.e2e.ts"
 import { describe, test, expect } from 'e2e';
@@ -33,214 +56,140 @@ describe('todos', () => {
 });
 ```
 
-Setiap tes memeriksa satu perilaku dalam tiga bagian: siapkan keadaan awal,
-lakukan tindakan, lalu periksa hasilnya.
-
-Gunakan `await` pada setiap pemanggilan agent, pemanggilan screen, dan
-`expect.poll`. Jika tes selesai saat sebuah langkah masih berjalan, tes gagal
-dengan `STEP_NOT_AWAITED`.
+Setiap tes memeriksa satu perilaku: siapkan state awal, bertindak menuju satu
+tujuan, lalu lakukan assertion pada hasilnya. Selalu `await` setiap panggilan
+`agent`, `screen`, dan `expect.poll`. Jika tes selesai saat sebuah langkah
+masih berjalan, e2e menggagalkannya.
 
 ## Tujuan
 
-`agent.act` menerima satu tujuan lalu melakukan tindakan yang diperlukan.
-Pemanggilan selesai saat tujuan tercapai dan melempar error jika gagal.
+`agent.act` menerima instruksi bahasa alami, melakukan interaksi yang
+diperlukan untuk mencapai tujuan, dan melempar error bila tidak bisa. Anda
+mendeskripsikan apa yang diinginkan pengguna, seperti menerapkan kode
+diskon, dan agent mencari tahu kontrol mana yang dipakai:
 
 ```ts
-await agent.act('complete checkout with the test card');
-await agent.act('invite {email} as an editor', { params: { email: 'ada@example.test' } });
+await app.open('/checkout');
+await agent.act('apply the discount code SUMMER');
 ```
 
-Jadikan setiap tujuan atomik: satu hasil yang dapat dipastikan dengan satu
-pemeriksaan. Jika dua bagian instruksi masing-masing menghasilkan keadaan yang
-perlu diperiksa, pisahkan menjadi dua tujuan. Satu tes dapat memiliki banyak
-tujuan.
+Gunakan tujuan ketika perubahan UI terus memaksa Anda memperbarui selector,
+atau ketika sebuah alur memerlukan banyak interaksi tetapi mudah dijelaskan
+dengan bahasa biasa, seperti mengisi dan mengirim formulir. Pindahkan tombol
+atau desain ulang formulirnya, dan agent tetap menjalankan maksudnya dengan
+apa yang ada di layar. Tujuan juga memungkinkan Anda memantau staging atau
+produksi dengan data nyata, tanpa mengisi data awal. Gunakan akun tes di
+sana, karena model melihat apa yang ada di layar. Lihat
+[Keamanan](/security).
 
-```ts title="Bad: three goals in one call, no check between them"
-await agent.act('open the Pro plan, set the seats to {seats}, and check out', {
-  params: { seats: 3 },
-});
-```
+Setelah pemeriksaan berikutnya dalam tes lolos, e2e merekam tindakannya dan
+[memutarnya ulang](/cache) pada eksekusi berikutnya tanpa panggilan model.
+Ketika UI berubah dan rekaman tidak lagi cocok, agent
+[turun tangan untuk menyesuaikan](/self-healing).
 
-```ts title="Good: one atomic goal per call, arrange, act, assert"
-test('checks out the Pro plan', async ({ app, agent, screen }) => {
-  await app.open('/plans');
-  await agent.act('open the Pro plan');
-  await agent.act('set the seats to {seats}', { params: { seats: 3 } });
-  await agent.waitFor('the cart shows the Pro plan with 3 seats');
-
-  await agent.act('check out');
-
-  await expect(screen.getByText('Order confirmed')).toBeVisible();
-});
-```
-
-Tuliskan tujuan persiapan terlebih dahulu dan akhiri dengan menunggu keadaan
-yang dituju. Setelah itu tulis tujuan yang diuji, lalu letakkan assertion atas
-hasilnya paling akhir. Jika gagal, laporan akan menyebut tujuan yang bermasalah.
-Setiap tujuan diputar ulang dari rekamannya sendiri dan memiliki
-[anggaran](/reference/agent#budgets) pemanggilan model serta tindakan sendiri.
-Tindakan untuk mencapai satu hasil bukanlah tujuan terpisah: membuka layar atau
-menu yang memuat kontrol, menggulir ke sana, menutup banner, atau mengisi kolom
-dalam satu formulir.
-
-- Anda menentukan urutan tujuan. Agent memilih tindakannya.
-- Akhiri tes dengan `expect` atas hasilnya. [Cache replay](/cache) merekam
-  tujuan hanya setelah pemeriksaan atau penantian berikutnya berhasil.
-- Gunakan kata-kata yang tampil di layar.
-- Berikan data tes melalui `params`. Untuk password, berikan `Secret`. Model
-  tidak menerima nilainya sebagai teks. Lihat [Autentikasi](/authentication).
-- Untuk nilai yang berubah setiap kali tes dijalankan, gunakan `unique()` agar
-  [cache dapat memutar ulang langkahnya](/cache#what-must-match):
-
-```ts
-import { unique } from 'e2e';
-
-const email = `ada+${Date.now()}@example.test`;
-await agent.act('sign up with email {email}', { params: { email: unique(email) } });
-```
-
-`act` mengambil screenshot jika diperlukan. Pada beberapa engine, agent dapat
-mengetuk dan mengetik pada titik tertentu di gambar.
-
-Jika tujuan gagal, baca laporan dan buat instruksinya lebih spesifik.
-Masukkan istilah yang digunakan banyak tujuan ke dalam [`context`](/agents)
-milik agent.
+Mulailah dengan satu panggilan untuk perilaku yang diuji, dan pakai nama yang
+tampil di layar. Ketika langkah berikutnya memerlukan state yang diketahui,
+[pecah alurnya](/agent-steps#split-a-long-flow-into-goals).
+Teruskan data tes di `params`: [`Secret`](/authentication) menjaga kata sandi
+tetap jauh dari model, dan [`unique()`](/cache#what-must-match) membuat nilai
+yang berubah di setiap eksekusi tetap dapat diputar ulang.
 
 ## Assertion
 
-Assertion menilai tampilan layar. Model melihat pernyataan, snapshot teks layar
-saat ini yang sudah disamarkan, lokasinya, dan konteks agent. Model tidak
-melihat langkah sebelumnya atau ringkasan `act`.
+Assertion agent menilai layar saat ini sendiri. Model tidak melihat langkah
+sebelumnya atau ringkasan `agent.act`.
 
-- `agent.assert` memeriksa layar saat ini. Pernyataan yang salah gagal dengan
-  `ASSERTION_FAILED`. Jika bukti tidak cukup, hasilnya
-  `ASSERTION_INCONCLUSIVE`.
-- `agent.waitFor` menunggu sampai kondisi terpenuhi. Model hanya dipanggil
-  ketika layar atau lokasinya berubah.
-- `agent.extract` membaca data dari layar ke dalam tipe
-  [Standard Schema](https://standardschema.dev), misalnya Zod.
+- **`agent.assert`** memeriksa layar saat ini dan gagal bila pernyataannya
+  salah atau buktinya tidak cukup.
+- **`agent.waitFor`** menunggu sampai sebuah kondisi menjadi benar.
+- **`agent.extract`** membaca data terstruktur dari layar ke dalam skema,
+  seperti objek Zod.
+
+Gunakan salah satunya bila beberapa susunan kata atau tata letak dapat
+memenuhi persyaratan yang sama, seperti pesan validasi yang menjelaskan
+masalahnya tanpa harus cocok dengan satu kalimat persis:
 
 ```ts
-import { expect } from 'e2e';
-import { z } from 'zod';
-
-await agent.assert('the dashboard shows a trial badge');
-await agent.waitFor('a download link appears', { timeout: 120_000 });
-await agent.assert('the chart trends upward', { vision: true });
-
-const data = await agent.extract('every todo title', {
-  schema: z.object({ titles: z.array(z.string()) }),
-});
-expect(data.titles).toContain('Buy milk');
+await agent.assert('the error message explains that an email address is required');
 ```
 
-Untuk teks yang ditulis model, periksa maknanya, bukan seluruh kalimatnya.
-Jika teks harus persis, gunakan [locator](#locators).
-
-Untuk pemeriksaan visual seperti grafik atau tata letak, tambahkan
-`vision: true`. Untuk menilai screenshot saja, gunakan `vision: 'only'`.
-Gambar menambah token input. Lihat [referensi agent](/reference/agent#vision).
+Lakukan assertion pada makna, dan gunakan [locator](#locators) bila susunan
+kata yang persis penting. Untuk grafik atau tata letak, berikan
+[`vision: true`](/reference/agent#vision). [Cara kerja langkah agent](/agent-steps)
+menjelaskan apa yang dilihat model dan berapa biaya sebuah langkah.
 
 ## Locator
 
-Locator menemukan kontrol yang sudah diketahui tanpa memanggil model.
-Gunakan locator saat tindakan atau nilainya sudah pasti.
+Locator menarget kontrol yang dikenal secara langsung tanpa panggilan model.
+Gunakan `screen` dan `expect` bila Anda tahu interaksi yang persis atau nilai
+persis yang diperiksa:
 
 ```ts
-// Role and name first, label second, test ID last.
-await screen.getByRole('button', 'Sign in').tap();
-await screen.getByLabel('Email').fill('ada@example.test');
-
-// Scope into a row.
-const row = screen.getByRole('listitem').filter({ hasText: 'Design review' });
-await row.getByRole('button', 'Archive').tap();
-
-// Gestures and coordinates.
-await screen.swipe({ direction: 'up' });
-await screen.getByRole('image', 'Seat map').tap({ position: { x: 120, y: 48 } });
-
-// Assertions retry until they pass or time out.
-await expect(screen.getByRole('status')).toHaveText('2 remaining');
+await screen.getByLabel('Discount code').fill('SUMMER');
+await screen.getByRole('button', 'Apply').tap();
+await expect(screen.getByRole('status')).toHaveText('10% off');
 ```
 
-- Tindakan, pembacaan, atau assertion untuk satu node gagal jika query-nya
-  menemukan lebih dari satu node. Gunakan `.filter()`, `.first()`, atau
-  `.nth()` untuk memilih satu node.
-- Pembacaan langsung seperti `textContent()` menunggu hasil yang cocok, lalu
-  membaca satu kali dan tidak mencoba ulang untuk mendapatkan nilai.
+Gunakan locator untuk mekanisme yang memang sedang diuji, seperti pengiriman
+kosong, pintasan keyboard, atau offset drag, untuk tes penyiapan masuk, dan
+untuk proyek yang berjalan tanpa model. Gunakan `expect` bila hasilnya
+berupa nilai, jumlah, atau state yang persis, atau bila sebuah pesan harus
+memakai susunan kata tertentu.
 
-Lihat [referensi screen](/reference/screen) dan
-[referensi expect](/reference/expect#locator-matchers). Untuk route, cookie,
-dialog, dan unduhan, lihat [Bekerja dengan browser](/reference/web).
+Query berdasarkan role dan nama lebih dulu, label kedua, test ID terakhir,
+agar tes merujuk pada kontrol yang dikenali pengguna. Tindakan atau assertion
+pada satu elemen gagal bila locator cocok dengan beberapa, jadi persempit
+dengan `.filter()`, `.first()`, atau `.nth()`. `expect` mencoba ulang sampai
+lolos atau melewati batas waktu. Lihat [referensi screen](/reference/screen)
+dan [referensi expect](/reference/expect#locator-matchers), serta
+[referensi web](/reference/web) untuk route, cookie, dialog, dan unduhan.
 
-## Susun tes
+## Padukan semuanya
+
+Pilih tindakan dan assertion secara terpisah. Biarkan agent mencari jalan
+melewati UI yang berubah, lalu periksa nilai yang persis dengan `expect`:
 
 ```ts
-import { beforeEach, describe, test } from 'e2e';
-
-describe('billing', { tags: ['billing'] }, () => {
-  beforeEach(async ({ app }) => { await app.open('/billing'); });
-
-  test('upgrades', { retries: 2, timeout: 60_000 }, async ({ agent }) => {
-    await agent.act('upgrade to Pro');
-  });
-});
-
-test('needs two organizations', async ({ app }) => {
-  test.skip((await countOrganizations()) < 2, 'nothing to switch to');
-  await app.open('/organizations');
-});
+await agent.act('apply the discount code SUMMER');
+await expect(screen.getByRole('status')).toHaveText('10% off');
 ```
 
-- Setiap tes berjalan dalam attempt sendiri. Mulai dari layar yang diperiksa
-  agar setiap eksekusi tidak perlu mengulang klik untuk menuju ke sana.
-  Siapkan data melalui fixture atau hook. Di browser, pulihkan
-  [sesi tersimpan](/authentication) lalu buka layar melalui jalurnya. Di
-  perangkat, buka
-  [deep link](/mobile#the-device-fixture).
-- `test.skip(condition, reason)` menghentikan tes dengan status `skipped` jika
-  kondisinya bernilai true.
-- Untuk alur yang mencakup banyak tes, tetapkan `{ serial: true }` pada grup.
-  Tes berjalan berurutan pada satu worker dan dicoba ulang bersama-sama.
-- Gunakan `test.extend` untuk persiapan dan pembersihan. Lihat
-  [Menulis fixture](/fixtures).
-- Impor `test` dari `@e2e-dev/web`, `@e2e-dev/mobile`, atau
-  `@e2e-dev/desktop` untuk memberi tipe pada fixture `browser`, `device`, atau
-  `desktop`.
+Atau isi dan kirim formulir dengan locator, lalu gunakan `agent.assert`
+untuk memeriksa bahwa pesan validasinya menjelaskan masalahnya.
 
-Semua opsi dijelaskan di [referensi test](/reference/test).
+- **Tujuan menyesuaikan diri dengan apa yang Anda tulis.** Instruksi yang
+  kabur dapat mengizinkan hasil yang tidak Anda maksudkan. Jika jalur
+  tertentu penting, sebutkan di tujuan atau gunakan locator untuk tindakan
+  itu. `expect` setelah `agent.act` menangkap tujuan yang lolos dengan cara
+  yang salah.
+- **Panggilan model menambah latensi, biaya, dan kesalahan sesekali.**
+  [Cache replay](/cache) menghilangkan sebagian besarnya untuk `agent.act`,
+  sedangkan assertion agent selalu berjalan langsung.
 
-## Jalankan satu tes
+## Atur tes
 
-<CodeGroup>
-```bash npm
-npx e2e run tests/signup.e2e.ts:12   # the test at line 12
-npx e2e run --grep checkout          # tests with a matching title
-npx e2e run --target web             # one target
-```
+Kelompokkan tes dengan `describe`, dan atur `tags`, `retries`, atau
+`timeout` pada grup atau tes. [Referensi tes](/reference/test) menampilkan
+semua opsi.
 
-```bash pnpm
-pnpm exec e2e run tests/signup.e2e.ts:12   # the test at line 12
-pnpm exec e2e run --grep checkout          # tests with a matching title
-pnpm exec e2e run --target web             # one target
-```
+- **Mulailah dekat dengan layar yang diuji.** Setiap tes berjalan dalam
+  percobaannya sendiri, jadi buat data di [fixture](/fixtures), pulihkan
+  [sesi tersimpan](/authentication), buka URL langsung, atau gunakan
+  [deep link](/mobile#the-device-fixture) di mobile.
+- **Bagikan apa yang berulang.** Gunakan `const` untuk locator yang
+  berulang, hook atau fixture untuk penyiapan, dan
+  [page object](/page-object-model) untuk layar yang digerakkan beberapa tes.
+- **Rangkai tes yang bergantung** dengan [`{ serial: true }`](/reference/test#serial)
+  pada `describe`. Tes-tes itu berjalan berurutan di satu worker dan
+  dicoba ulang bersama.
 
-```bash bun
-bunx e2e run tests/signup.e2e.ts:12   # the test at line 12
-bunx e2e run --grep checkout          # tests with a matching title
-bunx e2e run --target web             # one target
-```
-</CodeGroup>
-
-Semua flag dijelaskan di [referensi CLI](/reference/cli#e2e-run).
-
-## Berikutnya
+## Selanjutnya
 
 <CardGroup cols={2}>
-  <Card title="Cache replay" icon="box-archive" href="/cache">
-    Putar ulang tujuan yang berhasil tanpa memanggil model.
-  </Card>
   <Card title="Cara kerja langkah agent" icon="list-check" href="/agent-steps">
-    Verdict, exit code, dan hal yang dilihat model.
+    Verdict, exit code, dan apa yang dilihat model.
+  </Card>
+  <Card title="Tes yang memperbaiki dirinya sendiri" icon="bandage" href="/self-healing">
+    Lihat cara agent pulih ketika alur yang direkam berubah.
   </Card>
 </CardGroup>

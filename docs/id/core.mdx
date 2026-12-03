@@ -1,12 +1,20 @@
 ---
 title: "@e2e-dev/core"
 sidebarTitle: Otomatisasi
-description: Kendalikan browser atau aplikasi native dari kode biasa, dengan agent opsional tanpa runner tes.
+description: "Otomatiskan browser, aplikasi iOS atau Android, atau aplikasi Mac dari skrip Anda sendiri dengan @e2e-dev/core, memakai engine e2e, screen, dan agent AI opsional, tanpa test runner."
 ---
 
-`@e2e-dev/core` mengendalikan browser atau aplikasi iOS maupun Android dari
-kode biasa. Paket ini menggunakan engine e2e, `screen`, dan agent tanpa runner
-tes: tidak ada file konfigurasi, laporan, atau `expect`.
+import { VideoCard } from '../snippets/video-card.jsx';
+
+`@e2e-dev/core` mengendalikan browser, aplikasi iOS atau Android, atau aplikasi
+Mac dari kode biasa. Paket ini menggunakan engine e2e, `screen`, dan agent
+tanpa runner tes: tidak ada file konfigurasi, laporan, atau `expect`.
+
+<VideoCard
+  id="2YTREHZxrr4"
+  title="Otomatisasi Browser & Mobile Berbasis Agent dengan e2e core"
+  subtitle="Padukan agent AI dengan otomatisasi klasik yang deterministik dalam satu skrip, dengan satu API untuk browser, iOS, Android, dan macOS. Bawa model Anda sendiri, atau langganan yang sudah Anda bayar."
+/>
 
 ## Kapan menggunakannya
 
@@ -36,8 +44,9 @@ bun add @e2e-dev/core @e2e-dev/web
 </CodeGroup>
 
 Pasang `@e2e-dev/mobile` sebagai pengganti atau bersama `@e2e-dev/web` untuk
-mengendalikan perangkat mobile. `@e2e-dev/core` tidak memerlukan runner tes
-`e2e` dan berjalan pada Node.js 22.22.3+ atau 24.8+.
+mengendalikan perangkat mobile, atau `@e2e-dev/desktop` untuk mengendalikan
+aplikasi Mac. `@e2e-dev/core` tidak memerlukan runner tes `e2e` dan berjalan
+pada Node.js 22.22.3+ atau 24.8+.
 
 <Note>
 Selalu impor engine melalui subpath `/engine` (seperti
@@ -170,6 +179,40 @@ opsi ini, `app.open()` meluncurkan aplikasi tanpa menerima jalur.
 Simulator iOS dapat menghentikan tautan dengan skema khusus pada prompt
 "Open in ...?". Jika prompt ini muncul, tap tombol `Open`:
 `session.screen.getByRole('button', 'Open')`.
+
+## Kendalikan aplikasi desktop
+
+Berikan `desktop()` dan sebuah aplikasi Mac: `appPath` untuk bundle `.app`
+yang sudah dibangun, atau `bundleId` untuk aplikasi yang terpasang. Sesi
+memiliki fixture `desktop` di samping `screen` dan `app`.
+
+```ts title="sign-in.ts"
+import { launch } from '@e2e-dev/core';
+import { desktop } from '@e2e-dev/desktop/engine';
+
+await using myApp = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await using session = await myApp.newSession();
+await session.app.open();
+await session.screen.getByRole('textbox', 'Username').fill('ada');
+await session.screen.getByRole('button', 'Sign in').tap();
+const windows = await session.desktop.windows();
+console.log(await Promise.all(windows.map((window) => window.title())));
+```
+
+<Note>
+Engine desktop bersifat [eksperimental](/desktop) dan hanya berjalan di macOS
+13 atau lebih baru. Program yang memulai skrip Anda memerlukan izin
+Accessibility dan Screen Recording: lihat [Desktop](/desktop#set-up). Core
+tidak memerlukan paket `e2e`; hanya pemeriksaan `e2e doctor` di halaman itu
+yang memakainya.
+</Note>
+
+`app.open()` meluncurkan aplikasi di latar belakang, kecuali Anda memberikan
+`headed: true` ke `launch`. Aplikasi yang tidak membuka jendela di latar
+belakang, seperti aplikasi berbasis dokumen, memerlukan `headed: true` atau
+`desktop({ physicalInput: true })`.
+[Fixture desktop](/desktop#the-desktop-fixture) membahas jendela dan input
+keyboard.
 
 ## Simpan status masuk
 
