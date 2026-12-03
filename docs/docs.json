@@ -89,6 +89,7 @@
               "authentication",
               "filters",
               "debugging",
+              "html-report",
               "agents",
               "core"
             ]
