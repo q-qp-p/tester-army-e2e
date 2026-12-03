@@ -12,13 +12,15 @@ const prep = workflow.slice(workflow.indexOf('profile: pixel_7')).match(/script:
 assert.ok(prep);
 
 /** Runs the workflow's real preparation command against an isolated stateful adb. */
-function run(t: TestContext, mode = 'normal', suite = 'deterministic') {
+function run(t: TestContext, mode = 'normal', suite = 'deterministic', costs: Record<string, number[]> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'android-readiness-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const state = join(dir, 'state.json');
   const calls = join(dir, 'calls.txt');
+  const times = join(dir, 'times.txt');
   writeFileSync(calls, '');
-  writeFileSync(state, JSON.stringify({ showing: false, swipe: false, reads: 0 }));
+  writeFileSync(times, '');
+  writeFileSync(state, JSON.stringify({ showing: false, swipe: false, reads: 0, dismissals: 0, readsAfterDismissal: 0 }));
   const adb = join(dir, 'adb');
   writeFileSync(adb, `#!${process.execPath}
 const fs = require('node:fs');
@@ -27,25 +29,61 @@ const command = args[0] === '-s' ? args.slice(2).join(' ') : args.join(' ');
 fs.appendFileSync(process.env.CALLS, args.join(' ') + '\\n');
 const state = JSON.parse(fs.readFileSync(process.env.STATE));
 if (command === 'shell locksettings set-disabled false') { state.swipe = true; state.showing = true; }
-if (command === 'shell wm dismiss-keyguard' && process.env.MODE !== 'locked') state.showing = false;
+if (command === 'shell wm dismiss-keyguard') {
+  state.dismissals++;
+  // 'dropped' is the API 36 emulator under load: the first request is lost and only a second one dismisses.
+  // 'slow-dropped' also settles late and loses the first two requests.
+  const dropped = process.env.MODE === 'dropped' ? 1 : process.env.MODE === 'slow-dropped' ? 2 : 0;
+  if (!['locked', 'secured'].includes(process.env.MODE) && state.dismissals > dropped) state.showing = false;
+}
 if (command === 'shell dumpsys window policy') {
   if (process.env.MODE === 'adb-failure') process.exit(1);
   state.reads++;
-  const secure = process.env.MODE === 'secure' || (process.env.MODE === 'settling' && state.reads < 3);
-  const block = '\\n  KeyguardServiceDelegate\\n    showing=' + state.showing + '\\n    secure=' + secure + '\\n    screenState=SCREEN_STATE_ON\\n';
+  if (state.dismissals > 0) state.readsAfterDismissal++;
+  const secure = process.env.MODE === 'secure' || (process.env.MODE === 'settling' && state.reads < 3)
+    || (['slow-settling', 'slow-dropped'].includes(process.env.MODE) && state.reads < 4)
+    || (process.env.MODE === 'secured' && state.dismissals > 0);
+  // 'waking' hides the keyguard at once but keeps the screen off for the next 15 reads.
+  const screen = process.env.MODE === 'waking' && state.readsAfterDismissal <= 15 ? 'SCREEN_STATE_OFF' : 'SCREEN_STATE_ON';
+  const block = '\\n  KeyguardServiceDelegate\\n    showing=' + state.showing + '\\n    secure=' + secure + '\\n    screenState=' + screen + '\\n';
   console.log(process.env.MODE === 'unknown' ? 'no keyguard state' : process.env.MODE === 'ambiguous' ? block + block : block);
 }
 fs.writeFileSync(process.env.STATE, JSON.stringify(state));
 `);
   chmodSync(adb, 0o755);
+  // A fake clock that moves only when the script waits or calls adb: each call takes 50 ms, or what
+  // `costs` gives for that command's nth call, so budgets run in milliseconds and the elapsed time
+  // does not depend on how often the script reads the clock. TIMES records when each call started.
   const clock = join(dir, 'clock.cjs');
-  writeFileSync(clock, 'let calls = 0; Date.now = () => calls++ < 2 ? 0 : 5001;');
+  writeFileSync(clock, `
+const fs = require('node:fs');
+const child = require('node:child_process');
+let now = 0;
+const seen = {};
+const costs = JSON.parse(process.env.COSTS);
+Date.now = () => now;
+Atomics.wait = (array, index, value, ms) => { now += ms; return 'timed-out'; };
+const execFileSync = child.execFileSync;
+child.execFileSync = (file, args, options) => {
+  const command = args.slice(3).join(' ');
+  const nth = seen[command] = (seen[command] ?? 0) + 1;
+  fs.appendFileSync(process.env.TIMES, now + ' ' + options.timeout + ' ' + command + '\\n');
+  try { return execFileSync(file, args, { ...options, timeout: undefined }); }
+  finally { const list = costs[command] ?? [50]; now += list[Math.min(nth, list.length) - 1]; }
+};
+require('node:module').syncBuiltinESMExports();
+`);
   const command = prep!.replaceAll('${{ matrix.suite }}', suite).replace('emulator-5554', mode === 'physical' ? 'physical-device' : 'emulator-5554');
   const result = spawnSync('sh', ['-c', `${command} && printf suite-started`], {
-    cwd: join(root, 'apps/mobile-benchmark'), encoding: 'utf8', timeout: 15000,
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, STATE: state, CALLS: calls, MODE: mode, ...(mode === 'budget-expired' ? { NODE_OPTIONS: `--require ${clock}` } : {}) },
+    cwd: join(root, 'apps/mobile-benchmark'), encoding: 'utf8', timeout: 60000,
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, STATE: state, CALLS: calls, TIMES: times, MODE: mode, COSTS: JSON.stringify(costs), NODE_OPTIONS: `--require ${clock}` },
   });
-  return { result, state: JSON.parse(readFileSync(state, 'utf8')), calls: readFileSync(calls, 'utf8') };
+  const timed = readFileSync(times, 'utf8').trim().split('\n').filter(Boolean).map((line) => {
+    const [at, timeout, ...words] = line.split(' ');
+    return { at: Number(at), timeout: Number(timeout), command: words.join(' ') };
+  });
+  const dismissedAt = timed.filter((call) => call.command === 'wm dismiss-keyguard').map((call) => call.at);
+  return { result, state: JSON.parse(readFileSync(state, 'utf8')), calls: readFileSync(calls, 'utf8'), dismissedAt, timed };
 }
 
 test('workflow dismisses the keyguard raised by enabling Swipe before starting the suite', (t) => {
@@ -59,15 +97,91 @@ test('workflow dismisses the keyguard raised by enabling Swipe before starting t
   assert.ok(calls.trim().split('\n').every((line) => line.startsWith('-s emulator-5554 ')));
 });
 
-for (const mode of ['locked', 'secure', 'unknown', 'ambiguous', 'adb-failure']) {
+const refusals: Record<string, { error: RegExp; dismissals: number | 'repeated'; costs?: Record<string, number[]> }> = {
+  locked: { error: /did not dismiss with the screen on|readiness exceeded its budget/, dismissals: 'repeated', costs: { 'dumpsys window policy': [200] } },
+  // Reads of a second each keep the 30-second settle budget to about 30 adb runs.
+  secure: { error: /did not report non-secure state|readiness exceeded its budget/, dismissals: 0, costs: { 'dumpsys window policy': [1000] } },
+  secured: { error: /became secure during dismissal/, dismissals: 1 },
+  unknown: { error: /Cannot verify emulator keyguard state/, dismissals: 0 },
+  ambiguous: { error: /Cannot verify emulator keyguard state/, dismissals: 0 },
+  'adb-failure': { error: /Command failed/, dismissals: 0 },
+};
+
+for (const [mode, expected] of Object.entries(refusals)) {
   test(`workflow refuses to start the suite when keyguard is ${mode}`, (t) => {
-    const { result, calls } = run(t, mode);
-    assert.notEqual(result.status, 0);
+    const { result, dismissedAt } = run(t, mode, 'deterministic', expected.costs);
+    assert.equal(result.status, 1, 'the script itself must refuse, not the test timeout');
     assert.doesNotMatch(result.stdout, /suite-started/);
-    assert.ok(calls.split('wm dismiss-keyguard').length <= 2, 'dismissal must not be retried');
-    if (mode === 'secure') assert.doesNotMatch(calls, /wm dismiss-keyguard/);
+    assert.match(result.stderr, expected.error);
+    if (expected.dismissals !== 'repeated') {
+      assert.equal(dismissedAt.length, expected.dismissals);
+      return;
+    }
+    // A keyguard that stays up and non-secure is asked about once a second until ten seconds
+    // after the first request, and never after.
+    const first = dismissedAt[0]!;
+    const last = dismissedAt.at(-1)!;
+    assert.ok(last < first + 10000 && last >= first + 8500, `requests at ${dismissedAt.join(', ')}`);
+    for (const [index, at] of dismissedAt.slice(1).entries()) {
+      const gap = at - dismissedAt[index]!;
+      assert.ok(gap >= 1000 && gap <= 1400, `requests at ${dismissedAt.join(', ')}`);
+    }
   });
 }
+
+test('preparation asks again when the emulator drops its first dismissal', (t) => {
+  const { result, state, dismissedAt } = run(t, 'dropped');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(state.showing, false, 'the suite must not start behind keyguard');
+  assert.equal(dismissedAt.length, 2);
+  assert.ok(dismissedAt[1]! - dismissedAt[0]! >= 1000, `requests at ${dismissedAt.join(', ')}`);
+  assert.match(result.stdout, /suite-started/);
+});
+
+// Every fake adb call starts a real process, so a slow settle is three long secure reads, not many
+// short ones: the first non-secure read comes about 7.8 seconds in.
+const lateSettle = [2500, 2500, 2500];
+
+test('preparation asks as often as needed after a late settle', (t) => {
+  // Reads of 400 ms after the settle keep three requests to about seven polls.
+  const { result, state, dismissedAt } = run(t, 'slow-dropped', 'deterministic', { 'dumpsys window policy': [...lateSettle, 400] });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(state.showing, false, 'the suite must not start behind keyguard');
+  assert.ok(dismissedAt[0]! > 5000, `requests at ${dismissedAt.join(', ')}`);
+  assert.equal(dismissedAt.length, 3);
+  assert.match(result.stdout, /suite-started/);
+});
+
+test('preparation gives each setup call fifteen seconds', (t) => {
+  const { result, timed } = run(t);
+  assert.equal(result.status, 0, result.stderr);
+  const setup = timed.filter((call) => !['dumpsys window policy', 'wm dismiss-keyguard'].includes(call.command));
+  assert.deepEqual(setup.map((call) => call.command), ['svc power stayon true', 'locksettings set-disabled false', 'input keyevent KEYCODE_WAKEUP']);
+  assert.ok(setup.every((call) => call.timeout === 15000), JSON.stringify(setup));
+});
+
+test('preparation waits for the screen without asking again once the keyguard is hidden', (t) => {
+  const { result, state, dismissedAt } = run(t, 'waking');
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(state.readsAfterDismissal > 15, 'the suite must not start before the screen is on');
+  assert.equal(dismissedAt.length, 1);
+  assert.match(result.stdout, /suite-started/);
+});
+
+test('preparation gives the dismissal its own budget when non-secure state arrives late', (t) => {
+  // Non-secure state arrives 100 ms before the settle budget ends, and the request takes 300 ms.
+  const { result, dismissedAt } = run(t, 'normal', 'deterministic', { 'dumpsys window policy': [29900, 50], 'wm dismiss-keyguard': [300] });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(dismissedAt.length, 1);
+  assert.match(result.stdout, /suite-started/);
+});
+
+test('preparation does not start the suite on a ready read that returns after the dismissal budget', (t) => {
+  const { result } = run(t, 'normal', 'deterministic', { 'dumpsys window policy': [50, 10001] });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /readiness exceeded its budget/);
+  assert.doesNotMatch(result.stdout, /suite-started/);
+});
 
 test('agentic preparation does not enable Swipe', (t) => {
   const { result, state } = run(t, 'normal', 'agentic');
@@ -83,17 +197,25 @@ test('preparation observes non-secure state before its single dismissal', (t) =>
   assert.equal(calls.split('wm dismiss-keyguard').length - 1, 1);
 });
 
+test('preparation waits past five seconds for a keyguard service that connects late', (t) => {
+  const { result, dismissedAt } = run(t, 'slow-settling', 'deterministic', { 'dumpsys window policy': [...lateSettle, 50] });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(dismissedAt[0]! > 5000, `requests at ${dismissedAt.join(', ')}`);
+  assert.equal(dismissedAt.length, 1);
+  assert.match(result.stdout, /suite-started/);
+});
+
 test('preparation rejects a physical serial before any adb side effect', (t) => {
   const { result, calls } = run(t, 'physical');
-  assert.notEqual(result.status, 0);
+  assert.equal(result.status, 1);
   assert.equal(calls, '');
   assert.doesNotMatch(result.stdout, /suite-started/);
 });
 
 test('preparation does not dismiss when a non-secure read returns after the budget', (t) => {
-  const { result, calls } = run(t, 'budget-expired');
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /readiness exceeded five seconds/);
+  const { result, calls } = run(t, 'budget-expired', 'deterministic', { 'dumpsys window policy': [30001] });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /readiness exceeded its budget/);
   assert.doesNotMatch(calls, /wm dismiss-keyguard/);
   assert.doesNotMatch(result.stdout, /suite-started/);
 });
