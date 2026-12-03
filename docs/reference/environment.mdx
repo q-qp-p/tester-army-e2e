@@ -29,8 +29,8 @@ login instead. The `codex()` coding agent preset from `@e2e-dev/acp` also
 reads the first nonblank of `CODEX_API_KEY` and `OPENAI_API_KEY` to sign
 Codex in when it has no login of its own and `DEFAULT_AUTH_REQUEST` is
 unset, empty, or only spaces. Codex then saves the key as its login with its default
-credential store. While `APP_SERVER_LOGS` is set, `codex()` passes no sign-in
-request at all. See
+credential store. When `APP_SERVER_LOGS` has a non-empty value, `codex()`
+passes no sign-in request, including any `DEFAULT_AUTH_REQUEST` you set. See
 [Use your coding agent](/subscriptions#use-your-coding-agent).
 See [Models](/models) and [Subscriptions](/subscriptions).
 

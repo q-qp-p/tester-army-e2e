@@ -278,13 +278,18 @@ export default {
   <Tab title="Codex">
 Install the package and the Codex adapter, then sign in with `codex login`,
 or set `OPENAI_API_KEY` or `CODEX_API_KEY`. When Codex has no login,
-`codex()` signs it in with that key and Codex saves it as its login (in
-`CODEX_HOME/auth.json` with the default store) until you run `codex logout`.
-When `APP_SERVER_LOGS` is set, `codex()` skips API-key sign-in so the
-adapter log doesn't write credentials in plaintext (a saved login still
-works). Pass `env: { OPENAI_API_KEY: '' }` to hide a key from Codex when
-your app uses it, and start the first session on a fresh `CODEX_HOME`
-alone so Codex initializes its local state cleanly.
+`codex()` can sign it in with that key. Codex keeps it as its login until
+you run `codex logout`. The default store saves it in `CODEX_HOME/auth.json`.
+See the [environment reference](/reference/environment#model) for key precedence
+and sign-in rules.
+
+If `APP_SERVER_LOGS` has a non-empty value, use a saved login. `codex()` skips
+API-key sign-in because the adapter would log credentials in plaintext.
+
+To keep both environment keys out of Codex, pass
+`env: { CODEX_API_KEY: '', OPENAI_API_KEY: '' }`. This leaves any saved login
+in place. On a fresh `CODEX_HOME`, run the first session alone so Codex sets up
+its local state cleanly.
 
 <CodeGroup>
 ```bash npm
@@ -324,28 +329,22 @@ export default {
 
 ### What the agent can use
 
-Because actions taken with a coding agent's own tools (shell, filesystem,
-web search) aren't recorded and can't replay safely, e2e restricts the agent
-strictly to step tools:
+The agent gets the step tools only. An action taken with its own tools
+(like shell commands or web searches) isn't recorded and can't replay.
 
-- Sessions open in an empty temp directory with no filesystem or terminal
-  access.
-- Only step-tool permission requests are approved; all others are rejected.
-- If the agent invokes one of its own tools anyway, e2e immediately fails
-  the step and closes the session so later steps start clean.
-
-Both presets also disable the agent's own tools, user MCP servers, and
-shell/web access for these sessions.
+- Both presets disable the agent's own tools, user MCP servers, shell commands,
+  and web search. Sessions start in an empty temp directory, and e2e's ACP
+  client provides no filesystem or terminal access.
+- e2e approves permission requests for step tools and rejects all others.
+- If the agent runs one of its own tools anyway, e2e fails the step and
+  closes the session, so later steps start clean.
 
 <Accordion title="Per-preset isolation details">
-- **Claude Code:** no built-in tools, no user/project/local settings, no
-  MCP servers except step tools, no saved sessions, and no permission-prompt
-  bypass.
-- **Codex:** read-only mode, no shell, web search, apps, plugins, browser,
-  computer use, or shell snapshots (which would copy environment keys to
-  disk), and all user Codex MCP servers turned off for these sessions. If
-  Codex spawns a subagent, e2e fails the step like any other unauthorized
-  tool.
+- **Claude Code:** no user/project/local settings, no saved sessions, and no
+  permission-prompt bypass.
+- **Codex:** read-only mode, no apps, plugins, browser, computer use, or shell
+  snapshots (which would copy environment keys to disk). If Codex spawns a
+  subagent, e2e fails the step like any other unauthorized tool.
 </Accordion>
 
 ### Secrets
