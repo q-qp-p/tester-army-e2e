@@ -203,6 +203,8 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     expect(callTool.description).toContain('call {tool: "tap", args: {target: "n42"}, session: "<id>"}');
     expect(callTool.inputSchema).toMatchObject({ type: 'object', required: ['tool'] });
     expect(tools.find((tool) => tool.name === 'tools')?.annotations).toMatchObject({ readOnlyHint: true });
+    // Only `tools` stays closed-world: open_session, call, and close_session (via teardown hooks and provider release) reach the app; an omitted hint would mean true.
+    expect(Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations?.openWorldHint]))).toEqual({ open_session: true, tools: false, call: true, close_session: true });
     expect(tools.find((tool) => tool.name === 'open_session')?.inputSchema).toMatchObject({ properties: { target: {}, config: {}, headed: { type: 'boolean' } } });
     expect(client.getInstructions()).toContain('call {tool, args} runs one of those tools');
     expect(client.getInstructions()).toContain('Several sessions can be open at once');

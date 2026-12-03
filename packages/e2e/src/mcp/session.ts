@@ -786,6 +786,7 @@ export class SessionHost {
           ),
       }).strict(),
       readOnly: false,
+      openWorld: true,
       call: async (args, extra) => textResult(await this.open(args, extra.signal)),
     });
   }
@@ -799,6 +800,7 @@ export class SessionHost {
         session: z.string().min(1).optional().describe(SESSION_ARGUMENT),
       }).strict(),
       readOnly: true,
+      openWorld: false,
       call: async (args) => textResult(await this.catalog(args.session, args.tool)),
     });
   }
@@ -814,6 +816,7 @@ export class SessionHost {
         session: z.string().min(1).optional().describe(SESSION_ARGUMENT),
       }).catchall(z.unknown()),
       readOnly: false,
+      openWorld: true,
       call: ({ tool, args, session, ...beside }, extra) => {
         // Agents often write the tool's arguments beside its name; the tool's own schema still refuses a key it does not declare.
         if (args !== undefined && Object.keys(beside).length > 0) {
@@ -832,6 +835,7 @@ export class SessionHost {
         session: z.string().min(1).optional().describe(SESSION_ARGUMENT),
       }).strict(),
       readOnly: false,
+      openWorld: true,
       call: async (args) => textResult(await this.close('closed by the agent', args.session)),
     });
   }

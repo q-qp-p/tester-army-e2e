@@ -139,7 +139,7 @@ describe('acp', () => {
     expect(JSON.stringify(log().find((entry) => entry['call'] === 'hover'))).toContain('this step is an assertion');
   });
 
-  it('refuses screen changes on an assertion that follows an act in the same session, and hints read-only tools', async () => {
+  it('refuses screen changes on an assertion that follows an act in the same session, and hints read-only and closed-world tools', async () => {
     const { executor, log } = scripted([[pass], [{ call: 'tap', args: { target: 'n2' } }, { call: 'hover', args: { target: 'n2' } }, pass]]);
     const first = context({ verbs: ['tap', 'hover'] });
     cleanups.push(first.end);
@@ -150,8 +150,10 @@ describe('acp', () => {
     expect(second.hover).not.toHaveBeenCalled();
     expect(JSON.stringify(log().find((entry) => entry['call'] === 'tap'))).toContain('this step is an assertion');
     expect(JSON.stringify(log().find((entry) => entry['call'] === 'hover'))).toContain('this step is an assertion');
-    const session = log().find((entry) => 'session' in entry)?.['session'] as { readOnly?: string[] };
+    const session = log().find((entry) => 'session' in entry)?.['session'] as { readOnly?: string[]; closedWorld?: string[] };
     expect(session.readOnly?.toSorted()).toEqual(['complete_step', 'observe', 'screenshot']);
+    // Every tool but the verdict reaches the app and returns what it shows.
+    expect(session.closedWorld).toEqual(['complete_step']);
   });
 
   it('advertises action tools when the attempt begins with an assertion', async () => {

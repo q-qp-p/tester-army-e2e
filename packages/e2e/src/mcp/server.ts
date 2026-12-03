@@ -95,7 +95,7 @@ export async function serveMcp(options: ServeOptions): Promise<number> {
       {
         description: spec.description,
         inputSchema: spec.inputSchema,
-        annotations: { readOnlyHint: spec.readOnly, openWorldHint: false },
+        annotations: { readOnlyHint: spec.readOnly, openWorldHint: spec.openWorld },
       },
       (args, ctx) => {
         const call = () => spec.call(args, { signal: ctx.mcpReq.signal });

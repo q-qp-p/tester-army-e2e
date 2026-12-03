@@ -30,6 +30,8 @@ export interface ServedTool {
   readonly description: string;
   readonly inputSchema: z.ZodObject;
   readonly readOnly: boolean;
+  /** Whether the tool reaches the app (or, for a project tool, anything the project's code reaches) and returns what it finds. */
+  readonly openWorld: boolean;
   run(args: Record<string, unknown>): Promise<ToolResult>;
 }
 
@@ -54,7 +56,7 @@ export async function serveTools(tools: readonly ServedTool[]): Promise<ToolServ
           {
             description: tool.description,
             inputSchema: tool.inputSchema,
-            annotations: { readOnlyHint: tool.readOnly, openWorldHint: false },
+            annotations: { readOnlyHint: tool.readOnly, openWorldHint: tool.openWorld },
           },
           async (args: Record<string, unknown>) => {
             const result = await tool.run(args);
