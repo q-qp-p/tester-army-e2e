@@ -128,7 +128,7 @@ import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
 
 export default {
   tests: 'tests/**/*.e2e.ts',
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
   workers: 1,
   cache: 'off',
 } satisfies E2EConfig;
@@ -419,7 +419,7 @@ const { engine } = createFakeEngine({
 
 export default {
   tests: 'tests/**/*.e2e.ts',
-  targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine, app: FAKE_APP }],
   workers: 1,
   cache: 'off',
 } satisfies E2EConfig;
@@ -456,7 +456,7 @@ const engine = { ...fake, async prepare() { if (process.env['SINCE_LAST_RUN_PREP
 
 export default {
   tests: 'tests/**/*.e2e.ts',
-  targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }],
+  targets: [{ name: 'fake', engine, app: FAKE_APP }],
   workers: 1,
   cache: 'off',
 } satisfies E2EConfig;
@@ -551,7 +551,7 @@ export default {
 
   it('lists what a run would leave out without moving the record, through the public list() and run()', async () => {
     const project = fixture();
-    const config = { targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }] } satisfies E2EConfig;
+    const config = { targets: [{ name: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }] } satisfies E2EConfig;
     const ran = await publicRunner.run({ cwd: project.dir, config, sinceLastRun: true });
     expect(ran.exitCode).toBe(0);
     const file = path.join(project.dir, '.e2e', 'since-last-run.json');
