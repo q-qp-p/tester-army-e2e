@@ -822,11 +822,13 @@ overrides it for one run.
 | `report-with-reruns.json` | Written by a `--last-failed` rerun: the first run and every rerun since as one report, with the same run id as `report.json`. A run without `--last-failed` removes it |
 | `results/` | One directory per test: its [trace page](/debugging#traces), `trace.md`, when the [`trace`](#trace) mode keeps one, and its screenshots, videos, downloads, and logs, one `attempt-<n>/` per attempt. Cleared once a run's tests start. A `--last-failed` rerun keeps the files the runs before it name and writes its own attempts under each test's `rerun-<n>/` |
 | `sessions/` | The run's encrypted `test.setup` sessions, deleted when it ends |
+| `since-last-run.json` | Written by a [`--since-last-run`](/reference/cli#since-last-run) run, even when it leaves every test out: every test that passed or skipped itself, with the working tree it did so against. A run without the flag takes out the tests it saw fail, did not reach, or whose cleanup failed |
 | `videos/<session>/` | [`e2e mcp`](/reference/mcp#recording) session recordings |
 
 - A run that stops before its tests start writes nothing here: `NO_TESTS`, a
   collection error, `UNSUPPORTED_ARTIFACT`, `NO_LAST_RUN`, an app command
-  that fails to start, or an interrupt. The previous run's `report.json`,
+  that fails to start, or an interrupt. Only `since-last-run.json` is still
+  written. The previous run's `report.json`,
   `ai-trace.json`, and `results/` stay as they were, so `--last-failed` still
   reads the last run that executed.
 - An `e2e mcp` session writes its attempt's artifacts under `results/mcp/` and

@@ -31,7 +31,7 @@ function rerunId(result: ReportResult): string {
 }
 
 /** Whether a run error is a failed `beforeAll` or `afterAll`, the failures `--last-failed` runs the scope of again. */
-function isSuiteHookFailure(error: ReportError): boolean {
+export function isSuiteHookFailure(error: ReportError): boolean {
   return error.phase === 'beforeAll' || error.phase === 'afterAll';
 }
 

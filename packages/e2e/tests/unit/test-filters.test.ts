@@ -22,6 +22,7 @@ import { ConfigurationError, type E2EError } from '@e2e-dev/core/lib/internal/er
 import { registerProviderKey } from '@e2e-dev/core/lib/run/secrecy';
 import {
   applyTestFilters,
+  changeBase,
   FILTER_TIMEOUT_MS,
   filterCandidates,
   filterRecords,
@@ -139,6 +140,22 @@ function hanging(name: string) {
   return { filter, seen };
 }
 
+describe('changeBase', () => {
+  it('resolves the options to a ref or the last run, and to nothing when they name neither', () => {
+    expect(changeBase({})).toBeUndefined();
+    expect(changeBase({ sinceLastRun: false })).toBeUndefined();
+    expect(changeBase({ changedSince: 'origin/main' })).toEqual({ kind: 'ref', ref: 'origin/main' });
+    expect(changeBase({ sinceLastRun: true })).toEqual({ kind: 'last-run' });
+    expect(changeBase({ sinceLastRun: false, changedSince: 'main' })).toEqual({ kind: 'ref', ref: 'main' });
+  });
+
+  it('refuses a sinceLastRun that is not a boolean, a ref git cannot take, and both at once', () => {
+    expect(() => changeBase({ sinceLastRun: 'yes' })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/^sinceLastRun must be a boolean, got /u) }));
+    expect(() => changeBase({ changedSince: '--upload-pack' })).toThrow(expect.objectContaining({ code: 'INVALID_CHANGED_SINCE' }));
+    expect(() => changeBase({ sinceLastRun: true, changedSince: 'main' })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }));
+  });
+});
+
 describe('filterSelection', () => {
   /** What `filterSelection` is handed for `col` under `cfg`, judging a ref git cannot measure from, so a lookup would throw; and the notices it wrote. */
   function options(col: Collection, cfg: ResolvedConfig, overrides: Partial<FilterSelectionOptions> = {}) {
@@ -147,7 +164,7 @@ describe('filterSelection', () => {
       config: cfg,
       collection: col,
       selectionFilters: {},
-      changedSince: 'no-such-ref',
+      since: { kind: 'ref', ref: 'no-such-ref' },
       signal: new AbortController().signal,
       notice: (message) => notices.push(message),
       ...overrides,

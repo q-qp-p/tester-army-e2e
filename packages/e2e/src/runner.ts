@@ -18,7 +18,7 @@ export { type ExplorationOptions as ExploreOptions, type ExplorationResult as Ex
  * selection failures throw the same classified error `run` records, redacted
  * and without its raw cause, as `openHost` throws: a config that loads a key
  * and then fails may quote it. Each call imports the test files again, so a
- * later call sees an edit. With `changedSince`, the configured test filters
+ * later call sees an edit. With `changedSince` or `sinceLastRun`, the configured test filters
  * then judge the selection, which may call a model: a pair one left out is
  * `filtered`, with its `filter` and `reason`, and a selection they leave empty
  * resolves.

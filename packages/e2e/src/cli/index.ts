@@ -229,6 +229,7 @@ function selectionOptions(command: Command): Command {
     .option('--grep <pattern>', 'only tests whose title matches the regular expression (describe titles and test title, space-joined); repeat for alternatives', parsePattern)
     .option('--grep-invert <pattern>', 'leave out tests whose title matches the regular expression; repeat for alternatives', parsePattern)
     .option('--changed-since <ref>', 'run the configured test filters on what differs from the merge base of this git ref, such as origin/main, uncommitted and untracked files included')
+    .option('--since-last-run', 'leave out every test that has passed since the last file change; runs with this flag keep the record')
     .option('--last-failed', 'only the tests the previous run did not pass, read from <output>/report.json')
     .option('--shard <index/total>', 'one contiguous slice of the selected tests, such as 2/3; serial groups stay together', parseShard)
     .option('--pass-with-no-tests', 'exit 0 on an empty selection instead of NO_TESTS');
@@ -242,6 +243,7 @@ interface SelectionFlagValues {
   grep?: RegExp[];
   grepInvert?: RegExp[];
   changedSince?: string;
+  sinceLastRun?: boolean;
   lastFailed?: boolean;
   shard?: Shard;
   passWithNoTests?: boolean;
@@ -250,7 +252,7 @@ interface SelectionFlagValues {
 /** The shared selection flags as the runner's options. */
 function selectionRunOptions(
   options: SelectionFlagValues,
-): Pick<RunOptions, 'tags' | 'tagMode' | 'excludeTags' | 'grep' | 'grepInvert' | 'changedSince' | 'lastFailed' | 'shard' | 'passWithNoTests'> {
+): Pick<RunOptions, 'tags' | 'tagMode' | 'excludeTags' | 'grep' | 'grepInvert' | 'changedSince' | 'sinceLastRun' | 'lastFailed' | 'shard' | 'passWithNoTests'> {
   return {
     tags: options.tag,
     tagMode: options.tagMode,
@@ -258,6 +260,7 @@ function selectionRunOptions(
     grep: options.grep,
     grepInvert: options.grepInvert,
     changedSince: options.changedSince,
+    sinceLastRun: options.sinceLastRun,
     lastFailed: options.lastFailed,
     shard: options.shard,
     passWithNoTests: options.passWithNoTests,
@@ -723,6 +726,7 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
           "e2e run --grep checkout --grep-invert '/refund/i'",
           'e2e run --last-failed',
           'e2e run --changed-since origin/main',
+          'e2e run --since-last-run',
           'e2e run --shard 2/3',
           'e2e run --reporter list,junit --workers 4 --retries 2',
           'e2e run tests/signup.e2e.ts --action-timeout 5000',
@@ -993,7 +997,7 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
     .command('list')
     .summary('print the tests a run would select, without running them')
     .description(
-      'Collect and select tests exactly as run does, print one line per test and target (file › title [target] #tag), and exit. Nothing starts: no app process, no engine, no worker. The same files and selection flags (--tag, --exclude-tag, --grep, --target) narrow the selection, and with --changed-since the configured test filters run as they would for run, which may call a model.',
+      'Collect and select tests exactly as run does, print one line per test and target (file › title [target] #tag), and exit. Nothing starts: no app process, no engine, no worker. The same files and selection flags (--tag, --exclude-tag, --grep, --target) narrow the selection, and with --changed-since or --since-last-run the configured test filters run as they would for run, which may call a model.',
     )
     .argument('[files...]', FILES_DESCRIPTION)
     .optionsGroup('Selection:')
@@ -1018,6 +1022,7 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
           'e2e list --shard 2/3',
           'e2e list --reporter json',
           'e2e list --changed-since origin/main',
+          'e2e list --since-last-run',
         ]),
         '',
         docsLine('/reference/cli#e2e-list'),
