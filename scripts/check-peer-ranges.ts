@@ -11,11 +11,17 @@
  * (ERESOLVE). `restore-peer-ranges.ts` puts the ranges back after a publish;
  * this check is what notices when it did not run.
  *
+ * It also holds every package that drives agent-device to the engine's pin
+ * (`agent-device-pins.ts`): the version check between them runs only once a
+ * device is leased, so a pin a bump missed would install and then fail.
+ *
  * Usage: `node scripts/check-peer-ranges.ts`, part of `pnpm check`. Exits 1
  * listing every offending peer.
  */
 
+import { execFileSync } from 'node:child_process';
 import { relative } from 'node:path';
+import { agentDevicePins, engineReleases } from './agent-device-pins.ts';
 import { REPO_ROOT, isWidePeerRange, publicPackages, siblingPeers } from './public-packages.ts';
 
 const packages = publicPackages();
@@ -33,9 +39,23 @@ for (const { path, manifest } of packages) {
   }
 }
 
+/** Runs git in the repository; undefined when it fails (no git, a path the tag does not have). */
+function git(...args: string[]): string | undefined {
+  try {
+    return execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return undefined;
+  }
+}
+
+const pins = agentDevicePins(packages.map(({ manifest }) => manifest), engineReleases(git));
+problems.push(...pins.problems);
+for (const note of pins.notes) process.stderr.write(`${note}\n`);
+
 if (problems.length > 0) {
   process.stderr.write(`${problems.join('\n')}\n`);
   process.exitCode = 1;
 } else {
   process.stdout.write(`peer ranges: ${checked.toSorted().join(', ')} as wide ranges\n`);
+  process.stdout.write(`agent-device: ${pins.pinned.join(', ')} on ${String(pins.version)}\n`);
 }
