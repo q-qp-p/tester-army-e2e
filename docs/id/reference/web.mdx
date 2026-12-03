@@ -1,0 +1,1972 @@
+---
+title: Browser
+description: "Referensi API untuk @e2e-dev/web: opsi web(), fixture browser untuk route, dialog, unduhan, iframe, dan cookie, provider browser cloud, dan pemasangan."
+"og:image": "https://e2e.com/docs/images/og/reference/web.png?v=66fee465a4"
+"twitter:image": "https://e2e.com/docs/images/og/reference/web.png?v=66fee465a4"
+---
+
+`@e2e-dev/web` adalah engine browser. Engine ini menggerakkan Chromium,
+Firefox, dan WebKit lewat Playwright. Target web menyebutnya sebagai engine
+dengan `web()`, dan engine ini menyumbangkan fixture bawaan `browser` untuk
+pekerjaan khusus browser.
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+
+export default {
+  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+} satisfies E2EConfig;
+```
+
+Impor `test` dari paket agar `browser` bertipe:
+
+```ts title="tests/orders.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/web';
+
+test('orders in dark mode', async ({ app, browser, screen }) => {
+  await browser.emulateMedia({ colorScheme: 'dark' });
+  await app.open('/orders');
+  await expect(browser).toHaveURL('/orders');
+  await expect(screen.getByRole('heading', { name: 'Orders' })).toBeVisible();
+});
+```
+
+## Referensi
+
+### Opsi
+
+`web(options)` mengatur cara engine menggerakkan aplikasi. Aplikasinya sendiri
+(`url`, `environment`, `identity`, dan perintah yang menjalankannya) adalah
+`app` milik target, yang didokumentasikan di
+[aplikasi yang diuji](/reference/config#the-app-under-test).
+
+```ts
+web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
+```
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| [`browser`](#browser) | `BrowserName \| BrowserProvider` | `'chromium'` |
+| [`chromiumSandbox`](#chromiumsandbox) | `boolean` | `true`, `false` di Linux |
+| [`viewport`](#viewport) | `ViewportSize \| null` | 1280 kali 720 |
+| [`deviceScaleFactor`](#devicescalefactor) | `number` | `1` |
+| [`screencast`](#screencast) | `WebScreencastOptions` | ukuran viewport |
+| [`connect`](#connect) | `WebConnectOptions` | meluncurkan secara lokal |
+| [`headers`](#headers) | `Record<string, string>` | - |
+| [`basicAuth`](#basicauth) | `WebBasicAuth` | - |
+| [`credentialOrigins`](#credentialorigins) | `string[]` | - |
+| [`testIdAttribute`](#testidattribute) | `string` | `'data-testid'` |
+| [`userAgent`](#useragent) | `string` | milik browser sendiri |
+| [`locale`](#locale) | `string` | milik browser sendiri |
+| [`timezoneId`](#timezoneid) | `string` | milik mesin |
+| [`colorScheme`](#media-emulation) | `'light' \| 'dark' \| 'no-preference'` | milik browser sendiri |
+| [`reducedMotion`](#media-emulation) | `'reduce' \| 'no-preference'` | milik browser sendiri |
+| [`initScripts`](#init-scripts) | `WebInitScript[]` | - |
+| [`webmcp`](#webmcp) | `boolean` | `false` |
+
+- Target `web()` memerlukan `app.url` dan menolak key perangkat (`bundleId`,
+  `appPath`, `launchArguments`). `app.permissions`-nya hanya menerima
+  `'grant'`, untuk nama yang diberikan browsernya, atau `'all'` untuk semuanya;
+  lihat [`permissions`](/reference/config#permissions).
+- Deklarasi lengkapnya adalah [`WebOptions`](#weboptions) di bawah Tipe.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Opsi yang tidak diterima `web()` (`url` atau key aplikasi lain termasuk), atau key yang tidak dikenal di dalam `connect` atau `basicAuth`. Pesan menyebut key terdekat yang dikenal bila kemungkinan salah ketik (`viewprt` adalah `viewport`), atau mencantumkan setiap key. |
+| `INVALID_CONFIG` | Provider browser, `connect`, `headers`, atau `basicAuth` pada target yang [`app.url`-nya berupa file](/reference/config#a-file-as-the-app). |
+| `INVALID_CONFIG` | `headers`, `basicAuth`, `userAgent`, `locale`, `timezoneId`, atau `deviceScaleFactor` pada [konteks persisten](#recovering-a-cdp-transport) (`connect.reconnectEndpoint`, atau provider dengan `scope: 'attempt'`). |
+
+#### `browser`
+
+Browser yang diluncurkan, atau provider yang menyewa browser cloud.
+
+```ts
+web({ browser: 'firefox' }); // default: 'chromium'
+```
+
+- `'chromium'`, `'firefox'`, atau `'webkit'`.
+- `BrowserProvider` menyewa browser cloud sebagai gantinya: satu per slot
+  worker selama eksekusi, atau satu per percobaan ([`WebOptions`](#weboptions)).
+  Engine menggerakkan masing-masing sebagai chromium lewat CDP, entah itu
+  Chromium atau server CDP lain seperti [Lightpanda](/integrations/lightpanda)
+  atau [Moli](/integrations/moli).
+- Provider dengan `scope: 'attempt'` berjalan di konteks persisten, dengan
+  batasan di bawah [Memulihkan transport CDP](#recovering-a-cdp-transport).
+- [Browser cloud](#hosted-browsers) memuat kontrak `BrowserProvider` dan
+  contoh provider.
+- Dua browser pada satu aplikasi adalah dua target, seperti di
+  [Satu ukuran per target](/web#one-size-per-target). Di CI, pasang setiap
+  browser tambahan berdasarkan namanya dengan
+  [perintah pemasangan](#installing-browsers).
+
+```ts title="Target fragment"
+{ name: 'webkit', engine: web({ browser: 'webkit' }), app },
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | `browser: provider` bersama `connect`. |
+| `INVALID_CONFIG` | Nama selain `'chromium'`, `'firefox'`, atau `'webkit'`, atau nilai yang bukan nama maupun provider. |
+
+#### `chromiumSandbox`
+
+Apakah Chromium yang diluncurkan secara lokal berjalan dengan sandbox OS-nya
+menyala.
+
+```ts
+web({ chromiumSandbox: true }); // default: true on macOS and Windows, false on Linux
+```
+
+- Sandbox membantu membatasi exploit renderer pada halaman yang dijangkau
+  agent; lihat [Keamanan](/security).
+- Di Linux, sandbox memerlukan user namespace tanpa hak istimewa, yang
+  diblokir root, sebagian besar container, dan Ubuntu 23.10+. Atur `true` pada
+  host yang mengizinkannya.
+- Browser yang dijangkau lewat `connect` atau provider diluncurkan oleh
+  host-nya, dan Firefox serta WebKit tidak memiliki opsi seperti itu, jadi
+  tidak satu pun membacanya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Nilai apa pun yang bukan boolean, saat konfigurasi dimuat. |
+| `ENGINE_FAILURE` | Sandbox menyala dan tidak dapat dimulai di host ini. |
+
+#### `viewport`
+
+Viewport awal halaman setiap percobaan.
+
+```ts
+web({ viewport: { width: 390, height: 844 } }); // default: { width: 1280, height: 720 }
+```
+
+`null` tidak mengemulasi ukuran, sehingga halaman memenuhi jendela browser
+([`WebOptions`](#weboptions)). [`browser.setViewport`](#setviewport) tetap
+dapat menetapkan satu. [Viewport](/web#viewports) menunjukkan rangkaian tes
+pada beberapa ukuran.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Nilai yang bukan `null` atau `{ width, height }` dalam piksel bulat, masing-masing minimal 1, atau ukuran dengan key lain. |
+
+#### `deviceScaleFactor`
+
+Piksel perangkat per piksel CSS pada halaman setiap percobaan, seperti dibaca
+`window.devicePixelRatio`.
+
+```ts
+web({ deviceScaleFactor: 2 }); // default: 1
+```
+
+- Screenshot yang disimpan dalam piksel perangkat:
+  [`app.screenshot()`](/reference/app#screenshot), milik kegagalan, dan milik
+  `agent.assert`. Pada 2, viewport 1280 kali 720 menghasilkan file 2560 kali
+  1440.
+- Faktor ini tidak mengubah gambar yang dibaca model atau yang dibandingkan
+  [`toHaveScreenshot`](/reference/expect#tohavescreenshot).
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Nilai yang bukan angka di atas 0, atau yang bersama `viewport: null`. |
+
+#### `screencast`
+
+Cara screencast milik engine sendiri merekam percobaan yang merekam video.
+
+```ts
+web({ screencast: { size: { width: 800, height: 450 }, quality: 60 } });
+```
+
+- `size` menerima piksel bulat, setiap sisi minimal 1. Bawaannya ukuran
+  viewport, atau ukuran jendela pada `viewport: null`. Ukuran yang lebih kecil
+  menghasilkan file yang lebih kecil.
+- `quality` adalah kualitas JPEG setiap frame, bilangan bulat dari 0 sampai
+  100. Bila tidak diatur, memakai bawaan Playwright.
+- Provider yang [merekam](#recording-on-the-provider) merekam sebagai
+  pengganti screencast dan mengabaikan opsi ini.
+- Percobaan mana yang merekam ditentukan mode [`video`](/reference/config#video)
+  milik konfigurasi.
+
+```ts
+export interface WebScreencastOptions {
+  readonly size?: ViewportSize;
+  readonly quality?: number;
+}
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Nilai `size` atau `quality` lain mana pun, atau key lain, saat konfigurasi dimuat. Ejaan lama `web({ video })` juga ditolak, dengan menyebut `screencast`. |
+
+#### `connect`
+
+Tersambung ke Chromium jarak jauh lewat CDP alih-alih meluncurkannya secara
+lokal, atau ke browser lain yang berbicara CDP, seperti
+[Lightpanda](/integrations/lightpanda) atau [Moli](/integrations/moli) yang
+sedang berjalan.
+
+```ts
+web({ connect: { cdpEndpoint: async () => 'ws://127.0.0.1:9222' } });
+```
+
+`reconnectEndpoint` memilih konteks persisten; lihat
+[Memulihkan transport CDP](#recovering-a-cdp-transport).
+
+Resolver mana pun dapat mengembalikan `{ endpoint, headers }` sebagai `CdpTarget` untuk mengautentikasi handshake CDP. Header ini terpisah dari `web({ headers })`, yang mengirim header ke aplikasi.
+
+```ts
+interface WebConnectOptions {
+  cdpEndpoint(signal: AbortSignal): string | CdpTarget | Promise<string | CdpTarget>;
+  reconnectEndpoint?(signal: AbortSignal): string | CdpTarget | Promise<string | CdpTarget>;
+}
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | `connect` tanpa `cdpEndpoint`, atau dengan satu yang diberikan sebagai string, saat konfigurasi dimuat. Juga `connect` di samping provider `browser`, atau di samping `browser: 'firefox'` atau `'webkit'`. |
+
+<a id="recovering-a-cdp-transport" />
+
+##### Memulihkan transport CDP
+
+`connect.reconnectEndpoint(signal)` memilih pemulihan browser jarak jauh yang
+sama setelah transport CDP-nya terputus. Hilangkan untuk mempertahankan
+konteks yang terisolasi.
+
+Browser jarak jauh:
+
+- Setiap percobaan, percobaan ulang termasuk, memerlukan browser baru
+  tersendiri dari `cdpEndpoint`. Satu browser berumur panjang tidak dapat
+  melayani rangkaian tes.
+- Browser jarak jauh hanya boleh memiliki konteks bawaannya.
+- Host harus menghapus browser ketika percobaan berakhir. Pembersihan engine
+  melepas koneksinya dan tidak menghentikan browser milik host.
+- Halaman pertama percobaan adalah tab pertama browser itu sendiri,
+  dinavigasikan ke `about:blank`, bukan tab kedua di sampingnya. Halaman yang
+  dibuka kemudian, seperti yang dibuka `app.restart`, adalah tab baru.
+
+Cara pemulihan berjalan:
+
+- Setelah terputus, operasi berikutnya memanggil `reconnectEndpoint` sekali,
+  dalam batas waktu dan sinyal pembatalan operasi itu. Resolver harus
+  mengembalikan endpoint browser yang sudah ada.
+- Tab aktif yang hilang atau konteks yang berbeda menggagalkan percobaan. URL
+  yang cocok tidak memilih tab pengganti. Tab lain milik percobaan yang sudah
+  hilang dibuang.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ENGINE_FAILURE` | Dokumen dimuat tanpa hook shadow DOM tertutup saat terputus, atau percobaan memakai [`browser.clock`](#clock), yang tidak dapat dibawa pemulihan. |
+| `OPERATION_TIMEOUT` | Resolusi endpoint, penyambungan, penyiapan, dan dispatch menghabiskan batas waktu bersama mereka. |
+| `CANCELLED` | Pemanggil atau percobaan membatalkan. |
+
+Apa yang bertahan:
+
+- Pemulihan mempertahankan state halaman yang belum disimpan, storage, dan
+  ledger agent. Handler dialog dan route dipasang ulang.
+- Perekaman video dilanjutkan. Segmen yang hilang selama terputus hilang.
+- Operasi yang sudah di-dispatch tidak pernah dicoba ulang.
+- Pemulihan menghapus referensi node lama. Panggilan `tapAt` dan `doubleTapAt`
+  yang berasal dari observasi, swipe pada root observasi, dan input keyboard
+  engine yang terfokus memerlukan observasi engine baru sebelum dilanjutkan.
+- `browser.mouse` dan `browser.keyboard` tetap tersedia tanpa observasi agent.
+  Baca geometri dan fokus saat ini dengan `browser.evaluate` sebelum
+  bertindak.
+- Kode yang memakai [`surfaceOf(engine)`](#surfaceof) harus membaca ulang
+  accessor-nya setelah pemulihan.
+
+Provider `browser` dengan `scope: 'attempt'` berjalan di konteks persisten
+yang sama, dengan batasan yang sama. `cdpEndpoint` milik sewa menyediakan
+browser percobaan, dan `reconnectEndpoint`-nya (atau `cdpEndpoint` lagi)
+menyambung kembali ke sana.
+
+Untuk memakai ulang satu proses masuk lintas file, pertahankan konteks yang
+terisolasi (tanpa `reconnectEndpoint`, tanpa `scope: 'attempt'` pada provider)
+dan [masuk sekali di tes setup](/authentication#reuse-authenticated-sessions).
+
+<Note>
+Konteks persisten tidak mendukung `headers`, `basicAuth`, `userAgent`,
+`locale`, `timezoneId`, `deviceScaleFactor` (lihat [Opsi](#options)),
+`app.clearState`, atau penangkapan dan pemulihan state sesi. `app.clearState`
+gagal dengan `UNSUPPORTED_CAPABILITY`. `app.restart` tetap tersedia.
+</Note>
+
+#### `headers`
+
+Header yang ditambahkan ke setiap request yang berawal di origin aplikasi:
+skema, host, dan port `app.url`. Request yang berawal di port lain, subdomain,
+atau host lain tidak mendapat apa pun. Pengalihan mempertahankan header yang
+dimiliki request-nya saat dimulai, ke origin mana pun.
+
+```ts
+web({ headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' } });
+```
+
+- Request yang [diteruskan](#route) menuju origin yang diizinkan tetap
+  membawanya.
+- Nama tidak peka huruf besar-kecil. Header yang dikonfigurasi menggantikan
+  header request sendiri dengan nama yang sama.
+- `headers` dan `basicAuth` adalah cara tes menjangkau
+  [pratinjau yang dilindungi](/web#protected-previews).
+- Lihat [kredensial request](/reference/security#request-credentials).
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Entri `user-agent` di samping [`userAgent`](#useragent), atau entri `accept-language` di samping [`locale`](#locale). |
+
+<Note>
+`headers` menonaktifkan cache HTTP browser dan memblokir service worker.
+</Note>
+
+#### `basicAuth`
+
+Autentikasi dasar HTTP. Browser menjawab tantangan `401` dari origin aplikasi
+dengan kredensial ini. Tantangan dari origin lain tidak dijawab kecuali
+[`credentialOrigins`](#credentialorigins) mencantumkannya.
+
+```ts
+import { secrets } from 'e2e';
+
+web({ basicAuth: { username: 'staging', password: secrets.get('staging-password') } });
+```
+
+Kata sandi `secrets.get(name)` diselesaikan ketika setiap percobaan dimulai
+dan disamarkan seperti secret terkonfigurasi mana pun. Begitu pula kredensial
+base64 pada header `Authorization` yang dibentuknya.
+
+```ts
+export interface WebBasicAuth {
+  readonly username: string;
+  readonly password: string | Secret;
+}
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | `:` di nama pengguna, atau key yang tidak dikenal. |
+
+<Note>
+WebKit tidak dapat membatasi kredensial pada origin dengan port bawaan skemanya
+(`https://staging.example.com`) atau dengan host IPv6. Ketika origin aplikasi
+atau salah satu di `credentialOrigins` adalah origin seperti itu, WebKit
+menjawab `401` dari origin mana pun, seperti Playwright secara bawaan.
+</Note>
+
+<Warning>
+Perlindungan secret hanya berlaku untuk teks. Halaman yang merender kata sandi
+di layar tidak disamarkan di screenshot atau piksel model
+([Aturan keamanan](/reference/security#secrets-in-engine-options)).
+</Warning>
+
+#### `credentialOrigins`
+
+Origin tambahan yang menerima [`headers`](#headers) dan
+[`basicAuth`](#basicauth), di luar milik aplikasi sendiri, seperti API di host
+lain di balik gerbang yang sama.
+
+```ts
+web({
+  headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
+  credentialOrigins: ['https://api.staging.example.com'],
+});
+```
+
+Cantumkan setiap origin secara persis. `*` di host dan port `0` tidak cocok
+dengan request apa pun.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Tanpa `headers` atau `basicAuth`, entri yang bukan origin `http:` atau `https:` tanpa jalur, query, atau fragment, `*` di host, atau port `0`. |
+
+#### `testIdAttribute`
+
+Atribut yang membawa test id sebuah elemen: apa yang diselesaikan query
+`testId` (`screen.getByTestId`) dan apa yang dilaporkan `SemanticNode.testId`.
+
+```ts
+web({ testIdAttribute: 'data-test' }); // default: 'data-testid'
+```
+
+#### `userAgent`
+
+`User-Agent` yang dikirim konteks setiap percobaan dan dilaporkan
+`navigator.userAgent`, untuk aplikasi yang beralih ke mode tes berdasarkan
+penanda di string agent.
+
+```ts
+web({ userAgent: 'Mozilla/5.0 e2e' }); // default: the browser's own
+```
+
+#### `locale`
+
+Lokal tempat konteks setiap percobaan berjalan, tag BCP 47: apa yang
+dilaporkan `navigator.language`, format `Intl`, dan header `Accept-Language`.
+
+```ts
+web({ locale: 'de-DE' }); // default: the browser's own
+```
+
+#### `timezoneId`
+
+Zona waktu IANA tempat konteks setiap percobaan berjalan: terhadap apa `Date`
+dan `Intl` menyelesaikan waktu lokal.
+
+```ts
+web({ timezoneId: 'Europe/Berlin' }); // default: the machine's
+```
+
+#### Emulasi media
+
+`web({ colorScheme, reducedMotion })` mengatur fitur media yang dilaporkan
+setiap halaman pada setiap percobaan: `prefers-color-scheme` dan
+`prefers-reduced-motion`. `browser.emulateMedia(media)` mengubahnya untuk satu
+percobaan.
+
+```ts
+web({ colorScheme: 'dark', reducedMotion: 'reduce' }); // default: the browser's own
+await browser.emulateMedia({ colorScheme: 'light' });
+```
+
+- Aturan `@media` halaman dan `matchMedia` membacanya sejak gambar pertama.
+- Konteks persisten juga menerima opsi ini.
+- `emulateMedia` berlaku sepanjang sisa percobaan, pada setiap tab yang
+  terbuka dan setiap tab yang dibuka setelahnya, melewati `app.restart()` dan
+  `app.clearState()`.
+- Fungsi ini bekerja sebelum navigasi pertama, sehingga `app.open`
+  berikutnya dimuat dengannya.
+- Fitur yang tidak disebutnya mempertahankan nilainya.
+- Tab yang dibuka aplikasi sendiri mendapat perubahan tes begitu muncul, pada
+  konteks persisten juga, sehingga skrip yang dijalankannya saat dimuat masih
+  dapat membaca nilai yang dikonfigurasi.
+
+```ts
+export interface WebMedia {
+  readonly colorScheme?: 'light' | 'dark' | 'no-preference';
+  readonly reducedMotion?: 'reduce' | 'no-preference';
+}
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Fitur atau nilai di luar `WebMedia`, di `web()`. |
+| `INVALID_ARGUMENT` | Fitur atau nilai di luar `WebMedia`, di `emulateMedia`. |
+
+#### Skrip init
+
+Skrip init berjalan di setiap dokumen sebelum skrip milik halaman sendiri,
+di setiap tab dan frame. `web({ initScripts })` berlaku untuk setiap tes;
+`browser.addInitScript` menambah satu untuk sisa tes.
+
+```ts
+web({ initScripts: [{ path: 'tests/init.js' }] }); // every test
+
+await browser.addInitScript((value) => { Math.random = () => value; }, 0.5); // one test
+await app.open('/raffle');
+```
+
+- Skrip adalah sumber JavaScript, `{ path }` ke file relatif terhadap root
+  proyek, atau sebuah fungsi.
+- Fungsi tidak dapat menangkap variabel tes. Berikan `arg` JSON sebagai
+  gantinya.
+- Skrip yang ditambahkan setelah halaman terbuka berjalan mulai dari navigasi
+  atau reload berikutnya.
+- `browser.addInitScript` menerima tiga bentuk yang sama, atau fungsi beserta
+  `arg` JSON-nya. Overload-nya ada di [`Browser`](#browser-interface).
+
+```ts
+export type WebInitScript = string | { readonly path: string } | (() => unknown);
+```
+
+### Fixture browser
+
+`browser` adalah seluruh browser, menampilkan satu tab aktif. Fixture ini
+memuat pekerjaan khusus browser: route, dialog, unduhan, cookie, dan kode yang
+berjalan di halaman. Untuk navigasi, interaksi, dan pemeriksaan, gunakan
+`screen`, `app`, dan `expect`.
+
+- Yang membaca atau bertindak pada halaman bertindak pada tab aktif: `goto`,
+  `reload`, `back`, `forward`, `url`, `title`, `waitForURL`, `locator`,
+  `frameLocator`, `evaluate`, `waitForResponse`, `waitForRequest`,
+  `waitForDownload`, `keyboard`, `mouse`, matcher `expect(browser)`, dan
+  setiap query `screen`.
+- Yang menjadi milik browser mencakup setiap tab: `cookies`, `setCookies`,
+  `clearCookies`, `route`, `unroute`, `unrouteAll`, `onDialog`,
+  `addInitScript`, dan [`clock`](#clock).
+- `setViewport` mengatur ukuran tab aktif dan setiap tab yang dibuka
+  setelahnya.
+- [`emulateMedia`](#media-emulation) mengubah media pada semua tab yang
+  terbuka dan yang akan datang.
+- [`setNetwork`](#setnetwork) membuat setiap tab dan service worker offline.
+- Tab yang dibuka aplikasi tetap di latar belakang sampai `waitForPopup` atau
+  `activate` menjadikannya aktif. Lihat [Tab](#tabs).
+- Setiap panggilan `browser` adalah langkah `browser.<method>` yang direkam,
+  kecuali `locator` dan `frameLocator`. Keduanya membangun locator tanpa
+  menyentuh halaman, dan tindakan atau assertion padanya adalah langkahnya.
+- URL relatif diselesaikan terhadap `app.url` milik target, jika tidak
+  `APP_URL_REQUIRED`.
+- Pada rangkaian tes dengan target perangkat, tambahkan
+  `{ platforms: ['web'] }` ke tes yang memakai `browser`, agar runner
+  melewatinya di perangkat.
+- `expect(browser)` mengembalikan `BrowserExpectation` yang dipasang engine:
+  `toHaveURL`, `toHaveTitle`, dan `toHaveClass`. Lihat
+  [matcher browser](/reference/expect#browser-matchers).
+
+| Anggota | Mengembalikan |
+| --- | --- |
+| [`name`](#name-version) | `BrowserName` |
+| [`version`](#name-version) | `string` |
+| [`goto`](#goto) | `Promise<void>` |
+| [`reload`](#reload-back-forward) | `Promise<void>` |
+| [`back`](#reload-back-forward) | `Promise<void>` |
+| [`forward`](#reload-back-forward) | `Promise<void>` |
+| [`url`](#url-title) | `Promise<string>` |
+| [`title`](#url-title) | `Promise<string>` |
+| [`waitForURL`](#waitforurl) | `Promise<void>` |
+| [`locator`](#locator) | `Locator` |
+| [`frameLocator`](#framelocator) | `FrameScreen` |
+| [`evaluate`](#evaluate) | `Promise<T>` |
+| [`addInitScript`](#init-scripts) | `Promise<void>` |
+| [`route`](#route) | `Promise<void>` |
+| [`unroute`](#unroute) | `Promise<void>` |
+| [`unrouteAll`](#unrouteall) | `Promise<void>` |
+| [`waitForResponse`](#waitforresponse) | `Promise<PageResponse>` |
+| [`waitForRequest`](#waitforrequest) | `Promise<WebRequest>` |
+| [`cookies`](#cookies) | `Promise<Cookie[]>` |
+| [`setCookies`](#setcookies) | `Promise<void>` |
+| [`clearCookies`](#clearcookies) | `Promise<void>` |
+| [`setViewport`](#setviewport) | `Promise<void>` |
+| [`emulateMedia`](#media-emulation) | `Promise<void>` |
+| [`setNetwork`](#setnetwork) | `Promise<void>` |
+| [`onDialog`](#ondialog) | `Promise<() => Promise<void>>` |
+| [`tabs`](#tabs) | `readonly BrowserTab[]` |
+| [`waitForPopup`](#tabs) | `Promise<BrowserTab>` |
+| [`newTab`](#tabs) | `Promise<BrowserTab>` |
+| [`waitForDownload`](#waitfordownload) | `Promise<{ path, absolutePath, … }>` |
+| [`waitForDownloads`](#waitfordownloads) | `Promise<{ path, absolutePath, … }[]>` |
+| [`keyboard`](#keyboard) | `{ press, down, up, type }` |
+| [`mouse`](#mouse) | `{ move, wheel, down, up }` |
+| [`webmcp`](#webmcp) | `{ tools, callTool }` |
+| [`clock`](#clock) | `BrowserClock` |
+
+[Konfigurasi](/reference/config) mengatur anggaran setiap anggota:
+
+- `goto`, `reload`, `back`, dan `forward`: [`timeout`](/reference/config#timeout),
+  anggaran yang sama dengan yang dipakai `app.open()`.
+- `waitForURL`: [`assertionTimeout`](/reference/config#assertiontimeout).
+- Setiap anggota lain: [`actionTimeout`](/reference/config#actiontimeout).
+  `name`, `version`, `locator`, dan `frameLocator` tidak menyentuh halaman dan
+  tidak punya anggaran.
+
+Opsi `{ timeout }` menggantikan anggaran pada `goto`, `reload`, `back`,
+`forward`, `waitForURL`, `waitForResponse`, `waitForRequest`, `waitForPopup`, `waitForDownload`, dan `waitForDownloads`, dibatasi
+oleh tenggat tes (`cleanupTimeout` di `afterEach`); `0` menunggu sampai
+tenggat itu. Anggota lain tidak menerima penggantian.
+
+#### `name`, `version`
+
+Browser tempat tes berjalan, dan versi yang dilaporkan browser itu.
+
+```ts
+test('exports a PDF', async ({ app, browser }) => {
+  test.skip(browser.name !== 'chromium', 'PDF export is Chromium only');
+  console.log(browser.version); // 159.0.8154.6
+  await app.open('/invoice');
+});
+```
+
+- `name` adalah `'chromium'`, `'firefox'`, atau `'webkit'`, nilai opsi
+  [`browser`](#browser).
+- Browser yang disambungkan dengan [`connect`](#connect) atau disewa dari
+  provider selalu `'chromium'`: Chrome, Edge, dan server CDP yang bukan
+  Chromium, seperti [Lightpanda](/integrations/lightpanda).
+- `version` dibaca dari browser yang berjalan. Untuk yang tersambung atau
+  cloud, itu adalah apa yang dilaporkan endpoint CDP-nya. Opsi
+  [`userAgent`](#useragent) tidak mengubahnya.
+- Keduanya adalah properti, bukan langkah, dan dapat dibaca sebelum navigasi
+  pertama.
+- Untuk sistem operasi, gunakan `process.platform` bila browser berjalan di
+  mesin runner. Untuk browser cloud, baca `navigator.platform` dengan
+  [`evaluate`](#evaluate).
+- Untuk membedakan Chrome dari Edge, baca `navigator.userAgentData.brands`
+  dengan [`evaluate`](#evaluate). Chromium hanya menyediakannya dalam konteks
+  aman: halaman HTTPS, loopback, atau `file:`.
+
+#### `goto`
+
+Menavigasikan tab aktif ke sebuah URL.
+
+```ts
+await browser.goto('/dashboard', { waitUntil: 'networkidle' }); // default: 'load'
+```
+
+`waitUntil` adalah `'load'`, `'domcontentloaded'`, atau `'networkidle'`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `POLICY_DENIED` | URL dengan skema selain `http:` atau `https:`. `about:blank` diizinkan. Pada target yang [`app.url`-nya berupa file](/reference/config#a-file-as-the-app), URL `file:` di luar direktori file itu, atau berupa direktori. |
+| `APP_URL_REQUIRED` | URL relatif, pada target yang tidak mendeklarasikan `app.url`. |
+| `ACTION_FAILED` | Navigasi gagal. |
+
+#### `reload`, `back`, `forward`
+
+`reload` memuat ulang dokumen saat ini. `back` dan `forward` menavigasi
+riwayat browser satu kali. Ketiganya menunggu dokumen dimuat. Pemulihan
+back/forward-cache dapat memakai ulang dokumen yang sudah dimuat. Gunakan
+locator dan assertion untuk menunggu konten aplikasi.
+
+```ts
+await browser.reload();
+await browser.back({ timeout: 10_000 });
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | Navigasi gagal. |
+
+#### `url`, `title`
+
+Mengembalikan URL dan judul tab aktif saat ini.
+
+```ts
+const url = await browser.url();
+const title = await browser.title();
+```
+
+#### `waitForURL`
+
+Menunggu URL saat ini cocok.
+
+```ts
+await browser.waitForURL('**/checkout');
+await browser.waitForURL(/\/orders\/\d+$/, { timeout: 15_000 });
+```
+
+- String memakai tata bahasa glob URL milik Playwright: `*` mencocokkan di
+  dalam satu segmen jalur, `**` melintasi `/`, `{a,b}` mencocokkan salah
+  satunya, dan `\` meloloskan karakter berikutnya. `?` bersifat literal,
+  sehingga query string dibaca sebagaimana ditulis, dan string tanpa wildcard
+  mencocokkan URL itu secara persis. Glob diselesaikan terhadap base URL
+  kecuali diawali `*` atau berupa URL absolut seperti `https://x.test/**` atau
+  `about:blank`, dan skema serta host glob yang sudah diselesaikan cocok dalam
+  huruf besar-kecil apa pun. Glob mencocokkan karakter yang di-encode persen
+  oleh browser dalam URL (teks non-ASCII, spasi, `"`, `<`, `>`) yang ditulis
+  apa adanya. String kosong mencocokkan URL apa pun.
+- `expect(browser).toHaveURL` membaca `*` dan `{` sebagai dirinya sendiri,
+  seperti milik Playwright; [`route`](#route), `unroute`, `waitForResponse`,
+  dan `waitForRequest` membaca glob yang sama dengan penantian ini.
+- `RegExp` menguji URL lengkap.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Pola yang bukan string atau `RegExp` (fungsi predikat, misalnya), glob yang menyarangkan `{` atau membiarkan `{` atau `}` tidak berpasangan, atau opsi selain `timeout`, seperti `waitUntil` milik Playwright. |
+| `ASSERTION_FAILED` | URL tidak cocok sebelum batas waktu. |
+| `APP_URL_REQUIRED` | Pola relatif pada target tanpa `app.url`. |
+
+#### `locator`
+
+Membuat locator khusus web dari selector Playwright.
+
+```ts
+const conditions = browser.locator(
+  '[data-testid="row"] >> nth=2 >> [data-testid="conditions"] > div',
+);
+```
+
+- Selector secara bawaan CSS, XPath dengan `xpath=` atau `//` di awal, dan
+  menerima rantai `>>`.
+- Gunakan `filter({ has })` untuk elemen yang memuat elemen lain.
+- Gunakan selector hanya bila query role, label, dan test-id tidak dapat
+  menemukan elemennya. Untuk kecocokan yang menjadi ambigu karena duplikat
+  tersembunyi, coba `{ visible: true }` lebih dulu.
+- `locator` berhenti di shadow root tertutup, yang dijangkau query `screen`.
+  Lihat [Shadow DOM](#shadow-dom).
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_LOCATOR` | Selector kosong, atau tangkapan `*` sebelum bagian terakhir (`*css=article >> text=Hello`). |
+
+#### `frameLocator`
+
+Membuat cakupan query screen di dalam satu iframe.
+
+```ts
+const payment = browser.frameLocator('#payment-frame');
+await payment.getByLabel('Card number').fill('4242424242424242');
+```
+
+Fungsi ini mengembalikan `FrameScreen`, `Screen` yang query-nya dijawab dari
+dalam frame. Di dalam frame, `locator` menerima selector CSS atau XPath, dan
+`frameLocator` masuk ke frame bersarang. Gunakan `locator` milik frame hanya
+bila kontrolnya tidak punya accessible name, label, placeholder, atau test id.
+
+```ts
+const editor = browser.frameLocator('#result');
+await editor.locator('#upload').setInputFiles('fixtures/photo.png');
+await expect(editor.frameLocator('#preview').getByRole('heading', 'Uploaded')).toBeVisible();
+```
+
+Frame dari situs lain, seperti field kartu yang di-host, memerlukan
+`frameLocator` untuk langkahnya:
+
+- Pohon semantik agent menampilkan frame itu sebagai elemen `iframe` tanpa
+  isinya ([pemeriksaan situs](/reference/security#site-check)). Agent
+  menjangkau isinya hanya lewat screenshot.
+- Untuk menilai isinya dengan `agent.assert`, berikan
+  [`vision`](/reference/agent#vision).
+- `agent.act` yang satu-satunya perubahannya ada di frame itu tidak pernah
+  merekam [replay](/cache#when-a-recording-is-written).
+
+```ts
+export interface FrameScreen extends Screen {
+  locator(selector: string): Locator;
+  frameLocator(selector: string): FrameScreen;
+}
+```
+
+Error-nya sama di halaman dan di dalam frame:
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_LOCATOR` | Selector kosong, di sini atau di `locator` milik frame. |
+| `LOCATOR_NOT_FOUND` | Tidak ada frame yang cocok. |
+| `LOCATOR_AMBIGUOUS` | Beberapa frame cocok. |
+
+#### `evaluate`
+
+Mengevaluasi kode tes tepercaya di halaman dan mengembalikan hasilnya.
+
+```ts
+const count = await browser.evaluate(() => document.querySelectorAll('li').length);
+const flag = await browser.evaluate(
+  (name: string) => window.localStorage.getItem(name),
+  'featureFlags',
+);
+const title = await browser.evaluate<string>('document.title');
+```
+
+- Fungsi berjalan di halaman, sehingga tidak dapat menangkap apa pun di luar
+  isinya sendiri. Helper yang dideklarasikan di dalam isi berfungsi. Berikan
+  nilai dari luar lewat `arg`.
+- String dievaluasi sebagai satu ekspresi, bukan pernyataan. Jika
+  hasilnya fungsi, fungsi itu dipanggil dengan `arg`; jika tidak, nilainya
+  adalah hasil.
+- Promise, dari keduanya, di-await.
+- Gunakan `evaluate` hanya untuk state yang tidak dapat dibaca `screen`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `arg` atau nilai kembalian bukan [`JsonValue`](#jsonvalue). Instance class, seperti `DOMRect` atau elemen, bukan: kembalikan `rect.toJSON()` atau field yang Anda perlukan. |
+| `EVALUATE_FAILED` | Kode yang dievaluasi melempar error, atau halaman mengganti built-in JavaScript seperti `Map` yang dibutuhkan engine. Error membawa pesannya. |
+| `ACTION_FAILED` | Batas waktu Playwright. |
+| `ENGINE_FAILURE` | Halaman ditutup atau konteks hilang. |
+
+#### `route`
+
+Menambahkan route jaringan berskop percobaan.
+
+```ts
+await browser.route('**/api/quote', async (route) => {
+  await route.fulfill({ json: { cents: 4200 } });
+});
+
+await app.open('/checkout');
+await expect(screen.getByText('$42.00')).toBeVisible();
+
+await browser.route({ method: 'POST', url: '**/api/orders' }, async (route) => {
+  await route.fulfill({ json: { id: 7 } });
+});
+```
+
+`route.fetch()` mengembalikan upstream `{ url, status, headers, body(), text(), json() }`
+dengan header yang dikonfigurasi bila origin-nya mendapatkannya, di bawah
+batas waktu tindakan, tanpa memutuskan route. Fungsi ini tidak mengikuti
+pengalihan.
+
+- Pola adalah string atau `RegExp`, dibaca seperti [`waitForURL`](#waitforurl)
+  membacanya, jadi string tanpa wildcard adalah URL persis.
+- `{ method, url }` mempersempit pola ke satu metode HTTP juga. `method` tidak
+  peka huruf besar-kecil.
+- `unroute`, `waitForResponse`, dan `waitForRequest` menerima pola yang sama.
+- Route yang metodenya tidak cocok mengalah kepada route yang didaftarkan
+  sebelumnya, lalu jaringan, seolah URL-nya tidak cocok.
+- Pola metode mencocokkan metode itu secara persis: route `GET` tidak
+  menjawab `HEAD`.
+- Route menjawab request yang dibuat setelah didaftarkan, pada halaman yang
+  sudah terbuka juga. Daftarkan sebelum halaman terbuka untuk menjawab request
+  yang dibuat halaman saat dimuat.
+- Route bertahan melewati `app.restart()`, `app.clearState()`, dan pemulihan
+  sesi.
+- Route berjalan dari yang terbaru.
+- Handler harus memutuskan tepat sekali, dengan `fulfill`, `continue`,
+  `fallback`, atau `abort`.
+- `fulfill` menjawab request. `continue` mengirimnya ke jaringan dan
+  melewati setiap route lain. `fallback` menyerahkannya ke route yang
+  didaftarkan sebelum ini, atau ke jaringan bila tidak ada yang cocok.
+  `abort` membatalkannya.
+- URL `continue` melewati aturan yang sama seperti `goto` dan harus
+  mempertahankan skema request. Header `continue` menggantikan setiap header
+  request, dengan `headers` yang dikonfigurasi ditambahkan di atasnya. Header
+  `continue` yang diatur ke `undefined` dibuang, pada pengalihan juga.
+- `fulfill` menerima salah satu dari `json`, `body`, atau `path`, atau tidak
+  satu pun untuk body kosong. `body` adalah string atau byte (`Buffer`,
+  `Uint8Array`), dikirim apa adanya. `path` menyebut file relatif terhadap
+  root proyek, dan `Content-Type`-nya mengikuti ekstensinya kecuali
+  `contentType` atau header `content-type` mengaturnya.
+- Untuk mengatur beberapa cookie, gabungkan dengan `\n` dalam satu header
+  `set-cookie`, seperti dilaporkan header `route.fetch()`. Pemisah baris lain
+  dalam header ditolak.
+- Handler yang melempar error (misalnya `expect` pada request yang gagal)
+  menggagalkan langkah berikutnya dengan error itu, atau percobaan pada
+  akhirnya bila tidak ada langkah yang menyusul. Langkah yang digagalkan
+  handler, seperti `goto` yang request-nya dibiarkan dibatalkan, gagal dengan
+  error handler. `goto` yang request-nya sengaja dibatalkan handler gagal
+  dengan `ACTION_FAILED`. Handler yang masih berjalan lalu mendapat anggaran
+  pembersihan untuk selesai. Apa pun yang dilemparnya setelah anggaran itu
+  dibuang.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Pola yang bukan string, `RegExp`, atau `{ method, url }`; glob yang menyarangkan `{` atau membiarkan `{` atau `}` tidak berpasangan; pola `{ method, url }` dengan key yang hilang atau berlebih, metode yang bukan metode HTTP, atau `url` yang bukan string atau `RegExp`. Terpisah, opsi yang tidak diterima keputusan (`abort(errorCode)` milik Playwright, key yang salah eja seperti `bodyy`) membatalkan request dan menggagalkan langkah berikutnya. |
+| `APP_URL_REQUIRED` | Pola relatif pada target tanpa `app.url`. |
+| `ACTION_FAILED` | Handler memutuskan dua kali atau tidak sama sekali. |
+| `POLICY_DENIED` | URL `continue` dengan skema terlarang. |
+| `CLEANUP_TIMEOUT` | Handler melewati anggaran pembersihan. Ini menggagalkan percobaan. |
+
+```ts
+export type RouteFulfillResponse = {
+  status?: number;
+  headers?: Record<string, string>;
+  contentType?: string;
+} & (
+  | { json: JsonValue; body?: never; path?: never }
+  | { body: string | Uint8Array; json?: never; path?: never }
+  | { path: string; json?: never; body?: never }
+  | { body?: never; json?: never; path?: never }
+);
+
+export interface RouteContinueOverrides {
+  url?: string;
+  method?: string;
+  headers?: Record<string, string | undefined>;
+  postData?: string;
+}
+
+export interface RouteMatcher {
+  readonly method: string;
+  readonly url: string | RegExp;
+}
+
+export interface WebRequest {
+  readonly url: string;
+  readonly method: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly postData?: string;
+}
+
+export interface WebRoute {
+  readonly request: WebRequest;
+  fetch(): Promise<WebResponse>;
+  fulfill(response: RouteFulfillResponse): Promise<void>;
+  continue(overrides?: RouteContinueOverrides): Promise<void>;
+  fallback(): Promise<void>;
+  abort(): Promise<void>;
+}
+```
+
+| Field `WebRequest` | Deskripsi |
+| --- | --- |
+| `method` | Sebagaimana dikirim halaman. |
+| `headers` | Nama dalam huruf kecil. Header cookie yang ditambahkan browser sendiri hanya ada bila route mencegat request, jadi selalu ada di `route.request`. |
+| `postData` | Body sebagai teks. Tidak ada bila request tidak punya. |
+
+#### `unroute`
+
+Menghapus route yang didaftarkan dengan pola yang sama: string yang sama,
+source dan flag `RegExp` yang sama, atau metode dan URL yang sama. Fungsi ini
+membandingkan pola alih-alih mencocokkan URL, jadi `unroute('**/api/*')` tidak
+menghapus route yang didaftarkan untuk `'**/api/orders'`.
+
+```ts
+await browser.unroute('**/api/quote');
+await browser.unroute({ method: 'POST', url: '**/api/orders' });
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Pola yang bukan string, `RegExp`, atau `{ method, url }`; pola `{ method, url }` dengan key yang hilang atau berlebih, metode yang bukan metode HTTP, atau `url` yang bukan string atau `RegExp`. |
+
+#### `unrouteAll`
+
+Menghapus setiap route yang didaftarkan fixture browser, dengan mempertahankan
+header yang dikonfigurasi.
+
+```ts
+await browser.unrouteAll();
+```
+
+#### `waitForResponse`
+
+Menunggu respons pada tab aktif yang cocok dengan pola [`route`](#route) atau
+sebuah predikat.
+
+```ts
+const [created] = await Promise.all([
+  browser.waitForResponse({ method: 'POST', url: '**/api/orders' }),
+  screen.getByRole('button', 'Place order').tap(),
+]);
+expect(created.status).toBe(201);
+
+const [ready] = await Promise.all([
+  browser.waitForResponse(
+    async (response) =>
+      response.url.endsWith('/api/jobs/42') &&
+      response.status === 200 &&
+      (await response.json<{ state: string }>()).state === 'done',
+    { timeout: 15_000 }, // default: actionTimeout
+  ),
+  screen.getByRole('button', 'Run job').tap(),
+]);
+expect(ready.request.method).toBe('GET');
+```
+
+- Mulai penantian sebelum tindakan yang memicu request, biasanya di
+  `Promise.all`. Fungsi ini juga bekerja sebelum `browser.goto` atau
+  `app.open` pertama.
+- Predikat berjalan sekali per respons dengan `PageResponse`. Nilai truthy
+  apa pun cocok. Predikat async dapat berjalan bersamaan pada beberapa
+  respons, dan yang pertama cocok menang.
+- Jika predikat melempar atau ditolak, langkah gagal dengan error itu tanpa
+  diubah. Error e2e mempertahankan kodenya, sehingga `expect` yang gagal
+  melempar `ASSERTION_FAILED` dan body yang tidak dapat dibaca melempar
+  `ACTION_FAILED`. Lemparan lain gagal dengan `ERROR`.
+- Dengan pola, atau predikat yang tidak membaca body, penantian selesai begitu
+  header respons tiba.
+- Di dalam predikat, `body()`, `text()`, dan `json()` berbagi batas waktu
+  penantian. Body yang tidak pernah selesai dibaca halaman, seperti stream
+  atau respons yang tidak ditutup, dapat menahan predikat sampai batas waktu.
+- Pada `PageResponse` yang dikembalikan, `body()`, `text()`, dan `json()`
+  masing-masing memakai `config.actionTimeout`, dibatasi oleh tenggat tes.
+- Pada body kosong, `body()` mengembalikan `Buffer` kosong, `text()`
+  mengembalikan `''`, dan `json()` ditolak.
+- Trace memberi label langkah dengan pola, atau `predicate` untuk fungsi.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Pola yang bukan string, `RegExp`, `{ method, url }`, atau fungsi; glob yang menyarangkan `{` atau membiarkan `{` atau `}` tidak berpasangan; pola `{ method, url }` dengan key yang hilang atau berlebih, metode yang bukan metode HTTP, atau `url` yang bukan string atau `RegExp`; opsi selain `timeout`, seperti `signal` milik Playwright. |
+| `APP_URL_REQUIRED` | Pola relatif pada target tanpa `app.url`. |
+| `ACTION_FAILED` | Tidak ada respons yang cocok sebelum batas waktu. Dari `body()`, `text()`, atau `json()`: body yang tidak selesai dalam anggarannya, atau body yang tidak dapat dibaca browser, seperti koneksi yang terputus sebelum `Content-Length`, request yang dibatalkan, atau pengalihan yang body-nya tidak pernah disimpan browser, alih-alih mengembalikan string kosong. |
+
+```ts
+export interface WebResponse {
+  readonly url: string;
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  body(): Promise<Buffer>;
+  json<T = unknown>(): Promise<T>;
+  text(): Promise<string>;
+}
+
+export interface PageResponse extends WebResponse {
+  readonly request: WebRequest;
+}
+```
+
+| Field `WebResponse` | Deskripsi |
+| --- | --- |
+| `headers` | Nama dalam huruf kecil. `waitForResponse` tidak menyertakan header cookie. |
+
+#### `waitForRequest`
+
+Menunggu request pada tab aktif yang cocok dengan pola [`route`](#route) atau
+sebuah predikat. Selesai ketika halaman mengirim request, sebelum respons
+apa pun tiba.
+
+```ts
+const [order] = await Promise.all([
+  browser.waitForRequest({ method: 'POST', url: '**/api/orders' }),
+  screen.getByRole('button', 'Place order').tap(),
+]);
+expect(JSON.parse(order.postData ?? '{}')).toEqual({ sku: 'A-1', quantity: 2 });
+
+const [search] = await Promise.all([
+  browser.waitForRequest(
+    (request) => new URL(request.url).searchParams.get('q') === 'shoes',
+    { timeout: 10_000 }, // default: actionTimeout
+  ),
+  screen.getByRole('searchbox').fill('shoes'),
+]);
+expect(search.method).toBe('GET');
+```
+
+- Mulai penantian sebelum tindakan yang memicu request, biasanya di
+  `Promise.all`. Fungsi ini juga bekerja sebelum `browser.goto` atau
+  `app.open` pertama.
+- Mengembalikan [`WebRequest`](#route), tipe yang sama dengan
+  `route.request`. Header cookie yang ditambahkan browser sendiri hanya ada
+  bila sebuah [`route`](#route) mencegat request.
+- Predikat berjalan sekali per request dengan `WebRequest`. Pencocokan
+  truthy, predikat async bersamaan, error yang dilempar, dan label trace
+  `predicate` bekerja sama seperti di
+  [`waitForResponse`](#waitforresponse).
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Bentuk pola atau opsi apa pun yang ditolak [`waitForResponse`](#waitforresponse), termasuk opsi apa pun selain `timeout`. |
+| `APP_URL_REQUIRED` | Pola relatif pada target tanpa `app.url`. |
+| `ACTION_FAILED` | Tidak ada request yang cocok sebelum batas waktu. |
+
+#### `cookies`
+
+Mengembalikan setiap cookie browser, atau hanya cookie yang dibawa request ke
+sebuah URL.
+
+```ts
+const all = await browser.cookies();
+const sent = await browser.cookies('/api/orders');
+const either = await browser.cookies(['/api/orders', 'https://auth.example.com']);
+```
+
+- Cookie cocok dengan URL berdasarkan domain, jalur, dan `Secure`: cookie
+  `Secure` cocok dengan URL `https`, dan yang `http` pada host loopback
+  seperti `localhost`.
+- URL relatif diselesaikan terhadap base URL, seperti `goto` menyelesaikannya.
+- Daftar kosong tidak mengembalikan cookie.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Nilai yang bukan string atau array string. |
+| `POLICY_DENIED` | URL yang tidak dapat di-parse atau yang bukan `http(s)`. |
+| `APP_URL_REQUIRED` | URL, pada target yang tidak mendeklarasikan `app.url`. |
+
+#### `setCookies`
+
+Memvalidasi setiap cookie, lalu mengaturnya.
+
+```ts
+await browser.setCookies([{ url: 'http://localhost:3000', name: 'tz', value: 'UTC' }]);
+```
+
+- `url` relatif diselesaikan terhadap base URL, seperti `goto`
+  menyelesaikannya.
+- Untuk bentuk `domain`, skema mengikuti base URL, dan `.` di awal dibuang.
+- `expires` adalah stempel waktu Unix dalam detik bulat.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Bukan array, atau cookie yang tidak diizinkan tipe `Cookie` (tipe field salah, tidak ada atau kedua-duanya `url` dan `domain`/`path`, `domain` yang bukan host polos, `expires` yang bukan dalam detik, key yang tidak dikenal). Tidak ada yang diatur. |
+| `POLICY_DENIED` | Target yang tidak dapat di-parse atau skema terlarang. Tidak ada yang diatur. |
+
+```ts
+export interface CookieFields {
+  name: string;
+  value: string;
+  expires?: number;
+  httpOnly?: boolean;
+  secure?: boolean;
+  sameSite?: 'Strict' | 'Lax' | 'None';
+}
+
+export type Cookie = CookieFields &
+  (
+    | { url: string; domain?: never; path?: never }
+    | { url?: never; domain: string; path?: string }
+  );
+```
+
+#### `clearCookies`
+
+`clearCookies({ name?, domain?, path? })` menghapus cookie yang cocok dengan
+setiap filter yang diberikan. String cocok secara persis; RegExp mencocokkan
+field-nya. Tanpa opsi, fungsi ini menghapus setiap cookie. Storage lain tetap.
+
+```ts
+await browser.clearCookies({ name: /^session/, path: '/' });
+```
+
+```ts
+export interface CookieFilter {
+  name?: string | RegExp;
+  domain?: string | RegExp;
+  path?: string | RegExp;
+}
+```
+
+#### `setViewport`
+
+Mengatur ukuran viewport dan mencatat ukuran baru di laporan.
+
+```ts
+await browser.setViewport({ width: 390, height: 844 });
+await app.open('/');
+```
+
+- Fungsi ini bekerja sebelum navigasi pertama, sehingga `app.open`
+  berikutnya dimuat pada ukuran itu.
+- Ukuran bertahan sepanjang sisa percobaan, melewati `app.restart()` dan
+  `app.clearState()`.
+
+#### `setNetwork`
+
+Membuat browser offline, atau online kembali, sepanjang sisa percobaan.
+
+```ts
+await app.open('/');
+await browser.setNetwork('offline');
+await screen.getByRole('button', 'Refresh').tap();
+await expect(screen.getByText('You are offline')).toBeVisible();
+await browser.setNetwork('online');
+```
+
+- Saat offline, request yang mencapai jaringan gagal seperti tanpa koneksi,
+  dan `navigator.onLine` adalah `false`. Halaman yang terbuka mendapat event
+  `offline`.
+- Fungsi ini mencakup setiap tab, setiap tab yang dibuka setelahnya, dan
+  service worker halaman. Worker masih dapat menjawab dari cache-nya, sehingga
+  `browser.reload()` memuat halaman yang di-cache-nya.
+- Cache HTTP browser juga tetap menjawab. Chromium menyajikan respons yang
+  masih segar, Firefox respons apa pun yang disimpannya, dan WebKit tidak ada.
+  Navigasi ke halaman yang tidak dimiliki cache mana pun gagal.
+- Koneksi yang sudah terbuka, seperti event stream, tetap terbuka.
+- Setelah navigasi gagal, Chromium menampilkan halaman error-nya sendiri, dan
+  `reload()` pada halaman itu selesai. Lakukan assertion pada layar.
+- Fungsi ini bertahan melewati `app.restart()` dan `app.clearState()`. Setiap
+  percobaan dimulai online, percobaan ulang juga.
+- Fungsi ini bekerja sebelum navigasi pertama.
+- Chromium dan WebKit tetap memenuhi request yang dijawab sebuah
+  [`route`](#route). Firefox menggagalkannya.
+- Dengan [`headers`](#headers) dikonfigurasi, service worker diblokir,
+  sehingga tidak ada worker yang menyajikan halaman yang di-cache.
+- Fixture [`request`](/reference/request) berjalan di proses runner dan tetap
+  online.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | State selain `'online'` atau `'offline'`. |
+| `ACTION_FAILED` | Navigasi gagal selagi browser offline. |
+
+#### `onDialog`
+
+Mendaftarkan handler berskop percobaan untuk dialog native dan mengembalikan
+fungsi untuk berhenti berlangganan.
+
+```ts
+const off = await browser.onDialog('accept');
+await screen.getByRole('button', 'Delete').tap();
+await off();
+```
+
+- `alert`, `confirm`, atau `prompt` yang tidak ditangani menggagalkan langkah
+  berikutnya, jadi daftarkan handler sebelum tindakan yang membuka dialog.
+- Handler adalah `'accept'`, `'dismiss'`, atau fungsi yang menerima `Dialog`.
+- Handler fungsi harus memanggil `accept(text?)` atau `dismiss()`. Yang tidak
+  memanggil keduanya membuat dialognya ditutup, seperti dialog yang tidak
+  ditangani.
+- Handler yang melempar error menggagalkan langkah berikutnya dengan
+  error-nya, atau percobaan pada akhirnya bila tidak ada langkah yang
+  menyusul. Yang melempar sebelum menjawab membuat dialognya ditutup.
+
+Error muncul pada langkah berikutnya, bukan pada `onDialog`:
+
+| Melempar | Kapan |
+| --- | --- |
+| `APP_NOT_OPEN` | Handler fungsi tidak menjawab ke arah mana pun, atau tidak ada handler yang mengambil dialog. |
+| `ASSERTION_FAILED` | `expect` milik handler gagal. |
+| `ENGINE_FAILURE` | Handler melempar error yang tidak terklasifikasi. |
+
+```ts
+export interface Dialog {
+  readonly type: 'alert' | 'confirm' | 'prompt' | 'beforeunload';
+  readonly message: string;
+  accept(text?: string): Promise<void>;
+  dismiss(): Promise<void>;
+}
+
+export type DialogHandler = 'accept' | 'dismiss' | ((dialog: Dialog) => void | Promise<void>);
+```
+
+#### Tab
+
+Tab yang dibuka aplikasi, dari tautan `target="_blank"` atau `window.open`,
+terbuka di latar belakang. Tab aktif tetap di tempatnya, dan `screen`,
+`expect`, serta metode halaman `browser` terus bertindak padanya. Ketika tab
+aktif ditutup, tab yang membukanya menjadi aktif lagi, atau tab terbuka yang
+paling baru aktif bila pembukanya juga sudah tiada.
+
+```ts
+const popup = await browser.waitForPopup(() =>
+  screen.getByRole('button', 'Open verification tab').tap(),
+);
+const code = await screen.getByText(/^TAB-/).textContent();
+await popup.close(); // the opener is active again
+await screen.getByRole('textbox', 'Verification code').fill(code);
+```
+
+- `waitForPopup(trigger)` menjalankan trigger dan selesai dengan tab yang
+  dibukanya begitu tab itu aktif. Fungsi ini mengambil tab pertama yang
+  dibuka aplikasi setelah penantian dimulai, yang dapat berupa tab yang
+  dibuka tindakan sebelumnya yang halamannya baru dimuat sekarang.
+- `tabs()` mengembalikan tab yang terbuka menurut urutan pembukaannya,
+  `BrowserTab` yang sama untuk satu tab sepanjang percobaan. Tab bergabung
+  begitu halaman pertamanya dimuat, jadi dua tab yang dibuka satu tindakan
+  dicantumkan menurut urutan halamannya dimuat. Tab yang tidak pernah
+  mendapat halaman tidak pernah dicantumkan: tautan `target="_blank"` ke
+  unduhan, ke alamat `mailto:`, atau ke respons tanpa konten.
+- `tab.activate()` menjadikan tab aktif tanpa menutup yang lain.
+  `tab.close()` menutupnya, dan bila tab itu aktif, menunggu sampai tab
+  berikutnya aktif.
+- `newTab()` membuka tab kosong di konteks browser yang sama, dengan cookie
+  dan storage yang sama, dan menjadikannya aktif. Navigasikan dengan `goto`.
+- Tab yang pembukanya tertutup sebelum tab dimuat juga dicantumkan, di
+  Chromium. Halaman yang dibuka tes lewat `surfaceOf(engine)` tidak.
+- Screencast merekam tab aktif, satu segmen video per perubahan. Tab yang
+  menutup dirinya sendiri tidak menyisakan segmen. Rekaman milik provider
+  mencakup setiap tab.
+
+```ts
+export interface BrowserTab {
+  url(): Promise<string>;
+  title(): Promise<string>;
+  isActive(): boolean;
+  isClosed(): boolean;
+  activate(): Promise<void>;
+  close(): Promise<void>;
+}
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | `waitForPopup`: tidak ada tab yang terbuka tepat waktu. Trigger yang selesai tepat waktu gagal dengan `no tab opened within <n>ms; the trigger resolved after <m>ms`, atau dengan `the tab the app opened did not load <url> within <n>ms` ketika tab masih memuat halaman pertamanya. `activate`: tab sudah tertutup. |
+
+#### `waitForDownload`
+
+Menjalankan trigger dan menunggu unduhan yang dimulainya.
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+const file = await browser.waitForDownload(() =>
+  screen.getByRole('link', 'Export CSV').tap(),
+);
+const csv = await readFile(file.absolutePath, 'utf8');
+expect(csv).toContain('Invoice');
+```
+
+- Fungsi ini mendaftarkan file sebagai artifact `download` dan mengembalikan
+  `path` relatifnya, `absolutePath` sisi runner, dan `suggestedFilename`.
+- Gunakan `absolutePath` dengan API file untuk memeriksa isinya, termasuk di
+  browser cloud. `path` relatif terhadap direktori artifact percobaan, bukan
+  terhadap proyek.
+- Di browser cloud, file kembali lewat [`downloads`](#downloads-on-the-provider)
+  milik provider.
+- Penantian mencakup waktu trigger itu sendiri.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | Unduhan tidak selesai tepat waktu. Trigger yang selesai tepat waktu tetapi tidak memulai unduhan gagal dengan `no download started within <n>ms; the trigger resolved after <m>ms`. |
+
+Trigger yang masih berjalan saat batas waktu gagal dengan batas waktu langkah.
+Yang melempar error gagal dengan error-nya sendiri.
+
+#### `waitForDownloads`
+
+`waitForDownloads(trigger, { count })` memanggil trigger sekali dan
+mengembalikan `count` file dalam urutan mulai, masing-masing artifact
+tersendiri, di bawah batas waktu yang sama. Bila lebih sedikit yang dimulai
+tepat waktu, error menyebut kedua jumlahnya; unduhan tambahan diabaikan.
+
+#### `keyboard`
+
+Input keyboard tingkat viewport, untuk apa pun yang fokus.
+
+```ts
+await browser.keyboard.press('Escape');
+await browser.keyboard.type('hello');
+```
+
+- `press(key)` mengirim satu tombol. `down(key)` menahan tombol sampai
+  `up(key)` melepasnya, dan `down` berulang mengirim event repeat.
+- `type(text)` hanya mengetik teks biasa, tidak pernah `Secret`.
+- Utamakan `locator.press` dan `locator.fill` bila ada target.
+
+#### `mouse`
+
+Input pointer tingkat viewport dari kode tes, terlepas dari observasi agent.
+
+```ts
+await browser.mouse.move(120, 240);
+await browser.mouse.down();
+await browser.mouse.move(320, 240);
+await browser.mouse.up();
+```
+
+`move(x, y)` memindahkan pointer, `wheel(deltaX, deltaY)` men-scroll, dan
+`down` serta `up` menekan dan melepas tombol utama.
+
+#### WebMCP
+
+[WebMCP](https://github.com/webmachinelearning/webmcp) adalah API browser
+eksperimental yang dipakai halaman untuk mendaftarkan tool, pada
+`document.modelContext` (`navigator.modelContext` di Firefox).
+`browser.webmcp` mencantumkan tool yang didaftarkan halaman pada tab aktif dan
+memanggilnya dari kode tes, tanpa model.
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+
+export default {
+  targets: [{ engine: web({ webmcp: true }), app: { url: 'http://localhost:3000' } }],
+} satisfies E2EConfig;
+```
+
+```ts
+const tools = await browser.webmcp.tools();
+expect(tools.map((tool) => tool.name)).toContain('add');
+
+const result = await browser.webmcp.callTool('add', { a: 2, b: 40 });
+expect(result).toEqual({ content: [{ type: 'text', text: '42' }] });
+```
+
+- `web({ webmcp: true })` meluncurkan Chromium dengan
+  `--enable-features=WebMCP`, atau Firefox dengan preferensi
+  `dom.modelcontext`-nya. WebKit tidak punya WebMCP. Opsi ini hanya untuk
+  browser yang diluncurkan engine: mulai sendiri browser yang dijangkau lewat
+  [`connect`](#connect) atau provider dengan argumen itu.
+- Halaman harus berupa konteks aman, `https:` atau `localhost`, jika tidak ia
+  tidak punya `document.modelContext` dan kedua panggilan gagal dengan
+  `UNSUPPORTED_CAPABILITY`. Browser yang dijangkau lewat `connect` atau
+  provider yang dimulai tanpa WebMCP gagal dengan cara yang sama.
+- `tools()` mengembalikan tool yang terdaftar saat ini, masing-masing dengan
+  `name`, `description`, `inputSchema`, dan `annotations` bila diberikan
+  halaman. Halaman yang tidak mendaftarkan satu pun menghasilkan daftar
+  kosong. Urutannya milik browser sendiri dan berbeda antara Chromium dan
+  Firefox.
+- `callTool(name, input)` selesai dengan apa yang diselesaikan `execute`
+  milik tool, biasanya objek dengan array `content`. `input` adalah objek
+  JSON; bila dihilangkan atau `null`, tool mendapat objek kosong. Hasil dengan
+  `isError: true` kembali apa adanya, dan tool yang selesai tanpa apa pun
+  menghasilkan `null`.
+- Objek atau array kembali sebagai JSON-nya, sama di Chromium dan Firefox:
+  properti yang dibiarkan `undefined` tidak ada di dalamnya, dan `Date` di
+  dalamnya adalah string. Tool yang selesai dengan nilai lain menghasilkan
+  teksnya, di-parse bila teksnya JSON: `'42'` dan `42` sama-sama menghasilkan
+  `42`, dan angka di atas 2^53 kehilangan digit. String kosong menghasilkan
+  `'Operation succeeded'` di Chromium. Selesaikan dengan objek untuk
+  mempertahankan nilai apa adanya.
+- Tool yang mengirim halaman ke URL lain mengakhiri panggilan sebelum
+  menjawab. Panggilan gagal dengan `ACTION_FAILED` setelah halaman baru
+  dimuat, dan pesan menyatakan tool mungkin sudah berjalan. Tool yang masih
+  berjalan saat waktu habis gagal dengan cara yang sama.
+- Keduanya mencakup frame utama tab aktif, bukan frame di dalamnya.
+- Nama, deskripsi, skema, dan hasil berasal dari halaman, jadi perlakukan
+  sebagai masukan yang tidak tepercaya.
+
+```ts
+export interface WebMcpTool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema?: JsonValue;
+  readonly annotations?: {
+    readonly readOnly?: boolean;
+    readonly untrustedContent?: boolean;
+    readonly consequential?: boolean;
+  };
+}
+```
+
+| Anotasi | Deskripsi |
+| --- | --- |
+| `readOnly` | Tool tidak mengubah state. |
+| `untrustedContent` | Output tool mungkin membawa konten pihak ketiga. |
+| `consequential` | Tool melakukan tindakan yang berdampak, seperti membuat pesanan. |
+
+`inputSchema` adalah JSON Schema dari masukan tool.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Halaman tidak punya WebMCP: browser berjalan tanpanya, atau halaman bukan konteks aman. Pesan menyebut yang mana, dan cara memperbaikinya. |
+| `ACTION_FAILED` | `callTool`: halaman tidak mendaftarkan tool dengan nama itu (pesan mencantumkan yang didaftarkannya), tool melempar error atau selesai dengan sesuatu yang tidak dapat dimuat JSON (`BigInt` di dalamnya, siklus), atau panggilan berakhir sebelum tool menjawab, karena halaman bernavigasi atau waktu habis. |
+| `INVALID_ARGUMENT` | `callTool`: `name` bukan string yang tidak kosong, atau `input` bukan objek JSON. |
+| `INVALID_CONFIG` | `web({ webmcp: true })` dengan `connect`, provider browser, atau WebKit. |
+
+#### `clock`
+
+`browser.clock` mengendalikan waktu di halaman percobaan: `Date`,
+`performance`, timer, `requestAnimationFrame`, dan `requestIdleCallback`.
+Fungsi ini adalah `page.clock` milik Playwright, dengan metode dan argumen
+yang sama.
+
+```ts
+await browser.clock.install({ time: new Date('2024-02-02T08:00:00Z') });
+await browser.clock.pauseAt(new Date('2024-02-02T09:00:00Z'));
+await app.open('/offer');
+await browser.clock.runFor(3000); // fires every timer due in 3 seconds
+await browser.clock.fastForward('30:00'); // jumps 30 minutes, firing each due timer once
+```
+
+| Metode | Fungsinya |
+| --- | --- |
+| `install({ time? })` | Memalsukan fungsi waktu, mulai dari `time` (bawaan: sekarang). Jam terus berjalan dalam waktu nyata. |
+| `pauseAt(time)` | Maju cepat ke `time` dan berhenti di sana. Timer hanya terpicu lewat `runFor` dan `fastForward`. |
+| `resume()` | Membiarkan jam yang dijeda berjalan lagi dalam waktu nyata. |
+| `runFor(ticks)` | Memajukan jam, memicu setiap timer yang jatuh tempo di sepanjang jalan. |
+| `fastForward(ticks)` | Melompat maju, memicu setiap timer yang jatuh tempo paling banyak sekali. |
+| `setFixedTime(time)` | Menahan `Date.now()` dan `new Date()` pada `time`. Timer terus berjalan. |
+| `setSystemTime(time)` | Mengubah waktu dinding tanpa memicu timer. |
+
+- `time` adalah milidetik epoch, string yang di-parse `new Date()` di proses
+  runner, atau `Date`. `ticks` adalah milidetik, atau `'ss'`, `'mm:ss'`, atau
+  `'hh:mm:ss'`.
+- Setiap metode lain memasang jam lebih dulu bila belum, seperti Playwright:
+  jam dimulai pada epoch Unix, 1970-01-01, jadi panggil `install({ time })`
+  lebih dulu kecuali panggilan berikutnya mengatur waktu. Pasang sebelum
+  `app.open` agar halaman dimuat dengannya; halaman yang sudah terbuka
+  mendapat jam seketika.
+- Jam mencakup setiap tab dan frame, termasuk yang dibuka aplikasi. Jam
+  bertahan melewati navigasi, `app.restart()`, dan `app.clearState()`, dan
+  berakhir bersama percobaan.
+- Setelah `app.clearState()` atau pemulihan sesi, jam yang dijeda atau
+  ditetapkan kembali seperti semula. Jam yang berjalan kehilangan waktu nyata
+  yang berlalu sebelum penghapusan.
+- Hanya waktu halaman yang bergerak. Batas waktu tes, polling `expect`, dan
+  penantian agent tetap memakai waktu nyata, jadi jam yang dijeda tidak
+  pernah menahan langkah.
+- [Pemulihan CDP](#recovering-a-cdp-transport) setelah percobaan memakai jam
+  menggagalkan percobaan dengan `ENGINE_FAILURE`.
+- Perulangan timer yang tidak pernah selesai, seperti interval 1 ms di bawah
+  `runFor('10:00:00')`, menghentikan panggilan pada `actionTimeout` dengan
+  `ACTION_FAILED`.
+
+```ts
+export type ClockTime = number | string | Date;
+
+export type ClockTicks = number | string;
+
+export interface BrowserClock {
+  install(options?: { time?: ClockTime }): Promise<void>;
+  fastForward(ticks: ClockTicks): Promise<void>;
+  runFor(ticks: ClockTicks): Promise<void>;
+  pauseAt(time: ClockTime): Promise<void>;
+  resume(): Promise<void>;
+  setFixedTime(time: ClockTime): Promise<void>;
+  setSystemTime(time: ClockTime): Promise<void>;
+}
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Waktu yang bukan angka terhingga, string tidak kosong yang dapat di-parse, atau `Date` yang valid; ticks yang negatif atau di luar `'hh:mm:ss'`; opsi `install` yang tidak dikenal; `pauseAt` sebelum waktu jam saat ini. |
+| `EVALUATE_FAILED` | Timer yang dijalankan halaman selama `runFor`, `fastForward`, atau `pauseAt` melempar error. Pesan membawa error halaman. |
+| `ACTION_FAILED` | Panggilan melewati `actionTimeout`. |
+
+## Memasang browser
+
+Paket ini mem-pin `playwright-core` ke versi persis. Aplikasi yang bergantung
+pada Playwright sendiri mempertahankan salinannya sendiri, dan keduanya
+berbagi cache browser hanya bila versinya sama.
+
+Browser yang belum ada diunduh sekali per eksekusi, sebelum jam eksekusi
+dimulai. Untuk memasang browser bagi Playwright yang di-pin engine sebagai
+langkah tersendiri, di CI atau image container, jalankan perintah paketnya:
+
+<CodeGroup>
+```bash npm
+npx @e2e-dev/web install chromium --with-deps
+```
+
+```bash pnpm
+pnpm exec e2e-web install chromium --with-deps
+```
+
+```bash bun
+bunx @e2e-dev/web install chromium --with-deps
+```
+</CodeGroup>
+
+- Sebut salah satu dari `chromium`, `firefox`, dan `webkit`. Tanpa yang
+  disebut, perintah memasang `chromium`.
+- `--with-deps` juga memasang pustaka sistem yang dibutuhkan browser di Linux.
+  Bila chromium atau firefox dipasang tanpanya,
+  [`e2e doctor`](/reference/cli#e2e-doctor) gagal pada pemeriksaan `browser`
+  dan peluncuran eksekusi gagal; kedua pesan menyebut pustaka yang hilang dan
+  perintah ini.
+- Perintah keluar dengan exit code penginstal.
+
+## Browser cloud
+
+Provider browser menyewa browser dari sebuah layanan dan memberi engine
+endpoint CDP-nya. Berikan sebagai [`browser`](#browser). Runner melepas setiap
+sewa ketika skopnya berakhir, juga setelah kegagalan atau Ctrl-C. Worker yang
+crash atau dimatikan lebih dulu meninggalkan sisa untuk
+[`sweep`](#pick-a-lease-scope) milik provider atau kedaluwarsa dari layanan
+itu sendiri.
+
+| Layanan | Provider |
+| --- | --- |
+| [Kernel](/integrations/kernel) | `kernel()` dari `@e2e-dev/kernel` |
+| [Notte](/integrations/notte) | `notte()` dari `@e2e-dev/notte` |
+| microVM [smol machines](/integrations/smol) di komputer Anda sendiri | `smol()` dari `@e2e-dev/smol` |
+| [Lightpanda](/integrations/lightpanda), browser headless sumber terbuka, di mesin Anda sendiri | `lightpanda()` dari `@e2e-dev/lightpanda` |
+| [Moli](/integrations/moli), browser lokal dengan layout dan screenshot sesuai permintaan | `moli()` dari `@e2e-dev/moli` |
+| [TestMu AI](/integrations/testmu#run-web-targets-in-browsers) | `testmuBrowsers()` dari `@e2e-dev/testmu/web` |
+| Sandbox [E2B](/integrations/e2b#run-web-targets-in-browsers) | `e2bBrowsers()` dari `@e2e-dev/e2b/web` |
+| [Revyl](/integrations/revyl#run-web-targets-in-browsers) | `revylBrowsers()` dari `@e2e-dev/revyl/web` |
+| Layanan lain mana pun | Provider buatan Anda sendiri, beberapa lusin baris di proyek Anda |
+
+Bila layanan menampilkan jendela di tampilan langsung, tambahkan
+`viewport: null` agar halaman [memenuhi jendela](/web#fill-the-window). Target
+tanpa apa pun untuk dijalankan tidak menyewa apa pun.
+
+### Tulis provider
+
+Provider mengimplementasikan antarmuka ini:
+
+```ts
+export interface BrowserProvider {
+  readonly name: string;
+  readonly scope?: 'worker' | 'attempt';
+  acquire(request: BrowserRequest): Promise<BrowserLease>;
+  release(lease: BrowserLease, context: BrowserReleaseContext): Promise<void>;
+  cdpHeaders?(lease: BrowserLease, context: BrowserRequest): Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>;
+  record?(lease: BrowserLease, context: ProviderRecordContext): Promise<ProviderRecording>;
+  readonly downloads?: BrowserProviderDownloads;
+  sweep?(context: BrowserReleaseContext): Promise<readonly string[]>;
+}
+
+export interface BrowserProviderDownloads {
+  readonly dir: string;
+  read(lease: BrowserLease, file: string, context: BrowserDownloadContext): Promise<Uint8Array>;
+}
+
+export interface BrowserLease {
+  readonly id: string;
+  readonly cdpEndpoint: string;
+  readonly reconnectEndpoint?: string;
+}
+```
+
+| Field | Deskripsi |
+| --- | --- |
+| `BrowserProvider.name` | Label di baris progres dan pesan error. |
+| `BrowserProvider.sweep` | Diselesaikan dengan id sewa yang dilepasnya. |
+| `BrowserProviderDownloads.dir` | Direktori absolut di mesin browser. |
+| `BrowserLease.cdpEndpoint` | Endpoint DevTools `ws://`, `wss://`, atau `http://`. |
+| `BrowserLease.reconnectEndpoint` | Hanya untuk sewa `scope: 'attempt'`. |
+
+`acquire` menerima id eksekusi, target, slot worker dan jumlah slot, id
+percobaan untuk sewa per percobaan, environment eksekusi, sinyal pembatalan,
+dan `log` yang sampai ke reporter. Baca token dari `request.env`, bukan
+`process.env`.
+
+Sewa adalah data JSON. `release` menerima kembali objek yang dikembalikan
+`acquire`, sehingga provider dapat menyimpan field miliknya sendiri di
+dalamnya. Hanya `id`, `cdpEndpoint`, dan `reconnectEndpoint` yang berjalan ke
+worker, jadi kaitkan apa pun yang dipakai worker, seperti rekaman, pada
+`lease.id`.
+
+Untuk koneksi CDP yang diautentikasi, implementasikan
+`cdpHeaders(lease, request)` dan baca kredensial dari `request.env` di worker.
+Header tidak pernah berjalan dalam JSON sewa dan tidak menjadi header request
+halaman.
+
+<Accordion title="Contoh provider dan konfigurasi">
+
+```ts title="browser-provider.ts"
+import type { BrowserProvider } from '@e2e-dev/web';
+
+/**
+ * Leases browsers from a service that starts a Chromium per session and
+ * exposes its DevTools endpoint. Replace the three requests with your
+ * service's API.
+ */
+export function hostedBrowsers(options: { serviceUrl: string; scope?: 'worker' | 'attempt' }): BrowserProvider {
+  return {
+    name: 'hosted-browsers',
+    scope: options.scope ?? 'worker',
+    async acquire(request) {
+      const token = request.env['BROWSER_SERVICE_TOKEN'];
+      if (token === undefined || token === '') throw new Error('BROWSER_SERVICE_TOKEN is not set');
+      const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+      // 1. Ask for a browser; name the session after the run so it can be found later.
+      const created = await fetch(`${options.serviceUrl}/sessions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: `e2e ${request.runId} ${request.targetName} ${request.attemptId ?? `slot ${request.slot + 1} of ${request.slots}`}`,
+        }),
+        signal: request.signal,
+      });
+      if (!created.ok) throw new Error(`browser service: HTTP ${created.status}`);
+      const { id } = (await created.json()) as { id: string };
+      // 2. Wait until the session exposes its DevTools endpoint.
+      for (;;) {
+        const response = await fetch(`${options.serviceUrl}/sessions/${id}`, { headers, signal: request.signal });
+        const session = (await response.json()) as { status: string; cdpUrl?: string; viewerUrl?: string };
+        if (session.status === 'ready' && session.cdpUrl !== undefined) {
+          if (session.viewerUrl !== undefined) request.log(`watch at ${session.viewerUrl}`);
+          return { id, cdpEndpoint: session.cdpUrl };
+        }
+        if (session.status !== 'starting') throw new Error(`browser service: session ${id} is ${session.status}`);
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+      }
+    },
+    async release(lease, context) {
+      // 3. Stop the session; the run waits for this within cleanupTimeout.
+      const token = context.env['BROWSER_SERVICE_TOKEN'] ?? '';
+      await fetch(`${options.serviceUrl}/sessions/${lease.id}/stop`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        signal: context.signal,
+      });
+    },
+  };
+}
+```
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { hostedBrowsers } from './browser-provider.ts';
+
+export default {
+  targets: [
+    {
+      name: 'hosted',
+      engine: web({
+        browser: hostedBrowsers({ serviceUrl: 'https://browsers.example.com' }),
+      }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+  workers: 2,
+} satisfies E2EConfig;
+```
+
+Dua worker menyewa dua sesi secara paralel dan menyimpannya sepanjang
+eksekusi.
+
+</Accordion>
+
+### Pilih skop sewa
+
+`scope: 'worker'`, bawaannya, mempertahankan satu browser per slot worker
+selama seluruh eksekusi. `scope: 'attempt'` memberi setiap percobaan,
+percobaan ulang termasuk, browser baru yang belum disentuh tes mana pun,
+dengan biaya awal sesi per percobaan.
+
+Worker yang crash atau dimatikan tidak dapat melepas sewanya. Implementasikan
+`sweep` untuk membersihkan sewa yatim di akhir eksekusi (sekali per target,
+memakai tag provider atau jurnal sewa lokal). Sweep yang gagal mencatat satu
+baris tanpa menggagalkan eksekusi. Tanpa `sweep`, browser yatim tetap terbuka
+sampai layanan mengakhirinya.
+
+<Accordion title="Skop worker: kapan sewa dimulai dan berakhir">
+- Semua slot worker menyewa browsernya secara paralel saat startup; bila ada
+  slot yang gagal, eksekusi dibatalkan sebelum tes dimulai dan melepas
+  sisanya.
+- Sewa dilepas setelah worker terakhir keluar (dalam `cleanupTimeout`),
+  bahkan saat gagal atau Ctrl-C.
+- Jika browser sebuah worker terputus di tengah eksekusi, worker menyewa
+  pengganti pada percobaan berikutnya dan melepasnya saat keluar. Karena
+  `acquire` dapat berjalan di dalam proses worker, jangan bergantung pada
+  state in-memory dari proses utama.
+</Accordion>
+
+<Accordion title="Skop percobaan: batasan">
+Tes berskop percobaan berjalan di konteks bawaan persisten browser pada tab
+pertamanya, dengan batasan dan perilaku sambung ulang di bawah
+[Memulihkan transport CDP](#recovering-a-cdp-transport).
+</Accordion>
+
+### Unduhan pada provider
+
+Implementasikan `downloads` agar `browser.waitForDownload` bekerja pada
+browser jarak jauh. Browser menyimpan file di bawah `dir`, dan setiap jalur
+yang selesai diberikan ke `read` untuk mengambil byte lewat API provider
+(lihat [Kernel](/integrations/kernel#downloads) atau
+[Notte](/integrations/notte#downloads)). Tanpa `downloads`, memanggil
+`waitForDownload` pada browser jarak jauh gagal. Provider browser lokal tidak
+memerlukannya.
+
+### Perekaman pada provider
+
+Implementasikan `record` untuk memakai rekaman layanan sendiri sebagai video
+percobaan. Ketika percobaan merekam [video](/reference/config#video), worker
+memanggil `record` alih-alih memulai screencast engine, setelah halaman
+terbuka. Rekaman mencakup seluruh jendela browser, termasuk tab dan address
+bar.
+
+`record` mengembalikan `ProviderRecording` dari `e2e/engine`. Ketika percobaan
+mengumpulkan videonya, `stop` melakukan salah satu dari dua hal:
+
+- Menulis file ke direktori yang diterimanya dan mengembalikan `{ file }`. e2e
+  menyimpannya sebagai `video/<file>` di samping artifact percobaan lainnya.
+- Mengembalikan `{ url, mediaType }` untuk rekaman yang disimpan layanan.
+  Laporan menautkannya.
+
+<Accordion title="Contoh metode record">
+
+```ts title="browser-provider.ts"
+import type { ProviderRecording } from 'e2e/engine';
+
+// In hostedBrowsers(), beside acquire and release.
+async record(lease, context): Promise<ProviderRecording> {
+  const headers = { Authorization: `Bearer ${context.env['BROWSER_SERVICE_TOKEN'] ?? ''}` };
+  const startedAt = new Date().toISOString();
+  const started = await fetch(`${options.serviceUrl}/sessions/${lease.id}/recordings`, {
+    method: 'POST',
+    headers,
+    signal: context.signal,
+  });
+  if (!started.ok) throw new Error(`browser service: HTTP ${started.status}`);
+  const { id } = (await started.json()) as { id: string };
+  return {
+    startedAt,
+    async stop({ signal }) {
+      const stopped = await fetch(`${options.serviceUrl}/recordings/${id}/stop`, { method: 'POST', headers, signal });
+      if (!stopped.ok) throw new Error(`browser service: HTTP ${stopped.status}`);
+      // The service keeps the recording; the report links to its player page.
+      return { url: `${options.serviceUrl}/recordings/${id}`, mediaType: 'text/html' };
+    },
+  };
+},
+```
+
+</Accordion>
+
+`record` yang gagal menggagalkan peluncuran percobaan, dengan menyebut
+provider dan sewanya. `stop` yang gagal dijalankan sekali lagi ketika
+percobaan berakhir, sehingga tidak ada rekaman yang terus berjalan di browser
+bersama. Bila layanan tidak dapat merekam browser (yang headless, misalnya),
+hilangkan `record` dan engine merekam screencast. [Kernel](/integrations/kernel#recordings)
+merekam dengan cara ini.
+
+## Shadow DOM
+
+Query `screen`, cakupan, dan filter `has` menjangkau ke dalam shadow root
+terbuka dan tertutup, dan agent melihat isinya. `first`, `last`, dan `nth`
+menghitung kecocokan di luar root tertutup lebih dulu, lalu kecocokan setiap
+root secara berurutan.
+
+```ts
+// The input and the button live in a closed shadow root a widget attached.
+await screen.getByPlaceholder('Access code').fill('SHADOW-42');
+await screen.getByRole('button', 'Submit').tap();
+await expect(screen.getByText('Access granted')).toBeVisible();
+```
+
+`browser.locator`, `frameLocator`, dan `filter({ hasText })` berhenti di root
+tertutup. Query teks di dalam root sebagai gantinya, atau filter dengan `has`.
+Root tertutup yang dideklarasikan di HTML (`<template shadowrootmode="closed">`)
+berada di luar jangkauan.
+
+## Konten inert
+
+Agent tidak melihat konten inert, sehingga tidak pernah mengarah ke kontrol
+yang tidak menerima input:
+
+- Elemen dengan atribut `inert`, dan semua yang ada di bawahnya.
+- Semua yang berada di luar `<dialog>` modal, dibuka dengan `showModal()` atau
+  perintah `show-modal`. Dengan beberapa yang terbuka, hanya yang ditampilkan
+  terakhir yang tetap. Ketika e2e tidak dapat menentukan yang mana, e2e tidak
+  mengecualikan apa pun.
+
+Locator tetap menemukan konten inert, dan `toBeVisible` tetap lolos, seperti
+di Playwright.
+
+## Icon font dan konten yang dihasilkan
+
+Teks yang ditambahkan stylesheet dengan `::before` atau `::after` adalah
+bagian dari nama kontrol, seperti dibaca screen reader: tombol dengan
+`.next::before { content: "→" }` adalah `button "→ Next"`. Teks label,
+seperti dibaca `getByLabel`, tidak pernah menyertakan konten yang dihasilkan.
+
+Icon font adalah pengecualian. Font Awesome dan font serupa menggambar setiap
+ikon dari karakter penggunaan privat (`\f090`), dan engine membuang karakter
+itu dari setiap nama:
+
+- `<button><i class="fa fa-sign-in"> Login</i></button>` adalah
+  `button "Login"`, dan `getByRole('button', 'Login')` menemukannya.
+- Glif di antara dua kata terbaca sebagai spasi.
+- Kontrol yang hanya berisi ikon terbaca sebagai `title`-nya, bila punya.
+  Browser tetap menamainya dengan glif, jadi `getByRole` berdasarkan judul itu
+  tidak menemukan apa pun. Beri `aria-label`, atau gunakan
+  `browser.locator('[title="Sign out"]')`.
+- Nama `RegExp` mencocokkan nama milik browser, glif termasuk, jadi jangan
+  menjangkarkannya: `/Login/`.
+
+## Pemulihan penangkapan semantik
+
+Ketika pembaca semantik melewati batas waktu, observasi agent dapat pulih
+dengan screenshot viewport baru.
+
+- Screenshot menyamarkan field aman di setiap frame yang dapat dijangkau,
+  shadow root terbuka dan tertutup termasuk.
+- Observasi melaporkan semantik tidak tersedia dan menghapus referensi node
+  sebelumnya.
+- Pemulihan memerlukan sisa waktu dalam anggaran operasi. `act`
+  mengizinkannya; penilaian memerlukan `vision: true` atau `'only'`.
+- Penyamaran yang gagal, pembatalan, dan error engine yang berat tetap
+  menghentikan observasi.
+
+## surfaceOf
+
+Mengembalikan permukaan Playwright yang hidup dari handle `web()`, untuk
+[executor kustom](/executors#driving-the-page-yourself) yang menggerakkan
+halaman sendiri.
+
+```ts
+import { web, surfaceOf } from '@e2e-dev/web';
+
+const engine = web();
+const live = surfaceOf(engine);   // PlaywrightLiveSurface | undefined
+live!.page();                     // the Page of the current attempt
+live!.context();                  // its BrowserContext
+```
+
+- Fungsi ini mengembalikan `undefined` untuk handle dari paket lain.
+- Panggilan Playwright langsung tidak direkam sebagai langkah.
+- Setelah [pemulihan CDP](#recovering-a-cdp-transport), baca accessor-nya
+  lagi.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_STATE` | Accessor dipanggil di luar percobaan yang aktif, atau pada handle yang belum dimulai di proses ini, seperti `web()` kedua. |
+
+## Tipe
+
+Paket ini mengekspor tipe berikut untuk memberi tipe pada helper konfigurasi
+dan fixture: `WebEngine`, `WebOptions`, `WebMedia`, `WebScreencastOptions`,
+`WebConnectOptions`, `WebBasicAuth`, `WebInitScript`, `BrowserName`,
+`BrowserProvider`, `BrowserProviderScope`, `BrowserRequest`, `BrowserLease`,
+`BrowserReleaseContext`, `BrowserProviderDownloads`,
+`BrowserDownloadContext`, `PlaywrightLiveSurface`, `Browser`, `FrameScreen`,
+`BrowserExpectation`, `BrowserClock`, `ClockTime`, `ClockTicks`, `WebRoute`,
+`RouteFulfillResponse`, `RouteContinueOverrides`, `RouteMatcher`,
+`WebRequest`, `WebResponse`, `PageResponse`, `Cookie`, `CookieFields`,
+`CookieFilter`, `Dialog`, dan `DialogHandler`.
+
+Ekspor runtime-nya adalah `web`, [`surfaceOf`](#surfaceof), dan `test`,
+`describe`, `beforeEach`, `afterEach`, `beforeAll`, dan `afterAll`, bertipe
+dengan fixture `browser`.
+
+### `WebOptions`
+
+```ts
+export interface WebOptions {
+  readonly browser?: BrowserName | BrowserProvider;
+  readonly chromiumSandbox?: boolean;
+  readonly viewport?: ViewportSize | null;
+  readonly deviceScaleFactor?: number;
+  readonly screencast?: WebScreencastOptions;
+  readonly connect?: WebConnectOptions;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly basicAuth?: WebBasicAuth;
+  readonly credentialOrigins?: readonly string[];
+  readonly testIdAttribute?: string;
+  readonly userAgent?: string;
+  readonly locale?: string;
+  readonly timezoneId?: string;
+  readonly colorScheme?: WebMedia['colorScheme'];
+  readonly reducedMotion?: WebMedia['reducedMotion'];
+  readonly initScripts?: readonly WebInitScript[];
+  readonly webmcp?: boolean;
+}
+```
+
+### Antarmuka `Browser`
+
+```ts
+export interface Browser extends Expectable<BrowserExpectation> {
+  readonly name: BrowserName;
+  readonly version: string;
+  goto(
+    url: string,
+    options?: {
+      waitUntil?: 'load' | 'domcontentloaded' | 'networkidle';
+      timeout?: number;
+    },
+  ): Promise<void>;
+  reload(options?: ActionOptions): Promise<void>;
+  back(options?: ActionOptions): Promise<void>;
+  forward(options?: ActionOptions): Promise<void>;
+  url(): Promise<string>;
+  title(): Promise<string>;
+  waitForURL(url: string | RegExp, options?: { timeout?: number }): Promise<void>;
+  locator(selector: string): Locator;
+  frameLocator(selector: string): FrameScreen;
+  evaluate<T extends JsonValue>(fn: string | (() => T | Promise<T>)): Promise<T>;
+  evaluate<T extends JsonValue, Arg extends JsonValue>(
+    fn: string | ((arg: Arg) => T | Promise<T>),
+    arg: Arg,
+  ): Promise<T>;
+  addInitScript(script: string | { path: string } | (() => unknown)): Promise<void>;
+  addInitScript<Arg extends JsonValue>(script: (arg: Arg) => unknown, arg: Arg): Promise<void>;
+  route(
+    pattern: string | RegExp | RouteMatcher,
+    handler: (route: WebRoute) => void | Promise<void>,
+  ): Promise<void>;
+  unroute(pattern: string | RegExp | RouteMatcher): Promise<void>;
+  unrouteAll(): Promise<void>;
+  waitForResponse(
+    pattern: string | RegExp | RouteMatcher | ((response: PageResponse) => boolean | Promise<boolean>),
+    options?: { timeout?: number },
+  ): Promise<PageResponse>;
+  waitForRequest(
+    pattern: string | RegExp | RouteMatcher | ((request: WebRequest) => boolean | Promise<boolean>),
+    options?: { timeout?: number },
+  ): Promise<WebRequest>;
+  cookies(urls?: string | readonly string[]): Promise<Cookie[]>;
+  setCookies(cookies: readonly Cookie[]): Promise<void>;
+  clearCookies(options?: CookieFilter): Promise<void>;
+  setViewport(size: { width: number; height: number }): Promise<void>;
+  emulateMedia(media: WebMedia): Promise<void>;
+  setNetwork(state: 'online' | 'offline'): Promise<void>;
+  onDialog(handler: DialogHandler): Promise<() => Promise<void>>;
+  tabs(): readonly BrowserTab[];
+  waitForPopup(trigger: () => Promise<void>, options?: { timeout?: number }): Promise<BrowserTab>;
+  newTab(): Promise<BrowserTab>;
+  waitForDownload(
+    trigger: () => Promise<void>,
+    options?: { timeout?: number },
+  ): Promise<{ path: string; absolutePath: string; suggestedFilename: string }>;
+  waitForDownloads(
+    trigger: () => Promise<void>,
+    options: { count: number; timeout?: number },
+  ): Promise<readonly { path: string; absolutePath: string; suggestedFilename: string }[]>;
+  readonly keyboard: {
+    press(key: string): Promise<void>;
+    down(key: string): Promise<void>;
+    up(key: string): Promise<void>;
+    type(text: string): Promise<void>;
+  };
+  readonly mouse: {
+    move(x: number, y: number): Promise<void>;
+    wheel(deltaX: number, deltaY: number): Promise<void>;
+    down(): Promise<void>;
+    up(): Promise<void>;
+  };
+  readonly webmcp: {
+    tools(): Promise<readonly WebMcpTool[]>;
+    callTool(name: string, input?: { readonly [key: string]: JsonValue } | null): Promise<JsonValue>;
+  };
+  readonly clock: BrowserClock;
+}
+```
+
+### JsonValue
+
+```ts
+export type JsonPrimitive = string | number | boolean | null;
+
+export type JsonValue =
+  | JsonPrimitive
+  | { readonly [key: string]: JsonValue }
+  | readonly JsonValue[];
+```
+
+## Terkait
+
+[Panduan web](/web) membahas menjalankan aplikasi, pratinjau yang dilindungi,
+dan viewport. Operasi yang portabel ada di fixture [`app`](/reference/app).

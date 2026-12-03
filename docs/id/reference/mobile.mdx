@@ -1,0 +1,1533 @@
+---
+title: Mobile
+description: "Referensi API untuk @e2e-dev/mobile, engine untuk simulator iOS, emulator Android, dan ponsel yang tersambung, dengan opsinya dan fixture device."
+"og:image": "https://e2e.com/docs/images/og/reference/mobile.png?v=3da450961d"
+"twitter:image": "https://e2e.com/docs/images/og/reference/mobile.png?v=3da450961d"
+keywords: [iOS, Android]
+---
+
+`@e2e-dev/mobile` adalah engine untuk simulator iOS, emulator Android, dan
+ponsel yang tersambung, digerakkan lewat
+[agent-device](https://github.com/callstack/agent-device). Engine ini
+menyumbangkan fixture `device`. `agent`, `app`, `screen`, dan `expect` bekerja
+seperti di mana pun; halaman ini membahas apa yang khusus untuk target
+perangkat.
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [
+    { name: 'iphone', engine: mobile({ platform: 'ios' }), app: { bundleId: 'com.apple.Preferences' } },
+  ],
+} satisfies E2EConfig;
+```
+
+```ts title="tests/settings.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/mobile';
+
+test('General opens in dark mode', async ({ app, device, screen }) => {
+  await device.setAppearance('dark');
+  await app.open();
+  await screen.getByText('General').tap();
+  await expect(screen.getByText('About')).toBeVisible();
+});
+```
+
+- Impor `test` dari `@e2e-dev/mobile` agar `device` bertipe. Deklarasikan
+  `platforms: ['ios', 'android']` pada rangkaian tes yang juga berjalan di
+  web.
+- Pilih **Mobile (iOS/Android)** di `e2e init` untuk menambahkan paket beserta
+  contoh Settings. iOS memerlukan Xcode dan simulator; Android memerlukan
+  Android SDK dan emulator.
+- Paket ini menyertakan versi `agent-device` yang kompatibel; tidak perlu
+  pemasangan terpisah.
+
+## Referensi
+
+### Engine
+
+`mobile(options)` membuat engine untuk satu platform. Buat satu untuk setiap
+platform yang Anda uji, dan gunakan `platforms: ['ios']` atau
+`platforms: ['android']` pada tes dengan label atau operasi khusus platform.
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+import { mobileTools } from '@e2e-dev/mobile/tools';
+import { gateway } from 'ai';
+
+const iphone = mobile({ platform: 'ios' });
+const pixel = mobile({ platform: 'android' });
+
+export default {
+  targets: [
+    { name: 'iphone', engine: iphone, app: { bundleId: 'Settings' } },
+    { name: 'pixel', engine: pixel, app: { bundleId: 'com.android.settings' } },
+  ],
+  workers: 1,
+  agents: {
+    default: {
+      model: gateway('openai/gpt-6-luna-fast'),
+      tools: mobileTools(iphone, pixel),
+    },
+  },
+} satisfies E2EConfig;
+```
+
+`mobile()` menerima `MobileOptions`: perangkat mana yang digerakkan engine dan
+bagaimana. Aplikasi yang diuji adalah `app` milik target, bukan opsi engine;
+lihat [Aplikasi yang diuji](#the-app-under-test).
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| [`platform`](#platform) | `'ios' \| 'android'` | wajib |
+| [`device`](#device-option) | `string \| readonly string[] \| DeviceProvider` | setiap perangkat yang menyala |
+| [`session`](#session) | `string` | `e2e-<target name>` |
+| [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
+| [`settle`](#settle) | `number \| false` | `150` |
+| [`transition`](#transition) | `number` | `500` |
+| [`videoTouches`](#videotouches) | `boolean` | `true` |
+
+Setiap nilai opsional juga menerima `undefined`, sehingga nilai yang dibaca
+langsung dari `process.env` tidak memerlukan conditional spread.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Daftar `device` kosong, nama `device` kosong atau hanya berisi spasi putih, atau entri daftar kosong, hanya berisi spasi putih, atau bukan string. |
+| `INVALID_CONFIG` | Nilai `device` yang bukan string, daftar, maupun provider yang valid: provider tanpa `name` yang tidak kosong, tanpa `acquire()` atau `release()`, atau dengan `record` yang bukan fungsi. |
+| `INVALID_CONFIG` | `platform` tidak ada atau bukan `'ios'` atau `'android'`; pencocokan peka huruf besar-kecil. |
+| `INVALID_CONFIG` | Nilai `snapshot` yang diberikan bukan `'full'` atau `'interactive'`, atau nilai `videoTouches` yang diberikan bukan boolean. |
+| `INVALID_CONFIG` | Opsi yang tidak diterima `mobile()`, seperti `mobile({ app })` dan opsi aplikasi lama lainnya. Pesan menyebut opsi terdekat yang dikenal bila kemungkinan salah ketik, atau mencantumkan setiap opsi. |
+| `INVALID_CONFIG` | `settle` atau `transition` bukan bilangan bulat non-negatif dalam milidetik (`settle` juga boleh `false`). |
+
+#### `platform`
+
+```ts
+readonly platform: MobilePlatform;
+```
+
+```ts
+mobile({ platform: 'android' });
+```
+
+#### Opsi `device`
+
+```ts
+readonly device?: string | readonly string[] | DeviceProvider | undefined;
+```
+
+```ts
+mobile({ platform: 'ios' }); // default: every booted iOS device no other agent-device session holds
+mobile({ platform: 'ios', device: 'iPhone 17' });
+mobile({ platform: 'android', device: 'emulator-5554' });
+mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] });
+```
+
+- Nama memilih simulator atau emulator berdasarkan nama, UDID simulator, atau
+  serial emulator (`emulator-5554`), atau ponsel yang tersambung berdasarkan
+  namanya.
+- Daftar adalah pool: engine mendeklarasikan satu worker per entri dan slot
+  worker `n` menggerakkan entri ke-`n`, sehingga `workers` sama atau di atas
+  ukuran pool menjalankan file target di setiap perangkat sekaligus.
+- Tanpa `device`, pool adalah setiap perangkat platform yang menyala saat
+  [`prepare`](#boot-and-prepare) dan tidak dipegang sesi agent-device lain,
+  sebanyak slot yang dimiliki eksekusi. iPhone atau iPad yang dipasangkan dan
+  dapat dijangkau (USB atau jaringan) dihitung sebagai menyala. Bila setiap
+  yang menyala dipegang, `prepare` gagal.
+- Bila tidak ada yang menyala, agent-device menyalakan yang mati: di iOS
+  iPhone sebelum iPad sebelum Apple TV, di Android ponsel atau tablet sebelum
+  TV, lalu OS terbaru, lalu urutan nama. Emulator Android yang berhenti tidak
+  melaporkan versi OS, jadi namanya yang menentukan.
+- `DeviceProvider` menyewa perangkat cloud sebagai gantinya, satu per slot
+  worker saat `prepare`, dan memegang setiap sewa sampai eksekusi berakhir.
+- `device.closeApp()` mengakhiri sesi agent-device, sehingga sesi lain dapat
+  mengambil perangkat itu.
+- Dua worker tidak pernah menggerakkan perangkat yang sama, selama setiap
+  entri `device` menyebut yang berbeda.
+- Tanpa `device`, perangkat menyala yang tidak dipegang apa pun, seperti yang
+  sedang Anda pakai secara manual, masuk ke pool: sebut perangkatnya agar
+  eksekusi tidak menyentuhnya.
+- Perangkat dalam pool yang diklaim sesi agent-device lain selagi eksekusi
+  bersiap digantikan dengan yang bebas berikutnya. Bila tidak ada yang bebas,
+  eksekusi dengan beberapa worker berlanjut dengan satu worker lebih sedikit.
+  Perangkat bernama atau sewa provider tidak pernah diganti.
+- [Perangkat cloud](/mobile#hosted-devices) memuat kontrak `DeviceProvider`
+  dan contoh provider.
+
+#### `session`
+
+```ts
+readonly session?: string | undefined;
+```
+
+```ts
+mobile({ platform: 'ios', session: 'checkout' }); // default: e2e-<target name>
+```
+
+- Nama datang sebelum slot worker: slot `n` menggerakkan perangkatnya di bawah
+  `<session>-<n>`, bawaannya `e2e-<target name>-<n>`.
+- Satu eksekusi per sesi pada satu waktu: eksekusi bersamaan pada sesi yang
+  sama saling menyisipkan ketukan.
+- Tanpa opsi ini, host `launch()` menggerakkan
+  `e2e-<target name>-<host token>-<n>`, sesi miliknya sendiri.
+
+#### `snapshot`
+
+```ts
+readonly snapshot?: 'full' | 'interactive' | undefined;
+```
+
+```ts
+mobile({ platform: 'android', snapshot: 'interactive' }); // default: 'full'
+```
+
+Apa yang ditangkap sebuah observasi. `'full'` menyertakan teks statis, sehingga
+penilaian dapat membaca nilai. `'interactive'` hanya menyimpan node yang dapat
+ditindak dan lebih murah pada layar dengan daftar panjang.
+
+#### `settle`
+
+```ts
+readonly settle?: number | false | undefined;
+```
+
+```ts
+mobile({ platform: 'ios', settle: 300 }); // default: 150
+```
+
+- Berapa lama UI harus diam, dalam milidetik, setelah ketukan, pengisian,
+  scroll layar, atau kembali sebelum agent mengamati lagi. `false` melewati
+  penantian.
+- Naikkan untuk perangkat lambat atau aplikasi yang tenang secara bertahap,
+  atau turunkan ke `0` untuk hanya menyimpan observasi ulang pertama.
+- Langkah tes tidak menunggu tenang, kecuali `device.back()`: `expect`
+  memverifikasi hasilnya, dan [`transition`](#transition) mencakup kontrol
+  yang masih datang.
+
+#### `transition`
+
+```ts
+readonly transition?: number | undefined;
+```
+
+```ts
+mobile({ platform: 'ios', transition: 800 }); // default: 500
+```
+
+Penantian, dalam milidetik, sebelum bertindak pada kontrol yang baru muncul
+atau bergerak. Naikkan untuk transisi yang lebih lambat.
+
+- Kontrol yang tidak bergerak langsung ditindak hanya bila visibilitas
+  keyboard tidak berubah. Membuka atau menutup keyboard juga memakai sisa
+  anggaran.
+- Swipe layar di dalam tes menunggu sisa anggaran sebelum men-scroll.
+
+Jika kontrol berubah selama penantian, tindakan menemukannya lagi dalam batas
+waktunya sebelum bertindak.
+
+`back`, `home`, `pressRemote`, `pressButton`, `shake`, `lock`, `unlock`, `alert`,
+`dismissKeyboard`, `setOrientation`, dan `fold` pada [`device`](#device) mengubah layar, sehingga dihitung sebagai tindakan untuk anggaran ini
+seperti ketukan. Kontrol yang datang bersama layar yang mereka tampilkan
+menunggu anggaran habis sebelum tindakan berikutnya mendarat padanya.
+
+`fill` dan `clear` pada field yang hilang, mengubah state keamanannya, atau
+tertangkap tidak lengkap mengembalikan `NODE_STALE` sebelum mengetik, lalu
+mencoba ulang setelah observasi baru. Target non-input mengembalikan
+`UNSUPPORTED_CAPABILITY`. `other` di iOS, tipe elemen yang tidak
+diklasifikasikan platform, diketik bila memuat nilai atau hanya teks, seperti
+field yang digambar sendiri (Compose Multiplatform, Flutter).
+
+#### `videoTouches`
+
+```ts
+readonly videoTouches?: boolean | undefined;
+```
+
+```ts
+mobile({ platform: 'ios', videoTouches: false }); // default: true
+```
+
+Apakah rekaman video menggambar indikator sentuh agent-device di tempat tes
+mengetuk. `false` merekam layar polos dan melewati proses yang menggambar
+indikator setelah rekaman berhenti. Pada daemon cloud seperti milik Expo
+Simulators, proses itu dapat melebihi `cleanupTimeout` percobaan.
+
+#### Aplikasi yang diuji
+
+Aplikasi adalah `app` milik target: `bundleId`, `appPath`, `launchArguments`,
+`permissions`, `identity`, dan `environment` didokumentasikan di
+[aplikasi yang diuji](/reference/config#the-app-under-test).
+
+```ts title="e2e.config.ts"
+export default {
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { appPath: './build/MyApp.app' } }],
+} satisfies E2EConfig;
+```
+
+- Target perangkat memerlukan `app.bundleId` atau `app.appPath`.
+- `app.open()` meluncurkan aplikasi target dari awal. Percobaan tidak
+  meluncurkan apa pun sendiri, sehingga tes dimulai di tempat tes sebelumnya
+  meninggalkan aplikasi.
+- `app.open(path)` membuka jalur sebagai tautan di aplikasi bila target
+  mendeklarasikan [`app.linkBase`](/reference/config#linkbase); tanpanya,
+  `app.open` tidak menerima jalur dan tautan lewat
+  [`device.openLink`](#openlink).
+- `app.appPath` adalah build yang dijalankan rangkaian tes. Engine tidak
+  memasang apa pun sendiri: [`device.installApp()`](#installapp) memasangnya
+  di tempat rangkaian tes menyebutkannya. Provider perangkat memasangnya pada
+  perangkat yang disewanya.
+- Tanpa `bundleId`, bundle id atau package yang terpasang menjadi aplikasi
+  yang diluncurkan `app.open()`.
+- Deklarasikan `identity` bila jalur build berubah per eksekusi (ada versi di
+  dalamnya), agar rekaman tetap bertahan setelah penggantian nama.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Saat konfigurasi dimuat: tidak ada `app.bundleId` dan `app.appPath`; `app.url` (belum didukung); tautan di `bundleId` (tes membukanya dengan `device.openLink`); nama izin yang tidak dikenal; argumen peluncuran Apple seperti `AppleLocale`, atau item daftar yang tidak dapat dibawa `am start`, dalam objek pada target Android. |
+| `UNSUPPORTED_CAPABILITY` | `app.open()`, `app.restart()`, atau `app.clearState()` pada target tanpa `app.bundleId` sebelum build-nya terpasang. |
+
+#### Argumen peluncuran dan izin
+
+`app.launchArguments` dan `app.permissions` menyertai setiap peluncuran baru
+aplikasi yang disematkan: `app.open()`, `app.restart()`, dan
+`app.clearState()`, yang mereset izin bersama datanya.
+
+```ts title="e2e.config.ts"
+export default {
+  targets: [
+    {
+      name: 'pixel',
+      engine: mobile({ platform: 'android' }),
+      app: {
+        bundleId: 'com.example.app',
+        launchArguments: ['--ez', 'e2e', 'true'],
+        permissions: { camera: 'grant', notifications: 'deny' },
+      },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+- iOS memberikan argumen ke proses aplikasi
+  (`ProcessInfo.processInfo.arguments`). Android menambahkannya ke `am start`,
+  sehingga `['--ez', 'e2e', 'true']` adalah extra intent boolean.
+- Objek memberi setiap argumen sebuah nama.
+  - Di iOS, setiap entri menjadi `-name value` dalam format yang dibaca
+    `NSUserDefaults`. String yang dapat dibaca parser sebagai plist atau
+    komentar, seperti `(draft)`, `a b`, atau `//cdn`, diberi tanda kutip.
+    Aplikasi yang membaca `ProcessInfo.processInfo.arguments` menerima format
+    ini, dengan `NO` untuk `false` dan tanda kutip termasuk. Jika aplikasi
+    Anda membaca `ProcessInfo.processInfo.arguments`, gunakan format daftar
+    sebagai gantinya:
+    `launchArguments: ['-flag', 'false', '-title', 'a b']`.
+  - Di Android, setiap entri menjadi extra `am start` bertipe sesuai
+    nilainya. Aplikasi membacanya dengan getter `Intent` yang sesuai. Bilangan
+    bulat seperti `1.0` adalah `int`. Android tidak membaca argumen Apple,
+    sehingga `AppleLanguages` atau `AppleLocale` dalam objek pada target
+    Android gagal dengan `INVALID_CONFIG`. Daftar string diberikan ke
+    `am start` tanpa perubahan.
+- Di Android, daftar dalam objek gagal dengan `INVALID_CONFIG` bila daftarnya
+  kosong, atau bila sebuah item kosong, memuat koma, atau berakhir dengan
+  garis miring terbalik.
+
+| Nilai | iOS | Android |
+| --- | --- | --- |
+| `'fr_FR'` | `-name fr_FR` | `--es name fr_FR` |
+| `'(draft)'` | `-name "(draft)"` | `--es name (draft)` |
+| `true` | `-name YES` | `--ez name true` |
+| `3` | `-name 3` | `--ei name 3`, `--el` di luar `int` Java |
+| `1.5` | `-name 1.5` | `--ef name 1.5` |
+| `-1` | `-name "-1"` | `--ei name -1` |
+| `['fr', 'de']` | `-name (fr, de)` | `--esa name fr,de` |
+
+- Setiap izin adalah `grant`, `deny`, atau `reset`. `reset` mengembalikannya ke
+  belum diminta, sehingga OS bertanya lagi. `deny` adalah penolakan yang
+  tercatat di iOS, tempat aplikasi diberi tahu tidak tanpa prompt, dan
+  pencabutan di Android, tempat OS bertanya lagi ketika aplikasi meminta
+  izin itu.
+- `permissions: 'all'` memberikan setiap izin yang dapat diatur platform. Ini
+  menggantikan peta; sebut izinnya satu per satu untuk menolak atau mereset
+  salah satunya.
+  - Di Android: setiap izin runtime yang dideklarasikan manifest aplikasi.
+    Izin yang tidak dapat diberikan saat runtime, seperti `INTERNET`,
+    dilewati, sehingga aplikasi yang tidak mendeklarasikan satu pun
+    diluncurkan tanpa perubahan.
+  - Di simulator iOS: setiap layanan privasi yang dapat diatur runtime,
+    dengan lokasi `always`. Simulator menolak notifikasi, jadi terima prompt
+    itu dengan `device.alert('accept')`.
+- Pembukaan di [`prepare`](#boot-and-prepare) tidak memberikan argumen
+  peluncuran dan tidak menyentuh izin apa pun.
+- [`device.openApp(app, { relaunch: true, launchArguments, permissions })`](#openapp)
+  melakukan hal yang sama untuk satu peluncuran aplikasi mana pun.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Di `app.permissions`: nama izin di luar `DevicePermission` (menyebut yang terdekat bila kemungkinan salah ketik), atau state selain `grant`, `deny`, atau `reset`. Gagal sebelum perintah perangkat apa pun. |
+| `INVALID_ARGUMENT` | Hal yang sama, di `device.openApp`. |
+
+#### Menyalakan dan bersiap
+
+Perangkat menyala di `prepare`, sekali per eksekusi dan sebelum jam eksekusi
+dimulai, sehingga cold boot di CI tidak pernah dihitung terhadap
+`launchTimeout`.
+
+- Di iOS, `prepare` menjalankan automation runner pada setiap perangkat.
+- Lalu, di kedua platform, `prepare` membuka `app.bundleId` target sekali per
+  perangkat. Build yang dipasang rangkaian tes sendiri muncul bersama
+  `app.open()` pertama.
+- Perangkat yang tidak dapat menyala, atau runner yang sibuk, macet, atau
+  melewati watchdog-nya, mengakhiri eksekusi di `prepare`.
+- Runner yang tidak mulai karena alasan lain dicatat di log dan diserahkan ke
+  percobaan pertama, dan aplikasi perangkat itu tidak dibuka di sana.
+
+Setiap perangkat mencatat satu baris berapa lama langkah prepare-nya, termasuk
+langkah yang gagal: `boot`, `iOS runner` (awal automation runner, hanya di
+iOS), dan `open <app>`, yang tidak ada bila pembukaan dilewati. Simulator iOS
+yang dingin:
+
+```text
+ℹ booting E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5 (1 of 1)
+ℹ E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: boot 36.3s, iOS runner 61.6s, open dev.e2e.benchmark 9.2s
+```
+
+Kegagalan membuka aplikasi yang biasa dicatat pada barisnya sendiri,
+`<device>: <app> did not open (<reason>); the first attempt opens it`, dan
+eksekusi berlanjut.
+
+<Note>
+Ketukan, ketukan ganda, multi-ketukan, fokus, check, atau uncheck yang masih
+tertunda dibatalkan ketika langkah berhenti menunggunya atau eksekusi
+terputus. Input yang sudah dikirim ke perangkat mungkin tetap selesai.
+Perintah lain dapat bertahan lebih lama dari batas waktu pemanggilnya;
+percobaan berikutnya menunggu sampai selesai.
+</Note>
+
+#### Kapabilitas
+
+| Anggota kontrak | Pada perangkat |
+| --- | --- |
+| `observe` | Pohon aksesibilitas dengan rect. Tipe elemen dipetakan ke role seperti tercantum di [Role](#roles); `Switch` atau `CheckBox`, dan `RadioButton` Android, membawa state `checked` yang dilaporkan perangkat, dan `SecureTextField` atau field Android yang ditandai `password` adalah `textbox` aman. Field iOS mempertahankan nilai yang sama dengan labelnya (field tanpa label dinamai oleh teksnya); gema label text view sebagai nilai di Android dibuang. Accessibility identifier (iOS) atau resource id (Android) adalah `testId` node. Node Android dinamai oleh content description yang diatur aplikasinya (`accessibilityLabel` milik React Native), atau oleh teksnya, dan `text`-nya adalah apa yang ditampilkannya, sehingga text view berlabel atau field yang terisi dijawab `getByLabel` oleh labelnya dan `getByText` oleh teksnya. Node juga membawa atribut `label`, `resource-id`, `class`, dan `content-desc` Android (lihat [`getAttribute`](/reference/screen#getattribute)). Petunjuk field adalah atribut `placeholder`-nya, tampil atau tidak. Compose Multiplatform tidak melaporkan placeholder di iOS: field kosong menambahkan teks yang digambarnya ke labelnya (`Name, Ada Lovelace`) di atas satu anak `StaticText`, sehingga teks itu adalah `placeholder` field dan anaknya dibuang. Field kosong tidak punya nilai: field iOS yang nilainya sama dengan placeholder-nya (setelah di-trim) terbaca kosong, termasuk teks yang diketik persis sama dengan placeholder. Di Android, `rect` dan setiap titik adalah piksel fisik layar; kerapatan layar belum diterapkan. Status bar dan navigation bar Android tidak diikutkan; notification shade, dialog sistem, dan heads-up notification atau popup lain yang menjorok dari samping tetap ada. Piksel atas permintaan, dengan batas setiap node aman dicat hitam. |
+| `perform` | `tap`, `doubleTap`, `multiTap`, `longPress`, `fill`, `clear`, `hover`, `check`, `uncheck`, `press` (`Enter`, `Space`, atau satu karakter), `swipe`, `scrollTo`, `dragTo`, dan `focus` pada field yang dapat diedit. `scrollTo` menyeret node, atau layar pada root, sampai konten berhenti berubah. Ketukan pada `switch` atau `checkbox` mendarat pada kontrol terdalamnya. `check` dan `uncheck` memerlukan state `checked`. Switch melaporkannya di kedua platform, begitu pula `CheckBox` native Android; checkbox atau radio React Native melaporkannya hanya bila aplikasi mengatur `accessibilityState.checked`. Kontrol tanpa state adalah `UNSUPPORTED_CAPABILITY`, jadi ketuk saja. `doubleTap` adalah dua tekanan, berjarak 284 sampai 285 ms di iOS. Detektor dengan jendela 300 ms atau kurang dapat membaca pasangan itu sebagai dua ketukan tunggal. `multiTap` adalah `count` tekanan dengan irama yang sama seperti `doubleTap`, sehingga peringatan jendela pendek yang sama berlaku; `count` di atas 200 adalah `UNSUPPORTED_CAPABILITY` sebelum tekanan apa pun. Pada sekitar 285 ms per tekanan di iOS, 200 tekanan memakan sekitar satu menit, melewati batas waktu tindakan bawaan 30 detik, jadi berikan `timeout` yang lebih lama untuk `count` yang besar. `longPress` menahan satu detik kecuali tes memberikan `duration`. `blur`, `selectOption`, `setInputFiles`, `scrollIntoView`, dan `secondaryTap` tidak dideklarasikan, begitu pula `tapModifiers`, sehingga `tap`, `doubleTap`, atau `multiTap` dengan `modifiers` adalah `UNSUPPORTED_CAPABILITY`. |
+| `performAt` | `tap`, `doubleTap`, `longPress`, dan `swipeTo` pada titik layar polos, sehingga `screen.tapAt`, `screen.doubleTapAt`, `tap({ position })`, `screen.swipe({ from, to })`, dan `tap_at` milik agent menjangkau kontrol yang tidak dicantumkan pohon. Di iOS, selagi keyboard layar terbuka, `screen.swipe({ from, to })` tanpa `duration` harus tetap di atasnya, dan gagal dengan `ACTION_FAILED` sebelum apa pun dikirim bila tidak. Dengan `duration`, jalur dikirim sebagaimana diberikan, melintasi keyboard, seperti yang diperlukan tes penutupan keyboard interaktif. Tidak ada `hover`, `secondaryTap`, atau `dragTo` pada sebuah titik, sehingga `hover_at` memerlukan kontrol yang tercantum. |
+| `keyboard` | `type` dan `press` ke field yang fokus, `type` dan `press` milik agent tanpa target dan cadangan `type_at` dan `press_at`, serta `dismiss`, yaitu `dismiss_keyboard` milik agent. |
+| `locate` | Setiap query `screen`. Query teks dan label dijawab dengan kecocokan terdalam. Di Android, query test id, string atau RegExp, juga mencocokkan resource id tanpa awalan `<package>:id/`-nya, untuk package mana pun selain `android` milik framework, bila tidak ada yang cocok dengan id lengkap di layar. `screen.locator('id=…')` adalah selector agent-device dan menerima id lengkap. |
+| `validateApp` | Memerlukan `app.bundleId` atau `app.appPath` dan menolak `app.url` untuk saat ini, dengan catatan cara menjangkau mesin ini dari perangkat platform. |
+| `session` | `back`, `restart`, `reset`, dan `openLink`, di balik `app.open(path)` pada target dengan `app.linkBase`. Tanpa `open`: `app.open()` tanpa jalur dilayani dengan `restart`, peluncuran baru aplikasi yang disematkan; verb `navigate` milik agent tidak tersedia, dan `device.openLink(url)` membuka deep link atau tautan web. |
+| `artifacts` | Screenshot yang disamarkan di bawah `screenshots/NNN-<label>.png`; screenshot yang tidak dapat disamarkan gagal alih-alih ditulis. Video, bila [mode video](/reference/config#video) percobaan merekam, sebagai `video/video.mp4`, atau rekaman milik provider perangkat sendiri. |
+| `location` | `<bundle id> / <screen title>`, jangkar cache replay. Judulnya adalah milik navigation bar di iOS dan toolbar di Android. |
+| `state` | Tidak dideklarasikan. `test.setup` dan `session:` tidak tersedia. |
+
+### Device
+
+Fixture `device` adalah pengelolaan perangkat yang deterministik. Tes
+memanggilnya langsung untuk menyiapkan atau memeriksa state perangkat.
+
+```ts
+test('offline banner', { platforms: ['android'] }, async ({ app, device, screen }) => {
+  await app.open();
+  await device.setNetwork('offline');
+  await expect(screen.getByText('You are offline')).toBeVisible();
+  await device.setNetwork('online');
+});
+```
+
+| Anggota | Mengembalikan |
+| --- | --- |
+| [`unstable_raw`](#unstable_raw) | `DeviceSession` |
+| [`locator`](#locator) | `Locator` |
+| [`setNetwork`](#setnetwork) | `Promise<void>` |
+| [`setAirplaneMode`](#setairplanemode) | `Promise<void>` |
+| [`setPermission`](#setpermission) | `Promise<void>` |
+| [`setLocation`](#setlocation) | `Promise<void>` |
+| [`clearLocation`](#clearlocation) | `Promise<void>` |
+| [`setAppearance`](#setappearance) | `Promise<void>` |
+| [`setOrientation`](#setorientation) | `Promise<void>` |
+| [`fold`](#fold) | `Promise<void>` |
+| [`setBiometrics`](#setbiometrics) | `Promise<void>` |
+| [`enrollBiometrics`](#enrollbiometrics) | `Promise<void>` |
+| [`installApp`](#installapp) | `Promise<InstalledApp>` |
+| [`uninstallApp`](#uninstallapp) | `Promise<boolean>` |
+| [`isAppInstalled`](#isappinstalled) | `Promise<boolean>` |
+| [`openApp`](#openapp) | `Promise<void>` |
+| [`openLink`](#openlink) | `Promise<void>` |
+| [`closeApp`](#closeapp) | `Promise<void>` |
+| [`clearKeychain`](#clearkeychain) | `Promise<void>` |
+| [`foregroundApp`](#foregroundapp) | `Promise<ForegroundApp>` |
+| [`viewport`](#viewport) | `Promise<ViewportSize>` |
+| [`home`](#home) | `Promise<void>` |
+| [`back`](#back) | `Promise<void>` |
+| [`pressRemote`](#pressremote) | `Promise<void>` |
+| [`pressButton`](#pressbutton) | `Promise<void>` |
+| [`shake`](#shake) | `Promise<void>` |
+| [`lock`](#lock) | `Promise<void>` |
+| [`unlock`](#unlock) | `Promise<void>` |
+| [`alert`](#alert) | `Promise<void>` |
+| [`dismissKeyboard`](#dismisskeyboard) | `Promise<void>` |
+| [`isKeyboardShown`](#iskeyboardshown) | `Promise<boolean>` |
+| [`clipboard`](#clipboard) | `Promise<string>` |
+| [`setClipboard`](#setclipboard) | `Promise<void>` |
+
+Setiap metode async adalah langkah yang direkam bernama `device.<method>`,
+dibatasi oleh `config.actionTimeout`. Metode yang mengubah layar dihitung
+sebagai tindakan untuk anggaran [`transition`](#transition); entri itu
+mencantumkannya. Tipe yang dipakai entri ada di
+[Tipe](#device-fixture).
+
+| Melempar | Kapan |
+| --- | --- |
+| `APP_NOT_OPEN` | Sesi hilang. |
+| `ACTION_FAILED` | `actionTimeout` habis. |
+| `UNSUPPORTED_CAPABILITY` | Platform tidak dapat menjalankan perintah. |
+| `ENGINE_FAILURE` | Hal lain apa pun, dengan pesan agent-device. Batas waktu yang dilaporkan perangkat sendiri (menyala, runner tersambung) mempertahankan teks dan petunjuknya di sana. Automation runner iOS yang sibuk atau macet menyebut dirinya dan cara memulihkannya (lihat [Pemecahan masalah](/mobile#troubleshooting)). |
+
+#### `unstable_raw`
+
+```ts
+readonly unstable_raw: DeviceSession;
+```
+
+```ts
+const { client, selection } = device.unstable_raw;
+await client.apps.list(selection);
+```
+
+`client` bertipe `DeviceSessionClient`, diekspor dari `@e2e-dev/mobile`.
+Setelah worker membuang sesi, membaca `unstable_raw` atau `client` melempar
+`INVALID_STATE`.
+
+- Gunakan untuk apa yang tidak dicakup metode di sini.
+- Panggilan lewat `client` melewati e2e. Panggilan itu bukan langkah, sehingga
+  laporan dan trace tidak memuatnya dan cache agent tidak memutarnya ulang.
+  Argumennya sampai ke driver tanpa disamarkan, dan tidak ada yang menunggu
+  layar tenang setelahnya.
+- Ini tidak stabil: dapat berubah atau hilang di rilis mana pun.
+
+#### `locator`
+
+```ts
+locator(selector: string): Locator;
+```
+
+```ts
+await expect(device.locator('role=navigation-bar id=About')).toBeVisible();
+await expect(device.locator('role=text label="iOS Version"')).toHaveText('iOS Version');
+await device.locator('id=SW_VERSION_SPECIFIER role=button').tap();
+```
+
+Gunakan untuk node yang tidak dapat dinamai query `screen`. Locator ini
+melakukan polling dan ketat seperti locator mana pun.
+
+Istilah selector dan aturannya adalah milik agent-device, yang diterapkan
+`agent-device find ... list`:
+
+- Istilah: `id`, `role`, `text`, `label`, `value`, `appname`, `windowtitle`,
+  dan flag `visible`, `hidden`, `editable`, `selected`, `focused`, `enabled`,
+  `hittable`.
+- `role` menerima jenis milik agent-device, role yang dicetak
+  `agent-device snapshot`: `button`, `text`, `text-field`, `navigation-bar`,
+  `scroll-area`, `switch`, `image`. Ini bukan role `getByRole` (`textbox`).
+- Istilah teks dibandingkan tanpa peka huruf besar-kecil setelah spasi
+  diciutkan.
+- `visible` berarti node dapat disentuh atau memiliki frame yang tidak
+  kosong; `hidden` kebalikannya.
+- `text` membaca label, nilai, atau identifier pertama yang tidak kosong.
+
+<Note>
+Tindakan pada selector yang cocok dengan beberapa node gagal, sedangkan
+tindakan agent-device melewati alternatif `||` yang ambigu.
+</Note>
+
+#### `setNetwork`
+
+```ts
+setNetwork(state: 'online' | 'offline'): Promise<void>;
+```
+
+```ts
+await device.setNetwork('offline');
+await device.setNetwork('online');
+```
+
+- Fungsi ini menyalakan atau mematikan Wi-Fi perangkat Android. Data seluler
+  tetap menyala, sehingga emulator menyerahkan aplikasi ke jalur
+  selulernya; [`setAirplaneMode(true)`](#setairplanemode) memutus keduanya.
+- Di iOS, `online` tidak mengirim apa pun, sehingga hook pembersihan yang
+  dipakai bersama Android tetap lolos.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | `offline` di iOS. |
+
+#### `setAirplaneMode`
+
+```ts
+setAirplaneMode(enabled: boolean): Promise<void>;
+```
+
+```ts
+await device.setAirplaneMode(true);
+```
+
+- Fungsi ini menyalakan atau mematikan Wi-Fi dan seluler bersamaan, di
+  Android 11 atau yang lebih baru.
+- Di iOS, `false` tidak mengirim apa pun.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | `true` di iOS. |
+
+#### `setPermission`
+
+```ts
+setPermission(permission: DevicePermission, state: PermissionState): Promise<void>;
+```
+
+```ts
+await device.setPermission('location', 'deny');
+await app.open();
+```
+
+- Fungsi ini mengatur satu izin untuk aplikasi yang disematkan, yang tidak
+  perlu sedang berjalan.
+- Perubahan menghentikan aplikasi yang berjalan di iOS, dan pencabutan
+  melakukannya di Android, jadi panggil sebelum `app.open()` yang dimulai tes.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Nama izin di luar `DevicePermission` (menyebut yang terdekat bila kemungkinan salah ketik), atau state selain `grant`, `deny`, atau `reset`. Gagal sebelum perintah perangkat apa pun. |
+
+#### `setLocation`
+
+```ts
+setLocation(coordinates: { latitude: number; longitude: number }): Promise<void>;
+```
+
+```ts
+await device.setLocation({ latitude: 52.23, longitude: 21.01 });
+```
+
+Di Android, fungsi ini menyalakan layanan lokasi lebih dulu.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Lintang di luar -90 sampai 90, bujur di luar -180 sampai 180, atau salah satunya bukan angka terhingga. Gagal sebelum perintah perangkat apa pun. |
+
+#### `clearLocation`
+
+```ts
+clearLocation(): Promise<void>;
+```
+
+```ts
+await device.clearLocation();
+```
+
+Di Android, layanan lokasi tetap mati sampai `setLocation` berikutnya.
+
+#### `setAppearance`
+
+```ts
+setAppearance(mode: 'light' | 'dark'): Promise<void>;
+```
+
+```ts
+await device.setAppearance('dark');
+```
+
+#### `setOrientation`
+
+```ts
+setOrientation(orientation: DeviceOrientation): Promise<void>;
+```
+
+```ts
+await device.setOrientation('landscape-left');
+```
+
+- `'portrait'`, `'portrait-upside-down'`, `'landscape-left'`, atau
+  `'landscape-right'`.
+
+#### `fold`
+
+```ts
+fold(pose: FoldPose): Promise<void>;
+```
+
+```ts
+await device.fold('half-open');
+```
+
+- Fungsi ini bekerja pada simulator atau emulator yang dapat dilipat.
+  `closed` menyalakan layar luar; `half-open` dan `open` menyalakan layar
+  dalam.
+- Di iPhone Duo, fungsi ini selesai biasanya 10 sampai 16 detik kemudian, dan
+  `half-open` adalah bukaan seperti buku pada sudut 130°.
+- Di emulator Android yang dapat dilipat, fungsi ini selesai dalam beberapa
+  detik, dan `half-open` adalah sudut milik profilnya sendiri (90° pada
+  Pixel lipat). Lipatan ke layar cover menutup layar kunci yang dimunculkan.
+- Jendela aplikasi berubah ukuran, sehingga observasi berikutnya membaca
+  layar baru.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Perangkat tidak punya engsel. |
+
+#### `setBiometrics`
+
+```ts
+setBiometrics(sensor: BiometricSensor, result: 'match' | 'nonmatch'): Promise<void>;
+```
+
+```ts
+await device.setBiometrics('faceid', 'nonmatch');
+```
+
+- Fungsi ini mensimulasikan satu percobaan biometrik pada aplikasi yang
+  terbuka.
+- `faceid` dan `touchid` bekerja di simulator iOS. `fingerprint` bekerja di
+  emulator Android dan di ponsel yang menyediakan `cmd fingerprint`.
+- Prompt aplikasi Android membaca sentuhan hanya setelah perangkat memiliki
+  kunci layar dan sidik jari yang terdaftar, yang tidak dapat disiapkan oleh
+  [`enrollBiometrics`](#enrollbiometrics).
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | `fingerprint` di iOS, `faceid` atau `touchid` di Android atau pada perangkat iOS fisik, atau `fingerprint` pada ponsel Android tanpa `cmd fingerprint`. |
+
+#### `enrollBiometrics`
+
+```ts
+enrollBiometrics(sensor: 'faceid' | 'touchid', enrolled: boolean): Promise<void>;
+```
+
+```ts
+await device.enrollBiometrics('touchid', true);
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Panggilan apa pun di Android atau pada perangkat iOS fisik. |
+
+#### `installApp`
+
+```ts
+installApp(appPath?: string, options?: InstallAppOptions): Promise<InstalledApp>;
+```
+
+```ts
+await device.installApp(); // the target's app.appPath
+const { app } = await device.installApp('./build/MyApp.app', { reinstall: true });
+await device.openApp(app);
+```
+
+- Build adalah bundle `.app` iOS atau `.apk` Android.
+- Engine tidak memasang apa pun sendiri, jadi panggil sekali per perangkat di
+  fixture atau tes.
+- `reinstall: true` menghapus aplikasi lebih dulu, sehingga build dimulai
+  tanpa data; pemasangan biasa menggantikan binari dan mempertahankan datanya.
+- `app` pada opsi adalah bundle id atau package build, dan bawaannya aplikasi
+  yang disematkan. `reinstall` memerlukannya.
+- Daemon jarak jauh menerima unggahan bila build ada di runner. Jika tidak,
+  daemon memeriksa jalur absolut di filesystem-nya sendiri dan melaporkan
+  error pemasangan bila build tidak ada.
+- Id yang diselesaikan adalah bundle id atau package yang dibaca agent-device
+  dari build, atau `app` yang diberikan.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_STATE` | Tidak ada jalur yang diberikan dan target tidak punya `app.appPath`; atau `reinstall: true` tanpa `app` yang diberikan dan tanpa aplikasi yang disematkan (tidak ada `app.bundleId`, build belum terpasang). |
+| `INVALID_ARGUMENT` | Jalur eksplisit kosong atau hanya berisi spasi putih, atau build sisi runner yang diperlukan tidak ada. Jalur relatif diselesaikan terhadap root proyek. Gagal sebelum perintah perangkat apa pun. |
+| `ENGINE_FAILURE` | agent-device tidak melaporkan id dan tidak ada `app` yang diberikan. Lihat [Pemecahan masalah](/mobile#troubleshooting). |
+
+#### `uninstallApp`
+
+```ts
+uninstallApp(app?: string): Promise<boolean>;
+```
+
+```ts
+expect(await device.uninstallApp()).toBe(true);
+expect(await device.isAppInstalled('com.example.app')).toBe(false);
+await device.installApp(); // a fresh install, for a first-launch flow
+```
+
+- `app` adalah bundle id atau package; tanpanya, aplikasi yang disematkan
+  dihapus.
+- Fungsi ini menghasilkan apakah aplikasi terpasang, sehingga menghapus
+  aplikasi yang tidak ada tetap lolos.
+- Tanpa `app.bundleId` pada target, menghapus build yang disematkan
+  `installApp` melepas sematannya: `app.open()` lalu memerlukan pemasangan
+  lain.
+- Menghapus aplikasi yang sedang tampil meninggalkan perangkat di layar
+  utamanya, dan locator yang diselesaikan sebelumnya menunjuk ke kekosongan.
+  Pasang lagi dengan `device.installApp()`, lalu `device.openApp(app)`, untuk
+  terus mengujinya.
+- Perangkat mempertahankan penghapusan itu untuk tes yang berjalan di
+  atasnya kemudian. Pasang ulang aplikasi sebelum tes berakhir, di blok
+  `finally`, atau tes berikutnya di perangkat itu yang membukanya gagal di
+  `app.open()`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `APP_NOT_OPEN` | Tidak ada `app` yang diberikan dan tidak ada yang disematkan (tidak ada `app.bundleId`, build belum terpasang). |
+
+#### `isAppInstalled`
+
+```ts
+isAppInstalled(app?: string): Promise<boolean>;
+```
+
+```ts
+expect(await device.isAppInstalled('com.example.companion')).toBe(true);
+```
+
+- `app` adalah bundle id atau package; tanpanya, aplikasi yang disematkan
+  diperiksa.
+- Aplikasi sistem dihitung. Di Android, hanya aplikasi yang dapat diluncurkan.
+- Nama tampilan aplikasi, sebagaimana dicantumkan perangkat, juga cocok.
+
+| Melempar | Kapan |
+| --- | --- |
+| `APP_NOT_OPEN` | Tidak ada `app` yang diberikan dan tidak ada yang disematkan. |
+
+#### `openApp`
+
+```ts
+openApp(app: string, options?: OpenAppOptions): Promise<void>;
+```
+
+```ts
+await device.openApp('Settings');
+await device.openApp('com.example.app', { relaunch: true, permissions: { camera: 'grant' } });
+await device.openApp('com.example.app', { relaunch: true, launchArguments: { AppleLocale: 'fr_FR' } });
+```
+
+- `app` adalah bundle id, package, atau nama tampilan.
+- `relaunch: true` menghentikan aplikasi lebih dulu, sehingga dimulai dari
+  awal. Tanpanya, aplikasi yang berjalan dibawa ke depan apa adanya.
+- `launchArguments` dan `permissions` berlaku untuk peluncuran ini saja. Pada
+  peluncuran ulang aplikasi yang disematkan, keduanya menggantikan
+  `app.launchArguments` dan `app.permissions` milik target, yang berlaku jika
+  tidak. Pembukaan tanpa `relaunch` tidak mendapat milik target, hanya yang
+  diberikan panggilan.
+
+| Melempar | Kapan |
+| --- | --- |
+| `POLICY_DENIED` | Tautan `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, atau `filesystem:`. |
+| `INVALID_ARGUMENT` | Tautan lain mana pun, dengan pesan yang menunjuk ke `openLink`; nama atau state izin yang tidak valid; atau `launchArguments` di luar bentuk yang dideklarasikan, atau yang tidak dapat dibawa Android (lihat [Argumen peluncuran dan izin](#launch-arguments-and-permissions)). |
+
+#### `openLink`
+
+```ts
+openLink(url: string, options?: { app?: string }): Promise<void>;
+```
+
+```ts
+await device.openLink('myapp://orders/42');
+await expect(screen.getByText('Order #42')).toBeVisible();
+```
+
+- Fungsi ini membuka deep link (`myapp://orders/42`) atau tautan web
+  (`https://...`) ke dalam `app`, secara bawaan aplikasi yang disematkan,
+  yang diamati sesi setelahnya.
+- iOS meluncurkan aplikasi untuk tautan web lalu membuka URL. Tautan web yang
+  tidak diklaim aplikasi menuju Safari, dan observasi berikutnya membawa
+  aplikasi kembali. Android memulai tautan pada package itu.
+- Tanpa aplikasi, Android mengarahkan tautan ke pemilik app link yang
+  terverifikasi atau browser, dan sesi mengikuti package yang mengambilnya.
+- Laporan menampilkan tautan tanpa userinfo-nya (`user:password@` atau
+  `token@`), query, atau fragment, tempat login atau token magic link
+  berada. String yang tidak dapat di-parse ditampilkan sebagai `<link>`, tidak
+  pernah sebagaimana diketik.
+
+| Melempar | Kapan |
+| --- | --- |
+| `POLICY_DENIED` | Tautan `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, atau `filesystem:`. |
+| `INVALID_ARGUMENT` | Tanpa aplikasi di iOS. |
+| `INVALID_ARGUMENT` | String yang tidak dapat di-parse sebagai URL absolut. Pesan tidak menyebut bagian apa pun dari masukan, yang mungkin membawa token magic link di query, jalur, atau userinfo-nya. |
+
+#### `closeApp`
+
+```ts
+closeApp(): Promise<void>;
+```
+
+```ts
+await device.closeApp();
+await device.openApp('com.example.app'); // launches fresh, on its first screen
+```
+
+- Fungsi ini menghentikan aplikasi sesi dan mengakhiri sesi.
+- Sampai `openApp` berikutnya, layar tidak dapat diamati: query screen dan
+  [`foregroundApp`](#foregroundapp) gagal dengan `APP_NOT_OPEN`.
+
+#### `clearKeychain`
+
+```ts
+clearKeychain(): Promise<void>;
+```
+
+```ts
+await device.clearKeychain();
+await app.open(); // see it signed out
+```
+
+Fungsi ini mereset keychain simulator iOS, milik setiap aplikasi: apa yang
+ditinggalkan `app.clearState()`, seperti token sesi atau login Firebase.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Di Android, sebelum perintah perangkat apa pun. |
+
+#### `foregroundApp`
+
+```ts
+foregroundApp(): Promise<ForegroundApp>;
+```
+
+```ts
+const { name, bundleId } = await device.foregroundApp();
+```
+
+iOS menjawab dari sesi, bukan dari perangkat, sehingga menyebut aplikasi yang
+dibuka sesi bahkan setelah `home()`. Android membaca activity latar depan
+perangkat.
+
+| Melempar | Kapan |
+| --- | --- |
+| `APP_NOT_OPEN` | `closeApp` mengakhiri sesi. |
+
+#### `viewport`
+
+```ts
+viewport(): Promise<ViewportSize>;
+```
+
+Mengembalikan `{ width, height }` dalam ruang koordinat ketukan layar, dibaca baru pada setiap panggilan. `ViewportSize` diekspor dari `@e2e-dev/mobile`.
+
+```ts
+const { width, height } = await device.viewport();
+await screen.tapAt({ x: width / 2, y: height / 2 });
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `ENGINE_FAILURE` | Ukuran layar perangkat tidak dapat ditentukan. |
+
+#### `home`
+
+```ts
+home(): Promise<void>;
+```
+
+```ts
+await device.home();
+```
+
+#### `back`
+
+```ts
+back(): Promise<void>;
+```
+
+```ts
+await device.back();
+```
+
+#### `pressRemote`
+
+```ts
+pressRemote(key: RemoteKey): Promise<void>;
+```
+
+```ts
+await device.pressRemote('down');
+await device.pressRemote('select');
+await device.pressRemote('play-pause');
+```
+
+Sebagian besar remote Android TV memiliki satu tombol Play yang berganti:
+itu adalah `play-pause`. `play` adalah tombol Play khusus.
+
+[`RemoteKey`](#device-fixture) mencantumkan tombolnya. Di Apple TV, `back` dan
+`menu` adalah tombol Siri Remote yang sama.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `key` bukan nama `RemoteKey`. |
+| `UNSUPPORTED_CAPABILITY` | Perangkat bukan Android TV atau Apple TV, atau tombolnya tidak diterima Apple TV: Apple TV menerima `up`, `down`, `left`, `right`, `select`, `back`, `menu`, dan `home`. Android TV menerima setiap tombol. |
+
+#### `pressButton`
+
+```ts
+pressButton(button: HardwareButton): Promise<void>;
+```
+
+```ts
+await device.pressButton('volume-up');
+await expect(screen.getByRole('slider', { name: 'Media' })).toBeVisible();
+```
+
+Fungsi ini selesai begitu tekanan dikirim, tanpa tingkat volume atau state
+layar, jadi lakukan assertion pada apa yang ditampilkan layar berikutnya.
+Emulator atau ponsel Android menerima ketiga tombol, dan iPhone atau iPad
+fisik menerima tombol volume.
+
+Di Android, tekanan volume membuka panel volume sistem di atas aplikasi,
+sehingga pembacaan berikutnya menampilkan slider-nya sampai panel
+menyembunyikan dirinya beberapa detik kemudian. `power` mematikan layar, dan
+layar tidak dapat dibaca sampai menyala lagi: pembacaan atau tindakan melewati
+batas waktu. Dua tekanan `power` yang cepat dapat memicu pintasan tekan-ganda
+ponsel, yang membuka kamera pada emulator standar, alih-alih membangunkan
+aplikasi. Untuk mengunci layar dan menunggu sampai perangkat melaporkannya
+terkunci, gunakan [`lock`](#lock), lalu [`unlock`](#unlock).
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `button` bukan salah satu dari ketiga nama. Tidak ada yang dikirim ke perangkat. |
+| `UNSUPPORTED_CAPABILITY` | Perangkat tidak dapat menekan tombol itu: simulator iOS, Android TV, `power` pada iPhone atau iPad, atau perangkat cloud yang backend WebDriver-nya tidak menyediakan tombol itu. |
+
+#### `shake`
+
+```ts
+shake(): Promise<void>;
+```
+
+```ts
+await device.shake();
+await expect(screen.getByText('Report a problem')).toBeVisible();
+```
+
+Fungsi ini selesai begitu guncangan dikirim. Aplikasi membaca guncangan
+seperti pada perangkat sungguhan: build dev React Native membuka menu dev-nya,
+dan aplikasi dengan handler guncangan menjalankannya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Perangkat bukan yang dapat diguncang agent-device: perangkat fisik, target TV atau jam tangan, atau perangkat yang digerakkan provider lewat backend-nya sendiri, seperti sesi WebDriver atau simulator iOS milik provider sendiri. |
+| `ENGINE_FAILURE` | Konsol emulator Android menolak guncangan, seperti image tanpa akselerometer. |
+
+#### `lock`
+
+```ts
+lock(): Promise<void>;
+```
+
+```ts
+try {
+  await device.lock();
+} finally {
+  await device.unlock();
+}
+await expect(screen.getByText('Welcome back')).toBeVisible();
+```
+
+- Fungsi ini selesai begitu perangkat melaporkan layar terkunci. Layar yang
+  sudah terkunci tetap terkunci.
+- Kunci yang meminta PIN, pola, kata sandi, atau passcode juga terkunci,
+  tetapi `unlock()` menolaknya, sehingga perangkat tetap terkunci sampai
+  seseorang membukanya secara manual: gunakan Swipe di Android dan tanpa
+  passcode di iOS.
+
+Untuk mengunci layar selama beberapa waktu, seperti `lock(seconds)` milik Appium, tunggu di antara `lock()` dan `unlock()`.
+
+Di simulator iPhone dengan layar yang selalu menyala, seperti iPhone 17 Pro, `unlock()` dapat meninggalkan layar mati sementara perangkat melaporkannya terbuka. Ketukan dan pembacaan layar tetap berfungsi, tetapi screenshot menampilkan frame terakhir sebelum layar mati, dan di iOS 26.5 setiap `fill` berikutnya pada simulator itu gagal membaca balik sepanjang sisa eksekusi. iPhone tanpa layar yang selalu menyala, seperti iPhone 16e, tidak terpengaruh.
+
+Engine tidak pernah membuka kunci perangkat untuk Anda. Tes yang gagal saat layar terkunci meninggalkannya terkunci untuk tes berikutnya di perangkat itu, jadi buka kunci di blok `finally` atau di `afterEach`. Kedua metode berjalan pada sesi aplikasi: setelah [`closeApp`](#closeapp), keduanya gagal dengan `APP_NOT_OPEN` sampai `openApp` membuka aplikasi, jadi buka kunci sebelum Anda menutup aplikasi.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Perangkat bukan yang dapat dikunci agent-device: iPhone atau iPad fisik, Android TV atau Apple TV, atau perangkat yang digerakkan provider lewat backend-nya sendiri tanpa perintah kunci. |
+| `UNSUPPORTED_CAPABILITY` | Kunci layar perangkat Android diatur ke None, pada Android 16 atau yang lebih baru. Pesan menyatakannya; atur kunci layar lain, seperti Swipe, di Settings > Security. |
+| `ACTION_FAILED` | `actionTimeout` habis sebelum perangkat melaporkan layar terkunci. Pada perangkat Android dengan PIN, pola, atau kata sandi dan "Power button instantly locks" mati, keyguard menunggu "Lock after screen timeout", sampai satu menit; naikkan `actionTimeout` atau nyalakan pengaturan itu. |
+| `ENGINE_FAILURE` | Perangkat tidak melaporkan layar terkunci: di Android dalam 5 detik, ditambah penundaan "Lock after screen timeout" sampai satu menit. Pada Android 11 sampai 15 dengan kunci layar None, inilah kegagalannya, dengan pesan `still reports the keyguard hidden`, dan layar dibiarkan mati. |
+| `ENGINE_FAILURE` | Android 10 atau yang lebih lama, pada layar yang tidak terkunci: agent-device tidak dapat membaca jenis kunci (`Unable to read the screen lock type`), dan tidak ada tombol yang dikirim. |
+
+#### `unlock`
+
+```ts
+unlock(): Promise<void>;
+```
+
+```ts
+await device.unlock();
+```
+
+- Fungsi ini selesai begitu perangkat melaporkan layar terbuka. Tidak ada yang
+  membawa aplikasi ke depan: periksa layar yang Anda harapkan berikutnya.
+- Layar yang mati menyala meskipun layar tidak terkunci. Layar yang tidak
+  terkunci dan menyala tetap seperti adanya. [`lock`](#lock) memuat
+  pengecualian untuk simulator iPhone dengan layar yang selalu menyala.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Kunci meminta PIN, pola, kata sandi, atau passcode. Pesan menyebutnya; buka kunci perangkat secara manual, atau hapus kredensialnya. |
+| `UNSUPPORTED_CAPABILITY` | Perangkat bukan yang dapat dikunci agent-device: iPhone atau iPad fisik, Android TV atau Apple TV, atau perangkat yang digerakkan provider lewat backend-nya sendiri tanpa perintah kunci. Perangkat Android yang kunci layarnya diatur ke None tidak ditolak: `unlock()` membangunkannya. |
+| `ENGINE_FAILURE` | Perangkat masih melaporkan layar terkunci setelah pembukaan kunci. |
+| `ENGINE_FAILURE` | Android 10 atau yang lebih lama, pada layar terkunci: agent-device tidak dapat membaca jenis kunci (`Unable to read the screen lock type`), dan tidak ada tombol yang dikirim. |
+
+#### `alert`
+
+```ts
+alert(action: 'accept' | 'dismiss'): Promise<void>;
+```
+
+```ts
+await device.alert('accept');
+```
+
+#### `dismissKeyboard`
+
+```ts
+dismissKeyboard(): Promise<void>;
+```
+
+```ts
+await device.dismissKeyboard();
+```
+
+- Android menyembunyikan keyboard secara langsung. iOS tidak punya panggilan
+  seperti itu, jadi di sana dilakukan dengan cara pengguna mengusirnya: seretan
+  pendek yang diubah scroll view menjadi penutupan, horizontal lebih dulu dan
+  vertikal kedua.
+- Setiap seretan dimulai dari titik yang tidak ditutupi kontrol mana pun di
+  pohon aksesibilitas. Kontrol yang tidak dicantumkan pohon, seperti teks
+  yang dapat ditekan, tetap dapat terkena.
+- Ketika gagal, pesan menyebut alternatifnya: kontrol Done atau tutup milik
+  aplikasi sendiri, atau menekan Enter pada field.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Setiap titik di atas keyboard (di dalam scroll view, bila layar punya) berada pada kontrol, agent-device melaporkan keyboard naik tanpa frame dan tanpa elemen keyboard di layar, atau keyboard bertahan melewati kedua seretan. |
+
+#### `isKeyboardShown`
+
+```ts
+isKeyboardShown(): Promise<boolean>;
+```
+
+```ts
+await screen.getByTestId('email-input').fill('jane@example.com');
+await device.dismissKeyboard();
+await expect.poll(() => device.isKeyboardShown()).toBe(false);
+```
+
+- Fungsi ini membaca layar sebagaimana adanya sekarang, jadi tepat setelah
+  tindakan yang membuka atau menutup keyboard, lakukan polling dengan
+  `expect.poll`.
+- Polling membaca lagi setelah error apa pun. `ENGINE_FAILURE` hilang begitu
+  keyboard tenang; `UNSUPPORTED_CAPABILITY` yang bertahan, seperti pada
+  provider yang sama sekali tidak dapat membaca keyboard, membuat polling
+  menunggu seluruh batas waktunya sebelum gagal.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ENGINE_FAILURE` | Pengambilan belum dapat menjawab, seperti saat keyboard bergeser masuk atau keluar atau pohon belum lengkap. Baca lagi; `expect.poll` melakukannya. |
+| `UNSUPPORTED_CAPABILITY` | Pohon tidak menampilkan keyboard atau tombol yang digambar di layar (strip saran saja bukan keyboard), dan agent-device tidak membuktikan keyboard tidak ada: misalnya pengambilan Android tanpa jendela input method, provider WebDriver tanpa probe keyboard, atau tanpa pembacaan keyboard sama sekali. Pesan menyebut alasannya. |
+
+#### `clipboard`
+
+```ts
+clipboard(): Promise<string>;
+```
+
+```ts
+const copied = await device.clipboard();
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Build Android tidak punya perintah shell untuk layanan clipboard. |
+
+#### `setClipboard`
+
+```ts
+setClipboard(text: string): Promise<void>;
+```
+
+```ts
+await device.setClipboard('SAVE20');
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Build Android tidak punya perintah shell untuk layanan clipboard. |
+
+### Tool agent
+
+`mobileTools(...engines)` dari `@e2e-dev/mobile/tools` menambahkan tool
+perangkat ke `tools` milik agent.
+
+```ts
+tools: mobileTools(iphone, pixel),
+```
+
+- Fungsi ini menerima setidaknya satu engine. Berikan semua engine perangkat
+  dalam satu panggilan; tool memakai engine milik percobaan saat ini.
+
+| Tool | Replay | Tujuan |
+| --- | --- | --- |
+| `open_app` | gap | Membawa aplikasi ke latar depan berdasarkan id, opsional diluncurkan ulang. Tanpa id, kembali ke aplikasi target. Tautan ditolak, seperti pada `device.openApp`. |
+| `swipe` | gap | Swipe bebas di antara dua titik dalam piksel logis. |
+| `alert` | gap | Menerima atau menolak alert sistem; utamakan tombol yang tercantum, yang ketukannya diputar ulang. |
+
+`tvTools(...engines)` menambahkan remote TV untuk engine yang menggerakkan
+Android TV atau Apple TV. Ini adalah paket tersendiri, sehingga konfigurasi
+tanpa TV tidak menawarkan remote.
+
+```ts
+tools: { ...mobileTools(tv), ...tvTools(tv) },
+```
+
+Tool ditawarkan berdasarkan platform. Ketika target ponsel berbagi platform
+dengan TV, taruh `tvTools` pada [agent bernama](/reference/config#agents) dan
+pilih pada tes TV.
+
+| Tool | Replay | Tujuan |
+| --- | --- | --- |
+| `tv_remote` | gap | Menekan [tombol remote](#pressremote) berdasarkan `key`, sampai 20 `times` dalam satu panggilan. |
+
+`foldTools(...engines)` menambahkan engsel untuk engine yang menggerakkan
+perangkat lipat: simulator iPhone Duo atau emulator Android yang dapat
+dilipat. Dengan itu di `tools` milik agent, `agent.act`, `e2e explore`, dan
+`call` milik server MCP dapat melipat perangkat.
+
+```ts
+tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
+```
+
+- Tool ditawarkan berdasarkan platform, seperti `tvTools`. Ketika perangkat
+  tanpa engsel berbagi platform dengan perangkat lipat, taruh `foldTools`
+  pada [agent bernama](/reference/config#agents) dan pilih pada tes perangkat
+  lipat.
+- Engine tidak pernah mereset pose, jadi pose yang ditinggalkan agent terbawa
+  ke tes berikutnya. Lipat kembali di `afterEach`, seperti untuk
+  [`device.fold`](#fold).
+
+| Tool | Replay | Tujuan |
+| --- | --- | --- |
+| `fold` | gap | Menaruh perangkat pada [`pose`](#fold) engsel: `closed`, `half-open`, atau `open`. Perangkat tanpa engsel gagal dengan `UNSUPPORTED_CAPABILITY`. |
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_STATE` | Engine yang bukan dikembalikan `mobile()`. Di konfigurasi ini menggagalkan pemuatan sebagai `CONFIG_LOAD_FAILED`, yang pesannya memuat pesan ini. |
+
+Tool yang gagal selama langkah agent bawaan mengembalikan
+`Tool "<name>" failed: <message>` ke model sebagai hasil panggilan; langkah
+berlanjut. `open_app` gagal dengan `INVALID_STATE` bila tidak menyebut
+aplikasi, target tidak punya `app.bundleId`, dan belum ada yang memasang build
+`app.appPath`-nya (tanpa `device.installApp()`, tanpa pemasangan provider
+perangkat); dengan `INVALID_ARGUMENT` bila menyebut aplikasi yang tidak
+terpasang atau tautan; dan dengan `POLICY_DENIED` untuk tautan dengan skema
+terlarang. Tool apa pun gagal dengan `INVALID_STATE` bila tidak ada percobaan
+perangkat yang berjalan, atau bila beberapa percobaan perangkat berjalan dalam
+satu worker.
+
+Verb grammar tidak memerlukan paket tool. Tindakan yang dideklarasikan engine
+memberi agent:
+
+- `tap`, `double_tap`, `long_press`, `hover`, `type`, `press`, `check`,
+  `scroll`, `drag`, `scroll_to` berdasarkan `text` (menelusuri daftar sampai
+  baris yang membacanya tergambar), `back`, dan `dismiss_keyboard`.
+- Tool piksel `screenshot`, `tap_at`, `hover_at` (hanya pada kontrol yang
+  tercantum), `drag_at` (hanya di antara dua kontrol tercantum yang berbeda),
+  `type_at`, dan `press_at`. Tindakan titik dapat mengetuk kontrol yang tidak
+  ada di pohon aksesibilitas.
+- `type_secret`, yang hanya mengisi secret yang dideklarasikan langkah.
+
+Tidak ada `right_click`, `select`, `scroll_to` berdasarkan id node, `upload`,
+atau `navigate` pada perangkat, dan `select_at` tidak ditawarkan.
+
+<Note>
+Piksel yang penyamarannya tidak dapat dibuktikan engine ditahan sebagai `MASKING_UNPROVEN`. Kegagalan pengambilan aksesibilitas tetap menghentikan observasi.
+</Note>
+
+#### `unstable_deviceSession`
+
+`unstable_deviceSession(...engines)` dari `@e2e-dev/mobile/tools` memberi tool
+kustom `DeviceSession` milik percobaan yang berjalan, objek yang sama yang
+dibaca tes dari [`device.unstable_raw`](#unstable_raw), untuk kapabilitas yang
+belum dibungkus e2e. `client`-nya bertipe `DeviceSessionClient`. Contoh
+berikut mengasumsikan driver saat ini mendukung `settings.update`.
+
+```ts
+import { tool } from 'ai';
+import { z } from 'zod';
+import { defineTool } from 'e2e/agent';
+import { unstable_deviceSession } from '@e2e-dev/mobile/tools';
+
+const mobileData = defineTool(
+  tool({
+    description: 'Turn cellular mobile data on or off. Wi-Fi is not affected.',
+    inputSchema: z.object({ on: z.boolean() }),
+    execute: async ({ on }) => {
+      const { client, selection } = unstable_deviceSession(iphone, pixel);
+      await client.settings.update({ ...selection, setting: 'mobile-data', state: on ? 'on' : 'off' });
+      return on ? 'mobile data is on' : 'mobile data is off';
+    },
+  }),
+  { mutates: true, platforms: ['android'] },
+);
+
+tools: { ...mobileTools(iphone, pixel), mobileData },
+```
+
+- Berikan setiap engine perangkat yang dideklarasikan konfigurasi, seperti
+  pada `mobileTools`. Di luar percobaan, fungsi ini melempar `INVALID_STATE`.
+- Spread `selection` ke dalam panggilan agar sampai ke perangkat worker
+  bahkan sebelum sesi memiliki aplikasi terbuka, seperti panggilan milik
+  engine sendiri.
+- Panggilan client bukan langkah: laporan menampilkan panggilan tool, bukan
+  apa yang dilakukan client, dan replay cache menjalankan tool `mutates: true`
+  secara langsung.
+- Panggilan client melewati penjaga e2e, seperti `unstable_raw`. Snapshot atau
+  screenshot yang dikembalikan tool tidak disamarkan atau ditutupi, bahkan
+  setelah pengisian secret, tidak ada yang menunggu layar tenang setelah
+  panggilan, dan tool yang panggilannya mengubah perangkat harus
+  mendeklarasikan `mutates: true`.
+- Seperti `unstable_raw`, ini dapat berubah di rilis mana pun.
+
+## Role
+
+`getByRole` pada perangkat mencocokkan role yang dipetakan dari setiap tipe
+elemen. Tipe yang tidak tercantum mempertahankan namanya sendiri dalam huruf
+kecil dengan tanda hubung (`picker-wheel`), sehingga hanya cocok dengan role
+`getByRole` bila namanya adalah salah satunya (`group`, `table`). Node yang
+dilaporkan platform dapat diedit adalah `textbox`, kecuali sudah dipetakan ke
+`combobox`.
+
+| Role | iOS | Android |
+| --- | --- | --- |
+| `button` | `Button` | `Button`, `ImageButton`, `MaterialButton` |
+| `link` | `Link` | `role="link"` milik React Native, lihat di bawah |
+| `textbox` | `TextField`, `SearchField`, `TextView`, `SecureTextField` | `EditText`, `AutoCompleteTextView`, `TextInputEditText`, `SearchView` |
+| `combobox` | | `Spinner` |
+| `switch` | `Switch`, `Toggle` | `Switch`, `SwitchCompat`, `SwitchMaterial`, `ToggleButton` |
+| `checkbox` | `CheckBox` | `CheckBox`, `MaterialCheckBox` |
+| `radio` | `RadioButton` | `RadioButton` |
+| `radiogroup` | `RadioGroup` | `RadioGroup` |
+| `slider` | `Slider` | `SeekBar`, `Slider` |
+| `spinbutton` | `Stepper` | `NumberPicker` |
+| `progressbar` | `ProgressIndicator` | `ProgressBar` |
+| `status` | `ActivityIndicator` | |
+| `image` | `Image`, `ImageView` | `ImageView` |
+| `heading` | `Heading`, `Header` | View yang ditandai sebagai heading |
+| `list` | | `RecyclerView`, `ListView`, `AbsListView` (`FlatList` milik React Native), `GridView` |
+| `listitem` | `Cell`, `ListItem`, `TableCell`, `CollectionCell` | |
+| `row` | `TableRow` | |
+| `tablist` | `TabBar`, `TabGroup`, `SegmentedControl` | `TabLayout`, `TabWidget`, `BottomNavigationView` |
+| `tab` | `Tab`, `TabBarItem`, `TabBarButton`, dan `Button` di dalam `TabBar` atau `SegmentedControl`, melewati `Other` pembungkus apa pun di antaranya | `TabLayout$TabView`, `BottomNavigationItemView` |
+| `menu` | `Menu` | |
+| `menubar` | `MenuBar` | |
+| `menuitem` | `MenuItem`, `MenuBarItem`, `MenuButton` | |
+| `toolbar` | `Toolbar` | `Toolbar` |
+| `alert` | `Alert` | |
+| `dialog` | `Dialog`, `Sheet`, `ActionSheet` | |
+| `navigation` | `NavigationBar` | |
+| `group` | | `ScrollView`, `ViewGroup`, `View`, `ComposeView`, `ViewFactoryHolder`, `CardView`, dan `*Layout` lainnya |
+
+React Native menulis role yang tidak punya tipe di platform ke dalam nilai
+aksesibilitas di iOS (`checkbox, unchecked`) dan ke dalam deskripsi role di
+Android (`Tab List`). Node dengan salah satu deskripsi ini mengambil role itu
+sebagai pengganti milik tipenya: `alert`, `checkbox`, `combo box`, `menu`,
+`menu bar`, `menu item`, `progress bar`, `radio button`, `radio group`,
+`scroll bar`, `spin button`, `switch`, `tab`, `tab list`, `timer`, dan
+`tool bar`. Role `scrollbar` dan `timer` yang diberikan `scroll bar` dan
+`timer` bukan role `getByRole`. Di iOS hanya `Other` yang membawanya, dan
+kata state setelah role mengatur `checked` dan `expanded`; hanya apa yang
+mengikutinya yang menjadi nilai node.
+
+Di Android, `role="link"` milik React Native, yang diatur `Link` milik
+expo-router, adalah `link`, dan tautan `Text` cocok sekali. Sebelum React
+Native 0.84, Android menamai tautan `Text` dengan teksnya, bahkan ketika
+`accessibilityLabel` memberinya nama lain di iOS.
+
+React Native menulis deskripsi Android dalam bahasa perangkat, jadi pada
+perangkat yang katanya bukan salah satu di atas, seperti `Lien` dalam bahasa
+Prancis untuk `Link`, node mempertahankan role tipenya.
+
+`StaticText` dan `Text` di iOS serta `TextView` di Android adalah `text`, dan
+`WebView` Android adalah `document`. Keduanya bukan role `getByRole`: temukan
+teks dengan `getByText`.
+
+## Visibilitas
+
+Node perangkat tersembunyi bila platform melaporkannya di luar layar, atau
+bila keyboard layar menutupi titik tengahnya. Jadi `toBeVisible()`,
+`scrollUntilVisible`, dan `getByRole` memperlakukan field di bawah keyboard
+seperti field yang tergulir keluar dari pandangan. Tombol keyboard sendiri,
+bilah saran, dan dock tetap terlihat, begitu pula field yang fokus.
+
+- Kontainer yang titik tengahnya di bawah keyboard tetap terlihat selagi salah
+  satu anaknya tampil di atasnya.
+- Node di bawah view lain, seperti footer yang diangkat keyboard, tidak
+  tersembunyi. Ketukan padanya gagal dengan `ACTION_FAILED` bila agent-device
+  menemukan penutupnya, dan pesan menyebut penutup itu. Ketukan di bawah
+  keyboard gagal dengan cara yang sama. Tutup penutupnya, atau scroll target
+  agar bebas darinya.
+
+## Pembersihan rekaman video
+
+Jika rekaman gagal berhenti, pembersihan mencoba menghentikannya lagi. Untuk
+rekaman milik provider perangkat, percobaan ulang datang di akhir percobaan,
+sebelum percobaan lain pada worker itu, dan selama pembuangan worker.
+Percobaan berikutnya dimulai hanya setelah provider mengonfirmasi
+penghentian; penantian penghentian yang gagal atau dibatalkan mencegah
+percobaan itu dimulai.
+
+Rekaman yang dipulihkan oleh percobaan ulang tidak ditambahkan ke laporan:
+filenya dapat tetap berada di direktori video percobaan asli, dan URL yang
+dikembalikan dibuang. Video wajib yang penghentian pertamanya gagal tetap
+menjadi kegagalan pembersihan.
+
+Handle rekaman tidak bertahan setelah worker keluar. Provider harus
+membersihkan rekaman eksternal yang tersisa saat melepas sewa: menutup sesi
+agent-device tidak dapat menjamin rekaman cloud berhenti, dan callback
+penghentian yang gagal tidak mengonfirmasi bahwa rekaman berhenti.
+
+## Cache replay pada perangkat
+
+Cache replay berjangkar pada [`location`](#capabilities) yang dilaporkan
+perangkat, `<bundle id> / <screen title>`. Langkah yang direkam di
+`com.apple.Preferences / General` diputar ulang hanya ketika Settings berada
+di General lagi.
+
+```ts
+await app.open();
+await screen.getByText('General').tap();
+await agent.act('Open About and read the iOS version');
+```
+
+- Panggilan tool proyek yang mengubah seperti `open_app` mengakhiri replay.
+- Deklarasikan `app.bundleId` dan panggil `app.open()` lebih dulu, agar
+  langkah dimulai pada layar yang sama.
+- Berpindah aplikasi lewat fixture `device` di antara langkah, bukan di
+  dalam satu langkah.
+- Langkah yang direkam setelah [`device.openLink`](#openlink) diputar ulang
+  ketika tautan mendarat pada layar yang sama lagi.
+
+## Tipe
+
+### Opsi engine
+
+Setiap anggota `MobileOptions` dideklarasikan di entri
+[Engine](#engine)-nya.
+
+```ts
+export type PermissionState = 'grant' | 'deny' | 'reset';
+
+export type LaunchPermissions = Readonly<Partial<Record<DevicePermission, PermissionState>>> | 'all';
+```
+
+### Fixture device
+
+Setiap anggota `Device` dideklarasikan di entri [Device](#device)-nya.
+
+```ts
+export interface OpenAppOptions {
+  readonly relaunch?: boolean;
+  readonly launchArguments?: LaunchArguments;
+  readonly permissions?: LaunchPermissions;
+}
+
+export type DevicePermission =
+  | 'camera'
+  | 'microphone'
+  | 'photos'
+  | 'contacts'
+  | 'notifications'
+  | 'calendar'
+  | 'location'
+  | 'reminders'
+  | 'motion'
+  | 'siri'
+  | 'media-library';
+
+export type RemoteKey =
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'select'
+  | 'back'
+  | 'menu'
+  | 'home'
+  | 'play'
+  | 'pause'
+  | 'play-pause'
+  | 'stop'
+  | 'rewind'
+  | 'fast-forward'
+  | 'next'
+  | 'previous';
+
+export type HardwareButton = 'volume-up' | 'volume-down' | 'power';
+
+export type DeviceOrientation = 'portrait' | 'portrait-upside-down' | 'landscape-left' | 'landscape-right';
+
+export type FoldPose = 'closed' | 'half-open' | 'open';
+
+export interface InstallAppOptions {
+  readonly app?: string;
+  readonly reinstall?: boolean;
+}
+
+export interface InstalledApp {
+  readonly app: string;
+  readonly bundleId?: string;
+}
+
+export interface ForegroundApp {
+  readonly name: string;
+  readonly bundleId?: string;
+}
+
+export type BiometricSensor = 'faceid' | 'touchid' | 'fingerprint';
+
+export interface DeviceSession {
+  readonly platform: MobilePlatform;
+  readonly session: string;
+  readonly deviceId: string;
+  readonly deviceName: string;
+  readonly selection: DeviceSelection;
+  readonly client: DeviceSessionClient;
+}
+
+export interface DeviceSelection {
+  readonly platform: MobilePlatform;
+  readonly device?: string;
+  readonly udid?: string;
+  readonly serial?: string;
+}
+```
+
+| Field | Deskripsi |
+| --- | --- |
+| `DeviceSession.session` | `e2e-<target>-<worker slot>`, `e2e-<target>-<hostId>-<worker slot>` untuk host `launch()`, atau `<session>-<worker slot>` dengan opsi [`session`](#session). |
+| `DeviceSession.deviceId` | UDID simulator atau serial Android. |
+| `DeviceSession.selection` | Spread ke dalam panggilan yang dapat berjalan sebelum `app.open()`. |
+| `DeviceSelection` | Platform, lalu salah satu dari `device` (nama), `udid` (UDID simulator), atau `serial` (serial Android). |
+
+### Tipe yang diekspor
+
+`MobileEngine`, `MobileOptions`, `MobilePlatform`, `DevicePermission`,
+`LaunchPermissions`, `PermissionState`, `DeviceClientConfig`,
+`DeviceConnection`, `DeviceDaemon`, `DeviceProvider`, `DeviceLease`,
+`DeviceReleaseContext`, `DeviceRequest`, `Device`, `DeviceSession`,
+`DeviceSessionClient`, `DeviceSelection`, `DeviceOrientation`,
+`BiometricSensor`, `ForegroundApp`, `FoldPose`, `InstallAppOptions`,
+`InstalledApp`, dan `OpenAppOptions` diekspor dari `@e2e-dev/mobile`. Ekspor
+runtime-nya adalah `mobile`, dan `test`, `describe`, `beforeEach`,
+`afterEach`, `beforeAll`, dan `afterAll`, bertipe dengan fixture `device`.
+Perangkat mempertahankan state-nya di antara tes, sehingga `device`, `app`,
+dan `screen` adalah [fixture worker](/reference/test#worker-fixtures), dan
+`beforeAll` serta `afterAll` mendapatkannya. `mobileTools`, `tvTools`, dan
+`foldTools` berasal dari `@e2e-dev/mobile/tools`.
+
+## Terkait
+
+Panduan [Mobile](/mobile) membahas penyiapan, perangkat cloud, dan pemecahan
+masalah. Metode siklus hidup yang portabel ada di [`app`](/reference/app).

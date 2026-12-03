@@ -1,0 +1,894 @@
+---
+title: Electron
+description: "Referensi API untuk @e2e-dev/electron, engine eksperimental untuk aplikasi Electron, dengan opsinya, argumen peluncuran dan environment, serta fixture electron dan jendelanya."
+keywords: [desktop app, Chromium]
+---
+
+`@e2e-dev/electron` adalah engine untuk aplikasi Electron. Engine ini
+menjalankan aplikasi, membaca pohon aksesibilitas setiap jendela, dan
+menggerakkannya dengan input tepercaya. Engine ini menyumbangkan fixture
+`electron`. `agent`, `app`, `screen`, dan `expect` bekerja seperti di mana
+pun; halaman ini membahas apa yang khusus untuk target Electron.
+
+<Warning>
+  **Dukungan Electron masih eksperimental.** Opsi `electron()`, fixture
+  `electron`, dan perilaku engine dapat berubah di rilis mana pun, termasuk
+  patch, sampai engine ini stabil. Pin `@e2e-dev/electron` ke versi persis di
+  `package.json`, tanpa `^`, dan baca
+  [catatan rilis](https://github.com/e2e-inc/e2e/releases) sebelum Anda
+  memperbarui.
+</Warning>
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { electron } from '@e2e-dev/electron';
+
+export default {
+  targets: [{ name: 'electron', engine: electron(), app: { appPath: '.' } }],
+} satisfies E2EConfig;
+```
+
+Impor `test` dari paket agar `electron` bertipe:
+
+```ts title="tests/settings.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/electron';
+
+test('opens settings in its own window', async ({ app, electron, screen }) => {
+  await app.open();
+  const settings = await electron.waitForWindow(() =>
+    screen.getByRole('button', 'Open settings').tap(),
+  );
+  await expect(screen.getByRole('heading', 'Settings')).toBeVisible();
+  await settings.close();
+});
+```
+
+## Referensi
+
+### Opsi
+
+`electron(options)` mengatur cara engine menjalankan Electron dan membaca
+jendelanya. Aplikasinya sendiri adalah `app` milik target; lihat
+[Aplikasi yang diuji](#the-app-under-test).
+
+```ts
+electron({ executablePath: 'dist/mac/MyApp.app/Contents/MacOS/MyApp', env: { APP_ENV: 'test' } });
+```
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| [`executablePath`](#executablepath) | `string` | `electron` milik proyek |
+| [`env`](#env) | `Record<string, string>` | `{}` |
+| [`cwd`](#cwd) | `string` | root proyek |
+| [`testIdAttribute`](#testidattribute) | `string` | `'data-testid'` |
+| [`settle`](#settle) | `number \| false` | `100` |
+
+Setiap nilai opsional juga menerima `undefined`, sehingga nilai `process.env`
+yang belum diatur tidak memerlukan conditional spread. Parse nilai yang sudah
+diatur untuk `settle` lebih dulu: string di sana adalah `INVALID_CONFIG`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Opsi bukan objek, atau menyebut opsi yang tidak diterima `electron()`. |
+| `INVALID_CONFIG` | `executablePath` bukan string yang tidak kosong. |
+| `INVALID_CONFIG` | `env` bukan objek berisi nama variabel ke nilai string, atau mengatur `ELECTRON_RUN_AS_NODE` atau `NODE_OPTIONS`, dalam huruf besar-kecil apa pun. |
+| `INVALID_CONFIG` | `cwd` bukan string yang tidak kosong, atau, ketika worker dimulai, menyebut jalur yang bukan direktori. |
+| `INVALID_CONFIG` | `testIdAttribute` bukan nama atribut seperti `data-testid`. |
+| `INVALID_CONFIG` | `settle` bukan bilangan bulat non-negatif dalam milidetik atau `false`. |
+
+#### `executablePath`
+
+```ts
+readonly executablePath?: string | undefined;
+```
+
+```ts
+electron(); // default: the project's electron package
+electron({ executablePath: 'dist/win-unpacked/MyApp.exe' });
+```
+
+- Binari aplikasi yang dikemas, atau binari Electron milik Anda sendiri. Jalur
+  relatif diselesaikan dari root proyek.
+- Di macOS, sebut binari di dalam bundle, bukan direktori `.app`.
+- Di Windows, sebut `.exe` aplikasi, bukan foldernya atau pintasan. Aplikasi
+  yang dipasang oleh penginstal Squirrel (`electron-winstaller`, bawaan
+  Electron Forge) menyimpan launcher dengan nama yang sama di samping folder
+  `app-<version>`: sebut `.exe` di dalam folder versi.
+- Dengan nilai bawaan, engine mengunduh binari paket `electron` sebelum tes
+  pertama bila belum ada, seperti pada Electron 45 dan yang lebih baru sampai
+  pemakaian pertama. Eksekusi yang berbagi satu paket `electron` menunggu
+  unduhannya selesai, termasuk ketika `ELECTRON_OVERRIDE_DIST_PATH` menunjuk
+  direktori `dist` paket itu. Override yang menunjuk instalasi terpisah
+  dimulai seketika. Direktori override tanpa binari gagal dengan
+  `INVALID_CONFIG` alih-alih mengunduh, kecuali itu adalah `dist` paket dan
+  instalasi di sana belum selesai. Aplikasi yang dikemas berfungsi sejak
+  Electron 22.
+- [Uji aplikasi yang dikemas](/electron#test-a-packaged-app) memuat resepnya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Jalur tidak menyebut executable yang dapat dijalankan engine. Pesan menyebut apa yang salah padanya. |
+| `ELECTRON_INSTALL_FAILED` | Binari paket `electron` tidak ada dan unduhannya gagal, atau paket tidak punya `install.js` untuk mengunduhnya. |
+
+#### `env`
+
+```ts
+readonly env?: Readonly<Record<string, string>> | undefined;
+```
+
+```ts
+electron({ env: { APP_ENV: 'test' } }); // default: {}
+```
+
+[Environment](#environment) mencantumkan apa lagi yang dimiliki aplikasi saat
+dimulai selain ini.
+
+#### `cwd`
+
+```ts
+readonly cwd?: string | undefined;
+```
+
+```ts
+electron({ cwd: 'apps/desktop' }); // default: the project root
+```
+
+Direktori tempat proses aplikasi dimulai: absolut, atau relatif terhadap root
+proyek.
+
+#### `testIdAttribute`
+
+```ts
+readonly testIdAttribute?: string | undefined;
+```
+
+```ts
+electron({ testIdAttribute: 'data-qa' }); // default: 'data-testid'
+```
+
+Atribut yang dibaca `getByTestId`.
+
+#### `settle`
+
+```ts
+readonly settle?: number | false | undefined;
+```
+
+```ts
+electron({ settle: 250 }); // default: 100
+```
+
+Berapa lama engine menunggu, dalam milidetik, setelah tindakan yang diambil
+agent sebelum agent mengamati lagi. `false` melewati penantian. Langkah tes
+sendiri tidak pernah menunggu: `expect` melakukan polling hasilnya.
+
+#### Aplikasi yang diuji
+
+Aplikasi adalah `app` milik target, yang didokumentasikan di
+[aplikasi yang diuji](/reference/config#the-app-under-test).
+
+```ts title="e2e.config.ts"
+export default {
+  targets: [
+    {
+      name: 'electron',
+      engine: electron(),
+      app: { appPath: '.', launchArguments: ['--no-update-check'] },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+- [`app.appPath`](/reference/config#apppath) adalah direktori aplikasi atau
+  skrip utamanya, relatif terhadap root proyek. Hilangkan bila
+  `executablePath` menyebut aplikasi yang dikemas, yang tahu sendiri
+  lokasinya.
+- [`app.launchArguments`](/reference/config#launcharguments) berisi switch
+  yang didapat setiap peluncuran: milik aplikasi Anda, dan milik Electron atau
+  Chromium, seperti `--lang=en-US`.
+- `app.open()` meluncurkan aplikasi dan menunggu jendela dimuat. Jendela mana
+  pun dihitung, jadi splash screen mungkin tertutup lebih dulu. `screen` lalu
+  membaca jendela yang dimuat.
+- Setiap tes dimulai pada direktori data pengguna kosong miliknya sendiri dan
+  berakhir dengan aplikasi ditutup. `app.restart()` meluncurkan ulang dengan
+  data yang sama, dan `app.clearState()` meluncurkan ulang dengan data kosong.
+- `app.back()` pergi ke entri riwayat sebelumnya pada jendela aktif dan
+  kembali begitu jendela menampilkannya. Navigasi yang dimulai aplikasi atau
+  salah satu frame-nya selama itu dapat mengakhiri penantian lebih awal.
+  Fungsi ini gagal dengan `NOT_ACTIONABLE` bila tidak ada entri, dan dengan
+  `ACTION_MAY_HAVE_COMMITTED` bila batas waktu langkah habis setelah jendela
+  dikirim mundur, misalnya selagi halaman sebelumnya masih dimuat.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Saat konfigurasi dimuat: `app.url`, `app.bundleId`, atau `app.permissions`; tidak ada `app.appPath` maupun `executablePath`; atau entri `app.launchArguments` yang dimiliki engine (lihat [Argumen peluncuran](#launch-arguments)). |
+| `INVALID_CONFIG` | Saat worker dimulai: `app.appPath` tidak menyebut aplikasi yang dapat dijalankan binari. Pesan menyebut apa yang salah pada jalurnya. |
+| `APP_NOT_OPEN` | Aplikasi keluar sebelum membuka jendela, atau tepat setelah membuka yang pertama. Pesan mengutip baris terakhir yang ditulis aplikasi ke stderr; baris di atas 500 karakter hanya menampilkan panjangnya. |
+| `APP_NOT_OPEN` | Tidak ada jendela yang memuat halaman dalam waktu peluncuran: aplikasi tidak membuka satu pun, jendelanya tidak memuat apa pun, atau Electron tidak pernah siap. Pesan menyebut yang mana, dan di macOS menyarankan `--use-mock-keychain` untuk aplikasi yang menunggu prompt keychain. |
+| `ENGINE_FAILURE` | Sistem operasi menolak menjalankan binari. |
+
+#### Argumen peluncuran
+
+Engine menjalankan setiap aplikasi dengan switch miliknya sendiri, sebelum
+`app.launchArguments` milik target dan
+[`launch({ launchArguments })`](#launch) milik tes, dan di macOS satu lagi
+setelahnya. Aplikasi dengan parser argumen yang ketat harus mengizinkannya.
+
+| Switch | Alasan |
+| --- | --- |
+| `--inspect=0` | Inspector proses utama, pada port yang dipilihnya, untuk [`evaluate`](#evaluate). |
+| `--remote-debugging-pipe` | Otomatisasi jendela, pada pipe privat tanpa port. |
+| `--force-color-profile=srgb` | Piksel yang sama di setiap layar. Tidak dipakai bila argumen Anda mengatur `--force-color-profile`. |
+| `--disable-backgrounding-occluded-windows`, `--disable-renderer-backgrounding`, `--disable-background-timer-throttling` | Jendela yang tertutup atau tersembunyi tetap menggambar dan menjalankan timer-nya. |
+| `--disable-features=CalculateNativeWinOcclusion` | Sama. Tidak dipakai bila argumen Anda mengatur `--disable-features`. |
+| `--no-sandbox` | Hanya di Linux. |
+| `--user-data-dir=<directory>` | [Direktori data pengguna](#userdatadir) milik tes itu sendiri. |
+| `-ApplePersistenceIgnoreState YES` | Hanya di macOS, setelah argumen Anda: aplikasi yang dimatikan engine tidak ditanya, dalam alert modal, apakah akan membuka kembali jendelanya. macOS hanya membaca pengaturan ini sebagai dua argumen, sehingga `process.argv` aplikasi berakhir dengan keduanya, `-ApplePersistenceIgnoreState` lalu `YES`, yang bukan switch. Aplikasi yang membuka sisa argumennya sebagai file atau URL harus melewati keduanya. |
+
+`app.launchArguments` dan `launch({ launchArguments })` tidak boleh mengatur
+`--user-data-dir`, `--inspect`, `--inspect-brk`, `--remote-debugging-port`,
+atau `--remote-debugging-pipe`: engine yang memilikinya.
+
+#### Environment
+
+Aplikasi tidak mewarisi environment runner, sehingga kunci model dan token CI
+tidak ikut masuk. Aplikasi dijalankan dengan variabel ini dari environment
+eksekusi, lalu [`env`](#env) milik engine, lalu
+[`launch({ env })`](#launch) milik tes:
+
+| Jenis | Variabel |
+| --- | --- |
+| Shell dan lokal | `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LANGUAGE`, `LC_*`, `TZ`, `TMPDIR`, `TMP`, `TEMP`, `__CF_USER_TEXT_ENCODING` |
+| Tampilan | `DISPLAY`, `XAUTHORITY`, `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, `XDG_SESSION_TYPE`, `XDG_CURRENT_DESKTOP`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `DBUS_SESSION_BUS_ADDRESS` |
+| Windows | `SYSTEMROOT`, `SYSTEMDRIVE`, `WINDIR`, `COMSPEC`, `PATHEXT`, `USERPROFILE`, `USERNAME`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMDATA`, `PROGRAMFILES`, `PROGRAMFILES(X86)` |
+
+Tidak satu pun lapisan dapat mengatur `ELECTRON_RUN_AS_NODE` atau
+`NODE_OPTIONS`.
+
+#### Kapabilitas
+
+| Anggota kontrak | Pada Electron |
+| --- | --- |
+| `observe` | Pohon aksesibilitas jendela aktif. Tidak ada yang diamati di jendela yang menampilkan halaman `file:` di luar direktori aplikasi; lihat [Keamanan](#security). |
+| `perform` | `tap`, `doubleTap`, `multiTap`, `secondaryTap`, `longPress`, `fill`, `clear`, `press`, `check`, `uncheck`, `focus`, `blur`, `hover`, `scrollIntoView`, `selectOption`, `setInputFiles` dengan jalur atau file in-memory, `dragTo`, dan `swipe`, dengan `modifiers` pada tap. `scrollTo` adalah `UNSUPPORTED_CAPABILITY`. `press` menerima tombol bernama dan karakter keyboard AS; karakter lain adalah `UNSUPPORTED_CAPABILITY`. |
+| `performAt` | `tap`, `doubleTap`, `secondaryTap`, `longPress`, `hover`, `dragTo`, `swipe`, dan `swipeTo` pada sebuah titik di jendela. |
+| `keyboard` | `type` dan `press` ke apa pun yang fokus di jendela aktif. |
+| `locate` | Setiap query `screen`, dan selector CSS lewat [`electron.locator`](#locator). |
+| `readStyle`, `viewportIntersection` | Dideklarasikan: nilai CSS hasil komputasi sebuah node, dan [`toBeInViewport`](/reference/expect#tobeinviewport). |
+| `validateApp` | Lihat [Aplikasi yang diuji](#the-app-under-test). |
+| `session` | `back`, `restart`, `reset`, dan verb tab agent, yang berpindah dan menutup jendela. Tanpa `open`: `app.open()` dilayani dengan `restart`, peluncuran baru. Agent tidak dapat menutup satu-satunya jendela aplikasi. |
+| `artifacts` | Screenshot jendela, atau dengan `fullPage` seluruh halaman, dengan field kata sandi dicat hitam, dan video sebagai `video/video.webm`. Rekaman yang dimulai tes kemudian dalam percobaan yang sama adalah `video/video-part<n>.webm`. |
+| `state` | Tidak dideklarasikan. `test.setup` dan `session:` tidak tersedia. |
+
+### Fixture electron
+
+`electron` adalah apa yang diminta tes dari aplikasi itu sendiri, bukan dari
+kontrol di sebuah jendela.
+
+```ts
+test('opens on saved settings', async ({ electron, screen }) => {
+  await electron.launch({ launchArguments: ['--skip-onboarding'] });
+  await expect(screen.getByRole('heading', 'Projects')).toBeVisible();
+});
+```
+
+| Anggota | Mengembalikan |
+| --- | --- |
+| [`userDataDir`](#userdatadir) | `string` |
+| [`launch`](#launch) | `Promise<void>` |
+| [`evaluate`](#evaluate) | `Promise<R>` |
+| [`windows`](#windows) | `readonly ElectronWindow[]` |
+| [`activeWindow`](#activewindow) | `ElectronWindow` |
+| [`waitForWindow`](#waitforwindow) | `Promise<ElectronWindow>` |
+| [`window`](#window) | `Promise<ElectronWindow>` |
+| [`waitForDownload`](#waitfordownload) | `Promise<{ path, absolutePath, … }>` |
+| [`onDialog`](#ondialog) | `Promise<() => Promise<void>>` |
+| [`locator`](#locator) | `Locator` |
+| [`keyboard`](#keyboard) | `ElectronKeyboard` |
+| [`mouse`](#mouse) | `ElectronMouse` |
+| [`waitForURL`](#waitforurl) | `Promise<void>` |
+| [`expect(electron)`](#window-matchers) | `ElectronExpectation` |
+
+Setiap anggota async adalah langkah yang direkam bernama `electron.<method>`.
+[Konfigurasi](/reference/config) mengatur anggaran setiap anggota:
+
+- `launch`: [`timeout`](/reference/config#timeout) tes, atau opsi `timeout`-nya
+  sendiri.
+- `waitForWindow`, `window`, dan `waitForDownload`:
+  [`actionTimeout`](/reference/config#actiontimeout), atau opsi `timeout`
+  masing-masing.
+- `keyboard.type`: `actionTimeout` ditambah `delay` untuk setiap karakter.
+- `waitForURL`: [`assertionTimeout`](/reference/config#assertiontimeout), atau
+  opsi `timeout`-nya sendiri.
+- Setiap anggota async lain: `actionTimeout`.
+- `userDataDir`, `windows`, `activeWindow`, dan `locator` bukan langkah.
+- Setiap opsi `timeout` dalam milidetik.
+
+Tipe yang dipakai entri ada di bawah [Tipe](#types).
+
+| Melempar | Kapan |
+| --- | --- |
+| `APP_NOT_OPEN` | Aplikasi tidak berjalan, tidak punya jendela terbuka, atau keluar sendiri. Buka dengan `app.open()`. |
+| `APP_NOT_OPEN` | Langkah menyusul dialog yang tidak dijawab handler mana pun. Lihat [`onDialog`](#ondialog). |
+| `ACTION_FAILED` | Anggaran anggota habis. `waitForURL` melempar `ASSERTION_FAILED` sebagai gantinya. |
+
+#### `userDataDir`
+
+```ts
+readonly userDataDir: string;
+```
+
+```ts
+writeFileSync(path.join(electron.userDataDir, 'settings.json'), '{"theme":"dark"}');
+```
+
+- Direktori ini ada sebelum aplikasi diluncurkan dan kosong sampai aplikasi
+  menulis ke dalamnya, sehingga tes dapat menaruh data di dalamnya lebih dulu,
+  atau meneruskannya dengan [`launch({ env })`](#launch).
+- Setiap percobaan mendapat direktori baru di bawah direktori temp OS, bernama
+  `e2e-electron-<random>`. Direktori itu dihapus ketika percobaan berakhir.
+- `app.restart()` mempertahankannya. `app.clearState()` mengosongkannya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_STATE` | Dibaca di luar tes. |
+
+#### `launch`
+
+```ts
+launch(options?: ElectronLaunchOptions): Promise<void>;
+```
+
+```ts
+await electron.launch({
+  launchArguments: ['--skip-onboarding'],
+  env: { APP_DATA_PATH: electron.userDataDir },
+});
+```
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `launchArguments` | `readonly string[]` | `[]` |
+| `env` | `Record<string, string>` | `{}` |
+| `cwd` | `string` | `cwd` milik engine |
+| `timeout` | `number` | `timeout` milik tes |
+
+- `launchArguments` ditaruh setelah `app.launchArguments` milik target.
+- `env` menimpa [`env`](#env) milik engine. `cwd` menggantikan
+  [`cwd`](#cwd) milik engine, absolut atau relatif terhadap root proyek.
+- Aplikasi yang berjalan ditutup lebih dulu, dan aplikasi diluncurkan dari
+  awal, seperti `app.open()`.
+- Opsi bertahan sepanjang sisa tes: `app.open()`, `app.restart()`, dan
+  `app.clearState()` juga meluncurkan dengannya. `launch()` lain
+  menggantikannya; tidak menambah padanya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `POLICY_DENIED` | Secret di mana pun dalam opsi. |
+| `INVALID_ARGUMENT` | Opsi bukan objek, atau menyebut opsi selain keempat ini. |
+| `INVALID_ARGUMENT` | `launchArguments` bukan daftar string, atau mengatur switch yang dimiliki engine (lihat [Argumen peluncuran](#launch-arguments)). |
+| `INVALID_ARGUMENT` | `env` bukan objek berisi nama variabel ke nilai string, atau mengatur `ELECTRON_RUN_AS_NODE` atau `NODE_OPTIONS`. |
+| `INVALID_ARGUMENT` | `cwd` bukan string yang tidak kosong, atau menyebut jalur yang bukan direktori. |
+
+Peluncuran yang gagal melempar apa yang dilempar `app.open()`; lihat
+[Aplikasi yang diuji](#the-app-under-test).
+
+#### `evaluate`
+
+```ts
+evaluate<R>(fn: (electron: ElectronMainModule) => R | Promise<R>): Promise<R>;
+evaluate<R, A>(fn: (electron: ElectronMainModule, arg: A) => R | Promise<R>, arg: A): Promise<R>;
+```
+
+```ts
+const userData = await electron.evaluate(({ app }) => app.getPath('userData'));
+await electron.evaluate(({ dialog }, filePath) => {
+  dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
+}, '/tmp/report.csv');
+```
+
+- `fn` berjalan di proses utama aplikasi dan menerima modul `electron`-nya,
+  bertipe dengan paket `electron` milik proyek itu sendiri.
+- `fn` dikirim sebagai teks sumber: tidak dapat menangkap variabel tes, jadi
+  berikan sebagai `arg`.
+- `require` tidak ada di cakupan dalam `fn`. Gunakan argumen `electron` atau
+  `process.getBuiltinModule('node:fs')`.
+- `arg` harus berupa JSON biasa: string, angka terhingga, boolean, `null`, dan
+  array serta objek biasa dari semuanya. Properti `undefined`, angka tak
+  hingga, fungsi, `Date`, atau instance class ditolak alih-alih diubah di
+  tengah jalan, seperti pada `evaluate` engine web.
+- Promise di-await. Hasilnya kembali sebagai data biasa: fungsi atau symbol
+  dibuang, begitu pula referensi balik ke objek yang memuatnya dan apa pun
+  yang bersarang lebih dari 32 tingkat. `bigint` kembali sebagai string dan
+  `Date` sebagai string JSON-nya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `POLICY_DENIED` | `arg` adalah atau memuat secret. |
+| `INVALID_ARGUMENT` | `arg` bukan JSON, `fn` bukan fungsi, atau `fn` tidak dapat dikirim sebagai teks sumber. Berikan arrow function atau function expression. |
+| `EVALUATE_FAILED` | `fn` melempar error. Error membawa pesannya. |
+| `UNSUPPORTED_CAPABILITY` | Proses utama tidak membuka inspector, seperti aplikasi yang dikemas dengan fuse `EnableNodeCliInspectArguments` dimatikan. |
+| `APP_NOT_OPEN` | Aplikasi tidak berjalan, atau keluar selagi `fn` berjalan. |
+
+#### `windows`
+
+```ts
+windows(): readonly ElectronWindow[];
+```
+
+```ts
+const [main] = electron.windows();
+await main.activate();
+```
+
+- Jendela dicantumkan menurut urutan engine mendaftarkannya: masing-masing
+  setelah punya renderer, setelah mulai memuat halaman pertamanya, bukan
+  ketika halaman itu selesai dimuat. Ini tidak persis urutan mereka mulai
+  memuat: jendela yang terlambat mulai memuat dapat berada setelah jendela
+  yang dibuka sesudahnya, dan dua jendela yang mulai memuat hampir bersamaan
+  dapat muncul dalam urutan mana pun.
+- Jendela adalah `BrowserWindow`, `WebContentsView`, atau tamu `<webview>`.
+  Jendela DevTools yang dibuka aplikasi tidak dicantumkan.
+- Jendela yang sama adalah objek yang sama selama aplikasi berjalan.
+- [Jendela](#windows-and-the-active-window) mencantumkan apa yang dapat
+  dilakukan sebuah jendela.
+
+#### `activeWindow`
+
+```ts
+activeWindow(): ElectronWindow;
+```
+
+```ts
+const window = electron.activeWindow();
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_STATE` | Aplikasi tidak berjalan atau tidak punya jendela terbuka. |
+
+#### `waitForWindow`
+
+```ts
+waitForWindow(trigger: () => Promise<void>, options?: { readonly timeout?: number }): Promise<ElectronWindow>;
+```
+
+```ts
+const settings = await electron.waitForWindow(() =>
+  screen.getByRole('button', 'Open settings').tap(),
+);
+```
+
+- Fungsi ini mengambil jendela pertama yang belum terbuka sebelum trigger
+  berjalan.
+- Penantian mencakup waktu trigger itu sendiri. Trigger yang melempar error
+  gagal dengan error-nya sendiri.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `trigger` bukan fungsi. |
+| `ACTION_FAILED` | Tidak ada jendela yang terbuka tepat waktu. Pesannya `no window opened within <n>ms; the trigger resolved after <m>ms`, atau `electron.waitForWindow exceeded its timeout of <n>ms while its trigger ran`. |
+
+#### `window`
+
+```ts
+window(which: WindowMatcher, options?: { readonly timeout?: number }): Promise<ElectronWindow>;
+```
+
+```ts
+const main = await electron.window({ title: 'My App' });
+await main.activate();
+const docs = await electron.window({ url: /\/docs\// });
+```
+
+- `title` dan `url` masing-masing menerima string persis atau `RegExp`. Dengan
+  keduanya, jendela harus cocok dengan keduanya. Jendela terbuka pertama yang
+  cocok menang.
+- Jendela tidak menjadi aktif: panggil `activate()`.
+- `title` mencocokkan judul dokumen atau judul jendela OS.
+- Bila proses utama tidak membuka inspector, `title` hanya mencocokkan judul
+  dokumen.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `which` tidak punya `title` maupun `url`, atau salah satunya bukan string maupun `RegExp`. |
+| `ACTION_FAILED` | Tidak ada jendela yang cocok tepat waktu. Pesan mencantumkan judul jendela yang terbuka pada URL yang diterima `url`, atau URL jendela yang terbuka bila `which` tidak punya `title` atau tidak ada jendela pada URL seperti itu. |
+
+#### `waitForDownload`
+
+```ts
+waitForDownload(trigger: () => Promise<void>, options?: { readonly timeout?: number }): Promise<{ readonly path: string; readonly absolutePath: string; readonly suggestedFilename: string }>;
+```
+
+```ts
+const file = await electron.waitForDownload(() => screen.getByRole('link', 'Export').tap());
+expect(file.suggestedFilename).toBe('report.csv');
+```
+
+- Fungsi ini mendaftarkan file sebagai artifact `download`, disimpan sebagai
+  `downloads/<NNN>-<name>`, dan mengembalikan `path` relatif itu,
+  `absolutePath` salinan yang tersimpan, dan `suggestedFilename`.
+- Engine menyimpan unduhan di folder `Downloads` milik
+  [direktori data pengguna](#userdatadir) tes, bukan folder Downloads Anda
+  sendiri. Nama yang sudah dipakai di sana diberi nomor, seperti
+  `note (1).txt`: oleh file di sana saat peluncuran, yang ditulis atau
+  disimpan aplikasi sendiri di sana, atau unduhan lain. Electron yang lebih
+  lama dari 32 hanya mengenal file di sana saat peluncuran dan unduhan.
+  Jalur yang diatur aplikasi di handler `will-download`-nya tetap seperti
+  yang diatur aplikasi, tanpa nomor. Unduhan yang dimulai sebelum jendela
+  pertama aplikasi dimuat menuju tempat aplikasi akan menyimpannya, dan
+  `waitForDownload` tidak melihatnya.
+- Penantian mencakup waktu trigger itu sendiri. Trigger yang melempar error
+  gagal dengan error-nya sendiri.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `trigger` bukan fungsi. |
+| `ACTION_FAILED` | Tidak ada unduhan yang selesai tepat waktu. Pesannya `no download finished within <n>ms; the trigger resolved after <m>ms`, `electron.waitForDownload exceeded its timeout of <n>ms while its trigger ran`, atau `no download finished within <n>ms: the app's main process did not answer` ketika terlalu sibuk untuk menjawab. |
+| `ENGINE_FAILURE` | Unduhan berakhir tanpa selesai, seperti yang dibatalkan aplikasi. |
+| `UNSUPPORTED_CAPABILITY` | Proses utama tidak membuka inspector, seperti aplikasi yang dikemas dengan fuse `EnableNodeCliInspectArguments` dimatikan: engine membaca unduhan aplikasi di sana. |
+
+#### `onDialog`
+
+```ts
+onDialog(handler: DialogHandler): Promise<() => Promise<void>>;
+```
+
+```ts
+const off = await electron.onDialog('accept');
+await screen.getByRole('button', 'Delete').tap();
+await off();
+
+await electron.onDialog(async (dialog) => {
+  expect(dialog.message).toBe('Discard changes?');
+  await dialog.dismiss();
+});
+```
+
+- Fungsi ini menjawab dialog `alert` dan `confirm` yang dibuka aplikasi sejak
+  saat itu. Handler terbaru menang.
+- Fungsi ini diselesaikan dengan fungsi yang menghapus handler.
+- `confirm()` yang ditolak mengembalikan `false` di halaman.
+- Handler fungsi yang selesai tanpa memanggil `accept` atau `dismiss` membuat
+  dialognya ditutup, seperti dialog yang tidak ditangani.
+- Handler yang melempar error menggagalkan langkah berikutnya dengan
+  error-nya, atau percobaan pada akhirnya bila tidak ada langkah yang
+  menyusul. Handler yang melempar sebelum menjawab membuat dialognya ditutup.
+- Handler bertahan sampai tes berakhir.
+- Electron tidak mengimplementasikan `window.prompt()`, jadi tidak ada dialog
+  `prompt` yang dapat dijawab.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `handler` bukan `'accept'`, `'dismiss'`, atau fungsi. |
+
+Error lain muncul pada langkah berikutnya, bukan pada `onDialog`:
+
+| Melempar | Kapan |
+| --- | --- |
+| `APP_NOT_OPEN` | Tidak ada handler yang mengambil dialog, atau handler fungsi tidak menjawab ke arah mana pun. |
+| `ASSERTION_FAILED` | `expect` milik handler gagal. |
+| `ENGINE_FAILURE` | Handler melempar error yang tidak terklasifikasi. |
+
+#### `locator`
+
+```ts
+locator(selector: string): Locator;
+```
+
+```ts
+await electron.locator('.toolbar [data-action="export"]').tap();
+```
+
+- Selector mencocokkan di jendela yang dibaca `screen`: di dokumennya dan di
+  setiap shadow root terbuka, satu root pada satu waktu. Selector tidak pernah
+  masuk ke frame.
+- Gunakan untuk elemen yang tidak dinamai role, label, teks, atau test id.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `selector` bukan string, atau kosong. |
+| `INVALID_LOCATOR` | Selector bukan CSS yang valid. Dilempar ketika locator dipakai. |
+
+#### `keyboard`
+
+```ts
+readonly keyboard: ElectronKeyboard;
+```
+
+```ts
+await electron.keyboard.press('Escape');
+await electron.keyboard.press('ControlOrMeta+P');
+await electron.keyboard.type('hello', { delay: 20 });
+```
+
+| Metode | Mengembalikan |
+| --- | --- |
+| `press(key)` | `Promise<void>` |
+| `down(key)` | `Promise<void>` |
+| `up(key)` | `Promise<void>` |
+| `type(text, { delay }?)` | `Promise<void>` |
+| `insertText(text)` | `Promise<void>` |
+
+- Input menuju apa pun yang memegang fokus di jendela aktif. Utamakan
+  `locator.press()` dan `locator.fill()` bila ada elemen yang dapat disebut.
+- `press` menerima satu tombol beserta modifier-nya. `down` menahan satu
+  tombol sampai `up` melepasnya; masing-masing menerima satu tombol tanpa
+  modifier, dan modifier yang ditahan berlaku untuk tombol dan event mouse
+  sesudahnya.
+- `type` mengetik teks biasa tombol demi tombol, berjarak `delay` milidetik
+  (bawaan `0`). `insertText` mengirim event input dan bukan event tombol,
+  seperti commit sebuah input method.
+- Pintasan yang ditangani halaman berfungsi. Akselerator menu tidak, dan
+  `before-input-event` tidak pernah menerima tombolnya. Picu item menu dengan
+  [`evaluate`](#evaluate).
+- [`ElectronKeyboard`](#types) memuat deklarasinya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `POLICY_DENIED` | Secret. Isi secret dengan `locator.fill()`. |
+| `INVALID_ARGUMENT` | Tombol atau teks bukan string, atau `delay` bukan angka non-negatif. |
+| `UNSUPPORTED_CAPABILITY` | Keyboard tidak punya tombol itu: hanya tombol bernama dan karakter keyboard AS yang punya. |
+
+#### `mouse`
+
+```ts
+readonly mouse: ElectronMouse;
+```
+
+```ts
+await electron.mouse.move(120, 240);
+await electron.mouse.down();
+await electron.mouse.move(320, 240);
+await electron.mouse.up();
+```
+
+| Metode | Mengembalikan |
+| --- | --- |
+| `move(x, y)` | `Promise<void>` |
+| `down({ button }?)` | `Promise<void>` |
+| `up({ button }?)` | `Promise<void>` |
+| `wheel(deltaX, deltaY)` | `Promise<void>` |
+
+- Titik dalam piksel CSS viewport. `down`, `up`, dan `wheel` bertindak di
+  tempat pointer berada.
+- `button` adalah `'left'`, `'right'`, atau `'middle'`. Bawaan: `'left'`.
+- [`ElectronMouse`](#types) memuat deklarasinya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `move` atau `wheel` diberi apa pun selain dua angka terhingga, atau `button` bukan salah satu dari ketiga nama itu. |
+
+#### `waitForURL`
+
+```ts
+waitForURL(url: string | RegExp, options?: { timeout?: number }): Promise<void>;
+```
+
+```ts
+await electron.waitForURL(/\/workspace\/[^/]+\/debug$/);
+```
+
+- Menunggu URL jendela aktif, dengan polling sampai `timeout` atau jika tidak
+  [`assertionTimeout`](/reference/config#assertiontimeout).
+- String adalah URL absolut, dibandingkan sebagai URL. Aplikasi Electron tidak
+  punya base URL, jadi string tanpa skema ditolak. String tidak pernah berupa
+  glob: gunakan `RegExp` untuk sebuah pola.
+- Penantian berlanjut melewati navigasi dan melewati jendela yang ditutup
+  selagi aplikasi masih berjalan.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `url` bukan URL absolut maupun `RegExp`, atau opsi selain `timeout`. |
+| `ASSERTION_FAILED` | URL tidak cocok tepat waktu. Error memuat URL terakhir yang dibaca. |
+
+#### Matcher jendela
+
+`expect(electron)` melakukan assertion pada jendela aktif.
+
+```ts
+await expect(electron).toHaveURL(/\/settings$/);
+await expect(electron).toHaveTitle('Settings');
+await expect(electron).toHaveClass(screen.getByRole('row', 'Draft'), /selected/);
+await expect(electron).not.toHaveTitle('Sign in');
+```
+
+| Matcher | Memeriksa |
+| --- | --- |
+| `toHaveURL(expected, { ignoreCase, timeout }?)` | URL jendela aktif, menurut aturan [`waitForURL`](#waitforurl). `ignoreCase` membandingkan tanpa memperhatikan huruf besar-kecil |
+| `toHaveTitle(expected, { timeout }?)` | Judul jendela: milik dokumen, atau milik jendela OS bila dokumen tidak punya |
+| `toHaveClass(target, expected, { timeout }?)` | Atribut `class` dari satu node yang dicocokkan `target` |
+| `not` | Matcher yang sama, dinegasikan |
+
+- Setiap matcher adalah langkah `expect.<matcher>` yang direkam dan melakukan
+  polling sampai `assertionTimeout`, atau `timeout`-nya sendiri.
+- Untuk `toHaveClass`, string adalah seluruh daftar class dengan spasinya
+  diciutkan, dan `RegExp` diujikan terhadap daftar itu. Elemen tanpa atribut
+  `class` tidak cocok dengan string apa pun, termasuk `''`.
+- `target` yang belum cocok dengan apa pun hanyalah satu polling lagi.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `expected` bukan string maupun `RegExp`, string URL yang tidak absolut, atau opsi yang tidak diterima matcher. |
+| `LOCATOR_AMBIGUOUS` | `target` cocok dengan beberapa node. |
+| `APP_NOT_OPEN` | Aplikasi tidak berjalan atau keluar saat menunggu, langkah menyusul dialog yang tidak dijawab handler, atau `toHaveTitle` atau `toHaveClass` membaca jendela yang renderer-nya crash. |
+| `ACTION_FAILED` | Pembacaan jendela tidak dijawab tepat waktu. |
+| `ASSERTION_FAILED` | Kondisi tidak terpenuhi tepat waktu. Error memuat nilai terakhir yang dibaca. |
+
+#### Jendela dan jendela aktif
+
+Jendela bekerja seperti [tab pada tes browser](/reference/web#tabs). `screen`,
+`expect`, dan agent bertindak pada satu jendela aktif, dimulai dari jendela
+yang dimuat saat aplikasi diluncurkan. Jendela yang dibuka aplikasi tidak
+menjadi aktif dengan sendirinya: [`waitForWindow`](#waitforwindow) atau
+`activate()` menjadikannya aktif.
+
+```ts
+const window = electron.activeWindow();
+const theme = await window.evaluate((key) => localStorage.getItem(key), 'theme');
+await window.reload();
+```
+
+| Metode | Mengembalikan |
+| --- | --- |
+| `title()` | `Promise<string>` |
+| `url()` | `Promise<string>` |
+| `isActive()` | `boolean` |
+| `isClosed()` | `boolean` |
+| `activate()` | `Promise<void>` |
+| `evaluate(fn, arg?)` | `Promise<R>` |
+| `reload()` | `Promise<void>` |
+| `close()` | `Promise<void>` |
+
+- `title()` mengembalikan judul dokumen, atau judul jendela OS bila dokumen
+  tidak punya atau tidak menjawab.
+- `evaluate()` menjalankan `fn` di halaman jendela, tempat global milik
+  aplikasi berada. Aturannya mengikuti [`electron.evaluate`](#evaluate): `fn`
+  dikirim sebagai teks, dan `arg` serta hasilnya berupa JSON biasa.
+- `reload()` selesai begitu dokumen dimuat lagi.
+- `close()` menutup jendela melewati penjaga `beforeunload` apa pun, jendela
+  terakhir aplikasi juga. Menutup jendela yang sudah tertutup tidak berbuat
+  apa-apa.
+- Ketika jendela aktif ditutup, jendela yang membukanya menjadi aktif lagi,
+  jika tidak yang aktif sebelumnya yang masih terbuka, jika tidak yang
+  terbaru.
+- Agent melihat jendela sebagai tab dan berpindah di antaranya sendiri.
+- Metode async adalah langkah yang direkam bernama `window.<method>`,
+  dibatasi oleh `actionTimeout`.
+- [`ElectronWindow`](#types) memuat deklarasinya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | `activate`, `evaluate`, atau `reload` pada jendela yang sudah tertutup. |
+| `POLICY_DENIED` | `evaluate` dengan `arg` yang adalah atau memuat secret. |
+| `INVALID_ARGUMENT` | `evaluate` dengan `arg` yang bukan JSON, atau `fn` yang bukan fungsi atau tidak dapat dikirim sebagai teks sumber. |
+| `EVALUATE_FAILED` | Fungsi yang dijalankan `evaluate` melempar error. |
+
+## Perilaku di Electron
+
+Hal-hal ini berlaku pada target Electron dan berbeda dari target web.
+
+| Area | Pada Electron |
+| --- | --- |
+| Menemukan elemen | Elemen di dalam subpohon `inert`, seperti halaman di balik modal, tidak punya role atau label: `getByRole` dan `getByLabel` tidak menemukannya. `getByText`, `getByTestId`, dan [`electron.locator()`](#locator) menemukannya, dan input ke elemen itu, seperti `tap()` atau `fill()`, gagal dengan `it is inert`. |
+| `aria-owns` | Elemen yang disebut `aria-owns` terbaca di bawah pemiliknya, sehingga hasil query, `.or()`, dan `first()` mengurutkannya di sana, bukan dalam urutan dokumen. |
+| Worker paralel | Setiap tes mendapat direktori data pengguna sendiri, sehingga tes berjalan paralel. Jika aplikasi Anda menimpa `app.setPath('userData', ...)`, atur `workers: 1`. |
+| Clipboard | Aplikasi memakai clipboard OS Anda, sehingga salinan dari tes menimpa milik Anda. Atur `workers: 1` untuk tes clipboard. |
+| Tema dan lokal | `prefers-color-scheme` mengikuti `nativeTheme` dan OS. String UI Chromium mengikuti lokal OS; tambahkan `--lang=en-US` ke `app.launchArguments` untuk menetapkan bahasa Inggris. |
+| Tekan lama | Menahan 800 ms secara bawaan, dibandingkan 500 ms di web. |
+| Unggah | `setInputFiles` melampirkan file berdasarkan jalur, diselesaikan dari root proyek, atau dari memori. Berfungsi pada `<input>` file dan pada tombol yang membuka pemilih file, dan `[]` mengosongkan input. Jalur yang tidak menyebut file adalah `INVALID_ARGUMENT`, begitu pula beberapa file untuk pemilih yang hanya menerima satu. |
+| Renderer yang crash | Jendela yang crash menggagalkan pembacaan dengan `APP_NOT_OPEN` sampai Anda memuat ulang dengan `electron.evaluate()` atau memulai ulang aplikasi. |
+| Video | Rekaman mengikuti jendela aktif, melewati `app.restart()` juga, dan disimpan sebagai satu `.webm`. Encoding memerlukan ffmpeg dengan VP9: yang disebut `E2E_FFMPEG_PATH`, jika tidak yang pernah diunduh engine dan disimpan di cache e2e, jika tidak yang ada di `PATH` Anda, jika tidak yang diunduh engine pada rekaman pertama. Unduhan yang gagal menggagalkan rekaman dengan `ELECTRON_INSTALL_FAILED`. Pada platform tanpa build untuk diunduh, perekaman gagal dengan `UNSUPPORTED_CAPABILITY` sampai Anda mengatur `E2E_FFMPEG_PATH`. |
+| Mode headless | Electron selalu membuka jendela kecuali aplikasi Anda menyembunyikannya, dan `--headed` tidak berpengaruh. Di CI Linux, jalankan di bawah `xvfb-run`. |
+
+### Belum didukung
+
+- Konten di dalam `iframe` atau `webview`. Tamu `webview` tercantum sebagai
+  jendela, jadi [`electron.window()`](#window) menjangkaunya.
+- Route dan cookie. Gunakan `session.defaultSession` di
+  [`electron.evaluate()`](#evaluate) sebagai gantinya.
+- Menyimpan dan memulihkan sesi.
+- Membaca konsol aplikasi dari tes.
+
+## Keamanan
+
+- **Environment terisolasi:** aplikasi hanya mendapat variabel di bawah
+  [Environment](#environment). Teruskan apa pun yang dibutuhkan aplikasi Anda
+  dengan [`env`](#env).
+- **Field kata sandi:** nilai kata sandi tidak dapat dibaca dan dicat hitam di
+  screenshot, di bawah tepi jendela juga pada screenshot `fullPage`. Jika
+  field kata sandi berada di dalam shadow root tertutup yang tidak dapat
+  dijangkau mask, screenshot jendela itu ditahan dengan `POLICY_DENIED`.
+- **Batas file lokal:** jika jendela bernavigasi ke jalur `file:` di luar
+  direktori aplikasi Anda, agent tidak mendapat observasi dan screenshot
+  serta frame video jendela itu ditolak. Direktori aplikasi adalah yang
+  dilaporkan proses utama, jika tidak `app.appPath`, jika tidak direktori
+  atau arsip `.asar` dari halaman lokal pertama yang ditampilkan aplikasi.
+  Ketika `app.appPath` menyebut skrip utama, itu adalah paket skrip tersebut
+  di dalam proyek. Bila tidak ada yang diketahui, setiap halaman `file:`
+  berada di luar.
+- **Port inspector:** otomatisasi jendela berjalan lewat pipe privat,
+  sementara proses utama mendengarkan port loopback tanpa autentikasi untuk
+  [`electron.evaluate()`](#evaluate) selama setiap tes.
+- **Secret:** `launch`, `evaluate`, `keyboard`, dan `evaluate` milik jendela
+  menolak secret dengan `POLICY_DENIED`. Isi secret ke field dengan
+  `locator.fill()`.
+
+## Tipe
+
+`ElectronEngine`, `ElectronOptions`, `Electron`, `ElectronFixtures`,
+`ElectronWindow`, `ElectronKeyboard`, `ElectronMouse`,
+`ElectronExpectation`, `ElectronLaunchOptions`, `ElectronMainModule`,
+`WindowMatcher`, `Dialog`, dan `DialogHandler` diekspor dari
+`@e2e-dev/electron`. Ekspor runtime-nya adalah `electron`, juga ekspor
+bawaan, dan `test`, `describe`, `beforeEach`, `afterEach`, `beforeAll`, dan
+`afterAll`, bertipe dengan fixture `electron`.
+
+`@e2e-dev/electron/engine` mengekspor `electron` dan tipenya tanpa `test`,
+untuk program yang menggerakkan aplikasi Electron dengan
+[`@e2e-dev/core`](/reference/core). Tanpa `e2e` terpasang, `electron()` tetap
+dimuat, dan `test` dari entri utama melempar `RUNNER_NOT_INSTALLED` bila
+dipakai.
+
+Setiap anggota `ElectronOptions` dideklarasikan di entri
+[Opsi](#options)-nya, dan setiap anggota `Electron` di entri
+[fixture](#the-electron-fixture)-nya.
+
+```ts
+export interface ElectronWindow {
+  title(): Promise<string>;
+  url(): Promise<string>;
+  isActive(): boolean;
+  isClosed(): boolean;
+  activate(): Promise<void>;
+  evaluate<R>(fn: () => R | Promise<R>): Promise<R>;
+  evaluate<R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>;
+  reload(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface WindowMatcher {
+  readonly title?: string | RegExp;
+  readonly url?: string | RegExp;
+}
+
+export type ElectronMainModule = typeof import('electron');
+
+export interface ElectronLaunchOptions {
+  readonly launchArguments?: readonly string[] | undefined;
+  readonly env?: Readonly<Record<string, string>> | undefined;
+  readonly cwd?: string | undefined;
+  readonly timeout?: number | undefined;
+}
+
+export interface ElectronKeyboard {
+  press(key: string): Promise<void>;
+  down(key: string): Promise<void>;
+  up(key: string): Promise<void>;
+  type(text: string, options?: { readonly delay?: number }): Promise<void>;
+  insertText(text: string): Promise<void>;
+}
+
+export interface ElectronMouse {
+  move(x: number, y: number): Promise<void>;
+  down(options?: { readonly button?: 'left' | 'right' | 'middle' }): Promise<void>;
+  up(options?: { readonly button?: 'left' | 'right' | 'middle' }): Promise<void>;
+  wheel(deltaX: number, deltaY: number): Promise<void>;
+}
+
+export interface Dialog {
+  readonly type: 'alert' | 'confirm';
+  readonly message: string;
+  accept(): Promise<void>;
+  dismiss(): Promise<void>;
+}
+
+export type DialogHandler = 'accept' | 'dismiss' | ((dialog: Dialog) => void | Promise<void>);
+```
+
+## Terkait
+
+Panduan [Electron](/electron) membahas penyiapan, resep untuk setiap anggota
+fixture, aplikasi yang dikemas, dan CI Linux. Metode siklus hidup yang
+portabel ada di [`app`](/reference/app).

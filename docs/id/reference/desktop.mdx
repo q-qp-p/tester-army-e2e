@@ -1,0 +1,641 @@
+---
+title: Desktop
+description: "Referensi API untuk @e2e-dev/desktop, engine eksperimental untuk aplikasi macOS native, dengan opsinya, fixture desktop, dan perilaku input, tombol, dan jendela."
+keywords: [macOS, Mac, native app]
+---
+
+`@e2e-dev/desktop` adalah engine untuk aplikasi macOS native. Engine ini
+membaca dan menggerakkan aplikasi lewat pohon aksesibilitas, dan menyumbangkan
+fixture `desktop`. `agent`, `app`, `screen`, dan `expect` bekerja seperti di
+mana pun; halaman ini membahas apa yang khusus untuk target desktop.
+
+<Warning>
+  **Dukungan desktop masih eksperimental.** Opsi `desktop()`, fixture
+  `desktop`, dan perilaku engine dapat berubah di rilis mana pun, termasuk
+  patch, sampai engine ini stabil. Pin `@e2e-dev/desktop` ke versi persis di
+  `package.json`, tanpa `^`, dan baca
+  [catatan rilis](https://github.com/e2e-inc/e2e/releases) sebelum Anda
+  memperbarui.
+</Warning>
+
+Engine ini hanya berjalan di macOS 13 atau yang lebih baru. Konfigurasi dengan
+target desktop tetap dapat dimuat di Windows dan Linux, dan target lainnya
+berjalan di sana ketika dipilih dengan `--target`. Eksekusi yang menyertakan
+target desktop berhenti dengan `UNSUPPORTED_CAPABILITY` sebelum tes apa pun
+dimulai.
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { desktop } from '@e2e-dev/desktop';
+
+export default {
+  targets: [{ name: 'mac', engine: desktop(), app: { appPath: 'build/MyApp.app' } }],
+} satisfies E2EConfig;
+```
+
+Impor `test` dari paket agar `desktop` bertipe:
+
+```ts title="tests/settings.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/desktop';
+
+test('opens settings in its own window', async ({ app, desktop, screen }) => {
+  await app.open();
+  const settings = await desktop.waitForWindow(() =>
+    screen.getByRole('button', 'Settings…').tap(),
+  );
+  await expect(screen.getByRole('checkbox', 'Launch at login')).toBeVisible();
+  await settings.close();
+});
+```
+
+## Referensi
+
+### Opsi
+
+`desktop(options)` mengatur cara engine menggerakkan aplikasi. Aplikasinya
+sendiri adalah `app` milik target; lihat [Aplikasi yang diuji](#the-app-under-test).
+
+```ts
+desktop({ physicalInput: true, maxDepth: 32 });
+```
+
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
+| [`physicalInput`](#physicalinput) | `boolean` | `false` |
+| [`settle`](#settle) | `number \| false` | `150` |
+| [`maxDepth`](#maxdepth) | `number` | `24` |
+
+Setiap nilai opsional juga menerima `undefined`, sehingga nilai `process.env`
+yang belum diatur tidak memerlukan conditional spread. Parse nilai yang sudah
+diatur lebih dulu: string untuk boolean atau angka adalah `INVALID_CONFIG`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Opsi bukan objek, atau menyebut opsi yang tidak diterima `desktop()`. |
+| `INVALID_CONFIG` | `snapshot` bukan `'full'` atau `'interactive'`. |
+| `INVALID_CONFIG` | `physicalInput` bukan boolean. |
+| `INVALID_CONFIG` | `settle` bukan bilangan bulat non-negatif dalam milidetik atau `false`. |
+| `INVALID_CONFIG` | `maxDepth` bukan bilangan bulat dari 1 sampai 50. |
+
+#### `snapshot`
+
+```ts
+readonly snapshot?: 'full' | 'interactive' | undefined;
+```
+
+```ts
+desktop({ snapshot: 'interactive' }); // default: 'full'
+```
+
+Apa yang ditangkap sebuah observasi. `'full'` menyertakan teks statis, sehingga
+penilaian dapat membaca label. `'interactive'` hanya menyimpan kontrol dan
+node yang memuatnya. Locator membaca seluruh jendela dalam kedua kasus.
+
+#### `physicalInput`
+
+```ts
+readonly physicalInput?: boolean | undefined;
+```
+
+```ts
+desktop({ physicalInput: true }); // default: false
+```
+
+Mengaktifkan pointer dan keyboard sungguhan. `app.open()` membawa aplikasi ke
+depan, tombol dan pengetikan lewat keyboard sungguhan, dan engine juga
+menawarkan `doubleTap`, `hover`, dan ketukan pada sebuah titik.
+[Input](#input) mencantumkan apa yang dikirim dan ditolak setiap mode.
+
+#### `settle`
+
+```ts
+readonly settle?: number | false | undefined;
+```
+
+```ts
+desktop({ settle: 300 }); // default: 150
+```
+
+Berapa lama engine menunggu, dalam milidetik, setelah tindakan yang diambil
+agent sebelum agent mengamati lagi. `false` melewati penantian. Langkah tes
+sendiri tidak pernah menunggu: `expect` melakukan polling hasilnya.
+
+#### `maxDepth`
+
+```ts
+readonly maxDepth?: number | undefined;
+```
+
+```ts
+desktop({ maxDepth: 40 }); // default: 24
+```
+
+Berapa tingkat pohon aksesibilitas yang ditelusuri sebuah pembacaan. Naikkan
+untuk aplikasi yang bersarang lebih dalam.
+[Membaca jendela](#reading-a-window) memuat batas lain dari sebuah pembacaan.
+
+#### Aplikasi yang diuji
+
+Aplikasi adalah `app` milik target, yang didokumentasikan di
+[aplikasi yang diuji](/reference/config#the-app-under-test).
+
+```ts title="e2e.config.ts"
+export default {
+  targets: [
+    {
+      name: 'mac',
+      engine: desktop(),
+      app: { appPath: 'build/MyApp.app', launchArguments: { AppleLanguages: ['fr'] } },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+- [`app.appPath`](/reference/config#apppath) menyebut bundle `.app` yang sudah
+  dibangun, relatif terhadap root proyek.
+  [`app.bundleId`](/reference/config#bundleid) menyebut aplikasi yang
+  terpasang berdasarkan bundle id atau namanya, seperti
+  `com.apple.calculator`.
+- Bila keduanya diberikan, build `appPath` yang diluncurkan, dan bundle id-nya
+  harus sama dengan `bundleId`.
+- [`app.launchArguments`](/reference/config#launcharguments) diberikan pada
+  setiap peluncuran. Entri objek menjadi `-name value`, seperti di iOS,
+  sehingga `{ AppleLanguages: ['fr'] }` membuka aplikasi dalam bahasa
+  Prancis.
+- Setiap peluncuran juga mendapat `-ApplePersistenceIgnoreState YES` lebih
+  dulu, sehingga tidak ada jendela atau dokumen yang disimpan aplikasi saat
+  terakhir keluar yang kembali.
+- `app.open()` menutup salinan yang diluncurkan engine sebelumnya, lalu
+  meluncurkan aplikasi dari awal. Fungsi ini membiarkan aplikasi di latar
+  belakang kecuali eksekusi memakai `--headed` atau
+  [`physicalInput`](#physicalinput) aktif.
+- Salinan yang Anda buka sendiri dibiarkan, dan engine tidak pernah
+  membaca atau menggerakkannya. Aplikasi yang hanya menjalankan satu salinan
+  pada satu waktu menyerahkan peluncuran ke salinan yang sudah berjalan,
+  sehingga `app.open()` gagal dan menyebutkan salinan itu: tutup dulu.
+- Setiap tes berakhir dengan aplikasi ditutup, dan bersamanya proses yang
+  dimulai aplikasi yang masih berjalan, seperti tool pembantu. Aplikasi yang
+  dibukanya lewat LaunchServices (`NSWorkspace`, `open`) bukan salah satunya
+  dan tetap berjalan.
+- `app.clearState()` dan `app.back()` belum didukung.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Saat konfigurasi dimuat: `app.url`; tidak ada `app.bundleId` maupun `app.appPath`; `app.appPath` yang tidak berakhir dengan `.app`; atau `app.permissions`. |
+| `UNSUPPORTED_CAPABILITY` | Eksekusi menyertakan target ini di OS mana pun selain macOS. Gagal sebelum tes apa pun dimulai. |
+| `ENGINE_FAILURE` | Saat worker dimulai: aplikasi yang menjalankan e2e tidak memiliki izin Accessibility, driver native tidak dapat dimuat, atau bundle `appPath` bukan yang dapat diluncurkan engine, seperti yang bundle id-nya bukan `bundleId`, atau yang executable-nya hilang dari build yang terpotong atau kehilangan izin eksekusi dalam salinan. |
+| `ENGINE_FAILURE` | `app.open()`: tidak ada aplikasi dengan `bundleId` target atau di `appPath`-nya, aplikasi keluar tepat setelah diluncurkan, tidak mencantumkan jendela dalam 10 detik, layar Mac terkunci, atau jendelanya tidak dapat dibaca lewat aksesibilitas. |
+
+#### Environment
+
+Aplikasi yang diluncurkan hanya mendapat environment minimal, sehingga secret,
+kunci model, dan token CI Anda tidak pernah bocor ke dalamnya: `HOME`, `USER`,
+`LOGNAME`, `SHELL`, `PATH`, `TMPDIR`, `LANG`, `LC_*`, dan
+`__CF_USER_TEXT_ENCODING` dari environment eksekusi, ditambah
+`E2E_DESKTOP_LAUNCH`, yang diatur engine.
+
+Aplikasi bawaan macOS, aplikasi Mac App Store, dan build yang ditandatangani
+dengan flag `restrict` juga mendapat `-E2EDesktopLaunch=<token>` sebagai
+argumen peluncuran terakhirnya.
+
+#### Penyiapan dan `e2e doctor`
+
+- npm memasang driver untuk Mac Anda bersama engine, sebagai
+  `@e2e-dev/desktop-darwin-arm64` atau `@e2e-dev/desktop-darwin-x64`. Anda
+  tidak memerlukan Rust atau Xcode.
+- Aplikasi yang menjalankan e2e (terminal, IDE, atau agent CI Anda)
+  memerlukan dua izin di **System Settings > Privacy & Security**:
+  **Accessibility**, untuk membaca dan menggerakkan aplikasi, dan **Screen
+  Recording**, untuk screenshot.
+
+`npx e2e doctor` melaporkan pemeriksaan ini untuk target desktop:
+
+| Pemeriksaan | Gagal atau memberi peringatan bila |
+| --- | --- |
+| `platform` | Gagal di OS mana pun selain macOS. |
+| `desktop-driver` | Gagal bila driver native tidak dapat dimuat. |
+| `accessibility` | Gagal tanpa izin Accessibility. |
+| `screen-recording` | Memberi peringatan tanpa izin Screen Recording. |
+| `app-path` | Gagal bila `app.appPath` tidak ada atau bukan bundle yang dapat diluncurkan engine. |
+
+#### Kapabilitas
+
+| Anggota kontrak | Pada target desktop |
+| --- | --- |
+| `observe` | Pohon aksesibilitas jendela aktif, beserta sheet dan menu konteks atau pop-up yang terbuka. Lihat [Membaca jendela](#reading-a-window). |
+| `perform` | `tap`, `secondaryTap`, `fill`, `clear`, `check`, `uncheck`, `focus`, `scrollIntoView`, `selectOption`, `swipe`, dan `press`. Dengan [`physicalInput`](#physicalinput), juga `doubleTap` dan `hover`. `blur`, `longPress`, `dragTo`, `setInputFiles`, dan `modifiers` pada tap tidak dideklarasikan. |
+| `performAt` | Hanya dengan `physicalInput`: `tap`, `doubleTap`, `secondaryTap`, dan `hover` pada sebuah titik. |
+| `keyboard` | `type` dan `press` ke apa pun yang fokus. Lihat [Tombol](#keys). |
+| `locate` | Setiap query `screen` kecuali `getByPlaceholder`. |
+| `validateApp` | Lihat [Aplikasi yang diuji](#the-app-under-test). |
+| `session` | Hanya `restart`. Tanpa `open`: `app.open()` dilayani dengan `restart`, peluncuran baru. |
+| `artifacts` | Screenshot, dengan field kata sandi dicat hitam. Tanpa video: `video: 'on'` ditolak saat tes dikumpulkan. |
+| `state` | Tidak dideklarasikan. Sesi `test.setup` ditolak saat tes dikumpulkan, karena engine tidak menyimpan state. |
+| Worker | Satu worker per target desktop. |
+
+### Fixture desktop
+
+`desktop` adalah apa yang diminta tes dari desktop itu sendiri, bukan dari
+kontrol di layar.
+
+```ts
+test('quits and reopens', async ({ app, desktop, screen }) => {
+  await app.open();
+  await desktop.closeApp();
+  await app.open();
+  await expect(screen.getByRole('button', 'Sign in')).toBeVisible();
+});
+```
+
+| Anggota | Mengembalikan |
+| --- | --- |
+| [`platform`](#platform) | `'macos'` |
+| [`windows`](#windows) | `Promise<readonly DesktopWindow[]>` |
+| [`waitForWindow`](#waitforwindow) | `Promise<DesktopWindow>` |
+| [`window`](#window) | `Promise<DesktopWindow>` |
+| [`keyboard`](#keyboard) | `{ press, type }` |
+| [`closeApp`](#closeapp) | `Promise<void>` |
+
+Setiap anggota async adalah langkah yang direkam bernama `desktop.<method>`,
+dibatasi oleh [`actionTimeout`](/reference/config#actiontimeout).
+`waitForWindow` dan `window` menerima opsi `timeout`, dalam milidetik, yang
+menggantikannya. Tipe yang dipakai entri ada di bawah [Tipe](#types).
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | Anggaran anggota habis. |
+| `ENGINE_FAILURE` | Driver native gagal. Tanpa izin Accessibility, pesan menyebut izin mana yang harus diberikan. |
+
+#### `platform`
+
+```ts
+readonly platform: DesktopPlatform;
+```
+
+```ts
+expect(desktop.platform).toBe('macos');
+```
+
+#### `windows`
+
+```ts
+windows(): Promise<readonly DesktopWindow[]>;
+```
+
+```ts
+const windows = await desktop.windows();
+```
+
+- Fungsi ini mencantumkan jendela dari salinan aplikasi yang diluncurkan
+  engine, dan tidak ada selama aplikasi itu tidak berjalan.
+- Jendela yang sama adalah objek yang sama selama masih terbuka.
+- Saat sebuah jendela direkam atau dibagikan, macOS 27 menampilkan tombol
+  "Window sharing" dan jendela kecil tersendiri di bilah judulnya. Keduanya
+  tidak dibaca: tombol itu bagian dari antarmuka jendela, dan jendela kecil
+  tersebut tidak masuk daftar.
+- [Jendela](#windows-and-the-active-window) mencantumkan apa yang dapat
+  dilakukan sebuah jendela.
+
+#### `waitForWindow`
+
+```ts
+waitForWindow(trigger: () => Promise<void>, options?: { readonly timeout?: number }): Promise<DesktopWindow>;
+```
+
+```ts
+const settings = await desktop.waitForWindow(() =>
+  screen.getByRole('button', 'Settings…').tap(),
+);
+```
+
+- Fungsi ini mengambil jendela pertama yang belum terbuka sebelum trigger
+  berjalan. Dialog yang ditaruh macOS di atas aplikasi tidak dihitung.
+- Jendela tetap aktif, jendela mana pun yang memegang fokus, sampai ditutup.
+- Penantian mencakup waktu trigger itu sendiri. Trigger yang melempar error
+  gagal dengan error-nya sendiri.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `trigger` bukan fungsi. |
+| `ACTION_FAILED` | Tidak ada jendela yang terbuka tepat waktu. Pesannya `no window opened within <n>ms; the trigger resolved after <m>ms`. |
+
+#### `window`
+
+```ts
+window(which: WindowMatcher, options?: { readonly timeout?: number }): Promise<DesktopWindow>;
+```
+
+```ts
+const main = await desktop.window({ title: 'My App' });
+await main.activate();
+```
+
+- `title` menerima string persis atau `RegExp`. Jendela terbuka pertama yang
+  cocok menang.
+- Jendela tidak menjadi aktif: panggil `activate()`.
+- Gunakan untuk jendela yang dibuka aplikasi sendiri.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `which.title` bukan string atau `RegExp`. |
+| `ACTION_FAILED` | Tidak ada jendela yang cocok tepat waktu. Pesan menyebut judulnya dan mencantumkan judul jendela yang terbuka. |
+
+#### `keyboard`
+
+```ts
+readonly keyboard: {
+  press(key: string): Promise<void>;
+  type(text: string): Promise<void>;
+};
+```
+
+```ts
+await desktop.keyboard.press('ControlOrMeta+2');
+await desktop.keyboard.type('hello');
+```
+
+- `press` pada locator memerlukan kontrol yang menerima fokus keyboard. Untuk
+  aplikasi tanpa kontrol itu, seperti Calculator, gunakan
+  `desktop.keyboard.press()`.
+- `type` menambah apa yang dimuat field yang fokus; tidak mengosongkannya
+  lebih dulu.
+- [Tombol](#keys) mencantumkan tombol yang diterima `press` dan di mana tombol
+  mendarat.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | `press`: tombol tidak ada dalam tata bahasa press, tidak punya tombol di macOS (`Insert`, `+`, atau karakter seperti `!` atau `é`), atau pintasan yang ditolak engine. |
+| `APP_NOT_OPEN` | `press` atau `type`: aplikasi tidak berjalan. Buka dengan `app.open()`. |
+| `ACTION_FAILED` | `press`: aplikasi berjalan tetapi tidak punya jendela, atau, tanpa `physicalInput`, jendela aktif bukan jendela kunci aplikasi. Tidak ada yang dikirim. |
+| `INVALID_ARGUMENT` | `type`: `text` bukan string. |
+| `ACTION_FAILED` | `type`: tidak ada field yang memegang fokus keyboard, kontrol yang fokus tidak menerima teks, atau teks memuat karakter NUL. Tidak ada yang dikirim. |
+
+#### `closeApp`
+
+```ts
+closeApp(): Promise<void>;
+```
+
+```ts
+await desktop.closeApp();
+await app.open(); // launches it again
+```
+
+Mengakhiri aplikasi seketika, beserta proses yang dimulainya, seperti akhir
+sebuah tes. Aplikasi yang dibuka aplikasi lewat LaunchServices tetap berjalan,
+begitu pula proses yang dimulainya sebagai pengguna lain, seperti lewat
+`sudo`. Ketika engine tidak dapat mencantumkan proses aplikasi,
+`closeApp()` melempar `ENGINE_FAILURE` sebelum mengakhiri satu pun; panggil
+lagi. Handler keluar aplikasi tidak berjalan: aplikasi tidak menyimpan state
+atau menanyakan perubahan yang belum disimpan seperti pada Quit. Untuk menguji
+apa yang dilakukan aplikasi saat Quit, picu Quit dari kontrol aplikasi
+sendiri; engine menolak `ControlOrMeta+q`.
+
+#### Jendela dan jendela aktif
+
+`screen`, `expect`, dan agent bertindak pada satu jendela aktif:
+
+1. Jendela yang dijadikan aktif oleh tes, dengan `waitForWindow` atau
+   `activate()`, sampai ditutup atau aplikasi keluar.
+2. Jika tidak, jendela aplikasi yang sedang fokus, sehingga dialog yang
+   mengambil fokus terbaca tanpa langkah tersendiri. Jendela dengan sheet
+   terbuka dihitung sebagai fokus.
+3. Jika tidak, jendela utama aplikasi.
+4. Jika tidak, jendela terlihat pertama.
+
+```ts
+const main = await desktop.window({ title: 'My App' });
+await main.activate();
+expect(await main.isActive()).toBe(true);
+```
+
+| Metode | Mengembalikan |
+| --- | --- |
+| `title()` | `Promise<string>` |
+| `isActive()` | `Promise<boolean>` |
+| `isClosed()` | `Promise<boolean>` |
+| `activate()` | `Promise<void>` |
+| `close()` | `Promise<void>` |
+
+- Setiap metode adalah langkah yang direkam bernama `window.<method>`,
+  dibatasi oleh `actionTimeout`.
+- `close()` menekan tombol tutup jendela, sehingga gagal pada jendela yang
+  tetap terbuka untuk menanyakan perubahan yang belum disimpan. Menutup
+  jendela yang sudah tertutup tidak berbuat apa-apa.
+- Ketika jendela aktif ditutup, `screen` membaca jendela yang fokus lagi.
+- Dialog Siri yang dapat ditaruh macOS 27 di atas aplikasi hanya dibaca bila
+  tes menjadikannya aktif.
+- Jendela di Space macOS lain tetap dapat dibaca.
+- [`DesktopWindow`](#types) memuat deklarasinya.
+
+| Melempar | Kapan |
+| --- | --- |
+| `ACTION_FAILED` | `title` atau `activate` pada jendela yang sudah tertutup. |
+| `ACTION_FAILED` | `close` pada jendela yang tidak punya tombol tutup, atau yang tetap terbuka. Tombolnya sudah ditekan. |
+
+## Input
+
+Tanpa [`physicalInput`](#physicalinput), aplikasi berjalan di latar belakang
+dan mouse serta keyboard Anda tetap bebas. Aplikasi yang tidak membuka jendela
+di latar belakang, seperti aplikasi berbasis dokumen, memerlukan `--headed`
+atau `physicalInput: true`.
+
+- `tap`, `doubleTap`, `secondaryTap`, `check`, `uncheck`, `fill`, `clear`,
+  atau `selectOption` pada kontrol yang nonaktif menunggu dalam batas waktu
+  tindakan sampai aplikasi mengaktifkannya, lalu gagal dengan
+  `ACTION_FAILED`. Tidak ada yang dikirim.
+- Kotak yang sudah menunjukkan state yang diminta `check` atau `uncheck`
+  dibiarkan.
+- `tap`, secondary tap, `check`, atau `uncheck` pada node tersembunyi
+  men-scroll-nya ke pandangan lebih dulu, atau ditolak. Kegagalan setelah
+  scroll itu gagal dengan `ACTION_FAILED` sebagai tindakan yang mungkin sudah
+  berlaku, dan tidak pernah dicoba ulang.
+- `scrollTo(edge)` gagal dengan `UNSUPPORTED_CAPABILITY`. Gunakan
+  `scrollUntilVisible` sebagai gantinya.
+
+### Input fisik
+
+`doubleTap`, `hover`, dan ketukan koordinat memerlukan
+`desktop({ physicalInput: true })`, yang membawa aplikasi ke depan dan memakai
+pointer sungguhan. Tombol dan pengetikan lalu memakai keyboard sungguhan.
+
+- Klik ditolak bila jendela lain, dari aplikasi atau mana pun, atau kontrol di
+  dalam elemen (tombol atau field teks pada sebuah baris) berada di bawah
+  pointer, sebelum perpindahan atau sesudahnya.
+- Ketukan pada sebuah titik, atau hover, ditolak bila jendela lain berada di
+  atasnya di sana.
+- Begitu klik pertama pada klik ganda berjalan, klik kedua menyusul seketika,
+  apa pun yang dibuka klik pertama.
+- Dua target desktop berjalan bersamaan. Dengan `physicalInput: true`,
+  keduanya akan berbagi pointer dan keyboard, jadi atur `workers: 1`.
+
+### Tombol
+
+`press` dan pengetikan mengirim tombol hanya ke kontrol yang fokus di jendela
+kunci aplikasi. Tanpa `physicalInput`, jendela yang dijadikan aktif dengan
+`activate()` yang bukan jendela kunci tidak menerimanya.
+
+- `press` mendukung tombol bernama, huruf, angka, dan
+  ``, . / ; ' [ ] \ - = ` ``. `Insert` tidak punya tombol di keyboard Mac.
+  Karakter lain, seperti `!` atau `é`, ditolak.
+- Engine menolak pintasan yang keluar, logout, force-quit, atau mengunci
+  sesi: `ControlOrMeta+q`, `ControlOrMeta+Alt+Escape`, dan
+  `ControlOrMeta+Shift+Backspace`, dengan atau tanpa modifier tambahan.
+  Akhiri aplikasi dengan [`desktop.closeApp()`](#closeapp).
+- Huruf kapital sendiri mengetik huruf kapital, seperti `Shift+a`. Di bawah
+  `ControlOrMeta`, `Meta`, `Control`, atau `Alt`, huruf besar-kecil tidak
+  berpengaruh, seperti di web: `ControlOrMeta+A` adalah `ControlOrMeta+a`.
+  Tambahkan `Shift` untuk pintasan yang memerlukannya.
+- Huruf pintasan adalah yang ada di tata letak keyboard Mac, jadi
+  `ControlOrMeta+a` adalah Select All di AZERTY juga. Pintasan dengan angka
+  atau tanda baca memerlukan tata letak yang mengetiknya tanpa Shift: di
+  AZERTY, `ControlOrMeta+2` gagal sebagai tidak didukung.
+- Tanpa `physicalInput`, pintasan `ControlOrMeta` hanya mencapai menu bar
+  aplikasi. Pintasan item menu berfungsi, tetapi yang ditangani kontrol yang
+  fokus atau jendela kunci (Copy, Paste, Select All, `.keyboardShortcut`
+  milik tombol SwiftUI) tidak berbuat apa-apa, dan `press` tetap berhasil.
+  Gunakan `physicalInput: true` untuk itu.
+
+### Select
+
+`selectOption` mencocokkan berdasarkan label opsi, bukan indeks.
+
+- Label baris tabel adalah seluruh teks yang ditampilkannya, sel demi sel,
+  seperti accessible name-nya. Jika dua baris memiliki label yang sama,
+  pilihan ditolak.
+- Pada tombol pop-up, fungsi ini memeriksa bahwa tombol menampilkan opsi yang
+  dipilih.
+- Pada tab view, opsinya hanyalah tab-nya, bukan kontrol atau teks pada
+  halaman tab yang terbuka.
+- Opsi yang nonaktif menunggu dalam batas waktu tindakan sampai aplikasi
+  mengaktifkannya, lalu gagal dengan `ACTION_FAILED` yang menyebut opsinya,
+  dan menu menutup.
+- Dari dua opsi dengan judul yang sama, select memilih yang aktif dari menu.
+  Pop-up yang sudah menampilkan judul itu dibiarkan.
+- Memilih opsi yang tidak ada pada tombol pop-up menutup menunya lagi. Jika
+  menu tetap terbuka, error menyatakannya.
+- Untuk combo box yang dapat diedit, gunakan `fill()` sebagai gantinya. Combo
+  box yang tidak menerima nilai yang diketik ditolak, jadi ketuk lalu
+  opsinya.
+
+## Membaca jendela
+
+Pembacaan adalah satu snapshot jendela aktif. Sheet dan menu konteks atau
+pop-up yang terbuka disertakan, sehingga `getByRole('menuitem', 'Copy')`
+menemukan item menu. Chrome jendela (Close, Minimize, Zoom) tidak diikutkan.
+
+- Hanya aplikasi tanpa jendela terbuka yang terbaca kosong. Jendela yang tidak
+  dapat dibaca tidak pernah terbaca kosong, sehingga `not.toBeVisible()` tidak
+  dapat lolos padanya.
+- Sebelum `app.open()`, atau setelah
+  [`desktop.closeApp()`](#closeapp), locator langsung gagal dengan
+  `APP_NOT_OPEN`, sehingga assertion negatif tidak dapat lolos pada aplikasi
+  yang tidak berjalan.
+- Pembacaan menelusuri [`maxDepth`](#maxdepth) tingkat dan mengambil paling
+  banyak 8.000 elemen.
+- Jika layar terkunci, pohon jendela lebih dalam dari `maxDepth`, atau jendela
+  memuat lebih dari 8.000 elemen, locator terus mencoba ulang sampai batas
+  waktunya alih-alih mengembalikan negatif palsu, dan screenshot jendela itu
+  ditolak.
+- Menu bar aplikasi belum dapat dibaca. Picu item menu dengan pintasan tombol
+  (`press`).
+- Jendela browser, aplikasi Electron, dan web view tidak didukung. Gunakan
+  [`@e2e-dev/web`](/reference/web) untuk aplikasi web dan
+  [`@e2e-dev/electron`](/reference/electron) untuk aplikasi Electron.
+
+### Role dan nama
+
+Role memakai nama yang sama seperti di web: `textbox`, `checkbox`, `combobox`,
+`button`. Role tanpa nama ARIA mempertahankan nama dari driver.
+
+| Elemen macOS | Role |
+| --- | --- |
+| Teks statis | `text`, yang bukan role `getByRole`: temukan dengan `getByText` |
+| Field teks | `textbox` |
+| Field pencarian toolbar yang tidak cukup ruang untuk ditampilkan | `button`, dinamai macOS (`Search` dalam bahasa Inggris): ketuk untuk membuka `textbox` |
+| Tombol radio | `radio` |
+| Kontrol disclosure, tombol menu | `button` |
+| Sheet, popover | `dialog` |
+| Outline | `tree` |
+| Stepper (incrementor) | `spinbutton` |
+| Kolom tabel | `columnheader` |
+| Web area | `document` |
+
+- Nama kontrol adalah yang diberikan aksesibilitas macOS: judulnya, atau
+  label aksesibilitasnya.
+- Judul tombol adalah nama dan teksnya, jadi `getByText('Sign in')` menemukan
+  tombol itu juga teks statis apa pun yang berbunyi sama.
+  `getByRole('button', 'Sign in')` hanya menemukan tombolnya.
+- `getByPlaceholder` tidak didukung: engine menamai field tanpa label dengan
+  placeholder-nya, jadi temukan field itu dengan
+  `getByRole('textbox', 'Username')` atau `getByLabel('Username')`.
+- `getByTestId` menemukan `AXIdentifier` milik kontrol
+  (`accessibilityIdentifier` di AppKit, `.accessibilityIdentifier` di
+  SwiftUI).
+- `getByText` dan `getByTestId` menemukan node yang membawa teks atau
+  identifier-nya, jadi `getByText('Item 40')` menemukan label sebuah baris,
+  bukan barisnya.
+
+### Visibilitas
+
+Jendela yang diminimalkan dan baris yang tergulir keluar dari daftarnya
+terbaca tersembunyi, sehingga `getByRole` melewatinya. `getByText` dan
+`getByTestId` tetap mencocokkan node tersembunyi.
+
+### Tidak didukung
+
+`getByPlaceholder`, `toBeInViewport`, `toBeEmpty`, `blur`, `longPress`,
+`dragTo`, `setInputFiles`, `modifiers` pada tap, dan `selectOption({ index })`
+gagal dengan pesan yang menyatakannya.
+
+## Keamanan dan pembersihan
+
+- Field kata sandi tidak pernah menampilkan nilainya dan dicat hitam di
+  screenshot.
+- Jika screenshot tidak dapat menutupi field kata sandi, atau jendela lebih
+  dalam dari `maxDepth` atau lebih besar dari yang diambil sebuah pembacaan,
+  screenshot gagal dengan `POLICY_DENIED` alih-alih disimpan.
+- State sementara dibersihkan ketika eksekusi berakhir. Jika aplikasi atau
+  worker dimatikan di tengah eksekusi, eksekusi desktop berikutnya
+  membersihkan sisa proses aplikasi secara otomatis.
+
+## Tipe
+
+`DesktopEngine`, `DesktopOptions`, `DesktopPlatform`, `Desktop`,
+`DesktopFixtures`, `DesktopWindow`, dan `WindowMatcher` diekspor dari
+`@e2e-dev/desktop`. Ekspor runtime-nya adalah `desktop`, juga ekspor bawaan,
+dan `test`, `describe`, `beforeEach`, `afterEach`, `beforeAll`, dan
+`afterAll`, bertipe dengan fixture `desktop`.
+
+`@e2e-dev/desktop/engine` mengekspor `desktop` dan tipenya tanpa `test`, untuk
+program yang menggerakkan aplikasi desktop dengan
+[`@e2e-dev/core`](/reference/core). Tanpa `e2e` terpasang, `desktop()` tetap
+dimuat, dan `test` dari entri utama melempar `RUNNER_NOT_INSTALLED` bila
+dipakai.
+
+Setiap anggota `DesktopOptions` dideklarasikan di entri
+[Opsi](#options)-nya, dan setiap anggota `Desktop` di entri
+[fixture](#the-desktop-fixture)-nya.
+
+```ts
+export type DesktopPlatform = 'macos';
+
+export interface DesktopWindow {
+  title(): Promise<string>;
+  isActive(): Promise<boolean>;
+  isClosed(): Promise<boolean>;
+  activate(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface WindowMatcher {
+  readonly title: string | RegExp;
+}
+```
+
+## Terkait
+
+Panduan [Desktop](/desktop) membahas penyiapan, mengarahkan ke aplikasi Anda,
+dan menulis tes. Metode siklus hidup yang portabel ada di [`app`](/reference/app).
