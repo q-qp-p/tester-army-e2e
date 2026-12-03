@@ -1,29 +1,33 @@
 <!--
 Title: Conventional Commits, `!` for a breaking change. It becomes the squash commit.
-Body: the source of truth for the change. Keep it true to the latest commit: update it
-with every push that changes behavior, scope, or a number. Each section is short.
-See .dev/skills/writing-pr/SKILL.md. No history; run output only as `## Verified` evidence.
+Body: the context a reviewer cannot get from the diff. At most 180 words outside code and
+<details> folds. Do not list what the diff touches. Keep it true to the latest commit:
+edit it in place with every push that changes behavior, API, scope, or a number.
+See .dev/skills/writing-pr/SKILL.md.
 When CI is green and all review feedback is handled, comment `/ready` to ask for human review
 (CONTRIBUTING.md#ready-for-human-review).
 -->
 
-## What
-
-<!-- The change as a user or caller meets it, in one to three sentences. -->
-
--
-
 ## Why
 
-<!-- The problem that led here, and what this does about it. -->
+<!-- Two to four plain sentences for someone who has not seen this code: the problem,
+who hits it, and what this PR does about it. -->
+
+## What
+
+<!-- New or changed API as a code sample. Then what behaves differently for existing users,
+one line each, three at most. More go in a <details> fold. -->
 
 -
+
+## Trade-offs
+
+<!-- Optional, delete if none. One line each: **Chose X, not Y.** The reason, or what it costs. -->
 
 ## How it works
 
-<!-- Numbered steps a reviewer can follow through the diff, each with a file:line. One step is fine for a small fix. -->
-
-1.
+<!-- One sentence with a file:line for a small fix. Otherwise a <details> fold:
+two or three sentences on the flow, then the file:line of each moving part. -->
 
 ## Issue
 
@@ -32,9 +36,10 @@ When CI is green and all review feedback is handled, comment `/ready` to ask for
 ## Verified
 
 <!--
-Evidence it works: the command you ran and what you saw, then what the change calls for.
+Up to three bullets on what you saw, in plain words. `Not run: ...` for what you could not check.
+Exact commands and output go in a <details> fold. Then what the change calls for:
 - A fix: the bug and the fix in a `| main | this PR |` table.
-- A speedup, or a runner, agent, or engine change: the `pnpm bench:ab` table.
+- A speedup, or a runner, agent, or engine change: the `pnpm bench:ab` output in the fold.
 - Terminal output or UI: a recording from `pnpm record:terminal`.
 - On-screen behavior: the video from `e2e run --video`.
 -->

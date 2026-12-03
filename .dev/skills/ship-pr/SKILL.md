@@ -63,9 +63,10 @@ the branch. Keep the output and any video for the PR.
 
 Capture the evidence `## Verified` will need while the builds are warm
 ([writing-pr](../writing-pr/SKILL.md) has the table): the
-`pnpm bench:ab` table for a perf claim or a runner, agent, or engine change,
+`pnpm bench:ab` output for a perf claim or a runner, agent, or engine change,
 and a `pnpm record:terminal` recording, main beside the branch, when the
-terminal output or UI changes.
+terminal output or UI changes. Keep each command you ran and its output:
+they go into the `Commands and output` fold.
 
 ## 3. Self-review in a fresh context
 
@@ -83,22 +84,25 @@ prompt yourself, and say so in the handoff.
 
 - Branch off an up-to-date `origin/main`. Commits follow Conventional
   Commits.
-- Title and body with the [writing-pr](../writing-pr/SKILL.md) skill:
-  `## What`, `## Why`, `## How it works`, and the evidence from step 2 under
-  `## Verified`. The body is the source of truth for the change, so check it
-  against `git diff --stat origin/main...HEAD` before opening: every area
-  the diff touches is in a step, and the body claims nothing the diff does
-  not do. Finish with the
-  [unslop](../../../.claude/skills/unslop/SKILL.md) pass on the title and
-  body.
+- Title and body with the [writing-pr](../writing-pr/SKILL.md) skill. The
+  body is the context a reviewer cannot get from the diff: why the change
+  exists, what it does to the public API and to existing users, and the
+  trade-offs you took. The flow, the file paths, and the commands from
+  step 2 go in folds. You hold that context now and the reviewer never
+  will, so write `## Why` from what you learned while building, and
+  `## Trade-offs` when you weighed a real alternative or took on a cost. Before opening:
+  - every change a user or caller meets is under `## What`, visible or in
+    its fold, and the body claims nothing the diff does not do
+  - at most 180 visible words, three bullets per section
+  - the [unslop](../../../.claude/skills/unslop/SKILL.md) pass on the title
+    and body
 - For an e2e team member, the title ends with the Linear ticket id so the
   merge closes the ticket: search Linear yourself when you have a Linear
   tool, otherwise ask the user for it
   ([writing-pr, Title](../writing-pr/SKILL.md#title)).
 - Open it ready, not draft:
   `gh pr create --base main --title ... --body-file <file> --attach <each screenshot and video>`
-  (`gh` 2.99+). The body must carry the `## Verified` section `writing-pr`
-  describes; fix a thin one with `gh pr edit --body-file <file> --attach ...`.
+  (`gh` 2.99+).
 - Multi-PR change: open every layer, each based on the one below, before
   babysitting.
 
@@ -114,16 +118,18 @@ On a PR from a fork the label comes from a `/ready` comment; babysit's
 
 Any later push to the PR, from you or a later session, goes through
 [writing-pr, After every push to an open PR](../writing-pr/SKILL.md#after-every-push-to-an-open-pr):
-update the description to match the change, then babysit again, because
-the push removed the label.
+edit the description in place to match the change, never by appending,
+then babysit again, because the push removed the label.
 
 ## Handoff
 
 Reply to the human with:
 
-- the PR URL and its label state. The PR body explains the change, so do
-  not repeat it here
-- how it was verified (surface, what you ran, what you saw, the media)
+- the PR URL and its label state
 - what you fixed from review, what you dismissed and why
 - anything left for them: escalated threads, parts you could not verify,
-  scope you declined
+  scope you declined, and any question you still have about the approach.
+  Open questions go here, not into the PR body
+
+The PR body already explains the change and how it was verified. Do not
+repeat either here.

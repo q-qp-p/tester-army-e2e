@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   DECISION_LABEL,
@@ -20,50 +21,19 @@ import {
   type OpenPullRequest,
 } from './rules.ts';
 
-const template = `<!--
-Title: Conventional Commits.
--->
+const template = readFileSync(new URL('../../.github/PULL_REQUEST_TEMPLATE.md', import.meta.url), 'utf8');
 
-## What
-
-<!-- The change as a user meets it. -->
-
--
-
-## Why
-
--
-
-## How it works
-
-1.
-
-## Issue
-
-<!-- Fixes #123. Required for fix, chore, test, perf, ci, build, and revert PRs. -->
-
-## Verified
-
-Ran it locally: yes | no - <why>
-
--
-
-## Checklist
-
-- [ ] Changeset added.
-`;
-
-const filled = `## What
-
-- Keeps the cursor after a reload.
-
-## Why
+const filled = `## Why
 
 - A reload moved it to the start of the field.
 
+## What
+
+- Keeps the cursor after a reload.
+
 ## How it works
 
-1. The reload handler restores the saved selection.
+The reload handler restores the saved selection.
 
 ## Issue
 
@@ -123,9 +93,9 @@ test('a description without the template heading counts', () => {
 });
 
 test('one filled description section is enough, placeholders are not', () => {
-  const body = template.replace('1.', '1. The reload handler restores the saved selection.').replace('yes | no - <why>', 'yes');
+  const body = template.replace('\n-\n', '\n- The reload handler restores the saved selection.\n').replace('yes | no - <why>', 'yes');
   assert.deepEqual(problems({ title: 'feat: x', body, closingIssues: 0 }), []);
-  assert.match(problems({ title: 'feat: x', body: body.replace('1. The reload handler restores the saved selection.', '1.'), closingIssues: 0 })[0] ?? '', /description is empty/);
+  assert.match(problems({ title: 'feat: x', body: body.replace('- The reload handler restores the saved selection.', '-'), closingIssues: 0 })[0] ?? '', /description is empty/);
 });
 
 test('an unclosed HTML comment hides the rest of the body', () => {

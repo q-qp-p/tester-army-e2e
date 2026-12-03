@@ -138,7 +138,7 @@ export function problems(pr: PullRequest): string[] {
     found.push(`A \`${type}\` PR needs an existing issue. Open one if there is none, then add \`Fixes #123\` under \`## Issue\`.`);
   }
   if (!described(pr.body)) {
-    found.push('The description is empty. Fill in `## What`, `## Why`, and `## How it works`.');
+    found.push('The description is empty. Fill in `## Why` and `## What`.');
   }
   if (!filled(section(pr.body, 'Verified'))) {
     found.push('`## Verified` is missing or empty. Say how you checked the change works.');

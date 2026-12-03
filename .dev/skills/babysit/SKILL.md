@@ -90,10 +90,11 @@ your own sleep loop.
 3. Fixes that change behavior get re-verified with the
    [verify](../verify/SKILL.md) skill before the push, not after.
 4. Push, then run `writing-pr`, "After every push to an open PR". When the
-   push changed behavior, API, scope, or a number in the body, rewrite the
-   steps under `## How it works`, capture again or remove any output,
+   push changed behavior, API, scope, or a number in the body, edit the
+   lines it made untrue in place, capture again or remove any output,
    benchmark, or recording it made stale, and run the `unslop` pass on what
-   you rewrote. Never describe the new behavior only in a thread reply.
+   you rewrote. A review round never adds a paragraph to the body. Never
+   describe the new behavior only in a thread reply.
 5. Reply on each thread citing the commit, and resolve the ones you fixed
    or disproved. Replies go after the push so they can cite it.
 6. `--watch` until the verdict changes. Repeat from step 1.
@@ -129,8 +130,8 @@ On `READY`:
 
 1. Re-read the PR body against the final diff
    (`gh pr diff <pr> --name-only`). It must describe the change as it now
-   stands, step by step, and its evidence must come from the current head
-   (`writing-pr` skill). Fix whatever drifted.
+   stands, inside the word budget, and its evidence must come from the
+   current head (`writing-pr` skill). Fix whatever drifted.
 2. Confirm everything in `escalated` is a thread you deliberately left for
    the human.
 3. `gh pr edit <pr> --add-label "Ready for Human Review"`, then snapshot

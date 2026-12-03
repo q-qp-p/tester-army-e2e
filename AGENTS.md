@@ -550,18 +550,24 @@ thread handled, and labeled `Ready for Human Review`. "It compiles" and
   the `e2e` MCP server (`.mcp.json`), a scratch project for `init`, the docs
   site. If you cannot verify something, say so; never imply you did.
 - The PR body is the source of truth for the change (`writing-pr` skill):
-  `## What`, `## Why`, `## How it works` as numbered steps through the diff,
-  then `## Verified`. It describes the head commit. After every push to a
-  branch with an open PR, whatever the task was, run the `writing-pr`
-  skill's "After every push to an open PR" steps. A push that changes how
-  the PR works, its scope, or a measured number edits the body in the same
-  step and captures stale evidence again. Run the `unslop` pass on the
-  text you edit. A body and a diff that disagree are a review finding.
-- `## Verified` states whether the change was run locally and carries the
-  evidence: CLI output, a main-vs-branch table for fixes, the `pnpm bench:ab`
-  table for a perf claim or a runner, agent, or engine change, a
-  `pnpm record:terminal` recording when terminal output or UI changes, and
-  the run's video for on-screen behavior.
+  `## Why` first, in a newcomer's words, `## What` as a code sample and the
+  changes for existing users, `## Trade-offs` one line each when you
+  weighed an alternative or took on a cost, `## How it works`, `## Issue`
+  when there is one, then `## Verified`. The
+  flow, file paths, and command output sit in `<details>` folds. It is the reviewer's context, not a review: at most
+  180 visible words, and never an inventory of the diff. It describes the
+  head commit. After every push to a branch with an open PR, whatever the
+  task was, run the `writing-pr` skill's "After every push to an open PR"
+  steps. A push that changes how the PR works, its scope, or a measured
+  number edits the body in the same step, in place and never by appending,
+  and captures stale evidence again. Run the `unslop` pass on the text you
+  edit. A body and a diff that disagree are a review finding.
+- `## Verified` states whether the change was run locally, what was seen in
+  up to three bullets, and what was not run. The evidence: a main-vs-branch
+  table for fixes, the `pnpm bench:ab` output in a fold for a perf claim or
+  a runner, agent, or engine change, a `pnpm record:terminal` recording
+  when terminal output or UI changes, and the run's video for on-screen
+  behavior.
 - Open every PR through the `ship-pr` skill (`.dev/skills/ship-pr`):
   checks, verification, fresh-context self-review, the PR, then the
   `babysit` skill (`.dev/skills/babysit`) until the label is on. Asking

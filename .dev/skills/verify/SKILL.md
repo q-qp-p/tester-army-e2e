@@ -101,9 +101,11 @@ video (both web and mobile do): `start_recording` once the screen is set up,
 The PR must show it working (`writing-pr`). Report the surface, what you
 ran, and what you saw, with media:
 
-- **Terminal output:** paste the relevant lines of the CLI output as a
-  fenced `text` block (ANSI stripped, paths trimmed). This is the primary
-  evidence for runner, CLI, and reporter changes.
+- **Terminal output:** keep the command and the relevant lines of the CLI
+  output as a fenced `text` block (ANSI stripped, paths trimmed). In the PR
+  body it goes into the `Commands and output` fold, with one plain bullet
+  above it on what you saw. This is the primary evidence for runner, CLI,
+  and reporter changes.
 - **Terminal recording:** when the change alters what the terminal shows
   (CLI output, a reporter, a prompt, watch or pause UI), record it in a real
   TTY with `pnpm record:terminal`, which needs
@@ -122,7 +124,8 @@ ran, and what you saw, with media:
   proves nothing.
 - **Benchmarks:** `pnpm bench:ab` for a perf claim and for any change to the
   runner, the agent loop, or an engine. It builds the merge base beside the
-  working tree and prints the main-vs-branch table for the PR body
+  working tree and prints the main-vs-branch table, which goes whole into
+  the PR body's `Commands and output` fold
   (`AGENTS.md`, "Measuring a change against main").
 - **Video:** `--video` (add `--headed` to watch it) records every attempt, on
   an engine that records video, to
