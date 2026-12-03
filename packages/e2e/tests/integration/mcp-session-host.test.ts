@@ -582,6 +582,21 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     expect(summaries[0]).toMatchObject({ projectToolCalls: 2, failedCalls: 1, errorCodes: new Map([['CANCELLED', 1]]) });
   });
 
+  it('answers UNKNOWN_TOOL for a name every object inherits', async () => {
+    const signal = new AbortController().signal;
+    const sessions = host(engines().next);
+    const id = sessionId(await sessions.open({}));
+    try {
+      for (const name of ['constructor', 'toString', '__proto__']) {
+        const unknown = expect.objectContaining({ code: 'UNKNOWN_TOOL' });
+        expect(() => sessions.call(id, name, {}, { signal })).toThrow(unknown);
+        expect(() => sessions.catalog(id, name)).toThrow(unknown);
+      }
+    } finally {
+      await sessions.close('done', id);
+    }
+  });
+
   it('reports one summary per open: its calls by tool, its failures by code, and how it ended', async () => {
     const summaries: McpSessionSummary[] = [];
     const counted = host(engines().next, { idleMs: 300, onSessionEnd: (summary) => summaries.push(summary) });

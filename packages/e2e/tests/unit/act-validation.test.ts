@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { redactParams, validateActOptions, validateParams } from '@e2e-dev/core/lib/agent/act-validation';
+import { redactParams, validateActOptions, validateParams, validateVerdict } from '@e2e-dev/core/lib/agent/act-validation';
+import { AgentError, isAgentError } from '@e2e-dev/core/lib/agent/error';
 import { templateParams } from '@e2e-dev/core/lib/cache/template';
 import { unique } from '@e2e-dev/core/lib/params';
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
@@ -81,5 +82,29 @@ describe('redactParams', () => {
         message: 'agent.act params has two keys that read "id <secret:probe>" once secret values are redacted; a key cannot be told apart by a secret',
       }),
     );
+  });
+});
+
+describe('agent error codes', () => {
+  // Names every object inherits: an `in` check on the code table would take them as codes.
+  const inherited = ['constructor', 'toString', '__proto__'];
+
+  it.each(inherited)('refuses %s as a verdict errorCode', (errorCode) => {
+    expect(() => validateVerdict({ status: 'failed', summary: 'no', errorCode }, 'custom', (text) => text)).toThrow(
+      `unknown errorCode ${JSON.stringify(errorCode)}`,
+    );
+  });
+
+  it.each(inherited)('does not take an error coded %s for an agent error', (code) => {
+    // A marked agent error from another realm whose code is not in the table.
+    expect(isAgentError(Object.assign(new AgentError('ACTION_FAILED', 'x'), { code }))).toBe(false);
+  });
+
+  it('accepts a code from the table', () => {
+    expect(validateVerdict({ status: 'failed', summary: 'no', errorCode: 'ACTION_FAILED' }, 'custom', (text) => text)).toEqual({
+      status: 'failed',
+      summary: 'no',
+      errorCode: 'ACTION_FAILED',
+    });
   });
 });

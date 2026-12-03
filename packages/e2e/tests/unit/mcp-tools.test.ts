@@ -5,8 +5,9 @@ import { loadAiSdk } from '@e2e-dev/core/lib/agent/ai-sdk';
 import { createGrammarTools } from '@e2e-dev/core/lib/agent/primitives';
 import { ScreenPresenter } from '@e2e-dev/core/lib/agent/screen-update';
 import { TestError } from '@e2e-dev/core/lib/internal/errors';
+import { defineTool } from '@e2e-dev/core/lib/agent/tool';
 import { createSessionCatalog } from '../../src/session-tools/catalog.ts';
-import { catalogLine, describeToolDetail, errorResult, firstScreenLine, invokeTool, resultFromOutput, toolJsonSchema } from '../../src/session-tools/tools.ts';
+import { catalogLine, catalogTool, describeToolDetail, errorResult, firstScreenLine, invokeTool, resultFromOutput, toolJsonSchema } from '../../src/session-tools/tools.ts';
 import { fakeExecutorContext } from '../helpers/fake-executor-context.ts';
 
 const extra = { signal: new AbortController().signal };
@@ -147,6 +148,27 @@ describe('invokeTool', () => {
     });
     expect(dispatched).toEqual([]);
     expect(resolveNow).not.toHaveBeenCalled();
+  });
+
+  it('resolves only own catalog names, and serves a project tool named like an inherited member', () => {
+    const { context } = fakeExecutorContext();
+    const warn = vi.fn();
+    const catalog = createSessionCatalog({
+      context,
+      screen: new ScreenPresenter(),
+      locator: {} as never,
+      session: {} as never,
+      tools: { toString: defineTool(tap, { mutates: false }) },
+      redaction: { redact: (text) => text, redactCut: (text) => text },
+      projectRoot: '/project',
+      recorder: undefined,
+      warn,
+    });
+    expect(warn).not.toHaveBeenCalled();
+    expect(catalog.project.has('toString')).toBe(true);
+    expect(catalogTool(catalog, 'toString')).toBeDefined();
+    expect(catalogTool(catalog, 'constructor')).toBeUndefined();
+    expect(catalogTool(catalog, '__proto__')).toBeUndefined();
   });
 
   it('lets a tool failure propagate with its code, for the host to render', async () => {

@@ -132,7 +132,7 @@ export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
   const readOnly = new Set(['observe', 'locate', 'test_lines', 'screenshot']);
   const project: ToolSet = {};
   for (const [name, tool] of Object.entries(createProjectTools(context, defined))) {
-    if (name in builtIn) {
+    if (Object.hasOwn(builtIn, name)) {
       options.warn(`project tool "${name}" is not served over MCP: the name belongs to a built-in session tool`);
       continue;
     }

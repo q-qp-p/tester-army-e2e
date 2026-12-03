@@ -9,8 +9,8 @@ import { validateJsonValue } from '../internal/json-value.ts';
 import { paramPointer, type ParamTemplate } from '../cache/template.ts';
 import { isSecret } from '../secrets.ts';
 import { isUnique } from '../params.ts';
-import type { ActOptions, AgentErrorCode, AgentParams, JsonValue, Secret } from '../types.ts';
-import { AgentError, CATEGORY_BY_CODE } from './error.ts';
+import type { ActOptions, AgentParams, JsonValue, Secret } from '../types.ts';
+import { AgentError, isAgentErrorCode } from './error.ts';
 import { BLOCKABLE_CODES, type StepVerdict } from './executor.ts';
 
 const MAX_SUMMARY_CHARS = 2_000;
@@ -242,12 +242,10 @@ export function validateVerdict(verdict: unknown, executorName: string, redact: 
     return invalid('summary must be a non-empty string');
   }
   const errorCode = candidate['errorCode'];
-  if (errorCode !== undefined) {
-    if (typeof errorCode !== 'string' || !(errorCode in CATEGORY_BY_CODE)) {
-      return invalid(`unknown errorCode ${JSON.stringify(errorCode)}`);
-    }
-  }
-  const code = errorCode as AgentErrorCode | undefined;
+  const code =
+    errorCode === undefined || isAgentErrorCode(errorCode)
+      ? errorCode
+      : invalid(`unknown errorCode ${JSON.stringify(errorCode)}`);
   if (status === 'passed' && code !== undefined) {
     return invalid('a passed verdict cannot carry an errorCode');
   }

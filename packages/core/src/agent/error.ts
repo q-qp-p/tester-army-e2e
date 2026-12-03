@@ -127,7 +127,15 @@ export class AgentError extends E2EError {
 export class ActionHookError extends AgentError {}
 
 /** The closed agent code set, derived from the one classification table. */
-const AGENT_CODES = new Set<string>(Object.keys(CATEGORY_BY_CODE));
+const AGENT_CODES: ReadonlySet<string> = new Set(Object.keys(CATEGORY_BY_CODE));
+
+/**
+ * True for a code in the closed agent code set. A set lookup, never `in` on
+ * the table, so a name the table inherits (`constructor`, `toString`) is not a code.
+ */
+export function isAgentErrorCode(value: unknown): value is AgentErrorCode {
+  return typeof value === 'string' && AGENT_CODES.has(value);
+}
 
 /**
  * Maps any runner error raised inside an invocation onto the closed agent code
@@ -136,8 +144,8 @@ const AGENT_CODES = new Set<string>(Object.keys(CATEGORY_BY_CODE));
 export function toAgentError(cause: unknown): AgentError {
   if (isAgentError(cause)) return cause;
   const classified = classifyError(cause);
-  if (AGENT_CODES.has(classified.code)) {
-    return new AgentError(classified.code as AgentErrorCode, classified.message, { cause });
+  if (isAgentErrorCode(classified.code)) {
+    return new AgentError(classified.code, classified.message, { cause });
   }
   if (classified.code === 'UNSUPPORTED_CAPABILITY' || classified.code === 'INVALID_CONFIG') {
     return new AgentError('POLICY_DENIED', classified.message, { cause });
@@ -158,7 +166,6 @@ export function isAgentError(value: unknown): value is AgentError {
     value instanceof Error &&
     AGENT_ERROR_MARKER in value &&
     'code' in value &&
-    typeof value.code === 'string' &&
-    value.code in CATEGORY_BY_CODE
+    isAgentErrorCode(value.code)
   );
 }

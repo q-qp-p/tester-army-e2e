@@ -43,7 +43,7 @@ import { SessionRegistry } from './sessions.ts';
 import { describeTestOutcome } from './test-outcome.ts';
 import { SessionUsage, type McpSessionSummary, type SessionEndedBy } from './usage.ts';
 import { runCodeApi } from '../session-tools/run-code.ts';
-import { actionResult, catalogLine, toolSignature, defineMcpTool, describeToolDetail, errorResult, firstScreenLine, invokeTool, redacting, redactResult, textResult, unavailableSessionTool, type McpToolCallExtra, type McpToolResult, type McpToolSpec } from '../session-tools/tools.ts';
+import { actionResult, catalogLine, catalogTool, toolSignature, defineMcpTool, describeToolDetail, errorResult, firstScreenLine, invokeTool, redacting, redactResult, textResult, unavailableSessionTool, type McpToolCallExtra, type McpToolResult, type McpToolSpec } from '../session-tools/tools.ts';
 
 /** How long one session may live, whatever happens. */
 const SESSION_TTL_MS = 4 * 60 * 60 * 1000;
@@ -314,7 +314,7 @@ export class SessionHost {
     if (tool === undefined) {
       return [`Session ${live.id} on target "${live.target.name}": ${Object.keys(live.catalog.tools).length} tools. Run one with call {tool, args}; tools {tool} shows a tool's arguments.`, ...this.catalogLines(live)].join('\n');
     }
-    const found = live.catalog.tools[tool];
+    const found = catalogTool(live.catalog, tool);
     if (found === undefined) throw unavailableSessionTool(live.target.name, live.catalog, tool);
     return describeToolDetail(tool, found, live.catalog.readOnly.has(tool));
   }
@@ -340,7 +340,7 @@ export class SessionHost {
       );
     }
 
-    const tool = live.catalog.tools[name];
+    const tool = catalogTool(live.catalog, name);
     live.usage.called(name, live.catalog.project.has(name));
     if (tool === undefined) {
       const error = unavailableSessionTool(live.target.name, live.catalog, name);

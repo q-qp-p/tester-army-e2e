@@ -21,7 +21,7 @@ import { sessionRecordings } from '@e2e-dev/core/lib/run/recordings';
 import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import type { SessionCatalog } from '../../session-tools/catalog.ts';
 import type { SessionRecorder } from '../../session-tools/recording.ts';
-import { actionResult, catalogLine, describeToolDetail, errorResult, firstScreenLine, invokeTool, redactResult, unavailableSessionTool } from '../../session-tools/tools.ts';
+import { actionResult, catalogLine, catalogTool, describeToolDetail, errorResult, firstScreenLine, invokeTool, redactResult, unavailableSessionTool } from '../../session-tools/tools.ts';
 import { sessionFills, sessionSecretLines, sessionSecretParams } from '../../session-tools/secrets.ts';
 import { heldTestToolCallScope } from './held-test-tool-scope.ts';
 import type { StepAttachmentRequest, StepAttachmentResponse, StepHoldMessage } from './protocol.ts';
@@ -282,7 +282,7 @@ export class HeldTestTools {
 
   /** Resolves a catalog entry, excluding inherited object members. */
   private tool(catalog: SessionCatalog, name: string): SessionCatalog['tools'][string] {
-    const tool = Object.hasOwn(catalog.tools, name) ? catalog.tools[name] : undefined;
+    const tool = catalogTool(catalog, name);
 
     if (tool !== undefined) {
       return tool;
