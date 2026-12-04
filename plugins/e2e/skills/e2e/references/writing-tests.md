@@ -451,7 +451,9 @@ await expect(loadOrder(-1)).rejects.toThrow(NotFoundError); // resolves/rejects:
 - Screenshots: `await expect(screen).toHaveScreenshot('home.png')`. The
   first run writes the file and fails: look at it, commit it, rerun.
   Files are per target and OS, so write CI's from a CI job with `-u`
-  (docs/visual-testing.mdx). `{ clip: { x, y, width, height } }` compares
+  (docs/visual-testing.mdx). On a machine with no files of its own,
+  `ignoreSnapshots: true` or `--ignore-snapshots` passes every call
+  without comparing. `{ clip: { x, y, width, height } }` compares
   one rectangle, and on the web and Electron `{ fullPage: true }` the whole page;
   `app.screenshot(label, options)` takes the same two.
 

@@ -456,6 +456,14 @@ describe('e2e run argument parsing', () => {
     expect(written(stderrSpy)).toContain("option '--device <name>' argument '   ' is invalid. must name a simulator, emulator, or phone");
   });
 
+  it('passes --ignore-snapshots on, and leaves it unset without the flag', async () => {
+    await invoke('run', '--ignore-snapshots');
+    expect(lastRunOptions().ignoreSnapshots).toBe(true);
+    runMock.mockClear();
+    await invoke('run');
+    expect(lastRunOptions().ignoreSnapshots).toBeUndefined();
+  });
+
   it('passes --fully-parallel on, and leaves it unset without the flag', async () => {
     await invoke('run', '--fully-parallel');
     expect(lastRunOptions().fullyParallel).toBe(true);
@@ -942,6 +950,7 @@ describe('e2e --version and --help', () => {
       '--max-failures',
       '--max-duration',
       '--repeat-each',
+      '--ignore-snapshots',
       '--no-cache',
       '--strict-cache',
       '-u',

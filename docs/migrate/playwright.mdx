@@ -54,6 +54,7 @@ A Playwright key such as `testDir`, `baseURL`, `use`, `webServer`, or
 | `expect.toPass` | [`expect.toPass`](/reference/config#expect-topass) |
 | `snapshotPathTemplate`, `snapshotDir` | [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate), from the project root; `{target}` for `{projectName}`, and no `{testDir}`, `{snapshotDir}`, or `{testName}` |
 | `maxFailures`, `use.headless: false` | `--max-failures <n>` and `--headed` on the CLI |
+| `ignoreSnapshots` | the same, see [`ignoreSnapshots`](/reference/config#ignoresnapshots) |
 | `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`, with `htmlReporter` from `@e2e-dev/html-reporter`; also `dot`, `line`, `json`, `markdown`, and `ctrf`; `output`, default `.e2e` |
 | `use.viewport`, `deviceScaleFactor`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | the same keys in `web({ ... })` |
 | `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, basicAuth, headers })`; `basicAuth` and `headers` apply to the app's origin only, [`credentialOrigins`](/reference/web#credentialorigins) adds more |
@@ -306,7 +307,6 @@ purpose. Use the workaround, or keep the test in Playwright.
 
 | Playwright | Use today |
 | --- | --- |
-| `ignoreSnapshots` | A tag and `--exclude-tag` to skip visual tests |
 | `expect.configure()` | `{ timeout }` on each call |
 | `@axe-core/playwright` | axe-core through `browser.addInitScript({ path: 'node_modules/axe-core/axe.min.js' })`, then `axe.run()` in `browser.evaluate` |
 | `expect.extend()` | An async helper that calls `expect` |

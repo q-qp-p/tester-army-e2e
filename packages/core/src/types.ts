@@ -2247,6 +2247,11 @@ export interface ProjectConfig<Services = Readonly<Record<string, unknown>>> {
    */
   cache?: CacheMode | CacheConfig;
   /**
+   * Every `toHaveScreenshot` passes without reading the screen or a stored
+   * screenshot; default false. `--ignore-snapshots` turns it on for one run.
+   */
+  ignoreSnapshots?: boolean;
+  /**
    * Named accounts. `credentials.user(name).password` is the handle of a
    * credential's password, a secret named `<name>.password`; `secrets.get()`
    * never returns it, so a credential and a secret may share a name.

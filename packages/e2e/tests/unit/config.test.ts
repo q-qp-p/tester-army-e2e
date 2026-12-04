@@ -90,6 +90,20 @@ describe('resolveConfig', () => {
     }
   });
 
+  it('resolves ignoreSnapshots, the flag over the config, without invalidating recordings', () => {
+    const resolved = (config: Partial<E2EConfig>, cli: CliOverrides = {}): boolean =>
+      resolveConfig({ targets: TARGETS, ...config }, { projectRoot: ROOT, env: BASE_ENV, cli }).ignoreSnapshots;
+    expect(resolved({})).toBe(false);
+    expect(resolved({ ignoreSnapshots: true })).toBe(true);
+    expect(resolved({ ignoreSnapshots: false }, { ignoreSnapshots: true })).toBe(true);
+    expect(resolve({ ignoreSnapshots: true }).configDigest).toBe(resolve({}).configDigest);
+    for (const value of ['true', 1, null]) {
+      expect(() =>
+        resolveConfig(invalid({ targets: TARGETS, ignoreSnapshots: value }), { projectRoot: ROOT, env: BASE_ENV, cli: { ignoreSnapshots: true } }),
+      ).toThrow(/^ignoreSnapshots must be a boolean/);
+    }
+  });
+
   it('resolves fullyParallel for each target, the flag over the target over the config, without invalidating recordings', () => {
     const targets: Target[] = [
       { name: 'plain', engine: stubEngine('web') },

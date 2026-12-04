@@ -112,6 +112,16 @@ jobs:
 Download the artifact into the project, check the images, and commit
 them.
 
+A machine with no screenshots of its own, such as a Mac when CI stores
+Linux ones, can skip the comparisons. Every `toHaveScreenshot` then passes.
+Pass `--ignore-snapshots` for one run, or set it in the config:
+
+```ts title="e2e.config.ts"
+ignoreSnapshots: process.platform !== 'linux',
+```
+
+That machine writes no screenshots either, with `--update-snapshots` too.
+
 ## When it fails
 
 The matcher takes screenshots until one matches, or until the assertion

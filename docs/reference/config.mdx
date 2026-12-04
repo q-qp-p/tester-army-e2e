@@ -98,6 +98,7 @@ export function defineConfig<
 | [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
 | [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
 | [`telemetry`](#telemetry) | `boolean` | `true` |
+| [`ignoreSnapshots`](#ignoresnapshots) | `boolean` | `false` |
 
 The full declaration is [`E2EConfig`](#e2econfig).
 
@@ -435,6 +436,24 @@ telemetry: false, // default: true
 - `e2e telemetry` loads the config too, and names it as the reason.
 - `true` leaves the choice to `e2e telemetry` and the environment variables.
 - It doesn't change the replay cache.
+
+#### `ignoreSnapshots`
+
+Passes every [`toHaveScreenshot`](/reference/expect#screenshot-matchers)
+without comparing, for a machine with no stored screenshots of its own.
+
+```ts
+ignoreSnapshots: process.platform !== 'linux', // default: false
+```
+
+- The matcher still checks its arguments, then passes without reading the
+  screen or a stored screenshot. `.not` passes too.
+- It writes nothing, with `--update-snapshots` too.
+- `--ignore-snapshots` turns it on for one run. No flag turns it off.
+- The replay cache counts it as a pass: an `agent.act` recording it follows
+  is kept as checked.
+- [`--since-last-run`](/reference/cli#since-last-run) keeps the passes of a
+  run with it on apart, so the next run without it runs those tests.
 
 ### targets
 
@@ -1949,6 +1968,7 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
   credentials?: Readonly<Record<string, CredentialConfig | undefined>>;
   secrets?: Readonly<Record<string, SecretConfig | undefined>>;
   telemetry?: boolean;
+  ignoreSnapshots?: boolean;
 }
 ```
 

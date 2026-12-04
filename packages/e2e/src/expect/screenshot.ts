@@ -85,6 +85,12 @@ export async function expectScreenshot(
   const file = store.file(call.stem);
   const stored: Stored = { file, shown: path.relative(store.projectRoot, file).split(path.sep).join('/') };
   const label = `${subject === undefined ? 'screen' : describeExpression(subject)} vs ${call.stem}.png`;
+  if (store.ignore) {
+    // Still a step, so the report shows the comparison the run left out. It verifies like the
+    // pass it stands for: otherwise the replay cache would evict every recording this was the only check of.
+    await context.steps.run('assertion', api, `${label} (ignored)`, async () => {}, { verifies: true });
+    return;
+  }
   await context.steps.run('assertion', api, label, async () => {
     const deadline = context.engine.deadline(call.timeout ?? context.engine.assertionTimeout);
     const reads = context.engine.reads(deadline);

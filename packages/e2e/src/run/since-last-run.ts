@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { E2EError, ConfigurationError, errorMessage } from '@e2e-dev/core/lib/internal/errors';
 import { compareCodePoints } from '@e2e-dev/core/lib/internal/globs';
-import { resultId } from '@e2e-dev/core/lib/internal/ids';
+import { resultId, sha256Hex } from '@e2e-dev/core/lib/internal/ids';
 import { isPlainObject } from '@e2e-dev/core/lib/internal/options';
 import { isStrictlyInside, onDiskPath } from '@e2e-dev/core/lib/internal/paths';
 import { outputLayout } from '@e2e-dev/core/lib/run/output';
@@ -74,7 +74,7 @@ export interface SinceLastRun extends LastRunRecord {
  * cannot record in `budgetMs` (2 minutes unless given) or at all, is
  * `SINCE_LAST_RUN_UNAVAILABLE`; an abort of `interrupt` is `INTERRUPTED`.
  */
-export function measureSinceLastRun(config: Pick<ResolvedRunConfig, 'projectRoot' | 'output' | 'cache' | 'configDigest' | 'configPath'>, interrupt: AbortSignal, budgetMs = RECORD_BUDGET_MS): Promise<SinceLastRun> {
+export function measureSinceLastRun(config: Pick<ResolvedRunConfig, 'projectRoot' | 'output' | 'cache' | 'configDigest' | 'configPath' | 'ignoreSnapshots'>, interrupt: AbortSignal, budgetMs = RECORD_BUDGET_MS): Promise<SinceLastRun> {
   return withGitBudget(
     interrupt,
     budgetMs,
@@ -82,7 +82,9 @@ export function measureSinceLastRun(config: Pick<ResolvedRunConfig, 'projectRoot
       const root = await repositoryRoot(onDiskPath(config.projectRoot), signal);
       // What one run wrote under the output and the cache is no change for the next to judge.
       const [tree, record] = await Promise.all([recordWorkingTree(root, [config.output, config.cache.dir], signal), readRecord(outputLayout(config.output).sinceLastRun)]);
-      const own = { configDigest: config.configDigest, configFile: config.configPath === undefined ? undefined : path.relative(config.projectRoot, config.configPath).split(path.sep).join('/') };
+      // A pass with the screenshots ignored compared none of them, so it is a record of its own: it settles no test for a run that compares.
+      const configDigest = config.ignoreSnapshots ? sha256Hex(`${config.configDigest}\nignoreSnapshots`) : config.configDigest;
+      const own = { configDigest, configFile: config.configPath === undefined ? undefined : path.relative(config.projectRoot, config.configPath).split(path.sep).join('/') };
       if ('missing' in record) return { tree, ...own, settled: new Map(), missing: record.missing };
       const other = record.configDigest === own.configDigest && record.configFile === own.configFile ? undefined : "the last run's record is of another config";
       return { tree, ...own, settled: other === undefined ? record.settled : new Map(), missing: other };

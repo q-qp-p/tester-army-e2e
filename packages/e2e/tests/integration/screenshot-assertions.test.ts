@@ -730,6 +730,54 @@ test('threshold', async ({ app, screen }) => {
   );
 
   it(
+    'passes every call without reading the screen under ignoreSnapshots, from the config or the run, and still checks its arguments',
+    async () => {
+      const { fake, asked } = screenEngine(() => screenPng(WHITE, BLUE));
+      const test = `import { test, expect } from 'e2e';
+
+test('ignored', async ({ app, screen }) => {
+  await app.open('/');
+  await expect(screen).toHaveScreenshot('home.png');
+  await expect(screen.getByRole('button')).not.toHaveScreenshot('home.png');
+});
+
+test('still checked', async ({ app, screen }) => {
+  await app.open('/');
+  await expect(screen).toHaveScreenshot('home.png', { treshold: 0.1 } as never);
+});
+`;
+      const { outcome, project } = await runProject(
+        { 'tests/home.e2e.ts': test },
+        { appUrl: FAKE_APP_URL, config: fakeConfig(fake, { ignoreSnapshots: true }) },
+      );
+      try {
+        const ignored = attemptOf(outcome, 'ignored');
+        expect(ignored.error).toBeUndefined();
+        expect(ignored.steps.filter((step) => step.api.endsWith('toHaveScreenshot')).map((step) => [step.label, step.status])).toEqual([
+          ['screen vs home.png (ignored)', 'passed'],
+          [expect.stringContaining('vs home.png (ignored)'), 'passed'],
+        ]);
+        expect(attemptOf(outcome, 'still checked').error?.code).toBe('INVALID_ARGUMENT');
+        expect(asked).toEqual([]);
+        expect(existsSync(path.join(project.dir, 'tests', 'home.e2e.ts-snapshots'))).toBe(false);
+
+        const compared = await runExisting(project, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
+        expect(attemptOf(compared, 'ignored').error?.message).toContain('no stored screenshot');
+        const stored = path.join(project.dir, 'tests', 'home.e2e.ts-snapshots');
+        const files = readdirSync(stored);
+        const reads = asked.length;
+        const byFlag = await runExisting(project, { appUrl: FAKE_APP_URL, config: fakeConfig(fake), runOptions: { ignoreSnapshots: true, updateSnapshots: true } });
+        expect(attemptOf(byFlag, 'ignored').error).toBeUndefined();
+        expect(asked.length).toBe(reads);
+        expect(readdirSync(stored)).toEqual(files);
+      } finally {
+        project.cleanup();
+      }
+    },
+    60_000,
+  );
+
+  it(
     'passes a .not on the first capture that differs',
     async () => {
       let armed = false;

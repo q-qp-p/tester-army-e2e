@@ -27,7 +27,7 @@ const DIGEST = 'd'.repeat(64);
 /** Measures the project at `cwd`, its output at `.e2e` and its cache at `.e2e/cache` there. */
 function measure(cwd: string, interrupt = live(), budgetMs?: number): Promise<SinceLastRun> {
   const output = path.join(cwd, '.e2e');
-  return measureSinceLastRun({ projectRoot: cwd, output, cache: { mode: 'off', store: undefined, dir: path.join(output, 'cache'), strict: false }, configDigest: DIGEST, configPath: path.join(cwd, 'e2e.config.ts') }, interrupt, budgetMs);
+  return measureSinceLastRun({ projectRoot: cwd, output, cache: { mode: 'off', store: undefined, dir: path.join(output, 'cache'), strict: false }, configDigest: DIGEST, configPath: path.join(cwd, 'e2e.config.ts'), ignoreSnapshots: false }, interrupt, budgetMs);
 }
 
 /** Writes `content` as the record of the project at `cwd`. */

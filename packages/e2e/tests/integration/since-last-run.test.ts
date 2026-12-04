@@ -183,6 +183,18 @@ describe('--since-last-run', () => {
     expect(calls).toEqual([]);
   });
 
+  it('keeps the passes of a run that ignores the screenshots apart from those of a run that compares them', async () => {
+    const project = fixture();
+    const ignoring = { ignoreSnapshots: true };
+    expect(executed((await run(project, {}, ignoring)).report)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(executed((await run(project, {}, ignoring)).report)).toEqual([]);
+
+    const compared = await run(project);
+    expect(compared.notices).toEqual([expect.stringContaining("the last run's record is of another config")]);
+    expect(executed(compared.report)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(executed((await run(project)).report)).toEqual([]);
+  });
+
   it('runs a test that did not pass again, alone while nothing changes, until it passes', async () => {
     const project = fixture({ ...THREE_TESTS, 'tests/gamma.e2e.ts': testFile('gamma', " throw new Error('gamma broke'); ") });
     const first = await run(project);

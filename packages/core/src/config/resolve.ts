@@ -82,6 +82,8 @@ export interface ResolvedConfig {
   /** `--update-snapshots`: `toHaveScreenshot` rewrites a stored screenshot that differs. */
   readonly updateSnapshots: boolean;
   readonly limits: ResolvedLimits;
+  /** `toHaveScreenshot` passes without reading the screen: `--ignore-snapshots`, else the config's `ignoreSnapshots`. */
+  readonly ignoreSnapshots: boolean;
   readonly credentials: ReadonlyMap<string, ResolvedCredential>;
   /** The `config.secrets` entries by name: what `secrets.get()` and an engine option take. */
   readonly secrets: ReadonlyMap<string, ResolvedSecret>;
@@ -142,6 +144,8 @@ export interface CliOverrides {
   output?: string;
   /** `--cache-dir <dir>`: the replay cache directory for this run, over `E2E_CACHE_DIR` and `cache.dir`. */
   cacheDir?: string;
+  /** `--ignore-snapshots`: `toHaveScreenshot` passes without reading the screen, over the config's `ignoreSnapshots`. */
+  ignoreSnapshots?: boolean;
   /** `--trace [mode]`: which attempts record a trace, over the config's and every target's `trace`. */
   trace?: RecordingMode;
   /** `--video [mode]`: which attempts record a video, over the config's and every target's `video`. */
@@ -176,6 +180,7 @@ const TOP_LEVEL_KEYS = new Set([
   'filters',
   'services',
   'cache',
+  'ignoreSnapshots',
   'credentials',
   'secrets',
   'telemetry',
@@ -298,6 +303,8 @@ export function resolveProjectConfig(
     throw new ConfigurationError('INVALID_CONFIG', 'failOnSkippedFailure must be a boolean');
   }
 
+  // Read before the flag is consulted, so a broken value fails with or without it.
+  const configIgnoreSnapshots = optionalBoolean(raw.ignoreSnapshots, 'ignoreSnapshots');
   const artifactStore = resolveArtifactStore(raw);
 
   const projectId = resolveProjectId(raw.projectId, options.projectRoot);
@@ -336,6 +343,7 @@ export function resolveProjectConfig(
     cache,
     updateSnapshots: cli.updateSnapshots === true,
     limits,
+    ignoreSnapshots: cli.ignoreSnapshots === true || configIgnoreSnapshots === true,
     credentials,
     secrets,
     allSecrets,
@@ -1071,6 +1079,8 @@ function computeConfigDigest(
     filters: _filters,
     services: _services,
     telemetry: _telemetry,
+    // Skipping a comparison never changes what a step records.
+    ignoreSnapshots: _ignoreSnapshots,
     artifacts: _artifacts,
     output: _output,
     trace: _trace,

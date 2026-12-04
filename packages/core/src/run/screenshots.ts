@@ -25,6 +25,8 @@ export interface ScreenshotContext {
    * comparison fails rather than passes.
    */
   readonly written: WrittenScreenshots;
+  /** `ignoreSnapshots`: every call passes without reading the screen or a stored screenshot. */
+  readonly ignore: boolean;
   readonly artifacts: ArtifactSink;
   /** The tolerance a call starts from; each of its own options wins. */
   readonly tolerance: ImageTolerance;
@@ -42,6 +44,7 @@ export interface ScreenshotContextOptions {
   readonly file: string;
   readonly titlePath: readonly string[];
   readonly written: WrittenScreenshots;
+  readonly ignore: boolean;
   readonly artifacts: ArtifactSink;
   readonly tolerance: ImageTolerance;
 }
@@ -86,6 +89,7 @@ export function createScreenshotContext(options: ScreenshotContextOptions): Scre
     update: options.update,
     ci: options.ci,
     written: options.written,
+    ignore: options.ignore,
     artifacts: options.artifacts,
     tolerance: options.tolerance,
   };

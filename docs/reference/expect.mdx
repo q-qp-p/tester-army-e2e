@@ -372,6 +372,7 @@ Both forms take the [Screenshot options](#screenshot-options). `fullPage` and
 | `--update-snapshots`, `-u` | A missing or different stored screenshot is written from a screen that holds still, and the matcher passes |
 | `.not` | Passes once the screen differs; with nothing stored it is `ASSERTION_FAILED` |
 | Tolerance | Both `maxDiffPixels` and `maxDiffPixelRatio` set: the smaller wins |
+| [`ignoreSnapshots`](/reference/config#ignoresnapshots), `--ignore-snapshots` | The matcher and its `.not` check their arguments and pass, without reading the screen or a stored screenshot |
 
 | Throws | When |
 | --- | --- |
