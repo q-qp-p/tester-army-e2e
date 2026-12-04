@@ -51,7 +51,6 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: expoSimulators({ buildId: process.env.E2E_IOS_BUILD_ID }),
-        videoTouches: false,
       }),
       app: { bundleId: 'com.example.app' },
     },
@@ -194,9 +193,9 @@ An attempt that records [video](/reference/config#video) records through
 agent-device, as it does locally, to `video/video.mp4` in its artifact
 directory.
 
-Set the mobile engine's `videoTouches: false`, as in [Setup](#setup).
-agent-device draws touches into a recording when it stops, which takes
-minutes on an Expo iOS simulator. The attempt then runs out its
+Leave the mobile engine's [`videoTouches`](/reference/mobile#videotouches)
+off. With it on, agent-device draws touches into a recording when it stops,
+which takes minutes on an Expo iOS simulator. The attempt then runs out its
 `cleanupTimeout` and keeps no file. Without touches, the stop takes about
 two seconds.
 

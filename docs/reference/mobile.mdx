@@ -87,7 +87,7 @@ The app under test is the target's `app`, not an engine option; see
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
 | [`settle`](#settle) | `number \| false` | `150` |
 | [`transition`](#transition) | `number` | `500` |
-| [`videoTouches`](#videotouches) | `boolean` | `true` |
+| [`videoTouches`](#videotouches) | `boolean` | `false` |
 
 Every optional value also accepts `undefined`, so values read straight from
 `process.env` need no conditional spread.
@@ -239,13 +239,15 @@ readonly videoTouches?: boolean | undefined;
 ```
 
 ```ts
-mobile({ platform: 'ios', videoTouches: false }); // default: true
+mobile({ platform: 'ios', videoTouches: true }); // default: false
 ```
 
-Whether a video recording draws agent-device's touch indicator where a test
-tapped. `false` records the plain screen and skips the pass that draws the
-indicator once the recording stops. On a hosted daemon such as Expo
-Simulators' that pass can outlast the attempt's `cleanupTimeout`.
+Whether a video the engine records through agent-device draws its touch
+indicator where a test tapped. `true` adds a pass that draws the indicator
+while the recording stops. It runs for every attempt recorded this way,
+including one whose video [`retain-on-failure`](/reference/config#video)
+then discards, and counts against the attempt's `cleanupTimeout`. A device
+provider's own recording ignores this option.
 
 #### The app under test
 

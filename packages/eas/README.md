@@ -23,7 +23,6 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: expoSimulators({ buildId: process.env.E2E_IOS_BUILD_ID }),
-        videoTouches: false,
       }),
       app: { bundleId: 'com.example.app' },
     },
@@ -56,7 +55,7 @@ Tests start once every slot has a simulator.
   `@e2e-dev/mobile` reports for its client.
 - `tags` are added to the run's own.
 
-Set the engine's `videoTouches: false` for video: drawing touches into a
+Leave the engine's `videoTouches` off for video: drawing touches into a
 recording on an Expo iOS simulator outlasts the attempt's cleanup. The package
 calls Expo's API with `fetch`, so there is no SDK to install.
 

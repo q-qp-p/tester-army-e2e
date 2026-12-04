@@ -4140,6 +4140,7 @@ describe('video', () => {
       path: path.join(artifactsDir, 'video', 'video.mp4'),
       quality: 'medium',
       recordingScope: 'device',
+      hideTouches: true,
     });
     const segments = await h.engine.artifacts!.stopVideo!(operation());
     expect(h.fake.lastArgs('recording.record')).toEqual({ platform: 'ios', action: 'stop' });
@@ -4184,13 +4185,14 @@ describe('video', () => {
       path: path.join(artifactsDir, 'video', 'video.mp4'),
       quality: 'medium',
       recordingScope: 'device',
+      hideTouches: true,
     });
     await h.engine.artifacts!.stopVideo!(operation());
     expect(h.fake.lastArgs('recording.record')).toEqual({ ...selection, action: 'stop' });
   });
 
-  it('records without the touch indicator when videoTouches is false', async () => {
-    const h = harness({ videoTouches: false });
+  it('draws the touch indicator only when videoTouches is true', async () => {
+    const h = harness({ videoTouches: true });
     recorder(h);
     await openAttempt(h);
     await h.engine.artifacts!.startVideo!(operation());
@@ -4200,7 +4202,6 @@ describe('video', () => {
       path: path.join(artifactsDir, 'video', 'video.mp4'),
       quality: 'medium',
       recordingScope: 'device',
-      hideTouches: true,
     });
   });
 

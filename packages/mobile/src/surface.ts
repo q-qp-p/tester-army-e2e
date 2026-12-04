@@ -477,13 +477,14 @@ function interactiveSnapshots(snapshot: MobileOptions['snapshot']): boolean {
 
 /**
  * Resolves the `videoTouches` option to whether recordings hide the touch
- * overlay; `'false'` used to draw the touches as if unset.
+ * overlay, which they do unless it is `true`. Anything but a boolean is
+ * refused: `'true'` would otherwise read as unset.
  */
 function hideTouches(videoTouches: MobileOptions['videoTouches']): boolean {
   if (videoTouches !== undefined && typeof videoTouches !== 'boolean') {
     throw new ConfigurationError('INVALID_CONFIG', `mobile: \`videoTouches\` must be true or false, got ${JSON.stringify(videoTouches)}`);
   }
-  return videoTouches === false;
+  return videoTouches !== true;
 }
 
 /** Calls one of the harness's trace hooks; a hook that throws, or one an older harness lacks, never fails the device's work. */
@@ -745,11 +746,12 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   // --- video ---
 
   /**
-   * Asks the device to record its screen into the attempt directory. Taps stay
-   * visible in the recording (agent-device's touch indicator), which is the
-   * closest a phone comes to a cursor, unless `videoTouches` is `false`. A
-   * device provider that records its devices records the attempt instead,
-   * when the slot rides one of its leases.
+   * Asks the device to record its screen into the attempt directory. The
+   * recording is the plain screen unless `videoTouches` is `true`: agent-device
+   * draws its touch indicator while the recording stops, a pass that counts
+   * against the attempt's cleanup budget and is wasted on a video the run
+   * then discards. A device provider that records its devices records the
+   * attempt instead, when the slot rides one of its leases.
    */
   async startVideo(operation: OperationContext): Promise<void> {
     const attempt = this.attempt;
