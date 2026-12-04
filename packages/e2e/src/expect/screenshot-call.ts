@@ -2,6 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
+import { isFraction, isPixelCount } from '@e2e-dev/core/lib/config/screenshot-tolerance';
 import { TestError } from '@e2e-dev/core/lib/internal/errors';
 import type { ImageTolerance } from '@e2e-dev/core/lib/internal/image';
 import { checkStepTimeout } from '@e2e-dev/core/lib/internal/time';
@@ -28,7 +29,6 @@ export type ScreenshotTarget =
   | { readonly kind: 'screen'; readonly region: ScreenshotRegion };
 
 const OPTION_KEYS = ['threshold', 'maxDiffPixels', 'maxDiffPixelRatio', 'mask', 'maskColor', 'timeout', 'fullPage', 'clip'] as const;
-const DEFAULT_THRESHOLD = 0.2;
 const DEFAULT_MASK_COLOR: readonly [number, number, number] = [255, 0, 255];
 /** Characters a stored screenshot's name may not hold: path separators, controls, and what Windows refuses in a file name. */
 const UNSAFE_NAME = /[\\/<>:"|?*\p{Cc}]/u;
@@ -66,17 +66,20 @@ export function parseScreenshotCall(
     throw new TestError('INVALID_ARGUMENT', `${api} on a locator compares the match's box and takes no ${options.fullPage === undefined ? 'clip' : 'fullPage'}; call it on screen for the whole page or a part of it`);
   }
   const maxDiffPixels: unknown = options?.maxDiffPixels;
-  if (maxDiffPixels !== undefined && !(typeof maxDiffPixels === 'number' && Number.isInteger(maxDiffPixels) && maxDiffPixels >= 0)) {
+  if (maxDiffPixels !== undefined && !isPixelCount(maxDiffPixels)) {
     throw new TestError('INVALID_ARGUMENT', `${api} option maxDiffPixels must be a whole number of pixels, 0 or more`);
   }
   const timeout: unknown = options?.timeout;
   checkStepTimeout(timeout, `${api} option`);
+  const maxDiffPixelRatio = fraction(api, 'maxDiffPixelRatio', options?.maxDiffPixelRatio);
+  // The two budgets combine as the smaller, so a call that sets either sets both: the config's other one would cap it.
+  const budget = maxDiffPixels === undefined && maxDiffPixelRatio === undefined ? store.tolerance : { maxDiffPixels, maxDiffPixelRatio };
   return {
     stem: named ? namedStem(api, nameOrOptions) : unnamedStem(store),
     tolerance: {
-      threshold: fraction(api, 'threshold', options?.threshold) ?? DEFAULT_THRESHOLD,
-      maxDiffPixels,
-      maxDiffPixelRatio: fraction(api, 'maxDiffPixelRatio', options?.maxDiffPixelRatio),
+      threshold: fraction(api, 'threshold', options?.threshold) ?? store.tolerance.threshold,
+      maxDiffPixels: budget.maxDiffPixels,
+      maxDiffPixelRatio: budget.maxDiffPixelRatio,
     },
     masks: maskExpressions(api, options?.mask),
     maskColor: options?.maskColor === undefined ? DEFAULT_MASK_COLOR : parseColor(api, options.maskColor),
@@ -90,7 +93,7 @@ export function parseScreenshotCall(
 /** A number option from 0 to 1. */
 function fraction(api: string, option: string, value: unknown): number | undefined {
   if (value === undefined) return undefined;
-  if (typeof value === 'number' && value >= 0 && value <= 1) return value;
+  if (isFraction(value)) return value;
   throw new TestError('INVALID_ARGUMENT', `${api} option ${option} must be a number from 0 to 1`);
 }
 

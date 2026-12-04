@@ -1391,13 +1391,23 @@ export interface ScreenExpectation {
 /** Options of `expect(screen).toHaveScreenshot`: those of a locator's, and the part of the screen `app.screenshot` takes. */
 export interface ScreenScreenshotOptions extends ScreenshotOptions, AppScreenshotOptions {}
 
+/** The `expect` config key: defaults of the matchers. */
+export interface ExpectConfig {
+  /**
+   * Default tolerance of every `toHaveScreenshot` call. A call's `threshold`
+   * replaces the config's, and a call that sets `maxDiffPixels` or
+   * `maxDiffPixelRatio` uses neither of the config's.
+   */
+  toHaveScreenshot?: Pick<ScreenshotOptions, 'threshold' | 'maxDiffPixels' | 'maxDiffPixelRatio'>;
+}
+
 /** Options of `toHaveScreenshot`. */
 export interface ScreenshotOptions {
-  /** How far one pixel's color may drift and still count as the same, from 0 (exact) to 1. Default `0.2`. */
+  /** How far one pixel's color may drift and still count as the same, from 0 (exact) to 1. Default `config.expect.toHaveScreenshot.threshold`, else `0.2`. */
   threshold?: number;
-  /** How many pixels may differ. Default `0`. */
+  /** How many pixels may differ. Default `0`, or `config.expect.toHaveScreenshot`'s when the call sets no `maxDiffPixelRatio` either. */
   maxDiffPixels?: number;
-  /** What share of the pixels may differ, from 0 to 1. Default `0`. */
+  /** What share of the pixels may differ, from 0 to 1. Default `0`, or `config.expect.toHaveScreenshot`'s when the call sets no `maxDiffPixels` either. */
   maxDiffPixelRatio?: number;
   /** Locators painted over before comparing, for content that changes from run to run. */
   mask?: readonly Locator[];
@@ -2155,6 +2165,8 @@ export interface ProjectConfig<Services = Readonly<Record<string, unknown>>> {
   assertionTimeout?: number;
   /** Default timeout and pauses for `expect(fn).toPass()`. */
   toPass?: PassOptions;
+  /** Defaults of the `expect` matchers. */
+  expect?: ExpectConfig;
   /** Budget of each `afterEach` hook, fixture teardown, and engine cleanup in milliseconds; default 30000. */
   cleanupTimeout?: number;
   /** Retries per test, 0 through 10; default 1 in CI, else 0. */

@@ -397,6 +397,9 @@ Both forms take the [Screenshot options](#screenshot-options). `fullPage` and
   same, from 0 (exact) to 1.
 - `maxDiffPixels` is how many pixels may differ.
 - `maxDiffPixelRatio` is the share of the pixels that may differ, from 0 to 1.
+- [`config.expect.toHaveScreenshot`](/reference/config#expect) sets the
+  default `threshold`, and the default `maxDiffPixels` and `maxDiffPixelRatio`
+  of a call that sets neither.
 - `mask` lists locators painted over before comparing, for content that
   changes from run to run.
 - `maskColor` is the color of the `mask` boxes, as `#rrggbb`.

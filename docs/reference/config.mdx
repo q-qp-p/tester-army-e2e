@@ -80,6 +80,7 @@ export function defineConfig<
 | [`actionTimeout`](#actiontimeout) | `number` | `30000` |
 | [`assertionTimeout`](#assertiontimeout) | `number` | `5000` |
 | [`toPass`](#topass) | `PassOptions` | [See defaults](#topass) |
+| [`expect`](#expect) | `object` | [See defaults](#expect) |
 | [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
 | [`retries`](#retries) | `number` | `0`, `1` in CI |
 | [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
@@ -104,7 +105,8 @@ The full declaration is [`E2EConfig`](#e2econfig).
 
 - An unknown key at any level is `INVALID_CONFIG`. There is no top-level
   `app` key: each target declares [the app it tests](#the-app-under-test).
-- Every numeric value must be a safe integer.
+- Every numeric value must be a safe integer, apart from the fractions in
+  [`expect.toHaveScreenshot`](#expect).
 - Every timeout in milliseconds, here and in `app.command` and `agents`, is at
   most 2147483647 (about 24 days). A larger one is `INVALID_CONFIG`.
 - An optional key takes a value or is left out. Under
@@ -225,6 +227,30 @@ Invalid values or unknown keys are reported as `INVALID_CONFIG` at config load.
 In `beforeAll`, `afterAll`, and worker fixture teardown, the configured
 defaults apply to `expect.poll` and `toPass`. Retries are capped by the
 hook deadline.
+
+#### `expect`
+
+The defaults of the matchers. `toHaveScreenshot` is the default tolerance of
+every [`toHaveScreenshot`](/reference/expect#screenshot-matchers) call.
+
+```ts
+expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
+```
+
+| Option | Type | Default |
+| --- | --- | --- |
+| `threshold` | `number` | `0.2` |
+| `maxDiffPixels` | `number` | unset |
+| `maxDiffPixelRatio` | `number` | unset |
+
+- With neither budget set, no pixel may differ. With both, the smaller one
+  applies.
+- `threshold` and `maxDiffPixelRatio` are numbers from 0 to 1.
+- `maxDiffPixels` is a whole number, 0 or more.
+- A call's `threshold` replaces the config's. A call that sets `maxDiffPixels`
+  or `maxDiffPixelRatio` uses neither of the config's.
+
+Invalid values or unknown keys are reported as `INVALID_CONFIG` at config load.
 
 #### `cleanupTimeout`
 
@@ -1885,6 +1911,9 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
   actionTimeout?: number;
   assertionTimeout?: number;
   toPass?: PassOptions;
+  expect?: {
+    toHaveScreenshot?: Pick<ScreenshotOptions, 'threshold' | 'maxDiffPixels' | 'maxDiffPixelRatio'>;
+  };
   cleanupTimeout?: number;
   retries?: number;
   failOnSkippedFailure?: boolean;

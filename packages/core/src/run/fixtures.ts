@@ -187,6 +187,7 @@ export function createFixtures(environment: AttemptEnvironment): AttemptFixtures
             titlePath: environment.test.titlePath,
             written: environment.test.writtenScreenshots,
             artifacts: environment.artifacts,
+            tolerance: environment.config.toHaveScreenshot,
           }),
         }),
   });
