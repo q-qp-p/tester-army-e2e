@@ -557,11 +557,11 @@ writes your package manager's command: `npx e2e mcp`, `pnpm exec e2e mcp`,
   </Tab>
 </Tabs>
 
-- **The plugin.** The [e2e plugin](/coding-agents#install-the-skill) for
-  Codex and Cursor includes the server as `npx -y e2e@<version> mcp`, which
-  runs the plugin's e2e release even when the project has another version
-  installed. In Claude Code, or without the plugin, register the server in
-  the project.
+- **The plugin.** The [e2e plugin](/coding-agents#install-the-skill)
+  includes the server as `npx -y e2e@<version> mcp`, which runs the
+  plugin's e2e release even when the project has another version installed.
+  Without the plugin, register the server in the project. With both, the
+  agent sees every tool twice, so remove one.
 - **`Connection closed`.** When the client reports it and the command fails
   in a terminal with `EBADDEVENGINES`, the project's `devEngines` pins
   another package manager. Register that manager's command, such as

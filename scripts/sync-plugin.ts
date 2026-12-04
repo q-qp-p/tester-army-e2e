@@ -5,11 +5,8 @@
  * (the runner's, so plugin installs update with each release), the Claude,
  * Cursor, Devin, and Agent Plugins manifests (from Codex's), and mcp.json,
  * which pins the MCP server's `npx` launcher to that version, are generated
- * here. The Claude plugin carries no MCP server, so there is no .mcp.json:
- * Claude Code (and Codex without a path) loads one from the plugin root by
- * default. `version-packages`
- * runs it after `changeset version`. Use --check in CI to report missing,
- * stale, or removed generated files.
+ * here. `version-packages` runs it after `changeset version`. Use --check in
+ * CI to report missing, stale, or removed generated files.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -97,14 +94,13 @@ const json = (value: unknown) => Buffer.from(`${JSON.stringify(value, null, 2)}\
 
 const versioned = { ...codexManifest, version: runner.version };
 generated.set(join(plugin, '.codex-plugin/plugin.json'), json(versioned));
-// Claude reads the same top-level fields plus its directory listing's name and links, without
-// the MCP server; JSON.stringify drops the undefined fields.
+// Claude reads the same top-level fields, Codex's path to mcp.json included, plus its directory
+// listing's name and links; JSON.stringify drops the undefined fields.
 generated.set(
   join(plugin, '.claude-plugin/plugin.json'),
   json({
     ...versioned,
     interface: undefined,
-    mcpServers: undefined,
     displayName: codexManifest.interface.displayName,
     documentationUrl: 'https://e2e.com/docs',
     privacyPolicyUrl: codexManifest.interface.privacyPolicyURL,
@@ -158,8 +154,8 @@ generated.set(
     mcpServers: { e2e: server },
   }),
 );
-// The Agent Plugins MCP config Copilot finds by convention and Codex and Cursor reach by path:
-// its own $schema and an explicit transport type, both of which Codex ignores.
+// The Agent Plugins MCP config Copilot finds by convention and Claude, Codex, and Cursor reach by
+// path: its own $schema and an explicit transport type, both of which Codex ignores.
 generated.set(
   join(plugin, 'mcp.json'),
   json({
@@ -184,9 +180,6 @@ for (const [path, content] of generated) {
   }
 }
 
-if (existsSync(join(plugin, '.mcp.json'))) {
-  problems.push('plugins/e2e/.mcp.json would give the Claude plugin an MCP server; delete it');
-}
 if (check && stale.length > 0) {
   problems.push(`Plugin files are out of date; run pnpm plugins:sync:\n${stale.join('\n')}`);
 }
