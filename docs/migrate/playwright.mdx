@@ -135,6 +135,7 @@ run only in a browser, so a test that uses it declares
 | `getByAltText(alt)` | `getByRole('image', alt)` |
 | `filter({ hasText, hasNotText, has, hasNot })`, `first()`, `last()`, `nth(i)`, `count()`, `or()`, `all()` | the same |
 | `page.locator(selector)`, `page.frameLocator(selector)` | the same on `browser`; CSS, `xpath=`, and `>>` chains work |
+| `locator.locator(selector)` | `browser.locator(selector, { within: locator })`; a `getBy*` query chains on the locator itself |
 | `page.click(selector)`, `page.fill(selector, value)`, `page.waitForSelector(selector)` | `browser.locator(selector).tap()`, `.fill(value)`, `.waitFor()` |
 
 </Accordion>
@@ -374,7 +375,6 @@ purpose. Use the workaround, or keep the test in Playwright.
 | `page.goto('data:...')`, `'file://...'` | `route.fulfill({ body, contentType: 'text/html' })` on an app URL. Only `http` and `https` open |
 | `getByRole(role, { includeHidden })` | `browser.locator('role=button[include-hidden=true]')`. A role query follows the accessibility tree |
 | `--grep @smoke` for a tag, a regex positional, `file:line:column` | `--tag smoke`; a glob or a bare name; `file:line` |
-| `locator.locator(selector)` | A `screen` query inside the scope, such as `card.getByRole('button', { name: 'Close' })`, or one `browser.locator` selector, such as `'.card >> .close'` |
 | `getByTitle()` | `browser.locator('[title="Close"]')`. A title is a DOM attribute, so it has no `screen` query |
 | `page.waitForLoadState()` | An assertion on what the next page shows. A navigation waits for `load`, and each action and assertion waits for its node |
 | `npx playwright codegen`, the Inspector | [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) lets a coding agent drive the app while it writes the test; `screen.debug()` prints the tree |

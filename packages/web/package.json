@@ -62,8 +62,8 @@
     "playwright-core": "1.65.1"
   },
   "peerDependencies": {
-    "@e2e-dev/core": ">=0.25.1 <1",
-    "e2e": ">=0.25.1 <1"
+    "@e2e-dev/core": ">=0.27.0 <1",
+    "e2e": ">=0.27.0 <1"
   },
   "peerDependenciesMeta": {
     "e2e": {

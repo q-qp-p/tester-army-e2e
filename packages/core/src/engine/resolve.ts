@@ -59,12 +59,12 @@ export function shownText(node: Pick<SemanticNode, 'name' | 'text'>): string | u
  * alone with `textQuery: 'text'`), and both answer with the innermost match,
  * since a container echoing a descendant's text is not a second match;
  * `placeholder`, `displayValue`, and `testId` compare their one field.
- * `visible` drops hidden nodes from any kind. `scope` searches strict
- * descendants of the scope's matches; `filter` keeps a match whose own or
- * descendants' name, text, or value matches `hasText`, so it also keeps a
- * node a `text` query skips (one that shows other text under that name), and
- * whose descendants answer `has`; `index` picks `first`, `last`, or a
- * position.
+ * `visible` drops hidden nodes from any kind. `scope`, on a query or a
+ * selector, searches strict descendants of the scope's matches; `filter`
+ * keeps a match whose own or descendants' name, text, or value matches
+ * `hasText`, so it also keeps a node a `text` query skips (one that shows
+ * other text under that name), and whose descendants answer `has`; `index`
+ * picks `first`, `last`, or a position.
  * `frame` is `FRAME_NOT_FOUND`: a semantic tree has no nested documents.
  */
 export function resolveExpression(
@@ -89,6 +89,8 @@ export function expressionSelectors(expression: LocatorExpression): readonly str
   const walk = (node: LocatorExpression): void => {
     switch (node.kind) {
       case 'selector':
+        // `resolveExpression` resolves the scope before it asks for the selector.
+        if (node.scope !== undefined) walk(node.scope);
         found.add(node.selector);
         return;
       case 'query':
@@ -213,7 +215,12 @@ function resolve(
           { retryable: false },
         );
       }
-      return [...options.selector(expression.selector, tree.all.slice(within.start, within.end))];
+      const ranges =
+        expression.scope === undefined
+          ? [within]
+          : descendantRanges(resolve(expression.scope, within, tree, options), within, tree);
+      // One call over every candidate, even none, so the hook still parses the selector.
+      return [...options.selector(expression.selector, ranges.flatMap(({ start, end }) => tree.all.slice(start, end)))];
     }
     case 'frame':
       throw new EngineError(

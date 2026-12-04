@@ -95,6 +95,7 @@ describe('todos', () => {
 | `cy.screenshot()`, `cy.get(selector).screenshot()` | `app.screenshot('label', { fullPage: true })`, `locator.screenshot('label')` |
 | `cy.get('[data-cy=x]')`, `.find('[data-cy=x]')` | `screen.getByTestId('x')`, `row.getByTestId('x')` |
 | `cy.get('css')` | `browser.locator('css')`, web only; prefer a role or label |
+| `.find('css')` | `browser.locator('css', { within: subject })`, where `subject` is a locator |
 | `cy.contains('text')`, `cy.contains('li', 'text')` | `screen.getByText('text', { exact: false })`, `screen.getByRole('listitem').filter({ hasText: 'text' })` |
 | `.click()`, `.dblclick()`, `.clear()`, `.check()`, `.uncheck()`, `.focus()`, `.blur()`, `.first()`, `.last()`, `.scrollIntoView()` | The same |
 | `.rightclick()`, `.eq(n)`, `.selectFile(path)` | `.secondaryTap()`, `.nth(n)`, `.setInputFiles(path)` |
@@ -124,7 +125,7 @@ Planned gaps are on the roadmap, and Not yet gaps have no date. Not planned gaps
 
 | Cypress | Use today |
 | --- | --- |
-| `.find('css')`, `.filter('css')`, `.not('css')` | Chain a `getBy*` query, or write one selector: `browser.locator('li.active >> .title')` |
+| `.filter('css')`, `.not('css')` | Write one selector: `browser.locator('li.active')`, `browser.locator('li:not(.disabled)')` |
 | `.invoke()`, `.its()`, `.then($el => ...)` | `getAttribute()`, `textContent()`, `inputValue()`, or `browser.evaluate`; wrap in `expect.poll` to retry |
 | `have.class`, `have.css`, `have.prop`, `be.empty` | `expect(browser).toHaveClass(locator, /regexp/)`, `expect(locator).toBeEmpty()` for an empty field or node with no text (Cypress's `be.empty` means no child nodes), or `expect.poll(() => browser.evaluate(...))` |
 | `.trigger()` | `hover()`, `dragTo()`; for other synthetic events use `browser.evaluate` |

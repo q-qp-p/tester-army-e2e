@@ -663,9 +663,35 @@ const conditions = browser.locator(
 - `locator` stops at a closed shadow root, which `screen` queries reach into.
   See [Shadow DOM](#shadow-dom).
 
+Pass `within` to run the selector inside another locator, as Playwright's
+`within.locator(selector)` does:
+
+```ts
+const row = screen.getByRole('row', { name: /Ada Lovelace/ });
+await expect(browser.locator('td.price', { within: row })).toHaveText('$12');
+```
+
+- The selector runs from each element `within` matches. The locator matches
+  every element it reaches from any of them, each one time, in Playwright's
+  order: the matches under the first `within` match, then the new ones under
+  the next. With nested `within` matches that is not always document order.
+- A position in the selector applies to those combined matches, not to each
+  `within` match: `browser.locator('.price >> nth=0', { within: rows })` is
+  the first price of all rows, one element, as in Playwright.
+- A leading `//`, `:scope`, and `xpath=..` start at that element, as in
+  Playwright.
+- `within` is any locator from `screen` or `browser`, filtered or not. One
+  from `frameLocator` keeps its frame, so the result is inside that frame.
+- Under a `within` inside a closed shadow root, a `:scope` combinator
+  (`:scope > li`) on the root's direct child matches nothing. Use `li` or
+  `xpath=./li` there.
+
 | Throws | When |
 | --- | --- |
 | `INVALID_LOCATOR` | An empty selector, or a `*` capture before the last part (`*css=article >> text=Hello`). |
+| `INVALID_LOCATOR` | `within` is not an e2e locator from this test's `screen` or `browser`, or the options have another key. |
+| `INVALID_LOCATOR` | The second argument is not an options object, as in `selectors.map(browser.locator)`, which passes the index. |
+| `UNSUPPORTED_CAPABILITY` | `within` is a `getByDisplayValue` query, when the locator resolves. |
 
 #### `frameLocator`
 
@@ -677,8 +703,9 @@ await payment.getByLabel('Card number').fill('4242424242424242');
 ```
 
 It returns a `FrameScreen`, a `Screen` whose queries answer from inside the
-frame. In a frame, `locator` takes a CSS or XPath selector, and
-`frameLocator` enters a nested frame. Use the frame's `locator` only when the
+frame. In a frame, `locator` takes a CSS or XPath selector and no options,
+and `frameLocator` enters a nested frame. To scope a selector inside a locator
+in the frame, pass that locator to `browser.locator` as `within`. Use the frame's `locator` only when the
 control has no accessible name, label, placeholder, or test id.
 
 ```ts
@@ -710,6 +737,7 @@ The errors are the same at the page and inside a frame:
 | Throws | When |
 | --- | --- |
 | `INVALID_LOCATOR` | An empty selector, here or in the frame's `locator`. |
+| `INVALID_LOCATOR` | The frame's `locator` gets a second argument. |
 | `LOCATOR_NOT_FOUND` | No frame matches. |
 | `LOCATOR_AMBIGUOUS` | Several frames match. |
 
@@ -1853,7 +1881,7 @@ export interface Browser extends Expectable<BrowserExpectation> {
   url(): Promise<string>;
   title(): Promise<string>;
   waitForURL(url: string | RegExp, options?: { timeout?: number }): Promise<void>;
-  locator(selector: string): Locator;
+  locator(selector: string, options?: { within?: Locator }): Locator;
   frameLocator(selector: string): FrameScreen;
   evaluate<T extends JsonValue>(fn: string | (() => T | Promise<T>)): Promise<T>;
   evaluate<T extends JsonValue, Arg extends JsonValue>(

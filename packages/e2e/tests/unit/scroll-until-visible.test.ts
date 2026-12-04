@@ -247,7 +247,7 @@ describe('screen.scrollUntilVisible', () => {
 });
 
 describe("a locator made by another target's screen", () => {
-  const FOREIGN = "the one given belongs to another target's screen or another attempt";
+  const FOREIGN = "the one given belongs to another target's screen or another engine session";
   const targets = () => ({
     web: scrollScreen({ screens: [[TARGET]] }),
     mobile: scrollScreen({ screens: [[TARGET]] }),

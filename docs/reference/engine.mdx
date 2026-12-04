@@ -1533,10 +1533,11 @@ async locate(expression) {
   it. A browser engine answers with its own query engine, where `text` reads
   text content and never an accessible name.
 - A `selector` expression needs the `selector` option, which answers
-  synchronously. An engine whose selector language is asynchronous (a
-  DevTools query, a device daemon) queries every selector
-  `expressionSelectors(expression)` returns first, then answers from those
-  results.
+  synchronously. With a `scope`, the option gets the descendants of the
+  scope's matches, in one call. An engine whose selector language is
+  asynchronous (a DevTools query, a device daemon) queries every selector
+  `expressionSelectors(expression)` returns first, a scope's included, then
+  answers from those results.
 - A `frame` expression is `FRAME_NOT_FOUND`.
 - A `union` expression matches either branch in document order, without duplicate nodes.
 
@@ -2084,6 +2085,7 @@ The factory runs once per attempt with an `EngineFixtureContext`:
 | `attachArtifact(kind, relativePath)` | Registers a file the current step produced under the attempt artifact directory. |
 | `attachViewport(viewport)` | Records the viewport the current step established. |
 | `locator(expression)` | Mints a public locator from a raw expression, such as a platform selector. |
+| `expressionOf(api, locator)` | Reads the expression behind a test's locator. |
 | `screen(scope)` | Mints a screen scope whose every query is wrapped by `scope`, such as a nested document. |
 | [`expectable(target, factory)`](#expectations) | Makes `expect(fixture)` return matchers. |
 
@@ -2092,6 +2094,7 @@ The factory runs once per attempt with an `EngineFixtureContext`:
 | `INVALID_CONFIG` | The factory returns a plain surface, not one declared through `context.fixture`, the first time a test reaches for it. |
 | `APP_URL_REQUIRED` | `app.resolveUrl` on a target that declares no URL. |
 | `POLICY_DENIED` | `app.resolveUrl` with any scheme but `http:` and `https:` (`about:blank` aside). |
+| `INVALID_LOCATOR` | `expressionOf` with a value that is not an e2e locator, or one from another target's screen or another engine session. The message names `api`. |
 
 ```ts
 export type EngineFixtureFactory = (context: EngineFixtureContext) => object;
@@ -2115,6 +2118,7 @@ export interface EngineFixtureContext {
   ): void;
   attachViewport(viewport: { width: number; height: number; scale: number }): void;
   locator(expression: LocatorExpression): Locator;
+  expressionOf(api: string, locator: Locator): LocatorExpression;
   screen(scope: (expression: LocatorExpression) => LocatorExpression): Screen;
   expectable<T extends object, E extends object>(target: T, factory: () => E): T & Expectable<E>;
 }
@@ -2301,6 +2305,14 @@ export interface SemanticNode {
 
 The `selector` expression kind carries a platform-native selector string;
 `frame` scopes a query into a nested document.
+
+A `selector` with a `scope` runs from each node the scope matches, the way
+the platform chains one selector after another. The web engine uses
+Playwright's `scope.locator(selector)`, and `resolveExpression` searches the
+scope's descendants. `browser.locator(selector, { within })` builds one
+through [`expressionOf`](#contributed-fixtures). An engine that resolves
+expressions itself must honor `scope`: one that ignores it matches the whole
+screen.
 
 ```ts
 export type QueryKind = 'role' | 'label' | 'placeholder' | 'text' | 'displayValue' | 'testId';
