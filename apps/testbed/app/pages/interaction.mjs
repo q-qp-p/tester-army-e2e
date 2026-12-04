@@ -73,6 +73,9 @@ const pages = {
        <section id="done" aria-label="Done column">Done column</section>
        <output aria-label="Board state">Design review is in todo</output>
 
+       <a id="sorted-card" href="#sorted-card">Sprint retro</a>
+       <output aria-label="Sorted state">Sprint retro is in todo</output>
+
        <label for="attachment">Attachment</label>
        <input id="attachment" type="file" />
        <output aria-label="Attachment state">none</output>
@@ -95,6 +98,20 @@ const pages = {
          done.addEventListener('drop', (event) => {
            event.preventDefault();
            boardState.textContent = 'Design review is done';
+         });
+         // A list sorted by the pointer, as sortable libraries build one: it cancels the native drag a link starts and follows the mouse.
+         const sortedCard = document.getElementById('sorted-card');
+         let sorting = false;
+         sortedCard.addEventListener('click', (event) => event.preventDefault());
+         sortedCard.addEventListener('dragstart', (event) => event.preventDefault());
+         sortedCard.addEventListener('mousedown', () => {
+           sorting = true;
+         });
+         document.addEventListener('mouseup', (event) => {
+           if (sorting && done.contains(event.target)) {
+             document.querySelector('output[aria-label="Sorted state"]').textContent = 'Sprint retro is done';
+           }
+           sorting = false;
          });
          document.getElementById('attachment').addEventListener('change', (event) => {
            document.querySelector('output[aria-label="Attachment state"]').textContent =

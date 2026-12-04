@@ -24,3 +24,11 @@ test('dragging the card marks it done', async ({ app, screen }) => {
 
   await expect(screen.getByLabel('Board state')).toHaveText('Design review is done');
 });
+
+test('dragging a card the app sorts by pointer moves it', async ({ app, screen }) => {
+  await app.open('/board');
+
+  await screen.getByRole('link', 'Sprint retro').dragTo(screen.getByLabel('Done column'));
+
+  await expect(screen.getByLabel('Sorted state')).toHaveText('Sprint retro is done');
+});

@@ -569,13 +569,16 @@ async function drag(budget: Budget, tab: Tab, from: ViewportPoint, target: () =>
   if (html) {
     const to = await target();
     const dragged = await budget.send(() => tab.call('htmlDrag', from.x, from.y, to.x, to.y));
-    if (dragged !== 'none') {
+    if (dragged === 'dropped' || dragged === 'refused') {
       await budget.send(() => mouse.move(to.x, to.y));
       return;
     }
+    // An app that cancels `dragstart` follows the pointer itself (a sortable list), so the drag is the pointer's. The pointer's own
+    // drag fires `dragstart` once more, which the app cancels again.
   }
   await budget.send(() => mouse.down());
   try {
+    // Measured again: an app may rearrange on the press (a list lifting the item).
     const to = await target();
     const steps = durationMs === undefined ? 2 : Math.max(2, Math.round(durationMs / FRAME_MS));
     for (let index = 1; index <= steps; index += 1) {

@@ -63,8 +63,9 @@ export interface PageLibrary {
   /**
    * An HTML drag from one viewport point to another, as the drag events a
    * person's drag fires (`dragstart` through `dragend`, with one
-   * `DataTransfer`): `none` when nothing draggable is at `from`, so the drag
-   * is the pointer's, `cancelled` when the app cancelled `dragstart`.
+   * `DataTransfer`): `none` when nothing draggable is at `from` and
+   * `cancelled` when the app cancelled `dragstart`, so the drag is the
+   * pointer's; `refused` when the element under `to` took no drop.
    */
   htmlDrag(fromX: number, fromY: number, toX: number, toY: number): 'none' | 'cancelled' | 'dropped' | 'refused';
 }
