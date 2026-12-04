@@ -98,6 +98,7 @@ describe('todos', () => {
 | `cy.contains('text')`, `cy.contains('li', 'text')` | `screen.getByText('text', { exact: false })`, `screen.getByRole('listitem').filter({ hasText: 'text' })` |
 | `.click()`, `.dblclick()`, `.clear()`, `.check()`, `.uncheck()`, `.focus()`, `.blur()`, `.first()`, `.last()`, `.scrollIntoView()` | The same |
 | `.rightclick()`, `.eq(n)`, `.selectFile(path)` | `.secondaryTap()`, `.nth(n)`, `.setInputFiles(path)` |
+| `.selectFile({ contents: Cypress.Buffer.from('...'), fileName, mimeType })` | `.setInputFiles({ name: fileName, mimeType, buffer: Buffer.from('...') })`. `name` and `mimeType` are required, and `lastModified` is rejected |
 | `cy.scrollTo('bottom')`, `cy.get('.feed').scrollTo('right')` | `screen.scrollTo('bottom')`, `screen.getByTestId('feed').scrollTo('right')`. An edge only: for a position such as `cy.scrollTo(0, 500)`, use `browser.evaluate(() => { scrollTo(0, 500); return null; })` |
 | `.type('text')`, `.type('{enter}')`, `.clear().type('text')` | `.pressSequentially('text')` appends with key events, `.press('Enter')`, `.fill('text')` |
 | `.select('Pro')` | `.selectOption('Pro')` matches the label; a value needs `{ value: 'pro' }`, an index `{ index: 1 }` |
@@ -144,6 +145,7 @@ Planned gaps are on the roadmap, and Not yet gaps have no date. Not planned gaps
 | `cypress run --record --parallel`, Cypress Cloud | `--shard` on each CI job, the `junit` and `github()` reporters, `.e2e` uploaded as an artifact |
 | `cy.visit()` failing on a 4xx or 5xx page | `app.open` ignores the status. Assert on the page content |
 | `cy.stub()`, `cy.spy()`, `cy.clearLocalStorage()` | Wrap the function in `browser.addInitScript`; read calls or clear storage with `browser.evaluate` |
+| `.selectFile(file, { action: 'drag-drop' })` | `.setInputFiles(path)`, or the in-memory form, on the dropzone's file input or on the control that opens the file chooser. This skips the drop handlers: to test the drop itself, or a dropzone with neither, leave the test in Cypress |
 
 ### Not planned
 
