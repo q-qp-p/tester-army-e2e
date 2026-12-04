@@ -13,7 +13,9 @@ assert.ok(prep);
 
 /** Runs the workflow's real preparation command against an isolated stateful adb. */
 function run(t: TestContext, mode = 'normal', suite = 'deterministic', costs: Record<string, number[]> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'android-readiness-'));
+  // The space is deliberate: the fake clock's path reaches node through NODE_OPTIONS, which splits
+  // an unquoted path on it.
+  const dir = mkdtempSync(join(tmpdir(), 'android readiness '));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const state = join(dir, 'state.json');
   const calls = join(dir, 'calls.txt');
@@ -39,14 +41,23 @@ if (command === 'shell wm dismiss-keyguard') {
 if (command === 'shell dumpsys window policy') {
   if (process.env.MODE === 'adb-failure') process.exit(1);
   state.reads++;
+  // 'unverified-then-adb-failure' is an emulator that dies after one read without a keyguard block.
+  if (process.env.MODE === 'unverified-then-adb-failure' && state.reads === 2) process.exit(1);
   if (state.dismissals > 0) state.readsAfterDismissal++;
   const secure = process.env.MODE === 'secure' || (process.env.MODE === 'settling' && state.reads < 3)
     || (['slow-settling', 'slow-dropped'].includes(process.env.MODE) && state.reads < 4)
-    || (process.env.MODE === 'secured' && state.dismissals > 0);
+    || (process.env.MODE === 'secured' && state.dismissals > 0)
+    || (process.env.MODE === 'restarting' && state.reads < 5);
   // 'waking' hides the keyguard at once but keeps the screen off for the next 15 reads.
   const screen = process.env.MODE === 'waking' && state.readsAfterDismissal <= 15 ? 'SCREEN_STATE_OFF' : 'SCREEN_STATE_ON';
-  const block = '\\n  KeyguardServiceDelegate\\n    showing=' + state.showing + '\\n    secure=' + secure + '\\n    screenState=' + screen + '\\n';
-  console.log(process.env.MODE === 'unknown' ? 'no keyguard state' : process.env.MODE === 'ambiguous' ? block + block : block);
+  // 'unknown-value' reports a secure value that is neither true nor false; 'missing-field' leaves out screenState.
+  const secureLine = '\\n    secure=' + (process.env.MODE === 'unknown-value' ? 'maybe' : secure);
+  const screenLine = process.env.MODE === 'missing-field' ? '' : '\\n    screenState=' + screen;
+  const block = '\\n  KeyguardServiceDelegate\\n    showing=' + state.showing + secureLine + screenLine + '\\n';
+  // 'restarting' is a system still starting: one read in the settle wait comes back without a keyguard block.
+  const unreadable = ['unknown', 'unverified-then-adb-failure'].includes(process.env.MODE) || (process.env.MODE === 'restarting' && state.reads === 3)
+    || (process.env.MODE === 'unverified-after-request' && state.dismissals > 0);
+  console.log(unreadable ? 'no keyguard state' : process.env.MODE === 'ambiguous' ? block + block : block);
 }
 fs.writeFileSync(process.env.STATE, JSON.stringify(state));
 `);
@@ -76,7 +87,7 @@ require('node:module').syncBuiltinESMExports();
   const command = prep!.replaceAll('${{ matrix.suite }}', suite).replace('emulator-5554', mode === 'physical' ? 'physical-device' : 'emulator-5554');
   const result = spawnSync('sh', ['-c', `${command} && printf suite-started`], {
     cwd: join(root, 'apps/mobile-benchmark'), encoding: 'utf8', timeout: 60000,
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, STATE: state, CALLS: calls, TIMES: times, MODE: mode, COSTS: JSON.stringify(costs), NODE_OPTIONS: `--require ${clock}` },
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, STATE: state, CALLS: calls, TIMES: times, MODE: mode, COSTS: JSON.stringify(costs), NODE_OPTIONS: `--require ${JSON.stringify(clock)}` },
   });
   const timed = readFileSync(times, 'utf8').trim().split('\n').filter(Boolean).map((line) => {
     const [at, timeout, ...words] = line.split(' ');
@@ -97,22 +108,38 @@ test('workflow dismisses the keyguard raised by enabling Swipe before starting t
   assert.ok(calls.trim().split('\n').every((line) => line.startsWith('-s emulator-5554 ')));
 });
 
-const refusals: Record<string, { error: RegExp; dismissals: number | 'repeated'; costs?: Record<string, number[]> }> = {
-  locked: { error: /did not dismiss with the screen on|readiness exceeded its budget/, dismissals: 'repeated', costs: { 'dumpsys window policy': [200] } },
+const refusals: Record<string, { error: RegExp; dismissals: number | 'repeated'; costs?: Record<string, number[]>; settles?: boolean; fast?: boolean }> = {
+  // Every repeat takes 500 ms: the second between requests counts from the start of a request, so a
+  // slow request does not push the next one back.
+  locked: { error: /did not dismiss with the screen on|readiness exceeded its budget/, dismissals: 'repeated', costs: { 'dumpsys window policy': [200], 'wm dismiss-keyguard': [50, 500] } },
   // Reads of a second each keep the 30-second settle budget to about 30 adb runs.
   secure: { error: /did not report non-secure state|readiness exceeded its budget/, dismissals: 0, costs: { 'dumpsys window policy': [1000] } },
-  secured: { error: /became secure during dismissal/, dismissals: 1 },
-  unknown: { error: /Cannot verify emulator keyguard state/, dismissals: 0 },
-  ambiguous: { error: /Cannot verify emulator keyguard state/, dismissals: 0 },
+  // The secure read returns more than a second after the request, when a repeat would be due: the
+  // script must stop on it, not ask again first.
+  secured: { error: /became secure during dismissal/, dismissals: 1, costs: { 'dumpsys window policy': [50, 1200] } },
+  // A read without a keyguard block is waited out like a secure one, so it ends at the settle limit,
+  // and the error shows what Android printed instead.
+  unknown: { error: /no KeyguardServiceDelegate block in:\n {2}\| no keyguard state/, dismissals: 0, costs: { 'dumpsys window policy': [1000] }, settles: true },
+  // A format Android will not fix during boot fails on the first read, with the block it read.
+  ambiguous: { error: /has 2 KeyguardServiceDelegate blocks in:\n[\s\S]*KeyguardServiceDelegate/, dismissals: 0, costs: { 'dumpsys window policy': [1000] }, fast: true },
+  'unknown-value': { error: /unknown state:\n[\s\S]*secure=maybe/, dismissals: 0, costs: { 'dumpsys window policy': [1000] }, fast: true },
+  'missing-field': { error: /Cannot read emulator keyguard screenState from:\n[\s\S]*showing=/, dismissals: 0, costs: { 'dumpsys window policy': [1000] }, fast: true },
+  // After the request a read without a keyguard block stops the script at once, when a repeat is due too.
+  'unverified-after-request': { error: /Cannot verify emulator keyguard state/, dismissals: 1, costs: { 'dumpsys window policy': [50, 1200] } },
+  // Another failure during the wait keeps its own error as the headline.
+  'unverified-then-adb-failure': { error: /^Error: Command failed/m, dismissals: 0 },
   'adb-failure': { error: /Command failed/, dismissals: 0 },
 };
 
 for (const [mode, expected] of Object.entries(refusals)) {
   test(`workflow refuses to start the suite when keyguard is ${mode}`, (t) => {
-    const { result, dismissedAt } = run(t, mode, 'deterministic', expected.costs);
+    const { result, dismissedAt, timed } = run(t, mode, 'deterministic', expected.costs);
     assert.equal(result.status, 1, 'the script itself must refuse, not the test timeout');
     assert.doesNotMatch(result.stdout, /suite-started/);
     assert.match(result.stderr, expected.error);
+    // A state that never verifies is observed until the 30-second settle limit, not given up on.
+    if (expected.settles) assert.ok(timed.at(-1)!.at >= 28000, `last call at ${timed.at(-1)!.at} ms`);
+    if (expected.fast) assert.equal(timed.filter((call) => call.command === 'dumpsys window policy').length, 1);
     if (expected.dismissals !== 'repeated') {
       assert.equal(dismissedAt.length, expected.dismissals);
       return;
@@ -170,9 +197,14 @@ test('preparation waits for the screen without asking again once the keyguard is
 
 test('preparation gives the dismissal its own budget when non-secure state arrives late', (t) => {
   // Non-secure state arrives 100 ms before the settle budget ends, and the request takes 300 ms.
-  const { result, dismissedAt } = run(t, 'normal', 'deterministic', { 'dumpsys window policy': [29900, 50], 'wm dismiss-keyguard': [300] });
+  const { result, dismissedAt, timed } = run(t, 'normal', 'deterministic', { 'dumpsys window policy': [29900, 50], 'wm dismiss-keyguard': [300] });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(dismissedAt.length, 1);
+  // Each readiness call is bounded by what is left of its budget, so a hung adb cannot outlive it.
+  const reads = timed.filter((call) => call.command === 'dumpsys window policy');
+  assert.equal(reads[0]!.timeout, 30000);
+  assert.equal(timed.find((call) => call.command === 'wm dismiss-keyguard')!.timeout, 10000);
+  assert.equal(reads[1]!.timeout, 9700);
   assert.match(result.stdout, /suite-started/);
 });
 
@@ -195,6 +227,15 @@ test('preparation observes non-secure state before its single dismissal', (t) =>
   const beforeDismiss = calls.slice(0, calls.indexOf('wm dismiss-keyguard'));
   assert.equal(beforeDismiss.split('dumpsys window policy').length - 1, 3);
   assert.equal(calls.split('wm dismiss-keyguard').length - 1, 1);
+});
+
+test('preparation keeps waiting when one keyguard read cannot be verified', (t) => {
+  const { result, calls, dismissedAt } = run(t, 'restarting');
+  assert.equal(result.status, 0, result.stderr);
+  const beforeDismiss = calls.slice(0, calls.indexOf('wm dismiss-keyguard'));
+  assert.equal(beforeDismiss.split('dumpsys window policy').length - 1, 5, 'the request waits for a verified non-secure read');
+  assert.equal(dismissedAt.length, 1);
+  assert.match(result.stdout, /suite-started/);
 });
 
 test('preparation waits past five seconds for a keyguard service that connects late', (t) => {

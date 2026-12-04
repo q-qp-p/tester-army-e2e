@@ -25,20 +25,35 @@ function shell(...args) {
   return output;
 }
 
-/** Reads API 36's KeyguardServiceDelegate block, rejecting missing or ambiguous state. */
+/** A read with no keyguard block, which a system still starting can return: wait it out. */
+class UnverifiedKeyguard extends Error {}
+
+/** The first lines of a dump, so an error names what Android printed instead of a block. */
+function excerpt(text) {
+  const lines = text.replace(/[^\n\t\x20-\x7e]/g, '?').split('\n').map((line) => line.trimEnd()).filter(Boolean);
+  return lines.slice(0, 8).map((line) => `  | ${line.slice(0, 200)}`).join('\n') || '  | (empty)';
+}
+
+/**
+ * Reads API 36's KeyguardServiceDelegate block. Only a missing block is waited out; a duplicated
+ * block, field, or an unknown value is a format Android will not fix during boot, so it fails now.
+ */
 function keyguard() {
   const dump = shell('dumpsys', 'window', 'policy');
   const blocks = [...dump.matchAll(/^([ \t]*)KeyguardServiceDelegate\r?\n((?:\1  [^\n]*\n?)*)/gm)];
-  if (blocks.length !== 1) throw new Error('Cannot verify emulator keyguard state');
+  if (blocks.length === 0) {
+    throw new UnverifiedKeyguard(`Cannot verify emulator keyguard state: no KeyguardServiceDelegate block in:\n${excerpt(dump)}`);
+  }
+  if (blocks.length > 1) throw new Error(`Emulator keyguard has ${blocks.length} KeyguardServiceDelegate blocks in:\n${excerpt(dump)}`);
   const block = blocks[0][2];
   const fields = {};
   for (const name of ['showing', 'secure', 'screenState']) {
     const values = [...block.matchAll(new RegExp(`^\\s*${name}=(\\S+)\\s*$`, 'gm'))];
-    if (values.length !== 1) throw new Error(`Cannot verify emulator keyguard ${name}`);
+    if (values.length !== 1) throw new Error(`Cannot read emulator keyguard ${name} from:\n${excerpt(block)}`);
     fields[name] = values[0][1];
   }
   if (!['true', 'false'].includes(fields.showing) || !['true', 'false'].includes(fields.secure)) {
-    throw new Error('Emulator keyguard has unknown state');
+    throw new Error(`Emulator keyguard has unknown state:\n${excerpt(block)}`);
   }
   return fields;
 }
@@ -46,29 +61,43 @@ function keyguard() {
 shell('svc', 'power', 'stayon', 'true');
 if (suite === 'deterministic') shell('locksettings', 'set-disabled', 'false');
 shell('input', 'keyevent', 'KEYCODE_WAKEUP');
-// Android starts with secure=true until its state is known. Observe before dismissal.
+// Android starts with secure=true until its state is known, and on a slow boot a read can come
+// back without a keyguard block. Neither is a state to act on. Observe until one read is verified
+// non-secure. A wait that ends on another error also prints what the last unverified read held.
 readinessDeadline = Date.now() + SETTLE_MS;
-let state = keyguard();
-while (state.secure !== 'false') {
-  if (Date.now() >= readinessDeadline) throw new Error('Emulator keyguard did not report non-secure state');
+let state;
+let unverified;
+while (true) {
+  try {
+    state = keyguard();
+    unverified = undefined;
+  } catch (error) {
+    if (!(error instanceof UnverifiedKeyguard)) {
+      if (unverified) console.error(`Last keyguard read: ${unverified.message}`);
+      throw error;
+    }
+    unverified = error;
+  }
+  if (!unverified && state.secure === 'false') break;
+  if (Date.now() >= readinessDeadline) throw unverified ?? new Error('Emulator keyguard did not report non-secure state');
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-  state = keyguard();
 }
 readinessDeadline = Date.now() + DISMISS_MS;
 let dismissedAt = Date.now();
 shell('wm', 'dismiss-keyguard');
 
-// Dismissal is asynchronous, and a loaded API 36 emulator can drop the request: the keyguard
-// then stays up, non-secure, until asked again. Ask again every REDISMISS_MS while it still shows
-// and is known to be non-secure; never enter credentials.
+// Dismissal is asynchronous. On a loaded API 36 emulator Android can handle the request while the
+// lock screen is still coming up and never finish it: the keyguard then stays up, non-secure,
+// until asked again. Ask again every REDISMISS_MS while it still shows and is known to be
+// non-secure; never enter credentials.
 while (true) {
   state = keyguard();
   if (state.secure !== 'false') throw new Error('Emulator keyguard became secure during dismissal');
   if (state.showing === 'false' && state.screenState === 'SCREEN_STATE_ON') break;
   if (Date.now() >= readinessDeadline) throw new Error('Emulator keyguard did not dismiss with the screen on');
   if (state.showing === 'true' && Date.now() - dismissedAt >= REDISMISS_MS) {
-    shell('wm', 'dismiss-keyguard');
     dismissedAt = Date.now();
+    shell('wm', 'dismiss-keyguard');
   }
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
 }
