@@ -392,10 +392,10 @@ export interface DismissKeyboardAction extends ActionBase {
 /**
  * Why a typed value was this run's data rather than the flow's, by the rule
  * that flagged it (`agent/derived.ts`): read off a screenshot, the whole name
- * or text of a node, a token with a digit shown as a word of its own, or a
- * date or time reckoned from today.
+ * or text of a node, a token with a digit shown as a word of its own, a
+ * value a tool of the step returned, or a date or time reckoned from today.
  */
-export type DerivedReason = 'pixels' | 'whole-node' | 'minted-token' | 'date';
+export type DerivedReason = 'pixels' | 'whole-node' | 'minted-token' | 'tool-output' | 'date';
 
 /**
  * A gap that ends any replay rather than silently skipping what the grammar

@@ -245,11 +245,16 @@ agent handles them instead:
 
 - calling a mutating [project tool](/tools),
 - typing a value the agent read off the screen (like a freshly generated
-  one-time code or token), worked out from the current date, or read from a
-  screenshot.
+  one-time code or token), worked out from the current date, or read from
+  a screenshot,
+- typing a value a [tool](/tools) returned or failed with in that step.
+  After a step's tools return more than 1,024 distinct values, a single string
+  over 16,384 characters, or a result that can't be serialized as JSON,
+  every typed value the instruction and `params` don't spell out is a gap.
 
-Values passed in the instruction or `params` (as well as values composed by
-the agent) replay normally. In a one-time-code field, or the focused field
+Values passed in the instruction or `params` replay normally. So do values
+composed by the agent, unless the step's tool results were too large to keep
+whole. In a one-time-code field, or the focused field
 in a step that showed one, only a whole value of two or more characters
 spelled out in the instruction or `params` replays; codes typed across
 separate digit boxes are a gap from the first character.

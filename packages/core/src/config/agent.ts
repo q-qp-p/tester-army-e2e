@@ -219,7 +219,7 @@ export function resolveAgentConfig(
     model,
     judge: resolveCanonicalModel(agent?.judge, executor?.judge, label, 'judge') ?? model,
     system: resolveSystem(agent?.system, label),
-    tools: resolveTools(agent?.tools, label),
+    tools: resolveTools(agent?.tools, label, (message) => new ConfigurationError('INVALID_CONFIG', message)),
     maxSteps,
     maxModelCalls,
     judgmentTimeout,
@@ -317,37 +317,40 @@ function resolveSystem(value: unknown, label: string): string | undefined {
 const NO_TOOLS: Readonly<Record<string, AgentTool>> = Object.freeze({});
 
 /**
- * Validates the built-in agent's project tools: each from `defineTool`, with
- * an execute function, under a name the agent's own tools do not hold. A
- * shadowed name would be a tool the model never sees on one engine and a
- * different one on another.
+ * Validates project tools, an agents entry's or those of one `agent.act`
+ * call: each from `defineTool`, with an execute function, under a name the
+ * agent's own tools do not hold. A shadowed built-in name would be a tool
+ * the model never sees on one engine and a different one on another.
+ * `label` names what holds the tools and `invalid` builds its error.
  */
-function resolveTools(value: unknown, label: string): Readonly<Record<string, AgentTool>> {
+export function resolveTools(
+  value: unknown,
+  label: string,
+  invalid: (message: string) => Error,
+): Readonly<Record<string, AgentTool>> {
   if (value === undefined) return NO_TOOLS;
   if (!isPlainObject(value)) {
-    throw new ConfigurationError(
-      'INVALID_CONFIG',
-      `${label}.tools must be an object of tools by name, each from defineTool`,
-    );
+    throw invalid(`${label}.tools must be an object of tools by name, each from defineTool`);
   }
   const tools = definedEntries(value);
   for (const [name, defined] of Object.entries(tools)) {
     const key = `${label}.tools.${name}`;
     if (!isDefinedTool(defined)) {
-      throw new ConfigurationError(
-        'INVALID_CONFIG',
-        `${key} was not created with defineTool; undeclared semantics are not trusted`,
-      );
+      throw invalid(`${key} was not created with defineTool; undeclared semantics are not trusted`);
+    }
+    // A toolset is a plain object by name: this key would set its prototype and the tool would never be offered.
+    if (name === '__proto__') {
+      throw invalid(`${key}: __proto__ cannot name a tool; rename it`);
     }
     if (GRAMMAR_TOOL_NAMES.has(name)) {
-      throw new ConfigurationError('INVALID_CONFIG', `${key}: the ${name} tool name is reserved for the agent's own tools`);
+      throw invalid(`${key}: the ${name} tool name is reserved for the agent's own tools`);
     }
     const harness = HARNESS_TOOL_NAMES.get(name);
     if (harness !== undefined) {
-      throw new ConfigurationError('INVALID_CONFIG', `${key}: the ${name} tool name is reserved for the tool the harness adds in ${harness}; rename it`);
+      throw invalid(`${key}: the ${name} tool name is reserved for the tool the harness adds in ${harness}; rename it`);
     }
     if (typeof defined.tool.execute !== 'function') {
-      throw new ConfigurationError('INVALID_CONFIG', `${key} has no execute function`);
+      throw invalid(`${key} has no execute function`);
     }
   }
   return tools as Readonly<Record<string, AgentTool>>;

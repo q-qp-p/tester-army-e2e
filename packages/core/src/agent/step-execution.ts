@@ -38,7 +38,17 @@ export function createStepExecution(runtime: AgentContext, options: StepExecutio
       actionsUsed: () => accounting.metrics.actionSteps,
       remainingMs: () => accounting.remainingMs(),
       recordModelCall: (usage) => accounting.recordModelCall(usage),
-      runTool: (call, body) => dispatcher.runTool(call, body),
+      runTool: async (call, body) => {
+        try {
+          const output = await dispatcher.runTool(call, body);
+          feed.noteToolOutput(output);
+          return output;
+        } catch (error) {
+          // The loop hands a failure to the model as text, so a value in it is read like a result.
+          feed.noteToolOutput(error instanceof Error ? error.message : error);
+          throw error;
+        }
+      },
     },
     observe: (observeOptions) => feed.observe(observeOptions),
     read: (target, readOptions) => feed.read(target, readOptions),

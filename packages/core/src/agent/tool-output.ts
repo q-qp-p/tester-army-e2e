@@ -7,6 +7,8 @@
  * narrower result instead of guessing at what it did not see.
  */
 
+import { realmSlot } from '../internal/realm-slot.ts';
+
 /** Lines a tool result keeps. */
 export const MAX_TOOL_OUTPUT_LINES = 400;
 
@@ -83,4 +85,62 @@ export function boundToolResult(result: unknown): unknown {
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${String(bytes)} B`;
   return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+/**
+ * Where a step keeps what its tools returned (`ObservationFeed.noteToolOutput`),
+ * by executor context: the tool loop reports the results of tools that never
+ * pass through `budgets.runTool`.
+ */
+export const toolOutputSinks = realmSlot<(output: unknown) => void>('e2e.tool-output-sink.v1');
+
+/**
+ * What the model reads of a tool's `toModelOutput` answer: its text or
+ * JSON, and the text parts of a content list. Media is left out, since no
+ * typed value is matched against it and its size would cut the evidence.
+ */
+export function modelOutputEvidence(output: unknown): unknown {
+  if (typeof output !== 'object' || output === null) return output;
+  const { type, value } = output as { readonly type?: unknown; readonly value?: unknown };
+  if (type !== 'content' || !Array.isArray(value)) return value;
+  return value.map((part: unknown) => (typeof part === 'object' && part !== null && 'text' in part ? part.text : undefined));
+}
+
+/** Characters of one string of a tool result kept as evidence. */
+const MAX_TOOL_TEXT_CHARS = MAX_TOOL_OUTPUT_BYTES;
+
+const WALK_FULL = Symbol('tool output walk reached its limit');
+
+/**
+ * The strings and numbers a tool result holds as the model reads it, as
+ * text: walked by `JSON.stringify`, so a `toJSON` (a URL, a Date) is
+ * followed and nothing JSON drops is listed. A key with a digit in it is
+ * listed too: a result keyed by id shows the id as a key, while a key like
+ * `name` is the tool's wording and would only make the word unreplayable.
+ * A key whose value JSON drops is dropped with it.
+ * `truncated` says the list is not the whole result: it held more than
+ * `limit` texts, a string longer than the kept length, or a value JSON
+ * cannot hold (a cycle, a BigInt).
+ */
+export function toolOutputTexts(value: unknown, limit: number): { readonly texts: readonly string[]; readonly truncated: boolean } {
+  const texts: string[] = [];
+  let truncated = false;
+  const keep = (text: string): void => {
+    if (texts.length >= limit) throw WALK_FULL;
+    if (text.length > MAX_TOOL_TEXT_CHARS) truncated = true;
+    texts.push(text.slice(0, MAX_TOOL_TEXT_CHARS));
+  };
+  try {
+    // A function, for `this`: the holder tells an object's key from an array's index.
+    JSON.stringify(value, function (this: unknown, key: string, entry: unknown) {
+      const dropped = entry === undefined || typeof entry === 'function' || typeof entry === 'symbol';
+      if (/\p{N}/u.test(key) && !Array.isArray(this) && !dropped) keep(key);
+      if (typeof entry === 'string' && entry !== '') keep(entry);
+      else if (typeof entry === 'number' && Number.isFinite(entry)) keep(String(entry));
+      return entry;
+    });
+  } catch {
+    truncated = true;
+  }
+  return { texts, truncated };
 }

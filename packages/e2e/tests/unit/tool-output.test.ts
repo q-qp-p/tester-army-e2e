@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundToolOutput, boundToolResult, MAX_TOOL_OUTPUT_BYTES, MAX_TOOL_OUTPUT_LINES } from '@e2e-dev/core/lib/agent/tool-output';
+import { boundToolOutput, boundToolResult, MAX_TOOL_OUTPUT_BYTES, MAX_TOOL_OUTPUT_LINES, toolOutputTexts, modelOutputEvidence } from '@e2e-dev/core/lib/agent/tool-output';
 
 /** The whole returned text, notice included, must fit the advertised limits. */
 function expectWithinLimits(text: string, maxLines = MAX_TOOL_OUTPUT_LINES, maxBytes = MAX_TOOL_OUTPUT_BYTES): void {
@@ -67,5 +67,48 @@ describe('boundToolResult', () => {
     expect(bound as string).toMatch(/^\{"rows":\[\{"id":0,"name":"row 0"\}/);
     expect(bound as string).toContain('[tool output truncated:');
     expect(Buffer.byteLength(bound as string, 'utf8')).toBeGreaterThan(MAX_TOOL_OUTPUT_BYTES - 512);
+  });
+});
+
+describe('toolOutputTexts', () => {
+  it('lists strings, finite numbers, and what toJSON spells, as the model reads them', () => {
+    const output = { id: 'TK-1', count: 3, at: new Date('2026-01-02T03:04:05.000Z'), skip: [true, null, undefined, Number.NaN, ''], nested: { url: new URL('https://e2e.com/a') } };
+    expect(toolOutputTexts(output, 100)).toEqual({ texts: ['TK-1', '3', '2026-01-02T03:04:05.000Z', 'https://e2e.com/a'], truncated: false });
+    expect(toolOutputTexts('plain', 100)).toEqual({ texts: ['plain'], truncated: false });
+    expect(toolOutputTexts(undefined, 100)).toEqual({ texts: [], truncated: false });
+  });
+
+  it('lists an object key with a digit in it, and neither a worded key nor an array index', () => {
+    expect(toolOutputTexts({ 'TK-7': 'open', status: 'ok', rows: ['a', 'b'] }, 100).texts).toEqual(['TK-7', 'open', 'ok', 'a', 'b']);
+    expect(toolOutputTexts({ 'TK-8': undefined, 'TK-9': () => 'x', 'TK-10': Symbol('x'), 'TK-11': null }, 100).texts).toEqual(['TK-11']);
+  });
+
+  it('stops at the limit and says the list is not the whole result', () => {
+    expect(toolOutputTexts(['a', 'b', 'c'], 2)).toEqual({ texts: ['a', 'b'], truncated: true });
+    expect(toolOutputTexts(['a', 'b'], 2)).toEqual({ texts: ['a', 'b'], truncated: false });
+    expect(toolOutputTexts(['a'], 0)).toEqual({ texts: [], truncated: true });
+    expect(toolOutputTexts([], 0)).toEqual({ texts: [], truncated: false });
+  });
+
+  it('cuts a string past the kept length and says so', () => {
+    const { texts, truncated } = toolOutputTexts('x'.repeat(MAX_TOOL_OUTPUT_BYTES + 1), 10);
+    expect(texts[0]).toHaveLength(MAX_TOOL_OUTPUT_BYTES);
+    expect(truncated).toBe(true);
+  });
+
+  it('keeps what it read of a value JSON cannot hold, marked incomplete', () => {
+    const cycle: Record<string, unknown> = { id: 'TK-2' };
+    cycle['self'] = cycle;
+    expect(toolOutputTexts(cycle, 10)).toEqual({ texts: ['TK-2'], truncated: true });
+    expect(toolOutputTexts({ id: 'TK-3', big: 1n }, 10)).toEqual({ texts: ['TK-3'], truncated: true });
+  });
+});
+
+describe('modelOutputEvidence', () => {
+  it('keeps the text and JSON the model reads, and no media', () => {
+    expect(modelOutputEvidence({ type: 'text', value: 'code TK-1' })).toBe('code TK-1');
+    expect(modelOutputEvidence({ type: 'json', value: { id: 'TK-2' } })).toEqual({ id: 'TK-2' });
+    expect(modelOutputEvidence({ type: 'content', value: [{ type: 'text', text: 'TK-3' }, { type: 'media', data: 'AAAA', mediaType: 'image/png' }] })).toEqual(['TK-3', undefined]);
+    expect(modelOutputEvidence('plain')).toBe('plain');
   });
 });

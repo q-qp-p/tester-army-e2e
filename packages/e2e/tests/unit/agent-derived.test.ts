@@ -24,6 +24,25 @@ describe('derivedReason', () => {
     expect(derivedReason('Jane Merchant', 'fill in the form with plausible details', undefined, { pixels: false })).toBeUndefined();
   });
 
+  it('names the tool rule for a value a tool returned, after the screen rules and before the date rule', () => {
+    const toolOutput = ['TK-4972', 'Issued 2026-09-03 for Jane'];
+    expect(derivedReason('TK-4972', 'enter the next ticket', undefined, { toolOutput })).toBe('tool-output');
+    expect(derivedReason('2026-09-03', 'enter the issue date', undefined, { toolOutput })).toBe('tool-output');
+    expect(derivedReason('TK-4972', 'enter the next ticket', undefined, { shown: ['TK-4972'], toolOutput })).toBe('whole-node');
+    expect(derivedReason('TK-4972', 'enter ticket TK-4972', undefined, { toolOutput })).toBeUndefined();
+    expect(derivedReason('Jane', 'fill in a name', undefined, { toolOutput })).toBeUndefined();
+    expect(derivedJoinReason('TK-4972', 'enter the next ticket', undefined, { toolOutput })).toBe('tool-output');
+    expect(derivedJoinReason('TK-4972', 'enter the next ticket', undefined)).toBeUndefined();
+  });
+
+  it('names the tool rule for any non-literal value once the tool results were too large to keep whole', () => {
+    expect(derivedReason('Jane Merchant', 'fill in the form', undefined, { toolOutputTruncated: true })).toBe('tool-output');
+    expect(derivedReason('Jane Merchant', 'fill in "Jane Merchant"', undefined, { toolOutputTruncated: true })).toBeUndefined();
+    // Each "6" is spelled by the instruction; the code they join into is not.
+    expect(derivedJoinReason('666666', 'fetch the 6-digit code and enter it', undefined, { toolOutputTruncated: true })).toBe('tool-output');
+    expect(derivedJoinReason('666666', 'enter 666666', undefined, { toolOutputTruncated: true })).toBeUndefined();
+  });
+
   it('names the date rule for a date or time the model reckoned', () => {
     expect(derivedReason('2026-09-03', 'Set the date to today', { note: 'Q3' })).toBe('date');
     expect(derivedReason('12/31/2026', 'pick the last day', undefined)).toBe('date');
@@ -134,22 +153,22 @@ describe('derivedJoinReason', () => {
   const shown = ['Your code is 482913'];
 
   it('names the token rule for values typed in a row that join into a code the screen showed as a word', () => {
-    expect(derivedJoinReason('482913', 'enter the code', undefined, shown)).toBe('minted-token');
-    expect(derivedJoinReason('482913', 'enter the code', undefined, ['Code', '482913'])).toBe('whole-node');
+    expect(derivedJoinReason('482913', 'enter the code', undefined, { shown })).toBe('minted-token');
+    expect(derivedJoinReason('482913', 'enter the code', undefined, { shown: ['Code', '482913'] })).toBe('whole-node');
   });
 
   it('replays a joined value the instruction or the params spell out', () => {
-    expect(derivedJoinReason('482913', 'enter the code', { code: '482913' }, shown)).toBeUndefined();
-    expect(derivedJoinReason('482913', 'enter the code 482913', undefined, shown)).toBeUndefined();
+    expect(derivedJoinReason('482913', 'enter the code', { code: '482913' }, { shown })).toBeUndefined();
+    expect(derivedJoinReason('482913', 'enter the code 482913', undefined, { shown })).toBeUndefined();
   });
 
   it('keeps values that join into no shown text, or into part of a longer word', () => {
-    expect(derivedJoinReason('JaneDoe', 'fill in the name', undefined, ['Welcome'])).toBeUndefined();
-    expect(derivedJoinReason('82913', 'enter the code', undefined, shown)).toBeUndefined();
-    expect(derivedJoinReason('', 'enter the code', undefined, shown)).toBeUndefined();
+    expect(derivedJoinReason('JaneDoe', 'fill in the name', undefined, { shown: ['Welcome'] })).toBeUndefined();
+    expect(derivedJoinReason('82913', 'enter the code', undefined, { shown })).toBeUndefined();
+    expect(derivedJoinReason('', 'enter the code', undefined, { shown })).toBeUndefined();
   });
 
   it('applies none of the date rule to a join: each piece was already judged on its own', () => {
-    expect(derivedJoinReason('09:30', 'book the morning slot', undefined, [])).toBeUndefined();
+    expect(derivedJoinReason('09:30', 'book the morning slot', undefined, { shown: [] })).toBeUndefined();
   });
 });

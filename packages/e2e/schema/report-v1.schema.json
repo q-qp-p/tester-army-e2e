@@ -256,7 +256,7 @@
             "end-mismatch"
           ]
         },
-        "derived": { "enum": ["pixels", "whole-node", "minted-token", "date"] },
+        "derived": { "enum": ["pixels", "whole-node", "minted-token", "tool-output", "date"] },
         "notRecorded": { "enum": ["param-collision"] },
         "replayedActions": { "type": "integer", "minimum": 0 },
         "totalActions": { "type": "integer", "minimum": 0 },

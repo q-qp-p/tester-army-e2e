@@ -50,7 +50,7 @@ const isScrollDirection = oneOf(['up', 'down', 'left', 'right'] as const satisfi
 
 const isTraceAnchorState = oneOf(TRACE_ANCHOR_STATES);
 
-const isDerivedReason = oneOf(['pixels', 'whole-node', 'minted-token', 'date'] as const satisfies readonly DerivedReason[]);
+const isDerivedReason = oneOf(['pixels', 'whole-node', 'minted-token', 'tool-output', 'date'] as const satisfies readonly DerivedReason[]);
 
 /** A stored `keyedBy`, or undefined for anything else; a malformed one is dropped, never failing the entry. */
 function readKeyContext(document: unknown): TraceKeyContext | undefined {

@@ -72,6 +72,7 @@ const { summary, cache } = await agent.act('Sign in', {
 | `maxSteps` | `number` | `agents.<name>.maxSteps`, 25 |
 | `maxModelCalls` | `number` | `agents.<name>.maxModelCalls`, 25 |
 | `agent` | `string` | the test's agent |
+| [`tools`](/tools#pass-a-tool-to-one-call) | tools from `defineTool`, by name | none |
 | `onAction` | [`ActionHook`](#types) | none |
 | `onBeforeAction` | [`BeforeActionHook`](#types) | none |
 
@@ -156,8 +157,8 @@ The runner's own stops, and the checks on the call itself:
 | `MODEL_OUTPUT_INVALID` | A verdict outside the grammar. |
 | `REPLAY_STALE` | Under a strict cache, the step's recording no longer replays. |
 | `REPLAY_MISSING` | Under a strict cache, the step has no recording that replays whole. |
-| `INVALID_ARGUMENT` | A malformed instruction, oversized `params`, an unknown option, an `onAction` or `onBeforeAction` that is not a function, or a budget above the configured limit. An unknown `agent` name fails before the step opens. |
-| `UNSUPPORTED_CAPABILITY` | `schema` or `vision`, which `act` does not take. |
+| `INVALID_ARGUMENT` | A malformed instruction, oversized `params`, an unknown option, an `onAction` or `onBeforeAction` that is not a function, a `tools` entry not from `defineTool` or under a reserved name, or a budget above the configured limit. An unknown `agent` name fails before the step opens. |
+| `UNSUPPORTED_CAPABILITY` | `schema` or `vision`, which `act` does not take, or `tools` with an executor that does not declare `tools: true`. |
 
 ### agent.assert
 
@@ -631,7 +632,7 @@ export type ReplayHandOffReason =
   | 'action-failed'
   | 'action-uncertain'
   | 'end-mismatch';
-export type DerivedReason = 'pixels' | 'whole-node' | 'minted-token' | 'date';
+export type DerivedReason = 'pixels' | 'whole-node' | 'minted-token' | 'tool-output' | 'date';
 
 export type AgentParams = Readonly<Record<string, AgentParam>>;
 
@@ -649,7 +650,7 @@ export type AgentParam =
 | --- | --- |
 | `mode` | `self-finalized`: the full trace replayed and the step passed with zero model calls. `agent-concluded`: a replayed prefix handed the step to the executor. `missed`: the executor ran the step from the top, or under [`cache.strict`](/reference/config#strict) the step failed without reaching the executor. |
 | `reason` | The miss or hand-off reason, absent on `self-finalized`. Each one is explained under [Why a step was not replayed](/cache#why-a-step-was-not-replayed). |
-| `derived` | On a `gap` at a typed value, the rule that made the value this run's data and not the flow's. Absent for a gap at a project tool. |
+| `derived` | On a `gap` at a typed value, the rule that made the value this run's data and not the flow's; `tool-output` when a tool returned it or failed with it, or when the step's tool results were [too large to keep whole](/cache#limits-and-gaps). Absent for a gap at a mutating project tool. |
 | `notRecorded` | Why a passing step that ran live was not recorded. `param-collision`: a `unique()` value equals, is spelled inside, or is the encoded form of another param's value. |
 | `entry` | The step's cache key, which names its entry file (`<cache.dir>/<entry>.json` in the file store). |
 | `detail` | The recorded action the replay stopped at and what went wrong there, or the screen the recording started on against the one the step did. |

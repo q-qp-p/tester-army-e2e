@@ -57,6 +57,12 @@ export interface ExecutorStep {
    * `'only'` pixels alone; absent when the call passed none.
    */
   readonly vision?: VisionMode;
+  /**
+   * Act only: the tools from `defineTool` the call passed, set only for an
+   * executor that declares `tools: true`. `createProjectTools` runs them
+   * under the step's accounting.
+   */
+  readonly tools?: Readonly<Record<string, AgentTool>>;
 }
 
 /**
@@ -422,7 +428,10 @@ export interface ExecutorBudgets {
    * Runs one project tool (a `defineTool` value) under the step's accounting:
    * a mutating tool reserves an action-budget slot before its body runs and
    * may throw `STEP_BUDGET_EXHAUSTED`; mutations are serialized with grammar
-   * actions; every call is recorded as a step event.
+   * actions; every call is recorded as a step event. What the body returns
+   * is kept as what the model read, so a new recording does not replay a
+   * value typed from it (`derived.ts` has the rules): return what you hand
+   * the model.
    */
   runTool<T>(call: { name: string; mutates: boolean }, body: () => Promise<T>): Promise<T>;
 }
@@ -639,6 +648,13 @@ export interface StepExecutor {
    * sees.
    */
   readonly vision?: true;
+  /**
+   * Whether the executor offers the tools of `agent.act(..., { tools })` to
+   * its model: they reach it as `step.tools`. Without this, the option fails
+   * the call with `UNSUPPORTED_CAPABILITY`, since a tool the model never sees
+   * is a step that cannot do what the test asked.
+   */
+  readonly tools?: true;
   runStep(context: StepExecutorContext): Promise<StepVerdict>;
   /**
    * Answers one judgment question on the executor's own model. With it,

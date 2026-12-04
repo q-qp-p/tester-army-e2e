@@ -239,6 +239,7 @@ describe('the built-in agent options', () => {
     const plain = { description: 'raw', inputSchema: z.object({}), execute: async () => 'x' };
     expect(() => resolve({ agents: { default: { tools: { raw: plain } } } } as never)).toThrow(/^agents\.default\.tools\.raw was not created with defineTool/);
     expect(() => resolve({ agents: { default: { tools: [readOnlyTool()] } } } as never)).toThrow(/^agents\.default\.tools must be an object of tools by name/);
+    expect(() => resolve({ agents: { ux: { tools: { ['__proto__']: readOnlyTool() } } } })).toThrow('agents.ux.tools.__proto__: __proto__ cannot name a tool');
     for (const name of ['tap', 'observe', 'screenshot']) {
       expect(() => resolve({ agents: { ux: { tools: { [name]: readOnlyTool() } } } })).toThrow(
         `agents.ux.tools.${name}: the ${name} tool name is reserved for the agent's own tools`,

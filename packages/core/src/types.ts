@@ -227,6 +227,14 @@ export interface ActOptions extends AgentOption {
   /** Model-call budget; defaults to `agents.<name>.maxModelCalls` and can only lower it. */
   maxModelCalls?: number;
   /**
+   * Tools from `defineTool` offered for this call only, beside the agent's
+   * configured `tools`; a tool here replaces a configured one of the same
+   * name. An `undefined` entry is the tool left out. A custom `StepExecutor`
+   * receives them as `step.tools` only when it declares `tools: true`;
+   * otherwise the call fails with `UNSUPPORTED_CAPABILITY`.
+   */
+  tools?: Readonly<Record<string, AgentTool | undefined>>;
+  /**
    * Runs after each action the step completes, once the screen settles, and
    * before the next one. Awaited, and its time counts toward `timeout`.
    * Observe only: drive nothing from it. A throw fails the step.

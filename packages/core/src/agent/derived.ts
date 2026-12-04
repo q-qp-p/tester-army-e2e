@@ -30,6 +30,10 @@
  *   single digit in each fill, which no screen shows as a word of its own.
  *   Typing into the focused field names no field, so in a step whose screens
  *   listed a one-time-code field its value is judged as if it went into one.
+ * - `tool-output`: a tool of the step returned the value, as the whole of
+ *   one string or number of its result or, for a data-shaped value, as a
+ *   word of its own inside one. Also any value that is not literal once the
+ *   step's tool results were too large to keep whole, as with `pixels`.
  * - `date`: a date or a clock time, which the model reckons from today.
  *
  * Values typed in a row into several fields are also judged joined
@@ -65,6 +69,10 @@ export interface StepEvidence {
    * read off the image and counts as derived.
    */
   readonly pixels?: boolean;
+  /** What the step's tools returned, one string per value (`ObservationFeed.noteToolOutput`). */
+  readonly toolOutput?: Iterable<string>;
+  /** Whether `toolOutput` misses part of what a tool returned, so a value that is not literal may have come from the rest. */
+  readonly toolOutputTruncated?: boolean;
   /**
    * The purpose of the field the value went into: the one the engine reported
    * for it (`SemanticNode.inputPurpose`), or, for typing into the focused
@@ -96,7 +104,11 @@ export function derivedReason(
   }
   if (isLiteral(needle, instruction, params)) return undefined;
   if (evidence.pixels === true) return 'pixels';
-  return shownReason(needle, evidence.shown ?? []) ?? (DATE_OR_TIME.test(value) ? 'date' : undefined);
+  return (
+    shownReason(needle, evidence.shown ?? []) ??
+    (evidence.toolOutputTruncated === true || shownReason(needle, evidence.toolOutput ?? []) !== undefined ? 'tool-output' : undefined) ??
+    (DATE_OR_TIME.test(value) ? 'date' : undefined)
+  );
 }
 
 /**
@@ -106,23 +118,28 @@ export function derivedReason(
  * three) reads whole. No piece of such a code is a word the screen showed,
  * so every piece passes `derivedReason`, which already applied the date,
  * pixel, and field-purpose rules to each. The join meets only the screen
- * rules, and a join the instruction or the params spell out is literal.
+ * and tool-result rules, and a join the instruction or the params spell out
+ * is literal.
  */
 export function derivedJoinReason(
   joined: string,
   instruction: string,
   params: Readonly<Record<string, JsonValue>> | undefined,
-  shown: Iterable<string>,
-): 'whole-node' | 'minted-token' | undefined {
+  evidence: Pick<StepEvidence, 'shown' | 'toolOutput' | 'toolOutputTruncated'> = {},
+): 'whole-node' | 'minted-token' | 'tool-output' | undefined {
   const needle = normalize(joined);
   if (needle === '' || isLiteral(needle, instruction, params)) return undefined;
-  return shownReason(needle, shown);
+  return (
+    shownReason(needle, evidence.shown ?? []) ??
+    (evidence.toolOutputTruncated === true || shownReason(needle, evidence.toolOutput ?? []) !== undefined ? 'tool-output' : undefined)
+  );
 }
 
 /**
  * Whether a screen of the step showed the value: as the whole of a node, or,
  * for a data-shaped value, as a word of its own inside one. A node that says
- * exactly the value wins over one that holds it as a word.
+ * exactly the value wins over one that holds it as a word. Tool results are
+ * matched the same way, one string of a result standing for a node.
  */
 function shownReason(needle: string, shown: Iterable<string>): 'whole-node' | 'minted-token' | undefined {
   const dataShaped = isDataShaped(needle);

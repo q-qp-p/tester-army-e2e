@@ -818,8 +818,7 @@ export class ActionDispatcher {
     // run's value shows it on the first screen, and no model chose it.
     if (!this.accounting.replayingTrace && (action.name === 'type' || action.name === 'typeText')) {
       const derived = derivedReason(action.value, this.options.instruction, this.options.params, {
-        shown: this.feed.shownText(),
-        pixels: this.feed.pixelsShown,
+        ...this.feed.evidence(),
         // `typeText` names no field: in a step whose screens listed a one-time-code field, its value may be that code.
         ...(action.name === 'type'
           ? { inputPurpose: action.node.inputPurpose }
@@ -851,7 +850,7 @@ export class ActionDispatcher {
     if (this.typedRun.length > MAX_TYPED_RUN) this.typedRun.shift();
     for (let start = 0; start < this.typedRun.length - 1; start += 1) {
       const joined = this.typedRun.slice(start).map((typed) => typed.value).join('');
-      const reason = derivedJoinReason(joined, this.options.instruction, this.options.params, this.feed.shownText());
+      const reason = derivedJoinReason(joined, this.options.instruction, this.options.params, this.feed.evidence());
       if (reason === undefined) continue;
       trace.gapFrom(this.typedRun[start]!.index, reason);
       return;

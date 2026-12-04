@@ -10,7 +10,7 @@
 import { redactToolResult } from './redaction.ts';
 import type { ModelMessage, Tool, ToolExecutionOptions, ToolSet } from 'ai';
 
-import { BUILT_IN_AGENT } from './agent-brand.ts';
+import { BUILT_IN_AGENT, BUILT_IN_CAPABILITIES } from './agent-brand.ts';
 import { AgentError } from './error.ts';
 import type { ExecutorObservation, ExecutorObserveOptions, ReplayedPrefix, StepExecutor, StepExecutorContext } from './executor.ts';
 import { interactiveNodeCount } from './observation.ts';
@@ -79,7 +79,7 @@ export function createBuiltInAgent(options: BuiltInAgentOptions = {}): StepExecu
   const assertion = createAssertionLoop(options);
   return {
     ...act,
-    vision: true,
+    ...BUILT_IN_CAPABILITIES,
     runStep: (context) => (context.step.kind === 'assert' ? assertion : act).runStep(context),
   };
 }
@@ -151,14 +151,14 @@ function rules(base: string, system: string | undefined): string {
   return system === undefined || system.trim() === '' ? base : `${base}\n\n${system}`;
 }
 
-/** The grammar for the step's kind beside the project tools that apply to it, each under the loop's guard. */
+/** The grammar for the step's kind beside the project tools that apply to it (the agent's, then the call's), each under the loop's guard. */
 function loopTools(
   context: StepExecutorContext,
   helpers: ToolLoopHelpers,
   tools: Readonly<Record<string, AgentTool>> = {},
 ): ToolSet {
   return {
-    ...guardedTools(helpers, createProjectTools(context, tools)),
+    ...guardedTools(helpers, createProjectTools(context, { ...tools, ...context.step.tools })),
     ...grammarTools(context, { guard: helpers.guard, screen: presenterFor(context), secretsListedByCaller: true }),
   };
 }

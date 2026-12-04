@@ -833,7 +833,7 @@
                   "cache": {
                     "mode": "missed",
                     "reason": "gap",
-                    "derived": "minted-token",
+                    "derived": "tool-output",
                     "replayedActions": 0,
                     "totalActions": 2
                   },

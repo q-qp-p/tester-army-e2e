@@ -9,3 +9,6 @@
  * valid whatever options an agents entry sets.
  */
 export const BUILT_IN_AGENT = { name: 'e2e-default-agent', version: '2' } as const;
+
+/** What the built-in agent honors of a call's options: `agent.assert` `vision` and `agent.act` `tools`. */
+export const BUILT_IN_CAPABILITIES = { vision: true, tools: true } as const;

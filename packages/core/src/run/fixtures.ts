@@ -1,7 +1,7 @@
 /** Attempt-scoped fixture graph. */
 
 import path from 'node:path';
-import { BUILT_IN_AGENT } from '../agent/agent-brand.ts';
+import { BUILT_IN_AGENT, BUILT_IN_CAPABILITIES } from '../agent/agent-brand.ts';
 import { createAgentFixture } from '../agent/index.ts';
 import { prepareObservation, type NodeRedaction } from '../agent/observation.ts';
 import type { AgentContext, AgentSelection } from '../agent/invocation.ts';
@@ -591,7 +591,7 @@ export function lazyBuiltInAgent(config: ResolvedAgentConfig): StepExecutor {
     // Cache provenance and model policyVersion record this wrapper, not the
     // delegate it constructs, so both carry the one identity.
     ...BUILT_IN_AGENT,
-    vision: true,
+    ...BUILT_IN_CAPABILITIES,
     async runStep(context) {
       if (executor === undefined) {
         const { createBuiltInAgent } = await import('../agent/default-agent.ts');
