@@ -22,6 +22,17 @@ export interface FakeExecutorContextOptions {
   readonly secrets?: ExecutorStep['secrets'];
 }
 
+/**
+ * The contexts that between them are offered every grammar tool: the whole
+ * grammar, and the one without the bare drag, where `swipe_at` stands in for
+ * `drag_at`.
+ */
+export function wholeVocabularyContexts(): readonly StepExecutorContext[] {
+  const whole = fakeExecutorContext().context;
+  const verbs = (Object.keys(whole.actions) as ExecutorVerb[]).filter((verb) => verb !== 'dragAt');
+  return [fakeExecutorContext({ verbs }).context, whole];
+}
+
 /** Builds the context; `dispatched` names every action or observation a tool body reached. */
 export function fakeExecutorContext(options: FakeExecutorContextOptions = {}): FakeExecutorContext {
   const dispatched: string[] = [];
@@ -54,6 +65,7 @@ export function fakeExecutorContext(options: FakeExecutorContextOptions = {}): F
     tapAt: refuse('tapAt'),
     hoverAt: refuse('hoverAt'),
     dragAt: refuse('dragAt'),
+    swipeAt: refuse('swipeAt'),
     typeText: refuse('typeText'),
     pressKey: refuse('pressKey'),
     dismissKeyboard: refuse('dismissKeyboard'),

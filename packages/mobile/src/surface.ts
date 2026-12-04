@@ -1815,7 +1815,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const label = `${action.kind} at point`;
     await this.command(label, (client) => pointerInteraction(client, point, action, settle, gestureStabilization(operation), input).catch(async (cause: unknown) => {
       if (action.kind !== 'swipeTo') throw cause;
-      throw await refusedSwipePath(cause, label, action.durationMs !== undefined, () => this.viewport(operation, input));
+      throw await refusedSwipePath(cause, label, { timed: action.durationMs !== undefined, origin: operation.origin }, () => this.viewport(operation, input));
     }), operation.signal);
     if (action.kind === 'swipeTo') this.noteGesture(operation);
     this.markAction(before);

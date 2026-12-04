@@ -169,7 +169,7 @@ interface Probe {
 const LINE_TOOLS: ReadonlySet<string> = new Set([
   'tap', 'double_tap', 'long_press', 'right_click', 'hover', 'type', 'type_secret', 'press', 'select', 'check',
   'drag', 'upload', 'scroll', 'scroll_to', 'navigate', 'back', 'resize_viewport', 'switch_tab', 'close_tab', 'dismiss_keyboard',
-  'tap_at', 'hover_at', 'drag_at', 'type_at', 'press_at', 'select_at',
+  'tap_at', 'hover_at', 'drag_at', 'swipe_at', 'type_at', 'press_at', 'select_at',
 ]);
 
 /** The tools whose value may go in through the keyboard rather than as a fill, which no locator line repeats. */
@@ -435,6 +435,8 @@ export class SessionTestLines {
         return this.pointVerb(name, input);
       case 'drag_at':
         return this.pointDrag(input);
+      case 'swipe_at':
+        return this.pointSwipe(input);
       case 'type_at':
       case 'press_at':
       case 'select_at':
@@ -470,6 +472,15 @@ export class SessionTestLines {
     if (this.context?.target.verbs.has('dragAt') === true) return { reason: 'a drag between bare points has no screen call; drag a listed node onto another by id for a line' };
     if (from.control === undefined || to.control === undefined || from.control.id === to.control.id) return { reason: 'the points are not on two different listed controls' };
     return this.drag(from.control.id, to.control.id);
+  }
+
+  /** A point swipe: `screen.swipe` between the two points, the call the step's engine runs it through. */
+  private async pointSwipe(input: Readonly<Record<string, unknown>>): Promise<Plan> {
+    const from = await this.hitAt(input, 'x', 'y');
+    if (from === undefined || 'reason' in from) return from;
+    const to = await this.hitAt(input, 'to_x', 'to_y');
+    if (to === undefined || 'reason' in to) return to;
+    return { line: `await screen.swipe({ from: ${pointCode(from.point)}, to: ${pointCode(to.point)} }); // bare points hold only while the layout does` };
   }
 
   /**

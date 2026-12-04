@@ -494,7 +494,8 @@ describe('createEngineSession', () => {
     expect(verbs({ performAt: async () => undefined, pointerActions: ['tap', 'hover'] })).toEqual(['hoverAt', 'tapAt']);
     expect(verbs({ performAt: async () => undefined, pointerActions: ['hover'] })).toEqual(['hoverAt']);
     expect(verbs({ performAt: async () => undefined, pointerActions: ['dragTo'] })).toEqual(['dragAt']);
-    expect(verbs({ performAt: async () => undefined, pointerActions: ['longPress', 'swipeTo'] })).toEqual([]);
+    expect(verbs({ performAt: async () => undefined, pointerActions: ['swipeTo'] })).toEqual(['swipeAt']);
+    expect(verbs({ performAt: async () => undefined, pointerActions: ['longPress', 'doubleTap'] })).toEqual([]);
     const keyboard = { type: async () => undefined, press: async () => undefined };
     expect(verbs({ keyboard })).toEqual(['pressKey', 'typeText']);
     expect(verbs({ keyboard: { ...keyboard, dismiss: async () => undefined } })).toEqual(['dismissKeyboard', 'pressKey', 'typeText']);

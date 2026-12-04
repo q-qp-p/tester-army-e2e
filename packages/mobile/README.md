@@ -170,9 +170,9 @@ never a link; `openLink` opens one, under the navigation rule.
 
 ## Agent tools
 
-`@e2e-dev/mobile/tools` exports `mobileTools(...engines)`: `open_app`,
-`swipe` (free-form, in logical pixels), and `alert` (accept or dismiss a
-system alert). It takes at least one engine. Pass every device engine the
+`@e2e-dev/mobile/tools` exports `mobileTools(...engines)`: `open_app`
+and `alert` (accept or dismiss a system alert). A swipe between two points is
+the agent's built-in `swipe_at`. It takes at least one engine. Pass every device engine the
 config declares: tool names are fixed, so two packs cannot be merged, and the
 pack dispatches each call to the engine whose attempt is running. Tools are
 scoped to the platforms of those engines, so a suite that mixes web and device

@@ -22,7 +22,7 @@ import { PROJECT_TOOL_EVENT_PREFIX, READ_ONLY_GRAMMAR, type GrammarActionName } 
 import { actionEvent, containerKey, describeAction, type PlacedPoint, type Placement, type RecordableAction } from './actions.ts';
 import { describePosition, hasTwinsWithoutTestId } from '../cache/relocate.ts';
 import { appNavigation } from '../cache/route.ts';
-import { isTapActionName, type NodeActionName, type PointActionName, type RecordedAction } from '../cache/trace.ts';
+import { isTapActionName, type NodeActionName, type PointActionName, type PointPathActionName, type RecordedAction } from '../cache/trace.ts';
 import { derivedJoinReason, derivedReason } from './derived.ts';
 import { ActionHookError, AgentError, toAgentError } from './error.ts';
 import {
@@ -205,7 +205,8 @@ export class ActionDispatcher {
       closeTab: (tab) => this.closeTab(tab),
       tapAt: (point) => this.pointVerb('tapAt', point),
       hoverAt: (point) => this.pointVerb('hoverAt', point),
-      dragAt: (from, to) => this.pointDrag(from, to),
+      dragAt: (from, to) => this.pointPath('dragAt', from, to),
+      swipeAt: (from, to) => this.pointPath('swipeAt', from, to),
       hitTest: (point) => this.hitTest(point),
       typeText: (value, typing) => this.typeText(value, typing?.replace === true),
       pressKey: (key) => this.pressKey(key),
@@ -325,17 +326,17 @@ export class ActionDispatcher {
   }
 
   /**
-   * Drags from one viewport point to another in queue order against the
-   * newest observation, the way a point verb taps one. The engine gets the
-   * bare points through its `dragTo` pointer kind, where the model aimed,
-   * and the trace keeps each inside the node under it. An engine that takes
-   * no bare drag gets the two different listed, enabled controls holding
-   * the ends, joined by id like `drag`. Both points are clamped to the
-   * viewport first.
+   * Drags or swipes from one viewport point to another in queue order
+   * against the newest observation, the way a point verb taps one. The engine
+   * gets the bare points through its `dragTo` or `swipeTo` pointer kind,
+   * where the model aimed, and the trace keeps each inside the node under
+   * it. A drag on an engine that takes no bare drag gets the two different
+   * listed, enabled controls holding the ends, joined by id like `drag`; a
+   * swipe has no node form. Both points are clamped to the viewport first.
    */
-  private pointDrag(from: ViewportPoint, to: ViewportPoint): Promise<PointDragResult> {
-    requireFinitePoint(from, 'dragAt');
-    requireFinitePoint(to, 'dragAt');
+  private pointPath(verb: PointPathActionName, from: ViewportPoint, to: ViewportPoint): Promise<PointDragResult> {
+    requireFinitePoint(from, verb);
+    requireFinitePoint(to, verb);
     return this.queue.run(async () => {
       const observation = this.feed.requireLatest();
       const start = clampToViewport(from, observation.viewport);
@@ -346,12 +347,14 @@ export class ActionDispatcher {
       // aimed: only an engine without the bare drag gets it, and only between
       // two controls, since a node dragged onto itself does nothing.
       const byId =
+        verb === 'dragAt' &&
         !this.verbs.has('dragAt') &&
         this.verbs.has('drag') &&
         fromHit.control !== undefined &&
         toHit.control !== undefined &&
         fromHit.control.ref.id !== toHit.control.ref.id;
       const summary = describePointDrag({
+        did: verb === 'dragAt' ? 'Dragged' : 'Swiped',
         from: start,
         to: end,
         source: fromHit.control,
@@ -367,18 +370,21 @@ export class ActionDispatcher {
         await this.runActionNow('dragTo', () => this.targeted(this.feed.resolve(source), (node) => this.dragOnto(node, destination)));
         return { from: start, to: end, source, destination, summary };
       }
-      if (!this.verbs.has('dragAt')) {
+      if (!this.verbs.has(verb)) {
+        const path = `from (${String(start.x)}, ${String(start.y)}) to (${String(end.x)}, ${String(end.y)})`;
         throw new TestError(
           'UNSUPPORTED_CAPABILITY',
-          `the drag from (${String(start.x)}, ${String(start.y)}) to (${String(end.x)}, ${String(end.y)}) does not join two different controls the screen lists and this engine drags listed nodes only; drag a node onto another by id instead`,
+          verb === 'dragAt'
+            ? `the drag ${path} does not join two different controls the screen lists and this engine drags listed nodes only; drag a node onto another by id instead`
+            : `this engine takes no swipe between two points, so the swipe ${path} was not sent; scroll the viewport or a listed node instead`,
         );
       }
       const fromHandle = this.traceHandle(observation, fromHit.under);
       const toHandle = this.traceHandle(observation, toHit.under);
-      await this.runActionNow('dragAt', async () => {
-        await this.session.performAt(start, { kind: 'dragTo', target: end }, this.accounting.actionOperation());
+      await this.runActionNow(verb, async () => {
+        await this.session.performAt(start, { kind: verb === 'dragAt' ? 'dragTo' : 'swipeTo', target: end }, this.accounting.actionOperation());
         return {
-          name: 'dragAt',
+          name: verb,
           from: { point: start, ...fromHandle },
           to: { point: end, ...toHandle },
           viewport: { width: observation.viewport.width, height: observation.viewport.height },

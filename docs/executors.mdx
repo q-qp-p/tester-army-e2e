@@ -165,7 +165,9 @@ act on the listed control at the point when the engine has none.
 `dragAt(from, to)` drags between the points through the engine's `dragTo`
 pointer kind. Without it, an engine with the `dragTo` action drags by id when
 the points land on two different listed controls. Any other `dragAt` fails
-with `UNSUPPORTED_CAPABILITY`. `hitTest(point)` finds the control at a point
+with `UNSUPPORTED_CAPABILITY`. `swipeAt(from, to)` swipes between the points
+through the `swipeTo` pointer kind. Its start records like a `tapAt` point,
+and a replay keeps the path from there. `hitTest(point)` finds the control at a point
 without acting. Engines with a keyboard add `typeText`, `pressKey`, and
 `dismissKeyboard` for the focused control. `upload(target, paths)` takes
 project-relative paths and the `sample:` files listed under

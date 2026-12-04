@@ -237,6 +237,7 @@ function declaredVerbs(engine: EngineHandle): ReadonlySet<GrammarVerb> {
   if (engine.pointerActions?.includes('tap') === true) verbs.add('tapAt');
   if (engine.pointerActions?.includes('hover') === true) verbs.add('hoverAt');
   if (engine.pointerActions?.includes('dragTo') === true) verbs.add('dragAt');
+  if (engine.pointerActions?.includes('swipeTo') === true) verbs.add('swipeAt');
   if (engine.session?.back !== undefined) verbs.add('back');
   if (engine.session?.resize !== undefined) verbs.add('resize');
   if (engine.session?.switchTab !== undefined) verbs.add('switchTab');

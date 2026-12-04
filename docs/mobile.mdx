@@ -506,7 +506,7 @@ The run drives that one device, in place of the target's `device`.
 ## Agent tools
 
 The agent already has basic actions such as `tap`, `type`, and `scroll`.
-Add `mobileTools` for app switching, free-form swipes, and system alerts.
+Add `mobileTools` for app switching and system alerts.
 Pass every device engine in the config to one call:
 
 ```ts title="e2e.config.ts"
@@ -528,8 +528,8 @@ export default {
 } satisfies E2EConfig;
 ```
 
-Calls go to the engine that runs the current attempt. `open_app`, `swipe`,
-and `alert` change device state, so the agent runs them live during a cache
+Calls go to the engine that runs the current attempt. `open_app` and
+`alert` change device state, so the agent runs them live during a cache
 replay. The [mobile engine reference](/reference/mobile#agent-tools)
 describes each tool. To add your own beside them, see
 [Project tools](/tools).

@@ -285,12 +285,13 @@ function readRecordedAction(document: unknown): RecordedAction | undefined {
       if (end === undefined || viewport === undefined) return undefined;
       return { name, summary, point: end.point, viewport, ...(end.within === undefined ? {} : { within: end.within }) };
     }
-    case 'dragAt': {
+    case 'dragAt':
+    case 'swipeAt': {
       const from = readPointEnd(raw['from']);
       const to = readPointEnd(raw['to']);
       const viewport = readViewport(raw['viewport']);
       if (from === undefined || to === undefined || viewport === undefined) return undefined;
-      return { name: 'dragAt', summary, from, to, viewport };
+      return { name, summary, from, to, viewport };
     }
     case 'back':
       return { name: 'back', summary };

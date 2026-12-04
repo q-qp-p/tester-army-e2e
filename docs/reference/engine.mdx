@@ -365,6 +365,7 @@ An undeclared verb is absent from the toolset.
 | `close_tab` | `session.closeTab` |
 | `tap_at`, `hover_at` | the `tap` or `hover` kind, in `actions` or in `pointerActions` |
 | `drag_at` | the `dragTo` kind, in `actions` or in `pointerActions` |
+| `swipe_at` | the `swipeTo` kind in `pointerActions`, with no `dragTo` there |
 | `type_at` | `fill` or `keyboard` |
 | `press_at` | `press` or `keyboard` |
 | `select_at` | `selectOption` |
@@ -377,6 +378,9 @@ An undeclared verb is absent from the toolset.
 - `drag_at` goes through `performAt` with the `dragTo` pointer kind and the
   second point as its `target`. Without that kind it goes through `perform`
   when its two points land on two different listed nodes.
+- `swipe_at` goes through `performAt` with the `swipeTo` pointer kind and
+  the second point as its `target`. An engine that also declares the
+  `dragTo` pointer kind gets `drag_at` alone.
 - `type_at`, `press_at`, and `select_at` go through `perform` when the point
   lands on a node the tree lists. Elsewhere `type_at` and `press_at` fall
   back to `keyboard`.

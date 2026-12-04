@@ -20,7 +20,7 @@ import { VIEWPORT_LIMITS } from '../internal/geometry.ts';
 import { isPlainObject } from '../internal/options.ts';
 import type { AgentErrorCode } from '../types.ts';
 import { READ_ONLY_GRAMMAR } from './action-names.ts';
-import { isRuntimeHardStop, BLOCKABLE_CODES, type StepExecutorContext, type StepVerdict } from './executor.ts';
+import { isRuntimeHardStop, BLOCKABLE_CODES, type PointDragResult, type StepExecutorContext, type StepVerdict } from './executor.ts';
 import { cacheTokenFields, readCost } from './model/sdk.ts';
 import { markWaitingTool } from './loop-guards.ts';
 import { OperationQueue } from './operation-queue.ts';
@@ -749,7 +749,8 @@ function isNotFillable(cause: unknown): boolean {
  * grammar while pixels may reach the model: `tap_at`, `drag_at`, `type_at`,
  * `press_at`, and `select_at`, each taking a point in the latest screenshot
  * for a target the tree does not list. `tap_at` taps the bare point where the
- * engine takes one, and `drag_at` drags between bare points the same way. The
+ * engine takes one, `drag_at` drags between bare points the same way, and
+ * `swipe_at` swipes between them where the engine has the `swipeTo` kind. The
  * others hit-test the point against the tree the harness
  * holds, so a field the tree lists is acted on by id underneath: policed,
  * recorded with a durable descriptor, and replayed like any other action.
@@ -838,6 +839,19 @@ function createPointTools(
       execute: ({ x: px, y: py }) => atPoint(tool, px, py, async (point) => (await context.actions[verb](point)).summary),
     });
   }
+  /** Runs a verb between two points of the latest screenshot, in the queue like `atPoint`. */
+  const between = (
+    verb: string,
+    { x: px, y: py, to_x: qx, to_y: qy }: { x: number; y: number; to_x: number; to_y: number },
+    action: (from: ViewportPoint, to: ViewportPoint) => Promise<PointDragResult>,
+  ): Promise<ScreenOutput | string> =>
+    inOrder(() => {
+      const from = pointOf(px, py, verb);
+      if (typeof from === 'string') return Promise.resolve(from);
+      const to = pointOf(qx, qy, verb);
+      if (typeof to === 'string') return Promise.resolve(to);
+      return perform(pointAttempt(verb, `${at(px, py)} to ${at(qx, qy)}`), async () => (await action(from, to)).summary);
+    });
   if (verbs.has('drag') || verbs.has('dragAt')) {
     tools['drag_at'] = screenTool({
       description:
@@ -850,14 +864,22 @@ function createPointTools(
         to_x: z.number().describe('x of the drop point in the latest screenshot, pixels from the left edge'),
         to_y: z.number().describe('y of the drop point in the latest screenshot, pixels from the top edge'),
       }),
-      execute: ({ x: px, y: py, to_x: qx, to_y: qy }) =>
-        inOrder(() => {
-          const from = pointOf(px, py, 'drag_at');
-          if (typeof from === 'string') return Promise.resolve(from);
-          const to = pointOf(qx, qy, 'drag_at');
-          if (typeof to === 'string') return Promise.resolve(to);
-          return perform(pointAttempt('drag_at', `${at(px, py)} to ${at(qx, qy)}`), async () => (await context.actions.dragAt(from, to)).summary);
-        }),
+      execute: (input) => between('drag_at', input, (from, to) => context.actions.dragAt(from, to)),
+    });
+  }
+  // On a document platform a swipe along a path is the pointer drag drag_at
+  // already sends, so only an engine without the bare drag gets the tool.
+  if (verbs.has('swipeAt') && !verbs.has('dragAt')) {
+    tools['swipe_at'] = screenTool({
+      description:
+        'Swipe a finger from one point in the latest screenshot to another, e.g. to reveal a row action (swipe the row far left), move a card, or dismiss a sheet. Both points are pixel coordinates in that image (x from the left edge, y from the top edge). To move through a list, use scroll.',
+      inputSchema: z.object({
+        x,
+        y,
+        to_x: z.number().describe('x of the point the swipe ends on in the latest screenshot, pixels from the left edge'),
+        to_y: z.number().describe('y of the point the swipe ends on in the latest screenshot, pixels from the top edge'),
+      }),
+      execute: (input) => between('swipe_at', input, (from, to) => context.actions.swipeAt(from, to)),
     });
   }
   if (verbs.has('type') || keyboard) {

@@ -1,47 +1,37 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-10-09T06:55:16.365Z",
+  "createdAt": "2026-12-04T08:32:14.596Z",
   "payload": {
     "actions": [
       {
-        "name": "tool",
-        "summary": "tool swipe"
-      },
-      {
-        "name": "tool",
-        "summary": "tool swipe"
-      },
-      {
-        "name": "tool",
-        "summary": "tool swipe"
-      },
-      {
-        "name": "tool",
-        "summary": "tool swipe"
-      },
-      {
-        "name": "back",
-        "summary": "navigate back"
-      },
-      {
-        "name": "tool",
-        "summary": "tool swipe"
-      },
-      {
-        "name": "back",
-        "summary": "navigate back"
-      },
-      {
-        "name": "scroll",
-        "summary": "scroll up on group \"reward-scroll\" in \"Pull down to refresh and reveal your re…\"",
-        "direction": "up",
-        "target": {
-          "role": "group",
-          "testId": "reward-scroll",
-          "selector": "id=reward-scroll",
-          "within": "Pull down to refresh and reveal your reward"
+        "name": "swipeAt",
+        "summary": "swipe from the point (543, 1061) on group \"reward-scroll\" in \"Pull down to refresh and reveal your re…\" to the point (543, 1904) on group \"reward-scroll\" in \"Pull down to refresh and reveal your re…\"",
+        "from": {
+          "point": {
+            "x": 543,
+            "y": 1061
+          },
+          "within": {
+            "target": {
+              "role": "group",
+              "testId": "reward-scroll",
+              "selector": "id=reward-scroll",
+              "within": "Pull down to refresh and reveal your reward"
+            },
+            "fx": 0.5028,
+            "fy": 0.3675
+          }
         },
-        "spans": 0.8821
+        "to": {
+          "point": {
+            "x": 543,
+            "y": 1904
+          }
+        },
+        "viewport": {
+          "width": 1080,
+          "height": 2400
+        }
       },
       {
         "name": "tap",
@@ -66,7 +56,11 @@
       "callIndex": 0,
       "agent": "default"
     },
-    "summary": "Waited for the Async States screen to load, scrolled up on the reward area to reveal the claim button, and tapped Claim reward. The screen now confirms “Reward claimed.”",
+    "recordedBy": {
+      "provider": "gateway",
+      "model": "openai/gpt-6-luna-fast"
+    },
+    "summary": "Waited for the reward area to load, pulled down on it to refresh, then tapped Claim reward. The screen now confirms “Reward claimed.”",
     "startPath": "dev.e2e.benchmark",
     "endPath": "dev.e2e.benchmark",
     "endAnchors": [
@@ -90,7 +84,7 @@
         "testId": "initial-loading"
       }
     ],
-    "endWaitMs": 16005,
+    "endWaitMs": 13787,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",

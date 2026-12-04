@@ -53,7 +53,7 @@ change. Android runs with `--strict-cache`, so an `agent.act` never calls
 the model: a recording that no longer replays fails its step as
 `REPLAY_STALE`, and a step with none, or with a `gap` or `truncated` one, as
 `REPLAY_MISSING`. The scenarios tagged `live` type a value read off the
-screen or swipe with the device tool, which records as a gap, so the strict
+screen, which records as a gap, so the strict
 pass leaves them out and a second pass runs them with the model.
 iOS replays leniently: three recordings hand off on every run, three more
 on the CI simulator only, and strict mode waits on them.

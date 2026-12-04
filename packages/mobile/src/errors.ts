@@ -394,14 +394,22 @@ function rectIn(value: unknown): { readonly x: number; readonly y: number; reado
 /**
  * A `screen.swipe({ from, to })` agent-device refused for a path outside its
  * viewport: `NOT_ACTIONABLE`, since nothing was sent and the device is fine.
- * The hint names `duration` only when the keyboard is what refused it: an
+ * The keyboard hint shows only when the keyboard is what refused it. A test
+ * is told to pass `duration`; the agent, whose swipe takes none, is told to
+ * dismiss the keyboard or end the swipe above it. The keyboard refused it for an
  * untimed swipe whose refused point lies inside the screen (`screen`, read
  * fresh, with agent-device's 1-point inset) but below the viewport's cut
  * bottom edge, the only point a timed pan would take. Any other refusal keeps
  * agent-device's own hint (an edge point, screenshot pixels), and an error
  * with another reason is returned unchanged.
  */
-export async function refusedSwipePath(cause: unknown, operation: string, timed: boolean, screen: () => Promise<ViewportSize>): Promise<unknown> {
+export async function refusedSwipePath(
+  cause: unknown,
+  operation: string,
+  swipe: { readonly timed: boolean; readonly origin: 'test' | 'agent' },
+  screen: () => Promise<ViewportSize>,
+): Promise<unknown> {
+  const { timed, origin } = swipe;
   const { reason, viewport, sample } = details(cause);
   if (reason !== OUT_OF_BOUNDS_REASON) return cause;
   const checked = rectIn(viewport);
@@ -414,7 +422,7 @@ export async function refusedSwipePath(cause: unknown, operation: string, timed:
   const keyboardCut = size !== undefined && checked !== undefined && typeof y === 'number' &&
     checked.width === size.width && checked.height < size.height && y <= size.height - 1;
   const text = keyboardCut
-    ? `${message(cause)} Hint: Nothing was sent. The open soft keyboard cuts the ${size.height}-point screen to that viewport for a swipe with no duration; pass duration to send the path as given, across the keyboard.`
+    ? `${message(cause)} Hint: Nothing was sent. The open soft keyboard cuts the ${size.height}-point screen to that viewport for a swipe with no duration; ${origin === 'agent' ? 'dismiss the keyboard first, or end the swipe above it' : 'pass duration to send the path as given, across the keyboard'}.`
     : withHint(cause, message(cause));
   return new EngineError('NOT_ACTIONABLE', `${operation} failed: ${text}`, { retryable: false, cause });
 }

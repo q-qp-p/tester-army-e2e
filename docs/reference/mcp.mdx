@@ -395,6 +395,7 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | `tap_at` where the engine takes a bare point | `screen.tapAt({ x, y })` in the viewport's CSS pixels, with a comment that a point holds only while the layout does |
 | `tap_at`, `hover_at`, `type_at`, `press_at`, `select_at` on the listed control under the point | The control's line, as for `tap`, `hover`, `type`, `press`, and `select` by id |
 | `drag_at` between two listed controls | `dragTo(locator)` |
+| `swipe_at` | `screen.swipe({ from, to })` in the viewport's pixels, with the same comment |
 
 No line: `type` or `press` with no target, `press` with `times` over 1,
 `scroll`, `scroll_to` a text, `dismiss_keyboard`, `resize_viewport` (set the
@@ -425,14 +426,15 @@ The masked viewport as an image.
 
 #### Point tools
 
-Each takes `x` and `y` in the latest screenshot's pixels. `drag_at` takes its
-drop point as `to_x` and `to_y`.
+Each takes `x` and `y` in the latest screenshot's pixels. `drag_at` and `swipe_at` take
+their end point as `to_x` and `to_y`.
 
 | Tool | Inputs | Does | Listed when the engine declares |
 | --- | --- | --- | --- |
 | `tap_at` | `x`, `y` | Taps the bare point through the engine's `performAt`. Without `performAt` the point must land on a listed control, which is tapped by id. | `tap` or `performAt` |
 | `hover_at` | `x`, `y` | Hovers the same way: the bare point through `performAt`'s `hover` kind, otherwise a listed control under it by id. | the `hover` action or pointer kind |
 | `drag_at` | `x`, `y`, `to_x`, `to_y` | Drags from the first point to the second through `performAt`'s `dragTo` kind. Without that kind the points must land on two different listed controls, which are dragged by id, or the call fails with `UNSUPPORTED_CAPABILITY`. | the `dragTo` action or pointer kind |
+| `swipe_at` | `x`, `y`, `to_x`, `to_y` | Swipes from the first point to the second through `performAt`'s `swipeTo` kind. | the `swipeTo` pointer kind and no `dragTo` one |
 | `type_at` | `x`, `y`, `value`; `replace` on an engine with a keyboard | Fills a listed input under the point by id. With a keyboard, anything else is tapped to focus it and typed into, at the caret unless `replace` is set. Without one, a point on nothing listed fails. | `type` or a keyboard |
 | `press_at` | `x`, `y`, `key` | Sends the key to a listed control under the point by id. With a keyboard, anything else is tapped to focus it and the key goes through the keyboard. | `press` or a keyboard |
 | `select_at` | `x`, `y`, `value` (the option's visible label) | Picks the option in the listed select-like control under the point. Nothing listed there fails. | `select` |
@@ -483,7 +485,7 @@ recording is readable in the video.
 
 Project tools in `agents.default.tools` follow in the catalog under their
 own names, scoped to the target's platform. A mobile project that passes
-`mobileTools(...)` also gets `open_app`, `swipe`, and `alert`, and one that
+`mobileTools(...)` also gets `open_app` and `alert`, and one that
 passes `foldTools(...)` gets `fold` for a foldable device.
 
 | Throws | When |

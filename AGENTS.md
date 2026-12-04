@@ -125,8 +125,8 @@ the way a user would.
   depends on `@e2e-dev/core` (peer) and optionally `e2e`, never the reverse; the
   engine implementation imports from `@e2e-dev/core/engine` only, and a target
   names it as `engine: mobile()`.
-  The `@e2e-dev/mobile/tools` subpath holds the agent-side `open_app`, `swipe`,
-  and `alert` tools; focused-field typing uses the engine's keyboard grammar.
+  The `@e2e-dev/mobile/tools` subpath holds the agent-side `open_app` and
+  `alert` tools; a swipe between two points is the grammar's `swipe_at`; focused-field typing uses the engine's keyboard grammar.
   The main entry never loads the AI SDK.
   `unstable_deviceSession()` on `./tools` gives custom tools the running
   attempt's raw driver session, like `device.unstable_raw`. The client is typed as

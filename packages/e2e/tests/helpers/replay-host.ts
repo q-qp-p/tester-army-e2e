@@ -73,6 +73,10 @@ export function makeHost(options: {
       await act('dragAt', { from, to });
       return { from, to, summary: 'scripted' };
     },
+    swipeAt: async (from, to) => {
+      await act('swipeAt', { from, to });
+      return { from, to, summary: 'scripted' };
+    },
     hitTest: (point) => Promise.resolve({ point, summary: 'scripted' }),
     typeText: (value, typing) => act('typeText', { value, replace: typing?.replace === true }),
     pressKey: (key) => act('pressKey', key),

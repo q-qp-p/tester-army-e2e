@@ -13,7 +13,7 @@ describe('agent tool pack', () => {
     const ios = buildEngine(new AgentDeviceSurface({ platform: 'ios' }, () => fake.client));
     const android = buildEngine(new AgentDeviceSurface({ platform: 'android' }, () => fake.client));
     const tools = mobileTools(ios);
-    expect(Object.keys(tools).toSorted()).toEqual(['alert', 'open_app', 'swipe']);
+    expect(Object.keys(tools).toSorted()).toEqual(['alert', 'open_app']);
     for (const defined of Object.values(tools)) {
       expect(defined.annotations.platforms).toEqual(['ios']);
     }
@@ -55,11 +55,9 @@ describe('agent tool pack', () => {
     const attempt = (attemptId: string) => ({ attemptId, artifactsDir: '/tmp', signal: new AbortController().signal, resolveSecret: noSecrets, ...ignoreTrace });
     await android.startAttempt!(attempt('a1'));
     expect(await run('open_app', { app: 'Clock', relaunch: true })).toBe('Opened Clock.');
-    expect(await run('swipe', { from: { x: 300, y: 200 }, to: { x: 20, y: 200 } })).toMatch(/Swiped/);
     expect(await run('alert', { action: 'dismiss' })).toBe('Alert dismissed.');
     expect(androidFake.methods().slice(1)).toEqual([
       'apps.open',
-      'interactions.swipe',
       'command.alert',
     ]);
     expect(androidFake.lastArgs('apps.open')).toEqual({ app: 'Clock', platform: 'android', serial: 'emulator-5554', relaunch: true });

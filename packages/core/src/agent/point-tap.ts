@@ -145,11 +145,13 @@ export function describePointAction(
 }
 
 /**
- * What one point drag did, for the model that named the points: the two
+ * What one point drag or swipe did, for the model that named the points: the two
  * controls it joined by id, or the bare points with what each sits on.
  */
 export function describePointDrag(
   input: PointProse & {
+    /** The verb the model reads back: a drag, or a swipe. */
+    readonly did: 'Dragged' | 'Swiped';
     readonly from: ViewportPoint;
     readonly to: ViewportPoint;
     /** The listed control holding the start, if any. */
@@ -171,7 +173,7 @@ export function describePointDrag(
     return `the point ${at(point)}${under === undefined ? '' : ` (under it: ${describeNode(input, under)})`}`;
   };
   const neither = input.source === undefined && input.destination === undefined ? '; no listed control is at either end' : '';
-  return `Dragged from ${end(input.from, input.source, input.fromUnder)} to ${end(input.to, input.destination, input.toUnder)}${neither}.`;
+  return `${input.did} from ${end(input.from, input.source, input.fromUnder)} to ${end(input.to, input.destination, input.toUnder)}${neither}.`;
 }
 
 /** What one hit test found, for the model that named the point. */

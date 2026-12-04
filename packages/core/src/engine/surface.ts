@@ -70,6 +70,8 @@ export type GrammarVerb =
   | 'hoverAt'
   /** A drag from one viewport point to another (`dragTo` in `pointerActions`), for a drag the tree does not list. */
   | 'dragAt'
+  /** A swipe between two bare viewport points, through the `swipeTo` pointer kind. */
+  | 'swipeAt'
   /** Keyboard input to whatever holds focus: `type` and `press` without a target. */
   | 'typeText'
   | 'pressKey'

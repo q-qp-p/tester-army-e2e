@@ -2,7 +2,7 @@
  * The catalog of a live session: every tool `call` can run, as AI SDK tools.
  * `observe` shows the whole screen, the grammar is what the target's engine
  * honors, `screenshot` (which also saves a file when given a path) and the
- * point tools (`tap_at`, `hover_at`, `drag_at`, `type_at`, `press_at`,
+ * point tools (`tap_at`, `hover_at`, `drag_at`, `swipe_at`, `type_at`, `press_at`,
  * `select_at`) among it, `locate` tries a semantic
  * locator the way a test would, `run_code` runs JavaScript whose test lines run on
  * the session's fixtures, `test_lines` returns the test line every action

@@ -451,6 +451,29 @@ describe('replayTrace: bare-point drags', () => {
     expect(gone.calls).not.toContain('dragAt');
   });
 
+  it('replays a bare-point swipe from where its start landed, keeping its path whatever sits under the end', async () => {
+    const row: SemanticNode = { ref: { id: 'r', revision: 'r1' }, role: 'button', name: 'Invoice 7', rect: { x: 0, y: 300, width: 400, height: 100 } };
+    const swipe: RecordedAction = {
+      name: 'swipeAt',
+      summary: 'swipe from the point (300, 50) on button "Invoice 7" to the point (100, 50)',
+      from: { point: { x: 300, y: 50 }, within: { target: { role: 'button', name: 'Invoice 7' }, fx: 0.75, fy: 0.5 } },
+      // An end recorded inside a node that is gone is not looked for: only the start is placed.
+      to: { point: { x: 100, y: 50 }, within: { target: { role: 'img', name: 'Tray' }, fx: 0.5, fy: 0.5 } },
+      viewport: VIEWPORT,
+    };
+    const swipes: unknown[] = [];
+    const host = makeHost({ nodes: [row, email], onAction: (name, detail) => void (name === 'swipeAt' && swipes.push(detail)) });
+    expect(await replayTrace(host, trace([swipe]))).toMatchObject({ completed: true, executed: 1 });
+    // The recording had the row at the top; the live row sits 300 lower, and the path moves with it.
+    expect(swipes).toEqual([{ from: { x: 300, y: 350 }, to: { x: 100, y: 350 } }]);
+    expect(host.calls).not.toContain('dragAt');
+    const gone = makeHost({ nodes: [email] });
+    expect(await replayTrace(gone, trace([swipe]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-not-found' });
+    const bare: RecordedAction = { ...swipe, from: { point: { x: 300, y: 50 } }, to: { point: { x: 100, y: 50 } } };
+    const resized = makeHost({ viewport: { width: 390, height: 844 } });
+    expect(await replayTrace(resized, trace([bare]))).toMatchObject({ completed: false, executed: 0, stopReason: 'viewport-changed' });
+  });
+
   it('places both ends of a bare-point drag on the same look when one end waits and the other moves', async () => {
     const card = (y: number): SemanticNode => ({ ref: { id: 'c', revision: 'r1' }, role: 'button', name: 'Card', rect: { x: 0, y, width: 200, height: 100 } });
     const lane: SemanticNode = { ref: { id: 'l', revision: 'r1' }, role: 'region', name: 'Done', rect: { x: 400, y: 0, width: 200, height: 400 } };

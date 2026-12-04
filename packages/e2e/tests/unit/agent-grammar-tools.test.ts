@@ -17,7 +17,7 @@ import { createGrammarTools, createVerdictTool, grammarTools } from '@e2e-dev/co
 import { createBuiltInAgent, createProjectTools } from '@e2e-dev/core/lib/agent/default-agent';
 import { createToolLoopExecutor } from '@e2e-dev/core/lib/agent/tool-loop';
 import { defineTool } from '@e2e-dev/core/lib/agent/tool';
-import { fakeExecutorContext } from '../helpers/fake-executor-context.ts';
+import { fakeExecutorContext, wholeVocabularyContexts } from '../helpers/fake-executor-context.ts';
 import { installFakeLoopModel, loopCalls } from '../helpers/fake-loop-model.ts';
 
 it('does not repeat a static assertion opening to request pixels it cannot use', async () => {
@@ -59,6 +59,7 @@ const ACCEPTED: Readonly<Record<string, Record<string, unknown>>> = {
   tap_at: { x: 10, y: 20 },
   hover_at: { x: 10, y: 20 },
   drag_at: { x: 10, y: 20, to_x: 30, to_y: 40 },
+  swipe_at: { x: 10, y: 20, to_x: 30, to_y: 40 },
   type_at: { x: 10, y: 20, value: 'ada', replace: true },
   press_at: { x: 10, y: 20, key: 'Enter' },
   select_at: { x: 10, y: 20, value: 'Pro' },
@@ -86,7 +87,8 @@ function expectClosed(schema: z.ZodType, accepted: Record<string, unknown>, name
 
 describe('the grammar tools have closed schemas', () => {
   it('offers the whole vocabulary over the full grammar; a tool with fields refuses one it does not declare, and a tool with none drops it', () => {
-    const tools = createGrammarTools(fakeExecutorContext().context);
+    const tools = Object.assign({}, ...wholeVocabularyContexts().map((context) => createGrammarTools(context))) as ToolSet;
+    expect(Object.keys(createGrammarTools(fakeExecutorContext().context))).not.toContain('swipe_at');
     expect(Object.keys(tools).toSorted()).toEqual([...GRAMMAR_TOOL_NAMES].toSorted());
     for (const name of Object.keys(tools)) {
       const schema = schemaOf(tools, name);

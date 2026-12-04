@@ -1,9 +1,9 @@
 /**
  * Agent-side tools for device targets. Everything a model plans through
  * beyond the grammar verbs the engine already unlocks (tap, type, scroll,
- * screenshot, tap_at) lives here: opening another app, a free-form swipe,
- * typing into the focused field, system alerts, the TV remote, and the hinge
- * of a foldable. Each tool is scoped to
+ * screenshot, tap_at, swipe_at) lives here: opening another app, typing into
+ * the focused field, system alerts, the TV remote, and the hinge of a
+ * foldable. Each tool is scoped to
  * the platforms of the engines it was built from, so a mixed suite never
  * offers it on a browser.
  */
@@ -130,21 +130,6 @@ export function mobileTools(
             );
           }
           return app === undefined ? `Opened the app under test (${target}).` : `Opened ${app}.`;
-        },
-      }),
-      annotate(true),
-    ),
-    swipe: defineTool(
-      deviceTool({
-        description:
-          'Swipe from one screen point to another in logical pixels, e.g. to reveal a row action (swipe the row far left) or to dismiss a sheet.',
-        inputSchema: z.object({
-          from: z.object({ x: z.number(), y: z.number() }),
-          to: z.object({ x: z.number(), y: z.number() }),
-        }),
-        execute: async ({ from, to }, options) => {
-          await active().command('swipe', (client) => client.interactions.swipe({ from, to }), abort(options));
-          return `Swiped from (${from.x}, ${from.y}) to (${to.x}, ${to.y}).`;
         },
       }),
       annotate(true),

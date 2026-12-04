@@ -18,7 +18,7 @@ import { describeExpression } from '@e2e-dev/core/lib/locator/expression';
 import { locateQuery } from '../../src/session-tools/catalog.ts';
 import { navigationLine, nodeQueries, SessionTestLines } from '../../src/session-tools/test-lines.ts';
 import { invokeTool } from '../../src/session-tools/tools.ts';
-import { fakeExecutorContext } from '../helpers/fake-executor-context.ts';
+import { fakeExecutorContext, wholeVocabularyContexts } from '../helpers/fake-executor-context.ts';
 
 const extra = { signal: new AbortController().signal };
 
@@ -187,8 +187,8 @@ describe('navigationLine', () => {
 
 describe('SessionTestLines', () => {
   it('answers every grammar action that acts, the point tools among them, so a new verb needs a line or a reason', async () => {
-    const context = { ...fakeExecutorContext().context, observe: async () => ({ revision: 'r', text: '', truncated: false, viewport: { width: 1, height: 1 } }) };
-    const tools = createGrammarTools(context);
+    const observe = async () => ({ revision: 'r', text: '', truncated: false, viewport: { width: 1, height: 1 } });
+    const tools = Object.assign({}, ...wholeVocabularyContexts().map((context) => createGrammarTools({ ...context, observe }))) as ToolSet;
     expect(new Set(Object.keys(tools))).toEqual(GRAMMAR_TOOL_NAMES);
     const wrapped = new SessionTestLines({ query: locateQuery, resolve: async () => [], read: async () => ({ ref: { id: 'x', revision: 'x' } }), redact: (text) => text }).wrap(tools);
     expect(Object.keys(tools).filter((name) => wrapped[name] === tools[name]).toSorted()).toEqual(['observe', 'screenshot']);
@@ -505,10 +505,11 @@ describe('SessionTestLines', () => {
     const tapAt: ExecutorActions['tapAt'] = async (point) => ({ point, summary: `Tapped the point (${String(point.x)}, ${String(point.y)}).` });
     const hoverAt: ExecutorActions['hoverAt'] = async (point) => ({ point, summary: `Hovered over the point (${String(point.x)}, ${String(point.y)}).` });
     const dragAt: ExecutorActions['dragAt'] = async (from, to) => ({ from, to, summary: 'Dragged.' });
-    const pointActions = { hitTest, tapAt, hoverAt, dragAt };
+    const swipeAt: ExecutorActions['swipeAt'] = async (from, to) => ({ from, to, summary: 'Swiped.' });
+    const pointActions = { hitTest, tapAt, hoverAt, dragAt, swipeAt };
     const matches = { 'getByRole("button", name: "Save")': [save], 'getByRole("textbox", name: "Notes")': [notes], 'getByRole("combobox", name: "Plan")': [plan] };
     // Every verb but the bare-point ones: the point tools act on the listed control under the point by id.
-    const byId = (Object.keys(fakeExecutorContext().context.actions) as ExecutorVerb[]).filter((verb) => verb !== 'tapAt' && verb !== 'hoverAt' && verb !== 'dragAt');
+    const byId = (Object.keys(fakeExecutorContext().context.actions) as ExecutorVerb[]).filter((verb) => verb !== 'tapAt' && verb !== 'hoverAt' && verb !== 'dragAt' && verb !== 'swipeAt');
 
     it('prints nothing for a point tool before the first screenshot, which does not act', async () => {
       const session = await harness({ screen: [save], matches, actions: pointActions });
@@ -524,6 +525,14 @@ describe('SessionTestLines', () => {
       );
       expect(noteOf(await session.run('hover_at', { x: 20, y: 101 }))).toMatch(/^No test line: a hover at a bare point has no screen call/);
       expect(noteOf(await session.run('drag_at', { x: 20, y: 101, to_x: 20, to_y: 220 }))).toMatch(/^No test line: a drag between bare points has no screen call/);
+    });
+
+    it('writes a bare swipe as screen.swipe between the two points, on an engine with no bare drag', async () => {
+      const session = await harness({ screen: [save], matches, actions: pointActions, verbs: [...byId, 'tapAt', 'swipeAt'] });
+      await session.run('screenshot', {});
+      expect(noteOf(await session.run('swipe_at', { x: 600, y: 101, to_x: 40, to_y: 101 }))).toBe(
+        'Test line: await screen.swipe({ from: { x: 300, y: 51 }, to: { x: 20, y: 51 } }); // bare points hold only while the layout does',
+      );
     });
 
     it("writes the listed control's locator where the step acts on it by id", async () => {

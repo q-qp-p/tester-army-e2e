@@ -32,8 +32,8 @@ interface Scenario {
   /** A step budget above the default, for a flow that legitimately needs more actions. */
   readonly maxSteps?: number;
   /**
-   * The act cannot replay whole: it types a value it reads off the screen
-   * or swipes with the device tool, and both record as a gap.
+   * The act cannot replay whole: it types a value it reads off the screen,
+   * which records as a gap.
    * `--strict-cache` fails such a step, so the test carries the `live` tag
    * and CI runs it with the model in a pass of its own.
    */
@@ -220,21 +220,18 @@ const SCENARIOS: readonly Scenario[] = [
   },
   {
     // The card is a plain View the tree does not list, so the swipe goes
-    // through the device tool pack, a gap in the recording: replay performs
-    // the long press and hands the swipe and the double tap to the model.
+    // between two points of a screenshot (swipe_at), recorded inside the
+    // node under each and replayed with the long press and the double tap.
     name: 'Gestures',
     goal: 'long-press the first target, swipe the card left, then double-tap the last target',
     success: 'All gestures completed',
-    live: true,
   },
-  // "Scroll up" names the grammar verb the recording replays; a free-form
-  // swipe from the device tool pack is a gap in the trace, and the model
-  // reached for it when told to pull.
+  // "Scroll up" names the grammar verb that pulls the list down; told to
+  // pull, the model reached for a free-form swipe.
   {
     name: 'Async States',
     goal: 'wait for the screen to load, scroll up on the reward area to refresh it, then claim the reward',
     success: 'Reward claimed',
-    live: true,
   },
   {
     name: 'Debounced Search',

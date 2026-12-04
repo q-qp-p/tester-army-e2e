@@ -144,6 +144,8 @@ type PlannedCall =
   | { readonly kind: 'scrollUntil'; readonly text: string; readonly direction: ScrollDirection; readonly list?: ScrolledList }
   /** A bare point, placed the way `placePoint` places one, then acted on through its point verb. */
   | { readonly kind: 'point'; readonly end: PointEnd; readonly viewport: TraceViewport; readonly invoke: PointInvoke }
+  /** A swipe between two bare points: the start placed the way `placePoint` places one, the end moved with it. */
+  | { readonly kind: 'pointSwipe'; readonly from: PointEnd; readonly to: ViewportPoint; readonly viewport: TraceViewport }
   /** A drag between two bare points, each end placed the way `placePoint` places one. */
   | { readonly kind: 'pointDrag'; readonly from: PointEnd; readonly to: PointEnd; readonly viewport: TraceViewport };
 
@@ -253,6 +255,8 @@ function planCall(action: RecordedAction, actions: ExecutorActions): PlannedCall
         viewport: action.viewport,
         invoke: (point) => actions[action.name](point),
       };
+    case 'swipeAt':
+      return { kind: 'pointSwipe', from: pointEnd(action.from), to: action.to.point, viewport: action.viewport };
     case 'dragAt':
       return {
         kind: 'pointDrag',
@@ -376,6 +380,14 @@ export async function replayTrace(
           const placed = await placePoints(host, planned.from, planned.to, planned.viewport, look);
           if (placed.kind === 'failed') return stop(placed.failure, undefined, placed.why);
           await host.actions.dragAt(placed.from, placed.to);
+          break;
+        }
+        case 'pointSwipe': {
+          // A swipe is its start and its path: the end moves by as much as the start did, wherever it lands.
+          const placed = await placePoint(host, planned.from, planned.viewport, look);
+          if (placed.kind === 'failed') return stop(placed.failure, undefined, placed.why);
+          const start = planned.from.point;
+          await host.actions.swipeAt(placed.point, { x: planned.to.x + placed.point.x - start.x, y: planned.to.y + placed.point.y - start.y });
           break;
         }
       }

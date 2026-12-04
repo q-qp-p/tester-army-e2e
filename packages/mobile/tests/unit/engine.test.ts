@@ -5095,8 +5095,8 @@ describe('deterministic actions', () => {
         hint: 'Use the coordinate units snapshot reports: points on Apple platforms, not screenshot pixels.',
       });
     };
-    const swipe = (durationMs?: number) =>
-      h.engine.performAt!({ x: 201, y: 261 }, { kind: 'swipeTo', target: { x: 201, y: 610 }, ...(durationMs === undefined ? {} : { durationMs }) }, test());
+    const swipe = (durationMs?: number, context = test()) =>
+      h.engine.performAt!({ x: 201, y: 261 }, { kind: 'swipeTo', target: { x: 201, y: 610 }, ...(durationMs === undefined ? {} : { durationMs }) }, context);
     const refusedWith = async (respond: () => never, durationMs: number | undefined, hint: RegExp) => {
       h.fake.respond('interactions.swipe', respond);
       h.fake.respond('interactions.pan', respond);
@@ -5110,6 +5110,9 @@ describe('deterministic actions', () => {
     // No observation before the swipe: the screen is read when the refusal needs it.
     await refusedWith(refuse({ width: 390, height: 500 }, { x: 201, y: 610 }), undefined, keyboardHint);
     await refusedWith(refuse({ width: 390, height: 500 }, { x: 201, y: 610 }), 100, ownHint);
+    // The agent's swipe_at takes no duration, so its hint names what it can do.
+    h.fake.respond('interactions.swipe', refuse({ width: 390, height: 500 }, { x: 201, y: 610 }));
+    await expect(swipe(undefined, operation())).rejects.toThrow(/soft keyboard cuts the 844-point screen .*dismiss the keyboard first, or end the swipe above it\.$/);
     await refusedWith(refuse({ width: 390, height: 500 }, { x: 0, y: 400 }), undefined, ownHint);
     await refusedWith(refuse({ width: 390, height: 500 }, { x: 603, y: 1800 }), undefined, ownHint);
     await refusedWith(refuse({ width: 390, height: 844 }, { x: 201, y: 5000 }), undefined, ownHint);

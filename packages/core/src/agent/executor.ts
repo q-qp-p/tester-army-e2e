@@ -309,6 +309,14 @@ export interface ExecutorActions {
    */
   dragAt(from: ViewportPoint, to: ViewportPoint): Promise<PointDragResult>;
   /**
+   * Swipes from one viewport point to another through the engine's `swipeTo`
+   * pointer kind (`swipeAt` in `target.verbs`): a finger moved across the
+   * screen, for a row action, a card, or a sheet. Recorded with the start's place
+   * inside the node under it; a replay starts there and keeps the path. An engine
+   * without the kind fails with `UNSUPPORTED_CAPABILITY`.
+   */
+  swipeAt(from: ViewportPoint, to: ViewportPoint): Promise<PointDragResult>;
+  /**
    * Types into whatever holds focus, with no node resolved: the path for a
    * field the tree does not list (drawn on a canvas, flattened out of a
    * platform's accessibility tree) after a `tapAt` gave it focus. Inserts at
@@ -355,17 +363,17 @@ export interface PointTapResult {
   readonly summary: string;
 }
 
-/** What one `dragAt` did, for the executor to relay to its model. */
+/** What one `dragAt` or `swipeAt` did, for the executor to relay to its model. */
 export interface PointDragResult {
-  /** Where the drag started, in the newest observation's CSS pixels. */
+  /** Where the drag or swipe started, in the newest observation's CSS pixels. */
   readonly from: ViewportPoint;
-  /** Where the drag ended, in the same pixels. */
+  /** Where it ended, in the same pixels. */
   readonly to: ViewportPoint;
-  /** The listed, enabled control holding the start, dragged by id or at the point; absent when none is listed there. */
+  /** The listed, enabled control holding the start: dragged by id or at the point, or swiped at the point. Absent when none is listed there. */
   readonly source?: ExecutorTarget;
   /** The listed, enabled control holding the end, the same way. */
   readonly destination?: ExecutorTarget;
-  /** Prose for a model: what was dragged where, or what sits under the bare points. */
+  /** Prose for a model: what was dragged or swiped where, or what sits under the bare points. */
   readonly summary: string;
 }
 

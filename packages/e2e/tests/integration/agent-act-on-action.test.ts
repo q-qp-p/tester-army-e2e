@@ -208,7 +208,9 @@ describe('agent.act onAction', () => {
         await context.actions.hoverAt({ x: -10, y: -20 });
         await context.actions.tapAt({ x: 300.4, y: 60.4 });
         await context.actions.dragAt({ x: 300.4, y: 60.4 }, { x: 200.4, y: 100.4 });
-        return { status: 'passed', summary: 'hovered, tapped, and dragged the pin' };
+        // On a document platform a swipe along a path is a pointer drag, so it moves the pin again.
+        await context.actions.swipeAt({ x: 200.4, y: 100.4 }, { x: 120.4, y: 140.4 });
+        return { status: 'passed', summary: 'hovered, tapped, dragged, and swiped the pin' };
       },
     };
     const project = createProject({ 'tests/points.e2e.ts': `import { test, expect } from 'e2e';
@@ -228,8 +230,9 @@ test('captures point geometry', async ({ app, agent, screen }) => {
     { action: 'hoverAt', point: { x: 0, y: 0 }, from: undefined, to: undefined },
     { action: 'tapAt', point: { x: 300, y: 60 }, from: undefined, to: undefined },
     { action: 'dragAt', point: undefined, from: { x: 300, y: 60 }, to: { x: 200, y: 100 } },
+    { action: 'swipeAt', point: undefined, from: { x: 200, y: 100 }, to: { x: 120, y: 140 } },
   ]);
-  await expect(screen.getByRole('status')).toHaveText('moved red to 200,100');
+  await expect(screen.getByRole('status')).toHaveText('moved red to 120,140');
 });
 ` });
     const options = {
@@ -248,6 +251,7 @@ test('captures point geometry', async ({ app, agent, screen }) => {
         { name: 'hoverAt', point: { x: 0, y: 0 } },
         { name: 'tapAt', point: { x: 300, y: 60 } },
         { name: 'dragAt', from: { point: { x: 300, y: 60 } }, to: { point: { x: 200, y: 100 } } },
+        { name: 'swipeAt', from: { point: { x: 200, y: 100 } }, to: { point: { x: 120, y: 140 } } },
       ]);
       const replayed = await runExisting(project, options);
       expect(resultByTitle(replayed, 'captures point geometry').attempts.at(-1)?.error).toBeUndefined();

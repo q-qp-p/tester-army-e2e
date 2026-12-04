@@ -1,6 +1,6 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-10-30T17:07:00.127Z",
+  "createdAt": "2026-12-04T08:33:56.089Z",
   "payload": {
     "actions": [
       {
@@ -14,25 +14,35 @@
         }
       },
       {
-        "name": "tool",
-        "summary": "tool swipe"
-      },
-      {
-        "name": "tool",
-        "summary": "tool swipe"
-      },
-      {
-        "name": "tool",
-        "summary": "tool swipe"
-      },
-      {
-        "name": "doubleTap",
-        "summary": "double-tap other \"Double-tap me\"",
-        "target": {
-          "role": "other",
-          "name": "Double-tap me",
-          "testId": "double-tap-target",
-          "selector": "id=double-tap-target"
+        "name": "swipeAt",
+        "summary": "swipe from the point (205, 531) on text \"Swipe me left\" (2 of 2) to the point (25, 531) on application \"e2e Benchmark\"",
+        "from": {
+          "point": {
+            "x": 205,
+            "y": 531
+          },
+          "within": {
+            "target": {
+              "role": "text",
+              "name": "Swipe me left",
+              "position": {
+                "index": 1,
+                "of": 2
+              }
+            },
+            "fx": 0.539,
+            "fy": 0.6207
+          }
+        },
+        "to": {
+          "point": {
+            "x": 25,
+            "y": 531
+          }
+        },
+        "viewport": {
+          "width": 402,
+          "height": 874
         }
       },
       {
@@ -62,7 +72,7 @@
       "provider": "gateway",
       "model": "openai/gpt-6-luna-fast"
     },
-    "summary": "Completed the long-press and left-swipe actions, then double-tapped the final target. The screen now confirms “All gestures completed.”",
+    "summary": "Long-pressed the first target, swiped the card left, and double-tapped the last target. The screen confirms “All gestures completed.”",
     "startPath": "dev.e2e.benchmark / Gestures",
     "endPath": "dev.e2e.benchmark / Gestures",
     "endAnchors": [
@@ -83,7 +93,7 @@
         "name": "Step 1 of 3"
       }
     ],
-    "endWaitMs": 13065,
+    "endWaitMs": 12430,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",

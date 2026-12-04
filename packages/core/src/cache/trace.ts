@@ -330,6 +330,9 @@ export interface TraceViewport {
 /** The verbs that act on a bare viewport point. */
 export type PointActionName = 'tapAt' | 'hoverAt';
 
+/** The verbs that run from one bare viewport point to another: a drag that carries what it starts on, a swipe that only moves the finger. */
+export type PointPathActionName = 'dragAt' | 'swipeAt';
+
 /**
  * A tap or hover at a bare viewport point, the way a coordinate-driven tool
  * replays: the same point on the same-sized viewport. When a listed node
@@ -354,9 +357,13 @@ export interface TracePointEnd {
   };
 }
 
-/** A drag from one bare viewport point to another, each end replayed the way a point action's one point is. */
+/**
+ * A drag or swipe from one bare viewport point to another. Each end of a drag
+ * replays the way a point action's one point does. A swipe places its start
+ * that way and keeps its path from there, so its end carries no node.
+ */
 export interface PointDragAction extends ActionBase {
-  readonly name: 'dragAt';
+  readonly name: PointPathActionName;
   readonly from: TracePointEnd;
   readonly to: TracePointEnd;
   readonly viewport: TraceViewport;
@@ -621,7 +628,8 @@ function mapActionText(action: RecordedAction, map: TraceTextMap): RecordedActio
       const mapped = mapPointEnd(action, map);
       return mapped === undefined ? undefined : withSummary(mapped);
     }
-    case 'dragAt': {
+    case 'dragAt':
+    case 'swipeAt': {
       const from = mapPointEnd(action.from, map);
       const to = mapPointEnd(action.to, map);
       return from === undefined || to === undefined ? undefined : withSummary({ ...action, from, to });

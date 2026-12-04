@@ -103,10 +103,11 @@ await agent.act('open settings and turn on dark mode', {
 ```
 
 Narrow on `event.action` to read an action's details: `point` for `tapAt`
-and `hoverAt`, `from` and `to` for `dragAt`. Points are in the same space as
+and `hoverAt`, `from` and `to` for `dragAt` and `swipeAt`. Points are in the same space as
 `screen.tapAt` and `boundingBox()`, rounded and clamped to the viewport.
 Replay reports the points it dispatches on the current screen. Mobile
-engines have no `hoverAt` or `dragAt`.
+engines have no `hoverAt` or `dragAt`; a swipe between two points is
+`swipeAt` there.
 
 ```ts
 await agent.act('move the pin to Warsaw', {
@@ -410,7 +411,8 @@ it dropped, so selected characters of a secret never reach the model.
 
 Mobile engines declare `hover`, `doubleTap`, `longPress`, `check`,
 `uncheck`, `dragTo`, and `session.back`. So a device offers `hover`,
-`double_tap`, `long_press`, `check`, `drag`, and `back`. They declare no
+`double_tap`, `long_press`, `check`, `drag`, and `back`. Their `swipeTo`
+pointer kind adds `swipe_at`. They declare no
 `secondaryTap`, `selectOption`, `scrollIntoView`, or `setInputFiles`.
 
 A tab the app opens on the web stays in the background until `switch_tab`
@@ -436,6 +438,7 @@ The built-in agent offers these tools:
 | `tap_at({ x, y })` | Taps the coordinates. On an engine that cannot, taps the listed control at the point by node id. |
 | `hover_at({ x, y })` | Moves the pointer to the coordinates. On an engine that cannot, hovers the listed control at the point by node id. Needs the `hover` action or pointer kind. |
 | `drag_at({ x, y, to_x, to_y })` | Drags from one point to the other, for a shape on a canvas or a pin on a map. On an engine that cannot, drags by node id when the points land on two different listed controls. Needs the `dragTo` action or pointer kind. |
+| `swipe_at({ x, y, to_x, to_y })` | Swipes a finger from one point to the other, to reveal a row action, move a card, or dismiss a sheet. Offered on an engine with the `swipeTo` pointer kind and no `dragTo` one, such as a device. |
 | `type_at({ x, y, value, replace? })` | Replaces a listed input's value. For an unlisted input, taps to focus and types at the caret unless `replace` is set. Unlisted inputs require keyboard support. |
 | `press_at({ x, y, key })` | Sends a key to the control at the point. If no control is listed, taps to focus and uses the engine's keyboard. |
 | `select_at({ x, y, value })` | Selects an option by visible label in the control at the point. |
@@ -452,9 +455,10 @@ The built-in agent offers these tools:
   `dragTo`. Without the pointer kind, the point must land on a listed
   control, and the two `drag_at` points on two different listed controls.
   Otherwise the call fails with `UNSUPPORTED_CAPABILITY`.
-- A bare-point tap, hover, or drag replays only on a viewport of the recorded
+- A bare-point tap, hover, drag, or swipe replays only on a viewport of the recorded
   size, or at the same place inside the listed node that contained it. A
-  drag places each of its two points that way.
+  drag places each of its two points that way. A swipe places its start
+  that way and keeps its path from there.
 - Once screenshots are in use, the post-action wait also detects pixel
   changes, including canvas redraws.
 - Screenshots have a maximum long side of 768 px.
@@ -579,12 +583,13 @@ export type ActionName =
   | 'type' | 'typeSecret' | 'press' | 'select' | 'check' | 'upload' | 'drag'
   | 'scroll' | 'scrollUntil' | 'navigate' | 'back' | 'resize' | 'typeText'
   | 'pressKey' | 'dismissKeyboard' | 'tapAt' | 'hoverAt' | 'dragAt'
-  | 'switchTab' | 'closeTab';
+  | 'swipeAt' | 'switchTab' | 'closeTab';
 
 export interface ActionDetails {
   readonly tapAt: { readonly point: Point };
   readonly hoverAt: { readonly point: Point };
   readonly dragAt: { readonly from: Point; readonly to: Point };
+  readonly swipeAt: { readonly from: Point; readonly to: Point };
 }
 
 interface ActionEventBase {
@@ -596,7 +601,7 @@ interface ActionEventBase {
 export type ActionEvent = ActionEventBase &
   (
     | { readonly action: 'tapAt' | 'hoverAt'; readonly point: Point }
-    | { readonly action: 'dragAt'; readonly from: Point; readonly to: Point }
+    | { readonly action: 'dragAt' | 'swipeAt'; readonly from: Point; readonly to: Point }
     | { readonly action: Exclude<ActionName, keyof ActionDetails> | `tool:${string}` }
   );
 
