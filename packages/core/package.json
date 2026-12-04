@@ -61,8 +61,7 @@
     "test:unit": "vitest run tests/unit"
   },
   "dependencies": {
-    "@napi-rs/image": "1.16.0",
-    "pixelmatch": "8.0.0",
+    "@swc/anyformat-image": "0.1.3",
     "zod": "4.6.7"
   },
   "peerDependencies": {

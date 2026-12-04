@@ -9,10 +9,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EngineError, resolveExpression, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
-import { decodePng, encodePng, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
+import { encodeSync } from '@swc/anyformat-image';
+import { decodePng, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
 import type { Locator } from '@e2e-dev/core/lib/types';
 import { screenOver } from '../helpers/screen-over.ts';
 import { snapshot } from '../helpers/snapshot.ts';
+
+/** PNG bytes of a fixture image, encoded synchronously so a fake engine's screenshot can write them. */
+function pngOf(image: RgbaImage): Uint8Array {
+  return encodeSync(image, { format: 'png' });
+}
 
 const VIEWPORT = { width: 100, height: 50 };
 const RED = [255, 0, 0, 255] as const;
@@ -64,7 +70,7 @@ function screenWith(
     screenshot: (label) => {
       captures += 1;
       const relative = `screenshots/${String(captures).padStart(3, '0')}${label === undefined ? '' : `-${label}`}.png`;
-      writeFileSync(path.join(artifactsDir, relative), encodePng(image));
+      writeFileSync(path.join(artifactsDir, relative), pngOf(image));
       return relative;
     },
     artifactsDir,
@@ -88,7 +94,7 @@ describe('locator.screenshot', () => {
     const { card: locator } = screenWith(screenImage(1, box), () => card(box));
     const file = await locator.screenshot('card');
     expect(file).toBe(path.join(artifactsDir, 'screenshots', '001-card.png'));
-    const image = decodePng(readFileSync(file));
+    const image = await decodePng(readFileSync(file));
     expect({ width: image.width, height: image.height }).toEqual({ width: 30, height: 15 });
     expect(isAll(image, RED)).toBe(true);
   });
@@ -96,7 +102,7 @@ describe('locator.screenshot', () => {
   it('cuts at the density of the screenshot, not of the box', async () => {
     const box = { x: 10, y: 20, width: 30, height: 15 };
     const { card: locator } = screenWith(screenImage(2, box), () => card(box));
-    const image = decodePng(readFileSync(await locator.screenshot()));
+    const image = await decodePng(readFileSync(await locator.screenshot()));
     expect({ width: image.width, height: image.height }).toEqual({ width: 60, height: 30 });
     expect(isAll(image, RED)).toBe(true);
   });
@@ -104,7 +110,7 @@ describe('locator.screenshot', () => {
   it('keeps the part inside the viewport of a match larger than it', async () => {
     const box = { x: 80, y: 40, width: 50, height: 50 };
     const { card: locator } = screenWith(screenImage(1, box), () => card(box));
-    const image = decodePng(readFileSync(await locator.screenshot()));
+    const image = await decodePng(readFileSync(await locator.screenshot()));
     expect({ width: image.width, height: image.height }).toEqual({ width: 20, height: 10 });
   });
 
@@ -115,7 +121,7 @@ describe('locator.screenshot', () => {
     const file = await locator.screenshot();
     expect(captures()).toBe(2);
     expect(readdirSync(path.join(artifactsDir, 'screenshots'))).toEqual([path.basename(file)]);
-    expect(isAll(decodePng(readFileSync(file)), RED)).toBe(true);
+    expect(isAll(await decodePng(readFileSync(file)), RED)).toBe(true);
   });
 
   it('fails as LOCATOR_NOT_FOUND, naming why, for a match outside the viewport, and captures nothing', async () => {
@@ -134,7 +140,7 @@ describe('locator.screenshot', () => {
     const image = screenImage(2, box);
     const taller: RgbaImage = { width: image.width, height: image.height + 20, data: new Uint8Array([...image.data, ...new Uint8Array(image.width * 20 * 4).fill(255)]) };
     const { card: locator } = screenWith(taller, () => card(box));
-    const cut = decodePng(readFileSync(await locator.screenshot()));
+    const cut = await decodePng(readFileSync(await locator.screenshot()));
     expect({ width: cut.width, height: cut.height }).toEqual({ width: 60, height: 30 });
     expect(isAll(cut, RED)).toBe(true);
   });
@@ -157,7 +163,7 @@ describe('locator.screenshot', () => {
       observations += 1;
       if (observations === 1) throw new EngineError('NODE_STALE', 'the document was replaced', { retryable: true });
     });
-    expect(isAll(decodePng(readFileSync(await locator.screenshot())), RED)).toBe(true);
+    expect(isAll(await decodePng(readFileSync(await locator.screenshot())), RED)).toBe(true);
     // One that threw, then the viewport before and after the kept capture.
     expect(observations).toBe(3);
   });
@@ -168,7 +174,7 @@ describe('locator.screenshot', () => {
     const image = screenImage(2, box);
     const taller: RgbaImage = { width: image.width, height: image.height + 20, data: new Uint8Array([...image.data, ...new Uint8Array(image.width * 20 * 4).fill(255)]) };
     const { card: locator } = screenWith(taller, () => card(box));
-    const cut = decodePng(readFileSync(await locator.screenshot()));
+    const cut = await decodePng(readFileSync(await locator.screenshot()));
     expect({ width: cut.width, height: cut.height }).toEqual({ width: 40, height: 20 });
   });
 
@@ -184,7 +190,7 @@ describe('locator.screenshot', () => {
       screenshot: () => {
         captures += 1;
         const relative = `screenshots/${String(captures).padStart(3, '0')}.png`;
-        writeFileSync(path.join(artifactsDir, relative), encodePng(screenImage(captures === 1 ? 2 : 1, captures === 1 ? box : { x: 5, y: 10, width: 15, height: 7.5 })));
+        writeFileSync(path.join(artifactsDir, relative), pngOf(screenImage(captures === 1 ? 2 : 1, captures === 1 ? box : { x: 5, y: 10, width: 15, height: 7.5 })));
         return relative;
       },
       artifactsDir,
@@ -193,7 +199,7 @@ describe('locator.screenshot', () => {
     const file = await screen.getByTestId('card').screenshot();
     expect(captures).toBe(2);
     expect(readdirSync(path.join(artifactsDir, 'screenshots'))).toEqual([path.basename(file)]);
-    const cut = decodePng(readFileSync(file));
+    const cut = await decodePng(readFileSync(file));
     // The kept capture is the settled one: 100 image pixels across a 200 wide viewport, so the 30 by 15 box is 15 by 8.
     expect({ width: cut.width, height: cut.height }).toEqual({ width: 15, height: 8 });
   });
@@ -212,13 +218,13 @@ describe('locator.screenshot', () => {
       },
       screenshot: () => {
         captures += 1;
-        writeFileSync(path.join(artifactsDir, 'screenshots', 'shot.png'), encodePng(screenImage(1, inView)));
+        writeFileSync(path.join(artifactsDir, 'screenshots', 'shot.png'), pngOf(screenImage(1, inView)));
         return 'screenshots/shot.png';
       },
       artifactsDir,
       timeoutMs: 2_000,
     });
-    expect(isAll(decodePng(readFileSync(await screen.getByTestId('card').screenshot())), RED)).toBe(true);
+    expect(isAll(await decodePng(readFileSync(await screen.getByTestId('card').screenshot())), RED)).toBe(true);
     expect(scrolls).toBe(2);
     expect(captures).toBe(1);
   });

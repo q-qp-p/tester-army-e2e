@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { Transformer } from '@napi-rs/image';
+import { decodeSync } from '@swc/anyformat-image';
 import { test } from '@e2e-dev/electron';
 import { credentials, expect } from 'e2e';
 
@@ -483,9 +483,7 @@ interface Image {
 }
 
 function decode(png: Uint8Array): Image {
-  const transformer = new Transformer(png);
-  const { width, height } = transformer.metadataSync();
-  const pixels = transformer.rawPixelsSync();
+  const { width, height, data: pixels } = decodeSync(png);
   return { width, pixels, channels: pixels.length / (width * height) };
 }
 

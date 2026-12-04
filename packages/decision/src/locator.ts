@@ -49,13 +49,13 @@ export class PointLocator {
     return this.landed.get(key(path, wanted, aim));
   }
   /** Records a point tap, to be settled by the next observation. */
-  tapped(path: string, wanted: string, aim: Aim, point: Point, screenshot: Screenshot): void {
-    this.pending = { key: key(path, wanted, aim), point, before: regionHash(screenshot, point, ZOOM_BOXES[0]) };
+  async tapped(path: string, wanted: string, aim: Aim, point: Point, screenshot: Screenshot): Promise<void> {
+    this.pending = { key: key(path, wanted, aim), point, before: await regionHash(screenshot, point, ZOOM_BOXES[0]) };
   }
   /** Settles the last point tap against the newest pixels: changed means it landed. */
-  settle(screenshot: Screenshot | undefined): void {
+  async settle(screenshot: Screenshot | undefined): Promise<void> {
     if (this.pending === undefined) return;
-    const after = regionHash(screenshot, this.pending.point, ZOOM_BOXES[0]);
+    const after = await regionHash(screenshot, this.pending.point, ZOOM_BOXES[0]);
     if (after !== undefined && after !== this.pending.before) this.landed.set(this.pending.key, this.pending.point);
     else this.landed.delete(this.pending.key);
     this.pending = undefined;
@@ -77,13 +77,13 @@ export class PointLocator {
   }
   /** One zoomed look: the `box` CSS-pixel region around `point`, enlarged with a grid drawn on it. */
   private async closer(screenshot: Screenshot, path: string, wanted: string, aim: Aim, point: Point, box: number): Promise<Located | undefined> {
-    const zoom = zoomAround(screenshot, point, box, ZOOM_FACTOR);
+    const zoom = await zoomAround(screenshot, point, box, ZOOM_FACTOR);
     if (zoom === undefined) return point;
     const side = zoom.screenshot.width;
     const fine: Grid = { columns: ZOOM_CELLS, rows: ZOOM_CELLS, cellWidth: side / ZOOM_CELLS, cellHeight: side / ZOOM_CELLS };
     const region = Math.round(side / ZOOM_FACTOR);
     const framing = `This image is a ${ZOOM_FACTOR}x zoom of a ${region} by ${region} pixel region of the screen.`;
-    const answers = await this.ask(pointRequest(this.ctx, path, withGrid(zoom.screenshot, fine), fine, framing, wanted));
+    const answers = await this.ask(pointRequest(this.ctx, path, await withGrid(zoom.screenshot, fine), fine, framing, wanted));
     if (answers === undefined) return undefined;
     const scored = this.scored(answers);
     if ('uncertain' in scored) return scored;

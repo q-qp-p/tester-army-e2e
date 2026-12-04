@@ -10,10 +10,17 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { EngineScreenshotOptions } from '@e2e-dev/core/lib/engine/index';
-import { decodePng, encodePng, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
+import { encodeSync } from '@swc/anyformat-image';
+import { decodePng, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
+import { cutScreenshotFile } from '@e2e-dev/core/lib/internal/screenshot-region';
 import { captureAppScreenshot, describeAppScreenshot, parseAppScreenshotCall } from '@e2e-dev/core/lib/run/app-screenshot';
 import { screenOver } from '../helpers/screen-over.ts';
 import { snapshot } from '../helpers/snapshot.ts';
+
+/** PNG bytes of a fixture image, encoded synchronously so a fake engine's screenshot can write them. */
+function pngOf(image: RgbaImage): Uint8Array {
+  return encodeSync(image, { format: 'png' });
+}
 
 const VIEWPORT = { width: 100, height: 50 };
 const RED = [255, 0, 0, 255] as const;
@@ -51,7 +58,7 @@ function engineWith(image: RgbaImage, fullPageScreenshots?: boolean) {
     screenshot: (label, options) => {
       asked.push(options);
       const relative = `screenshots/${String(asked.length).padStart(3, '0')}${label === undefined ? '' : `-${label}`}.png`;
-      writeFileSync(path.join(artifactsDir, relative), encodePng(image));
+      writeFileSync(path.join(artifactsDir, relative), pngOf(image));
       return relative;
     },
     artifactsDir,
@@ -106,7 +113,7 @@ describe('captureAppScreenshot', () => {
     const relative = await captureAppScreenshot(engine, artifactsDir, { label: 'card', region: { fullPage: false, clip: box } });
     expect(relative).toBe('screenshots/001-card.png');
     expect(asked).toEqual([undefined]);
-    const image = decodePng(readFileSync(path.join(artifactsDir, relative)));
+    const image = await decodePng(readFileSync(path.join(artifactsDir, relative)));
     expect({ width: image.width, height: image.height }).toEqual({ width: 60, height: 30 });
     expect([...image.data.subarray(0, 4)]).toEqual([...RED]);
     expect([...image.data.subarray(image.data.length - 4)]).toEqual([...RED]);
@@ -115,7 +122,7 @@ describe('captureAppScreenshot', () => {
   it('keeps the part of a clip inside the viewport', async () => {
     const { engine } = engineWith(screenImage(1, { x: 0, y: 0, width: 0, height: 0 }));
     const relative = await captureAppScreenshot(engine, artifactsDir, { label: undefined, region: { fullPage: false, clip: { x: 90, y: -10, width: 50, height: 20 } } });
-    const image = decodePng(readFileSync(path.join(artifactsDir, relative)));
+    const image = await decodePng(readFileSync(path.join(artifactsDir, relative)));
     expect({ width: image.width, height: image.height }).toEqual({ width: 10, height: 10 });
   });
 
@@ -146,7 +153,7 @@ describe('captureAppScreenshot', () => {
     const clip = { x: 0, y: 300, width: 100, height: 40 };
     const relative = await captureAppScreenshot(engine, artifactsDir, { label: undefined, region: { fullPage: true, clip } });
     expect(asked).toEqual([{ fullPage: true, clip }]);
-    expect(decodePng(readFileSync(path.join(artifactsDir, relative)))).toEqual(image);
+    expect(await decodePng(readFileSync(path.join(artifactsDir, relative)))).toEqual(image);
     await captureAppScreenshot(engine, artifactsDir, { label: undefined, region: { fullPage: true, clip: undefined } });
     expect(asked[1]).toEqual({ fullPage: true });
   });
@@ -158,5 +165,18 @@ describe('captureAppScreenshot', () => {
       message: expect.stringMatching(/cannot capture the whole page: engine fake does not declare fullPageScreenshots/),
     });
     expect(asked).toEqual([]);
+  });
+});
+
+describe('cutting a screenshot', () => {
+  it('leaves the file as it was when the step is cancelled while the cut is encoded', async () => {
+    const file = path.join(artifactsDir, 'screenshots', 'cut.png');
+    const original = pngOf(screenImage(2, { x: 10, y: 10, width: 20, height: 10 }));
+    writeFileSync(file, original);
+    const controller = new AbortController();
+    const cut = cutScreenshotFile(file, VIEWPORT.width, { x: 10, y: 10, width: 20, height: 10 }, 'app.screenshot()', controller.signal);
+    controller.abort(new Error('cancelled'));
+    await expect(cut).rejects.toThrow('cancelled');
+    expect(Buffer.compare(readFileSync(file), original)).toBe(0);
   });
 });

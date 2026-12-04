@@ -63,23 +63,26 @@ export function describeClip(clip: ImageBox): string {
  * viewport `viewportWidth` wide, at the screenshot's own pixel density, and
  * rewrites the file. Returns false, leaving the file as it was, when none of
  * the box is in the image. `api` names the caller when the engine's
- * screenshot is not a PNG.
+ * screenshot is not a PNG. A `signal` aborted while the cut is encoded
+ * leaves the file as it was.
  */
-export function cutScreenshotFile(file: string, viewportWidth: number, box: ImageBox, api: string): boolean {
-  const image = decodeScreenshot(file, api);
+export async function cutScreenshotFile(file: string, viewportWidth: number, box: ImageBox, api: string, signal: AbortSignal): Promise<boolean> {
+  const image = await decodeScreenshot(file, api);
   // One scale for both axes, from the width, as the engines place their own masks.
   const scale = image.width / viewportWidth;
   const kept = clipBox(image, { x: box.x * scale, y: box.y * scale, width: box.width * scale, height: box.height * scale });
   if (kept === undefined) return false;
-  writeFileSync(file, encodePng(cropImage(image, kept)));
+  const png = await encodePng(cropImage(image, kept));
+  signal.throwIfAborted();
+  writeFileSync(file, png);
   return true;
 }
 
 /** An engine's screenshot as pixels, for `api` to cut. An engine may write another format, which a plain `app.screenshot()` passes on and a cut cannot read. */
-function decodeScreenshot(file: string, api: string): RgbaImage {
+async function decodeScreenshot(file: string, api: string): Promise<RgbaImage> {
   const bytes = readFileSync(file);
   try {
-    return decodePng(bytes);
+    return await decodePng(bytes);
   } catch (cause) {
     if (isE2EError(cause)) throw cause;
     throw new ConfigurationError('UNSUPPORTED_CAPABILITY', `${api} cuts a PNG of the viewport, and this engine's screenshot could not be read as one`, { cause });

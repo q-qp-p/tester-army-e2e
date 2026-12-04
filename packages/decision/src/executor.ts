@@ -182,7 +182,7 @@ class Step {
       this.origin ??= view.path;
       if (view.space === undefined) return blocked('A complete semantic observation is required.');
       const acting: Acting = { ...view, space: view.space };
-      this.settle(acting);
+      await this.settle(acting);
       if (stalled(this.history)) return blocked('Three actions in a row failed or changed nothing on screen.');
       const decided = await this.ask(operationRequest(this.ctx, acting.space, this.history, acting.path));
       if (decided === undefined) return blocked(this.budgetMessage());
@@ -208,7 +208,7 @@ class Step {
    * goes on its turn and its history entry, and the locator learns whether
    * a point tap landed.
    */
-  private settle({ space, screenshot }: Acting): void {
+  private async settle({ space, screenshot }: Acting): Promise<void> {
     const changed = space.fingerprint !== this.previousFingerprint;
     this.previousFingerprint = space.fingerprint;
     if (this.pendingTurn !== undefined) {
@@ -217,7 +217,7 @@ class Step {
     }
     const previous = this.history.at(-1);
     if (previous !== undefined) this.history[this.history.length - 1] = { ...previous, pageChanged: changed };
-    this.locator.settle(screenshot);
+    await this.locator.settle(screenshot);
   }
   /**
    * Turns the chosen operation into an action: a control as is, a point
@@ -306,7 +306,7 @@ class Step {
     const point = this.locator.known(path, wanted, aim) ?? (await this.locator.locate(screenshot, path, wanted, aim));
     if (point === undefined) return { verdict: blocked(this.budgetMessage()) };
     if ('uncertain' in point) return { verdict: blocked(`The tap point is uncertain (${point.uncertain}).`) };
-    this.locator.tapped(path, wanted, aim, point, screenshot);
+    await this.locator.tapped(path, wanted, aim, point, screenshot);
     return point;
   }
   /**

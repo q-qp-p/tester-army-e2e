@@ -1,6 +1,6 @@
 import { test } from '@e2e-dev/desktop';
 import { readFileSync } from 'node:fs';
-import { Transformer } from '@napi-rs/image';
+import { decodeSync } from '@swc/anyformat-image';
 import { credentials, expect } from 'e2e';
 
 test.describe('sign-in form', () => {
@@ -122,8 +122,8 @@ interface Image {
 }
 
 function decode(png: Uint8Array): Image {
-  const transformer = new Transformer(png);
-  return { width: transformer.metadataSync().width, pixels: transformer.rawPixelsSync() };
+  const { width, data } = decodeSync(png);
+  return { width, pixels: data };
 }
 
 /** The share of opaque black pixels inside a box given in window points, a pixel in from each edge so rounding never reaches outside it. */

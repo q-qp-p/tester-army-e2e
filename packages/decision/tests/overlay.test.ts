@@ -29,22 +29,22 @@ describe('gridFor', () => {
   });
 });
 describe('withGrid', () => {
-  it('draws cell borders on the screenshot and nothing else', () => {
-    const out = withGrid(white(200, 80), { columns: 2, rows: 1, cellWidth: 100, cellHeight: 80 });
+  it('draws cell borders on the screenshot and nothing else', async () => {
+    const out = await withGrid(white(200, 80), { columns: 2, rows: 1, cellWidth: 100, cellHeight: 80 });
     expect(out.width).toBe(200);
     expect(pixel(out.data, 50, 0)).toEqual([255, 0, 255]);
     expect(pixel(out.data, 100, 40)).toEqual([255, 0, 255]);
     expect(pixel(out.data, 2, 2)).toEqual([255, 255, 255]);
     expect(pixel(out.data, 150, 40)).toEqual([255, 255, 255]);
   });
-  it('scales borders with the image scale', () => {
-    const out = withGrid(white(400, 160, 2), { columns: 2, rows: 1, cellWidth: 100, cellHeight: 80 });
+  it('scales borders with the image scale', async () => {
+    const out = await withGrid(white(400, 160, 2), { columns: 2, rows: 1, cellWidth: 100, cellHeight: 80 });
     expect(pixel(out.data, 199, 100)).toEqual([255, 0, 255]);
     expect(pixel(out.data, 300, 100)).toEqual([255, 255, 255]);
   });
-  it('returns pixels it cannot decode untouched', () => {
+  it('returns pixels it cannot decode untouched', async () => {
     const screenshot = { mediaType: 'image/png' as const, data: new Uint8Array([1, 2, 3]), width: 1, height: 1, scale: 1 };
-    expect(withGrid(screenshot, { columns: 1, rows: 1, cellWidth: 1, cellHeight: 1 })).toBe(screenshot);
+    expect(await withGrid(screenshot, { columns: 1, rows: 1, cellWidth: 1, cellHeight: 1 })).toBe(screenshot);
   });
 });
 describe('every PNG color type', () => {
@@ -56,43 +56,43 @@ describe('every PNG color type', () => {
     ['16-bit RGB', filled(16, 2, [255, 255, 128, 0, 1, 1]), [255, 128, 1]],
     ['16-bit RGBA', filled(16, 6, [0, 0, 255, 255, 0, 0, 255, 255]), [0, 255, 0]],
   ] as const;
-  it.each(shots)('reads a %s screenshot into the grid and the zoom', (_label, shot, rgb) => {
-    const grid = withGrid(shot, { columns: 1, rows: 1, cellWidth: 4, cellHeight: 4 });
+  it.each(shots)('reads a %s screenshot into the grid and the zoom', async (_label, shot, rgb) => {
+    const grid = await withGrid(shot, { columns: 1, rows: 1, cellWidth: 4, cellHeight: 4 });
     expect(pixel(grid.data, 0, 0)).toEqual([255, 0, 255]);
     expect(pixel(grid.data, 1, 1)).toEqual(rgb);
-    const zoom = zoomAround(shot, { x: 2, y: 2 }, 4, 1);
+    const zoom = await zoomAround(shot, { x: 2, y: 2 }, 4, 1);
     expect(zoom?.screenshot).toMatchObject({ width: 4, height: 4 });
     expect(pixel(zoom?.screenshot.data ?? new Uint8Array(), 1, 1)).toEqual(rgb);
   });
 });
 describe('zoomAround', () => {
-  it('crops a box around the point, kept inside the image, and enlarges it', () => {
-    const zoom = zoomAround(white(400, 300), { x: 390, y: 10 }, 100, 2);
+  it('crops a box around the point, kept inside the image, and enlarges it', async () => {
+    const zoom = await zoomAround(white(400, 300), { x: 390, y: 10 }, 100, 2);
     expect(zoom).toMatchObject({ origin: { x: 300, y: 0 }, factor: 2 });
     expect(zoom?.screenshot).toMatchObject({ width: 200, height: 200, scale: 1 });
     expect(pixel(zoom?.screenshot.data ?? new Uint8Array(), 100, 100)).toEqual([255, 255, 255]);
   });
-  it('maps a scaled screenshot back to CSS pixels', () => {
-    const zoom = zoomAround(white(800, 600, 2), { x: 200, y: 150 }, 100, 2);
+  it('maps a scaled screenshot back to CSS pixels', async () => {
+    const zoom = await zoomAround(white(800, 600, 2), { x: 200, y: 150 }, 100, 2);
     expect(zoom?.origin).toEqual({ x: 150, y: 100 });
     expect(zoom?.screenshot.width).toBe(200);
   });
-  it('returns nothing for pixels it cannot decode', () => {
-    expect(zoomAround({ mediaType: 'image/png', data: new Uint8Array([1]), width: 1, height: 1, scale: 1 }, { x: 0, y: 0 }, 10, 2)).toBeUndefined();
+  it('returns nothing for pixels it cannot decode', async () => {
+    expect(await zoomAround({ mediaType: 'image/png', data: new Uint8Array([1]), width: 1, height: 1, scale: 1 }, { x: 0, y: 0 }, 10, 2)).toBeUndefined();
   });
-  it('returns nothing for a region under one pixel, which no PNG can hold', () => {
-    expect(zoomAround(white(1, 1, 4), { x: 0, y: 0 }, 10, 1)).toBeUndefined();
+  it('returns nothing for a region under one pixel, which no PNG can hold', async () => {
+    expect(await zoomAround(white(1, 1, 4), { x: 0, y: 0 }, 10, 1)).toBeUndefined();
   });
 });
 describe('regionHash', () => {
-  it('changes only when the region around the point changes', () => {
+  it('changes only when the region around the point changes', async () => {
     const base = white(400, 300);
     const dot = white(400, 300);
     const png = rgbaOf(dot.data);
     png.data[(10 * 400 + 10) * 4] = 0;
     const dotted = { ...dot, data: pngOf(400, 300, png.data) };
-    expect(regionHash(base, { x: 20, y: 20 }, 50)).not.toBe(regionHash(dotted, { x: 20, y: 20 }, 50));
-    expect(regionHash(base, { x: 350, y: 250 }, 50)).toBe(regionHash(dotted, { x: 350, y: 250 }, 50));
-    expect(regionHash(undefined, { x: 0, y: 0 }, 50)).toBeUndefined();
+    expect(await regionHash(base, { x: 20, y: 20 }, 50)).not.toBe(await regionHash(dotted, { x: 20, y: 20 }, 50));
+    expect(await regionHash(base, { x: 350, y: 250 }, 50)).toBe(await regionHash(dotted, { x: 350, y: 250 }, 50));
+    expect(await regionHash(undefined, { x: 0, y: 0 }, 50)).toBeUndefined();
   });
 });

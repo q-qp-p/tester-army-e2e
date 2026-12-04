@@ -1,8 +1,8 @@
 import { crc32, deflateSync } from 'node:zlib';
-import { JsColorType, Transformer } from '@napi-rs/image';
+import { decodeSync, encodeSync } from '@swc/anyformat-image';
 /** PNG bytes of 8-bit RGBA pixels. */
 export function pngOf(width: number, height: number, rgba: Uint8Array): Uint8Array {
-  return new Uint8Array(Transformer.fromRgbaPixels(rgba, width, height).pngSync());
+  return new Uint8Array(encodeSync({ width, height, data: rgba }, { format: 'png' }));
 }
 /** A white, opaque RGBA PNG. */
 export function whitePng(width: number, height: number): Uint8Array {
@@ -10,11 +10,9 @@ export function whitePng(width: number, height: number): Uint8Array {
 }
 /** The size and RGBA pixels of a PNG the package wrote, which is always 8-bit RGBA. */
 export function rgbaOf(bytes: Uint8Array): { width: number; height: number; data: Uint8Array } {
-  const image = new Transformer(bytes);
-  const { width, height, format, colorType } = image.metadataSync();
-  if (format !== 'png') throw new Error(`expected a PNG, got ${format}`);
-  if (colorType !== JsColorType.Rgba8) throw new Error(`expected an 8-bit RGBA PNG, got color type ${colorType}`);
-  return { width, height, data: image.rawPixelsSync() };
+  const { width, height, data, info } = decodeSync(bytes, { formats: ['png'] });
+  if (info.format !== 'png' || info.colorType !== 'rgba' || info.bitDepth !== 8) throw new Error('expected an 8-bit RGBA PNG');
+  return { width, height, data };
 }
 /** One PNG chunk: its length, type, data, and the CRC of type and data. */
 function chunk(type: string, data: Uint8Array = new Uint8Array()): Buffer {

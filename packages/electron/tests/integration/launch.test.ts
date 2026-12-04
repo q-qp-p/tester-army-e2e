@@ -4,7 +4,7 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { Transformer } from '@napi-rs/image';
+import { decodeSync } from '@swc/anyformat-image';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -1369,7 +1369,7 @@ describe('pixels', () => {
     const window = windows.require();
     const devtools = new DevTools();
     const { pixels } = await withPixels(devtools, await readWindow(devtools, window), { root: { ref: { id: 'window', revision: '' }, role: 'document' }, viewport: { width: 0, height: 0 } });
-    const rgba = new Transformer(pixels!.data).rawPixelsSync();
+    const rgba = decodeSync(pixels!.data).data;
     let red = 0;
     for (let at = 0; at < rgba.length; at += rgba.length / (pixels!.width * pixels!.height)) if (rgba[at]! > 200 && rgba[at + 1]! < 50) red += 1;
     expect(red).toBe(0);
@@ -1383,7 +1383,7 @@ describe('pixels', () => {
     const devtools = new DevTools();
     const { pixels, maskedRegionCount } = await withPixels(devtools, await readWindow(devtools, window), { root: { ref: { id: 'window', revision: '' }, role: 'document' }, viewport: { width: 0, height: 0 } });
     if (pixels === undefined) return { pixels: false, red: 0, masked: maskedRegionCount };
-    const rgba = new Transformer(pixels.data).rawPixelsSync();
+    const rgba = decodeSync(pixels.data).data;
     let red = 0;
     for (let at = 0; at < rgba.length; at += rgba.length / (pixels.width * pixels.height)) if (rgba[at]! > 200 && rgba[at + 1]! < 50) red += 1;
     return { pixels: true, red, masked: maskedRegionCount };
@@ -1441,7 +1441,7 @@ describe('pixels', () => {
     const snapshot = { root: { ref: { id: 'window', revision: '' }, role: 'document' }, viewport: { width: 0, height: 0 } };
     const captures = await Promise.all([1, 2, 3].map(() => withPixels(devtools, raw, snapshot)));
     for (const { pixels } of captures) {
-      const rgba = new Transformer(pixels!.data).rawPixelsSync();
+      const rgba = decodeSync(pixels!.data).data;
       expect([rgba[0], rgba[1], rgba[2]]).toEqual([0, 0, 0]);
     }
   });
@@ -1459,7 +1459,7 @@ describe('pixels', () => {
     const { pixels } = await withPixels(new DevTools(), raw, { root: { ref: { id: 'window', revision: '' }, role: 'document' }, viewport: { width: 0, height: 0 } });
     const size = await window.page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     expect(pixels).toMatchObject({ width: size.width, height: size.height, scale: 1 });
-    const rgba = new Transformer(pixels!.data).rawPixelsSync();
+    const rgba = decodeSync(pixels!.data).data;
     const channels = rgba.length / (size.width * size.height);
     const middle = (Math.floor(size.height / 2) * size.width + Math.floor(size.width / 2)) * channels;
     // Scrolled into the green half: the document's top, which a clip that ignored the scroll would show, is red.
@@ -1476,7 +1476,7 @@ describe('pixels', () => {
     const corner = async (window: AppWindow): Promise<number[]> => {
       const raw = await readWindow(new DevTools(), window);
       const { pixels } = await withPixels(new DevTools(), raw, { root: { ref: { id: 'window', revision: '' }, role: 'document' }, viewport: { width: 0, height: 0 } });
-      return [...new Transformer(pixels!.data).rawPixelsSync().subarray(0, 3)];
+      return [...decodeSync(pixels!.data).data.subarray(0, 3)];
     };
     const first = windows.require();
     await expect.poll(hidden, { timeout: 10_000 }).toEqual([false]);
@@ -1496,7 +1496,7 @@ describe('pixels', () => {
     const raw = await readWindow(new DevTools(), window);
     const { pixels } = await withPixels(new DevTools(), raw, { root: { ref: { id: 'window', revision: '' }, role: 'document' }, viewport: { width: 0, height: 0 } }, { fullPage: true });
     expect(pixels).toMatchObject({ height: 4000, scale: 1, scroll: { x: 0, y: 2500 } });
-    const rgba = new Transformer(pixels!.data).rawPixelsSync();
+    const rgba = decodeSync(pixels!.data).data;
     const channels = rgba.length / (pixels!.width * pixels!.height);
     const at = (y: number): number[] => [...rgba.subarray(y * pixels!.width * channels, y * pixels!.width * channels + 3)];
     expect(at(10)).toEqual([255, 0, 0]);
@@ -1507,9 +1507,7 @@ describe('pixels', () => {
 
   /** How many red pixels a PNG holds, and the RGB at one point of it. */
   function inspect(png: Buffer): { readonly width: number; readonly height: number; readonly red: number; at(x: number, y: number): number[] } {
-    const image = new Transformer(png);
-    const { width, height } = image.metadataSync();
-    const rgba = image.rawPixelsSync();
+    const { width, height, data: rgba } = decodeSync(png);
     const channels = rgba.length / (width * height);
     let red = 0;
     for (let offset = 0; offset < rgba.length; offset += channels) if (rgba[offset]! > 200 && rgba[offset + 1]! < 50) red += 1;
@@ -1580,9 +1578,9 @@ describe('pixels', () => {
     await launch();
     const window = windows.require();
     const relative = await screenshotFile(new DevTools(), window, directory, 'clip.png', () => undefined, { fullPage: true, clip: { x: 10, y: 1500, width: 50, height: 40 } });
-    const image = new Transformer(readFileSync(path.join(directory, relative)));
-    expect(image.metadataSync()).toMatchObject({ width: 50, height: 40 });
-    const rgba = image.rawPixelsSync();
+    const image = decodeSync(readFileSync(path.join(directory, relative)));
+    expect(image).toMatchObject({ width: 50, height: 40 });
+    const rgba = image.data;
     expect([rgba[0], rgba[1], rgba[2]]).toEqual([0, 128, 0]);
     const outside = await screenshotFile(new DevTools(), window, directory, 'far.png', () => undefined, { fullPage: true, clip: { x: 0, y: 5000, width: 10, height: 10 } }).then(() => undefined, (error: unknown) => error);
     expect(outside).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('is outside the') });

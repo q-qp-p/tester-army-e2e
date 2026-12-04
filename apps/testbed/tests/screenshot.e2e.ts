@@ -2,7 +2,7 @@
  * Adapted from microsoft/playwright tests/page/page-screenshot.spec.ts at v1.64.1.
  * Copyright Microsoft Corporation. Licensed under the Apache License 2.0 (see ../app/playwright/LICENSE).
  * Rewritten against the e2e public API: `page.screenshot()` is `app.screenshot()`, read back with
- * @napi-rs/image, and a `mask` is the `toHaveScreenshot` option, compared against the same viewport with
+ * @swc/anyformat-image, and a `mask` is the `toHaveScreenshot` option, compared against the same viewport with
  * boxes of the mask color painted over the masked elements. Playwright's golden images belong to
  * its own renderer setup, so a golden comparison becomes a check of the pixels it shows: a clip
  * against the same box cut from a viewport screenshot, a full page against the viewport scrolled
@@ -49,7 +49,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { test, type Browser, type WebApp } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { JsColorType, Transformer } from '@napi-rs/image';
+import { decodeSync } from '@swc/anyformat-image';
 import { content, CROSS, PREFIX } from './helpers.ts';
 
 const stored = new Set<string>();
@@ -70,17 +70,8 @@ interface Rgba {
 
 /** The RGB or RGBA PNG at `file`, decoded to RGBA. */
 function readPng(file: string): Rgba {
-  const image = new Transformer(readFileSync(file));
-  const { width, height, format, colorType } = image.metadataSync();
-  if (format !== 'png') throw new Error(`${file} is not a PNG: the bytes are ${format}`);
-  const raw = image.rawPixelsSync();
-  if (colorType === JsColorType.Rgba8) return { width, height, data: raw };
-  if (colorType !== JsColorType.Rgb8) throw new Error(`${file} is neither an RGB nor an RGBA PNG: color type ${colorType}`);
-  const data = new Uint8Array(width * height * 4);
-  for (let from = 0, to = 0; from < raw.length; from += 3, to += 4) {
-    data.set(raw.subarray(from, from + 3), to);
-    data[to + 3] = 255;
-  }
+  const { width, height, data, info } = decodeSync(readFileSync(file), { formats: ['png'] });
+  if (info.format !== 'png' || (info.colorType !== 'rgb' && info.colorType !== 'rgba')) throw new Error(`${file} is neither an RGB nor an RGBA PNG`);
   return { width, height, data };
 }
 

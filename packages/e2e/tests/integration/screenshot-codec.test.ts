@@ -1,5 +1,5 @@
 /**
- * `toHaveScreenshot` in a process where `@napi-rs/image` cannot load, as after
+ * `toHaveScreenshot` in a process where `@swc/anyformat-image` cannot load, as after
  * `npm install --omit=optional`: the call fails as the codec's absence, with a
  * screenshot stored or not, not as an unreadable baseline or a screen that
  * never settled, and nothing is written.
@@ -16,7 +16,7 @@ import { runProject, type RunOutcome } from '../helpers/run-project.ts';
 // This file imports nothing that loads the addon, so no earlier test in the process has.
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === '@napi-rs/image') throw new Error('Cannot find native binding. npm has a bug related to optional dependencies');
+    if (specifier === '@swc/anyformat-image') throw new Error('Cannot find native binding. npm has a bug related to optional dependencies');
     return nextResolve(specifier, context);
   },
 });
@@ -46,7 +46,7 @@ function attemptError(outcome: RunOutcome) {
   return result.attempts.at(-1)!.error;
 }
 
-describe('toHaveScreenshot without the @napi-rs/image binding', () => {
+describe('toHaveScreenshot without the @swc/anyformat-image binding', () => {
   it(
     'fails as IMAGE_CODEC_UNAVAILABLE, not as an unreadable stored screenshot',
     async () => {
@@ -57,7 +57,7 @@ describe('toHaveScreenshot without the @napi-rs/image binding', () => {
       try {
         const error = attemptError(outcome);
         expect(error?.code).toBe('IMAGE_CODEC_UNAVAILABLE');
-        expect(error?.message).toContain(`@napi-rs/image-${process.platform}-${process.arch}`);
+        expect(error?.message).toContain(`@swc/anyformat-image-${process.platform}-${process.arch}`);
         expect(error?.message).not.toContain('could not read the stored screenshot');
       } finally {
         project.cleanup();

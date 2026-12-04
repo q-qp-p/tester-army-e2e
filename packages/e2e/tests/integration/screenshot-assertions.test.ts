@@ -8,7 +8,7 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { JsColorType, Transformer } from '@napi-rs/image';
+import { decodeSync, encodeSync } from '@swc/anyformat-image';
 import { describe, expect, it } from 'vitest';
 import type { EngineObserveOptions, ObservationPixels, SemanticNode } from '@e2e-dev/core/lib/engine/index';
 import type { E2EConfig } from '../../src/index.ts';
@@ -50,13 +50,13 @@ function screenPng(background: Rgb, button: Rgb, scale = 1): ObservationPixels {
       rgba[at + 3] = 255;
     }
   }
-  return { data: new Uint8Array(Transformer.fromRgbaPixels(rgba, width, height).pngSync()), mediaType: 'image/png', width, height, scale };
+  return { data: new Uint8Array(encodeSync({ width, height, data: rgba }, { format: 'png' })), mediaType: 'image/png', width, height, scale };
 }
 
 /** A white page `height` CSS pixels tall and as wide as the viewport, at one image pixel per CSS pixel, scrolled down by `scrollY`. */
 function pagePng(height: number, scrollY: number): ObservationPixels {
   const rgba = new Uint8Array(WIDTH * height * 4).fill(255);
-  const data = new Uint8Array(Transformer.fromRgbaPixels(rgba, WIDTH, height).pngSync());
+  const data = new Uint8Array(encodeSync({ width: WIDTH, height, data: rgba }, { format: 'png' }));
   return { data, mediaType: 'image/png', width: WIDTH, height, scale: 1, scroll: { x: 0, y: scrollY } };
 }
 
@@ -123,11 +123,9 @@ function attemptOf(outcome: RunOutcome, title: string) {
 
 /** The PNG at `file` as RGBA, which is how the runner writes every screenshot it stores. */
 function readPng(file: string): { width: number; height: number; data: Uint8Array } {
-  const image = new Transformer(readFileSync(file));
-  const { width, height, format, colorType } = image.metadataSync();
-  if (format !== 'png') throw new Error(`${file} is not a PNG: the bytes are ${format}`);
-  if (colorType !== JsColorType.Rgba8) throw new Error(`${file} is not an 8-bit RGBA PNG: color type ${colorType}`);
-  return { width, height, data: image.rawPixelsSync() };
+  const { width, height, data, info } = decodeSync(readFileSync(file), { formats: ['png'] });
+  if (info.format !== 'png' || info.colorType !== 'rgba' || info.bitDepth !== 8) throw new Error(`${file} is not an 8-bit RGBA PNG`);
+  return { width, height, data };
 }
 
 const SCREEN_TEST = `import { test, expect } from 'e2e';
@@ -587,7 +585,7 @@ test('threshold', async ({ app, screen }) => {
       const { project } = await runProject({ 'tests/edges.e2e.ts': test }, options);
       try {
         const directory = path.join(project.dir, 'tests', 'edges.e2e.ts-snapshots');
-        writeFileSync(path.join(directory, `small${SUFFIX}.png`), Transformer.fromRgbaPixels(new Uint8Array(10 * 10 * 4).fill(255), 10, 10).pngSync());
+        writeFileSync(path.join(directory, `small${SUFFIX}.png`), encodeSync({ width: 10, height: 10, data: new Uint8Array(10 * 10 * 4).fill(255) }, { format: 'png' }));
 
         screen = screenPng(WHITE, [0, 0, 250]);
         const outcome = await runExisting(project, options);

@@ -1,19 +1,15 @@
-import { JsColorType, Transformer } from '@napi-rs/image';
+import { decodeSync } from '@swc/anyformat-image';
 
-/** Decodes screenshot pixels for assertions: an RGB or an RGBA PNG, the two a browser writes. */
+/** Decodes screenshot pixels for assertions: an RGB or an RGBA PNG, the two a browser writes, both read as RGBA. */
 export function decodePng(bytes: Uint8Array) {
-  const image = new Transformer(bytes);
-  const { width, height, format, colorType } = image.metadataSync();
-  if (format !== 'png') throw new Error(`expected a PNG, got ${format}`);
-  const data = image.rawPixelsSync();
-  const channels = colorType === JsColorType.Rgba8 ? 4 : colorType === JsColorType.Rgb8 ? 3 : undefined;
-  if (channels === undefined) throw new Error(`expected an RGB or RGBA PNG, got color type ${colorType}`);
+  const { width, height, data, info } = decodeSync(bytes, { formats: ['png'] });
+  if (info.format !== 'png' || (info.colorType !== 'rgb' && info.colorType !== 'rgba')) throw new Error('expected an RGB or RGBA PNG');
   return {
     width,
     height,
     pixelAt(x: number, y: number): readonly [number, number, number, number] {
-      const at = (y * width + x) * channels;
-      return [data[at]!, data[at + 1]!, data[at + 2]!, channels === 4 ? data[at + 3]! : 255];
+      const at = (y * width + x) * 4;
+      return [data[at]!, data[at + 1]!, data[at + 2]!, data[at + 3]!];
     },
   };
 }

@@ -52,10 +52,10 @@ describe('locator.screenshot in a run', () => {
     expect(artifact.path).not.toContain('\\');
   });
 
-  it('writes the match alone: smaller than the viewport on both sides', () => {
+  it('writes the match alone: smaller than the viewport on both sides', async () => {
     const attempt = resultByTitle(outcome, 'captures the heading').attempts[0]!;
     const artifact = attempt.artifacts.find((candidate) => candidate.kind === 'screenshot')!;
-    const image = decodePng(readFileSync(path.join(project.dir, '.e2e', 'results', artifact.path!)));
+    const image = await decodePng(readFileSync(path.join(project.dir, '.e2e', 'results', artifact.path!)));
     expect(image.width).toBeLessThan(1280);
     expect(image.height).toBeLessThan(720);
     expect(image.height).toBeGreaterThan(0);

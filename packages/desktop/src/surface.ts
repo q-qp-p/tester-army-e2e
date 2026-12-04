@@ -1112,6 +1112,8 @@ export class DesktopSurface {
     attempt.screenshots += 1;
     const relative = path.join('screenshots', `${String(attempt.screenshots).padStart(3, '0')}-${sanitizeFilename(label ?? 'screenshot')}.png`);
     await mkdir(path.join(attempt.artifactsDir, 'screenshots'), { recursive: true });
+    // Masking runs off the event loop; a step cancelled meanwhile keeps no file.
+    if (operation.signal.aborted) throw new EngineError('CANCELLED', 'screenshot cancelled', { retryable: false });
     await writeFile(path.join(attempt.artifactsDir, relative), pixels.data);
     return relative;
   }
@@ -1172,13 +1174,16 @@ export class DesktopSurface {
       const raw = new Uint8Array(await readFile(file));
       const expected = { width: Math.round(screen.viewport.width * scale), height: Math.round(screen.viewport.height * scale) };
       const rects: Rect[] = secure.map((rect) => ({ x: rect.x * scale, y: rect.y * scale, width: rect.width * scale, height: rect.height * scale }));
-      const image = windowImage(raw, expected, rects);
+      const image = await windowImage(raw, expected, rects);
       if (image === undefined) {
-        const mismatch = `the window capture (${describeCapture(raw)}) does not match the window's ${expected.width}x${expected.height} pixels`;
+        const mismatch = `the window capture (${await describeCapture(raw)}) does not match the window's ${expected.width}x${expected.height} pixels`;
         if (rects.length > 0) throw unmasked(`${mismatch}, so its secure fields cannot be placed`);
         throw new EngineError('ENGINE_FAILURE', mismatch, { retryable: false });
       }
-      return { pixels: { data: encodePng(image), mediaType: 'image/png', width: image.width, height: image.height, scale }, masked: rects.length };
+      const data = await encodePng(image);
+      // Masking runs off the event loop; a capture cancelled meanwhile is not returned.
+      if (operation.signal.aborted) throw new EngineError('CANCELLED', 'screenshot cancelled', { retryable: false });
+      return { pixels: { data, mediaType: 'image/png', width: image.width, height: image.height, scale }, masked: rects.length };
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

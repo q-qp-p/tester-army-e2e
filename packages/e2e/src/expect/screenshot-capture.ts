@@ -7,7 +7,7 @@
 
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
 import { ConfigurationError, isE2EError } from '@e2e-dev/core/lib/internal/errors';
-import { clipBox, cropImage, decodePng, fillBoxes, resampleImage, type ImageBox, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
+import { clipBox, cropImage, decodePngResized, fillBoxes, type ImageBox, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
 import { clipOutsideViewport, describeClip, type ScreenshotRegion } from '@e2e-dev/core/lib/internal/screenshot-region';
 import type { ReadWindow } from '@e2e-dev/core/lib/internal/time';
 import { isNodeVisible } from '@e2e-dev/core/lib/locator/engine';
@@ -66,9 +66,15 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
   }
   const { pixels } = observation;
   if (pixels === undefined) return { missing: 'the engine returned no screenshot' };
+  // Masks are read before the decode, which yields: they then describe the screen the capture shows, as near as two reads can.
+  const masked: ImageBox[] = [];
+  for (const mask of request.masks) {
+    for (const node of await engine.readAllNow(mask, reads)) {
+      if (isNodeVisible(node) && node.rect !== undefined) masked.push(node.rect);
+    }
+  }
   const scale = pixels.scale > 0 ? pixels.scale : 1;
-  const raw = decodePng(pixels.data);
-  let image = resampleImage(raw, Math.max(1, Math.round(raw.width / scale)), Math.max(1, Math.round(raw.height / scale)));
+  let image = await decodePngResized(pixels.data, (raw) => ({ width: Math.max(1, Math.round(raw.width / scale)), height: Math.max(1, Math.round(raw.height / scale)) }));
   // How far the page is scrolled on a full page: where the viewport, and every node rect, sits in the image.
   const scroll = pixels.scroll ?? { x: 0, y: 0 };
   let corner = { x: 0, y: 0 };
@@ -79,12 +85,7 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
     corner = kept;
   }
   if (request.masks.length === 0) return { image };
-  const boxes: ImageBox[] = [];
-  for (const mask of request.masks) {
-    for (const node of await engine.readAllNow(mask, reads)) {
-      if (isNodeVisible(node) && node.rect !== undefined) boxes.push({ ...node.rect, x: node.rect.x + scroll.x - corner.x, y: node.rect.y + scroll.y - corner.y });
-    }
-  }
+  const boxes = masked.map((rect) => ({ ...rect, x: rect.x + scroll.x - corner.x, y: rect.y + scroll.y - corner.y }));
   return { image: fillBoxes(image, boxes, request.maskColor) };
 }
 
