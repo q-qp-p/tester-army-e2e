@@ -28,7 +28,7 @@ jobs:
   # since a job's implicit success() covers every job above it, not only the
   # ones it names.
   nightly-due:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: read
@@ -60,7 +60,7 @@ jobs:
     needs: nightly-due
     # A scheduled run with nothing to ship builds none: a failed build there would fail a night that publishes nothing.
     if: ${{ needs.nightly-due.outputs.skip != 'true' }}
-    runs-on: blacksmith-6vcpu-macos-26
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,8 +95,8 @@ jobs:
   release:
     needs: native
     if: ${{ github.event_name == 'push' }}
-    # GitHub-hosted, not Blacksmith: npm Trusted Publishing rejects OIDC
-    # tokens from self-hosted runners, and Blacksmith registers as one.
+    # Must stay GitHub-hosted: npm Trusted Publishing rejects OIDC tokens
+    # from self-hosted runners, third-party runner services included.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:

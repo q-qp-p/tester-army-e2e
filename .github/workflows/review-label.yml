@@ -46,7 +46,7 @@ jobs:
     if: ${{ github.event_name == 'workflow_run' && github.event.action == 'requested' && github.event.workflow_run.name != 'review-verdict' }}
     concurrency:
       group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}:${{ github.event.workflow_run.head_branch }}${{ github.event.workflow_run.name == 'pr-updated' && '-updated' || '' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,7 +86,7 @@ jobs:
     if: ${{ github.event_name != 'workflow_run' || github.event.action == 'completed' && github.event.workflow_run.name == 'review-verdict' && github.event.workflow_run.conclusion != 'skipped' }}
     concurrency:
       group: ${{ github.workflow }}-sweep
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

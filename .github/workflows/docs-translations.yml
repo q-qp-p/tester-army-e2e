@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   deepl:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       # The full history holds the PR base the check diffs against.

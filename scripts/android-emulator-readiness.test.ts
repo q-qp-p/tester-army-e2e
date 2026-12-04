@@ -22,7 +22,7 @@ function run(t: TestContext, mode = 'normal', suite = 'deterministic', costs: Re
   const times = join(dir, 'times.txt');
   writeFileSync(calls, '');
   writeFileSync(times, '');
-  writeFileSync(state, JSON.stringify({ showing: false, swipe: false, reads: 0, dismissals: 0, readsAfterDismissal: 0 }));
+  writeFileSync(state, JSON.stringify({ showing: false, swipe: false, asleep: false, reads: 0, dismissals: 0, readsAfterDismissal: 0 }));
   const adb = join(dir, 'adb');
   writeFileSync(adb, `#!${process.execPath}
 const fs = require('node:fs');
@@ -30,7 +30,11 @@ const args = process.argv.slice(2);
 const command = args[0] === '-s' ? args.slice(2).join(' ') : args.join(' ');
 fs.appendFileSync(process.env.CALLS, args.join(' ') + '\\n');
 const state = JSON.parse(fs.readFileSync(process.env.STATE));
-if (command === 'shell locksettings set-disabled false') { state.swipe = true; state.showing = true; }
+if (command === 'shell locksettings set-disabled false') state.swipe = true;
+// Swipe alone raises no keyguard here, as on an emulator whose SystemUI already made its boot
+// decision; the lock is what shows it. 'unlockable' is an emulator that sleeps without locking.
+if (command === 'shell input keyevent KEYCODE_SLEEP') { state.asleep = true; if (state.swipe && process.env.MODE !== 'unlockable') state.showing = true; }
+if (command === 'shell input keyevent KEYCODE_WAKEUP') state.asleep = false;
 if (command === 'shell wm dismiss-keyguard') {
   state.dismissals++;
   // 'dropped' is the API 36 emulator under load: the first request is lost and only a second one dismisses.
@@ -47,9 +51,10 @@ if (command === 'shell dumpsys window policy') {
   const secure = process.env.MODE === 'secure' || (process.env.MODE === 'settling' && state.reads < 3)
     || (['slow-settling', 'slow-dropped'].includes(process.env.MODE) && state.reads < 4)
     || (process.env.MODE === 'secured' && state.dismissals > 0)
+    || (process.env.MODE === 'secured-on-lock' && state.swipe)
     || (process.env.MODE === 'restarting' && state.reads < 5);
   // 'waking' hides the keyguard at once but keeps the screen off for the next 15 reads.
-  const screen = process.env.MODE === 'waking' && state.readsAfterDismissal <= 15 ? 'SCREEN_STATE_OFF' : 'SCREEN_STATE_ON';
+  const screen = state.asleep || (process.env.MODE === 'waking' && state.readsAfterDismissal <= 15) ? 'SCREEN_STATE_OFF' : 'SCREEN_STATE_ON';
   // 'unknown-value' reports a secure value that is neither true nor false; 'missing-field' leaves out screenState.
   const secureLine = '\\n    secure=' + (process.env.MODE === 'unknown-value' ? 'maybe' : secure);
   const screenLine = process.env.MODE === 'missing-field' ? '' : '\\n    screenState=' + screen;
@@ -97,14 +102,16 @@ require('node:module').syncBuiltinESMExports();
   return { result, state: JSON.parse(readFileSync(state, 'utf8')), calls: readFileSync(calls, 'utf8'), dismissedAt, timed };
 }
 
-test('workflow dismisses the keyguard raised by enabling Swipe before starting the suite', (t) => {
+test('workflow locks with Swipe enabled, then dismisses that keyguard before starting the suite', (t) => {
   const { result, state, calls } = run(t);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(state.swipe, true, 'the lock test still needs Swipe');
   assert.equal(state.showing, false, 'the suite must not start behind keyguard');
   assert.match(result.stdout, /suite-started/);
-  assert.ok(calls.indexOf('set-disabled false') < calls.indexOf('wm dismiss-keyguard'));
-  assert.match(calls, /input keyevent KEYCODE_WAKEUP/);
+  const order = ['set-disabled false', 'KEYCODE_SLEEP', 'wm dismiss-keyguard'].map((call) => calls.indexOf(call));
+  assert.ok(order[0]! >= 0 && order[0]! < order[1]! && order[1]! < order[2]!, calls);
+  assert.ok(calls.lastIndexOf('KEYCODE_WAKEUP') > order[1]! && calls.lastIndexOf('KEYCODE_WAKEUP') < order[2]!, calls);
+  assert.equal(state.asleep, false);
   assert.ok(calls.trim().split('\n').every((line) => line.startsWith('-s emulator-5554 ')));
 });
 
@@ -116,6 +123,8 @@ const refusals: Record<string, { error: RegExp; dismissals: number | 'repeated';
   secure: { error: /did not report non-secure state|readiness exceeded its budget/, dismissals: 0, costs: { 'dumpsys window policy': [1000] } },
   // The secure read returns more than a second after the request, when a repeat would be due: the
   // script must stop on it, not ask again first.
+  // A keyguard that turns secure once Swipe is enabled is never asked to dismiss.
+  'secured-on-lock': { error: /became secure while locking/, dismissals: 0 },
   secured: { error: /became secure during dismissal/, dismissals: 1, costs: { 'dumpsys window policy': [50, 1200] } },
   // A read without a keyguard block is waited out like a secure one, so it ends at the settle limit,
   // and the error shows what Android printed instead.
@@ -128,6 +137,7 @@ const refusals: Record<string, { error: RegExp; dismissals: number | 'repeated';
   'unverified-after-request': { error: /Cannot verify emulator keyguard state/, dismissals: 1, costs: { 'dumpsys window policy': [50, 1200] } },
   // Another failure during the wait keeps its own error as the headline.
   'unverified-then-adb-failure': { error: /^Error: Command failed/m, dismissals: 0 },
+  unlockable: { error: /did not lock with Swipe enabled|readiness exceeded its budget/, dismissals: 0, costs: { 'dumpsys window policy': [500] } },
   'adb-failure': { error: /Command failed/, dismissals: 0 },
 };
 
@@ -183,7 +193,7 @@ test('preparation gives each setup call fifteen seconds', (t) => {
   const { result, timed } = run(t);
   assert.equal(result.status, 0, result.stderr);
   const setup = timed.filter((call) => !['dumpsys window policy', 'wm dismiss-keyguard'].includes(call.command));
-  assert.deepEqual(setup.map((call) => call.command), ['svc power stayon true', 'locksettings set-disabled false', 'input keyevent KEYCODE_WAKEUP']);
+  assert.deepEqual(setup.map((call) => call.command), ['svc power stayon true', 'input keyevent KEYCODE_WAKEUP', 'locksettings set-disabled false', 'input keyevent KEYCODE_SLEEP', 'input keyevent KEYCODE_WAKEUP']);
   assert.ok(setup.every((call) => call.timeout === 15000), JSON.stringify(setup));
 });
 
@@ -201,15 +211,15 @@ test('preparation gives the dismissal its own budget when non-secure state arriv
   assert.equal(result.status, 0, result.stderr);
   assert.equal(dismissedAt.length, 1);
   // Each readiness call is bounded by what is left of its budget, so a hung adb cannot outlive it.
-  const reads = timed.filter((call) => call.command === 'dumpsys window policy');
-  assert.equal(reads[0]!.timeout, 30000);
-  assert.equal(timed.find((call) => call.command === 'wm dismiss-keyguard')!.timeout, 10000);
-  assert.equal(reads[1]!.timeout, 9700);
+  assert.equal(timed.find((call) => call.command === 'dumpsys window policy')!.timeout, 30000);
+  const dismissal = timed.findIndex((call) => call.command === 'wm dismiss-keyguard');
+  assert.equal(timed[dismissal]!.timeout, 10000);
+  assert.equal(timed.slice(dismissal).find((call) => call.command === 'dumpsys window policy')!.timeout, 9700);
   assert.match(result.stdout, /suite-started/);
 });
 
 test('preparation does not start the suite on a ready read that returns after the dismissal budget', (t) => {
-  const { result } = run(t, 'normal', 'deterministic', { 'dumpsys window policy': [50, 10001] });
+  const { result } = run(t, 'normal', 'deterministic', { 'dumpsys window policy': [50, 50, 10001] });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /readiness exceeded its budget/);
   assert.doesNotMatch(result.stdout, /suite-started/);
@@ -221,19 +231,19 @@ test('agentic preparation does not enable Swipe', (t) => {
   assert.equal(state.swipe, false);
 });
 
-test('preparation observes non-secure state before its single dismissal', (t) => {
+test('preparation observes non-secure state before the lock and its single dismissal', (t) => {
   const { result, calls } = run(t, 'settling');
   assert.equal(result.status, 0, result.stderr);
-  const beforeDismiss = calls.slice(0, calls.indexOf('wm dismiss-keyguard'));
-  assert.equal(beforeDismiss.split('dumpsys window policy').length - 1, 3);
+  const beforeLock = calls.slice(0, calls.indexOf('set-disabled false'));
+  assert.equal(beforeLock.split('dumpsys window policy').length - 1, 3);
   assert.equal(calls.split('wm dismiss-keyguard').length - 1, 1);
 });
 
 test('preparation keeps waiting when one keyguard read cannot be verified', (t) => {
   const { result, calls, dismissedAt } = run(t, 'restarting');
   assert.equal(result.status, 0, result.stderr);
-  const beforeDismiss = calls.slice(0, calls.indexOf('wm dismiss-keyguard'));
-  assert.equal(beforeDismiss.split('dumpsys window policy').length - 1, 5, 'the request waits for a verified non-secure read');
+  const beforeLock = calls.slice(0, calls.indexOf('set-disabled false'));
+  assert.equal(beforeLock.split('dumpsys window policy').length - 1, 5, 'the lock waits for a verified non-secure read');
   assert.equal(dismissedAt.length, 1);
   assert.match(result.stdout, /suite-started/);
 });

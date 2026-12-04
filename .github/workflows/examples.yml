@@ -51,7 +51,7 @@ jobs:
   # Every example job needs this one, so on a fork they all skip with it.
   pack:
     if: ${{ github.repository == 'e2e-inc/e2e' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       # `missing` tells the summary a missing key, not the build, stopped the night.
@@ -107,7 +107,7 @@ jobs:
   web:
     name: web ${{ matrix.id }}
     needs: pack
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -190,7 +190,7 @@ jobs:
   desktop:
     name: desktop ${{ matrix.id }}
     needs: pack
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -252,8 +252,8 @@ jobs:
   android:
     name: android ${{ matrix.id }}
     needs: pack
-    # x64 Blacksmith runners expose KVM, which the emulator needs.
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # GitHub-hosted x64 Linux runners expose KVM, which the emulator needs.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -421,10 +421,13 @@ jobs:
   ios:
     name: ios ${{ matrix.id }}
     needs: pack
-    runs-on: blacksmith-6vcpu-macos-26
+    runs-on: macos-26
     timeout-minutes: 75
     strategy:
       fail-fast: false
+      # The org gets five hosted Macs at once, and one push to a pull request
+      # or the merge queue takes two of them.
+      max-parallel: 1
       matrix:
         include:
           # Its macos target is run by hand only: the desktop engine needs
@@ -587,7 +590,7 @@ jobs:
   summary:
     needs: [pack, web, desktop, android, ios]
     if: ${{ always() && github.repository == 'e2e-inc/e2e' && inputs.agent-device-version == '' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read

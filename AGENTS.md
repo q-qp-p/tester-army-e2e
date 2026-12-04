@@ -817,7 +817,7 @@ pnpm microbench --tool time --case redact                      # local smoke run
   instruction counts). `--expect-same` (implied by one directory twice)
   makes the run a repeatability check, which exits 1 when any case's ranges
   separate, under the floor too.
-- `.github/workflows/microbench.yml` runs both checks on a Blacksmith runner
+- `.github/workflows/microbench.yml` runs both checks on a GitHub-hosted runner
   with one pinned Node version; dispatch it with a `base` ref to compare. On
   a pull request from this repository it posts the comparison and the
   repeatability result as one comment and edits it on every run; a fork's or
@@ -1006,7 +1006,7 @@ trees, on both platforms, without a device.
   the last of them every package no other names; each job runs one or two of
   the root `test:*` scripts that `pnpm test` runs in turn), the CLI on Bun 1.4.3 and the
   latest Bun, `scripts/install-smoke.ts`, a fresh install of the packed
-  packages with pnpm 11 and 12, and `crates` and `native` on `blacksmith-6vcpu-macos-26`
+  packages with pnpm 11 and 12, and `crates` and `native` on `macos-26`
   (the desktop driver's `cargo fmt --check`, clippy, and `cargo test`, then a
   build for both Mac architectures with each one's architecture checked by
   `lipo`, a load of the arm64 build, also
@@ -1035,12 +1035,16 @@ trees, on both platforms, without a device.
   the Expo app on a cache miss, since main's caches are the ones every pull
   request restores. A new build input or benchmark dependency goes into
   `filters.yml` in the same change. Every workflow
-  pins actions by SHA; keep new actions SHA-pinned. Every job runs on
-  Blacksmith, like the e2e-inc repos. Linux jobs use
-  `blacksmith-4vcpu-ubuntu-2404` and macOS jobs `blacksmith-6vcpu-macos-26`;
-  keep new jobs on those labels. The one exception is the `release` job:
-  npm Trusted Publishing rejects OIDC tokens from self-hosted runners, and
-  Blacksmith counts as one, so it stays on `ubuntu-latest`.
+  pins actions by SHA; keep new actions SHA-pinned. Jobs run on
+  GitHub's standard hosted runners, which are free for a public repository.
+  Linux jobs use `ubuntu-24.04` and macOS jobs `macos-26`; keep new jobs on
+  those labels (the two publishing jobs in `release.yml` are on
+  `ubuntu-latest`). Never use a larger runner (`*-large`, `*-xlarge`) or a
+  third-party runner service: both are billed, and npm Trusted Publishing
+  rejects the OIDC token of a self-hosted runner, which is what a
+  third-party service registers as. The one exception is the iOS jobs in
+  `mobile.yml`, on Blacksmith's `blacksmith-6vcpu-macos-26`: the standard
+  Mac's 3 vCPUs and 7 GB are too slow for the simulator suites.
 - Commits follow Conventional Commits; PRs are squash-merged with the number in
   the subject.
 - PR titles and bodies follow the `writing-pr` skill

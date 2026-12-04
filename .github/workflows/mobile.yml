@@ -86,7 +86,7 @@ jobs:
   # workflow-level `paths:` filter); a manual dispatch always gets them. A
   # push to main gets the cache warm-up instead, on the same filter.
   changes:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       suites: ${{ steps.plan.outputs.suites }}
@@ -268,8 +268,8 @@ jobs:
     name: android ${{ matrix.suite }}
     needs: changes
     if: ${{ needs.changes.outputs.suites != '[]' }}
-    # x64 Blacksmith runners expose KVM, which the emulator needs.
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # GitHub-hosted x64 Linux runners expose KVM, which the emulator needs.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -370,7 +370,7 @@ jobs:
           - platform: ios
             runs-on: blacksmith-6vcpu-macos-26
           - platform: android
-            runs-on: blacksmith-4vcpu-ubuntu-2404
+            runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@9fd676a19091d4595eefd76e4bd31c97133911f1 # v4.2.0
@@ -398,7 +398,7 @@ jobs:
     name: mobile gate
     needs: [changes, ios, android, warm]
     if: ${{ always() }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every job to pass or skip

@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   check:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,7 +97,7 @@ jobs:
   # shards.
   testbed:
     name: testbed (${{ matrix.part }})
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -141,7 +141,7 @@ jobs:
         run: pnpm --filter @e2e-dev/testbed test:scroll
 
   test:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # A leg takes about two minutes, and a browser install that misses its
     # cache up to 14 more (.github/actions/chromium).
     timeout-minutes: 25
@@ -226,7 +226,7 @@ jobs:
   # (packages/e2e/tests/integration/bun-runtime.test.ts): the floor
   # runtime.ts names, and the newest release. Vitest itself runs on Node.js.
   bun:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -255,7 +255,7 @@ jobs:
   # A new user's first install of the packed packages, which pnpm 11 and
   # later fail on any dependency build script (scripts/install-smoke.ts).
   install:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -283,7 +283,7 @@ jobs:
   # a minute to pick a job up, so one after another they finished three
   # minutes after the run began.
   crates:
-    runs-on: blacksmith-6vcpu-macos-26
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -298,7 +298,7 @@ jobs:
   # checksum-verified rustup-init when the image has none; the toolchain is
   # pinned in the root rust-toolchain.toml.
   native:
-    runs-on: blacksmith-6vcpu-macos-26
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -339,7 +339,7 @@ jobs:
   # a minute, and neither needs the other.
   electron:
     name: electron (${{ matrix.suite }})
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -412,7 +412,7 @@ jobs:
     name: spec gate
     needs: [check, testbed, test, bun, install, crates, native, electron, electron-windows]
     if: ${{ always() }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every job to pass or skip

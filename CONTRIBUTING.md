@@ -294,7 +294,7 @@ is public, npm also attaches provenance automatically: the "built and signed
 on GitHub Actions" badge on npmjs (skipped while the repository is private).
 npm has no org-wide setting for this; every package is connected one by one.
 The `release` job must stay on a GitHub-hosted runner: npm rejects OIDC
-tokens from self-hosted runners, Blacksmith included.
+tokens from self-hosted runners, third-party runner services included.
 
 When adding a new public package:
 
