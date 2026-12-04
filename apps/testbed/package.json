@@ -20,9 +20,11 @@
     "explore:garden": "node node_modules/e2e/dist/cli/bin.js explore --config e2e.explore.config.ts",
     "explore:bench": "node scripts/explore-bench.mjs",
     "test:notte": "node node_modules/e2e/dist/cli/bin.js run --config e2e.notte.config.ts",
-    "test:resend": "node node_modules/e2e/dist/cli/bin.js run --config e2e.resend.config.ts"
+    "test:resend": "node node_modules/e2e/dist/cli/bin.js run --config e2e.resend.config.ts",
+    "test:bidi": "node node_modules/e2e/dist/cli/bin.js run --config e2e.bidi.config.ts"
   },
   "dependencies": {
+    "@e2e-dev/bidi": "workspace:*",
     "@e2e-dev/browser-run": "workspace:*",
     "@e2e-dev/decision": "workspace:*",
     "@e2e-dev/lightpanda": "workspace:*",

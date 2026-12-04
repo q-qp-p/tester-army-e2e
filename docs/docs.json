@@ -76,6 +76,7 @@
               "mobile",
               "desktop",
               "electron",
+              "bidi",
               "api-testing"
             ]
           },

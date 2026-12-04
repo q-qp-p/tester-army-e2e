@@ -191,6 +191,25 @@ the way a user would.
   file outside the app's directory is not observed, traced, or captured
   (`src/file-bound.ts`): an Electron target has no `app.url` for core's
   file-app bound to key on.
+- `packages/bidi` - the published `@e2e-dev/bidi` package: an experimental
+  browser engine on W3C WebDriver BiDi, contributing a `browser` fixture that
+  is a subset of the web engine's with the same names, and a sibling of
+  `@e2e-dev/web` rather than its replacement. A target names it as
+  `engine: bidi({ browser: 'chromium' | 'firefox' })`. It imports
+  `@e2e-dev/core/engine` and nothing else at run time: its own BiDi client
+  (`src/protocol/`), no automation library. Firefox speaks BiDi natively;
+  Chromium runs the `chromium-bidi` mapper in a child process over the
+  browser's DevTools socket (`src/launch/mapper-process.ts`), never
+  chromedriver. It downloads a pinned Chrome for Testing or Firefox build
+  with a SHA-256 per platform (`src/install/builds.ts`; a bump re-pins every
+  URL and hash). Each attempt is one user context. The in-page reader
+  (`src/in-page/`) is adapted from the web engine's and sent as source text,
+  so `src/page-lib.ts`'s `LIBRARY` string is JavaScript no type checker
+  sees (`tests/unit/page-lib.test.ts` parses it). An HTML drag from a
+  `draggable` element is fired in the page, untrusted, since the mapper
+  intercepts no drag. The testbed runs a subset of its suite on it with
+  `pnpm --filter @e2e-dev/testbed test:bidi` (`E2E_BIDI_BROWSER=firefox` for
+  Firefox); no CI job runs it yet.
 - `packages/core/src/engine/protocol/` - the engine protocol: the engine
   contract as LSP-style JSON-RPC (`connectEngine` client, `serveEngine`
   server, spawn/socket/loopback transports), so an engine can run in

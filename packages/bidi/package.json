@@ -1,0 +1,79 @@
+{
+  "name": "@e2e-dev/bidi",
+  "version": "0.0.0",
+  "description": "Experimental WebDriver BiDi browser engine for e2e agentic end-to-end testing: Chromium and Firefox, with no automation library",
+  "keywords": [
+    "e2e",
+    "end-to-end",
+    "testing",
+    "ai-testing",
+    "web-testing",
+    "browser-testing",
+    "webdriver-bidi",
+    "chromium",
+    "firefox"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/e2e-inc/e2e.git",
+    "directory": "packages/bidi"
+  },
+  "bugs": {
+    "url": "https://github.com/e2e-inc/e2e/issues"
+  },
+  "homepage": "https://e2e.com/docs/bidi",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public",
+    "tag": "latest"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./engine": {
+      "types": "./dist/engine-entry.d.ts",
+      "default": "./dist/engine-entry.js"
+    }
+  },
+  "files": [
+    "dist",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc --project tsconfig.build.json && node ../../scripts/stamp-dist.ts",
+    "prepublishOnly": "node ../../scripts/check-dist.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:unit": "vitest run tests/unit"
+  },
+  "dependencies": {
+    "chromium-bidi": "159.0.8154-75",
+    "ws": "8.23.1",
+    "webdriver-bidi-protocol": "1.0.2"
+  },
+  "peerDependencies": {
+    "@e2e-dev/core": ">=0.26.1 <1",
+    "e2e": ">=0.26.1 <1"
+  },
+  "peerDependenciesMeta": {
+    "e2e": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@e2e-dev/core": "workspace:*",
+    "@types/node": "26.6.11",
+    "@types/ws": "8.18.2",
+    "e2e": "workspace:*",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": "^22.22.3 || >=24.8.0"
+  }
+}
