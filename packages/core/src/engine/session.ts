@@ -9,7 +9,7 @@
  * `INVALID_ARGUMENT` before any engine sees it, and anything an engine throws
  * that is not an `EngineError` is normalized to
  * a non-retryable `ENGINE_FAILURE`, so a crashed engine is an infrastructure
- * failure everywhere and never a retry-eligible test failure.
+ * failure everywhere and never a test failure.
  */
 
 import {

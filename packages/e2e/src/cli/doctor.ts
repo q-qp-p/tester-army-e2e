@@ -349,7 +349,7 @@ async function modelCheck(
   const unset = [...new Set(roles.flatMap((entry) => unsetGatewayKey(entry.model) ?? []))];
   if (unset.length > 0) {
     return result('warn', {
-      message: `${unset.join('; ')}: agent steps that call the model fail with MODEL_PROVIDER_FAILED, unless the model signs in another way; --check-model calls it`,
+      message: `${unset.join('; ')}: agent steps that call the model fail with MODEL_UNAVAILABLE, unless the model signs in another way; --check-model calls it`,
     });
   }
   return result('unknown', { message: 'the model reads its own credential; --check-model calls it' });

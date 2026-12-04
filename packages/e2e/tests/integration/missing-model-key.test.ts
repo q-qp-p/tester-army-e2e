@@ -1,4 +1,4 @@
-/** A run with no model key fails each step that needs a live model call, naming the unset variable, and goes on: a test with no agent step still passes, and nothing stops the run. */
+/** A run with no model key fails each step that needs a live model call, naming the unset variable, once whatever `retries` says, and goes on: a test with no agent step still passes, and nothing stops the run. */
 
 import { createOpenAI } from '@ai-sdk/openai';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -59,7 +59,7 @@ describe('a run with no model key', () => {
         appUrl: app.url,
         config: { tests: 'tests/**/*.e2e.ts', cache: 'off', retries: 1, agents: { default: { model: keyless } } },
       });
-      expect(outcome.exitCode).toBe(3);
+      expect(outcome.exitCode).toBe(2);
       expect(outcome.report.run.errors).toEqual([]);
       const results = outcome.report.run.results.map((result) => ({
         status: result.status,
@@ -68,8 +68,8 @@ describe('a run with no model key', () => {
         message: result.attempts[0]?.error?.message,
       }));
       expect(results).toEqual([
-        { status: 'failed', attempts: 1, code: 'MODEL_PROVIDER_FAILED', message: expect.stringMatching(NO_KEY) },
-        { status: 'failed', attempts: 1, code: 'MODEL_PROVIDER_FAILED', message: expect.stringMatching(NO_KEY) },
+        { status: 'failed', attempts: 1, code: 'MODEL_UNAVAILABLE', message: expect.stringMatching(NO_KEY) },
+        { status: 'failed', attempts: 1, code: 'MODEL_UNAVAILABLE', message: expect.stringMatching(NO_KEY) },
         { status: 'passed', attempts: 1, code: undefined, message: undefined },
       ]);
       expect(JSON.stringify(outcome.report)).not.toContain('the provider rejected the credential');

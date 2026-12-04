@@ -383,6 +383,7 @@ export class TargetExecutor extends EngineSessions implements SerialHost {
         }
         return attempt;
       },
+      () => this.canRetry,
     );
 
     this.emit(unitResult(pair, finalStatus, attempts, hookFailure));
@@ -446,6 +447,7 @@ export class TargetExecutor extends EngineSessions implements SerialHost {
         }
         return attempt;
       },
+      () => this.canRetry,
     );
 
     this.emit(unitResult(pair, finalStatus, attempts, hookFailure));

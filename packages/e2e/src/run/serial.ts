@@ -59,6 +59,8 @@ export interface SerialHost {
   /** The configured artifact store, so group-owned artifacts (the shared trace) upload like any other. */
   readonly artifactStore: ArtifactStore | undefined;
   readonly interruptSignal: AbortSignal;
+  /** See `EngineSessions.canRetry`. */
+  readonly canRetry: boolean;
   readonly realms: RealmManager;
   launchSession(
     plan: SessionPlan,
@@ -133,6 +135,7 @@ export async function runSerialUnit(
       if (attempt.error?.code === 'HOOK_FAILED') return undefined;
       return attempt;
     },
+    () => host.canRetry,
   );
 
   if (group.attempts.length === 0) {
@@ -344,7 +347,9 @@ export class SerialGroupProgress {
 
 /**
  * Whether the group retries after `record`, its attempt number `attempts`:
- * the retry policy allows it, and a hook failure never retries.
+ * the retry policy allows it, and a hook failure never retries. It cannot see
+ * the worker's `canRetry`: a crash after an attempt that failed engine init
+ * is rebuilt with one failed attempt that never ran.
  */
 function retryFollows(record: SerialAttemptRecord, attempts: number, members: readonly TestTargetPair[]): boolean {
   return attempts < members[0]!.options.retries + 1 && isRetryEligible(record) && record.error?.code !== 'HOOK_FAILED';

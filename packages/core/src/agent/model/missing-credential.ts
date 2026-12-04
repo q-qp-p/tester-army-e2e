@@ -47,15 +47,17 @@ class NoCredentialConfigured extends Error {
 }
 
 /**
- * `MODEL_PROVIDER_FAILED` naming the unset variable, for a call
+ * `MODEL_UNAVAILABLE` naming the unset variable, for a call
  * `withMissingCredentialNamed` found had no credential configured; undefined
- * for any other failure. The step that needed the model fails with it, as
- * with any provider failure. Built where the step catches the failure: the
+ * for any other failure. Only the step that needed the model fails with it,
+ * and as a configuration failure no retry repeats it: the variable is as
+ * unset on the next attempt. Built where the step catches the failure: the
  * stack of one built inside the SDK's call no longer reaches the test's line.
+ * It carries no cause: the provider SDK's error is outside any redaction.
  */
 export function missingCredentialError(failure: unknown): AgentError | undefined {
   if (!(failure instanceof NoCredentialConfigured)) return undefined;
-  return new AgentError('MODEL_PROVIDER_FAILED', failure.message, { cause: failure.cause });
+  return new AgentError('MODEL_UNAVAILABLE', failure.message);
 }
 
 /**

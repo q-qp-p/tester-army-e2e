@@ -1,4 +1,4 @@
-/** A model call with no credential configured fails as MODEL_PROVIDER_FAILED naming the unset variable, with no request sent; a configured credential that failed to load, was malformed, or was refused keeps the provider's own error. */
+/** A model call with no credential configured fails as MODEL_UNAVAILABLE naming the unset variable, with no request sent; a configured credential that failed to load, was malformed, or was refused keeps the provider's own error. */
 
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -120,11 +120,11 @@ describe('withMissingCredentialNamed, on real provider instances', () => {
     const failure = await failureOf(createOpenAI({ fetch: sent.fetch })('gpt-6-luna'), 5);
     const error = missingCredentialError(failure);
     expect(error).toMatchObject({
-      code: 'MODEL_PROVIDER_FAILED',
-      category: 'infrastructure',
+      code: 'MODEL_UNAVAILABLE',
+      category: 'configuration',
       message: 'the model has no credential: OPENAI_API_KEY is not set, so no request was sent. Set OPENAI_API_KEY, or pass the key where the model is constructed',
     });
-    expect(error?.cause).toMatchObject({ name: 'AI_LoadAPIKeyError' });
+    expect(error?.cause).toBeUndefined();
     expect(isUnservedModelError(error)).toBe(false);
     expect(sent.calls()).toBe(0);
   });
@@ -139,7 +139,7 @@ describe('withMissingCredentialNamed, on real provider instances', () => {
       }),
       5,
     );
-    expect(missingCredentialError(failure)?.code).toBe('MODEL_PROVIDER_FAILED');
+    expect(missingCredentialError(failure)?.code).toBe('MODEL_UNAVAILABLE');
     expect(calls).toBe(1);
   });
 
@@ -154,7 +154,7 @@ describe('withMissingCredentialNamed, on real provider instances', () => {
     vi.stubEnv('OPENROUTER_API_KEY', undefined);
     const unset = countingFetch(401);
     expect(missingCredentialError(await failureOf(createOpenRouter({ fetch: unset.fetch })('openai/gpt-6-luna-fast')))).toMatchObject({
-      code: 'MODEL_PROVIDER_FAILED',
+      code: 'MODEL_UNAVAILABLE',
       message: expect.stringMatching(/^the model has no credential: OPENROUTER_API_KEY is not set/),
     });
     expect(unset.calls()).toBe(0);
@@ -177,7 +177,7 @@ describe('withMissingCredentialNamed, on real provider instances', () => {
     const sent = countingFetch(401);
     const failure = await failureOf(createGateway({ fetch: sent.fetch })('openai/gpt-6-luna-fast'));
     expect(missingCredentialError(failure)).toMatchObject({
-      code: 'MODEL_PROVIDER_FAILED',
+      code: 'MODEL_UNAVAILABLE',
       message: 'the model has no credential: AI_GATEWAY_API_KEY is not set, so no request was sent. Set AI_GATEWAY_API_KEY, or pass the key where the model is constructed',
     });
     expect(sent.calls()).toBe(0);

@@ -12,11 +12,15 @@ describe('isRetryEligible', () => {
     expect(isRetryEligible({ status: 'timed-out', error: error('infrastructure') })).toBe(true);
   });
 
-  it('accepts failures only with a test-category error', () => {
+  it('accepts a test failure and an infrastructure failure', () => {
     expect(isRetryEligible({ status: 'failed', error: error('test') })).toBe(true);
-    expect(isRetryEligible({ status: 'failed', error: error('infrastructure') })).toBe(false);
-    expect(isRetryEligible({ status: 'failed', error: error('configuration') })).toBe(false);
+    expect(isRetryEligible({ status: 'failed', error: error('infrastructure') })).toBe(true);
+  });
+
+  it('rejects a configuration failure, an internal failure, an interrupt, and a failure with no error', () => {
     expect(isRetryEligible({ status: 'failed', error: error('internal') })).toBe(false);
+    expect(isRetryEligible({ status: 'failed', error: error('configuration') })).toBe(false);
+    expect(isRetryEligible({ status: 'failed', error: error('interrupted') })).toBe(false);
     expect(isRetryEligible({ status: 'failed' })).toBe(false);
   });
 
@@ -55,12 +59,34 @@ describe('runWithRetries', () => {
     expect(attempts).toEqual([0, 1, 2]);
   });
 
-  it('stops immediately on a non-retryable failure', async () => {
+  it('returns flaky when a retry passes after an infrastructure failure', async () => {
+    const status = await runWithRetries(3, liveSignal(), async (index) =>
+      index === 0 ? { status: 'failed', error: error('infrastructure') } : { status: 'passed' },
+    );
+    expect(status).toBe('flaky');
+  });
+
+  it('stops immediately on a configuration failure', async () => {
     const attempts: number[] = [];
     const status = await runWithRetries(3, liveSignal(), async (index) => {
       attempts.push(index);
-      return { status: 'failed', error: error('infrastructure') };
+      return { status: 'failed', error: error('configuration') };
     });
+    expect(status).toBe('failed');
+    expect(attempts).toEqual([0]);
+  });
+
+  it('stops after a failure once another attempt could not end differently', async () => {
+    const attempts: number[] = [];
+    const status = await runWithRetries(
+      3,
+      liveSignal(),
+      async (index) => {
+        attempts.push(index);
+        return { status: 'failed', error: error('infrastructure') };
+      },
+      () => false,
+    );
     expect(status).toBe('failed');
     expect(attempts).toEqual([0]);
   });

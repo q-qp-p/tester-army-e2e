@@ -93,6 +93,7 @@ export class EngineSessions {
   protected readonly sessionIdentity: SessionIdentity;
   /** Resolves once the engine's init hook completed for this worker. */
   private engineReady: Promise<void> | undefined;
+  private engineInitFailed = false;
 
   constructor(protected readonly options: EngineSessionsOptions) {
     this.target = options.target;
@@ -150,7 +151,19 @@ export class EngineSessions {
           }),
       ),
     );
+    this.engineReady.catch(() => {
+      this.engineInitFailed = true;
+    });
     return this.engineReady;
+  }
+
+  /**
+   * Whether another attempt on this worker can end differently. False once
+   * the engine failed to boot: the failure is memoized, so a retry would only
+   * record it again.
+   */
+  get canRetry(): boolean {
+    return !this.engineInitFailed;
   }
 
   /**

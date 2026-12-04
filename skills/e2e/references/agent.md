@@ -45,8 +45,9 @@ export default {
   adds more. Every prompt carries the test's title path, so name a test for
   what it covers, not for the verdict it expects.
 - No model for the built-in agent is one run-level `MODEL_UNAVAILABLE`
-  (exit 2) when the first test acquires `agent`. Auth failures surface on
-  the first model call as `MODEL_PROVIDER_FAILED`.
+  (exit 2) when the first test acquires `agent`. An unset key variable fails
+  each model call with `MODEL_UNAVAILABLE`, a rejected key with
+  `MODEL_PROVIDER_FAILED`.
 - `executor` replaces the built-in agent: `decisionExecutor()` from
   `@e2e-dev/decision`, or `claudeCode()` / `codex()` from `@e2e-dev/acp`
   for a coding agent the user is signed in to (no provider key).

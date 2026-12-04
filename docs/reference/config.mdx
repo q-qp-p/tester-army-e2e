@@ -243,6 +243,14 @@ retries: 2, // default: 1 in CI, else 0
 ```
 
 - 0 through 10.
+- A failed or timed-out attempt is retried whether the test, the engine, the
+  device, the app, or the model provider failed. A test that then passes is
+  `flaky`.
+- Not retried: a configuration failure (exit code 2), which fails the same
+  way again; an engine that could not start on its worker; a
+  [`HOOK_FAILED`](/reference/test#hooks) suite hook failure; an
+  [expected failure](/reference/test#test-fail); and an attempt whose worker
+  process crashed or hung.
 
 #### `failOnSkippedFailure`
 
@@ -970,7 +978,7 @@ export type RecordingMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry
 | `on-all-retries` | each test that was retried | every attempt after the first |
 
 Under a retry mode, a test with `retries: 0` records nothing, and neither
-does a failure the runner does not retry, such as `LAUNCH_TIMEOUT`. The run
+does a failure the runner does not retry, such as `REPLAY_STALE`. The run
 prints a notice before the tests start when such a test will run.
 
 Four places set a mode, lowest first. Each replaces the one before it, for

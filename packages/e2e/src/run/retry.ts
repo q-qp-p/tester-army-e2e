@@ -18,17 +18,22 @@ export interface RetryAttempt {
   readonly error?: SerializedError | undefined;
 }
 
-/** Only test-category failures and timeouts consume retry budget, an unexpected pass of a `test.fail` test included. */
+/**
+ * A test or infrastructure failure and every timeout consume retry budget, an
+ * unexpected pass of a `test.fail` test included. A configuration failure
+ * fails the same way on every attempt, and an internal one is a runner bug a
+ * later pass must not hide.
+ */
 export function isRetryEligible(attempt: RetryAttempt): boolean {
-  return (
-    attempt.status === 'timed-out' ||
-    (attempt.error !== undefined && attempt.error.category === 'test')
-  );
+  if (attempt.status === 'timed-out') return true;
+  const category = attempt.error?.category;
+  return category === 'test' || category === 'infrastructure';
 }
 
 /**
- * Runs up to `maxAttempts` attempts, stopping on pass, interrupt, or a
- * failure that does not consume retry budget. `runOnce` returns the
+ * Runs up to `maxAttempts` attempts, stopping on pass, interrupt, a failure
+ * that does not consume retry budget, or once `canRetry` says another attempt
+ * could not end differently. `runOnce` returns the
  * finished attempt, or undefined when the attempt could not start (the
  * loop stops and the last observed status stands). An interrupt during a
  * retry keeps the verdict the failed attempt before it reached: the test
@@ -38,6 +43,7 @@ export async function runWithRetries(
   maxAttempts: number,
   interruptSignal: AbortSignal,
   runOnce: (attemptIndex: number) => Promise<RetryAttempt | undefined>,
+  canRetry: () => boolean = () => true,
 ): Promise<ResultStatus> {
   const attempts: RetryAttempt[] = [];
   for (let attemptIndex = 0; attemptIndex < maxAttempts; attemptIndex += 1) {
@@ -47,7 +53,7 @@ export async function runWithRetries(
     attempts.push(attempt);
     // A body that skipped itself has decided; a retry would only ask again.
     if (attempt.status === 'passed' || attempt.status === 'interrupted' || attempt.status === 'skipped') break;
-    if (!isRetryEligible(attempt)) break;
+    if (!isRetryEligible(attempt) || !canRetry()) break;
   }
   return retryVerdict(attempts);
 }

@@ -131,13 +131,15 @@ test('third test', async ({ app }) => {
           throw new Error('no device for you');
         },
       });
+      // The boot failure is memoized for the worker, so a retry could only record it again.
       const { outcome, project } = await runProject(
         { 'tests/init-fails.e2e.ts': PASSING_TEST },
-        { appUrl: APP_URL, config: engineConfig(fake.engine) },
+        { appUrl: APP_URL, config: engineConfig(fake.engine, { retries: 2 }) },
       );
       expect(outcome.exitCode).toBe(3);
       expect(fake.stats().attemptsStarted).toBe(0);
       const result = resultByTitle(outcome, 'taps a node');
+      expect(result.attempts).toHaveLength(1);
       expect(result.attempts[0]!.error?.category).toBe('infrastructure');
       expect(result.attempts[0]!.error?.message).toContain('no device for you');
       assertValidReport(outcome.report);
@@ -209,7 +211,7 @@ test('flaky against engine', { retries: 1 }, async ({ app }) => {
   );
 
   it(
-    'classifies a startAttempt EngineError as infrastructure, never consuming retry budget',
+    'classifies a startAttempt EngineError as infrastructure and retries it',
     async () => {
       const fake = createFakeEngine({
         onStartAttempt() {
@@ -231,12 +233,79 @@ test('flaky against engine', { retries: 1 }, async ({ app }) => {
       expect(error?.category).toBe('infrastructure');
       expect(error?.code).toBe('ENGINE_FAILURE');
       expect(error?.message).toContain('engine exploded');
-      // Infrastructure failures are not retry-eligible: one attempt despite retries: 2.
-      expect(result.attempts).toHaveLength(1);
+      expect(result.attempts).toHaveLength(3);
       expect(outcome.exitCode).toBe(3);
       // A failed launch still ends the attempt it may have half-opened.
-      expect(fake.stats().attemptsEnded).toBe(1);
+      expect(fake.stats().attemptsEnded).toBe(3);
       expect(fake.stats().disposes).toBe(1);
+      project.cleanup();
+    },
+    60_000,
+  );
+
+  it(
+    'reports a test flaky when it passes after an infrastructure failure',
+    async () => {
+      const fake = createFakeEngine({
+        onNavigate(_url, attemptIndex) {
+          if (attemptIndex === 0) throw engineFailure('ENGINE_FAILURE', 'daemon request timed out');
+        },
+      });
+      const { outcome, project } = await runProject(
+        { 'tests/infra-flaky.e2e.ts': PASSING_TEST },
+        { appUrl: APP_URL, config: engineConfig(fake.engine, { retries: 1 }) },
+      );
+      const result = resultByTitle(outcome, 'taps a node');
+      expect(result.status).toBe('flaky');
+      expect(result.attempts.map((attempt) => [attempt.status, attempt.error?.category])).toEqual([
+        ['failed', 'infrastructure'],
+        ['passed', undefined],
+      ]);
+      expect(outcome.exitCode).toBe(0);
+      assertValidReport(outcome.report);
+      project.cleanup();
+    },
+    60_000,
+  );
+
+  it(
+    'runs a serial group and a setup test once when init fails, whatever their retries',
+    async () => {
+      const fake = createFakeEngine({
+        state: true,
+        onInit: () => {
+          throw new Error('no device for you');
+        },
+      });
+      const { outcome, project } = await runProject(
+        {
+          'tests/auth.setup.e2e.ts': `import { test } from 'e2e';
+
+test.setup('capture session', { sessions: ['acct'] }, async ({ app, session }) => {
+  await app.open('/');
+  await session.save('acct');
+});
+`,
+          'tests/uses-session.e2e.ts': `import { test } from 'e2e';
+
+test('consumes session', { session: 'acct' }, async () => {});
+`,
+          'tests/serial-init-fails.e2e.ts': `import { test } from 'e2e';
+
+test.describe('wizard', { serial: true }, () => {
+  test('step 1', async () => {});
+  test('step 2', async () => {});
+});
+`,
+        },
+        { appUrl: APP_URL, config: engineConfig(fake.engine, { retries: 2 }) },
+      );
+      expect(outcome.exitCode).toBe(3);
+      expect(fake.stats().attemptsStarted).toBe(0);
+      const setup = resultByTitle(outcome, 'capture session');
+      expect(setup.attempts.map((attempt) => attempt.error?.category)).toEqual(['infrastructure']);
+      const group = outcome.report.run.serialGroups[0]!;
+      expect(group.attempts.map((attempt) => attempt.error?.category)).toEqual(['infrastructure']);
       project.cleanup();
     },
     60_000,
@@ -266,8 +335,7 @@ test.describe('wizard', { serial: true, retries: 2 }, () => {
       expect(resultByTitle(outcome, 'step 2').skip?.cause).toBe('serial-predecessor-failed');
       const group = outcome.report.run.serialGroups[0]!;
       expect(group.status).toBe('failed');
-      // Infrastructure failures are not retry-eligible: one attempt despite retries: 2.
-      expect(group.attempts).toHaveLength(1);
+      expect(group.attempts).toHaveLength(3);
       const attempt = group.attempts[0]!;
       expect(attempt.error?.phase).toBe('launch');
       expect(attempt.error?.category).toBe('infrastructure');
