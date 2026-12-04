@@ -47,6 +47,7 @@ import {
 import { performAtPoint, performOnNode, pressKey, scrollTabTo, swipeTab, typeText, type ActionContext } from './actions.ts';
 import { Budget, answerWithin, withBudget } from './budget.ts';
 import { screenshotFile, screenshotName, withPixels } from './capture.ts';
+import { sameSiteOf } from './cookies.ts';
 import { DialogRouter, type DialogHandler } from './dialogs.ts';
 import type { LocalValue } from './evaluation.ts';
 import { closedTab, invalidState, notActionable, stale } from './errors.ts';
@@ -903,7 +904,7 @@ export class BidiSurface {
         path: cookie.path,
         httpOnly: cookie.httpOnly,
         secure: cookie.secure,
-        sameSite: cookie.sameSite === 'strict' ? 'Strict' : cookie.sameSite === 'lax' ? 'Lax' : 'None',
+        ...sameSiteOf(cookie.sameSite, this.options.browser),
         ...(cookie.expiry === undefined ? {} : { expires: cookie.expiry }),
       }));
     });

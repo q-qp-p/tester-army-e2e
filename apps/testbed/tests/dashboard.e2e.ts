@@ -18,6 +18,18 @@ test.describe('dashboard', { tags: ['auth'] }, () => {
     );
   });
 
+  test('cookies read from the browser can be set again', { session: 'admin' }, async ({ app, screen, browser }) => {
+    await app.open('/dashboard');
+    const cookies = await browser.cookies();
+    expect(cookies.map((cookie) => cookie.name)).toContain('session');
+
+    await browser.clearCookies();
+    await browser.setCookies(cookies);
+
+    await browser.reload();
+    await expect(screen.getByRole('status', 'Greeting')).toHaveText('Welcome back, admin!');
+  });
+
   test('signing out invalidates the session', { session: 'admin' }, async ({ app, screen, browser }) => {
     await app.open('/dashboard');
     await screen.getByRole('link', 'Sign out').tap();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cookieMatchesUrl, resolveCookieUrls } from '../../src/cookies.ts';
+import { cookieMatchesUrl, resolveCookieUrls, sameSiteOf } from '../../src/cookies.ts';
 
 const resolveUrl = (url: string): string => new URL(url, 'http://localhost:3000/').href;
 
@@ -23,5 +23,22 @@ describe('cookieMatchesUrl', () => {
     expect(cookieMatchesUrl(secure('127.0.0.1'), 'http://127.0.0.1:3000/')).toBe(true);
     expect(cookieMatchesUrl(secure('example.com'), 'http://example.com/')).toBe(false);
     expect(cookieMatchesUrl(secure('example.com'), 'https://example.com/')).toBe(true);
+  });
+});
+
+describe('sameSiteOf', () => {
+  it('names what the cookie set', () => {
+    expect(sameSiteOf('strict', 'firefox')).toEqual({ sameSite: 'Strict' });
+    expect(sameSiteOf('lax', 'firefox')).toEqual({ sameSite: 'Lax' });
+    expect(sameSiteOf('none', 'chromium')).toEqual({ sameSite: 'None' });
+  });
+
+  it('reads a cookie set with no SameSite as Lax on Chromium, which treats it so', () => {
+    expect(sameSiteOf('default', 'chromium')).toEqual({ sameSite: 'Lax' });
+  });
+
+  it('leaves SameSite out on Firefox, which would refuse None on a cookie that is not secure', () => {
+    expect(sameSiteOf('default', 'firefox')).toEqual({});
+    expect(sameSiteOf(undefined, 'firefox')).toEqual({});
   });
 });

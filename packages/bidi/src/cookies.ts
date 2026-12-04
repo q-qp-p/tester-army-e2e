@@ -8,6 +8,7 @@
 import { domainToUnicode } from 'node:url';
 import { ConfigurationError, rejectUnknownKeys, TestError } from '@e2e-dev/core/engine';
 import type { Cookie } from './fixtures.ts';
+import type { BrowserName } from './install/index.ts';
 
 const COOKIE_KEYS = ['name', 'value', 'url', 'domain', 'path', 'expires', 'httpOnly', 'secure', 'sameSite'] as const;
 const SAME_SITE = ['Strict', 'Lax', 'None'] as const;
@@ -134,4 +135,18 @@ export function cookieMatchesUrl(cookie: { readonly domain: string; readonly pat
   const prefix = cookie.path === '' ? '/' : cookie.path;
   if (path !== prefix && !(path.startsWith(prefix) && (prefix.endsWith('/') || path[prefix.length] === '/'))) return false;
   return !cookie.secure || target.protocol === 'https:' || host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
+
+/**
+ * A stored cookie's SameSite as the fixture names it. The protocol answers
+ * `default` for a cookie set with no SameSite: Chromium treats one as `Lax`,
+ * which the web engine reports too; Firefox, on the engine's profile, applies
+ * none, and refuses `None` on a cookie that is not secure, so the field is
+ * left out and the cookie can be set again as it was read.
+ */
+export function sameSiteOf(sameSite: string | undefined, browser: BrowserName): { sameSite?: 'Strict' | 'Lax' | 'None' } {
+  if (sameSite === 'strict') return { sameSite: 'Strict' };
+  if (sameSite === 'lax') return { sameSite: 'Lax' };
+  if (sameSite === 'none') return { sameSite: 'None' };
+  return browser === 'chromium' ? { sameSite: 'Lax' } : {};
 }
