@@ -143,6 +143,23 @@ describe('the steps on a trace page', () => {
     expect(stepLines(page!.text, 2)).toEqual(['expect gave up after 50 reads in 5.0s: text "$10" (1 match) x50']);
   });
 
+  it('say a replay that cache.strict stopped partway got no hand-off to the agent', async () => {
+    const step = reportStep({
+      index: 0,
+      kind: 'agent',
+      api: 'agent.act',
+      label: 'add the coupon',
+      status: 'failed',
+      cache: { mode: 'missed', reason: 'target-not-found', replayedActions: 1, totalActions: 2, entry: ENTRY },
+      error: reportError({ code: 'REPLAY_STALE', message: 'the replay stopped' }),
+      events: [],
+    });
+    const [page] = await pagesOf(reportResult({ id: 'cccccccc3strict000', status: 'failed', attempts: [reportAttempt({ status: 'failed', steps: [step] })] }));
+    expect(stepLines(page!.text, 1)[0]).toBe(
+      `cache: replayed 1 of 2 recorded actions, then stopped with no hand-off to the agent: a recorded target is not on the screen (\`.e2e/cache/${ENTRY}.json\`)`,
+    );
+  });
+
   it('leave out a poll that passed on its first read, and name a failed action with its code', async () => {
     const step = reportStep({
       index: 0,

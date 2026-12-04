@@ -251,9 +251,14 @@ takes over from the current screen when the app no longer matches.
   `debugging`, "Rerunning a test while you fix it"). Use `--no-cache` to
   rule out a stale replay (topic `debugging`, "Tools") and for one live run
   once the test passes.
-- With committed recordings, `--strict-cache` in CI fails a recording that
-  no longer replays with `REPLAY_STALE`; re-record with a `read-write` run
-  without the flag and with `cache.strict` off, then commit.
+- With committed recordings, `--strict-cache` in CI means `agent.act` never
+  calls a model: a recording that no longer replays fails with
+  `REPLAY_STALE`, a step with none (or with a `gap` or `truncated` one) with
+  `REPLAY_MISSING`. Record with a `read-write` run without the flag and with
+  `cache.strict` off, then commit; a step with a `gap` or `truncated`
+  recording has to be rewritten instead. `--strict-cache` with `--no-cache`
+  is `INVALID_CONFIG`. Judgments (`assert`, `waitFor`, `extract`) still call
+  their model.
 
 Full reference: docs/cache.mdx.
 

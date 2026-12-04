@@ -67,13 +67,15 @@ export interface AgentCacheContext {
   /** Whether this attempt may replay; writes are governed by `mode` alone. */
   readonly replayEligible: boolean;
   /**
-   * A recording that no longer replays fails its step (`REPLAY_STALE`)
-   * instead of handing it to the executor, with `advice` on how to re-record
-   * it: the knobs to turn off and where the entry lives. `recordings`, set
-   * when the store can be listed, finds the recording of a step whose key
-   * changed under it, which is stale too rather than missing.
+   * A step the cache does not replay whole fails instead of reaching the
+   * executor: `REPLAY_STALE` with `advice` on how to re-record a recording
+   * that no longer replays, `REPLAY_MISSING` with `recordAdvice` on how to
+   * record a step that has none. Both name the knobs to turn off and where
+   * the entry lives. `recordings`, set when the store can be listed, finds
+   * the recording of a step whose key changed under it, which is stale
+   * rather than missing.
    */
-  readonly strict: false | { readonly advice: string; readonly recordings?: StoredRecordings };
+  readonly strict: false | { readonly advice: string; readonly recordAdvice: string; readonly recordings?: StoredRecordings };
   /**
    * Claims one step's key. Not a pure derivation: each claim advances
    * the per-attempt occurrence index for its agent and signature, which is
@@ -291,7 +293,8 @@ export function createAgentCacheContext(options: {
       options.cache.strict === false
         ? false
         : {
-            advice: staleAdvice(options.cache, options.cache.strict, options.projectRoot),
+            advice: recordingAdvice(options.cache, options.cache.strict, options.projectRoot, 'stale'),
+            recordAdvice: recordingAdvice(options.cache, options.cache.strict, options.projectRoot, 'missing'),
             ...(options.recordings === undefined ? {} : { recordings: options.recordings }),
           },
     claimKey: (kind, instruction, params, agent) => {
@@ -324,19 +327,19 @@ export function createAgentCacheContext(options: {
 }
 
 /**
- * How to re-record a recording `cache.strict` failed on: a read-write run
- * with every knob that turned strict on turned off, and where the new entry
- * lands, as the project names it.
+ * How to record the step `cache.strict` failed on, whose recording went
+ * `stale` or is `missing`: a read-write run with every knob that turned
+ * strict on turned off, and where the entry lands, as the project names it.
  */
-function staleAdvice(cache: ResolvedCacheConfig, source: CacheStrictSource, projectRoot: string): string {
+function recordingAdvice(cache: ResolvedCacheConfig, source: CacheStrictSource, projectRoot: string, recording: 'stale' | 'missing'): string {
   const off = [
     ...(source.flag ? ['without --strict-cache'] : []),
     ...(source.config ? ['with cache.strict set to false'] : []),
   ].join(' and ');
-  const run = `re-record it with a read-write run ${off}`;
+  const run = `${recording === 'stale' ? 're-record' : 'record'} it with a read-write run ${off}`;
   if (cache.store !== undefined) return `${run}; the run writes the new entry to the configured cache.store`;
   const where = displayPath(projectRoot, cache.dir);
   return insideProjectRoot(projectRoot, cache.dir)
-    ? `${run} and commit the changed entry under ${where}`
+    ? `${run} and commit the ${recording === 'stale' ? 'changed' : 'new'} entry under ${where}`
     : `${run}; the run writes the new entry under ${where}`;
 }

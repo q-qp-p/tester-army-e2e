@@ -149,13 +149,24 @@ jobs:
       - name: Build
         run: pnpm run build
       - name: Run test:agent
+        id: strict
         env:
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
           # The reporter posts the comment with the job's token.
           GITHUB_TOKEN: ${{ inputs.agent-device-version == '' && github.token || '' }}
-        # --strict-cache: a committed recording that no longer replays fails
-        # the job instead of spending model calls on every run.
-        run: pnpm --filter @e2e-dev/web-benchmark run test:agent --strict-cache
+        # --strict-cache: an agent.act replays its committed recording or
+        # fails the job, and never calls the model. The tests tagged `live`
+        # cannot replay whole, so the next step runs them with it.
+        run: pnpm --filter @e2e-dev/web-benchmark run test:agent --strict-cache --exclude-tag live
+      # Also after a red strict pass, so one run shows both; not when the job never got that far.
+      - name: Run the live tests
+        if: ${{ !cancelled() && (steps.strict.outcome == 'success' || steps.strict.outcome == 'failure') }}
+        working-directory: apps/web-benchmark
+        env:
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+          GITHUB_TOKEN: ${{ inputs.agent-device-version == '' && github.token || '' }}
+          E2E_WEB_BENCHMARK_COMMENT: web agent live
+        run: node node_modules/e2e/dist/cli/bin.js run --config e2e.agent.config.ts --tag live --output .e2e/live
       - name: Upload report
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -165,6 +176,8 @@ jobs:
           path: |
             apps/web-benchmark/.e2e/report.json
             apps/web-benchmark/.e2e/results
+            apps/web-benchmark/.e2e/live/report.json
+            apps/web-benchmark/.e2e/live/results
           if-no-files-found: warn
           retention-days: 7
 

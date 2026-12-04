@@ -99,9 +99,9 @@ export interface ResolvedCacheConfig {
   /** Absolute file store directory. */
   readonly dir: string;
   /**
-   * A recording that no longer replays fails its step with `REPLAY_STALE`
-   * instead of handing off: false, or which knobs turned that on, since a
-   * re-recording has to turn each of them off.
+   * An `act` step the cache does not replay whole fails (`REPLAY_STALE`,
+   * `REPLAY_MISSING`) instead of handing off: false, or which knobs turned
+   * that on, since a re-recording has to turn each of them off.
    */
   readonly strict: false | CacheStrictSource;
 }
@@ -438,6 +438,15 @@ function resolveCacheConfig(
   if (cli.cache !== undefined) mode = cli.cache;
   if (ci && mode === 'read-write' && !explicit && store === undefined) mode = 'read-only';
   const cliStrict = cli.cacheStrict === true;
+  // Strict promises a run that spends nothing on `act`, which a run with no
+  // cache cannot keep. `--no-cache` over a config's `strict` is the one-run
+  // override it always was.
+  if (mode === 'off' && (cliStrict || (strict && cli.cache === undefined))) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      `${cliStrict ? '--strict-cache' : 'cache.strict'} replays recordings, so it needs the replay cache: ${cli.cache === 'off' ? 'drop --no-cache' : "cache mode is 'off'"}`,
+    );
+  }
   const cacheDir = resolveCacheDir(projectRoot, dir, store, cli.cacheDir, env);
   return {
     cache: { mode, store, dir: cacheDir.dir, strict: strict || cliStrict ? { config: strict, flag: cliStrict } : false },

@@ -606,7 +606,8 @@ export interface StepExecutor {
    * default) follows the configured cache mode; `off` never replays a cached
    * trace for the executor's steps and records none, so every step reaches
    * `runStep` — for a brain whose own history or memory is the source of
-   * truth, or one that must see every step run.
+   * truth, or one that must see every step run. Under `cache.strict` its
+   * `act` steps fail with `REPLAY_MISSING` instead: strict runs no step live.
    */
   readonly cache?: 'inherit' | 'off';
   /**

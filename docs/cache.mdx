@@ -193,7 +193,7 @@ Each `act` step includes cache details in the
 | --- | --- | --- |
 | `replayed` | `self-finalized` | Replayed completely with no model call. |
 | `handed off` | `agent-concluded` | Started replaying, then handed off to the agent. |
-| `missed` | `missed` | Ran live from the start. |
+| `missed` | `missed` | Ran live from the start, or failed under [`--strict-cache`](#fail-on-a-stale-recording). |
 
 When a step misses or hands off, the trace shows the reason and which action
 stopped. A `truncated` recording never replays, so the default reporter
@@ -318,10 +318,11 @@ or an `e2e` upgrade changes the cache key format.
 
 ## Fail on a stale recording
 
-By default, if a committed recording stops matching the app, the live agent
-takes over and CI pays for model calls on every run until someone updates
-the cache. Pass `--strict-cache` (or set `cache: { strict: true }`) to fail
-immediately instead of calling a model:
+By default, if a committed recording stops matching the app, or a step has
+no recording, the live agent takes over and CI pays for model calls on every
+run until someone updates the cache. Pass `--strict-cache` (or set
+`cache: { strict: true }`) and `agent.act` never calls a model. It replays
+the recording or fails:
 
 <CodeGroup>
 ```bash npm
@@ -337,22 +338,32 @@ CI=1 bunx e2e run --strict-cache
 ```
 </CodeGroup>
 
-Strict mode fails any recording whose UI or cache key changed with
-`REPLAY_STALE` (exit 2, no retry), and never writes or deletes cache files.
-Alternate-key detection only applies to the built-in file store (not a
-custom `cache.store`), and steps that were never recorded yet, hit a store
-read failure, or have a `gap` or `truncated` recording still run live.
+| The step's recording | Result |
+| --- | --- |
+| Replays whole | Passes, no model call. |
+| Stopped matching the app, or its cache key changed | Fails with `REPLAY_STALE`. |
+| Doesn't exist, or the store can't be read | Fails with `REPLAY_MISSING`. |
+| Has a `gap` or is `truncated` ([Limits and gaps](#limits-and-gaps)) | Fails with `REPLAY_MISSING`. |
 
-A step recorded by an earlier release also runs live, with the reason
-`no-entry`, when the path to one of its `unique()` values contains `|` or
-`}}`, or ends in `}`: strict mode can't tell that its cache key changed.
-Refresh it with the steps below.
+Both failures exit 2 without a retry, and strict mode never writes or
+deletes cache files. Only the built-in file store can tell a changed cache
+key apart: with a custom `cache.store`, that step fails as missing. `--strict-cache` with the cache off is a config error.
 
-To refresh a stale recording:
+To record a missing step or refresh a stale one:
 
 1. Run the test locally in `read-write` mode without `--strict-cache` (turn
    `cache.strict` off if your config sets it).
-2. Commit the updated cache file.
+2. Commit the new or updated cache file.
+
+A step with a `gap` or `truncated` recording can't run under strict mode
+however often you record it. Pass the value it types through `params`, split
+it into smaller goals, or drive that part with `screen` calls.
+
+<Note>
+`agent.assert`, `agent.waitFor`, and `agent.extract` are never recorded, so
+they call their model under strict mode too. A run that uses only
+`agent.act` and `expect` needs no model key in CI.
+</Note>
 
 ## Inspect the cache
 

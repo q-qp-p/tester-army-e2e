@@ -7,7 +7,10 @@ import base from './e2e.config.ts';
  * Agentic suite against the same app and account as the deterministic one.
  * It gates every PR from this repository's branches alongside that suite
  * (`benchmark.yml`), replaying the recordings committed under `.e2e/cache/`
- * and calling the model for a step with none. To re-record by hand:
+ * under `--strict-cache`, so an `agent.act` there never calls the model. The
+ * tests tagged `live` (`tests-agent/recordings.ts`) cannot replay whole and
+ * run in a second pass with the model, which names its comment through
+ * `E2E_WEB_BENCHMARK_COMMENT`. To re-record by hand:
  *
  *   AI_GATEWAY_API_KEY=... pnpm --filter @e2e-dev/web-benchmark test:agent
  *
@@ -22,7 +25,7 @@ export default {
   // budget is too tight for a loaded provider. Latency is not a scenario defect.
   timeout: 300_000,
   actionTimeout: 90_000,
-  reporters: ['list', github({ key: 'web agent' })],
+  reporters: ['list', github({ key: process.env.E2E_WEB_BENCHMARK_COMMENT ?? 'web agent' })],
   agents: {
     default: {
       model: gateway(process.env.E2E_MODEL ?? 'openai/gpt-6-luna-fast'),

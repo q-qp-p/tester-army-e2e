@@ -208,7 +208,7 @@ export interface RunOptions {
    * project root, over `E2E_CACHE_DIR` and the config's `cache.dir`.
    */
   cacheDir?: string | undefined;
-  /** Turns `cache.strict` on (`--strict-cache`): a recording that no longer replays fails its step. */
+  /** Turns `cache.strict` on (`--strict-cache`): an `agent.act` replays its recording or fails, and never calls a model. */
   strictCache?: boolean | undefined;
   /** Rewrites the stored screenshots `toHaveScreenshot` finds different (`--update-snapshots`). */
   updateSnapshots?: boolean | undefined;

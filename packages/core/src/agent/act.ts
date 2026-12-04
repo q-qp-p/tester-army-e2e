@@ -515,6 +515,13 @@ class ActDispatch {
   private async dispatchStep(): Promise<StepVerdict> {
     const replayed = await this.stepCache?.begin();
     if (replayed !== undefined) return replayed;
+    // Reached under `cache.strict` only by a step with no cache session: the session fails every step it does not finish.
+    if (this.spec.kind === 'act' && this.runtime.cache !== undefined && this.runtime.cache.strict !== false) {
+      throw new AgentError(
+        'REPLAY_MISSING',
+        `executor "${this.agent.executor.name}" declares cache: 'off', so this step has no recording, and cache.strict hands no step to the agent; run this executor without cache.strict, or use one that records`,
+      );
+    }
     return this.agent.executor.runStep(this.context());
   }
 

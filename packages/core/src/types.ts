@@ -331,6 +331,7 @@ export type AgentErrorCode =
   | 'ASSERTION_FAILED'
   | 'ASSERTION_INCONCLUSIVE'
   | 'REPLAY_STALE'
+  | 'REPLAY_MISSING'
   | 'CANCELLED';
 
 export interface Agent {
@@ -1892,13 +1893,15 @@ export interface CacheConfig {
   /** File store directory, resolved against the project root. `--cache-dir` and `E2E_CACHE_DIR` replace it. */
   dir?: string;
   /**
-   * Fails a step whose recording exists but no longer replays (a control
-   * not found or ambiguous, a rejected action, an end state that did not
-   * come back, the app on another screen, an unreadable entry) with
-   * `REPLAY_STALE`, instead of handing it to the agent. A step with no
-   * recording and a value read off the screen still run live. Retries
+   * `agent.act` replays or fails, and never calls a model. A recording
+   * that no longer replays (a control not found or ambiguous, a rejected
+   * action, an end state that did not come back, the app on another
+   * screen, an unreadable entry) fails with `REPLAY_STALE`. A step the
+   * cache does not cover (never recorded, a `gap` or `truncated`
+   * recording, an unreadable store) fails with `REPLAY_MISSING`. Retries
    * replay too, and the run never writes or deletes an entry, whatever
-   * the mode. `--strict-cache` sets it for one run. Default `false`.
+   * the mode. `agent.assert`, `waitFor`, and `extract` still call their
+   * model. `--strict-cache` sets it for one run. Default `false`.
    */
   strict?: boolean;
 }

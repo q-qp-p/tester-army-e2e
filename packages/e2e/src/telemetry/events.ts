@@ -289,9 +289,10 @@ function modelCallsByApi(steps: readonly ReportStep[]): Record<string, number> {
 /**
  * How much of a test the replay cache carried, across its attempts.
  * `code-only` ran no agent step; `replayed` replayed every agent step from
- * the cache, so no executor ran; `assisted` ran the executor but the cache
- * carried at least part of a step; `live` ran every agent step on the
- * executor. Whether the executor called a model is `model_calls`' business.
+ * the cache, so no executor ran; `assisted` means the cache carried at least
+ * part of a step and not all of every step; `live` means it carried none.
+ * The steps it did not carry ran on the executor, or under `cache.strict`
+ * failed without one. Whether the executor called a model is `model_calls`' business.
  */
 type TestCacheTier = 'code-only' | 'replayed' | 'assisted' | 'live';
 

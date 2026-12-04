@@ -624,14 +624,38 @@ describe('trace cache: --strict-cache never writes the cache', () => {
     }
   }, 180_000);
 
-  it('runs a never-recorded step live without recording it', async () => {
+  it('fails a never-recorded step with REPLAY_MISSING on every attempt, without running or recording it', async () => {
     const project = createProject({ 'tests/act.e2e.ts': SUITE });
     try {
       const strict: ExecutorRecord = { calls: 0, prefixes: [] };
       const outcome = await runExisting(project, options(strict, true));
-      expect(outcome.exitCode).toBe(0);
-      expect(strict.calls).toBe(1);
+      expect(outcome.exitCode).toBe(2);
+      expect(strict.calls).toBe(0);
+      const { attempts } = resultByTitle(outcome, 'cached step increments twice');
+      // A configuration failure: no retry can record what is missing.
+      expect(attempts).toHaveLength(1);
+      const step = attempts[0]!.steps.find((s) => s.api === 'agent.act')!;
+      expect(step.error?.code).toBe('REPLAY_MISSING');
+      expect(step.error?.message).toContain('this step has no recording, and cache.strict hands no step to the agent; record it with a read-write run without --strict-cache and commit the new entry under .e2e/cache');
+      expect(step.cache).toMatchObject({ mode: 'missed', reason: 'no-entry', replayedActions: 0 });
       expect(existsSync(cacheDir(project))).toBe(false);
+    } finally {
+      project.cleanup();
+    }
+  }, 180_000);
+
+  it('fails the step of an executor that declares cache off, without running it', async () => {
+    const project = createProject({ 'tests/act.e2e.ts': SUITE });
+    try {
+      const record: ExecutorRecord = { calls: 0, prefixes: [] };
+      const base = options(record, true);
+      const uncached = { ...base, config: { ...base.config, agents: { default: { executor: { ...twoTapExecutor(record), cache: 'off' as const } } } } };
+      const outcome = await runExisting(project, uncached);
+      expect(outcome.exitCode).toBe(2);
+      expect(record.calls).toBe(0);
+      const step = resultByTitle(outcome, 'cached step increments twice').attempts[0]!.steps.find((s) => s.api === 'agent.act')!;
+      expect(step.error?.code).toBe('REPLAY_MISSING');
+      expect(step.error?.message).toContain(`executor "two-tap-executor" declares cache: 'off'`);
     } finally {
       project.cleanup();
     }

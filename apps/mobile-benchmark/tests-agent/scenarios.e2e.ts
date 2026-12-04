@@ -32,6 +32,13 @@ interface Scenario {
   /** A step budget above the default, for a flow that legitimately needs more actions. */
   readonly maxSteps?: number;
   /**
+   * The act cannot replay whole: it types a value it reads off the screen
+   * or swipes with the device tool, and both record as a gap.
+   * `--strict-cache` fails such a step, so the test carries the `live` tag
+   * and CI runs it with the model in a pass of its own.
+   */
+  readonly live?: true;
+  /**
    * The screen's tree is merged or hidden on purpose, so the success message
    * never enters it: the goal tells the model the screen lists nothing and
    * success is judged from a screenshot.
@@ -203,6 +210,7 @@ const SCENARIOS: readonly Scenario[] = [
     goal: 'complete the flow the screen describes until it says Access granted',
     success: 'Access granted',
     pixels: true,
+    live: true,
   },
   {
     name: 'Vision Only',
@@ -217,6 +225,7 @@ const SCENARIOS: readonly Scenario[] = [
     name: 'Gestures',
     goal: 'long-press the first target, swipe the card left, then double-tap the last target',
     success: 'All gestures completed',
+    live: true,
   },
   // "Scroll up" names the grammar verb the recording replays; a free-form
   // swipe from the device tool pack is a gap in the trace, and the model
@@ -225,6 +234,7 @@ const SCENARIOS: readonly Scenario[] = [
     name: 'Async States',
     goal: 'wait for the screen to load, scroll up on the reward area to refresh it, then claim the reward',
     success: 'Reward claimed',
+    live: true,
   },
   {
     name: 'Debounced Search',
@@ -260,6 +270,7 @@ const SCENARIOS: readonly Scenario[] = [
     goal: 'log in with the email and password the screen shows as a hint',
     success: 'Logged in successfully',
     pixels: true,
+    live: true,
   },
   {
     name: 'Sticky Chrome Target',
@@ -270,6 +281,7 @@ const SCENARIOS: readonly Scenario[] = [
     name: 'WebView Accessibility',
     goal: 'read the coupon code inside the web view, enter it in the web form, accept the terms, and apply it',
     success: 'Coupon applied',
+    live: true,
   },
   {
     name: 'Permission Prompt',
@@ -373,7 +385,7 @@ for (const scenario of SCENARIOS) {
   test(
     `act completes ${scenario.name}`,
     {
-      tags: [scenario.name],
+      tags: [scenario.name, ...(scenario.live === true ? ['live'] : [])],
       ...(scenario.gap === undefined ? {} : { skip: scenario.gap }),
       ...(scenario.platforms === undefined ? {} : { platforms: scenario.platforms }),
     },

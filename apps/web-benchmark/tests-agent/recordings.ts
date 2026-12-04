@@ -11,3 +11,12 @@
  */
 export const UNRECORDED =
   'not run with a model yet: remove this skip, pass it in a keyed test:agent run, and commit the recordings of its act steps, if it has any';
+
+/**
+ * The tag of a test whose `agent.act` cannot replay whole: it types a value
+ * it read off the page, which records as a gap, or the check after it fails
+ * on purpose, so nothing confirms a recording. `--strict-cache` fails such a
+ * step, so CI runs the suite twice: strict without this tag, then these
+ * tests alone with the model.
+ */
+export const LIVE = 'live';

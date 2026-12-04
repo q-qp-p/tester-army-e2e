@@ -19,9 +19,10 @@ name: mobile
 # recordings committed under .e2e/cache and calls the model for a step with
 # none, so on a pull request it runs for this repository's branches only,
 # and not for Dependabot's, whose runs get no secrets either. Android runs
-# it with `--strict-cache`, the way benchmark.yml runs the web one: a
-# committed recording that no longer replays fails the job as REPLAY_STALE
-# instead of spending model calls on every run. iOS replays leniently until
+# it with `--strict-cache`, the way benchmark.yml runs the web one: an
+# agent.act replays its committed recording or fails the job, and never
+# calls the model. The scenarios tagged `live` cannot replay whole, so a
+# second pass runs them with the model. iOS replays leniently until
 # the three scenarios the README names replay on a simulator.
 # The merge queue runs with this repository's secrets, so it runs the agentic
 # suite for every pull request. Both platforms' entries are recorded on a Mac
@@ -245,6 +246,7 @@ jobs:
           path: &report-paths |
             apps/mobile-benchmark/.e2e/report.json
             apps/mobile-benchmark/.e2e/agent/report.json
+            apps/mobile-benchmark/.e2e/agent-live/report.json
           if-no-files-found: warn
           retention-days: 7
       - name: Upload artifacts
@@ -256,6 +258,7 @@ jobs:
           path: &artifact-paths |
             apps/mobile-benchmark/.e2e/results
             apps/mobile-benchmark/.e2e/agent/results
+            apps/mobile-benchmark/.e2e/agent-live/results
           if-no-files-found: warn
           retention-days: 7
 
@@ -319,12 +322,15 @@ jobs:
           script: |
             node ../../.github/scripts/prepare-android-emulator.mjs "${{ matrix.suite }}" emulator-5554
             $E2E_RUN || $E2E_RUN --last-failed
+            E2E_MOBILE_BENCHMARK_COMMENT="android agent live" $E2E_LIVE_RUN || E2E_MOBILE_BENCHMARK_COMMENT="android agent live" $E2E_LIVE_RUN --last-failed
         env:
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
           GITHUB_TOKEN: ${{ inputs.agent-device-version == '' && github.token || '' }}
           E2E_MOBILE_BENCHMARK_ANDROID_APP: ${{ steps.app.outputs.app-path }}
           E2E_MOBILE_BENCHMARK_COMMENT: android${{ matrix.suite == 'agentic' && ' agent' || '' }}
-          E2E_RUN: node node_modules/e2e/dist/cli/bin.js run --target android-emulator ${{ matrix.suite == 'agentic' && '--config e2e.agent.config.ts --output .e2e/agent --strict-cache' || '' }}
+          E2E_RUN: node node_modules/e2e/dist/cli/bin.js run --target android-emulator ${{ matrix.suite == 'agentic' && '--config e2e.agent.config.ts --output .e2e/agent --strict-cache --exclude-tag live' || '' }}
+          # The agentic suite's second pass; `true` for the deterministic one, which has none.
+          E2E_LIVE_RUN: ${{ matrix.suite == 'agentic' && 'node node_modules/e2e/dist/cli/bin.js run --target android-emulator --config e2e.agent.config.ts --output .e2e/agent-live --tag live' || 'true' }}
       - name: Failure screens
         if: ${{ failure() }}
         working-directory: apps/mobile-benchmark

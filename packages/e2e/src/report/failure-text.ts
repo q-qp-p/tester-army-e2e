@@ -432,7 +432,9 @@ function cacheLine(cache: StepCacheRecord, cacheDir: string | undefined): string
       ? `replayed all ${plural(cache.totalActions, 'recorded action')}, no model call`
       : cache.mode === 'agent-concluded'
         ? `replayed ${cache.replayedActions} of ${plural(cache.totalActions, 'recorded action')}, then the agent took over: ${CACHE_REASON_TEXT[cache.reason ?? 'action-failed']}`
-        : `no replay: ${CACHE_REASON_TEXT[cache.reason ?? 'no-entry']}`;
+        : cache.replayedActions > 0
+          ? `replayed ${cache.replayedActions} of ${plural(cache.totalActions, 'recorded action')}, then stopped with no hand-off to the agent: ${CACHE_REASON_TEXT[cache.reason ?? 'action-failed']}`
+          : `no replay: ${CACHE_REASON_TEXT[cache.reason ?? 'no-entry']}`;
   const parts = [
     `cache: ${how}`,
     ...(cache.recordedBy === undefined ? [] : [`recorded with ${code(modelLabel({ provider: cache.recordedBy.provider, id: cache.recordedBy.model }), MAX_DETAIL_CHARS)}`]),

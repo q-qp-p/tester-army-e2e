@@ -63,10 +63,9 @@ CI without calling a model:
   or API key.
 - **Committed recordings.** [Commit your replay cache](/cache#commit-the-replay-cache)
   so CI replays recorded `agent.act` steps with zero model calls. Pass
-  [`--strict-cache`](/cache#fail-on-a-stale-recording) to fail on stale
-  recordings instead of calling a model. A step that was never recorded, or
-  whose recording has a gap, still
-  [runs live](/cache#fail-on-a-stale-recording).
+  [`--strict-cache`](/cache#fail-on-a-stale-recording) and `agent.act` never
+  calls a model: a step whose recording is missing, incomplete, or stale
+  fails.
 - **Deterministic checks.** `expect(locator)` runs locally with no model.
   With the built-in agent, `agent.assert`, `agent.waitFor`, and
   `agent.extract` always call the model.

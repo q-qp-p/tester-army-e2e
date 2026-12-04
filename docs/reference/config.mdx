@@ -1621,8 +1621,9 @@ cache: { dir: '.cache/e2e' }, // default: '.e2e/cache'
 
 #### `strict`
 
-Fails a step whose recording exists but no longer replays with
-`REPLAY_STALE`, instead of handing it to the agent.
+`agent.act` replays its recording or fails, and never calls a model. A
+recording that no longer replays fails with `REPLAY_STALE`, and a step with
+no replayable recording fails with `REPLAY_MISSING`.
 
 ```ts
 cache: { strict: true }, // default: false
@@ -1630,6 +1631,14 @@ cache: { strict: true }, // default: false
 
 - `--strict-cache` turns it on for one run.
 - The run then never writes the cache.
+- With `mode: 'off'` it is `INVALID_CONFIG`. `--no-cache` still overrides a
+  config that sets it.
+- `agent.assert`, `agent.waitFor`, and `agent.extract` still call their model.
+- It applies where the cache does: `e2e explore`, `e2e mcp` sessions (except
+  [`open_session {test}`](/reference/mcp#running-a-test)), and `openHost`
+  sessions don't use the cache, so they still run `agent.act` live.
+- An [executor](/executors) with `cache: 'off'` fails its `act` steps with
+  `REPLAY_MISSING`.
 
 See [Fail on a stale recording](/cache#fail-on-a-stale-recording).
 

@@ -224,6 +224,18 @@ const CACHE_HINT: Record<CacheMode, string> = {
   missed: 'No recording this step could use, so the agent ran it with the model.',
 };
 
+/** A step `cache.strict` failed where its replay stopped: no model ran it, whatever `missed` says elsewhere. */
+const STRICT_STOP_CODES = new Set(['REPLAY_STALE', 'REPLAY_MISSING']);
+const STRICT_STOP_HINT = 'The cache could not replay this step whole, and a strict cache never calls the model for it.';
+
+function cacheTag(step: Step): { label: string; hint: string } | undefined {
+  if (step.cache === undefined) return undefined;
+  if (step.cache.mode === 'missed' && step.error !== undefined && STRICT_STOP_CODES.has(step.error.code)) {
+    return { label: step.cache.replayedActions > 0 ? 'replay stopped' : 'not replayed', hint: STRICT_STOP_HINT };
+  }
+  return { label: CACHE_LABEL[step.cache.mode], hint: CACHE_HINT[step.cache.mode] };
+}
+
 const PHASE_HINT: Record<NonNullable<Step['phase']>, string> = {
   beforeEach: 'Ran in a beforeEach hook, before the test body.',
   afterEach: 'Ran in an afterEach hook, after the test body.',
@@ -256,6 +268,7 @@ function StepRow({
   const actions = step.events.filter((event) => event.kind === 'engine' && event.detail !== undefined);
   // The step that failed the attempt carries the attempt's error, already shown above the steps.
   const error = step.error?.message === attempt.error?.message ? undefined : step.error;
+  const cache = cacheTag(step);
   const hasDetail =
     hasFrame(step.source, model) ||
     step.explanation !== undefined ||
@@ -287,9 +300,9 @@ function StepRow({
         </button>
         {step.actor === undefined ? null : <Tag hint={ACTOR_HINT}>{step.actor}</Tag>}
         {step.phase === undefined ? null : <Tag hint={PHASE_HINT[step.phase]}>{step.phase}</Tag>}
-        {step.cache === undefined ? null : (
-          <Tag tone={step.cache.mode === 'missed' ? undefined : 'mint'} hint={CACHE_HINT[step.cache.mode]}>
-            {CACHE_LABEL[step.cache.mode]}
+        {step.cache === undefined || cache === undefined ? null : (
+          <Tag tone={step.cache.mode === 'missed' ? undefined : 'mint'} hint={cache.hint}>
+            {cache.label}
           </Tag>
         )}
         {step.model === undefined ? null : (

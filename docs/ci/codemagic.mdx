@@ -250,8 +250,9 @@ Agent steps don't need the key on every run. Once a later check confirms the
 outcome, e2e records what an `agent.act` step did, and later runs replay it
 from the cache, by default `.e2e/cache`, without a model call. Commit the
 recording and Codemagic replays it on every build. CI only reads the cache.
-If the app changes and a recording goes stale, the live agent takes over and
-calls the model. Add `--strict-cache` to fail instead. See
+If the app changes and a recording goes stale, or a step has no recording,
+the live agent takes over and calls the model. Add `--strict-cache` to fail
+instead. See
 [Cache](/cache#fail-on-a-stale-recording).
 
 ## Release only what passed

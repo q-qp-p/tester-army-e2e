@@ -7,7 +7,7 @@
 
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { UNRECORDED } from './recordings.ts';
+import { LIVE, UNRECORDED } from './recordings.ts';
 
 /** Whether the flow reported the product misbehaving, as an act verdict or a judgment. */
 async function caughtTheBug(flow: () => Promise<void>): Promise<boolean> {
@@ -20,7 +20,7 @@ async function caughtTheBug(flow: () => Promise<void>): Promise<boolean> {
   }
 }
 
-test('cart totals: a judgment catches the stale order summary', async ({ app, agent }) => {
+test('cart totals: a judgment catches the stale order summary', { tags: [LIVE] }, async ({ app, agent }) => {
   await app.open('/e/cart-totals');
   const caught = await caughtTheBug(async () => {
     await agent.act('increase the quantity of the first item in the cart by two');
@@ -37,7 +37,7 @@ test('checkout review: a judgment catches the broken copy', async ({ app, agent 
   expect(caught).toBe(true);
 });
 
-test('wishlist: a judgment catches the lost saved items', async ({ app, agent }) => {
+test('wishlist: a judgment catches the lost saved items', { tags: [LIVE] }, async ({ app, agent }) => {
   await app.open('/e/wishlist');
   const caught = await caughtTheBug(async () => {
     await agent.act('save the first product to the wishlist, then open the wishlist tab');

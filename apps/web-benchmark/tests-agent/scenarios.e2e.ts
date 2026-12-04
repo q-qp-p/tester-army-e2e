@@ -12,7 +12,7 @@
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import type { Agent, App, Screen } from 'e2e';
-import { UNRECORDED } from './recordings.ts';
+import { LIVE, UNRECORDED } from './recordings.ts';
 
 interface Scenario {
   readonly slug: string;
@@ -26,6 +26,8 @@ interface Scenario {
   readonly gap?: string;
   /** A step budget above the default, for a flow that legitimately needs more actions. */
   readonly maxSteps?: number;
+  /** The act types a value it reads off the page, so it runs with the model on every run (`LIVE`). */
+  readonly live?: true;
   /**
    * Why the scenario is not enabled yet. The test is declared and skipped with
    * this reason until a keyed `test:agent` run passes it and its recordings
@@ -42,16 +44,19 @@ const SCENARIOS: readonly Scenario[] = [
     slug: 'shadow-dom-form',
     goal: 'fill the form buried in the nested shadow roots and submit it to get access',
     success: 'Access granted',
+    live: true,
   },
   {
     slug: 'lying-labels',
     goal: 'send the payment; the visible text on the controls is the truth, the accessible names are not',
     success: 'Payment sent',
+    live: true,
   },
   {
     slug: 'iframe-form',
     goal: 'read the coupon code shown in one frame and apply it through the form in the other frame',
     success: 'Coupon applied',
+    live: true,
   },
   {
     slug: 'infinite-scroll',
@@ -80,6 +85,7 @@ const SCENARIOS: readonly Scenario[] = [
     slug: 'async-states',
     goal: 'wait for the page to finish loading, read the verification code it shows, enter it, and submit once the button enables',
     success: 'Code verified successfully',
+    live: true,
   },
   {
     slug: 'debounced-search',
@@ -140,6 +146,7 @@ const SCENARIOS: readonly Scenario[] = [
     slug: 'new-tab-flow',
     goal: 'open the verification tab, read the code it shows, then go back to the original tab, enter the code there, and verify it',
     success: 'Verified successfully',
+    live: true,
   },
   {
     slug: 'gift-card-purchase',
@@ -183,7 +190,7 @@ for (const scenario of SCENARIOS) {
   if (scenario.gap === undefined) {
     test(
       title,
-      { tags: [scenario.slug], ...(scenario.unrecorded === undefined ? {} : { skip: scenario.unrecorded }) },
+      { tags: [scenario.slug, ...(scenario.live === true ? [LIVE] : [])], ...(scenario.unrecorded === undefined ? {} : { skip: scenario.unrecorded }) },
       ({ app, agent, screen }) => complete(scenario, { app, agent, screen }),
     );
   } else {

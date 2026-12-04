@@ -4,11 +4,12 @@
  * A key names everything that can change replay (`identity.ts`), so a new
  * replay policy, a new key field, or an agent's context changing turns every
  * entry recorded before into a lookup miss, the same `no-entry` as a step
- * that was never recorded. `cache.strict` lets a never-recorded step run
- * live, so without this it would let a whole committed cache go quietly
- * unused. The entries say which step they were recorded for
+ * that was never recorded. `cache.strict` fails both, and without this it
+ * would tell the author of a whole committed cache to record steps that
+ * are already recorded. The entries say which step they were recorded for
  * (`TraceProvenance`), and a step whose own key misses while the store holds
- * a recording made for exactly that step is stale, not new.
+ * a recording made for exactly that step is stale, not new: the failure
+ * names the old entry and what changed its key.
  *
  * Only the file store can be listed. The listing is read once per worker
  * and target, on the first strict miss that asks, and kept: every entry
@@ -32,15 +33,15 @@ export class StoredRecordings {
 
   /**
    * The key hash of an entry recorded for `step` under a key other than
-   * `keyHash`, with the key context it recorded, or undefined when there is none or the store cannot be
-   * listed. `step` is in the form an entry stores it (`recordedProvenance`).
+   * `keyHash`, with the key context it recorded, undefined when there is
+   * none, or `unlisted` when the store cannot be listed. `step` is in the form an entry stores it (`recordedProvenance`).
    * Only an entry that records the whole step counts: one written before the
    * params, occurrence, and agent were recorded could belong to another call
    * of the same instruction, and a read-write run that replays it completes
    * it (`settleStagedTraces`). A truncated entry never replays under any key,
    * so it is never the reason a step is stale.
    */
-  async underAnotherKey(keyHash: string, step: TraceProvenance): Promise<{ readonly keyHash: string; readonly keyedBy?: TraceKeyContext } | undefined> {
+  async underAnotherKey(keyHash: string, step: TraceProvenance): Promise<{ readonly keyHash: string; readonly keyedBy?: TraceKeyContext } | 'unlisted' | undefined> {
     const key = stepKey(step);
     if (key === undefined) return undefined;
     let listing: ReadonlyMap<string, readonly string[]>;
@@ -51,7 +52,7 @@ export class StoredRecordings {
       });
       listing = await this.listing;
     } catch {
-      return undefined;
+      return 'unlisted';
     }
     for (const candidate of listing.get(key) ?? []) {
       if (candidate === keyHash) continue;

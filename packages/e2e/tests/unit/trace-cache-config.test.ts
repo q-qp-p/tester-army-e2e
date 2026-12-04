@@ -156,6 +156,13 @@ describe('cache config resolution', () => {
     expect(() => resolve({ cache: { strict: 'yes' as unknown as boolean } })).toThrow(/cache\.strict must be a boolean/);
   });
 
+  it('rejects strict with the cache off, except --no-cache over a config that sets strict', () => {
+    expect(() => resolve({ cache: { mode: 'off', strict: true } })).toThrow("cache.strict replays recordings, so it needs the replay cache: cache mode is 'off'");
+    expect(() => resolve({ cache: 'off' }, BASE_ENV, { cacheStrict: true })).toThrow("--strict-cache replays recordings, so it needs the replay cache: cache mode is 'off'");
+    expect(() => resolve({}, BASE_ENV, { cacheStrict: true, cache: 'off' })).toThrow('--strict-cache replays recordings, so it needs the replay cache: drop --no-cache');
+    expect(resolve({ cache: { strict: true } }, BASE_ENV, { cache: 'off' }).cache.mode).toBe('off');
+  });
+
   it('rejects unknown modes, unknown keys, and non-store store values', () => {
     expect(() => resolve({ ...APP, cache: 'aggressive' as never })).toThrow(/cache mode/);
     expect(() => resolve({ ...APP, cache: { mode: 'off', ttl: 5 } as never })).toThrow(
@@ -193,6 +200,12 @@ describe('REPLAY_STALE advice', () => {
       're-record it with a read-write run with cache.strict set to false and commit the changed entry under recordings/replays',
     );
     expect(adviceFor({ cache: { strict: true } }, { cacheStrict: true })).toContain('without --strict-cache and with cache.strict set to false');
+  });
+
+  it('says to record, not re-record, a step that has no recording', () => {
+    const config = resolve({}, BASE_ENV, { cacheStrict: true });
+    const context = createAgentCacheContext({ cache: config.cache, projectRoot: config.projectRoot, projectId: 'p', testId: 't', target: TARGET, attemptIndex: 0 });
+    expect(context?.strict).toMatchObject({ recordAdvice: 'record it with a read-write run without --strict-cache and commit the new entry under .e2e/cache' });
   });
 
   it('names a cache directory outside the project without asking for a commit', () => {
