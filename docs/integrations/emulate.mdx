@@ -1,18 +1,18 @@
 ---
 title: Emulate third-party APIs with emulate
 sidebarTitle: emulate
-description: Run a local emulator for APIs like GitHub, Stripe, or Resend as an e2e service, and point your app at it instead of the real API.
+description: Run local emulators for third-party APIs as e2e services and point your app at them instead of the real API.
 ---
 
-[emulate](https://emulate.dev) runs local emulators for third-party APIs like
-GitHub, Stripe, Google, Slack, and Resend. Each emulator keeps state like the
-real API and needs no API keys or network access. Start one as a
-[service](/services) before your app starts, then point your app at it instead
-of the real API.
+[emulate](https://emulate.dev) runs local emulators for third-party APIs,
+including Resend, GitHub, Stripe, Google, Twilio, Slack, and AI providers. Each
+one keeps state like the real API and doesn't need an account or network access.
+Start an emulator as a [service](/services) before your app starts, then point
+your app at it instead of the real API.
 
 ## Installation
 
-To install emulate, run:
+Install emulate as a dev dependency:
 
 <CodeGroup>
 ```bash npm
@@ -30,10 +30,13 @@ bun add -d emulate
 
 ## Start the emulator
 
-Start an emulator with `createEmulator` in a service, and don't yield the
-whole emulator object. If you do, any test can call its `close()` and stop
-the emulator for every worker. Instead, yield only what tests need (like its
-`url`):
+Start the emulator with `createEmulator` in a service, and yield what your
+tests need, such as its `url`:
+
+<Tabs dropdown label="Service">
+  <Tab title="Resend">
+
+Emulates sending email, domains, API keys, audiences, and contacts, and keeps an inbox of every email sent.
 
 ```ts title="services/resend.ts"
 import { createEmulator } from 'emulate';
@@ -50,11 +53,184 @@ export const resend = defineService({
 });
 ```
 
+See [Resend](https://emulate.dev/docs/resend) in the emulate docs.
+
+  </Tab>
+  <Tab title="GitHub">
+
+Emulates the REST API (repositories, issues, pull requests, Actions, checks, and webhooks), OAuth apps, and GitHub Apps. The seed adds a user, a repository, and a token for that user.
+
+```ts title="services/github.ts"
+import { createEmulator } from 'emulate';
+import { defineService } from 'e2e';
+
+export const github = defineService({
+  async *start() {
+    const emulator = await createEmulator({
+      service: 'github',
+      port: 0,
+      seed: {
+        tokens: { gh_test: { login: 'octocat', scopes: ['repo'] } },
+        github: {
+          users: [{ login: 'octocat' }],
+          repos: [{ owner: 'octocat', name: 'hello-world' }],
+        },
+      },
+    });
+
+    yield { url: emulator.url, token: 'gh_test' };
+
+    await emulator.close();
+  },
+});
+```
+
+See [GitHub](https://emulate.dev/docs/github) in the emulate docs.
+
+  </Tab>
+  <Tab title="Stripe">
+
+Emulates customers, payment methods, payment intents, charges, products, prices, Checkout sessions with a hosted page, and signed webhooks.
+
+```ts title="services/stripe.ts"
+import { createEmulator } from 'emulate';
+import { defineService } from 'e2e';
+
+export const stripe = defineService({
+  async *start() {
+    const emulator = await createEmulator({ service: 'stripe', port: 0 });
+
+    yield { url: emulator.url };
+
+    await emulator.close();
+  },
+});
+```
+
+See [Stripe](https://emulate.dev/docs/stripe) in the emulate docs.
+
+  </Tab>
+  <Tab title="Google">
+
+Emulates Google sign-in (OAuth 2.0 and OpenID Connect) and the Gmail, Calendar, and Drive APIs. The seed adds a user, who appears on the emulator's sign-in page.
+
+```ts title="services/google.ts"
+import { createEmulator } from 'emulate';
+import { defineService } from 'e2e';
+
+export const google = defineService({
+  async *start() {
+    const emulator = await createEmulator({
+      service: 'google',
+      port: 0,
+      seed: { google: { users: [{ email: 'ada@example.com', name: 'Ada Lovelace' }] } },
+    });
+
+    yield { url: emulator.url };
+
+    await emulator.close();
+  },
+});
+```
+
+See [Google](https://emulate.dev/docs/google) in the emulate docs.
+
+  </Tab>
+  <Tab title="Twilio">
+
+Emulates Programmable Messaging, Verify, Voice calls, Conversations, and signed webhooks. It comes with a test account and a Verify service, so it needs no seed, and the service yields their credentials.
+
+```ts title="services/twilio.ts"
+import { createEmulator } from 'emulate';
+import { defineService } from 'e2e';
+
+export const twilio = defineService({
+  async *start() {
+    const emulator = await createEmulator({ service: 'twilio', port: 0 });
+
+    yield {
+      url: emulator.url,
+      accountSid: 'AC00000000000000000000000000000000',
+      authToken: 'twilio_test_auth_token',
+      verifyServiceSid: 'VA00000000000000000000000000000000',
+    };
+
+    await emulator.close();
+  },
+});
+```
+
+See [Twilio](https://emulate.dev/docs/twilio) in the emulate docs.
+
+  </Tab>
+  <Tab title="Slack">
+
+Emulates the Web API, OAuth, incoming webhooks, interactivity, and Events API callbacks. The seed adds a `#feedback` channel.
+
+```ts title="services/slack.ts"
+import { createEmulator } from 'emulate';
+import { defineService } from 'e2e';
+
+export const slack = defineService({
+  async *start() {
+    const emulator = await createEmulator({
+      service: 'slack',
+      port: 0,
+      seed: { slack: { channels: [{ name: 'feedback' }] } },
+    });
+
+    yield { url: emulator.url };
+
+    await emulator.close();
+  },
+});
+```
+
+See [Slack](https://emulate.dev/docs/slack) in the emulate docs.
+
+  </Tab>
+  <Tab title="AI providers">
+
+Emulates the OpenAI, Anthropic, and Gemini APIs and the Vercel AI Gateway. Replies come from rules, so every run gets the same output. The seed adds one rule that answers every request.
+
+```ts title="services/ai.ts"
+import { createEmulator } from 'emulate';
+import { defineService } from 'e2e';
+
+export const ai = defineService({
+  async *start() {
+    const emulator = await createEmulator({
+      service: 'ai',
+      port: 0,
+      seed: {
+        ai: {
+          rules: [{ id: 'summary', reply: [{ type: 'text', text: 'A short summary of the article.' }] }],
+        },
+      },
+    });
+
+    yield { url: emulator.url };
+
+    await emulator.close();
+  },
+});
+```
+
+See [AI providers](https://emulate.dev/docs/ai) in the emulate docs.
+
+  </Tab>
+</Tabs>
+
+Don't yield the whole emulator object. Any test could then call its `close()`
+and stop it for every worker.
+
 ## Configure e2e
 
-Add the service under `services` in your config and pass the emulator's URL
-to your app through an `env` function. Because the app sends emails to the
-emulator, any API key works:
+Add the service under `services` in your config, then pass the emulator's URL
+to your app with an `env` function:
+
+<Tabs follow label="Service">
+  <Tab title="Resend">
 
 ```ts title="e2e.config.ts"
 import { defineConfig } from 'e2e';
@@ -85,7 +261,220 @@ export default defineConfig({
 });
 ```
 
-Pass your config's type to `test.extend` to type the `services` fixture:
+Point your app's Resend client at `RESEND_BASE_URL` instead of `https://api.resend.com`. Any API key works.
+
+  </Tab>
+  <Tab title="GitHub">
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { github } from './services/github.ts';
+
+export default defineConfig({
+  projectId: 'dev.example.bugs',
+  services: { github },
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          env: ({ services }) => ({
+            PORT: '{port}',
+            GITHUB_TOKEN: services.github.token,
+            GITHUB_API_URL: services.github.url,
+          }),
+        },
+      },
+    },
+  ],
+});
+```
+
+Point your app's GitHub client at `GITHUB_API_URL` instead of `https://api.github.com`, and give it the seeded token from `GITHUB_TOKEN`.
+
+  </Tab>
+  <Tab title="Stripe">
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { stripe } from './services/stripe.ts';
+
+export default defineConfig({
+  projectId: 'dev.example.billing',
+  services: { stripe },
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          env: ({ services }) => ({
+            PORT: '{port}',
+            STRIPE_SECRET_KEY: 'sk_test_123',
+            STRIPE_API_URL: services.stripe.url,
+          }),
+        },
+      },
+    },
+  ],
+});
+```
+
+Point your app's Stripe client at `STRIPE_API_URL` instead of `https://api.stripe.com`. Any secret key works.
+
+  </Tab>
+  <Tab title="Google">
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { google } from './services/google.ts';
+
+export default defineConfig({
+  projectId: 'dev.example.accounts',
+  services: { google },
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          env: ({ services }) => ({
+            PORT: '{port}',
+            GOOGLE_CLIENT_ID: 'test-client-id',
+            GOOGLE_CLIENT_SECRET: 'test-client-secret',
+            GOOGLE_ISSUER: services.google.url,
+          }),
+        },
+      },
+    },
+  ],
+});
+```
+
+Point your app's sign-in client at `GOOGLE_ISSUER` instead of `https://accounts.google.com`. It finds the endpoints in the emulator's `/.well-known/openid-configuration` document. The seed adds no OAuth clients, so any client ID and secret work.
+
+  </Tab>
+  <Tab title="Twilio">
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { twilio } from './services/twilio.ts';
+
+export default defineConfig({
+  projectId: 'dev.example.phone',
+  services: { twilio },
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          env: ({ services }) => ({
+            PORT: '{port}',
+            TWILIO_ACCOUNT_SID: services.twilio.accountSid,
+            TWILIO_AUTH_TOKEN: services.twilio.authToken,
+            TWILIO_VERIFY_SERVICE_SID: services.twilio.verifyServiceSid,
+            TWILIO_API_URL: services.twilio.url,
+          }),
+        },
+      },
+    },
+  ],
+});
+```
+
+Point your app's Twilio client at `TWILIO_API_URL` instead of `https://api.twilio.com`. The emulator serves Verify under `/verify`, so send Verify requests to `${TWILIO_API_URL}/verify` instead of `https://verify.twilio.com`.
+
+  </Tab>
+  <Tab title="Slack">
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { slack } from './services/slack.ts';
+
+export default defineConfig({
+  projectId: 'dev.example.feedback',
+  services: { slack },
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          env: ({ services }) => ({
+            PORT: '{port}',
+            SLACK_BOT_TOKEN: 'xoxb-test',
+            SLACK_API_URL: `${services.slack.url}/api`,
+          }),
+        },
+      },
+    },
+  ],
+});
+```
+
+Point your app's Slack client at `SLACK_API_URL` instead of `https://slack.com/api`. Any token works. The emulator finds a channel by its name without the `#`, such as `feedback`, or by its ID.
+
+  </Tab>
+  <Tab title="AI providers">
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { ai } from './services/ai.ts';
+
+export default defineConfig({
+  projectId: 'dev.example.summaries',
+  services: { ai },
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          env: ({ services }) => ({
+            PORT: '{port}',
+            OPENAI_API_KEY: 'test',
+            OPENAI_BASE_URL: `${services.ai.url}/v1`,
+          }),
+        },
+      },
+    },
+  ],
+});
+```
+
+The OpenAI SDK reads `OPENAI_BASE_URL` and `OPENAI_API_KEY` on its own. Any API key works.
+
+  </Tab>
+</Tabs>
+
+Pass your config's type to `test.extend` so the `services` fixture is typed in
+your tests:
 
 ```ts title="tests/fixtures.ts"
 import { test as base } from 'e2e';
@@ -96,8 +485,10 @@ export const test = base.extend<{}, {}, typeof config>({});
 
 ## Write the test
 
-Sign up with a unique address, then read the sent emails from the emulator's
-Resend API:
+<Tabs follow label="Service">
+  <Tab title="Resend">
+
+Sign up with a unique email address, then check the emulator's Resend API for the welcome email:
 
 ```ts title="tests/signup.e2e.ts"
 import { randomUUID } from 'node:crypto';
@@ -120,6 +511,165 @@ test('signing up sends a welcome email through Resend', async ({ app, screen, se
   ]);
 });
 ```
+
+  </Tab>
+  <Tab title="GitHub">
+
+Report a bug, then check the emulator's GitHub API for the new issue:
+
+```ts title="tests/report-bug.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('reporting a bug opens a GitHub issue', async ({ app, screen, services }) => {
+  const title = `Checkout fails ${randomUUID()}`;
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Title' }).fill(title);
+  await screen.getByRole('button', { name: 'Report bug' }).click();
+  await expect(screen.getByRole('heading', { name: 'Thanks for the report' })).toBeVisible();
+
+  const response = await fetch(`${services.github.url}/repos/octocat/hello-world/issues`, {
+    headers: { authorization: `Bearer ${services.github.token}` },
+  });
+
+  const issues = await response.json();
+
+  expect(issues.map((issue: { title: string }) => issue.title)).toContain(title);
+});
+```
+
+  </Tab>
+  <Tab title="Stripe">
+
+Subscribe with a unique email address, then look up the customer in the emulator's Stripe API:
+
+```ts title="tests/subscribe.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('subscribing creates a Stripe customer', async ({ app, screen, services }) => {
+  const email = `ada+${randomUUID()}@example.com`;
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(email);
+  await screen.getByRole('button', { name: 'Subscribe' }).click();
+  await expect(screen.getByRole('heading', { name: 'You are subscribed' })).toBeVisible();
+
+  const response = await fetch(`${services.stripe.url}/v1/customers?email=${encodeURIComponent(email)}`, {
+    headers: { authorization: 'Bearer sk_test_123' },
+  });
+  const { data } = await response.json();
+
+  expect(data).toEqual([expect.objectContaining({ email })]);
+});
+```
+
+  </Tab>
+  <Tab title="Google">
+
+Sign in as the seeded user on the emulator's sign-in page, then check that the app shows their name:
+
+```ts title="tests/sign-in.e2e.ts"
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('signing in with Google shows the account name', async ({ app, screen }) => {
+  await app.open('/');
+  await screen.getByRole('link', { name: 'Sign in with Google' }).click();
+  await screen.getByRole('button', { name: /ada@example\.com/ }).click();
+
+  await expect(screen.getByRole('heading', { name: 'Signed in as Ada Lovelace' })).toBeVisible();
+});
+```
+
+  </Tab>
+  <Tab title="Twilio">
+
+Request a code for a phone number, read it from the emulator, then enter it in the app:
+
+```ts title="tests/verify-phone.e2e.ts"
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('verifying a phone number checks the code Twilio sent', async ({ app, screen, services }) => {
+  const phone = '+15550002222';
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Phone number' }).fill(phone);
+  await screen.getByRole('button', { name: 'Send code' }).click();
+  await expect(screen.getByRole('textbox', { name: 'Code' })).toBeVisible();
+
+  const { url, accountSid, authToken } = services.twilio;
+  const response = await fetch(`${url}/_twilio/simulate/verification-code?To=${encodeURIComponent(phone)}`, {
+    headers: { authorization: `Basic ${btoa(`${accountSid}:${authToken}`)}` },
+  });
+  const { code } = await response.json();
+
+  await screen.getByRole('textbox', { name: 'Code' }).fill(code);
+  await screen.getByRole('button', { name: 'Verify' }).click();
+  await expect(screen.getByRole('heading', { name: 'Phone verified' })).toBeVisible();
+});
+```
+
+  </Tab>
+  <Tab title="Slack">
+
+Send feedback, then check the emulator's Slack API for the message in `#feedback`:
+
+```ts title="tests/send-feedback.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('sending feedback posts it to #feedback', async ({ app, screen, services }) => {
+  const feedback = `The new search is great ${randomUUID()}`;
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Feedback' }).fill(feedback);
+  await screen.getByRole('button', { name: 'Send' }).click();
+  await expect(screen.getByRole('heading', { name: 'Thanks for your feedback' })).toBeVisible();
+
+  const slack = async (method: string, body: object = {}) => {
+    const response = await fetch(`${services.slack.url}/api/${method}`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer xoxb-test', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    return response.json();
+  };
+
+  const { channels } = await slack('conversations.list');
+  const channel = channels.find((entry: { name: string }) => entry.name === 'feedback');
+  const { messages } = await slack('conversations.history', { channel: channel.id });
+
+  expect(messages.map((message: { text: string }) => message.text)).toContain(feedback);
+});
+```
+
+  </Tab>
+  <Tab title="AI providers">
+
+Summarize an article, then check that the page shows the seeded rule's reply:
+
+```ts title="tests/summarize.e2e.ts"
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test("summarizing an article shows the model's reply", async ({ app, screen }) => {
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Article' }).fill('A long article about local testing.');
+  await screen.getByRole('button', { name: 'Summarize' }).click();
+
+  await expect(screen.getByText('A short summary of the article.')).toBeVisible();
+});
+```
+
+  </Tab>
+</Tabs>
 
 ## Next
 
