@@ -44,8 +44,10 @@ export type RelocationResult =
   | { readonly kind: 'failed'; readonly failure: 'target-not-found' }
   /**
    * Several nodes share the matched identity; a caller with other evidence (a recorded point) may still tell them apart.
-   * `twinLeft` marks one named match refused because the recording saw twins of it: it is as likely one of them, so no
-   * other evidence settles it. A replay that looks again keeps the mark on later looks of that relocation.
+   * `twinLeft` marks named matches refused as twins of the recorded node: one match where the recording saw twins of it,
+   * or one or more once the test id an earlier look found the node by is gone. Each is as likely a twin, so no other
+   * evidence settles it and no candidate may be picked. A replay that looks again keeps the mark on later looks of that
+   * relocation.
    */
   | { readonly kind: 'failed'; readonly failure: 'target-ambiguous'; readonly candidates: readonly string[]; readonly twinLeft?: true };
 
@@ -320,6 +322,19 @@ export function relocationGroupCounter(
   const { tier } = matchingIds(descriptor, nodes);
   if (tier === undefined) return undefined;
   return (current, eligible) => tierMatches(tier, candidatesWithin(descriptor.within, current)).filter((id) => eligible(current.get(id))).length;
+}
+
+/**
+ * How strict the tier a descriptor matches on `nodes` is: its place in
+ * `descriptorTiers`, 0 for the strict tier. Tiers are not nested (the
+ * semantic tier of a nameless target compares its text, the strict tier does
+ * not), so whether a match is on a weaker tier than another look's is read
+ * from this rank, never from whether that look's tier still matches.
+ * Nothing when no tier matches.
+ */
+export function matchedTierRank(descriptor: TraceTargetDescriptor, nodes: ReadonlyMap<string, RedactedNode>): number | undefined {
+  const { tier } = matchingIds(descriptor, nodes);
+  return tier === undefined ? undefined : descriptorTiers(descriptor).findIndex((rung) => rung.kind === tier.kind);
 }
 
 /**

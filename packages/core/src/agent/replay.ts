@@ -12,7 +12,7 @@
  * divergence.
  */
 
-import { isRelocatableDescriptor, MAIN_LIST_SHARE, relocateDescriptor, relocationGroupCounter, type RelocationFailure, type RelocationResult } from '../cache/relocate.ts';
+import { isRelocatableDescriptor, MAIN_LIST_SHARE, matchedTierRank, relocateDescriptor, relocationGroupCounter, type RelocationFailure, type RelocationResult } from '../cache/relocate.ts';
 import {
   isNodeAction,
   isTapActionName,
@@ -467,9 +467,11 @@ async function relocate(
   let last: Relocated = { kind: 'failed', failure: 'target-not-found' };
   let refused = false;
   let waitingForBox = false;
-  let foundOn: ReturnType<typeof relocationGroupCounter>;
+  let held: number | undefined;
   const settled = await pollSettled(host, (screen): Relocated | undefined => {
-    const result = heldToTier(relocateDescriptor(descriptor, screen.nodes), foundOn, screen.nodes);
+    const rank = matchedTierRank(descriptor, screen.nodes);
+    const result = heldToTier(relocateDescriptor(descriptor, screen.nodes), held, rank);
+    held = strongerTier(held, rank);
     if (result.kind === 'failed') {
       // Keep the refusal while looking for the recorded test id. Later looks
       // can show more twins or none, and neither justifies a fallback.
@@ -490,7 +492,6 @@ async function relocate(
     const found = node === undefined ? undefined : { ...result, node, screen };
     if (found !== undefined && usable(found)) return found;
     waitingForBox ||= found !== undefined;
-    if (found !== undefined) foundOn ??= relocationGroupCounter(descriptor, screen.nodes);
     // The look-alikes of an earlier look no longer stand for a node this one found.
     if (!refused) last = { kind: 'failed', failure: 'target-not-found' };
     return undefined;
@@ -553,11 +554,13 @@ async function relocateEnds(
   const guardSource = pointGroupGuard(source, places?.source);
   const guardDestination = pointGroupGuard(destination, places?.destination);
   const waitingForBox = new Set<TraceTargetDescriptor>();
-  const foundOn = new Map<TraceTargetDescriptor, ReturnType<typeof relocationGroupCounter>>();
+  const held = new Map<TraceTargetDescriptor, number>();
   const judge = (descriptor: TraceTargetDescriptor, screen: SemanticScreen): { readonly relocated: Relocated; readonly wait: boolean } => {
-    const result = heldToTier(relocateDescriptor(descriptor, screen.nodes), foundOn.get(descriptor), screen.nodes);
+    const rank = matchedTierRank(descriptor, screen.nodes);
+    const result = heldToTier(relocateDescriptor(descriptor, screen.nodes), held.get(descriptor), rank);
+    const strongest = strongerTier(held.get(descriptor), rank);
+    if (strongest !== undefined) held.set(descriptor, strongest);
     if (result.kind === 'found') {
-      if (!foundOn.has(descriptor)) foundOn.set(descriptor, relocationGroupCounter(descriptor, screen.nodes));
       const node = screen.nodes.get(result.id);
       if (node === undefined) return { relocated: { kind: 'failed', failure: 'target-not-found' }, wait: true };
       return { relocated: { ...result, node, screen }, wait: false };
@@ -643,19 +646,24 @@ function pointGroupGuard(descriptor: TraceTargetDescriptor | undefined, places: 
 const STILL_LOADING = { relocated: { kind: 'failed', failure: 'target-not-found' }, wait: true } as const;
 
 /**
- * Holds a waiting end to the tier an earlier look found it on. A lone match
- * on a weaker tier (the same name without the recorded test id) once that
- * tier matches nothing is a control the earlier look told apart from it, so
- * it is refused like a twin of the recorded node: the wait keeps looking for
- * the end and hands off at its cap.
+ * Holds a waiting end to the strongest tier any look matched it on
+ * (`matchedTierRank`), found or among several: a test id a look showed holds
+ * the wait to it, even when an earlier look matched by name only. Matches on
+ * a weaker tier (the same name without the recorded test id) are controls a
+ * look told apart from it, one or several, so they are refused like twins of
+ * the recorded node: the wait keeps looking for the end and hands off at its
+ * cap. A match on the held tier or a stronger one passes as it is.
  */
-function heldToTier(
-  result: RelocationResult,
-  foundOn: ReturnType<typeof relocationGroupCounter>,
-  nodes: ReadonlyMap<string, RedactedNode>,
-): RelocationResult {
-  if (result.kind !== 'found' || foundOn === undefined || foundOn(nodes, () => true) > 0) return result;
-  return { kind: 'failed', failure: 'target-ambiguous', candidates: [result.id], twinLeft: true };
+function heldToTier(result: RelocationResult, held: number | undefined, rank: number | undefined): RelocationResult {
+  if (held === undefined || rank === undefined || rank <= held) return result;
+  if (result.kind === 'found') return { kind: 'failed', failure: 'target-ambiguous', candidates: [result.id], twinLeft: true };
+  return result.failure === 'target-ambiguous' ? { ...result, twinLeft: true } : result;
+}
+
+/** The stronger of a held tier rank and this look's, lower being stricter. */
+function strongerTier(held: number | undefined, rank: number | undefined): number | undefined {
+  if (rank === undefined) return held;
+  return held === undefined ? rank : Math.min(held, rank);
 }
 
 /** Why a drag's ends could not both be found: a twin refusal while its end is still missing, else the first end that failed. */

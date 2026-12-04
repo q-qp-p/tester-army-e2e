@@ -217,6 +217,22 @@ describe('replayTrace: bare-point taps', () => {
       expect(points).toEqual([{ x: 300, y: 60 }]);
     });
 
+    it('never acts on the other control once a later look shows the test id, after a look found only that control', async () => {
+      const { rect: _box, ...unboxed } = other;
+      const { outcome, points, host } = await play('tapAt', [[unboxed], [unboxed, boxless], [other]]);
+      expect(outcome).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+      expect(points).toEqual([]);
+      expect(host.looks.length).toBeGreaterThan(3);
+    });
+
+    it('keeps looking for the test id while two same-named controls without it are left', async () => {
+      const second: SemanticNode = { ...other, ref: { id: 's', revision: 'r1' }, rect: { x: 500, y: 0, width: 200, height: 120 } };
+      const { outcome, points, host } = await play('tapAt', [[boxless, other, second], [other, second], [main, other, second]]);
+      expect(outcome).toMatchObject({ completed: true, executed: 1 });
+      expect(points).toEqual([{ x: 300, y: 60 }]);
+      expect(host.looks).toHaveLength(3);
+    });
+
     it('still taps a same-named control no look showed the test id beside, once it has a box', async () => {
       const { rect: _box, ...unboxed } = other;
       const { outcome, points } = await play('tapAt', [[unboxed], [other]]);
@@ -858,6 +874,20 @@ describe('replayTrace: bare-point drags', () => {
         label: 'never drops on a look-alike once a drop target found by test ID without a place leaves',
         destination: { testId: 'lane-done' },
         looks: [[card, hidden(withTestId(lane, 'lane-done')), at(as(lane, 'other'), 800)], [card, at(as(lane, 'other'), 800)]],
+        stops: 'target-ambiguous',
+        waitsOut: true,
+      },
+      {
+        label: 'refuses three same-named sources without the test ID that replace a positioned source found by it',
+        source: { ...primary, ...firstOfTwo },
+        looks: [[withTestId(card, 'card-primary'), withTestId(twin, 'card-primary')], [card, twin, third, lane]],
+        stops: 'target-ambiguous',
+        waitsOut: true,
+      },
+      {
+        label: 'refuses a source without the test ID once a later look showed the test ID, after a look found only that source',
+        source: primary,
+        looks: [[hidden(card)], [hidden(card), hidden(withTestId(as(card, 'recorded'), 'card-primary'))], [card, lane]],
         stops: 'target-ambiguous',
         waitsOut: true,
       },
