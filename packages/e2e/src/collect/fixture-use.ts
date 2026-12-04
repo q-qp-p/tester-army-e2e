@@ -2,7 +2,7 @@
  * The fixture rules that need a target, checked at selection: once the pairs
  * that run are known, and before any worker starts. Only a pair that runs is
  * checked, so a file whose `beforeAll` names `app` and is skipped on a web
- * target (`platforms`, `test.skipIf`) stays valid there.
+ * target (`platforms`, `targets`, `test.skipIf`) stays valid there.
  */
 
 import { CollectionError } from '@e2e-dev/core/lib/internal/errors';

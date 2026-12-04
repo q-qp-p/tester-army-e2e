@@ -294,6 +294,27 @@ describe.each(schemas)('%s schema', (name) => {
       expect(validate(report)).toBe(false);
     });
 
+    it('takes target-unavailable as the skip cause of an unselected result, and never with a filter', () => {
+      const report = readJson('fixtures', 'report-v1.valid.json') as {
+        run: { results: { selected: boolean; skip?: Record<string, unknown> }[] };
+      };
+      const offTarget = report.run.results.find((result) => result.skip?.['cause'] === 'target-unavailable')!;
+      expect(offTarget).toMatchObject({ selected: false, status: 'skipped', attempts: [] });
+      expect(validate(report)).toBe(true);
+      offTarget.skip!['filter'] = 'areas';
+      expect(validate(report)).toBe(false);
+
+      const invalid = readJson('fixtures', 'report-v1.invalid.json') as {
+        run: { results: { skip?: Record<string, unknown> }[] };
+      };
+      const index = invalid.run.results.findIndex((result) => result.skip?.['cause'] === 'target-unavailable');
+      expect(invalid.run.results[index]!.skip).toMatchObject({ filter: 'areas' });
+      validate(invalid);
+      expect(validate.errors).toEqual(
+        expect.arrayContaining([expect.objectContaining({ instancePath: `/run/results/${index}/skip/cause`, keyword: 'const' })]),
+      );
+    });
+
     it('takes todo as a skip cause only on a plain test result with no attempts', () => {
       const report = readJson('fixtures', 'report-v1.valid.json') as {
         run: { results: Record<string, unknown>[] };

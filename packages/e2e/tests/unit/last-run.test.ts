@@ -399,13 +399,14 @@ describe('previousFileDurations', () => {
     ]);
   });
 
-  it('times a file whose other tests a platforms list keeps off the target, but not one a filter left out', async () => {
+  it('times a file whose other tests a platforms or targets list keeps off the target, but not one a filter left out', async () => {
     const attempts = [{ durationMs: 100, artifacts: [] }];
     const durations = await previousFileDurations(
       reportFile(
         report([
           { id: 'common', status: 'passed', file: 'tests/platforms.e2e.ts', attempts },
           { id: 'ios-only', status: 'skipped', selected: false, file: 'tests/platforms.e2e.ts', skip: { cause: 'platform-unavailable', reason: 'test declares platforms [ios]' } },
+          { id: 'clean-only', status: 'skipped', selected: false, file: 'tests/platforms.e2e.ts', skip: { cause: 'target-unavailable', reason: 'test declares targets [clean]' } },
           { id: 'grep-ran', status: 'passed', file: 'tests/grep.e2e.ts', attempts },
           { id: 'grep-out', status: 'skipped', selected: false, file: 'tests/grep.e2e.ts', skip: { cause: 'filtered', reason: 'title does not match --grep' } },
         ]),

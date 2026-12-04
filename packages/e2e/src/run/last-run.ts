@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { ConfigurationError, errorMessage } from '@e2e-dev/core/lib/internal/errors';
 import { resultId } from '@e2e-dev/core/lib/internal/ids';
+import { isOffTarget } from '@e2e-dev/core/lib/run/records';
 import type { Report1Document } from '../report/build.ts';
 import { summarizeResults } from '../report/summary.ts';
 
@@ -387,12 +388,11 @@ function isError(value: unknown): value is ReportError {
  * Whether a result stands for a test its run did not carry out whole: left
  * out by a filter, never reached, or with an attempt cut short, which a retry
  * after a failure leaves under the earlier verdict. A test its `platforms`
- * list keeps off the target is not left out: no run of that target would ever
- * carry it out, so it does not make its file partial.
+ * or `targets` list keeps off the target is not left out: no run of that
+ * target would ever carry it out, so it does not make its file partial.
  */
 function leftUnmeasured(result: ReportResult): boolean {
-  const onlyPlatformExcluded = result.skip?.cause === 'platform-unavailable';
-  if ((result.selected === false && !onlyPlatformExcluded) || result.status === 'interrupted' || result.attempts.some((attempt) => attempt.status === 'interrupted')) return true;
+  if ((result.selected === false && !isOffTarget(result.skip?.cause)) || result.status === 'interrupted' || result.attempts.some((attempt) => attempt.status === 'interrupted')) return true;
   return result.skip !== undefined && UNDELIVERED_SKIPS.has(result.skip.cause);
 }
 

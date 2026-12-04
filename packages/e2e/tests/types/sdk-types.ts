@@ -796,6 +796,11 @@ test.describe.configure({ mode: 'parallel' });
 // @ts-expect-error requires was removed; platforms scopes a test to targets
 test('scoped', { requires: ['browser'] }, async () => {});
 test('scoped', { platforms: ['web'] }, async () => {});
+test('scoped to named targets', { targets: ['chromium'] }, async () => {});
+test.describe('scoped to named targets', { targets: ['chromium'] }, () => {});
+test.setup('scoped setup', { sessions: ['member'], targets: ['chromium'] }, async () => {});
+// @ts-expect-error targets is a list of target names
+test('scoped', { targets: 'chromium' }, async () => {});
 // @ts-expect-error the registrar registers a test, it is not test.skip
 test.skipIf(true)(true, 'reason');
 // A condition of any non-Promise type passes, an unknown one included; a Promise must be awaited first.
@@ -1294,6 +1299,10 @@ configTest.skipIf(false)('runs on ios after skipIf', { platforms: ['ios'] }, asy
   await app.open('/');
   await handset.closeApp();
 });
+// A targets option keeps every target's fixture types, and narrows with platforms beside it.
+configTest('runs on a named target', { targets: ['phone'], platforms: ['ios'] }, async ({ handset }) => { await handset.closeApp(); });
+// @ts-expect-error targets alone does not narrow the fixtures
+configTest('runs on a named target', { targets: ['phone'] }, async ({ handset }) => { await handset.closeApp(); });
 const options: TestOptions = { platforms: ['ios'] };
 // @ts-expect-error options typed as TestOptions keep every target
 configTest('takes options', options, async ({ handset }) => { await handset.closeApp(); });

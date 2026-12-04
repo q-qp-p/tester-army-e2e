@@ -11,12 +11,14 @@ import type { RecordingMode, TestOptions } from '@e2e-dev/core/lib/types';
 import { excludingEntry, type Collection, type CollectedTest, type UncollectedFile } from './collect.ts';
 import { assertFixtureUse } from './fixture-use.ts';
 import { groupChain } from './registry.ts';
-import type { SkipInfo } from '@e2e-dev/core/lib/run/records';
+import { isOffTarget, type SkipInfo } from '@e2e-dev/core/lib/run/records';
 
 export interface ResolvedTestOptions {
   readonly timeout: number;
   readonly retries: number;
   readonly platforms: readonly string[] | undefined;
+  /** The config's targets the test names (its or a group's `targets` option); undefined runs it on every target. */
+  readonly targets: readonly string[] | undefined;
   readonly session: string | undefined;
   readonly agentContext: string | undefined;
   /**
@@ -138,6 +140,7 @@ export function resolveOptions(test: CollectedTest, config: ResolvedConfig): Res
   let timeout = config.timeout;
   let retries = config.retries;
   let platforms: readonly string[] | undefined;
+  let targets: readonly string[] | undefined;
   let session: string | undefined;
   let pin: readonly string[] | undefined;
   let skipReason: string | undefined;
@@ -152,6 +155,7 @@ export function resolveOptions(test: CollectedTest, config: ResolvedConfig): Res
     if (layer.trace !== undefined) trace = layer.trace;
     if (layer.video !== undefined) video = layer.video;
     if (layer.platforms !== undefined) platforms = layer.platforms;
+    if (layer.targets !== undefined) targets = layer.targets;
     if (layer.session !== undefined) session = layer.session;
     if (layer.agent !== undefined) pin = typeof layer.agent === 'string' ? [layer.agent] : layer.agent;
     if (layer.agentContext !== undefined) agentContextParts.push(layer.agentContext);
@@ -190,10 +194,21 @@ export function resolveOptions(test: CollectedTest, config: ResolvedConfig): Res
     );
   }
 
+  // Checked against every target the config declares, not the ones `--target`
+  // kept: a test scoped to a target this run left out is valid, and unselected.
+  const targetNames = config.targets.map((target) => target.name);
+  for (const name of targets ?? []) {
+    if (targetNames.includes(name)) continue;
+    throw new CollectionError(
+      `test "${test.titlePath.join(' > ')}" in ${test.file} names target "${name}", which targets does not define; configured: ${targetNames.join(', ')}${didYouMean(name, targetNames)}`,
+    );
+  }
+
   return {
     timeout,
     retries,
     platforms,
+    targets,
     session,
     agents: effectiveAgents(test, pin, config.agentNames),
     agentContext: agentContextParts.length === 0 ? undefined : agentContextParts.join('\n'),
@@ -311,7 +326,7 @@ export function selectTargets(
 
 /**
  * Expands the collection into test-target pairs and applies focus, tag,
- * platform, session, and serial-closure rules, then checks the
+ * platform, target, session, and serial-closure rules, then checks the
  * fixtures each pair that runs names against its target.
  */
 export function select(
@@ -512,6 +527,9 @@ function describeNoTests(
       case 'platform-unavailable':
         count(`declare platforms other than ${pair.target.platform}`, pair.test);
         break;
+      case 'target-unavailable':
+        count(`declare targets other than ${pair.target.name}`, pair.test);
+        break;
       case 'filtered':
         count(filterNames.get(pair.skip.reason) ?? pair.skip.reason, pair.test);
         break;
@@ -615,6 +633,11 @@ function withSetupConsumers(
   return widened;
 }
 
+/** Why a `platforms` or `targets` list keeps a test off a target, inside the report's limit on a skip reason. */
+function offTargetReason(option: 'platforms' | 'targets', names: readonly string[]): string {
+  return truncateUtf8(`test declares ${option} [${names.join(', ')}]`, 8192);
+}
+
 function classifyPair(
   test: CollectedTest,
   target: ResolvedTarget,
@@ -689,7 +712,18 @@ function classifyPair(
       disposition: 'filtered',
       skip: {
         cause: 'platform-unavailable',
-        reason: `test declares platforms [${options.platforms.join(', ')}]`,
+        reason: offTargetReason('platforms', options.platforms),
+      },
+    };
+  }
+
+  if (options.targets !== undefined && !options.targets.includes(target.name)) {
+    return {
+      ...base,
+      disposition: 'filtered',
+      skip: {
+        cause: 'target-unavailable',
+        reason: offTargetReason('targets', options.targets),
       },
     };
   }
@@ -838,10 +872,10 @@ function applySessionSelection(
     const key = `${pair.target.name}::${pair.test.id}`;
     const sessions = neededSetups.get(key);
     if (sessions === undefined) return pair;
-    // A producer its own platform list filters out of the target cannot be
-    // promoted; a consumer that needs it is a configuration error, not a
-    // silent run elsewhere.
-    if (pair.skip?.cause === 'platform-unavailable') {
+    // A producer its own platform or target list filters out of the target
+    // cannot be promoted; a consumer that needs it is a configuration error,
+    // not a silent run elsewhere.
+    if (isOffTarget(pair.skip?.cause)) {
       throw new CollectionError(
         `setup test ${pair.test.id} is required by a session consumer but cannot run on target "${pair.target.name}": ${pair.skip?.reason ?? ''}`,
       );

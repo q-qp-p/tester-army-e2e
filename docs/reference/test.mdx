@@ -726,6 +726,7 @@ blocked event loop hangs it.
 | [`fail`](#fail) | `boolean \| string` | - |
 | [`only`](#only) | `boolean` | - |
 | [`platforms`](#platforms) | `readonly string[]` | - |
+| [`targets`](#targets) | `readonly string[]` | every target |
 | [`session`](#session) | `string` | - |
 | [`agentContext`](#agentcontext) | `string` | - |
 | [`agent`](#agent) | `string \| readonly string[]` | the run's agents |
@@ -817,6 +818,26 @@ Platforms the test runs on. Other targets skip it. Innermost wins.
 ```ts
 test('uses Face ID', { platforms: ['ios'] }, async ({ app }) => {});
 ```
+
+#### `targets`
+
+Names of the config's [targets](/reference/config#targets) the test runs on.
+Other targets skip it. Innermost wins. Use it when `platforms` can't tell two
+targets apart, such as two browsers or two builds of one app.
+
+```ts
+test('two users', { targets: ['chromium'] }, async ({ screen }) => {});
+describe('developer tools', { targets: ['devtools'] }, () => {});
+```
+
+- With `platforms` too, the test runs on the targets that match both.
+- `targets` doesn't change the fixture types. Add `platforms` for that.
+- A `test.setup` that a selected test depends on must run on that test's
+  targets.
+
+| Throws | When |
+| --- | --- |
+| `COLLECTION_ERROR` | The list is empty, repeats a name, or names a target that the config doesn't declare. |
 
 #### `session`
 
@@ -914,7 +935,8 @@ describe('checkout', { serial: true }, () => {
 
 | Throws | When |
 | --- | --- |
-| `COLLECTION_ERROR` | A member sets `retries`, `trace`, `video`, `session`, `platforms`, `skip`, `only`, or a nested `serial`. |
+| `COLLECTION_ERROR` | A member sets `retries`, `trace`, `video`, `session`, `platforms`, `targets`, `skip`, `only`, or a nested `serial`. |
+| `COLLECTION_ERROR` | A `describe` inside the group sets `targets`. |
 | `COLLECTION_ERROR` | A member registers through `test.skip(title, fn)`, `test.todo(title)`, `test.skipIf`, `test.runIf`, or `test.fixme(title, fn)`. |
 
 #### `parallel`
@@ -1366,6 +1388,7 @@ export interface TestOptions {
   fail?: boolean | string;
   only?: boolean;
   platforms?: readonly string[];
+  targets?: readonly string[];
   session?: string;
   agentContext?: string;
   agent?: string | readonly string[];

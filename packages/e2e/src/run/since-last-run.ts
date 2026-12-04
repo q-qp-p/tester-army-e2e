@@ -18,7 +18,7 @@ import { resultId } from '@e2e-dev/core/lib/internal/ids';
 import { isPlainObject } from '@e2e-dev/core/lib/internal/options';
 import { isStrictlyInside, onDiskPath } from '@e2e-dev/core/lib/internal/paths';
 import { outputLayout } from '@e2e-dev/core/lib/run/output';
-import { failureBeforeSkip, skippedItself, type ResultRecord, type SerialGroupRecord } from '@e2e-dev/core/lib/run/records';
+import { failureBeforeSkip, isOffTarget, skippedItself, type ResultRecord, type SerialGroupRecord } from '@e2e-dev/core/lib/run/records';
 import type { TestTargetPair } from '../collect/select.ts';
 import type { ResolvedRunConfig } from '../config/resolve-run.ts';
 import { COMMIT_HASH, GitFailure, gitOutput, repositoryRoot, runGit, withGitBudget, type GitBudgetFailure } from '../internal/git.ts';
@@ -272,7 +272,7 @@ function settledAfter(measured: SinceLastRun, document: Report1Document, collect
     if (result.kind !== 'test') continue;
     const id = resultId(result.testId, result.targetId, result.agent);
     if (result.selected !== false) settled.set(id, { testId: result.testId, tree: measured.tree });
-    else if (result.skip?.cause === 'platform-unavailable') settled.delete(id);
+    else if (isOffTarget(result.skip?.cause)) settled.delete(id);
   }
   for (const id of owedIds(document, owes)) settled.delete(id);
   return settled;

@@ -406,6 +406,7 @@ const TEST_OPTION_KEYS: readonly string[] = Object.keys({
   fail: true,
   only: true,
   platforms: true,
+  targets: true,
   session: true,
   agentContext: true,
   agent: true,
@@ -419,6 +420,7 @@ const SETUP_OPTION_KEYS: readonly string[] = Object.keys({
   retries: true,
   tags: true,
   platforms: true,
+  targets: true,
   agentContext: true,
   agent: true,
   trace: true,
@@ -433,6 +435,7 @@ const DESCRIBE_OPTION_KEYS: readonly string[] = Object.keys({
   skip: true,
   fail: true,
   platforms: true,
+  targets: true,
   session: true,
   agentContext: true,
   agent: true,
@@ -475,6 +478,7 @@ function validateCommonOptions(options: TestOptions | DescribeOptions, label: st
   }
   if (options.agent !== undefined) validateAgentOption(options.agent, label);
   if (options.tags !== undefined) validateTagsOption(options.tags, label);
+  if (options.targets !== undefined) validateTargetsOption(options.targets, label);
   for (const kind of ['trace', 'video'] as const) {
     const mode = options[kind];
     if (mode !== undefined && !isRecordingMode(mode)) {
@@ -509,6 +513,27 @@ function validateTagsOption(tags: unknown, label: string): void {
     }
     if (seen.has(tag)) throw new CollectionError(`${label}: tags lists ${JSON.stringify(tag)} twice`);
     seen.add(tag);
+  }
+}
+
+/**
+ * `targets` lists target names. An empty list would keep the test off every
+ * target, so it is refused; `skip` says that. Whether the config declares
+ * each name is checked at selection, where the config is known.
+ */
+function validateTargetsOption(targets: unknown, label: string): void {
+  if (!Array.isArray(targets) || targets.length === 0) {
+    throw new CollectionError(
+      `${label}: targets must be a non-empty list of target names, e.g. targets: ['chromium'], got ${describeValue(targets)}`,
+    );
+  }
+  for (const name of targets) {
+    if (typeof name !== 'string' || name === '') {
+      throw new CollectionError(`${label}: every entry of targets must be the name of a configured target, got ${describeValue(name)}`);
+    }
+  }
+  if (new Set(targets).size !== targets.length) {
+    throw new CollectionError(`${label}: targets lists each name once`);
   }
 }
 
@@ -557,6 +582,7 @@ function validateTestOptions(options: TestOptions, group: GroupNode | undefined,
       'video',
       'session',
       'platforms',
+      'targets',
       'skip',
       'fail',
       'only',
@@ -593,6 +619,10 @@ function validateDescribeOptions(options: DescribeOptions, parent: GroupNode | u
   }
   if (options.serial === true && groupChain(parent).some((group) => expectedFailureOption(group.options.fail) !== undefined)) {
     throw new CollectionError('a serial group cannot sit inside a group marked fail; its members cannot be expected to fail');
+  }
+  // A describe scoped to other targets would leave the unit with a hole on the rest.
+  if (options.targets !== undefined && insideSerial(parent)) {
+    throw new CollectionError('describe option "targets" cannot be set inside a serial group, which runs as one unit; set it on the serial group or a group around it');
   }
   // The serial group records as one unit, so a describe inside it cannot choose its own recordings.
   for (const kind of ['trace', 'video'] as const) {

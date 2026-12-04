@@ -100,6 +100,16 @@
           "reason": "only a filtered test names the filter that left it out",
           "filter": "areas"
         }
+      },
+      {
+        "selected": false,
+        "status": "skipped",
+        "attempts": [],
+        "skip": {
+          "cause": "target-unavailable",
+          "reason": "test declares targets [devtools]",
+          "filter": "areas"
+        }
       }
     ],
     "errors": [

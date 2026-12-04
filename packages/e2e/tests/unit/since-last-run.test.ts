@@ -279,16 +279,17 @@ describe('recordSinceLastRun', () => {
     expect(await after(before, results, ['unchanged', 'grepped', 'absent', 'other-target', 'unsettled'])).toEqual({ unchanged: HEAD, grepped: OLD, absent: OLD, 'other-target[mobile]': OLD });
   });
 
-  it('settles no test a repeat failed, a failed hook covers, or its platform no longer runs', async () => {
+  it('settles no test a repeat failed, a failed hook covers, or its platform or target no longer runs', async () => {
     const results = [
       { id: 'repeated', status: 'passed', repeat: 0 },
       { id: 'repeated', status: 'failed', repeat: 1 },
       { id: 'hooked', status: 'passed' },
       { id: 'elsewhere', status: 'passed', file: 'tests/b.e2e.ts' },
       leftOut('off-platform', { cause: 'platform-unavailable', reason: 'web only' }),
+      leftOut('off-target', { cause: 'target-unavailable', reason: 'test declares targets [clean]' }),
     ];
     const hook = { phase: 'afterAll', scope: { file: 'tests/a.e2e.ts', targetId: 'web', titlePath: [] } };
-    const ids = ['repeated', 'hooked', 'elsewhere', 'off-platform'];
+    const ids = ['repeated', 'hooked', 'elsewhere', 'off-platform', 'off-target'];
     expect(await after(settledOf(...ids.map((id) => [id, OLD] as const)), results, ids, [hook])).toEqual({ elsewhere: HEAD });
   });
 

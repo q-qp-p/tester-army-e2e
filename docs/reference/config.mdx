@@ -388,7 +388,8 @@ targets: [
 | [`fullyParallel`](#fullyparallel) | `boolean` | the config's |
 
 - `{ engine: web(), app: { url } }` is a complete target.
-- A test whose `platforms` leaves out the target's platform is skipped for
+- A test whose `platforms` leaves out the target's platform, or whose
+  [`targets`](/reference/test#targets) leaves out its name, is skipped for
   it. A `test.setup` that a selected test depends on must be runnable there,
   or selection fails with `COLLECTION_ERROR`.
 
