@@ -434,6 +434,32 @@ test('after a fill', async ({ app, screen }) => {
   );
 
   it(
+    'keeps stored screenshots where snapshotPathTemplate puts them, with no empty segment for a test file at the root of its directory',
+    async () => {
+      const { fake } = screenEngine(() => screenPng(WHITE, BLUE));
+      const options = {
+        appUrl: FAKE_APP_URL,
+        config: fakeConfig(fake, { tests: ['tests/**/*.e2e.ts', '*.e2e.ts'], snapshotPathTemplate: '__screenshots__/{testFileDir}/{testFileName}/{arg}-{target}{ext}' }),
+      };
+      const { outcome, project } = await runProject({ 'tests/home.e2e.ts': SCREEN_TEST, 'root.e2e.ts': SCREEN_TEST }, options);
+      try {
+        const errors = outcome.report.run.results.map((result) => result.attempts.at(-1)!.error?.message ?? '');
+        expect(errors.some((message) => message.includes('no stored screenshot at __screenshots__/tests/home.e2e.ts/home-fake.png'))).toBe(true);
+        expect(errors.some((message) => message.includes('no stored screenshot at __screenshots__/root.e2e.ts/home-fake.png'))).toBe(true);
+        expect(existsSync(path.join(project.dir, '__screenshots__', 'tests', 'home.e2e.ts', 'home-fake.png'))).toBe(true);
+        expect(existsSync(path.join(project.dir, '__screenshots__', 'root.e2e.ts', 'home-fake.png'))).toBe(true);
+        expect(existsSync(path.join(project.dir, 'tests', 'home.e2e.ts-snapshots'))).toBe(false);
+
+        const second = await runExisting(project, options);
+        expect(second.report.run.results.map((result) => result.attempts.at(-1)!.error)).toEqual([undefined, undefined]);
+      } finally {
+        project.cleanup();
+      }
+    },
+    60_000,
+  );
+
+  it(
     'cuts the screen to a clip, the masks painted where they fall inside it',
     async () => {
       const { fake } = screenEngine(() => screenPng(WHITE, BLUE, 2));

@@ -229,6 +229,31 @@ describe('resolveConfig', () => {
     }
   });
 
+  it('keeps snapshotPathTemplate as written, defaults it beside the test file, and leaves it out of the config digest', () => {
+    expect(resolve({}).snapshotPathTemplate).toBe('{testFilePath}-snapshots/{arg}-{target}-{platform}{ext}');
+    const moved = resolve({ snapshotPathTemplate: '__screenshots__/{testFileDir}/{testFileName}/{arg}.png' });
+    expect(moved.snapshotPathTemplate).toBe('__screenshots__/{testFileDir}/{testFileName}/{arg}.png');
+    expect(moved.configDigest).toBe(resolve({}).configDigest);
+    expect(resolve({ snapshotPathTemplate: '{testFileDir}/__screenshots__/{arg}{ext}' }).snapshotPathTemplate).toBe('{testFileDir}/__screenshots__/{arg}{ext}');
+  });
+
+  it.each([
+    { value: 42, message: 'snapshotPathTemplate must be a non-empty string, got 42' },
+    { value: ' ', message: 'snapshotPathTemplate must be a non-empty string, got " "' },
+    { value: '{testDir}/{arg}{ext}', message: 'snapshotPathTemplate has unknown token {testDir}; expected one of {testFilePath}, {testFileDir}, {testFileName}, {arg}, {target}, {platform}, {ext}' },
+    { value: '{platfrom}/{arg}{ext}', message: 'snapshotPathTemplate has unknown token {platfrom}; did you mean "platform"?' },
+    { value: 'shots/{testFileName}{ext}', message: "snapshotPathTemplate must contain {arg}, the screenshot's name, or every screenshot of a test file would share one file" },
+    { value: 'shots/{arg}', message: 'snapshotPathTemplate must end with {ext} or .png, got "shots/{arg}"' },
+    { value: '/shots/{arg}{ext}', message: 'snapshotPathTemplate must be a path inside the project, relative to its root, got "/shots/{arg}{ext}"' },
+    { value: '.{testFileDir}./{arg}{ext}', message: 'snapshotPathTemplate must be a path inside the project, relative to its root, got ".{testFileDir}./{arg}{ext}"' },
+    { value: 'shots/{target}:{arg}{ext}', message: 'snapshotPathTemplate must not contain <, >, :, ", |, ?, *, or a control character, which Windows refuses in a file name, got "shots/{target}:{arg}{ext}"' },
+    { value: 'C:\\shots\\{arg}{ext}', message: 'snapshotPathTemplate must not contain <, >, :, ", |, ?, *, or a control character, which Windows refuses in a file name, got "C:\\\\shots\\\\{arg}{ext}"' },
+    { value: '../shots/{arg}{ext}', message: 'snapshotPathTemplate must be a path inside the project, relative to its root, got "../shots/{arg}{ext}"' },
+    { value: 'shots/{target}/../../{arg}{ext}', message: 'snapshotPathTemplate must be a path inside the project, relative to its root, got "shots/{target}/../../{arg}{ext}"' },
+  ])('refuses invalid snapshotPathTemplate config with "$message"', ({ value, message }) => {
+    expect(() => resolve(invalid({ snapshotPathTemplate: value }))).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message }));
+  });
+
   it('applies the config bounds to CLI overrides too', () => {
     expect(() =>
       resolveConfig({ targets: TARGETS }, { projectRoot: ROOT, env: BASE_ENV, cli: { workers: 0 } }),

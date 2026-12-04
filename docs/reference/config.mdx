@@ -88,6 +88,7 @@ export function defineConfig<
 | [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
 | [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
 | [`output`](#output) | `string` | `'.e2e'` |
+| [`snapshotPathTemplate`](#snapshotpathtemplate) | `string` | beside the test file |
 | [`artifacts`](#artifacts) | `ArtifactsConfig` | local only |
 | [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
 | [`video`](#video) | `RecordingMode` | `'off'` |
@@ -344,6 +345,38 @@ reporters: ['list', 'junit'], // default: ['list']
 
 An id is its factory called with no options. An unknown id is
 `INVALID_CONFIG`, and so are two of `list`, `dot`, and `line` together. See [Reporters](/reference/reporters).
+
+#### `snapshotPathTemplate`
+
+Where [`toHaveScreenshot`](/reference/expect#screenshot-matchers) keeps each
+stored screenshot, as a path from the project root.
+
+```ts
+snapshotPathTemplate: '__screenshots__/{testFilePath}/{arg}-{target}{ext}',
+// default: '{testFilePath}-snapshots/{arg}-{target}-{platform}{ext}'
+```
+
+| Token | Value |
+| --- | --- |
+| `{testFilePath}` | The test file from the project root: `tests/checkout.e2e.ts` |
+| `{testFileDir}` | Its directory: `tests` |
+| `{testFileName}` | Its name: `checkout.e2e.ts` |
+| `{arg}` | The screenshot's name without `.png`, or the name an unnamed call gets |
+| `{target}` | The target's name |
+| `{platform}` | The operating system of the machine running e2e: `darwin`, `linux`, `win32` |
+| `{ext}` | `.png` |
+
+- It must contain `{arg}`, end with `{ext}` or `.png`, and stay inside the
+  project: an absolute path or a `..` segment is `INVALID_CONFIG`, and so is
+  an unknown token or one of `< > : " | ? *` outside a token.
+- Without a test file token, two test files share a screenshot of the same
+  name.
+- Without `{target}`, every target compares against the same file. Without
+  `{platform}`, so does every operating system.
+- Keep it out of [`output`](#output): a run clears the results there.
+- [`decisionFilter`](/filters) finds a test's changed screenshots only at
+  the default path.
+- It doesn't change the replay cache.
 
 #### `telemetry`
 
@@ -1862,6 +1895,7 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
   trace?: RecordingMode;
   video?: RecordingMode;
   output?: string;
+  snapshotPathTemplate?: string;
   reporters?: readonly (BuiltinReporter | Reporter)[];
   agents?: Readonly<Record<string, AgentConfig | undefined>>;
   filters?: readonly TestFilter[];

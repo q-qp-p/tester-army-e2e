@@ -181,6 +181,7 @@ export function createFixtures(environment: AttemptEnvironment): AttemptFixtures
             ci: environment.config.ci,
             update: environment.config.updateSnapshots,
             targetName: environment.target.name,
+            pathTemplate: environment.config.snapshotPathTemplate,
             file: environment.test.file,
             titlePath: environment.test.titlePath,
             written: environment.test.writtenScreenshots,

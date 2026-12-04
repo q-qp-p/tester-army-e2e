@@ -34,7 +34,7 @@ const DEFAULT_MASK_COLOR: readonly [number, number, number] = [255, 0, 255];
 const UNSAFE_NAME = /[\\/<>:"|?*\p{Cc}]/u;
 /**
  * UTF-8 bytes a name may take. A file name holds 255 bytes on every common
- * file system; the target and system suffix, an attachment's `-expected`,
+ * file system; the default target and system suffix, an attachment's `-expected`,
  * and an atomic write's temporary suffix take the rest.
  */
 const MAX_NAME_BYTES = 150;

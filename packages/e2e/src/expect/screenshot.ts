@@ -82,7 +82,7 @@ export async function expectScreenshot(
     throw new TestError('UNSUPPORTED_CAPABILITY', `${api} keeps screenshots beside a test file, so it runs only inside a test`);
   }
   const call = parseScreenshotCall(api, store, subject, nameOrOptions, maybeOptions);
-  const file = path.join(store.directory, `${call.stem}${store.suffix}.png`);
+  const file = store.file(call.stem);
   const stored: Stored = { file, shown: path.relative(store.projectRoot, file).split(path.sep).join('/') };
   const label = `${subject === undefined ? 'screen' : describeExpression(subject)} vs ${call.stem}.png`;
   await context.steps.run('assertion', api, label, async () => {

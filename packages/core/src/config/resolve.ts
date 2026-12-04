@@ -18,6 +18,7 @@ import type { ArtifactStore, ArtifactsConfig, CacheMode, ModelInstance, PassOpti
 import { isModelInstance, resolveAgentConfig, runLimits, type ResolvedAgentConfig, type ResolvedLimits } from './agent.ts';
 import { bindTargets, digestTargets, resolveTargets, TARGET_NAME_PATTERN, type PortAssignments, type ResolvedTarget } from './targets.ts';
 import { credentialNamed, credentialSecretName, envName, isSecretValue, secretValueProblem } from './secrets.ts';
+import { resolveSnapshotPathTemplate } from './snapshot-path.ts';
 
 export type { ResolvedAgentConfig, ResolvedLimits } from './agent.ts';
 export type { ResolvedApp } from './app.ts';
@@ -63,6 +64,8 @@ export interface ResolvedConfig {
   readonly artifactStore: ArtifactStore | undefined;
   /** Absolute directory the run writes its results to: `--output`, else the config's `output`, else `<projectRoot>/.e2e`. */
   readonly output: string;
+  /** Where `toHaveScreenshot` keeps a stored screenshot, from the project root: the config's `snapshotPathTemplate`, else beside the test file. */
+  readonly snapshotPathTemplate: string;
   /**
    * The agents unpinned tests run as, one result each: `agents.default`, or
    * the names `--agent` gave, in order and deduplicated. Never empty.
@@ -161,6 +164,7 @@ const TOP_LEVEL_KEYS = new Set([
   'fullyParallel',
   'artifacts',
   'output',
+  'snapshotPathTemplate',
   'trace',
   'video',
   'reporters',
@@ -321,6 +325,7 @@ export function resolveProjectConfig(
     workers,
     artifactStore,
     output,
+    snapshotPathTemplate: resolveSnapshotPathTemplate(raw.snapshotPathTemplate),
     agentNames,
     agent,
     agents,
@@ -1074,6 +1079,8 @@ function computeConfigDigest(
     failOnSkippedFailure: _failOnSkippedFailure,
     maxDuration: _maxDuration,
     fullyParallel: _fullyParallel,
+    // Where a screenshot is stored never changes what a step records.
+    snapshotPathTemplate: _snapshotPathTemplate,
     filters: _filters,
     services: _services,
     telemetry: _telemetry,

@@ -4,15 +4,14 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ArtifactSink } from './fixtures.ts';
+import { renderSnapshotPath } from '../config/snapshot-path.ts';
 
 /** Where one attempt keeps its screenshots, and how it names them. */
 export interface ScreenshotContext {
   /** The project root; stored screenshots are reported relative to it. */
   readonly projectRoot: string;
-  /** Absolute directory of the test file's stored screenshots, `<test file>-snapshots`. */
-  readonly directory: string;
-  /** Appended to every name so each target and operating system keeps its own: `-<target>-<os>`. */
-  readonly suffix: string;
+  /** The absolute path of the stored screenshot named `stem`, as the config's `snapshotPathTemplate` places it. */
+  readonly file: (stem: string) => string;
   /** The test's title path, which names a screenshot the test does not name. */
   readonly titlePath: readonly string[];
   /** `--update-snapshots`: a missing or different stored screenshot is written, and the matcher passes. */
@@ -34,6 +33,8 @@ export interface ScreenshotContextOptions {
   readonly ci: boolean;
   readonly update: boolean;
   readonly targetName: string;
+  /** The config's `snapshotPathTemplate`. */
+  readonly pathTemplate: string;
   /** The test file, project-relative with `/` separators. */
   readonly file: string;
   readonly titlePath: readonly string[];
@@ -71,12 +72,12 @@ export class WrittenScreenshots {
   }
 }
 
-/** The screenshot context of one attempt: beside the test file, one file per target and operating system. */
+/** The screenshot context of one attempt. */
 export function createScreenshotContext(options: ScreenshotContextOptions): ScreenshotContext {
   return {
     projectRoot: options.projectRoot,
-    directory: path.join(options.projectRoot, `${options.file}-snapshots`),
-    suffix: `-${options.targetName}-${process.platform}`,
+    file: (stem) =>
+      path.join(options.projectRoot, ...renderSnapshotPath(options.pathTemplate, { testFile: options.file, arg: stem, target: options.targetName }).split('/')),
     titlePath: options.titlePath,
     update: options.update,
     ci: options.ci,
