@@ -78,8 +78,6 @@ export function defineConfig<
 | [`timeout`](#timeout) | `number` | `120000` |
 | [`launchTimeout`](#launchtimeout) | `number` | `60000` |
 | [`actionTimeout`](#actiontimeout) | `number` | `30000` |
-| [`assertionTimeout`](#assertiontimeout) | `number` | `5000` |
-| [`toPass`](#topass) | `PassOptions` | [See defaults](#topass) |
 | [`expect`](#expect) | `object` | [See defaults](#expect) |
 | [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
 | [`retries`](#retries) | `number` | `0`, `1` in CI |
@@ -106,7 +104,7 @@ The full declaration is [`E2EConfig`](#e2econfig).
 - An unknown key at any level is `INVALID_CONFIG`. There is no top-level
   `app` key: each target declares [the app it tests](#the-app-under-test).
 - Every numeric value must be a safe integer, apart from the fractions in
-  [`expect.toHaveScreenshot`](#expect).
+  [`expect.toHaveScreenshot`](#expect-tohavescreenshot).
 - Every timeout in milliseconds, here and in `app.command` and `agents`, is at
   most 2147483647 (about 24 days). A larger one is `INVALID_CONFIG`.
 - An optional key takes a value or is left out. Under
@@ -190,27 +188,39 @@ actionTimeout: 10_000, // default: 30000
   bounds it.
 - `--action-timeout <ms>` overrides it for one run.
 
-#### `assertionTimeout`
+#### `expect`
 
-The default `expect` deadline, in milliseconds.
+The defaults of the matchers.
 
 ```ts
-assertionTimeout: 10_000, // default: 5000
+expect: {
+  timeout: 10_000,
+  toPass: { timeout: 10_000, intervals: [100, 250, 500] },
+  toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
+},
 ```
+
+| Option | Type | Default |
+| --- | --- | --- |
+| [`timeout`](#expect-timeout) | `number` | `5000` |
+| [`toPass`](#expect-topass) | `PassOptions` | [See defaults](#expect-topass) |
+| [`toHaveScreenshot`](#expect-tohavescreenshot) | `object` | [See defaults](#expect-tohavescreenshot) |
+
+Invalid values or unknown keys are reported as `INVALID_CONFIG` at config load.
+
+#### `expect.timeout`
+
+The default `expect` deadline, in milliseconds.
 
 - A matcher's own `timeout` option wins over it. `timeout: 0` sets no deadline
   for that matcher; the test timeout, or `cleanupTimeout` in `afterEach`,
   still bounds it.
 - `--assertion-timeout <ms>` overrides it for one run.
 
-#### `toPass`
+#### `expect.toPass`
 
 The default timeout and pauses for [retrying a block](/reference/expect#retrying-a-block).
 Each call option takes precedence over the corresponding config field.
-
-```ts
-toPass: { timeout: 10_000, intervals: [100, 250, 500] },
-```
 
 | Option | Type | Default |
 | --- | --- | --- |
@@ -222,20 +232,14 @@ toPass: { timeout: 10_000, intervals: [100, 250, 500] },
 - `intervals` is a non-empty list of positive integers in milliseconds.
   The last pause is repeated.
 
-Invalid values or unknown keys are reported as `INVALID_CONFIG` at config load.
-
 In `beforeAll`, `afterAll`, and worker fixture teardown, the configured
 defaults apply to `expect.poll` and `toPass`. Retries are capped by the
 hook deadline.
 
-#### `expect`
+#### `expect.toHaveScreenshot`
 
-The defaults of the matchers. `toHaveScreenshot` is the default tolerance of
-every [`toHaveScreenshot`](/reference/expect#screenshot-matchers) call.
-
-```ts
-expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
-```
+The default tolerance of every [`toHaveScreenshot`](/reference/expect#screenshot-matchers)
+call.
 
 | Option | Type | Default |
 | --- | --- | --- |
@@ -250,7 +254,15 @@ expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
 - A call's `threshold` replaces the config's. A call that sets `maxDiffPixels`
   or `maxDiffPixelRatio` uses neither of the config's.
 
-Invalid values or unknown keys are reported as `INVALID_CONFIG` at config load.
+#### `assertionTimeout`
+
+The older spelling of [`expect.timeout`](#expect-timeout). It still works;
+setting both is `INVALID_CONFIG`.
+
+#### `toPass`
+
+The older spelling of [`expect.toPass`](#expect-topass). It still works;
+setting both is `INVALID_CONFIG`.
 
 #### `cleanupTimeout`
 
@@ -1909,11 +1921,15 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
   timeout?: number;
   launchTimeout?: number;
   actionTimeout?: number;
-  assertionTimeout?: number;
-  toPass?: PassOptions;
   expect?: {
+    timeout?: number;
+    toPass?: PassOptions;
     toHaveScreenshot?: Pick<ScreenshotOptions, 'threshold' | 'maxDiffPixels' | 'maxDiffPixelRatio'>;
   };
+  /** The older spelling of `expect.timeout`. */
+  assertionTimeout?: number;
+  /** The older spelling of `expect.toPass`. */
+  toPass?: PassOptions;
   cleanupTimeout?: number;
   retries?: number;
   failOnSkippedFailure?: boolean;

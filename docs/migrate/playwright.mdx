@@ -50,8 +50,8 @@ A Playwright key such as `testDir`, `baseURL`, `use`, `webServer`, or
 | `projects` | `targets`, one engine instance each |
 | `testDir`, `testMatch`, `testIgnore` | `tests`, globs from the project root; a leading `!` excludes |
 | `retries`, `workers`, `timeout` | the same names, with [other defaults](#defaults-that-differ); `workers` is an integer |
-| `expect.timeout`, `use.actionTimeout`, `globalTimeout` | `assertionTimeout`, `actionTimeout`, `maxDuration`; the `maxDuration` clock starts with the tests, not app startup |
-| `expect.toPass` | Top-level [`toPass`](/reference/config#topass) |
+| `expect.timeout`, `use.actionTimeout`, `globalTimeout` | `expect.timeout`, `actionTimeout`, `maxDuration`; the `maxDuration` clock starts with the tests, not app startup |
+| `expect.toPass` | [`expect.toPass`](/reference/config#expect-topass) |
 | `snapshotPathTemplate`, `snapshotDir` | [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate), from the project root; `{target}` for `{projectName}`, and no `{testDir}`, `{snapshotDir}`, or `{testName}` |
 | `maxFailures`, `use.headless: false` | `--max-failures <n>` and `--headed` on the CLI |
 | `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`, with `htmlReporter` from `@e2e-dev/html-reporter`; also `dot`, `line`, `json`, `markdown`, and `ctrf`; `output`, default `.e2e` |
@@ -426,7 +426,7 @@ purpose. Use the workaround, or keep the test in Playwright.
 | --- | --- | --- |
 | Test timeout | 30 s | 120 s, `timeout` |
 | Action timeout | none | 30 s, `actionTimeout` |
-| Expect timeout | 5 s | 5 s, `assertionTimeout` |
+| Expect timeout | 5 s | 5 s, `expect.timeout` |
 | Navigation timeout | none | 120 s, the test budget |
 | Retries | 0 | 1 in CI, 0 locally |
 | Workers | half the CPU cores | 1 in CI, half the CPU cores locally |

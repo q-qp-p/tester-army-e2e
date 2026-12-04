@@ -196,9 +196,30 @@ describe('resolveConfig', () => {
     expect(() => resolve(invalid({ expect: { toHaveScreenshot: value } }))).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message }));
   });
 
+  it('reads timeout and toPass from expect as it reads their top-level spellings', () => {
+    const grouped = resolve({ expect: { timeout: 250, toPass: { timeout: 200 } } });
+    const flat = resolve({ assertionTimeout: 250, toPass: { timeout: 200 } });
+    expect(grouped.assertionTimeout).toBe(250);
+    expect(grouped.toPass).toEqual({ timeout: 200, intervals: [100, 250, 500, 1000] });
+    expect(grouped.configDigest).toBe(flat.configDigest);
+    expect(grouped.configDigest).not.toBe(resolve({}).configDigest);
+    expect(resolveConfig({ targets: TARGETS, expect: { timeout: 250 } }, { projectRoot: ROOT, env: BASE_ENV, cli: { assertionTimeout: 900 } }).assertionTimeout).toBe(900);
+  });
+
+  it.each([
+    { raw: { expect: { timeout: 250 }, assertionTimeout: 250 }, message: 'assertionTimeout and expect.timeout are both set; keep expect.timeout' },
+    { raw: { expect: { toPass: {} }, toPass: {} }, message: 'toPass and expect.toPass are both set; keep expect.toPass' },
+    { raw: { expect: { timeout: '5s' } }, message: 'expect.timeout must be a positive safe integer of milliseconds, got "5s"' },
+    { raw: { expect: { toPass: { tiemout: 200 } } }, message: 'expect.toPass has unknown key "tiemout"; did you mean "timeout"?' },
+    { raw: { expect: { toPass: { intervals: [0] } } }, message: 'expect.toPass.intervals[0] must be a positive safe integer of milliseconds, got 0' },
+  ])('refuses expect defaults with "$message"', ({ raw, message }) => {
+    expect(() => resolve(invalid(raw))).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message }));
+  });
+
   it.each([
     { value: null, message: 'expect must be an object, got null' },
     { value: { toHaveScreenshots: {} }, message: 'expect has unknown key "toHaveScreenshots"; did you mean "toHaveScreenshot"?' },
+    { value: { assertionTimeout: 250 }, message: 'expect has unknown key "assertionTimeout"; expected one of timeout, toPass, toHaveScreenshot' },
   ])('refuses invalid expect config with "$message"', ({ value, message }) => {
     expect(() => resolve(invalid({ expect: value }))).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message }));
   });

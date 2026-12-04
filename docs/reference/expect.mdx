@@ -389,7 +389,7 @@ Both forms take the [Screenshot options](#screenshot-options). `fullPage` and
 | `maxDiffPixelRatio` | `number` | `0` |
 | `mask` | `readonly Locator[]` | - |
 | `maskColor` | `string` | `#ff00ff` |
-| `timeout` | `number` | `config.assertionTimeout` |
+| `timeout` | `number` | `config.expect.timeout` |
 | `fullPage` | `boolean` | `false` |
 | `clip` | `{ x, y, width, height }` | - |
 
@@ -397,7 +397,7 @@ Both forms take the [Screenshot options](#screenshot-options). `fullPage` and
   same, from 0 (exact) to 1.
 - `maxDiffPixels` is how many pixels may differ.
 - `maxDiffPixelRatio` is the share of the pixels that may differ, from 0 to 1.
-- [`config.expect.toHaveScreenshot`](/reference/config#expect) sets the
+- [`config.expect.toHaveScreenshot`](/reference/config#expect-tohavescreenshot) sets the
   default `threshold`, and the default `maxDiffPixels` and `maxDiffPixelRatio`
   of a call that sets neither.
 - `mask` lists locators painted over before comparing, for content that
@@ -912,7 +912,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 
 | Option | Type | Default |
 | --- | --- | --- |
-| `timeout` | `number` | `config.assertionTimeout` during an attempt or hook, 5000 ms outside both |
+| `timeout` | `number` | `config.expect.timeout` during an attempt or hook, 5000 ms outside both |
 | `interval` (deprecated) | `number` | - |
 | `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
 | `message` | `string` | - |
@@ -923,7 +923,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
   it is capped by the hook deadline. `0` polls until that cap, so outside a
   test, hook, or hosted session it is `INVALID_CONFIG`. The maximum timeout
   is 2147483647 ms. A hosted session (`openHost()`) defaults to
-  `config.assertionTimeout` too.
+  `config.expect.timeout` too.
 - `interval` is the pause between reads in milliseconds, a finite number
   above 0. It is deprecated: pass `intervals: [<ms>]`. It will be removed no
   earlier than April 1, 2027.
@@ -997,8 +997,8 @@ await expect(async () => {
 
 | Option | Type | Default |
 | --- | --- | --- |
-| `timeout` | `number` | [`config.toPass.timeout`](/reference/config#topass), or `0` |
-| `intervals` | `readonly number[]` | [`config.toPass.intervals`](/reference/config#topass), or `[100, 250, 500, 1000]` |
+| `timeout` | `number` | [`config.expect.toPass.timeout`](/reference/config#expect-topass), or `0` |
+| `intervals` | `readonly number[]` | [`config.expect.toPass.intervals`](/reference/config#expect-topass), or `[100, 250, 500, 1000]` |
 
 - `timeout` is the deadline in milliseconds, from 0 through 2147483647. At
   `0` there is no timeout, and the block is retried until the test or hook
@@ -1065,7 +1065,7 @@ teardown, the last error is included in the timeout message.
 
 | Property | Value |
 | --- | --- |
-| Default timeout | [`config.assertionTimeout`](/reference/config#assertiontimeout) |
+| Default timeout | [`config.expect.timeout`](/reference/config#expect-timeout) |
 | Override | `{ timeout }` in milliseconds, on every locator and `browser` matcher |
 | Unknown option | `INVALID_ARGUMENT`; see [Option validation](#option-validation) |
 | Failure code | `ASSERTION_FAILED`, exit code 1 |

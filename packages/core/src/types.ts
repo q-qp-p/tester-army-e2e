@@ -1393,6 +1393,10 @@ export interface ScreenScreenshotOptions extends ScreenshotOptions, AppScreensho
 
 /** The `expect` config key: defaults of the matchers. */
 export interface ExpectConfig {
+  /** Default `expect` deadline in milliseconds; default 5000. */
+  timeout?: number;
+  /** Default timeout and pauses for `expect(fn).toPass()`. */
+  toPass?: PassOptions;
   /**
    * Default tolerance of every `toHaveScreenshot` call. A call's `threshold`
    * replaces the config's, and a call that sets `maxDiffPixels` or
@@ -1563,7 +1567,7 @@ export type SoftValueExpectation<T> = Omit<ValueExpectation<T>, 'toMatchSchema' 
 };
 
 export interface PollOptions {
-  /** Deadline in milliseconds. Default `config.assertionTimeout` in an e2e test, suite hook, or `openHost()` session, else 5000. */
+  /** Deadline in milliseconds. Default `config.expect.timeout` in an e2e test, suite hook, or `openHost()` session, else 5000. */
   timeout?: number;
   /**
    * Pause between reads in milliseconds.
@@ -1578,13 +1582,13 @@ export interface PollOptions {
 
 export type PassOptions = {
   /**
-   * Timeout in milliseconds. In `config.toPass` it defaults to 0: only the test, hook, or session deadline applies.
+   * Timeout in milliseconds. In `config.expect.toPass` it defaults to 0: only the test, hook, or session deadline applies.
    * On a call it defaults to the configured value when an e2e test, suite hook, or `openHost()` session
    * supplies it, else 0. With none of them active, 0 is `INVALID_CONFIG`.
    */
   timeout?: number;
   /**
-   * Pauses between tries in milliseconds. The last pause is repeated. In `config.toPass` they default to
+   * Pauses between tries in milliseconds. The last pause is repeated. In `config.expect.toPass` they default to
    * [100, 250, 500, 1000]. On a call they default to the configured value when an e2e test, suite hook,
    * or `openHost()` session supplies it, else [100, 250, 500, 1000].
    */
@@ -2161,9 +2165,9 @@ export interface ProjectConfig<Services = Readonly<Record<string, unknown>>> {
   launchTimeout?: number;
   /** Budget of every engine operation in milliseconds; default 30000. */
   actionTimeout?: number;
-  /** Default `expect` deadline in milliseconds; default 5000. */
+  /** The older spelling of `expect.timeout`. Setting both is `INVALID_CONFIG`. */
   assertionTimeout?: number;
-  /** Default timeout and pauses for `expect(fn).toPass()`. */
+  /** The older spelling of `expect.toPass`. Setting both is `INVALID_CONFIG`. */
   toPass?: PassOptions;
   /** Defaults of the `expect` matchers. */
   expect?: ExpectConfig;

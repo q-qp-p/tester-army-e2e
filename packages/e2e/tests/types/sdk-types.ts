@@ -242,6 +242,9 @@ customExecutorObservation.keyboardVisible satisfies boolean | undefined;
 ({ targets, toPass: { timeout: 200, intervals: [10, 20] } }) satisfies E2EConfig;
 // @ts-expect-error Only timeout and intervals are valid in toPass config.
 ({ targets, toPass: { timeout: 200, interval: 10 } }) satisfies E2EConfig;
+({ targets, expect: { timeout: 250, toPass: { timeout: 200, intervals: [10, 20] } } }) satisfies E2EConfig;
+// @ts-expect-error The deadline under expect is timeout.
+({ targets, expect: { assertionTimeout: 250 } }) satisfies E2EConfig;
 ({ targets, expect: { toHaveScreenshot: { threshold: 0.1, maxDiffPixels: 10, maxDiffPixelRatio: 0.01 } } }) satisfies E2EConfig;
 // @ts-expect-error Only the tolerance options are valid in expect.toHaveScreenshot config.
 ({ targets, expect: { toHaveScreenshot: { mask: [] } } }) satisfies E2EConfig;
