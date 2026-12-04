@@ -82,6 +82,25 @@ function callStack(): string | undefined {
   }
 }
 
+/**
+ * Runs `work` owned by the current phase, which cancels it through the signal
+ * and fails when it returns while the work still runs; outside a phase the
+ * work runs untracked, without a signal.
+ */
+export function track<T>(label: string, work: (signal?: AbortSignal) => Promise<T>): Promise<T> {
+  const scope = currentPollScope() ?? currentAttempt()?.polls;
+  // Work started inside a poll read ends with that read: a read the poll gave up on must leave nothing running in the phase.
+  const readSignal = pollReadSignal();
+  if (scope === undefined) return work(readSignal);
+  return scope.track(label, callStack(), (scopeSignal) => work(anySignal([scopeSignal, readSignal])));
+}
+
+/** `signals` as one; none when there is none. */
+export function anySignal(signals: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
+  const set = signals.filter((signal) => signal !== undefined);
+  return set.length > 1 ? AbortSignal.any(set) : set[0];
+}
+
 /** Tracks a retry in the current phase and applies the phase deadline to reads and waits. */
 export function retry(
   read: () => unknown,
@@ -89,16 +108,13 @@ export function retry(
   options: RetryOptions,
   context: RetryContext | undefined,
 ): Promise<unknown> {
-  const scope = currentPollScope() ?? currentAttempt()?.polls;
-
-  const run = async (scopeSignal?: AbortSignal): Promise<unknown> => {
+  const run = async (trackSignal?: AbortSignal): Promise<unknown> => {
     const { api, label, timeout, intervals, message, noSample } = options;
     const budget = context?.budget;
     const phaseSignal = budget?.signal;
     // The phase that started the poll cancels it when it returns without
     // awaiting it, so the poll can never fail whatever runs after.
-    const signals = [phaseSignal, scopeSignal, pollReadSignal()].filter((signal) => signal !== undefined);
-    const signal = signals.length === 0 ? undefined : AbortSignal.any(signals);
+    const signal = anySignal([phaseSignal, trackSignal]);
     if (signal?.aborted) throw abortError(signal, cancelledError);
 
     const startedAt = Date.now();
@@ -175,7 +191,7 @@ export function retry(
     throw assertionFailure(end.deadline, end.at);
   };
 
-  return scope === undefined ? run() : scope.track(options.label, callStack(), run);
+  return track(options.label, run);
 }
 
 /** A malformed option would poll forever; it is refused before the first read. */

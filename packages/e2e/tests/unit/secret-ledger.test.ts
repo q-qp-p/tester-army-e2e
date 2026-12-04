@@ -1,5 +1,6 @@
 /** The attempt secret ledger: live registration and rotation-safe redaction. */
 
+import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { SecretLedger, StreamRedactor } from '@e2e-dev/core/lib/internal/redact';
 import { redactResult, textResult } from '../../src/session-tools/tools.ts';
@@ -70,6 +71,56 @@ describe('encoded forms', () => {
     expect(quoted.redact('it&#039;s &lt;ok&gt;')).toBe('<secret:quoted>');
     expect(quoted.redact('it&#x27;s &#x3c;ok&#x3E;')).toBe('<secret:quoted>');
     expect(quoted.redact('it&apos;s &lt;ok&gt;')).toBe('<secret:quoted>');
+  });
+
+  it('redacts a value as util.inspect prints it, once and inside a JSON string', () => {
+    for (const secret of ['pa\'ss"wo`rd123', 'abc\x07defgh', 'abc\x7fdef\x9fgh', 'tab\tand\vfeed']) {
+      const password = new SecretLedger([['pw', secret]]);
+      const printed = inspect({ pw: secret, [secret]: 1 });
+      expect(printed).not.toContain(secret);
+      expect(password.redact(printed)).toBe("{ pw: '<secret:pw>', '<secret:pw>': 1 }");
+      expect(password.redact(JSON.stringify({ message: printed }))).not.toMatch(/pa|abc|tab/);
+    }
+  });
+
+  it('redacts a long multi-line value that util.inspect continues over lines, at any depth', () => {
+    const pem = `-----BEGIN PRIVATE KEY-----\n${'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC'.repeat(3)}\n${'x'.repeat(70)}\n-----END PRIVATE KEY-----`;
+    const key = new SecretLedger([['key', pem]]);
+    for (const value of [{ pem }, { deep: { deeper: [{ pem }] } }, [`'${pem}`], [`'"${pem}`]]) {
+      const printed = inspect(value, { depth: 8 });
+      expect(printed).toContain(' +\n');
+      for (const text of [printed, JSON.stringify({ stdout: printed })]) {
+        const redacted = key.redact(text);
+        expect(redacted).toContain('<secret:key>');
+        expect(redacted).not.toMatch(/BEGIN|MIIE|xxxx|END/);
+      }
+    }
+    // 70 levels of nesting indent the continued lines by more than any fixed width would allow for.
+    let nested: unknown = { pem };
+    for (let level = 0; level < 70; level += 1) nested = { nested };
+    const deep = inspect(nested, { depth: Infinity });
+    expect(deep).toMatch(/ \+\n {140,}'/);
+    expect(key.redact(deep)).not.toMatch(/BEGIN|MIIE|xxxx|END/);
+    // Written a few characters at a time, a stream releases nothing of it either.
+    let wide: unknown = { pem };
+    for (let level = 0; level < 400; level += 1) wide = { wide };
+    const written = `before ${inspect(wide, { depth: Infinity })} after`;
+    for (const size of [1, 7, 4096]) {
+      const stream = new StreamRedactor(key);
+      let out = '';
+      for (let at = 0; at < written.length; at += size) out += stream.push(written.slice(at, at + size));
+      expect(out + stream.flush()).toBe(key.redact(written));
+    }
+    // Spaces that continue no string are passed on, not kept until the end.
+    const spaces = new StreamRedactor(key);
+    let passed = 0;
+    for (let piece = 0; piece < 50; piece += 1) passed += spaces.push(' '.repeat(4096)).length;
+    expect(50 * 4096 - passed).toBeLessThan(key.maxFormLength);
+    // Nor are the spaces after a ` +` and a line break that end no string.
+    const sum = new StreamRedactor(key);
+    passed = sum.push('total = a +\n').length;
+    for (let piece = 0; piece < 50; piece += 1) passed += sum.push(' '.repeat(4096)).length;
+    expect(50 * 4096 - passed).toBeLessThan(key.maxFormLength);
   });
 
   it('redacts \\uXXXX JSON escapes in either hex case, once and twice quoted', () => {

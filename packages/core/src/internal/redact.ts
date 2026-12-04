@@ -43,6 +43,8 @@ interface Compiled {
   readonly maxMarkerLength: number;
   /** Whether a value can match across a line break, holding one or inner whitespace one stands for: the one case an unfinished line cannot be cut from the line before it. */
   readonly spansLines: boolean;
+  /** Whether a value holds a line feed, the one `INSPECT_LINE_BREAK` stands for: only then does an occurrence reach across the indentation of a continued string. */
+  readonly continuesStrings: boolean;
   /** Whether a known name holds a line break, so its marker runs across one: a secret's name is not limited to name characters. */
   readonly namesSpanLines: boolean;
 }
@@ -81,6 +83,7 @@ function compile(values: readonly (readonly [string, string])[], wholeOnly: Read
       maxFormLength: 0,
       maxMarkerLength: 0,
       spansLines: false,
+      continuesStrings: false,
       namesSpanLines: false,
     };
   }
@@ -152,6 +155,7 @@ function compile(values: readonly (readonly [string, string])[], wholeOnly: Read
     maxFormLength: Math.max(...patterns.map(({ maxLength }) => maxLength)),
     maxMarkerLength: Math.max(...markers.map((marker) => marker.length)),
     spansLines: entries.some(([, value]) => value.includes('\n') || /\s/.test(value.trim())),
+    continuesStrings: entries.some(([, value]) => value.includes('\n')),
     namesSpanLines: entries.some(([name]) => name.includes('\n')),
   };
 }
@@ -216,9 +220,67 @@ function valuePattern(value: string): Pattern {
  */
 function whitespaceRun(run: string): Pattern {
   const spelled = [...new Set([' ', ...run])].flatMap(spellings).filter((spelling) => !/^\s$/.test(spelling));
-  const one = alternation([{ source: '\\s', maxLength: 1 }, ...distinct(spelled).map(exact)]);
+  const one = alternation([{ source: '\\s', maxLength: 1 }, ...distinct(spelled).map(exact), ...(run.includes('\n') ? [INSPECT_LINE_BREAK] : [])]);
   const count = [...run].length;
   return { source: `${one.source}{1,${count}}`, maxLength: one.maxLength * count };
+}
+
+/** The indentation of a continued string that a stream holds back for; `INSPECT_LINE_BREAK` itself matches any. */
+const INSPECT_INDENT_HELD = 130;
+
+/** `INSPECT_LINE_BREAK` as written, or as it reads once the output is put inside a JSON string. */
+function inspectLineBreak(inJson: boolean): Pattern {
+  const lineFeed = inJson ? String.raw`\\\\n` : String.raw`\\n`;
+  const newLine = inJson ? String.raw`\\n` : String.raw`\n`;
+  const quote = inJson ? String.raw`(?:'|\\"|` + '`)' : `['"\`]`;
+  return {
+    source: `${lineFeed}${quote} \\+${newLine} *${quote}`,
+    // The escaped line feed, a quote, ` +`, the line break, and a quote.
+    maxLength: (inJson ? 11 : 7) + INSPECT_INDENT_HELD,
+  };
+}
+
+/**
+ * A line feed as `util.inspect` writes it in a long string inside a value
+ * (`console.log` of an object that holds a PEM key): the string is cut after
+ * each one and continued on the next line, `'first\n' +` then `'second'`
+ * under the value's indentation, in whichever quote the string is printed.
+ * The indentation has no limit, so the pattern sets none. `maxLength` counts
+ * `INSPECT_INDENT_HELD` spaces of it, and `heldFrom` counts a longer run in
+ * a stream the same way.
+ */
+const INSPECT_LINE_BREAK: Pattern = alternation([inspectLineBreak(false), inspectLineBreak(true)]);
+
+/** The end of a string `util.inspect` continues on the next line: its escaped line feed, the closing quote, ` +`, and the line break, as written or inside a JSON string. */
+const CONTINUED_STRING = /(?:\\n['"`] \+\n|\\\\n(?:'|\\"|`) \+\\n)$/;
+/** The most characters `CONTINUED_STRING` reads. */
+const CONTINUED_STRING_LENGTH = 10;
+
+/**
+ * Where the last `budget` characters of `text` start, with the indentation
+ * of a continued string counted as at most `INSPECT_INDENT_HELD`, the way
+ * `maxLength` counts it: what a stream holds back then reaches across an
+ * indentation of any depth. Only the spaces after a string continued that
+ * way count less; any other run of spaces is released as before.
+ */
+function heldFrom(text: string, budget: number): number {
+  let index = text.length;
+  while (index > 0 && budget > 0) {
+    if (text[index - 1] !== ' ') {
+      index -= 1;
+      budget -= 1;
+      continue;
+    }
+    let start = index - 1;
+    while (start > 0 && text[start - 1] === ' ') start -= 1;
+    const length = index - start;
+    const continues = CONTINUED_STRING.test(text.slice(Math.max(0, start - CONTINUED_STRING_LENGTH), start));
+    const cost = continues ? Math.min(length, INSPECT_INDENT_HELD) : length;
+    if (cost > budget) return index - Math.min(budget, length);
+    index = start;
+    budget -= cost;
+  }
+  return index;
 }
 
 /** The most characters `characterPatterns` keeps; one past that is built on every use. */
@@ -246,7 +308,7 @@ function character(ch: string): Pattern {
   const expanded = forms
     .filter((form) => [...form].length > 1)
     .map((form) => concat([...form].map((part) => alternation(distinct(spellings(part)).map(exact)))));
-  const pattern = alternation([...distinct(single).map(exact), ...expanded]);
+  const pattern = alternation([...distinct(single).map(exact), ...expanded, ...(ch === '\n' ? [INSPECT_LINE_BREAK] : [])]);
   if (characterPatterns.size < CHARACTER_CACHE_LIMIT) characterPatterns.set(ch, pattern);
   return pattern;
 }
@@ -453,13 +515,16 @@ const NAMED_REFERENCES: Readonly<Record<string, readonly string[]>> = {
  * of those once more inside a quoted JSON string (a JSON request body inside
  * a HAR field); as an HTML character reference, named, decimal, zero-padded
  * decimal, or hex; and percent-encoded, with `+` for a space; and a double
- * quote doubled, as CSV writes it inside a quoted field. Hex digits are
- * spelled in lower case; the pattern's `i` flag matches them in upper too. A
- * letter or digit has one spelling: no serializer rewrites those.
+ * quote doubled, as CSV writes it inside a quoted field. Also as Node's
+ * `util.inspect` writes it, which is how `console.log` and an assertion
+ * message print a string inside a value: `\'` for a single quote and `\xNN`
+ * for a control character, each once more inside a quoted JSON string. Hex
+ * digits are spelled in lower case; the pattern's `i` flag matches them in
+ * upper too. A letter or digit has one spelling: no serializer rewrites those.
  */
 function spellings(ch: string): string[] {
   if (/^[A-Za-z0-9]$/.test(ch)) return [ch];
-  const inJson = [JSON.stringify(ch).slice(1, -1), unicodeEscape(ch), ...(ch === '/' ? ['\\/'] : [])];
+  const inJson = [JSON.stringify(ch).slice(1, -1), unicodeEscape(ch), ...(ch === '/' ? ['\\/'] : []), ...inspectEscape(ch)];
   const codePoint = ch.codePointAt(0) ?? 0;
   const decimal = String(codePoint);
   return [
@@ -476,6 +541,14 @@ function spellings(ch: string): string[] {
       ...(ch === '"' ? ['""'] : []),
     ]),
   ];
+}
+
+/** The escapes of `util.inspect` that JSON does not share: `\'`, and `\xNN` for a C0 or C1 control character. */
+function inspectEscape(ch: string): string[] {
+  if (ch === "'") return ["\\'"];
+  const code = ch.charCodeAt(0);
+  const control = ch.length === 1 && (code < 0x20 || (code >= 0x7f && code <= 0x9f));
+  return control ? [`\\x${code.toString(16).padStart(2, '0')}`] : [];
 }
 
 /** `\uXXXX` per UTF-16 code unit. */
@@ -790,17 +863,18 @@ export class SecretLedger {
    * The marker moves come first: the other way round the cut could land
    * inside an occurrence holding a `<`. Occurrences never overlap, so each
    * move is one, and what is held stays under twice `maxFormLength` plus a
-   * marker. No occurrence holds a line break unless a value spans lines, so
+   * marker, and with a value that holds a line feed, the indentation of a
+   * continued string past what `heldFrom` counts of it. No occurrence holds a line break unless a value spans lines, so
    * none runs across a cut that follows one: a stream of finished lines is
    * searched once, by `redact`.
    */
   holdFrom(text: string): number {
-    const { pattern, knownMarkers, markers, spansLines, namesSpanLines, maxFormLength, maxMarkerLength } = this.compile();
+    const { pattern, knownMarkers, markers, spansLines, continuesStrings, namesSpanLines, maxFormLength, maxMarkerLength } = this.compile();
     if (pattern === undefined || knownMarkers === undefined) return text.length;
     let lineStart = spansLines ? 0 : text.lastIndexOf('\n') + 1;
     const openBeforeLine = namesSpanLines && lineStart > 0 ? text.lastIndexOf('<', lineStart - 1) : -1;
     if (openBeforeLine !== -1 && lineStart - openBeforeLine < maxMarkerLength) lineStart = 0;
-    let cut = Math.max(lineStart, text.length - (maxFormLength - 1));
+    let cut = Math.max(lineStart, continuesStrings ? heldFrom(text, maxFormLength - 1) : text.length - (maxFormLength - 1));
     // No known marker runs across `lineStart`, so scanning from it picks the ones `redact` picks. Start and end pairs, flat.
     let spans: readonly number[] = NO_SPANS;
     if (text.includes(MARKER_OPEN, lineStart)) {

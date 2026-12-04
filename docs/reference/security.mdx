@@ -250,7 +250,7 @@ agent's `system`, and an `e2e explore` goal.
 
 | Rule | Detail |
 | --- | --- |
-| Forms matched | As written, JSON-escaped, HTML-escaped, and percent-encoded, in any letter case (so CSS `text-transform` doesn't hide it), and with whitespace collapsed. |
+| Forms matched | As written, JSON-escaped, HTML-escaped, percent-encoded, and as `console.log` prints a string inside a value (a long multi-line one continued over lines included), in any letter case (so CSS `text-transform` doesn't hide it), and with whitespace collapsed. |
 | Cut text | Text cut at a length limit is masked when it ends with the first 8 or more characters of a value, or half of a value shorter than 16, as written or whitespace collapsed. |
 | Observed screen | Every string (names, text, values, test ids, attributes, selectors, frame paths) is redacted once, before the model, an executor's tree, a replay cache descriptor, or an end anchor reads it. |
 | Titles | Redacted when the runner collects the test file. The test id, `--grep`, reporters, and artifact and failure-page file names see `<secret:name>`. Two titles that differ only in a secret value are a duplicate title path. |
