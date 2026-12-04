@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundToolOutput, MAX_TOOL_OUTPUT_BYTES, MAX_TOOL_OUTPUT_LINES } from '@e2e-dev/core/lib/agent/tool-output';
+import { boundToolOutput, boundToolResult, MAX_TOOL_OUTPUT_BYTES, MAX_TOOL_OUTPUT_LINES } from '@e2e-dev/core/lib/agent/tool-output';
 
 /** The whole returned text, notice included, must fit the advertised limits. */
 function expectWithinLimits(text: string, maxLines = MAX_TOOL_OUTPUT_LINES, maxBytes = MAX_TOOL_OUTPUT_BYTES): void {
@@ -50,5 +50,22 @@ describe('boundToolOutput', () => {
     expect(bound.totalBytes).toBe(1200);
     expectWithinLimits(bound.text, 10, 1024);
     expect(bound.text).not.toContain('�');
+  });
+});
+
+describe('boundToolResult', () => {
+  it('keeps a structured result that fits as it is', () => {
+    const result = { rows: [{ id: 1, name: 'Ada' }] };
+    expect(boundToolResult(result)).toBe(result);
+  });
+
+  it('sends a structured result past the byte limit as its JSON, cut to the byte limit and not short of it', () => {
+    const result = { rows: Array.from({ length: 2_000 }, (_, id) => ({ id, name: `row ${String(id)}` })) };
+    const bound = boundToolResult(result);
+    expect(typeof bound).toBe('string');
+    expectWithinLimits(bound as string);
+    expect(bound as string).toMatch(/^\{"rows":\[\{"id":0,"name":"row 0"\}/);
+    expect(bound as string).toContain('[tool output truncated:');
+    expect(Buffer.byteLength(bound as string, 'utf8')).toBeGreaterThan(MAX_TOOL_OUTPUT_BYTES - 512);
   });
 });

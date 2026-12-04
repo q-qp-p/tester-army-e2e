@@ -597,4 +597,30 @@ describe('tool output sent to the model', () => {
       expect(results).not.toContain(token.slice(0, 8));
     } finally { project.cleanup(); }
   });
+
+  it('cuts an object result over 16 KiB to its JSON text, and leaves a tool with toModelOutput its object', async () => {
+    const rows = () => ({ rows: Array.from({ length: 2_000 }, (_, id) => ({ id, name: `row ${String(id)}` })) });
+    const fake = createFakeEngine({ tree: { ref: { id: 'root', revision: '' }, role: 'document' } });
+    const model = installFakeLoopModel(call => call.turn === 1
+      ? [{ toolName: 'large', input: {} }, { toolName: 'rendered', input: {} }]
+      : [{ toolName: 'complete_step', input: { status: 'passed', summary: 'checked' } }]);
+    const { outcome, project } = await runProject({
+      'tests/large.e2e.ts': `import { test } from 'e2e'; test('large results', async ({ agent }) => { await agent.act('read the rows'); });`,
+    }, { config: {
+      targets: [{ name: 'fake', engine: fake.engine }],
+      cache: 'off',
+      agents: { default: { model, tools: {
+        large: defineTool({ description: 'large', inputSchema: z.object({}), execute: async () => rows() }, { mutates: false }),
+        rendered: defineTool({ description: 'rendered', inputSchema: z.object({}), execute: async () => rows(), toModelOutput: ({ output }) => ({ type: 'text', value: `${String(output.rows.length)} rows` }) }, { mutates: false }),
+      } } },
+    } });
+    try {
+      expect(resultByTitle(outcome, 'large results').status).toBe('passed');
+      const [large, rendered] = loopCalls[1]!.toolResults;
+      expect(large).toMatch(/^\{"rows":\[\{"id":0,"name":"row 0"\}/);
+      expect(large).toContain('[tool output truncated:');
+      expect(Buffer.byteLength(large!)).toBeLessThanOrEqual(16384);
+      expect(rendered).toBe('2000 rows');
+    } finally { project.cleanup(); }
+  });
 });

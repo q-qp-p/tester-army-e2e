@@ -627,7 +627,9 @@ export class ActionDispatcher {
       for (let screens = 0; ; screens += 1) {
         // Only the list being paged is read while it is on screen; once it is
         // gone the whole screen is, as the paging itself falls back to the viewport.
-        const scope = within === undefined || observation.kind !== 'semantic' ? undefined : observation.nodes.get(within.id);
+        // The list is re-found as paging re-finds it, `#` prefix, renumbered
+        // tree, and renamed scroll view included, so the two read one node.
+        const scope = within === undefined || observation.kind !== 'semantic' ? undefined : this.scrollTargetOrLost(within)?.node;
         const found = observation.kind === 'semantic' ? nodeReading(observation, needle, scope) : undefined;
         if (found !== undefined) {
           // An engine that can bring a node in does, whatever the box says: a

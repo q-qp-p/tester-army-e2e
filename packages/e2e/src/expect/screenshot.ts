@@ -5,7 +5,7 @@
  * with nothing of its own to implement.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
 import { writeFileAtomic } from '@e2e-dev/core/lib/internal/atomic-write';
@@ -14,6 +14,7 @@ import { compareImages, decodePng, diffImage, encodePng, type ImageComparison, t
 import { pollReads, type Deadline, type ReadWindow } from '@e2e-dev/core/lib/internal/time';
 import { describeExpression } from '@e2e-dev/core/lib/locator/expression';
 import type { ScreenContext } from '@e2e-dev/core/lib/locator/screen';
+import { writeNumberedArtifact } from '@e2e-dev/core/lib/run/artifacts';
 import type { ScreenshotContext } from '@e2e-dev/core/lib/run/screenshots';
 import type { ScreenExpectation, ScreenScreenshotOptions } from '@e2e-dev/core/lib/types';
 import { parseScreenshotCall, type ScreenshotCall } from './screenshot-call.ts';
@@ -269,19 +270,16 @@ function formatRatio(ratio: number): string {
  * Writes an image into the attempt's results, at `screenshots/<name>.png`, or
  * at `name` itself when it ends in `.png`, and attaches it to the running
  * step. Returns its path as a failure names it: relative to the project root.
- * The image is encoded before a free name is picked, and the name is written
- * with no await between, so two attaches can never pick the same one.
+ * `writeNumberedArtifact` creates each name exclusively, so two attaches can
+ * never pick the same one.
  */
 async function attach(run: Run, name: string, image: RgbaImage): Promise<string> {
   const png = await encodePng(image);
   run.context.engine.signal.throwIfAborted();
   const { artifacts } = run.store;
-  const wanted = name.endsWith('.png') ? name : path.join('screenshots', `${name}.png`);
-  let relative = wanted;
-  for (let n = 2; existsSync(path.join(artifacts.dir, relative)); n += 1) relative = wanted.replace(/\.png$/, `-${n}.png`);
-  const absolute = path.join(artifacts.dir, relative);
-  mkdirSync(path.dirname(absolute), { recursive: true });
-  writeFileSync(absolute, png);
+  const relative = await writeNumberedArtifact(artifacts.dir, name.endsWith('.png') ? name : path.join('screenshots', `${name}.png`), png);
+  // The write awaits, so a cancelled step can end meanwhile; it registers nothing then.
+  run.context.engine.signal.throwIfAborted();
   run.context.steps.attachArtifact(artifacts.register('screenshot', relative));
-  return path.relative(run.store.projectRoot, absolute).split(path.sep).join('/');
+  return path.relative(run.store.projectRoot, path.join(artifacts.dir, relative)).split(path.sep).join('/');
 }

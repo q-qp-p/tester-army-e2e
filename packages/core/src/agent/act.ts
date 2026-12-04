@@ -21,9 +21,9 @@ import { isFileApp } from '../config/app.ts';
 import { executorRedactors } from './redaction.ts';
 import type { StepTurn } from '../run/steps.ts';
 import { writeFileSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { resolveVision } from '../config/agent.ts';
+import { writeScreenshot } from '../run/artifacts.ts';
 import { ConfigurationError } from '../internal/errors.ts';
 import { withAbort, withTimeout } from '../internal/time.ts';
 import type { ActionHook, ActOptions, AssertOptions, BeforeActionHook, ActResult, AgentErrorCode, JsonValue, ModelInstance, Secret, VisionMode } from '../types.ts';
@@ -555,8 +555,7 @@ class ActDispatch {
    * is masked as every screenshot artifact is.
    */
   private async attachScreenshot(pixels: ExecutorPixels, label: string): Promise<string> {
-    const name = `${label.replace(/[^A-Za-z0-9_-]+/g, '-')}.png`;
-    await writeFile(join(this.runtime.artifacts.dir, name), pixels.data);
+    const name = await writeScreenshot(this.runtime.artifacts.dir, label, pixels.data);
     const id = this.runtime.artifacts.register('screenshot', name);
     this.runtime.steps.attachArtifact(id);
     return id;

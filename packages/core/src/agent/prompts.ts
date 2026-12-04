@@ -6,6 +6,7 @@
  * credentials, or budget.
  */
 
+import { bound } from '../internal/text.ts';
 import type { JsonValue } from '../types.ts';
 import type { ExecutorPixels } from './executor.ts';
 import type { AgentObservation } from './observation.ts';
@@ -124,7 +125,7 @@ export function buildPrompt(input: PromptInput): string {
       'Your previous response was rejected. Do not repeat it.',
       ...(input.repair.rawText === undefined
         ? []
-        : [`previous response: ${input.repair.rawText.slice(0, 2000)}`]),
+        : [`previous response: ${bound(input.repair.rawText, 2000)}`]),
       `validation errors: ${input.repair.issue}`,
       ...(input.repair.requiredFields === undefined || input.repair.requiredFields.length === 0
         ? ['Field paths in the errors describe the exact output shape that is required.']

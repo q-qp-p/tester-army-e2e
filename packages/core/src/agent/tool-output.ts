@@ -65,6 +65,21 @@ export function boundToolOutput(text: string, limits = { maxLines: MAX_TOOL_OUTP
   return { text: `${kept.join('\n')}\n${notice}`, truncated: true, by, totalLines, totalBytes };
 }
 
+/**
+ * A project tool's result as the model may read it: text cut by
+ * `boundToolOutput`, and a structured result as it is while its JSON fits the
+ * byte limit. A larger one is sent as its JSON text, cut to the byte limit
+ * with the same notice, since a structured result enters every later turn
+ * like text does and the loop's overflow recovery shrinks text only. The JSON
+ * is compact, one line, so the line limit never cuts it short of the bytes.
+ */
+export function boundToolResult(result: unknown): unknown {
+  if (typeof result === 'string') return boundToolOutput(result).text;
+  const json = JSON.stringify(result);
+  if (json === undefined || Buffer.byteLength(json, 'utf8') <= MAX_TOOL_OUTPUT_BYTES) return result;
+  return boundToolOutput(json).text;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${String(bytes)} B`;
   return `${(bytes / 1024).toFixed(1)} KB`;

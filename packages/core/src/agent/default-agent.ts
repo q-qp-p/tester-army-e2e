@@ -20,7 +20,7 @@ import { ScreenPresenter } from './screen-update.ts';
 import { compactScreenHistory, compactScreenshotHistory } from './transcript-compaction.ts';
 import { createToolLoopExecutor, type ToolLoopHelpers } from './tool-loop.ts';
 import { toolAppliesTo, withToolContext } from './tool.ts';
-import { boundToolOutput } from './tool-output.ts';
+import { boundToolResult } from './tool-output.ts';
 import type { AgentTool } from '../types.ts';
 
 /**
@@ -232,7 +232,7 @@ function formatReplayedPrefix(prefix: ReplayedPrefix): string {
  * accounting pipeline as the grammar: every call is recorded, a mutating tool
  * consumes an action-budget slot (refused before it runs once the ceiling is
  * reached, consumed whether it succeeds or fails, exactly like a grammar
- * action), and a text result is bounded like everything else the model reads.
+ * action), and a result is bounded like everything else the model reads.
  * Failures propagate: the model loop turns them into text through its guard,
  * and a host outside the loop reports them its own way.
  */
@@ -269,8 +269,11 @@ export function createProjectTools(
           })),
         );
         // Redact before cutting text so the cut cannot retain a secret prefix.
+        // A tool with its own `toModelOutput` decides what the model reads of
+        // a structured result; its text result is still cut.
         const redacted = redactToolResult(context, result);
-        return typeof redacted === 'string' ? boundToolOutput(redacted).text : redacted;
+        if (typeof redacted !== 'string' && tool.toModelOutput !== undefined) return redacted;
+        return boundToolResult(redacted);
       },
     } as ToolSet[string];
   }

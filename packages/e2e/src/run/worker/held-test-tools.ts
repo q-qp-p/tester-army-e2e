@@ -1,4 +1,3 @@
-import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { GRAMMAR_TOOL_NAMES } from '@e2e-dev/core/lib/agent/action-names';
 import { validateParams } from '@e2e-dev/core/lib/agent/act-validation';
@@ -13,7 +12,7 @@ import type { ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
 import { classifyError, ConfigurationError, errorMessage, InfrastructureError } from '@e2e-dev/core/lib/internal/errors';
 import { abortError, cancelledError, Deadline, withAbort, withTimeout } from '@e2e-dev/core/lib/internal/time';
 import { LocatorEngine } from '@e2e-dev/core/lib/locator/engine';
-import { createAttemptArtifacts, type AttemptArtifacts } from '@e2e-dev/core/lib/run/artifacts';
+import { createAttemptArtifacts, writeScreenshot, type AttemptArtifacts } from '@e2e-dev/core/lib/run/artifacts';
 import { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import { createApp, createEngineFixtures } from '@e2e-dev/core/lib/run/fixtures';
 import { outputLayout } from '@e2e-dev/core/lib/run/output';
@@ -465,8 +464,7 @@ export class HeldTestTools {
           segments: ['mcp', sessionId],
           attemptId: sessionId,
         });
-        const name = `${label.replace(/[^A-Za-z0-9_-]+/g, '-')}.png`;
-        await writeFile(path.join(screenshots.dir, name), pixels.data);
+        const name = await writeScreenshot(screenshots.dir, label, pixels.data);
         const id = screenshots.sink.register('screenshot', name);
         runtime.steps.attachArtifact(id);
 

@@ -53,16 +53,32 @@ function clockText(minute: number): string {
   return `12:${String(minute % 60).padStart(2, '0')}`;
 }
 
-async function scrollTo(text: string, turning: Turning, withClock = false, textOf: RowText = numbered, withCounter = false): Promise<Paged> {
+/**
+ * A scroll scoped to the list by `within`, as the model names it, beside a
+ * heading that already reads `heading`. `renumbered` gives the list a new id
+ * and a name after its first row on every page, as a device does.
+ */
+interface Scoped {
+  readonly within: string;
+  readonly heading: string;
+  readonly renumbered?: boolean;
+}
+
+async function scrollTo(text: string, turning: Turning, withClock = false, textOf: RowText = numbered, withCounter = false, scoped?: Scoped): Promise<Paged> {
   let observations = 0;
   let page = 0;
   const atSwipe: number[] = [];
-  const list: ScriptedNode = { id: 'list', role: 'list', name: 'Ledger', children: rowsOf(0, PER_PAGE, textOf) };
+  const list: ScriptedNode = { id: 'list', role: 'list', name: 'Ledger', rect: { x: 0, y: 20, width: 100, height: 120 }, children: rowsOf(0, PER_PAGE, textOf) };
   const clock: ScriptedNode = { id: 'clock', role: 'status', name: 'Clock', text: clockText(0), rect: { x: 0, y: 0, width: 100, height: 20 } };
   const counter: ScriptedNode = { id: 'counter', role: 'status', name: 'Inbox', text: '0 unread', rect: { x: 0, y: 0, width: 100, height: 20 } };
+  const heading: ScriptedNode = { id: 'heading', role: 'heading', name: scoped?.heading ?? '', text: scoped?.heading ?? '', rect: { x: 0, y: 0, width: 100, height: 20 } };
   const turn = (to: number, count = PER_PAGE) => {
     page = to;
     list.children = rowsOf(to, count, textOf);
+    if (scoped?.renumbered === true) {
+      list.id = `list-${String(to)}`;
+      list.name = list.children[0]?.text ?? '';
+    }
   };
   const fake = createFakeEngine({
     platform: 'ios',
@@ -85,7 +101,7 @@ async function scrollTo(text: string, turning: Turning, withClock = false, textO
         setTimeout(() => turn(next), 60);
       }
     },
-    scene: () => [...(withClock ? [clock] : []), ...(withCounter ? [counter] : []), list],
+    scene: () => [...(withClock ? [clock] : []), ...(withCounter ? [counter] : []), ...(scoped === undefined ? [] : [heading]), list],
   });
   let error: string | undefined;
   let found: string | undefined;
@@ -95,7 +111,7 @@ async function scrollTo(text: string, turning: Turning, withClock = false, textO
     async runStep(context) {
       await context.observe();
       try {
-        await context.actions.scrollUntil(text, 'down');
+        await context.actions.scrollUntil(text, 'down', scoped === undefined ? undefined : { id: scoped.within });
         found = list.children?.map((row) => row.text).join(', ');
       } catch (cause) {
         error = (cause as { code?: string }).code;
@@ -154,6 +170,22 @@ describe('scroll_to a text, reads per page', () => {
     const result = await scrollTo('Row 99', 'never');
     expect(result.error).toBe('LOCATOR_NOT_FOUND');
     expect(result.swipes).toBe(3);
+  });
+
+  it('reads only the list it pages, named with the # the tree lists it by, past a heading that reads the same', async () => {
+    for (const within of ['list', '#list']) {
+      const result = await scrollTo('Row 7', 'now', false, numbered, false, { within, heading: 'Row 7' });
+      expect(result.error, within).toBeUndefined();
+      expect(result.found, within).toContain('Row 7');
+      expect(result.swipes, within).toBe(2);
+    }
+  });
+
+  it('keeps reading only that list when a device renumbers and renames it on every page', async () => {
+    const result = await scrollTo('Row 7', 'now', false, numbered, false, { within: '#list', heading: 'Row 7', renumbered: true });
+    expect(result.error).toBeUndefined();
+    expect(result.found).toContain('Row 7');
+    expect(result.swipes).toBe(2);
   });
 
   describe('with a clock ticking on the screen', () => {

@@ -67,7 +67,13 @@ export function samplePath(name: string): string | undefined {
   if (!SAMPLES.has(name)) return undefined;
   if (directory === undefined) {
     const created = mkdtempSync(path.join(tmpdir(), 'e2e-samples-'));
-    for (const [file, bytes] of SAMPLES) writeFileSync(path.join(created, file), bytes());
+    try {
+      for (const [file, bytes] of SAMPLES) writeFileSync(path.join(created, file), bytes());
+    } catch (cause) {
+      // A disk that fills partway leaves no directory behind; the next upload tries afresh.
+      rmSync(created, { recursive: true, force: true });
+      throw cause;
+    }
     process.once('exit', () => rmSync(created, { recursive: true, force: true }));
     directory = created;
   }

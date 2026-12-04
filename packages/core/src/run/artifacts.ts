@@ -2,7 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import { createReadStream, mkdirSync } from 'node:fs';
-import { readdir, readFile, rm, rmdir, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
@@ -214,6 +214,41 @@ export function createAttemptArtifacts(options: {
 
 /** What a `--last-failed` rerun's attempt directory is called, `rerun-<n>`, numbered from 1. */
 const RERUN_DIR = /^rerun-([1-9][0-9]*)$/;
+
+/**
+ * Writes `bytes` into an artifact directory at `relative`, a path under it,
+ * and returns the path it took: `relative` itself, or the first free `-2`,
+ * `-3`, ... before the extension when that is taken. Each name is created
+ * exclusively (`wx`), so a file an earlier artifact record names is never
+ * replaced, even by a write racing this one across an await.
+ */
+export async function writeNumberedArtifact(dir: string, relative: string, bytes: Uint8Array): Promise<string> {
+  await mkdir(path.dirname(path.join(dir, relative)), { recursive: true });
+  const extension = path.extname(relative);
+  const stem = relative.slice(0, relative.length - extension.length);
+  for (let copy = 1; ; copy += 1) {
+    const taken = copy === 1 ? relative : `${stem}-${String(copy)}${extension}`;
+    try {
+      await writeFile(path.join(dir, taken), bytes, { flag: 'wx' });
+      return taken;
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== 'EEXIST') throw cause;
+    }
+  }
+}
+
+/** Characters of a label a screenshot's file name keeps, well inside a file system's 255-byte name limit. */
+const MAX_LABEL_CHARS = 100;
+
+/**
+ * Writes a screenshot an executor or tool attaches into an artifact
+ * directory as `<label>.png`, the label cut to file-name characters and to
+ * `MAX_LABEL_CHARS`, numbered when the name is taken
+ * (`writeNumberedArtifact`). Returns the file's name.
+ */
+export async function writeScreenshot(dir: string, label: string, bytes: Uint8Array): Promise<string> {
+  return writeNumberedArtifact(dir, `${label.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, MAX_LABEL_CHARS)}.png`, bytes);
+}
 
 /**
  * Empties an artifact tree down to the files `keep` names, by their report

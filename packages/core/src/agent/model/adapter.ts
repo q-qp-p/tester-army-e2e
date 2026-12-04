@@ -90,12 +90,14 @@ export class ModelOutputInvalidError extends AgentError {
 
 /**
  * Parses exactly one JSON object from response text, tolerating a code fence.
- * Model text is never evaluated as code.
+ * Model text is never evaluated as code, and is read in linear time: no
+ * regular expression backtracks over it.
  */
 function parseJsonObject(text: string): unknown {
   const trimmed = text.trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)```$/.exec(trimmed);
-  const body = (fenced?.[1] ?? trimmed).trim();
+  const fenced = trimmed.length >= 6 && trimmed.startsWith('```') && trimmed.endsWith('```');
+  const inner = fenced ? trimmed.slice(3, -3) : trimmed;
+  const body = (fenced && inner.startsWith('json') ? inner.slice(4) : inner).trim();
   try {
     return JSON.parse(body);
   } catch (cause) {

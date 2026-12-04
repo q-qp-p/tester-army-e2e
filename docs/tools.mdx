@@ -49,6 +49,10 @@ await agent.act('seed the cart with SKU {sku}, then check out', {
 await expect(screen.getByText('Order confirmed')).toBeVisible();
 ```
 
+The agent reads at most 400 lines or 16 KiB of a tool's result and is told
+what was cut. A larger object result reaches it as JSON text cut at 16 KiB,
+unless the tool's `toModelOutput` renders it.
+
 <Note>
 Avoid naming a custom tool after built-in actions (`tap`, `screenshot`,
 `complete_step`, `locate`, `run_code`, `test_lines`, `start_recording`,
@@ -74,7 +78,6 @@ This example saves a masked screenshot as report evidence when pixels are
 available:
 
 ```ts
-import { randomUUID } from 'node:crypto';
 import { defineTool, getToolContext } from 'e2e/agent';
 import { tool } from 'ai';
 import { z } from 'zod';
@@ -90,7 +93,7 @@ const captureEvidence = defineTool(
       if (pixels === undefined) {
         return { withheld: observation.pixelsWithheld ?? 'UNSUPPORTED_CAPABILITY' };
       }
-      const id = await context.attachScreenshot(pixels, `evidence-${randomUUID()}`);
+      const id = await context.attachScreenshot(pixels, 'evidence');
       return { evidence: id };
     },
   }),
@@ -104,7 +107,8 @@ const captureEvidence = defineTool(
 - In a `mutates: true` tool, `observe()` fails with `POLICY_DENIED`.
   Observe in a separate read-only tool.
 - `attachScreenshot(pixels, label)` adds the image to the step's artifacts
-  and returns its artifact id. A reused label overwrites the earlier image.
+  and returns its artifact id. A reused label gets a numbered file
+  (`evidence-2.png`).
 
 ## Read a node's computed style
 

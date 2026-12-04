@@ -45,6 +45,59 @@ describe('validateActOptions', () => {
   });
 });
 
+describe('validateParams', () => {
+  it('accepts an object reached by two paths, and refuses only a real cycle', () => {
+    const address = { street: '1 Main St', city: 'Springfield' };
+    const { projected } = validateParams({ billing: address, shipping: address, tags: [address, address] }, 'agent.act');
+    expect(projected).toEqual({ billing: address, shipping: address, tags: [address, address] });
+    const loop: Record<string, unknown> = {};
+    loop.self = { loop };
+    expect(() => validateParams(loop as never, 'agent.act')).toThrow('agent.act params contains a cycle');
+  });
+
+  it('stops a shared DAG that expands past the size limit before it builds the copies', () => {
+    let shared: unknown = 'x';
+    for (let level = 0; level < 30; level += 1) shared = [shared, shared];
+    expect(() => validateParams({ shared } as never, 'agent.act')).toThrow(
+      expect.objectContaining({ code: 'INVALID_ARGUMENT', message: 'agent.act params exceed 65536 canonical bytes' }),
+    );
+  });
+
+  it('stops a large array shared many times before it copies it past the size limit', () => {
+    const row = Array.from({ length: 20_000 }, () => 0);
+    expect(() => validateParams({ grid: Array.from({ length: 30_000 }, () => row) } as never, 'agent.act')).toThrow(
+      expect.objectContaining({ code: 'INVALID_ARGUMENT', message: 'agent.act params exceed 65536 canonical bytes' }),
+    );
+  });
+
+  it('stops a long string or key shared many times before JSON writes out every copy', () => {
+    let text: unknown = 'x'.repeat(65_536 / 4);
+    let keyed: unknown = { ['k'.repeat(65_536 / 4)]: 0 };
+    for (let level = 0; level < 14; level += 1) {
+      text = [text, text];
+      keyed = [keyed, keyed];
+    }
+    for (const shared of [text, keyed]) {
+      expect(() => validateParams({ shared } as never, 'agent.act')).toThrow(
+        expect.objectContaining({ code: 'INVALID_ARGUMENT', message: 'agent.act params exceed 65536 canonical bytes' }),
+      );
+    }
+  });
+
+  it('stops a sparse array before JSON writes out its holes', () => {
+    const slots: unknown[] = [];
+    slots.length = 1_000_000_000;
+    expect(() => validateParams({ slots } as never, 'agent.act')).toThrow(
+      expect.objectContaining({ code: 'INVALID_ARGUMENT', message: 'agent.act params exceed 65536 canonical bytes' }),
+    );
+  });
+
+  it('names an undefined value as the problem however many there are', () => {
+    const params = Object.fromEntries(Array.from({ length: 70_000 }, (_, index) => [`k${String(index)}`, undefined]));
+    expect(() => validateParams(params as never, 'agent.act')).toThrow('must be JSON-safe');
+  });
+});
+
 describe('redactParams', () => {
   const SECRET = 'sk_param_4Rt9Zq';
   const redact = (text: string) => text.replaceAll(SECRET, '<secret:probe>');

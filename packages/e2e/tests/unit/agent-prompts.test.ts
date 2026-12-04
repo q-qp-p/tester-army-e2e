@@ -88,6 +88,18 @@ describe('buildPrompt', () => {
     expect(JUDGMENT_REQUEST).toContain("The observation's location is the address of the screen: it is evidence only for an instruction about the address or route");
     expect(EXTRACT_REQUEST).toContain("The observation's location is the address of the screen: take a value from it only when the instruction asks about the address or route.");
   });
+
+  it('cuts a long rejected response without splitting an emoji in half, wherever the emoji falls', () => {
+    const responseLine = (before: number): string | undefined => {
+      const rawText = `${'a'.repeat(before)}🙂${'b'.repeat(100)}`;
+      const prompt = buildPrompt({ request: EXTRACT_REQUEST, instruction: 'the total', observation: capture(undefined), repair: { issue: 'not JSON', rawText } });
+      return prompt.split('\n').find((entry) => entry.startsWith('previous response: '));
+    };
+    // A raw cut at 2,000 code units lands between the halves here.
+    expect(responseLine(1999)).toBe(`previous response: ${'a'.repeat(1999)}…`);
+    // Here the cut before the ellipsis lands between them.
+    expect(responseLine(1998)).toBe(`previous response: ${'a'.repeat(1998)}…`);
+  });
 });
 
 describe('judgmentShape', () => {
