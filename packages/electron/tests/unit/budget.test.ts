@@ -1,5 +1,5 @@
 import { EngineError, sleep, type OperationContext } from '@e2e-dev/core/engine';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { answerWithin, Budget, withBudget } from '../../src/budget.ts';
 
 function operation(timeoutMs: number, signal: AbortSignal = new AbortController().signal): OperationContext {
@@ -32,6 +32,21 @@ describe('Budget', () => {
     cancelled.abort();
     expect(() => new Budget(operation(1000, cancelled.signal), 'type').send(async () => { sent = true; })).toThrow(/was cancelled/);
     expect(sent).toBe(false);
+  });
+
+  it('sends nothing after its timeout fired, even while the clock still reads before the deadline', async () => {
+    const start = Date.now();
+    // Timers run on a monotonic clock and the deadline on the wall clock, which can lag the timer by a millisecond.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      const budget = new Budget(operation(20), 'type');
+      expect(await codeOf(budget.run(() => sleep(200)))).toBe('OPERATION_TIMEOUT');
+      let sent = false;
+      expect(() => budget.send(async () => { sent = true; })).toThrow(/timed out after 20ms/);
+      expect(sent).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('ends its waits a little before its own end, so a wait says what it waited for', () => {
