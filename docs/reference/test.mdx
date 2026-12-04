@@ -1197,20 +1197,43 @@ export const test = base.extend<{}, { database: Database }>({
 - On a mobile target its `device`, `app`, and `screen` act in the test or
   hook that is running when it calls them. Its teardown can still drive the
   device when the fixture names one of them.
-- A worker keeps one instance of a worker fixture, also when the module
-  that declares it is evaluated again: a test file after a failed test, or
-  a module that declares tests or hooks. Only the fixture's value is kept,
-  not the module's variables, so hand tests what they need through the
-  value. On Bun, a worker fixture the test file
-  declares gets a new instance each time the file is imported again, and
-  the old one stays set up until the worker ends: declare it in a module
-  the file imports.
+- Put shared worker fixtures in a module your test files import. On Node.js,
+  keep fixture registration synchronous so the runner can reuse the value
+  when the module reloads after a failure or to register hooks. A top-level
+  `await` in the fixture module or one of its dependencies can cause another
+  setup on reload while the earlier instance is still active. Await
+  asynchronous setup inside the fixture function. Only the fixture's value is
+  kept, not the module's variables: a module that registers hooks is
+  evaluated again for each test file that imports it, so pass shared state to
+  tests through the fixture value.
 - A worker fixture that names another worker fixture gets a separate instance
   for each `test` that overrides that fixture with `extend`, directly or
   through a fixture in between. A `client` built from `account` is set up
   once for `test` and once for `adminTest = test.extend({ account })`, and
   each test gets the client of its own account. Tests whose chains share
   every fixture it names share one instance.
+- On Node.js, imports of the same ES module with different URL queries or
+  fragments each get their own fixture instance. If an older version of e2e
+  in the same process registered the module loader first, worker fixtures go
+  by file path, and those imports can share one instance. The same holds for
+  a fixture declared with `test.extend` from an older version of e2e, 0.25.0
+  or later, whichever version registered the loader. If an older version of
+  e2e, 0.18.0 or later, loads the config while this version's loader is
+  registered, and a module `resolve` hook registered after it answers the
+  config file's import itself (`shortCircuit: true`), a later load of the
+  config keeps the files the config imports as they were at the first load.
+- On Node.js, another module `resolve` hook that changes a module's URL
+  differently from one load to the next can set the fixture up again while
+  the earlier instance is still active. Each worker fixture that names it is
+  set up again too. The runner adds a query parameter of its own when it
+  reloads a module, so a hook registered after the runner's loader that
+  appends `?name=1` to a URL without a query and `&name=1` to one with a
+  query changes the fragment of `./db.ts#primary` between loads. Set
+  parameters through `URL.searchParams`, which keeps them before the
+  fragment.
+- On Bun, declare worker fixtures in an imported helper. A worker fixture
+  declared in a test file gets a new instance each time Bun reloads the file,
+  and the old instance stays set up until the worker ends.
 - `extend({ ... })` without type arguments infers test fixtures only.
 
 #### Engine fixtures across targets

@@ -197,10 +197,30 @@ A worker fixture outlives every test, so it sees worker fixtures only: its
 own kind, and the [built-in fixtures](/reference/test#fixtures) whose scope is
 worker on the target.
 
-Declare it in a module your test files import, not in a test file. A test
-file loads again after a failed test and for each serial group and setup test,
-and a worker fixture it declares gets a
-new instance each time. The old instance stays set up until the worker ends.
+Declare shared worker fixtures in a module your test files import. The
+runner reloads a test file after a failed test and for each serial group and
+setup test, and on Node.js reloads a module to register its hooks. Each
+runtime handles these reloads differently:
+
+- On Node.js, keep fixture registration synchronous. A top-level `await` in
+  the fixture module or one of its dependencies can cause another setup on
+  reload while the earlier instance is still active. Await asynchronous
+  setup inside the fixture function. A reload keeps the fixture's value, not
+  the module's variables, so pass shared state to tests through the fixture
+  value.
+- On Node.js, ES module imports with different URL queries or fragments each
+  get their own fixture instance. If an older version of e2e in the same
+  process registered the module loader first, worker fixtures go by file
+  path, and those imports can share one instance.
+  [Worker fixtures](/reference/test#worker-fixtures) lists the mixed-version
+  cases.
+- On Node.js, another module `resolve` hook that changes a module's URL
+  differently from one load to the next can set the fixture up again while
+  the earlier instance is still active.
+  [Worker fixtures](/reference/test#worker-fixtures) has the case to avoid.
+- On Bun, a worker fixture declared in a test file gets a new instance each
+  time Bun reloads the file. The old instance stays set up until the worker
+  ends.
 
 ## Read fixtures in hooks
 
