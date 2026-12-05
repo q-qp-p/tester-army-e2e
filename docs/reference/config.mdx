@@ -191,6 +191,10 @@ actionTimeout: 10_000, // default: 30000
 
 #### `expect`
 
+Available from `e2e` 0.27.0. Earlier releases take
+[`assertionTimeout`](#assertiontimeout) and [`toPass`](#topass) at the top
+level.
+
 The defaults of the matchers.
 
 ```ts
@@ -211,6 +215,8 @@ Invalid values or unknown keys are reported as `INVALID_CONFIG` at config load.
 
 #### `expect.timeout`
 
+Available from `e2e` 0.27.0, as `assertionTimeout` before.
+
 The default `expect` deadline, in milliseconds.
 
 - A matcher's own `timeout` option wins over it. `timeout: 0` sets no deadline
@@ -219,6 +225,8 @@ The default `expect` deadline, in milliseconds.
 - `--assertion-timeout <ms>` overrides it for one run.
 
 #### `expect.toPass`
+
+Available from `e2e` 0.27.0, as a top-level `toPass` before.
 
 The default timeout and pauses for [retrying a block](/reference/expect#retrying-a-block).
 Each call option takes precedence over the corresponding config field.
@@ -238,6 +246,8 @@ defaults apply to `expect.poll` and `toPass`. Retries are capped by the
 hook deadline.
 
 #### `expect.toHaveScreenshot`
+
+Available from `e2e` 0.27.0.
 
 The default tolerance of every [`toHaveScreenshot`](/reference/expect#screenshot-matchers)
 call.
@@ -285,7 +295,9 @@ retries: 2, // default: 1 in CI, else 0
 - 0 through 10.
 - A failed or timed-out attempt is retried whether the test, the engine, the
   device, the app, or the model provider failed. A test that then passes is
-  `flaky`.
+  `flaky`. Retrying engine, device, app, and model provider failures is
+  available from `e2e` 0.27.0: earlier releases retry only test failures and
+  timeouts.
 - Not retried: a configuration failure (exit code 2), which fails the same
   way again; an engine that could not start on its worker; a
   [`HOOK_FAILED`](/reference/test#hooks) suite hook failure; an
@@ -387,6 +399,8 @@ An id is its factory called with no options. An unknown id is
 
 #### `snapshotPathTemplate`
 
+Available from `e2e` 0.27.0.
+
 Where [`toHaveScreenshot`](/reference/expect#screenshot-matchers) keeps each
 stored screenshot, as a path from the project root.
 
@@ -419,6 +433,8 @@ snapshotPathTemplate: '__screenshots__/{testFilePath}/{arg}-{target}{ext}',
 
 #### `telemetry`
 
+Available from `e2e` 0.27.0.
+
 Turns anonymous usage [telemetry](/telemetry) off for the project, on every
 machine and in CI.
 
@@ -438,6 +454,8 @@ telemetry: false, // default: true
 - It doesn't change the replay cache.
 
 #### `ignoreSnapshots`
+
+Available from `e2e` 0.27.0.
 
 Passes every [`toHaveScreenshot`](/reference/expect#screenshot-matchers)
 without comparing, for a machine with no stored screenshots of its own.
@@ -981,7 +999,8 @@ artifacts: {
 - A failed `put` or `putLink` never fails the run.
 - The attempt waits for each call at most 5 minutes. Then it aborts the
   call's `signal`, records no `ref`, and moves on, so a store that hangs
-  delays its test by 5 minutes at most. Retry inside that time.
+  delays its test by 5 minutes at most. Retry inside that time. The limit
+  and `signal` are available from `e2e` 0.27.0.
 
 The removed forms (a kinds list, `artifacts.kinds`, `artifacts.trace`, and
 `artifacts.video`) fail with `INVALID_CONFIG` naming the `trace` mode or
@@ -1002,7 +1021,8 @@ async put(artifact, { signal }) {
 
 - Required on every store.
 - `artifact.file` is the file's absolute path. Stream it from there, so a
-  long video never sits in memory.
+  long video never sits in memory. It's available from `e2e` 0.27.0: earlier
+  releases pass the contents as `artifact.bytes`.
 - `artifact.bytes` is deprecated: it reads the whole file synchronously the
   first time you access it. It's removed no earlier than April 1, 2027.
 - `artifact.redaction` is the report's label. A store that exports only what
@@ -1737,6 +1757,8 @@ cache: { strict: true }, // default: false
 
 - `--strict-cache` turns it on for one run.
 - The run then never writes the cache.
+- `REPLAY_MISSING` is available from `e2e` 0.27.0: earlier releases run a
+  step with no replayable recording live.
 - With `mode: 'off'` it is `INVALID_CONFIG`. `--no-cache` still overrides a
   config that sets it.
 - `agent.assert`, `agent.waitFor`, and `agent.extract` still call their model.

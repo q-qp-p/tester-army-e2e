@@ -802,7 +802,7 @@ Test files, directories, or globs relative to the project root:
 | `--grep <pattern>` | Only tests whose title matches one of the regular expressions; repeatable. The title is the describe titles and the test title joined by one space (`checkout pays`), without the file or the tags. A bare pattern is case-sensitive; `'/pattern/i'` adds flags. A pattern that does not compile is a usage error, exit 2. |
 | `--grep-invert <pattern>` | Leaves out tests whose title matches one of the regular expressions; repeatable, with the text and forms of `--grep`. With both, the run keeps what `--grep` matches minus what `--grep-invert` matches. |
 | `--changed-since <ref>` | Runs the configured [test filters](/filters) on the change since the ref: every file that differs from the merge base of the ref and `HEAD`, uncommitted and untracked files included. Each target starts the files of the tests the filters score likeliest first. Without it, no filter runs. With no filters configured, a warning says every test runs. |
-| `--since-last-run` | Leaves out every test that has passed against the working tree as it is: only the tests that have not passed since the last file change run. No test filter is called; [the list after these tables](#since-last-run) says how. Not with `--changed-since`. |
+| `--since-last-run` | Leaves out every test that has passed against the working tree as it is: only the tests that have not passed since the last file change run. No test filter is called; [the list after these tables](#since-last-run) says how. Not with `--changed-since`. Available from `e2e` 0.27.0. |
 | `--last-failed` | Only the tests the previous run did not pass; the list after these tables says which. |
 | `--shard <index/total>` | Runs one contiguous slice of the selected tests, such as `2/3`, cut after every other flag. Slices differ by at most one test. A serial group counts as one and is never split. Each shard brings only the setup tests its own tests need. Each skipped test is reported by one shard only. Every shard runs the same command with a different index, and a suite shards the same way on every machine. A shard with no test is `NO_TESTS` unless `--pass-with-no-tests`. The report records the shard as `run.shard`, and marks each test the cut gives another shard with `skip.otherShard`. With `--last-failed`, the cut slices the tests the last run did not pass. See [Sharding](/ci#sharding). |
 | `--pass-with-no-tests` | Exits 0 instead of `NO_TESTS` when nothing is selected. A run with nothing to run prepares no engine and starts no app or service command. |
@@ -822,9 +822,9 @@ Test files, directories, or globs relative to the project root:
 | `--max-failures <n>` | Stops the run once this many tests (at least 1) have failed or timed out. Tests running on other workers end `interrupted`. Tests not started, including the rest of the file whose test reached the limit, are skipped with cause `failure-limit` and the reason `run stopped after 3 failures (--max-failures 3)`. Exits 1, the failures' own code, not 130. |
 | `--max-duration <ms>` | Overrides [`maxDuration`](/reference/config#maxduration) for one run; an integer 1-2147483647. Default: the config. Exits 1, not 130. |
 | `--repeat-each <n>` | Runs every selected test this many times, at least 1. Default: `1`. Each run is its own result, with `repeat` 0 through `n - 1` and its own `id`. The list reporter titles later runs `(repeat #1)`, `(repeat #2)`, and puts their artifacts under a `repeat-<n>` directory. Setup tests run once. With the replay cache on, the first run records and the rest replay; add `--no-cache` to call the model each time. The `list` summary adds a `Repeats` row (`1 of 2 tests passed all 5 runs`) and one line per test that did not pass every run, naming the failed runs. The `markdown` page has the same tally. |
-| `--ignore-snapshots` | Turns on [`ignoreSnapshots`](/reference/config#ignoresnapshots) for this run: every [`toHaveScreenshot`](/reference/expect#screenshot-matchers) passes without comparing, and none is written. |
+| `--ignore-snapshots` | Turns on [`ignoreSnapshots`](/reference/config#ignoresnapshots) for this run: every [`toHaveScreenshot`](/reference/expect#screenshot-matchers) passes without comparing, and none is written. Available from `e2e` 0.27.0. |
 | `--no-cache` | Turns the replay cache off for this run, whatever `config.cache` says. |
-| `--strict-cache` | Turns on `cache.strict` for this run. `agent.act` never calls a model: a recording that no longer replays fails with `REPLAY_STALE`, and a step with no replayable recording fails with `REPLAY_MISSING`. Retries replay too, and the run never writes the cache. With `--no-cache` it is `INVALID_CONFIG`. See [Fail on a stale recording](/cache#fail-on-a-stale-recording). |
+| `--strict-cache` | Turns on `cache.strict` for this run. `agent.act` never calls a model: a recording that no longer replays fails with `REPLAY_STALE`, and a step with no replayable recording fails with `REPLAY_MISSING`. Retries replay too, and the run never writes the cache. With `--no-cache` it is `INVALID_CONFIG`. `REPLAY_MISSING` is available from `e2e` 0.27.0: earlier releases run a step with no replayable recording live. See [Fail on a stale recording](/cache#fail-on-a-stale-recording). |
 | `-u`, `--update-snapshots` | Writes each stored screenshot [`toHaveScreenshot`](/reference/expect#screenshot-matchers) finds missing or different, and passes the matcher. Without it, a missing one is written and fails; in CI it is only attached to the results. |
 | `-w`, `--watch` | Runs, then reruns when a test file or the config changes, or on a key. See [Watch mode](#watch-mode). |
 | `--step` | Runs the first step, then holds each later step until a key at its prompt, or until `--step next` in a shell without a terminal. Runs one worker. See [Step mode](#step-mode) and [Step commands](#step-commands). |
@@ -856,6 +856,7 @@ instead.
 `--since-last-run` leaves out every test that has passed against the working
 tree as it is, whatever ref the checkout is on. It is for the local loop: on
 a fresh checkout, as in CI, there is no record and every test runs.
+Available from `e2e` 0.27.0.
 
 - Each run with the flag writes the working tree as a git tree object,
   untracked files included, and `since-last-run.json` under the
@@ -1807,7 +1808,8 @@ e2e merge-reports <directories...> --output <dir>
 Pass one output directory from each shard of the same run. Relative input
 directories start at the working directory. Download each shard's newest
 output from the same CI run. Under a CI provider e2e knows, each report
-names that run in `run.ci.runId`, but the command doesn't compare them.
+names that run in `run.ci.runId` (available from `e2e` 0.27.0), but the
+command doesn't compare them.
 A matching `report-with-reruns.json` takes precedence over
 `report.json`. The command checks the shard indexes and totals, project, runner version,
 recorded commits, targets and their environments, and test and agent

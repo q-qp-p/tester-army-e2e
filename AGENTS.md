@@ -23,7 +23,11 @@ There is no separate spec. The code is the contract, pinned in three places:
   `tests/integration/agent-policy.test.ts` and the secret-ledger unit tests.
 - Behavior changes update the matching `docs/**/*.mdx` page in the same
   change, including "not implemented yet" callouts, and `skills/e2e/` when the
-  changed surface is described there. `scripts/check-error-codes.ts` (in
+  changed surface is described there. The site builds from `main`, so a page
+  marks an API that isn't on npm yet with the version that will ship it,
+  "Available from `e2e` 0.27.0." (`authoring-docs`, "Unreleased APIs");
+  `scripts/check-docs-versions.ts` (in `pnpm docs:check`) fails on a version
+  that is neither in a changelog nor the next release. `scripts/check-error-codes.ts` (in
   `pnpm check`) fails when an error code in source is missing from
   `reference/errors.mdx` or `reference/engine.mdx`, or documented but raised
   nowhere.

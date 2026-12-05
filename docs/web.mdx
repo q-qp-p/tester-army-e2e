@@ -256,7 +256,8 @@ those with `toBeChecked()` instead of `toBeVisible()`.
 
 `platforms` can't select a viewport, because every browser target has
 platform `web`. Name the targets in
-[`targets`](/reference/test#targets) instead, on a test or a `describe`:
+[`targets`](/reference/test#targets) instead, on a test or a `describe`.
+It's available from `e2e` 0.27.0:
 
 ```ts
 test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen }) => {

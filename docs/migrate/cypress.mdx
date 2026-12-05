@@ -92,10 +92,10 @@ describe('todos', () => {
 | Cypress | e2e |
 | --- | --- |
 | `cy.visit(path)`, `cy.reload()`, `cy.viewport(w, h)`, `cy.setCookie()` | `app.open(path)`, `browser.reload()`, `browser.setViewport({ width, height })`, `browser.setCookies()` |
-| `cy.screenshot()`, `cy.get(selector).screenshot()` | `app.screenshot('label', { fullPage: true })`, `locator.screenshot('label')` |
+| `cy.screenshot()`, `cy.get(selector).screenshot()` | `app.screenshot('label', { fullPage: true })`, `locator.screenshot('label')`. `fullPage` is available from `e2e` 0.27.0 and needs `@e2e-dev/web` 0.17.3 |
 | `cy.get('[data-cy=x]')`, `.find('[data-cy=x]')` | `screen.getByTestId('x')`, `row.getByTestId('x')` |
 | `cy.get('css')` | `browser.locator('css')`, web only; prefer a role or label |
-| `.find('css')` | `browser.locator('css', { within: subject })`, where `subject` is a locator |
+| `.find('css')` | `browser.locator('css', { within: subject })`, where `subject` is a locator, available from `e2e` 0.27.0 and `@e2e-dev/web` 0.17.3. Earlier releases take one selector: `browser.locator('li.active >> .title')` |
 | `cy.contains('text')`, `cy.contains('li', 'text')` | `screen.getByText('text', { exact: false })`, `screen.getByRole('listitem').filter({ hasText: 'text' })` |
 | `.click()`, `.dblclick()`, `.clear()`, `.check()`, `.uncheck()`, `.focus()`, `.blur()`, `.first()`, `.last()`, `.scrollIntoView()` | The same |
 | `.rightclick()`, `.eq(n)`, `.selectFile(path)` | `.secondaryTap()`, `.nth(n)`, `.setInputFiles(path)` |
@@ -154,7 +154,7 @@ Planned gaps are on the roadmap, and Not yet gaps have no date. Not planned gaps
 | --- | --- |
 | `cy.wait(ms)` | A locator assertion on the state the test waits for |
 | `it`, `context`, `specify`, `xit` | `test`, `describe`, `test.skip` |
-| chai `expect(x).to...`, `assert.*` | `toEqual`, `toStrictEqual`, `toContain`, `toMatchObject`, `toBeInstanceOf`, `toThrow` on `expect(value)`, or import `chai` yourself |
+| chai `expect(x).to...`, `assert.*` | `toEqual`, `toStrictEqual`, `toContain`, `toMatchObject`, `toBeInstanceOf`, `toThrow` on `expect(value)`, or import `chai` yourself. `toStrictEqual`, `toBeInstanceOf`, and `toThrow` are available from `e2e` 0.27.0 |
 | `cy.window()`, `cy.document()`, `onBeforeLoad(win)` | `browser.evaluate` and `browser.addInitScript` with JSON values. Tests run in Node, not in the page |
 | Mocha reporters, `reporterOptions` | `list`, `dot`, `line`, `json`, `junit`, `markdown`, `ctrf`, `htmlReporter()`, `github()`, or your own [reporter](/reference/reporters) |
 | Cucumber `.feature` files, `file:preprocessor` | Rewrite features as tests. TypeScript needs no preprocessor |

@@ -31,7 +31,8 @@ test('checkout looks right', async ({ app, screen }) => {
 `expect(screen)` compares the whole screen. `expect(locator)` scrolls its
 one match into view and compares that box. `clip` compares one rectangle of
 the screen, and on the web and Electron `{ fullPage: true }` compares the
-whole scrollable page:
+whole scrollable page. Both are available from `e2e` 0.27.0, and `fullPage`
+also needs `@e2e-dev/web` 0.17.3 or `@e2e-dev/electron` 0.1.2:
 
 ```ts
 await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
@@ -56,7 +57,8 @@ rendering differ. Without a name, the file takes the test's name:
 `checkout-looks-right-1-web-linux.png`.
 
 To keep them somewhere else, or to share one file between operating
-systems, set [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate):
+systems, set [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate),
+available from `e2e` 0.27.0:
 
 ```ts title="e2e.config.ts"
 snapshotPathTemplate: '__screenshots__/{testFilePath}/{arg}-{target}{ext}',
@@ -114,7 +116,8 @@ them.
 
 A machine with no screenshots of its own, such as a Mac when CI stores
 Linux ones, can skip the comparisons. Every `toHaveScreenshot` then passes.
-Pass `--ignore-snapshots` for one run, or set it in the config:
+Pass `--ignore-snapshots` for one run, or set it in the config. Both are
+available from `e2e` 0.27.0:
 
 ```ts title="e2e.config.ts"
 ignoreSnapshots: process.platform !== 'linux',
@@ -158,8 +161,8 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `maskColor` | `#ff00ff` | Color of the mask boxes |
 | `timeout` | `assertionTimeout` | Assertion budget in milliseconds |
 
-To set a tolerance for every call, put it in the config. An option a call
-sets wins over it:
+To set a tolerance for every call, put it in the config (available from
+`e2e` 0.27.0). An option a call sets wins over it:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';

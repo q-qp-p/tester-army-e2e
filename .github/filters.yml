@@ -51,6 +51,15 @@ docs:
   - 'scripts/check-docs-*.ts'
   - 'scripts/docs-*.ts'
   - 'scripts/public-packages.ts'
+  # The versions a page may name (`check-docs-versions.ts`): the released
+  # ones in each changelog and manifest, and the next one the pending
+  # changesets make, so a changeset that moves the next release checks the
+  # pages naming it.
+  - '.changeset/**'
+  - 'packages/*/CHANGELOG.md'
+  - 'packages/*/npm/*/CHANGELOG.md'
+  - 'packages/*/package.json'
+  - 'packages/*/npm/*/package.json'
   - 'package.json'
   - 'pnpm-lock.yaml'
   - '.github/actions/node/**'

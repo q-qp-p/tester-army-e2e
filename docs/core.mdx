@@ -353,7 +353,7 @@ See [Caching](/cache) for how replay and self-healing work.
 | --- | --- | --- |
 | `dir` | `.e2e/cache` | Cache directory (relative to `launch`'s `cwd`). |
 | `mode` | `read-write` | Set `read-only` to replay without writing. |
-| `strict` | `false` | Fail on stale or missing recordings instead of calling the model. |
+| `strict` | `false` | Fail on stale or missing recordings instead of calling the model. A missing one fails from `@e2e-dev/core` 0.27.0; earlier releases run it live. |
 | `store` | - | Custom [`CacheStore`](/cache) instead of local files. |
 
 ## Open a host inside a test

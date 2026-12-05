@@ -143,6 +143,8 @@ const header = await app.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 8
 | `fullPage` | `boolean` | `false` |
 | `clip` | `{ x, y, width, height }` | - |
 
+- `fullPage` and `clip` are available from `e2e` 0.27.0. `fullPage` also needs
+  `@e2e-dev/web` 0.17.3 or `@e2e-dev/electron` 0.1.2.
 - `fullPage` captures the whole scrollable page. It needs an engine that
   declares [`fullPageScreenshots`](/reference/engine#capabilities): the web
   and Electron engines do, the mobile and desktop engines don't.

@@ -108,7 +108,7 @@ and `hoverAt`, `from` and `to` for `dragAt` and `swipeAt`. Points are in the sam
 `screen.tapAt` and `boundingBox()`, rounded and clamped to the viewport.
 Replay reports the points it dispatches on the current screen. Mobile
 engines have no `hoverAt` or `dragAt`; a swipe between two points is
-`swipeAt` there.
+`swipeAt` there, available from `e2e` 0.27.0.
 
 ```ts
 await agent.act('move the pin to Warsaw', {
@@ -156,7 +156,7 @@ The runner's own stops, and the checks on the call itself:
 | `MODEL_PROVIDER_FAILED` | The provider's transport failed after its retries. |
 | `MODEL_OUTPUT_INVALID` | A verdict outside the grammar. |
 | `REPLAY_STALE` | Under a strict cache, the step's recording no longer replays. |
-| `REPLAY_MISSING` | Under a strict cache, the step has no recording that replays whole. |
+| `REPLAY_MISSING` | Under a strict cache, the step has no recording that replays whole. Available from `e2e` 0.27.0. |
 | `INVALID_ARGUMENT` | A malformed instruction, oversized `params`, an unknown option, an `onAction` or `onBeforeAction` that is not a function, a `tools` entry not from `defineTool` or under a reserved name, or a budget above the configured limit. An unknown `agent` name fails before the step opens. |
 | `UNSUPPORTED_CAPABILITY` | `schema` or `vision`, which `act` does not take, or `tools` with an executor that does not declare `tools: true`. |
 
@@ -439,7 +439,7 @@ The built-in agent offers these tools:
 | `tap_at({ x, y })` | Taps the coordinates. On an engine that cannot, taps the listed control at the point by node id. |
 | `hover_at({ x, y })` | Moves the pointer to the coordinates. On an engine that cannot, hovers the listed control at the point by node id. Needs the `hover` action or pointer kind. |
 | `drag_at({ x, y, to_x, to_y })` | Drags from one point to the other, for a shape on a canvas or a pin on a map. On an engine that cannot, drags by node id when the points land on two different listed controls. Needs the `dragTo` action or pointer kind. |
-| `swipe_at({ x, y, to_x, to_y })` | Swipes a finger from one point to the other, to reveal a row action, move a card, or dismiss a sheet. Offered on an engine with the `swipeTo` pointer kind and no `dragTo` one, such as a device. |
+| `swipe_at({ x, y, to_x, to_y })` | Swipes a finger from one point to the other, to reveal a row action, move a card, or dismiss a sheet. Offered on an engine with the `swipeTo` pointer kind and no `dragTo` one, such as a device. Available from `e2e` 0.27.0. |
 | `type_at({ x, y, value, replace? })` | Replaces a listed input's value. For an unlisted input, taps to focus and types at the caret unless `replace` is set. Unlisted inputs require keyboard support. |
 | `press_at({ x, y, key })` | Sends a key to the control at the point. If no control is listed, taps to focus and uses the engine's keyboard. |
 | `select_at({ x, y, value })` | Selects an option by visible label in the control at the point. |
@@ -650,7 +650,7 @@ export type AgentParam =
 | --- | --- |
 | `mode` | `self-finalized`: the full trace replayed and the step passed with zero model calls. `agent-concluded`: a replayed prefix handed the step to the executor. `missed`: the executor ran the step from the top, or under [`cache.strict`](/reference/config#strict) the step failed without reaching the executor. |
 | `reason` | The miss or hand-off reason, absent on `self-finalized`. Each one is explained under [Why a step was not replayed](/cache#why-a-step-was-not-replayed). |
-| `derived` | On a `gap` at a typed value, the rule that made the value this run's data and not the flow's; `tool-output` when a tool returned it or failed with it, or when the step's tool results were [too large to keep whole](/cache#limits-and-gaps). Absent for a gap at a mutating project tool. |
+| `derived` | On a `gap` at a typed value, the rule that made the value this run's data and not the flow's; `tool-output` (available from `e2e` 0.27.0) when a tool returned it or failed with it, or when the step's tool results were [too large to keep whole](/cache#limits-and-gaps). Absent for a gap at a mutating project tool. |
 | `notRecorded` | Why a passing step that ran live was not recorded. `param-collision`: a `unique()` value equals, is spelled inside, or is the encoded form of another param's value. |
 | `entry` | The step's cache key, which names its entry file (`<cache.dir>/<entry>.json` in the file store). |
 | `detail` | The recorded action the replay stopped at and what went wrong there, or the screen the recording started on against the one the step did. |

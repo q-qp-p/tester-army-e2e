@@ -167,7 +167,8 @@ pointer kind. Without it, an engine with the `dragTo` action drags by id when
 the points land on two different listed controls. Any other `dragAt` fails
 with `UNSUPPORTED_CAPABILITY`. `swipeAt(from, to)` swipes between the points
 through the `swipeTo` pointer kind. Its start records like a `tapAt` point,
-and a replay keeps the path from there. `hitTest(point)` finds the control at a point
+and a replay keeps the path from there. `swipeAt` is available from `e2e`
+0.27.0. `hitTest(point)` finds the control at a point
 without acting. Engines with a keyboard add `typeText`, `pressKey`, and
 `dismissKeyboard` for the focused control. `upload(target, paths)` takes
 project-relative paths and the `sample:` files listed under
@@ -190,8 +191,9 @@ are invalid, and a missing tree doesn't prove a control is absent.
 the call fails with `UNSUPPORTED_CAPABILITY`. `screenshot` still attaches
 evidence after your verdict.
 
-The `tools` of an `act` call follow the same rule: they arrive as
-`ctx.step.tools` only when the executor declares `tools: true`. Offer them
+The `tools` of an `act` call (available from `e2e` 0.27.0) follow the same
+rule: they arrive as `ctx.step.tools` only when the executor declares
+`tools: true`. Offer them
 to your model with `createProjectTools(ctx, ctx.step.tools ?? {})`, which
 runs them under the step's accounting.
 

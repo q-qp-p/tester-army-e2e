@@ -1,6 +1,6 @@
 ---
 name: authoring-docs
-description: Use when writing, editing, rewriting, or shortening any page on the docs site (docs/**/*.mdx), including cleanup passes on legacy pages, requests to make a page shorter, a page or entry under docs/reference/ (which has its own Next.js-style shape), and the docs page of a new integration, CI service, or migration guide (which needs the vendor's logo).
+description: Use when writing, editing, rewriting, or shortening any page on the docs site (docs/**/*.mdx), including cleanup passes on legacy pages, requests to make a page shorter, a page or entry under docs/reference/ (which has its own Next.js-style shape), the docs page of a new integration, CI service, or migration guide (which needs the vendor's logo), and any docs change for an API or behavior that isn't released yet (which needs the version that ships it).
 metadata:
   internal: true
 ---
@@ -135,6 +135,51 @@ Guides and deep dives are the same kind of page. A walkthrough of one task
 (`docs/page-object-model.mdx`) and an explainer of how something works
 (`docs/security.mdx`, `docs/self-healing.mdx`) both go in the one "Guides"
 group in `docs/docs.json`. Don't add a separate "Deep dive" group.
+
+## Unreleased APIs
+
+**Mark every API you document before it's on npm with the version that
+ships it.** The site builds from `main`, so a page shows an API the moment
+it merges. A reader on the latest release can't tell it's missing from
+their version unless the page says so.
+
+```mdx
+#### `targets`
+
+Available from `e2e` 0.27.0.
+
+Names of the config's targets the test runs on.
+```
+
+- **It's unreleased while its changeset is pending** in `.changeset/`.
+  Each package's `CHANGELOG.md`, which the GitHub releases show, lists what
+  has shipped.
+- **Name the exact next version.** `pnpm changeset status --verbose` prints
+  the version each package moves to. On `0.x` a pending `minor` (a breaking
+  change or a release the maintainer calls) makes the next release `0.27.0`,
+  not `0.26.2`. Always write `major.minor.patch`.
+- **Name the package that ships it**, in backticks. Write `e2e` for anything
+  in the runner or `@e2e-dev/core`, since the two share one version, except
+  on a page for `@e2e-dev/core` without `e2e` (`docs/core.mdx`), which names
+  `@e2e-dev/core`. An engine or integration option names its own package
+  (`@e2e-dev/web` 0.17.3). When an API needs both, name both.
+- **Put it where the reader meets the API.** A reference entry gets
+  "Available from `<package>` <version>." as its own line under the heading.
+  A table row, such as an error code or a tool, ends its cell with it. A
+  guide or migration page says it in the sentence that introduces the API.
+  Leave summary tables alone; the entry carries it.
+- **A changed behavior gets the version and what came before**:
+  "`REPLAY_MISSING` is available from `e2e` 0.27.0: earlier releases run a
+  step with no replayable recording live." A removal needs no marker.
+- **Leave the marker after the release.** It stays true, and readers on
+  older versions still need it. Don't write "not released yet" or "coming
+  soon", which go stale.
+
+`scripts/check-docs-versions.ts` (in `pnpm docs:check`) fails on a version
+that neither the package's `CHANGELOG.md` nor its `package.json` lists and
+the pending changesets won't release. When a
+new changeset moves the next release, say a pending `patch` becomes a
+`minor`, update every marker that names the old version.
 
 ## Page skeleton
 
@@ -459,14 +504,17 @@ Each group opens with one table, one row per entry. Keep it to the minimum:
 
 ### Entries
 
-- First sentence: what it is or what it does.
+- First sentence, after the version line if it has one: what it is or what
+  it does.
 - A short example. Show a default as a code comment: `// default: 5000`.
 - Accepted values as a list or a table. Errors as a `| Throws | When |` table.
 - At most one `<Note>`. `<Warning>` only for data loss or a leaked secret.
 - TypeScript declarations show signatures and types only, with no JSDoc,
   in the entry or under `## Types`. A default, limit, unit, or error goes in
   the entry's prose or tables, stated once.
-- No Version History section; nothing reliable feeds it.
+- No Version History section; the changelog keeps the history. An entry
+  for an API that isn't on npm yet opens with its version line
+  ([Unreleased APIs](#unreleased-apis)), which stays after the release.
 
 ### Keep every fact
 
@@ -544,6 +592,9 @@ expected to update a language they don't speak.
       `scripts/check-docs-examples.ts`, and typechecks with
       `pnpm --filter @e2e-dev/docs typecheck`.
 - [ ] Status claims checked against `src/`.
+- [ ] Every API or behavior the page adds that isn't on npm yet says
+      "Available from `<package>` <next version>"
+      ([Unreleased APIs](#unreleased-apis)).
 - [ ] No `icon:` in the frontmatter.
 - [ ] A vendor page (`docs/integrations/`, `docs/ci/`, `docs/migrate/`)
       has the vendor's logo on every card that links to it

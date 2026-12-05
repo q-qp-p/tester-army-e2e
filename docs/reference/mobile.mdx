@@ -247,7 +247,8 @@ indicator where a test tapped. `true` adds a pass that draws the indicator
 while the recording stops. It runs for every attempt recorded this way,
 including one whose video [`retain-on-failure`](/reference/config#video)
 then discards, and counts against the attempt's `cleanupTimeout`. A device
-provider's own recording ignores this option.
+provider's own recording ignores this option. The `false` default is from
+`@e2e-dev/mobile` 0.14.0: earlier releases default to `true`.
 
 #### The app under test
 
@@ -1195,7 +1196,7 @@ agent:
   reading it is drawn), `back`, and `dismiss_keyboard`.
 - The pixel tools `screenshot`, `tap_at`, `hover_at` (on a listed control
   only), `drag_at` (between two different listed controls only), `swipe_at`
-  (between two bare points, recorded and replayed), `type_at`, and
+  (between two bare points, recorded and replayed, available from `e2e` 0.27.0), `type_at`, and
   `press_at`. Point actions can tap controls absent from the accessibility
   tree.
 - `type_secret`, which fills only a secret the step declares.
