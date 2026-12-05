@@ -1,11 +1,12 @@
 ---
 title: API
-description: 使用 fetch 和值匹配器检查 API，与 UI 测试放在同一文件中并一起运行。
+description: "使用 request 测试夹具和值匹配器测试 HTTP API，与 UI 测试位于同一文件、同一次运行和同一份报告中，无需调用模型。"
 "og:image": "https://e2e.com/docs/images/og/api-testing.png?v=bd427bf4fd"
 "twitter:image": "https://e2e.com/docs/images/og/api-testing.png?v=bd427bf4fd"
+keywords: [HTTP, REST, request]
 ---
 
-API 测试使用 `fetch` 调用你的 API，并通过值匹配器检查响应。它与 UI 测试放在同一文件中，并在同一次运行中执行。只使用 `app` 的测试不会调用模型。
+API 测试使用 [`request`](/reference/request) 测试夹具和值匹配器，直接与 UI 测试并排编写，无需调用模型。
 
 ```ts title="tests/users-api.e2e.ts"
 import { test, expect } from 'e2e';
@@ -13,47 +14,74 @@ import { z } from 'zod';
 
 const User = z.object({ id: z.number(), name: z.string() });
 
-test('GET /api/users returns the seeded users', async ({ app }) => {
-  const response = await fetch(`${app.baseUrl}/api/users`);
-  expect(response.status).toBe(200);
-  expect(response.headers.get('content-type')).toContain('application/json');
+test('GET /api/users returns the seeded users', async ({ request }) => {
+  const response = await request.get('/api/users');
+  expect(response).toBeOK();
+  expect(response.headers['content-type']).toContain('application/json');
   const users = expect(await response.json()).toMatchSchema(z.array(User));
   expect(users).toHaveLength(3);
   expect(users.map((user) => user.name)).toEqual(['Ada', 'Grace', expect.any(String)]);
 });
 ```
 
+每次调用都会作为报告中的一个步骤出现（例如 `GET /api/users`），超出 `actionTimeout` 时会使测试失败。
+
+[`toBeOK`](/reference/expect#tobeok) 要求 2xx 状态码。失败时，它会指出状态码以及响应的来源和路径。
+
 `toMatchSchema` 接受任何 [Standard Schema](/reference/expect#matching-a-schema)，例如 Zod、Valibot 或 ArkType，并返回带有类型的值。使用应用解析 API 时所用的 schema，API 不再符合该 schema 时，测试就会失败。
 
 ## API 的运行位置
 
-`app.baseUrl` 是测试目标的 `app.url` 去掉末尾斜杠后的值；如果 URL 声明端口为 `0`，则会使用本次运行选定的端口。因此，同一个文件既可以针对配置中由 `app.command` 启动的应用运行，也可以针对已部署的预览环境运行。
+像 `/api/users` 这样的路径会基于测试目标的 `app.url` 解析；如果 URL 声明端口为 `0`，则会使用本次运行选定的端口。因此，同一个文件既可以针对配置中由 `app.command` 启动的应用运行，也可以针对已部署的预览环境运行。开头的 `/` 从来源根路径开始：当 `app.url` 包含路径（例如 `/shop`）时，请写成 ``request.get(`${app.baseUrl}/api/users`)``。
 
 如果 API 在返回响应后才写入状态，请使用 [`expect.poll`](/reference/expect#polling-a-value) 反复读取，直到匹配器通过。
 
 ## 已登录的请求
 
-要以已登录用户的身份调用 API，请编写[测试夹具](/reference/test#your-own-fixtures)，在每次请求中发送 `browser.cookies()`。每个使用此 `test` 的测试都会获得 `browser`，因此需要网页端测试目标：
+`request` 不会发送浏览器的 Cookie。要以测试中已登录用户的身份调用 API，请在请求头中发送浏览器为该 URL 保存的 Cookie。`browser` 需要网页端测试目标：
 
-```ts title="tests/api.ts"
-import { test as base } from '@e2e-dev/web';
+```ts title="tests/orders-api.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/web';
 
-export const test = base.extend<{ api: (path: string, init?: RequestInit) => Promise<Response> }>({
-  api: async ({ app, browser }, use) => {
-    await use(async (path, init) => {
-      const url = new URL(`${app.baseUrl}${path}`);
-      if (url.origin !== new URL(app.baseUrl).origin) throw new Error(`${url} is not on the app`);
-      const headers = new Headers(init?.headers);
-      headers.set('cookie', (await browser.cookies()).map((c) => `${c.name}=${c.value}`).join('; '));
-      return fetch(url, { ...init, headers });
-    });
-  },
+test('lists my orders', async ({ app, browser, request }) => {
+  await app.open('/sign-in');
+  // ...sign in through the UI...
+  const cookies = await browser.cookies('/api/orders');
+  const headers = { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') };
+  expect(await request.get('/api/orders', { headers })).toBeOK();
 });
+```
+
+[`browser.cookies(url)`](/reference/web#cookies) 仅返回浏览器会发送给该 URL 的 Cookie，因此其他站点（例如登录提供方）的 Cookie 不会进入请求头。不传 URL 时，它会返回浏览器的全部 Cookie。
+
+## 不使用浏览器
+
+在网页端测试目标上，API 测试仍然会打开一个浏览器上下文。要不启动浏览器直接运行 API 测试，请使用一个不驱动任何界面的引擎来配置测试目标：
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { defineEngine } from 'e2e/engine';
+
+const empty = defineEngine({ name: 'empty', version: '1.0.0', spiVersion: 1, platform: 'none' });
+
+export default {
+  targets: [{ name: 'api', engine: empty }],
+} satisfies E2EConfig;
+```
+
+该测试目标没有可打开的应用。请向 `request` 传入绝对 URL，例如从环境变量中读取：
+
+```ts
+const response = await request.get(`${process.env.API_URL}/api/users`);
 ```
 
 ## 下一步
 
 <CardGroup cols={2}>
+  <Card title="request" icon="plug" href="/reference/request">
+    所有方法、选项和响应字段。
+  </Card>
   <Card title="值匹配器" icon="circle-check" href="/reference/expect#value-matchers">
     所有匹配器、`toMatchSchema` 和 `expect.poll`。
   </Card>

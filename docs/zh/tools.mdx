@@ -1,6 +1,6 @@
 ---
 title: 项目工具
-description: 添加用于测试 API、数据准备和设备操作的工具。
+description: "使用 defineTool 为 AI 智能体提供自定义工具，例如调用测试 API、准备数据和执行设备操作，供其在完成目标时使用。"
 "og:image": "https://e2e.com/docs/images/og/tools.png?v=8747047102"
 "twitter:image": "https://e2e.com/docs/images/og/tools.png?v=8747047102"
 ---
@@ -48,9 +48,26 @@ await agent.act('seed the cart with SKU {sku}, then check out', {
 await expect(screen.getByText('Order confirmed')).toBeVisible();
 ```
 
+智能体最多读取工具结果中的 400 行或 16 KiB，并会收到截断提示。更大的对象结果会以截断在 16 KiB 的 JSON 文本传给智能体，除非工具的 `toModelOutput` 对其进行了渲染。
+
 <Note>
-如果工具与语法动词（`tap`、`screenshot`）或测试执行框架添加的工具同名，配置加载会失败并报 `INVALID_CONFIG`。这些工具包括 `complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording` 和 `report_finding`。如果值不是由 `defineTool` 创建的，或在使用自定义 `executor` 的条目上设置了 `tools`，也会失败。
+避免将自定义工具命名为内置操作（`tap`、`screenshot`、`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording` 或 `report_finding`），因为保留名称会导致配置校验失败。请始终使用 `defineTool` 包装工具，不要将智能体的 `tools` 与自定义 `executor` 组合使用。
 </Note>
+
+## 向单次调用传入工具
+
+要仅为单个步骤提供工具，请在对应 `agent.act` 调用的 `tools` 中传入它：
+
+```ts
+await agent.act('seed the cart with SKU {sku}, then check out', {
+  params: { sku: 'SHIRT-BLUE-M' },
+  tools: { seedCart },
+});
+```
+
+智能体仅在这次调用中同时获得这些工具和已配置的工具。这里传入的工具会替换同名的已配置工具。自定义执行器必须[声明 `tools: true`](/executors#what-the-executor-handles) 才能接收它们。
+
+智能体在工具返回某个值（或因该值失败）后输入该值时，不会[回放](/cache#limits-and-gaps)：步骤的这一部分每次运行都会实时执行。对于多次运行之间保持不变的值，请改用 `params` 传入。
 
 ## 声明工具的行为
 
@@ -67,7 +84,6 @@ await expect(screen.getByText('Order confirmed')).toBeVisible();
 只读工具可以通过 `getToolContext` 观察脱敏后的屏幕。此示例在像素可用时保存一张经过遮罩处理的截图，作为报告证据：
 
 ```ts
-import { randomUUID } from 'node:crypto';
 import { defineTool, getToolContext } from 'e2e/agent';
 import { tool } from 'ai';
 import { z } from 'zod';
@@ -83,7 +99,7 @@ const captureEvidence = defineTool(
       if (pixels === undefined) {
         return { withheld: observation.pixelsWithheld ?? 'UNSUPPORTED_CAPABILITY' };
       }
-      const id = await context.attachScreenshot(pixels, `evidence-${randomUUID()}`);
+      const id = await context.attachScreenshot(pixels, 'evidence');
       return { evidence: id };
     },
   }),
@@ -93,7 +109,7 @@ const captureEvidence = defineTool(
 
 - `observe()` 返回脱敏后的文本快照。`tree: true` 添加节点树，`pixels: true` 添加经过遮罩处理的截图，遵循内置智能体的规则。
 - 在 `mutates: true` 的工具中，`observe()` 会失败并报 `POLICY_DENIED`。请在单独的只读工具中观察。
-- `attachScreenshot(pixels, label)` 将图像添加到步骤的产物中，并返回其产物 ID。重复使用同一标签会覆盖之前的图像。
+- `attachScreenshot(pixels, label)` 将图像添加到步骤的产物中，并返回其产物 ID。重复使用同一标签会生成带编号的文件（`evidence-2.png`）。
 
 ## 读取节点的计算样式
 
@@ -125,7 +141,7 @@ return result.style;
 
 ## 设备工具包
 
-`@e2e-dev/mobile` 提供现成的工具包 `mobileTools`，包含 `open_app`、`swipe` 和 `alert`。使用展开语法，在其旁边添加你自己的工具：
+`@e2e-dev/mobile` 提供现成的工具包 `mobileTools`，包含 `open_app` 和 `alert`。使用展开语法，在其旁边添加你自己的工具：
 
 ```ts
 tools: { ...mobileTools(iphone, pixel), seedCart },

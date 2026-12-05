@@ -3,6 +3,7 @@ title: 画像比較
 description: 同じテストで、Web、iOS、Android の画面や要素を保存済みのスクリーンショットと比較します。
 "og:image": "https://e2e.com/docs/images/og/visual-testing.png?v=4929216b19"
 "twitter:image": "https://e2e.com/docs/images/og/visual-testing.png?v=4929216b19"
+keywords: [screenshot, visual regression, snapshot]
 ---
 
 import { Video } from '../snippets/video.jsx';
@@ -25,7 +26,12 @@ test('checkout looks right', async ({ app, screen }) => {
 });
 ```
 
-`expect(screen)` は画面全体を比較します。`expect(locator)` は、唯一の一致要素が見える位置までスクロールし、その矩形を比較します。
+`expect(screen)` は画面全体を比較します。`expect(locator)` は、唯一の一致要素が見える位置までスクロールし、その矩形を比較します。`clip` は画面内の 1 つの矩形を比較し、Web と Electron では `{ fullPage: true }` でスクロール可能なページ全体を比較できます。
+
+```ts
+await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
+await expect(screen).toHaveScreenshot('header.png', { clip: { x: 0, y: 0, width: 1280, height: 80 } });
+```
 
 ## スクリーンショットを保存する
 
@@ -39,6 +45,14 @@ tests/checkout.e2e.ts-snapshots/pay-button-web-linux.png
 ```
 
 フォントや描画が異なるため、ファイルはターゲットと OS ごとに分かれます。名前を指定しなければ、`checkout-looks-right-1-web-linux.png` のようにテスト名を使います。
+
+別の場所に保存したり、OS 間で 1 つのファイルを共有したりするには、[`snapshotPathTemplate`](/reference/config#snapshotpathtemplate) を設定します。
+
+```ts title="e2e.config.ts"
+snapshotPathTemplate: '__screenshots__/{testFilePath}/{arg}-{target}{ext}',
+```
+
+[CI で使う](#in-ci)にあるようなスクリーンショットをアップロードするワークフローでは、そのフォルダーをアップロードします。
 
 アプリを意図して変更した場合は、次のように実行すると、差分のあるスクリーンショットが更新され、足りないものが作成されます。この実行は成功します。
 
@@ -79,6 +93,14 @@ jobs:
 
 アーティファクトをプロジェクト内にダウンロードし、画像を確認してコミットしてください。
 
+CI が Linux 用のスクリーンショットを保存しているときの Mac のように、自身の OS 用のスクリーンショットを持たないマシンでは比較をスキップできます。その場合、すべての `toHaveScreenshot` が成功します。1 回の実行だけスキップするには `--ignore-snapshots` を渡すか、設定に記述してください。
+
+```ts title="e2e.config.ts"
+ignoreSnapshots: process.platform !== 'linux',
+```
+
+そのマシンでは、`--update-snapshots` を付けてもスクリーンショットは書き込まれません。
+
 ## 比較が失敗した場合
 
 マッチャーは、一致するスクリーンショットが得られるか、アサーションのタイムアウト（`assertionTimeout`、5 秒）に達するまで撮影を続けます。一致しなかった場合、失敗メッセージには、異なるピクセル数と、テスト結果に保存された 3 枚の画像（変化したピクセルを赤で示す `-diff`、`-actual`、`-expected`）が示されます。
@@ -110,9 +132,21 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `maskColor` | `#ff00ff` | マスク領域の色 |
 | `timeout` | `assertionTimeout` | アサーションの制限時間。ミリ秒単位 |
 
+すべての呼び出しに許容差を設定するには、設定ファイルに記述します。呼び出し側で指定したオプションが優先されます。
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+
+export default {
+  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
+} satisfies E2EConfig;
+```
+
 Web では、e2e がアニメーションを停止し、テキストカーソルを隠します。iOS と Android ではステータスバーを固定し、時計とバッテリー表示を毎回同じにします。
 
-e2e は、シークレット入力後も含めて、すべてのスクリーンショットで機密フィールドをマスキングします。画面内のすべての機密フィールドがマスキングされているとエンジンが確認できない場合、マッチャーは `POLICY_DENIED` で失敗します。
+e2e は、シークレット入力後も含めて、すべてのスクリーンショットで機密フィールドをマスキングします。すべての機密フィールドがマスキングされていることをエンジンが保証できない場合、未マスキングの画像を保存する代わりにアサーションが失敗します。
 
 ## 次のステップ
 

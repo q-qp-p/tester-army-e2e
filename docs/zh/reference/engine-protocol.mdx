@@ -1,9 +1,9 @@
 ---
 title: 引擎协议
-description: 在另一个进程、另一台机器上，或使用另一种语言运行引擎。
+description: "e2e 引擎协议参考：运行器通过这些 JSON-RPC 消息在另一个进程、另一台机器上，或使用另一种语言驱动引擎。"
 ---
 
-引擎协议是以 JSON-RPC 消息形式表达的[引擎契约](/reference/engine)。运行器通过它驱动所有引擎。要在另一个进程、另一台机器上，或使用另一种语言运行引擎，请参阅[引擎服务器](/reference/engine-protocol)。
+引擎协议是以 JSON-RPC 消息形式表达的[引擎契约](/reference/engine)。运行器通过它驱动所有引擎。[引擎服务器](#engine-servers)在运行器进程之外响应它：可以在子进程中、另一台机器上，或设备上，使用任何语言编写。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -14,7 +14,14 @@ export default {
     {
       name: 'kiosk',
       engine: connectEngine({
-        manifest: { name: 'kiosk', version: '1.0.0', spiVersion: 1, platform: 'kiosk', methods: ['engine/observe'] },
+        manifest: {
+          name: 'kiosk',
+          version: '1.0.0',
+          spiVersion: 1,
+          platform: 'kiosk',
+          methods: ['engine/observe', 'engine/perform'],
+          actions: ['tap'],
+        },
         transport: spawnTransport({ command: './kiosk-engine' }),
         resolveLocators: true,
       }),
@@ -42,38 +49,30 @@ export default {
 export function connectEngine(options: ConnectEngineOptions): EngineHandle;
 
 export interface ConnectEngineOptions {
-  /** What the server is; the server's manifest from `initialize` must match it. */
   readonly manifest: EngineManifest;
-  /** How to reach the server. */
   readonly transport: EngineTransport;
-  /** Engine options the server receives in `initialize`, as JSON. */
   readonly initializationOptions?: JsonValue;
-  /** The `secrets.get()` handles the server may resolve. */
   readonly secrets?: readonly Secret[];
-  /** Fixtures that run on the client, beside the test. */
   readonly fixtures?: Engine['fixtures'];
-  /** Checks the target's app at config load, on the client. */
   readonly validateApp?: Engine['validateApp'];
-  /** Answers locators on the client from observations, for a server without `engine/locate`. */
   readonly resolveLocators?: boolean;
-  /** Session hooks the client answers instead of the server. */
   readonly session?: EngineSession;
 }
 ```
 
-运行器在加载配置时读取清单，此时还没有任何服务器运行。如果服务器的清单不一致，其首次连接就会失败。
+清单声明服务器响应的内容。运行器在加载配置时读取清单，此时还没有任何服务器运行。如果服务器的清单不一致，其首次连接就会失败，错误会指出每个不一致的字段。
 
-句柄在测试执行框架调用引擎的位置建立连接。在运行器中，每个测试目标的一个连接从 `prepare` 持续到 `finish`，并且只有当服务器支持 `lifecycle/prepare` 或 `lifecycle/finish` 时才会打开。每个工作进程中的一个连接从 `init` 持续到 `dispose`。`e2e doctor` 为每个测试目标打开一个 `doctor` 连接，仅用于 `lifecycle/doctor`，之后关闭。传输层可以像 `spawnTransport` 一样为其启动服务器，但不得配置机器、租用设备或安装应用。收到 doctor 信号后，服务器有 5 秒时间响应，之后连接会关闭。在 `init`..`dispose` 之外调用操作会以 `INVALID_STATE` 失败。从未运行 `init` 的工作进程没有连接，因此服务器不会收到它的 `lifecycle/dispose`。两个连接是否共享状态由服务器决定：派生的服务器为每个连接创建一个进程，而回环或套接字服务器可以通过同一个引擎处理所有连接。
+在运行器中，每个测试目标的一个连接从 `prepare` 持续到 `finish`，并且只有当服务器支持 `lifecycle/prepare` 或 `lifecycle/finish` 时才会打开。每个工作进程中的一个连接从 `init` 持续到 `dispose`。`e2e doctor` 为每个测试目标打开一个 `doctor` 连接，仅用于 `lifecycle/doctor`，之后关闭。传输层可以像 `spawnTransport` 一样为其启动服务器，但不得配置机器、租用设备或安装应用。收到 doctor 信号后，服务器有 5 秒时间响应，之后连接会关闭。在 `init`..`dispose` 之外调用操作会以 `INVALID_STATE` 失败。从未运行 `init` 的工作进程没有连接，因此服务器不会收到它的 `lifecycle/dispose`。两个连接是否共享状态由服务器决定：派生的服务器为每个连接创建一个进程，而回环或套接字服务器可以通过同一个引擎处理所有连接。
 
-使用 `resolveLocators` 时，每次 `locate` 都会观察并通过 [`resolveExpression`](/reference/engine#resolveexpression) 解析表达式。`fixtures`、`validateApp`、`secrets` 和 `session` 钩子在客户端运行；`session` 钩子会替换服务器的同名方法。参阅[将主机工作保留在客户端](/reference/engine-protocol)。
+使用 `resolveLocators` 时，对于没有 `engine/locate` 的服务器，每次 `locate` 都会观察并通过 [`resolveExpression`](/reference/engine#resolveexpression) 解析表达式，因此服务器只需要生成语义树。`fixtures`、`validateApp`、`secrets` 和 `session` 在客户端运行；参阅[将主机工作保留在客户端](#keep-host-work-on-the-client)。
 
 <Warning>
-`lifecycle/prepare`、`lifecycle/init`、`lifecycle/finish` 和 `lifecycle/doctor` 会携带本次运行的环境，包括模型密钥和 `E2E_SECRET_*` 值，而 `attempt/resolveSecret` 会以明文响应。只连接你信任的服务器：`socketTransport` 不会加密。
+`lifecycle/prepare`、`lifecycle/init`、`lifecycle/finish` 和 `lifecycle/doctor` 会携带本次运行的环境，包括模型密钥和 `E2E_SECRET_*` 值，而 `attempt/resolveSecret` 会以明文响应。只通过你信任的通道连接你信任的服务器：`socketTransport` 不会加密。
 </Warning>
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
-| `INVALID_CONFIG` | 清单格式有误：包含未知方法、重复列出某个方法，或包含 `defineEngine` 拒绝的成员，例如有 `keyboard/type` 却没有 `keyboard/press`、有 `engine/perform` 却没有 `actions`，或有 `engine/perform` 却没有 `engine/observe`。 |
+| `INVALID_CONFIG` | 清单格式有误：包含未知方法、重复列出某个方法，或包含 `defineEngine` 拒绝的成员，例如缺少 `platform`、有 `keyboard/type` 却没有 `keyboard/press`、有 `engine/perform` 却没有 `actions`，或有 `engine/perform` 却没有 `engine/observe`。 |
 | `ENGINE_FAILURE` | 服务器清单不一致，或连接在调用过程中关闭。消息包含传输层诊断信息，例如服务器最后几行 stderr 输出。 |
 
 ### `serveEngine`
@@ -87,7 +86,7 @@ export function serveEngine(
 ): Promise<void>;
 ```
 
-服务器自身的日志应写入 stderr：stdout 用于传输协议。参阅[提供 TypeScript 引擎服务](/reference/engine-protocol)。
+工厂形式会接收客户端发送的 `initializationOptions`。服务器及其配置示例，以及应避免输出到 stdout 的内容，参阅[提供 TypeScript 引擎服务](#serve-a-typescript-engine)。
 
 ### `describeEngine`
 
@@ -99,19 +98,18 @@ export function describeEngine(engine: EngineHandle): EngineManifest;
 
 ### `spawnTransport`
 
-为每个连接以子进程形式启动服务器，并通过其 stdin 和 stdout 通信，就像编辑器启动语言服务器一样。
+为每个连接以子进程形式启动服务器，并通过其 stdin 和 stdout 通信。
 
 ```ts
 export function spawnTransport(options: {
   readonly command: string;
   readonly args?: readonly string[];
-  /** Added to the worker's environment. */
   readonly env?: Readonly<Record<string, string>>;
   readonly cwd?: string; // default: the project root
 }): EngineTransport;
 ```
 
-关闭连接会结束 stdin、发送 `SIGTERM`，并在清理预算耗尽后发送 `SIGKILL`。
+`env` 会添加到工作进程的环境中。关闭连接会结束 stdin、发送 `SIGTERM`，并在清理预算耗尽后发送 `SIGKILL`。服务器的 stdout 结束时，连接会关闭。错误会指出退出码或信号，以及最后几行 stderr 输出。
 
 ### `socketTransport`
 
@@ -127,6 +125,95 @@ export function socketTransport(options: { readonly host: string; readonly port:
 
 ```ts
 export function loopbackTransport(engine: EngineHandle): EngineTransport;
+```
+
+## 引擎服务器
+
+任何响应下文[消息](#messages)的程序都是引擎服务器。[`connectEngine`](#connectengine) 将其转换为引擎句柄。
+
+### 将主机工作保留在客户端
+
+部分成员包含函数，或需要运行器所在的机器。将它们传给 `connectEngine`，它们会在运行器进程中运行：
+
+| 选项 | 在客户端运行的内容 |
+| --- | --- |
+| `fixtures` | 测试夹具工厂，例如 `device` 测试夹具。它们通过引擎成员与服务器通信。 |
+| `validateApp` | 加载配置时的应用检查。 |
+| `secrets` | 服务器可以解析的 `secrets.get()` 句柄。 |
+| `session` | 替换服务器同名方法的会话钩子，例如使用 `simctl` 重新启动应用。 |
+
+```ts
+const engine = connectEngine({
+  manifest,
+  transport,
+  session: { restart: (operation) => relaunch(operation) },
+  fixtures: {
+    device: (context) => context.fixture('device', { back: () => engine.session!.back!(context.operation()) }, { back: { kind: 'resource' } }),
+  },
+});
+```
+
+### 提供 TypeScript 引擎服务
+
+[`serveEngine`](#serveengine) 使用 `defineEngine` 构建的引擎响应协议。将其作为 `spawnTransport` 的命令运行，并用 [`describeEngine`](#describeengine) 声明其清单。
+
+```ts title="server.ts"
+import { serveEngine } from 'e2e/engine';
+import { kiosk } from './src/index.ts';
+
+await serveEngine((options) => kiosk(options as { host: string }));
+```
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { connectEngine, describeEngine, spawnTransport } from 'e2e/engine';
+import { kiosk } from './src/index.ts';
+
+export default {
+  targets: [
+    {
+      name: 'kiosk',
+      engine: connectEngine({
+        manifest: describeEngine(kiosk({ host: 'localhost' })),
+        transport: spawnTransport({ command: 'node', args: ['server.ts'] }),
+        initializationOptions: { host: 'localhost' },
+      }),
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+将服务器自身的日志保留在 stderr 上，因为 stdout 用于传输协议。确保服务器派生的子进程不继承 stdout，否则请求会一直挂起等待子进程退出。如果服务器在请求期间意外退出，错误会[指出退出码或信号及最后几行 stderr 输出](#spawntransport)。
+
+### 使用其他语言编写服务器
+
+服务器读写[基础协议](#messages)，并响应以下内容：
+
+1. [`initialize`](#lifecycle)，返回 `{ protocolVersion: 1, manifest }`。拒绝其他任何协议版本。
+2. 其[清单](#manifest)中列出的每个[方法](#engine-methods)，例如 `engine/observe`。
+3. `shutdown`，随后是 `exit` 通知，之后服务器停止。
+
+忽略不认识的通知。将失败作为[错误](#errors)报告，以便运行器像处理本地引擎一样对其分类。
+
+### 编写传输层
+
+当服务器需要先进行设置时（例如在设备上安装应用并转发端口），编写自定义传输层。`open` 会接收测试目标的应用信息，因为运行在其他位置的服务器无法读取项目文件。`e2e doctor` 打开的 `doctor` 连接只做检查：在其中跳过安装。[类型](#types)中列出了相关接口。
+
+```ts
+import type { EngineTransport } from 'e2e/engine';
+
+export function deviceTransport(serial: string): EngineTransport {
+  return {
+    label: `device ${serial}`,
+    async open(context) {
+      if (context.role !== 'doctor' && context.app?.appPath !== undefined) {
+        await install(serial, context.app.appPath);
+      }
+      const socket = await forward(serial, context.signal);
+      return { input: socket, output: socket, close: async () => void socket.destroy() };
+    },
+  };
+}
 ```
 
 ## 消息
@@ -157,21 +244,28 @@ export interface EngineManifest {
   readonly spiVersion: 1;
   readonly platform: string;
   readonly workers?: number;
-  /** The engine methods the server answers; one left out is a capability the engine lacks. */
   readonly methods: readonly EngineMethod[];
-  /** Required with `engine/perform`. */
   readonly actions?: readonly LocatorActionKind[];
-  /** Required with `engine/performAt`. */
   readonly pointerActions?: readonly PointerActionKind[];
   readonly tapModifiers?: boolean;
-  /** Requires `lifecycle/prepare`: `prepare` binds the device `e2e run --device` names. */
   readonly selectsDevice?: boolean;
-  /** See `Engine.grantsAllPermissions`. */
   readonly grantsAllPermissions?: boolean;
-  /** See `Engine.isolation`; left out for `attempt`. */
+  readonly launchArgumentValues?: boolean;
+  readonly fileApps?: boolean;
+  readonly fullPageScreenshots?: boolean;
   readonly isolation?: 'worker';
 }
 ```
+
+| 字段 | 说明 |
+| --- | --- |
+| `methods` | 服务器响应的引擎方法。省略的方法表示引擎缺少对应能力。 |
+| `actions` | 声明 `engine/perform` 时必填。 |
+| `pointerActions` | 声明 `engine/performAt` 时必填。 |
+| `selectsDevice` | 需要 `lifecycle/prepare`。 |
+| `isolation` | 为 `'attempt'` 时省略。 |
+
+其他成员的含义与 [`Engine`](/reference/engine#capabilities) 上相同。
 
 ### 引擎方法
 
@@ -181,6 +275,7 @@ export interface EngineManifest {
 | --- | --- | --- |
 | `engine/observe` | `{ operation, options? }` | `EngineSnapshot` |
 | `engine/readStyle` | `{ ref, properties, operation }` | `ComputedStyleValues` |
+| `engine/viewportIntersection` | `{ ref, operation }` | `ViewportIntersection`；平台无法测量比例时省略 `ratio`，切勿设为 `null` |
 | `engine/locate` | `{ expression, operation }` | `SemanticNode[]` |
 | `engine/perform` | `{ ref, action, operation }` | `null` |
 | `engine/performAt` | `{ point, action, operation }` | `null` |
@@ -189,7 +284,7 @@ export interface EngineManifest {
 | `keyboard/dismiss` | `{ operation }` | `null` |
 | `state/capture` | `{ operation }` | `EngineState` |
 | `state/restore` | `{ state, operation }` | `null` |
-| `artifacts/screenshot` | `{ label?, operation }` | `{ path }` 或 `{ data, mediaType }` |
+| `artifacts/screenshot` | `{ label?, operation, options? }` | `{ path }` 或 `{ data, mediaType }` |
 | `artifacts/startVideo` | `{ operation }` | `null` |
 | `artifacts/stopVideo` | `{ operation }` | `VideoSegment[]` |
 | `session/open` | `{ url, operation }` | `null` |
@@ -206,7 +301,7 @@ export interface EngineManifest {
 | `lifecycle/settleAttempt`, `lifecycle/endAttempt` | `{ signal, timeoutMs }` | `null` |
 | `lifecycle/dispose` | `{ signal, timeoutMs, reuseSignal? }` | `null` |
 
-当服务器无法写入本次尝试的产物目录时（例如服务器运行在设备上），`artifacts/screenshot` 返回 `{ data, mediaType: 'image/png' }`，图像以 base64 编码。客户端会将其写入 `screenshots/`。观察所得的像素数据以同样方式传输：`pixels.data` 为 base64。
+当服务器无法写入本次尝试的产物目录时（例如服务器运行在设备上），`artifacts/screenshot` 返回 `{ data, mediaType: 'image/png' }`，图像以 base64 编码。客户端会将其写入 `screenshots/`。如果字节在对应尝试已发送 `lifecycle/endAttempt` 或该尝试结束后才到达，会被丢弃，调用以 `INVALID_STATE` 失败。观察所得的像素数据以同样方式传输：`pixels.data` 为 base64。文件载荷缓冲区在 `engine/perform` 中也以 base64 传输；引擎接收到的为 `Uint8Array` 字节。
 
 `lifecycle/startAttempt` 中的 `screens` 表示本次尝试是否保留追踪记录；保留时，服务器才可以发送 `attempt/screen`。
 
@@ -238,15 +333,14 @@ export interface EngineManifest {
 | `{ type: 'engine', code, retryable }` | [`EngineError`](/reference/engine#engineerror)。只有 `NODE_STALE` 和 `FRAME_NOT_FOUND` 可以重试。 |
 | `{ type: 'e2e', category, code, retryable, details? }` | 运行器错误，例如 `TestError` 或 `ConfigurationError`。 |
 
-其他错误码只携带消息。测试执行框架将其视为 infrastructure 类别的错误，与本地引擎抛出的普通 `Error` 一样处理。每个错误的 `data` 还可以携带 `stack`、`errno`（例如 `ECONNREFUSED` 这样的 Node 错误码）和 `cause`（同样结构的错误对象），让报告显示引擎失败的位置。
+其他错误码只携带消息。测试执行框架将其视为 infrastructure 类别的错误，与本地引擎抛出的普通 `Error` 一样处理。每个错误的 `data` 还可以携带 `stack`、`errno`（例如 `ECONNREFUSED` 这样的 Node 错误码）和 `cause`（同样结构的错误对象）。
 
 ## 类型
 
-传输层打开一个连接的字节流。参阅[编写传输层](/reference/engine-protocol)。
+传输层打开一个连接的字节流。参阅[编写传输层](#write-a-transport)。
 
 ```ts
 export interface EngineTransport {
-  /** For error messages: the command, or the address. */
   readonly label: string;
   open(context: TransportContext): Promise<TransportConnection>;
 }
@@ -254,23 +348,27 @@ export interface EngineTransport {
 export interface TransportContext {
   readonly role: 'run' | 'worker' | 'doctor';
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** The project root. */
   readonly cwd: string;
   readonly signal: AbortSignal;
-  /** The target's app, from `prepare`, `init`, or `doctor`: what a transport installs, since a server elsewhere cannot read the project's files. */
   readonly app?: EngineAppInfo;
 }
 
 export interface TransportConnection {
   readonly input: Readable;
   readonly output: Writable;
-  /** Releases the process or socket, within `timeoutMs`. */
   close(timeoutMs: number): Promise<void>;
-  /** What went wrong, for an error message. */
   diagnostics?(): string;
 }
 ```
 
+| 字段 | 说明 |
+| --- | --- |
+| `label` | 在错误消息中标识传输层：命令或地址。 |
+| `cwd` | 项目根目录。 |
+| `app` | 来自 `prepare`、`init` 或 `doctor` 的测试目标应用信息。 |
+| `close` | 在 `timeoutMs` 内释放进程或套接字。 |
+| `diagnostics` | 说明出错原因，用于错误消息。 |
+
 ## 相关内容
 
-[引擎](/engines)比较了构建引擎的不同方式。[`e2e/engine`](/reference/engine) 是每条消息所承载的契约。[引擎服务器](/reference/engine-protocol)和[编写引擎](/writing-an-engine)逐步介绍了构建过程。
+[引擎](/engines)比较了构建引擎的不同方式。[`e2e/engine`](/reference/engine) 是每条消息所承载的契约。[编写引擎](/writing-an-engine)逐步介绍了使用 `defineEngine` 构建引擎的过程。

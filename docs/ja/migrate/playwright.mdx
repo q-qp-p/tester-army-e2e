@@ -44,10 +44,13 @@ e2e は同じプロジェクト内で Playwright と並行して動かせるた�
 | `projects` | `targets`。それぞれ独立したエンジンインスタンス |
 | `testDir`, `testMatch`, `testIgnore` | プロジェクトルートからの glob を指定する `tests`。先頭の `!` で除外 |
 | `retries`, `workers`, `timeout` | 同名。[デフォルト値は一部異なります](#defaults-that-differ)。`workers` は整数 |
-| `expect.timeout`, `use.actionTimeout`, `globalTimeout` | `assertionTimeout`、`actionTimeout`、`maxDuration`。`maxDuration` の計測はアプリの起動時ではなくテスト開始時から |
+| `expect.timeout`, `use.actionTimeout`, `globalTimeout` | `expect.timeout`、`actionTimeout`、`maxDuration`。`maxDuration` の計測はアプリの起動時ではなくテスト開始時から |
+| `expect.toPass` | [`expect.toPass`](/reference/config#expect-topass) |
+| `snapshotPathTemplate`, `snapshotDir` | プロジェクトルートからの [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate)。`{projectName}` の代わりに `{target}` を使用。`{testDir}`、`{snapshotDir}`、`{testName}` はなし |
 | `maxFailures`, `use.headless: false` | CLI の `--max-failures <n>` と `--headed` |
-| `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`。`htmlReporter` は `@e2e-dev/html-reporter` から。`dot`、`json`、`markdown` も利用可能。出力先は `output`、デフォルトは `.e2e` |
-| `use.viewport`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | `web({ ... })` 内の同名キー |
+| `ignoreSnapshots` | 同じ。[`ignoreSnapshots`](/reference/config#ignoresnapshots) を参照 |
+| `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`。`htmlReporter` は `@e2e-dev/html-reporter` から。`dot`、`line`、`json`、`markdown`、`ctrf` も利用可能。出力先は `output`、デフォルトは `.e2e` |
+| `use.viewport`, `deviceScaleFactor`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | `web({ ... })` 内の同名キー |
 | `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, basicAuth, headers })`。`basicAuth` と `headers` はアプリのオリジンだけに適用。[`credentialOrigins`](/reference/web#credentialorigins) で追加可能 |
 | `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })`。chromium のみ |
 | `use.trace`, `use.video` | 設定、ターゲット、テストの `trace` と `video` にモードを指定。動画サイズは `web({ screencast: { size } })` |
@@ -86,6 +89,25 @@ test('checkout', async ({ app, agent, screen }) => {
 
 エージェントが購入手続きの各操作を行い、フォームの変更にも対応します。各 `page.getBy*` を `screen.getBy*` に置き換え、完全に決定論的なテストとして保つこともできます。
 
+spec を移植する間は、アクションに短いタイムアウトを指定しておくと、何も一致しないロケーターがデフォルトの 30 秒ではなく数秒で失敗します。失敗したテストを `--last-failed` で再実行すると、通常の実行では空になる `results/` の[失敗時の結果](/debugging#artifacts)が保持されます。
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/checkout.e2e.ts --action-timeout 5000
+npx e2e run --last-failed --action-timeout 5000
+```
+
+```bash pnpm
+pnpm exec e2e run tests/checkout.e2e.ts --action-timeout 5000
+pnpm exec e2e run --last-failed --action-timeout 5000
+```
+
+```bash bun
+bunx e2e run tests/checkout.e2e.ts --action-timeout 5000
+bunx e2e run --last-failed --action-timeout 5000
+```
+</CodeGroup>
+
 ## API を対応付ける
 
 表の各行は、すべて現在使える機能です。載っていない API は、[e2e にまだない機能](#what-e2e-doesnt-have-yet)を確認してください。`browser` の呼び出しはブラウザでのみ動くため、使うテストには `platforms: ['web']` を宣言します。ほかのターゲットではスキップされます。
@@ -99,6 +121,7 @@ test('checkout', async ({ app, agent, screen }) => {
 | `getByAltText(alt)` | `getByRole('image', alt)` |
 | `filter({ hasText, hasNotText, has, hasNot })`, `first()`, `last()`, `nth(i)`, `count()`, `or()`, `all()` | 同じ |
 | `page.locator(selector)`, `page.frameLocator(selector)` | `browser` の同名メソッド。CSS、`xpath=`、`>>` による連結に対応 |
+| `locator.locator(selector)` | `browser.locator(selector, { within: locator })`。`getBy*` クエリはロケーター自身に連結可能 |
 | `page.click(selector)`, `page.fill(selector, value)`, `page.waitForSelector(selector)` | `browser.locator(selector).tap()`、`.fill(value)`、`.waitFor()` |
 
 </Accordion>
@@ -123,12 +146,14 @@ test('checkout', async ({ app, agent, screen }) => {
 | Playwright | e2e |
 | --- | --- |
 | `toBeVisible()`, `toBeHidden()`, `toBeEnabled()`, `toBeDisabled()`, `toBeChecked()`, `toBeFocused()`, `toBeAttached()`, `toHaveText()`, `toContainText()`, `toHaveValue()`, `toHaveAttribute()`, `toHaveCount()`, `toHaveAccessibleName()`, `toHaveRole()`, `toBeEditable()` | 同じ。`{ visible }`、`{ enabled }`、`{ editable }`、`{ checked }`、`{ attached }`、`{ ignoreCase }` も対応 |
+| ロケーターまたは `expect(page)` マッチャーでの `.not` | ロケーターまたは `expect(browser)` マッチャーで同じ。否定を満たす最初の読み取りで成功 |
 | `toHaveId(id)`, `toContainClass(name)` | `toHaveAttribute('id', id)`、`toHaveAttribute('class', RegExp)` |
 | `expect(page).toHaveURL()`, `toHaveTitle()` | `expect(browser).toHaveURL()`、`toHaveTitle()` |
-| `expect(page).toHaveScreenshot()`, `expect(locator).toHaveScreenshot()` | `expect(screen).toHaveScreenshot()` とロケーター形式。[視覚的な比較](/visual-testing)を参照 |
-| `expect(value)` の `toBe()`、`toEqual()`、`toMatchObject()`、`toContain()`、`toHaveLength()`、`toHaveProperty()`、`toMatch()`、真偽性と数値のマッチャー | 同じ。[値のマッチャー](/reference/expect#value-matchers)を参照 |
+| `expect(page).toHaveScreenshot()`, `expect(locator).toHaveScreenshot()` | `{ fullPage, clip }` を受け取る `expect(screen).toHaveScreenshot()` とロケーター形式。[画像比較](/visual-testing)を参照 |
+| `expect(value)` の `toBe()`、`toEqual()`、`toStrictEqual()`、`toMatchObject()`、`toContain()`、`toContainEqual()`、`toHaveLength()`、`toHaveProperty()`、`toMatch()`、`toBeInstanceOf()`、`toThrow()`、`.resolves`、`.rejects`、`expect.closeTo()`、真偽性と数値のマッチャー | 同じ。[値のマッチャー](/reference/expect#value-matchers)を参照。コレクションに対する `toContain()` は `toContainEqual()` と同じく深い等価性で比較。`toBeNaN()` は `toBe(NaN)` |
 | `expect(locator, 'message')`, `expect(page, 'message').toHaveScreenshot()`, `expect(value, 'message')` | 同じ。ページには `expect(screen, 'message')`。メッセージは失敗の先頭に付きます。[ロケーターのマッチャー](/reference/expect#locator-matchers)を参照 |
-| `expect.any()`, `anything()`, `objectContaining()`, `arrayContaining()`, `stringMatching()`, `stringContaining()`, `expect.poll()`, `expect.soft()` | 同じ。`poll` は単一の `interval` を指定 |
+| `expect.any()`, `anything()`, `objectContaining()`, `arrayContaining()`, `stringMatching()`, `stringContaining()`, `expect.poll()`, `expect.soft()` | 同じ |
+| `expect.poll(read, { intervals })` | 同じ。[値のポーリング](/reference/expect#polling-a-value)を参照 |
 
 </Accordion>
 <Accordion title="ページ遷移とアプリ">
@@ -138,7 +163,8 @@ test('checkout', async ({ app, agent, screen }) => {
 | `page.goto(path)` | `app.open(path)`。オプションを使うなら `browser.goto(url, { waitUntil, timeout })` |
 | `page.goBack()`, `goForward()`, `reload()`, `url()`, `title()`, `setViewportSize()` | `browser.back()`、`forward()`、`reload()`、`url()`、`title()`、`setViewport()` |
 | `page.waitForURL(url)` | `browser.waitForURL(url)`。glob、`RegExp`、または完全一致の URL |
-| `page.screenshot()` | `app.screenshot(label)`。ビューポートを撮影し、レポートに添付 |
+| `page.screenshot({ fullPage, clip })` | `app.screenshot(label, { fullPage, clip })` でレポートに添付。`fullPage` は Web と Electron のみ |
+| `locator.screenshot()` | `locator.screenshot(label)` でビューポート内の一致部分をレポートに添付 |
 | テストごとの新しい `context` | 試行ごとに同じ仕組み。`app.restart()` は作り直し、`app.clearState()` はストレージも消去 |
 
 </Accordion>
@@ -241,7 +267,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 
 | Playwright | 現在使える方法 |
 | --- | --- |
-| `locator.locator(selector)`, `locator.and()`, `filter({ visible })` | `'.card >> .close'` のような単一の `browser.locator` セレクター、またはスコープ内の `screen` クエリ |
+| `locator.and()`, `filter({ visible })` | 単一の `browser.locator` セレクター、またはスコープ内の `screen` クエリ |
 | `locator.evaluate()`, `expect(locator).toHaveClass()`, `toHaveCSS()`, `dispatchEvent()` | `browser.evaluate(fn, selector)`。`expect(browser).toHaveClass(locator, cls)` |
 | `selectOption([...])`, `hover({ position })` | 複数選択には `browser.evaluate`。`boundingBox()` と `browser.mouse` |
 
@@ -250,13 +276,8 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 
 | Playwright | 現在使える方法 |
 | --- | --- |
-| `expect(fn).toPass()`, `expect.poll(fn, { intervals })` | `expect.poll(async () => { ...; return true }).toBe(true)` |
-| `toBeEmpty()`, `toBeInViewport()` | フォームには `toHaveValue('')`、ほかの要素には `toHaveText('')`。`boundingBox()` を `expect.poll` で確認 |
-| `locator.screenshot()`, `{ fullPage, clip }`, `snapshotPathTemplate`, `ignoreSnapshots` | `toHaveScreenshot` でビューポートまたは 1 つのロケーターを比較。ビジュアルテストのスキップにはタグと `--exclude-tag` |
 | `expect.configure()` | 各呼び出しに `{ timeout }` |
 | `@axe-core/playwright` | `browser.addInitScript({ path: 'node_modules/axe-core/axe.min.js' })` で axe-core を読み、`browser.evaluate` 内で `axe.run()` |
-| `.resolves`, `.rejects`, `toThrow()`, `toStrictEqual()`, `toContainEqual()`, `toBeInstanceOf()`, `expect.closeTo()` | 先に `await`、またはエラーを捕捉して検証。`toEqual`、深い等価性で比較する `toContain`、`toBeCloseTo` |
-| 最初の読み取りで成功する `.not` のロケーターマッチャー | 条件が 1 秒続いてから成功。逆の状態を肯定形で確認すれば最初の読み取りで成功: `toBeHidden()`、`toBeDisabled()`、`toBeChecked({ checked: false })` |
 | `expect.extend()` | `expect` を呼ぶ非同期ヘルパー |
 
 </Accordion>
@@ -264,36 +285,32 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 
 | Playwright | 現在使える方法 |
 | --- | --- |
-| `devices['iPhone 15']`, `isMobile`, `hasTouch`, `deviceScaleFactor` | `web({ viewport, userAgent })`。実際のタッチにはモバイルターゲット |
+| `devices['iPhone 15']`, `isMobile`, `hasTouch` | `web({ viewport, userAgent, deviceScaleFactor })`。実際のタッチにはモバイルターゲット |
 | `waitForFunction()` | `browser.evaluate` を `expect.poll` で確認 |
-| `waitForResponse(predicate)`, `waitForRequest()`, `page.on('request')`, `response.ok()` | `browser.waitForResponse(pattern)`、またはリクエストのメソッドで絞り込む `{ method, url }` を使い、テスト内でレスポンスを検証。`ok()` の代わりに `status`。リクエストは `browser.route` ハンドラーで `route.request` を記録し、`route.fallback()` を呼ぶ |
-| `route.fulfill({ response })`, `route.abort(code)`, `route.fetch(options)`, `request.postDataJSON()` | `route.fetch()` の `status`、`headers`、`body`。`JSON.parse(route.request.postData)` |
+| `page.on('request')`, `response.ok()` | 1 件のリクエスト待機には `browser.waitForRequest` または `browser.waitForResponse`。全リクエストの観測には `browser.route` ハンドラーで `route.request` を記録し、`route.fallback()` を呼ぶ。`response.ok()` には `expect(response).toBeOK()` または `response.status` |
+| `route.fulfill({ response })`, `route.abort(code)`, `route.fetch(options)`, `request.postDataJSON()` | `route.fetch()` の `status`、`headers`、`body` を `route.fulfill()` に渡す。`postDataJSON()` は `WebRequest` の `postData` を読む（ボディがないときは Playwright の `null` ではなく `undefined`）。JSON は `JSON.parse`、フォームは `Object.fromEntries(new URLSearchParams(postData))` |
 | `page.addLocatorHandler()` | `beforeEach` でオーバーレイを閉じる、または `browser.setCookies` で同意の Cookie を設定 |
-| `page.on('console')`, `page.on('pageerror')`, `page.clock` | `window` の配列に記録する、または `Date` を置き換える `browser.addInitScript` |
-| `context.setOffline()`, `setGeolocation()`, `grantPermissions()` | 全リクエストを中断するルート。`browser.addInitScript` のスタブ。ターゲットの `app.permissions` |
+| `page.on('console')`, `page.on('pageerror')` | `window` の配列に記録する `browser.addInitScript` |
+| `setGeolocation()`, `grantPermissions()` | `browser.addInitScript` のスタブ。ターゲットの `app.permissions` |
 | `ignoreHTTPSErrors`, `proxy`, `channel`, `launchOptions` | アプリを `http` で配信。ブラウザを自分で起動し、`web({ connect })` で接続 |
-| `request` フィクスチャ、`page.request`、`expect(response).toBeOK()` | `app.baseUrl` と Node の `fetch`。[API](/api-testing)を参照。`expect(response.status).toBe(200)` |
 
 </Accordion>
 <Accordion title="テストの構造、レポート、CLI">
 
 | Playwright | 現在使える方法 |
 | --- | --- |
-| `test.step()`, `testInfo.attach()` | 各呼び出しがすでにレポート上の名前付きステップ。`app.screenshot(label)` で画像を添付 |
+| `testInfo.attach()` | `app.screenshot(label)` で画像を添付 |
 | `test.info()`、フックやフィクスチャの `testInfo`、`annotations` | 独自のフィクスチャやモジュールの状態。タイトルやタグに issue ID |
-| `fullyParallel`, `describe.configure({ mode: 'parallel' })` | ファイルを分割。ファイル間は並列、同じファイルのテストは順番に実行 |
 | `mergeTests()` | `extend` 呼び出しを 1 本のチェーンにまとめる |
-| `globalSetup`、`globalTeardown`、`webServer` の配列 | 実行の前後を囲むスクリプト、または全プロセスを起動する 1 つの `app.command` |
 | `projects[].testMatch`, `testDir`, `testIgnore`, `grep` | テストの `platforms` やタグ、またはターゲットごとに別の実行 |
 | `--ui`, `npx playwright show-report`, `--reporter html` | `--watch --headed`。`npx e2e report`（`htmlReporter()` が書き出す `<output>/report.html` を開く） |
 | `test.describe.fixme()`、`test.fixme(title, details, body)` | テストやグループに `{ timeout }` または `{ skip: 'fixme' }`、details の `tags` があればその横に指定（スキップ原因は `fixme` ではなく `explicit` と報告） |
 | `test.skip(callback, description)`、`test.fixme(callback, description)` | テスト本体内で `test.skip(condition, reason)` または `test.fixme(condition, reason)`、またはテストに `platforms` |
 | `failOnFlakyTests`, `use.navigationTimeout`, `--timeout`, `--quiet` | `report.json` の `run.summary.flaky`。`browser.goto(url, { timeout })`。設定の `timeout` |
-| `blob` レポーターと `merge-reports` | シャードごとに 1 つのレポート |
+| `blob` レポーターと `merge-reports` | [`e2e merge-reports`](/reference/cli#e2e-merge-reports) が各シャードの完了済みレポートディレクトリを読み込む |
 | Playwright の Docker イメージ | `@e2e-dev/web` が固定する `playwright-core` バージョンのイメージ、または `npx @e2e-dev/web install chromium --with-deps` |
 | ファイルや describe 内の `test.use({ ... })` | ランナーのオプションはグループ、エンジンのオプションはターゲット、実行時の変更は `browser.setViewport` |
 | `projects[].dependencies`, `teardown` | サインインはトップレベルの `test.setup`。実行の前後を囲むスクリプト |
-| `line`、`github` レポーター | `list`。`github()` はプルリクエストにコメントを投稿 |
 
 </Accordion>
 </AccordionGroup>
@@ -358,11 +375,35 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | --- | --- | --- |
 | テストのタイムアウト | 30 秒 | 120 秒、`timeout` |
 | アクションのタイムアウト | なし | 30 秒、`actionTimeout` |
-| expect のタイムアウト | 5 秒 | 5 秒、`assertionTimeout` |
+| expect のタイムアウト | 5 秒 | 5 秒、`expect.timeout` |
 | ページ遷移のタイムアウト | なし | 120 秒、テストの制限時間 |
 | リトライ | 0 | CI は 1、ローカルは 0 |
 | ワーカー | CPU コア数の半分 | CI は 1、ローカルは CPU コア数の半分 |
 | トレース | `off`（生成される設定では `on-first-retry`） | `retain-on-failure` |
+
+## Electron アプリ
+
+Playwright の `_electron` で Electron アプリを操作するスイートは、Web エンジンではなく [Electron エンジン](/electron) に移行します。`engine: electron()` と `app: { appPath: '.' }` を持つターゲット、および `@e2e-dev/electron` の `test` を使います。`npx e2e init --yes --engine electron` を実行すると、その設定とサンプルテストが生成されます。
+
+| Playwright | e2e |
+| --- | --- |
+| フィクスチャ内の `_electron.launch({ args })`、`electronApp.firstWindow()` | `beforeEach` で `await app.open()`。アプリが読み取る引数や Chromium スイッチは、すべてのテストで共通のターゲットの `app.launchArguments` に設定 |
+| 1 テスト固有の値を渡す `_electron.launch({ args, env })`、起動前に準備したデータディレクトリ | `await electron.launch({ launchArguments, env })` と `electron.userDataDir`。[テストごとの引数で起動する](/electron#launch-with-per-test-arguments)を参照。アプリはランナーの環境変数を引き継がないため、`PLAYWRIGHT_TEST` などアプリが読む変数は `electron({ env })` に指定 |
+| `electronApp.evaluate(fn, arg)` | `electron.evaluate(fn, arg)` |
+| レンダラー内の `page.evaluate(fn, arg)`、`page.reload()`、`page.url()` | `electron.activeWindow().evaluate(fn, arg)`、`reload()`、`url()` |
+| `page.keyboard`、`page.mouse` | `electron.keyboard`、`electron.mouse` |
+| `page.waitForURL(re)` | `electron.waitForURL(re)`。文字列は絶対 URL として扱われるため、glob やパスは `RegExp` に書き換え |
+| `page.waitForFunction(fn, arg)` | `await expect.poll(() => electron.activeWindow().evaluate(fn, arg)).toBeTruthy()` |
+| `expect(page).toHaveURL(url)`、`toHaveTitle(title)` | `expect(electron).toHaveURL(url)`、`toHaveTitle(title)` |
+| `expect(locator).toHaveClass(cls)` | `expect(electron).toHaveClass(locator, cls)` |
+| `expect(locator).toHaveCSS(name, value)` | `getComputedStyle` を使った `electron.activeWindow().evaluate()` に対する `expect.poll` |
+| `electronApp.waitForEvent('window')` | `await electron.waitForWindow(() => screen.getByRole('button', 'Open').tap())`（新しいウィンドウをアクティブ化）。アプリが自動で開くウィンドウには `await electron.window({ title: 'Settings' })` |
+| `page.on('dialog')` | `await electron.onDialog('accept')`、`'dismiss'`、またはハンドラー |
+| `page.waitForEvent('close')` | `await expect.poll(() => window.isClosed()).toBe(true)` |
+| `page.getByRole`、`getByLabel`、`getByTestId`、`locator(css)` | `screen.getByRole`、`getByLabel`、`getByTestId`、および CSS のみ受け付ける `electron.locator(css)`（`text=`、`:has-text()`、`:visible`、`>>` は非対応）。代わりに `.filter({ hasText })` と `.filter({ has })` を使用 |
+| 開いているモーダルの背後にある要素のクエリ | `getByText`、`getByTestId`、または `electron.locator(css)`。モーダルの背後のページは `inert` であり、`getByRole` と `getByLabel` は `inert` サブツリーを除外する。読み取りは可能だが `tap()` や `fill()` は失敗 |
+| `page.on('console')`、`electronApp.on('console')` | テストのトレースの App log に記録（メインプロセスの行には `[main]` 接頭辞）。テストからは読み取り不可 |
+| `electronApp.close()` | 不要。すべてのテスト終了時にアプリを終了 |
 
 ## 次のステップ
 

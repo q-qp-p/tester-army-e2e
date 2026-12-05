@@ -1,6 +1,6 @@
 ---
 title: screen 和 Locator
-description: 查询、细化、操作和读取。
+description: "e2e 中 screen 测试夹具与 Locator 的 API 参考，涵盖查询、细化、操作、读取与匹配规则。"
 "og:image": "https://e2e.com/docs/images/og/reference/screen.png?v=1b21c45d37"
 "twitter:image": "https://e2e.com/docs/images/og/reference/screen.png?v=1b21c45d37"
 ---
@@ -42,9 +42,7 @@ test('void an invoice', async ({ app, screen }) => {
 按[角色](#types)匹配节点，还可以通过无障碍名称和状态缩小范围。
 
 ```ts
-/** Creates a lazy role query. An alias such as `img` is rewritten to its role. */
 getByRole(role: Role | RoleAlias, options?: RoleOptions): Locator;
-/** Creates a lazy role query narrowed to an accessible name: `getByRole('button', 'Sign in')`. */
 getByRole(role: Role | RoleAlias, name: TextMatch, options?: Omit<RoleOptions, 'name'>): Locator;
 ```
 
@@ -55,15 +53,15 @@ screen.getByRole('button', { name: 'Save', disabled: true }); // the object form
 screen.getByRole('heading', /welcome/i, { level: 1 });
 ```
 
-无障碍名称放在第二个参数，可以是字符串或 `RegExp`，其他选项放在它后面。对象形式 `{ name: 'Save' }` 表示相同查询。选项见 [`RoleOptions`](#types)。
+无障碍名称放在第二个参数，可以是字符串或 `RegExp`，其他选项放在它后面。对象形式 `{ name: 'Save' }` 表示相同查询。选项见 [`RoleOptions`](#types)：`pressed` 表示切换按钮的按下状态，`level` 表示标题级别（1 到 6）。对于未命名列表项或状态内的可见内容，请按文本过滤，例如 `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })`。
 
 <Note>
-角色查询从不匹配无障碍树中隐藏的节点：未渲染的节点，或位于 `aria-hidden` 下的节点。其他查询类型的 `visible: true` 只保留会渲染的节点，与 `toBeVisible()` 的检查相同，因此带有 `aria-hidden` 但仍绘制的节点算作可见。参阅[隐藏的重复元素](#hidden-duplicates)。
+角色查询从不匹配无障碍树中隐藏的节点：未渲染的节点，或位于 `aria-hidden` 下的节点。其他查询类型的 `visible: true` 只保留会渲染的节点，与 `toBeVisible()` 的检查相同，因此带有 `aria-hidden` 但仍绘制的节点算作可见。参阅[隐藏的重复元素](#hidden-duplicates)。在设备或桌面端应用中，角色查询会跳过引擎标记为隐藏的所有节点，其中可能包括已滚出视口的节点：具体标记规则参阅[移动端](/reference/mobile#visibility)和[桌面端](/reference/desktop#visibility)。
 </Note>
 
 ##### `img` 别名
 
-`img` 是别名，而非角色（[`RoleAlias`](#types)）。`getByRole('img', { name })` 构建的查询与 `getByRole('image', { name })` 相同，因此从 Playwright 迁移的测试可以保留原来的写法。在网页端，`image` 涵盖带有替代文本的 `<img>` 和任何带有 `role="img"` 的元素。`<img alt="">` 属于装饰元素，不会被匹配；但如果它带有 `title`、`tabindex` 或全局 ARIA 属性，则属于 `image`。
+`img` 是别名，而非角色（[`RoleAlias`](#types)）。`getByRole('img', { name })` 构建的查询与 `getByRole('image', { name })` 相同。在网页端，`image` 涵盖带有替代文本的 `<img>` 和任何带有 `role="img"` 的元素。`<img alt="">` 属于装饰元素，不会被匹配；但如果它带有 `title`、`tabindex` 或全局 ARIA 属性，则属于 `image`。
 
 ##### 网页端的角色
 
@@ -71,7 +69,7 @@ screen.getByRole('heading', /welcome/i, { level: 1 });
 
 - `<progress>` 为 `progressbar`，`<meter>` 为 `meter`，`<hr>` 为 `separator`。
 - `<fieldset>` 和 `<details>` 为 `group`。
-- `<input type="number">` 为 `spinbutton`。`<input type="file">` 为 `button`，与 Chrome 和 Playwright 的读取方式一致。
+- `<input type="number">` 为 `spinbutton`。`<input type="file">` 为 `button`。
 - `<select size="3">` 与带有 `multiple` 的一样，为 `listbox`。指向 `<datalist>` 的 `<input list>` 为 `combobox`。
 - `role="grid"` 表格中的 `<td>` 为 `gridcell`。
 - `<thead>` 和 `<tbody>` 为 `rowgroup`。
@@ -80,12 +78,12 @@ screen.getByRole('heading', /welcome/i, { level: 1 });
 - `<header>` 和 `<footer>` 只有在分节内容或带有分节角色（`article`、`complementary`、`main`、`navigation`、`region`）的元素之外时，才分别为 `banner` 和 `contentinfo`。
 - `<form>` 和 `<section>` 只有带有 `aria-label`、`aria-labelledby` 或 `title` 时，才分别为 `form` 和 `region`。
 - `<menu>` 为 `list`；只有 `role="menu"` 才为 `menu`。
-- 在可聚焦元素或带有 `aria-label` 等全局 ARIA 属性的元素上，`role="presentation"` 和 `role="none"` 会被忽略，与 `getByRole` 的读取方式相同：`<button role="none">` 仍然是 `button`。
+- 在可聚焦元素或带有 `aria-label` 等全局 ARIA 属性的元素上，`role="presentation"` 和 `role="none"` 会被忽略：`<button role="none">` 仍然是 `button`。
 
 名称遵循相同的规则：
 
-- `<legend>`、`<figcaption>` 或 `<caption>` 分别为其字段集、图形或表格命名，因此 `toHaveAccessibleName` 读取的内容与 `getByRole('group', { name })` 匹配的内容一致。
-- 对于 accname 根据内容命名的角色（按钮、链接、标题、标签页、菜单项、选项、复选框、单选按钮、开关、单元格、行表头或列表头、行、树节点、工具提示），名称来自其后代，包括自定义元素的影子树。因此，在 `<div role="checkbox">` 上，`getByRole('checkbox', { name })` 和 `toHaveAccessibleName(name)` 的结果一致。带有自身角色且不是文本或结构的后代（`status` 徽标、树节点的子 `group`、`img`）只贡献其标签或 `title`：包含 `Inbox <span role="status">3</span>` 的标签页名称为 `Inbox`。
+- `<legend>`、`<figcaption>` 或 `<caption>` 分别为其字段集、图形或表格命名。
+- 对于 accname 根据内容命名的角色（按钮、链接、标题、标签页、菜单项、选项、复选框、单选按钮、开关、单元格、行表头或列表头、行、树节点、工具提示），名称来自其后代，包括自定义元素的影子树。带有自身角色且不是文本或结构的后代（`status` 徽标、树节点的子 `group`、`img`）只贡献其标签或 `title`：包含 `Inbox <span role="status">3</span>` 的标签页名称为 `Inbox`。
 - 没有 `value` 的 `<input type="submit">` 或 `type="reset"` 分别读取为 `Submit` 或 `Reset`。
 
 ##### 设备上的角色
@@ -102,12 +100,11 @@ screen.getByRole('heading', /welcome/i, { level: 1 });
 - 标签不影响角色：`<article contenteditable>` 是编辑器，而非文章。变为可编辑的原生控件或绘制表面保留自身角色。
 - 来自块的 `data-placeholder`（TipTap、ProseMirror）的名称会在编辑器有内容后消失，与绘制的提示文字一样。此后宿主为没有名称的 `textbox`。来自宿主自身 `aria-label`、`aria-labelledby`、`aria-placeholder` 或 `data-placeholder`（Quill）的名称则会保留。
 
-`getByRole` 通过 Playwright 的角色选择器解析，后者没有这条规则。因此，只有宿主带有 `role="textbox"` 时，`getByRole` 才能找到编辑器；`getByLabel` 和 `getByTestId` 无论哪种情况都能找到。测试应依靠标签或测试 ID 定位，而不是占位符。
+只有宿主带有 `role="textbox"` 时，`getByRole` 才能找到编辑器；`getByLabel` 和 `getByTestId` 无论哪种情况都能找到。测试应依靠标签或测试 ID 定位，而不是占位符。
 
 #### `getByLabel`
 
 ```ts
-/** Creates a lazy accessible-label query. */
 getByLabel(text: TextMatch, options?: TextMatchOptions): Locator;
 ```
 
@@ -118,7 +115,6 @@ await screen.getByLabel('Email').fill('ada@example.test');
 #### `getByPlaceholder`
 
 ```ts
-/** Creates a lazy placeholder query. */
 getByPlaceholder(text: TextMatch, options?: TextMatchOptions): Locator;
 ```
 
@@ -129,7 +125,6 @@ await screen.getByPlaceholder('Search memory...').fill('launch');
 #### `getByText`
 
 ```ts
-/** Creates a lazy visible-text query. */
 getByText(text: TextMatch, options?: TextMatchOptions): Locator;
 ```
 
@@ -137,16 +132,25 @@ getByText(text: TextMatch, options?: TextMatchOptions): Locator;
 screen.getByText('Welcome back', { exact: false });
 ```
 
+在设备或桌面端应用中，`getByText` 匹配节点显示的文本，而不是其无障碍名称。应用为其设置了另一个无障碍名称的文本（例如显示为 `5` 而命名为 `Words`，或带有 content description 的 Android 文本）会响应 `getByText('5')` 和 `getByLabel('Words')`，绝不会响应 `getByText('Words')`。只有不显示任何文本的节点（例如图标按钮）才会按无障碍名称匹配。在浏览器中，`getByText` 仅读取文本内容。
+
+文本字段显示的内容取决于平台：
+
+| 平台 | `getByText` 查找字段的依据 |
+| --- | --- |
+| Android | 字段当前的内容，或在为空时显示其提示文本。其 content description 响应 `getByLabel`。 |
+| iOS | 其标签，即 iOS 为该字段报告的唯一字符串。 |
+| macOS | 其无障碍名称：字段本身没有独立的文本。 |
+
 ##### 重复文本
 
-`getByText` 返回最内层的匹配节点，因此重复其子节点文本的容器只计一次。浏览器原生如此。设备引擎也应用同样的规则，因为 iOS 会将 React Native `Text` 报告为宿主视图加上一个标签相同的 `StaticText` 子节点。两个互不包含的匹配项仍会触发 `LOCATOR_AMBIGUOUS`。
+`getByText` 返回最内层的匹配节点，因此重复其子节点文本的容器在浏览器和设备上都只计一次。两个互不包含的匹配项仍会触发 `LOCATOR_AMBIGUOUS`。
 
 #### `getByDisplayValue`
 
 按控件显示的值匹配。
 
 ```ts
-/** Creates a lazy displayed-value query. */
 getByDisplayValue(value: TextMatch, options?: TextMatchOptions): Locator;
 ```
 
@@ -155,7 +159,7 @@ await screen.getByDisplayValue('ada@example.test').clear();
 ```
 
 <Note>
-在网页端引擎中，`getByDisplayValue` 定位器不能作为子查询或 `has` 过滤器的作用域；两者都会以 `UNSUPPORTED_CAPABILITY` 失败。Playwright 没有针对控件当前值的选择器，因此引擎会在查询后过滤候选项。
+在网页端引擎中，`getByDisplayValue` 定位器不能作为子查询或 `has` 过滤器的作用域；两者都会以 `UNSUPPORTED_CAPABILITY` 失败。
 </Note>
 
 #### `getByTestId`
@@ -163,7 +167,6 @@ await screen.getByDisplayValue('ada@example.test').clear();
 匹配节点的 `testId`。
 
 ```ts
-/** Creates a lazy test-id query: a string matches the whole id, case-sensitive; a RegExp tests it. An engine may also match an id without its platform's namespacing. */
 getByTestId(id: TextMatch, options?: { visible?: boolean }): Locator;
 ```
 
@@ -174,6 +177,7 @@ screen.getByTestId(/total-budgeted$/);
 
 - 在网页端，`testId` 是引擎测试 ID 属性的值（`web({ testIdAttribute })`，默认为 `data-testid`）。
 - 在设备上，它是无障碍标识符或资源 ID。关于命名空间，参阅移动端引擎的 [Android 资源 ID](/reference/mobile#capabilities)。
+- 字符串区分大小写地匹配完整 ID；`RegExp` 对其进行正则匹配。
 - 唯一的选项是 `visible`。
 
 #### 隐藏的重复元素
@@ -190,7 +194,8 @@ await screen.getByTestId('memory-list', { visible: true }).getByRole('listitem')
 
 `visible` 使用与 `toBeVisible()`、`isVisible()` 和 `waitFor()` 相同的可见性检查：按 Playwright 的读取方式判断是否渲染。
 
-- 隐藏：`display: none`、`visibility: hidden`、没有尺寸的边界框、关闭的 `<details>` 主体，以及 `content-visibility: hidden` 下的内容。
+- 隐藏：`display: none`、`visibility: hidden`、没有尺寸的边界框、关闭的 `<details>` 主体（包括影子 DOM 和插槽内容），以及 `content-visibility: hidden` 下的内容。
+- 不隐藏：页面 CSS 通过 `::details-content` 显示的关闭 `<details>` 主体，以及设置在不会跳过自身盒子的元素（`display: contents`、行内元素、表格、表格行、ruby）上的 `content-visibility: hidden` 下的内容。行内 `<svg>`、`<button>` 或 `<fieldset>` 会生成独立盒子，因此其下的内容仍读取为隐藏。
 - 不隐藏：`aria-hidden`，因为带有该属性的装饰性加载指示器仍然会绘制，所以对其调用 `toBeHidden()` 会等待它消失。
 - 隐藏父节点下设置了 `visibility: visible` 的子节点是可见的。
 - 在网页端，带有 `visibility: hidden` 的 `display: contents` 元素下的直接文本是隐藏的，而 Playwright 会认为它可见。
@@ -214,7 +219,6 @@ await screen.getByTestId('memory-list', { visible: true }).getByRole('listitem')
 #### `filter`
 
 ```ts
-/** Adds deterministic locator filters. */
 filter(options: { hasText?: TextMatch; hasNotText?: TextMatch; has?: Locator; hasNot?: Locator }): Locator;
 ```
 
@@ -223,7 +227,7 @@ const row = screen.getByRole('listitem').filter({ hasText: 'Invoice 42', hasNotT
 await row.getByRole('button', 'Void').tap();
 ```
 
-- 字符串形式的 `hasText` 对匹配项及其后代进行不区分大小写的子字符串匹配，与精确匹配的查询文本不同。需要更严格的匹配时，传入 `RegExp`。
+- 字符串形式的 `hasText` 对匹配项及其后代进行不区分大小写的子字符串匹配，与精确匹配的查询文本不同。需要更严格的匹配时，传入 `RegExp`。在设备或桌面端应用中，它除了文本外还会读取无障碍名称和值，因此可能会保留 `getByText` 按该字符串找不到的节点。
 - `hasNotText` 排除子树含有该文本的匹配项，使用相同的子字符串或 `RegExp` 规则。
 - `has` 保留子树中能解析出内部定位器的匹配项。
 - `hasNot` 排除子树中能解析出内部定位器的匹配项。它遵循与 `has` 相同的作用域规则。
@@ -237,7 +241,6 @@ await row.getByRole('button', 'Void').tap();
 #### `or`
 
 ```ts
-/** Matches either locator, preserving document order without duplicate nodes. */
 or(other: Locator): Locator;
 ```
 
@@ -251,7 +254,6 @@ or(other: Locator): Locator;
 #### `first`
 
 ```ts
-/** Selects the first current match. */
 first(): Locator;
 ```
 
@@ -262,7 +264,6 @@ await screen.getByRole('listitem').first().tap();
 #### `last`
 
 ```ts
-/** Selects the last current match. */
 last(): Locator;
 ```
 
@@ -273,13 +274,14 @@ await screen.getByRole('listitem').last().tap();
 #### `nth`
 
 ```ts
-/** Selects one zero-based current match. */
 nth(index: number): Locator;
 ```
 
 ```ts
 await screen.getByRole('row').nth(2).getByRole('checkbox').check();
 ```
+
+`index` 从 0 开始。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
@@ -293,6 +295,7 @@ await screen.getByRole('row').nth(2).getByRole('checkbox').check();
 | [`screen.doubleTapAt`](#screen-doubletapat) | `Promise<void>` |
 | [`screen.swipe`](#screen-swipe) | `Promise<void>` |
 | [`screen.scrollUntilVisible`](#screen-scrolluntilvisible) | `Promise<void>` |
+| [`screen.scrollTo`](#screen-scrollto) | `Promise<void>` |
 
 `tapAt`、`doubleTapAt` 和 `swipe` 作用于视口。
 
@@ -301,23 +304,24 @@ await screen.getByRole('row').nth(2).getByRole('checkbox').check();
 用于画布上的标记或语义树未列出的控件。
 
 ```ts
-/** Taps a viewport point, with no node behind it. */
-tapAt(point: Point, options?: ActionOptions): Promise<void>;
+tapAt(point: ScreenPoint, options?: ActionOptions): Promise<void>;
 ```
 
 ```ts
 const map = (await screen.getByRole('image', 'Map').boundingBox())!;
 await screen.tapAt({ x: map.x + 360, y: map.y + 70 });
+
+await screen.tapAt({ x: '50%', y: '50%' });
 ```
 
-- 坐标以 CSS 像素为单位，与 `boundingBox()` 报告的坐标空间相同。
+- 每个坐标是以视口左上角为原点的 CSS 像素值（与 `boundingBox()` 报告的坐标空间相同），或从 `'0%'` 到 `'100%'` 的视口百分比，四舍五入到最近的像素（`'100%'` 是最后一个像素）。两者可以混用：`{ x: '50%', y: 120 }`。
 - 不会解析或等待任何元素；点击落在何处由页面决定。
 - 使用 `config.actionTimeout`。
 - 如果语义树列出了控件，优先使用定位器，因为坐标会随布局变化。对于节点内部的点，`tap({ position })` 会为你读取节点的边界框。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 坐标为负数或非有限值。 |
+| `INVALID_ARGUMENT` | 坐标为负数或非有限值，或字符串不是 `'0%'` 到 `'100%'` 之间的百分比。 |
 | `UNSUPPORTED_CAPABILITY` | 引擎未在指针操作中列出 `tap`。 |
 
 <Note>
@@ -329,22 +333,21 @@ await screen.tapAt({ x: map.x + 360, y: map.y + 70 });
 当语义树未列出目标元素时，用它双击视口中的某个点。
 
 ```ts
-/** Double-taps a viewport point, with no node behind it. */
-doubleTapAt(point: Point, options?: ActionOptions): Promise<void>;
+doubleTapAt(point: ScreenPoint, options?: ActionOptions): Promise<void>;
 ```
 
 ```ts
 await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
 ```
 
-- 使用与 `boundingBox()` 相同单位的视口坐标。
+- 接受 `ScreenPoint`（像素或百分比），与 [`tapAt`](#screen-tapat) 相同。
 - 页面或设备决定由谁接收手势。在网页端，它发送鼠标主键双击。
 - 在设备上，它在该点执行两次按压，与节点上的 `doubleTap()` 一样。关于 iOS 上的时间间隔，参阅[已知设备限制](/mobile#known-device-limitations)。
 - 默认为 `config.actionTimeout`。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 坐标为负数或非有限值，或包含未知选项。 |
+| `INVALID_ARGUMENT` | 坐标为负数或非有限值、字符串不是 `'0%'` 到 `'100%'` 之间的百分比，或包含未知选项。 |
 | `UNSUPPORTED_CAPABILITY` | 引擎未在指针操作中列出 `doubleTap`。 |
 
 <Note>
@@ -354,7 +357,6 @@ await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
 #### `screen.swipe`
 
 ```ts
-/** Performs a viewport-level swipe: in a direction, or along a path from one point to another. */
 swipe(options: SwipeOptions | SwipePathOptions): Promise<void>;
 ```
 
@@ -367,6 +369,8 @@ await screen.swipe({
   to: { x: row.x + 10, y: row.y + row.height / 2 },
   duration: 300,
 });
+
+await screen.swipe({ from: { x: '50%', y: '80%' }, to: { x: '50%', y: '20%' } });
 ```
 
 `{ direction, momentum? }` 表示屏幕上的滚动手势：
@@ -376,6 +380,7 @@ await screen.swipe({
 
 `{ from, to, duration? }` 表示沿两个视口坐标之间的路径滑动：在设备上为触摸滑动，在文档平台上为指针拖动。用它显示行操作、关闭面板，或在列之间拖动卡片。
 
+- `from` 和 `to` 为 `ScreenPoint`（像素或百分比），与 [`tapAt`](#screen-tapat) 相同。
 - `duration` 是手势持续时间，为 16 到 10000 ms 之间的整数。省略时使用引擎默认值。
 
 使用 `config.actionTimeout`，不接受 `timeout` 选项。
@@ -383,17 +388,12 @@ await screen.swipe({
 | 抛出的错误 | 触发条件 |
 | --- | --- |
 | `ACTION_FAILED` | 手势被拒绝。 |
-| `INVALID_ARGUMENT` | 混用两种参数形式、持续时间超出范围、坐标超出平面，或包含 `timeout` 键。 |
+| `INVALID_ARGUMENT` | 混用两种参数形式、持续时间超出范围、坐标超出平面或不是 `'0%'` 到 `'100%'` 之间的百分比，或包含 `timeout` 键。 |
 | `UNSUPPORTED_CAPABILITY` | 引擎未在操作中列出 `swipe`（方向形式），或未在指针操作中列出 `swipeTo`（路径形式）。 |
 
 #### `screen.scrollUntilVisible`
 
 ```ts
-/**
- * Scrolls until a locator resolves visibly or times out: the viewport on
- * `screen`, the node itself on a locator. `momentum` is the stride of each
- * step, `slow` unless told otherwise.
- */
 scrollUntilVisible(
   target: Locator,
   options?: { direction?: ScrollDirection; momentum?: Momentum; timeout?: number },
@@ -414,7 +414,7 @@ await screen.getByTestId('feed').scrollUntilVisible(row);
 
 - `momentum` 的定义与 [`screen.swipe`](#screen-swipe) 相同。较大的滚动步幅更快，但不能让目标元素未经观察就越过可视表面，虚拟化列表就可能发生这种情况。
 - `timeout` 使用自己的默认值，而非 `config.actionTimeout`。它限制整个滚动过程，包括每次滑动。
-- 在定位器上调用时，每一步都会在该节点上滑动。因此，作为独立滚动容器的信息流或表格无需先将指针悬停其上即可翻页。
+- 在 `screen` 上调用时，每一步都会滑动视口。在定位器上调用时，每一步都会在该节点上滑动。因此，作为独立滚动容器的信息流或表格无需先将指针悬停其上即可翻页。
 - 遇到第一个未隐藏的匹配项时停止。在设备上，软键盘下方的节点视为隐藏，因此会继续滚动（[移动端可见性](/reference/mobile#visibility)）。
 
 | 抛出的错误 | 触发条件 |
@@ -422,6 +422,38 @@ await screen.getByTestId('feed').scrollUntilVisible(row);
 | `INVALID_LOCATOR` | `target` 不是运行器定位器，或由另一个测试目标的 screen 创建。 |
 | `INVALID_ARGUMENT` | 包含不接受的选项。 |
 | `LOCATOR_NOT_FOUND` | 先到达截止时间，包括正在进行的滑动被截断的情况。 |
+
+#### `screen.scrollTo`
+
+滚动到页面或列表的边缘，直到无法继续滚动。适用于替代 Cypress 的 `cy.scrollTo('bottom')`、Detox 的 `scrollTo('bottom')` 或 Appium 的 `scrollToEnd()`。
+
+```ts
+scrollTo(edge: ScrollEdge, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.scrollTo('bottom');
+await expect(screen.getByRole('contentinfo')).toBeInViewport();
+
+await screen.getByTestId('feed').scrollTo('top', { timeout: 60_000 });
+```
+
+`edge` 可为 `'top'`、`'bottom'`、`'left'` 或 `'right'`。要滚动页面内的列表，请在该列表上调用：[`scrollTo`](#scrollto)。
+
+- 在网页端，`screen` 滚动整个页面。当页面本身不可滚动时（例如应用外壳），它会滚动视口中心下方的滚动容器；不会进入该处的 iframe，因此请在框架内的定位器上调用。会跳过 `scroll-behavior: smooth`，且不触发滚轮事件。
+- 在设备上，它会从容器（在 `screen` 上即为屏幕）中央向边缘拖动，直到拖动不再产生位移。加载指示器不计为位移。在 Android 模拟器上滚动 45 屏的列表大约需要 22 s，在 iOS 模拟器上大约需要 50 s，因此很长的列表请设置更长的 `timeout`。
+- 到达末尾时会继续跟随新增长的内容，但不会等待缓慢加载。要到达信息流动态加载的行，请使用 [`scrollUntilVisible`](#screen-scrolluntilvisible)。
+- 在设备上，落在不可滚动区域上的拖动不会产生位移，因此会判定为已到达边缘。
+- 在设备上，最后一次拖动会越过边缘，因此在支持下拉刷新的列表上调用 `scrollTo('top')` 会触发刷新。容器内自行变化的内容（例如计时器或自动轮播图）会被判定为位移，导致持续拖动直到超时：请在列表而非屏幕上调用 `scrollTo`。
+- 超时使用 [`config.actionTimeout`](/reference/config#actiontimeout)，并限制整个滚动过程。
+- 在网页端，当容器已经位于边缘或不可滚动时会立即返回。在设备上仍会发送一次拖动以确认，这可能触发下拉刷新。
+- 框架的 screen（`browser.frameLocator()`）不接受该方法，请在框架内的定位器上调用。
+
+| 抛出的错误 | 触发条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 未知的边缘值、`timeout` 以外的选项，或在框架的 screen 上调用。 |
+| `ACTION_FAILED` | 超时前未到达边缘：`scrollTo('bottom') did not reach the edge within 30000ms (the content was still moving after 24 drags when the budget ran out)`。括号中为引擎给出的原因。 |
+| `UNSUPPORTED_CAPABILITY` | 引擎未在操作中列出 `scrollTo`，例如桌面端引擎不支持该操作。 |
 
 ### 屏幕读取
 
@@ -438,11 +470,6 @@ await screen.getByTestId('feed').scrollUntilVisible(row);
 返回智能体读取到的屏幕。可用它编写定位器。
 
 ```ts
-/**
- * Reads the whole screen once, without waiting, as the agent reads it: one
- * node per line, `#id role "name" text="…" [states]`, children indented,
- * secrets redacted.
- */
 tree(options?: ActionOptions): Promise<string>;
 ```
 
@@ -453,6 +480,7 @@ tree(options?: ActionOptions): Promise<string>;
   #n36 checkbox "Milk" [checked]
 ```
 
+- 每行一个节点，格式为 `#id role "name" text="…" [states]`，子节点缩进，机密值已脱敏。
 - 使用 `config.actionTimeout`。
 - 文本的格式和大小限制与追踪记录中的[失败时的屏幕](/debugging#traces)相同。
 
@@ -462,10 +490,9 @@ tree(options?: ActionOptions): Promise<string>;
 
 #### `screen.debug`
 
-将 [`screen.tree()`](#screen-tree) 打印到测试的[控制台输出](/debugging#console-output)。
+将 [`screen.tree()`](#screen-tree) 打印到测试的[控制台输出](/reference/reporters#console-output)。
 
 ```ts
-/** Prints `tree()` to the test's output. */
 debug(options?: ActionOptions): Promise<void>;
 ```
 
@@ -475,18 +502,9 @@ await screen.debug();
 
 #### `screen.pause`
 
-测试会在这一行暂停，同时保持应用打开，直到被恢复。按键和命令见[暂停测试](/debugging#pause-a-test)。
+测试会在这一行暂停，同时保持应用打开，直到被恢复。你可以在任何 `e2e run` 中使用它，无论是否启用 [`--step`](/reference/cli#step-mode)。
 
 ```ts
-/**
- * Pauses the test at this line, with the app open, until it is resumed with
- * Enter in the terminal or with `e2e run --step next` from another shell in
- * the same directory. In `e2e run`, the test is paused each time the line
- * runs. Paused time doesn't count toward the test's timeout. Call it with
- * `await` on `screen`, between steps in fixture setup, a `beforeEach` hook,
- * or the test body. Anywhere else, or with `CI` set, the test isn't paused
- * and the call fails.
- */
 pause(): Promise<void>;
 ```
 
@@ -494,7 +512,40 @@ pause(): Promise<void>;
 await screen.pause();
 ```
 
-- 每次尝试都会暂停测试，包括重试和准备测试。
+在终端中，暂停状态会显示在对应测试下方。添加 `--headed` 可在测试暂停时查看浏览器。
+
+```text
+ ❯ |web| tests/checkout.e2e.ts 0/1
+   └── pays with a card (k3f9)
+       ⏸ paused  screen.pause()  tests/checkout.e2e.ts:5
+
+ Test Files  0 passed (1)
+      Tests  0 passed (1)
+
+Paused (k3f9) at screen.pause()
+  press enter to resume, press h to show help, press q to quit
+```
+
+按 Enter 恢复测试，按 `h` 列出按键，或按 `q` 以退出码 130 停止运行，与 [`--step` 提示](/reference/cli#step-mode)相同。按 `s` 查看屏幕，或按 `l` 查看应用日志，然后使用那里列出的查看器按键。
+
+在没有终端的环境中（例如编码智能体的 shell），暂停会连同它正在等待的屏幕一起打印：
+
+```text
+Paused (k3f9) in pays with a card [web]:
+  screen.pause() (tests/checkout.e2e.ts:5)
+Screen:
+  http://localhost:3000/checkout
+  heading "Checkout"
+Next: e2e run --step next to resume the test, or e2e run --step stop to end the run.
+```
+
+- 要恢复测试，请在相同目录的另一个 shell 中运行 `e2e run --step next`。要以退出码 130 结束运行，请运行 `e2e run --step stop`。无论是否有终端都可以使用这些命令。在此暂停处，可以用 `rest` 替代 `next`。
+- 当测试再次暂停或运行结束时，你会收到响应。运行结束时会收到 `The run has ended.` 以及运行的退出码。各响应的内容见[单步命令](/reference/cli#step-commands)。
+- 要在相同目录中[通过 MCP 附加](/reference/mcp#attaching-to-a-held-test)，请传入暂停标题中的 ID，例如 `open_session {attach: "k3f9"}`。
+- 没有终端的运行在 30 分钟无命令后会超时。
+- 使用多个工作进程时，暂停会逐一排队，同时其他工作进程继续运行。
+- 每个目录同一时间只能有一个运行受 `--step` 命令控制。
+- 每次运行到这一行都会暂停测试，在每次尝试中均如此，包括重试和准备测试。
 - 在 `--step` 运行中，按 `n`、`a` 或运行 `e2e run --step rest` 之后，测试仍会在 `screen.pause()` 处暂停。
 - 暂停时间不计入任何超时。
 - 在 [MCP](/coding-agents#let-the-agent-use-the-app) `open_session {test}` 打开的会话中、基于 `@e2e-dev/core` 或 `openHost` 的程序中，以及 `e2e/runner` 的 `run()` 中，测试不会暂停。设置了 `CI` 时，测试在 `run()` 中仍会以 `PAUSE_UNAVAILABLE` 失败，与 `e2e run` 相同。
@@ -534,8 +585,9 @@ await screen.pause();
 | [`dragTo`](#dragto) | `Promise<void>` |
 | [`scrollIntoView`](#scrollintoview) | `Promise<void>` |
 | [`swipe`](#swipe) | `Promise<void>` |
+| [`scrollTo`](#scrollto) | `Promise<void>` |
 
-每个操作都会解析一个节点，等待其可操作，然后执行一次操作。超时时间为 [`config.actionTimeout`](/reference/config#actiontimeout)，每个操作都接受 `{ timeout }` 来覆盖它：`0` 表示等待直到测试超时，在 `afterEach` 中则等待到 `cleanupTimeout`。操作只接受其签名列出的选项。
+每个操作都会解析一个节点，等待其可操作，然后执行一次操作。超时时间为 [`config.actionTimeout`](/reference/config#actiontimeout)，每个操作都接受 `{ timeout }`（以毫秒为单位）来覆盖它：`0` 表示等待直到测试超时，在 `afterEach` 中则等待到 `cleanupTimeout`。操作只接受其签名列出的选项。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
@@ -548,9 +600,7 @@ await screen.pause();
 #### `tap`
 
 ```ts
-/** Taps exactly one matching actionable node, `count` times in a row; with `position`, taps that point of its box once it is in view, with no other actionability check. */
 tap(options?: TapOptions): Promise<void>;
-/** Alias of tap. */
 click(options?: TapOptions): Promise<void>;
 ```
 
@@ -561,11 +611,11 @@ await row.click({ modifiers: ['Shift'] });
 await screen.getByText('Shipping address').tap({ count: 3 });
 ```
 
-选项为 [`TapOptions`](#types)：
+`click` 是 `tap` 的别名。选项为 [`TapOptions`](#types)：
 
 - `count`：连续点击的次数，取值为正的安全整数（safe integer），默认为 1。在浏览器中，这些点击作为一次多击送达，因此三击会选中一个段落。在设备上，它们是以 `doubleTap` 的节奏按下的 `count` 次。`count: 2` 与 [`doubleTap()`](#doubletap) 是同一个操作。3 次及以上需要引擎列出 `multiTap` 操作；浏览器引擎和移动端引擎都支持。
-- `modifiers`：浏览器引擎会按住这些修饰键。
-- `position`：相对于节点左上角、位于边框内部的偏移量，以 CSS 像素为单位。如果引擎列出了 `scrollIntoView`，它会将节点滚动到视图中。然后读取节点的边界框，在指定点分派指针事件。该手势不关联节点，因此不会执行平台的其他可操作性检查（已启用、未被遮挡）。
+- `modifiers`：指针点击时按住的修饰键：`Shift`、`Control`、`Alt`、`Meta` 或 `ControlOrMeta`（Windows 和 Linux 上为 Control，macOS 上为 Meta）。浏览器引擎会按住这些修饰键。
+- `position`：相对于节点左上角、位于边框内部的偏移量，以 CSS 像素为单位。省略时由平台选择落点，通常为节点中心。如果引擎列出了 `scrollIntoView`，它会将节点滚动到视图中。不会执行平台的其他可操作性检查（已启用、未被遮挡）。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
@@ -579,9 +629,7 @@ await screen.getByText('Shipping address').tap({ count: 3 });
 #### `doubleTap`
 
 ```ts
-/** Double-taps exactly one matching actionable node. */
 doubleTap(options?: ClickOptions): Promise<void>;
-/** Alias of doubleTap. */
 dblclick(options?: ClickOptions): Promise<void>;
 ```
 
@@ -589,12 +637,11 @@ dblclick(options?: ClickOptions): Promise<void>;
 await screen.getByRole('cell', 'Q3 budget').doubleTap();
 ```
 
-接受 `timeout` 和 `modifiers`，规则和错误与 [`tap`](#tap) 相同。
+`dblclick` 是 `doubleTap` 的别名。接受 `timeout` 和 `modifiers`，规则和错误与 [`tap`](#tap) 相同。
 
 #### `secondaryTap`
 
 ```ts
-/** Secondary-taps exactly one matching actionable node: a right click, a two-finger tap. */
 secondaryTap(options?: ClickOptions): Promise<void>;
 ```
 
@@ -602,12 +649,11 @@ secondaryTap(options?: ClickOptions): Promise<void>;
 await screen.getByRole('row', /Invoice 42/).secondaryTap();
 ```
 
-接受 `timeout` 和 `modifiers`，规则和错误与 [`tap`](#tap) 相同。
+右键点击或双指轻点。接受 `timeout` 和 `modifiers`，规则和错误与 [`tap`](#tap) 相同。
 
 #### `longPress`
 
 ```ts
-/** Long-presses exactly one matching actionable node. */
 longPress(options?: LongPressOptions): Promise<void>;
 ```
 
@@ -616,14 +662,13 @@ await screen.getByText('Design review').longPress({ duration: 800 });
 ```
 
 - `duration` 是按住的时间，为 100 到 10000 ms 之间的整数。其他值都会触发 `INVALID_ARGUMENT`。
-- 省略时使用引擎默认值：浏览器引擎为 500 ms，移动端引擎为 1 秒，超过 React Native `Pressable` 的 `delayLongPress`。
+- 省略时使用引擎默认值：浏览器引擎为 500 ms，移动端引擎为 1 秒。
 
 #### `fill`
 
 替换输入框的当前内容。
 
 ```ts
-/** Fills exactly one input. Secret values are never logged. */
 fill(value: string | Secret, options?: ActionOptions): Promise<void>;
 ```
 
@@ -632,7 +677,7 @@ await screen.getByLabel('Email').fill('ada@example.test');
 await screen.getByLabel('Password').fill(credentials.user('member').password);
 ```
 
-`Secret` 在调用前由主机解析，绝不会写入日志、报告或发送给模型。
+`Secret` 绝不会写入日志、报告或发送给模型。
 
 <Note>
 `fill` 直接设置值，不触发按键事件。绑定到 `keydown` 或 `keyup` 的自动补全、即时搜索框或输入掩码控件不会对它作出响应。这些情况请使用 [`pressSequentially`](#presssequentially)。
@@ -643,11 +688,6 @@ await screen.getByLabel('Password').fill(credentials.user('member').password);
 通过引擎的键盘输入，并追加到当前内容。
 
 ```ts
-/**
- * Focuses exactly one input and types `text` through the keyboard, one
- * character at a time, so the app receives key events. A `Secret` is
- * refused; it goes through `fill`.
- */
 pressSequentially(text: string, options?: PressSequentiallyOptions): Promise<void>;
 ```
 
@@ -657,7 +697,6 @@ await screen.getByLabel('City').pressSequentially('War', { delay: 50 });
 
 - `delay` 指定字符之间等待的毫秒数，每个字符通过独立的键盘调用发送。不设置时，整段文本通过一次调用发送。
 - 聚焦、暂停和按键共享同一个操作截止时间：暂停会在截止时截断，之后不再发送任何字符。
-- 它依赖[键盘契约](/reference/engine#engine)：`type` 必须像真人输入一样传递文本，使按键事件在支持它们的平台上传递到应用。
 - 与 `fill` 一样，该步骤记录定位器，不记录文本。
 
 | 抛出的错误 | 触发条件 |
@@ -669,7 +708,6 @@ await screen.getByLabel('City').pressSequentially('War', { delay: 50 });
 #### `clear`
 
 ```ts
-/** Clears exactly one input. */
 clear(options?: ActionOptions): Promise<void>;
 ```
 
@@ -680,7 +718,6 @@ await screen.getByLabel('Search').clear();
 #### `press`
 
 ```ts
-/** Sends one key to exactly one node. */
 press(key: string, options?: ActionOptions): Promise<void>;
 ```
 
@@ -691,14 +728,15 @@ await screen.getByRole('textbox', 'Notes').press('ControlOrMeta+a');
 
 按键由零个或多个修饰键和一个按键组成，以 `+` 连接，具体见[按键语法](/reference/engine#keys)。`Shift++` 按下 `+`。
 
+在网页端引擎中，不在美式键盘上的字符（`é`、`中`）仅在 Chromium 中可按下。页面会收到与其他按键相同的 `keydown`、`input` 和 `keyup` 事件，其中 `code` 为空且 `keyCode` 为 0。在 Firefox 和 WebKit 中，请改用 [`fill`](#fill) 或 [`pressSequentially`](#presssequentially) 输入。
+
 | 抛出的错误 | 触发条件 |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | 平台不支持该按键。 |
+| `UNSUPPORTED_CAPABILITY` | 平台不支持该按键。在网页端引擎中，还包括在 Firefox 或 WebKit 中按下不在美式键盘上的字符。 |
 
 #### `check`
 
 ```ts
-/** Checks exactly one node. */
 check(options?: ActionOptions): Promise<void>;
 ```
 
@@ -711,7 +749,6 @@ await screen.getByRole('checkbox', 'Remember me').check();
 #### `uncheck`
 
 ```ts
-/** Unchecks exactly one node. */
 uncheck(options?: ActionOptions): Promise<void>;
 ```
 
@@ -726,7 +763,6 @@ await screen.getByRole('checkbox', 'Remember me').uncheck();
 #### `selectOption`
 
 ```ts
-/** Selects one option from exactly one control. */
 selectOption(value: SelectOption, options?: ActionOptions): Promise<void>;
 ```
 
@@ -745,7 +781,6 @@ await screen.getByLabel('Plan').selectOption({ value: 'pro' });
 #### `focus`
 
 ```ts
-/** Focuses exactly one node. */
 focus(options?: ActionOptions): Promise<void>;
 ```
 
@@ -756,11 +791,10 @@ await screen.getByLabel('Email').focus();
 #### `blur`
 
 ```ts
-/** Removes focus from exactly one node if it is focused. */
 blur(options?: ActionOptions): Promise<void>;
 ```
 
-仅支持 Web。如果匹配的节点未获得焦点，此操作不会产生效果。
+仅限网页端。如果匹配的节点未获得焦点，此操作不会产生效果。
 
 ```ts
 await screen.getByLabel('Email').blur();
@@ -769,7 +803,6 @@ await screen.getByLabel('Email').blur();
 #### `hover`
 
 ```ts
-/** Hovers over exactly one matching actionable node. */
 hover(options?: ActionOptions): Promise<void>;
 ```
 
@@ -780,7 +813,6 @@ await screen.getByRole('button', 'Account').hover();
 #### `setInputFiles`
 
 ```ts
-/** Sets the files of exactly one file input, or of a control that opens a file chooser; paths resolve from the project root, payloads supply bytes in memory, and an empty array clears the input. */
 setInputFiles(files: string | readonly string[] | FilePayload | readonly FilePayload[], options?: ActionOptions): Promise<void>;
 ```
 
@@ -792,18 +824,17 @@ await screen.getByLabel('Receipt').setInputFiles({
 await screen.getByLabel('Receipt').setInputFiles([]);
 ```
 
-仅限网页端。空数组会清空输入，并触发 `input` 和 `change`。它也接受会打开文件选择器的按钮。
+仅限网页端。路径相对于项目根目录解析。传入仅包含 `FilePayload` 字段的普通对象：`name: string`、`mimeType: string` 和 `buffer: Buffer`。可传入单个 payload 或 payload 数组；不要在数组中混用路径和 payload。合并后的 payload 大小必须小于 50 MiB。对于更大的文件，如果测试目标支持传输该大小的文件，请改用路径。空数组会清空输入，并触发 `input` 和 `change`。会打开文件选择器的按钮也接受相同的输入。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 路径为空。 |
-| `UNSUPPORTED_CAPABILITY` | 在没有文件输入控件的设备上调用。 |
+| `INVALID_ARGUMENT` | 路径为空或缺失、路径位于运行器无法搜索的目录下、无效的 payload、混用路径和 payload，或 payload 总大小达到或超过 50 MiB。 |
+| `UNSUPPORTED_CAPABILITY` | 在设备上调用，或在未声明 `setInputFilePayloads` 的引擎上使用 payload。 |
 | `ACTION_FAILED` | 按钮没有打开文件选择器。 |
 
 #### `dragTo`
 
 ```ts
-/** Drags exactly one node to exactly one target. */
 dragTo(target: Locator, options?: ActionOptions): Promise<void>;
 ```
 
@@ -818,7 +849,6 @@ await screen.getByText('Design review').dragTo(screen.getByRole('region', 'Done'
 #### `scrollIntoView`
 
 ```ts
-/** Scrolls exactly one node into view. */
 scrollIntoView(options?: ActionOptions): Promise<void>;
 ```
 
@@ -829,7 +859,6 @@ await screen.getByRole('contentinfo').scrollIntoView();
 #### `swipe`
 
 ```ts
-/** Performs a swipe scoped to exactly one node. */
 swipe(options: SwipeOptions & ActionOptions): Promise<void>;
 ```
 
@@ -838,6 +867,19 @@ await screen.getByTestId('feed').swipe({ direction: 'down', momentum: 'slow' });
 ```
 
 接受 [`screen.swipe`](#screen-swipe) 定义的 `{ direction, momentum? }`，以及 `screen.swipe` 不接受的 `timeout`。不支持 `{ from, to }` 形式。
+
+#### `scrollTo`
+
+```ts
+scrollTo(edge: ScrollEdge, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByTestId('feed').scrollTo('bottom');
+await screen.getByRole('list', 'Photos').scrollTo('right');
+```
+
+将节点或其沿边缘方向可滚动的最近祖先滚动到边缘。在设备上，它会在节点的边界框内拖动，因此请定位列表本身，而非其中的某一行。其余规则与 [`screen.scrollTo`](#screen-scrollto) 所述相同。
 
 ### 定位器读取
 
@@ -852,6 +894,7 @@ await screen.getByTestId('feed').swipe({ direction: 'down', momentum: 'slow' });
 | [`isDisabled`](#isdisabled) | `Promise<boolean>` |
 | [`isChecked`](#ischecked) | `Promise<boolean>` |
 | [`boundingBox`](#boundingbox) | `Promise<{ x, y, width, height } \| null>` |
+| [`screenshot`](#screenshot) | `Promise<string>` |
 | [`count`](#count) | `Promise<number>` |
 | [`all`](#all) | `Promise<Locator[]>` |
 | [`allTextContents`](#alltextcontents) | `Promise<string[]>` |
@@ -859,14 +902,13 @@ await screen.getByTestId('feed').swipe({ direction: 'down', momentum: 'slow' });
 
 读取遵循[匹配规则](#match-rules)。`count`、`all` 和 `allTextContents` 获取快照，不等待。
 
-对于安全字段，`textContent`、`inputValue`、`getAttribute` 和 `allTextContents` 会抛出 `POLICY_DENIED`，与对应的 [`expect` 匹配器](/reference/expect#secure-fields)一样。允许在安全字段上调用 `isEnabled`、`isDisabled`、`isChecked` 和 `boundingBox`。
+对于安全字段，`textContent`、`inputValue`、`getAttribute` 和 `allTextContents` 会抛出 `POLICY_DENIED`，与对应的 [`expect` 匹配器](/reference/expect#secure-fields)一样。允许在安全字段上调用 `isEnabled`、`isDisabled`、`isChecked` 和 `boundingBox`，且 `screenshot` 会遮盖该字段。
 
 #### `textContent`
 
 读取节点渲染后的文本，并将空白折叠为单个空格。
 
 ```ts
-/** Reads normalized text once a match exists, without retrying for a particular value. */
 textContent(): Promise<string | null>;
 ```
 
@@ -880,7 +922,6 @@ const message = await screen.getByRole('alert').textContent();
 #### `inputValue`
 
 ```ts
-/** Reads the current input value. */
 inputValue(): Promise<string>;
 ```
 
@@ -890,6 +931,8 @@ const email = await screen.getByLabel('Email').inputValue();
 
 对于复选框或单选按钮，无论是否选中，`inputValue()` 和 `toHaveValue` 都读取其 value 属性；没有该属性时读取为 `on`。`isChecked()` 读取选中状态。
 
+`inputValue()` 读取范围控件的方式与 [`toHaveValue`](/reference/expect#tohavevalue) 相同。Playwright 的 `inputValue()` 会在 ARIA 控件上抛出错误。
+
 | 抛出的错误 | 触发条件 |
 | --- | --- |
 | `ACTION_FAILED` | 没有值的节点，例如标题或按钮。没有值的字段读取为 `""`。 |
@@ -897,7 +940,6 @@ const email = await screen.getByLabel('Email').inputValue();
 #### `getAttribute`
 
 ```ts
-/** Reads one attribute. */
 getAttribute(name: string): Promise<string | null>;
 ```
 
@@ -905,10 +947,21 @@ getAttribute(name: string): Promise<string | null>;
 const href = await screen.getByRole('link', 'Docs').getAttribute('href');
 ```
 
+在设备上，节点最多带有五个属性：
+
+- `label`：无障碍标签。在 iOS 上，这是设备自身的标签，因此即使占位符被折叠掉，空字段仍保留完整标签。在 Android 上，它是 content description，没有描述时则为节点文本。只显示提示文本的 Android 空字段没有 `label`，content description 与提示文本相同的 Android 空字段也没有 `label`。
+- `resource-id`：节点的测试 ID，即 Android 资源 ID 或 iOS 无障碍标识符（Appium 读取为 `name`）。
+- `class`：Android 类名，或去掉 `XCUIElementType` 前缀的 iOS 元素类型，例如 `TextField`（Appium 读取为 `type`）。
+- `content-desc`：仅限 Android。当 content description 与可见文本或提示文本相同时缺失。
+- `placeholder`：平台报告提示文本或占位符时存在。
+
+在提供 Appium 页面源码的 iOS 设备云上，两个值都会回退到 Appium 的 `name`。`name` 是标识符，元素没有标识符时则为标签。因此在该环境下，`resource-id` 和 `label` 可能互为对方的值：带有测试 ID 但没有标签的元素会把测试 ID 读取为 `label`。要获取字段中的文本，请使用 `inputValue()`。
+
+在 macOS（`@e2e-dev/desktop`）上，当应用报告了对应属性时，节点会带有 `label`（控件的无障碍名称，最多 1,000 个字符；纯文本没有该属性，由 `textContent` 读取）、`identifier`（开发者设置的无障碍标识符，也是其测试 ID）、`description`（当它与 `label` 读取的无障碍名称相同时省略，AppKit 字段的描述经常如此）、`placeholder` 以及 `hint`（帮助文本）。在密码字段上，`getAttribute` 会抛出 `POLICY_DENIED`，与所有引擎一致。
+
 #### `isVisible`
 
 ```ts
-/** Reads current visibility. */
 isVisible(): Promise<boolean>;
 ```
 
@@ -926,7 +979,6 @@ const open = await screen.getByRole('dialog').isVisible();
 #### `isHidden`
 
 ```ts
-/** Reads current hidden or absent state, the negation of `isVisible`. */
 isHidden(): Promise<boolean>;
 ```
 
@@ -943,7 +995,6 @@ const gone = await screen.getByTestId('spinner').isHidden();
 #### `isEnabled`
 
 ```ts
-/** Reads current enabled state. */
 isEnabled(): Promise<boolean>;
 ```
 
@@ -954,7 +1005,6 @@ const ready = await screen.getByRole('button', 'Pay').isEnabled();
 #### `isDisabled`
 
 ```ts
-/** Reads current disabled state, the negation of `isEnabled`. */
 isDisabled(): Promise<boolean>;
 ```
 
@@ -972,7 +1022,6 @@ const blocked = await screen.getByRole('button', 'Pay').isDisabled();
 #### `isChecked`
 
 ```ts
-/** Reads current checked state. */
 isChecked(): Promise<boolean>;
 ```
 
@@ -989,7 +1038,6 @@ const remembered = await screen.getByRole('checkbox', 'Remember me').isChecked()
 #### `boundingBox`
 
 ```ts
-/** Reads the current viewport-relative rectangle. */
 boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null>;
 ```
 
@@ -997,12 +1045,36 @@ boundingBox(): Promise<{ x: number; y: number; width: number; height: number } |
 const map = (await screen.getByRole('image', 'Map').boundingBox())!;
 ```
 
-边界框以 CSS 像素为单位，在设备上以点为单位（Android 上为物理像素）。没有布局框的节点（自身或祖先设置了 `display: none`）返回 `null`。`visibility: hidden` 节点保留其边界框。
+边界框相对于视口，以 CSS 像素为单位，在设备上以点为单位（Android 上为物理像素）。没有布局框的节点（自身或祖先设置了 `display: none`）返回 `null`。`visibility: hidden` 节点保留其边界框。
+
+#### `screenshot`
+
+```ts
+screenshot(label?: string): Promise<string>;
+```
+
+```ts
+const card = await screen.getByTestId('order-summary').screenshot('summary');
+```
+
+- 保存的文件与 [`app.screenshot`](/reference/app#screenshot) 相同，按匹配项的边界框裁剪：位于 `screenshots/` 下的单次尝试产物，带有相同的遮盖和像素密度。
+- `label` 会拼接到步骤名称和文件名中。
+- 返回文件的绝对路径。
+- 会先将匹配项滚动到视图中。大于视口的匹配项只保留视口内的部分。
+- 会等待匹配项可见，且其边界框和视口在截图期间保持稳定。被页面移出视口的匹配项会被重新滚回视图中。
+
+| 抛出的错误 | 触发条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `label` 不是字符串。 |
+| `LOCATOR_NOT_FOUND` | 在操作超时内没有可见匹配项、匹配项持续移动，或在不支持滚动的引擎上匹配项位于视口外。 |
+| `LOCATOR_AMBIGUOUS` | 有多个匹配项。 |
+| `ACTION_FAILED`、`ENGINE_FAILURE` | 滚动或截图失败或超时，例如网页端持续播放动画的匹配项。 |
+| `UNSUPPORTED_CAPABILITY` | 引擎不支持截图，或写入的图片不是 PNG 格式。 |
+| `POLICY_DENIED` | 在 iOS 和 Android 上，屏幕上的安全字段没有可遮盖的边界。 |
 
 #### `count`
 
 ```ts
-/** Counts current matches without auto-waiting. */
 count(): Promise<number>;
 ```
 
@@ -1017,7 +1089,6 @@ const rows = await screen.getByRole('row').count();
 解析查询一次，让循环可以操作每一行。
 
 ```ts
-/** One `nth(i)` locator per current match, without auto-waiting; empty when nothing matches. */
 all(): Promise<Locator[]>;
 ```
 
@@ -1033,7 +1104,6 @@ for (const row of await screen.getByRole('row').all()) {
 #### `allTextContents`
 
 ```ts
-/** Reads the normalized text of every current match, without auto-waiting; empty when nothing matches. */
 allTextContents(): Promise<string[]>;
 ```
 
@@ -1048,11 +1118,6 @@ expect(await screen.getByRole('listitem').allTextContents()).toEqual(['Alpha', '
 #### `waitFor`
 
 ```ts
-/**
- * Waits for the requested locator state, `visible` by default: `attached`
- * for one match, visible or not; `detached` for none; `hidden` for none or
- * a hidden one.
- */
 waitFor(options?: { state?: 'attached' | 'detached' | 'visible' | 'hidden'; timeout?: number }): Promise<void>;
 ```
 
@@ -1093,12 +1158,6 @@ await screen.getByTestId('spinner').waitFor({ state: 'hidden' }); // default sta
 ## 类型
 
 ```ts
-/**
- * The closed role vocabulary; an unsupported role is a type error. Every
- * engine maps its platform's element types onto these names, so a role query
- * reads the same against a browser and a device. A role the platform has no
- * widget for matches nothing there; it is never a type error.
- */
 export type Role =
   | 'button'
   | 'link'
@@ -1155,142 +1214,83 @@ export type Role =
   | 'complementary'
   | 'region';
 
-/**
- * Spellings `getByRole` accepts beside the vocabulary and rewrites to a `Role`
- * before the query is built: `img` is the ARIA name of `image`. An alias never
- * reaches an engine, the replay cache, or a report; a `Role` is what they see.
- */
 export type RoleAlias = 'img';
 
-/** A string matches exactly; a RegExp uses its own source and flags. */
 export type TextMatch = string | RegExp;
 
 export interface TextMatchOptions {
-  /** Exact match, the default. `false` is case-insensitive substring matching; a RegExp ignores it. */
   exact?: boolean;
-  /**
-   * When true, nodes the platform reports as hidden are excluded before the
-   * exactly-one rule is applied, so a visible node with a hidden twin (a
-   * prerendered copy kept after navigation, a closed drawer) still resolves.
-   * Omitted or false keeps every match, hidden ones included.
-   */
   visible?: boolean;
 }
 
-/**
- * Role query options. A role query never matches a node hidden from the
- * accessibility tree, on every engine; `visible` (inherited) is the one knob
- * that narrows the other query kinds, to the nodes `toBeVisible()` accepts.
- */
 export interface RoleOptions extends TextMatchOptions {
-  /** Accessible name filter. */
   name?: TextMatch;
-  /** Requires the checked state. */
   checked?: boolean;
-  /** Requires the disabled state. */
   disabled?: boolean;
-  /** Requires the selected state. */
   selected?: boolean;
-  /** Requires the expanded state. */
   expanded?: boolean;
-  /** Requires the pressed state of a toggle button. */
   pressed?: boolean;
-  /** Requires a heading level, 1 through 6. */
   level?: number;
 }
 
 export interface ActionOptions {
-  /** Deadline in milliseconds; defaults to `config.actionTimeout`. */
   timeout?: number;
 }
 
-/** `longPress` options: the hold time in milliseconds, 100 through 10000, default the engine's own. */
 export interface LongPressOptions extends ActionOptions {
-  /** Hold time in milliseconds, 100 through 10000; unset, the engine's default. */
   duration?: number;
 }
 
-/** `pressSequentially` options: an optional pause between characters. */
 export interface PressSequentiallyOptions extends ActionOptions {
-  /** Milliseconds to wait between characters; omitted types the whole text in one call. */
   delay?: number;
 }
 
 export interface SwipeOptions {
-  /** Swipe direction. */
   direction: ScrollDirection;
-  /** Fling strength; default `none`. The three values are defined under screen.swipe. */
   momentum?: Momentum;
   from?: never;
   to?: never;
   duration?: never;
 }
 
-/** A swipe along a path between two viewport points: a touch swipe on a device, a pointer drag on a document platform. */
 export interface SwipePathOptions {
-  /** Where the finger goes down. */
-  from: Point;
-  /** Where it lifts. */
-  to: Point;
-  /** Gesture duration, an integer from 16 through 10000 ms; omitted = the engine's default. */
+  from: ScreenPoint;
+  to: ScreenPoint;
   duration?: number;
   direction?: never;
   momentum?: never;
 }
 
-/**
- * A point in CSS pixels. For `screen.tapAt`, `screen.doubleTapAt`, and `screen.swipe` the origin is
- * the viewport's top-left corner, the space `boundingBox()` reports in; for
- * `tap({ position })` it is the node's own top-left corner, inside its
- * border on a document platform.
- */
 export type Point = ViewportPoint; // { x: number; y: number }
 
-/** `tap`, `click`, `doubleTap`, `dblclick`, and `secondaryTap` options: the action timeout and the keys held for the click. */
+export type ScreenCoordinate = number | `${number}%`;
+
+export interface ScreenPoint {
+  readonly x: ScreenCoordinate;
+  readonly y: ScreenCoordinate;
+}
+
 export interface ClickOptions extends ActionOptions {
-  /**
-   * Keys held while the pointer clicks, as a Shift-click extends a selection:
-   * `Shift`, `Control`, `Alt`, `Meta`, or `ControlOrMeta` (Control on Windows
-   * and Linux, Meta on macOS). Needs an engine that declares `tapModifiers`,
-   * `UNSUPPORTED_CAPABILITY` otherwise.
-   */
   modifiers?: readonly KeyModifier[];
 }
 
-/** A modifier key, for `modifiers` and the `press` key grammar. */
 export type KeyModifier = 'Shift' | 'Control' | 'Alt' | 'Meta' | 'ControlOrMeta';
 
-/** `tap` and `click` options. */
 export interface TapOptions extends ClickOptions {
-  /**
-   * Where to tap, relative to the node's top-left corner, inside its border
-   * on a document platform. Without it the platform picks a point of the
-   * node, usually its center, behind its own actionability checks; with it
-   * the pointer is dispatched at that point once the node is in view and has
-   * a box, which needs the engine's `tap` pointer action.
-   */
   position?: Point;
-  /**
-   * How many taps in a row, a positive safe integer, default 1. `2` is the
-   * same as `doubleTap()`; 3 or more needs an engine that declares the
-   * `multiTap` action, `UNSUPPORTED_CAPABILITY` otherwise. A count above the
-   * engine's own limit (200 on the mobile engine) is also
-   * `UNSUPPORTED_CAPABILITY`. A count above 1 is not combined with `position`.
-   */
   count?: number;
 }
 
-/** One option of a select: its label (a bare string too), its `value` attribute, or its zero-based index. */
 export type SelectOption =
   | string
   | { label: string; value?: never; index?: never }
   | { value: string; label?: never; index?: never }
   | { index: number; label?: never; value?: never };
 
-/** A swipe or scroll direction. */
 export type ScrollDirection = 'up' | 'down' | 'left' | 'right';
 
-/** Fling strength of a swipe; defined under screen.swipe. */
+export type ScrollEdge = 'top' | 'bottom' | 'left' | 'right';
+
 export type Momentum = 'none' | 'slow' | 'fast';
 ```
 

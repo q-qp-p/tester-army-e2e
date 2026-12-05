@@ -1,8 +1,9 @@
 ---
 title: 视觉比较
-description: 使用同一个测试，在网页端、iOS 和 Android 上将屏幕或单个元素与已存储的截图进行比较。
+description: "使用 toHaveScreenshot 添加视觉回归测试，用同一个测试在网页端、iOS 和 Android 上将屏幕或单个元素与已存储的截图进行比较。"
 "og:image": "https://e2e.com/docs/images/og/visual-testing.png?v=4929216b19"
 "twitter:image": "https://e2e.com/docs/images/og/visual-testing.png?v=4929216b19"
+keywords: [screenshot, visual regression, snapshot]
 ---
 
 import { Video } from '../snippets/video.jsx';
@@ -25,7 +26,12 @@ test('checkout looks right', async ({ app, screen }) => {
 });
 ```
 
-`expect(screen)` 比较整个屏幕。`expect(locator)` 将其唯一匹配项滚动到可见区域，并比较该区域。
+`expect(screen)` 比较整个屏幕。`expect(locator)` 将其唯一匹配项滚动到可见区域，并比较该区域。`clip` 比较屏幕上的一个矩形区域，在网页端和 Electron 上 `{ fullPage: true }` 比较整个可滚动页面：
+
+```ts
+await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
+await expect(screen).toHaveScreenshot('header.png', { clip: { x: 0, y: 0, width: 1280, height: 80 } });
+```
 
 ## 已存储的截图
 
@@ -39,6 +45,14 @@ tests/checkout.e2e.ts-snapshots/pay-button-web-linux.png
 ```
 
 由于字体和渲染不同，每个测试目标和操作系统会保留各自的文件。如果未指定名称，文件会使用测试名称：`checkout-looks-right-1-web-linux.png`。
+
+要将它们存放在其他位置，或在不同操作系统之间共享同一文件，请设置 [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate)：
+
+```ts title="e2e.config.ts"
+snapshotPathTemplate: '__screenshots__/{testFilePath}/{arg}-{target}{ext}',
+```
+
+上传截图的工作流（例如[在 CI 中](#in-ci)的示例）届时会上传该文件夹。
 
 当应用发生预期的变化时，重写有差异的截图，并写入缺失的截图。这样运行就会通过：
 
@@ -60,7 +74,7 @@ bunx e2e run --update-snapshots
 
 在与 CI 中负责渲染的机器相同的环境中生成截图：网页端和 Android 使用 Linux 运行器，iOS 使用配备相同模拟器的 macOS 运行器。
 
-没有 `--update-snapshots` 时，CI 运行绝不会向项目中写入文件。截图缺失会使测试失败，运行会将截图保存到测试结果中的 `snapshots/<path in the project>`，供你下载并提交。要一次性写入所有截图，请在与测试作业类似的作业中运行 `--update-snapshots`：
+没有 `--update-snapshots` 时，CI 绝不会向你的仓库中写入文件。缺失的快照会使测试失败，并将新图像保存到 `.e2e/results/.../snapshots/` 下，供你下载并提交。要一次性重新生成所有基准图像，请添加一个带有 `--update-snapshots` 的手动工作流：
 
 ```yaml title=".github/workflows/screenshots.yml"
 name: Update screenshots
@@ -78,6 +92,14 @@ jobs:
 ```
 
 将产物下载到项目中，检查图像，然后提交。
+
+没有对应截图的机器（例如 CI 存储的是 Linux 截图时的 Mac）可以跳过比较。此时每个 `toHaveScreenshot` 都会通过。单次运行传入 `--ignore-snapshots`，或在配置中设置它：
+
+```ts title="e2e.config.ts"
+ignoreSnapshots: process.platform !== 'linux',
+```
+
+该机器也不会写入任何截图，即使传入了 `--update-snapshots` 也是如此。
 
 ## 比较失败时
 
@@ -110,9 +132,21 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `maskColor` | `#ff00ff` | 遮罩矩形的颜色 |
 | `timeout` | `assertionTimeout` | 断言时间预算，单位为毫秒 |
 
+要为每次调用设置容差，请将其放入配置中。调用中设置的选项会覆盖它：
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+
+export default {
+  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
+} satisfies E2EConfig;
+```
+
 在网页端，e2e 会停止动画并隐藏文本光标。在 iOS 和 Android 上，它会固定状态栏，让每次运行中的时钟和电池保持一致。
 
-e2e 会在每张截图中遮蔽安全字段，填入机密值后也一样。如果引擎无法证明屏幕上每个安全字段都已被遮蔽，匹配器会因 `POLICY_DENIED` 失败。
+e2e 会在每张截图中遮蔽安全字段，填入机密值后也一样。如果引擎无法保证每个安全字段都已被遮蔽，断言会失败，而不会保存未遮蔽的图像。
 
 ## 下一步
 

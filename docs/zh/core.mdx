@@ -1,10 +1,18 @@
 ---
-title: "@e2e-dev/core"
-sidebarTitle: 自动化
-description: 通过普通代码操作浏览器或原生应用，可选用智能体，无需测试运行器。
+title: 浏览器与设备自动化
+sidebarTitle: 自动化脚本
+description: "在自己的脚本中使用 @e2e-dev/core 自动化操作浏览器、iOS 或 Android 应用或 Mac 应用，结合 e2e 引擎、screen 和可选的 AI 智能体，无需测试运行器。"
 ---
 
-`@e2e-dev/core` 通过普通代码操作浏览器或 iOS、Android 应用。它使用 e2e 引擎、`screen` 和智能体，但不使用测试运行器：没有配置文件、报告或 `expect`。
+import { VideoCard } from '../snippets/video-card.jsx';
+
+`@e2e-dev/core` 通过普通代码操作浏览器、iOS 或 Android 应用，或 Mac 应用。它使用 e2e 引擎、`screen` 和智能体，但不包含测试运行器：没有配置文件、报告或 `expect`。
+
+<VideoCard
+  id="2YTREHZxrr4"
+  title="使用 e2e core 实现智能体驱动的浏览器与移动端自动化"
+  subtitle="在同一个脚本中结合 AI 智能体与经典的确定性自动化，用一套 API 操作浏览器、iOS、Android 和 macOS。支持自带模型，或使用你已付费的订阅。"
+/>
 
 ## 何时使用
 
@@ -33,15 +41,15 @@ bun add @e2e-dev/core @e2e-dev/web
 
 </CodeGroup>
 
-要操作设备，安装 `@e2e-dev/mobile`，替代 `@e2e-dev/web` 或与它一起使用。`@e2e-dev/core` 不需要基于它构建的测试运行器 `e2e`。它需要 Node.js 22.x 中的 22.22.3 或更高版本，或 24.8 或更高版本。
+要操作移动设备，请安装 `@e2e-dev/mobile` 替代（或搭配）`@e2e-dev/web`；要操作 Mac 应用，请安装 `@e2e-dev/desktop`。`@e2e-dev/core` 不需要安装 `e2e` 测试运行器，支持 Node.js 22.22.3+ 或 24.8+。
 
 <Note>
-像示例一样，从引擎的 `/engine` 入口导入。主入口也能在没有 `e2e` 的情况下运行，但其中的 `test` 会抛出 `RUNNER_NOT_INSTALLED`，且除非启用了 `skipLibCheck`，否则其类型需要 `e2e`。
+请始终从引擎的 `/engine` 子路径导入（例如 `@e2e-dev/web/engine`）。根入口导出的 `test` 测试夹具需要完整的 `e2e` 包。
 </Note>
 
 ## 操作浏览器
 
-`launch` 准备引擎并返回宿主。会话是该宿主上一个隔离的浏览器上下文，包含内置测试夹具 `screen`、`app` 和 `platform`，以及引擎提供的那一个，此处为 `browser`。
+`launch` 准备引擎并返回宿主。会话是该宿主上一个隔离的浏览器上下文，包含内置测试夹具 `screen`、`app` 和 `platform`，以及引擎提供的测试夹具，此处为 `browser`。
 
 ```ts title="prices.ts"
 import { launch } from '@e2e-dev/core';
@@ -61,7 +69,7 @@ for (const sku of ['A-1001', 'B-2040']) {
 
 用 `node prices.ts` 运行。Node.js 无需构建步骤即可运行 `.ts` 文件。
 
-`screen` 和 `app` 与测试中的 API 相同：参阅 [screen](/reference/screen) 和 [app](/reference/app)。`await using` 在代码块结束时关闭每个会话，在文件末尾关闭宿主及其浏览器。它需要 Node.js 24 或 Bun。在 Node.js 22 上，在 `finally` 中调用 `close()`：
+`screen` 和 `app` 与测试中的 API 相同：参阅 [screen](/reference/screen) 和 [app](/reference/app)。`await using` 在代码块结束时关闭每个会话，在文件末尾关闭宿主及其浏览器。它需要 Node.js 24 或 Bun。在 Node.js 22 上，请在 `finally` 中调用 `close()`：
 
 ```ts
 const shop = await launch(web(), { app: { url: 'https://shop.example.com' } });
@@ -75,14 +83,39 @@ try {
 
 | 规则 | 行为 |
 | --- | --- |
-| 所有权 | 每次 `launch` 都使用自己的引擎实例：`launch(web())`。同一实例上的第二个宿主会以 `WORKER_PROTOCOL` 失败。 |
-| 会话 | 一个宿主同一时间只能有一个会话。调用 `newSession()` 前先关闭它。要并行执行，启动更多宿主。 |
-| 超时 | 操作、等待或读取的超时为 30000 ms。`app.open()` 和 `app.restart()` 为 120000 ms。`launch({ timeout })` 或 `session.setDefaultTimeout(ms)` 为它们设置统一值。会话没有截止时间。 |
-| 取消 | `launch({ signal })` 和 `newSession({ signal })` 会停止正在运行的操作。 |
-| Ctrl-C | 宿主会在收到 SIGINT、SIGTERM 和 SIGHUP 时关闭，避免留下浏览器或设备会话。随后程序因该信号而结束，除非它自己监听该信号。使用 `handleSignals: false` 关闭此行为。 |
-| 文件 | 截图和下载文件存放在临时目录中，宿主关闭时删除。设置 `artifactsDir` 可保留它们。 |
+| 所有权 | 每次调用 `launch(web())` 都传入新的引擎实例；复用实例会失败。 |
+| 会话 | 一个宿主同一时间只能有一个活跃会话。调用 `newSession()` 前先关闭它，或启动另一个宿主以并行执行。 |
+| 设备 | 每个 `mobile()` 宿主会占用各自的设备会话。参阅[多个宿主操作设备](#several-hosts-on-devices)。 |
+| 超时 | 操作、等待和读取默认 30 秒；`app.open()` 和 `app.restart()` 默认 120 秒。可通过 `launch({ timeout })` 或 `session.setDefaultTimeout(ms)` 覆盖。 |
+| 取消 | 向 `launch({ signal })` 或 `newSession({ signal })` 传入 `AbortSignal`。 |
+| Ctrl-C | 宿主会在收到 SIGINT、SIGTERM 和 SIGHUP 时正常关闭，避免残留浏览器和设备。使用 `handleSignals: false` 可禁用此行为。 |
+| 文件 | 截图和下载文件存放在临时文件夹中，`close()` 时删除。传入 `artifactsDir` 可保留它们。 |
 
 [参考](/reference/core)列出了全部选项。
+
+### 多个宿主操作设备
+
+未指定 `session` 选项时，每个 `mobile()` 宿主会在各自的 agent-device 会话下驱动设备，会话名称由测试目标和随机令牌组成（`e2e-ios-<token>-0`）。宿主绝不会抢占已被其他会话（无论是另一个宿主还是 `e2e run` 的工作进程）占用的设备。
+
+- 为每个宿主启动一台空闲设备。在测试内部，运行的工作进程会优先占用设备：默认情况下，本地运行会驱动与其工作进程数和测试文件数相当的已启动设备。使用 `--workers` 留出一台空闲设备，或在测试目标的 `device` 选项中指定运行使用的设备。
+- 未指定 `device` 选项时，同时打开的两个宿主可能会将同一台已启动设备视为空闲。未抢到的宿主会自动切换到下一台空闲设备；如果没有剩余设备，其启动就会失败。设置了 `appPath` 的测试目标仍可能发生冲突，见下一条。
+- 宿主从打开应用的那一刻起占用设备。仅指定 `appPath` 的测试目标在启动时不会打开应用，因此在第一个宿主打开应用前启动的第二个宿主可能会选中同一台设备。在启动下一个宿主之前，先在当前宿主的会话上调用 `device.installApp()` 和 `app.open()`，或者在每个宿主的 `device` 选项中明确指定设备。
+- 如果程序在打开应用后未关闭宿主就退出（`process.exit()`、被强制终止），或宿主的会话关闭失败（其 `close()` 会抛出包含会话名称的错误），设备就会一直保持占用状态。后续宿主和 `e2e run` 会跳过该设备，直到你关闭错误中提到的会话。将 `SESSION` 替换为该名称：
+
+<CodeGroup>
+```bash npm
+npx agent-device close --session "SESSION"
+```
+
+```bash pnpm
+pnpm dlx agent-device close --session "SESSION"
+```
+
+```bash bun
+bunx agent-device close --session "SESSION"
+```
+</CodeGroup>
+
 
 ## 操作设备上的应用
 
@@ -103,9 +136,32 @@ await session.app.open('/products/A-1001');
 
 iOS 模拟器可能会在打开自定义协议链接时显示“Open in ...?”提示。出现时，点击其 `Open` 按钮：`session.screen.getByRole('button', 'Open')`。
 
+## 操作桌面应用
+
+传入 `desktop()` 和一个 Mac 应用：已构建的 `.app` 包使用 `appPath`，已安装的应用使用 `bundleId`。会话除了 `screen` 和 `app` 外，还会提供一个 `desktop` 测试夹具。
+
+```ts title="sign-in.ts"
+import { launch } from '@e2e-dev/core';
+import { desktop } from '@e2e-dev/desktop/engine';
+
+await using myApp = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await using session = await myApp.newSession();
+await session.app.open();
+await session.screen.getByRole('textbox', 'Username').fill('ada');
+await session.screen.getByRole('button', 'Sign in').tap();
+const windows = await session.desktop.windows();
+console.log(await Promise.all(windows.map((window) => window.title())));
+```
+
+<Note>
+桌面引擎目前处于[实验阶段](/desktop)，仅支持 macOS 13 及以上版本。启动脚本的程序需要辅助功能（Accessibility）和屏幕录制（Screen Recording）权限：参阅[桌面端](/desktop#set-up)。Core 本身不需要 `e2e` 包；只有该页面中的 `e2e doctor` 检查需要用到它。
+</Note>
+
+除非向 `launch` 传入 `headed: true`，否则 `app.open()` 会在后台启动应用。在后台不打开窗口的应用（例如基于文档的应用）需要 `headed: true` 或 `desktop({ physicalInput: true })`。[desktop 测试夹具](/desktop#the-desktop-fixture)介绍了窗口和键盘输入。
+
 ## 保留登录状态
 
-`session.saveState()` 将浏览器会话的 Cookie 和存储捕获到内存中。关闭该会话后，用 `newSession({ state })` 从该状态启动另一个会话。移动端引擎没有可捕获的状态，因此调用会以 `UNSUPPORTED_CAPABILITY` 失败。
+`session.saveState()` 将浏览器会话的 Cookie 和存储捕获到内存中，关闭第一个会话后即可传给 `newSession({ state })`。（移动设备不支持。）
 
 ```ts
 const state = await session.saveState();
@@ -124,7 +180,7 @@ const bytes = await state.export({ key }); // write these to disk
 const restored = await SessionState.import(bytes, { key });
 ```
 
-状态只能恢复到具有相同引擎、平台和应用的宿主上，否则会产生 `SESSION_MISMATCH`。同一应用的两个地址，例如 `localhost` 和 `127.0.0.1`，会被视为两个应用，除非两个宿主设置相同的 `app.identity`。密钥错误或任一字节被更改都会产生 `SESSION_INVALID`。
+保存的状态只能恢复到使用相同引擎、平台和应用的宿主上（如果地址不同，例如 `localhost` 和 `127.0.0.1`，请设置相同的 `app.identity`）。宿主不匹配、密钥错误或字节被篡改都会导致恢复失败。
 
 ## 传入机密值
 
@@ -138,7 +194,7 @@ await using shop = await launch(web(), {
 await session.screen.getByLabel('Password').fill(shop.secret('SHOP_PASSWORD'));
 ```
 
-这些值绝不会出现在会话抛出的错误、`screen.tree()` 或智能体读取的内容中。代码主动请求的读取，例如 `textContent()`，会原样返回页面文本。导出的状态会加密保存会话已知的值，因此即使启动宿主时未传入这些值，也仍会对它们脱敏。
+这些值绝不会出现在会话抛出的错误、`screen.tree()` 或智能体读取的内容中。代码主动请求的读取（例如 `textContent()`）会原样返回页面文本。导出的状态会加密保存会话已知的值，因此即使启动宿主时未传入这些值，也仍会对它们脱敏。
 
 程序中的每个会话都会对所有已打开宿主的值脱敏。
 
@@ -211,41 +267,54 @@ if (order.total <= 39_000) {
 }
 ```
 
-`createAgent` 接受 [`agents` 条目](/reference/config#agents)的选项，例如 `model`、`judge`、`maxSteps` 和 `context`，以及 `cache`。没有默认模型：未配置模型的智能体首次调用时会以 `MODEL_UNAVAILABLE` 失败。`act` 步骤有独立的超时，默认为 120000 ms；通过每次调用的 `timeout` 设置。
+`createAgent` 接受与 [`agents` 条目](/reference/config#agents)相同的选项（`model`、`judge`、`maxSteps`、`context`），外加 `cache`。没有默认模型，因此请始终传入一个模型。`agent.act` 默认超时 120 秒（可通过每次调用的 `timeout` 覆盖）。
 
 ### 回放已记录的步骤
 
-设置 `cache` 后，`act` 会记录每个流程，并在下次运行时回放，无需调用模型。此时每次 `act` 都要通过 `cacheKey` 命名录制内容，或使用 `cache: false` 实时执行。两者都未提供的 `act` 会以 `INVALID_ARGUMENT` 失败；如果 `cache` 选项写在 `createAgent` 调用中，TypeScript 也会拒绝这种调用。
+传入 `cache` 可记录通过的 `agent.act` 步骤，并在后续运行中零模型调用地回放它们。此时每次 `act` 调用都必须指定 `cacheKey` 或 `cache: false`。条目的键由 `cacheKey`、指令、参数、应用以及会话发起该调用的次数决定。
 
-录制内容的键由 `cacheKey`、指令、参数、应用，以及会话中相同调用的次数决定。将每次运行会变化的值作为参数传入：智能体从屏幕读取的值会在每次运行时重新由模型决定。
-
-录制内容会在会话或其宿主关闭时保存，且只有步骤之后的检查通过才会保存，例如 `locator.waitFor()`、`agent.assert` 或 `agent.waitFor`。智能体步骤失败时，当时尚未确认的录制内容会被丢弃。你自己代码中的定位器调用失败，例如 `waitFor` 超时，不会丢弃任何录制内容。关于回放如何检查屏幕并交给模型处理，阅读[回放缓存](/cache)。
+只要步骤之后有 `locator.waitFor()`、`agent.assert()` 或 `agent.waitFor()` 等检查通过，录制记录就会在会话或宿主关闭时保存。智能体步骤失败会丢弃未确认的录制记录，而你自己定位器代码中的失败（例如 `waitFor` 超时）不会丢弃任何记录。关于回放和自修复的工作原理，参阅[缓存](/cache)。
 
 | 选项 | 默认值 | 含义 |
 | --- | --- | --- |
-| `dir` | `.e2e/cache` | 相对于 `launch` 的 `cwd` 的目录。 |
-| `mode` | `read-write` | `read-only` 只回放，不写入。 |
-| `strict` | `false` | 录制内容无法再回放时，以 `REPLAY_STALE` 失败。 |
-| `store` | - | 使用自定义 [`CacheStore`](/cache) 替代文件。 |
+| `dir` | `.e2e/cache` | 缓存目录（相对于 `launch` 的 `cwd`）。 |
+| `mode` | `read-write` | 设为 `read-only` 可只回放、不写入。 |
+| `strict` | `false` | 录制记录过期或缺失时直接失败，不调用模型。 |
+| `store` | - | 使用自定义 [`CacheStore`](/cache) 替代本地文件。 |
 
 ## 在测试中打开宿主
 
-`e2e run` 运行的测试可以为第二个会话打开宿主：另一个用户，或与浏览器并用的手机。
+测试可以为另一个用户或设备打开第二个会话。在这个浏览器示例中，[准备测试](/authentication)将发送方的登录状态保存为 `sender`，接收方则在指向同一应用的独立宿主上登录。请使用测试账号以及专为测试保留的对话。
 
-```ts title="tests/board.e2e.ts"
+```ts title="tests/chat.e2e.ts"
+import { randomUUID } from 'node:crypto';
 import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-test('the reviewer sees the note', async ({ app, screen }) => {
-  await app.open('/board');
-  await using host = await launch(web(), { app: { url: 'https://shop.example.com' } });
-  const reviewer = await host.newSession();
-  await reviewer.app.open('/board');
-  await screen.getByLabel('Note').fill('hello');
-  await reviewer.screen.getByText('hello').waitFor();
+test('delivers a message to the recipient', { session: 'sender' }, async ({ app, screen }) => {
+  const message = `Hello ${randomUUID()}`;
+  await using host = await launch(web(), {
+    app: { url: app.baseUrl },
+    secrets: { RECIPIENT_PASSWORD: process.env.RECIPIENT_PASSWORD ?? '' },
+  });
+  const recipient = await host.newSession();
+  await recipient.app.open('/login');
+  await recipient.screen.getByLabel('Email').fill('recipient@example.test');
+  await recipient.screen.getByLabel('Password').fill(host.secret('RECIPIENT_PASSWORD'));
+  await recipient.screen.getByRole('button', 'Sign in').tap();
+  await recipient.screen.getByRole('heading', 'Chat').waitFor();
+  await app.open('/chat');
+
+  await screen.getByLabel('Message').fill(message);
+  await screen.getByRole('button', 'Send').tap();
+
+  await expect(recipient.screen.getByText(message, { exact: true })).toBeVisible();
 });
 ```
+
+如果你已经通过 core 会话上的 `saveState()` 捕获了接收方的登录状态，可以在相同应用、引擎和平台的宿主上使用 [`newSession({ state })`](/reference/core#newsession) 恢复它。通过 `session.save()` 保存的具名运行器会话则通过运行器的 `session` 选项恢复。
 
 测试报告会涵盖该会话：
 
@@ -253,10 +322,11 @@ test('the reviewer sees the note', async ({ app, screen }) => {
 | --- | --- |
 | 步骤 | 会话的每个步骤，按测试打开各会话的顺序记在 `launch-1`、`launch-2` 名下。 |
 | 模型用量 | 计入测试的用量。 |
+| 截图 | 附加到测试的尝试以及捕获它们的步骤，与测试自身的截图并列（设置 `artifactsDir` 时也是如此）。 |
 | 视频 | 测试录制视频时，与测试的视频一起保存为 `video/launch-1.webm`。会话必须在测试中打开，录制期间对它调用 `app.startRecording()` 会失败。 |
 | 机密值 | 宿主会对配置中的机密值脱敏，报告在测试结束前会对宿主的机密值脱敏。 |
-| 测试打开的宿主或会话 | 若仍未关闭，测试结束时关闭。由 worker fixture 或 `beforeAll` 钩子打开的不会关闭，也不录制视频。 |
-| 仍在运行的步骤 | 测试以 `STEP_NOT_AWAITED` 失败，并关闭其会话。 |
+| 测试打开的宿主或会话 | 若仍未关闭，测试结束时关闭。由 worker 测试夹具或 `beforeAll` 钩子打开的会保持开启，也不录制视频。 |
+| 仍在运行的调用 | 如果测试结束时仍有步骤、`launch` 或 `newSession` 正在运行，测试会以 `STEP_NOT_AWAITED` 失败：步骤对应的会话会被关闭，正在打开的操作会被取消。已经失败且错误被测试捕获的调用不会导致测试失败。 |
 
 ## 下一步
 

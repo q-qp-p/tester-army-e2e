@@ -91,21 +91,29 @@ describe('todos', () => {
 | Cypress | e2e |
 | --- | --- |
 | `cy.visit(path)`, `cy.reload()`, `cy.viewport(w, h)`, `cy.setCookie()` | `app.open(path)`、`browser.reload()`、`browser.setViewport({ width, height })`、`browser.setCookies()` |
+| `cy.screenshot()`, `cy.get(selector).screenshot()` | `app.screenshot('label', { fullPage: true })`、`locator.screenshot('label')` |
 | `cy.get('[data-cy=x]')`, `.find('[data-cy=x]')` | `screen.getByTestId('x')`、`row.getByTestId('x')` |
 | `cy.get('css')` | Web 専用の `browser.locator('css')`。ロールやラベルを優先 |
+| `.find('css')` | `browser.locator('css', { within: subject })`。`subject` はロケーター |
 | `cy.contains('text')`, `cy.contains('li', 'text')` | `screen.getByText('text', { exact: false })`、`screen.getByRole('listitem').filter({ hasText: 'text' })` |
-| `.click()`, `.dblclick()`, `.clear()`, `.check()`, `.uncheck()`, `.focus()`, `.first()`, `.last()`, `.scrollIntoView()` | 同じ |
+| `.click()`, `.dblclick()`, `.clear()`, `.check()`, `.uncheck()`, `.focus()`, `.blur()`, `.first()`, `.last()`, `.scrollIntoView()` | 同じ |
 | `.rightclick()`, `.eq(n)`, `.selectFile(path)` | `.secondaryTap()`、`.nth(n)`、`.setInputFiles(path)` |
+| `.selectFile({ contents: Cypress.Buffer.from('...'), fileName, mimeType })` | `.setInputFiles({ name: fileName, mimeType, buffer: Buffer.from('...') })`。`name` と `mimeType` は必須で、`lastModified` は拒否されます |
+| `cy.scrollTo('bottom')`, `cy.get('.feed').scrollTo('right')` | `screen.scrollTo('bottom')`、`screen.getByTestId('feed').scrollTo('right')`。端への移動のみ。`cy.scrollTo(0, 500)` のような位置指定には `browser.evaluate(() => { scrollTo(0, 500); return null; })` を使用 |
 | `.type('text')`, `.type('{enter}')`, `.clear().type('text')` | キーイベント付きで追記する `.pressSequentially('text')`、`.press('Enter')`、`.fill('text')` |
 | `.select('Pro')` | `.selectOption('Pro')` はラベルと照合。値なら `{ value: 'pro' }`、インデックスなら `{ index: 1 }` |
 | `.should('be.visible')`, `be.checked`, `be.disabled`, `be.focused`, `exist` | `await expect(locator).toBeVisible()`、`toBeChecked()`、`toBeDisabled()`、`toBeFocused()`、`toBeAttached()` |
+| `.should($el => ...)` | 複数のアサーションには [`expect(fn).toPass()`](/reference/expect#retrying-a-block)、変化中の単一の値には [`expect.poll`](/reference/expect#polling-a-value) を使用 |
 | `have.text`, `contain`, `have.value`, `have.attr`, `have.length`, `not.exist` | `toHaveText`、`toContainText`、`toHaveValue`、`toHaveAttribute`、`toHaveCount(n)`、`toHaveCount(0)` |
 | `cy.url().should('include', p)`, `cy.title()` | `expect(browser).toHaveURL(/p/)`、`expect(browser).toHaveTitle(t)` |
-| `cy.intercept('/api/users', body)` | `browser.route('**/api/users', route => route.fulfill({ json: body }))`。URL 全体に対する glob |
+| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`browser.name`](/reference/web#name-version)、`browser.name === 'firefox'`、`browser.version`。Chrome、Edge、Electron はすべて `chromium`。スキップするにはテスト本体で `test.skip(browser.name === 'firefox', reason)` |
+| `Cypress.platform`, `Cypress.arch` | `process.platform`、`process.arch`。テストは Node で実行 |
+| `cy.intercept('/api/users', body)` | `browser.route('**/api/users', route => route.fulfill({ json: body }))`。アプリの URL を基準に解決される URL の glob |
 | `cy.intercept('POST', '/api/users', body)` | `browser.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |
 | `cy.on('window:confirm')`, `cy.on('window:alert')` | 操作前に `await browser.onDialog('accept')`。キャンセルには `'dismiss'` |
 | `cy.session` | `test.setup` と `{ session }` |
-| `cy.task`, `cy.exec`, `cy.request`, `cy.fixture` | Node のコード: `fetch`、`fs`、データベースクライアント、`import data from './fixture.json'` |
+| `cy.request(method, url, body)` | `request.fetch(url, { method, json: body })`。文字列の場合は `{ body }`。`cy.request` は 2xx と 3xx 以外のステータスで失敗しますが `request` は失敗しないため、`response.status` を確認してください。[`request`](/reference/request) を参照 |
+| `cy.task`, `cy.exec`, `cy.fixture` | Node のコード: `fs`、データベースクライアント、`import data from './fixture.json'` |
 | `Cypress.Commands.add` | 関数、または `test.extend` のフィクスチャ |
 
 ## e2e にまだない機能
@@ -116,18 +124,18 @@ describe('todos', () => {
 
 | Cypress | 現在使える方法 |
 | --- | --- |
-| `.find('css')`, `.filter('css')`, `.not('css')` | `getBy*` クエリを連結、または `browser.locator('li.active >> .title')` のような単一のセレクター |
-| `.invoke()`, `.its()`, `.then($el => ...)`, `.should($el => ...)` | `getAttribute()`、`textContent()`、`inputValue()`、それ以外は `browser.evaluate`。リトライには `expect.poll` で包む |
-| `have.class`, `have.css`, `have.prop`, `be.empty` | `expect(browser).toHaveClass(locator, /regexp/)`、`expect(locator).toHaveText('')`。それ以外は `expect.poll(() => browser.evaluate(...))` |
-| `.trigger()`, `cy.scrollTo()`, `.blur()` | `hover()`、`dragTo()`、`scrollIntoView()`、`press('Tab')`。それ以外は `browser.evaluate` |
+| `.filter('css')`, `.not('css')` | 単一のセレクターを記述: `browser.locator('li.active')`、`browser.locator('li:not(.disabled)')` |
+| `.invoke()`, `.its()`, `.then($el => ...)` | `getAttribute()`、`textContent()`、`inputValue()`、それ以外は `browser.evaluate`。リトライには `expect.poll` で包む |
+| `have.class`, `have.css`, `have.prop`, `be.empty` | `expect(browser).toHaveClass(locator, /regexp/)`、空のフィールドやテキストのないノードには `expect(locator).toBeEmpty()`（Cypress の `be.empty` は子ノードなしを意味します）、それ以外は `expect.poll(() => browser.evaluate(...))` |
+| `.trigger()` | `hover()`、`dragTo()`。その他の合成イベントには `browser.evaluate` |
 | `cy.intercept({ headers })` など、ヘッダーのマッチャー | ハンドラー内で `route.request.headers` を確認し、対象外なら `route.fallback()` |
-| `cy.wait('@alias')`, `.its('request.body')`, `@alias.all` | 操作前に `browser.waitForResponse(pattern)` を開始。リクエストは `browser.route` のハンドラーで読む |
+| `cy.wait('@alias')`, `.its('request.body')`, `@alias.all` | 操作前にパターンまたは述語で `browser.waitForResponse` や `browser.waitForRequest` を開始し、`response.request` や返された `WebRequest` の生の `postData` 文字列をパース。`@alias.all` には `browser.route` ハンドラーで各リクエストを記録 |
 | `Cypress.on('uncaught:exception')` | アプリのエラーだけではテストは失敗しません。失敗させるには、`browser.addInitScript` で `window.onerror` を収集し、`browser.evaluate` で一覧が空だと検証 |
 | `--browser chrome`, `edge`, `electron`, `before:browser:launch` | `web({ browser: 'chromium' })`、または自分で起動した Chrome に `web({ connect: { cdpEndpoint } })` で接続 |
 | `cypress open`、タイムトラベル用のスナップショット | `npx e2e run --headed --watch` または `--step`。[トレースページ](/debugging#traces)で実行後に各ステップを確認 |
 | アプリを操作する `before()` と `after()` | UI の準備は `beforeEach`、後処理は `afterEach`。サインインはセッションを保存するトップレベルの `test.setup` |
-| `cy.clock()`, `cy.tick()` | `browser.addInitScript({ path })` でタイマーを模擬するスクリプトを読み、`browser.evaluate` で操作 |
-| ブラウザの Cookie を使う `cy.request()` | `browser.cookies()` を `fetch` で送信。[認証済みのリクエスト](/api-testing#signed-in-requests)を参照 |
+| `cy.clock(now)`, `cy.tick(ms)` | `browser.clock.install({ time })` の後、後の時刻で `browser.clock.pauseAt()` してタイマーを停止。進めるには `browser.clock.runFor(ms)` |
+| ブラウザの Cookie を使う `cy.request()` | `request` 呼び出しの `cookie` ヘッダーに `browser.cookies(url)` を送信。[認証済みのリクエスト](/api-testing#signed-in-requests)を参照 |
 
 ### 未対応
 
@@ -137,6 +145,7 @@ describe('todos', () => {
 | `cypress run --record --parallel`、Cypress Cloud | CI ジョブごとの `--shard`、`junit` と `github()` レポーター、`.e2e` をアーティファクトとしてアップロード |
 | 4xx や 5xx のページで失敗する `cy.visit()` | `app.open` はステータスを無視。ページ内容を検証 |
 | `cy.stub()`, `cy.spy()`, `cy.clearLocalStorage()` | `browser.addInitScript` で関数をラップし、`browser.evaluate` で呼び出しを読むかストレージを消去 |
+| `.selectFile(file, { action: 'drag-drop' })` | ドロップゾーンのファイル入力またはファイル選択を開くコントロールに対して、`.setInputFiles(path)` またはインメモリー形式を使用。ドロップハンドラーはスキップされるため、ドロップ自体をテストする場合や、どちらもないドロップゾーンの場合はテストを Cypress に残す |
 
 ### 実装予定なし
 
@@ -144,9 +153,9 @@ describe('todos', () => {
 | --- | --- |
 | `cy.wait(ms)` | 待ちたい状態へのロケーターアサーション |
 | `it`, `context`, `specify`, `xit` | `test`、`describe`、`test.skip` |
-| chai の `expect(x).to...`、`assert.*` | `expect(value)` の `toEqual`、`toContain`、`toMatchObject`、または自分で `chai` をインポート |
+| chai の `expect(x).to...`、`assert.*` | `expect(value)` の `toEqual`、`toStrictEqual`、`toContain`、`toMatchObject`、`toBeInstanceOf`、`toThrow`、または自分で `chai` をインポート |
 | `cy.window()`, `cy.document()`, `onBeforeLoad(win)` | JSON 値を使う `browser.evaluate` と `browser.addInitScript`。テストはページ内ではなく Node で実行 |
-| Mocha レポーター、`reporterOptions` | `list`、`dot`、`json`、`junit`、`markdown`、`htmlReporter()`、`github()`、または独自の[レポーター](/reference/reporters) |
+| Mocha レポーター、`reporterOptions` | `list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf`、`htmlReporter()`、`github()`、または独自の[レポーター](/reference/reporters) |
 | Cucumber の `.feature` ファイル、`file:preprocessor` | フィーチャーをテストに書き換え。TypeScript にプリプロセッサーは不要 |
 | コンポーネントテスト | Cypress に残す。e2e は実行中のアプリをテスト |
 | `.parent()`, `.closest()`, `.siblings()`, `.next()` | 祖先を探して絞り込む: `card.filter({ has: child })` |

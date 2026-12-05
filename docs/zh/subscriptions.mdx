@@ -1,6 +1,6 @@
 ---
 title: 订阅
-description: 使用 ChatGPT、GitHub Copilot、OpenCode Console 或 SuperGrok 订阅、Claude Max 或 Team 套餐的 API 额度，或 Claude Code、Codex 登录信息运行智能体步骤。
+description: "使用你已付费的套餐运行 AI 测试步骤，例如 ChatGPT Plus 或 Pro、GitHub Copilot、OpenCode Console、SuperGrok、Claude Max 或 Team 额度，或 Claude Code、Codex 登录信息。"
 "og:image": "https://e2e.com/docs/images/og/subscriptions.png?v=174d49a0e9"
 "twitter:image": "https://e2e.com/docs/images/og/subscriptions.png?v=174d49a0e9"
 ---
@@ -98,7 +98,7 @@ const agent = { model: opencodeConsole('deepseek-v4.1-flash') };
 const goAgent = { model: opencodeConsole('go/deepseek-v4.1-flash') };
 ```
 
-在 Anthropic 路由上，未设置 `maxOutputTokens` 的调用会请求 8192：Anthropic SDK 不认识 OpenCode 在该路由提供的 ID，自行处理时会将请求限制为 4096 个 token，并仅发出警告。
+在 Anthropic 路由上，未设置 `maxOutputTokens` 时请求默认值为 8192，这样 Anthropic SDK 不会将未知的 OpenCode 模型 ID 限制在 4096。
   </Tab>
   <Tab title="SuperGrok">
 <CodeGroup>
@@ -125,7 +125,7 @@ const agent = { model: grok('grok-4') };
 ```
   </Tab>
   <Tab title="Claude Max 或 Team">
-Claude 套餐不提供供其他应用使用的登录方式。要使用 Claude Code 自身的登录信息，在 Claude Code 上运行智能体步骤，参阅[使用编码智能体](#use-your-coding-agent)。要在新项目中使用套餐的 API 额度，在 `e2e init` 中将模型网关选为 `None`。然后：
+Claude 套餐不提供供其他应用使用的登录方式。要使用 Claude Code 自身的登录信息，在 Claude Code 上运行智能体步骤，参阅[使用编码智能体](#use-your-coding-agent)。要在新项目中使用套餐的 API 额度，在 `e2e init` 中为模型选择 **Skip for now**。然后：
 
 1. 在 claude.ai 中关联一个 Claude Console 组织。Max 用户前往 Settings > Billing。Team 套餐的 Owner 或 Primary Owner 前往 Organization settings > Billing。参阅 [Anthropic 指南](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-and-team-plans)。
 2. 在该组织中创建 API 密钥，将其设为 `ANTHROPIC_API_KEY`。
@@ -182,20 +182,17 @@ ID 不一定与厂商应用中显示的名称相同。
 
 设置 `OPENCODE_API_KEY` 后，`e2e models opencode-console` 会列出该密钥提供的模型 ID，`opencodeConsole()` 也会使用同一密钥替代登录信息。
 
-- **Copilot** 会标记 `not enabled`（在 GitHub 上的 Copilot 设置中启用模型，或联系管理你席位的管理员）和 `no chat
-  or responses`（使用其他模型）。它无法查看你的套餐实际提供哪些模型：在 Copilot Free 上，GitHub [仅通过自动模型选择](https://docs.github.com/en/copilot/get-started/plans)提供模型，因此按 ID 调用模型通常会被拒绝。此时运行会以 `MODEL_UNAVAILABLE` 停止，并指出该模型；请选择其他 ID 或 [API 提供方](/models)。
-- **OpenCode Console** 仅在你拥有 Go 时列出 `go/` 模型。它会省略工作区关闭的模型和 Zen 的免费模型。对于 chat completions 模型，在 `providerOptions` 中使用 `opencode` 作为键；其他模型则使用 `openai`、`anthropic` 或 `google`。
+- **Copilot** 会标记 `not enabled`（在你的 GitHub Copilot 设置中启用，或联系组织管理员）和 `no chat or responses`（选择其他模型）。Copilot Free 仅通过[自动模型选择](https://docs.github.com/en/copilot/get-started/plans)提供模型，因此调用特定模型 ID 通常会失败；请选择其他 ID 或 [API 提供方](/models)。
+- **OpenCode Console** 仅在你拥有 Go 时列出 `go/` 模型，并隐藏已禁用或免费的 Zen 模型。对于 chat completions 模型，在 `providerOptions` 中使用 `opencode` 作为键；其他模型则使用 `openai`、`anthropic` 或 `google`。
 
 ## 登录帮助
 
-- ChatGPT 会打开浏览器。要使用设备代码，添加 `--device`。
-- Copilot 使用你的 GitHub CLI 登录信息。如果没有 `gh`，通过 `--client-id` 指定你自己的 GitHub OAuth 应用，该应用需已启用设备流程。GitHub Enterprise 用户添加 `--enterprise-url`。
-- OpenCode Console 会显示设备代码。批准并选择工作区。页面将 e2e 显示为未知客户端。要更换工作区，运行 `npx e2e logout opencode-console` 后重新登录。
-- SuperGrok 会显示设备代码和输入该代码的 URL。
+- **ChatGPT** 会打开浏览器。传入 `--device` 可改为使用设备代码。
+- **Copilot** 会复用你的 GitHub CLI（`gh`）登录信息。如果没有 `gh`，传入 `--client-id` 指定你自己的已启用设备流程的 GitHub OAuth 应用（GitHub Enterprise 用户请添加 `--enterprise-url`）。
+- **OpenCode Console** 会打印设备代码以在你的工作区中批准。以后要切换工作区，请运行 `npx e2e logout opencode-console` 后重新登录。
+- **SuperGrok** 会打印设备代码和验证 URL。
 
-不指定提供方运行 `npx e2e login`，会打开选择器并显示已登录的账号。`npx e2e logout` 移除登录信息。当已保存的登录信息失效时，步骤会以 `MODEL_PROVIDER_FAILED` 失败，消息会给出需要运行的 `npx e2e login <provider>` 命令。所有标志见 [CLI 参考](/reference/cli#e2e-login)。
-
-等待令牌刷新期间也支持取消模型调用。
+不带参数运行 `npx e2e login` 可查看已连接的账号，`npx e2e logout` 可移除账号。过期的令牌会自动刷新（包括在并行工作进程之间）。如果已保存的登录信息停止工作，e2e 会告诉你重新运行哪个 `npx e2e login <provider>` 命令。所有标志见 [CLI 参考](/reference/cli#e2e-login)。
 
 ## CI
 
@@ -205,7 +202,7 @@ ID 不一定与厂商应用中显示的名称相同。
 
 ## 使用编码智能体
 
-`@e2e-dev/acp` 通过 [Agent Client Protocol](https://agentclientprotocol.com) 在 Claude Code 或 Codex 上运行 `agent.act` 和 `agent.assert`。智能体使用自己的登录信息或 API 密钥登录，因此 e2e 无需模型提供方。
+`@e2e-dev/acp` 通过 [Agent Client Protocol](https://agentclientprotocol.com) 在 Claude Code 或 Codex 上运行所有智能体步骤和 [`e2e explore`](/explore)。智能体使用自己的登录信息或 API 密钥登录，因此 e2e 无需模型提供方。
 
 智能体获得 `complete_step`，以及针对测试目标引擎支持的动作所提供的内置智能体操作工具。运行器记录每个操作，因此步骤可在不调用智能体的情况下从[缓存](/cache)回放。测试无需修改。
 
@@ -239,8 +236,11 @@ export default {
 ```
   </Tab>
   <Tab title="Codex">
-安装该包和 Codex 适配器。通过 `codex login` 登录，或将 `OPENAI_API_KEY` 设置为 OpenAI API 密钥。
-Codex 本身没有登录且你没有自行设置非空的 `DEFAULT_AUTH_REQUEST`（只含空白的值视为未设置）时，`codex()` 会用 `CODEX_API_KEY` 和 `OPENAI_API_KEY` 中第一个非空的值让 Codex 登录。Codex 会像 `codex login --with-api-key` 一样把密钥保存为登录信息：使用默认凭据存储时保存在 `CODEX_HOME` 下的 `auth.json` 中，使用 `ephemeral` 存储时则不保存。即使更改了变量，Codex 也会继续使用已保存的密钥，直到执行 `codex logout`。由 `APP_SERVER_LOGS` 开启的适配器日志会以明文写入登录凭据，因此设置了它时，`codex()` 不会传递任何登录请求，包括你自己设置的。已保存的登录仍然可用；没有的话，会话会失败并说明原因。`codex({ env })` 中的变量会替换环境中的同名变量，因此 `env: { OPENAI_API_KEY: '' }` 可以让你为被测应用设置的密钥不传给 Codex。在新的 `CODEX_HOME` 上请逐个启动最初的会话：同时启动多个经常会以 `failed to initialize sqlite state runtime` 失败。
+安装该包和 Codex 适配器，然后通过 `codex login` 登录，或设置 `OPENAI_API_KEY` 或 `CODEX_API_KEY`。当 Codex 没有登录时，`codex()` 可以使用该密钥登录。Codex 会将其保留为登录信息，直到你运行 `codex logout`。默认存储将其保存在 `CODEX_HOME/auth.json` 中。密钥优先级和登录规则请参阅[环境参考](/reference/environment#model)。
+
+如果 `APP_SERVER_LOGS` 有非空值，请使用已保存的登录信息。`codex()` 会跳过 API 密钥登录，因为适配器会以明文记录凭据。
+
+要让这两个环境变量密钥都不传入 Codex，请传入 `env: { CODEX_API_KEY: '', OPENAI_API_KEY: '' }`。这会保留任何已保存的登录信息。在全新的 `CODEX_HOME` 上，请单独运行第一个会话，以便 Codex 干净地初始化其本地状态。
 
 <CodeGroup>
 ```bash npm
@@ -273,25 +273,23 @@ export default {
 
 | 选项 | 作用 |
 | --- | --- |
-| `model` | 智能体提供的模型，例如 `sonnet`。如果智能体不提供该模型，会话会启动失败，错误会列出可用模型。省略时使用智能体的默认模型。 |
-| `env` | 添加到智能体环境中的变量。 |
-| `system` | 追加到智能体在第一个步骤收到的规则中的文本。 |
-| `name` | 报告中的执行器名称。 |
-
-意外的转发失败会停止 ACP 会话，并出现在运行器已进行机密值脱敏的失败输出中。HTTP 客户端会收到通用错误或已关闭的流，不含异常文本。
+| `model` | 要使用的模型（例如 `'sonnet'`）。默认为智能体自身的默认模型；如果不受支持，错误会列出可用模型。 |
+| `env` | 传给智能体进程的额外环境变量。 |
+| `system` | 追加到智能体初始提示词中的额外指令。 |
+| `name` | 报告中为此执行器显示的标签。 |
 
 ### 智能体可以使用什么
 
-智能体用自身工具执行的操作不会被记录、无法回放，而且可能访问文件或网络。因此 e2e 将智能体限制为只能使用步骤工具：
+智能体只能获得步骤工具。使用它自身工具（如 shell 命令或网页搜索）执行的操作不会被记录，也无法回放。
 
-- 智能体进程在你的项目中启动。其会话在空的临时目录中打开，e2e 不向它提供文件系统或终端访问权限。
-- e2e 允许步骤工具的权限请求，拒绝其他所有请求。
-- 当智能体自身的工具未经询问就运行时，e2e 会停止该轮交互，并使步骤以 `POLICY_DENIED` 失败。之后的步骤工具调用不会执行任何操作。会话会关闭，因此下个步骤会启动全新的智能体，它从未看到该工具读取的内容。
+- 两种预设都会禁用智能体自身的工具、用户 MCP 服务器、shell 命令和网页搜索。会话在空的临时目录中启动，e2e 的 ACP 客户端不提供文件系统或终端访问权限。
+- e2e 会批准步骤工具的权限请求，并拒绝所有其他请求。
+- 如果智能体仍运行了自身工具，e2e 会使步骤失败并关闭会话，以便后续步骤从干净状态启动。
 
-每种预设还会关闭智能体自身无需询问就能运行的工具：
-
-- **Claude Code**：不提供内置工具，不加载用户、项目或本地设置，不连接步骤工具之外的 MCP 服务器，不使用已保存的会话，也不绕过权限提示。
-- **Codex**：只读模式，禁用 shell、网页搜索、应用、插件、浏览器和计算机操作，也禁用 shell 快照，因为它会把你的环境变量（包括密钥）复制到磁盘。仅在这些会话中关闭 Codex 配置里的所有 MCP 服务器。Codex 仍可启动子智能体，但这会像使用任何自身工具一样导致步骤失败。
+<Accordion title="各预设的隔离详情">
+- **Claude Code：** 不加载用户/项目/本地设置、不使用已保存的会话，也不绕过权限提示。
+- **Codex：** 只读模式，禁用应用、插件、浏览器、计算机操作和 shell 快照（会将环境变量密钥复制到磁盘）。如果 Codex 启动了子智能体，e2e 会像处理其他未授权工具一样使步骤失败。
+</Accordion>
 
 ### 机密值
 
@@ -313,7 +311,7 @@ export default {
   </Accordion>
   <Accordion title="限制">
   - Agent Client Protocol 不报告模型请求。每轮提示词按一次模型调用计入 `maxModelCalls`；智能体提供 token 用量和费用时，也会记录。`maxSteps` 和步骤超时限制该轮交互。
-  - `waitFor` 和 `extract` 使用内置判定，因此需要 agents 条目的 `model`。
+  - `waitFor` 和 `extract` 在 agents 条目配置了 `judge` 或 `model` 时使用它们运行。否则，智能体会在每次测试尝试的第二个无工具会话中回答它们。在该模式下，`vision` 需要支持在提示词中接收图像的智能体。
   - 包含 `executor` 的 agents 条目不接受 `tools`，因此智能体无法获得通过 `defineTool` 定义的项目工具。
   </Accordion>
 </AccordionGroup>

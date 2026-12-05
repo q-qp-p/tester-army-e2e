@@ -134,7 +134,7 @@ test('asks for the email', async ({ app, agent, screen }) => {
 | `assertVisible: { enabled, checked, selected, focused }` | `.toBeVisible()` の後に `.toBeEnabled()`、`.toBeChecked()`、`.toBeSelected()`、`.toBeFocused()` のいずれか |
 | `assertTrue: ${...}` | `expect(value).toBe(true)`。まだ変化中の値には `expect.poll` |
 | `assertScreenshot: { path, thresholdPercentage }` | `await expect(screen).toHaveScreenshot(name, { maxDiffPixelRatio })`。[画像比較](/visual-testing)を参照 |
-| `takeScreenshot`, `startRecording`, `stopRecording` | `app.screenshot('label')`、[`app.startRecording()`、`app.stopRecording()`](/reference/app#startrecording) |
+| `takeScreenshot`, `takeScreenshot: { cropOn }`, `startRecording`, `stopRecording` | `app.screenshot('label')`、`locator.screenshot('label')`、[`app.startRecording()`、`app.stopRecording()`](/reference/app#startrecording) |
 | `assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI` | `agent.assert('...', { vision: true })`、`agent.extract('...', { schema })` |
 | `runFlow: file.yaml`, `onFlowStart`, `onFlowComplete` | 関数または `test.extend` フィクスチャ。`beforeEach`、`afterEach` |
 | `runFlow: { when: { visible } }` | `if (await locator.isVisible()) { ... }`。[セレクターの書き換え](#rewrite-selectors)を参照 |

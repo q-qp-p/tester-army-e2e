@@ -1,7 +1,7 @@
 ---
 title: Expo Simulators
 sidebarTitle: Expo Simulators
-description: 使用 @e2e-dev/eas 的 expoSimulators() 设备提供方，在 Expo Simulators 托管的 iOS 模拟器和 Android 模拟器上运行移动端测试目标。
+description: "使用 @e2e-dev/eas 的 expoSimulators() 设备提供方，在 Expo Simulators 托管的 iOS 模拟器和 Android 模拟器上运行 e2e 移动端测试。"
 "og:image": "https://e2e.com/docs/images/og/integrations/eas.png?v=d8cb1fd2c5"
 "twitter:image": "https://e2e.com/docs/images/og/integrations/eas.png?v=d8cb1fd2c5"
 ---
@@ -18,15 +18,15 @@ Expo Simulators 目前仅限部分用户使用。运行 `npx eas-cli@latest simu
 
 <CodeGroup>
 ```bash npm
-npm install --save-dev @e2e-dev/eas
+npm install --save-dev e2e @e2e-dev/mobile @e2e-dev/eas
 ```
 
 ```bash pnpm
-pnpm add -D @e2e-dev/eas
+pnpm add -D e2e @e2e-dev/mobile @e2e-dev/eas
 ```
 
 ```bash bun
-bun add -d @e2e-dev/eas
+bun add -d e2e @e2e-dev/mobile @e2e-dev/eas
 ```
 </CodeGroup>
 
@@ -44,7 +44,6 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: expoSimulators({ buildId: process.env.E2E_IOS_BUILD_ID }),
-        videoTouches: false,
       }),
       app: { bundleId: 'com.example.app' },
     },
@@ -99,7 +98,7 @@ jobs:
 | --- | --- | --- |
 | Expo Build 的构建 | `buildId`：模拟器构建（在 `eas.json` 中设置 `"ios": { "simulator": true }`）或 APK。Expo 会在会话就绪前安装并启动它。构建始终保留在 Expo 内。 | 设置 `bundleId`，让 `app.open()` 知道启动哪个应用。不要设置 `appPath`，否则租用会失败。 |
 | URL | `applicationArchiveUrl`：应用归档文件，Expo 以同样的方式下载并安装。 | 设置 `bundleId`，不设置 `appPath`。 |
-| 本地构建 | 两个选项都不设置。 | 设置 `bundleId`、`appPath`，并提供调用 `device.installApp()` 的测试夹具，与[本地模拟器](/mobile)一样。构建会通过会话的守护进程上传到每个模拟器。 |
+| 本地构建 | 两个选项都不设置。 | 设置 `appPath`。提供方会通过会话的守护进程将构建上传到每个模拟器并安装。不要再为同一构建调用 `device.installApp()`：这会上传第二次。 |
 
 ## 选项
 
@@ -111,7 +110,7 @@ jobs:
 | `device` | 由 Expo 选择 | iOS 设备名称或 UDID（`'iPhone 17 Pro'`），或 Android AVD 硬件配置（`'pixel_9'`）。 |
 | `maxIdleTimeMinutes` | `10` | 未收到 agent-device 命令多少分钟后，Expo 会停止会话；这也会停止已崩溃运行的会话。如果 `maxDurationMinutes` 更短，默认值会降为比它少 1 分钟。 |
 | `maxDurationMinutes` | 账户上限 | 会话就绪后可运行的分钟数。Expo 的上限为 40 分钟，高优先级套餐为 115 分钟。 |
-| `agentDeviceVersion` | 引擎的版本 | 会话守护进程的 agent-device 版本。默认与 `@e2e-dev/mobile` 固定的客户端版本一致。 |
+| `agentDeviceVersion` | 引擎的版本 | 会话守护进程的 agent-device 版本。默认为 `@e2e-dev/mobile` 为其客户端报告的版本。 |
 | `tags` | `[]` | 在运行自身的标签之外，为每个会话添加的标签。 |
 
 未知选项、同时设置 `buildId` 和 `applicationArchiveUrl`，或 `maxIdleTimeMinutes` 不小于同时传入的 `maxDurationMinutes`，都会导致配置加载失败并报 `INVALID_CONFIG`。两个分钟限制都必须是非负整数。
@@ -146,7 +145,7 @@ Expo 会将超过账户并发上限的会话加入队列。运行结束之前，
 
 录制[视频](/reference/config#video)的尝试会像本地一样通过 agent-device 录制，并将文件保存到该尝试产物目录中的 `video/video.mp4`。
 
-按照[配置](#setup)中的示例，为移动端引擎设置 `videoTouches: false`。agent-device 会在停止录制时将触摸标记绘制到视频中，在 Expo iOS 模拟器上需要几分钟。这会耗尽该尝试的 `cleanupTimeout`，无法保留文件。不绘制触摸标记时，停止录制约需 2 秒。
+保持移动端引擎的 [`videoTouches`](/reference/mobile#videotouches) 关闭。开启时，agent-device 会在停止录制时将触摸标记绘制到视频中，在 Expo iOS 模拟器上需要几分钟。这会耗尽该尝试的 `cleanupTimeout`，无法保留文件。不绘制触摸标记时，停止录制约需 2 秒。
 
 ## 会话无法启动时
 

@@ -1,10 +1,10 @@
 ---
-title: 在 Revyl 上测试移动应用
+title: 在 Revyl 上测试应用和网站
 sidebarTitle: Revyl
-description: 使用 @e2e-dev/revyl，在 Revyl 托管的 iOS 模拟器和 Android 模拟器上运行移动应用测试。
+description: "使用 @e2e-dev/revyl，在 Revyl 托管的 iOS 模拟器和 Android 模拟器上运行 e2e 移动应用测试，并在 Revyl 托管的 Chrome 中运行网页端测试。"
 ---
 
-`@e2e-dev/revyl` 是移动端引擎的托管设备提供方。它为每个工作进程启动一台 Revyl 设备，安装应用，并在运行结束时释放设备。使用标准的 `app`、`screen` 和 `expect` API 即可测试应用的用户流程。
+`@e2e-dev/revyl` 是移动端引擎的托管设备提供方。它为每个工作进程启动一台 Revyl 设备，安装应用，并在运行结束时释放设备。使用标准的 `app`、`screen` 和 `expect` API 即可测试应用的用户流程。对于网站，`@e2e-dev/revyl/web` 中的 `revylBrowsers()` 是一个[浏览器提供方](/reference/web#hosted-browsers)，可在 Revyl 的 Chrome 中运行每个测试（[在浏览器中运行网页端测试目标](#run-web-targets-in-browsers)）。
 
 ## 安装和身份验证
 
@@ -114,6 +114,68 @@ test('opens the cart', async ({ app, screen }) => {
 - Revyl 在指定坐标处输入文字，请使用 `fill`。`pressSequentially` 和向当前焦点字段输入文字会报错 `UNSUPPORTED_CAPABILITY`。
 - `setAppearance` 和 `setPermission` 支持两个平台，但 Revyl 的 iOS 模拟器拒绝 `camera` 和 `notifications` 权限。`setOrientation` 在 Android 上支持四个方向，在 iOS 上仅支持 `portrait` 和 `landscape-left`。`setLocation` 支持 iOS，`clearKeychain` 仅支持 iOS。
 - 以下 `device` 方法会报错 `UNSUPPORTED_CAPABILITY`：`setNetwork`、`setAirplaneMode`、Android 上的 `setLocation`、`clearLocation`、`setBiometrics`、`enrollBiometrics`、`clipboard` 和 `setClipboard`。`foregroundApp` 在 Android 上失败，`back` 在 iOS 上失败。
+
+## 在浏览器中运行网页端测试目标
+
+`revylBrowsers()` 为每次测试尝试启动一个 Revyl 网页会话，并通过 CDP 将网页端引擎附加到它的 Chrome 上，因此网页端测试可以使用与本地浏览器相同的 `app`、`screen`、`browser` 和 `expect` API。
+
+将集成与网页端引擎一起安装：
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/web @e2e-dev/revyl
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/web @e2e-dev/revyl
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/web @e2e-dev/revyl
+```
+</CodeGroup>
+
+在 Revyl 中创建一个 Web 应用，例如运行 `revyl app create --name "My site" --platform web`，然后将其 ID 作为 `app` 传入。`url` 是每个会话打开的页面；Revyl 会将其注册为该应用的一个构建，并在测试开始前检查它能否加载。请将引擎的 `viewport` 设为 `null`，改为将会话尺寸传给 `revylBrowsers()`，因为 Revyl 浏览器会保持会话打开时的尺寸：
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { revylBrowsers } from '@e2e-dev/revyl/web';
+
+export default {
+  targets: [
+    {
+      name: 'revyl',
+      engine: web({
+        browser: revylBrowsers({ app: '<Revyl Web app id>', url: 'https://staging.example.com', viewport: { width: 1280, height: 800 } }),
+        viewport: null,
+      }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+报告器会为每个会话记录 `session <id>, watch at <link>`。该链接会在 Revyl 中打开会话，可在测试运行时实时观看，需要登录 Revyl。设置了 `REVYL_API_URL` 时，仅记录 `session <id>`。
+
+| 选项 | 默认值 | 用途 |
+| --- | --- | --- |
+| `app` | 必填 | 会话所属的 Revyl Web 应用 ID。 |
+| `url` | 必填 | 每个会话打开的 `http(s)` URL，不含凭据。Revyl 必须能够加载它。 |
+| `viewport` | `{ width: 1280, height: 800 }` | CSS 像素表示的 `{ width, height }`，宽 320 至 3840，高 240 至 2160。浏览器在整个会话期间保持该尺寸。 |
+| `idleTimeoutSeconds` | `600` | 无活动多少秒后，Revyl 结束运行遗留的会话，至少 60 秒。 |
+
+未知或无效的选项会使配置加载失败，报错 `INVALID_CONFIG`。
+
+### 网页端限制
+
+- 每次尝试（包括重试）都会启动一个新会话，使用该会话唯一的浏览器上下文及其第一个标签页。每个测试都需要承担一次会话启动开销，且适用[按次尝试租约的限制](/reference/web#pick-a-lease-scope)。
+- 网页端引擎的 `viewport` 必须为 `null`。Revyl 拒绝调整浏览器尺寸：`browser.setViewport` 会立即失败，而为引擎设置 `viewport` 会让尝试一直等待直到测试超时。
+- CDP URL 仅可使用一次。连接断开后不会重新附加，当前尝试会失败；重试会启动新会话。
+- 录制视频的尝试（例如使用 `--video`）会获取 Revyl 自身录制的会话视频，保存为 `video/recording.mp4`。Revyl 仅在会话结束后才发布视频，因此停止录制会结束会话。在 `video: 'off'` 且调用了 `app.startRecording()` 的测试中，调用 `app.stopRecording()` 会结束会话，测试余下部分将没有浏览器可用。
+- 下载不可用：Revyl 的浏览器会拒绝下载。
+- 网站运行在 Revyl 的网络中，因此请将 `url` 和 `app.url` 指向已部署的 URL，而不是 `localhost`。
+- 尝试在任何退出路径结束时，提供方都会停止其会话。运行结束时，它会停止任何提前终止的工作进程的会话。如果运行本身中断，Revyl 会在无活动 `idleTimeoutSeconds` 秒后结束每个会话。
 
 ## 下一步
 

@@ -1,6 +1,6 @@
 ---
 title: app
-description: すべてのプラットフォームで使える、アプリのライフサイクルを操作するフィクスチャ。
+description: "すべてのプラットフォームで利用でき、テスト対象アプリを開く、再起動する、状態をリセットする操作や、スクリーンショットの撮影と録画を行う app フィクスチャの API リファレンスです。"
 "og:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 "twitter:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 ---
@@ -59,7 +59,7 @@ URL を持たないデバイスのターゲットでは、`open()` は指定さ�
 | エラー | 発生条件 |
 | --- | --- |
 | `APP_URL_REQUIRED` | `app.url`（デバイスでは `app.linkBase`）を宣言していないターゲットでパスを指定した場合。 |
-| `POLICY_DENIED` | URL のスキームが `http:` または `https:` 以外の場合。ただし `about:blank` は許可されます。`app.linkBase` のあるデバイスでは、リンクのスキームが `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` の場合。 |
+| `POLICY_DENIED` | URL のスキームが `http:` または `https:` 以外の場合。ただし `about:blank` は許可されます。[`app.url` にファイルを指定した](/reference/config#a-file-as-the-app)ターゲットでは、そのファイルのディレクトリ外の `file:` URL、またはディレクトリを指す URL。`app.linkBase` のあるデバイスでは、リンクのスキームが `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` の場合。 |
 | `APP_UNREACHABLE` | アプリの URL にアクセスできなかった場合。 |
 | `ACTION_FAILED` | 操作が失敗したか、タイムアウトした場合。 |
 | `UNSUPPORTED_CAPABILITY` | URL のあるターゲットに `session.open` がない場合、または URL のないターゲットに `session.restart` がない場合。`app.bundleId` のないデバイスでは、ターゲットのビルドがまだインストールされていない場合も該当します（[モバイル](/reference/mobile#the-app-under-test)）。 |
@@ -112,20 +112,32 @@ await app.back();
 
 ### `screenshot`
 
-機密フィールドをマスキングした証跡用のスクリーンショットを撮影し、そのパスを返します。
+機密フィールドをマスキングした証跡用のスクリーンショットを撮影し、そのパスを返します。ビューポート、ページ全体、またはその一部を撮影できます。
 
 ```ts
 const shot = await app.screenshot('after-checkout');
+const page = await app.screenshot('receipt', { fullPage: true });
+const header = await app.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 80 } });
 ```
 
+| オプション | 型 | デフォルト |
+| --- | --- | --- |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
+
+- `fullPage` はスクロール可能なページ全体を撮影します。[`fullPageScreenshots`](/reference/engine#capabilities) を宣言するエンジンが必要で、Web エンジンと Electron エンジンは対応していますが、モバイルエンジンとデスクトップエンジンは対応していません。
+- `clip` は、ビューポートの左上（`fullPage` 時はページの左上）を基準とした CSS ピクセル単位の矩形を切り出します。スクリーンショットの範囲外の部分は除外されます。ビューポートの切り出しにはフラグは不要で、観測に対応し PNG スクリーンショットを書き出すエンジンであれば、そのスクリーンショットの解像度で e2e が切り出します。
+
 - ファイルは、試行のアーティファクトとして `screenshots/` 以下に保存されます。戻り値は絶対パスです。レポートにはアーティファクトのルートからの相対パスが記録されます。
-- `list` レポーターのサマリーでは、`Screenshots` 行に最大 10 ファイルの名前を表示し、残りは件数で示します。
+- `list` レポーターのサマリーでは、`Screenshots` 行に最大 10 ファイルの名前を表示し、残りは件数で示します。この行には [`locator.screenshot`](/reference/screen#screenshot) のファイルも含まれます。
 - `label` はステップの名前になり、ファイル名にも含まれます。
 - ページの遷移中に撮影した場合、その時点で表示されているドキュメントを撮影します。
 
 | エラー | 発生条件 |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | エンジンがスクリーンショットに対応していない場合。 |
+| `INVALID_ARGUMENT` | 未知のオプション、正のサイズを持たない矩形の `clip`、またはビューポートやページの内側にまったく入らない `clip` を指定した場合。 |
+| `UNSUPPORTED_CAPABILITY` | エンジンがスクリーンショットに対応していない場合、`fullPageScreenshots` を宣言していないエンジンで `fullPage` を指定した場合、`observe` がないかスクリーンショットが PNG ではないエンジンで `clip` を指定した場合、または Electron でページ全体の画像が 1 辺 16384 ピクセルを超える場合（`clip` を使ってください）。 |
+| `POLICY_DENIED` | iOS および Android で、画面上の機密フィールドにマスキング用の境界情報がない場合。 |
 | `ENGINE_FAILURE` | 撮影に失敗した場合。 |
 
 <Note>
@@ -146,7 +158,8 @@ test('the dialog slides in', { video: 'off' }, async ({ app, screen }) => {
 });
 ```
 
-- 同時に実行できる録画は 1 つです。エンジンのレコーダーは 1 つなので、テストには `video: 'off'` を設定してください。テストの[動画](/reference/config#video)を録画中に開始すると失敗します。`--video`、`retain-on-failure` による録画と、`on-first-retry` で録画されるリトライも対象です。
+- 同時に実行できる録画は 1 つです。テストには `video: 'off'` を設定してください。テストの[動画](/reference/config#video)を録画中に開始すると失敗します。`--video`、`retain-on-failure` による録画と、`on-first-retry` で録画されるリトライも対象です。
+- `name` はファイル名の語幹で、デフォルトは `recording` です。
 - テスト終了時に録画が続いている場合は、停止して保存します。
 - テストの動画と同様に、録画では何もマスキングしません。
 
@@ -165,7 +178,8 @@ if ('path' in video) console.log(video.path);
 ```
 
 - 動画は、試行の `recordings/` 以下に `001-<name>.<ext>` という名前で保存されるファイル（絶対パスの `path`）です。ホスト型ブラウザやデバイス側で録画を保持する場合は `url` になります。
-- 通常は動画が 1 つです。ただし Web では、録画中にページが置き換わると（`app.restart()`、`app.clearState()`）、ページごとに 1 つになります。
+- 通常は動画が 1 つです。Web のスクリーンキャストでは表示されたページごとに 1 つ書き出され、アクティブなタブが切り替わったりページが置き換わったりしたとき（`app.restart()`、`app.clearState()`）に新しい動画が始まります。
+- 各動画には、録画開始時刻の ISO タイムスタンプである `startedAt` が付きます。`url` の動画は `http(s)` の URL で、`mediaType` は `video/mp4` またはプレーヤーページ用の `text/html` です。
 - トレース内のステップには、各動画へのリンクが付きます。
 
 | エラー | 発生条件 |
@@ -177,71 +191,43 @@ if ('path' in video) console.log(video.path);
 
 ```ts
 export interface App {
-  /**
-   * The resolved base URL of the target's app, with the port the run
-   * allocated when `app.url` declared port 0 and no trailing slash, so
-   * `${app.baseUrl}/api/users` joins with one slash; undefined for a target
-   * that declares no `app.url`.
-   */
   readonly baseUrl: string | undefined;
-  /**
-   * Opens the app: the declared URL, a path relative to it, or any absolute
-   * http(s) URL. On a device target, which has no URL, it launches the pinned
-   * app fresh; a path opens as a link in it when the target declares
-   * `app.linkBase`.
-   */
   open(path?: string): Promise<void>;
-  /**
-   * Recreates the execution context while preserving persisted state, then
-   * reopens the app at its base URL when the target declares one.
-   */
   restart(): Promise<void>;
-  /**
-   * Clears persisted client state, recreates the execution context, then
-   * reopens the app at its base URL when the target declares one.
-   */
   clearState(): Promise<void>;
-  /** Navigates back once. */
   back(): Promise<void>;
-  /** Captures a redacted evidence screenshot and returns its absolute path. */
-  screenshot(label?: string): Promise<string>;
-  /**
-   * Starts recording the screen, until `stopRecording`. One recording at a
-   * time, and none while the test's `video` records: set `{ video: 'off' }`
-   * on the test.
-   */
+  screenshot(label?: string, options?: AppScreenshotOptions): Promise<string>;
+  screenshot(options: AppScreenshotOptions): Promise<string>;
   startRecording(options?: RecordingOptions): Promise<void>;
-  /**
-   * Stops the recording and returns its videos in play order: one, or on the
-   * web one per page when the page was replaced while it recorded.
-   */
   stopRecording(): Promise<readonly [RecordedVideo, ...RecordedVideo[]]>;
 }
 
-/** How `app.startRecording` names its file. */
+export interface ScreenshotClip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface AppScreenshotOptions {
+  fullPage?: boolean;
+  clip?: ScreenshotClip;
+}
+
 export interface RecordingOptions {
-  /** File name stem, `recordings/001-<name>.<ext>`; defaults to `recording`. */
   readonly name?: string;
 }
 
-/** One video `app.stopRecording` returns: a file, or a link to a recording a hosted service keeps. */
 export type RecordedVideo = RecordedVideoFile | RecordedVideoLink;
 
-/** A video file under the attempt's `recordings/` directory. */
 export interface RecordedVideoFile {
-  /** Absolute path of the file. */
   readonly path: string;
-  /** When it started recording, as an ISO timestamp. */
   readonly startedAt: string;
 }
 
-/** A recording a hosted browser or device service keeps, by URL. */
 export interface RecordedVideoLink {
-  /** `http(s)` URL of the recording. */
   readonly url: string;
-  /** Media type of what the URL serves: `video/mp4`, or `text/html` for a player page. */
   readonly mediaType: string;
-  /** When it started recording, as an ISO timestamp. */
   readonly startedAt: string;
 }
 ```

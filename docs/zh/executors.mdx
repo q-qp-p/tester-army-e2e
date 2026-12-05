@@ -1,6 +1,6 @@
 ---
 title: 自定义执行器
-description: 自定义智能体循环，或实现自己的步骤执行器。
+description: "自定义运行 agent.act 和 agent.assert 的智能体循环，或在系统提示词和工具不足时将其替换为你自己的步骤执行器。"
 "og:image": "https://e2e.com/docs/images/og/executors.png?v=283f7962bb"
 "twitter:image": "https://e2e.com/docs/images/og/executors.png?v=283f7962bb"
 ---
@@ -59,7 +59,7 @@ export default {
 
 循环在每个步骤中最多执行 `maxModelCalls` 轮模型调用，使用条目的 `model`，或在 `createToolLoopExecutor({ model })` 中自带的模型。执行器也可以自带 `judge`。当条目设置了同一选项时，两者必须指定相同的提供方和模型，否则配置加载会以 `INVALID_CONFIG` 失败。
 
-`buildPrompt` 返回字符串或消息历史。`prepareMessages` 在轮次之间运行以缩短历史，或在步骤没有进展时返回 `{ messages, stop }`。无论它原地修改还是替换消息，都会改变请求前缀；对于思考内容绑定到该前缀的 Anthropic 模型，循环随后会停止发送从该消息开始的推理内容。当提供方因请求过大而拒绝请求时，循环会缩短历史；如果请求因此变小，就重试一次，否则以 `CONTEXT_OVERFLOW` 失败。对于将此前屏幕作为证据的断言循环，设置 `inconclusiveOnOverflow: true` 会改为让步骤以 `ASSERTION_INCONCLUSIVE` 失败。`guard()` 会在步骤正在结束时阻止新的工具调用，并以文本形式向模型返回失败信息。`ctx.actions` 会对每个操作进行授权、计数和记录，因此这些步骤可以从[缓存](/cache)回放，并在任何支持 `tap` 的引擎上运行。
+`buildPrompt` 返回字符串或消息历史，`prepareMessages` 让你可以在轮次之间精简历史，或在步骤停滞时提前停止。如果提供方因上下文长度而拒绝请求，循环会压缩历史并在失败前重试一次（对于应以无法确定结束的断言循环，请设置 `inconclusiveOnOverflow: true`）。`guard()` 会在步骤正在结束时阻止新的工具调用，并以文本形式向模型返回错误信息。通过 `ctx.actions` 运行的操作会经过授权、计入预算并被记录，因此它们可以在任何支持这些操作的引擎上与[回放缓存](/cache)配合使用。
 
 要在自己的工具之外保留内置操作，请将 `createGrammarTools(ctx, { guard })` 展开到工具集中。它会根据测试目标引擎支持的动词返回内置智能体的操作工具，每次返回结果都会报告屏幕上发生了什么变化。`BASE_RULES` 是内置智能体对这些工具的使用指导；请将它放在 `system` 开头。
 
@@ -133,7 +133,7 @@ export default {
 | `ctx.attachTurns(turns)` | 在步骤上保留裁剪后的模型轮次记录（`{ index, calls, outcome }`）。报告会在失败步骤下显示最后几轮 |
 | `ctx.attachScreenshot(pixels, label)` | 将观察到的像素保留为步骤的 `screenshot` 产物，并解析为其报告 ID |
 
-`tapAt(point)` 和 `hoverAt(point)` 调用引擎的坐标操作；如果引擎没有对应操作，则对该坐标处列出的控件执行操作。`dragAt(from, to)` 通过引擎的 `dragTo` 指针类型在两点之间拖动。如果没有该类型，但引擎支持 `dragTo` 操作，且两个点落在两个不同的已列出控件上，则按 ID 拖动。其他 `dragAt` 情况都会以 `UNSUPPORTED_CAPABILITY` 失败。`hitTest(point)` 查找某个坐标处的控件，但不执行操作。支持键盘的引擎还提供 `typeText`、`pressKey` 和 `dismissKeyboard`，用于当前聚焦的控件。`upload(target, paths)` 接受相对项目的路径以及[上传策略](/reference/agent#action-tools)中列出的 `sample:` 文件；项目根目录之外的路径或隐藏路径会以 `POLICY_DENIED` 被拒绝，文件不存在则以 `INVALID_ARGUMENT` 失败。
+`tapAt(point)` 和 `hoverAt(point)` 调用引擎的坐标操作；如果引擎没有对应操作，则对该坐标处列出的控件执行操作。`dragAt(from, to)` 通过引擎的 `dragTo` 指针类型在两点之间拖动。如果没有该类型，但引擎支持 `dragTo` 操作，且两个点落在两个不同的已列出控件上，则按 ID 拖动。其他 `dragAt` 情况都会以 `UNSUPPORTED_CAPABILITY` 失败。`swipeAt(from, to)` 通过 `swipeTo` 指针类型在两点之间滑动。它的起点像 `tapAt` 点位一样记录，回放会从该起点保留滑动路径。`hitTest(point)` 查找某个坐标处的控件，但不执行操作。支持键盘的引擎还提供 `typeText`、`pressKey` 和 `dismissKeyboard`，用于当前聚焦的控件。`upload(target, paths)` 接受相对项目的路径以及[上传策略](/reference/agent#action-tools)中列出的 `sample:` 文件；项目根目录之外的路径或隐藏路径会以 `POLICY_DENIED` 被拒绝，文件不存在则以 `INVALID_ARGUMENT` 失败。
 
 观察结果中的 `keyboardVisible` 表示屏幕键盘是否显示；引擎无法判断时，该字段不存在。
 
@@ -143,7 +143,21 @@ export default {
 
 `act` 和 `assert` 会携带智能体的 `maxSteps`、`maxModelCalls` 和 `timeout` 到达 `runStep`。对于 `assert`，只有执行器声明了 `vision: true` 时，`vision` 才会通过 `ctx.step.vision` 传入；否则调用以 `UNSUPPORTED_CAPABILITY` 失败。`screenshot` 仍会在你返回判定结果后附加证据。
 
-`waitFor` 和 `extract` 仍使用内置判定。未配置模型时，它们会以 `MODEL_UNAVAILABLE` 失败。
+`act` 调用的 `tools` 遵循相同规则：只有执行器声明了 `tools: true` 时，它们才会通过 `ctx.step.tools` 传入。使用 `createProjectTools(ctx, ctx.step.tools ?? {})` 向你的模型提供这些工具，以便在步骤的用量统计下运行它们。
+
+`waitFor` 和 `extract` 使用内置判定，调用智能体的 `judge` 或 `model`。如果两者都未配置，它们会调用执行器可选的 `answer(question)`：e2e 会以文本形式发送脱敏后的屏幕和指令，在调用要求 `vision` 时通过 `images` 附带截图，并检查返回的 JSON。没有 `answer` 时，它们会以 `MODEL_UNAVAILABLE` 失败。
+
+```ts
+const own: StepExecutor = {
+  name: 'house-brain',
+  runStep,
+  async answer({ system, prompt, signal }) {
+    return { text: await complete(system, prompt, signal) };
+  },
+};
+```
+
+[`e2e explore`](/explore) 运行在具有 `extend(extension)` 的执行器上，该方法返回一个遵循 `extension.system` 并提供 `extension.tools` 的副本。`e2e/agent` 中的 `createProjectTools(ctx, tools)` 会在步骤的用量统计下运行这些工具。没有 `extend` 时，explore 会用内置智能体代替该执行器运行。
 
 ## 判定结果
 
@@ -163,7 +177,7 @@ export default {
 
 ## 自行驱动页面
 
-在网页端引擎上，`@e2e-dev/web` 中的 `surfaceOf(handle)` 可提供当前尝试的 `Page` 和 `BrowserContext`。在没有活跃尝试时，两个访问器都会抛出 `INVALID_STATE`；未打开页面时，`page()` 也会抛出该错误。
+在网页端引擎上，`@e2e-dev/web` 中的 `surfaceOf(handle)` 可提供当前尝试的 `Page` 和 `BrowserContext`。在没有活跃尝试时，或在没有测试目标运行的句柄上，两个访问器都会抛出 `INVALID_STATE`；未打开页面时，`page()` 也会抛出该错误。
 
 ```ts
 import type { E2EConfig, StepExecutor } from 'e2e';
@@ -190,6 +204,26 @@ export default {
 ```
 
 直接调用 Playwright 会跳过操作授权和回放缓存，也不会留下产物。步骤截止时间和判定记录仍然生效。
+
+## 提供方密钥
+
+运行过程会从执行器返回的任何内容中对环境中找到的[提供方密钥](/reference/security#provider-keys)进行脱敏。`e2e/agent` 中的五个函数覆盖其余场景：
+
+| 函数 | 用途 |
+| --- | --- |
+| `registerProviderKey(name, value)` | 你的智能体用于登录、但未保存在已列出变量中的密钥，例如从它自己的登录文件读取的密钥。此后显示为 `<secret:name>`。`name` 允许字母、数字、`_`、`.` 和 `-`；短于 20 个字符、长于 8,192 个字符或非字符串的值会被忽略。 |
+| `registerProviderKeys(env)` | 启动智能体所用的环境中（当它不是运行本身的环境时）已列出的变量。 |
+| `redactSecrets(text)` | 在返回之前被你截断或保留的文本。先脱敏：截断后的半个密钥将不再匹配。 |
+| `redactProviderKeys(text)` | 运行已脱敏过的文本（例如 `answer` 问题），在它发出之前使用：仅脱敏当前已知的提供方密钥。 |
+| `redactStepText(ctx, text)` | 你发送给智能体、但并非由运行构建的文本（例如带有你自己的 `system` 的提示词）：仅脱敏该步骤的机密值和当前已知的提供方密钥，不包含此前测试学到的任何值。在文本发出前立即调用。 |
+
+在代码中用密钥构建的模型也可以在 `e2e.config.ts` 中注册该密钥：
+
+```ts
+import { registerProviderKey } from 'e2e/agent';
+
+registerProviderKey('llm-key', apiKey);
+```
 
 ## 下一步
 

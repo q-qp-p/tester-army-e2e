@@ -129,7 +129,7 @@ test('asks for the email', async ({ app, agent, screen }) => {
 | `assertVisible: { enabled, checked, selected, focused }` | `.toBeVisible()`，然后 `.toBeEnabled()`、`.toBeChecked()`、`.toBeSelected()` 或 `.toBeFocused()` |
 | `assertTrue: ${...}` | `expect(value).toBe(true)`，对于仍在变化的值使用 `expect.poll` |
 | `assertScreenshot: { path, thresholdPercentage }` | `await expect(screen).toHaveScreenshot(name, { maxDiffPixelRatio })`，参阅[视觉比较](/visual-testing) |
-| `takeScreenshot`、`startRecording`、`stopRecording` | `app.screenshot('label')`、[`app.startRecording()`、`app.stopRecording()`](/reference/app#startrecording) |
+| `takeScreenshot`、`takeScreenshot: { cropOn }`、`startRecording`、`stopRecording` | `app.screenshot('label')`、`locator.screenshot('label')`、[`app.startRecording()`、`app.stopRecording()`](/reference/app#startrecording) |
 | `assertWithAI`、`assertNoDefectsWithAI`、`extractTextWithAI` | `agent.assert('...', { vision: true })`、`agent.extract('...', { schema })` |
 | `runFlow: file.yaml`、`onFlowStart`、`onFlowComplete` | 函数或 `test.extend` 测试夹具；`beforeEach`、`afterEach` |
 | `runFlow: { when: { visible } }` | `if (await locator.isVisible()) { ... }`，参阅[改写选择器](#rewrite-selectors) |

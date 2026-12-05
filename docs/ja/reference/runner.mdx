@@ -1,11 +1,11 @@
 ---
 title: "e2e/runner"
-description: "コードからテストスイートや探索を実行し、選択したテストを一覧表示し、別のテストランナー内で e2e セッションを動かします。"
+description: "コードからテストスイートや探索を実行し、選択したテストを一覧表示し、別のテストランナー内で e2e セッションをホストするための e2e/runner API リファレンスです。"
 "og:image": "https://e2e.com/docs/images/og/reference/runner.png?v=a4609b13d7"
 "twitter:image": "https://e2e.com/docs/images/og/reference/runner.png?v=a4609b13d7"
 ---
 
-`e2e/runner` は、CLI を呼ばずにコードからスイートを実行します。`run` はテストを実行してレポートを返し、`explore` は 1 回の探索を実行して発見事項を返し、`list` は選択結果を返します。`openHost` は別のテストランナー内で e2e セッションを動かします。テストファイルから `e2e` をインポートしても、ランナーは読み込まれません。
+`e2e/runner` は、CLI を呼ばずにコードからスイートを実行します。`run` はテストを実行してレポートを返し、`explore` は 1 回の探索を実行して発見事項を返し、`list` は選択結果を返します。`openHost` は別のテストランナー内で e2e セッションを動かします。
 
 <Note>
 `run`、`list`、`explore`、`openHost` には Node.js が必要です。Bun では `NODE_UNSUPPORTED` を投げます。Bun では [CLI](/reference/cli#bun) でテストを実行してください。
@@ -61,11 +61,13 @@ process.exitCode = result.exitCode;
 | `config` | `'e2e.ci.config.ts'` | `string \| E2EConfig` | 検出した `e2e.config.ts` |
 | `files` | `['tests/signup.e2e.ts:12']` | `readonly string[]` | 設定済みのスイート |
 | `changedSince` | `'origin/main'` | `string` | - |
+| `sinceLastRun` | `true` | `boolean` | - |
 | `interruptSignal` | `controller.signal` | `AbortSignal` | - |
 | `onEvent` | `(event) => {}` | `RunEventSink` | - |
 
 - `files` はパス、glob、ファイル名だけの指定、`file:line` を受け取ります。
 - `changedSince` は [`--changed-since`](/filters) と同じように動きます。
+- `sinceLastRun` は [`--since-last-run`](/reference/cli#since-last-run) と同じように動きます。
 - `interruptSignal` を中止すると、テストを中断して後処理を実行します。
 - `onEvent` は型付きの進捗イベントを受け取ります。ターミナルへの進捗表示は無効です。コールバックで処理をブロックしないでください。例外を投げるか reject するコールバックは無効化しますが、実行は失敗にしません。
 - リトライやワーカー数など、実行に関する設定は config に指定してください。
@@ -89,7 +91,7 @@ process.exitCode = result.exitCode;
 
 - テストファイルがインポートするヘルパーモジュールは、同じプロセスでの `run` 呼び出し間でキャッシュに残ります。変更を反映するには新しいプロセスが必要です。
 - レポートを返す実行ごとに、匿名の [`e2e_run_completed`](/telemetry) イベントを 1 回送ります。CLI と同じ方法でオプトアウトできます。最初の呼び出しでは、stderr にテレメトリーの通知を表示することがあります。
-- スイートの出力には UTF-8 テキストの秘匿を適用するため、バイナリデータは維持しません。アプリケーションのログや進捗コールバックの出力は、呼び出し側で管理します。
+- スイートの出力は UTF-8 テキストとして秘匿されるため、バイナリデータは維持されません。
 
 #### `explore`
 
@@ -170,7 +172,7 @@ console.log(result.status, result.explore.ended, result.explore.findings.length)
 
 #### `list`
 
-`list(options?: ListOptions)` は [`e2e list`](/reference/cli#e2e-list) と同じ収集・選択を行い、そこで終了します。アプリのプロセス、エンジン、ワーカーは起動せず、何も書き込みません。
+`list(options?: ListOptions)` は [`e2e list`](/reference/cli#e2e-list) と同じ収集・選択を行い、そこで終了します。アプリのプロセス、エンジン、ワーカーは起動せず、`sinceLastRun` が記録する git オブジェクトを除き何も書き込みません。
 
 ```ts
 import { isE2EError, list } from 'e2e/runner';
@@ -200,16 +202,16 @@ for (const pair of pairs) {
 | `lastFailed` | `true` | `boolean` | - |
 | `shard` | `{ index: 1, total: 4 }` | `{ index, total }` | - |
 | `changedSince` | `'origin/main'` | `string` | - |
+| `sinceLastRun` | `true` | `boolean` | - |
 | `passWithNoTests` | `true` | `boolean` | - |
 | `output` | `'.e2e'` | `string` | 設定の `output` |
 | `env` | `{ ...process.env, CI: '1' }` | `NodeJS.ProcessEnv` | `process.env` |
 
-- `targets` は `--target` と同様にターゲット名を指定します。
+- `targets`、`tags`、`tagMode`、`excludeTags`、`shard` は、`--target`、`--tag`、`--tag-mode`、`--exclude-tag`、`--shard index/total` フラグに相当します。
 - `files` は位置引数に相当するファイル選択です。パス、glob、ファイル名だけの指定、`file:line` を使えます。
-- `tags`、`tagMode`、`excludeTags` は `--tag`、`--tag-mode`、`--exclude-tag` に相当するフィルターです。
 - `grep` と `grepInvert` では、テストの describe タイトルとタイトルをスペースで結合した文字列が、少なくとも 1 つの `grep` パターンに一致し、どの `grepInvert` パターンにも一致しないことが必要です。
 - `lastFailed` は、`output` 内の `report.json` を読み、前回の実行で成功しなかったテストだけを残します。
-- `shard` は `--shard index/total` に相当する分割です。
+- `sinceLastRun` は `--since-last-run` と同じように動きます。作業ツリーを git に記録しますが、`since-last-run.json` は書き込みません。
 - `changedSince` は `--changed-since` と同じように動きます。[テストフィルター](/filters)は呼び出し元のプロセスで実行します。`list` はフィルターの出力を表示せず、`e2e list` は表示します。
 - `passWithNoTests` は、実行可能なテストがなくても `NO_TESTS` を投げずに resolve します。
 - `output` は結果のディレクトリです。
@@ -240,25 +242,14 @@ for (const pair of pairs) {
 
 ##### エラー
 
-失敗時には、`e2e list` の終了時と同じ分類済みエラーを返します。[`isE2EError`](#ise2eerror) で判別し、`error.code` で分岐してください。
-
-```ts
-import { isE2EError, list } from 'e2e/runner';
-
-try {
-  await list({ targets: ['missing'] });
-} catch (error) {
-  if (isE2EError(error) && error.code === 'UNKNOWN_TARGET') {
-    console.error(error.message);
-  }
-}
-```
+失敗時には、`e2e list` の終了時と同じ分類済みエラーを返します。[`isE2EError`](#ise2eerror) で判別し、`error.code` で分岐してください。[`openHost`](#openhost) の失敗と同様に秘匿され、生の `cause` は含みません（キーを読み込んだ後に失敗した設定がそのキーを引用する可能性があるためです）。
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
 | `NO_TESTS` | 選択結果が空で、`passWithNoTests` が未設定の場合。`ConfigurationError` です。テストフィルターによって実行対象がなくなった場合、`list` は代わりに resolve し、すべての組を `filtered` または `skip` として返します。 |
 | `UNKNOWN_TARGET` | `targets` 内の名前が設定済みターゲットでない場合。 |
 | `INVALID_CHANGED_SINCE` | `changedSince` が空または `-` で始まる場合。またはテストフィルターが実行され、git が変更を計測できない参照を指定した場合。 |
+| `SINCE_LAST_RUN_UNAVAILABLE` | `sinceLastRun` が指定され、git が作業ツリーを記録できなかった場合（git リポジトリでない、git がない、`git add` がファイルを拒否した、または時間内に応答がなかった）。 |
 | `run` が記録するコード | 設定がない、ローダーが設定を拒否した、または収集に失敗した場合。 |
 
 #### `openHost`
@@ -274,8 +265,7 @@ await session.fixtures.app.open('/checkout');
 ```
 
 - 収集、リトライ、レポートは、利用するランナーが担当します。
-- ホストはターゲットのエンジンを準備し、アプリのプロセスを起動し、ワーカーの生存期間につき 1 回エンジンを初期化します。ホストはワーカースコープ、セッションはテストスコープにしてください。[Playwright Test の例](#playwright-test-fixtures)を参照してください。
-- [`host.openSession`](#host-opensession) は、呼び出すたびに 1 テスト分の試行を作成します。試行はそれぞれ、新しいフィクスチャ、期限、ステップ、成果物を持ちます。
+- ホストは設定の[サービス](/services)とアプリのプロセスを起動し、ワーカーの生存期間につき 1 回ターゲットのエンジンを初期化します。ホストはワーカースコープ、セッションはテストスコープにしてください。[Playwright Test の例](#playwright-test-fixtures)を参照してください。
 - オープンに失敗した場合、e2e は開始済みのものを後処理してからエラーを投げます。
 
 ##### オプション
@@ -296,7 +286,7 @@ await session.fixtures.app.open('/checkout');
 - `env` は設定、エンジン、プロバイダーが読み取る環境です。
 - `signal` はホストの準備、進行中のセッションのオープン、実行中のフィクスチャ呼び出しをキャンセルします。
 - `headed` はブラウザエンジンを画面付きで実行します。
-- `onNotice` は、準備やアプリのプロセスなど、ステップ外の進捗を受け取ります。例外を投げないでください。
+- `onNotice` は、準備、サービス、アプリのプロセスなど、ステップ外の進捗を受け取ります。例外を投げないでください。
 
 設定パスを渡したホストは、そのファイルと、そこからインポートするプロジェクトファイルを新たに読み込みます。パッケージのインポートは共有するため、シングルトンの状態はホストごとには作り直しません。設定値を渡した場合は、その値自身のエンジンインスタンスを使います。各インスタンスはホストが閉じるまで 1 つのホストに属するため、2 つ目のホストには別のインスタンスが必要です。
 
@@ -332,9 +322,9 @@ if (isE2EError(error) && error.code === 'NO_TESTS') process.exitCode = 0;
 
 プロセス内では、オープン処理中、実行中、クローズ処理中のホスト型試行は、常に 1 つだけにできます。ホストが異なる場合も、設定がファイルか値かにかかわらず、同じ制約が適用されます。
 
-- 重複するオープンは、エンジンの試行状態が始まる前に拒否します。同じホストで次のセッションを開く前に、`session.close()` を await してください。
-- 起動が失敗またはキャンセルされた場合は、開いたものを終了し、ホストは再利用できる状態で残します。通常の実行がリトライ用にワーカーを残すのと同じです。
-- セッションのエンジンのクリーンアップに失敗した場合、分離を保証できないため、ホストを恒久的に閉じます。新しいホストを開いてください。
+- 重複するオープンは拒否します。同じホストで次のセッションを開く前に、`session.close()` を await してください。
+- 起動が失敗またはキャンセルされた場合は、開いたものを終了し、ホストは再利用できる状態で残します。
+- セッションまたは失敗した起動のエンジンクリーンアップに失敗した場合、ホストを恒久的に閉じます。新しいホストを開いてください。セッションのクリーンアップ失敗は `session.close()` から、失敗した起動のクリーンアップ失敗は `host.close()` から返ります。
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
@@ -368,8 +358,7 @@ const session = await host.openSession({
 - `timeout` はセッション内の操作の期限をミリ秒で指定します。正の有限値が必要で、セッションが開いてから数えます。準備やオープン処理の時間は制限せず、セッションを閉じることもありません。
 - `signal` はオープン処理または実行中のフィクスチャ呼び出しをキャンセルします。ホストの `signal` も適用されます。準備は `openHost` で行うため、準備をキャンセルできるのはホストの `signal` だけです。起動はいずれのシグナルでもキャンセルできます。
 - `agent` は、呼び出しで名前を指定しない場合に `agent` フィクスチャが使うエージェントです。
-- `onStep` は、レポーターと同じリアルタイムの `StepProgress` を受け取ります。ブロックや例外の送出をしないでください。`phase` は `start`、`event`、`activity`、`replay`、`end` のいずれかです。`end` イベントには `status`、`durationMs`、`modelCalls` を含み、ステップが失敗した場合は秘匿済みの `error` も含みます。
-- `timeout`、`agent`、`onStep` はセッションのオプションであり、`openHost` のオプションではありません。
+- `onStep` は、レポーターと同じリアルタイムの `StepProgress` を受け取ります。ブロックや例外の送出をしないでください。`phase` は `start`、`event`、`activity`、`replay`、`end` のいずれかです。`end` イベントには `status`、`durationMs`、`modelCalls`、`agent.act` ステップではリプレイキャッシュの `cache` を含み、ステップが失敗した場合は秘匿済みの `error` も含みます。
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
@@ -379,7 +368,7 @@ const session = await host.openSession({
 
 #### `host.close`
 
-`host.close()` は、実行中または開始待ちのセッションをキャンセルし、閉じるまで待ちます。その後エンジンを破棄し、アプリのプロセスを停止し、準備したリソースを解放します。
+`host.close()` は、実行中または開始待ちのセッションをキャンセルして閉じた後、エンジン、アプリのプロセス、設定のサービスを停止し、準備したリソースを解放します。
 
 ```ts
 const failures = await host.close();
@@ -403,7 +392,7 @@ if (failures.length > 0) throw new AggregateError(failures, 'e2e host close fail
 | `tracePath` | `string` |
 | [`session.close`](#session-close) | `Promise<readonly SerializedError[]>` |
 
-- `fixtures` は `agent`、`app`、`screen`、`platform` と、エンジンのフィクスチャを持ちます。
+- `fixtures` は `agent`、`app`、`screen`、`platform`、`request` と、エンジンのフィクスチャを持ちます。
 - `runId` と `target` はホストの実行とターゲットを示し、`attemptId` はこの試行に固有です。
 - `steps()` は、これまでに実行したステップを、[レポート](/reference/reporters)と同じ形式の読み取り専用 `StepRecord` として返します。
 - `report()` は、クローズ後かつトレースの書き込みに成功した後に、トレースの生成元であるセッションの `Report` を返します。それ以外は `undefined` です。状態が示すのは SDK セッションの結果であり、利用するランナーのテスト本体の判定ではありません。
@@ -434,18 +423,15 @@ if (failures.length > 0) throw new AggregateError(failures, 'e2e session close f
 
 #### 成果物
 
-成果物は `<output>/results/host/<resultSegment>/` に置きます。クローズ時に、e2e はレポートと同じ秘匿処理を適用した形式で、そこに `trace.md` を書き込みます。
+成果物は `<output>/results/host/<resultSegment>/` に置きます。クローズ時に、e2e は秘匿済みの `trace.md` をそこに書き込みます。
 
-- e2e は名前と試行固有の識別情報から、安全な `resultSegment` を生成します。名前をそのままパス要素にすることはありません。
-- 同じ名前やリトライには、それぞれ別のディレクトリを使います。
-- プロバイダーから取得するシークレットがある場合、未解決の値はタイトルのスラッグから秘匿できないため、ディレクトリには識別情報だけを使います。トレースには引き続き秘匿済みの名前を表示します。
+- `resultSegment` は名前と試行固有の識別情報から生成されるため、同じ名前やリトライには別々のディレクトリが使われます。
+- プロバイダーから取得するシークレットがある場合、セグメントには識別情報だけを使います。トレースには引き続き秘匿済みの名前を表示します。
 - 成果物のパスは `session.artifactsDir` ではなく、`<output>/results` からの相対パスです。
 - 動画は、初回試行に対するターゲットのモードに従います。失敗時だけの動画は、ソフトアサーションの失敗や、失敗、ブロック、タイムアウト、キャンセルになったステップで保存します。
 
 <Note>
-ホスト型セッションが書き込むのはトレースであり、`report.json` ではありません。利用するランナーでのレポートには、`onStep`、`steps()`、`report()`、`close()` が返す失敗を使ってください。ランナーのテスト本体の失敗は e2e に渡されません。
-
-`e2e mcp` が使う単発の試行は内部用です。トップレベルの `openSession` エクスポートはありません。
+ホスト型セッションが書き込むのはトレースであり、`report.json` ではありません。利用するランナーでのレポートには、`onStep`、`steps()`、`report()`、`close()` が返す失敗を使ってください。ランナーのテスト本体の失敗は e2e に渡されません。トップレベルの `openSession` エクスポートはありません。
 </Note>
 
 ## 型

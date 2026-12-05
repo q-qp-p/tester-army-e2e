@@ -1,9 +1,9 @@
 ---
 title: エンジンプロトコル
-description: エンジンを別のプロセスやマシンで動かしたり、別の言語で実装したりできます。
+description: "ランナーが別プロセス、別マシン、別言語のエンジンを駆動するために使う JSON-RPC メッセージを定義する e2e エンジンプロトコルのリファレンスです。"
 ---
 
-エンジンプロトコルは、[エンジン契約](/reference/engine)を JSON-RPC メッセージで表したものです。ランナーは、すべてのエンジンをこのプロトコルで操作します。別のプロセス、マシン、言語で動かすには、[エンジンサーバー](/reference/engine-protocol)を参照してください。
+エンジンプロトコルは、[エンジン契約](/reference/engine)を JSON-RPC メッセージで表したものです。ランナーは、すべてのエンジンをこのプロトコルで操作します。[エンジンサーバー](#engine-servers)は、子プロセス、別のマシン、あるいはデバイス上など、ランナーのプロセス外で任意の言語により実装され、このプロトコルに応答します。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -14,7 +14,14 @@ export default {
     {
       name: 'kiosk',
       engine: connectEngine({
-        manifest: { name: 'kiosk', version: '1.0.0', spiVersion: 1, platform: 'kiosk', methods: ['engine/observe'] },
+        manifest: {
+          name: 'kiosk',
+          version: '1.0.0',
+          spiVersion: 1,
+          platform: 'kiosk',
+          methods: ['engine/observe', 'engine/perform'],
+          actions: ['tap'],
+        },
         transport: spawnTransport({ command: './kiosk-engine' }),
         resolveLocators: true,
       }),
@@ -42,43 +49,35 @@ export default {
 export function connectEngine(options: ConnectEngineOptions): EngineHandle;
 
 export interface ConnectEngineOptions {
-  /** What the server is; the server's manifest from `initialize` must match it. */
   readonly manifest: EngineManifest;
-  /** How to reach the server. */
   readonly transport: EngineTransport;
-  /** Engine options the server receives in `initialize`, as JSON. */
   readonly initializationOptions?: JsonValue;
-  /** The `secrets.get()` handles the server may resolve. */
   readonly secrets?: readonly Secret[];
-  /** Fixtures that run on the client, beside the test. */
   readonly fixtures?: Engine['fixtures'];
-  /** Checks the target's app at config load, on the client. */
   readonly validateApp?: Engine['validateApp'];
-  /** Answers locators on the client from observations, for a server without `engine/locate`. */
   readonly resolveLocators?: boolean;
-  /** Session hooks the client answers instead of the server. */
   readonly session?: EngineSession;
 }
 ```
 
-ランナーは、サーバーが動く前の設定読み込み時にマニフェストを読みます。サーバーのマニフェストが異なる場合、最初の接続が失敗します。
+マニフェストはサーバーが応答する内容を示します。ランナーはサーバーが起動する前の設定読み込み時にマニフェストを読み取ります。サーバーのマニフェストが異なる場合、最初の接続が失敗し、エラーに一致しない各フィールド名が示されます。
 
-ハンドルは、ハーネスがエンジンを呼び出す場所で接続を開きます。ランナーでは、ターゲットごとに 1 接続が `prepare` から `finish` まで存続します。ただし、サーバーが `lifecycle/prepare` または `lifecycle/finish` に対応する場合だけ開きます。各ワーカーでは、1 接続が `init` から `dispose` まで存続します。`e2e doctor` はターゲットごとに `doctor` 接続を開き、`lifecycle/doctor` だけを呼び出して閉じます。`spawnTransport` のように、そのためにトランスポートがサーバーを起動してもかまいませんが、マシンのプロビジョニング、デバイスのリース、アプリのインストールは行ってはいけません。doctor のシグナルが発火すると、サーバーには応答まで 5 秒の猶予が与えられ、その後接続が閉じます。`init`..`dispose` の外で操作を呼び出すと、`INVALID_STATE` で失敗します。`init` を実行しなかったワーカーには接続がないため、サーバーに `lifecycle/dispose` は届きません。2 つの接続で状態を共有するかどうかは、サーバーが決めます。spawn したサーバーは接続ごとにプロセスを持ち、loopback や socket のサーバーはひとつのエンジンで全接続を処理できます。
+ランナーでは、ターゲットごとに 1 接続が `prepare` から `finish` まで存続します。ただし、サーバーが `lifecycle/prepare` または `lifecycle/finish` に対応する場合だけ開きます。各ワーカーでは、1 接続が `init` から `dispose` まで存続します。`e2e doctor` はターゲットごとに `doctor` 接続を 1 つ開き、`lifecycle/doctor` だけを呼び出して閉じます。`spawnTransport` のように、そのためにトランスポートがサーバーを起動してもかまいませんが、マシンのプロビジョニング、デバイスのリース、アプリのインストールは行ってはいけません。doctor のシグナルが発火すると、サーバーには応答まで 5 秒の猶予が与えられ、その後接続が閉じます。`init`..`dispose` の外で操作を呼び出すと、`INVALID_STATE` で失敗します。`init` を一度も実行しなかったワーカーには接続がないため、そのワーカーに対して `lifecycle/dispose` は送られません。2 つの接続間で状態を共有するかどうかはサーバー側の判断です。子プロセス起動型サーバーは接続ごとに 1 プロセスとなり、ループバックやソケットのサーバーは 1 つのエンジンですべてを処理できます。
 
-`resolveLocators` を指定すると、各 `locate` が観測を行い、[`resolveExpression`](/reference/engine#resolveexpression) で式を解決します。`fixtures`、`validateApp`、`secrets`、`session` フックはクライアント側で実行します。`session` フックは、サーバーの同名メソッドを置き換えます。[ホスト側の処理をクライアントに置く](/reference/engine-protocol)を参照してください。
+`resolveLocators` を有効にすると、`engine/locate` を持たないサーバーに対して、各 `locate` が観測を行って [`resolveExpression`](/reference/engine#resolveexpression) で式を解決するため、サーバーはツリーを返すだけで済みます。`fixtures`、`validateApp`、`secrets`、`session` はクライアント側で実行されます。詳細は[ホスト側の処理はクライアントに置く](#keep-host-work-on-the-client)を参照してください。
 
 <Warning>
-`lifecycle/prepare`、`lifecycle/init`、`lifecycle/finish`、`lifecycle/doctor` には、モデルのキーや `E2E_SECRET_*` の値を含む実行環境の変数が渡されます。`attempt/resolveSecret` は平文で応答します。信頼できるサーバーにだけ接続してください。`socketTransport` は暗号化しません。
+`lifecycle/prepare`、`lifecycle/init`、`lifecycle/finish`、`lifecycle/doctor` は、モデルキーや `E2E_SECRET_*` の値を含む実行環境を運び、`attempt/resolveSecret` は平文で応答します。信頼できるサーバーに、信頼できる経路で接続してください。`socketTransport` は暗号化しません。
 </Warning>
 
-| 発生するエラー | 条件 |
+| エラー | 発生条件 |
 | --- | --- |
-| `INVALID_CONFIG` | マニフェストが不正。未知または重複したメソッド、あるいは `defineEngine` が拒否する組み合わせ。例: `keyboard/press` のない `keyboard/type`、`actions` のない `engine/perform`、`engine/observe` のない `engine/perform`。 |
-| `ENGINE_FAILURE` | サーバーのマニフェストが異なる、または呼び出し中に接続が閉じた。メッセージには、サーバーの標準エラー出力の末尾など、トランスポートの診断情報が含まれます。 |
+| `INVALID_CONFIG` | マニフェストの形式が不正な場合。未知のメソッド、重複したメソッド、または `platform` の欠落、`keyboard/press` なしの `keyboard/type`、`actions` なしの `engine/perform`、`engine/observe` なしの `engine/perform` など、`defineEngine` が拒否するメンバー構成。 |
+| `ENGINE_FAILURE` | サーバーのマニフェストが異なる場合、または呼び出し途中で接続が閉じた場合。メッセージにはサーバーの標準エラー出力の末尾の行など、トランスポートの診断情報が含まれます。 |
 
 ### `serveEngine`
 
-`defineEngine` で作ったエンジンをひとつの接続で提供します。クライアントが `exit` を送るか、ストリームが閉じるまで続けます。
+`defineEngine` で作成したエンジンを、クライアントが `exit` を送るかストリームが閉じるまで 1 接続で提供します。
 
 ```ts
 export function serveEngine(
@@ -87,11 +86,11 @@ export function serveEngine(
 ): Promise<void>;
 ```
 
-標準出力はプロトコルに使うため、サーバー自身のログは標準エラー出力に書いてください。[TypeScript エンジンをサーバーとして提供する](/reference/engine-protocol)を参照してください。
+ファクトリー形式では、クライアントが送った `initializationOptions` を受け取ります。サーバーと設定の例、および標準出力に出してはいけない内容については、[TypeScript エンジンを提供する](#serve-a-typescript-engine)を参照してください。
 
 ### `describeEngine`
 
-エンジンハンドルに対して `serveEngine` が公開するマニフェストを返します。静的メンバー、宣言済みメンバーが対応するメソッド、`serveEngine` が常に対応する `lifecycle/startAttempt` と `lifecycle/endAttempt` が含まれます。別の場所で提供する TypeScript エンジンのマニフェストを宣言するために使います。
+`serveEngine` がエンジンハンドルに対して通知するマニフェストを返します。静的メンバー、宣言されたメンバーが応答するメソッド、さらに `serveEngine` が常に応答する `lifecycle/startAttempt` と `lifecycle/endAttempt` が含まれます。別の場所で提供する TypeScript エンジンのマニフェストを宣言するときに使います。
 
 ```ts
 export function describeEngine(engine: EngineHandle): EngineManifest;
@@ -99,21 +98,18 @@ export function describeEngine(engine: EngineHandle): EngineManifest;
 
 ### `spawnTransport`
 
-エディターが言語サーバーを起動するのと同じように、接続ごとにサーバーを子プロセスとして起動し、標準入力と標準出力で通信します。
+接続ごとにサーバーを子プロセスとして起動し、標準入力と標準出力で通信します。
 
 ```ts
 export function spawnTransport(options: {
   readonly command: string;
   readonly args?: readonly string[];
-  /** Added to the worker's environment. */
   readonly env?: Readonly<Record<string, string>>;
   readonly cwd?: string; // default: the project root
 }): EngineTransport;
 ```
 
-接続を閉じると、標準入力を終了し、`SIGTERM` を送ります。クリーンアップの制限時間を使い切ると `SIGKILL` を送ります。
-サーバーの標準出力が終わると、サーバーが終了して標準エラー出力も閉じた時点か、標準出力が終わってから 2 秒後の、どちらか早いほうで接続を閉じます。
-エラーには、その時点までにトランスポートが把握した終了コードまたはシグナルと、標準エラー出力の末尾の行が含まれます。
+`env` はワーカーの環境変数に追加されます。接続を閉じると、標準入力を終了して `SIGTERM` を送り、クリーンアップの制限時間を使い切ると `SIGKILL` を送ります。サーバーの標準出力が終了すると接続が閉じ、エラーには終了コードまたはシグナルと、標準エラー出力の末尾の行が含まれます。
 
 ### `socketTransport`
 
@@ -129,6 +125,95 @@ export function socketTransport(options: { readonly host: string; readonly port:
 
 ```ts
 export function loopbackTransport(engine: EngineHandle): EngineTransport;
+```
+
+## エンジンサーバー
+
+エンジンサーバーとは、後述の[メッセージ](#messages)に応答するあらゆるプログラムを指します。[`connectEngine`](#connectengine) によってエンジンハンドルへ変換します。
+
+### ホスト側の処理はクライアントに置く
+
+一部のメンバーは関数を保持していたり、ランナーが動いているマシンを必要としたりします。これらは `connectEngine` に渡すことで、ランナーのプロセス内で実行されます。
+
+| オプション | クライアントで実行される処理 |
+| --- | --- |
+| `fixtures` | `device` フィクスチャなどのフィクスチャファクトリー。エンジンのメンバーを通してサーバーへアクセスします。 |
+| `validateApp` | 設定読み込み時のアプリ検証。 |
+| `secrets` | サーバーが解決できる `secrets.get()` ハンドル。 |
+| `session` | `simctl` でアプリを再起動するなど、サーバー側の処理を置き換えるセッションフック。 |
+
+```ts
+const engine = connectEngine({
+  manifest,
+  transport,
+  session: { restart: (operation) => relaunch(operation) },
+  fixtures: {
+    device: (context) => context.fixture('device', { back: () => engine.session!.back!(context.operation()) }, { back: { kind: 'resource' } }),
+  },
+});
+```
+
+### TypeScript エンジンを提供する
+
+[`serveEngine`](#serveengine) は `defineEngine` で作ったエンジンでプロトコルに応答します。`spawnTransport` のコマンドとして起動し、マニフェストは [`describeEngine`](#describeengine) で宣言します。
+
+```ts title="server.ts"
+import { serveEngine } from 'e2e/engine';
+import { kiosk } from './src/index.ts';
+
+await serveEngine((options) => kiosk(options as { host: string }));
+```
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { connectEngine, describeEngine, spawnTransport } from 'e2e/engine';
+import { kiosk } from './src/index.ts';
+
+export default {
+  targets: [
+    {
+      name: 'kiosk',
+      engine: connectEngine({
+        manifest: describeEngine(kiosk({ host: 'localhost' })),
+        transport: spawnTransport({ command: 'node', args: ['server.ts'] }),
+        initializationOptions: { host: 'localhost' },
+      }),
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+標準出力はプロトコルに使うため、サーバー自身のログは標準エラー出力に出してください。サーバーが起動する子プロセスに標準出力を継承させないようにしないと、子プロセスの終了を待ってリクエストがハングします。リクエスト中にサーバーが予期せず終了した場合、エラーに[終了コードまたはシグナルと標準エラー出力の末尾の行](#spawntransport)が含まれます。
+
+### 別の言語でサーバーを書く
+
+サーバーは[基本プロトコル](#messages)を読み書きし、次に応答します。
+
+1. [`initialize`](#lifecycle) に対し、`{ protocolVersion: 1, manifest }` を返します。それ以外のプロトコルバージョンは拒否します。
+2. [マニフェスト](#manifest)に列挙した各[メソッド](#engine-methods)（`engine/observe` など）に応答します。
+3. `shutdown` に応答し、続いて `exit` 通知を受け取ったらサーバーを終了します。
+
+未知の通知は無視してください。失敗は、ランナーがローカルのエンジンと同様に分類できる[エラー](#errors)として報告します。
+
+### トランスポートを書く
+
+デバイスへのアプリインストールとポートフォワードなど、接続前に準備が必要なサーバーにはトランスポートを書きます。別の場所にあるサーバーはプロジェクトのファイルを読めないため、`open` にはターゲットのアプリ情報が渡されます。`e2e doctor` が開く `doctor` 接続は確認だけを行うため、そこではインストールをスキップしてください。インターフェースは[型](#types)にあります。
+
+```ts
+import type { EngineTransport } from 'e2e/engine';
+
+export function deviceTransport(serial: string): EngineTransport {
+  return {
+    label: `device ${serial}`,
+    async open(context) {
+      if (context.role !== 'doctor' && context.app?.appPath !== undefined) {
+        await install(serial, context.app.appPath);
+      }
+      const socket = await forward(serial, context.signal);
+      return { input: socket, output: socket, close: async () => void socket.destroy() };
+    },
+  };
+}
 ```
 
 ## メッセージ
@@ -159,30 +244,38 @@ export interface EngineManifest {
   readonly spiVersion: 1;
   readonly platform: string;
   readonly workers?: number;
-  /** The engine methods the server answers; one left out is a capability the engine lacks. */
   readonly methods: readonly EngineMethod[];
-  /** Required with `engine/perform`. */
   readonly actions?: readonly LocatorActionKind[];
-  /** Required with `engine/performAt`. */
   readonly pointerActions?: readonly PointerActionKind[];
   readonly tapModifiers?: boolean;
-  /** Requires `lifecycle/prepare`: `prepare` binds the device `e2e run --device` names. */
   readonly selectsDevice?: boolean;
-  /** See `Engine.grantsAllPermissions`. */
   readonly grantsAllPermissions?: boolean;
-  /** See `Engine.isolation`; left out for `attempt`. */
+  readonly launchArgumentValues?: boolean;
+  readonly fileApps?: boolean;
+  readonly fullPageScreenshots?: boolean;
   readonly isolation?: 'worker';
 }
 ```
 
+| フィールド | 説明 |
+| --- | --- |
+| `methods` | サーバーが応答するエンジンメソッドです。省略されたメソッドは、エンジンが備えていない機能とみなされます。 |
+| `actions` | `engine/perform` とともに必須です。 |
+| `pointerActions` | `engine/performAt` とともに必須です。 |
+| `selectsDevice` | `lifecycle/prepare` が必要です。 |
+| `isolation` | `'attempt'` の場合は省略します。 |
+
+その他のメンバーの意味は [`Engine`](/reference/engine#capabilities) と同じです。
+
 ### エンジンメソッド
 
-各メソッドはひとつのエンジンメンバーに対応し、クライアントからサーバーへのリクエストです。パラメーターは、引数名をキーにしてメンバーの引数をまとめたオブジェクトです。`OperationContext` はどれも `operation` という名前で渡します。全メソッドは `ENGINE_METHODS` に列挙されています。
+各メソッドは 1 つのエンジンメンバーに対応し、クライアントからサーバーへのリクエストです。パラメーターは、引数名をキーにしてメンバーの引数をまとめたオブジェクトです。`OperationContext` はどれも `operation` という名前で渡します。全メソッドは `ENGINE_METHODS` に列挙されています。
 
 | メソッド | パラメーター | 結果 |
 | --- | --- | --- |
 | `engine/observe` | `{ operation, options? }` | `EngineSnapshot` |
 | `engine/readStyle` | `{ ref, properties, operation }` | `ComputedStyleValues` |
+| `engine/viewportIntersection` | `{ ref, operation }` | `ViewportIntersection`。プラットフォームで測定できない場合、`ratio` は `null` ではなく省略します |
 | `engine/locate` | `{ expression, operation }` | `SemanticNode[]` |
 | `engine/perform` | `{ ref, action, operation }` | `null` |
 | `engine/performAt` | `{ point, action, operation }` | `null` |
@@ -191,7 +284,7 @@ export interface EngineManifest {
 | `keyboard/dismiss` | `{ operation }` | `null` |
 | `state/capture` | `{ operation }` | `EngineState` |
 | `state/restore` | `{ state, operation }` | `null` |
-| `artifacts/screenshot` | `{ label?, operation }` | `{ path }` または `{ data, mediaType }` |
+| `artifacts/screenshot` | `{ label?, operation, options? }` | `{ path }` または `{ data, mediaType }` |
 | `artifacts/startVideo` | `{ operation }` | `null` |
 | `artifacts/stopVideo` | `{ operation }` | `VideoSegment[]` |
 | `session/open` | `{ url, operation }` | `null` |
@@ -208,7 +301,7 @@ export interface EngineManifest {
 | `lifecycle/settleAttempt`, `lifecycle/endAttempt` | `{ signal, timeoutMs }` | `null` |
 | `lifecycle/dispose` | `{ signal, timeoutMs, reuseSignal? }` | `null` |
 
-デバイス上のサーバーなど、試行のアーティファクトディレクトリに書き込めない場合、`artifacts/screenshot` は画像を base64 にして `{ data, mediaType: 'image/png' }` を返します。クライアントが `screenshots/` 配下に書き込みます。観測画像も同様で、`pixels.data` は base64 です。
+デバイス上のサーバーなど、試行のアーティファクトディレクトリに書き込めない場合、`artifacts/screenshot` は画像を base64 にして `{ data, mediaType: 'image/png' }` を返します。クライアントが `screenshots/` 配下に書き込みます。要求した試行に対して `lifecycle/endAttempt` を送信した後に到着したバイトデータや、試行終了後に到着したバイトデータは破棄され、呼び出しは `INVALID_STATE` で失敗します。観測画像も同様で、`pixels.data` は base64 です。`engine/perform` のファイルペイロードのバッファーも base64 で転送され、エンジンには `Uint8Array` のバイト列として渡されます。
 
 `lifecycle/startAttempt` の `screens` は、試行がトレースを保持するかを示します。保持する場合にサーバーは `attempt/screen` を送れます。
 
@@ -240,15 +333,14 @@ export interface EngineManifest {
 | `{ type: 'engine', code, retryable }` | [`EngineError`](/reference/engine#engineerror)。リトライ可能にできるのは `NODE_STALE` と `FRAME_NOT_FOUND` だけです。 |
 | `{ type: 'e2e', category, code, retryable, details? }` | `TestError` や `ConfigurationError` などのランナーエラー。 |
 
-他のエラーコードでは、メッセージだけを渡します。ハーネスは、ローカルエンジンの通常の `Error` と同じように、インフラ障害として扱います。どのエラーの `data` にも、`stack`、`errno`（`ECONNREFUSED` などの Node エラーコード）、同じ形式のエラーオブジェクトである `cause` を追加できます。これにより、レポートでエンジンの失敗箇所がわかります。
+他のエラーコードでは、メッセージだけを渡します。ハーネスは、ローカルエンジンの通常の `Error` と同じように、インフラ障害として扱います。どのエラーの `data` にも、`stack`、`errno`（`ECONNREFUSED` などの Node エラーコード）、同じ形式のエラーオブジェクトである `cause` を追加できます。
 
 ## 型
 
-トランスポートは、ひとつの接続のバイトストリームを開きます。[トランスポートを実装する](/reference/engine-protocol)を参照してください。
+トランスポートは、1 つの接続のバイトストリームを開きます。[トランスポートを書く](#write-a-transport)を参照してください。
 
 ```ts
 export interface EngineTransport {
-  /** For error messages: the command, or the address. */
   readonly label: string;
   open(context: TransportContext): Promise<TransportConnection>;
 }
@@ -256,23 +348,27 @@ export interface EngineTransport {
 export interface TransportContext {
   readonly role: 'run' | 'worker' | 'doctor';
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** The project root. */
   readonly cwd: string;
   readonly signal: AbortSignal;
-  /** The target's app, from `prepare`, `init`, or `doctor`: what a transport installs, since a server elsewhere cannot read the project's files. */
   readonly app?: EngineAppInfo;
 }
 
 export interface TransportConnection {
   readonly input: Readable;
   readonly output: Writable;
-  /** Releases the process or socket, within `timeoutMs`. */
   close(timeoutMs: number): Promise<void>;
-  /** What went wrong, for an error message. */
   diagnostics?(): string;
 }
 ```
 
-## 関連ページ
+| フィールド | 説明 |
+| --- | --- |
+| `label` | エラーメッセージでトランスポートを示す名前です（コマンドやアドレスなど）。 |
+| `cwd` | プロジェクトルートです。 |
+| `app` | `prepare`、`init`、または `doctor` から渡されるターゲットのアプリです。 |
+| `close` | `timeoutMs` 以内にプロセスまたはソケットを解放します。 |
+| `diagnostics` | エラーメッセージ用に、何が起きたかを返します。 |
 
-[エンジン](/engines)では実装方法を比較しています。[`e2e/engine`](/reference/engine) は各メッセージが表す契約です。[エンジンサーバー](/reference/engine-protocol)と[エンジンを作る](/writing-an-engine)では、実装の手順を説明しています。
+## 関連項目
+
+[エンジン](/engines)では実装方法を比較しています。[`e2e/engine`](/reference/engine) は各メッセージが表す契約です。[エンジンを作る](/writing-an-engine)では、`defineEngine` を使った構築手順を説明しています。

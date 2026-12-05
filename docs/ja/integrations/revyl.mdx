@@ -1,12 +1,13 @@
 ---
-title: Revyl でモバイルアプリをテストする
+title: Revyl でアプリと Web サイトをテストする
 sidebarTitle: Revyl
-description: "@e2e-dev/revyl を使い、Revyl のホスト型 iOS シミュレーターと Android エミュレーターでモバイルアプリのテストを実行します。"
+description: "@e2e-dev/revyl を使い、Revyl のホスト型 iOS シミュレーターと Android エミュレーターでモバイルアプリを、Revyl のホスト型 Chrome で Web サイトをテストします。"
 ---
 
 `@e2e-dev/revyl` はモバイルエンジン用のホスト型デバイスプロバイダーです。
 ワーカーごとに Revyl デバイスを起動してアプリをインストールし、実行終了時にデバイスを解放します。
 標準の `app`、`screen`、`expect` API でアプリのユーザーフローをテストできます。
+Web サイト向けには、`@e2e-dev/revyl/web` の `revylBrowsers()` が[ブラウザプロバイダー](/reference/web#hosted-browsers)として各テストを Revyl 上の Chrome で実行します（[Web ターゲットをブラウザで実行する](#run-web-targets-in-browsers)）。
 
 ## インストールと認証
 
@@ -117,6 +118,68 @@ test('opens the cart', async ({ app, screen }) => {
 - Revyl は座標を指定してテキストを入力します。`fill` を使ってください。`pressSequentially` とフォーカス中のフィールドへの入力は `UNSUPPORTED_CAPABILITY` で失敗します。
 - `setAppearance` と `setPermission` は両プラットフォームで動作しますが、Revyl の iOS シミュレーターでは `camera` と `notifications` の権限が拒否されます。`setOrientation` は Android では 4 方向、iOS では `portrait` と `landscape-left` のみ対応します。`setLocation` は iOS で動作し、`clearKeychain` は iOS のみ対応します。
 - 次の `device` メソッドは `UNSUPPORTED_CAPABILITY` で失敗します。`setNetwork`、`setAirplaneMode`、Android の `setLocation`、`clearLocation`、`setBiometrics`、`enrollBiometrics`、`clipboard`、`setClipboard`。`foregroundApp` は Android で、`back` は iOS で失敗します。
+
+## Web ターゲットをブラウザで実行する
+
+`revylBrowsers()` はテストの試行ごとに Revyl の Web セッションを開始し、Web エンジンをその Chrome に CDP 経由で接続します。そのため、Web テストではローカルブラウザと同じ `app`、`screen`、`browser`、`expect` API を使えます。
+
+Web エンジンとともにインテグレーションをインストールします。
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/web @e2e-dev/revyl
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/web @e2e-dev/revyl
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/web @e2e-dev/revyl
+```
+</CodeGroup>
+
+たとえば `revyl app create --name "My site" --platform web` のように Revyl で Web アプリを作成し、その ID を `app` に渡します。`url` は各セッションが開くページです。Revyl はこれをアプリのビルドとして登録し、テスト開始前に読み込めることを確認します。Revyl のブラウザはセッション開始時のサイズを維持するため、エンジンの `viewport` は `null` に設定し、代わりに `revylBrowsers()` にセッションのサイズを渡してください。
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { revylBrowsers } from '@e2e-dev/revyl/web';
+
+export default {
+  targets: [
+    {
+      name: 'revyl',
+      engine: web({
+        browser: revylBrowsers({ app: '<Revyl Web app id>', url: 'https://staging.example.com', viewport: { width: 1280, height: 800 } }),
+        viewport: null,
+      }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+レポーターはセッションごとに `session <id>, watch at <link>` を出力します。このリンクは Revyl 上でセッションを開き、テスト実行中の様子をライブで確認できます（Revyl へのサインインが必要です）。`REVYL_API_URL` を設定している場合は `session <id>` のみを出力します。
+
+| オプション | デフォルト | 用途 |
+| --- | --- | --- |
+| `app` | 必須 | セッションを実行する Revyl Web アプリの ID。 |
+| `url` | 必須 | 各セッションが開く `http(s)` URL（認証情報を含めない）。Revyl から読み込める必要があります。 |
+| `viewport` | `{ width: 1280, height: 800 }` | CSS ピクセル単位の `{ width, height }`（幅 320〜3840、高さ 240〜2160）。ブラウザはセッション全体を通じてこのサイズを維持します。 |
+| `idleTimeoutSeconds` | `600` | 実行が開いたまま残したセッションを Revyl が終了するまでの無操作秒数（60 以上）。 |
+
+不明または無効なオプションがあると、設定の読み込みが `INVALID_CONFIG` で失敗します。
+
+### Web での制限
+
+- リトライを含むすべての試行で新しいセッションを開始し、そのセッションの 1 つのブラウザコンテキストと最初のタブを使います。テストごとにセッションの起動コストがかかり、[試行ごとのリースの制限](/reference/web#pick-a-lease-scope)が適用されます。
+- Web エンジンの `viewport` は `null` にする必要があります。Revyl はブラウザのリサイズを拒否するため、`browser.setViewport` は即座に失敗し、エンジンに `viewport` を設定しているとテストがタイムアウトするまで待機し続けます。
+- CDP URL は 1 回限り有効です。切断された接続には再接続できず試行は失敗します。リトライ時は新しいセッションを開始します。
+- `--video` などで動画を記録する試行では、Revyl 自身のセッション録画が `video/recording.mp4` として取得されます。Revyl はセッション終了後にのみ録画を公開するため、録画を停止するとセッションも終了します。`video: 'off'` のテスト内で `app.startRecording()` を呼んだ場合、`app.stopRecording()` を呼ぶとセッションが終了し、テストの残りではブラウザが使えなくなります。
+- ダウンロードは利用できません。Revyl のブラウザはダウンロードを拒否します。
+- サイトは Revyl のネットワーク上で動作するため、`url` と `app.url` には `localhost` ではなくデプロイ済みの URL を指定してください。
+- 試行が終了すると、どの終了経路でもプロバイダーがそのセッションを停止します。実行終了時には、停止前に異常終了したワーカーのセッションも停止します。実行自体が異常終了した場合、Revyl は `idleTimeoutSeconds` の無操作後に各セッションを終了します。
 
 ## 次のステップ
 

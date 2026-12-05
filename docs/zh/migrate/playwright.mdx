@@ -1,6 +1,6 @@
 ---
 title: 从 Playwright 迁移
-description: 让 e2e 与 Playwright 并行运行，逐个文件迁移测试。
+description: "通过并行运行 Playwright 和 e2e、迁移配置，并借助每个 Playwright API 的映射表逐个文件迁移测试。"
 "og:image": "https://e2e.com/docs/images/og/migrate/playwright.png?v=e01f34cedb"
 "twitter:image": "https://e2e.com/docs/images/og/migrate/playwright.png?v=e01f34cedb"
 ---
@@ -29,7 +29,7 @@ e2e 可以在同一个项目中与 Playwright 并行运行，让你逐个文件�
 
 </SetupPrompt>
 
-如果迁移跨越多个会话，[`migrate-to-e2e` 技能](/coding-agents#migrate-an-existing-suite)会在进度文件中记录已迁移的内容，并让旧测试套件继续运行，直到你逐个停用其中的测试。
+如果迁移跨越多个会话，[`migrate-to-e2e` 技能](/migrate#let-an-agent-migrate-the-suite)会在进度文件中记录已迁移的内容，并让旧测试套件继续运行，直到你逐个停用其中的测试。
 
 ## 迁移配置
 
@@ -44,10 +44,13 @@ e2e 可以在同一个项目中与 Playwright 并行运行，让你逐个文件�
 | `projects` | `targets`，每项一个引擎实例 |
 | `testDir`, `testMatch`, `testIgnore` | `tests`，相对于项目根目录的 glob 模式；前缀 `!` 表示排除 |
 | `retries`, `workers`, `timeout` | 名称相同，但[默认值不同](#defaults-that-differ)；`workers` 为整数 |
-| `expect.timeout`, `use.actionTimeout`, `globalTimeout` | `assertionTimeout`、`actionTimeout`、`maxDuration`；`maxDuration` 从测试开始时计时，不包含应用启动 |
+| `expect.timeout`, `use.actionTimeout`, `globalTimeout` | `expect.timeout`、`actionTimeout`、`maxDuration`；`maxDuration` 从测试开始时计时，不包含应用启动 |
+| `expect.toPass` | [`expect.toPass`](/reference/config#expect-topass) |
+| `snapshotPathTemplate`, `snapshotDir` | [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate)，相对于项目根目录；用 `{target}` 替代 `{projectName}`，不支持 `{testDir}`、`{snapshotDir}` 或 `{testName}` |
 | `maxFailures`, `use.headless: false` | CLI 上的 `--max-failures <n>` 和 `--headed` |
-| `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`，其中 `htmlReporter` 来自 `@e2e-dev/html-reporter`；也支持 `dot`、`json` 和 `markdown`；`output` 默认为 `.e2e` |
-| `use.viewport`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | `web({ ... })` 中的同名键 |
+| `ignoreSnapshots` | 相同，参阅 [`ignoreSnapshots`](/reference/config#ignoresnapshots) |
+| `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`，其中 `htmlReporter` 来自 `@e2e-dev/html-reporter`；也支持 `dot`、`line`、`json`、`markdown` 和 `ctrf`；`output` 默认为 `.e2e` |
+| `use.viewport`, `deviceScaleFactor`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | `web({ ... })` 中的同名键 |
 | `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, basicAuth, headers })`；`basicAuth` 和 `headers` 仅作用于应用的源，可通过 [`credentialOrigins`](/reference/web#credentialorigins) 添加更多源 |
 | `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })`，仅限 chromium |
 | `use.trace`, `use.video` | `trace`、`video`：在配置、测试目标或测试上设置模式。`web({ screencast: { size } })` 设置视频尺寸 |
@@ -86,6 +89,25 @@ test('checkout', async ({ app, agent, screen }) => {
 
 智能体执行结账步骤，并在表单变化时进行适应。测试也可以保持完全确定性，为每一行 `page.getBy*` 对应一行 `screen.getBy*`。
 
+迁移测试文件时，为操作设置较短的超时，这样未匹配任何内容的定位器会在几秒内失败，而不是等待默认的 30 秒。使用 `--last-failed` 重新运行失败的测试：它会保留失败运行的[结果](/debugging#artifacts)，而普通运行会将 `results/` 清空后开始。
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/checkout.e2e.ts --action-timeout 5000
+npx e2e run --last-failed --action-timeout 5000
+```
+
+```bash pnpm
+pnpm exec e2e run tests/checkout.e2e.ts --action-timeout 5000
+pnpm exec e2e run --last-failed --action-timeout 5000
+```
+
+```bash bun
+bunx e2e run tests/checkout.e2e.ts --action-timeout 5000
+bunx e2e run --last-failed --action-timeout 5000
+```
+</CodeGroup>
+
 ## 映射每个 API
 
 下表中的每一项目前都可用。未列出的 API 请查看 [e2e 尚未提供的功能](#what-e2e-doesnt-have-yet)。`browser` 上的调用只能在浏览器中运行，因此使用它的测试应声明 `platforms: ['web']`，其他测试目标会跳过该测试。
@@ -99,6 +121,7 @@ test('checkout', async ({ app, agent, screen }) => {
 | `getByAltText(alt)` | `getByRole('image', alt)` |
 | `filter({ hasText, hasNotText, has, hasNot })`, `first()`, `last()`, `nth(i)`, `count()`, `or()`, `all()` | 相同 |
 | `page.locator(selector)`, `page.frameLocator(selector)` | `browser` 上的同名方法；支持 CSS、`xpath=` 和 `>>` 链 |
+| `locator.locator(selector)` | `browser.locator(selector, { within: locator })`；`getBy*` 查询可以直接链式调用在定位器上 |
 | `page.click(selector)`, `page.fill(selector, value)`, `page.waitForSelector(selector)` | `browser.locator(selector).tap()`、`.fill(value)`、`.waitFor()` |
 
 </Accordion>
@@ -122,13 +145,18 @@ test('checkout', async ({ app, agent, screen }) => {
 
 | Playwright | e2e |
 | --- | --- |
-| `toBeVisible()`, `toBeHidden()`, `toBeEnabled()`, `toBeDisabled()`, `toBeChecked()`, `toBeFocused()`, `toBeAttached()`, `toHaveText()`, `toContainText()`, `toHaveValue()`, `toHaveAttribute()`, `toHaveCount()`, `toHaveAccessibleName()`, `toHaveRole()`, `toBeEditable()` | 相同，支持 `{ visible }`、`{ enabled }`、`{ editable }`、`{ checked }`、`{ attached }` 和 `{ ignoreCase }` |
+| `toBeVisible()`, `toBeHidden()`, `toBeEnabled()`, `toBeDisabled()`, `toBeChecked()`, `toBeFocused()`, `toBeAttached()`, `toBeInViewport()`, `toHaveText()`, `toContainText()`, `toHaveValue()`, `toHaveAttribute()`, `toHaveCount()`, `toHaveAccessibleName()`, `toHaveRole()`, `toBeEditable()` | 相同，支持 `{ visible }`、`{ enabled }`、`{ editable }`、`{ checked }`、`{ attached }`、`{ ratio }` 和 `{ ignoreCase }`；`toBeInViewport` 会将零尺寸元素视为在视口外，且[在设备上行为不同](/reference/expect#tobeinviewport) |
+| `toBeEmpty()` | 相同，支持 `{ timeout }` |
+| 定位器或 `expect(page)` 匹配器上的 `.not` | 定位器或 `expect(browser)` 匹配器上相同：在首次读取满足否定条件时即通过 |
 | `toHaveId(id)`, `toContainClass(name)` | `toHaveAttribute('id', id)`、`toHaveAttribute('class', RegExp)` |
 | `expect(page).toHaveURL()`, `toHaveTitle()` | `expect(browser).toHaveURL()`、`toHaveTitle()` |
-| `expect(page).toHaveScreenshot()`, `expect(locator).toHaveScreenshot()` | `expect(screen).toHaveScreenshot()` 及定位器形式，参阅[视觉比较](/visual-testing) |
-| `expect(value)` 配合 `toBe()`、`toEqual()`、`toMatchObject()`、`toContain()`、`toHaveLength()`、`toHaveProperty()`、`toMatch()`，以及真值和数值匹配器 | 相同，参阅[值匹配器](/reference/expect#value-matchers) |
+| `expect(page).toHaveScreenshot()`, `expect(locator).toHaveScreenshot()` | `expect(screen).toHaveScreenshot()`（支持 `{ fullPage, clip }`）及定位器形式，参阅[视觉比较](/visual-testing) |
+| `expect(value)` 配合 `toBe()`、`toEqual()`、`toStrictEqual()`、`toMatchObject()`、`toContain()`、`toContainEqual()`、`toHaveLength()`、`toHaveProperty()`、`toMatch()`、`toBeInstanceOf()`、`toThrow()`、`.resolves`、`.rejects`、`expect.closeTo()`，以及真值和数值匹配器 | 相同，参阅[值匹配器](/reference/expect#value-matchers)。集合上的 `toContain()` 按深度相等比较元素，与 `toContainEqual()` 相同。`toBeNaN()` 为 `toBe(NaN)` |
 | `expect(locator, 'message')`, `expect(page, 'message').toHaveScreenshot()`, `expect(value, 'message')` | 相同，页面使用 `expect(screen, 'message')`；消息出现在失败信息的开头，参阅[定位器匹配器](/reference/expect#locator-matchers) |
-| `expect.any()`, `anything()`, `objectContaining()`, `arrayContaining()`, `stringMatching()`, `stringContaining()`, `expect.poll()`, `expect.soft()` | 相同；`poll` 接受一个 `interval` |
+| `expect.any()`, `anything()`, `objectContaining()`, `arrayContaining()`, `stringMatching()`, `stringContaining()`, `expect.poll()`, `expect.soft()` | 相同 |
+| `expect.poll(read, { intervals })` | 相同。参阅[轮询值](/reference/expect#polling-a-value) |
+| `expect(response).toBeOK()` | 相同，适用于 `request`、`waitForResponse` 和 `route.fetch()` 的返回值。参阅 [`toBeOK`](/reference/expect#tobeok) |
+| `expect(fn).toPass(options?)` | 相同。参阅[重试代码块](/reference/expect#retrying-a-block) |
 
 </Accordion>
 <Accordion title="导航和应用">
@@ -138,7 +166,8 @@ test('checkout', async ({ app, agent, screen }) => {
 | `page.goto(path)` | `app.open(path)`；需要选项时使用 `browser.goto(url, { waitUntil, timeout })` |
 | `page.goBack()`, `goForward()`, `reload()`, `url()`, `title()`, `setViewportSize()` | `browser.back()`、`forward()`、`reload()`、`url()`、`title()`、`setViewport()` |
 | `page.waitForURL(url)` | `browser.waitForURL(url)`，使用 glob、`RegExp` 或精确 URL |
-| `page.screenshot()` | `app.screenshot(label)`，截取视口并附加到报告 |
+| `page.screenshot({ fullPage, clip })` | `app.screenshot(label, { fullPage, clip })`，附加到报告；`fullPage` 仅限网页端和 Electron |
+| `locator.screenshot()` | `locator.screenshot(label)`，截取匹配元素在视口内的部分，附加到报告 |
 | 每个测试使用全新的 `context` | 每次尝试同样如此；`app.restart()` 重新创建上下文，`app.clearState()` 还会清除存储 |
 
 </Accordion>
@@ -147,15 +176,20 @@ test('checkout', async ({ app, agent, screen }) => {
 | Playwright | e2e |
 | --- | --- |
 | `page.route(pattern, handler)`, `unroute()`, `unrouteAll()` | `browser` 上的同名方法；模式是匹配完整 URL 的 `RegExp`、基于应用 URL 解析的 URL glob，或用 `{ method, url }` 指定一个 HTTP 方法 |
-| `route.fulfill()`, `continue()`, `fallback()`, `abort()`, `fetch()` | 相同，各方法接受的选项见 [`route`](/reference/web) |
-| `page.waitForResponse(pattern)` | `browser.waitForResponse(pattern)`，使用相同的 URL glob |
+| `route.fulfill()`, `continue()`, `fallback()`, `abort()`, `fetch()` | 相同，各方法接受的选项见 [`route`](/reference/web#route) |
+| `page.waitForResponse(urlOrPredicate)`, `page.waitForRequest(urlOrPredicate)` | `browser.waitForResponse` 和 `browser.waitForRequest`，支持 URL glob、`RegExp`、`{ method, url }` 或谓词函数。只有 `body()`、`text()` 和 `json()` 是方法；`response.status`、`response.request.method` 和 `request.postData` 是属性。仅支持 `timeout` 选项 |
 | `page.on('dialog')`, `page.waitForEvent('download')` | `browser.onDialog('accept')` 或处理函数；`browser.waitForDownload(() => trigger)` |
 | `page.waitForEvent('popup')` | `browser.waitForPopup(() => trigger)`，会激活新标签页，参阅[标签页](/reference/web#tabs) |
 | `context.pages()`, `context.newPage()`, `page.bringToFront()` | `browser.tabs()`、`browser.newTab()`、`tab.activate()`；没有 `context.on('page')` 事件 |
 | `page.evaluate(fn, arg)` | `browser.evaluate(fn, arg)`，输入和输出均为 JSON |
 | `page.webmcp.tools()`、`page.webmcp.callTool(name, input)` | 在 `browser.webmcp` 上用法相同，用 `web({ webmcp: true })` 代替启动参数或首选项；仅覆盖主框架，见 [WebMCP](/reference/web#webmcp) |
 | `page.addInitScript()`, `page.emulateMedia({ colorScheme, reducedMotion })` | `browser.addInitScript()` 或 `web({ initScripts })`；`browser.emulateMedia()` |
-| `context.addCookies()`, `cookies()`, `clearCookies()` | `browser.setCookies()`、`browser.cookies()`、`browser.clearCookies()` |
+| `page.clock.install()`, `pauseAt()`, `runFor()`, `fastForward()`, `resume()`, `setFixedTime()`, `setSystemTime()` | `browser.clock`，方法和参数相同；作用于所有标签页，类似 `context.clock` |
+| `context.addCookies()`, `cookies(urls)`, `clearCookies()` | `browser.setCookies()`、`browser.cookies(urls)`、`browser.clearCookies()` |
+| `browserName` 测试夹具、`browser.browserType().name()`、`browser.version()` | [`browser.name`](/reference/web#name-version)、`browser.version`；在测试体中使用 `test.skip(browser.name === 'firefox', reason)` |
+| `context.setOffline(true)` | [`browser.setNetwork('offline')`](/reference/web#setnetwork)，用 `'online'` 恢复 |
+| `request` 测试夹具：`get()`、`post()`、`put()`、`patch()`、`delete()`、`head()`、`fetch()` | [`request`](/reference/request) 上相同：用 `{ json }` 代替 `data`（拒绝 `undefined` 值或 `Date`），将 `params` 写入 URL 查询字符串，用 `{ redirect: 'manual' }` 代替 `maxRedirects: 0`，`status` 和 `headers` 为属性。调用之间不保留 Cookie：请在 `headers` 中传入令牌或会话 Cookie |
+| 共享页面 Cookie 的 `page.request` | `request` 配合从 `browser.cookies(url)` 构造的 `cookie` 请求头，参阅[已登录请求](/api-testing#signed-in-requests) |
 
 </Accordion>
 <Accordion title="测试结构">
@@ -169,6 +203,10 @@ test('checkout', async ({ app, agent, screen }) => {
 | `test.slow()`、`test.slow(condition, description)` | 在测试体或 `beforeEach` 中相同：将当前生效的测试超时乘以 3；在 `beforeAll` 中则是该钩子自身的超时。与 Playwright 一样，每次尝试只生效一次。在 describe 级别（任何形式）会报 `COLLECTION_ERROR`：请在 `beforeEach` 中调用 |
 | `beforeEach`, `afterEach`, `beforeAll`, `afterAll` | 相同，但不带标题；`beforeAll` 和 `afterAll` 得到工作进程测试夹具，而不是 `browser`、`app` 或 `screen` |
 | `test.describe.skip`, `test.describe.serial`, `describe.configure({ mode: 'serial', retries, timeout })` | `test.describe(title, { skip, serial, retries, timeout }, fn)` |
+| 配置或项目中的 `fullyParallel`，`--fully-parallel` | 相同，在配置或测试目标上设置 |
+| `describe.configure({ mode: 'parallel' })`, `test.describe.parallel` | `describe.configure({ parallel: true })`，或在 `describe` 上设置 `{ parallel: true }`，参阅 [`parallel`](/reference/test#parallel) |
+| `describe.configure({ mode: 'default' })` | `describe.configure({ parallel: false })`，或在 `describe` 上设置 `{ parallel: false }` |
+| `test.step(title, body)` | [相同](/reference/test#test-step)，但不能包在测试夹具的 `use()` 周围，且内部失败的 `expect.soft` 不会使步骤失败；没有 `box`、`location` 或 `timeout` 选项，没有步骤参数，也没有 `test.step.skip` |
 | describe 上的 `test.fail()` | `test.describe.fail(title, fn)`，或在分组上设置 `{ fail: 'reason' }`；按条件标记则在 `beforeEach` 中调用 `test.fail(condition, 'reason')` |
 | `test.describe.only()` | 相同，或在分组上设置 `{ only: true }`；与 `test.only` 一样，CI 会以 `ONLY_IN_CI` 拒绝 |
 | `{ tag: '@smoke' }` | 测试或组上的 `{ tags: ['smoke'] }` |
@@ -241,7 +279,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 
 | Playwright | 目前可用的方式 |
 | --- | --- |
-| `locator.locator(selector)`, `locator.and()`, `filter({ visible })` | 一个 `browser.locator` 选择器，例如 `'.card >> .close'`，或作用域内的 `screen` 查询 |
+| `locator.and()`, `filter({ visible })` | 一个 `browser.locator` 选择器，或作用域内的 `screen` 查询 |
 | `locator.evaluate()`, `expect(locator).toHaveClass()`, `toHaveCSS()`, `dispatchEvent()` | `browser.evaluate(fn, selector)`；`expect(browser).toHaveClass(locator, cls)` |
 | `selectOption([...])`, `hover({ position })` | 多选使用 `browser.evaluate`；`browser.mouse` 配合 `boundingBox()` |
 
@@ -250,13 +288,8 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 
 | Playwright | 目前可用的方式 |
 | --- | --- |
-| `expect(fn).toPass()`, `expect.poll(fn, { intervals })` | `expect.poll(async () => { ...; return true }).toBe(true)` |
-| `toBeEmpty()`, `toBeInViewport()` | 表单控件上使用 `toHaveValue('')`，其他元素上使用 `toHaveText('')`；通过 `expect.poll` 检查 `boundingBox()` |
-| `locator.screenshot()`, `{ fullPage, clip }`, `snapshotPathTemplate`, `ignoreSnapshots` | 对视口或单个定位器使用 `toHaveScreenshot`；通过标签和 `--exclude-tag` 跳过视觉测试 |
 | `expect.configure()` | 每次调用上设置 `{ timeout }` |
 | `@axe-core/playwright` | 通过 `browser.addInitScript({ path: 'node_modules/axe-core/axe.min.js' })` 加载 axe-core，然后在 `browser.evaluate` 中调用 `axe.run()` |
-| `.resolves`, `.rejects`, `toThrow()`, `toStrictEqual()`, `toContainEqual()`, `toBeInstanceOf()`, `expect.closeTo()` | 先 `await`，或捕获错误并对其断言；`toEqual`；按深度相等比较的 `toContain`；`toBeCloseTo` |
-| 首次读取即可通过的 `.not` 定位器匹配器 | 条件持续成立 1 s 后才会通过。对应的正向反义匹配器首次读取即可通过：`toBeHidden()`、`toBeDisabled()`、`toBeChecked({ checked: false })` |
 | `expect.extend()` | 调用 `expect` 的异步辅助函数 |
 
 </Accordion>
@@ -264,36 +297,33 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 
 | Playwright | 目前可用的方式 |
 | --- | --- |
-| `devices['iPhone 15']`, `isMobile`, `hasTouch`, `deviceScaleFactor` | `web({ viewport, userAgent })`；真实触摸使用移动端测试目标 |
+| `devices['iPhone 15']`, `isMobile`, `hasTouch` | `web({ viewport, userAgent, deviceScaleFactor })`；真实触摸使用移动端测试目标 |
 | `waitForFunction()` | 通过 `expect.poll` 检查 `browser.evaluate` |
-| `waitForResponse(predicate)`, `waitForRequest()`, `page.on('request')`, `response.ok()` | `browser.waitForResponse(pattern)`，或用 `{ method, url }` 按请求方法过滤，然后在测试中检查响应，以 `status` 代替 `ok()`。对于请求，使用 `browser.route` 处理函数记录 `route.request`，然后调用 `route.fallback()` |
-| `route.fulfill({ response })`, `route.abort(code)`, `route.fetch(options)`, `request.postDataJSON()` | `route.fetch()` 返回的 `status`、`headers` 和 `body`；`JSON.parse(route.request.postData)` |
+| `page.on('request')`, `response.ok()` | 使用 `browser.waitForRequest` 或 `browser.waitForResponse` 等待单个请求。要观察所有请求，在 `browser.route` 处理函数中记录 `route.request` 并调用 `route.fallback()`。对于 `response.ok()`，使用 `expect(response).toBeOK()` 或检查 `response.status` |
+| `route.fulfill({ response })`, `route.abort(code)`, `route.fetch(options)`, `request.postDataJSON()` | 将 `route.fetch()` 返回的 `status`、`headers` 和 `body` 传给 `route.fulfill()`。对于 `postDataJSON()`，读取 `WebRequest` 上的 `postData`：无请求体时为 `undefined`（Playwright 返回 `null`）；JSON 用 `JSON.parse`，表单用 `Object.fromEntries(new URLSearchParams(postData))` |
 | `page.addLocatorHandler()` | 在 `beforeEach` 中关闭覆盖层，或通过 `browser.setCookies` 设置其同意 Cookie |
-| `page.on('console')`, `page.on('pageerror')`, `page.clock` | 用 `browser.addInitScript` 记录到 `window` 数组，或替换 `Date` 实现 |
-| `context.setOffline()`, `setGeolocation()`, `grantPermissions()` | 中止所有请求的路由；`browser.addInitScript` 桩实现；测试目标上的 `app.permissions` |
+| `page.on('console')`, `page.on('pageerror')` | 用 `browser.addInitScript` 记录到 `window` 数组 |
+| `setGeolocation()`, `grantPermissions()` | `browser.addInitScript` 桩实现；测试目标上的 `app.permissions` |
 | `ignoreHTTPSErrors`, `proxy`, `channel`, `launchOptions` | 通过 `http` 提供应用；自行启动浏览器并通过 `web({ connect })` 连接 |
-| `request` 测试夹具、`page.request`、`expect(response).toBeOK()` | Node 的 `fetch` 配合 `app.baseUrl`，参阅 [API](/api-testing)；`expect(response.status).toBe(200)` |
 
 </Accordion>
 <Accordion title="测试结构、报告和 CLI">
 
 | Playwright | 目前可用的方式 |
 | --- | --- |
-| `test.step()`, `testInfo.attach()` | 每次调用已是报告中有名称的步骤；`app.screenshot(label)` 附加截图 |
+| `testInfo.attach()` | `app.screenshot(label)` 附加截图 |
 | `test.info()`、钩子和测试夹具中的 `testInfo`、`annotations` | 自己的测试夹具或模块状态；标题中的问题 ID 或标签 |
-| `fullyParallel`, `describe.configure({ mode: 'parallel' })` | 拆分文件。文件并行运行，同一文件中的测试按顺序运行 |
 | `mergeTests()` | 一条 `extend` 调用链 |
-| `globalSetup`, `globalTeardown`, `webServer` 数组 | 在运行前后执行的脚本，或启动所有进程的一个 `app.command` |
 | `projects[].testMatch`, `testDir`, `testIgnore`, `grep` | 测试上的 `platforms` 或标签，或为每个测试目标单独运行 |
 | `--ui`, `npx playwright show-report`, `--reporter html` | `--watch --headed`；`npx e2e report`（打开 `htmlReporter()` 写入的 `<output>/report.html`） |
 | `test.describe.fixme()`、`test.fixme(title, details, body)` | 测试或组上的 `{ timeout }` 或 `{ skip: 'fixme' }`，details 中的 `tags` 一并写在旁边（报告的跳过原因为 `explicit`，而非 `fixme`） |
 | `test.skip(callback, description)`、`test.fixme(callback, description)` | 在测试体中使用 `test.skip(condition, reason)` 或 `test.fixme(condition, reason)`，或在测试上设置 `platforms` |
 | `failOnFlakyTests`, `use.navigationTimeout`, `--timeout`, `--quiet` | `report.json` 中的 `run.summary.flaky`；`browser.goto(url, { timeout })`；配置中的 `timeout` |
-| `blob` 报告器和 `merge-reports` | 每个分片一份报告 |
+| `blob` 报告器和 `merge-reports` | [`e2e merge-reports`](/reference/cli#e2e-merge-reports) 读取每个分片完成的报告目录 |
 | Playwright Docker 镜像 | 与 `@e2e-dev/web` 固定的 `playwright-core` 版本对应的镜像，或 `npx @e2e-dev/web install chromium --with-deps` |
 | 文件或 describe 中的 `test.use({ ... })` | 组上的运行器选项、测试目标上的引擎选项、运行时的 `browser.setViewport` |
 | `projects[].dependencies`, `teardown` | 用于登录的顶层 `test.setup`；在运行前后执行的脚本 |
-| `line` 和 `github` 报告器 | `list`；`github()` 发布拉取请求（PR）评论 |
+| `github` 报告器 | `github()` 发布拉取请求（PR）评论 |
 
 </Accordion>
 </AccordionGroup>
@@ -307,7 +337,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | 选项测试夹具，在 `extend` 中覆盖 `page` 或 `context` | 测试夹具中的 `process.env`；使用独立名称的新测试夹具 |
 | `const response = await page.goto()` | 在导航前启动 `browser.waitForResponse` |
 | Playwright `Reporter` 类、第三方报告器 | 带有 `onEvent` 和 `onRunFinished` 的[自定义报告器](/reference/reporters#custom-reporters)；供仪表盘使用的 `junit.xml` |
-| 为第二个用户使用 `browser.newContext()` | 使用 `fetch` 通过 API 操作第二个用户 |
+| 为第二个用户使用 `browser.newContext()` | 使用 `request` 通过 API 操作第二个用户 |
 | `page.exposeFunction()`, `addStyleTag()`, `innerHTML()`, `page.viewportSize()` | `browser.evaluate` |
 | `routeFromHAR()`, `routeWebSocket()`, `page.setExtraHTTPHeaders()` | 为每个端点或请求头设置 `browser.route`；通过 `browser.addInitScript` 替换 `WebSocket` 实现 |
 | `emulateMedia({ media, forcedColors, contrast })` | - |
@@ -358,11 +388,35 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | --- | --- | --- |
 | 测试超时 | 30 s | 120 s，`timeout` |
 | 操作超时 | 无 | 30 s，`actionTimeout` |
-| 断言超时 | 5 s | 5 s，`assertionTimeout` |
+| 断言超时 | 5 s | 5 s，`expect.timeout` |
 | 导航超时 | 无 | 120 s，测试预算 |
 | 重试 | 0 | CI 中为 1，本地为 0 |
 | 工作进程 | CPU 核心数的一半 | CI 中为 1，本地为 CPU 核心数的一半 |
 | 追踪记录 | `off`（生成的配置中为 `on-first-retry`） | `retain-on-failure` |
+
+## Electron 应用
+
+使用 Playwright 的 `_electron` 驱动 Electron 应用的测试套件应迁移到 [Electron 引擎](/electron)，而不是网页端引擎：配置包含 `engine: electron()` 和 `app: { appPath: '.' }` 的测试目标，并从 `@e2e-dev/electron` 导入 `test`。运行 `npx e2e init --yes --engine electron` 会写入该配置和一个示例测试。
+
+| Playwright | e2e |
+| --- | --- |
+| 测试夹具中的 `_electron.launch({ args })`、`electronApp.firstWindow()` | 在 `beforeEach` 中调用 `await app.open()`。应用读取的参数和 Chromium 开关放入测试目标的 `app.launchArguments`，对每个测试相同 |
+| 为单个测试传入值的 `_electron.launch({ args, env })`、启动前填充的数据目录 | `await electron.launch({ launchArguments, env })` 和 `electron.userDataDir`，参阅[按测试传入参数](/electron#launch-with-per-test-arguments)。应用不会继承运行器的环境变量：在 `electron({ env })` 中列出它读取的变量，例如 `PLAYWRIGHT_TEST` |
+| `electronApp.evaluate(fn, arg)` | `electron.evaluate(fn, arg)` |
+| 渲染进程中的 `page.evaluate(fn, arg)`、`page.reload()`、`page.url()` | `electron.activeWindow().evaluate(fn, arg)`、`reload()`、`url()` |
+| `page.keyboard`, `page.mouse` | `electron.keyboard`、`electron.mouse` |
+| `page.waitForURL(re)` | `electron.waitForURL(re)`。字符串是绝对 URL：将 glob 或路径改写为 `RegExp` |
+| `page.waitForFunction(fn, arg)` | `await expect.poll(() => electron.activeWindow().evaluate(fn, arg)).toBeTruthy()` |
+| `expect(page).toHaveURL(url)`, `toHaveTitle(title)` | `expect(electron).toHaveURL(url)`、`toHaveTitle(title)` |
+| `expect(locator).toHaveClass(cls)` | `expect(electron).toHaveClass(locator, cls)` |
+| `expect(locator).toHaveCSS(name, value)` | 在 `electron.activeWindow().evaluate()` 上使用 `expect.poll` 和 `getComputedStyle` |
+| `electronApp.waitForEvent('window')` | `await electron.waitForWindow(() => screen.getByRole('button', 'Open').tap())`，会激活新窗口。对于应用自行打开的窗口，使用 `await electron.window({ title: 'Settings' })` |
+| `page.on('dialog')` | `await electron.onDialog('accept')`、`'dismiss'` 或处理函数 |
+| `page.waitForEvent('close')` | `await expect.poll(() => window.isClosed()).toBe(true)` |
+| `page.getByRole`, `getByLabel`, `getByTestId`, `locator(css)` | `screen.getByRole`、`getByLabel`、`getByTestId`，以及 `electron.locator(css)`，仅接受 CSS：不支持 `text=`、`:has-text()`、`:visible` 或 `>>`。请使用 `.filter({ hasText })` 和 `.filter({ has })` |
+| 查询已打开模态框后面的元素 | `getByText`、`getByTestId` 或 `electron.locator(css)`：模态框后面的页面为 `inert`，`getByRole` 和 `getByLabel` 会忽略 inert 子树。它可以被读取，但对其执行 `tap()` 或 `fill()` 会失败 |
+| `page.on('console')`, `electronApp.on('console')` | 记录在测试追踪记录的 App log 下，主进程日志以 `[main]` 开头。测试无法读取它们 |
+| `electronApp.close()` | 无需操作：每个测试结束时都会退出应用 |
 
 ## 下一步
 

@@ -1,19 +1,40 @@
 ---
 title: 基本概念
-description: ゴール、アサーション、ロケーターと、それらを使ったテストの構成・実行方法。
+description: "e2e における 3 種類のテストステップ（エージェントゴール、AI アサーション、正確なロケーター）、エージェント型と決定論的ステップの使い分け、1 つのテストで両方を組み合わせる方法を学びます。"
 "og:image": "https://e2e.com/docs/images/og/core-concepts.png?v=e4829aef06"
 "twitter:image": "https://e2e.com/docs/images/og/core-concepts.png?v=e4829aef06"
 ---
 
-テストは 3 種類のステップを組み合わせます。
+テストは 3 種類のステップから成り立ち、どの程度エージェント型にするかは自分で選べます。
+エージェントはゴールに向けた操作を考えてアサーションを判定し、ロケーターは書いたとおりの
+操作を正確に実行します。
 
 | ステップ | API | モデル呼び出し |
 | --- | --- | --- |
-| [ゴール](#goals) | `agent.act` | あり。ただし [キャッシュ](/cache) からリプレイする場合を除きます |
+| [ゴール](#goals) | `agent.act` | あり（[キャッシュ](/cache) からリプレイする場合を除く） |
 | [アサーション](#assertions) | `agent.assert`, `agent.waitFor`, `agent.extract` | あり |
 | [ロケーター](#locators) | `screen` と `expect` | なし |
 
-[カスタムエグゼキューター](/executors) を使う場合、`act` と `assert` にモデルは不要です。
+テストは完全に決定論的にすることもできます。ロケーターだけで書けばモデルを一切呼び出さず、
+API キーも不要です。完全にエージェント型にすることも、両方を組み合わせることもできます。
+どちらかから始めて、1 ステップずつ切り替えることも可能です。
+
+モデルを呼び出さない決定論的なテスト:
+
+```ts title="tests/add-todo.e2e.ts"
+import { test, expect } from 'e2e';
+
+test('adds a todo', async ({ app, screen }) => {
+  await app.open('/todos');
+  await screen.getByLabel('New todo').fill('Buy milk');
+  await screen.getByRole('button', 'Add').tap();
+
+  await expect(screen.getByTestId('todo')).toHaveCount(1);
+  await expect(screen.getByText('Buy milk')).toBeVisible();
+});
+```
+
+同じアプリにエージェントステップを組み合わせた例:
 
 ```ts title="tests/todos.e2e.ts"
 import { describe, test, expect } from 'e2e';
@@ -33,202 +54,121 @@ describe('todos', () => {
 });
 ```
 
-各テストは、初期状態の準備、対象の操作、結果の検証という 3 つのブロックで 1 つの動作を確認します。
-
-エージェントと screen の各呼び出し、および `expect.poll` には await を付けてください。
-ステップの実行中にテストが return すると、`STEP_NOT_AWAITED` で失敗します。
+各テストは 1 つの動作を確認します。開始状態を整え、1 つのゴールに向けて操作し、
+最後に結果をアサートします。すべての `agent`、`screen`、`expect.poll` 呼び出しには
+必ず `await` を付けてください。ステップが実行中のままテストが終了すると、e2e はそのテストを
+失敗にします。
 
 ## ゴール
 
-`agent.act` は 1 つのゴールを受け取り、必要な操作を実行します。
-ゴールを達成すると戻り、失敗するとエラーをスローします。
+`agent.act` は自然言語の指示を受け取り、ゴールを達成するために必要な操作を実行し、
+達成できない場合はエラーをスローします。割引コードの適用など、ユーザーがやりたいことを
+記述すると、どのコントロールを使うかはエージェントが判断します。
 
 ```ts
-await agent.act('complete checkout with the test card');
-await agent.act('invite {email} as an editor', { params: { email: 'ada@example.test' } });
+await app.open('/checkout');
+await agent.act('apply the discount code SUMMER');
 ```
 
-各ゴールは、1 回のチェックで確認できる 1 つの結果に絞ってください。
-指示の 2 つの部分がそれぞれ確認すべき状態を生むなら、2 つのゴールに分けます。
-1 つのテストに複数のゴールを含められます。
+UI の変更のたびにセレクターを直し続けている場合や、フォームの入力と送信のように操作回数は多くても
+自然な言葉で簡単に表せるフローでは、ゴールを使います。ボタンの位置が変わったりフォームが
+作り直されたりしても、エージェントは画面上の要素から意図を実現します。また、ゴールを使うと、
+データをシードせずにステージングや本番環境を実データで監視することもできます。モデルには画面上の
+内容が見えるため、テスト用アカウントを使ってください。[セキュリティ](/security) を参照してください。
 
-```ts title="Bad: three goals in one call, no check between them"
-await agent.act('open the Pro plan, set the seats to {seats}, and check out', {
-  params: { seats: 3 },
-});
-```
+テスト内の後続のチェックが成功すると、e2e は操作を記録し、次回の実行ではモデル呼び出しなしで
+[リプレイ](/cache) します。UI が変わって記録と一致しなくなると、エージェントが
+[引き継いで適応](/self-healing) します。
 
-```ts title="Good: one atomic goal per call, arrange, act, assert"
-test('checks out the Pro plan', async ({ app, agent, screen }) => {
-  await app.open('/plans');
-  await agent.act('open the Pro plan');
-  await agent.act('set the seats to {seats}', { params: { seats: 3 } });
-  await agent.waitFor('the cart shows the Pro plan with 3 seats');
-
-  await agent.act('check out');
-
-  await expect(screen.getByText('Order confirmed')).toBeVisible();
-});
-```
-
-まず、テストの前提となる状態を作るゴールを並べ、その状態になるまで待ちます。
-次にテストしたいゴールを置き、最後にその結果を検証します。
-こうしておくと、テストが失敗したときにどのゴールで壊れたのかが分かります。
-各ゴールはそれぞれの記録からリプレイされ、モデル呼び出しと操作の
-[予算](/reference/agent#budgets) も個別に割り当てられます。
-1 つの結果に至るための操作は、個別のゴールではありません。
-たとえば、コントロールのある画面やメニューを開く、そこまでスクロールする、
-バナーを閉じる、1 つのフォームのフィールドに入力する、といった操作です。
-
-- ゴールの順序は自分で決めます。操作はエージェントが選びます。
-- テストの最後に `expect` で結果を確認します。[リプレイキャッシュ](/cache) がゴールを記録するのは、
-  後続のチェックまたは待機が成功した後だけです。
-- 画面に表示されている言葉を使います。
-- テストデータは `params` で渡します。パスワードには `Secret` を使います。
-  モデルにその値がテキストとして渡されることはありません。[認証](/authentication) を参照してください。
-- 実行ごとに変わる値には `unique()` を使うと、
-  [キャッシュからステップをリプレイできます](/cache#what-must-match)。
-
-```ts
-import { unique } from 'e2e';
-
-const email = `ada+${Date.now()}@example.test`;
-await agent.act('sign up with email {email}', { params: { email: unique(email) } });
-```
-
-`act` は必要に応じてスクリーンショットを取得します。
-一部のエンジンでは、画像上の位置を指定してタップや入力ができます。
-
-ゴールが失敗したら、レポートを読み、指示を具体的にしてください。
-多くのゴールで使う言葉は、エージェントの [`context`](/agents) に記述します。
+まずはテスト対象の動作に対して 1 回の呼び出しから始め、画面に表示されている名前を使います。
+次のステップで既知の状態が必要な場合は、[フローを分割](/agent-steps#split-a-long-flow-into-goals)
+します。テストデータは `params` で渡します。[`Secret`](/authentication) はパスワードをモデルから
+隠し、[`unique()`](/cache#what-must-match) は実行ごとに変わる値でもリプレイできるようにします。
 
 ## アサーション
 
-アサーションは画面を判定します。モデルには、判定する文、機密情報を秘匿した現在の画面のテキストスナップショット、
-ロケーション、エージェントのコンテキストが渡されます。
-それ以前のステップや `act` の要約は渡されません。
+エージェントアサーションは、現在の画面だけを独立して判定します。モデルには以前のステップや
+`agent.act` の要約は渡されません。
 
-- `agent.assert` は現在の画面を調べます。文が偽なら `ASSERTION_FAILED` で失敗します。
-  根拠が不十分なら `ASSERTION_INCONCLUSIVE` で失敗します。
-- `agent.waitFor` は条件が真になるまで待ちます。画面またはロケーションが変わった場合にだけモデルを呼び出します。
-- `agent.extract` は、Zod などの [Standard Schema](https://standardschema.dev) の型に沿って
-  画面からデータを読み取ります。
+- **`agent.assert`** は現在の画面を調べ、記述が偽であるか根拠が不十分な場合に失敗します。
+- **`agent.waitFor`** は条件が真になるまで待機します。
+- **`agent.extract`** は画面から構造化データを Zod オブジェクトなどのスキーマに読み取ります。
+
+正確な 1 文には一致しなくても問題を説明していればよい検証メッセージなど、複数の文言やレイアウトで
+同じ要件を満たせる場合に使います。
 
 ```ts
-import { expect } from 'e2e';
-import { z } from 'zod';
-
-await agent.assert('the dashboard shows a trial badge');
-await agent.waitFor('a download link appears', { timeout: 120_000 });
-await agent.assert('the chart trends upward', { vision: true });
-
-const data = await agent.extract('every todo title', {
-  schema: z.object({ titles: z.array(z.string()) }),
-});
-expect(data.titles).toContain('Buy milk');
+await agent.assert('the error message explains that an email address is required');
 ```
 
-モデルが書いたテキストは、文全体の一致ではなく意味を確認してください。
-正確な文字列が重要な場合は、[ロケーター](#locators) を使います。
-
-グラフやレイアウトなどを視覚的に確認するには、`vision: true` を追加します。
-スクリーンショットだけで判定するには、`vision: 'only'` を使います。
-画像は入力トークンを増やします。[agent リファレンス](/reference/agent#vision) を参照してください。
+意味に対してアサートし、正確な文言が重要な場合は [ロケーター](#locators) を使います。
+チャートやレイアウトには [`vision: true`](/reference/agent#vision) を渡します。
+モデルが見る内容とステップのコストについては [エージェントステップの仕組み](/agent-steps) で
+解説しています。
 
 ## ロケーター
 
-ロケーターは、モデルを呼び出さずに既知のコントロールを見つけます。
-正確な操作や値がわかっている場合に使います。
+ロケーターは、モデルを呼び出さずに既知のコントロールを直接指定します。正確な操作や確認すべき値が
+わかっている場合は、`screen` と `expect` を使います。
 
 ```ts
-// Role and name first, label second, test ID last.
-await screen.getByRole('button', 'Sign in').tap();
-await screen.getByLabel('Email').fill('ada@example.test');
-
-// Scope into a row.
-const row = screen.getByRole('listitem').filter({ hasText: 'Design review' });
-await row.getByRole('button', 'Archive').tap();
-
-// Gestures and coordinates.
-await screen.swipe({ direction: 'up' });
-await screen.getByRole('image', 'Seat map').tap({ position: { x: 120, y: 48 } });
-
-// Assertions retry until they pass or time out.
-await expect(screen.getByRole('status')).toHaveText('2 remaining');
+await screen.getByLabel('Discount code').fill('SUMMER');
+await screen.getByRole('button', 'Apply').tap();
+await expect(screen.getByRole('status')).toHaveText('10% off');
 ```
 
-- 操作、読み取り、単一ノードのアサーションは、クエリが複数のノードに一致すると失敗します。
-  `.filter()`、`.first()`、`.nth()` を使って 1 つのノードに絞ってください。
-- `textContent()` などの直接読み取りは、一致するノードを待ってから 1 回だけ読み取ります。
-  値を得るためのリトライはしません。
+空送信、キーボードショートカット、ドラッグの移動量など操作の仕組み自体をテストする場合や、
+サインインのセットアップテスト、モデルなしで実行するプロジェクトではロケーターを使います。
+結果が正確な値・件数・状態である場合や、メッセージが特定の文言でなければならない場合は `expect` を
+使います。
 
-[screen リファレンス](/reference/screen) と
-[expect リファレンス](/reference/expect#locator-matchers) を参照してください。
-ルート、Cookie、ダイアログ、ダウンロードについては、[ブラウザの操作](/reference/web) を参照してください。
+ユーザーが認識するコントロールをテストが参照できるよう、まずロールと名前、次にラベル、最後に
+テスト ID の順で検索します。1 つの要素に対する操作やアサーションは、ロケーターが複数要素に一致すると
+失敗するため、`.filter()`、`.first()`、`.nth()` で絞り込みます。`expect` は成功するか
+タイムアウトするまでリトライします。[screen リファレンス](/reference/screen) と
+[expect リファレンス](/reference/expect#locator-matchers) に加え、ルート、Cookie、ダイアログ、
+ダウンロードについては [Web リファレンス](/reference/web) を参照してください。
+
+## 組み合わせる
+
+操作とアサーションは別々に選べます。変化しやすい UI の操作はエージェントに任せ、正確な値は
+`expect` で確認できます。
+
+```ts
+await agent.act('apply the discount code SUMMER');
+await expect(screen.getByRole('status')).toHaveText('10% off');
+```
+
+あるいは、ロケーターでフォームを入力して送信し、`agent.assert` で検証メッセージが問題を
+説明しているかを確認することもできます。
+
+- **ゴールは書いた指示に適応します。** 曖昧な指示では意図しない結果を許してしまうことがあります。
+  特定の手順が重要な場合は、ゴール内に明記するか、その操作にロケーターを使ってください。
+  `agent.act` の後に `expect` を置くと、誤った経路で通過したゴールを検出できます。
+- **モデル呼び出しにはレイテンシ、コスト、まれな誤りが伴います。** [リプレイキャッシュ](/cache) は
+  `agent.act` のコストと遅延の大部分を取り除きますが、エージェントアサーションは常にライブで実行されます。
 
 ## テストを整理する
 
-```ts
-import { beforeEach, describe, test } from 'e2e';
+`describe` でテストをグループ化し、グループまたはテストに `tags`、`retries`、`timeout` を
+設定します。すべてのオプションは [test リファレンス](/reference/test) にあります。
 
-describe('billing', { tags: ['billing'] }, () => {
-  beforeEach(async ({ app }) => { await app.open('/billing'); });
-
-  test('upgrades', { retries: 2, timeout: 60_000 }, async ({ agent }) => {
-    await agent.act('upgrade to Pro');
-  });
-});
-
-test('needs two organizations', async ({ app }) => {
-  test.skip((await countOrganizations()) < 2, 'nothing to switch to');
-  await app.open('/organizations');
-});
-```
-
-- 各テストは独立した試行で実行されます。確認する画面の近くから始めると、
-  毎回そこまで移動するクリックを省けます。データはフィクスチャやフックで作成します。
-  ブラウザでは [保存済みセッション](/authentication) を復元し、パスで画面を開きます。
-  デバイスでは [ディープリンク](/mobile#the-device-fixture) を開きます。
-- `test.skip(condition, reason)` は、条件が真ならテストを `skipped` として停止します。
-- 複数のテストにまたがるフローでは、グループに `{ serial: true }` を設定します。
-  テストは 1 つのワーカーで順番に実行され、まとめてリトライされます。
-- セットアップとクリーンアップには `test.extend` を使います。[フィクスチャの作成](/fixtures) を参照してください。
-- `browser`、`device`、`desktop` フィクスチャに型を付けるには、
-  `@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop` から `test` をインポートします。
-
-すべてのオプションは [test リファレンス](/reference/test) にあります。
-
-## 1 つのテストを実行する
-
-<CodeGroup>
-```bash npm
-npx e2e run tests/signup.e2e.ts:12   # the test at line 12
-npx e2e run --grep checkout          # tests with a matching title
-npx e2e run --target web             # one target
-```
-
-```bash pnpm
-pnpm exec e2e run tests/signup.e2e.ts:12   # the test at line 12
-pnpm exec e2e run --grep checkout          # tests with a matching title
-pnpm exec e2e run --target web             # one target
-```
-
-```bash bun
-bunx e2e run tests/signup.e2e.ts:12   # the test at line 12
-bunx e2e run --grep checkout          # tests with a matching title
-bunx e2e run --target web             # one target
-```
-</CodeGroup>
-
-すべてのフラグは [CLI リファレンス](/reference/cli#e2e-run) にあります。
+- **テストする画面の近くから始める。** 各テストは独立した試行で実行されるため、
+  [フィクスチャ](/fixtures) でデータを作成したり、[保存済みセッション](/authentication) を
+  復元したり、直接 URL を開いたり、モバイルの [ディープリンク](/mobile#the-device-fixture) を
+  使ったりしてください。
+- **繰り返しを共有する。** 繰り返し使うロケーターは `const` に、セットアップはフックやフィクスチャに、
+  複数のテストで操作する画面は [ページオブジェクト](/page-object-model) にまとめます。
+- **依存するテストを連鎖させる** には、`describe` に [`{ serial: true }`](/reference/test#serial) を
+  設定します。1 つのワーカー上で順番に実行され、まとめてリトライされます。
 
 ## 次のステップ
 
 <CardGroup cols={2}>
-  <Card title="キャッシュ" icon="box-archive" href="/cache">
-    成功したゴールをモデル呼び出しなしでリプレイします。
-  </Card>
   <Card title="エージェントステップの仕組み" icon="list-check" href="/agent-steps">
     判定、終了コード、モデルに渡される情報を確認します。
+  </Card>
+  <Card title="セルフヒーリングするテスト" icon="bandage" href="/self-healing">
+    記録したフローが変わったときにエージェントがどう回復するかを確認します。
   </Card>
 </CardGroup>

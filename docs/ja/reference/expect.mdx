@@ -1,6 +1,6 @@
 ---
 title: expect
-description: "ロケーターとフィクスチャのアサーション、および通常の値を検証するマッチャー。"
+description: "e2e の expect API リファレンスです。リトライするロケーターアサーション、スクリーンショット比較、値のマッチャー、expect.poll、expect.soft を解説します。"
 "og:image": "https://e2e.com/docs/images/og/reference/expect.png?v=118436cc41"
 "twitter:image": "https://e2e.com/docs/images/og/reference/expect.png?v=118436cc41"
 ---
@@ -27,13 +27,14 @@ test('checkout summary', async ({ screen }) => {
 | [`expect(fixture)`](#browser-matchers) | エンジンのマッチャー群 |
 | [`expect(value, message?)`](#value-matchers) | `ValueExpectation<T>` |
 | [`expect.poll(read, options?)`](#polling-a-value) | `PollExpectation<T>` |
+| [`expect(fn).toPass(options?)`](#retrying-a-block) | `Promise<void>` |
 | [`expect.soft(actual, message?)`](#soft-assertions) | 同じマッチャー群。失敗は保持 |
 | [`expect.any(Class)` など](#asymmetric-matchers) | `AsymmetricMatcher` |
 
 `expect` は、渡された引数の種類に応じて使うマッチャーを決めます。
 
-- エンジンが提供する組み込みフィクスチャは、`expect(browser).toHaveURL()` のようなマッチャーを提供できます。そのフィクスチャは `Expectable<E>` です。エンジンが [`expectable`](/reference/engine#contributed-fixtures) を通じてマッチャー群 `E` を付けており、`expect(fixture)` はそれを返します。
-- それ以外の引数には、Promise も含めて値のマッチャーを使います。Promise の結果を検証するには、先に await してから `expect` に渡してください。
+- エンジンが提供する組み込みフィクスチャは、`expect(browser).toHaveURL()` のようなマッチャーを提供できます。エンジンは [`expectable`](/reference/engine#contributed-fixtures) を通じてこれらを付与します。
+- それ以外の引数には、Promise も含めて値のマッチャーを使います。Promise の結果を検証するには、先に await してから `expect` に渡すか、[`resolves` と `rejects`](#resolves-and-rejects) で確定結果を検証してください。
 
 宣言は[型](#types)にあります。
 
@@ -53,6 +54,7 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 | --- | --- |
 | [`toBeVisible`](#tobevisible-and-tobehidden) | 表示されるまで待機 |
 | [`toBeHidden`](#tobevisible-and-tobehidden) | 非表示または不存在になるまで待機 |
+| [`toBeInViewport`](#tobeinviewport) | 一致するノードがビューポート内に入るまで待機 |
 | [`toBeAttached`](#tobeattached) | 一致するノードが 1 つ存在するまで待機 |
 | [`toBeEnabled`](#tobeenabled-and-tobedisabled) | 有効になるまで待機 |
 | [`toBeDisabled`](#tobeenabled-and-tobedisabled) | 無効になるまで待機 |
@@ -64,7 +66,7 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 | [`toBeEmpty`](#tobeempty) | フィールドが空、またはノードのテキストがなくなるまで待機 |
 | [`toHaveText`](#tohavetext-and-tocontaintext) | 正規化後のテキストが完全一致するまで待機 |
 | [`toContainText`](#tohavetext-and-tocontaintext) | 正規化後のテキストが含まれるまで待機 |
-| [`toHaveValue`](#tohavevalue) | フォームコントロールが指定の値になるまで待機 |
+| [`toHaveValue`](#tohavevalue) | コントロールが指定の値になるまで待機 |
 | [`toHaveAttribute`](#tohaveattribute) | 属性の条件が成立するまで待機 |
 | [`toHaveCount`](#tohavecount) | 一致件数が指定の値になるまで待機 |
 | [`toHaveAccessibleName`](#tohaveaccessiblename) | アクセシブルな名前が一致するまで待機 |
@@ -73,13 +75,32 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 
 #### `toBeVisible` と `toBeHidden`
 
-`toBeVisible` は一致する 1 つのノードが表示されるまで待ちます。`toBeHidden` は非表示になるか、存在しなくなるまで待ちます。デバイスでは、ソフトウェアキーボードが中心を覆うノードは非表示とみなします。ただし、キーボード自身のキー、候補バー、ドック、フォーカス中のフィールド、表示中の子を持つコンテナは例外です（[可視性](/reference/mobile#visibility)）。
+`toBeVisible` は一致する 1 つのノードが表示されるまで待ちます。`toBeHidden` は非表示になるか、存在しなくなるまで待ちます。デバイスでは、ソフトウェアキーボードが中心を覆うノードは非表示とみなします。例外は[可視性](/reference/mobile#visibility)にまとめています。
 
 ```ts
 await expect(screen.getByRole('dialog')).toBeVisible();
 await expect(screen.getByRole('dialog')).not.toBeVisible({ timeout: 10_000 });
 await expect(screen.getByRole('dialog')).toBeVisible({ visible: false }); // as toBeHidden()
 ```
+
+#### `toBeInViewport`
+
+一致する 1 つのノードの一部がビューポート内に入るまで待ちます。スクロールはせず、別の要素に覆われているかどうかも判定しません。一致が 0 件の場合はビューポート外とみなすため、`.not` は 0 件を受け付けます。サイズが 0 のボックスや、`display: none` のようにボックスを持たない Web 要素もビューポート外とみなします。
+
+```ts
+await expect(screen.getByRole('toolbar', 'Selection')).toBeInViewport();
+await expect(screen.getByRole('toolbar', 'Selection')).toBeInViewport({ ratio: 0.5 });
+await expect(screen.getByRole('alert')).not.toBeInViewport();
+```
+
+`ratio` は `0` から `1` の数値で、ボックス全体のうちビューポート内に入っている必要がある割合を指定します。`0` は正の面積があればよいことを意味し、`ratio` の省略と同じです。`0` から `1` の範囲外の値は `INVALID_ARGUMENT` で失敗します。内側とみなされる範囲はエンジンによって異なります。
+
+| エンジン | 計測方法 | `ratio` |
+| --- | --- | --- |
+| `@e2e-dev/web` | Playwright と同様、ビューポート、スクロールや `overflow` の祖先、フレームでボックスを切り抜きます | 対応 |
+| `@e2e-dev/mobile` | スクロールコンテナーがデバイスから報告された境界を切り抜き、画面外のノードはツリーから外れます | ノードが画面内に入ると `ratio > 0` は `UNSUPPORTED_CAPABILITY` で失敗します |
+
+ターゲットのエンジンが [`viewportIntersection`](/reference/engine#viewport-intersection) を実装していない場合、またはノードの境界や画面位置を報告できない場合は、`.not` を含めて直ちに `UNSUPPORTED_CAPABILITY` で失敗します。
 
 #### `toBeAttached`
 
@@ -101,7 +122,7 @@ await expect(screen.getByRole('button', 'Pay')).toBeEnabled();
 await expect(screen.getByRole('button', 'Pay')).toBeEnabled({ enabled: false }); // as toBeDisabled()
 ```
 
-ノードは `disabled` と報告されない限り有効です。Web では、`disabled` は属性の有無だけでなく、ブラウザが適用する状態を指します。Playwright の `toBeDisabled` と同じ判定です。
+ノードは `disabled` と報告されない限り有効です。Web では Playwright と同様、`disabled` は属性の有無だけでなく、ブラウザが適用する状態を指します。
 
 - `<fieldset disabled>` 内のコントロールは、その fieldset の最初の `<legend>` 内にない限り無効です。
 - 祖先の `aria-disabled="true"` は、その下のウィジェットを無効にします。途中に `aria-disabled="false"` があると、この継承を止めます。
@@ -115,11 +136,12 @@ await expect(screen.getByLabel('Email')).toBeEditable();
 await expect(screen.getByLabel('Order id')).toBeEditable({ editable: false }); // read-only or disabled
 ```
 
-- 読み取り専用かどうかはエンジンが報告する状態です。Web エンジンはネイティブコントロールと `aria-readonly` について Playwright のルールに従い、ロールは e2e のもの、無効状態は `toBeEnabled()` が報告するものを使います。`input`、`textarea`、`select` は自身の `readonly` 属性だけを読みます（値は問いません）。`aria-readonly` を取るロール（`textbox`、`searchbox`、`combobox`、`listbox`、`checkbox`、`switch`、`slider`、`spinbutton`、`gridcell` など）の要素は `aria-readonly="true"` を読みます（大文字小文字は問いません）。編集ホストは ARIA ロール（明示したもの、またはタグのロール。グリッド内の `td` は `gridcell`）でだけこれを読みます。ただの `<div contenteditable>` にはロールがありません。それ以外の編集ホストとその中の要素は読み取り専用になりません。
+- Web では、読み取り専用かどうかは Playwright のルールに従います。`input`、`textarea`、`select` は `readonly` 属性（値は問いません）を読み、`aria-readonly` を取るロール（`textbox`、`combobox`、`gridcell` など）の要素は `aria-readonly="true"`（大文字小文字を問いません）を読みます。その種のロールを持たない編集ホスト（ただの `<div contenteditable>` など）とその中の要素は、読み取り専用になりません。
 - 無効なノードも編集可能ではありません。無効の判定は [`toBeEnabled`](#tobeenabled-and-tobedisabled) と同じです。
 - ボタンなどそれ以外のノードには読み取り専用の状態がありません。否定してもマッチャーは失敗し、失敗メッセージにそのことが表示されます。
 - デバイスでは、プラットフォームがテキストを受け付けるかどうかを報告する場合（Android など）だけ、テキストフィールドに読み取り専用の状態があります。iOS は報告しないので、iOS のフィールドでは推測で成功させずにマッチャーが失敗します。
-- この状態は、`e2e` 0.25.0 を必要とする `@e2e-dev/web` と `@e2e-dev/mobile` のリリースから報告されます。古いエンジンではすべてのノードが `no read-only state` で失敗するので、`e2e` と一緒にエンジンも更新してください。
+- Mac では、macOS が値を設定できないと報告するテキストフィールドが読み取り専用になります。コンボボックスはテキストを受け付ける場合に編集可能となり、テキストを受け付けないポップアップメニューには読み取り専用の状態がありません。
+- この状態は、`e2e` 0.25.0 を必要とする `@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop` のリリースから報告されます。古いエンジンではすべてのノードが `no read-only state` で失敗するので、`e2e` と一緒にエンジンも更新してください。
 
 #### `toBeChecked`、`toBeSelected`、`toBeExpanded`
 
@@ -161,7 +183,6 @@ await expect(screen.getByTestId('cart')).not.toBeEmpty();
 await expect(screen.getByRole('status')).toHaveText('Saved');
 await expect(screen.getByRole('alert')).not.toContainText('error', { ignoreCase: true });
 await expect(screen.getByTestId('todo')).toHaveText(['Write spec', /^Ship/, 'Release']);
-await expect(screen.getByTestId('todo')).toContainText(['spec', 'runner', 'Release']);
 await expect(screen.getByTestId('todo')).toContainText(['spec', 'Release']);
 ```
 
@@ -178,7 +199,7 @@ await expect(screen.getByTestId('todo')).toContainText(['spec', 'Release']);
 
 #### `toHaveValue`
 
-フォームコントロールの値が一致するまで待ちます。値はそのまま比較します。
+コントロールの値が一致するまで待ちます。値はそのまま比較します。
 
 ```ts
 await expect(screen.getByLabel('Email')).toHaveValue('ada@example.test');
@@ -188,7 +209,9 @@ await expect(screen.getByLabel('Search')).toHaveValue('');
 - 正規化はしません。改行や末尾の空白も比較対象で、失敗メッセージにもそのまま表示します。
 - `contenteditable` エディターの値は、描画されたテキストをそのまま使います。空のエディターは `''` です。
 - デバイス上の消去済みフィールドなど、プラットフォームが値を報告しないコントロールは `''` として読み取ります。
-- 見出しやリンクなど、ロールが値を持たないノードは、否定の有無にかかわらず `toHaveValue` を満たしません。メッセージは `no value (not a form control)` になります。
+- Web では、ネイティブのフォームコントロールやエディターではない `slider`、`spinbutton`、`progressbar`、`meter`、`scrollbar` は `aria-valuetext` を読み、なければ空欄を除いた `aria-valuenow` を読みます。どちらもない場合、`value` 属性を持つネイティブの `<progress>` や `<meter>` は、範囲内に収めたブラウザ組み込みの `.value` を読みます。いずれもない `slider` や `spinbutton` は `''` として読み取り、不定状態の `<progress>` などその他のウィジェットは値を持たないものとして拒否されます。
+- デバイスでは、プラットフォームが報告するアクセシビリティ値を読み取ります。Android は、編集不可のノードの値がラベルと重複する場合にその値を省きます。
+- 見出しやリンクなど、値を持たないその他のノードは、否定の有無にかかわらず `toHaveValue` を満たしません。メッセージは `no value (not a form control)` になります。
 
 #### `toHaveAttribute`
 
@@ -231,7 +254,7 @@ await expect(screen.getByTestId('wifi')).not.toHaveRole('checkbox');
 
 ### スクリーンショットのマッチャー
 
-`expect(screen)` と `expect(locator)` は、テストファイルの隣に保存した PNG と比較します。画像を取得できるすべてのエンジンで利用できます。手順は[視覚的な比較](/visual-testing)ガイドを参照してください。
+`expect(screen)` と `expect(locator)` は、保存済みの PNG（デフォルトではテストファイルの隣）と比較します。画像を取得できるすべてのエンジンで利用できます。手順は[視覚的な比較](/visual-testing)ガイドを参照してください。
 
 | マッチャー | 説明 |
 | --- | --- |
@@ -246,13 +269,14 @@ await expect(screen.getByTestId('wifi')).not.toHaveRole('checkbox');
 await expect(screen).toHaveScreenshot('home.png');
 await expect(screen.getByRole('navigation')).toHaveScreenshot();
 await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('timestamp')], maxDiffPixels: 50 });
+await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 ```
 
-どちらの形式でも[スクリーンショットのオプション](#screenshot-options)を指定できます。
+どちらの形式でも[スクリーンショットのオプション](#screenshot-options)を指定できます。`fullPage` と `clip` は `expect(screen)` 専用で、ロケーターは一致ノードのボックスを比較します。
 
 | 項目 | 値 |
 | --- | --- |
-| 保存先 | `<test file>-snapshots/<name>-<target>-<os>.png`。名前に `.png` がなければ追加します |
+| 保存先 | `<test file>-snapshots/<name>-<target>-<os>.png`、または [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate) が指定する場所。名前に `.png` がなければ追加します |
 | 名前の省略 | テストのタイトルパスを小文字にしたものと連番。例: `checkout-pays-by-card-1` |
 | 保存画像がない場合 | 許容範囲内で一致する連続 2 枚のスクリーンショットから作成し、`ASSERTION_FAILED` にします。テストの隣に保存しますが、CI で `--update-snapshots` がない場合は、結果の `snapshots/<path in the project>` に添付するだけです |
 | 同じ実行中に保存済みの場合 | `--update-snapshots` がない場合、および `.not` の場合は常に、同じ実行が保存した画像との比較は成功しません（リトライ、繰り返し、同じ名前を使う別テストも含む）。次の実行まで `ASSERTION_FAILED` になります。`--update-snapshots` があれば、肯定形のマッチャーは比較を行い、再度書き込むこともあります |
@@ -260,10 +284,12 @@ await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('t
 | `--update-snapshots`, `-u` | 保存画像がない、または異なる場合、安定した画面から保存画像を書き込み、マッチャーは成功します |
 | `.not` | 画面が異なれば成功します。保存画像がなければ `ASSERTION_FAILED` です |
 | 許容範囲 | `maxDiffPixels` と `maxDiffPixelRatio` の両方がある場合、小さい方を適用します |
+| [`ignoreSnapshots`](/reference/config#ignoresnapshots), `--ignore-snapshots` | マッチャーとその `.not` は引数を検証したうえで、画面も保存済みスクリーンショットも読み取らずに成功します |
 
 | エラー | 発生条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 画面を読み取る前に検証します。名前にパス区切り文字がある、受け付けないオプション（Playwright の `fullPage`、`animations`、`clip`）がある、値が範囲外、フレームに限定した screen に `expect` を使った場合。フレーム内ではロケーターを比較してください |
+| `INVALID_ARGUMENT` | 画面を読み取る前に検証します。名前にパス区切り文字がある、受け付けないオプション（Playwright の `animations`、`caret`、`scale`）がある、ロケーターに `fullPage` や `clip` を指定した、値が範囲外、フレームに限定した screen に `expect` を使った場合（フレーム内ではロケーターを比較してください）。初回の読み取り後：ビューポートにまったく重ならない `clip` |
+| `UNSUPPORTED_CAPABILITY` | 画面を読み取る前に、[`fullPageScreenshots`](/reference/engine#capabilities) を宣言していないエンジンで `fullPage` を指定した場合 |
 | `ASSERTION_FAILED` | 上の表のとおり、保存画像がない、異なる、または同じ実行中に保存された場合 |
 | `POLICY_DENIED` | 画面上のすべての機密フィールドをマスキングしたとエンジンが確認できない場合 |
 
@@ -276,9 +302,22 @@ await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('t
 | `maxDiffPixelRatio` | `number` | `0` |
 | `mask` | `readonly Locator[]` | - |
 | `maskColor` | `string` | `#ff00ff` |
-| `timeout` | `number` | `config.assertionTimeout` |
+| `timeout` | `number` | `config.expect.timeout` |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
 
-各オプションの説明は [`ScreenshotOptions`](#screenexpectation-and-screenshotoptions) にあります。
+- `threshold` は、1 ピクセルの色がどれだけ異なっても同じとみなすかの許容幅（0 が完全一致、1 まで）です。
+- `maxDiffPixels` は、異なってよいピクセル数です。
+- `maxDiffPixelRatio` は、異なってよいピクセルの割合（0 から 1）です。
+- [`config.expect.toHaveScreenshot`](/reference/config#expect-tohavescreenshot) は、デフォルトの `threshold` と、呼び出し時にどちらも指定しない場合のデフォルトの `maxDiffPixels`・`maxDiffPixelRatio` を設定します。
+- `mask` は、実行ごとに変化する内容を隠すため、比較前に塗りつぶすロケーターの一覧です。
+- `maskColor` は、`mask` の塗りつぶし色（`#rrggbb` 形式）です。
+- `timeout` は、アサーションの予算（ミリ秒）です。
+
+型は [`ScreenshotOptions`](#screenexpectation-and-screenshotoptions) です。
+
+- `fullPage` はスクロール可能なページ全体を比較します。Web エンジンと Electron エンジンが対応しており、モバイルとデスクトップのエンジンは未対応です。マスクはスクロール位置にかかわらず、ページ上でロケーターが置かれている位置に適用されます。
+- `clip` は、ビューポートの左上隅（`fullPage` 時はページの左上隅）から CSS ピクセル単位で測った 1 つの矩形を比較します。スクリーンショットの外に出る部分は省かれます。ビューポートにまったく重ならない `clip` は直ちに `INVALID_ARGUMENT` になります。ページの末尾より先の領域は、ページが後から伸びる可能性があるためタイムアウトまでリトライします。
 
 ### browser のマッチャー
 
@@ -334,16 +373,22 @@ await expect(browser).toHaveClass(browser.locator('.card'), 'card active');
 | --- | --- |
 | [`toBe`](#tobe) | `Object.is` で比較 |
 | [`toEqual`](#toequal) | 再帰的に構造の等価性を比較 |
+| [`toStrictEqual`](#tostrictequal) | 型と `undefined` を含めて等価性を比較 |
 | [`toMatchObject`](#tomatchobject) | 再帰的に部分一致を比較 |
 | [`toBeTruthy`, `toBeFalsy`](#tobetruthy-and-tobefalsy) | 真または偽と評価される値 |
 | [`toBeNull`, `toBeUndefined`, `toBeDefined`](#tobenull-tobeundefined-and-tobedefined) | `null`、`undefined`、または定義済み |
 | [`toHaveLength`](#tohavelength) | `length` が `expected` と等しい |
 | [`toHaveProperty`](#tohaveproperty) | パス上のプロパティ |
 | [`toContain`](#tocontain) | 文字列またはコレクションへの包含 |
+| [`toContainEqual`](#tocontainequal) | コレクションが等価な要素を含む |
 | [`toMatch`](#tomatch) | 文字列または `RegExp` の一致 |
 | [`toBeGreaterThan` など](#numeric-comparisons) | 数値の大小関係 |
 | [`toBeCloseTo`](#tobecloseto) | 差が `10 ** -digits / 2` 未満 |
+| [`toBeInstanceOf`](#tobeinstanceof) | クラスのインスタンス |
+| [`toThrow`](#tothrow) | 関数が例外をスローする |
+| [`resolves`, `rejects`](#resolves-and-rejects) | 確定した Promise に対するマッチャー |
 | [`toMatchSchema`](#matching-a-schema) | Standard Schema による検証 |
+| [`toBeOK`](#tobeok) | レスポンスステータスが 2xx |
 
 マッチャーが値を評価できない場合も、不一致と同じく `ASSERTION_FAILED` になります。たとえば、数値に `toContain` を使った場合や、数値の `length` を持たない値に `toHaveLength` を使った場合です。そのため `expect.poll` では、まだ最終的な形になっていない値も、1 回の失敗した読み取りとして扱います。
 
@@ -366,11 +411,26 @@ expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
 - プリミティブは `Object.is` で比較します。`NaN` は `NaN` と等しく、`0` は `-0` と等しくありません。
 - 配列とプレーンオブジェクトは内容、`Date` は時刻、`RegExp` はパターンとフラグ、`Map` と `Set` はエントリーで比較します。
 - 値が `undefined` のプロパティは存在しないものとして扱い、疎な配列はその位置に `undefined` を持つ配列と等しくなります。
-- クラスの型は比較しません。同じプロパティを持つクラスインスタンスとプレーンオブジェクトは等しくなります。`toStrictEqual` はありません。[含まれない機能](#not-included)を参照してください。
+- クラスの型は比較しません。同じプロパティを持つクラスインスタンスとプレーンオブジェクトは等しくなります。これらを比較するには [`toStrictEqual`](#tostrictequal) を使います。
+
+#### `toStrictEqual`
+
+[`toEqual`](#toequal) の等価性比較に加えて、`toEqual` が無視する点も比較します。
+
+```ts
+expect(order).toStrictEqual(new Order({ id: 7, note: undefined }));
+// ASSERTION_FAILED: expected { id: 7 } to strictly equal Order { id: 7, note: undefined }
+```
+
+- クラスの型も比較します。同じプロパティを持っていても、クラスインスタンスとプレーンオブジェクトは等しくありません。
+- 値が `undefined` のプロパティは、存在しないプロパティとは等しくありません。
+- `Map` や `Set` の中では、Jest と同様に、値が `undefined` のプロパティは引き続き存在しないプロパティと等しく扱われます。
+- 配列の空き要素は `undefined` と等しくありません（`[, 1]` は `[undefined, 1]` とは異なります）。
+- 失敗メッセージにはクラス名、`undefined` プロパティ、空き要素が表示されます。
 
 #### `toMatchObject`
 
-`expected` のすべてのプロパティが再帰的に一致することを求めます。
+`expected` のすべてのプロパティが再帰的に一致することを求めます。戻り値は `void` なので、検証後にプロパティを読み取る必要がある場合は元の値を保持してください。
 
 ```ts
 expect(order).toMatchObject({ customer: { name: 'Ada' }, lines: [{ sku: 'a' }, { sku: 'b' }] });
@@ -430,6 +490,18 @@ expect(rows).toContain(expect.objectContaining({ status: 'paid' }));
 - 文字列では `expected` も文字列である必要があり、部分文字列として含まれるかを調べます。この形式では非対称マッチャーは使えません。`expect('abc').toContain(expect.stringContaining('a'))` は失敗します。
 - コレクションでは、`expected` と等しい要素が必要です。この形式では[非対称マッチャー](#asymmetric-matchers)を使えます。
 
+#### `toContainEqual`
+
+[`toEqual`](#toequal) のルールで `expected` と等しい要素をコレクションが含むことを求めます。
+
+```ts
+expect(rows).toContainEqual({ sku: 'a', status: 'paid' });
+```
+
+- 配列、`Set`、その他の反復可能オブジェクトを受け付け、[非対称マッチャー](#asymmetric-matchers)も使えます。
+- 文字列は `ASSERTION_FAILED` で失敗します。部分文字列には [`toContain`](#tocontain) を使ってください。
+- コレクション形式の `toContain` も同じルールで比較するため、コレクションに対してはどちらも同じ結果になります。
+
 #### `toMatch`
 
 文字列または `RegExp` に一致することを求めます。
@@ -459,9 +531,67 @@ expect(totals.lineTotal).toBeCloseTo(60); // digits default: 2
 
 `toBeCloseTo(60)` は 59.996 を受け付け、59.99 は拒否します。無限大は、同じ符号の無限大と比較したときだけ成功します。
 
+#### `toBeInstanceOf`
+
+`instanceof` により、指定したクラスのインスタンスであることを求めます。
+
+```ts
+expect(error).toBeInstanceOf(TypeError);
+```
+
+クラスでない引数は `INVALID_ARGUMENT` です。
+
+#### `toThrow`
+
+関数を 1 回呼び出し、例外をスローすることを求めます。
+
+```ts
+expect(() => parsePrice('abc')).toThrow();
+expect(() => parsePrice('abc')).toThrow('not a price');
+expect(() => parsePrice('abc')).toThrow(/price$/);
+expect(() => parsePrice('abc')).toThrow(RangeError);
+expect(() => parsePrice('abc')).toThrow(new Error('abc is not a price'));
+// ASSERTION_FAILED: expected the function to throw an instance of RangeError, but it threw [TypeError: abc is not a price]
+```
+
+| 引数 | スローされた値が成功する条件 |
+| --- | --- |
+| なし | 何らかの値がスローされた |
+| `string` | メッセージがそのテキストを含む |
+| `RegExp` | メッセージが一致する |
+| クラス | `instanceof` でそのインスタンスである |
+| エラー | メッセージと `cause` の連鎖が同じ。エラー以外の `cause` は `toEqual` のルールで比較し、`null` や `undefined` の `cause` は `cause` なしとみなす |
+| [非対称マッチャー](#asymmetric-matchers) | マッチャーが受け入れる |
+
+- 文字列の `message` を持たないスロー値のメッセージはその値の文字列表現になるため、`toThrow('boom')` は `throw 'boom'` に一致します。
+- エラー引数はメッセージと `cause` の連鎖で比較し、クラスは比較しません。
+- 関数以外の値は、否定しても `ASSERTION_FAILED` で失敗します。上記以外の引数は `INVALID_ARGUMENT` です。
+- 非同期関数は例外をスローせず、reject する Promise を返します。そのため `toThrow` は失敗し、失敗メッセージで [`rejects`](#resolves-and-rejects) を使うよう案内します。`not.toThrow()` は Jest と同様に、Promise が reject するかどうかに関係なく成功します。
+- 関数内で `test.skip()` を呼ぶとテストがスキップされます。
+
+#### `resolves` と `rejects`
+
+`expect(promise).resolves` は Promise を待ち、その結果に対して値のマッチャーを実行します。`expect(promise).rejects` は拒否理由に対して実行します。すべての値のマッチャーが利用でき、いずれも Promise を返すため await してください。
+
+```ts
+await expect(loadOrder(7)).resolves.toMatchObject({ status: 'paid' });
+await expect(loadOrder(-1)).rejects.toThrow('no such order');
+await expect(loadOrder(-1)).rejects.toBeInstanceOf(NotFoundError);
+await expect(loadOrder(7)).resolves.not.toHaveProperty('error');
+// ASSERTION_FAILED: expected the promise to reject, but it resolved with {"id":7,"status":"paid"}
+```
+
+- `.not` は `resolves` や `rejects` の前でも後でもマッチャーだけを反転します。反対の結果で確定した Promise は常に失敗します。
+- `rejects` の後では、`toThrow` は関数を呼ばずに [`toThrow`](#tothrow) のルールで拒否理由を検証します。エラー以外の拒否理由も対象になるため、`rejects.toThrow('boom')` は `Promise.reject('boom')` で成功します（Jest では何もスローされなかったと報告されます）。
+- `resolves` の後では、`toThrow` は Jest と同様に、resolve された値がエラーならそのまま検証し、関数なら呼び出します。それ以外の値は何もスローされなかったとみなします。
+- `resolves.toMatchSchema(schema)` はスキーマの出力で解決します。
+- Promise でも thenable でもない値は `INVALID_ARGUMENT` です。
+- テスト本体が await しない呼び出しは、Promise が確定する前に本体が戻ると `STEP_NOT_AWAITED` でテストを失敗させます。
+- 独自のタイムアウトはなく、確定しない Promise はテストのタイムアウトで終了します。
+
 #### スキーマとの照合
 
-`toMatchSchema` は [Standard Schema](https://standardschema.dev) に従って値を検証します。Zod、Valibot、ArkType のスキーマなど、この仕様を実装するライブラリを使えます。アプリが API のパースに使っているスキーマを渡せば、API がそこから外れたときにテストが失敗します。スキーマの出力を型付きで返すため、後続のテストではキャストせずにプロパティを読めます。
+`toMatchSchema` は [Standard Schema](https://standardschema.dev) に従って値を検証します。Zod、Valibot、ArkType のスキーマなど、この仕様を実装するライブラリを使えます。スキーマの出力を型付きで返すため、後続のテストではキャストせずにプロパティを読めます。
 
 ```ts
 import { z } from 'zod';
@@ -474,8 +604,23 @@ expect(users.map((user) => user.name)).toContain('Ada');
 
 - 失敗時は、すべての問題をパスとともに表示します（`1.email: Invalid email address`）。
 - スキーマの出力を返すため、デフォルト値や変換も適用されます。
-- マッチャーは await される前に戻るため、非同期で検証するスキーマ（非同期の refinement）は `INVALID_ARGUMENT` になります。
+- 非同期で検証するスキーマ（非同期の refinement）は `INVALID_ARGUMENT` になります。
 - 否定すると、値が一致しないときに成功し、何も返しません。
+
+#### `toBeOK`
+
+ステータスが 2xx（200 から 299）の [`WebResponse`](/reference/request#webresponse) を求めます。`request`、`browser.waitForResponse`、`route.fetch()` の戻り値を受け取ります。
+
+```ts
+const created = await request.post('/api/orders', { json: { sku: 'A1' } });
+expect(created).toBeOK();
+// ASSERTION_FAILED: expected a 2xx status, got 404 from https://shop.test/api/orders
+```
+
+- 失敗時はステータスと、`response.url` のオリジンとパス（認証情報、クエリ、フラグメントを除く）を表示します。絶対 `http` または `https` URL でない場合は URL を省略します。ボディは読み取りません。
+- ステータス番号など `WebResponse` 以外の型はコンパイルエラーになり、`strictNullChecks` 下では `WebResponse | undefined` も同様です。`any` 型の値はコンパイルを通ります。ジェネリックなヘルパーでは引数の型を `WebResponse` にしてください（`R extends WebResponse` はコンパイルできません）。
+- 実行時は、数値の `status` と文字列の `url` を持つオブジェクトをレスポンスとして検証します。どちらかのフィールドが欠けているか型が異なる値は、否定しても `ASSERTION_FAILED` で失敗します。
+- 2xx ステータスを待つには、呼び出しをポーリングします（`await expect.poll(() => request.get('/api/jobs/7')).toBeOK()`）。
 
 #### 失敗メッセージ
 
@@ -490,11 +635,11 @@ expect(created, 'the company exists through the API').toBeTruthy();
 
 #### 含まれない機能
 
-ユニットテストランナーのマッチャー（`toThrow`、`toBeInstanceOf`、`toBeNaN`、`toStrictEqual`、`resolves`、`rejects`、`expect.extend`）は `expect` に含まれません。E2E テストが検証するアプリの表示内容と API の戻り値は、値のマッチャーで扱えます。[API](/api-testing)を参照してください。コード単位の検証には、ユニットテストランナーを使います。
+`toBeNaN` と `expect.extend` は `expect` に含まれません。`toBe(NaN)` は `NaN` で成功し、独自マッチャーの代わりには `expect` を呼ぶヘルパー関数を使います。
 
 ### 非対称マッチャー
 
-非対称マッチャーは、`toEqual`、`toMatchObject`、コレクション形式の `toContain`、`toHaveProperty` の値に指定できます。通常なら等価性を比較する箇所で、代わりにマッチャーへ判定を委ねます。Jest のマッチャーを、Jest のルールで使います。
+非対称マッチャーは、`toEqual`、`toStrictEqual`、`toMatchObject`、`toContainEqual`、コレクション形式の `toContain`、`toHaveProperty` の値に指定できます。`toThrow` もスローされた値に対して受け付けます。通常なら等価性を比較する箇所で、代わりにマッチャーへ判定を委ねます。Jest のマッチャーを、Jest のルールで使います。
 
 | マッチャー | 一致する対象 |
 | --- | --- |
@@ -504,6 +649,7 @@ expect(created, 'the company exists through the API').toBeTruthy();
 | `expect.arrayContaining(sample)` | `sample` の全要素を含む配列。順序は問いません。各要素を `toEqual` のルールで比較します |
 | `expect.stringContaining(text)` | `text` を部分文字列として含む文字列 |
 | `expect.stringMatching(text \| RegExp)` | RegExp の判定が true になる文字列。テキストも RegExp にコンパイルするため、`'a.b'` は `'axb'` に一致します |
+| `expect.closeTo(number, digits?)` | `number` との差が `10 ** -digits / 2` 未満の数値（[`toBeCloseTo`](#tobecloseto) と同じルール）。`digits` のデフォルトは 2 |
 
 ```ts
 expect(created).toEqual({
@@ -511,12 +657,14 @@ expect(created).toEqual({
   createdAt: expect.any(String),
   roles: expect.arrayContaining(['member']),
   profile: expect.objectContaining({ name: 'Ada' }),
+  total: expect.closeTo(59.99),
 });
 expect(rows).toContain(expect.objectContaining({ status: 'paid' }));
 expect(response).toHaveProperty('body.total', expect.any(Number));
 ```
 
-- 失敗メッセージでは、マッチャーを `Any<Number>`、`ObjectContaining {"name":"Ada"}` のような説明として表示します。
+- 失敗メッセージでは、マッチャーを `Any<Number>`、`ObjectContaining {"name":"Ada"}`、`CloseTo 59.99 (2 digits)` のような説明として表示します。
+- `expect.closeTo` の `number` が数値でない場合、または `digits` が 0 以上の整数でない場合は `INVALID_ARGUMENT` です。
 - マッチャーは入れ子にできます。`objectContaining` のサンプルに `expect.any` を含められます。
 - 文字列形式の `toContain` では使えません。[`toContain`](#tocontain) を参照してください。
 
@@ -549,6 +697,7 @@ ASSERTION_FAILED: 2 soft assertions failed
 - テスト本体が別の例外をスローした場合やタイムアウトした場合、そのエラーを試行の判定として維持し、ソフトアサーションの失敗を `secondaryErrors` に併記します。
 - ソフトアサーションの失敗後に `test.skip(...)` で自らスキップしても、テスト本体は失敗します。ソフトアサーションの失敗が試行のエラーになり、スキップ理由は試行の `skip` に保持します。
 - ソフトな `toMatchSchema` は、一致したときにスキーマの出力を返し、失敗を保持した後は `undefined` を返します。型にもその違いが反映されます。
+- `expect.soft(promise).resolves` と `.rejects` もソフトに動作し、失敗を保持した後、返された Promise は解決します。
 
 <Note>
 テスト本体の外では失敗を後でまとめる対象がないため、`expect.soft` は `expect` と同じく直ちにスローします。単独のスクリプトや、ソフトアサーションの失敗を処理した後に実行する `afterEach` フックが該当します。`expect.soft.poll` はありません。`expect.poll` は自分自身のタイムアウトで失敗します。
@@ -571,19 +720,21 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
-| `timeout` | `number` | 試行中は `config.assertionTimeout`、それ以外は 5000 ms |
-| `interval` | `number` | `100` |
+| `timeout` | `number` | 試行またはフック中は `config.expect.timeout`、それ以外は 5000 ms |
+| `interval`（非推奨） | `number` | - |
+| `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
 | `message` | `string` | - |
 
-- `timeout` は期限までのミリ秒数で、0 以上の有限の数値です。テスト本体ではテストの期限、`afterEach` 中はフックの `cleanupTimeout` が上限になります。`0` はその上限までポーリングする指定なので、テストの外では `INVALID_CONFIG` になります。
-- `interval` は読み取り間の待ち時間（ミリ秒）で、0 より大きい有限の数値です。
+- `timeout` は期限までのミリ秒数で、0 以上の有限の数値です。テスト本体ではテストの期限、`afterEach` 中はフックの `cleanupTimeout` が上限になります。`beforeAll`、`afterAll`、ワーカーフィクスチャの後処理ではフックの期限が上限です。`0` はその上限までポーリングする指定なので、テスト・フック・ホスト型セッションの外では `INVALID_CONFIG` になります。最大タイムアウトは 2147483647 ms です。ホスト型セッション（`openHost()`）でもデフォルトは `config.expect.timeout` です。
+- `interval` は読み取り間の待ち時間（ミリ秒）で、0 より大きい有限の数値です。非推奨のため `intervals: [<ms>]` を使ってください。2027 年 4 月 1 日より前に削除されることはありません。
+- `intervals` は、ミリ秒単位の待ち時間の空でない配列です。各要素は正の安全な整数である必要があります。待ち時間は先頭から順に使われ、最後の要素が繰り返されます。
 - `message` は、タイムアウトエラーのマッチャーの行の後に追加する 1 行です。
 
 すべての値のマッチャーを使え、戻り値は Promise になります。
 
-- 毎回 `read` を呼び出してマッチャーを実行します。マッチャーの失敗も `read` の例外も、1 回の失敗した読み取りとして扱います。`read` が応答しない場合は期限で打ち切ります。
+- 毎回 `read` を呼び出してマッチャーを実行します。`read` が `test.skip()` や `test.fixme()` を呼んだ場合を除き、マッチャーの失敗も `read` の例外も 1 回の失敗した読み取りとして扱います。`read` が応答しない場合は期限で打ち切ります。どちらの呼び出しもポーリングを終了し、テストをスキップにします。
 - `toMatchSchema` は、成功した読み取りのスキーマ出力で解決します。
-- 試行がキャンセルされると `CANCELLED` でループを止めます。試行の期限に達すると、その期限を示す `ASSERTION_FAILED` で止めます。進行中の `read` は待たなくなるだけで、停止はしません。そこで開始した処理は続くことがあります。
+- 試行がキャンセルされると `CANCELLED` でループを止めます。試行の期限に達すると、テストやホスト型セッションは `TEST_TIMEOUT` で失敗します。失敗した読み取りがあれば、テスト本体やホスト型セッションでは最後の失敗が `secondaryErrors` に記録され、スイートのフックやワーカーフィクスチャの後処理ではタイムアウトメッセージに含められます。進行中の `read` は待たなくなるだけで停止はしません。そこで開始した処理は続くことがありますが、実行中のステップはキャンセルされ、以降のステップ呼び出しは拒否されます。
 - `expect.poll` はレポートのステップとして記録しません。タイムアウトはテストの失敗としてだけ現れます。
 
 期限に達すると `ASSERTION_FAILED` をスローします。マッチャー、指定されていれば `message`、最後の読み取り結果の順に表示します。最後の結果は、マッチャーの失敗、`read` のエラー、または `no read completed` です。
@@ -597,7 +748,7 @@ last: expected "running" not to be "running"
 | エラー | 発生条件 |
 | --- | --- |
 | `ASSERTION_FAILED` | 成功する読み取りがないまま期限に達した場合 |
-| `INVALID_CONFIG` | 最初の読み取り前に、`timeout` または `interval` が範囲外と判明した場合 |
+| `INVALID_CONFIG` | 最初の読み取り前に、オプションがプレーンオブジェクトでない、未知のオプションがある、`timeout`・`interval`・`intervals` が範囲外、または `interval` と `intervals` の両方が指定されている場合 |
 | `CANCELLED` | 試行がキャンセルまたはタイムアウトした場合 |
 | `STEP_NOT_AWAITED` | ポーリングを開始したフェーズが、ポーリングの実行中に戻った場合 |
 | `HOOK_FAILED` | `beforeAll` または `afterAll` フックが、ポーリングの実行中に戻った場合 |
@@ -608,34 +759,83 @@ last: expected "running" not to be "running"
 
 ポーリングが後続のテストを失敗させることはありません。フェーズの終了後も動き続けている処理（タイムアウト後のテスト本体など）が開始したポーリングは、最初の読み取りの前にキャンセルされます。
 
-## 動作
+### ブロックのリトライ
 
-マッチャー群に共通するルールです。
+`expect(fn).toPass()` は、例外をスローしなくなるまでブロックをリトライします。同じ試行の中で複数のアサーションが同時に成功する必要があるときに使います。変化する単一の値には [`expect.poll`](#polling-a-value) を使ってください。
+
+```ts
+await expect(async () => {
+  const response = await fetch(`${app.baseUrl}/api/orders/42`);
+  expect(response.status).toBe(200);
+  await expect(screen.getByRole('status')).toHaveText('Ready', { timeout: 200 });
+}, 'the order is ready').toPass({ timeout: 5_000 });
+```
+
+| オプション | 型 | デフォルト |
+| --- | --- | --- |
+| `timeout` | `number` | [`config.expect.toPass.timeout`](/reference/config#expect-topass)、または `0` |
+| `intervals` | `readonly number[]` | [`config.expect.toPass.intervals`](/reference/config#expect-topass)、または `[100, 250, 500, 1000]` |
+
+- `timeout` は期限までのミリ秒数（0 から 2147483647）です。`0` のときはタイムアウトを設けず、テストまたはフックの期限までブロックをリトライします。テスト、フック、ホスト型セッション（`openHost()`）の外では、正の `timeout` が必要です。
+- `intervals` はリトライ間の待ち時間（ミリ秒）の配列です。各要素は正の安全な整数である必要があります。最後の要素が繰り返されます。
+
+各試行でブロックを呼び出して await します。
+
+- ブロックが `test.skip()` や `test.fixme()` を呼んだ場合を除き、ブロックが例外をスローするか返した Promise が reject するとその試行は失敗します。どちらの呼び出しもリトライを終了し、テストをスキップにします。試行が失敗すると、次の待ち時間の後にブロックを再度呼び出します。
+- `.not.toPass()` は、最初に失敗した試行で成功します。すべての試行が成功したまま期限に達すると失敗します。
+- `expect.soft(fn).toPass()` は、タイムアウトをソフトアサーションの失敗として保持し、テスト本体を続行します。
+- `expect(fn, message)` は、タイムアウトエラーに `message` を追加します。
+- すべての `toPass` 呼び出しを await してください。ルールは[値のポーリング](#polling-a-value)と同じです。
+
+ブロック内の動作は次のとおりです。
+
+- ロケーターマッチャーは各試行でアサーションのタイムアウト全体まで待機します。期限内により多くのリトライを行えるよう、短い `timeout` を指定してください。
+- `expect.soft` は失敗をテスト本体の終了まで保持するため、試行を失敗させません。`expect` を使ってください。
+- すべての試行のステップがレポートに現れるため、成功したテストでも初期の試行で失敗したステップが表示されることがあります。
+- 試行が失敗するか期限で打ち切られると、その中で実行中のステップはキャンセルされ、その試行からの以降のステップ呼び出しは拒否されます。
+
+期限に達すると `ASSERTION_FAILED` をスローします。呼び出し名、指定されていれば `message`、最後のエラーの順に表示します。
+
+```text
+expect(...).toPass() timed out after 5000 ms
+the order is ready
+last: expected 202 to be 200
+```
+
+1 回も試行が完了しなかった場合、最後の行は `last: no try completed` になります。`.not.toPass()` の場合は `last: the block passed` です。
+
+`timeout` を指定しない場合、成功しないブロックはテストがタイムアウトするまで実行され続けます。そのときのエラーは `TEST_TIMEOUT`（フック内ではフックのタイムアウトエラー）です。失敗した試行があれば、テスト本体やホスト型セッションではブロックの最後のエラーが `secondaryErrors` に記録され、スイートのフックやワーカーフィクスチャの後処理ではタイムアウトメッセージに含められます。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `ASSERTION_FAILED` | 成功する試行がないまま期限に達した場合 |
+| `INVALID_ARGUMENT` | `expect` に渡した値が関数でない場合 |
+| `INVALID_CONFIG` | 最初の試行前に、オプションがプレーンオブジェクトでない、未知のオプションがある、`timeout` や `intervals` が範囲外、またはテストやフックの外で正の `timeout` が指定されていない場合 |
+| `CANCELLED` | 試行がキャンセルまたはタイムアウトした場合 |
+| `STEP_NOT_AWAITED` | 呼び出しを開始したフェーズが、その実行中に戻った場合 |
+| `HOOK_FAILED` | `beforeAll` または `afterAll` フックが、その呼び出しの実行中に戻った場合 |
+
+## 動作
 
 ### タイムアウトと失敗
 
 | 項目 | 値 |
 | --- | --- |
-| デフォルトタイムアウト | [`config.assertionTimeout`](/reference/config#assertiontimeout) |
+| デフォルトタイムアウト | [`config.expect.timeout`](/reference/config#expect-timeout) |
 | 上書き | すべてのロケーターと `browser` のマッチャーで、ミリ秒単位の `{ timeout }` |
-| 読み取り | 開始から 0、20、50 ms、その後は開始から 100 ms ごと |
 | 未知のオプション | `INVALID_ARGUMENT`。[オプションの検証](#option-validation)を参照 |
 | 失敗コード | `ASSERTION_FAILED`、終了コード 1 |
 
 ### 否定
 
-`.not` はマッチャーを反転します。否定したマッチャーは、その否定条件が一定期間成立した場合にだけ成功します。
-
-- 1000 ms 連続して成立すると成功します。
-- `{ timeout }` が 1000 ms より短い場合、その全時間を通して否定条件が成立していれば、期限の時点で成功します。
-- 時間の計測は、否定条件の成立を最初に観測した読み取りの開始時点からです。そのため、時間のかかる読み取りも含めて数えます。
+`.not` はマッチャーを反転します。Playwright と同様、否定したマッチャーは否定条件を満たす最初の読み取りで成功し、タイムアウトまでに満たさなければ失敗します。
 
 ### 厳密性
 
 - 肯定形のロケーターマッチャーには、ちょうど 1 つの一致が必要です。例外は `toHaveCount` と、リスト形式の `toHaveText`、`toContainText` です。
-- 一致が 0 件なら、タイムアウトまでポーリングを続けます。
+- 一致が 0 件なら、下記の 0 件を受け付けるマッチャーを除き、タイムアウトまでポーリングを続けます。
 - 複数一致すると、直ちに `LOCATOR_AMBIGUOUS` で失敗します。
-- `toBeHidden`、`toBeVisible({ visible: false })`、`toBeAttached({ attached: false })`、可視性の否定、`toBeAttached` の否定は、0 件の一致を受け付けます。
+- `toBeHidden`、`toBeVisible({ visible: false })`、`toBeAttached({ attached: false })`、可視性の否定、`toBeAttached` の否定、`toBeInViewport` の否定は、0 件の一致を受け付けます。
 - これらと `toHaveCount`、リスト形式、および `waitFor({ state: 'detached' })` と `'hidden'` では、ドキュメントにないフレーム内のロケーターを、フレーム待ちではなく 0 件として扱います。iframe が閉じると `toHaveCount(0)` は成功します。
 
 ### テキストの照合
@@ -657,12 +857,11 @@ last: expected "running" not to be "running"
 | `toHaveAttribute` | `getAttribute()` と同じく `POLICY_DENIED`。すべての属性名と否定も対象 |
 | `toHaveAccessibleName`、`toHaveRole`、状態のマッチャー | 通常どおりに判定 |
 
-伏せられた値を `''` と読むと、入力済みのパスワード欄を空だと判定してしまいます。また、伏せられた `value` 属性を不存在と読むと、実際には属性のあるパスワード欄で `not.toHaveAttribute('value')` が成功してしまいます。フィールドそのものではなく、入力した結果を検証してください。
+フィールドそのものではなく、入力した結果を検証してください。
 
 ### オプションの検証
 
-- マッチャーは、受け付けないオプションキーや真偽値ではないフラグを、画面を読む前に `INVALID_ARGUMENT` で拒否します。
-- TypeScript では型で検出できますが、`e2e run` は型チェックをしません。そのため、JavaScript のテストや動的に生成したオプションオブジェクトにもこの検証を行います。
+- マッチャーは、受け付けないオプションキーや真偽値ではないフラグを、画面を読む前に `INVALID_ARGUMENT` で拒否します。`e2e run` は型チェックをしないため、JavaScript のテストや動的に生成したオプションオブジェクトにはこの検証が働きます。
 - `toBeChecked` の `indeterminate` や `toHaveText` の `useInnerText` など、e2e が実装していない Playwright のオプションも、黙ってデフォルトで動かず、このエラーになります。
 - Playwright がこれらのマッチャーに提供する真偽値オプション（`checked`、`enabled`、`visible`、`attached`）は、ここでも同じように動作します。
 
@@ -671,30 +870,26 @@ last: expected "running" not to be "running"
 ### `ExpectCall`、`SoftExpectCall`、`Expect`
 
 ```ts
-/** `T`, or `never` when `T` is `any`, so an `any` argument skips an overload. */
 type NotAny<T> = 0 extends 1 & T ? never : T;
 
-/** The `expect(actual)` call: a locator, `screen`, an engine fixture, or a value, told apart by the argument. */
 export interface ExpectCall {
   <L extends Locator>(actual: NotAny<L>, message?: string): AsyncExpectation;
   <S extends Screen>(actual: NotAny<S>, message?: string): ScreenExpectation;
   <E extends object>(actual: Expectable<E>): E;
+  <F extends () => unknown>(actual: NotAny<F>, message?: string): PassExpectation<F>;
   <T>(actual: T, message?: string): ValueExpectation<T>;
 }
 
-/** The `expect.soft(actual)` call: `expect(actual)` whose failures are kept instead of thrown. */
 export interface SoftExpectCall {
   <L extends Locator>(actual: NotAny<L>, message?: string): AsyncExpectation;
   <S extends Screen>(actual: NotAny<S>, message?: string): ScreenExpectation;
   <E extends object>(actual: Expectable<E>): E;
+  <F extends () => unknown>(actual: NotAny<F>, message?: string): PassExpectation<F, SoftValueExpectation<F>>;
   <T>(actual: T, message?: string): SoftValueExpectation<T>;
 }
 
-/** The `expect` entry: the call, `expect.poll`, `expect.soft`, and the asymmetric matchers. */
 export interface Expect extends ExpectCall {
-  /** Re-reads a value until the chosen matcher holds or `timeout` passes. */
   poll<T>(read: () => T | Promise<T>, options?: PollOptions): PollExpectation<T>;
-  /** The same matchers, a failure kept on the attempt instead of thrown; the attempt fails once the body has settled. */
   readonly soft: SoftExpectCall;
   any(sample: Class | typeof BigInt | typeof Symbol): AsymmetricMatcher;
   anything(): AsymmetricMatcher;
@@ -702,73 +897,43 @@ export interface Expect extends ExpectCall {
   arrayContaining(sample: readonly unknown[]): AsymmetricMatcher;
   stringContaining(sample: string): AsymmetricMatcher;
   stringMatching(sample: string | RegExp): AsymmetricMatcher;
+  closeTo(expected: number, digits?: number): AsymmetricMatcher;
 }
 ```
 
 ### `AsyncExpectation` と `TextMatcherOptions`
 
 ```ts
-/**
- * The locator matchers. An option a matcher does not take, or a flag that is
- * not a boolean, is `INVALID_ARGUMENT` before the first read.
- */
 export interface AsyncExpectation {
-  /** Inverts the matcher. A negated matcher passes after 1000 ms of continuous truth. */
   readonly not: AsyncExpectation;
-  /** Waits for visibility; `visible: false` waits for hidden or absent state, as `toBeHidden`. */
   toBeVisible(options?: { visible?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for hidden or absent state. */
   toBeHidden(options?: { timeout?: number }): Promise<void>;
-  /** Waits for one match to exist, visible or not; `attached: false` waits for none. */
+  toBeInViewport(options?: { ratio?: number; timeout?: number }): Promise<void>;
   toBeAttached(options?: { attached?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for enabled state; `enabled: false` waits for disabled state. */
   toBeEnabled(options?: { enabled?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for disabled state. */
   toBeDisabled(options?: { timeout?: number }): Promise<void>;
-  /** Waits for an enabled control that is not read-only; `editable: false` waits for a disabled or read-only one. A node with no read-only state, a button included, fails either way. */
   toBeEditable(options?: { editable?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for checked state; `checked: false` waits for unchecked state. */
   toBeChecked(options?: { checked?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for selected state. */
   toBeSelected(options?: { timeout?: number }): Promise<void>;
-  /** Waits for expanded state. */
   toBeExpanded(options?: { timeout?: number }): Promise<void>;
-  /** Waits for focused state. */
   toBeFocused(options?: { timeout?: number }): Promise<void>;
-  /**
-   * Waits for a node the engine reports empty: on the web an input or
-   * textarea with no value, or any other element whose text content trims to
-   * nothing; on a device a text field with no value, or a node with no text
-   * or value in its subtree. Denied on a secure field.
-   */
   toBeEmpty(options?: { timeout?: number }): Promise<void>;
-  /** Waits for exact normalized text; a list waits for exactly that many matches, each with its entry's text, in order. */
   toHaveText(expected: TextMatch, options?: TextMatcherOptions): Promise<void>;
   toHaveText(expected: readonly TextMatch[], options?: TextMatcherOptions): Promise<void>;
-  /** Waits for contained normalized text; a list waits for each entry to be contained by a distinct match, in order, extra matches allowed. */
   toContainText(expected: TextMatch, options?: TextMatcherOptions): Promise<void>;
   toContainText(expected: readonly TextMatch[], options?: TextMatcherOptions): Promise<void>;
-  /** Waits for a form control's value, compared as it is. */
   toHaveValue(expected: TextMatch, options?: { timeout?: number }): Promise<void>;
-  /** Waits for the attribute to be present; with `value`, for it to match. */
   toHaveAttribute(name: string, options?: { timeout?: number }): Promise<void>;
   toHaveAttribute(name: string, value: TextMatch, options?: TextMatcherOptions): Promise<void>;
-  /** Waits for an exact match count. */
   toHaveCount(expected: number, options?: { timeout?: number }): Promise<void>;
-  /** Waits for an accessible name. */
   toHaveAccessibleName(expected: TextMatch, options?: TextMatcherOptions): Promise<void>;
-  /** Waits for the role; `img` is read as `image`, as `getByRole` reads it. */
   toHaveRole(role: Role | RoleAlias, options?: { timeout?: number }): Promise<void>;
-  /** Waits for the one match to look like its stored screenshot; see [Screenshot matchers](#screenshot-matchers). */
   toHaveScreenshot(name: string, options?: ScreenshotOptions): Promise<void>;
   toHaveScreenshot(options?: ScreenshotOptions): Promise<void>;
 }
 
-/** Options of a locator matcher that compares text. */
 export interface TextMatcherOptions {
-  /** Compares a string case-insensitively; on a RegExp, `true` adds the `i` flag and `false` removes it. */
   ignoreCase?: boolean;
-  /** Assertion budget in milliseconds. */
   timeout?: number;
 }
 ```
@@ -777,25 +942,19 @@ export interface TextMatcherOptions {
 
 ```ts
 export interface ScreenExpectation {
-  /** Inverts the matcher: waits for the screen to differ from its stored screenshot. */
   readonly not: ScreenExpectation;
-  /** Waits for the screen to look like its stored screenshot, `name` or one named after the test. */
-  toHaveScreenshot(name: string, options?: ScreenshotOptions): Promise<void>;
-  toHaveScreenshot(options?: ScreenshotOptions): Promise<void>;
+  toHaveScreenshot(name: string, options?: ScreenScreenshotOptions): Promise<void>;
+  toHaveScreenshot(options?: ScreenScreenshotOptions): Promise<void>;
 }
 
+export interface ScreenScreenshotOptions extends ScreenshotOptions, AppScreenshotOptions {}
+
 export interface ScreenshotOptions {
-  /** How far one pixel's color may drift and still count as the same, from 0 (exact) to 1. Default `0.2`. */
   threshold?: number;
-  /** How many pixels may differ. Default `0`. */
   maxDiffPixels?: number;
-  /** What share of the pixels may differ, from 0 to 1. Default `0`. */
   maxDiffPixelRatio?: number;
-  /** Locators painted over before comparing, for content that changes from run to run. */
   mask?: readonly Locator[];
-  /** Color of the `mask` boxes, `#rrggbb`. Default `#ff00ff`. */
   maskColor?: string;
-  /** Assertion budget in milliseconds. */
   timeout?: number;
 }
 ```
@@ -804,13 +963,9 @@ export interface ScreenshotOptions {
 
 ```ts
 export interface BrowserExpectation {
-  /** Inverts the matcher. */
   readonly not: BrowserExpectation;
-  /** Waits for the current URL to match; `ignoreCase` compares a string case-insensitively and adds the `i` flag to a RegExp, `false` removes it. */
   toHaveURL(expected: string | RegExp, options?: { ignoreCase?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for the current title to match. */
   toHaveTitle(expected: TextMatch, options?: { timeout?: number }): Promise<void>;
-  /** Waits for the target's `class` attribute to match: a string is the whole normalized class list, a RegExp is tested against it. */
   toHaveClass(target: Locator, expected: TextMatch, options?: { timeout?: number }): Promise<void>;
 }
 ```
@@ -819,84 +974,79 @@ export interface BrowserExpectation {
 
 ```ts
 export interface ValueExpectation<T> {
-  /** Inverts the matcher. */
   readonly not: NegatedValueExpectation<T>;
-  /** Compares with Object.is. */
+  readonly resolves: PromisedValueExpectation<Awaited<T>>;
+  readonly rejects: PromisedValueExpectation<unknown>;
   toBe(expected: T): void;
-  /** Performs recursive structural equality; `undefined` properties are ignored and class types are not compared. */
   toEqual(expected: unknown): void;
-  /** Requires every property of `expected` to match recursively; extra properties on the value are fine, arrays must match element-wise with equal length. */
+  toStrictEqual(expected: unknown): void;
   toMatchObject(expected: object): void;
-  /** Requires a truthy value. */
   toBeTruthy(): void;
-  /** Requires a falsy value. */
   toBeFalsy(): void;
-  /** Requires null. */
   toBeNull(): void;
-  /** Requires undefined. */
   toBeUndefined(): void;
-  /** Requires any value but undefined; null passes. */
   toBeDefined(): void;
-  /** Requires a `length` property equal to `expected`: a string, an array, or anything array-like. */
   toHaveLength(expected: number): void;
-  /** Requires the property at `path` to exist; with `expected`, to equal it by `toEqual` rules. */
   toHaveProperty(path: PropertyPath, ...expected: [] | [expected: unknown]): void;
-  /** Requires string or collection containment. */
   toContain(expected: unknown): void;
-  /** Requires a string or regexp match. */
+  toContainEqual(expected: unknown): void;
   toMatch(expected: string | RegExp): void;
-  /** Requires a numeric lower bound. */
   toBeGreaterThan(expected: number): void;
-  /** Requires a numeric lower bound, inclusive. */
   toBeGreaterThanOrEqual(expected: number): void;
-  /** Requires a numeric upper bound. */
   toBeLessThan(expected: number): void;
-  /** Requires a numeric upper bound, inclusive. */
   toBeLessThanOrEqual(expected: number): void;
-  /** Requires a number within `10 ** -digits / 2` of `expected`; `digits` defaults to 2. */
   toBeCloseTo(expected: number, digits?: number): void;
-  /**
-   * Requires the value to pass a synchronous Standard Schema (Zod, Valibot,
-   * ArkType, ...) and returns the schema's output, typed:
-   * `const users = expect(await response.json()).toMatchSchema(Users)`.
-   * A schema that validates asynchronously is `INVALID_ARGUMENT`.
-   */
+  toBeInstanceOf(expected: Class): void;
+  toThrow(expected?: ThrowExpectation): void;
   toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): StandardSchemaV1.InferOutput<Schema>;
+  toBeOK(...valueIsNotAResponse: [unknown] extends [T] ? [] : [T] extends [WebResponse] ? [] : [never]): void;
 }
 
-/** `expect(value).not`: every value matcher inverted, none returning a value; `Back` is what `.not` returns to. */
-export type NegatedValueExpectation<T, Back = ValueExpectation<T>> = {
+export type ValueMatcherName = Exclude<keyof ValueExpectation<unknown>, 'not' | 'resolves' | 'rejects'>;
+
+export type NegatedValueExpectation<T, Back = ValueExpectation<T>, Kept = never> = {
   readonly not: Back;
+  readonly resolves: NegatedPromisedValueExpectation<Awaited<T>, Kept>;
+  readonly rejects: NegatedPromisedValueExpectation<unknown, Kept>;
 } & {
-  readonly [K in Exclude<keyof ValueExpectation<T>, 'not'>]: (...args: Parameters<ValueExpectation<T>[K]>) => void;
+  readonly [K in ValueMatcherName]: (...args: Parameters<ValueExpectation<T>[K]>) => void;
 };
 
-/** `expect.soft(value)`: the value matchers, with `toMatchSchema` returning `undefined` after a kept failure. */
-export type SoftValueExpectation<T> = Omit<ValueExpectation<T>, 'toMatchSchema' | 'not'> & {
-  readonly not: NegatedValueExpectation<T, SoftValueExpectation<T>>;
+export type SoftValueExpectation<T> = Omit<ValueExpectation<T>, 'toMatchSchema' | 'not' | 'resolves' | 'rejects'> & {
+  readonly not: NegatedValueExpectation<T, SoftValueExpectation<T>, undefined>;
+  readonly resolves: PromisedValueExpectation<Awaited<T>, undefined>;
+  readonly rejects: PromisedValueExpectation<unknown, undefined>;
   toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): StandardSchemaV1.InferOutput<Schema> | undefined;
 };
 
-/** A class, abstract or not: what `expect.any` takes. */
+export type PromisedValueExpectation<T, Kept = never> = {
+  readonly not: NegatedPromisedValueExpectation<T, Kept>;
+} & {
+  readonly [K in Exclude<ValueMatcherName, 'toMatchSchema'>]: (
+    ...args: Parameters<ValueExpectation<T>[K]>
+  ) => Promise<void>;
+} & {
+  toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): Promise<StandardSchemaV1.InferOutput<Schema> | Kept>;
+};
+
+export type NegatedPromisedValueExpectation<T, Kept = never> = {
+  readonly not: PromisedValueExpectation<T, Kept>;
+} & {
+  readonly [K in ValueMatcherName]: (...args: Parameters<ValueExpectation<T>[K]>) => Promise<void>;
+};
+
+export type ThrowExpectation = string | RegExp | Class | Error | AsymmetricMatcher;
+
 export type Class = abstract new (...args: never[]) => unknown;
 
-/** A property path for `toHaveProperty`: dotted (`'user.address.city'`) or one key per element (`['user', 'address', 'city']`). */
 export type PropertyPath = string | readonly (string | number)[];
 ```
 
 ### `AsymmetricMatcher`
 
 ```ts
-/**
- * A stand-in for a value inside `toEqual`, `toMatchObject`, `toContain`, and
- * `toHaveProperty`: `expect.any(Number)` in place of a number,
- * `expect.objectContaining({ id: 1 })` in place of a record. The structural
- * matchers ask it whether a value matches instead of comparing.
- */
 export interface AsymmetricMatcher {
-  /** Whether `other` satisfies the matcher. */
   asymmetricMatch(other: unknown): boolean;
-  /** The matcher's name, `ObjectContaining`; a failure message adds the sample. */
   toString(): string;
 }
 ```
@@ -905,34 +1055,30 @@ export interface AsymmetricMatcher {
 
 ```ts
 export interface PollOptions {
-  /** Deadline in milliseconds. Default 5000. */
   timeout?: number;
-  /** Pause between reads in milliseconds. Default 100. */
   interval?: number;
-  /** Extra line in the timeout error, after the matcher line. */
+  intervals?: readonly number[];
   message?: string;
 }
 
-/**
- * The asynchronous form of every `ValueExpectation<T>` matcher: the same
- * names and parameters, each resolving once the re-read value passes;
- * `toMatchSchema` resolves to the schema's output for the passing read.
- * Derived from `ValueExpectation<T>` so the two cannot drift.
- */
-export type PollExpectation<T> = {
-  readonly not: NegatedPollExpectation<T>;
-} & {
-  readonly [K in Exclude<keyof ValueExpectation<T>, 'not' | 'toMatchSchema'>]: (
-    ...args: Parameters<ValueExpectation<T>[K]>
-  ) => Promise<void>;
-} & {
-  toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): Promise<StandardSchemaV1.InferOutput<Schema>>;
+export type PollExpectation<T> = PromisedValueExpectation<T>;
+
+export type NegatedPollExpectation<T> = NegatedPromisedValueExpectation<T>;
+```
+
+### `PassOptions` と `PassExpectation`
+
+```ts
+export type PassOptions = {
+  timeout?: number;
+  intervals?: readonly number[];
 };
 
-/** `expect.poll(read).not`: every poll matcher inverted, none resolving to a value. */
-export type NegatedPollExpectation<T> = {
-  readonly not: PollExpectation<T>;
-} & {
-  readonly [K in Exclude<keyof ValueExpectation<T>, 'not'>]: (...args: Parameters<ValueExpectation<T>[K]>) => Promise<void>;
+type PassMatcher = {
+  toPass(options?: PassOptions): Promise<void>;
+};
+
+export type PassExpectation<T, Value = ValueExpectation<T>> = Omit<Value, 'not'> & PassMatcher & {
+  readonly not: NegatedValueExpectation<T, PassExpectation<T, Value>> & PassMatcher;
 };
 ```

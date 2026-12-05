@@ -1,6 +1,6 @@
 ---
 title: 编写测试夹具
-description: 在每个测试前创建测试数据和其他资源，并在测试后清理。
+description: "使用 test.extend 编写测试夹具，在每个测试前创建测试数据和其他资源，并在测试后清理，即使测试失败也不例外。"
 "og:image": "https://e2e.com/docs/images/og/fixtures.png?v=a85d0155da"
 "twitter:image": "https://e2e.com/docs/images/og/fixtures.png?v=a85d0155da"
 ---
@@ -89,13 +89,63 @@ export const test = base.extend<{ cleanData: void }>({
 ```ts title="tests/fixtures.ts"
 export const test = base.extend({
   device: async ({ device }, use) => {
-    await device.setPermission('camera', 'deny');
+    await device?.setPermission('camera', 'deny');
     await use(device);
   },
 });
 ```
 
-该测试夹具沿用[内置测试夹具的作用域](/reference/test#fixtures)。在移动端测试目标上，`device` 是工作进程测试夹具，因此它在每个工作进程中运行一次，`beforeAll` 也会得到它。参阅[扩展测试夹具](/reference/test#extending-a-fixture)。
+该覆盖项是一个测试夹具，因此会为每个使用 `device` 的测试运行。要在每个工作进程中运行一次并在 `beforeAll` 中使用它，请将其定义为 `[fn, { scope: 'worker' }]`。参阅[扩展测试夹具](/reference/test#extending-a-fixture)。
+
+## 在网页端和移动端运行同一个测试
+
+你可以在引擎具有不同测试夹具的测试目标上运行同一个测试。例如，在同时包含网页端和 iOS 测试目标的配置中，`device` 在网页端上为 `undefined`。
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+import { web } from '@e2e-dev/web';
+
+export default {
+  targets: [
+    { engine: web(), app: { url: 'http://localhost:3000' } },
+    { engine: mobile({ platform: 'ios' }), app: { bundleId: 'com.example.app' } },
+  ],
+} as const satisfies E2EConfig;
+```
+
+使用 `as const satisfies E2EConfig` 或 [`defineConfig`](/reference/config#defineconfig) 来保留配置推断出的类型。如果使用类似 `const config: E2EConfig` 的类型标注，`typeof config` 只是普通的 `E2EConfig`，不会推断测试目标类型。将该类型传给 `test.extend<{}, {}, typeof config>()` 会导致类型错误。
+
+将 `typeof config` 作为 `test.extend` 的第三个类型参数传入。检查 `platform === 'ios'` 可将 `device` 收窄为 `Device`：
+
+```ts title="tests/fixtures.ts"
+import { test as base } from 'e2e';
+import type config from '../e2e.config.ts';
+
+export const test = base.extend<{ signedOut: void }, {}, typeof config>({
+  /** Signs the app out. On iOS, the keychain is cleared first, since `app.clearState()` doesn't clear it. */
+  signedOut: async ({ app, platform, device }, use) => {
+    if (platform === 'ios') {
+      await device.clearKeychain();
+    }
+
+    await app.clearState();
+    await use();
+  },
+});
+```
+
+在测试上设置 `platforms` 时，其测试夹具的类型会针对运行它的测试目标推断：
+
+```ts title="tests/menu.e2e.ts"
+import { test } from './fixtures.ts';
+
+test('closes the menu with Escape', { platforms: ['web'] }, async ({ browser }) => {
+  await browser.keyboard.press('Escape');
+});
+```
+
+如果你[扩展了 `device`](#extend-a-built-in-fixture)，你的覆盖函数也会在网页端上被调用，此时 `device` 为 `undefined`。
 
 ## 在工作进程中共享测试夹具
 
@@ -113,7 +163,12 @@ export const test = base.extend<{}, { database: Database }>({
 
 工作进程测试夹具比每个测试都存在得更久，因此它只能看到工作进程测试夹具：其他工作进程测试夹具，以及在测试目标上作用域为工作进程的[内置测试夹具](/reference/test#fixtures)。
 
-请在测试文件导入的模块中声明它，不要在测试文件中声明。测试文件会在测试失败后重新加载，并为每个串行分组和准备测试重新加载，它声明的工作进程测试夹具每次都会得到一个新实例。旧实例会保持已准备的状态，直到工作进程结束。
+请在测试文件导入的模块中声明共享的工作进程测试夹具。运行器会在测试失败后、以及为每个串行分组和准备测试重新加载测试文件，在 Node.js 上还会重新加载模块以注册其钩子。不同运行时处理这些重新加载的方式不同：
+
+- 在 Node.js 上，保持测试夹具注册为同步。测试夹具模块或其依赖项中的顶层 `await` 可能会导致重新加载时在先前实例仍处于活跃状态的情况下再次执行准备。请在测试夹具函数内部 `await` 异步准备。重新加载会保留测试夹具的值，但不会保留模块变量，因此请通过测试夹具的值向测试传递共享状态。
+- 在 Node.js 上，带有不同 URL 查询或片段的 ES 模块导入各自拥有独立的测试夹具实例。如果同一进程中较早版本的 e2e 先注册了模块加载器，工作进程测试夹具会按文件路径区分，这些导入可能会共享同一个实例。[工作进程测试夹具](/reference/test#worker-fixtures)列出了混合版本的情况。
+- 在 Node.js 上，如果另一个模块 `resolve` 钩子在每次加载时以不同方式修改模块 URL，可能会在先前实例仍处于活跃状态时再次准备该测试夹具。[工作进程测试夹具](/reference/test#worker-fixtures)说明了需要避免的情况。
+- 在 Bun 上，在测试文件中声明的工作进程测试夹具每次在 Bun 重新加载该文件时都会获得一个新实例。旧实例会保持已准备的状态，直到工作进程结束。
 
 ## 在钩子中读取测试夹具
 

@@ -78,10 +78,12 @@ test('signs in', async ({ app, screen, browser }) => {
 | --- | --- |
 | `driver.get(url)`、`navigate().back()`、`.forward()`、`.refresh()` | `app.open(path)`、`app.back()`、`browser.forward()`、`browser.reload()` |
 | `getCurrentUrl()`、`getTitle()`、`manage().addCookie`、`getScreenshotAs` | `browser.url()`、`browser.title()`、`browser.setCookies`、`app.screenshot('label')` |
+| `element.getScreenshotAs()`、`getFullPageScreenshotAs()` | `locator.screenshot('label')`、`app.screenshot('label', { fullPage: true })` |
 | `By.id('x')` | `browser.locator('#x')`，ID 包含 `:`、`.`、`$` 或以数字开头时使用 `'[id="x"]'` |
 | `By.name`、`By.cssSelector`、`By.xpath` | `browser.locator('[name="x"]')`、`browser.locator('css or xpath')` |
 | `By.linkText`、`By.partialLinkText` | `screen.getByRole('link', { name })`、`name: /part/` |
 | `findElements(...).size()`、`.get(n)` | `await locator.count()`、`locator.nth(n)` |
+| `element.findElement(By.cssSelector)`、WebdriverIO 的 `$('a').$('b')` | `browser.locator('b', { within: a })`，其中 `a` 是一个定位器 |
 | `.click()`、`.clear()`、`Actions.moveToElement`、`Actions.dragAndDrop` | `.tap()`、`.clear()`、`.hover()`、`.dragTo(target)` |
 | `.sendKeys('text')` | `.fill('text')` 替换内容，`.pressSequentially('text')` 追加内容 |
 | `.sendKeys(Keys.ENTER)`、`Actions.keyDown(CONTROL).sendKeys('a')` | `.press('Enter')`、`.press('ControlOrMeta+a')` |
@@ -103,10 +105,9 @@ test('signs in', async ({ app, screen, browser }) => {
 | Selenium | 当前替代方式 |
 | --- | --- |
 | `executeScript(script, element)`、`getDomProperty`、`getCssValue` | `.tap()` 或 `.scrollIntoView()` 等定位器操作，或配合 CSS 选择器使用 `browser.evaluate` |
-| `element.findElement(By.cssSelector)`、WebdriverIO 的 `$('a').$('b')` | 一个 `browser.locator('a >> b')` 选择器，或链式 `getBy*` 查询 |
 | `ChromeOptions.addArguments`、`setBinary`、`Proxy`、`acceptInsecureCerts` | 使用这些标志启动 Chrome 或 Edge，再通过 `web({ connect })` 连接 |
 | `@BeforeSuite`、`@AfterSuite`、pytest 会话作用域测试夹具、WebdriverIO 的 `onPrepare` | 每次运行执行一次：`app.command` 启动的脚本，或包装 `e2e run` 的脚本。每个文件执行一次：`beforeAll` 和 `afterAll`。登录：保存会话的顶层 `test.setup` |
-| 网页端的 BrowserStack 或 Sauce Labs | 如果厂商提供 CDP 端点，使用你自己的[浏览器提供方](/reference/web) |
+| 网页端的 BrowserStack 或 Sauce Labs | 如果厂商提供 CDP 端点，使用你自己的[浏览器提供方](/reference/web#write-a-provider) |
 | `manage().logs()`、请求监听器、地理位置 | 在 `browser.addInitScript` 中修改页面，在 `browser.route` 中记录请求 |
 | `setNetworkConditions` | 离线场景可在 `browser.route` 中中止请求。不支持带宽限制或延迟，请将这些测试留在 Selenium 中 |
 

@@ -1,6 +1,6 @@
 ---
 title: expect
-description: "定位器断言、测试夹具断言和普通值匹配器。"
+description: "e2e 中 expect 的 API 参考，涵盖重试定位器断言、截图比较、普通值匹配器、expect.poll 和 expect.soft。"
 "og:image": "https://e2e.com/docs/images/og/reference/expect.png?v=118436cc41"
 "twitter:image": "https://e2e.com/docs/images/og/reference/expect.png?v=118436cc41"
 ---
@@ -27,13 +27,14 @@ test('checkout summary', async ({ screen }) => {
 | [`expect(fixture)`](#browser-matchers) | 引擎的匹配器集合 |
 | [`expect(value, message?)`](#value-matchers) | `ValueExpectation<T>` |
 | [`expect.poll(read, options?)`](#polling-a-value) | `PollExpectation<T>` |
+| [`expect(fn).toPass(options?)`](#retrying-a-block) | `Promise<void>` |
 | [`expect.soft(actual, message?)`](#soft-assertions) | 相同的匹配器，但会保留失败 |
 | [`expect.any(Class)` 等](#asymmetric-matchers) | `AsymmetricMatcher` |
 
 `expect` 根据参数本身的类型进行区分：
 
-- 引擎提供的内置测试夹具可以提供匹配器，例如 `expect(browser).toHaveURL()`。这样的测试夹具属于 `Expectable<E>`：引擎通过 [`expectable`](/reference/engine#contributed-fixtures) 附加匹配器集合 `E`，`expect(fixture)` 会返回该集合。
-- 其他所有参数都使用值匹配器，包括 Promise。请先等待 Promise 完成，再将其结果传给 `expect`。
+- 引擎提供的内置测试夹具可以提供匹配器，例如 `expect(browser).toHaveURL()`。引擎通过 [`expectable`](/reference/engine#contributed-fixtures) 附加这些匹配器。
+- 其他所有参数都使用值匹配器，包括 Promise。请先等待 Promise 完成，再将其结果传给 `expect`，或通过 [`resolves` 和 `rejects`](#resolves-and-rejects) 检查其结算结果。
 
 声明见[类型](#types)。
 
@@ -53,6 +54,7 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 | --- | --- |
 | [`toBeVisible`](#tobevisible-and-tobehidden) | 等待可见 |
 | [`toBeHidden`](#tobevisible-and-tobehidden) | 等待隐藏或不存在 |
+| [`toBeInViewport`](#tobeinviewport) | 等待匹配项进入视口 |
 | [`toBeAttached`](#tobeattached) | 等待存在一个匹配项 |
 | [`toBeEnabled`](#tobeenabled-and-tobedisabled) | 等待启用状态 |
 | [`toBeDisabled`](#tobeenabled-and-tobedisabled) | 等待禁用状态 |
@@ -64,7 +66,7 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 | [`toBeEmpty`](#tobeempty) | 等待字段为空，或节点没有文本 |
 | [`toHaveText`](#tohavetext-and-tocontaintext) | 等待规范化后的文本完全匹配 |
 | [`toContainText`](#tohavetext-and-tocontaintext) | 等待规范化后的文本包含指定内容 |
-| [`toHaveValue`](#tohavevalue) | 等待表单控件的值 |
+| [`toHaveValue`](#tohavevalue) | 等待控件的值 |
 | [`toHaveAttribute`](#tohaveattribute) | 等待属性 |
 | [`toHaveCount`](#tohavecount) | 等待匹配项数量精确相等 |
 | [`toHaveAccessibleName`](#tohaveaccessiblename) | 等待无障碍名称 |
@@ -73,13 +75,32 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 
 #### `toBeVisible` 和 `toBeHidden`
 
-`toBeVisible` 等待唯一匹配项显示。`toBeHidden` 等待其隐藏或不存在。在设备上，中心被软键盘遮挡的节点视为隐藏，但键盘自身的按键、建议栏和停靠栏、获得焦点的字段，以及仍有子元素可见的容器除外（[可见性](/reference/mobile#visibility)）。
+`toBeVisible` 等待唯一匹配项显示。`toBeHidden` 等待其隐藏或不存在。在设备上，中心被软键盘遮挡的节点视为隐藏；[可见性](/reference/mobile#visibility)列出了例外情况。
 
 ```ts
 await expect(screen.getByRole('dialog')).toBeVisible();
 await expect(screen.getByRole('dialog')).not.toBeVisible({ timeout: 10_000 });
 await expect(screen.getByRole('dialog')).toBeVisible({ visible: false }); // as toBeHidden()
 ```
+
+#### `toBeInViewport`
+
+等待唯一匹配项的一部分进入视口。它绝不会滚动页面，也不会判断是否有其他元素遮挡了该匹配项。没有匹配项视为位于视口外，因此 `.not` 接受零个匹配项。零尺寸的框，或没有渲染框的网页元素（例如 `display: none`），也视为位于视口外。
+
+```ts
+await expect(screen.getByRole('toolbar', 'Selection')).toBeInViewport();
+await expect(screen.getByRole('toolbar', 'Selection')).toBeInViewport({ ratio: 0.5 });
+await expect(screen.getByRole('alert')).not.toBeInViewport();
+```
+
+`ratio` 是 `0` 到 `1` 之间的数字，用于设置必须位于视口内的框面积比例。`0` 表示任意正面积，与省略 `ratio` 相同。超出 `0` 到 `1` 范围的值会导致 `INVALID_ARGUMENT`。具体如何判定位于视口内取决于引擎：
+
+| 引擎 | 测量方式 | `ratio` |
+| --- | --- | --- |
+| `@e2e-dev/web` | 视口、滚动或 `overflow` 祖先以及框架会裁剪该框，与 Playwright 一致 | 支持 |
+| `@e2e-dev/mobile` | 滚动容器会裁剪设备报告的边界，且屏幕外的节点会离开语义树 | 一旦节点出现在屏幕上，`ratio > 0` 会以 `UNSUPPORTED_CAPABILITY` 失败 |
+
+如果测试目标的引擎未实现 [`viewportIntersection`](/reference/engine#viewport-intersection)，或者引擎无法报告节点的边界或屏幕位置，则会立即以 `UNSUPPORTED_CAPABILITY` 失败，包括 `.not`。
 
 #### `toBeAttached`
 
@@ -101,7 +122,7 @@ await expect(screen.getByRole('button', 'Pay')).toBeEnabled();
 await expect(screen.getByRole('button', 'Pay')).toBeEnabled({ enabled: false }); // as toBeDisabled()
 ```
 
-除非节点报告 `disabled`，否则视为启用。在网页端，`disabled` 指浏览器实际应用的状态，而非仅看属性。这与 Playwright 的 `toBeDisabled` 读取的状态相同：
+除非节点报告 `disabled`，否则视为启用。在网页端，`disabled` 指浏览器实际应用的状态，而非仅看属性，与 Playwright 一致：
 
 - `<fieldset disabled>` 内的控件被禁用，除非它位于该 fieldset 的第一个 `<legend>` 中。
 - 祖先上的 `aria-disabled="true"` 会禁用其下的控件，直到 `aria-disabled="false"` 截断该继承链。
@@ -115,7 +136,7 @@ await expect(screen.getByLabel('Email')).toBeEditable();
 await expect(screen.getByLabel('Order id')).toBeEditable({ editable: false }); // read-only or disabled
 ```
 
-- 只读是引擎报告的状态。Web 引擎对原生控件和 `aria-readonly` 遵循 Playwright 的规则，角色使用 e2e 的角色，禁用状态使用 `toBeEnabled()` 报告的状态。`input`、`textarea` 和 `select` 只读取自身的 `readonly` 属性（任意值）。接受 `aria-readonly` 的角色（`textbox`、`searchbox`、`combobox`、`listbox`、`checkbox`、`switch`、`slider`、`spinbutton`、`gridcell` 等）的元素读取 `aria-readonly="true"`（不区分大小写）。编辑宿主只按其 ARIA 角色读取它（显式角色或标签的角色，网格中的 `td` 是 `gridcell`）；普通的 `<div contenteditable>` 没有角色。其他编辑宿主及其内部的任何元素都不是只读的。
+- 在网页端，只读遵循 Playwright 的规则：`input`、`textarea` 或 `select` 读取自身的 `readonly` 属性（任意值），接受 `aria-readonly` 的角色（`textbox`、`combobox`、`gridcell` 等）的元素读取 `aria-readonly="true"`（不区分大小写）。没有此类角色的编辑宿主（例如普通的 `<div contenteditable>`）及其内部的任何元素都不是只读的。
 - 禁用的节点也不可编辑，禁用的判定与 [`toBeEnabled`](#tobeenabled-and-tobedisabled) 相同。
 - 其他节点（例如按钮）没有只读状态。无论是否取反，匹配器都会失败，失败信息会说明这一点。
 - 在设备上，只有当平台报告文本字段是否接受输入时（例如 Android），该字段才有只读状态。iOS 不报告，因此 iOS 字段会让匹配器失败，而不是靠猜测通过。
@@ -161,7 +182,6 @@ await expect(screen.getByTestId('cart')).not.toBeEmpty();
 await expect(screen.getByRole('status')).toHaveText('Saved');
 await expect(screen.getByRole('alert')).not.toContainText('error', { ignoreCase: true });
 await expect(screen.getByTestId('todo')).toHaveText(['Write spec', /^Ship/, 'Release']);
-await expect(screen.getByTestId('todo')).toContainText(['spec', 'runner', 'Release']);
 await expect(screen.getByTestId('todo')).toContainText(['spec', 'Release']);
 ```
 
@@ -178,7 +198,7 @@ await expect(screen.getByTestId('todo')).toContainText(['spec', 'Release']);
 
 #### `toHaveValue`
 
-等待表单控件的值，按原样比较。
+等待控件的值，按原样比较。
 
 ```ts
 await expect(screen.getByLabel('Email')).toHaveValue('ada@example.test');
@@ -188,7 +208,9 @@ await expect(screen.getByLabel('Search')).toHaveValue('');
 - 不进行规范化：换行和尾部空格都参与比较，失败消息也会按原样输出该值。
 - `contenteditable` 编辑器的值是其渲染文本，同样原样保留。空编辑器读取为 `''`。
 - 平台报告没有值的控件，例如设备上已清空的字段，读取为 `''`。
-- 角色不携带值的节点，例如标题或链接，无论是否取反，都不会满足 `toHaveValue`。消息为 `no value (not a form control)`。
+- 在网页端，不是原生表单控件或编辑器的 `slider`、`spinbutton`、`progressbar`、`meter` 或 `scrollbar` 会读取其 `aria-valuetext`，否则读取 `aria-valuenow`，并跳过空白值。两者都没有时，带有 `value` 属性的原生 `<progress>` 或 `<meter>` 读取浏览器内置的 `.value`，并限定在其范围内。没有这些值的 `slider` 或 `spinbutton` 读取为 `''`，而没有这些值的其他控件（例如不确定状态的 `<progress>`）则没有值并会被拒绝。
+- 在设备上，节点读取平台报告的无障碍值。当非可编辑节点的值重复其标签时，Android 会舍弃该值。
+- 其他没有值的节点（例如标题或链接）无论是否取反，都不会满足 `toHaveValue`。消息为 `no value (not a form control)`。
 
 #### `toHaveAttribute`
 
@@ -231,7 +253,7 @@ await expect(screen.getByTestId('wifi')).not.toHaveRole('checkbox');
 
 ### 截图匹配器
 
-`expect(screen)` 和 `expect(locator)` 在所有能捕获像素的引擎上，将内容与测试文件旁存储的 PNG 比较。[视觉比较](/visual-testing)指南介绍了操作流程。
+`expect(screen)` 和 `expect(locator)` 在所有能捕获像素的引擎上，将内容与已存储的 PNG（默认位于测试文件旁）比较。[视觉比较](/visual-testing)指南介绍了操作流程。
 
 | 匹配器 | 说明 |
 | --- | --- |
@@ -246,13 +268,14 @@ await expect(screen.getByTestId('wifi')).not.toHaveRole('checkbox');
 await expect(screen).toHaveScreenshot('home.png');
 await expect(screen.getByRole('navigation')).toHaveScreenshot();
 await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('timestamp')], maxDiffPixels: 50 });
+await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 ```
 
-两种形式都接受[截图选项](#screenshot-options)。
+两种形式都接受[截图选项](#screenshot-options)。`fullPage` 和 `clip` 仅适用于 `expect(screen)`：定位器会比较其匹配项的框。
 
 | 属性 | 值 |
 | --- | --- |
-| 存储位置 | `<test file>-snapshots/<name>-<target>-<os>.png`；名称没有 `.png` 时会自动添加 |
+| 存储位置 | `<test file>-snapshots/<name>-<target>-<os>.png`，或 [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate) 指定的位置；名称没有 `.png` 时会自动添加 |
 | 未命名 | 测试的标题路径，转为小写并加上计数：`checkout-pays-by-card-1` |
 | 缺失 | 从连续两张在容差范围内相同的截图中取得，然后触发 `ASSERTION_FAILED`。写入测试文件旁；在未使用 `--update-snapshots` 的 CI 中，仅附加到结果的 `snapshots/<path in the project>` 下 |
 | 本次运行中已写入 | 未使用 `--update-snapshots` 时，以及所有 `.not` 情况下，与同一次运行写入的截图比较都不会通过（包括重试、重复运行或其他测试使用相同名称）：直到下次运行前都会触发 `ASSERTION_FAILED`。使用 `--update-snapshots` 时，正向匹配器会比较，并可能再次写入 |
@@ -260,10 +283,12 @@ await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('t
 | `--update-snapshots`、`-u` | 从保持静止的屏幕写入缺失或不同的已存储截图，匹配器通过 |
 | `.not` | 屏幕出现差异时通过；没有已存储截图时触发 `ASSERTION_FAILED` |
 | 容差 | 同时设置 `maxDiffPixels` 和 `maxDiffPixelRatio` 时，采用较小的限制 |
+| [`ignoreSnapshots`](/reference/config#ignoresnapshots)、`--ignore-snapshots` | 匹配器及其 `.not` 仅校验参数后即通过，不读取屏幕或已存储的截图 |
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 读取屏幕之前：名称包含路径分隔符、使用匹配器不接受的选项（Playwright 的 `fullPage`、`animations`、`clip`）、值超出范围，或对作用域限定在框架内的 screen 调用 `expect`。请改为比较框架内的定位器 |
+| `INVALID_ARGUMENT` | 读取屏幕之前：名称包含路径分隔符、使用匹配器不接受的选项（Playwright 的 `animations`、`caret`、`scale`）、在定位器上使用 `fullPage` 或 `clip`、值超出范围，或对作用域限定在框架内的 screen 调用 `expect`。请改为比较框架内的定位器。首次读取之后：`clip` 区域内不包含视口的任何部分 |
+| `UNSUPPORTED_CAPABILITY` | 在未声明 [`fullPageScreenshots`](/reference/engine#capabilities) 的引擎上使用 `fullPage`，在读取屏幕之前抛出 |
 | `ASSERTION_FAILED` | 已存储截图缺失、不同或在同次运行中写入，如上表所示 |
 | `POLICY_DENIED` | 引擎无法证明屏幕上的每个安全字段都已被遮蔽 |
 
@@ -276,9 +301,22 @@ await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('t
 | `maxDiffPixelRatio` | `number` | `0` |
 | `mask` | `readonly Locator[]` | - |
 | `maskColor` | `string` | `#ff00ff` |
-| `timeout` | `number` | `config.assertionTimeout` |
+| `timeout` | `number` | `config.expect.timeout` |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
 
-[`ScreenshotOptions`](#screenexpectation-and-screenshotoptions) 介绍了每个选项。
+- `threshold` 表示单个像素颜色可偏移且仍视为相同的程度，范围为 0（完全一致）到 1。
+- `maxDiffPixels` 表示允许存在差异的像素数量。
+- `maxDiffPixelRatio` 表示允许存在差异的像素比例，范围为 0 到 1。
+- [`config.expect.toHaveScreenshot`](/reference/config#expect-tohavescreenshot) 设置默认的 `threshold`，以及在调用两者都未指定时的默认 `maxDiffPixels` 和 `maxDiffPixelRatio`。
+- `mask` 列出在比较前涂抹遮挡的定位器，适用于每次运行都会变化的内容。
+- `maskColor` 是 `mask` 遮挡框的颜色，格式为 `#rrggbb`。
+- `timeout` 是断言的时间预算，单位为毫秒。
+
+类型为 [`ScreenshotOptions`](#screenexpectation-and-screenshotoptions)。
+
+- `fullPage` 比较整个可滚动页面。网页端和 Electron 引擎声明了该能力；移动端和桌面端引擎未声明。无论页面滚动多远，遮挡框都会落在其定位器在页面上的实际位置。
+- `clip` 以 CSS 像素比较一个矩形区域，从视口左上角起算；配合 `fullPage` 时从页面左上角起算。超出截图范围的部分会被忽略。区域内不包含视口任何部分的 `clip` 会立即触发 `INVALID_ARGUMENT`；超出页面底部的区域会持续重试直到超时，因为页面可能仍在增长。
 
 ### browser 匹配器
 
@@ -334,16 +372,22 @@ await expect(browser).toHaveClass(browser.locator('.card'), 'card active');
 | --- | --- |
 | [`toBe`](#tobe) | 使用 `Object.is` 比较 |
 | [`toEqual`](#toequal) | 递归比较结构相等性 |
+| [`toStrictEqual`](#tostrictequal) | 比较类型与 `undefined` 的严格相等性 |
 | [`toMatchObject`](#tomatchobject) | 递归匹配子集 |
 | [`toBeTruthy`、`toBeFalsy`](#tobetruthy-and-tobefalsy) | 真值或假值 |
 | [`toBeNull`、`toBeUndefined`、`toBeDefined`](#tobenull-tobeundefined-and-tobedefined) | `null`、`undefined` 或已定义的值 |
 | [`toHaveLength`](#tohavelength) | `length` 等于 `expected` |
 | [`toHaveProperty`](#tohaveproperty) | 路径上的属性 |
 | [`toContain`](#tocontain) | 字符串或集合包含关系 |
+| [`toContainEqual`](#tocontainequal) | 集合包含相等的元素 |
 | [`toMatch`](#tomatch) | 字符串或 `RegExp` 匹配 |
 | [`toBeGreaterThan` 等](#numeric-comparisons) | 满足数值边界 |
 | [`toBeCloseTo`](#tobecloseto) | 差值在 `10 ** -digits / 2` 范围内 |
+| [`toBeInstanceOf`](#tobeinstanceof) | 类的实例 |
+| [`toThrow`](#tothrow) | 函数抛出异常 |
+| [`resolves`、`rejects`](#resolves-and-rejects) | 对已结算的 Promise 运行匹配器 |
 | [`toMatchSchema`](#matching-a-schema) | Standard Schema 校验 |
+| [`toBeOK`](#tobeok) | 响应状态码为 2xx |
 
 匹配器无法判断其值时，会像不匹配一样以 `ASSERTION_FAILED` 失败。例如，对数字调用 `toContain`，或对没有数字类型 `length` 的值调用 `toHaveLength`。因此，在 `expect.poll` 下，尚未达到最终结构的值只算作又一次失败的采样。
 
@@ -366,11 +410,26 @@ expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
 - 基本类型使用 `Object.is` 比较，因此 `NaN` 等于 `NaN`，而 `0` 不等于 `-0`。
 - 数组和普通对象按内容比较，`Date` 按时间比较，`RegExp` 按源模式和标志比较，`Map` 和 `Set` 按条目比较。
 - 值为 `undefined` 的属性视为不存在，稀疏数组与对应位置包含 `undefined` 的数组相等。
-- 不比较类类型：类实例与具有相同属性的普通对象相等。不提供 `toStrictEqual`；参阅[未包含的功能](#not-included)。
+- 不比较类类型：类实例与具有相同属性的普通对象相等。[`toStrictEqual`](#tostrictequal) 会比较它们。
+
+#### `toStrictEqual`
+
+执行 [`toEqual`](#toequal) 的相等性比较，并同时比较 `toEqual` 忽略的内容。
+
+```ts
+expect(order).toStrictEqual(new Order({ id: 7, note: undefined }));
+// ASSERTION_FAILED: expected { id: 7 } to strictly equal Order { id: 7, note: undefined }
+```
+
+- 比较类类型：类实例不等于具有相同属性的普通对象。
+- 值为 `undefined` 的属性不等于缺失的属性。
+- 在 `Map` 或 `Set` 内部，值为 `undefined` 的属性仍等于缺失的属性，与 Jest 一致。
+- 数组空位不等于 `undefined`：`[, 1]` 不等于 `[undefined, 1]`。
+- 失败消息会输出类名、`undefined` 属性和数组空位。
 
 #### `toMatchObject`
 
-要求 `expected` 的每个属性都递归匹配。
+要求 `expected` 的每个属性都递归匹配。该匹配器返回 `void`。如果需要在检查后读取属性，请保留原始值。
 
 ```ts
 expect(order).toMatchObject({ customer: { name: 'Ada' }, lines: [{ sku: 'a' }, { sku: 'b' }] });
@@ -430,6 +489,18 @@ expect(rows).toContain(expect.objectContaining({ status: 'paid' }));
 - 对于字符串，`expected` 必须是字符串，执行子串检查。这里不接受非对称匹配器：`expect('abc').toContain(expect.stringContaining('a'))` 会失败。
 - 对于集合，必须有一个元素等于 `expected`。这种形式接受[非对称匹配器](#asymmetric-matchers)。
 
+#### `toContainEqual`
+
+要求集合中存在一个按 [`toEqual`](#toequal) 规则等于 `expected` 的元素。
+
+```ts
+expect(rows).toContainEqual({ sku: 'a', status: 'paid' });
+```
+
+- 接受数组、`Set` 或其他任意可迭代对象，并支持[非对称匹配器](#asymmetric-matchers)。
+- 传入字符串会以 `ASSERTION_FAILED` 失败。检查子串请使用 [`toContain`](#tocontain)。
+- 集合形式的 `toContain` 按相同规则比较，因此两者在集合上行为一致。
+
 #### `toMatch`
 
 要求匹配字符串或 `RegExp`。
@@ -459,9 +530,67 @@ expect(totals.lineTotal).toBeCloseTo(60); // digits default: 2
 
 `toBeCloseTo(60)` 接受 59.996，拒绝 59.99。无穷值只有与同一个无穷值比较时才会通过。
 
+#### `toBeInstanceOf`
+
+要求值是指定类的实例（按 `instanceof` 判断）。
+
+```ts
+expect(error).toBeInstanceOf(TypeError);
+```
+
+参数不是类时，会导致 `INVALID_ARGUMENT`。
+
+#### `toThrow`
+
+调用函数一次，并要求其抛出异常。
+
+```ts
+expect(() => parsePrice('abc')).toThrow();
+expect(() => parsePrice('abc')).toThrow('not a price');
+expect(() => parsePrice('abc')).toThrow(/price$/);
+expect(() => parsePrice('abc')).toThrow(RangeError);
+expect(() => parsePrice('abc')).toThrow(new Error('abc is not a price'));
+// ASSERTION_FAILED: expected the function to throw an instance of RangeError, but it threw [TypeError: abc is not a price]
+```
+
+| 参数 | 抛出的值通过的条件 |
+| --- | --- |
+| 无 | 抛出了任意值 |
+| `string` | 其消息包含该文本 |
+| `RegExp` | 其消息匹配该正则 |
+| 类 | 是该类的实例（按 `instanceof` 判断） |
+| 错误对象 | 其消息相同，且 `cause` 链也相同。非错误类型的 `cause` 按 `toEqual` 规则比较。`null` 或 `undefined` 的 `cause` 视为无 `cause` |
+| [非对称匹配器](#asymmetric-matchers) | 该匹配器接受它 |
+
+- 对于没有字符串类型 `message` 的抛出值，其消息为该值的文本形式，因此 `toThrow('boom')` 匹配 `throw 'boom'`。
+- 错误对象参数按其消息和 `cause` 链比较，不比较其类类型。
+- 传入非函数值会以 `ASSERTION_FAILED` 失败，取反时也如此。其他无效参数会导致 `INVALID_ARGUMENT`。
+- 异步函数不会抛出异常，而是返回一个被拒绝的 Promise。因此 `toThrow` 对它会失败，并在失败消息中提示使用 [`rejects`](#resolves-and-rejects)。`not.toThrow()` 对它会通过，与 Jest 一致，无论该 Promise 是否被拒绝。
+- 在函数内部调用 `test.skip()` 会跳过该测试。
+
+#### `resolves` 和 `rejects`
+
+`expect(promise).resolves` 等待 Promise 完成，并在其结果值上运行值匹配器。`expect(promise).rejects` 在其拒绝原因上运行值匹配器。所有值匹配器都可用，且每个都返回 Promise。请使用 `await` 等待它。
+
+```ts
+await expect(loadOrder(7)).resolves.toMatchObject({ status: 'paid' });
+await expect(loadOrder(-1)).rejects.toThrow('no such order');
+await expect(loadOrder(-1)).rejects.toBeInstanceOf(NotFoundError);
+await expect(loadOrder(7)).resolves.not.toHaveProperty('error');
+// ASSERTION_FAILED: expected the promise to reject, but it resolved with {"id":7,"status":"paid"}
+```
+
+- `.not` 仅对匹配器取反，放在 `resolves` 和 `rejects` 之前或之后均可。如果 Promise 以相反的方式结算，断言必定失败。
+- 在 `rejects` 之后，`toThrow` 按 [`toThrow`](#tothrow) 的规则直接检查拒绝原因，而不会调用函数。非错误类型的拒绝原因也算在内：`rejects.toThrow('boom')` 对 `Promise.reject('boom')` 会通过，而 Jest 会报告未抛出异常。
+- 在 `resolves` 之后，`toThrow` 会直接检查 Promise 解析出的错误对象，对函数则会调用它，与 Jest 一致。其他任意值都视为未抛出异常。
+- `resolves.toMatchSchema(schema)` 解析为 schema 的输出。
+- 不是 Promise 或 thenable 的值会导致 `INVALID_ARGUMENT`。
+- 如果测试体未等待该调用且在 Promise 结算前返回，测试会因 `STEP_NOT_AWAITED` 失败。
+- 它没有独立的超时时间：永不结算的 Promise 会在测试超时时结束。
+
 #### 匹配 schema
 
-`toMatchSchema` 根据 [Standard Schema](https://standardschema.dev) 校验值：可以是 Zod、Valibot 或 ArkType schema，也可以是任何实现该规范的库。传入应用已经用于解析 API 的 schema，当 API 偏离该 schema 时，测试就会失败。它返回带类型的 schema 输出，因此测试其余部分可以直接读取属性，无需类型转换。
+`toMatchSchema` 根据 [Standard Schema](https://standardschema.dev) 校验值：可以是 Zod、Valibot 或 ArkType schema，也可以是任何实现该规范的库。它返回带类型的 schema 输出，因此测试其余部分可以直接读取属性，无需类型转换。
 
 ```ts
 import { z } from 'zod';
@@ -474,8 +603,23 @@ expect(users.map((user) => user.name)).toContain('Ada');
 
 - 失败时会按路径列出每个问题（`1.email: Invalid email address`）。
 - 输出来自 schema，因此默认值和转换都会生效。
-- 匹配器会在任何代码有机会等待它之前返回，因此异步校验的 schema（异步 refinement）会导致 `INVALID_ARGUMENT`。
+- 异步校验的 schema（异步 refinement）会导致 `INVALID_ARGUMENT`。
 - 取反时，值不匹配则通过，不返回任何内容。
+
+#### `toBeOK`
+
+要求一个状态码为 2xx（200 到 299）的 [`WebResponse`](/reference/request#webresponse)。它接受 `request`、`browser.waitForResponse` 和 `route.fetch()` 的返回值。
+
+```ts
+const created = await request.post('/api/orders', { json: { sku: 'A1' } });
+expect(created).toBeOK();
+// ASSERTION_FAILED: expected a 2xx status, got 404 from https://shop.test/api/orders
+```
+
+- 失败消息会注明状态码以及 `response.url` 的源和路径，不含凭据、查询参数或片段。不是绝对 `http` 或 `https` 的 URL 会被省略。绝不会读取响应体。
+- 状态码数字以及其他非 `WebResponse` 类型无法通过编译；在 `strictNullChecks` 下，`WebResponse | undefined` 也无法通过编译。类型为 `any` 的值可以通过编译。在泛型辅助函数中，请将参数类型声明为 `WebResponse`：`R extends WebResponse` 无法通过编译。
+- 运行时，具有数字类型 `status` 和字符串类型 `url` 的对象会作为响应进行检查。缺少任一字段或字段类型不符的值会以 `ASSERTION_FAILED` 失败，取反时也如此。
+- 要等待 2xx 状态码，请轮询该调用：`await expect.poll(() => request.get('/api/jobs/7')).toBeOK()`。
 
 #### 失败消息
 
@@ -490,11 +634,11 @@ expect(created, 'the company exists through the API').toBeTruthy();
 
 #### 未包含的功能
 
-单元测试运行器的匹配器（`toThrow`、`toBeInstanceOf`、`toBeNaN`、`toStrictEqual`、`resolves`、`rejects`、`expect.extend`）不属于 `expect`。端到端测试检查应用显示的内容及其 API 返回的结果；值匹配器覆盖这些需求，参阅 [API](/api-testing)。代码级检查应放在单元测试运行器中。
+`toBeNaN` 和 `expect.extend` 不属于 `expect`。`toBe(NaN)` 对 `NaN` 会通过，自定义匹配器可以用调用 `expect` 的辅助函数替代。
 
 ### 非对称匹配器
 
-非对称匹配器用于在 `toEqual`、`toMatchObject`、集合形式的 `toContain` 和 `toHaveProperty` 的值中代替具体值。比较原本要检查相等性的位置，会改为询问匹配器。它们使用 Jest 的匹配器，并遵循 Jest 的规则。
+非对称匹配器用于在 `toEqual`、`toStrictEqual`、`toMatchObject`、`toContainEqual`、集合形式的 `toContain` 和 `toHaveProperty` 的值中代替具体值。`toThrow` 接受它来匹配抛出的值。比较原本要检查相等性的位置，会改为询问匹配器。它们使用 Jest 的匹配器，并遵循 Jest 的规则。
 
 | 匹配器 | 匹配内容 |
 | --- | --- |
@@ -504,6 +648,7 @@ expect(created, 'the company exists through the API').toBeTruthy();
 | `expect.arrayContaining(sample)` | 包含 `sample` 每个元素的数组，顺序不限，各元素按 `toEqual` 规则比较 |
 | `expect.stringContaining(text)` | 包含子串 `text` 的字符串 |
 | `expect.stringMatching(text \| RegExp)` | 使 RegExp 测试为真的字符串；文本样本会编译为 RegExp，因此 `'a.b'` 会匹配 `'axb'` |
+| `expect.closeTo(number, digits?)` | 与 `number` 的差值在 `10 ** -digits / 2` 范围内的数字，规则同 [`toBeCloseTo`](#tobecloseto)；`digits` 默认为 2 |
 
 ```ts
 expect(created).toEqual({
@@ -511,12 +656,14 @@ expect(created).toEqual({
   createdAt: expect.any(String),
   roles: expect.arrayContaining(['member']),
   profile: expect.objectContaining({ name: 'Ada' }),
+  total: expect.closeTo(59.99),
 });
 expect(rows).toContain(expect.objectContaining({ status: 'paid' }));
 expect(response).toHaveProperty('body.total', expect.any(Number));
 ```
 
-- 在失败消息中，匹配器会输出其描述：`Any<Number>`、`ObjectContaining {"name":"Ada"}`。
+- 在失败消息中，匹配器会输出其描述：`Any<Number>`、`ObjectContaining {"name":"Ada"}`、`CloseTo 59.99 (2 digits)`。
+- `expect.closeTo` 的 `number` 不是数字，或 `digits` 不是非负整数时，会导致 `INVALID_ARGUMENT`。
 - 匹配器可以嵌套：`objectContaining` 的样本可以包含 `expect.any`。
 - 字符串形式的 `toContain` 不接受它们；参阅 [`toContain`](#tocontain)。
 
@@ -549,6 +696,7 @@ ASSERTION_FAILED: 2 soft assertions failed
 - 如果测试体自行抛出异常或超时，该错误仍是尝试的判定结果，软断言失败则记录在旁边的 `secondaryErrors` 下。
 - 测试体在软断言失败后通过 `test.skip(...)` 跳过自身，仍会失败：软断言失败成为尝试的错误，跳过原因保留在尝试的 `skip` 中。
 - 软 `toMatchSchema` 在值匹配时返回 schema 输出，在保留失败后返回 `undefined`，其类型也反映这一点。
+- `expect.soft(promise).resolves` 和 `.rejects` 也是软断言：保留失败后，返回的 Promise 会正常解析。
 
 <Note>
 测试体之外没有可供延后处理失败的对象，因此 `expect.soft` 会像 `expect` 一样立即抛出异常：独立脚本中如此，`afterEach` 钩子中也如此，因为该钩子在软断言失败处理完毕后运行。没有 `expect.soft.poll`；`expect.poll` 使用自己的超时来判定失败。
@@ -571,19 +719,21 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
-| `timeout` | `number` | 尝试期间使用 `config.assertionTimeout`，尝试之外为 5000 毫秒 |
-| `interval` | `number` | `100` |
+| `timeout` | `number` | 尝试或钩子期间使用 `config.expect.timeout`，两者之外为 5000 毫秒 |
+| `interval`（已弃用） | `number` | - |
+| `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
 | `message` | `string` | - |
 
-- `timeout` 是以毫秒为单位的截止时间，必须是大于或等于 0 的有限数字。在测试体内受测试截止时间限制，在 `afterEach` 期间受钩子的 `cleanupTimeout` 限制。`0` 表示一直轮询到该上限，因此在测试外使用会导致 `INVALID_CONFIG`。
-- `interval` 是两次读取之间的暂停时间，单位为毫秒，必须是大于 0 的有限数字。
+- `timeout` 是以毫秒为单位的截止时间，必须是大于或等于 0 的有限数字。在测试体内受测试截止时间限制，在 `afterEach` 期间受钩子的 `cleanupTimeout` 限制。在 `beforeAll`、`afterAll` 和工作进程测试夹具清理中，受钩子截止时间限制。`0` 表示一直轮询到该上限，因此在测试、钩子或托管会话之外使用会导致 `INVALID_CONFIG`。最大超时为 2147483647 毫秒。托管会话（`openHost()`）同样默认使用 `config.expect.timeout`。
+- `interval` 是两次读取之间的暂停时间，单位为毫秒，必须是大于 0 的有限数字。该选项已弃用：请改为传入 `intervals: [<ms>]`。它最早将于 2027 年 4 月 1 日移除。
+- `intervals` 是非空的暂停时间列表，单位为毫秒。每一项必须是正的安全整数。暂停时间按顺序使用，最后一项会重复使用。
 - `message` 是超时错误中的额外一行，位于匹配器行之后。
 
 所有值匹配器都可用，返回 Promise。
 
-- 每次采样都会调用 `read` 并运行匹配器。匹配器失败或 `read` 抛出异常都算一次失败采样；挂起的 `read` 会在截止时间被放弃。
+- 每次采样都会调用 `read` 并运行匹配器。匹配器失败或 `read` 抛出异常都算一次失败采样，除非 `read` 调用了 `test.skip()` 或 `test.fixme()`；挂起的 `read` 会在截止时间被中止。这两个调用都会结束轮询并将测试标记为已跳过。
 - `toMatchSchema` 会解析为通过校验的那次读取所对应的 schema 输出。
-- 尝试被取消时，循环以 `CANCELLED` 停止。到达尝试截止时间时，以 `ASSERTION_FAILED` 停止，并指出截止时间。进行中的 `read` 会被放弃，而不会被停止：它启动的工作可以继续。
+- 尝试被取消时，循环以 `CANCELLED` 停止。到达尝试截止时间时，测试或托管会话会以 `TEST_TIMEOUT` 失败。如果有采样失败，最后一次失败会记录在测试体或托管会话的 `secondaryErrors` 下。对于测试套件钩子或工作进程测试夹具清理，最后一次失败会包含在超时消息中。进行中的 `read` 会被放弃，而不会被停止：它启动的工作可以继续，但正在运行的步骤会被取消，后续步骤调用会被拒绝。
 - `expect.poll` 不会记录为报告步骤；超时只会表现为测试失败。
 
 到达截止时间时，它会抛出 `ASSERTION_FAILED`，依次给出匹配器、提供的 `message`，以及最后一次采样：最后的匹配器失败、最后的 `read` 错误，或 `no read completed`。
@@ -597,7 +747,7 @@ last: expected "running" not to be "running"
 | 抛出错误 | 触发条件 |
 | --- | --- |
 | `ASSERTION_FAILED` | 到达截止时间，仍没有通过的采样 |
-| `INVALID_CONFIG` | 首次读取前，发现 `timeout` 或 `interval` 超出范围 |
+| `INVALID_CONFIG` | 首次读取前，发现选项不是普通对象、存在未知选项、`timeout`、`interval` 或 `intervals` 超出范围，或同时设置了 `interval` 和 `intervals` |
 | `CANCELLED` | 尝试被取消或超时 |
 | `STEP_NOT_AWAITED` | 启动轮询的阶段已返回，而轮询仍在运行 |
 | `HOOK_FAILED` | `beforeAll` 或 `afterAll` 钩子已返回，而其轮询仍在运行 |
@@ -608,34 +758,83 @@ last: expected "running" not to be "running"
 
 轮询绝不会使后续测试失败：如果某个阶段遗留的工作启动了轮询，例如超时后仍运行的测试体，该轮询会在首次读取前被取消。
 
-## 行为
+### 重试代码块
 
-适用于各组匹配器的规则。
+`expect(fn).toPass()` 会重试一个代码块，直到它不再抛出异常。需要在同一次尝试中让多个断言同时通过时使用它。对于单个变化的值，请使用 [`expect.poll`](#polling-a-value)。
+
+```ts
+await expect(async () => {
+  const response = await fetch(`${app.baseUrl}/api/orders/42`);
+  expect(response.status).toBe(200);
+  await expect(screen.getByRole('status')).toHaveText('Ready', { timeout: 200 });
+}, 'the order is ready').toPass({ timeout: 5_000 });
+```
+
+| 选项 | 类型 | 默认值 |
+| --- | --- | --- |
+| `timeout` | `number` | [`config.expect.toPass.timeout`](/reference/config#expect-topass)，或 `0` |
+| `intervals` | `readonly number[]` | [`config.expect.toPass.intervals`](/reference/config#expect-topass)，或 `[100, 250, 500, 1000]` |
+
+- `timeout` 是以毫秒为单位的截止时间，范围为 0 到 2147483647。为 `0` 时不设独立超时，代码块会持续重试直到测试或钩子截止时间。在测试、钩子或托管会话（`openHost()`）之外，必须提供正的 `timeout`。
+- `intervals` 是各次尝试之间的暂停时间列表，单位为毫秒。每一项必须是正的安全整数。最后一项会重复使用。
+
+每次尝试都会调用该代码块并等待其完成。
+
+- 代码块抛出异常或其 Promise 被拒绝时，该次尝试视为失败，除非代码块调用了 `test.skip()` 或 `test.fixme()`。这两个调用都会结束重试并将测试标记为已跳过。如果尝试失败，会在下一次暂停后再次调用代码块。
+- `.not.toPass()` 在首次尝试失败时通过。如果截止时间前每次尝试都通过，则会失败。
+- `expect.soft(fn).toPass()` 会将超时保留为软断言失败，测试体继续执行。
+- `expect(fn, message)` 会将 `message` 添加到超时错误中。
+- 请等待每个 `toPass` 调用完成。规则与[轮询](#polling-a-value)相同。
+
+在代码块内部：
+
+- 定位器匹配器在每次尝试中都会等待完整的断言超时。请为其设置较短的 `timeout`，以便在截止时间前容纳更多次尝试。
+- `expect.soft` 绝不会让某次尝试失败，因为其失败会保留到测试体结束时处理。请使用 `expect`。
+- 每次尝试中的步骤都会出现在报告中，因此通过的测试也可能包含早期尝试中失败的步骤。
+- 当某次尝试失败或在截止时间被中止时，其中仍在运行的步骤会被取消，该次尝试后续的步骤调用也会被拒绝。
+
+到达截止时间时，它会抛出 `ASSERTION_FAILED`，依次给出调用信息、提供的 `message`，以及最后一次错误。
+
+```text
+expect(...).toPass() timed out after 5000 ms
+the order is ready
+last: expected 202 to be 200
+```
+
+如果没有任何一次尝试完成，最后一行是 `last: no try completed`；对于 `.not.toPass()`，则是 `last: the block passed`。
+
+未设置 `timeout` 时，始终无法通过的代码块会运行直到测试超时。此时错误为 `TEST_TIMEOUT`，在钩子中则为钩子的超时错误。如果有尝试失败，代码块的最后一次错误会记录在测试体或托管会话的 `secondaryErrors` 下。对于测试套件钩子或工作进程测试夹具清理，最后一次错误会包含在超时消息中。
+
+| 抛出错误 | 触发条件 |
+| --- | --- |
+| `ASSERTION_FAILED` | 到达截止时间，仍没有通过的尝试 |
+| `INVALID_ARGUMENT` | 传给 `expect` 的值不是函数 |
+| `INVALID_CONFIG` | 首次尝试前，发现选项不是普通对象、存在未知选项、`timeout` 或 `intervals` 超出范围，或在测试和钩子之外未提供正的 `timeout` |
+| `CANCELLED` | 尝试被取消或超时 |
+| `STEP_NOT_AWAITED` | 启动该调用的阶段已返回，而调用仍在运行 |
+| `HOOK_FAILED` | `beforeAll` 或 `afterAll` 钩子已返回，而其调用仍在运行 |
+
+## 行为
 
 ### 超时和失败
 
 | 属性 | 值 |
 | --- | --- |
-| 默认超时 | [`config.assertionTimeout`](/reference/config#assertiontimeout) |
+| 默认超时 | [`config.expect.timeout`](/reference/config#expect-timeout) |
 | 覆盖 | 每个定位器和 `browser` 匹配器上的 `{ timeout }`，单位为毫秒 |
-| 读取时机 | 从开始起的 0、20 和 50 毫秒，之后每 100 毫秒读取一次 |
 | 未知选项 | `INVALID_ARGUMENT`；参阅[选项校验](#option-validation) |
 | 失败错误码 | `ASSERTION_FAILED`，退出码 1 |
 
 ### 取反
 
-`.not` 对匹配器取反。取反匹配器只有在取反条件持续成立后才会通过：
-
-- 连续成立 1000 毫秒后通过。
-- 如果 `{ timeout }` 短于 1000 毫秒，且取反条件在整个预算期间都成立，则在截止时间通过。
-- 该窗口从首次读到取反条件成立的那次读取开始时计时，因此较慢的读取也计入其中。
+`.not` 对匹配器取反。取反匹配器会在首次读到满足取反条件时通过，与 Playwright 一致；如果超时前均未满足，则失败。
 
 ### 严格性
 
 - 正向定位器匹配器要求恰好一个匹配项。例外是 `toHaveCount`，以及列表形式的 `toHaveText` 和 `toContainText`。
-- 没有匹配项时，持续轮询直到超时。
+- 没有匹配项时，持续轮询直到超时，下方接受零个匹配项的匹配器除外。
 - 多个匹配项会立即因 `LOCATOR_AMBIGUOUS` 失败。
-- `toBeHidden`、`toBeVisible({ visible: false })`、`toBeAttached({ attached: false })`、取反的可见性检查和取反的 `toBeAttached` 都接受零个匹配项。
+- `toBeHidden`、`toBeVisible({ visible: false })`、`toBeAttached({ attached: false })`、取反的可见性检查、取反的 `toBeAttached` 以及取反的 `toBeInViewport` 都接受零个匹配项。
 - 对于这些匹配器、`toHaveCount` 和列表形式，以及 `waitFor({ state: 'detached' })` 和 `'hidden'`，如果定位器所在的框架不在文档中，则按零个匹配项处理，而不会等待框架出现。iframe 关闭后，`toHaveCount(0)` 会通过。
 
 ### 文本匹配
@@ -657,12 +856,11 @@ last: expected "running" not to be "running"
 | `toHaveAttribute` | 与 `getAttribute()` 一样触发 `POLICY_DENIED`，所有属性名以及取反形式都如此 |
 | `toHaveAccessibleName`、`toHaveRole` 和状态匹配器 | 正常返回结果 |
 
-如果将未提供的值读取为 `''`，就会把已填入的密码字段当作已清空而通过；如果将未提供的 `value` 属性读取为不存在，就会让具有该属性的密码字段通过 `not.toHaveAttribute('value')`。请断言填入操作的结果，而不是字段本身。
+请断言填入操作的结果，而不是字段本身。
 
 ### 选项校验
 
-- 匹配器会在读取屏幕前，以 `INVALID_ARGUMENT` 拒绝它不接受的选项键，以及非布尔值的标志。
-- TypeScript 的类型可以发现这些问题，但 `e2e run` 不进行类型检查，因此 JavaScript 测试或动态计算的选项对象也会执行此校验。
+- 匹配器会在读取屏幕前，以 `INVALID_ARGUMENT` 拒绝它不接受的选项键，以及非布尔值的标志。`e2e run` 不进行类型检查，因此 JavaScript 测试或动态计算的选项对象依靠此校验。
 - e2e 未实现的 Playwright 选项，例如 `toBeChecked` 上的 `indeterminate` 或 `toHaveText` 上的 `useInnerText`，会以这种方式失败，而不会按默认行为通过。
 - Playwright 为这些匹配器提供的布尔选项（`checked`、`enabled`、`visible`、`attached`）在这里的行为相同。
 
@@ -671,30 +869,26 @@ last: expected "running" not to be "running"
 ### `ExpectCall`、`SoftExpectCall` 和 `Expect`
 
 ```ts
-/** `T`, or `never` when `T` is `any`, so an `any` argument skips an overload. */
 type NotAny<T> = 0 extends 1 & T ? never : T;
 
-/** The `expect(actual)` call: a locator, `screen`, an engine fixture, or a value, told apart by the argument. */
 export interface ExpectCall {
   <L extends Locator>(actual: NotAny<L>, message?: string): AsyncExpectation;
   <S extends Screen>(actual: NotAny<S>, message?: string): ScreenExpectation;
   <E extends object>(actual: Expectable<E>): E;
+  <F extends () => unknown>(actual: NotAny<F>, message?: string): PassExpectation<F>;
   <T>(actual: T, message?: string): ValueExpectation<T>;
 }
 
-/** The `expect.soft(actual)` call: `expect(actual)` whose failures are kept instead of thrown. */
 export interface SoftExpectCall {
   <L extends Locator>(actual: NotAny<L>, message?: string): AsyncExpectation;
   <S extends Screen>(actual: NotAny<S>, message?: string): ScreenExpectation;
   <E extends object>(actual: Expectable<E>): E;
+  <F extends () => unknown>(actual: NotAny<F>, message?: string): PassExpectation<F, SoftValueExpectation<F>>;
   <T>(actual: T, message?: string): SoftValueExpectation<T>;
 }
 
-/** The `expect` entry: the call, `expect.poll`, `expect.soft`, and the asymmetric matchers. */
 export interface Expect extends ExpectCall {
-  /** Re-reads a value until the chosen matcher holds or `timeout` passes. */
   poll<T>(read: () => T | Promise<T>, options?: PollOptions): PollExpectation<T>;
-  /** The same matchers, a failure kept on the attempt instead of thrown; the attempt fails once the body has settled. */
   readonly soft: SoftExpectCall;
   any(sample: Class | typeof BigInt | typeof Symbol): AsymmetricMatcher;
   anything(): AsymmetricMatcher;
@@ -702,73 +896,43 @@ export interface Expect extends ExpectCall {
   arrayContaining(sample: readonly unknown[]): AsymmetricMatcher;
   stringContaining(sample: string): AsymmetricMatcher;
   stringMatching(sample: string | RegExp): AsymmetricMatcher;
+  closeTo(expected: number, digits?: number): AsymmetricMatcher;
 }
 ```
 
 ### `AsyncExpectation` 和 `TextMatcherOptions`
 
 ```ts
-/**
- * The locator matchers. An option a matcher does not take, or a flag that is
- * not a boolean, is `INVALID_ARGUMENT` before the first read.
- */
 export interface AsyncExpectation {
-  /** Inverts the matcher. A negated matcher passes after 1000 ms of continuous truth. */
   readonly not: AsyncExpectation;
-  /** Waits for visibility; `visible: false` waits for hidden or absent state, as `toBeHidden`. */
   toBeVisible(options?: { visible?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for hidden or absent state. */
   toBeHidden(options?: { timeout?: number }): Promise<void>;
-  /** Waits for one match to exist, visible or not; `attached: false` waits for none. */
+  toBeInViewport(options?: { ratio?: number; timeout?: number }): Promise<void>;
   toBeAttached(options?: { attached?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for enabled state; `enabled: false` waits for disabled state. */
   toBeEnabled(options?: { enabled?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for disabled state. */
   toBeDisabled(options?: { timeout?: number }): Promise<void>;
-  /** Waits for an enabled control that is not read-only; `editable: false` waits for a disabled or read-only one. A node with no read-only state, a button included, fails either way. */
   toBeEditable(options?: { editable?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for checked state; `checked: false` waits for unchecked state. */
   toBeChecked(options?: { checked?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for selected state. */
   toBeSelected(options?: { timeout?: number }): Promise<void>;
-  /** Waits for expanded state. */
   toBeExpanded(options?: { timeout?: number }): Promise<void>;
-  /** Waits for focused state. */
   toBeFocused(options?: { timeout?: number }): Promise<void>;
-  /**
-   * Waits for a node the engine reports empty: on the web an input or
-   * textarea with no value, or any other element whose text content trims to
-   * nothing; on a device a text field with no value, or a node with no text
-   * or value in its subtree. Denied on a secure field.
-   */
   toBeEmpty(options?: { timeout?: number }): Promise<void>;
-  /** Waits for exact normalized text; a list waits for exactly that many matches, each with its entry's text, in order. */
   toHaveText(expected: TextMatch, options?: TextMatcherOptions): Promise<void>;
   toHaveText(expected: readonly TextMatch[], options?: TextMatcherOptions): Promise<void>;
-  /** Waits for contained normalized text; a list waits for each entry to be contained by a distinct match, in order, extra matches allowed. */
   toContainText(expected: TextMatch, options?: TextMatcherOptions): Promise<void>;
   toContainText(expected: readonly TextMatch[], options?: TextMatcherOptions): Promise<void>;
-  /** Waits for a form control's value, compared as it is. */
   toHaveValue(expected: TextMatch, options?: { timeout?: number }): Promise<void>;
-  /** Waits for the attribute to be present; with `value`, for it to match. */
   toHaveAttribute(name: string, options?: { timeout?: number }): Promise<void>;
   toHaveAttribute(name: string, value: TextMatch, options?: TextMatcherOptions): Promise<void>;
-  /** Waits for an exact match count. */
   toHaveCount(expected: number, options?: { timeout?: number }): Promise<void>;
-  /** Waits for an accessible name. */
   toHaveAccessibleName(expected: TextMatch, options?: TextMatcherOptions): Promise<void>;
-  /** Waits for the role; `img` is read as `image`, as `getByRole` reads it. */
   toHaveRole(role: Role | RoleAlias, options?: { timeout?: number }): Promise<void>;
-  /** Waits for the one match to look like its stored screenshot; see [Screenshot matchers](#screenshot-matchers). */
   toHaveScreenshot(name: string, options?: ScreenshotOptions): Promise<void>;
   toHaveScreenshot(options?: ScreenshotOptions): Promise<void>;
 }
 
-/** Options of a locator matcher that compares text. */
 export interface TextMatcherOptions {
-  /** Compares a string case-insensitively; on a RegExp, `true` adds the `i` flag and `false` removes it. */
   ignoreCase?: boolean;
-  /** Assertion budget in milliseconds. */
   timeout?: number;
 }
 ```
@@ -777,25 +941,19 @@ export interface TextMatcherOptions {
 
 ```ts
 export interface ScreenExpectation {
-  /** Inverts the matcher: waits for the screen to differ from its stored screenshot. */
   readonly not: ScreenExpectation;
-  /** Waits for the screen to look like its stored screenshot, `name` or one named after the test. */
-  toHaveScreenshot(name: string, options?: ScreenshotOptions): Promise<void>;
-  toHaveScreenshot(options?: ScreenshotOptions): Promise<void>;
+  toHaveScreenshot(name: string, options?: ScreenScreenshotOptions): Promise<void>;
+  toHaveScreenshot(options?: ScreenScreenshotOptions): Promise<void>;
 }
 
+export interface ScreenScreenshotOptions extends ScreenshotOptions, AppScreenshotOptions {}
+
 export interface ScreenshotOptions {
-  /** How far one pixel's color may drift and still count as the same, from 0 (exact) to 1. Default `0.2`. */
   threshold?: number;
-  /** How many pixels may differ. Default `0`. */
   maxDiffPixels?: number;
-  /** What share of the pixels may differ, from 0 to 1. Default `0`. */
   maxDiffPixelRatio?: number;
-  /** Locators painted over before comparing, for content that changes from run to run. */
   mask?: readonly Locator[];
-  /** Color of the `mask` boxes, `#rrggbb`. Default `#ff00ff`. */
   maskColor?: string;
-  /** Assertion budget in milliseconds. */
   timeout?: number;
 }
 ```
@@ -804,13 +962,9 @@ export interface ScreenshotOptions {
 
 ```ts
 export interface BrowserExpectation {
-  /** Inverts the matcher. */
   readonly not: BrowserExpectation;
-  /** Waits for the current URL to match; `ignoreCase` compares a string case-insensitively and adds the `i` flag to a RegExp, `false` removes it. */
   toHaveURL(expected: string | RegExp, options?: { ignoreCase?: boolean; timeout?: number }): Promise<void>;
-  /** Waits for the current title to match. */
   toHaveTitle(expected: TextMatch, options?: { timeout?: number }): Promise<void>;
-  /** Waits for the target's `class` attribute to match: a string is the whole normalized class list, a RegExp is tested against it. */
   toHaveClass(target: Locator, expected: TextMatch, options?: { timeout?: number }): Promise<void>;
 }
 ```
@@ -819,84 +973,79 @@ export interface BrowserExpectation {
 
 ```ts
 export interface ValueExpectation<T> {
-  /** Inverts the matcher. */
   readonly not: NegatedValueExpectation<T>;
-  /** Compares with Object.is. */
+  readonly resolves: PromisedValueExpectation<Awaited<T>>;
+  readonly rejects: PromisedValueExpectation<unknown>;
   toBe(expected: T): void;
-  /** Performs recursive structural equality; `undefined` properties are ignored and class types are not compared. */
   toEqual(expected: unknown): void;
-  /** Requires every property of `expected` to match recursively; extra properties on the value are fine, arrays must match element-wise with equal length. */
+  toStrictEqual(expected: unknown): void;
   toMatchObject(expected: object): void;
-  /** Requires a truthy value. */
   toBeTruthy(): void;
-  /** Requires a falsy value. */
   toBeFalsy(): void;
-  /** Requires null. */
   toBeNull(): void;
-  /** Requires undefined. */
   toBeUndefined(): void;
-  /** Requires any value but undefined; null passes. */
   toBeDefined(): void;
-  /** Requires a `length` property equal to `expected`: a string, an array, or anything array-like. */
   toHaveLength(expected: number): void;
-  /** Requires the property at `path` to exist; with `expected`, to equal it by `toEqual` rules. */
   toHaveProperty(path: PropertyPath, ...expected: [] | [expected: unknown]): void;
-  /** Requires string or collection containment. */
   toContain(expected: unknown): void;
-  /** Requires a string or regexp match. */
+  toContainEqual(expected: unknown): void;
   toMatch(expected: string | RegExp): void;
-  /** Requires a numeric lower bound. */
   toBeGreaterThan(expected: number): void;
-  /** Requires a numeric lower bound, inclusive. */
   toBeGreaterThanOrEqual(expected: number): void;
-  /** Requires a numeric upper bound. */
   toBeLessThan(expected: number): void;
-  /** Requires a numeric upper bound, inclusive. */
   toBeLessThanOrEqual(expected: number): void;
-  /** Requires a number within `10 ** -digits / 2` of `expected`; `digits` defaults to 2. */
   toBeCloseTo(expected: number, digits?: number): void;
-  /**
-   * Requires the value to pass a synchronous Standard Schema (Zod, Valibot,
-   * ArkType, ...) and returns the schema's output, typed:
-   * `const users = expect(await response.json()).toMatchSchema(Users)`.
-   * A schema that validates asynchronously is `INVALID_ARGUMENT`.
-   */
+  toBeInstanceOf(expected: Class): void;
+  toThrow(expected?: ThrowExpectation): void;
   toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): StandardSchemaV1.InferOutput<Schema>;
+  toBeOK(...valueIsNotAResponse: [unknown] extends [T] ? [] : [T] extends [WebResponse] ? [] : [never]): void;
 }
 
-/** `expect(value).not`: every value matcher inverted, none returning a value; `Back` is what `.not` returns to. */
-export type NegatedValueExpectation<T, Back = ValueExpectation<T>> = {
+export type ValueMatcherName = Exclude<keyof ValueExpectation<unknown>, 'not' | 'resolves' | 'rejects'>;
+
+export type NegatedValueExpectation<T, Back = ValueExpectation<T>, Kept = never> = {
   readonly not: Back;
+  readonly resolves: NegatedPromisedValueExpectation<Awaited<T>, Kept>;
+  readonly rejects: NegatedPromisedValueExpectation<unknown, Kept>;
 } & {
-  readonly [K in Exclude<keyof ValueExpectation<T>, 'not'>]: (...args: Parameters<ValueExpectation<T>[K]>) => void;
+  readonly [K in ValueMatcherName]: (...args: Parameters<ValueExpectation<T>[K]>) => void;
 };
 
-/** `expect.soft(value)`: the value matchers, with `toMatchSchema` returning `undefined` after a kept failure. */
-export type SoftValueExpectation<T> = Omit<ValueExpectation<T>, 'toMatchSchema' | 'not'> & {
-  readonly not: NegatedValueExpectation<T, SoftValueExpectation<T>>;
+export type SoftValueExpectation<T> = Omit<ValueExpectation<T>, 'toMatchSchema' | 'not' | 'resolves' | 'rejects'> & {
+  readonly not: NegatedValueExpectation<T, SoftValueExpectation<T>, undefined>;
+  readonly resolves: PromisedValueExpectation<Awaited<T>, undefined>;
+  readonly rejects: PromisedValueExpectation<unknown, undefined>;
   toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): StandardSchemaV1.InferOutput<Schema> | undefined;
 };
 
-/** A class, abstract or not: what `expect.any` takes. */
+export type PromisedValueExpectation<T, Kept = never> = {
+  readonly not: NegatedPromisedValueExpectation<T, Kept>;
+} & {
+  readonly [K in Exclude<ValueMatcherName, 'toMatchSchema'>]: (
+    ...args: Parameters<ValueExpectation<T>[K]>
+  ) => Promise<void>;
+} & {
+  toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): Promise<StandardSchemaV1.InferOutput<Schema> | Kept>;
+};
+
+export type NegatedPromisedValueExpectation<T, Kept = never> = {
+  readonly not: PromisedValueExpectation<T, Kept>;
+} & {
+  readonly [K in ValueMatcherName]: (...args: Parameters<ValueExpectation<T>[K]>) => Promise<void>;
+};
+
+export type ThrowExpectation = string | RegExp | Class | Error | AsymmetricMatcher;
+
 export type Class = abstract new (...args: never[]) => unknown;
 
-/** A property path for `toHaveProperty`: dotted (`'user.address.city'`) or one key per element (`['user', 'address', 'city']`). */
 export type PropertyPath = string | readonly (string | number)[];
 ```
 
 ### `AsymmetricMatcher`
 
 ```ts
-/**
- * A stand-in for a value inside `toEqual`, `toMatchObject`, `toContain`, and
- * `toHaveProperty`: `expect.any(Number)` in place of a number,
- * `expect.objectContaining({ id: 1 })` in place of a record. The structural
- * matchers ask it whether a value matches instead of comparing.
- */
 export interface AsymmetricMatcher {
-  /** Whether `other` satisfies the matcher. */
   asymmetricMatch(other: unknown): boolean;
-  /** The matcher's name, `ObjectContaining`; a failure message adds the sample. */
   toString(): string;
 }
 ```
@@ -905,34 +1054,30 @@ export interface AsymmetricMatcher {
 
 ```ts
 export interface PollOptions {
-  /** Deadline in milliseconds. Default 5000. */
   timeout?: number;
-  /** Pause between reads in milliseconds. Default 100. */
   interval?: number;
-  /** Extra line in the timeout error, after the matcher line. */
+  intervals?: readonly number[];
   message?: string;
 }
 
-/**
- * The asynchronous form of every `ValueExpectation<T>` matcher: the same
- * names and parameters, each resolving once the re-read value passes;
- * `toMatchSchema` resolves to the schema's output for the passing read.
- * Derived from `ValueExpectation<T>` so the two cannot drift.
- */
-export type PollExpectation<T> = {
-  readonly not: NegatedPollExpectation<T>;
-} & {
-  readonly [K in Exclude<keyof ValueExpectation<T>, 'not' | 'toMatchSchema'>]: (
-    ...args: Parameters<ValueExpectation<T>[K]>
-  ) => Promise<void>;
-} & {
-  toMatchSchema<Schema extends StandardSchemaV1>(schema: Schema): Promise<StandardSchemaV1.InferOutput<Schema>>;
+export type PollExpectation<T> = PromisedValueExpectation<T>;
+
+export type NegatedPollExpectation<T> = NegatedPromisedValueExpectation<T>;
+```
+
+### `PassOptions` 和 `PassExpectation`
+
+```ts
+export type PassOptions = {
+  timeout?: number;
+  intervals?: readonly number[];
 };
 
-/** `expect.poll(read).not`: every poll matcher inverted, none resolving to a value. */
-export type NegatedPollExpectation<T> = {
-  readonly not: PollExpectation<T>;
-} & {
-  readonly [K in Exclude<keyof ValueExpectation<T>, 'not'>]: (...args: Parameters<ValueExpectation<T>[K]>) => Promise<void>;
+type PassMatcher = {
+  toPass(options?: PassOptions): Promise<void>;
+};
+
+export type PassExpectation<T, Value = ValueExpectation<T>> = Omit<Value, 'not'> & PassMatcher & {
+  readonly not: NegatedValueExpectation<T, PassExpectation<T, Value>> & PassMatcher;
 };
 ```

@@ -1,6 +1,6 @@
 ---
 title: TesterArmy からの移行
-description: TesterArmy の保存済みテストを、リポジトリと CI で実行する e2e テストに変換します。
+description: "TesterArmy の保存済みテストを、自分のリポジトリと CI で実行する e2e テストに変換し、各ステップの対応関係を確認しながら TesterArmy から移行します。"
 ---
 
 import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
@@ -31,7 +31,7 @@ e2e では、各ステップを手元のマシンや CI で実行する TypeScri
 
 </SetupPrompt>
 
-複数のセッションにわたる移行では、[`migrate-to-e2e` スキル](/coding-agents#migrate-an-existing-suite)が移行済みの内容を進捗ファイルに記録し、各テストを廃止するまで TesterArmy のテストを残します。
+複数のセッションにわたる移行では、[`migrate-to-e2e` スキル](/migrate#let-an-agent-migrate-the-suite)が移行済みの内容を進捗ファイルに記録し、各テストを廃止するまで TesterArmy のテストを残します。
 
 ## TesterArmy MCP サーバーへの接続
 

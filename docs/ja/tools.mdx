@@ -48,9 +48,26 @@ await agent.act('seed the cart with SKU {sku}, then check out', {
 await expect(screen.getByText('Order confirmed')).toBeVisible();
 ```
 
+エージェントが読み取るツールの結果は最大 400 行または 16 KiB までで、切り詰められた部分が伝えられます。これより大きなオブジェクトの結果は、ツールの `toModelOutput` で整形しない限り、16 KiB で切り詰められた JSON テキストとして渡されます。
+
 <Note>
-ツール名が操作の動詞（`tap`、`screenshot`）や、ハーネスが追加するツール（`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording`、`report_finding`）と重なると、設定読み込みが `INVALID_CONFIG` で失敗します。`defineTool` で作成していない値や、独自の `executor` を持つエントリーへの `tools` の指定も失敗します。
+組み込み操作（`tap`、`screenshot`、`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording`、`report_finding`）と同じ名前をカスタムツールに付けないでください。予約語を使うと設定の検証で失敗します。ツールは必ず `defineTool` で包み、エージェントの `tools` とカスタムの `executor` を併用しないでください。
 </Note>
+
+## 1 回の呼び出しだけにツールを渡す
+
+単一のステップだけにツールを提供するには、その `agent.act` 呼び出しの `tools` に渡します。
+
+```ts
+await agent.act('seed the cart with SKU {sku}, then check out', {
+  params: { sku: 'SHIRT-BLUE-M' },
+  tools: { seedCart },
+});
+```
+
+エージェントは、その呼び出しの間だけ、設定済みのツールに加えてこれらのツールを受け取ります。ここに渡したツールは、同じ名前の設定済みツールを置き換えます。カスタムエグゼキューターで受け取るには、[`tools: true` を宣言する](/executors#what-the-executor-handles)必要があります。
+
+ツールが返した値やエラーに含まれていた値をエージェントが入力する場合、その部分は[リプレイ](/cache#limits-and-gaps)されず、毎回ライブ実行されます。実行間で変わらない値は、代わりに `params` で渡してください。
 
 ## ツールの動作を宣言する
 
@@ -67,7 +84,6 @@ await expect(screen.getByText('Order confirmed')).toBeVisible();
 読み取り専用ツールは、`getToolContext` を通して、機密情報を秘匿した画面を観測できます。次の例では、ピクセル画像を取得できる場合に、マスキング済みのスクリーンショットをレポートの証拠として保存します。
 
 ```ts
-import { randomUUID } from 'node:crypto';
 import { defineTool, getToolContext } from 'e2e/agent';
 import { tool } from 'ai';
 import { z } from 'zod';
@@ -83,7 +99,7 @@ const captureEvidence = defineTool(
       if (pixels === undefined) {
         return { withheld: observation.pixelsWithheld ?? 'UNSUPPORTED_CAPABILITY' };
       }
-      const id = await context.attachScreenshot(pixels, `evidence-${randomUUID()}`);
+      const id = await context.attachScreenshot(pixels, 'evidence');
       return { evidence: id };
     },
   }),
@@ -93,7 +109,7 @@ const captureEvidence = defineTool(
 
 - `observe()` は、機密情報を秘匿したテキストスナップショットを返します。組み込みエージェントと同じルールで、`tree: true` はノードツリーを、`pixels: true` はマスキング済みのスクリーンショットを追加します。
 - `mutates: true` のツール内では、`observe()` は `POLICY_DENIED` で失敗します。観測は別の読み取り専用ツールで行ってください。
-- `attachScreenshot(pixels, label)` は、画像をステップのアーティファクトに追加し、そのアーティファクト ID を返します。同じラベルを再利用すると、以前の画像を上書きします。
+- `attachScreenshot(pixels, label)` は、画像をステップのアーティファクトに追加し、そのアーティファクト ID を返します。同じラベルを再利用すると、連番のファイル（`evidence-2.png`）になります。
 
 ## ノードの計算済みスタイルを読む
 
@@ -125,7 +141,7 @@ return result.style;
 
 ## デバイス用ツールセット
 
-`@e2e-dev/mobile` には、`open_app`、`swipe`、`alert` をまとめた `mobileTools` が用意されています。スプレッド構文で展開すると、独自のツールと一緒に使えます。
+`@e2e-dev/mobile` には、`open_app` と `alert` をまとめた `mobileTools` が用意されています。スプレッド構文で展開すると、独自のツールと一緒に使えます。
 
 ```ts
 tools: { ...mobileTools(iphone, pixel), seedCart },

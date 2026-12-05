@@ -1,13 +1,13 @@
 ---
 title: API
-description: UI テストと同じファイル、同じ実行で、fetch と値のマッチャーを使って API を確認します。
+description: "UI テストと同じファイル、同じ実行、同じレポートの中で、request フィクスチャと値のマッチャーを使ってモデル呼び出しなしで HTTP API をテストします。"
 "og:image": "https://e2e.com/docs/images/og/api-testing.png?v=bd427bf4fd"
 "twitter:image": "https://e2e.com/docs/images/og/api-testing.png?v=bd427bf4fd"
+keywords: [HTTP, REST, request]
 ---
 
-API テストは `fetch` で API を呼び出し、値のマッチャーでレスポンスを確認します。
-UI テストと同じファイルに置き、同じ実行で動かせます。
-`app` だけを受け取るテストは、モデルを呼び出しません。
+API テストは [`request`](/reference/request) フィクスチャと値のマッチャーを使い、
+UI テストと並べてモデル呼び出しなしで実行できます。
 
 ```ts title="tests/users-api.e2e.ts"
 import { test, expect } from 'e2e';
@@ -15,15 +15,21 @@ import { z } from 'zod';
 
 const User = z.object({ id: z.number(), name: z.string() });
 
-test('GET /api/users returns the seeded users', async ({ app }) => {
-  const response = await fetch(`${app.baseUrl}/api/users`);
-  expect(response.status).toBe(200);
-  expect(response.headers.get('content-type')).toContain('application/json');
+test('GET /api/users returns the seeded users', async ({ request }) => {
+  const response = await request.get('/api/users');
+  expect(response).toBeOK();
+  expect(response.headers['content-type']).toContain('application/json');
   const users = expect(await response.json()).toMatchSchema(z.array(User));
   expect(users).toHaveLength(3);
   expect(users.map((user) => user.name)).toEqual(['Ada', 'Grace', expect.any(String)]);
 });
 ```
+
+各呼び出しは `GET /api/users` のようにレポート上のステップとして記録され、`actionTimeout` を
+超えるとテストが失敗します。
+
+[`toBeOK`](/reference/expect#tobeok) は 2xx ステータスを要求します。失敗時はステータスと、
+レスポンスのオリジンおよびパスを表示します。
 
 `toMatchSchema` は、Zod、Valibot、ArkType などの任意の
 [Standard Schema](/reference/expect#matching-a-schema) を受け取り、型付きの値を返します。
@@ -31,38 +37,65 @@ test('GET /api/users returns the seeded users', async ({ app }) => {
 
 ## API の実行先
 
-`app.baseUrl` は、ターゲットの `app.url` から末尾のスラッシュを除いた値です。
-URL にポート `0` を指定している場合は、実行時に選ばれたポートが入ります。
-同じファイルで、設定の `app.command` が起動するアプリと、デプロイ済みプレビューの両方をテストできます。
+`/api/users` のようなパスは、ターゲットの `app.url` に対して解決されます。URL にポート `0` が
+指定されている場合は、実行時に選ばれたポートが使われます。そのため、同じファイルで設定の
+`app.command` が起動するアプリとデプロイ済みプレビューの両方をテストできます。先頭の `/` は
+オリジンから始まるため、`app.url` に `/shop` などのパスが含まれる場合は
+``request.get(`${app.baseUrl}/api/users`)`` のように書きます。
 
 API がレスポンスを返した後に状態を書き込む場合は、
 [`expect.poll`](/reference/expect#polling-a-value) を使って、マッチャーが成功するまで読み取りを繰り返します。
 
 ## サインイン済みのリクエスト
 
-サインイン済みユーザーとして API を呼び出すには、各リクエストに `browser.cookies()` を付ける
-[フィクスチャ](/reference/test#your-own-fixtures) を書きます。
-この `test` を使うすべてのテストが `browser` を受け取るため、Web ターゲットが必要です。
+`request` はブラウザの Cookie を送信しません。テストでサインインしたユーザーとして API を呼び出すには、
+ブラウザがその URL 向けに保持している Cookie をヘッダーで送信します。`browser` には Web ターゲットが必要です。
 
-```ts title="tests/api.ts"
-import { test as base } from '@e2e-dev/web';
+```ts title="tests/orders-api.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/web';
 
-export const test = base.extend<{ api: (path: string, init?: RequestInit) => Promise<Response> }>({
-  api: async ({ app, browser }, use) => {
-    await use(async (path, init) => {
-      const url = new URL(`${app.baseUrl}${path}`);
-      if (url.origin !== new URL(app.baseUrl).origin) throw new Error(`${url} is not on the app`);
-      const headers = new Headers(init?.headers);
-      headers.set('cookie', (await browser.cookies()).map((c) => `${c.name}=${c.value}`).join('; '));
-      return fetch(url, { ...init, headers });
-    });
-  },
+test('lists my orders', async ({ app, browser, request }) => {
+  await app.open('/sign-in');
+  // ...sign in through the UI...
+  const cookies = await browser.cookies('/api/orders');
+  const headers = { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') };
+  expect(await request.get('/api/orders', { headers })).toBeOK();
 });
+```
+
+[`browser.cookies(url)`](/reference/web#cookies) は、ブラウザがその URL に送信する Cookie だけを
+返すため、サインインプロバイダーなど別サイトの Cookie がヘッダーに混ざることはありません。URL を
+省略すると、ブラウザのすべての Cookie を返します。
+
+## ブラウザなしで実行する
+
+Web ターゲットでは、API テストであってもブラウザコンテキストが開きます。ブラウザを使わずに API テストを
+実行するには、何も操作しないエンジンを持つターゲットを使います。
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { defineEngine } from 'e2e/engine';
+
+const empty = defineEngine({ name: 'empty', version: '1.0.0', spiVersion: 1, platform: 'none' });
+
+export default {
+  targets: [{ name: 'api', engine: empty }],
+} satisfies E2EConfig;
+```
+
+このターゲットには開くアプリがありません。たとえば環境変数などから取得した絶対 URL を `request` に渡します。
+
+```ts
+const response = await request.get(`${process.env.API_URL}/api/users`);
 ```
 
 ## 次のステップ
 
 <CardGroup cols={2}>
+  <Card title="request" icon="plug" href="/reference/request">
+    すべてのメソッド、オプション、レスポンスフィールドを確認します。
+  </Card>
   <Card title="値のマッチャー" icon="circle-check" href="/reference/expect#value-matchers">
     すべてのマッチャー、`toMatchSchema`、`expect.poll` を確認します。
   </Card>

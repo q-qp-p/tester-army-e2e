@@ -3,6 +3,7 @@ title: Web
 description: Web エンジンにアプリを指定するか、ランナーに起動させ、複数のビューポートサイズでスイートを実行します。
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
+keywords: [browser, Chromium, Firefox, WebKit, Safari]
 ---
 
 `@e2e-dev/web` は、アプリの URL に対してブラウザでテストを実行します。
@@ -18,7 +19,7 @@ app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
 ```
 
 スキームのない URL は HTTPS を使います。ループバックホストの場合は HTTP を使います。
-通常の HTTP が使えるのはループバックホストだけです。
+通常の HTTP が使えるのはループバックホストだけです。`file:` URL を使うと、サーバーなしで[ディスク上の 1 ファイル](/reference/config#a-file-as-the-app)を開きます。
 
 ### ランナーに起動させる
 
@@ -49,25 +50,19 @@ export default {
  ✓ target "web" command at http://localhost:3000/ ready 1.20s
 ```
 
-コマンドはシェルを介さず実行されます。`executable` は `PATH` から解決され、`args` は記述どおりに渡されます。
-子プロセスが受け取るのは、`PATH`、`HOME`、一時ディレクトリ用の変数、`inheritEnv`、`env` だけです。
-
 | オプション | 用途 |
 | --- | --- |
-| `reuseExisting: true` | [MCP セッション](/coding-agents) が起動したものなど、既存のサーバーを使います。CI では無視され、応答するサーバーがすでにあると `APP_ALREADY_RUNNING` になります。 |
-| `log` | アプリの stdout と stderr を、プロジェクトからの相対パスのファイルに保存します。起動エラーや `e2e run` 中の予期しない終了では、コマンド開始後にいずれかのプロセスが追記した行を引用します。8 KiB 以内かつ 40 行以内なら全体を引用します。それ以外は先頭と末尾からそれぞれ最大 20 行を残し、間に `[startup output omitted]` を挿入します。8 KiB を超える場合は、先頭と末尾の各 4 KiB から行を取得します。`command.env` と `inheritEnv` の 4 文字以上の値は引用では秘匿されます。ファイル自体は秘匿されません。 |
-| `env` | アプリに渡す環境変数。 |
-| `inheritEnv` | 設定されている場合に渡すホスト側の変数を、名前または接頭辞で指定します。例は `['DATABASE_URL', 'STRIPE_*']` です。`env` が優先されます。 |
-| `startupTimeout` | アプリの応答を待つ時間。デフォルトは 60 秒です。 |
-| `readyUrl` | `command` の中ではなく横に設定します。`app.url` の代わりにヘルスエンドポイントを確認します。 |
+| `reuseExisting: true` | [MCP セッション](/reference/mcp#running-tests-beside-a-session) が起動したものなど、固定ポート上のサーバーを再利用します。CI ではこのオプションは無視され、準備確認 URL がすでに応答している場合は失敗します。複数のチェックアウトでは、[ランナーにポートを選ばせる](#let-the-runner-pick-the-port)を使ってください。 |
+| `log` | stdout と stderr をプロジェクトからの相対パスのファイルに保存します。起動タイムアウトや予期しない終了時には、限定的な秘匿処理を行ったうえで直近の出力を引用します。保存されたファイル自体は秘匿されません。 |
+| `env` | アプリに変数を渡すか、[サービス](/services)を読み取る関数から返します。 |
+| `inheritEnv` | e2e はホストの環境変数全体をそのまま渡しません。名前または接頭辞で設定済みの変数をコピーします（例：`['DATABASE_URL', 'STRIPE_*']`）。`env` が優先されます。 |
+| `startupTimeout` | 起動の遅いアプリの応答を待つ時間を延ばします。 |
+| `app.readyUrl` | `command` の横に設定し、`app.url` の代わりにヘルスエンドポイントを確認します。 |
 
-すべてのオプションは [command リファレンス](/reference/config#command) を参照してください。
+実行ルール、デフォルトの環境とタイムアウト、ログの抜粋に含まれる内容と秘匿ルールについては、[command リファレンス](/reference/config#command) を参照してください。
 
 <Note>
-ランナーが起動するのは `app.command` だけです。
-データベース、モック、その他のサービスは実行前に起動するか、
-それらとアプリを起動するスクリプトを `app.command` に指定してください。
-サービス用 API は今後のリリースで再導入されます。
+アプリの前にデータベース、API モック、その他の依存先を起動するには、[サービス](/services)として追加してください。
 </Note>
 
 ### ランナーにポートを選ばせる
@@ -175,7 +170,7 @@ export default {
 } satisfies E2EConfig;
 ```
 
-すべてのテストがすべてのターゲットで実行され、ターゲット名ごとに別の結果が記録されます。
+[`targets`](#scoping-a-test-to-one-size) オプションで対象を限定しない限り、すべてのテストがすべてのターゲットで実行され、ターゲット名ごとに別の結果が記録されます。
 各リトライはターゲットのサイズで始まります。
 
 - `npx e2e run --target phone` で 1 つのサイズを実行します。
@@ -183,6 +178,16 @@ export default {
 - 同じ `app.command` を宣言するターゲットは、1 つの開発サーバーを共有します。
 - 同じリストにデバイスのターゲットも含められます。
   [モバイルエンジンリファレンス](/reference/mobile) を参照してください。
+
+### 高密度ディスプレイ
+
+`deviceScaleFactor` は、1 つの CSS ピクセルを描画するデバイスピクセル数を設定します。`2` にすると Retina ディスプレイのように描画され、保存されるスクリーンショットは各辺がビューポートの 2 倍のサイズになります。
+
+```ts title="Target fragment"
+{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+```
+
+この係数は、モデルが読み取る画像や `toHaveScreenshot` が比較する画像には影響しません。
 
 ### ウィンドウ全体を使う
 
@@ -223,44 +228,27 @@ test('the menu collapses on a narrow screen', async ({ app, screen, browser }) =
 ### エージェントに見える内容
 
 エージェントは観測ごとに現在のビューポートサイズを受け取るため、`agent.act` の前にサイズを変更してください。
-スクリーンショットに写るのはビューポートです。
-画面外の要素もツリーに含まれる場合があり、タップすると表示領域までスクロールされます。
-エージェントはスクロールして遅延読み込みのコンテンツを読み込むこともできます。
+スクリーンショットに写るのは表示中のビューポートです。画面外の要素もアクセシビリティツリーに含まれる場合があり、タップすると自動的に表示領域までスクロールされます。エージェントはスクロールして遅延読み込みを発生させることもできます。
 
-リンク、強調、コードを含む文は、その全体がエージェントに渡され、リンクはコントロールとしても列挙されます。
-エージェントは各テキストブロックの先頭 512 文字を読みます。
-それより長いブロックでは、リンクと強調テキストも個別に列挙されます。
-
-Element Plus のように、コンポーネントライブラリがラベルの下でサイズをゼロにしたチェックボックスや
-ラジオボタンも、チェック状態とともにエージェントに見えます。タップするとラベルをクリックします。
-ただし、ラベル自体がリンクだったり、リンクや別のコントロールを含んでいたりする場合、
-エージェントに見えるのはラベルのテキストとそのコントロールだけで、チェックボックスは見えません。
-ラベルをクリックすると、リンクのほうが押されるおそれがあるためです。
-ロケーターは Playwright と同じくこのチェックボックスを非表示とみなします。
-`toBeVisible()` ではなく `toBeChecked()` で確認してください。
+ラベルの下でネイティブの入力要素が視覚的に隠されているスタイル付きのチェックボックスやラジオボタンも、そのラベルがリンクや別のコントロールを包んでいない限りエージェントに見えます（タップするとラベルをクリックします）。ロケーターでは、`toBeVisible()` ではなく `toBeChecked()` で確認してください。
 
 ### テストを特定のサイズに限定する
 
-すべてのブラウザターゲットのプラットフォームは `web` なので、`platforms` で
-ビューポートを選ぶことはできません。特定のサイズでテストをスキップするには、テスト内で幅を読み取ります。
+すべてのブラウザターゲットのプラットフォームは `web` なので、`platforms` でビューポートを選ぶことはできません。代わりにテストまたは `describe` で [`targets`](/reference/test#targets) にターゲット名を指定します。
 
 ```ts
-test('the sidebar stays open', async ({ app, screen, browser }) => {
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen }) => {
   await app.open('/');
-  test.skip((await browser.evaluate(() => window.innerWidth)) < 768, 'desktop layout only');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
-
-サイズ専用のテスト群を分離するには、専用の設定を作り、`--config` で実行します。
 
 ### 制限
 
 狭いビューポートでテストできるのはレスポンシブレイアウトだけです。
 ブラウザは引き続きデスクトップブラウザで、スケール係数は 1、ポインターとユーザーエージェントも通常のデスクトップ用です。
 タッチ操作はエミュレートしません。シミュレーターやエミュレーターでのテストには [モバイルエンジン](/mobile) を使います。
-ダークモードと視差効果の低減については、
-[ダークモードと視差効果の低減をエミュレートする](/reference/web) を参照してください。
+ダークモードと視差効果の低減については、[メディアエミュレーション](/reference/web#media-emulation)を参照してください。
 
 動画は録画開始時のページサイズを保持します。
 固定サイズにするには `web({ screencast: { size } })` を設定します。
@@ -287,11 +275,15 @@ test('the sidebar stays open', async ({ app, screen, browser }) => {
   `'deny'` と `'reset'` は `INVALID_CONFIG` になります。代わりにその権限を指定しないでください。
 - 名前は Playwright のものを使い、許可できる権限はブラウザごとに異なります。
   [`permissions`](/reference/config#permissions) を参照してください。
+- `permissions: 'all'` は、ターゲットのブラウザが対応するすべての権限を許可します。
 
 ## 次のステップ
 
 <CardGroup cols={2}>
   <Card title="Web エンジンリファレンス" icon="masks-theater" href="/reference/web">
-    `web()` の全オプションと `browser` の全メソッドを確認します。
+    `web()` の全オプションと `browser` の全メソッド（ルート、Cookie、ダイアログ、ダウンロード）を確認します。
+  </Card>
+  <Card title="ホスト型ブラウザ" icon="globe" href="/reference/web#hosted-browsers">
+    ローカルで起動する代わりに、サービスからブラウザをリースします。
   </Card>
 </CardGroup>

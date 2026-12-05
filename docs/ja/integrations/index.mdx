@@ -1,14 +1,12 @@
 ---
-title: ホスト型ブラウザとデバイス
+title: 連携
 sidebarTitle: 概要
-description: ホスト型ブラウザ・デバイスサービスとの公式連携。サービスごとに専用のパッケージを用意しています。
-"og:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
-"twitter:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
+description: ホスト型ブラウザやデバイスで e2e テストを実行し、AgentMail や Resend でアプリからのメールを読み取り、emulate でローカルの API エミュレーターを起動します。
 ---
 
-公式連携パッケージは、エンジンのプロバイダーインターフェースを通じて、
-ホスト型サービスの `browser` または `device` をターゲットに提供します。
-変更するのは、設定内のターゲットの `browser` または `device` だけです。
+e2e はホスト型ブラウザやデバイス、メールサービス、API エミュレーターと連携できます。ターゲットにホスト型プロバイダーを組み込んだり、アプリが送信するメールを読み取ったり、サードパーティ API 用のローカルエミュレーターを起動したりできます。
+
+## ブラウザとデバイス
 
 <CardGroup cols={2}>
   <Card title="Cloudflare Browser Run" icon="/images/integrations/cloudflare.svg" href="/integrations/browser-run">
@@ -45,15 +43,33 @@ description: ホスト型ブラウザ・デバイスサービスとの公式連�
     `@e2e-dev/e2b`：モバイル用の Android 16 サンドボックスと、Web 用の Chromium サンドボックス。
   </Card>
   <Card title="Revyl" icon="/images/integrations/revyl.svg" href="/integrations/revyl">
-    `@e2e-dev/revyl`：モバイルターゲット用のホスト型 iOS シミュレーターと Android エミュレーター。アプリは `https` の URL からインストールします。
+    `@e2e-dev/revyl`：モバイルターゲット用のホスト型 iOS シミュレーターと Android エミュレーター（`https` URL からアプリをインストール）および Web ターゲット用のホスト型 Chrome。
+  </Card>
+</CardGroup>
+
+## メール
+
+<CardGroup cols={2}>
+  <Card title="AgentMail" icon="/images/integrations/agentmail.svg" href="/integrations/agentmail">
+    `agentmail`：テストごとに一時的な AgentMail 受信トレイを用意し、アプリが送信するメールを読み取ります。
+  </Card>
+  <Card title="Resend" icon="/images/integrations/resend.svg" href="/integrations/resend">
+    `resend`：アプリが Resend 経由で送信するメールをテストから読み取ります。
+  </Card>
+</CardGroup>
+
+## API エミュレーター
+
+<CardGroup cols={2}>
+  <Card title="emulate" icon="/images/integrations/emulate.svg" href="/integrations/emulate">
+    `emulate`：GitHub、Stripe、Resend などの API 用ローカルエミュレーターを e2e サービスとして起動します。API キーもネットワークも不要です。
   </Card>
 </CardGroup>
 
 ## 連携パッケージのないサービスを使う
 
-他のサービスには、プロジェクト内に小さなプロバイダーを作成します。
-Web エンジンには [`BrowserProvider`](/reference/web)、
-モバイルエンジンには [`DeviceProvider`](/mobile#hosted-devices) を実装します。
+公式連携のないブラウザやデバイスサービスには、プロジェクト内に小さなプロバイダーを作成します。Web エンジンには [`BrowserProvider`](/reference/web#hosted-browsers)、モバイルエンジンには [`DeviceProvider`](/mobile#hosted-devices) を実装します。アプリが必要とするその他の依存関係には、独自に[サービス](/services)を記述してください。
 
-GitHub Actions、Expo Workflows、Norrix などの CI サービスで e2e を実行するには、
-[継続的インテグレーション](/ci) を参照してください。
+## CI で実行する
+
+GitHub Actions、Expo Workflows、Norrix などの CI サービスで e2e を実行するには、[継続的インテグレーション](/ci)を参照してください。

@@ -78,10 +78,12 @@ test('signs in', async ({ app, screen, browser }) => {
 | --- | --- |
 | `driver.get(url)`, `navigate().back()`, `.forward()`, `.refresh()` | `app.open(path)`、`app.back()`、`browser.forward()`、`browser.reload()` |
 | `getCurrentUrl()`, `getTitle()`, `manage().addCookie`, `getScreenshotAs` | `browser.url()`、`browser.title()`、`browser.setCookies`、`app.screenshot('label')` |
+| `element.getScreenshotAs()`, `getFullPageScreenshotAs()` | `locator.screenshot('label')`、`app.screenshot('label', { fullPage: true })` |
 | `By.id('x')` | `browser.locator('#x')`。ID に `:`、`.`、`$` があるか、数字で始まる場合は `'[id="x"]'` |
 | `By.name`, `By.cssSelector`, `By.xpath` | `browser.locator('[name="x"]')`、`browser.locator('css or xpath')` |
 | `By.linkText`, `By.partialLinkText` | `screen.getByRole('link', { name })`、`name: /part/` |
 | `findElements(...).size()`, `.get(n)` | `await locator.count()`、`locator.nth(n)` |
+| `element.findElement(By.cssSelector)`、WebdriverIO の `$('a').$('b')` | `browser.locator('b', { within: a })`。`a` はロケーター |
 | `.click()`, `.clear()`, `Actions.moveToElement`, `Actions.dragAndDrop` | `.tap()`、`.clear()`、`.hover()`、`.dragTo(target)` |
 | `.sendKeys('text')` | `.fill('text')` は内容を置換、`.pressSequentially('text')` は追記 |
 | `.sendKeys(Keys.ENTER)`, `Actions.keyDown(CONTROL).sendKeys('a')` | `.press('Enter')`、`.press('ControlOrMeta+a')` |
@@ -103,7 +105,6 @@ test('signs in', async ({ app, screen, browser }) => {
 | Selenium | 現在使える方法 |
 | --- | --- |
 | `executeScript(script, element)`, `getDomProperty`, `getCssValue` | `.tap()` や `.scrollIntoView()` などのロケーターアクション、または CSS セレクターを渡す `browser.evaluate` |
-| `element.findElement(By.cssSelector)`、WebdriverIO の `$('a').$('b')` | 単一の `browser.locator('a >> b')` セレクター、または `getBy*` クエリの連結 |
 | `ChromeOptions.addArguments`, `setBinary`, `Proxy`, `acceptInsecureCerts` | フラグを指定して Chrome または Edge を起動し、`web({ connect })` で接続 |
 | `@BeforeSuite`、`@AfterSuite`、pytest のセッションスコープのフィクスチャ、WebdriverIO の `onPrepare` | 実行ごとに 1 回なら、`app.command` が起動するスクリプト、または `e2e run` を囲むラッパー。ファイルごとなら `beforeAll` と `afterAll`。サインインはセッションを保存するトップレベルの `test.setup` |
 | Web 用の BrowserStack または Sauce Labs | ベンダーに CDP エンドポイントがあれば、独自の[ブラウザプロバイダー](/reference/web) |

@@ -1,11 +1,11 @@
 ---
 title: 简介
-description: 面向网页应用和移动应用的开源 AI 测试。减少测试耗时，把更多时间用于开发。
+description: "e2e 是一个面向网页端、iOS 和 Android 应用的开源 AI 测试框架，支持使用精确的定位器、自然语言智能体步骤，或结合两者来编写端到端测试。"
 ---
 
 import { VideoCard } from '../snippets/video-card.jsx';
 
-e2e 是一个面向网页应用和移动应用的开源测试框架。测试可以使用精确的[定位器](/core-concepts#locators)和[断言](/reference/expect#locator-matchers)，也可以用自然语言描述[目标](/core-concepts#goals)，交给智能体完成，还可以在同一个测试中结合这两种方式。
+e2e 是一个面向网页应用和移动应用的开源测试框架。你可以编写精确的[定位器](/core-concepts#locators)和[断言](/reference/expect#locator-matchers)，也可以用自然语言描述[目标](/core-concepts#goals)交给 AI 智能体执行，还可以在同一个测试中结合这两种方式。
 
 <VideoCard
   id="NEawZb6Hssw"
@@ -28,14 +28,22 @@ test('a member upgrades to Pro', async ({ app, agent, screen }) => {
 
 ## 为什么选择 e2e
 
-- **减少测试耗时。** 写下目标，无需编写包含选择器和等待逻辑的脚本。UI 变化时，智能体会适应变化，减少你需要修复的测试。
-- **降低运行成本。** 后续检查通过后，e2e 会记录 `agent.act` 步骤。下次运行时会[回放该步骤](/cache)，无需调用模型；应用发生变化时，再交给智能体处理。使用内置智能体时，`assert`、`waitFor` 和 `extract` 始终会调用模型。
+- **更低的测试维护成本。** 描述用户目标，而不是编写脆弱的选择器和等待链条。UI 变化时，智能体会适应变化，让你少修测试。
+- **快速、低成本的重复运行。** 当 `agent.act` 步骤通过且后续检查确认结果后，e2e 会[缓存已记录的操作](/cache)。后续运行无需调用模型即可直接回放，仅在应用发生变化时才回退到智能体。
 
 ## 工作原理
 
-- **测试目标。** 每个测试都会在每个测试目标上运行一次，例如 Chromium 或 iPhone 模拟器。[网页端引擎](/web)通过 Playwright 操作浏览器。[移动端引擎](/mobile)通过 agent-device 操作 iOS 模拟器和 Android 模拟器。你也可以[编写自己的引擎](/writing-an-engine)。
-- **智能体步骤。** `agent.act` 完成目标。`agent.assert`、`agent.waitFor` 和 `agent.extract` 判定屏幕内容。你可以使用自己的[订阅](/subscriptions)、[API 密钥或本地模型](/models)。不包含智能体步骤的测试无需模型。
-- **报告。** 运行器会对模型输入中的[已注册机密值进行脱敏](/security)，并将步骤、失败信息和产物记录在[报告](/debugging)中，供你或编码智能体查看。
+- **测试目标。** 编写一次测试，即可在 Chromium、Firefox、WebKit、iOS 模拟器或 Android 模拟器上运行。[网页端引擎](/web)通过 Playwright 操作浏览器，[移动端引擎](/mobile)通过 agent-device 操作设备，你也可以[接入自己的引擎](/writing-an-engine)。
+- **智能体步骤。** `agent.act` 完成目标；`agent.assert`、`agent.waitFor` 和 `agent.extract` 检查屏幕内容。你可以使用自己的[订阅](/subscriptions)、[API 密钥或本地模型](/models)。
+- **报告与安全。** e2e 会对模型输入中的[已注册机密值进行脱敏](/security)，并将步骤、截图和追踪记录写入[报告](/debugging)，供你或编码智能体查看。
+
+## 在 CI 中作为发布门禁
+
+发布门禁要求每次提交都有确定性结果。你可以在 CI 中运行 e2e 而不调用模型：
+
+- **仅使用定位器的测试。** 使用定位器和 `expect()` 编写测试（或让你的[编码智能体](/coding-agents)编写）。这类测试不需要模型或 API 密钥。
+- **提交录制记录。** [提交你的回放缓存](/cache#commit-the-replay-cache)，让 CI 无需调用模型即可回放已录制的 `agent.act` 步骤。传入 [`--strict-cache`](/cache#fail-on-a-stale-recording) 后，`agent.act` 绝不会调用模型：录制记录缺失、不完整或过期的步骤都会直接失败。
+- **确定性检查。** `expect(locator)` 在本地运行，无需调用模型。使用内置智能体时，`agent.assert`、`agent.waitFor` 和 `agent.extract` 始终会调用模型。
 
 ## 开始使用
 

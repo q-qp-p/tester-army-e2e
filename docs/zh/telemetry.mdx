@@ -1,6 +1,6 @@
 ---
 title: 遥测
-description: CLI 会发送什么、绝不发送什么，以及如何关闭遥测。
+description: "了解 e2e CLI 发送哪些匿名使用数据、绝不发送什么、数据发送到哪里，以及如何退出遥测。"
 "og:image": "https://e2e.com/docs/images/og/telemetry.png?v=723dc5172f"
 "twitter:image": "https://e2e.com/docs/images/og/telemetry.png?v=723dc5172f"
 ---
@@ -31,7 +31,9 @@ export DO_NOT_TRACK=1                    # the cross-tool convention
 ```
 </CodeGroup>
 
-环境变量优先于已保存的设置。`e2e telemetry enable` 会撤销已保存的 `disable`。`e2e telemetry` 输出状态，并在关闭时说明原因。如果设置了 XDG_CONFIG_HOME，偏好设置文件就位于 `$XDG_CONFIG_HOME/e2e/`；Windows 上则位于 `%APPDATA%\e2e\`。
+要为整个项目关闭遥测（在每台机器和 CI 上都生效），请在 `e2e.config.ts` 中设置 [`telemetry: false`](/reference/config#telemetry)。所有加载配置的命令都会读取它。对于不加载配置的命令（例如 `upgrade` 和 `guide`），请设置 `E2E_TELEMETRY_DISABLED=1`。
+
+环境变量和配置优先于已保存的设置。`e2e telemetry enable` 会撤销已保存的 `disable`。`e2e telemetry` 输出状态，并在关闭时说明原因，包括项目配置中的 `telemetry`。如果设置了 XDG_CONFIG_HOME，偏好设置文件就位于 `$XDG_CONFIG_HOME/e2e/`；Windows 上则位于 `%APPDATA%\e2e\`。
 
 `disable` 也会停止其他终端中已在运行的命令发送遥测。偏好设置目录不可写时，或从 e2e 仓库的源码检出目录运行时，不会发送任何内容。
 
@@ -97,7 +99,7 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 | `result` | `scaffolded`、`already-initialized`、`cancelled`、`install-failed`、`not-interactive`、`invalid-project` 或 `example-failed` |
 | `yes`, `existing_config` | 是否传入 `--yes`，以及是否已存在配置，因此无需询问引擎或网关 |
 | `example` | `--example` 名称（`with-vite`、`with-expo` 等），未提供该参数时为 `null` |
-| `engine`, `gateway` | 为新配置选择的引擎和模型网关 ID（`web`、`mobile`、`web,mobile`、`none`；`vercel`、`openrouter`、`openai-compatible`、`chatgpt`、`copilot`、`opencode-console`、`grok`、`none`），未询问时为 `null`。绝不包含为兼容 OpenAI 的网关输入的端点 |
+| `engine`, `gateway` | 为新配置选择的引擎和模型网关 ID（`web`、`mobile`、`electron`、`desktop`，或逗号分隔的列表如 `web,mobile`；`vercel`、`openrouter`、`openai-compatible`、`chatgpt`、`copilot`、`opencode-console`、`grok`、`none`），未询问时为 `null`。绝不包含为兼容 OpenAI 的网关输入的端点 |
 | `skill`, `mcp`, `install` | 是否选择了智能体技能、MCP 注册和依赖项安装 |
 | `ci` | 选择的 CI 流水线（`github-actions`、`gitlab` 或 `none`），未询问时为 `null` |
 
@@ -173,8 +175,9 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 | --- | --- |
 | `client`, `client_version` | MCP 客户端自报的名称和版本（`claude-code`、`cursor-vscode` 等）。客户端自我介绍之前为 `null` |
 | `outcome`, `error_code` | 成功打开的会话为 `closed`；打开失败时为 `open-failed`，并附带失败的运行器代码（`APP_UNREACHABLE`、`ENGINE_FAILURE` 等） |
-| `ended_by` | `close_session` 对应 `agent`，空闲结束对应 `idle`，会话时限对应 `step`，服务器关闭对应 `server`。打开失败时为 `null` |
+| `ended_by` | `close_session` 对应 `agent`，空闲结束对应 `idle`，会话达到时限或暂停中的测试恢复时对应 `step`，服务器关闭对应 `server`。打开失败时为 `null` |
 | `platform`, `engine`, `headed` | 与运行事件相同的测试目标平台、引擎及版本，以及是否显示 UI |
+| `attached` | 会话是否附加到了暂停中的测试 |
 | `duration_ms`, `sessions_open` | 会话持续时间，以及它打开时还有多少其他会话处于打开状态 |
 | `calls_total`, `calls_failed`, `calls` | 工具调用数、失败调用数，以及按会话自身工具名称统计的调用数：`{"observe": 4, "tap": 9, "locate": 2, "screenshot": 1}` |
 | `error_codes` | 每个运行器代码导致调用失败的次数：`{"LOCATOR_NOT_FOUND": 2}`，最多 20 个代码 |
@@ -190,7 +193,7 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 
 CI 运行按 CI 厂商计数，而不是按机器计数，不使用偏好设置文件，也不显示通知。如果编码智能体在 Shell 中设置了 `CI`，但周围没有 CI 厂商环境，则按它所在的机器计数。
 
-在 CI 中，只有环境变量能关闭遥测。在作业的 `env` 中设置 `E2E_TELEMETRY_DISABLED: '1'`。
+在 CI 中，环境变量和配置都可以关闭遥测。在作业的 `env` 中设置 `E2E_TELEMETRY_DISABLED: '1'`，或在配置中设置 [`telemetry: false`](/reference/config#telemetry)。
 
 ## 在机群中
 
@@ -210,4 +213,4 @@ CI 运行按 CI 厂商计数，而不是按机器计数，不使用偏好设置�
 
 ## 通知
 
-首个命令，或 `e2e/runner` 中首次调用的 `run()` 或 `explore()`，会在标准错误中打印一条说明如何退出遥测的通知，不影响 `--reporter json` 的输出。`e2e init` 和 `e2e telemetry` 不打印通知，因此通知会等到下一个命令再显示。收集的数据发生重大变化后，通知会再次显示。
+首个命令，或 `e2e/runner` 中首次调用的 `run()` 或 `explore()`，会在标准错误中打印一条说明如何退出遥测的通知。加载配置的命令会在配置保持遥测开启后打印该通知。其他命令会在即将发送前打印。不发送任何内容的命令不打印通知。它不影响 `--reporter json` 的输出。`e2e init` 和 `e2e telemetry` 不打印通知，因此通知会等到下一个命令再显示。收集的数据发生重大变化后，通知会再次显示。

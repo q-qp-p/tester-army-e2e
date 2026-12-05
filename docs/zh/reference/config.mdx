@@ -1,11 +1,11 @@
 ---
 title: E2EConfig
-description: 所有配置键、默认值、有效范围和环境变量。
+description: "`e2e.config.ts`（`E2EConfig`）参考文档，涵盖所有配置键、默认值、有效范围、运行限制和环境变量。"
 "og:image": "https://e2e.com/docs/images/og/reference/config.png?v=6c4dead1fc"
 "twitter:image": "https://e2e.com/docs/images/og/reference/config.png?v=6c4dead1fc"
 ---
 
-`e2e.config.ts` 配置运行器：测试在哪些测试目标上运行、每个测试目标测试的应用、智能体，以及回放缓存。导出一个带有 `satisfies E2EConfig` 的对象，它会检查对象结构并保留推断出的类型。运行器在加载时会再次验证配置，包括 TypeScript 无法检查的范围和规则。有关多数项目会修改的选项，请参阅[配置项目](/quickstart#configure-the-project)。
+`e2e.config.ts` 配置运行器：测试在哪些测试目标上运行、每个测试目标测试的应用、智能体，以及回放缓存。导出一个带有 `satisfies E2EConfig` 的对象以检查其结构并保留推断出的类型，或将其传给 [`defineConfig`](#defineconfig)。运行器在加载时会再次验证配置，包括 TypeScript 无法检查的范围和规则。有关多数项目会修改的选项，请参阅[配置项目](/quickstart#configure-the-project)。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -24,6 +24,40 @@ export default {
 
 ## 参考
 
+### `defineConfig`
+
+`defineConfig` 原样返回传入的配置。用它替代 `satisfies E2EConfig`，以便同一配置中依赖其他选项的字段能够获得类型推断。
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { email } from './services/email.ts';
+
+export default defineConfig({
+  services: { email },
+  targets: [
+    {
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: { executable: 'node', args: ['app/server.mjs'], env: ({ services }) => ({ PORT: '{port}', EMAIL_API_URL: services.email.url }) },
+      },
+    },
+  ],
+});
+```
+
+- 与 `satisfies E2EConfig` 一样，编辑器会补全每个键，未知的顶层键会报类型错误。
+- 配置会保留其推断出的类型，因此 `typeof config` 仍可作为 [`test.extend`](/reference/test#test-extend) 的类型参数使用。
+- 下文中的所有规则都在运行器解析配置时强制检查，而不是在调用 `defineConfig` 时。
+
+```ts
+export function defineConfig<
+  const Config extends E2EConfig<ServiceValues<Services>>,
+  Services extends Readonly<Record<string, Service | undefined>> = {},
+>(config: Config & { readonly services?: Services } & { readonly [Key in Exclude<keyof Config, keyof E2EConfig>]: never }): Config;
+```
+
 ### 顶层配置
 
 | 选项 | 类型 | 默认值 |
@@ -34,27 +68,32 @@ export default {
 | [`timeout`](#timeout) | `number` | `120000` |
 | [`launchTimeout`](#launchtimeout) | `number` | `60000` |
 | [`actionTimeout`](#actiontimeout) | `number` | `30000` |
-| [`assertionTimeout`](#assertiontimeout) | `number` | `5000` |
+| [`expect`](#expect) | `object` | [查看默认值](#expect) |
 | [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
 | [`retries`](#retries) | `number` | `0`，CI 中为 `1` |
 | [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
 | [`maxDuration`](#maxduration) | `number` | - |
 | [`workers`](#workers) | `number` | 核心数的一半，CI 中为 `1` |
+| [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
 | [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
 | [`output`](#output) | `string` | `'.e2e'` |
+| [`snapshotPathTemplate`](#snapshotpathtemplate) | `string` | 测试文件同级目录 |
 | [`artifacts`](#artifacts) | `ArtifactsConfig` | 仅本地 |
 | [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
 | [`video`](#video) | `RecordingMode` | `'off'` |
-| [`agents`](#agents) | `Record<string, AgentConfig>` | `default`，无模型 |
+| [`agents`](#agents) | `Record<string, AgentConfig \| undefined>` | `default`，无模型 |
 | [`filters`](#filters) | `TestFilter[]` | - |
+| [`services`](#services) | `Record<string, Service \| undefined>` | - |
 | [`cache`](#cache) | `CacheMode \| CacheConfig` | `'read-write'`，CI 中为 `'read-only'` |
-| [`credentials`](#credentials) | `Record<string, CredentialConfig>` | - |
-| [`secrets`](#secrets) | `Record<string, SecretConfig>` | - |
+| [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
+| [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
+| [`telemetry`](#telemetry) | `boolean` | `true` |
+| [`ignoreSnapshots`](#ignoresnapshots) | `boolean` | `false` |
 
 完整声明见 [`E2EConfig`](#e2econfig)。
 
 - 任意层级出现未知键都会导致 `INVALID_CONFIG`。没有顶层 `app` 键：每个测试目标声明[它测试的应用](#the-app-under-test)。
-- 所有数值都必须是安全整数。
+- 除 [`expect.toHaveScreenshot`](#expect-tohavescreenshot) 中的小数外，所有数值都必须是安全整数。
 - 此处及 `app.command`、`agents` 中所有以毫秒计的超时值最大为 2147483647（约 24 天）。超出此值会导致 `INVALID_CONFIG`。
 - 可选键应设置一个值或省略。在 `exactOptionalPropertyTypes` 下，`undefined` 是类型错误，因此 `store: process.env.CACHE_URL && createStore(...)` 无法编译。运行时，`undefined` 视为未设置。
 - 测试目标的 `app` 字段类型也接受 `undefined`，因此可以直接读取 `process.env`。其他依赖环境的键，应仅在有值时展开到对象中：
@@ -75,7 +114,7 @@ projectId: 'acme-web', // default: the root package.json name
 ```
 
 - 1 到 256 个字符。
-- 根目录的 `package.json` 没有 `name` 时，回退为 `unportable-<sha256 of the project root, 32 hex>`。
+- 根目录的 `package.json` 没有 `name` 时，回退为 `unportable-<hash of the project root>`。
 
 #### `tests`
 
@@ -126,16 +165,69 @@ actionTimeout: 10_000, // default: 30000
 - 调用自身的 `timeout` 选项优先。`timeout: 0` 表示该调用不设截止时间；测试超时或 `afterEach` 中的 `cleanupTimeout` 仍会限制它。
 - `--action-timeout <ms>` 可在单次运行中覆盖此值。
 
-#### `assertionTimeout`
+#### `expect`
+
+匹配器的默认值。
+
+```ts
+expect: {
+  timeout: 10_000,
+  toPass: { timeout: 10_000, intervals: [100, 250, 500] },
+  toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
+},
+```
+
+| 选项 | 类型 | 默认值 |
+| --- | --- | --- |
+| [`timeout`](#expect-timeout) | `number` | `5000` |
+| [`toPass`](#expect-topass) | `PassOptions` | [查看默认值](#expect-topass) |
+| [`toHaveScreenshot`](#expect-tohavescreenshot) | `object` | [查看默认值](#expect-tohavescreenshot) |
+
+无效值或未知键会在加载配置时报告为 `INVALID_CONFIG`。
+
+#### `expect.timeout`
 
 默认的 `expect` 截止时间，以毫秒为单位。
 
-```ts
-assertionTimeout: 10_000, // default: 5000
-```
-
 - 匹配器自身的 `timeout` 选项优先。`timeout: 0` 表示该匹配器不设截止时间；测试超时或 `afterEach` 中的 `cleanupTimeout` 仍会限制它。
 - `--assertion-timeout <ms>` 可在单次运行中覆盖此值。
+
+#### `expect.toPass`
+
+[重试代码块](/reference/expect#retrying-a-block)的默认超时和间隔。每次调用传入的选项优先于对应的配置字段。
+
+| 选项 | 类型 | 默认值 |
+| --- | --- | --- |
+| `timeout` | `number` | `0` |
+| `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
+
+- `timeout` 是 0 到 2147483647 之间的整数（毫秒）。为 `0` 时，重试仅受测试或钩子的截止时间限制。
+- `intervals` 是以毫秒为单位的正整数非空列表。最后一个间隔会重复使用。
+
+在 `beforeAll`、`afterAll` 和工作进程测试夹具清理中，配置的默认值适用于 `expect.poll` 和 `toPass`。重试受钩子截止时间限制。
+
+#### `expect.toHaveScreenshot`
+
+每次 [`toHaveScreenshot`](/reference/expect#screenshot-matchers) 调用的默认容差。
+
+| 选项 | 类型 | 默认值 |
+| --- | --- | --- |
+| `threshold` | `number` | `0.2` |
+| `maxDiffPixels` | `number` | 未设置 |
+| `maxDiffPixelRatio` | `number` | 未设置 |
+
+- 两个预算均未设置时，不允许任何像素存在差异。同时设置时，以较小者为准。
+- `threshold` 和 `maxDiffPixelRatio` 为 0 到 1 之间的数字。
+- `maxDiffPixels` 为大于或等于 0 的整数。
+- 调用时传入的 `threshold` 会替换配置中的值。调用时若设置了 `maxDiffPixels` 或 `maxDiffPixelRatio`，则不使用配置中的这两个字段。
+
+#### `assertionTimeout`
+
+[`expect.timeout`](#expect-timeout) 的旧写法。仍可使用；同时设置两者会导致 `INVALID_CONFIG`。
+
+#### `toPass`
+
+[`expect.toPass`](#expect-topass) 的旧写法。仍可使用；同时设置两者会导致 `INVALID_CONFIG`。
 
 #### `cleanupTimeout`
 
@@ -154,6 +246,8 @@ retries: 2, // default: 1 in CI, else 0
 ```
 
 - 0 到 10。
+- 无论失败原因是测试、引擎、设备、应用还是模型提供方，失败或超时的尝试都会重试。随后通过的测试记为 `flaky`。
+- 不重试的情况：配置失败（退出码 2），因为重跑会以同样方式失败；引擎无法在其工作进程上启动；[`HOOK_FAILED`](/reference/test#hooks) 套件钩子失败；[预期失败](/reference/test#test-fail)；以及工作进程崩溃或挂起的尝试。
 
 #### `failOnSkippedFailure`
 
@@ -196,8 +290,21 @@ workers: 4, // default: 1 in CI, else half the cores
 
 - 1 到 1024。
 - 本地默认为 `max(1, floor(availableParallelism() / 2))`。
-- 引擎可能设置更低的上限：`workers` 不会超过测试目标引擎声明的值。
-- 有多个工作进程时，根据[耗时历史](/ci#cache-the-timings-history)，每个测试目标中耗时最长的文件最先启动。没有耗时记录的文件会先于有记录的文件启动。使用 `--changed-since` 时，最可能受影响的文件优先于上述排序，参阅[优先运行最可能受影响的测试](/filters#start-the-likeliest-first)。
+- 引擎可能设置更低的上限。
+- 有多个工作进程时，根据[耗时历史](/ci#cache-the-timings-history)，每个测试目标中耗时最长的文件最先启动。使用 `--changed-since` 时，[最可能受影响的文件最先启动](/filters#start-the-likeliest-first)。
+
+#### `fullyParallel`
+
+在所有文件中，让同一文件内的测试在不同工作进程上同时运行。
+
+```ts
+fullyParallel: true, // default: false
+```
+
+- 默认情况下，文件并行运行，单个文件内的测试在同一个工作进程上按顺序运行。
+- 其效果等同于为每个文件设置 [`parallel: true`](/reference/test#parallel)。该条目说明了钩子、串行分组和 `parallel: false` 的规则。
+- 测试目标上的 `fullyParallel` 优先于顶层配置。`--fully-parallel` 优先于两者。
+- 在单个工作进程下（CI 中的默认值），测试仍会逐个运行。请将 [`workers`](#workers) 设为大于 1。
 
 #### `reporters`
 
@@ -210,13 +317,69 @@ reporters: ['list', 'junit'], // default: ['list']
 | 值 | 作用 |
 | --- | --- |
 | `'list'`、`list()` | 终端进度、失败信息和运行摘要。 |
-| `'dot'`、`dot()` | 简洁的终端进度、失败信息和运行摘要。不能与 `list` 同用：两者同时使用会导致 `INVALID_CONFIG`。 |
+| `'dot'`、`dot()` | 简洁的终端进度、失败信息和运行摘要。 |
+| `'line'`、`line()` | 单行终端进度、实时输出每个失败以及运行摘要。 |
 | `'junit'`、`junit()` | 写入 `<output>/junit.xml`，或 `outputFile`。 |
 | `'markdown'`、`markdown()` | 写入 `<output>/summary.md`，或 `outputFile`。 |
-| `'json'`、`json()` | 将报告输出到 stdout。与它同时使用时，`list` 或 `dot` 输出到 stderr，除非为它们指定了 `stream`。 |
+| `'ctrf'`、`ctrf()` | 以 CTRF 格式写入 `<output>/ctrf.json`，或 `outputFile`。 |
+| `'json'`、`json()` | 将报告输出到 stdout。与它同时使用时，`list`、`dot` 或 `line` 会输出到 stderr，除非为其指定了 `stream`。 |
 | 其他 `Reporter` 对象 | 与内置报告器一起运行。`--reporter` 不会移除它。 |
 
-ID 等同于不带选项调用其工厂函数。未知 ID 会导致 `INVALID_CONFIG`。参阅[报告器](/reference/reporters)。
+ID 等同于不带选项调用其工厂函数。未知 ID 会导致 `INVALID_CONFIG`，同时使用 `list`、`dot` 和 `line` 中的任意两个也是如此。参阅[报告器](/reference/reporters)。
+
+#### `snapshotPathTemplate`
+
+[`toHaveScreenshot`](/reference/expect#screenshot-matchers) 保存每张基准截图的路径，相对于项目根目录。
+
+```ts
+snapshotPathTemplate: '__screenshots__/{testFilePath}/{arg}-{target}{ext}',
+// default: '{testFilePath}-snapshots/{arg}-{target}-{platform}{ext}'
+```
+
+| 占位符 | 值 |
+| --- | --- |
+| `{testFilePath}` | 相对于项目根目录的测试文件路径：`tests/checkout.e2e.ts` |
+| `{testFileDir}` | 所在目录：`tests` |
+| `{testFileName}` | 文件名：`checkout.e2e.ts` |
+| `{arg}` | 不含 `.png` 的截图名称，或未命名调用自动获得的名称 |
+| `{target}` | 测试目标名称 |
+| `{platform}` | 运行 e2e 的机器操作系统：`darwin`、`linux`、`win32` |
+| `{ext}` | `.png` |
+
+- 必须包含 `{arg}`，以 `{ext}` 或 `.png` 结尾，且保持在项目目录内：绝对路径或 `..` 路径段会导致 `INVALID_CONFIG`，未知占位符或在占位符之外使用 `< > : " | ? *` 中的字符也是如此。
+- 不含测试文件占位符时，两个测试文件会共享同名截图。
+- 不含 `{target}` 时，所有测试目标都与同一个文件比对。不含 `{platform}` 时，所有操作系统也是如此。
+- 请将其放在 [`output`](#output) 之外：运行会清空该目录中的结果。
+- [`decisionFilter`](/filters) 仅在默认路径下查找测试变更过的截图。
+- 不会影响回放缓存。
+
+#### `telemetry`
+
+为整个项目关闭匿名使用[遥测](/telemetry)，在每台机器和 CI 上均生效。
+
+```ts
+telemetry: false, // default: true
+```
+
+- 所有加载配置的命令都会读取该选项，包括 `run`、`explore`、`mcp`、`list`、`doctor`、`cache`、`report`，以及来自 `e2e/runner` 的 `run()` 和 `explore()`。这些命令不会发送任何数据，也不会打印遥测提示。当没有任何会话加载过配置时，`e2e mcp` 也会在退出时读取它。
+- 不加载配置的命令（例如 `upgrade` 和 `guide`）不会读取它。如需禁用，请为其设置 `E2E_TELEMETRY_DISABLED=1`。
+- `e2e telemetry` 也会加载配置，并将其列为关闭原因。
+- `true` 会将选择权交给 `e2e telemetry` 和环境变量。
+- 不会影响回放缓存。
+
+#### `ignoreSnapshots`
+
+跳过比对并让所有 [`toHaveScreenshot`](/reference/expect#screenshot-matchers) 直接通过，适用于本地没有对应基准截图的机器。
+
+```ts
+ignoreSnapshots: process.platform !== 'linux', // default: false
+```
+
+- 匹配器仍会检查参数，随后在不读取屏幕或已保存截图的情况下直接通过。`.not` 也会通过。
+- 不会写入任何文件，即使指定了 `--update-snapshots` 也是如此。
+- `--ignore-snapshots` 可在单次运行中开启此选项。没有用于关闭它的命令行标志。
+- 回放缓存会将其计为通过：紧随其前的 `agent.act` 录制会保留为已验证。
+- [`--since-last-run`](/reference/cli#since-last-run) 会将开启此选项时的通过记录分开保存，因此下次未开启该选项运行时仍会执行这些测试。
 
 ### targets
 
@@ -232,13 +395,14 @@ targets: [
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
 | [`name`](#name) | `string` | 平台名 |
-| [`engine`](#engine) | `EngineHandle` | - |
+| [`engine`](#engine) | `EngineHandle` | 必填 |
 | [`app`](#the-app-under-test) | `TargetApp` | - |
 | [`trace`](#trace) | `RecordingMode` | 配置中的 `trace` |
 | [`video`](#video) | `RecordingMode` | 配置中的 `video` |
+| [`fullyParallel`](#fullyparallel) | `boolean` | 配置中的 `fullyParallel` |
 
 - `{ engine: web(), app: { url } }` 就是一个完整的测试目标。
-- 如果测试的 `platforms` 不包含测试目标的平台，该测试会在此测试目标上跳过。被选中测试所依赖的 `test.setup` 必须能够在该测试目标上运行，否则选择过程会以 `COLLECTION_ERROR` 失败。
+- 如果测试的 `platforms` 不包含测试目标的平台，或其 [`targets`](/reference/test#targets) 不包含该测试目标的名称，该测试会在此测试目标上跳过。被选中测试所依赖的 `test.setup` 必须能够在该测试目标上运行，否则选择过程会以 `COLLECTION_ERROR` 失败。
 
 完整声明见 [`Target`](#target)。
 
@@ -261,7 +425,7 @@ name: 'chromium', // default: the platform
 engine: web({ browser: 'firefox' }),
 ```
 
-没有引擎的测试目标只通过智能体工具运行。设置了 `app` 却没有引擎的测试目标会导致 `INVALID_CONFIG`。
+每个测试目标都使用其引擎声明的平台。
 
 ### 被测应用
 
@@ -300,7 +464,7 @@ targets: [
 | [`identity`](#identity) | `string` | 根据应用推导 |
 | [`environment`](#environment) | `'test' \| 'staging' \| 'production'` | `'test'` 或 `'production'` |
 | [`launchArguments`](#launcharguments) | `string[] \| Record<string, LaunchArgumentValue>` | - |
-| [`permissions`](#permissions) | `Record<string, AppPermissionState> \| 'all'` | - |
+| [`permissions`](#permissions) | `Record<string, AppPermissionState \| undefined> \| 'all'` | - |
 | [`command`](#command) | `CommandConfig` | - |
 | [`readyUrl`](#readyurl) | `string` | `url` |
 
@@ -308,11 +472,12 @@ targets: [
 
 - `web()` 测试目标需要 `app.url`，不接受 `bundleId`、`appPath` 和 `launchArguments`。
 - `mobile()` 测试目标需要 `app.bundleId` 或 `app.appPath`。移动端测试目标尚不支持 `app.url`。
+- `desktop()` 测试目标需要 `app.bundleId` 或 `app.appPath`，不接受 `app.url` 和 `app.permissions`。同时设置两者时，它会启动 `appPath` 对应的构建产物，且其 bundle ID 必须等于 `bundleId`。
 - `app.linkBase` 需要支持打开链接的引擎，例如 `mobile()`。
 - `app` 或 `app.command` 中的未知键会导致失败，并提示可能想使用的键。
 
 <Note>
-旧写法属于未知键，会在加载配置时以 `INVALID_CONFIG` 失败：`web({ url })` 以及 `web()` 和 `mobile()` 的其他应用选项、`mobile({ app })`（现在是 `app.bundleId`）、直接放在测试目标上的应用键、顶层 `app` 或 `url`，以及出现在任何位置的 [`services`](#services)。
+旧写法属于未知键，会在加载配置时以 `INVALID_CONFIG` 失败：`web({ url })` 以及 `web()` 和 `mobile()` 的其他应用选项、`mobile({ app })`（现在是 `app.bundleId`）、直接放在测试目标上的应用键，以及顶层 `app` 或 `url`。
 </Note>
 
 #### `url`
@@ -326,17 +491,20 @@ url: 'http://localhost:3000',
 - 按 WHATWG 规范化；不能包含用户信息、查询或片段。
 - 缺少协议时补为 `https://`，回环主机则补为 `http://`。
 - 仅回环主机接受明文 HTTP。
+- `file:` URL 会在本地启动的浏览器中打开本机上的单个文件：参阅[将文件作为应用](#a-file-as-the-app)。
 - 在 `127.0.0.1` 或 `[::1]` 上指定端口 `0` 会请求一个[空闲端口](#free-ports)。
 - 它的源决定引擎请求凭据的作用域，其站点决定被观察的框架范围：参阅[应用的站点](#the-apps-site)。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
 | `INVALID_APP_URL` | 在 `127.0.0.1` 或 `[::1]` 之外的任何主机上使用端口 `0`，包括 `localhost`。 |
+| `INVALID_APP_URL` | 带有主机的 `file:` URL，或指向目录的 `file:` URL。 |
 | `INVALID_CONFIG` | `url` 使用端口 0，却没有要在该端口启动的内容（没有 `app.command`）。 |
+| `INVALID_CONFIG` | 在带有浏览器提供方、`connect`、`headers` 或 `basicAuth` 的 `web()` 测试目标上使用 `file:` URL，或在未声明 `fileApps` 的引擎上使用 `file:` URL。 |
 
 #### `bundleId`
 
-设备要启动的已安装应用：bundle ID、Android 包名，或设备能够解析的显示名称（`Settings`）。
+设备要启动的已安装应用：bundle ID、Android 包名，或设备能够解析的显示名称（`Settings`）。在 `desktop()` 测试目标上，为已安装 macOS 应用的 bundle ID 或名称。
 
 ```ts
 bundleId: 'com.example.app',
@@ -346,7 +514,7 @@ bundleId: 'com.example.app',
 
 #### `appPath`
 
-测试套件使用的构建产物，为 iOS `.app` 包或 Android `.apk`，相对于项目根目录解析。
+测试套件使用的构建产物，为 iOS `.app` 包或 Android `.apk`，相对于项目根目录解析。在 `desktop()` 测试目标上，为 macOS `.app` 应用包。
 
 ```ts
 appPath: './build/App.app',
@@ -399,7 +567,7 @@ environment: 'staging', // default: 'test' for a local host or no URL, else 'pro
 
 #### `launchArguments`
 
-每次全新启动时传给应用的参数，适用于 `app.open()`、`app.restart()` 和 `app.clearState()`。
+每次全新启动时传给应用的参数：`app.open()`、`app.restart()` 和 `app.clearState()`。可以传入字符串列表（即参数本身），或参数名到值的对象。在 iOS 和 macOS 上，条目会转为 `-name value`。在 Android 上，会转为对应值类型的 `am start` extra 参数。
 
 ```ts
 launchArguments: ['-e2e', 'YES'],
@@ -414,7 +582,13 @@ type LaunchArgumentValue = string | number | boolean | readonly string[];
 type LaunchArguments = readonly string[] | Readonly<Record<string, LaunchArgumentValue | undefined>>;
 ```
 
-选择构建模式的参数会改变应用本身：为每种模式设置独立的 `identity`。
+- 对象的值可以是字符串、绝对值小于 2^53 的有限数字、布尔值或字符串列表。参数名不能以前导短横线开头，且不能包含控制字符。名称内部允许空格，例如 `'NSSplitView Subview Frames Main'`；但首尾不能有空格，也不能包含其他空白字符。任何位置都不能包含 NUL 字符。从环境变量读取的值可以是 `undefined`：该条目会被忽略。
+- [启动参数与权限](/reference/mobile#launch-arguments-and-permissions)中的表格展示了每种值类型在 iOS 和 Android 上的行为。
+- 选择构建模式的参数会改变应用本身。请为每种模式设置独立的 `identity`。
+
+| 抛出的错误 | 触发条件 |
+| --- | --- |
+| `INVALID_CONFIG` | 列表项不是字符串、参数名为空，或参数名/值违反上述规则。引擎会附加自己的规则：参阅[移动端参考](/reference/mobile#launch-arguments-and-permissions)。 |
 
 #### `permissions`
 
@@ -424,7 +598,7 @@ type LaunchArguments = readonly string[] | Readonly<Record<string, LaunchArgumen
 permissions: { camera: 'grant' },
 ```
 
-每项为 `'grant'`、`'deny'` 或 `'reset'`。`permissions: 'all'` 授予测试目标的引擎能授予的所有权限。
+每项为 `'grant'`、`'deny'` 或 `'reset'`。值为 `undefined` 表示省略该权限。`permissions: 'all'` 授予测试目标的引擎能授予的所有权限。
 
 - `mobile()` 测试目标会在每次全新启动前设置各项权限。参阅[权限](/reference/mobile#engine)。
 - `web()` 测试目标只接受 `'grant'`，并向本次尝试中任意源上的所有页面授予该权限。无头模式的 Chromium 会拒绝未列出的权限。参阅[授予浏览器权限](/web#granting-browser-permissions)。`'all'` 授予下表中该浏览器的所有名称。
@@ -468,23 +642,26 @@ command: {
 - 子进程仅继承 `PATH`、`HOME`、临时目录变量、`inheritEnv` 匹配的变量和 `command.env`。显式传入应用所需的内容。
 - `inheritEnv` 接受精确名称或以 `*` 结尾的前缀（`'STRIPE_*'`）。仅在变量已设置时复制它。`env` 优先于继承的值。
 - 每个 `args` 条目和 `env` 值都是字符串。值为 `undefined` 的 `env` 条目会被丢弃。
-- `startupTimeout` 是 [`readyUrl`](#readyurl) 探测的预算。
+- `env` 可以是接收 `{ services }` 的同步或异步函数，其中 `services` 与测试中可用的 [`services`](#services) 值相同（例如 `env: ({ services }) => ({ EMAIL_API_URL: services.email.url })`）。它在服务启动之后、任何应用命令启动之前调用：每次运行调用一次，每个 `e2e mcp` 会话调用一次，每个 `openHost` 宿主调用一次，共享该命令的所有测试目标只调用一次。其返回值按 `env` 对象的方式处理。
+- 启用 `reuseExisting` 且进程已在运行时，该函数仍会执行，但该进程不会收到返回的变量，同时会打印一条提示。请为应用使用的服务分配固定端口，并以相同的值启动应用。
+- `startupTimeout` 先应用于 `env` 函数，再应用于 [`readyUrl`](#readyurl) 探测，两者各自享有完整时长。
 - `shutdownTimeout` 是强制终止前的宽限期。
 - 在 `e2e run` 中，如果命令在就绪后退出，且依赖它的测试目标仍有未完成的工作，运行会以 `APP_UNREACHABLE` 失败。这也包括退出码 0 和被信号终止的情况。运行器仅中断这些测试目标中正在运行的测试，并跳过其排队中的测试。已完成工作的测试目标会忽略该退出。
 - `log` 以追加方式接收进程的标准输出和标准错误，相对于项目根目录解析。路径必须位于项目根目录内。
-- 设置 `log` 后，启动超时和命令退出错误会引用自命令启动以来追加的日志行。如果日志不超过 40 行且在 8 KiB 内，会完整引用。否则，最多保留开头和结尾各 20 行，中间以 `[startup output omitted]` 分隔；日志超过 8 KiB 时，这些行来自开头和结尾各 4 KiB。日志为空或不可读时会显示 `no output in <log>`。共享日志可能包含其他进程的行。引用内容会将 `command.env` 和 `inheritEnv` 中至少 4 个字符的值替换为 `<secret:NAME>` 标记。未设置 `log` 时，这些错误会要求你设置一个。命令无法创建进程时，则报告进程创建错误。
+- 设置 `log` 后，启动超时和命令退出错误会引用自命令启动以来追加的日志行。如果日志不超过 40 行且在 8 KiB 内，会完整引用。否则，最多保留开头和结尾各 20 行，中间以 `[startup output omitted]` 分隔；日志超过 8 KiB 时，这些行来自开头和结尾各 4 KiB。日志为空或不可读时会显示 `no output in <log>`。共享日志可能包含其他进程的行。引用内容会将 `command.env` 和 `inheritEnv` 中至少 4 个字符的值替换为 `<secret:NAME>` 标记。命令无法创建进程时，则报告进程创建错误。
 - `reuseExisting`：如果就绪 URL 在命令启动之前已经响应，运行器就使用该进程，不启动也不停止任何进程。CI 会忽略此选项并提示，始终启动命令。
-- 声明相同命令的测试目标共享一个进程，使用第一个声明该命令的测试目标的 `readyUrl` 探测。
+- 声明相同命令的测试目标共享一个进程，使用第一个声明该命令的测试目标的 `readyUrl` 探测。带有 `env` 函数的命令会按函数返回的变量进行比较。
 - 运行器绝不会终止不是由它启动的进程。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
 | `INVALID_CONFIG` | `inheritEnv` 中使用单独的 `'*'`。 |
 | `INVALID_CONFIG` | `args` 条目或 `env` 值不是字符串，包括数字或 `secrets.get()` 句柄。 |
+| `INVALID_CONFIG` | `env` 函数抛出不带自身错误码的错误，或返回除字符串与 `undefined` 构成的对象以外的值。 |
 | `INVALID_CONFIG` | 对 `url` 请求端口 0 的应用设置 `reuseExisting`：已运行的进程无法服务于本次运行分配的端口。 |
 | `APP_URL_REQUIRED` | 加载配置时，存在 `app.command`，却既没有 `app.url` 也没有 `app.readyUrl`。 |
 | `APP_ALREADY_RUNNING` | 未设置 `reuseExisting`，但 `readyUrl` 已经响应。 |
-| `APP_UNREACHABLE` | 无法创建命令进程、无法打开其 `log`、`startupTimeout` 到期、命令在就绪前退出，或在 `e2e run` 期间意外退出。 |
+| `APP_UNREACHABLE` | 无法创建命令进程、无法打开其 `log`、`startupTimeout` 到期、命令在就绪前退出、在 `e2e run` 期间意外退出，或 `env` 函数未在 `startupTimeout` 内返回。 |
 
 <Warning>
 `log` 包含未经脱敏的原始输出。请将它保存在被忽略的目录中。
@@ -507,11 +684,27 @@ readyUrl: 'http://localhost:3000/health', // default: url
 
 测试或智能体可以打开任意 http(s) URL 及 `about:blank`。其他所有协议（`file:`、`data:`、`javascript:`、`view-source:`、`blob:`）都会导致 `POLICY_DENIED`。`url` 的站点是其可注册域：`app.example.com` 和 `auth.example.com` 属于同一站点。站点之外的子框架不会出现在观察结果中。
 
+#### 将文件作为应用
+
+```ts
+import { pathToFileURL } from 'node:url';
+
+app: { url: pathToFileURL('dist/index.html').href },
+```
+
+- 导航仅允许打开该文件所在目录或其子目录中的 `file:` URL：`app.open('pages/about.html')`。该目录之外的文件以及任何目录都会在解析符号链接后返回 `POLICY_DENIED`。以 `/` 开头的路径指向磁盘根目录，因此请使用相对路径。
+- 该目录就是智能体可以读取的范围。请将该文件放在仅包含应用的文件夹中，不要放在与 `.env` 同级的项目根目录中。参阅[导航](/reference/security#navigation)。
+- 文件没有站点，也没有源。加载其他文档的框架不会出现在观察结果中，且 `environment` 默认为 `'test'`。
+- 智能体仅基于语义树工作：不会向其发送截图。`agent.assert` 使用 `vision: true` 时仅依据语义树判定，`vision: 'only'` 会返回 `POLICY_DENIED`，且 `agent.assert` 和失败时都不会保留截图。
+- 与文件应用配合使用的 `command` 需要配置 `readyUrl`，因为文件本身无法响应轮询。
+- 带有浏览器提供方或 `connect` 的 `web()` 测试目标会拒绝文件应用。引擎只有在[声明支持](/reference/engine#capabilities)时才会打开文件应用。
+- `agent.act` 的录制内容以文件的绝对路径为键，因此仅在该文件位于同一路径时才会回放。
+
 浏览器引擎的 [`headers`](/reference/web#headers) 和 [`basicAuth`](/reference/web#basicauth) 作用域更窄，仅限 `url` 的源（协议、主机和端口，包括本次运行的空闲端口）以及你列出的源。参阅[请求凭据](/reference/security#request-credentials)。
 
 #### 空闲端口
 
-在回环地址字面值上使用端口 `0` 的 `url`（`http://127.0.0.1:0`、`http://[::1]:0`）会请求本次运行分配一个空闲 TCP 端口。运行器在加载配置时选定端口，并将声明中使用该端口的所有位置替换为实际端口：基础 URL、默认 `readyUrl` 和报告。命令必须通过 `args` 或 `env` 中的 `{port}` 接收端口。
+在回环地址字面值上使用端口 `0` 的 `url`（`http://127.0.0.1:0`、`http://[::1]:0`）会请求本次运行分配一个空闲 TCP 端口。该端口会替换基础 URL、默认 `readyUrl` 和报告中的 `0`。命令必须通过 `args` 或 `env` 中的 `{port}` 接收端口。
 
 ```ts title="e2e.config.ts"
 engine: web(),
@@ -521,16 +714,9 @@ app: {
 },
 ```
 
-- `localhost:0` 会导致 [`INVALID_APP_URL`](#url)：它可能解析到与命令绑定地址不同的地址。请写明命令将绑定的地址。
+- `localhost:0` 会导致 [`INVALID_APP_URL`](#url)。请写明命令将绑定的地址。
 - 每个请求端口 `0` 的测试目标都有独立端口和进程。在固定端口上声明相同命令的两个测试目标会共享一个进程。
-- 默认 [`identity`](#identity) 根据声明中的 `:0` 推导。
 - 测试通过 [`app.baseUrl`](/reference/app) 读取已分配的 URL。
-
-#### services
-
-<Note>
-此版本不启动依赖进程（数据库、API 模拟服务、多个测试目标共享的开发服务器），`services` 出现在任何位置都会被视为未知键。请在运行前启动这些进程，或让 `app.command` 启动一个脚本，由它启动这些进程并提供应用服务。services API 将在后续版本回归。
-</Note>
 
 ### output
 
@@ -545,14 +731,16 @@ output: 'test-results/e2e', // default: '.e2e'
 | 输出目录下的路径 | 内容 |
 | --- | --- |
 | `report.json` | 权威报告；`--last-failed` 读取这里的报告 |
-| `junit.xml`, `summary.md` | `junit` 和 `markdown` 报告器的文件 |
+| `junit.xml`, `summary.md`, `ctrf.json` | `junit`、`markdown` 和 `ctrf` 报告器的文件 |
 | `ai-trace.json` | `--ai-trace` |
-| `timings.json` | 每个文件的耗时，根据最近几次运行平滑处理。多个工作进程的运行会据此先启动耗时最长的文件；参阅[缓存耗时历史](/ci#cache-the-timings-history) |
-| `results/` | 每个测试一个目录：当 [`trace`](#trace) 模式保留追踪记录时，包含[追踪记录页面](/debugging#traces) `trace.md`，以及截图、视频、下载和日志，每次尝试一个 `attempt-<n>/`。在一次运行的测试开始时清空，因此只保留最近一次运行的证据，不保留其报告不再引用的内容。`--last-failed` 重跑会保留被重跑报告引用的文件，并将自己的尝试写入各测试的 `rerun-<n>/` 下 |
+| `timings.json` | 每个文件的耗时，决定[启动顺序](#workers)；参阅[缓存耗时历史](/ci#cache-the-timings-history) |
+| `report-with-reruns.json` | 由 `--last-failed` 重跑写入：首次运行以及此后的每次重跑合并为一份报告，与 `report.json` 共享同一个运行 ID。不带 `--last-failed` 的运行会删除它 |
+| `results/` | 每个测试一个目录：当 [`trace`](#trace) 模式保留追踪记录时，包含[追踪记录页面](/debugging#traces) `trace.md`，以及截图、视频、下载和日志，每次尝试一个 `attempt-<n>/`。在一次运行的测试开始时清空。`--last-failed` 重跑会保留此前运行引用的文件，并将自己的尝试写入各测试的 `rerun-<n>/` 下 |
 | `sessions/` | 本次运行加密的 `test.setup` 会话，运行结束时删除 |
+| `since-last-run.json` | 由 [`--since-last-run`](/reference/cli#since-last-run) 运行写入，即使排除了所有测试也会写入：记录每个通过或自行跳过的测试，以及对应的工作区状态。不带该标志的运行会移除它看到失败、未执行到或清理失败的测试 |
 | `videos/<session>/` | [`e2e mcp`](/reference/mcp#recording) 会话录制 |
 
-- 在测试开始前停止的运行不会在这里写入任何内容。这类停止包括：没有匹配测试的选择（`NO_TESTS`、拼错的 `--grep`）、收集错误、测试目标无法录制所要求的内容（`UNSUPPORTED_ARTIFACT`）、`NO_LAST_RUN`、应用命令无法启动，或被中断。上次运行的 `report.json`、`ai-trace.json` 和 `results/` 保持不变，因此 `--last-failed` 仍读取最后一次实际执行过的运行。
+- 在测试开始前停止的运行不会在这里写入任何内容：`NO_TESTS`、收集错误、`UNSUPPORTED_ARTIFACT`、`NO_LAST_RUN`、应用命令无法启动，或被中断。只有 `since-last-run.json` 仍会写入。上次运行的 `report.json`、`ai-trace.json` 和 `results/` 保持不变，因此 `--last-failed` 仍读取最后一次实际执行过的运行。
 - `e2e mcp` 会话将其尝试的产物写入 `results/mcp/`，且从不清空该目录。
 - 无论 `output` 如何设置，回放缓存都保留在 [`cache.dir`](#dir) 中，因此移动结果目录不会移动录制内容。
 - `e2e init` 只为默认的 `.e2e/` 路径写入 `.gitignore` 条目。如果将 `output` 设为其他位置，请自行将该目录加入 `.gitignore`。
@@ -577,8 +765,8 @@ output: 'test-results/e2e', // default: '.e2e'
 ```ts
 artifacts: {
   store: {
-    async put(artifact) {
-      const key = await bucket.upload(artifact.path, artifact.bytes);
+    async put(artifact, { signal }) {
+      const key = await bucket.upload(artifact.path, await openAsBlob(artifact.file), { signal });
       return { ref: key };
     },
   },
@@ -593,14 +781,9 @@ artifacts: {
 - [`trace` 和 `video`](#recording) 决定录制内容。只要引擎支持，运行器就会捕获失败时的截图和屏幕文本。
 - 每个工作进程根据配置模块构建自己的存储。
 - `put` 或 `putLink` 失败不会导致运行失败。
+- 尝试对每次调用最多等待 5 分钟。超时后会中止调用的 `signal`，不记录 `ref` 并继续前进，因此挂起的存储最多使对应测试延迟 5 分钟。如需重试，请在此时限内完成。
 
-已移除的形式会以 `INVALID_CONFIG` 失败，并指出替代写法：
-
-| 原写法 | 现写法 |
-| --- | --- |
-| 类型列表（`artifacts: ['screenshot', 'trace']` 或 `artifacts.kinds`） | 它所对应的 `trace` 模式 |
-| 带有 `record: 'retries'` 的 `artifacts.trace` | `trace: 'on-all-retries'`，与包含 `trace` 的类型列表一起解读，因此这组设置仍表示仅重试时录制 |
-| `artifacts.video` | `video` 选项 |
+旧写法（`artifacts: ['screenshot', 'trace']`、`artifacts.kinds`、`artifacts.trace`、`artifacts.video`）会以 `INVALID_CONFIG` 失败，并指出对应的顶层 [`trace` 或 `video`](#recording) 选项。
 
 声明见 [`ArtifactsConfig`](#artifactsconfig)。
 
@@ -609,12 +792,14 @@ artifacts: {
 每个产物在磁盘上完成写入后都会传入此方法，它返回一个引用，报告会将其记录为本地路径旁的 `ref`。
 
 ```ts
-async put(artifact) {
-  return { ref: await bucket.upload(artifact.path, artifact.bytes) };
+async put(artifact, { signal }) {
+  return { ref: await bucket.upload(artifact.path, createReadStream(artifact.file), { signal }) };
 },
 ```
 
 - 每个存储都必须提供。
+- `artifact.file` 是文件的绝对路径。请从该路径流式读取，避免长视频常驻内存。
+- `artifact.bytes` 已弃用：首次访问时会同步读取整个文件，最早于 2027 年 4 月 1 日移除。
 - `artifact.redaction` 是报告中的标签。如果存储只导出运行器确认已脱敏的内容，就应拦下 `incomplete` 产物：即运行器未改写的视频或下载文件。
 
 #### `putLink`
@@ -622,14 +807,31 @@ async put(artifact) {
 接收由托管服务保存的视频（[提供方自己的录制](#what-a-video-writes)）。这种视频只有链接，没有字节数据，因此不会传给 `put`。
 
 ```ts
-async putLink(link) {
-  return { ref: await index.record(link.url, link.attemptId) };
+async putLink(link, { signal }) {
+  return { ref: await index.record(link.url, link.attemptId, { signal }) };
 },
 ```
 
 - 可选。在尝试停止录制后，为每个链接调用一次。
 - 其 `ref` 会写入报告的产物中，与 `url` 并列。
 - 在 `retain-on-failure` 下，通过的尝试的视频链接不会被传入，因为报告也会省略它。
+
+#### 运行会捕获什么
+
+每个测试在 [`<output>`](#output)`/results/` 下都有一个目录，包含其追踪记录页面以及每次尝试的 `attempt-<n>`。串行分组中的测试共享同一个目录。
+
+```text
+.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/trace.md
+.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screen-at-failure.txt
+.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screenshots/001-failure.png
+```
+
+| 产物 | 捕获时机 |
+| --- | --- |
+| 截图 | 只要引擎支持，失败的尝试都会捕获一张截图。内置的 `agent.assert` 无论判定结果如何都会捕获一张，除非设置了 `screenshot: false`。`app.screenshot('label')` 按需捕获整屏，`locator.screenshot('label')` 捕获单个元素。截图仅遮罩安全输入框。参阅[填入机密值后的截图](/reference/security#screenshots-after-a-secret-fill)。 |
+| 下载 | 通过 `browser.waitForDownload` 保存的文件，类型为 `download`，保留应用提供的原始内容。[下载](/reference/security#downloads)说明了运行器何时会遮罩其中的机密值。 |
+| 视频 | 当 [`video`](#video) 模式录制该次尝试时。视频不遮罩任何内容。参阅[脱敏的边界](/reference/security#where-redaction-stops)。 |
+| 智能体记录 | 开启 [`--debug`](/reference/cli#debug-output) 时，每个规划执行的智能体步骤对应一份。 |
 
 ### 录制
 
@@ -650,7 +852,6 @@ targets: [
 | [`video`](#video) | `RecordingMode` | `'off'` |
 
 ```ts
-/** Which tests keep a trace page, or which attempts record a video. */
 export type RecordingMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry' | 'on-all-retries';
 ```
 
@@ -662,7 +863,7 @@ export type RecordingMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry
 | `on-first-retry` | 每个执行过首次重试的测试 | 仅首次重试，即第二次尝试 |
 | `on-all-retries` | 每个重试过的测试 | 第一次之后的每次尝试 |
 
-这些名称与 Playwright 的 `use.trace` 和 `use.video` 模式相同。在重试模式下，`retries: 0` 的测试不会录制，运行器不会重试的失败（例如 `LAUNCH_TIMEOUT`）也不会录制。运行这类测试时，运行器会在规划阶段按类型各输出一条提示：不会为该测试录制追踪记录或视频。
+在重试模式下，`retries: 0` 的测试不会录制，运行器不会重试的失败（例如 `REPLAY_STALE`）也不会录制。运行这类测试时，运行器会在测试开始前输出一条提示。
 
 模式可以在四处设置，以下按优先级从低到高排列。每一项都替换前一项，`trace` 和 `video` 均如此：
 
@@ -677,8 +878,7 @@ export type RecordingMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry
 - 顶层或测试目标上的 `trace` 和 `video` 都不会参与配置摘要或回放的[缓存键](/cache#what-must-match)。开启或关闭它们不会使缓存的回放失效。
 
 <Note>
-无论出现在什么位置（配置、测试目标、测试、`--trace`），旧的 trace 写法都会以 `INVALID_CONFIG` 失败，并指出对应模式：`'all'` 和 `{ record: 'all' }` 对应 `'on'`，`'retries'` 和 `{ record:
-'retries' }` 对应 `'on-all-retries'`。
+无论出现在什么位置（配置、测试目标、测试、`--trace`），旧的 trace 写法都会以 `INVALID_CONFIG` 失败，并指出对应模式：`'all'` 和 `{ record: 'all' }` 对应 `'on'`，`'retries'` 和 `{ record: 'retries' }` 对应 `'on-all-retries'`。
 </Note>
 
 #### `trace`
@@ -690,8 +890,8 @@ trace: 'on', // default: 'retain-on-failure'
 ```
 
 - 本地和 CI 中的默认值相同。
-- 追踪记录页面是 Markdown，位于 `<output>/results/` 下测试目录中的 `trace.md`，例如 `.e2e/results/checkout-applies-the-coupon-1a2b3c4d5e6f7a8b/trace.md`：包含每个步骤及其操作、缓存决策、应用日志，以及失败时的屏幕。
-- 所有引擎都支持。[调试](/debugging#traces)中有示例。
+- 追踪记录页面是 Markdown，位于 `<output>/results/` 下[测试目录](#what-a-run-captures)中的 `trace.md`。
+- 所有引擎都支持。[追踪记录页面包含什么](#what-a-trace-page-holds)列出了其各个部分，[调试](/debugging#traces)展示了示例。
 
 #### `video`
 
@@ -702,7 +902,7 @@ video: 'retain-on-failure', // default: 'off'
 ```
 
 - 模式的设置位置决定不支持录制的引擎如何处理。参阅[不支持录制的引擎](#engines-that-cannot-record)。
-- 视频会占用 CPU，并包含屏幕显示的内容，包括机密值，因此必须显式请求。
+- 视频不遮罩任何内容，包括机密值。参阅[视频会写入什么](#what-a-video-writes)。
 
 #### 不支持录制的引擎
 
@@ -719,14 +919,30 @@ video: 'retain-on-failure', // default: 'off'
 | --- | --- |
 | 浏览器引擎，Playwright 屏幕录制 | `video/video.webm`，尝试中显示的每个页面各一个片段，后续片段为 `video/video-part<n>.webm`。[`web({ screencast })`](/reference/web#options) 设置帧尺寸和质量 |
 | 移动端引擎，agent-device | `video/video.mp4` |
-| 提供方自己的录制（[`BrowserProvider.record`](/reference/web)、[`DeviceProvider.record`](/mobile#hosted-devices)） | 提供方写入的文件，保存为 `video/<file>`：Kernel 的文件为 `video/replay.mp4`。也可以是服务保存的录制链接，以 `url` 代替 `path` 记录；运行器不会下载它 |
+| 提供方自己的录制（[`BrowserProvider.record`](/reference/web#recording-on-the-provider)、[`DeviceProvider.record`](/mobile#hosted-devices)） | 提供方写入的文件，保存为 `video/<file>`：Kernel 的文件为 `video/replay.mp4`。也可以是服务保存的录制链接，以 `url` 代替 `path` 记录；运行器不会下载它 |
 
 - 每个片段都带有 `startedAt`，因此 `step.startedAt - artifact.startedAt` 就是步骤在该片段中的时间偏移。
+- 失败摘要会打印录制文件路径，或在托管浏览器保存录制时打印其 URL。
 - 录制不遮罩任何内容，并以 `redaction: 'incomplete'` 记录。
 
 <Note>
 在 `retain-on-failure` 下，通过的尝试的报告会省略视频链接，但服务仍保留录制内容。
 </Note>
+
+#### 追踪记录页面包含什么
+
+在测试所运行的浏览器或设备信息之后，追踪记录页面包含四个部分。
+
+| 部分 | 内容 |
+| --- | --- |
+| 步骤 | 操作命中的节点、断言等待期间读取的值、回放缓存的决策、应用日志、页面跳转目标，以及相较前一步骤的屏幕变化 |
+| 应用日志 | 控制台输出、未捕获异常、失败请求以及 4xx 和 5xx 响应，每条都标有对应步骤：最多 50 行，错误和警告优先。单次尝试最多保留 200 条错误和警告以及 100 条其他日志行 |
+| 智能体最近轮次 | 智能体最近的模型调用轮次 |
+| 失败时的屏幕 | 截图与语义树，最多耗时 5 秒捕获。如果应用未能及时响应，则不包含此部分 |
+
+- 请在编辑器的 Markdown 预览中打开该页面，以便其中的链接可正常跳转。[调试运行](/debugging#traces)展示了一个示例页面。
+- 操作后的 `screen: unchanged` 表示该操作未产生可见变化。
+- 在网页端，步骤的屏幕是操作完成后的屏幕。在设备上，则是该步骤操作时的屏幕。
 
 ### agents
 
@@ -761,18 +977,20 @@ export default {
 | [`judge`](#judge) | `ModelInstance` | `model` |
 | [`context`](#context) | `string` | - |
 | [`system`](#system) | `string` | - |
-| [`tools`](#tools) | `Record<string, AgentTool>` | - |
+| [`tools`](#tools) | `Record<string, AgentTool \| undefined>` | - |
 | [`executor`](#executor) | `StepExecutor` | 内置智能体 |
 | [`maxSteps`](#maxsteps) | `number` | `25` |
 | [`maxModelCalls`](#maxmodelcalls) | `number` | `25` |
 | [`judgmentTimeout`](#judgmenttimeout) | `number` | `30000` |
 | [`maxObservationBytes`](#maxobservationbytes) | `number` | `262144` |
 | [`maxInputTokens`](#maxinputtokens) | `number` | `64000` |
-| [`providerOptions`](#provideroptions) | `ProviderOptions` | - |
+| [`maxContextBytes`](#maxcontextbytes) | `number` | `16384` |
+| [`providerOptions`](#provideroptions) | `Record<string, ProviderOptions[string] \| undefined>` | - |
 
 - 测试使用 `default` 智能体，除非通过 `e2e run --agent <name>`、测试或分组选项，或 `agent.*` 调用选择另一个智能体。带 `{ agent: ['buyer', 'admin'] }` 的测试会为每个智能体运行一次。
 - 即使配置未声明任何智能体，`default` 也会存在，但没有模型。
-- 每个条目都从内置默认值开始。智能体之间不互相继承：上面的 `ux` 不会获得 `default` 的 `context`。条目中省略的键使用默认值，绝不会使用其他条目的值。
+- 智能体之间不互相继承。条目中省略的键使用内置默认值：上面的 `ux` 不会从 `default` 获得 `context`。
+- 设为 `undefined` 的条目视为省略该智能体。
 - 每个工作进程根据此配置模块构建自己的智能体。
 - 名称可包含 ASCII 字母、数字、`_`、`-` 或 `.`，但不能仅由点组成：名称会用作产物路径段。
 
@@ -829,7 +1047,7 @@ judge: gateway('anthropic/claude-opus-5'), // default: model
 context: 'Plans are called tiers. Billing lives under Settings.',
 ```
 
-最多 16384 字节。
+最多 [`maxContextBytes`](#maxcontextbytes)。
 
 #### `system`
 
@@ -849,7 +1067,7 @@ system: 'You are a first-time buyer.',
 tools: { lookupOrder },
 ```
 
-与 `executor` 同用会导致 `INVALID_CONFIG`：执行器自带工具。
+与 `executor` 同用会导致 `INVALID_CONFIG`：执行器自带工具。设为 `undefined` 的条目视为省略该工具。
 
 #### `executor`
 
@@ -859,7 +1077,7 @@ tools: { lookupOrder },
 house: { executor: houseBrain, model: gateway('openai/gpt-6-luna-fast'), maxModelCalls: 10 },
 ```
 
-- `model`、`judge`、`context` 和预算仍然生效；判定需要模型。同时设置 [`system`](#system) 或 [`tools`](#tools) 会导致 `INVALID_CONFIG`。
+- `model`、`judge`、`context` 和预算仍然生效；除非执行器提供 `answer`，否则判定需要模型。同时设置 [`system`](#system) 或 [`tools`](#tools) 会导致 `INVALID_CONFIG`。
 - `maxModelCalls` 限制一个步骤中的模型轮次。
 - `model` 或 `judge` 与执行器自带的值不同时，会导致 `INVALID_CONFIG`。
 
@@ -916,6 +1134,17 @@ maxInputTokens: 128_000, // default: 64000
 - 1 到 1000000。
 - 内容密集的屏幕会被裁剪以符合此上限。
 
+#### `maxContextBytes`
+
+[`context`](#context) 可占用的字节数。超出长度会导致配置加载失败。
+
+```ts
+maxContextBytes: 32_768, // default: 16384
+```
+
+- 1024 到 65536。
+- 上下文会按字节计入 [`maxInputTokens`](#maxinputtokens)，从而压缩屏幕可用空间，因此请将两者一并提高。如果上下文导致屏幕没有剩余空间，配置加载会失败。
+
 #### `providerOptions`
 
 每次模型调用携带的提供方选项，例如推理强度。
@@ -924,7 +1153,7 @@ maxInputTokens: 128_000, // default: 64000
 providerOptions: { openai: { reasoningEffort: 'low' } },
 ```
 
-OpenAI 和 Azure OpenAI Responses 调用还会携带 `store: false` 和提示词缓存键，除非在这里设置了这些值。
+OpenAI 和 Azure OpenAI Responses 调用还会携带 `store: false` 和提示词缓存键，除非在这里设置了这些值。设为 `undefined` 的条目视为省略该提供方。
 
 #### 已移除的选项
 
@@ -936,11 +1165,12 @@ OpenAI 和 Azure OpenAI Responses 调用还会携带 `store: false` 和提示词
 | `timeout` | `judgmentTimeout` |
 | `maxTurns`（在条目或 `createToolLoopExecutor` 上） | `maxModelCalls` |
 | 顶层 `limits.maxModelTokensPerCall` | 每个智能体上的 `maxInputTokens` |
-| 顶层 `limits.maxAgentContextBytes`、`maxLedgerBytes`、`maxEventsPerStep` | 已移除；运行器将它们固定为 16384 字节、8192 字节和 1000 个事件 |
+| 顶层 `limits.maxAgentContextBytes` | 每个智能体上的 `maxContextBytes` |
+| 顶层 `limits.maxLedgerBytes`、`maxEventsPerStep` | 已移除；运行器将它们固定为 8192 字节和 1000 个事件 |
 
 ### filters
 
-[测试过滤器](/filters)会排除变更不可能影响的测试，在运行传入 `--changed-since` 时按顺序应用。
+[测试过滤器](/filters)会排除变更不可能影响的测试，在运行传入 `--changed-since` 时按顺序应用。每个过滤器都会评估前一个过滤器保留下来的测试。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -962,6 +1192,54 @@ export default {
 
 声明见 [`TestFilter`](#testfilter)，由 `e2e` 导出。
 
+### services
+
+被测应用的依赖服务（例如邮件 API 或数据库），按名称作为键。每个条目使用 `defineService` 定义：
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+
+const inbox = defineService({
+  startupTimeout: 180_000, // default: 60000
+  async *start({ signal }) {
+    const server = await startInbox({ signal });
+
+    yield { url: server.url };
+
+    await server.close();
+  },
+});
+
+export default defineConfig({
+  services: { inbox },
+  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+});
+```
+
+`start` 是一个异步生成器。你在其中启动依赖项，通过一次 `yield` 返回希望测试获取的值，并在 `yield` 之后停止该依赖项。当不再需要这些服务时，会执行 `yield` 之后的代码。`{ signal }` 会传入 `start`，当启动或停止耗时过长时该信号会中止（参阅 [`ServiceStartContext`](#service)）。
+
+在服务上，`startupTimeout` 和 `shutdownTimeout` 分别是以毫秒为单位的启动时限（默认 60000）和停止时限（默认 10000）。
+
+服务生命周期：
+
+- `e2e run` 和 `e2e explore`：服务在所有应用命令启动之前按键顺序启动，并在应用命令停止之后按逆序停止。
+- `e2e mcp`：服务在某个配置文件的第一个会话启动时启动，并在该文件的最后一个会话关闭时停止。
+- `openHost`：服务在宿主打开时启动，并在 `host.close()` 中停止。
+
+如果某个服务启动失败，所有已启动的服务都会被停止。设为 `undefined` 的条目不会启动任何服务，其在测试中的值为 `undefined`。
+
+每个服务的单个实例在所有工作进程间共享。测试通过 [`services` 测试夹具](/reference/test#services)获取这些值，`app.command` 上的 [`env` 函数](#command)也可以在参数中读取它们。完整示例见[服务](/services)。
+
+| 抛出的错误 | 触发条件 |
+| --- | --- |
+| `INVALID_CONFIG` | 加载配置时，`services` 不是普通对象、条目不是带有 `start` 函数的普通对象，或条目包含未知键。 |
+| `SERVICE_START_FAILED` | `start` 抛出错误、未 `yield` 就结束、不是异步生成器，或未在 `startupTimeout` 内 `yield`。 |
+| `INVALID_SERVICE_VALUE` | `yield` 出的值不是普通对象、包含无法复制的值（例如自定义类实例），或在 `Map` 或 `Set` 中包含函数。参阅[服务可以返回什么值](/services#what-a-service-can-yield)。 |
+| `SERVICE_STOP_FAILED` | `yield` 之后的代码抛出错误、进行了第二次 `yield`，或未在服务的 `shutdownTimeout` 内完成。 |
+
+声明见 [`Service`](#service)，由 `e2e` 导出。
+
 ### credentials
 
 具名账号。每个条目包含用户名和模型永远看不到的密码。
@@ -979,6 +1257,7 @@ credentials: {
 
 - 凭据和机密值使用不同的命名空间。`secrets.get(name)` 只返回 `secrets` 条目。凭据的密码只能通过 `credentials.user(name).password` 访问。
 - 智能体、回放缓存和报告将该密码视为名为 `<name>.password` 的机密值（`<secret:admin.password>`）。因此 `credentials.admin` 和 `secrets.admin` 可以同时存在。
+- 设为 `undefined` 的条目会从 `E2E_USER_<NAME>_USERNAME` 和 `E2E_USER_<NAME>_PASSWORD` 读取用户名和密码。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
@@ -1017,6 +1296,7 @@ password: () => readFile('.secrets/admin', 'utf8'),
 const admin = credentials.user('admin');
 ```
 
+- 其 `name` 是该条目在 `credentials` 中的名称。
 - 用户名是普通字符串。密码是不透明的 `Secret`，测试代码无法读取，只能传给 `locator.fill` 和 `agent.act` 的参数。
 - 未配置的名称会抛出 `AUTH_CREDENTIAL_UNAVAILABLE`。
 
@@ -1036,9 +1316,8 @@ secrets: {
 | 提供方 | `() => readFile('.secrets/api-key', 'utf8')` | 每次授权填充时 |
 
 - 提供方在每次授权填充时运行（例如查询密钥库或重新计算 TOTP）。配置摘要只记录它的名称。
-- `E2E_SECRET_<NAME>` 覆盖值优先于上述两者。
+- `E2E_SECRET_<NAME>` 覆盖值优先于上述两者。对于设为 `undefined` 的条目（例如变量未设置时的 `process.env.STRIPE_KEY`），它是唯一的值来源。
 - 每个条目必须解析为至少 6 个字符（码点）的字符串或函数；其他值都会导致 `INVALID_CONFIG`。填充时，提供方的返回值也受同一最短长度限制，否则会导致 `SECRET_UNAVAILABLE`。
-- 最短长度要求是为了脱敏。值每次出现都会变为 `<secret:name>`，因此更短的值会连带替换报告和输出中的普通文本。
 - 两个条目名称映射到同一个变量时（例如 `api-key` 和 `api_key`），会导致 `INVALID_CONFIG`。
 
 声明见 [`SecretConfig`](#secretconfig)。参阅[密码以外的机密值](/authentication#secrets-that-are-not-passwords)。
@@ -1129,7 +1408,7 @@ cache: { dir: '.cache/e2e' }, // default: '.e2e/cache'
 
 #### `strict`
 
-当步骤的录制内容存在却无法再回放时，让步骤以 `REPLAY_STALE` 失败，而不是交给智能体处理。
+`agent.act` 要么回放其录制内容，要么失败，绝不调用模型。无法再回放的录制会以 `REPLAY_STALE` 失败，没有可回放录制的步骤会以 `REPLAY_MISSING` 失败。
 
 ```ts
 cache: { strict: true }, // default: false
@@ -1137,6 +1416,10 @@ cache: { strict: true }, // default: false
 
 - `--strict-cache` 可在单次运行中启用此选项。
 - 启用后，运行绝不会写入缓存。
+- 与 `mode: 'off'` 同用会导致 `INVALID_CONFIG`。`--no-cache` 仍会覆盖设置了该选项的配置。
+- `agent.assert`、`agent.waitFor` 和 `agent.extract` 仍会调用模型。
+- 仅在使用缓存的场景生效：`e2e explore`、`e2e mcp` 会话（[`open_session {test}`](/reference/mcp#running-a-test) 除外）和 `openHost` 会话不使用缓存，因此它们仍会实时运行 `agent.act`。
+- 设置了 `cache: 'off'` 的[执行器](/executors)会让其 `act` 步骤以 `REPLAY_MISSING` 失败。
 
 参阅[录制内容过期时失败](/cache#fail-on-a-stale-recording)。
 
@@ -1146,11 +1429,11 @@ cache: { strict: true }, // default: false
 
 ## 运行限制
 
-报告的 `run.limits` 块记录本次运行实施的上限。没有 `limits` 键：其中两个字段来自智能体，其余由运行器固定。
+报告的 `run.limits` 块记录本次运行实施的上限。没有 `limits` 键：其中三个字段来自智能体，其余由运行器固定。
 
 | 报告字段 | 值 |
 | --- | --- |
-| `maxAgentContextBytes` | 16384：智能体的 `context` 和测试的 `agentContext` |
+| `maxAgentContextBytes` | 所有 `agents.<name>.maxContextBytes` 中的最大值 |
 | `maxLedgerBytes` | 8192：操作步骤读取的先前步骤记录 |
 | `maxEventsPerStep` | 1000：每个步骤记录的事件数 |
 | `maxObservationBytes` | 所有 `agents.<name>.maxObservationBytes` 中的最大值 |
@@ -1167,12 +1450,12 @@ cache: { strict: true }, // default: false
 | 设置 | 顺序 |
 | --- | --- |
 | 基础 URL | 测试目标的 `app.url`，否则首次导航时抛出 `APP_URL_REQUIRED`。运行器不读取 `APP_URL`；脚手架生成的配置自行读取它 |
-| 内置智能体模型 | `agents.<name>.model`，否则获取 `agent` 时抛出 `MODEL_UNAVAILABLE`；智能体绝不会回退到 `default` 的模型 |
-| 自定义执行器模型 | `agents.<name>.model`，否则使用执行器自带的模型；两个值不同时会导致 `INVALID_CONFIG` |
+| 内置智能体模型 | `agents.<name>.model`，否则获取 `agent` 时抛出 `MODEL_UNAVAILABLE` |
+| 自定义执行器模型 | `agents.<name>.model`，或执行器自带的模型；两个值不同时会导致 `INVALID_CONFIG` |
 | 模型凭据 | 提供方包自己的变量，或构建时传入的密钥，由提供方在首次模型调用时读取 |
 | 凭据的用户名和密码 | 先读取 `E2E_USER_*` 变量，再读取配置值 |
 
-内置智能体在每次运行首次获取 `agent` 测试夹具时检查一次是否缺少模型，缺少时以退出码 2 停止运行。自定义[执行器](#executor)可以不使用模型实现 `act` 和 `assert`。`waitFor` 和 `extract` 仍需要模型。
+内置智能体在每次运行首次获取 `agent` 测试夹具时检查一次是否缺少模型，缺少时以退出码 2 停止运行。自定义[执行器](#executor)可以不使用模型实现 `act` 和 `assert`。`waitFor` 和 `extract` 仍需要模型，除非执行器[自行回答判定](/executors#what-the-executor-handles)。
 
 ### CI
 
@@ -1181,14 +1464,12 @@ cache: { strict: true }, // default: false
 | 设置 | 本地 | CI |
 | --- | --- | --- |
 | `retries` | `0` | `1` |
-| `workers` | `max(1, floor(availableParallelism() / 2))` | `1` |
+| `workers` | 核心数的一半 | `1` |
 | `cache` | `read-write` | 未设置时为 `read-only` |
 | `test.only`、`describe.only` | 允许 | `ONLY_IN_CI`，退出码 2 |
 | `command.reuseExisting` | 生效 | 忽略，并提示 |
 
 ## 加载
-
-运行器如何查找配置，并加载配置及其导入的文件。
 
 ### 查找配置文件
 
@@ -1269,195 +1550,190 @@ e2e 自行编译 TypeScript 和 JSX。这类文件中的导入按照 TypeScript 
 
 ### `E2EConfig`
 
+`Services` 是传给 `env` 函数的 `services` 的类型，由 `defineConfig` 推断。
+
 ```ts
-export interface E2EConfig {
-  /** Stable project id, 1 through 256 characters; defaults to the root `package.json` name. */
+export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
   projectId?: string;
-  /** The surfaces tests run on; required, at least one, each naming its engine. */
-  targets: readonly Target[];
-  /** Test file globs relative to the project root (`*`, `?`, and a whole `**` segment; a leading `!` excludes); default every `*.e2e.ts` under `tests/`. */
+  targets: readonly Target<Services>[];
   tests?: string | readonly string[];
-  /** Test attempt deadline in milliseconds; default 120000. */
   timeout?: number;
-  /** Engine init and attempt start budget in milliseconds; default 60000. */
   launchTimeout?: number;
-  /** Budget of every engine operation in milliseconds; default 30000. */
   actionTimeout?: number;
-  /** Default `expect` deadline in milliseconds; default 5000. */
+  expect?: {
+    timeout?: number;
+    toPass?: PassOptions;
+    toHaveScreenshot?: Pick<ScreenshotOptions, 'threshold' | 'maxDiffPixels' | 'maxDiffPixelRatio'>;
+  };
+  /** The older spelling of `expect.timeout`. */
   assertionTimeout?: number;
-  /** Budget of each `afterEach` hook, fixture teardown, and engine cleanup in milliseconds; default 30000. */
+  /** The older spelling of `expect.toPass`. */
+  toPass?: PassOptions;
   cleanupTimeout?: number;
-  /** Retries per test, 0 through 10; default 1 in CI, else 0. */
   retries?: number;
-  /** Fail the run when a test skips a retry after an earlier failed attempt; default false. */
   failOnSkippedFailure?: boolean;
-  /** Wall-clock budget for running the tests, in milliseconds; default none. */
   maxDuration?: number;
-  /** Parallel workers, 1 through 1024; default 1 in CI, else half the cores. An engine may cap it lower. */
   workers?: number;
-  /** `{ store }` hands every artifact to a host store as it is produced. */
+  fullyParallel?: boolean;
   artifacts?: ArtifactsConfig;
-  /** Which tests keep a trace page; default `retain-on-failure`. */
   trace?: RecordingMode;
-  /** Which attempts record a video; default `off`. */
   video?: RecordingMode;
-  /** The results directory, relative to the project root; default `.e2e`. */
   output?: string;
-  /** Output renderers and reporter objects; default `['list']`. */
+  snapshotPathTemplate?: string;
   reporters?: readonly (BuiltinReporter | Reporter)[];
-  /** Named agents: the built-in agent's options, or `{ executor }` for a custom brain. */
-  agents?: Readonly<Record<string, AgentConfig>>;
-  /** Test filters, in order, run with `--changed-since`: each judges the tests the one before it kept. */
+  agents?: Readonly<Record<string, AgentConfig | undefined>>;
   filters?: readonly TestFilter[];
-  /** Replay cache mode or options; default `read-write`, `read-only` in CI. */
+  services?: Readonly<Record<string, Service | undefined>>;
   cache?: CacheMode | CacheConfig;
-  /** Named accounts: a username and a password the model never sees. */
-  credentials?: Readonly<Record<string, CredentialConfig>>;
-  /** Named values the model must never see: API keys, tokens, anything sourced from the environment. */
-  secrets?: Readonly<Record<string, SecretConfig>>;
+  credentials?: Readonly<Record<string, CredentialConfig | undefined>>;
+  secrets?: Readonly<Record<string, SecretConfig | undefined>>;
+  telemetry?: boolean;
+  ignoreSnapshots?: boolean;
 }
 ```
 
 ### `Target`
 
 ```ts
-/**
- * One named test target: the app under test and the engine that drives it.
- * Without an engine, the target supports agent tools only.
- */
-export interface Target {
-  /** Label in reports and for `--target`; defaults to the platform. */
+export interface Target<Services = Readonly<Record<string, unknown>>> {
   name?: string;
-  /** The engine driving the surface. */
   engine: EngineHandle;
-  /** The app under test: what it is, where it is served, and the command that starts it. */
-  app?: TargetApp;
-  /** Which tests on this target keep a trace page, in place of the config's `trace`. */
+  app?: TargetApp<Services>;
   trace?: RecordingMode;
-  /** Which attempts on this target record a video, in place of the config's `video`. */
   video?: RecordingMode;
+  fullyParallel?: boolean;
 }
 ```
 
 ### `CommandConfig`
 
 ```ts
-export interface CommandConfig {
-  /** Resolved with `PATH`; never shell-interpreted. */
+export interface CommandConfig<Services = Readonly<Record<string, unknown>>> {
   executable: string;
-  /** Passed verbatim; `{port}` expands to the app's port. */
   args?: readonly string[];
-  /** Working directory, resolved from the project root. */
   cwd?: string;
-  /** Added to the inherited set; `{port}` expands in values. */
-  env?: Readonly<Record<string, string>>;
-  /** Variables copied from the runner's environment when set: exact names, or prefixes ending in `*`. */
+  env?:
+    | Readonly<Record<string, string>>
+    | ((context: { readonly services: Services }) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>);
   inheritEnv?: readonly string[];
-  /** Ready-probe budget in milliseconds; default 60000. */
   startupTimeout?: number;
-  /** Grace period before force-kill in milliseconds; default 10000. */
   shutdownTimeout?: number;
-  /** File that receives the process's stdout and stderr; omitted discards output. */
   log?: string;
-  /** Use a process already answering the readiness URL instead of spawning; default `false`. */
   reuseExisting?: boolean;
 }
 ```
+
+### `Service`
+
+```ts
+export type Service<Value extends object = object> = {
+  startupTimeout?: number;
+  shutdownTimeout?: number;
+  start(context: ServiceStartContext): AsyncGenerator<Value, void, undefined>;
+};
+
+export type ServiceStartContext = {
+  readonly signal: AbortSignal;
+};
+
+export function defineService<Value extends object>(
+  service: Service<Value> & { start(context: ServiceStartContext): AsyncGenerator<NoInfer<CopyableServiceValue<Value>>, void, undefined> },
+): Service<Value>;
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `ServiceStartContext.signal` | 在启动被取消、服务未在 `startupTimeout` 内 `yield`、`yield` 之后的代码未在 `shutdownTimeout` 内完成，或在 `e2e run` / `e2e explore` 期间（测试运行中或服务停止过程中）第二次按下 Ctrl+C 时中止。 |
+
+`defineService` 原样返回该服务。`yield` 出的值上的每个函数在测试和 `env` 函数中都会变为异步函数（`ServiceValue<Value>`），其余所有值会被复制。如果 `yield` 出的值无法复制到测试中，会报类型错误。
 
 ### `ArtifactsConfig`
 
 ```ts
 export interface ArtifactsConfig {
-  /** Host store every produced artifact is handed to; omit it to keep files local only. */
   store?: ArtifactStore;
 }
 
 export interface ArtifactStore {
-  put(artifact: StoredArtifact): Promise<{ readonly ref: string }>;
-  /** Receives a provider-hosted video as a link; optional. */
-  putLink?(link: StoredArtifactLink): Promise<{ readonly ref: string }>;
+  put(artifact: StoredArtifact, options: ArtifactStoreCallOptions): Promise<{ readonly ref: string }>;
+  putLink?(link: StoredArtifactLink, options: ArtifactStoreCallOptions): Promise<{ readonly ref: string }>;
 }
 
-/** One produced artifact, handed to `store.put` once it is complete on disk. */
+export interface ArtifactStoreCallOptions {
+  readonly signal: AbortSignal;
+}
+
 export interface StoredArtifact {
   readonly kind: 'screenshot' | 'video' | 'download' | 'log';
   readonly mediaType: string;
+  readonly file: string;
   readonly bytes: Uint8Array;
   readonly size: number;
   readonly sha256: string;
-  /** Report-relative path with `/` separators, stable across runs of the same test. */
   readonly path: string;
-  /** How much of the file the runner masked, as the report records it. */
   readonly redaction: 'complete' | 'incomplete';
   readonly runId: string;
   readonly testId: string;
   readonly attemptId: string;
-  /** The step that produced it, when one was running. */
   readonly stepId?: string;
-  /** When a time-based artifact (a video segment) began recording. */
   readonly startedAt?: string;
 }
 
-/** One provider-hosted recording, handed to `store.putLink` once the attempt stopped it. */
 export interface StoredArtifactLink {
   readonly kind: 'video';
-  /** The `http(s)` URL the service serves the recording from. */
   readonly url: string;
   readonly mediaType: string;
-  /** A recording masks nothing, so a link is always `incomplete`. */
   readonly redaction: 'incomplete';
   readonly runId: string;
   readonly testId: string;
   readonly attemptId: string;
-  /** When the recording started, as an ISO timestamp. */
   readonly startedAt: string;
-  /** The step that was running when the recording was registered, if any. */
   readonly stepId?: string;
 }
 ```
 
+| 字段 | 说明 |
+| --- | --- |
+| `ArtifactStoreCallOptions.signal` | 5 分钟后尝试停止等待该调用时触发中止。 |
+| `StoredArtifact.file` | 文件的绝对路径，在调用结束或超时前持续有效。 |
+| `StoredArtifact.bytes` | 已弃用：首次访问时同步读取整个文件。请改用 `file`。 |
+| `StoredArtifact.path` | 相对于报告的路径，使用 `/` 分隔符，在同一测试的多次运行间保持稳定。 |
+| `StoredArtifact.redaction` | 运行器对该文件的遮罩程度，与报告中的记录一致。 |
+| `StoredArtifact.stepId` | 生成该产物时正在运行的步骤（如有）。 |
+| `StoredArtifact.startedAt` | 基于时间的产物（例如视频片段）开始录制的时间。 |
+| `StoredArtifactLink.url` | 服务提供该录制的 `http(s)` URL。 |
+| `StoredArtifactLink.redaction` | 始终为 `incomplete`：录制不遮罩任何内容。 |
+| `StoredArtifactLink.startedAt` | 录制开始的时间，ISO 时间戳格式。 |
+| `StoredArtifactLink.stepId` | 注册该录制时正在运行的步骤（如有）。 |
+
 ### `AgentConfig`
 
 ```ts
-/** A project tool as `defineTool` from `e2e/agent` returns it. */
 export interface AgentTool {
   readonly tool: object;
   readonly annotations: { readonly mutates: boolean; readonly platforms?: readonly string[] };
 }
 
-/** The options every agent takes, whichever brain runs its `act` steps. */
 export interface AgentOptions {
-  /** An AI SDK model instance; no implicit default. */
   model?: ModelInstance;
-  /** Model for `assert`, `waitFor`, and `extract`; defaults to `model`. */
   judge?: ModelInstance;
-  /** What the app calls things, told to every model call; at most 16384 bytes. */
   context?: string;
-  /** Committed actions per agent call, 1 through 100; default 25. */
   maxSteps?: number;
-  /** Model requests per agent call, 1 through 100; default 25. */
   maxModelCalls?: number;
-  /** Deadline of one `assert`, `waitFor`, or `extract` call in milliseconds; default 30000. */
   judgmentTimeout?: number;
-  /** Observation payload ceiling for act turns and judgments, 1024 through 16777216; default 262144. */
   maxObservationBytes?: number;
-  /** Input tokens per model request, 1 through 1000000; default 64000. */
   maxInputTokens?: number;
-  /** Provider options every model call carries, such as a reasoning effort. */
-  providerOptions?: ProviderOptions;
+  maxContextBytes?: number;
+  providerOptions?: Readonly<Record<string, ProviderOptions[string] | undefined>>;
 }
 
-/** One entry of `agents`: the built-in agent with its options, or a custom brain under `executor`. */
 export type AgentConfig = AgentOptions &
   (
     | {
-        /** How the acting agent should work, appended to the built-in rules. */
         system?: string;
-        /** Project tools from `defineTool`, offered beside the built-in toolset. */
-        tools?: Readonly<Record<string, AgentTool>>;
+        tools?: Readonly<Record<string, AgentTool | undefined>>;
       }
     | {
-        /** A custom brain `agent.act()` dispatches to instead of the built-in agent. */
         executor: StepExecutor;
       }
   );
@@ -1465,19 +1741,13 @@ export type AgentConfig = AgentOptions &
 
 ### `ModelInstance`
 
+AI SDK LanguageModelV2+ 实例。其提供方负责传输和凭据。
+
 ```ts
-/**
- * An AI SDK LanguageModelV2+ instance. Its provider handles transport
- * and credentials.
- */
 export interface ModelInstance {
-  /** The AI SDK specification the instance implements. */
   readonly specificationVersion: string;
-  /** Provider id, recorded per step in the report. */
   readonly provider: string;
-  /** Model id, recorded per step in the report. */
   readonly modelId: string;
-  /** The generate call every AI SDK language model implements; what tells a live instance from its three id strings. */
   readonly doGenerate: (...args: never[]) => unknown;
 }
 ```
@@ -1486,57 +1756,59 @@ export interface ModelInstance {
 
 ```ts
 interface TestFilter {
-  /** Names the filter in the report and in errors. */
   readonly name: string;
   readonly filter: (tests: readonly TestFilterCandidate[], context: TestFilterContext) => TestFilterResult | Promise<TestFilterResult>;
 }
 
 interface TestFilterCandidate {
-  /** The report's `testId`, and the key `exclude` and `relevance` take. */
   readonly id: string;
-  /** Project-relative path of the test file. */
   readonly file: string;
-  /** The describe titles, then the test title. */
   readonly titlePath: readonly string[];
-  /** The describe chain's tags, then the test's own. */
   readonly tags: readonly string[];
-  /** Project-relative path of the setup test file that saves the test's session; absent without one. */
   readonly setupFile?: string;
 }
 
 interface TestFilterContext {
-  /** Absolute project root, spelled as on disk like `changes.root`. */
   readonly projectRoot: string;
-  /** The change every filter of the run judges. */
   readonly changes: TestFilterChanges;
-  /** The config file the run loaded, relative to `changes.root` like `changes.files`; `undefined` for a config object or one outside the repository. */
   readonly configFile?: string | undefined;
-  /** Aborts when the run is interrupted, or with a `TimeoutError` after 5 minutes. */
   readonly signal: AbortSignal;
-  /** Prints one progress line. */
   log(line: string): void;
-  /** Replaces every fixed-value secret and credential password in `text`, and any run of 8 or more consecutive characters of one. */
   redact(text: string): string;
 }
 
 interface TestFilterChanges {
-  /** The merge base of the `--changed-since` ref and `HEAD`. */
   readonly base: string;
-  /** Absolute path of the repository root, spelled as on disk like `projectRoot`. */
   readonly root: string;
-  /** Repository-relative POSIX paths of every changed file, uncommitted and untracked files included. Sorted, never empty. */
   readonly files: readonly string[];
 }
 
 interface TestFilterResult {
-  /** The tests to leave out, by `id`, each with a non-empty reason the report shows. An `id` of a collected test this filter wasn't given is ignored; any other fails the filter. */
   readonly exclude: Readonly<Record<string, string>>;
-  /** How likely each test is to fail on this change, by `id` as for `exclude`, from 0 to 1; any other score fails the filter. Each target starts the files of the likeliest first, in bands at 75%, 50%, and 25%, and targets go by the band of their best file, ties in config order. A test no filter scores counts as 0, and a test several filters score keeps its highest. */
   readonly relevance?: Readonly<Record<string, number>>;
-  /** One line about the whole decision. */
   readonly note?: string;
 }
 ```
+
+| 字段 | 说明 |
+| --- | --- |
+| `TestFilter.name` | 在报告和错误信息中标识该过滤器。 |
+| `TestFilterCandidate.id` | 报告中的 `testId`，也是 `exclude` 和 `relevance` 使用的键。 |
+| `TestFilterCandidate.file` | 测试文件相对于项目根目录的路径。 |
+| `TestFilterCandidate.titlePath` | describe 标题，最后是测试标题。 |
+| `TestFilterCandidate.tags` | describe 链上的标签，最后是测试自身的标签。 |
+| `TestFilterCandidate.setupFile` | 保存该测试会话的准备测试文件相对于项目根目录的路径。没有时省略。 |
+| `TestFilterContext.projectRoot` | 项目根目录的绝对路径，拼写与磁盘上一致，与 `changes.root` 相同。 |
+| `TestFilterContext.configFile` | 本次运行加载的配置文件，相对于 `changes.root`（与 `changes.files` 一致）。对于配置对象或仓库外的文件为 `undefined`。 |
+| `TestFilterContext.signal` | 运行被中断时中止，或在 5 分钟后以 `TimeoutError` 中止。 |
+| `TestFilterContext.log` | 打印一行进度信息。 |
+| `TestFilterContext.redact` | 替换 `text` 中每个静态机密值和凭据密码，以及其中任意连续 8 个及以上的字符片段。 |
+| `TestFilterChanges.base` | `--changed-since` 引用与 `HEAD` 的合并基点。 |
+| `TestFilterChanges.root` | 代码仓库根目录的绝对路径，拼写与磁盘上一致，与 `projectRoot` 相同。 |
+| `TestFilterChanges.files` | 所有变更文件相对于仓库根目录的 POSIX 路径，包括未提交和未跟踪的文件。已排序，且永不为空。 |
+| `TestFilterResult.exclude` | 要排除的测试，按 `id` 索引，每项附带一条在报告中显示的非空原因。未传给该过滤器的已收集测试 `id` 会被忽略；其他未知 `id` 会导致过滤器失败。 |
+| `TestFilterResult.relevance` | 每个测试在本次变更下失败的可能性，按 `id` 索引（同 `exclude`），范围 0 到 1；超出范围的分数会导致过滤器失败。每个测试目标按 75%、50% 和 25% 分档，优先启动可能性最高的文件；测试目标之间按其最优文件所在档位排序，同档按配置顺序。未被任何过滤器评分的测试计为 0，被多个过滤器评分的测试取最高分。 |
+| `TestFilterResult.note` | 关于整体决策的一行说明。 |
 
 `TestFilter`、`TestFilterCandidate`、`TestFilterContext`、`TestFilterChanges` 和 `TestFilterResult` 由 `e2e` 导出。
 
@@ -1545,7 +1817,6 @@ interface TestFilterResult {
 ### `CredentialConfig`
 
 ```ts
-/** One `config.credentials` entry: an account whose password is a secret named `<entry>.password`. */
 export interface CredentialConfig {
   username: string;
   password: string | SecretProvider;
@@ -1553,13 +1824,9 @@ export interface CredentialConfig {
 
 type SecretProvider = () => string | Promise<string>;
 
-/** Named test identity. The password remains an opaque Secret. */
 export interface Credential {
-  /** The entry's name in `credentials`. */
   readonly name: string;
-  /** Plain username. */
   readonly username: string;
-  /** Opaque; test code cannot read it. */
   readonly password: Secret;
   readonly [credentialBrand]: true;
 }
@@ -1568,53 +1835,36 @@ export interface Credential {
 ### `SecretConfig`
 
 ```ts
-/** One `config.secrets` entry: the value itself, or a provider computing it at fill time. */
 export type SecretConfig = string | SecretProvider;
 
-/**
- * What a secret is for, which decides where it may be filled: a `password`
- * goes only into a password field; a `generic-secret` (an API key, a token,
- * any value from the environment) goes into any editable input.
- */
 export type SecretPurpose = 'password' | 'generic-secret';
 
-/** Opaque host-side value accepted only by sensitive input sinks. */
 export interface Secret {
-  /** The entry's name in `secrets`, or `<credential>.password` for a credential's password. */
   readonly name: string;
-  /** Where the value may be filled. */
   readonly purpose: SecretPurpose;
   readonly [secretBrand]: true;
 }
 ```
 
+| 字段 | 说明 |
+| --- | --- |
+| `Secret.name` | `secrets` 中的条目名称，或凭据密码对应的 `<credential>.password`。 |
+| `Secret.purpose` | 智能体可将值填入的位置：`password` 只能填入密码输入框，`generic-secret`（API 密钥、令牌、来自环境的任何值）可填入任意可编辑输入框。`locator.fill` 不检查此项。 |
+
 ### `CacheConfig`
 
 ```ts
-/** Replay cache options. */
 export interface CacheConfig {
-  /** Default `read-write`; `read-only` in CI when unset. */
   mode?: CacheMode;
-  /** Custom entry store; omit it to use the file store at `dir`. */
   store?: CacheStore;
-  /** File store directory, resolved against the project root; default `.e2e/cache`. */
   dir?: string;
-  /** Fail a step whose recording no longer replays with `REPLAY_STALE`. Default `false`. */
   strict?: boolean;
 }
 
-/** Where the replay cache keeps its entries: the file store by default, or a host's own through `cache.store`. */
 export interface CacheStore {
   readonly writable: boolean;
   read(keyHash: string): Promise<CacheReadResult>;
-  /** Persists one trace, returning its size, or undefined when not written. */
   write(keyHash: string, payload: ActionTrace): Promise<{ bytes: number } | undefined>;
-  /**
-   * Evicts one entry, best-effort. Called when a replayed or just-recorded
-   * flow is implicated in a failed attempt: the entry re-records on the next
-   * pass instead of replaying a poisoned flow forever. Optional: a store
-   * without eviction merely stays stale until the next confirmed write.
-   */
   delete?(keyHash: string): Promise<void>;
 }
 
@@ -1623,3 +1873,8 @@ export type CacheReadResult =
   | { readonly status: 'miss' }
   | { readonly status: 'invalid'; readonly reason: string; readonly bytes?: number };
 ```
+
+| 字段 | 说明 |
+| --- | --- |
+| `CacheStore.write` | 持久化一条追踪记录并返回其字节大小，未写入时返回 `undefined`。 |
+| `CacheStore.delete` | 可选。尽力驱逐一条条目。当已回放或刚录制的流程涉及失败的尝试时调用，以便该条目在下次通过时重新录制。未实现此方法的存储会保持过期状态，直到下次确认写入。 |

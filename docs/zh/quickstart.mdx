@@ -1,6 +1,6 @@
 ---
 title: 快速开始
-description: 向编码智能体提供一条提示词，或按步骤手动配置 e2e。
+description: "几分钟内安装 e2e 并运行你的第一个端到端测试：向 Claude Code 或 Cursor 等编码智能体发送一条提示词，或使用 npx e2e init 按步骤配置。"
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -12,7 +12,7 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 export const setupPrompt = `在这个项目中配置 e2e 端到端测试。文档：\`https://e2e.com/docs/quickstart.md\`
 
-1. 运行 \`npx e2e init --yes\`（或根据项目使用对应的 pnpm 或 bun 命令）。它会写入使用 Vercel AI Gateway 的网页端配置、示例测试、e2e 技能和 MCP 配置。此时还不会安装任何内容。
+1. 运行 \`npx e2e init --yes\`（或根据项目使用对应的 pnpm 或 bun 命令）。它会写入使用 Vercel AI Gateway 的网页端配置、示例测试、e2e 技能、在 \`AGENTS.md\` 和 \`CLAUDE.md\` 中指向该技能的一行说明，以及 MCP 配置。此时还不会安装任何内容。
 2. 阅读 e2e 技能（\`npx e2e guide\` 输出技能内容，\`npx e2e guide <topic>\` 输出指定主题），并在以下每个步骤中遵循它。
 3. 将测试目标指向这个应用。对于网页应用，设置其 URL 和启动开发服务器的命令。对于 iOS 或 Android 应用，将 @e2e-dev/web 替换为 @e2e-dev/mobile，并将示例测试改写为使用移动端引擎。
 4. 询问我希望通过哪种方式为智能体步骤提供模型：ChatGPT、GitHub Copilot、OpenCode Console 或 SuperGrok 订阅、API 密钥，还是本地模型。使用对应提供方的包进行配置。如果需要登录，给我 \`npx e2e login\` 命令，并等待我确认。
@@ -63,7 +63,7 @@ export const setupPrompt = `在这个项目中配置 e2e 端到端测试。文�
   ```
   </CodeGroup>
 
-  选择 **Web (Playwright)** 或 **Mobile (iOS/Android)**，然后选择订阅或模型提供方。不使用 AI 的测试请选择 **None**。向导会写入配置和示例测试，添加依赖项，并提供配置编码智能体的选项。已有文件会保留。
+  选择 **Web (Playwright)** 或 **Mobile (iOS/Android)**，然后选择订阅、模型提供方，或选择 **Skip for now** 以编写不使用 AI 的测试。向导会写入配置和示例测试，添加依赖项，并提供配置编码智能体的选项。已有文件会保留。
 
   <Tabs>
     <Tab title="网页端">
@@ -142,7 +142,7 @@ test('Settings opens', async ({ app, screen }) => {
   ```
   </CodeGroup>
 
-  e2e 会下载浏览器或启动模拟器，检查应用是否能打开，然后输出结果。示例不会调用模型，因此无需登录或提供 API 密钥。
+  e2e 会下载浏览器（或启动你的模拟器），检查应用是否能打开，然后输出结果。示例不会调用模型，因此暂时无需登录或提供 API 密钥。
   </Step>
 </Steps>
 
@@ -185,7 +185,7 @@ test('Settings opens', async ({ app, screen }) => {
 
 ### 添加智能体步骤
 
-每次调用 `agent.act` 时，指定一个[原子目标](/core-concepts#goals)，然后检查结果。将示例改为你应用中的流程：
+向 `agent.act` 提供通向一个[目标](/core-concepts#goals)的步骤，然后检查结果。将示例改为你应用中的流程：
 
 <Tabs>
   <Tab title="网页端">
@@ -219,11 +219,11 @@ test('the agent opens General', async ({ agent, app, device }) => {
 });
 ```
 
-  `app.open()` 会重新启动应用。如果不调用它，测试会从上一个测试结束时的设备状态开始。`device.locator` 接受 [agent-device 选择器](/mobile#the-device-fixture)。
+  `app.open()` 会全新启动应用，让每个测试从干净状态开始，而不是接着上一个测试的状态继续。`device.locator` 接受 [agent-device 选择器](/mobile#the-device-fixture)。
   </Tab>
 </Tabs>
 
-`params` 填充目标中的占位符。`agent.assert` 判定屏幕内容。`expect` 检查精确值。
+`params` 填充目标中的占位符，`agent.assert` 用模型检查屏幕，`expect` 检查精确值。
 
 <CodeGroup>
 ```bash npm
@@ -239,26 +239,20 @@ bunx e2e run tests/agent.e2e.ts
 ```
 </CodeGroup>
 
-如果在向导中选择了 **None**，请先[添加模型](/models)。添加 `--headed` 可以观看网页端测试的运行过程。添加 `--no-cache` 可以直接调用模型，不回放缓存的操作。
+如果在向导中选择了 **Skip for now**，请先[添加模型](/models)。传入 `--headed` 可以观看网页端测试的运行过程，或传入 `--no-cache` 直接调用模型，不回放缓存的操作。
 
 ### 配置项目
 
-`e2e.config.ts` 存放配置选项。以下是多数项目在 `init` 后会修改的选项：
+`e2e.config.ts` 存放项目设置。多数项目在 `init` 后会修改这些选项：
 
-| 目的 | 设置 | 参阅 |
-| --- | --- | --- |
-| 指向你的应用 | `app.url`，移动端使用 `app.bundleId` | [被测应用](/reference/config#the-app-under-test) |
-| 运行测试时启动应用 | `app.command` | [启动应用](/web#starting-your-app) |
-| 使用模型 | `agents.default.model` | [模型](/models) |
-| 测试多个浏览器或设备 | 在 `targets` 中为每个浏览器或设备添加一个带 `name` 的条目 | [targets](/reference/config#targets) |
-| 给测试更多时间 | `timeout`、`actionTimeout`、`assertionTimeout` | [timeout](/reference/config#timeout) |
-| 重试失败的测试 | `retries`，在 CI 中为 `1` | [retries](/reference/config#retries) |
-| 并行运行测试 | `workers`，在 CI 中为 `1` | [workers](/reference/config#workers) |
-| 选择测试文件 | `tests` | [tests](/reference/config#tests) |
-| 保留追踪记录和视频 | `trace`、`video` | [录制](/reference/config#recording) |
-| 输出 JUnit 报告 | `reporters: ['list', 'junit']` | [reporters](/reference/config#reporters) |
-| 登录并传入 API 密钥 | `credentials`、`secrets` | [身份验证](/authentication) |
-| 在 CI 中写入回放缓存 | `cache: 'read-write'` | [缓存](/cache) |
+| 目的 | 设置 |
+| --- | --- |
+| 指向你的应用 | [`app.url`](/reference/config#the-app-under-test)，移动端使用 `app.bundleId` |
+| 运行测试时启动应用 | [`app.command`](/web#starting-your-app) |
+| 使用模型 | [`agents.default.model`](/models) |
+| 测试多个浏览器或设备 | 每个浏览器或设备一个 [`targets`](/reference/config#targets) 条目 |
+
+[配置参考](/reference/config)列出了所有配置键，例如超时、重试、工作进程、录制和报告器。
 
 <Accordion title="常用选项配置示例">
 ```ts title="e2e.config.ts"

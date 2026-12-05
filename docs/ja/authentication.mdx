@@ -1,11 +1,20 @@
 ---
 title: 認証
-description: 一度ログインしてセッションをテスト間で再利用し、モデルに値を見せずにシークレットを渡します。
+description: "セットアップテストで一度ログインし、保存したセッションをテスト間で再利用し、AI モデルに値を見せずにパスワードやシークレットを渡します。"
 "og:image": "https://e2e.com/docs/images/og/authentication.png?v=6e061842b8"
 "twitter:image": "https://e2e.com/docs/images/og/authentication.png?v=6e061842b8"
+keywords: [login, sign in, password, secrets, session]
 ---
 
-セットアップテストで一度ログインし、名前付きセッションを保存します。他のテストはそのセッションを復元して、ログイン済みの状態から開始します。パスワードなどのシークレットは、値そのものではなくハンドルとして扱います。値はランナーが入力し、モデルへの入力とレポートでは `<secret:name>` に置き換えます。ただし、[秘匿には限界があります](/reference/security#where-redaction-stops)。
+import { Video } from '../snippets/video.jsx';
+
+セットアップテストで一度ログインし、名前付きセッションを保存します。他のテストはそのセッションを復元して、ログイン済みの状態から開始します。パスワードなどのシークレットは不透明なハンドルとして扱われ、e2e が実際の値を入力し、それ以外の場所では `<secret:name>` を表示します（ただし、[いくつかの制限があります](/reference/security#where-redaction-stops)）。
+
+<Video>
+  <video src="/images/authentication.mp4" aria-label="設定ファイルで admin の認証情報を宣言し、セットアップテストがログインして admin セッションを保存します。headed 実行ではログイン済みの状態で顧客ページが開き、15 個のテストが 12 秒で成功します。" muted loop playsInline controls />
+
+  1 つのセットアップテストがログインします。`session: 'admin'` を指定したすべてのテストはログイン済みの状態で始まります。
+</Video>
 
 <a id="sign-in-once-in-a-setup-test" />
 
@@ -61,23 +70,21 @@ test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen,
 
 ## セッションのルール
 
-| ルール | 違反した場合 |
+| ルール | 違反した場合の動作 |
 | --- | --- |
-| セットアップテストは最上位に置き、`describe` の中には置かない | 収集エラー |
-| 各セッション名を宣言するセットアップは、ちょうど 1 つにする | 収集エラー |
-| `sessions` にあるすべての名前を本体で保存する | `SESSION_CONTRACT` で失敗 |
-| 宣言した名前だけを保存する | `SESSION_CONTRACT` で失敗 |
-| ターゲットのエンジンが状態の保存と復元に対応していること。試行ごとに借りるホスト型ブラウザは対応していない | テスト実行前に収集エラー |
+| セットアップテストは最上位に定義し、`describe` の中には置かない | 収集エラー |
+| 同じセッション名を宣言できるセットアップは 1 つだけ | 収集エラー |
+| セットアップ本体は宣言した名前をすべて保存する | セッション契約エラー |
+| 宣言していないセッション名は保存しない | セッション契約エラー |
+| ターゲットエンジンが状態の保存と復元に対応していること | テスト実行前に収集エラー（試行ごとに借りるクラウドブラウザはセッションを保存できない） |
 
-セットアップが失敗すると、それに依存するテストは `setup-failed` を理由にスキップされます。他のテストは実行を続けます。
+セットアップが失敗すると、そのセッションに依存するテストはスキップされ、依存しないテストは実行を続けます。
 
-ブラウザターゲットのセッションには Cookie、ローカルストレージ、IndexedDB が含まれます。サーバーやデータベースの状態は含まれません。復元後はページが開いていないため、各テストで最初に `app.open()` を呼び出します。
-
-セッションの有効期間は 1 回の実行中だけです。ランナーはメモリー内だけに保持するキーでセッションを暗号化し、クリーンアップ時に削除します。[セッション](/reference/security#sessions)を参照してください。
+ブラウザのセッションは Cookie、localStorage、IndexedDB を記録します（サーバーやデータベースの状態は含まれません）。セッションを復元してもページは開かないため、各テストの最初で引き続き `app.open()` を呼び出してください。セッションの有効期間は 1 回の実行中だけで、メモリー内だけに保持するキーでディスク上に暗号化され、クリーンアップ時に削除されます。[セッション](/reference/security#sessions)を参照してください。
 
 ## 認証情報を設定する
 
-各アカウントを設定ファイルに宣言します。パスワードは環境変数から読み取ります。
+テスト用のアカウントを設定ファイルに宣言し、パスワードは環境変数から読み取ります。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -94,7 +101,7 @@ export default {
 } satisfies E2EConfig;
 ```
 
-設定の読み込み時に各パスワードが検証されます。`ADMIN_PASSWORD` が未設定、または 6 文字未満の場合、`e2e list` を含むすべてのコマンドが `INVALID_CONFIG` で失敗します。有効な[上書き値](#override-a-value-per-run)を指定すると、その値が使われます。
+e2e は設定の読み込み時にパスワードを検証します。`ADMIN_PASSWORD` が未設定、または 6 文字未満の場合、[環境変数による上書き](#override-a-value-per-run)を渡さない限り、すべてのコマンドが設定エラーで失敗します。
 
 <Accordion title="値を環境変数に保存しない方法">
 
@@ -166,13 +173,13 @@ await agent.act('Connect Stripe with the given key', {
 });
 ```
 
-`secrets` のエントリーは、編集可能な入力欄であればどこにでも入力できます。未設定の名前を指定すると `SECRET_UNAVAILABLE` が発生します。通常の入力欄はマスキングされないため、値が入っている間は、モデルに渡すものも含めてスクリーンショットに値が写ります。`secrets.get()` が返すのは `secrets` のエントリーだけなので、`credentials.admin` と `secrets.admin` は共存できます。
+`secrets` のエントリーは編集可能な任意の入力欄に入力でき、未設定のシークレットを要求するとステップが失敗します。通常の入力欄はパスワードフィールドのようにマスキングされないため、入力欄に値が表示されている間はスクリーンショット（モデルに渡すスクリーンショットを含む）に値が写ります。`credentials.admin` と `secrets.admin` は別の名前空間です。
 
-`e2e.config.ts` では、[`basicAuth`](/web#protected-previews) のようにシークレットの受け入れを宣言したエンジンオプションに、`secrets.get()` でシークレットを渡せます。名前は設定読み込み時に検証されます。スクリーンショットは有効なままで、アプリの画像はマスキングされません。[エンジンオプションのシークレット](/reference/security#secrets-in-engine-options)を参照してください。
+[`basicAuth`](/web#protected-previews) など対応するエンジンオプションにも `secrets.get()` を渡せます。[エンジンオプションのシークレット](/reference/security#secrets-in-engine-options)を参照してください。
 
 ## 実行ごとに値を上書きする
 
-環境変数を使うと、1 回の実行に対して設定値を置き換えられます。
+環境変数を使うと、設定済みの認証情報やシークレットを 1 回の実行だけ上書きできます。
 
 | エントリー | 環境変数 |
 | --- | --- |
@@ -180,7 +187,7 @@ await agent.act('Connect Stripe with the given key', {
 | `credentials.admin.password` | `E2E_USER_ADMIN_PASSWORD` |
 | `secrets['stripe-key']` | `E2E_SECRET_STRIPE_KEY` |
 
-変数名にはエントリー名を大文字にし、`A-Z` と `0-9` 以外の文字をそれぞれ `_` に置き換えたものを使います。`stripe-key` と `stripe_key` のように、2 つのエントリーが同じ変数名になると、設定読み込みが `INVALID_CONFIG` で失敗します。
+エントリー名は大文字に変換され、英数字以外の文字は `_` になります（2 つの名前が同じ環境変数名に衝突する場合は設定の検証に失敗します）。
 
 <CodeGroup>
 ```bash npm

@@ -1,0 +1,123 @@
+---
+title: HTML レポート
+description: "e2e の HTML レポーターを追加して、すべてのテストのエラー、ステップ、スクリーンショット、動画を 1 ページにまとめ、CI から共有します。"
+keywords: [report, html, reporter, artifacts, video]
+---
+
+HTML レポートは、テスト実行の全体像を 1 ページで確認できるレポートです。ファイルごとの全テストと、各試行、エラー、ステップ、スクリーンショット、動画を一覧できます。サーバーなしでディスクから直接開けるため、CI のアーティファクトとして保存し、あとから閲覧できます。
+
+![e2e HTML レポートの実行ページ。ファイルごとにグループ化された 5 件のテストがあり、3 件が成功、1 件が不安定、1 件が失敗しています。](/images/html-report/run.png)
+
+## レポーターを追加する
+
+`@e2e-dev/html-reporter` をインストールします。
+
+<CodeGroup>
+```bash npm
+npm install --save-dev @e2e-dev/html-reporter
+```
+
+```bash pnpm
+pnpm add -D @e2e-dev/html-reporter
+```
+
+```bash bun
+bun add -d @e2e-dev/html-reporter
+```
+</CodeGroup>
+
+`list` と並べて `reporters` に追加し、失敗したテストをレポート上で再生できるよう動画の録画も有効にします。
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { htmlReporter } from '@e2e-dev/html-reporter';
+
+export default {
+  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  reporters: ['list', htmlReporter()],
+  video: 'retain-on-failure',
+} satisfies E2EConfig;
+```
+
+`video` を設定していない場合や、動画に対応していないエンジンでも、エラー、ステップ、およびエンジンが取得した失敗時のスクリーンショットは表示されます。その他の録画モードは
+[`video`](/reference/config#video) を参照してください。
+
+## レポートを開く
+
+テスト実行がレポートを出力すると、e2e はその隣に `.e2e/report.html` を書き出し、サマリーの下にパスを表示します。
+
+```text
+      Tests  1 failed | 3 passed | 1 flaky (5)
+HTML report  .e2e/report.html
+```
+
+ファイルをブラウザで直接開くか、`e2e report` を実行して最新のレポートを開きます。
+
+<CodeGroup>
+```bash npm
+npx e2e report
+```
+
+```bash pnpm
+pnpm exec e2e report
+```
+
+```bash bun
+bunx e2e report
+```
+</CodeGroup>
+
+実行ページにはテストがファイルごとに表示され、状態が悪いものが先頭に並びます。ステータスタブや検索ボックスで一覧を絞り込めます。検索はテストタイトル、ファイル、タグに一致します。複数のターゲットで実行した場合は、ターゲットごとのタブも表示されます。
+
+## 失敗したテストを確認する
+
+テストを選択すると詳細ページが開きます。
+
+![e2e HTML レポートの失敗したテスト。期待値と実際のテキストが表示され、失敗したステップの時点で動画が一時停止しています。](/images/html-report/failed-test.png)
+
+- **試行（Attempts）。** リトライされたテストには試行ごとのタブが表示されるため、不安定（flaky）なテストでも失敗した試行の証跡が残ります。
+- **エラー（Error）。** 期待値とアプリが実際に表示した内容を含む失敗情報です。**copy prompt** を押すと、ステップと、存在するトレースページ・スクリーンショット・動画のパスをまとめてコーディングエージェント向けにコピーできます。
+- **動画（Video）。** 各ステップから録画内の該当箇所へ移動できます。
+- **ステップ（Steps）。** ステップを展開すると、その周辺のテストコードを確認できます。
+- **失敗時（At failure）。** 失敗したステップが参照したスクリーンショットと画面ツリーが表示されます。
+
+デフォルトでは、失敗または不安定なテストにはエージェントが読める Markdown 形式の
+[トレースページ](/debugging#open-the-trace-page) も同じ証跡付きで生成されます。
+
+## CI から共有する
+
+デフォルトでは、ページは `.e2e/results/` 内のスクリーンショットと動画にリンクします。リンクが切れないように、レポートとそのディレクトリを 1 つのアーティファクトとしてアップロードしてください。
+
+```yaml title=".github/workflows/e2e.yml"
+- name: Upload HTML report
+  if: ${{ !cancelled() }}
+  uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  with:
+    name: e2e-html-report
+    path: |
+      .e2e/report.html
+      .e2e/results
+    retention-days: 7
+```
+
+アーティファクトをダウンロードして展開し、`report.html` を開いてください。
+
+<Warning>
+動画はマスキングを行わないため、入力されたパスワードがそのまま映ります。アーティファクトや埋め込み済みページを共有する前に内容を確認してください。詳しくは
+[それでも漏えいし得る情報](/security#what-can-still-leak) を参照してください。
+</Warning>
+
+代わりに 1 ファイルだけで共有したい場合は、`htmlReporter({ media: 'embed' })` を設定します。スクリーンショットと動画がページ内に直接埋め込まれるため、録画が増えるほどファイルサイズも大きくなります。ホスト型ブラウザやデバイスサービス側に保存された動画はリンクのまま残ります。`media: 'none'` にするとメディアを省いた軽量なテキストのみのページになります。すべてのオプションは
+[`htmlReporter()`](/reference/reporters#htmlreporter) を参照してください。
+
+## 次のステップ
+
+<CardGroup cols={2}>
+  <Card title="実行のデバッグ" icon="bug" href="/debugging">
+    トレースページ、ヘッドあり再実行、ステップ実行によるデバッグ方法。
+  </Card>
+  <Card title="GitHub Actions" icon="/images/integrations/github-actions.svg" href="/ci/github-actions">
+    テストを実行して結果をアップロードする完全なワークフロー。
+  </Card>
+</CardGroup>

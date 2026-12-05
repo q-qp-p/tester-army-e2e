@@ -1,6 +1,6 @@
 ---
 title: 报告器
-description: 使用自定义报告器接收运行事件并发布结果。
+description: "e2e 报告器参考，涵盖内置报告器、自定义报告器接收的运行事件以及如何发布测试结果。"
 "og:image": "https://e2e.com/docs/images/og/reference/reporters.png?v=6f74d2a2a5"
 "twitter:image": "https://e2e.com/docs/images/og/reference/reporters.png?v=6f74d2a2a5"
 ---
@@ -34,17 +34,18 @@ export default {
 | [`json`](#json) | 将报告文档输出到 stdout |
 | [`junit`](#junit) | 写入 `<output>/junit.xml` |
 | [`markdown`](#markdown) | 写入 `<output>/summary.md` |
+| [`ctrf`](#ctrf) | 写入 `<output>/ctrf.json` |
 | [`github()`](#github) | 拉取请求（PR）评论和作业摘要 |
 | [`htmlReporter()`](#htmlreporter) | 写入 `<output>/report.html` |
 
 | 抛出 | 条件 |
 | --- | --- |
 | `INVALID_CONFIG` | `reporters` 不是数组。 |
-| `INVALID_CONFIG` | ID 不是 `list`、`dot`、`json`、`junit` 或 `markdown`。 |
+| `INVALID_CONFIG` | ID 不是 `list`、`dot`、`line`、`json`、`junit`、`markdown` 或 `ctrf`。 |
 | `INVALID_CONFIG` | 工厂函数未被调用，例如写成 `junit` 而不是 `junit()`。 |
 | `INVALID_CONFIG` | 条目既不是 ID，也不是包含 `name` 和至少一个钩子的对象。 |
 | `INVALID_CONFIG` | 有多个[交互式](#interactive)报告器，例如 `list` 和 `dot`。 |
-| `INVALID_CONFIG` | 与 `json` 同时使用的 `list` 或 `dot` 指定了 `stream: 'stdout'`。 |
+| `INVALID_CONFIG` | 与 `json` 同时使用的 `list`、`dot` 或 `line` 指定了 `stream: 'stdout'`。 |
 
 #### `list`
 
@@ -58,7 +59,8 @@ reporters: ['list'], // default
 - 它是[交互式](#interactive)报告器。它显示的事件与 [`onEvent`](#onevent) 接收的相同，并显示你的代码打印的内容（[输出](#output)）和在[暂停](#pauses)处等待的测试。
 - 在 TTY 中，实时视图显示正在运行的测试。stdout 不是终端时（管道、重定向、大多数 CI），每个测试完成后才输出。
 - 它的 [`onSummary`](#onsummary) 在其摘要下方输出每个报告器的摘要行。
-- 输出末尾会为每个失败测试显示一行 `Failed`：文件和行号、错误的第一行，以及已写入的追踪页面。因此 `e2e run | tail` 仍会指出哪里出了问题。
+- 它的 `Failed Tests` 部分显示每个失败的错误、失败行、失败定位器的相近匹配项、应用记录的日志以及追踪页面。它会引用应用的前 3 个错误（控制台错误、未捕获异常、失败请求、5xx 响应），并像[追踪页面](/reference/config#what-a-trace-page-holds)一样脱敏。
+- 输出末尾会为每个失败测试显示一行 `Failed`：文件和行号、错误的第一行，以及已写入的追踪页面。
 
 #### `dot`
 
@@ -74,9 +76,7 @@ reporters: ['dot'],
 
 每 80 个标记换行。颜色遵循终端设置；`NO_COLOR` 会禁用颜色。运行标题、失败详情和位置、摘要以及步骤提示均使用与 `list` 相同的格式。
 
-它默认输出到 stdout；`dot({ stream: 'stderr' })` 可将其改为输出到 stderr。与 `json` 同时使用时（例如 `--reporter dot,json`），`dot` 的全部输出都发送到 stderr，因此 stdout 留给 JSON 报告。
-
-与 Playwright 不同，e2e 使用 ASCII 标记，并且只在重试结束后输出最终结果，不为每次重试单独输出标记。
+它输出到 stdout，与 `json` 同时使用时输出到 stderr；`dot({ stream: 'stderr' })` 可将其改为输出到 stderr。每个测试只输出一个标记，代表重试后的最终结果。
 
 #### `line`
 
@@ -91,13 +91,11 @@ reporters: ['line'],
 ```
 
 - 在 TTY 中，这一行显示最后开始或完成的测试。stdout 不是终端时（管道、重定向、大多数 CI），每个测试完成后输出它的那一行。
-- `[3/12]` 统计所选测试中已得出重试后最终结果的数量。运行在确定测试之前停止时，总数为 `?`。
+- `[3/12]` 统计所选测试中已得出重试后最终结果的数量。运行在确定测试之前停止时，总数为 `?`。这一行不显示步骤。
 - 失败或超时的测试会立即输出失败详情，而不是放在末尾的 `Failed Tests` 中。追踪页面在运行结束时才写入，因此这里不显示，由末尾的 `Failed` 行给出。
 - 运行标题、摘要、步骤提示以及你的代码打印的内容均使用与 `list` 相同的格式。
 
-它默认输出到 stdout；`line({ stream: 'stderr' })` 可将其改为输出到 stderr。与 `json` 同时使用时（例如 `--reporter line,json`），`line` 的全部输出都发送到 stderr，因此 stdout 留给 JSON 报告。
-
-与 Playwright 不同，e2e 在测试得出最终结果时计数，而不是在每次尝试开始时计数，并且这一行不显示步骤。
+它输出到 stdout，与 `json` 同时使用时输出到 stderr；`line({ stream: 'stderr' })` 可将其改为输出到 stderr。
 
 #### `json`
 
@@ -107,7 +105,7 @@ reporters: ['line'],
 reporters: ['json'],
 ```
 
-它不是[交互式](#interactive)报告器。没有同时使用 `list` 或 `dot` 时，你的代码打印的内容会发送到 stderr。
+它不是[交互式](#interactive)报告器。没有同时使用 `list`、`dot` 或 `line` 时，你的代码打印的内容会发送到 stderr。[`report.json`](#report-json) 列出了脚本读取的字段。
 
 #### `junit`
 
@@ -118,7 +116,7 @@ reporters: ['list', 'junit'],
 ```
 
 - `e2e/reporters` 中的 `junit({ outputFile: 'reports/junit.xml' })` 会将它写到其他位置，路径相对于项目根目录。默认：[输出目录](/reference/config#output)中的 `junit.xml`。
-- 它的 [`reportFiles`](#reportfiles) 将 `run.report` 渲染为一个文件，并附带一行 `JUnit` 摘要。这是最小的完整报告器示例；报告未写入时，它不写入任何内容。
+- 它的 [`reportFiles`](#reportfiles) 将 `run.report` 渲染为一个文件，并附带一行 `JUnit` 摘要。报告未写入时，它不写入任何内容。
 - 当失败、超时、仅在重试后通过，或按 [`test.fail`](/reference/test#fail) 预期失败的测试记录了失败截图时，其 `<testcase>` 会以 `<system-out>[[ATTACHMENT|<path>]]</system-out>` 链接该截图，GitLab CI 会在流水线测试报告中显示它。路径相对于 `$CI_PROJECT_DIR`；未设置该变量时，相对于项目根目录。位于该目录之外的截图不会生成链接。
 
 #### `markdown`
@@ -129,7 +127,7 @@ reporters: ['list', 'junit'],
 reporters: ['list', 'markdown'],
 ```
 
-它的行为与 `junit` 相同，但通过 [`renderMarkdownReport`](#rendermarkdownreport) 写入 `summary.md`，并接受相同的 `outputFile`：`markdown({ outputFile: 'reports/summary.md' })`。
+它的行为与 `junit` 相同，但通过 [`renderMarkdownReport`](#rendermarkdownreport) 写入 `summary.md`，并接受相同的 `outputFile`：`markdown({ outputFile: 'reports/summary.md' })`。对于每个失败，它会像 [`list`](#list) 一样引用应用的前 3 个错误。
 
 <a id="rendermarkdownreport" />
 
@@ -152,6 +150,25 @@ const reporter: Reporter = {
 - `traces` 按结果 ID 将每个块链接到其追踪页面。
 - [`@e2e-dev/github`](/github) 是用于 GitHub Actions 的此类报告器。
 
+#### `ctrf`
+
+在报告旁写入 [Common Test Report Format](https://ctrf.io) 0.3.0 格式的 `ctrf.json`。
+
+```ts
+reporters: ['list', 'ctrf'],
+```
+
+- 它接受与 `junit` 相同的 `outputFile`：`ctrf({ outputFile: 'reports/ctrf.json' })`。报告未写入时它不写入任何内容，因此在运行测试前就停止的运行会像保留 `junit.xml` 一样保留上一次的 `ctrf.json`。
+- `junit.xml` 中的每个 `<testcase>`（不含其 `run` 套件）对应一个 CTRF 测试。其 `name` 以测试文件开头，`testId` 为结果 ID，在每次运行中都相同。`name` 用 ` > ` 连接文件和标题，因此包含 ` > ` 的标题可能与另一个测试同名；`testId` 始终能区分它们。
+- `filePath` 和 `line` 指向声明该测试的位置；如果测试是由测试文件导入的模块声明的，则指向该模块。`suite` 以测试文件开头，`summary.suites` 统计测试文件数量。
+- 每个测试代表一次尝试：最后一次得出结果的尝试。它之前的尝试位于 `retryAttempts` 中，在它之后被运行截断的重试仅在 `extra` 中计数。先失败后通过的测试带有 `flaky: true`。
+- 在[串行分组](/reference/test#serial)中，分组重试时测试会再次运行，因此即使每次都通过也会有 `retries`；把 `retries` 视为不稳定性的工具会将其计为不稳定，而 `flaky` 字段保持未设置。重试时被跳过的测试代表那次跳过的尝试：没有耗时和附件，它实际运行过的尝试位于 `retryAttempts` 中。按 `retries + 1` 计算运行次数的工具也会把这次跳过的尝试算进去。
+- `status` 是 CTRF 的 `passed`、`failed`、`skipped` 或 `other`。`rawStatus` 保留 e2e 自身的状态：`timed-out` 映射为 `failed`，`interrupted` 映射为 `other`。
+- 运行级错误（例如失败的 `afterAll`）记录在 `results.errors` 中，不计为测试。只统计失败测试的工具会把这类运行视为通过，因此应按退出码[作为作业门禁](/ci#gate-pull-requests)。
+- 附件会链接截图、视频和日志（例如失败时的屏幕），优先使用托管 URL，其次是产物存储的 `http(s)` 引用，最后是相对于项目根目录的路径（设置了 `$CI_PROJECT_DIR` 时相对该目录）。位于该目录之外的文件以及所有下载文件均不包含。串行分组中的测试只列出它自己的文件，加上不属于任何单个测试的分组文件（例如分组视频）。测试通过 `launch()` 打开的第二个会话的视频归为分组文件。被截断的重试或未运行任何测试的分组尝试的文件仅出现在 `report.json` 中。
+- 从报告复制的所有文本都会再次经过本次运行的机密值脱敏处理。脱敏会改变的链接将被省略。
+- CTRF 没有对应字段的数据（例如每个步骤的 e2e 状态，以及运行的模型 token 和费用）放在各 `extra` 的 `e2e-inc.e2e` 键下。
+
 #### `github()`
 
 `@e2e-dev/github` 从 GitHub Actions 将运行结果发布为一条拉取请求（PR）评论，在重新运行时更新该评论，并将相同文本写入作业摘要。
@@ -164,12 +181,12 @@ const reporter = github({ key: 'chromium' });
 
 - 当工作流、作业和项目相同时（例如矩阵任务），`key` 用于区分不同作业的评论。未设置时，同一作业的矩阵副本共享一条评论，以最后完成的为准。不要使用运行 ID：重新运行必须能找到旧评论。key 也会出现在评论标题中：`e2e chromium: 77 passed`。
 - 它在运行结束时读取令牌、事件和仓库信息，而不是在配置加载时读取。
-- 使用 `--last-failed` 时，它将重新运行的结果合并到 [`lastRun`](#onrunfinished)，在一条评论中展示两次运行。
+- 使用 `--last-failed` 时，它将重新运行的结果合并到 [`lastRun`](#onrunfinished)，在一条评论中展示所有运行。
 - 配置和权限见[拉取请求（PR）评论](/github)。
 
 #### `htmlReporter()`
 
-`@e2e-dev/html-reporter` 将运行结果写成一个可在浏览器中打开的页面：按文件显示测试，提供状态标签页和搜索框，并为每个测试展示尝试、错误、步骤、截图和视频。
+`@e2e-dev/html-reporter` 将运行结果写成一个可在浏览器中打开的页面：按文件显示测试，提供状态标签页和搜索框，并为每个测试展示尝试、错误、步骤、截图和视频。配置与截图见 [HTML 报告](/html-report)。
 
 ```ts
 import { htmlReporter } from '@e2e-dev/html-reporter';
@@ -190,13 +207,9 @@ const reporter = htmlReporter({ media: 'embed' });
   下载链接会保存文件，而非打开它。运行器无法扫描机密值的下载文件（如 PDF 或 zip）不会放入嵌入式页面；由托管浏览器或设备服务保存的视频仍以链接形式提供。
 - `outputFile` 可将页面放在其他位置，路径相对于项目根目录（在项目根目录下运行时，请将该路径传给 `e2e report <path>`）。
 - 页面仅显示写入它的那次运行：使用 `--last-failed` 后，只显示重跑的测试，不包含沿用的失败；使用 `e2e explore` 时，显示探索过程，不包含发现。
-- 测试以树形列出：先是各文件，再是 describe 块，最后是其中的测试，失败项优先。选择文件路径会折叠其测试。
-- 选择了多个测试目标的运行会在状态标签页上方显示测试目标标签页。选择其中一个只显示它的测试及其计数；URL 会记录该选择，因此筛选后的视图可以作为链接使用。
-- 每个步骤会显示它在该次尝试的视频中的起始时间；选择时间可从该位置播放，视频当前对应的步骤会保持高亮。视频时间轴标记每个步骤的开始，速度按钮可在 0.25× 到 4× 之间切换；不足五秒的录像默认慢速播放。手机录像显示在步骤旁边，而非上方。
-- 报告了期望值和实际值的失败断言（例如定位器断言）会显示两者，并标记不同的字符。当测试文件位于项目中时，失败信息会显示失败调用附近的代码，每个步骤都可展开查看执行它的代码。页面为此保留每个步骤附近的几行测试文件代码，因此分享的报告中也会显示它们。
+- 选择了多个测试目标的运行会显示测试目标标签页。URL 会记录该选择，因此筛选后的视图可以作为链接使用。
+- 当测试文件位于项目中时，页面会保留每个步骤附近的几行测试文件代码，因此分享的报告中也会显示它们。
 - 失败尝试错误上的 **copy prompt** 会为编码智能体复制失败信息：错误、步骤、失败步骤执行的内容，以及存在的追踪页面、屏幕语义树、截图和视频相对于项目根目录的路径。
-- 智能体步骤显示解释、执行的操作、模型、token 用量和费用、是否从缓存回放，以及最后几轮交互。
-- 页面跟随系统的浅色或深色主题。顶部的太阳和月亮按钮可固定主题，浏览器会为打开的每份报告保留此选择。
 
 ### 自定义报告器
 
@@ -310,7 +323,7 @@ interface ReportFile {
 }
 ```
 
-- 它与 `onRunFinished` 有相同的一分钟期限和 `signal`。第二次 Ctrl-C 之后它还剩 5 秒，因此上一次运行的文件很少会留在新报告旁边。
+- 它与 `onRunFinished` 有相同的一分钟期限和 `signal`。第二次 Ctrl-C 之后它还剩 5 秒。
 - 写到 `report.json` 路径的文件、无法写入的文件，或不是文件列表的返回值，会在 stderr 上输出一行。
 
 #### `onRunFinished`
@@ -335,7 +348,7 @@ interface FinishedRun {
   readonly artifactsRoot: string;          // what the report's artifact paths are relative to
   readonly aiTracePath: string | undefined;
   readonly traces: ReadonlyMap<string, string>;      // result id -> its trace page, from the project root
-  readonly lastRun?: Report;               // with --last-failed, the report the rerun selected from
+  readonly lastRun?: Report;               // with --last-failed, the runs before this one, folded into one
   redact(text: string): string;            // masks the config's fixed secret values (not provider-resolved ones) in text from outside the report
 }
 
@@ -344,8 +357,8 @@ type ReporterSummary = readonly { label: string; text: string }[];
 
 - 所有报告器并发运行，每个都有一分钟的截止时间。
 - 超时、异常或无效返回值会报告到 stderr。运行状态、退出码和报告不变。
-- 按一次 Ctrl-C 仍会让报告器完成。第二次按 Ctrl-C 会停止等待它们，[交互式](#interactive)报告器除外。
-- 预算耗尽或运行被强制停止时，`signal` 会触发中止。
+- 按一次 Ctrl-C 仍会让报告器完成。第二次按 Ctrl-C 会留给它们 5 秒，足以报告运行是如何结束的，并且不会提前中断[交互式](#interactive)报告器。
+- 预算耗尽，或在运行被强制停止 5 秒后，`signal` 会触发中止。
 - 运行器在调用 `onRunFinished` 之前写入追踪页面 `results/<test>/trace.md`。
 
 <Note>
@@ -369,15 +382,22 @@ type ReporterSummary = readonly { label: string; text: string }[];
 ##### 产物
 
 - 报告中的产物路径是相对于 `artifactsRoot` 的 POSIX 路径。
-- `path`、`size` 和 `sha256` 为可选字段：文件从未生成或被脱敏处理阻止提供的产物，记录中没有这些字段。读取前先检查 `path`。
+- `path`、`size` 和 `sha256` 为可选字段：文件从未生成或被脱敏处理阻止提供的产物，记录中没有这些字段，并带有 `redaction: 'incomplete'`。读取前先检查 `path`。
 - 托管服务保存的视频使用 `http(s)` `url` 代替 `path`。
 
 ##### 使用 `--last-failed` 重新运行
 
-- 重新运行自身的报告将未包含的测试列为未选中。对于持续更新同一位置的报告器，例如 `@e2e-dev/github` 更新拉取请求（PR）评论，会将重跑结果合并到 `lastRun`，把两次运行作为一次展示。
+- 重新运行自身的报告将未包含的测试列为未选中。对于持续更新同一位置的报告器，例如 `@e2e-dev/github` 更新拉取请求（PR）评论，会用 `foldLastRun(run.report, run.lastRun)` 将重跑结果合并到 `lastRun`，把所有运行作为一次展示。
+- `lastRun` 包含本次之前的各次运行，且已经合并在一起，因此第二次重跑仍能看到第一次运行的通过结果。运行器会把包含本次运行在内的同一合并结果写入报告旁的 `report-with-reruns.json`。
 - 本应重新运行却被其他筛选器排除的测试位于此次重跑的 `run.carried` 中。它包含该测试的上次结果、其尝试所属的串行分组，以及作用域包含该测试的 `beforeAll` 或 `afterAll` 失败，取自曾报告这些内容的较早运行。
 - 合并后会用沿用结果替代未选中结果，并将沿用的失败或钩子错误计入运行结果。
 - 两份报告列出的产物都保存在磁盘上的 `artifactsRoot` 下。
+
+<a id="merged-shard-reports" />
+##### 合并的分片报告
+
+- 来自 [`e2e merge-reports`](/reference/cli#e2e-merge-reports) 的报告没有 `run.shard`。其 `run.merge` 包含 `shardDurationMs`（各源分片耗时之和）以及按索引升序排列的 `shards`。每一项记录一个源分片的 `index`、`id`、`status`、`exitCode` 和 `configDigest`，在该分片包含 `ci`、`changes` 和 `filters` 时也一并记录。合并后报告自身的 `run.ci` 是运行 `e2e merge-reports` 作业的 CI 运行信息，在 CI 外部运行该作业时不存在。
+- 尝试记录带有其源 `shard` 索引。由单个分片执行的测试结果带有 `shard`。对于共享准备测试，请读取每次尝试上的索引。合并到分片合并报告中的 `--last-failed` 重跑会保留 `run.merge`。
 
 <a id="test-filters" />
 ##### 测试筛选器
@@ -407,34 +427,45 @@ onSummary(rows) {
 
 ```ts
 type RunEventFact =
-  | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; ci; targets; agents?; model?; judge?; stepping? }
+  | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; runner; environment; git?; ci?; shard?; targets; agents?; model?; judge?; stepping? }
   | { type: 'plan'; total; files: { file; target; tests }[] } // deprecated
   | { type: 'collected'; total; files: { file; target; tests }[]; repeatEach; tests: CollectedTestInfo[] }
   | { type: 'notice'; target; message }
   | { type: 'output'; target?; pair?; stream: 'stdout' | 'stderr'; text }
   | { type: 'setup'; step: SetupStep; state: 'started' }
   | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'reused' | 'failed' | 'timed-out' }
+  | { type: 'run-hold'; heldMs: number; heldSince: number | null }
   | { type: 'test-started'; testId; agent; repeat; title; file; serialId; target }
   | { type: 'step'; testId; agent; repeat; target; progress: StepProgress }
   | { type: 'paused'; testId; agent; repeat; target; titlePath; reason: 'step' | 'pause'; attachId; steps: PausedStep[]; keys: { key; does }[] }
   | { type: 'resumed'; testId; agent; repeat; target }
+  | { type: 'attempt-started'; testId; agent; repeat; target; index }
+  | { type: 'attempt-finished'; testId; agent; repeat; target; attempt: { id; index; status; startedAt; durationMs; error? } }
   | { type: 'test-finished'; result: RunEventResult }
   | { type: 'serial-group'; group: SerialGroupRecord }
   | { type: 'explore'; progress: ExploreProgress }
   | { type: 'run-error'; error: SerializedError }
   | { type: 'run-interrupted'; mode: 'graceful' | 'forced' }
   | { type: 'run-stopped'; failures; limit }
-  | { type: 'run-finished'; status; exitCode; reportPath?; aiTracePath?; traces? };
+  | { type: 'run-finished'; status; exitCode; durationMs?; reportPath?; aiTracePath?; traces? };
 ```
 
 - `run-started` 最先出现。`run-finished` 之后只可能出现两种事件：`output`，即报告器在处理它时打印的内容；以及 `run-interrupted`，即报告器收尾期间收到 Ctrl-C。
 - `run-started` 上的 `targets` 按配置顺序列出运行通过 `--target` 选择的测试目标；未指定该选项时列出全部配置的测试目标。`--target` 指定未知测试目标时也列出全部，并以 `UNKNOWN_TARGET` 导致运行失败。报告中的 `run.targets` 始终列出全部配置的测试目标。
 - `run-started` 上的 `judge` 是运行所用智能体的判定模型，仅在判定使用不同于 `model` 的模型时存在。运行为 `--step` 暂停每个步骤时，`stepping` 为 `true`。
+- `run-started` 上的 `runner`、`environment`（`os`、`arch`、`runtime`）、`git`、`ci` 和 `shard` 保存报告在 `run` 中以相同名称记录的内容，使报告器可以在第一个测试开始前描述本次运行。`runner.version` 是 e2e 版本，表明可以预期哪些事件。
+- `git` 包含检出目录的 `commit`，以及 git 提供的 `branch` 和 `dirty`。在 git 仓库之外不存在，但在 GitHub Actions 上除外，GitHub Actions 会自行提供提交和分支信息。
+- 当 [`CI`](/reference/environment#ci) 开启 CI 模式，或以下任一提供方能标识其运行时，`ci` 字段会存在。在这些提供方下，它包含 `provider`（`github-actions`、`gitlab`、`circleci` 或 `buildkite`）和运行的 `runId`，并在提供方设置时包含 `attempt`、`job`、`url`（运行页面地址）和 `pullRequest`。处于 CI 模式但没有来自这些提供方的运行 ID 时，它为 `{}`。`provider` 是普通字符串，后续版本可能会增加新名称，不要将其视为封闭列表。
+- 在 `git.branch`、`ci.job` 或 `ci.url` 中出现的提供方密钥或配置中固定值的机密值，会被替换为对应的脱敏标记。
+- 同一次 CI 运行的各个分片共享同一个 `runId`。GitHub 重跑失败作业时仅会提高这些作业的 `attempt`，因此请按 `runId` 对分片分组，并保留每个分片的最新 `attempt`。CircleCI 重跑会以新的 `runId` 开始。
+- GitHub Actions 上的 `pullRequest` 来自 `pull_request` 或 `pull_request_target` 运行的事件，否则来自 `refs/pull/N/*` 引用（例如 `pull_request_review` 运行）。`issue_comment` 运行检出默认分支，因此不包含该字段。
 - `setup` 标记测试开始前工作的起止。其 `step.kind` 为 `collect`、`filter`（一个[测试筛选器](/filters)，以 `name` 标识）、`prepare`、`service` 或 `app`。`app` 步骤的 `url` 是就绪探针轮询的 URL，已填入空闲端口，且不含用户信息或查询参数。服务或应用命令连接到已在该 URL 提供服务的进程时，`outcome` 为 `reused`；筛选器抛出异常或返回无效结果时为 `failed`；筛选器运行超过 5 分钟时为 `timed-out`。
 - `notice` 在 `target` 中指出该行的主题：某个测试目标、`app`、`collect`、表示测试筛选器进度和摘要的 `filter`，或 `run`。
 - `collected` 在测试收集并选定之后、任何测试运行之前发出一次。参见[已收集的测试](#collected-tests)。
 - `plan` 已弃用：请读取紧随其后、带有相同 `total` 和 `files` 的 `collected`。最早于 2027 年 4 月 1 日移除。
 - `output` 参见[输出](#output)，`paused` 和 `resumed` 参见[暂停](#pauses)。
+- 每当所有运行中的工作进程都处于暂挂状态的区间开始和结束时，都会发出 `run-hold`。`heldMs` 是已结束的此类区间的累计毫秒数；`heldSince` 是当前区间的起始时间（Unix 毫秒时间戳），没有此类进行中的区间时为 `null`。
+- `run-finished` 上的 `durationMs` 与报告中的 `run.durationMs` 一致。
 - `test-finished` 携带完整结果记录，包括每次尝试的产物。
 - `explore` 仅出现在 `e2e explore` 运行中：`started`、`planning`、`step-started`、`step-finished`、`finding` 和 `finished`。完整记录位于报告的 `run.explore` 中。
 - 所有报告器收到的是同一个事件对象。事件自身的字段是冻结的，它携带的记录是共享的：要修改的内容请先复制。
@@ -461,15 +492,16 @@ interface CollectedTestInfo {
 }
 ```
 
-- `tests` 按选择顺序，为每个测试、目标和代理的组合包含一项。被过滤器、`--grep` 或分片排除的测试为 `filtered`。
+- `tests` 按选择顺序，为每个测试、测试目标和智能体的组合包含一项。被筛选器、`--grep` 或分片排除的测试为 `filtered`。
 - 会运行的 `test` 运行 `repeatEach` 次：没有 `--repeat-each` 时为 1。`setup` 测试只运行一次。
-- `total` 统计运行收集到的所有测试。`files` 按文件和目标统计 `run` 和 `skip` 的项，因此报告器能知道某个文件的结果何时齐全。两者都会按重复次数统计重复运行的测试。
+- `total` 统计运行收集到的所有测试，`files` 按文件和测试目标统计 `run` 和 `skip` 的项，因此报告器能知道某个文件的结果何时齐全。被跳过的 `setup` 测试没有结果，因此 `files` 不包含它。两者都会按每次重复统计重复运行的测试，而 `tests` 只列出一次。
 - 该事件的 `at` 是运行的开始时间，即报告中的 `startedAt`。
 
 ### 测试与尝试
 
 - 绑定了多个智能体的测试会为每个智能体各开始和结束一次，因此应将测试 ID、测试目标和智能体组合起来作为运行状态的键。
 - 普通测试对该组合只发送一次 `test-started`。串行成员在每次实际执行的分组尝试中都会发送。
+- 普通测试或准备测试的每次尝试在下一次重试和 `test-finished` 之前，都会先发送 `attempt-started`，再发送带结果的 `attempt-finished`。`index` 从 0 开始计数。当工作进程崩溃、`beforeAll` 或 `beforeEach` 钩子失败，或重新导入时测试已不存在，该尝试不会发送 `attempt-finished`，原因记录在 `test-finished` 中。串行成员通过 `serial-group` 报告。
 - 使用步骤进度的[标识](#step-progress)区分重试。
 - 在任何步骤开始前就失败的尝试不会发送步骤进度，但会出现在最终结果中。
 
@@ -497,6 +529,7 @@ type StepProgress = (
       status: 'passed' | 'failed' | 'blocked' | 'timed-out' | 'cancelled';
       durationMs: number;
       modelCalls: number;
+      cache?: Pick<StepCacheInfo, 'mode' | 'reason'>;
       error?: SerializedError;
       explanation?: string;
     }
@@ -510,10 +543,12 @@ type StepProgress = (
 
 `end` 阶段的 `error` 和 `explanation` 已脱敏。保留其 `status`，包括 `blocked` 和 `cancelled`。不要把所有未通过的步骤都视为产品缺陷。
 
+`end` 阶段的 `cache` 是该步骤 [`StepCacheInfo`](/reference/agent#types) 的 `mode` 和 `reason`，说明[回放缓存在 `agent.act` 步骤中的作用](/cache#why-a-step-was-not-replayed)。未查询缓存时省略此字段。
+
 运行器发送的每个步骤阶段都包含 `progress.identity`：
 
 ```ts
-{ attemptId: string; attemptIndex: number; stepId: string; stepIndex: number; actor?: string }
+{ attemptId: string; attemptIndex: number; stepId: string; stepIndex: number; actor?: string; parentStepId?: string }
 ```
 
 - ID 与最终报告一致。两个索引都从零开始。
@@ -521,6 +556,7 @@ type StepProgress = (
 - 串行分组的成员共享分组的尝试 ID 和索引。每个成员的步骤 ID 仍各不相同。
 - 使用 `stepId` 匹配 start、activity、event、replay 和 end 阶段，包括嵌套步骤。
 - 当步骤运行的会话不是测试自身的会话时，`actor` 给出该会话的名称：即测试用 [`launch()`](/core#open-a-host-inside-a-test) 打开的会话。
+- `parentStepId` 是该步骤所在的 [`test.step`](/reference/test#test-step) 的 `stepId`。`test.step` 本身也是类型为 `step`、API 为 `test.step`、标签为其标题的步骤。
 - 类型中的 `identity` 是可选的，因此报告器也能接受旧版事件流。
 
 ### 输出
@@ -561,12 +597,59 @@ interface PausedStep {
 
 - 报告器只显示暂停。按键以及回答暂停的 `e2e run --step` 命令由运行器处理。
 - `steps` 包含一个调用，或一起暂挂的所有步骤，例如同一个 `Promise.all` 中的步骤。
-- `keys` 按提示显示的顺序列出键盘现在能做的操作，例如 `{ key: 'enter', does: 'run this step' }`。不读取键盘时为空，例如[用命令单步执行](/debugging#step-through-a-test-without-a-terminal)的运行。
+- `keys` 按提示显示的顺序列出键盘现在能做的操作，例如 `{ key: 'enter', does: 'run this step' }`。不读取键盘时为空，例如[用命令单步执行](/reference/cli#step-commands)的运行。
 - 等待中的测试一次显示一个。同一测试的第二个 `paused` 会替换第一个：有步骤加入，或按键发生了变化。
 - 每个 `paused` 都有对应的 `resumed`，测试或运行先结束时也一样。
 - `titlePath` 是各 describe 标题加上测试标题，与 [`collected`](#collected-tests) 中的相同。
 - 使用 `attachId` [通过 MCP 附加](/reference/mcp#attaching-to-a-held-test)。该 ID 在同一次尝试的各次暂停之间保持不变。
 - 除非有[交互式](#interactive)报告器在运行，由键盘回答的暂停也会在 stderr 上打印为一行。
+
+## 控制台输出
+
+测试中的 `console.log` 和 `console.error` 会在测试运行时输出，并在上方附带包含流、测试目标、文件和测试名称的标题：
+
+```text
+stdout | |web| tests/todos.e2e.ts > adds a todo
+hello from the test
+```
+
+- 来自测试之外的输出（例如文件顶层或报告器）会输出在 `stdout | runner` 或 `stderr | runner` 下。
+- 两个流的输出位置与 `list` 相同：输出到 stdout，与 `json` 同时使用时输出到 stderr。没有[交互式](#interactive)报告器时，输出会按原样打印到 stderr。
+- 配置加载期间的输出会在运行标题之前打印到 stderr；如果加载失败，则会改为显示警告。
+- 运行器会对机密值进行[脱敏](/reference/security#redaction)。
+- 报告不包含控制台输出，因此如果后续查看者需要某些信息，请使用 `expect` 或产物。
+
+报告器会以 [`output`](#output) 事件的形式收到相同的写入内容。
+
+## `report.json`
+
+每次实际运行到测试的运行都会向[输出目录](/reference/config#output)（默认为 `.e2e`）写入 `report.json`。它使用带版本号的 schema 保存本次运行的所有结果。`--reporter json` 会将其输出到 stdout。
+
+```bash
+jq '.run | {status, exitCode, errors}' .e2e/report.json
+jq '.run.results[] | select(.status != "passed") | .attempts[-1] | select(. != null)
+    | {status, error, failure, steps: [.steps[] | select(.status != "passed") | {api, label, source, status, error}], artifacts}' .e2e/report.json
+```
+
+`run.errors` 保存运行级失败。每个失败结果的最后一次尝试包含：
+
+| 字段 | 内容 |
+| --- | --- |
+| `error` | 错误码、消息、源码行和断言详情 |
+| `failure` | 屏幕与截图产物，以及定位器候选项 |
+| `steps` | 导致失败的调用。每个步骤的 `events` 记录它执行的操作（`engine`）、轮询内容（`poll`）以及应用的导航去向（`navigation`）。智能体步骤还会附加 `cache` 和最近的模型轮次。`observationTruncated: true` 表示至少有一次语义观察不完整。 |
+| `appLog` | 应用记录的日志。每行的 `step` 是对应步骤的 `index`，在第一个步骤之前省略。 |
+| `artifacts` | 捕获的文件 |
+
+串行分组中的测试没有各自的 `attempts`。它们的结果位于 `run.serialGroups` 中，每次尝试下为每个测试记录一个成员。被运行中断或从未执行到其成员的重试带有 `cutRetry: true`，不包含判定结果，因此应跳过它：
+
+```bash
+jq '.run.serialGroups[] | (.attempts | map(select(.cutRetry != true)) | last).members[]? | select(.status != "passed")
+    | {testId, status, error, failure}' .e2e/report.json
+```
+
+- [`FinishedRun`](#onrunfinished) 以 `run.report` 将同一文档传给报告器。
+- [运行捕获的内容](/reference/config#what-a-run-captures)列出了 `artifacts` 所指向的文件。
 
 ## `--reporter` 对报告器对象的影响
 
@@ -599,7 +682,9 @@ bunx e2e run --reporter list,junit
 
 ## 类型
 
-`Reporter`、`FinishedRun`、`ReportFile`、`ReporterSummary`、`Report`、`RunEvent`、`RunEventOf`、`CollectedTestInfo`、`PausedStep` 和 `PausedKey` 从主入口导出，`renderMarkdownReport(report, options)` 也一样。`e2e/reporters` 导出 `list`、`dot`、`json`、`junit` 和 `markdown`，以及 `ListReporterOptions`、`DotReporterOptions`、`JunitReporterOptions` 和 `MarkdownReporterOptions`。
+`Reporter`、`FinishedRun`、`ReportFile`、`ReporterSummary`、`Report`、`RunEvent`、`RunEventOf`、`CollectedTestInfo`、`PausedStep` 和 `PausedKey` 从主入口导出，`renderMarkdownReport(report, options)` 也一样。`e2e/reporters` 导出 `list`、`dot`、`line`、`json`、`junit`、`markdown` 和 `ctrf`，以及 `ListReporterOptions`、`DotReporterOptions`、`LineReporterOptions`、`JunitReporterOptions`、`MarkdownReporterOptions` 和 `CtrfReporterOptions`。
+
+`foldLastRun(report, lastRun)` 同样从主入口导出，按 `@e2e-dev/github` 的方式将 `--last-failed` 重跑合并到之前的运行中。
 
 ## 相关内容
 

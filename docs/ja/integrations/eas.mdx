@@ -23,15 +23,15 @@ SDK は不要です。
 
 <CodeGroup>
 ```bash npm
-npm install --save-dev @e2e-dev/eas
+npm install --save-dev e2e @e2e-dev/mobile @e2e-dev/eas
 ```
 
 ```bash pnpm
-pnpm add -D @e2e-dev/eas
+pnpm add -D e2e @e2e-dev/mobile @e2e-dev/eas
 ```
 
 ```bash bun
-bun add -d @e2e-dev/eas
+bun add -d e2e @e2e-dev/mobile @e2e-dev/eas
 ```
 </CodeGroup>
 
@@ -49,7 +49,6 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: expoSimulators({ buildId: process.env.E2E_IOS_BUILD_ID }),
-        videoTouches: false,
       }),
       app: { bundleId: 'com.example.app' },
     },
@@ -119,7 +118,7 @@ CI ランナーや共有マシンでは `EXPO_TOKEN` を設定してください
 | --- | --- | --- |
 | Expo Build のビルド | `buildId`: シミュレーター用ビルド（`eas.json` の `"ios": { "simulator": true }`）または APK。Expo がセッションの準備完了前にインストールして起動します。ビルドは Expo の外に出ません。 | `app.open()` が起動対象を認識できるように `bundleId` を指定します。`appPath` を指定するとリースの取得が失敗します。 |
 | URL | `applicationArchiveUrl`: Expo が同様にダウンロードしてインストールするアプリアーカイブ。 | `bundleId` を指定し、`appPath` は指定しません。 |
-| ローカルのビルド | どちらも指定しません。 | [ローカルシミュレーター](/mobile)と同様に、`bundleId`、`appPath`、`device.installApp()` を呼ぶフィクスチャを指定します。ビルドはセッションのデーモン経由で各シミュレーターにアップロードされます。 |
+| ローカルのビルド | どちらも指定しません。 | `appPath`。プロバイダーがセッションのデーモン経由で各シミュレーターにビルドをアップロードしてインストールします。そのビルドに対して `device.installApp()` も呼ぶことは避けてください。2 回アップロードされてしまいます。 |
 
 ## オプション
 
@@ -131,7 +130,7 @@ CI ランナーや共有マシンでは `EXPO_TOKEN` を設定してください
 | `device` | Expo が選択 | iOS デバイス名または UDID（`'iPhone 17 Pro'`）、あるいは Android AVD のハードウェアプロファイル（`'pixel_9'`）。 |
 | `maxIdleTimeMinutes` | `10` | agent-device のコマンドがないまま Expo がセッションを停止するまでの分数。実行が異常終了した場合もセッションが停止します。`maxDurationMinutes` が短い場合、デフォルト値はその値から 1 を引いた値に下がります。 |
 | `maxDurationMinutes` | アカウントの上限 | 準備完了後にセッションを実行できる分数。Expo の上限は 40 分、高優先度プランでは 115 分です。 |
-| `agentDeviceVersion` | エンジンのバージョン | セッションのデーモンが使う agent-device バージョン。デフォルトでは `@e2e-dev/mobile` が固定しているクライアントと一致します。 |
+| `agentDeviceVersion` | エンジンのバージョン | セッションのデーモンが使う agent-device バージョン。デフォルトは `@e2e-dev/mobile` がクライアント用として報告するバージョンです。 |
 | `tags` | `[]` | 実行自身のタグに加えて、各セッションに付けるタグ。 |
 
 不明なオプション、`buildId` と `applicationArchiveUrl` の併用、
@@ -176,9 +175,7 @@ Expo は準備完了から `maxDurationMinutes` 後にセッションを停止�
 [動画](/reference/config#video)を記録する試行は、ローカルと同様に agent-device 経由で録画し、
 成果物ディレクトリ内の `video/video.mp4` に保存します。
 
-[セットアップ](#setup)の例のように、モバイルエンジンに `videoTouches: false` を設定してください。
-agent-device は録画停止時にタッチ表示を動画に描画しますが、Expo の iOS シミュレーターでは数分かかります。
-そのため試行が `cleanupTimeout` を使い切り、ファイルが残りません。タッチ表示なしなら、停止は約 2 秒で完了します。
+モバイルエンジンの [`videoTouches`](/reference/mobile#videotouches) はオフのままにしてください。オンにすると、agent-device が録画停止時にタッチ表示を動画に描画しますが、Expo の iOS シミュレーターでは数分かかります。そのため試行が `cleanupTimeout` を使い切り、ファイルが残りません。タッチ表示なしなら、停止は約 2 秒で完了します。
 
 ## セッションが起動しない場合
 

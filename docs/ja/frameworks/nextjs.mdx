@@ -1,6 +1,6 @@
 ---
 title: Next.js
-description: Next.js アプリに e2e を追加し、ローカルでは `next dev`、CI では本番ビルドでテストします。
+description: "Next.js アプリに e2e でエンドツーエンドテストを追加し、ローカルでは `next dev`、CI では本番ビルドで実行し、Next.js 特有のよくある問題を解決します。"
 ---
 
 import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
@@ -8,14 +8,14 @@ import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 export const setupPrompt = `この Next.js アプリに e2e のエンドツーエンドテストを導入してください。ドキュメント: \`https://e2e.com/docs/frameworks/nextjs.md\`
 
 1. \`npx e2e init --yes\` を実行してください。プロジェクトで pnpm や bun を使っている場合は、それに対応するコマンドを使ってください。
-2. e2e.config.ts のターゲットを、ページにあるものに置き換えてください。ローカルでは \`next dev\`、CI が設定されているときは \`next start\` を起動します。このアプリのポートとパッケージマネージャーに合わせてください。
+2. init が e2e.config.ts に書き込んだターゲットが、ページのものと一致しているか確認してください。ローカルでは \`next dev\`、CI が設定されているときは \`next start\` を、このアプリのポートとパッケージマネージャーで起動します。一致していなければ修正してください。
 3. エージェントステップで使うモデルを私に確認し、https://e2e.com/docs/models.md のとおりに設定してください。
 4. 依存関係をインストールし、サンプルテストを実行して、成功するまでエラーを修正してください。まずページの「Next.js の問題を解決する」セクションを確認してください。
 5. このアプリで最も重要なユーザーフローのテストを 1 つ作成し、成功するまで実行と修正を繰り返してください。`;
 
-このページでは、既存の Next.js アプリに e2e を追加します。
-ランナーは手元のマシンでは `next dev` を、CI では `next start` を起動し、Web エンジンが Chromium でアプリをテストします。
-新しいアプリの場合は、[サンプルから始めてください](#start-a-new-app)。
+既存の Next.js アプリに e2e を追加します。e2e はローカルでは `next dev`、CI では `next start` を
+起動し、Chromium でテストを実行します。新しく始める場合は、代わりに
+[サンプルアプリを使う](#start-a-new-app) を参照してください。
 
 <SetupPrompt>
 
@@ -42,13 +42,21 @@ bunx e2e init
 </CodeGroup>
 
 **Web (Playwright)** とモデルプロバイダーを選びます。
-ウィザードは `e2e.config.ts` と `tests/example.e2e.ts` を作成し、依存関係を追加し、`.e2e/` の実行出力を `.gitignore` に追加します。
-各選択肢については [クイックスタート](/quickstart) を参照してください。
+ウィザードは `e2e.config.ts` と `tests/example.e2e.ts` を作成し、依存関係を追加し、`.e2e/` の
+実行出力を `.gitignore` に追加します。各選択肢については [クイックスタート](/quickstart) を参照してください。
+
+ウィザードは `package.json` から Next.js を検出し、アプリを起動するターゲットを書き込んで、
+書き込んだ内容を表示します。
+
+```text title="Output"
+Found Next.js: the web target starts npm run dev on http://localhost:3000, and npm run start in CI after npm run build
+```
 
 ## 設定からアプリを起動する
 
-`app.command` を設定すると、ランナーがアプリを起動し、`app.url` が応答するまで待ちます。
-`init` が作成した設定を次のように編集します。モデルの import と `agents` エントリーはそのまま残してください。
+`app.command` はアプリを起動し、`app.url` が応答するまで待機します。`init` はお使いのパッケージ
+マネージャーと開発ポートを使ってターゲットを生成します。既存の設定に追加する場合は、`agents`
+エントリーを残してください。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -72,11 +80,12 @@ export default {
 } satisfies E2EConfig;
 ```
 
-- **ローカル**では、ランナーが `next dev` を起動します。`reuseExisting: true` を指定すると、そのポートですでに起動している開発サーバーを使います。
-- **CI** では、ランナーがビルドを配信する `next start` を起動します。
-  CI では `reuseExisting` は適用されません。
-- `app.url` の**ポート**は、`dev` と `start` の両方が待ち受けるポートと一致させます。Next.js は 3000 を使います。
-  一方のスクリプトが `--port` を指定している場合は、もう一方にも同じポートを指定します。
+- **ローカル**では、e2e が `next dev` を実行します（`reuseExisting: true` が設定されている場合は、
+  すでに起動している開発サーバーを再利用します）。
+- **CI** では、e2e が本番ビルドに対して `next start` を実行します（`reuseExisting` は無視されます）。
+- **ポートの一致:** `dev` と `start` の両方が `app.url` のポート（デフォルトは 3000）で待ち受ける
+  必要があります。`package.json` に `start` スクリプトがない場合や異なるポートを使っている場合、
+  `init` はすべての環境で `next dev` にフォールバックします。
 
 続いてテストを実行します。
 
@@ -117,9 +126,10 @@ bunx e2e run
 ```
 </CodeGroup>
 
-ワークフロー全体は、[GitHub Actions](/ci/github-actions#web) のジョブを使い、e2e のステップの前にビルドのステップを追加します。
-この設定は `APP_URL` を読まないので、ジョブの `APP_URL` は削除してください。
-CI でのデフォルトについては [継続的インテグレーション](/ci) を参照してください。
+ワークフロー全体を作成するには、`e2e init --ci github-actions` または `--ci gitlab` を実行します。
+生成される Web ジョブはテストの前にビルドを実行します（[CI パイプライン](/reference/cli#ci-pipeline)）。
+手動でジョブを書く場合は、[GitHub Actions](/ci/github-actions#web) のジョブにビルドステップを追加し、
+`APP_URL` を取り除いてください。CI のデフォルトについては [継続的インテグレーション](/ci) を参照してください。
 
 Vercel の各プレビューデプロイをテストする場合は、[Vercel Previews](/ci/vercel-previews) を参照してください。
 

@@ -1,0 +1,130 @@
+---
+title: 使用 AgentMail 测试邮件
+sidebarTitle: AgentMail
+description: 为每个测试创建独立的 AgentMail 收件箱，并读取你的应用发送给它的邮件。
+---
+
+你可以在测试中使用 [AgentMail SDK](https://docs.agentmail.to/quickstart) 为每个测试创建独立收件箱，并读取应用发送给它的邮件。由于应用通过其配置的邮件服务发送真实邮件，你可以同时测试邮件投递和邮件内容。
+
+在本指南中，我们将为一个测试创建临时收件箱，并使用 AgentMail SDK 检查收到的邮件。
+
+## 连接你的账号
+
+在运行测试之前，需要从 [AgentMail 控制台](https://console.agentmail.to)获取 API 密钥，并将其设置为 `AGENTMAIL_API_KEY` 环境变量。
+
+## 安装
+
+运行以下命令安装 SDK：
+
+<CodeGroup>
+```bash npm
+npm install --save-dev agentmail
+```
+
+```bash pnpm
+pnpm add -D agentmail
+```
+
+```bash bun
+bun add -d agentmail
+```
+
+</CodeGroup>
+
+## 配置 e2e
+
+接下来，使用 `registerProviderKey` 注册该 API 密钥，使 e2e 从报告、追踪记录和模型输入中将其脱敏：
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { registerProviderKey } from 'e2e/agent';
+import { web } from '@e2e-dev/web';
+
+registerProviderKey('agentmail', process.env.AGENTMAIL_API_KEY);
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          env: { PORT: '{port}' },
+        },
+      },
+    },
+  ],
+});
+```
+
+你的应用仍然通过自己的邮件提供方发送邮件。如果应用从环境变量读取该提供方的密钥，请在 `app.command` 上通过 [`inheritEnv`](/reference/config#command) 将密钥传入应用，并同样使用 `registerProviderKey` 进行注册。
+
+## 创建收件箱并读取邮件
+
+在测试文件顶部添加一个 `createInbox()` 辅助函数，用于创建并在结束时清理收件箱。
+
+获取收件箱后，使用其邮箱地址注册，通过 [`toPass()`](/reference/expect#retrying-a-block) 等待邮件到达，再用 `messages.get()` 读取内容：
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect, test } from 'e2e';
+import { AgentMailClient } from 'agentmail';
+
+const agentmail = new AgentMailClient();
+
+async function createInbox() {
+  const inbox = await agentmail.inboxes.create({ clientId: randomUUID() });
+
+  return {
+    ...inbox,
+    [Symbol.asyncDispose]: () => agentmail.inboxes.delete(inbox.inboxId),
+  };
+}
+
+test('signing up sends a welcome email', async ({ app, screen }) => {
+  await using inbox = await createInbox();
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(inbox.email);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  let id = '';
+
+  await expect(async () => {
+    const { messages } = await agentmail.inboxes.messages.list(inbox.inboxId);
+
+    expect(messages).toHaveLength(1);
+    id = messages[0]?.messageId ?? '';
+  }).toPass({ timeout: 60_000 });
+
+  const email = await agentmail.inboxes.messages.get(inbox.inboxId, id);
+
+  expect(email.subject).toMatch(/welcome/i);
+  expect(email.html).toContain('Confirm your email');
+});
+```
+
+由于为该测试创建了全新的收件箱，里面唯一的邮件就是你的应用刚发送的那一封。
+
+我们为 `toPass()` 设置了小于测试超时的超时时间。如果邮件始终未到达，测试会在断言处失败，但仍会执行收件箱删除逻辑。如果触及整个测试的超时上限，测试会被直接中止而不会等待清理完成，可能导致删除操作未能执行。传入 `clientId` 可以让 AgentMail 在 SDK 重试失败的创建请求时返回同一个收件箱，避免重试留下多余的收件箱。
+
+## 限制
+
+- 同时可拥有的收件箱数量取决于你的套餐方案。免费方案最多支持 3 个，且任何已存在的收件箱都会计入限额。删除收件箱会释放名额。你需要将 `workers` 保持在可用名额数以内，否则 `inboxes.create()` 会返回 403 错误。
+- 每日和每月的邮件限额取决于你的套餐方案。当前额度可查看 [AgentMail 定价](https://www.agentmail.to/pricing)。
+- 由于应用发送的是真实邮件，每次测试都会消耗你的邮件提供方配额。
+
+## 下一步
+
+<CardGroup cols={2}>
+  <Card title="编写测试夹具" href="/fixtures">
+    了解如何通过测试夹具在多个测试之间共享收件箱的创建与清理逻辑。
+  </Card>
+  <Card title="重试代码块" href="/reference/expect#retrying-a-block">
+    了解 `toPass()` 如何重试断言，直到通过或测试超时。
+  </Card>
+</CardGroup>

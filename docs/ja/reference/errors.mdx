@@ -1,11 +1,11 @@
 ---
 title: エラー
-description: 発生するすべてのエラーコード、その分類と終了コード。
+description: "発生するすべてのエラーコード、その分類、および設定される終了コードをまとめた e2e エラーのリファレンスです。"
 "og:image": "https://e2e.com/docs/images/og/reference/errors.png?v=b184354c61"
 "twitter:image": "https://e2e.com/docs/images/og/reference/errors.png?v=b184354c61"
 ---
 
-ランナーのすべてのエラーには、分類とコードがあります。分類は終了コードを決め、コードは原因を表します。モデルがこれらを選ぶことはありません。`e2e login`、`e2e logout`、`e2e models` は例外です。[終了コード](#exit-codes)を参照してください。
+ランナーのすべてのエラーには、分類とコードがあります。分類は終了コードを決め、コードは原因を表します。`e2e login`、`e2e logout`、`e2e models` は例外です。[終了コード](#exit-codes)を参照してください。
 
 ```ts title="tests/upgrade.e2e.ts"
 import { isAgentError, test } from 'e2e';
@@ -41,6 +41,16 @@ test('upgrade to Pro', async ({ agent }) => {
 - `internal` 分類と終了コード 4 は、ランナーの不変条件への違反のために予約されています。現時点で、公式コードがこの分類のエラーを発生させることはありません。
 - `e2e login`、`e2e logout`、`e2e models` は、失敗時にコードを付けずメッセージを表示し、1 で終了します。サインインや選択画面をキャンセルした場合は 130 です。
 
+CI ジョブをリトライする価値があるかどうかは、終了コードによって決まります。
+
+| 終了コード | 意味 | ジョブをリトライすべきか |
+| ---: | --- | --- |
+| 1 | テストが失敗した | テストが不安定（flaky）な場合のみ |
+| 2 | 設定、収集、またはポリシーのエラー | まず報告された問題を修正する |
+| 3 | エンジン、アプリプロセス、モデルプロバイダー、アーティファクト、またはクリーンアップのインフラ障害 | 原因が一時的な場合 |
+| 4 | ランナーの内部エラー | 報告する |
+| 130 | 実行が中断された | |
+
 | コード | 説明 |
 | --- | --- |
 | [エージェントのコード](#agent-codes) | `AgentError` の `code` |
@@ -52,26 +62,28 @@ test('upgrade to Pro', async ({ agent }) => {
 `AgentError` はランナーが分類したエージェントの失敗を表し、`e2e` からエクスポートされます。
 
 ```ts
-/** Runner-classified agent failure. */
 export class AgentError extends Error {
-  /** Closed union, assigned by the runner, never taken from model text. */
   readonly code: AgentErrorCode;
-  /** The error class in the table above; it sets the exit code. */
   readonly category: 'test' | 'configuration' | 'infrastructure' | 'internal' | 'interrupted';
   readonly retryable: boolean;
-  /** Structured facts: locator, expected, observed, match count, wait time. */
   readonly details: ErrorDetails | undefined;
-  /** Sanitized, bounded prose; the same value as `message`. */
   readonly explanation: string;
-  /** Artifact path, present only when evidence was captured and permitted. */
   readonly screenshot?: string;
-  /** True when this failure reports a blocked step, not a product failure. */
   readonly blocked: boolean;
 }
 ```
 
+| フィールド | 説明 |
+| --- | --- |
+| `code` | [エージェントのコード](#agent-codes)のいずれか。ランナーが割り当て、モデルのテキストからは取得しません。 |
+| `category` | [終了コード](#exit-codes)にあるエラーの分類です。これが終了コードを決めます。 |
+| `details` | 構造化された事実情報です（ロケーター、期待値、観測値、一致数、待機時間）。 |
+| `explanation` | 無害化され長さの上限がある説明文です。`message` と同じ値です。 |
+| `screenshot` | アーティファクトのパスです。証跡が撮影され許可された場合にのみ含まれます。 |
+| `blocked` | プロダクトの失敗ではなく、ブロックされたステップを報告する場合に `true` です。 |
+
 <Note>
-テストファイルは独自のモジュール領域に読み込まれるため、`instanceof AgentError` が false になることがあります。このページ冒頭の例のように、`e2e` の `isAgentError` を使い、`code` で分岐してください。
+テストファイルでは、`instanceof AgentError` が false になることがあります。このページ冒頭の例のように、`e2e` の `isAgentError` を使い、`code` で分岐してください。
 </Note>
 
 #### エージェントのコード
@@ -87,26 +99,27 @@ export class AgentError extends Error {
 | `SEED_DATA_MISSING` | ステップが必要とするデータが環境に存在しない場合（blocked: seed_data） | configuration | 2 |
 | `TEST_SETUP_FAILED` | プロダクト外でテストの前提条件を整えられなかった場合（blocked: test_setup）。`test.extend()` のフィクスチャが契約に違反した場合も該当します。具体的には、`use()` を呼ばずに戻った、または 2 回呼んだ場合です | configuration | 2 |
 | `AUTOMATION_UNSUPPORTED` | デバイス上の右クリックなど、利用可能なツールでは実行できない操作がステップに必要な場合（blocked: automation） | test | 1 |
-| `MODEL_UNAVAILABLE` | モデルが設定されていない場合。組み込みエージェントの `agents.<name>.model` に AI SDK のモデルインスタンスがない場合（メッセージに選択されたエージェントを示します）、または GitHub Copilot がこのアカウントに設定済みモデルを提供していない場合（`model_not_supported`。メッセージにモデルを示します）です。実行全体のエラーとして 1 回記録し、実行を停止します。テスト実行では、モデルの未設定は `agent` フィクスチャを初めて取得するとき、利用できないモデルは最初の呼び出しで検出します。`e2e explore` は組み込みエージェントを実行するため、カスタムエグゼキューターのエントリーも含め、何かを開始する前にモデルの未設定を確認します。モデルを持たないカスタムエグゼキューターは確認対象外です。`act` と `assert` のステップは実行でき、`waitFor` または `extract` の初回呼び出しでこのコードにより失敗します。[記録](/cache)は削除しません。 | configuration | 2 |
-| `POLICY_DENIED` | セキュリティポリシーが操作を拒否した場合。許可されていない宛先や入力、ピクセルなしの `vision: 'only'`、機密フィールドからの読み取りなどです。禁止されたスキームを持つ `app.open` のリンクも該当します。すべての条件は[ポリシーによる拒否](/reference/security#policy-denials)に記載しています。未知のツール、またはフィールドを宣言する組み込みツールに渡した未宣言のフィールドは、このコードではなく呼び出し結果としてモデルに返します | configuration | 2 |
-| `APP_UNREACHABLE` | アプリの URL に到達できなかった場合、またはアプリのコマンドが終了したか `startupTimeout` を超えた場合。`e2e run` 中に準備完了後のコマンドが終了すると、未完了の処理がある依存ターゲットだけで実行中のテストを中断し、待機中のテストをスキップします。診断については[アプリのコマンド](/reference/config#command)を参照してください。エージェントの実行中は、より具体的なコードがないエンジン障害も該当します。デバイスでは、使用中または応答しなくなった iOS 自動化ランナーと、その復旧方法をメッセージに示すことがあります。[モバイル](/mobile#troubleshooting)を参照してください。 | infrastructure | 3 |
+| `MODEL_UNAVAILABLE` | モデルが設定されていない場合。組み込みエージェントの `agents.<name>.model` に AI SDK のモデルインスタンスがない場合（メッセージに選択されたエージェントを示します）、または GitHub Copilot がこのアカウントに設定済みモデルを提供していない場合（`model_not_supported`。メッセージにモデルを示します）です。実行全体のエラーとして 1 回記録し、実行を停止します。また、キーが未設定の状態で組み込みエージェントのモデルを呼び出した場合も該当します（プロバイダーパッケージが対応する変数に API キーを見つけられなかった、または Vercel AI Gateway がキーも OIDC トークンも見つけられなかった場合。メッセージに `AI_GATEWAY_API_KEY is not set` のように変数名を示します）。こちらは実行全体を停止せずリトライもしません。モデルを呼ぶステップだけが失敗するため、[記録](/cache)をリプレイする `agent.act` ステップやエージェントを呼ばないテストはそのまま実行されます。テスト実行では、モデルの未設定は `agent` フィクスチャを初めて取得するとき、利用できないモデルは最初の呼び出しで検出します。`e2e explore` は開始前に確認します。組み込みエージェントにはモデルが必要で、維持するカスタムエグゼキューター（`extend` を持つもの）にはステップ計画のための `answer`、`judge`、または `model` が必要です。テスト実行では、モデルを持たないカスタムエグゼキューターは確認対象外で、`act` と `assert` のステップは実行でき、エントリーにもエグゼキューターにも `judge` や `model` がなくエグゼキューターに `answer` もない場合の `waitFor` または `extract` の初回呼び出しでこのコードにより失敗します。[記録](/cache)は削除しません。 | configuration | 2 |
+| `POLICY_DENIED` | セキュリティポリシーが操作を拒否した場合。許可されていない宛先や入力、ピクセルなしの `vision: 'only'`、機密フィールドからの読み取りなどです。禁止されたスキームを持つ `app.open` のリンクも該当します。すべての条件は[ポリシーによる拒否](/reference/security#policy-denials)に記載しています | configuration | 2 |
+| `APP_UNREACHABLE` | アプリの URL に到達できなかった場合、アプリのコマンドが終了したか `startupTimeout` を超えた場合、またはその `env` 関数が `startupTimeout` 以内に返らなかった場合。`e2e run` 中に準備完了後のコマンドが終了すると、未完了の処理がある依存ターゲットだけで実行中のテストを中断し、待機中のテストをスキップします。診断については[アプリのコマンド](/reference/config#command)を参照してください。エージェントの実行中は、より具体的なコードがないエンジン障害も該当します。デバイスでは、使用中または応答しなくなった iOS 自動化ランナーと、その復旧方法をメッセージに示すことがあります。[モバイル](/mobile#troubleshooting)を参照してください。 | infrastructure | 3 |
 | `APP_ALREADY_RUNNING` | ターゲットの `app.command` を起動する前に `readyUrl` が応答し、`reuseExisting` が有効でなかった場合。そのプロセスを停止するか、ローカルで `reuseExisting: true` を設定してください | infrastructure | 3 |
-| `MODEL_PROVIDER_FAILED` | アダプターによる通信リトライ後もプロバイダーとの通信に失敗した場合（ネットワークエラー、5xx、レート制限、120 秒以内に応答がない場合）。リトライはモデル呼び出しごとに最大 5 回で、`retry-after` とステップの残り時間に従います。応答のないリクエストは 120 秒で中止して再送し、`agent.act` ステップの `--debug` ログに記録します。120 秒はリクエスト全体に適用されるため、1 回の回答にそれ以上かかるモデルもここで失敗します。プロバイダーパッケージが読み取れないエラーボディは、HTTP ステータスとボディを表示します。シークレットは秘匿し、1 KB で切り詰めます。プロバイダーが `error` の終了理由で終えた呼び出しも、付随するテキストにかかわらず該当します。`e2e doctor --check-model` の呼び出しが 1 分以内に応答しない場合も該当します。[記録](/cache)は削除しません | infrastructure | 3 |
-| `CANCELLED` | プロセスへのシグナルではなく、ランナーが操作をキャンセルした場合。`e2e mcp` の `open_session` がクライアントのキャンセル、接続の切断、サーバーの終了によって中断され、開始済みの処理を停止し終えた場合です。`@e2e-dev/core` では、`signal` で中止された操作、または閉じたセッションへの操作が該当します | infrastructure | 3 |
+| `MODEL_PROVIDER_FAILED` | プロバイダーとの通信失敗（ネットワークエラー、5xx、レート制限、プロバイダーに拒否されたキー、120 秒以内に応答がない場合）が、モデル呼び出しごとに最大 5 回の通信リトライ後も解消しなかった場合。リトライは `retry-after` とステップのタイムアウトに従います。120 秒はリクエスト全体に適用されるため、1 回の回答にそれ以上かかるモデルもここで失敗します。プロバイダーパッケージが読み取れないエラーボディは、HTTP ステータスとボディをシークレット秘匿済みで表示します。プロバイダーが `error` の終了理由で終えた呼び出しも、付随するテキストにかかわらず該当します。`e2e doctor --check-model` の呼び出しが 1 分以内に応答しない場合も該当します。[記録](/cache)は削除しません | infrastructure | 3 |
+| `CANCELLED` | プロセスへのシグナルではなく、ランナーが操作をキャンセルした場合。`e2e mcp` の `open_session` がクライアントのキャンセル、接続の切断、サーバーの終了によって中断され、開始済みの処理を停止し終えた場合です。`@e2e-dev/core` では、`signal` で中止された操作、または閉じたセッションへの操作が該当します。テストコード内の一部の呼び出しは、代わりに[テストコードのエラー](#test-code-errors)として `CANCELLED` で失敗します | infrastructure | 3 |
 | `MODEL_OUTPUT_INVALID` | 修復に使える回数を使い切っても、構造化出力が検証に通らなかった場合。[デシジョンモデル](/decision-models)では、有効な選択肢の確率分布がない回答、リクエストにない選択肢、またはプロバイダーが拒否した質問が該当します。デシジョンモデルの回答は修復しません | test | 1 |
 | `APP_NOT_OPEN` | 開いているアプリが操作に必要だった場合。`app.open()` が未実行か、エンジンが不正な状態を報告した場合です | test | 1 |
-| `LOCATOR_NOT_FOUND` | 期限内に一致するノードが見つからなかった場合、またはエージェントの操作が、すでに利用できないノードを参照した場合。フィルター付きロケーターでは、失敗後の診断でチェーンを読み取れれば、各フィルターステップ後の候補数を数えてメッセージに表示することもあります | test | 1 |
-| `LOCATOR_AMBIGUOUS` | 単一ノードを対象とする操作に複数のノードが一致した場合。ポーリングせず、直ちに失敗します。フィルター付きロケーターでは、失敗後の診断でチェーンを読み取れれば、各フィルターステップ後の候補数を数えて表示することもあります | test | 1 |
-| `ACTION_FAILED` | 操作可能性のチェック失敗、操作のタイムアウト、または操作がすでに反映された可能性がある場合。値を持たないノードへの `inputValue()`、チェック状態を持たないノードへの `isChecked()` も該当します | test | 1 |
+| `LOCATOR_NOT_FOUND` | 期限内に一致するノードが見つからなかった場合、またはエージェントの操作が、すでに利用できないノードを参照した場合。フィルター付きロケーターでは、各フィルターステップ後に残った候補数をメッセージに表示することもあります | test | 1 |
+| `LOCATOR_AMBIGUOUS` | 単一ノードを対象とする操作に複数のノードが一致した場合。ポーリングせず、直ちに失敗します。フィルター付きロケーターでは、各フィルターステップ後に残った候補数をメッセージに表示することもあります | test | 1 |
+| `ACTION_FAILED` | 操作可能性のチェック失敗、操作のタイムアウト、または操作がすでに反映された可能性がある場合。値を持たないノードへの `inputValue()`、チェック状態を持たないノードへの `isChecked()`、およびネットワークが失敗した `request` 呼び出しも該当します | test | 1 |
 | `STEP_BUDGET_EXHAUSTED` | 結論に達する前に、モデル呼び出し回数または操作ステップ数の上限に達した場合 | test | 1 |
-| `STEP_TIMEOUT` | 呼び出しの期限が切れた場合。その期限からポーリング 1 回分以内でタイムアウトした操作も含みます。最後の判定があれば保持し、その判定が不確定だった場合は[画像入力に関するヒント](/reference/agent#agent-assert)も含めます | test | 1 |
-| `CONTEXT_OVERFLOW` | リクエストがモデルのコンテキストウィンドウを超えた場合。`act` は履歴を短くし、それによってリクエストが小さくなれば 1 回リトライします。判定は直ちに失敗します。`agents.<name>.maxObservationBytes` を小さくするか、指示を短いステップに分割してください。blocked: automation として報告します | test | 1 |
+| `STEP_TIMEOUT` | 呼び出しの期限が切れた場合。最後の判定があれば保持し、その判定が不確定だった場合は[画像入力に関するヒント](/reference/agent#agent-assert)も含めます | test | 1 |
+| `CONTEXT_OVERFLOW` | リクエストがモデルのコンテキストウィンドウを超えた場合。`act` は履歴を短くして 1 回リトライします。判定は直ちに失敗します。`agents.<name>.maxObservationBytes` を小さくするか、指示を短いステップに分割してください。blocked: automation として報告します | test | 1 |
 | `MODEL_REFUSED` | モデルがリクエストを拒否し（終了理由 `content-filter`）、利用できる回答を返さなかった場合。指示を言い換えるか、別のモデルを使ってください。blocked: automation として報告します | test | 1 |
 | `ASSERTION_FAILED` | `agent.assert` が false と判定した場合、またはロケーター、`browser`、値のマッチャーが失敗した場合 | test | 1 |
 | `ASSERTION_INCONCLUSIVE` | `agent.assert` が判定できなかった場合。画面に判断に必要な情報が足りないときです（該当箇所が画面にない、読み込み中、読み取れないなど）。`agent.extract` でも、モデルが要求されたデータは画面にないと回答した場合、仮の値を返さずこのエラーになります。成功にはならず、必ず失敗です。説明には不足していた情報を示します。`vision` を無効にしてツリーだけで判定した場合、メッセージに[画像入力に関するヒント](/reference/agent#agent-assert)を追加することがあります | test | 1 |
 | `AUTHENTICATION_FAILED` | エグゼキューターがアプリ内のサインイン失敗と結論づけた場合。プロダクトについての判定です。設定済みの認証情報をアプリが拒否した場合の blocked 判定は `AUTH_CREDENTIAL_INVALID` です | test | 1 |
 | `STEP_NO_CONCLUSION` | エグゼキューターが `complete_step` を呼ばずにすべてのターンを使い切った場合。エージェントの最後の要約を付けてステップが失敗します | test | 1 |
-| `REPLAY_STALE` | `cache.strict` または `--strict-cache` が有効で、ステップの記録はあるもののリプレイできなくなっている場合。エージェントに引き継がず、モデルを呼ばずにステップが失敗します。`step.cache.reason` は `invalid-entry`、`wrong-context`、`target-not-found`、`target-ambiguous`、`viewport-changed`、`action-failed`、`action-uncertain`、`end-mismatch` のいずれかです。また、キャッシュディレクトリ（独自の `cache.store` は対象外）に別のキーでそのステップの記録がある場合は `no-entry` となり、メッセージにそのキーを示します。毎回同じ記録をリプレイするため、リトライしません。修正するには、このフラグを外した読み書き可能な実行で記録し直し、変更されたエントリーをコミットしてください。設定で `cache.strict` を有効にしていた場合は、そちらも無効にします。メッセージには strict を有効にした設定項目と、設定済みキャッシュディレクトリ（または `cache.store`）を示します | configuration | 2 |
+| `REPLAY_STALE` | `cache.strict` または `--strict-cache` が有効で、ステップの記録はあるもののリプレイできなくなっている場合。エージェントに引き継がず、モデルを呼ばずにステップが失敗します。`step.cache.reason` は `invalid-entry`、`wrong-context`、`target-not-found`、`target-ambiguous`、`viewport-changed`、`action-failed`、`action-uncertain`、`end-mismatch` のいずれかです。また、キャッシュディレクトリ（独自の `cache.store` は対象外）に別のキーでそのステップの記録がある場合は `no-entry` となり、メッセージにそのキーを示します。リトライしません。修正するには、このフラグを外した読み書き可能な実行で記録し直し、変更されたエントリーをコミットしてください。設定で `cache.strict` を有効にしていた場合は、そちらも無効にします。メッセージには strict を有効にした設定項目と、設定済みキャッシュディレクトリ（または `cache.store`）を示します | configuration | 2 |
+| `REPLAY_MISSING` | `cache.strict` または `--strict-cache` が有効で、ステップに全体をリプレイできる記録がない場合。ライブ実行せず、モデルを呼ばずにステップが失敗します。`step.cache.reason` は `no-entry`（未記録、またはキャッシュディレクトリを一覧取得できなかった）、ストアの読み取り失敗時の `invalid-entry`、または全体をリプレイできない記録に対する `gap` か `truncated` です。`cache: 'off'` を宣言するエグゼキューター上のステップもこのコードで失敗します。リトライしません。`no-entry` を修正するには、フラグを外した読み書き可能な実行（設定で `cache.strict` を有効にしていた場合はそちらも無効）で記録し、新しいエントリーをコミットします。メッセージに示された読み取りや一覧取得の失敗については、ストアへのアクセスを復旧します。`gap` や `truncated` では、入力する値を `params` で渡すか、ステップを分割するか、`screen` の呼び出しを使ってください | configuration | 2 |
 
 ### ランナーのコード
 
@@ -117,10 +130,11 @@ export class AgentError extends Error {
 | `CONFIG_NOT_FOUND` | `--config <path>` が存在しないファイルを指定した場合、または作業ディレクトリからリポジトリルートまでの間に `e2e.config.ts`、`e2e.config.mts`、`e2e.config.js`、`e2e.config.mjs` のいずれもない場合 | configuration | 2 |
 | `CONFIG_AMBIGUOUS` | 同じディレクトリに `e2e.config.ts` と `e2e.config.mts` の両方がある場合、または TypeScript の設定がないディレクトリに `e2e.config.js` と `e2e.config.mjs` の両方がある場合 | configuration | 2 |
 | `CONFIG_LOAD_FAILED` | 設定モジュールのインポートに失敗した場合。宣言済みだが未インストールのパッケージ、未宣言のパッケージ、誤ったサブパス、削除されたエクスポート、または評価中に投げられたその他のエラーが原因です。メッセージに修正方法を示します。評価中に発生した設定エラーは固有のコードを維持します。設定が呼び出すファクトリーにオプションを拒否された場合や、`secrets.get()` のハンドルを文字列に変換した場合は `INVALID_CONFIG` です | configuration | 2 |
-| `INVALID_CONFIG` | 設定モジュールが呼び出すファクトリー（`web()`、`mobile()`、`defineEngine()`、`decisionExecutor()`、`decisionFilter()`）がオプションを拒否した場合。ファクトリー自身のメッセージを表示します。次の場合も該当します。未知のキー、範囲外の値、不正な列挙値、`targets` の欠落。`{ name, platform, engine, app, trace, video }` 以外のターゲットキー。未知または不正な形式のターゲット `app` キー。エンジンのないターゲットの `app`。`app.url` がない、またはデバイス用フィールドを持つ `web()` ターゲット。`app.bundleId` と `app.appPath` のどちらもない `mobile()` ターゲット、`app.url` を持つもの（未対応）、リンクを開けないエンジンのターゲットにある `app.linkBase`、絶対 URL またはスキームでないもの、クエリやフラグメントを含むもの、禁止スキームを指定するもの、`bundleId` にリンクがあるもの、未知の権限名や状態があるもの（最も近い名前をメッセージに示します）。`web()` または `mobile()` オプションの未知のキー。`web({ connect })` と `web({ basicAuth })` も含みます（最も近いキーを示します）。記録モードではない `trace` または `video`。削除済みの成果物種類リスト（`artifacts: [...]` または `artifacts.kinds`）や `artifacts.trace` ブロック（対応する `trace` モードを示します）。削除済みの `artifacts.video` ブロックや `video` 成果物種類（`video` オプションを示します）。削除済みの `specVersion` キー。エンジンオプション内の `secrets.get()` が `secrets` のエントリーを指していない場合（認証情報のパスワードは対象外）。設定の評価中に `secrets.get()` の参照を文字列化した場合（テンプレートリテラル、`String()`）、または文字列が必要な場所に渡した場合（`app.command` の `args` 要素や `env` 値。シークレットを宣言するエンジンオプションだけが受け取れます）。文字列でない `app.command` の `args` 要素や `env` 値（`undefined` の `env` 値は除外します）。`app.command` の未知のキー（最も近いキーを示します）。`defineEngine` のハンドルでない `engine`。`json` レポーターと `list` の併用、または `--step` での使用。重複した、または不正な形式のターゲット名。6 文字（コードポイント）未満のシークレットや認証情報のパスワード。`{ username, password }` 形式でない認証情報、文字列でない `username`（関数にできるのは `password` だけ）、設定にも `E2E_USER_<NAME>_USERNAME` にもユーザー名がない認証情報。名前が同じ `E2E_USER_*` または `E2E_SECRET_*` 上書き変数に変換される 2 つの認証情報または 2 つのシークレット（`api-key` と `api_key` など）。大きすぎる `agents.<name>.context`。有限のミリ秒数でない `expect.poll` の `timeout` または `interval`、テスト外での `timeout` が 0。glob または glob のリストでない `tests`、`!` による除外だけの `tests` リスト。削除済みのトップレベル `limits` キー。`StepExecutor` を直接指定した agents エントリー（`{ executor }` を示します）やモデルインスタンスを直接指定したもの（`{ model }` を示します）。エージェントの未知のキー（最も近いキーを示します）。削除済みのエージェントキー `timeout` と `maxTurns`（`judgmentTimeout` と `maxModelCalls` を示します）。`executor` と並べた `system` または `tools`。`defineTool` で作成していない `tools` エントリー、組み込みツール名を使うもの（文法の動詞、`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording`、`report_finding`）。`createToolLoopExecutor({ maxTurns })`。`app.url` で空きポートを要求するアプリの `reuseExisting`。サーバーを起動する `app.command` のないポート 0 の `app.url`。`{ name, filter }` のリストでない `filters`（`decisionFilter` のような関数を直接渡した場合は呼び出すよう示します）。ターゲット名の規則に違反する、256 文字を超える、または重複したフィルターの `name` | configuration | 2 |
+| `INVALID_CONFIG` | 設定の検証に失敗した場合。設定モジュールが呼び出すファクトリー（`web()`、`mobile()`、`defineEngine()`、`decisionExecutor()`、`decisionFilter()`）がオプションを拒否した場合（ファクトリー自身のメッセージを表示します）。**すべてのキー:** 未知のキー（最も近いキーをメッセージに示します）、範囲外の値、不正な列挙値、または削除済みのキー（`specVersion`、トップレベルの `limits`、成果物種類リスト（`artifacts: [...]`、`artifacts.kinds`）、`artifacts.trace` および `artifacts.video` ブロック（対応する `trace` または `video` オプションを示します）、エージェントのキー `timeout` と `maxTurns`（`judgmentTimeout` と `maxModelCalls` を示します）、`createToolLoopExecutor({ maxTurns })`）。**ターゲット:** `targets` の欠落、`{ name, engine, app, trace, video, fullyParallel }` 以外のキー、`engine` のないターゲット、重複または不正な形式の名前、`defineEngine` ハンドルではない `engine`、不正な形式の `app` キー、ファイルを開けないエンジンでのファイル指定の `app.url`、`app.url` がないかデバイス用フィールドを持つ `web()` ターゲット、`app.bundleId` と `app.appPath` のどちらもないか `app.url` を持つ（未対応）か `bundleId` にリンクがあるか未知の権限名・状態を持つ `mobile()` ターゲット、リンクを開けないエンジンでの `app.linkBase` や絶対 URL・スキームではないかクエリ・フラグメント・禁止スキームを含む `app.linkBase`、記録モードではない `trace` または `video`。**アプリのコマンド:** 文字列ではない `args` の項目や `env` の値（`undefined` の `env` 値は代わりに除外されます）、独自のエラーコードを持たないエラーを投げるか文字列と `undefined` 値のみのオブジェクト以外を返す `env` 関数、空きポートを要求する `app.url` に対する `reuseExisting`、`app.command` のないポート 0 の `app.url`。**シークレットと認証情報:** 6 文字（コードポイント）未満のシークレットまたは認証情報のパスワード、`secrets` のエントリーを指していないエンジンオプション内の `secrets.get()`（認証情報のパスワードは対象外）、設定の評価中に文字列化された（テンプレートリテラル、`String()`）か文字列が必要な場所に渡された `secrets.get()` ハンドル（シークレットを宣言するエンジンオプションのみ受け取ります）、`{ username, password }` でない認証情報、`username` が文字列でない（関数にできるのは `password` のみ）か設定にも `E2E_USER_<NAME>_USERNAME` にもユーザー名がない認証情報、同じ `E2E_USER_*` または `E2E_SECRET_*` 上書き変数に割り当てられる 2 つの認証情報やシークレット（`api-key` と `api_key`）。**エージェント:** 裸の `StepExecutor`（`{ executor }` を示します）またはモデルインスタンス（`{ model }` を示します）のエントリー、`executor` と併用された `system` や `tools`、`defineTool` で作られていないか組み込みツール名（文法の動詞、`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording`、`report_finding`）を使う `tools` エントリー、大きすぎる `context`。**テスト・フィルター・サービス・レポーター:** glob または glob のリストではない `tests` の値や `!` 除外のみのリスト、`{ name, filter }` のリストではない `filters` の値（`decisionFilter` のような裸の関数には呼び出すよう示します）やターゲット名の規則に違反する・256 文字を超える・重複するフィルター `name`、プレーンオブジェクトではない `services` の値や `start` 関数を持つプレーンオブジェクトでないか他のキーを持つエントリー、`list` と併用されたか `--step` 付きの実行で使われた `json` レポーター。**`expect.poll` と `toPass`:** プレーンオブジェクトではないオプション、不正または 2147483647 ms を超える呼び出しタイムアウト、テスト・フック・ホスト型セッションの外での `expect.poll` の `timeout: 0`、不正な `interval` 値や `intervals` リスト、または両方の同時指定、不正な `intervals` リストを持つか試行やフックの外で正のタイムアウトがない `toPass` 呼び出し、形式が不正または不正なタイムアウト・インターバルリスト（要素は正の安全な整数である必要があります）を持つ `toPass` 設定値 | configuration | 2 |
 | `CONFIG_NOT_DETERMINISTIC` | ワーカーが設定モジュールを再解決した結果、ランナーと異なるダイジェストを得た場合 | configuration | 2 |
+| `INVALID_SERVICE_VALUE` | [サービス](/services)がプレーンオブジェクトではない値、独自のクラスインスタンスなどコピーできない値、あるいは Map や Set の中に関数を含む値を yield した場合。エラーメッセージにサービス名とその値へのパスを示します | configuration | 2 |
 | `APP_URL_REQUIRED` | `app.url` を宣言していないターゲットでのナビゲーションまたは相対 URL（`app.linkBase` がないデバイスターゲットでの `app.open(path)`）、またはポーリングする `app.url` も `app.readyUrl` もない `app.command` | configuration | 2 |
-| `INVALID_APP_URL` | ベース URL を解析できない場合、ユーザー情報、クエリ、フラグメント、HTTP 以外のスキームを含む場合、ループバック以外のホストで暗号化されない HTTP を使う場合。リテラルのループバックアドレス（`127.0.0.1`、`[::1]`）以外のホストのポート 0、または実行時に空きポートをバインドできなかったループバックアドレスも該当します | configuration | 2 |
+| `INVALID_APP_URL` | ベース URL を解析できない場合、ユーザー情報、クエリ、フラグメント、`http:`・`https:`・`file:` 以外のスキームを含む場合、ループバック以外のホストで暗号化されない HTTP を使う場合。ホストを持つかディレクトリを指す `file:` URL。リテラルのループバックアドレス（`127.0.0.1`、`[::1]`）以外のホストのポート 0、または実行時に空きポートをバインドできなかったループバックアドレスも該当します | configuration | 2 |
 | `INVALID_GLOB` | 空のパターン。`tests` の除外を表す先頭 1 つの `!` 以外に、最初のセグメントが `!` で始まるもの（`!!tests/**`、`./!tests/**`）。単独の `!`。波括弧、文字クラス、extglob。区切りのバックスラッシュ。絶対パスまたは `..` セグメント。末尾の `/` または `.`。ワイルドカードがなくディレクトリを指す `tests` エントリー（使うべき glob をメッセージに示します）。プロジェクトルートだけを指すパターン。セグメント全体を占めない `**` | configuration | 2 |
 | `UNKNOWN_TARGET` | `--target`、`open_session.target`、または `openHost`（`e2e/runner`）が未設定のターゲットを指定した場合 | configuration | 2 |
 | `TARGET_REQUIRED` | `e2e mcp` または `openHost`（`e2e/runner`）で、設定に複数のターゲットがあるのに対象を指定しなかった場合。または、デバイスを選ぶエンジンのターゲットを複数選択したまま `e2e run --device` を使った場合。`--target` で 1 つに絞ります | configuration | 2 |
@@ -135,42 +149,46 @@ export class AgentError extends Error {
 | `TEST_AMBIGUOUS` | `e2e mcp` の `open_session` の `test` が、セッションのターゲット上で複数のテストを選んだ場合。`file:line` 形式で一覧を示します | configuration | 2 |
 | `SESSION_TEST_UNSUPPORTED` | `e2e mcp` の `open_session` の `test` が、セッション単独では実行できないテストを選んだ場合。直列グループのメンバー、セットアップテストの `session` から開始するテスト、または複数のエージェントとして実行するテストです。`e2e run` で実行してください | configuration | 2 |
 | `UNSUPPORTED_ARTIFACT` | ターゲット、またはそのターゲットで実行するテストに設定した [`video` モード](/reference/config#recording)が、いずれかの試行で録画するのに、そのエンジンが録画できない場合。メッセージにターゲットを示し、テストのモードならテストも示します。設定のルートまたは `--video` で指定したモードでは発生しません。この場合、モードは録画できるターゲットにだけ適用し、録画できないターゲットは通知で示します | configuration | 2 |
-| `UNSUPPORTED_CAPABILITY` | ターゲットのエンジンが宣言していないフィクスチャ、操作、または機能レベルを使った場合。テストもフックも実行していないときにワーカーフィクスチャが組み込みフィクスチャを使った場合（ターゲットにないフィクスチャは `COLLECTION_ERROR`）、`locate` なしの `screen`、`state` なしの状態復元、`artifacts` なしのスクリーンショット、永続ブラウザコンテキストでの `app.clearState()`（モードをメッセージに示します）、`vision: true` を宣言しないエグゼキューターでの `agent.assert` の `vision`、テストの動画を録画中の `app.startRecording()`、または WebMCP のないブラウザやページでの `browser.webmcp` です。選択したどのターゲットのエンジンもデバイスを選ばない（`web()`）場合や、ターゲットのデバイスをデバイスプロバイダーが提供する場合の `e2e run --device` も含みます | configuration | 2 |
+| `UNSUPPORTED_CAPABILITY` | ターゲットのエンジンが宣言していないフィクスチャ、操作、または機能レベルを使った場合。テストもフックも実行していないときにワーカーフィクスチャが組み込みフィクスチャを使った場合（設定内のどのターゲットにもないフィクスチャは `COLLECTION_ERROR`）、`locate` なしの `screen`、`state` なしの状態復元、`artifacts` なしのスクリーンショット、永続ブラウザコンテキストでの `app.clearState()`（モードをメッセージに示します）、`vision: true` を宣言しないエグゼキューターでの `agent.assert` の `vision`、`tools: true` を宣言しないエグゼキューターでの `agent.act` の `tools`、テストの動画を録画中の `app.startRecording()`、WebMCP のないブラウザやページでの `browser.webmcp`、または `viewportIntersection` のないエンジン・境界や画面位置を報告できないノード・デバイスなど割合を報告しないエンジンで `ratio` に 0 より大きい値を指定した場合の `toBeInViewport` です。選択したどのターゲットのエンジンもデバイスを選ばない（`web()`）場合や、ターゲットのデバイスをデバイスプロバイダーが提供する場合の `e2e run --device` も含みます。また、macOS 以外の OS で `desktop()` ターゲットを含む実行を開始した場合も、テスト開始前にこのエラーになります | configuration | 2 |
 | `NO_TESTS` | 実行可能な通常テストとターゲットの組が 0 件の場合。メッセージに原因を示します。`tests` の glob に一致するファイルがない（似たファイルを列挙）、位置引数に一致するものがない（指定ファイルを除外する `!` エントリーを提示）、ファイルがテストを登録していない、またはフィルターがすべてを除外した場合です。`--pass-with-no-tests` で抑制できます。[テストフィルター](/filters)によって実行対象がなくなった場合は、代わりに成功します（終了コード 0）。`e2e mcp` の `open_session` の `test` が実行可能なテストを選べなかった場合も該当します。 | configuration | 2 |
 | `RUNNER_BUSY` | テストスイートが別のスイート、オープン処理中または開いているホスト、実行中の試行と重なった場合。スイート中にホストを開いた場合。`e2e run --step` が、別の実行がすでに `e2e run --step` で操作されているディレクトリで、ターミナルなしに開始した場合。ターミナルのない実行でテストが `screen.pause()` に達したとき、ディレクトリ内の別の実行がこの方法で操作されていた場合。ディレクトリの操作権を取得中に強制終了した実行がロックを残した場合（削除するファイルをメッセージに示します）。スイートを await し、既存のホストを閉じてから再試行してください。ステップ実行は `e2e run --step stop` で終了するか、メッセージにあるロックファイルを削除してください。 | configuration | 2 |
-| `RUNNER_NOT_INSTALLED` | `e2e` がインストールされていない場所（`@e2e-dev/core` だけを使うプログラムなど）で、`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop` のいずれかの `test`、`describe`、フックを呼んだ場合。同じエントリーのエンジンファクトリーは引き続き使えます。テストを書くには `e2e` をインストールしてください | configuration | 2 |
+| `RUNNER_NOT_INSTALLED` | `e2e` がインストールされていない場所（`@e2e-dev/core` だけを使うプログラムなど）で、`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop`、`@e2e-dev/electron`、`@e2e-dev/bidi` のいずれかの `test`、`describe`、フックを呼んだ場合。同じエントリーのエンジンファクトリーは引き続き使えます。テストを書くには `e2e` をインストールしてください | configuration | 2 |
 | `NO_LAST_RUN` | `--last-failed` が、実行の出力先に `report.json` を見つけられなかった場合、またはそのファイルが `report-1` ドキュメントでない場合。まずフラグなしで 1 回実行してください。 | configuration | 2 |
 | `INVALID_CHANGED_SINCE` | `--changed-since`（`changedSince`）が文字列でない、空、または `-` で始まる場合。また、テストフィルターを呼ぶ実行や変更内容を調べる `e2e explore` で、チェックアウトに存在しないコミットを指定したか、HEAD と履歴を共有しない場合（浅いクローンでは履歴をさらに取得するよう示し、それ以外では履歴に関連がないことを示します）。プロジェクトが git リポジトリにない、git がない、または git が 30 秒以内に応答しなかった場合も該当します | configuration | 2 |
+| `SINCE_LAST_RUN_UNAVAILABLE` | `--since-last-run`（`sinceLastRun`）が作業ツリーを記録できなかった場合。プロジェクトが git リポジトリにない、git がインストールされていない、`git add` がファイルを拒否した、または git が 2 分以内に応答しなかったなど、理由をメッセージに示します。 | configuration | 2 |
 | `ONLY_IN_CI` | フォーカス指定されたテストが CI で実行されようとした場合 | configuration | 2 |
-| `COLLECTION_ERROR` | 収集処理の外での登録。不正なタイトル。関数でない本体。非同期の `describe` 本体。直列グループのネスト。直列グループ内で禁止されたオプション。`describe` 内のセットアップテスト。不正なセッション名。重複のない名前リストになっていない `tags` など、不正な形式のテストオプション。呼び出しが受け付けないテストまたは `describe` オプションキー（最も近いキーを示します）。位置引数のない実行、または位置引数で選んだテストファイルのインポート失敗。選択されたテストが利用する、または `e2e explore --session` が指定するセッションを、収集したどのセットアップテストも生成しない場合（宣言済みセッションを列挙）。セッションを利用するターゲットのエンジンに、保存用の `state` 機能がない場合。プロジェクトルート外を指す位置引数のパス。フィクスチャの規則への違反（コードのファイルと行を付けて報告します）。具体的には、テスト本体、フック、`test.extend()` のフィクスチャ関数が、最初の引数を分割代入していない、分割代入で残余プロパティを受け取っている、またはバインド済み関数である場合。実行するテストのターゲットにないフィクスチャ名。テストフィクスチャを指定する `beforeAll`、`afterAll`、ワーカーフィクスチャ。互いを循環して指定するフィクスチャ。拡張元のフィクスチャと異なる `scope` または `auto` を持つ `test.extend()` のフィクスチャ | configuration | 2 |
+| `COLLECTION_ERROR` | 収集処理の外での登録。不正なタイトル。関数でない本体。非同期の `describe` 本体。直列グループのネスト。直列グループ内で禁止されたオプション。`describe` 内のセットアップテスト。不正なセッション名。重複のない名前リストになっていない `tags` など、不正な形式のテストオプション。設定に宣言されていないターゲットを指定した `targets` オプション。呼び出しが受け付けないテストまたは `describe` オプションキー（最も近いキーを示します）。位置引数のない実行、または位置引数で選んだテストファイルのインポート失敗。選択されたテストが利用する、または `e2e explore --session` が指定するセッションを、収集したどのセットアップテストも生成しない場合（宣言済みセッションを列挙）。セッションを利用するターゲットのエンジンに、保存用の `state` 機能がない場合。プロジェクトルート外を指す位置引数のパス。フィクスチャの規則への違反（コードのファイルと行を付けて報告します）。具体的には、テスト本体、フック、`test.extend()` のフィクスチャ関数が、最初の引数を分割代入していない、分割代入で残余プロパティを受け取っている、またはバインド済み関数である場合。設定内のどのターゲットにもないフィクスチャ名を指定したテストが実行される場合。テストフィクスチャを指定する `beforeAll`、`afterAll`、ワーカーフィクスチャ。互いを循環して指定するフィクスチャ。拡張元のフィクスチャと異なる `scope` または `auto` を持つ `test.extend()` のフィクスチャ | configuration | 2 |
 | `SESSION_MISMATCH` | 保存したセッションが、現在の実行、ターゲット、エンジン、プラットフォーム、またはアプリの識別情報と一致しない場合。`@e2e-dev/core` の `SessionState` を異なるエンジン、プラットフォーム、アプリのホストに渡した場合も該当します | configuration | 2 |
 | `SESSION_EXPIRED` | 保存したセッションまたは `@e2e-dev/core` の `SessionState` が、復元時またはインポート時に期限切れの場合（configuration、終了コード 2）。またはセットアップテストが、有効期限が作成時刻と同じかそれより前の状態を保存した場合（test、終了コード 1） | configuration または test | 2 または 1 |
 | `SESSION_INVALID` | 保存したセッションの認証に失敗した場合。改ざんまたは破損しています。`SessionState.import`（`@e2e-dev/core`）に渡したバイト列が `session-state-1` ドキュメントでない場合、または鍵による認証に失敗した場合（別の鍵やバイトの変更）も該当します | configuration | 2 |
 | `SESSION_UNAVAILABLE` | テストが必要とするセッションを、選択されたどのセットアップテストも生成していない場合 | configuration | 2 |
 | `SESSION_CONTRACT` | セットアップテストがセッションを 2 回保存した、未宣言の名前で保存した、または宣言したセッションを保存せずに終了した場合 | test | 1 |
-| `TEST_TIMEOUT` | 試行が解決済みのテスト `timeout` を超えた場合。本体は停止しません。実行中のハーネス操作をキャンセルし、試行とともにフィクスチャも終了するため、本体が次のテストに影響することはありません。イベントループをブロックするテストでは、タイムアウト後に `cleanupTimeout`（最低 5 秒）が経過すると、そのワーカーが強制終了されます。[フック](/reference/test#hooks)を参照してください | test | 1 |
+| `TEST_TIMEOUT` | 試行が解決済みのテスト `timeout` を超えた場合。本体は停止しませんが、実行中の操作はキャンセルされ、フィクスチャも試行とともに終了します。イベントループをブロックするテストでは、タイムアウト後に `cleanupTimeout`（最低 5 秒）が経過すると、そのワーカーが強制終了されます。[フック](/reference/test#hooks)を参照してください | test | 1 |
 | `PAUSE_UNAVAILABLE` | 誰も再開できない実行で、テストが `screen.pause()` を呼び出した場合。`CI` 設定済みの実行が該当します。テストは呼び出し行で失敗します。呼び出しを削除するか、`CI` を設定せずに `e2e run` でテストを実行してください | test | 1 |
-| `STEP_NOT_AWAITED` | テスト本体が開始したステップがまだ実行中なのに、本体が完了した場合。`await` のないステップ呼び出しです。呼び出し行でステップを失敗にし、キャンセルします。メッセージには、そのステップを開始したコード (テスト本体、`beforeEach` フック、フィクスチャのセットアップ) が示されます。本体が正常に戻った場合、試行はこのコードで失敗します。本体が例外を投げた場合は、そのエラーを維持し、このエラーは `secondaryErrors` に記録します。本体、`afterEach` フック、またはフィクスチャの後処理が戻ったときに `expect.poll` マッチャーがまだ実行中の場合も、同様に呼び出し行でそのフェーズを失敗にしてキャンセルします。`beforeAll` または `afterAll` フックが残したマッチャーや実行中のステップは、そのフックを `HOOK_FAILED` で失敗にします | test | 1 |
-| `UNHANDLED_REJECTION` | 実行中のテストがない状態で Promise が reject された場合。Node は Promise を作成したテストを特定できないため、未処理の reject は、表面化した時点で実行中のテストのエラーとして扱います。テストの合間ならこの実行エラーとなり、そのワーカーで最後に完了したテストを発生元の候補として示します。ワーカーでまだ 1 件もテストが完了していない場合は、代わりにワーカーを終了します。reject が実行エラーとなり、開始しようとしていたテストは `WORKER_CRASH` で失敗します。reject を残した本体は、`TEST_TIMEOUT` を超えた本体と同様に実行を続けます。`e2e mcp` でも、セッションが実行するテストのコードの実行中は、同じようにそのテストのエラーとして扱います。本体終了後の reject はこのコードとなり、`close_session` で報告するか、セッション終了後なら stderr に警告を出します | test | 1 |
+| `STEP_NOT_AWAITED` | テスト本体が開始したステップがまだ実行中なのに、本体が完了した場合。`await` のないステップ呼び出しです。呼び出し行でステップを失敗にし、キャンセルします。メッセージには、そのステップを開始したコード（テスト本体、`beforeEach` フック、フィクスチャのセットアップ）が示されます。本体が正常に戻った場合、試行はこのコードで失敗します。本体が例外を投げた場合は、そのエラーを維持し、このエラーは `secondaryErrors` に記録します。本体、`afterEach` フック、またはフィクスチャの後処理が戻ったときに `expect.poll` マッチャー、`resolves` や `rejects` マッチャー、`toPass` 呼び出しがまだ実行中の場合も、同様に呼び出し行でそのフェーズを失敗にしてキャンセルします。本体が戻ったときにオープン処理中の `launch()` や `host.newSession()`（`@e2e-dev/core`）も同様に試行を失敗にしてオープンをキャンセルします（失敗してテストがエラーを捕捉したものは該当しません）。`beforeAll` または `afterAll` フックが残したマッチャーや実行中のステップは、そのフックを `HOOK_FAILED` で失敗にします | test | 1 |
+| `UNHANDLED_REJECTION` | 実行中のテストがない状態で Promise が reject された場合。未処理の reject は、表面化した時点で実行中のテストのエラーとして扱います。テストの合間ならこの実行エラーとなり、そのワーカーで最後に完了したテストを発生元の候補として示します。ワーカーでまだ 1 件もテストが完了していない場合は、代わりにワーカーを終了します。reject が実行エラーとなり、開始しようとしていたテストは `WORKER_CRASH` で失敗します。ワーカーがまだ起動中だった場合はどのテストも失敗せず、待機していたテストは別ワーカー向けのキューに戻り、その起動は `WORKER_INIT_FAILED` に数えられます。`e2e mcp` でも、セッションが実行するテストのコードの実行中は、同じようにそのテストのエラーとして扱います。本体終了後の reject はこのコードとなり、`close_session` で報告するか、セッション終了後なら stderr に警告を出します | test | 1 |
 | `HOOK_FAILED` | `beforeAll` または `afterAll` が例外を投げた場合。スイートのテストをスキップします。 | test | 1 |
 | `UNEXPECTED_PASS` | [`test.fail`](/reference/test#test-fail) を指定したテストが成功した場合。他のテスト失敗と同様にリトライします。原因を修正したら指定を外してください | test | 1 |
 | `RUN_TIMEOUT` | 実行が [`maxDuration`](/reference/config#maxduration) または `--max-duration` を使い切った場合。実行中のテストは `interrupted` で終了し、残りは理由 `time-limit` でスキップします | test | 1 |
 | `LAUNCH_TIMEOUT` | エンジンの初期化または試行の開始が `config.launchTimeout` を超えた場合 | infrastructure | 3 |
 | `CLEANUP_TIMEOUT` | エンジンの試行終了処理が `config.cleanupTimeout` を超えた場合、試行の完了時に、エンジンがテストのために実行したルートやダイアログのハンドラーがまだ実行中だった場合、またはテストが `launch()` で開いたホストやセッションがその時間内に閉じなかった場合 | infrastructure | 3 |
+| `SERVICE_START_FAILED` | [サービス](/services)の `start` 関数が例外を投げた、yield せずに終了した、非同期ジェネレーターではない、または `startupTimeout` 以内に yield しなかった場合。すでに起動していたサービスはすべて停止します | infrastructure | 3 |
+| `SERVICE_STOP_FAILED` | [サービス](/services)の `yield` 以降のコードが例外を投げた、2 回目の yield を行った、またはサービスの `shutdownTimeout` 以内に完了しなかった場合。クリーンアップエラーとして記録します | infrastructure | 3 |
 | `BROWSER_INSTALL_FAILED` | ブラウザの準備に失敗した場合 | infrastructure | 3 |
-| `AGENT_DESKTOP_INSTALL_FAILED` | `@e2e-dev/desktop` が固定版の agent-desktop をダウンロードできなかった場合、アーカイブが SHA-256 の検証に失敗した場合、またはワーカーが agent-desktop なしで起動した場合（エンジンの prepare を省いたホストなど） | infrastructure | 3 |
-| `WORKER_INIT_FAILED` | ワーカープロセスが準備完了にならなかった場合 | infrastructure | 3 |
-| `WORKER_EXIT` | ファイルの実行中にワーカーが予期せず終了した場合。実行中のテストは `WORKER_CRASH` で失敗し、そのファイルのほかのテストはスキップします。終了前に完了した試行はレポートに残します。リトライ前の試行や、直列グループの完了済みメンバーも含みます。クラッシュはそれらの後の試行として記録し、最後の試行後に発生した場合（`afterAll`）は最後の試行に記録します。未処理の reject によってワーカーが終了した場合（`UNHANDLED_REJECTION` を参照）、実行エラーはこのコードではなく、その reject です | infrastructure | 3 |
+| `BROWSER_LAUNCH_FAILED` | `@e2e-dev/bidi` がブラウザを起動できなかった場合。メッセージに失敗した段階を示します。実行ファイルが起動しなかった（システムエラー付き）、デバッグ用エンドポイントを開く前にブラウザが終了したか起動タイムアウト内に開かなかった（出力があれば添付）、chromium-bidi マッパーが起動しなかった・終了した・起動タイムアウト内に準備完了しなかった（マッパーの stderr 付き）、あるいはブラウザが起動タイムアウト内に BiDi 接続を受け入れなかった・セッションを開かなかった・セッションを拒否した（ブラウザのエラーを引用） | infrastructure | 3 |
+| `ELECTRON_INSTALL_FAILED` | `@e2e-dev/electron` がプロジェクトの `electron` パッケージの Electron バイナリをダウンロードできなかった、ワーカーがそれなしで起動した（エンジンの prepare を省いたホストなど）、または動画録画に必要な ffmpeg をダウンロードできなかった場合 | infrastructure | 3 |
+| `WORKER_INIT_FAILED` | 最後に準備完了してから、あるターゲットのワーカーの起動が 2 回失敗した場合。準備完了前にワーカーが終了するか、未捕捉例外または未処理 reject を報告すると起動失敗になります。そのターゲットの残りのテストはスキップします | infrastructure | 3 |
+| `WORKER_EXIT` | ファイルの実行中にワーカーが予期せず終了した場合。実行中のテストは `WORKER_CRASH` で失敗し、そのファイルのほかのテストはスキップします。終了前に完了した試行はレポートに残します。未処理の reject によってワーカーが終了した場合（`UNHANDLED_REJECTION` を参照）、実行エラーはこのコードではなく、その reject です | infrastructure | 3 |
 | `WORKER_CRASH` | 特定のテストの実行中にワーカーが終了した場合 | infrastructure | 3 |
 | `WORKER_ENTRY_MISSING` | ワーカーのエントリーモジュールを解決できなかった場合。パッケージングの不具合です。 | infrastructure | 3 |
-| `NODE_UNSUPPORTED` | ランタイムが e2e を実行できない場合。`^22.22.3 \|\| >=24.8.0` の範囲外の Node.js、1.4.3 より古い Bun、または Deno です。CLI は開始前に確認し、同じメッセージで終了コード 2 を返します。CLI を使わず e2e のランナーを実行するホスト向けに、ローダーも設定またはテストファイルを読み込む前に再確認します。Bun では `e2e/runner` の `run`、`list`、`explore`、`openHost` もこのエラーを投げます。これらには Node.js が必要です | infrastructure | 3 |
+| `NODE_UNSUPPORTED` | ランタイムが e2e を実行できない場合。`^22.22.3 \|\| >=24.8.0` の範囲外の Node.js、1.4.3 より古い Bun、または Deno です。CLI は開始前に同じメッセージで終了コード 2 を返します。Bun では `e2e/runner` の `run`、`list`、`explore`、`openHost` もこのエラーを投げます。これらには Node.js が必要です | infrastructure | 3 |
 | `TYPESCRIPT_COMPILER_UNAVAILABLE` | e2e の TypeScript をコンパイルする oxc を読み込めなかった場合。原因をメッセージに示します。多くの場合、このプラットフォーム用のネイティブバインディング（`@oxc-transform/binding-<platform>-<arch>`、`@oxc-parser/binding-<platform>-<arch>`）が未インストールです。npm は `--omit=optional` を指定した場合や、別のプラットフォームで `package-lock.json` を作成した場合（npm/cli#4828）に、それらを除外します。`--omit=optional` なしで再インストールするか、`package-lock.json` と `node_modules` を削除して `npm install` を実行してください | infrastructure | 3 |
-| `IMAGE_CODEC_UNAVAILABLE` | スクリーンショットの PNG を読み書きする `@napi-rs/image` を読み込めなかった場合。原因をメッセージに示します。最初のスクリーンショットの読み書き時に読み込むため、スクリーンショットを撮らない実行では不要です。多くの場合、このプラットフォーム用のネイティブバインディング（`@napi-rs/image-<platform>-<arch>*`）が未インストールです。npm は `--omit=optional` を指定した場合や、別のプラットフォームで `package-lock.json` を作成した場合（npm/cli#4828）に、それを除外します。`--omit=optional` なしで再インストールするか、`package-lock.json` と `node_modules` を削除して `npm install` を実行してください。ppc64、s390x、riscv64 の Linux 向けバインディングは公開されていません。これらでは `toHaveScreenshot` は動作せず、ランナーでリサイズが必要なエージェントのスクリーンショット（一辺が 768 px を超えるもの）も使えません | infrastructure | 3 |
+| `IMAGE_CODEC_UNAVAILABLE` | スクリーンショットの PNG の読み書き、リサイズ、比較を行う `@swc/anyformat-image` を、最初のスクリーンショットの読み書き・リサイズ・比較時に読み込めなかった場合。原因をメッセージに示します。多くの場合、このプラットフォーム用のネイティブバインディング（`@swc/anyformat-image-<platform>-<arch>*`）が未インストールです。原因と対処は `TYPESCRIPT_COMPILER_UNAVAILABLE` と同じです。ppc64、s390x、riscv64 の Linux 向けバインディングは公開されていません。これらでは `toHaveScreenshot` は動作せず、ランナーでリサイズが必要なエージェントのスクリーンショット（一辺が 768 px を超えるもの）も使えません | infrastructure | 3 |
 | `ENGINE_FAILURE` | より具体的な分類に対応しないエンジン障害 | infrastructure | 3 |
 | `WORKER_PROTOCOL` | ワーカーが誤った処理単位を報告した場合、試行が実行中の試行と重なった場合、`openHost` が別のホストの所有するエンジンインスタンスを取得しようとした場合、または `host.openSession` が閉じたホストを再利用したり、オープン処理中、使用中、クローズ処理中のセッションと重なろうとした場合。`@e2e-dev/core` では、別のホストが所有するエンジンインスタンスでの `launch`、閉じたホストやセッションが開いているホストでの `host.newSession` が該当します | infrastructure | 3 |
 | `SESSION_KEY_INVALID` | ワーカーが 32 バイトでないセッション鍵を受け取った場合。パッケージングまたは IPC の不具合です。 | infrastructure | 3 |
-| `REPORT_WRITE_FAILED` | `report.json` または `ai-trace.json` を書き込めなかった場合。実行エラーとして記録しますが、メモリ上の結果は完全なままです。`junit.xml` を書き込めなかった場合は、代わりに `junit` レポーターの stderr に 1 行出力します | infrastructure | 3 |
-| `EVALUATE_FAILED` | `browser.evaluate` がページ内で例外を投げた場合、またはエンジンのページ内コードが必要とする JavaScript の組み込み機能（`Map` など）をページが削除または置き換え、以降の評価とロケーターが失敗する場合（`@e2e-dev/web`） | test | 1 |
+| `REPORT_WRITE_FAILED` | `report.json` または `ai-trace.json` を書き込めなかった場合。実行エラーとして記録しますが、メモリ上の結果は完全なままです。`junit.xml`、`summary.md`、または `ctrf.json` を書き込めなかった場合は、代わりにそのレポーターの stderr に 1 行出力します | infrastructure | 3 |
+| `EVALUATE_FAILED` | `browser.evaluate` がページ内で例外を投げた、`electron.evaluate` がメインプロセスで例外を投げた、または `window.evaluate` がウィンドウのページ内で例外を投げた（`@e2e-dev/electron`）、`browser.clock` が実行中のページタイマーが例外を投げた、あるいはエンジンのページ内コードが必要とする JavaScript の組み込み機能（`Map` など）をページが削除または置き換え、以降の評価とロケーターが失敗する場合（`@e2e-dev/web`） | test | 1 |
 | `INTERRUPTED` | ユーザーまたは CI のシグナルが実行を中止した場合。`--max-failures` または時間制限で中断したテストもこのコードで終了し、制限をメッセージに示します。その場合の実行の終了コードは 130 ではなく 1 です | interrupted | 130 |
 
 #### テストコードのエラー
@@ -178,5 +196,24 @@ export class AgentError extends Error {
 | コード | 発生条件 | 分類 | 終了コード |
 | --- | --- | --- | ---: |
 | `INVALID_ARGUMENT` | テストコードの引数検証が引数を拒否した場合 | test | 1 |
-| `INVALID_LOCATOR` | テストコードの引数検証がロケーターの引数を拒否した場合 | test | 1 |
+| `INVALID_LOCATOR` | テストコードの引数検証がロケーターの引数を拒否した場合、または渡されたセレクターをエンジンが解析できなかった場合（不正な CSS セレクター、`xpath=`、`text=/(/`、未知のエンジンなど） | test | 1 |
+| `CANCELLED` | テストのタイムアウト時など、`test.step()`、`request` の呼び出し、またはエンジンが提供するフィクスチャの呼び出し（`browser.evaluate` など）が実行途中で中断された場合。タイムアウトを超えた本体やフックなど、そのフェーズが残した処理から `test.step()` を呼び出した場合も該当します | test | 1 |
 | `ERROR` | テストコードから投げられ、ほかのコードに分類されない値 | test | 1 |
+
+## よくあるエラー
+
+失敗した実行で最もよく目にするコードと、よくある原因・対処法です。失敗の調べ方は[実行のデバッグ](/debugging)を参照してください。
+
+| コード | よくある原因 | 対処法 |
+| --- | --- | --- |
+| `APP_UNREACHABLE` | `app.url` に応答がないか、`app.command` が準備完了しなかった。iOS では自動化ランナーについてメッセージで示すことがある | `app.command.log` を設定して確認する。ポートを確認する。`app.command.startupTimeout` を引き上げる。iOS ランナーについてはメッセージに従う（[モバイル](/mobile#troubleshooting)を参照） |
+| `APP_ALREADY_RUNNING` | ランナーが `app.command` を起動しようとしたときに、すでに別のプロセスが `app.url` で応答している | そのプロセスを停止するか、ローカル実行向けに `reuseExisting: true` を設定する |
+| `LOCATOR_NOT_FOUND` | ロールや名前が違う、テキストが完全一致していない、要素が iframe の中にある、ページが開いていない | マークアップからアクセシブルネームを確認する。`exact: false` を試す。iframe には `browser.frameLocator` を使う。`--headed` で確認する |
+| `LOCATOR_AMBIGUOUS` | 非表示の重複要素や繰り返されるラベルなど、2 件以上一致した | `{ name }` を追加する、コンテナー内に絞る、`filter`、`first()`、または `{ visible: true }` を使う |
+| `ASSERTION_FAILED` | 期待値が誤っている、または状態が落ち着くまで 5 秒以上かかる。`agent.assert` では判定が false だった | スクリーンショットと見比べる。マッチャーに `{ timeout }` を渡す。質問を書き直す |
+| `ASSERTION_INCONCLUSIVE` | `agent.assert` または `agent.extract` が、別ページにある・読み込み中・画像にしかないなど画面に出ていない内容を尋ねた | 先に目的の画面を開くか待つ。答えが画像にある場合は `vision: true` を付ける（メッセージにもその旨が表示されます） |
+| `ACTION_FAILED` | 要素が覆われている・無効化されている・DOM から切り離されている、または操作がタイムアウトした | 先に `expect` で適切な条件を待つ。オーバーレイを閉じる |
+| `STEP_BUDGET_EXHAUSTED`, `STEP_TIMEOUT` | エージェントがアクション数、モデル呼び出し回数、または時間を使い切った | ゴールを 1 ステップに絞る。予算はエージェントエントリーの `maxSteps` や `maxModelCalls`、期限は `act` ステップなら設定の `timeout`、`assert`・`waitFor`・`extract` ならエージェントの `judgmentTimeout` を引き上げる |
+| `MODEL_UNAVAILABLE` | 設定でモデルが構築されていない、モデルのキー変数が未設定、または GitHub Copilot がアカウントに設定済みモデルを提供していない | [モデル](/models)を参照する。キーはメッセージにある変数を設定する。Copilot は[モデルを選ぶ](/subscriptions#pick-a-model)を参照する |
+| `MODEL_PROVIDER_FAILED` | キーが誤っている、レート制限、クレジット不足、または 1 リクエストのすべての試行で 120 秒間応答がなかった | プロバイダーが読むキーとクォータを確認する。遅いローカルモデルでは画面を小さくする（`agents.<name>.maxObservationBytes`）か、より速いモデルを使う |
+| `MODEL_REFUSED` | モデルがプロンプトを拒否した（終了理由 `content-filter`）。終了コード 1 | 指示を言い換えるか、別のモデルに切り替える |

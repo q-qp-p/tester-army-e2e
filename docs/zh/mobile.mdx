@@ -1,8 +1,9 @@
 ---
 title: 移动端
-description: 将模拟器或已连接的手机配置为测试目标，编写设备测试，并了解与网页端的差异。
+description: "使用 @e2e-dev/mobile 在模拟器、Android 模拟器和已连接的手机上测试 iOS 和 Android 应用，使用与网页端测试相同的 agent、screen 和 expect API。"
 "og:image": "https://e2e.com/docs/images/og/mobile.png?v=0a8bfea0a3"
 "twitter:image": "https://e2e.com/docs/images/og/mobile.png?v=0a8bfea0a3"
+keywords: [iOS, Android, iPhone, iPad, simulator, emulator]
 ---
 
 import { Video } from '../snippets/video.jsx';
@@ -65,6 +66,7 @@ app: {
 - 启动参数在 iOS 上是进程参数，在 Android 上是 `am start` 参数。
 - 权限会在启动前设置，因此不会出现系统提示。`app.clearState()` 会随数据一起重置权限，再重新设置。
 - iOS 上的 `deny` 会直接拒绝应用请求，不显示提示。在 Android 上，它会撤销权限，因此系统会再次询问。
+- `permissions: 'all'` 授予平台能够设置的所有权限：Android 上应用声明的每项运行时权限，以及 iOS 模拟器上运行时能够设置的每项隐私服务（位置权限为 `always`）。Android 会跳过安装时授予的权限，例如 `INTERNET`。模拟器拒绝设置通知权限，因此请使用 `device.alert('accept')` 接受该提示。
 - 运行前的预热不会传入这两项，所以请在每个测试开始时调用 `app.open()`。
 - 选择构建模式的参数会改变应用身份。为每个模式设置独立的 `app.identity`，以区分它们的录制记录。
 
@@ -159,8 +161,8 @@ test('shows the version in dark mode', async ({ agent, app, device, screen }) =>
 | NativeScript | `testID` | [Norrix 指南](https://docs.norrix.net/guides/e2e-testing/#3-write-a-first-test) |
 
 - 在 Android 上，原生 `android:id` 和 .NET MAUI 的 `AutomationId` 会读取为 `<package>:id/<id>`。与 iOS 一样，`getByTestId('greet')` 无需应用包名就能找到它们。`android:id/content` 等框架 ID 只能完整匹配。
-- 在 Android 上，Compose 会隐藏测试标签，直到根可组合项设置 `Modifier.semantics { testTagsAsResourceId = true }`。没有它，`getByTestId` 将找不到任何内容。iOS 会原样读取 Compose Multiplatform 标签，因此共享屏幕应在 Android Activity 中设置该标志。
-- 在 SwiftUI 中，`VStack` 等容器上的 `.accessibilityIdentifier()` 会替换其内部所有元素的 ID。此时，`getByTestId` 查询容器 ID 会以 `LOCATOR_AMBIGUOUS` 失败，而查询子元素 ID 则找不到任何内容。在标识符之前添加 `.accessibilityElement(children: .contain)` 即可保留两者。
+- 在 Android 上，Compose 会隐藏测试标签，直到根可组合项设置 `Modifier.semantics { testTagsAsResourceId = true }`。没有它，`getByTestId` 将找不到它们。（iOS 会原样读取 Compose Multiplatform 标签，因此只有你的 Android Activity 需要该标志。）
+- 在 SwiftUI 中，在 `VStack` 等容器上设置 `.accessibilityIdentifier()` 会覆盖其子元素的标识符，导致匹配歧义。在标识符之前添加 `.accessibilityElement(children: .contain)` 即可同时保留两者。
 - 在 Flutter 中，用 `MergeSemantics` 包装按钮的 `Semantics`，使 ID 和按钮角色落在同一个节点上。
 - 在 NativeScript 中，`testID` 和 `accessibilityIdentifier` 设置相同的 ID：`getByTestId('login-button')` 在两个平台上都能找到 `<Button text="Login" testID="login-button" />`。`accessibilityLabel` 设置的是名称，而非 ID。在 Android 上，NativeScript 会将它放在文本之前，因此 `<Button text="Help" accessibilityLabel="Open help" />` 的名称为 `Open help. Help`。使用 `getByRole('button', /^Open help/)` 匹配。
 
@@ -186,7 +188,7 @@ await device.openLink('myapp://orders/42');
 await expect(screen.getByText('Order #42')).toBeVisible();
 ```
 
-`device.setNetwork('offline')` 和 `device.setAirplaneMode(true)` 仅适用于 Android。iOS 模拟器共享 Mac 的网络，simctl 只能更改其状态栏，因此两者在 iOS 上都会以 `UNSUPPORTED_CAPABILITY` 失败。`setNetwork('online')` 和 `setAirplaneMode(false)` 在 iOS 上不执行任何操作，因此两个平台共用的清理钩子仍能通过。
+`device.setNetwork('offline')` 和 `device.setAirplaneMode(true)` 仅适用于 Android。因为 iOS 模拟器共享宿主 Mac 的网络，在 iOS 上调用它们会抛出不支持该能力的错误。调用 `setNetwork('online')` 或 `setAirplaneMode(false)` 在 iOS 上会安全地不执行任何操作，因此共用的清理钩子仍能通过。
 
 在 Android 上，`setNetwork('offline')` 只会关闭 Wi-Fi，应用可能仍通过蜂窝网络保持在线。要让应用离线，请使用 `setAirplaneMode(true)`，它需要 Android 11 或更高版本。引擎不会在测试后恢复网络，因此请在 `afterEach` 中重新开启，测试失败时它也会运行：
 
@@ -298,6 +300,14 @@ test('the list and the detail split across the fold', async ({ agent, app, devic
   await agent.assert('the list and the detail sit on either side of the fold', { vision: true });
 });
 ```
+
+智能体通过 `foldTools` 中的 `fold` 工具折叠设备。将其添加到智能体的工具中，以便 `agent.act`、`e2e explore` 和 MCP 服务器可以折叠和展开设备。智能体留下的姿态也会延续到后续测试，因此请保留 `afterEach` 中的恢复折叠：
+
+```ts
+import { foldTools, mobileTools } from '@e2e-dev/mobile/tools';
+
+tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
+```
 </Accordion>
 
 ### 录制过渡过程
@@ -314,7 +324,7 @@ test('the sheet slides up', { video: 'off' }, async ({ app, screen }) => {
 });
 ```
 
-在 `app.open()` 之后开始录制。在 `device.closeApp()` 之后开始的录制会在停止时结束设备会话，因此之后需要再次打开应用。除非 [`videoTouches`](/reference/mobile#videotouches) 为 `false`，否则会显示点按。
+在 `app.open()` 之后开始录制。在 `device.closeApp()` 之后开始的录制会在停止时结束设备会话，因此之后需要再次打开应用。当 [`videoTouches`](/reference/mobile#videotouches) 为 `true` 时会显示点按，设备提供方自己的录制除外。
 
 ## 多台设备
 
@@ -353,7 +363,7 @@ mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] })
 
 ## 智能体工具
 
-智能体已具备 `tap`、`type` 和 `scroll` 等基本操作。添加 `mobileTools` 可支持应用切换、自由滑动和系统警报。在一次调用中传入配置中的所有设备引擎：
+智能体已具备 `tap`、`type` 和 `scroll` 等基本操作。添加 `mobileTools` 可支持应用切换和系统警报。在一次调用中传入配置中的所有设备引擎：
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -374,7 +384,7 @@ export default {
 } satisfies E2EConfig;
 ```
 
-调用会发送到运行当前尝试的引擎。`open_app`、`swipe` 和 `alert` 会改变设备状态，因此在缓存回放过程中，智能体会实时执行它们。[移动端引擎参考](/reference/mobile#agent-tools)描述了每个工具。要在这些工具之外添加自己的工具，请参阅[项目工具](/tools)。
+调用会发送到运行当前尝试的引擎。`open_app` 和 `alert` 会改变设备状态，因此在缓存回放过程中，智能体会实时执行它们。[移动端引擎参考](/reference/mobile#agent-tools)描述了每个工具。要在这些工具之外添加自己的工具，请参阅[项目工具](/tools)。
 
 ## 真机
 
@@ -424,7 +434,7 @@ mobile({ platform: 'ios', device: 'QA iPhone' })
 <Accordion title="手机上不支持的功能">
 某些设备控制需要模拟器。在手机上，它们会失败并返回 agent-device 的消息。
 
-- 在 iPhone 上，所有设备设置都仅限模拟器：`app.permissions`、`device.setPermission`、`app.clearState()`、`device.setLocation`、`device.clearLocation`、`device.setAppearance`、生物识别方法和 `device.clearKeychain`。`device.clipboard`、`device.setClipboard` 和 `device.fold` 也是如此。
+- 在 iPhone 上，所有设备设置都仅限模拟器：`app.permissions`、`device.setPermission`、`app.clearState()`、`device.setLocation`、`device.clearLocation`、`device.setAppearance`、生物识别方法和 `device.clearKeychain`。`device.clipboard`、`device.setClipboard`、`device.fold`、`device.lock` 和 `device.unlock` 也是如此。
 - 要在 iPhone 上从全新状态开始，请使用 `device.installApp(path, { reinstall: true })` 重新安装。设置 `app.bundleId` 或 `app` 选项，让 agent-device 知道要移除哪个应用。
 - 当 `xcrun devicectl list devices` 未列出较旧的 iPhone 时，agent-device 会在不使用 CoreDevice 的情况下操作它。点按、输入和屏幕读取可以使用。安装、`--video`、`device.openLink` 和 `app.launchArguments` 会失败。请通过 Xcode 安装构建并固定 `app.bundleId`。
 - 在 Android 手机上，`device.setLocation` 仅限模拟器。`device.setBiometrics('fingerprint', ...)` 仅在手机提供 `cmd fingerprint` 时可用。
@@ -481,8 +491,9 @@ export interface DeviceLease {
 - 从 `request.env` 读取令牌，而非 `process.env`。从 `request.projectRoot` 下读取项目文件，而非 `process.cwd()`。
 - 没有内容需要运行的测试目标不会租用设备。
 - 只有请求包含 `appPath` 时才设置 `installedApp`。否则运行会失败。
+- 要通过租约的守护进程安装请求的 `appPath`，请返回 `@e2e-dev/mobile/lease` 中的 `installLeasedApp(request, lease)`。
 
-**`release`** 会在最后一个工作进程退出后，在 `cleanupTimeout` 内执行，涵盖所有退出路径：失败、中断或 `prepare` 抛出异常。它接收 `acquire` 返回的对象，因此提供方可以在该对象上保留自己的字段。只有 `DeviceLease` 字段会传给工作进程。当某个槽位租用失败时，运行会在任何测试开始前结束，引擎仍会释放已经获取的所有租约。
+**`release`** 会在最后一个工作进程退出后，在 `cleanupTimeout` 内执行，涵盖所有退出路径：失败、中断或 `prepare` 抛出异常。它接收 `acquire` 返回的对象（因此提供方可以在该对象上保留自己的字段），以及带有 `timeoutMs`（`release` 开始时剩余的清理预算，单位为毫秒）的 `context`。只有 `DeviceLease` 字段会传给工作进程。当某个槽位租用失败时，运行会在任何测试开始前结束，引擎仍会释放已经获取的所有租约。如果 `acquire` 或 `release` 抛出 `e2e/engine` 中的 `ConfigurationError`（例如缺少 API 密钥），运行会以配置错误及提供方的错误码（例如 `INVALID_CONFIG`，退出码 2）失败；其他错误均为 `ENGINE_FAILURE`（退出码 3）。
 
 **`client`** 是 JSON 格式的 agent-device 客户端配置，会叠加到会话名称和 `daemon` 地址之上。如果租约设置了 `session`、`daemonBaseUrl`、`daemonAuthToken` 或 `daemonTransport`，就会被拒绝。对于 agent-device 自身的设备云运行时，`client` 包含 `leases.allocate` 返回的租约作用域：`tenant`、`runId`、`leaseId`、`leaseBackend` 和 `leaseProvider`。没有作用域的命令会回退到本地设备。`client` 中的 `stateDir` 会将工作进程指向提供方启动的守护进程，因此无需 `daemon` 地址。
 
@@ -585,12 +596,12 @@ export function cloudDevices(options: { provider: string; device: string; osVers
 | `app.open('/path')` 和智能体的 `navigate` 动作 | 没有应用 URL，也没有 `navigate`。`app.open()` 会重新启动 `app.bundleId`，`device.openLink(url)` 会将链接打开到该应用。配置 [`app.linkBase`](/reference/config#linkbase) 后，`app.open('/path')` 会将路径作为链接打开 |
 | `test.setup` 保存会话，`session:` 恢复会话 | 不可用。模拟器没有可移植的会话快照；请为每个测试登录，或预置应用数据 |
 | 机密值输入 | `type_secret` 和 `screen.getByLabel(...).fill(secret)` 将已声明的机密值填入安全字段 |
-| `--video` 写入 WebM 屏幕录像 | `--video` 写入显示点按的设备屏幕 MP4（`videoTouches: false` 可隐藏点按），或保留设备提供方自己的录制 |
+| `--video` 写入 WebM 屏幕录像 | `--video` 写入设备屏幕 MP4（`videoTouches: true` 显示点按），或保留设备提供方自己的录制 |
 | 缓存以页面路径为锚点 | 缓存以位置 `<bundle id> / <screen title>` 为锚点，标题在 iOS 上读取自导航栏，在 Android 上读取自工具栏 |
 
 ### 已知设备限制
 
-- `placeholder` 是设备节点唯一的属性。
+- 设备节点仅通过 `getAttribute()` 暴露 `label`、`resource-id`、`class`、`placeholder` 以及 Android 的 `content-desc`。参阅 [`getAttribute`](/reference/screen#getattribute)。
 - iOS 上的 React Native 标签页（`accessibilityRole="tab"`）角色为 `other`。请按测试 ID 或标签查询，并用 `toBeSelected` 断言。复选框、单选按钮和 `toBeChecked` 在两个平台上都可用。
 - 在 iOS 上，普通 React Native `View` 在树中没有子节点，因此对其使用 `filter({ has })` 和限定在其中的查询都匹配不到内容，而 `filter({ hasNot })` 会保留所有此类行，包括你想排除的行。将作用域限定为屏幕的 `ScrollView`（`device.locator('role=scroll-area')`），或为子元素设置测试 ID。
 - 小于 48dp 的 Jetpack Compose 可点击控件会在树中显示为两个按钮，点按会以 `has no parent-owned touch point` 失败。请将控件设为至少 48dp，即 Android 的最小触摸目标尺寸。
@@ -603,17 +614,15 @@ export function cloudDevices(options: { provider: string; device: string; osVers
 
 ## 故障排查
 
-设备失败会显示 agent-device 自身的消息。在智能体中，没有更具体代码的引擎故障会报告为 `APP_UNREACHABLE`，因此请先看消息，再看代码：通常出问题的并不是应用。
+设备失败会直接显示 agent-device 的底层错误消息；请阅读消息本身，而不只是外层的错误码。
 
-**iOS 自动化运行器忙碌、卡住或无法提供快照。** 复杂或正在播放动画的屏幕可能使运行器处理不过来，通过 Ctrl-C 停止的运行也可能让它保持忙碌。消息会指出运行器和首先应采取的措施，通常是重新运行。如果下次运行仍遇到问题，请使用下方命令停止守护进程并重启模拟器。
+**iOS 自动化运行器忙碌或卡住。** 复杂动画或按 Ctrl-C 终止的运行可能会卡住运行器。先尝试重新运行一次；如果问题依旧，使用下方命令停止守护进程并重启模拟器。
 
-**Android 上的 `device.installApp()` 报告缺少 Bundle ID 或包名。** agent-device 无法识别构建的包名，因此 `app.open()` 没有可启动的应用。当它无法读取 APK 清单时，会回退到 Android SDK 的 `aapt`，查找位置包括 `ANDROID_SDK_ROOT`、`ANDROID_HOME`、macOS 上的 `~/Library/Android/sdk` 或 `~/Android/Sdk`。请设置测试目标的 `app.bundleId`。或者导出 `ANDROID_HOME`，然后停止 agent-device 守护进程，使下次运行启动时带上该变量。
+**`device.installApp()` 无法检测 Android 包名。** 如果 agent-device 无法读取 APK 清单，请在配置中显式设置 `app.bundleId`，或导出 `ANDROID_HOME` 并重启 agent-device 守护进程。
 
-**Android 报告前台应用内容不足，或 iOS 报告应用未运行。** agent-device 尚无法读取屏幕，通常是应用冷启动后仍在加载。在 iOS 上，这种宽容仅持续到 `app.open()`、`app.restart()` 或 `device.openLink()` 之后首次读取到屏幕，例如真机 iPhone 仍在启动应用时；之后应用退出则立即失败。正在等待的定位器操作或 `expect` 会继续等待，就像元素尚未出现一样。如果等待耗尽时屏幕仍不可读，步骤会以此消息失败。`count()` 和 `isVisible()` 等立即读取则会返回没有匹配项，因此屏幕不可读时 `not.toBeVisible()` 可能通过，包括应用在渲染前就崩溃的情况。观察操作（例如智能体的下一轮）则会立即失败。
+**Android 报告前台内容不足 / iOS 报告应用未运行。** 这通常意味着应用仍在冷启动。正在等待的定位器和 `expect()` 会在冷启动期间持续等待，而 `isVisible()` 或 `count()` 等立即读取会返回没有匹配项。因此，屏幕不可读时 `not.toBeVisible()` 可能会通过，包括应用在渲染前就崩溃的情况。启动后优先使用正向的 `expect(...).toBeVisible()` 检查。
 
-**设备上的超时。** 模拟器启动、运行器连接或应用启动在设备上超时时，会返回带有 agent-device 消息和提示的 `ENGINE_FAILURE`，而不是 `LAUNCH_TIMEOUT`、`ACTION_FAILED` 或 `STEP_TIMEOUT`。
-
-**操作超过其超时时间。** 点按、填入、按键、滑动或 `back` 使用自身的 `timeout`（默认为 `actionTimeout`）。如果设备未及时响应，步骤会以 `ACTION_FAILED` 失败且不重试：输入可能已经生效。步骤停止等待或运行中断时，会取消待处理的点按、双击、聚焦、勾选或取消勾选。已发送给设备的输入仍可能完成。如果 `longPress` 的按住时间大于或等于剩余时间，它会在发送前被拒绝；请增大其 `timeout`。快照和截图受发起调用的超时限制，因此设备停止响应时，步骤会以 `ACTION_FAILED` 失败，而非一直等到测试超时。`locator.waitFor`、`expect` 和 `toHaveScreenshot` 会为最后一次快照提供额外时间，最长为此前最慢一次快照的耗时，且不超过测试超时，因此在此期间出现的屏幕仍可通过。始终未出现的元素会以 `LOCATOR_NOT_FOUND` 失败，`expect` 则以 `ASSERTION_FAILED` 失败。
+**设备超时。** 如果模拟器启动、应用启动或操作超时，e2e 会使步骤失败，而不会重试可能已在设备上生效的操作。对于 `longPress` 等长按手势，请提高 `actionTimeout` 或传入单次调用的 `timeout`。
 
 <CodeGroup>
 ```bash npm

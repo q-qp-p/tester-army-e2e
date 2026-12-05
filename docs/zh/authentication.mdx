@@ -1,11 +1,20 @@
 ---
 title: 身份验证
-description: 登录一次，在多个测试中复用会话，并传入机密值而不向模型暴露其内容。
+description: "在准备测试中登录一次，在多个测试中复用已保存的会话，并传入密码和其他机密值而不向 AI 模型暴露其内容。"
 "og:image": "https://e2e.com/docs/images/og/authentication.png?v=6e061842b8"
 "twitter:image": "https://e2e.com/docs/images/og/authentication.png?v=6e061842b8"
+keywords: [login, sign in, password, secrets, session]
 ---
 
-准备测试登录一次并保存一个命名会话。其他测试恢复该会话，以已登录状态开始。密码和其他机密值以句柄表示：运行器输入实际值，并在模型输入和报告中用 `<secret:name>` 代替它，但存在[一些限制](/reference/security#where-redaction-stops)。
+import { Video } from '../snippets/video.jsx';
+
+准备测试登录一次并保存一个命名会话。其他测试恢复该会话，以便从已登录状态开始。密码和其他机密值是不透明句柄：e2e 会为你输入真实值，并在其他任何地方显示 `<secret:name>`（存在[少数限制](/reference/security#where-redaction-stops)）。
+
+<Video>
+  <video src="/images/authentication.mp4" aria-label="配置声明了 admin 凭据，准备测试登录并保存 admin 会话，有头模式运行直接以已登录状态打开客户页面。15 个测试在 12 秒内通过。" muted loop playsInline controls />
+
+  一个准备测试完成登录。每个指定 `session: 'admin'` 的测试都从已登录状态开始。
+</Video>
 
 <a id="sign-in-once-in-a-setup-test" />
 
@@ -61,23 +70,21 @@ test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen,
 
 ## 会话规则
 
-| 规则 | 违反规则的结果 |
+| 规则 | 违反规则时的结果 |
 | --- | --- |
-| 准备测试必须位于顶层，不能放在 `describe` 内 | 收集错误 |
-| 每个会话名必须且只能由一个准备测试声明 | 收集错误 |
-| 函数体必须保存 `sessions` 中的每个名称 | `SESSION_CONTRACT` 失败 |
-| 只能保存已声明的名称 | `SESSION_CONTRACT` 失败 |
-| 测试目标的引擎必须支持保存和恢复状态 | 在任何测试运行前发生收集错误；按尝试租用的托管浏览器没有此能力 |
+| 在顶层定义准备测试，绝不放在 `describe` 内 | 收集错误 |
+| 每个会话名只能由一个准备测试声明 | 收集错误 |
+| 准备测试函数体必须保存它声明的每个名称 | 会话契约失败 |
+| 不要保存未声明的会话名 | 会话契约失败 |
+| 测试目标的引擎必须支持保存和恢复状态 | 测试运行前发生收集错误（按尝试租用的云浏览器无法保存会话） |
 
-准备测试失败时，运行器会以 `setup-failed` 为原因跳过依赖它的测试。其他测试继续运行。
+如果准备测试失败，依赖其会话的测试会被跳过，而独立测试会继续运行。
 
-对于浏览器测试目标，会话包含 Cookie、本地存储和 IndexedDB，不包含服务器或数据库状态。恢复会话后没有打开的页面，因此每个测试都要先调用 `app.open()`。
-
-会话只在一次运行中有效。运行器使用仅保存在内存中的密钥加密它，并在清理时删除。参阅[会话](/reference/security#sessions)。
+在浏览器中，会话捕获 Cookie、localStorage 和 IndexedDB（不包含服务器或数据库状态）。恢复会话不会打开页面，因此仍需在每个测试开头调用 `app.open()`。会话只在一次运行中有效，在磁盘上使用仅保存在内存中的密钥加密，并在清理时删除。参阅[会话](/reference/security#sessions)。
 
 ## 凭据
 
-在配置中声明每个账号。从环境变量读取密码：
+在配置中声明测试账号，并从环境变量读取密码：
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -94,7 +101,7 @@ export default {
 } satisfies E2EConfig;
 ```
 
-加载配置时会检查每个密码。如果未设置 `ADMIN_PASSWORD` 或其长度不足 6 个字符，所有命令都会以 `INVALID_CONFIG` 失败，包括 `e2e list`。有效的[覆盖值](#override-a-value-per-run)可以替换它。
+e2e 会在加载配置时校验密码：如果缺少 `ADMIN_PASSWORD` 或其长度不足 6 个字符，所有命令都会因配置错误而失败，除非你传入[环境变量覆盖值](#override-a-value-per-run)。
 
 <Accordion title="避免将值放入环境变量">
 
@@ -166,13 +173,13 @@ await agent.act('Connect Stripe with the given key', {
 });
 ```
 
-`secrets` 条目可以填入任何可编辑的输入框。未配置的名称会抛出 `SECRET_UNAVAILABLE`。普通输入框不会被遮盖，因此在输入框包含该值时，截图会显示它，包括发送给模型的截图。`secrets.get()` 只返回 `secrets` 条目，因此 `credentials.admin` 和 `secrets.admin` 可以同时存在。
+`secrets` 条目可以填入任何可编辑的输入框，请求未配置的机密值会导致步骤失败。由于普通输入框不像密码字段那样会被遮盖，只要值在输入框中可见，截图（包括发送给模型的截图）就会显示该值。`credentials.admin` 和 `secrets.admin` 位于不同的命名空间中。
 
-在 `e2e.config.ts` 中，`secrets.get()` 可以将机密值传给声明支持它的引擎选项，例如 [`basicAuth`](/web#protected-previews)。加载配置时会检查名称。截图仍然启用，因此应用的像素不会被遮盖。参阅[引擎选项中的机密值](/reference/security#secrets-in-engine-options)。
+你也可以将 `secrets.get()` 传给支持它的引擎选项，例如 [`basicAuth`](/web#protected-previews)。参阅[引擎选项中的机密值](/reference/security#secrets-in-engine-options)。
 
 ## 为单次运行覆盖值
 
-环境变量可以在一次运行中替换配置值：
+使用环境变量在单次运行中覆盖任何已配置的凭据或机密值：
 
 | 条目 | 变量 |
 | --- | --- |
@@ -180,7 +187,7 @@ await agent.act('Connect Stripe with the given key', {
 | `credentials.admin.password` | `E2E_USER_ADMIN_PASSWORD` |
 | `secrets['stripe-key']` | `E2E_SECRET_STRIPE_KEY` |
 
-变量使用条目名称的大写形式，并将 `A-Z` 和 `0-9` 以外的每个字符替换为 `_`。如果两个条目映射到同一个变量，例如 `stripe-key` 和 `stripe_key`，加载配置会以 `INVALID_CONFIG` 失败。
+条目名称会转为大写，非字母数字字符会转为 `_`（映射到同一个环境变量的两个名称会导致配置校验失败）。
 
 <CodeGroup>
 ```bash npm

@@ -1,19 +1,36 @@
 ---
 title: 核心概念
-description: 目标、断言和定位器，以及如何用它们组织和运行测试。
+description: "了解 e2e 中的三种测试步骤（智能体目标、AI 断言和精确的定位器）、何时使用智能体驱动或确定性步骤，以及如何在同一个测试中混合使用。"
 "og:image": "https://e2e.com/docs/images/og/core-concepts.png?v=e4829aef06"
 "twitter:image": "https://e2e.com/docs/images/og/core-concepts.png?v=e4829aef06"
 ---
 
-一个测试可以混合使用三种步骤：
+测试由三种步骤构成，你可以自由决定测试的智能体化程度。智能体会规划完成目标所需的交互并判定断言，而定位器会严格执行你编写的操作。
 
-| 步骤 | API | 是否调用模型 |
+| 步骤 | API | 是否调用模型？ |
 | --- | --- | --- |
-| [目标](#goals) | `agent.act` | 是，除非由[缓存](/cache)回放 |
+| [目标](#goals) | `agent.act` | 是，除非从[缓存](/cache)回放 |
 | [断言](#assertions) | `agent.assert`、`agent.waitFor`、`agent.extract` | 是 |
 | [定位器](#locators) | `screen` 和 `expect` | 否 |
 
-使用[自定义执行器](/executors)时，`act` 和 `assert` 无需模型。
+测试可以是完全确定性的：仅使用定位器编写时，它绝不会调用模型，也不需要 API 密钥。测试也可以完全由智能体驱动，或者混合使用两者。你可以从任意一种开始，然后逐个步骤调整。
+
+一个不调用模型的确定性测试：
+
+```ts title="tests/add-todo.e2e.ts"
+import { test, expect } from 'e2e';
+
+test('adds a todo', async ({ app, screen }) => {
+  await app.open('/todos');
+  await screen.getByLabel('New todo').fill('Buy milk');
+  await screen.getByRole('button', 'Add').tap();
+
+  await expect(screen.getByTestId('todo')).toHaveCount(1);
+  await expect(screen.getByText('Buy milk')).toBeVisible();
+});
+```
+
+同一个应用，混入智能体步骤：
 
 ```ts title="tests/todos.e2e.ts"
 import { describe, test, expect } from 'e2e';
@@ -33,169 +50,82 @@ describe('todos', () => {
 });
 ```
 
-每个测试分三部分检查一种行为：准备初始状态，执行该行为，然后断言结果。
-
-对每次智能体调用、屏幕调用和 `expect.poll` 都使用 await。如果测试返回时仍有步骤在运行，测试会以 `STEP_NOT_AWAITED` 失败。
+每个测试检查一种行为：准备初始状态、执行通向一个目标的操作，然后断言结果。请始终对每次 `agent`、`screen` 和 `expect.poll` 调用使用 `await`。如果测试退出时仍有步骤在运行，e2e 会判定测试失败。
 
 ## 目标
 
-`agent.act` 接收一个目标，并执行完成目标所需的操作。目标完成时返回，目标失败时抛出错误。
+`agent.act` 接收一条自然语言指令，执行达成目标所需的交互，如果无法达成则抛出错误。你只需描述用户的意图（例如使用折扣码），智能体会自行判断该操作哪些控件：
 
 ```ts
-await agent.act('complete checkout with the test card');
-await agent.act('invite {email} as an editor', { params: { email: 'ada@example.test' } });
+await app.open('/checkout');
+await agent.act('apply the discount code SUMMER');
 ```
 
-每个目标都应是原子目标：一个结果，用一次检查即可确认。如果一条指令的两个部分各自都会产生值得检查的状态，就应拆成两个目标。一个测试可以包含多个目标。
+当 UI 频繁变动迫使你不断更新选择器，或者某个流程包含大量交互但很容易用自然语言描述（例如填写并提交表单）时，适合使用目标。即使移动按钮位置或重新设计表单，智能体仍能根据屏幕内容完成意图。目标还让你可以使用真实数据监控预发或生产环境，而无需预先构造种子数据。在这种情况下请使用测试账号，因为模型能看到屏幕上的内容。参阅[安全](/security)。
 
-```ts title="Bad: three goals in one call, no check between them"
-await agent.act('open the Pro plan, set the seats to {seats}, and check out', {
-  params: { seats: 3 },
-});
-```
+当测试中后续的检查通过后，e2e 会记录这些操作，并在下次运行时无需调用模型即可[回放](/cache)。当 UI 发生变化导致录制记录不再匹配时，智能体会[介入适应变化](/self-healing)。
 
-```ts title="Good: one atomic goal per call, arrange, act, assert"
-test('checks out the Pro plan', async ({ app, agent, screen }) => {
-  await app.open('/plans');
-  await agent.act('open the Pro plan');
-  await agent.act('set the seats to {seats}', { params: { seats: 3 } });
-  await agent.waitFor('the cart shows the Pro plan with 3 seats');
-
-  await agent.act('check out');
-
-  await expect(screen.getByText('Order confirmed')).toBeVisible();
-});
-```
-
-先执行准备目标，并在结尾等待它们达到的状态。接着执行被测目标，最后断言其结果。这样，失败信息就能指出哪个目标出了问题。每个目标都从自己的录制内容回放，并有独立的模型调用和操作[预算](/reference/agent#budgets)。为达成同一个结果而执行的操作不算单独的目标，例如打开包含控件的屏幕或菜单、滚动到控件、关闭横幅，或填写同一表单的字段。
-
-- 你控制目标的顺序，智能体选择操作。
-- 在测试结尾用 `expect` 检查结果。[回放缓存](/cache)只有在后续检查或等待通过后才会记录目标。
-- 使用屏幕上显示的词语。
-- 通过 `params` 提供测试数据。密码使用 `Secret`。模型绝不会收到其文本值。参阅[身份验证](/authentication)。
-- 对于每次运行都会变化的值，使用 `unique()`，以便[缓存能回放该步骤](/cache#what-must-match)：
-
-```ts
-import { unique } from 'e2e';
-
-const email = `ada+${Date.now()}@example.test`;
-await agent.act('sign up with email {email}', { params: { email: unique(email) } });
-```
-
-`act` 会在需要时获取截图。在某些引擎上，它可以在图像中的指定位置点击和输入。
-
-如果目标失败，阅读报告并让指令更具体。将多个目标都会用到的描述放进智能体的 [`context`](/agents)。
+一开始先为被测行为编写一次调用，并使用屏幕上显示的名称。当下一步需要已知状态时，[拆分流程](/agent-steps#split-a-long-flow-into-goals)。通过 `params` 传入测试数据：[`Secret`](/authentication) 可避免密码暴露给模型，[`unique()`](/cache#what-must-match) 可让每次运行都会变化的值依然能够回放。
 
 ## 断言
 
-断言会判定屏幕内容。模型能看到陈述、当前屏幕经过脱敏的文本快照、屏幕位置，以及智能体的上下文。它看不到之前的步骤或 `act` 的摘要。
+智能体断言会独立判定当前屏幕。模型看不到之前的步骤或 `agent.act` 的摘要。
 
-- `agent.assert` 检查当前屏幕。陈述不成立时以 `ASSERTION_FAILED` 失败。证据不足时以 `ASSERTION_INCONCLUSIVE` 失败。
-- `agent.waitFor` 等待条件成立。只有屏幕内容或位置发生变化时才调用模型。
-- `agent.extract` 将屏幕上的数据读入 [Standard Schema](https://standardschema.dev) 类型，例如 Zod。
+- **`agent.assert`** 检查当前屏幕，如果陈述不成立或证据不足则失败。
+- **`agent.waitFor`** 持续等待，直到条件成立。
+- **`agent.extract`** 将屏幕上的结构化数据读入 schema，例如 Zod 对象。
+
+当多种措辞或布局都能满足同一要求时，适合使用智能体断言，例如一条只需解释清楚问题而不要求逐字匹配的校验提示：
 
 ```ts
-import { expect } from 'e2e';
-import { z } from 'zod';
-
-await agent.assert('the dashboard shows a trial badge');
-await agent.waitFor('a download link appears', { timeout: 120_000 });
-await agent.assert('the chart trends upward', { vision: true });
-
-const data = await agent.extract('every todo title', {
-  schema: z.object({ titles: z.array(z.string()) }),
-});
-expect(data.titles).toContain('Buy milk');
+await agent.assert('the error message explains that an email address is required');
 ```
 
-对于模型生成的文本，检查其含义，而非完整句子。如果精确文本很重要，使用[定位器](#locators)。
-
-对于图表或布局等视觉检查，添加 `vision: true`。如果只想判定截图，使用 `vision: 'only'`。图像会增加输入 token 数。参阅[智能体参考](/reference/agent#vision)。
+检查含义时使用智能体断言，精确文案很重要时使用[定位器](#locators)。检查图表或布局时，传入 [`vision: true`](/reference/agent#vision)。[智能体步骤的工作原理](/agent-steps)说明了模型能看到什么以及每个步骤的成本。
 
 ## 定位器
 
-定位器查找已知控件，无需调用模型。当你知道确切操作或精确值时，使用定位器。
+定位器直接操作已知控件，无需调用模型。当你知道确切的交互方式或精确的预期值时，请使用 `screen` 和 `expect`：
 
 ```ts
-// Role and name first, label second, test ID last.
-await screen.getByRole('button', 'Sign in').tap();
-await screen.getByLabel('Email').fill('ada@example.test');
-
-// Scope into a row.
-const row = screen.getByRole('listitem').filter({ hasText: 'Design review' });
-await row.getByRole('button', 'Archive').tap();
-
-// Gestures and coordinates.
-await screen.swipe({ direction: 'up' });
-await screen.getByRole('image', 'Seat map').tap({ position: { x: 120, y: 48 } });
-
-// Assertions retry until they pass or time out.
-await expect(screen.getByRole('status')).toHaveText('2 remaining');
+await screen.getByLabel('Discount code').fill('SUMMER');
+await screen.getByRole('button', 'Apply').tap();
+await expect(screen.getByRole('status')).toHaveText('10% off');
 ```
 
-- 如果查询匹配到多个节点，操作、读取或单节点断言都会失败。使用 `.filter()`、`.first()` 或 `.nth()` 定位到一个节点。
-- `textContent()` 等直接读取会等待匹配项，然后只读取一次，不会为获取某个值而重试。
+对于本身就是被测对象的交互机制（例如空表单提交、键盘快捷键或拖动偏移量）、登录准备测试，以及无模型运行的项目，都应使用定位器。当结果是精确值、数量或状态，或者消息必须使用特定措辞时，请使用 `expect`。
 
-参阅 [screen 参考](/reference/screen)和 [expect 参考](/reference/expect#locator-matchers)。关于路由、Cookie、对话框和下载，参阅[使用浏览器](/reference/web)。
+优先按角色和名称查询，其次按标签，最后按测试 ID，使测试引用用户可识别的控件。当定位器匹配到多个元素时，针对单个元素的操作或断言会失败，因此请用 `.filter()`、`.first()` 或 `.nth()` 缩小范围。`expect` 会持续重试，直到通过或超时。参阅 [screen 参考](/reference/screen)、[expect 参考](/reference/expect#locator-matchers)，以及涵盖路由、Cookie、对话框和下载的[网页端参考](/reference/web)。
+
+## 组合使用
+
+操作和断言可以独立选择。让智能体应对不断变化的 UI，再用 `expect` 检查精确值：
+
+```ts
+await agent.act('apply the discount code SUMMER');
+await expect(screen.getByRole('status')).toHaveText('10% off');
+```
+
+或者用定位器填写并提交表单，再用 `agent.assert` 检查校验消息是否解释清楚了问题。
+
+- **目标会按你写的内容自适应。** 含糊的指令可能放行并非你本意的结果。如果具体路径很重要，请在目标中写明，或对这些操作使用定位器。在 `agent.act` 后紧跟 `expect` 可以捕获以错误方式通过的目标。
+- **模型调用会带来延迟、成本和偶发失误。** [回放缓存](/cache)能为 `agent.act` 消除绝大部分此类开销，而智能体断言始终实时运行。
 
 ## 组织测试
 
-```ts
-import { beforeEach, describe, test } from 'e2e';
+使用 `describe` 为测试分组，并在分组或测试上设置 `tags`、`retries` 或 `timeout`。[测试参考](/reference/test)列出了全部选项。
 
-describe('billing', { tags: ['billing'] }, () => {
-  beforeEach(async ({ app }) => { await app.open('/billing'); });
-
-  test('upgrades', { retries: 2, timeout: 60_000 }, async ({ agent }) => {
-    await agent.act('upgrade to Pro');
-  });
-});
-
-test('needs two organizations', async ({ app }) => {
-  test.skip((await countOrganizations()) < 2, 'nothing to switch to');
-  await app.open('/organizations');
-});
-```
-
-- 每个测试都在独立的尝试中运行。让测试从接近被检查屏幕的位置开始，这样每次运行都能跳过到达该屏幕的点击操作。在测试夹具或钩子中创建测试数据。在浏览器中，恢复[已保存的会话](/authentication)，并通过路径打开屏幕。在设备上，打开[深度链接](/mobile#the-device-fixture)。
-- 条件为 true 时，`test.skip(condition, reason)` 会停止测试，并将状态设为 `skipped`。
-- 对于跨多个测试的流程，在分组上设置 `{ serial: true }`。这些测试会在同一个工作进程中依次运行，并一起重试。
-- 使用 `test.extend` 进行准备和清理。参阅[编写测试夹具](/fixtures)。
-- 从 `@e2e-dev/web`、`@e2e-dev/mobile` 或 `@e2e-dev/desktop` 导入 `test`，为 `browser`、`device` 或 `desktop` 测试夹具提供类型。
-
-[测试参考](/reference/test)列出了全部选项。
-
-## 运行单个测试
-
-<CodeGroup>
-```bash npm
-npx e2e run tests/signup.e2e.ts:12   # the test at line 12
-npx e2e run --grep checkout          # tests with a matching title
-npx e2e run --target web             # one target
-```
-
-```bash pnpm
-pnpm exec e2e run tests/signup.e2e.ts:12   # the test at line 12
-pnpm exec e2e run --grep checkout          # tests with a matching title
-pnpm exec e2e run --target web             # one target
-```
-
-```bash bun
-bunx e2e run tests/signup.e2e.ts:12   # the test at line 12
-bunx e2e run --grep checkout          # tests with a matching title
-bunx e2e run --target web             # one target
-```
-</CodeGroup>
-
-[CLI 参考](/reference/cli#e2e-run)列出了全部标志。
+- **从尽量接近被测屏幕的位置开始。** 每个测试都在各自的尝试中运行，因此可以在[测试夹具](/fixtures)中创建数据、恢复[已保存的会话](/authentication)、直接打开 URL，或在移动端使用[深度链接](/mobile#the-device-fixture)。
+- **复用重复部分。** 重复使用的定位器存为 `const`，准备逻辑放进钩子或测试夹具，多个测试共同操作的屏幕则封装为[页面对象](/page-object-model)。
+- **串联有依赖关系的测试**：在 `describe` 上设置 [`{ serial: true }`](/reference/test#serial)，它们会在同一个工作进程中按顺序运行并一起重试。
 
 ## 下一步
 
 <CardGroup cols={2}>
-  <Card title="缓存" icon="box-archive" href="/cache">
-    回放已通过的目标，无需调用模型。
-  </Card>
   <Card title="智能体步骤的工作原理" icon="list-check" href="/agent-steps">
     判定结果、退出码，以及模型看到的内容。
+  </Card>
+  <Card title="自修复测试" icon="bandage" href="/self-healing">
+    了解已录制的流程变化时，智能体如何恢复。
   </Card>
 </CardGroup>

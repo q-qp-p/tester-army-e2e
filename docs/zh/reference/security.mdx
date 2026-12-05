@@ -1,6 +1,6 @@
 ---
 title: 安全规则
-description: 运行器对模型输入、工具调用、机密值、脱敏、会话、回放缓存、产物和网络连接执行的所有规则。
+description: "e2e 运行器对模型输入、工具调用、机密值、脱敏、会话、回放缓存、产物和网络连接执行的所有安全规则参考。"
 "og:image": "https://e2e.com/docs/images/og/reference/security.png?v=888009ffe4"
 "twitter:image": "https://e2e.com/docs/images/og/reference/security.png?v=888009ffe4"
 ---
@@ -47,7 +47,7 @@ description: 运行器对模型输入、工具调用、机密值、脱敏、会�
 - 项目工具必须使用带有 `execute` 的 `defineTool`，且不能替换内置名称。项目工具保留传给 `defineTool` 的 schema，因此是移除还是拒绝未声明的键，由该 schema 决定。
 - 只有只读项目工具可以请求观测。
 - 调用步骤未提供的工具，或向声明字段的内置工具传入未声明参数，都不会执行。模型会将拒绝信息作为调用结果读取并重试。
-- 运行器绝不会将模型文本作为代码、选择器、Shell 命令或配置求值。唯一的例外是 MCP 服务器的 [`run_code`](/reference/mcp#run_code)：它在服务器的 Node 进程中不受限制地运行编码智能体的 JavaScript，拥有测试文件的权限。智能体本来就可以编写并运行测试。`run_code` 返回的内容中，每个已配置密钥的原值会被遮盖。这只能防止意外，并不是安全边界：代码可以从配置文件、环境变量或应用中读取所有已配置的密钥和凭据，并能以变化后的形式返回。不要让你不愿托付项目文件和密钥的智能体连接。还要注意，限制智能体 Shell 的客户端仍可能在限制之外运行此服务器。
+- 运行器绝不会将模型文本作为代码、选择器、Shell 命令或配置求值。唯一的例外是 MCP 服务器的 [`run_code`](/reference/mcp#run_code)：它在服务器的 Node 进程中不受限制地运行编码智能体的 JavaScript，拥有测试文件的权限。`run_code` 返回的内容中，每个已配置机密值的原值会被脱敏。这并不是安全边界：代码可以从配置文件、环境变量或应用中读取所有已配置的机密值和凭据，并能以变化后的形式返回。不要让你不愿托付项目文件和机密值的智能体连接。限制智能体 Shell 的客户端仍可能在限制之外运行此服务器。`run_code` 默认开启，没有标志可以关闭它：批准服务器 `call` 工具的客户端也会同时批准 `run_code`。
 
 | 失败代码 | 触发条件 |
 | --- | --- |
@@ -62,6 +62,9 @@ description: 运行器对模型输入、工具调用、机密值、脱敏、会�
 | 被拒绝的操作 | 原因 |
 | --- | --- |
 | 导航到 `http:` 和 `https:` 以外的任何协议，`about:blank` 除外 | `file:`、`data:`、`javascript:` 和 `view-source:file:` 等包装协议会加载本地或内联内容。 |
+| 向 `http:` 和 `https:` 以外的任何协议（包括 `about:blank`）发起 `request` 调用 | 它只发送 HTTP 请求；其他协议没有可供读取的响应。 |
+| 在 `app.url` 为文件的测试目标上：导航到该文件目录之外的文件，或导航到目录 | 智能体可能打开你有权读取的任意文件，并将其发送到 http(s) 地址。 |
+| 在此类测试目标上：页面自行跳转到目录之外的文件或目录后，智能体步骤进行观测 | 屏幕内容不会提供给模型、追踪记录或失败证据。 |
 | 格式错误的 URL | 不会进行任何修复。 |
 | `Secret` 进入 JSON 输出位置 | 句柄不携带值，任何实际值都不得序列化。 |
 | 使用 getter 或 `toHaveValue`、`toHaveText`、`toContainText`、`toHaveAttribute` 匹配器读取安全字段的值、文本或属性 | 应断言结果，而不是机密值。被隐藏的值经过脱敏，并非空值或不存在。 |
@@ -80,12 +83,17 @@ description: 运行器对模型输入、工具调用、机密值、脱敏、会�
 | 入口 | 接受 | 拒绝 |
 | --- | --- | --- |
 | `app.open`、`browser.goto`、智能体的 `navigate` 操作 | `http:`、`https:` 和完全匹配的 `about:blank` | 其他所有协议 |
+| [`request`](/reference/request) 测试夹具 | `http:` 和 `https:`，且 URL 中不含凭据 | 其他所有协议，包括 `about:blank` |
 | 设置了 `app.linkBase` 的设备测试目标上的 `app.open(path)` | 拼接后的链接或绝对链接：应用自定义协议，或 `http:` 和 `https:` | `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` |
 | `device.openLink` | 任意绝对 URL：应用自定义协议，或 `http:` 和 `https:` | `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` |
 | `device.openApp`、`open_app` 工具 | 应用 ID | 链接 |
 | `e2e login` 打开的浏览器 | `http:` 和 `https:` | 其他所有协议；改为打印链接，由你自行打开 |
 
 - 运行器不会重新检查重定向，也不会连接弹出页面。注册 `browser.onDialog` 来处理浏览器对话框。
+- 在文件测试目标上，页面中的链接或脚本仍可能将浏览器带到其可读的任意文件。此时不会获取模型观测、追踪记录屏幕或失败屏幕文本。你测试代码自身的读取（`textContent()`、`screen.tree()`、`app.screenshot()`）仍然有效，因为测试代码是受信任的。
+- 文件应用的任何截图都不会发送给模型或自行保留。`agent.assert` 和失败处理不会保留截图，`vision: 'only'` 会触发 `POLICY_DENIED`。
+- 你启用的[`video`](/reference/config#video) 会录制浏览器访问的所有位置，包括目录之外的文件。
+- 应用文件所在目录即为全部可读范围。如果在项目根目录中，这会包含 `.env` 和 `.git`。
 
 <Warning>
 没有源白名单。智能体可以跟随应用前往其他站点，并在那里使用步骤中的机密值。
@@ -103,14 +111,12 @@ description: 运行器对模型输入、工具调用、机密值、脱敏、会�
 - 同一主机的其他端口、子域名，以及 `vercel.app` 等共享域下的同级主机，都属于其他源。除下文说明的情况外，从那里发起的请求不携带 `headers`，来自那里的 `401` 也不会得到响应。
 - `headers` 取决于请求最初发起的源。向允许的源发起的请求会在所有重定向中保留它们，无论重定向到哪个源。从其他源发起的请求不携带它们，即使重定向到允许的源也是如此。
 - `basicAuth` 响应发出 `401` 的源。重定向到其他源，例如从 `http:` 到 `https:`，或从根域名到 `www`，不会得到响应，除非你列出了最终落点的源。
-- 在 WebKit 中，如果允许的源使用其协议的默认端口（`https://staging.example.com`）或 IPv6 主机，`basicAuth` 会响应任何源的 `401`。WebKit 无法将凭据限定到此类源。
+- 在 WebKit 中，如果允许的源使用其协议的默认端口（`https://staging.example.com`）或 IPv6 主机，`basicAuth` 会响应任何源的 `401`。
 - 额外源必须是没有路径、查询字符串或片段的 `http:` 或 `https:` 源，例如 `https://api.example.com`。其他形式、主机中的 `*` 和端口 `0` 都会在加载配置时触发 `INVALID_CONFIG`。
 
 ### 站点检查
 
-浏览器引擎通过比较主机名来判断哪些内容属于测试目标的站点。观测会排除其他站点的子框架和 `data:` 框架。
-
-检查会在不使用公共后缀列表的情况下近似计算可注册域。`vercel.app` 等共享托管域会被视为同一个站点。
+观测会排除其他站点的子框架和 `data:` 框架。浏览器引擎在不使用公共后缀列表的情况下比较主机名，因此 `vercel.app` 等共享托管域会被视为同一个站点。
 
 ### 填入机密值
 
@@ -132,7 +138,7 @@ test('connect Stripe', async ({ screen, agent }) => {
 | 模型指示的填入（`type_secret`） | 步骤声明了机密值。机密值已配置。目标是最新观测中已启用、可编辑的输入框。密码填入密码字段。回放时重复这些检查。 |
 | 确定性 `fill(secret)` | 不检查字段：测试代码已选择字段。仍会注册该值以进行脱敏。 |
 
-运行器在主机上解析值并将其传给引擎。模型从不会看到或选择实际值。
+模型从不会看到或选择实际值。
 
 ### 填入机密值后的截图
 
@@ -182,7 +188,7 @@ export default {
 
 | 规则 | 详情 |
 | --- | --- |
-| 匹配形式 | 原始形式、JSON 转义、HTML 转义和百分号编码形式，不区分字母大小写（因此 CSS `text-transform` 无法隐藏它），以及合并空白后的形式。 |
+| 匹配形式 | 原始形式、JSON 转义、HTML 转义、百分号编码，以及 `console.log` 在值中打印字符串时的形式（包括跨行延续的长多行字符串），不区分字母大小写（因此 CSS `text-transform` 无法隐藏它），以及合并空白后的形式。 |
 | 截断文本 | 按长度上限截断的文本，如果以某个值的前 8 个或更多字符结尾，或以长度不足 16 的值的前半部分结尾，会被遮盖；支持原始形式和合并空白后的形式。 |
 | 观测到的屏幕 | 每个字符串（名称、文本、值、测试 ID、属性、选择器、框架路径）都会在模型、执行器的树、回放缓存描述符或结束锚点读取之前脱敏一次。 |
 | 标题 | 运行器收集测试文件时脱敏。测试 ID、`--grep`、报告器，以及产物和失败页面的文件名看到的都是 `<secret:name>`。两个只在机密值上不同的标题会形成重复的标题路径。 |
@@ -191,6 +197,40 @@ export default {
 | 最小长度 | 短于 6 个字符的静态值会触发 `INVALID_CONFIG`。提供方返回此类值会使填入失败。 |
 | 断言 | 不受影响。脱敏只改写运行器报告的内容。 |
 | 缓存条目 | 机密值及其截断部分绝不会进入缓存条目。 |
+
+### 提供方密钥
+
+模型提供方或编码智能体登录所用的密钥会从终端、报告、追踪记录页面，以及运行发送给模型的屏幕、工具结果、模型自身文本和配置编写的 `system` 文本（适用于内置智能体或 `acp()`）中脱敏。每个密钥显示为 `<secret:NAME>`。
+
+| 来源 | 标记中的名称 |
+| --- | --- |
+| 每个[模型提供方](/models)的密钥变量，例如 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`AI_GATEWAY_API_KEY` 和 `OPENROUTER_API_KEY`，以及运行环境或 `acp()` 智能体环境中的 `ANTHROPIC_AUTH_TOKEN`、`CLAUDE_CODE_OAUTH_TOKEN`、`CODEX_API_KEY`、`LLM_API_KEY`、`OPENCODE_API_KEY` 和 `VERCEL_OIDC_TOKEN` | 该变量名 |
+| 运行发送的[订阅登录](/subscriptions) | `<provider>.access-token`、`<provider>.refresh-token` |
+| `codex()` 在智能体的 `CODEX_HOME` 或主目录的 `.codex` 下的 `auth.json` 中找到的登录信息 | `codex.api-key`、`codex.id-token`、`codex.access-token`、`codex.refresh-token` |
+| `codex()` 发送给适配器的显式 `DEFAULT_AUTH_REQUEST` 中的 API 密钥 | `codex.api-key` |
+| 通过 [`registerProviderKey`](/executors#provider-keys) 注册的密钥 | 你提供的名称 |
+
+| 规则 | 详情 |
+| --- | --- |
+| 仅匹配完整密钥 | 按上述形式完整匹配密钥。按长度上限截断时，仅在至少保留一半且不少于 16 个字符时匹配。密钥的其他片段不匹配。 |
+| 长度 | 短于 20 个字符的值（例如本地模型服务器的占位符 `ollama`）保持原样。请将较短的真实密钥列在 [`secrets`](/reference/config#secrets) 下。超过 8,192 个字符的值也保持原样。 |
+| 输出 | 运行会暂存未结束行的末尾，以免它后续拼接成密钥，方式与机密值相同。不带换行符打印的提示会随下一次输出显示，如果测试随后阻塞进程直到停止，该输出会丢失。 |
+| 测试期间加载的密钥 | 每次记录步骤前都会重新读取上述提供方变量。在 `beforeEach` 中加载的密钥会覆盖后续步骤。 |
+| 下载 | 应用可能会返回通过 `inheritEnv` 传入的运行器密钥。要覆盖仅通过 `command.env` 提供的密钥，还需在 `secrets` 下声明其值。扫描限制参阅[下载](#downloads)。 |
+| 错误 | 当步骤抛出 `MODEL_PROVIDER_FAILED`、`CONTEXT_OVERFLOW` 或 `MODEL_OUTPUT_INVALID` 时，捕获的错误文本已脱敏，且不包含提供方 SDK 的原始 `cause`。请按 `error.code` 匹配。 |
+| 会话 | 提供方密钥绝不会加入[会话](#sessions)保存的机密值中。应用保存在自身状态（例如浏览器存储）中的内容会按应用写入的原样加密保存。 |
+| 同时也是机密值的密钥 | 保持为你的机密值：沿用其名称，且其片段也会像任何机密值一样匹配。 |
+
+以下密钥不会脱敏：
+
+- 在代码中传入的密钥，例如 `createOpenAI({ apiKey })`，除非你注册它或将其列在 [`secrets`](/reference/config#secrets) 下，
+- 其他变量中的密钥，例如自定义提供方的变量，
+- 写在测试或 `describe` 标题、跳过原因或 `e2e explore` 目标中的密钥。请将其列在 `secrets` 下，
+- `command.log`，与所有机密值一样，
+- 编码智能体保存在操作系统密钥链中的登录信息，以及 Claude Code 自身的登录文件，
+- 发回给模型的推理内容和其自身工具调用的参数。其普通文本会脱敏，
+- JSON 服务密钥或密钥文件，例如 `AICORE_SERVICE_KEY` 和 `GOOGLE_APPLICATION_CREDENTIALS`，
+- 当 `NODE_DEBUG` 指定 `child_process` 或 `net` 时，Node 输出中不属于本次运行机密值或上述提供方密钥的所有令牌和密码。运行会[发出警告](/reference/environment#diagnostics)并继续。
 
 ### 脱敏的边界
 
@@ -231,8 +271,8 @@ export default {
 | 属性 | 值 |
 | --- | --- |
 | 位置 | [输出目录](/reference/config#output)下的 `sessions/<runId>/`（默认 `.e2e/sessions/<runId>/`），目录权限为 `0700`，文件权限为 `0600` |
-| 加密算法 | AES-256-GCM，每次保存使用新的 12 字节 IV |
-| 密钥 | 每次运行生成 32 个随机字节，仅保存在内存中。工作进程通过 IPC 接收，绝不经过磁盘或环境变量。 |
+| 加密算法 | AES-256-GCM |
+| 密钥 | 每次运行生成 32 个随机字节，仅保存在内存中，绝不写入磁盘或环境变量。 |
 | 绑定到 | 运行 ID、测试目标、引擎名称和版本、平台及应用身份，全部作为附加数据进行认证 |
 | 有效期 | 最长 24 小时；如果保存的状态声明了更早的到期时间，则提前过期 |
 | 清理 | 运行结束时删除目录 |
@@ -291,11 +331,13 @@ export default {
 | `registry.npmjs.org` | 终端中运行的 CLI 命令每天最多发送一次请求，检查是否有更新的 e2e 版本。在 CI 中、标准错误被管道重定向时、执行 `e2e mcp` 和 `e2e upgrade` 时，以及设置 `E2E_UPDATE_CHECK_DISABLED`、`NO_UPDATE_NOTIFIER`、`E2E_TELEMETRY_DISABLED` 或 `DO_NOT_TRACK` 时跳过。每次运行 `e2e feedback` 发送一次请求，使用 `--allow-outdated` 或设置 `E2E_TELEMETRY_DISABLED` 或 `DO_NOT_TRACK` 时跳过。每次运行 `e2e upgrade`，为项目中以注册表版本列出的每个 `e2e` 或 `@e2e-dev/*` 包发送一次请求；如果包管理器设置了 `npm_config_registry`，则改为请求该地址；随后包管理器从自己的注册表安装。 |
 | `api.limrun.com`（或 `LIMRUN_BASE_URL`）及其设备 | 仅来自 [`limrun()`](/integrations/limrun)。使用 `LIMRUN_API_KEY` 登录。 |
 | Kernel API 及其托管浏览器 | 仅来自 [`kernel()`](/integrations/kernel)。 |
+| `api.notte.cc`（或 `NOTTE_API_URL`）及其托管浏览器 | 仅来自 [`notte()`](/integrations/notte)。使用 `NOTTE_API_KEY` 登录。会话的控制台链接会写入日志；带令牌的查看器 URL 绝不会写入。 |
 | TestMu AI 的 CDP 中心及其托管浏览器 | 仅来自 [`testmuBrowsers()`](/integrations/testmu#run-web-targets-in-browsers)。用户名和访问密钥只通过 CDP URL 传输，绝不出现在日志行中。 |
-| `mobile-hub.lambdatest.com`、`mobile-api.lambdatest.com`（或 `TESTMU_API_ENDPOINT`）和 `manual-api.lambdatest.com` | 仅来自 [`testmu()`](/integrations/testmu#run-mobile-targets-on-devices)。使用 `LT_USERNAME` 和 `LT_ACCESS_KEY` 登录。每个会话中，agent-device 会在 API 目录中查找设备，将本地 `app` 上传到 `manual-api.lambdatest.com`，并在 TestMu AI 的 Appium 中心运行会话。提供方只在某次尝试录制视频时才向 API 请求会话视频。 |
-| `hub-cloud.browserstack.com` 和 `api-cloud.browserstack.com`（或 `BROWSERSTACK_API_ENDPOINT`） | 仅来自 [`browserstack()`](/integrations/browserstack)。使用 `BROWSERSTACK_USERNAME` 和 `BROWSERSTACK_ACCESS_KEY` 登录。每个会话中，agent-device 会在 App Automate API 中查找设备、上传本地 `app`，并在 BrowserStack 的 Appium 中心运行会话。对于 `https` `app`，提供方让 API 每次运行获取一次构建产物，并只在某次尝试录制视频时向 API 请求会话视频。 |
+| `mobile-hub.lambdatest.com`、`mobile-api.lambdatest.com`（或 `TESTMU_API_ENDPOINT`）和 `manual-api.lambdatest.com` | 仅来自 [`testmu()`](/integrations/testmu#run-mobile-targets-on-devices)。使用 `LT_USERNAME` 和 `LT_ACCESS_KEY` 登录。本地 `app` 会上传到 `manual-api.lambdatest.com`。 |
+| `hub-cloud.browserstack.com` 和 `api-cloud.browserstack.com`（或 `BROWSERSTACK_API_ENDPOINT`） | 仅来自 [`browserstack()`](/integrations/browserstack)。使用 `BROWSERSTACK_USERNAME` 和 `BROWSERSTACK_ACCESS_KEY` 登录。本地 `app` 会被上传，API 会自行获取 `https` `app`。 |
+| `backend.revyl.ai`（或 `REVYL_API_URL`） | 仅来自 [`revyl()`](/integrations/revyl) 和 [`revylBrowsers()`](/integrations/revyl#run-web-targets-in-browsers)。两者均使用 `REVYL_API_KEY` 登录。Revyl 设备会自行下载 `https` `app`。对于录制视频的尝试，`revylBrowsers()` 会从 Revyl 返回的签名存储 URL 下载录像。CDP URL 绝不会写入日志。 |
 | `api.e2b.app` 及其沙盒（或 `E2B_DOMAIN`、`E2B_API_URL`、`E2B_SANDBOX_URL`） | 仅来自 [`e2b()`](/integrations/e2b#run-android-targets) 和 [`e2bBrowsers()`](/integrations/e2b#run-web-targets-in-browsers)。使用 `E2B_API_KEY` 登录。引擎通过 `127.0.0.1` 上的隧道访问各沙盒的 agent-device 或 Chromium（[沙盒如何保持私有](/integrations/e2b#how-the-sandboxes-stay-private)），`e2b()` 也通过该隧道发送 `.apk`。每个 Android 沙盒在缺少 Node 时从 `nodejs.org` 下载 Node，并从 npm 安装 agent-device。 |
-| Expo API 和模拟器的 agent-device 守护进程 | 仅来自 [`expoSimulators()`](/integrations/eas) 或其已弃用的别名 `easSimulators()`。使用 `EXPO_TOKEN` 登录，否则使用 `~/.expo/state.json` 中的 eas-cli 登录信息。在 CI 运行器上，设置 `EXPO_TOKEN`，或不要在运行器的主目录中保留该登录信息。 |
+| Expo API 和模拟器的 agent-device 守护进程 | 仅来自 [`expoSimulators()`](/integrations/eas) 或其已弃用的别名 `easSimulators()`。使用 `EXPO_TOKEN` 登录，或回退到 `~/.expo/state.json` 中的 eas-cli 登录信息。在 CI 运行器上，设置 `EXPO_TOKEN`，或不要在运行器的主目录中保留该登录信息。 |
 | `mcr.microsoft.com` | 仅来自 [`smol()`](/integrations/smol)，用于拉取 Playwright 镜像。随后机器拥有不受限制的网络访问权限，并可通过 `host.smolvm.internal` 访问你计算机回环地址上的每个端口，而不只是 `hostPorts`（[配置提供方](/integrations/smol#set-up-the-provider)）。 |
 | 包注册表 | `e2e init` 安装依赖项时。 |
 | 被测应用 | 每次运行，以及应用自身加载的任何内容。 |
@@ -310,4 +352,4 @@ export default {
 | --- | --- |
 | `e2e mcp` | 使用 stdio，并采用与测试运行相同的操作授权。默认允许打开四个会话（[`--max-sessions`](/reference/mcp)，范围 1 到 16）。关闭空闲会话。`open_session {engine}` 加载智能体指定的已安装包，并调用指定的导出。与配置中的导入一样，这些代码拥有服务器的全部权限。`engine` 只能指定包，不能指定路径或 URL，服务器不会安装任何内容。 |
 | `e2e explore` | 向每个步骤提供所有已配置的凭据。探索器可以看到账号名称和用户名。密码始终是句柄，需要支持敏感值填入的引擎；没有此类引擎时，探索器会跳过密码。没有凭据时，它可能使用编造的测试凭据登录，并以纯文本输入。 |
-| `e2e explore --changed-since` | 向模型发送从基准提交起的提交消息、已更改文件名和已提交补丁，并截断以适应上下文。未被任何提交更改的文件（例如 CI 写入的文件），以及已提交文件后续的本地修改，只发送名称，不读取内容。配置以字符串形式提供的机密值及其连续 8 个或更多字符的片段会脱敏。机密值提供方返回的值，以及已提交到仓库但未在配置中命名的机密值，会传给模型。 |
+| `e2e explore --changed-since` | 向模型发送从基准提交起的提交消息、已更改文件名和已提交补丁，并截断以适应上下文。在 GitHub Actions 的 `pull_request` 或 `pull_request_target` 作业，或 GitLab 合并请求流水线中，还会发送拉取请求（PR）的标题和描述。未被任何提交更改的文件（例如 CI 写入的文件），以及已提交文件后续的本地修改，只发送名称，不读取内容。配置以字符串形式提供的机密值及其连续 8 个或更多字符的片段会从所有这些内容中脱敏。机密值提供方返回的值，以及已提交到仓库但未在配置中命名的机密值，会传给模型。 |

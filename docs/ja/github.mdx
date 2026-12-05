@@ -1,7 +1,7 @@
 ---
 title: プルリクエストへのコメント
 sidebarTitle: GitHub PR コメント
-description: "@e2e-dev/github レポーターが GitHub Actions から実行ごとにひとつのコメントを投稿し、再実行時に更新します。"
+description: "@e2e-dev/github レポーターを使い、GitHub Actions から e2e のテスト結果をプルリクエストのコメントとして投稿し、実行ごとに 1 つのコメントを最新に保ちます。"
 "og:image": "https://e2e.com/docs/images/og/github.png?v=be9fcc65d9"
 "twitter:image": "https://e2e.com/docs/images/og/github.png?v=be9fcc65d9"
 ---
@@ -134,7 +134,7 @@ Evidence: [screenshot](https://github.com/acme/shop/actions/runs/123#artifacts)
 | 中断 | 成功 | passed |
 | その他 | 実行なし | 最初の結果 |
 
-最初の実行のフィルター情報と除外されたテストは、コメントに残ります。
+最初の実行のフィルター情報と除外されたテストは、コメントに残ります。2 回目の再実行も同じように統合されるため、最初の実行の結果はコメントに残ります。
 
 再実行すべきものが残っている間、コメントは赤のままです。対象は次のとおりです。
 

@@ -59,7 +59,7 @@ export default {
 
 ループは、エントリーの `model`、または `createToolLoopExecutor({ model })` に指定したモデルで、ステップごとに最大 `maxModelCalls` ターン実行します。エグゼキューター自身に `judge` を持たせることもできます。エントリーにも同じオプションを設定する場合、両方が同じプロバイダーとモデルを指す必要があります。異なると設定読み込みが `INVALID_CONFIG` で失敗します。
 
-`buildPrompt` は文字列またはメッセージ履歴を返します。`prepareMessages` はターン間に実行され、履歴を短くするか、進展がない場合に `{ messages, stop }` を返します。`prepareMessages` がメッセージを書き換えると、その場で変更しても置き換えても、リクエストの先頭部分が変わります。Anthropic モデルでは推論がこの先頭部分に結び付いているため、ループはそのメッセージ以降の推論を送らなくなります。プロバイダーがリクエストを大きすぎるとして拒否した場合、ループは履歴を短くし、リクエストが小さくなれば 1 回だけ再試行します。小さくならなければ `CONTEXT_OVERFLOW` で失敗します。以前の画面が根拠になるアサーションループでは、`inconclusiveOnOverflow: true` を設定すると代わりに `ASSERTION_INCONCLUSIVE` で失敗します。`guard()` は、ステップが終了処理に入ると新たなツール呼び出しを止め、モデルに失敗をテキストで返します。`ctx.actions` が各操作を許可、集計、記録するため、これらのステップは[キャッシュ](/cache)から再生でき、`tap` に対応するどのエンジンでも動きます。
+`buildPrompt` は文字列またはメッセージ履歴を返します。`prepareMessages` を使うと、ターン間で履歴を短くしたり、ステップが停滞したときに早期終了したりできます。プロバイダーがコンテキスト長を理由にリクエストを拒否した場合、ループは履歴を圧縮し、失敗する前に 1 回だけ再試行します（代わりに判定不能として終了したいアサーションループでは `inconclusiveOnOverflow: true` を設定してください）。`guard()` は、ステップが終了処理に入ると新たなツール呼び出しを止め、エラーをテキストとしてモデルに返します。`ctx.actions` 経由で実行される操作は認可、予算管理、記録が行われるため、対応するどのエンジンでも[リプレイキャッシュ](/cache)と連携して動作します。
 
 カスタムツールと一緒に組み込みの操作も使うには、`createGrammarTools(ctx, { guard })` をツールセットに展開します。ターゲットのエンジンが対応する動詞に応じて、組み込みエージェントの操作ツールを返します。各結果には画面の変化が含まれます。`BASE_RULES` は、これらのツールに対する組み込みエージェントの指示です。`system` の先頭に置いてください。
 
@@ -133,7 +133,7 @@ export default {
 | `ctx.attachTurns(turns)` | モデルのターン（`{ index, calls, outcome }`）を短縮した記録としてステップに保持。失敗したステップの下に直近のものを表示します |
 | `ctx.attachScreenshot(pixels, label)` | 観測した画像をステップの `screenshot` アーティファクトとして保持し、レポート内の ID を返します |
 
-`tapAt(point)` と `hoverAt(point)` は、エンジンの座標操作を呼び出します。座標操作がない場合は、その地点にある、観測で列挙されたコントロールを操作します。`dragAt(from, to)` は、エンジンの `dragTo` ポインター操作で 2 点間をドラッグします。それがなくても `dragTo` 操作に対応するエンジンなら、2 点がそれぞれ別の列挙済みコントロール上にあるときに ID でドラッグします。それ以外の `dragAt` は `UNSUPPORTED_CAPABILITY` で失敗します。`hitTest(point)` は操作せずに、その座標のコントロールを探します。キーボードに対応するエンジンには、フォーカス中のコントロール向けの `typeText`、`pressKey`、`dismissKeyboard` が加わります。`upload(target, paths)` はプロジェクト相対パスと、[アップロードポリシー](/reference/agent#action-tools)にある `sample:` ファイルを受け取ります。プロジェクトルート外や隠しパスは `POLICY_DENIED`、存在しないファイルは `INVALID_ARGUMENT` で拒否します。
+`tapAt(point)` と `hoverAt(point)` は、エンジンの座標操作を呼び出します。座標操作がない場合は、その地点にある、観測で列挙されたコントロールを操作します。`dragAt(from, to)` は、エンジンの `dragTo` ポインター操作で 2 点間をドラッグします。それがなくても `dragTo` 操作に対応するエンジンなら、2 点がそれぞれ別の列挙済みコントロール上にあるときに ID でドラッグします。それ以外の `dragAt` は `UNSUPPORTED_CAPABILITY` で失敗します。`swipeAt(from, to)` は、`swipeTo` ポインター操作で 2 点間をスワイプします。始点は `tapAt` の座標と同様に記録され、リプレイではそこからの軌跡を保持します。`hitTest(point)` は操作せずに、その座標のコントロールを探します。キーボードに対応するエンジンには、フォーカス中のコントロール向けの `typeText`、`pressKey`、`dismissKeyboard` が加わります。`upload(target, paths)` はプロジェクト相対パスと、[アップロードポリシー](/reference/agent#action-tools)にある `sample:` ファイルを受け取ります。プロジェクトルート外や隠しパスは `POLICY_DENIED`、存在しないファイルは `INVALID_ARGUMENT` で拒否します。
 
 観測の `keyboardVisible` は画面キーボードの表示状態を示します。エンジンが判断できない場合は省略されます。
 
@@ -143,7 +143,21 @@ export default {
 
 `act` と `assert` は、エージェントの `maxSteps`、`maxModelCalls`、`timeout` とともに `runStep` に届きます。`assert` の `vision` は、エグゼキューターが `vision: true` を宣言している場合だけ `ctx.step.vision` に届きます。宣言していなければ、呼び出しは `UNSUPPORTED_CAPABILITY` で失敗します。`screenshot` は、エグゼキューターが返した判定の後にも証拠を添付します。
 
-`waitFor` と `extract` は、引き続き組み込みの判定を使います。モデルが設定されていない場合は `MODEL_UNAVAILABLE` で失敗します。
+`act` 呼び出しの `tools` も同じルールに従います。エグゼキューターが `tools: true` を宣言している場合だけ `ctx.step.tools` として届きます。モデルへ提供するには `createProjectTools(ctx, ctx.step.tools ?? {})` を使います。これにより、ステップの使用量管理のもとでツールが実行されます。
+
+`waitFor` と `extract` は、エージェントの `judge` または `model` で組み込みの判定を使います。どちらも設定されていない場合は、エグゼキューターの任意の `answer(question)` が呼ばれます。e2e は機密情報を秘匿した画面と指示をテキストとして送り、`vision` が指定されている場合はスクリーンショットを `images` に入れて渡したうえで、返ってきた JSON を検証します。`answer` がない場合は `MODEL_UNAVAILABLE` で失敗します。
+
+```ts
+const own: StepExecutor = {
+  name: 'house-brain',
+  runStep,
+  async answer({ system, prompt, signal }) {
+    return { text: await complete(system, prompt, signal) };
+  },
+};
+```
+
+[`e2e explore`](/explore) は、`extend(extension)` を持つエグゼキューター上で実行されます。`extend(extension)` は `extension.system` に従い `extension.tools` を提供するコピーを返します。`e2e/agent` の `createProjectTools(ctx, tools)` を使うと、それらのツールをステップの使用量管理のもとで実行できます。`extend` がない場合、explore はエグゼキューターの代わりに組み込みエージェントを実行します。
 
 ## 判定を返す
 
@@ -163,7 +177,7 @@ export default {
 
 ## ページを直接操作する
 
-Web エンジンでは、`@e2e-dev/web` の `surfaceOf(handle)` から現在の試行の `Page` と `BrowserContext` を取得できます。アクティブな試行の外では、どちらのアクセサーも `INVALID_STATE` を投げます。`page()` はページが開かれていない場合にも投げます。
+Web エンジンでは、`@e2e-dev/web` の `surfaceOf(handle)` から現在の試行の `Page` と `BrowserContext` を取得できます。どちらのアクセサーも、アクティブな試行の外や、どのターゲットも実行していないハンドル上では `INVALID_STATE` を投げます。`page()` はページが開かれていない場合にも投げます。
 
 ```ts
 import type { E2EConfig, StepExecutor } from 'e2e';
@@ -190,6 +204,26 @@ export default {
 ```
 
 Playwright の直接呼び出しは、操作の認可とリプレイキャッシュを通らず、アーティファクトも残しません。ステップの期限と判定の記録は引き続き適用されます。
+
+## プロバイダーキー
+
+実行は、環境内で見つかった[プロバイダーキー](/reference/security#provider-keys)をエグゼキューターの返り値すべてから秘匿します。残りのケースは `e2e/agent` の 5 つの関数で扱います。
+
+| 関数 | 用途 |
+| --- | --- |
+| `registerProviderKey(name, value)` | エージェント自身のログインファイルから読み込むなど、一覧にある環境変数に含まれないログイン用キーを登録します。以降は `<secret:name>` として表示されます。`name` には英数字、`_`、`.`、`-` が使えます。20 文字未満、8,192 文字超、または文字列でない値はそのままにされます。 |
+| `registerProviderKeys(env)` | 実行自身の環境以外でエージェントを起動する際、その環境にある一覧対象の変数を登録します。 |
+| `redactSecrets(text)` | 返す前に切り詰めたり保持したりするテキストを秘匿します。先に秘匿してください。キーの半分だけでは一致しなくなります。 |
+| `redactProviderKeys(text)` | `answer` の質問など、実行がすでに秘匿したテキストを送出直前に秘匿します。対象はその時点で既知のプロバイダーキーだけです。 |
+| `redactStepText(ctx, text)` | 独自の `system` を含むプロンプトなど、実行が組み立てていないテキストをエージェントへ送る前に秘匿します。対象はステップのシークレットとその時点で既知のプロバイダーキーだけで、以前のテストで取得した値は含みません。テキストを送出する直前に呼び出してください。 |
+
+コード内でキーを使ってモデルを構築する場合も、`e2e.config.ts` で登録できます。
+
+```ts
+import { registerProviderKey } from 'e2e/agent';
+
+registerProviderKey('llm-key', apiKey);
+```
 
 ## 次のステップ
 

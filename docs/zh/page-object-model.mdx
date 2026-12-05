@@ -1,6 +1,6 @@
 ---
 title: 页面对象
-description: 将一个屏幕的定位器和操作封装到类中，并通过测试夹具提供给测试。
+description: "在 e2e 中使用页面对象模式：将一个屏幕的定位器和操作封装到类中，并通过测试夹具提供给测试，在合适的位置结合智能体目标。"
 "og:image": "https://e2e.com/docs/images/og/page-objects.png?v=c53bbc6604"
 "twitter:image": "https://e2e.com/docs/images/og/page-objects.png?v=c53bbc6604"
 ---
@@ -67,9 +67,11 @@ test('rejects a wrong password', async ({ app, signInPage }) => {
 
 ## 保持跨平台兼容
 
-只使用 `screen` 的页面对象可以在网页端和移动端测试目标上运行。如果需要 `browser`（键盘、CSS 选择器、`evaluate`）或 `device`，它就只能在相应平台上运行。
+在网页端和移动端测试目标之间共享页面对象时，使用 `screen`。需要使用键盘输入、CSS 选择器或 `evaluate` 等浏览器 API 时，使用 `browser`。使用设备 API 时，使用 `device`。
 
-列出 `browser` 或 `device` 的测试夹具会让使用它的每个测试都需要它。在其他测试目标上，运行会在收集阶段以 `COLLECTION_ERROR` 失败。为这些测试设置 `platforms: ['web']`，即可在这些测试目标上跳过它们。不列出该测试夹具的测试仍保持可移植。
+基于 `browser` 或 `device` 构建的页面对象测试夹具仍会在每个测试目标上初始化。在没有 `browser` 或 `device` 的测试目标上，对应值为 `undefined`，因此调用其方法时会抛出 `TypeError`。
+
+要让使用 `browser` 页面对象的测试只在网页端运行，请为它们设置 `platforms: ['web']`。没有设置该项的测试会在所有测试目标上运行。
 
 ## 智能体目标的使用位置
 
@@ -83,7 +85,9 @@ async addCard(agent: Agent, name: string) {
 
 不要在测试夹具中读取 `agent`。否则该 `test` 下的所有测试都需要配置模型，包括确定性测试。
 
-许多页面对象方法只是为了通过点击完成一个流程。一个 [`agent.act` 目标](/core-concepts#goals)就能替代它们。对于每个测试都会重复、且需要精确执行的步骤，保留方法。
+许多页面对象方法只是为了通过点击完成一个流程。一个 [`agent.act` 目标](/core-concepts#goals)就能替代它们。对于每个测试都会重复、且需要精确执行的步骤，保留方法。把结果检查留在测试中直接可见，不要藏在方法内部。
+
+只在一个测试中使用的简短指令直接内联，较长的指令用局部 `const` 命名。多个测试重复使用的指令从 TypeScript 模块导出，并通过 `params` 传入测试数据。
 
 要让测试从已登录状态开始，不要在每个测试中调用 `signIn`。改为保存一次会话。参阅[身份验证](/authentication)。
 

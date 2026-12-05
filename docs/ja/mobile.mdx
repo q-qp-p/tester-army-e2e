@@ -3,6 +3,7 @@ title: モバイル
 description: シミュレーター、エミュレーター、接続したスマートフォンをターゲットに設定し、デバイスのテストを書いて、Web との違いを確認します。
 "og:image": "https://e2e.com/docs/images/og/mobile.png?v=0a8bfea0a3"
 "twitter:image": "https://e2e.com/docs/images/og/mobile.png?v=0a8bfea0a3"
+keywords: [iOS, Android, iPhone, iPad, simulator, emulator]
 ---
 
 import { Video } from '../snippets/video.jsx';
@@ -82,6 +83,7 @@ app: {
   `app.clearState()` はデータとともに権限をリセットしてから、再設定します。
 - iOS の `deny` は、確認画面を出さずにアプリへ拒否を伝えます。
   Android では権限を取り消すため、OS が再び確認します。
+- `permissions: 'all'` は、プラットフォームが設定できるすべての権限を許可します。Android ではアプリが宣言しているすべての実行時権限、iOS シミュレーターではランタイムが設定できるすべてのプライバシーサービス（位置情報は `always`）です。Android では `INTERNET` などインストール時に付与される権限はスキップされます。シミュレーターは通知の設定を拒否するため、その確認ダイアログは `device.alert('accept')` で許可してください。
 - 実行前のウォームアップではどちらも渡されないため、各テストは `app.open()` で始めてください。
 - ビルドモードを選ぶ引数は、アプリの識別に影響します。
   記録を分離するため、モードごとに別の `app.identity` を設定してください。
@@ -380,6 +382,14 @@ test('the list and the detail split across the fold', async ({ agent, app, devic
   await agent.assert('the list and the detail sit on either side of the fold', { vision: true });
 });
 ```
+
+エージェントは `foldTools` の `fold` ツールでデバイスを折りたたみます。エージェントのツールに追加すると、`agent.act`、`e2e explore`、MCP サーバーからデバイスの折りたたみと展開を行えます。エージェントが残した姿勢も引き継がれるため、`afterEach` での復元はそのまま残してください。
+
+```ts
+import { foldTools, mobileTools } from '@e2e-dev/mobile/tools';
+
+tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
+```
 </Accordion>
 
 ### 画面遷移を記録する
@@ -400,7 +410,7 @@ test('the sheet slides up', { video: 'off' }, async ({ app, screen }) => {
 
 `app.open()` の後に録画を開始してください。
 `device.closeApp()` の後に開始した録画は、停止するとデバイスのセッションも終了するため、その後でアプリを再び開きます。
-[`videoTouches`](/reference/mobile#videotouches) が `false` でなければ、タップも表示されます。
+[`videoTouches`](/reference/mobile#videotouches) が `true` のときはタップも表示されます（デバイスプロバイダー独自の録画を除く）。
 
 ## 複数のデバイス
 
@@ -446,7 +456,7 @@ iOS では iPhone、iPad、Apple TV の順に、Android ではテレビよりス
 ## エージェントのツール
 
 エージェントには、`tap`、`type`、`scroll` などの基本操作がすでにあります。
-アプリ切り替え、自由なスワイプ、システムアラートには `mobileTools` を追加します。
+アプリ切り替えとシステムアラートには `mobileTools` を追加します。
 設定内のすべてのデバイスエンジンを、1 回の呼び出しに渡してください。
 
 ```ts title="e2e.config.ts"
@@ -469,7 +479,7 @@ export default {
 ```
 
 呼び出しは、現在の試行を実行しているエンジンに届きます。
-`open_app`、`swipe`、`alert` はデバイスの状態を変えるため、キャッシュのリプレイ中もライブ実行します。
+`open_app` と `alert` はデバイスの状態を変えるため、キャッシュのリプレイ中もライブ実行します。
 各ツールは [モバイルエンジンリファレンス](/reference/mobile#agent-tools) を参照してください。
 独自のツールを併用するには、[プロジェクトツール](/tools)を参照してください。
 
@@ -537,7 +547,7 @@ ID ではなく名前を使ってください。
 - iPhone のデバイス設定はすべてシミュレーター専用です。
   `app.permissions`、`device.setPermission`、`app.clearState()`、`device.setLocation`、
   `device.clearLocation`、`device.setAppearance`、生体認証メソッド、`device.clearKeychain` が該当します。
-  `device.clipboard`、`device.setClipboard`、`device.fold` も同様です。
+  `device.clipboard`、`device.setClipboard`、`device.fold`、`device.lock`、`device.unlock` も同様です。
 - iPhone で初期状態から始めるには、`device.installApp(path, { reinstall: true })` で再インストールします。
   agent-device が削除対象を特定できるよう、`app.bundleId` または `app` オプションを設定してください。
 - `xcrun devicectl list devices` に表示されない古い iPhone は、agent-device が CoreDevice を使わずに操作します。
@@ -614,12 +624,14 @@ export interface DeviceLease {
   プロジェクトのファイルは `process.cwd()` ではなく `request.projectRoot` を基準に読み取ります。
 - 実行するテストがないターゲットは、デバイスを借りません。
 - `installedApp` を設定するのは、リクエストに `appPath` がある場合だけです。それ以外は実行が失敗します。
+- リースのデーモン経由でリクエストの `appPath` をインストールするには、`@e2e-dev/mobile/lease` の `installLeasedApp(request, lease)` を返します。
 
 **`release`** は、最後のワーカーの終了後、`cleanupTimeout` 以内に呼ばれます。
 失敗、中断、`prepare` のスローなど、どの終了経路でも実行されます。
-`acquire` が返したオブジェクトを受け取るため、プロバイダー独自のフィールドも保持できます。
+`acquire` が返したオブジェクト（プロバイダー独自のフィールドも保持可能）と、`release` 開始時点の残りクリーンアップ予算をミリ秒で持つ `timeoutMs` を含む `context` を受け取ります。
 ワーカーに届くのは `DeviceLease` のフィールドだけです。
 1 スロットでも取得に失敗すると、テスト開始前に実行を終了し、取得済みのすべてのリースを解放します。
+API キーの不足などで `acquire` または `release` が `e2e/engine` の `ConfigurationError` を投げた場合、実行はプロバイダーのコード（`INVALID_CONFIG` など、終了コード 2）の設定エラーとして失敗します。それ以外のエラーは `ENGINE_FAILURE`（終了コード 3）になります。
 
 **`client`** は JSON データで指定する agent-device クライアントの設定です。
 セッション名と `daemon` アドレスに重ねて適用されます。
@@ -743,12 +755,12 @@ export function cloudDevices(options: { provider: string; device: string; osVers
 | `app.open('/path')` とエージェントの `navigate` 操作 | アプリの URL も `navigate` もありません。`app.open()` は `app.bundleId` を新たに起動し、`device.openLink(url)` はそのアプリにリンクを開きます。[`app.linkBase`](/reference/config#linkbase) があれば、`app.open('/path')` はパスをリンクとして開きます |
 | `test.setup` でセッションを保存し、`session:` で復元 | 利用できません。シミュレーターには、ほかのテストで再利用できるセッションのスナップショットがありません。テストごとにサインインするか、アプリにデータを投入します |
 | シークレットの入力 | `type_secret` と `screen.getByLabel(...).fill(secret)` が、宣言済みシークレットを機密フィールドに入力します |
-| `--video` は WebM の画面録画を保存 | `--video` はタップ表示付きのデバイス画面を MP4 で保存します（`videoTouches: false` で非表示）。またはデバイスプロバイダー独自の録画を保持します |
+| `--video` は WebM の画面録画を保存 | `--video` はデバイス画面を MP4 で保存します（`videoTouches: true` でタップを表示）。またはデバイスプロバイダー独自の録画を保持します |
 | キャッシュの基準はページのパス | キャッシュの基準は `<bundle id> / <screen title>` という場所です。タイトルは iOS のナビゲーションバー、Android のツールバーから読み取ります |
 
 ### デバイスの既知の制限
 
-- デバイスのノードで使える属性は `placeholder` だけです。
+- デバイスのノードが `getAttribute()` で公開する属性は、`label`、`resource-id`、`class`、`placeholder`、および Android の `content-desc` だけです。[`getAttribute`](/reference/screen#getattribute) を参照してください。
 - iOS の React Native アプリでは、タブ（`accessibilityRole="tab"`）のロールが `other` になります。
   タブはテスト ID かラベルで探し、選択状態は `toBeSelected` で検証してください。
   チェックボックスとラジオボタン、`toBeChecked` は両プラットフォームで使えます。
@@ -779,50 +791,19 @@ export function cloudDevices(options: { provider: string; device: string; osVers
 
 ## トラブルシューティング
 
-デバイスで失敗すると、agent-device が出したメッセージがそのまま表示されます。
-エージェント経由の場合、エンジンの障害でより具体的なコードがないものは `APP_UNREACHABLE` として報告されます。
-原因がアプリ以外にあることも多いため、エラーコードより先にメッセージを読んでください。
+デバイスでの失敗には agent-device 自身のエラーメッセージが表示されます。ラッパーのエラーコードだけでなく、メッセージ本文を確認してください。
 
-**iOS の自動化ランナーがビジー、応答しない、またはスナップショットを返せない。**
-重い画面やアニメーション中の画面では、ランナーの処理が追いつかないことがあります。
-Ctrl-C で止めた実行のせいで、ランナーがビジーのまま残ることもあります。
-メッセージには、問題のランナーと最初に試すこと（たいていは再実行）が書かれています。
-次の実行でも同じ問題が起きる場合は、下のコマンドでデーモンを止め、シミュレーターを再起動してください。
+**iOS の自動化ランナーがビジー、または応答しない。**
+重いアニメーションや Ctrl-C で中断した実行によって、ランナーが詰まることがあります。まず 1 回再実行してみてください。解消しない場合は、下のコマンドでデーモンを止め、シミュレーターを再起動してください。
 
-**Android で `device.installApp()` がバンドル ID やパッケージ名を取得できない。**
-agent-device がビルドのパッケージ名を判別できていないため、`app.open()` で起動するアプリが決まりません。
-agent-device は APK のマニフェストを読めないとき、Android SDK の `aapt` を使います。
-`aapt` は `ANDROID_SDK_ROOT`、`ANDROID_HOME`、`~/Library/Android/sdk`（macOS）、`~/Android/Sdk` から探します。
-対処法は 2 つあります。ターゲットの `app.bundleId` を設定するか、
-`ANDROID_HOME` をエクスポートしてから agent-device のデーモンを止めてください。次の実行で、デーモンがその変数を読んで起動します。
+**`device.installApp()` が Android パッケージを検出できない。**
+agent-device が APK マニフェストを読み取れない場合は、設定で `app.bundleId` を明示的に指定するか、`ANDROID_HOME` をエクスポートして agent-device デーモンを再起動してください。
 
-**Android で「フォアグラウンドのアプリの内容が不十分」、iOS で「アプリが起動していない」と報告される。**
-agent-device がまだ画面を読み取れていない状態です。コールドスタート直後で、アプリがまだ読み込み中のときによく起こります。
-iOS でこの扱いになるのは、`app.open()`、`app.restart()`、`device.openLink()` の後、画面を最初に読み取れるまでの間だけです。
-実機の iPhone でアプリの起動がまだ終わっていないときなどが、これに当たります。それより後にアプリが終了した場合は、すぐに失敗します。
-待機するロケーター操作や `expect` は、要素がまだ表示されていないときと同じように待ちます。
-待ち時間が切れても画面を読み取れなければ、ステップはこのメッセージで失敗します。
-一方、`count()` や `isVisible()` のようにすぐ読み取る処理は、読み取れない画面を「一致なし」として扱います。
-そのため、画面を読み取れない間は `not.toBeVisible()` が成功してしまうことがあります。描画前にクラッシュしたアプリでも同様です。
-エージェントの次のターンのような観測は、この状態ではすぐに失敗します。
+**Android で「フォアグラウンドのコンテンツが不十分」、iOS で「アプリが起動していない」と報告される。**
+通常はアプリがまだコールドスタート中であることを意味します。待機するロケーターや `expect()` はコールドスタートの完了を待ちますが、`isVisible()` や `count()` のような即時読み取りは一致なしとみなします。そのため、画面が読み取れない間は（描画前にクラッシュしたアプリを含め）`not.toBeVisible()` が成功することがあります。起動後は肯定形の `expect(...).toBeVisible()` で確認してください。
 
-**デバイス側でタイムアウトする。**
-シミュレーターの起動、ランナーへの接続、アプリの起動がデバイス側でタイムアウトした場合は、`ENGINE_FAILURE` になります。
-エラーには agent-device のメッセージとヒントが付きます。
-`LAUNCH_TIMEOUT`、`ACTION_FAILED`、`STEP_TIMEOUT` にはなりません。
-
-**操作がタイムアウトしても終わらない。**
-タップ、入力、キー、スワイプ、`back` には `timeout`（デフォルトは `actionTimeout`）が適用されます。
-時間内にデバイスが応答しなければ、ステップは `ACTION_FAILED` で失敗します。入力がすでに届いている可能性があるため、リトライはしません。
-ステップが待機をやめたときや実行が中断されたときは、処理中のタップ、ダブルタップ、フォーカス、チェック、チェック解除をキャンセルします。
-ただし、すでにデバイスに送った入力は、その後も最後まで実行されることがあります。
-押し続ける時間が残り時間以上の `longPress` は、送信前に拒否されます。その場合は `timeout` を延ばしてください。
-スナップショットとスクリーンショットも、それを取得する呼び出しのタイムアウト内で実行されます。
-そのため、デバイスが応答しなくなっても、ステップはテストのタイムアウトまで待ち続けず、`ACTION_FAILED` で失敗します。
-`locator.waitFor`、`expect`、`toHaveScreenshot` は、最後のスナップショットに追加の時間を与えます。
-追加の時間は、それまでで最も遅かった取得時間までで、テストのタイムアウトは超えません。
-その間に画面が表示されれば成功します。最後まで要素が表示されなければ `LOCATOR_NOT_FOUND`、
-`expect` の場合は `ASSERTION_FAILED` で失敗します。
+**デバイスのタイムアウト。**
+シミュレーターの起動、アプリの起動、または操作がタイムアウトした場合、e2e はすでにデバイスに届いている可能性のある操作を再試行せず、ステップを失敗させます。`longPress` のような長時間のジェスチャーでは、`actionTimeout` を増やすか、呼び出しごとに `timeout` を渡してください。
 
 <CodeGroup>
 ```bash npm

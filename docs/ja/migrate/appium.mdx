@@ -188,9 +188,12 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `driver.background(seconds)` | `device.home()` の後に `device.openApp(id)` |
 | `driver.url('myapp://x')`, `mobile: deepLink` | `device.openLink('myapp://x')` |
 | `driver.back()`、`driver.hideKeyboard()`、Home 用の `pressKeyCode` | `app.back()`、`device.dismissKeyboard()`、`device.home()` |
+| `volumeUp` または `volumeDown` を指定した `mobile: pressButton`、電源または音量用の `pressKeyCode` | [`device.pressButton('volume-up')`](/reference/mobile#pressbutton)、`'volume-down'`、`'power'`。iOS シミュレーターでは使用不可 |
+| `driver.lock()`, `driver.unlock()`, `mobile: lock`, `mobile: unlock` | [`device.lock()`](/reference/mobile#lock)、[`device.unlock()`](/reference/mobile#unlock)。Android 11 以降、または iOS シミュレーター。`lock(seconds)` には両者の間で待機 |
 | `driver.isKeyboardShown()` | `device.isKeyboardShown()`。現在の画面をそのまま読むので、キーボードを開閉する操作の直後は `expect.poll` でポーリングする |
 | `driver.getPageSource()` | `screen.tree()`。表示するなら `screen.debug()` |
-| `driver.takeScreenshot()` | `app.screenshot('label')`。機密フィールドはマスキング |
+| `driver.getWindowSize()` | [`device.viewport()`](/reference/mobile#viewport)。CSS ピクセルの `{ width, height }` |
+| `driver.takeScreenshot()`, `element.takeScreenshot()` | `app.screenshot('label')`、`locator.screenshot('label')`。機密フィールドはマスキング |
 | `startRecordingScreen()`, `stopRecordingScreen()` | `app.startRecording()`、`app.stopRecording()`、または `npx e2e run --video` |
 | `mobile: setPermission`, `mobile: changePermissions` | `app.open()` の前に `device.setPermission('camera', 'grant')`。1 回につき 1 つ |
 | `driver.acceptAlert()`, `driver.dismissAlert()` | `device.alert('accept')`、`device.alert('dismiss')` |

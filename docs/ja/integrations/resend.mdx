@@ -1,0 +1,159 @@
+---
+title: Resend でメールをテストする
+sidebarTitle: Resend
+description: Resend SDK を使って、アプリが送受信するメールをテストします。
+---
+
+テスト内で [Resend SDK](https://resend.com/docs/send-with-nodejs) を使うと、アプリが
+[Resend](https://resend.com) 経由で送信したメールを読み取れます。
+
+このガイドでは、一意のテスト用メールアドレスを作成し、Resend SDK を使ってメールを確認する手順を紹介します。
+
+## アカウントを接続する
+
+Resend SDK でメールを読み取るには、フルアクセスの API キーが必要です。テストを実行する前に、フルアクセスの
+[Resend API キー](https://resend.com/api-keys) を作成し、環境変数 `RESEND_API_KEY` に設定してください。
+
+## インストール
+
+SDK をインストールします。
+
+<CodeGroup>
+```bash npm
+npm install --save-dev resend
+```
+
+```bash pnpm
+pnpm add -D resend
+```
+
+```bash bun
+bun add -d resend
+```
+
+</CodeGroup>
+
+## e2e を設定する
+
+次に、`registerProviderKey` で API キーを登録し、e2e がレポート、トレース、モデル入力からその値を秘匿するようにします。そのうえで、`inheritEnv` を使ってアプリにキーを渡します。
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { registerProviderKey } from 'e2e/agent';
+import { web } from '@e2e-dev/web';
+
+registerProviderKey('resend', process.env.RESEND_API_KEY);
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          inheritEnv: ['RESEND_API_KEY'],
+          env: { PORT: '{port}' },
+        },
+      },
+    },
+  ],
+});
+```
+
+## 送信されたメールを読む
+
+これで、`delivered+<id>@resend.dev` のような一意の
+[Resend テストアドレス](https://resend.com/docs/dashboard/emails/send-test-emails) でサインアップするテストを書けます。アプリは
+[検証済みドメイン](https://resend.com/docs/dashboard/domains/introduction) から送信しますが、実際の受信トレイには届きません。配信には少し時間がかかるため、`toPass()` でメールを待ってから `emails.get()` で内容を読み取ります。
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect, test } from 'e2e';
+import { Resend } from 'resend';
+
+const resend = new Resend(process.env.RESEND_API_KEY);
+
+test('signing up sends a welcome email', async ({ app, screen }) => {
+  const address = `delivered+${randomUUID()}@resend.dev`;
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  let id = '';
+
+  await expect(async () => {
+    const { data, error } = await resend.emails.list({ limit: 100 });
+
+    expect(error).toBeNull();
+
+    const sent = data?.data.find((email) => email.to.includes(address));
+
+    expect(sent?.last_event).toBe('delivered');
+    id = sent?.id ?? '';
+  }).toPass();
+
+  const { data: email, error } = await resend.emails.get(id);
+
+  expect(error).toBeNull();
+  expect(email?.subject).toMatch(/welcome/i);
+  expect(email?.html).toContain('Confirm your email');
+});
+```
+
+Resend の呼び出しは例外を投げずに `{ data, error }` を返すため、各呼び出しのあとで `error` を確認しています。
+
+バウンスやスパム報告に対するアプリの挙動をテストしたい場合は、代わりに `bounced+<id>@resend.dev` や `complained+<id>@resend.dev` でサインアップし、`last_event` が `'delivered'` ではなく `'bounced'` や `'complained'` になることを検証します。
+
+<Note>
+  ドメインを検証する前でも、アプリは `onboarding@resend.dev` からこれらのテストアドレスへ送信できます。
+</Note>
+
+## 実際のメールを受信する
+
+受信者から見える形でメールをテストしたい場合は、チームの `<id>.resend.app` ドメインや、
+[Resend でメールを受信する](https://resend.com/docs/dashboard/receiving/introduction) 設定済みのドメイン宛てに送信します。`onboarding@resend.dev` はテストアドレスにしか送信できないため、ここではアプリが検証済みドメインから送信する必要があります。あとはメールの到着を待ち、`emails.receiving` で読み取ります。
+
+```ts
+const address = `${randomUUID()}@<id>.resend.app`;
+
+// Sign up with the address, then:
+
+let id = '';
+
+await expect(async () => {
+  const { data, error } = await resend.emails.receiving.list({ to: [address] });
+
+  expect(error).toBeNull();
+  expect(data?.data).toHaveLength(1);
+  id = data?.data[0]?.id ?? '';
+}).toPass();
+
+const { data: email, error } = await resend.emails.receiving.get(id);
+
+expect(error).toBeNull();
+expect(email?.subject).toMatch(/welcome/i);
+expect(email?.html).toContain('Confirm your email');
+```
+
+## 制限事項
+
+- `emails.list` で 1 ページあたり取得できるのは 100 通までで、宛先による絞り込みはできません。他のメールによってテストメールが 1 ページ目から押し出されないよう、テスト専用の Resend チームで実行することをおすすめします。
+- チーム内のすべての API キーは、アプリが使うキーも含めて Resend の
+  [レート制限](https://resend.com/docs/api-reference/rate-limit) を共有します。メールの到着を待つあいだ、`toPass()` は最初の 1 秒に約 4 回、その後は 1 秒に 1 回ポーリングするため、多くのメールテストを並列実行するとアプリの送信時に `429` が返ることがあります。その場合は `workers` を減らすか、メールテストの同時実行数を抑えてください。
+- テストメールも受信メールも Resend のクォータに計上されます。
+
+## 次のステップ
+
+<CardGroup cols={2}>
+  <Card title="ブロックをリトライする" href="/reference/expect#retrying-a-block">
+    アサーションが通るかタイムアウトするまで `toPass()` がリトライする仕組み。
+  </Card>
+  <Card title="設定リファレンス" href="/reference/config#command">
+    `app.command` の `inheritEnv` と `env` でアプリに環境変数を渡す方法。
+  </Card>
+</CardGroup>

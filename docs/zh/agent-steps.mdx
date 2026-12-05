@@ -1,6 +1,6 @@
 ---
 title: 智能体步骤的工作原理
-description: 模型能看到什么、可以做什么、步骤如何结束，以及会产生多少成本。
+description: "了解 e2e 中智能体步骤的运行方式，包括 AI 模型能看到什么、可以执行哪些操作、步骤如何结束，以及会产生多少模型调用成本。"
 "og:image": "https://e2e.com/docs/images/og/agent-steps.png?v=321767dc3b"
 "twitter:image": "https://e2e.com/docs/images/og/agent-steps.png?v=321767dc3b"
 ---
@@ -13,7 +13,7 @@ description: 模型能看到什么、可以做什么、步骤如何结束，以�
 
 ## 模型能看到什么
 
-对于 `act`，第一条提示词包含指令、参数、已完成的步骤，以及经过脱敏的屏幕文本快照：角色、名称、文本和状态。其中不包含原始 HTML、Cookie、请求头或环境变量值。密码字段会被遮蔽，屏幕上已配置的机密值会替换为 `<secret:name>`。
+对于 `act`，第一条提示词包含指令、参数、已完成的步骤，以及经过脱敏的屏幕文本快照：角色、名称、文本和状态。其中不包含原始 HTML、Cookie、请求头或环境变量值。除非页面脚本向 e2e 隐藏了密码字段，否则密码字段会被遮蔽（[脱敏的边界](/reference/security#where-redaction-stops)）。屏幕上已配置的机密值会替换为 `<secret:name>`。
 
 操作结束后，模型会收到屏幕的变化内容；如果大部分内容都发生了变化，则会收到新的完整快照。只要元素仍存在，其节点 ID 就保持不变。操作失败时也会返回当前屏幕，让模型选择下一步操作。
 
@@ -23,13 +23,21 @@ description: 模型能看到什么、可以做什么、步骤如何结束，以�
 
 ## 模型可以做什么
 
-智能体可使用测试目标引擎支持的工具，例如 `tap`、`type`、`press`、`select`、`scroll` 和 `navigate`。在支持键盘的引擎上，它可以在已聚焦的控件中输入文本和按键。当文本快照无法描述某个控件时，像素工具可让它截图并在指定坐标操作。参阅[工具参考](/reference/agent#pixel-tools-screenshot-and-the-point-verbs)。
+智能体会获得测试目标引擎支持的所有操作工具（`tap`、`type`、`press`、`select`、`scroll`、`navigate`、聚焦键盘输入，以及在无障碍树不足时基于坐标的像素操作）。参阅[工具参考](/reference/agent#pixel-tools-screenshot-and-the-point-verbs)。
 
-要填入 `Secret` 参数，模型会调用 `type_secret`。模型只能看到机密值的名称和用途。运行器检查模型选择的字段，然后自行填入该值。该值绝不会进入提示词、对话记录、报告或 AI 追踪记录。
+对于 `Secret` 参数，模型仅使用机密值的名称和用途调用 `type_secret`。e2e 会验证该字段并自行输入真实值，因此该值绝不会进入提示词、对话记录、报告或 AI 追踪记录。
 
-针对特定元素的操作最多在 15 秒后超时。[项目工具](/tools)可以添加你自己的操作，并声明预算和支持的平台。
+针对特定元素的操作在 15 秒后超时。你也可以通过[项目工具](/tools)暴露自定义操作。
 
-循环会检测重复调用和循环操作。连续 3 次操作失败后，它会要求模型改变方法。连续 5 次失败后，它会要求模型给出判定结果。预算即将耗尽或临近截止时间时，也会要求给出判定结果。
+为避免重复提交，内置智能体只会点击一次“保存/提交”类按钮，除非屏幕明确显示提交未成功（例如出现校验错误），或者那次点击只是收起了键盘。没有任何可见确认提示的静默保存可能会导致步骤以 `failed` 结束，因此请告诉智能体如何确认保存成功，例如 `"save the product, then confirm it appears in the product list"`。
+
+内置循环保护机制会捕获重复失败、循环操作或在无变化屏幕上的长时间停滞，并在耗尽预算或触及截止时间前提示智能体以判定结果结束步骤。
+
+<Accordion title="循环保护阈值与同轮次判定">
+- **操作失败：** 连续 3 次操作失败后发出警告，连续 5 次后要求给出判定结果。
+- **重复观察：** 在列表、位置或标签页均未变化的情况下，调用 `observe` 或 `screenshot` 达 6 次后发出警告（10 次后要求给出判定结果）；即使屏幕发生变化，连续观察达 12 次也会发出警告（20 次后要求给出判定结果）。
+- **同轮次判定：** 当步骤只要求执行操作时，智能体可以在最后一个操作的同一轮次中发送判定结果，以节省一次模型调用。如果此前有操作失败，或最后一个操作未引起任何变化，运行器会拒绝该判定结果。
+</Accordion>
 
 ## 断言探索
 
@@ -65,7 +73,32 @@ description: 模型能看到什么、可以做什么、步骤如何结束，以�
 - [回放缓存](/cache)会重新执行通过的 `act` 步骤，无需调用模型。
 - 使用[自定义执行器](/executors#what-the-executor-handles)时，`assert` 使用 `act` 的预算。
 
-用 `expect` 进行精确检查，并为每次 `act` 指定一个[原子目标](/core-concepts#goals)。提供方缓存提示词时，`--debug` 会显示每个步骤的输入 token 中已缓存的占比。
+用 `expect` 进行精确检查，并为每次 `act` 指定通向同一个[目标](/core-concepts#goals)的步骤。提供方缓存提示词时，`--debug` 会显示每个步骤的输入 token 中已缓存的占比。
+
+## 将长流程拆分为多个目标
+
+一开始先用一次 `agent.act` 调用覆盖被测行为。当下一步需要已知状态（例如长结账流程中的付款页面）、长流程可能触及 `maxSteps` 或 `maxModelCalls` 预算，或者中间失败需要独立步骤边界时，可以在有意义的转换点进行拆分。说明拆分的原因，并在继续前等待中间屏幕状态就绪。每次调用都有各自的[预算](/reference/agent#budgets)，并且可以从各自的录制记录回放。
+
+```ts title="Complete one checkout across two screens"
+import { expect, test } from 'e2e';
+
+test('places an order with a saved card', async ({ app, agent, screen }) => {
+  await app.open('/checkout');
+
+  // The saved card can load after the Payment heading appears.
+  await agent.act('Fill the Shipping address with {address}, then choose Continue to payment.', {
+    params: { address: '12 Market Street' },
+  });
+  await screen.getByRole('radio', 'Test card').waitFor();
+  await agent.act('Select the saved Test card and choose Place order.');
+
+  await expect(screen.getByText('Order confirmed')).toBeVisible();
+});
+```
+
+- **准备后等待，末尾再断言。** 当准备阶段使用 `agent.act` 时，在准备结束时等待起始状态，并在断言块中检查最终结果。后续通过的验证检查（例如定位器断言或 `locator.waitFor()`）会为[回放缓存](/cache#when-a-recording-is-written)确认前面的目标。对普通值的 `expect` 和 `expect.poll` 不会起到此作用。
+- **与 UI 文案保持一致。** 使用屏幕上显示的字段名和按钮名，并在顺序重要时说明顺序，例如先填写配送信息、选择配送方式，再提交订单。
+- **目标失败时，收紧指令。** 所有目标共用的术语应放进智能体的 [`context`](/agents) 中。
 
 ## 下一步
 

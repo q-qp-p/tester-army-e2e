@@ -1,0 +1,122 @@
+---
+title: WebDriver BiDi
+description: "使用实验性的 @e2e-dev/bidi 引擎，通过 W3C WebDriver BiDi 协议在 Chromium 或 Firefox 上运行浏览器测试。"
+keywords: [WebDriver BiDi, Firefox, Chromium, cross-browser]
+---
+
+`@e2e-dev/bidi` 是一个浏览器引擎，通过 Chromium 和 Firefox 共同支持的 W3C 协议 [WebDriver BiDi](https://w3c.github.io/webdriver-bidi/) 驱动浏览器。测试使用与[网页端引擎](/web)相同的 `agent`、`screen` 和 `expect` API，以及同名的 `browser` 测试夹具。
+
+<Warning>
+  **BiDi 引擎处于实验阶段**。它覆盖的 `browser` 功能少于 `@e2e-dev/web`，且其选项和行为可能在任何版本（包括补丁版本）中发生变化。请将 `@e2e-dev/bidi` 固定到精确版本，并在升级前阅读[发布说明](https://github.com/e2e-inc/e2e/releases)。生产测试套件请使用 [`@e2e-dev/web`](/web)。
+</Warning>
+
+## 安装与配置
+
+安装运行器和引擎：
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/bidi
+```
+
+```bash pnpm
+pnpm add --save-dev e2e @e2e-dev/bidi
+```
+
+```bash bun
+bun add --dev e2e @e2e-dev/bidi
+```
+</CodeGroup>
+
+引擎会在首次运行需要时下载固定的浏览器构建版本（Chrome for Testing 158 或 Firefox 161），校验下载文件的 SHA-256，并按用户目录缓存；如果设置了 `E2E_BIDI_BROWSERS_PATH`，则会缓存在该路径下。运行 `npx e2e doctor` 可检查浏览器是否已安装。
+
+除非设置了 `executablePath`，无头模式下的 Chromium 会像 `@e2e-dev/web` 一样使用 Chrome for Testing 的 `chrome-headless-shell`，而 `--headed` 会使用完整版 Chrome。指定 `executablePath` 时则会直接启动该路径对应的程序。完整版 Chrome 在无头模式下仍会执行 macOS 窗口代码，在 macOS 上有时会在启动几秒后崩溃。如果 `executablePath` 指向完整版 Chrome，在 macOS 上以无头模式运行也可能以同样方式丢失浏览器进程。
+
+Windows 上的 Firefox 是个例外：Mozilla 在 Windows 上仅提供安装程序，因此引擎无法自动下载它，`e2e doctor` 也会报告失败。请手动安装 Firefox 并将 `executablePath` 指向其 `firefox.exe`，或改用 Chromium。
+
+## 指向你的应用
+
+`bidi()` 测试目标与网页端测试目标一样，通过 `app.url` 打开应用：
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { bidi } from '@e2e-dev/bidi';
+
+export default {
+  targets: [
+    { name: 'chromium', engine: bidi(), app: { url: 'http://localhost:3000' } },
+    { name: 'firefox', engine: bidi({ browser: 'firefox' }), app: { url: 'http://localhost:3000' } },
+  ],
+} satisfies E2EConfig;
+```
+
+Chromium 通过引擎在子进程中运行的 [chromium-bidi](https://github.com/GoogleChromeLabs/chromium-bidi) 映射器支持 BiDi，Firefox 则原生支持该协议。两者都不需要 chromedriver、geckodriver 或 Playwright。
+
+| 选项 | 类型 | 默认值 |
+| --- | --- | --- |
+| `browser` | `'chromium' \| 'firefox'` | `'chromium'` |
+| `executablePath` | `string`，绝对路径或相对于项目根目录的路径 | 固定的构建版本 |
+| `args` | `string[]`，额外的浏览器启动参数 | `[]` |
+| `viewport` | `{ width, height }`，单位为 CSS 像素 | `1280` x `720` |
+| `testIdAttribute` | `getByTestId` 读取的属性名 | `'data-testid'` |
+| `settle` | 智能体操作后等待的毫秒数，或 `false` | `100` |
+
+`args` 不能设置配置文件目录、调试端点或无头模式：这些由引擎统一管理。使用 `--headed` 可在有头模式下查看浏览器。
+
+## 编写测试
+
+从 `@e2e-dev/bidi` 导入 `test`。每次测试尝试都会获得独立的用户上下文，因此不会带有其他测试留下的 Cookie、存储或标签页。
+
+```ts title="tests/sign-in.e2e.ts"
+import { test } from '@e2e-dev/bidi';
+import { expect } from 'e2e';
+
+test('signs in', async ({ app, browser, screen }) => {
+  await app.open('/sign-in');
+  await screen.getByLabel('Email').fill('ada@example.test');
+  await screen.getByRole('button', 'Sign in').tap();
+  await expect(browser).toHaveURL(/\/dashboard$/);
+  expect(await browser.cookies()).toContainEqual(expect.objectContaining({ name: 'session' }));
+});
+```
+
+为 `@e2e-dev/web` 编写的测试，只要只使用了下表中的成员，就可以不经修改地在此引擎上运行。
+
+## browser 测试夹具覆盖范围
+
+| 类别 | 成员 |
+| --- | --- |
+| 导航 | `goto`, `reload`, `back`, `forward`, `url`, `title`, `waitForURL` |
+| 页面 | `locator`, `frameLocator`, `evaluate` |
+| 输入 | `keyboard.press`, `down`, `up`, `type`; `mouse.move`, `wheel`, `down`, `up` |
+| Cookie | `cookies`, `setCookies`, `clearCookies` |
+| 标签页与对话框 | `tabs`, `newTab`, `waitForPopup`, `onDialog` |
+| 视口 | `setViewport` |
+| 匹配器 | `expect(browser).toHaveURL`, `toHaveTitle`, `toHaveClass` |
+
+会话功能同样可用：准备测试调用 `session.save()` 会保存用户上下文的 Cookie 以及每个已打开源的 `localStorage`，恢复会话时会将其替换。详见[身份验证](/authentication)。
+
+### 暂不支持
+
+- `browser.route()` 及其他网络拦截、`browser.clock`、视频录制和下载
+- `app.permissions`、环境模拟（地理位置、语言区域、配色方案）以及托管浏览器提供方
+- HTML 拖放会在页面内触发：其派发的拖放事件不受信任，因此检查 `event.isTrusted` 的应用会忽略该拖放操作
+
+### Firefox 上的差异
+
+Firefox 按真实用户的方式处理输入，因此为 Chromium 编写的测试在 Firefox 上可能会看到不同结果：
+
+- `<input type="month">` 和 `type="week"` 是普通文本输入框。
+- 点击打开 `<select>` 后，下一次点击只会关闭下拉列表，不会触及页面上的其他元素。
+- 按住 Alt 键时按下其他按键仍会输入对应字符。
+
+## 下一步
+
+<CardGroup cols={2}>
+  <Card title="网页端" icon="globe" href="/web">
+    稳定的浏览器引擎，提供完整的 `browser` 测试夹具。
+  </Card>
+  <Card title="引擎" icon="gears" href="/engines">
+    了解引擎如何接入 e2e，以及如何编写自定义引擎。
+  </Card>
+</CardGroup>

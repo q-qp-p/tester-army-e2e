@@ -1,6 +1,6 @@
 ---
 title: app
-description: 可在所有平台上使用的跨平台应用生命周期测试夹具。
+description: "适用于所有平台的 app 测试夹具 API 参考：用于打开、重启和重置被测应用，以及截图和录屏。"
 "og:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 "twitter:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 ---
@@ -59,7 +59,7 @@ await app.open('https://example.com/login'); // any http(s) URL
 | 抛出的错误 | 触发条件 |
 | --- | --- |
 | `APP_URL_REQUIRED` | 在未声明 `app.url`（设备上为 `app.linkBase`）的测试目标上使用路径。 |
-| `POLICY_DENIED` | URL 的协议不是 `http:` 或 `https:`。允许 `about:blank`。在设有 `app.linkBase` 的设备上，链接的协议为 `file:`、`data:`、`javascript:`、`view-source:`、`blob:` 或 `filesystem:`。 |
+| `POLICY_DENIED` | URL 的协议不是 `http:` 或 `https:`。允许 `about:blank`。在 [`app.url` 为文件](/reference/config#a-file-as-the-app)的测试目标上，位于该文件目录之外的 `file:` URL，或指向目录的 `file:` URL。在设有 `app.linkBase` 的设备上，链接的协议为 `file:`、`data:`、`javascript:`、`view-source:`、`blob:` 或 `filesystem:`。 |
 | `APP_UNREACHABLE` | 无法访问应用 URL。 |
 | `ACTION_FAILED` | 操作失败或超时。 |
 | `UNSUPPORTED_CAPABILITY` | 有 URL 的测试目标没有 `session.open`，或无 URL 的测试目标没有 `session.restart`。在没有 `app.bundleId` 的设备上，还包括尚未安装测试目标的构建产物（[移动端](/reference/mobile#the-app-under-test)）。 |
@@ -112,20 +112,32 @@ await app.back();
 
 ### `screenshot`
 
-截取经过脱敏的证据截图，并返回其路径。
+截取经过脱敏的证据截图并返回其路径：可以是视口、整个页面，或两者的局部区域。
 
 ```ts
 const shot = await app.screenshot('after-checkout');
+const page = await app.screenshot('receipt', { fullPage: true });
+const header = await app.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 80 } });
 ```
 
+| 选项 | 类型 | 默认值 |
+| --- | --- | --- |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
+
+- `fullPage` 截取整个可滚动页面。这需要引擎声明 [`fullPageScreenshots`](/reference/engine#capabilities)：网页端和 Electron 引擎支持，移动端和桌面端引擎不支持。
+- `clip` 保留以 CSS 像素计量的一个矩形区域，从视口左上角起算，或在启用 `fullPage` 时从页面左上角起算。超出截图范围的部分会被忽略。截取视口的局部区域无需能力标志：只要引擎支持观察并输出 PNG 截图，e2e 就会按截图本身的像素密度从引擎截图中裁剪。
+
 - 文件是位于 `screenshots/` 下的本次尝试产物。返回的路径为绝对路径。报告记录相对于产物根目录的路径。
-- `list` 报告器的摘要在 `Screenshots` 行中最多列出 10 个文件，剩余文件显示数量。
+- `list` 报告器的摘要在 `Screenshots` 行中最多列出 10 个文件，剩余文件显示数量。该行也包含 [`locator.screenshot`](/reference/screen#screenshot) 生成的文件。
 - `label` 用作步骤名称，并加入文件名。
 - 页面导航期间截取的截图会捕获当时显示的文档。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | 引擎不支持截图。 |
+| `INVALID_ARGUMENT` | 未知选项、`clip` 不是尺寸为正数的矩形，或 `clip` 与视口或页面没有交集。 |
+| `UNSUPPORTED_CAPABILITY` | 引擎不支持截图、在未声明 `fullPageScreenshots` 的引擎上使用 `fullPage`、在不支持 `observe` 或截图格式不是 PNG 的引擎上使用 `clip`，或在 Electron 上整页截图单边超过 16384 个图像像素（请改用 `clip` 裁剪）。 |
+| `POLICY_DENIED` | 在 iOS 和 Android 上，屏幕上的安全字段没有可供遮蔽的边界。 |
 | `ENGINE_FAILURE` | 截图失败。 |
 
 <Note>
@@ -146,7 +158,8 @@ test('the dialog slides in', { video: 'off' }, async ({ app, screen }) => {
 });
 ```
 
-- 同一时间只能进行一次录制。引擎只有一个录制器，因此请在测试上设置 `video: 'off'`：测试的[视频](/reference/config#video)正在录制时，启动录制会失败。这包括 `--video`、`retain-on-failure`，以及 `on-first-retry` 录制的重试。
+- 同一时间只能进行一次录制。请在测试上设置 `video: 'off'`：测试的[视频](/reference/config#video)正在录制时，启动录制会失败。这包括 `--video`、`retain-on-failure`，以及 `on-first-retry` 录制的重试。
+- `name` 是文件名主干，默认为 `recording`。
 - 测试结束时仍在进行的录制会被停止并保留。
 - 与测试的视频一样，录制不会遮蔽任何内容。
 
@@ -165,7 +178,8 @@ if ('path' in video) console.log(video.path);
 ```
 
 - 视频是本次尝试的 `recordings/` 下的文件（`path` 为绝对路径），命名为 `001-<name>.<ext>`；如果托管浏览器或设备保管录制，则为 `url`。
-- 通常只有一个视频；但在网页端，如果录制期间页面被替换（`app.restart()`、`app.clearState()`），则每个页面生成一个视频。
+- 通常只有一个视频。网页端录屏则会为显示过的每个页面各写入一个视频：切换活动标签页或替换页面（`app.restart()`、`app.clearState()`）时会开始新视频。
+- 每个视频都包含 `startedAt`，即开始录制时的 ISO 时间戳。`url` 视频是带有 `mediaType` 的 `http(s)` URL：`video/mp4`，或播放器页面对应的 `text/html`。
 - 该步骤在追踪记录中链接到每个视频。
 
 | 抛出的错误 | 触发条件 |
@@ -177,71 +191,43 @@ if ('path' in video) console.log(video.path);
 
 ```ts
 export interface App {
-  /**
-   * The resolved base URL of the target's app, with the port the run
-   * allocated when `app.url` declared port 0 and no trailing slash, so
-   * `${app.baseUrl}/api/users` joins with one slash; undefined for a target
-   * that declares no `app.url`.
-   */
   readonly baseUrl: string | undefined;
-  /**
-   * Opens the app: the declared URL, a path relative to it, or any absolute
-   * http(s) URL. On a device target, which has no URL, it launches the pinned
-   * app fresh; a path opens as a link in it when the target declares
-   * `app.linkBase`.
-   */
   open(path?: string): Promise<void>;
-  /**
-   * Recreates the execution context while preserving persisted state, then
-   * reopens the app at its base URL when the target declares one.
-   */
   restart(): Promise<void>;
-  /**
-   * Clears persisted client state, recreates the execution context, then
-   * reopens the app at its base URL when the target declares one.
-   */
   clearState(): Promise<void>;
-  /** Navigates back once. */
   back(): Promise<void>;
-  /** Captures a redacted evidence screenshot and returns its absolute path. */
-  screenshot(label?: string): Promise<string>;
-  /**
-   * Starts recording the screen, until `stopRecording`. One recording at a
-   * time, and none while the test's `video` records: set `{ video: 'off' }`
-   * on the test.
-   */
+  screenshot(label?: string, options?: AppScreenshotOptions): Promise<string>;
+  screenshot(options: AppScreenshotOptions): Promise<string>;
   startRecording(options?: RecordingOptions): Promise<void>;
-  /**
-   * Stops the recording and returns its videos in play order: one, or on the
-   * web one per page when the page was replaced while it recorded.
-   */
   stopRecording(): Promise<readonly [RecordedVideo, ...RecordedVideo[]]>;
 }
 
-/** How `app.startRecording` names its file. */
+export interface ScreenshotClip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface AppScreenshotOptions {
+  fullPage?: boolean;
+  clip?: ScreenshotClip;
+}
+
 export interface RecordingOptions {
-  /** File name stem, `recordings/001-<name>.<ext>`; defaults to `recording`. */
   readonly name?: string;
 }
 
-/** One video `app.stopRecording` returns: a file, or a link to a recording a hosted service keeps. */
 export type RecordedVideo = RecordedVideoFile | RecordedVideoLink;
 
-/** A video file under the attempt's `recordings/` directory. */
 export interface RecordedVideoFile {
-  /** Absolute path of the file. */
   readonly path: string;
-  /** When it started recording, as an ISO timestamp. */
   readonly startedAt: string;
 }
 
-/** A recording a hosted browser or device service keeps, by URL. */
 export interface RecordedVideoLink {
-  /** `http(s)` URL of the recording. */
   readonly url: string;
-  /** Media type of what the URL serves: `video/mp4`, or `text/html` for a player page. */
   readonly mediaType: string;
-  /** When it started recording, as an ISO timestamp. */
   readonly startedAt: string;
 }
 ```

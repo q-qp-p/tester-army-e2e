@@ -1,8 +1,9 @@
 ---
 title: モデル
-description: サブスクリプション、API キー、ローカルサーバーを使ってモデルを設定します。
+description: "ゲートウェイ、自分の API キーを使う AI SDK プロバイダー、ローカルサーバー、またはお持ちのサブスクリプションから、エージェントステップに使う AI モデルを e2e.config.ts で選びます。"
 "og:image": "https://e2e.com/docs/images/og/models.png?v=5d360f2457"
 "twitter:image": "https://e2e.com/docs/images/og/models.png?v=5d360f2457"
+keywords: [LLM, API key, OpenAI, Claude, GPT, AI Gateway, OpenRouter]
 ---
 
 import { ModelProvider } from '../snippets/model-provider.jsx';
@@ -143,7 +144,7 @@ bunx e2e run
 </Steps>
 
 <Accordion title="ツール選択の強制を拒否するモデル">
-エージェントステップは、どのモデルにも毎ターン、ツール呼び出しを要求します。Claude Opus 5.5、Sonnet 5.5、Fable 5.1 はこのリクエスト形式を拒否します。DeepSeek の V4 モデル（`@ai-sdk/deepseek`）はデフォルトで推論するため拒否し、Muse Spark モデルは `auto` だけを受け付けます。e2e は `auto` に切り替えて続行し、そのモデルの後続ステップも最初から `auto` を使います。推論は有効なままでかまいません。
+エージェントステップは、どのモデルにも毎ターン、ツール呼び出しを要求します。Claude Opus 5.5、Sonnet 5.5、Fable 5.1 はこのリクエスト形式を拒否します。DeepSeek の V4 モデル（`@ai-sdk/deepseek`）はデフォルトで推論するため拒否し、Muse Spark モデルは `auto` だけを受け付けます。Claude も手動の拡張思考を有効にしている場合は強制的なツール使用を拒否します。いずれの場合も、e2e は `auto` に切り替えて続行し、推論設定をそのまま維持します。Fable 5.1 や Muse Spark のように、モデルが強制選択を一切受け付けない旨の拒否であれば、そのモデルの後続ステップはすべて最初から `auto` を使います。それ以外の場合は、同じプロバイダーオプションを使うそのモデルの後続ステップが最初から `auto` を使い、別のプロバイダーオプションを使うエージェントでは強制的なツール呼び出しを維持します。
 </Accordion>
 
 <Accordion title="Claude Opus 5.5、Sonnet 5.5、Fable 5.1">
@@ -229,6 +230,7 @@ const agent = {
 | 組み込みエージェントにモデルがない | `MODEL_UNAVAILABLE` | `agents.<name>.model` を設定します。 |
 | GitHub Copilot がそのアカウントにモデルを提供していない | `MODEL_UNAVAILABLE` | 契約プランで使える ID を選びます。[モデルを選ぶ](/subscriptions#pick-a-model)を参照してください。 |
 | 設定読み込み時にキーを読むプロバイダーで、キーがない | `CONFIG_LOAD_FAILED` | キーを設定します。 |
+| モデルのキー用環境変数が設定されていない | `MODEL_UNAVAILABLE` | `AI_GATEWAY_API_KEY` など、メッセージが示す環境変数を設定します。モデルを呼び出すステップだけが失敗し、記録済みの `agent.act` ステップやエージェントを呼び出さないテストはそのまま実行されます。 |
 | 最初のモデル呼び出しで認証に失敗する | `MODEL_PROVIDER_FAILED` | プロバイダーの API キーを確認します。サブスクリプションなら `npx e2e login` を実行します。Vercel OIDC を使う場合も、メッセージには `AI_GATEWAY_API_KEY` しか表示されません。`vercel login` と `.vercel/project.json` を確認してください。 |
 | `ai` パッケージがない | `MODEL_UNAVAILABLE` | `ai` をインストールします。[ゲートウェイまたはプロバイダーを選ぶ](#pick-a-gateway-or-a-provider)を参照してください。 |
 | ステップの 2 ターン目が `Item with id 'rs_…' not found` で失敗する | `MODEL_PROVIDER_FAILED` | `providerOptions` の `store` をデフォルトどおり無効にするか、ゲートウェイ経由ではなく OpenAI を直接呼び出します。 |

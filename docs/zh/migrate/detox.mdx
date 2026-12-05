@@ -1,6 +1,6 @@
 ---
 title: 从 Detox 迁移
-description: 将现有应用构建和 testID 与 screen、expect 及智能体目标配合使用。
+description: "使用现有的应用构建和 testID 从 Detox 迁移到 e2e，并附有每个 Detox 调用到 screen、expect 和智能体目标的映射。"
 "og:image": "https://e2e.com/docs/images/og/migrate/detox.png?v=1715664ae0"
 "twitter:image": "https://e2e.com/docs/images/og/migrate/detox.png?v=1715664ae0"
 ---
@@ -29,7 +29,7 @@ e2e 使用普通的调试或发布构建，在模拟器上测试 React Native �
 
 </SetupPrompt>
 
-对于跨多个会话的迁移，[`migrate-to-e2e` 技能](/coding-agents#migrate-an-existing-suite)会在进度文件中记录已迁移的内容，并让旧测试套件继续运行，直到你逐一停用旧测试。
+对于跨多个会话的迁移，[`migrate-to-e2e` 技能](/migrate#let-an-agent-migrate-the-suite)会在进度文件中记录已迁移的内容，并让旧测试套件继续运行，直到你逐一停用旧测试。
 
 ## 迁移配置
 
@@ -41,7 +41,8 @@ e2e 使用普通的调试或发布构建，在模拟器上测试 React Native �
 | `devices.<name>.device.type` | `mobile({ device: 'iPhone 17' })` |
 | `configurations` | `targets`，每个平台一个引擎 |
 | Jest `maxWorkers` | `workers`，每台设备一个工作进程 |
-| `apps.<name>.launchArgs` | 测试目标上的 `app.launchArguments`，为每个平台提供字符串列表 |
+| Jest `globalSetup`、`globalTeardown` | [服务](/services)，或在运行前启动依赖项 |
+| `apps.<name>.launchArgs` | 测试目标上的 `app.launchArguments`。使用包含相同键的对象，或为每个平台提供字符串列表。在 Android 上，每个键会成为启动 Intent 上独立的类型化 extra。Detox 将所有键作为字符串放入同一个 `launchArgs` bundle extra 中，因此需要修改读取 `getIntent().getBundleExtra("launchArgs")` 的代码。在 iOS 上，每个键是 `UserDefaults` 参数：`false` 会变为 `NO`，像 `a b` 或 `-1` 这样的字符串会加引号。如果应用读取 `ProcessInfo.processInfo.arguments`，请使用列表格式。不支持嵌套对象 |
 | `launchApp({ permissions })` | 测试目标上的 `app.permissions`：`grant`、`deny`、`reset` 分别对应 `YES`、`NO`、`unset`。更多名称[已计划支持](#planned) |
 
 ```ts title="e2e.config.ts"
@@ -113,12 +114,13 @@ test('shows the home screen', async ({ agent, app, screen }) => {
 | `by.id('x')`、`by.text('t')`、`by.label('l')` | `screen.getByTestId('x')`、`screen.getByText('t')`、`screen.getByLabel('l')` |
 | `by.id('x').withAncestor(by.id('row'))` | `screen.getByTestId('row').getByTestId('x')` |
 | `.atIndex(n)` | `.nth(n)` |
-| `.tap()`、`.tap({ x, y })`、`.longPress()`、`.multiTap(2)` | `.tap()`、`.tap({ position: { x, y } })`、`.longPress()`、`.doubleTap()` |
+| `.tap()`、`.tap({ x, y })`、`.longPress()`、`.multiTap(2)`、`.multiTap(3)` | `.tap()`、`.tap({ position: { x, y } })`、`.longPress()`、`.doubleTap()`、`.tap({ count: 3 })` |
 | `.typeText(t)` | `.pressSequentially(t)` |
 | `.replaceText(t)`、`.clearText()`、`.tapReturnKey()` | `.fill(t)`、`.clear()`、`.press('Enter')` |
 | `.swipe('up', 'fast')` | `.swipe({ direction: 'down', momentum: 'fast' })`。Detox 指定手指移动方向，e2e 指定内容滚动方向 |
 | `list.scroll(200, 'down')` | `list.swipe({ direction: 'down' })`，不带偏移量 |
 | `waitFor(el).toBeVisible().whileElement(list).scroll(...)` | `list.scrollUntilVisible(el)`，Detox 向上滚动时使用 `{ direction: 'up' }` |
+| `list.scrollTo('bottom')`、`scrollTo('top')` | `list.scrollTo('bottom')`、`list.scrollTo('top')` |
 
 ### 预期检查
 
@@ -130,7 +132,7 @@ test('shows the home screen', async ({ agent, app, screen }) => {
 | `.toExist()`、`.not.toExist()` | `.toBeAttached()`、`.toBeAttached({ attached: false })` |
 | `.toHaveToggleValue(true)` | `.toBeChecked()` |
 | `.toHaveLabel(l)` | `.toHaveAccessibleName(l)` |
-| `.toHaveValue(v)` | `.toHaveValue(v)`，仅用于表单控件 |
+| `.toHaveValue(v)` | `.toHaveValue(v)` |
 
 ### 设备
 
@@ -149,7 +151,7 @@ test('shows the home screen', async ({ agent, app, screen }) => {
 | `device.shake()` | `device.shake()`，在本地模拟器上 |
 | `device.setBiometricEnrollment(true)` | `device.enrollBiometrics('faceid', true)` |
 | `device.matchFace()`、`unmatchFace()`、`matchFinger()`、`unmatchFinger()` | `device.setBiometrics('faceid' \| 'touchid', 'match' \| 'nonmatch')` |
-| `device.takeScreenshot()` | `app.screenshot('label')`，或使用 [`toHaveScreenshot`](/visual-testing) 比较 |
+| `device.takeScreenshot()`、`element.takeScreenshot(name)` | `app.screenshot('label')`、`locator.screenshot('label')`，或使用 [`toHaveScreenshot`](/visual-testing) 比较 |
 | `device.getPlatform()` | `platform` 测试夹具 |
 | 测试名称中的 `:ios:` / `:android:` | 测试上的 `{ platforms: ['ios'] }` |
 
@@ -164,18 +166,14 @@ test('shows the home screen', async ({ agent, app, screen }) => {
 | `artifacts.plugins.log`、`--record-logs` | 在 CI 步骤中运行 `adb logcat` 或 `xcrun simctl spawn booted log stream` |
 | `by.id('x').and(by.text('y'))` | `.filter({ hasText })`，或 `device.locator('id=x label="y"')` |
 | `system.element(by.system.label('Allow'))` | `device.alert('accept' \| 'dismiss')`，或通过 `app.permissions` 避免显示提示 |
-| `.longPressAndDrag()`、`.swipe()` 偏移量、`.multiTap(3)` | `.dragTo(target)`、`screen.swipe({ from, to })`、重复调用 `.tap()` |
-| `.scrollTo('bottom')` | `list.scrollUntilVisible(lastRow)`，或对第一行使用 `{ direction: 'up' }` |
+| `.longPressAndDrag()`、`.swipe()` 偏移量 | `.dragTo(target)`、`screen.swipe({ from, to })` |
 | `.tapBackspaceKey()` | 用 `.fill(t)` 填入缩短后的文本 |
 | `.setDatePickerDate()`、`.setColumnToValue()`、`.adjustSliderToPosition()` | `agent.act` 目标，或在滑块上使用 `screen.swipe({ from, to })` |
-| 在表单控件之外使用 `.toHaveValue(v)` | `expect(device.locator('id=x value="v"')).toBeVisible()` |
 | `health`、`homekit`、`speech`、`faceid`、`userTracking` 的 `permissions`；值 `always`、`inuse`、`limited` | 点击提示中的按钮，或使用 `device.alert('accept')` |
 | `device.sendUserNotification()`、`.pinch()` | [`unstable_raw`](/reference/mobile#unstable_raw) 上的 `client.apps.push()`、`client.interactions.pinch()` |
-| `launchApp({ languageAndLocale })` | 在 iOS 上使用 `app.launchArguments: ['-AppleLanguages', '(fr)', '-AppleLocale', 'fr_FR']`，参阅[以其他语言运行应用](/mobile#run-the-app-in-another-language) |
-| Jest `globalSetup`、`globalTeardown` | 运行前启动依赖项 |
+| `launchApp({ languageAndLocale })` | 在 iOS 上使用 `app.launchArguments: { AppleLanguages: ['fr'], AppleLocale: 'fr_FR' }`，参阅[以其他语言运行应用](/mobile#run-the-app-in-another-language) |
 | `device.reverseTcpPort()` | 在 CI 步骤中运行 `adb reverse` |
-| 作为单个键值映射的 `launchArgs` | iOS 使用 `['-key', 'value']`，Android 使用 `['--es', 'key', 'value']` |
-| `.getAttributes()` | `.textContent()`、`.inputValue()`、`.isEnabled()`、`.isVisible()`、`.isChecked()`、`.boundingBox()` |
+| `.getAttributes()` | `.textContent()`、`.inputValue()`、`.getAttribute()`、`.isEnabled()`、`.isVisible()`、`.isChecked()`、`.boundingBox()` |
 | `device.setStatusBar()` | `xcrun simctl status_bar`。`toHaveScreenshot` 会固定状态栏 |
 
 ### 尚未支持
@@ -185,6 +183,7 @@ test('shows the home screen', async ({ agent, app, screen }) => {
 | `.toBeVisible(50)` 以及默认的 75% | `.toBeVisible()` 检查平台标志，而非面积。比较 `.boundingBox()` |
 | `web.element(by.web.cssSelector('x'))` | WebView 的无障碍文本和标签，或 `agent.act` 目标 |
 | `device.resetContentAndSettings()` | `app.clearState()`，iOS 上再加 `device.clearKeychain()` |
+| 在值重复其标签的不可编辑 Android 节点上使用 `.toHaveValue(v)` | `.toHaveText(v)` |
 | `device: { type, os }`、`headless`、`bootArgs` | 在 CI 步骤中创建并启动设备 |
 
 ### 不计划支持

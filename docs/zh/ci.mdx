@@ -1,12 +1,13 @@
 ---
 title: 持续集成
 sidebarTitle: 配置 CI
-description: 在 GitHub Actions、Vercel 部署、GitLab CI/CD、Expo Workflows、Bitrise、Codemagic、Norrix 或任何支持 Node 的 CI 服务上运行 e2e。
+description: "在 GitHub Actions、Vercel、GitLab CI/CD、Expo Workflows、Bitrise、Codemagic、Norrix 或任何支持 Node 的 CI 服务上运行 e2e 测试，支持报告和分片。"
 "og:image": "https://e2e.com/docs/images/og/ci.png?v=01be716140"
 "twitter:image": "https://e2e.com/docs/images/og/ci.png?v=01be716140"
+keywords: [CI, continuous integration, pipeline, sharding]
 ---
 
-e2e 可在支持 Node 24.8 或更高版本（Node 22 需使用 22.22.3 或更高版本）的任何 CI 服务上运行，网页端测试也可使用 [Bun](/reference/cli#bun) 1.4.3 或更高版本。每个作业都会安装依赖项、启动应用或设备、运行测试，然后上传 `.e2e/`。
+e2e 可在支持 Node 24.8+（Node 22 需使用 22.22.3+）的任何 CI 服务上运行，网页端测试也可使用 [Bun](/reference/cli#bun) 1.4.3+。典型的作业会安装依赖项、启动应用或设备、运行 `e2e run`，并上传 `.e2e/`。
 
 ## 选择 CI 服务
 
@@ -34,41 +35,35 @@ e2e 可在支持 Node 24.8 或更高版本（Node 22 需使用 22.22.3 或更高
   </Card>
 </CardGroup>
 
-对于其他 CI 服务，复制 [GitHub Actions](/ci/github-actions) 工作流即可。要从托管服务租用浏览器或设备，请参阅[托管浏览器和设备](/integrations)。
+对于其他 CI 服务，复制 [GitHub Actions](/ci/github-actions) 工作流即可。要从托管服务租用浏览器或设备，请参阅[集成](/integrations)。
 
 ## 上传报告
 
-在每个作业结束时上传 `.e2e/`，测试失败时也要上传。它包含：
+请始终在作业结束时上传 `.e2e/`，即使测试失败也要上传：
 
 | 路径 | 内容 |
 | --- | --- |
-| `report.json` | 每次进入测试执行阶段的运行所生成的运行报告 |
-| `junit.xml` | 使用 `junit` 报告器（`--reporter list,junit`）时：测试结果、被[测试过滤器](/filters)排除并标为跳过的测试，以及 `run` 套件中的 `APP_UNREACHABLE` 等启动失败信息 |
-| `results/` | 每个测试的追踪记录页面、截图和屏幕转储。使用 `--video` 时，还会包含每个支持录制的引擎测试目标的视频 |
+| `report.json` | 本次运行的完整 JSON 报告 |
+| `junit.xml` | JUnit XML（配合 `--reporter list,junit`），包含被过滤并标记为跳过的测试以及启动失败信息 |
+| `results/` | 追踪记录页面、截图、屏幕转储，以及视频（配合 `--video`） |
 
-将 CI 服务的测试报告集成指向 `.e2e/junit.xml`。在 GitLab 上，`junit.xml` 还会链接每张失败截图，使其显示在测试报告中。[`output`](/reference/config#output) 选项可更改 `.e2e/` 的位置。
+将 CI 服务提供方的测试报告视图指向 `.e2e/junit.xml`。在 GitLab 上，`junit.xml` 会自动内联链接失败截图。你可以使用 [`output`](/reference/config#output) 选项修改 `.e2e/` 的位置。
 
 ## 模型凭据
 
-为作业提供模型提供方所需的凭据，例如 `AI_GATEWAY_API_KEY`（参阅[模型](/models)）。从不使用 `agent` 的测试不需要凭据。
+传入模型提供方所需的 API 密钥，例如 `AI_GATEWAY_API_KEY`（参阅[模型](/models)）。仅使用定位器的测试套件不需要任何模型密钥。
 
 <Warning>
-每个拥有密钥的作业都会将密钥交给它运行的代码：测试、配置和依赖项。只向可信分支的构建提供密钥。运行不可信拉取请求（PR）的代码时，不要提供机密值或写入令牌。参阅[安全](/security)。
+任何配置了 API 密钥的作业都会将该密钥暴露给测试代码、配置和依赖项。只向你信任的分支提供机密值。运行不可信拉取请求（PR）的代码时，不要提供机密值或写入令牌。参阅[安全](/security)。
 </Warning>
 
-将密钥保存在 CI 机密值中，并尽可能设置消费限额。GitHub 不会向来自 fork 的拉取请求（PR）提供机密值。
+将密钥保存在 CI 机密值中，并在提供方支持的情况下设置消费限额。GitHub Actions 会自动对来自 fork 的拉取请求（PR）隐藏机密值。
 
 ## CI 模式的变化
 
-当 `CI` 的值不是空字符串、`0` 或 `false` 时，CI 模式会开启。要在本地使用这些默认值，运行 `CI=1 npx e2e run`：
+只要 `CI` 环境变量设为非空、非 `0` 且非 `false` 的任何值，CI 模式就会开启。要在本地测试 CI 行为，请运行 `CI=1 npx e2e run`。
 
-| 设置 | 本地 | CI |
-| --- | --- | --- |
-| `retries` | `0` | `1` |
-| `workers` | CPU 核心数的一半 | `1` |
-| 未设置时的 `cache` | `read-write` | `read-only` |
-| `.only` | 允许 | 以 `ONLY_IN_CI` 拒绝 |
-| `command.reuseExisting` | 生效 | 忽略，并显示提示 |
+默认情况下，e2e 使用一个工作进程、将失败测试重试一次，并只读访问缓存而不写入。CI 还会拒绝聚焦测试（`.only`）并忽略 `command.reuseExisting`。详情见 [CI 默认值](/reference/config#ci)。
 
 使用标志更改工作进程和重试的默认值：
 
@@ -146,35 +141,32 @@ bunx e2e run --target android --reporter list,junit
 
 ## 将测试设为拉取请求（PR）的合并条件
 
-任何非零退出码都会使作业失败，包括智能体步骤失败的情况。要在运行失败时阻止合并，将 e2e 作业设为必需检查。[调试运行](/debugging#read-the-failure)列出了每个退出码，以及重新运行作业是否有帮助。
+任何非零退出码都会使作业失败，包括智能体步骤失败的情况。将 e2e 作业设为必需检查，以便在失败时阻止合并；不要只依赖从报告文件中统计失败测试数量，因为那样会漏掉运行级错误。退出码说明见[错误](/reference/errors#exit-codes)。
 
-要让检查结果保持可预期：
+要让 PR 检查快速且可预期：
 
-- 每次 `agent.act` 只指定一个[原子目标](/core-concepts#goals)，然后用定位器断言或 `agent.assert` 检查结果。
-- [提交回放缓存](/cache#commit-the-replay-cache)。回放的 `agent.act` 不会调用模型。使用内置智能体时，缓存未命中、交接处理，以及每次智能体判定（`agent.assert`、`agent.waitFor`、`agent.extract`）都会调用模型。
-- 留意不稳定测试。只有在 CI 重试时才通过的测试，会在报告中标为不稳定测试。
-- 添加 `--max-failures <n>`，在达到指定失败测试数后停止运行，避免有问题的部署在剩余每个步骤上都消耗模型调用。作业会以退出码 1 结束。
-- 添加 `--max-duration <ms>` 以限制测试运行时间；计时从测试开始时启动，不包含应用启动过程。作业会以退出码 1 结束。
+- 为每次 `agent.act` 指定通向同一个[目标](/core-concepts#goals)的步骤，然后接定位器断言或 `agent.assert`。
+- [提交回放缓存](/cache#commit-the-replay-cache)，让已录制的 `agent.act` 步骤无需调用模型即可回放。（缓存未命中、交接处理和智能体判定仍会调用模型。）
+- 留意不稳定测试：e2e 会把只有在重试时才通过的测试标记为不稳定测试。
+- 使用 `--max-failures <n>` 在部署异常时提前退出，避免把模型调用浪费在剩余的每个测试上。
+- 使用 `--max-duration <ms>` 限制测试执行时间（计时从测试开始时启动，不包含应用启动过程）。
 
 ## 只运行受影响的测试
 
-在拉取请求（PR）中传入 `--changed-since`，让[测试过滤器](/filters)排除不太可能受变更影响的测试。当过滤器像决策过滤器一样为测试评分时，每个测试目标会优先运行最可能失败的测试所在的文件。不传入该标志时，例如在 `main` 上，会运行整个测试套件。参阅[添加决策过滤器](/filters#add-the-decision-filter)。
-
-CI 默认使用一个工作进程，此时文件仅按相关性分组排序，同组文件按收集顺序排列：e2e 只会在工作进程多于一个时读取[耗时历史](#cache-the-timings-history)。参阅[优先运行最相关的测试](/filters#start-the-likeliest-first)。
+在拉取请求（PR）中传入 `--changed-since`，让[测试过滤器](/filters)跳过不太可能受 diff 影响的测试，并优先运行风险最高的文件。不传入该标志时（例如在 `main` 上），会运行整个测试套件。参阅[添加决策过滤器](/filters#add-the-decision-filter)。
 
 ## 缓存耗时历史
 
-当工作进程多于一个时，`e2e run` 会先运行没有耗时记录的文件，再按耗时从长到短运行其他文件，排序依据为 `<output>/timings.json`（默认为 `.e2e/timings.json`）。这个文件只有几 KB，只要一次运行完整执行了至少一个文件，就会更新它。全新的 CI 检出目录中没有该文件，因此应在运行前从 CI 缓存中恢复，运行后再保存。[GitHub Actions](/ci/github-actions#cache-the-timings-history) 中提供了对应步骤。
+当使用多个工作进程运行时，`e2e run` 会根据 `<output>/timings.json`（默认为 `.e2e/timings.json`）优先启动最慢的测试文件。在 CI 缓存中保存并恢复该文件，让全新的检出目录也能保持加速效果。示例见 [GitHub Actions](/ci/github-actions#cache-the-timings-history)。
 
-- 该文件仅供参考。如果缺失、损坏或无效，就视为没有历史记录，运行会回退到之前的 `report.json`。恢复的文件可以改变文件执行顺序，但不会改变结果。
-- 只有完整执行一个文件，运行才会记录其耗时。使用 `--grep` 或 `--last-failed` 时，部分执行的文件所对应的条目保持不变。
-- CI 默认使用一个工作进程。设置 [`workers`](/reference/config#workers) 或传入 `--workers` 才能利用耗时历史。
-- 按分支设置缓存键，以 `main` 作为回退，这样新的拉取请求（PR）就能从 `main` 的历史记录开始。使用[分片](#sharding)时，将分片索引加入缓存键。
-- `--timings <file>` 可以读取和写入其他路径。
+- 该文件仅供参考：文件缺失或无效绝不会影响测试结果。
+- 部分运行（`--grep`、`--last-failed`）不会覆盖未完整执行文件的耗时记录。
+- 按分支设置缓存键，以 `main` 作为回退（如果使用[分片](#sharding)，请同时包含分片索引）。
+- 请注意 CI 默认使用 `workers: 1`；设置 `workers` 或传入 `--workers` 才能并行执行。
 
 ## 分片
 
-`--shard <index/total>` 运行测试套件的一部分。每个作业使用各自的索引运行同一条命令，每台机器都以相同方式划分套件。没有测试的分片会以 `NO_TESTS` 失败。如果矩阵可能包含比测试数量更多的分片，请添加 `--pass-with-no-tests`。[CLI 参考](/reference/cli#flags)中提供了划分规则。
+传入 `--shard <index/total>` 可将测试套件拆分到多个并行 CI 作业中。每台机器都会以确定性方式切分套件。如果某个分片可能分到零个测试（例如矩阵宽度大于套件大小），请添加 `--pass-with-no-tests`。切分详情见 [CLI 参考](/reference/cli#flags)。
 
 在 GitHub Actions 上，通过矩阵为每个分片运行一个作业：
 
@@ -187,22 +179,42 @@ jobs:
         shard: [1, 2, 3]
     steps:
       # ...
-      - run: npx e2e run --shard ${{ matrix.shard }}/3 --reporter list,junit
+      - run: npx e2e run --shard ${{ matrix.shard }}/3 --pass-with-no-tests --output .e2e/shard-${{ matrix.shard }}
 ```
 
-上传每个分片的 `report.json` 和 `junit.xml` 时，使用包含分片索引的名称。e2e 目前还不能合并分片报告。
+要在上传前重新运行某个分片的失败测试，请配合该分片原本的 `--output` 运行 `e2e run --last-failed`。省略 `--shard`，以便重跑使用该分片已选出的失败测试。
+
+使用最后一个作业为整个矩阵发布一份合并报告：
+
+1. 使用 `if: always()` 上传每个分片的输出目录，包括 `report.json`、`report-with-reruns.json`（若存在）和 `results/`。
+2. 为合并作业设置 `needs: e2e` 和 `if: always()`。检出同一版本、安装项目依赖，并将本次工作流运行和尝试的产物下载到各自独立的目录，例如 `.e2e/shard-1`、`.e2e/shard-2` 和 `.e2e/shard-3`。
+3. 在这些目录上运行 [`e2e merge-reports`](/reference/cli#e2e-merge-reports)。所有分片都必须齐全，包括空分片。使用 `if: always()` 上传整个合并目录，以保持追踪记录链接有效。
+
+<CodeGroup>
+```bash npm
+npx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+
+```bash pnpm
+pnpm exec e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+
+```bash bun
+bunx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+</CodeGroup>
+
+只在合并作业中配置 `github()` 等 PR 发布器，例如在合并作业中传入单独的 `--config`，并为该作业授予发布器所需的权限。如果把合并配置放在子目录中，请传入绝对 `--output` 路径，以将报告写入该目录之外。要重跑整个矩阵的失败测试，请下载合并目录，并将该目录路径传给运行命令的 `--last-failed --output`。
 
 ## 重新运行失败的测试
 
-`--last-failed` 从输出目录中的 `report.json` 读取结果，只运行上次未通过的测试。在首次运行所在的同一个步骤中执行它：
+`--last-failed` 只会重新运行上次运行中失败的测试（从 `.e2e/report.json` 读取）。你可以在同一个 CI 步骤中串联执行：
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed
 ```
 
-重新运行会保留首次运行的产物，并将本次产物写入每个测试目录下的 `rerun-<n>/`，因此一次上传即可包含两次运行的产物。[CLI 参考](/reference/cli#flags)列出了哪些情况算作未通过。
-
-单独的作业在其运行器上没有报告。请先将报告下载到输出目录，或重新运行失败的作业。
+重新运行会保留原有产物，将本次产物保存在 `rerun-<n>/` 下，并在 `report.json` 旁写入合并后的 `report-with-reruns.json`。如果在单独的 CI 作业中执行重试，请下载上一个作业的 `report.json`（如果需要完整历史，请一并下载 `report-with-reruns.json` 和 `results/`）。
 
 ## 下一步
 

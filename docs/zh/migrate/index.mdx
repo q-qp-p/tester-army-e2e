@@ -1,7 +1,7 @@
 ---
 title: 迁移到 e2e
 sidebarTitle: 概览
-description: 将 Playwright、Cypress、Selenium、Appium、Detox、Maestro 或 TesterArmy 测试套件逐个测试迁移到 e2e。
+description: "逐个测试将 Playwright、Cypress、Selenium、Appium、Detox、Maestro 或 TesterArmy 测试套件手动或借助编码智能体迁移到 e2e。"
 ---
 
 迁移指南将某个测试运行器的配置、API 和命令映射到 e2e。它也会列出 e2e 尚未具备的功能：哪些已有计划、哪些没有时间表、哪些是 e2e 有意不提供的功能，并在存在替代方案时说明。没有替代方案的测试应保留在旧运行器中。逐个迁移测试时，保持旧测试套件已安装，让两个测试套件都始终通过。
@@ -47,7 +47,28 @@ e2e 测试在 Node 中运行，默认使用 TypeScript。对于 [JavaScript](/re
 
 ## 让智能体迁移测试套件
 
-要用编码智能体迁移一个测试，请复制对应运行器指南顶部的智能体提示词。如果迁移需要多次会话，使用 [`migrate-to-e2e` 技能](/coding-agents#migrate-an-existing-suite)。它会在 `MIGRATION.md` 文件中记录进度，并保持旧测试套件运行。
+要用编码智能体迁移一个测试，请复制对应运行器指南顶部的智能体提示词。如果迁移需要跨越多次会话，请安装 `migrate-to-e2e` 技能，[e2e 插件](/coding-agents#install-the-skill)也附带了该技能：
+
+<CodeGroup>
+```bash npm
+npx skills add e2e-inc/e2e --skill migrate-to-e2e
+```
+
+```bash pnpm
+pnpm dlx skills add e2e-inc/e2e --skill migrate-to-e2e
+```
+
+```bash bun
+bunx skills add e2e-inc/e2e --skill migrate-to-e2e
+```
+</CodeGroup>
+
+然后让智能体运行 `/migrate-to-e2e`。它每次会话迁移一部分测试套件，旧测试套件会与新测试并行继续运行，因此你可以在任意会话后暂停。
+
+- 它会先阅读你所用运行器的迁移指南，然后迁移你选择的部分，并在每个测试目标上将每个已迁移测试运行 3 次。
+- `MIGRATION.md` 文件会记录进度，供下一次会话继续。
+- 它会先征求你的同意，仅在你同意后在应用中植入一个临时错误（例如错误的结账总额），并检查两个测试套件是否都会因此失败。
+- 只有在你确认后，它才会删除旧测试。
 
 ## 从没有指南的运行器迁移
 

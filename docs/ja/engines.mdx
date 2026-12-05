@@ -1,9 +1,14 @@
 ---
 title: エンジン
-description: TypeScript や他の言語で、UI プラットフォーム用エンジンを作る方法を選びます。
+description: "TypeScript またはエンジンプロトコル経由で他の言語を使ってエンジンを構築する方法を選び、デスクトップアプリやテレビなどの UI プラットフォームを e2e に追加します。"
 ---
 
-エンジンは、`screen`、`app`、エージェントからの要求に応じて、ブラウザ、シミュレーター、テレビなどのユーザーインターフェースを操作します。ランナーは、すべてのエンジンを[エンジンプロトコル](/reference/engine-protocol)経由で操作します。各エンジンメンバーの呼び出しが、ひとつの JSON-RPC メッセージになります。`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop` もエンジンです。
+エンジンは、`screen`、`app`、エージェントのために、ブラウザ、シミュレーター、テレビなどの
+ユーザーインターフェースを操作します。`@e2e-dev/web`、`@e2e-dev/mobile`、
+`@e2e-dev/desktop`、`@e2e-dev/electron` もエンジンであり、別のプラットフォーム向けに
+独自のエンジンを作ることもできます。ランナーはすべてのエンジンを
+[エンジンプロトコル](/reference/engine-protocol) 経由で操作します。各エンジンメンバーごとに
+1 つの JSON-RPC メッセージを送受信します。
 
 ```mermaid
 flowchart LR
@@ -18,10 +23,21 @@ flowchart LR
 | 作りたいもの | 実装方法 | ガイド |
 | --- | --- | --- |
 | TypeScript のエンジン | `defineEngine` で定義し、ターゲットに設定 | [エンジンを作る](/writing-an-engine) |
-| 独立したプロセスで動く TypeScript エンジン | `defineEngine` で定義し、`serveEngine` で提供 | [エンジンサーバー](/reference/engine-protocol) |
-| 他の言語で作るエンジン、またはデバイス上で動くエンジン | プロトコルのメッセージに応答するサーバー | [エンジンサーバー](/reference/engine-protocol) |
+| 独立したプロセスで動く TypeScript エンジン | `defineEngine` で定義し、`serveEngine` で提供 | [TypeScript エンジンをサーバーとして提供する](/reference/engine-protocol#serve-a-typescript-engine) |
+| 他の言語で作るエンジン、またはデバイス上で動くエンジン | プロトコルのメッセージに応答するサーバー | [他の言語でサーバーを書く](/reference/engine-protocol#write-a-server-in-another-language) |
 
-`defineEngine` で作ったエンジンは、ランナーのプロセス内で動きます。それでもすべての呼び出しがプロトコルを通るため、テストスイートに合格するエンジンは、別の場所にあるサーバーへ渡せない情報に依存しません。
+`defineEngine` で作ったエンジンは、ランナーのプロセス内で動きます。それでもすべての呼び出しが
+プロトコルを通るため、テストスイートに合格するエンジンは、別の場所にあるサーバーへ渡せない情報に
+依存しません。
+
+## 型やメッセージを探す
+
+どの方法でも実装する契約は 1 つだけで、すべて次の 2 ページにまとまっています。
+
+| 必要な情報 | ページ |
+| --- | --- |
+| 契約のメンバー、フック、機能、型、エラーコード | [`e2e/engine`](/reference/engine) |
+| メッセージのパラメーターと結果、トランスポート、`connectEngine` と `serveEngine` | [エンジンプロトコル](/reference/engine-protocol) |
 
 ## 次のステップ
 
@@ -29,13 +45,7 @@ flowchart LR
   <Card title="エンジンを作る" icon="code" href="/writing-an-engine">
     `defineEngine` を使って、順を追ってエンジンを実装します。
   </Card>
-  <Card title="エンジンサーバー" icon="network-wired" href="/reference/engine-protocol">
+  <Card title="エンジンサーバー" icon="network-wired" href="/reference/engine-protocol#engine-servers">
     別のプロセス、マシン、言語でエンジンを動かします。
-  </Card>
-  <Card title="e2e/engine" icon="book" href="/reference/engine">
-    エンジン契約のすべての型とフックを確認します。
-  </Card>
-  <Card title="エンジンプロトコル" icon="book" href="/reference/engine-protocol">
-    サーバーが受け取る各メッセージを確認します。
   </Card>
 </CardGroup>

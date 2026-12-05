@@ -1,6 +1,6 @@
 ---
 title: Detox からの移行
-description: 既存のアプリビルドと testID を、screen、expect、エージェントのゴールで引き続き使います。
+description: "既存のアプリビルドと testID をそのまま活用し、各 Detox 呼び出しと screen、expect、エージェントのゴールとの対応表を使って Detox から e2e へ移行します。"
 "og:image": "https://e2e.com/docs/images/og/migrate/detox.png?v=1715664ae0"
 "twitter:image": "https://e2e.com/docs/images/og/migrate/detox.png?v=1715664ae0"
 ---
@@ -31,7 +31,7 @@ e2e は、通常のデバッグビルドやリリースビルドを使い、シ�
 
 </SetupPrompt>
 
-複数のセッションにわたる移行では、[`migrate-to-e2e` スキル](/coding-agents#migrate-an-existing-suite)が移行済みの内容を進捗ファイルに記録し、各テストを廃止するまで元のスイートを動かし続けます。
+複数のセッションにわたる移行では、[`migrate-to-e2e` スキル](/migrate#let-an-agent-migrate-the-suite)が移行済みの内容を進捗ファイルに記録し、各テストを廃止するまで元のスイートを動かし続けます。
 
 ## 設定の移行
 
@@ -43,7 +43,8 @@ e2e は、通常のデバッグビルドやリリースビルドを使い、シ�
 | `devices.<name>.device.type` | `mobile({ device: 'iPhone 17' })` |
 | `configurations` | `targets`。プラットフォームごとに 1 エンジン |
 | Jest の `maxWorkers` | `workers`。デバイスごとに 1 ワーカー |
-| `apps.<name>.launchArgs` | ターゲットの `app.launchArguments`。プラットフォームごとの文字列リスト |
+| Jest の `globalSetup`、`globalTeardown` | [サービス](/services)、または実行前に依存サービスを起動 |
+| `apps.<name>.launchArgs` | ターゲットの `app.launchArguments`。同じキーのオブジェクト、またはプラットフォームごとの文字列リストを使用します。Android では各キーが起動インテント上の型付き extra になります。Detox はすべてのキーを文字列として 1 つの `launchArgs` バンドル extra にまとめるため、`getIntent().getBundleExtra("launchArgs")` を読むコードは変更してください。iOS では各キーが `UserDefaults` 引数になり、`false` は `NO`、`a b` や `-1` のような文字列は引用符で囲まれます。アプリが `ProcessInfo.processInfo.arguments` を読む場合はリスト形式を使ってください。ネストしたオブジェクトには非対応です |
 | `launchApp({ permissions })` | ターゲットの `app.permissions`。`YES`、`NO`、`unset` に対して `grant`、`deny`、`reset`。ほかの権限名も[実装予定](#planned) |
 
 ```ts title="e2e.config.ts"
@@ -116,12 +117,13 @@ test('shows the home screen', async ({ agent, app, screen }) => {
 | `by.id('x')`, `by.text('t')`, `by.label('l')` | `screen.getByTestId('x')`、`screen.getByText('t')`、`screen.getByLabel('l')` |
 | `by.id('x').withAncestor(by.id('row'))` | `screen.getByTestId('row').getByTestId('x')` |
 | `.atIndex(n)` | `.nth(n)` |
-| `.tap()`, `.tap({ x, y })`, `.longPress()`, `.multiTap(2)` | `.tap()`、`.tap({ position: { x, y } })`、`.longPress()`、`.doubleTap()` |
+| `.tap()`, `.tap({ x, y })`, `.longPress()`, `.multiTap(2)`, `.multiTap(3)` | `.tap()`、`.tap({ position: { x, y } })`、`.longPress()`、`.doubleTap()`、`.tap({ count: 3 })` |
 | `.typeText(t)` | `.pressSequentially(t)` |
 | `.replaceText(t)`, `.clearText()`, `.tapReturnKey()` | `.fill(t)`、`.clear()`、`.press('Enter')` |
 | `.swipe('up', 'fast')` | `.swipe({ direction: 'down', momentum: 'fast' })`。Detox は指が動く方向、e2e はコンテンツをスクロールする方向を指定 |
 | `list.scroll(200, 'down')` | `list.swipe({ direction: 'down' })`。移動量は指定しません |
 | `waitFor(el).toBeVisible().whileElement(list).scroll(...)` | `list.scrollUntilVisible(el)`。Detox で上にスクロールする場合は `{ direction: 'up' }` |
+| `list.scrollTo('bottom')`, `scrollTo('top')` | `list.scrollTo('bottom')`、`list.scrollTo('top')` |
 
 ### アサーション
 
@@ -133,7 +135,7 @@ test('shows the home screen', async ({ agent, app, screen }) => {
 | `.toExist()`, `.not.toExist()` | `.toBeAttached()`、`.toBeAttached({ attached: false })` |
 | `.toHaveToggleValue(true)` | `.toBeChecked()` |
 | `.toHaveLabel(l)` | `.toHaveAccessibleName(l)` |
-| `.toHaveValue(v)` | `.toHaveValue(v)`。フォームコントロールのみ |
+| `.toHaveValue(v)` | `.toHaveValue(v)` |
 
 ### デバイス
 
@@ -152,7 +154,7 @@ test('shows the home screen', async ({ agent, app, screen }) => {
 | `device.shake()` | `device.shake()`（ローカルのシミュレーターまたはエミュレーター） |
 | `device.setBiometricEnrollment(true)` | `device.enrollBiometrics('faceid', true)` |
 | `device.matchFace()`, `unmatchFace()`, `matchFinger()`, `unmatchFinger()` | `device.setBiometrics('faceid' \| 'touchid', 'match' \| 'nonmatch')` |
-| `device.takeScreenshot()` | `app.screenshot('label')`。比較には [`toHaveScreenshot`](/visual-testing) |
+| `device.takeScreenshot()`, `element.takeScreenshot(name)` | `app.screenshot('label')`、`locator.screenshot('label')`。比較には [`toHaveScreenshot`](/visual-testing) |
 | `device.getPlatform()` | `platform` フィクスチャ |
 | テスト名の `:ios:` / `:android:` | テストの `{ platforms: ['ios'] }` |
 
@@ -167,18 +169,14 @@ test('shows the home screen', async ({ agent, app, screen }) => {
 | `artifacts.plugins.log`, `--record-logs` | CI ステップで `adb logcat` または `xcrun simctl spawn booted log stream` |
 | `by.id('x').and(by.text('y'))` | `.filter({ hasText })`、または `device.locator('id=x label="y"')` |
 | `system.element(by.system.label('Allow'))` | `device.alert('accept' \| 'dismiss')`、またはプロンプトを出さないための `app.permissions` |
-| `.longPressAndDrag()`、`.swipe()` の移動量、`.multiTap(3)` | `.dragTo(target)`、`screen.swipe({ from, to })`、繰り返しの `.tap()` |
-| `.scrollTo('bottom')` | `list.scrollUntilVisible(lastRow)`。先頭行には `{ direction: 'up' }` |
+| `.longPressAndDrag()`、`.swipe()` の移動量 | `.dragTo(target)`、`screen.swipe({ from, to })` |
 | `.tapBackspaceKey()` | 短くした文字列で `.fill(t)` |
 | `.setDatePickerDate()`, `.setColumnToValue()`, `.adjustSliderToPosition()` | `agent.act` のゴール、またはスライダー上の `screen.swipe({ from, to })` |
-| フォームコントロール以外の `.toHaveValue(v)` | `expect(device.locator('id=x value="v"')).toBeVisible()` |
 | `health`、`homekit`、`speech`、`faceid`、`userTracking` の `permissions`、値 `always`、`inuse`、`limited` | プロンプトのボタンをタップするか、`device.alert('accept')` |
 | `device.sendUserNotification()`, `.pinch()` | [`unstable_raw`](/reference/mobile#unstable_raw) の `client.apps.push()`、`client.interactions.pinch()` |
-| `launchApp({ languageAndLocale })` | iOS では `app.launchArguments: ['-AppleLanguages', '(fr)', '-AppleLocale', 'fr_FR']`。[別の言語でアプリを実行する](/mobile#run-the-app-in-another-language)を参照 |
-| Jest の `globalSetup`、`globalTeardown` | 実行前に依存サービスを起動 |
+| `launchApp({ languageAndLocale })` | iOS では `app.launchArguments: { AppleLanguages: ['fr'], AppleLocale: 'fr_FR' }`。[別の言語でアプリを実行する](/mobile#run-the-app-in-another-language)を参照 |
 | `device.reverseTcpPort()` | CI ステップで `adb reverse` |
-| 1 つのキー・値マップとしての `launchArgs` | iOS は `['-key', 'value']`、Android は `['--es', 'key', 'value']` |
-| `.getAttributes()` | `.textContent()`、`.inputValue()`、`.isEnabled()`、`.isVisible()`、`.isChecked()`、`.boundingBox()` |
+| `.getAttributes()` | `.textContent()`、`.inputValue()`、`.getAttribute()`、`.isEnabled()`、`.isVisible()`、`.isChecked()`、`.boundingBox()` |
 | `device.setStatusBar()` | `xcrun simctl status_bar`。`toHaveScreenshot` はステータスバーを固定します |
 
 ### 未対応
@@ -188,6 +186,7 @@ test('shows the home screen', async ({ agent, app, screen }) => {
 | `.toBeVisible(50)` と 75% のデフォルト値 | `.toBeVisible()` は面積ではなくプラットフォームのフラグを確認します。`.boundingBox()` を比較 |
 | `web.element(by.web.cssSelector('x'))` | WebView のアクセシビリティテキストとラベル、または `agent.act` のゴール |
 | `device.resetContentAndSettings()` | `app.clearState()`。iOS では `device.clearKeychain()` も使用 |
+| 値がラベルと重複する非編集の Android ノードでの `.toHaveValue(v)` | `.toHaveText(v)` |
 | `device: { type, os }`, `headless`, `bootArgs` | CI ステップでデバイスを作成して起動 |
 
 ### 実装予定なし

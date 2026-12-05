@@ -1,13 +1,13 @@
 ---
 title: 服务
-description: 在应用运行前启动邮件 API 等依赖服务，并在测试中使用它们。
+description: "在应用运行前启动它所需的依赖项（例如邮件 API、OAuth 提供方或数据库），并在测试中使用它们。"
 ---
 
-服务是应用所需的依赖，例如邮件 API、OAuth 提供方或数据库。运行 `e2e run` 或 `e2e explore` 时，每个服务都会在应用命令之前启动，并在运行结束时停止。[`e2e mcp` 和 `openHost`](#services-in-e2e-mcp-and-openhost) 也会启动服务。
+服务会启动应用所需的依赖项，例如邮件 API、OAuth 提供方或数据库。服务在你的应用启动之前启动，并在应用停止之后停止。你可以在 `e2e run` 和 `e2e explore` 中使用它们，也可以在 [`e2e mcp` 和 `openHost`](#services-in-e2e-mcp-and-openhost) 中使用它们。
 
 ## 定义服务
 
-调用 `defineService`，传入一个 `start` 属性为异步生成器的对象。生成器在 `yield` 前启动依赖，配置和测试则将产出的对象作为服务值接收。运行结束时，`yield` 之后的代码负责停止依赖：
+在 `defineService` 中，为 `start` 使用异步生成器。在 `yield` 之前启动依赖项，产出配置和测试所需的对象，并在 `yield` 之后编写清理逻辑。将 `signal` 传给你启动或停止的任何资源，以便在启动被取消或[超时](#timeouts-and-cancellation)到期时停止等待。
 
 ```ts title="services/email.ts" expandable
 import { randomUUID } from 'node:crypto';
@@ -65,23 +65,6 @@ export const email = defineService({
     server.close();
 
     await once(server, 'close');
-  },
-});
-```
-
-将 `signal` 传给服务中需要启动和停止的资源。以下情况会触发中止信号：
-
-- 启动被取消（例如按下 Ctrl+C），或服务未在 `startupTimeout` 内产出值（默认为 60 秒）。
-- 不再需要服务时，`yield` 之后的代码未在 `shutdownTimeout` 内完成（默认为 10 秒）。
-- 在 `e2e run` 或 `e2e explore` 的测试期间或服务停止期间，第二次按下 Ctrl+C。
-
-有些服务需要更长的启动或停止时间，例如需要拉取 Docker 镜像的服务。在传给 `defineService` 的对象上设置 `startupTimeout` 或 `shutdownTimeout`，单位为毫秒，名称与 [`app.command`](/reference/config#command) 中相同：
-
-```ts
-export const database = defineService({
-  startupTimeout: 180_000, // default: 60000
-  async *start({ signal }) {
-    // ...
   },
 });
 ```
@@ -173,13 +156,28 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 
 产出的函数执行时，`this` 为 `undefined`。如果方法依赖 `this`，请用箭头函数包装，例如 `sent: () => inbox.sent()`。在测试中调用服务函数时，参数和返回值可以使用上述任意数据类型，但不能包含函数。
 
+## 超时与取消
+
+启动或停止较慢的服务可能需要更多时间。在传给 `defineService` 的对象上以毫秒为单位设置超时：
+
+- `startupTimeout`：`start` 到达 `yield` 最多可以耗费的时间。默认为 60 秒。
+- `shutdownTimeout`：`yield` 之后的代码完成清理最多可以耗费的时间。默认为 10 秒。
+
+以下情况会取消启动：
+
+- 在 `e2e run`、`e2e explore` 或 `e2e mcp` 中按下 Ctrl+C。
+- 在 `e2e mcp` 中取消了 `open_session` 调用，且没有其他会话在等待同一组服务。
+- 传给 `openHost` 的 `signal` 选项被中止。
+
+启动被取消或超时到期时，传给 `start` 的 `signal` 会中止。完整列表请参阅 [`ServiceStartContext`](/reference/config#service)。
+
 ## 服务失败时
 
-| 错误码 | 触发条件 |
-| --- | --- |
-| [`SERVICE_START_FAILED`](/reference/errors#runner-codes) | `start` 抛出异常、未产出值就结束、不是异步生成器，或未在 `startupTimeout` 内产出值。已启动的服务会停止，运行失败。在 `e2e mcp` 中则是 `open_session` 失败。`openHost()` 的 Promise 会以此错误拒绝。 |
-| [`INVALID_SERVICE_VALUE`](/reference/errors#runner-codes) | 产出的值不是普通对象，或包含无法复制的值。 |
-| [`SERVICE_STOP_FAILED`](/reference/errors#runner-codes) | `yield` 之后的代码抛出异常、第二次产出值，或未在服务的 `shutdownTimeout` 内完成。运行会以清理错误失败。在 `e2e mcp` 中，最后一个会话的关闭摘要会将其列为清理条目。`openHost` 通过 `host.close()` 返回它。 |
+[错误参考](/reference/errors#runner-codes)列出了失败错误码：
+
+- `SERVICE_START_FAILED`：e2e 会停止任何已启动的服务。运行失败，`e2e mcp` 使 `open_session` 失败，或 `openHost()` 拒绝。
+- `INVALID_SERVICE_VALUE`：参阅[服务可以产出哪些值](#what-a-service-can-yield)。
+- `SERVICE_STOP_FAILED`：运行以清理错误失败。在 `e2e mcp` 中，最后一个会话的关闭摘要会将其作为清理行包含在内。`host.close()` 会返回它。
 
 ## e2e mcp 和 openHost 中的服务
 
@@ -189,102 +187,7 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 
 ## 运行本地 API 模拟器
 
-服务可以运行任何模拟第三方 API 的包。例如 [emulate](https://emulate.dev) 提供 GitHub、Resend 和 Stripe 等 API 的本地模拟器。下面的示例使用其 Resend 模拟器，请先将 emulate 安装为开发依赖项：
-
-<CodeGroup>
-```bash npm
-npm install --save-dev emulate
-```
-
-```bash pnpm
-pnpm add -D emulate
-```
-
-```bash bun
-bun add -d emulate
-```
-</CodeGroup>
-
-使用 `createEmulator` 启动模拟器，不要产出整个模拟器对象，否则任何测试都可以调用其 `close()`，停止所有工作进程使用的模拟器。只产出测试需要的内容，例如 `url`：
-
-```ts title="services/resend.ts"
-import { createEmulator } from 'emulate';
-import { defineService } from 'e2e';
-
-export const resend = defineService({
-  async *start() {
-    const emulator = await createEmulator({ service: 'resend', port: 0 });
-
-    yield { url: emulator.url };
-
-    await emulator.close();
-  },
-});
-```
-
-<Accordion title="Resend 模拟器的配置和测试">
-
-```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
-import { web } from '@e2e-dev/web';
-import { resend } from './services/resend.ts';
-
-export default defineConfig({
-  projectId: 'dev.example.signup',
-  services: { resend },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: ({ services }) => ({
-            PORT: '{port}',
-            RESEND_API_KEY: 're_test',
-            RESEND_BASE_URL: services.resend.url,
-          }),
-        },
-      },
-    },
-  ],
-});
-```
-
-```ts title="tests/fixtures.ts"
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
-
-export const test = base.extend<{}, {}, typeof config>({});
-```
-
-测试从模拟器的 Resend API 读取已发送的邮件：
-
-```ts title="tests/signup.e2e.ts"
-import { randomUUID } from 'node:crypto';
-import { expect } from 'e2e';
-import { test } from './fixtures.ts';
-
-test('signing up sends a welcome email through Resend', async ({ app, screen, services }) => {
-  const address = `ada+${randomUUID()}@example.com`;
-
-  await app.open('/');
-  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
-  await screen.getByRole('button', { name: 'Sign up' }).click();
-  await expect(screen.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
-
-  const response = await fetch(`${services.resend.url}/emails`);
-  const { data } = await response.json();
-
-  expect(data.filter((email: { to: string[] }) => email.to.includes(address))).toEqual([
-    expect.objectContaining({ to: [address], subject: 'Welcome' }),
-  ]);
-});
-```
-
-</Accordion>
+你可以将任何模拟第三方 API 的包作为服务运行。有关 Resend、GitHub、Stripe、Google、Twilio、Slack 和 AI 提供方的示例，请参阅 [emulate](/integrations/emulate)。
 
 ## 下一步
 

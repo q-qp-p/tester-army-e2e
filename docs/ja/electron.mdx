@@ -1,0 +1,360 @@
+---
+title: Electron
+description: "@e2e-dev/electron を使って Electron アプリをエンドツーエンドでテストします。"
+keywords: [desktop app, Chromium]
+---
+
+`@e2e-dev/electron` は Electron アプリを起動し、そのウィンドウを操作します。テストでは他のすべてのプラットフォームと同じ `agent`、`screen`、`expect` の各 API を使用します。
+
+<Warning>
+  **Electron サポートは実験的です。** パッチを含むあらゆるリリースで API や動作が変更される可能性があります。`@e2e-dev/electron` は厳密なバージョンに固定し、アップグレード前に
+  [リリースノート](https://github.com/e2e-inc/e2e/releases) を確認してください。
+</Warning>
+
+## セットアップ
+
+ランナー、エンジン、および Electron をインストールします。
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/electron electron
+```
+
+```bash pnpm
+pnpm add --save-dev e2e @e2e-dev/electron electron
+```
+
+```bash bun
+bun add --dev e2e @e2e-dev/electron electron
+```
+</CodeGroup>
+
+まだ e2e 設定がないプロジェクトでは、`npx e2e init --yes --engine electron` を実行すると設定ファイルとサンプルテストが生成されます。新しいプロジェクトを始める場合は、`npx e2e init my-app --example with-electron` で
+[Electron サンプル](https://github.com/e2e-inc/e2e/tree/main/examples/with-electron) から作成できます。
+
+エンジンはプロジェクトにインストールされた `electron` パッケージを起動します。`npx e2e doctor` でセットアップを確認してください。
+
+## アプリを指定する
+
+`app.appPath` にアプリのディレクトリまたはメインスクリプトを指定します。`app.launchArguments` のスイッチは起動のたびに渡されます。
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { electron } from '@e2e-dev/electron';
+
+export default {
+  targets: [
+    {
+      name: 'electron',
+      engine: electron(),
+      app: { appPath: '.', launchArguments: ['--no-update-check'] },
+    },
+  ],
+  credentials: {
+    ada: { username: 'ada', password: process.env.ADA_PASSWORD ?? '' },
+  },
+} satisfies E2EConfig;
+```
+
+`credentials` ブロックは下のサインインテストで使用するテストユーザーです。詳しくは
+[認証情報](/authentication#credentials) を参照してください。
+
+アプリはランナーの環境変数を継承しないため、モデルキーや CI トークンがアプリに渡ることはありません。アプリに必要な環境変数は `electron({ env })` で渡してください。すべての
+[オプション](/reference/electron#options)、[アプリに引き継がれる環境変数](/reference/electron#environment)、および
+[エンジンが追加するスイッチ](/reference/electron#launch-arguments) はリファレンスに一覧があります。
+
+## テストを書く
+
+`@e2e-dev/electron` から `test` をインポートします。`app.open()` はアプリを起動し、ウィンドウが読み込まれるのを待ちます。各テストは空のユーザーデータディレクトリで開始し、終了時にアプリを終了します。同じデータのまま再起動するには `app.restart()`、データを空にして再起動するには `app.clearState()` を呼び出します。
+
+```ts title="tests/sign-in.e2e.ts"
+import { test } from '@e2e-dev/electron';
+import { credentials, expect } from 'e2e';
+
+test('signs in and opens settings', async ({ app, screen, electron }) => {
+  const ada = credentials.user('ada');
+  await app.open();
+  await screen.getByRole('textbox', 'Username').fill(ada.username);
+  await screen.getByRole('textbox', 'Password').fill(ada.password);
+  await screen.getByRole('button', 'Sign in').tap();
+  await expect(screen.getByTestId('status')).toContainText('Signed in as ada');
+
+  await electron.waitForWindow(() => screen.getByRole('button', 'Open settings').tap());
+  await expect(screen.getByRole('heading', 'Settings')).toBeVisible();
+
+  const userData = await electron.evaluate(({ app: main }) => main.getPath('userData'));
+  expect(userData).toContain('e2e-electron-');
+});
+```
+
+## electron フィクスチャ
+
+`electron` フィクスチャは、起動、ウィンドウ、メインプロセス、キー入力、ダイアログ、ダウンロードなどアプリ自体を制御します。以下の各セクションで使い方を説明します。すべてのメンバーのパラメーター、デフォルト値、エラーは
+[Electron エンジンリファレンス](/reference/electron#the-electron-fixture) に記載されています。
+
+## テストごとの引数で起動する
+
+`electron.launch()` は `app.open()` と同様にアプリを起動しつつ、そのテスト専用の引数と環境変数をターゲットの設定に追加します。`cwd` はプロセスの開始ディレクトリを設定します。`app.open()`、`app.restart()`、`app.clearState()` はテスト終了までその設定を引き継ぎます。もう一度 `launch()` を呼ぶと上書きされます。
+
+`electron.userDataDir` はアプリ起動前から存在するため、テストで先にデータを配置できます。
+
+```ts
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+test('opens on saved settings', async ({ electron, screen }) => {
+  writeFileSync(path.join(electron.userDataDir, 'settings.json'), '{"theme":"dark"}');
+  await electron.launch({
+    launchArguments: ['--skip-onboarding'],
+    env: { APP_DATA_PATH: electron.userDataDir },
+  });
+  await expect(screen.getByRole('heading', 'Projects')).toBeVisible();
+});
+```
+
+すべてのテストでこの起動方法を使いたい場合は、[フィクスチャ](/fixtures) から `electron.launch()` を呼び出してください。
+
+## 複数ウィンドウを扱う
+
+ウィンドウは [ブラウザテストのタブ](/reference/web#tabs) と同じように動作します。`screen` は 1 つのアクティブウィンドウを読み取り、最初は最初に読み込まれたウィンドウがアクティブになります。アプリが開いた新しいウィンドウは自動的にはアクティブになりません。`electron.waitForWindow()` はウィンドウを開くステップを実行し、開いたウィンドウをアクティブにします。アクティブウィンドウが閉じると、それを開いたウィンドウ、または直前にアクティブだったウィンドウが再びアクティブになります。
+
+```ts
+const settings = await electron.waitForWindow(() =>
+  screen.getByRole('button', 'Open settings').tap(),
+);
+await expect(screen.getByRole('heading', 'Settings')).toBeVisible();
+
+const [main] = electron.windows();
+await main.activate();
+await settings.close();
+```
+
+スプラッシュ画面のあとに開くメインウィンドウなど、アプリが自律的に開くウィンドウは `electron.window()` で見つけます。
+
+```ts
+const main = await electron.window({ title: 'My App' });
+await main.activate();
+```
+
+`title` と `url` には完全一致文字列または `RegExp` を指定できます。エージェントはウィンドウをタブとして認識し、自動で切り替えます。[`evaluate()`](#run-code-in-a-window) を含むすべてのウィンドウメソッドは
+[ウィンドウとアクティブウィンドウ](/reference/electron#windows-and-the-active-window) を参照してください。
+
+## メインプロセスでコードを実行する
+
+メニュー項目の実行やネイティブダイアログのスタブなど、ウィンドウから到達できないメインプロセス API には `electron.evaluate()` を使用します。
+
+```ts
+// Trigger a menu item
+await electron.evaluate(({ Menu }) => {
+  Menu.getApplicationMenu()?.getMenuItemById('open-settings')?.click();
+});
+
+// Stub a native file dialog
+await electron.evaluate(({ dialog }, filePath) => {
+  dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
+}, '/tmp/report.csv');
+```
+
+`fn` はテキストとして送信されるため、テスト内の変数をクロージャで参照できません。値は `arg` として渡し（プレーン JSON のみ、シークレットは拒否されます）、プレーンデータを返してください。`fn` 内では `require` がスコープにないため、`electron` 引数または `process.getBuiltinModule('node:fs')` を使用します。
+
+## ウィンドウ内でコードを実行する
+
+`window.evaluate()` はウィンドウのページ内（アプリ独自のグローバルがあるコンテキスト）で関数を実行します。ルールは `electron.evaluate()` と同じで、`fn` はテキストとして送信され、`arg` と戻り値はプレーン JSON です。
+
+```ts
+const window = electron.activeWindow();
+const theme = await window.evaluate((key) => localStorage.getItem(key), 'theme');
+await window.reload();
+```
+
+## ウィンドウに対する待機とアサーション
+
+`expect(electron)` はアクティブウィンドウに対してアサーションを行い、Web の
+[`expect(browser)`](/reference/expect) と同様にアサーションタイムアウトまでリトライします。
+
+```ts
+await expect(electron).toHaveURL(/\/settings$/);
+await expect(electron).toHaveTitle('Settings');
+await expect(electron).toHaveClass(screen.getByRole('row', 'Draft'), /selected/);
+await expect(electron).not.toHaveTitle('Sign in');
+```
+
+- `toHaveURL` と `waitForURL` には絶対 URL または `RegExp` を指定します。Electron アプリにはベース URL がないため、`'settings.html'` や `'**/settings'` のようにスキームのない文字列は `INVALID_ARGUMENT` になります。文字列は glob としては解釈されないため、パターンには `RegExp` を使ってください。
+- `toHaveClass` は第 1 引数にロケーターを取ります。文字列はクラスリスト全体と一致させます。`class` 属性を持たない要素は `''` を含めどの文字列にも一致しません。
+- すべてのマッチャーは `{ timeout }` を受け取り、`toHaveURL` は `{ ignoreCase }` も受け取ります。
+
+`electron.waitForURL()` は同じ待機を単独のステップとして実行します。
+
+```ts
+await electron.waitForURL(/\/workspace\/[^/]+\/debug$/);
+```
+
+計算済みスタイルなどページのその他の条件を待つ場合は、[`window.evaluate()`](#run-code-in-a-window) を
+[`expect.poll`](/reference/expect#polling-a-value) でポーリングしてください。
+
+## キーボードとマウス
+
+`electron.keyboard` と `electron.mouse` は、フォーカスやポインターの位置に関係なくアクティブウィンドウへ入力を送信します。対象の要素を指定できる場合は `locator.press()` や `locator.fill()` を使ってください。
+
+```ts
+await electron.keyboard.press('Escape');
+await electron.keyboard.press('ControlOrMeta+P');
+await electron.keyboard.type('hello', { delay: 20 });
+await electron.mouse.move(0, 0);
+```
+
+- `keyboard` には `press`、`down`、`up`、`type`、`insertText` があります。`mouse` には `move`、`down`、`up`、`wheel` があります。詳しくは
+  [`keyboard`](/reference/electron#keyboard) と
+  [`mouse`](/reference/electron#mouse) を参照してください。
+- ページ側で処理するショートカットは動作します。メニューアクセラレーターは動作しません（[制限事項](#limits) を参照）。
+- `type` にシークレットは渡せません。シークレットの入力には `locator.fill()` を使ってください。
+
+## alert と confirm ダイアログを処理する
+
+`electron.onDialog()` は、Web の [`browser.onDialog()`](/reference/web#ondialog) と同様に、それ以降にアプリが開くダイアログに応答します。`'accept'`、`'dismiss'`、または関数を渡し、解除するときは戻り値の関数を呼び出します。
+
+```ts
+const off = await electron.onDialog('accept');
+await screen.getByRole('button', 'Delete').tap();
+await off();
+
+await electron.onDialog(async (dialog) => {
+  expect(dialog.message).toBe('Discard changes?');
+  await dialog.dismiss();
+});
+```
+
+関数ハンドラーは必ず `accept()` または `dismiss()` を呼び出す必要があります。どのハンドラーも処理しなかったダイアログは却下（`confirm()` は `false` を返す）され、次のステップ、または最後のステップが開いた場合はテスト自体が失敗します。
+
+## ファイルをアップロードする
+
+`setInputFiles` は、プロジェクトルートからの相対パス、またはメモリ上のデータでファイルを添付します。ファイル用の `<input>` またはファイル選択ダイアログを開くボタンに対して呼び出し、入力をクリアするには `[]` を渡します。`webkitdirectory` を持つ入力にはファイルではなく 1 つのディレクトリを指定し、その配下のファイルが設定されます。
+
+```ts
+await screen.getByTestId('attachment').setInputFiles('fixtures/report.csv');
+await screen.getByRole('button', 'Choose file').setInputFiles('fixtures/report.csv');
+await screen.getByTestId('attachment').setInputFiles({
+  name: 'note.txt',
+  mimeType: 'text/plain',
+  buffer: Buffer.from('written in the test'),
+});
+await screen.getByTestId('attachment').setInputFiles([]);
+await screen.getByTestId('folder').setInputFiles('fixtures/photos');
+```
+
+## ダウンロード
+
+`electron.waitForDownload()` はダウンロードを開始するステップを実行し、ファイルの完了を待ちます。保存されたファイルはテストのアーティファクトにコピーされます。
+
+```ts
+const file = await electron.waitForDownload(() => screen.getByRole('link', 'Export').tap());
+expect(file.suggestedFilename).toBe('report.csv');
+// file.absolutePath is the saved file
+```
+
+アプリ自身が保存先を指定した場合や、最初のウィンドウが読み込まれる前にダウンロードが始まった場合を除き、ダウンロードは自分の Downloads フォルダではなくテストのユーザーデータディレクトリ内に保存されます。同名のファイルがすでにある場合は `note (1).txt` のように連番が付きます（[詳細](/reference/electron#waitfordownload)）。
+
+## 動画を録画する
+
+`--video on` を付けて実行するか、設定で `video` を指定すると、すべてのテストが録画されます。動画は `screen` が読み取るウィンドウに追従し、`app.restart()` をまたいでも継続され、テスト結果と一緒に 1 本の `.webm` として保存されます。テストの一部だけを録画するには `app.startRecording()` と `app.stopRecording()` を呼び出します。
+
+エンコードには ffmpeg が必要です。エンジンが既存の ffmpeg を見つけるか、初回録画時に自動でダウンロードします。独自の ffmpeg を使う場合は `E2E_FFMPEG_PATH` を設定してください。
+
+## パッケージ済みアプリをテストする
+
+パッケージ済みビルドをテストするには、`executablePath` に実行バイナリ（macOS では `.app` ディレクトリではなく内部のバイナリ）を指定し、`app.appPath` は省略します。
+
+```ts title="e2e.config.ts"
+{
+  name: 'electron-packaged',
+  engine: electron({
+    executablePath: 'dist/mac/MyApp.app/Contents/MacOS/MyApp',
+  }),
+}
+```
+
+Windows ではフォルダやショートカットではなく、アプリの `.exe` を指定します。
+
+```ts title="e2e.config.ts"
+{
+  name: 'electron-packaged',
+  engine: electron({
+    executablePath: 'dist/win-unpacked/MyApp.exe',
+  }),
+}
+```
+
+Squirrel インストーラー（`electron-winstaller`、Electron Forge のデフォルト）でインストールされたアプリは、`app-<version>` フォルダの隣に同名のランチャーを置きます。バージョンフォルダ内の `.exe` を指定してください。
+
+- ビルドで `EnableNodeCliInspectArguments` フューズが無効化されている場合、`screen`、`expect`、エージェントは動作しますが、`electron.evaluate()` と `electron.waitForDownload()` は失敗し、`electron.window({ title })` はドキュメントタイトルのみに一致します。また、Windows と Linux では `hide()` で非表示にしたウィンドウのスクリーンショットがタイムアウトし、録画にもフレームが入りません。
+- macOS では、キーチェーン（`safeStorage`）を読む未署名ビルドがシステムプロンプトで停止することがあります。`app.launchArguments` に `--use-mock-keychain` を追加してください。
+
+## Linux の CI で実行する
+
+Electron がウィンドウを開くにはディスプレイサーバーが必要です。Linux CI では `xvfb-run` 配下で e2e を実行してください。
+
+<CodeGroup>
+```bash npm
+xvfb-run --auto-servernum npx e2e run
+```
+
+```bash pnpm
+xvfb-run --auto-servernum pnpm exec e2e run
+```
+
+```bash bun
+xvfb-run --auto-servernum bunx e2e run
+```
+</CodeGroup>
+
+Linux ではエンジンが自動で `--no-sandbox` を付与します。
+
+## Web との違い
+
+| 項目 | Electron での挙動 |
+| --- | --- |
+| 要素の検索 | モーダル背後のページなど `inert` サブツリー内の要素にはロールやラベルが付かないため、`getByRole` と `getByLabel` では見つかりません。`getByText`、`getByTestId`、`electron.locator()` では見つかりますが、`tap()` や `fill()` などの入力は `it is inert` で失敗します |
+| 起動引数 | エンジンは `--inspect=0` や `--user-data-dir=...` など [独自のスイッチ](/reference/electron#launch-arguments) を追加します。厳格な引数パーサーはこれらを許可する必要があります |
+| 並列ワーカー | 各テストに専用のユーザーデータディレクトリが割り当てられるため並列実行できます。アプリが `app.setPath('userData', ...)` で上書きしている場合は `workers: 1` を設定してください |
+| クリップボード | アプリは OS のクリップボードを使用するため、テストのコピー操作で自分のクリップボードが上書きされます。クリップボードを使うテストは `workers: 1` にしてください |
+| テーマとロケール | `prefers-color-scheme` は `nativeTheme` と OS に従います。Chromium の UI 文字列は OS ロケールに従うため、英語に固定したい場合は `app.launchArguments` に `--lang=en-US` を追加してください |
+| 長押し | デフォルトで 800 ms 保持します（Web では 500 ms） |
+| CSS セレクター | `electron.locator()` はウィンドウのドキュメントとオープンな Shadow Root を 1 ルートずつ検索し、フレーム内には入りません |
+| クラッシュしたレンダラー | クラッシュしたウィンドウは、`electron.evaluate()` でリロードするかアプリを再起動するまで読み取りに失敗します |
+
+全一覧は [Electron での挙動](/reference/electron#behavior-on-electron) を参照してください。
+
+## セキュリティ
+
+アプリは隔離された環境で実行され、パスワードフィールドは読み取られずスクリーンショットでは黒く塗りつぶされます。また、ウィンドウがアプリのディレクトリ外のローカルファイルに移動した場合、観測もキャプチャも行われません。各テストの実行中、メインプロセスは `electron.evaluate()` のために認証なしのループバックポートで待ち受けます。詳しくは
+[セキュリティ](/reference/electron#security) を参照してください。
+
+## 制限事項
+
+### Electron に存在しない機能
+
+- **`prompt()`:** Electron は `window.prompt()` を実装しておらず、ページ内で例外を投げます。
+- **ヘッドレスモード:** アプリ側で隠さない限り Electron は常にウィンドウを開き、`--headed` は効果を持ちません。Linux CI では `xvfb-run` を使用してください。
+- **メニューアクセラレーター:** キーボードイベントはページへ直接送信されるため、メニューショートカットや `before-input-event` には届きません。メニュー項目は `electron.evaluate()` で実行してください。
+- **非常に長いページ:** 1 辺が 16384 画像ピクセルを超える `fullPage` スクリーンショットは拒否されます（Chromium はそのサイズを超えるとページ上部を繰り返すため）。代わりにページの `clip` をキャプチャしてください。
+
+### 未対応の機能
+
+- `iframe` や `webview` 内のコンテンツ（`webview` ゲストはウィンドウとして一覧されるため、`electron.window()` で到達できます）
+- ルートと Cookie（代わりに `electron.evaluate()` 内で `session.defaultSession` を使用してください）
+- セッションの保存と復元
+- テストからのアプリコンソール読み取り
+
+## 次のステップ
+
+<CardGroup cols={2}>
+  <Card title="Electron エンジンリファレンス" icon="book" href="/reference/electron">
+    すべてのオプションと `electron` フィクスチャのメンバー、デフォルト値、エラー一覧。
+  </Card>
+  <Card title="エージェントステップ" icon="robot" href="/agent-steps">
+    エージェントにフォーム入力や画面チェックを任せる方法。
+  </Card>
+  <Card title="エンジン" icon="gears" href="/engines">
+    独自のエンジンの作り方。
+  </Card>
+</CardGroup>

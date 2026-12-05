@@ -1,6 +1,6 @@
 ---
 title: MCP サーバー（e2e mcp）
-description: コーディングエージェントが MCP 経由でアプリを調べ、操作できるようにします。
+description: "Claude Code や Cursor などのコーディングエージェントがアプリを調べ、ロケーターを試し、テスト行を実行できるようにする MCP サーバー e2e mcp のリファレンスです。"
 "og:image": "https://e2e.com/docs/images/og/reference/mcp.png?v=3d3880edad"
 "twitter:image": "https://e2e.com/docs/images/og/reference/mcp.png?v=3d3880edad"
 ---
@@ -169,6 +169,8 @@ close_session {session: "<id>"}
 
 最新の観測を、`#id role "name" ...` 形式でノードごとに 1 行返します。現在のパスとリビジョンも含めます。引数はありません。
 
+大きな画面では、非表示のノードやテーブルの行のような長い一覧は、`… 94 more rows like these` のように件数を示す 1 行に折りたたまれます。折りたたまれたノードも ID を維持しており、[`locate`](#locate) で見つけたり `run_code` で読み取ったりできます。
+
 - リンクの `href` は、アプリの URL と同じオリジンならパス、それ以外ならオリジンとパスです。
 - `mailto:`、`tel:`、`blob:` のリンク先はスキームを維持します。
 - `…` は省略箇所を表します。`?…` はクエリ、`#…` はフラグメント、`data:…` と `javascript:…` はインラインのペイロード、末尾の `…` は 256 文字で切り詰めたリンク先です。
@@ -200,6 +202,14 @@ close_session {session: "<id>"}
 | `role`（任意で `name`）、`text`、`label`、`placeholder`、`testId` | いずれか 1 つだけを指定します。 |
 | `exact` | 完全一致です。`false` なら大文字小文字を区別しない部分一致です。 |
 
+```text wrap
+0 nodes match getByLabel("Email").
+A test using this locator would fail with LOCATOR_NOT_FOUND. ...
+
+1 node matches getByRole("button", name: "Sign in").
+Use: screen.getByRole("button", "Sign in")
+```
+
 - 一致が 0 件または複数件なら、テストで発生するエラーを示します。
 - `name` はアクセシブルネームだけに一致します。`observe` は `status`、`alert`、`listitem` をテキストで表示するため、それらの名前が何にも一致しない場合は、`getByRole(role).filter({ hasText })` と `getByText` も案内します。
 - 表示するノード情報は `observe` と同様にシークレット台帳を通します。入力済みのシークレットは `<secret:name>` と表示します。
@@ -214,13 +224,23 @@ call {tool: "run_code", args: {code: "const rows = screen.getByRole('listitem');
 
 | 入力 | 動作 |
 | --- | --- |
-| `code` | 非同期関数の本体です。`screen`、`app`、`expect`、`credentials`、`secrets`、`console`、エンジンのフィクスチャ（`browser` または `device`）をスコープ内で使えます。一時停止中のテストにアタッチしたセッションには、エンジンのフィクスチャはありません。 |
-| `timeout` | 省略可能です。`screen` に対する各操作またはマッチャーのデフォルトの待機時間を、1〜120000 ミリ秒で指定します。省略時は `5000`、設定のタイムアウトがより短ければそちらです。 |
+| `code` | 非同期関数の本体です。`screen`、`app`、`expect`、`credentials`、`secrets`、`services`、`console`、エンジンのフィクスチャ（`browser`、`device`、`desktop`、または `electron`）をスコープ内で使えます。一時停止中のテストにアタッチしたセッションでも同様です。 |
+| `timeout` | 省略可能です。`screen` に対する各操作またはマッチャーのデフォルトの待機時間を、1〜120000 ミリ秒で指定します。 |
 
 ```txt
 Returned: [12.5,18,24]
 Test lines: 2, 1 read not listed.
 1. await expect(screen.getByRole('listitem')).toHaveCount(12);
+```
+
+失敗した行は結果に次のように示されます。
+
+```text wrap
+Failed: LOCATOR_NOT_FOUND: locator matched no nodes within getByRole("button", name: "Save")
+Test lines: 2, 1 failed.
+1. await screen.getByLabel('Full name').fill('Grace Hopper');
+2. failed: await screen.getByRole('button', 'Save').tap();
+   LOCATOR_NOT_FOUND: locator matched no nodes within getByRole("button", name: "Save")
 ```
 
 - コードは、サーバーの Node プロセスで動く通常の JavaScript です。スコープ内のオブジェクトは、テスト本体が受け取るものと同じです。呼び出しの待機、照合、失敗はテストと同じで、`browser.route` のハンドラーのように渡した関数も、テストと同じように呼び出します。
@@ -236,7 +256,7 @@ Test lines: 2, 1 read not listed.
 - 呼び出し全体は 5 分まで実行できます。`while (true) {}` のように制御を返さないコードは、サーバーをブロックします。
 - 結果では、設定済みのシークレットの値の代わりに `<secret:name>` を表示します。
 
-コードは隔離しません。テストファイルと同じ権限を持ち、モジュールのインポート、ファイルの読み取り、アプリが表示する値（シークレットを含む）の読み取りができます。[セキュリティ](/reference/security)を参照してください。
+コードは隔離しません。テストファイルと同じ権限を持ち、モジュールのインポート、ファイルの読み取り、アプリが表示する値（シークレットを含む）の読み取りができます。`run_code` はデフォルトで有効です。すべての `e2e mcp` サーバーが提供しており、無効にするフラグはありません。`call` を許可するクライアントは `run_code` も合わせて許可します。[セキュリティ](/reference/security)を参照してください。
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
@@ -249,6 +269,8 @@ Test lines: 2, 1 read not listed.
 #### `test_lines`
 
 セッションの操作が出力したすべてのテスト行と、[`run_code`](#run_code) で成功したすべての行を、順番にテスト本体の下書きとして返します。引数はありません。
+
+`open_session {test}` の後は、そのテストが停止した箇所からの続きになります。`open_session {attach}` の後は、一時停止中のテストの停止位置に入る行になります。
 
 各操作の結果には、要約の後にテスト行を含めます。
 
@@ -275,8 +297,12 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | `drag`、`upload` | `dragTo(locator)`、`setInputFiles(files)` |
 | ノードへの `scroll_to` | `scrollIntoView()` |
 | `navigate`、`back` | `app.open(url)`。アプリのオリジン上の URL はパスで表します。戻る操作は `app.back()` |
+| 座標の直接操作に対応するエンジンでの `tap_at` | ビューポートの CSS ピクセルでの `screen.tapAt({ x, y })`。レイアウトが変わらない間のみ有効であることを示すコメント付き |
+| 座標下の一覧にあるコントロールに対する `tap_at`、`hover_at`、`type_at`、`press_at`、`select_at` | ID 指定の `tap`、`hover`、`type`、`press`、`select` と同じコントロールの行 |
+| 一覧にある 2 つのコントロール間の `drag_at` | `dragTo(locator)` |
+| `swipe_at` | ビューポートのピクセルでの `screen.swipe({ from, to })`。同様のコメント付き |
 
-行を生成しない操作は、対象のない `type` または `press`、`times` が 1 を超える `press`、`scroll`、テキストへの `scroll_to`、`dismiss_keyboard`、`resize_viewport`（サイズはエンジンの組み込みフィクスチャで設定します。Web では `browser.setViewport`）、`switch_tab` と `close_tab`（Web では `browser.tabs()[tab - 1].activate()` と `.close()`）、ノードがキーボード経由で受け取った `type` です。[座標ツール](#point-tools)も行を出力しません。
+行を生成しない操作は、対象のない `type` または `press`、`times` が 1 を超える `press`、`scroll`、テキストへの `scroll_to`、`dismiss_keyboard`、`resize_viewport`（サイズはエンジンの組み込みフィクスチャで設定します。Web では `browser.setViewport`）、`switch_tab` と `close_tab`（Web では `browser.tabs()[tab - 1].activate()` と `.close()`）、ノードがキーボード経由で受け取った `type`、および上の表にない座標操作（座標での `hover_at`、`drag_at`、一覧にない対象への入力やキー押下）です。
 
 #### `screenshot`
 
@@ -296,13 +322,14 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 
 #### 座標ツール
 
-各ツールは、最新のスクリーンショット上のピクセル座標 `x` と `y` を受け取ります。`drag_at` は、ドロップ先を `to_x` と `to_y` で受け取ります。
+各ツールは、最新のスクリーンショット上のピクセル座標 `x` と `y` を受け取ります。`drag_at` と `swipe_at` は、終点を `to_x` と `to_y` で受け取ります。
 
 | ツール | 入力 | 動作 | 表示に必要なエンジンの宣言 |
 | --- | --- | --- | --- |
 | `tap_at` | `x`, `y` | エンジンの `performAt` で座標を直接タップします。`performAt` がなければ、座標が一覧にあるコントロール上にある必要があり、その ID でタップします。 | `tap` または `performAt` |
 | `hover_at` | `x`, `y` | 同様にホバーします。`performAt` の `hover` 種類で座標を直接操作し、なければ座標下の一覧にあるコントロールを ID で操作します。 | `hover` 操作またはポインター種類 |
 | `drag_at` | `x`, `y`, `to_x`, `to_y` | `performAt` の `dragTo` 種類で、最初の座標から次の座標へドラッグします。その種類がなければ、2 つの座標が一覧にある別々のコントロール上にある必要があり、ID でドラッグします。条件を満たさなければ `UNSUPPORTED_CAPABILITY` で失敗します。 | `dragTo` 操作またはポインター種類 |
+| `swipe_at` | `x`, `y`, `to_x`, `to_y` | `performAt` の `swipeTo` 種類で、最初の座標から次の座標へスワイプします。 | `swipeTo` ポインター種類があり、`dragTo` がないこと |
 | `type_at` | `x`、`y`、`value`。キーボードがあるエンジンでは `replace` | 座標下の一覧にある入力欄に、ID で入力します。キーボードがある場合、それ以外の場所はタップしてフォーカスし、`replace` がなければカーソル位置に入力します。キーボードがなく、座標下に一覧の要素もなければ失敗します。 | `type` またはキーボード |
 | `press_at` | `x`, `y`, `key` | 座標下の一覧にあるコントロールに、ID でキーを送ります。キーボードがある場合、それ以外の場所はタップしてフォーカスし、キーボード経由でキーを送ります。 | `press` またはキーボード |
 | `select_at` | `x`、`y`、`value`（選択肢の表示ラベル） | 座標下の一覧にある選択コントロールで、選択肢を選びます。一覧にある要素がなければ失敗します。 | `select` |
@@ -337,7 +364,7 @@ call {tool: "stop_recording"}
 
 #### プロジェクトツール
 
-`agents.default.tools` のプロジェクトツールは、ターゲットのプラットフォームに応じて、それぞれの名前でカタログに続けて表示します。`mobileTools(...)` を渡すモバイルプロジェクトでは、`open_app`、`swipe`、`alert` も使えます。
+`agents.default.tools` のプロジェクトツールは、ターゲットのプラットフォームに応じて、それぞれの名前でカタログに続けて表示します。`mobileTools(...)` を渡すモバイルプロジェクトでは `open_app` と `alert` も使え、`foldTools(...)` を渡す場合は折りたたみデバイス向けの `fold` も使えます。
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
@@ -346,37 +373,65 @@ call {tool: "stop_recording"}
 
 ## セットアップ
 
-サーバーは `e2e` に同梱されています。`e2e init` では `.mcp.json`（Claude Code）、`.cursor/mcp.json`（Cursor）、`.codex/config.toml`（Codex）への登録を選べます。依存関係をインストールし、プロジェクトディレクトリで MCP クライアントを起動してください。これにより `npx`（Bun のプロジェクトでは `bunx`）が、インストール済みの e2e バージョンを使います。手動で設定する場合は次のとおりです。
+サーバーは `e2e` に同梱されています。`e2e init` では `.mcp.json`（Claude Code）、`.cursor/mcp.json`（Cursor）、`.codex/config.toml`（Codex）への登録を選べます。依存関係をインストールし、プロジェクトディレクトリで MCP クライアントを起動すると、インストール済みの e2e バージョンが使われます。`e2e init` はお使いのパッケージマネージャーのコマンド（`npx e2e mcp`、`pnpm exec e2e mcp`、`yarn exec e2e mcp`（Yarn 1 では `yarn --silent exec -- e2e mcp`）、または `bunx e2e mcp`）を書き込みます。手動で設定する場合は次のとおりです。
 
-<CodeGroup>
-```bash npm
-claude mcp add --scope project e2e -- npx e2e mcp
-```
+<Tabs>
+  <Tab title="Claude Code">
+    <CodeGroup>
+    ```bash npm
+    claude mcp add --scope project e2e -- npx e2e mcp
+    ```
 
-```bash pnpm
-claude mcp add --scope project e2e -- pnpm exec e2e mcp
-```
+    ```bash pnpm
+    claude mcp add --scope project e2e -- pnpm exec e2e mcp
+    ```
 
-```bash bun
-claude mcp add --scope project e2e -- bunx e2e mcp
-```
-</CodeGroup>
+    ```bash bun
+    claude mcp add --scope project e2e -- bunx e2e mcp
+    ```
+    </CodeGroup>
+  </Tab>
+  <Tab title="Codex">
+    インストール済みの CLI で `e2e init --yes --skills none --mcp .codex/config.toml` を実行するか、以下のエントリーを追加します。Codex は、信頼済みのプロジェクトの `.codex/config.toml` を読み取ります。登録後は新しいセッションを開始してください。プロジェクト内で `codex mcp list` を実行すると、登録状態を確認できます。
 
-`mcpServers` 設定を使うクライアントには、上記のエントリーを追加します。Codex は、信頼済みのプロジェクトの `.codex/config.toml` を読み取ります。登録後は新しいセッションを開始してください。
+    ```toml title=".codex/config.toml"
+    [mcp_servers.e2e]
+    command = "npx"
+    args = ["e2e", "mcp"]
+    ```
+  </Tab>
+  <Tab title="Cursor">
+    `.cursor/mcp.json` にサーバーを追加します。`mcpServers` マップを読み込む他のクライアントでも同じブロックを使えます。
 
-```toml title=".codex/config.toml"
-[mcp_servers.e2e]
-command = "npx"
-args = ["e2e", "mcp"]
-```
+    ```json title=".cursor/mcp.json"
+    {
+      "mcpServers": {
+        "e2e": { "command": "npx", "args": ["e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="OpenCode">
+    プロジェクトの `opencode.json` の `mcp` にサーバーを追加します。プロジェクト内で `opencode mcp list` を実行すると、接続済みとして表示されます。
 
-OpenCode は、プロジェクトの `opencode.json` の `mcp` からサーバーを読み込みます。[MCP サーバー](/coding-agents)の OpenCode タブを参照してください。
+    ```json title="opencode.json"
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "mcp": {
+        "e2e": { "type": "local", "command": ["npx", "e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+- **プラグイン。** [e2e プラグイン](/coding-agents#install-the-skill)にはサーバーが `npx -y e2e@<version> mcp` として含まれており、プロジェクトに別のバージョンがインストールされていてもプラグインの e2e リリースを実行します。プラグインを使わない場合はプロジェクトにサーバーを登録してください。両方を併用するとエージェントにすべてのツールが 2 つずつ見えるため、片方を削除してください。
+- **`Connection closed`。** クライアントがこのエラーを報告し、ターミナルでコマンドを実行すると `EBADDEVENGINES` で失敗する場合、プロジェクトの `devEngines` が別のパッケージマネージャーを固定しています。`pnpm exec e2e mcp` など、そのパッケージマネージャーのコマンドを登録してください。
+- **サービス。** ある設定ファイルで最初に開いたセッションがその[サービス](/services)を起動し、最後に閉じるセッションがそれらを停止します。
 
 サーバーは [MCP Registry](https://registry.modelcontextprotocol.io) に `io.github.e2e-inc/e2e` としても登録されています。そこからインストールするクライアントは、掲載されたリリースを `npx` で実行し、プロジェクトディレクトリで起動する必要があります。設定がインポートするため、プロジェクト側にも e2e とエンジンのインストールが必要です。掲載リリースとプロジェクトの e2e のバージョンが異なると、未知の設定キーを拒否することがあります。上記の登録方法なら、常にバージョンが一致します。
 
 サーバーにモデルは不要です。省略可能な `ai` パッケージのないプロジェクトでも、セッションを開いて決定論的なツールでアプリを操作できます。セッションが[実行するテスト](#running-a-test)では、リプレイキャッシュで処理できないエージェントステップが、設定したモデルを呼び出します。
-
-サーバーはプロジェクトディレクトリで起動してください。設定の検出方法は `e2e run` と同じです。別の設定を使う場合は [`--config`](#config) と [`open_session`](#open_session) を参照してください。
 
 ## 設定ファイルなしで使う
 
@@ -395,7 +450,7 @@ open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios"}}, 
 | `export` | string | 呼び出すエクスポートです。デフォルトはデフォルトエクスポートです。 |
 | `options` | object | `e2e.config.ts` と同じ形式で、ファクトリーに渡すオプションです。 |
 
-- **パッケージ名だけ**の場合、オプションなしでそのパッケージのデフォルトエクスポートを呼び出します。`@e2e-dev/web` と `@e2e-dev/mobile` は、この形式でファクトリーを公開しています。[独自のエンジン](/writing-an-engine#open-it-by-name)でも同じようにできます。
+- **パッケージ名だけ**の場合、オプションなしでそのパッケージのデフォルトエクスポートを呼び出します。`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop`、`@e2e-dev/electron` は、この形式でファクトリーを公開しています。[独自のエンジン](/writing-an-engine#open-it-by-name)でも同じようにできます。
 - **オプションに別のファクトリー呼び出しを指定できます。** オプション値が `package` を持ち、それ以外のキーが `export` と `options` だけの場合、サーバーは呼び出しとして解釈します。先にその呼び出しを行い、結果をオプションとして渡します。エンジンにデバイスやブラウザのプロバイダーを渡すときに使えます。
 
   ```txt
@@ -410,7 +465,7 @@ open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios"}}, 
 
   上記の呼び出しは `mobile({ platform: 'ios', device: limrun({ region: 'eu' }) })` を組み立てます。プロバイダーはサーバーの環境から API キーを読み取ります。
 - **検索先。** サーバーは各パッケージを、プロジェクト、実行中の `e2e` と同じ場所、`~/.e2e/engines` の順に探します。どこにもなければ、全プロジェクトで使えるようにインストールするコマンドをエラーに示します。例: `npm install --prefix ~/.e2e/engines @e2e-dev/web`。ネットワークのないサンドボックス内など、そのコマンドを実行できないエージェントは、ユーザーに実行を依頼します。
-- **`app`** は、ターゲットの [`app`](/reference/config#the-app-under-test) と同様に `url`、`bundleId`、`appPath` を受け取ります。`@e2e-dev/web` には `url`、`@e2e-dev/mobile` には `bundleId` または `appPath` が必要です。
+- **`app`** は、[`launchArguments`](/reference/config#launcharguments)、[`permissions`](/reference/config#permissions)、[`command`](/reference/config#command) など、ターゲットの [`app`](/reference/config#the-app-under-test) が受け取るすべてのキーを受け取り、同じ方法で検証します。`@e2e-dev/web` には `url`、`@e2e-dev/mobile` と `@e2e-dev/desktop` には `bundleId` または `appPath` が必要です。`@e2e-dev/electron` には `appPath` が必要ですが、`options: {executablePath}` でパッケージ済みアプリを指定する場合は不要です。
 - **ファイル。** プロジェクトルートはサーバーの作業ディレクトリで、セッションはそこに `.e2e/` を書き込みます。
 - **テスト。** `e2e run` と `open_session {test}` には設定が必要です。セッションのテスト行をテストとして保存するには、[`e2e init`](/reference/cli#e2e-init) で設定を作成してください。
 - **複数のセッション。** `engine` で開いたセッションは並行して動かせます。それらが開いている間は、設定を使うセッションを開けず、`CONFIG_IN_USE` で失敗します。
@@ -471,6 +526,8 @@ open_session {attach: "k3f9"}
 
 Enter を押すか `npx e2e run --step next` を実行すると、テストが再開し、アタッチはすぐに終わります。録画中の動画はバックグラウンドで保存します。ランナーは保存したパスかエラーをログに出します。MCP サーバーも、まだ接続していれば同じ結果をログに出します。
 
+[`run_code`](#run_code) は、通常のセッションのコードと同様に、一時停止中のテストのアプリに対するエンジンのフィクスチャを受け取るため、そこでデスクトップウィンドウの `activate()` を呼ぶと、再開後にテストが読み取るウィンドウが切り替わります。
+
 レポートとトレースには、テスト自身のステップを記録します。アタッチしたセッションからの呼び出しによるアプリのログや画面の更新は、呼び出しの終了後に届いた場合、トレースに現れることがあります。
 
 ## テストの実行
@@ -479,6 +536,16 @@ Enter を押すか `npx e2e run --step next` を実行すると、テストが�
 
 ```txt
 open_session {test: "tests/checkout.e2e.ts:12"}
+```
+
+失敗したテストでは、失敗内容とともにセッションが開きます。
+
+```text wrap
+Test "a member checks out" (tests/checkout.e2e.ts:12) failed after 30.25s; 8 steps ran.
+LOCATOR_NOT_FOUND: locator matched no nodes within getByLabel("Name")
+At tests/checkout.e2e.ts:20:3
+On screen, closest to what the locator asked for:
+  #n32 textbox "Full name"
 ```
 
 - **選択。** `test` は `e2e run` の位置引数と同じものを受け取ります。宣言行を `:line` で指定したファイル、ファイル、ディレクトリ、glob、名前です。セッションのターゲット上で、ちょうど 1 つのテストを選ぶ必要があります。行番号は `test(` 呼び出しの行です。テストの本体内の行では何も選びません。
@@ -498,6 +565,20 @@ open_session {test: "tests/checkout.e2e.ts:12"}
 | `TEST_AMBIGUOUS` | `test` が複数のテストを選んだ場合。`file:line` 形式で一覧を示します。 |
 | `SESSION_TEST_UNSUPPORTED` | テストが直列グループに属する、セットアップテストの `session` から開始する、または複数のエージェントとして実行する場合。 |
 | `COLLECTION_ERROR` | `e2e run` と同様に、テストファイルの収集に失敗した場合。 |
+
+## セッションと並行してテストを実行する
+
+`e2e run` でテストスイートを実行している間もセッションを開いたままにできるため、エージェントはその後に失敗した画面へ移動できます。Web で両者を同時に実行できるかどうかは、ターゲットの `app` 設定によって決まります。
+
+| ターゲットの `app` | セッションが開いている間の `e2e run` |
+| --- | --- |
+| `command` なし | 両者が自分で起動したサーバーを共有します。 |
+| ポート [`0`](/web#let-the-runner-pick-the-port) の `url` | それぞれ独自のサーバーを起動します。`next dev` のようなサーバーでは、同じディレクトリで 2 つのインスタンスを起動できません。 |
+| [`reuseExisting: true`](/web#starting-your-app) を指定した `command` | テスト実行がセッションのサーバーを再利用します。セッションを閉じるとそのサーバーも停止します。 |
+| `reuseExisting` なしの固定ポートの `command` | ポートが使用中のため失敗します。 |
+
+- CI では e2e は `reuseExisting` を無視するため、固定ポートは最後の行と同じ挙動になります。
+- ポートやモバイルデバイスで競合する実行の前には、セッションを閉じてください。
 
 ## 複数のセッション
 

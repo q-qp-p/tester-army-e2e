@@ -91,21 +91,29 @@ describe('todos', () => {
 | Cypress | e2e |
 | --- | --- |
 | `cy.visit(path)`、`cy.reload()`、`cy.viewport(w, h)`、`cy.setCookie()` | `app.open(path)`、`browser.reload()`、`browser.setViewport({ width, height })`、`browser.setCookies()` |
+| `cy.screenshot()`、`cy.get(selector).screenshot()` | `app.screenshot('label', { fullPage: true })`、`locator.screenshot('label')` |
 | `cy.get('[data-cy=x]')`、`.find('[data-cy=x]')` | `screen.getByTestId('x')`、`row.getByTestId('x')` |
 | `cy.get('css')` | `browser.locator('css')`，仅限网页端；优先使用角色或标签 |
+| `.find('css')` | `browser.locator('css', { within: subject })`，其中 `subject` 是一个定位器 |
 | `cy.contains('text')`、`cy.contains('li', 'text')` | `screen.getByText('text', { exact: false })`、`screen.getByRole('listitem').filter({ hasText: 'text' })` |
-| `.click()`、`.dblclick()`、`.clear()`、`.check()`、`.uncheck()`、`.focus()`、`.first()`、`.last()`、`.scrollIntoView()` | 相同 |
+| `.click()`、`.dblclick()`、`.clear()`、`.check()`、`.uncheck()`、`.focus()`、`.blur()`、`.first()`、`.last()`、`.scrollIntoView()` | 相同 |
 | `.rightclick()`、`.eq(n)`、`.selectFile(path)` | `.secondaryTap()`、`.nth(n)`、`.setInputFiles(path)` |
+| `.selectFile({ contents: Cypress.Buffer.from('...'), fileName, mimeType })` | `.setInputFiles({ name: fileName, mimeType, buffer: Buffer.from('...') })`。`name` 和 `mimeType` 为必填项，不支持 `lastModified` |
+| `cy.scrollTo('bottom')`、`cy.get('.feed').scrollTo('right')` | `screen.scrollTo('bottom')`、`screen.getByTestId('feed').scrollTo('right')`。仅支持滚动到边缘：对于 `cy.scrollTo(0, 500)` 这类指定位置，请使用 `browser.evaluate(() => { scrollTo(0, 500); return null; })` |
 | `.type('text')`、`.type('{enter}')`、`.clear().type('text')` | `.pressSequentially('text')` 通过键盘事件追加文本、`.press('Enter')`、`.fill('text')` |
 | `.select('Pro')` | `.selectOption('Pro')` 匹配标签；按值需使用 `{ value: 'pro' }`，按索引需使用 `{ index: 1 }` |
 | `.should('be.visible')`、`be.checked`、`be.disabled`、`be.focused`、`exist` | `await expect(locator).toBeVisible()`、`toBeChecked()`、`toBeDisabled()`、`toBeFocused()`、`toBeAttached()` |
+| `.should($el => ...)` | 多个断言使用 [`expect(fn).toPass()`](/reference/expect#retrying-a-block)。单个变化中的值使用 [`expect.poll`](/reference/expect#polling-a-value) |
 | `have.text`、`contain`、`have.value`、`have.attr`、`have.length`、`not.exist` | `toHaveText`、`toContainText`、`toHaveValue`、`toHaveAttribute`、`toHaveCount(n)`、`toHaveCount(0)` |
 | `cy.url().should('include', p)`、`cy.title()` | `expect(browser).toHaveURL(/p/)`、`expect(browser).toHaveTitle(t)` |
-| `cy.intercept('/api/users', body)` | `browser.route('**/api/users', route => route.fulfill({ json: body }))`，对完整 URL 使用 glob 匹配 |
+| `Cypress.browser.name`、`.family`、`Cypress.isBrowser('firefox')`、`Cypress.browser.version` | [`browser.name`](/reference/web#name-version)、`browser.name === 'firefox'`、`browser.version`。Chrome、Edge 和 Electron 都是 `chromium`。要跳过测试，在测试体中使用 `test.skip(browser.name === 'firefox', reason)` |
+| `Cypress.platform`、`Cypress.arch` | `process.platform`、`process.arch`。测试在 Node 中运行 |
+| `cy.intercept('/api/users', body)` | `browser.route('**/api/users', route => route.fulfill({ json: body }))`，相对应用 URL 解析的 URL glob |
 | `cy.intercept('POST', '/api/users', body)` | `browser.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |
 | `cy.on('window:confirm')`、`cy.on('window:alert')` | 操作前调用 `await browser.onDialog('accept')`，取消则使用 `'dismiss'` |
 | `cy.session` | `test.setup` 和 `{ session }` |
-| `cy.task`、`cy.exec`、`cy.request`、`cy.fixture` | Node 代码：`fetch`、`fs`、你的数据库客户端、`import data from './fixture.json'` |
+| `cy.request(method, url, body)` | `request.fetch(url, { method, json: body })`，字符串请求体使用 `{ body }`。`cy.request` 会在非 2xx/3xx 状态码时失败，而 `request` 不会，因此需要检查 `response.status`。参阅 [`request`](/reference/request) |
+| `cy.task`、`cy.exec`、`cy.fixture` | Node 代码：`fs`、你的数据库客户端、`import data from './fixture.json'` |
 | `Cypress.Commands.add` | 一个函数，或通过 `test.extend` 定义的测试夹具 |
 
 ## e2e 尚未提供的功能
@@ -116,18 +124,18 @@ describe('todos', () => {
 
 | Cypress | 当前替代方式 |
 | --- | --- |
-| `.find('css')`、`.filter('css')`、`.not('css')` | 链式调用 `getBy*` 查询，或编写一个选择器：`browser.locator('li.active >> .title')` |
-| `.invoke()`、`.its()`、`.then($el => ...)`、`.should($el => ...)` | `getAttribute()`、`textContent()`、`inputValue()`，其他情况使用 `browser.evaluate`；用 `expect.poll` 包装以重试 |
-| `have.class`、`have.css`、`have.prop`、`be.empty` | `expect(browser).toHaveClass(locator, /regexp/)`、`expect(locator).toHaveText('')`；其他情况使用 `expect.poll(() => browser.evaluate(...))` |
-| `.trigger()`、`cy.scrollTo()`、`.blur()` | `hover()`、`dragTo()`、`scrollIntoView()`、`press('Tab')`；其他情况使用 `browser.evaluate` |
+| `.filter('css')`、`.not('css')` | 编写单个选择器：`browser.locator('li.active')`、`browser.locator('li:not(.disabled)')` |
+| `.invoke()`、`.its()`、`.then($el => ...)` | `getAttribute()`、`textContent()`、`inputValue()` 或 `browser.evaluate`；用 `expect.poll` 包装以重试 |
+| `have.class`、`have.css`、`have.prop`、`be.empty` | `expect(browser).toHaveClass(locator, /regexp/)`、用于空输入框或无文本节点的 `expect(locator).toBeEmpty()`（Cypress 的 `be.empty` 指没有子节点），或 `expect.poll(() => browser.evaluate(...))` |
+| `.trigger()` | `hover()`、`dragTo()`；其他合成事件使用 `browser.evaluate` |
 | `cy.intercept({ headers })` 和其他请求头匹配器 | 在处理函数中检查 `route.request.headers`，否则调用 `route.fallback()` |
-| `cy.wait('@alias')`、`.its('request.body')`、`@alias.all` | 在操作前启动 `browser.waitForResponse(pattern)`；在 `browser.route` 处理函数中读取请求 |
+| `cy.wait('@alias')`、`.its('request.body')`、`@alias.all` | 在操作前用模式或谓词启动 `browser.waitForResponse` 或 `browser.waitForRequest`，然后解析 `response.request` 或返回的 `WebRequest` 上的原始 `postData` 字符串。对于 `@alias.all`，在 `browser.route` 处理函数中记录每次请求 |
 | `Cypress.on('uncaught:exception')` | 应用错误不会使测试失败。要让它导致失败，在 `browser.addInitScript` 中收集 `window.onerror`，然后用 `browser.evaluate` 断言列表为空 |
 | `--browser chrome`、`edge`、`electron`、`before:browser:launch` | `web({ browser: 'chromium' })`，或使用 `web({ connect: { cdpEndpoint } })` 连接你自己的 Chrome |
 | `cypress open`、时间回溯快照 | `npx e2e run --headed --watch`，或 `--step`；[追踪记录页面](/debugging#traces)会在运行后显示每个步骤 |
 | 操作应用的 `before()` 和 `after()` | 在 `beforeEach` 中准备 UI，在 `afterEach` 中清理；在保存会话的顶层 `test.setup` 中登录 |
-| `cy.clock()`、`cy.tick()` | 用 `browser.addInitScript({ path })` 加载模拟计时器脚本，通过 `browser.evaluate` 驱动 |
-| 携带浏览器 Cookie 的 `cy.request()` | 通过 `fetch` 发送 `browser.cookies()`，参阅[已登录请求](/api-testing#signed-in-requests) |
+| `cy.clock(now)`、`cy.tick(ms)` | 调用 `browser.clock.install({ time })`，再通过 `browser.clock.pauseAt()` 暂停在之后的时间以停止计时器；使用 `browser.clock.runFor(ms)` 推进时间 |
+| 携带浏览器 Cookie 的 `cy.request()` | 在 `request` 调用的 `cookie` 请求头中发送 `browser.cookies(url)`，参阅[已登录请求](/api-testing#signed-in-requests) |
 
 ### 暂未提供
 
@@ -137,6 +145,7 @@ describe('todos', () => {
 | `cypress run --record --parallel`、Cypress Cloud | 在每个 CI 作业中使用 `--shard`，使用 `junit` 和 `github()` 报告器，并将 `.e2e` 作为产物上传 |
 | `cy.visit()` 在 4xx 或 5xx 页面上失败 | `app.open` 会忽略状态码。对页面内容进行断言 |
 | `cy.stub()`、`cy.spy()`、`cy.clearLocalStorage()` | 在 `browser.addInitScript` 中包装函数；通过 `browser.evaluate` 读取调用或清除存储 |
+| `.selectFile(file, { action: 'drag-drop' })` | 在拖放区域的文件输入框或打开文件选择器的控件上调用 `.setInputFiles(path)` 或内存表单。这会跳过拖放处理函数：如果要测试拖放本身，或拖放区域既没有文件输入框也没有选择器控件，请将该测试留在 Cypress 中 |
 
 ### 不计划支持
 
@@ -144,9 +153,9 @@ describe('todos', () => {
 | --- | --- |
 | `cy.wait(ms)` | 对测试所等待的状态使用定位器断言 |
 | `it`、`context`、`specify`、`xit` | `test`、`describe`、`test.skip` |
-| chai 的 `expect(x).to...`、`assert.*` | `expect(value)` 上的 `toEqual`、`toContain`、`toMatchObject`，或自行导入 `chai` |
+| chai 的 `expect(x).to...`、`assert.*` | `expect(value)` 上的 `toEqual`、`toStrictEqual`、`toContain`、`toMatchObject`、`toBeInstanceOf`、`toThrow`，或自行导入 `chai` |
 | `cy.window()`、`cy.document()`、`onBeforeLoad(win)` | 使用 JSON 值的 `browser.evaluate` 和 `browser.addInitScript`。测试在 Node 中运行，而非页面中 |
-| Mocha 报告器、`reporterOptions` | `list`、`dot`、`json`、`junit`、`markdown`、`htmlReporter()`、`github()`，或你自己的[报告器](/reference/reporters) |
+| Mocha 报告器、`reporterOptions` | `list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf`、`htmlReporter()`、`github()`，或你自己的[报告器](/reference/reporters) |
 | Cucumber `.feature` 文件、`file:preprocessor` | 将功能描述改写为测试。TypeScript 不需要预处理器 |
 | 组件测试 | 保留在 Cypress 中。e2e 测试的是正在运行的应用 |
 | `.parent()`、`.closest()`、`.siblings()`、`.next()` | 定位祖先元素并缩小范围：`card.filter({ has: child })` |

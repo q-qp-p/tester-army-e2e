@@ -1,9 +1,9 @@
 ---
 title: "@e2e-dev/core"
-description: launch、宿主、会话、已保存状态和 createAgent，为不使用测试运行器而直接操作浏览器或设备的程序提供 API。
+description: "@e2e-dev/core API 参考，包含 launch、宿主、会话、已保存状态和 createAgent，适用于不使用测试运行器而直接操作浏览器、设备或 Mac 应用的程序。"
 ---
 
-`@e2e-dev/core` 为不使用测试运行器而直接操作浏览器或设备的程序提供 API。`launch` 返回宿主，宿主打开会话，`createAgent` 在会话上创建智能体。[指南](/core)展示了它们的用法。
+`@e2e-dev/core` 为不使用测试运行器而直接操作浏览器、设备或 Mac 应用的程序提供 API。`launch` 返回宿主，宿主打开会话，`createAgent` 在会话上创建智能体。[指南](/core)展示了它们的用法。
 
 ```ts title="prices.ts"
 import { launch } from '@e2e-dev/core';
@@ -25,6 +25,8 @@ console.log(await session.screen.getByTestId('sale-price').textContent());
 | [`createAgent`](#createagent)、`defineTool` | `@e2e-dev/core/agent` |
 | `web` | `@e2e-dev/web/engine` |
 | `mobile` | `@e2e-dev/mobile/engine` |
+| `desktop` | `@e2e-dev/desktop/engine` |
+| `electron` | `@e2e-dev/electron/engine` |
 | `defineEngine` | `@e2e-dev/core/engine` |
 
 `@e2e-dev/core/lib/*` 是私有 API。其中的模块可能在任何版本中变化。
@@ -61,7 +63,7 @@ const shop = await launch(web(), {
 | `onNotice` | `(message: string) => void` | - |
 
 - `secrets`：按名称提供的值，每个至少 6 个字符。参阅[传入机密值](/core#pass-secrets)。
-- `headed`：显示浏览器窗口。设备会忽略此选项。
+- `headed`：显示浏览器窗口，或在打开桌面应用时将其置于前台。设备会忽略此选项。
 - `signal`：取消启动，以及宿主上的所有会话和操作。
 - `handleSignals`：收到 SIGINT、SIGTERM 和 SIGHUP 时关闭宿主，然后让信号结束程序，除非程序自身监听了该信号。
 - `artifactsDir`：截图、下载文件和录制文件的存放位置，相对于 `cwd` 解析。默认目录会在宿主关闭时删除。
@@ -71,24 +73,24 @@ const shop = await launch(web(), {
 | 抛出 | 条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 第一个参数不是引擎，或存在未知选项或 `app` 键。 |
-| `INVALID_CONFIG` | 引擎不接受该应用配置：`web()` 缺少 `app.url`，或 `mobile()` 缺少 `app.bundleId` 和 `app.appPath`。 |
+| `INVALID_CONFIG` | 引擎不接受该应用配置：`web()` 缺少 `app.url`，`mobile()` 或 `desktop()` 缺少 `app.bundleId` 和 `app.appPath`，或 `desktop()` 使用了 `app.url`、`app.permissions` 或不是 `.app` 包的 `app.appPath`。 |
 | `WORKER_PROTOCOL` | 另一个宿主已占用此引擎实例。重新调用工厂函数：`launch(web())`。 |
 
 <a id="app" />
 
 ##### `app`
 
-`app.open()` 在浏览器中打开或在设备上启动的应用。
+`app.open()` 在浏览器中打开，或在设备或 Mac 上启动的应用。
 
 | 字段 | 适用对象 | 含义 |
 | --- | --- | --- |
 | `url` | `web()` | 应用的 URL。`app.open(path)` 以此为基准解析路径。 |
-| `bundleId` | `mobile()` | 要启动的已安装应用。 |
-| `appPath` | `mobile()` | 程序运行所用的应用构建产物，为 `.app` 或 `.apk`。参阅[配置](/reference/config#apppath)。 |
+| `bundleId` | `mobile()`、`desktop()` | 要启动的已安装应用。 |
+| `appPath` | `mobile()`、`desktop()` | 程序运行所用的应用构建产物，为 `.app` 或 `.apk`（`desktop()` 仅接受 `.app`）。参阅[配置](/reference/config#apppath)。 |
 | `linkBase` | `mobile()` | `app.open(path)` 将路径拼接到此值后作为链接打开。参阅[配置](/reference/config#linkbase)。 |
-| `identity` | 两者 | 保存状态和录制内容时使用的应用名称。默认值为 URL 或 bundle ID。 |
-| `launchArguments` | `mobile()` | 应用启动时使用的参数。 |
-| `permissions` | 两者 | 要授予或拒绝的权限。`'all'` 授予引擎能授予的所有权限。参阅[配置](/reference/config#permissions)。 |
+| `identity` | 全部 | 保存状态和录制内容时使用的应用名称。默认值：HTTP(S) 的 `url` 为其源和基础路径；`file:` 的 `url` 为该文件的 URL；没有 `url` 时为 `bundleId`，否则为 `appPath`。参阅[配置](/reference/config#identity)。 |
+| `launchArguments` | `mobile()`、`desktop()` | 应用启动时使用的参数，为列表或对象。参阅[配置](/reference/config#launcharguments)。 |
+| `permissions` | `web()`、`mobile()` | 要授予或拒绝的权限，或 `'all'` 授予引擎能授予的所有权限。参阅[配置](/reference/config#permissions)。 |
 
 <a id="timeout" />
 
@@ -155,11 +157,12 @@ await session.screen.getByLabel('Password').fill(shop.secret('SHOP_PASSWORD'));
 | `platform` | `string` |
 | `browser` | 使用 `web()` 时为 [`Browser`](/reference/web) |
 | `device` | 使用 `mobile()` 时为 [`Device`](/reference/mobile) |
+| `desktop` | 使用 `desktop()` 时为 [`Desktop`](/reference/desktop) |
 | [`saveState`](#savestate) | `Promise<SessionState>` |
 | [`setDefaultTimeout`](#setdefaulttimeout) | `void` |
 | `close` | `Promise<void>` |
 
-`close` 会结束会话，`await using` 也一样。之后所有操作都会以 `CANCELLED` 失败。
+`close` 会结束会话，`await using` 也一样。仍在运行的调用会以 `CANCELLED` 失败，`close` 之后的所有操作也是如此。
 
 #### `saveState`
 

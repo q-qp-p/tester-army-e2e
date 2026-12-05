@@ -1,6 +1,6 @@
 ---
 title: Next.js
-description: 为 Next.js 应用添加 e2e，在本地针对 `next dev`、在 CI 中针对生产构建进行测试。
+description: "使用 e2e 为 Next.js 应用添加端到端测试，在本地针对 `next dev`、在 CI 中针对生产构建运行，并解决常见的 Next.js 问题。"
 ---
 
 import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
@@ -8,12 +8,12 @@ import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 export const setupPrompt = `在这个 Next.js 应用中配置 e2e 端到端测试。文档：\`https://e2e.com/docs/frameworks/nextjs.md\`
 
 1. 运行 \`npx e2e init --yes\`（如果项目使用 pnpm 或 bun，请使用对应的命令）。
-2. 将 e2e.config.ts 中的测试目标替换为页面上的配置：本地启动 \`next dev\`，设置了 CI 时启动 \`next start\`。使用这个应用的端口和包管理器。
+2. 检查 init 在 e2e.config.ts 中写入的测试目标是否与页面上的一致：本地使用 \`next dev\`，设置了 CI 时使用 \`next start\`，并使用此应用的端口和包管理器。如果不一致请修复。
 3. 询问我智能体步骤使用哪个模型，并按照 https://e2e.com/docs/models.md 进行配置。
 4. 安装依赖项，运行示例测试，并修复错误直到测试通过。先查看页面中的“解决 Next.js 问题”一节。
 5. 为这个应用中最重要的用户流程编写一个测试，运行并反复修改，直到通过。`;
 
-本页介绍如何为现有的 Next.js 应用添加 e2e。运行器在本地启动 `next dev`，在 CI 中启动 `next start`，网页端引擎在 Chromium 中测试应用。新应用请[从示例开始](#start-a-new-app)。
+为现有的 Next.js 应用添加 e2e。e2e 在本地启动 `next dev`，在 CI 中启动 `next start`，并在 Chromium 中运行你的测试。从零开始？请改用[示例应用](#start-a-new-app)。
 
 <SetupPrompt>
 
@@ -41,9 +41,15 @@ bunx e2e init
 
 选择 **Web (Playwright)** 和一个模型提供方。向导会生成 `e2e.config.ts` 和 `tests/example.e2e.ts`，添加依赖项，并把 `.e2e/` 运行输出加入 `.gitignore`。各个选项参阅[快速开始](/quickstart)。
 
+向导会在 `package.json` 中检测到 Next.js，写入启动应用的测试目标，并打印写入的内容：
+
+```text title="Output"
+Found Next.js: the web target starts npm run dev on http://localhost:3000, and npm run start in CI after npm run build
+```
+
 ## 通过配置启动应用
 
-设置 `app.command` 后，运行器会启动应用并等待 `app.url` 响应。按下面的内容修改 `init` 生成的配置，保留其中的模型导入和 `agents` 条目：
+`app.command` 会启动你的应用并等待 `app.url` 响应。`init` 会使用你的包管理器和开发端口生成一个测试目标。如果你是将其添加到现有配置中，请保留你的 `agents` 条目：
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -67,9 +73,9 @@ export default {
 } satisfies E2EConfig;
 ```
 
-- **本地**运行时，运行器启动 `next dev`。设置 `reuseExisting: true` 后，它会使用已在该端口上启动的开发服务器。
-- **在 CI 中**，运行器启动 `next start`，由它提供构建产物。CI 中 `reuseExisting` 不生效。
-- `app.url` 中的**端口**必须是 `dev` 和 `start` 都监听的端口。Next.js 使用 3000。如果其中一个脚本设置了 `--port`，在另一个脚本中设置相同的端口。
+- **本地**运行时，e2e 运行 `next dev`（设置 `reuseExisting: true` 时会复用已在运行的开发服务器）。
+- **在 CI 中**，e2e 针对你的生产构建运行 `next start`（并忽略 `reuseExisting`）。
+- **端口匹配：** `dev` 和 `start` 都必须监听 `app.url` 中的端口（默认为 3000）。如果你的 `package.json` 没有 `start` 脚本或使用了不同端口，`init` 会在所有环境下回退到 `next dev`。
 
 然后运行测试：
 
@@ -110,7 +116,7 @@ bunx e2e run
 ```
 </CodeGroup>
 
-完整的工作流可以使用 [GitHub Actions](/ci/github-actions#web) 中的作业，并在 e2e 步骤之前添加构建步骤。去掉其中的 `APP_URL`：这个配置不会读取它。CI 中的默认值参阅[持续集成](/ci)。
+要获取完整工作流，请运行 `e2e init --ci github-actions` 或 `--ci gitlab`：它生成的网页端作业会在测试前先执行构建（[CI 流水线](/reference/cli#ci-pipeline)）。要手动编写作业，请在 [GitHub Actions](/ci/github-actions#web) 作业中添加构建步骤，并去掉其中的 `APP_URL`。CI 默认值参阅[持续集成](/ci)。
 
 要改为测试每个 Vercel 预览部署，参阅 [Vercel Previews](/ci/vercel-previews)。
 

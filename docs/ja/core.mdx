@@ -1,21 +1,29 @@
 ---
-title: "@e2e-dev/core"
-sidebarTitle: 自動化
-description: テストランナーを使わず、通常のコードからブラウザやネイティブアプリを操作します。必要に応じてエージェントも使えます。
+title: ブラウザとデバイスの自動化
+sidebarTitle: 自動化スクリプト
+description: "@e2e-dev/core を使い、テストランナーなしで e2e エンジン、screen、オプションの AI エージェントを利用して、自分のスクリプトからブラウザ、iOS・Android アプリ、Mac アプリを自動化します。"
 ---
 
-`@e2e-dev/core` は、通常のコードからブラウザや iOS・Android アプリを操作します。
-e2e のエンジン、`screen`、エージェントを、テストランナーなしで使えます。
-設定ファイル、レポート、`expect` はありません。
+import { VideoCard } from '../snippets/video-card.jsx';
+
+`@e2e-dev/core` は、通常のコードからブラウザ、iOS・Android アプリ、または Mac アプリを操作します。
+e2e のエンジン、`screen`、エージェントをテストランナーなしで使えます。設定ファイル、レポート、
+`expect` はありません。
+
+<VideoCard
+  id="2YTREHZxrr4"
+  title="e2e core によるエージェント型ブラウザ & モバイル自動化"
+  subtitle="ブラウザ、iOS、Android、macOS を 1 つの API で扱い、AI エージェントと従来の決定論的な自動化を 1 つのスクリプトで組み合わせます。お持ちのモデルや契約中のサブスクリプションを利用できます。"
+/>
 
 ## 使い分け
 
 | やりたいこと | 使うもの |
 | --- | --- |
-| テストを書き、ローカルと CI でレポート付きで実行する | `e2e`。[クイックスタート](/quickstart)を参照してください。 |
+| テストを書き、ローカルと CI でレポート付きで実行する | `e2e`。[クイックスタート](/quickstart) を参照してください。 |
 | コーディングエージェントにアプリのライブセッションを渡す | [MCP サーバー](/coding-agents#let-the-agent-use-the-app) |
 | 自分のプログラムからアプリを操作する（スクリプト、スクレイパー、ボット、テストデータの準備） | `@e2e-dev/core` |
-| テスト内で 2 つ目のブラウザやデバイスを開く | `@e2e-dev/core`。[テスト内でホストを開く](#open-a-host-inside-a-test)を参照してください。 |
+| テスト内で 2 つ目のブラウザやデバイスを開く | `@e2e-dev/core`。[テスト内でホストを開く](#open-a-host-inside-a-test) を参照してください。 |
 
 ## インストールする
 
@@ -35,21 +43,20 @@ bun add @e2e-dev/core @e2e-dev/web
 
 </CodeGroup>
 
-デバイスを操作するには、`@e2e-dev/web` の代わりに、または一緒に `@e2e-dev/mobile` をインストールします。
-テストランナーの `e2e` は `@e2e-dev/core` を基盤にしていますが、`@e2e-dev/core` は `e2e` なしで使えます。
-Node.js 22.x では 22.22.3 以降、それ以外では 24.8 以降が必要です。
+モバイルデバイスを操作するには `@e2e-dev/web` の代わりに（または一緒に）`@e2e-dev/mobile` を、
+Mac アプリを操作するには `@e2e-dev/desktop` をインストールします。`@e2e-dev/core` には `e2e`
+テストランナーのインストールは不要で、Node.js 22.22.3 以上または 24.8 以上で動作します。
 
 <Note>
-例と同じように、エンジンは `/engine` エントリーからインポートしてください。
-メインエントリーも `e2e` なしで動きますが、`test` は `RUNNER_NOT_INSTALLED` をスローします。
-また、`skipLibCheck` が有効でない限り、型の確認に `e2e` が必要です。
+エンジンは必ず `/engine` サブパス（`@e2e-dev/web/engine` など）からインポートしてください。
+ルートエントリーは完全な `e2e` パッケージを必要とする `test` フィクスチャをエクスポートしています。
 </Note>
 
 ## ブラウザを操作する
 
-`launch` はエンジンを準備し、ホストを返します。
-セッションは、そのホスト上の独立したブラウザコンテキストです。
-組み込みフィクスチャの `screen`、`app`、`platform` と、エンジンが提供するフィクスチャ（ここでは `browser`）を持ちます。
+`launch` はエンジンを準備してホストを返します。セッションはそのホスト上の独立したブラウザコンテキストで、
+組み込みフィクスチャの `screen`、`app`、`platform` と、エンジンが提供するフィクスチャ（ここでは
+`browser`）を持ちます。
 
 ```ts title="prices.ts"
 import { launch } from '@e2e-dev/core';
@@ -69,10 +76,9 @@ for (const sku of ['A-1001', 'B-2040']) {
 
 `node prices.ts` で実行します。Node.js は `.ts` ファイルをビルドなしで実行します。
 
-`screen` と `app` はテストと同じ API です。
-[screen](/reference/screen) と [app](/reference/app) を参照してください。
-`await using` は各ブロックの最後でセッションを閉じ、ファイルの最後でホストとブラウザを閉じます。
-Node.js 24 または Bun が必要です。Node.js 22 では、`finally` で `close()` を呼びます。
+`screen` と `app` はテストと同じ API です。[screen](/reference/screen) と [app](/reference/app) を
+参照してください。`await using` は各ブロックの最後でセッションを閉じ、ファイルの最後でホストとブラウザを
+閉じます。Node.js 24 または Bun が必要です。Node.js 22 では `finally` で `close()` を呼び出します。
 
 ```ts
 const shop = await launch(web(), { app: { url: 'https://shop.example.com' } });
@@ -86,14 +92,51 @@ try {
 
 | ルール | 動作 |
 | --- | --- |
-| 所有関係 | `launch(web())` のように、`launch` ごとに専用のエンジンインスタンスを渡します。同じインスタンスで 2 つ目のホストを作ると `WORKER_PROTOCOL` で失敗します。 |
-| セッション | 1 ホストで同時に使えるセッションは 1 つです。`newSession()` の前に閉じてください。並列処理には複数のホストを起動します。 |
-| タイムアウト | 操作、待機、読み取りは 30000 ms、`app.open()` と `app.restart()` は 120000 ms です。`launch({ timeout })` または `session.setDefaultTimeout(ms)` で、すべてに共通の値を設定できます。セッション全体の期限はありません。 |
-| キャンセル | `launch({ signal })` と `newSession({ signal })` は、実行中の処理を停止します。 |
-| Ctrl-C | ホストは SIGINT、SIGTERM、SIGHUP で閉じ、ブラウザやデバイスのセッションを残しません。その後、プログラム自身がシグナルを監視していなければ、そのシグナルで終了します。`handleSignals: false` で無効にできます。 |
-| ファイル | スクリーンショットとダウンロードは、ホストが閉じると削除される一時ディレクトリに保存されます。残すには `artifactsDir` を設定します。 |
+| 所有関係 | `launch(web())` の呼び出しごとに新しいエンジンインスタンスを渡します。再利用すると失敗します。 |
+| セッション | 1 ホストにつき同時にアクティブにできるセッションは 1 つです。`newSession()` の前に閉じるか、並列処理用に別のホストを起動してください。 |
+| デバイス | 各 `mobile()` ホストは独自のデバイスセッションを確保します。[デバイス上の複数ホスト](#several-hosts-on-devices) を参照してください。 |
+| タイムアウト | 操作、待機、読み取りのデフォルトは 30 秒、`app.open()` と `app.restart()` は 120 秒です。`launch({ timeout })` または `session.setDefaultTimeout(ms)` で上書きできます。 |
+| キャンセル | `launch({ signal })` または `newSession({ signal })` に `AbortSignal` を渡します。 |
+| Ctrl-C | ブラウザやデバイスが残らないよう、ホストは SIGINT、SIGTERM、SIGHUP で安全に閉じます。`handleSignals: false` で無効にできます。 |
+| ファイル | スクリーンショットとダウンロードは `close()` 時に削除される一時フォルダーに保存されます。残すには `artifactsDir` を渡します。 |
 
-すべてのオプションは [リファレンス](/reference/core) にあります。
+すべてのオプションは [リファレンス](/reference/core) に記載しています。
+
+### デバイス上の複数ホスト
+
+`session` オプションがない場合、各 `mobile()` ホストはターゲットとランダムなトークンから成る名前
+（`e2e-ios-<token>-0`）の独自の agent-device セッションでデバイスを操作します。ホストが別のホストや
+`e2e run` のワーカーなど他セッションが保持しているデバイスを奪うことはありません。
+
+- ホストごとに 1 台の空きデバイスを起動してください。テスト内では実行ワーカーが先にデバイスを保持します。
+  デフォルトでは、ローカル実行はワーカー数とテストファイル数に応じた台数の起動済みデバイスを使います。
+  `--workers` で空きを残すか、ターゲットの `device` オプションで実行に使うデバイスを指定してください。
+- `device` オプションがない場合、同時に開いた 2 つのホストが同じ起動済みデバイスを空きとして読み取る
+  ことがあります。先に確保できなかったホストは次の空きデバイスへ移り、残りがなければ起動に失敗します。
+  `appPath` を指定したターゲットでは次の点により競合することがあります。
+- ホストはアプリを開いた時点からデバイスを保持します。`appPath` だけを指定したターゲットは起動時に
+  アプリを開かないため、最初のホストがアプリを開く前に 2 つ目のホストを起動すると同じデバイスを選ぶ
+  ことがあります。次のホストを起動する前に各ホストのセッションで `device.installApp()` に続けて
+  `app.open()` を呼び出すか、各ホストの `device` オプションでデバイスを指定してください。
+- アプリを開いたホストを閉じずにプログラムが終了した場合（`process.exit()` や強制終了など）や、
+  セッションのクローズに失敗した場合、デバイスは保持されたままになります。クローズ失敗時は `close()` が
+  セッション名を含むエラーをスローします。エラーに示されたセッションを閉じるまで、後続のホストや
+  `e2e run` はそのデバイスをスキップします。`SESSION` をその名前に置き換えて実行してください。
+
+<CodeGroup>
+```bash npm
+npx agent-device close --session "SESSION"
+```
+
+```bash pnpm
+pnpm dlx agent-device close --session "SESSION"
+```
+
+```bash bun
+bunx agent-device close --session "SESSION"
+```
+</CodeGroup>
+
 
 ## デバイス上のアプリを操作する
 
@@ -110,20 +153,51 @@ await using session = await shopApp.newSession();
 await session.app.open('/products/A-1001');
 ```
 
-`app.linkBase` を設定すると、`app.open(path)` がアプリ内のリンクを開きます。
-この例では `https://shop.example.com/products/A-1001` をユニバーサルリンクとして開きます。
-`linkBase: 'shopapp://'` なら `shopapp://products/A-1001` を開きます。
-未設定なら、`app.open()` はアプリを起動し、パスを受け取りません。
-`linkBase` は `e2e.config.ts` のターゲットでも使えます。[設定](/reference/config#linkbase) を参照してください。
+`app.linkBase` を設定すると、`app.open(path)` がアプリ内のリンクを開きます。この例では
+`https://shop.example.com/products/A-1001` をユニバーサルリンクとして開き、`linkBase: 'shopapp://'`
+なら `shopapp://products/A-1001` を開きます。未設定の場合、`app.open()` はアプリを起動し、パスは
+受け取りません。`linkBase` は `e2e.config.ts` のターゲットでも使えます。
+[設定](/reference/config#linkbase) を参照してください。
 
-iOS シミュレーターでは、カスタムスキームのリンクを開くと「Open in ...?」で止まることがあります。
-表示されたら、`session.screen.getByRole('button', 'Open')` で `Open` ボタンをタップしてください。
+iOS シミュレーターでは、カスタムスキームのリンクを開くと「Open in ...?」のプロンプトで止まることが
+あります。表示されたら `session.screen.getByRole('button', 'Open')` で `Open` ボタンをタップして
+ください。
+
+## デスクトップアプリを操作する
+
+`desktop()` と Mac アプリを渡します。ビルド済み `.app` バンドルには `appPath`、インストール済み
+アプリには `bundleId` を使います。セッションは `screen` と `app` に加えて `desktop` フィクスチャを
+持ちます。
+
+```ts title="sign-in.ts"
+import { launch } from '@e2e-dev/core';
+import { desktop } from '@e2e-dev/desktop/engine';
+
+await using myApp = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await using session = await myApp.newSession();
+await session.app.open();
+await session.screen.getByRole('textbox', 'Username').fill('ada');
+await session.screen.getByRole('button', 'Sign in').tap();
+const windows = await session.desktop.windows();
+console.log(await Promise.all(windows.map((window) => window.title())));
+```
+
+<Note>
+デスクトップエンジンは [実験的機能](/desktop) であり、macOS 13 以降でのみ動作します。スクリプトを
+起動するプログラムにはアクセシビリティと画面収録の権限が必要です。[デスクトップ](/desktop#set-up) を
+参照してください。`@e2e-dev/core` に `e2e` パッケージは不要です（そのページにある `e2e doctor` の
+確認でのみ使います）。
+</Note>
+
+`launch` に `headed: true` を渡さない限り、`app.open()` はアプリをバックグラウンドで起動します。
+ドキュメントベースアプリのようにバックグラウンドでウィンドウを開かないアプリには、`headed: true`
+または `desktop({ physicalInput: true })` が必要です。ウィンドウとキーボード入力については
+[desktop フィクスチャ](/desktop#the-desktop-fixture) を参照してください。
 
 ## サインイン済みの状態を保持する
 
-`session.saveState()` は、ブラウザセッションの Cookie とストレージをメモリーに保存します。
-そのセッションを閉じ、`newSession({ state })` で保存した状態から別のセッションを開始します。
-モバイルエンジンには保存できる状態がないため、`saveState()` は `UNSUPPORTED_CAPABILITY` で失敗します。
+`session.saveState()` はブラウザセッションの Cookie とストレージをメモリーに保存し、最初の
+セッションを閉じた後に `newSession({ state })` へ渡せるようにします（モバイルデバイスでは未対応です）。
 
 ```ts
 const state = await session.saveState();
@@ -131,8 +205,8 @@ await session.close();
 await using next = await shop.newSession({ state });
 ```
 
-プログラムの実行をまたいで状態を保持するには、シークレットストアなどで管理する 32 バイトのキーで暗号化します。
-平文でのエクスポートはありません。
+プログラムの実行をまたいで状態を保持するには、シークレットストアなどで管理する 32 バイトのキーで
+暗号化します。平文でのエクスポートはありません。
 
 ```ts
 import { randomBytes } from 'node:crypto';
@@ -143,11 +217,9 @@ const bytes = await state.export({ key }); // write these to disk
 const restored = await SessionState.import(bytes, { key });
 ```
 
-状態を復元できるのは、同じエンジン、プラットフォーム、アプリのホストだけです。
-異なる場合は `SESSION_MISMATCH` になります。
-`localhost` と `127.0.0.1` のように同じアプリのアドレスが 2 つある場合も、
-両ホストに同じ `app.identity` を設定しなければ別のアプリとして扱われます。
-キーが違う場合やデータのバイトが変わった場合は `SESSION_INVALID` になります。
+保存された状態を復元できるのは、同じエンジン、プラットフォーム、アプリを使うホストだけです
+（`localhost` と `127.0.0.1` のようにアドレスが異なる場合は同じ `app.identity` を設定してください）。
+一致しないホスト、誤ったキー、改ざんされたバイト列では復元に失敗します。
 
 ## シークレットを渡す
 
@@ -161,14 +233,14 @@ await using shop = await launch(web(), {
 await session.screen.getByLabel('Password').fill(shop.secret('SHOP_PASSWORD'));
 ```
 
-値がセッションのスローするエラー、`screen.tree()`、エージェントの入力に現れることはありません。
-ただし、`textContent()` など自分のコードが明示的に要求した読み取りは、ページのテキストをそのまま返します。
-エクスポートした状態には、セッションが知っていた値が暗号化して含まれます。
-そのため、値を渡さずに起動したホストでも秘匿できます。
+値がセッションのスローするエラー、`screen.tree()`、エージェントが読み取る内容に現れることは
+ありません。ただし、`textContent()` など自分のコードが要求する読み取りは、ページのテキストを
+そのまま返します。エクスポートした状態にはセッションが知っていた値が暗号化されて含まれるため、
+それらを渡さずに起動したホストでも秘匿されます。
 
-プログラムで開いているホストに渡したシークレットの値は、そのプログラム内のどのセッションでも秘匿されます。
+プログラム内のすべてのセッションが、そのプログラムで開いているすべてのホストの値を秘匿します。
 
-エージェントには、パラメーターを通じてシークレットの名前だけを渡します。
+エージェントにはパラメーターを通じて名前だけを渡します:
 `agent.act('Sign in with {password}', { params: { password: shop.secret('SHOP_PASSWORD') } })`。
 
 ## エラーを処理する
@@ -201,8 +273,8 @@ try {
 
 `@e2e-dev/core/agent` の `createAgent` は、1 つのセッションにエージェントを接続します。
 `act`、`assert`、`waitFor`、`extract` は [テスト](/reference/agent) と同じように動きます。
-エージェントには AI SDK が必要です。また、例では `zod` で型付きの結果を読み取るため、
-エンジンと一緒に `ai` と `zod` をインストールしてください。
+エージェントには AI SDK が必要で、この例では `zod` で型付きの結果を読み取るため、エンジンと一緒に
+`ai` と `zod` をインストールしてください。
 
 ```ts title="checkout.ts"
 import { launch } from '@e2e-dev/core';
@@ -241,63 +313,81 @@ if (order.total <= 39_000) {
 }
 ```
 
-`createAgent` は、`model`、`judge`、`maxSteps`、`context` などの
-[`agents` エントリー](/reference/config#agents) のオプションに加え、`cache` を受け取ります。
-デフォルトのモデルはありません。モデルのないエージェントは、最初の呼び出しで `MODEL_UNAVAILABLE` になります。
-`act` ステップには専用のタイムアウトがあり、120000 ms です。呼び出しごとに `timeout` で設定できます。
+`createAgent` は [`agents` エントリー](/reference/config#agents) と同じオプション
+（`model`、`judge`、`maxSteps`、`context`）に加えて `cache` を受け取ります。デフォルトのモデルは
+ないため必ず指定してください。`agent.act` のデフォルトタイムアウトは 120 秒です（呼び出しごとに
+`timeout` で上書きできます）。
 
 ### 記録したステップをリプレイする
 
-`cache` を指定すると、`act` が各フローを記録し、次の実行でモデルを呼び出さずにリプレイします。
-各 `act` には記録名の `cacheKey` を指定するか、`cache: false` でライブ実行します。
-どちらも指定しない `act` は `INVALID_ARGUMENT` で失敗します。`createAgent` の呼び出しに `cache` オプションを直接書いた場合は、そのような `act` は TypeScript の型エラーにもなります。
+`cache` を渡すと、成功した `agent.act` ステップを記録し、次回の実行ではモデル呼び出しなしで
+リプレイできます。その場合、すべての `act` 呼び出しで `cacheKey` または `cache: false` の
+いずれかを指定する必要があります。エントリーは `cacheKey`、指示、パラメーター、アプリ、および
+そのセッションがその呼び出しを行った回数でキー付けされます。
 
-記録のキーには `cacheKey`、指示、パラメーター、アプリ、セッション内の同じ呼び出しの回数が含まれます。
-実行間で変わる値はパラメーターとして渡してください。
-エージェントが画面から読み取る値は、実行ごとにモデルが判断し直します。
-
-記録はセッションまたはホストが閉じるときに保存されます。
-ただし、ステップの後で `locator.waitFor()`、`agent.assert`、`agent.waitFor` などのチェックが成功したものだけです。
-エージェントステップが失敗すると、その時点で未確認の記録は破棄されます。
-自分のコードによるロケーター呼び出しの失敗（`waitFor` のタイムアウトなど）では破棄されません。
-リプレイ時の画面確認とモデルへの引き継ぎについては、[リプレイキャッシュ](/cache) を参照してください。
+ステップの後に `locator.waitFor()`、`agent.assert()`、`agent.waitFor()` などのチェックが成功して
+いれば、セッションまたはホストが閉じるときに記録が保存されます。エージェントステップが失敗すると
+未確認の記録は破棄されますが、自分のロケーターコードでの失敗（`waitFor` のタイムアウトなど）では
+破棄されません。リプレイとセルフヒーリングの仕組みは [キャッシュ](/cache) を参照してください。
 
 | オプション | デフォルト | 意味 |
 | --- | --- | --- |
-| `dir` | `.e2e/cache` | `launch` の `cwd` を基準にしたディレクトリ。 |
-| `mode` | `read-write` | `read-only` はリプレイだけを行い、書き込みません。 |
-| `strict` | `false` | リプレイできなくなった記録を `REPLAY_STALE` で失敗させます。 |
-| `store` | - | ファイルの代わりに使う独自の [`CacheStore`](/cache)。 |
+| `dir` | `.e2e/cache` | キャッシュディレクトリ（`launch` の `cwd` からの相対パス）。 |
+| `mode` | `read-write` | 書き込みなしでリプレイするには `read-only` を設定します。 |
+| `strict` | `false` | モデルを呼び出す代わりに、古い記録や欠落した記録で失敗させます。 |
+| `store` | - | ローカルファイルの代わりに使う独自の [`CacheStore`](/cache)。 |
 
 ## テスト内でホストを開く
 
-`e2e run` が実行するテストは、2 つ目のセッション用にホストを開けます。別のユーザーや、ブラウザと並べて使うスマートフォンなどです。
+テストでは別のユーザーやデバイス用に 2 つ目のセッションを開けます。次のブラウザの例では、
+[セットアップテスト](/authentication) が送信者のログインを `sender` として保存しています。
+受信者は同じアプリに向けた別のホストでサインインします。テスト用アカウントと、テスト専用の会話を
+使ってください。
 
-```ts title="tests/board.e2e.ts"
+```ts title="tests/chat.e2e.ts"
+import { randomUUID } from 'node:crypto';
 import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-test('the reviewer sees the note', async ({ app, screen }) => {
-  await app.open('/board');
-  await using host = await launch(web(), { app: { url: 'https://shop.example.com' } });
-  const reviewer = await host.newSession();
-  await reviewer.app.open('/board');
-  await screen.getByLabel('Note').fill('hello');
-  await reviewer.screen.getByText('hello').waitFor();
+test('delivers a message to the recipient', { session: 'sender' }, async ({ app, screen }) => {
+  const message = `Hello ${randomUUID()}`;
+  await using host = await launch(web(), {
+    app: { url: app.baseUrl },
+    secrets: { RECIPIENT_PASSWORD: process.env.RECIPIENT_PASSWORD ?? '' },
+  });
+  const recipient = await host.newSession();
+  await recipient.app.open('/login');
+  await recipient.screen.getByLabel('Email').fill('recipient@example.test');
+  await recipient.screen.getByLabel('Password').fill(host.secret('RECIPIENT_PASSWORD'));
+  await recipient.screen.getByRole('button', 'Sign in').tap();
+  await recipient.screen.getByRole('heading', 'Chat').waitFor();
+  await app.open('/chat');
+
+  await screen.getByLabel('Message').fill(message);
+  await screen.getByRole('button', 'Send').tap();
+
+  await expect(recipient.screen.getByText(message, { exact: true })).toBeVisible();
 });
 ```
 
-テストのレポートには、このセッションも含まれます。
+コアセッションの `saveState()` ですでに受信者のログインを保存している場合は、同じアプリ・エンジン・
+プラットフォームのホストで [`newSession({ state })`](/reference/core#newsession) を使って復元
+できます。`session.save()` による名前付きランナーセッションは、ランナーの `session` オプションで
+復元します。
+
+テストのレポートにはこのセッションも含まれます。
 
 | レポートの内容 | 動作 |
 | --- | --- |
 | ステップ | セッションの各ステップを、テストがセッションを開いた順に `launch-1`、`launch-2` の名前で記録します。 |
 | モデル使用量 | テストの使用量に合算します。 |
+| スクリーンショット | テストの試行と撮影元のステップに、テスト自身のスクリーンショットと並べて添付します（`artifactsDir` を設定している場合も同様です）。 |
 | 動画 | テストが動画を記録する場合、`video/launch-1.webm` としてテストの動画と並べて保存します。セッションはテスト内で開く必要があり、記録中はそのセッションの `app.startRecording()` が失敗します。 |
 | シークレット | ホストは設定のシークレットを秘匿し、レポートはテストが終わるまでホストのシークレットを秘匿します。 |
 | テストが開いたホストやセッション | まだ開いていれば、テストの終了時に閉じます。ワーカーフィクスチャや `beforeAll` フックが開いたものは閉じず、動画も記録しません。 |
-| 実行中のまま残したステップ | テストは `STEP_NOT_AWAITED` で失敗し、そのセッションを閉じます。 |
+| 実行中のまま残した呼び出し | テスト終了時にステップ、`launch`、または `newSession` がまだ実行中の場合、`STEP_NOT_AWAITED` でテストが失敗します。ステップのセッションは閉じられ、起動中の処理はキャンセルされます。失敗してテスト内でエラーをキャッチした呼び出しはテストを失敗させません。 |
 
 ## 次のステップ
 

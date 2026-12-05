@@ -1,6 +1,6 @@
 ---
 title: 环境变量
-description: 运行器和官方引擎读取的所有变量及其作用。
+description: "e2e 运行器和官方引擎读取的所有环境变量参考及其作用。"
 "og:image": "https://e2e.com/docs/images/og/reference/environment.png?v=67a4d71e70"
 "twitter:image": "https://e2e.com/docs/images/og/reference/environment.png?v=67a4d71e70"
 ---
@@ -17,7 +17,7 @@ export E2E_TELEMETRY_DISABLED=1
 
 ### 模型
 
-在 `e2e.config.ts` 中配置模型。模型的提供方读取 API 密钥：`gateway()` 使用 `AI_GATEWAY_API_KEY`，`openrouter()` 使用 `OPENROUTER_API_KEY`，`openai()` 使用 `OPENAI_API_KEY`。没有 `AI_GATEWAY_API_KEY` 时，`gateway()` 使用 [Vercel OIDC 令牌](/models#vercel-oidc-instead-of-a-key)。缺少凭据会导致首次模型调用失败。订阅模型则使用已保存的登录信息。`@e2e-dev/acp` 的编码智能体预设 `codex()` 在 Codex 本身没有登录且 `DEFAULT_AUTH_REQUEST` 为空（包括只含空白）或未设置时，也会用 `CODEX_API_KEY` 和 `OPENAI_API_KEY` 中第一个非空的值让它登录；使用默认凭据存储时，Codex 随后会把该密钥保存为登录信息。设置了 `APP_SERVER_LOGS` 时，`codex()` 不会传递任何登录请求。参阅[使用你的编码智能体](/subscriptions#use-your-coding-agent)。参阅[模型](/models)和[订阅](/subscriptions)。
+在 `e2e.config.ts` 中配置模型。模型的提供方读取 API 密钥：`gateway()` 使用 `AI_GATEWAY_API_KEY`，`openrouter()` 使用 `OPENROUTER_API_KEY`，`openai()` 使用 `OPENAI_API_KEY`。没有 `AI_GATEWAY_API_KEY` 时，`gateway()` 使用 [Vercel OIDC 令牌](/models#vercel-oidc-instead-of-a-key)。缺少凭据会导致首次模型调用失败。订阅模型则使用已保存的登录信息。`@e2e-dev/acp` 的编码智能体预设 `codex()` 在 Codex 本身没有登录且 `DEFAULT_AUTH_REQUEST` 为空（包括只含空白）或未设置时，也会用 `CODEX_API_KEY` 和 `OPENAI_API_KEY` 中第一个非空的值让它登录；使用默认凭据存储时，Codex 随后会把该密钥保存为登录信息。当 `APP_SERVER_LOGS` 为非空值时，`codex()` 不会传递任何登录请求，包括你设置的 `DEFAULT_AUTH_REQUEST`。参阅[使用你的编码智能体](/subscriptions#use-your-coding-agent)。参阅[模型](/models)和[订阅](/subscriptions)。
 
 | 变量 | 示例 | 读取条件 | 作用 |
 | --- | --- | --- | --- |
@@ -46,10 +46,10 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 | `E2E_SECRET_<NAME>` | `E2E_SECRET_API_KEY="$API_KEY"` | set | 替代 `secrets.<name>` 的值 |
 
 - `<NAME>` 是名称转为大写后，将所有不在 `A-Z0-9` 范围内的字符替换为 `_` 的结果，因此 `power-user` 会变成 `E2E_USER_POWER_USER_USERNAME`。
-- 如果两个凭据或两个机密值的名称映射到同一个 `<NAME>`，配置加载时会报 `INVALID_CONFIG`，无论是否设置了变量。这样一次轮换就不会替换两个条目。错误信息会列出条目和变量。例如，`api-key` 和 `api_key` 都读取 `E2E_SECRET_API_KEY`；`svc-a` 和 `svc_a` 都读取 `E2E_USER_SVC_A_USERNAME` 和 `_PASSWORD`。
+- 如果两个凭据或两个机密值的名称映射到同一个 `<NAME>`，配置加载时会报 `INVALID_CONFIG`，无论是否设置了变量。例如，`api-key` 和 `api_key` 都读取 `E2E_SECRET_API_KEY`。
 - 凭据和机密值可以同名，因为它们的前缀不同。
 - 配置中不存在的名称对应的变量会被忽略。
-- 密码或机密值为空，或少于 6 个字符（码点），都会报 `INVALID_CONFIG`。脱敏会改写值的每一次出现，过短的值会连普通文本也一起改写。用户名可以为空。
+- 密码或机密值为空，或少于 6 个字符（码点），都会报 `INVALID_CONFIG`。用户名可以为空。
 
 ### 运行模式
 
@@ -89,6 +89,7 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 | `FORCE_COLOR` | `FORCE_COLOR=1` | set | 即使通过管道输出，CLI 也使用彩色输出 |
 | `TERM` | `TERM=dumb` | value | `dumb` 让 `e2e init` 显示静态标志，不播放动画，与 CI 中一样 |
 | `GITHUB_SHA`、`GITHUB_HEAD_REF`、`GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | 当 `git` 无法读取项目根目录时，报告在 `run.git` 下记录的提交和分支。`GITHUB_HEAD_REF` 优先于 `GITHUB_REF_NAME` |
+| `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | Node 自身的调试输出。启用 `child_process` 时，Node 会输出运行所启动的每个进程的环境变量；启用 `net` 时，会输出 `node:http` 请求的请求头（包括 API 密钥）。在 e2e 写入的输出中，机密值和[提供方密钥](/reference/security#provider-keys)会被脱敏，其余内容不会；调用 `openHost` 的程序保留自己的 stderr。`e2e run`、`e2e mcp` 和 `openHost` 会在 stderr 上警告一次并继续。`acp()` 启动的智能体绝不会收到此变量 |
 
 `--debug` 和 `--ai-trace` 是标志，不是变量；参阅 [CLI](/reference/cli#e2e-run)。
 
@@ -134,7 +135,7 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 | 变量 | 示例 | 读取条件 | 作用 |
 | --- | --- | --- | --- |
 | `GITHUB_ACTIONS` | `GITHUB_ACTIONS=true` | value | 未设置时，报告器不发布任何内容，并说明原因 |
-| `GITHUB_REPOSITORY`、`GITHUB_RUN_ID`、`GITHUB_EVENT_NAME`、`GITHUB_WORKFLOW`、`GITHUB_JOB` | `GITHUB_REPOSITORY=acme/shop` | value | 始终由运行器设置。缺少任何一个都会导致报告器失败，并指出变量名。仓库和运行 ID 用于构建产物链接。事件名称显示在“不是拉取请求（PR）”行中。工作流和作业名称会加入标记，以便重新运行时找到自己的评论 |
+| `GITHUB_REPOSITORY`、`GITHUB_RUN_ID`、`GITHUB_EVENT_NAME`、`GITHUB_WORKFLOW`、`GITHUB_JOB` | `GITHUB_REPOSITORY=acme/shop` | value | 始终由运行器设置。缺少任何一个都会导致报告器失败，并指出变量名 |
 | `GITHUB_TOKEN`、`GH_TOKEN` | `GITHUB_TOKEN=<token>` | value | 用于发布评论；优先使用第一个已设置的变量。未设置时，仍会写入作业摘要。Fork 的 `pull_request` 令牌为只读，无法发布；参阅[未发布任何内容时](/github#when-nothing-is-posted) |
 | `GITHUB_EVENT_PATH`、`GITHUB_REF` | `GITHUB_REF=refs/pull/42/merge` | value | 从事件载荷读取拉取请求（PR）编号和最新提交，或从 `refs/pull/N/merge` 读取编号 |
 | `GITHUB_SHA` | `GITHUB_SHA=<commit>` | value | 事件与拉取请求（PR）无关时，源代码链接指向的提交 |
@@ -149,6 +150,8 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 | `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Playwright 的浏览器缓存，引擎的 `prepare` 钩子会遵循此设置 |
 | `PLAYWRIGHT_SKIP_BROWSER_GC` | `PLAYWRIGHT_SKIP_BROWSER_GC=0` | value | 引擎安装浏览器时默认为 `1`，保留缓存中的其他浏览器。`0` 允许安装过程移除它们 |
 | `KERNEL_API_KEY` | `KERNEL_API_KEY=<key>` | value | `@e2e-dev/kernel` 的 `kernel()` 创建浏览器所用的 API 密钥。未设置时，浏览器租用失败。参阅 [Kernel](/integrations/kernel) |
+| `NOTTE_API_KEY` | `NOTTE_API_KEY=<key>` | value | `@e2e-dev/notte` 的 `notte()` 启动会话所用的 API 密钥。未设置时，浏览器租用失败。参阅 [Notte](/integrations/notte) |
+| `NOTTE_API_URL` | `NOTTE_API_URL=<url>` | value | `notte()` 调用的 Notte API URL。默认 `https://api.notte.cc` |
 | `LIGHTPANDA_PATH` | `LIGHTPANDA_PATH=/opt/lightpanda` | value | `@e2e-dev/lightpanda` 的 `lightpanda()` 启动 CDP 服务器所用的二进制文件。未设置时，使用 `PATH`、`~/.lightpanda` 或 `~/.local/bin` 中的 `lightpanda`。参阅 [Lightpanda](/integrations/lightpanda) |
 | `MOLI_PATH` | `MOLI_PATH=/opt/moli` | value | 未设置 `binary` 时，`@e2e-dev/moli` 的 `moli()` 启动的可执行文件。没有 `MOLI_PATH` 时，先搜索 `PATH`，再搜索 `~/.local/bin/moli`。参阅 [Moli](/integrations/moli) |
 | [`EXPO_TOKEN`](#expo_token) | `EXPO_TOKEN=<token>` | value | `@e2e-dev/eas` 的 `expoSimulators()` 使用的 Expo 访问令牌 |
@@ -159,12 +162,14 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 | `BROWSERSTACK_API_ENDPOINT` | `BROWSERSTACK_API_ENDPOINT=<url>` | value | `browserstack()` 上传 `https` 构建和查询会话录制内容所用的 App Automate API 基础 URL。默认 `https://api-cloud.browserstack.com/app-automate`。值不是 http(s) URL，或包含用户名或密码时，会失败并报 `INVALID_CONFIG` |
 | `LT_USERNAME`、`LT_ACCESS_KEY` | `LT_USERNAME=acme` | value | `@e2e-dev/testmu` 的 `testmu()` 租用设备所用的 TestMu AI 用户名和访问密钥。缺少任意一个都会导致设备租用失败。`@e2e-dev/testmu/web` 的 `testmuBrowsers()` 只将它们放入每个浏览器会话的 CDP URL 中，缺少任意一个都会导致浏览器租用失败。参阅 [TestMu AI](/integrations/testmu) |
 | `TESTMU_API_ENDPOINT` | `TESTMU_API_ENDPOINT=<url>` | value | `testmu()` 查询会话录制内容所用的 TestMu AI 会话 API 基础 URL。默认 `https://mobile-api.lambdatest.com/mobile-automation/api/v1`。值不是 http(s) URL，或包含用户名或密码时，会导致查询失败并报 `INVALID_CONFIG`。agent-device 的 TestMu AI 插件也会读取它 |
+| `REVYL_API_KEY` | `REVYL_API_KEY=<key>` | value | `@e2e-dev/revyl` 的 `revyl()` 租用设备所用的 API 密钥，以及 `@e2e-dev/revyl/web` 的 `revylBrowsers()` 启动网页会话所用的 API 密钥。未设置时，租用失败。参阅 [Revyl](/integrations/revyl) |
+| `REVYL_API_URL` | `REVYL_API_URL=<url>` | value | `revyl()` 租用设备以及 `revylBrowsers()` 启动网页会话所用的 Revyl 后端。默认 `https://backend.revyl.ai`。agent-device 的 Revyl 插件也会读取它 |
 | `E2B_API_KEY` | `E2B_API_KEY=<key>` | value | `@e2e-dev/e2b` 的 `e2b()` 和 `@e2e-dev/e2b/web` 的 `e2bBrowsers()` 创建沙箱所用的 API 密钥。未设置时，租用失败并报 `INVALID_CONFIG`。参阅 [E2B](/integrations/e2b) |
 | `E2B_DOMAIN` | `E2B_DOMAIN=e2b.example.com` | value | 提供方创建沙箱所用的 E2B 域名。默认 `e2b.app`。使用专用 E2B 集群时设置 |
 | `E2B_API_URL` | `E2B_API_URL=<url>` | value | 提供方调用的 E2B API URL。默认 `https://api.<E2B_DOMAIN>` |
 | `E2B_SANDBOX_URL` | `E2B_SANDBOX_URL=<url>` | value | 提供方发送沙箱命令和上传内容的 URL。默认由 E2B SDK 根据 `E2B_DOMAIN` 构建。如果启动 e2e 的 shell 设置了它，运行环境必须设置相同的值，否则租用失败并报 `INVALID_CONFIG` |
-| `E2E_WEB_BROWSERS_<TARGET>_<digest>` | - | value | `@e2e-dev/web` 在 `prepare` 中写入；每个工作进程读取它来找到租用的浏览器。不要手动设置 |
-| `E2E_AGENT_DEVICE_POOL_<TARGET>_<digest>` | - | value | `@e2e-dev/mobile` 在 `prepare` 中写入；每个工作进程读取它来找到已启动的设备。不要手动设置 |
+| `E2E_WEB_BROWSERS_<TARGET>_<digest>` | - | value | 由 `@e2e-dev/web` 为其工作进程设置。不要手动设置 |
+| `E2E_AGENT_DEVICE_POOL_<TARGET>_<digest>` | - | value | 由 `@e2e-dev/mobile` 为其工作进程设置。不要手动设置 |
 
 #### `EXPO_TOKEN`
 

@@ -1,7 +1,7 @@
 ---
 title: 拉取请求（PR）评论
 sidebarTitle: GitHub PR 评论
-description: "@e2e-dev/github 报告器从 GitHub Actions 为每次运行发布一条评论，并持续更新。"
+description: "使用 @e2e-dev/github 报告器从 GitHub Actions 将 e2e 测试结果发布为拉取请求（PR）评论，并持续更新每次运行对应的那一条评论。"
 "og:image": "https://e2e.com/docs/images/og/github.png?v=be9fcc65d9"
 "twitter:image": "https://e2e.com/docs/images/og/github.png?v=be9fcc65d9"
 ---
@@ -134,7 +134,7 @@ Evidence: [screenshot](https://github.com/acme/shop/actions/runs/123#artifacts)
 | 中断 | 通过 | 通过 |
 | 其他任何结果 | 未运行 | 首次运行的结果 |
 
-评论会保留首次运行的过滤器说明和被排除的测试。
+评论会保留首次运行的过滤器说明和被排除的测试。第二次重新运行会以相同方式合并，因此首次运行的结果会保留在评论中。
 
 如果重新运行遗漏了本应处理的内容，评论会保持红色：失败的测试、因 `--max-failures` 或 `--max-duration` 而尚未运行就被停止的测试，或失败的 `beforeAll` 或 `afterAll`，而其对应测试被其他过滤器排除了。如果重新运行遗漏了首次运行从未完成的测试，会显示 ⏹️。重新运行自身的退出码只统计它实际运行的内容。每次尝试的证据都链接到各自的文件。
 

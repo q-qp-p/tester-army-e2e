@@ -1,11 +1,12 @@
 ---
 title: 网页端
-description: 将网页端引擎指向你的应用或让运行器启动应用，并在多种视口尺寸下运行测试套件。
+description: "使用 @e2e-dev/web 在 Chromium、Firefox 或 WebKit 中测试网页应用，可指向你的 URL 或由运行器启动的开发服务器，并支持多种视口尺寸。"
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
+keywords: [browser, Chromium, Firefox, WebKit, Safari]
 ---
 
-`@e2e-dev/web` 在浏览器中针对应用的 URL 运行测试。关于路由、Cookie、对话框和下载，参阅[操作浏览器](/reference/web)。
+`@e2e-dev/web` 在浏览器中针对应用的 URL 运行测试。关于[路由](/reference/web#route)、[Cookie](/reference/web#setcookies)、[对话框](/reference/web#ondialog)和[下载](/reference/web#waitfordownload)，参阅[网页端引擎参考](/reference/web)。
 
 ## 启动应用
 
@@ -16,11 +17,11 @@ engine: web(),
 app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
 ```
 
-没有协议的 URL 使用 HTTPS，回环主机则使用 HTTP。纯 HTTP 仅适用于回环主机。
+没有协议的 URL 使用 HTTPS，回环主机则使用 HTTP。纯 HTTP 仅适用于回环主机。`file:` URL 可打开[磁盘上的单个文件](/reference/config#a-file-as-the-app)，无需服务器。
 
 ### 让运行器启动应用
 
-添加 `app.command`，运行器就会启动开发服务器。它等待 `app.url` 响应，并在运行结束、失败或中断时停止自己启动的服务器：
+添加 `app.command`，e2e 就会启动开发服务器，等待 `app.url` 响应，并在运行结束时将其关闭（即使发生失败或按下 Ctrl-C 也是如此）：
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -46,21 +47,19 @@ export default {
  ✓ target "web" command at http://localhost:3000/ ready 1.20s
 ```
 
-命令不通过 Shell 运行：`executable` 从 `PATH` 查找，`args` 原样传入。子进程只获得 `PATH`、`HOME`、临时目录变量、`inheritEnv` 和 `env`。
-
 | 选项 | 用途 |
 | --- | --- |
-| `reuseExisting: true` | 使用已在运行的服务器，例如 [MCP 会话](/coding-agents)启动的服务器。在 CI 中，e2e 会忽略此选项，已响应的服务器会触发 `APP_ALREADY_RUNNING`。 |
-| `log` | 将应用的标准输出和标准错误保存到项目相对路径的文件中。启动错误或 `e2e run` 期间意外退出时，会引用自命令启动以来任何进程追加到该文件的行。日志不超过 40 行且在 8 KiB 内时完整引用；否则最多保留开头和结尾各 20 行，中间插入 `[startup output omitted]`；对于超过 8 KiB 的日志，这些行来自首尾各 4 KiB。引用中会对长度至少为四个字符的 `command.env` 和 `inheritEnv` 值脱敏。文件本身不会脱敏。 |
-| `env` | 应用的环境变量。 |
-| `inheritEnv` | 按名称或前缀传入已设置的主机变量：`['DATABASE_URL', 'STRIPE_*']`。`env` 的优先级更高。 |
-| `startupTimeout` | 等待应用响应的时长。默认为 60 秒。 |
-| `readyUrl` | 与 `command` 同级设置，而非放在其内部，用于探测健康检查端点而不是 `app.url`。 |
+| `reuseExisting: true` | 复用固定端口上的服务器，例如 [MCP 会话](/reference/mcp#running-tests-beside-a-session)启动的服务器。在 CI 中，e2e 会忽略此选项，如果就绪 URL 已有响应则会失败。对于多个检出目录，请[让运行器选择端口](#let-the-runner-pick-the-port)。 |
+| `log` | 将标准输出和标准错误保存到项目相对路径的文件中。启动超时或意外退出时，e2e 会引用最近的输出并进行有限脱敏。保存的文件本身不会脱敏。 |
+| `env` | 向应用传递变量，或通过读取你的[服务](/services)的函数返回这些变量。 |
+| `inheritEnv` | e2e 不会传递完整的主机环境。按名称或前缀复制已设置的变量：`['DATABASE_URL', 'STRIPE_*']`。`env` 的优先级更高。 |
+| `startupTimeout` | 增加 e2e 等待启动较慢的应用响应的时间。 |
+| `app.readyUrl` | 与 `command` 同级设置，用于探测健康检查端点而不是 `app.url`。 |
 
-所有选项见[命令参考](/reference/config#command)。
+关于执行规则、默认环境和超时，以及日志摘录包含和脱敏的内容，参阅[命令参考](/reference/config#command)。
 
 <Note>
-运行器只启动 `app.command`。请在运行前启动数据库、模拟服务和其他服务，或让 `app.command` 指向一个启动这些服务并提供应用的脚本。服务 API 将在后续版本中回归。
+要在应用之前启动数据库、API 模拟服务或其他依赖项，请将其添加为[服务](/services)。
 </Note>
 
 ### 让运行器选择端口
@@ -99,13 +98,13 @@ app: {
 },
 ```
 
-浏览器只向从 `app.url` 的源发起的请求添加 `headers`，源由协议、主机和端口组成。请求会在重定向到任何源时保留这些请求头。要为其他源添加请求头，例如受相同访问控制保护的 API 主机，请将其列入 `credentialOrigins`。参阅[请求凭据](/reference/security#request-credentials)。对于 ngrok，使用 `'ngrok-skip-browser-warning': '1'`。`app.identity` 可在预览 URL 变化时保持缓存身份稳定。
+浏览器只向从 `app.url` 的源发起的请求发送 `headers`，并在重定向到任何源时保留它们。要包含其他源（例如同一访问控制背后的 API 主机），请将其列入 `credentialOrigins`（参阅[请求凭据](/reference/security#request-credentials)）。对于 ngrok，使用 `'ngrok-skip-browser-warning': '1'`。设置 `app.identity` 可在预览 URL 变化时保持回放缓存键稳定。
 
 <Note>
 设置 `headers` 会关闭浏览器的 HTTP 缓存并阻止 Service Worker。
 </Note>
 
-使用 `basicAuth` 进行 HTTP 基本身份验证。浏览器会响应来自 `app.url` 的源及 `credentialOrigins` 中各源的 `401` 质询。如果这些源之一使用默认端口，例如不带端口的 `https://` URL，或使用 IPv6 主机，WebKit 会响应任何源。在 `secrets` 中声明密码，并传入 `secrets.get(name)`：
+对于 HTTP 基本身份验证，使用 `basicAuth`。它会响应来自 `app.url` 以及 `credentialOrigins` 中任意源的 `401`（在 WebKit 上，如果其中之一使用默认端口或 IPv6 主机，则会响应任意源）。在 `secrets` 中声明密码并传入 `secrets.get(name)`，这样 e2e 就不会让它出现在报告、日志和模型输入中：
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -125,7 +124,7 @@ export default {
 } satisfies E2EConfig;
 ```
 
-引擎在每次尝试开始时解析机密值，运行器会避免它出现在报告、日志和智能体读取的内容中。未声明的名称会使配置加载以 `INVALID_CONFIG` 失败。普通字符串密码也可使用，但 e2e 只会对 `secrets.get` 密码脱敏。
+普通字符串密码也可使用，但只有 `secrets.get()` 密码会被脱敏。
 
 ## 视口
 
@@ -150,11 +149,21 @@ export default {
 } satisfies E2EConfig;
 ```
 
-每个测试都会在每个测试目标上运行，每个测试目标名称对应独立结果。每次重试都从测试目标设定的尺寸开始。
+每个测试都会在每个测试目标上运行，每个测试目标名称对应独立结果，除非它的 [`targets`](#scoping-a-test-to-one-size) 选项指定了部分测试目标。每次重试都从测试目标设定的尺寸开始。
 
 - 使用 `npx e2e run --target phone` 只运行一种尺寸。使用 `npx e2e list` 列出测试与测试目标的组合。
 - 声明相同 `app.command` 的测试目标共享一个开发服务器。
 - 同一列表中也可以包含设备测试目标。参阅[移动端引擎参考](/reference/mobile)。
+
+### 高密度屏幕
+
+`deviceScaleFactor` 设置绘制一个 CSS 像素使用多少设备像素。设为 2 时，页面按 Retina 显示屏渲染，保存的截图每条边都是视口尺寸的两倍：
+
+```ts title="Target fragment"
+{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+```
+
+该因子不会改变模型读取的图像，也不会改变 `toHaveScreenshot` 比较的图像。
 
 ### 填满窗口
 
@@ -188,29 +197,24 @@ test('the menu collapses on a narrow screen', async ({ app, screen, browser }) =
 
 ### 智能体看到的内容
 
-智能体在每次观测时都会获得当前视口尺寸，因此应在 `agent.act` 前调整尺寸。截图覆盖视口范围。屏幕外的元素仍可能出现在树中，点击会将它们滚动到可见区域，智能体也可以通过滚动加载懒加载内容。
+智能体在每次观测时都会获得当前视口尺寸，因此应在调用 `agent.act` 前调整尺寸。截图捕获可见视口，而屏幕外的元素仍可能出现在无障碍树中（点击会自动将它们滚动到可见区域，智能体也可以滚动以触发懒加载）。
 
-包含链接、强调或代码的句子会完整传给智能体，链接也会单独列为控件。智能体读取每个文本块的前 512 个字符。对于更长的文本块，e2e 还会单独列出其中的链接和强调文本。
-
-如果组件库像 Element Plus 一样，将复选框或单选按钮缩小到没有尺寸并放在自己的标签下，智能体仍能看到它及其选中状态。点击它会点击标签。如果该标签本身是链接或包含链接或其他控件，智能体会看到标签文本和该控件，但看不到复选框，因为点击标签可能会落到链接上。定位器仍会像 Playwright 一样将该控件视为隐藏，因此应使用 `toBeChecked()` 检查，而不是 `toBeVisible()`。
+如果自定义样式的复选框或单选按钮将其原生输入控件在视觉上隐藏在标签之下，智能体仍能看到它（点击它会点击该标签），除非该标签同时包裹了链接或其他控件。对于定位器，请使用 `toBeChecked()` 而不是 `toBeVisible()` 检查这类控件。
 
 ### 将测试限定为一种尺寸
 
-`platforms` 不能选择视口，因为每个浏览器测试目标的平台都是 `web`。要在某些尺寸下跳过测试，请在测试中读取宽度：
+`platforms` 不能选择视口，因为每个浏览器测试目标的平台都是 `web`。请改为在测试或 `describe` 上使用 [`targets`](/reference/test#targets) 指定测试目标：
 
 ```ts
-test('the sidebar stays open', async ({ app, screen, browser }) => {
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen }) => {
   await app.open('/');
-  test.skip((await browser.evaluate(() => window.innerWidth)) < 768, 'desktop layout only');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
 
-要将一组特定尺寸的测试分开，请为它们提供独立配置，并通过 `--config` 运行。
-
 ### 限制
 
-窄视口只测试响应式布局。浏览器仍然是桌面浏览器：缩放因子为 1，使用桌面指针和通常的用户代理，不模拟触摸。要在模拟器上测试，请使用[移动端引擎](/mobile)。深色模式和减少动态效果见[模拟深色模式和减少动态效果](/reference/web)。
+窄视口只测试响应式布局。浏览器仍然是桌面浏览器：缩放因子为 1，使用桌面指针和通常的用户代理，不模拟触摸。要在模拟器上测试，请使用[移动端引擎](/mobile)。深色模式和减少动态效果见[媒体模拟](/reference/web#media-emulation)。
 
 视频会保持录制开始时的页面尺寸。设置 `web({ screencast: { size } })` 可使用固定尺寸。支持录制的浏览器提供方，例如 [Kernel](/integrations/kernel#recordings)，则会录制整个屏幕。
 
@@ -228,14 +232,18 @@ test('the sidebar stays open', async ({ app, screen, browser }) => {
 }
 ```
 
-- 每次尝试中的每个页面都拥有该授权，适用于任何源。
-- 网页端测试目标只接受 `'grant'`。`'deny'` 和 `'reset'` 会触发 `INVALID_CONFIG`；请改为省略该权限。
-- 权限名称采用 Playwright 的命名，各浏览器支持各自的权限集合。参阅 [`permissions`](/reference/config#permissions)。
+- 权限适用于该测试目标上的每个页面和源。
+- 网页端测试目标只接受 `'grant'`（不要传入 `'deny'` 或 `'reset'`，直接省略该权限即可）。
+- 权限名称遵循 Playwright 的列表，且因浏览器而异。参阅 [`permissions`](/reference/config#permissions)。
+- `permissions: 'all'` 授予目标浏览器支持的所有权限。
 
 ## 下一步
 
 <CardGroup cols={2}>
   <Card title="网页端引擎参考" icon="masks-theater" href="/reference/web">
-    所有 `web()` 选项和 `browser` 方法。
+    所有 `web()` 选项和所有 `browser` 方法：路由、Cookie、对话框和下载。
+  </Card>
+  <Card title="托管浏览器" icon="globe" href="/reference/web#hosted-browsers">
+    从服务租用浏览器，而不是在本地启动。
   </Card>
 </CardGroup>

@@ -1,6 +1,6 @@
 ---
 title: テレメトリー
-description: CLI が送信する情報、送信しない情報、無効にする方法を説明します。
+description: "e2e CLI が送信する匿名の利用データ、送信しない情報、送信先、テレメトリーを無効にする方法を確認します。"
 "og:image": "https://e2e.com/docs/images/og/telemetry.png?v=723dc5172f"
 "twitter:image": "https://e2e.com/docs/images/og/telemetry.png?v=723dc5172f"
 ---
@@ -31,7 +31,9 @@ export DO_NOT_TRACK=1                    # the cross-tool convention
 ```
 </CodeGroup>
 
-環境変数は保存済みの設定より優先されます。`e2e telemetry enable` は保存済みの `disable` を解除します。`e2e telemetry` は状態を表示し、無効な場合は理由も表示します。設定ファイルは、`$XDG_CONFIG_HOME` が設定されていれば `$XDG_CONFIG_HOME/e2e/` 配下、Windows では `%APPDATA%\e2e\` 配下にあります。
+すべてのマシンと CI でプロジェクト単位で無効にするには、`e2e.config.ts` に [`telemetry: false`](/reference/config#telemetry) を設定します。設定を読み込むすべてのコマンドがこの値に従います。`upgrade` や `guide` のように設定を読み込まないコマンドでは、`E2E_TELEMETRY_DISABLED=1` を設定してください。
+
+環境変数と設定ファイルは保存済みの設定より優先されます。`e2e telemetry enable` は保存済みの `disable` を解除します。`e2e telemetry` は状態を表示し、無効な場合はプロジェクト設定の `telemetry` を含めて理由も表示します。設定ファイルは、`$XDG_CONFIG_HOME` が設定されていれば `$XDG_CONFIG_HOME/e2e/` 配下、Windows では `%APPDATA%\e2e\` 配下にあります。
 
 `disable` は、別のターミナルですでに実行中のコマンドからの送信も止めます。設定ディレクトリに書き込めない場合や、e2e リポジトリのソースチェックアウトから実行した場合は、何も送信しません。
 
@@ -97,7 +99,7 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 | `result` | `scaffolded`、`already-initialized`、`cancelled`、`install-failed`、`not-interactive`、`invalid-project`、`example-failed` |
 | `yes`, `existing_config` | `--yes` が指定されたかと、設定がすでにありエンジンやゲートウェイの選択を尋ねなかったか |
 | `example` | `--example` の名前（`with-vite`、`with-expo` など）。フラグがなければ `null` |
-| `engine`, `gateway` | 新しい設定で選んだエンジンとモデルゲートウェイの ID（`web`、`mobile`、`web,mobile`、`none`; `vercel`、`openrouter`、`openai-compatible`、`chatgpt`、`copilot`、`opencode-console`、`grok`、`none`）。質問しなかった場合は `null`。OpenAI 互換ゲートウェイに入力したエンドポイントは含みません |
+| `engine`, `gateway` | 新しい設定で選んだエンジンとモデルゲートウェイの ID（`web`、`mobile`、`electron`、`desktop`、`web,mobile` のようなカンマ区切りリスト; `vercel`、`openrouter`、`openai-compatible`、`chatgpt`、`copilot`、`opencode-console`、`grok`、`none`）。質問しなかった場合は `null`。OpenAI 互換ゲートウェイに入力したエンドポイントは含みません |
 | `skill`, `mcp`, `install` | エージェントスキル、MCP 登録、依存パッケージのインストールを選択したか |
 | `ci` | 選択した CI パイプライン（`github-actions`、`gitlab`、`none`）。質問しなかった場合は `null` |
 
@@ -191,7 +193,7 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 
 CI の実行は、マシンではなく CI ベンダー単位で集計します。設定ファイルは使わず、通知も表示しません。CI ベンダーの環境ではないのに、コーディングエージェントがシェルで `CI` を設定した場合は、そのエージェントが動いているマシンとして数えます。
 
-CI では、環境変数でのみテレメトリーを無効にできます。ジョブの `env` に `E2E_TELEMETRY_DISABLED: '1'` を設定してください。
+CI では、環境変数と設定ファイルでテレメトリーを無効にできます。ジョブの `env` に `E2E_TELEMETRY_DISABLED: '1'` を設定するか、設定ファイルに [`telemetry: false`](/reference/config#telemetry) を設定してください。
 
 ## フリート環境
 
@@ -211,4 +213,4 @@ CI では、環境変数でのみテレメトリーを無効にできます。�
 
 ## 通知
 
-最初のコマンド、または `e2e/runner` の最初の `run()` や `explore()` は、無効化方法を示す通知を標準エラー出力に表示します。`--reporter json` の出力は変えません。`e2e init` と `e2e telemetry` は通知を表示せず、次のコマンドまで待ちます。収集するデータに大きな変更があると、通知を再表示します。
+最初のコマンド、または `e2e/runner` の最初の `run()` や `explore()` は、無効化方法を示す通知を標準エラー出力に表示します。設定を読み込むコマンドは、設定でテレメトリーが有効なままの場合に通知を表示します。その他のコマンドは送信の直前に表示し、何も送信しないコマンドは通知を表示しません。`--reporter json` の出力は変えません。`e2e init` と `e2e telemetry` は通知を表示せず、次のコマンドまで待ちます。収集するデータに大きな変更があると、通知を再表示します。

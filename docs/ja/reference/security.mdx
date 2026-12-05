@@ -1,6 +1,6 @@
 ---
 title: セキュリティ規則
-description: モデル入力、ツール呼び出し、シークレット、秘匿、セッション、リプレイキャッシュ、成果物、ネットワーク接続に対してランナーが適用するすべての規則。
+description: "モデル入力、ツール呼び出し、シークレット、秘匿、セッション、リプレイキャッシュ、成果物、ネットワーク接続に対して e2e ランナーが適用するすべてのセキュリティ規則のリファレンスです。"
 "og:image": "https://e2e.com/docs/images/og/reference/security.png?v=888009ffe4"
 "twitter:image": "https://e2e.com/docs/images/og/reference/security.png?v=888009ffe4"
 ---
@@ -47,7 +47,7 @@ description: モデル入力、ツール呼び出し、シークレット、秘�
 - プロジェクトツールは `execute` を指定して `defineTool` で作成する必要があり、組み込みの名前は置き換えられません。`defineTool` に渡したスキーマをそのまま使うため、未宣言のキーを除去するか拒否するかは、そのスキーマによります。
 - 観測を要求できるのは、読み取り専用のプロジェクトツールだけです。
 - ステップに公開していないツールへの呼び出しや、フィールドを宣言する組み込みツールに未宣言の引数を渡した呼び出しは実行しません。モデルは拒否を呼び出し結果として読み、再試行します。
-- ランナーはモデルのテキストを、コード、セレクター、シェルコマンド、設定として評価しません。唯一の例外は MCP サーバーの [`run_code`](/reference/mcp#run_code) です。コーディングエージェントの JavaScript を、サーバーの Node プロセスで、隔離せずに、テストファイルと同じ権限で実行します。エージェントはもともとテストを書いて実行できます。`run_code` が返す内容では、設定済みの各シークレットの値そのものを伏せます。これは事故を防ぐためのもので、境界ではありません。コードは設定ファイル、環境変数、アプリから、設定済みのすべてのシークレットと認証情報を読み取れ、形を変えて返すこともできます。プロジェクトのファイルとシークレットを任せられないエージェントは接続しないでください。エージェントのシェルを隔離するクライアントでも、このサーバーは隔離の外で実行される場合があります。
+- ランナーはモデルのテキストを、コード、セレクター、シェルコマンド、設定として評価しません。唯一の例外は MCP サーバーの [`run_code`](/reference/mcp#run_code) です。コーディングエージェントの JavaScript を、サーバーの Node プロセスで、隔離せずに、テストファイルと同じ権限で実行します。`run_code` が返す内容では、設定済みの各シークレットの値そのものを伏せます。これは境界ではありません。コードは設定ファイル、環境変数、アプリから、設定済みのすべてのシークレットと認証情報を読み取れ、形を変えて返すこともできます。プロジェクトのファイルとシークレットを任せられないエージェントは接続しないでください。エージェントのシェルを隔離するクライアントでも、このサーバーは隔離の外で実行される場合があります。`run_code` はデフォルトで有効で、無効にするフラグはありません。サーバーの `call` ツールを許可するクライアントは `run_code` も合わせて許可します。
 
 | エラー | 発生条件 |
 | --- | --- |
@@ -62,6 +62,9 @@ description: モデル入力、ツール呼び出し、シークレット、秘�
 | 拒否する操作 | 理由 |
 | --- | --- |
 | `about:blank` を除き、`http:` と `https:` 以外のスキームへのナビゲーション | `file:`、`data:`、`javascript:` と、`view-source:file:` などのラッパーは、ローカルまたはインラインの内容を読み込むためです。 |
+| `about:blank` を含め、`http:` と `https:` 以外のスキームへの `request` 呼び出し | HTTP リクエストを送るものであり、それ以外に読み取る応答がないためです。 |
+| `app.url` がファイルのターゲットでの、そのファイルのディレクトリ外のファイルやディレクトリへのナビゲーション | エージェントが読み取り可能な任意のファイルを開き、`http(s)` のアドレスへ持ち出せるためです。 |
+| そのようなターゲットで、ページ自体がディレクトリ外のファイルやディレクトリへ移動した後のエージェントステップの観測 | モデル、トレース、失敗証跡に画面を渡しません。 |
 | 不正な形式の URL | 自動修正は行いません。 |
 | JSON を受け取る箇所への `Secret` の受け渡し | ハンドルは値を保持せず、値をシリアライズすることも許可されません。 |
 | getter、または `toHaveValue`、`toHaveText`、`toContainText`、`toHaveAttribute` マッチャーによる、機密フィールドからの値、テキスト、属性の読み取り | シークレット自体ではなく、操作の結果をアサートしてください。非公開の値は秘匿された値であり、空でも欠落でもありません。 |
@@ -80,12 +83,17 @@ description: モデル入力、ツール呼び出し、シークレット、秘�
 | エントリーポイント | 許可するもの | 拒否するもの |
 | --- | --- | --- |
 | `app.open`、`browser.goto`、エージェントの `navigate` 動詞 | `http:`、`https:`、および完全一致の `about:blank` | その他すべてのスキーム |
+| [`request`](/reference/request) フィクスチャ | URL 内に認証情報を含まない `http:` と `https:` | `about:blank` を含むその他すべてのスキーム |
 | `app.linkBase` を持つデバイスターゲットの `app.open(path)` | 結合後のリンクまたは絶対リンク。アプリのカスタムスキーム、`http:`、`https:` | `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` |
 | `device.openLink` | 任意の絶対 URL。アプリのカスタムスキーム、`http:`、`https:` | `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` |
 | `device.openApp`、`open_app` ツール | アプリ ID | リンク |
 | `e2e login` が開くブラウザ | `http:` と `https:` | その他すべてのスキーム。代わりにリンクを表示するので、自分で開いてください |
 
 - ランナーはリダイレクトを再確認せず、ポップアップページにも接続しません。ブラウザのダイアログを処理するには `browser.onDialog` を登録してください。
+- ファイルターゲットでは、ページ内のリンクやスクリプトによってブラウザが読み取り可能な任意のファイルへ移動することがあります。移動先ではモデルへの観測、トレース画面、失敗時の画面テキストを取得しません。テストコードは信頼されるため、テスト自身の読み取り（`textContent()`、`screen.tree()`、`app.screenshot()`）は引き続き動作します。
+- ファイルアプリのスクリーンショットはモデルに送らず、自動保存もしません。`agent.assert` や失敗時にも保存せず、`vision: 'only'` は `POLICY_DENIED` になります。
+- 有効にした[`動画`](/reference/config#video)は、ディレクトリ外のファイルを含め、ブラウザが移動した先をそのまま録画します。
+- アプリのファイルがあるディレクトリ全体が読み取り可能な範囲です。プロジェクトルートの場合は `.env` や `.git` も含まれます。
 
 <Warning>
 オリジンの許可リストはありません。エージェントはアプリから別のサイトに移動し、そこでステップのシークレットを使うことができます。
@@ -103,14 +111,12 @@ description: モデル入力、ツール呼び出し、シークレット、秘�
 - 同じホストの別ポート、サブドメイン、`vercel.app` などの共有ドメイン下にある別のホストは、別オリジンです。以降に挙げる例外を除き、最初の宛先がそこであるリクエストには `headers` を付けず、そこからの `401` にも応答しません。
 - `headers` を付けるかどうかは、リクエストが最初に送られた先のオリジンで決まります。許可されたオリジンへのリクエストは、どのオリジンへ何回リダイレクトされてもヘッダーを維持します。最初の送信先が別のオリジンなら、許可されたオリジンにリダイレクトされても付けません。
 - `basicAuth` は `401` を送ったオリジンに応答します。`http:` から `https:`、ルートドメインから `www` など、別オリジンへのリダイレクトには、遷移先を列挙していなければ応答しません。
-- WebKit では、許可されたオリジンがそのスキームのデフォルトポートを使う場合（`https://staging.example.com`）、または IPv6 ホストを持つ場合、`basicAuth` はあらゆるオリジンからの `401` に応答します。WebKit はそのようなオリジンに認証情報を限定できません。
+- WebKit では、許可されたオリジンがそのスキームのデフォルトポートを使う場合（`https://staging.example.com`）、または IPv6 ホストを持つ場合、`basicAuth` はあらゆるオリジンからの `401` に応答します。
 - 追加する値は、`https://api.example.com` のような、パス、クエリ、フラグメントのない `http:` または `https:` のオリジンです。それ以外の値、ホスト内の `*`、ポート `0` は、設定の読み込み時に `INVALID_CONFIG` になります。
 
 ### サイトの判定
 
-ブラウザエンジンはホスト名を比較して、ターゲットと同じサイトかどうかを判定します。観測には他サイトの子フレームと `data:` フレームを含めません。
-
-判定では Public Suffix List を使わず、登録可能なドメインを近似します。`vercel.app` のような共有ホスティングのドメインは、1 つのサイトとして扱います。
+観測には他サイトの子フレームと `data:` フレームを含めません。ブラウザエンジンは Public Suffix List を使わずにホスト名を比較するため、`vercel.app` のような共有ホスティングのドメインは 1 つのサイトとして扱います。
 
 ### シークレットの入力
 
@@ -132,7 +138,7 @@ test('connect Stripe', async ({ screen, agent }) => {
 | モデルの指示による入力（`type_secret`） | ステップがシークレットを宣言していること。シークレットが設定されていること。対象が最新の観測に含まれる、有効で編集可能な入力欄であること。パスワードの入力先がパスワードフィールドであること。リプレイ時にも同じ確認を繰り返します。 |
 | 決定論的な `fill(secret)` | 入力欄は確認しません。テストコードが選んだものだからです。値は引き続き秘匿対象として登録します。 |
 
-ランナーはホスト上で値を解決し、エンジンに渡します。モデルが値を見たり選んだりすることはありません。
+モデルが値を見たり選んだりすることはありません。
 
 ### シークレット入力後のスクリーンショット
 
@@ -182,7 +188,7 @@ export default {
 
 | 規則 | 詳細 |
 | --- | --- |
-| 照合する表現 | 元の表記、JSON エスケープ、HTML エスケープ、パーセントエンコードを、大文字小文字を問わず照合します（CSS の `text-transform` でも回避できません）。空白をまとめた表現も対象です。 |
+| 照合する表現 | 元の表記、JSON エスケープ、HTML エスケープ、パーセントエンコード、および `console.log` が値の中の文字列を出力する形式（複数行にわたる長い文字列を含む）を、大文字小文字を問わず照合します（CSS の `text-transform` でも回避できません）。空白をまとめた表現も対象です。 |
 | 切り詰めたテキスト | 長さ制限で切り詰めたテキストの末尾が、値の先頭 8 文字以上、または 16 文字未満の値の半分以上と一致する場合、マスキングします。元の表記と空白をまとめた表記が対象です。 |
 | 観測した画面 | モデル、エグゼキューターのツリー、リプレイキャッシュの記述子、終了アンカーが読む前に、すべての文字列（名前、テキスト、値、テスト ID、属性、セレクター、フレームパス）を 1 回秘匿します。 |
 | タイトル | ランナーがテストファイルを収集するときに秘匿します。テスト ID、`--grep`、レポーター、成果物や失敗ページのファイル名には `<secret:name>` が使われます。シークレットの値だけが異なる 2 つのタイトルは、重複するタイトルパスになります。 |
@@ -191,6 +197,40 @@ export default {
 | 最短の長さ | 6 文字未満の静的な値は `INVALID_CONFIG` です。プロバイダーがそのような値を返した場合、入力に失敗します。 |
 | アサーション | 影響しません。秘匿が書き換えるのは、ランナーが報告する内容だけです。 |
 | キャッシュエントリー | シークレットの値や、切り詰めたその一部が含まれることはありません。 |
+
+### プロバイダーキー
+
+モデルプロバイダーやコーディングエージェントのサインインに使うキーは、ターミナル、レポート、トレースページ、さらに実行がモデルに送る画面・ツール結果・モデル自身のテキスト、および組み込みエージェントや `acp()` の設定に書かれた `system` テキストから秘匿されます。それぞれ `<secret:NAME>` と表示されます。
+
+| 取得元 | マーカー内の名前 |
+| --- | --- |
+| 実行または `acp()` エージェントの環境にある、各[モデルプロバイダー](/models)のキー変数（`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`AI_GATEWAY_API_KEY`、`OPENROUTER_API_KEY` など）と、`ANTHROPIC_AUTH_TOKEN`、`CLAUDE_CODE_OAUTH_TOKEN`、`CODEX_API_KEY`、`LLM_API_KEY`、`OPENCODE_API_KEY`、`VERCEL_OIDC_TOKEN` | 変数名 |
+| 実行が送信する[サブスクリプションログイン](/subscriptions) | `<provider>.access-token`、`<provider>.refresh-token` |
+| エージェントの `CODEX_HOME` またはホームの `.codex` 配下の `auth.json` で `codex()` が見つけたログイン | `codex.api-key`、`codex.id-token`、`codex.access-token`、`codex.refresh-token` |
+| `codex()` がアダプターへ送る明示的な `DEFAULT_AUTH_REQUEST` 内の API キー | `codex.api-key` |
+| [`registerProviderKey`](/executors#provider-keys) で登録したキー | 指定した名前 |
+
+| 規則 | 詳細 |
+| --- | --- |
+| キー全体のみ | キーは上記の形式で全体に一致します。長さ制限で切り詰められた場合は、半分以上かつ 16 文字以上が含まれているときに一致します。それ以外の部分一致は対象外です。 |
+| 長さ | ローカルモデルサーバー用のプレースホルダー `ollama` のように 20 文字未満の値はそのままにします。短い実際のキーは [`secrets`](/reference/config#secrets) で指定してください。8,192 文字を超える値もそのままにします。 |
+| 出力 | シークレットと同様に、キーになり得る未完了の行末は保留します。改行なしで出力したプロンプトは次の出力と一緒に表示され、テストが停止するまでプロセスをブロックすると失われます。 |
+| テスト中に読み込まれたキー | 指定されたプロバイダー変数は、各ステップを記録する前に再度読み取ります。`beforeEach` で読み込んだキーは、後続のステップで保護されます。 |
+| ダウンロード | アプリは `inheritEnv` で渡されたランナーのキーを配信することがあります。`command.env` だけで渡したキーも対象にするには、その値を `secrets` にも宣言してください。スキャン上限は[ダウンロード](#downloads)を参照してください。 |
+| エラー | ステップが `MODEL_PROVIDER_FAILED`、`CONTEXT_OVERFLOW`、`MODEL_OUTPUT_INVALID` を投げた場合、捕捉されるエラーのテキストは秘匿され、プロバイダー SDK の生の `cause` は省かれます。判定には `error.code` を使ってください。 |
+| セッション | プロバイダーキーは[セッション](#sessions)の保存済みシークレットには含めません。ブラウザストレージなどアプリ自身が状態として保持するものは、アプリが書き込んだまま暗号化して保存します。 |
+| シークレットでもあるキー | シークレットとして扱われます。シークレットの名前が使われ、通常のシークレットと同様に部分一致も対象になります。 |
+
+次のキーは秘匿されません。
+
+- `createOpenAI({ apiKey })` のようにコードで直接渡したキー（登録するか [`secrets`](/reference/config#secrets) で指定した場合を除く）。
+- 独自のプロバイダーなど、別の変数にあるキー。
+- テストや `describe` のタイトル、スキップ理由、`e2e explore` のゴールに直接書かれたキー。`secrets` で指定してください。
+- すべてのシークレットと同様、`command.log`。
+- コーディングエージェントが OS のキーリングに保存しているログイン情報、および Claude Code 自身のログインファイル。
+- モデルに送り返すときのモデルの推論（reasoning）と自身のツール呼び出し引数。本文のテキストは秘匿されます。
+- `AICORE_SERVICE_KEY` や `GOOGLE_APPLICATION_CREDENTIALS` のような JSON サービスキーやキーファイル。
+- `NODE_DEBUG` に `child_process` や `net` を指定したときに Node が出力する内容に含まれる、実行のシークレットや上記のプロバイダーキー以外のトークンやパスワード。実行は[警告](/reference/environment#diagnostics)を出して続行します。
 
 ### 秘匿の対象外
 
@@ -231,8 +271,8 @@ export default {
 | 項目 | 値 |
 | --- | --- |
 | 場所 | [出力ディレクトリ](/reference/config#output)内の `sessions/<runId>/`（デフォルトは `.e2e/sessions/<runId>/`）。ディレクトリのモードは `0700`、ファイルは `0600` |
-| 暗号方式 | AES-256-GCM。保存のたびに新しい 12 バイトの IV を使います |
-| 鍵 | 実行ごとに生成する 32 バイトの乱数をメモリに保持します。ワーカーには IPC で渡し、ディスクや環境変数は使いません。 |
+| 暗号方式 | AES-256-GCM |
+| 鍵 | 実行ごとに生成する 32 バイトの乱数をメモリに保持し、ディスクや環境変数には書き出しません。 |
 | 紐づける情報 | 実行 ID、ターゲット、エンジン名とバージョン、プラットフォーム、アプリの識別情報。すべて追加データとして認証します |
 | 有効期間 | 最大 24 時間。保存された状態がそれより早い有効期限を指定する場合は、その時刻までです |
 | クリーンアップ | 実行終了時にディレクトリを削除します |
@@ -291,13 +331,13 @@ export default {
 | `registry.npmjs.org` | ターミナルで実行した CLI コマンドから、新しい e2e リリースを確認するため、1 日に最大 1 回。CI、stderr のパイプ出力、`e2e mcp`、`e2e upgrade`、`E2E_UPDATE_CHECK_DISABLED`、`NO_UPDATE_NOTIFIER`、`E2E_TELEMETRY_DISABLED`、`DO_NOT_TRACK` では省略します。`e2e feedback` の実行ごとに 1 回。ただし `--allow-outdated`、`E2E_TELEMETRY_DISABLED`、`DO_NOT_TRACK` では省略します。`e2e upgrade` の実行ごとに、プロジェクトがレジストリのバージョンを指定している `e2e` または `@e2e-dev/*` パッケージごとに 1 回。パッケージマネージャーが `npm_config_registry` を設定していれば、そちらを使います。その後、パッケージマネージャーが自身のレジストリからインストールします。 |
 | `api.limrun.com`（または `LIMRUN_BASE_URL`）とそのデバイス | [`limrun()`](/integrations/limrun) からだけ。`LIMRUN_API_KEY` でサインインします。 |
 | Kernel API とそのホスト型ブラウザ | [`kernel()`](/integrations/kernel) からだけ。 |
-| `api.notte.cc`（または `NOTTE_API_URL`）とそのホスト型ブラウザ | [`notte()`](/integrations/notte) からだけ。`NOTTE_API_KEY` でサインインします。試行ごとにセッションを開始してその CDP URL で接続し、ダウンロードはセッションのファイルストレージから読み戻し、試行の終了時にセッションを停止します。セッションのコンソールへのリンクはログに出しますが、トークンを含むビューアーの URL は出しません。 |
+| `api.notte.cc`（または `NOTTE_API_URL`）とそのホスト型ブラウザ | [`notte()`](/integrations/notte) からだけ。`NOTTE_API_KEY` でサインインします。セッションのコンソールへのリンクはログに出しますが、トークンを含むビューアーの URL は出しません。 |
 | TestMu AI の CDP ハブとそのホスト型ブラウザ | [`testmuBrowsers()`](/integrations/testmu#run-web-targets-in-browsers) からだけ。ユーザー名とアクセスキーを含めるのは CDP URL だけで、ログには出しません。 |
-| `mobile-hub.lambdatest.com`、`mobile-api.lambdatest.com`（または `TESTMU_API_ENDPOINT`）、`manual-api.lambdatest.com` | [`testmu()`](/integrations/testmu#run-mobile-targets-on-devices) からだけ。`LT_USERNAME` と `LT_ACCESS_KEY` でサインインします。セッションごとに agent-device が API のカタログでデバイスを検索し、ローカルの `app` を `manual-api.lambdatest.com` にアップロードして、TestMu AI の Appium ハブ上でセッションを実行します。プロバイダーが API にセッションの動画を要求するのは、試行で録画する場合だけです。 |
-| `hub-cloud.browserstack.com` と `api-cloud.browserstack.com`（または `BROWSERSTACK_API_ENDPOINT`） | [`browserstack()`](/integrations/browserstack) からだけ。`BROWSERSTACK_USERNAME` と `BROWSERSTACK_ACCESS_KEY` でサインインします。セッションごとに agent-device が App Automate API でデバイスを検索し、ローカルの `app` をアップロードして、BrowserStack の Appium ハブ上でセッションを実行します。`https` の `app` では、プロバイダーが実行ごとに 1 回 API にビルドを取得させます。セッションの動画を API に要求するのは、試行で録画する場合だけです。 |
-| `backend.revyl.ai`（または `REVYL_API_URL`） | [`revyl()`](/integrations/revyl) からだけ。`REVYL_API_KEY` でサインインします。ワーカーごとに agent-device の Revyl プラグインが Revyl のデバイスを起動し、デバイスが `https` の `app` を自分でダウンロードします。実行がデバイスを解放すると、プラグインがデバイスを停止します。 |
+| `mobile-hub.lambdatest.com`、`mobile-api.lambdatest.com`（または `TESTMU_API_ENDPOINT`）、`manual-api.lambdatest.com` | [`testmu()`](/integrations/testmu#run-mobile-targets-on-devices) からだけ。`LT_USERNAME` と `LT_ACCESS_KEY` でサインインします。ローカルの `app` は `manual-api.lambdatest.com` にアップロードされます。 |
+| `hub-cloud.browserstack.com` と `api-cloud.browserstack.com`（または `BROWSERSTACK_API_ENDPOINT`） | [`browserstack()`](/integrations/browserstack) からだけ。`BROWSERSTACK_USERNAME` と `BROWSERSTACK_ACCESS_KEY` でサインインします。ローカルの `app` はアップロードされ、`https` の `app` は API 自身が取得します。 |
+| `backend.revyl.ai`（または `REVYL_API_URL`） | [`revyl()`](/integrations/revyl) と [`revylBrowsers()`](/integrations/revyl#run-web-targets-in-browsers) からだけ。どちらも `REVYL_API_KEY` でサインインします。Revyl のデバイスは `https` の `app` を自分でダウンロードします。動画を録画する試行では、`revylBrowsers()` が Revyl の返す署名付きストレージ URL から録画をダウンロードします。CDP URL をログに出すことはありません。 |
 | `api.e2b.app` とそのサンドボックス（または `E2B_DOMAIN`、`E2B_API_URL`、`E2B_SANDBOX_URL`） | [`e2b()`](/integrations/e2b#run-android-targets) と [`e2bBrowsers()`](/integrations/e2b#run-web-targets-in-browsers) からだけ。`E2B_API_KEY` でサインインします。エンジンは `127.0.0.1` 上のトンネル経由で各サンドボックスの agent-device または Chromium に接続し（[サンドボックスを非公開に保つ仕組み](/integrations/e2b#how-the-sandboxes-stay-private)）、`e2b()` はそのトンネルから `.apk` を送ります。Android の各サンドボックスは、Node がなければ `nodejs.org` からダウンロードし、npm から agent-device をインストールします。 |
-| Expo API とシミュレーターの agent-device デーモン | [`expoSimulators()`](/integrations/eas)、または非推奨の別名 `easSimulators()` からだけ。`EXPO_TOKEN`、なければ `~/.expo/state.json` の eas-cli のログイン情報でサインインします。CI ランナーでは `EXPO_TOKEN` を設定するか、ランナーのホームにそのログイン情報を置かないでください。 |
+| Expo API とシミュレーターの agent-device デーモン | [`expoSimulators()`](/integrations/eas)、または非推奨の別名 `easSimulators()` からだけ。`EXPO_TOKEN` でサインインし、なければ `~/.expo/state.json` の eas-cli のログイン情報にフォールバックします。CI ランナーでは `EXPO_TOKEN` を設定するか、ランナーのホームにそのログイン情報を置かないでください。 |
 | `mcr.microsoft.com` | Playwright イメージを取得する [`smol()`](/integrations/smol) からだけ。起動後のマシンにはネットワークアクセスの制限がなく、`host.smolvm.internal` 経由でコンピューターのループバックの全ポートに接続できます。`hostPorts` だけに限定されません（[プロバイダーの設定](/integrations/smol#set-up-the-provider)）。 |
 | パッケージレジストリ | `e2e init` が依存関係をインストールするとき。 |
 | テスト対象のアプリ | すべての実行時。加えて、アプリ自体が読み込むものにも接続します。 |
@@ -312,4 +352,4 @@ export default {
 | --- | --- |
 | `e2e mcp` | stdio と、テスト実行と同じ操作の承認処理を使います。同時に開けるセッションはデフォルトで 4 個です（[`--max-sessions`](/reference/mcp)、1〜16）。アイドル状態のセッションを閉じます。`open_session {engine}` は、エージェントが指定したインストール済みパッケージを読み込み、指定したエクスポートを呼び出します。そのコードは設定のインポートと同様に、サーバーの全権限で動きます。`engine` に指定できるのはパッケージ名だけで、パスや URL は指定できません。サーバーが何かをインストールすることもありません。 |
 | `e2e explore` | 設定したすべての認証情報を、すべてのステップに提供します。探索エージェントにはアカウント名とユーザー名を見せます。パスワードはハンドルのままで、機密情報の入力に対応するエンジンが必要です。非対応の場合、探索エージェントはパスワードをスキップします。認証情報がない場合、架空のテスト用認証情報を平文で入力してサインインすることがあります。 |
-| `e2e explore --changed-since` | 基点以降のコミットメッセージ、変更ファイル名、コミット済みパッチを、コンテキストに収まるよう切り詰めてモデルに送ります。CI が書き込んだファイルなど、どのコミットでも変更していないファイルや、コミット済みファイルへの後からのローカル変更は、名前だけを送り、内容は読みません。設定が文字列で渡すシークレットの値と、その連続した 8 文字以上の部分は秘匿します。シークレットプロバイダーの値や、リポジトリにコミットされているが設定で指定していないシークレットは、モデルに渡ります。 |
+| `e2e explore --changed-since` | 基点以降のコミットメッセージ、変更ファイル名、コミット済みパッチを、コンテキストに収まるよう切り詰めてモデルに送ります。GitHub Actions の `pull_request` または `pull_request_target` ジョブ、あるいは GitLab のマージリクエストパイプラインでは、プルリクエストのタイトルと説明も送ります。CI が書き込んだファイルなど、どのコミットでも変更していないファイルや、コミット済みファイルへの後からのローカル変更は、名前だけを送り、内容は読みません。設定が文字列で渡すシークレットの値と、その連続した 8 文字以上の部分は、これらすべてから秘匿します。シークレットプロバイダーの値や、リポジトリにコミットされているが設定で指定していないシークレットは、モデルに渡ります。 |

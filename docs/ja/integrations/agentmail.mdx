@@ -1,0 +1,132 @@
+---
+title: AgentMail でメールをテストする
+sidebarTitle: AgentMail
+description: テストごとに専用の AgentMail 受信トレイを作成し、アプリが送信したメールを読み取ります。
+---
+
+テスト内で [AgentMail SDK](https://docs.agentmail.to/quickstart) を使うと、テストごとに受信トレイを作成して、アプリが送信したメールを読み取れます。アプリは設定済みのプロバイダー経由で実際のメールを送信するため、メール本文だけでなく配信自体もあわせてテストできます。
+
+このガイドでは、テスト用の一時的な受信トレイを作成し、AgentMail SDK でメールを確認する手順を紹介します。
+
+## アカウントを接続する
+
+テストを実行する前に、[AgentMail コンソール](https://console.agentmail.to) で取得した API キーを環境変数 `AGENTMAIL_API_KEY` に設定してください。
+
+## インストール
+
+SDK をインストールします。
+
+<CodeGroup>
+```bash npm
+npm install --save-dev agentmail
+```
+
+```bash pnpm
+pnpm add -D agentmail
+```
+
+```bash bun
+bun add -d agentmail
+```
+
+</CodeGroup>
+
+## e2e を設定する
+
+次に、`registerProviderKey` で API キーを登録し、e2e がレポート、トレース、モデル入力からその値を秘匿するようにします。
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { registerProviderKey } from 'e2e/agent';
+import { web } from '@e2e-dev/web';
+
+registerProviderKey('agentmail', process.env.AGENTMAIL_API_KEY);
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          env: { PORT: '{port}' },
+        },
+      },
+    },
+  ],
+});
+```
+
+アプリ自体は引き続き独自のプロバイダー経由でメールを送信します。アプリがそのプロバイダーのキーを環境変数から読み取る場合は、`app.command` の
+[`inheritEnv`](/reference/config#command) でアプリに渡し、あわせて `registerProviderKey` にも登録してください。
+
+## 受信トレイを作成してメールを読む
+
+テストファイルの先頭に、受信トレイの作成と後始末を行う `createInbox()` ヘルパーを追加します。
+
+受信トレイを用意できたら、そのアドレスでサインアップし、[`toPass()`](/reference/expect#retrying-a-block) でメールの到着を待ってから `messages.get()` で内容を読み取ります。
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect, test } from 'e2e';
+import { AgentMailClient } from 'agentmail';
+
+const agentmail = new AgentMailClient();
+
+async function createInbox() {
+  const inbox = await agentmail.inboxes.create({ clientId: randomUUID() });
+
+  return {
+    ...inbox,
+    [Symbol.asyncDispose]: () => agentmail.inboxes.delete(inbox.inboxId),
+  };
+}
+
+test('signing up sends a welcome email', async ({ app, screen }) => {
+  await using inbox = await createInbox();
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(inbox.email);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  let id = '';
+
+  await expect(async () => {
+    const { messages } = await agentmail.inboxes.messages.list(inbox.inboxId);
+
+    expect(messages).toHaveLength(1);
+    id = messages[0]?.messageId ?? '';
+  }).toPass({ timeout: 60_000 });
+
+  const email = await agentmail.inboxes.messages.get(inbox.inboxId, id);
+
+  expect(email.subject).toMatch(/welcome/i);
+  expect(email.html).toContain('Confirm your email');
+});
+```
+
+このテスト用に新しい受信トレイを作成しているため、受信トレイにあるメールはアプリが送信した 1 通だけです。
+
+`toPass()` にはテスト全体のタイムアウトより短いタイムアウトを設定します。メールが届かなかった場合でもアサーション失敗として終了し、受信トレイの削除処理が実行されます。テスト全体のタイムアウトに達した場合は処理を待たずに停止されるため、削除が完了しない可能性があります。また、`clientId` を指定しておくと、作成失敗時に SDK がリトライした際も AgentMail が同じ受信トレイを返すため、余分な受信トレイが残りません。
+
+## 制限事項
+
+- 同時に保持できる受信トレイ数にはプランごとの上限があります。無料プランでは 3 件までで、既存の受信トレイも上限に含まれます。受信トレイを削除すると枠が空きます。`workers` は空き枠数以下に抑える必要があります。超えると `inboxes.create()` が 403 エラーで失敗します。
+- 1 日あたりおよび 1 か月あたりのメール送信上限はプランによって異なります。最新の上限は
+  [AgentMail の料金ページ](https://www.agentmail.to/pricing) で確認できます。
+- アプリが実際のメールを送信するため、テスト実行のたびにメールプロバイダーのクォータを消費します。
+
+## 次のステップ
+
+<CardGroup cols={2}>
+  <Card title="フィクスチャを書く" href="/fixtures">
+    フィクスチャを使って受信トレイのセットアップを複数のテストで共有する方法。
+  </Card>
+  <Card title="ブロックをリトライする" href="/reference/expect#retrying-a-block">
+    アサーションが通るかタイムアウトするまで `toPass()` がリトライする仕組み。
+  </Card>
+</CardGroup>

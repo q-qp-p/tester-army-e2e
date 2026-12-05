@@ -3,11 +3,11 @@ title: サービス
 description: メール API などの依存サービスをアプリの実行前に起動し、テストで使います。
 ---
 
-サービスは、メール API、OAuth プロバイダー、データベースなど、アプリが必要とする依存先です。`e2e run` や `e2e explore` を実行すると、各サービスはアプリのコマンドより先に起動し、実行終了時に停止します。[`e2e mcp` と `openHost`](#services-in-e2e-mcp-and-openhost) でもサービスを起動します。
+サービスは、メール API、OAuth プロバイダー、データベースなど、アプリが必要とする依存先を起動します。サービスはアプリの起動前に起動し、アプリの停止後に停止します。`e2e run` と `e2e explore`、および [`e2e mcp` と `openHost`](#services-in-e2e-mcp-and-openhost) で利用できます。
 
 ## サービスを定義する
 
-`start` プロパティが非同期ジェネレーターであるオブジェクトを `defineService` に渡します。ジェネレーターは `yield` の前に依存先を起動し、設定とテストは `yield` したオブジェクトをサービスの値として受け取ります。実行終了時には `yield` より後の処理で依存先を停止します。
+`defineService` では、`start` に非同期ジェネレーターを使います。`yield` の前に依存先を起動し、設定とテストが必要とするオブジェクトを `yield` して、クリーンアップを `yield` の後に書きます。起動や停止を行う処理には `signal` を渡し、起動がキャンセルされたときや[タイムアウト](#timeouts-and-cancellation)に達したときに待機を止められるようにしてください。
 
 ```ts title="services/email.ts" expandable
 import { randomUUID } from 'node:crypto';
@@ -65,23 +65,6 @@ export const email = defineService({
     server.close();
 
     await once(server, 'close');
-  },
-});
-```
-
-サービス内で起動・停止するものには `signal` を渡してください。次の場合にシグナルが中断されます。
-
-- Ctrl+C などで起動がキャンセルされた場合、または `startupTimeout`（デフォルト 60 秒）以内にサービスが `yield` しなかった場合。
-- サービスが不要になった後、`yield` より後の処理が `shutdownTimeout`（デフォルト 10 秒）以内に終了しなかった場合。
-- `e2e run` または `e2e explore` のテスト中やサービス停止中に、Ctrl+C が 2 回目に押された場合。
-
-Docker イメージを取得するサービスなどでは、起動や停止により長い時間が必要なことがあります。`defineService` に渡すオブジェクトに `startupTimeout` または `shutdownTimeout` をミリ秒で設定します。[`app.command`](/reference/config#command) と同じ名前です。
-
-```ts
-export const database = defineService({
-  startupTimeout: 180_000, // default: 60000
-  async *start({ signal }) {
-    // ...
   },
 });
 ```
@@ -176,13 +159,28 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 
 `yield` した関数は `this` が `undefined` の状態で実行されます。メソッドが `this` に依存する場合は、`sent: () => inbox.sent()` のようなアロー関数で包んでください。テストからサービスの関数を呼ぶ場合、引数と戻り値には上記のデータ型を使えますが、関数を含めることはできません。
 
+## タイムアウトとキャンセル
+
+起動や停止に時間がかかるサービスには、より長い時間が必要になる場合があります。`defineService` に渡すオブジェクトにタイムアウトをミリ秒単位で設定します。
+
+- `startupTimeout`：`start` が `yield` に到達するまでの制限時間。デフォルトは 60 秒です。
+- `shutdownTimeout`：`yield` より後の処理が完了するまでの制限時間。デフォルトは 10 秒です。
+
+起動は次の場合にキャンセルされます。
+
+- `e2e run`、`e2e explore`、または `e2e mcp` で Ctrl+C が押されたとき。
+- `e2e mcp` で `open_session` 呼び出しがキャンセルされ、同じサービスを待っている他のセッションがないとき。
+- `openHost` に渡した `signal` オプションが中断されたとき。
+
+起動がキャンセルされたりタイムアウトに達したりすると、`start` に渡された `signal` が中断されます。全一覧は [`ServiceStartContext`](/reference/config#service) を参照してください。
+
 ## サービスが失敗したとき
 
-| コード | 発生条件 |
-| --- | --- |
-| [`SERVICE_START_FAILED`](/reference/errors#runner-codes) | `start` が例外を投げる、`yield` せずに終了する、非同期ジェネレーターではない、または `startupTimeout` 以内に `yield` しない場合。起動済みのサービスを停止し、実行が失敗します。`e2e mcp` では代わりに `open_session` が失敗します。`openHost()` はこのエラーで reject されます。 |
-| [`INVALID_SERVICE_VALUE`](/reference/errors#runner-codes) | `yield` した値がプレーンオブジェクトではない、またはコピーできない値を含む場合。 |
-| [`SERVICE_STOP_FAILED`](/reference/errors#runner-codes) | `yield` より後の処理が例外を投げる、2 回目の `yield` を行う、またはサービスの `shutdownTimeout` 以内に終了しない場合。実行はクリーンアップエラーで失敗します。`e2e mcp` では最後のセッションの終了サマリーにクリーンアップの行として含まれます。`openHost` では `host.close()` が返します。 |
+失敗コードは[エラーリファレンス](/reference/errors#runner-codes)に一覧があります。
+
+- `SERVICE_START_FAILED`：e2e はすでに起動したサービスを停止します。実行は失敗し、`e2e mcp` は `open_session` を失敗させ、`openHost()` は reject されます。
+- `INVALID_SERVICE_VALUE`：[サービスが yield できる値](#what-a-service-can-yield)を参照してください。
+- `SERVICE_STOP_FAILED`：実行はクリーンアップエラーで失敗します。`e2e mcp` では、最後のセッションの終了サマリーにクリーンアップ行として含まれます。`host.close()` はこれを返します。
 
 ## e2e mcp と openHost のサービス
 
@@ -193,102 +191,7 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 
 ## ローカル API エミュレーターを実行する
 
-サービスでは、サードパーティ API をエミュレートする任意のパッケージを実行できます。[emulate](https://emulate.dev) はその一例で、GitHub、Resend、Stripe などの API のローカルエミュレーターを実行します。以下は Resend エミュレーターの例です。emulate を開発依存関係としてインストールします。
-
-<CodeGroup>
-```bash npm
-npm install --save-dev emulate
-```
-
-```bash pnpm
-pnpm add -D emulate
-```
-
-```bash bun
-bun add -d emulate
-```
-</CodeGroup>
-
-`createEmulator` でエミュレーターを起動します。エミュレーターのオブジェクト全体を `yield` すると、どのテストからも `close()` を呼んで全ワーカーのエミュレーターを停止できてしまいます。`url` など、テストに必要なものだけを `yield` してください。
-
-```ts title="services/resend.ts"
-import { createEmulator } from 'emulate';
-import { defineService } from 'e2e';
-
-export const resend = defineService({
-  async *start() {
-    const emulator = await createEmulator({ service: 'resend', port: 0 });
-
-    yield { url: emulator.url };
-
-    await emulator.close();
-  },
-});
-```
-
-<Accordion title="Resend エミュレーターの設定とテスト">
-
-```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
-import { web } from '@e2e-dev/web';
-import { resend } from './services/resend.ts';
-
-export default defineConfig({
-  projectId: 'dev.example.signup',
-  services: { resend },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: ({ services }) => ({
-            PORT: '{port}',
-            RESEND_API_KEY: 're_test',
-            RESEND_BASE_URL: services.resend.url,
-          }),
-        },
-      },
-    },
-  ],
-});
-```
-
-```ts title="tests/fixtures.ts"
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
-
-export const test = base.extend<{}, {}, typeof config>({});
-```
-
-テストはエミュレーターの Resend API から送信済みメールを読み取ります。
-
-```ts title="tests/signup.e2e.ts"
-import { randomUUID } from 'node:crypto';
-import { expect } from 'e2e';
-import { test } from './fixtures.ts';
-
-test('signing up sends a welcome email through Resend', async ({ app, screen, services }) => {
-  const address = `ada+${randomUUID()}@example.com`;
-
-  await app.open('/');
-  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
-  await screen.getByRole('button', { name: 'Sign up' }).click();
-  await expect(screen.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
-
-  const response = await fetch(`${services.resend.url}/emails`);
-  const { data } = await response.json();
-
-  expect(data.filter((email: { to: string[] }) => email.to.includes(address))).toEqual([
-    expect.objectContaining({ to: [address], subject: 'Welcome' }),
-  ]);
-});
-```
-
-</Accordion>
+サードパーティ API をエミュレートする任意のパッケージをサービスとして実行できます。Resend、GitHub、Stripe、Google、Twilio、Slack、AI プロバイダーの例については [emulate](/integrations/emulate) を参照してください。
 
 ## 次のステップ
 

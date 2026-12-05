@@ -1,6 +1,6 @@
 ---
 title: ブラウザ
-description: ブラウザエンジン、そのオプション、エンジンが提供する browser フィクスチャ。
+description: "@e2e-dev/web の API リファレンス。web() のオプション、ルート・ダイアログ・ダウンロード・iframe・Cookie を扱う browser フィクスチャ、ホスト型ブラウザプロバイダー、インストール手順を説明します。"
 "og:image": "https://e2e.com/docs/images/og/reference/web.png?v=66fee465a4"
 "twitter:image": "https://e2e.com/docs/images/og/reference/web.png?v=66fee465a4"
 ---
@@ -45,6 +45,7 @@ web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
 | [`browser`](#browser) | `BrowserName \| BrowserProvider` | `'chromium'` |
 | [`chromiumSandbox`](#chromiumsandbox) | `boolean` | `true`（Linux では `false`） |
 | [`viewport`](#viewport) | `ViewportSize \| null` | 1280 × 720 |
+| [`deviceScaleFactor`](#devicescalefactor) | `number` | `1` |
 | [`screencast`](#screencast) | `WebScreencastOptions` | ビューポートのサイズ |
 | [`connect`](#connect) | `WebConnectOptions` | ローカルで起動 |
 | [`headers`](#headers) | `Record<string, string>` | - |
@@ -59,13 +60,14 @@ web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
 | [`initScripts`](#init-scripts) | `WebInitScript[]` | - |
 | [`webmcp`](#webmcp) | `boolean` | `false` |
 
-- `web()` ターゲットには `app.url` が必須です。デバイス用のキー（`bundleId`、`appPath`、`launchArguments`）は拒否します。`app.permissions` は、ブラウザが許可できる権限名に対する `'grant'` だけを受け付けます。[`permissions`](/reference/config#permissions) を参照してください。
-- JSDoc を含む完全な宣言は、型セクションの [`WebOptions`](#weboptions) にあります。
+- `web()` ターゲットには `app.url` が必須です。デバイス用のキー（`bundleId`、`appPath`、`launchArguments`）は拒否します。`app.permissions` は、ブラウザが許可できる権限名に対する `'grant'` だけを受け付けます（すべて許可する場合は `'all'`）。[`permissions`](/reference/config#permissions) を参照してください。
+- 完全な宣言は、型セクションの [`WebOptions`](#weboptions) にあります。
 
 | エラー | 発生条件 |
 | --- | --- |
 | `INVALID_CONFIG` | `web()` が受け付けないオプション（`url` などアプリのキーも含む）、または `connect` や `basicAuth` 内に未知のキーがある場合。タイプミスと思われる場合は最も近い既知のキー（`viewprt` なら `viewport`）、それ以外はすべてのキーを示します。 |
-| `INVALID_CONFIG` | [永続コンテキスト](#recovering-a-cdp-transport)（`connect.reconnectEndpoint`、または `scope: 'attempt'` のプロバイダー）で `headers`、`basicAuth`、`userAgent`、`locale`、`timezoneId` を指定した場合。 |
+| `INVALID_CONFIG` | [`app.url` がファイル](/reference/config#a-file-as-the-app)であるターゲットに、ブラウザプロバイダー、`connect`、`headers`、または `basicAuth` を指定した場合。 |
+| `INVALID_CONFIG` | [永続コンテキスト](#recovering-a-cdp-transport)（`connect.reconnectEndpoint`、または `scope: 'attempt'` のプロバイダー）で `headers`、`basicAuth`、`userAgent`、`locale`、`timezoneId`、`deviceScaleFactor` を指定した場合。 |
 
 #### `browser`
 
@@ -78,11 +80,17 @@ web({ browser: 'firefox' }); // default: 'chromium'
 - `'chromium'`、`'firefox'`、`'webkit'` を指定できます。
 - `BrowserProvider` を渡すと、代わりにホスト型ブラウザをリースします。実行中のワーカースロットごと、または試行ごとに 1 つです（[`WebOptions`](#weboptions)）。Chromium 自体でも、[Lightpanda](/integrations/lightpanda) や [Moli](/integrations/moli) のような別の CDP サーバーでも、エンジンは chromium として CDP 経由で操作します。
 - `scope: 'attempt'` のプロバイダーは永続コンテキストを使います。[CDP 接続の復旧](#recovering-a-cdp-transport)に記載した制限が適用されます。
-- [ホスト型ブラウザ](/reference/web#hosted-browsers)に `BrowserProvider` の契約と実装例があります。
+- [ホスト型ブラウザ](#hosted-browsers)に `BrowserProvider` の契約と実装例があります。
+- 1 つのアプリに対する 2 つのブラウザは、[ターゲットごとに 1 サイズ](/web#one-size-per-target)と同様に 2 つのターゲットとして定義します。CI では、[インストールコマンド](#installing-browsers)で追加のブラウザを名前でインストールしてください。
+
+```ts title="Target fragment"
+{ name: 'webkit', engine: web({ browser: 'webkit' }), app },
+```
 
 | エラー | 発生条件 |
 | --- | --- |
 | `INVALID_CONFIG` | `browser: provider` と `connect` を併用した場合。 |
+| `INVALID_CONFIG` | `'chromium'`、`'firefox'`、`'webkit'` 以外の名前、または名前でもプロバイダーでもない値を指定した場合。 |
 
 #### `chromiumSandbox`
 
@@ -109,7 +117,26 @@ web({ chromiumSandbox: true }); // default: true on macOS and Windows, false on 
 web({ viewport: { width: 390, height: 844 } }); // default: { width: 1280, height: 720 }
 ```
 
-`null` はサイズをエミュレートせず、ページがブラウザウィンドウ全体を使う指定です（[`WebOptions`](#weboptions)）。その場合も [`browser.setViewport`](#setviewport) で固定サイズにできます。
+`null` はサイズをエミュレートせず、ページがブラウザウィンドウ全体を使う指定です（[`WebOptions`](#weboptions)）。その場合も [`browser.setViewport`](#setviewport) で固定サイズにできます。[ビューポート](/web#viewports)に、複数サイズでスイートを実行する例があります。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `INVALID_CONFIG` | `null` でも、各辺 1 以上の整数ピクセルの `{ width, height }` でもない値、または他のキーを含むサイズを指定した場合。 |
+
+#### `deviceScaleFactor`
+
+各試行のページにおける CSS ピクセルあたりのデバイスピクセル数です。`window.devicePixelRatio` が読み取る値になります。
+
+```ts
+web({ deviceScaleFactor: 2 }); // default: 1
+```
+
+- 保存されるスクリーンショットはデバイスピクセル単位になります（[`app.screenshot()`](/reference/app#screenshot)、失敗時のスクリーンショット、`agent.assert` のスクリーンショット）。`2` の場合、1280 × 720 のビューポートで 2560 × 1440 のファイルが生成されます。
+- この倍率は、モデルが読む画像や [`toHaveScreenshot`](/reference/expect#tohavescreenshot) が比較する画像には影響しません。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `INVALID_CONFIG` | 0 より大きい数値ではない値、または `viewport: null` と併用した場合。 |
 
 #### `screencast`
 
@@ -119,15 +146,14 @@ web({ viewport: { width: 390, height: 844 } }); // default: { width: 1280, heigh
 web({ screencast: { size: { width: 800, height: 450 }, quality: 60 } });
 ```
 
-- `size` は整数のピクセル数で、各辺は 1 以上です。`quality` は整数です。
+- `size` は整数のピクセル数で、各辺は 1 以上です。デフォルトはビューポートのサイズ、`viewport: null` のときはウィンドウのサイズです。小さくするとファイルサイズも小さくなります。
+- `quality` は各フレームの JPEG 品質で、0〜100 の整数です。未指定のときは Playwright のデフォルトになります。
+- [録画に対応する](#recording-on-the-provider)プロバイダーは、スクリーンキャストの代わりに録画を行い、これらのオプションを無視します。
 - どの試行を録画するかは、設定の [`video`](/reference/config#video) モードで決まります。
 
 ```ts
-/** The engine's screencast of the page: the frame size and the JPEG quality of the frames it encodes. */
 export interface WebScreencastOptions {
-  /** Frame size in pixels; default the viewport's, or the window's under `viewport: null`. A smaller size makes a smaller file. */
   readonly size?: ViewportSize;
-  /** JPEG quality of each captured frame, 0 through 100; Playwright's default when unset. */
   readonly quality?: number;
 }
 ```
@@ -138,7 +164,7 @@ export interface WebScreencastOptions {
 
 #### `connect`
 
-ローカルで起動せず、CDP 経由でリモートブラウザに接続します。
+ローカルで起動せず、CDP 経由でリモート Chromium に接続します。実行中の [Lightpanda](/integrations/lightpanda) や [Moli](/integrations/moli) など、CDP に対応する他のブラウザにも接続できます。
 
 ```ts
 web({ connect: { cdpEndpoint: async () => 'ws://127.0.0.1:9222' } });
@@ -157,7 +183,7 @@ interface WebConnectOptions {
 
 | エラー | 発生条件 |
 | --- | --- |
-| `INVALID_CONFIG` | 設定の読み込み時に、`connect` に `cdpEndpoint` がない、または文字列で指定されている場合。`connect` と `browser` プロバイダーの併用も該当します。 |
+| `INVALID_CONFIG` | 設定の読み込み時に、`connect` に `cdpEndpoint` がない、または文字列で指定されている場合。`connect` と `browser` プロバイダー、または `browser: 'firefox'` / `'webkit'` との併用も該当します。 |
 
 <a id="recovering-a-cdp-transport" />
 
@@ -175,14 +201,11 @@ interface WebConnectOptions {
 復旧は次のように行います。
 
 - 切断後の次の操作で、その操作のタイムアウトと中断シグナルの範囲内で `reconnectEndpoint` を 1 回呼びます。リゾルバーは既存のブラウザのエンドポイントを返す必要があります。
-- エンジンは永続的なデフォルトコンテキストの ID と、アクティブなタブのターゲット ID を確認します。デフォルトコンテキストの ID を公開しないブラウザは拒否します。アクティブなタブがない、またはコンテキストが異なる場合は、試行が失敗します。同じ URL でも代わりのタブを選ぶことはありません。ほかのタブもターゲット ID で探し、なくなったものは除外します。
-- エンジンは各 CDP 接続を利用可能にする前に、機密フィールドのマスキングを設定します。Playwright のバージョンに互換性がない場合、画像を公開せず接続を失敗させます。
-- 元のページのフレームには、閉じたシャドウ DOM を追跡するフックが残っている必要があります。既存の閉じたルートは、アプリを再読み込みしないと追跡を復旧できません。マスキング用のクエリは、追跡されていないドキュメントを拒否します。
-- エンドポイントの解決、CDP 接続、準備、操作の送信は、1 つのタイムアウトを共有します。同時に待っている別の呼び出しをキャンセルしても、復旧を始めた操作はキャンセルしません。復旧を開始した操作がキャンセルされると、共有する復旧処理も失敗します。
+- アクティブなタブがない、またはコンテキストが異なる場合は、試行が失敗します。同じ URL でも代わりのタブを選ぶことはありません。試行のほかのタブでなくなったものは除外します。
 
 | エラー | 発生条件 |
 | --- | --- |
-| `ENGINE_FAILURE` | 切断中に、閉じたシャドウ DOM のフックなしでドキュメントが読み込まれた場合。 |
+| `ENGINE_FAILURE` | 切断中に、閉じたシャドウ DOM のフックなしでドキュメントが読み込まれた場合、または復旧で引き継げない [`browser.clock`](#clock) を試行が使っていた場合。 |
 | `OPERATION_TIMEOUT` | エンドポイントの解決、接続、準備、操作の送信で、共通のタイムアウトを使い切った場合。 |
 | `CANCELLED` | 呼び出し元または試行がキャンセルされた場合。 |
 
@@ -192,16 +215,15 @@ interface WebConnectOptions {
 - 動画の記録を再開します。切断中に失われた部分は復元しません。
 - 送信済みの操作は再実行しません。
 - 古いノード参照は消去します。観測結果に基づく `tapAt` と `doubleTapAt`、観測のルートを対象とするスワイプ、フォーカス先へのエンジンのキーボード入力は、新しい観測を取得するまで再開できません。
-- 復旧前に開始した観測やロケーターの読み取りは、接続の変更後に参照を公開できません。各試行が自身の接続と録画を所有するため、遅れて完了したクリーンアップが後の試行を変えることはありません。
-- 決定論的な `browser.mouse` と `browser.keyboard` は、エージェントの観測なしで引き続き使えます。入力はテストコードが管理するため、操作前に `browser.evaluate` で現在の位置やフォーカスを確認できます。
-- `surfaceOf(engine)` を使うコードは、復旧後にアクセサーを読み直す必要があります。保持していた Playwright オブジェクトは、切断済みの接続に属しています。
+- `browser.mouse` と `browser.keyboard` は、エージェントの観測なしで引き続き使えます。操作前に `browser.evaluate` で現在の位置やフォーカスを確認してください。
+- [`surfaceOf(engine)`](#surfaceof) を使うコードは、復旧後にアクセサーを読み直す必要があります。
 
-`scope: 'attempt'` の `browser` プロバイダーも、同じ永続コンテキストと制限を使います。リースの `cdpEndpoint` が試行のブラウザを用意し、`reconnectEndpoint`（なければ再び `cdpEndpoint`）がそこへ再接続します。プロバイダーの契約上、リースは新しいものなので、エンジンはコンテキストを過去の試行と比較しません。ホスト型サービスは同じスナップショットからブラウザを復元することがあり、新しいブラウザでも同じコンテキスト ID になるためです。
+`scope: 'attempt'` の `browser` プロバイダーも、同じ永続コンテキストと制限を使います。リースの `cdpEndpoint` が試行のブラウザを用意し、`reconnectEndpoint`（なければ再び `cdpEndpoint`）がそこへ再接続します。
 
-ファイルをまたいで 1 回のサインインを再利用するには、分離コンテキストを使い（`reconnectEndpoint` なし、プロバイダーの `scope: 'attempt'` なし）、[セットアップテストで 1 回サインイン](/authentication#reuse-authenticated-sessions)してください。認証状態は共有ブラウザではなく、保存済みセッションで引き継ぎます。
+ファイルをまたいで 1 回のサインインを再利用するには、分離コンテキストを使い（`reconnectEndpoint` なし、プロバイダーの `scope: 'attempt'` なし）、[セットアップテストで 1 回サインイン](/authentication#reuse-authenticated-sessions)してください。
 
 <Note>
-永続コンテキストは `headers`、`basicAuth`、`userAgent`、`locale`、`timezoneId`（[オプション](#options)を参照）、`app.clearState`、セッション状態の保存と復元に対応しません。`app.clearState` は `UNSUPPORTED_CAPABILITY` で失敗します。`app.restart` は引き続き使えます。
+永続コンテキストは `headers`、`basicAuth`、`userAgent`、`locale`、`timezoneId`、`deviceScaleFactor`（[オプション](#options)を参照）、`app.clearState`、セッション状態の保存と復元に対応しません。`app.clearState` は `UNSUPPORTED_CAPABILITY` で失敗します。`app.restart` は引き続き使えます。
 </Note>
 
 #### `headers`
@@ -213,6 +235,7 @@ web({ headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' } });
 ```
 
 - 許可されたオリジンへ向かう、[続行した](#route)リクエストにも付きます。
+- ヘッダー名は大文字・小文字を区別しません。設定したヘッダーは、同じ名前のリクエスト自身のヘッダーを置き換えます。
 - `headers` と `basicAuth` は、[保護されたプレビュー](/web#protected-previews)にアクセスするための設定です。
 - [リクエストの認証情報](/reference/security#request-credentials)を参照してください。
 
@@ -221,7 +244,7 @@ web({ headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' } });
 | `INVALID_CONFIG` | `user-agent` と [`userAgent`](#useragent)、または `accept-language` と [`locale`](#locale) を併用した場合。 |
 
 <Note>
-`headers` はリクエストのルーティングを有効にするため、ブラウザの HTTP キャッシュが無効になり、Service Worker がブロックされます。
+`headers` はブラウザの HTTP キャッシュを無効にし、Service Worker をブロックします。
 </Note>
 
 #### `basicAuth`
@@ -237,11 +260,8 @@ web({ basicAuth: { username: 'staging', password: secrets.get('staging-password'
 `secrets.get(name)` のパスワードは各試行の開始時に解決し、設定済みのほかのシークレットと同じように秘匿します。それを Base64 化した `Authorization` ヘッダーの認証情報も同様です。
 
 ```ts
-/** HTTP basic authentication the browser answers a `401` challenge from the app's origin with. */
 export interface WebBasicAuth {
-  /** The user name; `:` is not allowed in one (RFC 7617). */
   readonly username: string;
-  /** The password, or `secrets.get(name)` for one in `config.secrets`. */
   readonly password: string | Secret;
 }
 ```
@@ -309,7 +329,7 @@ web({ timezoneId: 'Europe/Berlin' }); // default: the machine's
 
 #### メディアのエミュレーション
 
-`web({ colorScheme, reducedMotion })` は、Playwright の同名のコンテキストオプションと同じく、各試行のすべてのページが報告するメディア特性を設定します。`browser.emulateMedia(media)` は、1 回の試行について変更します。
+`web({ colorScheme, reducedMotion })` は、各試行のすべてのページが報告するメディア特性（`prefers-color-scheme` と `prefers-reduced-motion`）を設定します。`browser.emulateMedia(media)` は、1 回の試行について変更します。
 
 ```ts
 web({ colorScheme: 'dark', reducedMotion: 'reduce' }); // default: the browser's own
@@ -317,18 +337,15 @@ await browser.emulateMedia({ colorScheme: 'light' });
 ```
 
 - ページの `@media` ルールと `matchMedia` は、最初の描画からこの値を読みます。
-- 永続コンテキストでも指定できます。エンジンが、開く各ページに設定します。
+- 永続コンテキストでも指定できます。
 - `emulateMedia` は、開いているすべてのタブと今後開くタブに、試行の残りの期間適用します。`app.restart()` と `app.clearState()` をまたいでも維持します。
 - 最初のページ遷移前にも使えるため、次の `app.open` はその値で読み込みます。
 - 省略した特性は現在の値を維持します。
 - アプリ自身が開くタブには、永続コンテキストでも、タブが現れた時点でテストによる変更を適用します。そのため、読み込み時のスクリプトは設定ファイルの値を読むことがあります。
 
 ```ts
-/** User preferences a page reads through `@media` rules and `matchMedia`. */
 export interface WebMedia {
-  /** `prefers-color-scheme`. */
   readonly colorScheme?: 'light' | 'dark' | 'no-preference';
-  /** `prefers-reduced-motion`. */
   readonly reducedMotion?: 'reduce' | 'no-preference';
 }
 ```
@@ -343,35 +360,40 @@ export interface WebMedia {
 初期化スクリプトは、すべてのタブとフレームの各ドキュメントで、ページ自身のスクリプトより先に実行します。`web({ initScripts })` はすべてのテストに適用し、`browser.addInitScript` はそのテストの残りの期間に追加します。
 
 ```ts
-await browser.addInitScript((value) => { Math.random = () => value; }, 0.5);
+web({ initScripts: [{ path: 'tests/init.js' }] }); // every test
+
+await browser.addInitScript((value) => { Math.random = () => value; }, 0.5); // one test
 await app.open('/raffle');
 ```
 
+- スクリプトは JavaScript ソース、プロジェクトルートからの相対パスを指定する `{ path }`、または関数のいずれかです。
 - 関数はテストの変数をクロージャーで参照できません。代わりに JSON の `arg` を渡してください。
 - ページが開いた後に追加したスクリプトは、次の遷移または再読み込みから実行します。
 - `browser.addInitScript` は同じ 3 形式に加え、関数と JSON の `arg` を受け付けます。オーバーロードは [`Browser`](#browser-interface) にあります。
 
 ```ts
-/** JavaScript source, a file relative to the project root, or a function. */
 export type WebInitScript = string | { readonly path: string } | (() => unknown);
 ```
 
 ### browser フィクスチャ
 
-`browser` はブラウザ全体を表し、1 つのアクティブなタブを表示します。
+`browser` はブラウザ全体を表し、1 つのアクティブなタブを表示します。ルート、ダイアログ、ダウンロード、Cookie、ページ内で実行するコードなど、ブラウザ専用の操作を担います。ナビゲーション、操作、検証には `screen`、`app`、`expect` を使ってください。
 
-- ページを読む操作やアクションは、アクティブなタブに対して行います。`goto`、`reload`、`back`、`forward`、`url`、`title`、`waitForURL`、`locator`、`frameLocator`、`evaluate`、`waitForResponse`、`waitForDownload`、`keyboard`、`mouse`、`expect(browser)` のマッチャー、すべての `screen` クエリが対象です。
-- ブラウザ全体に属する操作は、すべてのタブに適用します。`cookies`、`setCookies`、`clearCookies`、`route`、`unroute`、`unrouteAll`、`onDialog`、`addInitScript` が対象です。
+- ページを読む操作やアクションは、アクティブなタブに対して行います。`goto`、`reload`、`back`、`forward`、`url`、`title`、`waitForURL`、`locator`、`frameLocator`、`evaluate`、`waitForResponse`、`waitForRequest`、`waitForDownload`、`keyboard`、`mouse`、`expect(browser)` のマッチャー、すべての `screen` クエリが対象です。
+- ブラウザ全体に属する操作は、すべてのタブに適用します。`cookies`、`setCookies`、`clearCookies`、`route`、`unroute`、`unrouteAll`、`onDialog`、`addInitScript`、[`clock`](#clock) が対象です。
 - `setViewport` は、アクティブなタブとそれ以降に開くタブのサイズを設定します。
 - [`emulateMedia`](#media-emulation) は、すべての既存タブと今後のタブのメディア特性を変更します。
-- `target="_blank"` のリンクや `window.open` からアプリが開くタブは、バックグラウンドで開きます。`waitForPopup` または `activate` で別のタブをアクティブにするまで、現在のタブは変わりません。[タブ](#tabs)を参照してください。
+- [`setNetwork`](#setnetwork) は、すべてのタブと Service Worker をオフラインにします。
+- アプリが開くタブは、`waitForPopup` または `activate` でアクティブにするまでバックグラウンドにとどまります。[タブ](#tabs)を参照してください。
 - `locator` と `frameLocator` を除くすべての `browser` 呼び出しは、`browser.<method>` ステップとして記録します。この 2 つはページに触れずにロケーターを作り、それを使うアクションやアサーションがステップになります。
 - 相対 URL はターゲットの `app.url` を基準に解決します。なければ `APP_URL_REQUIRED` です。
-- ほかのプラットフォームでも動くスイートでは、`platforms: ['web']` を宣言してください。
+- デバイスターゲットを含むスイートでは、`browser` を使うテストに `{ platforms: ['web'] }` を付けて、デバイス上ではランナーがスキップするようにしてください。
 - `expect(browser)` は、エンジンが付ける `BrowserExpectation` を返します。`toHaveURL`、`toHaveTitle`、`toHaveClass` を使えます。[browser のマッチャー](/reference/expect#browser-matchers)を参照してください。
 
 | メンバー | 戻り値 |
 | --- | --- |
+| [`name`](#name-version) | `BrowserName` |
+| [`version`](#name-version) | `string` |
 | [`goto`](#goto) | `Promise<void>` |
 | [`reload`](#reload-back-forward) | `Promise<void>` |
 | [`back`](#reload-back-forward) | `Promise<void>` |
@@ -386,12 +408,14 @@ export type WebInitScript = string | { readonly path: string } | (() => unknown)
 | [`route`](#route) | `Promise<void>` |
 | [`unroute`](#unroute) | `Promise<void>` |
 | [`unrouteAll`](#unrouteall) | `Promise<void>` |
-| [`waitForResponse`](#waitforresponse) | `Promise<WebResponse>` |
+| [`waitForResponse`](#waitforresponse) | `Promise<PageResponse>` |
+| [`waitForRequest`](#waitforrequest) | `Promise<WebRequest>` |
 | [`cookies`](#cookies) | `Promise<Cookie[]>` |
 | [`setCookies`](#setcookies) | `Promise<void>` |
 | [`clearCookies`](#clearcookies) | `Promise<void>` |
 | [`setViewport`](#setviewport) | `Promise<void>` |
 | [`emulateMedia`](#media-emulation) | `Promise<void>` |
+| [`setNetwork`](#setnetwork) | `Promise<void>` |
 | [`onDialog`](#ondialog) | `Promise<() => Promise<void>>` |
 | [`tabs`](#tabs) | `readonly BrowserTab[]` |
 | [`waitForPopup`](#tabs) | `Promise<BrowserTab>` |
@@ -401,14 +425,34 @@ export type WebInitScript = string | { readonly path: string } | (() => unknown)
 | [`keyboard`](#keyboard) | `{ press, down, up, type }` |
 | [`mouse`](#mouse) | `{ move, wheel, down, up }` |
 | [`webmcp`](#webmcp) | `{ tools, callTool }` |
+| [`clock`](#clock) | `BrowserClock` |
 
-各メンバーの時間上限は[設定](/reference/config)で決まります。
+各メンバーの予算は[設定](/reference/config)で決まります。
 
 - `goto`、`reload`、`back`、`forward`: `app.open()` と同じ [`timeout`](/reference/config#timeout)。
 - `waitForURL`: [`assertionTimeout`](/reference/config#assertiontimeout)。
-- それ以外: [`actionTimeout`](/reference/config#actiontimeout)。`locator` と `frameLocator` はページに触れず、時間上限を使いません。
+- それ以外: [`actionTimeout`](/reference/config#actiontimeout)。`name`、`version`、`locator`、`frameLocator` はページに触れず、予算を使いません。
 
-`goto`、`reload`、`back`、`forward`、`waitForResponse`、`waitForPopup`、`waitForDownload`、`waitForDownloads` は、`{ timeout }` で上書きできます。ただし、テストの期限（`afterEach` 内では `cleanupTimeout`）が上限で、`0` はその期限まで待ちます。`url`、`title`、`evaluate`、`addInitScript`、`route`、`unroute`、`unrouteAll`、`cookies`、`setCookies`、`clearCookies`、`setViewport`、`emulateMedia`、`onDialog`、`newTab`、`BrowserTab` のメソッド、`keyboard.*`、`mouse.*`、`webmcp.*` に上書きオプションはありません。
+`goto`、`reload`、`back`、`forward`、`waitForURL`、`waitForResponse`、`waitForRequest`、`waitForPopup`、`waitForDownload`、`waitForDownloads` は、`{ timeout }` オプションで予算を上書きできます。ただし、テストの期限（`afterEach` 内では `cleanupTimeout`）が上限で、`0` はその期限まで待ちます。他のメンバーに上書きオプションはありません。
+
+#### `name`、`version`
+
+テストが実行されているブラウザと、そのブラウザが報告するバージョンです。
+
+```ts
+test('exports a PDF', async ({ app, browser }) => {
+  test.skip(browser.name !== 'chromium', 'PDF export is Chromium only');
+  console.log(browser.version); // 159.0.8154.6
+  await app.open('/invoice');
+});
+```
+
+- `name` は [`browser`](#browser) オプションの値である `'chromium'`、`'firefox'`、`'webkit'` のいずれかです。
+- [`connect`](#connect) で接続したブラウザやプロバイダーからリースしたブラウザは、Chrome、Edge、[Lightpanda](/integrations/lightpanda) のような Chromium 以外の CDP サーバーを含め、常に `'chromium'` になります。
+- `version` は実行中のブラウザから読み取ります。接続またはホストされたブラウザでは、その CDP エンドポイントが報告する値です。[`userAgent`](#useragent) オプションでは変わりません。
+- いずれもステップではなくプロパティであり、最初のページ遷移前に読み取れます。
+- OS を知るには、ブラウザがランナーと同じマシンで動いている場合は `process.platform` を、ホスト型ブラウザの場合は [`evaluate`](#evaluate) で `navigator.platform` を読んでください。
+- Chrome と Edge を区別するには、[`evaluate`](#evaluate) で `navigator.userAgentData.brands` を読みます。Chromium はセキュアコンテキスト（HTTPS、ループバック、`file:` ページ）でのみこれを公開します。
 
 #### `goto`
 
@@ -422,7 +466,7 @@ await browser.goto('/dashboard', { waitUntil: 'networkidle' }); // default: 'loa
 
 | エラー | 発生条件 |
 | --- | --- |
-| `POLICY_DENIED` | URL のスキームが `http:` または `https:` 以外の場合。`about:blank` は許可されます。 |
+| `POLICY_DENIED` | URL のスキームが `http:` または `https:` 以外の場合。`about:blank` は許可されます。[`app.url` がファイル](/reference/config#a-file-as-the-app)のターゲットでは、そのファイルのディレクトリ外の `file:` URL、またはディレクトリの URL。 |
 | `APP_URL_REQUIRED` | `app.url` のないターゲットで相対 URL を指定した場合。 |
 | `ACTION_FAILED` | ページ遷移が失敗した場合。 |
 
@@ -450,15 +494,15 @@ const title = await browser.title();
 
 #### `waitForURL`
 
-現在の URL が一致するまで待ちます。開始から 0、20、50 ms、その後は 100 ms ごとに URL を読みます。`expect(browser).toHaveURL` と同じポーリングです。
+現在の URL が一致するまで待ちます。
 
 ```ts
 await browser.waitForURL('**/checkout');
 await browser.waitForURL(/\/orders\/\d+$/, { timeout: 15_000 });
 ```
 
-- 文字列はグロブで、Playwright が URL グロブを読むのと同じように読みます。`*` は 1 つのパスセグメントの中で、`**` は `/` をまたいで一致し、`{a,b}` はどちらか一方に一致し、`\` は次の文字をエスケープします。`?` はリテラルなので、クエリ文字列は書いたとおりに読み、ワイルドカードのない文字列はその URL に完全一致します。グロブは `*` や `about:` などのスキームで始まる場合を除いてベース URL を基準に解決し、解決したグロブのスキームとホストは大文字と小文字を区別しません。グロブ中の ASCII 以外の文字や空白は、ブラウザーがエンコードした URL と一致します。空文字列はどの URL にも一致します。
-- Playwright と同じく、`expect(browser).toHaveURL` は `*` と `{` を文字どおりに読みます。[`route`](#route)、`unroute`、`waitForResponse` はこの待機と同じグロブを読みます。
+- 文字列には Playwright の URL グロブ文法を使います。`*` は 1 つのパスセグメントの中で、`**` は `/` をまたいで一致し、`{a,b}` はどちらか一方に一致し、`\` は次の文字をエスケープします。`?` はリテラルなので、クエリ文字列は書いたとおりに読み、ワイルドカードのない文字列はその URL に完全一致します。グロブは `*` で始まる場合や `https://x.test/**`、`about:blank` のような絶対 URL である場合を除いてベース URL を基準に解決し、解決したグロブのスキームとホストは大文字と小文字を区別しません。ブラウザが URL 内でパーセントエンコードする文字（非 ASCII テキスト、空白、`"`、`<`、`>`）は、そのまま書いたグロブと一致します。空文字列はどの URL にも一致します。
+- Playwright と同じく、`expect(browser).toHaveURL` は `*` と `{` を文字どおりに読みます。[`route`](#route)、`unroute`、`waitForResponse`、`waitForRequest` はこの待機と同じグロブを読みます。
 - `RegExp` は URL 全体に適用します。
 
 | エラー | 発生条件 |
@@ -477,16 +521,30 @@ const conditions = browser.locator(
 );
 ```
 
-- セレクターはデフォルトで CSS です。`xpath=` または先頭の `//` で XPath になり、`>>` で連結できます。例では、この連結を使って CSS の検索範囲を 1 行に絞っています。
+- セレクターはデフォルトで CSS です。`xpath=` または先頭の `//` で XPath になり、`>>` で連結できます。
 - 別の要素を内包する要素には、`filter({ has })` を使います。
+- セレクターは、ロール、ラベル、テスト ID クエリで要素を見つけられない場合にだけ使ってください。非表示の重複要素によって一致があいまいになる場合は、まず `{ visible: true }` を試してください。
+- `locator` は閉じたシャドウルートで止まります（`screen` クエリはその内部まで到達します）。[シャドウ DOM](#shadow-dom)を参照してください。
+
+Playwright の `within.locator(selector)` と同様に、別のロケーターの中でセレクターを実行するには `within` を渡します。
+
+```ts
+const row = screen.getByRole('row', { name: /Ada Lovelace/ });
+await expect(browser.locator('td.price', { within: row })).toHaveText('$12');
+```
+
+- セレクターは `within` に一致する各要素から実行されます。ロケーターはそれらのいずれかから到達できるすべての要素に 1 回ずつ、Playwright の順序（最初の `within` の一致配下の要素、次に 2 つ目の `within` の一致配下の新しい要素の順）で一致します。`within` の一致が入れ子になっている場合、必ずしもドキュメント順にはなりません。
+- セレクター内の位置指定は各 `within` の一致ごとではなく、結合された一致全体に適用されます。Playwright と同様に、`browser.locator('.price >> nth=0', { within: rows })` はすべての行の最初の価格（1 要素）になります。
+- 先頭の `//`、`:scope`、`xpath=..` は Playwright と同様にその要素を起点とします。
+- `within` には、`screen` または `browser` の任意のロケーター（フィルターの有無を問わない）を渡せます。`frameLocator` から得たロケーターは自身のフレームを保持するため、結果もそのフレーム内になります。
+- 閉じたシャドウルート内の `within` 配下では、ルートの直接の子に対する `:scope` 結合子（`:scope > li`）は何にも一致しません。そこでは `li` または `xpath=./li` を使ってください。
 
 | エラー | 発生条件 |
 | --- | --- |
 | `INVALID_LOCATOR` | 空のセレクター、または最後の部分より前の `*` キャプチャ（`*css=article >> text=Hello`）。 |
-
-<Note>
-すべての `screen` クエリは、スコープとその下にページが作った閉じたシャドウルートを検索します。ロール、名前、テキスト、ラベル、属性の照合には Playwright のルールを使い、各ノードは 1 回だけ取得します。観測ツリーに載る閉じたルート内のコントロールも解決でき、アクションと読み取りを行えます。`locator`、`frameLocator`、`filter({ hasText })` は Playwright と同じ範囲だけを検索し、閉じたルートには入りません。詳細は[ブラウザガイド](/reference/web#shadow-dom)を参照してください。
-</Note>
+| `INVALID_LOCATOR` | `within` がこのテストの `screen` または `browser` から得た e2e ロケーターではない場合、またはオプションに別のキーがある場合。 |
+| `INVALID_LOCATOR` | インデックスを渡してしまう `selectors.map(browser.locator)` のように、第 2 引数がオプションオブジェクトではない場合。 |
+| `UNSUPPORTED_CAPABILITY` | ロケーターの解決時に、`within` が `getByDisplayValue` クエリである場合。 |
 
 #### `frameLocator`
 
@@ -497,13 +555,23 @@ const payment = browser.frameLocator('#payment-frame');
 await payment.getByLabel('Card number').fill('4242424242424242');
 ```
 
-`FrameScreen` を返します。これは、クエリがフレーム内の要素を返す `Screen` です。フレームの `locator` は、コントロールにアクセシブルな名前、ラベル、プレースホルダー、テスト ID がない場合にだけ使ってください。該当する状況は[ブラウザガイド](/reference/web#framelocator)で説明しています。
+`FrameScreen` を返します。これは、クエリがフレーム内の要素を返す `Screen` です。フレーム内では、`locator` は CSS または XPath セレクターのみを受け取り（オプションなし）、`frameLocator` は入れ子のフレームに入ります。フレーム内のロケーターの中にセレクターを絞り込むには、そのロケーターを `browser.locator` に `within` として渡します。フレームの `locator` は、コントロールにアクセシブルな名前、ラベル、プレースホルダー、テスト ID がない場合にだけ使ってください。
+
+```ts
+const editor = browser.frameLocator('#result');
+await editor.locator('#upload').setInputFiles('fixtures/photo.png');
+await expect(editor.frameLocator('#preview').getByRole('heading', 'Uploaded')).toBeVisible();
+```
+
+ホスト型カード入力欄など、別サイトのフレームに対するステップには `frameLocator` が必要です。
+
+- エージェントのセマンティックツリーには、そのフレームは中身を持たない `iframe` 要素として表示されます（[サイトチェック](/reference/security#site-check)）。エージェントはスクリーンショットを通してのみその内容にアクセスできます。
+- `agent.assert` でその内容を判定するには、[`vision`](/reference/agent#vision) を渡してください。
+- そのフレーム内だけを変更する `agent.act` は、[リプレイ](/cache#when-a-recording-is-written)を記録しません。
 
 ```ts
 export interface FrameScreen extends Screen {
-  /** Creates a web-only CSS or XPath locator inside this frame. */
   locator(selector: string): Locator;
-  /** Creates a screen query scope inside an iframe nested in this frame. */
   frameLocator(selector: string): FrameScreen;
 }
 ```
@@ -513,6 +581,7 @@ export interface FrameScreen extends Screen {
 | エラー | 発生条件 |
 | --- | --- |
 | `INVALID_LOCATOR` | ここ、またはフレームの `locator` に空のセレクターを渡した場合。 |
+| `INVALID_LOCATOR` | フレームの `locator` に第 2 引数を渡した場合。 |
 | `LOCATOR_NOT_FOUND` | 一致するフレームがない場合。 |
 | `LOCATOR_AMBIGUOUS` | 複数のフレームが一致した場合。 |
 
@@ -529,9 +598,10 @@ const flag = await browser.evaluate(
 const title = await browser.evaluate<string>('document.title');
 ```
 
-- 関数はページ内で動き、テストの変数にはアクセスできません。e2e は関数のソースをシリアライズしてページに埋め込むため、本体の外にある値をクロージャーで参照しないでください。本体内で宣言したヘルパーは使えます。外部の値は `arg` で渡します。
+- 関数はページ内で動き、テストの変数にはアクセスできません。本体の外にある値をクロージャーで参照しないでください。本体内で宣言したヘルパーは使えます。外部の値は `arg` で渡します。
 - 文字列は文の列ではなく、1 つの式として評価します。結果が関数なら `arg` を渡して呼び、それ以外ならその値を結果にします。
 - どちらも Promise を返した場合は await します。
+- `evaluate` は `screen` が読み取れない状態にだけ使ってください。
 
 | エラー | 発生条件 |
 | --- | --- |
@@ -549,44 +619,43 @@ await browser.route('**/api/quote', async (route) => {
   await route.fulfill({ json: { cents: 4200 } });
 });
 
+await app.open('/checkout');
+await expect(screen.getByText('$42.00')).toBeVisible();
+
 await browser.route({ method: 'POST', url: '**/api/orders' }, async (route) => {
   await route.fulfill({ json: { id: 7 } });
 });
 ```
 
-`route.fetch()` は、ルートの処理方法を決定せずに、本来の送信先からの `{ url, status, headers, body(), text(), json() }` を返します。対象オリジンが設定済みヘッダーの送信対象なら、そのヘッダーを使います。アクションのタイムアウトが適用されます。ページ遷移のルールを超える可能性があるため、リダイレクトには従いません。
+`route.fetch()` は、ルートの処理方法を決定せずに、本来の送信先からの `{ url, status, headers, body(), text(), json() }` を返します。対象オリジンが設定済みヘッダーの送信対象なら、そのヘッダーを使います。アクションのタイムアウトが適用されます。リダイレクトには従いません。
 
-- パターンは文字列または `RegExp` で、[`waitForURL`](#waitforurl) と同じように読みます。文字列は Playwright の文法のグロブ（`?` はリテラル、`{a,b}` はどちらか一方）で、ベース URL を基準に解決するため、ワイルドカードのないものは完全な URL です。`unroute` と `waitForResponse` も同じパターンを使います。
-- `{ method, url }` を渡すと、HTTP メソッドも 1 つに絞り込めます。`method` は大文字と小文字を区別せず、`url` は上記の文字列または `RegExp` の構文を使い、`unroute` と `waitForResponse` も同じ形式を受け付けます。
+- パターンは文字列または `RegExp` で、[`waitForURL`](#waitforurl) と同じように読みます。そのためワイルドカードのない文字列は完全一致の URL になります。
+- `{ method, url }` を渡すと、HTTP メソッドも 1 つに絞り込めます。`method` は大文字と小文字を区別しません。
+- `unroute`、`waitForResponse`、`waitForRequest` も同じパターンを受け付けます。
 - メソッドが一致しないルートは、それより前に登録したルート、次にネットワークへ処理を渡します。URL が一致しなかった場合と同じ扱いです。
 - メソッドパターンはそのメソッドだけに一致します。`GET` のルートは `HEAD` に応答しません。
+- ルートは登録後に行われたリクエストに応答します（すでに開いているページでも同様です）。ページの読み込み時のリクエストに応答させるには、ページを開く前に登録してください。
 - ルートは `app.restart()`、`app.clearState()`、セッションの復元をまたいでも残ります。
 - 新しく登録したルートから順に実行します。
-- ハンドラーは `fulfill`、`continue`、`fallback`、`abort` のいずれかで、必ず 1 回だけ処理を決定します。それぞれの説明は下の `WebRoute` にあります。
-- `continue` の URL は `goto` と同じルールで検証します。`continue` で `undefined` にしたヘッダーは、リダイレクト時も削除します。
-- `fulfill` の本文は文字列またはバイト列（`Buffer`、`Uint8Array`）で、そのまま送ります。
+- ハンドラーは `fulfill`、`continue`、`fallback`、`abort` のいずれかで、必ず 1 回だけ処理を決定します。
+- `fulfill` はリクエストに応答します。`continue` は他のルートをすべてスキップしてネットワークへ送ります。`fallback` はこのルートより前に登録されたルートへ渡し、一致するものがなければネットワークへ送ります。`abort` はリクエストを中断します。
+- `continue` の URL は `goto` と同じルールで検証され、リクエストのスキームを維持する必要があります。`continue` の `headers` はリクエストのすべてのヘッダーを置き換え、その上に設定済みの `headers` を追加します。`continue` のヘッダーで `undefined` を指定したものは、リダイレクト時も含めて削除します。
+- `fulfill` は `json`、`body`、`path` のいずれか 1 つを受け付けます（いずれも省略すると空の本文になります）。`body` は文字列またはバイト列（`Buffer`、`Uint8Array`）で、そのまま送ります。`path` はプロジェクトルートからの相対ファイルパスを指定し、`contentType` または `content-type` ヘッダーで指定しない限り拡張子から `Content-Type` を決めます。
 - 複数の Cookie を設定するには、`route.fetch()` のヘッダーと同じく、1 つの `set-cookie` ヘッダー内で `\n` で連結します。それ以外のヘッダー内の改行は拒否します。
-- ハンドラーが例外をスローすると（リクエストへの `expect` が失敗した場合など）、次のステップをそのエラーで失敗させます。後続のステップがなければ、試行の終了時に失敗させます。リクエストが中断された `goto` など、ハンドラーの失敗によって失敗したステップには、ハンドラーのエラーを使います。ハンドラーが意図的にリクエストを中断した `goto` は `ACTION_FAILED` になります。その時点でまだ動いているハンドラーには、完了までクリーンアップの時間を与えます。その時間を過ぎてからスローされた例外は破棄します。
+- ハンドラーが例外をスローすると（リクエストへの `expect` が失敗した場合など）、次のステップをそのエラーで失敗させます。後続のステップがなければ、試行の終了時に失敗させます。リクエストが中断された `goto` など、ハンドラーの失敗によって失敗したステップには、ハンドラーのエラーを使います。ハンドラーが意図的にリクエストを中断した `goto` は `ACTION_FAILED` になります。その時点でまだ動いているハンドラーには、完了までクリーンアップの予算を与えます。その予算を過ぎてからスローされた例外は破棄します。
 
 | エラー | 発生条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | パターンが文字列、`RegExp`、`{ method, url }` のいずれでもない場合。 グロブの `{` が入れ子になっているか、`{` または `}` の対応が取れていない場合。`{ method, url }` パターンにキーの不足または余分なキーがある場合、`method` が HTTP メソッドでない場合、`url` が文字列でも `RegExp` でもない場合。また、処理の決定で受け付けないオプション（Playwright の `abort(errorCode)`、`bodyy` のような誤記したキー）がある場合は、リクエストを中断して次のステップを失敗させます。 |
+| `INVALID_ARGUMENT` | パターンが文字列、`RegExp`、`{ method, url }` のいずれでもない場合。グロブの `{` が入れ子になっているか、`{` または `}` の対応が取れていない場合。`{ method, url }` パターンにキーの不足または余分なキーがある場合、`method` が HTTP メソッドでない場合、`url` が文字列でも `RegExp` でもない場合。また、処理の決定で受け付けないオプション（Playwright の `abort(errorCode)`、`bodyy` のような誤記したキー）がある場合は、リクエストを中断して次のステップを失敗させます。 |
 | `APP_URL_REQUIRED` | `app.url` のないターゲットで相対パターンを使った場合。 |
 | `ACTION_FAILED` | ハンドラーが処理を 2 回決定したか、決定しなかった場合。 |
 | `POLICY_DENIED` | `continue` の URL が禁止スキームを使う場合。 |
-| `CLEANUP_TIMEOUT` | ハンドラーがクリーンアップの時間を超えた場合。試行を失敗させます。 |
+| `CLEANUP_TIMEOUT` | ハンドラーがクリーンアップの予算を超えた場合。試行を失敗させます。 |
 
 ```ts
-/**
- * One of `json`, `body`, or `path`, or none for an empty body. `path` names a
- * file relative to the project root; its `Content-Type` follows its
- * extension unless `contentType` or a `content-type` header sets one.
- */
 export type RouteFulfillResponse = {
   status?: number;
-  /** Response headers; `set-cookie` may join several cookies with `\n`, as `route.fetch()` reports them. */
   headers?: Record<string, string>;
-  /** Sets the `Content-Type` response header. */
   contentType?: string;
 } & (
   | { json: JsonValue; body?: never; path?: never }
@@ -595,50 +664,40 @@ export type RouteFulfillResponse = {
   | { body?: never; json?: never; path?: never }
 );
 
-/** What `continue` changes about the request before it goes to the network. */
 export interface RouteContinueOverrides {
-  /** Resolved against the base URL like `goto`; must keep the request's scheme. */
   url?: string;
-  /** Request method. */
   method?: string;
-  /** Replaces every request header; `undefined` drops one, and the configured `headers` for an allowed origin are added on top. */
   headers?: Record<string, string | undefined>;
-  /** Request body. */
   postData?: string;
 }
 
-/** A URL pattern narrowed to one HTTP method. */
 export interface RouteMatcher {
-  /** The HTTP method to match, case-insensitive: `'POST'` and `'post'` are the same. */
   readonly method: string;
-  /**
-   * The URL pattern: a string using the same grammar as a plain `route`
-   * pattern, or a `RegExp`. `route` and `waitForResponse` match requests
-   * against it; `unroute` compares it structurally.
-   */
   readonly url: string | RegExp;
 }
 
+export interface WebRequest {
+  readonly url: string;
+  readonly method: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly postData?: string;
+}
+
 export interface WebRoute {
-  /** The intercepted request. */
-  readonly request: {
-    readonly url: string;
-    readonly method: string;
-    readonly headers: Readonly<Record<string, string>>;
-    readonly postData?: string;
-  };
-  /** Reads upstream without deciding the route or following redirects. */
+  readonly request: WebRequest;
   fetch(): Promise<WebResponse>;
-  /** Fulfills the intercepted request once. */
   fulfill(response: RouteFulfillResponse): Promise<void>;
-  /** Sends the intercepted request to the network once, skipping every other route. */
   continue(overrides?: RouteContinueOverrides): Promise<void>;
-  /** Hands the intercepted request to the route registered before this one, or the network when none matches. */
   fallback(): Promise<void>;
-  /** Aborts the intercepted request once. */
   abort(): Promise<void>;
 }
 ```
+
+| `WebRequest` のフィールド | 説明 |
+| --- | --- |
+| `method` | ページが送信したままの HTTP メソッド。 |
+| `headers` | 小文字化されたヘッダー名。ブラウザが自動的に付加する Cookie ヘッダーはルートがリクエストをインターセプトしたときのみ含まれるため、`route.request` には常に含まれます。 |
+| `postData` | テキストとしてのリクエスト本文。本文がない場合は省略されます。 |
 
 #### `unroute`
 
@@ -663,55 +722,112 @@ await browser.unrouteAll();
 
 #### `waitForResponse`
 
-[`route`](#route) と同じパターン構文で、一致するレスポンスを待ちます。
+アクティブなタブで、[`route`](#route) パターンまたは述語に一致するレスポンスを待ちます。
 
 ```ts
-const response = await browser.waitForResponse('**/api/orders');
-expect(response.status).toBe(201);
+const [created] = await Promise.all([
+  browser.waitForResponse({ method: 'POST', url: '**/api/orders' }),
+  screen.getByRole('button', 'Place order').tap(),
+]);
+expect(created.status).toBe(201);
+
+const [ready] = await Promise.all([
+  browser.waitForResponse(
+    async (response) =>
+      response.url.endsWith('/api/jobs/42') &&
+      response.status === 200 &&
+      (await response.json<{ state: string }>()).state === 'done',
+    { timeout: 15_000 }, // default: actionTimeout
+  ),
+  screen.getByRole('button', 'Run job').tap(),
+]);
+expect(ready.request.method).toBe('GET');
 ```
 
-```ts
-const created = browser.waitForResponse({ method: 'POST', url: '**/api/orders' });
-await screen.getByRole('button', 'Place order').tap();
-expect((await created).status).toBe(201);
-```
-
-- `{ method, url }` パターンは、そのメソッドへのレスポンスだけに一致します。別のメソッドへのレスポンスは対象外です。
-- 期限が制限するのは、一致するレスポンスを待つ時間です。ヘッダーが届いた時点で解決します。
-- `body()`、`text()`、`json()` は、それぞれ独自の時間上限で本文を待ちます。`config.actionTimeout` を使い、テストの期限を上限とします。
-- `url`、`status`、`headers` は常に読めます。
-- 本文が実際に空なら、`body()` は空の `Buffer`、`text()` は `''` を返し、`json()` は拒否します。
+- 通常は `Promise.all` を使い、リクエストを発生させるアクションより前に待機を開始します。最初の `browser.goto` や `app.open` より前でも使えます。
+- 述語はレスポンスごとに 1 回、`PageResponse` を引数に実行されます。真と評価される値を返すと一致します。非同期述語は複数のレスポンスに対して同時に実行されることがあり、最初に一致したものが採用されます。
+- 述語が例外をスローまたは拒否すると、ステップはそのエラーのまま失敗します。e2e のエラーはそのコードを保持するため、`expect` の失敗は `ASSERTION_FAILED`、読み取れない本文は `ACTION_FAILED` をスローします。その他の例外は `ERROR` で失敗します。
+- パターン、または本文を読まない述語の場合、レスポンスヘッダーが届いた時点で待機が解決します。
+- 述語内では、`body()`、`text()`、`json()` は待機のタイムアウトを共有します。ストリームや閉じないレスポンスのようにページが読み終えない本文は、タイムアウトまで述語を保留することがあります。
+- 返された `PageResponse` 上では、`body()`、`text()`、`json()` はそれぞれ `config.actionTimeout`（テストの期限が上限）を使います。
+- 本文が空の場合、`body()` は空の `Buffer`、`text()` は `''` を返し、`json()` は拒否します。
+- トレースにはパターンが、関数の場合は `predicate` がステップラベルとして付きます。
 
 | エラー | 発生条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | パターンが文字列、`RegExp`、`{ method, url }` のいずれでもない場合。 グロブの `{` が入れ子になっているか、`{` または `}` の対応が取れていない場合。`{ method, url }` パターンにキーの不足または余分なキーがある場合、`method` が HTTP メソッドでない場合、`url` が文字列でも `RegExp` でもない場合。 |
+| `INVALID_ARGUMENT` | パターンが文字列、`RegExp`、`{ method, url }`、関数のいずれでもない場合。グロブの `{` が入れ子になっているか、`{` または `}` の対応が取れていない場合。`{ method, url }` パターンにキーの不足または余分なキーがある場合、`method` が HTTP メソッドでない場合、`url` が文字列でも `RegExp` でもない場合。Playwright の `signal` など、`timeout` 以外のオプションがある場合。 |
 | `APP_URL_REQUIRED` | `app.url` のないターゲットで相対パターンを使った場合。 |
-| `ACTION_FAILED` | 期限内に一致するレスポンスがなかった場合。`body()`、`text()`、`json()` では、期限時点でも本文の受信が続いている場合や、ブラウザが本文を読めなかった場合も、空文字列の代わりにこのエラーになります。後者には、宣言された `Content-Length` に達する前の接続リセット、ページが中断したリクエスト、ブラウザが本文を保持しないリダイレクトが含まれます。 |
+| `ACTION_FAILED` | タイムアウトまでに一致するレスポンスがなかった場合。`body()`、`text()`、`json()` からは、予算内に本文が完了しなかった場合や、`Content-Length` に達する前に切れた接続、中断されたリクエスト、ブラウザが本文を保持しないリダイレクトなど、ブラウザが本文を読めない場合に空文字列の代わりにスローします。 |
 
 ```ts
 export interface WebResponse {
-  /** Response URL. */
   readonly url: string;
-  /** HTTP status. */
   readonly status: number;
-  /** Response headers, lower-cased names; `route.fetch()` joins several `set-cookie` values with `\n`, `waitForResponse` leaves cookie headers out. */
   readonly headers: Readonly<Record<string, string>>;
-  /** Waits for the body and returns its bytes. */
   body(): Promise<Buffer>;
-  /** Waits for the body and parses it as JSON. */
   json<T = unknown>(): Promise<T>;
-  /** Waits for the body and reads it as text. */
   text(): Promise<string>;
+}
+
+export interface PageResponse extends WebResponse {
+  readonly request: WebRequest;
 }
 ```
 
-#### `cookies`
+| `WebResponse` のフィールド | 説明 |
+| --- | --- |
+| `headers` | 小文字化されたヘッダー名。`waitForResponse` は Cookie ヘッダーを除外します。 |
 
-現在のコンテキストから参照できる Cookie を返します。
+#### `waitForRequest`
+
+アクティブなタブで、[`route`](#route) パターンまたは述語に一致するリクエストを待ちます。レスポンスが届く前、ページがリクエストを送信した時点で解決します。
 
 ```ts
-const cookies = await browser.cookies();
+const [order] = await Promise.all([
+  browser.waitForRequest({ method: 'POST', url: '**/api/orders' }),
+  screen.getByRole('button', 'Place order').tap(),
+]);
+expect(JSON.parse(order.postData ?? '{}')).toEqual({ sku: 'A-1', quantity: 2 });
+
+const [search] = await Promise.all([
+  browser.waitForRequest(
+    (request) => new URL(request.url).searchParams.get('q') === 'shoes',
+    { timeout: 10_000 }, // default: actionTimeout
+  ),
+  screen.getByRole('searchbox').fill('shoes'),
+]);
+expect(search.method).toBe('GET');
 ```
+
+- 通常は `Promise.all` を使い、リクエストを発生させるアクションより前に待機を開始します。最初の `browser.goto` や `app.open` より前でも使えます。
+- `route.request` と同じ型の [`WebRequest`](#route) を返します。ブラウザが自動的に付加する Cookie ヘッダーは、[`route`](#route) がリクエストをインターセプトしたときのみ含まれます。
+- 述語はリクエストごとに 1 回、`WebRequest` を引数に実行されます。真値による一致、非同期述語の同時実行、スローされたエラー、`predicate` トレースラベルは [`waitForResponse`](#waitforresponse) と同じように動作します。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `timeout` 以外のオプションを含め、[`waitForResponse`](#waitforresponse) が拒否するパターンの形式やオプションの場合。 |
+| `APP_URL_REQUIRED` | `app.url` のないターゲットで相対パターンを使った場合。 |
+| `ACTION_FAILED` | タイムアウトまでに一致するリクエストがなかった場合。 |
+
+#### `cookies`
+
+ブラウザのすべての Cookie、または指定した URL へのリクエストに含まれる Cookie だけを返します。
+
+```ts
+const all = await browser.cookies();
+const sent = await browser.cookies('/api/orders');
+const either = await browser.cookies(['/api/orders', 'https://auth.example.com']);
+```
+
+- Cookie はドメイン、パス、`Secure` に基づいて URL と照合します。`Secure` Cookie は `https` の URL、および `localhost` のようなループバックホストの `http` URL に一致します。
+- 相対 URL は `goto` と同じくベース URL を基準に解決します。
+- 空の配列を渡すと、Cookie は返しません。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 文字列でも文字列の配列でもない値を渡した場合。 |
+| `POLICY_DENIED` | パースできない URL、または `http(s)` 以外の URL。 |
+| `APP_URL_REQUIRED` | `app.url` のないターゲットで URL を指定した場合。 |
 
 #### `setCookies`
 
@@ -723,28 +839,23 @@ await browser.setCookies([{ url: 'http://localhost:3000', name: 'tz', value: 'UT
 
 - 相対 `url` は、`goto` と同じくベース URL を基準に解決します。
 - `domain` 形式では、スキームはベース URL に従い、先頭の `.` は除去します。
+- `expires` は秒単位の整数の Unix タイムスタンプです。
 
 | エラー | 発生条件 |
 | --- | --- |
+| `INVALID_ARGUMENT` | 配列でない場合、または `Cookie` 型が許可しない Cookie がある場合（フィールドの型の誤り、`url` と `domain`/`path` が両方ないか両方ある、ホスト名だけでない `domain`、秒単位でない `expires`、未知のキー）。何も設定しません。 |
 | `POLICY_DENIED` | 対象をパースできないか、禁止スキームの場合。何も設定しません。 |
 
 ```ts
 export interface CookieFields {
-  /** Cookie name. */
   name: string;
-  /** Cookie value. */
   value: string;
-  /** Unix timestamp in whole seconds. */
   expires?: number;
-  /** HttpOnly flag. */
   httpOnly?: boolean;
-  /** Secure flag. */
   secure?: boolean;
-  /** SameSite attribute. */
   sameSite?: 'Strict' | 'Lax' | 'None';
 }
 
-/** `url`, or `domain` with an optional `path`, never both. */
 export type Cookie = CookieFields &
   (
     | { url: string; domain?: never; path?: never }
@@ -777,8 +888,36 @@ await browser.setViewport({ width: 390, height: 844 });
 await app.open('/');
 ```
 
-- Playwright の `setViewportSize` と同じく、最初のページ遷移前にも使えます。次の `app.open` はそのサイズで読み込むため、スマートフォンサイズのテストが先にデスクトップレイアウトを描画することはありません。
+- 最初のページ遷移前にも使えるため、次の `app.open` はそのサイズで読み込みます。
 - サイズは、`app.restart()` と `app.clearState()` をまたいで、試行の残りの期間維持します。
+
+#### `setNetwork`
+
+試行の残りの期間、ブラウザをオフラインにするかオンラインに戻します。
+
+```ts
+await app.open('/');
+await browser.setNetwork('offline');
+await screen.getByRole('button', 'Refresh').tap();
+await expect(screen.getByText('You are offline')).toBeVisible();
+await browser.setNetwork('online');
+```
+
+- オフライン中、ネットワークへ到達するリクエストは接続なしと同じように失敗し、`navigator.onLine` は `false` になります。開いているページには `offline` イベントが届きます。
+- すべてのタブ、後から開くすべてのタブ、およびページの Service Worker に適用されます。Service Worker はキャッシュから応答できるため、`browser.reload()` はキャッシュ済みのページを読み込みます。
+- ブラウザの HTTP キャッシュも応答を続けます。Chromium は鮮度が保たれているレスポンスを、Firefox は保存済みの任意のレスポンスを返し、WebKit は返しません。どのキャッシュにもないページへの遷移は失敗します。
+- イベントストリームなど、すでに開いている接続は開いたままになります。
+- 遷移が失敗した後、Chromium は独自のエラーページを表示し、そのページへの `reload()` は解決します。画面上でアサーションしてください。
+- `app.restart()` や `app.clearState()` をまたいでも維持されます。リトライを含め、各試行はオンライン状態で始まります。
+- 最初のページ遷移前にも使えます。
+- [`route`](#route) が応答するリクエストは、Chromium と WebKit では引き続き応答されます。Firefox では失敗します。
+- [`headers`](#headers) を設定している場合、Service Worker がブロックされるため、キャッシュ済みページを返すワーカーは動きません。
+- [`request`](/reference/request) フィクスチャはランナーのプロセスで動作するため、オンラインのままです。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `'online'` または `'offline'` 以外の状態を指定した場合。 |
+| `ACTION_FAILED` | ブラウザがオフラインの間にページ遷移が失敗した場合。 |
 
 #### `onDialog`
 
@@ -790,8 +929,9 @@ await screen.getByRole('button', 'Delete').tap();
 await off();
 ```
 
+- 未処理の `alert`、`confirm`、`prompt` は次のステップを失敗させるため、ダイアログを開くアクションより前にハンドラーを登録してください。
 - ハンドラーは `'accept'`、`'dismiss'`、または `Dialog` を受け取る関数です。
-- 関数ハンドラーは `accept` または `dismiss` を呼ぶ必要があります。どちらも呼ばなければ、未処理のダイアログと同じく閉じます。
+- 関数ハンドラーは `accept(text?)` または `dismiss()` を呼ぶ必要があります。どちらも呼ばなければ、未処理のダイアログと同じく閉じます。
 - ハンドラーが例外をスローすると、次のステップをそのエラーで失敗させます。後続のステップがなければ、試行の終了時に失敗させます。応答前にスローした場合は、ダイアログを閉じます。
 
 エラーは `onDialog` ではなく、次のステップに現れます。
@@ -803,15 +943,10 @@ await off();
 | `ENGINE_FAILURE` | ハンドラーが未分類のエラーをスローした場合。 |
 
 ```ts
-/** A native dialog as a test's handler sees it. */
 export interface Dialog {
-  /** The native dialog kind, independent of its message. */
   readonly type: 'alert' | 'confirm' | 'prompt' | 'beforeunload';
-  /** The dialog's text. */
   readonly message: string;
-  /** Accepts the dialog once. */
   accept(text?: string): Promise<void>;
-  /** Dismisses the dialog once. */
   dismiss(): Promise<void>;
 }
 
@@ -820,7 +955,7 @@ export type DialogHandler = 'accept' | 'dismiss' | ((dialog: Dialog) => void | P
 
 #### タブ
 
-`target="_blank"` のリンクや `window.open` からアプリが開くタブは、バックグラウンドで開きます。アクティブなタブは変わらず、`screen`、`expect`、`browser` のページ操作は引き続きそのタブを対象にします。`waitForPopup` は、トリガーが開いたタブをアクティブにします。アクティブなタブが閉じると、それを開いたタブに戻ります。そのタブもなければ、開いているタブのうち最後にアクティブだったものに戻ります。
+`target="_blank"` のリンクや `window.open` からアプリが開くタブは、バックグラウンドで開きます。アクティブなタブは変わらず、`screen`、`expect`、`browser` のページ操作は引き続きそのタブを対象にします。アクティブなタブが閉じると、それを開いたタブに戻ります。そのタブもなければ、開いているタブのうち最後にアクティブだったものに戻ります。
 
 ```ts
 const popup = await browser.waitForPopup(() =>
@@ -831,24 +966,20 @@ await popup.close(); // the opener is active again
 await screen.getByRole('textbox', 'Verification code').fill(code);
 ```
 
-- `waitForPopup(trigger)` はトリガーを実行し、開いたタブがアクティブになると、そのタブを返します。待機開始後に最初に現れたタブを取得します。以前の操作で開かれ、今になってページが読み込まれたタブが対象になることもあります。
+- `waitForPopup(trigger)` はトリガーを実行し、開いたタブがアクティブになると、そのタブを返します。待機開始後にアプリが開く最初のタブを取得します。以前の操作で開かれ、今になってページが読み込まれたタブが対象になることもあります。
 - `tabs()` は開いた順にタブを返し、試行中は同じタブに同じ `BrowserTab` を返します。最初のページを読み込んだ時点で一覧に加わるため、1 つの操作で 2 タブが開くと、ページの読み込み順に並びます。ページを持たないタブは一覧に載りません。ダウンロード、`mailto:` アドレス、内容のないレスポンスへ向かう `target="_blank"` リンクなどが該当します。
 - `tab.activate()` は、ほかのタブを閉じずにそのタブをアクティブにします。`tab.close()` はタブを閉じ、アクティブだった場合は次のタブがアクティブになるまで待ちます。
 - `newTab()` は、同じ Cookie とストレージを持つ同一ブラウザコンテキストに空のタブを開き、アクティブにします。`goto` で遷移してください。
 - Chromium では、読み込み前に開き元が閉じたタブも一覧に載ります。テストが `surfaceOf(engine)` で開いたページは載りません。
-- スクリーンキャストはアクティブなタブを記録し、切り替わるごとに動画セグメントを分けます。自分自身を閉じるタブは、録画を保存する前にページが閉じるため、セグメントを残しません。プロバイダー自身の録画は、すべてのタブを対象にします。
+- スクリーンキャストはアクティブなタブを記録し、切り替わるごとに動画セグメントを分けます。自分自身を閉じるタブはセグメントを残しません。プロバイダー自身の録画は、すべてのタブを対象にします。
 
 ```ts
-/** One tab of the browser the attempt drives. */
 export interface BrowserTab {
   url(): Promise<string>;
   title(): Promise<string>;
-  /** Whether this is the active tab. */
   isActive(): boolean;
   isClosed(): boolean;
-  /** Makes this the active tab. */
   activate(): Promise<void>;
-  /** Closes the tab; the tab that opened it becomes active when it was. */
   close(): Promise<void>;
 }
 ```
@@ -862,14 +993,18 @@ export interface BrowserTab {
 トリガーを実行し、それが開始するダウンロードを待ちます。
 
 ```ts
+import { readFile } from 'node:fs/promises';
+
 const file = await browser.waitForDownload(() =>
   screen.getByRole('link', 'Export CSV').tap(),
 );
+const csv = await readFile(file.absolutePath, 'utf8');
+expect(csv).toContain('Invoice');
 ```
 
 - ファイルを `download` アーティファクトとして登録し、相対 `path`、ランナー側の `absolutePath`、`suggestedFilename` を返します。
-- ホスト型ブラウザの場合も、ファイル API で内容を調べるには `absolutePath` を使います。
-- ホスト型ブラウザでは、プロバイダーの [`downloads`](/reference/web#downloads-on-the-provider) を通してファイルを取得します。
+- ホスト型ブラウザの場合も含め、ファイル API で内容を調べるには `absolutePath` を使います。`path` はプロジェクトではなく、試行のアーティファクトディレクトリからの相対パスです。
+- ホスト型ブラウザでは、プロバイダーの [`downloads`](#downloads-on-the-provider) を通してファイルを取得します。
 - 待機時間には、トリガー自体の実行時間も含みます。
 
 | エラー | 発生条件 |
@@ -884,20 +1019,20 @@ const file = await browser.waitForDownload(() =>
 
 #### `keyboard`
 
-要素を指定せず、ページ全体に対してキーボード入力を送ります。入力はフォーカスのある要素に届きます。
+フォーカスのある要素に向けた、ビューポートレベルのキーボード入力です。
 
 ```ts
 await browser.keyboard.press('Escape');
 await browser.keyboard.type('hello');
 ```
 
+- `press(key)` は 1 つのキーを送信します。`down(key)` は `up(key)` で離すまでキーを押し続け、繰り返しの `down` はリピートイベントを送信します。
 - `type(text)` が入力するのは通常のテキストだけで、`Secret` は使えません。
 - 対象がある場合は、`locator.press` と `locator.fill` を優先してください。
-- 各メソッドの説明は [`Browser`](#browser-interface) にあります。
 
 #### `mouse`
 
-エージェントの観測とは独立して、テストコードからビューポートの座標でポインター入力を行います。
+エージェントの観測とは独立した、テストコードからのビューポートレベルのポインター入力です。
 
 ```ts
 await browser.mouse.move(120, 240);
@@ -906,7 +1041,7 @@ await browser.mouse.move(320, 240);
 await browser.mouse.up();
 ```
 
-`wheel` を含む各メソッドの説明は [`Browser`](#browser-interface) にあります。
+`move(x, y)` はポインターを移動し、`wheel(deltaX, deltaY)` はスクロールし、`down` と `up` は主ボタンを押下・解放します。
 
 #### WebMCP
 
@@ -929,45 +1064,100 @@ const result = await browser.webmcp.callTool('add', { a: 2, b: 40 });
 expect(result).toEqual({ content: [{ type: 'text', text: '42' }] });
 ```
 
-- `web({ webmcp: true })` は、Chromium を `--enable-features=WebMCP` 付きで、Firefox を `dom.modelcontext` の設定付きで起動します。有効にすると、ほとんどのブラウザにまだない API がすべてのページに見えるため、デフォルトでは無効です。WebKit は WebMCP に対応していません。このオプションはエンジンが起動するブラウザ専用です。[`connect`](#connect) やプロバイダー経由のブラウザは、その引数を付けて自分で起動してください。
-- ページはセキュアコンテキスト（`https:` または `localhost`）である必要があります。そうでなければ `document.modelContext` がなく、どちらの呼び出しも `UNSUPPORTED_CAPABILITY` で失敗します。エンジンはページ自体に問い合わせるため、`connect` やプロバイダー経由のブラウザが WebMCP なしで起動されている場合も同じように失敗します。
+- `web({ webmcp: true })` は、Chromium を `--enable-features=WebMCP` 付きで、Firefox を `dom.modelcontext` の設定付きで起動します。WebKit には WebMCP がありません。このオプションはエンジンが起動するブラウザ専用です。[`connect`](#connect) やプロバイダー経由のブラウザは、その引数を付けて自分で起動してください。
+- ページはセキュアコンテキスト（`https:` または `localhost`）である必要があります。そうでなければ `document.modelContext` がなく、どちらの呼び出しも `UNSUPPORTED_CAPABILITY` で失敗します。`connect` やプロバイダー経由のブラウザが WebMCP なしで起動されている場合も同じように失敗します。
 - `tools()` は、現在登録されているツールを返します。各ツールには `name`、`description` と、ページが指定した場合は `inputSchema`、`annotations` が含まれます。何も登録していないページでは空のリストになります。順序はブラウザ依存で、Chromium と Firefox で異なります。
-- `callTool(name, input)` は、ツールの `execute` が解決した値で解決します。通常は `content` 配列を持つオブジェクトです。`input` は JSON オブジェクトで、省略するか `null` を渡すと、ツールには空のオブジェクトが渡されます。`isError: true` の結果はそのまま返り、何も返さないツールでは `null` になります。結果は JSON なので、ツールが `undefined` のままにしたプロパティは含まれません。Chromium は結果を JSON テキストとして渡すため、`'42'` のような JSON の文字列で解決するツールの結果は、パースされた値になります。
+- `callTool(name, input)` は、ツールの `execute` が解決した値で解決します。通常は `content` 配列を持つオブジェクトです。`input` は JSON オブジェクトで、省略するか `null` を渡すと、ツールには空のオブジェクトが渡されます。`isError: true` の結果はそのまま返り、何も返さないツールでは `null` になります。
+- オブジェクトまたは配列は、Chromium でも Firefox でも同じ JSON として返ります。`undefined` のままのプロパティは含まれず、内部の `Date` は文字列になります。その他の値で解決するツールはそのテキストを返し、テキストが JSON であればパースされます。`'42'` と `42` はどちらも `42` になり、2^53 を超える数値は桁落ちします。Chromium では空文字列が `'Operation succeeded'` になります。値をそのまま保つにはオブジェクトで解決してください。
 - ページを別の URL に遷移させるツールは、応答する前に呼び出しを終わらせます。呼び出しは新しいページの読み込み後に `ACTION_FAILED` で失敗し、ツールが実行された可能性があることをメッセージで伝えます。時間切れの時点でまだ実行中のツールも同じように失敗します。
 - どちらもアクティブなタブのメインフレームが対象で、その中のフレームは対象外です。
 - 名前、説明、スキーマ、結果はページ由来なので、信頼できない入力として扱ってください。
 
 ```ts
-/** A tool a page registered through WebMCP, as the page describes it. */
 export interface WebMcpTool {
   readonly name: string;
   readonly description: string;
-  /** JSON Schema of the tool's input, when the page gave one. */
   readonly inputSchema?: JsonValue;
-  /** Hints the page gives about the tool. */
   readonly annotations?: {
-    /** The tool changes no state. */
     readonly readOnly?: boolean;
-    /** The tool's output may carry third-party content. */
     readonly untrustedContent?: boolean;
-    /** The tool takes a consequential action, such as placing an order. */
     readonly consequential?: boolean;
   };
 }
 ```
 
+| アノテーション | 説明 |
+| --- | --- |
+| `readOnly` | ツールは状態を変更しません。 |
+| `untrustedContent` | ツールの出力にサードパーティのコンテンツが含まれる場合があります。 |
+| `consequential` | ツールは注文の確定など、重要なアクションを実行します。 |
+
+`inputSchema` はツール入力の JSON Schema です。
+
 | エラー | 発生条件 |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | ページに WebMCP がない場合。ブラウザが WebMCP なしで動作しているか、ページがセキュアコンテキストではありません。どちらであるかと対処方法はメッセージに記載されます。 |
-| `ACTION_FAILED` | `callTool`: その名前のツールをページが登録していない場合（登録済みのツールがメッセージに列挙されます）、ツールが例外を投げた場合、またはページの遷移や時間切れによってツールが応答する前に呼び出しが終わった場合。 |
-| `INVALID_ARGUMENT` | `callTool`: `name` が空でない文字列でない場合、`input` が JSON オブジェクトでない場合、またはツールが実行され、JSON で表せない値（`Date`、`BigInt`、`NaN`）で解決した場合。 |
+| `ACTION_FAILED` | `callTool`: その名前のツールをページが登録していない場合（登録済みのツールがメッセージに列挙されます）、ツールが例外を投げたか JSON で表せない値（内部の `BigInt` や循環参照など）で解決した場合、またはページの遷移や時間切れによってツールが応答する前に呼び出しが終わった場合。 |
+| `INVALID_ARGUMENT` | `callTool`: `name` が空でない文字列でない場合、または `input` が JSON オブジェクトでない場合。 |
 | `INVALID_CONFIG` | `connect`、ブラウザプロバイダー、または WebKit と `web({ webmcp: true })` を併用した場合。 |
+
+#### `clock`
+
+`browser.clock` は試行のページ内の時間（`Date`、`performance`、タイマー、`requestAnimationFrame`、`requestIdleCallback`）を制御します。Playwright の `page.clock` と同じメソッド・引数です。
+
+```ts
+await browser.clock.install({ time: new Date('2024-02-02T08:00:00Z') });
+await browser.clock.pauseAt(new Date('2024-02-02T09:00:00Z'));
+await app.open('/offer');
+await browser.clock.runFor(3000); // fires every timer due in 3 seconds
+await browser.clock.fastForward('30:00'); // jumps 30 minutes, firing each due timer once
+```
+
+| メソッド | 動作 |
+| --- | --- |
+| `install({ time? })` | `time`（デフォルトは現在時刻）を起点に時間関数を差し替えます。クロックは実時間で進み続けます。 |
+| `pauseAt(time)` | `time` まで早送りして停止します。タイマーは `runFor` と `fastForward` でのみ発火します。 |
+| `resume()` | 停止中のクロックを実時間で再び進めます。 |
+| `runFor(ticks)` | クロックを進め、その間に期限を迎えるすべてのタイマーを発火します。 |
+| `fastForward(ticks)` | 一気に進め、期限を迎える各タイマーを最大 1 回だけ発火します。 |
+| `setFixedTime(time)` | `Date.now()` と `new Date()` を `time` に固定します。タイマーは動き続けます。 |
+| `setSystemTime(time)` | タイマーを発火させずに壁時計の時刻を変更します。 |
+
+- `time` にはエポックミリ秒、ランナーのプロセスで `new Date()` がパースできる文字列、または `Date` を指定します。`ticks` にはミリ秒、または `'ss'`、`'mm:ss'`、`'hh:mm:ss'` を指定します。
+- 他のメソッドは、Playwright と同じくクロックが未インストールであれば先にインストールします。その場合の開始時刻は Unix エポック（1970-01-01）になるため、次の呼び出しで時刻を設定しない限り先に `install({ time })` を呼んでください。ページ読み込み時に適用するには `app.open` より前にインストールします。すでに開いているページにも直ちに適用されます。
+- クロックはアプリが開くタブを含め、すべてのタブとフレームに適用されます。ナビゲーション、`app.restart()`、`app.clearState()` をまたいで維持され、試行の終了とともに終わります。
+- `app.clearState()` やセッション復元の後、停止中または固定中のクロックは元の状態に戻ります。動作中のクロックは、クリア前に経過した実時間を失います。
+- 動くのはページの時刻だけです。テストのタイムアウト、`expect` のポーリング、エージェントの待機は実時間のままなので、停止したクロックがステップを止めることはありません。
+- 試行がクロックを使った後に [CDP 接続の復旧](#recovering-a-cdp-transport)が発生すると、試行は `ENGINE_FAILURE` で失敗します。
+- `runFor('10:00:00')` の下での 1 ms 間隔タイマーのように終了しないタイマーループは、`actionTimeout` で `ACTION_FAILED` として停止します。
+
+```ts
+export type ClockTime = number | string | Date;
+
+export type ClockTicks = number | string;
+
+export interface BrowserClock {
+  install(options?: { time?: ClockTime }): Promise<void>;
+  fastForward(ticks: ClockTicks): Promise<void>;
+  runFor(ticks: ClockTicks): Promise<void>;
+  pauseAt(time: ClockTime): Promise<void>;
+  resume(): Promise<void>;
+  setFixedTime(time: ClockTime): Promise<void>;
+  setSystemTime(time: ClockTime): Promise<void>;
+}
+```
+
+| エラー | 発生条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 有限数・パース可能な空でない文字列・有効な `Date` のいずれでもない時刻、負の値や `'hh:mm:ss'` の範囲外の `ticks`、未知の `install` オプション、クロックの現在時刻より前の `pauseAt`。 |
+| `EVALUATE_FAILED` | `runFor`、`fastForward`、`pauseAt` の間にページが実行したタイマーが例外をスローした場合。メッセージにページのエラーを含めます。 |
+| `ACTION_FAILED` | 呼び出しが `actionTimeout` を超えた場合。 |
 
 ## ブラウザのインストール
 
-パッケージは `playwright-core` を完全一致のバージョンに固定しているため、エンジンは常に検証済みの Playwright で動きます。アプリ自身が Playwright に依存する場合は、別のコピーを保持します。バージョンが一致するときだけ、ブラウザのキャッシュを共有します。
+パッケージは `playwright-core` を完全一致のバージョンに固定しています。アプリ自身が Playwright に依存する場合は別のコピーを保持し、バージョンが一致するときだけブラウザのキャッシュを共有します。
 
-ブラウザがなければ、実行時間の計測開始前に、1 回の実行につき 1 回ダウンロードします。CI やコンテナイメージで独立した手順としてインストールするには、パッケージのコマンドを使ってください。エンジンが固定している Playwright に対応したブラウザをインストールします。
+ブラウザがなければ、実行時間の計測開始前に、1 回の実行につき 1 回ダウンロードします。CI やコンテナイメージで独立した手順としてエンジンが固定している Playwright 向けのブラウザをインストールするには、パッケージのコマンドを実行してください。
 
 <CodeGroup>
 ```bash npm
@@ -984,21 +1174,248 @@ bunx @e2e-dev/web install chromium --with-deps
 </CodeGroup>
 
 - `chromium`、`firefox`、`webkit` を指定できます。省略すると `chromium` をインストールします。
-- `--with-deps` は、Linux でブラウザが必要とするシステムライブラリもインストールします。
+- `--with-deps` は、Linux でブラウザが必要とするシステムライブラリもインストールします。これらなしで chromium または firefox をインストールすると、[`e2e doctor`](/reference/cli#e2e-doctor) の `browser` チェックと実行時の起動が失敗し、どちらのメッセージにも不足しているライブラリとこのコマンドが示されます。
 - コマンドはインストーラーの終了コードで終了します。
+
+## ホスト型ブラウザ
+
+ブラウザプロバイダーはサービスからブラウザをリースし、その CDP エンドポイントをエンジンに渡します。[`browser`](#browser) に渡してください。ランナーは、失敗や Ctrl-C の後も含め、スコープ終了時に各リースを解放します。ワーカーが先にクラッシュまたは強制終了された場合は孤立したリースが残り、プロバイダーの [`sweep`](#pick-a-lease-scope) またはサービス自身の有効期限で回収されます。
+
+| サービス | プロバイダー |
+| --- | --- |
+| [Kernel](/integrations/kernel) | `@e2e-dev/kernel` の `kernel()` |
+| [Notte](/integrations/notte) | `@e2e-dev/notte` の `notte()` |
+| ローカルマシン上の [smol machines](/integrations/smol) マイクロ VM | `@e2e-dev/smol` の `smol()` |
+| ローカルマシン上のオープンソースヘッドレスブラウザ [Lightpanda](/integrations/lightpanda) | `@e2e-dev/lightpanda` の `lightpanda()` |
+| オンデマンドのレイアウトとスクリーンショットを備えたローカルブラウザ [Moli](/integrations/moli) | `@e2e-dev/moli` の `moli()` |
+| [TestMu AI](/integrations/testmu#run-web-targets-in-browsers) | `@e2e-dev/testmu/web` の `testmuBrowsers()` |
+| [E2B](/integrations/e2b#run-web-targets-in-browsers) サンドボックス | `@e2e-dev/e2b/web` の `e2bBrowsers()` |
+| [Revyl](/integrations/revyl#run-web-targets-in-browsers) | `@e2e-dev/revyl/web` の `revylBrowsers()` |
+| その他のサービス | プロジェクト内に数十行で書ける独自のプロバイダー |
+
+サービスがライブビューでウィンドウを表示する場合は、`viewport: null` を追加してページが[ウィンドウ全体を満たす](/web#fill-the-window)ようにしてください。実行するテストがないターゲットは何もリースしません。
+
+### プロバイダーの実装
+
+プロバイダーは次のインターフェースを実装します。
+
+```ts
+export interface BrowserProvider {
+  readonly name: string;
+  readonly scope?: 'worker' | 'attempt';
+  acquire(request: BrowserRequest): Promise<BrowserLease>;
+  release(lease: BrowserLease, context: BrowserReleaseContext): Promise<void>;
+  cdpHeaders?(lease: BrowserLease, context: BrowserRequest): Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>;
+  record?(lease: BrowserLease, context: ProviderRecordContext): Promise<ProviderRecording>;
+  readonly downloads?: BrowserProviderDownloads;
+  sweep?(context: BrowserReleaseContext): Promise<readonly string[]>;
+}
+
+export interface BrowserProviderDownloads {
+  readonly dir: string;
+  read(lease: BrowserLease, file: string, context: BrowserDownloadContext): Promise<Uint8Array>;
+}
+
+export interface BrowserLease {
+  readonly id: string;
+  readonly cdpEndpoint: string;
+  readonly reconnectEndpoint?: string;
+}
+```
+
+| フィールド | 説明 |
+| --- | --- |
+| `BrowserProvider.name` | 進捗行やエラーメッセージに表示するラベル。 |
+| `BrowserProvider.sweep` | 解放したリースの ID 一覧を返します。 |
+| `BrowserProviderDownloads.dir` | ブラウザ側のマシン上の絶対ディレクトリパス。 |
+| `BrowserLease.cdpEndpoint` | `ws://`、`wss://`、または `http://` の DevTools エンドポイント。 |
+| `BrowserLease.reconnectEndpoint` | `scope: 'attempt'` のリース専用です。 |
+
+`acquire` は実行 ID、ターゲット、ワーカースロットとスロット数、試行単位リース時の試行 ID、実行の環境変数、中断シグナル、およびレポーターに届く `log` を受け取ります。トークンは `process.env` ではなく `request.env` から読み取ってください。
+
+リースは JSON データです。`release` には `acquire` が返したオブジェクトがそのまま戻るため、プロバイダー独自のフィールドを保持できます。ワーカーに渡るのは `id`、`cdpEndpoint`、`reconnectEndpoint` だけなので、録画などワーカーが使うものは `lease.id` で紐付けてください。
+
+認証付きの CDP 接続には `cdpHeaders(lease, request)` を実装し、ワーカー内で `request.env` から認証情報を読み取ってください。ヘッダーはリースの JSON には含まれず、ページのリクエストヘッダーにもなりません。
+
+<Accordion title="プロバイダーと設定の例">
+
+```ts title="browser-provider.ts"
+import type { BrowserProvider } from '@e2e-dev/web';
+
+/**
+ * Leases browsers from a service that starts a Chromium per session and
+ * exposes its DevTools endpoint. Replace the three requests with your
+ * service's API.
+ */
+export function hostedBrowsers(options: { serviceUrl: string; scope?: 'worker' | 'attempt' }): BrowserProvider {
+  return {
+    name: 'hosted-browsers',
+    scope: options.scope ?? 'worker',
+    async acquire(request) {
+      const token = request.env['BROWSER_SERVICE_TOKEN'];
+      if (token === undefined || token === '') throw new Error('BROWSER_SERVICE_TOKEN is not set');
+      const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+      // 1. Ask for a browser; name the session after the run so it can be found later.
+      const created = await fetch(`${options.serviceUrl}/sessions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: `e2e ${request.runId} ${request.targetName} ${request.attemptId ?? `slot ${request.slot + 1} of ${request.slots}`}`,
+        }),
+        signal: request.signal,
+      });
+      if (!created.ok) throw new Error(`browser service: HTTP ${created.status}`);
+      const { id } = (await created.json()) as { id: string };
+      // 2. Wait until the session exposes its DevTools endpoint.
+      for (;;) {
+        const response = await fetch(`${options.serviceUrl}/sessions/${id}`, { headers, signal: request.signal });
+        const session = (await response.json()) as { status: string; cdpUrl?: string; viewerUrl?: string };
+        if (session.status === 'ready' && session.cdpUrl !== undefined) {
+          if (session.viewerUrl !== undefined) request.log(`watch at ${session.viewerUrl}`);
+          return { id, cdpEndpoint: session.cdpUrl };
+        }
+        if (session.status !== 'starting') throw new Error(`browser service: session ${id} is ${session.status}`);
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+      }
+    },
+    async release(lease, context) {
+      // 3. Stop the session; the run waits for this within cleanupTimeout.
+      const token = context.env['BROWSER_SERVICE_TOKEN'] ?? '';
+      await fetch(`${options.serviceUrl}/sessions/${lease.id}/stop`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        signal: context.signal,
+      });
+    },
+  };
+}
+```
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { hostedBrowsers } from './browser-provider.ts';
+
+export default {
+  targets: [
+    {
+      name: 'hosted',
+      engine: web({
+        browser: hostedBrowsers({ serviceUrl: 'https://browsers.example.com' }),
+      }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+  workers: 2,
+} satisfies E2EConfig;
+```
+
+2 つのワーカーが並列に 2 つのセッションをリースし、実行中そのまま維持します。
+
+</Accordion>
+
+### リーススコープの選択
+
+デフォルトの `scope: 'worker'` は、実行全体を通してワーカースロットごとに 1 つのブラウザを維持します。`scope: 'attempt'` は、リトライを含め各試行に前のテストの影響がない新しいブラウザを割り当てますが、試行ごとにセッション起動のコストがかかります。
+
+クラッシュまたは強制終了されたワーカーは自身のリースを解放できません。実行の終了時に（ターゲットごとに 1 回、プロバイダーのタグやローカルのリースジャーナルを使って）孤立したリースを片付けるには `sweep` を実装してください。`sweep` が失敗してもログを 1 行出力するだけで、実行自体は失敗しません。`sweep` がない場合、孤立したブラウザはサービス側が終了するまで開いたままになります。
+
+<Accordion title="ワーカースコープ：リースの開始と終了のタイミング">
+- 起動時にすべてのワーカースロットが並列にブラウザをリースします。いずれかのスロットが失敗すると、テスト開始前に実行を中止し、残りのリースを解放します。
+- 失敗や Ctrl-C の場合も含め、最後のワーカーが終了した後に（`cleanupTimeout` 以内で）リースを解放します。
+- 実行の途中でワーカーのブラウザが落ちた場合、ワーカーは次の試行で代わりのブラウザをリースし、終了時に解放します。`acquire` はワーカープロセス内で実行されることがあるため、メインプロセスのメモリー上の状態には依存しないでください。
+</Accordion>
+
+<Accordion title="試行スコープ：制限事項">
+試行スコープのテストはブラウザの永続的なデフォルトコンテキストの最初のタブで実行され、[CDP 接続の復旧](#recovering-a-cdp-transport)に記載された制限と再接続の挙動が適用されます。
+</Accordion>
+
+### プロバイダーでのダウンロード
+
+リモートブラウザで `browser.waitForDownload` を機能させるには `downloads` を実装してください。ブラウザは `dir` 配下にファイルを保存し、完了した各パスが `read` に渡されてプロバイダーの API 経由でバイト列を取得します（[Kernel](/integrations/kernel#downloads) や [Notte](/integrations/notte#downloads) を参照）。`downloads` がない場合、リモートブラウザで `waitForDownload` を呼び出すと失敗します。ローカルのブラウザプロバイダーには不要です。
+
+### プロバイダーでの録画
+
+サービス自身の録画を試行の動画として使うには `record` を実装してください。試行が[動画](/reference/config#video)を記録する際、ワーカーはページが開いた時点でエンジンのスクリーンキャストを開始する代わりに `record` を呼び出します。録画はタブやアドレスバーを含め、ブラウザウィンドウ全体をカバーします。
+
+`record` は `e2e/engine` の `ProviderRecording` を返します。試行が動画を回収するとき、`stop` は次のいずれかを行います。
+
+- 渡されたディレクトリにファイルを書き込み、`{ file }` を返します。e2e は試行の他のアーティファクトの隣に `video/<file>` として保存します。
+- サービスが保持する録画の `{ url, mediaType }` を返します。レポートにそのリンクを掲載します。
+
+<Accordion title="record メソッドの例">
+
+```ts title="browser-provider.ts"
+import type { ProviderRecording } from 'e2e/engine';
+
+// In hostedBrowsers(), beside acquire and release.
+async record(lease, context): Promise<ProviderRecording> {
+  const headers = { Authorization: `Bearer ${context.env['BROWSER_SERVICE_TOKEN'] ?? ''}` };
+  const startedAt = new Date().toISOString();
+  const started = await fetch(`${options.serviceUrl}/sessions/${lease.id}/recordings`, {
+    method: 'POST',
+    headers,
+    signal: context.signal,
+  });
+  if (!started.ok) throw new Error(`browser service: HTTP ${started.status}`);
+  const { id } = (await started.json()) as { id: string };
+  return {
+    startedAt,
+    async stop({ signal }) {
+      const stopped = await fetch(`${options.serviceUrl}/recordings/${id}/stop`, { method: 'POST', headers, signal });
+      if (!stopped.ok) throw new Error(`browser service: HTTP ${stopped.status}`);
+      // The service keeps the recording; the report links to its player page.
+      return { url: `${options.serviceUrl}/recordings/${id}`, mediaType: 'text/html' };
+    },
+  };
+},
+```
+
+</Accordion>
+
+`record` が失敗すると、プロバイダー名とリースを示して試行の起動が失敗します。`stop` が失敗した場合は、共有ブラウザ上で録画が動き続けないよう、試行の終了時にもう一度実行します。サービスがブラウザを録画できない場合（ヘッドレスブラウザなど）は `record` を省略すれば、エンジンがスクリーンキャストを録画します。[Kernel](/integrations/kernel#recordings) はこの方式で録画しています。
+
+## シャドウ DOM
+
+`screen` クエリ、スコープ、`has` フィルターは開いたシャドウルートと閉じたシャドウルートの両方の内部に到達し、エージェントもその内容を読み取れます。`first`、`last`、`nth` は閉じたルートの外の一致を先に数え、次に各ルート内の一致を順に数えます。
+
+```ts
+// The input and the button live in a closed shadow root a widget attached.
+await screen.getByPlaceholder('Access code').fill('SHADOW-42');
+await screen.getByRole('button', 'Submit').tap();
+await expect(screen.getByText('Access granted')).toBeVisible();
+```
+
+`browser.locator`、`frameLocator`、`filter({ hasText })` は閉じたルートで止まります。代わりにルート内のテキストをクエリするか、`has` でフィルターしてください。HTML で宣言された閉じたルート（`<template shadowrootmode="closed">`）には到達できません。
+
+## 不活性コンテンツ
+
+エージェントは不活性（inert）なコンテンツを見ないため、入力を受け付けないコントロールを狙うことはありません。
+
+- `inert` 属性を持つ要素と、その配下のすべて。
+- `showModal()` または `show-modal` コマンドで開かれたモーダル `<dialog>` の外側のすべて。複数開いている場合は、最後に表示されたものだけが残ります。どれが最後か e2e が判別できない場合は、何も除外しません。
+
+Playwright と同様に、ロケーターは引き続き不活性なコンテンツを見つけ、`toBeVisible` も通ります。
+
+## アイコンフォントと生成コンテンツ
+
+スタイルシートが `::before` や `::after` で追加したテキストは、スクリーンリーダーが読み上げるのと同様にコントロールの名前の一部になります。`.next::before { content: "→" }` を持つボタンは `button "→ Next"` です。`getByLabel` が読むラベルテキストには生成コンテンツは含まれません。
+
+例外はアイコンフォントです。Font Awesome などのフォントは私用領域の文字（`\f090`）で各アイコンを描画しますが、エンジンはこれらの文字をすべての名前から取り除きます。
+
+- `<button><i class="fa fa-sign-in"> Login</i></button>` は `button "Login"` になり、`getByRole('button', 'Login')` で見つかります。
+- 2 つの単語の間にあるグリフは空白として読まれます。
+- アイコンだけのコントロールは、`title` があればその値として読まれます。ブラウザ自身は依然としてグリフで名前を付けるため、その `title` による `getByRole` は何も見つけません。`aria-label` を付けるか、`browser.locator('[title="Sign out"]')` を使ってください。
+- `RegExp` の名前はグリフを含むブラウザの名前と照合するため、アンカーを付けずに `/Login/` のように書いてください。
 
 ## セマンティック情報の取得失敗からの復旧
 
-セマンティック情報の読み取りがタイムアウトすると、エージェントの観測は、新しいビューポートのスクリーンショットを使って続行できる場合があります。
+セマンティックリーダーがタイムアウトすると、エージェントの観測は新しいビューポートのスクリーンショットで復旧できる場合があります。
 
-- Playwright は、開いたシャドウルートと閉じたシャドウルートを含む、到達可能なすべてのフレームで機密フィールドのマスキングを再確認します。すべての確認が成功する必要があります。
+- スクリーンショットは、開いたシャドウルートと閉じたシャドウルートを含む到達可能なすべてのフレームで機密フィールドをマスキングします。
 - 観測はセマンティック情報が利用不能であることを示し、それ以前のノード参照を消去します。
-- 復旧には、操作の残り時間とランナーの許可が必要です。`act` は許可します。判定では `vision: true` または `'only'` が必要です。
-- マスキングの失敗、キャンセル、回復不能なエンジンエラーでは、観測を停止します。
-
-フォールバックが許可されている場合、読み取り処理は残りの観測時間の 4 分の 1（最大 2 秒）をスクリーンショット用に確保します。期限には、ページの走査、メタデータと要素の読み戻し、入れ子のフレームがすべて含まれます。
-
-セマンティックメタデータは、シリアライズの負荷を減らすため、1 つの JSON 文字列として Playwright 接続を通過します。走査した要素はドキュメントごとのページ内配列に保持し、アクションが初めてノードを使うときに、その配列からハンドルを作ります。参照は走査時に読んだ要素を指し続け、後から同じ位置にある別の要素を指すことはありません。ページが `JSON.stringify` を置き換えたり、オブジェクトや配列のプロトタイプに `toJSON` を加えたりしている場合は、構造化したデータとして転送します。クリーンアップは、応答の止まったプロトコル通信を待ちません。待機を打ち切られた読み取り処理が、ノード ID を再利用したり、新しい観測に古い参照を上書きしたりすることはできません。
+- 復旧には操作の予算に残り時間が必要です。`act` は許可します。判定では `vision: true` または `'only'` が必要です。
+- マスキングの失敗、キャンセル、回復不能なエンジンエラーでは、引き続き観測を停止します。
 
 ## surfaceOf
 
@@ -1019,7 +1436,7 @@ live!.context();                  // its BrowserContext
 
 | エラー | 発生条件 |
 | --- | --- |
-| `INVALID_STATE` | アクティブな試行の外でアクセサーを呼び出した場合。 |
+| `INVALID_STATE` | アクティブな試行の外でアクセサーを呼び出した場合、または 2 つ目の `web()` のようにこのプロセスで開始していないハンドルで呼び出した場合。 |
 
 ## 型
 
@@ -1029,8 +1446,9 @@ live!.context();                  // its BrowserContext
 `BrowserProviderScope`、`BrowserRequest`、`BrowserLease`、
 `BrowserReleaseContext`、`BrowserProviderDownloads`、
 `BrowserDownloadContext`、`PlaywrightLiveSurface`、`Browser`、`FrameScreen`、
-`BrowserExpectation`、`WebRoute`、`RouteFulfillResponse`、
-`RouteContinueOverrides`、`RouteMatcher`、`WebResponse`、`Cookie`、`CookieFields`、
+`BrowserExpectation`、`BrowserClock`、`ClockTime`、`ClockTicks`、`WebRoute`、`RouteFulfillResponse`、
+`RouteContinueOverrides`、`RouteMatcher`、`WebRequest`、`WebResponse`、
+`PageResponse`、`Cookie`、`CookieFields`、
 `CookieFilter`、`Dialog`、`DialogHandler`。
 
 実行時のエクスポートは `web`、[`surfaceOf`](#surfaceof)、および `browser` フィクスチャの型を持つ `test`、`describe`、`beforeEach`、`afterEach`、`beforeAll`、`afterAll` です。
@@ -1038,93 +1456,23 @@ live!.context();                  // its BrowserContext
 ### `WebOptions`
 
 ```ts
-/**
- * Options of the browser engine: how it drives the app. The app itself
- * (its `url`, `environment`, `identity`, and the command that starts it) is
- * the target's `app`.
- */
 export interface WebOptions {
-  /**
-   * Browser to launch, `chromium` by default. A `BrowserProvider` leases
-   * hosted browsers instead: one per worker slot at `prepare`, or one per
-   * attempt, each attached to over CDP and released when its scope ends. A
-   * provider implies chromium and excludes `connect`.
-   */
   readonly browser?: BrowserName | BrowserProvider;
-  /**
-   * Initial viewport of every attempt's page; default 1280 by 720. `null`
-   * emulates no size: the page fills the browser window, whatever size the
-   * window has (a hosted browser's live view, a headed run), and
-   * `browser.setViewport` still fixes one for the rest of the attempt.
-   */
+  readonly chromiumSandbox?: boolean;
   readonly viewport?: ViewportSize | null;
-  /**
-   * How the engine's own screencast records an attempt that records video.
-   * A browser provider that records (`BrowserProvider.record`) records in
-   * its place, and ignores these. Which attempts record is the config's
-   * `video`, not an engine option.
-   */
+  readonly deviceScaleFactor?: number;
   readonly screencast?: WebScreencastOptions;
-  /**
-   * Attach to a remote browser over CDP instead of launching locally. Requires
-   * the chromium browser (the default). Wired by a hosted-browser engine.
-   */
   readonly connect?: WebConnectOptions;
-  /**
-   * Headers added to every request that starts at the app's origin (the
-   * scheme, host, and port of `app.url`) or one in `credentialOrigins`.
-   * Useful for preview-protection tokens. A request that starts at another
-   * origin goes without them; a redirect keeps them, to any origin.
-   * Names are case-insensitive and replace existing headers of the same name.
-   * This enables request routing, disables the browser's HTTP cache, and
-   * blocks service workers.
-   */
   readonly headers?: Readonly<Record<string, string>>;
-  /**
-   * HTTP basic authentication. The browser answers a `401` challenge from the
-   * app's origin, or one in `credentialOrigins`, with these credentials.
-   */
   readonly basicAuth?: WebBasicAuth;
-  /**
-   * More origins that receive `headers` and `basicAuth`, such as
-   * `https://api.example.com`; requires `headers` or `basicAuth`.
-   */
   readonly credentialOrigins?: readonly string[];
-  /**
-   * The attribute that carries an element's test id: what the `testId` query
-   * (`screen.getByTestId`) resolves and what `SemanticNode.testId` reports.
-   * Defaults to `data-testid`.
-   */
   readonly testIdAttribute?: string;
-  /**
-   * The `User-Agent` every attempt's context sends and `navigator.userAgent`
-   * reports, for an app that switches into a test mode on a marker in the
-   * agent string. Defaults to the browser's own. A `user-agent` entry in
-   * `headers` beside it is `INVALID_CONFIG`, and so is a persistent context
-   * (`connect.reconnectEndpoint`, or a provider with `scope: 'attempt'`).
-   */
   readonly userAgent?: string;
-  /**
-   * The locale every attempt's context runs in, a BCP 47 tag such as
-   * `de-DE`: what `navigator.language`, `Intl` formatting, and the
-   * `Accept-Language` header report. Defaults to the browser's own. An
-   * `accept-language` entry in `headers` beside it is `INVALID_CONFIG`, and
-   * so is a persistent context.
-   */
   readonly locale?: string;
-  /**
-   * The IANA time zone every attempt's context runs in, such as
-   * `Europe/Berlin`: what `Date` and `Intl` resolve local time against.
-   * Defaults to the machine's. A persistent context is `INVALID_CONFIG`.
-   */
   readonly timezoneId?: string;
-  /** The `prefers-color-scheme` every page reports. See [Media emulation](#media-emulation). */
   readonly colorScheme?: WebMedia['colorScheme'];
-  /** The `prefers-reduced-motion` every page reports. See [Media emulation](#media-emulation). */
   readonly reducedMotion?: WebMedia['reducedMotion'];
-  /** Scripts every document runs before the page's own. See [Init scripts](#init-scripts). */
   readonly initScripts?: readonly WebInitScript[];
-  /** Launches Chromium or Firefox with WebMCP, for `browser.webmcp`. See [WebMCP](#webmcp). */
   readonly webmcp?: boolean;
 }
 ```
@@ -1132,19 +1480,9 @@ export interface WebOptions {
 ### `Browser` インターフェース
 
 ```ts
-/**
- * The browser the attempt drives, showing one active tab. Navigation, reads,
- * `locator`, `frameLocator`, `evaluate`, `waitForResponse`, `waitForDownload`,
- * the keyboard and mouse, `expect(browser)`, and `screen` act on the active
- * tab; cookies, routes, and dialog handlers cover the whole browser, every
- * tab included. A tab the app opens (a `target="_blank"` link,
- * `window.open`) joins `tabs()` but does not become active on its own:
- * `waitForPopup` makes the tab its trigger opens active, and `activate`
- * any other. When the active tab closes, the tab that opened it is active
- * again.
- */
 export interface Browser extends Expectable<BrowserExpectation> {
-  /** Navigates to an allowed URL. */
+  readonly name: BrowserName;
+  readonly version: string;
   goto(
     url: string,
     options?: {
@@ -1152,128 +1490,78 @@ export interface Browser extends Expectable<BrowserExpectation> {
       timeout?: number;
     },
   ): Promise<void>;
-  /** Reloads the current document. */
   reload(options?: ActionOptions): Promise<void>;
-  /** Navigates browser history back once. */
   back(options?: ActionOptions): Promise<void>;
-  /** Navigates browser history forward once. */
   forward(options?: ActionOptions): Promise<void>;
-  /** Returns the current URL. */
   url(): Promise<string>;
-  /** Returns the current title. */
   title(): Promise<string>;
-  /** Waits for the current URL to match. */
   waitForURL(url: string | RegExp, options?: { timeout?: number }): Promise<void>;
-  /** Creates a web-only CSS or XPath locator. */
-  locator(selector: string): Locator;
-  /** Creates a screen query scope inside one iframe. */
+  locator(selector: string, options?: { within?: Locator }): Locator;
   frameLocator(selector: string): FrameScreen;
-  /** Evaluates trusted test code in the page: a function, or a string expression whose value is returned, called first if it is a function. */
   evaluate<T extends JsonValue>(fn: string | (() => T | Promise<T>)): Promise<T>;
-  /** Evaluates trusted test code with one required JSON-safe argument. */
   evaluate<T extends JsonValue, Arg extends JsonValue>(
     fn: string | ((arg: Arg) => T | Promise<T>),
     arg: Arg,
   ): Promise<T>;
-  /** Adds a script every document runs before the page's own, from the next navigation on. */
   addInitScript(script: string | { path: string } | (() => unknown)): Promise<void>;
-  /** Adds an init script function called with one JSON argument. */
   addInitScript<Arg extends JsonValue>(script: (arg: Arg) => unknown, arg: Arg): Promise<void>;
-  /** Adds an attempt-scoped network route, optionally narrowed to one HTTP method. */
   route(
     pattern: string | RegExp | RouteMatcher,
     handler: (route: WebRoute) => void | Promise<void>,
   ): Promise<void>;
-  /**
-   * Removes the routes registered with the same pattern: the same string or
-   * `RegExp` source and flags, and the same method for a `{ method, url }`
-   * pattern. It does not URL-match registered routes.
-   */
   unroute(pattern: string | RegExp | RouteMatcher): Promise<void>;
-  /** Removes all routes registered by this browser fixture, preserving the configured headers. */
   unrouteAll(): Promise<void>;
-  /** Waits for a matching response, optionally narrowed to one HTTP method. */
   waitForResponse(
-    pattern: string | RegExp | RouteMatcher,
+    pattern: string | RegExp | RouteMatcher | ((response: PageResponse) => boolean | Promise<boolean>),
     options?: { timeout?: number },
-  ): Promise<WebResponse>;
-  /** Returns cookies visible to the current context. */
-  cookies(): Promise<Cookie[]>;
-  /** Sets cookies after URL validation. */
+  ): Promise<PageResponse>;
+  waitForRequest(
+    pattern: string | RegExp | RouteMatcher | ((request: WebRequest) => boolean | Promise<boolean>),
+    options?: { timeout?: number },
+  ): Promise<WebRequest>;
+  cookies(urls?: string | readonly string[]): Promise<Cookie[]>;
   setCookies(cookies: readonly Cookie[]): Promise<void>;
-  /** Removes matching cookies only; without filters removes every cookie, preserving other storage. */
   clearCookies(options?: CookieFilter): Promise<void>;
-  /** Sets the viewport size. */
   setViewport(size: { width: number; height: number }): Promise<void>;
-  /** Emulates CSS media features on every open tab and every tab opened after them. */
   emulateMedia(media: WebMedia): Promise<void>;
-  /** Registers an attempt-scoped dialog handler and returns an unsubscribe function. */
+  setNetwork(state: 'online' | 'offline'): Promise<void>;
   onDialog(handler: DialogHandler): Promise<() => Promise<void>>;
-  /** Returns the open tabs, in the order they opened. */
   tabs(): readonly BrowserTab[];
-  /**
-   * Runs a trigger and waits for the tab it opens, then resolves with that
-   * tab once it is the active tab. The wait takes the first tab the app
-   * opens after it starts, which can be one an earlier action opened whose
-   * page loaded only now. Rejects with `ACTION_FAILED` when no tab opens
-   * within the timeout, naming the page when a tab was still loading it.
-   */
   waitForPopup(trigger: () => Promise<void>, options?: { timeout?: number }): Promise<BrowserTab>;
-  /** Opens a blank tab in the same browser context, sharing its cookies and storage, and makes it the active tab. */
   newTab(): Promise<BrowserTab>;
-  /** Runs a trigger and waits for its download. */
   waitForDownload(
     trigger: () => Promise<void>,
     options?: { timeout?: number },
   ): Promise<{ path: string; absolutePath: string; suggestedFilename: string }>;
-  /** Runs one trigger and waits for the requested number of completed downloads. */
   waitForDownloads(
     trigger: () => Promise<void>,
     options: { count: number; timeout?: number },
   ): Promise<readonly { path: string; absolutePath: string; suggestedFilename: string }[]>;
-  /** Viewport-level keyboard, for whatever has focus. */
   readonly keyboard: {
-    /** Sends one key. */
     press(key: string): Promise<void>;
-    /** Holds one key until up; repeated down calls send a repeat event. */
     down(key: string): Promise<void>;
-    /** Releases a held key. */
     up(key: string): Promise<void>;
-    /** Types plain text. */
     type(text: string): Promise<void>;
   };
-  /**
-   * Direct pointer input from test code, independent of agent observations.
-   * After CDP recovery, test code can read current geometry with `evaluate`
-   * before starting a pointer sequence.
-   */
   readonly mouse: {
-    /** Moves the pointer. */
     move(x: number, y: number): Promise<void>;
-    /** Scrolls the pointer wheel. */
     wheel(deltaX: number, deltaY: number): Promise<void>;
-    /** Presses the primary pointer button. */
     down(): Promise<void>;
-    /** Releases the primary pointer button. */
     up(): Promise<void>;
   };
-  /** The tools the active tab's page registers through WebMCP. See [WebMCP](#webmcp). */
   readonly webmcp: {
-    /** Returns the tools the page has registered now. */
     tools(): Promise<readonly WebMcpTool[]>;
-    /** Calls one tool and resolves with what its `execute` resolved to. */
     callTool(name: string, input?: { readonly [key: string]: JsonValue } | null): Promise<JsonValue>;
   };
+  readonly clock: BrowserClock;
 }
 ```
 
 ### JsonValue
 
 ```ts
-/** A JSON scalar. */
 export type JsonPrimitive = string | number | boolean | null;
 
-/** Data that survives JSON serialization. */
 export type JsonValue =
   | JsonPrimitive
   | { readonly [key: string]: JsonValue }
@@ -1282,4 +1570,4 @@ export type JsonValue =
 
 ## 関連項目
 
-[ブラウザガイド](/web)では、これらのメンバーを使う実践例と[ホスト型ブラウザ](/reference/web#hosted-browsers)を説明しています。プラットフォーム共通の操作は [`app`](/reference/app) フィクスチャにあります。
+[Web ガイド](/web)では、アプリの起動、保護されたプレビュー、ビューポートを説明しています。プラットフォーム共通の操作は [`app`](/reference/app) フィクスチャにあります。

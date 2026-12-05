@@ -1,8 +1,9 @@
 ---
 title: 模型
-description: 使用自己的订阅、API 密钥或本地服务器配置模型。
+description: "在 e2e.config.ts 中为智能体步骤选择 AI 模型，可使用网关、搭配自有 API 密钥的 AI SDK 提供方、本地服务器，或你已有的订阅。"
 "og:image": "https://e2e.com/docs/images/og/models.png?v=5d360f2457"
 "twitter:image": "https://e2e.com/docs/images/og/models.png?v=5d360f2457"
+keywords: [LLM, API key, OpenAI, Claude, GPT, AI Gateway, OpenRouter]
 ---
 
 import { ModelProvider } from '../snippets/model-provider.jsx';
@@ -143,7 +144,7 @@ bunx e2e run
 </Steps>
 
 <Accordion title="拒绝强制工具选择的模型">
-智能体步骤在每一轮都会要求模型调用工具。Claude Opus 5.5、Sonnet 5.5 和 Fable 5.1 拒绝这种请求形式；DeepSeek 的 V4 模型（`@ai-sdk/deepseek`）默认启用思考，因此也会拒绝；Muse Spark 模型只接受 `auto`。e2e 会改用 `auto` 继续运行，后续使用该模型的步骤也会从一开始就使用这种方式。思考功能可以保持开启。
+智能体步骤在每一轮都会要求模型调用工具。Claude Opus 5.5、Sonnet 5.5 和 Fable 5.1 拒绝这种请求形式；DeepSeek 的 V4 模型（`@ai-sdk/deepseek`）默认启用思考，因此也会拒绝；Muse Spark 模型只接受 `auto`。启用手动扩展思考时，Claude 同样会拒绝强制工具调用。在这些情况下，e2e 都会改用 `auto` 继续运行并保留思考设置。如果拒绝信息表明该模型从不接受强制选择（如 Fable 5.1 和 Muse Spark），则该模型上的所有后续步骤都会直接以 `auto` 开始。否则，该模型上使用相同 `providerOptions` 的后续步骤会以 `auto` 开始，而使用其他 `providerOptions` 的智能体仍保留强制工具调用。
 </Accordion>
 
 <Accordion title="Claude Opus 5.5、Sonnet 5.5 和 Fable 5.1">
@@ -198,8 +199,7 @@ const agent = {
 
 模型输入包括经过脱敏的屏幕、步骤指令，以及智能体请求的截图。响应返回后，e2e 不会从提供方读取任何先前数据，因此运行过程无需提供方存储状态。
 
-每个模型请求都会标识 e2e：`User-Agent` 以 `e2e/<version> (<platform>; <arch>)` 开头；对于 Vercel AI Gateway 和 OpenRouter，还会添加 `HTTP-Referer:
-https://e2e.com` 和 `X-Title: e2e`。这些值会替换提供方实例上设置的同名请求头。
+每个模型请求都会标识 e2e：`User-Agent` 以 `e2e/<version> (<platform>; <arch>)` 开头；对于 Vercel AI Gateway 和 OpenRouter，还会添加 `HTTP-Referer: https://e2e.com` 和 `X-Title: e2e`。这些值会替换提供方实例上设置的同名请求头。
 
 <AccordionGroup>
 <Accordion title="OpenAI 和 Azure OpenAI：零数据保留">
@@ -229,6 +229,7 @@ const agent = {
 | 内置智能体没有模型 | `MODEL_UNAVAILABLE` | 设置 `agents.<name>.model`。 |
 | GitHub Copilot 未向你的账户提供该模型 | `MODEL_UNAVAILABLE` | 选择你的套餐提供的 ID。参阅[选择模型](/subscriptions#pick-a-model)。 |
 | 在加载配置时读取密钥的提供方没有找到密钥 | `CONFIG_LOAD_FAILED` | 设置密钥。 |
+| 未设置模型的密钥变量 | `MODEL_UNAVAILABLE` | 设置消息中指出的变量，例如 `AI_GATEWAY_API_KEY`。只有调用模型的步骤会失败。已录制的 `agent.act` 步骤以及不调用智能体的测试仍会运行。 |
 | 第一次模型调用时身份验证失败 | `MODEL_PROVIDER_FAILED` | 检查提供方的 API 密钥，或运行 `npx e2e login` 使用订阅登录。对于 Vercel OIDC，消息只会提到 `AI_GATEWAY_API_KEY`。检查 `vercel login` 和 `.vercel/project.json`。 |
 | 缺少 `ai` 包 | `MODEL_UNAVAILABLE` | 安装 `ai`。参阅[选择网关或提供方](#pick-a-gateway-or-a-provider)。 |
 | 步骤的第二轮因 `Item with id 'rs_…' not found` 而失败 | `MODEL_PROVIDER_FAILED` | 保持 `providerOptions` 中的 `store` 关闭（默认值），或直接调用 OpenAI，不经过网关。 |

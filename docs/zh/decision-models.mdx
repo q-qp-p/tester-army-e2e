@@ -1,13 +1,13 @@
 ---
 title: 决策模型
-description: 使用决策模型和小型文本模型执行受限操作，替代完整的 LLM 智能体。
+description: "使用 @e2e-dev/decision 通过决策模型和小型文本模型运行 agent.act 和 agent.assert，替代完整的 LLM 智能体。"
 "og:image": "https://e2e.com/docs/images/og/decision-models.png?v=bc0d69c206"
 "twitter:image": "https://e2e.com/docs/images/og/decision-models.png?v=bc0d69c206"
 ---
 
 `@e2e-dev/decision` 通过决策模型运行 `agent.act` 和 `agent.assert`，替代 LLM 智能体。对于每次操作，决策模型根据目标、最近的操作和最新的语义树，先选择操作，再选择元素。它不会生成自由文本，字段值由一个小型文本模型生成。运行器仍会对每次操作进行授权。
 
-任何以概率回答 `choice` 问题的 AI SDK 决策模型都可以使用，例如 TypeSafe Jev 或 OpenAI `gpt-6-luna`。`evaluationModel()` 实例也适用。如果 `model` 是模型 ID 字符串或语言模型，配置加载会以 `INVALID_CONFIG` 失败。
+任何以概率回答 `choice` 问题的 AI SDK 决策模型都可以使用，例如 TypeSafe Jev 或 OpenAI `gpt-6-luna`（包括 `evaluationModel()` 实例）。传入普通字符串或标准语言模型会导致配置校验失败。
 
 同一个包中的 `decisionFilter()` 只运行拉取请求（PR）可能影响的测试。参阅[测试过滤器](/filters)。
 
@@ -104,15 +104,13 @@ const executor = decisionExecutor({
 
 当决策模型选择 `type` 时，文本模型会根据目标、参数、字段标签和页面文本生成值。执行器会原样输入该字符串。如果目标中没有值，它不会输入任何内容，决策模型会重新选择。对于 `upload`，文本模型会列出目标或参数指定的项目相对路径，运行器对每条路径进行授权。模型输出绝不会用作选择器、URL 或按键。
 
-密码字段不会传给文本模型。只有 `typeSecret` 可以通过已声明的句柄填入机密值。
+密码字段不会传给文本模型，除非页面脚本向 e2e 隐藏了该字段。在这种情况下，文本模型会看到其值，`type` 也可以填入它（[脱敏的边界](/reference/security#where-redaction-stops)）。只有 `typeSecret` 可以通过已声明的句柄填入已配置的机密值。
 
 文本模型还负责回答 `waitFor` 和 `extract`。你也可以在 agents 条目上设置 `model`，替代 `textModel`。如果两者都没有设置，执行器不会提供 `type`、`upload`、`tap_at` 或 `type_at`。
 
 ## 完成步骤
 
-当决策模型回答 `done` 或 `failed` 时，执行器会根据最新屏幕，通过一个问题核实该声明：这个步骤的任务完成了吗？该检查不会看到模型的推理过程或机密值。
-
-确认后的 `done` 会使步骤通过，确认后的 `failed` 会使步骤以 `ACTION_FAILED` 失败。未经确认的声明会作为历史记录返回给决策模型。第二次出现未经确认的声明时，步骤会结束：如果屏幕与目标相矛盾，则为 `ACTION_FAILED`；否则为 `blocked`，错误代码为 `AUTOMATION_UNSUPPORTED`。
+当决策模型给出 `done` 或 `failed` 时，执行器会在最新屏幕上复核任务是否确实完成（不会看到模型的推理过程或机密值）。确认后的结果会结束该步骤；未经确认的声明会退回给模型一次，之后再使步骤失败或受阻。
 
 ## 阈值
 
@@ -179,13 +177,12 @@ const executor = decisionExecutor({
 
 ## 限制
 
-- 不支持 `navigate`。应用内导航通过对链接执行 `tap` 完成。URL 应写在测试代码中（`browser.goto`、`app.open`）。
-- 不支持多选 `listbox`，也不支持 `scrollUntil`。`type_at` 不会先清空绘制的字段，因此适合空字段。
-- 描述绘制控件的文本模型看不到像素。它无法遵循仅以绘制文本呈现的指令，例如向导中绘制的“点击圆圈”。
+- 没有 `navigate` 工具：在应用内点击链接，将 URL 写在测试代码中（`app.open`、`browser.goto`）。
+- 不支持多选 `listbox` 或 `scrollUntil`，且 `type_at` 不会先清空绘制的字段（适合空字段）。
+- 文本模型看不到截图，因此无法读取仅以绘制像素呈现的指令（例如画布上的提示）。
 - 每次决策调用和文本调用都计入 `maxModelCalls`。
-- 连续三次操作失败或未产生变化时，步骤会以 `AUTOMATION_UNSUPPORTED` 受阻。
-- 如果提供方拒绝回答某个问题，步骤会以 `MODEL_OUTPUT_INVALID` 失败。
-- 每个问题最多有 255 个选项，这是 TypeSafe 的限制。在更大的屏幕上，视口中的节点优先，其余节点计为省略，因此模型可以滚动。
+- 连续三次操作失败或未产生变化会使步骤受阻。
+- 每个问题最多 255 个选项（TypeSafe 的限制）；在大型页面上，可见元素优先，模型可以通过滚动访问其余元素。
 
 ## 下一步
 

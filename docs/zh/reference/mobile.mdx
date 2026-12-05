@@ -1,8 +1,9 @@
 ---
 title: 移动端
-description: iOS 和 Android 的移动端引擎选项与 device 测试夹具。
+description: "@e2e-dev/mobile 的 API 参考，用于 iOS 模拟器、Android 模拟器和已连接手机的引擎，包含其选项和 device 测试夹具。"
 "og:image": "https://e2e.com/docs/images/og/reference/mobile.png?v=3da450961d"
 "twitter:image": "https://e2e.com/docs/images/og/reference/mobile.png?v=3da450961d"
+keywords: [iOS, Android]
 ---
 
 `@e2e-dev/mobile` 是用于 iOS 模拟器、Android 模拟器和已连接手机的引擎，通过 [agent-device](https://github.com/callstack/agent-device) 驱动。它提供 `device` 测试夹具。`agent`、`app`、`screen` 和 `expect` 的用法与其他环境相同；本页介绍设备测试目标特有的功能。
@@ -74,9 +75,9 @@ export default {
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
 | [`settle`](#settle) | `number \| false` | `150` |
 | [`transition`](#transition) | `number` | `500` |
-| [`videoTouches`](#videotouches) | `boolean` | `true` |
+| [`videoTouches`](#videotouches) | `boolean` | `false` |
 
-每个可选值也都接受 `undefined`，因此直接从 `process.env` 读取的值无需条件展开。以下各条目展示相应成员的声明。
+每个可选值也都接受 `undefined`，因此直接从 `process.env` 读取的值无需条件展开。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -90,7 +91,6 @@ export default {
 #### `platform`
 
 ```ts
-/** Platform the target's device runs. */
 readonly platform: MobilePlatform;
 ```
 
@@ -98,34 +98,9 @@ readonly platform: MobilePlatform;
 mobile({ platform: 'android' });
 ```
 
-- `'ios'` 或 `'android'`。必填。
-
 #### `device` 选项
 
 ```ts
-/**
- * Device to use: a simulator or emulator by name, simulator UDID, or
- * emulator serial (`emulator-5554`), or a connected phone by name. A list
- * is a pool: the engine declares one worker per entry and worker slot `n`
- * drives the `n`th, so `workers` at or above the pool size runs the target's
- * files across every device at once. Omitted, the pool is every booted device
- * of the platform at `prepare` that no other agent-device session holds, as
- * many as the run has slots. A paired iPhone or iPad that is reachable (USB or network) counts as booted and
- * joins the pool. With none booted, agent-device boots a shut-down one: on
- * iOS an iPhone over an iPad over an Apple TV, on Android a phone or tablet
- * over a TV, then the newest OS, then name order (a stopped Android emulator
- * reports no OS version, so the name decides). With every booted one held,
- * `prepare` fails. A `DeviceProvider` leases hosted devices
- * instead: one per worker slot at `prepare`, each driven through the daemon
- * and client configuration the lease names. A replacement worker resumes a
- * healthy agent-device session on the same lease. Forced worker shutdown
- * can close the session. `device.closeApp()` ends the agent-device session,
- * allowing another session to take the device. If agent-device has not
- * confirmed a recording stop, the engine resets the recording before the
- * next attempt. This reset also ends the session. The provider lease stays
- * held until run end. At run end, the engine closes its sessions and the
- * provider releases its leases.
- */
 readonly device?: string | readonly string[] | DeviceProvider | undefined;
 ```
 
@@ -136,35 +111,20 @@ mobile({ platform: 'android', device: 'emulator-5554' });
 mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] });
 ```
 
+- 传入名称时，按名称、模拟器 UDID 或模拟器序列号（`emulator-5554`）选择模拟器，或按名称选择已连接的手机。
+- 传入列表时表示设备池：引擎会为每个条目声明一个工作进程，工作进程槽位 `n` 驱动第 `n` 个设备，因此将 `workers` 设为不小于设备池大小即可在所有设备上并行运行该测试目标的测试文件。
+- 省略 `device` 时，设备池为 [`prepare`](#boot-and-prepare) 阶段该平台上所有已启动且未被其他 agent-device 会话占用的设备，数量不超过运行拥有的槽位数。已配对且可访问（通过 USB 或网络）的 iPhone 或 iPad 也视为已启动设备。如果所有已启动设备都被占用，`prepare` 会失败。
+- 如果没有已启动的设备，agent-device 会启动一台已关闭的设备：iOS 按 iPhone 优先于 iPad 优先于 Apple TV，Android 按手机或平板优先于 TV，其次按最新系统版本，最后按名称排序。已停止的 Android 模拟器不上报系统版本，因此按名称决定。
+- 传入 `DeviceProvider` 时改为租用托管设备：在 `prepare` 阶段为每个工作进程槽位租用一台，并保持租约直至运行结束。
+- `device.closeApp()` 会结束 agent-device 会话，从而允许其他会话接管该设备。
 - 只要每个 `device` 条目指定不同的设备，两个工作进程就不会操作同一台设备。
-- 未设置 `device` 时，会跳过其他工具通过自己的 agent-device 会话占用的已启动模拟器。没有被占用的已启动设备仍会加入设备池，例如你正在手动使用的设备：请明确指定设备，避免运行使用它。
+- 未设置 `device` 时，未被占用的已启动设备（例如你正在手动使用的设备）会加入设备池：请明确指定设备，避免运行使用它。
+- 如果设备池中的设备在运行准备阶段被其他 agent-device 会话占用，引擎会将其替换为下一台空闲设备。如果没有空闲设备，包含多个工作进程的运行会减少一个工作进程并继续。明确指定的设备或提供方的租约不会被替换。
 - [托管设备](/mobile#hosted-devices)介绍了 `DeviceProvider` 契约和提供方示例。
-
-```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
-import { mobile } from '@e2e-dev/mobile';
-
-const iphones = mobile({
-  platform: 'ios',
-  device: ['iPhone 17', 'iPhone 17 Pro'],
-});
-
-export default {
-  targets: [{ name: 'ios', engine: iphones, app: { bundleId: 'com.example.app' } }],
-  workers: 2,
-} satisfies E2EConfig;
-```
 
 #### `session`
 
 ```ts
-/**
- * agent-device session name, before the worker slot: slot `n` drives its
- * device under `<session>-<n>`, `e2e-<target name>-<n>` by default. One run
- * per session at a time: concurrent runs on the same session interleave
- * taps. Without this option a `launch()` host
- * drives `e2e-<target name>-<host token>-<n>`, a session of its own.
- */
 readonly session?: string | undefined;
 ```
 
@@ -172,14 +132,13 @@ readonly session?: string | undefined;
 mobile({ platform: 'ios', session: 'checkout' }); // default: e2e-<target name>
 ```
 
+- 该名称位于工作进程槽位之前：槽位 `n` 使用 `<session>-<n>` 驱动设备，默认为 `e2e-<target name>-<n>`。
+- 每个会话同一时间只能执行一次运行：在同一会话上并发运行会导致点击操作交错。
+- 未设置此选项时，`launch()` 宿主会使用专属会话 `e2e-<target name>-<host token>-<n>`。
+
 #### `snapshot`
 
 ```ts
-/**
- * What an observation captures. `full` (default) includes static text, so
- * judgments can read values; `interactive` keeps only actionable nodes and
- * is cheaper on screens with long lists.
- */
 readonly snapshot?: 'full' | 'interactive' | undefined;
 ```
 
@@ -187,22 +146,11 @@ readonly snapshot?: 'full' | 'interactive' | undefined;
 mobile({ platform: 'android', snapshot: 'interactive' }); // default: 'full'
 ```
 
+指定观察时捕获的内容。`'full'` 包含静态文本，便于判定读取数值；`'interactive'` 仅保留可操作节点，在包含长列表的屏幕上开销更低。
+
 #### `settle`
 
 ```ts
-/**
- * How long the UI must hold still after a tap, fill, screen scroll, or
- * back before the agent observes again, in milliseconds; `false` skips the
- * wait. The wait keeps that observation off a transition frame; the runner's
- * own polling (`expect`, actions waiting for their node) covers the rest,
- * so a short window suffices. Default 150.
- * Every frame of a running animation changes the tree, so a 150 ms
- * window still catches a transition in flight; raise it for slow devices
- * or apps that settle in stages, or lower it to 0 to keep only the first
- * re-observation. A test's steps do not settle, except `device.back()`:
- * `expect` verifies their outcome, and `transition` covers a control that is
- * still arriving.
- */
 readonly settle?: number | false | undefined;
 ```
 
@@ -210,20 +158,13 @@ readonly settle?: number | false | undefined;
 mobile({ platform: 'ios', settle: 300 }); // default: 150
 ```
 
+- 指定点击、输入、屏幕滚动或返回后，UI 必须保持静止的时长（毫秒），之后智能体再重新观察；`false` 跳过等待。
+- 对于较慢的设备或分阶段稳定的应用可以调高该值，或将其降至 `0` 以仅保留首次重新观察。
+- 测试自身的步骤不会等待稳定，只有 `device.back()` 例外：`expect` 会验证操作结果，[`transition`](#transition) 会处理仍在过渡中的控件。
+
 #### `transition`
 
 ```ts
-/**
- * Wait before acting on a control that just appeared or moved, in
- * milliseconds. Default 500. Accessibility bounds cannot tell a sliding
- * control from a landed one (iOS reports the final frame at once, Android
- * the frame in flight), so the control is found again in a fresh snapshot
- * once the wait is over and acted on where it landed. Unmoved controls are
- * acted on immediately only when keyboard visibility is unchanged. Opening
- * or closing the keyboard also uses the remaining budget. Screen swipes in
- * tests wait out the remaining budget before scrolling. Raise it for slower
- * transitions.
- */
 readonly transition?: number | undefined;
 ```
 
@@ -231,28 +172,28 @@ readonly transition?: number | undefined;
 mobile({ platform: 'ios', transition: 800 }); // default: 500
 ```
 
+对刚出现或移动的控件执行操作前的等待时间（毫秒）。如果过渡动画较慢，可以调高该值。
+
+- 未移动的控件仅在键盘可见性未变化时才会立即操作。打开或关闭键盘同样使用剩余的过渡预算。
+- 测试中的屏幕滑动会等待剩余预算耗尽后再滚动。
+
 如果控件在等待期间变化，操作会在自身超时范围内重新查找控件，再执行操作。
 
-[`device`](#device) 上的 `back`、`home`、`shake`、`alert`、`dismissKeyboard`、`setOrientation` 和 `fold` 会改变屏幕，因此在此预算中与点击一样计为操作。随它们打开的屏幕一起出现的控件，会等待该预算耗尽后才接受下一次操作。
+[`device`](#device) 上的 `back`、`home`、`pressRemote`、`pressButton`、`shake`、`lock`、`unlock`、`alert`、`dismissKeyboard`、`setOrientation` 和 `fold` 会改变屏幕，因此在此预算中与点击一样计为操作。随它们打开的屏幕一起出现的控件，会等待该预算耗尽后才接受下一次操作。
 
-`fill` 和 `clear` 会在输入前重新读取字段。字段缺失、安全状态变化或捕获不完整时，会在修改前返回 `NODE_STALE`，然后在重新观察后重试。非输入测试目标返回 `UNSUPPORTED_CAPABILITY`。iOS 的 `other` 是平台未分类元素的类型；当它包含值或仅包含文本时，可以向其中输入，因为自绘字段（Compose Multiplatform、Flutter）可能以这种形式呈现。
+对缺失、安全状态发生变化或捕获不完整的字段调用 `fill` 和 `clear` 时，会在输入前返回 `NODE_STALE`，然后在重新观察后重试。非输入测试目标返回 `UNSUPPORTED_CAPABILITY`。iOS 的 `other` 是平台未分类元素的类型；当它包含值或仅包含文本时，可以向其中输入，自绘字段（Compose Multiplatform、Flutter）就可能以这种形式呈现。
 
 #### `videoTouches`
 
 ```ts
-/**
- * Whether a video recording draws agent-device's touch indicator where a
- * test tapped. Default `true`. `false` records the plain screen, and skips
- * the pass that draws the indicator once the recording stops: on a hosted
- * daemon such as Expo Simulators' that pass can outlast the attempt's
- * `cleanupTimeout`.
- */
 readonly videoTouches?: boolean | undefined;
 ```
 
 ```ts
-mobile({ platform: 'ios', videoTouches: false }); // default: true
+mobile({ platform: 'ios', videoTouches: true }); // default: false
 ```
+
+控制引擎通过 agent-device 录制的视频是否在测试点击位置绘制触控指示器。设为 `true` 会在停止录制时增加一次绘制指示器的处理过程。该过程对每次以这种方式录制的尝试都会执行，即使视频随后会被 [`retain-on-failure`](/reference/config#video) 丢弃，且耗时计入尝试的 `cleanupTimeout`。设备提供方自带的录制会忽略此选项。
 
 #### 被测应用
 
@@ -273,7 +214,7 @@ export default {
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
-| `INVALID_CONFIG` | 加载配置时：既没有 `app.bundleId` 也没有 `app.appPath`；设置了 `app.url`（尚不支持）；`bundleId` 中包含链接（测试通过 `device.openLink` 打开链接）；权限名称未知。 |
+| `INVALID_CONFIG` | 加载配置时：既没有 `app.bundleId` 也没有 `app.appPath`；设置了 `app.url`（尚不支持）；`bundleId` 中包含链接（测试通过 `device.openLink` 打开链接）；权限名称未知；在 Android 测试目标的对象中包含 Apple 启动参数（例如 `AppleLocale`）或 `am start` 无法传递的列表项。 |
 | `UNSUPPORTED_CAPABILITY` | 对未设置 `app.bundleId` 的测试目标，在安装构建产物前调用 `app.open()`、`app.restart()` 或 `app.clearState()`。 |
 
 #### 启动参数和权限
@@ -297,24 +238,26 @@ export default {
 ```
 
 - iOS 将参数交给应用进程（`ProcessInfo.processInfo.arguments`）。Android 将其追加到 `am start`，因此 `['--ez', 'e2e', 'true']` 是一个布尔类型的 intent extra。
+- 对象形式为每个参数指定名称。
+  - 在 iOS 上，每个条目都会转为 `NSUserDefaults` 可读取的 `-name value` 格式。可能被解析器识别为 plist 或注释的字符串（例如 `(draft)`、`a b` 或 `//cdn`）会自动加上引号。读取 `ProcessInfo.processInfo.arguments` 的应用会收到这种格式，其中 `false` 变为 `NO` 且包含引号。如果你的应用读取 `ProcessInfo.processInfo.arguments`，请改用列表格式：`launchArguments: ['-flag', 'false', '-title', 'a b']`。
+  - 在 Android 上，每个条目都会转为对应值类型的 `am start` extra，应用使用相应的 `Intent` getter 读取。像 `1.0` 这样的整数值会作为 `int` 传递。Android 不读取 Apple 参数，因此在 Android 测试目标的对象中使用 `AppleLanguages` 或 `AppleLocale` 会抛出 `INVALID_CONFIG`。字符串列表会原样传给 `am start`。
+- 在 Android 上，对象中的列表为空，或列表项为空、包含逗号或以反斜杠结尾时，会抛出 `INVALID_CONFIG`。
 
-    ```ts title="e2e.config.ts"
-    export default {
-      targets: [
-        {
-          name: 'iphone',
-          engine: mobile({ platform: 'ios' }),
-          app: {
-            bundleId: 'com.example.app',
-            launchArguments: ['-flag', 'false', '-title', 'a b'],
-          },
-        },
-      ],
-    } satisfies E2EConfig;
-    ```
-- 每项权限为 `grant`、`deny` 或 `reset`。在 iOS 上，`deny` 会记录拒绝，应用会直接收到拒绝结果，不显示提示；在 Android 上，它会撤销权限，应用再次请求时系统会重新询问。
-- 权限在应用启动前按名称设置，不会先打开应用，因为 iOS 会终止权限发生变化的运行中应用，Android 会终止权限被撤销的应用。
-- 预热不会传入启动参数，也不会更改权限。
+| 值 | iOS | Android |
+| --- | --- | --- |
+| `'fr_FR'` | `-name fr_FR` | `--es name fr_FR` |
+| `'(draft)'` | `-name "(draft)"` | `--es name (draft)` |
+| `true` | `-name YES` | `--ez name true` |
+| `3` | `-name 3` | `--ei name 3`，超出 Java `int` 范围时使用 `--el` |
+| `1.5` | `-name 1.5` | `--ef name 1.5` |
+| `-1` | `-name "-1"` | `--ei name -1` |
+| `['fr', 'de']` | `-name (fr, de)` | `--esa name fr,de` |
+
+- 每项权限为 `grant`、`deny` 或 `reset`。`reset` 会将其恢复为尚未询问的状态，以便系统再次询问。在 iOS 上，`deny` 会记录拒绝，应用会直接收到拒绝结果，不显示提示；在 Android 上，它会撤销权限，应用再次请求时系统会重新询问。
+- `permissions: 'all'` 会授予平台能够设置的全部权限。它会替代权限映射；若要拒绝或重置某项权限，请按名称指定权限。
+  - 在 Android 上：授予应用 manifest 中声明的每项运行时权限。无法在运行时授予的权限（例如 `INTERNET`）会被跳过，因此未声明运行时权限的应用在启动时不会有任何更改。
+  - 在 iOS 模拟器上：授予运行时可设置的每项隐私服务，包括位置权限 `always`。模拟器不允许设置通知权限，请使用 `device.alert('accept')` 接受该提示。
+- [`prepare`](#boot-and-prepare) 阶段打开应用时不会传入启动参数，也不会更改权限。
 - [`device.openApp(app, { relaunch: true, launchArguments, permissions })`](#openapp) 对任意应用的单次启动执行相同操作。
 
 | 抛出错误 | 发生条件 |
@@ -326,44 +269,33 @@ export default {
 
 设备在 `prepare` 中启动，每次运行一次，且在运行计时开始之前完成，因此 CI 中的冷启动不会计入 `launchTimeout`。
 
-- [`device`](#device-option) 指定 `prepare` 使用哪些设备，以及引擎声明多少个工作进程。
-- 在 iOS 上，`prepare` 通过 agent-device 的 `prepare ios-runner` 在每台设备上启动自动化运行器，让首次启动开销在第一个测试之前完成。
-- 随后，在两个平台上，它都会在每台设备上打开一次测试目标的 `app.bundleId`。由测试套件自行安装的构建产物会在首次 `app.open()` 时启动；每次测试调用该方法时都会重新启动应用。
+- 在 iOS 上，`prepare` 会在每台设备上启动自动化运行器。
+- 随后，在两个平台上，它都会在每台设备上打开一次测试目标的 `app.bundleId`。由测试套件自行安装的构建产物会在首次 `app.open()` 时启动。
 - 设备无法启动，或运行器繁忙、卡死或超过看门狗时限时，运行会在 `prepare` 阶段结束。
 - 运行器因其他原因未启动时，会记录日志并留待第一次尝试处理，此时不会打开该设备上的应用。
 
-每台设备会输出一行日志，记录各准备步骤的耗时，包括失败的步骤。冷启动的 iOS 模拟器示例：
+每台设备会输出一行日志，记录各准备步骤的耗时，包括失败的步骤：`boot`、`iOS runner`（自动化运行器的启动，仅限 iOS），以及 `open <app>`（跳过打开操作时不显示）。冷启动的 iOS 模拟器示例：
 
 ```text
 ℹ booting E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5 (1 of 1)
 ℹ E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: boot 36.3s, iOS runner 61.6s, open dev.e2e.benchmark 9.2s
 ```
 
-- `boot` 是设备启动耗时，已启动的设备也需要几秒钟。
-- `iOS runner` 是自动化运行器的启动耗时，仅限 iOS。
-- `open <app>` 将应用置于前台，在冷启动设备上会启动应用。如果按上述规则跳过打开操作，则不显示此项。
-
-普通的应用打开失败会单独记录一行日志，运行继续。该行会在设备耗时行之前输出，耗时行仍列出失败的 `open <app>` 步骤：
-
-```text
-ℹ E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: dev.e2e.not.installed did not open (open dev.e2e.not.installed failed: Simulator device failed to launch dev.e2e.not.installed. Hint: The app bundle is not installed on this simulator. Run install before open.); the first attempt opens it
-```
+普通的应用打开失败会单独记录一行日志，格式为 `<device>: <app> did not open (<reason>); the first attempt opens it`，运行继续。
 
 <Note>
-当步骤停止等待或运行被中断时，等待中的点击、双击、连击、聚焦、选中或取消选中操作会被取消。这也包括用于关闭键盘提示的点击。
-
-已经发送到设备的输入仍可能完成。其他命令可能在调用方超时后继续执行；下一次尝试会等待它们完成。
+当步骤停止等待或运行被中断时，等待中的点击、双击、连击、聚焦、选中或取消选中操作会被取消。已经发送到设备的输入仍可能完成。其他命令可能在调用方超时后继续执行；下一次尝试会等待它们完成。
 </Note>
 
 #### 能力
 
 | 契约成员 | 设备上的行为 |
 | --- | --- |
-| `observe` | 带矩形边界的无障碍树。元素类型按[角色](#roles)中的列表映射；`Switch` 或 `CheckBox`，以及 Android `RadioButton`，携带设备报告的 `checked` 状态；`SecureTextField` 或被 Android UIAutomator 标记为 `password` 的字段是安全的 `textbox`。iOS 字段保留与标签相同的值（无标签字段以其文本命名）；Android 将文本视图标签重复作为值的情况会被去除。无障碍标识符（iOS）或资源 ID（Android）是节点的 `testId`。Android 节点优先使用应用设置的内容描述命名（React Native 的 `accessibilityLabel`），否则使用文本；它的 `text` 是显示的内容，因此带标签的文本视图或已填写字段会用标签响应 `getByLabel`，用文本响应 `getByText`。字段提示是其 `placeholder` 属性，无论当前是否显示。Compose Multiplatform 在 iOS 上不报告占位符：空字段会将绘制的文本追加到标签中（`Name, Ada Lovelace`），其下有一个 `StaticText` 子节点，因此该文本被视为字段的 `placeholder`，子节点则省略。空字段没有值：Android 会标记正在显示的提示，XCTest 会将空 iOS 字段的占位符报告为值，因此值与占位符去除首尾空白后相同的 iOS 字段会被视为空，即使输入的文本恰好与占位符一致也是如此。有一项 Android 行为来自 agent-device，而非平台本身：`rect` 和所有坐标点都是屏幕物理像素；它报告的显示密度尚未应用。Android 的状态栏和导航栏、沿屏幕边缘占据全宽的 `com.android.systemui` 窗口，以及 agent-device 在该边缘区域单独报告的窄状态图标（时钟、信号、电池）会被省略；通知栏、系统对话框，以及两侧留有边距的悬浮通知或其他弹出层会保留。按需提供像素，并将每个安全节点的边界区域涂黑。 |
-| `perform` | 支持 `tap`、`doubleTap`、`multiTap`、`longPress`、`fill`、`clear`、`hover`、`check`、`uncheck`、`press`（`Enter`、`Space` 或单个字符）、`swipe`、`dragTo`，以及可编辑字段上的 `focus`。点击 `switch` 或 `checkbox` 时会落在最内层的控件上，因为 UIKit 将设置行报告为一个带标签的开关，真正的切换控件是其子节点。`check` 和 `uncheck` 需要 `checked` 状态。两个平台上的开关都会报告此状态，原生 Android `CheckBox` 也是如此；React Native 复选框或单选按钮只有在应用设置 `accessibilityState.checked` 时才会报告。没有状态的控件会产生 `UNSUPPORTED_CAPABILITY`，请改为点击。`doubleTap` 是两次按下，在 iOS 上间隔 284 至 285 ms（agent-device 的 XCTest 点击节奏）：agent-device 自己的双击手势在 React Native `Pressable` 上只会被接收为一次按下。时间窗口为 300 ms 或更短的检测器可能会将这两次按下视为两次单击。`multiTap` 是以与 `doubleTap` 相同的节奏按下 `count` 次，因此同样适用上述短时间窗口的注意事项；`count` 超过 agent-device 的上限 200 时，会在按下前产生 `UNSUPPORTED_CAPABILITY`。在 iOS 上每次按下约需 285 ms，200 次约需一分钟，超过默认的操作超时（30 秒），因此较大的 `count` 需要传入更长的 `timeout`。`longPress` 默认按住一秒，除非测试传入 `duration`；这超过了 React Native `Pressable` 的 500 ms `delayLongPress`，以及应用设置的更长阈值。agent-device 自己的默认按住时间较短，会被这些控件识别为点击。未声明 `blur`、`selectOption`、`setInputFiles`、`scrollIntoView` 和 `secondaryTap`，也未声明 `tapModifiers`，因此带 `modifiers` 的 `tap`、`doubleTap` 或 `multiTap` 会产生 `UNSUPPORTED_CAPABILITY`。如果节点已被新快照替换，操作会重新查找节点，而不会操作其他元素。 |
-| `performAt` | 支持在屏幕坐标点执行 `tap`、`doubleTap`、`longPress` 和 `swipeTo`，因此 `screen.tapAt`、`screen.doubleTapAt`、`tap({ position })`、`screen.swipe({ from, to })` 以及智能体的 `tap_at` 能操作树中未列出的控件。不支持在坐标点执行 `hover`、`secondaryTap` 或 `dragTo`：触控在没有节点时不提供这些操作，因此 `hover_at` 需要已列出的控件。 |
+| `observe` | 带矩形边界的无障碍树。元素类型按[角色](#roles)中的列表映射；`Switch` 或 `CheckBox`，以及 Android `RadioButton`，携带设备报告的 `checked` 状态；`SecureTextField` 或被 Android 标记为 `password` 的字段是安全的 `textbox`。iOS 字段保留与标签相同的值（无标签字段以其文本命名）；Android 将文本视图标签重复作为值的情况会被去除。无障碍标识符（iOS）或资源 ID（Android）是节点的 `testId`。Android 节点优先使用应用设置的内容描述命名（React Native 的 `accessibilityLabel`），或使用文本；它的 `text` 是显示的内容，因此带标签的文本视图或已填写字段会用标签响应 `getByLabel`，用文本响应 `getByText`。节点还带有 `label`、`resource-id`、`class` 以及 Android 的 `content-desc` 属性（参阅 [`getAttribute`](/reference/screen#getattribute)）。字段提示是其 `placeholder` 属性，无论当前是否显示。Compose Multiplatform 在 iOS 上不报告占位符：空字段会将绘制的文本追加到标签中（`Name, Ada Lovelace`），其下有一个 `StaticText` 子节点，因此该文本被视为字段的 `placeholder`，子节点则省略。空字段没有值：值与占位符去除首尾空白后相同的 iOS 字段会被视为空，即使输入的文本恰好与占位符一致也是如此。在 Android 上，`rect` 和所有坐标点都是屏幕物理像素；显示密度尚未应用。Android 的状态栏和导航栏会被省略；通知栏、系统对话框，以及两侧留有边距的悬浮通知或其他弹出层会保留。按需提供像素，并将每个安全节点的边界区域涂黑。 |
+| `perform` | 支持 `tap`、`doubleTap`、`multiTap`、`longPress`、`fill`、`clear`、`hover`、`check`、`uncheck`、`press`（`Enter`、`Space` 或单个字符）、`swipe`、`scrollTo`、`dragTo`，以及可编辑字段上的 `focus`。`scrollTo` 会拖动节点（在根节点上则拖动屏幕），直到内容不再变化。点击 `switch` 或 `checkbox` 时会落在最内层的控件上。`check` 和 `uncheck` 需要 `checked` 状态。两个平台上的开关都会报告此状态，原生 Android `CheckBox` 也是如此；React Native 复选框或单选按钮只有在应用设置 `accessibilityState.checked` 时才会报告。没有状态的控件会产生 `UNSUPPORTED_CAPABILITY`，请改为点击。`doubleTap` 是两次按下，在 iOS 上间隔 284 至 285 ms。时间窗口为 300 ms 或更短的检测器可能会将这两次按下视为两次单击。`multiTap` 是以与 `doubleTap` 相同的节奏按下 `count` 次，因此同样适用上述短时间窗口的注意事项；`count` 超过 200 时，会在按下前产生 `UNSUPPORTED_CAPABILITY`。在 iOS 上每次按下约需 285 ms，200 次约需一分钟，超过默认的操作超时（30 秒），因此较大的 `count` 需要传入更长的 `timeout`。`longPress` 默认按住一秒，除非测试传入 `duration`。未声明 `blur`、`selectOption`、`setInputFiles`、`scrollIntoView` 和 `secondaryTap`，也未声明 `tapModifiers`，因此带 `modifiers` 的 `tap`、`doubleTap` 或 `multiTap` 会产生 `UNSUPPORTED_CAPABILITY`。 |
+| `performAt` | 支持在屏幕坐标点执行 `tap`、`doubleTap`、`longPress` 和 `swipeTo`，因此 `screen.tapAt`、`screen.doubleTapAt`、`tap({ position })`、`screen.swipe({ from, to })` 以及智能体的 `tap_at` 能操作树中未列出的控件，智能体的 `swipe_at` 也能在两个裸坐标点之间滑动。在 iOS 上，当软键盘打开时，不带 `duration` 的 `screen.swipe({ from, to })` 必须保持在键盘上方，否则会在发送任何输入前抛出 `ACTION_FAILED`。带有 `duration` 时，路径会按给定坐标穿过键盘，适用于测试交互式关闭键盘的场景。不支持在坐标点执行 `hover`、`secondaryTap` 或 `dragTo`，因此 `hover_at` 需要已列出的控件。 |
 | `keyboard` | 向聚焦字段执行 `type` 和 `press`，对应智能体不带测试目标的 `type` 和 `press`，以及 `type_at` 和 `press_at` 的回退操作；还支持 `dismiss`，对应智能体的 `dismiss_keyboard`。 |
-| `locate` | 支持所有 `screen` 查询。文本和标签查询返回最内层匹配项，因为设备会沿树向上重复它们（React Native 输入框由宿主视图和内部字段组成，两者都有标签）。在 Android 上，当屏幕没有节点匹配完整 ID 时，字符串或 RegExp 测试 ID 查询也会匹配去掉 `<package>:id/` 前缀的资源 ID，适用于框架 `android` 之外的所有包。`screen.locator('id=…')` 是 agent-device 选择器，接受完整 ID。 |
+| `locate` | 支持所有 `screen` 查询。文本和标签查询返回最内层匹配项。在 Android 上，当屏幕没有节点匹配完整 ID 时，字符串或 RegExp 测试 ID 查询也会匹配去掉 `<package>:id/` 前缀的资源 ID，适用于框架 `android` 之外的所有包。`screen.locator('id=…')` 是 agent-device 选择器，接受完整 ID。 |
 | `validateApp` | 需要 `app.bundleId` 或 `app.appPath`，暂不接受 `app.url`，并提示如何从该平台的设备访问本机。 |
 | `session` | 支持 `back`、`restart`、`reset` 和 `openLink`；设置了 `app.linkBase` 的测试目标通过后者实现 `app.open(path)`。没有 `open`：不带路径的 `app.open()` 由 `restart` 实现，即重新启动指定应用；智能体的 `navigate` 动词不可用，`device.openLink(url)` 可打开深度链接或网页链接。 |
 | `artifacts` | 脱敏截图位于 `screenshots/NNN-<label>.png` 下；无法脱敏的截图会失败，而不是写入。当尝试的[视频模式](/reference/config#video)要求录制时，视频保存为 `video/video.mp4`，或使用设备提供方自己的录像。 |
@@ -405,16 +337,21 @@ test('offline banner', { platforms: ['android'] }, async ({ app, device, screen 
 | [`closeApp`](#closeapp) | `Promise<void>` |
 | [`clearKeychain`](#clearkeychain) | `Promise<void>` |
 | [`foregroundApp`](#foregroundapp) | `Promise<ForegroundApp>` |
+| [`viewport`](#viewport) | `Promise<ViewportSize>` |
 | [`home`](#home) | `Promise<void>` |
 | [`back`](#back) | `Promise<void>` |
+| [`pressRemote`](#pressremote) | `Promise<void>` |
+| [`pressButton`](#pressbutton) | `Promise<void>` |
 | [`shake`](#shake) | `Promise<void>` |
+| [`lock`](#lock) | `Promise<void>` |
+| [`unlock`](#unlock) | `Promise<void>` |
 | [`alert`](#alert) | `Promise<void>` |
 | [`dismissKeyboard`](#dismisskeyboard) | `Promise<void>` |
 | [`isKeyboardShown`](#iskeyboardshown) | `Promise<boolean>` |
 | [`clipboard`](#clipboard) | `Promise<string>` |
 | [`setClipboard`](#setclipboard) | `Promise<void>` |
 
-每个异步方法都会记录为名为 `device.<method>` 的步骤，受 `config.actionTimeout` 限制。`back`、`home`、`shake`、`alert`、`dismissKeyboard`、`setOrientation` 和 `fold` 在 [`transition`](#transition) 预算中计为操作。以下各条目展示相应成员的声明；它们使用的类型见[类型](#device-fixture)。
+每个异步方法都会记录为名为 `device.<method>` 的步骤，受 `config.actionTimeout` 限制。改变屏幕的方法在 [`transition`](#transition) 预算中计为操作，具体列表见该条目。各条目使用的类型见[类型](#device-fixture)。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -426,14 +363,6 @@ test('offline banner', { platforms: ['android'] }, async ({ app, device, screen 
 #### `unstable_raw`
 
 ```ts
-/**
- * The raw driver session this test drives, for what the methods here do
- * not cover. Calls through `client` bypass e2e: they are not steps, so the
- * report and trace leave them out, the agent's cache does not replay them,
- * their arguments reach the driver unredacted, and nothing waits for the
- * screen to settle after one. Unstable: it may change or go away in any
- * release.
- */
 readonly unstable_raw: DeviceSession;
 ```
 
@@ -442,16 +371,15 @@ const { client, selection } = device.unstable_raw;
 await client.apps.list(selection);
 ```
 
-`client` 的类型为 `DeviceSessionClient`，由 `@e2e-dev/mobile` 导出。其操作不稳定，可能在任意版本中变化。工作进程释放会话后，读取 `unstable_raw` 或 `client` 会抛出 `INVALID_STATE`。
+`client` 的类型为 `DeviceSessionClient`，由 `@e2e-dev/mobile` 导出。工作进程释放会话后，读取 `unstable_raw` 或 `client` 会抛出 `INVALID_STATE`。
+
+- 用于此处方法未涵盖的能力。
+- 通过 `client` 发出的调用会绕过 e2e：它们不是步骤，因此不会出现在报告和追踪记录中，智能体的缓存也不会回放它们；它们的参数未经脱敏就会发往驱动，且调用后不会等待屏幕稳定。
+- 此接口不稳定：可能在任意版本中更改或移除。
 
 #### `locator`
 
 ```ts
-/**
- * A locator from an agent-device selector (`'id=SW_VERSION_SPECIFIER'`,
- * `'role=text label="26.2"'`), for nodes the closed `screen` query
- * vocabulary cannot name. Same polling and strictness as any locator.
- */
 locator(selector: string): Locator;
 ```
 
@@ -460,6 +388,8 @@ await expect(device.locator('role=navigation-bar id=About')).toBeVisible();
 await expect(device.locator('role=text label="iOS Version"')).toHaveText('iOS Version');
 await device.locator('id=SW_VERSION_SPECIFIER role=button').tap();
 ```
+
+用于 `screen` 查询无法命名的节点。它与任何定位器一样支持轮询和严格匹配。
 
 选择器术语及其规则来自 agent-device，与 `agent-device find ... list` 使用的规则相同：
 
@@ -476,14 +406,6 @@ await device.locator('id=SW_VERSION_SPECIFIER role=button').tap();
 #### `setNetwork`
 
 ```ts
-/**
- * Switches an Android device's Wi-Fi. Cellular data stays on, so an
- * emulator hands the app over to its cellular link; `setAirplaneMode(true)`
- * cuts both. On iOS `offline` is `UNSUPPORTED_CAPABILITY`, since a
- * simulator shares the Mac's network and simctl can only repaint its status
- * bar; `online` sends nothing there, so a cleanup hook shared with Android
- * passes.
- */
 setNetwork(state: 'online' | 'offline'): Promise<void>;
 ```
 
@@ -492,6 +414,9 @@ await device.setNetwork('offline');
 await device.setNetwork('online');
 ```
 
+- 切换 Android 设备的 Wi-Fi。蜂窝数据仍保持开启，因此模拟器会将应用切换到蜂窝连接；[`setAirplaneMode(true)`](#setairplanemode) 会同时关闭两者。
+- 在 iOS 上，`online` 不发送任何命令，因此与 Android 共用的清理钩子可以通过。
+
 | 抛出错误 | 发生条件 |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | 在 iOS 上使用 `offline`。 |
@@ -499,17 +424,15 @@ await device.setNetwork('online');
 #### `setAirplaneMode`
 
 ```ts
-/**
- * Switches an Android device's airplane mode, Wi-Fi and cellular together;
- * Android 11 or newer. On iOS, as for `setNetwork`, `true` is
- * `UNSUPPORTED_CAPABILITY` and `false` sends nothing.
- */
 setAirplaneMode(enabled: boolean): Promise<void>;
 ```
 
 ```ts
 await device.setAirplaneMode(true);
 ```
+
+- 在 Android 11 或更高版本上同时切换 Wi-Fi 和蜂窝网络。
+- 在 iOS 上，`false` 不发送任何命令。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -518,11 +441,6 @@ await device.setAirplaneMode(true);
 #### `setPermission`
 
 ```ts
-/**
- * Grants, denies, or resets one permission for the pinned app, which need
- * not be running. A change terminates a running app on iOS, a revoke one
- * on Android, so it goes before the `app.open()` a test starts with.
- */
 setPermission(permission: DevicePermission, state: PermissionState): Promise<void>;
 ```
 
@@ -531,7 +449,8 @@ await device.setPermission('location', 'deny');
 await app.open();
 ```
 
-- `permission` 是 [`DevicePermission`](#device-fixture)；`state` 为 `grant`、`deny` 或 `reset`。
+- 为指定应用设置一项权限，该应用无需正在运行。
+- 在 iOS 上更改权限会终止正在运行的应用，在 Android 上撤销权限会终止正在运行的应用，因此请在测试开头的 `app.open()` 之前调用。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -540,7 +459,6 @@ await app.open();
 #### `setLocation`
 
 ```ts
-/** Sets the simulated location, switching location services on first on Android. */
 setLocation(coordinates: { latitude: number; longitude: number }): Promise<void>;
 ```
 
@@ -548,10 +466,15 @@ setLocation(coordinates: { latitude: number; longitude: number }): Promise<void>
 await device.setLocation({ latitude: 52.23, longitude: 21.01 });
 ```
 
+在 Android 上会先开启定位服务。
+
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 纬度超出 -90 到 90、经度超出 -180 到 180，或任一值不是有限数字。在执行任何设备命令前失败。 |
+
 #### `clearLocation`
 
 ```ts
-/** Turns simulated location off; on Android that is location services off, until the next `setLocation`. */
 clearLocation(): Promise<void>;
 ```
 
@@ -559,10 +482,11 @@ clearLocation(): Promise<void>;
 await device.clearLocation();
 ```
 
+在 Android 上，定位服务会保持关闭，直到下次调用 `setLocation`。
+
 #### `setAppearance`
 
 ```ts
-/** Sets the system appearance. */
 setAppearance(mode: 'light' | 'dark'): Promise<void>;
 ```
 
@@ -573,7 +497,6 @@ await device.setAppearance('dark');
 #### `setOrientation`
 
 ```ts
-/** Rotates the device. */
 setOrientation(orientation: DeviceOrientation): Promise<void>;
 ```
 
@@ -586,24 +509,17 @@ await device.setOrientation('landscape-left');
 #### `fold`
 
 ```ts
-/**
- * Puts a foldable simulator or emulator in a hinge pose. On the iPhone Duo
- * it resolves once agent-device reads the angle back from CoreDevice at
- * that pose, typically 10 to 16 seconds later; `closed` lights the outer
- * display, `half-open` (a 130° book) and `open` light the inner one. On a
- * foldable Android emulator it sets the emulator console posture and
- * resolves once the guest commits the matching device state, within a few
- * seconds; `half-open` is the profile's own angle there (90° on the Pixel
- * folds), and a fold to the cover display dismisses the lock screen it
- * raises. Either way the app window changes size, so the next observation
- * reads a new screen. Any device without a hinge is `UNSUPPORTED_CAPABILITY`.
- */
 fold(pose: FoldPose): Promise<void>;
 ```
 
 ```ts
 await device.fold('half-open');
 ```
+
+- 适用于折叠屏模拟器。`closed` 点亮外屏；`half-open` 和 `open` 点亮内屏。
+- 在 iPhone Duo 上通常需要 10 至 16 秒后完成，`half-open` 为 130° 书本形态。
+- 在折叠屏 Android 模拟器上几秒内即可完成，`half-open` 使用该设备配置自身的角度（Pixel 折叠机型为 90°）。折叠到外屏时会自动关闭触发的锁屏界面。
+- 应用窗口尺寸会随之变化，因此下一次观察会读取新屏幕。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -612,14 +528,6 @@ await device.fold('half-open');
 #### `setBiometrics`
 
 ```ts
-/**
- * Simulates one biometric attempt on the open app. `faceid` and `touchid`
- * work on an iOS simulator; `fingerprint` works on an Android emulator and
- * on a phone that exposes `cmd fingerprint`. Any other pair is
- * `UNSUPPORTED_CAPABILITY`. An Android app's prompt reads the touch
- * only once the device has a screen lock and an enrolled fingerprint,
- * which `enrollBiometrics` cannot set up.
- */
 setBiometrics(sensor: BiometricSensor, result: 'match' | 'nonmatch'): Promise<void>;
 ```
 
@@ -627,7 +535,9 @@ setBiometrics(sensor: BiometricSensor, result: 'match' | 'nonmatch'): Promise<vo
 await device.setBiometrics('faceid', 'nonmatch');
 ```
 
-- `sensor` 为 `'faceid'`、`'touchid'` 或 `'fingerprint'`。
+- 在当前打开的应用上模拟一次生物识别尝试。
+- `faceid` 和 `touchid` 适用于 iOS 模拟器。`fingerprint` 适用于 Android 模拟器以及支持 `cmd fingerprint` 的手机。
+- Android 应用的提示仅在设备已设置屏幕锁并录入指纹后才会响应触控，而 [`enrollBiometrics`](#enrollbiometrics) 无法完成该设置。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -636,10 +546,6 @@ await device.setBiometrics('faceid', 'nonmatch');
 #### `enrollBiometrics`
 
 ```ts
-/**
- * Enrolls or unenrolls the simulator's Face ID or Touch ID. On Android or a
- * physical iOS device it is `UNSUPPORTED_CAPABILITY`.
- */
 enrollBiometrics(sensor: 'faceid' | 'touchid', enrolled: boolean): Promise<void>;
 ```
 
@@ -654,16 +560,6 @@ await device.enrollBiometrics('touchid', true);
 #### `installApp`
 
 ```ts
-/**
- * Installs a build (an iOS `.app` bundle or an Android `.apk`, resolved
- * against the project root) on the device; without a path, the target's
- * `app.appPath`. The engine installs nothing on its own, so a suite that runs
- * against a build calls this once per device, in a fixture or a test.
- * `reinstall: true` removes the app first so it starts with no data; a
- * plain install replaces the binary and keeps its data. Resolves to the
- * identity to `openApp` it by, which becomes the app `app.open()` launches
- * when the target's build is installed and no `app.bundleId` is pinned.
- */
 installApp(appPath?: string, options?: InstallAppOptions): Promise<InstalledApp>;
 ```
 
@@ -673,24 +569,22 @@ const { app } = await device.installApp('./build/MyApp.app', { reinstall: true }
 await device.openApp(app);
 ```
 
-- 用它安装本次运行的构建产物，或升级路径中的另一个构建产物。
-- 解析出的 ID 是 agent-device 从构建产物读取的 bundle ID 或包名，否则为传入的 `app`。
+- 构建产物为 iOS `.app` 包或 Android `.apk`。
+- 引擎不会自动安装任何内容，因此请在测试夹具或测试中为每台设备调用一次。
+- `reinstall: true` 会先卸载应用，让构建产物以无数据状态启动；普通安装仅替换二进制文件并保留数据。
+- 选项中的 `app` 是构建产物的 bundle ID 或包名，默认为指定应用。`reinstall` 需要提供该值。
+- 当构建产物存在于运行器本机时，远程守护进程会接收上传的文件；否则它会检查自身文件系统上的绝对路径，如果构建产物缺失则报告安装错误。
+- 解析出的 ID 是 agent-device 从构建产物读取的 bundle ID 或包名，或者传入的 `app`。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
-| `APP_NOT_OPEN` | 未传入路径且测试目标没有 `app.appPath`；或设置了 `reinstall: true`，但未传入 `app` 且未指定应用（没有 `app.bundleId`，构建产物尚未安装）。 |
-| `ENGINE_FAILURE` | agent-device 未报告 ID，且未传入 `app`；此时会失败，不会将文件路径当作 ID。参阅[故障排查](/mobile#troubleshooting)。 |
+| `INVALID_STATE` | 未传入路径且测试目标没有 `app.appPath`；或设置了 `reinstall: true`，但未传入 `app` 且未指定应用（没有 `app.bundleId`，构建产物尚未安装）。 |
+| `INVALID_ARGUMENT` | 显式传入的路径为空或空白，或所需的运行器端构建产物不存在。相对路径相对于项目根目录解析。在执行任何设备命令前失败。 |
+| `ENGINE_FAILURE` | agent-device 未报告 ID，且未传入 `app`。参阅[故障排查](/mobile#troubleshooting)。 |
 
 #### `uninstallApp`
 
 ```ts
-/**
- * Removes an app, by bundle id or package, from the device; without one,
- * the pinned app. Resolves to whether it was installed, so removing an app
- * id that is not there passes. Without `app.bundleId` on the target,
- * removing the build `installApp` pinned unpins it: `app.open()` then
- * needs another install.
- */
 uninstallApp(app?: string): Promise<boolean>;
 ```
 
@@ -700,6 +594,9 @@ expect(await device.isAppInstalled('com.example.app')).toBe(false);
 await device.installApp(); // a fresh install, for a first-launch flow
 ```
 
+- `app` 是 bundle ID 或包名；未传入时卸载指定应用。
+- 返回应用此前是否已安装，因此卸载不存在的应用也会通过。
+- 如果测试目标未设置 `app.bundleId`，卸载由 `installApp` 指定的构建产物会解除指定，之后调用 `app.open()` 需要重新安装。
 - 删除当前显示的应用后，设备会回到主屏幕，之前解析的定位器不再指向任何元素。要继续测试，请先用 `device.installApp()` 重新安装，再用 `device.openApp(app)` 打开。
 - 设备会为之后在其上运行的测试保留删除的状态。请在测试结束前（在 `finally` 块中）重新安装应用，否则之后在该设备上打开该应用的测试都会在 `app.open()` 处失败。
 
@@ -710,10 +607,6 @@ await device.installApp(); // a fresh install, for a first-launch flow
 #### `isAppInstalled`
 
 ```ts
-/**
- * Whether an app, by bundle id or package, is on the device, system apps
- * included (Android: launchable apps only); without one, the pinned app.
- */
 isAppInstalled(app?: string): Promise<boolean>;
 ```
 
@@ -721,6 +614,8 @@ isAppInstalled(app?: string): Promise<boolean>;
 expect(await device.isAppInstalled('com.example.companion')).toBe(true);
 ```
 
+- `app` 是 bundle ID 或包名；未传入时检查指定应用。
+- 包含系统应用。在 Android 上仅计算可启动的应用。
 - 设备列表中应用的显示名称也能匹配。
 
 | 抛出错误 | 发生条件 |
@@ -730,14 +625,6 @@ expect(await device.isAppInstalled('com.example.companion')).toBe(true);
 #### `openApp`
 
 ```ts
-/**
- * Brings an app to the foreground by bundle id, package, or display name;
- * `relaunch` restarts it fresh. `launchArguments` and `permissions` apply
- * to this launch alone; the target's configured ones apply to a `relaunch`
- * of the pinned app, and to no foreground-only open. A link is
- * `INVALID_ARGUMENT` (`file:`, `data:`, `javascript:`, `view-source:`,
- * `blob:`, and `filesystem:` are `POLICY_DENIED`): `openLink` opens one.
- */
 openApp(app: string, options?: OpenAppOptions): Promise<void>;
 ```
 
@@ -747,26 +634,18 @@ await device.openApp('com.example.app', { relaunch: true, permissions: { camera:
 await device.openApp('com.example.app', { relaunch: true, launchArguments: { AppleLocale: 'fr_FR' } });
 ```
 
-- 链接会在发送给设备前被拒绝，因为 agent-device 会将任何 `scheme:rest` 字符串作为 URL 打开。
+- `app` 是 bundle ID、包名或显示名称。
+- `relaunch: true` 会先终止应用，使其全新启动；否则会将运行中的应用直接切到前台。
+- `launchArguments` 和 `permissions` 仅对本次启动生效。重新启动指定应用时，它们会覆盖测试目标的 `app.launchArguments` 和 `app.permissions`（否则使用测试目标配置的值）。不带 `relaunch` 打开时不会应用测试目标的这两项配置，仅应用本次调用传入的值。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
 | `POLICY_DENIED` | `file:`、`data:`、`javascript:`、`view-source:`、`blob:` 或 `filesystem:` 链接。 |
-| `INVALID_ARGUMENT` | 其他任何链接，消息会提示使用 `openLink`；或权限名称或状态无效（参阅[启动参数和权限](#launch-arguments-and-permissions)）。 |
+| `INVALID_ARGUMENT` | 其他任何链接，消息会提示使用 `openLink`；权限名称或状态无效；或 `launchArguments` 不符合声明结构或 Android 无法传递（参阅[启动参数和权限](#launch-arguments-and-permissions)）。 |
 
 #### `openLink`
 
 ```ts
-/**
- * Opens a deep link (`myapp://orders/42`) or a web link (`https://...`)
- * into `app` (default: the pinned app), which the session observes
- * afterwards. iOS launches the app for a web link and then opens the URL;
- * a web link the app does not claim goes to Safari, and the next
- * observation brings the app back. Android starts the link on that
- * package. Without an app, Android lets the OS route the link; iOS needs
- * one (`INVALID_ARGUMENT` without). `file:`, `data:`, `javascript:`,
- * `view-source:`, `blob:`, and `filesystem:` links are `POLICY_DENIED`.
- */
 openLink(url: string, options?: { app?: string }): Promise<void>;
 ```
 
@@ -775,26 +654,20 @@ await device.openLink('myapp://orders/42');
 await expect(screen.getByText('Order #42')).toBeVisible();
 ```
 
-- 用于免密链接登录和深度链接路由。
+- 将深度链接（`myapp://orders/42`）或网页链接（`https://...`）在 `app` 中打开（默认为指定应用），随后会话会观察该应用。
+- iOS 会先为网页链接启动该应用再打开 URL。如果应用未认领该网页链接，链接会在 Safari 中打开，下一次观察会将应用切回前台。Android 会在该包上启动链接。
 - 未指定应用时，Android 会将链接路由到经过验证的应用链接所属应用或浏览器，会话会跟随接收链接的包。
-- 设备链接可以使用任意应用的自定义协议，因此规则会拒绝下列协议，而非像网页端那样只允许 http(s)。
 - 报告显示链接时会去掉 userinfo（`user:password@` 或 `token@`）、查询参数和片段，因为这些部分可能携带登录信息或免密链接令牌。无法解析的字符串显示为 `<link>`，绝不会原样显示。
-- 回放缓存以链接到达的位置为锚点；参阅[设备上的回放缓存](#replay-cache-on-a-device)。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
 | `POLICY_DENIED` | `file:`、`data:`、`javascript:`、`view-source:`、`blob:` 或 `filesystem:` 链接。 |
-| `INVALID_ARGUMENT` | 在 iOS 上未指定应用：未绑定应用的打开操作不会留下可观察的应用会话。 |
+| `INVALID_ARGUMENT` | 在 iOS 上未指定应用。 |
 | `INVALID_ARGUMENT` | 字符串无法解析为绝对 URL。消息不会包含输入中的任何部分，因为其查询参数、路径或 userinfo 可能携带免密链接令牌。 |
 
 #### `closeApp`
 
 ```ts
-/**
- * Terminates the session's app and ends the session, so the next
- * `openApp` launches it fresh. Until then the screen is unobservable and
- * `foregroundApp` is `APP_NOT_OPEN`.
- */
 closeApp(): Promise<void>;
 ```
 
@@ -803,17 +676,12 @@ await device.closeApp();
 await device.openApp('com.example.app'); // launches fresh, on its first screen
 ```
 
-- 下次 `openApp` 之前进行屏幕查询也会产生 `APP_NOT_OPEN`。
+- 终止会话中的应用并结束会话。
+- 在下一次 `openApp` 之前，屏幕无法观察：屏幕查询和 [`foregroundApp`](#foregroundapp) 都会抛出 `APP_NOT_OPEN`。
 
 #### `clearKeychain`
 
 ```ts
-/**
- * Resets the simulator's keychain, every app's, since simctl has no
- * per-app reset: what `app.clearState()` leaves behind (a session token, a
- * Firebase sign-in). iOS simulator only; Android is
- * `UNSUPPORTED_CAPABILITY`. Launch the app afterwards to see it signed out.
- */
 clearKeychain(): Promise<void>;
 ```
 
@@ -822,6 +690,8 @@ await device.clearKeychain();
 await app.open(); // see it signed out
 ```
 
+重置 iOS 模拟器上所有应用的钥匙串，清除 `app.clearState()` 不会清理的状态，例如会话令牌或 Firebase 登录状态。
+
 | 抛出错误 | 发生条件 |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | 在 Android 上调用，在执行任何设备命令前失败。 |
@@ -829,12 +699,6 @@ await app.open(); // see it signed out
 #### `foregroundApp`
 
 ```ts
-/**
- * The app the session is on. iOS answers from the session, not the
- * device, so it names the app the session opened even after `home()`;
- * Android reads the device's foreground activity. `APP_NOT_OPEN` once
- * `closeApp` ended the session.
- */
 foregroundApp(): Promise<ForegroundApp>;
 ```
 
@@ -842,16 +706,32 @@ foregroundApp(): Promise<ForegroundApp>;
 const { name, bundleId } = await device.foregroundApp();
 ```
 
-- 在 iOS 上，agent-device 的 `appstate` 不提供设备级别的结果。
+iOS 从会话而不是设备获取结果，因此即使调用 `home()` 之后仍返回会话打开的应用；Android 读取设备的前台 Activity。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
 | `APP_NOT_OPEN` | `closeApp` 已结束会话。 |
 
+#### `viewport`
+
+```ts
+viewport(): Promise<ViewportSize>;
+```
+
+返回屏幕点击坐标系下的 `{ width, height }`，每次调用都会重新读取。`ViewportSize` 从 `@e2e-dev/mobile` 导出。
+
+```ts
+const { width, height } = await device.viewport();
+await screen.tapAt({ x: width / 2, y: height / 2 });
+```
+
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `ENGINE_FAILURE` | 无法确定设备的屏幕尺寸。 |
+
 #### `home`
 
 ```ts
-/** Sends the device to its home screen. */
 home(): Promise<void>;
 ```
 
@@ -862,7 +742,6 @@ await device.home();
 #### `back`
 
 ```ts
-/** Navigates back once (in-app back). */
 back(): Promise<void>;
 ```
 
@@ -870,16 +749,50 @@ back(): Promise<void>;
 await device.back();
 ```
 
+#### `pressRemote`
+
+```ts
+pressRemote(key: RemoteKey): Promise<void>;
+```
+
+```ts
+await device.pressRemote('down');
+await device.pressRemote('select');
+await device.pressRemote('play-pause');
+```
+
+大多数 Android TV 遥控器只有一个用于切换播放/暂停的播放键，对应 `play-pause`。`play` 是专用的播放键。
+
+[`RemoteKey`](#device-fixture) 列出了所有按键。在 Apple TV 上，`back` 和 `menu` 对应同一个 Siri Remote 按键。
+
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `key` 不是 `RemoteKey` 名称。 |
+| `UNSUPPORTED_CAPABILITY` | 设备不是 Android TV 或 Apple TV，或该按键不受 Apple TV 支持：Apple TV 支持 `up`、`down`、`left`、`right`、`select`、`back`、`menu` 和 `home`。Android TV 支持所有按键。 |
+
+#### `pressButton`
+
+```ts
+pressButton(button: HardwareButton): Promise<void>;
+```
+
+```ts
+await device.pressButton('volume-up');
+await expect(screen.getByRole('slider', { name: 'Media' })).toBeVisible();
+```
+
+发送按键后即返回，不返回音量或屏幕状态，因此请对接下来屏幕显示的内容进行断言。Android 模拟器或手机支持全部三个按键，物理 iPhone 或 iPad 支持音量键。
+
+在 Android 上，按音量键会在应用上方打开系统音量面板，因此下一次读取会显示其中的滑块，直到面板在几秒后自动隐藏。`power` 会关闭屏幕，在屏幕重新亮起前无法读取屏幕：读取或操作会超时。快速连按两次 `power` 可能触发手机的双击快捷方式（在原生模拟器上会打开相机），而不会唤醒应用。如需锁屏并等待设备报告已锁定，请使用 [`lock`](#lock)，再使用 [`unlock`](#unlock)。
+
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `button` 不是这三个名称之一。不会向设备发送任何命令。 |
+| `UNSUPPORTED_CAPABILITY` | 设备无法按下该按键：iOS 模拟器、Android TV、iPhone 或 iPad 上的 `power`，或 WebDriver 后端未暴露该按键的托管设备。 |
+
 #### `shake`
 
 ```ts
-/**
- * Shakes the device once: the simulator's shake gesture on an iPhone or
- * iPad simulator, a swing of the accelerometer on an Android phone or
- * tablet emulator. `UNSUPPORTED_CAPABILITY` on a physical device and on a
- * device a provider drives through its own backend. It resolves once the
- * shake is sent, so assert on what the app shows next.
- */
 shake(): Promise<void>;
 ```
 
@@ -888,17 +801,68 @@ await device.shake();
 await expect(screen.getByText('Report a problem')).toBeVisible();
 ```
 
-应用读取这次摇动的方式与真实设备上的摇动相同：React Native 开发构建会打开开发菜单，带有摇动处理函数的应用会执行它。
+发送摇动后即返回。应用读取这次摇动的方式与真实设备上的摇动相同：React Native 开发构建会打开开发菜单，带有摇动处理函数的应用会执行它。
 
-| 抛出错误 | 触发条件 |
+| 抛出错误 | 发生条件 |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | 设备不是 agent-device 能摇动的设备：真机、电视或手表目标，或提供方通过自己的后端（例如 WebDriver 会话或提供方自有的 iOS 模拟器）驱动的设备。 |
 | `ENGINE_FAILURE` | Android 模拟器的控制台拒绝了摇动，例如没有加速度传感器的镜像。 |
 
+#### `lock`
+
+```ts
+lock(): Promise<void>;
+```
+
+```ts
+try {
+  await device.lock();
+} finally {
+  await device.unlock();
+}
+await expect(screen.getByText('Welcome back')).toBeVisible();
+```
+
+- 在设备报告屏幕已锁定后返回。已经锁定的屏幕会保持锁定状态。
+- 需要 PIN、图案、密码或锁屏密码的锁屏同样会被锁定，但 `unlock()` 会拒绝解锁，导致设备保持锁定直到手动解锁：请在 Android 上使用滑动解锁，在 iOS 上不设密码。
+
+如需将屏幕锁定一段时间（类似 Appium 的 `lock(seconds)`），请在 `lock()` 和 `unlock()` 之间等待。
+
+在支持全天候显示的 iPhone 模拟器（例如 iPhone 17 Pro）上，`unlock()` 可能会在设备报告已解锁的情况下让屏幕保持熄灭。点击和屏幕读取仍可正常工作，但截图会显示熄屏前的最后一帧，且在 iOS 26.5 上该模拟器在本次运行剩余时间内每次 `fill` 的回读都会失败。不支持全天候显示的 iPhone（例如 iPhone 16e）不受此影响。
+
+引擎绝不会自动为你解锁设备。如果测试在锁屏状态下失败，设备会对下一个测试保持锁定，因此请在 `finally` 块或 `afterEach` 中解锁。两个方法都在应用会话上运行：调用 [`closeApp`](#closeapp) 之后，在 `openApp` 打开应用前调用它们会抛出 `APP_NOT_OPEN`，因此请在关闭应用前解锁。
+
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | 设备不是 agent-device 能锁定的设备：物理 iPhone 或 iPad、Android TV 或 Apple TV，或提供方通过自有后端驱动且没有锁屏命令的设备。 |
+| `UNSUPPORTED_CAPABILITY` | Android 16 或更高版本的设备屏幕锁定设为“无”。错误消息会说明原因；请在“设置”>“安全”中改为其他屏幕锁定方式（例如“滑动”）。 |
+| `ACTION_FAILED` | 在设备报告锁屏之前 `actionTimeout` 已超时。在设置了 PIN、图案或密码且关闭了“按电源按钮立即锁定”的 Android 设备上，锁屏保护会等待“屏幕超时后自动锁定”（最长一分钟）；请调高 `actionTimeout` 或开启该设置。 |
+| `ENGINE_FAILURE` | 设备未报告屏幕已锁定：在 Android 上超过 5 秒加上最长一分钟的“屏幕超时后自动锁定”延迟。在屏幕锁定设为“无”的 Android 11 至 15 上会触发此错误，消息包含 `still reports the keyguard hidden`，且屏幕保持熄灭。 |
+| `ENGINE_FAILURE` | 在未锁屏的 Android 10 或更早版本上：agent-device 无法读取锁屏类型（`Unable to read the screen lock type`），且不会发送任何按键。 |
+
+#### `unlock`
+
+```ts
+unlock(): Promise<void>;
+```
+
+```ts
+await device.unlock();
+```
+
+- 在设备报告屏幕已解锁后返回。不会将任何应用切到前台：请检查接下来预期的屏幕。
+- 即使屏幕未锁定，熄灭的屏幕也会被点亮。已解锁且亮屏的设备保持原状。支持全天候显示的 iPhone 模拟器的例外情况见 [`lock`](#lock)。
+
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | 锁屏需要 PIN、图案、密码或锁屏密码。消息会指明类型；请手动解锁设备，或移除凭据。 |
+| `UNSUPPORTED_CAPABILITY` | 设备不是 agent-device 能锁定的设备：物理 iPhone 或 iPad、Android TV 或 Apple TV，或提供方通过自有后端驱动且没有锁屏命令的设备。屏幕锁定设为“无”的 Android 设备不会被拒绝：`unlock()` 会唤醒它。 |
+| `ENGINE_FAILURE` | 解锁后设备仍报告屏幕处于锁定状态。 |
+| `ENGINE_FAILURE` | 在已锁屏的 Android 10 或更早版本上：agent-device 无法读取锁屏类型（`Unable to read the screen lock type`），且不会发送任何按键。 |
+
 #### `alert`
 
 ```ts
-/** Accepts or dismisses the visible system alert. */
 alert(action: 'accept' | 'dismiss'): Promise<void>;
 ```
 
@@ -909,28 +873,16 @@ await device.alert('accept');
 #### `dismissKeyboard`
 
 ```ts
-/**
- * Dismisses the soft keyboard. Android hides it directly. iOS has no such
- * call, on an iPhone or an iPad, so there it goes the way a user sends it
- * away: a short drag that a scroll view turns into a dismissal, horizontal
- * first and vertical second, stopping as soon as the keyboard is gone. Each
- * drag starts at the point nearest the centre of the screen that no control
- * in the captured accessibility tree covers, inside a scroll view when the
- * screen has one, to avoid pressing a button or toggling a checkbox. A
- * control the tree leaves out, such as pressable text, can still be hit. The
- * simulator's "Speed up your typing" tip goes through its Continue button
- * first. A screen with no clear point above the keyboard, a keyboard reported
- * up with no frame and no keyboard element on screen (so no point is known
- * to be above it), or a keyboard that outlives both drags, fails with
- * `UNSUPPORTED_CAPABILITY`; the message names the alternatives (the app's
- * own Done or close control, or pressing Enter on the field).
- */
 dismissKeyboard(): Promise<void>;
 ```
 
 ```ts
 await device.dismissKeyboard();
 ```
+
+- Android 直接隐藏键盘。iOS 没有此类调用，因此会按用户收起键盘的方式执行：通过滚动视图可触发收起键盘的短距离拖动，先水平后垂直。
+- 每次拖动都从无障碍树中未被任何控件覆盖的位置开始。树中未列出的控件（例如可点击文本）仍可能被触发。
+- 失败时，错误消息会列出替代方案：应用自带的“完成”或关闭控件，或在字段中按 Enter 键。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -939,24 +891,6 @@ await device.dismissKeyboard();
 #### `isKeyboardShown`
 
 ```ts
-/**
- * Whether the soft keyboard is on screen, from a capture (taken again,
- * within the action timeout, while the keyboard is still moving): what
- * agent-device reported for it (a visibility probe, a measured or derived
- * keyboard frame, or proof that there is none), else the keyboard or a key
- * drawn on screen in the accessibility tree (the suggestion strip alone,
- * as with a hardware keyboard, is not one). Only agent-device's proof
- * answers `false`. Fails when the capture cannot answer: `ENGINE_FAILURE`
- * while the keyboard is moving or the tree is still incomplete,
- * `UNSUPPORTED_CAPABILITY` when agent-device did not prove the keyboard
- * absent and the tree lists none. It reads the screen as it is now, so
- * right after an action that opens or closes the keyboard, poll it with
- * `expect.poll`. A poll reads again after any error: an `ENGINE_FAILURE`
- * clears once the keyboard settles, while an `UNSUPPORTED_CAPABILITY`
- * that lasts (a provider that cannot read the keyboard at all) makes the
- * poll wait out its whole timeout before it fails.
- * Changes nothing on the device.
- */
 isKeyboardShown(): Promise<boolean>;
 ```
 
@@ -966,15 +900,17 @@ await device.dismissKeyboard();
 await expect.poll(() => device.isKeyboardShown()).toBe(false);
 ```
 
+- 读取屏幕当前状态，因此在打开或关闭键盘的操作之后，请立即用 `expect.poll` 轮询。
+- 轮询在遇到任何错误后都会重新读取。`ENGINE_FAILURE` 会在键盘稳定后消失；持续出现的 `UNSUPPORTED_CAPABILITY`（例如完全无法读取键盘的提供方）会让轮询耗尽整个超时后才失败。
+
 | 抛出错误 | 发生条件 |
 | --- | --- |
-| `ENGINE_FAILURE` | agent-device 什么也没测到，且返回的树稀疏或被截断；或者它找到了键盘元素，但否定了这些元素的位置，屏幕上也没有绘制出任何一个（例如键盘正在滑入或滑出时）。请再读取一次，`expect.poll` 会自动重读。 |
-| `UNSUPPORTED_CAPABILITY` | 树中没有绘制在屏幕上的键盘或按键（仅有建议栏不算键盘），且 agent-device 没有证明键盘不存在。例如不含输入法窗口的 Android 捕获、没有键盘探测的 WebDriver 提供方，或完全没有键盘读数。错误消息会写明原因。若这种情况持续，`expect.poll` 会等到超时后才失败。 |
+| `ENGINE_FAILURE` | 捕获暂时无法给出结果，例如键盘正在滑入或滑出，或树仍不完整。请再读取一次，`expect.poll` 会自动重读。 |
+| `UNSUPPORTED_CAPABILITY` | 树中没有绘制在屏幕上的键盘或按键（仅有建议栏不算键盘），且 agent-device 没有证明键盘不存在：例如不含输入法窗口的 Android 捕获、没有键盘探测的 WebDriver 提供方，或完全没有键盘读数。错误消息会写明原因。 |
 
 #### `clipboard`
 
 ```ts
-/** Reads the clipboard. */
 clipboard(): Promise<string>;
 ```
 
@@ -989,7 +925,6 @@ const copied = await device.clipboard();
 #### `setClipboard`
 
 ```ts
-/** Writes the clipboard. */
 setClipboard(text: string): Promise<void>;
 ```
 
@@ -1014,8 +949,32 @@ tools: mobileTools(iphone, pixel),
 | 工具 | 回放 | 用途 |
 | --- | --- | --- |
 | `open_app` | 缺口 | 按 ID 将应用置于前台，可选择重新启动。未指定 ID 时返回测试目标的应用。与 `device.openApp` 一样，拒绝链接。 |
-| `swipe` | 缺口 | 在两个以逻辑像素表示的点之间自由滑动。 |
 | `alert` | 缺口 | 接受或关闭系统警报；优先使用已列出的按钮，因为其点击可以回放。 |
+
+`tvTools(...engines)` 为驱动 Android TV 或 Apple TV 的引擎添加电视遥控器工具。它是一个独立的工具包，因此不含电视设备的配置不会提供遥控器工具。
+
+```ts
+tools: { ...mobileTools(tv), ...tvTools(tv) },
+```
+
+工具按平台提供。当手机测试目标与电视共用同一平台时，请将 `tvTools` 放到[具名智能体](/reference/config#agents)上，并在电视测试中选择该智能体。
+
+| 工具 | 回放 | 用途 |
+| --- | --- | --- |
+| `tv_remote` | 缺口 | 按 `key` 按下[遥控器按键](#pressremote)，单次调用最多可按 20 次（`times`）。 |
+
+`foldTools(...engines)` 为驱动折叠屏设备（iPhone Duo 模拟器或折叠屏 Android 模拟器）的引擎添加铰链控制工具。将其加入智能体的 `tools` 后，`agent.act`、`e2e explore` 和 MCP 服务器的 `call` 都可以折叠或展开设备。
+
+```ts
+tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
+```
+
+- 与 `tvTools` 一样，工具按平台提供。当没有铰链的设备与折叠屏共用同一平台时，请将 `foldTools` 放到[具名智能体](/reference/config#agents)上，并在折叠屏测试中选择该智能体。
+- 引擎绝不会自动重置姿态，因此智能体留下的姿态会延续到下一个测试。请在 `afterEach` 中折回原状，与 [`device.fold`](#fold) 相同。
+
+| 工具 | 回放 | 用途 |
+| --- | --- | --- |
+| `fold` | 缺口 | 将设备置于指定的铰链[`pose`](#fold)：`closed`、`half-open` 或 `open`。没有铰链的设备会抛出 `UNSUPPORTED_CAPABILITY`。 |
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -1026,18 +985,18 @@ tools: mobileTools(iphone, pixel),
 语法动词无需工具包。引擎声明的操作为智能体提供：
 
 - `tap`、`double_tap`、`long_press`、`hover`、`type`、`press`、`check`、`scroll`、`drag`、按 `text` 执行的 `scroll_to`（翻动列表，直到包含该文本的行被绘制）、`back` 和 `dismiss_keyboard`。
-- 像素工具 `screenshot`、`tap_at`、`hover_at`（仅限已列出的控件）、`drag_at`（仅限两个不同的已列出控件之间）、`type_at` 和 `press_at`。坐标操作可以点击无障碍树中不存在的控件。
+- 像素工具 `screenshot`、`tap_at`、`hover_at`（仅限已列出的控件）、`drag_at`（仅限两个不同的已列出控件之间）、`swipe_at`（在两个裸坐标点之间滑动，支持录制和回放）、`type_at` 和 `press_at`。坐标操作可以点击无障碍树中不存在的控件。
 - `type_secret`，仅填入步骤声明的机密值。
 
 设备上不支持 `right_click`、`select`、按节点 ID 执行的 `scroll_to`、`upload` 或 `navigate`，也不提供 `select_at`。
 
 <Note>
-对于引擎无法证明已完成遮罩的像素，会以 `MASKING_UNPROVEN` 拒绝提供。无障碍捕获失败仍会停止观察。设备截图的遮罩依赖该次捕获中的安全字段边界，因此缺少这些边界时，引擎无法证明回退截图是安全的。
+对于引擎无法证明已完成遮罩的像素，会以 `MASKING_UNPROVEN` 拒绝提供。无障碍捕获失败仍会停止观察。
 </Note>
 
 #### `unstable_deviceSession`
 
-`@e2e-dev/mobile/tools` 中的 `unstable_deviceSession(...engines)` 将当前尝试的 `DeviceSession` 提供给自定义工具，与测试通过 [`device.unstable_raw`](#unstable_raw) 读取的是同一个对象。其 `client` 绑定到引擎的守护进程、租约和每个工作进程的会话，用于 e2e 尚未封装的能力。其 `client` 的类型为 `DeviceSessionClient`。以下示例假设当前驱动支持 `settings.update`。
+`@e2e-dev/mobile/tools` 中的 `unstable_deviceSession(...engines)` 将当前尝试的 `DeviceSession` 提供给自定义工具，与测试通过 [`device.unstable_raw`](#unstable_raw) 读取的是同一个对象，用于 e2e 尚未封装的能力。其 `client` 的类型为 `DeviceSessionClient`。以下示例假设当前驱动支持 `settings.update`。
 
 ```ts
 import { tool } from 'ai';
@@ -1074,7 +1033,7 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 | 角色 | iOS | Android |
 | --- | --- | --- |
 | `button` | `Button` | `Button`、`ImageButton`、`MaterialButton` |
-| `link` | `Link` | |
+| `link` | `Link` | React Native 的 `role="link"`，见下文 |
 | `textbox` | `TextField`、`SearchField`、`TextView`、`SecureTextField` | `EditText`、`AutoCompleteTextView`、`TextInputEditText`、`SearchView` |
 | `combobox` | | `Spinner` |
 | `switch` | `Switch`、`Toggle` | `Switch`、`SwitchCompat`、`SwitchMaterial`、`ToggleButton` |
@@ -1091,7 +1050,7 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 | `listitem` | `Cell`、`ListItem`、`TableCell`、`CollectionCell` | |
 | `row` | `TableRow` | |
 | `tablist` | `TabBar`、`TabGroup`、`SegmentedControl` | `TabLayout`、`TabWidget`、`BottomNavigationView` |
-| `tab` | `Tab`、`TabBarItem`、`TabBarButton`，以及 `TabBar` 或 `SegmentedControl` 中的 `Button` | `TabLayout$TabView`、`BottomNavigationItemView` |
+| `tab` | `Tab`、`TabBarItem`、`TabBarButton`，以及 `TabBar` 或 `SegmentedControl` 中的 `Button`（无论中间隔了多少层 `Other` 包装节点） | `TabLayout$TabView`、`BottomNavigationItemView` |
 | `menu` | `Menu` | |
 | `menubar` | `MenuBar` | |
 | `menuitem` | `MenuItem`、`MenuBarItem`、`MenuButton` | |
@@ -1103,27 +1062,26 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 
 对于平台没有对应类型的角色，React Native 在 iOS 上将其写入无障碍值（`checkbox, unchecked`），在 Android 上写入角色描述（`Tab List`）。带有以下描述之一的节点会用该角色替代其类型映射的角色：`alert`、`checkbox`、`combo box`、`menu`、`menu bar`、`menu item`、`progress bar`、`radio button`、`radio group`、`scroll bar`、`spin button`、`switch`、`tab`、`tab list`、`timer` 和 `tool bar`。`scroll bar` 和 `timer` 产生的 `scrollbar` 和 `timer` 角色不是 `getByRole` 角色。在 iOS 上，只有 `Other` 携带此类描述，角色后面的状态词设置 `checked` 和 `expanded`；只有这些词之后的内容才是节点的值。
 
+在 Android 上，React Native 的 `role="link"`（expo-router 的 `Link` 会设置该属性）映射为 `link`，且 `Text` 链接只匹配一次。在 React Native 0.84 之前，Android 按文本命名 `Text` 链接，即使在 iOS 上 `accessibilityLabel` 给它指定了不同的名称。
+
+React Native 会使用设备语言写入 Android 描述，因此在设备语言中的对应词不在上述列表内时（例如法语中表示 `Link` 的 `Lien`），节点会保留其原本类型的角色。
+
 iOS 的 `StaticText` 和 `Text` 以及 Android 的 `TextView` 对应 `text`，Android 的 `WebView` 对应 `document`。两者都不是 `getByRole` 角色：使用 `getByText` 查找文本。
 
 ## 可见性
 
 当平台报告设备节点位于屏幕外，或软键盘覆盖其中心时，节点被视为隐藏。因此，`toBeVisible()`、`scrollUntilVisible` 和 `getByRole` 会将键盘下方的字段与滚出视野的字段同等对待。键盘自身的按键、建议栏和底栏保持可见，聚焦字段也保持可见。
 
-- 键盘区域是 agent-device 测得的边框。如果捕获中没有边框，该区域从树中的键盘顶部延伸到屏幕底部。
 - 如果容器的中心位于键盘下方，但其某个子节点显示在键盘上方，该容器仍保持可见。
 - 被其他视图遮挡的节点，例如被键盘顶起的页脚下方的节点，不会被视为隐藏。agent-device 发现遮挡时，点击会以 `ACTION_FAILED` 失败，消息会指出遮挡物。点击键盘下方的节点也会如此失败。关闭遮挡物，或滚动测试目标使其不再被遮挡。
 
 ## 视频录制清理
 
-等待中的 agent-device 屏幕录制停止操作会与后续调用方和尝试清理共享。取消某个调用方的等待不会重复停止操作，也不会丢弃其最终完成结果。如果设备停止录制失败，清理阶段可以重试。被取消的调用方仍会报告取消。
-
-提供方录像停止失败后，仍由其工作进程负责。引擎会在尝试结束时、该工作进程开始下一次尝试前，以及工作进程释放期间重试停止。等待中的停止操作会共享。每次重试都使用原始尝试的视频目录。
-
-只有在提供方确认停止后，下一次尝试才会开始。停止等待失败或被取消会阻止该尝试启动。已确认的停止操作不会因返回的产物无效而重复执行。在替换工作进程时，仅提供方停止失败不会导致健康的 agent-device 会话关闭。
+如果录制停止失败，清理阶段会重试停止。对于设备提供方的录像，重试发生在尝试结束时、该工作进程开始下一次尝试前以及工作进程释放期间。只有在提供方确认停止后，下一次尝试才会开始；停止等待失败或被取消会阻止该尝试启动。
 
 重试恢复的录像不会加入报告：文件可能留在原始尝试的视频目录中，返回的 URL 则会被丢弃。必须录制的视频如果首次停止失败，仍会被记为清理失败。
 
-这些录制句柄不会在工作进程退出后保留。运行结束时，引擎关闭 agent-device 会话，提供方释放租约。提供方必须在释放租约时清理所有剩余的外部录制。关闭 agent-device 会话无法保证任意云端录制停止。提供方停止回调失败不能确认录制已停止。
+录制句柄不会在工作进程退出后保留。提供方必须在释放租约时清理所有剩余的外部录制：关闭 agent-device 会话无法保证云端录制停止，且停止回调失败不能确认录制已停止。
 
 ## 设备上的回放缓存
 
@@ -1144,47 +1102,25 @@ await agent.act('Open About and read the iOS version');
 
 ### 引擎选项
 
-每个 `MobileOptions` 成员及其 JSDoc 都在相应的[引擎](#engine)条目中声明。
+每个 `MobileOptions` 成员都在相应的[引擎](#engine)条目中声明。
 
 ```ts
-/** A permission's state: held, refused, or not asked for yet, so the OS asks again. */
 export type PermissionState = 'grant' | 'deny' | 'reset';
 
-/**
- * Permissions an app holds when it launches, by name, or `'all'` to grant
- * every one the platform can. On Android that is each runtime permission the
- * app declares; the rest are skipped. On an iOS simulator it is each privacy
- * service the runtime can set, location `always` included. The simulator
- * refuses to set notifications.
- */
 export type LaunchPermissions = Readonly<Partial<Record<DevicePermission, PermissionState>>> | 'all';
 ```
 
 ### 设备测试夹具
 
-每个 `Device` 成员及其 JSDoc 都在相应的[设备](#device)条目中声明。
+每个 `Device` 成员都在相应的[设备](#device)条目中声明。
 
 ```ts
-/** How `device.openApp` launches an app. */
 export interface OpenAppOptions {
-  /** Terminate the app first, so it starts fresh; without it a running app is brought forward as it is. */
   readonly relaunch?: boolean;
-  /**
-   * Arguments this launch hands the app, a list or an object like
-   * `app.launchArguments`: its process arguments on iOS, `am start`
-   * arguments on Android. Replaces the target's `app.launchArguments` for a
-   * relaunch of the pinned app.
-   */
   readonly launchArguments?: LaunchArguments;
-  /**
-   * Permissions the app holds before this launch, each granted, denied, or
-   * reset, or `'all'` to grant every one the platform can. Replaces the
-   * target's `app.permissions` for a relaunch of the pinned app.
-   */
   readonly permissions?: LaunchPermissions;
 }
 
-/** Permissions agent-device can grant, deny, or reset on an app. */
 export type DevicePermission =
   | 'camera'
   | 'microphone'
@@ -1198,54 +1134,56 @@ export type DevicePermission =
   | 'siri'
   | 'media-library';
 
-/** Orientations `setOrientation` accepts. */
+export type RemoteKey =
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'select'
+  | 'back'
+  | 'menu'
+  | 'home'
+  | 'play'
+  | 'pause'
+  | 'play-pause'
+  | 'stop'
+  | 'rewind'
+  | 'fast-forward'
+  | 'next'
+  | 'previous';
+
+export type HardwareButton = 'volume-up' | 'volume-down' | 'power';
+
 export type DeviceOrientation = 'portrait' | 'portrait-upside-down' | 'landscape-left' | 'landscape-right';
 
-/** Hinge poses `device.fold` accepts: `closed` lights the outer display, `half-open` and `open` the inner one. */
 export type FoldPose = 'closed' | 'half-open' | 'open';
 
-/** How `device.installApp` installs a build. */
 export interface InstallAppOptions {
-  /**
-   * Bundle id or package of the build. `reinstall` needs one: agent-device
-   * removes that app before installing. Defaults to the pinned app.
-   */
   readonly app?: string;
-  /** Remove the installed app first so the build starts with no data. */
   readonly reinstall?: boolean;
 }
 
-/** What an install put on the device, as agent-device identified it. */
 export interface InstalledApp {
-  /** The bundle id or package to open the app by. */
   readonly app: string;
   readonly bundleId?: string;
 }
 
-/** The app in the foreground, as `foregroundApp` reports it. */
 export interface ForegroundApp {
   readonly name: string;
   readonly bundleId?: string;
 }
 
-/** Sensors `setBiometrics` simulates. */
 export type BiometricSensor = 'faceid' | 'touchid' | 'fingerprint';
 
-/** The raw driver session behind `device`; see `Device.unstable_raw`. */
 export interface DeviceSession {
   readonly platform: MobilePlatform;
-  /** The raw driver session name: `e2e-<target>-<worker slot>` (`e2e-<target>-<hostId>-<worker slot>` for a `launch()` host), or `<session>-<worker slot>` with the `session` option. */
   readonly session: string;
-  /** The device id: a simulator UDID or an Android serial. */
   readonly deviceId: string;
   readonly deviceName: string;
-  /** The device selection the engine passes commands; spread it into a call that can run before `app.open()`. */
   readonly selection: DeviceSelection;
-  /** The raw driver client, bound to this session. */
   readonly client: DeviceSessionClient;
 }
 
-/** The fields agent-device commands select a device by: the platform, then one of a name, a simulator UDID, or an Android serial. */
 export interface DeviceSelection {
   readonly platform: MobilePlatform;
   readonly device?: string;
@@ -1254,9 +1192,16 @@ export interface DeviceSelection {
 }
 ```
 
+| 字段 | 说明 |
+| --- | --- |
+| `DeviceSession.session` | `e2e-<target>-<worker slot>`，`launch()` 宿主为 `e2e-<target>-<hostId>-<worker slot>`，设置 [`session`](#session) 选项时为 `<session>-<worker slot>`。 |
+| `DeviceSession.deviceId` | 模拟器 UDID 或 Android 序列号。 |
+| `DeviceSession.selection` | 将其展开到可在 `app.open()` 之前运行的调用中。 |
+| `DeviceSelection` | 平台，以及 `device`（名称）、`udid`（模拟器 UDID）或 `serial`（Android 序列号）之一。 |
+
 ### 导出类型
 
-`MobileEngine`、`MobileOptions`、`MobilePlatform`、`DevicePermission`、`LaunchPermissions`、`PermissionState`、`DeviceClientConfig`、`DeviceConnection`、`DeviceDaemon`、`DeviceProvider`、`DeviceLease`、`DeviceReleaseContext`、`DeviceRequest`、`Device`、`DeviceSession`、`DeviceSessionClient`、`DeviceSelection`、`DeviceOrientation`、`BiometricSensor`、`ForegroundApp`、`FoldPose`、`InstallAppOptions`、`InstalledApp` 和 `OpenAppOptions` 由 `@e2e-dev/mobile` 导出。运行时导出包括 `mobile`，以及带有 `device` 测试夹具类型的 `test`、`describe`、`beforeEach`、`afterEach`、`beforeAll` 和 `afterAll`。设备会在测试之间保留状态，因此 `device`、`app` 和 `screen` 是[工作进程测试夹具](/reference/test#worker-fixtures)，`beforeAll` 和 `afterAll` 也会得到它们。`mobileTools` 来自 `@e2e-dev/mobile/tools`。
+`MobileEngine`、`MobileOptions`、`MobilePlatform`、`DevicePermission`、`LaunchPermissions`、`PermissionState`、`DeviceClientConfig`、`DeviceConnection`、`DeviceDaemon`、`DeviceProvider`、`DeviceLease`、`DeviceReleaseContext`、`DeviceRequest`、`Device`、`DeviceSession`、`DeviceSessionClient`、`DeviceSelection`、`DeviceOrientation`、`BiometricSensor`、`ForegroundApp`、`FoldPose`、`InstallAppOptions`、`InstalledApp` 和 `OpenAppOptions` 由 `@e2e-dev/mobile` 导出。运行时导出包括 `mobile`，以及带有 `device` 测试夹具类型的 `test`、`describe`、`beforeEach`、`afterEach`、`beforeAll` 和 `afterAll`。设备会在测试之间保留状态，因此 `device`、`app` 和 `screen` 是[工作进程测试夹具](/reference/test#worker-fixtures)，`beforeAll` 和 `afterAll` 也会得到它们。`mobileTools`、`tvTools` 和 `foldTools` 来自 `@e2e-dev/mobile/tools`。
 
 ## 相关内容
 

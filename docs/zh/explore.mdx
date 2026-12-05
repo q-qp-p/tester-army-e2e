@@ -1,13 +1,15 @@
 ---
-title: 无需测试文件的探索
-description: 给智能体一个目标，无需测试文件。它会规划步骤、操作应用并报告发现。
+title: 探索与 Bug Bash
+sidebarTitle: 探索与 Bug Bash
+description: "使用 e2e explore 运行探索性测试：为 AI 智能体提供目标而非测试文件，或运行 Bug Bash，用失败的测试证明它发现的每个错误。"
 "og:image": "https://e2e.com/docs/images/og/explore.png?v=8969611dd1"
 "twitter:image": "https://e2e.com/docs/images/og/explore.png?v=8969611dd1"
 ---
 
+import { ShowMore } from '../snippets/show-more.jsx';
 import { Video } from '../snippets/video.jsx';
 
-`e2e explore` 根据目标而非测试文件，让智能体操作你的应用。智能体会规划一个步骤、执行它并记录发现，直到覆盖目标或耗尽预算，然后写出评估结果。它使用与 `agent.act()` 相同的模型、工具和操作规则。
+`e2e explore` 根据目标而非测试文件，让智能体操作你的应用。智能体会规划一个步骤、执行它并记录发现，直到覆盖目标或耗尽预算，然后写出评估结果。它使用与 `agent.act()` 相同的模型、工具和操作规则。要覆盖整个应用或分支，可以作为 [Bug Bash](#bug-bashes) 同时运行多次探索。
 
 <Video>
   <video src="/images/explore.mp4" aria-label="e2e explore 在有头模式的浏览器中操作应用，并在终端中报告发现。" muted loop playsInline controls />
@@ -33,9 +35,9 @@ bunx e2e explore 'Explore the checkout flow like a first-time buyer and report a
 ```
 </CodeGroup>
 
-限制可以是“在下单前停止”。未提供目标时，explore 使用 `Explore the app and find bugs`。步骤失败不会中止运行。
+可以直接在提示词中加入任何限制（例如“stop before placing the order”）。未提供提示词时，`e2e explore` 默认使用 `"Explore the app and find bugs"`。单个步骤失败不会中止探索。
 
-如果没有 `e2e.config.ts`，explore 会先运行 [`e2e init`](/reference/cli#e2e-init) 向导。如果没有需要手动完成的事项，探索会立即开始。否则，init 会列出剩余步骤，例如 `npm install` 或设置模型密钥。在 CI 等没有终端的环境中，explore 会以 `CONFIG_NOT_FOUND` 失败。
+如果你还没有 `e2e.config.ts`，`explore` 会先运行 [`e2e init`](/reference/cli#e2e-init) 向导，并在配置完成后立即开始探索。在 CI 等非交互式环境中，它会改为以缺少配置的错误退出。
 
 ## 查看结果
 
@@ -112,16 +114,11 @@ bunx e2e explore --changed-since origin/main
 ```
 </CodeGroup>
 
-只有改动可能导致的缺陷才是 `issue`。应用其他部分的缺陷属于 `warning`，不会使运行失败。
+只有改动可能导致的缺陷才算作 `issue`；应用其他部分的不相关问题会报告为 `warning`，不会使运行失败。
 
-未提供目标时，目标为 `Explore what this change affects and find bugs in
-it`。此时，规划器可以跳过用户不可见的改动，例如只涉及文档或测试的改动。运行以 `skipped` 结束并通过。只有读取完整改动后才会跳过。大型差异、二进制文件或未提交的文件都会阻止跳过。
+在没有明确提示词的情况下，`explore` 会聚焦于差异修改的内容；如果工作树干净且完整差异放得下，它可能会跳过用户看不见的改动（例如仅修改文档或仅修改测试的 PR）。被跳过的运行会通过；分支本身的提交消息、PR 文本和代码可能会影响这一判断（查看 `run.explore.ended` 以区分跳过和无问题的探索）。关于发送给模型的内容，请参阅[安全](/reference/security#mcp-and-explore)。
 
-分支本身的提交消息和代码可能影响这一判断。要区分跳过和未发现问题的探索，请查看 `run.explore.ended`。
-
-关于模型读取的内容，请参阅[安全](/reference/security#mcp-and-explore)。
-
-在 GitHub Actions 上，请在 `pull_request` 事件中使用独立作业运行。配置 [GitHub 报告器](/github)后，发现会发布到独立的拉取请求（PR）评论中。来自 fork 的运行无法发布评论；参阅[未发布任何内容时](/github#when-nothing-is-posted)。
+在 GitHub Actions 上，请在独立的 `pull_request` 作业中运行 `explore`。配置 [GitHub 报告器](/github)后，发现会直接发布到 PR 评论中（来自 fork 的 PR 不会发布评论；参阅[未发布任何内容时](/github#when-nothing-is-posted)）。
 
 ```yaml title=".github/workflows/explore.yml"
 on: pull_request
@@ -145,12 +142,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 ```
 
-`fetch-depth: 0` 会将基准分支包含在检出内容中。如果没有它，运行会以 `INVALID_CHANGED_SINCE` 失败。
+`fetch-depth: 0` 会为 git 提供对比分支所需的基准分支历史；没有它，运行会失败。在 GitHub 拉取请求和 GitLab 合并请求中，规划器还会读取 PR 标题和描述，因此请说明应该发生哪些可见变化。
 
-安装和构建后请保持工作树干净，否则运行永远不会跳过。忽略 `.e2e/` 和构建输出。使用 `npx` 运行 e2e，不要使用可能重写 `pnpm-lock.yaml` 的 `pnpm exec`。
+安装和构建后请保持工作树干净，以便仅修改文档的 PR 仍能被跳过（如果 `pnpm` 会改动锁文件，请改用 `npx` 而非 `pnpm exec`）。
 
 <Warning>
-切勿在 `pull_request_target` 上运行。该运行持有你的机密值，而模型会读取 fork 编写的差异和提交消息。
+切勿在 `pull_request_target` 上运行。该运行持有你的机密值，而模型会读取 fork 编写的差异、提交消息和拉取请求描述。
 </Warning>
 
 ## 如果运行过早停止
@@ -163,14 +160,107 @@ jobs:
 
 Explore 使用 `e2e.config.ts` 中的测试目标、应用命令、模型和智能体。通过 `--target <name>` 和 `--agent <name>` 选择。未指定 `--target` 时，explore 使用第一个测试目标。
 
+运行在[你的编码智能体](/subscriptions#use-your-coding-agent)上的智能体会在其上执行探索，无需模型。
+
 ## 从代码中探索
 
 要从你自己的代码中启动探索，并使用配置值、取消操作和进度事件，请调用 [`e2e/runner` 中的 `explore`](/reference/runner#explore)。
+
+## Bug Bash
+
+Bug Bash 会同时运行多个 `e2e explore` 会话，每个会话负责应用的一个区域。随后，编码智能体会为每项发现编写一个测试，并仅在测试失败时将其报告为错误。
+
+<Video>
+  <video src="/images/bug-bash.mp4" aria-label="编码智能体在有头模式浏览器中运行 Bug Bash。" muted loop playsInline controls />
+
+  每个浏览器对应一个探索会话。
+</Video>
+
+### 开始前
+
+- 确保你的应用可以同时服务多个探索会话。你可以将 `app.command` 设置为 `reuseExisting: true` 以只启动一次应用，或在 URL 中使用端口 `0` 让每次运行获得各自的副本。（在 CI 中，e2e 会忽略 `reuseExisting`，因此请使用端口 `0`。）参阅[启动应用](/web#starting-your-app)。
+- 在移动端，为每个模拟器配置一个测试目标，让每个探索会话都有自己的设备。
+- 每个探索会话都会发起模型调用，并在结束时打印其 token 用量、费用和耗时。
+- 不要在共享或生产站点上修改数据。
+
+其余准备工作（例如准备测试账号和登录）由智能体按照技能说明完成。
+
+### 安装技能
+
+编码智能体根据 [`e2e` 技能](/coding-agents)运行 Bug Bash，该技能由 `e2e init` 安装。如果要在不运行 `init` 的情况下安装它：
+
+<CodeGroup>
+```bash npm
+npx skills add e2e-inc/e2e
+```
+
+```bash pnpm
+pnpm dlx skills add e2e-inc/e2e
+```
+
+```bash bun
+bunx skills add e2e-inc/e2e
+```
+</CodeGroup>
+
+### 启动 Bug Bash
+
+向你的编码智能体发送提示词：
+
+```text
+Bug bash the checkout and account settings on this branch.
+```
+
+### 智能体会做什么
+
+<ShowMore id="bug-bash-steps">
+
+1. 读取应用的路由。在分支上时，还会读取差异。
+2. 编写 5 到 10 份探索章程（charter）。每份章程都是针对一个区域的一句话目标，并带有一种测试姿态：首次访问用户、数字与文案、边界输入、刷新后的状态，或错误路径。
+3. 为每份章程运行一次 `e2e explore`，同时运行 4 个，各自使用独立的角色（`--agent`）和输出目录（`--output`）。
+4. 合并所有章程的发现。
+5. 排除已有已知原因的发现。原因可能是探索器的限制（例如打开新标签页的链接）、本地环境、预期设计或种子数据。
+6. 为剩余的每项发现编写复现测试：将发现的步骤写成 `agent.act` 调用，将预期行为写成结尾的 `agent.assert`。它可以为每个区域启动一个子智能体。
+7. 运行复现测试。只有复现测试确实因所报告的缺陷而失败时，该发现才会被确认为错误。
+8. 按以下顺序输出报告：已确认的错误、无法在本地验证的生产风险、按原因分类的已排除发现，以及警告。
+
+</ShowMore>
+
+每个已确认的错误都附带其复现测试和步骤。如果引擎支持录制，还会附带探索器的截图和视频。
+
+<Warning>
+视频不会进行遮蔽处理。如果探索器输入了密码，请在分享前检查视频。
+</Warning>
+
+要阅读完整流程，请运行 `npx e2e guide bug-bash`。
+
+### 复现测试
+
+复现测试在错误修复前会一直失败。智能体会为每个复现测试打上 `bugbash` 标签。在作为合并门禁的运行中排除它们：
+
+<CodeGroup>
+```bash npm
+npx e2e run --exclude-tag bugbash
+```
+
+```bash pnpm
+pnpm exec e2e run --exclude-tag bugbash
+```
+
+```bash bun
+bunx e2e run --exclude-tag bugbash
+```
+</CodeGroup>
+
+修复后，测试会通过。移除标签，并将其保留为回归测试。
 
 ## 下一步
 
 <CardGroup cols={2}>
   <Card title="智能体和角色" icon="users" href="/agents">
     explore 可以使用的智能体身份。
+  </Card>
+  <Card title="MCP 服务器" icon="plug" href="/coding-agents#let-the-agent-use-the-app">
+    供编码智能体使用的实时会话，可同时运行多个。
   </Card>
 </CardGroup>

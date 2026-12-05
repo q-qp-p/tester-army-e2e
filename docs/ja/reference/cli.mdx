@@ -1,6 +1,6 @@
 ---
 title: CLI
-description: コマンド、フラグ、出力形式、終了コード。
+description: "e2e CLI のリファレンス。テストの実行・一覧表示・探索に使うすべてのコマンドとフラグ、出力形式、終了コードをまとめています。"
 "og:image": "https://e2e.com/docs/images/og/reference/cli.png?v=e0e03be674"
 "twitter:image": "https://e2e.com/docs/images/og/reference/cli.png?v=e0e03be674"
 ---
@@ -28,7 +28,7 @@ bunx e2e run tests/signup.e2e.ts --headed  # one file, with a visible browser
 </CodeGroup>
 
 <Note>
-CLI には Node.js 24.8 以降（Node.js 22 では 22.22.3 以降）、または [Bun](#bun) 1.4.3 以降が必要です。npm、pnpm、Yarn（Plug'n'Play の有無は不問）、Bun のいずれでもインストールできます。Node.js 24.8〜24.11.0 の Yarn Plug'n'Play では、Yarn のローダーが渡すソースを Node.js が拒否するため、`.cts` ファイルの読み込みに失敗します。24.11.1 以降では読み込めます。
+CLI には Node.js 24.8 以降（Node.js 22 では 22.22.3 以降）、または [Bun](#bun) 1.4.3 以降が必要です。npm、pnpm、Yarn（Plug'n'Play の有無は不問）、Bun のいずれでもインストールできます。Node.js 24.8〜24.11.0 の Yarn Plug'n'Play では、`.cts` ファイルの読み込みに失敗します。
 </Note>
 
 ## リファレンス
@@ -47,12 +47,7 @@ $ npx e2e --version
 
 - ターミナルまたは CI では色付きで出力し、パイプ出力や `NO_COLOR` の設定時は色なしになります。`FORCE_COLOR` を設定すると色を維持します。
 - コマンドを付けずに `e2e` を実行すると、stderr にヘルプを表示して 2 で終了します。
-- 幅が 52 列以上のターミナルでは、`e2e --help` の冒頭にブロック文字の e2e ロゴを表示します。パイプ出力や幅の狭いターミナルでは、テキストだけを表示します。
-- npm に新しい `e2e` がある場合、ターミナルで実行したコマンドの最後に、そのバージョン、プロジェクトのパッケージマネージャー向けの [`e2e upgrade`](#e2e-upgrade) コマンド、GitHub で e2e にスターを付けるリンクを表示します。レジストリの確認は 1 日 1 回です。次の場合は何も表示しません。
-  - CI で実行したとき
-  - stderr がターミナルでないとき
-  - `e2e mcp` または `e2e upgrade` を実行したとき
-  - `E2E_UPDATE_CHECK_DISABLED=1`、`NO_UPDATE_NOTIFIER=1`、`E2E_TELEMETRY_DISABLED=1`、`DO_NOT_TRACK=1` のいずれかを設定しているとき
+- npm に新しい `e2e` がある場合、ターミナルで実行したコマンドの最後に、そのバージョンとプロジェクトのパッケージマネージャー向けの [`e2e upgrade`](#e2e-upgrade) コマンドを表示します。レジストリの確認は 1 日 1 回です。CI で実行したとき、stderr がターミナルでないとき、`e2e mcp` と `e2e upgrade`、または `E2E_UPDATE_CHECK_DISABLED=1`、`NO_UPDATE_NOTIFIER=1`、`E2E_TELEMETRY_DISABLED=1`、`DO_NOT_TRACK=1` を設定しているときは何も表示しません。
 
 ### コマンド
 
@@ -63,12 +58,13 @@ $ npx e2e --version
 | [`e2e logout`](#e2e-logout) | 保存済みのログイン情報を削除します |
 | [`e2e models`](#e2e-models) | 保存済みのログインで使えるモデルを一覧表示します |
 | [`e2e guide`](#e2e-guide) | エージェントスキルを表示します |
-| [`e2e mcp`](#e2e-mcp) | MCP 経由でセッションを提供します |
+| [`e2e mcp`](#e2e-mcp) | MCP 経由でライブセッションを提供します |
 | [`e2e run`](#e2e-run) | テストを実行します |
 | [`e2e explore`](#e2e-explore) | ゴールに沿ってアプリを探索します |
 | [`e2e list`](#e2e-list) | 実行で選択されるテストを表示します |
 | [`e2e doctor`](#e2e-doctor) | 実行を開始できるか確認します |
 | [`e2e cache`](#e2e-cache) | リプレイキャッシュを調べるか消去します |
+| [`e2e merge-reports`](#e2e-merge-reports) | 完了したシャードのレポートとアーティファクトを統合します |
 | [`e2e report`](#e2e-report) | HTML レポートをブラウザで開きます |
 | [`e2e upgrade`](#e2e-upgrade) | e2e と関連パッケージを更新します |
 | [`e2e feedback`](#e2e-feedback) | e2e チームにフィードバックを送ります |
@@ -101,11 +97,11 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 | --- | --- |
 | `[directory]` | 作成先です。なければディレクトリを作ります。デフォルトは作業ディレクトリです。 |
 | `-y`, `--yes` | 質問を省略します。フラグで指定していない回答にはデフォルトを使います。Web エンジン、Vercel AI Gateway、両方の場所へのスキルと MCP 設定、CI パイプラインなし、インストールなしです。 |
-| `--example [name]` | サンプルアプリから始めます。`with-vite`、`with-next`、`with-astro`、`with-angular`、`with-expo`、`with-swiftui`、`with-compose`、`with-kotlin-multiplatform`、`with-flutter`、`with-maui` を指定できます。`with-` は省略可能です。名前を省くと、一覧から選べます。[サンプルから始める](#starting-from-an-example)を参照してください。 |
+| `--example [name]` | サンプルアプリから始めます。`with-vite`、`with-next`、`with-astro`、`with-angular`、`with-expo`、`with-swiftui`、`with-compose`、`with-kotlin-multiplatform`、`with-flutter`、`with-maui`、`with-electron` を指定できます。`with-` は省略可能です。名前を省くと、一覧から選べます。[サンプルから始める](#starting-from-an-example)を参照してください。 |
 | `--engine <ids>` | 新しい設定のエンジンです。`web`、`mobile`、`electron`、`desktop` を、カンマ区切りまたは繰り返し指定します。`web,mobile` はそれぞれのターゲットを書き込みます。デフォルトでは対話形式で尋ねます。 |
 | `--gateway <id>` | 新しい設定でエージェントステップに使うモデルゲートウェイです。`vercel`、`openrouter`、`openai-compatible`、`chatgpt`、`copilot`、`opencode-console`、`grok`、`none` を指定できます。デフォルトでは対話形式で尋ねます。 |
 | `--endpoint <url>` | `--gateway openai-compatible` のベース URL で、このゲートウェイの指定も兼ねます。HTTPS、またはループバックホストの HTTP を使えます。デフォルトでは対話形式で尋ね、`--yes` では `http://127.0.0.1:11434/v1` です。 |
-| `--skills <dirs>` | エージェントスキルのインストール先です。`.agents/skills`、`.claude/skills`、`none` を、カンマ区切りまたは繰り返し指定します。デフォルトでは対話形式で尋ねます。 |
+| `--skills <dirs>` | エージェントスキルのインストール先です。`.agents/skills`、`.claude/skills`、`none` を指定できます。`.agents/skills` は `AGENTS.md` にもスキル行を追加し、`.claude/skills` は `CLAUDE.md` に追加します。`none` はどちらのファイルも変更しません。カンマ区切りまたは繰り返し指定します。デフォルトでは対話形式で尋ねます。 |
 | `--mcp <files>` | MCP サーバーの登録先です。`.mcp.json`、`.cursor/mcp.json`、`.codex/config.toml`、`none` を、カンマ区切りまたは繰り返し指定します。デフォルトでは対話形式で尋ねます。 |
 | `--ci <id>` | テスト用の CI パイプラインです。プラットフォームごとに 1 ジョブを作成します。`github-actions`、`gitlab`、`none` を指定できます。[CI パイプライン](#ci-pipeline)を参照してください。デフォルトでは対話形式で尋ね、`--yes` では `none` です。 |
 | `--install`, `--no-install` | 依存関係をインストールするかを指定します。デフォルトでは対話形式で尋ね、`--yes` では `--no-install` です。 |
@@ -126,31 +122,52 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 
 ##### 質問
 
-幅が 52 列以上のターミナルでは、ウィザードの冒頭で e2e ロゴを表示します。上の行から順に ░ から █ へ変わり、約 0.5 秒で描画します。`--yes`、CI、dumb ターミナル、7 行未満のターミナルでは一度に表示します。パイプ出力や幅の狭いターミナルでは表示しません。
-
-CI 以外のターミナルでは、ひな形の作成後に GitHub で e2e にスターを付けるリンクを表示します。ただし、init の起動目的だったコマンドへそのまま進む場合は表示しません。
-
 新しいプロジェクトでは、ウィザードが次の内容を尋ねます。
 
-- **エンジン。** 片方、両方、またはなしを選びます。**Web**（Playwright、デフォルト）は `@e2e-dev/web` を追加します。**Mobile (iOS/Android)** は `@e2e-dev/mobile` を追加し、macOS では iOS、それ以外では Android をデフォルトにして、設定アプリを開きます。なしを選ぶとエンジンを追加しません。HTTP テストや独自エンジン向けです。
-- **エージェントステップ用のモデルプロバイダーまたはサブスクリプション。** Vercel AI Gateway、OpenRouter、OpenAI 互換エンドポイント、ChatGPT、GitHub Copilot、OpenCode Console、SuperGrok から選びます。ロケーターだけのテストでは、なしを選びます。ウィザードは必要なパッケージとモデル設定を追加します。サブスクリプションを使う場合、その後 [`e2e login`](#e2e-login) でサインインします。[モデル](/models)と[サブスクリプション](/subscriptions)を参照してください。
+- **エンジン。** 少なくとも 1 つ選びます。**Web**（Playwright、デフォルト）は `@e2e-dev/web` を追加します。**Mobile (iOS/Android)** は `@e2e-dev/mobile` を追加し、macOS では iOS、それ以外では Android をデフォルトにして、設定アプリを開きます。**Electron** は `@e2e-dev/electron` と、`app.appPath` にプロジェクトディレクトリを指定したターゲットを追加します。**Desktop (macOS)** は `@e2e-dev/desktop` を追加して計算機を開きます。macOS 以外では、`init` はそのターゲットが動作しないことを案内します。
+- **エージェントステップ用のモデルプロバイダーまたはサブスクリプション。** Vercel AI Gateway、OpenRouter、OpenAI 互換またはローカルエンドポイント、ChatGPT、GitHub Copilot、OpenCode Console、SuperGrok、または **今はスキップ**（ロケーターだけを使うテスト向け）から選びます。ウィザードは API キーを尋ねません。サブスクリプションを使う場合は、その後 [`e2e login`](#e2e-login) でサインインします。[モデル](/models)と[サブスクリプション](/subscriptions)を参照してください。
 - **エージェントスキルのインストール先**（[e2e guide](#e2e-guide) を参照）。`.agents/skills/` は Codex、Cursor、Copilot、Gemini CLI、OpenCode、Zed 用、`.claude/skills/` は Claude Code 用です。最初は両方が選択されています。
 - **[MCP サーバー](/reference/mcp)の登録先。** Claude Code 用の `.mcp.json`、Cursor 用の `.cursor/mcp.json`、Codex 用の `.codex/config.toml` です。最初はすべて選択されています。Codex は信頼済みのプロジェクトで設定を読み込みます。依存関係のインストール後、新しいセッションを始めてください。
 - **CI パイプライン。** Web またはモバイルエンジンがあるプロジェクトでは、GitHub Actions または GitLab CI/CD を選び、プラットフォームごとのジョブを作成します。リポジトリのリモート、`.github/` フォルダー、`.gitlab-ci.yml` から判断したサービスを、ウィザードがあらかじめ選択します。[CI パイプライン](#ci-pipeline)を参照してください。
 
-ファイルの変更を確認すると、ウィザードは選択した依存関係をインストールするか尋ねます。インストーラーは、プロジェクトの `packageManager` フィールドまたはロックファイル、呼び出し元のパッケージマネージャー、npm の順に選びます。
+Next.js または Vite アプリでは、Web ターゲットがアプリを起動します。[Next.js アプリ](#nextjs-apps)と[Vite アプリ](#vite-apps)を参照してください。
+
+ファイルの変更を確認すると、ウィザードは選択した依存関係をインストールするか尋ねます。インストーラーは、プロジェクト（ワークスペースメンバーの場合はワークスペースルート）の `packageManager` フィールドまたはロックファイルに従います。フォールバックは呼び出し元のパッケージマネージャー、次に npm です。インストールによってロックファイルが変更される場合があり、CI でも同様です。
 
 ##### ファイル
 
 | 作成するもの | 内容 |
 | --- | --- |
-| `package.json` | なければ非公開の ESM パッケージとして作成し、既存なら不足する依存関係とスクリプトだけを追加します。関連パッケージ（`@e2e-dev/web`、`@e2e-dev/mobile`）には CLI と同時にリリースしたバージョンのキャレット範囲を指定し、CLI がプレリリースなら完全一致のバージョンを指定します。既存のものがなければ、`e2e run` を実行する `test:e2e` スクリプトを追加します |
-| `e2e.config.ts` | 選んだエンジンごとにターゲットを 1 つ作り、その `app` にアプリを設定します。Playwright は `APP_URL`（デフォルト `http://localhost:3000`）を `app.url` に読み込み、コメントで `app.command` を示します。モバイルは iOS で `app: { bundleId: 'Settings' }`、Android で `com.android.settings`、および `workers: 1` を設定します。ゲートウェイがあれば `agents.default` は `{ model, system }` です |
-| `tests/example.e2e.ts` | どのページでも成功するアプリ起動テストと、コメントアウトしたエージェントテストです。デバイス向けでは、代わりに設定アプリの確認を作ります。両方のエンジンを選ぶと、`tests/web.e2e.ts` と `tests/mobile.e2e.ts` を作り、各テストの `platforms` にそのターゲットのプラットフォームを指定し、もう一方のターゲットではスキップさせます |
-| `.gitignore` | `node_modules/`、`.e2e/results/`、`.e2e/cache/`、`.e2e/sessions/`、`.e2e/report.json`、`.e2e/ai-trace.json`、`.e2e/timings.json`、`.e2e/junit.xml`、`.e2e/summary.md`、`.e2e/logs/`、`.e2e/videos/` を追記します。キャッシュのコミットは任意です。[リプレイキャッシュのコミット](/cache#commit-the-replay-cache)を参照してください |
-| `.agents/skills/e2e/`, `.claude/skills/e2e/` | `SKILL.md` と、`e2e guide` のトピックごとの `references/<topic>.md` です。両方を選ぶと、Claude Code のディレクトリはコピーを指す相対シンボリックリンク（`../../.agents/skills/e2e`）になります。`npx skills add` と同じ構成です |
-| `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml` | ほかのサーバーを変更せずに `e2e mcp` を登録します |
+| `package.json` | なければ非公開の ESM パッケージとして作成し、既存なら不足する依存関係とスクリプトだけを追加します。関連パッケージ（`@e2e-dev/core`、`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/electron`、`@e2e-dev/desktop`）には CLI と同時にリリースしたバージョンのキャレット範囲を指定し、CLI がプレリリースなら完全一致のバージョンを指定します。既存のものがなければ、`e2e run` を実行する `test:e2e` スクリプトを追加します |
+| `e2e.config.ts` | 選んだエンジンごとにターゲットを 1 つ作り、その `app` にアプリを設定します。Playwright は `APP_URL`（デフォルト `http://localhost:3000`）を `app.url` に読み込み、コメントで `app.command` を示します。Next.js または Vite アプリでは、代わりに `app.url` と `app.command` を設定します。[Next.js アプリ](#nextjs-apps)と[Vite アプリ](#vite-apps)を参照してください。モバイルは iOS で `app: { bundleId: 'Settings' }`、Android で `com.android.settings`、および `workers: 1` を設定します。デスクトップは `app: { bundleId: 'com.apple.calculator' }` を設定します。ゲートウェイがあれば `agents.default` は `{ model, system }` です |
+| `tests/example.e2e.ts` | 新しい設定の場合のみ作成します。どのページでも成功するアプリ起動テストと、コメントアウトしたエージェントテストです。デバイス向けでは、代わりに設定アプリの確認を作り、デスクトップ向けでは計算機の確認を作ります。複数のエンジンを選ぶと、`tests/web.e2e.ts` や `tests/electron.e2e.ts` のようにエンジンごとに 1 ファイルを作成し、各テストの `platforms` にそのターゲットのプラットフォームを指定して、ほかのターゲットではスキップさせます |
+| `.gitignore` | `node_modules/`、`.e2e/results/`、`.e2e/cache/`、`.e2e/sessions/`、`.e2e/report.json`、`.e2e/ai-trace.json`、`.e2e/timings.json`、`.e2e/junit.xml`、`.e2e/summary.md`、`.e2e/ctrf.json`、`.e2e/logs/`、`.e2e/videos/` を追記します。キャッシュのコミットは任意です。[リプレイキャッシュのコミット](/cache#commit-the-replay-cache)を参照してください |
+| `.agents/skills/e2e/`, `.claude/skills/e2e/` | `SKILL.md` と、`e2e guide` のトピックごとの `references/<topic>.md` です。両方を選ぶと、Claude Code のディレクトリはコピーを指す相対シンボリックリンク（`../../.agents/skills/e2e`）になります |
+| `AGENTS.md`, `CLAUDE.md` | スキルが `.agents/skills/` にあるときは `AGENTS.md` に `End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or running one.` を追記し、`.claude/skills/` にあるときは `CLAUDE.md` に `.claude/skills/e2e/SKILL.md` を指す同じ行を追記します。なければ作成し、既存ファイルのそれ以外の部分は変更しません。`--skills none` の場合はどちらも変更しません |
+| `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml` | ほかのサーバーを変更せずに、プロジェクトのパッケージマネージャー（`npx e2e mcp`、`pnpm exec e2e mcp`、`yarn exec e2e mcp`、`bunx e2e mcp`）で `e2e mcp` を登録します |
 | `.github/workflows/e2e.yml`, `.gitlab-ci.yml` | `--ci` 指定時に、ターゲットが動くプラットフォームごとのジョブを作ります。サブフォルダー内のプロジェクトでも、リポジトリルートに配置します。[CI パイプライン](#ci-pipeline)を参照してください |
+
+<a id="nextjs-apps" />
+##### Next.js アプリ
+
+`init` は、`package.json` の `dependencies` または `devDependencies` に `next` がある場合に Next.js アプリと認識します。Web ターゲットはプロジェクトのパッケージマネージャーでアプリ自身のスクリプトを実行し、`init` は書き込んだコマンドと URL を表示します。
+
+- `app.url` は `http://localhost:<port>` です。ポートには `dev` スクリプト内の `next` コマンドの `--port` / `-p` フラグまたは `PORT=` 変数を使い、指定がなければ 3000 になります。`127.0.0.1` は `next dev` で[ハイドレーションしない](/frameworks/nextjs#fix-next-js-problems)ため使いません。
+- ローカルでは、`app.command` が `reuseExisting: true` で `dev` スクリプトを実行します。
+- 同じポートを使う `build` と `start` スクリプトもアプリにある場合、CI では `app.command` が本番ビルドに対して `start` を実行します。`init` で作成した [CI パイプライン](#ci-pipeline)はテスト前に `build` を実行します。そうでない場合、CI でも `dev` を実行します。
+
+`dev` スクリプトがない場合、またはポートが固定の数値でない場合（`$PORT` など）やスクリプト内の別コマンドが設定している場合は、ほかのプロジェクトと同様に `APP_URL` を読み込み、`init` が設定すべき内容を表示します。
+
+<a id="vite-apps" />
+##### Vite アプリ
+
+`init` は、`package.json` の `dependencies` または `devDependencies` に `vite` がある場合に Vite アプリと認識します（`next` があるプロジェクトは Next.js アプリとして扱います）。`dev` スクリプトが Vite 開発サーバーを起動する場合、Web ターゲットはローカルでも CI でもプロジェクトのパッケージマネージャーでそのスクリプトを実行し、`http://localhost:<port>` に接続します。ポートには `vite` コマンドの `--port` を使い、指定がなければ 5173 になります。Vite は `PORT` 変数を読み込みません。ローカル実行では、そのポートで既に動いている開発サーバーを再利用します。
+
+それ以外の場合はほかのプロジェクトと同様に `APP_URL` を読み込み、`init` が設定すべき内容を表示します。よくあるケースは次のとおりです。
+
+- ルートの `vite.config.*` で別のポートを設定している。
+- バックエンドがアプリを配信し、Vite はアセットだけを配信している（Laravel、Symfony、Rails、Django）。`app.url` にはバックエンドのサーバーを指定してください。
+- 開発サーバーが HTTPS を使っている。
 
 <a id="ci-pipeline" />
 ##### CI パイプライン
@@ -183,15 +200,17 @@ bunx e2e init --yes --ci gitlab
 | GitHub Actions | `.github/workflows/e2e.yml` | プルリクエストと `main` への push | リポジトリシークレットを実行ステップの `env` に渡します |
 | GitLab CI/CD | `.gitlab-ci.yml` | マージリクエストのパイプラインとデフォルトブランチ。JUnit レポートをマージリクエストに表示します | GitLab がジョブに渡す CI/CD 変数 |
 
-- `init` は変更の確認とインストールの後、新たに書いた設定からターゲットを読むか、`e2e run` と同じ方法で既存の設定を読み込みます。既存の設定をまだ読み込めない場合、`init` は理由を表示し、`package.json` にフォールバックします。Web エンジンだけなら 1 つの Web ジョブですべてのターゲットを実行し、モバイルエンジンがあればパイプラインを作りません。
-- Web ジョブは、HTTP テストを含め、iOS と Android 以外のすべてのターゲットを実行します。モバイルターゲットのない設定では、全ターゲットを実行します。
+- `init` は変更の確認とインストールの後、新たに書いた設定からターゲットを読むか、`e2e run` と同じ方法で既存の設定を読み込みます。既存の設定をまだ読み込めない場合、`init` は理由を表示し、`package.json` にフォールバックします。Web エンジンだけなら 1 つの Web ジョブですべてのターゲットを実行し、モバイル、Electron、またはデスクトップエンジンがあればパイプラインを作りません。
+- Web ジョブは、iOS、Android、Electron、macOS 以外のすべてのターゲットを実行します。それらのターゲットが設定にない場合は、全ターゲットを実行します。
+- Electron ターゲットにはディスプレイが必要なためジョブは作らず、`init` がその旨を案内します。[Linux CI での実行](/electron#run-in-ci-on-linux)を参照してください。
+- macOS ターゲットにもジョブは作らず、`init` がその旨を案内します。CI エージェントにアクセシビリティ権限のある Mac ランナーが必要です。[デスクトップ](/desktop#set-up)を参照してください。
 - モバイルのジョブはアプリをビルドします。Expo アプリは `expo run:ios` と、`expo prebuild` および Gradle を使います。bare React Native アプリは `ios/*.xcworkspace` を `xcodebuild`（`Gemfile` があれば Bundler 経由）でビルドし、`android/gradlew` を実行します。その他のアプリには、置き換えるまで失敗するビルドステップを生成し、`init` が編集するファイルを示します。
 - モバイルのジョブは、起動したデバイスを `E2E_DEVICE` に設定します。デバイスを指定するターゲットでは、`mobile()` 内の `device: process.env.E2E_DEVICE` で読み取り、そのデバイスを操作します。指定しないターゲットでは、起動済みのデバイスを操作します。
 - GitLab のホスト型ランナーではシミュレーターやエミュレーターを動かせないため、モバイルジョブには自己管理ランナーが必要です。`tags` を設定してください。[GitLab CI/CD](/ci/gitlab#ios-and-android) を参照してください。
-- ファイルは、パッケージの `templates/ci/` に同梱されたテンプレートを基にします。テンプレートは、リポジトリのルートで npm を使う Expo アプリを前提にした、完全なパイプラインです。`init` はコメントを残したまま、プロジェクトに合わせて埋めます。
 - ジョブはプロジェクトのパッケージマネージャーと、`.nvmrc` または `.node-version` の Node バージョン（なければ 24）を使います。GitHub はファイルを読むため、正確なバージョンを使います。GitLab の Web ジョブは、そのメジャーバージョンの `node` イメージを使います。たとえば `22.22.3` なら `node:22` です。GitHub のアクションはコミットで固定します。
 - `init` は、`AI_GATEWAY_API_KEY` など追加すべきシークレットや変数と、それを追加する `gh` または `glab` コマンドを示します。
 - サブフォルダー内のプロジェクトでは、ファイルをリポジトリルートに置き、ジョブはサブフォルダーで実行します。
+- 設定が Next.js の本番ビルドを配信する場合（`app.command` が `start` スクリプトを実行する場合）、Web ジョブは `e2e run` の前に `build` スクリプトを実行します。
 - 設定に `app.command` がなければ、ランナー上でほかにアプリを起動するものがないため、`init` は警告します。サインイン情報がローカルマシンに残るサブスクリプションのゲートウェイや、ローカルマシン上の OpenAI 互換 `baseURL` にも警告します。どちらも CI ではエージェントステップが失敗します。
 - 既存のパイプラインファイルは変更しません。`.gitlab-ci.yml` があれば、`init` はその隣に `.gitlab/e2e.gitlab-ci.yml` を書き込み、追加すべき `include:` 行を表示します。ジョブは `test` ステージで実行し、`stages:` にそれがなければ `init` が知らせます。同名のジョブ（`e2e-web`、`e2e-ios`、`e2e-android`）がある場合は、すべてのジョブ名に `-run` を付けます。
 - `init` は、シンボリックリンクの `.github` や `.gitlab` フォルダーを経由して書き込みません。警告し、何も書き込みません。
@@ -200,7 +219,7 @@ bunx e2e init --yes --ci gitlab
 <a id="starting-from-an-example" />
 ##### サンプルから始める
 
-`--example` は[サンプルアプリ](https://github.com/e2e-inc/e2e/tree/main/examples)を新しいディレクトリまたは空のディレクトリにコピーし、その e2e プロジェクトでウィザードを実行します。Web または Expo アプリではそのディレクトリ自体、ネイティブアプリでは `e2e/` フォルダーです。名前を省くと、一覧から選べます。
+`--example` は[サンプルアプリ](https://github.com/e2e-inc/e2e/tree/main/examples)を新しいディレクトリまたは空のディレクトリにコピーし、その e2e プロジェクトでウィザードを実行します。Web、Expo、または Electron アプリではそのディレクトリ自体、ネイティブアプリでは `e2e/` フォルダーです。
 
 <CodeGroup>
 ```bash npm
@@ -218,20 +237,40 @@ bunx e2e init my-app --example with-expo
 
 - CLI は、実行中の CLI に対応する `e2e@<version>` タグから、GitHub 上のサンプルをダウンロードします。そのタグがなければ `main` を使い、警告します。
 - `.git`、`.DS_Store`、`Thumbs.db` しかないディレクトリは空と見なします。
-- サンプルの設定、テスト、スクリプトはそのまま残します。ウィザードが尋ねるのはスキル、MCP サーバー、インストールだけで、不足する `.gitignore` エントリーを追加します。ネイティブアプリではこれらを `e2e/` に配置するため、コーディングエージェントもそこで開いてください。
-- e2e プロジェクトの `package.json` の名前にはディレクトリ名を使います（ネイティブアプリの隣では `-e2e` を付けます）。`e2e`、`@e2e-dev/web`、`@e2e-dev/mobile` のバージョン範囲は、新規プロジェクトの `init` と同じにします。
+- サンプルの設定、テスト、スクリプトはそのまま残します。ウィザードが尋ねるのはスキル、MCP サーバー、インストールだけで、不足する `.gitignore` エントリーと `AGENTS.md`・`CLAUDE.md` のスキル行を追加します。ネイティブアプリではこれらを `e2e/` に配置するため、コーディングエージェントもそこで開いてください。
+- e2e プロジェクトの `package.json` の名前にはディレクトリ名を使います（ネイティブアプリの隣では `-e2e` を付けます）。`e2e` および `@e2e-dev/web` や `@e2e-dev/electron` などの `@e2e-dev/*` パッケージのバージョン範囲は、新規プロジェクトの `init` と同じにします。
 - 最後の `Next:` 行は、サンプルのテストスクリプトを示します。ネイティブアプリは先にビルドが必要です。方法はその `README.md` にあります。
+
+<a id="skills-linked-by-pnpm" />
+
+##### pnpm でリンクされたスキル
+
+pnpm 12.11 以降では、`init` が書き込むコピーの代わりに、インストール済みの `e2e` パッケージからスキルをリンクできます。選択するまで、`pnpm install` のたびに `e2e skills` が承認待ちとして表示されます。pnpm がスキルをリンクするワークスペースルートの `pnpm-workspace.yaml` で選択してください。
+
+```yaml title="pnpm-workspace.yaml"
+permissions:
+  e2e:
+    skills: true # false keeps the copy
+```
+
+- **コピーを維持する。** `skills: false` を設定します。承認待ちの表示が消えます。
+- **pnpm にリンクさせる。** pnpm 12.18 以降を使ってください。古いバージョンは、`AGENTS.md` が指定する `e2e` ではなく `pnpm-e2e-e2e` という名前でリンクを作ります。`.agents/skills/e2e` と `.claude/skills/e2e` を削除してから、`skills: true` を設定するか `pnpm approve` を実行します。インストールのたびにルートのスキルフォルダーへリンクが作られ、各 `.gitignore` にリンクが追加されるため、`e2e` のアップグレードのたびにスキルも追従します。初回インストール前はスキルが存在しないため、新しくクローンした直後にエージェントがそのパスを読んでも何も見つかりません。
+- **コピーとリンクの両方がある場合。** コピーが残っていると、pnpm はその隣に `pnpm-e2e-e2e` としてリンクを作り、エージェントが 2 つの `e2e` スキルを読み込んでしまいます。`init` と `upgrade` が警告を出すので、コピーを削除してから `pnpm install --force` を実行し、リンク名を `e2e` に変更してください。どちらのコマンドも pnpm のリンクを保持します。
 
 ##### init の再実行
 
-- 既存の設定とテストファイルは、バイト単位で変更しません。エンジンとゲートウェイの回答は新しい設定だけに適用するため、そのパッケージも追加しません。サンプルテストがなければ作成しますが、エンジンごとのサンプルがすでにある場合は作りません。
+- 既存の設定とテストファイルは、バイト単位で変更しません。既存の設定の隣にサンプルテストを書き込むことはありません。
 - `package.json` と `.gitignore` には、引き続き不足するものを追加します。`e2e` の開発依存、`test:e2e` スクリプト、無視エントリーです。既存の依存関係、スクリプト、エントリーはそのままにします。
+- `init` は既存の設定のインポートを読み取り、`package.json` に不足しているパッケージを新規プロジェクトと同じバージョン範囲で追加します。対象は `@e2e-dev/web`・`@e2e-dev/mobile` と `@e2e-dev/core`、`ai` と `zod`、および `init` が提供するゲートウェイのプロバイダーパッケージです。設定がインポートするその他のパッケージは（単独の `zod` を含め）ご自身で追加してください。
+- これらのバージョン範囲は `init` を実行した `e2e` のものです。`package.json` が別の `e2e`（`npx e2e@latest init` で実行したときの古い固定バージョンなど）を宣言している場合、`init` は不足するパッケージ名を表示するだけで何も追加しません。依存関係をインストールしてプロジェクト自身の `e2e init` を実行するか、お使いの `e2e` に合うバージョンで追加してください。
+- パースできない設定には警告を出し、パッケージのチェックは行いません。
 - MCP 登録では、起動コマンドを修復する場合でも、環境変数やクライアントのタイムアウトなど、e2e サーバーの追加設定を維持します。最新の登録はバイト単位で変更しません。
-- スキルディレクトリが一度作られると、その後の実行では、インストール済みバージョンと異なるコピーを更新します。プロジェクトが選ばなかったディレクトリを新たに追加することはありません。`--skills` と `--mcp` を指定した場合は、その場所を正確に対象とし、他の場所はそのままにします。
+- スキルディレクトリが一度作られると、その後の実行では、インストール済みバージョンと異なるコピーを更新し、以前のバージョンが同梱していて現行バージョンにはないファイルを削除します。自分で追加したファイルはそのまま残ります。プロジェクトが選ばなかったディレクトリを新たに追加することはありません。`--skills` と `--mcp` を指定した場合は、その場所を正確に対象とし、他の場所はそのままにします。
+- `init` がプロジェクトまたは検出したワークスペースルートに pnpm のスキルリンクを見つけた場合（[pnpm でリンクされたスキル](#skills-linked-by-pnpm)）、リンクをそのまま残し、新しいコピーの作成をスキップします。別のスキルディレクトリで `SKILL.md` が欠けたコピーを修復することや、1 つのフォルダーにコピーとリンクがあってエージェントが 2 つのスキルを読み込み得る場合に警告を出すことはあります。
 - 以前のバージョンの `.claude/skills/e2e/` が同梱ファイルだけを含むコピーなら、シンボリックリンクに変換します。他のファイルがあるコピーは、コピーのまま更新します。
-- `init` は、別の場所を指すシンボリックリンクのスキルディレクトリや、その下のディレクトリを経由して書き込みません。`--yes` ではリンクとリンク先を示す警告を出してスキップします。対話形式では、コピーへの置き換えか、本来リンクを置く場所なら適切なリンクへの置き換えを提案します。
-- ファイルであるべき場所がディレクトリ、またはその逆になっているコピーは、そのエントリーを示す警告を出してスキップします。`init` は修復のために何かを削除することはありません。
-- シンボリックリンク経由、またはリンクされたディレクトリ内の MCP 設定ファイルは、同じ警告でスキップし、変更しません。その場所にはサーバーを登録しません。通常の設定は従来どおりマージします。
+- `init` はシンボリックリンクを経由して書き込みません。別の場所を指すシンボリックリンクのスキルディレクトリやその下のディレクトリ、スキル行が欠けたシンボリックリンクの指示ファイル、シンボリックリンク経由またはリンクされたディレクトリ内の MCP 設定ファイルは、いずれもリンクとリンク先を示す警告を出してスキップします。スキルディレクトリについては、対話形式の実行ではコピーへの置き換え、またはリンクを置く場所ならリンクへの置き換えを提案します。
+- `AGENTS.md` と `CLAUDE.md` は、インストール済みのスキルファイルをすでに記載していればそのままにします。その行を含む `AGENTS.md` へのシンボリックリンクである `CLAUDE.md` や、コードブロック外の独立した行で `@AGENTS.md` をインポートしている `CLAUDE.md` も同様です。`init` が `AGENTS.md` を書き込めない場合、その `CLAUDE.md` には独自の行を追加します。ファイルの場所にディレクトリがある場合や、`init` が読み書きできないファイルは、警告を出してスキップします。
+- ファイルであるべき場所がディレクトリ、またはその逆になっているスキルコピーは、そのエントリーを示す警告を出してスキップします。`init` は修復のために何かを削除することはありません。
 
 #### `e2e login`
 
@@ -374,6 +413,80 @@ bunx e2e guide setup      # one topic
 | --- | --- |
 | `[topic]` | `setup`、`writing-tests`、`agent`、`running`、`explore`、`debugging`、`mcp`、`bug-bash` のいずれかです。デフォルトは概要です。未知のトピックでは 2 で終了し、有効なものを示します。 |
 
+ガイドは stdout に出力し、バージョンを示す 1 行を stderr に出力します。バージョンはプロジェクトに従います。
+
+| プロジェクトの状態 | `guide` の出力 |
+| --- | --- |
+| 実行中の CLI とは別のバージョンの e2e がインストールされている | インストール済みバージョンのガイドとトピック |
+| ガイドが同梱される前のバージョンがインストールされている | CLI のガイドを出力し、インストール済みバージョンにはガイドがないことを伝える |
+| CLI を含まないバージョンまたは範囲を宣言しており、何もインストールされていない | CLI のガイドと、プロジェクトのバージョンに対応するガイドを表示するコマンド |
+| `package.json` の範囲に含まれないバージョンがインストールされている | 範囲に CLI が含まれれば CLI のガイド、そうでなければインストール済みのガイドを出力し、再インストールを促す |
+
+バージョン範囲は npm と同じ方法で解釈します。dist-tag、ワークスペースリンク、エイリアスはバージョンを指さないため、追加の案内は出しません。範囲を指定している場合は先にインストールしてください。ロックファイルがリリースを決定し、`npx "e2e@^0.23.0" guide` はその範囲内の最新を出力します。
+
+```text
+Guide for e2e 0.24.0, but package.json declares e2e 0.23.0 and no installed copy was found. For the matching guide, run `npm install` and then `npm exec -- e2e guide`, or run `npx e2e@0.23.0 guide`.
+```
+
+<a id="plugins-and-skill-registries" />
+
+##### プラグインとスキルレジストリ
+
+e2e プラグインは、npm パッケージではなく、`e2e`、`create-verification-skill`、`migrate-to-e2e` の 3 つのスキルをプロジェクト横断でインストールします。e2e リポジトリは Claude Code と Codex のプラグインマーケットプレイスであり、Claude Code のファイルを読み込む Grok Build でも使えます。Cursor はローカルのプラグインフォルダーからプラグインを読み込みます。
+
+<CodeGroup>
+```bash Claude
+claude plugin marketplace add e2e-inc/e2e
+claude plugin install e2e@e2e
+```
+
+```bash Codex
+codex plugin marketplace add e2e-inc/e2e
+codex plugin add e2e@e2e
+```
+
+```bash Cursor
+repo=$(mktemp -d)
+git clone --depth 1 https://github.com/e2e-inc/e2e "$repo"
+mkdir -p ~/.cursor/plugins/local
+rm -rf ~/.cursor/plugins/local/e2e
+cp -R "$repo/plugins/e2e" ~/.cursor/plugins/local/
+```
+</CodeGroup>
+
+- インストール後、新しいセッションを始めてください。Cursor では **Developer: Reload Window** を実行します。
+- Cursor Teams および Enterprise では、ローカルプラグインに管理者設定の **Allow Local Plugin Imports** が必要か、管理者が `e2e-inc/e2e` をチームマーケットプレイスとしてインポートする必要があります。
+- 残りの 2 つのスキルはプラグイン名の下で呼び出します。Claude Code では `/e2e:<skill>`、Codex では `$e2e:<skill>`、Cursor では `/<skill>` です。
+- このプラグインは [MCP サーバー](/reference/mcp#setup)も追加します。
+
+プラグインのバージョンは e2e のリリースに追従します。更新するには次のコマンドを実行し、新しいセッションを始めてください。Cursor では、インストールコマンドをもう一度実行します。
+
+<CodeGroup>
+```bash Claude
+claude plugin marketplace update e2e
+claude plugin update e2e@e2e
+```
+
+```bash Codex
+codex plugin marketplace upgrade e2e
+```
+</CodeGroup>
+
+3 つのスキルは OpenClaw 向けに [ClawHub](https://clawhub.ai/) でも `@e2e` として公開されています。Hermes Agent はリポジトリを tap として読み込みます。
+
+<CodeGroup>
+```bash OpenClaw
+openclaw skills install @e2e/e2e
+openclaw skills install @e2e/create-verification-skill
+openclaw skills install @e2e/migrate-to-e2e
+```
+
+```bash Hermes
+hermes skills tap add e2e-inc/e2e
+hermes skills install e2e-inc/e2e/e2e
+```
+</CodeGroup>
+
 #### `e2e mcp`
 
 コーディングエージェントにアプリのセッションを提供する、stdio 上の MCP サーバーです。
@@ -410,54 +523,45 @@ bunx e2e mcp [--config <path>] [--target <name>] [--headed] [--max-sessions <n>]
 npx e2e run
 npx e2e run tests/signup.e2e.ts --tag smoke
 npx e2e run tests/signup.e2e.ts:12
-npx e2e run tests/agent
 npx e2e run 'tests/**/*.smoke.e2e.ts'
 npx e2e run --target web,webkit --tag smoke,billing --tag-mode all
-npx e2e run --tag smoke --exclude-tag slow
 npx e2e run --grep checkout --grep-invert '/refund/i'
 npx e2e run --last-failed
 npx e2e run --changed-since origin/main
+npx e2e run --since-last-run
 npx e2e run --shard 2/3
 npx e2e run --reporter json --workers 4 --retries 2
-npx e2e run --max-failures 3
 npx e2e run --repeat-each 5 --no-cache tests/checkout.e2e.ts
-npx e2e run --reporter list,junit
 ```
 
 ```bash pnpm
 pnpm exec e2e run
 pnpm exec e2e run tests/signup.e2e.ts --tag smoke
 pnpm exec e2e run tests/signup.e2e.ts:12
-pnpm exec e2e run tests/agent
 pnpm exec e2e run 'tests/**/*.smoke.e2e.ts'
 pnpm exec e2e run --target web,webkit --tag smoke,billing --tag-mode all
-pnpm exec e2e run --tag smoke --exclude-tag slow
 pnpm exec e2e run --grep checkout --grep-invert '/refund/i'
 pnpm exec e2e run --last-failed
 pnpm exec e2e run --changed-since origin/main
+pnpm exec e2e run --since-last-run
 pnpm exec e2e run --shard 2/3
 pnpm exec e2e run --reporter json --workers 4 --retries 2
-pnpm exec e2e run --max-failures 3
 pnpm exec e2e run --repeat-each 5 --no-cache tests/checkout.e2e.ts
-pnpm exec e2e run --reporter list,junit
 ```
 
 ```bash bun
 bunx e2e run
 bunx e2e run tests/signup.e2e.ts --tag smoke
 bunx e2e run tests/signup.e2e.ts:12
-bunx e2e run tests/agent
 bunx e2e run 'tests/**/*.smoke.e2e.ts'
 bunx e2e run --target web,webkit --tag smoke,billing --tag-mode all
-bunx e2e run --tag smoke --exclude-tag slow
 bunx e2e run --grep checkout --grep-invert '/refund/i'
 bunx e2e run --last-failed
 bunx e2e run --changed-since origin/main
+bunx e2e run --since-last-run
 bunx e2e run --shard 2/3
 bunx e2e run --reporter json --workers 4 --retries 2
-bunx e2e run --max-failures 3
 bunx e2e run --repeat-each 5 --no-cache tests/checkout.e2e.ts
-bunx e2e run --reporter list,junit
 ```
 </CodeGroup>
 
@@ -484,7 +588,7 @@ e2e run [files...]
 - 位置引数は、設定の glob とタグ、プラットフォーム、機能のフィルターをさらに絞り込みます。これらを迂回することはありません。名前と glob はどの OS でも大文字小文字を区別します。プロジェクトルート外のパスは `COLLECTION_ERROR` です。
 - ランナーは、一部だけを選択した場合も、検出した全テストファイルをインポートします。選択したテストが別ファイルのセッションセットアップを見つけられるようにするためです。ほかの通常テストは未選択のままです。選択したファイル内の収集エラー、または位置引数のない実行の任意のファイル内の収集エラーは、実行を失敗にします。位置引数で除外したファイルのインポートやテスト登録が失敗した場合は、通知してスキップします。そのため、ほかに書きかけのファイルがあっても `npx e2e run tests/login.e2e.ts` は止まりません。その結果、選択したテストのセッションにセットアップテストが見つからない場合は、セットアップがありそうな場所として、そのファイルをエラーに示します。
 - `-` で始まり、ファイルも指していない位置引数は、終了コード 2 の使い方のエラーです。`pnpm test:e2e -- --headed` で発生します。`--` が e2e に届くため、そのままでは `--headed` をファイルとして扱ってしまいます。メッセージには直接実行する形式 `pnpm exec e2e run --headed` を示します。npm では `npm exec -- e2e run --headed` です。npm はフラグを渡すため、バイナリの前に区切りが必要です。
-- 実行対象がなくなると、`NO_TESTS` が原因を示します。glob に一致するファイルがない（`tests/login.test.ts` など似たファイルも提示）、位置引数に一致するものがない（最も近いパスを提示）、一致したファイルがテストを登録していない、またはすべてのテストがフィルターで除外された場合です。
+- 実行対象がなくなると、原因を示す [`NO_TESTS`](/reference/errors#runner-codes) で実行が失敗します。
 
 <a id="flags" />
 
@@ -502,8 +606,9 @@ e2e run [files...]
 | `--grep <pattern>` | タイトルがいずれかの正規表現に一致するテストだけを選びます。繰り返し指定できます。タイトルは describe のタイトルとテストタイトルをスペース 1 つで結合したもの（`checkout pays`）で、ファイルやタグは含めません。通常のパターンは大文字小文字を区別し、`'/pattern/i'` でフラグを追加できます。コンパイルできないパターンは、終了コード 2 の使い方のエラーです。 |
 | `--grep-invert <pattern>` | タイトルがいずれかの正規表現に一致するテストを除外します。繰り返し指定でき、対象テキストと形式は `--grep` と同じです。両方ある場合は、`--grep` の一致から `--grep-invert` の一致を除きます。 |
 | `--changed-since <ref>` | 指定した参照以降の変更に、設定済みの[テストフィルター](/filters)を適用します。参照と `HEAD` のマージベースから異なる全ファイルが対象で、未コミット・未追跡ファイルも含みます。各ターゲットは、フィルターが関連性を高く評価したテストのファイルから開始します。未指定ならフィルターは動きません。フィルターが設定されていなければ、すべてのテストを実行する旨を警告します。 |
+| `--since-last-run` | 現在の作業ツリーに対して成功済みのテストをすべて除外し、最後のファイル変更以降に成功していないテストだけを実行します。テストフィルターは呼び出しません。仕組みは[表の後の一覧](#since-last-run)を参照してください。`--changed-since` とは併用できません。 |
 | `--last-failed` | 前回成功しなかったテストだけを選びます。対象の詳細は表の後の一覧にあります。 |
-| `--shard <index/total>` | `2/3` など、選択したテストの連続した一部分を実行します。ほかのすべてのフラグの後で分割します。各部分のテスト数の差は最大 1 件です。直列グループは 1 件と数え、分割しません。各シャードは自身のテストに必要なセットアップだけを伴います。スキップするテストは分割対象にせず、直前の最も近い実行対象テストを持つシャード、なければ最初のシャードが報告し、重複させません。各シャードはインデックスだけを変えて同じコマンドを実行します。順序はレポート順なので、どのマシンでも同じ分割になります。テストのないシャードは、`--pass-with-no-tests` がなければ `NO_TESTS` です。[シャーディング](/ci#sharding)を参照してください。 |
+| `--shard <index/total>` | `2/3` など、選択したテストの連続した一部分を実行します。ほかのすべてのフラグの後で分割します。各部分のテスト数の差は最大 1 件です。直列グループは 1 件と数え、分割しません。各シャードは自身のテストに必要なセットアップだけを伴います。スキップするテストは 1 つのシャードだけが報告します。各シャードはインデックスだけを変えて同じコマンドを実行し、どのマシンでも同じ分割になります。テストのないシャードは、`--pass-with-no-tests` がなければ `NO_TESTS` です。レポートはシャードを `run.shard` として記録し、分割により別シャードへ割り当てられた各テストに `skip.otherShard` を付けます。`--last-failed` と併用すると、前回成功しなかったテストを分割します。[シャーディング](/ci#sharding)を参照してください。 |
 | `--pass-with-no-tests` | 選択結果が空の場合、`NO_TESTS` ではなく 0 で終了します。実行対象がなければ、エンジンの準備もアプリやサービスのコマンドの起動も行いません。 |
 
 **実行**
@@ -515,22 +620,24 @@ e2e run [files...]
 | `--agent <names>` | エージェントを固定していないテストを、選択したエージェントごとに 1 回実行します。カンマ区切りまたは繰り返し指定し、デフォルトは `default` です。`{ agent }` のあるテストでは、共通の名前があればそれらを選び、なければテスト自身の指定を維持します。未知の名前は `INVALID_CONFIG` です。 |
 | `--retries <n>` | `config.retries` を置き換えます。0〜10 の整数で、デフォルトは設定値です。 |
 | `--workers <n>` | `config.workers` を置き換えます。1〜1024 の整数で、デフォルトは設定値です。 |
-| `--action-timeout <ms>` | この実行の [`actionTimeout`](/reference/config#actiontimeout) を置き換えます。1〜2147483647 の整数で、それ以外は終了コード 2 の使い方のエラーです。デフォルトは設定値、なければ `30000` です。呼び出し自身の `timeout` が引き続き優先されます。テスト作成中に `5000` など小さな値を使うと、誤ったロケーターが 30 秒ではなく 5 秒後に `LOCATOR_NOT_FOUND` で失敗します。 |
+| `--fully-parallel` | 設定と各ターゲットの [`fullyParallel`](/reference/config#fullyparallel) を上書きし、すべてのターゲットで 1 ファイル内のテストを並列実行します。 |
+| `--action-timeout <ms>` | この実行の [`actionTimeout`](/reference/config#actiontimeout) を置き換えます。1〜2147483647 の整数で、それ以外は終了コード 2 の使い方のエラーです。デフォルトは設定値、なければ `30000` です。呼び出し自身の `timeout` が引き続き優先されます。 |
 | `--assertion-timeout <ms>` | この実行の [`assertionTimeout`](/reference/config#assertiontimeout) を置き換えます。1〜2147483647 の整数で、それ以外は終了コード 2 の使い方のエラーです。デフォルトは設定値、なければ `5000` です。マッチャー自身の `timeout` が引き続き優先されます。 |
-| `--max-failures <n>` | 指定数（1 以上）のテストが失敗またはタイムアウトした時点で実行を停止します。以後の処理は割り当てず、ほかのワーカーで実行中のテストは `interrupted` で終了します。上限に達したテストと同じファイルの残りも含め、未開始のテストは cause `failure-limit`、理由 `run stopped after 3 failures (--max-failures 3)` でスキップします。130 ではなく、失敗自身のコードである 1 で終了します。 |
+| `--max-failures <n>` | 指定数（1 以上）のテストが失敗またはタイムアウトした時点で実行を停止します。ほかのワーカーで実行中のテストは `interrupted` で終了します。上限に達したテストと同じファイルの残りも含め、未開始のテストは cause `failure-limit`、理由 `run stopped after 3 failures (--max-failures 3)` でスキップします。130 ではなく、失敗自身のコードである 1 で終了します。 |
 | `--max-duration <ms>` | 1 回の実行の [`maxDuration`](/reference/config#maxduration) を上書きします。1〜2147483647 の整数で、デフォルトは設定値です。130 ではなく 1 で終了します。 |
 | `--repeat-each <n>` | 選択した各テストを指定回数実行します。1 以上で、デフォルトは `1` です。各実行は独立した結果となり、`repeat` が 0〜`n - 1`、`id` も固有です。list レポーターは 2 回目以降のタイトルに `(repeat #1)`、`(repeat #2)` を付け、成果物を `repeat-<n>` ディレクトリに保存します。セットアップテストは 1 回だけ実行します。リプレイキャッシュが有効なら初回を記録し、以後はリプレイします。毎回モデルを呼ぶには `--no-cache` を追加してください。`list` のサマリーには `Repeats` 行（`1 of 2 tests passed all 5 runs`）と、全回成功しなかったテストごとに失敗した回を示す行を追加します。`markdown` ページにも同じ集計を表示します。 |
+| `--ignore-snapshots` | この実行で [`ignoreSnapshots`](/reference/config#ignoresnapshots) を有効にします。すべての [`toHaveScreenshot`](/reference/expect#screenshot-matchers) が比較せずに成功し、ファイルも書き込みません。 |
 | `--no-cache` | `config.cache` にかかわらず、この実行のリプレイキャッシュを無効にします。 |
-| `--strict-cache` | この実行で `cache.strict` を有効にします。記録はあるがリプレイできなくなったステップは、エージェントに引き継がず `REPLAY_STALE` で失敗します。リトライもリプレイし、キャッシュには書き込みません。[古くなった記録で失敗させる](/cache#fail-on-a-stale-recording)を参照してください。 |
+| `--strict-cache` | この実行で `cache.strict` を有効にします。`agent.act` はモデルを呼び出さず、リプレイできなくなった記録は `REPLAY_STALE` で失敗し、リプレイ可能な記録がないステップは `REPLAY_MISSING` で失敗します。リトライもリプレイし、キャッシュには書き込みません。`--no-cache` との併用は `INVALID_CONFIG` です。[古くなった記録で失敗させる](/cache#fail-on-a-stale-recording)を参照してください。 |
 | `-u`, `--update-snapshots` | [`toHaveScreenshot`](/reference/expect#screenshot-matchers) が未保存または相違ありと判断したスクリーンショットを書き込み、マッチャーを成功にします。未指定では、未保存のものを書き込んで失敗にし、CI では結果への添付だけを行います。 |
 | `-w`, `--watch` | 実行後、テストファイルや設定の変更、またはキー操作で再実行します。[監視モード](#watch-mode)を参照してください。 |
-| `--step` | 最初のステップを実行し、以後の各ステップはキー入力まで待機します。Enter はそのステップ、`n` はテストの残り、`a` は実行の残りを進め、`h` はキー一覧、`q` は終了コード 130 で停止します。待機時間はどのタイムアウトにも含めません。ターミナルがなければバックグラウンドで進み、各コマンドは次の待機ステップで画面を返します。`--step next` はそのステップ、`--step rest` は残り、`--step stop` は終了です。`--step next`、`rest`、`stop` は、[`screen.pause()`](/debugging#pause-a-test) で一時停止したテストの再開や停止にも使えます。ワーカーは 1 つで、CI、`--watch`、1 を超える `--workers` との併用は拒否します（終了コード 2）。json レポーターとの併用にはターミナルが必要です。[ステップごとにテストを進める](/debugging#step-through-a-test)と[ターミナルなしで進める](/debugging#step-through-a-test-without-a-terminal)を参照してください。 |
+| `--step` | 最初のステップを実行し、以後の各ステップをプロンプトでのキー入力まで、またはターミナルのないシェルでは `--step next` まで一時停止します。ワーカーは 1 つで実行します。[ステップモード](#step-mode)と[ステップコマンド](#step-commands)を参照してください。 |
 
 **出力**
 
 | オプション | 説明 |
 | --- | --- |
-| `--reporter <ids>` | `config.reporters` の組み込みレポーターを置き換えます。`list`、`dot`、`json`、`junit`、`markdown` をカンマ区切りで指定します。デフォルトは設定値です。`junit({ outputFile })` のように設定で構成した組み込みレポーターは、そのオプションを保ちます。`json` と併用すると、`list` と `dot` は stderr に出力します。`dot` と `list` の併用は `INVALID_CONFIG` です。設定内の[その他のレポーター](/reference/reporters)は引き続き実行します。 |
+| `--reporter <ids>` | `config.reporters` の組み込みレポーターを置き換えます。`list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf` をカンマ区切りで指定します。デフォルトは設定値です。`junit({ outputFile })` のように設定で構成した組み込みレポーターは、そのオプションを保ちます。`json` と併用すると、`list`、`dot`、`line` は stderr に出力します。`list`、`dot`、`line` のうち 2 つを併用すると `INVALID_CONFIG` です。設定内の[その他のレポーター](/reference/reporters)は引き続き実行します。 |
 | `--output <dir>` | 設定の [`output`](/reference/config#output) より優先する、この実行の結果ディレクトリです。レポート、レポーターのファイル、AI トレース、`results/`、`sessions/` を含みます。デフォルトは設定値、なければ `.e2e` です。プロジェクトルートから解決し、その内側のディレクトリである必要があります。ルート自体や、実行が所有できないその他のディレクトリ（リンク先に一覧）は `INVALID_CONFIG` です。テスト開始時に `results/` を消去しますが、`--last-failed` の再実行では前回のレポートが参照するものを残します。 |
 | `--cache-dir <dir>` | [`E2E_CACHE_DIR`](/reference/environment#replay-cache) と [`cache.dir`](/reference/config#cache) より優先する、この実行のリプレイキャッシュディレクトリです。デフォルトは `E2E_CACHE_DIR`、次に `cache.dir`、なければ `.e2e/cache` です。プロジェクトルートから解決し、`~` または先頭の `~/` はホームディレクトリです。キャッシュモードは設定のままです。独自の `cache.store` との併用は `INVALID_CONFIG` です。 |
 | `--timings <file>` | 実行終了時に更新する[所要時間の履歴](/ci#cache-the-timings-history)です。`<output>/timings.json` より優先します。複数ワーカーでは、時間の記録がないファイルを先に、残りを所要時間の長い順に開始します。プロジェクトルートから解決します。ファイルがない、または不正な場合は履歴なしとして扱い、エラーにはしません。 |
@@ -541,19 +648,35 @@ e2e run [files...]
 
 `--trace` と `--video` は設定と各ターゲットの値より優先しますが、テスト自身の `trace` または `video` が最優先です。値を付けないフラグは `on` となり、たとえば `--trace` だけなら全テストのページを残します。値は省略可能ですが、次の引数を値として取り込みます。`--trace tests/a.e2e.ts` はファイルをモードと解釈して失敗します。`--trace=<mode>` と書くか、テストファイルをフラグの前に置いてください。
 
-削除済みの `--artifacts <dir>` は失敗し、対応する `--output` を示します。`--artifacts out/artifacts` は `--output out` に相当し、親がプロジェクトルート自身またはその外側のディレクトリなら `--output .e2e` に対応します。
+削除済みの `--artifacts <dir>` は失敗し、代わりに渡すべき `--output` を示します。
+
+<a id="since-last-run" />
+
+`--since-last-run` は、チェックアウトしている参照にかかわらず、現在の作業ツリーに対して成功済みのテストをすべて除外します。ローカル開発のループ向けであり、CI のような新規チェックアウトには記録がないため、すべてのテストを実行します。
+
+- このフラグを付けて実行するたびに、未追跡ファイルを含む作業ツリーを git ツリーオブジェクトとして書き込み、[`output`](/reference/config#output) の下に `since-last-run.json` を書き込みます。ここにはターゲットおよびエージェントごとに、成功した各テストと成功時のツリーを記録します。ツリーは参照されず push もされないままリポジトリのオブジェクトストアに残り、`git gc` で整理されます。git が無視していない未追跡ファイルの内容もこれに含まれます。
+- 記録がない場合、記録ファイルとして不正な場合、または別の設定の記録である場合は、すべてのテストを実行します。別の設定とは、別の設定ファイル、またはレポート内の設定ダイジェスト（`run.configDigest`）が異なる設定を指します（すべてのオプションがダイジェストを変えるわけではありません）。
+- ツリーが現在の作業ツリーと一致するテストは除外します。レポートとサマリーには除外したフィルターとして `since-last-run` を記載します。実行対象が 0 件になった実行は成功します。
+- それ以外の選択されたテスト（別のファイル状態に対して成功したテスト、失敗したテスト、到達しなかったテスト、新しいテスト）はすべて実行します。したがって、編集を行うとその前に成功していたテストはすべて再実行されます。
+- 設定済みの[テストフィルター](/filters)は呼び出さず、レポートに `run.changes` も含まれません。変更が影響し得る範囲で絞り込むには、`--changed-since` を渡してください。
+- テストが成功したとき（リトライや `--repeat-each` の全回数を含む）または自身でスキップしたとき、そのテストは記録に追加されるか今回のツリーへ更新されます。一方、失敗したとき、その上にある `beforeAll` や `afterAll` が失敗したとき、クリーンアップや直列グループのクリーンアップが失敗したとき、セッションを保存するセットアップの再実行が必要なとき、[`failOnSkippedFailure`](/reference/config#failonskippedfailure) の下で失敗後にスキップしたとき、または収集でテストが見つからなくなったときは、記録から外れます。未処理の拒否、エンジンの準備失敗、レポート書き込み失敗など、特定のテストに属さないエラーで実行が終了した場合は、このフラグの有無にかかわらず、選択されたすべてのテストが記録から外れます。`--max-duration` で停止した実行では、停止前に成功したテストを保持します。このフラグなしの実行では記録への追加は行わず、失敗または未到達だったテストだけを記録から外します。[`ignoreSnapshots`](/reference/config#ignoresnapshots) を有効にした実行は専用の記録を保持するため、その成功によって比較ありの実行のテストが除外されることはありません。
+- `--grep`、位置引数、`--target`、`--last-failed` などで選択されなかったテストは元のツリーを保持するため、その後ファイルが変更されれば次の実行で再び実行されます。
+- 対象はファイルだけです。git が無視するファイルや、出力ディレクトリおよび[キャッシュ](/reference/config#cache)ディレクトリ配下のファイルはツリーに含まれないため、無視された `.env`、環境変数、`--retries` などの実行フラグ、デプロイ済みアプリの変更ではテストを実行しません。サブモジュールやネストされたリポジトリはそのコミットで判定されるため、内部の編集はそこでコミットされた後に反映されます。
+- プロジェクトが git リポジトリ内にあり、`git add` がすべてのファイルを処理できる必要があります。そうでなければ `SINCE_LAST_RUN_UNAVAILABLE` です。実行によってインデックスやブランチが変更されることはありません。
+- [`e2e list`](#e2e-list) も作業ツリーを git に記録しますが、`since-last-run.json` は書き込みません。
 
 `--last-failed` は前回成功しなかったテストを選びます。この実行が上書きする `report.json`、つまり `<output>/report.json` から読み取ります（`--output`、なければ設定の [`output`](/reference/config#output)）。
 
 - 失敗、タイムアウト、中断したテスト。
 - セットアップ、直列グループの先行テスト、フック、ワーカーの失敗、または `--max-failures`、`--max-duration` による実行停止でスキップしたテスト。
 - 失敗した `beforeAll` または `afterAll` が、そのターゲット上の describe またはファイルで対象にした全テスト。セットアップの場合は、そのセッションを使うテストです。再実行でフックをもう一度実行し、まだ失敗するなら再び報告します。そのスコープ内のいずれかのテストを実行し、フックが失敗しなければ解消します。
-- 別のフィルター（`--grep`、`--tag`、`--target`、`--agent`、位置引数）が再実行から除外したテストは、再実行が必要なままです。レポートは、その最後の結果と、そのテストをスコープに含むフックの失敗を `run.carried` に引き継ぎます。次の `--last-failed` は再び選択し、[`@e2e-dev/github`](/github) のページは成功するまで赤のままです（前回中断されたテストは ⏹️）。再実行自身の終了コードとサマリーは、実際に実行したものだけを数えます。
+- 別のフィルター（`--grep`、`--tag`、`--target`、`--agent`、位置引数）が再実行から除外したテストは、再実行が必要なままです。レポートは、その最後の結果と、そのテストをスコープに含むフックの失敗を `run.carried` に引き継ぎます。次の `--last-failed` は再び選択し、[`@e2e-dev/github`](/github) のページは成功するまで赤のままです。再実行自身の終了コードとサマリーは、実際に実行したものだけを数えます。
 - 再実行は前回のレポートが参照する成果物を維持し、自身の成果物を各テストの `rerun-<n>/` に保存します。前の試行のファイルを上書きしません。
+- レポートの隣に `report-with-reruns.json` を書き込みます。最初の実行とその後のすべての再実行を 1 つの report-1 ドキュメントにまとめたもので、`report.json` と同じ実行 ID を持ちます。最初の実行の成功と、各テストの複数回にわたる試行を保持するため、失敗後に成功したテストは `flaky` になります。収集で削除が確認されたテストは履歴から除かれます。`--last-failed` なしの実行は、この履歴ファイルを削除します。
 - テストはターゲットとエージェントごとに識別します。
 - レポートがなければ `NO_LAST_RUN` です。前回の失敗がなければ選択結果は空になり、`--pass-with-no-tests` がなければ `NO_TESTS` です。
 
-範囲外の `--retries` と `--workers` は、設定値と同様、何かを開始する前に `INVALID_CONFIG` で失敗します。`--target`、`--tag`、`--exclude-tag`、`--agent` は各名前を 1 回だけ扱います。空の値（`--tag ''`、または変数未設定の `--tag "$TAGS"`）は、選択範囲を広げず、終了コード 2 の使い方のエラーにします。空の `--reporter` も同じエラーであり、レポーターなしの実行にはなりません。
+範囲外の `--retries` と `--workers` は、設定値と同様、何かを開始する前に `INVALID_CONFIG` で失敗します。`--target`、`--tag`、`--exclude-tag`、`--agent` は各名前を 1 回だけ扱います。空の値（`--tag ''`、または変数未設定の `--tag "$TAGS"`）は、選択範囲を広げず、終了コード 2 の使い方のエラーにします。空の `--reporter` も同じエラーであり、レポーターなしの実行にはなりません。数値フラグ（`--retries`、`--workers`、`--max-failures`、各種タイムアウト）は 10 進数字だけを受け付けます。空の値（変数未設定の `--retries "$RETRIES"`）、`0x1`、`1e3` などは同じ使い方のエラーになり、別の数値として解釈されることはありません。
 
 フィルターは範囲を狭めるだけで、位置引数、`.only`、`--tag`、`--exclude-tag`、`--grep`、`--grep-invert`、`--last-failed`、プラットフォームと機能の規則、`--shard` の順に適用します。実行対象がなくなると、`NO_TESTS` が各フィルターの除外数とタグ・パターンを示します。どのテストも宣言していないタグを明示し、最も近い宣言済みタグを示します。`--changed-since` があれば、設定済みの[テストフィルター](/filters)を最後に実行します。
 
@@ -584,6 +707,8 @@ $ npx e2e run --debug
   assert "the list shows groceries"      1.2s    1.1s     88ms     0ms      1  3120/41        0% (0)       $0.0114
 ```
 
+計画された各エージェントステップは、モデルのトランスクリプトもアーティファクトとして保存します。
+
 `cached` は、入力トークンのうちプロバイダーがプロンプトキャッシュから処理した割合です。内訳の報告がなければ `-` です。レポートにもステップごと（`model.cacheReadTokens`、`model.cacheWriteTokens`）と実行ごと（`usage.modelCachedTokens`）に同じ情報を記録します。
 
 <a id="output" />
@@ -592,11 +717,13 @@ $ npx e2e run --debug
 
 | レポーター | 出力内容 |
 | --- | --- |
-| `list` | ターミナルの進捗、周辺コード付きの失敗、実行サマリーです。TTY では現在のエージェントステップ、モデルのターン、ツール呼び出し、推論の抜粋をリアルタイムに表示します。stdout がターミナルでなければ（パイプ、リダイレクト、多くの CI）、各テストの完了時に表示します。最後に、失敗した各テストのファイルと行、エラーの最初の行、作成済みならトレースページを示します。信頼できないフィールドは 8 KiB に制限し、制御文字を除きます。 |
+| `list` | ターミナルの進捗、周辺コード付きの失敗、実行サマリーです。TTY では現在のエージェントステップ、モデルのターン、ツール呼び出し、推論の抜粋をリアルタイムに表示します。stdout がターミナルでなければ（パイプ、リダイレクト、多くの CI）、各テストの完了時に表示します。最後に、失敗した各テストのファイルと行、エラーの最初の行、作成済みならトレースページを示します。 |
 | `dot` | 選択した各テストの結果を 1 文字で表示し、その後に失敗の詳細と実行サマリーを表示します。記号、色、改行については [`dot`](/reference/reporters#dot) を参照してください。`dot,json` では、ターミナル向けの出力をすべて stderr に送ります。 |
+| `line` | 進捗を 1 行で表示し、TTY では同じ行を更新し、それ以外ではテスト完了ごとに 1 行出力します。失敗は発生時に出力し、最後に実行サマリーを表示します。[`line`](/reference/reporters#line) を参照してください。`line,json` では、ターミナル向けの出力をすべて stderr に送ります。 |
 | `json` | stdout にレポートドキュメントだけを出すため、`e2e run --reporter json \| jq` を使えます。内容は `<output>/report.json` と同じで、パッケージの `schema/report-v1.schema.json` に定義されています。形式の変更は `schemaVersion` フィールドの変更時だけです（現在は `report-1`）。 |
 | `junit` | レポートと同じ場所の `junit.xml` です。ファイルごとに 1 つの `<testsuite>`、テストとターゲットの組ごとに `title > path [target]` という名前の `<testcase>` を作ります。test 分類のエラーは `<failure>`、それ以外は `<error>`、スキップは理由付きの `<skipped>` です。中断したテストには判定がないため、メッセージが `interrupted:` で始まる `<skipped>` にします。[テストフィルター](/filters)が除外したテストは、`left out by filter <name>:` で始まる `<skipped>` です。それ以外の未選択テストは載せません。実行全体のエラーは `run` スイートにまとめます。 |
 | `markdown` | レポートと同じ場所の `summary.md` です。件数、コスト、エラー、失敗の詳細を載せ、トレースページを残したものにはそのパスを示します。探索実行では発見事項を表示します。[`@e2e-dev/github`](/github) はこのサマリーをプルリクエストのコメントに使います。 |
+| `ctrf` | レポートと同じ場所の `ctrf.json` です。[Common Test Report Format](https://ctrf.io) 0.3.0 形式で、`run` スイート以外の `junit` テストケースごとに 1 つのテストを、過去の試行、ステップ、添付ファイルとともに出力します。実行全体のエラーは `results.errors` に入り、テスト数には含めません。[`ctrf`](/reference/reporters#ctrf) を参照してください。 |
 
 テスト実行まで進んだすべての実行は、[出力ディレクトリ](/reference/config#output)（デフォルト `.e2e`）に次を書き込みます。
 
@@ -604,9 +731,9 @@ $ npx e2e run --debug
 - [`trace`](/reference/config#trace) モードで保持するトレースページ。`results/` 内の各テストのディレクトリに保存します。
 - レポートと同じディレクトリの、レポーターのファイル。
 
-テスト開始前に停止した実行は、これらを何も書かず、前回のファイルを残します。設定や収集のエラー、`NO_TESTS`、`NO_LAST_RUN`、`UNSUPPORTED_ARTIFACT`、アプリコマンドの起動失敗、中断が該当します。エラーはターミナルと終了コードで示します。`junit.xml` または `summary.md` の書き込み失敗は stderr の 1 行で示し、実行エラーにはしません。
+テスト開始前に停止した実行は、これらを何も書かず、前回のファイルを残します。設定や収集のエラー、`NO_TESTS`、`NO_LAST_RUN`、`UNSUPPORTED_ARTIFACT`、アプリコマンドの起動失敗、中断が該当します。エラーはターミナルと終了コードで示します。`junit.xml`、`summary.md`、または `ctrf.json` の書き込み失敗は stderr の 1 行で示し、実行エラーにはしません。
 
-`list` と `dot` レポーターは実行エラーを `Run Errors` の下に表示します。どちらも、また他の[インタラクティブ](/reference/reporters#interactive)なレポーターもなければ、`json` の場合も含め、各エラーを stderr に `CODE: message` として表示します。
+`list`、`dot`、`line` レポーターは実行エラーを `Run Errors` の下に表示します。いずれも、また他の[インタラクティブ](/reference/reporters#interactive)なレポーターもなければ、`json` の場合も含め、各エラーを stderr に `CODE: message` として表示します。
 
 レポートの `run.summary` は結果を集計します。
 
@@ -615,7 +742,27 @@ $ npx e2e run --debug
 - `interrupted` は、シグナル、`--max-failures`、`--max-duration`、`MODEL_UNAVAILABLE` などの実行全体のエラーにより、判定前に止められたテストです。失敗には数えません。
 - `executed` は、少なくとも 1 回試行した選択済みの結果です。直列グループのメンバーは、グループのいずれかの試行がそのメンバーに達すれば試行済みです。本体が始まった場合（`test.skip()` や `test.fixme()` を呼んだ本体も含む）、または起動時などにそのメンバーで試行が失敗した場合を指します。フックや先行テストの失敗、実行の中断で開始できなかったメンバーは含めません。
 
-`--ai-trace` を指定すると、AI SDK devtools データベースの `<output>/ai-trace.json` も書き込みます。モデルとの 1 往復ごとに、正確なプロンプト、ツール定義、応答、使用量、プロバイダーメタデータを記録します。観測の機密情報は秘匿済みで、インライン画像やファイルのバイト列はバイト数に置き換えます。[unbox-ai](https://github.com/e2e-inc/unbox-ai) で開いてください。`npx unbox-ai runs .e2e/ai-trace.json` で実行を一覧表示できます。[実行のデバッグ](/debugging#agent-steps)を参照してください。[テストフィルター](/filters)のモデル呼び出しは記録しません。
+`--ai-trace` を指定すると、AI SDK devtools データベースの `<output>/ai-trace.json` も書き込みます。エージェントステップごとに 1 つの実行、モデルとの 1 往復ごとに 1 つのエントリーとして、正確なプロンプト、ツール定義、応答、使用量、プロバイダーメタデータを記録します。観測の機密情報は秘匿済みで、インライン画像やファイルのバイト列はバイト数に置き換えます。[unbox-ai](https://github.com/e2e-inc/unbox-ai) で開くと、プロンプト、ツール呼び出し、トークン使用量を確認できます。
+
+<CodeGroup>
+```bash npm
+npx unbox-ai runs .e2e/ai-trace.json
+npx unbox-ai summary .e2e/ai-trace.json --run 0
+```
+
+```bash pnpm
+pnpm dlx unbox-ai runs .e2e/ai-trace.json
+pnpm dlx unbox-ai summary .e2e/ai-trace.json --run 0
+```
+
+```bash bun
+bunx unbox-ai runs .e2e/ai-trace.json
+bunx unbox-ai summary .e2e/ai-trace.json --run 0
+```
+</CodeGroup>
+
+- リプレイしたステップはモデルを呼び出さないため、AI トレースに残りません。フロー全体をトレースしたり、古くなった[記録](/cache)を切り分けたりするには `--no-cache` を追加してください。
+- [テストフィルター](/filters)のモデル呼び出しは記録しません。
 
 <a id="watch-mode" />
 
@@ -656,30 +803,143 @@ bunx e2e run --watch tests/checkout.e2e.ts --headed
 | `f` | `--last-failed` と同様に前回のレポートを読み、成功しなかったテストを場所にかかわらず実行します。位置引数と `p` フィルターでは絞り込みません |
 | `u` | 現在の選択を `--update-snapshots` 付きで実行します |
 | `p` | 次の実行の選択に使う位置引数（ファイル、名前、glob）を尋ねます。空で解除します |
-| `t` | `--grep` と同様のタイトルパターンを尋ねます。空で解除します |
+| `t` | `--grep` と同様に解釈されるタイトルパターンを尋ねます（`/refund/i` でフラグを追加）。空で解除します |
 | `h` | キー一覧を表示します |
 | `q` | 終了します |
 
 - 実行中にこれらのキー（スペースや `c` も含む）を押すと、中断と同じように実行をキャンセルします。もう一度押すと強制的にキャンセルし、セッションは再び待機状態に戻ります。
 - Ctrl-C または Ctrl-D は実行を中断し、セッションを終了します。`p` や `t` の入力中も同様です。Escape は入力中以外なら同じ動作で、入力中なら入力画面だけを閉じます。Ctrl-Z は通常どおりプロセスを一時停止します。
 - 再実行は毎回完全な実行です。設定を読み込むと、実行対象がない場合を除き、`report.json` とレポーターのファイルを書き、アプリのコマンドを起動・停止します。再実行の間も開発サーバーを維持するには、自分で起動し、コマンドに [`reuseExisting`](/reference/config#command) を設定してください。
-- `--last-failed` とテストフィルターは初回実行だけに適用するため、再実行ではフィルターのモデルを呼びません。何も選ばない再実行は、空のまま成功します。
+- `--last-failed`、`--since-last-run`、およびテストフィルターは初回実行だけに適用するため、再実行ではフィルターのモデルを呼びません。何も選ばない再実行は、空のまま成功します。
 - 終了コードは、最後に完了した実行のコードです。
 - stdin がターミナルでなければ、ファイル変更だけで再実行します。
 
 <Note>
-`--watch` は CI 向けではありません。自動終了しないプロセスがジョブを止めてしまうため、`CI` の設定時は拒否します。`--reporter json` との併用も拒否し、設定の `reporters` に `json` があれば、初回実行後に 2 で終了します。
+`--watch` は `CI` の設定時と `--reporter json` 指定時に拒否され、設定の `reporters` に `json` がある場合は初回実行後に 2 で終了します。
 </Note>
+
+<a id="step-mode" />
+
+##### ステップモード
+
+`--step` は最初のステップを実行し、以後の各ステップをキー入力まで一時停止します。ステップ間でブラウザを確認するには `--headed` を追加してください。
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/checkout.e2e.ts --step --headed
+```
+
+```bash pnpm
+pnpm exec e2e run tests/checkout.e2e.ts --step --headed
+```
+
+```bash bun
+bunx e2e run tests/checkout.e2e.ts --step --headed
+```
+</CodeGroup>
+
+一時停止したステップは、実行済みのステップの下、該当テストの配下に表示されます。
+
+```text
+ ❯ |web| tests/checkout.e2e.ts 0/1
+   └── pays with a card (k3f9)
+       ✓ app.open "/checkout" 412ms
+       ⏸ step 2  locator.fill "getByLabel("Email")"  tests/checkout.e2e.ts:9
+
+ Test Files  0 passed (1)
+      Tests  0 passed (1)
+
+Paused (k3f9) at step 2
+  press enter to run this step, press h to show help, press q to quit
+```
+
+キー操作は[監視モード](#watch-mode)にならっています。プロンプトでは次のキーが使えます。
+
+| キー | 動作 |
+| --- | --- |
+| Enter | 停止中のステップを実行し、次のステップで一時停止します |
+| `s` | 画面のアクセシビリティツリーを表示します |
+| `l` | 現在の試行のアプリログを最新行から表示します |
+| `n` | リトライを含めこのテストの残りを実行し、次のテストで一時停止します |
+| `a` | 以後のステップで停止せずに実行の残りを進めます |
+| `h` | プロンプトの下に全キーを表示、または非表示にします |
+| `q`, Esc | Ctrl-C と同様に実行を停止します。テストは `interrupted` で終わり、残りはスキップされ、終了コード 130 になります |
+
+`s` と `l` は、テストを一時停止したままスクロールできるビューアーを開きます。
+
+| ビューアーのキー | 動作 |
+| --- | --- |
+| Up, Down, `k`, `j` | 1 行スクロールします |
+| Page Up, Page Down, `b`, Space | 1 ページスクロールします |
+| `g`, `G` | 先頭または末尾へ移動します |
+| `s`, `l` | 画面またはログに切り替えます |
+| `p` | ビューアーを閉じ、そのテキストをライブサマリーの上に出力します |
+| `q`, Esc | プロンプトに戻ります |
+
+- プロンプトが開いた直後の短い誤入力は無視しますが、Ctrl-C はいつでも有効です。
+- 一時停止中の時間は、ステップ・テスト・実行のどのタイムアウトにも含めません。
+- セットアップテスト、リトライ、`afterEach` フック、フィクスチャのティアダウン、ポーリングのコールバックは停止せずに実行します。各 `agent.act` は 1 ステップとして数えます。
+- 並行ステップ（`Promise.all` など）は 1 つのプロンプトを共有するため、クリックと組み合わせた `waitForResponse` などは一緒に実行されます。
+- 長時間一時停止すると、ホスト型ブラウザやデバイス側でアイドルセッションが閉じられる場合があります。
+- `--step` はテストを 1 つずつ実行します。CI、`--watch`、1 を超える `--workers` との併用は拒否します（終了コード 2）。
+- json レポーターとの併用には stdin と stdout がターミナルである必要があります。プロンプトは stderr に、レポートは最後に stdout に出力します。
+- [`screen.pause()`](/reference/screen#screen-pause) にも同じキーで応答します。
+
+<a id="step-commands" />
+
+##### ステップコマンド
+
+コーディングエージェントのシェルなど、stdin または stdout がターミナルでない場合、`--step` はバックグラウンドでテストを実行します。コマンドは最初に一時停止したステップで、そのステップが待機している画面とともに出力を返します。
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/checkout.e2e.ts --step
+npx e2e run --step next
+```
+
+```bash pnpm
+pnpm exec e2e run tests/checkout.e2e.ts --step
+pnpm exec e2e run --step next
+```
+
+```bash bun
+bunx e2e run tests/checkout.e2e.ts --step
+bunx e2e run --step next
+```
+</CodeGroup>
+
+```text
+✓ app.open "/checkout" 124ms
+Paused (k3f9) before step 2 of pays with a card [web]:
+  locator.fill "getByLabel("Email")" (tests/checkout.e2e.ts:9)
+Screen:
+  http://localhost:3000/checkout
+  heading "Checkout"
+  textbox "Email"
+  button "Pay"
+Next: e2e run --step next to run it, e2e run --step rest to run the rest, or e2e run --step stop to end the run.
+```
+
+| コマンド | 動作 |
+| --- | --- |
+| `e2e run --step next` | 停止中のステップを実行し、次のステップで返します |
+| `e2e run --step rest` | 以後のステップで停止せずに実行の残りを進めます |
+| `e2e run --step stop` | 別のコマンドが待機中でも、`q` と同様に終了コード 130 で実行を停止します |
+
+- 各コマンドは実行を開始したディレクトリから実行してください。
+- コマンドにターミナルを割り当てるシェルでは、代わりにキー入力のプロンプトが表示されます。stdin を null デバイスからリダイレクトしてください（`< /dev/null`、Windows の `cmd` では `< NUL`）。
+- 各コマンドは、前回のコマンド以降に起きた内容と、現在の画面の秘匿済みアクセシビリティツリーを出力します。
+- 1 つのディレクトリで同時に実行できるステップ実行は 1 つだけで、アイドル状態のステップは 30 分で自動的にタイムアウトします。
+- `next`、`rest`、`stop` という名前のファイルやディレクトリを指定する場合は、`./next` のように相対パスで渡してください。
+- `--step next`、`rest`、`stop` は、ターミナルの有無にかかわらず [`screen.pause()`](/reference/screen#screen-pause) で停止したテストの再開や停止にも使えます。
 
 ##### シグナル
 
 シグナルは回数に応じて停止を強めます。
 
-1. 最初の `SIGINT` または `SIGTERM` は中断です。実行中のテストは `interrupted` で終わり、`afterEach` フックとセッションのクローズをクリーンアップの予算内で実行し、各ワーカーがエンジンを破棄します。未開始のテストは cause `infrastructure-unavailable`、理由 `run interrupted before execution` でスキップします。レポートには予定した全テストを載せ、`--last-failed` は中断したものと未開始のものを再実行します。ランナーはレポートを書いて 130 で終了します。テスト開始前（収集中、エンジンの `prepare`、アプリの起動中）の中断ではレポートを書かず、前回のものを残します。
-2. 2 回目のシグナルは強制停止です。ワーカーはすぐエンジンを破棄し、クリーンアップの予算を使い切ると強制終了します。レポートは引き続き書き込み、`junit` と `markdown` レポーターが有効なら `junit.xml` と `summary.md` も書きます。ランナーは、カスタムレポーターの `onRunFinished` の完了を待たずに打ち切ります。
+1. 最初の `SIGINT` または `SIGTERM` は中断です。実行中のテストは `interrupted` で終わり、`afterEach` フックとセッションのクローズをクリーンアップの予算内で実行します。未開始のテストは cause `infrastructure-unavailable`、理由 `run interrupted before execution` でスキップします。レポートには予定した全テストを載せ、`--last-failed` は中断したものと未開始のものを再実行します。ランナーはレポートを書いて 130 で終了します。テスト開始前（収集中、エンジンの `prepare`、アプリの起動中）の中断ではレポートを書かず、前回のものを残します。
+2. 2 回目のシグナルは強制停止です。ワーカーはすぐエンジンを破棄し、クリーンアップの予算を使い切ると強制終了します。レポートは引き続き書き込み、`junit`、`markdown`、`ctrf` レポーターが有効なら `junit.xml`、`summary.md`、`ctrf.json` も書きます。レポーターファイルと `onRunFinished` は合計であと 5 秒を共有し、それを超えて実行中のレポーター呼び出しは打ち切られ、返していなかったファイルは書き込まれません。
 3. 3 回目のシグナルは、実行が起動した全アプリコマンドのプロセスグループを強制終了して、直ちに終了します。`reuseExisting` で接続したプロセスには触れません。
-
-ランナーが消失したワーカーは、クリーンアップの予算内にエンジンを破棄して終了します。
 
 #### `e2e explore`
 
@@ -713,13 +973,13 @@ bunx e2e explore 'Hunt for broken forms and dead links' --agent thorough --video
 | `[goal]` | 探索する内容を 1 文で指定します。デフォルトは `Explore the app and find bugs` です。 |
 | `--config <path>` | 設定パスを明示します。エラーは `run` と同じで、デフォルトでは自動検出します。設定が見つからず stdin と stdout がどちらもターミナルなら、まず作業ディレクトリで [`e2e init`](#e2e-init) ウィザードを実行します。依存関係のインストール、モデルのキー設定またはサインイン、Web ターゲットの用意が済み、手作業が残っていなければ、そのまま探索へ進みます（探索する URL を示します）。それ以外では、残りの手順と入力どおりの `e2e explore` コマンドを示して init を終えます。ターミナルがなく設定もなければ `CONFIG_NOT_FOUND` です。 |
 | `--target <id>` | 探索する 1 つのターゲットです。デフォルトは最初の設定済みターゲットです。複数あるのにフラグを指定しない場合、最初を探索して stderr にその旨を示します。未知の名前は `UNKNOWN_TARGET` です。 |
-| `--agent <name>` | 探索に使う設定済みエージェントです。デフォルトは `default` で、そのモデル、`system`、ツール、コンテキストを再利用します。カスタム `StepExecutor` を設定していても、探索では組み込みエージェントを使い、その旨を通知します。カスタムエグゼキューターも含め、モデルのないエントリーは開始前に `MODEL_UNAVAILABLE` になります。未知の名前は `INVALID_CONFIG` です。 |
+| `--agent <name>` | 探索に使う設定済みエージェントです。デフォルトは `default` です。組み込みエージェントのモデル、`system`、ツール、コンテキストを再利用します。`@e2e-dev/acp` など `extend` を持つ `StepExecutor` はそのまま動作し、探索のルールと `report_finding` を受け取ります。`extend` を持たないエグゼキューターは通知を出して組み込みエージェントに置き換えます。組み込みエージェントにモデルがない場合、または維持したエグゼキューターに `answer` がなく、エグゼキューターにもエントリーにもステップを計画するための `judge` や `model` がない場合は、開始前に `MODEL_UNAVAILABLE` になります。未知の名前は `INVALID_CONFIG` です。 |
 | `--session <name>` | サインイン済みの状態で始めます。設定のテストファイルから、そのセッションを宣言するセットアップテストを先に実行します。`{ session }` を使うテストと同様に、保存した状態を探索で復元します。ほかのテストは実行しません。どのセットアップも宣言していない名前は、アプリプロセスの起動前に `COLLECTION_ERROR` となり、宣言済みの名前を示します。[サインイン済みで始める](/explore#start-signed-in)を参照してください。 |
-| `--changed-since <ref>` | 指定した参照と HEAD のマージベース以降の変更を探索します。プランナーはコミットメッセージとコミット済みの差分を読みます。ゴールを省略すると `Explore what this change affects and find bugs in it` となり、ユーザーに見える影響がない変更はプランナーがスキップできます。その場合、探索は `skipped` で終わり、実行は成功します。空の参照、`-` で始まる参照、git が差分を計測できない参照は `INVALID_CHANGED_SINCE` です。レポートは変更を `run.explore.change` に記録します。[プルリクエストの変更を探索する](/explore#explore-a-pull-requests-change)と、モデルが読む内容についての[セキュリティ](/reference/security#mcp-and-explore)を参照してください。 |
+| `--changed-since <ref>` | 指定した参照と HEAD のマージベース以降の変更を探索します。プランナーはコミットメッセージとコミット済みの差分を読み、GitHub Actions の `pull_request` ジョブや GitLab のマージリクエストパイプラインでは、プルリクエストのタイトルと説明も読みます。ゴールを省略すると `Explore what this change affects and find bugs in it` となり、ユーザーに見える影響がない変更はプランナーがスキップできます。その場合、実行は `skipped` で終わり、成功になります。空の参照、`-` で始まる参照、git が差分を計測できない参照は `INVALID_CHANGED_SINCE` です。レポートは変更を `run.explore.change` に記録します。[プルリクエストの変更を探索する](/explore#explore-a-pull-requests-change)と、モデルが読む内容についての[セキュリティ](/reference/security#mcp-and-explore)を参照してください。 |
 | `--max-steps <n>` | 探索ステップ数の上限です。1〜100 の整数で、デフォルトは `8` です。範囲外は 2 で終了します。 |
 | `--timeout <ms>` | 実行の実時間の上限です。180000〜7200000 の整数で、デフォルトは `600000` です。最後の 1 分は最終評価用に確保します。範囲外は 2 で終了します。 |
 | `--headed` | エンジンが対応していれば UI の表示を要求します。 |
-| `--reporter <ids>` | `run` と同じです。デフォルトは解決済みの設定値です。`list` はサマリーの下に探索の行を表示し、`json` はレポートに記録を含め、`markdown` は発見事項を `<output>/summary.md` に書きます。 |
+| `--reporter <ids>` | `run` と同じです。デフォルトは解決済みの設定値です。`list` はサマリーの下に探索の行を表示し、`json` はレポートに記録を含め、`markdown` は発見事項を `<output>/summary.md` に書きます。設定のログは stderr に出力し、設定のシークレットが判明した時点で秘匿します。 |
 | `--output <dir>` | `run` と同じです。デフォルトは設定値、なければ `.e2e` です。発見事項の証拠となるスクリーンショットは、`<output>/results` 内の試行の成果物です。 |
 | `--debug` | `run` と同じく、フェーズ別の時間とエージェントステップの表を出します。 |
 | `--ai-trace` | `run` と同じです。 |
@@ -761,7 +1021,7 @@ bunx e2e explore 'Hunt for broken forms and dead links' --agent thorough --video
 
 #### `e2e list`
 
-ドライランです。`list` は `run` とまったく同じようにテストを選び、テストとターゲットの組ごとに 1 行表示して終了します。アプリプロセス、エンジン、ワーカーは起動せず、何も書き込みません。
+ドライランです。`list` は `run` とまったく同じようにテストを選び、テストとターゲットの組ごとに 1 行表示して終了します。アプリプロセス、エンジン、ワーカーは起動せず、`--since-last-run` が記録する git オブジェクト以外は書き込みません。
 
 <CodeGroup>
 ```bash npm
@@ -771,6 +1031,7 @@ npx e2e list --tag smoke --target web
 npx e2e list --grep checkout --exclude-tag slow
 npx e2e list --reporter json
 npx e2e list --changed-since origin/main
+npx e2e list --since-last-run
 ```
 
 ```bash pnpm
@@ -780,6 +1041,7 @@ pnpm exec e2e list --tag smoke --target web
 pnpm exec e2e list --grep checkout --exclude-tag slow
 pnpm exec e2e list --reporter json
 pnpm exec e2e list --changed-since origin/main
+pnpm exec e2e list --since-last-run
 ```
 
 ```bash bun
@@ -789,13 +1051,14 @@ bunx e2e list --tag smoke --target web
 bunx e2e list --grep checkout --exclude-tag slow
 bunx e2e list --reporter json
 bunx e2e list --changed-since origin/main
+bunx e2e list --since-last-run
 ```
 </CodeGroup>
 
 | オプション | 説明 |
 | --- | --- |
 | `[files...]` | [`run`](#positional-arguments) と同じです。 |
-| `--config`, `--target`, `--tag`, `--tag-mode`, `--exclude-tag`, `--grep`, `--grep-invert`, `--changed-since`, `--last-failed`, `--shard`, `--pass-with-no-tests` | [`run`](#flags) と同じです。`--last-failed` は設定の [`output`](/reference/config#output) 内の `report.json` を読みます。設定済みの[テストフィルター](/filters)は `run` と同じように実行し、その出力は stderr に送ります。 |
+| `--config`, `--target`, `--tag`, `--tag-mode`, `--exclude-tag`, `--grep`, `--grep-invert`, `--changed-since`, `--since-last-run`, `--last-failed`, `--shard`, `--pass-with-no-tests` | [`run`](#flags) と同じです。`--last-failed` は設定の [`output`](/reference/config#output) 内の `report.json` を読みます。設定済みの[テストフィルター](/filters)は `run` と同じように実行し、その出力は stderr に送ります。 |
 | `--reporter <id>` | `list` または `json`。デフォルトは `list` です。 |
 
 | レポーター | 出力内容 |
@@ -837,17 +1100,17 @@ bunx e2e doctor --target web --headed
 | `--config <path>` | [`run`](#flags) と同じです。 |
 | `--target <ids>` | 指定ターゲットだけを確認します。[`run`](#flags) と同じ指定方法です。 |
 | `--headed` | ヘッドレスシェルではなく完全版の Chromium など、画面付き実行に必要なものを確認します。 |
-| `--check-model` | 短いプロンプトとエージェントのプロバイダーオプションで、各エージェントのモデルを 1 回呼びます。ジャッジが別モデルならそちらも呼びます。モデル、プロバイダーオプション、`maxInputTokens` が同じエージェントは呼び出しを共有します。要求した JSON でない回答や拒否も、応答として数えます。 |
+| `--check-model` | 短いプロンプトとエージェントのプロバイダーオプションで、各エージェントのモデルを 1 回呼びます。ジャッジが別モデルならそちらも呼びます。要求した JSON でない回答や拒否も、応答として数えます。 |
 | `--json` | チェックごとの行の代わりに、`doctor-1` レポートを表示します。 |
 
 | チェック | 状態 |
 | --- | --- |
 | `node` | `pass`: Node.js または Bun のバージョンです。非対応ランタイムでも、`--json` は `node` が `fail` のレポートを表示します。 |
 | `config` | `path` と `targets`（`name`、`platform`、`engine`）を持つ `pass`、または `CONFIG_*`、`UNKNOWN_TARGET` コード付きの `fail` です。`config` が失敗すると、そこでチェックを終えます。 |
-| `target` 付きのエンジンチェック | ターゲットのエンジンが報告する内容です。たとえば Web エンジンの `browser` は、インストール済みなら `pass`、初回実行でダウンロードするなら `warn`、ブラウザプロバイダーや `connect` なら `skip` です。モバイルエンジンは agent-device のチェック（`agent-device`、`toolchain`、`ios-runner-cache`、設定デバイスごとの `device`、`target-app`）と `app-path` を報告します。デバイスプロバイダーでは `device` だけを `skip` として報告します。エンジンが何も報告しなければ、チェックは追加しません。`doctor` フックがなければ `engine` は `skip`、フックの例外、タイムアウト、不正な形式のチェックでは `fail` です。 |
-| `agent` 付きの `model` | `model` と `judge` を、AI SDK インスタンスが報告する `provider` と `modelId` で示します。[`e2e login`](/subscriptions) を使うモデルは、保存済みログインやプロバイダーの API キー変数から `pass` または `fail` を判定し、エージェントのモデルが 1 つのログインを読む場合は `login` を設定します。その他のモデルは独自に認証情報を読むため `unknown` です。`--check-model` では全モデルが応答すれば `pass`、そうでなければエラーコード付きの `fail` です。モデルとジャッジの両方がある場合、メッセージの先頭に `model:` または `judge:` を付けます。モデルがなければ `skip` です。カスタムエグゼキューターが独自エージェントを使い、モデルもジャッジも宣言しなければ `executor` 付きの `unknown` です。宣言したモデルは通常のエージェントと同様に確認します。 |
+| `target` 付きのエンジンチェック | ターゲットのエンジンが報告する内容です。たとえば Web エンジンの `browser` は、インストール済みなら `pass`、初回実行でダウンロードするなら `warn`、Linux でインストール済みの chromium や firefox がシステムライブラリを解決できない場合は `fail`（メッセージにライブラリ名と [`--with-deps` インストール](/reference/web#installing-browsers)を示します）、ブラウザプロバイダーや `connect` なら `skip` です。モバイルエンジンは agent-device のチェック（`agent-device`、`toolchain`、`ios-runner-cache`、設定デバイスごとの `device`、`target-app`）と `app-path` を報告します。デバイスプロバイダーでは `device` だけを `skip` として報告します。iOS では、`app-path` が `.app` バンドルの `Info.plist` も読み取り、シミュレーター向けターゲットに対して実機ビルドになっている場合（tvOS や visionOS を含む `*Simulator` プラットフォームが対象で、メッセージにビルド用 SDK を示します）や、`CFBundleIdentifier`、表示名、バンドル名がすべて `app.bundleId` と異なる場合は `fail` になります。エンジンが何も報告しなければ、チェックは追加しません。`doctor` フックがなければ `engine` は `skip`、フックの例外、タイムアウト、不正な形式のチェックでは `fail` です。 |
+| `agent` 付きの `model` | `model` と `judge` を、AI SDK インスタンスが報告する `provider` と `modelId` で示します。[`e2e login`](/subscriptions) を使うモデルは、保存済みログインやプロバイダーの API キー変数から `pass` または `fail` を判定し、エージェントのモデルが 1 つのログインを読む場合は `login` を設定します。Vercel AI Gateway または OpenRouter のモデルでキー変数（`AI_GATEWAY_API_KEY` または `VERCEL_OIDC_TOKEN`、`OPENROUTER_API_KEY`）が未設定の場合は `warn` になります。構築時に渡したキーやリンク済みの Vercel プロジェクトなど別の方法でキーを取得していない限り、モデルを呼び出すエージェントステップは `MODEL_UNAVAILABLE` で失敗します。その他のモデルは独自に認証情報を読むため `unknown` です。`--check-model` では全モデルが応答すれば `pass`、そうでなければエラーコード付きの `fail` です。モデルとジャッジの両方がある場合、メッセージの先頭に `model:` または `judge:` を付けます。モデルがなければ `skip` です。カスタムエグゼキューターが独自エージェントを使い、モデルもジャッジも宣言しなければ `executor` 付きの `unknown` です。宣言したモデルは通常のエージェントと同様に確認します。 |
 
-デフォルトでは、チェックごとに記号、チェック ID、角括弧内のターゲットまたはエージェント、詳細を 1 行で表示します。最後の行で実行を開始できるかを示します。
+デフォルトでは、チェックごとに記号、チェック ID、角括弧内のターゲットまたはエージェント、詳細を 1 行で表示します。最後の行で実行を開始できるかを示し、警告の数も表示します。
 
 `--json` では、`doctor-1` レポートを stdout に表示します。形式は `{ "schemaVersion": "doctor-1", "version", "ok", "checks": [...] }` です。各チェックには `id`、`status`（`pass`、`warn`、`fail`、`skip`、`unknown`）があり、該当する場合は `target`、`agent`、`code`、`message` と上の表のフィールドを含めます。JSON Schema はパッケージの `schema/doctor-v1.schema.json` に同梱されています。
 
@@ -960,7 +1223,6 @@ Updated the agent skill in .agents/skills/e2e/ (12 files)
 | `--dry-run` | バージョン、新しい指定、インストールコマンド、更新するスキルのコピーを表示し、何も変更しません。 |
 
 - **プロジェクト。** 作業ディレクトリから上へ探し、`e2e` を記載した最も近い `package.json` を使います。
-- **ターミナル上。** 新しい `e2e` のインストール後、e2e ロゴと GitHub でスターを付けるリンクを表示します。CI やパイプ出力では表示しません。
 - **関連パッケージのバージョン。** 各 `@e2e-dev/*` パッケージは、同じ dist-tag（バージョン指定の場合は `latest`）のリリースを使います。ただし、その peer のバージョン範囲が新しいバージョンを受け付ける必要があります。受け付けなければ、適合する最新リリースを使います。適合するものがなければ 2 で終了します。非推奨リリースは選ばず、プレリリースは `e2e` 自身がプレリリースになる場合だけ選びます。連携パッケージは、接続先のエンジンに合わせます。
 - **追加の peer。** エンジンの `@e2e-dev/core` など、新しいリリースが peer とする `@e2e-dev/*` パッケージが `package.json` にない場合、必要とするパッケージと同じ場所に追加します。Yarn はプロジェクトに記載のない peer をインストールしないためです。バージョンは、新しい `e2e` の依存するものにします。
 - **パッケージマネージャー。** プロジェクトのロックファイルか `packageManager` フィールドが指定するものを使います。pnpm ワークスペースのルートなら pnpm です。どちらもないワークスペースメンバーは、ルートの指定を使います。どのワークスペースにも属さないプロジェクトでは、その上の階層のロックファイルは使いません。
@@ -970,7 +1232,7 @@ Updated the agent skill in .agents/skills/e2e/ (12 files)
 - **変更しないもの。** `workspace:`、`file:`、`link:`、`catalog:`、パス、git URL でリンクしたパッケージと、レジストリにない `@e2e-dev/*` パッケージです。`e2e` 自身がリンクされていれば 2 で終了します。
 - **更新不要の場合。** すべてのインストール済みバージョンがすでに一致していれば、何もインストールしません。Yarn Plug'n'Play などで `node_modules` がなければ、代わりに `package.json` の指定を比較します。
 - **レジストリ。** パッケージマネージャーが設定した `npm_config_registry`、なければ `https://registry.npmjs.org/` を使います。
-- **エージェントスキル。** `.agents/skills/e2e` または `.claude/skills/e2e` のコピーを、インストール後にそのバージョンのものへ更新します。すべて最新だった場合も更新します。`.agents/skills` のコピーを指す `.claude/skills/e2e` のシンボリックリンクは、それに追従します。新しいスキルに含まれなくなったファイルは残します。プロジェクト外のコピーを指すシンボリックリンクは経由して書き込まず、Yarn Plug'n'Play など `node_modules` がない場合は、代わりに `e2e init` を案内します。
+- **エージェントスキル。** `.agents/skills/e2e` または `.claude/skills/e2e` のコピーを、インストール後にそのバージョンのものへ更新します。すべて最新だった場合も更新します。`.agents/skills` のコピーを指す `.claude/skills/e2e` のシンボリックリンクは、それに追従します。以前のバージョンが同梱していて新しいバージョンにはないファイルは削除し、自分で追加したファイルはそのまま残します。pnpm がインストール済みスキルに張っているリンクはそのまま残し、その隣にあるコピーは 2 つ目のスキルとして警告します（[pnpm でリンクされたスキル](#skills-linked-by-pnpm)）。プロジェクト外のコピーを指すシンボリックリンクは経由して書き込まず、Yarn Plug'n'Play など `node_modules` がない場合は、代わりに `e2e init` を案内します。
 
 | 終了コード | 条件 |
 | --- | --- |
@@ -1064,13 +1326,34 @@ E2E_TELEMETRY_DEBUG=1 bunx e2e run
 
 | コマンド | 動作 |
 | --- | --- |
-| `e2e telemetry`, `e2e telemetry status` | `Status: enabled`、または理由付きの `Status: disabled` を表示します。理由は、設定された変数、保存済みの選択、書き込み不能な設定ディレクトリのいずれかです。デフォルトは `status` です。 |
+| `e2e telemetry`, `e2e telemetry status` | `Status: enabled`、または理由付きの `Status: disabled` を表示します。理由は、設定された変数、プロジェクト設定の `telemetry: false`、保存済みの選択、書き込み不能な設定ディレクトリのいずれかです。デフォルトは `status` です。 |
 | `e2e telemetry disable` | `~/.config/e2e/telemetry.json`（設定されていれば `$XDG_CONFIG_HOME/e2e/`、Windows では `%APPDATA%\e2e\`）にオプトアウトを保存し、状態を表示します。 |
 | `e2e telemetry enable` | オプトインを保存し、状態を表示します。環境変数の指定は引き続き優先され、その場合は状態にも示します。 |
 
 - `E2E_TELEMETRY_DISABLED=1` と `DO_NOT_TRACK=1` は、ファイルを変更せずにテレメトリーを無効にします。
+- status は最も近い設定、または `--config <path>` で指定した設定を読み込みます。最も近い設定が読み込めない場合は stderr に名前を出し、状態判定から除外します。`--config` が見つからない、または読み込めない場合は 2 で終了し、何も保存しません。
 - `E2E_TELEMETRY_DEBUG=1` は、すべてのイベントを stderr に表示し、何も送りません。
-- マシン上の最初のコマンドで、`e2e init` と `e2e telemetry` を除き、通知を 1 回表示します。CI では何も表示せず、ファイルも書きません。
+- マシン上でテレメトリーを送信する最初のコマンドは、`e2e init` と `e2e telemetry` を除き、設定を読み込んだ時点（設定を読み込まない場合は送信直前）に通知を 1 回表示します。CI では何も表示せず、ファイルも書きません。
+
+#### `e2e merge-reports`
+
+```sh
+e2e merge-reports <directories...> --output <dir>
+```
+
+同じ実行の各シャードの出力ディレクトリを 1 つずつ渡します。相対入力ディレクトリは作業ディレクトリ基準です。同じ CI 実行から各シャードの最新出力をダウンロードしてください。e2e が認識する CI プロバイダーでは各レポートがその実行を `run.ci.runId` に記録しますが、このコマンドはそれらを比較しません。一致する `report-with-reruns.json` があれば、`report.json` より優先します。コマンドはシャードのインデックスと総数、プロジェクト、ランナーバージョン、記録されたコミット、ターゲットとその環境、テストとエージェントの選択を検証します。実行可能なテストを含む新しいシャードは、同じリピート回数でなければなりません。コミットが記録されていないシャードは、コミットが一致するシャードと統合できます。設定ダイジェストやエンジンメタデータが異なる場合は警告を出します。同じ設定のシャードでは、同じループバックアドレス上で別の割り当てポートを使えます。シャードが欠けている場合、統合は失敗します。再実行後も未完了の結果が残っているシャードには、対応する統合済みレポートが必要です。
+
+| フラグ | 意味 |
+| --- | --- |
+| `--output <dir>` | 必須です。`report.json`、コピーしたローカル成果物、トレースページ、レポーター出力を書き込む新しいディレクトリです。プロジェクトルートからの相対パスで解決します。`--config` 指定時は、その設定があるディレクトリがプロジェクトルートになります。 |
+| `--config <path>` | 実行完了レポーター用に読み込む設定です。デフォルトは、存在すれば最も近い設定です。サブディレクトリ内の設定では、レポーターはそのディレクトリ以上にある最も近いデフォルト設定をソースパスとトレースパスのルートとして使います。 |
+| `--reporter <ids>` | カンマ区切りの実行完了レポーター（`json`、`junit`、`markdown`、`ctrf`）です。設定内の組み込みレポーターを上書きし、設定済みのサードパーティーレポーターは維持します。`list`、`dot`、`line` は実行中のライブイベントから出力するため、このフラグでは拒否します。設定に記述されたものは読み込まれ、ほかのレポーターがファイルを書き込んだ場所だけを表示します。 |
+
+レポーターは実行完了フックを実装している必要があります。このコマンドは完了済みレポートを読み込むだけで、ライブイベントは再生しません。ターミナル向けの判定結果は stderr に出力するため、JSON レポーターはドキュメントだけを stdout に書き出せます。
+
+シャードの出力は丸ごとダウンロードしてください。参照されているファイルがすべて存在し、記録されたサイズおよびダイジェストと一致している必要があります。統合では、以前のシャード再実行や `--trace off` で実行したシャードを含め、記録された試行からトレースページを再生成します。統合後の実行では各セットアップを 1 回だけ数え、シャードごとの試行を保持し、セットアップの判定には最も悪い結果を採用します。シャード再実行前から引き継がれた中断結果がある場合、統合実行の終了コードは 130 になります。シャード単位の `--max-failures` や `--max-duration` による停止は失敗の判定を保ちます。記録される所要時間は、最も早いシャードの開始から最も遅いシャードの終了までです。統合レポートでは `run.shard` を未設定にし、元のシャードと所要時間の合計を [`run.merge`](/reference/reporters#merged-shard-reports) に記録します。コマンドは統合後の実行の[終了コード](#exit-codes)を返し、統合できなかった場合は 2 を返します。
+
+成果物のアップロードと実行全体の再実行については、[シャーディング](/ci#sharding)を参照してください。
 
 #### `e2e report`
 
@@ -1127,7 +1410,7 @@ bunx e2e report --output out
 
 ## Bun
 
-Bun 1.4.3 以降では、CLI は Node.js なしで動きます。Node.js がインストールされている場合、`bunx e2e` と `bun run` は CLI の `node` シバンに従い、Node.js で実行します。`bunx --bun e2e` と `bun --bun run` は Bun で実行します。Node.js がなければ、いずれも Bun で実行します。Web エンジンは Bun で動きます。`@e2e-dev/mobile` と連携パッケージは、Bun ではまだ検証していません。
+Bun 1.4.3 以降では、CLI は Node.js なしで動きます。Node.js がインストールされている場合、`bunx e2e` と `bun run` は CLI の `node` シバンに従い、Node.js で実行します。`bunx --bun e2e` と `bun --bun run` は Bun で実行します。Node.js がなければ、いずれも Bun で実行します。Web エンジンは Bun で動きます。`@e2e-dev/mobile`、`@e2e-dev/desktop`、および連携パッケージは、Bun ではまだ検証していません。
 
 Bun は自身の TypeScript サポートで設定とテストファイルをコンパイルします。Node.js との違いは次のとおりです。
 

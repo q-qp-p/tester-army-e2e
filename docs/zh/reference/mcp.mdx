@@ -1,11 +1,11 @@
 ---
 title: MCP 服务器（e2e mcp）
-description: 让编码智能体通过 MCP 检查并操作你的应用。
+description: "e2e mcp 参考：让 Claude Code、Cursor 等编码智能体检查应用、尝试定位器并运行测试代码行的 MCP 服务器。"
 "og:image": "https://e2e.com/docs/images/og/reference/mcp.png?v=3d3880edad"
 "twitter:image": "https://e2e.com/docs/images/og/reference/mcp.png?v=3d3880edad"
 ---
 
-`e2e mcp` 让 Claude Code、Cursor 等编码智能体在编写测试时检查应用、尝试定位器、运行测试代码行并获取经过遮盖的截图。它通过 stdio 运行，使用项目配置的引擎。配置方法和可以向智能体提出的要求，请参阅 [MCP 服务器指南](/coding-agents#let-the-agent-use-the-app)。
+`e2e mcp` 让 Claude Code、Cursor 等编码智能体在编写测试时检查应用、尝试定位器、运行测试代码行并获取经过遮盖的截图。它通过 stdio 运行，使用项目配置的引擎。配置方法和可以向智能体提出的要求，请参阅[让智能体使用应用](/coding-agents#let-the-agent-use-the-app)。
 
 ```json title=".mcp.json"
 {
@@ -15,7 +15,7 @@ description: 让编码智能体通过 MCP 检查并操作你的应用。
 }
 ```
 
-四个 MCP 工具负责管理会话并调用其中可用的应用工具。每次打开会话时，都会从配置中重新加载应用工具目录。
+每次打开会话时，都会从配置中重新加载应用工具目录。
 
 ## 参考
 
@@ -57,8 +57,6 @@ bunx e2e mcp [--config <path>] [--target <name>] [--headed] [--max-sessions <n>]
 
 当引擎支持时，在每个未通过 `open_session` 设置 `headed` 的会话中显示浏览器或模拟器。
 
-- 与 `e2e run` 一样，会话默认使用无头模式。
-
 #### `--max-sessions`
 
 可同时打开的会话数，范围为 1 到 16。在 [Bun](/reference/cli#bun) 上为一个。参阅[多个会话](#several-sessions)。
@@ -80,7 +78,7 @@ e2e mcp --max-sessions 8 # default: 4
 
 #### `open_session`
 
-加载配置，启动测试目标的应用命令和引擎，开始一次尝试并打开应用：如果引擎支持导航，则打开应用 URL；如果是设备，则重新启动[固定的应用](/mobile#point-at-your-app)。它不会安装构建，因此本地设备测试目标需要 `app.bundleId`。返回会话 ID、目录和首次观察结果。观察结果上方的摘要会要求智能体在编写或编辑测试前阅读 `writing-tests` 指南（`e2e://guide/writing-tests`）；服务器指令也有相同要求。
+未传入 `attach` 时，使用测试目标的配置、引擎和应用命令开始一次新尝试。应用会在其 URL 打开，或在设备上从[固定的应用](/mobile#point-at-your-app)全新启动。它不会安装构建，因此本地设备测试目标需要 `app.bundleId`。返回会话 ID、目录，以及一行标明首个屏幕的信息（修订号、路径和节点数）。[`observe`](#observe) 列出节点，操作结果会报告相对于该屏幕的变化。回复中的目录只列出单个操作的名称和参数；[`tools`](#tools-2) 描述每个工具。摘要会要求智能体在编写或编辑测试前阅读 `writing-tests` 指南（`e2e://guide/writing-tests`）。
 
 摘要会列出应用 URL，包括可用端口 `url` 获分配的端口，以及应用命令：可执行文件、就绪 URL、`env` 和 `inheritEnv` 的名称以及日志文件。它不会输出 `args`、`env` 的值，也不会输出 URL 中的用户信息或查询参数。e2e 不会启动其他应用进程，因此应用使用的数据库需要在外部运行。
 
@@ -98,10 +96,11 @@ open_session {target: "web", headed: true}
 | `target` | string | 否 | 要打开的测试目标。否则使用 `--target`，再否则使用唯一的测试目标。 |
 | `config` | string（路径） | 否 | 此会话的配置，使用绝对路径或相对于服务器工作目录（客户端 MCP 配置中的 `cwd`）的路径。否则使用 `--config`，再否则像 `e2e run` 一样自动查找。 |
 | `headed` | boolean | 否 | `true` 显示此会话的浏览器或模拟器，`false` 隐藏。未设置时，会话遵循 `--headed`。 |
-| `path` | string | 否 | 在应用 URL 上打开的位置，代替其根路径，例如 `/settings/members`。首次观察即为该页面。不能与 `test` 同时使用。 |
+| `path` | string | 否 | 在应用 URL 上打开的位置，代替其根路径，例如 `/settings/members`。会话在该页面打开。不能与 `test` 同时使用。 |
 | `test` | string | 否 | 首先运行的一个测试，命名方式与 `e2e run` 的位置参数相同。会话停在测试停止的位置。参阅[运行测试](#running-a-test)。 |
 | `engine` | string 或 object | 否 | 在没有配置文件的目录中指定会话引擎，可以是包名或 `{package, export, options}`。参阅[没有配置时](#without-a-config)。 |
-| `app` | object | 否 | `engine` 会话的被测应用，使用 `url`、`bundleId` 或 `appPath`。 |
+| `app` | object | 否 | `engine` 会话的被测应用，写法与测试目标的 [`app`](/reference/config#the-app-under-test) 相同。 |
+| `attach` | string | 否 | 来自[已暂停测试](#attaching-to-a-held-test)暂停标头的 ID。只传此字段。 |
 
 #### `tools`
 
@@ -133,11 +132,11 @@ call {tool: "tap", args: {target: "n42"}, session: "<id>"}
 - 工具参数也可以不放在 `args` 中，而是与 `tool` 并列传入：`call {tool: "tap", target: "n42"}`。两种方式同时使用会返回 `INVALID_ARGUMENT`。
 - 首先按工具的封闭 schema 验证参数。类型错误，或向声明了参数的工具传入未声明的参数，会返回 `INVALID_ARGUMENT`，且不执行任何操作。`back` 和 `dismiss_keyboard` 不接受参数；它们会丢弃收到的所有参数并执行。
 - 失败的操作会返回错误结果，其中仍包含重新观察到的屏幕。结果以工具、操作目标和代码开头：`navigate file:///etc/passwd failed: POLICY_DENIED: forbidden URL scheme: file:`。
-- 项目工具遵循其 AI SDK `toModelOutput` 渲染器，包括 `execute` 返回字符串的情况。渲染后的 `error-text` 和 `error-json` 输出是 MCP 错误结果（`isError: true`）。编码智能体可以区分失败和成功的工具调用。
+- 项目工具遵循其 AI SDK `toModelOutput` 渲染器，包括 `execute` 返回字符串的情况。渲染后的 `error-text` 和 `error-json` 输出是 MCP 错误结果（`isError: true`）。
 
 #### `close_session`
 
-保存仍在进行的录制，结束尝试并释放引擎。当没有其他会话使用本会话启动的应用进程时，会停止这些进程。
+保存仍在进行的录制，结束尝试并释放引擎。当该会话是应用进程和服务的最后一个使用者时，会停止它们。对附加会话调用它会断开附加并保持测试暂停。
 
 ```txt
 close_session {session: "<id>"}
@@ -167,6 +166,8 @@ close_session {session: "<id>"}
 #### `observe`
 
 新的观察结果，每行一个节点，格式为 `#id role "name" ...`，并包含当前路径和修订号。不接受参数。
+
+在较大的屏幕上，隐藏节点和长列表（例如表格行）会折叠成一行计数：`… 94 more rows like these`。被折叠的节点保留其 ID，[`locate`](#locate) 可以找到它们，`run_code` 也可以读取它们。
 
 - 链接的 `href` 如果与应用 URL 同源，则为路径，否则为源加路径。
 - `mailto:`、`tel:` 和 `blob:` 目标保留其协议。
@@ -199,13 +200,21 @@ close_session {session: "<id>"}
 | `role`（可带 `name`）、`text`、`label`、`placeholder`、`testId` | 必须且只能选择其中一个。 |
 | `exact` | 精确匹配；`false` 表示子串匹配且不区分大小写。 |
 
+```text wrap
+0 nodes match getByLabel("Email").
+A test using this locator would fail with LOCATOR_NOT_FOUND. ...
+
+1 node matches getByRole("button", name: "Sign in").
+Use: screen.getByRole("button", "Sign in")
+```
+
 - 匹配零个或多个节点时，会指出测试将遇到的错误。
 - `name` 只匹配无障碍名称。`observe` 按文本显示 `status`、`alert` 或 `listitem`，因此当这些角色使用名称却匹配不到内容时，也会提示使用 `getByRole(role).filter({ hasText })` 和 `getByText`。
 - 与 `observe` 一样，显示的节点内容会经过机密值登记表处理：已填入的机密值显示为 `<secret:name>`。
 
 #### `run_code`
 
-在实时会话中运行 JavaScript，返回代码的返回值、日志输出、在应用上运行的每一行代码以及屏幕变化。可用它在一次调用中读取值、对值进行计算并执行操作，也可在将代码行写入测试前先运行它。
+在实时会话中运行 JavaScript，返回代码的返回值、日志输出、在应用上运行的每一行代码以及屏幕变化。
 
 ```txt
 call {tool: "run_code", args: {code: "const rows = screen.getByRole('listitem');\nconst prices = (await rows.allTextContents()).map((text) => Number(text.match(/\\$([\\d.]+)/)[1]));\nawait expect(rows).toHaveCount(12);\nreturn prices;"}}
@@ -213,8 +222,8 @@ call {tool: "run_code", args: {code: "const rows = screen.getByRole('listitem');
 
 | 输入 | 作用 |
 | --- | --- |
-| `code` | 异步函数的函数体。作用域内可使用 `screen`、`app`、`expect`、`credentials`、`secrets`、`console` 以及引擎的 fixture（`browser` 或 `device`）。附加到暂停测试的会话没有引擎的 fixture。 |
-| `timeout` | 可选。对 `screen` 的每个操作或匹配器默认等待的时间，单位为毫秒，范围为 1 到 120000。省略时为 `5000`，配置的超时更短时取配置值。 |
+| `code` | 异步函数的函数体。作用域内可使用 `screen`、`app`、`expect`、`credentials`、`secrets`、`services`、`console` 以及引擎的测试夹具（`browser`、`device`、`desktop` 或 `electron`），附加到已暂停测试的会话同样如此。 |
+| `timeout` | 可选。对 `screen` 的每个操作或匹配器默认等待的时间，单位为毫秒，范围为 1 到 120000。 |
 
 ```txt
 Returned: [12.5,18,24]
@@ -222,20 +231,30 @@ Test lines: 2, 1 read not listed.
 1. await expect(screen.getByRole('listitem')).toHaveCount(12);
 ```
 
-- 代码是在服务器的 Node 进程中运行的普通 JavaScript，作用域内的对象就是测试体得到的对象。调用的等待、匹配和失败方式与测试相同，你传入的函数（例如 `browser.route` 的处理函数）也会像在测试中一样被调用。
+结果会标出失败的代码行：
+
+```text wrap
+Failed: LOCATOR_NOT_FOUND: locator matched no nodes within getByRole("button", name: "Save")
+Test lines: 2, 1 failed.
+1. await screen.getByLabel('Full name').fill('Grace Hopper');
+2. failed: await screen.getByRole('button', 'Save').tap();
+   LOCATOR_NOT_FOUND: locator matched no nodes within getByRole("button", name: "Save")
+```
+
+- 代码是在服务器的 Node 进程中运行的 JavaScript，作用域内的对象就是测试体得到的对象。调用的等待、匹配和失败方式与测试相同，你传入的函数（例如 `browser.route` 的处理函数）也会像在测试中一样被调用。
 - `return` 一个 JSON 值即可将其取回。`console.log` 输出的内容也会返回。
 - 失败的代码行会抛出测试中会得到的错误，并带有其 `code`。如果未被捕获，代码会停止，结果为错误结果。应用保持在已通过代码行留下的状态。
-- 请对每行代码使用 `await`。没有 `await` 的行会同时开始，不按顺序执行，因此读取可能先于上一行的点击完成。没有任何地方 `await` 的失败会使调用失败。代码遗留的被拒绝的 Promise，以及 `setTimeout` 回调抛出的错误也是如此：调用会在该处结束。调用结束后处理函数遗留的错误会作为警告写入服务器日志。
-- 结果会列出已运行的代码行。当代码没有返回值也没有输出日志时，读取操作的值也会显示在那里；否则请用 `return` 返回该值。
-- 通过的代码行（读取操作除外）会按执行顺序加入 [`test_lines`](#test_lines) 草稿。读取操作是指对 `screen` 或定位器的、以值兑现的调用。对 `app` 或引擎 fixture 的调用可能同时执行操作，因此无论返回什么都会写入草稿。服务器调用的函数（例如路由处理函数）内部的调用不会重复写入草稿。调用兑现得到的对象（例如新标签页）会有一行为它命名的 `const` 代码。
+- 请对每行代码使用 `await`。没有 `await` 的行不会按顺序执行，因此读取可能先于上一行的点击完成。没有任何地方 `await` 的失败、代码遗留的被拒绝 Promise，或 `setTimeout` 回调抛出的错误都会使调用失败。调用结束后处理函数遗留的错误会作为警告写入服务器日志。
 - 调用返回后仍在运行的代码（例如已启动但未 `await` 的异步函数）会继续操作应用。这些操作不会出现在结果或草稿中。
 - `expect.soft` 会把失败保留到调用结束，调用随后以这些失败告终。
-- 传入函数的行会以函数文本和一条注释写入草稿：请在测试中声明该函数用到的变量。通过的 `expect(value)` 不会留下行。
-- 对 `screen` 的每个操作或匹配器默认等待 `timeout`。行自身选项中的 `timeout` 会替换它。省略 `timeout` 时等待 5000 毫秒；如果配置中的 [`actionTimeout`](/reference/config#actiontimeout) 或 [`assertionTimeout`](/reference/config#assertiontimeout) 更短，则使用更短的值。`await import()` 接受 Node 内置模块或文件的绝对路径；相对路径从 e2e 的安装位置解析，而不是从项目解析。`app` 和引擎的 fixture 的等待方式与测试相同。
-- 整个调用最多可运行 5 分钟。从不让出控制权的代码（例如 `while (true) {}`）会阻塞服务器。
+- 结果会列出已运行的代码行。当代码没有返回值也没有输出日志时，读取操作的值也会显示在那里；否则请用 `return` 返回该值。
+- 通过的代码行（读取操作除外）会按执行顺序加入 [`test_lines`](#test_lines) 草稿。读取操作是指对 `screen` 或定位器的、以值兑现的调用。对 `app` 或引擎测试夹具的调用无论返回什么都会写入草稿。调用兑现得到的对象（例如新标签页）会有一行为它命名的 `const` 代码。传入服务器调用的函数（例如路由处理函数）的代码行会以函数文本和一条注释写入草稿：请在测试中声明该函数用到的变量。通过的 `expect(value)` 不会留下代码行。
+- 对 `screen` 的每个操作或匹配器默认等待 `timeout`。行自身选项中的 `timeout` 会替换它。省略 `timeout` 时等待 5000 毫秒；如果配置中的 [`actionTimeout`](/reference/config#actiontimeout) 或 [`assertionTimeout`](/reference/config#assertiontimeout) 更短，则使用更短的值。`app` 和引擎的测试夹具的等待方式与测试相同。
+- `await import()` 接受 Node 内置模块或文件的绝对路径。相对路径从 e2e 的安装位置解析，而不是从项目解析。
+- 整个调用最多可运行 5 分钟，包括它遗留仍在运行的代码行。从不让出控制权的代码（例如 `while (true) {}`）会阻塞服务器。
 - 结果会在已配置机密值所在的位置显示 `<secret:name>`。
 
-代码不受限制。它拥有测试文件的权限：可以导入模块、读取文件，也可以读取应用显示的值，包括机密值。参阅[安全](/reference/security)。
+代码不受限制。它拥有测试文件的权限：可以导入模块、读取文件，也可以读取应用显示的值，包括机密值。`run_code` 默认开启：每个 `e2e mcp` 服务器都提供它，没有标志可以关闭它，批准 `call` 的客户端也会同时批准 `run_code`。参阅[安全](/reference/security)。
 
 | 抛出错误 | 何时发生 |
 | --- | --- |
@@ -247,7 +266,9 @@ Test lines: 2, 1 read not listed.
 
 #### `test_lines`
 
-按顺序返回会话操作输出的所有测试代码行，以及 [`run_code`](#run_code) 通过的所有代码行，作为测试体草稿。不接受参数。
+按顺序返回会话操作和通过的 [`run_code`](#run_code) 语句生成的测试代码行。不接受参数。
+
+在 `open_session {test}` 之后，这些代码行从测试停止处继续。在 `open_session {attach}` 之后，它们位于已暂停测试的暂停点处。
 
 每个操作的结果都会在摘要后附带对应代码行：
 
@@ -274,8 +295,12 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | `drag`、`upload` | `dragTo(locator)`、`setInputFiles(files)` |
 | 对节点执行 `scroll_to` | `scrollIntoView()` |
 | `navigate`、`back` | `app.open(url)`，与应用同源的 URL 使用路径；`app.back()` |
+| 引擎支持裸坐标时的 `tap_at` | 使用视口 CSS 像素的 `screen.tapAt({ x, y })`，并附注释说明坐标仅在布局不变时有效 |
+| 落在点下已列出控件上的 `tap_at`、`hover_at`、`type_at`、`press_at`、`select_at` | 该控件的代码行，与按 ID 执行的 `tap`、`hover`、`type`、`press` 和 `select` 相同 |
+| 两个已列出控件之间的 `drag_at` | `dragTo(locator)` |
+| `swipe_at` | 使用视口像素的 `screen.swipe({ from, to })`，附带相同注释 |
 
-没有代码行的操作：未指定目标的 `type` 或 `press`、`times` 大于 1 的 `press`、`scroll`、对文本执行的 `scroll_to`、`dismiss_keyboard`、`resize_viewport`（使用引擎的内置测试夹具设置大小，网页端为 `browser.setViewport`）、`switch_tab` 和 `close_tab`（网页端为 `browser.tabs()[tab - 1].activate()` 和 `.close()`），以及节点通过键盘接收的 `type`。[坐标工具](#point-tools)不输出任何代码行。
+没有代码行的操作：未指定目标的 `type` 或 `press`、`times` 大于 1 的 `press`、`scroll`、对文本执行的 `scroll_to`、`dismiss_keyboard`、`resize_viewport`（使用引擎的内置测试夹具设置大小，网页端为 `browser.setViewport`）、`switch_tab` 和 `close_tab`（网页端为 `browser.tabs()[tab - 1].activate()` 和 `.close()`）、节点通过键盘接收的 `type` 或 `type_at`、裸坐标上的 `hover_at` 和 `drag_at`（没有对应的 `screen` 调用可重复它们）、落在未列出位置上的 `type_at` 和 `press_at`，以及在首次截图前调用的[坐标工具](#point-tools)。
 
 #### `screenshot`
 
@@ -295,13 +320,14 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 
 #### 坐标工具
 
-每个工具都接受最新截图像素坐标中的 `x` 和 `y`。`drag_at` 通过 `to_x` 和 `to_y` 指定放置点。
+每个工具都接受最新截图像素坐标中的 `x` 和 `y`。`drag_at` 和 `swipe_at` 通过 `to_x` 和 `to_y` 指定终点。
 
 | 工具 | 输入 | 作用 | 引擎声明以下能力时列出 |
 | --- | --- | --- | --- |
 | `tap_at` | `x`、`y` | 通过引擎的 `performAt` 点按裸坐标。没有 `performAt` 时，该点必须落在已列出的控件上，并按 ID 点按该控件。 | `tap` 或 `performAt` |
 | `hover_at` | `x`、`y` | 以相同方式悬停：通过 `performAt` 的 `hover` 类型操作裸坐标，否则按 ID 操作该点下已列出的控件。 | `hover` 操作或指针类型 |
 | `drag_at` | `x`、`y`、`to_x`、`to_y` | 通过 `performAt` 的 `dragTo` 类型从第一个点拖到第二个点。没有该类型时，两点必须落在两个不同的已列出控件上，并按 ID 拖动，否则调用以 `UNSUPPORTED_CAPABILITY` 失败。 | `dragTo` 操作或指针类型 |
+| `swipe_at` | `x`、`y`、`to_x`、`to_y` | 通过 `performAt` 的 `swipeTo` 类型从第一个点滑到第二个点。 | `swipeTo` 指针类型且没有 `dragTo` 类型 |
 | `type_at` | `x`、`y`、`value`；支持键盘的引擎还可使用 `replace` | 按 ID 填入该点下已列出的输入框。支持键盘时，对于其他位置，会先点按以聚焦，再输入；除非设置了 `replace`，否则在光标处输入。不支持键盘时，点下没有已列出控件就会失败。 | `type` 或键盘 |
 | `press_at` | `x`、`y`、`key` | 按 ID 将按键发送到该点下已列出的控件。支持键盘时，对于其他位置，会先点按以聚焦，再通过键盘发送按键。 | `press` 或键盘 |
 | `select_at` | `x`、`y`、`value`（选项的可见标签） | 在该点下已列出的类选择控件中选择选项。该处没有已列出控件时会失败。 | `select` |
@@ -336,7 +362,7 @@ call {tool: "stop_recording"}
 
 #### 项目工具
 
-`agents.default.tools` 中的项目工具会以自身名称追加到目录中，作用域限定为测试目标的平台。传入 `mobileTools(...)` 的移动端项目还会获得 `open_app`、`swipe` 和 `alert`。
+`agents.default.tools` 中的项目工具会以自身名称追加到目录中，作用域限定为测试目标的平台。传入 `mobileTools(...)` 的移动端项目还会获得 `open_app` 和 `alert`，传入 `foldTools(...)` 的项目会为折叠屏设备获得 `fold`。
 
 | 抛出错误 | 何时发生 |
 | --- | --- |
@@ -345,35 +371,65 @@ call {tool: "stop_recording"}
 
 ## 配置
 
-服务器随 `e2e` 提供。`e2e init` 会提供选项，将其注册到 `.mcp.json`（Claude Code）、`.cursor/mcp.json`（Cursor）和 `.codex/config.toml`（Codex）。安装依赖项，并在项目目录中启动 MCP 客户端，让 `npx`（Bun 项目中为 `bunx`）使用已安装的 e2e 版本。手动配置：
+服务器随 `e2e` 提供。`e2e init` 会提供选项，将其注册到 `.mcp.json`（Claude Code）、`.cursor/mcp.json`（Cursor）和 `.codex/config.toml`（Codex）。安装依赖项，并在项目目录中启动 MCP 客户端，使命令使用已安装的 e2e 版本。初始化会写入你所用包管理器的命令：`npx e2e mcp`、`pnpm exec e2e mcp`、`yarn exec e2e mcp`（Yarn 1 上为 `yarn --silent exec -- e2e mcp`）或 `bunx e2e mcp`。手动配置：
 
-<CodeGroup>
-```bash npm
-claude mcp add --scope project e2e -- npx e2e mcp
-```
+<Tabs>
+  <Tab title="Claude Code">
+    <CodeGroup>
+    ```bash npm
+    claude mcp add --scope project e2e -- npx e2e mcp
+    ```
 
-```bash pnpm
-claude mcp add --scope project e2e -- pnpm exec e2e mcp
-```
+    ```bash pnpm
+    claude mcp add --scope project e2e -- pnpm exec e2e mcp
+    ```
 
-```bash bun
-claude mcp add --scope project e2e -- bunx e2e mcp
-```
-</CodeGroup>
+    ```bash bun
+    claude mcp add --scope project e2e -- bunx e2e mcp
+    ```
+    </CodeGroup>
+  </Tab>
+  <Tab title="Codex">
+    使用已安装的 CLI 运行 `e2e init --yes --skills none --mcp .codex/config.toml`，或添加下面的条目。项目受信任后，Codex 会读取项目的 `.codex/config.toml`。注册后启动新会话。在项目中运行 `codex mcp list` 可查看注册信息。
 
-对于使用 `mcpServers` 配置的客户端，添加上面所示条目。项目受信任后，Codex 会读取项目的 `.codex/config.toml`。注册后启动新会话：
+    ```toml title=".codex/config.toml"
+    [mcp_servers.e2e]
+    command = "npx"
+    args = ["e2e", "mcp"]
+    ```
+  </Tab>
+  <Tab title="Cursor">
+    将服务器添加到 `.cursor/mcp.json`。其他读取 `mcpServers` 映射的客户端使用相同的配置块。
 
-```toml title=".codex/config.toml"
-[mcp_servers.e2e]
-command = "npx"
-args = ["e2e", "mcp"]
-```
+    ```json title=".cursor/mcp.json"
+    {
+      "mcpServers": {
+        "e2e": { "command": "npx", "args": ["e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="OpenCode">
+    将服务器添加到项目的 `opencode.json` 中的 `mcp`。在项目中运行 `opencode mcp list` 会显示其已连接。
+
+    ```json title="opencode.json"
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "mcp": {
+        "e2e": { "type": "local", "command": ["npx", "e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+- **插件**。[e2e 插件](/coding-agents#install-the-skill)包含以 `npx -y e2e@<version> mcp` 运行的服务器，即使项目安装了其他版本，它也会运行插件对应的 e2e 发行版。如果不使用插件，请在项目中注册服务器。如果同时使用两者，智能体会看到每个工具出现两次，因此请移除其中一个。
+- **`Connection closed`**。如果客户端报告此错误，且该命令在终端中以 `EBADDEVENGINES` 失败，说明项目的 `devEngines` 锁定了另一个包管理器。请注册该包管理器的命令，例如 `pnpm exec e2e mcp`。
+- **服务**。基于配置文件打开的第一个会话会启动其[服务](/services)，最后一个关闭的会话会停止它们。
 
 服务器也以 `io.github.e2e-inc/e2e` 的名称列在 [MCP Registry](https://registry.modelcontextprotocol.io) 中。从那里安装的客户端会通过 `npx` 运行所列版本，且必须在项目目录中启动。项目仍需安装 e2e 及其引擎，因为配置会导入它们。如果所列版本与项目的 e2e 版本不同，可能会拒绝无法识别的配置键；上面的注册方式则始终匹配。
 
 服务器不需要模型：没有可选 `ai` 包的项目也能打开会话，并通过确定性工具操作应用。会话[运行](#running-a-test)的测试，在遇到回放缓存无法处理的智能体步骤时，会调用配置的模型。
-
-在项目目录中启动服务器。配置查找方式与 `e2e run` 相同。要使用其他配置，请参阅 [`--config`](#config) 和 [`open_session`](#open_session)。
 
 ## 没有配置时
 
@@ -392,7 +448,7 @@ open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios"}}, 
 | `export` | string | 要调用的导出。默认：默认导出。 |
 | `options` | object | 工厂接受的选项，与 `e2e.config.ts` 中相同。 |
 
-- **仅提供包名**时，会不带选项调用该包的默认导出。`@e2e-dev/web` 和 `@e2e-dev/mobile` 以此方式导出工厂。[你自己的引擎](/writing-an-engine#open-it-by-name)也可以这样做。
+- **仅提供包名**时，会不带选项调用该包的默认导出。`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop` 和 `@e2e-dev/electron` 以此方式导出工厂。[你自己的引擎](/writing-an-engine#open-it-by-name)也可以这样做。
 - **选项可以是另一个工厂调用。** 如果选项值包含 `package`，且其他键只有 `export` 和 `options`，服务器就将其视为调用。它会先执行该调用，再将结果作为选项传入。可以用它为引擎提供设备或浏览器提供方：
 
   ```txt
@@ -406,8 +462,8 @@ open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios"}}, 
   ```
 
   上面的调用会构建 `mobile({ platform: 'ios', device: limrun({ region: 'eu' }) })`。提供方从服务器环境中读取 API 密钥。
-- **查找。** 服务器先在项目中查找各个包，再在正在运行的 `e2e` 旁查找，最后在 `~/.e2e/engines` 中查找。如果都不存在，错误会给出供所有项目使用的安装命令：`npm install --prefix ~/.e2e/engines @e2e-dev/web`。无法执行该命令的智能体（例如位于无法联网的沙箱中）会请你执行。
-- **`app`** 接受 `url`、`bundleId` 和 `appPath`，与测试目标的 [`app`](/reference/config#the-app-under-test) 相同。`@e2e-dev/web` 需要 `url`。`@e2e-dev/mobile` 需要 `bundleId` 或 `appPath`。
+- **查找。** 服务器先在项目中查找各个包，再在正在运行的 `e2e` 旁查找，最后在 `~/.e2e/engines` 中查找。如果都不存在，错误会给出供所有项目使用的安装命令：`npm install --prefix ~/.e2e/engines @e2e-dev/web`。
+- **`app`** 接受测试目标的 [`app`](/reference/config#the-app-under-test) 支持的所有键，例如 [`launchArguments`](/reference/config#launcharguments)、[`permissions`](/reference/config#permissions) 和 [`command`](/reference/config#command)，并按相同方式校验。`@e2e-dev/web` 需要 `url`。`@e2e-dev/mobile` 和 `@e2e-dev/desktop` 需要 `bundleId` 或 `appPath`。`@e2e-dev/electron` 需要 `appPath`，或者在使用 `options: {executablePath}` 指定已打包应用时无需提供。
 - **文件。** 项目根目录是服务器的工作目录，会话会在其中写入 `.e2e/`。
 - **测试。** `e2e run` 和 `open_session {test}` 需要配置。要将会话的测试代码行保留为测试，请使用 [`e2e init`](/reference/cli#e2e-init) 写入配置。
 - **多个会话。** 使用 `engine` 打开的会话可以同时运行。基于配置的会话不能与它们同时打开，否则会以 `CONFIG_IN_USE` 失败。
@@ -452,24 +508,52 @@ open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios"}}, 
 - 会话执行的任何操作都不会记录为测试结果。只有会话运行的测试才会读写回放缓存（[运行测试](#running-a-test)）。其产物写入 `<output>/results/mcp/<target>-<attemptId>/`，视频写入 `<output>/videos/`。之后的 `e2e run` 会清空 `<output>/results`；视频会保留。
 - 客户端取消的排队调用在轮到它时不会执行。
 
+## 附加到已暂停的测试
+
+使用暂停标头中的 ID。在同一次尝试的多次暂停之间，该 ID 保持不变。从运行所在目录使用相同版本的 e2e 启动 MCP。
+
+```txt
+open_session {attach: "k3f9"}
+```
+
+只传入 `attach`。附加会话拥有与该测试目标上的普通会话相同的工具。使用 `start_recording` 和 `stop_recording` 可将视频保存到 `<output>/videos/<session>/`。如果该运行已在录制本次尝试，`start_recording` 会返回错误并指出运行的视频目录。
+
+使用 `close_session` 断开附加并保持测试暂停。回复中会包含断开时保存的所有录制路径。
+
+按 Enter 或运行 `npx e2e run --step next` 可恢复测试并立即结束附加。仍在进行的录制会在后台保存。运行器会记录保存路径或错误。如果 MCP 服务器仍处于连接状态，也会记录相同结果。
+
+[`run_code`](#run_code) 会在已暂停测试的应用上获得引擎的测试夹具，与普通会话中的代码相同，因此在其中调用桌面窗口的 `activate()` 会改变测试恢复后读取的窗口。
+
+报告和追踪记录只记录测试自身的步骤。如果来自附加调用的应用日志和屏幕更新在调用结束后才到达，它们可能会出现在追踪记录中。
+
 ## 运行测试
 
-`open_session {test}` 会在会话的尝试中运行项目的一个测试，然后在测试停止的屏幕上交出会话。编码智能体可以从那里修复失败的测试，无需重新点击走完整个流程。
+`open_session {test}` 会在会话的尝试中运行项目的一个测试，然后在测试停止的屏幕上交出会话。
 
 ```txt
 open_session {test: "tests/checkout.e2e.ts:12"}
 ```
 
+失败的测试会带着失败信息打开会话：
+
+```text wrap
+Test "a member checks out" (tests/checkout.e2e.ts:12) failed after 30.25s; 8 steps ran.
+LOCATOR_NOT_FOUND: locator matched no nodes within getByLabel("Name")
+At tests/checkout.e2e.ts:20:3
+On screen, closest to what the locator asked for:
+  #n32 textbox "Full name"
+```
+
 - **选择。** `test` 接受与 `e2e run` 位置参数相同的内容：带 `:line` 的文件（选择该行声明的测试）、文件、目录、glob 或名称。它必须在会话的测试目标上精确选中一个测试。行号必须是 `test(` 调用所在的行；测试内部的行不会选中任何测试。
 - **执行内容。** 测试的 `beforeAll` 钩子、`test.extend()` 测试夹具、`beforeEach` 钩子和测试体，使用与正常运行相同的测试夹具、定位器、`expect`、`timeout`、`actionTimeout` 和 `assertionTimeout`。会话不会预先打开应用 URL 或启动固定的应用；测试自行打开应用。
-- **停止位置。** 首次失败处，或测试体末尾。不会执行任何清理。开头文本首先给出结果：通过，或失败并附带代码、消息、失败代码行及周围代码、URL、最接近未匹配定位器的节点，以及最后 15 个步骤。之后依次是会话摘要、目录和屏幕。
+- **停止位置。** 首次失败处，或测试体末尾。不会执行任何清理。开头文本首先给出结果（如上所示），并附带失败测试的最后 15 个步骤。之后依次是会话摘要、目录和标明屏幕的一行信息。
 - **测试代码行。** 测试自身的步骤不会输出[测试代码行](#test_lines)。会话的代码行从智能体的第一个操作开始，`test_lines` 会将它们作为接续测试的代码行返回。
 - **清理。** `afterEach` 钩子、测试夹具清理和 `afterAll` 钩子会在 `close_session` 或会话自行关闭时运行。它们的失败会显示为 `Cleanup (afterEach)` 和 `Cleanup (afterAll)` 行。
 - **重新运行。** 先 `close_session`，再调用 `open_session {test}`。每个会话都会重新加载配置和测试文件，包括它们导入的文件。
 - **回放缓存。** 测试像正常运行的首次尝试一样读写缓存：步骤会回放，后续检查通过后会保存新的录制记录。失败会移除未被任何检查确认的条目。缓存在测试体结束时完成处理，因此 `afterEach` 中的检查不会确认任何内容。[`cache.strict`](/reference/config#cache) 与正常运行一样生效。
 - **不包含的内容。** 没有测试结果、报告或追踪记录页面。重试以及测试的 `trace` 和 `video` 模式不适用。失败截图和 `screen-at-failure.txt` 写入会话的产物目录。
 - **截图。** 对于 `toHaveScreenshot`，每个会话都视为独立的一次运行：一个会话写入的基准会在下一个会话中用于比较。
-- **多个会话。** 两个会话中的测试代码会轮流执行：同一时间只有一个会话运行测试或清理，因为 `expect.poll`、`expect.soft` 和 `test.skip` 通过每个进程中的一个槽位查找正在运行的测试。如果打开会话的请求在测试排队期间被取消，就不会执行任何测试代码。
+- **多个会话。** 两个会话中的测试代码会轮流执行：同一时间只有一个会话运行测试或清理。如果打开会话的请求在测试排队期间被取消，就不会执行任何测试代码。
 
 | 抛出错误 | 何时发生 |
 | --- | --- |
@@ -478,9 +562,23 @@ open_session {test: "tests/checkout.e2e.ts:12"}
 | `SESSION_TEST_UNSUPPORTED` | 测试位于串行组中、从准备测试的 `session` 开始，或以多个智能体运行。 |
 | `COLLECTION_ERROR` | 测试文件收集失败，与 `e2e run` 相同。 |
 
+## 在会话旁运行测试
+
+`e2e run` 运行测试套件期间，会话可以保持打开，方便智能体之后直接前往失败的屏幕。在网页端，两者能否同时运行取决于测试目标的 `app`：
+
+| 测试目标的 `app` | 会话打开时运行 `e2e run` |
+| --- | --- |
+| 没有 `command` | 两者共享你自己启动的服务器。 |
+| 端口为 [`0`](/web#let-the-runner-pick-the-port) 的 `url` | 各自启动自己的服务器。像 `next dev` 这样的服务器不允许在同一目录下运行两个实例。 |
+| 带 [`reuseExisting: true`](/web#starting-your-app) 的 `command` | 测试运行复用会话的服务器。关闭会话会停止该服务器。 |
+| 固定端口且未设 `reuseExisting` 的 `command` | 因端口已被占用而失败。 |
+
+- 在 CI 中，e2e 会忽略 `reuseExisting`，因此固定端口的行为与最后一行相同。
+- 如果运行会与会话在端口或移动设备上发生冲突，请先关闭会话。
+
 ## 多个会话
 
-可以同时打开多个会话，最多为 `--max-sessions`，每个会话都有独立的尝试和浏览器或设备。并行智能体（例如编码智能体的子智能体）通过这种方式共享一个服务器：每个智能体打开会话，并在每次 `tools`、`call` 和 `close_session` 调用中传入会话 ID。[Bug Bash](/explore) 使用此方式：将复现过程完善为脚本测试的验证子智能体会操作自己的会话。
+可以同时打开多个会话，最多为 `--max-sessions`，每个会话都有独立的尝试和浏览器或设备。并行智能体（例如编码智能体的子智能体）通过这种方式共享一个服务器：每个智能体打开会话，并在每次 `tools`、`call` 和 `close_session` 调用中传入会话 ID。
 
 | 抛出错误 | 何时发生 |
 | --- | --- |

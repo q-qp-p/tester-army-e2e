@@ -181,7 +181,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `driver.back()`、`driver.hideKeyboard()`、用于 Home 的 `pressKeyCode` | `app.back()`, `device.dismissKeyboard()`, `device.home()` |
 | `driver.isKeyboardShown()` | `device.isKeyboardShown()`。它读取的是当前屏幕，因此在打开或关闭键盘的操作之后，用 `expect.poll` 轮询 |
 | `driver.getPageSource()` | `screen.tree()`，或使用 `screen.debug()` 输出它 |
-| `driver.takeScreenshot()` | `app.screenshot('label')`，安全字段会被遮罩 |
+| `driver.takeScreenshot()`, `element.takeScreenshot()` | `app.screenshot('label')`、`locator.screenshot('label')`，安全字段会被遮罩 |
 | `startRecordingScreen()`, `stopRecordingScreen()` | `app.startRecording()`、`app.stopRecording()`，或 `npx e2e run --video` |
 | `mobile: setPermission`, `mobile: changePermissions` | `device.setPermission('camera', 'grant')`，每次调用设置一个权限，在 `app.open()` 前调用 |
 | `driver.acceptAlert()`, `driver.dismissAlert()` | `device.alert('accept')`, `device.alert('dismiss')` |

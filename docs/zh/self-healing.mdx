@@ -1,9 +1,9 @@
 ---
 title: 自修复测试
-description: UI 变化后，回放的智能体步骤如何恢复，以及录制内容如何自行修复。
+description: "了解 e2e 中的自修复测试如何工作：当 UI 变化时，回放的智能体步骤会自动恢复，并修复录制内容供下次运行使用。"
 ---
 
-当已录制的 `agent.act()` 步骤对应的 UI 发生变化时，自修复测试仍能通过。运行器会回放录制内容，直到它与屏幕不再匹配。随后，它将步骤的剩余部分交给智能体，智能体从当前屏幕继续完成目标。在 `read-write` 模式下，只要后续检查通过，同一次运行就能保存新流程。
+即使已录制的 `agent.act()` 步骤对应的 UI 发生变化，自修复测试仍能继续通过。e2e 会在录制内容仍与屏幕匹配时尽可能回放，随后交接给实时智能体完成目标。在 `read-write` 模式下，一旦后续断言通过，更新后的流程会自动保存。
 
 运行摘要会将每个通过这种方式修复的步骤计为 `handed off`：
 
@@ -53,14 +53,9 @@ Continue the step from the CURRENT screen state shown below — do NOT redo the 
 
 ## 录制内容如何自行修复
 
-修复后的步骤会像新步骤一样重新录制：必须处于 `read-write` 模式，且其后的检查（例如定位器断言或 `agent.assert`）通过。随后，录制内容会以新的控件和结束状态保存，除非存储拒绝写入（`not-written`）。否则，旧条目会被删除：
+在 `read-write` 模式下，一旦后续验证检查（例如定位器断言、引擎断言或 `agent.assert()`）通过，修复后的步骤就会保存一份新的录制内容。否则会删除旧条目，例如步骤失败、未经后续检查确认、未改变屏幕上的任何内容，或需要在 `end-mismatch` 后进行修复。
 
-- 步骤失败。下次运行不会回放已经出错的流程。
-- 步骤之后没有检查通过。
-- 步骤没有改变任何回放可以检查的内容，因此没有新流程可保存。
-- 智能体必须执行操作才能修复 `end-mismatch`。下一次经过验证的运行会录制一套完整正确的流程，而不是失败流程加上修复操作。
-
-如果没有模型响应或运行被取消，条目保持不变。报告中的 `step.cache.write` 会说明发生了什么。有关每个值及哪些操作算作检查，请参阅[何时写入录制内容](/cache#when-a-recording-is-written)。
+如果运行被取消或无法连接模型，现有条目保持不变。完整规则请参阅[何时写入录制内容](/cache#when-a-recording-is-written)。
 
 ## 检测回归问题，而不只是应对 UI 变化
 
@@ -80,9 +75,9 @@ cache: replayed 1 of 2 recorded actions, then the agent took over: a recorded ta
 
 ## 避免在 CI 中因反复修复而产生模型调用费用
 
-设置了 `CI` 且未设置 `cache` 时，缓存为 `read-only`，因此修复后的步骤不会保存。每次 CI 运行都会再次交给智能体处理，并产生模型调用费用。在本地以 `read-write` 模式重新录制，然后[提交回放缓存](/cache#commit-the-replay-cache)。
+在 CI 中，`cache` 默认为 `read-only`，因此修复后的步骤不会保存回磁盘，在你更新缓存之前，每次 CI 运行都会交接给智能体（并产生模型调用费用）。请在本地以 `read-write` 模式重新运行，然后[提交更新后的缓存](/cache#commit-the-replay-cache)。
 
-如果希望直接失败而不是修复，请在 CI 中使用 `--strict-cache`。录制内容无法再回放的步骤会以 `REPLAY_STALE` 失败，并且不会调用模型。参阅[录制内容过期时失败](/cache#fail-on-a-stale-recording)。
+如果你希望 CI 立即失败而不是调用模型，请传入 `--strict-cache`。没有录制内容的步骤同样会失败。参阅[录制内容过期时失败](/cache#fail-on-a-stale-recording)。
 
 ## 下一步
 

@@ -1,6 +1,6 @@
 ---
 title: 浏览器
-description: 浏览器引擎、其选项，以及它提供的 browser 测试夹具。
+description: "@e2e-dev/web 的 API 参考：web() 选项、用于路由、对话框、下载、iframe 和 cookie 的 browser 测试夹具、托管浏览器提供方以及安装方法。"
 "og:image": "https://e2e.com/docs/images/og/reference/web.png?v=66fee465a4"
 "twitter:image": "https://e2e.com/docs/images/og/reference/web.png?v=66fee465a4"
 ---
@@ -45,6 +45,7 @@ web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
 | [`browser`](#browser) | `BrowserName \| BrowserProvider` | `'chromium'` |
 | [`chromiumSandbox`](#chromiumsandbox) | `boolean` | `true`，Linux 上为 `false` |
 | [`viewport`](#viewport) | `ViewportSize \| null` | 1280 × 720 |
+| [`deviceScaleFactor`](#devicescalefactor) | `number` | `1` |
 | [`screencast`](#screencast) | `WebScreencastOptions` | 视口尺寸 |
 | [`connect`](#connect) | `WebConnectOptions` | 在本地启动 |
 | [`headers`](#headers) | `Record<string, string>` | - |
@@ -59,13 +60,14 @@ web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
 | [`initScripts`](#init-scripts) | `WebInitScript[]` | - |
 | [`webmcp`](#webmcp) | `boolean` | `false` |
 
-- `web()` 测试目标需要 `app.url`，且拒绝设备配置键（`bundleId`、`appPath`、`launchArguments`）。它的 `app.permissions` 只接受 `'grant'`，且权限名称必须受浏览器支持；参阅 [`permissions`](/reference/config#permissions)。
-- 带 JSDoc 的完整声明见类型章节下的 [`WebOptions`](#weboptions)。
+- `web()` 测试目标需要 `app.url`，且拒绝设备配置键（`bundleId`、`appPath`、`launchArguments`）。它的 `app.permissions` 只接受 `'grant'`（仅限该浏览器支持授予的权限名称），或使用 `'all'` 授予全部权限；参阅 [`permissions`](/reference/config#permissions)。
+- 完整声明见类型章节下的 [`WebOptions`](#weboptions)。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
 | `INVALID_CONFIG` | `web()` 不接受的选项（包括 `url` 或其他任何应用配置键），或 `connect`、`basicAuth` 中的未知键。如果可能是拼写错误，消息会指出最接近的已知键（`viewprt` 对应 `viewport`），否则列出所有键。 |
-| `INVALID_CONFIG` | 在[持久化上下文](#recovering-a-cdp-transport)（`connect.reconnectEndpoint` 或 `scope: 'attempt'` 的提供方）上使用 `headers`、`basicAuth`、`userAgent`、`locale` 或 `timezoneId`。 |
+| `INVALID_CONFIG` | 在 [`app.url` 是文件](/reference/config#a-file-as-the-app) 的测试目标上使用浏览器提供方、`connect`、`headers` 或 `basicAuth`。 |
+| `INVALID_CONFIG` | 在[持久化上下文](#recovering-a-cdp-transport)（`connect.reconnectEndpoint` 或 `scope: 'attempt'` 的提供方）上使用 `headers`、`basicAuth`、`userAgent`、`locale`、`timezoneId` 或 `deviceScaleFactor`。 |
 
 #### `browser`
 
@@ -78,11 +80,17 @@ web({ browser: 'firefox' }); // default: 'chromium'
 - `'chromium'`、`'firefox'` 或 `'webkit'`。
 - `BrowserProvider` 则租用托管浏览器：每次运行中每个工作进程槽位一个，或每次尝试一个（[`WebOptions`](#weboptions)）。引擎通过 CDP 将它们作为 chromium 驱动，无论实际是 Chromium，还是 [Lightpanda](/integrations/lightpanda)、[Moli](/integrations/moli) 等其他 CDP 服务器。
 - `scope: 'attempt'` 的提供方使用持久化上下文，限制见[恢复 CDP 传输连接](#recovering-a-cdp-transport)。
-- [托管浏览器](/reference/web#hosted-browsers)介绍了 `BrowserProvider` 契约和提供方示例。
+- [托管浏览器](#hosted-browsers)介绍了 `BrowserProvider` 契约和提供方示例。
+- 对同一个应用测试两个浏览器需要配置两个测试目标，参见[每个测试目标一种尺寸](/web#one-size-per-target)。在 CI 中，请使用[安装命令](#installing-browsers)按名称安装每个额外的浏览器。
+
+```ts title="Target fragment"
+{ name: 'webkit', engine: web({ browser: 'webkit' }), app },
+```
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
 | `INVALID_CONFIG` | 同时设置 `browser: provider` 和 `connect`。 |
+| `INVALID_CONFIG` | 名称不是 `'chromium'`、`'firefox'` 或 `'webkit'`，或值既不是名称也不是提供方。 |
 
 #### `chromiumSandbox`
 
@@ -109,7 +117,26 @@ web({ chromiumSandbox: true }); // default: true on macOS and Windows, false on 
 web({ viewport: { width: 390, height: 844 } }); // default: { width: 1280, height: 720 }
 ```
 
-`null` 不模拟任何尺寸，让页面填满浏览器窗口（[`WebOptions`](#weboptions)）。[`browser.setViewport`](#setviewport) 仍可将其设为固定尺寸。
+`null` 不模拟任何尺寸，让页面填满浏览器窗口（[`WebOptions`](#weboptions)）。[`browser.setViewport`](#setviewport) 仍可将其设为固定尺寸。[视口](/web#viewports)展示了在多种尺寸下运行测试套件的方法。
+
+| 抛出错误 | 触发条件 |
+| --- | --- |
+| `INVALID_CONFIG` | 值既不是 `null` 也不是整数像素的 `{ width, height }`（每边至少为 1），或尺寸对象包含其他键。 |
+
+#### `deviceScaleFactor`
+
+每次尝试的页面上每个 CSS 像素对应的设备像素数，即 `window.devicePixelRatio` 读取的值。
+
+```ts
+web({ deviceScaleFactor: 2 }); // default: 1
+```
+
+- 保存的截图按设备像素生成：[`app.screenshot()`](/reference/app#screenshot)、失败截图以及 `agent.assert` 的截图。设为 2 时，1280 × 720 的视口会生成 2560 × 1440 的图片文件。
+- 该缩放因子不会改变模型读取的图像，也不会改变 [`toHaveScreenshot`](/reference/expect#tohavescreenshot) 对比的图像。
+
+| 抛出错误 | 触发条件 |
+| --- | --- |
+| `INVALID_CONFIG` | 值不是大于 0 的数字，或与 `viewport: null` 同时设置。 |
 
 #### `screencast`
 
@@ -119,15 +146,14 @@ web({ viewport: { width: 390, height: 844 } }); // default: { width: 1280, heigh
 web({ screencast: { size: { width: 800, height: 450 }, quality: 60 } });
 ```
 
-- `size` 使用整数像素，每边至少为 1。`quality` 为整数。
+- `size` 使用整数像素，每边至少为 1。默认与视口尺寸相同，或在 `viewport: null` 时与窗口尺寸相同。更小的尺寸会生成更小的文件。
+- `quality` 为每帧的 JPEG 质量，取值范围为 0 到 100 的整数。未设置时使用 Playwright 的默认值。
+- 自行[录制](#recording-on-the-provider)的提供方会替代引擎的屏幕录制，并忽略这些选项。
 - 哪些尝试会录制，由配置中的 [`video`](/reference/config#video) 模式决定。
 
 ```ts
-/** The engine's screencast of the page: the frame size and the JPEG quality of the frames it encodes. */
 export interface WebScreencastOptions {
-  /** Frame size in pixels; default the viewport's, or the window's under `viewport: null`. A smaller size makes a smaller file. */
   readonly size?: ViewportSize;
-  /** JPEG quality of each captured frame, 0 through 100; Playwright's default when unset. */
   readonly quality?: number;
 }
 ```
@@ -138,7 +164,7 @@ export interface WebScreencastOptions {
 
 #### `connect`
 
-通过 CDP 连接远程浏览器，而不是在本地启动。
+通过 CDP 连接到远程 Chromium 而不是在本地启动，或连接到其他支持 CDP 的浏览器，例如运行中的 [Lightpanda](/integrations/lightpanda) 或 [Moli](/integrations/moli)。
 
 ```ts
 web({ connect: { cdpEndpoint: async () => 'ws://127.0.0.1:9222' } });
@@ -157,7 +183,7 @@ interface WebConnectOptions {
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
-| `INVALID_CONFIG` | 加载配置时，`connect` 缺少 `cdpEndpoint`，或其值为字符串。也包括同时设置 `connect` 和 `browser` 提供方。 |
+| `INVALID_CONFIG` | 加载配置时，`connect` 缺少 `cdpEndpoint`，或其值为字符串。也包括同时设置 `connect` 和 `browser` 提供方，或同时设置 `browser: 'firefox'`、`'webkit'`。 |
 
 <a id="recovering-a-cdp-transport" />
 
@@ -175,14 +201,11 @@ interface WebConnectOptions {
 恢复过程：
 
 - 断开连接后，下一个操作会在该操作的超时和中止信号范围内调用一次 `reconnectEndpoint`。解析函数必须返回现有浏览器的端点。
-- 引擎检查持久化默认上下文 ID 和活动标签页的目标 ID。它会拒绝不提供默认上下文 ID 的浏览器。活动标签页缺失或上下文不同都会使尝试失败。URL 匹配不会让引擎选择替代标签页。尝试中的其他标签页按其目标 ID 查找；已消失的标签页会被移除。
-- 引擎在发布每个 CDP 绑定之前安装安全字段遮盖。不兼容的 Playwright 版本会使连接失败，而不是暴露像素。
-- 原始页面的框架必须保留封闭 Shadow DOM 跟踪钩子。不重新加载应用，就无法恢复已有的封闭根。遮盖查询会拒绝任何未被跟踪的文档。
-- 端点解析、CDP 连接、准备和分发共用一个超时。取消并发等待者不会取消发起恢复的操作。取消恢复的发起者会使共享恢复失败。
+- 活动标签页缺失或上下文不同都会使尝试失败。URL 匹配不会让引擎选择替代标签页。尝试中其他已消失的标签页会被移除。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
-| `ENGINE_FAILURE` | 断开连接期间，有文档在没有封闭 Shadow DOM 钩子的情况下加载。 |
+| `ENGINE_FAILURE` | 断开连接期间有文档在没有封闭 Shadow DOM 钩子的情况下加载，或该次尝试使用了 [`browser.clock`](#clock)（恢复无法延续虚拟时钟）。 |
 | `OPERATION_TIMEOUT` | 端点解析、连接、准备和分发耗尽了共享超时。 |
 | `CANCELLED` | 调用方或尝试被取消。 |
 
@@ -192,16 +215,15 @@ interface WebConnectOptions {
 - 视频录制会恢复。断开期间丢失的片段无法找回。
 - 已分发的操作绝不会重试。
 - 恢复会清除旧节点引用。基于观测的 `tapAt` 和 `doubleTapAt` 调用、基于观测根的滑动，以及引擎对焦点元素的键盘输入，都需要新的引擎观测才能继续。
-- 恢复前开始的观测或定位器读取，在连接变化后不能发布引用。每次尝试独立拥有绑定和录制，因此迟到的清理不会更改后续尝试。
-- 确定性的 `browser.mouse` 和 `browser.keyboard` 测试夹具无需智能体观测即可继续使用。测试代码负责自己的输入，可以在操作前通过 `browser.evaluate` 读取当前几何信息和焦点。
-- 使用 `surfaceOf(engine)` 的代码必须在恢复后重新读取访问器。此前保存的 Playwright 对象属于已断开的传输连接。
+- `browser.mouse` 和 `browser.keyboard` 无需智能体观测即可继续使用。操作前请通过 `browser.evaluate` 读取当前几何信息和焦点。
+- 使用 [`surfaceOf(engine)`](#surfaceof) 的代码必须在恢复后重新读取访问器。
 
-`scope: 'attempt'` 的 `browser` 提供方使用同样的持久化上下文，并受同样限制。租约的 `cdpEndpoint` 提供本次尝试的浏览器，`reconnectEndpoint`（未设置时再次使用 `cdpEndpoint`）重新连接到它。提供方契约保证租约是全新的，因此引擎不会将其上下文与先前尝试进行比较。托管服务可能从同一个快照恢复浏览器，使新浏览器具有相同的上下文 ID。
+`scope: 'attempt'` 的 `browser` 提供方使用同样的持久化上下文，并受同样限制。租约的 `cdpEndpoint` 提供本次尝试的浏览器，`reconnectEndpoint`（或再次使用 `cdpEndpoint`）重新连接到它。
 
-要跨文件复用一次登录，请保留隔离上下文（不设置 `reconnectEndpoint`，提供方不使用 `scope: 'attempt'`），并[在准备测试中登录一次](/authentication#reuse-authenticated-sessions)。登录状态通过保存的会话传递，而不是共享浏览器。
+要跨文件复用一次登录，请保留隔离上下文（不设置 `reconnectEndpoint`，提供方不使用 `scope: 'attempt'`），并[在准备测试中登录一次](/authentication#reuse-authenticated-sessions)。
 
 <Note>
-持久化上下文不支持 `headers`、`basicAuth`、`userAgent`、`locale`、`timezoneId`（参阅[选项](#options)）、`app.clearState`，以及会话状态的捕获和恢复。`app.clearState` 会以 `UNSUPPORTED_CAPABILITY` 失败。`app.restart` 仍然可用。
+持久化上下文不支持 `headers`、`basicAuth`、`userAgent`、`locale`、`timezoneId`、`deviceScaleFactor`（参阅[选项](#options)）、`app.clearState`，以及会话状态的捕获和恢复。`app.clearState` 会以 `UNSUPPORTED_CAPABILITY` 失败。`app.restart` 仍然可用。
 </Note>
 
 #### `headers`
@@ -213,6 +235,7 @@ web({ headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' } });
 ```
 
 - 发往允许的源的[继续请求](#route)仍会携带这些请求头。
+- 请求头名称不区分大小写。配置的请求头会替换请求原有的同名请求头。
 - 测试通过 `headers` 和 `basicAuth` 访问[受保护的预览](/web#protected-previews)。
 - 参阅[请求凭据](/reference/security#request-credentials)。
 
@@ -221,7 +244,7 @@ web({ headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' } });
 | `INVALID_CONFIG` | `user-agent` 条目与 [`userAgent`](#useragent) 同时设置，或 `accept-language` 条目与 [`locale`](#locale) 同时设置。 |
 
 <Note>
-`headers` 会启用请求路由，从而禁用浏览器的 HTTP 缓存并阻止 Service Worker。
+`headers` 会禁用浏览器的 HTTP 缓存并阻止 Service Worker。
 </Note>
 
 #### `basicAuth`
@@ -237,11 +260,8 @@ web({ basicAuth: { username: 'staging', password: secrets.get('staging-password'
 `secrets.get(name)` 密码在每次尝试开始时解析，并像其他已配置的机密值一样脱敏。它转换成的 `Authorization` 请求头中的 base64 凭据也会脱敏。
 
 ```ts
-/** HTTP basic authentication the browser answers a `401` challenge from the app's origin with. */
 export interface WebBasicAuth {
-  /** The user name; `:` is not allowed in one (RFC 7617). */
   readonly username: string;
-  /** The password, or `secrets.get(name)` for one in `config.secrets`. */
   readonly password: string | Secret;
 }
 ```
@@ -309,7 +329,7 @@ web({ timezoneId: 'Europe/Berlin' }); // default: the machine's
 
 #### 媒体模拟
 
-`web({ colorScheme, reducedMotion })` 设置每次尝试中每个页面报告的媒体特性，与 Playwright 同名上下文选项的作用相同。`browser.emulateMedia(media)` 则为单次尝试更改这些特性。
+`web({ colorScheme, reducedMotion })` 设置每次尝试中每个页面报告的媒体特性：`prefers-color-scheme` 和 `prefers-reduced-motion`。`browser.emulateMedia(media)` 则为单次尝试更改这些特性。
 
 ```ts
 web({ colorScheme: 'dark', reducedMotion: 'reduce' }); // default: the browser's own
@@ -317,18 +337,15 @@ await browser.emulateMedia({ colorScheme: 'light' });
 ```
 
 - 页面的 `@media` 规则和 `matchMedia` 从首次绘制起就会读取这些值。
-- 持久化上下文也接受这些选项：引擎会在它打开的每个页面上设置它们。
+- 持久化上下文也接受这些选项。
 - `emulateMedia` 在本次尝试剩余期间生效，覆盖所有已打开和之后打开的标签页，并在 `app.restart()` 和 `app.clearState()` 后保留。
 - 它在首次导航前即可使用，因此下次 `app.open` 加载时会使用这些值。
 - 省略的特性保留原值。
 - 应用自行打开的标签页出现时才会获得测试中的更改，持久化上下文也是如此，因此其加载时运行的脚本仍可能读取配置中的值。
 
 ```ts
-/** User preferences a page reads through `@media` rules and `matchMedia`. */
 export interface WebMedia {
-  /** `prefers-color-scheme`. */
   readonly colorScheme?: 'light' | 'dark' | 'no-preference';
-  /** `prefers-reduced-motion`. */
   readonly reducedMotion?: 'reduce' | 'no-preference';
 }
 ```
@@ -343,35 +360,40 @@ export interface WebMedia {
 初始化脚本在每个标签页和框架的每个文档中、页面自身脚本之前运行。`web({ initScripts })` 应用于每个测试；`browser.addInitScript` 则为当前测试剩余期间添加脚本。
 
 ```ts
-await browser.addInitScript((value) => { Math.random = () => value; }, 0.5);
+web({ initScripts: [{ path: 'tests/init.js' }] }); // every test
+
+await browser.addInitScript((value) => { Math.random = () => value; }, 0.5); // one test
 await app.open('/raffle');
 ```
 
+- 脚本可以是 JavaScript 源码、相对于项目根目录的文件 `{ path }`，或一个函数。
 - 函数不能通过闭包引用测试变量。请改为传入 JSON `arg`。
 - 页面打开后添加的脚本，会从下次导航或重新加载开始运行。
 - `browser.addInitScript` 接受相同的三种形式，或函数及其 JSON `arg`。重载见 [`Browser`](#browser-interface)。
 
 ```ts
-/** JavaScript source, a file relative to the project root, or a function. */
 export type WebInitScript = string | { readonly path: string } | (() => unknown);
 ```
 
 ### browser 测试夹具
 
-`browser` 表示整个浏览器，并显示一个活动标签页。
+`browser` 表示整个浏览器，并显示一个活动标签页。它负责浏览器专属操作：路由、对话框、下载、cookie 以及在页面中运行的代码。导航、交互和检查请使用 `screen`、`app` 和 `expect`。
 
-- 读取或操作页面的方法作用于活动标签页：`goto`、`reload`、`back`、`forward`、`url`、`title`、`waitForURL`、`locator`、`frameLocator`、`evaluate`、`waitForResponse`、`waitForDownload`、`keyboard`、`mouse`、`expect(browser)` 匹配器，以及所有 `screen` 查询。
-- 属于浏览器本身的操作覆盖所有标签页：`cookies`、`setCookies`、`clearCookies`、`route`、`unroute`、`unrouteAll`、`onDialog` 和 `addInitScript`。
+- 读取或操作页面的方法作用于活动标签页：`goto`、`reload`、`back`、`forward`、`url`、`title`、`waitForURL`、`locator`、`frameLocator`、`evaluate`、`waitForResponse`、`waitForRequest`、`waitForDownload`、`keyboard`、`mouse`、`expect(browser)` 匹配器，以及所有 `screen` 查询。
+- 属于浏览器本身的操作覆盖所有标签页：`cookies`、`setCookies`、`clearCookies`、`route`、`unroute`、`unrouteAll`、`onDialog`、`addInitScript` 和 [`clock`](#clock)。
 - `setViewport` 设置活动标签页及之后打开的所有标签页的尺寸。
 - [`emulateMedia`](#media-emulation) 更改所有已打开和将来打开的标签页的媒体特性。
-- 应用通过 `target="_blank"` 链接或 `window.open` 打开的标签页会在后台打开：活动标签页保持不变，直到 `waitForPopup` 或 `activate` 将其他标签页设为活动。参阅[标签页](#tabs)。
+- [`setNetwork`](#setnetwork) 将所有标签页和 Service Worker 切换为离线或在线状态。
+- 应用打开的标签页会留在后台，直到 `waitForPopup` 或 `activate` 将其设为活动。参阅[标签页](#tabs)。
 - 除 `locator` 和 `frameLocator` 外，每个 `browser` 调用都会记录为 `browser.<method>` 步骤。这两个方法只构造定位器，不访问页面；对定位器执行的操作或断言才是步骤。
 - 相对 URL 基于测试目标的 `app.url` 解析，否则触发 `APP_URL_REQUIRED`。
-- 在也会运行于其他平台的测试套件中声明 `platforms: ['web']`。
+- 在包含设备测试目标的套件中，为使用 `browser` 的测试添加 `{ platforms: ['web'] }`，以便运行器在设备上跳过它。
 - `expect(browser)` 返回引擎附加的 `BrowserExpectation`：`toHaveURL`、`toHaveTitle` 和 `toHaveClass`。参阅[浏览器匹配器](/reference/expect#browser-matchers)。
 
 | 成员 | 返回值 |
 | --- | --- |
+| [`name`](#name-version) | `BrowserName` |
+| [`version`](#name-version) | `string` |
 | [`goto`](#goto) | `Promise<void>` |
 | [`reload`](#reload-back-forward) | `Promise<void>` |
 | [`back`](#reload-back-forward) | `Promise<void>` |
@@ -386,12 +408,14 @@ export type WebInitScript = string | { readonly path: string } | (() => unknown)
 | [`route`](#route) | `Promise<void>` |
 | [`unroute`](#unroute) | `Promise<void>` |
 | [`unrouteAll`](#unrouteall) | `Promise<void>` |
-| [`waitForResponse`](#waitforresponse) | `Promise<WebResponse>` |
+| [`waitForResponse`](#waitforresponse) | `Promise<PageResponse>` |
+| [`waitForRequest`](#waitforrequest) | `Promise<WebRequest>` |
 | [`cookies`](#cookies) | `Promise<Cookie[]>` |
 | [`setCookies`](#setcookies) | `Promise<void>` |
 | [`clearCookies`](#clearcookies) | `Promise<void>` |
 | [`setViewport`](#setviewport) | `Promise<void>` |
 | [`emulateMedia`](#media-emulation) | `Promise<void>` |
+| [`setNetwork`](#setnetwork) | `Promise<void>` |
 | [`onDialog`](#ondialog) | `Promise<() => Promise<void>>` |
 | [`tabs`](#tabs) | `readonly BrowserTab[]` |
 | [`waitForPopup`](#tabs) | `Promise<BrowserTab>` |
@@ -401,14 +425,34 @@ export type WebInitScript = string | { readonly path: string } | (() => unknown)
 | [`keyboard`](#keyboard) | `{ press, down, up, type }` |
 | [`mouse`](#mouse) | `{ move, wheel, down, up }` |
 | [`webmcp`](#webmcp) | `{ tools, callTool }` |
+| [`clock`](#clock) | `BrowserClock` |
 
 [配置](/reference/config)设置各成员的预算：
 
 - `goto`、`reload`、`back` 和 `forward`：[`timeout`](/reference/config#timeout)，与 `app.open()` 使用相同预算。
 - `waitForURL`：[`assertionTimeout`](/reference/config#assertiontimeout)。
-- 其他所有成员：[`actionTimeout`](/reference/config#actiontimeout)。`locator` 和 `frameLocator` 不访问页面，也不占用预算。
+- 其他所有成员：[`actionTimeout`](/reference/config#actiontimeout)。`name`、`version`、`locator` 和 `frameLocator` 不访问页面，也不占用预算。
 
-`{ timeout }` 选项可覆盖 `goto`、`reload`、`back`、`forward`、`waitForResponse`、`waitForPopup`、`waitForDownload` 和 `waitForDownloads` 的预算，但受测试截止时间限制（`afterEach` 中为 `cleanupTimeout`）；`0` 表示等待到该截止时间。`url`、`title`、`evaluate`、`addInitScript`、`route`、`unroute`、`unrouteAll`、`cookies`、`setCookies`、`clearCookies`、`setViewport`、`emulateMedia`、`onDialog`、`newTab`、`BrowserTab` 方法、`keyboard.*` 和 `mouse.*`、`webmcp.*` 不接受覆盖值。
+`{ timeout }` 选项可覆盖 `goto`、`reload`、`back`、`forward`、`waitForURL`、`waitForResponse`、`waitForRequest`、`waitForPopup`、`waitForDownload` 和 `waitForDownloads` 的预算，但受测试截止时间限制（`afterEach` 中为 `cleanupTimeout`）；`0` 表示等待到该截止时间。其他成员不接受覆盖值。
+
+#### `name`、`version`
+
+测试所运行的浏览器，以及该浏览器报告的版本号。
+
+```ts
+test('exports a PDF', async ({ app, browser }) => {
+  test.skip(browser.name !== 'chromium', 'PDF export is Chromium only');
+  console.log(browser.version); // 159.0.8154.6
+  await app.open('/invoice');
+});
+```
+
+- `name` 为 `'chromium'`、`'firefox'` 或 `'webkit'`，即 [`browser`](#browser) 选项的值。
+- 通过 [`connect`](#connect) 连接或从提供方租用的浏览器始终为 `'chromium'`：包括 Chrome、Edge，以及 [Lightpanda](/integrations/lightpanda) 等非 Chromium 的 CDP 服务器。
+- `version` 从运行中的浏览器读取。对于连接或托管的浏览器，它是其 CDP 端点报告的值。[`userAgent`](#useragent) 选项不会改变它。
+- 两者都是属性而非步骤，可以在首次导航前读取。
+- 如需获取操作系统，当浏览器运行在运行器本机时使用 `process.platform`；对于托管浏览器，使用 [`evaluate`](#evaluate) 读取 `navigator.platform`。
+- 要区分 Chrome 和 Edge，使用 [`evaluate`](#evaluate) 读取 `navigator.userAgentData.brands`。Chromium 仅在安全上下文中暴露该属性：HTTPS、回环地址或 `file:` 页面。
 
 #### `goto`
 
@@ -422,7 +466,7 @@ await browser.goto('/dashboard', { waitUntil: 'networkidle' }); // default: 'loa
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
-| `POLICY_DENIED` | URL 协议不是 `http:` 或 `https:`。允许 `about:blank`。 |
+| `POLICY_DENIED` | URL 协议不是 `http:` 或 `https:`。允许 `about:blank`。在 [`app.url` 是文件](/reference/config#a-file-as-the-app) 的测试目标上，位于该文件目录之外的 `file:` URL，或指向目录的 URL。 |
 | `APP_URL_REQUIRED` | 在未声明 `app.url` 的测试目标上使用相对 URL。 |
 | `ACTION_FAILED` | 导航失败。 |
 
@@ -450,22 +494,22 @@ const title = await browser.title();
 
 #### `waitForURL`
 
-等待当前 URL 匹配。它在开始后的 0、20 和 50 毫秒读取 URL，此后从开始时间起每 100 毫秒读取一次，与 `expect(browser).toHaveURL` 的轮询方式相同。
+等待当前 URL 匹配。
 
 ```ts
 await browser.waitForURL('**/checkout');
 await browser.waitForURL(/\/orders\/\d+$/, { timeout: 15_000 });
 ```
 
-- 字符串是 glob，按 Playwright 读取 URL glob 的方式解读：`*` 在单个路径段内匹配，`**` 可跨越 `/` 匹配，`{a,b}` 匹配其中任意一项，`\` 转义下一个字符。`?` 按字面匹配，因此查询字符串按原样读取，不含通配符的字符串与该 URL 精确匹配。除了以 `*` 或 `about:` 等协议开头的 glob 外，glob 都基于基础 URL 解析，且解析后的 glob 的协议和主机部分不区分大小写。glob 中的非 ASCII 字符和空格按浏览器编码后的 URL 匹配。空字符串匹配任意 URL。
-- 与 Playwright 一样，`expect(browser).toHaveURL` 将 `*` 和 `{` 按字面读取；[`route`](#route)、`unroute` 和 `waitForResponse` 读取与此等待相同的 glob。
+- 字符串使用 Playwright 的 URL glob 语法：`*` 在单个路径段内匹配，`**` 可跨越 `/` 匹配，`{a,b}` 匹配其中任意一项，`\` 转义下一个字符。`?` 按字面匹配，因此查询字符串按原样读取，不含通配符的字符串与该 URL 精确匹配。除非以 `*` 开头，或是 `https://x.test/**`、`about:blank` 等绝对 URL，否则 glob 会基于基础 URL 解析，且解析后的 glob 的协议和主机部分不区分大小写。glob 可以直接按字符本身匹配浏览器在 URL 中进行百分号编码的字符（非 ASCII 文本、空格、`"`、`<`、`>`）。空字符串匹配任意 URL。
+- 与 Playwright 一样，`expect(browser).toHaveURL` 将 `*` 和 `{` 按字面读取；[`route`](#route)、`unroute`、`waitForResponse` 和 `waitForRequest` 读取与此等待相同的 glob。
 - `RegExp` 匹配完整 URL。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 模式不是字符串或 `RegExp`（例如谓词函数），glob 中的 `{` 嵌套，或 `{`、`}` 未成对，或使用了 `timeout` 之外的选项，例如 Playwright 的 `waitUntil`。 |
 | `ASSERTION_FAILED` | URL 在超时前未匹配。 |
-| `APP_URL_REQUIRED` | 在没有 `app.url` 的目标上使用相对模式。 |
+| `APP_URL_REQUIRED` | 在没有 `app.url` 的测试目标上使用相对模式。 |
 
 #### `locator`
 
@@ -477,16 +521,30 @@ const conditions = browser.locator(
 );
 ```
 
-- 选择器默认为 CSS，使用 `xpath=` 或以 `//` 开头时为 XPath，并支持 `>>` 链，因此示例将 CSS 限定到一行内。
+- 选择器默认为 CSS，使用 `xpath=` 或以 `//` 开头时为 XPath，并支持 `>>` 链。
 - 对于包含另一个元素的元素，使用 `filter({ has })`。
+- 只有在角色、标签和测试 ID 查询无法找到元素时才使用选择器。如果因为隐藏的重复元素导致匹配不唯一，先尝试 `{ visible: true }`。
+- `locator` 会在封闭 Shadow Root 处停止，而 `screen` 查询可以进入其中。参阅 [Shadow DOM](#shadow-dom)。
+
+传入 `within` 可以在另一个定位器内部运行选择器，与 Playwright 的 `within.locator(selector)` 相同：
+
+```ts
+const row = screen.getByRole('row', { name: /Ada Lovelace/ });
+await expect(browser.locator('td.price', { within: row })).toHaveText('$12');
+```
+
+- 选择器会从 `within` 匹配的每个元素出发运行。该定位器匹配从其中任意元素到达的每个元素，每个元素仅出现一次，顺序与 Playwright 一致：先是第一个 `within` 匹配项下的结果，然后是下一个匹配项下的新增结果。当 `within` 的匹配项存在嵌套时，这并不总是文档顺序。
+- 选择器中的位置限定作用于合并后的匹配结果，而不是每个 `within` 匹配项：`browser.locator('.price >> nth=0', { within: rows })` 表示所有行中的第一个价格（单个元素），与 Playwright 一致。
+- 开头的 `//`、`:scope` 和 `xpath=..` 从该元素开始解析，与 Playwright 一致。
+- `within` 可以是来自 `screen` 或 `browser` 的任意定位器（无论是否经过过滤）。来自 `frameLocator` 的定位器会保留其所在框架，因此结果也在该框架内。
+- 当 `within` 位于封闭 Shadow Root 内时，针对根的直接子元素使用 `:scope` 组合器（`:scope > li`）不会匹配任何内容。在这种情况下请改用 `li` 或 `xpath=./li`。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
 | `INVALID_LOCATOR` | 空选择器，或在最后一部分之前使用 `*` 捕获（`*css=article >> text=Hello`）。 |
-
-<Note>
-每个 `screen` 查询都会搜索其作用域，以及页面在该作用域下附加的每个封闭 Shadow Root，使用 Playwright 自身的角色、名称、文本、标签和属性匹配方式，每个节点只查找一次。观测树列出的封闭根内控件可以被解析、操作和读取。`locator`、`frameLocator` 和 `filter({ hasText })` 保持 Playwright 的搜索范围，在封闭根处停止；详情见[浏览器指南](/reference/web#shadow-dom)。
-</Note>
+| `INVALID_LOCATOR` | `within` 不是来自当前测试的 `screen` 或 `browser` 的 e2e 定位器，或选项包含其他键。 |
+| `INVALID_LOCATOR` | 第二个参数不是选项对象，例如 `selectors.map(browser.locator)` 会传入索引值。 |
+| `UNSUPPORTED_CAPABILITY` | 定位器解析时，`within` 是一个 `getByDisplayValue` 查询。 |
 
 #### `frameLocator`
 
@@ -497,13 +555,23 @@ const payment = browser.frameLocator('#payment-frame');
 await payment.getByLabel('Card number').fill('4242424242424242');
 ```
 
-它返回 `FrameScreen`，即查询结果来自框架内部的 `Screen`。只有控件没有无障碍名称、标签、占位符或测试 ID 时，才使用框架的 `locator`。[浏览器指南](/reference/web#framelocator)展示了适用场景。
+它返回 `FrameScreen`，即查询结果来自框架内部的 `Screen`。在框架内，`locator` 接受 CSS 或 XPath 选择器且不接受选项，`frameLocator` 则进入嵌套框架。要在框架内的定位器中限定选择器范围，请将该定位器作为 `within` 传给 `browser.locator`。只有控件没有无障碍名称、标签、占位符或测试 ID 时，才使用框架的 `locator`。
+
+```ts
+const editor = browser.frameLocator('#result');
+await editor.locator('#upload').setInputFiles('fixtures/photo.png');
+await expect(editor.frameLocator('#preview').getByRole('heading', 'Uploaded')).toBeVisible();
+```
+
+来自其他站点的框架（例如托管的银行卡输入框）需要使用 `frameLocator` 来执行其步骤：
+
+- 智能体的语义树会将该框架显示为一个不含内部内容的 `iframe` 元素（[站点检查](/reference/security#site-check)）。智能体只能通过截图看到其内容。
+- 如需用 `agent.assert` 判定其内容，请传入 [`vision`](/reference/agent#vision)。
+- 变更仅发生在该框架内的 `agent.act` 永远不会写入[回放缓存](/cache#when-a-recording-is-written)。
 
 ```ts
 export interface FrameScreen extends Screen {
-  /** Creates a web-only CSS or XPath locator inside this frame. */
   locator(selector: string): Locator;
-  /** Creates a screen query scope inside an iframe nested in this frame. */
   frameLocator(selector: string): FrameScreen;
 }
 ```
@@ -513,6 +581,7 @@ export interface FrameScreen extends Screen {
 | 抛出错误 | 触发条件 |
 | --- | --- |
 | `INVALID_LOCATOR` | 此处或框架的 `locator` 中使用了空选择器。 |
+| `INVALID_LOCATOR` | 框架的 `locator` 收到了第二个参数。 |
 | `LOCATOR_NOT_FOUND` | 没有匹配的框架。 |
 | `LOCATOR_AMBIGUOUS` | 多个框架匹配。 |
 
@@ -529,9 +598,10 @@ const flag = await browser.evaluate(
 const title = await browser.evaluate<string>('document.title');
 ```
 
-- 函数在页面中运行，无法访问测试中的变量。e2e 会按源码序列化函数并内联到页面，因此它不能通过闭包引用函数体之外的内容。在函数体内声明的辅助函数可以使用。通过 `arg` 传入外部值。
+- 函数在页面中运行，无法通过闭包引用函数体之外的内容。在函数体内声明的辅助函数可以使用。通过 `arg` 传入外部值。
 - 字符串作为单个表达式求值，而不是语句。如果求值结果是函数，则用 `arg` 调用该函数；否则直接返回求值结果。
 - 两种方式返回的 Promise 都会被等待。
+- 仅在 `screen` 无法读取状态时使用 `evaluate`。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
@@ -549,44 +619,43 @@ await browser.route('**/api/quote', async (route) => {
   await route.fulfill({ json: { cents: 4200 } });
 });
 
+await app.open('/checkout');
+await expect(screen.getByText('$42.00')).toBeVisible();
+
 await browser.route({ method: 'POST', url: '**/api/orders' }, async (route) => {
   await route.fulfill({ json: { id: 7 } });
 });
 ```
 
-`route.fetch()` 在操作超时范围内返回上游的 `{ url, status, headers, body(), text(), json() }`，如果其源应接收配置的请求头，也会携带这些请求头，但不会决定路由的处理方式。它不会跟随重定向，因为重定向可能绕过导航规则。
+`route.fetch()` 在操作超时范围内返回上游的 `{ url, status, headers, body(), text(), json() }`，如果其源应接收配置的请求头，也会携带这些请求头，但不会决定路由的处理方式。它不会跟随重定向。
 
-- 模式为字符串或 `RegExp`，读取方式与 [`waitForURL`](#waitforurl) 相同：字符串是 Playwright 语法的 glob（`?` 按字面匹配，`{a,b}` 匹配其中任意一项），基于基础 URL 解析，因此不含通配符的字符串是精确 URL。`unroute` 和 `waitForResponse` 接受相同模式。
-- `{ method, url }` 也可以将模式限定为一个 HTTP 方法。`method` 不区分大小写，`url` 保持上述字符串或 `RegExp` 语法，`unroute` 和 `waitForResponse` 接受相同形式。
+- 模式为字符串或 `RegExp`，读取方式与 [`waitForURL`](#waitforurl) 相同，因此不含通配符的字符串是精确 URL。
+- `{ method, url }` 也可以将模式限定为一个 HTTP 方法。`method` 不区分大小写。
+- `unroute`、`waitForResponse` 和 `waitForRequest` 接受相同模式。
 - 方法不匹配的路由会让位给更早注册的路由，然后交给网络，就像 URL 未匹配一样。
 - 方法模式只匹配该方法：`GET` 路由不会响应 `HEAD`。
+- 路由会响应注册之后发起的请求，包括已在打开页面上发起的请求。若要拦截页面加载时发起的请求，请在打开页面前注册路由。
 - 路由在 `app.restart()`、`app.clearState()` 和会话恢复后仍然保留。
 - 路由按最新注册的优先运行。
-- 处理函数必须且只能作出一次决定，调用 `fulfill`、`continue`、`fallback` 或 `abort`，各方法见下方 `WebRoute`。
-- `continue` URL 遵循与 `goto` 相同的规则。`continue` 中设置为 `undefined` 的请求头会被删除，重定向时也是如此。
-- `fulfill` 的响应体是字符串或字节（`Buffer`、`Uint8Array`），原样发送。
+- 处理函数必须且只能作出一次决定，调用 `fulfill`、`continue`、`fallback` 或 `abort`。
+- `fulfill` 直接响应请求；`continue` 将请求发往网络并跳过其他所有路由；`fallback` 将请求交给更早注册的路由，若无匹配则交给网络；`abort` 中止请求。
+- `continue` URL 遵循与 `goto` 相同的规则，且必须保持请求的协议。`continue` 的请求头会替换所有请求头，并在其上叠加配置的 `headers`。`continue` 中设置为 `undefined` 的请求头会被删除，重定向时也是如此。
+- `fulfill` 接受 `json`、`body` 或 `path` 中的一个，或都不传以返回空响应体。`body` 是字符串或字节（`Buffer`、`Uint8Array`），原样发送。`path` 指定相对于项目根目录的文件，除非通过 `contentType` 或 `content-type` 响应头设置，否则其 `Content-Type` 由文件扩展名决定。
 - 要设置多个 Cookie，请在一个 `set-cookie` 请求头中用 `\n` 连接，与 `route.fetch()` 返回的响应头形式相同。请求头中的其他换行都会被拒绝。
 - 处理函数抛出的错误（例如对请求执行的 `expect` 失败）会使下一个步骤以该错误失败；如果没有后续步骤，则使尝试在结束时失败。由处理函数导致失败的步骤，例如请求被其遗留为中止状态的 `goto`，会以处理函数的错误失败。处理函数有意中止请求时，对应的 `goto` 会以 `ACTION_FAILED` 失败。此时仍在运行的处理函数会获得清理预算以完成执行。预算结束后抛出的任何错误都会被丢弃。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 模式不是字符串、`RegExp` 或 `{ method, url }`；glob 中的 `{` 嵌套，或 `{`、`}` 未成对；`{ method, url }` 模式缺少某个键或包含多余的键，`method` 不是 HTTP 方法，或 `url` 不是字符串或 `RegExp`。另外，决定操作不接受的选项（Playwright 的 `abort(errorCode)`、像 `bodyy` 这样拼错的键）会中止请求，并让下一个步骤失败。 |
-| `APP_URL_REQUIRED` | 在没有 `app.url` 的目标上使用相对模式。 |
+| `APP_URL_REQUIRED` | 在没有 `app.url` 的测试目标上使用相对模式。 |
 | `ACTION_FAILED` | 处理函数作出两次决定或未作决定。 |
 | `POLICY_DENIED` | `continue` URL 使用被禁止的协议。 |
 | `CLEANUP_TIMEOUT` | 处理函数运行时间超过清理预算，导致尝试失败。 |
 
 ```ts
-/**
- * One of `json`, `body`, or `path`, or none for an empty body. `path` names a
- * file relative to the project root; its `Content-Type` follows its
- * extension unless `contentType` or a `content-type` header sets one.
- */
 export type RouteFulfillResponse = {
   status?: number;
-  /** Response headers; `set-cookie` may join several cookies with `\n`, as `route.fetch()` reports them. */
   headers?: Record<string, string>;
-  /** Sets the `Content-Type` response header. */
   contentType?: string;
 } & (
   | { json: JsonValue; body?: never; path?: never }
@@ -595,50 +664,40 @@ export type RouteFulfillResponse = {
   | { body?: never; json?: never; path?: never }
 );
 
-/** What `continue` changes about the request before it goes to the network. */
 export interface RouteContinueOverrides {
-  /** Resolved against the base URL like `goto`; must keep the request's scheme. */
   url?: string;
-  /** Request method. */
   method?: string;
-  /** Replaces every request header; `undefined` drops one, and the configured `headers` for an allowed origin are added on top. */
   headers?: Record<string, string | undefined>;
-  /** Request body. */
   postData?: string;
 }
 
-/** A URL pattern narrowed to one HTTP method. */
 export interface RouteMatcher {
-  /** The HTTP method to match, case-insensitive: `'POST'` and `'post'` are the same. */
   readonly method: string;
-  /**
-   * The URL pattern: a string using the same grammar as a plain `route`
-   * pattern, or a `RegExp`. `route` and `waitForResponse` match requests
-   * against it; `unroute` compares it structurally.
-   */
   readonly url: string | RegExp;
 }
 
+export interface WebRequest {
+  readonly url: string;
+  readonly method: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly postData?: string;
+}
+
 export interface WebRoute {
-  /** The intercepted request. */
-  readonly request: {
-    readonly url: string;
-    readonly method: string;
-    readonly headers: Readonly<Record<string, string>>;
-    readonly postData?: string;
-  };
-  /** Reads upstream without deciding the route or following redirects. */
+  readonly request: WebRequest;
   fetch(): Promise<WebResponse>;
-  /** Fulfills the intercepted request once. */
   fulfill(response: RouteFulfillResponse): Promise<void>;
-  /** Sends the intercepted request to the network once, skipping every other route. */
   continue(overrides?: RouteContinueOverrides): Promise<void>;
-  /** Hands the intercepted request to the route registered before this one, or the network when none matches. */
   fallback(): Promise<void>;
-  /** Aborts the intercepted request once. */
   abort(): Promise<void>;
 }
 ```
+
+| `WebRequest` 字段 | 说明 |
+| --- | --- |
+| `method` | 页面发送时的请求方法。 |
+| `headers` | 小写化的请求头名称。浏览器自行添加的 cookie 请求头只有在路由拦截请求时才会出现，因此在 `route.request` 中始终存在。 |
+| `postData` | 文本形式的请求体。请求没有请求体时省略。 |
 
 #### `unroute`
 
@@ -663,55 +722,112 @@ await browser.unrouteAll();
 
 #### `waitForResponse`
 
-等待匹配指定模式的响应，使用 [`route`](#route) 模式语法。
+在活动标签页上等待匹配 [`route`](#route) 模式或谓词函数的响应。
 
 ```ts
-const response = await browser.waitForResponse('**/api/orders');
-expect(response.status).toBe(201);
+const [created] = await Promise.all([
+  browser.waitForResponse({ method: 'POST', url: '**/api/orders' }),
+  screen.getByRole('button', 'Place order').tap(),
+]);
+expect(created.status).toBe(201);
+
+const [ready] = await Promise.all([
+  browser.waitForResponse(
+    async (response) =>
+      response.url.endsWith('/api/jobs/42') &&
+      response.status === 200 &&
+      (await response.json<{ state: string }>()).state === 'done',
+    { timeout: 15_000 }, // default: actionTimeout
+  ),
+  screen.getByRole('button', 'Run job').tap(),
+]);
+expect(ready.request.method).toBe('GET');
 ```
 
-```ts
-const created = browser.waitForResponse({ method: 'POST', url: '**/api/orders' });
-await screen.getByRole('button', 'Place order').tap();
-expect((await created).status).toBe(201);
-```
-
-- `{ method, url }` 模式只匹配该方法的响应；其他方法的响应会被忽略。
-- 截止时间限制匹配过程：响应头到达后立即返回响应。
-- `body()`、`text()` 和 `json()` 使用各自的预算等待响应体，即受测试截止时间限制的 `config.actionTimeout`。
-- `url`、`status` 和 `headers` 始终可读。
-- 确实为空的响应体通过 `body()` 读取时返回空 `Buffer`，通过 `text()` 读取时返回 `''`；`json()` 会拒绝它。
+- 在触发请求的操作之前启动等待，通常配合 `Promise.all` 使用。它也可以在首次 `browser.goto` 或 `app.open` 之前调用。
+- 谓词函数会对每个响应运行一次，接收 `PageResponse`。返回任意真值即视为匹配。异步谓词函数可以同时在多个响应上并发运行，最先匹配的胜出。
+- 如果谓词函数抛出错误或返回被拒绝的 Promise，该步骤会原样以该错误失败。e2e 错误会保留其错误码，因此失败的 `expect` 会抛出 `ASSERTION_FAILED`，无法读取的响应体会抛出 `ACTION_FAILED`。其他任何抛出均以 `ERROR` 失败。
+- 使用模式或不读取响应体的谓词函数时，等待会在响应头到达后立即完成。
+- 在谓词函数内部，`body()`、`text()` 和 `json()` 共享该等待的超时时间。如果页面始终没有读完响应体（例如流式响应或未关闭的响应），谓词函数可能会一直挂起直到超时。
+- 在返回的 `PageResponse` 上，`body()`、`text()` 和 `json()` 各自使用 `config.actionTimeout`，并受测试截止时间限制。
+- 对于空响应体，`body()` 返回空 `Buffer`，`text()` 返回 `''`，`json()` 会拒绝。
+- 追踪记录会用模式标记该步骤，函数则标记为 `predicate`。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 模式不是字符串、`RegExp` 或 `{ method, url }`；glob 中的 `{` 嵌套，或 `{`、`}` 未成对；`{ method, url }` 模式缺少某个键或包含多余的键，`method` 不是 HTTP 方法，或 `url` 不是字符串或 `RegExp`。 |
-| `APP_URL_REQUIRED` | 在没有 `app.url` 的目标上使用相对模式。 |
-| `ACTION_FAILED` | 截止时间内没有匹配项。对于 `body()`、`text()` 和 `json()`：预算耗尽时响应体仍在传输，或浏览器无法读取响应体（未达到声明的 `Content-Length` 就连接重置、请求被页面中止，或浏览器从不保留响应体的重定向），此时抛出错误，而不是返回空字符串。 |
+| `INVALID_ARGUMENT` | 模式不是字符串、`RegExp`、`{ method, url }` 或函数；glob 中的 `{` 嵌套，或 `{`、`}` 未成对；`{ method, url }` 模式缺少某个键或包含多余的键，`method` 不是 HTTP 方法，或 `url` 不是字符串或 `RegExp`；使用了 `timeout` 之外的选项，例如 Playwright 的 `signal`。 |
+| `APP_URL_REQUIRED` | 在没有 `app.url` 的测试目标上使用相对模式。 |
+| `ACTION_FAILED` | 超时前没有响应匹配。对于 `body()`、`text()` 或 `json()`：响应体未在其预算内完成，或浏览器无法读取响应体（例如连接未达到声明的 `Content-Length` 就断开、请求被中止，或浏览器从不保留响应体的重定向），此时抛出错误而不是返回空字符串。 |
 
 ```ts
 export interface WebResponse {
-  /** Response URL. */
   readonly url: string;
-  /** HTTP status. */
   readonly status: number;
-  /** Response headers, lower-cased names; `route.fetch()` joins several `set-cookie` values with `\n`, `waitForResponse` leaves cookie headers out. */
   readonly headers: Readonly<Record<string, string>>;
-  /** Waits for the body and returns its bytes. */
   body(): Promise<Buffer>;
-  /** Waits for the body and parses it as JSON. */
   json<T = unknown>(): Promise<T>;
-  /** Waits for the body and reads it as text. */
   text(): Promise<string>;
+}
+
+export interface PageResponse extends WebResponse {
+  readonly request: WebRequest;
 }
 ```
 
-#### `cookies`
+| `WebResponse` 字段 | 说明 |
+| --- | --- |
+| `headers` | 小写化的请求头名称。`waitForResponse` 不包含 cookie 请求头。 |
 
-返回当前上下文可见的 Cookie。
+#### `waitForRequest`
+
+在活动标签页上等待匹配 [`route`](#route) 模式或谓词函数的请求。它在页面发出请求时（收到任何响应之前）完成。
 
 ```ts
-const cookies = await browser.cookies();
+const [order] = await Promise.all([
+  browser.waitForRequest({ method: 'POST', url: '**/api/orders' }),
+  screen.getByRole('button', 'Place order').tap(),
+]);
+expect(JSON.parse(order.postData ?? '{}')).toEqual({ sku: 'A-1', quantity: 2 });
+
+const [search] = await Promise.all([
+  browser.waitForRequest(
+    (request) => new URL(request.url).searchParams.get('q') === 'shoes',
+    { timeout: 10_000 }, // default: actionTimeout
+  ),
+  screen.getByRole('searchbox').fill('shoes'),
+]);
+expect(search.method).toBe('GET');
 ```
+
+- 在触发请求的操作之前启动等待，通常配合 `Promise.all` 使用。它也可以在首次 `browser.goto` 或 `app.open` 之前调用。
+- 返回 [`WebRequest`](#route)，与 `route.request` 类型相同。浏览器自行添加的 cookie 请求头只有在 [`route`](#route) 拦截该请求时才会出现。
+- 谓词函数会对每个请求运行一次，接收 `WebRequest`。真值匹配、并发异步谓词、抛出错误以及 `predicate` 追踪记录标签的行为与 [`waitForResponse`](#waitforresponse) 相同。
+
+| 抛出错误 | 触发条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 任何被 [`waitForResponse`](#waitforresponse) 拒绝的模式形式或选项，包括除 `timeout` 之外的任何选项。 |
+| `APP_URL_REQUIRED` | 在没有 `app.url` 的测试目标上使用相对模式。 |
+| `ACTION_FAILED` | 超时前没有请求匹配。 |
+
+#### `cookies`
+
+返回浏览器中的所有 Cookie，或仅返回发往指定 URL 的请求会携带的 Cookie。
+
+```ts
+const all = await browser.cookies();
+const sent = await browser.cookies('/api/orders');
+const either = await browser.cookies(['/api/orders', 'https://auth.example.com']);
+```
+
+- Cookie 按域名、路径和 `Secure` 属性匹配 URL：`Secure` Cookie 匹配 `https` URL，以及 `localhost` 等回环主机上的 `http` URL。
+- 相对 URL 基于基础 URL 解析，与 `goto` 相同。
+- 传入空数组时返回空列表。
+
+| 抛出错误 | 触发条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 值既不是字符串也不是字符串数组。 |
+| `POLICY_DENIED` | 无法解析的 URL，或协议不是 `http(s)` 的 URL。 |
+| `APP_URL_REQUIRED` | 在未声明 `app.url` 的测试目标上传入 URL。 |
 
 #### `setCookies`
 
@@ -723,28 +839,23 @@ await browser.setCookies([{ url: 'http://localhost:3000', name: 'tz', value: 'UT
 
 - 相对 `url` 基于基础 URL 解析，与 `goto` 相同。
 - 使用 `domain` 形式时，协议遵循基础 URL，并移除开头的 `.`。
+- `expires` 是以整数秒表示的 Unix 时间戳。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
+| `INVALID_ARGUMENT` | 不是数组，或某个 Cookie 不符合 `Cookie` 类型（字段类型错误、未提供或同时提供了 `url` 和 `domain`/`path`、`domain` 不是纯主机名、`expires` 不是秒级数值，或包含未知键）。不会设置任何内容。 |
 | `POLICY_DENIED` | 目标无法解析或协议被禁止。不会设置任何内容。 |
 
 ```ts
 export interface CookieFields {
-  /** Cookie name. */
   name: string;
-  /** Cookie value. */
   value: string;
-  /** Unix timestamp in whole seconds. */
   expires?: number;
-  /** HttpOnly flag. */
   httpOnly?: boolean;
-  /** Secure flag. */
   secure?: boolean;
-  /** SameSite attribute. */
   sameSite?: 'Strict' | 'Lax' | 'None';
 }
 
-/** `url`, or `domain` with an optional `path`, never both. */
 export type Cookie = CookieFields &
   (
     | { url: string; domain?: never; path?: never }
@@ -777,8 +888,36 @@ await browser.setViewport({ width: 390, height: 844 });
 await app.open('/');
 ```
 
-- 与 Playwright 的 `setViewportSize` 一样，它在首次导航之前也可使用。下次 `app.open` 将按该尺寸加载，因此手机尺寸的测试不会先渲染桌面布局。
+- 它在首次导航之前也可使用，因此下次 `app.open` 会按该尺寸加载。
 - 该尺寸在本次尝试剩余期间保持不变，包括 `app.restart()` 和 `app.clearState()` 之后。
+
+#### `setNetwork`
+
+在本次尝试剩余期间将浏览器切换为离线或恢复在线。
+
+```ts
+await app.open('/');
+await browser.setNetwork('offline');
+await screen.getByRole('button', 'Refresh').tap();
+await expect(screen.getByText('You are offline')).toBeVisible();
+await browser.setNetwork('online');
+```
+
+- 离线时，到达网络的请求会像断网时一样失败，且 `navigator.onLine` 为 `false`。打开的页面会收到 `offline` 事件。
+- 它覆盖所有标签页、之后打开的所有标签页以及页面的 Service Worker。Service Worker 仍可从其缓存响应，因此 `browser.reload()` 会加载它缓存的页面。
+- 浏览器的 HTTP 缓存也会继续响应。Chromium 会返回仍在有效期内的响应，Firefox 返回其存储的任何响应，WebKit 不返回任何缓存响应。导航到没有任何缓存保存的页面会失败。
+- 已经打开的连接（例如事件流）会保持打开。
+- 导航失败后，Chromium 会显示自己的错误页面，此时对该页面调用 `reload()` 会成功返回。请对屏幕内容进行断言。
+- 该状态在 `app.restart()` 和 `app.clearState()` 之后仍然保持。每次尝试（包括重试）都以在线状态开始。
+- 它在首次导航之前也可使用。
+- Chromium 和 WebKit 仍会响应由 [`route`](#route) 处理的请求；Firefox 会使其失败。
+- 配置 [`headers`](#headers) 后，Service Worker 会被阻止，因此不会有 Service Worker 提供缓存页面。
+- [`request`](/reference/request) 测试夹具在运行器进程中运行，始终保持在线。
+
+| 抛出错误 | 触发条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 状态不是 `'online'` 或 `'offline'`。 |
+| `ACTION_FAILED` | 浏览器离线时导航失败。 |
 
 #### `onDialog`
 
@@ -790,9 +929,10 @@ await screen.getByRole('button', 'Delete').tap();
 await off();
 ```
 
+- 未处理的 `alert`、`confirm` 或 `prompt` 会使下一个步骤失败，因此请在打开对话框的操作之前注册处理函数。
 - 处理方式为 `'accept'`、`'dismiss'`，或接收 `Dialog` 的函数。
-- 函数处理程序必须调用 `accept` 或 `dismiss`。两者都不调用时，对话框会被关闭，与未处理的对话框相同。
-- 处理函数抛出的错误会使下一个步骤失败；没有后续步骤时，使尝试在结束时失败。如果在响应对话框之前抛出错误，对话框会被关闭。
+- 函数处理程序必须调用 `accept(text?)` 或 `dismiss()`。两者都不调用时，对话框会被关闭，与未处理的对话框相同。
+- 处理函数抛出的错误会使下一个步骤以该错误失败；没有后续步骤时，使尝试在结束时失败。如果在响应对话框之前抛出错误，对话框会被关闭。
 
 错误在下一个步骤中出现，而不是在 `onDialog` 上出现：
 
@@ -803,15 +943,10 @@ await off();
 | `ENGINE_FAILURE` | 处理函数抛出未分类的错误。 |
 
 ```ts
-/** A native dialog as a test's handler sees it. */
 export interface Dialog {
-  /** The native dialog kind, independent of its message. */
   readonly type: 'alert' | 'confirm' | 'prompt' | 'beforeunload';
-  /** The dialog's text. */
   readonly message: string;
-  /** Accepts the dialog once. */
   accept(text?: string): Promise<void>;
-  /** Dismisses the dialog once. */
   dismiss(): Promise<void>;
 }
 
@@ -820,7 +955,7 @@ export type DialogHandler = 'accept' | 'dismiss' | ((dialog: Dialog) => void | P
 
 #### 标签页
 
-应用通过 `target="_blank"` 链接或 `window.open` 打开的标签页会在后台打开。活动标签页保持不变，`screen`、`expect` 和 `browser` 的页面方法继续操作它。`waitForPopup` 会将其触发函数打开的标签页设为活动。活动标签页关闭时，打开它的标签页会重新成为活动标签页；如果打开它的标签页也已关闭，则使用最近处于活动状态的仍打开标签页。
+应用通过 `target="_blank"` 链接或 `window.open` 打开的标签页会在后台打开。活动标签页保持不变，`screen`、`expect` 和 `browser` 的页面方法继续操作它。活动标签页关闭时，打开它的标签页会重新成为活动标签页；如果打开它的标签页也已关闭，则使用最近处于活动状态的仍打开标签页。
 
 ```ts
 const popup = await browser.waitForPopup(() =>
@@ -836,19 +971,15 @@ await screen.getByRole('textbox', 'Verification code').fill(code);
 - `tab.activate()` 将标签页设为活动，不关闭其他标签页。`tab.close()` 关闭该标签页；如果它原本是活动标签页，则等待下一个标签页成为活动。
 - `newTab()` 在同一浏览器上下文中打开空白标签页，共享 Cookie 和存储，并将其设为活动。使用 `goto` 进行导航。
 - 在 Chromium 上，即使打开它的标签页在其加载前已关闭，该标签页也会列出。测试通过 `surfaceOf(engine)` 打开的页面不会列出。
-- 屏幕录制记录活动标签页，每次切换生成一个视频片段。自行关闭的标签页不会保留片段，因为页面在录制得以保存之前就关闭了。提供方自身的录制覆盖所有标签页。
+- 屏幕录制记录活动标签页，每次切换生成一个视频片段。自行关闭的标签页不会保留片段。提供方自身的录制覆盖所有标签页。
 
 ```ts
-/** One tab of the browser the attempt drives. */
 export interface BrowserTab {
   url(): Promise<string>;
   title(): Promise<string>;
-  /** Whether this is the active tab. */
   isActive(): boolean;
   isClosed(): boolean;
-  /** Makes this the active tab. */
   activate(): Promise<void>;
-  /** Closes the tab; the tab that opened it becomes active when it was. */
   close(): Promise<void>;
 }
 ```
@@ -862,14 +993,18 @@ export interface BrowserTab {
 运行触发函数并等待它启动的下载。
 
 ```ts
+import { readFile } from 'node:fs/promises';
+
 const file = await browser.waitForDownload(() =>
   screen.getByRole('link', 'Export CSV').tap(),
 );
+const csv = await readFile(file.absolutePath, 'utf8');
+expect(csv).toContain('Invoice');
 ```
 
 - 将文件注册为 `download` 产物，并返回相对 `path`、运行器侧的 `absolutePath` 和 `suggestedFilename`。
-- 使用 `absolutePath` 配合文件 API 检查内容，托管浏览器上也适用。
-- 在托管浏览器上，文件通过提供方的 [`downloads`](/reference/web#downloads-on-the-provider) 返回。
+- 使用 `absolutePath` 配合文件 API 检查内容，托管浏览器上也适用。`path` 相对于当前尝试的产物目录，而非项目根目录。
+- 在托管浏览器上，文件通过提供方的 [`downloads`](#downloads-on-the-provider) 返回。
 - 等待时间包括触发函数自身的耗时。
 
 | 抛出错误 | 触发条件 |
@@ -891,9 +1026,9 @@ await browser.keyboard.press('Escape');
 await browser.keyboard.type('hello');
 ```
 
+- `press(key)` 发送一次按键。`down(key)` 按住按键直到 `up(key)` 释放，重复调用 `down` 会发送重复事件。
 - `type(text)` 只输入纯文本，绝不接受 `Secret`。
 - 存在目标元素时，优先使用 `locator.press` 和 `locator.fill`。
-- 各方法说明见 [`Browser`](#browser-interface)。
 
 #### `mouse`
 
@@ -906,7 +1041,7 @@ await browser.mouse.move(320, 240);
 await browser.mouse.up();
 ```
 
-各方法说明见 [`Browser`](#browser-interface)，包括 `wheel`。
+`move(x, y)` 移动指针，`wheel(deltaX, deltaY)` 滚动，`down` 和 `up` 按下和释放主键。
 
 #### WebMCP
 
@@ -929,45 +1064,100 @@ const result = await browser.webmcp.callTool('add', { a: 2, b: 40 });
 expect(result).toEqual({ content: [{ type: 'text', text: '42' }] });
 ```
 
-- `web({ webmcp: true })` 会以 `--enable-features=WebMCP` 启动 Chromium，或以 `dom.modelcontext` 首选项启动 Firefox。它默认关闭，因为开启后每个页面都会看到大多数浏览器尚不具备的 API。WebKit 不支持 WebMCP。该选项只适用于引擎自己启动的浏览器：通过 [`connect`](#connect) 或提供方连接的浏览器，需要你自己带上该参数启动。
-- 页面必须是安全上下文，即 `https:` 或 `localhost`，否则没有 `document.modelContext`，两个调用都会以 `UNSUPPORTED_CAPABILITY` 失败。引擎直接询问页面本身，因此通过 `connect` 或提供方连接的浏览器如果启动时未开启 WebMCP，也会以同样的方式失败。
+- `web({ webmcp: true })` 会以 `--enable-features=WebMCP` 启动 Chromium，或以 `dom.modelcontext` 首选项启动 Firefox。WebKit 不支持 WebMCP。该选项只适用于引擎自己启动的浏览器：通过 [`connect`](#connect) 或提供方连接的浏览器，需要你自己带上该参数启动。
+- 页面必须是安全上下文，即 `https:` 或 `localhost`，否则没有 `document.modelContext`，两个调用都会以 `UNSUPPORTED_CAPABILITY` 失败。通过 `connect` 或提供方连接的浏览器如果启动时未开启 WebMCP，也会以同样的方式失败。
 - `tools()` 返回当前已注册的工具，每个工具包含 `name`、`description`，以及页面提供时的 `inputSchema` 和 `annotations`。没有注册工具的页面返回空列表。顺序由浏览器决定，Chromium 与 Firefox 不同。
-- `callTool(name, input)` 的结果是工具的 `execute` 解析出的值，通常是带有 `content` 数组的对象。`input` 是 JSON 对象；省略或传入 `null` 时，工具收到空对象。带有 `isError: true` 的结果原样返回，工具不返回任何值时结果为 `null`。结果是 JSON，因此工具留为 `undefined` 的属性不会出现在结果中。Chromium 以 JSON 文本传递结果，因此在 Chromium 中，以 JSON 字符串（例如 `'42'`）解析的工具，其结果会是解析后的值。
+- `callTool(name, input)` 的结果是工具的 `execute` 解析出的值，通常是带有 `content` 数组的对象。`input` 是 JSON 对象；省略或传入 `null` 时，工具收到空对象。带有 `isError: true` 的结果原样返回，工具不返回任何值时结果为 `null`。
+- 对象或数组会以 JSON 形式返回，在 Chromium 和 Firefox 中表现一致：值为 `undefined` 的属性不会出现在结果中，内部的 `Date` 会转为字符串。工具返回其他值时会以其文本形式返回，并在文本是合法 JSON 时进行解析：`'42'` 和 `42` 都会返回 `42`，超过 2^53 的数字会丢失精度。空字符串在 Chromium 中会返回 `'Operation succeeded'`。如需原样保留值，请返回一个对象。
 - 把页面导航到另一个 URL 的工具会在应答之前结束调用。调用会在新页面加载完成后以 `ACTION_FAILED` 失败，消息会说明工具可能已经执行。超时时仍在运行的工具也会以同样的方式失败。
 - 两者都只覆盖活动标签页的主框架，不包括其中的框架。
 - 名称、描述、schema 和结果都来自页面，应视为不可信输入。
 
 ```ts
-/** A tool a page registered through WebMCP, as the page describes it. */
 export interface WebMcpTool {
   readonly name: string;
   readonly description: string;
-  /** JSON Schema of the tool's input, when the page gave one. */
   readonly inputSchema?: JsonValue;
-  /** Hints the page gives about the tool. */
   readonly annotations?: {
-    /** The tool changes no state. */
     readonly readOnly?: boolean;
-    /** The tool's output may carry third-party content. */
     readonly untrustedContent?: boolean;
-    /** The tool takes a consequential action, such as placing an order. */
     readonly consequential?: boolean;
   };
 }
 ```
 
+| 注解 | 说明 |
+| --- | --- |
+| `readOnly` | 该工具不修改任何状态。 |
+| `untrustedContent` | 该工具的输出可能包含第三方内容。 |
+| `consequential` | 该工具会执行有实际影响的操作，例如提交订单。 |
+
+`inputSchema` 是工具输入的 JSON Schema。
+
 | 抛出错误 | 触发条件 |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | 页面没有 WebMCP：浏览器运行时未启用 WebMCP，或页面不是安全上下文。错误消息会说明是哪一种，以及如何解决。 |
-| `ACTION_FAILED` | `callTool`：页面没有注册该名称的工具（消息会列出已注册的工具），工具抛出了错误，或因页面导航或超时，调用在工具应答之前结束。 |
-| `INVALID_ARGUMENT` | `callTool`：`name` 不是非空字符串，`input` 不是 JSON 对象，或工具已运行但返回了 JSON 无法表示的值（`Date`、`BigInt`、`NaN`）。 |
+| `ACTION_FAILED` | `callTool`：页面没有注册该名称的工具（消息会列出已注册的工具），工具抛出了错误或返回了 JSON 无法表示的值（包含 `BigInt` 或循环引用），或因页面导航或超时导致调用在工具应答之前结束。 |
+| `INVALID_ARGUMENT` | `callTool`：`name` 不是非空字符串，或 `input` 不是 JSON 对象。 |
 | `INVALID_CONFIG` | `web({ webmcp: true })` 与 `connect`、浏览器提供方或 WebKit 一起使用。 |
+
+#### `clock`
+
+`browser.clock` 控制当前尝试各页面中的时间：`Date`、`performance`、定时器、`requestAnimationFrame` 和 `requestIdleCallback`。它对应 Playwright 的 `page.clock`，具有相同的方法和参数。
+
+```ts
+await browser.clock.install({ time: new Date('2024-02-02T08:00:00Z') });
+await browser.clock.pauseAt(new Date('2024-02-02T09:00:00Z'));
+await app.open('/offer');
+await browser.clock.runFor(3000); // fires every timer due in 3 seconds
+await browser.clock.fastForward('30:00'); // jumps 30 minutes, firing each due timer once
+```
+
+| 方法 | 作用 |
+| --- | --- |
+| `install({ time? })` | 模拟时间函数，从 `time` 开始（默认：当前时间）。时钟会按真实时间继续推进。 |
+| `pauseAt(time)` | 快进到 `time` 并停在该时刻。定时器仅在调用 `runFor` 和 `fastForward` 时触发。 |
+| `resume()` | 让暂停的时钟恢复按真实时间推进。 |
+| `runFor(ticks)` | 推进时钟，按顺序触发途中到期的每个定时器。 |
+| `fastForward(ticks)` | 向前跳转，每个到期的定时器最多触发一次。 |
+| `setFixedTime(time)` | 将 `Date.now()` 和 `new Date()` 固定在 `time`。定时器继续运行。 |
+| `setSystemTime(time)` | 更改系统墙上时间，不触发定时器。 |
+
+- `time` 可以是纪元毫秒数、运行器进程中 `new Date()` 可解析的字符串，或 `Date` 对象。`ticks` 可以是毫秒数，或 `'ss'`、`'mm:ss'`、`'hh:mm:ss'`。
+- 与 Playwright 一样，如果尚未安装时钟，其他每个方法都会先安装它：默认从 Unix 纪元 `1970-01-01` 开始，因此除非下一步立即设置时间，否则请先调用 `install({ time })`。在 `app.open` 之前安装可让页面从加载起就使用虚拟时钟；已经打开的页面会立即应用该时钟。
+- 时钟覆盖所有标签页和框架，包括应用打开的标签页。它在导航、`app.restart()` 和 `app.clearState()` 之后保持生效，并在尝试结束时终止。
+- 在 `app.clearState()` 或会话恢复后，已暂停或固定时间的时钟会按原样恢复；运行中的时钟会丢失清除前流逝的真实时间。
+- 只有页面的时间会变化。测试超时、`expect` 轮询以及智能体的等待仍然使用真实时间，因此暂停的时钟不会卡住步骤。
+- 尝试使用过时钟后，如果发生 [CDP 恢复](#recovering-a-cdp-transport)，该尝试会以 `ENGINE_FAILURE` 失败。
+- 永不结束的定时器循环（例如在 `runFor('10:00:00')` 下运行 1 毫秒间隔的定时器）会在达到 `actionTimeout` 时以 `ACTION_FAILED` 中止调用。
+
+```ts
+export type ClockTime = number | string | Date;
+
+export type ClockTicks = number | string;
+
+export interface BrowserClock {
+  install(options?: { time?: ClockTime }): Promise<void>;
+  fastForward(ticks: ClockTicks): Promise<void>;
+  runFor(ticks: ClockTicks): Promise<void>;
+  pauseAt(time: ClockTime): Promise<void>;
+  resume(): Promise<void>;
+  setFixedTime(time: ClockTime): Promise<void>;
+  setSystemTime(time: ClockTime): Promise<void>;
+}
+```
+
+| 抛出错误 | 触发条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `time` 不是有限数字、可解析的非空字符串或有效的 `Date`；`ticks` 为负数或不符合 `'hh:mm:ss'` 格式；`install` 传入未知选项；`pauseAt` 早于时钟当前时间。 |
+| `EVALUATE_FAILED` | 页面在 `runFor`、`fastForward` 或 `pauseAt` 期间运行的定时器抛出了错误。错误消息会携带页面的错误。 |
+| `ACTION_FAILED` | 调用运行时间超过 `actionTimeout`。 |
 
 ## 安装浏览器
 
-该包将 `playwright-core` 固定到精确版本，因此引擎始终运行经过测试的 Playwright。应用自身依赖 Playwright 时，会保留自己的副本。只有版本匹配时，两者才共享浏览器缓存。
+该包将 `playwright-core` 固定到精确版本。应用自身依赖 Playwright 时，会保留自己的副本，只有版本匹配时，两者才共享浏览器缓存。
 
-浏览器缺失时，每次运行会在运行计时开始前下载一次。要在 CI 或容器镜像中将浏览器安装作为独立步骤，请运行包提供的命令。它会为引擎固定版本的 Playwright 安装浏览器：
+浏览器缺失时，每次运行会在运行计时开始前下载一次。要在 CI 或容器镜像中将引擎固定版本 Playwright 的浏览器安装作为独立步骤，请运行包提供的命令：
 
 <CodeGroup>
 ```bash npm
@@ -984,21 +1174,248 @@ bunx @e2e-dev/web install chromium --with-deps
 </CodeGroup>
 
 - 可指定 `chromium`、`firefox` 和 `webkit` 中的任意浏览器。未指定时安装 `chromium`。
-- `--with-deps` 还会在 Linux 上安装浏览器所需的系统库。
+- `--with-deps` 还会在 Linux 上安装浏览器所需的系统库。如果在未安装系统库的情况下安装了 chromium 或 firefox，[`e2e doctor`](/reference/cli#e2e-doctor) 的 `browser` 检查和运行时的浏览器启动都会失败；两条错误消息都会列出缺失的库和该命令。
 - 命令以安装器的退出码退出。
+
+## 托管浏览器
+
+浏览器提供方从托管服务租用浏览器，并将它的 CDP 端点交给引擎。将其作为 [`browser`](#browser) 传入。运行器会在作用域结束时释放每个租约，包括发生失败或按下 Ctrl-C 之后。如果工作进程先崩溃或被终止，会留下孤立租约，由提供方的 [`sweep`](#pick-a-lease-scope) 或服务自身的过期机制处理。
+
+| 服务 | 提供方 |
+| --- | --- |
+| [Kernel](/integrations/kernel) | 来自 `@e2e-dev/kernel` 的 `kernel()` |
+| [Notte](/integrations/notte) | 来自 `@e2e-dev/notte` 的 `notte()` |
+| 运行在你本机上的 [smol machines](/integrations/smol) 微型虚拟机 | 来自 `@e2e-dev/smol` 的 `smol()` |
+| 运行在你本机上的开源无头浏览器 [Lightpanda](/integrations/lightpanda) | 来自 `@e2e-dev/lightpanda` 的 `lightpanda()` |
+| 支持按需布局与截图的本地浏览器 [Moli](/integrations/moli) | 来自 `@e2e-dev/moli` 的 `moli()` |
+| [TestMu AI](/integrations/testmu#run-web-targets-in-browsers) | 来自 `@e2e-dev/testmu/web` 的 `testmuBrowsers()` |
+| [E2B](/integrations/e2b#run-web-targets-in-browsers) 沙箱 | 来自 `@e2e-dev/e2b/web` 的 `e2bBrowsers()` |
+| [Revyl](/integrations/revyl#run-web-targets-in-browsers) | 来自 `@e2e-dev/revyl/web` 的 `revylBrowsers()` |
+| 其他任何服务 | 你自己的提供方，在项目中只需几十行代码 |
+
+当服务在实时视图中展示窗口时，添加 `viewport: null`，使页面[填满窗口](/web#fill-the-window)。没有可运行测试的测试目标不会租用任何浏览器。
+
+### 编写提供方
+
+提供方需要实现以下接口：
+
+```ts
+export interface BrowserProvider {
+  readonly name: string;
+  readonly scope?: 'worker' | 'attempt';
+  acquire(request: BrowserRequest): Promise<BrowserLease>;
+  release(lease: BrowserLease, context: BrowserReleaseContext): Promise<void>;
+  cdpHeaders?(lease: BrowserLease, context: BrowserRequest): Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>;
+  record?(lease: BrowserLease, context: ProviderRecordContext): Promise<ProviderRecording>;
+  readonly downloads?: BrowserProviderDownloads;
+  sweep?(context: BrowserReleaseContext): Promise<readonly string[]>;
+}
+
+export interface BrowserProviderDownloads {
+  readonly dir: string;
+  read(lease: BrowserLease, file: string, context: BrowserDownloadContext): Promise<Uint8Array>;
+}
+
+export interface BrowserLease {
+  readonly id: string;
+  readonly cdpEndpoint: string;
+  readonly reconnectEndpoint?: string;
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `BrowserProvider.name` | 进度行和错误消息中显示的名称。 |
+| `BrowserProvider.sweep` | 返回其释放的所有租约 ID。 |
+| `BrowserProviderDownloads.dir` | 浏览器所在机器上的绝对目录路径。 |
+| `BrowserLease.cdpEndpoint` | `ws://`、`wss://` 或 `http://` DevTools 端点。 |
+| `BrowserLease.reconnectEndpoint` | 仅用于 `scope: 'attempt'` 租约。 |
+
+`acquire` 会收到运行 ID、测试目标、工作进程槽位与槽位总数、按次尝试租约时的尝试 ID、运行环境、中止信号，以及可输出到报告器的 `log`。请从 `request.env` 而非 `process.env` 读取令牌。
+
+租约是 JSON 数据。`release` 会收回 `acquire` 返回的对象，因此提供方可以在其上保留自定义字段。只有 `id`、`cdpEndpoint` 和 `reconnectEndpoint` 会传递到工作进程，因此工作进程需要用到的任何信息（例如录制）都应以 `lease.id` 为键。
+
+如需经过身份验证的 CDP 连接，请实现 `cdpHeaders(lease, request)`，并在工作进程中从 `request.env` 读取凭据。这些请求头不会随租约 JSON 传输，也不会成为页面请求头。
+
+<Accordion title="提供方与配置示例">
+
+```ts title="browser-provider.ts"
+import type { BrowserProvider } from '@e2e-dev/web';
+
+/**
+ * Leases browsers from a service that starts a Chromium per session and
+ * exposes its DevTools endpoint. Replace the three requests with your
+ * service's API.
+ */
+export function hostedBrowsers(options: { serviceUrl: string; scope?: 'worker' | 'attempt' }): BrowserProvider {
+  return {
+    name: 'hosted-browsers',
+    scope: options.scope ?? 'worker',
+    async acquire(request) {
+      const token = request.env['BROWSER_SERVICE_TOKEN'];
+      if (token === undefined || token === '') throw new Error('BROWSER_SERVICE_TOKEN is not set');
+      const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+      // 1. Ask for a browser; name the session after the run so it can be found later.
+      const created = await fetch(`${options.serviceUrl}/sessions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: `e2e ${request.runId} ${request.targetName} ${request.attemptId ?? `slot ${request.slot + 1} of ${request.slots}`}`,
+        }),
+        signal: request.signal,
+      });
+      if (!created.ok) throw new Error(`browser service: HTTP ${created.status}`);
+      const { id } = (await created.json()) as { id: string };
+      // 2. Wait until the session exposes its DevTools endpoint.
+      for (;;) {
+        const response = await fetch(`${options.serviceUrl}/sessions/${id}`, { headers, signal: request.signal });
+        const session = (await response.json()) as { status: string; cdpUrl?: string; viewerUrl?: string };
+        if (session.status === 'ready' && session.cdpUrl !== undefined) {
+          if (session.viewerUrl !== undefined) request.log(`watch at ${session.viewerUrl}`);
+          return { id, cdpEndpoint: session.cdpUrl };
+        }
+        if (session.status !== 'starting') throw new Error(`browser service: session ${id} is ${session.status}`);
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+      }
+    },
+    async release(lease, context) {
+      // 3. Stop the session; the run waits for this within cleanupTimeout.
+      const token = context.env['BROWSER_SERVICE_TOKEN'] ?? '';
+      await fetch(`${options.serviceUrl}/sessions/${lease.id}/stop`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        signal: context.signal,
+      });
+    },
+  };
+}
+```
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { hostedBrowsers } from './browser-provider.ts';
+
+export default {
+  targets: [
+    {
+      name: 'hosted',
+      engine: web({
+        browser: hostedBrowsers({ serviceUrl: 'https://browsers.example.com' }),
+      }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+  workers: 2,
+} satisfies E2EConfig;
+```
+
+两个工作进程会并行租用两个会话，并在整个运行期间保持它们。
+
+</Accordion>
+
+### 选择租约作用域
+
+默认的 `scope: 'worker'` 在整个运行期间为每个工作进程槽位保留一个浏览器。`scope: 'attempt'` 则为每次尝试（包括重试）提供一个未被先前测试触碰过的全新浏览器，代价是每次尝试都要启动一个新会话。
+
+崩溃或被终止的工作进程无法释放其租约。实现 `sweep` 可在运行结束时清理所有孤立租约（每个测试目标执行一次，通过提供方标签或本地租约日志识别）。失败的 `sweep` 会输出一行日志，但不会导致运行失败。如果不实现 `sweep`，孤立浏览器会保持打开直到服务自行终止它们。
+
+<Accordion title="工作进程作用域：租约何时开始与结束">
+- 所有工作进程槽位在启动时并行租用浏览器；如果任意槽位失败，运行会在测试开始前中止并释放其余租约。
+- 租约在最后一个工作进程退出后释放（在 `cleanupTimeout` 内），即使发生失败或按下 Ctrl-C 也是如此。
+- 如果工作进程的浏览器在运行中途断开，该工作进程会在下一次尝试时租用替代浏览器，并在退出时释放它。由于 `acquire` 可能在工作进程内部运行，请不要依赖主进程的内存状态。
+</Accordion>
+
+<Accordion title="尝试作用域：限制">
+尝试作用域下的测试运行在浏览器的持久化默认上下文的第一个标签页中，受[恢复 CDP 传输连接](#recovering-a-cdp-transport)中列出的限制和重连行为约束。
+</Accordion>
+
+### 提供方上的下载
+
+实现 `downloads` 可让 `browser.waitForDownload` 在远程浏览器上工作。浏览器会将文件保存到 `dir` 下，每个已完成的文件路径都会传给 `read`，通过提供方的 API 拉取字节内容（参阅 [Kernel](/integrations/kernel#downloads) 或 [Notte](/integrations/notte#downloads)）。未实现 `downloads` 时，在远程浏览器上调用 `waitForDownload` 会失败。本地浏览器提供方不需要实现它。
+
+### 提供方上的录制
+
+实现 `record` 可将服务自带的录制用作当前尝试的视频。当尝试录制[视频](/reference/config#video)时，工作进程会在页面打开后调用 `record`，而不再启动引擎的屏幕录制。该录制会覆盖整个浏览器窗口，包括标签页和地址栏。
+
+`record` 返回来自 `e2e/engine` 的 `ProviderRecording`。当尝试收集视频时，其 `stop` 执行以下两种操作之一：
+
+- 将文件写入传入的目录并返回 `{ file }`。e2e 会将其作为 `video/<file>` 保存在当前尝试的其他产物旁边。
+- 为服务保留的录制返回 `{ url, mediaType }`。报告会链接到该地址。
+
+<Accordion title="record 方法示例">
+
+```ts title="browser-provider.ts"
+import type { ProviderRecording } from 'e2e/engine';
+
+// In hostedBrowsers(), beside acquire and release.
+async record(lease, context): Promise<ProviderRecording> {
+  const headers = { Authorization: `Bearer ${context.env['BROWSER_SERVICE_TOKEN'] ?? ''}` };
+  const startedAt = new Date().toISOString();
+  const started = await fetch(`${options.serviceUrl}/sessions/${lease.id}/recordings`, {
+    method: 'POST',
+    headers,
+    signal: context.signal,
+  });
+  if (!started.ok) throw new Error(`browser service: HTTP ${started.status}`);
+  const { id } = (await started.json()) as { id: string };
+  return {
+    startedAt,
+    async stop({ signal }) {
+      const stopped = await fetch(`${options.serviceUrl}/recordings/${id}/stop`, { method: 'POST', headers, signal });
+      if (!stopped.ok) throw new Error(`browser service: HTTP ${stopped.status}`);
+      // The service keeps the recording; the report links to its player page.
+      return { url: `${options.serviceUrl}/recordings/${id}`, mediaType: 'text/html' };
+    },
+  };
+},
+```
+
+</Accordion>
+
+失败的 `record` 会使尝试启动失败，并在错误中指出提供方和租约。失败的 `stop` 会在尝试结束时再运行一次，确保共享浏览器上不会有录制一直保持运行。如果服务无法录制某个浏览器（例如无头浏览器），请省略 `record`，引擎会改用自身的屏幕录制。[Kernel](/integrations/kernel#recordings) 就是以这种方式录制的。
+
+## Shadow DOM
+
+`screen` 查询、作用域限定以及 `has` 过滤都可以进入开放和封闭的 Shadow Root，智能体也能看到其中的内容。`first`、`last` 和 `nth` 会先计入封闭根之外的匹配项，再按顺序计入各个封闭根中的匹配项。
+
+```ts
+// The input and the button live in a closed shadow root a widget attached.
+await screen.getByPlaceholder('Access code').fill('SHADOW-42');
+await screen.getByRole('button', 'Submit').tap();
+await expect(screen.getByText('Access granted')).toBeVisible();
+```
+
+`browser.locator`、`frameLocator` 和 `filter({ hasText })` 会在封闭根处停止。请改为直接查询封闭根内的文本，或使用 `has` 过滤。在 HTML 中声明的封闭根（`<template shadowrootmode="closed">`）无法访问。
+
+## 惰性内容
+
+智能体不会看到惰性内容，因此绝不会瞄准不接受输入的控件：
+
+- 带有 `inert` 属性的元素及其下的所有内容。
+- 模态 `<dialog>`（通过 `showModal()` 或 `show-modal` 命令打开）之外的所有内容。同时打开多个时，只保留最后显示的那个。当 e2e 无法判断哪一个是最后显示的时，不会排除任何内容。
+
+与 Playwright 一样，定位器仍然可以找到惰性内容，`toBeVisible` 也会继续通过。
+
+## 图标字体和生成内容
+
+样式表通过 `::before` 或 `::after` 添加的文本会成为控件名称的一部分，与屏幕阅读器的朗读方式一致：带有 `.next::before { content: "→" }` 的按钮会显示为 `button "→ Next"`。但 `getByLabel` 读取的标签文本从不包含生成内容。
+
+图标字体是例外。Font Awesome 等字体使用私有区字符（`\f090`）绘制每个图标，引擎会从所有名称中移除这些字符：
+
+- `<button><i class="fa fa-sign-in"> Login</i></button>` 会被识别为 `button "Login"`，`getByRole('button', 'Login')` 可以找到它。
+- 位于两个词之间的图标字形会被读取为一个空格。
+- 仅包含图标的控件在具有 `title` 时会被读取为其 `title`。浏览器本身仍按字形命名该控件，因此按该标题调用 `getByRole` 找不到它。请为它添加 `aria-label`，或使用 `browser.locator('[title="Sign out"]')`。
+- `RegExp` 名称匹配的是浏览器的原始名称（包含字形），因此不要加起止锚点：使用 `/Login/`。
 
 ## 语义捕获恢复
 
 语义读取器超时时，智能体观测可以通过新的视口截图恢复。
 
-- Playwright 会在每个可访问的框架中重新扫描安全字段遮盖，包括开放和封闭 Shadow Root。每次遮盖探测都必须成功。
+- 截图会在每个可访问的框架中遮盖安全字段，包括开放和封闭 Shadow Root。
 - 观测会报告语义信息不可用，并清除先前节点引用。
-- 恢复需要操作预算仍有剩余时间，且获得运行器许可。`act` 允许恢复；判定则需要 `vision: true` 或 `'only'`。
+- 恢复需要操作预算仍有剩余时间。`act` 允许恢复；判定则需要 `vision: true` 或 `'only'`。
 - 遮盖失败、取消和严重引擎错误仍会停止观测。
-
-允许回退时，读取器会为截图预留剩余观测预算的四分之一，最多两秒。截止时间覆盖页面遍历、元数据和元素回读，以及嵌套框架。
-
-语义元数据以单个 JSON 字符串通过 Playwright 连接传输，以减少序列化开销。读取器遍历过的元素保留在每个文档的一个页面内数组中，操作首次访问节点时从该数组创建句柄。引用仍然指向遍历时读取的元素，而不是后来占据该位置的元素。如果页面替换了 `JSON.stringify`，或向对象、数组原型添加了 `toJSON` 方法，则使用结构化传输。清理不会等待停滞的协议回复。已放弃的读取器不能复用节点 ID，也不能覆盖较新观测发布引用。
 
 ## surfaceOf
 
@@ -1019,104 +1436,34 @@ live!.context();                  // its BrowserContext
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
-| `INVALID_STATE` | 在活动尝试之外调用访问器。 |
+| `INVALID_STATE` | 在活动尝试之外调用访问器，或在当前进程尚未启动的句柄（例如第二个 `web()`）上调用访问器。 |
 
 ## 类型
 
-该包导出以下类型，用于为配置辅助函数和测试夹具提供类型：`WebEngine`、`WebOptions`、`WebMedia`、`WebScreencastOptions`、`WebConnectOptions`、`WebBasicAuth`、`WebInitScript`、`BrowserName`、`BrowserProvider`、`BrowserProviderScope`、`BrowserRequest`、`BrowserLease`、`BrowserReleaseContext`、`BrowserProviderDownloads`、`BrowserDownloadContext`、`PlaywrightLiveSurface`、`Browser`、`FrameScreen`、`BrowserExpectation`、`WebRoute`、`RouteFulfillResponse`、`RouteContinueOverrides`、`RouteMatcher`、`WebResponse`、`Cookie`、`CookieFields`、`CookieFilter`、`Dialog` 和 `DialogHandler`。
+该包导出以下类型，用于为配置辅助函数和测试夹具提供类型：`WebEngine`、`WebOptions`、`WebMedia`、`WebScreencastOptions`、`WebConnectOptions`、`WebBasicAuth`、`WebInitScript`、`BrowserName`、`BrowserProvider`、`BrowserProviderScope`、`BrowserRequest`、`BrowserLease`、`BrowserReleaseContext`、`BrowserProviderDownloads`、`BrowserDownloadContext`、`PlaywrightLiveSurface`、`Browser`、`FrameScreen`、`BrowserExpectation`、`BrowserClock`、`ClockTime`、`ClockTicks`、`WebRoute`、`RouteFulfillResponse`、`RouteContinueOverrides`、`RouteMatcher`、`WebRequest`、`WebResponse`、`PageResponse`、`Cookie`、`CookieFields`、`CookieFilter`、`Dialog` 和 `DialogHandler`。
 
 运行时导出为 `web`、[`surfaceOf`](#surfaceof)，以及带有 `browser` 测试夹具类型的 `test`、`describe`、`beforeEach`、`afterEach`、`beforeAll` 和 `afterAll`。
 
 ### `WebOptions`
 
 ```ts
-/**
- * Options of the browser engine: how it drives the app. The app itself
- * (its `url`, `environment`, `identity`, and the command that starts it) is
- * the target's `app`.
- */
 export interface WebOptions {
-  /**
-   * Browser to launch, `chromium` by default. A `BrowserProvider` leases
-   * hosted browsers instead: one per worker slot at `prepare`, or one per
-   * attempt, each attached to over CDP and released when its scope ends. A
-   * provider implies chromium and excludes `connect`.
-   */
   readonly browser?: BrowserName | BrowserProvider;
-  /**
-   * Initial viewport of every attempt's page; default 1280 by 720. `null`
-   * emulates no size: the page fills the browser window, whatever size the
-   * window has (a hosted browser's live view, a headed run), and
-   * `browser.setViewport` still fixes one for the rest of the attempt.
-   */
+  readonly chromiumSandbox?: boolean;
   readonly viewport?: ViewportSize | null;
-  /**
-   * How the engine's own screencast records an attempt that records video.
-   * A browser provider that records (`BrowserProvider.record`) records in
-   * its place, and ignores these. Which attempts record is the config's
-   * `video`, not an engine option.
-   */
+  readonly deviceScaleFactor?: number;
   readonly screencast?: WebScreencastOptions;
-  /**
-   * Attach to a remote browser over CDP instead of launching locally. Requires
-   * the chromium browser (the default). Wired by a hosted-browser engine.
-   */
   readonly connect?: WebConnectOptions;
-  /**
-   * Headers added to every request that starts at the app's origin (the
-   * scheme, host, and port of `app.url`) or one in `credentialOrigins`.
-   * Useful for preview-protection tokens. A request that starts at another
-   * origin goes without them; a redirect keeps them, to any origin.
-   * Names are case-insensitive and replace existing headers of the same name.
-   * This enables request routing, disables the browser's HTTP cache, and
-   * blocks service workers.
-   */
   readonly headers?: Readonly<Record<string, string>>;
-  /**
-   * HTTP basic authentication. The browser answers a `401` challenge from the
-   * app's origin, or one in `credentialOrigins`, with these credentials.
-   */
   readonly basicAuth?: WebBasicAuth;
-  /**
-   * More origins that receive `headers` and `basicAuth`, such as
-   * `https://api.example.com`; requires `headers` or `basicAuth`.
-   */
   readonly credentialOrigins?: readonly string[];
-  /**
-   * The attribute that carries an element's test id: what the `testId` query
-   * (`screen.getByTestId`) resolves and what `SemanticNode.testId` reports.
-   * Defaults to `data-testid`.
-   */
   readonly testIdAttribute?: string;
-  /**
-   * The `User-Agent` every attempt's context sends and `navigator.userAgent`
-   * reports, for an app that switches into a test mode on a marker in the
-   * agent string. Defaults to the browser's own. A `user-agent` entry in
-   * `headers` beside it is `INVALID_CONFIG`, and so is a persistent context
-   * (`connect.reconnectEndpoint`, or a provider with `scope: 'attempt'`).
-   */
   readonly userAgent?: string;
-  /**
-   * The locale every attempt's context runs in, a BCP 47 tag such as
-   * `de-DE`: what `navigator.language`, `Intl` formatting, and the
-   * `Accept-Language` header report. Defaults to the browser's own. An
-   * `accept-language` entry in `headers` beside it is `INVALID_CONFIG`, and
-   * so is a persistent context.
-   */
   readonly locale?: string;
-  /**
-   * The IANA time zone every attempt's context runs in, such as
-   * `Europe/Berlin`: what `Date` and `Intl` resolve local time against.
-   * Defaults to the machine's. A persistent context is `INVALID_CONFIG`.
-   */
   readonly timezoneId?: string;
-  /** The `prefers-color-scheme` every page reports. See [Media emulation](#media-emulation). */
   readonly colorScheme?: WebMedia['colorScheme'];
-  /** The `prefers-reduced-motion` every page reports. See [Media emulation](#media-emulation). */
   readonly reducedMotion?: WebMedia['reducedMotion'];
-  /** Scripts every document runs before the page's own. See [Init scripts](#init-scripts). */
   readonly initScripts?: readonly WebInitScript[];
-  /** Launches Chromium or Firefox with WebMCP, for `browser.webmcp`. See [WebMCP](#webmcp). */
   readonly webmcp?: boolean;
 }
 ```
@@ -1124,19 +1471,9 @@ export interface WebOptions {
 ### `Browser` 接口
 
 ```ts
-/**
- * The browser the attempt drives, showing one active tab. Navigation, reads,
- * `locator`, `frameLocator`, `evaluate`, `waitForResponse`, `waitForDownload`,
- * the keyboard and mouse, `expect(browser)`, and `screen` act on the active
- * tab; cookies, routes, and dialog handlers cover the whole browser, every
- * tab included. A tab the app opens (a `target="_blank"` link,
- * `window.open`) joins `tabs()` but does not become active on its own:
- * `waitForPopup` makes the tab its trigger opens active, and `activate`
- * any other. When the active tab closes, the tab that opened it is active
- * again.
- */
 export interface Browser extends Expectable<BrowserExpectation> {
-  /** Navigates to an allowed URL. */
+  readonly name: BrowserName;
+  readonly version: string;
   goto(
     url: string,
     options?: {
@@ -1144,128 +1481,78 @@ export interface Browser extends Expectable<BrowserExpectation> {
       timeout?: number;
     },
   ): Promise<void>;
-  /** Reloads the current document. */
   reload(options?: ActionOptions): Promise<void>;
-  /** Navigates browser history back once. */
   back(options?: ActionOptions): Promise<void>;
-  /** Navigates browser history forward once. */
   forward(options?: ActionOptions): Promise<void>;
-  /** Returns the current URL. */
   url(): Promise<string>;
-  /** Returns the current title. */
   title(): Promise<string>;
-  /** Waits for the current URL to match. */
   waitForURL(url: string | RegExp, options?: { timeout?: number }): Promise<void>;
-  /** Creates a web-only CSS or XPath locator. */
-  locator(selector: string): Locator;
-  /** Creates a screen query scope inside one iframe. */
+  locator(selector: string, options?: { within?: Locator }): Locator;
   frameLocator(selector: string): FrameScreen;
-  /** Evaluates trusted test code in the page: a function, or a string expression whose value is returned, called first if it is a function. */
   evaluate<T extends JsonValue>(fn: string | (() => T | Promise<T>)): Promise<T>;
-  /** Evaluates trusted test code with one required JSON-safe argument. */
   evaluate<T extends JsonValue, Arg extends JsonValue>(
     fn: string | ((arg: Arg) => T | Promise<T>),
     arg: Arg,
   ): Promise<T>;
-  /** Adds a script every document runs before the page's own, from the next navigation on. */
   addInitScript(script: string | { path: string } | (() => unknown)): Promise<void>;
-  /** Adds an init script function called with one JSON argument. */
   addInitScript<Arg extends JsonValue>(script: (arg: Arg) => unknown, arg: Arg): Promise<void>;
-  /** Adds an attempt-scoped network route, optionally narrowed to one HTTP method. */
   route(
     pattern: string | RegExp | RouteMatcher,
     handler: (route: WebRoute) => void | Promise<void>,
   ): Promise<void>;
-  /**
-   * Removes the routes registered with the same pattern: the same string or
-   * `RegExp` source and flags, and the same method for a `{ method, url }`
-   * pattern. It does not URL-match registered routes.
-   */
   unroute(pattern: string | RegExp | RouteMatcher): Promise<void>;
-  /** Removes all routes registered by this browser fixture, preserving the configured headers. */
   unrouteAll(): Promise<void>;
-  /** Waits for a matching response, optionally narrowed to one HTTP method. */
   waitForResponse(
-    pattern: string | RegExp | RouteMatcher,
+    pattern: string | RegExp | RouteMatcher | ((response: PageResponse) => boolean | Promise<boolean>),
     options?: { timeout?: number },
-  ): Promise<WebResponse>;
-  /** Returns cookies visible to the current context. */
-  cookies(): Promise<Cookie[]>;
-  /** Sets cookies after URL validation. */
+  ): Promise<PageResponse>;
+  waitForRequest(
+    pattern: string | RegExp | RouteMatcher | ((request: WebRequest) => boolean | Promise<boolean>),
+    options?: { timeout?: number },
+  ): Promise<WebRequest>;
+  cookies(urls?: string | readonly string[]): Promise<Cookie[]>;
   setCookies(cookies: readonly Cookie[]): Promise<void>;
-  /** Removes matching cookies only; without filters removes every cookie, preserving other storage. */
   clearCookies(options?: CookieFilter): Promise<void>;
-  /** Sets the viewport size. */
   setViewport(size: { width: number; height: number }): Promise<void>;
-  /** Emulates CSS media features on every open tab and every tab opened after them. */
   emulateMedia(media: WebMedia): Promise<void>;
-  /** Registers an attempt-scoped dialog handler and returns an unsubscribe function. */
+  setNetwork(state: 'online' | 'offline'): Promise<void>;
   onDialog(handler: DialogHandler): Promise<() => Promise<void>>;
-  /** Returns the open tabs, in the order they opened. */
   tabs(): readonly BrowserTab[];
-  /**
-   * Runs a trigger and waits for the tab it opens, then resolves with that
-   * tab once it is the active tab. The wait takes the first tab the app
-   * opens after it starts, which can be one an earlier action opened whose
-   * page loaded only now. Rejects with `ACTION_FAILED` when no tab opens
-   * within the timeout, naming the page when a tab was still loading it.
-   */
   waitForPopup(trigger: () => Promise<void>, options?: { timeout?: number }): Promise<BrowserTab>;
-  /** Opens a blank tab in the same browser context, sharing its cookies and storage, and makes it the active tab. */
   newTab(): Promise<BrowserTab>;
-  /** Runs a trigger and waits for its download. */
   waitForDownload(
     trigger: () => Promise<void>,
     options?: { timeout?: number },
   ): Promise<{ path: string; absolutePath: string; suggestedFilename: string }>;
-  /** Runs one trigger and waits for the requested number of completed downloads. */
   waitForDownloads(
     trigger: () => Promise<void>,
     options: { count: number; timeout?: number },
   ): Promise<readonly { path: string; absolutePath: string; suggestedFilename: string }[]>;
-  /** Viewport-level keyboard, for whatever has focus. */
   readonly keyboard: {
-    /** Sends one key. */
     press(key: string): Promise<void>;
-    /** Holds one key until up; repeated down calls send a repeat event. */
     down(key: string): Promise<void>;
-    /** Releases a held key. */
     up(key: string): Promise<void>;
-    /** Types plain text. */
     type(text: string): Promise<void>;
   };
-  /**
-   * Direct pointer input from test code, independent of agent observations.
-   * After CDP recovery, test code can read current geometry with `evaluate`
-   * before starting a pointer sequence.
-   */
   readonly mouse: {
-    /** Moves the pointer. */
     move(x: number, y: number): Promise<void>;
-    /** Scrolls the pointer wheel. */
     wheel(deltaX: number, deltaY: number): Promise<void>;
-    /** Presses the primary pointer button. */
     down(): Promise<void>;
-    /** Releases the primary pointer button. */
     up(): Promise<void>;
   };
-  /** The tools the active tab's page registers through WebMCP. See [WebMCP](#webmcp). */
   readonly webmcp: {
-    /** Returns the tools the page has registered now. */
     tools(): Promise<readonly WebMcpTool[]>;
-    /** Calls one tool and resolves with what its `execute` resolved to. */
     callTool(name: string, input?: { readonly [key: string]: JsonValue } | null): Promise<JsonValue>;
   };
+  readonly clock: BrowserClock;
 }
 ```
 
 ### JsonValue
 
 ```ts
-/** A JSON scalar. */
 export type JsonPrimitive = string | number | boolean | null;
 
-/** Data that survives JSON serialization. */
 export type JsonValue =
   | JsonPrimitive
   | { readonly [key: string]: JsonValue }
@@ -1274,4 +1561,4 @@ export type JsonValue =
 
 ## 相关内容
 
-[浏览器指南](/web)通过示例展示这些成员的用法，并介绍[托管浏览器](/reference/web#hosted-browsers)。可跨平台使用的操作位于 [`app`](/reference/app) 测试夹具上。
+[浏览器指南](/web)介绍了如何启动应用、访问受保护的预览以及配置视口。跨平台操作位于 [`app`](/reference/app) 测试夹具上。

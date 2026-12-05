@@ -1,11 +1,11 @@
 ---
 title: 错误
-description: 你可能遇到的所有错误码、所属类别及退出码。
+description: "e2e 错误参考，涵盖你可能遇到的所有错误码、所属类别及其设置的退出码。"
 "og:image": "https://e2e.com/docs/images/og/reference/errors.png?v=b184354c61"
 "twitter:image": "https://e2e.com/docs/images/og/reference/errors.png?v=b184354c61"
 ---
 
-运行器的每个错误都带有类别和错误码。类别决定退出码，错误码说明原因。模型不会选择其中任何一个。`e2e login`、`e2e logout` 和 `e2e models` 是例外，参阅[退出码](#exit-codes)。
+运行器的每个错误都带有类别和错误码。类别决定退出码，错误码说明原因。`e2e login`、`e2e logout` 和 `e2e models` 是例外，参阅[退出码](#exit-codes)。
 
 ```ts title="tests/upgrade.e2e.ts"
 import { isAgentError, test } from 'e2e';
@@ -41,6 +41,16 @@ test('upgrade to Pro', async ({ agent }) => {
 - `internal` 类别和退出码 4 保留给违反运行器不变量的情况。目前没有第一方代码抛出该类别的错误码。
 - `e2e login`、`e2e logout` 和 `e2e models` 会输出失败消息，不带错误码，并以退出码 1 退出；如果登录或选择器被取消，则以 130 退出。
 
+CI 作业是否值得重试取决于退出码：
+
+| 退出码 | 含义 | 是否重试作业？ |
+| ---: | --- | --- |
+| 1 | 有测试失败 | 仅在测试不稳定时 |
+| 2 | 配置、收集或策略错误 | 先修复报告的问题 |
+| 3 | 引擎、应用进程、模型提供方、产物或清理基础设施故障 | 如果原因是暂时的 |
+| 4 | 运行器内部错误 | 上报该问题 |
+| 130 | 运行被中断 | |
+
 | 错误码 | 说明 |
 | --- | --- |
 | [智能体错误码](#agent-codes) | `AgentError` 的 `code` |
@@ -52,26 +62,28 @@ test('upgrade to Pro', async ({ agent }) => {
 `AgentError` 是由运行器分类的智能体失败，从 `e2e` 导出。
 
 ```ts
-/** Runner-classified agent failure. */
 export class AgentError extends Error {
-  /** Closed union, assigned by the runner, never taken from model text. */
   readonly code: AgentErrorCode;
-  /** The error class in the table above; it sets the exit code. */
   readonly category: 'test' | 'configuration' | 'infrastructure' | 'internal' | 'interrupted';
   readonly retryable: boolean;
-  /** Structured facts: locator, expected, observed, match count, wait time. */
   readonly details: ErrorDetails | undefined;
-  /** Sanitized, bounded prose; the same value as `message`. */
   readonly explanation: string;
-  /** Artifact path, present only when evidence was captured and permitted. */
   readonly screenshot?: string;
-  /** True when this failure reports a blocked step, not a product failure. */
   readonly blocked: boolean;
 }
 ```
 
+| 字段 | 说明 |
+| --- | --- |
+| `code` | [智能体错误码](#agent-codes)之一，由运行器指定，绝不取自模型文本。 |
+| `category` | [退出码](#exit-codes)中的错误类别，决定退出码。 |
+| `details` | 结构化事实：定位器、预期值、观察值、匹配数量、等待时间。 |
+| `explanation` | 经过脱敏、有长度限制的说明文本，与 `message` 相同。 |
+| `screenshot` | 产物路径，仅在捕获并允许保留证据时存在。 |
+| `blocked` | 当该失败表示步骤受阻而非产品故障时为 `true`。 |
+
 <Note>
-测试文件在各自的模块域中加载，因此 `instanceof AgentError` 可能为假。请使用 `e2e` 中的 `isAgentError`，并根据 `code` 分支处理，如本页开头的示例所示。
+在测试文件中，`instanceof AgentError` 可能为假。请使用 `e2e` 中的 `isAgentError`，并根据 `code` 分支处理，如本页开头的示例所示。
 </Note>
 
 #### 智能体错误码
@@ -87,26 +99,27 @@ export class AgentError extends Error {
 | `SEED_DATA_MISSING` | 步骤依赖的数据在环境中不存在（blocked: seed_data） | configuration | 2 |
 | `TEST_SETUP_FAILED` | 未能准备好产品之外的测试前提条件（blocked: test_setup）。也包括违反约定的 `test.extend()` 测试夹具：未调用 `use()` 就返回，或调用了两次 | configuration | 2 |
 | `AUTOMATION_UNSUPPORTED` | 步骤需要当前工具集无法执行的交互，例如在设备上右键点击（blocked: automation） | test | 1 |
-| `MODEL_UNAVAILABLE` | 未配置模型：内置智能体的 `agents.<name>.model` 不含 AI SDK 模型实例（消息会指出选中的智能体），或 GitHub Copilot 未向该账户提供配置的模型（`model_not_supported`；消息会指出模型）。作为运行级别错误记录一次，然后停止运行。在测试运行中，首次获取 `agent` 测试夹具时会发现模型缺失，首次调用时会发现模型未提供。`e2e explore` 使用内置智能体，因此会在启动任何内容之前检查模型是否缺失，包括自定义执行器的条目。未配置模型的自定义执行器不接受此检查：其 `act` 和 `assert` 步骤会运行，而 `waitFor` 或 `extract` 在首次调用时会因该错误码失败。不会逐出任何[录制](/cache)。 | configuration | 2 |
-| `POLICY_DENIED` | 安全策略拒绝了操作：禁止的目的地、禁止的填入、没有像素时使用 `vision: 'only'`，或读取安全字段。也包括 `app.open` 链接使用了被拒绝的协议方案。[策略拒绝](/reference/security#policy-denials)列出了所有情况。未知工具，或对声明了字段的内置工具传入未声明的字段，会作为调用结果返回给模型，绝不会作为此错误码返回 | configuration | 2 |
-| `APP_UNREACHABLE` | 无法访问应用 URL，或应用命令退出或超过 `startupTimeout`。在 `e2e run` 期间，就绪后的退出只会影响仍有未完成工作的依赖测试目标：中断其活动测试，并跳过排队的测试。诊断信息请参阅[应用命令](/reference/config#command)。在智能体下，还包括没有更具体错误码的任何引擎故障。在设备上，消息可能指出繁忙或卡死的 iOS 自动化运行器及其恢复方法。参阅[移动端](/mobile#troubleshooting)。 | infrastructure | 3 |
+| `MODEL_UNAVAILABLE` | 未配置模型：内置智能体的 `agents.<name>.model` 不含 AI SDK 模型实例（消息会指出选中的智能体），或 GitHub Copilot 未向该账户提供配置的模型（`model_not_supported`；消息会指出模型）。作为运行级别错误记录一次，然后停止运行。也包括在未配置密钥时调用内置智能体的模型：提供方包在其环境变量中未找到 API 密钥，或 Vercel AI Gateway 既未找到密钥也未找到 OIDC 令牌。消息会指出变量名，例如 `AI_GATEWAY_API_KEY is not set`。这种情况不会停止运行，也不会重试：只有调用模型的步骤会失败，因此回放[录制](/cache)的 `agent.act` 步骤以及不调用智能体的测试仍会运行。在测试运行中，首次获取 `agent` 测试夹具时会发现模型缺失，首次调用时会发现模型未提供。`e2e explore` 会在启动任何内容之前检查：内置智能体需要模型，保留的自定义执行器（带 `extend`）需要 `answer`、`judge` 或 `model` 来规划步骤。在测试运行中，未配置模型的自定义执行器不接受此检查：其 `act` 和 `assert` 步骤会运行，而在条目和执行器都没有 `judge` 或 `model` 且执行器没有 `answer` 时，`waitFor` 或 `extract` 会在首次调用时因该错误码失败。不会逐出任何[录制](/cache)。 | configuration | 2 |
+| `POLICY_DENIED` | 安全策略拒绝了操作：禁止的目的地、禁止的填入、没有像素时使用 `vision: 'only'`，或读取安全字段。也包括 `app.open` 链接使用了被拒绝的协议方案。[策略拒绝](/reference/security#policy-denials)列出了所有情况 | configuration | 2 |
+| `APP_UNREACHABLE` | 无法访问应用 URL、应用命令退出或超过 `startupTimeout`，或其 `env` 函数未在 `startupTimeout` 内返回。在 `e2e run` 期间，就绪后的退出只会影响仍有未完成工作的依赖测试目标：中断其活动测试，并跳过排队的测试。诊断信息请参阅[应用命令](/reference/config#command)。在智能体下，还包括没有更具体错误码的任何引擎故障。在设备上，消息可能指出繁忙或卡死的 iOS 自动化运行器及其恢复方法。参阅[移动端](/mobile#troubleshooting)。 | infrastructure | 3 |
 | `APP_ALREADY_RUNNING` | 在生成测试目标的 `app.command` 进程之前，`readyUrl` 已有响应，且 `reuseExisting` 未生效。停止该进程，或在本地设置 `reuseExisting: true` | infrastructure | 3 |
-| `MODEL_PROVIDER_FAILED` | 适配器完成传输重试后，提供方仍出现传输失败（网络错误、5xx、速率限制或 120 秒内无响应）：每次模型调用最多重试 5 次，遵循 `retry-after`，且不超过步骤剩余超时时间。停滞的请求会在 120 秒时中止并重新发送；`agent.act` 步骤的 `--debug` 交互记录会注明这一点。120 秒覆盖整个请求，因此单次回答需要更久的模型也会在此失败。如果提供方的包无法读取错误响应体，则显示 HTTP 状态和响应体，机密值会脱敏，内容截断到 1 KB。也包括提供方以 `error` 结束原因终止的调用，无论附带什么文本，以及 1 分钟内未得到回答的 `e2e doctor --check-model` 调用。不会逐出任何[录制](/cache) | infrastructure | 3 |
-| `CANCELLED` | 运行器在没有进程信号的情况下取消了操作：`e2e mcp` 的 `open_session` 被客户端取消、连接关闭或服务器关闭打断，并已停止它启动的内容。在 `@e2e-dev/core` 中，也包括被 `signal` 中止的操作，或对已关闭会话的操作 | infrastructure | 3 |
+| `MODEL_PROVIDER_FAILED` | 提供方传输失败（网络错误、5xx、速率限制、密钥被提供方拒绝，或 120 秒内无响应），且已完成每次模型调用最多 5 次的传输重试（遵循 `retry-after` 且不超过步骤超时时间）。120 秒覆盖整个请求，因此单次回答需要更久的模型也会在此失败。如果提供方的包无法读取错误响应体，则显示 HTTP 状态和响应体，机密值会脱敏。也包括提供方以 `error` 结束原因终止的调用，无论附带什么文本，以及 1 分钟内未得到回答的 `e2e doctor --check-model` 调用。不会逐出任何[录制](/cache) | infrastructure | 3 |
+| `CANCELLED` | 运行器在没有进程信号的情况下取消了操作：`e2e mcp` 的 `open_session` 被客户端取消、连接关闭或服务器关闭打断，并已停止它启动的内容。在 `@e2e-dev/core` 中，也包括被 `signal` 中止的操作，或对已关闭会话的操作。测试代码中的部分调用则以[测试代码错误](#test-code-errors)形式的 `CANCELLED` 失败 | infrastructure | 3 |
 | `MODEL_OUTPUT_INVALID` | 修复预算耗尽后，结构化输出仍未通过校验。在[决策模型](/decision-models)下：回答没有有效的选项分布、选择了请求未提供的选项，或提供方拒绝了问题。决策不会进行修复 | test | 1 |
 | `APP_NOT_OPEN` | 操作需要已打开的应用：尚未运行 `app.open()`，或引擎报告状态无效 | test | 1 |
-| `LOCATOR_NOT_FOUND` | 截止时间内没有匹配节点，或智能体操作引用了已不可用的节点。对于经过过滤的定位器，如果失败后的诊断过程能读取过滤链，消息还可能列出每个过滤步骤留下的候选项数量，数量在失败后统计 | test | 1 |
-| `LOCATOR_AMBIGUOUS` | 单节点操作匹配了多个节点。立即失败，不进行轮询。对于经过过滤的定位器，如果失败后的诊断过程能读取过滤链，消息可能列出每个过滤步骤留下的候选项数量，数量在失败后统计 | test | 1 |
-| `ACTION_FAILED` | 可操作性检查失败、操作超时，或操作可能已经生效。也包括对没有值的节点调用 `inputValue()`，以及对没有选中状态的节点调用 `isChecked()` | test | 1 |
+| `LOCATOR_NOT_FOUND` | 截止时间内没有匹配节点，或智能体操作引用了已不可用的节点。对于经过过滤的定位器，消息还可能列出每个过滤步骤留下的候选项数量 | test | 1 |
+| `LOCATOR_AMBIGUOUS` | 单节点操作匹配了多个节点。立即失败，不进行轮询。对于经过过滤的定位器，消息可能列出每个过滤步骤留下的候选项数量 | test | 1 |
+| `ACTION_FAILED` | 可操作性检查失败、操作超时，或操作可能已经生效。也包括对没有值的节点调用 `inputValue()`、对没有选中状态的节点调用 `isChecked()`，以及网络失败的 `request` 调用 | test | 1 |
 | `STEP_BUDGET_EXHAUSTED` | 得出结论前已耗尽模型调用或操作步骤预算 | test | 1 |
-| `STEP_TIMEOUT` | 调用截止时间已到，包括在距离截止时间一个轮询间隔内超时的操作。如果存在最后一次判定，则携带该判定；如果判定无法得出结论，还会附带[视觉提示](/reference/agent#agent-assert) | test | 1 |
-| `CONTEXT_OVERFLOW` | 请求超过了模型的上下文窗口。`act` 会缩短历史记录，如果这使请求变小，就重试一次；判定会立即失败。减小 `agents.<name>.maxObservationBytes`，或将指令拆分为更短的步骤。报告为 blocked: automation | test | 1 |
+| `STEP_TIMEOUT` | 调用截止时间已到。如果存在最后一次判定，则携带该判定；如果判定无法得出结论，还会附带[视觉提示](/reference/agent#agent-assert) | test | 1 |
+| `CONTEXT_OVERFLOW` | 请求超过了模型的上下文窗口。`act` 会缩短历史记录并重试一次；判定会立即失败。减小 `agents.<name>.maxObservationBytes`，或将指令拆分为更短的步骤。报告为 blocked: automation | test | 1 |
 | `MODEL_REFUSED` | 模型拒绝了请求（结束原因为 `content-filter`），且未返回可用回答。改写指令或使用其他模型。报告为 blocked: automation | test | 1 |
 | `ASSERTION_FAILED` | `agent.assert` 判定为假，或定位器、`browser` 或值匹配器失败 | test | 1 |
 | `ASSERTION_INCONCLUSIVE` | `agent.assert` 无法判定：屏幕没有显示足以判断真假的信息（相关部分不在屏幕上、仍在加载，或无法读取）。如果模型回答屏幕未显示所需数据，`agent.extract` 会抛出此错误，而不是返回占位符。这始终算作失败，绝不会通过；说明会指出缺失的内容。关闭 `vision`、仅根据语义树判定时，消息可能添加[视觉提示](/reference/agent#agent-assert) | test | 1 |
 | `AUTHENTICATION_FAILED` | 执行器判定应用内登录失败：这是产品判定。`AUTH_CREDENTIAL_INVALID` 是对应的受阻情况，表示应用拒绝了已配置的凭据 | test | 1 |
 | `STEP_NO_CONCLUSION` | 执行器耗尽所有轮次，但未调用 `complete_step`。步骤失败，并附带智能体最后的摘要 | test | 1 |
-| `REPLAY_STALE` | 启用 `cache.strict` 或 `--strict-cache` 时，步骤的录制存在但已无法回放，因此步骤会直接失败，不调用模型，也不移交给智能体。`step.cache.reason` 为 `invalid-entry`、`wrong-context`、`target-not-found`、`target-ambiguous`、`viewport-changed`、`action-failed`、`action-uncertain`、`end-mismatch` 之一；或者为 `no-entry`，此时缓存目录（不是自定义 `cache.store`）在另一个键下保存着该步骤的录制，消息会指出该键。不会重试：每次尝试都会回放同一份录制。修复时，在不带该标志的读写运行中重新录制，如果配置设置了 `cache.strict`，也要关闭它，然后提交更改后的条目。消息会指出启用严格模式的设置，以及配置的缓存目录（或 `cache.store`） | configuration | 2 |
+| `REPLAY_STALE` | 启用 `cache.strict` 或 `--strict-cache` 时，步骤的录制存在但已无法回放，因此步骤会直接失败，不调用模型，也不移交给智能体。`step.cache.reason` 为 `invalid-entry`、`wrong-context`、`target-not-found`、`target-ambiguous`、`viewport-changed`、`action-failed`、`action-uncertain`、`end-mismatch` 之一；或者为 `no-entry`，此时缓存目录（不是自定义 `cache.store`）在另一个键下保存着该步骤的录制，消息会指出该键。不会重试。修复时，在不带该标志的读写运行中重新录制，如果配置设置了 `cache.strict`，也要关闭它，然后提交更改后的条目。消息会指出启用严格模式的设置，以及配置的缓存目录（或 `cache.store`） | configuration | 2 |
+| `REPLAY_MISSING` | 启用 `cache.strict` 或 `--strict-cache` 时，步骤没有可以完整回放的录制，因此步骤会直接失败，不调用模型，也不实时运行。`step.cache.reason` 为 `no-entry`（从未录制，或无法列出缓存目录以确认）、存储读取失败时的 `invalid-entry`，或无法完整回放的录制对应的 `gap` 或 `truncated`。声明了 `cache: 'off'` 的执行器上的步骤也会以此错误码失败。不会重试。修复 `no-entry` 时，在不带该标志的读写运行中录制，如果配置设置了 `cache.strict`，也要关闭它，然后提交新条目。如果消息指出读取或列目录失败，请恢复对存储的访问。对于 `gap` 或 `truncated`，请通过 `params` 传入输入值、拆分步骤或改用 `screen` 调用 | configuration | 2 |
 
 ### 运行器错误码
 
@@ -117,10 +130,11 @@ export class AgentError extends Error {
 | `CONFIG_NOT_FOUND` | `--config <path>` 指定的文件不存在，或从工作目录到仓库根目录之间都不存在 `e2e.config.ts`、`e2e.config.mts`、`e2e.config.js` 或 `e2e.config.mjs` | configuration | 2 |
 | `CONFIG_AMBIGUOUS` | 同一目录同时存在 `e2e.config.ts` 和 `e2e.config.mts`，或在没有 TypeScript 配置的目录中同时存在 `e2e.config.js` 和 `e2e.config.mjs` | configuration | 2 |
 | `CONFIG_LOAD_FAILED` | 配置模块导入失败：包已声明但未安装、包未声明、子路径错误、导出已移除，或求值期间抛出其他异常。消息会指出修复方法。求值期间抛出的配置错误保留自身错误码：配置调用的工厂拒绝选项，或 `secrets.get()` 句柄被转为字符串时，错误码为 `INVALID_CONFIG` | configuration | 2 |
-| `INVALID_CONFIG` | 配置模块调用的工厂（`web()`、`mobile()`、`defineEngine()`、`decisionExecutor()`、`decisionFilter()`）拒绝了选项，附带工厂自己的消息。也包括：未知键、超出范围的值、无效枚举或缺少 `targets`；测试目标使用了 `{ name, platform, engine, app, trace, video }` 之外的键；测试目标的 `app` 键未知或格式错误；没有引擎的测试目标设置了 `app`；`web()` 测试目标缺少 `app.url` 或包含设备字段；`mobile()` 测试目标缺少 `app.bundleId` 或 `app.appPath`、包含 `app.url`（尚不支持）、在引擎无法打开链接的测试目标上设置了 `app.linkBase`，或该值不是绝对 URL 或协议方案、含查询或片段、指定了被拒绝的协议方案、在 `bundleId` 中包含链接，或包含未知的权限名称或状态（消息会指出最接近的名称）；`web()` 或 `mobile()` 选项中的未知键，包括 `web({ connect })` 和 `web({ basicAuth })`（消息会指出最接近的键）；`trace` 或 `video` 不是录制模式；已移除的产物类型列表（`artifacts: [...]` 或 `artifacts.kinds`）或 `artifacts.trace` 块（消息会指出它们对应的 `trace` 模式）；已移除的 `artifacts.video` 块或 `video` 产物类型（消息会指出 `video` 选项）；已移除的 `specVersion` 键；引擎选项中的 `secrets.get()` 没有对应的 `secrets` 条目（凭据密码不算）；配置求值时将 `secrets.get()` 引用转为字符串（模板字面量、`String()`），或在需要字符串的位置传入它（`app.command` 的 `args` 条目或 `env` 值；只有声明了机密值的引擎选项才接受它）；`app.command` 的 `args` 条目或 `env` 值不是字符串（值为 `undefined` 的 `env` 条目会被丢弃）；`app.command` 中的未知键（消息会指出最接近的键）；`engine` 不是 `defineEngine` 句柄；`json` 报告器与 `list` 组合，或用于带 `--step` 的运行；重复或格式错误的测试目标名称；机密值或凭据密码少于 6 个字符（码点）；凭据不是 `{ username, password }`、`username` 不是字符串（只有 `password` 可以是函数），或配置与 `E2E_USER_<NAME>_USERNAME` 中都没有用户名；两个凭据或两个机密值的名称映射到同一个 `E2E_USER_*` 或 `E2E_SECRET_*` 覆盖变量（`api-key` 和 `api_key`）；过大的 `agents.<name>.context`；`expect.poll` 的 `timeout` 或 `interval` 不是有限的毫秒数，或在测试外使用值为 0 的 `timeout`；`tests` 值不是 glob 或 glob 列表，或 `tests` 列表仅包含 `!` 排除项；已移除的顶层 `limits` 键；agents 条目为裸 `StepExecutor`（消息会指出 `{ executor }`）或模型实例（消息会指出 `{ model }`）；未知智能体键（消息会指出最接近的键）；已移除的智能体键 `timeout` 和 `maxTurns`（消息会指出 `judgmentTimeout` 和 `maxModelCalls`）；在 `executor` 旁设置 `system` 或 `tools`；`tools` 条目不是由 `defineTool` 构建，或占用了内置工具名称（语法动词、`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording` 或 `report_finding`）；`createToolLoopExecutor({ maxTurns })`；应用的 `app.url` 请求空闲端口时设置 `reuseExisting`；端口为 0 的 `app.url` 没有提供服务的 `app.command`；`filters` 值不是 `{ name, filter }` 列表（对于 `decisionFilter` 这样的裸函数，消息会提示调用它）；或过滤器的 `name` 违反测试目标名称规则、超过 256 个字符，或重复使用 | configuration | 2 |
+| `INVALID_CONFIG` | 配置未通过校验。配置模块调用的工厂（`web()`、`mobile()`、`defineEngine()`、`decisionExecutor()`、`decisionFilter()`）拒绝了选项，附带工厂自己的消息**。任意键**：未知键（消息会指出最接近的键）、超出范围、无效枚举，或已移除的键：`specVersion`、顶层 `limits`、产物类型列表（`artifacts: [...]`、`artifacts.kinds`）、`artifacts.trace` 和 `artifacts.video` 块（消息会指出它们对应的 `trace` 或 `video` 选项）、智能体键 `timeout` 和 `maxTurns`（消息会指出 `judgmentTimeout` 和 `maxModelCalls`），以及 `createToolLoopExecutor({ maxTurns })`**。测试目标**：缺少 `targets`；使用了 `{ name, engine, app, trace, video, fullyParallel }` 之外的键；测试目标没有 `engine`；名称重复或格式错误；`engine` 不是 `defineEngine` 句柄；`app` 键格式错误；引擎不支持打开文件时将 `app.url` 设为文件；`web()` 测试目标缺少 `app.url` 或包含设备字段；`mobile()` 测试目标缺少 `app.bundleId` 或 `app.appPath`、包含 `app.url`（尚不支持）、在 `bundleId` 中包含链接，或包含未知的权限名称或状态；在引擎无法打开链接的测试目标上设置 `app.linkBase`，或该值不是绝对 URL 或协议方案、含查询或片段、指定了被拒绝的协议方案；`trace` 或 `video` 不是录制模式**。应用命令**：`args` 条目或 `env` 值不是字符串（值为 `undefined` 的 `env` 条目会被丢弃）；`env` 函数抛出没有自身错误码的错误，或返回的不是仅含字符串和 `undefined` 值的对象；在请求空闲端口的 `app.url` 上设置 `reuseExisting`；端口为 0 的 `app.url` 没有 `app.command`**。机密值和凭据**：机密值或凭据密码少于 6 个字符（码点）；引擎选项中的 `secrets.get()` 没有对应的 `secrets` 条目（凭据密码不算）；配置求值时将 `secrets.get()` 句柄转为字符串（模板字面量、`String()`），或在需要字符串的位置传入它（只有声明了机密值的引擎选项才接受它）；凭据不是 `{ username, password }`、`username` 不是字符串（只有 `password` 可以是函数），或配置与 `E2E_USER_<NAME>_USERNAME` 中都没有用户名；两个凭据或两个机密值的名称映射到同一个 `E2E_USER_*` 或 `E2E_SECRET_*` 覆盖变量（`api-key` 和 `api_key`）**。智能体**：条目为裸 `StepExecutor`（消息会指出 `{ executor }`）或模型实例（消息会指出 `{ model }`）；在 `executor` 旁设置 `system` 或 `tools`；`tools` 条目不是由 `defineTool` 构建，或占用了内置工具名称（语法动词、`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording` 或 `report_finding`）；`context` 过大**。测试、过滤器、服务和报告器**：`tests` 值不是 glob 或 glob 列表，或列表仅包含 `!` 排除项；`filters` 值不是 `{ name, filter }` 列表（对于 `decisionFilter` 这样的裸函数，消息会提示调用它），或过滤器的 `name` 违反测试目标名称规则、超过 256 个字符或重复使用；`services` 值不是普通对象，或条目不是带 `start` 函数的普通对象或包含其他键；`json` 报告器与 `list` 组合，或用于带 `--step` 的运行**。`expect.poll` 和 `toPass`**：选项不是普通对象；调用超时无效或超过 2147483647 毫秒；在测试、钩子或托管会话之外使用值为 0 的 `expect.poll` `timeout`，`interval` 值或 `intervals` 列表无效，或两者同时设置；`toPass` 调用的 `intervals` 列表无效，或在尝试或钩子之外没有正超时；`toPass` 配置值格式错误，或超时或间隔列表无效（条目必须是正安全整数） | configuration | 2 |
 | `CONFIG_NOT_DETERMINISTIC` | 工作进程重新解析配置模块时，得到的摘要与运行器不同 | configuration | 2 |
+| `INVALID_SERVICE_VALUE` | [服务](/services) `yield` 了一个非普通对象、包含无法复制的值（如自定义类实例），或在 Map 或 Set 中包含函数的值。错误消息会指出该服务和值的路径 | configuration | 2 |
 | `APP_URL_REQUIRED` | 在未声明 `app.url` 的测试目标上导航或使用相对 URL（在没有 `app.linkBase` 的设备测试目标上调用 `app.open(path)`），或 `app.command` 没有可供轮询的 `app.url` 或 `app.readyUrl` | configuration | 2 |
-| `INVALID_APP_URL` | 基础 URL 无法解析，或包含用户信息、查询、片段、非 HTTP 协议方案，或在非回环主机上使用明文 HTTP；在非字面回环地址（`127.0.0.1`、`[::1]`）的主机上使用端口 0；或运行无法在回环地址上绑定空闲端口 | configuration | 2 |
+| `INVALID_APP_URL` | 基础 URL 无法解析，或包含用户信息、查询、片段、非 `http:`/`https:`/`file:` 协议方案，或在非回环主机上使用明文 HTTP；带主机名或指向目录的 `file:` URL；在非字面回环地址（`127.0.0.1`、`[::1]`）的主机上使用端口 0；或运行无法在回环地址上绑定空闲端口 | configuration | 2 |
 | `INVALID_GLOB` | 空模式；除 `tests` 排除项开头的一个 `!` 外，首个路径段仍以 `!` 开头（`!!tests/**`、`./!tests/**`）；单独的 `!`；花括号、字符类或扩展 glob；反斜杠分隔符；绝对路径或 `..` 段；结尾的 `/` 或 `.`；不含通配符却指向目录的 `tests` 条目（消息会指出应填写的 glob）；仅指向项目根目录的模式；或不独占整个路径段的 `**` | configuration | 2 |
 | `UNKNOWN_TARGET` | `--target`、`open_session.target` 或 `openHost`（`e2e/runner`）指定了未配置的测试目标 | configuration | 2 |
 | `TARGET_REQUIRED` | `e2e mcp` 或 `openHost`（`e2e/runner`）：配置声明了多个测试目标，但没有指定使用哪一个。或者 `e2e run --device` 时选中了多个由引擎选择设备的测试目标；请用 `--target` 选出一个 | configuration | 2 |
@@ -135,42 +149,46 @@ export class AgentError extends Error {
 | `TEST_AMBIGUOUS` | `e2e mcp`：`open_session` 的 `test` 在会话的测试目标上选中了多个测试。消息会以 `file:line` 列出它们 | configuration | 2 |
 | `SESSION_TEST_UNSUPPORTED` | `e2e mcp`：`open_session` 的 `test` 选中了会话无法单独运行的测试：串行组成员、从准备测试的 `session` 开始的测试，或使用多个智能体运行的测试。请使用 `e2e run` 运行它 | configuration | 2 |
 | `UNSUPPORTED_ARTIFACT` | 测试目标或将在该目标上运行的测试设置的 [`video` 模式](/reference/config#recording)要求在某次尝试中录制，但该目标的引擎无法录制视频。消息会指出测试目标；如果模式来自测试，也会指出测试。配置根级别或 `--video` 的模式绝不会触发此错误：它们只适用于能录制的测试目标，并以提示列出其余目标 | configuration | 2 |
-| `UNSUPPORTED_CAPABILITY` | 测试目标的引擎未声明某个测试夹具、操作或层级：没有测试或钩子在运行时工作进程测试夹具使用了内置测试夹具（测试目标没有的测试夹具为 `COLLECTION_ERROR`）、没有 `locate` 时使用 `screen`、没有 `state` 时恢复状态、没有 `artifacts` 时截图、在持久浏览器上下文上调用 `app.clearState()`（消息会指出模式）、执行器未声明 `vision: true` 时使用 `agent.assert` 的 `vision`、测试视频正在录制时调用 `app.startRecording()`，或在没有 WebMCP 的浏览器或页面上使用 `browser.webmcp`。也包括所选测试目标的引擎都不选择设备（`web()`），或测试目标的设备来自设备提供方时的 `e2e run --device` | configuration | 2 |
+| `UNSUPPORTED_CAPABILITY` | 测试目标的引擎未声明某个测试夹具、操作或层级：没有测试或钩子在运行时工作进程测试夹具使用了内置测试夹具（配置中任何测试目标都没有的测试夹具为 `COLLECTION_ERROR`）、没有 `locate` 时使用 `screen`、没有 `state` 时恢复状态、没有 `artifacts` 时截图、在持久浏览器上下文上调用 `app.clearState()`（消息会指出模式）、执行器未声明 `vision: true` 时使用 `agent.assert` 的 `vision`、执行器未声明 `tools: true` 时使用 `agent.act` 的 `tools`、测试视频正在录制时调用 `app.startRecording()`、在没有 WebMCP 的浏览器或页面上使用 `browser.webmcp`，或在未声明 `viewportIntersection` 的引擎上、无法报告边界或屏幕位置的节点上，或在不报告元素可见比例的引擎（例如设备）上带大于 0 的 `ratio` 使用 `toBeInViewport`。也包括所选测试目标的引擎都不选择设备（`web()`），或测试目标的设备来自设备提供方时的 `e2e run --device`。也包括在非 macOS 系统上包含 `desktop()` 测试目标的运行（在任何测试开始前触发） | configuration | 2 |
 | `NO_TESTS` | 可运行的普通测试与测试目标组合数为零。消息会指出原因：没有文件匹配 `tests` glob（会列出相似文件）、位置参数没有匹配项（会指出排除位置参数所指文件的 `!` 条目）、文件未注册测试，或过滤条件排除了全部测试。使用 `--pass-with-no-tests` 可抑制此错误。如果[测试过滤器](/filters)排除了所有可运行测试，运行会通过（退出码 0）。也适用于 `e2e mcp` 的 `open_session` 中 `test` 未选中任何可运行测试的情况。 | configuration | 2 |
 | `RUNNER_BUSY` | 测试套件与另一个测试套件、正在打开或已打开的宿主，或活动尝试重叠；或测试套件运行期间打开宿主；或在没有终端时启动 `e2e run --step`，而该目录中已有另一个运行受 `e2e run --step` 控制；或在没有终端的运行中，测试到达 `screen.pause()` 时，该目录中的另一个运行已以这种方式受控制；或某次运行在取得目录控制权时被终止并遗留了锁（消息会指出要删除的文件）。重试前等待测试套件结束并关闭现有宿主；使用 `e2e run --step stop` 结束单步运行，或删除消息指定的锁文件。 | configuration | 2 |
-| `RUNNER_NOT_INSTALLED` | 在未安装 `e2e` 的位置调用了 `@e2e-dev/web`、`@e2e-dev/mobile` 或 `@e2e-dev/desktop` 中的 `test`、`describe` 或钩子，例如仅基于 `@e2e-dev/core` 的程序。同一入口导出的引擎工厂仍然可用。要编写测试，请安装 `e2e` | configuration | 2 |
+| `RUNNER_NOT_INSTALLED` | 在未安装 `e2e` 的位置调用了 `@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop`、`@e2e-dev/electron` 或 `@e2e-dev/bidi` 中的 `test`、`describe` 或钩子，例如仅基于 `@e2e-dev/core` 的程序。同一入口导出的引擎工厂仍然可用。要编写测试，请安装 `e2e` | configuration | 2 |
 | `NO_LAST_RUN` | `--last-failed` 在运行写入报告的位置未找到 `report.json`，或该处文件不是 `report-1` 文档。请先不带该标志运行一次。 | configuration | 2 |
 | `INVALID_CHANGED_SINCE` | `--changed-since`（`changedSince`）不是字符串、为空或以 `-` 开头。或者，当运行调用测试过滤器或 `e2e explore` 探索变更时，该值在检出的仓库中未指向任何提交，或与 HEAD 没有共同历史记录（浅克隆时消息会提示获取更多历史，否则会说明历史不相关）；或项目不在 git 仓库中、未安装 git，或 git 未在 30 秒内响应 | configuration | 2 |
+| `SINCE_LAST_RUN_UNAVAILABLE` | `--since-last-run`（`sinceLastRun`）无法记录工作树。消息会说明原因：项目不在 git 仓库中、未安装 git、`git add` 拒绝了某个文件，或 git 在 2 分钟内未响应。 | configuration | 2 |
 | `ONLY_IN_CI` | CI 运行中出现了聚焦测试 | configuration | 2 |
-| `COLLECTION_ERROR` | 在收集阶段之外注册；标题无效；测试体不是函数；`describe` 的函数体为异步；嵌套串行组；串行组内使用了禁止的选项；`describe` 内包含准备测试；会话名称无效；测试选项格式错误，例如 `tags` 不是不重复名称的列表；测试或 `describe` 使用了调用不接受的选项键（消息会指出最接近的键）；在没有位置参数的运行中，或位置参数选中了该文件时，测试文件导入失败；所选测试使用的会话，或 `e2e explore --session` 指定的会话，没有任何已收集的准备测试生成它（消息会列出声明的会话）；使用会话的测试目标，其引擎没有用于保存会话的 `state` 能力；位置参数路径在项目根目录之外；或违反了测试夹具规则，报告时带有代码所在的文件和行号：测试体、钩子或 `test.extend()` 测试夹具函数没有解构第一个参数、在其中使用剩余属性或是绑定函数，在某个测试目标上运行的测试用到了该测试目标没有的测试夹具名称，`beforeAll`、`afterAll` 或工作进程测试夹具列出了测试作用域的测试夹具，测试夹具互相列出形成循环，或 `test.extend()` 测试夹具的 `scope` 或 `auto` 与它所扩展的测试夹具不同 | configuration | 2 |
+| `COLLECTION_ERROR` | 在收集阶段之外注册；标题无效；测试体不是函数；`describe` 的函数体为异步；嵌套串行组；串行组内使用了禁止的选项；`describe` 内包含准备测试；会话名称无效；测试选项格式错误，例如 `tags` 不是不重复名称的列表；`targets` 选项指定了配置未声明的测试目标；测试或 `describe` 使用了调用不接受的选项键（消息会指出最接近的键）；在没有位置参数的运行中，或位置参数选中了该文件时，测试文件导入失败；所选测试使用的会话，或 `e2e explore --session` 指定的会话，没有任何已收集的准备测试生成它（消息会列出声明的会话）；使用会话的测试目标，其引擎没有用于保存会话的 `state` 能力；位置参数路径在项目根目录之外；或违反了测试夹具规则，报告时带有代码所在的文件和行号：测试体、钩子或 `test.extend()` 测试夹具函数没有解构第一个参数、在其中使用剩余属性或是绑定函数，要运行的测试列出了配置中任何测试目标都没有的测试夹具名称，`beforeAll`、`afterAll` 或工作进程测试夹具列出了测试作用域的测试夹具，测试夹具互相列出形成循环，或 `test.extend()` 测试夹具的 `scope` 或 `auto` 与它所扩展的测试夹具不同 | configuration | 2 |
 | `SESSION_MISMATCH` | 已存储会话与当前运行、测试目标、引擎、平台或应用标识不匹配。也包括将 `@e2e-dev/core` 的 `SessionState` 传给其他引擎、平台或应用的宿主 | configuration | 2 |
 | `SESSION_EXPIRED` | 已存储会话或 `@e2e-dev/core` 的 `SessionState` 在恢复或导入时已过期（configuration，退出码 2），或准备测试保存的状态，其过期时间不晚于创建时间（test，退出码 1） | configuration 或 test | 2 或 1 |
 | `SESSION_INVALID` | 已存储会话未通过身份验证，遭到篡改或损坏。也包括 `SessionState.import`（`@e2e-dev/core`）接收到的字节不是 `session-state-1` 文档，或无法用该密钥通过身份验证：密钥不同，或某个字节已更改 | configuration | 2 |
 | `SESSION_UNAVAILABLE` | 测试要求的会话没有任何所选准备测试生成 | configuration | 2 |
 | `SESSION_CONTRACT` | 准备测试保存同一会话两次、保存了未声明的名称，或结束时未保存某个已声明的会话 | test | 1 |
-| `TEST_TIMEOUT` | 尝试超过了解析后的测试 `timeout`。测试体不会被停止：它当前执行的测试执行框架操作会被取消，其测试夹具随尝试结束而失效，因此无法影响下一个测试。如果测试阻塞事件循环，在超时后再经过 `cleanupTimeout`（至少 5 秒），其工作进程会被终止。参阅[钩子](/reference/test#hooks) | test | 1 |
+| `TEST_TIMEOUT` | 尝试超过了解析后的测试 `timeout`。测试体不会被停止，但它当前执行的操作会被取消，其测试夹具随尝试结束而失效。如果测试阻塞事件循环，在超时后再经过 `cleanupTimeout`（至少 5 秒），其工作进程会被终止。参阅[钩子](/reference/test#hooks) | test | 1 |
 | `PAUSE_UNAVAILABLE` | 测试在没有人能恢复它的运行中调用了 `screen.pause()`：设置了 `CI` 的运行。测试会在调用所在行失败。请删除该调用，或在不设置 `CI` 的情况下使用 `e2e run` 运行测试 | test | 1 |
-| `STEP_NOT_AWAITED` | 测试体已结束，但它启动的步骤仍在运行：步骤调用缺少 `await`。该步骤会在调用所在行失败并被取消，消息会指出启动该步骤的代码：测试体、`beforeEach` 钩子或测试夹具的准备。如果测试体正常返回，尝试会以此错误码失败；如果测试体抛出异常，尝试保留测试体的错误，并将此错误记录在 `secondaryErrors` 下。如果测试体、`afterEach` 钩子或测试夹具清理已返回，而 `expect.poll` 匹配器仍在运行，该阶段也会以相同方式在调用行失败，匹配器会被取消。由 `beforeAll` 或 `afterAll` 钩子遗留的匹配器或仍在运行的步骤会使钩子因 `HOOK_FAILED` 失败 | test | 1 |
-| `UNHANDLED_REJECTION` | 没有测试运行时发生 Promise 拒绝。Node 无法确定哪个测试创建了 Promise，因此未处理的拒绝归于它出现时正在运行的测试。如果发生在测试之间，则成为此运行错误，并将该工作进程中最后完成的测试列为可能来源。如果工作进程中尚无测试完成，则会终止工作进程：拒绝成为运行错误，即将执行的测试因 `WORKER_CRASH` 失败。遗留该 Promise 的测试体会像超过 `TEST_TIMEOUT` 的测试体一样继续运行。在 `e2e mcp` 中，会话运行的测试在其代码执行期间也按相同方式归责；测试体结束后，拒绝使用此错误码，由 `close_session` 报告，或在会话关闭后作为警告写入 stderr | test | 1 |
+| `STEP_NOT_AWAITED` | 测试体已结束，但它启动的步骤仍在运行：步骤调用缺少 `await`。该步骤会在调用所在行失败并被取消，消息会指出启动该步骤的代码：测试体、`beforeEach` 钩子或测试夹具的准备。如果测试体正常返回，尝试会以此错误码失败；如果测试体抛出异常，尝试保留测试体的错误，并将此错误记录在 `secondaryErrors` 下。如果测试体、`afterEach` 钩子或测试夹具清理已返回，而 `expect.poll` 匹配器、`resolves` 或 `rejects` 匹配器或 `toPass` 调用仍在运行，该阶段也会以相同方式在调用行失败，并取消它们。测试体返回时仍在打开的 `launch()` 或 `host.newSession()`（`@e2e-dev/core`）也会以相同方式使尝试失败，并取消打开操作；已经失败且错误已被测试捕获的不会触发此错误。由 `beforeAll` 或 `afterAll` 钩子遗留的匹配器或仍在运行的步骤会使钩子因 `HOOK_FAILED` 失败 | test | 1 |
+| `UNHANDLED_REJECTION` | 没有测试运行时发生 Promise 拒绝。未处理的拒绝归于它出现时正在运行的测试。如果发生在测试之间，则成为此运行错误，并将该工作进程中最后完成的测试列为可能来源。如果工作进程中尚无测试完成，则会终止工作进程：拒绝成为运行错误，即将执行的测试因 `WORKER_CRASH` 失败。如果工作进程仍在启动中，则没有测试失败：等待它的测试会回到队列交由另一个工作进程执行，且这次启动计入 `WORKER_INIT_FAILED`。在 `e2e mcp` 中，会话运行的测试在其代码执行期间也按相同方式归责；测试体结束后，拒绝使用此错误码，由 `close_session` 报告，或在会话关闭后作为警告写入 stderr | test | 1 |
 | `HOOK_FAILED` | `beforeAll` 或 `afterAll` 抛出异常。跳过测试套件中的测试。 | test | 1 |
 | `UNEXPECTED_PASS` | 标记为 [`test.fail`](/reference/test#test-fail) 的测试通过了。像其他测试失败一样重试。原因修复后，请移除该标记 | test | 1 |
 | `RUN_TIMEOUT` | 运行耗尽了 [`maxDuration`](/reference/config#maxduration) 或 `--max-duration`。正在运行的测试以 `interrupted` 结束，其余测试以原因 `time-limit` 跳过 | test | 1 |
 | `LAUNCH_TIMEOUT` | 引擎初始化或尝试启动超过 `config.launchTimeout` | infrastructure | 3 |
 | `CLEANUP_TIMEOUT` | 引擎结束尝试超过 `config.cleanupTimeout`，尝试结束时引擎为测试运行的路由或对话框处理函数仍在运行，或测试用 `launch()` 打开的宿主或会话未在该时间内关闭 | infrastructure | 3 |
+| `SERVICE_START_FAILED` | [服务](/services)的 `start` 函数抛出异常、未 `yield` 就结束、不是异步生成器，或未在 `startupTimeout` 内 `yield`。所有已启动的服务会被停止 | infrastructure | 3 |
+| `SERVICE_STOP_FAILED` | [服务](/services)在 `yield` 之后的代码抛出异常、第二次 `yield`，或未在服务的 `shutdownTimeout` 内完成。记录为清理错误 | infrastructure | 3 |
 | `BROWSER_INSTALL_FAILED` | 浏览器准备失败 | infrastructure | 3 |
-| `AGENT_DESKTOP_INSTALL_FAILED` | `@e2e-dev/desktop` 无法下载固定版本的 agent-desktop、归档未通过 SHA-256 校验，或 worker 在没有 agent-desktop 的情况下启动（例如跳过了引擎 prepare 步骤的宿主） | infrastructure | 3 |
-| `WORKER_INIT_FAILED` | 工作进程始终未就绪 | infrastructure | 3 |
-| `WORKER_EXIT` | 工作进程运行文件时意外退出。正在执行的测试因 `WORKER_CRASH` 失败，该文件中的其他测试被跳过。退出前已完成的尝试保留在报告中，包括重试之前的尝试和串行组中已完成的成员。崩溃记录为它们之后的一次尝试；如果发生在最后一次尝试之后（`afterAll` 中），则记录在最后一次尝试上。如果未处理的拒绝导致工作进程结束（参阅 `UNHANDLED_REJECTION`），运行错误是该拒绝，而非此错误 | infrastructure | 3 |
+| `BROWSER_LAUNCH_FAILED` | `@e2e-dev/bidi` 无法启动其浏览器。消息会指出失败的步骤：可执行文件未能启动（附带系统错误）；浏览器在打开调试端点前退出或未在启动超时内打开（附带其输出，如有）；chromium-bidi mapper 未启动、退出或未在启动超时内就绪（附带 mapper 写入 stderr 的内容）；或浏览器未在启动超时内接受 BiDi 连接或打开会话，或拒绝了会话（引用浏览器的错误） | infrastructure | 3 |
+| `ELECTRON_INSTALL_FAILED` | `@e2e-dev/electron` 无法下载项目 `electron` 包对应的 Electron 二进制文件，或工作进程在缺少该文件时启动（跳过了引擎 prepare 步骤的宿主）；或无法下载录制视频所需的 ffmpeg | infrastructure | 3 |
+| `WORKER_INIT_FAILED` | 自上一个工作进程就绪以来，某测试目标的工作进程连续两次启动失败。工作进程在就绪前退出，或报告未捕获异常或未处理的拒绝，均算作启动失败。该测试目标剩余的测试会被跳过 | infrastructure | 3 |
+| `WORKER_EXIT` | 工作进程运行文件时意外退出。正在执行的测试因 `WORKER_CRASH` 失败，该文件中的其他测试被跳过。退出前已完成的尝试保留在报告中。如果未处理的拒绝导致工作进程结束（参阅 `UNHANDLED_REJECTION`），运行错误是该拒绝，而非此错误 | infrastructure | 3 |
 | `WORKER_CRASH` | 工作进程在某个特定测试期间退出 | infrastructure | 3 |
 | `WORKER_ENTRY_MISSING` | 无法解析工作进程入口模块。属于打包故障。 | infrastructure | 3 |
-| `NODE_UNSUPPORTED` | 运行时无法运行 e2e：Node.js 不在 `^22.22.3 \|\| >=24.8.0` 范围内、Bun 低于 1.4.3，或使用 Deno。CLI 在启动前检查这一点，输出相同消息并以退出码 2 退出。对于不通过 CLI 使用 e2e 运行器的宿主，加载器会在加载配置或测试文件之前再次检查。在 Bun 上，`e2e/runner` 中的 `run`、`list`、`explore` 和 `openHost` 也会抛出此错误：它们需要 Node.js | infrastructure | 3 |
-| `TYPESCRIPT_COMPILER_UNAVAILABLE` | 无法加载用于编译 e2e TypeScript 的 oxc；消息会给出原因。最常见的原因是未安装当前平台的原生绑定（`@oxc-transform/binding-<platform>-<arch>`、`@oxc-parser/binding-<platform>-<arch>`）。使用 `--omit=optional` 时，或 `package-lock.json` 在其他平台上生成时（npm/cli#4828），npm 会漏装它们。不带 `--omit=optional` 重新安装，或删除 `package-lock.json` 和 `node_modules` 后运行 `npm install` | infrastructure | 3 |
-| `IMAGE_CODEC_UNAVAILABLE` | 无法加载用于读写截图 PNG 的 `@napi-rs/image`；消息会给出原因。它在首次读取或写入截图时加载，因此不截图的运行无需它。最常见的原因是未安装当前平台的原生绑定（`@napi-rs/image-<platform>-<arch>*`）。使用 `--omit=optional` 时，或 `package-lock.json` 在其他平台上生成时（npm/cli#4828），npm 会漏装它。不带 `--omit=optional` 重新安装，或删除 `package-lock.json` 和 `node_modules` 后运行 `npm install`。该包未发布 ppc64、s390x 或 riscv64 上 Linux 的绑定，因此这些平台无法使用 `toHaveScreenshot`，也无法处理运行器需要缩放的智能体截图（任意一边超过 768 px） | infrastructure | 3 |
+| `NODE_UNSUPPORTED` | 运行时无法运行 e2e：Node.js 不在 `^22.22.3 \|\| >=24.8.0` 范围内、Bun 低于 1.4.3，或使用 Deno。CLI 在启动前以相同消息并以退出码 2 退出。在 Bun 上，`e2e/runner` 中的 `run`、`list`、`explore` 和 `openHost` 也会抛出此错误：它们需要 Node.js | infrastructure | 3 |
+| `TYPESCRIPT_COMPILER_UNAVAILABLE` | 无法加载用于编译 e2e TypeScript 的 oxc；消息会给出原因。最常见的原因是未安装当前平台的原生绑定（`@oxc-transform/binding-<platform>-<arch>`、`@oxc-parser/binding-<platform>-<arch>`）：使用 `--omit=optional` 时，或 `package-lock.json` 在其他平台上生成时（npm/cli#4828），npm 会漏装它们。不带 `--omit=optional` 重新安装，或删除 `package-lock.json` 和 `node_modules` 后运行 `npm install` | infrastructure | 3 |
+| `IMAGE_CODEC_UNAVAILABLE` | 首次读取、写入、缩放或比较截图时，无法加载处理截图 PNG 的 `@swc/anyformat-image`；消息会给出原因。最常见的原因是未安装当前平台的原生绑定（`@swc/anyformat-image-<platform>-<arch>*`）：原因和修复方法与 `TYPESCRIPT_COMPILER_UNAVAILABLE` 相同。该包未发布 ppc64、s390x 或 riscv64 上 Linux 的绑定，因此这些平台无法使用 `toHaveScreenshot`，也无法处理运行器需要缩放的智能体截图（任意一边超过 768 px） | infrastructure | 3 |
 | `ENGINE_FAILURE` | 没有更具体映射的任何引擎故障 | infrastructure | 3 |
 | `WORKER_PROTOCOL` | 工作进程报告了错误的执行单元、尝试与活动尝试重叠、`openHost` 尝试获取另一个宿主持有的引擎实例，或 `host.openSession` 尝试复用已关闭的宿主，或与正在打开、活动或正在关闭的会话重叠。在 `@e2e-dev/core` 中，也包括对另一个宿主持有的引擎实例调用 `launch`，或对已关闭的宿主调用 `host.newSession`，或在已有打开会话时调用它 | infrastructure | 3 |
 | `SESSION_KEY_INVALID` | 工作进程收到的会话密钥不是 32 字节。属于打包或 IPC 故障。 | infrastructure | 3 |
-| `REPORT_WRITE_FAILED` | 无法写入 `report.json` 或 `ai-trace.json`。记录为运行错误；内存中的结果仍然完整。如果无法写入 `junit.xml`，则改为在 `junit` 报告器的 stderr 上输出一行消息 | infrastructure | 3 |
-| `EVALUATE_FAILED` | `browser.evaluate` 在页面中抛出异常，或页面删除或替换了引擎页内代码所需的 JavaScript 内置对象（例如 `Map`），导致后续求值和定位器失败（`@e2e-dev/web`） | test | 1 |
+| `REPORT_WRITE_FAILED` | 无法写入 `report.json` 或 `ai-trace.json`。记录为运行错误；内存中的结果仍然完整。如果无法写入 `junit.xml`、`summary.md` 或 `ctrf.json`，则改为在对应报告器的 stderr 上输出一行消息 | infrastructure | 3 |
+| `EVALUATE_FAILED` | `browser.evaluate` 在页面中抛出异常、`electron.evaluate` 在主进程抛出异常或 `window.evaluate` 在窗口页面中抛出异常（`@e2e-dev/electron`）、`browser.clock` 执行页面定时器时抛出异常，或页面删除或替换了引擎页内代码所需的 JavaScript 内置对象（例如 `Map`），导致后续求值和定位器失败（`@e2e-dev/web`） | test | 1 |
 | `INTERRUPTED` | 用户或 CI 信号中止了运行。被 `--max-failures` 或时间限制提前结束的测试也使用此错误码，消息会指出该限制；这种运行的退出码为 1，而非 130 | interrupted | 130 |
 
 #### 测试代码错误
@@ -178,5 +196,24 @@ export class AgentError extends Error {
 | 错误码 | 触发条件 | 类别 | 退出码 |
 | --- | --- | --- | ---: |
 | `INVALID_ARGUMENT` | 测试代码中的参数校验拒绝了某个参数 | test | 1 |
-| `INVALID_LOCATOR` | 测试代码中的参数校验拒绝了定位器的参数 | test | 1 |
+| `INVALID_LOCATOR` | 测试代码中的参数校验拒绝了定位器的参数，或引擎无法解析传入的选择器（格式错误的 CSS 选择器、`xpath=`、`text=/(/` 或未知引擎） | test | 1 |
+| `CANCELLED` | `test.step()`、`request` 调用或引擎提供的测试夹具调用（如 `browser.evaluate`）在执行期间被中止，例如达到测试超时。也包括在已超时的测试体或钩子遗留的工作中调用 `test.step()` | test | 1 |
 | `ERROR` | 测试代码抛出了无法归入其他错误码的值 | test | 1 |
+
+## 常见错误
+
+失败运行中最常出现的错误码，以及常见原因和修复方法。[调试运行](/debugging)演示了排查失败的完整步骤。
+
+| 错误码 | 常见原因 | 修复方法 |
+| --- | --- | --- |
+| `APP_UNREACHABLE` | `app.url` 无响应，或 `app.command` 从未就绪。在 iOS 上，消息可能改为指出自动化运行器 | 设置 `app.command.log` 并查看日志；检查端口；调高 `app.command.startupTimeout`。对于 iOS 运行器，按消息提示操作（参阅[移动端](/mobile#troubleshooting)） |
+| `APP_ALREADY_RUNNING` | 运行器尝试启动 `app.command` 时，`app.url` 上已有进程提供服务 | 停止该进程，或在本地运行中设置 `reuseExisting: true` |
+| `LOCATOR_NOT_FOUND` | 角色或名称不对、文本未精确匹配、元素位于 iframe 内，或页面未打开 | 检查标记中的无障碍名称；尝试 `exact: false`；对 iframe 使用 `browser.frameLocator`；使用 `--headed` 查看 |
+| `LOCATOR_AMBIGUOUS` | 匹配到多个元素：隐藏的重复项或重复的标签 | 添加 `{ name }`、限定在容器下，或使用 `filter`、`first()`、`{ visible: true }` |
+| `ASSERTION_FAILED` | 预期不对，或状态在 5 秒后才稳定；对于 `agent.assert`，判定为假 | 对照截图检查；在匹配器上设置 `{ timeout }`；改写断言描述 |
+| `ASSERTION_INCONCLUSIVE` | `agent.assert` 或 `agent.extract` 询问的内容未显示在屏幕上：位于其他页面、仍在加载，或仅以像素呈现 | 先打开或等待正确屏幕；如果答案仅在像素中，添加 `vision: true`（消息会提示） |
+| `ACTION_FAILED` | 元素被遮挡、禁用或已脱离 DOM，或操作超时 | 先用 `expect` 等待正确条件；关闭遮罩层 |
+| `STEP_BUDGET_EXHAUSTED`、`STEP_TIMEOUT` | 智能体耗尽了操作次数、模型调用次数或时间 | 将目标限定为单个步骤。调高智能体条目的 `maxSteps` 或 `maxModelCalls` 以增加预算，调高配置的 `timeout` 用于 `act` 步骤，或调高智能体的 `judgmentTimeout` 用于 `assert`、`waitFor` 和 `extract` |
+| `MODEL_UNAVAILABLE` | 配置中未构造模型、模型的密钥变量未设置，或 GitHub Copilot 未向你的账户提供配置的模型 | 参阅[模型](/models)；密钥问题请设置消息指出的变量；Copilot 问题参阅[选择模型](/subscriptions#pick-a-model) |
+| `MODEL_PROVIDER_FAILED` | 密钥无效、触发速率限制、额度不足，或单次请求的每次尝试都在 120 秒内未收到回答 | 检查提供方读取的密钥和额度；对于较慢的本地模型，缩小屏幕（`agents.<name>.maxObservationBytes`）或换用更快的模型 |
+| `MODEL_REFUSED` | 模型拒绝了提示词（结束原因为 `content-filter`）。退出码 1 | 改写指令，或换用其他模型 |

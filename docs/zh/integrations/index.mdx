@@ -1,12 +1,12 @@
 ---
-title: 托管浏览器和设备
+title: 集成
 sidebarTitle: 概览
-description: 与托管浏览器和设备服务的官方集成，每个服务对应一个包。
-"og:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
-"twitter:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
+description: "在托管浏览器和设备上运行 e2e 测试，使用 AgentMail 和 Resend 读取应用邮件，并使用 emulate 运行本地 API 模拟器。"
 ---
 
-每个官方集成都以一个包的形式，通过引擎的提供方接口，从托管服务为测试目标提供 `browser` 或 `device`。只需修改配置中测试目标的 `browser` 或 `device`。
+你可以将 e2e 与托管浏览器和设备、邮件服务以及 API 模拟器配合使用。为你的测试目标接入托管提供方、读取应用发送的邮件，或为第三方 API 运行本地模拟器。
+
+## 浏览器和设备
 
 <CardGroup cols={2}>
   <Card title="Cloudflare Browser Run" icon="/images/integrations/cloudflare.svg" href="/integrations/browser-run">
@@ -14,6 +14,9 @@ description: 与托管浏览器和设备服务的官方集成，每个服务对�
   </Card>
   <Card title="Kernel" icon="/images/integrations/kernel.svg" href="/integrations/kernel">
     `@e2e-dev/kernel`：为网页端测试目标提供托管 Chromium，每个工作进程或每个测试使用一个浏览器。
+  </Card>
+  <Card title="Notte" icon="/images/integrations/notte.svg" href="/integrations/notte">
+    `@e2e-dev/notte`：为网页端测试目标提供 Notte 云端浏览器，每次测试尝试使用一个会话。
   </Card>
   <Card title="Lightpanda" icon="/images/integrations/lightpanda.svg" href="/integrations/lightpanda">
     `@e2e-dev/lightpanda`：开源无头模式浏览器，在你自己的机器上为每个工作进程槽位启动一个实例，不使用 Chromium。
@@ -39,10 +42,34 @@ description: 与托管浏览器和设备服务的官方集成，每个服务对�
   <Card title="E2B" icon="/images/integrations/e2b.svg" href="/integrations/e2b">
     `@e2e-dev/e2b`：为移动端测试目标提供 Android 16 沙箱，为网页端测试目标提供 Chromium 沙箱。
   </Card>
+  <Card title="Revyl" icon="/images/integrations/revyl.svg" href="/integrations/revyl">
+    `@e2e-dev/revyl`：为移动端测试目标提供托管 iOS 模拟器和 Android 模拟器（从 `https` URL 安装应用），以及为网页端测试目标提供托管 Chrome。
+  </Card>
+</CardGroup>
+
+## 邮件
+
+<CardGroup cols={2}>
+  <Card title="AgentMail" icon="/images/integrations/agentmail.svg" href="/integrations/agentmail">
+    `agentmail`：为每个测试提供一个临时 AgentMail 收件箱，用于读取你的应用发送的邮件。
+  </Card>
+  <Card title="Resend" icon="/images/integrations/resend.svg" href="/integrations/resend">
+    `resend`：在你的测试中读取应用通过 Resend 发送的邮件。
+  </Card>
+</CardGroup>
+
+## API 模拟器
+
+<CardGroup cols={2}>
+  <Card title="emulate" icon="/images/integrations/emulate.svg" href="/integrations/emulate">
+    `emulate`：GitHub、Stripe、Resend 等 API 的本地模拟器，作为 e2e 服务启动，无需 API 密钥或网络。
+  </Card>
 </CardGroup>
 
 ## 使用尚无集成的服务
 
-对于其他服务，在项目中编写一个小型提供方：网页端引擎使用 [`BrowserProvider`](/reference/web)，移动端引擎使用 [`DeviceProvider`](/mobile#hosted-devices)。
+对于尚无集成的浏览器或设备服务，可以在项目中编写一个小型提供方：网页端引擎使用 [`BrowserProvider`](/reference/web#hosted-browsers)，移动端引擎使用 [`DeviceProvider`](/mobile#hosted-devices)。对于应用所需的其他依赖项，请自行编写一个[服务](/services)。
+
+## 在 CI 中运行
 
 要在 GitHub Actions、Expo Workflows 或 Norrix 等 CI 服务上运行 e2e，请参阅[持续集成](/ci)。

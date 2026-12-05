@@ -1,6 +1,6 @@
 ---
 title: 从 TesterArmy 迁移
-description: 将 TesterArmy 中保存的测试转换为在你的代码仓库和 CI 中运行的 e2e 测试。
+description: "从 TesterArmy 迁移到 e2e，将保存的测试转换为在你自己的代码仓库和 CI 中运行的 e2e 测试，并附有每个步骤的映射表。"
 ---
 
 import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
@@ -28,7 +28,7 @@ TesterArmy 中保存的测试是一组自然语言步骤，由 QA 智能体在 T
 
 </SetupPrompt>
 
-对于跨多个会话的迁移，[`migrate-to-e2e` 技能](/coding-agents#migrate-an-existing-suite)会在进度文件中记录已迁移的内容，并保留 TesterArmy 测试，直到你逐个停用它们。
+对于跨多个会话的迁移，[`migrate-to-e2e` 技能](/migrate#let-an-agent-migrate-the-suite)会在进度文件中记录已迁移的内容，并保留 TesterArmy 测试，直到你逐个停用它们。
 
 ## 连接 TesterArmy MCP 服务器
 

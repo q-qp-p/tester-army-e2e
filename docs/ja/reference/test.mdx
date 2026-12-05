@@ -1,6 +1,6 @@
 ---
 title: test
-description: テスト、セットアップテスト、グループ、フック、オプション、フィクスチャ。
+description: "e2e の test API リファレンス。テスト、セットアップテスト、グループ、フックの宣言、オプションの設定、スキップ、test.extend によるフィクスチャの追加を説明します。"
 "og:image": "https://e2e.com/docs/images/og/reference/test.png?v=d1ad3b01c3"
 "twitter:image": "https://e2e.com/docs/images/og/reference/test.png?v=d1ad3b01c3"
 ---
@@ -39,18 +39,20 @@ describe('checkout', { tags: ['billing'] }, () => {
 | [`test.fail`](#test-fail) | `TestCase \| void` |
 | [`test.setTimeout`](#test-settimeout) | `void` |
 | [`test.slow`](#test-slow) | `void` |
+| [`test.step`](#test-step) | `Promise<T>` |
 | [`test.only`](#test-only) | `TestCase` |
 | [`test.setup`](#test-setup) | `TestCase` |
 | [`test.extend`](#test-extend) | `TestAPI` |
 | [`describe`](#describe) | `void` |
 | [`describe.fail`](#describe-fail) | `void` |
+| [`describe.configure`](#describe-configure) | `void` |
 | [`describe.only`](#describe-only) | `void` |
 | [フック](#hooks) | `void` |
 
 `describe` と 4 つのフックはトップレベルからもエクスポートされます。`test.describe`、`test.beforeEach` などと同じ関数です。`import { describe, beforeEach, test } from 'e2e'` のように使えます。
 
 - `e2e` からインポートしたテストごとのフックには、すべてのエンジンが持つ[組み込みフィクスチャ](#fixtures)の型が付きます。
-- `@e2e-dev/web` と `@e2e-dev/mobile` は、それぞれ `browser` または `device` フィクスチャの型を付けた `test`、`describe`、4 つのフックをエクスポートします。テストファイルは 1 つのインポート元から登録できます。
+- `@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop`、`@e2e-dev/electron` は、それぞれ `browser`、`device`、`desktop`、`electron` フィクスチャの型を付けた `test`、`describe`、4 つのフックをエクスポートします。テストファイルは 1 つのインポート元から登録できます。
 - 独自のフィクスチャで拡張した `test` では、`test.beforeEach` を通して登録したフックから、それらのフィクスチャを使えます。
 
 モジュールの評価中以外にテスト、グループ、フックを登録すると、`COLLECTION_ERROR` をスローします。完全な宣言は[型](#types)にあります。
@@ -93,16 +95,7 @@ test.skip('not on this tenant'); // inside a body, always
 - オプションで収集時にスキップするには、[`skip`](#skip) を使います。
 - 登録時の戻り値は `TestCase`、テスト本体内では `void` です。
 
-無効な機能フラグなど、実行時に判明する条件には、テスト本体内で `test.skip(condition, reason)` を呼び出します。
-
-```ts
-test('switches organizations', { session: 'admin' }, async ({ app, agent }) => {
-  const organizations = await listOrganizations();
-  test.skip(organizations.length < 2, 'the demo tenant has a single organization');
-  await app.open('/backend');
-  await agent.act(`switch to the organization "${organizations[1].name}"`);
-});
-```
+テスト本体内で、実行時に判明する条件に対して呼び出す場合：
 
 - 条件が true なら、Playwright と同じく例外をスローします。呼び出し以降の処理は実行しません。
 - それまでに失敗がなければ、理由 `reason` とともに `skipped` と報告し、リトライしません。
@@ -126,10 +119,14 @@ test('switches organizations', { session: 'admin' }, async ({ app, agent }) => {
 test.todo('add checkout coverage');
 ```
 
-`skipped` として報告され、`skip.cause` と `skip.reason` は `todo` です。
-実行されず、attempt もありません。TODO だけを選択すると、他のスキップされた
-テストだけの場合と同様に `NO_TESTS` で失敗します。シリアルグループ内で
-登録すると `COLLECTION_ERROR` になります。
+- テストは実行されず、試行もありません。`skipped` と報告され、`skip.cause` と `skip.reason` はともに `todo` になります。
+- TODO テストだけを選択すると、`--pass-with-no-tests` が指定されていない限り `NO_TESTS` で失敗します。
+- テストオプションは受け付けず、`TestCase` を返します。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `COLLECTION_ERROR` | タイトルの後に本体や他の引数を渡して呼び出した場合。本体のあるテストには [`test.skip`](#test-skip) または [`test.fixme`](#test-fixme) を使います。 |
+| `COLLECTION_ERROR` | 直列実行グループ内で呼び出した場合。代わりに直列の `describe` に [`skip`](#skip) を設定します。 |
 
 #### `test.fixme`
 
@@ -165,7 +162,6 @@ test.skipIf(process.env.CI)('opens the system dialog', async ({ app }) => {});
 - Vitest と同じく、真と評価される値なら何でもスキップします。
 - スキップされるテストは `test(title, { skip: true }, fn)` と同じです。本体は実行せず、ほかのオプションは保持します。
 - [`skip`](#skip) オプションがあれば条件にかかわらずスキップし、その理由文字列を報告します。
-- 直列実行グループの外では、条件が偽と評価される場合、通常の `test` と同じように登録します。
 - [`test`](#test) と同じ 2 つの形式を受け付け、同じフィクスチャを持ちます。拡張した `test` でも同様です。
 
 | エラー | 発生条件 |
@@ -249,7 +245,7 @@ test.fail('known gap'); // inside a body, always
 test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {}); // by option
 ```
 
-To mark every test in a group, use [`describe.fail`](#describe-fail).
+グループ内のすべてのテストに印を付けるには、[`describe.fail`](#describe-fail) を使います。
 
 - 呼び出し後もテスト本体は続行します。`beforeEach` フックから印を付けることもできます。
 - アサーションやアクションの失敗、スローされたエラー、タイムアウトは、テストを `passed` にします。レポートには理由とエラーが残ります。
@@ -303,13 +299,40 @@ test('renders the report', async ({ platform }) => {
 - その時点で有効なタイムアウトを 3 倍にします。[`test.setTimeout`](#test-settimeout) と同じく試行の開始から数え、その規則に従います。`test.setTimeout(10_000)` の後なら 30 秒になります（上限は 2147483647 ミリ秒）。
 - Playwright と同じく、1 回の試行で効くのは 1 回だけです。本体や `beforeEach` フックでの 2 回目以降の呼び出しは何もしません。後から `test.setTimeout` を呼ぶとタイムアウトは置き換わります。
 - 条件が偽なら何もしません。理由は読み手のためのもので、レポートには残りません。
-- リトライは [`timeout`](#timeout) オプションの値から始まります。
 - `test.slow(title, fn)` はありません。本体の最初で `test.slow()` を呼ぶか、`timeout` を渡してください。
 
 | エラー | 発生条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | `afterEach` フック、`afterAll` フック、フィクスチャの後処理、ホストされたセッションから呼び出した場合。テストやフックの終了後も動き続けているコードから呼び出した場合も同様です。 |
 | `COLLECTION_ERROR` | 実行中のテストやフックの外で呼び出した場合（条件が偽でも同様）、または `test.slow(title, fn)`。そこでは `timeout` オプションを使ってください。 |
+
+#### `test.step`
+
+任意の名前を付けた 1 つのステップとして関数を実行します。レポートにはその名前が表示され、関数内で行われた呼び出しがその下にネストされます。
+
+```ts
+test('buys a ticket', async ({ screen }) => {
+  await test.step('Log in as test user', async () => {
+    await screen.getByLabel('Email').fill('ada@example.com');
+    await screen.getByRole('button', 'Log in').tap();
+  });
+  const total = await test.step('Read the total', () => screen.getByTestId('total').textContent());
+});
+```
+
+- 関数の戻り値をそのまま返します。
+- ステップはネストできます。別の `test.step` の中にある `test.step` は、その下に一覧表示されます。
+- 関数が例外をスローすると、ステップは失敗になり、エラーはテストに伝わります。続行したい場合はキャッチしてください。
+- テスト本体、`beforeEach` や `afterEach` フック、またはフィクスチャから呼び出します。`beforeAll` や `afterAll` フック、ワーカーフィクスチャ、`openHost()` セッションでは関数は実行されますが、レポートにステップは記録されません。
+- フィクスチャ内では、`use()` の前または後に呼び出します。テストスコープのフィクスチャで `use()` を囲むように `test.step` を呼ぶと、テストは `STEP_NOT_AWAITED` で失敗します。
+- 内部で [`expect.soft`](/reference/expect#soft-assertions) が失敗しても、ステップ自体は失敗になりません。内部で `test.skip()` を呼ぶとテストがスキップされ、ステップは成功になります。
+- [`e2e run --step`](/reference/cli#e2e-run) は `test.step` 自体ではなく、その内部の各呼び出しの前で停止します。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | タイトルが空でない文字列でない場合、または関数が渡されなかった場合。 |
+| `CANCELLED` | タイムアウトを過ぎたテスト本体やフックなど、そのフェーズの終了後も動き続けている処理から呼び出した場合。 |
+| `COLLECTION_ERROR` | 収集時など、実行中のテスト、フック、フィクスチャ、`openHost()` セッションの外から呼び出した場合。 |
 
 #### `test.only`
 
@@ -346,7 +369,6 @@ test.setup('authenticate', { sessions: ['member'] }, async ({ app, screen, sessi
 
 ```ts
 export interface SetupSession {
-  /** Saves state under a setup-declared name. */
   save(name: string): Promise<void>;
 }
 ```
@@ -368,7 +390,10 @@ export const test = base.extend<{ device: Device }>(); // types only
 
 - 引数なしの `extend` は型だけを絞り込みます。実行時には同じ `test` を返し、エンジンが提供する組み込みフィクスチャの型を付けます。実行時のフィクスチャは、引き続きターゲットのエンジンから解決します。グローバルな `declare module` による拡張なしで、デバイス、デスクトップ、Web の API に型を付けられます。
 - 定義を渡すと、独自のフィクスチャを追加します。[独自のフィクスチャ](#your-own-fixtures)を参照してください。
-- 1 番目の型引数は、テストフィクスチャの型を指定します。2 番目の型引数は、[ワーカーフィクスチャ](#worker-fixtures)の型を指定します。ワーカーフィクスチャは `beforeAll` と `afterAll` からも参照できます。`@e2e-dev/mobile` は、`device`、`app`、`screen` の型をそこに指定しています。
+- 型引数は次の順序で指定します。
+  1. テストフィクスチャ。
+  2. [ワーカーフィクスチャ](#worker-fixtures)。`beforeAll` と `afterAll` でも利用できます。`@e2e-dev/mobile` の `device`、`app`、`screen` はここに型指定されています。
+  3. 設定の型（`typeof config`）。設定からフィクスチャの型を導出するために使います。[ターゲットをまたいだエンジンフィクスチャ](#engine-fixtures-across-targets)を参照してください。
 
 #### `describe`
 
@@ -383,7 +408,7 @@ describe('checkout', { tags: ['smoke'], serial: true }, () => {
 });
 ```
 
-- グループはテストの[オプション](#options)に加え、[`serial`](#serial) を受け取ります。
+- グループはテストの[オプション](#options)に加え、[`serial`](#serial) と [`parallel`](#parallel) を受け取ります。
 - 本体は同期的に実行します。
 
 | エラー | 発生条件 |
@@ -393,8 +418,7 @@ describe('checkout', { tags: ['smoke'], serial: true }, () => {
 
 #### `describe.fail`
 
-Declares a group whose tests are all expected to fail, the same as
-`fail: true` on `describe`. For a reason, use the [`fail`](#fail) option.
+`describe` に `fail: true` を指定した場合と同じく、すべてのテストが失敗することを期待するグループを宣言します。理由を付けるには [`fail`](#fail) オプションを使います。
 
 ```ts
 describe.fail('legacy checkout', () => {
@@ -404,15 +428,35 @@ describe.fail('legacy checkout', () => {
 describe('legacy checkout', { fail: 'old payment form' }, () => {}); // with a reason
 ```
 
-- Each test is judged on its own, as with [`test.fail`](#test-fail): a
-  failure passes it, and a pass fails it with `UNEXPECTED_PASS`.
-- A `fail` reason on a test or an inner group wins over an outer one.
-  `fail: false` on a test or an inner group does not unmark it.
+- 各テストは [`test.fail`](#test-fail) と同じく個別に判定します。失敗すれば成功となり、成功すると `UNEXPECTED_PASS` で失敗になります。
+- テストまたは内側のグループの `fail` 理由が、外側の理由より優先されます。テストや内側のグループに `fail: false` を指定しても、印は解除されません。
 
-| Throws | When |
+| エラー | 発生条件 |
 | --- | --- |
-| `COLLECTION_ERROR` | The group is serial or inside a serial group, or a serial group is inside it. |
-| `COLLECTION_ERROR` | A `fail` option on `describe.fail`. It is also a type error. |
+| `COLLECTION_ERROR` | グループが直列実行グループであるか、直列実行グループの内側にある場合、または直列実行グループを内側に含む場合。 |
+| `COLLECTION_ERROR` | `describe.fail` に `fail` オプションを指定した場合。型エラーにもなります。 |
+
+#### `describe.configure`
+
+呼び出されたスコープ（囲んでいる `describe`、またはトップレベルならファイル全体）に [`parallel`](#parallel) を設定します。
+
+```ts
+import { describe, test } from 'e2e';
+
+describe.configure({ parallel: true }); // every test of this file
+
+test('lists orders', async ({ screen }) => {});
+test('lists invoices', async ({ screen }) => {});
+```
+
+- 呼び出しは、そのスコープのテストの前でも後でも置けます。
+- トップレベルで `{ parallel: false }` を指定すると、[`fullyParallel`](/reference/config#fullyparallel) が有効でもファイル内のテストを順番に実行します。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `COLLECTION_ERROR` | `describe` のオプションや前の呼び出しによって、そのスコープにすでに `parallel` が設定されている場合。 |
+| `COLLECTION_ERROR` | `parallel` 以外のキーが指定された場合。 |
+| `COLLECTION_ERROR` | [`parallel`](#parallel) に挙げられているエラー条件に該当する場合。 |
 
 #### `describe.only`
 
@@ -433,7 +477,7 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 - 対象を絞ったグループの内側に `test.only` や `describe.only` があると、Playwright と同じくそのグループの対象が狭まり、グループ内では内側で対象にしたテストだけを実行します。
 - 対象を絞ったグループ内のスキップしたテストも対象のままで、`explicit`、`fixme`、`todo` のうち自身のスキップ原因で報告します。
 - 対象を絞ったグループがあると、CI では `ONLY_IN_CI` で実行が失敗します。
-- serial グループはグループ全体を対象にできます。serial グループは 1 単位として実行するため、その内側の `only` は拒否します。
+- 直列実行グループはグループ全体を対象にできます。
 
 | エラー | 発生条件 |
 | --- | --- |
@@ -491,25 +535,20 @@ test.beforeAll(async ({ database, device }) => {
 });
 ```
 
-モジュールは、リトライ、直列実行グループ、セットアップテストごとに再インポートされるため、それぞれで `beforeAll` が再び実行されます。
+モジュールは、リトライ、直列実行グループ、セットアップテストごとに再インポートされるため、それぞれで `beforeAll` が再び実行されます。[並列実行](#parallel)スコープの各バッチでも同様です。
 
 受け取るのは[ワーカーフィクスチャ](#worker-fixtures)だけです。
 
-- そのターゲットでスコープがワーカーになる[組み込みフィクスチャ](#fixtures)。`platform` と、モバイルターゲットでは `device`、`app`、`screen` です。
+- そのターゲットでスコープがワーカーになる[組み込みフィクスチャ](#fixtures)。`platform`、`services` と、モバイルターゲットでは `device`、`app`、`screen` です。
 - フックの登録に使った `test` のワーカーフィクスチャ。フックが指定したものと、`auto: true` で宣言したものをセットアップします。
 
 ブラウザターゲットでは、`browser`、`app`、`screen` はテストフィクスチャです。UI のセットアップは `beforeEach` に置いてください。
 
-モバイルターゲットでは、次のように動作します。
-
-- テストが入るスコープの `beforeAll` フックは、専用の短いエンジン試行 1 回の中でまとめて実行します。この試行は何も起動しません。テストが出るスコープの `afterAll` フックも同様です。
-- この試行は、`device`、`app`、`screen` のいずれかを指定した最初のフックで開かれます。これらのいずれかを指定するワーカーフィクスチャを使うフックも同じ扱いです。どれも指定しないフックは、試行を開きません。
-- 直列実行グループ、または `e2e mcp` セッションが実行するテストでは、フックはすでに開いている試行の上で実行します。
-- その試行を開けない場合や、実行が中断された場合も、フックは実行します。その場合、`device`、`app`、`screen` を読み取ると、理由を示す例外をスローします。試行を開けなかった失敗は、フェーズ `launch` の 1 件の実行エラーになります。
+モバイルターゲットでは、`beforeAll` と `afterAll` フックは何も起動しません。エンジンを開けない場合や、実行が中断された場合も、フックは実行します。その場合、`device`、`app`、`screen` を読み取ると、理由を示す例外をスローします。オープンに失敗した場合は、フェーズ `launch` の 1 件の実行エラーになります。
 
 スイートのフックが実行したステップは、どのテストの記録にも含まれません。失敗した場合、エラーにはそのフックのスコープが示されます。
 
-各 `beforeAll` フックは設定の `timeout` で動きます。その中で [`test.setTimeout`](#test-settimeout) または [`test.slow`](#test-slow) を呼ぶとそのフックのタイムアウトが変わり、その後にフックが行うエンジンの呼び出しも変更後のタイムアウトで動きます。フックが名前で指定するワーカーフィクスチャは本体の実行前にセットアップされるため、設定の `timeout` のままです。
+各 `beforeAll` フックは設定の `timeout` で動きます。その中で [`test.setTimeout`](#test-settimeout) または [`test.slow`](#test-slow) を呼ぶとそのフックのタイムアウトが変わります。フックが名前で指定するワーカーフィクスチャは本体の実行前にセットアップされるため、設定の `timeout` のままです。
 
 | エラー | 発生条件 |
 | --- | --- |
@@ -518,7 +557,7 @@ test.beforeAll(async ({ database, device }) => {
 
 #### `afterAll`
 
-スイートのインスタンスを後処理するフックを登録します。その実行領域でスコープ内の最後のテストが終わると、直ちに実行します。
+スイートのインスタンスを後処理するフックを登録します。スコープ内の最後のテストが終わると、直ちに実行します。
 
 ```ts
 afterAll(async () => {
@@ -526,11 +565,11 @@ afterAll(async () => {
 });
 ```
 
-失敗によって破棄する実行領域では、`beforeAll` が開始したすべてのスコープで `afterAll` を実行します。[`beforeAll`](#beforeall) と同じフィクスチャを受け取り、`cleanupTimeout` 以内に完了する必要があります。例外をスローすると、`beforeAll` と同じく `HOOK_FAILED` になります。
+失敗した後も、テストが入ったすべてのスコープ（`beforeAll` がないスコープも含む）で `afterAll` を実行します。ワーカー自体が強制終了された場合は実行できません。[`beforeAll`](#beforeall) と同じフィクスチャを受け取り、`cleanupTimeout` 以内に完了する必要があります。例外をスローすると、`beforeAll` と同じく `HOOK_FAILED` になります。
 
 #### イベントループのブロック
 
-フィクスチャ、`beforeEach`、テスト本体、`afterEach` の `while (true) {}` などでワーカーのイベントループをブロックすると、そのワーカーのすべてのタイマーが止まります。そのため、ワーカー自身はタイムアウトを検出できません。
+フィクスチャ、`beforeEach`、テスト本体、`afterEach` の `while (true) {}` などでワーカーのイベントループをブロックするテストは、そのワーカー自身ではタイムアウトできません。
 
 - テストのタイムアウトからさらに `cleanupTimeout`（最低 5 秒）が過ぎてもワーカーが応答しなければ、ランナーが強制終了します。
 - その試行は、先行する試行の後に、`TEST_TIMEOUT` を伴う `timed-out` として報告します。アーティファクトはなく、リトライしません。
@@ -552,15 +591,17 @@ afterAll(async () => {
 | [`fail`](#fail) | `boolean \| string` | - |
 | [`only`](#only) | `boolean` | - |
 | [`platforms`](#platforms) | `readonly string[]` | - |
+| [`targets`](#targets) | `readonly string[]` | すべてのターゲット |
 | [`session`](#session) | `string` | - |
 | [`agentContext`](#agentcontext) | `string` | - |
 | [`agent`](#agent) | `string \| readonly string[]` | 実行全体のエージェント |
 | [`trace`](#trace) | `RecordingMode` | 実行全体の設定 |
 | [`video`](#video) | `RecordingMode` | 実行全体の設定 |
 | [`serial`](#serial) | `boolean` | - |
+| [`parallel`](#parallel) | `boolean` | - |
 | [`sessions`](#sessions) | `readonly string[]` | 必須 |
 
-`test` は `serial` と `sessions` 以外を受け付けます。`describe` は `sessions` 以外を受け付けます。`test.setup` では `sessions` が必須で、`session`、`only`、`skip`、`fail` は受け付けません。
+`test` は `serial`、`parallel`、`sessions` 以外を受け付けます。`describe` は `sessions` 以外を受け付けます。`test.setup` では `sessions` が必須で、`session`、`only`、`skip`、`fail` は受け付けません。
 
 優先順位は、テスト、最も近いグループ、外側のグループ、設定、組み込みのデフォルト値の順です。[直列実行グループ](#serial)内では、グループの `retries`、`trace`、`video` を適用します。
 
@@ -586,7 +627,7 @@ test('imports a large file', { timeout: 300_000 }, async ({ app }) => {}); // de
 test('checks out', { retries: 2 }, async ({ app }) => {}); // default: config.retries
 ```
 
-0〜10 の整数で指定します。
+0〜10 の整数で指定します。どの失敗がリトライ対象になるかは [`retries`](/reference/config#retries) を参照してください。
 
 #### `tags`
 
@@ -608,7 +649,7 @@ test('exports a PDF', { skip: 'PDF export is off on staging' }, async ({ app }) 
 
 #### `fail`
 
-テストの失敗を期待します。[`test.fail`](#test-fail) を参照してください。文字列は理由になります。 A layer with `true` or any string marks, and the innermost reason wins. Not allowed on, inside, or around a serial group.
+テストの失敗を期待します。[`test.fail`](#test-fail) を参照してください。文字列は理由になります。いずれかの階層で `true` または任意の文字列を指定すると印が付き、最も内側の理由が優先されます。直列実行グループ自体、その内側、または外側では使えません。
 
 ```ts
 test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {});
@@ -631,6 +672,23 @@ describe('checkout', { only: true }, () => {});
 ```ts
 test('uses Face ID', { platforms: ['ios'] }, async ({ app }) => {});
 ```
+
+#### `targets`
+
+テストを実行する、設定内の[ターゲット](/reference/config#targets)の名前です。それ以外のターゲットではスキップします。最も内側の指定を優先します。2 つのブラウザや同じアプリの 2 つのビルドなど、`platforms` では区別できないターゲットを分けるときに使います。
+
+```ts
+test('two users', { targets: ['chromium'] }, async ({ screen }) => {});
+describe('developer tools', { targets: ['devtools'] }, () => {});
+```
+
+- `platforms` も同時に指定した場合、両方に一致するターゲットでのみ実行します。
+- `targets` はフィクスチャの型を変えません。型を絞るには `platforms` を追加してください。
+- 選択されたテストが依存する `test.setup` は、そのテストのターゲットでも実行される必要があります。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `COLLECTION_ERROR` | リストが空の場合、名前が重複している場合、または設定で宣言されていないターゲット名が含まれている場合。 |
 
 #### `session`
 
@@ -710,12 +768,39 @@ describe('checkout', { serial: true }, () => {
 - メンバーには、直列実行の `describe` またはそれを囲むグループの `trace` と `video` を適用します。動画はグループの試行ごとに 1 本記録します。
 - ファイルの読み込みやセッションの起動に失敗し、グループの試行が始まらないこともあります。その場合、最初のメンバーをそのエラーで失敗にし、残りは原因 `serial-predecessor-failed` でスキップします。起動中に実行が中断された場合は、代わりに全メンバーをスキップします。
 - リトライが中断された場合や、メンバーの実行まで到達しなかった場合、各メンバーは最後に実行された試行の判定と所要時間を保持します。
-- 終了コードは、ほかのテストと同じくエラーの分類に従います。
 
 | エラー | 発生条件 |
 | --- | --- |
-| `COLLECTION_ERROR` | メンバーが `retries`、`trace`、`video`、`session`、`platforms`、`skip`、`only`、または入れ子の `serial` を指定した場合。 |
+| `COLLECTION_ERROR` | メンバーが `retries`、`trace`、`video`、`session`、`platforms`、`targets`、`skip`、`only`、または入れ子の `serial` を指定した場合。 |
+| `COLLECTION_ERROR` | グループ内の `describe` が `targets` を指定した場合。 |
 | `COLLECTION_ERROR` | メンバーが `test.skip(title, fn)`、`test.todo(title)`、`test.skipIf`、`test.runIf`、または `test.fixme(title, fn)` で登録された場合。 |
+
+#### `parallel`
+
+`describe` 専用です。`true` にすると、グループ内のテストを別々のワーカーで同時に実行します。デフォルトでは、ファイル内のテストは 1 つのワーカーで順番に実行されます。
+
+```ts
+describe('reports', { parallel: true }, () => {
+  test('exports a CSV', async ({ screen }) => {});
+  test('exports a PDF', async ({ screen }) => {});
+});
+```
+
+- ファイル全体に設定するには、トップレベルで [`describe.configure`](#describe-configure) を呼び出します。すべてのファイルに設定するには、[`fullyParallel`](/reference/config#fullyparallel) を設定します。
+- 同じワーカー上で個別に実行されるテストは、テストファイル内の状態を共有します。異なるワーカー上のテストは共有しないため、あるテストが次のテストのために残す状態をファイル内に持たないでください。`beforeAll` とその `afterAll` はその状態の上で複数回実行されることがあるため、`afterAll` で閉じるものは `beforeAll` で作成してください。
+- 共有するテストやフックは、プロジェクト内の ES モジュールで宣言してください。CommonJS モジュール、`node_modules` 内のパッケージ、および Bun 上のすべてのインポートモジュールは 1 つのインスタンスのままになるため、そこで宣言したテストやフックはリトライ時、失敗したテストの後のテスト、およびそれをインポートする 2 つ目のファイルから欠落します。
+- 並列実行スコープ内の[直列実行](#serial)グループは、引き続き 1 つのワーカー上で 1 単位として実行されます。
+- `false` にすると、並列実行スコープ内のグループを 1 つのワーカー上で順番に実行します。
+- 外側に `beforeAll` または `afterAll` フックがあるテストは、エージェントごとに最大でターゲットのワーカー数までのバッチに分けて実行します。各バッチは 1 つのワーカーで順番に実行し、フックを 1 回実行します（テストが失敗した後も再実行します）。直列実行グループまたは `parallel: false` のグループは、外側のフックをさらにもう 1 回実行します。
+- テストの繰り返し実行（`--repeat-each`）は 1 つのワーカー上で順番に実行されるため、最初の 1 回がリプレイキャッシュを記録し、残りがそれを再生します。
+- ワーカー数が 1 の場合、テストは 1 つずつ実行されますが、宣言順になるとは限りません。
+- レポートにはテストを宣言順に表示します。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `COLLECTION_ERROR` | 直列実行グループの内側、または `parallel: false` のグループやファイルの内側で `true` を指定した場合。 |
+| `COLLECTION_ERROR` | `serial: true` のグループに `parallel` を指定した場合。 |
+| `COLLECTION_ERROR` | 真偽値以外の値を指定した場合。 |
 
 #### `sessions`
 
@@ -729,7 +814,7 @@ test.setup('authenticate', { sessions: ['member', 'admin'] }, async ({ session }
 
 ### フィクスチャ
 
-組み込みフィクスチャは、`test.extend` なしで `test` が持つフィクスチャです。すべてのエンジンに共通する 5 つと、ターゲットのエンジンが提供するものがあります。それぞれに、エンジンごとのスコープがあります。
+組み込みフィクスチャは、`test.extend` なしで `test` が持つフィクスチャです。すべてのエンジンに共通する 6 つと、ターゲットのエンジンが提供するものがあります。それぞれに、エンジンごとのスコープがあります。
 
 | 組み込みフィクスチャ | 型 | Web | モバイル |
 | --- | --- | --- | --- |
@@ -737,6 +822,8 @@ test.setup('authenticate', { sessions: ['member', 'admin'] }, async ({ session }
 | [`app`](/reference/app) | `App` | テスト | ワーカー |
 | [`screen`](/reference/screen) | `Screen` | テスト | ワーカー |
 | `platform` | `string` | ワーカー | ワーカー |
+| [`request`](/reference/request) | `APIRequest` | テスト | テスト |
+| [`services`](#services) | `Record<string, unknown>` | ワーカー | ワーカー |
 | [`session`](#test-setup) | `SetupSession` | テスト | テスト |
 | [`browser`](/reference/web) | `Browser` | テスト | - |
 | [`device`](/reference/mobile#device) | `Device` | - | ワーカー |
@@ -746,20 +833,54 @@ test.setup('authenticate', { sessions: ['member', 'admin'] }, async ({ session }
 - テストフィクスチャは、1 回のテスト試行に属します。テスト本体、`beforeEach`、`afterEach` が受け取ります。
 - ワーカーフィクスチャは、テストより長く存続します。`beforeAll`、`afterAll`、[ワーカーフィクスチャ](#worker-fixtures)も受け取ります。
 
-ブラウザのテストは新しいコンテキストで始まるため、Web では `app`、`screen`、`browser` はテストフィクスチャです。デバイスはテスト間で状態を保つため、モバイルでは `app`、`screen`、`device` はワーカーフィクスチャです。独自のエンジンでは、[`isolation`](/reference/engine#fixture-isolation) で設定します。
+独自のエンジンでは、[`isolation`](/reference/engine#fixture-isolation) でスコープを設定します。
 
 `session` は `test.setup` の本体だけに渡されます。コアのフィクスチャの説明は [`TestFixtures`](#testfixtures) にあります。それ以外のフィクスチャは、[独自のフィクスチャ](#your-own-fixtures)です。
 
-テスト本体、フック、フィクスチャ関数は、最初の引数の分割代入で、使うフィクスチャを指定します（`async ({ app, screen }) => {}`）。e2e は関数のソースから名前を読み取ります。[`test.each`](#test-each) や [`test.for`](#test-for) の本体は、行のあとの引数で指定します。
+エンジン固有のフィクスチャは、そのフィクスチャを持たないエンジンのターゲットでは `undefined` になります。[ターゲットをまたいだエンジンフィクスチャ](#engine-fixtures-across-targets)を参照してください。
+
+テスト本体、フック、フィクスチャ関数は、最初の引数の分割代入で、使うフィクスチャを指定します（`async ({ app, screen }) => {}`）。[`test.each`](#test-each) や [`test.for`](#test-for) の本体は、行のあとの引数で指定します。
 
 | エラー | 発生条件 |
 | --- | --- |
-| `COLLECTION_ERROR` | ターゲットで実行するテスト、またはそのフックが、ターゲットにないフィクスチャを指定した場合。テストはひとつも実行されません。`platforms` または `test.skipIf` を宣言すれば、そのターゲットでのスキップにできます。 |
+| `COLLECTION_ERROR` | ターゲットで実行するテスト、またはそのフックが、設定内のどのターゲットにもないフィクスチャを指定した場合。テストはひとつも実行されません。 |
 | `COLLECTION_ERROR` | テスト本体、フック、フィクスチャ関数が、オブジェクト全体（`async (fixtures) => {}`）、残余プロパティ（`{ app, ...rest }`）、または計算プロパティを受け取る場合。パラメーターを読み取れないバインド済み関数（`fn.bind()`）の場合も同様です。 |
 
 <Note>
 組み込みフィクスチャは遅延取得します。パラメーターリストで分割代入すると、テスト本体の最初の文より前に取得します。[独自のフィクスチャ](#your-own-fixtures)は、最初の `beforeEach` より前にセットアップします。
 </Note>
+
+#### `services`
+
+設定の [`services`](/reference/config#services) が yield した値を、名前をキーにして保持します。各ワーカー、`e2e mcp` セッション、または `openHost` ホストはデータのコピーを受け取ります。yield された各関数は、サービスを起動したプロセス（ランナー、`e2e mcp` サーバー、または `openHost` ホスト）で元の関数を呼び出し、結果のコピーを返す非同期関数になります。
+
+```ts
+import { expect, test as base } from 'e2e';
+import type config from '../e2e.config.ts';
+
+const test = base.extend<{}, {}, typeof config>();
+
+test('signing up sends one welcome email', async ({ app, screen, services }) => {
+  const inbox = await services.email.createInbox();
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(inbox.address);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  const email = await services.email.waitForEmail(inbox.address, { subject: /welcome/i });
+
+  expect(email.subject).toContain('Welcome');
+  expect(await services.email.received(inbox.address)).toHaveLength(1);
+});
+```
+
+すべてのワーカーが各サービスの 1 つのインスタンスを共有するため、テストは他のテストが作成した状態を観測できます。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 引数が関数、独自のクラスインスタンス、その他コピーできない値の場合。 |
+| その関数のエラー | サービスを起動したプロセスで関数が例外をスローした場合。 |
+| `Error` | 戻り値が関数、独自のクラスインスタンス、その他コピーできない値の場合。 |
 
 #### 独自のフィクスチャ
 
@@ -802,7 +923,7 @@ test('renames the workspace', async ({ workspace, screen }) => {
 | 関数または `[fn, { scope, auto }]` の組を値に持つプレーンオブジェクトではない定義、`'test'` と `'worker'` 以外のスコープ、真偽値ではない `auto`、`scope` と `auto` 以外のオプション、または空の名前 | インポート時に、フィクスチャ名を示す `COLLECTION_ERROR` |
 | 最初の引数を分割代入しない関数、そこで残余プロパティや計算プロパティを受け取る関数、またはバインド済み関数 | インポート時に、フィクスチャ名を示す `COLLECTION_ERROR` |
 | 互いを循環して指定するフィクスチャ | インポート時に、循環を示す `COLLECTION_ERROR` |
-| ターゲットにないフィクスチャ名を、そのターゲットで実行するテスト、そのフック、またはそれらが必要とするフィクスチャが指定した場合 | 収集時に `COLLECTION_ERROR` |
+| 設定内のどのターゲットにもないフィクスチャ名を、実行するテスト、そのフック、またはそれらが必要とするフィクスチャが指定した場合 | 収集時に `COLLECTION_ERROR` |
 | [拡張元のフィクスチャ](#extending-a-fixture)と異なる `scope` または `auto` | それがどのエンジンでも同じ場合はインポート時、それ以外は収集時に、両方を示す `COLLECTION_ERROR` |
 | 後の `extend` で宣言したフィクスチャを指定するフィクスチャ | 収集時に `COLLECTION_ERROR` |
 | `use` を呼ばずに戻る定義 | 試行の `beforeEach` で `TEST_SETUP_FAILED` |
@@ -811,7 +932,7 @@ test('renames the workspace', async ({ workspace, screen }) => {
 | `use` の後に例外をスローする定義 | 試行の `afterEach` で、そのエラー |
 
 <Note>
-テスト本体やフックが `timeout` に達した場合、処理自体はキャンセルせず、完了を待たなくなります。そのため、まだ動いている間に後処理が始まることがあります。このように待機を打ち切られた準備処理が後から `use` に到達すると、直ちに解決します。その後処理は実行全体から切り離して動くため、確保したリソースは解放されます。打ち切られた準備処理やフックが後から完了しても、後続のフィクスチャ、フック、テスト本体は開始しません。
+テスト本体やフックが `timeout` に達した場合、処理自体はキャンセルせず、完了を待たなくなります。そのため、まだ動いている間に後処理が始まることがあります。このように待機を打ち切られた準備処理が後から `use` に到達すると、`use` は直ちに解決するため、後処理コードは実行から切り離されて動き、スローされた例外は報告されません。打ち切られた準備処理やフックが後から完了しても、後続のフィクスチャ、フック、テスト本体は開始しません。フェーズ終了後に行ったアプリやデバイスの呼び出しは `CANCELLED` で失敗します。Node の `fetch` のようなその他のコードは引き続き実行されます。
 </Note>
 
 #### ワーカーフィクスチャ
@@ -832,9 +953,43 @@ export const test = base.extend<{}, { database: Database }>({
 - `[fn, { scope: 'worker', auto: true }]` は、指定の有無にかかわらず、その `test` から登録した最初のテストまたはスイートのフックでセットアップします。
 - 後処理は、ワーカーの終了時、エンジンを破棄する前に、最後にセットアップしたものから順に実行します。それぞれに `cleanupTimeout` があります。例外をスローした後処理は、フェーズ `cleanup` の実行エラーになります。
 - 参照できるのはワーカーフィクスチャだけです。そのターゲットでスコープがワーカーになる[組み込みフィクスチャ](#fixtures)、拡張元の `test` のワーカーフィクスチャ、同じ呼び出しで宣言したワーカーフィクスチャです。テストフィクスチャを指定すると `COLLECTION_ERROR` になります。
-- モバイルターゲットでは、ワーカーフィクスチャが受け取った `device`、`app`、`screen` は、呼び出した時点で実行中のテストまたはフックの中で動作します。後処理でもデバイスを操作できます。フィクスチャがそのいずれかを指定している場合、後処理は短いエンジン試行の中で実行し、どれも指定していない場合は試行なしで実行します。
-- ワーカーは、定義ごとに 1 つのインスタンスを保持します。テストファイルは、テストの失敗後や、直列実行グループ、セットアップテストごとに再インポートされるため、そのファイルで宣言したワーカーフィクスチャはそのたびに新しいインスタンスになり、古いインスタンスはワーカーが終了するまでセットアップされたまま残ります。ワーカーフィクスチャは、ファイルがインポートするモジュールで宣言してください。
+- モバイルターゲットでは、ワーカーフィクスチャが受け取った `device`、`app`、`screen` は、呼び出した時点で実行中のテストまたはフックの中で動作します。フィクスチャがそのいずれかを指定していれば、後処理でもデバイスを操作できます。
+- 共有するワーカーフィクスチャは、テストファイルからインポートするモジュールに置いてください。Node.js では、失敗後のモジュール再読み込みやフック登録のためにランナーが値を再利用できるよう、フィクスチャの登録を同期的に保ってください。フィクスチャのモジュールやその依存先にトップレベル `await` があると、先のインスタンスが有効なまま再読み込み時にもう一度セットアップが走ることがあります。非同期のセットアップはフィクスチャ関数の中で `await` してください。保持されるのはフィクスチャの値だけで、モジュールの変数ではありません。フックを登録するモジュールは、それをインポートするテストファイルごとに再評価されるため、共有する状態はフィクスチャの値を通してテストに渡してください。
+- 別のワーカーフィクスチャを指定するワーカーフィクスチャは、そのフィクスチャを `extend` で上書きする `test` ごとに（直接でも中間のフィクスチャ経由でも）別々のインスタンスを持ちます。`account` から作られる `client` は、`test` 用と `adminTest = test.extend({ account })` 用にそれぞれ 1 回ずつセットアップされ、各テストは自身のアカウントのクライアントを受け取ります。チェーン上で指定するすべてのフィクスチャを共有するテスト同士は、同じインスタンスを共有します。
+- Node.js では、同じ ES モジュールを異なる URL クエリやフラグメント付きでインポートすると、それぞれ独自のフィクスチャインスタンスを持ちます。同じプロセス内の古いバージョンの e2e が先にモジュールローダーを登録していた場合、ワーカーフィクスチャはファイルパス単位で管理されるため、それらのインポートが 1 つのインスタンスを共有することがあります。0.25.0 以降の古いバージョンの e2e の `test.extend` で宣言されたフィクスチャでも、どちらのバージョンがローダーを登録したかにかかわらず同様です。また、このバージョンのローダーが登録されている状態で 0.18.0 以降の古いバージョンの e2e が設定を読み込み、その後に登録されたモジュールの `resolve` フックが設定ファイルのインポート自体を応答（`shortCircuit: true`）した場合、後からの設定の再読み込みでは設定がインポートするファイルが初回読み込み時のまま保持されます。
+- Node.js では、別のモジュールの `resolve` フックが読み込みごとにモジュールの URL を異なる形に変更すると、先のインスタンスが有効なままフィクスチャが再度セットアップされることがあります。それを指定する各ワーカーフィクスチャも再度セットアップされます。ランナーはモジュールを再読み込みする際に独自のクエリパラメーターを追加するため、ランナーのローダーの後に登録されたフックがクエリのない URL に `?name=1`、クエリのある URL に `&name=1` を末尾付加すると、読み込みごとに `./db.ts#primary` のフラグメントが変わってしまいます。パラメーターはフラグメントの前に配置される `URL.searchParams` を使って設定してください。
+- Bun では、ワーカーフィクスチャはインポートするヘルパーモジュール内で宣言してください。テストファイル内で宣言したワーカーフィクスチャは、Bun がファイルを再読み込みするたびに新しいインスタンスが作られ、古いインスタンスはワーカーの終了までセットアップされたまま残ります。
 - 型引数なしの `extend({ ... })` は、テストフィクスチャだけを推論します。
+
+#### ターゲットをまたいだエンジンフィクスチャ
+
+Web では `device` は `undefined` になるため、`device` を使うテストも Web で実行できます。Web における `device` のスコープは次のとおりです。
+
+- そのフィクスチャを持つすべてのエンジンで `isolation: 'worker'` が設定されている場合は `worker`。
+- それ以外は `test`。
+
+すべてのターゲットのフィクスチャは、[`test.extend`](#test-extend) の 3 番目の型引数で型付けします。
+
+```ts
+import { test as base } from 'e2e';
+import type config from '../e2e.config.ts';
+
+export const test = base.extend<{}, {}, typeof config>();
+
+test('signs out', async ({ app, platform, device }) => {
+  if (platform === 'ios') {
+    await device.clearKeychain();
+  }
+
+  await app.clearState();
+});
+```
+
+- フィクスチャは `platform` で判別できる、ターゲットごとに 1 メンバーのユニオン型になります。各メンバーにはそのターゲットのエンジンのフィクスチャが含まれ、他のターゲットだけが持つフィクスチャは `undefined` と型付けされます。
+- ターゲットのエンジンフィクスチャ、`app`、`screen` は、そのエンジンで `isolation: 'worker'` が設定されていればワーカーフィクスチャ、そうでなければテストフィクスチャになります。
+- エンジンファクトリーがプラットフォーム型を `string` にしているなど、ターゲットのプラットフォーム型が `string` の場合、`platform` のチェックではフィクスチャの型を絞り込めません。代わりにフィクスチャ自体をチェックしてください（`device !== undefined`）。
+- テストに `platforms` を指定すると、フィクスチャはそのテストを実行するターゲット向けに型付けされます。`platforms: ['ios']` を指定すると、`device` は `Device` 型になります。`describe` の `platforms` は型を変更しません。
+- `const config: E2EConfig` のような型注釈を付けると、`typeof config` は単なる `E2EConfig` になります。その型で `test.extend<{}, {}, typeof config>()` を呼び出すと、ターゲットの型が推論されないため型エラーになります。設定の推論型を保つには、`as const satisfies E2EConfig` または `defineConfig` を使ってください。
 
 #### フィクスチャの拡張
 
@@ -851,207 +1006,88 @@ export const test = base.extend({
 
 - 関数の中では、自身の名前は拡張元のフィクスチャを指します。組み込みフィクスチャ、または同じ名前の前のフィクスチャです。自身の名前を指定しない関数は、そのフィクスチャを置き換えます。
 - そのフィクスチャを指定したテスト、フック、ほかのフィクスチャは、`use` に渡した値を受け取ります。ランナー自身による組み込みフィクスチャの扱いは変わりません。
-- 拡張元のフィクスチャと同じタイミングでセットアップします。通常は、そのフィクスチャを指定したコードのために必要に応じてセットアップし、`auto` のフィクスチャを拡張した場合はすべてのテストでセットアップします。オプションの `auto` は、拡張元の `auto` と同じでなければなりません。
-- ターゲット上での拡張元のスコープを引き継ぎます。スコープは[組み込みフィクスチャ](#fixtures)の表のとおりです。`device` はワーカーフィクスチャなので、その拡張はワーカーごとに 1 回実行され、`beforeAll` にも渡されます。オプションの `scope` は、そのスコープと同じでなければなりません。
-- 型も引き継ぎます。型引数なしで定義してください。`extend` の型引数は、新しいフィクスチャのためのものです。
-- その名前のフィクスチャがないターゲットでは、そこで実行するコードが指定するまで何も失敗しません。指定すると、ターゲットにそのフィクスチャがないため、収集時に実行が失敗します。
+- スコープと `auto` は、他のフィクスチャと同じくそのオプションで決まります。オプションを省略すると、拡張元のフィクスチャがワーカーフィクスチャや `auto` であっても、指定したコードのためにセットアップされるテストフィクスチャになります。
+- `device` の上書きをワーカーごとに 1 回実行し `beforeAll` でも使うには、`{ scope: 'worker' }` を渡します。他のワーカーフィクスチャと同様にテストフィクスチャは使えないため、Web 上の `app` のように拡張元のフィクスチャがテストフィクスチャであるターゲットでは失敗します。
+- 型は引き継ぎます。型引数なしで定義してください。`extend` の型引数は新しいフィクスチャのためのものです。
+- 一部のターゲットだけがそのフィクスチャを持つ場合でも、その他のターゲットでもそのフィクスチャ名に `undefined` が渡されて関数が呼ばれます。
+- 新しいフィクスチャも同時に追加する `extend` 呼び出しでは、ワーカーフィクスチャの上書きは `{ scope: 'worker' }` を付けて宣言します。
+- オプションを付けた場合、ワーカーフィクスチャの上書きはそのスコープにかかわらずワーカーフィクスチャのみで型付けされます。オプションを付けない場合はすべてのフィクスチャを受け取ります。
 
 ## 型
 
 ### `TestAPI`
 
 ```ts
-/** The two call forms of `describe`. */
 export interface DescribeRegistrar<Options = DescribeOptions> {
-  /** Declares a group synchronously. */
   <Result>(title: string, body: SynchronousBody<Result>): void;
-  /** Declares a configured group synchronously. */
   <Result>(title: string, options: Options, body: SynchronousBody<Result>): void;
 }
 
 export interface DescribeAPI extends DescribeRegistrar {
-  /** Declares a group whose tests are expected to fail, as if it had `fail: true`; a reason goes in the `fail` option of `describe`. */
   fail: DescribeRegistrar<Omit<DescribeOptions, 'fail'>>;
-  /** Declares a focused group, as if it had `only: true`: its tests are focused the way `test.only` focuses one. CI rejects it with `ONLY_IN_CI`. */
+  configure(options: DescribeConfigureOptions): void;
   only: DescribeRegistrar<Omit<DescribeOptions, 'only'>>;
 }
 
-/** The two call forms of `test`, shared with what `test.skipIf` and `test.runIf` return. */
 export interface TestRegistrar<Fixtures = TestFixtures & WorkerFixtures> {
-  /** Registers one test synchronously during module evaluation. */
   (title: string, fn: TestFn<Fixtures>): TestCase;
-  /** Registers one configured test synchronously during module evaluation. */
-  (title: string, options: TestOptions, fn: TestFn<Fixtures>): TestCase;
+  <const Platform extends string = string>(
+    title: string,
+    options: TestOptions & { readonly platforms?: readonly Platform[] },
+    fn: TestFn<SelectedFixtures<Fixtures, Platform>>,
+  ): TestCase;
 }
 
-/**
- * The two call forms of `test` for `test.each` and `test.for`: one test per
- * row, each titled from the row. `Args` are the body's arguments.
- */
 export interface EachRegistrar<Args extends readonly unknown[]> {
-  /** Registers one test per row synchronously during module evaluation. */
   (title: string, fn: EachFn<Args>): readonly TestCase[];
-  /** Registers one configured test per row synchronously during module evaluation. */
   (title: string, options: TestOptions, fn: EachFn<Args>): readonly TestCase[];
 }
 
 export interface TestAPI<Fixtures = TestFixtures, Worker = WorkerFixtures> extends TestRegistrar<Fixtures & Worker> {
-  /** Registers one skipped test. */
   skip(title: string, fn: TestFn<Fixtures & Worker>): TestCase;
-  /**
-   * Inside a running test: skips it when `condition` is true (or always,
-   * with no condition) by throwing, so nothing after the call runs. The
-   * attempt is reported `skipped` with `reason`; steps that already ran stay
-   * in the report without deciding the status, and teardown still runs. A
-   * setup test cannot skip: its sessions are owed.
-   * Outside a test body this form is `COLLECTION_ERROR`; use the `skip`
-   * option to skip at collection.
-   */
   skip(condition: boolean, reason?: string): void;
   skip(reason?: string): void;
-  /** Registers an unfinished test, reported as skipped with cause and reason `todo`. */
   todo(title: string): TestCase;
-  /** Registers one skipped test marked fixme, reported with the skip cause and reason `fixme`. */
   fixme(title: string, fn: TestFn<Fixtures & Worker>): TestCase;
-  /**
-   * Inside a running test: skips it as fixme when `condition` is true (or
-   * always, with no condition), as `test.skip` does. The skip cause is
-   * `fixme`, and the reason `fixme`, or `fixme: <reason>` when `reason` is not
-   * blank. A setup test cannot skip. Outside a test body this form is
-   * `COLLECTION_ERROR`; use `test.fixme(title, fn)` to mark a test fixme at
-   * collection.
-   */
   fixme(condition: boolean, reason?: string): void;
   fixme(reason?: string): void;
-  /**
-   * Returns a function that registers one test, like `test(title, fn)`:
-   * skipped when `condition` is truthy, as if it had the `skip` option. The
-   * condition is read once, at this call, so it can only depend on what is
-   * known while the file is collected (`process.platform`, `process.env.CI`):
-   *
-   *   test.skipIf(process.platform === 'win32')('file watcher', async () => {});
-   *
-   * A `skip` option skips the test whatever the condition. A serial group
-   * rejects the call: set `skip` on the serial `describe` instead. A Promise
-   * condition also fails the call: await it first.
-   */
   skipIf<Condition>(condition: SynchronousCondition<Condition>): TestRegistrar<Fixtures & Worker>;
-  /**
-   * Returns a function that registers one test, like `test(title, fn)`:
-   * skipped when `condition` is falsy, `test.skipIf(!condition)`.
-   */
   runIf<Condition>(condition: SynchronousCondition<Condition>): TestRegistrar<Fixtures & Worker>;
-  /**
-   * Returns a function that registers one test per row, like `test(title,
-   * fn)`, in row order. The title is formatted from the row: `$name` and
-   * `$name.path` read an object row, and `%s`, `%d`, `%i`, `%f`, `%j`, `%o`
-   * take an array row's items in order (any other row is the one item). `%#`
-   * is the row index, `%$` the row number, `%%` a percent sign. When every
-   * row is an array, each row is spread into the body's arguments; otherwise
-   * every row is the first one. The fixtures come last:
-   *
-   *   test.each([{ user: 'Ada' }, { user: 'Grace' }])('signs in as $user', async ({ user }, { app }) => {});
-   *   test.each([[1, 2, 3]])('%i + %i = %i', async (a, b, sum, { app }) => {});
-   *
-   * Rows must be a non-empty array. Two rows that format to the same title
-   * fail as duplicate titles. As in a test body, destructure the fixtures
-   * (`{ app }`): e2e sets up only the ones named there.
-   */
   each<Row extends readonly unknown[] | [unknown]>(rows: readonly Row[]): EachRegistrar<[...Row, Fixtures & Worker]>;
   each<Row>(rows: readonly Row[]): EachRegistrar<EachArgs<Row, Fixtures & Worker>>;
-  /**
-   * `test.each` that never spreads: the body takes `(row, fixtures)` for
-   * every row, an array row included. Titles format as in `test.each`.
-   */
   for<Row extends readonly unknown[] | [unknown]>(rows: readonly Row[]): EachRegistrar<[Row, Fixtures & Worker]>;
   for<Row>(rows: readonly Row[]): EachRegistrar<[Row, Fixtures & Worker]>;
-  /** Registers one test that is expected to fail. */
   fail(title: string, fn: TestFn<Fixtures & Worker>): TestCase;
-  /**
-   * Inside a running test: marks it expected to fail when `condition` is
-   * true (or always, with no condition). The body keeps running. A test
-   * failure then passes the test, keeping the error and `reason` in the
-   * report; a pass fails it with `UNEXPECTED_PASS`. Infrastructure failures
-   * and interrupts are not covered. A setup test or a serial group member
-   * cannot be marked. Outside a test body this form is `COLLECTION_ERROR`;
-   * use `test.fail(title, fn)` or the `fail` option to mark at collection.
-   */
   fail(condition: boolean, reason?: string): void;
   fail(reason?: string): void;
-  /** Registers one focused local test. CI rejects focused tests. */
+  slow(condition: boolean, reason?: string): void;
+  slow(reason?: string): void;
+  setTimeout(timeout: number): void;
+  step<T>(title: string, body: () => T | Promise<T>): Promise<T>;
   only(title: string, fn: TestFn<Fixtures & Worker>): TestCase;
-  /** Registers one setup test with statically declared session outputs. */
   setup(title: string, options: SetupOptions, fn: SetupFn<Fixtures & Worker>): TestCase;
-  /**
-   * Returns the same runtime `test`, typed with an engine's contributed
-   * fixtures. A pure type refinement, the fixtures still resolve from the
-   * target's engine at runtime, so a project types its device/desktop/web
-   * surface without a global `declare module` augmentation:
-   *
-   *   export const test = base.extend<{ device: Device }>();
-   */
-  extend<Extra = {}, ExtraWorker = {}>(): TestAPI<Fixtures & Extra, Worker & ExtraWorker>;
-  /**
-   * Returns a new `test` whose registrations extend fixtures it already
-   * has, built-in ones included. Inside the function the fixture's own name
-   * is the fixture it extends; the value it hands to `use` is what tests,
-   * hooks, and other fixtures receive under that name. It keeps the type and
-   * the scope of the fixture it extends:
-   *
-   *   export const test = base.extend({
-   *     app: async ({ app }, use) => {
-   *       await app.open('/dashboard');
-   *       await use(app);
-   *     },
-   *   });
-   */
-  extend(overrides: FixtureOverrides<Fixtures & Worker, Worker>): TestAPI<Fixtures, Worker>;
-  /**
-   * Returns a new `test` whose registrations carry these fixture
-   * definitions on top of the ones it already had. Each attempt sets up the
-   * ones its body and its `beforeEach` and `afterEach` hooks name, and the
-   * ones those fixtures name, in declaration order with each after the
-   * fixtures it names; it runs the hooks and the body with them, and tears
-   * them down in reverse order after `afterEach`. A fixture nothing names is
-   * not set up:
-   *
-   *   export const test = base.extend<{ workspace: Workspace }>({
-   *     workspace: async ({ browser }, use) => {
-   *       const workspace = await createWorkspace();
-   *       await use(workspace);
-   *       await workspace.cleanup();
-   *     },
-   *   });
-   *
-   * A worker fixture (the second type argument, `[fn, { scope: 'worker' }]`)
-   * is set up once per worker and target, the first time a test or suite
-   * hook of the chain names it, and torn down when the worker ends:
-   *
-   *   export const test = base.extend<{}, { database: Database }>({
-   *     database: [async ({}, use) => {
-   *       const database = await startDatabase();
-   *       await use(database);
-   *       await database.stop();
-   *     }, { scope: 'worker' }],
-   *   });
-   *
-   * `auto: true` sets a fixture up whether or not anything names it: for
-   * every test (`[fn, { auto: true }]`), or once per worker
-   * (`[fn, { scope: 'worker', auto: true }]`). A suite hook sets up the auto
-   * worker fixtures of its chain, never a test fixture.
-   */
-  extend<Extra = {}, ExtraWorker = {}>(
-    fixtures: FixtureDefinitions<Fixtures & Worker, Extra, Worker, ExtraWorker>,
-  ): TestAPI<Fixtures & Extra, Worker & ExtraWorker>;
-  /** Declares a group synchronously; `describe.fail` declares one whose tests are expected to fail, `describe.only` a focused one. */
+  extend<Extra = {}, ExtraWorker = {}, Config extends InferredConfig<Config> = {}>(): TestAPI<
+    ConfigBase<Fixtures, Config> & Extra & ConfigFixtures<Config, 'test'>,
+    ConfigBase<Worker, Config> & ExtraWorker & ConfigFixtures<Config, 'worker'>
+  >;
+  extend<const Overrides extends FixtureOverrides<Fixtures & Worker, Worker>>(
+    overrides: Overrides,
+  ): TestAPI<Fixtures & PickEach<Worker, TestOverrides<Overrides>>, OmitEach<Worker, TestOverrides<Overrides>>>;
+  extend<Extra = {}, ExtraWorker = {}, Config extends InferredConfig<Config> = {}>(
+    fixtures: FixtureDefinitions<
+      ConfigBase<Fixtures, Config> & ConfigBase<Worker, Config> & ConfigFixtures<Config, 'test'> & ConfigFixtures<Config, 'worker'>,
+      Extra,
+      ConfigBase<Worker, Config> & ConfigFixtures<Config, 'worker'>,
+      ExtraWorker
+    >,
+  ): TestAPI<
+    ConfigBase<Fixtures, Config> & Extra & ConfigFixtures<Config, 'test'>,
+    ConfigBase<Worker, Config> & ExtraWorker & ConfigFixtures<Config, 'worker'>
+  >;
   describe: DescribeAPI;
-  /** Registers a test-attempt setup hook: it runs after the test's fixtures are set up. */
   beforeEach(fn: TestHookFn<Fixtures & Worker>): void;
-  /** Registers a test-attempt teardown hook: it runs before the test's fixtures are torn down. */
   afterEach(fn: TestHookFn<Fixtures & Worker>): void;
-  /** Registers a suite setup hook, run once per describe between attempts, with the worker fixtures. */
   beforeAll(fn: TestHookFn<Worker>): void;
-  /** Registers a suite teardown hook, run once per describe between attempts, with the worker fixtures. */
   afterAll(fn: TestHookFn<Worker>): void;
 }
 
@@ -1067,67 +1103,32 @@ export const afterAll: TestAPI['afterAll'];
 
 ```ts
 export interface TestOptions {
-  /** Attempt deadline in milliseconds; defaults to `config.timeout`. Innermost wins. */
   timeout?: number;
-  /** Retries, 0 through 10; defaults to `config.retries`. Inside a serial group the group's value applies. */
   retries?: number;
-  /** Tags for `--tag`: distinct names, none blank, with no comma and no leading or trailing whitespace; every layer's tags are unioned. */
   tags?: readonly string[];
-  /** Skips the test; a string is the reason. Any truthy layer skips. */
   skip?: boolean | string;
-  /**
-   * Expects the test to fail; a string is the reason. A test failure then
-   * passes it, and a pass fails it with `UNEXPECTED_PASS`. A layer with `true`
-   * or any string marks; the innermost reason wins. Not allowed on, inside, or
-   * around a serial group.
-   */
   fail?: boolean | string;
-  /**
-   * Focuses the test locally; on a group, focuses every test in it, skipped
-   * ones included, unless a test or group inside it is focused too, which
-   * narrows the focus to that one. CI rejects it with `ONLY_IN_CI`. Not
-   * allowed inside a serial group; a serial group itself can be focused.
-   */
   only?: boolean;
-  /** Platforms the test runs on; other targets skip it. Innermost wins. */
   platforms?: readonly string[];
-  /** Session a setup test saved, restored before the body runs. */
+  targets?: readonly string[];
   session?: string;
-  /** Extra context for agent steps; layers are concatenated outermost first. */
   agentContext?: string;
-  /**
-   * The configured agent (`agents.<name>`) this test or group runs with, in
-   * place of the run's agents. A list runs the test once per agent named, as
-   * one result each. Innermost wins; a call's own `agent` option wins over
-   * it. `--agent` narrows a list to the names both name and never overrides
-   * a pin the flag does not name.
-   */
   agent?: string | readonly string[];
-  /**
-   * Which of the test's attempts keep a trace, in place of the run's: the
-   * same modes as the config's `trace`. Innermost wins, over `--trace` too;
-   * inside a serial group the group's value applies, since the group runs as
-   * one unit.
-   */
   trace?: RecordingMode;
-  /**
-   * Which of the test's attempts record a video, in place of the run's:
-   * the same modes as the config's `video`. Innermost wins, over `--video`
-   * too; inside a serial group the group's value applies, since the group
-   * records as one unit. A mode set here is required of the target's engine.
-   */
   video?: RecordingMode;
 }
 
 export interface DescribeOptions extends TestOptions {
-  /** Runs the group as one ordered retry unit with shared app state. Nesting one serial group in another is a `COLLECTION_ERROR`. */
   serial?: boolean;
+  parallel?: boolean;
+}
+
+export interface DescribeConfigureOptions {
+  parallel?: boolean;
 }
 
 export interface SetupOptions extends Omit<TestOptions, 'session' | 'only' | 'skip' | 'fail' | 'agent'> {
-  /** Session names this setup test MUST save. */
   sessions: readonly string[];
-  /** A setup test runs once per target, so it pins at most one agent. */
   agent?: string;
 }
 ```
@@ -1136,95 +1137,54 @@ export interface SetupOptions extends Omit<TestOptions, 'session' | 'only' | 'sk
 
 ```ts
 export interface TestFixtures {
-  /** Agent steps. Acquiring the built-in agent without a configured model is `MODEL_UNAVAILABLE`. */
   readonly agent: Agent;
-  /** App lifecycle: open, restart, clear state, back, screenshot, recording. */
   readonly app: App;
-  /** Semantic queries and the actions on their matches. */
   readonly screen: Screen;
-  /** The target's platform label: `web`, `ios`, `android`, or an engine's own string. */
   readonly platform: string;
+  readonly request: APIRequest;
+  readonly services: Readonly<Record<string, unknown>>;
 }
 
 export interface SetupFixtures extends TestFixtures {
-  /** Saves the sessions the setup test declared. */
   readonly session: SetupSession;
 }
 
-/**
- * How long one fixture instance lives. `test`, the default, is one instance
- * per test attempt that names it, shared by its `beforeEach` hooks, its
- * body, and its `afterEach` hooks. `worker` is one instance per worker and
- * target, set up the first time a test or suite hook names it and torn down
- * when the worker ends.
- */
 export type FixtureScope = 'test' | 'worker';
 
-/**
- * The fixtures that outlive a test: what `beforeAll`, `afterAll`, and a
- * worker-scoped `test.extend()` fixture receive. An engine whose state
- * outlives an attempt (a device keeps permissions and installed apps) adds
- * its own fixtures, `app`, and `screen` here; on an engine that gives each
- * attempt a fresh surface (a browser context) they are test fixtures.
- */
 export interface WorkerFixtures {
-  /** The target's platform label: `web`, `ios`, `android`, or an engine's own string. */
   readonly platform: string;
+  readonly services: Readonly<Record<string, unknown>>;
 }
 
-/** @deprecated `beforeAll` and `afterAll` receive the worker fixtures: use `WorkerFixtures`. */
 export type SuiteFixtures = WorkerFixtures;
 ```
+
+| フィールド | 説明 |
+| --- | --- |
+| `agent` | エージェントのステップ。モデルを設定せずに組み込みエージェントを取得すると `MODEL_UNAVAILABLE` になります。 |
+| `app` | アプリのライフサイクル（open、restart、clearState、back、screenshot、録画）。 |
+| `screen` | セマンティッククエリと、一致した要素へのアクション。 |
+| `platform` | ターゲットのプラットフォームラベル（`web`、`ios`、`android`、またはエンジン独自の文字列）。 |
+| `request` | それぞれが 1 つのステップになる HTTP 呼び出し。パスはアプリの URL に対して解決されます。 |
+| `services` | [`services`](#services) を参照してください。1 つの `openHost` ホスト上のセッションは同じコピーを共有します。 |
+
+`SuiteFixtures` は非推奨です。代わりに `WorkerFixtures` を使ってください。
 
 ### `FixtureDefinitions`
 
 ```ts
-/**
- * Defines one fixture: everything before `await use(value)` is its setup,
- * everything after is its teardown. The fixtures it destructures in its
- * first parameter are the ones it depends on, set up before it; one that
- * needs none writes `async ({}, use) => {}`. The body, its hooks, and the
- * fixtures that name it run while `use` is pending; it resolves once they
- * are done, whether or not the body failed.
- */
 export type FixtureFn<Fixtures, Value> = (
   fixtures: Fixtures,
   use: (value: Value) => Promise<void>,
 ) => Promise<void>;
 
-/**
- * A test fixture: its function, or the function and its options. With
- * `auto: true` it is set up for every test of its chain, whether or not
- * anything names it.
- */
 export type TestFixtureDefinition<Fixtures, Value> =
   | FixtureFn<Fixtures, Value>
   | readonly [FixtureFn<Fixtures, Value>, { readonly scope?: 'test'; readonly auto?: boolean }];
-/**
- * A worker fixture: its function and `{ scope: 'worker' }`. It sees worker
- * fixtures only. With `auto: true` it is set up once per worker, before the
- * first test or suite hook of its chain, whether or not anything names it.
- */
 export type WorkerFixtureDefinition<Worker, Value> = readonly [
   FixtureFn<Worker, Value>,
   { readonly scope: 'worker'; readonly auto?: boolean },
 ];
-/**
- * One definition per fixture `test.extend()` adds: `Extra` holds the test
- * fixtures, `ExtraWorker` the worker fixtures. A definition sees the fixtures
- * of the `test` it extends and the ones declared beside it, in any order: it
- * is set up after the ones it names. A test fixture sees every fixture a
- * test sees; a worker fixture sees worker fixtures only, since it outlives
- * every test fixture.
- *
- * A name the base already has is not a new fixture, so declaring it in
- * `Extra` or `ExtraWorker` is a type error. Defined beside them, it extends
- * that fixture, a built-in one included (`FixtureOverrides`): inside its
- * function its own name is the fixture it extends, and it keeps that
- * fixture's type and scope:
- *
- *   base.extend({ app: async ({ app }, use) => { await app.open('/'); await use(app); } })
- */
 export type FixtureDefinitions<Base, Extra, Worker = {}, ExtraWorker = {}> = {
   readonly [K in keyof Extra]: K extends keyof Base
     ? never
@@ -1236,75 +1196,56 @@ export type FixtureDefinitions<Base, Extra, Worker = {}, ExtraWorker = {}> = {
   readonly [K in keyof NoInfer<ExtraWorker>]: K extends keyof Base | keyof Extra
     ? never
     : WorkerFixtureDefinition<Worker & NoInfer<ExtraWorker>, NoInfer<ExtraWorker>[K]>;
-} & FixtureOverrides<Base & NoInfer<Extra> & NoInfer<ExtraWorker>, Worker & NoInfer<ExtraWorker>, Base, Worker>;
-/**
- * Fixtures that extend ones the base already has, each optional. `Sees` and
- * `WorkerSees` are what an override's function receives: the base's
- * fixtures, and the ones declared beside it.
- */
-export type FixtureOverrides<Sees, WorkerSees, Base = Sees, Worker = WorkerSees> = {
-  readonly [K in keyof Base]?: FixtureOverride<Base, Worker, K, Sees, WorkerSees>;
+} & {
+  readonly [K in Extract<keyof Base, PropertyKey>]?: K extends keyof Worker
+    ? WorkerFixtureDefinition<Worker & NoInfer<ExtraWorker>, Base[K]>
+    : TestFixtureDefinition<Base & NoInfer<Extra> & NoInfer<ExtraWorker>, Base[K]>;
 };
-/**
- * A fixture that extends `K`, one the base already has: it hands over the
- * same type and keeps the scope, so the override of a worker fixture
- * receives worker fixtures (`WorkerSees`) only.
- */
+export type FixtureOverrides<Sees, WorkerSees, Base = Sees, Worker = WorkerSees> = {
+  readonly [K in Extract<keyof Base, PropertyKey>]?: FixtureOverride<Base, Worker, K, Sees, WorkerSees>;
+};
 export type FixtureOverride<Base, Worker, K extends keyof Base, Sees, WorkerSees> = K extends keyof Worker
-  ? FixtureFn<WorkerSees, Base[K]> | WorkerFixtureDefinition<WorkerSees, Base[K]>
+  ? FixtureFn<Sees, Base[K]> | readonly [FixtureFn<WorkerSees, Base[K]>, { readonly scope?: FixtureScope; readonly auto?: boolean }]
   : TestFixtureDefinition<Sees, Base[K]>;
+export type TestOverrides<Overrides> = {
+  [K in keyof Overrides]-?: Overrides[K] extends readonly [unknown, { readonly scope: 'worker' }] ? never : K;
+}[keyof Overrides];
+export type OmitEach<Worker, Names extends PropertyKey> = Worker extends unknown ? Omit<Worker, Names> : never;
+export type PickEach<Worker, Names extends PropertyKey> = Worker extends unknown ? Pick<Worker, Extract<Names | 'platform', keyof Worker>> : never;
 ```
 
 ### 関数の型
 
 ```ts
-/**
- * A test body. It names the fixtures it uses by destructuring its first
- * parameter (`async ({ app, screen }) => {}`), and the runner sets up only
- * those; a body that takes the whole object (`async (fixtures) => {}`) or a
- * rest property is a `COLLECTION_ERROR`. The same holds for a hook and for
- * the first parameter of a `test.extend()` fixture.
- */
 export type TestFn<Fixtures = TestFixtures> = (fixtures: Fixtures) => void | Promise<void>;
 
-/** A setup test body; `session.save` is the extra fixture. */
 export type SetupFn<Fixtures = TestFixtures> = (
   fixtures: Fixtures & SetupFixtures,
 ) => void | Promise<void>;
 
-/** A hook body: `beforeEach` and `afterEach` get the test's fixtures, `beforeAll` and `afterAll` its worker fixtures. */
 export type TestHookFn<Fixtures = TestFixtures> = (fixtures: Fixtures) => void | Promise<void>;
 
-/** @deprecated use `TestHookFn<WorkerFixtures>`. */
 export type SuiteHookFn = TestHookFn<WorkerFixtures>;
 
-/** A `describe` body. An async body is a type error. */
 export type SynchronousBody<Result> = Extract<Result, PromiseLike<unknown>> extends never
   ? () => Result
   : never;
 
-/**
- * The `test.each` body arguments for the rows' type: array rows spread, then
- * the fixtures. Rows that are not all arrays are passed whole. Not
- * distributive, so a mixed table is decided once, as at run time. An
- * `unknown` row may be either at run time, so only the fixtures, last, are known.
- */
 export type EachArgs<Row, Fixtures> = [Row] extends [readonly unknown[]]
   ? [...Row, Fixtures]
   : unknown extends Row
     ? [...unknown[], Fixtures]
     : [Row, Fixtures];
 
-/** A `test.each` or `test.for` body: the row's arguments, then the fixtures. */
 export type EachFn<Args extends readonly unknown[]> = (...args: Args) => void | Promise<void>;
 
-/** A `test.skipIf` or `test.runIf` condition. A Promise is a type error. */
 export type SynchronousCondition<Condition> = Extract<Condition, PromiseLike<unknown>> extends never
   ? Condition
   : never;
 
-/** Opaque handle of a registered test. */
 export interface TestCase {
   readonly [testCaseBrand]: true;
 }
 ```
+
+`SuiteHookFn` は非推奨です。代わりに `TestHookFn<WorkerFixtures>` を使ってください。

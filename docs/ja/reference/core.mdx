@@ -1,9 +1,9 @@
 ---
 title: "@e2e-dev/core"
-description: テストランナーを使わずにブラウザやデバイスを操作するプログラム向けの API。launch、ホスト、セッション、保存済みの状態、createAgent を説明します。
+description: "テストランナーを使わずにブラウザ、デバイス、または Mac アプリを操作するプログラム向けの @e2e-dev/core API リファレンス。launch、ホスト、セッション、保存済みの状態、createAgent を説明します。"
 ---
 
-`@e2e-dev/core` は、テストランナーを使わずにブラウザやデバイスを操作するプログラム向けの API です。`launch` がホストを返し、ホストがセッションを開き、`createAgent` がそのセッションを操作するエージェントを作成します。それぞれの使い方は[ガイド](/core)で紹介しています。
+`@e2e-dev/core` は、テストランナーを使わずにブラウザ、デバイス、または Mac アプリを操作するプログラム向けの API です。`launch` がホストを返し、ホストがセッションを開き、`createAgent` がそのセッションを操作するエージェントを作成します。それぞれの使い方は[ガイド](/core)で紹介しています。
 
 ```ts title="prices.ts"
 import { launch } from '@e2e-dev/core';
@@ -25,6 +25,8 @@ console.log(await session.screen.getByTestId('sale-price').textContent());
 | [`createAgent`](#createagent), `defineTool` | `@e2e-dev/core/agent` |
 | `web` | `@e2e-dev/web/engine` |
 | `mobile` | `@e2e-dev/mobile/engine` |
+| `desktop` | `@e2e-dev/desktop/engine` |
+| `electron` | `@e2e-dev/electron/engine` |
 | `defineEngine` | `@e2e-dev/core/engine` |
 
 `@e2e-dev/core/lib/*` は非公開です。これらのモジュールは、どのリリースでも変更される可能性があります。
@@ -61,7 +63,7 @@ const shop = await launch(web(), {
 | `onNotice` | `(message: string) => void` | - |
 
 - `secrets`: 名前に対応する値です。各値は 6 文字以上必要です。[シークレットを渡す](/core#pass-secrets)を参照してください。
-- `headed`: ブラウザのウィンドウを表示します。デバイスでは無視されます。
+- `headed`: ブラウザのウィンドウを表示するか、デスクトップアプリを開いたときに前面へ移動します。デバイスでは無視されます。
 - `signal`: 起動と、ホスト上のすべてのセッションおよび操作をキャンセルします。
 - `handleSignals`: SIGINT、SIGTERM、SIGHUP を受け取るとホストを閉じます。その後、プログラム自身がそのシグナルを監視していなければ、シグナルによってプログラムを終了させます。
 - `artifactsDir`: スクリーンショット、ダウンロード、録画の保存先です。`cwd` を基準に解決します。デフォルトのディレクトリはホストを閉じると削除されます。
@@ -71,24 +73,24 @@ const shop = await launch(web(), {
 | エラー | 発生条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 第 1 引数がエンジンではない場合、または未知のオプションや `app` のキーがある場合。 |
-| `INVALID_CONFIG` | エンジンがアプリの設定を受け付けない場合。`web()` で `app.url` がない場合や、`mobile()` で `app.bundleId` と `app.appPath` のどちらもない場合など。 |
+| `INVALID_CONFIG` | エンジンがアプリの設定を受け付けない場合。`web()` で `app.url` がない場合、`mobile()` や `desktop()` で `app.bundleId` と `app.appPath` のどちらもない場合、`desktop()` で `app.url`、`app.permissions`、または `.app` バンドルではない `app.appPath` を指定した場合など。 |
 | `WORKER_PROTOCOL` | 別のホストがこのエンジンインスタンスを所有している場合。`launch(web())` のようにファクトリーをもう一度呼び出してください。 |
 
 <a id="app" />
 
 ##### `app`
 
-`app.open()` がブラウザで開く対象、またはデバイスで起動する対象を指定します。
+`app.open()` がブラウザで開く対象、またはデバイスや Mac で起動する対象を指定します。
 
 | フィールド | 対象 | 意味 |
 | --- | --- | --- |
 | `url` | `web()` | アプリの URL。`app.open(path)` はこれを基準にパスを解決します。 |
-| `bundleId` | `mobile()` | 起動するインストール済みアプリ。 |
-| `appPath` | `mobile()` | プログラムが操作するアプリのビルド。`.app` または `.apk`。[設定](/reference/config#apppath)を参照してください。 |
+| `bundleId` | `mobile()`, `desktop()` | 起動するインストール済みアプリ。 |
+| `appPath` | `mobile()`, `desktop()` | プログラムが操作するアプリのビルド。`.app` または `.apk`（`desktop()` は `.app` のみ）。[設定](/reference/config#apppath)を参照してください。 |
 | `linkBase` | `mobile()` | `app.open(path)` がパスを結合し、リンクとして開く際のベース。[設定](/reference/config#linkbase)を参照してください。 |
-| `identity` | 両方 | 保存済みの状態や録画で使うアプリ名。デフォルトは URL またはバンドル ID。 |
-| `launchArguments` | `mobile()` | アプリの起動引数。 |
-| `permissions` | 両方 | 許可または拒否する権限。`'all'` は、エンジンが付与できるすべての権限を付与します。[設定](/reference/config#permissions)を参照してください。 |
+| `identity` | すべて | 保存済みの状態や録画で使うアプリ名。デフォルトは、HTTP(S) の `url` ならそのオリジンとベースパス、`file:` の `url` ならそのファイルの URL、`url` がなければ `bundleId`、それもなければ `appPath`。[設定](/reference/config#identity)を参照してください。 |
+| `launchArguments` | `mobile()`, `desktop()` | アプリの起動引数。リストまたはオブジェクトで指定します。[設定](/reference/config#launcharguments)を参照してください。 |
+| `permissions` | `web()`, `mobile()` | 許可または拒否する権限。`'all'` は、エンジンが付与できるすべての権限を付与します。[設定](/reference/config#permissions)を参照してください。 |
 
 <a id="timeout" />
 
@@ -155,13 +157,12 @@ await session.screen.getByLabel('Password').fill(shop.secret('SHOP_PASSWORD'));
 | `platform` | `string` |
 | `browser` | `web()` の場合は [`Browser`](/reference/web) |
 | `device` | `mobile()` の場合は [`Device`](/reference/mobile) |
+| `desktop` | `desktop()` の場合は [`Desktop`](/reference/desktop) |
 | [`saveState`](#savestate) | `Promise<SessionState>` |
 | [`setDefaultTimeout`](#setdefaulttimeout) | `void` |
 | `close` | `Promise<void>` |
 
-`close` は `await using` と同じくセッションを終了します。実行中の呼び出しは `CANCELLED` で失敗します。
-操作、待機、`app` やエージェントの呼び出しは、`the session closed while app.open "/" was running` のように、エラーメッセージに自身の名前を示します。
-`close` の後は、すべての操作が `CANCELLED` で失敗します。
+`close` は `await using` と同じくセッションを終了します。実行中の呼び出しは `CANCELLED` で失敗し、`close` の後のすべての操作も同様に失敗します。
 
 <Note>
   すべての呼び出しを await してください。await していない呼び出しは、セッションが閉じたときに未処理の reject になり、Node.js はそこでプログラムを終了します。

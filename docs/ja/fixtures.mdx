@@ -89,13 +89,63 @@ export const test = base.extend<{ cleanData: void }>({
 ```ts title="tests/fixtures.ts"
 export const test = base.extend({
   device: async ({ device }, use) => {
-    await device.setPermission('camera', 'deny');
+    await device?.setPermission('camera', 'deny');
     await use(device);
   },
 });
 ```
 
-このフィクスチャは、[組み込みフィクスチャのスコープ](/reference/test#fixtures)を引き継ぎます。モバイルターゲットでは `device` はワーカーフィクスチャなので、この例はワーカーごとに 1 回実行され、`beforeAll` にも渡されます。[フィクスチャの拡張](/reference/test#extending-a-fixture)を参照してください。
+この上書きはテストフィクスチャになるため、`device` を使うテストごとに実行されます。ワーカーごとに 1 回だけ実行して `beforeAll` でも使うには、`[fn, { scope: 'worker' }]` として定義してください。[フィクスチャの拡張](/reference/test#extending-a-fixture)を参照してください。
+
+## ひとつのテストを Web とモバイルで実行する
+
+エンジンのフィクスチャが異なる複数のターゲットで、同じテストを実行できます。たとえば、Web と iOS のターゲットを持つ設定では、Web 上で `device` は `undefined` になります。
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+import { web } from '@e2e-dev/web';
+
+export default {
+  targets: [
+    { engine: web(), app: { url: 'http://localhost:3000' } },
+    { engine: mobile({ platform: 'ios' }), app: { bundleId: 'com.example.app' } },
+  ],
+} as const satisfies E2EConfig;
+```
+
+設定の推論された型を保つには、`as const satisfies E2EConfig` または [`defineConfig`](/reference/config#defineconfig) を使います。`const config: E2EConfig` のような型注釈を付けると、`typeof config` が単なる `E2EConfig` になり、ターゲットの型が推論されません。その型を `test.extend<{}, {}, typeof config>()` に渡すと型エラーになります。
+
+`test.extend` の 3 番目の型引数に `typeof config` を渡します。`platform === 'ios'` を確認すると、`device` の型が `Device` に絞り込まれます。
+
+```ts title="tests/fixtures.ts"
+import { test as base } from 'e2e';
+import type config from '../e2e.config.ts';
+
+export const test = base.extend<{ signedOut: void }, {}, typeof config>({
+  /** Signs the app out. On iOS, the keychain is cleared first, since `app.clearState()` doesn't clear it. */
+  signedOut: async ({ app, platform, device }, use) => {
+    if (platform === 'ios') {
+      await device.clearKeychain();
+    }
+
+    await app.clearState();
+    await use();
+  },
+});
+```
+
+テストに `platforms` を指定すると、そのテストのフィクスチャは実行対象のターゲットに合わせて型付けされます。
+
+```ts title="tests/menu.e2e.ts"
+import { test } from './fixtures.ts';
+
+test('closes the menu with Escape', { platforms: ['web'] }, async ({ browser }) => {
+  await browser.keyboard.press('Escape');
+});
+```
+
+[`device` を拡張](#extend-a-built-in-fixture)した場合、上書き関数は Web でも `device` が `undefined` の状態で呼び出されます。
 
 ## ワーカー内でフィクスチャを共有する
 
@@ -113,7 +163,12 @@ export const test = base.extend<{}, { database: Database }>({
 
 ワーカーフィクスチャはどのテストよりも長く存続するため、参照できるのはワーカーフィクスチャだけです。つまり、他のワーカーフィクスチャと、そのターゲットでスコープがワーカーになる[組み込みフィクスチャ](/reference/test#fixtures)です。
 
-ワーカーフィクスチャは、テストファイルではなく、テストファイルがインポートするモジュールで宣言してください。テストファイルは、テストが失敗した後や、直列実行グループ・セットアップテストごとに読み込み直されます。そのファイルで宣言したワーカーフィクスチャは、読み込み直されるたびに新しいインスタンスになります。古いインスタンスは、ワーカーが終了するまでセットアップされたまま残ります。
+共有するワーカーフィクスチャは、テストファイルがインポートするモジュールで宣言してください。ランナーは、テストが失敗した後や、直列実行グループ・セットアップテストごとにテストファイルを読み込み直し、Node.js ではフックを登録するためにモジュールを読み込み直します。各ランタイムでの再読み込みの挙動は次のとおりです。
+
+- Node.js では、フィクスチャの登録を同期的に保ってください。フィクスチャのモジュールまたはその依存関係にトップレベルの `await` があると、先のインスタンスがまだ有効なまま、再読み込み時にもう一度セットアップが走ることがあります。非同期のセットアップはフィクスチャ関数の中で `await` してください。再読み込みで維持されるのはフィクスチャの値でありモジュールの変数ではないため、テストへ渡す共有状態はフィクスチャの値経由で渡してください。
+- Node.js では、URL クエリやフラグメントが異なる ES モジュールのインポートは、それぞれ別々のフィクスチャインスタンスを持ちます。同じプロセス内の古いバージョンの e2e が先にモジュールローダーを登録していた場合、ワーカーフィクスチャはファイルパス単位で管理されるため、それらのインポートが 1 つのインスタンスを共有することがあります。バージョン混在時のケースは[ワーカーフィクスチャ](/reference/test#worker-fixtures)を参照してください。
+- Node.js では、読み込みごとにモジュールの URL を異なる形へ書き換える別のモジュール `resolve` フックがあると、先のインスタンスがまだ有効なままフィクスチャが再度セットアップされることがあります。避けるべきケースは[ワーカーフィクスチャ](/reference/test#worker-fixtures)を参照してください。
+- Bun では、テストファイル内で宣言されたワーカーフィクスチャは、Bun がファイルを読み込み直すたびに新しいインスタンスになります。古いインスタンスはワーカーが終了するまでセットアップされたまま残ります。
 
 ## フックからフィクスチャを参照する
 

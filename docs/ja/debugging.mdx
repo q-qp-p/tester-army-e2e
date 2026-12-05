@@ -1,15 +1,18 @@
 ---
-title: 実行をデバッグする
-description: トレースページと証拠を確認し、ブラウザの動作やモデルに送られた情報を調べます。
+title: 実行のデバッグ
+description: "トレースページ、失敗時のスクリーンショットとアプリログ、headed での再実行、ステップ実行、エージェントのモデル呼び出しを使って、失敗したエンドツーエンドテストをデバッグします。"
 "og:image": "https://e2e.com/docs/images/og/debugging.png?v=38a51086e1"
 "twitter:image": "https://e2e.com/docs/images/og/debugging.png?v=38a51086e1"
+keywords: [trace, failure, report, artifacts]
 ---
 
-テストが失敗すると、エラーと[トレースページ](#traces)のパスを表示します。実行全体のサマリーが必要なら `markdown` レポーターを追加してください。`.e2e/summary.md` に書き出します。
+失敗したテストは、エラー内容とトレースページのパスを出力します。以下の手順を上から順にたどり、
+失敗の原因が分かったところで止めてください。
 
-## 失敗を読み解く
+## 失敗内容を読む
 
-`list` レポーターの `Failed Tests` セクションには、エラー、失敗した行、ロケーターが失敗した場合の近い候補、アプリのログ、トレースページが表示されます。アプリの最初の 3 件のエラー（コンソールエラー、未捕捉の例外、失敗したリクエスト、5xx 応答）も、トレースページと同じように機密情報を秘匿して引用します。`.e2e/summary.md` にも表示されます。
+`list` レポーターの `Failed Tests` セクションには、エラー、失敗した行、失敗したロケーターの
+近い候補、アプリが出力したログ、トレースページが表示されます。
 
 ```text
  FAIL  |web| tests/todos.e2e.ts > shows the remaining count
@@ -22,24 +25,22 @@ LOCATOR_NOT_FOUND: locator did not become visible: getByRole("heading", name: "T
  ❯ trace .e2e/results/todos-shows-the-remaining-count-796fac5f12ab34cd/trace.md
 ```
 
-終了コードは失敗の種類を示します。
+エラーコードが原因を示しており、[よくあるエラー](/reference/errors#common-errors) にそれぞれの
+主な原因と対処法がまとまっています。[終了コード](/reference/errors#exit-codes) から失敗の種類と、
+リトライで解決する可能性があるかが分かります。
 
-| 終了コード | 意味 | ジョブを再試行するか |
-| ---: | --- | --- |
-| 1 | テストの失敗 | テストが不安定な場合のみ |
-| 2 | 設定、収集、ポリシーの問題 | 先に報告された問題を修正 |
-| 3 | エンジン、アプリプロセス、モデルプロバイダー、アーティファクト、クリーンアップのインフラ障害 | 一時的な原因の場合 |
-| 4 | ランナー内部のエラー | 問題を報告 |
-| 130 | 実行の中断 | |
+実行全体のサマリーを得るには、`.e2e/summary.md` を書き出す
+[`markdown`](/reference/reporters#markdown) レポーターを追加します。スクリプトから同じ情報を読む
+場合は [`report.json`](/reference/reporters#report-json) を使います。
 
-## トレース
+<a id="traces" />
 
-デフォルトでは、失敗、タイムアウト、中断、flaky となった各テストの[結果ディレクトリ](#artifacts)に、トレースページ `trace.md` を作成します。リンクを使えるよう、エディターの Markdown プレビューで開いてください。実行したブラウザまたはデバイスの情報に続き、次が表示されます。
+## トレースページを開く
 
-- **ステップ。** 操作が届いたノード、待機中にアサーションが読み取った値、リプレイキャッシュの判断、アプリのログ、ページの移動先、前のステップからの画面の変化。
-- **アプリのログ。** コンソール出力、未捕捉の例外、失敗したリクエスト、4xx と 5xx 応答を、それぞれ対応するステップ付きで最大 50 行表示します。エラーと警告を優先します。試行が保持するのは、エラーと警告を最大 200 件、その他を最大 100 行です。
-- **エージェントの直近のターン。**
-- **失敗時の画面。** 最大 5 秒以内に取得したスクリーンショットとセマンティックツリーです。時間内にアプリが応答しなければ、画面のセクションはありません。
+デフォルトでは、失敗、タイムアウト、中断、または flaky になったテストごとに、`.e2e/results/`
+配下のディレクトリにトレースページ `trace.md` が生成されます。リンクが機能するよう、エディターの
+Markdown プレビューで開いてください。各ステップで行われた操作、アプリログ、エージェントの直近の
+モデルターン、失敗時の画面が順に並んでいます。
 
 <Accordion title="トレースページの例">
 
@@ -105,94 +106,55 @@ What the app logged, oldest first, with the step it happened in.
 
 </Accordion>
 
-ずっと同じ値を読んでいたアサーションは、期待値が間違っているか、アプリがその状態に到達していません。アプリのログで失敗したリクエストを探してください。読み取り値が変化したアサーション（`"2 remaining" x3 -> at 410ms "1
-remaining"`）は、アプリの更新とタイミングが競合しています。操作後の `screen: unchanged` は、目に見える効果がなかったことを意味します。Web のステップに表示する画面は操作後の画面、デバイスでは操作対象となった画面です。
+`--trace` を指定すると、成功したテストも含め実行内のすべてのテストのトレースページを保存します。
+モードについては [`trace`](/reference/config#trace)、各セクションの内容については
+[トレースページに含まれる内容](/reference/config#what-a-trace-page-holds) を参照してください。
 
-[`trace`](/reference/config#trace) モードで、どのテストのページを保持するか設定します。`--trace` は成功したものを含むすべてのテストで保持し、`--trace off` は何も書きません。テスト自身の `trace` オプションは、どちらよりも優先されます。
+## 画面とアプリログを確認する
 
-## アーティファクト
+**Screen at failure** セクションには、失敗時のスクリーンショットとテストが見ていたセマンティックツリーが
+入っています。失敗したロケーターや期待値と見比べてください。
 
-各テストは `.e2e/results/`（または [`<output>`](/reference/config#output)`/results/`）にひとつのディレクトリを持ちます。トレースページと、試行ごとの `attempt-<n>` が入ります。直列実行グループのテストは、ひとつのディレクトリを共有します。
+**App log** セクションには、アプリのコンソール出力、未キャッチ例外、失敗したリクエストがステップごとに
+記録されています。アサーションが終始同じ誤った値を読み続けていた場合はここを確認してください。
+多くの場合、失敗したリクエストが原因です。読み取り値が途中で変わっていたアサーションはアプリとの
+競合状態です。
 
-```text
-.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/trace.md
-.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screen-at-failure.txt
-.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screenshots/001-failure.png
-```
+<a id="artifacts" /><a id="console-output" />
 
-テストを実行する段階まで進むと、e2e は最初に `results/` を空にします。`--last-failed` による再実行では、再実行元のレポートが参照するファイルを保持し、新しい試行を各テストの `rerun-<n>/` に書きます。
+スクリーンショット、動画、ダウンロードファイルはテストのディレクトリに保存されます。一覧は
+[実行で記録される内容](/reference/config#what-a-run-captures) にあります。テスト内の `console.log` は
+実行中に [テスト名を見出しとして](/reference/reporters#console-output) 出力されます。
 
-| アーティファクト | 保存されるタイミング |
-| --- | --- |
-| スクリーンショット | エンジンが対応していれば、失敗した試行で撮影します。組み込みの `agent.assert` は、`screenshot: false` でなければ判定の成否にかかわらず撮影します。`app.screenshot('label')` でも撮影できます。マスキングされるのは機密フィールドだけです。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。 |
-| ダウンロード | `browser.waitForDownload` で保存したファイルです。アーティファクトの種類は `download` で、アプリが返した内容で保存します。ランナーがシークレットをマスキングする条件は[ダウンロード](/reference/security#downloads)を参照してください。 |
-| 動画 | [録画を有効にした場合](#watch-it-happen)。動画は何もマスキングしません。[秘匿の対象外](/reference/security#where-redaction-stops)を参照してください。 |
-| エージェントのトランスクリプト | [`--debug`](#agent-steps) を指定した場合。 |
+## 実際の動きを目で見る
 
-## スクリプトから読む report.json
-
-テストを実行する段階まで進むと、e2e は[出力ディレクトリ](/reference/config#output)（デフォルトは `.e2e`）に `report.json` も書きます。バージョン付きスキーマで、実行の全結果を保持します。`--reporter json` はこれを標準出力に表示します。
-
-```bash
-jq '.run | {status, exitCode, errors}' .e2e/report.json
-jq '.run.results[] | select(.status != "passed") | .attempts[-1]
-    | {status, error, failure, steps: [.steps[] | select(.status != "passed") | {api, label, source, status, error}], artifacts}' .e2e/report.json
-```
-
-`run.errors` は実行全体の失敗を保持します。失敗した各結果の最後の試行には、次の情報があります。
-
-| フィールド | 内容 |
-| --- | --- |
-| `error` | コード、メッセージ、ソース行、アサーションの詳細 |
-| `failure` | 画面とスクリーンショットのアーティファクト、ロケーター候補 |
-| `steps` | 失敗までの呼び出し。各ステップの `events` は、実行内容（`engine`）、ポーリングした内容（`poll`）、アプリの移動先（`navigation`）を保持します。エージェントステップには `cache` と直近のモデルターンも加わります。`observationTruncated: true` は、少なくともひとつのセマンティックな観測が不完全だったことを示します。 |
-| `appLog` | アプリのログ。各行の `step` は対応するステップの `index` で、最初のステップより前は省略されます。 |
-| `artifacts` | 保存したファイル |
-
-直列実行グループの各テストには、独自の `attempts` はありません。結果は `run.serialGroups` にあり、各試行にテストごとのメンバーが 1 つずつあります。実行が中断したリトライや、メンバーの実行まで到達しなかったリトライは `cutRetry: true` で、判定を持たないため読み飛ばしてください。
-
-```bash
-jq '.run.serialGroups[] | (.attempts | map(select(.cutRetry != true)) | last).members[]? | select(.status != "passed")
-    | {testId, status, error, failure}' .e2e/report.json
-```
-
-## 動作を目で確認する
+ブラウザを表示してテストを再実行します。`--video` を付けると実行を録画できます。
 
 <CodeGroup>
 ```bash npm
-npx e2e run --headed                      # a visible browser
-npx e2e run --video                       # record every attempt
-npx e2e run --video=retain-on-failure     # record every attempt, keep the failures
+npx e2e run tests/todos.e2e.ts --headed
 ```
 
 ```bash pnpm
-pnpm exec e2e run --headed                      # a visible browser
-pnpm exec e2e run --video                       # record every attempt
-pnpm exec e2e run --video=retain-on-failure     # record every attempt, keep the failures
+pnpm exec e2e run tests/todos.e2e.ts --headed
 ```
 
 ```bash bun
-bunx e2e run --headed                      # a visible browser
-bunx e2e run --video                       # record every attempt
-bunx e2e run --video=retain-on-failure     # record every attempt, keep the failures
+bunx e2e run tests/todos.e2e.ts --headed
 ```
 </CodeGroup>
 
-`--video` は任意のモードを受け取ります。テストファイルはその前に指定するか、`--video=<mode>` と書いてください。
+各録画はその試行のディレクトリに保存され、失敗の要約にパスが表示されます。CI では設定に
+`video: 'on-first-retry'` を指定してください。初回で成功したテストは録画せず、flaky なテストは
+リトライ時の録画を残します。
 
-各録画は試行のディレクトリに保存されます。Web ではページごとの WebM、デバイスでは MP4 です。失敗のまとめにはパスが表示され、ホスト型ブラウザが録画を保持する場合は URL が表示されます。ステップの `startedAt` から録画の `startedAt` を引くと、動画内の位置がわかります。
-
-CI では、設定に `video: 'on-first-retry'` を指定します。初回で成功したテストは録画せず、flaky なテストはリトライの録画を残します。
-
-ターゲットの `video` は全体設定より優先され、`--video` はその両方より優先されます。`test('checkout', { video: 'on' }, ...)` のようなテスト自身のオプションは、すべてに優先します。
-
-全体設定の `video` と `--video` は、録画に対応するエンジンのターゲットにだけ適用されます。対応しないものは通知に列挙されます。ターゲットやテストが未対応の録画を明示的に要求した場合、テスト開始前に `UNSUPPORTED_ARTIFACT` で失敗します。
-
-すべてのモードとファイルについては、[記録](/reference/config#recording)を参照してください。
+すべてのモード、設定の優先順位、録画に対応しないエンジンでの動作は
+[録画](/reference/config#recording) を参照してください。
 
 ## テストをステップ実行する
 
-`--step` は最初のステップを実行した後、キーを押すまで後続の各ステップを待機させます。ステップ間のブラウザを見るには、`--headed` を追加します。
+`--step` は最初のステップを実行した後、キーを押すまで後続の各ステップを一時停止します。`--headed` を
+併用すると、ステップの合間にブラウザを確認できます。
 
 <CodeGroup>
 ```bash npm
@@ -208,83 +170,21 @@ bunx e2e run tests/checkout.e2e.ts --step --headed
 ```
 </CodeGroup>
 
-待機中のステップは、実行済みステップの下に表示されます。
+プロンプトで Enter を押すと一時停止中のステップを実行し、`s` で画面を表示、`l` でアプリログを表示、
+`q` で実行を停止します。一時停止中の時間はステップ、テスト、実行のタイムアウトにはカウントされません。
+すべてのキーと一時停止せずに実行される処理は [ステップモード](/reference/cli#step-mode) にあります。
 
-```text
- ❯ |web| tests/checkout.e2e.ts 0/1
-   └── pays with a card (k3f9)
-       ✓ app.open "/checkout" 412ms
-       ▶ step 2  locator.fill "getByLabel("Email")"  tests/checkout.e2e.ts:9
-         press enter to run this step, press h to show help, press q to quit
-```
+<a id="step-through-a-test-without-a-terminal" />
 
-キー操作は [`--watch`](/reference/cli#watch-mode) に準じます。プロンプトでは次が使えます。
-
-| キー | 動作 |
-| --- | --- |
-| Enter | 待機中のステップを実行し、次で待機 |
-| `n` | リトライも含めてこのテストの残りを実行し、次のテストで待機 |
-| `a` | ステップで待機せずに残りの実行を続行 |
-| `h` | プロンプトの下に全キーを表示、または非表示 |
-| `q`、Esc | Ctrl-C と同様に停止。テストは `interrupted`、残りはスキップ、終了コード 130 |
-
-- 前のステップ向けのキーで次を実行しないよう、プロンプト表示から 150 ms 以内のキー入力は無視します。Ctrl-C は、ステップ実行中も含めていつでも使えます。
-- 待機時間は、ステップの所要時間、テストの `timeout`、`maxDuration` のいずれにも加算しません。ステップ後にテストがハングした場合は、残り時間でタイムアウトします。レポートのテスト自身の所要時間には待機時間を含みます。
-- セットアップテスト、リトライ、`afterEach` フック、フィクスチャの後処理、`expect.poll` の読み取り内のステップは停止せず実行します。`agent.act` はひとつのステップです。
-- `Promise.all` などで同時に開始したステップは、ひとつのプロンプトを共有し、1 回の Enter で実行します。そのため、トリガーとなるクリックと並べた `waitForResponse` がキー待ちになることはありません。別のステップが待機中になった時点ですでに動いていたステップは、自身のタイムアウトで実行を続けます。
-- 待機中に長時間何も操作しないと、ホスト型ブラウザやデバイスのサービスがセッションを終了することがあります。
-
-`--step` はテストを 1 つずつ実行します。CI、`--watch`、1 を超える `--workers` との併用は拒否されます。json レポーターと併用するには、標準入力と標準出力がターミナルである必要があります。プロンプトは標準エラー出力に、レポートは最後に標準出力に表示します。
-
-## ターミナルなしでステップ実行する
-
-コーディングエージェントのシェルなど、標準入力または標準出力がターミナルでない場合、`--step` はテストをバックグラウンドで実行します。コマンドは最初の待機ステップで、そのステップが待っている画面とともに戻ります。後続のコマンドも同じディレクトリで実行してください。コマンドにターミナルを割り当てるシェルでは、代わりにキー入力のプロンプトになります。その場合は標準入力を null デバイスからリダイレクトします（`< /dev/null`、Windows の `cmd` では `< NUL`）。
-
-<CodeGroup>
-```bash npm
-npx e2e run tests/checkout.e2e.ts --step
-npx e2e run --step next
-```
-
-```bash pnpm
-pnpm exec e2e run tests/checkout.e2e.ts --step
-pnpm exec e2e run --step next
-```
-
-```bash bun
-bunx e2e run tests/checkout.e2e.ts --step
-bunx e2e run --step next
-```
-</CodeGroup>
-
-```text
-✓ app.open "/checkout" 124ms
-Paused (k3f9) before step 2 of pays with a card [web]:
-  locator.fill "getByLabel("Email")" (tests/checkout.e2e.ts:9)
-Screen:
-  http://localhost:3000/checkout
-  heading "Checkout"
-  textbox "Email"
-  button "Pay"
-Next: e2e run --step next to run it, e2e run --step rest to run the rest, or e2e run --step stop to end the run.
-```
-
-| コマンド | 動作 |
-| --- | --- |
-| `e2e run --step next` | 待機中のステップを実行し、次で戻る |
-| `e2e run --step rest` | ステップで待機せずに残りの実行を続行 |
-| `e2e run --step stop` | 別のコマンドが待機中でも、`q` と同様に停止。終了コード 130 |
-
-- 各応答の冒頭には、前のコマンド以降の出力が付きます。上の最初の行のように、実行したステップごとに 1 行表示し、失敗した場合はその下にエラーを表示します。最後の応答は実行サマリーと `The stepped run has ended.` で終わり、コマンドは実行全体の終了コードで終了します。
-- 画面はトレースページと同様にアプリのノードを列挙し、シークレットを秘匿します。
-- ひとつのディレクトリでステップ実行できるのはひとつだけです。最初の実行が終わるまで、2 つ目の `--step` は終了コード 2 で終了します。
-- `next` と `rest` は、コマンドが表示済みのステップだけを進めます。待機中のコマンドを強制終了した場合、次のコマンドは見逃した内容を表示します。ステップなら実行せずに表示し、実行が終わっていれば終了を表示します。ステップ実行中に送った `next` や `rest` は、操作せずに次の待機ステップを待ちます。どちらの場合も、操作を適用しなかったことを示す行で応答が始まります。
-- コマンドなしでステップが 30 分待機すると、実行を停止します。
-- `--step` を使う場合、`next`、`rest`、`stop` というファイルやディレクトリには、`./next` のようにパスを付ける必要があります。
+コーディングエージェントのシェルなど端末がない環境では、`--step` はバックグラウンドでテストを実行し、
+最初に一時停止したステップとその画面を返します。以降のステップは `e2e run --step next`、残りを
+すべて実行するには `--step rest`、実行を終了するには `--step stop` を使います。
+[ステップコマンド](/reference/cli#step-commands) を参照してください。
 
 ## テストを一時停止する
 
-[`screen.pause()`](/reference/screen#screen-pause) を使うと、アプリを開いたまま、再開するまでテストをその行で一時停止できます。[`--step`](#step-through-a-test) の有無にかかわらず、どの `e2e run` でも使えます。ループの各回など、その行が実行されるたびにテストは一時停止します。
+[`screen.pause()`](/reference/screen#screen-pause) を使うと、アプリを開いたまま指定した行で
+テストを一時停止し、再開するまで待機できます。ループの各反復など、その行が実行されるたびに一時停止します。
 
 ```ts title="tests/checkout.e2e.ts"
 import { test } from '@e2e-dev/web';
@@ -295,151 +195,48 @@ test('pays with a card', async ({ app, screen }) => {
 });
 ```
 
-テストの一時停止中にブラウザを見るには、`--headed` を追加します。
+一時停止中にブラウザを見るには `--headed` を付けて実行します。`--step` のプロンプトと同様に、Enter で
+再開、`s` で画面、`l` でアプリログを確認できます。端末がない場合は、同じディレクトリの別シェルから
+`e2e run --step next` で再開します。CI では `screen.pause()` が即座にテストを失敗させるため、
+コミット前に削除してください。
+
+<a id="agent-steps" />
+
+## モデルに送られた内容を確認する
+
+`agent.act` や `agent.assert` ステップをライブで再実行し、エージェントの動作を記録します。
 
 <CodeGroup>
 ```bash npm
-npx e2e run tests/checkout.e2e.ts --headed
+npx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 ```
 
 ```bash pnpm
-pnpm exec e2e run tests/checkout.e2e.ts --headed
+pnpm exec e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 ```
 
 ```bash bun
-bunx e2e run tests/checkout.e2e.ts --headed
+bunx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 ```
 </CodeGroup>
 
-ターミナルでは、一時停止はそのテストの下に表示されます。
+`--debug` は各エージェントステップを 1 行ずつ並べた表を出力し、所要時間、モデル呼び出し回数、トークン数、
+プロンプトキャッシュの割合、およびプロバイダーが返す場合はコストを表示します。
+[デバッグ出力](/reference/cli#debug-output) を参照してください。
 
-```text
- ❯ |web| tests/checkout.e2e.ts 0/1
-   └── pays with a card (k3f9)
-       ▶ paused  screen.pause()  tests/checkout.e2e.ts:5
-         press enter to resume, press h to show help, press q to quit
-```
-
-[`--step` のプロンプト](#step-through-a-test)と同様に、Enter でテストを再開し、`h` でキーを一覧表示し、`q` で実行を終了コード 130 で停止します。
-
-コーディングエージェントのシェルなどターミナルがない場合は、一時停止が待っている画面とともに表示されます。
-
-```text
-Paused (k3f9) in pays with a card [web]:
-  screen.pause() (tests/checkout.e2e.ts:5)
-Screen:
-  http://localhost:3000/checkout
-  heading "Checkout"
-Next: e2e run --step next to resume the test, or e2e run --step stop to end the run.
-```
-
-テストを再開するには、同じディレクトリの別のシェルで `e2e run --step next` を実行します。実行を終了コード 130 で終了するには、`e2e run --step stop` を実行します。これらのコマンドは、ターミナルの有無にかかわらず使えます。この一時停止では、`next` の代わりに `rest` も送れます。
-
-同じディレクトリから [MCP でアタッチする](/reference/mcp#attaching-to-a-held-test)には、`open_session {attach: "k3f9"}` のように一時停止のヘッダーにある ID を渡します。
-
-テストが再び一時停止するか実行が終わると、応答が返ります。終了時には `The run has ended.` と実行の終了コードが返ります。各応答の内容は[ターミナルなしでステップ実行する](#step-through-a-test-without-a-terminal)を参照してください。
-
-- 一時停止の時間はどのタイムアウトにも加算しません。ただしターミナルがない場合、コマンドなしで 30 分一時停止すると実行を停止します。
-- リトライやセットアップテストを含め、すべての試行でテストは一時停止します。
-- ワーカーが複数ある場合、一時停止は古い順にひとつずつ表示し、その間もほかのワーカーは実行を続けます。
-- `screen.pause()` は、[`beforeEach`](/reference/test#beforeeach) フック、[フィクスチャ](/fixtures)のセットアップ、またはテスト本体で `await` を付けて呼び出します。それ以外の場所で呼び出した場合の動作は [`screen.pause()`](/reference/screen#screen-pause) を参照してください。
-- `e2e run --step` コマンドで操作できる実行は、ディレクトリごとに一度にひとつです。ターミナルなしで開始した `--step` 実行は、開始時から操作対象になります。`--step` なしの実行は、最初の一時停止から操作対象になります。ディレクトリ内の別の実行がすでにこの方法で操作されている場合は、次のようになります。
-  - ターミナルがない場合、テストは一時停止の位置で `RUNNER_BUSY` により失敗します。`e2e run --step stop` で別の実行を終了するか、この実行をターミナルで実行してください。
-  - ターミナルでは、引き続きキーを使えます。コマンドが別の実行に送られることを示す行が表示されます。
-- `CI` が設定されている場合、テストは一時停止の位置で `PAUSE_UNAVAILABLE` により失敗します。コミット前に呼び出しを削除してください。
-
-## コンソール出力
-
-テスト内の `console.log` と `console.error` は、実行中に表示されます。ストリーム、ターゲット、ファイル、テストを示す見出しが付きます。
-
-```text
-stdout | |web| tests/todos.e2e.ts > adds a todo
-hello from the test
-```
-
-ファイルの最上位やレポーターなど、テスト外の出力は `stdout | runner` または `stderr | runner` の下に表示します。両ストリームとも `list` と同じ場所、つまり標準出力、`json` と併用する場合は標準エラー出力に表示します。`list`、`dot`、その他の[インタラクティブ](/reference/reporters#interactive)なレポーターがなければ、出力はそのまま標準エラー出力に表示します。標準出力には、レポーターがそこに出力した内容だけが残ります。設定読み込み中の出力は、実行ヘッダーより前に標準エラー出力に表示されます。読み込みが失敗した場合は警告に置き換わります。
-
-ランナーはシークレットの値を[秘匿](/reference/security#redaction)します。レポートにコンソール出力は含まれないため、後から読む人に必要な情報は `expect` またはアーティファクトを使って残してください。
-
-## エージェントステップ
-
-次のフラグで、エージェントの動作を確認できます。
-
-<CodeGroup>
-```bash npm
-npx e2e run --debug     # timings and a step table on stderr
-npx e2e run --ai-trace  # every model call, for a trace viewer
-npx e2e run --no-cache  # run the agent live instead of replaying
-```
-
-```bash pnpm
-pnpm exec e2e run --debug     # timings and a step table on stderr
-pnpm exec e2e run --ai-trace  # every model call, for a trace viewer
-pnpm exec e2e run --no-cache  # run the agent live instead of replaying
-```
-
-```bash bun
-bunx e2e run --debug     # timings and a step table on stderr
-bunx e2e run --ai-trace  # every model call, for a trace viewer
-bunx e2e run --no-cache  # run the agent live instead of replaying
-```
-</CodeGroup>
-
-`--debug` は、実行のフェーズ別所要時間と、エージェントステップごとの表を追加します。表には所要時間、モデル呼び出し回数、トークン数、プロンプトキャッシュの割合、プロバイダーが報告する場合は費用が表示されます。計画された各ステップは、モデルのトランスクリプトもアーティファクトとして保存します。
-
-```console
-[e2e debug] agent steps (execution order, model openai/gpt-6-luna-fast, total $0.0312)
-  step                                   total   model  observe  action  calls  tokens in/out  cached       cost
-  act "add a todo named groceries"       3.9s    2.8s    410ms   620ms      3  9412/388       61% (5740)   $0.0198
-  assert "the list shows groceries"      1.2s    1.1s     88ms     0ms      1  3120/41        0% (0)       $0.0114
-```
-
-`--ai-trace` は `.e2e/ai-trace.json` を書きます。エージェントステップごとに 1 実行、モデル呼び出しごとに 1 エントリーがあり、入力は機密情報を秘匿し、画像のバイト列はサイズに置き換えます。[unbox-ai](https://github.com/e2e-inc/unbox-ai) で、プロンプト、ツール呼び出し、トークン使用量を確認できます。
-
-<CodeGroup>
-```bash npm
-npx unbox-ai runs .e2e/ai-trace.json
-npx unbox-ai summary .e2e/ai-trace.json --run 0
-```
-
-```bash pnpm
-pnpm dlx unbox-ai runs .e2e/ai-trace.json
-pnpm dlx unbox-ai summary .e2e/ai-trace.json --run 0
-```
-
-```bash bun
-bunx unbox-ai runs .e2e/ai-trace.json
-bunx unbox-ai summary .e2e/ai-trace.json --run 0
-```
-</CodeGroup>
-
-再生したステップはモデルを呼ばず、AI トレースも残しません。フロー全体を記録する、または古い[記録](/cache)を原因から除外するには、`--no-cache` を追加します。
-
-## よくあるエラー
-
-| コード | よくある原因 | 対処 |
-| --- | --- | --- |
-| `APP_UNREACHABLE` | `app.url` に応答がない、または `app.command` の準備が完了しない。iOS では、メッセージが代わりに自動化ランナーを指す場合がある | `app.command.log` を設定して読み、ポートを確認し、`app.command.startupTimeout` を増やす。iOS ランナーの場合はメッセージに従う（[モバイル](/mobile#troubleshooting)を参照） |
-| `APP_ALREADY_RUNNING` | ランナーが `app.command` を起動しようとした時点で、すでに `app.url` が使われている | 停止するか、ローカル実行で `reuseExisting: true` を設定 |
-| `LOCATOR_NOT_FOUND` | ロールや名前が違う、テキストが完全一致しない、iframe 内の要素、ページが開かれていない | マークアップでアクセシブルネームを確認。`exact: false` を試す。iframe には `browser.frameLocator`、目視には `--headed` |
-| `LOCATOR_AMBIGUOUS` | 非表示の重複要素や同じラベルなど、2 つの一致がある | `{ name }` を追加、コンテナー内に限定、`filter`、`first()`、`{ visible: true }` を使用 |
-| `ASSERTION_FAILED` | 期待値が違う、状態の確定に 5 秒以上かかる、または `agent.assert` が偽と判定した | スクリーンショットと比較。マッチャーに `{ timeout }` を指定。質問を書き直す |
-| `ASSERTION_INCONCLUSIVE` | `agent.assert` や `agent.extract` が、別ページ、読み込み中、画像だけの情報など、画面に現れていない内容を尋ねた | 正しい画面を開くか待つ。答えが画像内にある場合は `vision: true` を追加（メッセージにも表示） |
-| `ACTION_FAILED` | 要素が覆われている、無効、削除済み、または操作がタイムアウトした | 先に `expect` で適切な条件を待つ。オーバーレイを閉じる |
-| `STEP_BUDGET_EXHAUSTED`、`STEP_TIMEOUT` | エージェントの操作数、モデル呼び出し数、時間が尽きた | ゴールを 1 ステップに絞る。予算ならエージェントの `maxSteps` または `maxModelCalls`、`act` の時間なら設定の `timeout`、`assert`、`waitFor`、`extract` ならエージェントの `judgmentTimeout` を増やす |
-| `MODEL_UNAVAILABLE` | 設定にモデルが作られていない、または GitHub Copilot がアカウントにモデルを提供していない | [モデル](/models)を参照。Copilot では[モデルを選ぶ](/subscriptions#pick-a-model)を参照 |
-| `MODEL_PROVIDER_FAILED` | キーが不正、レート制限、残高不足、またはひとつのリクエストの全試行が 120 秒応答なし | プロバイダーが読むキーと利用枠を確認。遅いローカルモデルでは画面を小さくする（`agents.<name>.maxObservationBytes`）か、高速なモデルを使う |
-| `MODEL_REFUSED` | モデルがプロンプトを拒否した（終了理由 `content-filter`）。終了コード 1 | 指示を言い換えるか、別のモデルに切り替える |
-
-[エラーリファレンス](/reference/errors)に、すべてのコード、分類、終了コードを記載しています。
+`--ai-trace` はすべてのモデル呼び出しを `.e2e/ai-trace.json` に書き出します。[出力](/reference/cli#output)
+の手順に従い unbox-ai で読むと、プロンプトとツール呼び出しを確認できます。リプレイされたステップは
+モデルを呼び出さず AI トレースを残さないため、`--no-cache` を付けることでフロー全体をトレースし、
+古い [記録](/cache) の影響も除外できます。モデルが見る内容と実行できる操作は
+[エージェントステップ](/agent-steps) で解説しています。
 
 ## 次のステップ
 
 <CardGroup cols={2}>
   <Card title="CLI リファレンス" icon="terminal" href="/reference/cli#e2e-run">
-    `e2e run` の全フラグを確認します。
+    `e2e run` のすべてのフラグを確認します。
   </Card>
   <Card title="エラー" icon="triangle-exclamation" href="/reference/errors">
-    すべてのエラーコードを確認します。
+    すべてのエラーコードと、主な原因および対処法を確認します。
   </Card>
 </CardGroup>

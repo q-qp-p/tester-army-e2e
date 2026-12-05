@@ -1,6 +1,6 @@
 ---
 title: クイックスタート
-description: コーディングエージェントにプロンプトを渡すか、手順に沿って e2e をセットアップします。
+description: "Claude Code や Cursor などのコーディングエージェントへの 1 つのプロンプト、または npx e2e init を使った手順に沿って、e2e をインストールして数分で最初のエンドツーエンドテストを実行します。"
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -12,7 +12,7 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 export const setupPrompt = `このプロジェクトに e2e のエンドツーエンドテストを導入してください。ドキュメント: \`https://e2e.com/docs/quickstart.md\`
 
-1. \`npx e2e init --yes\` を実行してください。プロジェクトで pnpm や bun を使っている場合は、それに対応するコマンドを使ってください。Vercel AI Gateway を使う Web 用の設定、サンプルテスト、e2e スキル、MCP の設定が生成されます。この時点では依存関係はインストールされません。
+1. \`npx e2e init --yes\` を実行してください。プロジェクトで pnpm や bun を使っている場合は、それに対応するコマンドを使ってください。Vercel AI Gateway を使う Web 用の設定、サンプルテスト、e2e スキル、そのスキルを指す \`AGENTS.md\` と \`CLAUDE.md\` の 1 行、MCP の設定が生成されます。この時点では依存関係はインストールされません。
 2. e2e スキルを読み、以降の作業ではその指示に従ってください。\`npx e2e guide\` でスキルを、\`npx e2e guide <topic>\` で各トピックを表示できます。
 3. テストのターゲットにこのアプリを設定してください。Web アプリなら URL と開発サーバーの起動コマンドを指定します。iOS または Android アプリなら、@e2e-dev/web を @e2e-dev/mobile に置き換え、サンプルテストをモバイルエンジン用に書き直してください。
 4. エージェントステップで使うモデルを私に確認してください。ChatGPT、GitHub Copilot、OpenCode Console、SuperGrok のサブスクリプション、API キー、ローカルモデルから選び、対応するプロバイダーパッケージで設定してください。サインインが必要な場合は、実行する \`npx e2e login\` コマンドを私に伝え、完了の返事を待ってください。
@@ -68,7 +68,7 @@ Web テストには [Bun](/reference/cli#bun) 1.4.3 以降も使えます。Wind
   </CodeGroup>
 
   **Web (Playwright)** または **Mobile (iOS/Android)** を選びます。
-  次にサブスクリプションかモデルプロバイダーを選びます。AI を使わないテストなら **None** を選んでください。
+  次にサブスクリプションかモデルプロバイダーを選びます。AI を使わないテストなら **Skip for now** を選んでください。
   ウィザードが設定ファイルとサンプルテストを作成し、依存関係を追加します。
   コーディングエージェントのセットアップも選べます。既存のファイルは保持されます。
 
@@ -203,7 +203,7 @@ test('Settings opens', async ({ app, screen }) => {
 
 ### エージェントステップを追加する
 
-`agent.act` の呼び出しごとに、[1 つの結果に絞ったゴール](/core-concepts#goals) を指定し、その後で結果を確認します。
+`agent.act` には 1 つの[ゴール](/core-concepts#goals)に向けた手順を渡し、その後で結果を確認します。
 次のサンプルを、アプリの操作手順に合わせて書き換えてください。
 
 <Tabs>
@@ -243,8 +243,7 @@ test('the agent opens General', async ({ agent, app, device }) => {
   </Tab>
 </Tabs>
 
-`params` の値がゴール内のプレースホルダーに入ります。
-`agent.assert` は画面の内容を判定し、`expect` は値が期待どおりかを正確に確認します。
+`params` の値がゴール内のプレースホルダーに入り、`agent.assert` はモデルで画面を確認し、`expect` は正確な値を検証します。
 
 <CodeGroup>
 ```bash npm
@@ -260,28 +259,21 @@ bunx e2e run tests/agent.e2e.ts
 ```
 </CodeGroup>
 
-ウィザードで **None** を選んだ場合は、先に [モデルを追加](/models) してください。
-Web テストの動きを画面で見るには `--headed` を追加してください。
-キャッシュされた操作をリプレイせずにモデルを呼び出すには `--no-cache` を追加してください。
+ウィザードで **Skip for now** を選んだ場合は、先に [モデルを追加](/models) してください。
+Web テストの実行を画面で見るには `--headed` を、キャッシュされた操作をリプレイせずにモデルを呼び出すには `--no-cache` を渡してください。
 
 ### プロジェクトを設定する
 
-設定は `e2e.config.ts` に記述します。`init` の後によく変更する項目は次のとおりです。
+プロジェクトの設定は `e2e.config.ts` に記述します。多くのプロジェクトでは `init` の後に次の項目を変更します。
 
-| 目的 | 設定項目 | 参照先 |
-| --- | --- | --- |
-| テスト対象のアプリを指定する | `app.url`、モバイルでは `app.bundleId` | [テスト対象のアプリ](/reference/config#the-app-under-test) |
-| テスト実行時にアプリを起動する | `app.command` | [アプリを起動する](/web#starting-your-app) |
-| モデルを使う | `agents.default.model` | [モデル](/models) |
-| 複数のブラウザやデバイスで実行する | `targets` にそれぞれ `name` 付きで追加 | [targets](/reference/config#targets) |
-| タイムアウトまでの時間を延ばす | `timeout`、`actionTimeout`、`assertionTimeout` | [timeout](/reference/config#timeout) |
-| 失敗したテストをリトライする | `retries`、CI では `1` | [retries](/reference/config#retries) |
-| テストを並列実行する | `workers`、CI では `1` | [workers](/reference/config#workers) |
-| テストファイルを指定する | `tests` | [tests](/reference/config#tests) |
-| トレースと動画を保存する | `trace`、`video` | [記録](/reference/config#recording) |
-| JUnit レポートを出力する | `reporters: ['list', 'junit']` | [reporters](/reference/config#reporters) |
-| サインイン情報や API キーを渡す | `credentials`、`secrets` | [認証](/authentication) |
-| CI でリプレイキャッシュを書き込む | `cache: 'read-write'` | [キャッシュ](/cache) |
+| 目的 | 設定項目 |
+| --- | --- |
+| テスト対象のアプリを指定する | [`app.url`](/reference/config#the-app-under-test)、モバイルでは `app.bundleId` |
+| テスト実行時にアプリを起動する | [`app.command`](/web#starting-your-app) |
+| モデルを使う | [`agents.default.model`](/models) |
+| 複数のブラウザやデバイスで実行する | それぞれに [`targets`](/reference/config#targets) エントリーを追加 |
+
+タイムアウト、リトライ、ワーカー、記録、レポーターなどすべてのキーは、[設定リファレンス](/reference/config) に一覧があります。
 
 <Accordion title="よく使う設定の例">
 ```ts title="e2e.config.ts"

@@ -1,6 +1,6 @@
 ---
 title: 智能体与角色
-description: 在同一个测试套件中配置多个智能体，将测试绑定到指定智能体，并以每种角色运行同一个流程。
+description: "在一个测试套件中配置多个命名 AI 智能体，各自拥有模型、指令和工具，将测试绑定到指定智能体，并以不同角色运行同一流程。"
 "og:image": "https://e2e.com/docs/images/og/agents.png?v=94dc88725f"
 "twitter:image": "https://e2e.com/docs/images/og/agents.png?v=94dc88725f"
 ---
@@ -46,7 +46,7 @@ export default {
 | 回答的问题 | 执行操作的智能体应如何工作？ | 这个应用如何命名各种事物？ |
 | 读取方 | 仅 act 循环 | 每次模型调用：act 轮次以及 `assert`、`waitFor` 和 `extract` 背后的判定 |
 | 适合放入的内容 | 角色、注意事项、完成前要验证的内容、如何处理意外对话框 | 屏幕和菜单的名称、功能所在位置、提交表单的按钮、领域术语 |
-| 设置位置 | `agents.<name>.system` | `agents.<name>.context`，最多 16 KiB |
+| 设置位置 | `agents.<name>.system` | `agents.<name>.context`，最多 16 KiB，除非通过 `maxContextBytes` 提高上限 |
 
 判定永远不会看到 `system`，因此“表单关闭后步骤就算完成”这样的指令无法降低判定标准。一个经验法则是：对这个应用的任何测试者都成立的内容放在 `context` 中；对这个测试者在任何应用中都成立的内容放在 `system` 中。
 
@@ -66,7 +66,7 @@ describe('billing', { agentContext: 'The seeded workspace is called "Acme Trial"
 
 ## 为每次运行选择智能体
 
-`--agent` 为未自行选择智能体的测试指定智能体。指定多个名称时，每个测试会针对每个智能体各运行一次：
+`--agent` 为未绑定智能体的测试指定运行的智能体。传入逗号分隔的列表，可以让每个测试针对每个智能体各运行一次：
 
 <CodeGroup>
 ```bash npm
@@ -109,7 +109,7 @@ describe('checkout as a first-time buyer', { agent: 'buyer' }, () => {
 });
 ```
 
-`--agent` 不会替换测试自行选择的智能体。测试或分组指定未知智能体会在收集阶段失败。调用指定未知智能体会抛出 `INVALID_ARGUMENT`。报告会记录每个步骤使用的智能体。
+`--agent` 不会覆盖测试中已绑定的智能体。测试或分组指定未知智能体名称会在收集阶段失败，在调用中传入则会导致该步骤失败。报告会记录每个步骤由哪个智能体运行。
 
 ## 一个流程，多种角色
 
@@ -119,7 +119,7 @@ describe('checkout as a first-time buyer', { agent: 'buyer' }, () => {
   四种角色各使用一种语言，运行同一个本地化测试套件。
 </Video>
 
-选择多个智能体，让同一个测试针对每个智能体各运行一次：
+传入智能体数组，让同一个测试以每种角色各运行一次：
 
 ```ts title="tests/checkout.e2e.ts"
 import { describe, test } from 'e2e';

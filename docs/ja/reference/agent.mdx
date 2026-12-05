@@ -1,6 +1,6 @@
 ---
 title: agent
-description: エージェントによる操作、条件の確認、構造化データの抽出を行います。
+description: "`agent.act`、`agent.assert`、`agent.waitFor`、`agent.extract` と、予算、アクションツール、画像入力を扱う agent フィクスチャの API リファレンスです。"
 "og:image": "https://e2e.com/docs/images/og/reference/agent.png?v=9a239b0466"
 "twitter:image": "https://e2e.com/docs/images/og/reference/agent.png?v=9a239b0466"
 ---
@@ -17,7 +17,7 @@ test('invite a teammate', async ({ agent }) => {
 });
 ```
 
-組み込みエージェントにはモデルの設定が必要です。未設定の場合、`agent` フィクスチャを最初に取得した時点で、実行全体のエラーとして `MODEL_UNAVAILABLE` を 1 件記録し、実行を停止します（終了コード 2）。[カスタムエグゼキューター](/executors)はモデルなしで `act` と `assert` を実行できますが、`waitFor` と `extract` にはモデルが必要です。
+組み込みエージェントにはモデルの設定が必要です。未設定の場合、`agent` フィクスチャを最初に取得した時点で、`MODEL_UNAVAILABLE` で実行を停止します（終了コード 2）。[カスタムエグゼキューター](/executors)はモデルなしで `act` と `assert` を実行できますが、`waitFor` と `extract` には、エグゼキューターが[自ら回答する](/executors#what-the-executor-handles)場合を除きモデルが必要です。
 
 ## リファレンス
 
@@ -54,6 +54,7 @@ const { summary, cache } = await agent.act('Sign in', {
 | `maxSteps` | `number` | `agents.<name>.maxSteps`, 25 |
 | `maxModelCalls` | `number` | `agents.<name>.maxModelCalls`, 25 |
 | `agent` | `string` | テストのエージェント |
+| [`tools`](/tools#pass-a-tool-to-one-call) | `defineTool` で定義したツール（名前指定） | なし |
 | `onAction` | [`ActionHook`](#types) | なし |
 | `onBeforeAction` | [`BeforeActionHook`](#types) | なし |
 
@@ -61,13 +62,20 @@ const { summary, cache } = await agent.act('Sign in', {
 
 `onAction` は、ステップが各アクションを完了して画面が安定した後、次のアクションの前に実行されます。[リプレイキャッシュ](/cache)から再生したアクションも対象です。ステップは完了を待ち、その時間は `timeout` に含まれます。観測のために使い、アプリの操作は行わないでください。例外をスローすると、ステップは `agent.act onAction failed` で始まるメッセージで失敗します。この中で行う確認によって、ステップの記録が確定することはありません。
 
+| イベントフィールド | 説明 |
+| --- | --- |
+| `index` | ステップのアクション予算における 1 始まりの位置。失敗した試行も番号を消費します。 |
+| `action` | [`ActionName`](#types)、または状態を変更するプロジェクトツールの場合は `tool:<name>`。 |
+| `summary` | アクションが行った内容（シークレットは秘匿済み）。 |
+| `source` | エグゼキューターがアクションを選んだ場合は `model`、キャッシュが再生した場合は `replay`。 |
+
 ```ts
 await agent.act('open settings and turn on dark mode', {
   onAction: ({ index, action }) => app.screenshot(`${index} ${action}`),
 });
 ```
 
-`event.action` で型を絞り込むと、アクションの詳細を読めます。`tapAt` と `hoverAt` は `point`、`dragAt` は `from` と `to` を持ちます。座標は `screen.tapAt` や `boundingBox()` と同じ座標系で、丸めてビューポート内に収められます。リプレイ時は、現在の画面に送った座標を報告します。モバイルエンジンに `hoverAt` と `dragAt` はありません。
+`event.action` で型を絞り込むと、アクションの詳細を読めます。`tapAt` と `hoverAt` は `point`、`dragAt` と `swipeAt` は `from` と `to` を持ちます。座標は `screen.tapAt` や `boundingBox()` と同じ座標系で、丸めてビューポート内に収められます。リプレイ時は、現在の画面に送った座標を報告します。モバイルエンジンに `hoverAt` と `dragAt` はなく、2 点間のスワイプは `swipeAt` になります。
 
 ```ts
 await agent.act('move the pin to Warsaw', {
@@ -107,8 +115,9 @@ await agent.act('open settings and turn on dark mode', {
 | `MODEL_PROVIDER_FAILED` | リトライ後もプロバイダーとの通信に失敗した場合。 |
 | `MODEL_OUTPUT_INVALID` | 判定が文法に従っていない場合。 |
 | `REPLAY_STALE` | 厳密モードのキャッシュで、ステップの記録を再生できなくなった場合。 |
-| `INVALID_ARGUMENT` | 指示の形式が不正、`params` が大きすぎる、未知のオプションがある、`onAction` または `onBeforeAction` が関数ではない、設定済みの上限を超える回数を指定した場合。未知の `agent` 名は、ステップ開始前に失敗します。 |
-| `UNSUPPORTED_CAPABILITY` | `act` が受け付けない `schema` または `vision` を指定した場合。 |
+| `REPLAY_MISSING` | 厳密モードのキャッシュで、全体を再生できる記録がない場合。 |
+| `INVALID_ARGUMENT` | 指示の形式が不正、`params` が大きすぎる、未知のオプションがある、`onAction` または `onBeforeAction` が関数ではない、`tools` の項目が `defineTool` 由来ではないか予約名を使っている、設定済みの上限を超える回数を指定した場合。未知の `agent` 名は、ステップ開始前に失敗します。 |
+| `UNSUPPORTED_CAPABILITY` | `act` が受け付けない `schema` または `vision` を指定した場合、あるいは `tools: true` を宣言していないエグゼキューターで `tools` を指定した場合。 |
 
 ### agent.assert
 
@@ -295,7 +304,7 @@ const summary = await agent.extract('the workspace name and plan', {
 
 タップの種類は、意図的に `tap` のオプションではなく別々のツールにしています。任意の `kind` として提供すると、モデルが通常のボタンにも指定してしまったためです（保存ボタンへのダブルクリックなど）。送信ボタンをダブルクリックすれば 2 回送信します。別のツールなら明示的な選択が必要になり、それぞれの説明にも通常のタップを使うべき対象を示せます。
 
-モバイルエンジンは `hover`、`doubleTap`、`longPress`、`check`、`uncheck`、`dragTo`、`session.back` を宣言しています。そのため、デバイスでは `hover`、`double_tap`、`long_press`、`check`、`drag`、`back` を利用できます。`secondaryTap`、`selectOption`、`scrollIntoView`、`setInputFiles` は宣言していません。
+モバイルエンジンは `hover`、`doubleTap`、`longPress`、`check`、`uncheck`、`dragTo`、`session.back` を宣言しています。そのため、デバイスでは `hover`、`double_tap`、`long_press`、`check`、`drag`、`back` を利用できます。また、`swipeTo` ポインター操作種別により `swipe_at` が加わります。`secondaryTap`、`selectOption`、`scrollIntoView`、`setInputFiles` は宣言していません。
 
 Web でアプリが開いたタブはバックグラウンドに残ります。開いた操作の結果には `The app opened a new tab (tab 2 of 2). The
 screen still shows tab 1; use switch_tab to see it.` と表示されます。複数のタブが開いている間は、各画面のヘッダーにタブ番号が付きます（`tab 1 of 2`）。`switch_tab` は別のタブを表示し、画面全体を送ります。`close_tab` はタブを閉じます。表示中のタブを閉じると、それを開いたタブに戻り、そのタブも閉じていれば、最後に表示していたタブに戻ります。どちらもキャッシュからは同じタブ番号で再生します。番号は最初のページが読み込まれた時点で付くため、1 つの操作で 2 タブが開き、後の実行で読み込み順が変わると、番号が入れ替わります。
@@ -312,6 +321,7 @@ screen still shows tab 1; use switch_tab to see it.` と表示されます。複
 | `tap_at({ x, y })` | 指定座標をタップします。座標操作に対応しないエンジンでは、その点にある、ツリーに載ったコントロールをノード ID でタップします。 |
 | `hover_at({ x, y })` | 指定座標へポインターを移動します。座標操作に対応しないエンジンでは、その点にある、ツリーに載ったコントロールをノード ID でホバーします。`hover` アクションまたはポインター操作種別が必要です。 |
 | `drag_at({ x, y, to_x, to_y })` | ある点から別の点へドラッグします。canvas 上の図形や地図のピンに使います。座標操作に対応しないエンジンでは、2 点がツリー内の別々のコントロールに重なる場合に、ノード ID でドラッグします。`dragTo` アクションまたはポインター操作種別が必要です。 |
+| `swipe_at({ x, y, to_x, to_y })` | ある点から別の点へ指でスワイプします。行アクションの表示、カードの移動、シートを閉じる操作などに使います。デバイスのように `swipeTo` ポインター操作種別があり `dragTo` を持たないエンジンで提供されます。 |
 | `type_at({ x, y, value, replace? })` | ツリーに載った入力欄の値を置き換えます。載っていない入力欄では、タップしてフォーカスし、`replace` がなければカーソル位置に入力します。ツリーにない入力欄には、キーボード対応が必要です。 |
 | `press_at({ x, y, key })` | その点のコントロールにキーを送ります。ツリーにコントロールがなければ、タップしてフォーカスし、エンジンのキーボードを使います。 |
 | `select_at({ x, y, value })` | その点のコントロールで、表示ラベルを指定してオプションを選びます。 |
@@ -319,7 +329,7 @@ screen still shows tab 1; use switch_tab to see it.` と表示されます。複
 - 座標は最新のスクリーンショットを基準にします。座標ツールを使う前に、モデルは必ずスクリーンショットを取得します。ツリーにあるコントロールには、ノード ID を優先します。
 - `type_at`、`press_at`、`select_at` は各点をツリーと照合します。ツリーにあるコントロール上の点には、ID による操作と同じポリシー検証と[リプレイキャッシュ](/cache)の記録を適用します。`tap_at` や `hover_at` の点は、その下にあるノードの内側で再生します。
 - `tap_at` は `actions` または `pointerActions` に `tap` があるエンジン、`hover_at` は `hover`、`drag_at` は `dragTo` があるエンジンで利用できます。対応するポインター操作種別がなければ、点はツリーにあるコントロール上にある必要があり、`drag_at` の 2 点は別々のコントロール上にある必要があります。それ以外は `UNSUPPORTED_CAPABILITY` で失敗します。
-- ノードを直接指定しない座標のタップ、ホバー、ドラッグは、記録時と同じサイズのビューポートか、その点を含んでいたツリー内ノードの同じ相対位置でのみ再生します。ドラッグでは両方の点にこのルールを適用します。
+- ノードを直接指定しない座標のタップ、ホバー、ドラッグ、スワイプは、記録時と同じサイズのビューポートか、その点を含んでいたツリー内ノードの同じ相対位置でのみ再生します。ドラッグでは両方の点にこのルールを適用します。スワイプは開始点にこのルールを適用し、そこからの移動経路を維持します。
 - スクリーンショットの利用開始後は、操作後の待機で canvas の再描画を含む画像の変化も検出します。
 - スクリーンショットの長辺は最大 768 px です。古い画像はまとめて削除し、最新の 2 枚を残します。
 - 画像を送ったステップは `visionInput: true` と `metrics.pixelBytes` を記録します。
@@ -361,216 +371,107 @@ await agent.assert('no overlay covers the checkout form', { vision: 'only' }); /
 
 ```ts
 export interface Agent {
-  /** Plans and executes a bounded multi-action flow; resolves with what the step did. */
   act(instruction: string, options?: ActOptions): Promise<ActResult>;
-  /** Polls a natural-language condition until true or timed out. */
   waitFor(condition: string, options?: WaitForOptions): Promise<void>;
-  /** Extracts and validates structured screen data. */
   extract<Schema extends StandardSchemaV1>(
     instruction: string,
     options: ExtractOptions<Schema>,
   ): Promise<StandardSchemaV1.InferOutput<Schema>>;
-  /** Judges a natural-language assertion against a fresh observation. */
   assert(assertion: string, options?: AssertOptions): Promise<void>;
 }
 
-/**
- * Parameters and budgets for one `act` call.
- */
 export interface ActOptions extends AgentOption {
-  /**
-   * JSON-safe values the instruction refers to, at most 64 KiB and 32 levels
-   * deep. A `Secret` reaches the model by name only; the runner fills it. A
-   * value wrapped in `unique()` is different on every run, and the replay
-   * cache records a slot for it instead of the value.
-   */
   params?: AgentParams;
-  /** Step deadline in milliseconds; defaults to `config.timeout`. */
   timeout?: number;
-  /** Action budget; defaults to `agents.<name>.maxSteps` and can only lower it. */
   maxSteps?: number;
-  /** Model-call budget; defaults to `agents.<name>.maxModelCalls` and can only lower it. */
   maxModelCalls?: number;
-  /**
-   * Runs after each action the step completes, once the screen settles, and
-   * before the next one. Awaited, and its time counts toward `timeout`.
-   * Observe only: drive nothing from it. A throw fails the step.
-   */
   onAction?: ActionHook;
-  /**
-   * Runs before each action, replayed ones included, and the step waits for
-   * it. Observe only: drive nothing from it. A throw fails the step before
-   * the action runs.
-   */
   onBeforeAction?: BeforeActionHook;
 }
 
-/** The `onBeforeAction` hook of an `act` call. */
 export type BeforeActionHook = (event: BeforeActionEvent) => void | Promise<void>;
 
-/** The `onAction` hook of an `act` call. */
 export type ActionHook = (event: ActionEvent) => void | Promise<void>;
 
-/** The configured agent (`agents.<name>`) one call runs with, in place of the test's. */
 export interface AgentOption {
   agent?: string;
 }
 
-/** `assert` options: one judgment, or opt-in bounded viewport exploration. */
 export interface AssertOptions extends VisionOption, AgentOption {
-  /** Look around by scrolling before judging; defaults to false. */
   explore?: boolean;
-  /** Scroll budget; requires explore, defaults to min(10, configured maxSteps). */
   maxSteps?: number;
-  /** Model-call budget; requires explore, defaults to min(6, configured maxModelCalls). */
   maxModelCalls?: number;
-  /**
-   * Values the assertion refers to as `{name}`, with the same rules as `act`
-   * params. A `Secret` reaches the judge by name only, never its value.
-   */
   params?: AgentParams;
-  /** Deadline in milliseconds; defaults to the agent's `judgmentTimeout`, 30000. */
   timeout?: number;
-  /** Attach a redacted screenshot to the step; on by default. */
   screenshot?: boolean;
 }
 
-/** `waitFor` options: a judgment on each screen change, at most once per `interval` while it keeps changing, until `timeout`. */
 export interface WaitForOptions extends VisionOption, AgentOption {
-  /**
-   * Values the condition refers to as `{name}`, with the same rules as `act`
-   * params. A `Secret` reaches the judge by name only, never its value.
-   */
   params?: AgentParams;
-  /** Deadline in milliseconds; defaults to the agent's `judgmentTimeout`, 30000. */
   timeout?: number;
-  /** Least time between two judgments of a screen that keeps changing, in milliseconds; 100 through 60000, default 3000. */
   interval?: number;
-  /** Judgment budget; defaults to `agents.<name>.maxModelCalls` and can only lower it. */
   maxModelCalls?: number;
 }
 
-/** `extract` options: one extraction plus one repair round, validated against `schema`. */
 export interface ExtractOptions<Schema extends StandardSchemaV1> extends VisionOption, AgentOption {
-  /** Any Standard Schema v1 validator; the output is validated against it, with one repair round. */
   schema: Schema;
-  /** Deadline in milliseconds; defaults to the agent's `judgmentTimeout`, 30000. */
   timeout?: number;
 }
 
 export interface VisionOption {
-  /** What the judge is shown; `false` by default. */
   vision?: VisionMode;
 }
 
-/**
- * Evidence for `assert`, `waitFor`, and `extract`.
- *
- * - `false`: the tree.
- * - `true`: the tree and a screenshot, on every call.
- * - `'only'`: the screenshot, and not the tree.
- *
- * When pixels cannot be safely captured, `true` falls back to the tree;
- * `'only'` fails with `POLICY_DENIED`.
- */
 export type VisionMode = boolean | 'only';
 
-/** What one passing `act` step did, as the report records it. */
 export interface ActResult {
-  /** The executor's one-line account of the step, or the replay's when the cache finished it. */
   readonly summary: string;
-  /** How the replay cache took part; absent when caching is off for the step. */
   readonly cache?: StepCacheInfo;
-  /** Model calls the step spent; 0 when a cached replay finished it. */
   readonly modelCalls: number;
-  /** Grammar actions and mutating tool calls the step performed. */
   readonly actions: number;
 }
 
-/** The name `onAction` reports a committed grammar action under, e.g. `tap`, `navigate`, or `dragAt`. */
 export type ActionName =
   | 'tap' | 'doubleTap' | 'longPress' | 'secondaryTap' | 'hover' | 'scrollTo'
   | 'type' | 'typeSecret' | 'press' | 'select' | 'check' | 'upload' | 'drag'
   | 'scroll' | 'scrollUntil' | 'navigate' | 'back' | 'resize' | 'typeText'
-  | 'pressKey' | 'dismissKeyboard' | 'tapAt' | 'hoverAt' | 'dragAt';
+  | 'pressKey' | 'dismissKeyboard' | 'tapAt' | 'hoverAt' | 'dragAt'
+  | 'swipeAt' | 'switchTab' | 'closeTab';
 
-/**
- * The fields `onAction` adds for an action, by action name; other actions add
- * none. Points are in the same space as `screen.tapAt` and `boundingBox()`,
- * rounded and clamped to the viewport.
- */
 export interface ActionDetails {
-  /** The dispatched point. */
   readonly tapAt: { readonly point: Point };
-  /** The dispatched point. Mobile engines have no `hoverAt`. */
   readonly hoverAt: { readonly point: Point };
-  /** The dispatched start and end. Mobile engines have no `dragAt`. */
   readonly dragAt: { readonly from: Point; readonly to: Point };
+  readonly swipeAt: { readonly from: Point; readonly to: Point };
 }
 
-/** What every `onAction` event carries. */
 interface ActionEventBase {
-  /** 1-based position in the step's action budget; a failed attempt uses a number too. */
   readonly index: number;
-  /** What the action did, secrets redacted. */
   readonly summary: string;
-  /** `model` when the executor chose the action, `replay` when the cache replayed it. */
   readonly source: 'model' | 'replay';
 }
 
-/**
- * One completed action of an `act` step, as `onAction` receives it. Narrow on
- * `action` to read its {@link ActionDetails}; a mutating project tool reads
- * `tool:<name>`.
- */
 export type ActionEvent = ActionEventBase &
   (
     | { readonly action: 'tapAt' | 'hoverAt'; readonly point: Point }
-    | { readonly action: 'dragAt'; readonly from: Point; readonly to: Point }
+    | { readonly action: 'dragAt' | 'swipeAt'; readonly from: Point; readonly to: Point }
     | { readonly action: Exclude<ActionName, keyof ActionDetails> | `tool:${string}` }
   );
 
-/** One action of an `act` step about to run, as `onBeforeAction` receives it. */
 export interface BeforeActionEvent {
-  /** The same `index` the action's `onAction` event carries. */
   readonly index: number;
-  /** `model` when the executor chose the action, `replay` when the cache replays it. */
   readonly source: 'model' | 'replay';
 }
 
-/**
- * How the replay cache took part in one agent step. `self-finalized` means
- * the full trace replayed and the step passed with zero model calls;
- * `agent-concluded` means a replayed prefix handed the step to the executor;
- * `missed` means the executor ran the step from the top.
- */
 export interface StepCacheInfo {
   mode: 'self-finalized' | 'agent-concluded' | 'missed';
-  /** The miss or hand-off reason token; absent on `self-finalized`. */
   reason?: TraceReplayMissReason | ReplayHandOffReason;
-  /**
-   * On a `gap` at a typed value: the rule that made the value this run's
-   * data rather than the flow's. Absent for a gap at a project tool.
-   */
   derived?: DerivedReason;
-  /**
-   * Why a passing step that ran live was still not recorded, when the cause
-   * is the call itself: `param-collision` when a `unique()` value equals, is
-   * spelled inside, or is the encoded form of another param's value, so the
-   * recording could not tell which param a recorded input came from.
-   */
   notRecorded?: 'param-collision';
   replayedActions: number;
   totalActions: number;
-  /** The step's cache key, which names its entry file (`<cache.dir>/<entry>.json` in the file store). */
   entry?: string;
-  /**
-   * Why the replay missed or handed off, past what the reason token says:
-   * the recorded action it stopped at and what went wrong there, or the
-   * screen the recording started on against the one the step did.
-   */
   detail?: string;
-  /** Configured model when the consulted entry was recorded; absent on older entries. */
   recordedBy?: { readonly provider: string; readonly model: string };
 }
 
@@ -583,12 +484,10 @@ export type ReplayHandOffReason =
   | 'action-failed'
   | 'action-uncertain'
   | 'end-mismatch';
-export type DerivedReason = 'pixels' | 'whole-node' | 'minted-token' | 'date';
+export type DerivedReason = 'pixels' | 'whole-node' | 'minted-token' | 'tool-output' | 'date';
 
-/** Values an `act` instruction refers to. */
 export type AgentParams = Readonly<Record<string, AgentParam>>;
 
-/** A JSON-safe value, a `Secret`, or a `Unique` string. */
 export type AgentParam =
   | JsonPrimitive
   | Secret
@@ -597,13 +496,23 @@ export type AgentParam =
   | { readonly [key: string]: AgentParam };
 ```
 
-各 `StepCacheInfo.reason` の説明は、[ステップがリプレイされなかった理由](/cache#why-a-step-was-not-replayed)にあります。
+`StepCacheInfo` は、1 つのエージェントステップでリプレイキャッシュがどのように関与したかを示します。
+
+| フィールド | 説明 |
+| --- | --- |
+| `mode` | `self-finalized`: トレース全体がリプレイされ、モデル呼び出し 0 回でステップが成功しました。`agent-concluded`: 先頭部分をリプレイした後、残りをエグゼキューターに引き継ぎました。`missed`: エグゼキューターがステップを最初から実行したか、[`cache.strict`](/reference/config#strict) のもとでエグゼキューターに到達せずにステップが失敗しました。 |
+| `reason` | キャッシュミスまたは引き継ぎの理由です。`self-finalized` のときは省略されます。各理由の詳細は[ステップがリプレイされなかった理由](/cache#why-a-step-was-not-replayed)にあります。 |
+| `derived` | 入力値での `gap` において、その値がフロー固有ではなく今回の実行のデータであると判断されたルールです。ツールがその値を返したかその値で失敗した場合、あるいはステップのツール結果が[そのまま保持するには大きすぎた場合](/cache#limits-and-gaps)は `tool-output` になります。変更を伴うプロジェクトツールでのギャップでは省略されます。 |
+| `notRecorded` | ライブ実行で成功したステップが記録されなかった理由です。`param-collision`: `unique()` の値が別のパラメーターの値と一致するか、その中に含まれるか、あるいはエンコード表現と一致したためです。 |
+| `entry` | ステップのキャッシュキーで、ファイルストア内のエントリーファイル名（`<cache.dir>/<entry>.json`）に対応します。 |
+| `detail` | リプレイが停止した記録済みアクションとその原因、または記録開始時の画面と今回のステップ開始時の画面の違いです。 |
+| `recordedBy` | 参照されたエントリーを記録した時点で設定されていたモデルです。古いエントリーでは省略されます。 |
 
 `Unique` は [`unique()`](#unique) の戻り値です。
 
 ## unique
 
-実行ごとに値が変わる `act` のパラメーターに印を付けます。[リプレイキャッシュ](/cache)は値の代わりに差し替え用の枠を記録し、リプレイ時に今回の値を代入します。
+実行ごとに値が変わる `act` のパラメーターに印を付けます。[リプレイキャッシュ](/cache)は値の代わりに差し替え用の枠を記録し、リプレイ時に今回の値を代入します。フローの分岐を決める選択肢ではなく、入力する値や画面上で探す値に印を付けてください。`unique()` の値が異なる 2 回の実行は、同じ記録をリプレイします。
 
 ```ts
 await agent.act('create a company named {name}', {
@@ -614,16 +523,10 @@ await agent.act('create a company named {name}', {
 ```ts
 import { unique } from 'e2e';
 
-/** A string param that differs on every run; the model sees `value`, the replay cache a slot. */
 export interface Unique {
   readonly value: string;
 }
 
-/**
- * Marks a value that is different on every run. Mark values the flow types
- * or looks for, not choices that steer it: two runs whose `unique()` values
- * differ replay the same recording.
- */
 export function unique(value: string): Unique;
 ```
 

@@ -1,0 +1,153 @@
+---
+title: 使用 Resend 测试邮件
+sidebarTitle: Resend
+description: 使用 Resend SDK 测试你的应用发送和接收的邮件。
+---
+
+你可以在测试中使用 [Resend SDK](https://resend.com/docs/send-with-nodejs) 读取应用通过 [Resend](https://resend.com) 发送的邮件。
+
+在本指南中，我们将创建一个唯一的测试邮箱地址，并使用 Resend SDK 检查收到的邮件。
+
+## 连接你的账号
+
+使用 Resend SDK 读取邮件需要完整访问权限（full-access）的 API 密钥。因此在运行测试前，请先创建一个完整访问权限的 [Resend API 密钥](https://resend.com/api-keys)，并将其设置为 `RESEND_API_KEY` 环境变量。
+
+## 安装
+
+运行以下命令安装 SDK：
+
+<CodeGroup>
+```bash npm
+npm install --save-dev resend
+```
+
+```bash pnpm
+pnpm add -D resend
+```
+
+```bash bun
+bun add -d resend
+```
+
+</CodeGroup>
+
+## 配置 e2e
+
+接下来，使用 `registerProviderKey` 注册该 API 密钥，使 e2e 从报告、追踪记录和模型输入中将其脱敏，然后通过 `inheritEnv` 将其传递给应用：
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { registerProviderKey } from 'e2e/agent';
+import { web } from '@e2e-dev/web';
+
+registerProviderKey('resend', process.env.RESEND_API_KEY);
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          inheritEnv: ['RESEND_API_KEY'],
+          env: { PORT: '{port}' },
+        },
+      },
+    },
+  ],
+});
+```
+
+## 读取已发送的邮件
+
+现在可以编写测试，使用唯一的 [Resend 测试地址](https://resend.com/docs/dashboard/emails/send-test-emails)（例如 `delivered+<id>@resend.dev`）进行注册。应用仍然从其[已验证域名](https://resend.com/docs/dashboard/domains/introduction)发信，但邮件不会投递到真实收件箱。由于投递需要一点时间，我们在 `toPass()` 中等待邮件状态就绪，再使用 `emails.get()` 读取内容：
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect, test } from 'e2e';
+import { Resend } from 'resend';
+
+const resend = new Resend(process.env.RESEND_API_KEY);
+
+test('signing up sends a welcome email', async ({ app, screen }) => {
+  const address = `delivered+${randomUUID()}@resend.dev`;
+
+  await app.open('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  let id = '';
+
+  await expect(async () => {
+    const { data, error } = await resend.emails.list({ limit: 100 });
+
+    expect(error).toBeNull();
+
+    const sent = data?.data.find((email) => email.to.includes(address));
+
+    expect(sent?.last_event).toBe('delivered');
+    id = sent?.id ?? '';
+  }).toPass();
+
+  const { data: email, error } = await resend.emails.get(id);
+
+  expect(error).toBeNull();
+  expect(email?.subject).toMatch(/welcome/i);
+  expect(email?.html).toContain('Confirm your email');
+});
+```
+
+这里我们在每次调用 Resend 后都检查 `error`，因为 SDK 返回的是 `{ data, error }` 而不会直接抛出异常。
+
+要测试应用如何处理退信或垃圾邮件投诉，可以改用 `bounced+<id>@resend.dev` 或 `complained+<id>@resend.dev` 注册，然后断言 `last_event` 为 `'bounced'` 或 `'complained'`，而非 `'delivered'`。
+
+<Note>
+  在验证域名之前，应用仍可以从 `onboarding@resend.dev` 向这些测试地址发送邮件。
+</Note>
+
+## 接收真实邮件
+
+如果想以收件人的视角测试邮件，可以将其发送到你团队的 `<id>.resend.app` 域名下的地址，或其他[通过 Resend 接收邮件](https://resend.com/docs/dashboard/receiving/introduction)的域名。此时应用必须从已验证域名发信，因为 `onboarding@resend.dev` 只能向测试地址发信。随后等待邮件到达，并用 `emails.receiving` 读取内容：
+
+```ts
+const address = `${randomUUID()}@<id>.resend.app`;
+
+// Sign up with the address, then:
+
+let id = '';
+
+await expect(async () => {
+  const { data, error } = await resend.emails.receiving.list({ to: [address] });
+
+  expect(error).toBeNull();
+  expect(data?.data).toHaveLength(1);
+  id = data?.data[0]?.id ?? '';
+}).toPass();
+
+const { data: email, error } = await resend.emails.receiving.get(id);
+
+expect(error).toBeNull();
+expect(email?.subject).toMatch(/welcome/i);
+expect(email?.html).toContain('Confirm your email');
+```
+
+## 限制
+
+- `emails.list` 每页最多返回 100 封邮件，且不支持按收件人筛选。建议在专用的 Resend 团队中运行测试，避免其他邮件将测试邮件挤出第一页。
+- 团队内的所有 API 密钥共享 Resend 的[速率限制](https://resend.com/docs/api-reference/rate-limit)，包括应用所使用的密钥。等待邮件期间，`toPass()` 在第一秒内大约轮询四次，之后每秒一次，因此并行运行大量邮件测试时应用发信可能会触发 `429`。遇到这种情况时，可以降低 `workers` 或减少并发的邮件测试数量。
+- 测试邮件和接收邮件都会计入 Resend 配额。
+
+## 下一步
+
+<CardGroup cols={2}>
+  <Card title="重试代码块" href="/reference/expect#retrying-a-block">
+    了解 `toPass()` 如何重试断言，直到通过或测试超时。
+  </Card>
+  <Card title="配置参考" href="/reference/config#command">
+    了解如何在 `app.command` 上使用 `inheritEnv` 和 `env` 向应用传递环境变量。
+  </Card>
+</CardGroup>
