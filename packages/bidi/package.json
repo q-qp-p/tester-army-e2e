@@ -52,7 +52,7 @@
     "test:unit": "vitest run tests/unit"
   },
   "dependencies": {
-    "chromium-bidi": "159.0.8154-75",
+    "chromium-bidi": "159.0.8154-76",
     "ws": "8.23.1",
     "webdriver-bidi-protocol": "1.0.2"
   },

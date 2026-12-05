@@ -80,7 +80,7 @@ bun add -d e2e @e2e-dev/web @e2e-dev/e2b e2b
 ```ts title="build-template.ts"
 import { Template, defaultBuildLogger } from 'e2b';
 
-const template = Template().fromImage('mcr.microsoft.com/playwright:v1.65.1-noble');
+const template = Template().fromImage('mcr.microsoft.com/playwright:v1.65.2-noble');
 await Template.build(template, 'e2e-chromium', {
   cpuCount: 4,
   memoryMB: 4096,

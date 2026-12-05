@@ -60,7 +60,7 @@
     "@e2e-dev/web": "workspace:*",
     "@types/node": "26.6.11",
     "e2e": "workspace:*",
-    "smolmachines": "1.37.3",
+    "smolmachines": "1.38.1",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },

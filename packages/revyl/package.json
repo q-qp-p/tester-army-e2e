@@ -58,7 +58,7 @@
     "test:unit": "vitest run tests/unit"
   },
   "peerDependencies": {
-    "@e2e-dev/mobile": ">=0.13.1 <1",
+    "@e2e-dev/mobile": ">=0.14.0 <1",
     "@e2e-dev/web": ">=0.16.1 <1",
     "e2e": ">=0.15.0 <1"
   },
@@ -82,6 +82,6 @@
     "node": "^22.22.3 || >=24.8.0"
   },
   "dependencies": {
-    "@agent-device/revyl": "0.21.45"
+    "@agent-device/revyl": "0.21.46"
   }
 }

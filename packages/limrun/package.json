@@ -48,13 +48,13 @@
     "test:unit": "vitest run tests/unit"
   },
   "peerDependencies": {
-    "@e2e-dev/mobile": ">=0.13.1 <1",
+    "@e2e-dev/mobile": ">=0.14.0 <1",
     "@limrun/api": ">=0.59.0 <1",
     "e2e": ">=0.15.0 <1"
   },
   "devDependencies": {
     "@e2e-dev/mobile": "workspace:*",
-    "@limrun/api": "0.81.0",
+    "@limrun/api": "0.85.0",
     "@types/node": "26.6.11",
     "e2e": "workspace:*",
     "typescript": "7.0.2",
@@ -64,6 +64,6 @@
     "node": "^22.22.3 || >=24.8.0"
   },
   "dependencies": {
-    "agent-device": "0.21.45"
+    "agent-device": "0.21.46"
   }
 }
