@@ -56,3 +56,68 @@ describe('Tab.loaded', () => {
     expect(subject.loaded('app', 'http://localhost/app')).toBe(true);
   });
 });
+
+describe('Tab.focused', () => {
+  /** A tab whose documents hold focus in the iframe `focus` names for each, and that records where each node operation ran. */
+  function framed(focus: Readonly<Record<string, string>>): { subject: Tab; ran: string[] } {
+    let receive: (message: string) => void = () => undefined;
+    const ran: string[] = [];
+    const transport: BidiTransport = {
+      send: (message) => {
+        const { id, params } = JSON.parse(message) as { id: number; params: { target: { context: string }; arguments: { value: string }[] } };
+        const { context } = params.target;
+        const name = params.arguments[0]?.value;
+        const inner = focus[context];
+        if (name === 'focused') ran.push(context);
+        if (context === 'gone') {
+          queueMicrotask(() => receive(JSON.stringify({ type: 'error', id, error: 'no such frame', message: 'Browsing context with id gone not found' })));
+          return;
+        }
+        const result = name !== 'focusedFrame' ? { type: 'string', value: 'true' } : inner === undefined ? { type: 'null' } : { type: 'window', value: { context: inner } };
+        queueMicrotask(() => receive(JSON.stringify({ type: 'success', id, result: { type: 'success', result, realm: 'r' } })));
+      },
+      onMessage: (handler) => {
+        receive = handler;
+      },
+      onClose: () => undefined,
+      close: () => undefined,
+    };
+    const subject = new Tab(new BidiConnection(transport), 'top');
+    for (const frame of Object.values(focus)) if (frame !== 'elsewhere') subject.addFrame(frame);
+    return { subject, ran };
+  }
+
+  it('runs in the document of the tab when focus is there', async () => {
+    const { subject, ran } = framed({});
+    await expect(subject.focused('takesText')).resolves.toBe(true);
+    expect(ran).toEqual(['top']);
+  });
+
+  it('runs in the frame that holds focus, through the iframes on the way', async () => {
+    const { subject, ran } = framed({ top: 'outer', outer: 'inner' });
+    await subject.focused('selectAll');
+    expect(ran).toEqual(['inner']);
+  });
+
+  it('follows no window the browser never reported as a frame of the tab', async () => {
+    const { subject, ran } = framed({ top: 'elsewhere' });
+    await subject.focused('selectAll');
+    expect(ran).toEqual(['top']);
+  });
+
+  it('stops following frames at the depth a read enters', async () => {
+    const { subject, ran } = framed({ top: 'f1', f1: 'f2', f2: 'f3', f3: 'f4', f4: 'f5' });
+    await subject.focused('takesText');
+    expect(ran).toEqual(['f4']);
+  });
+
+  it('answers that nothing holds focus when the frame that held it went away', async () => {
+    const { subject } = framed({ top: 'gone' });
+    await expect(subject.focused('takesText')).resolves.toBeNull();
+  });
+
+  it('fails when the tab itself is gone', async () => {
+    const closed = new Tab(framed({}).subject.connection, 'gone');
+    await expect(closed.focused('takesText')).rejects.toMatchObject({ error: 'no such frame' });
+  });
+});

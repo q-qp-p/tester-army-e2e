@@ -45,7 +45,8 @@ export interface PageLibrary {
   op<K extends keyof NodeOps>(id: string, name: K, args: Parameters<NodeOps[K]>): ReturnType<NodeOps[K]>;
   /** Runs one node operation on the focused element, through open and recorded shadow roots; null when nothing holds focus. */
   focused<K extends keyof NodeOps>(name: K, args: Parameters<NodeOps[K]>): ReturnType<NodeOps[K]> | null;
-  /** Where the iframe `selector` names shows its document: its content box in this document's viewport. */
+  /** The window of the iframe that holds this document's focus, which answers as that frame's browsing context; null when focus is in this document. */
+  focusedFrame(): Window | null;
   /**
    * Where the frame's content starts in this document's viewport, and, for a
    * point of the frame's own viewport, whether the frame is what a click at
@@ -193,6 +194,10 @@ const LIBRARY = `(() => {
       const active = activeUnder(document, closedRoots);
       return active === null ? null : nodeOp(active, name, args);
     },
+    focusedFrame() {
+      const active = activeUnder(document, closedRoots);
+      return active !== null && (active.localName === 'iframe' || active.localName === 'frame') ? active.contentWindow : null;
+    },
     frameBox(selector, x, y) {
       const frame = frameAt(selector);
       if (frame === null) return null;
@@ -268,7 +273,7 @@ const LIBRARY = `(() => {
 const CALL = `async function (name, json) {
   const lib = ${LIBRARY};
   const value = await lib[name](...JSON.parse(json));
-  return name === 'read' ? value : JSON.stringify(value === undefined ? null : value);
+  return name === 'read' || name === 'focusedFrame' ? value : JSON.stringify(value === undefined ? null : value);
 }`;
 
 /** A page call that threw: its message is the page's exception text. */
@@ -285,7 +290,7 @@ interface RemoteValue {
 }
 
 /** Runs one entry of the library in a browsing context, the top-level document of a tab or a frame's. */
-export async function pageCall<K extends Exclude<keyof PageLibrary, 'read'>>(
+export async function pageCall<K extends Exclude<keyof PageLibrary, 'read' | 'focusedFrame'>>(
   connection: BidiConnection,
   context: string,
   name: K,
@@ -295,6 +300,13 @@ export async function pageCall<K extends Exclude<keyof PageLibrary, 'read'>>(
   if (result.type !== 'string' || typeof result.value !== 'string') return null as ReturnType<PageLibrary[K]>;
   // oxlint-disable-next-line e2e/no-unchecked-json -- the library's own JSON answer
   return JSON.parse(result.value) as ReturnType<PageLibrary[K]>;
+}
+
+/** The browsing context of the iframe that holds a document's focus; null when focus is in the document itself. */
+export async function focusedFrame(connection: BidiConnection, context: string): Promise<string | null> {
+  const result = await callFunction(connection, context, 'focusedFrame', []);
+  const value = result.value as { context?: unknown } | undefined;
+  return result.type === 'window' && typeof value?.context === 'string' ? value.context : null;
 }
 
 /** Reads one document of a browsing context. */

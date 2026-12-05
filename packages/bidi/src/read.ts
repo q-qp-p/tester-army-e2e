@@ -20,18 +20,16 @@ import {
   type SemanticNode,
   type ViewportPoint,
 } from '@e2e-dev/core/engine';
-import { isGone, stale, unsupported } from './errors.ts';
+import { frameGone, stale, unsupported } from './errors.ts';
 import { SECURE_FIELD_SELECTOR, type RawNodeData, type RawObservedNode } from './in-page/read-types.ts';
 import { pageRead, type ReadAnswer, type ReadOptions } from './page-lib.ts';
-import { ROOT_ID, type Tab } from './tab.ts';
+import { MAX_FRAME_DEPTH, ROOT_ID, type Tab } from './tab.ts';
 import { BidiClosedError, BidiError } from './protocol/connection.ts';
 
 /** The most nodes one observation lists, across its documents, as the web engine caps it. */
 const MAX_OBSERVED_NODES = 3_000;
 /** The most elements one locate reads, across its documents. */
 const MAX_LOCATE_NODES = 50_000;
-/** Nested frame depth a read enters; deeper frames stay boundary nodes. */
-const MAX_FRAME_DEPTH = 4;
 
 /** What a read needs beside the tab. */
 export interface ReadContext {
@@ -70,15 +68,6 @@ interface Walk {
 }
 
 /** Reads the tab's document and the frames the walk enters. */
-/**
- * Whether a frame's read failed because the frame navigated or went away:
- * the browser's `no such frame`, or a call a navigation overtook. A session
- * or connection failure is not one, even when its message names a target.
- */
-function frameGone(cause: unknown): boolean {
-  return (cause instanceof BidiError && cause.error === 'no such frame') || isGone(cause);
-}
-
 async function capture(walk: Walk, browsingContext: string, framePath: readonly string[], budget: number): Promise<Captured> {
   const options: ReadOptions = {
     testIdAttribute: walk.context.testIdAttribute,

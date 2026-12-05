@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { performAtPoint, performOnNode } from '../../src/actions.ts';
+import { performAtPoint, performOnNode, typeText } from '../../src/actions.ts';
 import { Budget } from '../../src/budget.ts';
 import { BidiConnection, type BidiTransport } from '../../src/protocol/connection.ts';
 import { Tab } from '../../src/tab.ts';
@@ -148,5 +148,56 @@ describe('dragTo', () => {
     const { tab, inputs } = scriptedTab((name) => ({ value: name === 'htmlDrag' ? answer : null }), () => ({ type: 'null' }));
     await performAtPoint(tab, { x: 10, y: 10 }, { kind: 'dragTo', target: { x: 50, y: 50 } }, budgetFor('dragTo'));
     expect(buttons(inputs)).toEqual([]);
+  });
+});
+
+describe('type', () => {
+  it('asks the frame that holds focus whether it takes text', async () => {
+    let receive: (message: string) => void = () => undefined;
+    const inputs: unknown[] = [];
+    const transport: BidiTransport = {
+      send: (message) => {
+        const { id, method, params } = JSON.parse(message) as { id: number; method: string; params: { target?: { context: string }; arguments?: { value: string }[] } };
+        const reply = (result: unknown): void => queueMicrotask(() => receive(JSON.stringify({ type: 'success', id, result })));
+        if (method === 'input.performActions') {
+          inputs.push(params);
+          return reply({});
+        }
+        const inFrame = params.target?.context === 'frame';
+        // The document of the tab holds focus in an iframe, and only the frame's own document has a field.
+        const result = params.arguments?.[0]?.value !== 'focusedFrame' ? { type: 'string', value: String(inFrame) } : inFrame ? { type: 'null' } : { type: 'window', value: { context: 'frame' } };
+        reply({ type: 'success', result, realm: 'r' });
+      },
+      onMessage: (handler) => {
+        receive = handler;
+      },
+      onClose: () => undefined,
+      close: () => undefined,
+    };
+    const tab = new Tab(new BidiConnection(transport), 'top');
+    tab.addFrame('frame');
+    await typeText(tab, 'a', false, budgetFor('type'));
+    expect(inputs).toHaveLength(1);
+  });
+});
+
+describe('type with replace', () => {
+  const focusedOp = (selected: boolean) => (name: string, args: unknown[]) => ({ value: name !== 'focused' ? null : args[0] === 'takesText' ? true : selected ? true : null });
+
+  it('sends no key when focus left before the content was selected', async () => {
+    const { tab, inputs } = scriptedTab(focusedOp(false), () => ({ type: 'null' }));
+    await expect(typeText(tab, 'new', true, budgetFor('type'))).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/did not keep keyboard focus/) });
+    expect(inputs).toEqual([]);
+  });
+
+  it('deletes the selection, then types', async () => {
+    const { tab, inputs } = scriptedTab(focusedOp(true), () => ({ type: 'null' }));
+    await typeText(tab, 'new', true, budgetFor('type'));
+    const keys = (inputs as { actions: { actions: { type: string; value: string }[] }[] }[]).map((input) => input.actions.flatMap((source) => source.actions.map((each) => `${each.type} ${each.value}`)));
+    // U+E017 is the protocol's Delete key.
+    expect(keys).toEqual([
+      ['keyDown \uE017', 'keyUp \uE017'],
+      ['keyDown n', 'keyUp n', 'keyDown e', 'keyUp e', 'keyDown w', 'keyUp w'],
+    ]);
   });
 });

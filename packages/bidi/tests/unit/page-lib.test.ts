@@ -1,6 +1,7 @@
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { SECURE_FIELD_SELECTOR } from '../../src/in-page/read-types.ts';
-import { pageCall, pageRead, type ReadOptions } from '../../src/page-lib.ts';
+import { focusedFrame, pageCall, pageRead, type ReadOptions } from '../../src/page-lib.ts';
 import { BidiConnection, type BidiTransport } from '../../src/protocol/connection.ts';
 
 /** What one page library command sent: the function declaration and its arguments. */
@@ -42,5 +43,21 @@ describe('page library', () => {
       expect(() => new Function(`return (${declaration});`)).not.toThrow();
     }
     expect(read.args.map((arg) => arg.value)).toEqual(['read', JSON.stringify([options, ['#a']])]);
+  });
+
+  // A window answers as its browsing context only when the call returns it as it is: as JSON it is `{}`.
+  it('answers the focused iframe as its window, not as JSON', async () => {
+    const { declaration } = await sent((connection) => focusedFrame(connection, 'context'));
+    const frameWindow = { name: 'frame window' };
+    /** Stands in for `Document` and `ShadowRoot`, which the library tests a root against. */
+    class Root {
+      activeElement = { localName: 'iframe', contentWindow: frameWindow, shadowRoot: null };
+    }
+    const document = new Root();
+    const page = vm.createContext({ document, Document: Root, ShadowRoot: Root });
+    const call = vm.runInContext(`(${declaration})`, page) as (name: string, json: string) => Promise<unknown>;
+    await expect(call('focusedFrame', '[]')).resolves.toBe(frameWindow);
+    document.activeElement = { localName: 'input', contentWindow: frameWindow, shadowRoot: null };
+    await expect(call('focusedFrame', '[]')).resolves.toBeNull();
   });
 });

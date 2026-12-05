@@ -6,11 +6,14 @@
  * document or a frame's, holds each one.
  */
 
-import { stale } from './errors.ts';
+import { frameGone, stale } from './errors.ts';
 import { Keyboard, Mouse } from './input.ts';
 import type { NodeOps } from './in-page/node-ops.ts';
-import { pageCall, type PageLibrary } from './page-lib.ts';
+import { focusedFrame, pageCall, type PageLibrary } from './page-lib.ts';
 import type { BidiConnection } from './protocol/connection.ts';
+
+/** Nested frame depth a read enters, and focus is followed to; deeper frames stay boundary nodes. */
+export const MAX_FRAME_DEPTH = 4;
 
 /** The id of every observation's root: the tab's document element, stable across reads and navigations. */
 export const ROOT_ID = 'root';
@@ -61,8 +64,31 @@ export class Tab {
   }
 
   /** Runs one library entry in this tab's document. */
-  call<K extends Exclude<keyof PageLibrary, 'read'>>(name: K, ...args: Parameters<PageLibrary[K]>): Promise<ReturnType<PageLibrary[K]>> {
+  call<K extends Exclude<keyof PageLibrary, 'read' | 'focusedFrame'>>(name: K, ...args: Parameters<PageLibrary[K]>): Promise<ReturnType<PageLibrary[K]>> {
     return pageCall(this.connection, this.context, name, ...args);
+  }
+
+  /**
+   * Runs one node operation on the element that holds keyboard focus, in
+   * whichever document holds it: the tab's, or a frame's when focus went into
+   * an iframe. Null when nothing holds focus, or the frame that held it went
+   * away under the call.
+   */
+  async focused<K extends keyof NodeOps>(name: K, ...args: Parameters<NodeOps[K]>): Promise<ReturnType<NodeOps[K]> | null> {
+    let context = this.context;
+    try {
+      for (let depth = 0; depth < MAX_FRAME_DEPTH; depth += 1) {
+        const inner = await focusedFrame(this.connection, context);
+        // The page answers with a window of its choosing, so only a frame the browser reported inside this tab is followed.
+        if (inner === null || !this.holds(inner)) break;
+        context = inner;
+      }
+      return (await pageCall(this.connection, context, 'focused', name, args)) as ReturnType<NodeOps[K]> | null;
+    } catch (cause) {
+      // A frame that navigated or was removed answers `no such frame`, which for the tab's own document means the tab closed.
+      if (context !== this.context && frameGone(cause)) return null;
+      throw cause;
+    }
   }
 
   /** Records the browsing context a read found each id in. */

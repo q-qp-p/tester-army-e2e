@@ -75,6 +75,16 @@ export function isGone(cause: unknown): boolean {
 }
 
 /**
+ * Whether a call into a frame failed because the frame navigated or went
+ * away: the browser's `no such frame`, or a call a navigation overtook. A
+ * session or connection failure is not one, even when its message names a
+ * target.
+ */
+export function frameGone(cause: unknown): boolean {
+  return (cause instanceof BidiError && cause.error === 'no such frame') || isGone(cause);
+}
+
+/**
  * Translates a failure into the engine error taxonomy. `committed` says
  * input may already have reached the app: then a timeout or a vanished node
  * is `ACTION_MAY_HAVE_COMMITTED`, never something the harness retries.
