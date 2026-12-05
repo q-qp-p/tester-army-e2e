@@ -22,7 +22,10 @@ import type { ExploreProgress } from '../explore/progress.ts';
 import { errorMessage, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
 import { timestamp } from '@e2e-dev/core/lib/internal/ids';
 import type { FilterOutcome } from '../report/build.ts';
-import { encodeResult, type ResultRecord, type SerialGroupRecord, type WireResultRecord } from '@e2e-dev/core/lib/run/records';
+import type { MachineInfo, RunnerInfo } from '../report/run-context.ts';
+import type { CiInfo } from '../internal/ci.ts';
+import type { GitInfo } from '../internal/git-info.ts';
+import { encodeResult, type AttemptRecord, type ResultRecord, type SerialGroupRecord, type WireResultRecord } from '@e2e-dev/core/lib/run/records';
 import type { StepProgress } from '@e2e-dev/core/lib/run/steps';
 import type { SourceLocation } from '@e2e-dev/core/lib/internal/source';
 
@@ -121,7 +124,16 @@ export type RunEventFact =
       readonly projectRoot: string;
       /** Absolute directory the report's artifact paths are relative to. */
       readonly artifactsRoot: string;
-      readonly ci: boolean;
+      /** The e2e that runs, as the report's `run.runner`: its version says which events and fields to expect. */
+      readonly runner: RunnerInfo;
+      /** The machine the run executes on, as the report's `run.environment` has it. */
+      readonly environment: MachineInfo;
+      /** The commit, branch, and cleanliness of the checkout, as the report's `run.git`; absent outside git and CI. */
+      readonly git?: GitInfo;
+      /** The CI run, as the report's `run.ci`: present whenever the run is in CI, and the shards of one CI run share its `runId`. */
+      readonly ci?: CiInfo;
+      /** Which shard of the selection this run is (`--shard 2/3`); absent when it is not sharded. */
+      readonly shard?: { readonly index: number; readonly total: number };
       readonly targets: readonly string[];
       /**
        * The configured agents unpinned tests run as, when they are not
@@ -305,6 +317,35 @@ export type RunEventFact =
       readonly repeat: number;
       readonly target: string;
     }
+  | {
+      /**
+       * An attempt of an ordinary or setup test began: the first or a retry,
+       * after `test-started`. A serial group's members report through
+       * `serial-group` instead.
+       */
+      readonly type: 'attempt-started';
+      readonly testId: string;
+      readonly agent: string;
+      readonly repeat: number;
+      readonly target: string;
+      /** Counted from 0, as the attempt's `index` in the result. */
+      readonly index: number;
+    }
+  | {
+      /**
+       * An attempt of an ordinary or setup test ended, before the next retry
+       * starts and before the test's `test-finished`, which carries every
+       * attempt in full. An attempt has none when its worker died, a
+       * `beforeAll` or `beforeEach` hook failed, or the test was gone on
+       * re-import; `test-finished` says why.
+       */
+      readonly type: 'attempt-finished';
+      readonly testId: string;
+      readonly agent: string;
+      readonly repeat: number;
+      readonly target: string;
+      readonly attempt: RunEventAttempt;
+    }
   | { readonly type: 'test-finished'; readonly result: RunEventResult }
   | {
       /**
@@ -389,6 +430,14 @@ export interface RunEventSubscriber {
   readonly viewer?: true;
   /** Called once when the sink is quarantined, before the stderr line. */
   readonly onQuarantine?: () => void;
+}
+
+/** What `attempt-finished` carries of the attempt: its outcome, not its steps or artifacts. */
+export type RunEventAttempt = Pick<AttemptRecord, 'id' | 'index' | 'status' | 'startedAt' | 'durationMs' | 'error'>;
+
+/** The outcome of a finished attempt, as `attempt-finished` carries it. */
+export function toEventAttempt({ id, index, status, startedAt, durationMs, error }: AttemptRecord): RunEventAttempt {
+  return { id, index, status, startedAt, durationMs, ...(error === undefined ? {} : { error }) };
 }
 
 /** Strips the live target from a result, keeping its stable identity. */

@@ -43,7 +43,7 @@ export function sampleReport(): Report1Document {
     finishedAt: '2026-09-08T10:00:05.000Z',
     durationMs: 4500,
     project: { id: '@acme/secret-app', configDigest: 'a'.repeat(64) },
-    environment: { ci: false, trustNoticeShown: false, os: 'darwin 25.6.0', arch: 'arm64', runtime: 'node v26.4.0' },
+    environment: { trustNoticeShown: false, os: 'darwin 25.6.0', arch: 'arm64', runtime: 'node v26.4.0' },
     targets: [
       reportTarget({ baseOrigin: 'http://acme.example' }),
       reportTarget({

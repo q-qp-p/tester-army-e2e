@@ -1,6 +1,7 @@
 import { combineExitCodes } from '@e2e-dev/core/lib/internal/errors';
 import { isLoopbackAddress } from '@e2e-dev/core/lib/internal/urls';
 import { uuidv7 } from '@e2e-dev/core/lib/internal/ids';
+import type { CiInfo } from '../internal/ci.ts';
 import { compareTests, statusOf, type Report1Document, type ReportMerge, type ReportMergeShard, type ReportResult, type ReportSerialGroup } from './build.ts';
 import { combineReportUsage, runDuration, testKey } from './fold.ts';
 import { mergedAttempt } from './merge-artifacts.ts';
@@ -192,19 +193,19 @@ function mergedStatus(exitCode: Run['exitCode'], runs: readonly Run[], hasRunErr
   return statusOf(exitCode);
 }
 
-export function mergeShardReports(shards: readonly ShardInput[]): Merge {
+export function mergeShardReports(shards: readonly ShardInput[], ci?: CiInfo): Merge {
   const inputs = shards.toSorted((a, b) => a.shard.index - b.shard.index);
   checkCoverage(inputs);
   const repeatCounts = new Set(inputs.flatMap((input) => input.repeatEach === undefined ? [] : [input.repeatEach]));
   if (repeatCounts.size > 1) throw new Error('shards used different repeat counts; use the same --repeat-each for each shard');
   const first = inputs[0]!.document.run;
   const warnings: string[] = [];
-  const vcs = inputs.find((input) => input.document.run.vcs?.commit !== undefined)?.document.run.vcs ?? first.vcs;
+  const git = inputs.find((input) => input.document.run.git?.commit !== undefined)?.document.run.git ?? first.git;
   for (const { shard, document: { run } } of inputs) {
-    if (run.vcs?.commit !== undefined && vcs?.commit !== run.vcs.commit) {
+    if (run.git?.commit !== undefined && git?.commit !== run.git.commit) {
       throw new Error(`shard ${shard.index} has a different commit`);
     }
-    if (run.vcs?.commit === undefined && vcs?.commit !== undefined) {
+    if (run.git?.commit === undefined && git?.commit !== undefined) {
       warnings.push(`shard ${shard.index} did not record a commit`);
     }
     if (run === first) continue;
@@ -242,6 +243,7 @@ export function mergeShardReports(shards: readonly ShardInput[]): Merge {
       status: run.status,
       exitCode: run.exitCode,
       configDigest: run.project.configDigest,
+      ...(run.ci === undefined ? {} : { ci: run.ci }),
       ...(run.changes === undefined ? {} : { changes: run.changes }),
       ...(run.filters === undefined ? {} : { filters: run.filters }),
     })),
@@ -256,7 +258,8 @@ export function mergeShardReports(shards: readonly ShardInput[]): Merge {
         runner: first.runner,
         project: first.project,
         environment: first.environment,
-        ...(vcs === undefined ? {} : { vcs }),
+        ...(git === undefined ? {} : { git }),
+        ...(ci === undefined ? {} : { ci }),
         merge,
         startedAt,
         finishedAt,

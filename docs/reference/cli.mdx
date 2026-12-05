@@ -1288,7 +1288,9 @@ Signals escalate.
 2. A second signal forces. Workers dispose their engines at once and are
    killed when the cleanup budget is spent. The report is still written,
    and so are `junit.xml`, `summary.md`, and `ctrf.json` when the `junit`,
-   `markdown`, and `ctrf` reporters are on; a custom reporter's `onRunFinished` is abandoned.
+   `markdown`, and `ctrf` reporters are on. Reporter files and
+   `onRunFinished` share 5 more seconds, then a reporter call still running
+   is abandoned and the files it had not returned are not written.
 3. A third signal exits on the spot, after killing the process groups of
    every app command the run started. A process attached through
    `reuseExisting` is left alone.
@@ -1803,8 +1805,9 @@ e2e merge-reports <directories...> --output <dir>
 ```
 
 Pass one output directory from each shard of the same run. Relative input
-directories start at the working directory. Download the shards from the
-same workflow run and attempt. The reports carry no shared workflow run ID.
+directories start at the working directory. Download each shard's newest
+output from the same CI run. Under a CI provider e2e knows, each report
+names that run in `run.ci.runId`, but the command doesn't compare them.
 A matching `report-with-reruns.json` takes precedence over
 `report.json`. The command checks the shard indexes and totals, project, runner version,
 recorded commits, targets and their environments, and test and agent

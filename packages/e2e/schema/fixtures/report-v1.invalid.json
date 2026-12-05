@@ -6,6 +6,7 @@
     "exitCode": 4,
     "durationMs": -1,
     "shard": { "index": 0, "total": 3 },
+    "ci": { "provider": "", "attempt": 0 },
     "merge": {
       "shardDurationMs": -1,
       "shards": [

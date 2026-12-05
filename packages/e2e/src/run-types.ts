@@ -93,8 +93,9 @@ export interface ReportFile {
  *   previous run rarely sits beside this run's `report.json`.
  * - `onRunFinished` runs once `report.json` and every report file are
  *   written; it is awaited within a fixed budget. Its `signal` aborts when
- *   that budget runs out or the run is forced to stop, so a reporter hands
- *   it to its requests and leaves nothing running behind.
+ *   that budget runs out or, unless the reporter is interactive, a few
+ *   seconds after the run is forced to stop, so a reporter hands it to its
+ *   requests and leaves nothing running behind.
  * - `onSummary` runs last, with the rows of every report file and every
  *   `onRunFinished`, the built-ins' first.
  *
@@ -126,7 +127,7 @@ export interface Reporter {
   onEvent?(event: RunEvent): void;
   /** The files to write for the finished run; awaited one minute, or a few seconds once the run is forced to stop. */
   reportFiles?(run: FinishedRun, signal: AbortSignal): readonly ReportFile[] | Promise<readonly ReportFile[]>;
-  /** Runs once the report and the report files are written; awaited one minute. Returned rows reach `onSummary`. */
+  /** Runs once the report and the report files are written; awaited one minute, or a few seconds once the run is forced to stop. Returned rows reach `onSummary`. */
   onRunFinished?(run: FinishedRun, signal: AbortSignal): Promise<ReporterSummary | void>;
   /**
    * Runs last, even after a forced stop, with every report file's and every

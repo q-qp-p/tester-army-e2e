@@ -37,6 +37,9 @@ describe.each(schemas)('%s schema', (name) => {
         expect.arrayContaining([
           expect.objectContaining({ instancePath: '/run/durationMs', keyword: 'minimum' }),
           expect.objectContaining({ instancePath: '/run/shard/index', keyword: 'minimum' }),
+          expect.objectContaining({ instancePath: '/run/ci/provider', keyword: 'minLength' }),
+          expect.objectContaining({ instancePath: '/run/ci', keyword: 'dependentRequired' }),
+          expect.objectContaining({ instancePath: '/run/ci/attempt', keyword: 'minimum' }),
           expect.objectContaining({ instancePath: '/run/merge/shardDurationMs', keyword: 'minimum' }),
           expect.objectContaining({ instancePath: '/run/merge/shards/0/index', keyword: 'minimum' }),
           expect.objectContaining({ instancePath: '/run/results/0/skip/otherShard', keyword: 'const' }),

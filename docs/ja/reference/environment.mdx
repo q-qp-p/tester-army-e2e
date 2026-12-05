@@ -88,7 +88,7 @@ CI モードを有効にします。
 | `NO_COLOR` | `NO_COLOR=1` | set | CLI 出力の色を無効にします。未設定の場合、TTY または CI では色が有効になり、パイプ出力では無効になります |
 | `FORCE_COLOR` | `FORCE_COLOR=1` | set | パイプ出力でも CLI の色を有効にします |
 | `TERM` | `TERM=dumb` | value | `dumb` の場合、CI と同様に `e2e init` のロゴをアニメーションなしで表示します |
-| `GITHUB_SHA`, `GITHUB_HEAD_REF`, `GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | `git` がプロジェクトルートを読み取れない場合、レポートの `run.vcs` に記録するコミットとブランチです。`GITHUB_HEAD_REF` が `GITHUB_REF_NAME` より優先されます |
+| `GITHUB_SHA`, `GITHUB_HEAD_REF`, `GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | `git` がプロジェクトルートを読み取れない場合、レポートの `run.git` に記録するコミットとブランチです。`GITHUB_HEAD_REF` が `GITHUB_REF_NAME` より優先されます |
 
 `--debug` と `--ai-trace` は環境変数ではなくフラグです。[CLI](/reference/cli#e2e-run) を参照してください。
 

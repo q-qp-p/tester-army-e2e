@@ -146,6 +146,16 @@ describe('run events', () => {
     expect(startedAt).toBeLessThanOrEqual(at('collected'));
   });
 
+  it('describes the runner, machine, and checkout on run-started as the report does', () => {
+    const started = events[0] as RunEventOf<'run-started'>;
+    const { runner, environment, git } = outcome.report.run;
+    expect(started.runner).toEqual(runner);
+    expect(started.environment).toEqual({ os: environment.os, arch: environment.arch, runtime: environment.runtime });
+    expect(started.git).toEqual(git);
+    expect(started.ci).toEqual(outcome.report.run.ci);
+    expect(started).not.toHaveProperty('shard');
+  });
+
   it('stamps a strictly increasing seq', () => {
     const seqs = events.map((event) => event.seq);
     expect(seqs).toEqual(seqs.toSorted((a, b) => a - b));
@@ -259,6 +269,21 @@ test.describe('group', { serial: true, retries: 1 }, () => {
         ...group.attempts.flatMap((attempt) => attempt.members.flatMap((member) =>
           member.steps.map((step) => ({ attempt, step, testId: member.testId })))),
       ];
+      // Each ordinary attempt brackets itself before its test finishes; serial members report through serial-group.
+      const attemptEvents = events.filter((event) => event.type === 'attempt-started' || event.type === 'attempt-finished');
+      expect(attemptEvents.map((event) => [event.type, event.testId, event.type === 'attempt-started' ? event.index : event.attempt.index])).toEqual([
+        ['attempt-started', ordinary.testId, 0],
+        ['attempt-finished', ordinary.testId, 0],
+        ['attempt-started', ordinary.testId, 1],
+        ['attempt-finished', ordinary.testId, 1],
+      ]);
+      // Each carries the outcome test-finished later holds for the same attempt.
+      const ordinaryFinished = events.findIndex((event) => event.type === 'test-finished' && event.result.test.id === ordinary.testId);
+      expect(events.indexOf(attemptEvents.at(-1)!)).toBeLessThan(ordinaryFinished);
+      const { result } = events[ordinaryFinished] as RunEventOf<'test-finished'>;
+      const finishedAttempts = attemptEvents.flatMap((event) => event.type === 'attempt-finished' ? [event.attempt] : []);
+      expect(finishedAttempts).toEqual(result.attempts.map(({ id, index, status, startedAt, durationMs, error }) =>
+        ({ id, index, status, startedAt, durationMs, ...(error === undefined ? {} : { error }) })));
       const stepEvents = events.filter((event) => event.type === 'step');
       expect(stepEvents.filter((event) => event.progress.phase === 'start')).toHaveLength(records.length);
       expect(stepEvents.filter((event) => event.progress.phase === 'end')).toHaveLength(records.length);

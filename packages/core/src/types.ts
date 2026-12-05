@@ -1976,13 +1976,24 @@ export interface CacheConfig {
 
 /**
  * One produced artifact as handed to an `ArtifactStore`, the moment it is
- * complete on disk: its bytes, digest, and report identity. `path` is the
+ * complete on disk: its file, digest, and report identity. `path` is the
  * report-relative path the record carries, stable across runs of the same
  * test, so a host may use it as its own key.
  */
 export interface StoredArtifact {
   readonly kind: 'screenshot' | 'video' | 'download' | 'log';
   readonly mediaType: string;
+  /**
+   * The absolute path of the finished file, there until the store's call
+   * settles or runs out of time. Stream it from here, as
+   * `fs.openAsBlob(artifact.file)` or `fs.createReadStream(artifact.file)`
+   * do, so a long video never sits in memory whole.
+   */
+  readonly file: string;
+  /**
+   * The whole file, read synchronously the first time it is accessed.
+   * @deprecated Read `file` instead. Removed no earlier than April 1, 2027.
+   */
   readonly bytes: Uint8Array;
   readonly size: number;
   readonly sha256: string;
@@ -2014,11 +2025,13 @@ export interface StoredArtifact {
  * returns its own reference, which the report records as the artifact's
  * `ref` beside the local path. The cloud seam for evidence, the way
  * `CacheStore` is for the replay cache. A failed `put` never fails the run: the
- * record simply carries no `ref`. Like every live value, a store never
- * crosses a process boundary.
+ * record simply carries no `ref`. The attempt waits for each call at most
+ * five minutes, then aborts its `signal` and records no `ref`, so a store
+ * that hangs delays its test by five minutes at most; a store that retries
+ * does so within that time. Like every live value, a store never crosses a process boundary.
  */
 export interface ArtifactStore {
-  put(artifact: StoredArtifact): Promise<{ readonly ref: string }>;
+  put(artifact: StoredArtifact, options: ArtifactStoreCallOptions): Promise<{ readonly ref: string }>;
   /**
    * Receives a video a hosted service keeps (a browser or device provider's
    * own recording): a link with no bytes, so `put` never sees it. Returns a
@@ -2027,7 +2040,13 @@ export interface ArtifactStore {
    * under `retain-on-failure` is never handed over, since the report leaves
    * it out. A failed `putLink` never fails the run, like `put`.
    */
-  putLink?(link: StoredArtifactLink): Promise<{ readonly ref: string }>;
+  putLink?(link: StoredArtifactLink, options: ArtifactStoreCallOptions): Promise<{ readonly ref: string }>;
+}
+
+/** What the runner hands each `ArtifactStore` call beside the artifact. */
+export interface ArtifactStoreCallOptions {
+  /** Aborts when the attempt stops waiting for the call; hand it to the upload so nothing runs on. */
+  readonly signal: AbortSignal;
 }
 
 /** One provider-hosted recording, handed to `store.putLink` once the attempt stopped it. */

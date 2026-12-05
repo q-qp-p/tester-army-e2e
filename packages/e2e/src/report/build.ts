@@ -1,6 +1,5 @@
 /** report-1 document construction. */
 
-import os from 'node:os';
 import path from 'node:path';
 import { isFileApp } from '@e2e-dev/core/lib/config/app';
 import { BLOCKABLE_CODES } from '@e2e-dev/core/lib/agent/executor';
@@ -10,10 +9,10 @@ import type { AgentErrorCode } from '@e2e-dev/core/lib/types';
 import type { ErrorCategory, ErrorDetails, ErrorPhase, HookScope, SerializedError } from '@e2e-dev/core/lib/internal/errors';
 import { resultId, timestamp } from '@e2e-dev/core/lib/internal/ids';
 import { obj } from '@e2e-dev/core/lib/internal/objects';
-import { packageVersion } from '@e2e-dev/core/lib/internal/package-version';
-import { onBun } from '../internal/runtime.ts';
 import { projectRelativePath } from '@e2e-dev/core/lib/internal/source';
-import type { VcsInfo } from '../internal/vcs.ts';
+import type { CiInfo } from '../internal/ci.ts';
+import type { GitInfo } from '../internal/git-info.ts';
+import { machineInfo, runnerInfo, type RunnerInfo } from './run-context.ts';
 import { summarizeResults } from './summary.ts';
 import type { SkipInfo } from '@e2e-dev/core/lib/run/records';
 import { expectedFailureOf, someSkippedAfterFailure } from '@e2e-dev/core/lib/run/records';
@@ -61,7 +60,9 @@ export interface BuildReportOptions {
   /** The exploration record of an `e2e explore` run; absent for a test run. */
   explore?: ReportExplore | undefined;
   /** The commit the code under test came from; absent outside git and CI. */
-  vcs?: VcsInfo | undefined;
+  git?: GitInfo | undefined;
+  /** The CI run the tests ran in; absent outside CI. */
+  ci?: CiInfo | undefined;
   /** The change the test filters judged, or why none ran; absent when the run has no filters to apply. */
   changes?: ReportChanges | undefined;
   /** The test filters the run applied, in order; written only when there is one. */
@@ -88,6 +89,8 @@ export interface ReportMergeShard {
   exitCode: BuildReportOptions['exitCode'];
   /** The source shard's `run.project.configDigest`. */
   configDigest: string;
+  /** The CI run of the source shard, when it recorded one. */
+  ci?: CiInfo | undefined;
   /** The source shard's `run.changes`, when present. */
   changes?: ReportChanges | undefined;
   /** The source shard's `run.filters`, when present. */
@@ -460,7 +463,7 @@ export interface Report1Document {
   run: {
     id: string;
     specVersion: '0.1';
-    runner: { name: 'e2e'; version: string };
+    runner: RunnerInfo;
     status: BuildReportOptions['status'] | 'blocked';
     exitCode: BuildReportOptions['exitCode'];
     startedAt: string;
@@ -469,7 +472,6 @@ export interface Report1Document {
     durationMs?: number;
     project: { id: string; configDigest: string };
     environment: {
-      ci: boolean;
       trustNoticeShown: boolean;
       os: string;
       arch: string;
@@ -479,7 +481,13 @@ export interface Report1Document {
      * The commit, branch, and cleanliness of the checkout the run tested.
      * What joins a verdict to the pull request that produced the code.
      */
-    vcs?: VcsInfo;
+    git?: GitInfo;
+    /**
+     * The CI run the tests ran in: its provider, the run id the jobs of one
+     * pipeline share, and the pull request, as far as the provider says.
+     * Absent outside CI.
+     */
+    ci?: CiInfo;
     /**
      * Which shard of the selection this run was (`--shard 2/3`); absent when
      * it was not sharded. The report marks rows this invocation's cut gave
@@ -860,10 +868,7 @@ export function buildReport(options: BuildReportOptions): Report1Document {
     run: {
       id: options.runId,
       specVersion: '0.1',
-      runner: {
-        name: 'e2e',
-        version: packageVersion(import.meta.url, '../../package.json', '0.0.0'),
-      },
+      runner: runnerInfo(),
       status: deriveRunStatus(options.status, options.results, options.serialGroups, options.runErrors, config?.failOnSkippedFailure === true),
       exitCode: options.exitCode,
       startedAt: options.startedAt,
@@ -874,14 +879,12 @@ export function buildReport(options: BuildReportOptions): Report1Document {
         configDigest: config?.configDigest ?? '0'.repeat(64),
       },
       environment: {
-        ci: config?.ci ?? false,
         // The trust model is documented and report-recorded, never printed.
         trustNoticeShown: false,
-        os: `${os.platform()} ${os.release()}`,
-        arch: os.arch(),
-        runtime: onBun ? `bun v${process.versions['bun']}` : `node ${process.version}`,
+        ...machineInfo(),
       },
-      ...(options.vcs === undefined ? {} : { vcs: options.vcs }),
+      ...(options.git === undefined ? {} : { git: options.git }),
+      ...(options.ci === undefined ? {} : { ci: options.ci }),
       ...(options.shard === undefined ? {} : { shard: { index: options.shard.index, total: options.shard.total } }),
       targets,
       serialGroups,

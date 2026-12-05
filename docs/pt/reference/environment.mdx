@@ -119,7 +119,7 @@ Substitui [`cache.dir`](/reference/config#cache) em `e2e run` e
 | `NO_COLOR` | `NO_COLOR=1` | set | Saída da CLI sem cores. Sem ela, as cores ficam ligadas em um TTY ou na CI, e desligadas quando a saída é redirecionada por pipe |
 | `FORCE_COLOR` | `FORCE_COLOR=1` | set | Saída da CLI colorida mesmo quando redirecionada por pipe |
 | `TERM` | `TERM=dumb` | value | `dumb` desenha o logo do `e2e init` parado, sem animação, como na CI |
-| `GITHUB_SHA`, `GITHUB_HEAD_REF`, `GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | O commit e a branch que o relatório registra em `run.vcs` quando o `git` não consegue ler a raiz do projeto. `GITHUB_HEAD_REF` prevalece sobre `GITHUB_REF_NAME` |
+| `GITHUB_SHA`, `GITHUB_HEAD_REF`, `GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | O commit e a branch que o relatório registra em `run.git` quando o `git` não consegue ler a raiz do projeto. `GITHUB_HEAD_REF` prevalece sobre `GITHUB_REF_NAME` |
 | `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | A saída de depuração do próprio Node. Com `child_process` ligado, o Node imprime o ambiente de todo processo que a execução inicia, e com `net`, os cabeçalhos das requisições de `node:http`, incluindo chaves de API. Na saída que o e2e escreve, só os segredos do e2e e as [chaves de provedor](/reference/security#provider-keys) são ocultados; um programa que chama `openHost` mantém o próprio stderr. `e2e run`, `e2e mcp` e `openHost` avisam uma vez no stderr e continuam. Os agentes que `acp()` inicia nunca recebem a variável |
 
 `--debug` e `--ai-trace` são flags, não variáveis; veja

@@ -17,11 +17,23 @@
       "configDigest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     "environment": {
-      "ci": false,
       "trustNoticeShown": true,
       "os": "darwin",
       "arch": "arm64",
       "runtime": "node-26.4.0"
+    },
+    "git": {
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "branch": "main",
+      "dirty": false
+    },
+    "ci": {
+      "provider": "github-actions",
+      "runId": "12345678901",
+      "attempt": 2,
+      "job": "e2e",
+      "url": "https://github.com/acme/shop/actions/runs/12345678901",
+      "pullRequest": 42
     },
     "shard": {
       "index": 2,

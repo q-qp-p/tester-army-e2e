@@ -142,18 +142,24 @@ function plainView(showsRun: () => boolean, { processOutput, quiet, redact }: Ho
   };
 }
 
-/** What a reporter's `reportFiles` has left once the run is forced to stop. */
-const FORCED_REPORT_FILES_MS = 5_000;
+/**
+ * What a reporter's `reportFiles` and a non-interactive `onRunFinished` have
+ * left once the run is forced to stop: enough to send a last request, never
+ * enough to hang the stop.
+ */
+const FORCED_GRACE_MS = 5_000;
 
 /**
  * Finishes every reporter: first the files each one's `reportFiles`
  * renders, which the runner writes, then every `onRunFinished` at once,
  * then every `onSummary` with the rows they all came back with. Each call
- * has `timeoutMs` and a signal that aborts on it; a forced stop also aborts
- * `onRunFinished`, except an interactive reporter's, whose output is local,
- * and leaves `reportFiles` a few seconds more, so the previous run's file
- * rarely stays beside this run's `report.json` and the stop never hangs on
- * one. A reporter given up on is work left
+ * has `timeoutMs` and a signal that aborts on it. A forced stop leaves
+ * `reportFiles` and `onRunFinished` a few seconds more in all, so the previous
+ * run's file rarely stays beside this run's `report.json`, a reporter that
+ * uploads can still say how the run ended when the files are written in
+ * time, and the stop never hangs on one;
+ * an interactive reporter's `onRunFinished`, whose output is local, is not
+ * cut short. A reporter given up on is work left
  * behind, which the CLI does not wait for. A reporter that throws, runs out
  * of time, or returns something other than files or rows is one line on
  * stderr; it can never change the run's outcome.
@@ -164,28 +170,27 @@ export async function finishReporters(reporters: readonly Reporter[], finished: 
   };
   const budget = budgetText(timeoutMs);
   const forced = 'abandoned: the run was forced to stop';
+  // One grace for both phases, from the forced stop or, when it came first, from now.
+  const graceOver = new AbortController();
+  let graceTimer: NodeJS.Timeout | undefined;
+  const startGrace = (): void => {
+    graceTimer = setTimeout(() => graceOver.abort(), FORCED_GRACE_MS);
+  };
+  if (force.aborted) startGrace();
+  else force.addEventListener('abort', startGrace, { once: true });
 
   /**
    * Awaits `call` within the budget; undefined when it failed, a stderr line
-   * said why. A forced stop leaves it `forcedGraceMs` more, none at all for
-   * 0, and does not cut it short when undefined.
+   * said why. With `cutByForce`, the forced stop's grace running out
+   * abandons it too.
    */
-  const bounded = async <T,>(reporter: Reporter, forcedGraceMs: number | undefined, call: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> => {
-    if (forcedGraceMs === 0 && force.aborted) {
-      say(reporter, forced);
-      return undefined;
-    }
+  const bounded = async <T,>(reporter: Reporter, cutByForce: boolean, call: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> => {
     const abandon = new AbortController();
     const timer = setTimeout(() => abandon.abort(new ReporterAbandoned(`did not finish within ${budget}`)), timeoutMs);
-    let forcedTimer: NodeJS.Timeout | undefined;
-    const onForce = (): void => {
-      // No grace is none: a timer would let a hook that settles in the same turn through.
-      if (forcedGraceMs === 0) abandon.abort(new ReporterAbandoned(forced));
-      else forcedTimer = setTimeout(() => abandon.abort(new ReporterAbandoned(forced)), forcedGraceMs);
-    };
-    if (forcedGraceMs !== undefined) {
-      if (force.aborted) onForce();
-      else force.addEventListener('abort', onForce, { once: true });
+    const onGraceOver = (): void => abandon.abort(new ReporterAbandoned(forced));
+    if (cutByForce) {
+      if (graceOver.signal.aborted) onGraceOver();
+      else graceOver.signal.addEventListener('abort', onGraceOver, { once: true });
     }
     try {
       return await withAbort(() => call(abandon.signal), abandon.signal, () => abandon.signal.reason as ReporterAbandoned);
@@ -195,8 +200,7 @@ export async function finishReporters(reporters: readonly Reporter[], finished: 
       return undefined;
     } finally {
       clearTimeout(timer);
-      clearTimeout(forcedTimer);
-      force.removeEventListener('abort', onForce);
+      graceOver.signal.removeEventListener('abort', onGraceOver);
     }
   };
 
@@ -204,7 +208,7 @@ export async function finishReporters(reporters: readonly Reporter[], finished: 
     reporters.map(async (reporter): Promise<ReporterSummary> => {
       const { reportFiles } = reporter;
       if (reportFiles === undefined) return [];
-      const files = await bounded(reporter, FORCED_REPORT_FILES_MS, async (signal) => inContext(reporter, processOutput, () => reportFiles.call(reporter, finished, signal)));
+      const files = await bounded(reporter, true, async (signal) => inContext(reporter, processOutput, () => reportFiles.call(reporter, finished, signal)));
       if (files === undefined) return [];
       if (!Array.isArray(files) || !files.every(isReportFile)) {
         say(reporter, 'returned something other than report files; wrote none');
@@ -218,7 +222,7 @@ export async function finishReporters(reporters: readonly Reporter[], finished: 
     reporters.map(async (reporter): Promise<ReporterSummary> => {
       const { onRunFinished } = reporter;
       if (onRunFinished === undefined) return [];
-      const result: unknown = await bounded(reporter, reporter.interactive === true ? undefined : 0, (signal) => Promise.resolve(inContext(reporter, processOutput, () => onRunFinished.call(reporter, finished, signal))));
+      const result: unknown = await bounded(reporter, reporter.interactive !== true, (signal) => Promise.resolve(inContext(reporter, processOutput, () => onRunFinished.call(reporter, finished, signal))));
       if (result === undefined) return [];
       if (!Array.isArray(result)) {
         say(reporter, 'returned something other than summary rows; dropped');
@@ -230,6 +234,9 @@ export async function finishReporters(reporters: readonly Reporter[], finished: 
       return rows;
     }),
   );
+
+  clearTimeout(graceTimer);
+  force.removeEventListener('abort', startGrace);
 
   const rows = fileRows.flatMap((files, index) => [...files, ...(finishedRows[index] ?? [])]);
   for (const reporter of reporters) {

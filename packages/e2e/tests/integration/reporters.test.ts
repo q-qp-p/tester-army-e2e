@@ -108,25 +108,25 @@ describe('reporter objects', () => {
     expect(redacted).toContain('apiToken');
   }, 120_000);
 
-  it('never calls a reporter when the run was forced to stop before reporting, so it leaves no work behind', async () => {
+  it('still calls a reporter when the run was forced to stop before reporting, so it can say how the run ended', async () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const force = new AbortController();
     force.abort();
-    const onRunFinished = vi.fn(async () => undefined);
+    let reported: { status: string; aborted: boolean } | undefined;
     await runExisting(project, {
       config: {
         ...engineConfig(createFakeEngine().engine),
         tests: 'tests/**/*.e2e.ts',
-        reporters: [{ name: 'uploading', onRunFinished }],
+        reporters: [{ name: 'uploading', onRunFinished: async (run, signal) => void (reported = { status: run.status, aborted: signal.aborted }) }],
         cache: 'off' as const,
       },
       runOptions: { forceSignal: force.signal },
     });
 
-    expect(onRunFinished).not.toHaveBeenCalled();
+    expect(reported).toEqual({ status: 'interrupted', aborted: false });
     expect(leftWorkBehind()).toBe(false);
     const written = stderr.mock.calls.map((call) => String(call[0])).join('');
-    expect(written).toContain('e2e: reporter "uploading" abandoned: the run was forced to stop');
+    expect(written).not.toContain('abandoned');
   }, 120_000);
 
   it('warns on stderr for a throwing, hanging, or malformed reporter, leaves the outcome alone, and records the hanging one as work left behind', async () => {
@@ -199,14 +199,20 @@ describe('reporter objects', () => {
     expect(seen.at(-1)).toBe('run-finished');
   }, 120_000);
 
-  it('abandons a reporter when the run is forced to stop', async () => {
+  it('abandons a reporter a few seconds after the run is forced to stop', async () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const force = new AbortController();
+    let forcedAt = 0;
+    let waited = 0;
     const uploading: Reporter = {
       name: 'uploading',
-      onRunFinished: () => {
+      onRunFinished: (_run, signal) => {
         // The second Ctrl-C lands while the upload is in flight.
-        setTimeout(() => force.abort(), 50);
+        setTimeout(() => {
+          forcedAt = Date.now();
+          force.abort();
+        }, 50);
+        signal.addEventListener('abort', () => void (waited = Date.now() - forcedAt));
         return new Promise(() => undefined);
       },
     };
@@ -225,6 +231,9 @@ describe('reporter objects', () => {
     expect(outcome.exitCode).toBe(0);
     const written = stderr.mock.calls.map((call) => String(call[0])).join('');
     expect(written).toContain('e2e: reporter "uploading" abandoned: the run was forced to stop');
+    // Far short of the 30s budget, and not at once.
+    expect(waited).toBeGreaterThanOrEqual(4_500);
+    expect(waited).toBeLessThan(30_000);
   }, 120_000);
 
   it('hands every onSummary the rows of every report file and onRunFinished, in reporters order', async () => {

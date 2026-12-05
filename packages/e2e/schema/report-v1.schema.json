@@ -759,16 +759,15 @@
         "environment": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["ci", "trustNoticeShown", "os", "arch", "runtime"],
+          "required": ["trustNoticeShown", "os", "arch", "runtime"],
           "properties": {
-            "ci": { "type": "boolean" },
             "trustNoticeShown": { "type": "boolean" },
             "os": { "type": "string", "minLength": 1 },
             "arch": { "type": "string", "minLength": 1 },
             "runtime": { "type": "string", "minLength": 1 }
           }
         },
-        "vcs": {
+        "git": {
           "type": "object",
           "additionalProperties": false,
           "required": ["commit"],
@@ -778,6 +777,7 @@
             "dirty": { "type": "boolean" }
           }
         },
+        "ci": { "$ref": "#/$defs/ci" },
         "shard": {
           "description": "Which shard of the selection the run was (--shard index/total); absent when it was not sharded. The report marks rows this invocation's cut gave to another shard with skip.otherShard.",
           "type": "object",
@@ -814,8 +814,23 @@
         "status": { "enum": ["passed", "failed", "blocked", "error", "interrupted"] },
         "exitCode": { "enum": [0, 1, 2, 3, 4, 130] },
         "configDigest": { "$ref": "#/$defs/sha256" },
+        "ci": { "$ref": "#/$defs/ci" },
         "changes": { "$ref": "#/$defs/changes" },
         "filters": { "type": "array", "items": { "$ref": "#/$defs/filter" } }
+      }
+    },
+    "ci": {
+      "description": "The CI run the tests ran in; absent outside CI. provider names the CI service, an open set of names, and is present together with runId. The jobs of one CI run share runId; a rerun of failed jobs raises attempt on those jobs only.",
+      "type": "object",
+      "additionalProperties": false,
+      "dependentRequired": { "provider": ["runId"], "runId": ["provider"] },
+      "properties": {
+        "provider": { "type": "string", "minLength": 1 },
+        "runId": { "type": "string", "minLength": 1 },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "job": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "minLength": 1 },
+        "pullRequest": { "type": "integer", "minimum": 1 }
       }
     },
     "merge": {

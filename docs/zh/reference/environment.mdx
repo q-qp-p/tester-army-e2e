@@ -88,7 +88,7 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 | `NO_COLOR` | `NO_COLOR=1` | set | CLI 使用纯文本输出。未设置时，TTY 或 CI 中启用颜色，通过管道输出时关闭颜色 |
 | `FORCE_COLOR` | `FORCE_COLOR=1` | set | 即使通过管道输出，CLI 也使用彩色输出 |
 | `TERM` | `TERM=dumb` | value | `dumb` 让 `e2e init` 显示静态标志，不播放动画，与 CI 中一样 |
-| `GITHUB_SHA`、`GITHUB_HEAD_REF`、`GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | 当 `git` 无法读取项目根目录时，报告在 `run.vcs` 下记录的提交和分支。`GITHUB_HEAD_REF` 优先于 `GITHUB_REF_NAME` |
+| `GITHUB_SHA`、`GITHUB_HEAD_REF`、`GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | 当 `git` 无法读取项目根目录时，报告在 `run.git` 下记录的提交和分支。`GITHUB_HEAD_REF` 优先于 `GITHUB_REF_NAME` |
 
 `--debug` 和 `--ai-trace` 是标志，不是变量；参阅 [CLI](/reference/cli#e2e-run)。
 

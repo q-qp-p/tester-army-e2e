@@ -8,7 +8,7 @@
 
 import { COMMIT_HASH, git } from './git.ts';
 
-export interface VcsInfo {
+export interface GitInfo {
   /** The commit the working tree is checked out at. */
   readonly commit: string;
   /** The branch name; absent on a detached HEAD or when only the commit is known. */
@@ -21,7 +21,7 @@ export interface VcsInfo {
  * The commit, branch, and cleanliness of `projectRoot`: from git when it
  * answers, else from the CI variables GitHub Actions sets, else undefined.
  */
-export async function detectVcs(projectRoot: string, env: NodeJS.ProcessEnv): Promise<VcsInfo | undefined> {
+export async function detectGit(projectRoot: string, env: NodeJS.ProcessEnv): Promise<GitInfo | undefined> {
   const [commit, branch, status] = await Promise.all([
     git(projectRoot, ['rev-parse', 'HEAD']),
     git(projectRoot, ['rev-parse', '--abbrev-ref', 'HEAD']),
@@ -38,4 +38,10 @@ export async function detectVcs(projectRoot: string, env: NodeJS.ProcessEnv): Pr
   if (ciCommit === undefined || !COMMIT_HASH.test(ciCommit)) return undefined;
   const ciBranch = env['GITHUB_HEAD_REF'] || env['GITHUB_REF_NAME'];
   return { commit: ciCommit, ...(ciBranch === undefined || ciBranch === '' ? {} : { branch: ciBranch }) };
+}
+
+/** `git` with `redact` applied to its branch name, which its author chose. */
+export function redactGit(info: GitInfo | undefined, redact: (text: string) => string): GitInfo | undefined {
+  if (info?.branch === undefined) return info;
+  return { ...info, branch: redact(info.branch) };
 }

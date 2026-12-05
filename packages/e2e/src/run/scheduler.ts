@@ -61,6 +61,13 @@ type PendingHoldReply = {
   readonly resolve: (reply: HoldReply | undefined) => void;
 };
 
+/** One pair: its test id, agent, and repeat. */
+interface PairIdentity {
+  readonly testId: string;
+  readonly agent: string;
+  readonly repeat: number;
+}
+
 export interface SchedulerEvents {
   onResult(result: ResultRecord): void;
   onSerialGroup(group: SerialGroupRecord): void;
@@ -83,8 +90,12 @@ export interface SchedulerEvents {
   onHoldChange?(heldMs: number, heldSince: number | null): void;
   /** A worker began executing one test-target pair. */
   onTestStart?(start: PairStart, targetName: string): void;
-  /** Live step progress of one running pair, identified by test id, agent, and repeat. */
-  onProgress?(pair: { testId: string; agent: string; repeat: number }, targetName: string, progress: StepProgress): void;
+  /** An attempt of an ordinary or setup pair began, counted from 0. */
+  onAttemptStarted?(pair: PairIdentity, index: number, targetName: string): void;
+  /** An attempt of an ordinary or setup pair ended; its result still carries it. */
+  onAttemptFinished?(pair: PairIdentity, attempt: AttemptRecord, targetName: string): void;
+  /** Live step progress of one running pair. */
+  onProgress?(pair: PairIdentity, targetName: string, progress: StepProgress): void;
   /** Text a worker's process wrote to stdout or stderr, attributed to the pair executing when one was. */
   onOutput?(output: Omit<OutputMessage, 'type'>, targetName: string): void;
   /** One line a worker's engine `init` reported. */
@@ -1094,12 +1105,14 @@ class Scheduler {
       }
       case 'attempt-start': {
         worker.pairAttempts(pairKey(message.testId, message.agent, message.repeat)).running = message.index;
+        this.options.events.onAttemptStarted?.({ testId: message.testId, agent: message.agent, repeat: message.repeat }, message.index, worker.targetName);
         break;
       }
       case 'attempt': {
         const attempts = worker.pairAttempts(pairKey(message.testId, message.agent, message.repeat));
         attempts.finished.push(message.attempt);
         attempts.running = undefined;
+        this.options.events.onAttemptFinished?.({ testId: message.testId, agent: message.agent, repeat: message.repeat }, message.attempt, worker.targetName);
         break;
       }
       case 'serial-member': {

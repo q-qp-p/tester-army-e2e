@@ -10,7 +10,7 @@
  * fences it, and the skip is never decided from it.
  */
 
-import { readFile, stat } from 'node:fs/promises';
+import { githubPullRequestPayload } from '../internal/github-event.ts';
 
 /** A pull request or merge request, as its CI job's environment gives it. */
 export interface PullRequest {
@@ -20,12 +20,6 @@ export interface PullRequest {
   /** Its description, `''` when it has none. */
   readonly body: string;
 }
-
-/** The GitHub events whose payload carries the pull request the run is for. */
-const PULL_REQUEST_EVENTS: ReadonlySet<string> = new Set(['pull_request', 'pull_request_target']);
-
-/** An event payload larger than this is not read: GitHub's run to a few hundred kilobytes. */
-const MAX_EVENT_BYTES = 8 * 1024 * 1024;
 
 /**
  * The pull request the CI job in `env` runs for, or undefined outside a pull
@@ -41,17 +35,8 @@ export async function readPullRequest(env: NodeJS.ProcessEnv, signal?: AbortSign
 
 /** The pull request in a GitHub Actions `pull_request` or `pull_request_target` event payload. */
 async function githubPullRequest(env: NodeJS.ProcessEnv, signal: AbortSignal | undefined): Promise<PullRequest | undefined> {
-  const eventPath = env['GITHUB_EVENT_PATH'];
-  if (!PULL_REQUEST_EVENTS.has(env['GITHUB_EVENT_NAME'] ?? '') || eventPath === undefined || eventPath === '') return undefined;
-  let payload: unknown;
-  try {
-    if ((await stat(eventPath)).size > MAX_EVENT_BYTES) return undefined;
-    payload = JSON.parse(await readFile(eventPath, { encoding: 'utf8', ...(signal === undefined ? {} : { signal }) }));
-  } catch {
-    return undefined;
-  }
-  const pr = isRecord(payload) ? payload['pull_request'] : undefined;
-  if (!isRecord(pr) || typeof pr['title'] !== 'string') return undefined;
+  const pr = await githubPullRequestPayload(env, signal);
+  if (pr === undefined || typeof pr['title'] !== 'string') return undefined;
   const number = pr['number'];
   return {
     number: typeof number === 'number' && Number.isSafeInteger(number) ? `#${number}` : undefined,
@@ -66,8 +51,4 @@ function gitlabMergeRequest(env: NodeJS.ProcessEnv): PullRequest | undefined {
   if (title === undefined || title === '') return undefined;
   const iid = env['CI_MERGE_REQUEST_IID'];
   return { number: iid !== undefined && /^\d+$/u.test(iid) ? `!${iid}` : undefined, title, body: env['CI_MERGE_REQUEST_DESCRIPTION'] ?? '' };
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

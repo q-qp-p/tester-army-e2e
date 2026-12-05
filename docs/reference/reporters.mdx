@@ -480,9 +480,11 @@ type ReporterSummary = readonly { label: string; text: string }[];
 - All reporters run concurrently, each with a one-minute deadline.
 - A timeout, exception, or invalid return value is reported on stderr. The
   run's status, exit code, and report do not change.
-- One Ctrl-C still lets reporters finish. A second Ctrl-C stops waiting for
-  them, except [interactive](#interactive) ones.
-- `signal` aborts when the budget runs out or the run is forced to stop.
+- One Ctrl-C still lets reporters finish. A second Ctrl-C leaves them 5
+  seconds, enough to report how the run ended. It doesn't cut
+  [interactive](#interactive) ones short.
+- `signal` aborts when the budget runs out, or 5 seconds after the run is
+  forced to stop.
 - The runner writes the trace pages, `results/<test>/trace.md`, before it
   calls `onRunFinished`.
 
@@ -541,7 +543,9 @@ does not carry them.
   no `run.shard`. Its `run.merge` holds `shardDurationMs`, the sum of the
   source shards' durations, and `shards`, in ascending index order. Each
   entry is one source shard's `index`, `id`, `status`, `exitCode`, and
-  `configDigest`, plus its `changes` and `filters` when that shard had them.
+  `configDigest`, plus its `ci`, `changes`, and `filters` when that shard
+  had them. The merged report's own `run.ci` is the CI run of the job that
+  ran `e2e merge-reports`, absent when that job ran outside CI.
 - Attempts carry their source `shard` index. Test results carry `shard`
   when one shard owns them. For shared setups, read the index on each
   attempt. A `--last-failed` rerun folded into a merged report keeps
@@ -598,7 +602,7 @@ number, `seq`, and an ISO timestamp, `at`.
 
 ```ts
 type RunEventFact =
-  | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; ci; targets; agents?; model?; judge?; stepping? }
+  | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; runner; environment; git?; ci?; shard?; targets; agents?; model?; judge?; stepping? }
   | { type: 'plan'; total; files: { file; target; tests }[] } // deprecated
   | { type: 'collected'; total; files: { file; target; tests }[]; repeatEach; tests: CollectedTestInfo[] }
   | { type: 'notice'; target; message }
@@ -610,6 +614,8 @@ type RunEventFact =
   | { type: 'step'; testId; agent; repeat; target; progress: StepProgress }
   | { type: 'paused'; testId; agent; repeat; target; titlePath; reason: 'step' | 'pause'; attachId; steps: PausedStep[]; keys: { key; does }[] }
   | { type: 'resumed'; testId; agent; repeat; target }
+  | { type: 'attempt-started'; testId; agent; repeat; target; index }
+  | { type: 'attempt-finished'; testId; agent; repeat; target; attempt: { id; index; status; startedAt; durationMs; error? } }
   | { type: 'test-finished'; result: RunEventResult }
   | { type: 'serial-group'; group: SerialGroupRecord }
   | { type: 'explore'; progress: ExploreProgress }
@@ -630,6 +636,29 @@ type RunEventFact =
 - `judge` on `run-started` is the run agent's judge model, present only when
   judgments use a model other than `model`. `stepping` is `true` when the
   run holds each step for `--step`.
+- `runner`, `environment` (`os`, `arch`, `runtime`), `git`, `ci`, and
+  `shard` on `run-started` hold what the report records under the same
+  names in `run`, so a reporter can describe the run before its first test.
+  `runner.version` is the e2e version, which says which events to expect.
+- `git` is the checkout's `commit`, and its `branch` and `dirty` when git
+  says. It's absent outside git, except on GitHub Actions, which names the
+  commit and branch itself.
+- `ci` is present when [`CI`](/reference/environment#ci) turns on CI mode,
+  or when one of the providers below names its run. On those providers it
+  holds `provider` (`github-actions`, `gitlab`, `circleci`, or `buildkite`)
+  and the run's `runId`, and when the provider sets them, `attempt`, `job`,
+  `url` (the run's page), and `pullRequest`. In CI mode without a run id from
+  one of them, it's `{}`. `provider` is a plain string, and later versions
+  may add names, so don't treat the list as closed.
+- A provider key or a secret with a fixed value in the config, quoted in
+  `git.branch`, `ci.job`, or `ci.url`, is replaced by its marker.
+- The shards of one CI run share `runId`. A GitHub rerun of failed jobs
+  raises `attempt` on those jobs only, so group shards by `runId` and keep
+  the newest attempt of each. A CircleCI rerun starts a new `runId`.
+- `pullRequest` on GitHub Actions comes from a `pull_request` or
+  `pull_request_target` run's event, otherwise from a `refs/pull/N/*` ref,
+  as in a `pull_request_review` run. An `issue_comment` run checks out the
+  default branch, so it has none.
 - `setup` brackets the work before the tests start. Its `step.kind` is
   `collect`, `filter` (one [test filter](/filters), by its `name`),
   `prepare`, `service`, or `app`. An `app` step's `url` is the URL its
@@ -702,6 +731,12 @@ interface CollectedTestInfo {
   running state by test id, target, and agent together.
 - Ordinary tests emit `test-started` once for that combination. Serial
   members emit it on each group attempt they execute.
+- Each attempt of an ordinary or setup test emits `attempt-started`, then
+  `attempt-finished` with its outcome, before the next retry and before
+  `test-finished`. `index` counts from 0. An attempt has no
+  `attempt-finished` when its worker died, a `beforeAll` or `beforeEach`
+  hook failed, or the test was gone on re-import: `test-finished` says why.
+  Serial members report through `serial-group`.
 - Use step progress [identity](#step-progress) to distinguish retries.
 - An attempt that fails before any step emits no step progress and appears
   in the final result.

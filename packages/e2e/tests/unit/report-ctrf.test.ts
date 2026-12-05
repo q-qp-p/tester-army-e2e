@@ -47,8 +47,8 @@ describe('renderCtrfReport', () => {
         finishedAt: LATER,
         durationMs: 5000,
         runner: { name: 'e2e', version: '1.2.3' },
-        environment: { ci: true, trustNoticeShown: false, os: 'darwin 25.1.0', arch: 'arm64', runtime: 'node' },
-        vcs: { commit: 'a'.repeat(40), branch: 'main' },
+        environment: { trustNoticeShown: false, os: 'darwin 25.1.0', arch: 'arm64', runtime: 'node' },
+        git: { commit: 'a'.repeat(40), branch: 'main' },
         usage: { ...doc().run.usage, modelTokens: 10, modelCachedTokens: 4, estimatedCostUsd: 0.5 },
       }),
     );
@@ -232,7 +232,7 @@ describe('renderCtrfReport', () => {
 
   it('redacts the OS string before splitting it, so a value spanning the space is caught', () => {
     const redact = (text: string): string => text.replaceAll('darwin 25', '<secret:probe>');
-    const document = render(doc({ environment: { ci: false, trustNoticeShown: false, os: 'darwin 25.1.0', arch: 'arm64', runtime: 'node' } }), { redact });
+    const document = render(doc({ environment: { trustNoticeShown: false, os: 'darwin 25.1.0', arch: 'arm64', runtime: 'node' } }), { redact });
     expect(document.results.environment).toMatchObject({ osPlatform: '<secret:probe>.1.0' });
     expect(JSON.stringify(document.results.environment)).not.toContain('darwin');
   });
@@ -389,8 +389,8 @@ describe('renderCtrfReport', () => {
       const document = render(
         doc({
           runner: { name: 'e2e', version: `1.0.0-${S}` },
-          vcs: { commit: `${'a'.repeat(40)}${S}`, branch: `branch-${S}` },
-          environment: { ci: false, trustNoticeShown: false, os: `os-${S} release-${S}`, arch: 'x64', runtime: 'node' },
+          git: { commit: `${'a'.repeat(40)}${S}`, branch: `branch-${S}` },
+          environment: { trustNoticeShown: false, os: `os-${S} release-${S}`, arch: 'x64', runtime: 'node' },
           errors: [reportError({ code: `RUN_${S}`, message: `run ${S}`, phase: 'afterAll' })],
           results: [failed, skipped, stopped, broken],
         }),

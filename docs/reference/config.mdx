@@ -962,8 +962,8 @@ local only.
 ```ts
 artifacts: {
   store: {
-    async put(artifact) {
-      const key = await bucket.upload(artifact.path, artifact.bytes);
+    async put(artifact, { signal }) {
+      const key = await bucket.upload(artifact.path, await openAsBlob(artifact.file), { signal });
       return { ref: key };
     },
   },
@@ -979,6 +979,9 @@ artifacts: {
   captures a failure's screenshot and screen text whenever the engine can.
 - Each worker constructs its own store from the config module.
 - A failed `put` or `putLink` never fails the run.
+- The attempt waits for each call at most 5 minutes. Then it aborts the
+  call's `signal`, records no `ref`, and moves on, so a store that hangs
+  delays its test by 5 minutes at most. Retry inside that time.
 
 The removed forms (a kinds list, `artifacts.kinds`, `artifacts.trace`, and
 `artifacts.video`) fail with `INVALID_CONFIG` naming the `trace` mode or
@@ -992,12 +995,16 @@ Receives every artifact once it is complete on disk and returns a reference
 the report records as `ref` beside the local path.
 
 ```ts
-async put(artifact) {
-  return { ref: await bucket.upload(artifact.path, artifact.bytes) };
+async put(artifact, { signal }) {
+  return { ref: await bucket.upload(artifact.path, createReadStream(artifact.file), { signal }) };
 },
 ```
 
 - Required on every store.
+- `artifact.file` is the file's absolute path. Stream it from there, so a
+  long video never sits in memory.
+- `artifact.bytes` is deprecated: it reads the whole file synchronously the
+  first time you access it. It's removed no earlier than April 1, 2027.
 - `artifact.redaction` is the report's label. A store that exports only what
   the runner vouches for keeps back an `incomplete` artifact: a video or a
   download the runner did not rewrite.
@@ -1009,8 +1016,8 @@ Receives a video a hosted service keeps (a
 no bytes, so `put` never receives it.
 
 ```ts
-async putLink(link) {
-  return { ref: await index.record(link.url, link.attemptId) };
+async putLink(link, { signal }) {
+  return { ref: await index.record(link.url, link.attemptId, { signal }) };
 },
 ```
 
@@ -2038,13 +2045,18 @@ export interface ArtifactsConfig {
 }
 
 export interface ArtifactStore {
-  put(artifact: StoredArtifact): Promise<{ readonly ref: string }>;
-  putLink?(link: StoredArtifactLink): Promise<{ readonly ref: string }>;
+  put(artifact: StoredArtifact, options: ArtifactStoreCallOptions): Promise<{ readonly ref: string }>;
+  putLink?(link: StoredArtifactLink, options: ArtifactStoreCallOptions): Promise<{ readonly ref: string }>;
+}
+
+export interface ArtifactStoreCallOptions {
+  readonly signal: AbortSignal;
 }
 
 export interface StoredArtifact {
   readonly kind: 'screenshot' | 'video' | 'download' | 'log';
   readonly mediaType: string;
+  readonly file: string;
   readonly bytes: Uint8Array;
   readonly size: number;
   readonly sha256: string;
@@ -2072,6 +2084,9 @@ export interface StoredArtifactLink {
 
 | Field | Description |
 | --- | --- |
+| `ArtifactStoreCallOptions.signal` | Aborts when the attempt stops waiting for the call, after 5 minutes. |
+| `StoredArtifact.file` | The file's absolute path, there until the call settles or runs out of time. |
+| `StoredArtifact.bytes` | Deprecated: the whole file, read synchronously on first access. Use `file`. |
 | `StoredArtifact.path` | Report-relative, with `/` separators, and stable across runs of the same test. |
 | `StoredArtifact.redaction` | How much of the file the runner masked, as the report records it. |
 | `StoredArtifact.stepId` | The step that produced the artifact, when one was running. |

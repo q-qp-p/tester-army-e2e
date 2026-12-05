@@ -113,7 +113,8 @@ Replaces [`cache.dir`](/reference/config#cache) for `e2e run` and
 | `NO_COLOR` | `NO_COLOR=1` | set | Plain CLI output. Without it, colors are on for a TTY or in CI, off when piped |
 | `FORCE_COLOR` | `FORCE_COLOR=1` | set | Colored CLI output even when piped |
 | `TERM` | `TERM=dumb` | value | `dumb` draws the `e2e init` logo at rest, without animation, as in CI |
-| `GITHUB_SHA`, `GITHUB_HEAD_REF`, `GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | The commit and branch the report records under `run.vcs` when `git` cannot read the project root. `GITHUB_HEAD_REF` wins over `GITHUB_REF_NAME` |
+| `GITHUB_SHA`, `GITHUB_HEAD_REF`, `GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | The commit and branch the report records under `run.git` when `git` cannot read the project root. `GITHUB_HEAD_REF` wins over `GITHUB_REF_NAME` |
+| `GITHUB_ACTIONS`, `GITLAB_CI`, `CIRCLECI`, `BUILDKITE` | `GITLAB_CI=true` | `true` | The CI provider the report records under `run.ci`, with its run id, job, run page, and pull request from that provider's own variables, and on GitHub Actions the run attempt. `run-started` carries it too |
 | `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | Node's own debug output. With `child_process` on, Node prints the environment of every process the run starts, and with `net`, the headers of `node:http` requests, API keys included. In output e2e writes, its secrets and [provider keys](/reference/security#provider-keys) are redacted there and nothing else; a program that calls `openHost` keeps its own stderr. `e2e run`, `e2e mcp`, and `openHost` warn once on stderr and continue. Agents that `acp()` starts never get the variable |
 
 `--debug` and `--ai-trace` are flags, not variables; see

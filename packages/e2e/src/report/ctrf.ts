@@ -407,7 +407,7 @@ export function renderCtrfReport(report: Report1Document, options: CtrfReportOpt
       },
       tests,
       environment: {
-        ...(run.vcs === undefined ? {} : { commit: clean(run.vcs.commit), ...(run.vcs.branch === undefined ? {} : { branchName: clean(run.vcs.branch) }) }),
+        ...(run.git === undefined ? {} : { commit: clean(run.git.commit), ...(run.git.branch === undefined ? {} : { branchName: clean(run.git.branch) }) }),
         ...osFields(run.environment.os, clean),
       },
       ...(run.errors.length === 0

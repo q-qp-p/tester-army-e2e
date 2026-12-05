@@ -145,6 +145,52 @@ describe('createAttemptArtifacts with an ArtifactStore', () => {
     expect(record.sha256).toBeDefined();
   });
 
+  it('hands the store the file path, and the deprecated bytes still read the file', async () => {
+    const seen: { file: string; size: number; bytes: string }[] = [];
+    const artifacts = createAttemptArtifacts({
+      artifactsRoot: root(),
+      segments: ['web', 't', 'attempt-0'],
+      attemptId: 'a',
+      store: {
+        put: async (artifact) => {
+          seen.push({ file: artifact.file, size: readFileSync(artifact.file).byteLength, bytes: Buffer.from(artifact.bytes).toString('utf8') });
+          return { ref: 'r' };
+        },
+      },
+    });
+    writeFileSync(path.join(artifacts.dir, 'video.webm'), 'webm bytes');
+    artifacts.sink.register('video', 'video.webm');
+    await artifacts.settle();
+    expect(seen).toEqual([{ file: path.join(artifacts.dir, 'video.webm'), size: 10, bytes: 'webm bytes' }]);
+    expect(artifacts.records[0]!.ref).toBe('r');
+  });
+
+  it('stops waiting for a store call past its time, aborts its signal, and records no ref', async () => {
+    const signals: AbortSignal[] = [];
+    const hang = (signal: AbortSignal): Promise<never> => {
+      signals.push(signal);
+      return new Promise<never>(() => undefined);
+    };
+    const artifacts = createAttemptArtifacts({
+      artifactsRoot: root(),
+      segments: ['web', 't', 'attempt-0'],
+      attemptId: 'a',
+      storeTimeoutMs: 50,
+      store: {
+        put: (_artifact, { signal }) => hang(signal),
+        putLink: (_link, { signal }) => hang(signal),
+      },
+    });
+    writeFileSync(path.join(artifacts.dir, 'shot.png'), 'x');
+    artifacts.sink.register('screenshot', 'shot.png');
+    artifacts.sink.link('https://provider.test/video.mp4', { mediaType: 'video/mp4', startedAt: '2026-09-09T10:00:00.000Z' });
+    await artifacts.settle();
+    expect(signals).toHaveLength(2);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    expect(artifacts.records.map((record) => record.ref)).toEqual([undefined, undefined]);
+    expect(artifacts.records[0]!.path).toBe('web/t/attempt-0/shot.png');
+  });
+
   it('ignores an empty ref and never records a missing file', async () => {
     const artifacts = createAttemptArtifacts({
       artifactsRoot: root(),

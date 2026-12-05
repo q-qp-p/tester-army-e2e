@@ -677,7 +677,7 @@ export class ListReporter {
     if (event.agents !== undefined) {
       details.push(`${event.agents.length === 1 ? 'agent' : 'agents'}: ${event.agents.map(bounded).join(', ')}`);
     }
-    if (event.ci) details.push('CI');
+    if (event.ci !== undefined) details.push('CI');
     this.print(BADGE_PADDING + pc.dim(details.join(' · ')));
     if (event.model !== undefined) {
       this.models = bounded(event.model);
