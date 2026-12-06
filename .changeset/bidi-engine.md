@@ -1,5 +1,0 @@
----
-'@e2e-dev/bidi': patch
----
-
-New package: `@e2e-dev/bidi`, an experimental browser engine that drives Chromium or Firefox over the W3C WebDriver BiDi protocol. `engine: bidi()` (Chromium) or `engine: bidi({ browser: 'firefox' })` launches a pinned Chrome for Testing (its headless shell for a headless run) or Firefox build it downloads and checks against its SHA-256 (or `executablePath`), runs the chromium-bidi mapper in a child process for Chromium, and gives each attempt its own user context. It reads pages with its own in-page reader, so the `screen` locators and actions, frames, `agent` steps, and masked screenshots work as on `@e2e-dev/web`, and its `browser` fixture is a subset of web's with the same names: navigation, `locator`, `frameLocator`, `evaluate`, keyboard and mouse, cookies, `setViewport`, tabs, `onDialog`, and `expect(browser)`. Saved sessions keep cookies and `localStorage`. Routes, the clock, video, downloads, permissions, and providers are not supported yet. It imports only the public engine contract and no automation library.

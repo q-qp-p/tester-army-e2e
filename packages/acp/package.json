@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/acp",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Run e2e agent steps on a coding agent you already use (Claude Code, Codex, Cursor, ...) over the Agent Client Protocol",
   "keywords": [
     "e2e",

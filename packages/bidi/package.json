@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/bidi",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Experimental WebDriver BiDi browser engine for e2e agentic end-to-end testing: Chromium and Firefox, with no automation library",
   "keywords": [
     "e2e",

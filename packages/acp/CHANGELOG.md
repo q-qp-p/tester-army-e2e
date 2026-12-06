@@ -1,5 +1,11 @@
 # @e2e-dev/acp
 
+## 0.1.6
+
+### Patch Changes
+
+- [#2636](https://github.com/e2e-inc/e2e/pull/2636) [`02191ce`](https://github.com/e2e-inc/e2e/commit/02191ce4dce82e0d5ad72201fb5321a1a5e9897b) Thanks [@KrzysztofMoch](https://github.com/KrzysztofMoch)! - The `open_session`, `call`, and `close_session` tools of `e2e mcp`, and the step tools `@e2e-dev/acp` serves to a coding agent, now carry `openWorldHint: true`, since they reach the app or run project code that can. `tools` and `complete_step` keep `false`.
+
 ## 0.1.5
 
 ### Patch Changes

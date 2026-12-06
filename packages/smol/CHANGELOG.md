@@ -1,5 +1,11 @@
 # @e2e-dev/smol
 
+## 0.1.5
+
+### Patch Changes
+
+- [#2697](https://github.com/e2e-inc/e2e/pull/2697) [`fb27038`](https://github.com/e2e-inc/e2e/commit/fb2703875bff1768eb071b300b28094495397815) Thanks [@okwasniewski](https://github.com/okwasniewski)! - Bump `playwright-core` to 1.65.2. `@e2e-dev/smol` boots the matching `mcr.microsoft.com/playwright:v1.65.2-noble` image.
+
 ## 0.1.4
 
 ### Patch Changes

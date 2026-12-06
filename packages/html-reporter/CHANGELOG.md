@@ -1,5 +1,11 @@
 # @e2e-dev/html-reporter
 
+## 0.0.5
+
+### Patch Changes
+
+- [#2648](https://github.com/e2e-inc/e2e/pull/2648) [`999ee98`](https://github.com/e2e-inc/e2e/commit/999ee98d205ad177869c07a53970b98205694297) Thanks [@okwasniewski](https://github.com/okwasniewski)! - A step that `cache.strict` failed reads "not replayed" in the HTML report, where it read "live" as if the model had run it.
+
 ## 0.0.4
 
 ### Patch Changes

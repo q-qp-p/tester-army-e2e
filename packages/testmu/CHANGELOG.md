@@ -1,5 +1,11 @@
 # @e2e-dev/testmu
 
+## 0.0.10
+
+### Patch Changes
+
+- [#2697](https://github.com/e2e-inc/e2e/pull/2697) [`fb27038`](https://github.com/e2e-inc/e2e/commit/fb2703875bff1768eb071b300b28094495397815) Thanks [@okwasniewski](https://github.com/okwasniewski)! - Bump agent-device, `@agent-device/revyl`, and `@agent-device/testmu` to 0.21.46. `@e2e-dev/e2b`, `@e2e-dev/limrun`, `@e2e-dev/revyl`, and `@e2e-dev/testmu` match their agent-device to the engine's, so they now need `@e2e-dev/mobile` 0.14.0 or newer, the first release that runs 0.21.46.
+
 ## 0.0.9
 
 ### Patch Changes

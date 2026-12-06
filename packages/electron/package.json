@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/electron",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Electron engine for e2e agentic end-to-end testing: launches an Electron app and drives its windows through Chromium's accessibility tree",
   "keywords": [
     "e2e",
