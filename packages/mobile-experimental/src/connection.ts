@@ -1,9 +1,7 @@
-import type { SlotBinding } from './bindings.ts';
 import type { DriverCall, MobileDriver, OpenMobileDriver } from './driver.ts';
 import { answered, runCommand } from './errors.ts';
 import { obj } from './objects.ts';
 import type { MobileOptions } from './options.ts';
-import { invalidState } from './support.ts';
 
 export interface DeviceAccess {
   readonly options: MobileOptions;
@@ -19,8 +17,7 @@ export async function closeDevice(driver: Pick<OpenMobileDriver, 'close'>): Prom
   await runCommand('close the device session', async () => answered(await driver.close({ timeoutMs: CLOSE_MS, signal })), signal);
 }
 
-export async function openDevice({ options, driver }: DeviceAccess, { deviceId }: SlotBinding, call: DriverCall): Promise<OpenMobileDriver> {
-  if (deviceId === undefined) throw invalidState('no device was chosen to open');
+export async function openDevice({ options, driver }: DeviceAccess, deviceId: string, call: DriverCall): Promise<OpenMobileDriver> {
   const coordinates = options.platform === 'android' ? (options.coordinates ?? 'dp') : undefined;
   const opening = driver.openSession(obj({ platform: options.platform, deviceId, coordinates }), call).then(answered);
   try {

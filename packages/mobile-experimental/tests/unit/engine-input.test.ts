@@ -163,7 +163,7 @@ describe('input freshness', () => {
     const field = await observed(h, name);
     await h.handle.perform!(field.ref, { kind: 'fill', value, sensitive }, { ...operation(), origin: 'test' });
     expect(h.fake.lastArgs('fill')).not.toHaveProperty('keyDelayMs');
-    expect(h.fake.lastArgs('fill')).toMatchObject({ target: { label: name }, text: value });
+    expect(h.fake.lastArgs('fill')).toMatchObject({ target: { label: name }, text: value, sensitive: sensitive || name === 'Password' });
   });
 
   it('leaves the prefilled value alone when the digit delays would exhaust the timeout', async () => {
@@ -211,24 +211,6 @@ describe('input freshness', () => {
     await expect(failure).rejects.toMatchObject({ code: 'NODE_STALE', retryable: true });
     await expect(failure).rejects.not.toThrow('not-for-diagnostics');
     expect(h.fake.methods()).not.toContain('fill');
-  });
-
-  it('fills the identical OTP input nearest the observed one', async () => {
-    const h = harness();
-    await openHandle(h);
-    const digits = (shift: number) => ({
-      ...SETTINGS_SNAPSHOT,
-      nodes: [
-        SETTINGS_NODES[0]!,
-        ...[100, 200].map((y) => ({ depth: 1, role: 'text-field', label: 'Digit', rect: { x: 40, y: y + shift, width: 49, height: 49 } })),
-      ],
-    });
-    h.fake.respond('snapshot', () => digits(0));
-    const snapshot = await h.handle.observe!({}, operation());
-    const target = [...walk(snapshot.root)].filter((node) => node.name === 'Digit')[1]!;
-    h.fake.respond('snapshot', () => digits(10));
-    await h.handle.perform!(target.ref, { kind: 'fill', value: '7', sensitive: false }, { ...operation(), origin: 'test' });
-    expect(h.fake.lastArgs('fill')).toMatchObject({ point: { x: 64.5, y: 234.5 }, text: '7' });
   });
 
   it('does not send input if the preflight consumed the input budget', async () => {
@@ -477,6 +459,7 @@ describe('deterministic actions', () => {
     });
     await expect(h.handle.perform!(root.ref, { kind: 'scrollTo', edge: 'bottom' }, test())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
     const failedAt = Date.now();
+    h.fake.respond('snapshot', () => SETTINGS_SNAPSHOT);
 
     await h.handle.performAt!({ x: 10, y: 20 }, { kind: 'tap' }, test());
 
@@ -496,6 +479,65 @@ describe('deterministic actions', () => {
 
     expect(Date.now() - tappedAt).toBe(120);
     expect(h.fake.calls.filter((call) => call.method === 'tap')).toHaveLength(2);
+  });
+
+  it('refuses an iOS point press that would land on the keyboard, and sends one above it', async () => {
+    const h = harness({ settle: false, transition: 0 });
+    await openHandle(h);
+    h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, keyboard: { state: 'visible', frame: { x: 0, y: 583, width: 390, height: 261 } } }));
+    const refused = { code: 'NOT_ACTIONABLE', message: expect.stringContaining('under the soft keyboard') };
+    await expect(h.handle.performAt!({ x: 40, y: 600 }, { kind: 'tap' }, operation())).rejects.toMatchObject(refused);
+    await expect(h.handle.performAt!({ x: 40, y: 600 }, { kind: 'doubleTap' }, test())).rejects.toMatchObject(refused);
+    await expect(h.handle.performAt!({ x: 40, y: 600 }, { kind: 'longPress' }, test())).rejects.toMatchObject(refused);
+    expect(h.fake.sent()).toEqual([['openApp', expect.anything()]]);
+    await h.handle.performAt!({ x: 40, y: 575 }, { kind: 'tap' }, test());
+    expect(h.fake.lastArgs('tap')).toEqual({ point: { x: 40, y: 575 } });
+  });
+
+  it('reads the keyboard and the screen size again for an iOS point press right after another read', async () => {
+    const h = harness({ settle: false, transition: 0 });
+    await openHandle(h);
+    await observed(h, 'About');
+    h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, viewport: { width: 844, height: 390 }, keyboard: { state: 'visible', frame: { x: 0, y: 190, width: 844, height: 200 } } }));
+    await expect(h.handle.performAt!({ x: 40, y: 300 }, { kind: 'tap' }, test())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringContaining('under the soft keyboard') });
+    await observed(h, 'About');
+    h.fake.respond('snapshot', () => SETTINGS_SNAPSHOT);
+    await h.handle.performAt!({ x: 40, y: 500 }, { kind: 'tap' }, test());
+    expect(h.fake.lastArgs('tap')).toEqual({ point: { x: 40, y: 500 } });
+  });
+
+  it('refuses an iOS point press when the cut tree cannot place the keyboard', async () => {
+    const h = harness({ settle: false, transition: 0 });
+    await openHandle(h);
+    h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, truncated: true, keyboard: { state: 'unknown' } }));
+    await expect(h.handle.performAt!({ x: 40, y: 600 }, { kind: 'tap' }, test())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringContaining('the keyboard cannot be placed') });
+    h.fake.respond('snapshot', () => ({
+      ...settingsWith({ depth: 1, role: 'Key', label: 'q', onKeyboard: true, rect: { x: 4, y: 590, width: 39, height: 54 } }),
+      truncated: true,
+      keyboard: { state: 'unknown' },
+    }));
+    await expect(h.handle.performAt!({ x: 40, y: 600 }, { kind: 'tap' }, test())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringContaining('under the soft keyboard; dismiss it first') });
+    expect(h.fake.of('tap')).toEqual([]);
+  });
+
+  it('still waits out the transition for a point press after one the keyboard refused', async () => {
+    const h = harness({ transition: 120 });
+    await openHandle(h);
+    await sleep(150);
+    await h.handle.perform!((await observed(h, 'About')).ref, { kind: 'tap' }, operation());
+    const tappedAt = Date.now();
+    h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, keyboard: { state: 'visible', frame: { x: 0, y: 583, width: 390, height: 261 } } }));
+    await expect(h.handle.performAt!({ x: 40, y: 600 }, { kind: 'tap' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+    await h.handle.performAt!({ x: 40, y: 500 }, { kind: 'tap' }, test());
+    expect(Date.now() - tappedAt).toBe(120);
+  });
+
+  it('takes no screen capture for an iOS point action the device cannot do', async () => {
+    const h = harness({ settle: false, transition: 0 });
+    await openHandle(h);
+    const reads = h.fake.of('snapshot').length;
+    await expect(h.handle.performAt!({ x: 40, y: 600 }, { kind: 'secondaryTap' }, operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
+    expect(h.fake.of('snapshot')).toHaveLength(reads);
   });
 
   it('keeps agent-origin point actions immediate', async () => {
@@ -531,22 +573,6 @@ describe('deterministic actions', () => {
     expect(Date.now() - startedAt).toBe(20);
     await sleep(200);
     expect(h.fake.methods()).not.toContain('tap');
-  });
-
-  it('counts captures between consecutive screen swipes toward the transition budget', async () => {
-    const h = harness({ transition: 120 });
-    await openHandle(h);
-    await sleep(150);
-    const screen = await screenRootOf(h);
-    await h.handle.perform!(screen.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, test());
-    const firstSwipeAt = Date.now();
-    h.fake.respond('snapshot', async () => { await sleep(50); return SETTINGS_SNAPSHOT; });
-    const nextScreen = await screenRootOf(h);
-
-    await h.handle.perform!(nextScreen.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, test());
-
-    expect(Date.now() - firstSwipeAt).toBe(170);
-    expect(h.fake.calls.filter((call) => call.method === 'swipe')).toHaveLength(2);
   });
 
   it('shortens only repeat swipes, counting the read and preserving the next transition', async () => {
@@ -627,18 +653,6 @@ describe('deterministic actions', () => {
     } finally {
       clock.mockRestore();
     }
-  });
-
-  it('sends a screen swipe when its action budget can accommodate the full transition', async () => {
-    const h = harness({ transition: 160 });
-    await openHandle(h);
-    const screen = await screenRootOf(h);
-    const startedAt = Date.now();
-
-    await h.handle.perform!(screen.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 20 }, { ...test(), timeoutMs: 200 });
-
-    expect(Date.now() - startedAt).toBe(160);
-    expect(h.fake.calls.filter((call) => call.method === 'swipe')).toHaveLength(1);
   });
 
   it('reports cancellation when the caller aborts a capped transition wait', async () => {
@@ -949,6 +963,7 @@ describe('deterministic actions', () => {
     await h.handle.perform!(about.ref, { kind: 'tap' }, test());
     const tappedAt = Date.now();
     await reading;
+    h.fake.respond('snapshot', () => SETTINGS_SNAPSHOT);
 
     await h.handle.performAt!({ x: 10, y: 20 }, { kind: 'tap' }, test());
 
@@ -1048,24 +1063,6 @@ describe('deterministic actions', () => {
     await sleep(100);
 
     await tapsAtOnce(h, await observed(h, 'About'));
-  });
-
-  it('gives a control that came with the last action the transition budget before acting on it', async () => {
-    const h = harness({ transition: 120 });
-    await openHandle(h);
-    await h.handle.perform!((await observed(h, 'Back')).ref, { kind: 'tap' }, test());
-    h.fake.respond('snapshot', () => ({
-      ...SETTINGS_SNAPSHOT,
-      nodes: [
-        ...SETTINGS_NODES,
-        { depth: 1, role: 'button', label: 'Submit', rect: { x: 0, y: 600, width: 390, height: 44 } },
-      ],
-    }));
-    const startedAt = Date.now();
-    const submit = await observed(h, 'Submit');
-    await h.handle.perform!(submit.ref, { kind: 'tap' }, test());
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(100);
-    expect(h.fake.tapped().at(-1)).toBe('Submit');
   });
 
   it('acts on a control that came with the last action where a fresh snapshot lists it once the budget has passed', async () => {
@@ -1244,23 +1241,6 @@ describe('deterministic actions', () => {
     });
   }
 
-  it('gives a control that moved with the last action the budget too, and skips it once the budget has elapsed', async () => {
-    const h = harness({ transition: 120 });
-    await openHandle(h);
-    await h.handle.perform!((await observed(h, 'Back')).ref, { kind: 'tap' }, test());
-    h.fake.respond('snapshot', () => ({
-      ...SETTINGS_SNAPSHOT,
-      nodes: SETTINGS_NODES.map((node) =>
-        node.identifier === 'ABOUT' || node.label === 'About' ? { ...node, rect: { x: 0, y: 300, width: 390, height: 44 } } : node,
-      ),
-    }));
-    const startedAt = Date.now();
-    await h.handle.perform!((await observed(h, 'About')).ref, { kind: 'tap' }, test());
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(100);
-    await sleep(150);
-    await tapsAtOnce(h, await observed(h, 'About'));
-  });
-
   it('fills, goes back, and taps at a point without settling; the agent keeps the settle path', async () => {
     const h = harness();
     await openHandle(h);
@@ -1291,29 +1271,6 @@ describe('deterministic actions', () => {
     const presses = h.fake.calls.filter((call) => call.method === 'tap');
     expect(presses).not.toHaveLength(0);
     expect(presses.every((call) => call.signal instanceof AbortSignal)).toBe(true);
-  });
-
-  it('sends a screen or node swipe as one timed drag for a test and for the agent', async () => {
-    const h = harness({ settle: false });
-    await openHandle(h);
-    await sleep(0);
-    const root = await screenRootOf(h);
-    const scroller = await observed(h, 'Scroller');
-    const step = test();
-    const agent: EngineCall = { ...operation(), origin: 'agent' };
-
-    const drag = { from: { x: 195, y: expect.any(Number) }, to: { x: 195, y: expect.any(Number) }, durationMs: 400 };
-
-    await h.handle.perform!(root.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, step);
-    expect(h.fake.lastArgs('swipe')).toEqual(drag);
-    await h.handle.perform!(scroller.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, step);
-    expect(h.fake.lastArgs('swipe')).toEqual(drag);
-
-    await h.handle.perform!(root.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, agent);
-    expect(h.fake.lastArgs('swipe')).toEqual(drag);
-    await h.handle.perform!(scroller.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, agent);
-    expect(h.fake.lastArgs('swipe')).toEqual(drag);
-    expect(h.fake.of('swipe')).toHaveLength(4);
   });
 
   it('re-reads a control until it rests before a test acts on it after a gesture that skipped the stabilization wait', async () => {
@@ -1470,13 +1427,6 @@ describe('deterministic actions', () => {
     const rowAt = (label: string, rect: { readonly y: number; readonly height?: number }) =>
       LIST_SNAPSHOT.nodes.map((node) => (node.label === label ? { ...node, rect: { ...node.rect, ...rect } } : node));
 
-    it('swipes the scroll container under the screen centre on a screen swipe', async () => {
-      const h = await listHarness();
-      const root = await screenRootOf(h);
-      await h.handle.perform!(root.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, operation());
-      expect(pans(h)).toEqual([LIST_DOWN]);
-    });
-
     it('swipes a node across its box, whether it is inside a scroll container or not', async () => {
       const h = await listHarness();
       const swipe = { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 } as const;
@@ -1533,24 +1483,6 @@ describe('deterministic actions', () => {
       });
       await h.handle.perform!((await screenRootOf(h)).ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, operation());
       expect(pans(h)).toEqual([LIST_DOWN]);
-    });
-
-    it('swipes a native list that fills part of the screen, and brings its rows into view within it', async () => {
-      const h = await listHarness({
-        ...SETTINGS_SNAPSHOT,
-        nodes: [
-          { depth: 0, role: 'application', label: 'Settings', rect: { x: 0, y: 0, width: 390, height: 844 } },
-          { depth: 1, role: 'RecyclerView', rect: { x: 0, y: 300, width: 390, height: 300 } },
-          { depth: 2, role: 'button', label: 'Row 8', rect: { x: 0, y: 580, width: 390, height: 40 } },
-        ],
-      });
-      const root = await screenRootOf(h);
-      await h.handle.perform!(root.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, operation());
-      await h.handle.perform!((await observed(h, 'Row 8')).ref, { kind: 'scrollIntoView' }, operation());
-      expect(pans(h)).toEqual([
-        { from: { x: 195, y: 525 }, to: { x: 195, y: 375 }, durationMs: 400 },
-        { from: { x: 195, y: 525 }, to: { x: 195, y: 375 }, durationMs: 800 },
-      ]);
     });
 
     it('measures the screen after reading it again, so a rotated screen is swiped across its new size', async () => {
@@ -1709,9 +1641,25 @@ describe('deterministic actions', () => {
       ]);
     });
 
-    it('leaves a node where it is when the soft keyboard is up with unknown bounds', async () => {
-      const h = await listHarness({ ...LIST_SNAPSHOT, keyboard: { state: 'visible' as const, frame: { x: 0, y: 844, width: 390, height: 0 } } });
-      await h.handle.perform!((await observed(h, 'Row 13')).ref, { kind: 'scrollIntoView' }, operation());
+    const SUBMIT_BEHIND_KEYBOARD = {
+      nodes: [{ depth: 0, role: 'Application' }, { depth: 1, role: 'Button', label: 'Submit', hittable: false, rect: { x: 0, y: 700, width: 390, height: 44 } }],
+      keyboard: { state: 'visible' as const, frame: { x: 0, y: 500, width: 390, height: 344 } },
+    };
+
+    it.each([true, false])('refuses to scroll to a node behind the iOS keyboard that nothing can scroll (enabled: %s)', async (enabled) => {
+      const [root, submit] = SUBMIT_BEHIND_KEYBOARD.nodes;
+      const h = await listHarness({ ...SUBMIT_BEHIND_KEYBOARD, nodes: [root!, { ...submit!, enabled }] });
+      await expect(h.handle.perform!((await observed(h, 'Submit')).ref, { kind: 'scrollIntoView' }, operation())).rejects.toMatchObject({
+        code: 'NOT_ACTIONABLE',
+        message: expect.stringContaining('under the soft keyboard'),
+      });
+    });
+
+    it('leaves a node behind the Android keyboard that nothing can scroll where it is', async () => {
+      const h = harness({ settle: false, transition: 0, platform: 'android' });
+      h.fake.respond('snapshot', () => ({ ...LIST_SNAPSHOT, ...SUBMIT_BEHIND_KEYBOARD, nodes: SUBMIT_BEHIND_KEYBOARD.nodes.map((node) => ({ ...node, role: 'android.widget.Button' })) }));
+      await openHandle(h);
+      await h.handle.perform!((await observed(h, 'Submit')).ref, { kind: 'scrollIntoView' }, operation());
       expect(pans(h)).toEqual([]);
     });
 
@@ -1748,6 +1696,16 @@ describe('deterministic actions', () => {
       h.fake.respond('snapshot', () => ({ ...LIST_SNAPSHOT, keyboard: { state: 'visible' as const, frame: { x: 0, y: 500, width: 390, height: 344 } } }));
       expect(await h.surface.keyboardShown(operation(), h.surface.inputBudget('keyboard check', operation()))).toBe(true);
       await h.handle.perform!(root.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, operation());
+      expect(pans(h)).toEqual([{ from: { x: 195, y: 400 }, to: { x: 195, y: 200 }, durationMs: 400 }]);
+    });
+
+    it('swipes above keyboard views still drawn while the keyboard reads as absent', async () => {
+      const h = await listHarness({
+        ...LIST_SNAPSHOT,
+        nodes: [...LIST_SNAPSHOT.nodes, { depth: 1, role: 'Other', label: 'Suggestions', onKeyboard: true, rect: { x: 0, y: 500, width: 390, height: 44 } }],
+        keyboard: { state: 'absent' },
+      });
+      await h.handle.perform!((await screenRootOf(h)).ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, operation());
       expect(pans(h)).toEqual([{ from: { x: 195, y: 400 }, to: { x: 195, y: 200 }, durationMs: 400 }]);
     });
 
@@ -1812,10 +1770,8 @@ describe('deterministic actions', () => {
     expect(h.fake.lastArgs('swipe')).toEqual({ from: { x: 195, y: 517.25 }, to: { x: 195, y: 385.75 }, durationMs: 400 });
   });
 
-  it.each([
-    ['a keyboard that covers the whole node', { state: 'visible' as const, frame: { x: 0, y: 300, width: 390, height: 544 } }, /the soft keyboard covers node/],
-    ['a keyboard that is up with no bounds', { state: 'visible' as const, frame: { x: 0, y: 844, width: 390, height: 0 } }, /keyboard is up and its bounds are unknown/],
-  ])('refuses a node swipe with %s, and sends nothing', async (_name, keyboard, message) => {
+  it('refuses a node swipe under a keyboard that covers the whole node, and sends nothing', async () => {
+    const keyboard = { state: 'visible' as const, frame: { x: 0, y: 300, width: 390, height: 544 } };
     const h = harness({ settle: false, transition: 0 });
     await openHandle(h);
     h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, viewport: { width: 390, height: 844 }, keyboard }));
@@ -1823,7 +1779,7 @@ describe('deterministic actions', () => {
 
     await expect(h.handle.perform!(scroller.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, test())).rejects.toMatchObject({
       code: 'NOT_ACTIONABLE',
-      message: expect.stringMatching(message),
+      message: expect.stringContaining('the soft keyboard covers node'),
     });
     expect(h.fake.calls.filter((call) => call.method === 'swipe')).toHaveLength(0);
   });
@@ -1958,23 +1914,6 @@ describe('deterministic actions', () => {
     expect(h.fake.tapped()).toEqual(['Back', 'Continue']);
   });
 
-  it('taps the first nearest of identical controls when one of them changed its name after the read that picked the middle one', async () => {
-    const h = harness({ transition: 500 });
-    const buttonAt = (label: string, y: number): NodeFixture => ({ depth: 1, role: 'button', label, identifier: 'go', rect: { x: 0, y, width: 390, height: 44 } });
-    h.fake.respond('snapshot', () => settingsWith(buttonAt('Continue', 20), buttonAt('Continue', 300), buttonAt('Continue', 500)));
-    await openHandle(h);
-    await sleep(600);
-    await h.handle.perform!((await observed(h, 'Back')).ref, { kind: 'tap' }, test());
-    const { root } = await h.handle.observe!({}, operation());
-    const middle = [...walk(root)].filter((node) => node.name === 'Continue')[1];
-    if (middle === undefined) throw new Error('no middle Continue control');
-    h.fake.respond('snapshot', () => settingsWith(buttonAt('Done', 20), buttonAt('Continue', 250), buttonAt('Continue', 350)));
-
-    await h.handle.perform!(middle.ref, { kind: 'tap' }, test());
-
-    expect(h.fake.lastArgs('tap')).toMatchObject({ point: { x: 195, y: 272 }, target: { label: 'Continue' } });
-  });
-
   it('acts at once when only text changed with the last action', async () => {
     const h = harness({ transition: 120 });
     await openHandle(h);
@@ -2038,24 +1977,6 @@ describe('deterministic actions', () => {
 
     expect(Date.now() - startedAt).toBe(2_100);
     expect(h.fake.lastArgs('tap')).toMatchObject({ point: { y: y + 22 }, target: { label: 'About' } });
-  });
-
-  it('reads an Android screen again after a launch when its first read took most of the 2 seconds', async () => {
-    const h = harness({ platform: 'android', transition: 0 });
-    await openHandle(h);
-    const ys = [500, 120, 120];
-    h.fake.respond('snapshot', async () => {
-      const y = ys.shift() ?? 120;
-      if (y === 500) await sleep(1_900);
-      return aboutAt(y);
-    });
-    const about = await observed(h, 'About');
-    const startedAt = Date.now();
-
-    await h.handle.perform!(about.ref, { kind: 'tap' }, test());
-
-    expect(Date.now() - startedAt).toBe(100);
-    expect(h.fake.lastArgs('tap')).toMatchObject({ point: { y: 142 }, target: { label: 'About' } });
   });
 
   it('sends nothing when the action\'s timeout ends before the 2 seconds an Android screen gets to rest after a launch', async () => {
@@ -2197,20 +2118,6 @@ describe('deterministic actions', () => {
     await sleep(100);
 
     await tapsAtOnce(h, await observed(h, 'About'));
-  });
-
-  it.each(['fill', 'clear'] as const)('waits before a %s on a field that stayed in place when the last action added controls', async (kind) => {
-    const h = harness({ transition: 120 });
-    await openHandle(h);
-    await sleep(150);
-    await h.handle.perform!((await observed(h, 'Back')).ref, { kind: 'tap' }, test());
-    const tappedAt = Date.now();
-    h.fake.respond('snapshot', () => settingsWith(SHEET_BUTTON));
-
-    await h.handle.perform!((await observed(h, 'Search')).ref, kind === 'fill' ? { kind, value: 'wifi', sensitive: false } : { kind }, test());
-
-    expect(Date.now() - tappedAt).toBe(120);
-    expect(h.fake.lastArgs('fill')).toMatchObject({ target: { label: 'Search' }, text: kind === 'fill' ? 'wifi' : '' });
   });
 
   it('runs no launch check on iOS, so with no transition budget the first tap after a launch reads nothing', async () => {

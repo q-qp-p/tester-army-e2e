@@ -2,9 +2,9 @@ import { EngineError, SCROLL_STEP, type EngineCall, type LocatorAction, type Scr
 import { cancelled } from './errors.ts';
 import { scrollBoxAt, scrollBoxOf, type ProjectedNode } from './nodes.ts';
 import type { MobileOptions } from './options.ts';
-import { aboveKeyboard, bindNode, refind, scrolledTo, type NodeBinding, type Screen, type ScreenRead } from './screen.ts';
-import { clipTo, dragToEdge, EDGE_DIRECTION, regionSignature, showsEdge } from './scroll-to.ts';
-import { centringDrags, dragWithin, measuresInDp, notActionable, sameRect, sleep, swipeDrags, type Drag, type InputBudget } from './support.ts';
+import { bindNode, refind, scrolledTo, type NodeBinding, type Screen, type ScreenRead } from './screen.ts';
+import { above, clipTo, dragToEdge, EDGE_DIRECTION, regionSignature, showsEdge } from './scroll-to.ts';
+import { centringDrags, dragWithin, measuresInDp, notActionable, sameRect, sleep, swipeDrags, underKeyboard, type Drag, type InputBudget } from './support.ts';
 import type { SurfaceHost } from './surface-rest.ts';
 import type { Rect } from './wire.ts';
 
@@ -29,8 +29,7 @@ function goneFromScreen(entry: NodeBinding): EngineError {
 function scrollRegion(bounds: Rect | undefined, viewport: ViewportSize, read: ScreenRead, target: string): Rect {
   const rect = bounds === undefined ? undefined : clipTo(bounds, viewport);
   if (rect === undefined || rect.width < 1 || rect.height < 1) throw notActionable(`${target} has no bounds on screen to scroll within`);
-  const region = aboveKeyboard(rect, read);
-  if (region === undefined) throw notActionable('the soft keyboard is up and its bounds are unknown, so a drag could land on it; dismiss it first');
+  const region = above(rect, read.keyboardTop);
   if (region.height < 1) throw notActionable(`the soft keyboard covers ${target}; dismiss it first`);
   return region;
 }
@@ -97,7 +96,10 @@ export class SurfaceScroll {
     if (found === undefined) throw goneFromScreen(target);
     const entry = bindNode(found, screen);
     let centring = this.centring(found, screen);
-    if (centring === undefined) return;
+    if (centring === undefined) {
+      if (this.host.options.platform === 'ios' && found.behindKeyboard) throw notActionable(underKeyboard(`node ${target.id}`));
+      return;
+    }
     if (centring.drags.length === 0 && isInView(found, centring.region)) return;
     for (;;) {
       const { region, drags } = centring;
@@ -124,8 +126,8 @@ export class SurfaceScroll {
     const container = scrollBoxOf(found.parent);
     const { rect } = found.node;
     if (container === undefined || rect === undefined) return undefined;
-    const region = aboveKeyboard(clipTo(container, screen.viewport), screen.read);
-    if (region === undefined || region.width < 1 || region.height < 1) return undefined;
+    const region = above(clipTo(container, screen.viewport), screen.read.keyboardTop);
+    if (region.width < 1 || region.height < 1) return undefined;
     const visible = {
       ...region,
       hiddenAbove: container.hiddenAbove || region.y > container.y + 1,

@@ -1,9 +1,9 @@
 import { ConfigurationError, EngineError, type EngineScreenshotOptions, type ObservationPixels } from '@e2e-dev/core/engine';
-import { cancelled, isDensityUnknown, runCommand } from './errors.ts';
+import { cancelled, runCommand } from './errors.ts';
 import type { MobileOptions } from './options.ts';
 import { maskPng, type PointScale } from './png.ts';
 import { sameSecureBounds, secureBounds, type Screen } from './screen.ts';
-import { measuresInDp, unsupported, type InputBudget, type Operation } from './support.ts';
+import { unsupported, type InputBudget, type Operation } from './support.ts';
 import type { DriverLink } from './surface-link.ts';
 import type { Rect } from './wire.ts';
 
@@ -32,14 +32,12 @@ export function rejectPartialScreenshot(options: EngineScreenshotOptions): void 
 
 export class SurfaceScreenshots {
   private readonly isAndroid: boolean;
-  private readonly inDp: boolean;
 
   constructor(
-    options: MobileOptions,
+    { platform }: MobileOptions,
     private readonly link: DriverLink,
   ) {
-    this.isAndroid = options.platform === 'android';
-    this.inDp = measuresInDp(options);
+    this.isAndroid = platform === 'android';
   }
 
   async image(read: ReadScreen, operation: Operation, budget: InputBudget): Promise<Blob> {
@@ -56,10 +54,8 @@ export class SurfaceScreenshots {
         throw withheld('the display density changed between the screen capture and the screenshot, so the secure fields on it can\'t be placed to mask them');
       case 'unreadable':
         throw withheld('the screenshot could not be read to mask the secure fields on screen');
-      case 'size-mismatch': {
-        const remedy = this.inDp ? '. If the app window sits beside a side navigation bar, mobile({ platform: \'android\', coordinates: \'px\' }) masks it' : '';
-        throw new EngineError('ENGINE_FAILURE', `the screenshot's size doesn't match the screen, so the secure fields on it can't be placed to mask them; screenshot withheld${remedy}`, { retryable: false });
-      }
+      case 'size-mismatch':
+        throw withheld('the screenshot\'s size doesn\'t match the screen, so the secure fields on it can\'t be placed to mask them');
     }
   }
 
@@ -69,14 +65,14 @@ export class SurfaceScreenshots {
       shot = await this.capture(first, read, comparable, operation, budget);
     } catch (cause) {
       if (operation.signal.aborted) throw cancelled('screenshot cancelled');
-      if ((cause instanceof EngineError && UNANSWERED.has(cause.code)) || isDensityUnknown(cause)) throw cause;
+      if (cause instanceof EngineError && UNANSWERED.has(cause.code)) throw cause;
       return undefined;
     }
     if (operation.signal.aborted) throw cancelled('screenshot cancelled');
     if (shot.problem === 'unreadable') return undefined;
     if (shot.problem !== undefined) return { masked: 0 };
     const { data, masked, screen } = shot;
-    const scale = this.isAndroid ? { scale: this.inDp ? screen.capture.raw.scale : 1 } : {};
+    const scale = this.isAndroid ? { scale: screen.capture.raw.scale } : {};
     return { pixels: { data, mediaType: 'image/png', ...scale }, masked, screen };
   }
 
@@ -106,7 +102,6 @@ export class SurfaceScreenshots {
   }
 
   private maskScale({ viewport, capture: { raw } }: Screen): PointScale {
-    if (!this.isAndroid) return { pointWidth: viewport.width, pointHeight: viewport.height };
-    return this.inDp ? { density: raw.scale, screen: viewport } : { physical: viewport };
+    return this.isAndroid ? { density: raw.scale, screen: viewport } : { pointWidth: viewport.width, pointHeight: viewport.height };
   }
 }

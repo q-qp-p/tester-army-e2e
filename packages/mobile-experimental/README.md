@@ -20,12 +20,13 @@ npm install --save-dev --save-exact e2e @e2e-dev/mobile-experimental
 ```
 
 npm installs the native driver for your machine with it. There are builds for
-macOS (arm64 and x64), Linux x64 with glibc, and Windows x64. No Rust
-toolchain is needed.
+macOS (arm64 and x64), Linux x64 with glibc 2.28 or later, and Windows x64. No
+Rust toolchain is needed.
 
 - **iOS** needs a Mac with Xcode, and a simulator runtime or a paired iPhone
   or iPad.
-- **Android** needs the Android SDK, on any of the three systems. [apksim](#android-apps-without-an-emulator-apksim)
+- **Android** needs the Android SDK, on any of the three systems, and a device
+  on Android 9 (API 28) or later. [apksim](#android-apps-without-an-emulator-apksim)
   needs the Android CLI instead.
 
 Pick the engine in the config:
@@ -95,11 +96,11 @@ the layout, so a session shows the English one instead.
 Closing the session puts the keyboards back. A run that was killed leaves the US
 layout on.
 
-### Swipes on a simulator
+### Swipes on a simulator and on Android
 
-A swipe of 800 ms, the default for scrolling, takes 400 ms on a simulator. It
-ends just as slowly, so the content stops where it would have. This is timing
-only and changes no setting.
+A swipe of 800 ms, the default for scrolling, takes 400 ms there. It ends just
+as slowly, so the content stops where it would have. This is timing only and
+changes no setting.
 
 ### Android apps without an emulator (apksim)
 
@@ -159,9 +160,17 @@ These parts differ:
 
 - `context.unstable_raw` and `unstable_deviceSession()` hold a `driver` in
   place of `client`. Its operations answer `{ ok: true, value }` or
-  `{ ok: false, error }`.
+  `{ ok: false, error }`. There is no `selection`, and the driver has no command
+  for the system text size or animations.
 - `device` names local devices only. Hosted device providers and the
   `/lease` entry stay in `@e2e-dev/mobile`.
+- A run cannot attach to a device session that is open already.
+  `AGENT_DEVICE_SESSION` does nothing, and `session` is only the start of the
+  session's name.
+- Signing for a phone reads `E2E_IOS_TEAM_ID` and `E2E_IOS_BUNDLE_PREFIX` in
+  place of `AGENT_DEVICE_IOS_TEAM_ID` and `AGENT_DEVICE_IOS_BUNDLE_ID`.
+- `context.foregroundApp()` asks the device, so it fails with `INVALID_STATE`
+  when no app is in front.
 - `context.setBiometrics('fingerprint', ...)` works on an Android emulator only.
   A physical phone refuses it with `UNSUPPORTED_CAPABILITY`, because Android 14
   and later have no `cmd fingerprint touch`.

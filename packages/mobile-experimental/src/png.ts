@@ -10,8 +10,7 @@ interface Rgba {
 
 export type PointScale =
   | { readonly pointWidth?: number | undefined; readonly pointHeight?: number | undefined }
-  | { readonly density: number; readonly screen: ViewportSize | undefined }
-  | { readonly physical: ViewportSize | undefined };
+  | { readonly density: number; readonly screen: ViewportSize };
 
 export async function maskPng(bytes: Uint8Array, rects: readonly Rect[], scale: PointScale = {}): Promise<Uint8Array | 'size-mismatch'> {
   if (rects.length === 0) return bytes;
@@ -20,11 +19,8 @@ export async function maskPng(bytes: Uint8Array, rects: readonly Rect[], scale: 
   let turned: ViewportSize | undefined;
   if ('density' in scale) {
     const { density, screen } = scale;
-    if (screen === undefined || Math.round(screen.width * density) !== image.width || image.height < Math.round(screen.height * density)) return 'size-mismatch';
+    if (Math.round(screen.width * density) !== image.width || image.height < Math.round(screen.height * density)) return 'size-mismatch';
     factor = density;
-  } else if ('physical' in scale) {
-    const { physical } = scale;
-    if (physical === undefined || image.width < physical.width || image.height < physical.height) return 'size-mismatch';
   } else if (scale.pointWidth !== undefined && Number.isFinite(scale.pointWidth) && scale.pointWidth > 0) {
     const { pointHeight } = scale;
     if (pointHeight !== undefined && pointHeight > 0 && (image.width - image.height) * (scale.pointWidth - pointHeight) < 0) {

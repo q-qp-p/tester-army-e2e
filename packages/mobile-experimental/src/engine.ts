@@ -39,19 +39,17 @@ export function buildEngine<Platform extends MobilePlatform>(runtime: MobileRunt
     appIdentity: ({ projectRoot }) => app.bundleId === undefined ? portableAppPath(app.appPath, projectRoot) : app.bundleId,
     validateOverrides: (overrides) => { runtime.pool.launchDevice(overrides); },
     doctor: async (options) => mobileDoctor(runtime, {
-      app,
       projectRoot: options.projectRoot,
       signal: options.signal,
       log: (message) => options.onEvent({ type: 'notice', message }),
     }),
     provision: async (options) => {
-      const provisioned = await runtime.pool.prepareLocal({
+      const provisioned = await runtime.pool.prepare({
         runId: options.runId,
         targetName: options.targetName,
         slots: options.demand,
         device: runtime.pool.launchDevice(options.overrides),
         reservedDevices: runtime.pool.reservations(options.reservedResources),
-        env: process.env,
         signal: options.signal,
         log: (message) => options.onEvent({ type: 'notice', message }),
       });

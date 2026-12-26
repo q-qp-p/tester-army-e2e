@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { EngineError, raceAbort, revocableHandle, type EngineDisposeOptions, type EngineLaunchOptions, type EngineStartOptions, type EngineRuntime } from '@e2e-dev/core/engine';
 import type { NamedMobileApp } from './app.ts';
-import { deviceKey, deviceLabel, isApksimId, reservationId, type MobileResource } from './bindings.ts';
+import { reservationId, type MobileResource } from './bindings.ts';
 import type { MobileExtension } from './engine.ts';
 import { isHeldElsewhere } from './errors.ts';
 import { sessionHandle, type MobileHandle } from './handle.ts';
 import type { MobileOptions, MobilePlatform } from './options.ts';
-import type { DevicePool } from './pool.ts';
+import { findDevice, type DevicePool } from './pool.ts';
 import type { StateCommandRunner } from './state/index.ts';
 import { pruneDirtySlotLedger, receiptDirectory } from './state/lifecycle.ts';
 import { sleep } from './support.ts';
@@ -57,10 +57,9 @@ async function startOnFreeDevice(
       return surface;
     } catch (cause) {
       await surface.dispose({ signal: AbortSignal.timeout(CLEANUP_MS), timeoutMs: CLEANUP_MS }).catch(() => undefined);
-      const refused = deviceKey(binding);
-      if (!isHeldElsewhere(cause) || refused === undefined) throw cause;
-      notice(`another session drives ${deviceLabel(binding) ?? refused}; trying the next free device`);
-      excluded.add(refused);
+      if (!isHeldElsewhere(cause)) throw cause;
+      notice(`another session drives ${binding.device}; trying the next free device`);
+      excluded.add(binding.deviceId);
     }
   }
 }
@@ -95,13 +94,11 @@ async function startElsewhere(
   held: unknown,
 ): Promise<MobileWorkerScope> {
   const { binding, session, receiptDir } = resource;
-  const taken = deviceKey(binding);
-  if (taken === undefined) throw held;
-  notice(`another session drives ${deviceLabel(binding) ?? taken}; trying the next free device`);
+  notice(`another session drives ${binding.device}; trying the next free device`);
   const start = { ...settings, session, receiptDir, primary: true, device: runtime.pool.launchDevice(overrides) };
-  const primary = await startOnFreeDevice(runtime, start, new Set([taken]), signal, notice);
+  const primary = await startOnFreeDevice(runtime, start, new Set([binding.deviceId]), signal, notice);
   if (primary === undefined) throw held;
-  return new MobileWorkerScope(runtime, primary, { ...resource, binding: {} }, settings, notice);
+  return new MobileWorkerScope(runtime, primary, resource, settings, notice);
 }
 
 async function startUnprepared(runtime: MobileRuntime, settings: WorkerSettings, signal: AbortSignal, notice: (line: string) => void): Promise<MobileWorkerScope> {
@@ -114,7 +111,7 @@ async function startUnprepared(runtime: MobileRuntime, settings: WorkerSettings,
       { retryable: false },
     );
   }
-  return new MobileWorkerScope(runtime, primary, { ...own, binding: {} }, settings, notice, () => pruneDirtySlotLedger(own.receiptDir));
+  return new MobileWorkerScope(runtime, primary, own, settings, notice, () => pruneDirtySlotLedger(own.receiptDir));
 }
 
 export class MobileWorkerScope implements EngineRuntime<MobileExtension> {
@@ -128,7 +125,7 @@ export class MobileWorkerScope implements EngineRuntime<MobileExtension> {
   constructor(
     private readonly runtime: MobileRuntime,
     readonly primary: NativeMobileSurface,
-    private readonly own: MobileResource,
+    private readonly own: Pick<MobileResource, 'session' | 'receiptDir'>,
     private readonly settings: WorkerSettings,
     private readonly notice: (line: string) => void,
     private readonly releaseWorker?: () => void,
@@ -152,11 +149,8 @@ export class MobileWorkerScope implements EngineRuntime<MobileExtension> {
   }
 
   private matchesPrimary(device: string): boolean {
-    if (isApksimId(device)) return this.primary.drives.includes(device);
-    const lower = device.toLowerCase();
-    if (this.own.binding.device?.toLowerCase() === lower || this.primary.boundDevice.deviceName.toLowerCase() === lower) return true;
-    const { platform } = this.runtime.options;
-    return this.primary.drives.some((id) => reservationId(platform, id) === reservationId(platform, device) || id.toLowerCase() === lower);
+    const { deviceName: name } = this.primary.boundDevice;
+    return findDevice(device, this.primary.drives.map((id) => ({ id, name, booted: true }))) !== undefined;
   }
 
   private async openPrimary(options: EngineLaunchOptions): Promise<MobileHandle> {

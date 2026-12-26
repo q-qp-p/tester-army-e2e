@@ -40,7 +40,7 @@ describe('lifecycle', () => {
     await h.worker.dispose(cleanup());
     expect(h.fake.of('close')).toHaveLength(1);
 
-    await h.start({ resource: { binding: { deviceId: 'B' }, session: 'e2e-second' } });
+    await h.start({ resource: { binding: { deviceId: 'B', device: 'B' }, session: 'e2e-second' } });
     expect(h.surface.boundDevice).toMatchObject({ session: 'e2e-second', deviceId: 'B' });
   });
 
@@ -318,6 +318,33 @@ describe('lifecycle', () => {
     await openHandle(h);
     const second = await h.worker.launch({ signal: new AbortController().signal, overrides: { device: udid.toLowerCase() } });
     expect(surfaceOf(second)!.boundDevice).toMatchObject({ deviceId: udid });
+    await second.dispose(cleanup());
+  });
+
+  it('opens the first context on the worker\'s own device when a launch spells its name with an underscore', async () => {
+    const h = harness({ device: 'iPhone 17' });
+    h.fake.list({ id: 'U-17', name: 'iPhone 17' });
+    await h.start({ resource: (await h.prepare()).resources![0]! });
+    await h.open({ overrides: { device: 'iphone_17' } });
+    expect(h.surface.boundDevice).toMatchObject({ deviceId: 'U-17' });
+  });
+
+  it('waits for a device that is listed as booted to finish booting before a second context opens on it', async () => {
+    const h = harness({ device: ['A', 'B'] });
+    h.fake.list('A', 'B');
+    await openHandle(h, { resource: { binding: { deviceId: 'A', device: 'A' }, session: 'e2e-run-1-0' } });
+    const steps: string[] = [];
+    h.fake.respond('bootDevice', async ([platform, id]) => {
+      steps.push('boot started');
+      await new Promise((resolve) => setImmediate(resolve));
+      steps.push('boot finished');
+      return { id, name: id, platform, kind: 'simulator', booted: true };
+    });
+    h.fake.respond('openSession', ({ deviceId }) => {
+      steps.push(`opened ${deviceId}`);
+    });
+    const second = await h.open();
+    expect(steps).toEqual(['boot started', 'boot finished', 'opened B']);
     await second.dispose(cleanup());
   });
 

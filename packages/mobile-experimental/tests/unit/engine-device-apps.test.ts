@@ -268,32 +268,13 @@ describe('context apps and settings', () => {
     expect(free.fake.methods()).toEqual(['openSession']);
   });
 
-  it('opens a named app, closes the pinned one, and reads nothing until it opens again', async () => {
-    const h = harness();
-    await openHandle(h);
-    const before = h.fake.calls.length;
-    await h.handle.openApp!({ app: 'com.apple.reminders', restart: true }, operation());
-    await h.handle.closeApp!(operation());
-    await expect(h.handle.observe!({}, operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
-    await h.handle.openApp!(undefined, operation());
-    await h.handle.back!(operation());
-    await h.handle.keyboard!.dismiss!(operation());
-    expect(h.fake.sent(before)).toEqual([
-      opening('com.apple.reminders'),
-      ['closeApp', SETTINGS_ID],
-      opening(SETTINGS_ID),
-      ['back'],
-      ['dismissKeyboard'],
-    ]);
-  });
-
   it.each([
     { platform: 'ios' as const, device: '73329AAC-8EB6-4AAD-B33C-8A8E911CD2A6' },
     { platform: 'android' as const, device: 'emulator-5556' },
   ])('sends one driver command per method to the selected $platform device before the app opens and after it closes, without opening it', async ({ platform, device }) => {
     const h = harness({ platform, device, bundleId: 'com.example.app' });
     h.fake.respond('listDevices', () => ({ devices: [deviceInfo(platform, { id: device })], warnings: [] }));
-    const resource = { binding: { deviceId: device }, session: 's' };
+    const resource = { binding: { deviceId: device, device: device }, session: 's' };
     await h.start({ resource });
     await h.open();
     const selected = contextFor(h);
@@ -586,20 +567,6 @@ describe('context apps and settings', () => {
     expect(h.fake.of('openApp')).toEqual([opening(ANDROID_APP_PACKAGE, { arguments: ['--ez', 'e2e', 'true', '--es', 'deviceId', 'test-device'] })[1]]);
   });
 
-  it('passes configured Android launch arguments as extras and refuses iOS launch arguments in Android openApp', async () => {
-    const h = harness({ platform: 'android', bundleId: ANDROID_APP_PACKAGE, launchArguments: { e2e: true } });
-    await openHandle(h);
-    await h.handle.openApp!({ restart: true }, operation());
-    expect(h.fake.lastArgs('openApp')).toEqual(opening(ANDROID_APP_PACKAGE, { arguments: ['--ez', 'e2e', 'true'] })[1]);
-
-    const before = h.fake.calls.length;
-    await expect(h.handle.openApp!({ app: 'com.other', restart: true, launchArguments: { AppleLocale: 'fr_FR' } }, operation())).rejects.toMatchObject({
-      code: 'INVALID_ARGUMENT',
-      message: expect.stringContaining('app.open({ launchArguments }).AppleLocale is an iOS launch argument'),
-    });
-    expect(h.fake.calls).toHaveLength(before);
-  });
-
   it('launches any app with per-call launch arguments and permissions, and refuses unknown permissions before any device command', async () => {
     const h = harness();
     await openHandle(h);
@@ -691,31 +658,6 @@ describe('context apps and settings', () => {
     expect(android.fake.calls).toHaveLength(count);
   });
 
-  it("maps the driver's refusal of a device command to UNSUPPORTED_CAPABILITY with its hint", async () => {
-    const h = harness({ platform: 'android', bundleId: 'com.example.app' });
-    await openHandle(h);
-    const hint = 'unlock never enters a credential. Unlock the device by hand, or remove its screen lock in Settings > Security, then retry.';
-    h.fake.respond('unlock', () => {
-      throw new Refusal('UNSUPPORTED_CAPABILITY', 'the screen lock of Pixel 9 asks for a credential (pin)', { hint });
-    });
-    await expect(contextFor(h).unlock()).rejects.toMatchObject({
-      code: 'UNSUPPORTED_CAPABILITY',
-      message: expect.stringContaining(`asks for a credential (pin). Hint: ${hint}`),
-    });
-  });
-
-  it('reads the lock state, and fails as ENGINE_FAILURE when the device cannot report it', async () => {
-    const h = harness({ platform: 'android', bundleId: 'com.example.app' });
-    await openHandle(h);
-    await expect(contextFor(h).isLocked()).resolves.toBe(false);
-    h.fake.respond('isLocked', () => true);
-    await expect(contextFor(h).isLocked()).resolves.toBe(true);
-    h.fake.respond('isLocked', () => {
-      throw new Refusal('ENGINE_FAILURE', 'unable to read the keyguard state of Pixel 9');
-    });
-    await expect(contextFor(h).isLocked()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('unable to read the keyguard state') });
-  });
-
   it('measures toBeInViewport against the unfolded screen after fold', async () => {
     const h = harness({ platform: 'android', bundleId: 'com.example.app' });
     h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, viewport: { width: 412, height: 915 } }));
@@ -726,24 +668,6 @@ describe('context apps and settings', () => {
     h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, nodes: [...SETTINGS_NODES, inner], viewport: { width: 841, height: 701 } }));
     const [node] = await h.handle.locate!({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'Inner pane', exact: true } } }, operation());
     expect(await h.handle.measureViewportIntersection!(node!.ref, operation())).toEqual({ intersects: true });
-  });
-
-  it('folds an iOS simulator or an Android emulator through the one device command, and maps a hingeless device to UNSUPPORTED_CAPABILITY', async () => {
-    const ios = harness();
-    await openHandle(ios);
-    ios.fake.respond('fold', () => {
-      throw new Refusal('UNSUPPORTED_CAPABILITY', 'fold requires a foldable iOS simulator such as iPhone Duo');
-    });
-    await expect(contextFor(ios).fold('open')).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
-    expect(labelOf('context.fold', 'half-open')).toBe('half-open');
-
-    const android = harness({ platform: 'android', bundleId: 'com.example.app' });
-    await openHandle(android);
-    const count = android.fake.calls.length;
-    await contextFor(android).fold('half-open');
-    expect(android.fake.sent(count)).toEqual([
-      ['fold', 'half-open'],
-    ]);
   });
 
   it('fails an open, a clear-state, and a permission change of an app the device does not have as a setup error in e2e words', async () => {

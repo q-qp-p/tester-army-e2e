@@ -25,9 +25,9 @@ async function slot(set: StorageBackend['set'], get: StorageBackend['get'] = asy
   await original.start({ resource });
   const handle = await original.open();
   return {
-    original, handle, clear, receiptDir: resource.receiptDir!,
+    original, handle, clear, resource, receiptDir: resource.receiptDir!,
     replace: () => on('darwin').start({ resource }),
-    replaceWithoutStorage: () => on('linux').start({ resource }),
+    withoutStorage: () => on('linux'),
   };
 }
 
@@ -97,7 +97,7 @@ describe('storage receipts', () => {
   it('blocks replacements before the first mutation and recovers after a late restore settles', async () => {
     const started = deferred();
     const finish = deferred();
-    const { original, handle, clear, replace, replaceWithoutStorage } = await slot(async () => {
+    const { original, handle, clear, replace, resource, withoutStorage } = await slot(async () => {
       started.resolve();
       await finish.promise;
     });
@@ -105,7 +105,7 @@ describe('storage receipts', () => {
     await started.promise;
     try {
       await expect(replace()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('undrained') });
-      await expect(replaceWithoutStorage()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('undrained') });
+      await expect(withoutStorage().start({ resource })).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('undrained') });
       await expect(handle.dispose({ ...call, timeoutMs: 10 })).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
       expect(clear).not.toHaveBeenCalled();
     } finally {
@@ -161,15 +161,17 @@ describe('storage receipts', () => {
     }
   });
 
-  it('refuses a replacement without storage until a worker clears the dirty device', async () => {
-    const { handle, clear, replace, replaceWithoutStorage } = await slot(async () => {});
+  it('refuses a worker without storage on a dirty device, and closes the device it opened, until one clears it', async () => {
+    const { handle, clear, replace, resource, withoutStorage } = await slot(async () => {});
     await handle.storage!.set(snapshot, call);
     clear.mockRejectedValueOnce(new EngineError('ENGINE_FAILURE', 'cleanup failed', { retryable: false }));
     await expect(handle.dispose(call)).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
-    await expect(replaceWithoutStorage()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', retryable: false });
+    const refused = withoutStorage();
+    await expect(refused.start({ resource })).rejects.toMatchObject({ code: 'ENGINE_FAILURE', retryable: false });
+    expect(refused.fake.of('close')).toHaveLength(1);
     await replace();
     expect(clear).toHaveBeenCalledTimes(2);
-    await replaceWithoutStorage();
+    await withoutStorage().start({ resource });
   });
 
   it('invalidates observed nodes when a restore mutates but has not settled by its deadline', async () => {

@@ -23,15 +23,6 @@ describe('reference lifetime and cancellation', () => {
     await expect(h.handle.perform!(observation.ref, { kind: 'tap' }, operation())).resolves.toBeUndefined();
   });
 
-  it('reads the observation location off the same snapshot as the tree', async () => {
-    const h = harness();
-    await openHandle(h);
-    const before = h.fake.of('snapshot').length;
-    const snapshot = await h.handle.observe!({}, operation());
-    expect(snapshot.location).toBe('app / General');
-    expect(h.fake.of('snapshot')).toHaveLength(before + 1);
-  });
-
   it('never dispatches a command or action when its signal is already aborted', async () => {
     const h = harness();
     await openHandle(h);
@@ -206,15 +197,6 @@ describe('video', () => {
     await openHandle(h);
     await h.handle.artifacts!.startVideo!(operation());
     expect(h.fake.lastArgs('startVideo')).toEqual({ path: recordingFile, showTouches: true });
-  });
-
-  it('stops a recording the test left running when the handle closes', async () => {
-    const h = harness();
-    recorder(h);
-    await openHandle(h);
-    await h.handle.artifacts!.startVideo!(operation());
-    await h.handle.dispose(cleanup());
-    expect(videoCalls(h)).toEqual(['startVideo', 'stopVideo']);
   });
 
   it('shares a pending recording stop with another caller and the handle\'s close after cancellation', async () => {

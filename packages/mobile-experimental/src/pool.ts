@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { ConfigurationError, EngineError, rejectUnknownOptions, TestError, type EngineProvisionResult } from '@e2e-dev/core/engine';
-import { isApksimId, isEmulatorSerial, readsAsDeviceId, reservationId, type MobileResource, type PoolPrepareInfo, type SlotBinding } from './bindings.ts';
+import { isApksimId, isEmulatorSerial, readsAsDeviceId, reservationId, type MobileResource, type SlotBinding } from './bindings.ts';
 import { closeDevice, OPEN_DEVICE_MS, openDevice, type DeviceAccess } from './connection.ts';
 import type { MobileDriver } from './driver.ts';
 import { answered, isHeldElsewhere, runCommand } from './errors.ts';
@@ -15,10 +15,6 @@ type PoolDevice = Pick<DeviceInfo, 'id' | 'name' | 'booted'> & Partial<Pick<Devi
 
 export function listDevices(driver: MobileDriver, platform: MobilePlatform, signal: AbortSignal): Promise<DeviceList> {
   return runCommand('list devices', async () => answered(await driver.listDevices(platform, { signal, timeoutMs: LIST_MS })), signal);
-}
-
-function isDeviceList(device: unknown): device is readonly string[] {
-  return Array.isArray(device);
 }
 
 function normalizeDeviceName(name: string): string {
@@ -59,6 +55,11 @@ function formatDevice({ id, name }: PoolDevice): string {
   return name === id ? name : `${name} (${id})`;
 }
 
+export function noSuchDevice(platform: MobilePlatform, name: string, { devices, warnings }: DeviceList): string {
+  const here = devices.length === 0 ? `no ${platform} device is here` : `the ${platform} devices here are ${devices.map(formatDevice).join(', ')}`;
+  return `no device is named ${JSON.stringify(name)}; ${[here, ...warnings].join('. ')}`;
+}
+
 function namedDevice(device: unknown): string {
   if (typeof device !== 'string' || device.trim() === '') {
     throw new ConfigurationError('INVALID_CONFIG', 'mobile: `device` names a simulator, emulator, or phone by name, UDID, or serial, and must not be blank; omit it to use every booted one');
@@ -66,8 +67,18 @@ function namedDevice(device: unknown): string {
   return device;
 }
 
-function isCi(env: Readonly<Record<string, string | undefined>>): boolean {
-  const value = env['CI']?.trim().toLowerCase();
+function configuredNames(device: string | readonly string[] | undefined): readonly string[] | undefined {
+  if (device === undefined) return undefined;
+  const names = [device].flat();
+  if (names.length > 0) return names.map(namedDevice);
+  throw new ConfigurationError(
+    'INVALID_CONFIG',
+    'mobile: `device` is an empty pool; name at least one simulator or emulator, or omit it to use every booted one',
+  );
+}
+
+function isCi(): boolean {
+  const value = process.env['CI']?.trim().toLowerCase();
   return value !== undefined && value !== '' && value !== '0' && value !== 'false';
 }
 
@@ -75,58 +86,14 @@ export function chosenDevice(named = process.env[DEVICE_VARIABLE]): string | und
   return named === undefined || named.trim() === '' ? undefined : named;
 }
 
-type DeviceInventory = (signal: AbortSignal) => Promise<DeviceList>;
-
-interface LocalSource {
-  readonly size?: number | undefined;
-  devices(signal: AbortSignal): Promise<readonly PoolDevice[]>;
-}
-
-class ConfiguredDevices implements LocalSource {
-  constructor(
-    private readonly names: readonly string[],
-    private readonly platform: MobilePlatform,
-    private readonly inventory: DeviceInventory,
-  ) {}
-
-  get size(): number {
-    return this.names.length;
-  }
-
-  async devices(signal: AbortSignal): Promise<readonly PoolDevice[]> {
-    const { devices, warnings } = this.names.every(readsAsDeviceId) ? { devices: [], warnings: [] } : await this.inventory(signal);
-    const chosen: PoolDevice[] = [];
-    for (const name of this.names) {
-      const found = findDevice(name, devices, chosen) ?? (readsAsDeviceId(name) ? { id: name, name, booted: false } : undefined);
-      if (found === undefined) {
-        const here = devices.length === 0 ? `no ${this.platform} device is here` : `the ${this.platform} devices here are ${devices.map(formatDevice).join(', ')}`;
-        throw new ConfigurationError('INVALID_CONFIG', `mobile: no device is named ${JSON.stringify(name)}; ${[here, ...warnings].join('. ')}`);
-      }
-      if (!chosen.some(({ id }) => id === found.id)) chosen.push(found);
-    }
-    return chosen;
-  }
-}
-
-class BootedDevices implements LocalSource {
-  constructor(
-    private readonly platform: MobilePlatform,
-    private readonly inventory: DeviceInventory,
-  ) {}
-
-  async devices(signal: AbortSignal): Promise<readonly PoolDevice[]> {
-    const { devices: listed, warnings } = await this.inventory(signal);
-    const devices = listed.filter(({ id }) => !isApksimId(id));
-    const booted = devices.filter((device) => device.booted);
-    if (booted.length > 0) return booted;
-    const next = firstToBoot(devices);
-    if (next !== undefined) return [next];
-    const unready = devices.length === 0 ? '' : ` (${devices.map(formatDevice).join(', ')} cannot be reached: connect it, unlock it, and trust this computer)`;
-    const problem = `no ${this.platform} device is here to drive${unready}; create a ${this.platform === 'ios' ? 'simulator in Xcode' : 'virtual device in Android Studio'}, or connect a phone`;
-    const instances = listed.filter(({ id }) => isApksimId(id)).map(({ id }) => id);
-    const unchosen = instances.length === 0 ? [] : [`apksim runs apps with no sandbox, so set \`device\` to use ${instances.join(' or ')}`];
-    throw new ConfigurationError('TEST_SETUP_FAILED', [problem, ...unchosen, ...warnings].join('. '));
-  }
+export interface PoolPrepareInfo {
+  readonly runId: string;
+  readonly targetName: string;
+  readonly slots: number;
+  readonly device?: string | undefined;
+  readonly reservedDevices?: ReadonlySet<string> | undefined;
+  readonly signal: AbortSignal;
+  readonly log: (line: string) => void;
 }
 
 interface AcquireOptions {
@@ -136,7 +103,7 @@ interface AcquireOptions {
 }
 
 export class DevicePool {
-  private readonly local: LocalSource;
+  private readonly configured: readonly string[] | undefined;
   readonly access: DeviceAccess;
 
   constructor(
@@ -144,7 +111,7 @@ export class DevicePool {
     driver: MobileDriver,
   ) {
     this.access = { options, driver };
-    this.local = this.localSource(options.device);
+    this.configured = configuredNames(options.device);
   }
 
   reservations(ids: readonly string[] = []): ReadonlySet<string> {
@@ -171,15 +138,15 @@ export class DevicePool {
     return `${session}-ctx-${randomUUID().slice(0, 8)}`;
   }
 
-  async prepareLocal(info: PoolPrepareInfo): Promise<EngineProvisionResult<MobileResource>> {
-    const source = this.runSource(info.device);
-    const slots = Math.min(info.slots, source.size ?? info.slots);
+  async prepare(info: PoolPrepareInfo): Promise<EngineProvisionResult<MobileResource>> {
+    const names = this.namesFor(info.device);
+    const slots = Math.min(info.slots, names?.length ?? info.slots);
     if (slots <= 0) return {};
-    const devices = await source.devices(info.signal);
+    const devices = await this.devices(names, info.signal);
     const eligible = devices.filter(({ id }) => !this.isReserved(id, info));
-    if (source.size === undefined && isCi(info.env) && eligible.length > slots) await this.refuseChoice(eligible, slots, info);
+    if (names === undefined && isCi() && eligible.length > slots) await this.refuseChoice(eligible, slots, info);
     const resources = await this.place(devices, slots, info);
-    const ids = resources.flatMap(({ binding }) => binding.deviceId ?? []);
+    const ids = resources.map(({ binding }) => binding.deviceId);
     return { resources, reservedResources: [...this.reservations(ids)] };
   }
 
@@ -187,33 +154,50 @@ export class DevicePool {
     const key = (id: string): string => reservationId(this.options.platform, id);
     const skipped = (id: string): boolean => skip.has(id) || skip.has(key(id));
     if (device !== undefined && skipped(device)) return undefined;
-    const source = primary || device !== undefined ? this.runSource(device) : this.local;
-    for (const candidate of await source.devices(signal)) {
+    const names = primary || device !== undefined ? this.namesFor(device) : this.configured;
+    for (const candidate of await this.devices(names, signal)) {
       if (skipped(candidate.id) || !reserve(candidate.id)) continue;
-      const ready = candidate.booted ? candidate : await this.boot(candidate, signal, log);
+      const ready = await this.boot(candidate, signal, log);
       if (key(ready.id) !== key(candidate.id) && (skipped(ready.id) || !reserve(ready.id))) continue;
       return { deviceId: ready.id, device: ready.name };
     }
     return undefined;
   }
 
-  private localSource(device: string | readonly string[] | undefined): LocalSource {
-    const { platform } = this.options;
-    const inventory: DeviceInventory = (signal) => listDevices(this.access.driver, platform, signal);
-    if (device === undefined) return new BootedDevices(platform, inventory);
-    if (!isDeviceList(device)) return new ConfiguredDevices([namedDevice(device)], platform, inventory);
-    if (device.length === 0) {
-      throw new ConfigurationError(
-        'INVALID_CONFIG',
-        'mobile: `device` is an empty pool; name at least one simulator or emulator, or omit it to use every booted one',
-      );
-    }
-    return new ConfiguredDevices(device.map(namedDevice), platform, inventory);
+  private namesFor(named?: string): readonly string[] | undefined {
+    const chosen = chosenDevice(named);
+    return chosen === undefined ? this.configured : [chosen];
   }
 
-  private runSource(named?: string): LocalSource {
-    const chosen = chosenDevice(named);
-    return chosen === undefined ? this.local : this.localSource(chosen);
+  private devices(names: readonly string[] | undefined, signal: AbortSignal): Promise<readonly PoolDevice[]> {
+    return names === undefined ? this.bootedDevices(signal) : this.namedDevices(names, signal);
+  }
+
+  private async namedDevices(names: readonly string[], signal: AbortSignal): Promise<readonly PoolDevice[]> {
+    const { platform } = this.options;
+    const { devices, warnings } = names.every(readsAsDeviceId) ? { devices: [], warnings: [] } : await listDevices(this.access.driver, platform, signal);
+    const chosen: PoolDevice[] = [];
+    for (const name of names) {
+      const found = findDevice(name, devices, chosen) ?? (readsAsDeviceId(name) ? { id: name, name, booted: false } : undefined);
+      if (found === undefined) throw new ConfigurationError('INVALID_CONFIG', `mobile: ${noSuchDevice(platform, name, { devices, warnings })}`);
+      if (!chosen.some(({ id }) => id === found.id)) chosen.push(found);
+    }
+    return chosen;
+  }
+
+  private async bootedDevices(signal: AbortSignal): Promise<readonly PoolDevice[]> {
+    const { platform } = this.options;
+    const { devices: listed, warnings } = await listDevices(this.access.driver, platform, signal);
+    const devices = listed.filter(({ id }) => !isApksimId(id));
+    const booted = devices.filter((device) => device.booted);
+    if (booted.length > 0) return booted;
+    const next = firstToBoot(devices);
+    if (next !== undefined) return [next];
+    const unready = devices.length === 0 ? '' : ` (${devices.map(formatDevice).join(', ')} cannot be reached: connect it, unlock it, and trust this computer)`;
+    const problem = `no ${platform} device is here to drive${unready}; create a ${platform === 'ios' ? 'simulator in Xcode' : 'virtual device in Android Studio'}, or connect a phone`;
+    const instances = listed.filter(({ id }) => isApksimId(id)).map(({ id }) => id);
+    const unchosen = instances.length === 0 ? [] : [`apksim runs apps with no sandbox, so set \`device\` to use ${instances.join(' or ')}`];
+    throw new ConfigurationError('TEST_SETUP_FAILED', [problem, ...unchosen, ...warnings].join('. '));
   }
 
   private isReserved(id: string, { reservedDevices }: PoolPrepareInfo): boolean {
@@ -252,7 +236,7 @@ export class DevicePool {
       const label = formatDevice(device);
       info.log(`preparing ${label} (${resources.length + 1} of ${slots})`);
       try {
-        const ready = await timed(took, 'boot', () => this.boot(device, info.signal, device.booted ? () => {} : info.log));
+        const ready = await timed(took, 'boot', () => this.boot(device, info.signal, info.log));
         if (placed.has(ready.id) || this.isReserved(ready.id, info)) {
           refusal ??= reserved(ready.id);
           continue;
@@ -286,13 +270,13 @@ export class DevicePool {
 
   private boot(device: PoolDevice, signal: AbortSignal, log: (line: string) => void): Promise<PoolDevice> {
     const label = formatDevice(device);
-    log(`booting ${label}`);
+    if (!device.booted) log(`booting ${label}`);
     const { driver } = this.access;
     return runCommand(`boot ${label}`, async () => answered(await driver.bootDevice(this.options.platform, device.id, { signal, timeoutMs: BOOT_MS })), signal);
   }
 
   private async check({ id }: PoolDevice, signal: AbortSignal): Promise<void> {
-    await closeDevice(await openDevice(this.access, { deviceId: id }, { signal, timeoutMs: OPEN_DEVICE_MS }));
+    await closeDevice(await openDevice(this.access, id, { signal, timeoutMs: OPEN_DEVICE_MS }));
   }
 }
 

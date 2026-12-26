@@ -135,17 +135,3 @@ export async function runCommand<T>(label: string, work: () => Promise<T>, signa
     throw translateError(cause, label, where);
   }
 }
-
-export function densityUnknown(operation: string): EngineError {
-  return new DensityUnknownError(
-    'UNSUPPORTED_CAPABILITY',
-    `${operation} failed: this Android device reports no display density, so its coordinates can't be converted to density-independent pixels (dp). Use physical pixels on it with mobile({ platform: 'android', coordinates: 'px' })`,
-    { retryable: false },
-  );
-}
-
-class DensityUnknownError extends EngineError {}
-
-export function isDensityUnknown(error: unknown): boolean {
-  return error instanceof DensityUnknownError;
-}

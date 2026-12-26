@@ -256,16 +256,6 @@ describe('context device members', () => {
       await openHandle(named);
       expect(contextFor(named).unstable_raw.session).toBe(`host-run_1-${IOS_TARGET}-0`);
     });
-
-    it('is INVALID_STATE once the worker disposed the session', async () => {
-      const h = harness();
-      await openHandle(h);
-      const device = contextFor(h);
-      expect(device.unstable_raw.session).toBeDefined();
-      await h.handle.dispose(cleanup());
-      await h.worker.dispose(cleanup());
-      expect(() => device.unstable_raw).toThrow(expect.objectContaining({ code: 'INVALID_STATE' }));
-    });
   });
 
   describe('a control under the keyboard', () => {

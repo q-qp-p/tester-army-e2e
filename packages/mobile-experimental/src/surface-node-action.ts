@@ -14,7 +14,7 @@ import { typesIntoNode } from './keyboard.ts';
 import { resolveExpression } from './locate.ts';
 import { mayTakeText, type ProjectedNode } from './nodes.ts';
 import { bindNode, samePlace, type Aim, type NodeBinding, type Screen } from './screen.ts';
-import { notActionable, sleep, unsupported, type InputBudget } from './support.ts';
+import { notActionable, sleep, underKeyboard, unsupported, type InputBudget } from './support.ts';
 import { confirmChecked } from './surface-checked.ts';
 import { pressKey, type Reached } from './surface-press.ts';
 import type { SurfaceHost } from './surface-rest.ts';
@@ -285,7 +285,7 @@ export class NodeAction {
     }
     if (aim.blocked === 'scrolled away') throw notActionable(`node ${entry.id} is off screen; scroll it into view first. Nothing was sent.`);
     if (aim.blocked === 'off screen') throw coveredRefusal(`node ${entry.id} is off screen, and nothing it is in scrolls it into view. Nothing was sent.`);
-    if (aim.blocked === 'under the keyboard') throw coveredRefusal(`node ${entry.id} is under the soft keyboard; dismiss it first with screen.keyboard.dismiss(). Nothing was sent.`);
+    if (aim.blocked === 'under the keyboard') throw coveredRefusal(underKeyboard(`node ${entry.id}`));
     if (aim.blocked === 'covered') throw coveredRefusal(`node ${entry.id} is covered where a tap would land, or scrolled out of view. Nothing was sent.`);
     return aim;
   }

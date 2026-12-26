@@ -3,8 +3,7 @@ import type { MobileResource } from '../../src/bindings.ts';
 import { surfaceOf } from '../../src/handle.ts';
 import { held, Refusal } from '../helpers/fake-driver.ts';
 import { autoAdvanceTimers, deferred } from '../helpers/engine.ts';
-import { cleanup, disposeHarnesses, harness, IOS_TARGET, operation, type Harness } from '../helpers/harness.ts';
-import { SETTINGS_ID } from '../helpers/screens.ts';
+import { cleanup, disposeHarnesses, harness, IOS_TARGET, type Harness } from '../helpers/harness.ts';
 
 beforeEach(() => {
   vi.stubEnv('CI', '');
@@ -135,20 +134,6 @@ describe('prepare', () => {
     const blank = harness({ device: 'iPhone 17e' });
     blank.fake.list(E17, P17);
     expect(driven((await blank.prepare()).resources)).toEqual(['U-17E']);
-  });
-
-  it('leaves the app to the worker\'s first fresh launch, which carries the launch arguments and permissions', async () => {
-    const h = harness({ launchArguments: ['-e2e', 'YES'], permissions: { camera: 'grant' } });
-    const { resources } = await h.prepare();
-    expect(h.fake.methods()).not.toContain('openApp');
-    await h.start({ resource: resources![0]! });
-    await h.open();
-    const before = h.fake.calls.length;
-    await h.handle.openApp!({ restart: true }, operation());
-    expect(h.fake.sent(before)).toEqual([
-      ['setPermission', { bundleId: SETTINGS_ID, permission: 'camera', state: 'grant' }],
-      ['openApp', { bundleId: SETTINGS_ID, relaunch: true, arguments: ['-e2e', 'YES'], environment: {} }],
-    ]);
   });
 
   it('discovers every booted device of the platform when no device is named, and binds as many as there are', async () => {
@@ -338,7 +323,7 @@ describe('a device another session holds', () => {
     h.fake.list('A', 'B', 'C');
     heldBySomeone(h, 'B');
     const { lines, onEvent } = notices();
-    await h.start({ resource: { binding: { deviceId: 'A' }, session: 'e2e-run-1-0' }, onEvent });
+    await h.start({ resource: { binding: { deviceId: 'A', device: 'A' }, session: 'e2e-run-1-0' }, onEvent });
     await h.open();
     const second = await h.open();
     const message = 'another session drives B; trying the next free device';

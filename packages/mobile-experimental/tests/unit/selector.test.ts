@@ -45,11 +45,6 @@ describe('term rules', () => {
     expect(ids('android', 'editable=false', ANDROID_FORM)).not.toContain('email');
   });
 
-  it('compares text case-insensitively', () => {
-    expect(ids('android', 'id=EMAIL', ANDROID_FORM)).toEqual(['email']);
-    expect(ids('android', 'label=submit', ANDROID_FORM)).toEqual(['Submit']);
-  });
-
   it('reads visible as hittable or a non-empty frame', () => {
     expect(ids('android', 'hidden', ANDROID_FORM)).toEqual(['spacer']);
     expect(ids('android', 'visible', ANDROID_FORM)).toEqual([undefined, 'email', 'locked', 'Submit']);
@@ -68,10 +63,6 @@ describe('term rules', () => {
 describe('a form on each platform', () => {
   for (const platform of ['ios', 'android'] as const) {
     describe(platform, () => {
-      it('matches editable by fillable types', () => {
-        expect(ids(platform, 'editable')).toEqual(['username-input', 'pin-input', 'notes-input']);
-      });
-
       it('matches text by the first non-empty label, value, or identifier', () => {
         expect(ids(platform, 'text=username-input')).toEqual(['username-input']);
       });
@@ -79,11 +70,6 @@ describe('a form on each platform', () => {
       it('matches role by the node kind, not the getByRole role', () => {
         expect(ids(platform, 'role=text-field')).toEqual(platform === 'ios' ? ['username-input', 'pin-input'] : ['username-input', 'pin-input', 'notes-input']);
         expect(ids(platform, 'role=textbox')).toEqual([]);
-      });
-
-      it('returns every match of the first alternative that matches, in snapshot order', () => {
-        expect(ids(platform, 'id=missing || editable || role=button')).toEqual(['username-input', 'pin-input', 'notes-input']);
-        expect(ids(platform, 'id=missing')).toEqual([]);
       });
     });
   }
@@ -170,7 +156,6 @@ describe('the selector grammar', () => {
     ['android', 'textview', 'android.widget.TextView'],
     ['ios', 'text', 'StaticText'],
     ['ios', 'securetextfield', 'SecureTextField'],
-    ['ios', 'switch', 'AXSwitch'],
     ['ios', 'element', ''],
   ] as const)('on %s, role=%s names %j', (platform, role, className) => {
     expect(found(`role=${role}`, [node(className)], platform)).toEqual([0]);

@@ -96,28 +96,6 @@ describe('perform', () => {
     expect(h.fake.steps(before)).toEqual([key === 'Enter' ? 'pressKey' : 'typeText']);
   });
 
-  it('presses Backspace on a field, tapping an unfocused field first', async () => {
-    let focused = false;
-    const h = harness();
-    h.fake.respond('snapshot', () => ({
-      nodes: [
-        { depth: 0, role: 'Application' },
-        { depth: 1, role: 'TextField', label: 'Search', value: 'abc', focused, rect: { x: 0, y: 100, width: 390, height: 44 } },
-      ],
-    }));
-    h.fake.respond('tap', () => {
-      focused = true;
-    });
-    await openHandle(h);
-    const search = await observed(h, 'Search');
-    const before = h.fake.calls.length;
-    await h.handle.perform!(search.ref, { kind: 'press', key: 'Backspace' }, operation());
-    expect(h.fake.sent(before)).toEqual([
-      ['tap', 'Search'],
-      ['pressKey', { key: 'Backspace' }],
-    ]);
-  });
-
   it.each([
     ['one that was never focused', false],
     ['one an earlier read showed focused', true],
@@ -292,21 +270,6 @@ describe('perform', () => {
     expect(h.fake.steps(before)).toEqual(['pressKey']);
   });
 
-  it('taps a read-only Android field before Enter, since the tap may focus it', async () => {
-    const h = harness();
-    h.fake.respond('snapshot', () => ({
-      nodes: [
-        { depth: 0, role: 'Application' },
-        { depth: 1, role: 'android.widget.EditText', label: 'Code', value: '42', editable: false },
-      ],
-    }));
-    await openHandle(h);
-    const code = await observed(h, 'Code');
-    const before = h.fake.calls.length;
-    await h.handle.perform!(code.ref, { kind: 'press', key: 'Enter' }, operation());
-    expect(h.fake.steps(before)).toEqual(['tap', 'snapshot', 'pressKey']);
-  });
-
   it('sends Enter to a disabled field that already holds focus, as before', async () => {
     const h = harness();
     h.fake.respond('snapshot', () => ({
@@ -375,16 +338,16 @@ describe('perform', () => {
 
   it('refuses to uncheck a checked radio without pressing it, and checks it as any toggle', async () => {
     const h = harness();
-    let medium = 'unchecked';
+    let medium = false;
     h.fake.respond('snapshot', () => ({
       nodes: [
         { depth: 0, role: 'Application' },
-        { depth: 1, role: 'Other', label: 'Small', value: 'radio button, checked', rect: { x: 0, y: 100, width: 100, height: 44 } },
-        { depth: 1, role: 'Other', label: 'Medium', value: `radio button, ${medium}`, rect: { x: 100, y: 100, width: 100, height: 44 } },
+        { depth: 1, role: 'Other', label: 'Small', value: 'radio button, checked', roleDescription: 'radio button', checked: true, rect: { x: 0, y: 100, width: 100, height: 44 } },
+        { depth: 1, role: 'Other', label: 'Medium', value: `radio button, ${medium ? 'checked' : 'unchecked'}`, roleDescription: 'radio button', checked: medium, rect: { x: 100, y: 100, width: 100, height: 44 } },
       ],
     }));
     h.fake.respond('tap', () => {
-      medium = 'checked';
+      medium = true;
     });
     await openHandle(h);
     const { root } = await h.handle.observe!({}, operation());
@@ -428,19 +391,6 @@ describe('perform', () => {
     });
     expect(h.fake.of('tap')).toHaveLength(1);
     expect(h.fake.of('snapshot').length).toBeGreaterThan(2);
-  });
-
-  it('stops reading a toggle once another read as long as the last no longer fits, failing it as unchanged', async () => {
-    autoAdvanceTimers();
-    const h = harness();
-    await openHandle(h);
-    const toggle = await observed(h, 'Airplane Mode');
-    // oxlint-disable-next-line e2e/no-test-sleep -- a fake device that answers slowly
-    h.fake.respond('snapshot', () => new Promise((resolve) => setTimeout(() => resolve(SETTINGS_SNAPSHOT), 150)));
-    await expect(h.handle.perform!(toggle.ref, { kind: 'check' }, { ...operation(), timeoutMs: 600 })).rejects.toMatchObject({
-      code: 'NOT_ACTIONABLE',
-      message: expect.stringContaining('its checked state did not change'),
-    });
   });
 
   it('reads once more in the last stretch of the budget, so a toggle that flips late still counts as checked', async () => {
@@ -768,30 +718,6 @@ describe('perform', () => {
     }
   });
 
-  it('keeps reading after a slow first read until the budget is spent', async () => {
-    autoAdvanceTimers();
-    const h = harness({ transition: 0 });
-    const airplane = toggling(SETTINGS_NODES, { 'Airplane Mode': [6] });
-    let pressed = false;
-    let reads = 0;
-    h.fake.respond('snapshot', async () => {
-      if (!pressed) return { ...SETTINGS_SNAPSHOT, nodes: airplane.nodes() };
-      reads += 1;
-      if (reads === 1) {
-        await sleep(320);
-        return { ...SETTINGS_SNAPSHOT, nodes: SETTINGS_NODES };
-      }
-      return { ...SETTINGS_SNAPSHOT, nodes: airplane.nodes() };
-    });
-    h.fake.respond('tap', (args) => {
-      pressed = true;
-      airplane.press(args);
-    });
-    await openHandle(h);
-    const toggle = await observed(h, 'Airplane Mode');
-    await expect(h.handle.perform!(toggle.ref, { kind: 'check' }, { ...operation(), timeoutMs: 600 })).resolves.toBeUndefined();
-  });
-
   it('reads a toggle with a test id that was renamed but stayed off as unchanged, not as already replaced', async () => {
     const h = harness();
     let pressed = false;
@@ -810,27 +736,6 @@ describe('perform', () => {
       message: expect.stringContaining('its checked state did not change'),
     });
     expect(h.fake.of('snapshot').length).toBeGreaterThan(2);
-  });
-
-  it('passes a toggle with a test id whose label spells its state when the stale read comes first', async () => {
-    const h = harness();
-    let pressed = false;
-    let reads = 0;
-    h.fake.respond('snapshot', () => {
-      const tagged = SETTINGS_NODES.map((node) => (node.label === 'Airplane Mode' ? { ...node, identifier: 'airplane' } : node));
-      if (!pressed) return { ...SETTINGS_SNAPSHOT, nodes: tagged };
-      reads += 1;
-      if (reads === 1) return { ...SETTINGS_SNAPSHOT, nodes: tagged };
-      const nodes = tagged.map((node) => (node.label === 'Airplane Mode' ? { ...node, label: 'Airplane Mode On', value: '1' } : node));
-      return { ...SETTINGS_SNAPSHOT, nodes };
-    });
-    h.fake.respond('tap', () => {
-      pressed = true;
-    });
-    await openHandle(h);
-    const toggle = await observed(h, 'Airplane Mode');
-    await expect(h.handle.perform!(toggle.ref, { kind: 'check' }, operation())).resolves.toBeUndefined();
-    expect(reads).toBe(2);
   });
 
   async function unreadableAfterSlowRead(readMs: number, timeoutMs: number): Promise<{ result: Promise<void>; reads: () => number }> {

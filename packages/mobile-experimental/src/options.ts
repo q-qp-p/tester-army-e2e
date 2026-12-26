@@ -84,9 +84,9 @@ export interface MobileOptions<Platform extends MobilePlatform = MobilePlatform>
   /**
    * The unit of element boxes, the viewport, and points on Android. `dp`
    * (default) uses density-independent pixels, like points on iOS. `px`
-   * keeps the screen's physical pixels, for a device that reports no display
-   * density, or a suite written in physical pixels. Android only: iOS always uses points, and an iOS
-   * target that sets it fails with `INVALID_CONFIG`.
+   * keeps the screen's physical pixels, for a suite written in them. Android
+   * only: iOS always uses points, and an iOS target that sets it fails with
+   * `INVALID_CONFIG`.
    */
   readonly coordinates?: (Platform extends 'android' ? 'dp' | 'px' : never) | undefined;
   /**

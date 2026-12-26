@@ -1,6 +1,5 @@
 import type { ScrollDirection, SemanticNode, ViewportSize } from '@e2e-dev/core/engine';
-import type { MobilePlatform } from './options.ts';
-import { contains, type ScrollBox } from './support.ts';
+import { centreOf, contains, type ScrollBox } from './support.ts';
 import type { Point, RawNode, Rect } from './wire.ts';
 
 export interface ProjectedNode {
@@ -10,6 +9,7 @@ export interface ProjectedNode {
   readonly node: SemanticNode;
   readonly parent: ProjectedNode | undefined;
   readonly onKeyboard: boolean;
+  readonly behindKeyboard: boolean;
 }
 
 export interface ProjectedSnapshot {
@@ -19,56 +19,32 @@ export interface ProjectedSnapshot {
 }
 
 const ROLE_MAP: Readonly<Record<string, string>> = {
-  button: 'button',
-  link: 'link',
   'text-field': 'textbox',
-  textfield: 'textbox',
   'search-field': 'textbox',
   'text-view': 'textbox',
-  'edit-text': 'textbox',
   'secure-text-field': 'textbox',
-  securetextfield: 'textbox',
-  switch: 'switch',
   toggle: 'switch',
-  checkbox: 'checkbox',
   'check-box': 'checkbox',
-  slider: 'slider',
-  image: 'image',
-  'image-view': 'image',
   'static-text': 'text',
-  text: 'text',
   cell: 'listitem',
-  'list-item': 'listitem',
-  'table-cell': 'listitem',
-  'collection-cell': 'listitem',
-  tab: 'tab',
-  'tab-bar-item': 'tab',
-  'tab-bar-button': 'tab',
   'tab-bar': 'tablist',
   'tab-group': 'tablist',
   'segmented-control': 'tablist',
-  menu: 'menu',
   'menu-bar': 'menubar',
   'menu-item': 'menuitem',
   'menu-bar-item': 'menuitem',
   'menu-button': 'menuitem',
-  toolbar: 'toolbar',
   'radio-group': 'radiogroup',
   'radio-button': 'radio',
   stepper: 'spinbutton',
   'table-row': 'row',
-  alert: 'alert',
-  dialog: 'dialog',
   sheet: 'dialog',
-  'action-sheet': 'dialog',
-  heading: 'heading',
-  header: 'heading',
   'navigation-bar': 'navigation',
   'activity-indicator': 'status',
   'progress-indicator': 'progressbar',
 };
 
-const SECURE_KINDS = new Set(['secure-text-field', 'securetextfield', 'password-field']);
+const SECURE_KIND = 'secure-text-field';
 const TEXT_INPUT_ROLES = new Set(['textbox', 'searchbox', 'combobox']);
 
 export function mayTakeText(node: SemanticNode): boolean {
@@ -141,47 +117,24 @@ const REACT_NATIVE_ROLE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'tool bar': 'toolbar',
 };
 
-const REACT_NATIVE_STATE_WORDS: Readonly<Record<string, { readonly checked?: boolean; readonly expanded?: boolean }>> = {
-  checked: { checked: true },
-  unchecked: { checked: false },
-  expanded: { expanded: true },
-  collapsed: { expanded: false },
-};
+const REACT_NATIVE_STATE_WORDS: ReadonlySet<string> = new Set(['checked', 'unchecked', 'expanded', 'collapsed']);
 
-const REACT_NATIVE_LOOSE_STATE_WORDS = new Set(['mixed', 'busy']);
+const REACT_NATIVE_LOOSE_STATE_WORDS: ReadonlySet<string> = new Set(['mixed', 'busy']);
 
-interface ReactNativeValue {
-  readonly role: string;
-  readonly states: { readonly checked?: boolean; readonly expanded?: boolean };
-  readonly mixed: boolean;
-  readonly value: string | undefined;
-}
-
-function reactNativeValue(value: string | undefined): ReactNativeValue | undefined {
-  if (value === undefined) return undefined;
-  const parts = value.split(', ');
-  const role = REACT_NATIVE_ROLE_DESCRIPTIONS[parts[0]?.toLowerCase() ?? ''];
-  if (role === undefined) return undefined;
-  const states: { checked?: boolean; expanded?: boolean } = {};
-  const rest: string[] = [];
-  let mixed = false;
-  let position = 1;
-  for (; position < parts.length; position += 1) {
-    const word = parts[position]?.toLowerCase() ?? '';
-    const state = REACT_NATIVE_STATE_WORDS[word];
-    if (state !== undefined) {
-      Object.assign(states, state);
-      continue;
-    }
-    if (REACT_NATIVE_LOOSE_STATE_WORDS.has(word)) {
-      mixed ||= word === 'mixed';
-      rest.push(parts[position] as string);
-      continue;
-    }
-    break;
+function reactNativeValue({ roleDescription, value }: RawNode): { readonly expanded: boolean | undefined; readonly value: string | undefined } | undefined {
+  if (roleDescription === undefined || value === undefined) return undefined;
+  const words = value.split(', ').slice(1);
+  let expanded: boolean | undefined;
+  const kept: string[] = [];
+  for (let word = words[0]; word !== undefined; word = words[0]) {
+    const state = word.toLowerCase();
+    if (REACT_NATIVE_LOOSE_STATE_WORDS.has(state)) kept.push(word);
+    else if (!REACT_NATIVE_STATE_WORDS.has(state)) break;
+    else if (state === 'expanded' || state === 'collapsed') expanded = state === 'expanded';
+    words.shift();
   }
-  rest.push(...parts.slice(position));
-  return { role, states, mixed, value: rest.length === 0 ? undefined : rest.join(', ') };
+  const rest = [...kept, ...words];
+  return { expanded, value: rest.length === 0 ? undefined : rest.join(', ') };
 }
 
 const ANDROID_ROLE_MAP: Readonly<Record<string, string>> = {
@@ -292,13 +245,6 @@ function rawName(node: RawNode): string | undefined {
   return nonEmpty(node.contentDescription) ?? nonEmpty(node.label);
 }
 
-function showsHint(source: RawNode, android: boolean, editable: boolean): boolean {
-  if (source.hintShowing) return true;
-  if (android || !editable) return false;
-  const placeholder = source.placeholder?.trim();
-  return placeholder !== undefined && placeholder !== '' && source.value?.trim() === placeholder;
-}
-
 function foldedPlaceholder(
   source: RawNode,
   kids: readonly number[],
@@ -386,11 +332,12 @@ function isSystemBar(node: RawNode, screen: ViewportSize, displayOnly: () => boo
   return y <= 0 || y + height >= screen.height - 1e-6;
 }
 
-function underKeyboard(rect: Rect | undefined, keyboard: Rect | undefined): boolean {
-  if (rect === undefined || keyboard === undefined) return false;
-  const x = rect.x + rect.width / 2;
-  const y = rect.y + rect.height / 2;
-  return x >= keyboard.x && x <= keyboard.x + keyboard.width && y >= keyboard.y && y <= keyboard.y + keyboard.height;
+function isBehind(keyboard: Rect | undefined, rect: Rect | undefined, screen: ViewportSize, android: boolean): boolean {
+  if (keyboard === undefined || rect === undefined) return false;
+  if (android) return contains(keyboard, centreOf(rect));
+  const start = { x: Math.max(rect.x, 0), y: Math.max(rect.y, 0) };
+  const end = { x: Math.min(rect.x + rect.width, screen.width), y: Math.min(rect.y + rect.height, screen.height) };
+  return start.x < end.x && start.y < end.y && contains(keyboard, start) && contains(keyboard, end);
 }
 
 type MutableNode = { -readonly [Key in keyof SemanticNode]: SemanticNode[Key] };
@@ -429,13 +376,13 @@ export function projectSnapshot(
     const onKeyboard = parentOnKeyboard || source.onKeyboard;
     const rect = rectOf(source);
     const android = isAndroidClass(source.role);
-    const spelled = android || kind !== 'other' ? undefined : reactNativeValue(source.value);
-    const role = editableRole(spelled?.role ?? describedRole(source, echoedTexts.has(position)) ?? roleOf(kind, android, containerKind(parent)), source.editable);
+    const spelled = android || kind !== 'other' ? undefined : reactNativeValue(source);
+    const role = editableRole(describedRole(source, echoedTexts.has(position)) ?? roleOf(kind, android, containerKind(parent)), source.editable);
     const editable = source.editable === true || (role !== undefined && TEXT_INPUT_ROLES.has(role));
     const fieldValue = spelled === undefined ? source.value : spelled.value;
-    const value = showsHint(source, android, editable) ? '' : fieldValue;
-    const secure = SECURE_KINDS.has(kind) || source.secure;
-    const checked = spelled?.states.checked ?? (source.checked === 'mixed' ? undefined : source.checked ?? checkedOf(role, value));
+    const value = source.hintShowing ? '' : fieldValue;
+    const secure = kind === SECURE_KIND || source.secure;
+    const checked = source.checked === 'mixed' ? undefined : source.checked ?? checkedOf(role, value);
     const identifier = nonEmpty(source.identifier);
     const kids = children.get(position) ?? [];
     const blank = editable && !secure && (value === undefined || value === '') && nonEmpty(source.placeholder) === undefined;
@@ -444,30 +391,33 @@ export function projectSnapshot(
     const name = nonEmpty(source.contentDescription) ?? label;
     const placeholder = folded?.placeholder ?? nonEmpty(source.placeholder);
     const attributes = nodeAttributes(source, android, { identifier, placeholder });
-    const projected: { node: SemanticNode | undefined } = { node: undefined };
+    const projected: { node: SemanticNode | undefined; behindKeyboard: boolean } = { node: undefined, behindKeyboard: false };
     const entry: ProjectedNode = {
       id,
       kind,
-      raw: spelled?.mixed === true ? { ...source, checked: 'mixed' } : source,
+      raw: source,
       parent,
       onKeyboard,
       get node(): SemanticNode {
         return projected.node as SemanticNode;
       },
+      get behindKeyboard(): boolean {
+        return projected.behindKeyboard;
+      },
     };
     index.push(entry);
     const childNodes = kids.filter((child) => child !== folded?.child).map((child) => build(child, entry, onKeyboard));
-    const covered = !onKeyboard && !source.focused && underKeyboard(rect, options.keyboard) && childNodes.every((child) => child.states?.hidden === true);
+    projected.behindKeyboard = !onKeyboard && !source.focused && isBehind(options.keyboard, rect, viewport, android) && childNodes.every((child) => child.states?.hidden === true);
     const echoedText = echoes.get(position);
     const disabled = !source.enabled || (echoedText !== undefined && !(raw[echoedText] as RawNode).enabled);
     const states: MutableStates = {};
     if (disabled) states.disabled = true;
     if (source.selected) states.selected = true;
     if (source.focused) states.focused = true;
-    if (source.invisible || covered) states.hidden = true;
+    if (source.invisible || projected.behindKeyboard) states.hidden = true;
     if (secure) states.secure = true;
     if (checked !== undefined) states.checked = checked;
-    if (spelled?.states.expanded !== undefined) states.expanded = spelled.states.expanded;
+    if (spelled?.expanded !== undefined) states.expanded = spelled.expanded;
     const readonly = readOnlyState(role, source.editable, android);
     if (readonly !== undefined) states.readonly = readonly;
     const node: MutableNode = { ref: { id, revision: '' } };
@@ -512,53 +462,23 @@ export function screenRoot(roots: readonly SemanticNode[], viewport: ViewportSiz
   };
 }
 
-export function screenTitle(snapshot: ProjectedSnapshot, platform: MobilePlatform): string | undefined {
+export function screenTitle({ index }: Pick<ProjectedSnapshot, 'index'>): string | undefined {
   const textOf = (value: string | undefined): string | undefined => (value === undefined || value.trim() === '' ? undefined : value);
   const bar =
-    snapshot.index.find((entry) => entry.kind === 'navigation-bar') ??
-    snapshot.index.find((entry) => ANDROID_TITLE_IDS.some((suffix) => entry.raw.identifier?.endsWith(suffix) === true));
-  if (bar === undefined) return platform === 'ios' ? titleHeading(snapshot)?.raw.label : undefined;
+    index.find((entry) => entry.kind === 'navigation-bar') ??
+    index.find((entry) => ANDROID_TITLE_IDS.some((suffix) => entry.raw.identifier?.endsWith(suffix) === true));
+  if (bar === undefined) return undefined;
   if (bar.kind === 'navigation-bar') {
     const identifier = textOf(bar.raw.identifier);
     const shown =
       identifier !== undefined &&
-      snapshot.index.some((entry) => (entry.node.role === 'text' || entry.node.role === 'heading') && entry.raw.label === identifier && isWithin(entry, bar));
+      index.some((entry) => (entry.node.role === 'text' || entry.node.role === 'heading') && entry.raw.label === identifier && isWithin(entry, bar));
     return shown ? identifier : undefined;
   }
   const label = textOf(bar.raw.label);
   if (label !== undefined) return label;
-  const text = snapshot.index.find((entry) => (entry.node.role === 'text' || entry.node.role === 'heading') && textOf(entry.raw.label) !== undefined && isWithin(entry, bar));
+  const text = index.find((entry) => (entry.node.role === 'text' || entry.node.role === 'heading') && textOf(entry.raw.label) !== undefined && isWithin(entry, bar));
   return text?.raw.label;
-}
-
-function titleHeading(snapshot: ProjectedSnapshot): ProjectedNode | undefined {
-  const { viewport } = snapshot;
-  const first = snapshot.index.find((entry) => {
-    const { label } = entry.raw;
-    const rect = rectOf(entry.raw);
-    return (
-      entry.kind === 'heading' &&
-      !isAndroidClass(entry.raw.role) &&
-      label !== undefined &&
-      label.trim() !== '' &&
-      entry.node.states?.hidden !== true &&
-      rect !== undefined &&
-      rect.width > 0 &&
-      rect.height > 0 &&
-      rect.x < viewport.width &&
-      rect.x + rect.width > 0 &&
-      !insideWebView(entry)
-    );
-  });
-  const top = first?.raw.rect.y;
-  return top !== undefined && top >= 0 && top < viewport.height / 3 ? first : undefined;
-}
-
-function insideWebView(entry: ProjectedNode): boolean {
-  for (let current = entry.parent; current !== undefined; current = current.parent) {
-    if (current.kind === 'web-view') return true;
-  }
-  return false;
 }
 
 export function isWithin(entry: ProjectedNode, ancestor: ProjectedNode): boolean {

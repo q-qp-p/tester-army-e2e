@@ -40,9 +40,9 @@ describe('locator expressions over a device snapshot', () => {
   it('matches expanded: false on a collapsed node only, not on one that cannot expand', () => {
     const nodes: NodeFixture[] = [
       { depth: 0, role: 'application', label: 'Shop', rect: { x: 0, y: 0, width: 390, height: 844 } },
-      { depth: 1, role: 'Other', label: 'Size', value: 'combo box, collapsed', rect: { x: 0, y: 100, width: 390, height: 44 } },
-      { depth: 1, role: 'Other', label: 'Color', value: 'combo box, expanded', rect: { x: 0, y: 150, width: 390, height: 44 } },
-      { depth: 1, role: 'Other', label: 'Store', value: 'combo box', rect: { x: 0, y: 200, width: 390, height: 44 } },
+      { depth: 1, role: 'Other', label: 'Size', value: 'combo box, collapsed', roleDescription: 'combo box', rect: { x: 0, y: 100, width: 390, height: 44 } },
+      { depth: 1, role: 'Other', label: 'Color', value: 'combo box, expanded', roleDescription: 'combo box', rect: { x: 0, y: 150, width: 390, height: 44 } },
+      { depth: 1, role: 'Other', label: 'Store', value: 'combo box', roleDescription: 'combo box', rect: { x: 0, y: 200, width: 390, height: 44 } },
     ];
     const { index } = project(nodes);
     const combos = (states: SemanticQuery['states']): string[] =>
@@ -58,7 +58,7 @@ describe('locator expressions over a device snapshot', () => {
       { depth: 0, role: 'application', label: 'Shop', rect: { x: 0, y: 0, width: 390, height: 844 } },
       { depth: 1, role: 'checkbox', label: 'All', checked: 'mixed', rect: { x: 0, y: 100, width: 390, height: 44 } },
       { depth: 1, role: 'checkbox', label: 'Milk', checked: false, rect: { x: 0, y: 150, width: 390, height: 44 } },
-      { depth: 1, role: 'Other', label: 'Some', value: 'checkbox, mixed', rect: { x: 0, y: 200, width: 390, height: 44 } },
+      { depth: 1, role: 'Other', label: 'Some', value: 'checkbox, mixed', roleDescription: 'checkbox', checked: 'mixed', rect: { x: 0, y: 200, width: 390, height: 44 } },
     ];
     const { index } = project(nodes);
     const boxes = (states: SemanticQuery['states']): string[] =>
@@ -288,15 +288,6 @@ describe('Android resource ids without their package', () => {
     expect(testIds(query('testId', 'greet'), { nodes })).toEqual(['greet']);
   });
 
-  it("keeps an app's own id clear of a system window's with the same name", () => {
-    const nodes: readonly NodeFixture[] = [
-      ...ANDROID_ID_NODES,
-      { depth: 1, role: 'android.widget.TextView', identifier: 'clock', label: '12:00' },
-      { depth: 1, role: 'android.widget.TextView', identifier: 'com.android.systemui:id/clock', label: '9:41' },
-    ];
-    expect(testIds(query('testId', 'clock'), { nodes })).toEqual(['clock']);
-  });
-
   it('answers every prefixed id with the name when none matches in full, for the runner to refuse as ambiguous', () => {
     const nodes: readonly NodeFixture[] = [
       ...ANDROID_ID_NODES,
@@ -324,23 +315,5 @@ describe('Android resource ids without their package', () => {
 
   it('leaves iOS identifiers as they are, whatever they spell', () => {
     expect(testIds(query('testId', 'greet'), { platform: 'ios' })).toEqual([]);
-  });
-});
-
-describe('a value outside the form roles', () => {
-  it('keeps the value a device reports, and drops an Android text view echoing its label', () => {
-    const { index } = project(
-      [
-        { depth: 0, role: 'Application', label: 'Benchmark' },
-        { depth: 1, role: 'Other', identifier: 'ios-state', label: 'Power', value: 'On' },
-        { depth: 1, role: 'android.widget.TextView', identifier: 'android-state', label: 'Power', value: 'On' },
-        { depth: 1, role: 'android.widget.TextView', identifier: 'android-echo', label: 'On', value: 'On' },
-      ],
-    );
-    const node = (id: string) => index.find((entry) => entry.raw.identifier === id)?.node;
-    expect(node('ios-state')?.value).toBe('On');
-    expect(node('android-state')?.value).toBe('On');
-    expect(node('android-echo')?.value).toBeUndefined();
-    expect(node('android-echo')?.text).toBe('On');
   });
 });

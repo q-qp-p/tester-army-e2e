@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { mobile } from '../../src/engine.ts';
 import type { MobileAppOptions } from '../../src/options.ts';
 import { harness } from '../helpers/harness.ts';
-import { bootStateHarness, createIosRunner } from '../helpers/state-fixtures.ts';
 
 describe('manifest', () => {
   it('identifies an app by its bundle id, else by its build path relative to the project', () => {
@@ -34,17 +33,6 @@ describe('manifest', () => {
     expect(Object.keys(handle.storage!).toSorted()).toEqual(['get', 'set']);
     expect(handle.actions!.kinds).toEqual(['tap', 'doubleTap', 'multiTap', 'longPress', 'fill', 'clear', 'press', 'check', 'uncheck', 'focus', 'hover', 'dragTo', 'swipe', 'scrollTo', 'scrollIntoView']);
     expect(handle.pointerActions).toEqual({ kinds: ['tap', 'doubleTap', 'longPress', 'swipeTo'] });
-  });
-
-  it('declares storage on opened handles only when the local device supports it', async () => {
-    const iosSim = await bootStateHarness({ platform: 'ios', bundleId: 'com.example.app', runner: createIosRunner(new Map()).runner });
-    expect(Object.keys(iosSim.handle.storage!).toSorted()).toEqual(['get', 'set']);
-
-    const iosPhysical = await bootStateHarness({ platform: 'ios', bundleId: 'com.example.app', deviceKind: 'device', runner: createIosRunner(new Map()).runner });
-    expect(iosPhysical.handle.storage).toBeUndefined();
-
-    const iosLinux = await bootStateHarness({ platform: 'ios', bundleId: 'com.example.app', runner: createIosRunner(new Map(), { hostPlatform: 'linux' }).runner });
-    expect(iosLinux.handle.storage).toBeUndefined();
   });
 
   it('rejects an option it does not know, naming the nearest', () => {

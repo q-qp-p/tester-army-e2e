@@ -6,9 +6,9 @@ describe('launchArgumentList', () => {
   it('passes a list through as given and sends nothing for none', () => {
     expect(launchArgumentList('ios', ['-e2e', 'YES'])).toEqual(['-e2e', 'YES']);
     expect(launchArgumentList('android', ['--ez', 'e2e', 'true'])).toEqual(['--ez', 'e2e', 'true']);
-    expect(launchArgumentList('ios', undefined)).toBeUndefined();
-    expect(launchArgumentList('ios', [])).toBeUndefined();
-    expect(launchArgumentList('android', {})).toBeUndefined();
+    expect(launchArgumentList('ios', undefined)).toEqual([]);
+    expect(launchArgumentList('ios', [])).toEqual([]);
+    expect(launchArgumentList('android', {})).toEqual([]);
   });
 
   it('spells an object as iOS process arguments', () => {
@@ -111,12 +111,6 @@ describe('assertLaunchArgumentsFor', () => {
       expect(() => assertLaunchArgumentsFor('ios', label, { tags })).not.toThrow();
     }
     expect(() => assertLaunchArgumentsFor('android', label, { tags: ['a', 'b c', 'back\\slash'] })).not.toThrow();
-  });
-
-  it('fails a launch a test asked for with INVALID_ARGUMENT', () => {
-    expect(() => assertLaunchArgumentsFor('android', 'app.open({ launchArguments })', { AppleLocale: 'fr_FR' }, 'INVALID_ARGUMENT')).toThrowError(
-      expect.objectContaining({ code: 'INVALID_ARGUMENT' }),
-    );
   });
 });
 

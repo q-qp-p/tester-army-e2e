@@ -166,6 +166,10 @@ export function notActionable(text: string): EngineError {
   return new EngineError('NOT_ACTIONABLE', text, { retryable: false });
 }
 
+export function underKeyboard(what: string): string {
+  return `${what} is under the soft keyboard; dismiss it first with screen.keyboard.dismiss(). Nothing was sent.`;
+}
+
 export function unsupported(text: string): EngineError {
   return new EngineError('UNSUPPORTED_CAPABILITY', text, { retryable: false });
 }

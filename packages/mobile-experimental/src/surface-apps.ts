@@ -3,7 +3,6 @@ import path from 'node:path';
 import type { LaunchArguments } from '@e2e-dev/core';
 import { ConfigurationError, Deadline, EngineError, OperationQueue, TestError, waitDeadline } from '@e2e-dev/core/engine';
 import type { MobileAppDeclaration } from './app.ts';
-import { pinnedApp } from './bindings.ts';
 import { answered, appNotInstalled, cancelled, DriverCallError, isAppNotInstalled, isAppNotOpen, isUnreadableScreen, message, runCommand, translateError } from './errors.ts';
 import { launchArgumentList, launchArgumentsForOpen, type ResolvedLaunchArguments } from './launch-arguments.ts';
 import { assertAppId, linkLabel } from './links.ts';
@@ -83,7 +82,7 @@ export class SurfaceApps {
   }
 
   get pinnedApp(): string | undefined {
-    return pinnedApp(this.declared, this.installedApp);
+    return this.declared.bundleId ?? this.installedApp;
   }
 
   get isLaunching(): boolean {
@@ -200,7 +199,7 @@ export class SurfaceApps {
 
   private async launchApp(app: string, relaunch: boolean, launchArguments: ResolvedLaunchArguments | undefined, operation: Operation): Promise<void> {
     const bundleId = await this.bundleIdOf(app, operation, 'open');
-    const params: AppOpenParams = { bundleId, relaunch, arguments: [...(launchArgumentList(this.platform, launchArguments) ?? [])], environment: {} };
+    const params: AppOpenParams = { bundleId, relaunch, arguments: [...launchArgumentList(this.platform, launchArguments)], environment: {} };
     const opened = await this.appCommand(`open ${app}`, (driver, call) => driver.openApp(params, call), operation).catch((error: unknown) => {
       throw appNotInstalled(error, app, this.link.where);
     });

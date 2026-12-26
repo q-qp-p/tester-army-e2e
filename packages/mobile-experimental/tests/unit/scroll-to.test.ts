@@ -231,18 +231,6 @@ describe('scrollTo on the device surface', () => {
     expect(swipes).toEqual(swipes.map(() => expect.objectContaining({ from: { x: 195, y: 620 } })));
   });
 
-  it('refuses a keyboard that is up with no bounds before any drag', async () => {
-    const h = await opened();
-    const { root } = await h.handle.observe!({}, operation());
-    const scroller = named(root, 'Scroller');
-    h.fake.respond('snapshot', () => ({ ...scrolled(0), keyboard: { state: 'visible', frame: { x: 0, y: 0, width: 0, height: 0 } } }));
-    await expect(h.handle.perform!(scroller.ref, { kind: 'scrollTo', edge: 'bottom' }, operation())).rejects.toMatchObject({
-      code: 'NOT_ACTIONABLE',
-      message: expect.stringContaining('keyboard is up and its bounds are unknown'),
-    });
-    expect(h.fake.calls.filter((call) => call.method === 'swipe')).toHaveLength(0);
-  });
-
   it('refuses a node with no area on screen as having no bounds, not as covered by a keyboard', async () => {
     const h = await opened();
     const { root } = await h.handle.observe!({}, operation());

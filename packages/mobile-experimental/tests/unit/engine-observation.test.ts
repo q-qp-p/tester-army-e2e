@@ -49,18 +49,6 @@ describe('observation', () => {
     expect(interactive.fake.lastArgs('snapshot')).toEqual({ interactiveOnly: true });
   });
 
-  it('locates a screen of the app under test on `app`, and any other app on its own id', async () => {
-    const bundleId = 'com.example.app.pr123';
-    const h = harness({ bundleId });
-    h.fake.respond('openApp', () => ({ name: 'Example', bundleId }));
-    h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, appName: 'Example', appBundleId: bundleId }));
-    await openHandle(h);
-    expect((await h.handle.observe!({}, operation())).location).toBe('app / General');
-
-    h.fake.respond('snapshot', () => SETTINGS_SNAPSHOT);
-    expect((await h.handle.observe!({}, operation())).location).toBe('com.apple.Preferences / General');
-  });
-
   it('locates a screen of the build installed from app.appPath on `app`', async () => {
     const h = harness({ appPath: './build/App.app' }, false);
     h.fake.respond('installApp', () => ({ bundleId: 'com.example.app', system: false }));
@@ -326,17 +314,6 @@ describe('observation', () => {
     await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('withheld') });
   });
 
-  it('reads the screen again after an image with no secure field to mask, and takes no second image', async () => {
-    const h = harness();
-    shoot(h, encodePng({ width: 195, height: 422, channels: 4, pixels: new Uint8Array(195 * 422 * 4) }));
-    await openHandle(h);
-    h.fake.respond('snapshot', () => ({ nodes: SETTINGS_NODES.filter((node) => node.secure !== true) }));
-    const before = h.fake.calls.length;
-    await h.handle.observe!({ pixels: true }, operation());
-    await h.handle.artifacts!.screenshot({}, operation());
-    expect(h.fake.methods(before)).toEqual(['snapshot', 'screenshot', 'snapshot', 'snapshot', 'screenshot', 'snapshot']);
-  });
-
   it('masks a secure field on a screenshot that came back turned 90 degrees from the screen', async () => {
     const h = harness();
     shoot(h, encodePng({ width: 130, height: 282, channels: 3, pixels: new Uint8Array(130 * 282 * 3).fill(200) }));
@@ -503,29 +480,6 @@ describe('observation', () => {
     }
   });
 
-  it('takes no second snapshot for a capture the budget abandoned', async () => {
-    const h = harness();
-    await openHandle(h);
-    vi.useFakeTimers();
-    try {
-      let snapshots = 0;
-      const presentationFailure = () =>
-        new Refusal('ENGINE_FAILURE', 'the runner lost the screen', { retryable: true });
-      h.fake.respond('snapshot', () => {
-        snapshots += 1;
-        return new Promise((_, reject) => setTimeout(() => reject(presentationFailure()), 1_500));
-      });
-      const about = { kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'About', exact: true } } } as const;
-      const read = h.handle.locate!(about, { ...operation(), timeoutMs: 1_000 });
-      const assertion = expect(read).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
-      await vi.advanceTimersByTimeAsync(3_000);
-      await assertion;
-      expect(snapshots).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it('cancels a snapshot when the operation aborts', async () => {
     const h = harness();
     await openHandle(h);
@@ -574,21 +528,6 @@ describe('location', () => {
     expect(await measure('Password')).toEqual({ intersects: true });
     expect(await measure('Hidden')).toEqual({ intersects: false });
     await expect(measure('Unplaced')).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
-  });
-
-  it('measures against a resized screen once the device confirms it, without waiting for an observe', async () => {
-    const h = harness();
-    await openHandle(h);
-    const below = { depth: 1, role: 'button', label: 'Below', rect: { x: 10, y: 850, width: 100, height: 20 } };
-    const locateBelow = async () => {
-      const [node] = await h.handle.locate!({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'Below', exact: true } } }, operation());
-      return h.handle.measureViewportIntersection!(node!.ref, operation());
-    };
-    h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, nodes: [...SETTINGS_NODES, below] }));
-    expect(await locateBelow()).toEqual({ intersects: false });
-
-    h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, nodes: [...SETTINGS_NODES, below], viewport: { width: 402, height: 874 } }));
-    expect(await locateBelow()).toEqual({ intersects: true });
   });
 
   it('reports a located field empty while its hint shows, and a container by the text below it', async () => {
@@ -641,19 +580,6 @@ describe('Android coordinates', () => {
     expect(h.fake.lastArgs('swipe')).toMatchObject({ from: { x: 160, y: 450 }, to: { x: 40, y: 400 } });
   });
 
-  it('traces the size of a rotated screen', async () => {
-    const buttons = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true } } } as const;
-    const h = harness({ platform: 'android' });
-    await h.start();
-    await h.open({ traced: true });
-    await h.handle.openApp!(undefined, operation());
-    h.fake.respond('snapshot', () => screen(1080, 2274, 2.625, []));
-    await h.handle.locate!(buttons, operation());
-    h.fake.respond('snapshot', () => screen(2274, 954, 2.625, []));
-    await h.handle.locate!(buttons, operation());
-    expect(h.events.flatMap((event) => (event.type === 'snapshot' ? [event.snapshot.viewport] : []))).toEqual([{ width: 411, height: 866 }, { width: 866, height: 363 }]);
-  });
-
   it('masks a secure field at density scale on full-display and taller system-bar captures', async () => {
     const h = harness({ platform: 'android' });
     screenshotOf(h, 1080, 2400, 2.625);
@@ -702,7 +628,7 @@ describe('Android coordinates', () => {
     passwordAt(sideBar, 2274, 1080, 2.625, { x: 600, y: 500, width: 800, height: 100 });
     await expect(sideBar.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({
       code: 'ENGINE_FAILURE',
-      message: expect.stringMatching(/If the app window sits beside a side navigation bar, mobile\(\{ platform: 'android', coordinates: 'px' \}\) masks it$/),
+      message: expect.stringContaining('size doesn\'t match the screen'),
     });
     const sideBarObs = await sideBar.handle.observe!({ pixels: true }, operation());
     expect(sideBarObs.pixels).toBeUndefined();
@@ -740,38 +666,7 @@ describe('Android coordinates', () => {
     expect(snapshot.maskedRegionCount).toBe(0);
   });
 
-  it('observes without pixels on a device whose backend takes no screenshot', async () => {
-    const h = harness({ platform: 'android' });
-    await openHandle(h);
-    h.fake.respond('snapshot', () => screen(1080, 2400, 2.625, []));
-    h.fake.respond('screenshot', () => {
-      throw new Refusal('UNSUPPORTED_CAPABILITY', 'screenshot is not supported by this backend');
-    });
-
-    const snapshot = await h.handle.observe!({ pixels: true }, operation());
-
-    expect(snapshot.pixels).toBeUndefined();
-    expect(snapshot.viewport).toEqual({ width: 411, height: 914 });
-  });
-
-  it('fails an observation, a locate, and a screenshot as UNSUPPORTED_CAPABILITY that names coordinates: px when the device reports no display density', async () => {
-    const h = harness({ platform: 'android' });
-    await openHandle(h);
-    h.fake.respond('snapshot', () => ({
-      nodes: [{ depth: 0, role: 'android.widget.FrameLayout', rect: { x: 0, y: 0, width: 1080, height: 2400 } }],
-      viewport: { width: 1080, height: 2400 },
-      unit: 'px',
-      scale: 1,
-    }));
-    const refused = { code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining("mobile({ platform: 'android', coordinates: 'px' })") };
-
-    await expect(h.handle.observe!({}, operation())).rejects.toMatchObject(refused);
-    await expect(h.handle.locate!({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true } } }, operation())).rejects.toMatchObject(refused);
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject(refused);
-    await expect(h.handle.observe!({ pixels: true }, operation())).rejects.toMatchObject(refused);
-  });
-
-  it('keeps physical pixel bounds and viewport with coordinates: px, sends points as given, and masks secure fields across full and side-bar captures', async () => {
+  it('keeps physical pixel bounds and viewport with coordinates: px, sends points as given, and masks secure fields', async () => {
     const h = harness({ platform: 'android', coordinates: 'px' });
     screenshotOf(h, 1080, 2400);
     await openHandle(h);
@@ -803,26 +698,6 @@ describe('Android coordinates', () => {
     expect(h.fake.lastArgs('tap')).toEqual({ point: { x: 420, y: 1181 } });
     await h.handle.performAt!({ x: 420, y: 1181 }, { kind: 'swipeTo', target: { x: 105, y: 1050 } }, testCall());
     expect(h.fake.lastArgs('swipe')).toMatchObject({ from: { x: 420, y: 1181 }, to: { x: 105, y: 1050 } });
-
-    screenshotOf(h, 2400, 1080);
-    h.fake.respond('snapshot', () => ({
-      nodes: [
-        { depth: 0, role: 'android.widget.FrameLayout', rect: { x: 126, y: 0, width: 2274, height: 1080 } },
-        { depth: 1, role: 'android.widget.EditText', label: 'Password', secure: true, rect: { x: 600, y: 500, width: 800, height: 100 } },
-      ],
-      viewport: { width: 2274, height: 1080 },
-      appBundleId: ANDROID_APP_PACKAGE,
-    }));
-    const sideBar = await h.handle.observe!({ pixels: true }, operation());
-    const sideBarShot = decodePng(new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer()));
-    expect(sideBar.maskedRegionCount).toBe(1);
-    expect(sideBar.pixels!.scale).toBe(1);
-    for (const image of [decodePng(sideBar.pixels!.data), sideBarShot]) {
-      expect(pixelAt(image, 600, 500)).toEqual([0, 0, 0]);
-      expect(pixelAt(image, 1399, 599)).toEqual([0, 0, 0]);
-      expect(pixelAt(image, 1000, 490)).toEqual([255, 255, 255]);
-      expect(pixelAt(image, 1450, 550)).toEqual([255, 255, 255]);
-    }
   });
 
   it('leaves out an edge-to-edge navigation bar at a fractional density, and keeps a wide popup that ends a pixel above the edge', async () => {

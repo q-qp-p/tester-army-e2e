@@ -55,15 +55,11 @@ function androidListProblem(items: readonly string[]): string | undefined {
   return undefined;
 }
 
-export function launchArgumentList(platform: MobilePlatform, launchArguments: ResolvedLaunchArguments | undefined): readonly string[] | undefined {
-  if (launchArguments === undefined) return undefined;
-  const list = platform === 'android' ? androidArguments(launchArguments) : appleUserDefaults(launchArguments);
-  return list.length === 0 ? undefined : list;
-}
-
-function androidArguments(launchArguments: ResolvedLaunchArguments): readonly string[] {
+export function launchArgumentList(platform: MobilePlatform, launchArguments: ResolvedLaunchArguments | undefined): readonly string[] {
+  if (launchArguments === undefined) return [];
   if (isArgumentList(launchArguments)) return launchArguments;
-  return Object.entries(launchArguments).flatMap(([name, value]) => androidExtra(name, value));
+  const spelled = platform === 'android' ? androidExtra : appleUserDefault;
+  return Object.entries(launchArguments).flatMap(([name, value]) => spelled(name, value));
 }
 
 const INT32_MIN = -(2 ** 31);
@@ -127,12 +123,11 @@ export function checkLaunchArguments(label: string, declared: unknown, code: Cod
   return Object.fromEntries(entries);
 }
 
-function appleUserDefaults(launchArguments: ResolvedLaunchArguments): readonly string[] {
-  if (isArgumentList(launchArguments)) return launchArguments;
-  return Object.entries(launchArguments).flatMap(([name, value]) => [`-${name}`, appleUserDefault(value)]);
+function appleUserDefault(name: string, value: LaunchArgumentValue): string[] {
+  return [`-${name}`, propertyListValue(value)];
 }
 
-function appleUserDefault(value: LaunchArgumentValue): string {
+function propertyListValue(value: LaunchArgumentValue): string {
   if (typeof value === 'boolean') return value ? 'YES' : 'NO';
   if (typeof value === 'number' || typeof value === 'string') return plistString(String(value));
   return `(${value.map(plistString).join(', ')})`;

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadNativeDriver, nativeDriver, type NativeMobileDriver } from '../../src/addon.ts';
-import type { DriverCall } from '../../src/driver.ts';
+import type { DriverCall, MobileDriver } from '../../src/driver.ts';
 import { buildEngine, mobileRuntime } from '../../src/engine.ts';
 import type { MobileOptions } from '../../src/options.ts';
 import type { MobileHandle } from '../../src/handle.ts';
@@ -90,7 +90,7 @@ async function opened(fake: Addon, platform: MobileOptions['platform'] = 'ios'):
   const runtime = mobileRuntime({ platform, transition: 0, settle: false, app: { bundleId: SETTINGS_ID } }, nativeDriver(() => fake.native));
   const worker = await buildEngine(runtime).start!({
     projectRoot: PROJECT_ROOT,
-    resource: { binding: { deviceId: deviceInfo(platform).id }, session: 'cancel' },
+    resource: { binding: { deviceId: deviceInfo(platform).id, device: deviceInfo(platform).name }, session: 'cancel' },
     headed: false,
     signal: new AbortController().signal,
     onEvent: () => undefined,
@@ -119,6 +119,22 @@ it('cancels the native request an aborted call started, on its own session, and 
   const before = fake.calls.length;
   expect(await session.value.tap!({ point: { x: 1, y: 2 } }, call(controller.signal))).toMatchObject({ ok: false, error: { code: 'CANCELLED', delivered: false } });
   expect(fake.calls).toHaveLength(before);
+});
+
+it.each<[string, (driver: MobileDriver, given: DriverCall) => Promise<unknown>]>([
+  ['listDevices', (driver, given) => driver.listDevices('ios', given)],
+  ['bootDevice', (driver, given) => driver.bootDevice('ios', 'A', given)],
+  ['doctor', (driver, given) => driver.doctor('ios', null, given)],
+  ['openSession', (driver, given) => driver.openSession({ platform: 'ios', deviceId: 'A' }, given)],
+])('cancels an aborted %s, which has no session', async (method, start) => {
+  const fake = addon();
+  const started = fake.hang(method);
+  const controller = new AbortController();
+  const pending = start(nativeDriver(() => fake.native), call(controller.signal));
+  await started;
+  controller.abort();
+  expect(await pending).toEqual({ ok: false, error: CANCELLED });
+  expect(fake.cancelled).toEqual([[null, (fake.calls.at(-1)!.args.at(-1) as { requestId: string }).requestId]]);
 });
 
 it('cancels an aborted close on the session it closes', async () => {

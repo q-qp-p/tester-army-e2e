@@ -126,9 +126,6 @@ export async function unpackMobileStateBlob(
     throw invalidState('mobile session state exceeds the compressed session state limit');
   }
   const compressed = Buffer.from(await state.data.arrayBuffer());
-  if (compressed.length > maxCompressed) {
-    throw invalidState('mobile session state exceeds the compressed session state limit');
-  }
 
   let tarBuf: Buffer;
   try {
@@ -165,11 +162,7 @@ export async function unpackMobileStateBlob(
       if (payloadBytes > maxUncompressed) {
         throw invalidState('mobile session state exceeds the session state limit');
       }
-      const bytes = Buffer.from(await entry.bytes());
-      if (bytes.length !== entry.size) {
-        throw invalidState('invalid mobile session state payload');
-      }
-      files.set(rel, bytes);
+      files.set(rel, Buffer.from(await entry.bytes()));
     }
   } catch (cause) {
     if (cause instanceof EngineError) throw cause;

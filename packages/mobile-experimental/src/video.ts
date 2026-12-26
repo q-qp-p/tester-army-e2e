@@ -5,17 +5,15 @@ import path from 'node:path';
 import { raceAbort, type VideoSegment } from '@e2e-dev/core/engine';
 import { cancelled, driverFailure } from './errors.ts';
 import { invalidState, type Operation } from './support.ts';
-import type { VideoStopResult } from './wire.ts';
 
 interface ScreenRecorder {
   start(file: string, operation: Operation): Promise<unknown>;
-  stop(operation: Operation): Promise<VideoStopResult>;
+  stop(operation: Operation): Promise<unknown>;
 }
 
 interface Recording {
   readonly file: string;
   startedAt: string;
-  written?: string | undefined;
   stopping?: Promise<void> | undefined;
 }
 
@@ -74,8 +72,8 @@ export class VideoRecorder {
     const video = this.recording;
     if (video === undefined) return [];
     await this.stopScreen(video, operation);
-    if (video.written === undefined || !existsSync(video.written)) return [];
-    return [{ data: await openAsBlob(video.written, { type: 'video/mp4' }), startedAt: video.startedAt }];
+    if (!existsSync(video.file)) return [];
+    return [{ data: await openAsBlob(video.file, { type: 'video/mp4' }), startedAt: video.startedAt }];
   }
 
   get active(): boolean {
@@ -99,10 +97,7 @@ export class VideoRecorder {
   private stopScreen(video: Recording, { signal, timeoutMs }: Operation): Promise<void> {
     return raceAbort(() => {
       video.stopping ??= this.screen.stop({ signal: new AbortController().signal, timeoutMs }).then(
-        (stopped) => {
-          video.written = stopped.path;
-          this.finished(video);
-        },
+        () => this.finished(video),
         (cause: unknown) => {
           video.stopping = undefined;
           if (driverFailure(cause)?.delivered === true) this.finished(video);
