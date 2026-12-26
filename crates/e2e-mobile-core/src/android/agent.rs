@@ -172,12 +172,12 @@ impl Agent {
     pub fn attempt(&mut self, operation: Operation, arguments: &Arguments, call: &Call) -> Outcome<Result<Vec<u8>, (Refusal, DriverFailure)>> {
         self.catch_up(call)?;
         if !self.link.as_ref().is_some_and(|link| link.socket.is_open()) {
-            self.launch(call).map_err(|unstarted| unstarted.failure)?;
+            self.launch(call).map_err(|unstarted| taken(unstarted.failure))?;
         }
         match self.send(operation, arguments, call) {
             // The end of the server shows only now. What changes nothing can be asked again.
             Err(_) if self.link.is_none() && !operation.changes() && call.check().is_ok() => {
-                self.launch(call).map_err(|unstarted| unstarted.failure)?;
+                self.launch(call).map_err(|unstarted| taken(unstarted.failure))?;
                 self.send(operation, arguments, call)
             }
             outcome => outcome,

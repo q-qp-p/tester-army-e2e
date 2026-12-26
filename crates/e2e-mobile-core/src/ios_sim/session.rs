@@ -5,7 +5,7 @@ use super::device::{
     Build, Device, Family, Keyboards, LinkPrompt, LocaleSetting, Simulators, bundle_info, bundle_of_process, ends_within, is_running, privacy_services,
     process_name,
 };
-use super::field::{Focused, Keyboard, POLL, Target, Touch, check_typeable, focused, needs_paste, needs_shift};
+use super::field::{Focused, Keyboard, POLL, Target, Touch, check_typeable, focused, needs_paste, needs_shift, took_paste};
 use super::hid::{self, Ending, Hid};
 use super::pasteboard::Pasteboard;
 use super::pulse::Pulse;
@@ -15,7 +15,8 @@ use super::video::{Recording, Touches};
 use super::worker::{Worker, change};
 use crate::call::{Call, CancelToken};
 use crate::driver::{Claim, MobileSession, OpenedSession};
-use crate::settle::{self, BoundsTracker, Placement, Seen, Thumbnail};
+use crate::frames::Thumbnail;
+use crate::settle::{self, BoundsTracker, Placement, Seen};
 use crate::types::*;
 use std::cell::Cell;
 use std::sync::Arc;
@@ -84,8 +85,7 @@ const DEFAULT_QUALITY: u8 = 80;
 
 pub fn boot(udid: &str, call: &Call) -> Outcome<DeviceInfo> {
     let device = Simulators::connect()?.find(udid)?;
-    // Input has to be claimed before another tool does, and works as soon as the simulator takes connections.
-    device.boot(call, |device| drop(Hid::connect(device, Arc::default(), call)))?;
+    device.boot(call)?;
     Ok(device.info())
 }
 
@@ -208,7 +208,7 @@ impl Drop for FirstKeyboards {
 impl State {
     fn connect(device: Device, touched: Arc<AtomicBool>, call: &Call) -> Outcome<Self> {
         // A boot that still runs, started by someone else.
-        device.boot(call, |device| drop(Hid::connect(device, Arc::default(), call)))?;
+        device.boot(call)?;
         let (size, scale) = device.screen()?;
         let tv = device.family() == Some(Family::Tv);
         let hid = Hid::connect(&device, touched.clone(), call)?;
@@ -257,6 +257,7 @@ impl State {
         if self.device.boot_id() != self.boot {
             let mut next = Self::connect(self.device.clone(), self.touched.clone(), call)?;
             next.first_locale = self.first_locale.take();
+            next.video = self.video.take();
             std::mem::swap(&mut next.first_keyboards, &mut self.first_keyboards);
             *self = next;
         }
@@ -636,11 +637,11 @@ impl State {
             let field = self.aim_at_field(params, call)?;
             focused = self.focus(&field, params.sensitive, TAKES_FOCUS, call)?;
         }
-        let Some(Focused { field, target, newly }) = focused else {
+        let Some(focused) = focused else {
             return Err(DriverFailure::new(DriverErrorCode::ElementNotActionable, "a tap on the element did not focus a text field")
                 .with_hint("check that the element is an enabled text field"));
         };
-        self.fill_field(&text, params, field.as_ref(), &target, newly, call)
+        self.fill_field(&text, params, &focused, call)
     }
 
     fn aim_at_field(&mut self, params: &FillParams, call: &Call) -> Outcome<(Look, Point, Point)> {
@@ -1163,8 +1164,7 @@ impl Keyboard for State {
 
     /// Command+V works only while a hardware keyboard is attached.
     fn paste(&mut self, text: &str, target: Option<&Target>, call: &Call) -> Outcome<()> {
-        let value = |look: Look| focused(&look.list).map(|field| field.value.clone());
-        let before = value(self.look(None, call)?);
+        let before = self.look(None, call)?;
         let clipboard = self.pasteboard()?.read(call)?;
         let pasted = self.write_clipboard(text, call).and_then(|()| {
             self.switched(target, call, |state| {
@@ -1172,8 +1172,8 @@ impl Keyboard for State {
                 let read_by = Instant::now() + Duration::from_millis(400);
                 // The app reads the clipboard when it handles the keys, so it has to hold the text until then.
                 let landed = state.until(Duration::from_secs(2), call, |state, call| {
-                    let now = value(state.look(None, call)?);
-                    Ok(if now.is_some() { now != before } else { Instant::now() > read_by })
+                    let now = state.look(None, call)?;
+                    Ok(took_paste(focused(&before.list), focused(&now.list), text, Instant::now() > read_by))
                 })?;
                 if landed { Ok(()) } else { Err(DriverFailure::engine("the field did not take the text")) }
             })
@@ -1268,10 +1268,7 @@ macro_rules! act {
 /// Runs a setting that is one call to the device.
 macro_rules! set {
     ($session:expr, $call:expr, |$state:ident| $work:expr) => {
-        act!($session, $call, |$state, call| {
-            let touched = $state.touched.clone();
-            change(&touched, call, || $work)
-        })
+        act!($session, $call, |$state, call| change(&$state.touched, call, || $work))
     };
 }
 
@@ -1451,10 +1448,7 @@ impl MobileSession for Session {
     }
 
     fn clear_location(&mut self, call: &Call) -> Outcome<()> {
-        act!(self, call, |state, call| {
-            let touched = state.touched.clone();
-            change(&touched, call, || state.device.clear_location(call))
-        })
+        act!(self, call, |state, call| change(&state.touched, call, || state.device.clear_location(call)))
     }
 
     fn set_appearance(&mut self, appearance: Appearance, call: &Call) -> Outcome<()> {

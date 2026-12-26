@@ -55,7 +55,7 @@ impl Runner {
     }
 
     fn session(&self) -> Session {
-        Session::new(self.link(), 3.0, Arc::new(Mac::default()), Box::new(|_| Err(DriverFailure::engine("it stays gone").retryable())))
+        Session::new(self.link(), 3.0, Arc::new(Mac::default()), |_: &Call| Err(DriverFailure::engine("it stays gone").retryable()))
     }
 
     /// The requests so far, without their token.
@@ -177,8 +177,17 @@ fn a_runner_that_is_gone_is_started_again_before_the_input() {
     let failure = Client::new(link.clone(), None).send(Effect::Act, tap(), &call(5000)).err().unwrap();
     assert_eq!((failure.delivered, failure.retryable), (false, true));
     let started = runner.link();
-    Client::new(link, Some(Box::new(move |_| Ok(started.clone())))).send(Effect::Act, tap(), &call(5000)).unwrap();
+    Client::new(link, Some(Box::new(move |_, _| Ok(started.clone())))).send(Effect::Act, tap(), &call(5000)).unwrap();
     assert_eq!(runner.ops(), ["tap"]);
+}
+
+#[test]
+fn input_is_not_out_when_the_app_does_not_come_back_with_its_runner() {
+    let gone = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let link = Link { route: Route::Tcp { host: "127.0.0.1".into(), port: gone }, token: TOKEN.into() };
+    let restart = |_: Option<&str>, _: &Call| Err(DriverFailure::engine("the app did not start").delivered());
+    let failure = Client::new(link, Some(Box::new(restart))).send(Effect::Act, tap(), &call(5000)).err().unwrap();
+    assert_eq!((failure.message.as_str(), failure.delivered), ("the app did not start", false));
 }
 
 #[test]
@@ -186,20 +195,12 @@ fn a_screenshot_comes_whole_with_the_scale_the_session_opened_with() {
     let png = [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".as_slice(), &1206u32.to_be_bytes(), &2622u32.to_be_bytes(), &[7; 300_000]].concat();
     let sent = png.clone();
     let runner = Runner::start(move |_, _| Answer::Bytes(sent.clone()));
-    let params = ScreenshotParams { format: ImageFormat::Png, quality: None, normalize_status_bar: false };
+    // As a phone, whose status bar stays as it is.
+    let params = ScreenshotParams { format: ImageFormat::Png, quality: None, normalize_status_bar: true };
     let taken = runner.session().screenshot(&params, &call(5000)).unwrap();
     assert_eq!((taken.width, taken.height, taken.scale), (1206, 2622, 3.0));
     assert!(taken.data == png);
     assert_eq!(runner.ops(), ["screenshot"]);
-}
-
-#[test]
-fn a_runner_of_another_version_is_refused() {
-    let speaks = |protocol: u32| {
-        let runner = Runner::start(move |_, _| Answer::Json(json!({ "protocol": protocol, "scale": 3.0 })));
-        runner.client().greet(&call(5000)).map(|greeting| greeting.scale).map_err(|failure| failure.code)
-    };
-    assert_eq!((speaks(2), speaks(3)), (Ok(3.0), Err(DriverErrorCode::InvalidConfig)));
 }
 
 /// A screen of one window with these rows in it.
@@ -591,7 +592,7 @@ fn a_program_that_took_the_runners_port_never_sees_the_token() {
     // This machine's own runner is started again, and gets the input.
     let runner = Runner::start(|_, _| Answer::Json(Value::Null));
     let started = runner.link();
-    Client::new(link, Some(Box::new(move |_| Ok(started.clone())))).send(Effect::Act, tap(), &call(5000)).unwrap();
+    Client::new(link, Some(Box::new(move |_, _| Ok(started.clone())))).send(Effect::Act, tap(), &call(5000)).unwrap();
     assert_eq!(runner.ops(), ["tap"]);
 }
 
@@ -613,7 +614,7 @@ fn input_cancelled_while_its_runner_starts_is_never_sent() {
     let token = CancelToken::default();
     let cancelled = Call::new("tap", Duration::from_secs(60), token.clone());
     let started = runner.link();
-    let restart = move |_: &Call| {
+    let restart = move |_: Option<&str>, _: &Call| {
         token.cancel();
         Ok(started.clone())
     };
@@ -784,7 +785,7 @@ fn a_runner_that_is_started_again_brings_back_only_an_app_that_was_not_left() {
         });
         let next = Runner::start(|request, _| shows(false)(request));
         let (mac, started) = (Arc::new(Mac::default()), next.link());
-        let mut session = Session::new(link, 3.0, mac.clone(), Box::new(move |_| Ok(started.clone())));
+        let mut session = Session::new(link, 3.0, mac.clone(), move |_: &Call| Ok(started.clone()));
         let open = AppOpenParams { bundle_id: Some(APP.into()), url: None, relaunch: false, arguments: vec![], environment: Default::default() };
         session.open_app(&open, &call(5000)).unwrap();
         leave(&mut session).unwrap();
@@ -828,6 +829,23 @@ fn erasing_a_paragraph_is_no_secret_to_a_runner_that_would_log_one() {
 }
 
 #[test]
+fn a_screen_lost_before_a_long_field_is_touched_leaves_the_fill_undelivered() {
+    let lost_at = |lost: usize| {
+        let mut looks = 0;
+        let runner = Runner::start(move |request, _| {
+            if request["op"] != "snapshot" {
+                return Answer::Json(Value::Null);
+            }
+            looks += 1;
+            if looks == lost { Answer::Refuse("ENGINE_FAILURE", false) } else { Answer::Json(screen("com.example.shop", vec![field(&"x".repeat(300), true)])) }
+        });
+        let failure = runner.session().fill(&fill("new"), &call(10_000)).unwrap_err();
+        (failure.delivered, runner.ops().iter().any(|op| op != "snapshot"))
+    };
+    assert_eq!([lost_at(2), lost_at(3)], [(false, false), (true, true)]);
+}
+
+#[test]
 fn a_cancel_ends_a_long_text_after_the_part_that_is_out() {
     let token = CancelToken::default();
     let canceller = token.clone();
@@ -844,6 +862,28 @@ fn a_cancel_ends_a_long_text_after_the_part_that_is_out() {
     assert_eq!(typed.len(), 1);
     // A second of keys at most.
     assert!(typed[0]["text"].as_str().unwrap().len() as u64 <= typed[0]["rate"].as_u64().unwrap());
+}
+
+#[test]
+fn four_taps_that_select_a_text_are_input_that_is_out() {
+    let runner = Runner::start(|request, _| match request["op"].as_str() {
+        Some("type_text") => Answer::Refuse("ENGINE_FAILURE", false),
+        _ => Answer::Json(screen("com.example.shop", vec![field("you@example.com", true)])),
+    });
+    assert!(runner.session().fill(&fill(""), &call(20_000)).unwrap_err().delivered);
+    assert_eq!(runner.ops()[1..], ["multi_tap", "type_text"]);
+}
+
+#[test]
+fn a_keyboard_that_nothing_can_hide_had_no_input() {
+    let keyboard = json!([1, 19, 0, 0, 500, 400, 300, "", ""]);
+    let runner = Runner::start(move |request, _| match request["op"].as_str() {
+        Some("snapshot") => Answer::Json(screen("com.example.shop", vec![keyboard.clone()])),
+        _ => Answer::Refuse("UNSUPPORTED_CAPABILITY", false),
+    });
+    let failure = runner.session().dismiss_keyboard(&call(5000)).unwrap_err();
+    assert_eq!((failure.code, failure.delivered), (DriverErrorCode::ElementNotActionable, false));
+    assert_eq!(runner.ops(), ["snapshot", "toggle_keyboard"]);
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use super::*;
-use crate::CancelToken;
+use crate::call::CancelToken;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
@@ -69,6 +69,42 @@ fn a_shake_that_is_cancelled_still_puts_the_sensor_back() {
     let is_back = || Ok(heard.lock().unwrap().last().is_some_and(|line| line == "sensor set acceleration 0:9.77631:0.812349").then_some(()));
     let restored = call(5000).until(Duration::from_secs(5), Duration::from_millis(1), is_back).unwrap();
     assert!(restored.is_some(), "{:?}", heard.lock().unwrap());
+}
+
+#[test]
+fn a_fingerprint_that_is_cancelled_still_lifts_the_finger() {
+    let token = CancelToken::default();
+    let cancel = token.clone();
+    let (port, heard) = console("OK", move |line| {
+        // The touch is out, and no answer to it comes.
+        if line.starts_with("finger touch") {
+            cancel.cancel();
+            return None;
+        }
+        Some("OK")
+    });
+    let touching = Call::new("fingerprint", Duration::from_secs(5), token);
+    let failure = Console::open_with(port, None, &touching).unwrap().touch_fingerprint(true, &touching).unwrap_err();
+    assert_eq!((failure.code, failure.delivered), (DriverErrorCode::Cancelled, true));
+    assert_eq!(*heard.lock().unwrap(), ["finger touch 1", "finger remove"]);
+}
+
+#[test]
+fn a_fingerprint_is_out_unless_the_console_itself_refused_it() {
+    let (port, heard) = console("OK", |_| Some("KO: no fingerprint sensor"));
+    let refused = Console::open_with(port, None, &call(5000)).unwrap().touch_fingerprint(true, &call(5000)).unwrap_err();
+    assert!(!refused.delivered && refused.message.contains("no fingerprint sensor"), "{refused:?}");
+    assert_eq!(*heard.lock().unwrap(), ["finger touch 1"]);
+
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        let mut stream = listener.accept().unwrap().0;
+        stream.write_all(b"OK\r\n").unwrap();
+        BufReader::new(stream).read_line(&mut String::new()).unwrap();
+    });
+    let lost = Console::open_with(port, None, &call(5000)).unwrap().touch_fingerprint(true, &call(5000)).unwrap_err();
+    assert_eq!((lost.code, lost.delivered), (DriverErrorCode::EngineFailure, true));
 }
 
 #[test]

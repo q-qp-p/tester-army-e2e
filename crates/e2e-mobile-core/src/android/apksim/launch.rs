@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_launch_takes_whole_extras_and_nothing_else() {
-        let call = Call::new("openApp", Duration::from_secs(5), crate::CancelToken::default());
+        let call = Call::new("openApp", Duration::from_secs(5), crate::call::CancelToken::default());
         let check = |words: &[&str]| check_extras(&words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>(), &call).map_err(|failure| failure.code);
         assert_eq!(check(&["--es", "mode", "--fresh", "--ez", "on", "true"]), Ok(()));
         for words in [&["--fresh"][..], &["--es", "mode"], &["--es", "mode", "a", "--instance", "other", "b"]] {
@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn an_app_is_up_once_its_window_is_drawn_and_its_activity_idles() {
-        let call = Call::new("openApp", Duration::from_secs(5), crate::CancelToken::default());
+        let call = Call::new("openApp", Duration::from_secs(5), crate::call::CancelToken::default());
         let activities = include_str!("fixtures/comp-dumpsys_activity_activities.reply");
         assert_eq!(resumed(activities), Some("dev.e2e.examples.compose"));
         assert!(is_idle(activities) && !is_idle(&activities.replace("idle=true", "idle=false")));

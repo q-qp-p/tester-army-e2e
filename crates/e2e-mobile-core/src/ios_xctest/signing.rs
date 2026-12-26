@@ -99,8 +99,16 @@ impl Keys for ThisMac<'_> {
         Ok(identities_in(&valid, &security(&["find-certificate", "-a", "-Z", "-p"])?))
     }
 
+    /// The ones Xcode keeps on this machine.
     fn profiles(&self) -> Vec<Profile> {
-        local_profiles()
+        let home = std::env::home_dir().unwrap_or_default();
+        ["Library/Developer/Xcode/UserData/Provisioning Profiles", "Library/MobileDevice/Provisioning Profiles"]
+            .iter()
+            .filter_map(|dir| std::fs::read_dir(home.join(dir)).ok())
+            .flat_map(|entries| entries.flatten())
+            .filter(|entry| entry.path().extension().is_some_and(|extension| extension == "mobileprovision"))
+            .filter_map(|entry| Profile::read(&entry.path()))
+            .collect()
     }
 }
 
@@ -269,18 +277,6 @@ impl Profile {
     pub fn has_expired(&self) -> bool {
         self.expires <= SystemTime::now()
     }
-}
-
-/// The profiles that Xcode keeps on this machine.
-pub fn local_profiles() -> Vec<Profile> {
-    let home = std::env::home_dir().unwrap_or_default();
-    ["Library/Developer/Xcode/UserData/Provisioning Profiles", "Library/MobileDevice/Provisioning Profiles"]
-        .iter()
-        .filter_map(|dir| std::fs::read_dir(home.join(dir)).ok())
-        .flat_map(|entries| entries.flatten())
-        .filter(|entry| entry.path().extension().is_some_and(|extension| extension == "mobileprovision"))
-        .filter_map(|entry| Profile::read(&entry.path()))
-        .collect()
 }
 
 /// The refusal of a phone's session on a Mac that cannot sign, with the teams it has profiles of.

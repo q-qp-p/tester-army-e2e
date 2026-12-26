@@ -2,6 +2,7 @@
 //!
 //! The engine serves one connection at a time, and an idle one keeps everybody else waiting. So each command has its own.
 
+use crate::android::adb::is_slice_over;
 use crate::call::Call;
 use crate::types::{DriverErrorCode, DriverFailure, Outcome};
 use std::io::{Error, ErrorKind, Read, Write};
@@ -245,10 +246,6 @@ fn connected(stream: &UnixStream, call: &Call) -> Outcome<std::io::Result<()>> {
 
 fn failed(answer: &str) -> bool {
     answer.split_whitespace().next_back() == Some("FAILED")
-}
-
-fn is_slice_over(error: &std::io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted)
 }
 
 fn write_all(stream: &mut UnixStream, mut bytes: &[u8], call: &Call) -> Outcome<()> {

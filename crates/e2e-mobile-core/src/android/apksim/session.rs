@@ -11,7 +11,7 @@ use crate::android::tree::{Geometry, snapshot};
 use crate::android::{CLEANUP, JPEG_QUALITY, confirm};
 use crate::call::Call;
 use crate::driver::MobileSession;
-use crate::settle::{FrameTracker, PixelOrder, Pixels, Thumbnail};
+use crate::frames::{FrameTracker, PixelOrder, Pixels, Thumbnail};
 use crate::types::*;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -437,6 +437,6 @@ impl MobileSession for ApksimSession {
 
 impl Drop for ApksimSession {
     fn drop(&mut self) {
-        let _ = self.close(&Call::new("closeSession", CLEANUP, crate::CancelToken::default()));
+        let _ = self.close(&Call::new("closeSession", CLEANUP, crate::call::CancelToken::default()));
     }
 }

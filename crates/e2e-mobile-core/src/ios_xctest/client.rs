@@ -3,7 +3,7 @@
 //! A runner that is gone is started again when this machine can, but a request that may have reached it is never sent
 //! twice unless it only reads.
 
-use super::protocol::{Proof, REPLY_HEAD, Reply, ReplyHead, VERSION, nonce, prove, request_frame};
+use super::protocol::{Proof, REPLY_HEAD, Reply, ReplyHead, nonce, prove, request_frame};
 use crate::call::Call;
 use crate::types::{DriverErrorCode, DriverFailure, Outcome};
 use serde::Deserialize;
@@ -92,8 +92,8 @@ pub struct Link {
     pub token: String,
 }
 
-/// Starts the runner again and says where it is now.
-pub type Restart = Box<dyn FnMut(&Call) -> Outcome<Link> + Send>;
+/// Starts the runner again, brings the named app back to the front, and says where the runner is now.
+pub type Restart = Box<dyn FnMut(Option<&str>, &Call) -> Outcome<Link> + Send>;
 
 /// Whether a request can be sent again when its answer was lost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,7 +105,6 @@ pub enum Effect {
 /// What the runner says about itself and its device.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Greeting {
-    protocol: u32,
     pub scale: f64,
 }
 
@@ -113,6 +112,8 @@ pub struct Client {
     link: Link,
     wire: Option<(Box<dyn Wire>, Instant)>,
     restart: Option<Restart>,
+    /// The app that a runner which is started again brings back.
+    pub restore: Option<String>,
 }
 
 /// An exchange that did not get its answer.
@@ -131,17 +132,12 @@ enum Why {
 impl Client {
     /// `restart` is for a runner that this machine can start again.
     pub fn new(link: Link, restart: Option<Restart>) -> Self {
-        Self { link, wire: None, restart }
+        Self { link, wire: None, restart, restore: None }
     }
 
     /// Asks the runner who it is, which also proves that the token is right and nothing else answers on the port.
     pub fn greet(&mut self, call: &Call) -> Outcome<Greeting> {
-        let greeting: Greeting = self.send(Effect::Read, json!({ "op": "ping" }), call)?.read()?;
-        if greeting.protocol != VERSION {
-            return Err(DriverFailure::invalid_config(format!("the XCTest runner speaks protocol {}, and this driver speaks {VERSION}", greeting.protocol))
-                .with_hint("use the runner that ships with this version of @e2e-dev/mobile-experimental"));
-        }
-        Ok(greeting)
+        self.send(Effect::Read, json!({ "op": "ping" }), call)?.read()
     }
 
     /// Sends one request. A failure after it may have run is `delivered`, unless the request only reads.
@@ -198,7 +194,8 @@ impl Client {
         let Err(unreachable) = self.reach(call) else { return Ok(()) };
         call.check()?;
         let Some(restart) = self.restart.as_mut() else { return Err(unreachable) };
-        self.link = restart(call)?;
+        // Bringing the app back changes the device, but nothing of this request went out.
+        self.link = restart(self.restore.as_deref(), call).map_err(|failure| DriverFailure { delivered: false, ..failure })?;
         self.reach(call)
     }
 
@@ -341,7 +338,7 @@ mod tests {
             let call = Call::new("tap", Duration::from_secs(60), token.clone());
             let link = Link { route: Route::Tcp { host: "127.0.0.1".into(), port: 1 }, token: "secret".into() };
             let wire = Trickle { reply: reply.clone(), moved: 0, at, token };
-            let mut client = Client { link, wire: Some((Box::new(wire), Instant::now())), restart: None };
+            let mut client = Client { link, wire: Some((Box::new(wire), Instant::now())), restart: None, restore: None };
             let failure = client.send(effect, request.clone(), &call).err().unwrap();
             assert_eq!(failure.code, DriverErrorCode::Cancelled);
             failure.delivered

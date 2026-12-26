@@ -113,7 +113,8 @@ impl Recording {
         let (end, ended) = mpsc::sync_channel(1);
         let target = path.clone();
         let run = move || {
-            let outcome = autoreleasepool(|_| record(&target, &screen, touches.as_ref(), &stopped, || begun.try_send(()).unwrap_or_default()));
+            // The pool takes the screen along, which may be dropped here last.
+            let outcome = autoreleasepool(move |_| record(&target, &screen, touches.as_ref(), &stopped, || begun.try_send(()).unwrap_or_default()));
             let _ = end.send(outcome);
         };
         std::thread::Builder::new()
@@ -162,10 +163,9 @@ impl Recording {
 
 impl Drop for Recording {
     fn drop(&mut self) {
-        if self.stop.take().is_some() {
-            // The index of the file is written last, and without it nothing plays.
-            let _ = self.ended.recv_timeout(Duration::from_secs(2));
-        }
+        self.stop = None;
+        // The index of the file is written last, and without it nothing plays. Nothing is waited for once the end was taken.
+        let _ = self.ended.recv_timeout(Duration::from_secs(2));
     }
 }
 
@@ -346,7 +346,7 @@ fn draw_mark(pixels: &mut [u8], stride: usize, at: Point, radius: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::CancelToken;
+    use crate::call::CancelToken;
 
     #[test]
     fn a_recording_that_ends_after_its_call_is_there_for_the_next_one() {
@@ -358,6 +358,15 @@ mod tests {
         end.send(Ok(Duration::from_millis(1200))).expect("the result is still wanted");
         assert_eq!(Recording::end(&mut running, &call(60_000)), Ok(VideoStopResult { path: "/tmp/a.mp4".into(), duration_ms: 1200.0 }));
         assert!(running.is_none());
+    }
+
+    #[test]
+    fn a_session_that_ends_waits_for_a_file_whose_stop_ran_out_of_time() {
+        let (end, ended) = mpsc::sync_channel(0);
+        let recording = Recording { path: "/tmp/a.mp4".into(), stop: None, ended };
+        let finishing = std::thread::spawn(move || end.send(Ok(Duration::ZERO)));
+        drop(recording);
+        assert_eq!(finishing.join().expect("no panic"), Ok(()), "somebody waited for it");
     }
 
     #[test]

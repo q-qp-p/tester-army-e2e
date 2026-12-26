@@ -4,7 +4,6 @@ import XCTest
 /// Turns each request into XCTest calls. The client owns every decision, such as which node, which point, and when to
 /// wait, so nothing here outlives a request except the private paths found to be missing.
 final class Device {
-  static let protocolVersion = 2
   private static let springboard = "com.apple.springboard"
 
   /// The private paths this Xcode still has. A request falls back to public XCTest for the rest.
@@ -151,7 +150,7 @@ final class Device {
       // Every session starts with a ping, and Simulator.app may have plugged it in again since the last one.
       E2EPrivate.detachHardwareKeyboard()
     #endif
-    return Response(json: "{\"protocol\":\(Self.protocolVersion),\"scale\":\(UIScreen.main.scale)}")
+    return Response(json: "{\"scale\":\(UIScreen.main.scale)}")
   }
 
   // MARK: Input

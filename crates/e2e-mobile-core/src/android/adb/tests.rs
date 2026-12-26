@@ -1,5 +1,5 @@
 use super::*;
-use crate::CancelToken;
+use crate::call::CancelToken;
 use std::net::TcpListener;
 use std::sync::Arc;
 use std::thread;

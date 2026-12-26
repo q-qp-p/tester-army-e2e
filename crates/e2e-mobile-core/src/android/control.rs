@@ -2,7 +2,7 @@
 
 use super::adb::{Device, Shell, quote, said};
 use super::console::{Console, Posture, port_of};
-use super::input::keycode;
+use super::input::{Screen, keycode};
 use super::protocol::{Arguments, LockState, Operation, Reader};
 use super::tree::PROMPTS;
 use super::{AndroidSession, CLEANUP, confirm};
@@ -597,7 +597,7 @@ impl AndroidSession {
             self.silent(&["window", command, "lock", &rotation], call)?;
         } else {
             self.put_setting("system", "accelerometer_rotation", Some("0"), call)?;
-            self.put_setting("system", "user_rotation", Some(&rotation), call)?;
+            self.put_setting("system", "user_rotation", Some(&rotation), call).map_err(DriverFailure::delivered)?;
         }
         // An app may keep to one orientation, so a screen that does not turn is no failure.
         let turned = call.until(TAKES_EFFECT, POLL, || {
@@ -733,27 +733,24 @@ impl AndroidSession {
     pub(super) fn with_demo_status_bar<T>(&mut self, call: &Call, capture: impl FnOnce(&mut Self) -> Outcome<T>) -> Outcome<T> {
         const ALLOWED: &str = "sysui_demo_allowed";
         let before = self.device.ask(&["settings", "get", "global", ALLOWED], call)?;
-        self.put_setting("global", ALLOWED, Some("1"), call)?;
         let shows: [&[&str]; 4] = [
             &["clock", "-e", "hhmm", "0941"],
             &["battery", "-e", "level", "100", "-e", "plugged", "false"],
             &["network", "-e", "wifi", "show", "-e", "level", "4", "-e", "fully", "true"],
             &["notifications", "-e", "visible", "false"],
         ];
-        let shown = shows.iter().try_for_each(|show| self.demo(show, call));
+        let allowed = self.put_setting("global", ALLOWED, Some("1"), call);
+        let shown = allowed.and_then(|()| shows.iter().try_for_each(|show| self.demo(show, call)));
         let captured = shown.and_then(|()| {
             self.changed_at = Instant::now();
             self.wait_still(&SettleParams { quiet_ms: 100, timeout_ms: 1000 }, call)?;
             capture(self)
         });
-        // The device gets its own status bar back even when the call gave up.
-        let restoring = call.cleanup(TAKES_EFFECT);
-        let restored = self.demo(&["exit"], &restoring).and_then(|()| {
-            let before = Some(before.as_str()).filter(|before| *before != "null");
-            self.put_setting("global", ALLOWED, before, &restoring)
-        });
+        // The device gets its own status bar back even when the call gave up, and the setting even when the exit hangs.
+        let left = self.demo(&["exit"], &call.cleanup(TAKES_EFFECT));
+        let restored = self.put_setting("global", ALLOWED, Some(before.as_str()).filter(|before| *before != "null"), &call.cleanup(TAKES_EFFECT));
         let captured = captured?;
-        restored.map(|()| captured)
+        left.and(restored).map(|()| captured)
     }
 
     fn demo(&mut self, command: &[&str], call: &Call) -> Outcome<()> {

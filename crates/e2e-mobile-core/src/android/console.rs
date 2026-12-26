@@ -48,7 +48,7 @@ impl Console {
             .map_err(|error| DriverFailure::engine(format!("{}: no emulator console answers on port {port}: {error}", call.label())))?;
         let mut console = Self { socket, inbox: Vec::new() };
         // An empty token file turns the authentication off.
-        if console.answer("connect", call)?.contains("Authentication required") {
+        if console.answer("connect", call)??.contains("Authentication required") {
             let token = token.and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
             console.run(&format!("auth {}", token.trim()), call).map_err(|failure| match failure.code {
                 DriverErrorCode::EngineFailure => DriverFailure::engine(format!("{}: the emulator console did not take the token", call.label()))
@@ -61,12 +61,17 @@ impl Console {
 
     /// Sends one line, and answers with the lines that came before its `OK`.
     pub fn run(&mut self, command: &str, call: &Call) -> Outcome<String> {
+        self.ask(command, call)?
+    }
+
+    /// The inner failure is the console's own refusal, after which nothing happened. The outer one leaves that open.
+    fn ask(&mut self, command: &str, call: &Call) -> Outcome<Outcome<String>> {
         self.socket.write_all(format!("{command}\r\n").as_bytes(), call)?;
         // The token is no part of a message.
         self.answer(command.split(' ').next().unwrap_or(command), call)
     }
 
-    fn answer(&mut self, command: &str, call: &Call) -> Outcome<String> {
+    fn answer(&mut self, command: &str, call: &Call) -> Outcome<Outcome<String>> {
         let limited = call.capped(ANSWER);
         let mut body = String::new();
         loop {
@@ -74,11 +79,11 @@ impl Console {
                 let line = String::from_utf8_lossy(&self.inbox[..end]).trim().to_owned();
                 self.inbox.drain(..=end);
                 if line == "OK" || line.starts_with("OK:") {
-                    return Ok(body);
+                    return Ok(Ok(body));
                 }
                 if let Some(reason) = line.strip_prefix("KO") {
                     let reason = reason.trim_start_matches(':').trim();
-                    return Err(DriverFailure::engine(format!("{}: the emulator console refused {command}: {reason}", call.label())));
+                    return Ok(Err(DriverFailure::engine(format!("{}: the emulator console refused {command}: {reason}", call.label()))));
                 }
                 body.push_str(&line);
                 body.push('\n');
@@ -102,8 +107,15 @@ impl Console {
     }
 
     pub fn touch_fingerprint(&mut self, known: bool, call: &Call) -> Outcome<()> {
-        self.run(&format!("finger touch {}", if known { 1 } else { STRANGER }), call)?;
-        self.run("finger remove", call).map(drop).map_err(DriverFailure::delivered)
+        call.check()?;
+        let touched = match self.ask(&format!("finger touch {}", if known { 1 } else { STRANGER }), call) {
+            Ok(Err(refused)) => return Err(refused),
+            Ok(Ok(_)) => Ok(()),
+            Err(failure) => Err(failure.delivered()),
+        };
+        // Even a call that gave up must not leave the finger on the sensor.
+        let lifted = self.run("finger remove", &call.cleanup(ANSWER)).map(drop).map_err(DriverFailure::delivered);
+        touched.and(lifted)
     }
 
     /// Swings the accelerometer, and puts back what it read before.

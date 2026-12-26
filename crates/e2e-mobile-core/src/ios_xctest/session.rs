@@ -6,13 +6,14 @@ use super::protocol::Reply;
 use super::tree::{self, Capture, SPRINGBOARD};
 use crate::call::Call;
 use crate::driver::MobileSession;
+use crate::frames::{Thumbnail, wait_until_still};
 use crate::ios_tree::{alert_button, subtree_ends};
-use crate::settle::{BOUNDS_GAP, Seen, Thumbnail, wait_until_in_place, wait_until_still};
+use crate::settle::{BOUNDS_GAP, Seen, wait_until_in_place};
 use crate::types::*;
 use crate::typing::{Kept, incomplete, kept};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// How fast text is typed, in characters a second. Apps start to lose characters well above it.
@@ -85,9 +86,10 @@ pub trait Host: Send + Sync {
         Err(unsupported(call, "an iPhone's keychain cannot be cleared"))
     }
 
-    /// Fixes the time and signal in the status bar, or gives the real ones back.
-    fn fix_status_bar(&self, _fixed: bool, call: &Call) -> Outcome<()> {
-        Err(unsupported(call, "an iPhone's status bar cannot be fixed"))
+    /// Fixes the time and signal in the status bar and waits until it shows them, or gives the real ones back. An iPhone has no
+    /// way to, and shows its own.
+    fn fix_status_bar(&self, _fixed: bool, _call: &Call) -> Outcome<()> {
+        Ok(())
     }
 
     /// `None` when the runner has to read it.
@@ -109,8 +111,6 @@ pub struct Session {
     host: Arc<dyn Host>,
     /// The app the session opened last.
     app: Option<String>,
-    /// The app that a runner which is started again brings back: the one above, unless the session left it.
-    restore: Arc<Mutex<Option<String>>>,
     /// The last snapshot had a web page in it.
     web: bool,
     /// Screen pixels per point.
@@ -120,6 +120,11 @@ pub struct Session {
 /// What an action does until the input goes out can be done again; what fails later cannot.
 fn after_input<T>(outcome: Outcome<T>) -> Outcome<T> {
     outcome.map_err(DriverFailure::delivered)
+}
+
+/// `after_input` when some of it already went out.
+fn after<T>(sent: bool, outcome: Outcome<T>) -> Outcome<T> {
+    if sent { after_input(outcome) } else { outcome }
 }
 
 #[derive(Deserialize)]
@@ -139,24 +144,18 @@ impl From<Front> for ForegroundAppInfo {
 impl Session {
     /// `start` starts the runner again. One that starts shows the home screen, so when the session has to start its runner again, the app that was open
     /// comes back to the front before the next request, which could be a tap.
-    pub fn new(link: Link, scale: f64, host: Arc<dyn Host>, mut start: Restart) -> Self {
-        let restore: Arc<Mutex<Option<String>>> = Arc::default();
-        let (brought_back, starter) = (Arc::clone(&restore), Arc::clone(&host));
-        let restart: Restart = Box::new(move |call| {
+    pub fn new(link: Link, scale: f64, host: Arc<dyn Host>, mut start: impl FnMut(&Call) -> Outcome<Link> + Send + 'static) -> Self {
+        let starter = Arc::clone(&host);
+        let restart: Restart = Box::new(move |app, call| {
             let link = start(call)?;
-            let open = brought_back.lock().unwrap_or_else(PoisonError::into_inner).clone();
-            if let Some(bundle_id) = open {
+            if let Some(bundle_id) = app {
                 let params = AppOpenParams { bundle_id: None, url: None, relaunch: false, arguments: Vec::new(), environment: Default::default() };
-                starter.launch(&params, &bundle_id, call)?;
-                wait_for_front(&mut Client::new(link.clone(), None), &bundle_id, call)?;
+                starter.launch(&params, bundle_id, call)?;
+                wait_for_front(&mut Client::new(link.clone(), None), bundle_id, call)?;
             }
             Ok(link)
         });
-        Self { client: Client::new(link, Some(restart)), host, app: None, restore, web: false, scale }
-    }
-
-    fn set_restore(&self, app: Option<String>) {
-        *self.restore.lock().unwrap_or_else(PoisonError::into_inner) = app;
+        Self { client: Client::new(link, Some(restart)), host, app: None, web: false, scale }
     }
 
     /// Forgets an app that was ended or removed, which a failure may have done all the same.
@@ -164,7 +163,7 @@ impl Session {
         let kept = outcome.as_ref().is_err_and(|failure| !failure.delivered);
         if !kept && self.app.as_deref() == Some(bundle_id) {
             self.app = None;
-            self.set_restore(None);
+            self.client.restore = None;
         }
         outcome
     }
@@ -297,11 +296,7 @@ impl Session {
                 after_input(self.need_field(field, call))?;
             }
             let typed = self.act(json!({ "op": "type_text", "text": part, "rate": rate, "sensitive": sensitive }), call);
-            if position > 0 {
-                after_input(typed)?
-            } else {
-                typed?
-            };
+            after(position > 0, typed)?;
         }
         Ok(())
     }
@@ -350,8 +345,9 @@ impl Session {
     /// than a second, and loses what is typed until then.
     fn clear_field(&mut self, field: &Filled, call: &Call) -> Outcome<()> {
         for left in (0..=MOST_PARAGRAPHS).rev() {
-            let screen = self.look(&WHOLE, call)?;
-            let Some(found) = field.find(&screen) else { return Err(lost_focus(call)) };
+            let erased = left < MOST_PARAGRAPHS;
+            let screen = after(erased, self.look(&WHOLE, call))?;
+            let Some(found) = field.find(&screen) else { return after(erased, Err(lost_focus(call))) };
             let before = shown_text(found).to_owned();
             if before.is_empty() {
                 return Ok(());
@@ -359,18 +355,18 @@ impl Session {
             if left == 0 {
                 break;
             }
-            self.erase_paragraph(overlap_center(found.rect, &screen), call)?;
+            after(erased, self.erase_paragraph(overlap_center(found.rect, &screen), call))?;
             let changed = |screen: &RawSnapshot| field.find(screen).is_none_or(|found| shown_text(found) != before).then_some(());
-            if self.watch(CHANGE, call, changed)?.is_none() {
+            if after_input(self.watch(CHANGE, call, changed))?.is_none() {
                 break;
             }
         }
-        Err(DriverFailure::new(DriverErrorCode::ElementNotActionable, format!("{}: the field kept the text it had", call.label())))
+        Err(DriverFailure::new(DriverErrorCode::ElementNotActionable, format!("{}: the field kept the text it had", call.label())).delivered())
     }
 
     fn erase_paragraph(&mut self, at: Point, call: &Call) -> Outcome<()> {
         self.act(json!({ "op": "multi_tap", "x": at.x, "y": at.y, "count": 4 }), call)?;
-        self.act(json!({ "op": "type_text", "text": "\u{8}", "rate": TYPING_RATE, "sensitive": false }), call).map(drop)
+        after_input(self.act(json!({ "op": "type_text", "text": "\u{8}", "rate": TYPING_RATE, "sensitive": false }), call)).map(drop)
     }
 
     /// How many characters the password field holds, and `None` once it has no focus.
@@ -453,9 +449,9 @@ impl Session {
                 Typed::Unsure(now) => (unsure, delay) = (Some(now), slowly),
             }
         }
+        after(erase <= MOST_BACKSPACES, self.clear_field(&field, call))?;
         after_input((|| {
             loop {
-                self.clear_field(&field, call)?;
                 self.enter_text(text, 0, *sensitive, delay, Some(&field), call)?;
                 match self.typed(text, "", &field, call)? {
                     Typed::Whole => return Ok(()),
@@ -467,6 +463,7 @@ impl Session {
                     Typed::KeptOld | Typed::LostKeys if delay != slowly => delay = slowly,
                     Typed::KeptOld | Typed::LostKeys | Typed::Unsure(_) => return Err(incomplete(call.label())),
                 }
+                self.clear_field(&field, call)?;
             }
         })())
     }
@@ -477,11 +474,7 @@ impl Session {
             self.clear_secret(field, *sensitive, call)?;
         }
         let typed = self.enter_text(text, 0, *sensitive, *key_delay_ms, Some(field), call);
-        if filled {
-            after_input(typed)?
-        } else {
-            typed?
-        };
+        after(filled, typed)?;
         after_input((|| {
             for last in [false, true] {
                 let Some(held) = self.secret_too_short(text, field, call)? else { return Ok(()) };
@@ -850,14 +843,10 @@ impl MobileSession for Session {
         }
         if let Some(url) = params.url.as_deref() {
             let opened = self.act(json!({ "op": "open_url", "url": url, "app": bundle_id }), call);
-            if acted {
-                after_input(opened)?
-            } else {
-                opened?
-            };
+            after(acted, opened)?;
         }
         self.app = Some(bundle_id.to_owned());
-        self.set_restore(self.app.clone());
+        self.client.restore.clone_from(&self.app);
         let front = after_input(wait_for_front(&mut self.client, bundle_id, call))?;
         // An app answers accessibility once its first screen is up, and loses a tap that comes before.
         after_input(self.capture(None, &SnapshotParams { max_depth: Some(1), ..WHOLE }, call))?;
@@ -916,10 +905,8 @@ impl MobileSession for Session {
         let quality = f64::from(params.quality.unwrap_or(70).clamp(1, 100)) / 100.0;
         let data = if params.normalize_status_bar {
             let host = Arc::clone(&self.host);
-            host.fix_status_bar(true, call)?;
-            // The status bar draws the change a few frames later.
-            let taken = call.wait(Duration::from_millis(250)).and_then(|()| self.image(params.format, quality, call));
-            // A call that was cancelled still has to give the real status bar back.
+            let taken = host.fix_status_bar(true, call).and_then(|()| self.image(params.format, quality, call));
+            // A call that was cancelled may have fixed it, and still has to give the real one back.
             let restore = call.cleanup(Duration::from_secs(5));
             let restored = host.fix_status_bar(false, &restore);
             let data = taken?;
@@ -950,12 +937,7 @@ impl MobileSession for Session {
             if count > 0 {
                 after_input(call.wait(interval))?;
             }
-            let tapped = self.touch(point, call);
-            if count > 0 {
-                after_input(tapped)?
-            } else {
-                tapped?
-            };
+            after(count > 0, self.touch(point, call))?;
         }
         Ok(())
     }
@@ -1009,12 +991,12 @@ impl MobileSession for Session {
         let screen = self.look(&WHOLE, call)?;
         let KeyboardInfo::Visible { frame } = screen.keyboard else { return Ok(()) };
         let gone = |screen: &RawSnapshot| (!matches!(screen.keyboard, KeyboardInfo::Visible { .. })).then_some(());
+        let mut sent = false;
         // In a web page the first press can go to a keyboard that already counts as hidden.
-        for pressed in [false, true] {
-            let toggled = self.act(json!({ "op": "toggle_keyboard" }), call);
-            match if pressed { after_input(toggled) } else { toggled } {
+        for _ in 0..2 {
+            match after(sent, self.act(json!({ "op": "toggle_keyboard" }), call)) {
                 Ok(_) if after_input(self.watch(CHANGE, call, gone))?.is_some() => return Ok(()),
-                Ok(_) => {}
+                Ok(_) => sent = true,
                 Err(failure) if failure.code == DriverErrorCode::UnsupportedCapability => break,
                 Err(failure) => return Err(failure),
             }
@@ -1026,28 +1008,23 @@ impl MobileSession for Session {
             let done = label == "done" && node.role == "Button" && !node.on_keyboard && (node.rect.y + node.rect.height - frame.y).abs() < 60.0;
             node.enabled && !node.rect.is_empty() && (hides || done)
         };
-        let button = screen.nodes.iter().find(closes);
-        if let Some(button) = button {
-            self.touch(button.rect.center(), call)?;
+        if let Some(button) = screen.nodes.iter().find(closes) {
+            after(sent, self.touch(button.rect.center(), call))?;
+            sent = true;
             if after_input(self.watch(CHANGE, call, gone))?.is_some() {
                 return Ok(());
             }
         }
         if let Some(from) = drag_start(&screen, frame) {
             let to = Point { x: from.x, y: screen.viewport.height - 8.0 };
-            let swiped = self.stroke(from, to, 0, 300, call);
-            if button.is_some() {
-                after_input(swiped)?
-            } else {
-                swiped?
-            };
+            after(sent, self.stroke(from, to, 0, 300, call))?;
+            sent = true;
             if after_input(self.watch(CHANGE, call, gone))?.is_some() {
                 return Ok(());
             }
         }
-        Err(DriverFailure::new(DriverErrorCode::ElementNotActionable, format!("{}: this screen has no way to hide the keyboard", call.label()))
-            .with_hint("press Enter, or tap an empty part of the screen")
-            .delivered())
+        let failure = DriverFailure::new(DriverErrorCode::ElementNotActionable, format!("{}: this screen has no way to hide the keyboard", call.label()));
+        after(sent, Err(failure.with_hint("press Enter, or tap an empty part of the screen")))
     }
 
     /// Presses the navigation bar's back button, or swipes from the left edge where there is none.
@@ -1070,15 +1047,12 @@ impl MobileSession for Session {
 
     fn home(&mut self, call: &Call) -> Outcome<()> {
         self.act(json!({ "op": "home" }), call)?;
-        // The app stays in front until it has shrunk into its icon.
-        let until = Instant::now() + CHANGE;
-        while Instant::now() < until {
-            // iOS takes no home press under a system alert, which puts SpringBoard in front as the home screen does.
-            if after_input(self.foreground_app(call))?.is_none() {
-                self.set_restore(None);
-                return Ok(());
-            }
-            after_input(call.wait(BOUNDS_GAP))?;
+        // The app stays in front until it has shrunk into its icon. iOS takes no home press under a system alert, which puts
+        // SpringBoard in front as the home screen does.
+        let left = call.until(CHANGE, BOUNDS_GAP, || Ok(self.foreground_app(call)?.is_none().then_some(())));
+        if after_input(left)?.is_some() {
+            self.client.restore = None;
+            return Ok(());
         }
         Err(DriverFailure::engine(format!("{}: the app stayed in front", call.label())).with_hint("answer the system alert first, if one is up").delivered())
     }
@@ -1113,15 +1087,13 @@ impl MobileSession for Session {
             let why = format!("{}: the alert went away before \"{label}\" was tapped", call.label());
             return Err(DriverFailure::new(DriverErrorCode::ElementNotFound, why).retryable());
         }
-        self.touch(point, call)?;
-        let gone = |screen: &RawSnapshot| (alert_text(screen) != shown).then_some(());
-        if after_input(self.watch(CHANGE, call, gone))?.is_some() {
-            return Ok(());
-        }
         // iOS drops a touch on a system alert that has just come up, so one that stayed as it was is tapped once more.
-        after_input(self.touch(point, call))?;
-        if after_input(self.watch(CHANGE, call, gone))?.is_some() {
-            return Ok(());
+        for again in [false, true] {
+            after(again, self.touch(point, call))?;
+            let gone = |screen: &RawSnapshot| (alert_text(screen) != shown).then_some(());
+            if after_input(self.watch(CHANGE, call, gone))?.is_some() {
+                return Ok(());
+            }
         }
         let label = target.label.unwrap_or_default();
         Err(DriverFailure::engine(format!("{}: the alert stayed after a tap on \"{label}\"", call.label())).delivered())

@@ -20,7 +20,6 @@ final class Runner: XCTestCase {
     } catch {
       return print("E2E_REFUSED \((error as? Failure)?.message ?? error.localizedDescription)")
     }
-    print("E2E_READY port=\(port)")
     let done = expectation(description: "nobody asks any more")
     Thread.detachNewThread {
       server.serve { request in DispatchQueue.main.sync { self.answer(request, device) } }

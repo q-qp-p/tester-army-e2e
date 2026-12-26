@@ -7,6 +7,7 @@ use crate::types::*;
 use plist::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 pub fn simctl(arguments: &[&str]) -> Outcome<Command> {
     let mut command = tool::xcode_tool("simctl")?;
@@ -51,15 +52,6 @@ fn find_in(listed: &serde_json::Value, udid: &str) -> Option<DeviceInfo> {
             booted: device["state"] == "Booted",
         })
     })
-}
-
-/// Boots a simulator, and returns once it can start apps.
-pub fn boot(udid: &str, call: &Call) -> Outcome<DeviceInfo> {
-    let device = find(udid, call)?;
-    if !device.booted {
-        act(&["bootstatus", udid, "-b"], call)?;
-    }
-    Ok(DeviceInfo { booted: true, ..device })
 }
 
 /// The folder an app is installed in, or keeps its data in; `None` when it is not installed.
@@ -267,7 +259,9 @@ impl Host for Simctl {
             "--time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100";
         let mut arguments = vec!["status_bar", self.udid.as_str(), "override"];
         arguments.extend(shown.split(' '));
-        self.act(&arguments, call)
+        self.act(&arguments, call)?;
+        // It draws the change a few frames later.
+        call.wait(Duration::from_millis(250))
     }
 
     /// The runner would have to ask iOS for text that another app copied.

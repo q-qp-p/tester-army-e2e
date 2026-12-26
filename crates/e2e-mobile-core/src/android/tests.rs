@@ -956,7 +956,8 @@ fn recorder(asked: &str, stream: &mut TcpStream, interrupted: &AtomicBool, last_
     }
     let mut header = [0; 8];
     while stream.read_exact(&mut header).is_ok() {
-        read_exact(stream, u32::from_le_bytes(header[4..].try_into().unwrap()) as usize);
+        let path = read_exact(stream, u32::from_le_bytes(header[4..].try_into().unwrap()) as usize);
+        assert_eq!(String::from_utf8_lossy(&path), "/data/local/tmp/e2e-video-42.mp4", "another machine's recording is not this one's");
         let answer = match &header[..4] {
             b"STAT" => [&b"STAT"[..], &0o100_644u32.to_le_bytes(), &5u32.to_le_bytes(), &[0; 4]].concat(),
             _ => sends(),
@@ -1006,7 +1007,7 @@ fn a_recording_that_android_cut_off_is_a_failure() {
             }
             recorder(asked, stream, &interrupted, &[], || whole.clone())
         };
-        let (_adb, mut session) = phone(ends, |_, _| Vec::new());
+        let (adb, mut session) = phone(ends, |_, _| Vec::new());
         let params = video(&format!("limit-{limit}"), false);
         session.start_video(&params, &call(5000)).unwrap();
         let stopped = session.stop_video(&call(5000));
@@ -1014,6 +1015,7 @@ fn a_recording_that_android_cut_off_is_a_failure() {
         if let Err(failure) = stopped {
             assert!(failure.delivered && failure.message.contains("3 minutes"), "{}", failure.message);
         }
+        assert!(!adb.services().iter().any(|service| service.contains("kill")), "its process id may be another's by now");
         let _ = std::fs::remove_file(&params.path);
     }
 }
@@ -1024,12 +1026,13 @@ fn a_recording_whose_transfer_failed_is_brought_here_by_the_next_stop() {
     let index = [&36u32.to_be_bytes()[..], b"moov", &28u32.to_be_bytes(), b"mvhd", &[0; 12], &1000u32.to_be_bytes(), &2500u32.to_be_bytes()].concat();
     let whole = [&b"DATA"[..], &(index.len() as u32).to_le_bytes(), &index, b"DONE\0\0\0\0"].concat();
     let sends = move || if transfers.fetch_add(1, Ordering::SeqCst) == 0 { Vec::new() } else { whole.clone() };
-    let (_adb, mut session) = phone(move |asked, stream| recorder(asked, stream, &interrupted, &packet(3, &[0]), &sends), |_, _| Vec::new());
+    let (adb, mut session) = phone(move |asked, stream| recorder(asked, stream, &interrupted, &packet(3, &[0]), &sends), |_, _| Vec::new());
     let params = video("transfer", false);
     session.start_video(&params, &call(5000)).unwrap();
     let failure = session.stop_video(&call(5000)).unwrap_err();
     assert_eq!((failure.delivered, failure.retryable), (false, true), "{}", failure.message);
     assert_eq!(session.stop_video(&call(5000)).unwrap().duration_ms, 2500.0);
+    assert!(adb.services().last().unwrap().ends_with("rm -f /data/local/tmp/e2e-video-42.mp4"));
     let _ = std::fs::remove_file(&params.path);
 }
 
@@ -1055,6 +1058,23 @@ fn the_touch_setting_comes_back_although_the_answer_to_its_change_was_lost() {
     drop(session);
     let restored = commands(&adb).into_iter().filter(|command| command == "settings delete system show_touches").count();
     assert_eq!(restored, 2, "the end of the session tries again");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_demo_setting_comes_back_although_the_answer_to_its_change_was_lost() {
+    let service = |asked: &str, stream: &mut TcpStream| match words(asked).as_deref() {
+        Some("settings get global sysui_demo_allowed") => stream.write_all(b"null").is_ok(),
+        Some("settings put global sysui_demo_allowed 1") => {
+            adb::tests::reset(stream);
+            true
+        }
+        _ => false,
+    };
+    let (adb, mut session) = phone(service, |_, _| Vec::new());
+    let params = ScreenshotParams { format: ImageFormat::Png, quality: None, normalize_status_bar: true };
+    assert!(session.screenshot(&params, &call(5000)).is_err());
+    assert_eq!(commands(&adb).last().unwrap(), "settings delete global sysui_demo_allowed");
 }
 
 /// Android stays with the app for a while after the home key, and the launcher is what is left once the app was closed.

@@ -4,8 +4,8 @@
 //! its own such a call cannot hold up the engine: the caller stops waiting when its `Call` ends.
 
 use super::device::TICK;
-use super::objc::panic_text;
 use crate::call::Call;
+use crate::driver::panic_text;
 use crate::types::{DriverErrorCode, DriverFailure, Outcome};
 use objc2::rc::autoreleasepool;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};

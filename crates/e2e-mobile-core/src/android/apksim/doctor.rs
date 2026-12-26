@@ -8,7 +8,7 @@ use crate::types::{DoctorCheck, DoctorStatus, DriverFailure, Outcome};
 
 /// The commands this driver sends. The protocol has no version and Google describes it nowhere, so another engine is known by
 /// what it misses.
-const COMMANDS: [&str; 10] = ["ping", "dump-views", "windows", "screenshot", "layers", "back", "input", "rotate", "am", "quit"];
+const COMMANDS: [&str; 13] = ["ping", "dump-views", "windows", "screenshot", "layers", "back", "input", "rotate", "night", "location", "am", "dumpsys", "quit"];
 
 fn misses(help: &str) -> Vec<&'static str> {
     let known = |command: &&str| help.lines().filter_map(|line| line.split_whitespace().next()).any(|word| word == *command);

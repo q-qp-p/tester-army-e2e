@@ -181,6 +181,16 @@ pub fn focused(elements: &[Element]) -> Option<&Element> {
     elements.iter().find(|element| element.is_field() && element.is_focused())
 }
 
+/// Whether the field with the focus has the text that was pasted. `is_read` tells that the app had the time to read it, which
+/// has to do where nothing shows it: in no field, or in one whose placeholder is the same words.
+pub fn took_paste(before: Option<&Element>, now: Option<&Element>, text: &str, is_read: bool) -> bool {
+    match now {
+        Some(now) if before.is_none_or(|before| before.value != now.value) => true,
+        Some(now) => is_read && now.may_be_filled() && now.value == text,
+        None => is_read,
+    }
+}
+
 fn held_by(field: &Element) -> &str {
     if field.is_filled() { &field.value } else { "" }
 }
@@ -214,16 +224,6 @@ pub enum More {
     Taken,
     Full,
     Left,
-}
-
-/// How a fill finds its field.
-pub struct Start<'a> {
-    /// How it looked when it got the focus.
-    field: Option<&'a Element>,
-    /// Whether it still holds what it did then.
-    filled: bool,
-    /// Whether it just got the focus.
-    newly: bool,
 }
 
 /// A tap that is to give a field the focus.
@@ -346,8 +346,9 @@ pub trait Keyboard: Sized {
         })
     }
 
-    /// Replaces what the field holds, which has the focus. `field` is how it looked then, and `newly` whether it just got it.
-    fn fill_field(&mut self, text: &str, params: &FillParams, field: Option<&Element>, target: &Target, newly: bool, call: &Call) -> Outcome<()> {
+    /// Replaces what the field holds, which has the focus.
+    fn fill_field(&mut self, text: &str, params: &FillParams, on: &Focused, call: &Call) -> Outcome<()> {
+        let (field, target) = (on.field.as_ref(), &on.target);
         // A field that is not known to be empty gets all it holds selected, which takes Shift too.
         // One that shows the words of its placeholder may hold them. That is seen once text is typed after them, and is taken for
         // text here only where nothing would show it.
@@ -356,7 +357,7 @@ pub trait Keyboard: Sized {
         if filled && self.drops_shift() && !needs_shift(text) && field.is_some_and(Element::has_one_line) {
             filled = !self.empties(target, call)?;
         }
-        self.with_shift(needs_shift(text) || filled, Some(target), call, |state| state.fill_focused(text, params, Start { field, filled, newly }, target, call))
+        self.with_shift(needs_shift(text) || filled, Some(target), call, |state| state.fill_focused(text, params, on, filled, call))
     }
 
     /// Deletes what a field with a single line holds, and answers whether it is empty then. An app may keep its text.
@@ -368,8 +369,9 @@ pub trait Keyboard: Sized {
         })
     }
 
-    fn fill_focused(&mut self, text: &str, params: &FillParams, start: Start<'_>, target: &Target, call: &Call) -> Outcome<()> {
-        let Start { field, filled, newly } = start;
+    /// `filled` tells whether the field still holds what it did when it got the focus.
+    fn fill_focused(&mut self, text: &str, params: &FillParams, on: &Focused, filled: bool, call: &Call) -> Outcome<()> {
+        let (field, target) = (on.field.as_ref(), &on.target);
         let pastes = needs_paste(text, params.sensitive, params.key_delay_ms);
         if filled {
             self.select_all(call)?;
@@ -383,7 +385,7 @@ pub trait Keyboard: Sized {
         let pace = Duration::from_millis(params.key_delay_ms.unwrap_or(0).into());
         // While the keyboard slides in, the app is busy, and one that sets the field's text on each key, as React Native
         // does, can lose some.
-        let busy_until = Instant::now() + if newly { Duration::from_millis(600) } else { Duration::ZERO };
+        let busy_until = Instant::now() + if on.newly { Duration::from_millis(600) } else { Duration::ZERO };
         let mut may_leave = self.enter(text, target, params.sensitive, busy_until, pace, call)?;
         let Target::Named(named) = target else { return Ok(()) };
         if text.is_empty() {
@@ -600,7 +602,7 @@ pub trait Keyboard: Sized {
 mod tests {
     use super::super::tree::kind;
     use super::*;
-    use crate::CancelToken;
+    use crate::call::CancelToken;
 
     const EDITING: u64 = 1 << 21;
 
@@ -679,6 +681,18 @@ mod tests {
         assert_eq!(read("123456", "1234"), Typed::Start("56".into()));
         let secret = |value: &str| compare("1234", "", "", &field(kind::SECURE_TEXT_FIELD, value));
         assert_eq!((secret("••••"), secret("•••"), secret("")), (Typed::Whole, Typed::Start("4".into()), Typed::Nothing));
+    }
+
+    #[test]
+    fn an_unchanged_field_took_the_paste_only_where_its_placeholder_is_the_same_words() {
+        let field =
+            |value: &str, placeholder: &str| Element { kind: kind::TEXT_FIELD, value: value.into(), placeholder: placeholder.into(), ..Default::default() };
+        let took = |before: &Element, now: &Element, is_read| took_paste(Some(before), Some(now), "żółć", is_read);
+        assert!(took(&field("Name", "Name"), &field("żółć", "Name"), false));
+        let (hint, held) = (field("żółć", "żółć"), field("żółć", "Name"));
+        assert_eq!((took(&hint, &hint, false), took(&hint, &hint, true)), (false, true));
+        assert!(!took(&held, &held, true), "it held the text before, and refused the paste");
+        assert_eq!([false, true].map(|is_read| took_paste(None, None, "żółć", is_read)), [false, true]);
     }
 
     /// A form whose first field has the focus and is filled. A second, plain field is below it.
@@ -767,8 +781,8 @@ mod tests {
             let call = Call::new("fill", Duration::from_secs(60), CancelToken::default());
             let params = FillParams { point: Point { x: 0.0, y: 0.0 }, target: None, text: text.into(), sensitive: self.secure, key_delay_ms: None };
             let elements = self.elements();
-            let target = Target::of_focused(&elements);
-            self.fill_field(text, &params, focused(&elements), &target, false, &call)
+            let on = Focused { field: focused(&elements).cloned(), target: Target::of_focused(&elements), newly: false };
+            self.fill_field(text, &params, &on, &call)
         }
 
         /// Fills the first field after a tap on it, which moves the focus as `tap` does.
@@ -782,7 +796,7 @@ mod tests {
                 Ok(())
             };
             match self.take_focus(&touch, Duration::ZERO, &call, taps)? {
-                Some(Focused { field, target, newly }) => self.fill_field(text, &params, field.as_ref(), &target, newly, &call),
+                Some(focused) => self.fill_field(text, &params, &focused, &call),
                 None => Err(DriverFailure::engine("no field took the focus")),
             }
         }

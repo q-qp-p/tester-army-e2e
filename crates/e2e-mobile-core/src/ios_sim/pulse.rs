@@ -112,7 +112,7 @@ fn ask(port: u32, call: &Call) -> Outcome<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::CancelToken;
+    use crate::call::CancelToken;
 
     unsafe extern "C" {
         fn mach_port_insert_right(task: u32, name: u32, port: u32, kind: u32) -> i32;

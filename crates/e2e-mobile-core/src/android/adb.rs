@@ -178,7 +178,7 @@ fn connect_persistently<T>(mut connect: impl FnMut(Duration) -> Outcome<std::io:
 }
 
 /// Windows names a timed-out socket differently from the others.
-fn is_slice_over(error: &std::io::Error) -> bool {
+pub(super) fn is_slice_over(error: &std::io::Error) -> bool {
     matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted)
 }
 

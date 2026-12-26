@@ -5,13 +5,13 @@
 use super::device::Device;
 use super::objc::*;
 use crate::call::Call;
-use crate::settle::{FrameTracker, PixelOrder, Pixels, Thumbnail};
+use crate::frames::{FrameTracker, PixelOrder, Pixels, Thumbnail};
 use crate::types::*;
 use block2::{ManualBlockEncoding, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, MessageReceiver, Sel};
 use objc2::{msg_send, sel};
-use objc2_foundation::NSNumber;
+use objc2_foundation::{NSNumber, NSUUID};
 use std::ffi::{CStr, c_void};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -87,7 +87,7 @@ impl Screen {
             // A device that just booted has no surface until its first frame.
             call.wait(Duration::from_millis(50))?;
         };
-        let callback = super::device::new_uuid();
+        let callback: Id = NSUUID::new().into();
         let (drawn, frames) = (Arc::new(AtomicU64::new(uptime_ns())), Arc::new(AtomicU64::new(0)));
         let (at, count) = (drawn.clone(), frames.clone());
         let on_frame = RcBlock::with_encoding::<_, _, _, RectsBlock>(move |_: *mut AnyObject| {

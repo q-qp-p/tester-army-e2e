@@ -87,18 +87,19 @@ impl Geometry {
 
 /// The app the snapshot is about: the one in the active window, or the one under a prompt that took it over.
 fn app_of(windows: &[Window]) -> Option<&str> {
-    let package = |window: &Window| window.nodes.first().and_then(|root| root.package.as_deref()).map(str::to_owned);
-    let is_app = |window: &&Window| window.kind == APPLICATION && !window.nodes.is_empty();
-    let is_prompt = |window: &&Window| package(window).is_some_and(|package| PROMPTS.contains(&package.as_str()));
-    let front = |windows: &mut dyn Iterator<Item = &'_ Window>| windows.max_by_key(|window| window.layer).map(|window| window.id);
+    let is_app = |window: &Window| window.kind == APPLICATION && !window.nodes.is_empty();
+    let is_prompt = |window: &Window| package(window).is_some_and(|package| PROMPTS.contains(&package));
     let active = windows.iter().find(|window| window.active && !window.nodes.is_empty());
-    let chosen = active
+    let app = active
         .filter(|window| is_app(window) && !is_prompt(window))
-        .map(|window| window.id)
-        .or_else(|| front(&mut windows.iter().filter(|window| is_app(window) && !is_prompt(window))))
-        .or(active.map(|window| window.id))
-        .or_else(|| front(&mut windows.iter().filter(is_app)));
-    windows.iter().find(|window| Some(window.id) == chosen).and_then(|window| window.nodes.first()?.package.as_deref())
+        .or_else(|| windows.iter().filter(|window| is_app(window) && !is_prompt(window)).max_by_key(|window| window.layer))
+        .or(active)
+        .or_else(|| windows.iter().filter(|window| is_app(window)).max_by_key(|window| window.layer));
+    app.and_then(package)
+}
+
+fn package(window: &Window) -> Option<&str> {
+    window.nodes.first()?.package.as_deref()
 }
 
 /// Gives each control of Jetpack Compose the class of its role. Compose leaves the control an `android.view.View`, and names

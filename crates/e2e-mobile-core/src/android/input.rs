@@ -2,7 +2,7 @@
 
 use super::protocol::{Arguments, Node, Operation, Reader, Refusal, Tree, bits};
 use super::tree::{Geometry, alert_button, nodes};
-use super::{AndroidSession, confirm};
+use super::{AndroidSession, SETTLE_SLICE, confirm};
 use crate::call::Call;
 use crate::settle::{BoundsTracker, Placement, Reach, Seen, in_place, wait_until_in_place};
 use crate::types::*;
@@ -263,7 +263,9 @@ fn took(shown: &str, old: &str, text: &str) -> bool {
 
 impl Screen for AndroidSession {
     fn read_tree(&mut self, call: &Call) -> Outcome<Tree> {
-        AndroidSession::read_tree(self, call)
+        let tree = self.agent.tree(None, None, false, call)?;
+        self.measure(tree.display);
+        Ok(tree)
     }
 
     fn geometry(&self) -> Geometry {
@@ -279,7 +281,24 @@ impl Screen for AndroidSession {
     }
 
     fn wait_still(&mut self, params: &SettleParams, call: &Call) -> Outcome<SettleResult> {
-        AndroidSession::wait_still(self, params, call)
+        let started = Instant::now();
+        let limit = Duration::from_millis(params.timeout_ms.into());
+        let (mut frames, mut first) = (0, true);
+        loop {
+            let left = limit.saturating_sub(started.elapsed()).min(call.remaining());
+            let idle = self.changed_at.elapsed().as_millis().min(i32::MAX as u128) as u32;
+            let arguments = Arguments::default().count(params.quiet_ms).count(left.min(SETTLE_SLICE).as_millis() as u32).count(idle);
+            // Only the first slice starts to look anew.
+            let arguments = arguments.flag(first);
+            first = false;
+            let answer = self.agent.request(Operation::Settle, &arguments, call)?;
+            let step = Reader::new(&answer).settled()?;
+            frames += step.frames;
+            if step.settled || started.elapsed() >= limit {
+                return Ok(SettleResult { settled: step.settled, waited_ms: started.elapsed().as_secs_f64() * 1000.0, frames });
+            }
+            call.check()?;
+        }
     }
 
     fn changed_at(&mut self) -> &mut Instant {
@@ -289,7 +308,7 @@ impl Screen for AndroidSession {
     /// It is read again when another display may have come on.
     fn current_geometry(&mut self, call: &Call) -> Outcome<Geometry> {
         if self.display_switched {
-            AndroidSession::read_tree(self, call)?;
+            self.read_tree(call)?;
         }
         Ok(self.geometry)
     }
@@ -470,12 +489,6 @@ impl AndroidSession {
     pub(super) fn answer_alert(&mut self, action: AlertAction, call: &Call) -> Outcome<()> {
         let at = self.aim_at_alert(action, call)?;
         self.touch(at, 1, 0, 0, call)
-    }
-
-    pub(super) fn read_tree(&mut self, call: &Call) -> Outcome<Tree> {
-        let tree = self.agent.tree(None, None, false, call)?;
-        self.measure(tree.display);
-        Ok(tree)
     }
 }
 

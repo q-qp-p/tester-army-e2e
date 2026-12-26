@@ -4,13 +4,13 @@
 //! exception, which would end the Node process. So nothing calls them outside `guard`.
 
 use crate::types::{DriverFailure, Outcome};
-use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
+use objc2::{class, msg_send};
 use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString, NSURL};
-use std::any::Any;
 use std::ffi::{CStr, CString};
 use std::panic::AssertUnwindSafe;
+use std::path::Path;
 
 pub type Id = Retained<AnyObject>;
 pub type Dict = NSDictionary<AnyObject, AnyObject>;
@@ -18,6 +18,7 @@ pub type Dict = NSDictionary<AnyObject, AnyObject>;
 pub const NIL: *mut AnyObject = std::ptr::null_mut();
 
 /// An object that threads may share.
+#[derive(Clone)]
 pub struct Shared<T>(pub T);
 
 // SAFETY: only objects that are safe to message from any thread are wrapped: CoreSimulator's own, which it uses from its
@@ -114,6 +115,11 @@ pub fn entry_text(dictionary: &Dict, key: &str) -> Option<String> {
     entry(dictionary, key)?.downcast_ref::<NSString>().map(ToString::to_string)
 }
 
+/// The dictionary a property list holds.
+pub fn read_plist(path: &Path) -> Option<Id> {
+    unsafe { msg_send![class!(NSDictionary), dictionaryWithContentsOfURL: &*file_url(&path.to_string_lossy())] }
+}
+
 pub fn file_url(path: &str) -> Retained<NSURL> {
     NSURL::fileURLWithPath(&ns(path))
 }
@@ -199,14 +205,10 @@ macro_rules! attempt_plain {
 }
 pub(super) use attempt_plain;
 
-pub fn panic_text(panic: &(dyn Any + Send)) -> &str {
-    panic.downcast_ref::<String>().map(String::as_str).or_else(|| panic.downcast_ref::<&str>().copied()).unwrap_or("no message")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use objc2::class;
+    use crate::driver::panic_text;
 
     #[test]
     fn an_exception_becomes_a_failure_that_names_the_call() {

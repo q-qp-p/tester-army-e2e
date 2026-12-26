@@ -9,7 +9,7 @@ use super::tree;
 use crate::call::Call;
 use crate::ios_xctest::developer_dir;
 use crate::types::*;
-use objc2::{class, msg_send, sel};
+use objc2::sel;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -22,10 +22,7 @@ fn from_failure(name: &str, failure: DriverFailure) -> DoctorCheck {
 }
 
 fn plist_text(path: &Path, key: &str) -> Option<String> {
-    guarded(|| {
-        let info: Option<Id> = unsafe { msg_send![class!(NSDictionary), dictionaryWithContentsOfURL: &*file_url(&path.to_string_lossy())] };
-        entry_text(as_dict(info.as_deref()?)?, key)
-    })
+    guarded(|| entry_text(as_dict(&*read_plist(path)?)?, key))
 }
 
 pub fn run(device_id: Option<&str>, call: &Call) -> Outcome<Vec<DoctorCheck>> {

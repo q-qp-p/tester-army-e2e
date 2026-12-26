@@ -61,11 +61,12 @@ impl Link {
         load(PLUS)?;
         let listener = class(c"SimPasteboardPlus.SimPasteboardInterfaceListener")?;
         let service: Option<Retained<NSString>> = guard("the clipboard service", || Ok(unsafe { msg_send![listener, machServiceName] }))?;
-        let port = device.lookup(&service.map(|name| name.to_string()).unwrap_or_default())?.into_name();
+        let port = device.lookup(&service.map(|name| name.to_string()).unwrap_or_default())?;
         guard("connecting to the clipboard", || unsafe {
             let local: Id = msg_send![class(c"NSPasteboard")?, pasteboardWithUniqueName];
             let remote: Allocated<AnyObject> = msg_send![class(c"SimPasteboardPlus.SimPasteboardInterface")?, alloc];
-            let remote: Option<Id> = msg_send![remote, initWithConnectingToPort: port, managingPasteboard: &*local, delegate: NIL, delegateQueue: queue()];
+            let remote: Option<Id> =
+                msg_send![remote, initWithConnectingToPort: port.into_name(), managingPasteboard: &*local, delegate: NIL, delegateQueue: queue()];
             Ok(Self { local, remote: remote.ok_or_else(|| DriverFailure::engine("the simulator's clipboard refused the connection"))? })
         })
     }
@@ -150,7 +151,7 @@ fn push_until_taken<L>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::CancelToken;
+    use crate::call::CancelToken;
     use std::cell::{Cell, RefCell};
     use std::sync::atomic::Ordering::SeqCst;
 

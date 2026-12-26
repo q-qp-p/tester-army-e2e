@@ -12,8 +12,6 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::hash::BuildHasher;
 
-/// What `ping` answers for a runner this driver understands.
-pub const VERSION: u32 = 2;
 pub const REPLY_HEAD: usize = 13;
 /// The runner drops a client that sends more.
 const LARGEST_REQUEST: usize = 1 << 20;
