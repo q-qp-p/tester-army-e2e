@@ -23,6 +23,9 @@ npm installs the native driver for your machine with it. There are builds for
 macOS (arm64 and x64), Linux x64 with glibc 2.28 or later, and Windows x64. No
 Rust toolchain is needed.
 
+If you build from a checkout, rebuild the native driver after switching
+revisions. The JavaScript package loads a local build before the installed driver.
+
 - **iOS** needs a Mac with Xcode, and a simulator runtime or a paired iPhone
   or iPad.
 - **Android** needs the Android SDK, on any of the three systems, and a device
@@ -65,6 +68,11 @@ them.
 | `E2E_IOS_BUNDLE_PREFIX` | Start of the runner's bundle ids. Default: `dev.e2e.` and the team id in lowercase |
 | `E2E_IOS_ALLOW_PROVISIONING_UPDATES` | `1` or `true` lets Xcode register the phone and create provisioning profiles in the team's account. Off by default |
 
+### iOS locators
+
+A SwiftUI `Menu` is a `button` in locators. Tapping a menu in a `List` presses
+its trigger inside the row.
+
 ### Typing on a simulator during a run
 
 A session disconnects the simulator's hardware keyboard. To type in that
@@ -95,6 +103,16 @@ the layout, so a session shows the English one instead.
 
 Closing the session puts the keyboards back. A run that was killed leaves the US
 layout on.
+
+On iOS, a coordinate tap, double tap, or long press is refused if the software
+keyboard or its dock covers the point, or if the engine cannot place the
+keyboard. Call `screen.keyboard.dismiss()`, then read the screen again before
+tapping the underlying control.
+
+### Android app launch
+
+Unlock the Android device before opening an app or deep link. The engine
+reports a locked screen before launching or restarting the app.
 
 ### Swipes on a simulator and on Android
 

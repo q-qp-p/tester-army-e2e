@@ -19,6 +19,7 @@ export interface ProjectedSnapshot {
 }
 
 const ROLE_MAP: Readonly<Record<string, string>> = {
+  'pop-up-button': 'button',
   'text-field': 'textbox',
   'search-field': 'textbox',
   'text-view': 'textbox',
@@ -245,6 +246,16 @@ function rawName(node: RawNode): string | undefined {
   return nonEmpty(node.contentDescription) ?? nonEmpty(node.label);
 }
 
+function isMenuTrigger(node: RawNode, parent: ProjectedNode | undefined): boolean {
+  return parent?.kind === 'pop-up-button' && kindOf(node) === 'button' && rawName(node) === undefined && nonEmpty(node.identifier) === undefined;
+}
+
+export function menuTriggerOf(entry: ProjectedNode, index: readonly ProjectedNode[]): ProjectedNode | undefined {
+  if (entry.kind !== 'pop-up-button') return undefined;
+  return index.find(({ parent, raw }) =>
+    parent === entry && isMenuTrigger(raw, parent) && !raw.invisible && raw.rect.width > 0 && raw.rect.height > 0);
+}
+
 function foldedPlaceholder(
   source: RawNode,
   kids: readonly number[],
@@ -377,7 +388,8 @@ export function projectSnapshot(
     const rect = rectOf(source);
     const android = isAndroidClass(source.role);
     const spelled = android || kind !== 'other' ? undefined : reactNativeValue(source);
-    const role = editableRole(describedRole(source, echoedTexts.has(position)) ?? roleOf(kind, android, containerKind(parent)), source.editable);
+    const nativeRole = isMenuTrigger(source, parent) ? 'group' : roleOf(kind, android, containerKind(parent));
+    const role = editableRole(describedRole(source, echoedTexts.has(position)) ?? nativeRole, source.editable);
     const editable = source.editable === true || (role !== undefined && TEXT_INPUT_ROLES.has(role));
     const fieldValue = spelled === undefined ? source.value : spelled.value;
     const value = source.hintShowing ? '' : fieldValue;

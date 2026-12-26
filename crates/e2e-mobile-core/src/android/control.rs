@@ -143,6 +143,10 @@ impl AndroidSession {
             (None, None) => return Err(DriverFailure::invalid_argument(format!("{}: name an app, a url, or both", call.label()))),
         }
         command.extend(params.arguments.iter().map(String::as_str));
+        if !self.is_tv() && self.lock_state(call)?.locked {
+            return Err(DriverFailure::new(DriverErrorCode::AppNotOpen, format!("{}: the Android screen is locked", call.label()))
+                .with_hint("unlock the device before opening the app"));
+        }
         let ended = bundle_id.filter(|_| params.relaunch);
         if let Some(package) = ended {
             self.stop_app(package, call)?;

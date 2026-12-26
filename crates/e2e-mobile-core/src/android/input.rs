@@ -218,6 +218,7 @@ pub(super) trait Screen {
                 identifier: button.identifier.clone(),
                 label: button.label.clone(),
                 rect: button.rect,
+                parent: None,
             }))
         })?;
         let button = button.ok_or_else(|| {

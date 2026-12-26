@@ -531,6 +531,34 @@ describe('context apps and settings', () => {
     }
   });
 
+  it('reports completed Android permission presets when the locked device refuses to launch', async () => {
+    const h = harness({ platform: 'android', bundleId: ANDROID_APP_PACKAGE });
+    h.fake.respond('openApp', () => {
+      throw new Refusal('APP_NOT_OPEN', 'the Android screen is locked');
+    });
+    await h.start();
+    const handle = await h.open();
+    const before = h.fake.calls.length;
+    await expect(handle.openApp!({ permissions: { camera: 'grant' } }, operation())).rejects.toMatchObject({
+      code: 'INVALID_STATE',
+      message: expect.stringMatching(/screen is locked[\s\S]*permission presets ran/),
+    });
+    expect(h.fake.sent(before)).toContainEqual(['setPermission', { bundleId: ANDROID_APP_PACKAGE, permission: 'camera', state: 'grant' }]);
+
+    await expect(handle.openApp!({ permissions: {} }, operation())).rejects.toMatchObject({
+      code: 'INVALID_STATE',
+      message: expect.not.stringContaining('permission presets ran'),
+    });
+
+    h.fake.respond('openApp', () => {
+      throw new Refusal('TIMEOUT', 'checking the Android screen lock timed out');
+    });
+    await expect(handle.openApp!({ permissions: { camera: 'grant' } }, operation())).rejects.toMatchObject({
+      code: 'OPERATION_TIMEOUT',
+      message: expect.stringMatching(/screen lock timed out[\s\S]*permission presets ran/),
+    });
+  });
+
   it('clears storage on an iOS simulator runtime that refuses the permission reset', async () => {
     const h = harness({ bundleId: 'com.example.app' });
     await h.start();

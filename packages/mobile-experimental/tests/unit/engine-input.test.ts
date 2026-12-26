@@ -421,6 +421,55 @@ describe('deterministic actions', () => {
     expect(h.fake.calls.filter((call) => call.method === 'tap')).toHaveLength(1);
   });
 
+  it('refuses iOS point gestures on the keyboard and its dock while leaving adjacent content tappable', async () => {
+    const h = harness({ transition: 0 });
+    await openHandle(h);
+    await observed(h, 'About');
+    h.fake.respond('snapshot', () => ({
+      ...SETTINGS_SNAPSHOT,
+      keyboard: { state: 'visible', frame: { x: 48, y: 525, width: 294, height: 250 } },
+      nodes: [
+        ...SETTINGS_NODES,
+        { role: 'Other', onKeyboard: true, rect: { x: 0, y: 602, width: 390, height: 38 } },
+        { role: 'Group', onKeyboard: true, rect: { x: 0, y: 412, width: 390, height: 400 } },
+        { role: 'Button', label: 'Dictation', onKeyboard: true, rect: { x: 338, y: 787, width: 44, height: 42 } },
+      ],
+    }));
+
+    await expect(h.handle.performAt!({ x: 100, y: 600 }, { kind: 'tap' }, test())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+    await expect(h.handle.performAt!({ x: 360, y: 808 }, { kind: 'doubleTap' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+    await expect(h.handle.performAt!({ x: 360, y: 808 }, { kind: 'longPress', durationMs: 700 }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+    expect(h.fake.methods().filter((method) => method === 'tap' || method === 'multiTap' || method === 'longPress')).toEqual([]);
+
+    await h.handle.performAt!({ x: 28, y: 620 }, { kind: 'tap' }, test());
+    expect(h.fake.lastArgs('tap')).toEqual({ point: { x: 28, y: 620 } });
+
+    h.fake.respond('snapshot', () => ({
+      ...SETTINGS_SNAPSHOT,
+      keyboard: { state: 'visible', frame: { x: 0, y: 525, width: 390, height: 270 } },
+      truncated: true,
+    }));
+    await expect(h.handle.performAt!({ x: 360, y: 808 }, { kind: 'tap' }, test())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+
+    h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, keyboard: { state: 'unknown' }, truncated: true }));
+    await expect(h.handle.performAt!({ x: 28, y: 620 }, { kind: 'tap' }, test())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+    expect(h.fake.of('tap')).toHaveLength(1);
+  });
+
+  it('checks a rotated viewport on a guard read without skipping the next transition', async () => {
+    const h = harness({ transition: 120 });
+    await openHandle(h);
+    await sleep(150);
+    const about = await observed(h, 'About');
+    await h.handle.perform!(about.ref, { kind: 'tap' }, test());
+    const tappedAt = Date.now();
+    h.fake.respond('snapshot', () => ({ ...SETTINGS_SNAPSHOT, viewport: { width: 844, height: 390 } }));
+    await expect(h.handle.performAt!({ x: 195, y: 700 }, { kind: 'tap' }, operation())).rejects.toThrow('outside the 844x390 screen');
+    await h.handle.performAt!({ x: 10, y: 20 }, { kind: 'tap' }, test());
+    expect(Date.now() - tappedAt).toBe(120);
+    expect(h.fake.of('tap')).toHaveLength(2);
+  });
+
   it('sends a point at once when the screen was read after the last action', async () => {
     const h = harness({ transition: 120 });
     await openHandle(h);
@@ -434,6 +483,74 @@ describe('deterministic actions', () => {
 
     expect(Date.now() - readAt).toBeLessThan(60);
     expect(h.fake.calls.filter((call) => call.method === 'tap')).toHaveLength(2);
+  });
+
+  it.each([
+    { names: 'distinct labels', first: { label: 'List actions', identifier: 'list-actions' }, second: { label: 'More actions', identifier: 'more-actions' } },
+    { names: 'the same label', first: { label: 'More' }, second: { label: 'More' } },
+  ])('taps the inner triggers of SwiftUI list menus with $names', async ({ first, second }) => {
+    const h = harness({ transition: 0 });
+    await openHandle(h);
+    const trigger = { x: 32, y: 144, width: 87, height: 20 };
+    const otherTrigger = { x: 32, y: 204, width: 87, height: 20 };
+    h.fake.respond('snapshot', () => ({
+      ...SETTINGS_SNAPSHOT,
+      nodes: [
+        SETTINGS_NODES[0]!,
+        { depth: 1, role: 'Cell', rect: { x: 16, y: 128, width: 370, height: 52 } },
+        { depth: 2, role: 'PopUpButton', ...first, rect: { x: 16, y: 128, width: 370, height: 52 } },
+        { depth: 3, role: 'Button', rect: trigger },
+        { depth: 4, role: 'StaticText', label: first.label, rect: trigger },
+        { depth: 1, role: 'Cell', rect: { x: 16, y: 188, width: 370, height: 52 } },
+        { depth: 2, role: 'PopUpButton', ...second, rect: { x: 16, y: 188, width: 370, height: 52 } },
+        { depth: 3, role: 'Button', rect: otherTrigger },
+        { depth: 4, role: 'StaticText', label: second.label, rect: otherTrigger },
+      ],
+    }));
+    const buttons = await h.handle.locate!({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true } } }, test());
+    expect(buttons.map(({ name }) => name)).toEqual([first.label, second.label]);
+
+    await h.handle.perform!(buttons[0]!.ref, { kind: 'tap' }, test());
+    expect(h.fake.lastArgs('tap')).toMatchObject({
+      point: { x: 75.5, y: 154 },
+      target: { role: 'Button', rect: trigger, parent: { role: 'PopUpButton', ...first } },
+    });
+    const secondAim = {
+      point: { x: 75.5, y: 214 },
+      target: { role: 'Button', rect: otherTrigger, parent: { role: 'PopUpButton', ...second } },
+    };
+    await h.handle.perform!(buttons[1]!.ref, { kind: 'tap' }, test());
+    expect(h.fake.lastArgs('tap')).toMatchObject(secondAim);
+    await h.handle.perform!(buttons[1]!.ref, { kind: 'multiTap', count: 2 }, test());
+    expect(h.fake.lastArgs('multiTap')).toMatchObject({ ...secondAim, count: 2 });
+    await h.handle.perform!(buttons[1]!.ref, { kind: 'longPress', durationMs: 700 }, test());
+    expect(h.fake.lastArgs('longPress')).toMatchObject({ ...secondAim, durationMs: 700 });
+  });
+
+  it.each([
+    ['named', { label: 'Nested' }],
+    ['identified', { identifier: 'nested' }],
+    ['hidden', { invisible: true }],
+    ['empty', { rect: { x: 32, y: 144, width: 0, height: 20 } }],
+    ['missing', undefined],
+  ] as const)('taps the menu itself when the inner button is %s', async (_kind, inner) => {
+    const h = harness({ transition: 0 });
+    await openHandle(h);
+    const menu = { x: 16, y: 128, width: 370, height: 52 };
+    h.fake.respond('snapshot', () => ({
+      ...SETTINGS_SNAPSHOT,
+      nodes: [
+        SETTINGS_NODES[0]!,
+        { depth: 1, role: 'PopUpButton', label: 'Actions', identifier: 'actions', rect: menu },
+        ...(inner === undefined ? [] : [{ depth: 2, role: 'Button', rect: { x: 32, y: 144, width: 87, height: 20 }, ...inner }]),
+      ],
+    }));
+    const [button] = await h.handle.locate!(testIdQuery('actions'), test());
+    await h.handle.perform!(button!.ref, { kind: 'tap' }, test());
+    expect(h.fake.lastArgs('tap')).toEqual({
+      point: { x: 201, y: 154 },
+      target: { role: 'PopUpButton', identifier: 'actions', label: 'Actions', rect: menu },
+    });
   });
 
   it('reports a scroll as possibly committed when the driver runs out of time in the read after its drag', async () => {

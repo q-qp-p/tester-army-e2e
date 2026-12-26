@@ -193,8 +193,14 @@ export class SurfaceApps {
     const declared = app === this.pinnedApp ? this.declared : {};
     const launchArguments = launchArgumentsForOpen(this.platform, options.launchArguments) ?? (running === 'yes' ? undefined : declared.launchArguments);
     const permissions = options.permissions ?? (running === 'no' ? declared.permissions : undefined);
-    if (permissions !== undefined) await this.presetPermissions(app, permissions, operation);
-    await this.link.timed('launch', this.launchApp(app, relaunch, launchArguments, operation));
+    const preset = permissions !== undefined && await this.presetPermissions(app, permissions, operation);
+    await this.link.timed('launch', this.launchApp(app, relaunch, launchArguments, operation)).catch((cause: unknown) => {
+      if (!preset || this.platform !== 'android' || !(cause instanceof EngineError)) throw cause;
+      throw new EngineError(cause.code, `${cause.message}\nAndroid permission presets ran before launch and may have changed app permissions.`, {
+        retryable: cause.retryable,
+        cause: cause.cause ?? cause,
+      });
+    });
   }
 
   private async launchApp(app: string, relaunch: boolean, launchArguments: ResolvedLaunchArguments | undefined, operation: Operation): Promise<void> {
@@ -239,15 +245,16 @@ export class SurfaceApps {
     });
   }
 
-  private async presetPermissions(app: string, permissions: LaunchPermissions, operation: Operation): Promise<void> {
+  private async presetPermissions(app: string, permissions: LaunchPermissions, operation: Operation): Promise<boolean> {
     if (permissions === 'all') {
       await this.permission('all', 'grant', app, operation);
-      return;
+      return true;
     }
     const entries = Object.entries(permissions).filter(
       (entry): entry is [DevicePermission, PermissionState] => entry[1] !== undefined,
     );
     for (const [permission, state] of entries) await this.permission(permission, state, app, operation);
+    return entries.length > 0;
   }
 
   async setPermission(permission: DevicePermission, state: PermissionState, operation: Operation): Promise<void> {

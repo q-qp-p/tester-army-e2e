@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { LocatorExpression, SemanticNode, ViewportSize } from '@e2e-dev/core/engine';
 import { keyboardShownIn, typesIntoNode } from './keyboard.ts';
-import { isScrolledAway, isWithin, keyboardBand, mayTakeText, projectSnapshot, rectOf, type ProjectedNode, type ProjectedSnapshot } from './nodes.ts';
+import { isScrolledAway, isWithin, keyboardBand, mayTakeText, menuTriggerOf, projectSnapshot, rectOf, type ProjectedNode, type ProjectedSnapshot } from './nodes.ts';
 import { obj } from './objects.ts';
 import { centreOf, contains, sameRect } from './support.ts';
 import type { NodeTarget, Point, RawSnapshot, Rect } from './wire.ts';
@@ -194,12 +194,13 @@ export function bindNode(entry: ProjectedNode, screen: Screen, locatedBy?: Locat
   const { children: _children, ...node } = entry.node;
   const place = lookalikesIn(screen.index).places.get(entry);
   const aim = aimAt(entry, screen);
-  const control = controlOf(entry, screen.index);
+  const trigger = menuTriggerOf(entry, screen.index);
+  const control = trigger ?? controlOf(entry, screen.index);
   return {
     id: entry.id,
     node,
     aim,
-    controlAim: control === entry ? aim : aimAt(control, screen),
+    controlAim: control === entry ? aim : aimAt(control, screen, trigger === undefined ? undefined : targetIdentity(entry)),
     viewport: screen.viewport,
     takesText: mayTakeText(entry.node),
     inDialog: isInDialog(entry),
@@ -210,13 +211,20 @@ export function bindNode(entry: ProjectedNode, screen: Screen, locatedBy?: Locat
   };
 }
 
-function aimAt(entry: ProjectedNode, { index, viewport, keyboard }: Screen): Aim | undefined {
+function targetIdentity({ raw: { role, identifier, label } }: ProjectedNode): Pick<NodeTarget, 'role' | 'identifier' | 'label'> {
+  return obj({ role, identifier, label });
+}
+
+function aimAt(entry: ProjectedNode, { index, viewport, keyboard }: Screen, parent?: NodeTarget['parent']): Aim | undefined {
   const { raw } = entry;
   const rect = rectOf(raw);
   if (rect === undefined) return undefined;
   const point = centreOf(rect);
-  const { role, identifier, label } = raw;
-  return { point, target: obj({ role, identifier, label, rect: { ...rect } }), blocked: blockedAt(point, entry, index, viewport, keyboard) };
+  return {
+    point,
+    target: obj({ ...targetIdentity(entry), rect: { ...rect }, parent }),
+    blocked: blockedAt(point, entry, index, viewport, keyboard),
+  };
 }
 
 function blockedAt(point: Point, entry: ProjectedNode, index: readonly ProjectedNode[], viewport: ViewportSize, keyboard: Rect | undefined): Aim['blocked'] {

@@ -13,12 +13,15 @@ interface ScreenRecorder {
 
 interface Recording {
   readonly file: string;
+  readonly videos: AttemptVideos;
   startedAt: string;
+  finished?: true;
   stopping?: Promise<void> | undefined;
 }
 
 export class AttemptVideos {
   private directory: string | undefined;
+  private discarded = false;
   private readonly recordings: Recording[] = [];
 
   file(name: string): string {
@@ -30,16 +33,26 @@ export class AttemptVideos {
     this.recordings.push(recording);
   }
 
-  drop(recording: Recording): void {
-    const at = this.recordings.indexOf(recording);
-    if (at !== -1) this.recordings.splice(at, 1);
+  finish(recording: Recording): void {
+    recording.finished = true;
+    this.removeIfIdle();
   }
 
   async discard(): Promise<void> {
-    if (this.directory === undefined) return;
     await Promise.allSettled(this.recordings.flatMap(({ stopping }) => (stopping === undefined ? [] : [stopping])));
+    this.discardWhenIdle();
+  }
+
+  discardWhenIdle(): void {
+    this.discarded = true;
+    this.removeIfIdle();
+  }
+
+  private removeIfIdle(): void {
+    if (!this.discarded || this.directory === undefined || this.recordings.some(({ finished }) => !finished)) return;
     try {
       rmSync(this.directory, { recursive: true, force: true });
+      this.directory = undefined;
     } catch {
     }
   }
@@ -53,7 +66,7 @@ export class VideoRecorder {
   async start(videos: AttemptVideos, operation: Operation): Promise<void> {
     if (operation.signal.aborted) throw cancelled('start video recording cancelled');
     if (this.recording !== undefined) throw invalidState('a video is already recording');
-    const recording: Recording = { file: videos.file(`video-${randomUUID().slice(0, 8)}.mp4`), startedAt: new Date().toISOString() };
+    const recording: Recording = { file: videos.file(`video-${randomUUID().slice(0, 8)}.mp4`), videos, startedAt: new Date().toISOString() };
     this.recording = recording;
     videos.add(recording);
     try {
@@ -62,7 +75,6 @@ export class VideoRecorder {
     } catch (cause) {
       if (driverFailure(cause)?.delivered === false && !operation.signal.aborted) {
         this.finished(recording);
-        videos.drop(recording);
       }
       throw cause;
     }
@@ -87,11 +99,15 @@ export class VideoRecorder {
   }
 
   forget(): void {
-    this.recording = undefined;
+    const video = this.recording;
+    if (video === undefined) return;
+    this.finished(video);
+    video.videos.discardWhenIdle();
   }
 
   private finished(recording: Recording): void {
     if (this.recording === recording) this.recording = undefined;
+    recording.videos.finish(recording);
   }
 
   private stopScreen(video: Recording, { signal, timeoutMs }: Operation): Promise<void> {

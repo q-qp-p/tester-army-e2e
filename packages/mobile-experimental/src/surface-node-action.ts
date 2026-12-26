@@ -267,9 +267,10 @@ export class NodeAction {
   }
 
   private async reachable(entry: NodeBinding, control: boolean, reread: boolean): Promise<Aim> {
-    const { filling, host: { rest }, input, operation } = this;
+    const { action: { kind }, filling, host: { rest }, input, operation } = this;
+    const menuGesture = kind === 'doubleTap' || kind === 'multiTap' || kind === 'longPress';
     const aimAt = (binding: NodeBinding): Aim => {
-      const aim = control ? binding.controlAim : binding.aim;
+      const aim = control || (menuGesture && binding.controlAim?.target.parent !== undefined) ? binding.controlAim : binding.aim;
       if (aim === undefined) throw notActionable(`node ${entry.id} has no bounds on the screen to act on; nothing was sent`);
       return aim;
     };

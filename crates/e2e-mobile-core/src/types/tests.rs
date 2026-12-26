@@ -27,7 +27,7 @@ fn wire_ts() -> String {
         Platform DeviceKind DeviceBackend DeviceInfo DeviceList AndroidCoordinates DeviceSessionConfig SessionInfo
         Rect Point ViewportSize Orientation CoordinateUnit KeyboardInfo Checked Mixed RawNode RawSnapshot
         AppOpenParams AppInstallParams InstalledAppInfo ForegroundAppInfo SnapshotParams ImageFormat ScreenshotParams
-        NodeTarget TapParams MultiTapParams LongPressParams SwipeParams DragParams FillParams TypeParams Key PressKeyParams
+        NodeTarget NodeTargetParent TapParams MultiTapParams LongPressParams SwipeParams DragParams FillParams TypeParams Key PressKeyParams
         SettleParams SettleResult Permission PermissionState PermissionParams LocationParams BiometricSensor BiometricMatch
         BiometricParams EnrollBiometricParams Appearance LocaleChange FoldPose HardwareButton RemoteKey AlertAction
         VideoStartParams VideoStopResult DoctorStatus DoctorCheck DoctorReport DriverErrorCode DriverFailure
@@ -79,9 +79,51 @@ fn a_target_is_found_again_as_the_nearest_of_the_rows_that_look_like_it() {
         identifier: None,
         label: Some(label.into()),
         rect: Rect { x: 0.0, y, width: 100.0, height: 40.0 },
+        parent: None,
     };
     assert_eq!(target("Delete", 170.0).find(&nodes).map(|node| node.index), Some(1));
     assert_eq!(target("Share", 0.0).find(&nodes), None);
+}
+
+#[test]
+fn an_anonymous_trigger_follows_its_menu_when_rows_move() {
+    let menu = |index, id: &str| RawNode { identifier: Some(id.into()), ..RawNode::new(index, 1, "PopUpButton") };
+    let trigger = |index, y| RawNode { rect: Rect { x: 20.0, y, width: 80.0, height: 20.0 }, ..RawNode::new(index, 2, "Button") };
+    let wrong = [menu(0, "other"), trigger(1, 100.0)];
+    let right = [
+        menu(2, "actions"),
+        RawNode::new(3, 2, "Group"),
+        RawNode { depth: 3, ..trigger(4, 200.0) },
+        RawNode { depth: 2, ..menu(5, "nested") },
+        RawNode { depth: 3, ..trigger(6, 101.0) },
+    ];
+    let target = NodeTarget {
+        role: "Button".into(),
+        identifier: None,
+        label: None,
+        rect: trigger(3, 100.0).rect,
+        parent: Some(NodeTargetParent { role: "PopUpButton".into(), identifier: Some("actions".into()), label: None }),
+    };
+    assert!(target.find(&wrong).is_none());
+    assert_eq!(target.find(&[wrong.as_slice(), right.as_slice()].concat()).map(|node| node.index), Some(4));
+}
+
+#[test]
+fn a_more_menu_trigger_is_found_in_the_nearest_matching_row() {
+    let row = |index| RawNode::new(index, 1, "Cell");
+    let menu = |index| RawNode { label: Some("More".into()), ..RawNode::new(index, 2, "PopUpButton") };
+    let trigger = |index, y| RawNode { rect: Rect { x: 20.0, y, width: 80.0, height: 20.0 }, ..RawNode::new(index, 3, "Button") };
+    let nodes = [row(0), menu(1), trigger(2, 100.0), row(3), menu(4), RawNode { invisible: true, ..trigger(5, 170.0) }, trigger(6, 175.0)];
+    let target = NodeTarget {
+        role: "Button".into(),
+        identifier: None,
+        label: None,
+        rect: trigger(6, 170.0).rect,
+        parent: Some(NodeTargetParent { role: "PopUpButton".into(), identifier: None, label: Some("More".into()) }),
+    };
+    assert_eq!(target.find(&nodes).map(|node| node.index), Some(6));
+    let first = NodeTarget { rect: trigger(2, 104.0).rect, ..target };
+    assert_eq!(first.find(&nodes).map(|node| node.index), Some(2));
 }
 
 #[test]

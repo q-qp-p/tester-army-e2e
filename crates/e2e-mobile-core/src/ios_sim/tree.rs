@@ -75,7 +75,7 @@ mod trait_bit {
 }
 
 const SCROLL_INDICATOR: &str = "_UIScrollViewScrollIndicator";
-const KEYBOARD_WINDOW: &str = "UIRemoteKeyboardWindow";
+pub(super) const KEYBOARD_WINDOW: &str = "UIRemoteKeyboardWindow";
 /// Holds one view controller that is presented over others, such as a sheet, and stands right under the window.
 const PRESENTATION: &str = "UITransitionView";
 /// Holds the view of each view controller that a container, such as a navigation controller, shows. During a push it holds

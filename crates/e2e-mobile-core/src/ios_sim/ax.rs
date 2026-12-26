@@ -6,7 +6,7 @@
 
 use super::device::{Device, SERVICE_STARTS, TICK};
 use super::objc::*;
-use super::tree::{Element, element_kind, kind};
+use super::tree::{Element, KEYBOARD_WINDOW, element_kind, kind};
 use crate::call::Call;
 use crate::types::*;
 use block2::RcBlock;
@@ -80,6 +80,7 @@ pub struct Elements {
     pub list: Vec<Element>,
     /// Some element had more children, or was deeper, than was read.
     pub truncated: bool,
+    pub keyboard_truncated: bool,
 }
 
 impl Accessibility {
@@ -204,27 +205,32 @@ impl Accessibility {
     fn tree(&self, element: &AnyObject, max_children: u32, call: &Call) -> Outcome<Option<Elements>> {
         let Some(root) = self.raw_tree(element, &attribute::ALL, MAX_DEPTH, max_children, call)? else { return Ok(None) };
         guard("reading the accessibility tree", || {
-            let mut read = Elements { list: Vec::with_capacity(256), truncated: false };
+            let mut read = Elements { list: Vec::with_capacity(256), truncated: false, keyboard_truncated: false };
             if let Some(root) = as_dict(&root) {
-                self.flatten(root, 0, max_children as usize, &mut read);
+                self.flatten(root, 0, max_children as usize, false, &mut read);
             }
             Ok(Some(read).filter(|read| !read.list.is_empty()))
         })
     }
 
-    fn flatten(&self, from: &Dict, depth: u32, max_children: usize, into: &mut Elements) {
+    fn flatten(&self, from: &Dict, depth: u32, max_children: usize, in_keyboard: bool, into: &mut Elements) {
+        let mut in_keyboard = in_keyboard;
         if let Some(attributes) = from.objectForKey(&self.keys.attributes)
             && let Some(attributes) = as_dict(&attributes)
         {
-            into.list.push(element(attributes, depth));
+            let element = element(attributes, depth);
+            in_keyboard |= element.class == KEYBOARD_WINDOW || element.kind == kind::KEYBOARD;
+            into.list.push(element);
         }
-        into.truncated |= depth + 1 >= MAX_DEPTH;
-        let Some(children) = from.objectForKey(&self.keys.children) else { return };
-        let Some(children) = children.downcast_ref::<NSArray>() else { return };
-        into.truncated |= children.len() > max_children;
+        let children = from.objectForKey(&self.keys.children);
+        let children = children.as_ref().and_then(|children| children.downcast_ref::<NSArray>());
+        let cut = depth + 1 >= MAX_DEPTH || children.is_some_and(|children| children.len() > max_children);
+        into.truncated |= cut;
+        into.keyboard_truncated |= cut && (depth <= 1 || in_keyboard);
+        let Some(children) = children else { return };
         for child in children.iter().take(max_children) {
             if let Some(child) = as_dict(&child) {
-                self.flatten(child, depth + 1, max_children, into);
+                self.flatten(child, depth + 1, max_children, in_keyboard, into);
             }
         }
     }
@@ -249,7 +255,7 @@ impl Accessibility {
             return Ok(Elements { truncated: true, ..elements });
         }
         let mut remotes = remotes.into_iter();
-        let mut whole = Elements { list: Vec::with_capacity(elements.list.len() + 128), truncated: elements.truncated };
+        let mut whole = Elements { list: Vec::with_capacity(elements.list.len() + 128), ..elements };
         let mut web: Option<u32> = None;
         for (at, element) in elements.list.into_iter().enumerate() {
             web = web.filter(|depth| element.depth > *depth).or((element.kind == kind::WEB_VIEW).then_some(element.depth));

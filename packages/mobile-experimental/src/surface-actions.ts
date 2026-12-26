@@ -14,11 +14,25 @@ const KEYBOARD_GUARDED: ReadonlySet<PointerAction['kind']> = new Set(['tap', 'do
 
 type ScreenAction = SwipeAction | Extract<LocatorAction, { kind: 'scrollTo' }>;
 
-function refuseKeyboard(what: string, point: ViewportPoint, { capture: { raw }, keyboard }: Screen): void {
-  if (keyboard !== undefined && contains(keyboard, point)) throw notActionable(underKeyboard(what));
+function refuseKeyboard(what: string, point: ViewportPoint, { capture: { raw }, keyboard, viewport }: Screen): void {
+  const placed = keyboard !== undefined && keyboard.width > 0 && keyboard.height > 0;
+  if (placed && contains(keyboard, point)) throw notActionable(underKeyboard(what));
   if (raw.keyboard.state === 'unknown') {
     throw notActionable(`${what} may be under the soft keyboard: the screen was read with nodes left out (the tree was cut), so the keyboard cannot be placed. Act on a listed node instead. Nothing was sent.`);
   }
+  if (!placed) {
+    if (raw.keyboard.state === 'visible') throw notActionable(`${what} may be under the soft keyboard: its position is unknown. Nothing was sent.`);
+    return;
+  }
+  const bottom = keyboard.y + keyboard.height;
+  const gap = viewport.height - bottom;
+  const width = Math.min(viewport.width, keyboard.x + keyboard.width) - Math.max(0, keyboard.x);
+  const onCompactDock = Math.min(viewport.width, viewport.height) < 600
+    && width >= viewport.width * 0.95 && gap > 0 && gap <= 60 && point.y >= bottom;
+  const onAccessory = raw.nodes.some(({ onKeyboard, invisible, role, rect }) =>
+    onKeyboard && !invisible && role !== 'Other' && role !== 'Window'
+    && rect.width > 0 && rect.height > 0 && rect.height < viewport.height * 0.4 && contains(rect, point));
+  if (onCompactDock || onAccessory) throw notActionable(underKeyboard(what));
 }
 
 export class SurfaceActions {

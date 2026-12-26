@@ -84,7 +84,12 @@ fn device(
             server::host_until_closed(stream);
         } else if asked.starts_with("localabstract:") {
             while let Some((id, operation, arguments)) = server::request(stream) {
-                let answer = if operation == Operation::Hello as u8 { server::hello() } else { serve(operation, &arguments) };
+                let answer = if operation == Operation::Hello as u8 {
+                    server::hello()
+                } else {
+                    let answer = serve(operation, &arguments);
+                    if operation == Operation::LockState as u8 && answer.is_empty() { vec![0, 1, 0] } else { answer }
+                };
                 server::answer(stream, id, 0, false, &answer);
             }
         } else if service(asked, stream) {
@@ -161,30 +166,43 @@ fn front(package: &str, pid: i32, home: bool) -> Vec<u8> {
 }
 
 /// A phone on which every app starts, and which then has `shown` in front.
-fn shows_after_a_start(shown: impl Fn(usize) -> Vec<u8> + Send + Sync + 'static) -> (FakeAdb, AndroidSession) {
+fn shows_after_a_start(locked: bool, shown: impl Fn(usize) -> Vec<u8> + Send + Sync + 'static) -> (FakeAdb, AndroidSession) {
     let looks = AtomicUsize::new(0);
     let service = |asked: &str, stream: &mut TcpStream| {
         let start = words(asked).is_some_and(|command| command.starts_with("package resolve-activity"));
         start && stream.write_all(b"dev.app/.Main").is_ok()
     };
-    phone(service, move |operation, _| if operation == Operation::Foreground as u8 { shown(looks.fetch_add(1, Ordering::SeqCst)) } else { Vec::new() })
+    phone(service, move |operation, _| match operation {
+        value if value == Operation::Foreground as u8 => shown(looks.fetch_add(1, Ordering::SeqCst)),
+        value if value == Operation::LockState as u8 => vec![locked.into(), 1, 0],
+        _ => Vec::new(),
+    })
 }
 
 #[test]
 fn an_app_is_open_once_it_is_in_front_or_under_a_prompt() {
-    let (_adb, mut session) = shows_after_a_start(|look| if look < 2 { front("dev.launcher", 5, true) } else { front("dev.app", 7, false) });
+    let (_adb, mut session) = shows_after_a_start(false, |look| if look < 2 { front("dev.launcher", 5, true) } else { front("dev.app", 7, false) });
     let opened = session.open_app(&relaunch(), &call(5000)).unwrap();
     assert_eq!((opened.bundle_id.as_str(), opened.pid), ("dev.app", Some(7)));
 
-    let (_adb, mut session) = shows_after_a_start(|_| front("com.google.android.permissioncontroller", 9, false));
+    let (_adb, mut session) = shows_after_a_start(false, |_| front("com.google.android.permissioncontroller", 9, false));
     let opened = session.open_app(&relaunch(), &call(5000)).unwrap();
     assert_eq!((opened.bundle_id.as_str(), opened.pid), ("dev.app", None));
 
-    let (_adb, mut session) = shows_after_a_start(|_| front("dev.launcher", 5, true));
+    let (_adb, mut session) = shows_after_a_start(false, |_| front("dev.launcher", 5, true));
     let failure = session.open_app(&relaunch(), &call(60_000)).unwrap_err();
     assert_eq!((failure.code, failure.delivered), (DriverErrorCode::AppNotOpen, true));
     assert!(failure.message.contains("dev.launcher"), "{}", failure.message);
     assert_eq!(session.foreground_app(&call(5000)).unwrap(), None, "no app was opened");
+}
+
+#[test]
+fn a_locked_screen_refuses_an_app_relaunch_before_stopping_the_app() {
+    let (adb, mut session) = shows_after_a_start(true, |_| front("dev.app", 7, false));
+    let failure = session.open_app(&relaunch(), &call(5000)).unwrap_err();
+    assert_eq!((failure.code, failure.delivered), (DriverErrorCode::AppNotOpen, false));
+    assert!(failure.hint.is_some_and(|hint| hint.contains("unlock")));
+    assert!(commands(&adb).iter().all(|command| !command.starts_with("activity force-stop ") && !command.starts_with("activity start-activity ")));
 }
 
 #[test]
@@ -464,7 +482,7 @@ fn a_tap_at_a_covered_element_waits_until_it_is_uncovered() {
     let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
     let nodes = tree::nodes(&tree, &session.geometry);
     let node = nodes.iter().find(|node| node.label.as_deref() == Some("Submit") || node.value.as_deref() == Some("Submit")).unwrap();
-    let target = NodeTarget { role: node.role.clone(), identifier: node.identifier.clone(), label: node.label.clone(), rect: node.rect };
+    let target = NodeTarget { role: node.role.clone(), identifier: node.identifier.clone(), label: node.label.clone(), rect: node.rect, parent: None };
     let tap = TapParams { point: node.rect.center(), target: Some(target) };
     let failure = session.tap(&tap, &call(200)).unwrap_err();
     assert_eq!((failure.code, failure.delivered), (DriverErrorCode::ElementNotActionable, false));
@@ -504,7 +522,7 @@ fn frames_that_look_the_same_hold_a_tap_only_until_the_last_change_showed() {
     );
     let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
     let node = tree::nodes(&tree, &session.geometry).into_iter().find(|node| node.label.as_deref() == Some("Submit")).unwrap();
-    let target = NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect };
+    let target = NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect, parent: None };
     let tap = TapParams { point: node.rect.center(), target: Some(target) };
     session.changed_at = Instant::now() - Duration::from_secs(60);
     session.tap(&tap, &call(5000)).unwrap();

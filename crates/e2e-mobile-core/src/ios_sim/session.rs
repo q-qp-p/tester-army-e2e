@@ -156,6 +156,7 @@ struct Look {
     app: App,
     list: Vec<Element>,
     truncated: bool,
+    keyboard_truncated: bool,
     orientation: Orientation,
     viewport: ViewportSize,
 }
@@ -410,7 +411,14 @@ impl State {
         if is_home(app.pid) {
             tree::face_user(&mut elements.list, orientation, self.size);
         }
-        Ok(Look { app, list: elements.list, truncated: elements.truncated, orientation, viewport: self.viewport(orientation) })
+        Ok(Look {
+            app,
+            list: elements.list,
+            truncated: elements.truncated,
+            keyboard_truncated: elements.keyboard_truncated,
+            orientation,
+            viewport: self.viewport(orientation),
+        })
     }
 
     /// An app that is busy gets until the end of the call.
@@ -477,8 +485,8 @@ impl State {
         let tree = tree::read(&look.list, viewport, params);
         let info = self.describe(look.app.pid);
         let truncated = look.truncated || tree.truncated;
+        let keyboard = if look.keyboard_truncated && tree.keyboard == KeyboardInfo::Absent { KeyboardInfo::Unknown } else { tree.keyboard };
         self.seen = params.max_children.is_none().then_some(LastLook { look, at, frames });
-        let keyboard = if truncated && tree.keyboard == KeyboardInfo::Absent { KeyboardInfo::Unknown } else { tree.keyboard };
         Ok(RawSnapshot {
             nodes: tree.nodes,
             viewport,

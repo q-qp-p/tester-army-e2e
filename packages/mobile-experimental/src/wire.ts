@@ -252,7 +252,9 @@ normalizeStatusBar: boolean, };
  * The element an action was aimed at, as the snapshot that resolved it read it. With it, a backend finds the element
  * again and acts once it holds still, at the center it has by then; without it, the action goes to its point as given.
  */
-export type NodeTarget = { role: string, identifier?: string, label?: string, rect: Rect, };
+export type NodeTarget = { role: string, identifier?: string, label?: string, rect: Rect, parent?: NodeTargetParent, };
+
+export type NodeTargetParent = { role: string, identifier?: string, label?: string, };
 
 export type TapParams = { point: Point, target?: NodeTarget, };
 

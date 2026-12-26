@@ -210,7 +210,9 @@ export class NativeMobileSurface {
     const { signal } = options;
     await this.link.settleInflight(signal);
     await this.restoreLocale(signal);
-    if (this.videos.active && !(await this.videos.settle({ signal, timeoutMs: RESTORE_MS }))) await this.reopen(signal);
+    if (this.link.driver === undefined || (this.videos.active && !(await this.videos.settle({ signal, timeoutMs: RESTORE_MS })))) {
+      await this.reopen(signal);
+    }
     await this.stateLifecycle.drainAndScrub(options);
     this.handle = {
       traced: options.traced === true,
@@ -223,9 +225,11 @@ export class NativeMobileSurface {
   }
 
   private async reopen(signal: AbortSignal): Promise<void> {
-    await closeDevice(this.requireDriver()).catch(() => undefined);
-    this.link.driver = await openDevice(this.access, this.boundDevice.deviceId, { signal, timeoutMs: OPEN_DEVICE_MS });
+    const { driver } = this.link;
+    if (driver !== undefined) await closeDevice(driver).catch(() => undefined);
+    this.link.driver = undefined;
     this.videos.forget();
+    this.link.driver = await openDevice(this.access, this.boundDevice.deviceId, { signal, timeoutMs: OPEN_DEVICE_MS });
     this.screenReplaced();
   }
 
@@ -332,7 +336,8 @@ export class NativeMobileSurface {
     this.forgetNodes();
     this.apps.forgetDevice();
     this.localeToRestore = undefined;
-    await untilAborted(Promise.all([videos?.discard(), driver === undefined ? undefined : closeDevice(driver).catch(() => undefined)]), whole);
+    const closed = driver === undefined ? undefined : closeDevice(driver).catch(() => undefined).then(() => this.videos.forget());
+    await untilAborted(Promise.all([videos?.discard(), closed]), whole);
     if (failures.length > 0) throw failures[0];
   }
 
