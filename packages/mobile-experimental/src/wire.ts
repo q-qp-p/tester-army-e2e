@@ -397,7 +397,7 @@ export type DoctorReport = {
  */
 ok: boolean, checks: Array<DoctorCheck>, };
 
-export type DriverErrorCode = "INVALID_CONFIG" | "INVALID_ARGUMENT" | "APP_NOT_OPEN" | "APP_NOT_INSTALLED" | "ELEMENT_NOT_FOUND" | "ELEMENT_NOT_ACTIONABLE" | "UNSUPPORTED_CAPABILITY" | "ENGINE_FAILURE" | "TIMEOUT" | "CANCELLED";
+export type DriverErrorCode = "INVALID_CONFIG" | "INVALID_ARGUMENT" | "APP_NOT_OPEN" | "APP_NOT_INSTALLED" | "ELEMENT_NOT_FOUND" | "ELEMENT_NOT_ACTIONABLE" | "UNSUPPORTED_CAPABILITY" | "DEVICE_BUSY" | "ENGINE_FAILURE" | "TIMEOUT" | "CANCELLED";
 
 export type DriverFailure = { code: DriverErrorCode, message: string,
 /**

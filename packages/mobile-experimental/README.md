@@ -164,6 +164,9 @@ These parts differ:
   for the system text size or animations.
 - `device` names local devices only. Hosted device providers and the
   `/lease` entry stay in `@e2e-dev/mobile`.
+- A run holds its devices until it ends, also between tests. A second run by the
+  same user takes other devices, or fails when none is free. Runs of
+  `@e2e-dev/mobile` do not see this, so give the two engines different devices.
 - A run cannot attach to a device session that is open already.
   `AGENT_DEVICE_SESSION` does nothing, and `session` is only the start of the
   session's name.

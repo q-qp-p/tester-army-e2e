@@ -71,6 +71,7 @@ export function translateError(cause: unknown, operation: string, where?: string
       return new EngineError('NOT_ACTIONABLE', text, options);
     case 'UNSUPPORTED_CAPABILITY':
       return new EngineError('UNSUPPORTED_CAPABILITY', text, options);
+    case 'DEVICE_BUSY':
     case 'ENGINE_FAILURE':
       return new EngineError('ENGINE_FAILURE', text, options);
   }
@@ -86,8 +87,7 @@ export function staleOr(cause: unknown, operation: string, where?: string): Erro
 }
 
 export function isHeldElsewhere(error: unknown): boolean {
-  const failure = driverFailure(error);
-  return failure?.retryable === true && /\banother session drives the device\b/.test(failure.message);
+  return driverFailure(error)?.code === 'DEVICE_BUSY';
 }
 
 export function isUnreadableScreen(error: unknown): boolean {

@@ -23,7 +23,7 @@ const EMULATOR_SERIAL = /^emulator-\d+$/;
 const APKSIM_ID = /^apksim:/;
 
 export function reservationId(platform: MobilePlatform, id: string): string {
-  return platform === 'ios' && UDID.test(id) ? id.toUpperCase() : id;
+  return platform === 'ios' ? id.toUpperCase() : id;
 }
 
 export function isEmulatorSerial(id: string): boolean {

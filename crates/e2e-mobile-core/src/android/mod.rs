@@ -158,12 +158,18 @@ impl MobileBackend for Android {
             DriverFailure::invalid_argument(format!("{}: {device_id} is neither a connected device nor a virtual device of this machine", call.label()))
                 .with_hint("name a serial from `adb devices` or a virtual device from `emulator -list-avds`")
         })?;
-        let running =
-            describe_all(&server, &listed, call).into_iter().find(|device| device.kind != DeviceKind::Device && device.name == avd.name.replace('_', " "));
-        match running {
-            Some(device) => emulator::wait_until_booted(&server, &device.id, None, call),
+        let described = describe_all(&server, &listed, call);
+        let running = described.into_iter().find(|device| device.kind != DeviceKind::Device && device.name == avd.name.replace('_', " "));
+        // While one starts, only its console knows its name. Android runs no second one.
+        let starting = || listed.iter().find(|device| emulator::avd_of(&device.serial, call).as_ref() == Some(&avd.name)).map(|device| device.serial.clone());
+        match running.map(|device| device.id).or_else(starting) {
+            Some(serial) => emulator::wait_until_booted(&server, &serial, None, call),
             None => emulator::boot(&server, &avd.name, call),
         }
+    }
+
+    fn booted_from(&self, device_id: &str, call: &Call) -> Vec<String> {
+        if Server::new(None, None).is_local() { emulator::sources_of(device_id, &emulator::avds(), call) } else { Vec::new() }
     }
 
     fn open(&self, config: &DeviceSessionConfig, claim: &Claim, call: &Call) -> Outcome<OpenedSession> {

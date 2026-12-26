@@ -26,6 +26,7 @@ describe('error translation', () => {
     ['ELEMENT_NOT_FOUND', 'NOT_ACTIONABLE'],
     ['ELEMENT_NOT_ACTIONABLE', 'NOT_ACTIONABLE'],
     ['UNSUPPORTED_CAPABILITY', 'UNSUPPORTED_CAPABILITY'],
+    ['DEVICE_BUSY', 'ENGINE_FAILURE'],
     ['ENGINE_FAILURE', 'ENGINE_FAILURE'],
   ])('maps %s to %s, and to ACTION_MAY_HAVE_COMMITTED once input was delivered', (code, expected) => {
     const cause = failed(code, 'the device said no');

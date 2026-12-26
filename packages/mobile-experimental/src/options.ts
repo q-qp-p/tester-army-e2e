@@ -72,7 +72,8 @@ export interface MobileOptions<Platform extends MobilePlatform = MobilePlatform>
    * device under `<session>-<run id>-t<target hash>-<n>`, and a second context
    * beside it under that name with `-ctx-<id>` added. The name labels the
    * session in `context.metadata`, `context.unstable_raw`, and errors. One
-   * session at a time drives a device, over every process on the machine.
+   * session at a time drives a device, and a run holds its devices until it
+   * ends, over every process of this user on the machine.
    */
   readonly session?: string | undefined;
   /**

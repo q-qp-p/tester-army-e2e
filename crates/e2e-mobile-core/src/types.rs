@@ -836,6 +836,8 @@ pub enum DriverErrorCode {
     ElementNotActionable,
     /// The device, or its backend, has no way to do this.
     UnsupportedCapability,
+    /// Another session or run has the device.
+    DeviceBusy,
     EngineFailure,
     Timeout,
     Cancelled,

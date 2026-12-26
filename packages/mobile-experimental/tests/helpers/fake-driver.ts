@@ -18,7 +18,9 @@ export interface RecordedCall {
 export interface FakeDriver {
   readonly driver: MobileDriver;
   readonly calls: RecordedCall[];
+  readonly reserved: ReadonlySet<string>;
   respond(method: DriverMethod, responder: Responder): void;
+  holdElsewhere(...ids: readonly string[]): void;
   list(...devices: readonly (string | Partial<DeviceInfo>)[]): void;
   methods(from?: number): DriverMethod[];
   steps(from?: number): DriverMethod[];
@@ -37,8 +39,8 @@ export class Refusal extends Error {
   }
 }
 
-export function held(device: string): Refusal {
-  return new Refusal('ENGINE_FAILURE', `another session drives the device ${device}`, { retryable: true });
+function held(device: string): Refusal {
+  return new Refusal('DEVICE_BUSY', `another session drives the device ${device}`, { retryable: true });
 }
 
 export function unreadable(): Refusal {
@@ -65,6 +67,7 @@ function described({ method, args }: RecordedCall): unknown[] {
 
 export function createFakeDriver(platform: MobilePlatform = 'ios', coordinates: 'dp' | 'px' = 'dp'): FakeDriver {
   const calls: RecordedCall[] = [];
+  const reserved = new Set<string>();
   let sessions = 0;
   let recording = '';
   const unit = platform === 'ios' ? 'pt' : coordinates;
@@ -126,6 +129,16 @@ export function createFakeDriver(platform: MobilePlatform = 'ios', coordinates: 
       listDevices: (on, call) => answer('listDevices', on, call),
       bootDevice: (on, id, call) => answer('bootDevice', [on, id], call),
       doctor: (on, id, call) => answer('doctor', [on, id], call),
+      reserveDevice: async (_on, id, bootedFrom, call) => {
+        await responders.get('reserveDevice')?.(id, call, id);
+        if (reserved.has(id)) return { ok: false, error: held(id).failure };
+        reserved.add(id);
+        if (bootedFrom !== null) reserved.delete(bootedFrom);
+        return { ok: true, value: null };
+      },
+      releaseDevice: (_on, id) => {
+        reserved.delete(id);
+      },
       openSession: async (config: DeviceSessionConfig, call) => {
         const opened = await answer('openSession', config, call, config.deviceId);
         if (!opened.ok) return opened;
@@ -135,6 +148,10 @@ export function createFakeDriver(platform: MobilePlatform = 'ios', coordinates: 
       },
     },
     calls,
+    reserved,
+    holdElsewhere: (...ids) => {
+      for (const id of ids) reserved.add(id);
+    },
     respond: (method, responder) => {
       responders.set(method, responder);
     },

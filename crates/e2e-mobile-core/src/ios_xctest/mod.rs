@@ -36,7 +36,12 @@ impl MobileBackend for IosXctest {
 
     fn boot(&self, device_id: &str, call: &Call) -> Outcome<DeviceInfo> {
         let phone = devicectl::find(device_id, call)?;
-        phone.obstacle().map_or(Ok(phone.info()), Err)
+        if let Some(obstacle) = phone.obstacle() {
+            return Err(obstacle);
+        }
+        // Its first build takes minutes, and the runner outlives this call for the sessions to come.
+        self.launcher.open(&launch::Place::new(device_id, &signing::ThisMac(call))?, call)?;
+        Ok(phone.info())
     }
 
     fn open(&self, config: &DeviceSessionConfig, _claim: &Claim, call: &Call) -> Outcome<OpenedSession> {

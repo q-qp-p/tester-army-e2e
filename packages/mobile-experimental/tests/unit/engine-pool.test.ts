@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MobileResource } from '../../src/bindings.ts';
 import { surfaceOf } from '../../src/handle.ts';
-import { held, Refusal } from '../helpers/fake-driver.ts';
-import { autoAdvanceTimers, deferred } from '../helpers/engine.ts';
+import { Refusal } from '../helpers/fake-driver.ts';
+import { deferred } from '../helpers/engine.ts';
 import { cleanup, disposeHarnesses, harness, IOS_TARGET, type Harness } from '../helpers/harness.ts';
 
 beforeEach(() => {
@@ -26,32 +26,27 @@ function notices(): { readonly lines: string[]; readonly onEvent: (event: { read
   return { lines, onEvent: ({ message }) => lines.push(message) };
 }
 
-function heldBySomeone(h: Harness, ...ids: readonly string[]): void {
-  h.fake.respond('openSession', ({ deviceId }) => {
-    if (ids.includes(deviceId)) throw held(deviceId);
-  });
-}
-
 describe('prepare', () => {
-  it('binds one device per slot from a configured pool, and checks each by opening a driver on it, never the app', async () => {
+  it('binds one device per slot from a configured pool, held until the run is over, and opens nothing on it', async () => {
     const h = harness({ device: ['iPhone 17e', 'iPhone 17 Pro', 'iPhone Air'] });
     h.fake.list(E17, P17, 'iPhone Air');
     const { lines, onEvent } = notices();
-    const { resources, reservedResources } = await h.prepare({ demand: 2, onEvent });
+    const { resources, reservedResources, dispose } = await h.prepare({ demand: 2, onEvent });
     expect(resources).toEqual([
       { binding: { deviceId: 'U-17E', device: 'iPhone 17e' }, session: `e2e-run_1-${IOS_TARGET}-0`, receiptDir: expect.any(String) },
       { binding: { deviceId: 'U-17P', device: 'iPhone 17 Pro' }, session: `e2e-run_1-${IOS_TARGET}-1`, receiptDir: resources![0]!.receiptDir },
     ]);
     expect(JSON.parse(JSON.stringify(resources))).toEqual(resources);
     expect(reservedResources).toEqual(['U-17E', 'U-17P']);
-    expect(h.fake.methods()).toEqual(['listDevices', 'bootDevice', 'openSession', 'close', 'bootDevice', 'openSession', 'close']);
+    expect(h.fake.methods()).toEqual(['listDevices', 'bootDevice', 'bootDevice']);
     expect(lines).toEqual([
-      'preparing iPhone 17e (U-17E) (1 of 2)',
-      expect.stringMatching(/^iPhone 17e \(U-17E\): boot \d+\.\ds, driver \d+\.\ds$/),
-      'preparing iPhone 17 Pro (U-17P) (2 of 2)',
-      expect.stringMatching(/^iPhone 17 Pro \(U-17P\): boot \d+\.\ds, driver \d+\.\ds$/),
+      expect.stringMatching(/^iPhone 17e \(U-17E\) is ready after \d+\.\ds$/),
+      expect.stringMatching(/^iPhone 17 Pro \(U-17P\) is ready after \d+\.\ds$/),
       'driving 2 ios device(s); not driving iPhone Air',
     ]);
+    await expect(h.prepare({ overrides: { device: 'iPhone 17e' } })).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
+    await dispose!(cleanup());
+    expect(h.fake.reserved.size).toBe(0);
   });
 
   it('boots a device that is shut down, and binds the id it has once it runs', async () => {
@@ -62,7 +57,8 @@ describe('prepare', () => {
     const { resources } = await h.prepare({ onEvent });
     expect(h.fake.of('bootDevice')).toEqual([['android', 'Pixel_9']]);
     expect(driven(resources)).toEqual(['emulator-5556']);
-    expect(lines).toContain('booting Pixel 9 (Pixel_9)');
+    expect([...h.fake.reserved]).toEqual(['emulator-5556']);
+    expect(lines).toEqual(['booting Pixel 9 (Pixel_9)', expect.stringContaining('Pixel 9 (Pixel_9) is ready')]);
   });
 
   it('chooses an apksim instance only when `device`, a list, or E2E_DEVICE names it', async () => {
@@ -216,7 +212,7 @@ describe('prepare', () => {
 
     it('takes the one that is free, reserved for this run, or named, and all when every slot needs one', async () => {
       const oneFree = inCi();
-      heldBySomeone(oneFree, 'U-17E');
+      oneFree.fake.holdElsewhere('U-17E');
       expect(driven((await oneFree.prepare()).resources)).toEqual(['U-17P']);
       expect(driven((await inCi().prepare({ demand: 2 })).resources)).toEqual(['U-17E', 'U-17P']);
       expect(driven((await inCi().prepare({ reservedResources: ['U-17E'] })).resources)).toEqual(['U-17P']);
@@ -234,6 +230,12 @@ describe('prepare', () => {
     expect(driven((await h.prepare({ demand: 4 })).resources)).toEqual(['R58M12ABCDE', '1A2B3C4D', '5E6F7A8B', 'emulator-5554']);
   });
 
+  it('knows an iPhone that is reserved for this run by its UDID in either case', async () => {
+    const h = harness({ device: 'iPhone 17' });
+    h.fake.list({ id: '00008150-001A2B3C4D5E6F70', name: 'iPhone 17', kind: 'device' });
+    await expect(h.prepare({ reservedResources: ['00008150-001a2b3c4d5e6f70'] })).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
+  });
+
   it('lists no devices for a target that names its device by simulator UDID or emulator serial', async () => {
     for (const [device, platform] of [['emulator-5556', 'android'], [HELD_UDID, 'ios']] as const) {
       const h = harness({ device, platform });
@@ -242,7 +244,7 @@ describe('prepare', () => {
     }
   });
 
-  it.each(['listDevices', 'bootDevice', 'openSession'] as const)('ends the run when %s fails, without trying another device', async (method) => {
+  it.each(['listDevices', 'bootDevice'] as const)('ends the run when %s fails, without trying another device', async (method) => {
     const h = harness({ device: undefined });
     h.fake.list(E17, P17);
     h.fake.respond(method, () => {
@@ -251,15 +253,60 @@ describe('prepare', () => {
     await expect(h.prepare()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('simctl failed') });
     expect(h.fake.of(method)).toHaveLength(1);
   });
+
+  it('boots the devices of all slots at once, and lets go of every one when a boot fails', async () => {
+    const h = harness({ device: ['A', 'B'] });
+    h.fake.list('A', 'B');
+    h.fake.respond('bootDevice', async ([, id], { signal }) => {
+      if (id === 'B') throw new Refusal('ENGINE_FAILURE', 'simctl failed');
+      await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
+    });
+    await expect(h.prepare({ demand: 2 })).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('simctl failed') });
+    expect(h.fake.reserved.size).toBe(0);
+  });
+
+  it('is cancelled once the driver is done with the boot, with the device free for the next run', async () => {
+    const h = harness({ device: 'A' });
+    h.fake.list('A');
+    const booted = deferred();
+    h.fake.respond('bootDevice', () => booted.promise);
+    const cancel = new AbortController();
+    const refused = h.prepare({ signal: cancel.signal }).catch((cause: unknown) => ({ cause, reserved: [...h.fake.reserved] }));
+    await vi.waitFor(() => expect(h.fake.methods()).toContain('bootDevice'));
+    cancel.abort();
+    await new Promise(setImmediate);
+    expect([...h.fake.reserved]).toEqual(['A']);
+    booted.resolve();
+    expect(await refused).toMatchObject({ cause: { code: 'CANCELLED' }, reserved: [] });
+  });
+
+  it('lets go of a device whose reservation ends after the run was cancelled', async () => {
+    const h = harness({ device: 'A' });
+    h.fake.list('A');
+    const [asked, answered] = [deferred(), deferred()];
+    h.fake.respond('reserveDevice', () => {
+      asked.resolve();
+      return answered.promise;
+    });
+    const cancel = new AbortController();
+    const refused = h.prepare({ signal: cancel.signal }).catch((cause: unknown) => ({ cause, reserved: [...h.fake.reserved] }));
+    await asked.promise;
+    cancel.abort();
+    answered.resolve();
+    expect(await refused).toMatchObject({ cause: { code: 'CANCELLED' }, reserved: [] });
+    expect(h.fake.methods()).not.toContain('bootDevice');
+  });
 });
 
 describe('a device another session holds', () => {
   it('is passed over for the next free one, and the run gets fewer workers when there is none', async () => {
     const h = harness({ device: ['A', 'B', 'C'] });
     h.fake.list('A', 'B', 'C');
-    heldBySomeone(h, 'B');
+    h.fake.holdElsewhere('B');
     const { lines, onEvent } = notices();
-    expect(driven((await h.prepare({ demand: 2, onEvent })).resources)).toEqual(['A', 'C']);
+    const first = await h.prepare({ demand: 2, onEvent });
+    expect(driven(first.resources)).toEqual(['A', 'C']);
+    await first.dispose!(cleanup());
     expect(lines).toContain('another session drives B; trying the next free device');
     expect(driven((await h.prepare({ demand: 3 })).resources)).toEqual(['A', 'C']);
   });
@@ -267,61 +314,28 @@ describe('a device another session holds', () => {
   it('fails prepare with its refusal when no other device is left', async () => {
     const h = harness({ device: undefined });
     h.fake.list('A', 'B');
-    heldBySomeone(h, 'A', 'B');
+    h.fake.holdElsewhere('A', 'B');
     await expect(h.prepare()).rejects.toMatchObject({
       code: 'ENGINE_FAILURE',
       retryable: false,
-      message: expect.stringMatching(/another session drives the device B; no other ios device in the pool is free: boot another one, close the session that holds it, or name a free one/),
+      message: expect.stringMatching(/another session drives the device B; no other ios device in the pool is free: boot another one, end the run or session that holds it, or name a free one/),
     });
     await expect(h.prepare({ overrides: { device: 'A' } })).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining('another session drives the device A') });
   });
 
-  it('is waited for by the worker it was prepared for, since a worker that just ended may still hold it', async () => {
-    autoAdvanceTimers();
-    const h = harness();
-    let refusals = 2;
-    h.fake.respond('openSession', ({ deviceId }) => {
-      if (refusals-- > 0) throw held(deviceId);
-    });
-    await h.start();
-    expect(h.fake.of('openSession')).toHaveLength(3);
-
-    const taken = harness();
-    taken.fake.respond('openSession', ({ deviceId }) => {
-      throw held(deviceId);
-    });
-    const startedAt = Date.now();
-    await expect(taken.start()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('another session drives the device') });
-    expect(Date.now() - startedAt).toBeLessThan(6_000);
-  });
-
   it('is left to the run that got it first, and the other run takes the next free one', async () => {
-    autoAdvanceTimers();
-    const locked = new Set<string>();
-    const runs = [0, 1].map(() => {
-      const h = harness({ device: ['A', 'B'] });
-      h.fake.list('A', 'B');
-      h.fake.respond('openSession', ({ deviceId }) => {
-        if (locked.has(deviceId)) throw held(deviceId);
-      });
-      return h;
-    });
-    const [first, second] = runs as [Harness, Harness];
-    const [ours, theirs] = await Promise.all(runs.map(async (h) => (await h.prepare()).resources?.[0]));
-    expect(driven([ours!, theirs!])).toEqual(['A', 'A']);
-    await first.start({ resource: ours! });
-    locked.add('A');
-    const { lines, onEvent } = notices();
-    await second.start({ resource: theirs!, onEvent });
-    expect([first, second].map((h) => h.surface.boundDevice.deviceId)).toEqual(['A', 'B']);
-    expect(lines).toContain('another session drives A; trying the next free device');
-    await second.open();
+    const h = harness({ device: ['A', 'B'] });
+    h.fake.list('A', 'B');
+    const [first, second] = await Promise.all([h.prepare(), h.prepare()]);
+    expect([first, second].map(({ resources }) => driven(resources))).toEqual([['A'], ['B']]);
+    await first.dispose!(cleanup());
+    expect(driven((await h.prepare()).resources)).toEqual(['A']);
   });
 
   it('is passed over by a second context, which says so on its own handle', async () => {
     const h = harness({ device: ['A', 'B', 'C'] });
     h.fake.list('A', 'B', 'C');
-    heldBySomeone(h, 'B');
+    h.fake.holdElsewhere('B');
     const { lines, onEvent } = notices();
     await h.start({ resource: { binding: { deviceId: 'A', device: 'A' }, session: 'e2e-run-1-0' }, onEvent });
     await h.open();
@@ -334,19 +348,16 @@ describe('a device another session holds', () => {
   });
 });
 
-describe('a cancelled open', () => {
-  it.each(['start', 'prepare'] as const)('closes the device session that opens after %s was cancelled', async (phase) => {
-    const h = harness({ device: 'iPhone 17' });
-    const opened = deferred();
-    h.fake.respond('openSession', () => opened.promise);
-    const cancel = new AbortController();
-    const pending = phase === 'start' ? h.start({ signal: cancel.signal }) : h.prepare({ signal: cancel.signal });
-    const refused = expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
-    await vi.waitFor(() => expect(h.fake.methods()).toContain('openSession'));
-    cancel.abort();
-    await refused;
-    expect(h.fake.methods()).not.toContain('close');
-    opened.resolve();
-    await vi.waitFor(() => expect(h.fake.of('close')).toHaveLength(1));
-  });
+it('closes the device session that opens after start was cancelled', async () => {
+  const h = harness({ device: 'iPhone 17' });
+  const opened = deferred();
+  h.fake.respond('openSession', () => opened.promise);
+  const cancel = new AbortController();
+  const refused = expect(h.start({ signal: cancel.signal })).rejects.toMatchObject({ code: 'CANCELLED' });
+  await vi.waitFor(() => expect(h.fake.methods()).toContain('openSession'));
+  cancel.abort();
+  await refused;
+  expect(h.fake.methods()).not.toContain('close');
+  opened.resolve();
+  await vi.waitFor(() => expect(h.fake.of('close')).toHaveLength(1));
 });

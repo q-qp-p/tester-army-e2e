@@ -100,6 +100,8 @@ export interface MobileDriver {
   listDevices(platform: Platform, call: DriverCall): Promise<Envelope<DeviceList>>;
   bootDevice(platform: Platform, deviceId: string, call: DriverCall): Promise<Envelope<DeviceInfo>>;
   doctor(platform: Platform, deviceId: string | null, call: DriverCall): Promise<Envelope<DoctorReport>>;
+  reserveDevice(platform: Platform, deviceId: string, bootedFrom: string | null, call: DriverCall): Promise<Envelope<null>>;
+  releaseDevice(platform: Platform, deviceId: string): void;
   openSession(config: DeviceSessionConfig, call: DriverCall): Promise<Envelope<OpenMobileDriver>>;
 }
 

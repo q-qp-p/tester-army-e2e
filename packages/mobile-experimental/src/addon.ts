@@ -80,6 +80,10 @@ export function nativeDriver(load: () => NativeMobileDriver = loadNativeDriver):
     listDevices: (platform, call) => cancellable(null, call, (options) => addon().listDevices(platform, options)),
     bootDevice: (platform, deviceId, call) => cancellable(null, call, (options) => addon().bootDevice(platform, deviceId, options)),
     doctor: (platform, deviceId, call) => cancellable(null, call, (options) => addon().doctor(platform, deviceId, options)),
+    reserveDevice: (platform, deviceId, bootedFrom, call) => cancellable(null, call, (options) => addon().reserveDevice(platform, deviceId, bootedFrom, options)),
+    releaseDevice: (platform, deviceId) => {
+      addon().releaseDevice(platform, deviceId);
+    },
     openSession: async (config, call) => {
       const opened = await cancellable(null, call, (options) => addon().openSession(config, options));
       if (!opened.ok) return opened;

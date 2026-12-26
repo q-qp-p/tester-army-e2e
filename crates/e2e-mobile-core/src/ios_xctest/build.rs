@@ -13,7 +13,7 @@ use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 /// The start of the runner's bundle ids on a simulator, which needs no signature.
 const SIMULATOR_PREFIX: &str = "dev.e2e.mobile";
@@ -102,6 +102,27 @@ impl Artifact {
         self.dir.join(if self.phone { "Release-iphoneos" } else { "Release-iphonesimulator" }).join(format!("{TARGET}-Runner.app"))
     }
 
+    fn installs(&self) -> PathBuf {
+        self.dir.with_extension("installs.lock")
+    }
+
+    /// Keeps the build where it is, together with others that install it, until the file is dropped.
+    fn keep(&self, call: &Call) -> Outcome<File> {
+        lock_as(&self.installs(), File::try_lock_shared, call)
+    }
+
+    /// Puts new products in the place of the build, once nobody installs that one any more.
+    fn replace(&self, products: &Path, call: &Call) -> Outcome<()> {
+        let _alone = lock(&self.installs(), call)?;
+        // A build that expired is in the way. A runner that still runs from it keeps its open files.
+        let old = self.dir.with_extension("old");
+        let _ = std::fs::remove_dir_all(&old);
+        let _ = std::fs::rename(&self.dir, &old);
+        std::fs::rename(products, &self.dir).map_err(failed("cannot move the build to", &self.dir))?;
+        let _ = std::fs::remove_dir_all(&old);
+        Ok(())
+    }
+
     fn plan(&self) -> PathBuf {
         self.dir.join("runner.xctestrun")
     }
@@ -168,23 +189,29 @@ fn patch(plan: &mut Value, environment: &[(&str, String)]) -> Outcome<()> {
     Ok(())
 }
 
-/// The runner, built first when it is not there. One process builds while the others that need the same build wait.
-pub fn ensure(cache: &Path, key: String, signing: Option<&Signing>, udid: Option<&str>, call: &Call) -> Outcome<Artifact> {
+/// The runner, built first when it is not there. One process builds while the others that need the same build wait. No
+/// other build takes its place until the file is dropped, so keep that until the runner is installed.
+pub fn ensure(cache: &Path, key: String, signing: Option<&Signing>, udid: Option<&str>, call: &Call) -> Outcome<(Artifact, File)> {
     let artifact = Artifact::at(cache, key, signing);
-    if artifact.is_usable(udid) {
-        return Ok(artifact);
-    }
     private_dir(cache)?;
-    let _turn = lock(&cache.join(format!("{}.lock", artifact.key)), call)?;
+    let installing = artifact.keep(call)?;
     if artifact.is_usable(udid) {
-        return Ok(artifact);
+        return Ok((artifact, installing));
     }
+    drop(installing);
+    let _turn = lock(&cache.join(format!("{}.lock", artifact.key)), call)?;
+    let installing = artifact.keep(call)?;
+    if artifact.is_usable(udid) {
+        return Ok((artifact, installing));
+    }
+    drop(installing);
     let scratch = cache.join(format!("{}.partial", artifact.key));
     // What an earlier build left when its process was killed.
     let _ = std::fs::remove_dir_all(&scratch);
     let built = build(&artifact, &scratch, signing, udid, call);
     let _ = std::fs::remove_dir_all(&scratch);
     built?;
+    let installing = artifact.keep(call)?;
     if !artifact.is_usable(udid) {
         let team = signing.map(|signing| signing.team.as_str()).unwrap_or_default();
         return Err(DriverFailure::invalid_config(format!(
@@ -194,14 +221,18 @@ pub fn ensure(cache: &Path, key: String, signing: Option<&Signing>, udid: Option
             "register the device at developer.apple.com and refresh the profile in Xcode, or set E2E_IOS_ALLOW_PROVISIONING_UPDATES=1 to let Xcode do both",
         ));
     }
-    Ok(artifact)
+    Ok((artifact, installing))
 }
 
 /// A lock that every process on the machine shares, and that the system releases when its holder ends.
 pub fn lock(path: &Path, call: &Call) -> Outcome<File> {
+    lock_as(path, File::try_lock, call)
+}
+
+fn lock_as(path: &Path, try_lock: fn(&File) -> Result<(), TryLockError>, call: &Call) -> Outcome<File> {
     let file = File::options().create(true).truncate(false).write(true).mode(0o600).open(path).map_err(failed("cannot open", path))?;
     loop {
-        match file.try_lock() {
+        match try_lock(&file) {
             Ok(()) => return Ok(file),
             Err(TryLockError::WouldBlock) => call.wait(Duration::from_millis(50))?,
             Err(TryLockError::Error(error)) => return Err(failed("cannot lock", path)(error)),
@@ -264,14 +295,7 @@ fn build(artifact: &Artifact, scratch: &Path, signing: Option<&Signing>, udid: O
         return Err(DriverFailure::engine(format!("Xcode could not build the XCTest runner:\n{shown}")));
     };
     std::fs::rename(&plan, products.join("runner.xctestrun")).map_err(failed("cannot move", &plan))?;
-    // A build that expired is in the way. A runner that still runs from it keeps its open files.
-    let old = artifact.dir.with_extension(format!("{}.old", SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |time| time.as_millis())));
-    let replaced = std::fs::rename(&artifact.dir, &old).is_ok();
-    std::fs::rename(&products, &artifact.dir).map_err(failed("cannot move the build to", &artifact.dir))?;
-    if replaced {
-        let _ = std::fs::remove_dir_all(&old);
-    }
-    Ok(())
+    artifact.replace(&products, call)
 }
 
 #[cfg(test)]
@@ -295,6 +319,32 @@ mod tests {
         files(&root, &root, &mut found);
         found.sort();
         assert_eq!(found, SOURCES.map(|(path, _)| path));
+    }
+
+    #[test]
+    fn a_new_build_waits_for_the_installs_of_the_one_it_replaces() {
+        let cache = std::env::temp_dir().join(format!("e2e-build-{}", std::process::id()));
+        let artifact = Artifact::at(&cache, "iphoneos-1".into(), None);
+        let products = cache.join("products");
+        for (dir, content) in [(&artifact.dir, "old"), (&products, "new")] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join("runner.xctestrun"), content).unwrap();
+        }
+        let call = Call::new("boot", Duration::from_secs(60), crate::call::CancelToken::default());
+        let installs = [artifact.keep(&call).unwrap(), artifact.keep(&call).unwrap()];
+        std::thread::scope(|scope| {
+            let (done, replaced) = std::sync::mpsc::channel();
+            let (artifact, products, call) = (&artifact, &products, &call);
+            scope.spawn(move || done.send(artifact.replace(products, call)));
+            for install in installs {
+                assert!(replaced.recv_timeout(Duration::from_millis(100)).is_err(), "it was replaced while a phone installed it");
+                assert_eq!(std::fs::read_to_string(artifact.plan()).unwrap(), "old");
+                drop(install);
+            }
+            replaced.recv().unwrap().unwrap();
+        });
+        assert_eq!(std::fs::read_to_string(artifact.plan()).unwrap(), "new");
+        std::fs::remove_dir_all(&cache).unwrap();
     }
 
     #[test]

@@ -91,7 +91,8 @@ fn reserve_port(claims: &Path, taken: &[u16]) -> Outcome<Option<(u16, LockedFile
     let is_free = |port: u16| TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok();
     std::fs::create_dir_all(claims).map_err(|error| DriverFailure::engine(format!("could not create {}: {error}", claims.display())))?;
     for port in PORTS.step_by(2).filter(|port| !taken.contains(port)) {
-        let path = claims.join(format!("emulator-port-{port}.lock"));
+        // No claim of a device has a `~` in its name.
+        let path = claims.join(format!("~emulator-port-{port}.lock"));
         let failed = |error: std::io::Error| DriverFailure::engine(format!("could not claim the emulator port {port}: {}: {error}", path.display()));
         let file = File::options().create(true).truncate(false).write(true).open(&path).map_err(failed)?;
         match file.try_lock() {
@@ -136,6 +137,19 @@ fn boot_on(server: &Server, avd: &str, port: u16, options: &[&str], call: &Call)
     }
     let _ = std::fs::remove_file(&log);
     booted
+}
+
+/// The AVD that the emulator of a serial runs, by its console, which answers long before Android does.
+pub fn avd_of(serial: &str, call: &Call) -> Option<String> {
+    Console::open(port_of(serial)?, call).and_then(|mut console| console.avd(call)).ok()
+}
+
+/// The AVDs that the emulator of a serial may run: any of them when its console does not tell, and none for a phone.
+pub fn sources_of(serial: &str, avds: &[Avd], call: &Call) -> Vec<String> {
+    if port_of(serial).is_none() {
+        return Vec::new();
+    }
+    avd_of(serial, call).map_or_else(|| avds.iter().map(|avd| avd.name.clone()).collect(), |avd| vec![avd])
 }
 
 /// A machine nobody watches has no screen to show a window on.
