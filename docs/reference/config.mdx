@@ -687,7 +687,12 @@ launches. To have the runner start the app, declare it as a
 
 ```ts title="e2e.config.ts"
 services: {
-  web: server({ executable: 'pnpm', args: ({ port }) => ['dev', '--port', String(port)], readyPath: '/health' }),
+  web: server({
+    executable: 'pnpm',
+    args: ({ port }) => ['dev', '--port', String(port)],
+    readyPath: '/health',
+    autoStart: false, // start only for targets that use it
+  }),
 },
 targets: [
   {
@@ -724,9 +729,11 @@ one it can't drive.
 Old config keys fail at load with `INVALID_CONFIG`: a top-level `app` or
 `url`, `web({ url })`, a target's `command` or `readyUrl`, and a target's
 `app`. Move `command`, `readyUrl`, or `app.command` into a
-[`server()`](#server) service. Move `app.identity` to `appIdentity`,
-`app.environment` to `environment`, and the rest of the target's `app` into
-the engine's `app`.
+[`server()`](#server) service with [`autoStart: false`](#autostart), and name
+it in the engine's [`app: { service }`](#a-served-app) or the target's
+[`needs`](#needs) so it starts only for those targets. Move `app.identity` to
+`appIdentity`, `app.environment` to `environment`, and the rest of the
+target's `app` into the engine's `app`.
 </Note>
 
 <Fold>
