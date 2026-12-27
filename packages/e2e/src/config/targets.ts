@@ -71,11 +71,14 @@ export function resolveTargets(
   if (declared === undefined) {
     throw new ConfigurationError(
       'INVALID_CONFIG',
-      'targets is required: declare at least one target and the engine that drives it, e.g. targets: [{ engine }]',
+      "targets is required: declare at least one target, e.g. targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }] (import { web } from '@e2e-dev/web')",
     );
   }
   if (!Array.isArray(declared) || declared.length === 0) {
-    throw new ConfigurationError('INVALID_CONFIG', 'targets must be a non-empty array');
+    const message = isRecord(declared)
+      ? "targets must be a non-empty array, not an object; put each target in a list with name, e.g. targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }]"
+      : "targets must be a non-empty array, e.g. targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }]";
+    throw new ConfigurationError('INVALID_CONFIG', message);
   }
   const seen = new Set<string>();
   const defaulted = new Set<string>();
@@ -98,9 +101,11 @@ export function resolveTargets(
         `${where} needs an engine: name the one that drives it, such as web({ app: { url } }) from @e2e-dev/web, mobile({ platform, app: { bundleId } }) from @e2e-dev/mobile, or your own defineEngine(...)`,
       );
     }
-    if (typeof target.engine !== 'object' || target.engine === null) {
-      const type = target.engine === null ? 'null' : `a ${typeof target.engine}`;
-      const got = typeof target.engine === 'string' ? `the string ${JSON.stringify(target.engine)}` : type;
+    const rawEngine: unknown = target.engine;
+    if (typeof rawEngine !== 'object' || rawEngine === null) {
+      const fnName = typeof rawEngine === 'function' && rawEngine.name !== '' ? `the function ${rawEngine.name}` : undefined;
+      const type = rawEngine === null ? 'null' : fnName ?? `a ${typeof rawEngine}`;
+      const got = typeof rawEngine === 'string' ? `the string ${JSON.stringify(rawEngine)}` : type;
       throw new ConfigurationError(
         'INVALID_CONFIG',
         `${where} engine must be an engine, got ${got}; call the engine's factory: web({ app: { url } }) from @e2e-dev/web, mobile({ platform, app: { bundleId } }) from @e2e-dev/mobile, or your own defineEngine(...)`,

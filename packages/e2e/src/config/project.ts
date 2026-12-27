@@ -114,6 +114,8 @@ const REMOVED_TOP_LEVEL_KEYS: ReadonlyMap<string, string> = new Map([
 const FOREIGN_TOP_LEVEL_KEYS: Readonly<Record<string, string>> = {
   testDir: 'test files are selected by tests, a glob such as "tests/**/*.e2e.ts"',
   testMatch: 'test files are selected by tests, a glob such as "tests/**/*.e2e.ts"',
+  testIgnore: 'exclude files with a "!" entry in tests, e.g. tests: ["tests/**/*.e2e.ts", "!tests/wip/**"]',
+  outputDir: 'use output (default ".e2e") to set the results directory',
   app: APP_BELONGS_TO_ENGINE,
   url: APP_BELONGS_TO_ENGINE,
   baseURL: APP_BELONGS_TO_ENGINE,
@@ -122,6 +124,13 @@ const FOREIGN_TOP_LEVEL_KEYS: Readonly<Record<string, string>> = {
   use: 'browser options are engine options, and so is the app under test: engine: web({ app: { url }, ... })',
   projects: 'one target per browser or device: targets: [{ engine }]',
   agent: 'agents are named: agents: { default: <what agent held> }; e2e run --agent <name> runs with another',
+  model: "models belong on an agent: agents: { default: { model: gateway('...') } }",
+  browser: "browser is an engine option: targets: [{ engine: web({ browser: 'chromium', app: { url } }) }]",
+  headless: 'runs are headless by default; pass --headed on the CLI to show the browser',
+  viewport: 'viewport is an engine option: targets: [{ engine: web({ viewport: { width: 1280, height: 720 }, app: { url } }) }]',
+  env: 'pass environment variables to an app via server({ env }) in services, or declare secrets / credentials',
+  globalSetup: 'declare shared setup as a service in services with defineService(); use test.setup() only to prepare named sessions',
+  globalTeardown: 'run shared teardown after yield in a defineService() service',
   screen: 'the test-id attribute is an engine option: engine: web({ testIdAttribute })',
 };
 
@@ -159,7 +168,10 @@ export function resolveProjectConfig(input: ProjectConfig, options: ConfigOption
   const ci = isCiMode(env);
 
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new ConfigurationError('INVALID_CONFIG', 'config must be an object');
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      "config must be an object, e.g. export default { targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }] }",
+    );
   }
   for (const key of Object.keys(raw)) {
     const removed = REMOVED_TOP_LEVEL_KEYS.get(key);

@@ -218,7 +218,7 @@ async function modelChecks(config: ResolvedConfig, options: DoctorOptions): Prom
     return pending;
   };
   if (options.signal.aborted) return [];
-  return Promise.all(agents.map(([name, agent]) => modelCheck(name, agent, sdk, options.checkModel ? call : undefined)));
+  return Promise.all(agents.map(([name, agent]) => modelCheck(name, agent, sdk, options.env, options.checkModel ? call : undefined)));
 }
 
 function callKey(agent: ResolvedAgentConfig): string | undefined {
@@ -233,6 +233,7 @@ async function modelCheck(
   name: string,
   agent: ResolvedAgentConfig,
   sdkFailure: unknown,
+  env: NodeJS.ProcessEnv,
   call: ((model: ResolvedModel, agent: ResolvedAgentConfig) => Promise<unknown>) | undefined,
 ): Promise<DoctorCheck> {
   const executor = agent.executor === undefined ? {} : { executor: agent.executor.name };
@@ -259,7 +260,7 @@ async function modelCheck(
   if (sdkFailure !== undefined) return result('fail', errorOutcome(sdkFailure));
   const credentials: string[] = [];
   for (const provider of logins) {
-    const credential = await loginCredential(provider);
+    const credential = await loginCredential(provider, env);
     if (!credential.ok) return result('fail', { code: 'MODEL_UNAVAILABLE', message: credential.message });
     credentials.push(credential.message);
   }
@@ -277,7 +278,7 @@ async function modelCheck(
   if (roles.every((entry) => loginOf(entry.model.model) !== undefined)) {
     return result('pass', { message: credentials.join('; ') });
   }
-  const unset = [...new Set(roles.flatMap((entry) => unsetGatewayKey(entry.model) ?? []))];
+  const unset = [...new Set(roles.flatMap((entry) => unsetGatewayKey(entry.model, env) ?? []))];
   if (unset.length > 0) {
     return result('warn', {
       message: `${unset.join('; ')}: agent steps that call the model fail with MODEL_UNAVAILABLE, unless the model signs in another way; --check-model calls it`,
@@ -297,16 +298,19 @@ function doctorModel(model: ResolvedModel): DoctorModel {
   return { provider: redactError(model.provider), modelId: redactError(model.id) };
 }
 
-async function loginCredential(provider: ProviderId): Promise<{ readonly ok: boolean; readonly message: string }> {
+async function loginCredential(provider: ProviderId, env: NodeJS.ProcessEnv): Promise<{ readonly ok: boolean; readonly message: string }> {
   const { apiKeyFor, getProvider, loginHint } = await import('../oauth/providers.ts');
   const variable = getProvider(provider).apiKeyEnv;
-  if (variable !== undefined && apiKeyFor(provider) !== undefined) return { ok: true, message: `${variable} is set` };
+  if (variable !== undefined && apiKeyFor(provider, env) !== undefined) return { ok: true, message: `${variable} is set` };
   try {
     const { defaultCredentialStore } = await import('../oauth/store.ts');
-    if ((await defaultCredentialStore().get(provider)) !== undefined) return { ok: true, message: `the stored ${provider} login is present` };
+    if ((await defaultCredentialStore(env).get(provider)) !== undefined) return { ok: true, message: `the stored ${provider} login is present` };
     return { ok: false, message: `no stored ${provider} login: ${loginHint(provider)}` };
   } catch (cause) {
-    return { ok: false, message: `the ${provider} login could not be read: ${cause instanceof Error ? cause.message : String(cause)}` };
+    return {
+      ok: false,
+      message: `the ${provider} login could not be read: ${cause instanceof Error ? cause.message : String(cause)}; repair or remove the credentials file, then ${loginHint(provider)}`,
+    };
   }
 }
 
@@ -350,7 +354,10 @@ export function formatDoctorReport(report: DoctorReport): string {
   const failures = report.checks.filter((check) => check.status === 'fail').length;
   const warnings = report.checks.filter((check) => check.status === 'warn').length;
   const started = `e2e run can start here${warnings === 0 ? '' : `, with ${String(warnings)} ${warnings === 1 ? 'warning' : 'warnings'}`}`;
-  const verdict = failures === 0 ? picocolors.green(started) : picocolors.red(`${String(failures)} ${failures === 1 ? 'check' : 'checks'} failed`);
+  const verdict =
+    failures === 0
+      ? picocolors.green(started)
+      : picocolors.red(`${String(failures)} ${failures === 1 ? 'check' : 'checks'} failed - fix the ✗ items above and re-run e2e doctor`);
   return `${lines.join('\n')}\n\n${verdict}\n`;
 }
 

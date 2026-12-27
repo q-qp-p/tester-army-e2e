@@ -15,17 +15,42 @@ const ownRequire = createRequire(import.meta.url);
 let transform: typeof OxcTransform | undefined;
 let parser: typeof OxcParser | undefined;
 
+function findWindowsDllError(cause: unknown, seen = new Set<unknown>()): string | undefined {
+  if (typeof cause !== 'object' || cause === null || seen.has(cause)) return undefined;
+  seen.add(cause);
+  const message = cause instanceof Error ? cause.message : '';
+  const code = (cause as { code?: unknown }).code;
+  if (code === 'ERR_DLOPEN_FAILED' || /The specified module could not be found/i.test(message)) {
+    return message.split('\n')[0] || 'ERR_DLOPEN_FAILED';
+  }
+  if (cause instanceof AggregateError) {
+    for (const entry of cause.errors) {
+      const found = findWindowsDllError(entry, seen);
+      if (found !== undefined) return found;
+    }
+  }
+  return findWindowsDllError((cause as { cause?: unknown }).cause, seen);
+}
+
+function oxcLoadFix(name: 'oxc-transform' | 'oxc-parser', cause: unknown): string {
+  const full = cause instanceof Error ? cause.message : String(cause);
+  const reason = full.split('\n')[0];
+  const platform = `${process.platform}-${process.arch}`;
+  const dllReason = process.platform === 'win32' ? findWindowsDllError(cause) : undefined;
+  if (dllReason !== undefined) {
+    return `its native binding could not load on Windows (${dllReason}). Install the Microsoft Visual C++ Redistributable (${process.arch}) and reinstall dependencies without --omit=optional`;
+  }
+  if (/Cannot find native binding/.test(full)) {
+    return `its native binding for ${platform} (@${name}/binding-${platform}*) is not installed. npm skips it with --omit=optional, or when package-lock.json was written on another platform (npm/cli#4828): install again without --omit=optional, or delete package-lock.json and node_modules and run npm install`;
+  }
+  return `it could not be loaded (${reason})`;
+}
+
 function loadOxc(name: 'oxc-transform' | 'oxc-parser'): unknown {
   try {
     return ownRequire(name);
   } catch (cause) {
-    const reason = (cause instanceof Error ? cause.message : String(cause)).split('\n')[0];
-    const missingBinding = /Cannot find native binding/.test(String((cause as Error | undefined)?.message));
-    const platform = `${process.platform}-${process.arch}`;
-    const fix = missingBinding
-      ? `its native binding for ${platform} (@${name}/binding-${platform}*) is not installed. npm skips it with --omit=optional, or when package-lock.json was written on another platform (npm/cli#4828): install again without --omit=optional, or delete package-lock.json and node_modules and run npm install`
-      : `it could not be loaded (${reason})`;
-    throw new InfrastructureError('TYPESCRIPT_COMPILER_UNAVAILABLE', `e2e compiles TypeScript with oxc, and ${fix}`, { cause });
+    throw new InfrastructureError('TYPESCRIPT_COMPILER_UNAVAILABLE', `e2e compiles TypeScript with oxc, and ${oxcLoadFix(name, cause)}`, { cause });
   }
 }
 

@@ -216,7 +216,9 @@ describe('EnvCredentialStore', () => {
     expect(await store.list()).toEqual(['spacexsi']);
   });
 
-  it('rejects malformed JSON naming the variable', () => {
-    expect(() => new EnvCredentialStore('nope')).toThrow(new RegExp(`${CREDENTIALS_ENV} is not valid JSON`));
+  it('rejects malformed JSON naming the variable and recovery step', () => {
+    expect(() => new EnvCredentialStore('nope')).toThrow(
+      new RegExp(`${CREDENTIALS_ENV} is not valid JSON; fix or unset ${CREDENTIALS_ENV}`),
+    );
   });
 });

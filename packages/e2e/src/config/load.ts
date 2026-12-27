@@ -1,7 +1,8 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { ConfigurationError, InfrastructureError, isE2EError } from '@e2e-dev/core/lib/internal/errors';
 import { onBun } from '../internal/runtime.ts';
+import { shellArgument } from '../internal/shell.ts';
 import { withConfigSecretReferences } from '@e2e-dev/core/lib/secrets';
 import type { E2EConfig } from '../run-types.ts';
 import { recordConfigSource } from './config-identity.ts';
@@ -14,12 +15,21 @@ const CONFIG_LOOKALIKES = [
   'e2e.config.cjs',
   'e2e.config.cts',
   'e2e.config.json',
+  'e2e.config.yaml',
+  'e2e.config.yml',
+  'e2e.config.tsx',
+  'e2e.config.jsx',
   'e2e.config.mts.ts',
+  'e2e.config.js.ts',
   'e2e.ts',
   'e2e.json',
   'e2e-config.ts',
   'e2e.conf.ts',
 ] as const;
+
+const DATA_CONFIG_LOOKALIKE = /\.(?:json|ya?ml)$/iu;
+const SKIPPED_CHILD_DIRS = new Set(['node_modules', 'dist', 'build', 'out', 'coverage']);
+const MONOREPO_PARENTS = new Set(['apps', 'packages']);
 
 export interface DiscoveredConfig {
   readonly configPath: string | undefined;
@@ -63,16 +73,55 @@ function explicitConfigNotFound(cwd: string, explicitPath: string, absolute: str
   );
 }
 
-export function missingConfigError(cwd: string, alternative = 'pass --config <path>'): ConfigurationError {
+function findChildConfig(root: string): string | undefined {
+  const configIn = (dir: string): string | undefined => CONFIG_NAMES.find((name) => existsSync(path.join(dir, name)));
+  const childDirs = (dir: string): string[] => {
+    try {
+      return readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && !SKIPPED_CHILD_DIRS.has(entry.name))
+        .map((entry) => entry.name)
+        .toSorted();
+    } catch {
+      return [];
+    }
+  };
+  for (const child of childDirs(root)) {
+    const found = configIn(path.join(root, child));
+    if (found !== undefined) return `${child}/${found}`;
+  }
+  for (const parent of childDirs(root)) {
+    if (!MONOREPO_PARENTS.has(parent)) continue;
+    for (const child of childDirs(path.join(root, parent))) {
+      const found = configIn(path.join(root, parent, child));
+      if (found !== undefined) return `${parent}/${child}/${found}`;
+    }
+  }
+  return undefined;
+}
+
+export function missingConfigError(
+  cwd: string,
+  alternative = 'pass --config <path>',
+  nestedHint?: (file: string) => string,
+): ConfigurationError {
   const root = path.resolve(cwd);
   const lookalike = CONFIG_LOOKALIKES.find((name) => existsSync(path.join(root, name)));
   const names = `${CONFIG_NAMES.slice(0, -1).join(', ')}, or ${CONFIG_NAMES.at(-1)}`;
   const searched = `no ${names} found in ${root} or its parent directories`;
-  const remedy =
-    lookalike === undefined
-      ? `run e2e init to create one, or ${alternative}`
+  if (lookalike !== undefined) {
+    const remedy = DATA_CONFIG_LOOKALIKE.test(lookalike)
+      ? `found ${lookalike}, but only ${names} is loaded: replace it with e2e.config.ts exporting \`export default { targets: [...] }\``
       : `found ${lookalike}, but only ${names} is loaded: rename it and keep it an ES module`;
-  return new ConfigurationError('CONFIG_NOT_FOUND', `${searched}; ${remedy}`);
+    return new ConfigurationError('CONFIG_NOT_FOUND', `${searched}; ${remedy}`);
+  }
+  const nested = findChildConfig(root);
+  if (nested !== undefined) {
+    const how =
+      nestedHint?.(nested) ??
+      `run from ${shellArgument(path.posix.dirname(nested))}, or pass --config ${shellArgument(nested)}`;
+    return new ConfigurationError('CONFIG_NOT_FOUND', `${searched}; found ${nested}: ${how}`);
+  }
+  return new ConfigurationError('CONFIG_NOT_FOUND', `${searched}; run e2e init to create one, or ${alternative}`);
 }
 
 export interface ConfigLoadOptions {

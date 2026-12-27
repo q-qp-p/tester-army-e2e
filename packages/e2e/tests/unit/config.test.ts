@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { discoverConfig } from '../../src/config/load.ts';
+import { discoverConfig, missingConfigError } from '../../src/config/load.ts';
+import { sessionHints } from '../../src/session-tools/surface.ts';
 import { digestTargets } from '../../src/config/targets.ts';
 import { isCiMode, resolveProjectConfig, type CliOverrides } from '../../src/config/project.ts';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
@@ -334,8 +335,11 @@ describe('resolveConfig', () => {
   });
 
   it('requires explicit targets and rejects unknown, removed, or foreign top-level keys with guidance', () => {
-    expect(() => resolveConfig({} as E2EConfig, { projectRoot: ROOT, env: BASE_ENV })).toThrow(/targets is required/);
-    expect(() => resolve({ targets: {} as never })).toThrow(/targets must be a non-empty array/);
+    expect(() => resolveConfig({} as E2EConfig, { projectRoot: ROOT, env: BASE_ENV })).toThrow(/targets is required.*web\(\{ app: \{ url:/);
+    expect(() => resolve({ targets: {} as never })).toThrow(/targets must be a non-empty array, not an object/);
+    expect(() => resolve({ model: 'openai/gpt-5' } as never)).toThrow(/agents: \{ default: \{ model:/);
+    expect(() => resolve({ browser: 'chromium' } as never)).toThrow(/browser is an engine option/);
+    expect(() => resolve({ headless: false } as never)).toThrow(/pass --headed on the CLI/);
     expect(() => resolve({ app: { url: 'http://127.0.0.1:4000' } } as never)).toThrow(
       'unknown config key "app"; the engine takes the app under test: targets: [{ engine: web({ app: { url } }) }] for a browser',
     );
@@ -401,6 +405,10 @@ describe('resolveConfig', () => {
     expect(() => resolve({ targets: [{ name: 'api' }] } as never)).toThrow('target "api" needs an engine');
     expect(() => resolve({ targets: [{ ...WEB, engine: 'playwright' }] } as never)).toThrow(
       'target "web" engine must be an engine, got the string "playwright"; call the engine\'s factory',
+    );
+    const web = () => ({});
+    expect(() => resolve({ targets: [{ ...WEB, engine: web }] } as never)).toThrow(
+      'target "web" engine must be an engine, got the function web; call the engine\'s factory',
     );
     expect(() => resolve({ targets: [{ ...WEB, engine: { name: 'x', version: '1' } }] } as never)).toThrow(
       'target "web" engine "x": platform must be a non-empty string',
@@ -1229,6 +1237,37 @@ describe('discoverConfig', () => {
       expect(() => discoverConfig(root, path.join(root, 'missing.config.ts'))).toThrow(
         expect.objectContaining({ code: 'CONFIG_NOT_FOUND', message: `config file not found: ${path.join(root, 'missing.config.ts')}` }),
       );
+    });
+    inTree(['.git/', 'e2e.config.json'], (root) => {
+      expect(missingConfigError(root)).toMatchObject({
+        code: 'CONFIG_NOT_FOUND',
+        message: expect.stringContaining('found e2e.config.json, but only e2e.config.ts, e2e.config.mts, e2e.config.js, or e2e.config.mjs is loaded: replace it with e2e.config.ts'),
+      });
+    });
+    inTree(['.git/', 'apps/web/e2e.config.ts'], (root) => {
+      expect(missingConfigError(root)).toMatchObject({
+        code: 'CONFIG_NOT_FOUND',
+        message: expect.stringContaining('found apps/web/e2e.config.ts: run from apps/web, or pass --config apps/web/e2e.config.ts'),
+      });
+      const mcp = sessionHints('mcp');
+      expect(missingConfigError(root, mcp.missingConfigHint, mcp.nestedConfigHint)).toMatchObject({
+        code: 'CONFIG_NOT_FOUND',
+        message: expect.stringContaining('found apps/web/e2e.config.ts: pass config: "apps/web/e2e.config.ts" to open_session'),
+      });
+      const cliSession = sessionHints('cli');
+      expect(missingConfigError(root, cliSession.missingConfigHint, cliSession.nestedConfigHint)).toMatchObject({
+        code: 'CONFIG_NOT_FOUND',
+        message: expect.stringContaining('found apps/web/e2e.config.ts: run from apps/web, or pass --config apps/web/e2e.config.ts to e2e session open'),
+      });
+    });
+    inTree(['.git/', 'apps/client(web)/e2e.config.ts'], (root) => {
+      const quoted = (value: string) => (os.platform() === 'win32' ? `"${value}"` : `'${value}'`);
+      expect(missingConfigError(root)).toMatchObject({
+        code: 'CONFIG_NOT_FOUND',
+        message: expect.stringContaining(
+          `found apps/client(web)/e2e.config.ts: run from ${quoted('apps/client(web)')}, or pass --config ${quoted('apps/client(web)/e2e.config.ts')}`,
+        ),
+      });
     });
   });
 });

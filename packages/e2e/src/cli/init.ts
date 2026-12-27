@@ -15,6 +15,7 @@ import {
   type PackageManager,
 } from '../internal/package-manager.ts';
 import { CONFIG_NAMES, JS_CONFIG_NAMES } from '../config/names.ts';
+import { shellArgument } from '../internal/shell.ts';
 import { DOCS_URL } from './docs-url.ts';
 import { initStarStrip } from './star.ts';
 import {
@@ -801,11 +802,6 @@ function continueSteps(engines: readonly EngineId[], model: ScaffoldModel | unde
     ...(keys.length > 0 && !keys.some((key) => process.env[key] !== undefined) ? [`set ${keys[0]}`] : []),
     ...engines.flatMap((id) => getEnginePreset(id).pointAtApp ?? []),
   ];
-}
-
-function shellArgument(value: string): string {
-  if (/^[A-Za-z0-9_./@%+=:,-]+$/.test(value)) return value;
-  return os.platform() === 'win32' ? `"${value.replaceAll('"', '""')}"` : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 async function confirmSkillInstall(planned: SkillInstall, yes: boolean | undefined): Promise<boolean | symbol> {

@@ -91,9 +91,18 @@ export function loadNativeDriver(): DesktopDriver {
   const platform = `${process.platform}-${process.arch}`;
   const packageName = PLATFORM_PACKAGES[platform];
   if (packageName === undefined) {
-    throw new EngineError('UNSUPPORTED_CAPABILITY', `@e2e-dev/desktop has no native driver for ${process.platform} on ${process.arch}: it drives macOS apps, and Windows apps on x64`, { retryable: false });
+    const remedy =
+      process.platform === 'win32'
+        ? '; run under x64 Node.js or use another engine'
+        : '';
+    throw new EngineError(
+      'UNSUPPORTED_CAPABILITY',
+      `@e2e-dev/desktop has no native driver for ${process.platform} on ${process.arch}: it drives macOS apps, and Windows apps on x64${remedy}`,
+      { retryable: false },
+    );
   }
   const failures: string[] = [];
+  let dlopenFailed = false;
   const builds: readonly [string, () => string][] = [
     [path.join(import.meta.dirname, '..', `desktop.${platform}.node`), () => 'checkout build'],
     [packageName, () => (ownRequire(`${packageName}/package.json`) as { version: string }).version],
@@ -102,10 +111,22 @@ export function loadNativeDriver(): DesktopDriver {
     try {
       return { ...(ownRequire(specifier) as Native), version: version() };
     } catch (cause) {
-      failures.push(`${specifier}: ${(cause as Error).message.split('\n')[0] ?? ''}`);
+      const text = (cause as Error).message;
+      if ((cause as { code?: unknown }).code === 'ERR_DLOPEN_FAILED' || /The specified module could not be found/i.test(text)) {
+        dlopenFailed = true;
+      }
+      failures.push(`${specifier}: ${text.split('\n')[0] ?? ''}`);
     }
   }
-  throw new EngineError('ENGINE_FAILURE', `the desktop engine's native driver could not be loaded; install ${packageName}, which npm installs with @e2e-dev/desktop on this platform (${failures.join('; ')})`, { retryable: false });
+  const windowsDll =
+    process.platform === 'win32' && dlopenFailed
+      ? '; on Windows, install the Microsoft Visual C++ Redistributable (x64)'
+      : '';
+  throw new EngineError(
+    'ENGINE_FAILURE',
+    `the desktop engine's native driver could not be loaded; install ${packageName}, which npm installs with @e2e-dev/desktop on this platform (reinstall without --omit=optional, or regenerate package-lock.json if it was created on another OS${windowsDll}) (${failures.join('; ')})`,
+    { retryable: false },
+  );
 }
 
 export class DriverFailure extends Error {

@@ -288,10 +288,10 @@ export class DesktopSurface {
       if (this.platform === 'macos') {checks.push(
         status.accessibility
           ? { id: 'accessibility', status: 'pass', message: 'Accessibility permission granted' }
-          : { id: 'accessibility', status: 'fail', message: 'Allow the app that starts e2e in System Settings > Privacy & Security > Accessibility' },
+          : { id: 'accessibility', status: 'fail', message: 'Allow the app that starts e2e (your terminal or IDE) in System Settings > Privacy & Security > Accessibility, then restart it and re-run e2e doctor' },
         status.screenRecording
           ? { id: 'screen-recording', status: 'pass', message: 'Screen Recording permission granted' }
-          : { id: 'screen-recording', status: 'warn', message: 'Screenshots need Screen Recording: allow the app that starts e2e in System Settings > Privacy & Security > Screen Recording' },
+          : { id: 'screen-recording', status: 'warn', message: 'Screenshots need Screen Recording: allow your terminal or IDE in System Settings > Privacy & Security > Screen Recording, then restart it' },
       );}
     }
     const app = info.app;

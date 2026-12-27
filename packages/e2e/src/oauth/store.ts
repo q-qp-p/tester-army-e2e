@@ -149,14 +149,15 @@ function storedIds(all: CredentialsFile): string[] {
 }
 
 function parseCredentials(text: string, source: string): CredentialsFile {
+  const remedy = source === CREDENTIALS_ENV ? `; fix or unset ${CREDENTIALS_ENV}` : '';
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
-    throw new Error(`${source} is not valid JSON`, { cause });
+    throw new Error(`${source} is not valid JSON${remedy}`, { cause });
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`${source} must hold an object keyed by provider id`);
+    throw new Error(`${source} must hold an object keyed by provider id${remedy}`);
   }
   const out: CredentialsFile = {};
   for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {

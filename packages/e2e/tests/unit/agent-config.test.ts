@@ -315,6 +315,10 @@ describe('model resolution', () => {
     expect(() => resolve({ agents: { default: { model: { provider: 'openai', id: 'gpt-5.4-mini' } } } } as never)).toThrow(
       /agents\.default\.model must be an AI SDK model instance, e\.g\. gateway\('openai\/gpt-6-luna-fast'\) from 'ai'/,
     );
+    const gateway = () => ({});
+    expect(() => resolve({ agents: { default: { model: gateway } } } as never)).toThrow(
+      /agents\.default\.model must be an AI SDK model instance, not a function: call it with a model id/,
+    );
   });
 });
 
@@ -496,7 +500,7 @@ describe('named agents', () => {
     expect(() => resolve({ agents: { '..': {} } })).toThrow(/invalid agent name "\.\."/);
     expect(() => resolve({ agents: { '.': {} } })).toThrow(/invalid agent name "\."/);
     expect(resolve({ agents: { 'v1.2': {} } }).agents.has('v1.2')).toBe(true);
-    expect(() => resolve({ agents: [] } as never)).toThrow(/agents must be an object of agents by name/);
+    expect(() => resolve({ agents: [] } as never)).toThrow(/agents must be an object of agents by name, not an array/);
     expect(() => resolve({ agents: named('x') } as never)).toThrow(/agents must be an object of agents by name/);
   });
 

@@ -434,6 +434,12 @@ function resolveModel(model: ModelInstance | undefined, label: string): Resolved
       `${label} must be an AI SDK model instance, not the string ${JSON.stringify(model)}: import a provider and construct the model, e.g. gateway(${JSON.stringify(model)}) from 'ai' or openrouter(${JSON.stringify(model)}) from '@openrouter/ai-sdk-provider'`,
     );
   }
+  if (typeof model === 'function') {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      `${label} must be an AI SDK model instance, not a function: call it with a model id, e.g. gateway('openai/gpt-6-luna-fast') from 'ai'`,
+    );
+  }
   if (!isModelInstance(model)) {
     throw new ConfigurationError(
       'INVALID_CONFIG',

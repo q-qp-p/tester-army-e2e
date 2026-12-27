@@ -15,7 +15,8 @@ export type LoadedConfig = ResolvedRunConfig & { readonly configPath: string };
 export function locateProjectConfig(options: ProjectOptions & { readonly gateway?: SessionGateway | undefined }): string {
   const { configPath } = discoverConfig(options.cwd, options.configPath);
   if (configPath === undefined) {
-    throw missingConfigError(options.cwd, sessionHints(options.gateway ?? 'mcp').missingConfigHint);
+    const hints = sessionHints(options.gateway ?? 'mcp');
+    throw missingConfigError(options.cwd, hints.missingConfigHint, hints.nestedConfigHint);
   }
   return configPath;
 }

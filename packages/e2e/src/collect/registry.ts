@@ -617,7 +617,7 @@ function requireCollector(api: string): Collector {
   const collector = currentCollector();
   if (collector === undefined) {
     throw new CollectionError(
-      `${api} can only be called while a test module is being collected by the e2e runner`,
+      `${api} can only be called while a test module is being collected by the e2e runner; call it at the top level of a test file (not inside a test body or async callback) and run it with \`e2e run\``,
     );
   }
   return collector;

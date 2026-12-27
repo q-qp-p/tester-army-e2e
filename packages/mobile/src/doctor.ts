@@ -68,9 +68,13 @@ export async function mobileDoctor(runtime: MobileRuntime, info: DoctorInfo): Pr
     try {
       await runtime.ensureDaemon(info.signal);
     } catch (cause) {
+      if (info.signal.aborted) throw cause;
       const conflict = versionConflict(cause);
-      if (conflict === undefined) throw cause;
-      return [{ id: 'daemon-version', status: 'fail', message: `${conflict} Set AGENT_DEVICE_STATE_DIR to a separate directory for e2e doctor and e2e run.` }, ...(await buildCheck(options, info, async () => 'unknown'))];
+      if (conflict !== undefined) {
+        return [{ id: 'daemon-version', status: 'fail', message: `${conflict} Set AGENT_DEVICE_STATE_DIR to a separate directory for e2e doctor and e2e run.` }, ...(await buildCheck(options, info, async () => 'unknown'))];
+      }
+      if (isAgentDeviceError(cause) && cause.details?.reason === 'daemon-incompatible') throw cause;
+      return [{ id: 'agent-device', status: 'fail', message: daemonFailureMessage(options.platform, cause) }, ...(await buildCheck(options, info, async () => 'unknown'))];
     }
   }
   const client = createClient(found !== undefined ? 'e2e-doctor' : options.session ?? 'e2e-doctor');
@@ -101,11 +105,24 @@ export async function mobileDoctor(runtime: MobileRuntime, info: DoctorInfo): Pr
         if (reported.has(check.id)) continue;
         reported.add(check.id);
       }
-      const foundSummary = status === 'pass' || check.hint === undefined ? check.summary : `${check.summary} ${check.hint}`;
+      const baseSummary = status === 'pass' || check.hint === undefined ? check.summary : `${check.summary} ${check.hint}`;
+      const iosNote =
+        options.platform === 'ios' && process.platform !== 'darwin' && check.id === 'toolchain' && status === 'fail'
+          ? '; local iOS simulators require macOS - use a cloud device provider or run "e2e doctor --target <name>"'
+          : '';
+      const foundSummary = `${baseSummary}${iosNote}`;
       checks.push({ id: check.id, status, message: name === undefined || MACHINE_CHECKS.has(check.id) ? foundSummary : `"${name}": ${foundSummary}` });
     }
   }
   return checks;
+}
+
+function daemonFailureMessage(platform: MobileOptions['platform'], cause: unknown): string {
+  const detail = cause instanceof Error ? cause.message : String(cause);
+  if (platform === 'ios' && process.platform !== 'darwin') {
+    return `local iOS simulators require macOS (this machine is ${process.platform}); run on macOS, use a cloud device provider, or run "e2e doctor --target <name>" (${detail})`;
+  }
+  return `agent-device daemon failed to start: ${detail}; try "npx agent-device daemon stop" and re-run "e2e doctor"`;
 }
 
 async function doctorBindings(

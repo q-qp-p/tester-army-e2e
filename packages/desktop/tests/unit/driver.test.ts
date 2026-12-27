@@ -154,14 +154,20 @@ describe('loadNativeDriver', () => {
   );
 
   it.each([
-    ['linux', 'x64'],
-    ['win32', 'arm64'],
-  ] as const)('reports %s on %s as unsupported: no driver is built for it', (platform, arch) => {
+    ['linux', 'x64', 'drives macOS apps, and Windows apps on x64'],
+    ['win32', 'arm64', 'run under x64 Node.js'],
+  ] as const)('reports %s on %s as unsupported: no driver is built for it', (platform, arch, guidance) => {
     const real = { platform: Object.getOwnPropertyDescriptor(process, 'platform'), arch: Object.getOwnPropertyDescriptor(process, 'arch') };
     Object.defineProperty(process, 'platform', { value: platform, configurable: true });
     Object.defineProperty(process, 'arch', { value: arch, configurable: true });
     try {
-      expect(() => loadNativeDriver()).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining(`no native driver for ${platform} on ${arch}`) }));
+      expect(() => loadNativeDriver()).toThrow(
+        expect.objectContaining({
+          code: 'UNSUPPORTED_CAPABILITY',
+          message: expect.stringContaining(`no native driver for ${platform} on ${arch}`),
+        }),
+      );
+      expect(() => loadNativeDriver()).toThrow(guidance);
     } finally {
       if (real.platform !== undefined) Object.defineProperty(process, 'platform', real.platform);
       if (real.arch !== undefined) Object.defineProperty(process, 'arch', real.arch);

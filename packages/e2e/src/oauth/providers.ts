@@ -36,9 +36,9 @@ export function loginHint(id: ProviderId): string {
   return variable === undefined ? command : `${command} or set ${variable}`;
 }
 
-export function apiKeyFor(id: ProviderId): string | undefined {
+export function apiKeyFor(id: ProviderId, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const variable = PROVIDERS[id].apiKeyEnv;
-  const apiKey = variable === undefined ? undefined : process.env[variable]?.trim();
+  const apiKey = variable === undefined ? undefined : env[variable]?.trim();
   return apiKey === '' ? undefined : apiKey;
 }
 

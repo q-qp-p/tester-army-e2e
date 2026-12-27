@@ -86,6 +86,9 @@ function moduleErrorHint(message: string, cause: unknown, importer: string): str
   if (code === 'ERR_MODULE_NOT_FOUND') {
     const missing = /Cannot find (?:package|module) '([^']+)'/.exec(message)?.[1];
     if (missing?.startsWith('#') === true) return packageImportHint(typeof specifier === 'string' ? specifier : missing, importer);
+    if (missing !== undefined && /^[@~](?:\/|$)/.test(missing)) {
+      return `${missing} looks like a tsconfig path alias: e2e applies "compilerOptions.paths" to TypeScript/JSX files only; check the mapping and that the target file exists, or use a relative import`;
+    }
     if (missing !== undefined && !missing.startsWith('.') && !path.isAbsolute(missing)) {
       return missingPackageHint(packageNameOf(missing), importer);
     }
@@ -95,10 +98,39 @@ function moduleErrorHint(message: string, cause: unknown, importer: string): str
     const match = /Package subpath '([^']+)' is not defined by "exports" in (.+?package\.json)/.exec(message);
     return match === null ? '' : subpathHint(match[1]!, match[2]!);
   }
+  if (code === 'ERR_UNSUPPORTED_DIR_IMPORT') {
+    return 'import a file directly (such as `./dir/index.ts`) instead of the directory';
+  }
+  if (code === 'ERR_UNSUPPORTED_ESM_URL_SCHEME') {
+    if (/Received protocol '[a-z]:'/i.test(message)) {
+      return 'on Windows, convert file paths with `pathToFileURL(filePath).href` from `node:url` before calling `import()`';
+    }
+    return '';
+  }
+  const cjsHint = commonJsErrorHint(message, cause);
+  if (cjsHint !== '') return cjsHint;
   const missingExport = /The requested module '([^']+)' does not provide an export named '([^']+)'/.exec(message);
   if (missingExport !== null) return missingExportHint(missingExport[1]!, missingExport[2]!);
   const bunMissingExport = /^Export named '([^']+)' not found in module '([^']+)'/.exec(message);
   return bunMissingExport === null ? '' : missingExportHint(ownEntrySpecifier(bunMissingExport[2]!) ?? bunMissingExport[2]!, bunMissingExport[1]!);
+}
+
+function commonJsErrorHint(message: string, cause: unknown): string {
+  if (cause instanceof ReferenceError) {
+    if (/\b(?:module|exports) is not defined\b/.test(message)) {
+      return 'e2e runs configs and tests as ES modules: use `export default ...` or `export ...` instead of `module.exports`';
+    }
+    if (/\brequire is not defined\b/.test(message)) {
+      return 'e2e runs files as ES modules: use `import ... from \'...\'` instead of `require(...)`';
+    }
+    if (/\b__(?:dirname|filename) is not defined\b/.test(message)) {
+      return 'use `import.meta.dirname` (or `import.meta.filename`) in ES modules instead of `__dirname` / `__filename`';
+    }
+  }
+  if (cause instanceof SyntaxError && (message.includes('Cannot use import statement outside a module') || message.includes("Unexpected token 'export'"))) {
+    return 'add `"type": "module"` to package.json, or rename the file to `.ts` or `.mjs`';
+  }
+  return '';
 }
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));

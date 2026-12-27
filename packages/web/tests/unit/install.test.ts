@@ -201,7 +201,35 @@ describe('installBrowsers', () => {
     expect(message).toContain('fetch failed (getaddrinfo ENOTFOUND)');
     expect(message).toContain('set NODE_USE_ENV_PROXY=1 to download through HTTPS_PROXY');
     expect(message).toContain('run "npx @e2e-dev/web install chromium"');
+    expect(message).toContain('verify with "e2e doctor"');
     expect(readdirSync(cache)).toEqual([]);
+  });
+
+  it.each([
+    ['TLS inspection', Object.assign(new Error('unable to verify the first certificate'), { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' }), 'NODE_USE_SYSTEM_CA=1'],
+    ['expired TLS certificate', Object.assign(new Error('certificate has expired'), { code: 'CERT_HAS_EXPIRED' }), 'check your system clock'],
+    ['disk full', Object.assign(new Error('no space left'), { code: 'ENOSPC' }), 'E2E_BROWSERS_PATH'],
+    ['locked cache', Object.assign(new Error('operation not permitted'), { code: 'EPERM' }), 'check write permissions'],
+    ['network error without proxy', new Error('getaddrinfo ENOTFOUND'), 'E2E_DOWNLOAD_HOST'],
+  ])('adds a targeted fix for %s failures', async (_label, cause, expected) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let onAttempt: (() => void) | undefined;
+    const nextAttempt = () => new Promise<void>((resolve) => { onAttempt = resolve; });
+    serve(() => {
+      onAttempt?.();
+      throw new TypeError('fetch failed', { cause });
+    });
+    const first = nextAttempt();
+    const result = installBrowsers(['chromium'], context()).catch((error: unknown) => error);
+    await first;
+    const second = nextAttempt();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await second;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await result).toMatchObject({
+      code: 'BROWSER_INSTALL_FAILED',
+      message: expect.stringContaining(expected),
+    });
   });
 
   it.each([

@@ -608,6 +608,34 @@ describe('doctor', () => {
     ]);
   });
 
+  it('reports a daemon startup failure as an actionable agent-device check, naming macOS when iOS runs on Windows', async () => {
+    const h = doctorHarness({ platform: 'android' });
+    vi.spyOn(h.runtime, 'ensureDaemon').mockRejectedValueOnce(new Error('socket refused'));
+    expect(await h.engine.doctor!(info(h))).toEqual([
+      {
+        id: 'agent-device',
+        status: 'fail',
+        message: 'agent-device daemon failed to start: socket refused; try "npx agent-device daemon stop" and re-run "e2e doctor"',
+      },
+    ]);
+
+    const real = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    try {
+      const ios = doctorHarness({ platform: 'ios' });
+      vi.spyOn(ios.runtime, 'ensureDaemon').mockRejectedValueOnce(new Error('xcrun not found'));
+      expect(await ios.engine.doctor!(info(ios))).toEqual([
+        {
+          id: 'agent-device',
+          status: 'fail',
+          message: expect.stringContaining('local iOS simulators require macOS (this machine is win32)'),
+        },
+      ]);
+    } finally {
+      if (real !== undefined) Object.defineProperty(process, 'platform', real);
+    }
+  });
+
   it('reads a CDATA section in an XML plist as literal text', () => {
     const xml = Buffer.from('<plist version="1.0"><dict><key>CFBundleSupportedPlatforms</key><array><string><![CDATA[iPhoneSimulator]]></string></array><key>mixed</key><string>a &amp; <![CDATA[&amp;]]></string><key>nested</key><string><![CDATA[</string>]]></string></dict></plist>');
     const parsed = parsePlist(xml) as Record<string, unknown>;

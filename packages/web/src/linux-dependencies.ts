@@ -87,10 +87,15 @@ function run(command: string, args: readonly string[], { signal, capture = false
   });
 }
 
-async function runAsRoot(args: readonly string[], signal: AbortSignal): Promise<void> {
+async function runAsRoot(args: readonly string[], names: readonly BrowserName[], signal: AbortSignal): Promise<void> {
   const [command, ...rest] = process.getuid?.() === 0 ? args : ['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', ...args];
   const { code } = await run(command!, rest, { signal });
-  if (code !== 0) throw new InfrastructureError('BROWSER_INSTALL_FAILED', `"${args.slice(0, 2).join(' ')}" exited with code ${String(code)} while installing the system libraries the browser needs`);
+  if (code !== 0) {
+    throw new InfrastructureError(
+      'BROWSER_INSTALL_FAILED',
+      `"${args.slice(0, 2).join(' ')}" exited with code ${String(code)} while installing the system libraries the browser needs; fix the package manager error and re-run "npx @e2e-dev/web install ${names.join(' ')} --with-deps"`,
+    );
+  }
 }
 
 export async function installLinuxDependencies(names: readonly BrowserName[], log: (line: string) => void, signal: AbortSignal): Promise<void> {
@@ -109,9 +114,9 @@ export async function installLinuxDependencies(names: readonly BrowserName[], lo
     return undefined;
   });
   if (apt?.code !== 0) {
-    throw new InfrastructureError('BROWSER_INSTALL_FAILED', '--with-deps needs apt-get, which this system does not have; install the system libraries the browser needs with the package manager of this system');
+    throw new InfrastructureError('BROWSER_INSTALL_FAILED', '--with-deps needs apt-get, which this system does not have; install the system libraries the browser needs with the package manager of this system, then run "e2e doctor" to verify');
   }
-  await runAsRoot(['apt-get', 'update'], signal);
+  await runAsRoot(['apt-get', 'update'], names, signal);
   const { stdout } = await run('apt-cache', ['show', ...required.flat(), ...optional], { signal, capture: true });
   const available = new Set([...stdout.matchAll(/^Package: (\S+)$/gm)].map((match) => match[1]!));
   const missing = optional.filter((name) => !available.has(name));
@@ -120,5 +125,5 @@ export async function installLinuxDependencies(names: readonly BrowserName[], lo
     ...required.map((alternatives) => alternatives.find((name) => available.has(name)) ?? alternatives.at(-1)!),
     ...optional.filter((name) => available.has(name)),
   ];
-  await runAsRoot(['apt-get', 'install', '-y', '--no-install-recommends', ...packages], signal);
+  await runAsRoot(['apt-get', 'install', '-y', '--no-install-recommends', ...packages], names, signal);
 }

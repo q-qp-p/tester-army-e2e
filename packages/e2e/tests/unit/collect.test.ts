@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { collect, excludingEntry, relativeToRoot, selectPositionals } from '../../src/collect/collect.ts';
+import { select } from '../../src/collect/select.ts';
 import { collectFile } from '../../src/collect/collect-file.ts';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
 import { stubEngine } from '../helpers/fake-engine.ts';
@@ -315,5 +316,47 @@ describe('excludingEntry', () => {
   it('compares an existing file in its on-disk casing on a case-insensitive filesystem', (ctx) => {
     if (!caseInsensitiveFs) ctx.skip();
     expect(excludingEntry(root, tests, 'Tests/Agent/b.e2e.ts')).toBe('!tests/agent/**');
+  });
+});
+
+describe('near-miss and unmatched positional diagnostics', () => {
+  it('finds *.e2e.ts files placed outside the default tests/ directory and notes existing unmatched positionals', async () => {
+    const project = createProject({
+      'e2e/login.e2e.ts': '',
+      'dist/compiled.e2e.ts': '',
+      'packages/app/dist/compiled.e2e.ts': '',
+    });
+    try {
+      const resolved = resolveConfig({ targets: [{ name: 'web', engine: stubEngine('web') }] }, { projectRoot: project.dir });
+      const empty = await collect(resolved);
+      expect(empty.nearMisses).toEqual(['e2e/login.e2e.ts']);
+      expect(() => select(empty, resolved)).toThrow('set tests in the config to "e2e/**/*.e2e.ts"');
+
+      mkdirSync(path.join(project.dir, 'tests'), { recursive: true });
+      writeFileSync(path.join(project.dir, 'tests/ok.e2e.ts'), '');
+      const partial = await collect(resolved, ['e2e/login.e2e.ts']);
+      expect(() => select(partial, resolved)).toThrow('e2e/login.e2e.ts (exists, but does not match the config globs: "tests/**/*.e2e.ts")');
+    } finally {
+      project.cleanup();
+    }
+  });
+
+  it('keeps files excluded by one target out of near-miss discovery across other targets', async () => {
+    const project = createProject({ 'a/wip/checkout.e2e.ts': '' });
+    try {
+      const resolved = resolveConfig(
+        {
+          targets: [
+            { name: 'a', engine: stubEngine('web'), tests: ['a/**/*.e2e.ts', '!a/wip/**'] },
+            { name: 'b', engine: stubEngine('web'), tests: ['b/**/*.e2e.ts'] },
+          ],
+        },
+        { projectRoot: project.dir },
+      );
+      const empty = await collect(resolved);
+      expect(empty.nearMisses).toEqual([]);
+    } finally {
+      project.cleanup();
+    }
   });
 });

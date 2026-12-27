@@ -1,3 +1,6 @@
+import path from 'node:path';
+import { shellArgument } from '../internal/shell.ts';
+
 /**
  * Gateway-specific phrasing for live sessions. Both `e2e mcp` and `e2e session`
  * drive the same `SessionHost` and tool catalog; only the hints in replies and
@@ -52,6 +55,10 @@ function buildHints(gateway: SessionGateway) {
     missingConfigHint: cli
       ? 'pass --engine to e2e session open to open a session without one: --engine @e2e-dev/web --url <app URL>, or --engine \'{"package":"@e2e-dev/mobile","options":{"platform":"ios"}}\' --app \'{"bundleId":"<app>"}\''
       : 'pass engine to open_session to open a session without one: {engine: {package: "@e2e-dev/web", options: {app: {url: "<app URL>"}}}}, or {engine: {package: "@e2e-dev/mobile", options: {platform: "ios", app: {bundleId: "<app>"}}}}',
+    nestedConfigHint: (file: string) =>
+      cli
+        ? `run from ${shellArgument(path.posix.dirname(file))}, or pass --config ${shellArgument(file)} to e2e session open`
+        : `pass config: ${JSON.stringify(file)} to open_session`,
     missingAppHint: cli
       ? 'Pass --url <app URL> for a web app, or the engine\'s app option as --app <json>, like --app \'{"bundleId":"<app>"}\''
       : 'Pass it in the engine\'s options, like {engine: {package: "@e2e-dev/web", options: {app: {url: "<app URL>"}}}}',

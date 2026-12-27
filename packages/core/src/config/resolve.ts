@@ -336,9 +336,10 @@ export function resolveAgents(
   selected: readonly string[] | undefined,
 ): { agents: ReadonlyMap<string, ResolvedAgentConfig>; agentNames: readonly string[]; agent: ResolvedAgentConfig } {
   if (raw !== undefined && (!isRecord(raw) || isStepExecutor(raw))) {
+    const extra = Array.isArray(raw) ? ', not an array' : '';
     throw new ConfigurationError(
       'INVALID_CONFIG',
-      'agents must be an object of agents by name: agents: { default: { model } }',
+      `agents must be an object of agents by name${extra}: agents: { default: { model } }`,
     );
   }
   const agents = new Map<string, ResolvedAgentConfig>();

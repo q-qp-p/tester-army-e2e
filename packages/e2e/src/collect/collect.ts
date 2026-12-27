@@ -115,8 +115,18 @@ const NEAR_MISS_SUFFIXES = [
   '*.e2e.spec.ts',
 ];
 
-function findNearMissTestFiles(projectRoot: string, patterns: readonly string[]): string[] {
-  const { include, exclude } = compileGlobList(patterns);
+const E2E_SUFFIXES = [
+  '*.e2e.ts',
+  '*.e2e.mts',
+  '*.e2e.js',
+  '*.e2e.mjs',
+  '*.e2e.tsx',
+];
+
+function findNearMissTestFiles(projectRoot: string, patternLists: readonly (readonly string[])[]): string[] {
+  const compiled = patternLists.map((patterns) => compileGlobList(patterns));
+  const include = compiled.flatMap((entry) => entry.include);
+  const exclude = compiled.flatMap((entry) => entry.exclude);
   const prefixes = new Set(
     include.map((glob) => {
       const literal = literalPrefix(glob);
@@ -124,12 +134,14 @@ function findNearMissTestFiles(projectRoot: string, patterns: readonly string[])
       return literal.join('/');
     }),
   );
-  const candidates = [...prefixes].flatMap((prefix) =>
+  const scoped = [...prefixes].flatMap((prefix) =>
     NEAR_MISS_SUFFIXES.map((suffix) => (prefix === '' ? `**/${suffix}` : `${prefix}/**/${suffix}`)),
   );
-  return discoverFiles(projectRoot, candidates).filter(
-    (file) => ![...include, ...exclude].some((glob) => matchesGlob(glob, file)),
-  );
+  const elsewhere = E2E_SUFFIXES.map((suffix) => `**/${suffix}`);
+  const candidates = [...new Set([...scoped, ...elsewhere])];
+  return discoverFiles(projectRoot, [...candidates, '!**/dist/**', '!**/build/**'])
+    .filter((file) => ![...include, ...exclude].some((glob) => matchesGlob(glob, file)))
+    .toSorted(compareCodePoints);
 }
 
 interface TargetScope {
@@ -324,11 +336,11 @@ export function relativeToRoot(
     ? platformPath.relative(projectRoot, filePath)
     : filePath;
   if (platformPath.isAbsolute(relative)) {
-    throw new CollectionError(`test file is outside the project root: ${filePath}`);
+    throw new CollectionError(`test file is outside the project root (${projectRoot}): ${filePath}; run from the directory holding e2e.config.* or pass --config <path>`);
   }
   const normalized = path.posix.normalize(relative.split(platformPath.sep).join('/'));
   if (normalized === '..' || normalized.startsWith('../')) {
-    throw new CollectionError(`test file is outside the project root: ${filePath}`);
+    throw new CollectionError(`test file is outside the project root (${projectRoot}): ${filePath}; run from the directory holding e2e.config.* or pass --config <path>`);
   }
   return normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
 }
@@ -503,7 +515,7 @@ export async function collect(
     tests: files.flatMap((file) => file.tests),
     nearMisses:
       discovered.length === 0
-        ? [...new Set(targetGlobLists(config.targets).flatMap((list) => findNearMissTestFiles(config.projectRoot, list.tests)))].toSorted(compareCodePoints)
+        ? findNearMissTestFiles(config.projectRoot, targetGlobLists(config.targets).map((list) => list.tests))
         : [],
     unmatchedPositionals: unmatched,
     uncollected,
