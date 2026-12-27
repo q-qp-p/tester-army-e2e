@@ -119,6 +119,10 @@ describe('replay checks', () => {
     expect(checkFailure(checks, [], reading('Download 16.03 Mbps'))).toBeUndefined();
     expect(checksHold(checks, reading('Download 1,234.56 Mbps'))).toBe(true);
     expect(checksHold(checks, reading('Download 1,23.4 Mbps'))).toBe(false);
+    for (const text of ['Download 1 234,56 Mbps', 'Download 1.234,56 Mbps', 'Download 1,23,456.00 Mbps']) expect(checksHold(checks, reading(text)), text).toBe(true);
+    const order = [{ testId: 'download', check: 'pattern', expected: 'Order #{integer} placed' }] as const;
+    expect(checksHold(order, reading('Order #1,012 placed'))).toBe(true);
+    expect(checksHold(order, reading('Order #1,012.50 placed'))).toBe(false);
     expect(checksHold(checks, reading('Download 0.00 Mbps'))).toBe(false);
     expect(checksHold(checks, reading('Download unavailable, 0 Mbps'))).toBe(false);
     expect(readChecks([{ ...checks[0], expected: 'Download {anything} Mbps' }])).toBeUndefined();

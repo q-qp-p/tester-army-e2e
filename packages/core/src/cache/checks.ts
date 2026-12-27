@@ -45,12 +45,17 @@ function numericSlot(pattern: string): { prefix: string; suffix: string; positiv
   return { prefix, suffix, positive: slot === 'positive' };
 }
 
+const GROUPED = String.raw`\d{1,3}([,.' ])\d{3}(?:\1\d{3})*`;
+const LAKHS = String.raw`\d{1,2}(?:,\d{2})+,\d{3}`;
+const INTEGER = new RegExp(String.raw`^(?:\d+|${GROUPED}|${LAKHS})$`, 'u');
+const DECIMAL = new RegExp(String.raw`^(?:\d+(?:[.,]\d+)?|${GROUPED}(?:(?!\1)[.,]\d+)?|${LAKHS}(?:\.\d+)?)$`, 'u');
+
 export function matchesPattern(expected: string, text: string): boolean {
   const slot = numericSlot(expected);
   const actual = normalizeText(text);
   if (!slot || !actual.startsWith(slot.prefix) || !actual.endsWith(slot.suffix)) return false;
   const number = actual.slice(slot.prefix.length, actual.length - slot.suffix.length);
-  return slot.positive ? /^(?:\d+(?:[.,]\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)$/u.test(number) && /[1-9]/u.test(number) : /^\d+$/u.test(number);
+  return slot.positive ? DECIMAL.test(number) && /[1-9]/u.test(number) : INTEGER.test(number);
 }
 
 const RECORD_ID = /^[A-Z]?[a-z]+(?:-[a-z]+)*(?:-\d+)+$/u;
