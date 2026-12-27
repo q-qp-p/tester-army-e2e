@@ -7,7 +7,8 @@ import { onConfigLoaded } from '../config/loaded-listeners.ts';
 import { collectEnvironment, statedIdentity } from './environment.ts';
 import { cliSessionEvent, type TelemetryEvent } from './session-event.ts';
 import { postBatch, type PostHogEvent } from './posthog.ts';
-import { anonymousProjectId, type ProjectIdentity } from './project.ts';
+import { anonymousProjectId, ciProjectId, type ProjectIdentity } from './project.ts';
+import { dispatchBatch } from './sender.ts';
 import { preferencesPath, TelemetryStore, telemetryConfigDir } from './store.ts';
 
 export const NOTICE_VERSION = 4;
@@ -24,6 +25,7 @@ export interface TelemetryOptions {
   readonly fetch?: typeof fetch;
   readonly write?: (text: string) => void;
   readonly projectId?: typeof anonymousProjectId;
+  readonly endpoint?: string;
 }
 
 function noticeText(): string {
@@ -48,9 +50,10 @@ export class Telemetry {
   private readonly env: NodeJS.ProcessEnv;
   private readonly cwd: string;
   private readonly configDir: string;
-  private readonly fetchImpl: typeof fetch;
+  private readonly fetchImpl: typeof fetch | undefined;
   private readonly write: (text: string) => void;
-  private readonly projectId: typeof anonymousProjectId;
+  private readonly projectId: typeof anonymousProjectId | undefined;
+  private readonly endpoint: string | undefined;
   private readonly checkout: boolean;
   private configDisabled = false;
   private readonly statedId: string | undefined;
@@ -69,10 +72,11 @@ export class Telemetry {
     this.env = options.env ?? process.env;
     this.cwd = options.cwd ?? process.cwd();
     this.configDir = options.configDir ?? telemetryConfigDir(this.env);
-    this.fetchImpl = options.fetch ?? fetch;
+    this.fetchImpl = options.fetch;
     const stderr = process.stderr.write.bind(process.stderr);
     this.write = options.write ?? ((text) => void stderr(text));
-    this.projectId = options.projectId ?? anonymousProjectId;
+    this.projectId = options.projectId;
+    this.endpoint = options.endpoint;
     this.checkout = options.checkout ?? false;
     this.statedId = statedIdentity(this.env);
   }
@@ -145,7 +149,6 @@ export class Telemetry {
   session(command: string, flags: readonly string[] = []): void {
     if (!this.enabled) return;
     this.command = { name: command, flags };
-    this.lookUpProject();
   }
 
   discardSession(): void {
@@ -163,11 +166,12 @@ export class Telemetry {
   record(event: TelemetryEvent): void {
     if (!this.enabled) return;
     this.queue.push(event);
-    this.lookUpProject();
   }
 
-  private lookUpProject(): void {
-    this.project ??= this.projectId(this.cwd, this.env);
+  private lookUpProject(): Promise<ProjectIdentity | undefined> {
+    const resolve = this.projectId ?? anonymousProjectId;
+    this.project ??= resolve(this.cwd, this.env);
+    return this.project;
   }
 
   private sessionEvent(): TelemetryEvent[] {
@@ -191,18 +195,14 @@ export class Telemetry {
     return sending;
   }
 
-  private async send(events: readonly TelemetryEvent[], maxWaitMs: number): Promise<void> {
-    if (events.length === 0) return;
-    const store: TelemetryStore | undefined = this.statedId === undefined ? this.store() : undefined;
-    store?.reload();
-    const distinctId = this.distinctId;
-    if (distinctId === undefined) return;
-    this.printNotice();
-    const deadline = AbortSignal.timeout(maxWaitMs);
-    const project = await Promise.race([this.project, aborted(deadline)]);
-    if (!this.enabled) return;
+  private buildItems(
+    events: readonly TelemetryEvent[],
+    store: TelemetryStore | undefined,
+    distinctId: string,
+    project: ProjectIdentity | undefined,
+  ): PostHogEvent[] {
     const environment = collectEnvironment({ env: this.env, cwd: this.cwd, version: this.version });
-    const items: PostHogEvent[] = events.map((event) => ({
+    return events.map((event) => ({
       event: event.name,
       timestamp: event.at ?? timestamp(),
       properties: {
@@ -220,10 +220,38 @@ export class Telemetry {
         $geoip_disable: true,
       },
     }));
+  }
+
+  private async send(events: readonly TelemetryEvent[], maxWaitMs: number): Promise<void> {
+    if (events.length === 0) return;
+    const store: TelemetryStore | undefined = this.statedId === undefined ? this.store() : undefined;
+    store?.reload();
+    const distinctId = this.distinctId;
+    if (distinctId === undefined) return;
+    this.printNotice();
+    if (!this.debug && this.fetchImpl === undefined && this.projectId === undefined) {
+      if (!this.enabled) return;
+      const fallbackProject = ciProjectId(this.env);
+      dispatchBatch({
+        events: this.buildItems(events, store, distinctId, undefined),
+        cwd: this.cwd,
+        ...(fallbackProject === undefined ? {} : { fallbackProject }),
+        ...(this.endpoint === undefined ? {} : { endpoint: this.endpoint }),
+      });
+      return;
+    }
+    const deadline = AbortSignal.timeout(maxWaitMs);
+    const project = await Promise.race([this.lookUpProject(), aborted(deadline)]);
+    if (!this.enabled) return;
+    const items = this.buildItems(events, store, distinctId, project);
     if (this.debug) {
       for (const item of items) this.write(`[telemetry] ${JSON.stringify(item)}\n`);
       return;
     }
-    await postBatch(items, { signal: deadline, fetch: this.fetchImpl });
+    await postBatch(items, {
+      signal: deadline,
+      fetch: this.fetchImpl ?? fetch,
+      ...(this.endpoint === undefined ? {} : { endpoint: this.endpoint }),
+    });
   }
 }

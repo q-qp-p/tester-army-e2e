@@ -82,8 +82,9 @@ session, and the `e2e session` daemon sends one `e2e_session` per session. `--he
 nothing, on any command. `run()` and `explore()` from `e2e/runner` send no
 session event, only one `e2e_run_completed` per call that returns a report.
 
-The events go in one request when the command, `run()`, or `explore()` ends, with a
-two-second deadline. `e2e mcp` and the `e2e session` daemon send each session event in its own request,
+The events go in one request from a detached background process with a
+five-second timeout when the command, `run()`, or `explore()` ends, so the
+caller exits without waiting on the network. `e2e mcp` and the `e2e session` daemon send each session event in its own request,
 and `e2e run --watch` sends each run's event when that run ends.
 
 Events hold only the properties below. An error code that isn't an upper-case

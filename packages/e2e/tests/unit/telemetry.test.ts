@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { sha256Hex } from '@e2e-dev/core/lib/internal/ids';
 import { runsFromCheckout } from '../../src/telemetry/checkout.ts';
 import { EVENT_CLI_SESSION, EVENT_RUN_COMPLETED, runCompletedEvent, type RunContext } from '../../src/telemetry/events.ts';
 import { POSTHOG_HOST, POSTHOG_PROJECT_KEY } from '../../src/telemetry/posthog.ts';
@@ -482,6 +485,94 @@ describe('Telemetry', () => {
     await prompt.telemetry.flush();
     expect(prompt.sent.calls[0]!.body.batch[0]!.properties['project_id']).toBe('f'.repeat(64));
     expect(prompt.sent.calls[0]!.body.batch[0]!.properties['project_id_source']).toBe('root-commit');
+  });
+
+  it('defers project lookup until a batch is actually sent', async () => {
+    let lookups = 0;
+    const projectId = async () => {
+      lookups += 1;
+      return { id: 'a'.repeat(64), source: 'root-commit' as const };
+    };
+    const disabled = create({ projectId });
+    disabled.telemetry.session('run', []);
+    disabled.telemetry.record(runCompletedEvent(sampleReport(), RUN));
+    disabled.telemetry.applyConfig({ telemetry: false });
+    await disabled.telemetry.flush();
+
+    const discarded = create({ projectId });
+    discarded.telemetry.session('run', []);
+    discarded.telemetry.discardSession();
+    await discarded.telemetry.flush();
+    expect(lookups).toBe(0);
+  });
+
+  it('dispatches batches in a detached background process without blocking flush and resolves git project_id out of band', async () => {
+    const cwd = tempDir();
+    const root = initRepo(cwd);
+    const configDir = tempDir();
+    const output: string[] = [];
+
+    let responded = false;
+    let releaseResponse: () => void = () => undefined;
+    const responseGate = new Promise<void>((resolve) => {
+      releaseResponse = resolve;
+    });
+    let resolveReceived: (body: SentBatch['body']) => void = () => undefined;
+    const received = new Promise<SentBatch['body']>((resolve) => {
+      resolveReceived = resolve;
+    });
+
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => void chunks.push(chunk));
+      req.on('end', () => {
+        resolveReceived(JSON.parse(Buffer.concat(chunks).toString('utf8')) as SentBatch['body']);
+        void responseGate.then(() => {
+          responded = true;
+          res.writeHead(200);
+          res.end();
+        });
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    onTestFinished(async () => {
+      releaseResponse();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+    const { port } = server.address() as AddressInfo;
+
+    const telemetry = new Telemetry({
+      version: '1.2.3',
+      env: {},
+      cwd,
+      configDir,
+      write: (text) => void output.push(text),
+      endpoint: `http://127.0.0.1:${port}/batch/`,
+    });
+    telemetry.notice();
+    telemetry.session('run', ['--headed']);
+    telemetry.endSession(0);
+
+    await telemetry.flush(60_000);
+    expect(responded).toBe(false);
+    expect(output).toHaveLength(1);
+    expect(output[0]).toContain('e2e collects anonymous usage telemetry');
+
+    const body = await received;
+    releaseResponse();
+    expect(body.api_key).toBe(POSTHOG_PROJECT_KEY);
+    expect(body.batch).toHaveLength(1);
+    const [item] = body.batch;
+    expect(item!.event).toBe(EVENT_CLI_SESSION);
+    expect(item!.properties).toMatchObject({
+      command: 'run',
+      flags: ['--headed'],
+      exit_code: 0,
+      session_id: telemetry.sessionId,
+      distinct_id: TelemetryStore.open(configDir)!.anonymousId,
+      project_id: sha256Hex(`git\n${root}`),
+      project_id_source: 'root-commit',
+    });
   });
 });
 

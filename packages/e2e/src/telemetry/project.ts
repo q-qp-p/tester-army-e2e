@@ -163,10 +163,12 @@ async function gitInspection(cwd: string): Promise<{ readonly inGit: boolean; re
   return { inGit: true, rootCommit: commit };
 }
 
-export async function anonymousProjectId(
-  projectRoot: string,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<ProjectIdentity | undefined> {
+export function ciProjectId(env: NodeJS.ProcessEnv = process.env): ProjectIdentity | undefined {
+  const ci = ciRemote(env);
+  return ci === undefined ? undefined : { id: sha256Hex(`git-remote\n${ci}`), source: 'ci-env' };
+}
+
+export async function gitProjectId(projectRoot: string): Promise<ProjectIdentity | undefined> {
   const inspected = await gitInspection(projectRoot);
   if (inspected.rootCommit !== undefined) {
     return { id: sha256Hex(`git\n${inspected.rootCommit}`), source: 'root-commit' };
@@ -175,6 +177,12 @@ export async function anonymousProjectId(
     const remote = await gitRemote(projectRoot);
     if (remote !== undefined) return { id: sha256Hex(`git-remote\n${remote}`), source: 'git-remote' };
   }
-  const ci = ciRemote(env);
-  return ci === undefined ? undefined : { id: sha256Hex(`git-remote\n${ci}`), source: 'ci-env' };
+  return undefined;
+}
+
+export async function anonymousProjectId(
+  projectRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<ProjectIdentity | undefined> {
+  return (await gitProjectId(projectRoot)) ?? ciProjectId(env);
 }

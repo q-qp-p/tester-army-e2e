@@ -14,11 +14,12 @@ export interface PostHogEvent {
 export interface PostBatchOptions {
   readonly signal: AbortSignal;
   readonly fetch: typeof fetch;
+  readonly endpoint?: string;
 }
 
 export async function postBatch(events: readonly PostHogEvent[], options: PostBatchOptions): Promise<boolean> {
   try {
-    const response = await options.fetch(`${POSTHOG_HOST}/batch/`, {
+    const response = await options.fetch(options.endpoint ?? `${POSTHOG_HOST}/batch/`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ api_key: POSTHOG_PROJECT_KEY, batch: events }),
