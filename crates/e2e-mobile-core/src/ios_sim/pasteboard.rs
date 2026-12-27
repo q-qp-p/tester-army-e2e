@@ -19,6 +19,9 @@ const TEXT: &str = "public.utf8-plain-text";
 /// How long the simulator gets to answer, first and when it is asked again.
 const ANSWERS: [Duration; 2] = [Duration::from_millis(250), Duration::from_millis(750)];
 
+/// How long the text may take to follow the change that clears the clipboard for it. It took 15 ms on a busy Mac.
+const FILLS: Duration = Duration::from_millis(100);
+
 /// How many links a text is pushed over.
 const LINKS: usize = 3;
 
@@ -46,7 +49,7 @@ impl Pasteboard {
             self.link = Link::connect(&self.device)?;
             self.link.pull(ANSWERS[1], call)?;
         }
-        self.link.text()
+        call.until(FILLS, Duration::from_millis(2), || self.link.text())
     }
 }
 

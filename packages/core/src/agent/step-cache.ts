@@ -599,7 +599,7 @@ export class StepTraceSession {
     const prior = [...redactNodesAgain(last.nodes, this.redaction).values()];
     const opening = [...redactNodesAgain(start.nodes, this.redaction).values()];
     const shown = this.takeShownToHook();
-    if (shown && [opening, prior].some((before) => unexpectedAlert(trace.verify, before, [...shown.nodes.values()]))) {
+    if (shown && unexpectedAlert(trace.verify, prior, [...shown.nodes.values()])) {
       return { matches: false, failure: 'unexpected-alert' };
     }
     let mismatch: string | undefined;
@@ -607,12 +607,11 @@ export class StepTraceSession {
       const after = [...screen.nodes.values()];
       if (unexpectedAlert(trace.verify, opening, after)) {
         mismatch = 'unexpected-alert';
-        return 'reject' as const;
+        return unexpectedAlert(trace.verify, prior, after) ? 'reject' as const : false;
       }
       if (!destinationMatches(trace, screen.path)) {
-        if (!unexpectedAlert(trace.verify, prior, after)) return false;
-        mismatch = 'unexpected-alert';
-        return 'reject' as const;
+        mismatch = unexpectedAlert(trace.verify, prior, after) ? 'unexpected-alert' : undefined;
+        return mismatch === undefined ? false : 'reject' as const;
       }
       const before = last.path === screen.path ? prior : opening;
       const checks = bindRowChecks(trace.verify, this.rowTaps, this.redaction, screen.path, after);

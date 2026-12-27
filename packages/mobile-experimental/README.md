@@ -150,8 +150,17 @@ or `DROIDSIM_`.
 What to expect:
 
 - Jetpack Compose and classic views work, with test tags and resource ids.
-  React Native has no `testID` here and can crash as it starts. A WebView shows
-  up as one element with nothing in it.
+  React Native has no `testID` here. A WebView shows up as one element with
+  nothing in it.
+- An app whose activity extends `AppCompatActivity`, as a React Native one does,
+  often crashes as it starts. Start it again, or use an Android emulator. An
+  activity that extends `ComponentActivity` starts every time.
+- apksim says less of a screen than Android does. It leaves out headings, the
+  `tab` role, hints, and the value of a slider. For classic views it also leaves
+  out what is checked or selected, so `check()` is refused and `toBeChecked()`
+  fails. **`isChecked()` is `false` and `toBeChecked({ checked: false })` passes
+  even when the box is checked.** Tap the control, and assert on what the app
+  shows after it.
 - A field's text is held back, as a password's is, until the field had the
   focus. apksim does not say which fields are passwords before that.
 - `sensitive` input is refused with `UNSUPPORTED_CAPABILITY`. If an app crashes,
@@ -172,29 +181,47 @@ What to expect:
 
 ## Move from `@e2e-dev/mobile`
 
-Change the import. `mobile()` takes the same options for local devices, and
-the [mobile reference](https://e2e.com/docs/reference/mobile) covers them.
-These parts differ:
+Change every import, including `@e2e-dev/mobile/tools`: device tools take only
+engines from their own package. `mobile()` takes the same options for local
+devices, and the [mobile reference](https://e2e.com/docs/reference/mobile)
+covers them. These parts differ:
 
-- `context.unstable_raw` and `unstable_deviceSession()` hold a `driver` in
-  place of `client`. Its operations answer `{ ok: true, value }` or
+- **Hosted devices:** `device` names local devices only. Device providers and
+  the `/lease` entry stay in `@e2e-dev/mobile`.
+- **Open sessions:** a run always opens a session of its own.
+  `AGENT_DEVICE_SESSION`, a `session` that names an open one, and the other
+  `AGENT_DEVICE_*` variables do nothing. For a physical iPhone, use the
+  [`E2E_IOS_*` variables](#iphones-and-ipads).
+- **Devices of a run:** a run holds its devices until it ends, also between
+  tests. A second run by the same user takes other devices, or fails when none is
+  free. Runs of `@e2e-dev/mobile` do not see this, so give the two engines
+  different devices.
+- **Raw driver:** `context.unstable_raw` and `unstable_deviceSession()` hold a
+  `driver` in place of `client`. Its operations answer `{ ok: true, value }` or
   `{ ok: false, error }`. There is no `selection`, and the driver has no command
   for the system text size or animations.
-- `device` names local devices only. Hosted device providers and the
-  `/lease` entry stay in `@e2e-dev/mobile`.
-- A run holds its devices until it ends, also between tests. A second run by the
-  same user takes other devices, or fails when none is free. Runs of
-  `@e2e-dev/mobile` do not see this, so give the two engines different devices.
-- A run cannot attach to a device session that is open already.
-  `AGENT_DEVICE_SESSION` does nothing, and `session` is only the start of the
-  session's name.
-- Signing for a phone reads `E2E_IOS_TEAM_ID` and `E2E_IOS_BUNDLE_PREFIX` in
-  place of `AGENT_DEVICE_IOS_TEAM_ID` and `AGENT_DEVICE_IOS_BUNDLE_ID`.
-- `context.foregroundApp()` asks the device, so it fails with `INVALID_STATE`
-  when no app is in front.
-- `context.setBiometrics('fingerprint', ...)` works on an Android emulator only.
-  A physical phone refuses it with `UNSUPPORTED_CAPABILITY`, because Android 14
-  and later have no `cmd fingerprint touch`.
+- **Keyboard on Android:** the device's own keyboard stays in use and covers the
+  lower part of the screen after a fill. `@e2e-dev/mobile` types with one that
+  shows nothing. Call `screen.keyboard.dismiss()` before you tap something under
+  the keyboard.
+- **Off-screen elements on Android:** the tree also lists elements that are
+  scrolled out of view, as hidden ones. An action on a locator that matches one
+  of them and one on the screen fails with `LOCATOR_AMBIGUOUS`. Add
+  `{ visible: true }` to the locator to take the one on the screen.
+- **Replay cache:** recordings carry over. Re-record an Android step that taps
+  something the keyboard now covers.
+- **`context.foregroundApp()` on iOS** reads the device, so after
+  `context.home()` it fails with `APP_NOT_OPEN` instead of naming the app the
+  test opened.
+- **Biometrics:** `context.setBiometrics()` and `context.enrollBiometrics()`
+  fail with `UNSUPPORTED_CAPABILITY` for a sensor the simulator doesn't have,
+  such as `touchid` on a Face ID iPhone. `fingerprint` works on an Android
+  emulator only, because Android 14 and later have no
+  `cmd fingerprint touch` for a phone.
+- **Error codes:** some failures that were `ENGINE_FAILURE` have a code of
+  their own. `context.alert()` with no alert and a link no app opens are
+  `ACTION_FAILED`, opening an app that isn't installed is `TEST_SETUP_FAILED`,
+  and a `device` that doesn't exist is `INVALID_CONFIG`.
 
 ## Entry points
 

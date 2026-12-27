@@ -57,6 +57,15 @@ fn picked(shown: impl Iterator<Item = char>, text: impl Iterator<Item = char>, s
     Some(changed)
 }
 
+/// Whether both are one number with a fraction, which an app may write with more zeros: `1.00` for `1.0`.
+fn is_padded(shown: &str, text: &str) -> bool {
+    let number = |text: &str| {
+        let (whole, fraction) = text.trim_start_matches(|char: char| !char.is_ascii_digit()).split_once('.')?;
+        format!("{}.{fraction}", whole.replace(',', "")).parse::<f64>().ok()
+    };
+    number(text).is_some_and(|text| number(shown) == Some(text))
+}
+
 /// Whether a field still has its old text next to the new one or around it, so that nothing was selected.
 fn keeps_old(shown: &str, old: &str, text: &str) -> bool {
     let is_typed = |rest: &str| picked(rest.chars(), text.chars(), |shown, typed| shown == typed || shown == without_shift(typed)).is_some();
@@ -73,7 +82,9 @@ pub fn kept<'a>(shown: &str, old: &str, text: &'a str) -> Kept<'a> {
     if !old.is_empty() && shown == old {
         return Kept::Old;
     }
-    if keeps_old(shown, old, text) {
+    // Keys that came late were taken for lost and typed again, so the end of the text is there twice.
+    let is_doubled = shown.strip_prefix(text).is_some_and(|rest| text.ends_with(rest)) && !is_padded(shown, text);
+    if is_doubled || keeps_old(shown, old, text) {
         return Kept::Unsure;
     }
     let mut rest: Vec<char> = text.chars().collect();
@@ -116,11 +127,14 @@ fn changed(shown: &str, text: &str) -> Kept<'static> {
     if has_other_keys(shown, text) {
         return Kept::Part;
     }
-    // The spaces and signs are the app's own, and it leaves out no letter or digit of the text.
+    // The spaces and signs are the app's own, and it leaves out no letter or digit of the text. One with fewer of them than the
+    // text may have lost a key.
+    let marks = |text: &str| text.chars().filter(|char| !char.is_alphanumeric()).count();
+    let lacks_marks = marks(shown) < marks(text);
     let (shown, text) = (letters_and_digits(shown), letters_and_digits(text));
     let folded = |shown: char, typed: char| shown.to_lowercase().eq(typed.to_lowercase());
     match picked(shown.iter().copied(), text.iter().copied(), folded) {
-        Some(changed) if shown.len() < text.len() || changed.iter().any(|(_, typed)| typed.is_uppercase()) => Kept::Unsure,
+        Some(changed) if lacks_marks || shown.len() < text.len() || changed.iter().any(|(_, typed)| typed.is_uppercase()) => Kept::Unsure,
         Some(_) => Kept::Whole,
         // A number or a date has more than one way to write it. Other text the app only adds to.
         None if !text.iter().any(|char| char.is_alphabetic()) || picked(text.into_iter(), shown.into_iter(), folded).is_some() => Kept::Whole,
@@ -175,8 +189,20 @@ mod tests {
 
     #[test]
     fn the_only_digit_space_or_sign_of_a_text_does_not_go_missing_unseen() {
-        for (shown, text) in [("user@example.com", "user1@example.com"), ("JohnSmith", "John Smith"), ("Hello", "Hello!"), ("123", "abc 1-2-3")] {
+        let unseen =
+            [("user@example.com", "user1@example.com"), ("JohnSmith", "John Smith"), ("SHOUTIT", "shout it"), ("Hello", "Hello!"), ("123", "abc 1-2-3")];
+        for (shown, text) in unseen {
             assert_eq!(kept(shown, "", text), Kept::Unsure, "{shown} of {text}");
+        }
+    }
+
+    #[test]
+    fn keys_that_were_typed_twice_are_not_taken_for_what_an_app_adds() {
+        for (shown, text) in [("say \"hi\" nowhi\" now", "say \"hi\" now"), ("abcc", "abc"), ("100", "10"), ("1.2.00", "1.2.0"), ("1,000.55", "1,000.5")] {
+            assert_eq!(kept(shown, "", text), Kept::Unsure, "{shown} of {text}");
+        }
+        for (shown, text) in [("12 kg", "12"), ("1.00", "1.0"), ("$1.50", "$1.5"), ("$1,000.00", "$1,000.0")] {
+            assert_eq!(kept(shown, "", text), Kept::Whole, "{shown} of {text}");
         }
     }
 

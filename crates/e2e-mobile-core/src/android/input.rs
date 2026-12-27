@@ -1,10 +1,10 @@
 //! Touches, keys, and text.
 
 use super::protocol::{Arguments, Node, Operation, Reader, Refusal, Tree, bits};
-use super::tree::{Geometry, alert_button, nodes};
+use super::tree::{Geometry, alert_button, is_covered_by_app, nodes};
 use super::{AndroidSession, SETTLE_SLICE, confirm};
 use crate::call::Call;
-use crate::settle::{BoundsTracker, Placement, Reach, Seen, in_place, wait_until_in_place};
+use crate::settle::{BoundsTracker, Placement, Reach, Seen, covered, in_place, wait_until_in_place};
 use crate::types::*;
 use crate::typing::{Kept, is_form_of, kept};
 use std::time::{Duration, Instant};
@@ -46,6 +46,8 @@ const SHOWS: Duration = Duration::from_secs(1);
 /// The keys sent in one request, so a cancelled call stops inside a long text.
 const KEYS_AT_ONCE: usize = 32;
 
+/// How long an app that redraws may have no focus for.
+const FOCUS_MOVES: Duration = Duration::from_millis(300);
 const KEYBOARD_OPENS: Duration = Duration::from_secs(5);
 const KEYBOARD_CLOSES: Duration = Duration::from_secs(2);
 /// Android starts the app that asks for a permission first, which a busy device takes seconds for.
@@ -186,7 +188,7 @@ pub(super) trait Screen {
         }
         let mut missing: Option<Instant> = seen.is_none().then(Instant::now);
         loop {
-            let held = wait_until_in_place(viewport, call, || {
+            let held = wait_until_in_place(BoundsTracker::new(viewport), call, || {
                 let seen = self.place_of(target, call)?.0;
                 if seen.is_some() {
                     missing = None;
@@ -219,6 +221,7 @@ pub(super) trait Screen {
                 label: button.label.clone(),
                 rect: button.rect,
                 parent: None,
+                secure: false,
             }))
         })?;
         let button = button.ok_or_else(|| {
@@ -227,6 +230,13 @@ pub(super) trait Screen {
         })?;
         self.aim_at(&button, call)
     }
+}
+
+/// The view and the center of the target, if it is a field that has the focus and nothing else looks the same.
+fn focused_target(target: &NodeTarget, nodes: &[RawNode]) -> Option<(u32, Point)> {
+    let is_only = nodes.iter().filter(|node| target.is_like(node)).count() == 1;
+    let field = target.find(nodes).filter(|field| is_only && field.focused && field.enabled && field.editable == Some(true))?;
+    Some((field.view_id?, field.rect.center()))
 }
 
 /// The field that has the focus, unless it hides its text.
@@ -360,11 +370,37 @@ impl AndroidSession {
     }
 
     pub(super) fn fill_field(&mut self, params: &FillParams, call: &Call) -> Outcome<()> {
+        if let Some(target) = &params.target
+            && self.bind_focused(target, params.sensitive, call)?
+        {
+            return self.replace_text(params, call).map_err(DriverFailure::delivered);
+        }
         let at = self.aim(params.point, params.target.as_ref(), call)?;
         let timeout = millis(FOCUS, call);
         self.agent.request(Operation::Focus, &Arguments::default().float(at.x).float(at.y).count(timeout).flag(params.sensitive), call)?;
         // The tap that gave the field its focus may already have gone out.
         self.replace_text(params, call).map_err(DriverFailure::delivered)
+    }
+
+    /// Whether the target has the focus already. It then takes the text without a tap, which something over it, such as the
+    /// keyboard, may be in the way of. What the app itself has over it has to go first. Of several that look the same, none is
+    /// known to be the target.
+    fn bind_focused(&mut self, target: &NodeTarget, sensitive: bool, call: &Call) -> Outcome<bool> {
+        let mut is_covered = false;
+        let found = call.until(Duration::MAX, POLL, || {
+            let tree = self.read_tree(call)?;
+            let Some((view, at)) = focused_target(target, &nodes(&tree, &self.geometry)) else { return Ok(Some(None)) };
+            is_covered = is_covered_by_app(&tree, view);
+            Ok((!is_covered).then_some(Some((view, self.geometry.pixels(at)))))
+        });
+        let found = found.map_err(|failure| if is_covered && failure.code == DriverErrorCode::Timeout { covered(call) } else { failure })?;
+        let Some((view, at)) = found.flatten() else { return Ok(false) };
+        let arguments = Arguments::default().int(view as i32).float(at.x).float(at.y).flag(sensitive);
+        match self.agent.attempt(Operation::Bind, &arguments, call)? {
+            Ok(_) => Ok(true),
+            Err((Refusal::NoField, _)) => Ok(false),
+            Err((_, failure)) => Err(failure),
+        }
     }
 
     fn replace_text(&mut self, params: &FillParams, call: &Call) -> Outcome<()> {
@@ -409,7 +445,25 @@ impl AndroidSession {
             ))
             .with_hint("fill the field instead of typing into it"));
         }
+        if params.text.is_empty() {
+            return Ok(());
+        }
+        self.need_focus(call)?;
         self.keys(&params.text, false, params.key_delay_ms, call)
+    }
+
+    /// Refuses to type when nothing would take the keys, which Android drops without a word. A field that hides from
+    /// accessibility shows by its keyboard alone.
+    fn need_focus(&mut self, call: &Call) -> Outcome<()> {
+        let takes_keys = call.until(FOCUS_MOVES, POLL, || {
+            let focused = |node: &Node| node.has(bits::FOCUSED) && node.has(bits::EDITABLE);
+            let is_ready = self.keyboard_shown(call)? || self.read_tree(call)?.windows.iter().flat_map(|window| &window.nodes).any(focused);
+            Ok(is_ready.then_some(()))
+        })?;
+        takes_keys.ok_or_else(|| {
+            DriverFailure::new(DriverErrorCode::ElementNotActionable, format!("{}: no field has the focus", call.label()))
+                .with_hint("tap the field first, or fill it")
+        })
     }
 
     /// Types with keys, and pastes what no key types. A paste goes over the clipboard, which a secret must not.
@@ -445,7 +499,11 @@ impl AndroidSession {
         }
     }
 
+    /// Enter also presses a button that has the focus, as on a TV, and an app may listen for it with no field on the screen.
     pub(super) fn press(&mut self, key: Key, call: &Call) -> Outcome<()> {
+        if key == Key::Backspace {
+            self.need_focus(call)?;
+        }
         self.agent.key(key_code(key), 0, call)
     }
 

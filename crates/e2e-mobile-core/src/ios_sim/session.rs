@@ -16,7 +16,7 @@ use super::worker::{Worker, change};
 use crate::call::{Call, CancelToken};
 use crate::driver::{Claim, MobileSession, OpenedSession};
 use crate::frames::Thumbnail;
-use crate::settle::{self, BoundsTracker, Placement, Seen};
+use crate::settle::{self, BoundsTracker, Placement, Reach, Seen};
 use crate::types::*;
 use std::cell::Cell;
 use std::sync::Arc;
@@ -32,6 +32,10 @@ const AT_REST: Duration = Duration::from_millis(100);
 /// How long an aimed touch waits for motion on the screen to end, when the element itself holds still.
 const MOTION_LIMIT: Duration = Duration::from_millis(400);
 
+/// How long an aimed touch waits for a view controller to come or go. UIKit's own take about half a second, and one that never
+/// ends must not hold up a test.
+const TRANSITION: Duration = Duration::from_secs(3);
+
 /// How long a list may coast on after a fling. A touch meanwhile only stops it, and WebKit reports where its elements are
 /// too seldom to tell from that whether they move.
 const COAST: Duration = Duration::from_millis(3000);
@@ -39,6 +43,17 @@ const COAST: Duration = Duration::from_millis(3000);
 /// The same after a slow swipe, which sets a list in motion only when it dragged it past its end. It springs back for about
 /// 650 ms.
 const SPRINGS_BACK: Duration = Duration::from_millis(1000);
+
+/// How long after the last action a focused field may still bring the keyboard. On a screen that is pushed, one that takes the
+/// focus by itself has it about 400 ms before the keyboard, which is there 1.2 s after the tap.
+const CALLS_KEYBOARD: Duration = Duration::from_millis(1500);
+
+/// How long a status bar that was set has to draw nothing to be done. It moves its icons in for up to 820 ms, with pauses of
+/// up to 96 ms.
+const STATUS_BAR_QUIET: Duration = Duration::from_millis(200);
+
+/// How long a screenshot waits for that. A spinner in the app never lets the screen go quiet.
+const STATUS_BAR_LIMIT: Duration = Duration::from_millis(1500);
 
 /// How long an app may take to answer when nothing holds it up.
 const AT_ONCE: Duration = Duration::from_millis(50);
@@ -130,6 +145,7 @@ struct State {
     /// The locale the device had before the first change, and the tag that change answered for it.
     first_locale: Option<(Option<String>, LocaleSetting)>,
     first_keyboards: FirstKeyboards,
+    status_bar: StatusBar,
     /// The app that was last seen in front.
     app: Option<(i32, ForegroundAppInfo)>,
     link_prompts: Option<Vec<LinkPrompt>>,
@@ -206,6 +222,52 @@ impl Drop for FirstKeyboards {
     }
 }
 
+/// Sets the status bar of a device to a fixed look, or frees it again.
+type SetStatusBar = Box<dyn Fn(bool) -> Outcome<()>>;
+
+/// The fixed status bar of screenshots that are compared. It takes most of a second to be drawn, so it stays for the next
+/// one, until something acts on the device or this goes away.
+struct StatusBar {
+    fixed: bool,
+    set: SetStatusBar,
+}
+
+impl StatusBar {
+    fn of(device: Device) -> Self {
+        let set = move |fixed| match fixed {
+            true => device.set_status_bar(),
+            false if device.is_booted() => device.clear_status_bar(),
+            false => Ok(()),
+        };
+        Self { fixed: false, set: Box::new(set) }
+    }
+
+    /// Answers whether it was not fixed yet, and so still has to be drawn.
+    fn fix(&mut self) -> Outcome<bool> {
+        if self.fixed {
+            return Ok(false);
+        }
+        self.fixed = true;
+        (self.set)(true).map(|()| true)
+    }
+
+    /// Answers whether it was fixed until now, and so still has to be drawn. One that could not be freed is freed the next time.
+    fn free(&mut self) -> Outcome<bool> {
+        if !self.fixed {
+            return Ok(false);
+        }
+        (self.set)(false)?;
+        self.fixed = false;
+        Ok(true)
+    }
+}
+
+impl Drop for StatusBar {
+    fn drop(&mut self) {
+        let _ = self.free();
+    }
+}
+
 impl State {
     fn connect(device: Device, touched: Arc<AtomicBool>, call: &Call) -> Outcome<Self> {
         // A boot that still runs, started by someone else.
@@ -219,6 +281,7 @@ impl State {
         let boot = device.boot_id();
         let drops_shift = !tv && device.os_version().is_some_and(|version| drops_shift(&version));
         let first_keyboards = FirstKeyboards::of(device.clone());
+        let status_bar = StatusBar::of(device.clone());
         let mut state = Self {
             device,
             boot,
@@ -238,6 +301,7 @@ impl State {
             detached: None,
             first_locale: None,
             first_keyboards,
+            status_bar,
             app: None,
             link_prompts: None,
             acted: Instant::now(),
@@ -292,6 +356,8 @@ impl State {
     /// Runs an operation that acts on the device, after which nothing that was read before holds. Before the first one the
     /// device keeps its own settings, since a session may open only to see whether the device is free.
     fn acting<T>(&mut self, call: &Call, work: impl FnOnce(&mut Self) -> Outcome<T>) -> Outcome<T> {
+        // A clock that stands still is in no action's way.
+        let _ = self.status_bar.free();
         if !self.types {
             self.device.set_hardware_keyboard(false)?;
             self.device.set_literal_typing(call)?;
@@ -421,6 +487,18 @@ impl State {
         })
     }
 
+    /// The same, once the app takes touches.
+    fn look_to_touch(&mut self, call: &Call) -> Outcome<Look> {
+        let started = Instant::now();
+        loop {
+            let look = self.look(None, call)?;
+            if !tree::drops_touches(&look.list) || started.elapsed() >= TRANSITION {
+                return Ok(look);
+            }
+            call.wait(POLL)?;
+        }
+    }
+
     /// An app that is busy gets until the end of the call.
     fn elements(&mut self, max_children: Option<u32>, call: &Call) -> Outcome<(App, super::ax::Elements)> {
         loop {
@@ -503,18 +581,23 @@ impl State {
     }
 
     fn screenshot(&mut self, params: &ScreenshotParams, call: &Call) -> Outcome<ScreenshotResult> {
-        let frame = if params.normalize_status_bar && !self.tv {
-            let before = self.screen.frames();
-            let shown = self
-                .device
-                .set_status_bar()
-                .and_then(|()| self.until(Duration::from_millis(500), call, |state, _| Ok(state.screen.frames() > before && state.screen.quiet_for() > POLL)));
-            let frame = shown.and_then(|_| self.screen.frame());
-            self.device.clear_status_bar()?;
-            frame?
-        } else {
-            self.screen.frame()?
-        };
+        let fixed = params.normalize_status_bar && !self.tv;
+        let taken = self.show_status_bar(fixed, call).and_then(|()| self.capture(params, call));
+        taken.map_err(|failure| also(failure, self.status_bar.free().err()))
+    }
+
+    /// Fixes the status bar or frees it, and waits until it is drawn that way.
+    fn show_status_bar(&mut self, fixed: bool, call: &Call) -> Outcome<()> {
+        let before = self.screen.frames();
+        let changed = if fixed { self.status_bar.fix()? } else { self.status_bar.free().unwrap_or(false) };
+        if changed {
+            self.until(STATUS_BAR_LIMIT, call, |state, _| Ok(shows_status_bar(state.screen.frames() - before, state.screen.quiet_for())))?;
+        }
+        Ok(())
+    }
+
+    fn capture(&self, params: &ScreenshotParams, call: &Call) -> Outcome<ScreenshotResult> {
+        let frame = self.screen.frame()?;
         call.check()?;
         let frame = frame.turned(self.screen.orientation());
         let data = match params.format {
@@ -553,6 +636,7 @@ impl State {
     fn locate(&mut self, target: &NodeTarget, orientation: Orientation, call: &Call) -> Outcome<Option<(Point, Look)>> {
         const ALL: SnapshotParams = SnapshotParams { interactive_only: false, max_depth: None, max_children: None };
         let viewport = self.viewport(orientation);
+        let started = Instant::now();
         let (mut last, mut tap, mut turned) = (None, None, false);
         let mut missing: Option<Instant> = None;
         let in_motion = self.in_motion.take();
@@ -570,11 +654,15 @@ impl State {
             if turned {
                 return Err(DriverFailure::engine("the device turned"));
             }
+            let dropped = tree::drops_touches(&look.list) && started.elapsed() < TRANSITION;
             let tree = tree::read(&look.list, viewport, &ALL);
             let found = target.find(&tree.nodes);
             tap = found.map(|node| tree.taps[node.index as usize]);
             let seen = found.map(Seen::from);
             last = Some(look);
+            if dropped {
+                return Ok(seen.map(|seen| Seen { reach: Reach::Dropped, ..seen }));
+            }
             if seen.is_some() {
                 missing = None;
             } else if missing.get_or_insert_with(Instant::now).elapsed() >= GONE {
@@ -588,11 +676,14 @@ impl State {
             let params = SettleParams { quiet_ms: quiet.as_millis() as u32, timeout_ms: moves.max(MOTION_LIMIT).as_millis() as u32 };
             self.come_to_rest(&params, Duration::ZERO, call)?.settled
         };
+        // What still slides can be too small a part of the screen for that to show, such as a row of cards on an iPad.
+        let coasts_until = in_motion.filter(|_| self.quiet_for() < AT_REST);
+        let mut tracker = coasts_until.map_or_else(|| BoundsTracker::new(viewport), |end| BoundsTracker::after_fling(viewport, end));
+        let began = Instant::now();
         let first = if still { read(self) } else { Ok(None) };
-        let now = Instant::now();
-        let rect = first.and_then(|first| match BoundsTracker::new(viewport).observe(first, now, now, true) {
+        let rect = first.and_then(|first| match tracker.observe(first, began, Instant::now(), coasts_until.is_none()) {
             Placement::Still(rect) => Ok(rect),
-            _ => settle::wait_until_in_place(viewport, call, || read(self)),
+            _ => settle::wait_until_in_place(tracker, call, || read(self)),
         });
         if turned {
             return Ok(None);
@@ -670,12 +761,25 @@ impl State {
     fn type_text(&mut self, params: &TypeParams, call: &Call) -> Outcome<()> {
         let text = params.text.replace("\r\n", "\n");
         check_typeable(&text, params.sensitive)?;
+        if text.is_empty() {
+            return Ok(());
+        }
+        if !self.tv {
+            self.need_focus(call)?;
+        }
         if needs_paste(&text, params.sensitive, params.key_delay_ms) {
             self.paste(&text, None, call)
         } else {
             let pace = ms(params.key_delay_ms.unwrap_or(0)).max(BLIND_PACE);
             self.with_shift(needs_shift(&text), None, call, |state| state.hid.type_keys(text.chars(), pace, call))
         }
+    }
+
+    fn press_key(&mut self, key: Key, call: &Call) -> Outcome<()> {
+        if !self.tv && matches!(key, Key::Enter | Key::Backspace) {
+            self.need_focus(call)?;
+        }
+        self.hid.press_key(key, call)
     }
 
     fn pasteboard(&mut self) -> Outcome<&mut Pasteboard> {
@@ -705,8 +809,15 @@ impl State {
         if let Some(detached) = self.detached.take() {
             call.wait(RESTORES_KEYBOARD.saturating_sub(detached.elapsed()))?;
         }
-        if self.tv || !self.look(None, call)?.shows_keyboard() {
+        if self.tv {
             return Ok(());
+        }
+        let look = self.look(None, call)?;
+        if !look.shows_keyboard() {
+            let on_its_way = CALLS_KEYBOARD.saturating_sub(self.acted.elapsed());
+            if focused(&look.list).is_none() || !self.until(on_its_way, call, |state, call| Ok(state.look(None, call)?.shows_keyboard()))? {
+                return Ok(());
+            }
         }
         if self.device.family() == Some(Family::Pad) && self.press_to_hide_keyboard(call)? {
             return Ok(());
@@ -727,7 +838,7 @@ impl State {
     fn press_to_hide_keyboard(&mut self, call: &Call) -> Outcome<bool> {
         // A key that still slides in is not where its frame says.
         self.screen.settle(&SettleParams { quiet_ms: 50, timeout_ms: 600 }, Duration::ZERO, call)?;
-        let mut look = self.look(None, call)?;
+        let mut look = self.look_to_touch(call)?;
         // The popover for numbers would leave the focus when it goes. A press on the field turns it into the keyboard.
         if let Some(field) = focused(&look.list).filter(|_| tree::shows_number_popover(&look.list, look.viewport)) {
             self.hid.press(hid::upright(field.frame.center(), look.orientation, self.size), TAP, call)?;
@@ -736,7 +847,7 @@ impl State {
                 Ok(tree::hides_keyboard(&look.list, look.viewport).is_some())
             })?;
             self.screen.settle(&SettleParams { quiet_ms: 50, timeout_ms: 600 }, Duration::ZERO, call)?;
-            look = self.look(None, call)?;
+            look = self.look_to_touch(call)?;
         }
         let Some(point) = tree::hides_keyboard(&look.list, look.viewport) else { return Ok(!look.shows_keyboard()) };
         self.hid.press(hid::upright(point, look.orientation, self.size), TAP, call)?;
@@ -1093,6 +1204,7 @@ impl State {
         if self.video.is_some() {
             return Err(DriverFailure::invalid_argument("a recording already runs").with_hint("stop it first"));
         }
+        self.show_status_bar(false, call)?;
         let touches = params.show_touches.then(|| Touches { finger: self.hid.finger(), scale: self.scale });
         self.video = Some(Recording::start(&params.path, self.screen.clone(), touches, call)?);
         Ok(())
@@ -1113,7 +1225,7 @@ impl Keyboard for State {
     }
 
     fn select_all(&mut self, call: &Call) -> Outcome<()> {
-        self.hid.select_all(call)
+        self.hid.select_all(self.attached, call)
     }
 
     fn delete_line(&mut self, call: &Call) -> Outcome<()> {
@@ -1286,10 +1398,9 @@ impl MobileSession for Session {
         let closed = self.0.read(call, |state, call| {
             let stopped = if state.video.is_some() { state.stop_video(call).map(drop) } else { Ok(()) };
             let restored = state.first_keyboards.restore(&call.cleanup(RESTORE_LIMIT));
-            match stopped {
-                Ok(()) => restored,
-                Err(failure) => Err(also(failure, restored.err())),
-            }
+            let freed = state.status_bar.free().map(drop);
+            let failures = [stopped, restored, freed].into_iter().filter_map(Result::err);
+            failures.reduce(|first, next| also(first, Some(next))).map_or(Ok(()), Err)
         });
         self.0.stop(call.remaining().max(Duration::from_millis(500)));
         closed
@@ -1400,7 +1511,7 @@ impl MobileSession for Session {
 
     fn press_key(&mut self, params: &PressKeyParams, call: &Call) -> Outcome<()> {
         let key = params.key;
-        act!(self, call, |state, call| state.hid.press_key(key, call))
+        act!(self, call, |state, call| state.press_key(key, call))
     }
 
     fn dismiss_keyboard(&mut self, call: &Call) -> Outcome<()> {
@@ -1525,10 +1636,43 @@ fn shares_network() -> DriverFailure {
     DriverFailure::unsupported("an iOS simulator shares this Mac's network, which it cannot turn off")
 }
 
+/// Whether a status bar is on the screen as it was set, `frames` after that and when nothing was drawn for `quiet`.
+fn shows_status_bar(frames: u64, quiet: Duration) -> bool {
+    frames > 0 && quiet >= STATUS_BAR_QUIET
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    #[test]
+    fn a_status_bar_is_shown_once_its_icons_are_in_place() {
+        // The last frames an iPad drew after its status bar was set, in ms. One taken at the first pause was not yet the final one.
+        let drawn = [583u32, 596, 627, 645, 666, 762];
+        let shown = (0..).find(|now| {
+            let before: Vec<u32> = drawn.into_iter().filter(|at| at <= now).collect();
+            shows_status_bar(before.len() as u64, ms(now - before.last().unwrap_or(&0)))
+        });
+        assert!(shown.is_some_and(|shown| shown > 762 && ms(shown) < STATUS_BAR_LIMIT), "{shown:?}");
+    }
+
+    #[test]
+    fn a_fixed_status_bar_is_set_once_for_all_screenshots_and_freed_once() {
+        let (sent, asked) = mpsc::channel();
+        let set = move |fixed| sent.send(fixed).map_err(|_| DriverFailure::engine("nobody listens"));
+        let mut bar = StatusBar { fixed: false, set: Box::new(set) };
+        assert_eq!([bar.fix(), bar.fix()], [Ok(true), Ok(false)]);
+        assert_eq!([bar.free(), bar.free()], [Ok(true), Ok(false)]);
+        assert_eq!(bar.fix(), Ok(true));
+        drop(bar);
+        assert_eq!(asked.iter().collect::<Vec<_>>(), [true, false, true, false]);
+
+        let tries = Cell::new(0);
+        let fails_once = move |_| if tries.replace(tries.get() + 1) == 0 { Err(DriverFailure::engine("no answer")) } else { Ok(()) };
+        let mut bar = StatusBar { fixed: true, set: Box::new(fails_once) };
+        assert_eq!([bar.free().is_err(), bar.free() == Ok(true), bar.free() == Ok(false)], [true; 3], "it is freed the next time");
+    }
 
     #[test]
     fn shift_needs_a_hardware_keyboard_before_ios_27() {

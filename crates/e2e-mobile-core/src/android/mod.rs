@@ -27,10 +27,10 @@ use agent::Agent;
 pub(crate) use apksim::Apksim;
 use control::StandIn;
 use input::{Screen, keycode};
-use protocol::{Arguments, Hello, Operation, Reader};
+use protocol::{Arguments, Hello, Operation, Reader, Tree};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
-use tree::Geometry;
+use tree::{Gap, Geometry};
 use video::{Recording, Touches};
 
 /// The part of a longer wait that the server on the device waits in one go, so a cancelled call leaves it free again soon.
@@ -41,6 +41,10 @@ const DESCRIBE: Duration = Duration::from_secs(5);
 
 /// Enough to put a device back as it was after a call that has no time left.
 const CLEANUP: Duration = Duration::from_secs(5);
+
+/// How long a screen that changes under a read may stay incomplete, and the wait before it is read again.
+const TEARS: Duration = Duration::from_millis(500);
+const FRAME: Duration = Duration::from_millis(16);
 
 const JPEG_QUALITY: u8 = 80;
 
@@ -214,6 +218,23 @@ struct AndroidSession {
 }
 
 impl AndroidSession {
+    /// The tree without the gaps of a screen that changed under the read: a view that went away while its parent still counted
+    /// it, or a window that is on its way in or out. An app whose views always count wrong shows the same gaps again.
+    fn steady_tree(&mut self, params: &SnapshotParams, call: &Call) -> Outcome<Tree> {
+        let started = Instant::now();
+        let mut gaps = Vec::new();
+        loop {
+            let tree = self.agent.tree(params.max_depth, params.max_children, true, call)?;
+            let now = tree::gaps(&tree);
+            let is_the_apps_own = now == gaps && !now.iter().any(|gap| matches!(gap, Gap::Window(_)));
+            if now.is_empty() || is_the_apps_own || started.elapsed() >= TEARS {
+                return Ok(tree);
+            }
+            gaps = now;
+            call.wait(FRAME)?;
+        }
+    }
+
     fn open(server: &Server, config: &DeviceSessionConfig, call: &Call) -> Outcome<Self> {
         let device = server.device(&config.device_id, call)?;
         let (agent, hello) = Agent::start(device.clone(), call)?;
@@ -325,7 +346,7 @@ impl MobileSession for AndroidSession {
 
     fn snapshot(&mut self, params: &SnapshotParams, call: &Call) -> Outcome<RawSnapshot> {
         let started = Instant::now();
-        let tree = self.agent.tree(params.max_depth, params.max_children, true, call)?;
+        let tree = self.steady_tree(params, call)?;
         self.measure(tree.display);
         // An empty snapshot would say that nothing is on the screen.
         if let Some(why) = tree::unanswered(&tree) {

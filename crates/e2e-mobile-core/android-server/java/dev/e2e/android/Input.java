@@ -41,7 +41,7 @@ final class Input {
   private Object manager;
   private Method inject;
   private boolean direct = true;
-  /** The one field a secret may go into: the one the last secret fill gave the focus. */
+  /** The one field a secret may go into: the one the last secret fill gave the focus, or found it in. */
   private AccessibilityNodeInfo handed;
 
   Input(UiAutomation ui, Screen screen, Nodes nodes) {
@@ -252,6 +252,14 @@ final class Input {
       if (SystemClock.uptimeMillis() >= deadline) throw new Refusal(Refusal.NO_FIELD, "a tap there gave no text field the focus");
       SystemClock.sleep(MOVE_MS);
     }
+  }
+
+  /** Takes the field that has the focus as it is, without a tap, if it is the one that was read as `view` and is at the point. */
+  void bind(int view, float x, float y, boolean sensitive) throws Exception {
+    handed = null;
+    AccessibilityNodeInfo field = field();
+    if (field == null || field.hashCode() != view || !covers(field, x, y)) throw new Refusal(Refusal.NO_FIELD, "the focus is not in that field");
+    if (sensitive) handed = field;
   }
 
   /**

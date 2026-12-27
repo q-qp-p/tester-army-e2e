@@ -42,7 +42,7 @@ describe('input freshness', () => {
 
   function form(y = 237, changes: Partial<NodeFixture> = {}) {
     const field: NodeFixture = {
-      depth: 1, role: 'secure-text-field',
+      depth: 1, role: 'secure-text-field', secure: changes.role === undefined,
       label: 'Account', identifier: 'account', rect: { x: 40, y, width: 322, height: 49 }, ...changes,
     };
     return {
@@ -63,11 +63,20 @@ describe('input freshness', () => {
     h.fake.respond('snapshot', () => form(126, { focused: true }));
     const startedAt = Date.now();
     await h.handle.perform!(sliding.ref, { kind: 'fill', value: 'example', sensitive: true }, { ...operation(), origin });
-    expect(h.fake.lastArgs('fill')).toMatchObject({ point: { x: 201, y: 150.5 }, text: 'example', sensitive: true });
+    expect(h.fake.lastArgs('fill')).toMatchObject({ point: { x: 201, y: 150.5 }, target: { secure: true }, text: 'example', sensitive: true });
     expect(h.fake.of('snapshot')).toHaveLength(captures + 1);
     expect(h.fake.lastArgs('snapshot')).toEqual({ interactiveOnly: false });
     expect(h.fake.methods()).not.toContain('screenshot');
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(origin === 'test' ? 500 : 0);
+  });
+
+  it('fills an Android field that is only named like a password field', async () => {
+    const h = harness({ platform: 'android', transition: 0 });
+    await openHandle(h);
+    h.fake.respond('snapshot', () => form(237, { role: 'com.example.SecureTextField', editable: true }));
+    await h.handle.perform!((await observed(h, 'Account')).ref, { kind: 'fill', value: 'Ada', sensitive: false }, operation());
+    expect(h.fake.of('fill')).toHaveLength(1);
+    expect(h.fake.lastArgs('fill')).not.toHaveProperty('target.secure');
   });
 
   it('rejects an originally non-input target before waiting or capturing', async () => {
@@ -1716,6 +1725,39 @@ describe('deterministic actions', () => {
       expect(pans(h)).toEqual([]);
     });
 
+    it('drags a card whose middle is past the side of its scroll container to the middle, and stops when that hardly moves it', async () => {
+      const row = { x: 0, y: 200, width: 390, height: 120 };
+      const cardAt = (x: number, role = 'ScrollView') => ({
+        ...LIST_SNAPSHOT,
+        nodes: [
+          { depth: 0, role: 'application', label: 'Shop', rect: { x: 0, y: 0, width: 390, height: 844 } },
+          { depth: 1, role, rect: row, hiddenBelow: true },
+          { depth: 2, role: 'button', label: 'Card', rect: { ...row, x, width: 120 } },
+        ],
+      });
+      const h = await listHarness(cardAt(340));
+      h.fake.respond('snapshot', () => cardAt(pans(h).length === 0 ? 340 : 140));
+      await h.handle.perform!((await observed(h, 'Card')).ref, { kind: 'scrollIntoView' }, operation());
+      const drag = { from: { x: 292.5, y: 260 }, to: { x: 87.5, y: 260 }, durationMs: 800 };
+      expect(pans(h)).toEqual([drag]);
+
+      const last = await listHarness(cardAt(340));
+      last.fake.respond('snapshot', () => cardAt(340 - pans(last).length));
+      await last.handle.perform!((await observed(last, 'Card')).ref, { kind: 'scrollIntoView' }, operation());
+      expect(pans(last)).toEqual([drag]);
+
+      const covered = cardAt(340);
+      const behindSheet = await listHarness({ ...covered, nodes: covered.nodes.map((node) => (node.depth === 0 ? node : { ...node, hittable: false })) });
+      await behindSheet.handle.perform!((await observed(behindSheet, 'Card')).ref, { kind: 'scrollIntoView' }, operation());
+      expect(pans(behindSheet)).toEqual([]);
+
+      for (const role of ['Table', 'android.widget.ScrollView', 'androidx.recyclerview.widget.RecyclerView']) {
+        const vertical = await listHarness(cardAt(340, role));
+        await vertical.handle.perform!((await observed(vertical, 'Card')).ref, { kind: 'scrollIntoView' }, operation());
+        expect(pans(vertical), role).toEqual([]);
+      }
+    });
+
     it('swipes the vertical scroll container under the screen centre on a vertical screen swipe, past a horizontal one', async () => {
       const h = await listHarness({
         ...LIST_SNAPSHOT,
@@ -1756,6 +1798,19 @@ describe('deterministic actions', () => {
         { from: { x: 195, y: 400 }, to: { x: 195, y: 215 }, durationMs: 800 },
         { from: { x: 195, y: 400 }, to: { x: 195, y: 215 }, durationMs: 800 },
       ]);
+    });
+
+    it('scrolls above the keys of an Android keyboard whose window is as tall as the screen', async () => {
+      const keyboard = { state: 'visible' as const, frame: { x: 0, y: 500, width: 390, height: 344 } };
+      const nodes: NodeFixture[] = [
+        { depth: 0, role: 'android.widget.FrameLayout', rect: { x: 0, y: 0, ...PHONE } },
+        { depth: 1, role: 'android.widget.ScrollView', scrollable: true, rect: { x: 0, y: 0, width: 390, height: 500 } },
+        { depth: 0, role: 'android.widget.FrameLayout', onKeyboard: true, rect: { x: 0, y: 0, ...PHONE } },
+        { depth: 1, role: 'android.inputmethodservice.SoftInputWindow', onKeyboard: true, rect: keyboard.frame },
+      ];
+      const h = await listHarness({ ...LIST_SNAPSHOT, keyboard, nodes });
+      await h.handle.perform!((await screenRootOf(h)).ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, operation());
+      expect(pans(h)).toEqual([{ from: { x: 195, y: 375 }, to: { x: 195, y: 125 }, durationMs: 400 }]);
     });
 
     const SUBMIT_BEHIND_KEYBOARD = {
@@ -2412,6 +2467,26 @@ describe('a covered target', () => {
       code: 'NOT_ACTIONABLE',
       message: expect.stringMatching(/under the soft keyboard; dismiss it first with screen\.keyboard\.dismiss\(\)\. Nothing was sent\.$/),
     });
+  });
+
+  it.each([
+    ['fills an Android field that is under the keyboard once it has the focus', 'fill', true, 0, ['fill']],
+    ['does not fill an Android field that is under the keyboard without the focus', 'fill', false, 0, []],
+    ['does not tap an Android field that is under the keyboard with the focus', 'tap', true, 0, []],
+    ['does not fill an Android field that something else covers with the focus', 'fill', true, 4_000, []],
+  ] as const)('%s', async (_name, kind, focused, keyboardTop, sent) => {
+    const h = harness({ platform: 'android', transition: 0 });
+    await openHandle(h);
+    h.fake.respond('snapshot', () => ({
+      ...SETTINGS_SNAPSHOT,
+      nodes: covering('Search').map((node) => (node.label === 'Search' ? { ...node, focused } : node)),
+      keyboard: { state: 'visible', frame: { x: 0, y: keyboardTop, width: 5_000, height: 5_000 } },
+    }));
+    const search = await located(h, SEARCH);
+    const outcome = await h.handle.perform!(search.ref, kind === 'fill' ? { kind, value: 'blue', sensitive: false } : { kind }, test()).then(() => 'done', (error: EngineError) => error.code);
+
+    expect(outcome).toBe(sent.length > 0 ? 'done' : 'NOT_ACTIONABLE');
+    expect(h.fake.methods().filter((method) => method === 'fill' || method === 'tap')).toEqual(sent);
   });
 
   it('fails with the cover when the budget runs out during a retry\'s capture', async () => {

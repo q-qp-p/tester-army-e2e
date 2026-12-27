@@ -370,7 +370,7 @@ fn a_compose_screen_becomes_the_tree_of_a_device() {
         (node("name").role.as_str(), node("name").rect),
         ("android.widget.EditText", Rect { x: 24.0, y: 733.0 / 2.625, width: 954.0 / 2.625, height: 56.0 })
     );
-    assert_eq!(node("greet").rect.center(), Point { x: 540.0 / 2.625, y: 985.0 / 2.625 });
+    assert_eq!((node("greet").role.as_str(), node("greet").rect.center()), ("android.widget.Button", Point { x: 540.0 / 2.625, y: 985.0 / 2.625 }));
     assert_eq!(screen.warnings, Vec::<String>::new(), "an empty field holds nothing back");
 }
 
@@ -400,6 +400,50 @@ fn a_dialog_covers_the_screen_and_compose_repeats_nothing() {
     let dialog = &views.tree.windows[1];
     assert_eq!((dialog.bounds.left, dialog.bounds.right), (28, 1052));
     assert_eq!((dialog.touchable.left, dialog.touchable.top, dialog.touchable.right, dialog.touchable.bottom), (0, 0, 1080, 2400));
+}
+
+#[test]
+fn a_field_after_a_compose_button_is_still_found_in_the_tree() {
+    fn turn(view: &mut Value) {
+        if let Some(children) = view.get_mut("children").and_then(Value::as_array_mut) {
+            children.iter_mut().for_each(turn);
+            children.reverse();
+        }
+    }
+    let mut dump: Value = serde_json::from_slice(payload(COMPOSE)).unwrap();
+    turn(&mut dump["windows"][0]["root"]);
+    let views = read(dump.to_string().as_bytes(), Limits::default(), &call(5000)).unwrap();
+    let ids: Vec<_> = views.fields.iter().map(|field| views.tree.windows[field.window].nodes[field.node].resource_id.as_deref()).collect();
+    assert_eq!(ids, [Some("name")]);
+}
+
+#[test]
+fn a_compose_switch_has_its_role_and_other_controls_keep_theirs() {
+    let element = |id: i64, class: &str, checked: Option<bool>, children: Vec<Value>| {
+        let mut element = json!({ "class": class, "virtualId": id, "bounds": [0, 0, 100, 100], "shown": true, "enabled": true, "children": children });
+        if let Some(checked) = checked {
+            element["checked"] = checked.into();
+        }
+        element
+    };
+    let named = |id: i64, class: &str, checked| element(id, "android.view.View", checked, vec![element(id + 1_000_000_000, class, None, vec![])]);
+    let root = element(
+        1,
+        "android.view.ViewGroup",
+        None,
+        vec![
+            named(2, "android.view.View", Some(true)),
+            named(3, "android.widget.CheckBox", Some(false)),
+            named(4, "android.view.View", None),
+            element(5, "android.view.View", Some(true), vec![element(6, "android.view.View", None, vec![])]),
+        ],
+    );
+    let screen = json!({ "width": 1080, "height": 2400, "densityDpi": 420, "rotation": 0 });
+    let dump = json!({ "display": screen, "windows": [{ "type": 1, "frame": [0, 0, 1080, 2400], "appDisplay": screen, "root": root }] });
+    let views = read(dump.to_string().as_bytes(), Limits::default(), &call(5000)).unwrap();
+    let roles: Vec<_> = views.tree.windows[0].nodes[1..].iter().map(|node| (node.class.as_deref().unwrap(), node.role_description.as_deref())).collect();
+    const VIEW: (&str, Option<&str>) = ("android.view.View", None);
+    assert_eq!(roles, [("android.view.View", Some("Switch")), ("android.widget.CheckBox", None), VIEW, VIEW, VIEW, VIEW]);
 }
 
 #[test]

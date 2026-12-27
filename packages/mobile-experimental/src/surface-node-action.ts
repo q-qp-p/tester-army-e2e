@@ -184,7 +184,7 @@ export class NodeAction {
     const sensitive = target.node.states?.secure === true || marked;
     const paced = this.host.options.platform === 'ios' && !sensitive && /^\d{2,}$/.test(text);
     const aim = await this.reach(target);
-    const params: FillParams = { ...aim, text, sensitive, ...(paced ? { keyDelayMs: IOS_DIGIT_DELAY_MS } : {}) };
+    const params: FillParams = { point: aim.point, target: target.hidesText ? { ...aim.target, secure: true } : aim.target, text, sensitive, ...(paced ? { keyDelayMs: IOS_DIGIT_DELAY_MS } : {}) };
     // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- `driver.fill` types into a field, it is no array
     return this.input.send((call) => this.driver.fill(params, call), paced ? (text.length - 1) * IOS_DIGIT_DELAY_MS : 0);
   }
@@ -267,18 +267,20 @@ export class NodeAction {
   }
 
   private async reachable(entry: NodeBinding, control: boolean, reread: boolean): Promise<Aim> {
-    const { action: { kind }, filling, host: { rest }, input, operation } = this;
+    const { action: { kind }, filling, host: { options, rest }, input, operation } = this;
     const menuGesture = kind === 'doubleTap' || kind === 'multiTap' || kind === 'longPress';
     const aimAt = (binding: NodeBinding): Aim => {
       const aim = control || (menuGesture && binding.controlAim?.target.parent !== undefined) ? binding.controlAim : binding.aim;
       if (aim === undefined) throw notActionable(`node ${entry.id} has no bounds on the screen to act on; nothing was sent`);
       return aim;
     };
-    let aim = aimAt(entry);
+    let found = entry;
+    let aim = aimAt(found);
     const aged = operation.origin === 'agent' && Date.now() - entry.read.startedAt > COVER_READ_MAX_AGE_MS;
     if (reread && (aim.blocked !== undefined || aged)) {
       try {
-        aim = aimAt(await rest.relocated(entry, operation, input, filling));
+        found = await rest.relocated(entry, operation, input, filling);
+        aim = aimAt(found);
       } catch (cause) {
         const gone = cause instanceof EngineError && cause.code === 'NODE_STALE';
         if (!gone || filling || aim.blocked !== undefined) throw cause;
@@ -286,6 +288,7 @@ export class NodeAction {
     }
     if (aim.blocked === 'scrolled away') throw notActionable(`node ${entry.id} is off screen; scroll it into view first. Nothing was sent.`);
     if (aim.blocked === 'off screen') throw coveredRefusal(`node ${entry.id} is off screen, and nothing it is in scrolls it into view. Nothing was sent.`);
+    if (aim.blocked === 'under the keyboard' && filling && options.platform === 'android' && found.node.states?.focused === true) return aim;
     if (aim.blocked === 'under the keyboard') throw coveredRefusal(underKeyboard(`node ${entry.id}`));
     if (aim.blocked === 'covered') throw coveredRefusal(`node ${entry.id} is covered where a tap would land, or scrolled out of view. Nothing was sent.`);
     return aim;

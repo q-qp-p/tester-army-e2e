@@ -80,6 +80,7 @@ fn a_target_is_found_again_as_the_nearest_of_the_rows_that_look_like_it() {
         label: Some(label.into()),
         rect: Rect { x: 0.0, y, width: 100.0, height: 40.0 },
         parent: None,
+        secure: false,
     };
     assert_eq!(target("Delete", 170.0).find(&nodes).map(|node| node.index), Some(1));
     assert_eq!(target("Share", 0.0).find(&nodes), None);
@@ -103,6 +104,7 @@ fn an_anonymous_trigger_follows_its_menu_when_rows_move() {
         label: None,
         rect: trigger(3, 100.0).rect,
         parent: Some(NodeTargetParent { role: "PopUpButton".into(), identifier: Some("actions".into()), label: None }),
+        secure: false,
     };
     assert!(target.find(&wrong).is_none());
     assert_eq!(target.find(&[wrong.as_slice(), right.as_slice()].concat()).map(|node| node.index), Some(4));
@@ -120,6 +122,7 @@ fn a_more_menu_trigger_is_found_in_the_nearest_matching_row() {
         label: None,
         rect: trigger(6, 170.0).rect,
         parent: Some(NodeTargetParent { role: "PopUpButton".into(), identifier: None, label: Some("More".into()) }),
+        secure: false,
     };
     assert_eq!(target.find(&nodes).map(|node| node.index), Some(6));
     let first = NodeTarget { rect: trigger(2, 104.0).rect, ..target };

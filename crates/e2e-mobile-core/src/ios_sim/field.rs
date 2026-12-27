@@ -314,6 +314,20 @@ pub trait Keyboard: Sized {
         Ok(took.then_some(Focused { field, target, newly: true }))
     }
 
+    /// Refuses to type when nothing would take the keys. A field that hides from accessibility shows by its keyboard alone. An
+    /// app that redraws may have no focus for a moment.
+    fn need_focus(&mut self, call: &Call) -> Outcome<()> {
+        let takes_keys = self.until(Duration::from_millis(300), call, |state, call| {
+            let elements = state.shown(call)?;
+            Ok(focused(&elements).is_some() || state.shows_keyboard(&elements))
+        })?;
+        if takes_keys {
+            return Ok(());
+        }
+        Err(DriverFailure::new(DriverErrorCode::ElementNotActionable, format!("{}: no field has the focus", call.label()))
+            .with_hint("tap the field first, or fill it"))
+    }
+
     /// Refuses to go on once the focus is not in the target. An app that redraws may have none for a moment.
     fn confirm(&mut self, target: &Target, call: &Call) -> Outcome<()> {
         let mut holds = false;
@@ -720,6 +734,7 @@ mod tests {
         placeholder: &'static str,
         /// Vertical offset applied to all fields, simulating a banner pushing the form down.
         shift: f64,
+        keyboard: bool,
     }
 
     impl Form {
@@ -740,6 +755,7 @@ mod tests {
                 hint: "",
                 placeholder: "",
                 shift: 0.0,
+                keyboard: true,
             }
         }
 
@@ -814,7 +830,7 @@ mod tests {
         }
 
         fn shows_keyboard(&self, _shown: &[Element]) -> bool {
-            true
+            self.keyboard
         }
 
         fn select_all(&mut self, _call: &Call) -> Outcome<()> {
@@ -862,6 +878,16 @@ mod tests {
             let done = work(self);
             self.drops_shift = before;
             done
+        }
+    }
+
+    #[test]
+    fn keys_need_a_field_with_the_focus_or_a_keyboard_for_one_that_hides() {
+        let call = Call::new("type", Duration::from_secs(60), CancelToken::default());
+        for (focus, keyboard, takes_keys) in [(9, false, false), (0, false, true), (9, true, true)] {
+            let mut form = Form { focus, keyboard, ..Form::holding("") };
+            let code = form.need_focus(&call).err().map(|failure| failure.code);
+            assert_eq!(code, (!takes_keys).then_some(DriverErrorCode::ElementNotActionable), "focus {focus}, keyboard {keyboard}");
         }
     }
 

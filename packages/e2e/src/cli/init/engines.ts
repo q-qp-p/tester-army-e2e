@@ -6,6 +6,7 @@ export interface EnginePreset {
   readonly label: string;
   readonly hint: string;
   readonly dependencies: Readonly<Record<string, string>>;
+  readonly alternatives?: Readonly<Record<string, string>>;
   readonly imports: readonly string[];
   readonly targetComment?: string;
   readonly target: string;
@@ -56,6 +57,7 @@ export function getEnginePresets() {
       label: 'Mobile',
       hint: 'iOS, Android',
       dependencies: siblingDependency('@e2e-dev/mobile'),
+      alternatives: siblingDependency('@e2e-dev/mobile-experimental'),
       imports: ["import { mobile } from '@e2e-dev/mobile';"],
       targetComment: ios ? "Replace Settings with your app's bundle id." : "Replace com.android.settings with your app's package name.",
       target: ios
@@ -150,4 +152,9 @@ export function getEnginePreset(id: EngineId): EnginePreset {
   const preset = getEnginePresets().find((entry) => entry.id === id);
   if (preset === undefined) throw new Error(`unknown engine: ${id}`);
   return preset;
+}
+
+export function getEnginePackages(accepts: (preset: EnginePreset) => boolean = () => true): Readonly<Record<string, string>> {
+  const presets: readonly EnginePreset[] = getEnginePresets();
+  return Object.fromEntries(presets.filter(accepts).flatMap(({ dependencies, alternatives }) => Object.entries({ ...dependencies, ...alternatives })));
 }

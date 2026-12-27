@@ -302,7 +302,15 @@ const BACKSPACE: u32 = 0x2a;
 const TAB: u32 = 0x2b;
 const ARROW_DOWN: u32 = 0x51;
 const ARROW_UP: u32 = 0x52;
+const KEY_A: u32 = 0x04;
 const KEY_V: u32 = 0x19;
+
+/// The keys that select all a field holds, whether or not a hardware keyboard is attached. Command+A works only with one, and
+/// from the end up to the start without one too. A web page moves the caret in a process of its own, and has not yet when the
+/// second of two commands comes, which then selects nothing.
+fn selecting(attached: bool) -> &'static [(&'static [u32], u32)] {
+    if attached { &[(&[COMMAND], KEY_A)] } else { &[(&[COMMAND], ARROW_DOWN), (&[COMMAND, SHIFT], ARROW_UP)] }
+}
 
 pub fn key_usage(key: Key) -> u32 {
     match key {
@@ -531,12 +539,16 @@ impl Hid {
         Ok(())
     }
 
-    /// Selects all a field holds. Command+A works only with a hardware keyboard; from the end up to the start works
-    /// without one too. An app that was just launched misses the release of Shift while Command is held, and would type in
-    /// capitals from then on, until Shift is pressed by itself.
-    pub fn select_all(&self, call: &Call) -> Outcome<()> {
-        self.chord(&[COMMAND], ARROW_DOWN, KEY_PACE, call)?;
-        self.chord(&[COMMAND, SHIFT], ARROW_UP, KEY_PACE, call)?;
+    /// Selects all a field holds, with what `selecting` answers.
+    pub fn select_all(&self, attached: bool, call: &Call) -> Outcome<()> {
+        for (held, usage) in selecting(attached) {
+            self.chord(held, *usage, KEY_PACE, call)?;
+        }
+        if attached {
+            return Ok(());
+        }
+        // An app that was just launched misses the release of Shift while Command is held, and would type in capitals from then
+        // on, until Shift is pressed by itself.
         self.chord(&[], SHIFT, Duration::ZERO, call)?;
         self.key(SHIFT, false)?;
         call.wait(KEY_PACE)
@@ -739,6 +751,12 @@ mod tests {
         assert_eq!(fields(&key), [0x2710, 1, 0x64, 0x04, 0xcd, 0]);
         assert_eq!(fields(&Message::usage(HOME, false, 1)), [0x2711, 2, 0x33, 0x40, 0, 0x0c]);
         assert_eq!(fields(&Message::usage(remote_usage(RemoteKey::Select).expect("a button"), true, 1)), [0x2711, 1, 0x33, 0x89, 0, 0x01]);
+    }
+
+    #[test]
+    fn a_hardware_keyboard_selects_all_with_one_command() {
+        assert_eq!(selecting(true).len(), 1, "a web page loses the second of two");
+        assert!(selecting(false).iter().all(|(_, usage)| *usage != KEY_A), "nothing takes Command+A without one");
     }
 
     #[test]

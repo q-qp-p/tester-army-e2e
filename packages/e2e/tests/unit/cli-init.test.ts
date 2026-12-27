@@ -2212,6 +2212,19 @@ export default {
       expect(read(workflow)).toContain('npx e2e run --target pixel --workers 1 --reporter list,junit');
     });
 
+    it('restores the experimental mobile engine a config imports, and writes its pipeline', async () => {
+      stubPackage('@e2e-dev/mobile-experimental', [
+        `import { defineEngine } from ${JSON.stringify(CORE_ENGINE)};`,
+        "export const mobile = ({ platform }) => defineEngine({ name: 'mobile', version: '1.0.0', platform, appIdentity: () => 'stub', start: async () => ({ launch: async () => ({ dispose: async () => undefined }), dispose: async () => undefined }) });",
+      ].join('\n'));
+      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ devDependencies: { e2e: RUNNER_RANGE } }));
+      writeFileSync(path.join(dir, 'e2e.config.ts'), "import { mobile } from '@e2e-dev/mobile-experimental';\nexport default { targets: [{ name: 'iphone', engine: mobile({ platform: 'ios' }) }] };\n");
+      await init(dir, { yes: true, ci: 'github-actions' });
+      expect(JSON.parse(read('package.json')).devDependencies).toEqual({ e2e: RUNNER_RANGE, '@e2e-dev/mobile-experimental': '0.x', '@e2e-dev/core': '0.x' });
+      expect(output()).not.toContain('Ignoring --ci');
+      expect(read(workflow)).toContain('run: npx e2e run --target iphone --workers 1 --reporter list,junit');
+    });
+
     it('runs every target in one web job when an existing web config does not load, and says why', async () => {
       writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ devDependencies: { e2e: '*', '@e2e-dev/web': '*' } }));
       writeFileSync(path.join(dir, 'e2e.config.ts'), "import { web } from 'not-installed-engine';\nexport default { targets: [{ engine: web() }] };\n");

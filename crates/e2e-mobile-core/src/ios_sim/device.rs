@@ -199,7 +199,12 @@ impl Device {
             // A device that was up before this process connected may have no status to tell.
             status.is_none_or(|status| unsafe { msg_send![&*status, isTerminalStatus] })
         });
-        migrated && (self.family() == Some(Family::Tv) || self.notify_state(HOME_SCREEN_UP).is_ok_and(|springboard| springboard != 0))
+        migrated && (self.family() == Some(Family::Tv) || self.home_screen().is_ok_and(|springboard| springboard.is_some()))
+    }
+
+    /// The process of the home screen, once it is up.
+    pub fn home_screen(&self) -> Outcome<Option<i32>> {
+        Ok(i32::try_from(self.notify_state(HOME_SCREEN_UP)?).ok().filter(|pid| *pid > 0))
     }
 
     pub fn info(&self) -> DeviceInfo {

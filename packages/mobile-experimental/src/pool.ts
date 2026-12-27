@@ -62,6 +62,9 @@ export function noSuchDevice(platform: MobilePlatform, name: string, { devices, 
 }
 
 function namedDevice(device: unknown): string {
+  if (typeof device === 'object' && device !== null) {
+    throw new ConfigurationError('INVALID_CONFIG', 'mobile: `device` names local devices only here, and a hosted device provider works with mobile() from @e2e-dev/mobile; name a simulator, emulator, or phone, or omit it to use every booted one');
+  }
   if (typeof device !== 'string' || device.trim() === '') {
     throw new ConfigurationError('INVALID_CONFIG', 'mobile: `device` names a simulator, emulator, or phone by name, UDID, or serial, and must not be blank; omit it to use every booted one');
   }

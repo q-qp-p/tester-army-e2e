@@ -5,7 +5,7 @@ import { oxcParser } from '../../config/typescript.ts';
 import { installedPackage } from '../../internal/installed-package.ts';
 import { execCommand, type PackageManager } from '../../internal/package-manager.ts';
 import { parseVersion, specAccepts, specAdmitsAtLeast } from '../../internal/semver.ts';
-import { getEnginePresets } from './engines.ts';
+import { getEnginePackages } from './engines.ts';
 import { AI_DEPENDENCIES, GATEWAYS } from './gateways.ts';
 import { declaredSpec, type PackageManifest } from './package.ts';
 import { dependencyRange, siblingDependency } from './versions.ts';
@@ -34,7 +34,7 @@ function importedDependencies(configPath: string, source: string): Readonly<Reco
   const imports = readImports(configPath, source);
   const specifiers = new Set(imports.specifiers.filter((specifier) => aliasedFile(specifier, configPath) === undefined));
   const packages = new Set([...specifiers].flatMap((specifier) => PACKAGE_NAME.exec(specifier)?.[1] ?? []));
-  const engines = new Map(getEnginePresets().flatMap((preset) => Object.entries(preset.dependencies)));
+  const engines = new Map(Object.entries(getEnginePackages()));
   const providers = new Map(GATEWAYS.flatMap((gateway) => Object.entries(gateway.dependencies)));
   const sdkProviders = new Set(GATEWAYS.filter((gateway) => gateway.field === 'model').flatMap((gateway) => Object.keys(gateway.dependencies)));
   const core = siblingDependency('@e2e-dev/core');

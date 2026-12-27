@@ -479,7 +479,7 @@ describe('lifecycle', () => {
     [{ device: '' }, /must not be blank/],
     [{ device: ['iPhone 17', ' '] }, /must not be blank/],
     [{ device: [] }, /empty pool/],
-    [{ device: { name: 'cloud' } }, /names a simulator, emulator, or phone/],
+    [{ device: { name: 'cloud' } }, /provider works with mobile\(\) from @e2e-dev\/mobile;/],
   ] as const)('rejects a blank device name, an empty pool, or a device provider at config time: %j', (options, message) => {
     expect(() => harness(options as HarnessOptions)).toThrow(message);
   });

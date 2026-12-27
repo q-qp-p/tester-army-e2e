@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 /// The least time between two reads of an element that prove it stopped: two frames at 60 Hz. Closer reads can see one frame twice.
 pub const BOUNDS_GAP: Duration = Duration::from_millis(32);
 
+/// The same after a fling. The row of an iPad's list that comes to rest moves by a pixel every 50 ms at the end.
+const FLING_GAP: Duration = Duration::from_millis(100);
+
 /// How far an element may drift between two reads and still count as in place, in the session's unit.
 const BOUNDS_DRIFT: f64 = 0.5;
 
@@ -27,6 +30,8 @@ pub enum Reach {
     Open,
     Disabled,
     Covered,
+    /// The app drops every touch for now, as while a screen comes in.
+    Dropped,
 }
 
 /// One read of an element: where it is, and whether a tap there is one on it.
@@ -53,28 +58,37 @@ impl From<&RawNode> for Seen {
 pub struct BoundsTracker {
     viewport: ViewportSize,
     first: Option<(Rect, Instant)>,
+    coasts_until: Option<Instant>,
 }
 
 impl BoundsTracker {
     pub fn new(viewport: ViewportSize) -> Self {
-        Self { viewport, first: None }
+        Self { viewport, first: None, coasts_until: None }
+    }
+
+    /// For an element that a fling may have set in motion, until `end` at the latest. A list slows down until it moves less
+    /// than `BOUNDS_DRIFT` between two reads, and a touch then still only stops it.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "only `ios_sim` asks"))]
+    pub fn after_fling(viewport: ViewportSize, end: Instant) -> Self {
+        Self { coasts_until: Some(end), ..Self::new(viewport) }
     }
 
     /// Takes the next read, which took from `began` to `ended`. Bounds are still once two reads `BOUNDS_GAP` apart agree, or after
     /// one read of a screen that `screen_still` says has settled. Pass `None` when the element was not there.
     pub fn observe(&mut self, seen: Option<Seen>, began: Instant, ended: Instant, screen_still: bool) -> Placement {
-        let Some(Seen { rect, reach }) = seen else {
+        let Some(Seen { rect, reach }) = seen.filter(|seen| seen.reach != Reach::Dropped) else {
             self.first = None;
-            return Placement::Moving;
+            return seen.map_or(Placement::Moving, |seen| Placement::Blocked(seen.reach));
         };
+        let coasts = self.coasts_until.is_some_and(|end| began < end);
         let since = match self.first {
-            Some((first, since)) if in_place(&first, &rect) => since,
+            Some((first, since)) if first == rect || !coasts && in_place(&first, &rect) => since,
             _ => {
                 self.first = Some((rect, ended));
                 ended
             }
         };
-        if !screen_still && began.saturating_duration_since(since) < BOUNDS_GAP {
+        if !screen_still && began.saturating_duration_since(since) < if coasts { FLING_GAP } else { BOUNDS_GAP } {
             return Placement::Moving;
         }
         match reach {
@@ -93,8 +107,7 @@ pub fn in_place(a: &Rect, b: &Rect) -> bool {
 /// Reads an element's bounds until they hold still, and answers where a tap reaches it. One that never holds still, or
 /// holds still out of reach, disabled, or covered, is `ELEMENT_NOT_ACTIONABLE` when the call runs out of time; one that is
 /// not there is `ELEMENT_NOT_FOUND`.
-pub fn wait_until_in_place(viewport: ViewportSize, call: &Call, mut read: impl FnMut() -> Outcome<Option<Seen>>) -> Outcome<Rect> {
-    let mut tracker = BoundsTracker::new(viewport);
+pub fn wait_until_in_place(mut tracker: BoundsTracker, call: &Call, mut read: impl FnMut() -> Outcome<Option<Seen>>) -> Outcome<Rect> {
     let mut last = None;
     loop {
         let began = Instant::now();
@@ -127,14 +140,16 @@ fn gave_up(failure: DriverFailure, seen: Option<Seen>, placement: Placement, cal
     let why = match placement {
         Placement::OutOfReach => "the element is off the screen",
         Placement::Blocked(Reach::Disabled) => "the element is disabled",
-        Placement::Blocked(_) => "something covers the element",
+        Placement::Blocked(Reach::Dropped) => "the app takes no touches while its screen changes",
+        Placement::Blocked(_) => return covered(call),
         Placement::Moving | Placement::Still(_) => "the element never stopped moving",
     };
-    let failure = DriverFailure::new(DriverErrorCode::ElementNotActionable, format!("{}: {why}", call.label()));
-    if matches!(placement, Placement::Blocked(Reach::Covered)) {
-        return failure.with_hint("answer the alert or close what is over it first");
-    }
-    failure
+    DriverFailure::new(DriverErrorCode::ElementNotActionable, format!("{}: {why}", call.label()))
+}
+
+pub fn covered(call: &Call) -> DriverFailure {
+    DriverFailure::new(DriverErrorCode::ElementNotActionable, format!("{}: something covers the element", call.label()))
+        .with_hint("answer the alert or close what is over it first")
 }
 
 #[cfg(test)]

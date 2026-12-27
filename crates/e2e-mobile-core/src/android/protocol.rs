@@ -30,6 +30,7 @@ pub enum Operation {
     Permissions = 21,
     Keyboard = 22,
     NewestApp = 23,
+    Bind = 24,
 }
 
 /// The status of a refusal, when it is one the driver acts on.

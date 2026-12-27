@@ -4,7 +4,7 @@
 //! `AXPAttributeUserTestingSnapshot`, makes the bridge take XCTest's own snapshot, so one request answers the whole tree
 //! and nothing has to be installed or started on the simulator.
 
-use super::device::{Device, SERVICE_STARTS, TICK};
+use super::device::{Device, SERVICE_STARTS, TICK, process_name};
 use super::objc::*;
 use super::tree::{Element, KEYBOARD_WINDOW, element_kind, kind};
 use crate::call::Call;
@@ -13,7 +13,7 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Imp, Method, Sel};
 use objc2::{msg_send, sel};
-use objc2_foundation::{NSArray, NSNumber, NSRect, NSString, NSValue};
+use objc2_foundation::{NSArray, NSNumber, NSPoint, NSRect, NSString, NSValue};
 use std::sync::Once;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -35,14 +35,17 @@ mod attribute {
     pub const FRAME: i64 = 2003;
     pub const TRAITS: i64 = 2004;
     pub const VALUE: i64 = 2006;
+    pub const ACTIVATION_POINT: i64 = 2007;
     pub const CHILDREN: i64 = 5001;
     pub const BASE_TYPE: i64 = 5004;
     pub const IDENTIFIER: i64 = 5019;
+    /// Whether the app presents, pushes, or switches to a view controller, or goes back from one. Every element says the same.
+    pub const IN_TRANSITION: i64 = 5028;
     pub const PLACEHOLDER: i64 = 5043;
     /// Where the element is in the app's memory, which tells it from another that looks the same.
     pub const ADDRESS: i64 = 5046;
     pub const AUTOMATION_TYPE: i64 = 5058;
-    pub const ALL: [i64; 9] = [ADDRESS, AUTOMATION_TYPE, BASE_TYPE, LABEL, VALUE, IDENTIFIER, FRAME, TRAITS, PLACEHOLDER];
+    pub const ALL: [i64; 11] = [ADDRESS, AUTOMATION_TYPE, BASE_TYPE, LABEL, VALUE, IDENTIFIER, FRAME, ACTIVATION_POINT, TRAITS, PLACEHOLDER, IN_TRANSITION];
 }
 
 /// UIKit builds an element for every row of a table, on screen or not, so a very long list needs an end.
@@ -134,7 +137,11 @@ impl Accessibility {
     pub fn frontmost(&self, call: &Call) -> Outcome<Option<App>> {
         let display = NSNumber::new_u32(0);
         let element = self.request(request::FRONTMOST, 0, None, &dict(&[("displayId", &display)]), call)?;
-        element.map(app).transpose()
+        let front = element.map(app).transpose()?;
+        if front.as_ref().and_then(|app| process_name(app.pid)).is_some_and(|name| serves_the_dock(&name)) {
+            return self.device.home_screen()?.map_or(Ok(None), |springboard| self.application(springboard, call));
+        }
+        Ok(front)
     }
 
     /// The app in front, waited for.
@@ -264,7 +271,7 @@ impl Accessibility {
             whole.list.push(element);
             let Some(reference) = is_remote.then(|| remotes.next()).flatten() else { continue };
             let Some(mut inner) = self.tree(&reference, max_children, call)? else {
-                whole.truncated = true;
+                whole.truncated |= !process_name(process_of(&reference)?).is_some_and(|name| draws_drags(&name));
                 continue;
             };
             // WebKit reports where its elements are on the screen, but only from its second answer on: in the first, the page
@@ -361,10 +368,12 @@ fn is_remote(element: &Element) -> bool {
 }
 
 fn app(element: Id) -> Outcome<App> {
-    guard("reading an app's process id", || {
-        let pid = unsafe { msg_send![&*element, pid] };
-        Ok(App { element, pid })
-    })
+    let pid = process_of(&element)?;
+    Ok(App { element, pid })
+}
+
+fn process_of(element: &AnyObject) -> Outcome<i32> {
+    guard("reading an element's process id", || Ok(unsafe { msg_send![element, pid] }))
 }
 
 fn whole(value: &AnyObject) -> i64 {
@@ -391,23 +400,46 @@ fn rect(value: &AnyObject) -> Rect {
     }
 }
 
+fn point(value: &AnyObject) -> Option<Point> {
+    if value.downcast_ref::<NSValue>().is_none() || !responds(value, sel!(pointValue)) {
+        return None;
+    }
+    let NSPoint { x, y } = unsafe { msg_send![value, pointValue] };
+    Some(Point { x, y })
+}
+
 fn element(attributes: &Dict, depth: u32) -> Element {
     let get = |attribute: i64| attributes.objectForKey(&NSNumber::new_i64(attribute));
     let read = |attribute| get(attribute).map(|value| text(&value)).unwrap_or_default();
     let traits = get(attribute::TRAITS).map_or(0, |value| whole(&value) as u64);
     let class = read(attribute::BASE_TYPE);
+    let frame = get(attribute::FRAME).map(|value| rect(&value)).unwrap_or_default();
+    // One that has none, such as a menu's button, says that it is at zero.
+    let activation = get(attribute::ACTIVATION_POINT).and_then(|value| point(&value)).filter(|point| *point != Point::default() && frame.contains(*point));
     Element {
         depth,
         kind: element_kind(get(attribute::AUTOMATION_TYPE).map_or(0, |value| whole(&value) as u16), traits, &class),
         traits,
-        frame: get(attribute::FRAME).map(|value| rect(&value)).unwrap_or_default(),
+        frame,
+        activation: activation.map(|point| Point { x: point.x - frame.x, y: point.y - frame.y }),
         class,
         label: read(attribute::LABEL),
         identifier: read(attribute::IDENTIFIER),
         value: read(attribute::VALUE),
         placeholder: read(attribute::PLACEHOLDER),
         address: read(attribute::ADDRESS),
+        in_transition: get(attribute::IN_TRANSITION).is_some_and(|value| whole(&value) == 1),
     }
+}
+
+/// Whether a process draws what is being dragged. SpringBoard gives it the whole screen at all times, and it has no elements.
+fn draws_drags(process: &str) -> bool {
+    process == "druid"
+}
+
+/// Whether a process draws a part of the Dock. iPadOS names it as the app in front of the home screen, and its tree is empty.
+fn serves_the_dock(process: &str) -> bool {
+    process == "DockFolderViewService"
 }
 
 #[cfg(test)]
@@ -416,7 +448,7 @@ mod tests {
     use objc2::ClassType;
     use objc2::rc::{Weak, autoreleasepool};
     use objc2::runtime::AnyClass;
-    use objc2_foundation::NSObject;
+    use objc2_foundation::{NSDictionary, NSObject, NSSize};
 
     #[test]
     fn a_notification_of_the_simulator_is_not_kept_for_a_main_queue_that_never_runs() {
@@ -430,6 +462,31 @@ mod tests {
         });
         drop(data);
         assert!(kept.load().is_none(), "a block on the main queue still holds it");
+    }
+
+    #[test]
+    fn only_the_service_of_the_dock_gives_way_to_the_home_screen() {
+        assert!(serves_the_dock("DockFolderViewService"));
+        assert!(!["SpringBoard", "Preferences", "SafariViewService"].into_iter().any(serves_the_dock));
+    }
+
+    #[test]
+    fn an_activation_point_at_zero_is_none_also_in_a_frame_that_starts_there() {
+        let read = |x: f64, y: f64| {
+            let frame = NSValue::new(NSRect { origin: NSPoint { x: 0.0, y: 0.0 }, size: NSSize { width: 100.0, height: 40.0 } });
+            let keys = [attribute::FRAME, attribute::ACTIVATION_POINT].map(NSNumber::new_i64);
+            let values = [frame, NSValue::new(NSPoint { x, y })];
+            let attributes = NSDictionary::from_retained_objects(&[&*keys[0], &*keys[1]], &values);
+            let attributes: Retained<Dict> = unsafe { Retained::cast_unchecked(attributes) };
+            element(&attributes, 0).activation
+        };
+        assert_eq!([read(0.0, 0.0), read(20.0, 0.0), read(200.0, 0.0)], [None, Some(Point { x: 20.0, y: 0.0 }), None]);
+    }
+
+    #[test]
+    fn only_the_layer_of_a_drag_may_have_no_tree() {
+        assert!(draws_drags("druid"));
+        assert!(!["com.apple.WebKit.WebContent", "WidgetRenderer_Default"].into_iter().any(draws_drags));
     }
 
     #[test]

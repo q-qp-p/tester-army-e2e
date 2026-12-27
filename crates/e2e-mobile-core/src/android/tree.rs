@@ -21,6 +21,9 @@ pub const PROMPTS: [&str; 6] = [
     "com.android.systemui",
 ];
 
+/// The class of a view that is nothing in particular.
+const PLAIN_VIEW: &str = "android.view.View";
+
 /// The classes Jetpack Compose names a role with.
 const COMPOSE_ROLES: [&str; 5] =
     ["android.widget.Button", "android.widget.CheckBox", "android.widget.RadioButton", "android.widget.Spinner", "android.widget.NumberPicker"];
@@ -102,8 +105,8 @@ fn package(window: &Window) -> Option<&str> {
     window.nodes.first()?.package.as_deref()
 }
 
-/// Gives each control of Jetpack Compose the class of its role. Compose leaves the control an `android.view.View`, and names
-/// the role on a child it makes up, which has nothing else to it.
+/// Gives each control of Jetpack Compose its role. Compose leaves the control an `android.view.View`, and names the role on a
+/// child it makes up, which has nothing else to it.
 pub fn fold_roles(mut tree: Tree) -> Tree {
     for window in &mut tree.windows {
         let nodes = &mut window.nodes;
@@ -113,6 +116,7 @@ pub fn fold_roles(mut tree: Tree) -> Tree {
         let named: Vec<(usize, usize)> = named.iter().filter(|(_, parent)| named.iter().filter(|(_, other)| other == parent).count() == 1).copied().collect();
         for (at, parent) in &named {
             nodes[*parent].class = nodes[*at].class.take();
+            nodes[*parent].role_description = nodes[*at].role_description.take();
         }
         let mut at = 0..;
         nodes.retain(|_| at.next().is_some_and(|at| named.binary_search_by_key(&at, |(named, _)| *named).is_err()));
@@ -120,19 +124,24 @@ pub fn fold_roles(mut tree: Tree) -> Tree {
     tree
 }
 
-/// Whether a node is there only to name the role of its parent.
+/// Whether a node is there only to name the role of its parent, by a class or, as for a switch and a tab, in words. A scroll
+/// container or a neighbour cuts the box of the control and not the one of the child.
+/// A tab that is selected takes no click.
 fn names_role(nodes: &[Node], at: usize, parent: usize) -> bool {
     let (node, control) = (&nodes[at], &nodes[parent]);
     let (inner, outer) = (node.bounds, control.bounds);
     let acts = bits::CLICKABLE | bits::CHECKABLE;
-    control.class.as_deref() == Some("android.view.View")
-        && control.has(acts)
-        && node.class.as_deref().is_some_and(|class| COMPOSE_ROLES.contains(&class))
+    let class = node.class.as_deref();
+    control.class.as_deref() == Some(PLAIN_VIEW)
+        && control.role_description.is_none()
+        && control.has(acts | bits::SELECTED)
+        && (class.is_some_and(|class| COMPOSE_ROLES.contains(&class)) || class == Some(PLAIN_VIEW) && node.role_description.is_some())
         && nodes.get(at + 1).is_none_or(|next| next.depth <= node.depth)
         && node.has(bits::VISIBLE)
-        && !node.has(acts | bits::PARTIAL)
+        && !node.has(acts | bits::EDITABLE | bits::PARTIAL)
         && [&node.text, &node.description, &node.resource_id].iter().all(|text| text.as_deref().unwrap_or_default().is_empty())
-        && (inner.left >= outer.left && inner.top >= outer.top && inner.right <= outer.right && inner.bottom <= outer.bottom)
+        && inner.left.max(outer.left) < inner.right.min(outer.right)
+        && inner.top.max(outer.top) < inner.bottom.min(outer.bottom)
 }
 
 /// The nodes of every window, the app's first and the ones in front of it after it, and which of them a tap reaches.
@@ -156,6 +165,11 @@ fn back_to_front(tree: &Tree) -> Vec<&Window> {
     windows
 }
 
+/// Whether a class is one of a text field, which Android calls editable only while it takes text.
+pub fn is_field(class: &str) -> bool {
+    class.ends_with("EditText") || class.ends_with("AutoCompleteTextView")
+}
+
 fn raw(node: &Node, window: &Window, app: Option<&str>, index: u32, geometry: &Geometry) -> RawNode {
     let secure = node.has(bits::PASSWORD);
     let editable = node.has(bits::EDITABLE);
@@ -163,7 +177,7 @@ fn raw(node: &Node, window: &Window, app: Option<&str>, index: u32, geometry: &G
     let label = node.text.clone().or_else(|| node.description.clone());
     let value = match () {
         () if secure => None,
-        () if editable => node.text.clone().filter(|_| !hint_showing),
+        () if editable || node.class.as_deref().is_some_and(is_field) => node.text.clone().filter(|_| !hint_showing),
         () => node.state.clone(),
     };
     let checked = if node.has(bits::MIXED) { Checked::Mixed(Mixed::Mixed) } else { Checked::State(node.has(bits::CHECKED)) };
@@ -212,11 +226,27 @@ pub fn unanswered(tree: &Tree) -> Option<&'static str> {
     (silent || missing_active || told.is_empty() && !untold.is_empty()).then_some("no window of the device answered, so the screen is off or its app is busy")
 }
 
+/// Where the content of the screen is missing: the windows that did not answer, and the views that gave fewer children than
+/// they count. Keys and status icons that come and go say nothing about it.
+pub fn gaps(tree: &Tree) -> Vec<Gap> {
+    let content = tree.windows.iter().filter(|window| holds_content(window));
+    let of_window = |window: &Window| {
+        let views = window.nodes.iter().filter(|node| node.has(bits::PARTIAL)).map(|node| Gap::Children(window.id, node.view));
+        window.nodes.is_empty().then_some(Gap::Window(window.id)).into_iter().chain(views).collect::<Vec<_>>()
+    };
+    content.flat_map(of_window).collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gap {
+    Window(i32),
+    Children(i32, u32),
+}
+
 pub fn snapshot(tree: &Tree, geometry: &Geometry, params: &SnapshotParams, app_names: &HashMap<String, Option<String>>, capture_ms: f64) -> RawSnapshot {
     let app = app_of(&tree.windows);
     let mut nodes = nodes(tree, geometry);
-    let content = || tree.windows.iter().filter(|window| holds_content(window));
-    let is_whole = content().next().is_some() && content().all(|window| !window.nodes.is_empty());
+    let is_whole = tree.windows.iter().any(holds_content) && gaps(tree).is_empty();
     let mut warnings: Vec<String> = unanswered(tree).map(str::to_owned).into_iter().collect();
     if tree.content_hidden {
         warnings.push("a window on the screen forbids captures (FLAG_SECURE), so a screenshot shows it black".to_owned());
@@ -233,7 +263,7 @@ pub fn snapshot(tree: &Tree, geometry: &Geometry, params: &SnapshotParams, app_n
         app_name: app.and_then(|app| app_names.get(app)?.clone()),
         app_bundle_id: app.map(str::to_owned),
         keyboard: keyboard(tree, geometry),
-        truncated: !is_whole || tree.windows.iter().flat_map(|window| &window.nodes).any(|node| node.has(bits::PARTIAL)),
+        truncated: !is_whole,
         warnings,
         capture_ms,
     }
@@ -258,28 +288,59 @@ fn keyboard(tree: &Tree, geometry: &Geometry) -> KeyboardInfo {
 
 /// Whether a tap at each node's center reaches it, in the order of `nodes`.
 fn hittable(tree: &Tree) -> Vec<bool> {
-    let contains = |bounds: &Bounds, (x, y): (i32, i32)| (bounds.left..bounds.right).contains(&x) && (bounds.top..bounds.bottom).contains(&y);
     let screen = Bounds { left: 0, top: 0, right: tree.display.width, bottom: tree.display.height };
     let mut answers = Vec::new();
     for window in back_to_front(tree) {
-        let above: Vec<&Window> = tree.windows.iter().filter(|other| other.layer > window.layer).collect();
-        let parents = parents(&window.nodes);
-        let takes_touches = bits::CLICKABLE | bits::LONG_CLICKABLE | bits::EDITABLE;
-        let covers: Vec<usize> = (0..window.nodes.len()).filter(|at| window.nodes[*at].has(takes_touches) && window.nodes[*at].has(bits::VISIBLE)).collect();
+        let front = Front::of(tree, window, |_| true);
         for (at, node) in window.nodes.iter().enumerate() {
-            let Bounds { left, top, right, bottom } = node.bounds;
-            let center = (left + (right - left) / 2, top + (bottom - top) / 2);
-            answers.push(
-                node.has(bits::VISIBLE)
-                    && node.has(bits::ENABLED)
-                    && contains(&node.bounds, center)
-                    && contains(&screen, center)
-                    && !above.iter().any(|other| contains(&other.touchable, center))
-                    && !covers.iter().any(|other| contains(&window.nodes[*other].bounds, center) && is_drawn_over(*other, at, &window.nodes, &parents)),
-            );
+            let center = center(&node.bounds);
+            let is_shown = node.has(bits::VISIBLE) && node.has(bits::ENABLED) && contains(&node.bounds, center) && contains(&screen, center);
+            answers.push(is_shown && !front.covers(at));
         }
     }
     answers
+}
+
+/// Whether the app has something over the center of a view, also where the keyboard is over both.
+pub fn is_covered_by_app(tree: &Tree, view: u32) -> bool {
+    let place = |window: &Window| window.nodes.iter().position(|node| node.view == view);
+    tree.windows.iter().find_map(|window| Some((window, place(window)?))).is_some_and(|(window, at)| Front::of(tree, window, holds_content).covers(at))
+}
+
+fn contains(bounds: &Bounds, (x, y): (i32, i32)) -> bool {
+    (bounds.left..bounds.right).contains(&x) && (bounds.top..bounds.bottom).contains(&y)
+}
+
+fn center(Bounds { left, top, right, bottom }: &Bounds) -> (i32, i32) {
+    (left + (right - left) / 2, top + (bottom - top) / 2)
+}
+
+/// What takes the touches meant for the views of a window: other windows, and views of its own.
+struct Front<'a> {
+    nodes: &'a [Node],
+    parents: Vec<Option<usize>>,
+    touched: Vec<usize>,
+    above: Vec<&'a Window>,
+}
+
+impl<'a> Front<'a> {
+    fn of(tree: &'a Tree, window: &'a Window, counts: fn(&Window) -> bool) -> Self {
+        let nodes = &window.nodes;
+        let takes_touches = |node: &Node| node.has(bits::CLICKABLE | bits::LONG_CLICKABLE | bits::EDITABLE) && node.has(bits::VISIBLE);
+        Self {
+            nodes,
+            parents: parents(nodes),
+            touched: (0..nodes.len()).filter(|at| takes_touches(&nodes[*at])).collect(),
+            above: tree.windows.iter().filter(|other| other.layer > window.layer && counts(other)).collect(),
+        }
+    }
+
+    fn covers(&self, at: usize) -> bool {
+        let Self { nodes, parents, touched, above } = self;
+        let center = center(&nodes[at].bounds);
+        above.iter().any(|other| contains(&other.touchable, center))
+            || touched.iter().any(|other| contains(&nodes[*other].bounds, center) && is_drawn_over(*other, at, nodes, parents))
+    }
 }
 
 fn parents(nodes: &[Node]) -> Vec<Option<usize>> {

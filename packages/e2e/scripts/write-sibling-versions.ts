@@ -8,6 +8,7 @@ const versions = {
   '@e2e-dev/core': read('core').version,
   '@e2e-dev/web': read('web').version,
   '@e2e-dev/mobile': read('mobile').version,
+  '@e2e-dev/mobile-experimental': read('mobile-experimental').version,
   '@e2e-dev/electron': read('electron').version,
   '@e2e-dev/desktop': read('desktop').version,
   '@e2e-dev/acp': read('acp').version,

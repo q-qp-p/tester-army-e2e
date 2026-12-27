@@ -112,6 +112,12 @@ fn a_field_shows_its_value_unless_it_is_a_hint_or_a_secret() {
         (read.nodes[0].value.clone(), read.nodes[0].secure)
     });
     assert_eq!(values, [(Some("a@b.c".into()), false), (None, false), (None, true)]);
+
+    // Android calls a field that is disabled or read-only not editable.
+    let locked = |class: &str| Node { class: Some(class.into()), text: Some("Locked".into()), ..node(0, 0, [0, 0, 100, 100]) };
+    let locked = ["android.widget.EditText", "android.widget.AutoCompleteTextView", "android.widget.TextView"].map(locked);
+    let nodes = read(&tree(vec![window(APPLICATION, 1, "dev.app", WHOLE, locked.into())]), false).nodes;
+    assert_eq!(nodes.iter().map(|node| node.value.as_deref()).collect::<Vec<_>>(), [Some("Locked"), Some("Locked"), None]);
 }
 
 #[test]
@@ -134,6 +140,9 @@ fn a_tree_with_children_left_out_or_no_answer_is_truncated() {
     assert!(read(&tree(vec![partial]), false).truncated);
     let silent = read(&tree(vec![window(APPLICATION, 1, "dev.app", WHOLE, Vec::new())]), false);
     assert!(silent.truncated && !silent.warnings.is_empty());
+    let app = window(APPLICATION, 1, "dev.app", WHOLE, vec![node(0, 0, [0, 0, 1080, 2400])]);
+    let keyboard = window(INPUT_METHOD, 2, "ime", WHOLE, vec![node(0, bits::PARTIAL, [0, 1600, 1080, 2400])]);
+    assert!(!read(&tree(vec![app, keyboard]), false).truncated, "keys that come and go are no part of the app");
 }
 
 #[test]
@@ -218,18 +227,36 @@ fn a_compose_control_takes_the_class_of_its_role() {
         ]
     );
 
+    // A segment whose neighbour covers its edge, and a switch and a tab, whose role is in words.
+    let words = |words: &str| Node { class: Some("android.view.View".into()), role_description: Some(words.into()), ..role(2, ROW) };
+    let nodes = folded(vec![
+        view(0, 0, [0, 0, 1080, 2400]),
+        view(1, bits::CHECKABLE, [97, 0, 180, 100]),
+        Node { class: Some("android.widget.RadioButton".into()), ..role(2, [96, 10, 181, 90]) },
+        row.clone(),
+        words("Switch"),
+        view(1, bits::CLICKABLE, ROW),
+        words("Tab"),
+        view(1, bits::SELECTED, ROW),
+        words("Tab"),
+    ]);
+    let read: Vec<_> = nodes[1..].iter().map(|node| (node.role.as_str(), node.role_description.as_deref())).collect();
+    let tab = ("android.view.View", Some("Tab"));
+    assert_eq!(read, [("android.widget.RadioButton", None), ("android.view.View", Some("Switch")), tab, tab]);
+
     // A control of its own, in a container that is one too or only looks like it.
     for (why, container, children) in [
         ("the container takes no input", view(1, 0, ROW), vec![role(2, BOX)]),
         ("the container is a native one", Node { class: Some("android.widget.LinearLayout".into()), ..row.clone() }, vec![role(2, BOX)]),
         ("another class", row.clone(), vec![Node { class: Some("android.widget.ImageView".into()), ..role(2, BOX) }]),
         ("it takes input", row.clone(), vec![Node { bits: SHOWN | bits::CHECKABLE, ..role(2, BOX) }]),
+        ("it takes text", row.clone(), vec![Node { bits: SHOWN | bits::EDITABLE, ..role(2, BOX) }]),
         ("it is hidden", row.clone(), vec![Node { bits: bits::ENABLED, ..role(2, BOX) }]),
         ("it has a text", row.clone(), vec![Node { text: Some("On".into()), ..role(2, BOX) }]),
         ("it has a description", row.clone(), vec![Node { description: Some("On".into()), ..role(2, BOX) }]),
         ("it has an id", row.clone(), vec![Node { resource_id: Some("box".into()), ..role(2, BOX) }]),
         ("it has a child", row.clone(), vec![role(2, BOX), text(3)]),
-        ("it reaches out of the container", row.clone(), vec![role(2, [0, 50, 100, 150])]),
+        ("it is beside the container", row.clone(), vec![role(2, [0, 100, 100, 200])]),
         ("there are two", row.clone(), vec![role(2, BOX), role(2, BOX)]),
         ("it is no direct child", row.clone(), vec![view(2, 0, ROW), role(3, BOX)]),
     ] {

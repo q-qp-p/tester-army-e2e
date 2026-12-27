@@ -18,7 +18,7 @@ function deviceTool<INPUT>(definition: Tool<INPUT, string>): Tool<INPUT, string>
 function requireRuntime(engine: Engine): MobileRuntime {
   const runtime = runtimeOf(engine);
   if (runtime === undefined) {
-    throw new EngineError('INVALID_STATE', 'device tools need handles returned by mobile()', {
+    throw new EngineError('INVALID_STATE', 'device tools of @e2e-dev/mobile-experimental need the engines its own mobile() returns; import mobile() from @e2e-dev/mobile-experimental and the tools from @e2e-dev/mobile-experimental/tools', {
       retryable: false,
     });
   }

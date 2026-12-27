@@ -464,6 +464,10 @@ pub struct NodeTarget {
     pub rect: Rect,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<NodeTargetParent>,
+    /// A password field that a text is for. One that shows what is in it is another field.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub secure: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -478,13 +482,17 @@ pub struct NodeTargetParent {
 }
 
 impl NodeTarget {
-    /// The node that is this element in a newer snapshot: the same role, identifier, and label, and the nearest one when
-    /// several match, as the rows of a list do.
+    pub fn is_like(&self, node: &RawNode) -> bool {
+        node.role == self.role && node.identifier == self.identifier && node.label == self.label && (node.secure || !self.secure)
+    }
+
+    /// The node that is this element in a newer snapshot: the same role, identifier, and label, a password field if it was
+    /// one, and the nearest one when several match, as the rows of a list do.
     pub fn find<'a>(&self, nodes: &'a [RawNode]) -> Option<&'a RawNode> {
         let from = self.rect.center();
         let distance = |node: &RawNode| (node.rect.center().x - from.x).hypot(node.rect.center().y - from.y);
         let nearest = |a: &&RawNode, b: &&RawNode| distance(a).total_cmp(&distance(b));
-        let matches = |node: &&RawNode| node.role == self.role && node.identifier == self.identifier && node.label == self.label;
+        let matches = |node: &&RawNode| self.is_like(node);
         let Some(parent) = &self.parent else {
             return nodes.iter().filter(matches).min_by(nearest);
         };

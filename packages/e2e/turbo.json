@@ -8,7 +8,7 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/README.md",
         "$TURBO_ROOT$/skills/e2e/**",
-        "$TURBO_ROOT$/packages/{core,web,mobile,electron,desktop,acp}/package.json"
+        "$TURBO_ROOT$/packages/{core,web,mobile,mobile-experimental,electron,desktop,acp}/package.json"
       ],
       "outputs": ["dist/**", "skills/**", "README.md"]
     },

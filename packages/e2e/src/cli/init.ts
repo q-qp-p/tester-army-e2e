@@ -61,7 +61,7 @@ import {
 import { MCP_LOCATIONS, type CiChoice } from './init/choices.ts';
 import { incompatiblePinnedRunner, missingConfigDependencies } from './init/config-dependencies.ts';
 import { loadConfigModule } from '../config/load.ts';
-import { getEnginePreset, getEnginePresets, DEFAULT_ENGINE_IDS, type EngineId } from './init/engines.ts';
+import { getEnginePackages, getEnginePreset, getEnginePresets, DEFAULT_ENGINE_IDS, type EngineId } from './init/engines.ts';
 import { detectFramework, productionScripts, type FrameworkApp, type FrameworkManifest } from './init/frameworks.ts';
 import {
   copyExample,
@@ -476,7 +476,7 @@ async function choosePipeline(input: {
   const { cwd, repositoryRoot, existingConfig, manifest, engines, given, options, facts } = input;
   const engineInstalled = existingConfig === undefined
     ? engines.some((id) => hasJob(getEnginePreset(id).platform))
-    : declaresDependency(manifest, '@e2e-dev/web') || declaresDependency(manifest, '@e2e-dev/mobile');
+    : Object.keys(getEnginePackages(({ platform }) => hasJob(platform))).some((name) => declaresDependency(manifest, name));
   const setUp = CI_SERVICES.some((service) => service.locate(repositoryRoot).existing);
   let ci: CiChoice = 'none';
   if (engineInstalled && (given.ci !== undefined || !setUp)) {
@@ -677,7 +677,7 @@ async function writePipeline(input: {
   let jobs: CiJobs;
   if (targets !== undefined) {
     jobs = ciJobs(targets, detectMobileBuilds(cwd, input.dependsOn));
-  } else if (input.dependsOn('@e2e-dev/web') && !input.dependsOn('@e2e-dev/mobile') && !noJobEngines().some(input.dependsOn)) {
+  } else if (input.dependsOn('@e2e-dev/web') && !Object.keys(getEnginePackages(({ id }) => id !== 'web')).some(input.dependsOn)) {
     clack.log.warn(`The pipeline runs every target in one web job; run e2e init again once ${input.existingConfig} loads to split them`);
     jobs = { web: 'all' };
   } else {
@@ -792,10 +792,6 @@ function localPnpmMajor(): string {
   const result = spawnSync('pnpm', ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' });
   const major = /^(\d+)\./u.exec((result.stdout ?? '').trim())?.[1];
   return major ?? 'latest';
-}
-
-function noJobEngines(): string[] {
-  return getEnginePresets().filter((preset) => !hasJob(preset.platform)).flatMap((preset) => Object.keys(preset.dependencies));
 }
 
 function continueSteps(engines: readonly EngineId[], model: ScaffoldModel | undefined): string[] {

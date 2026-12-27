@@ -176,6 +176,7 @@ export interface NodeBinding {
   readonly controlAim: Aim | undefined;
   readonly viewport: ViewportSize;
   readonly takesText: boolean;
+  readonly hidesText: boolean;
   readonly inDialog: boolean;
   readonly ordinal: number;
   readonly lookalikes: number;
@@ -203,6 +204,7 @@ export function bindNode(entry: ProjectedNode, screen: Screen, locatedBy?: Locat
     controlAim: control === entry ? aim : aimAt(control, screen, trigger === undefined ? undefined : targetIdentity(entry)),
     viewport: screen.viewport,
     takesText: mayTakeText(entry.node),
+    hidesText: entry.raw.secure,
     inDialog: isInDialog(entry),
     ordinal: place?.ordinal ?? -1,
     lookalikes: place?.group.length ?? 0,

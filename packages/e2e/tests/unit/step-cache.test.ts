@@ -942,6 +942,29 @@ describe('StepTraceSession', () => {
       expect(pressKey).toHaveBeenCalledTimes(alert === added ? 2 : 1);
       expect(verdict?.status).toBe(alert === added ? 'passed' : undefined);
     }
+
+    vi.useFakeTimers();
+    vi.setTimerTickMode('nextTimerAsync');
+    const missed = 'every recorded action ran, but the recorded end state did not show on /receipt: ';
+    for (const [path, last, detail] of [
+      ['/receipt', [savedMarker], undefined],
+      ['/receipt', [added, savedMarker], `${missed}unexpected-alert`],
+      ['/cart', [savedMarker], `${missed}destination unavailable`],
+    ] as const) {
+      const paths = ['/cart', '/cart', '/receipt'];
+      const observed = makeHost(paths, [[], [added], [added, savedMarker], [...last]]);
+      const fading = makeSession(entryContext(trace), {
+        ...observed,
+        observe: (...look) => {
+          if (paths.length === 0) paths.push(path);
+          return observed.observe(...look);
+        },
+        remainingMs: () => 30_000,
+        actions: { pressKey: vi.fn() } as unknown as ExecutorActions,
+      });
+      expect((await fading.begin())?.status).toBe(detail === undefined ? 'passed' : undefined);
+      expect(fading.cacheInfo?.detail).toBe(detail);
+    }
   });
 
   it('stages nothing when a step changes nothing, and keeps a recording preflight did not exercise', async () => {
@@ -1141,6 +1164,23 @@ describe('StepTraceSession', () => {
       });
       expect(taps).toEqual(['Review']);
       expect(contexts).toMatchObject([{ verifyOnly: true, replayedPrefix: { replayedActions: ['tap Review'], stopReason: 'end-mismatch' } }]);
+    });
+
+    it('replays when the onAction look still saw the alert that the last action answered', async () => {
+      const taps: string[] = [];
+      let gone = false;
+      const { result, contexts } = await replayOnEngine({
+        actions: [tap('Review'), { ...tap('Allow'), alertDigest: alertDigest([redacted(alert)])! }],
+        screen: () => {
+          if (!taps.length) return [button('Review')];
+          return [...(gone ? [] : [alert]), taps.length === 1 ? button('Allow') : savedMarker];
+        },
+        perform: (id) => { taps.push(id); },
+        onAction: () => { gone = taps.length === 2; },
+      });
+      expect(taps).toEqual(['Review', 'Allow']);
+      expect(contexts).toEqual([]);
+      expect(result.cache).toMatchObject({ mode: 'self-finalized' });
     });
   });
 

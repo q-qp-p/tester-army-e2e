@@ -34,6 +34,7 @@ pub mod kind {
     pub const PROGRESS_INDICATOR: u16 = ElementType::ProgressIndicator as u16;
     pub const ACTIVITY_INDICATOR: u16 = ElementType::ActivityIndicator as u16;
     pub const PICKER_WHEEL: u16 = ElementType::PickerWheel as u16;
+    pub const SLIDER: u16 = ElementType::Slider as u16;
     pub const SWITCH: u16 = ElementType::Switch as u16;
     pub const TOGGLE: u16 = ElementType::Toggle as u16;
     pub const LINK: u16 = ElementType::Link as u16;
@@ -68,6 +69,7 @@ mod trait_bit {
     pub const IS_EDITING: u32 = 21;
     pub const LAUNCH_ICON: u32 = 22;
     pub const SECURE: u32 = 24;
+    pub const TAB_BUTTON: u32 = 28;
     pub const WEB_CONTENT_MAP: u32 = 36;
     pub const TEXT_AREA: u32 = 47;
     pub const TOGGLE_BUTTON: u32 = 53;
@@ -84,6 +86,20 @@ const CONTROLLER_HOLDER: &str = "UIViewControllerWrapperView";
 /// What a presentation draws and takes touches on, without the dimmed rest of the screen.
 const PRESENTED: &str = "UIDropShadowView";
 const DIMMING: &str = "UIDimmingView";
+/// The identifier of the element, as large as the screen, that dismisses a popover. It stands for what is around the popover,
+/// though UIKit may list it after.
+const AROUND_POPOVER: &str = "PopoverDismissRegion";
+/// Holds the menu of a button or of a long press for as long as it is open, and is as large as the window.
+const MENU: &str = "_UIContextMenuContainerView";
+/// Draws how a button turns into its menu since iOS 26. While the menu is open it holds a copy of each item, beside the menu.
+const MORPH: &str = "_UIMagicMorphView";
+/// The strip above the keys that holds the suggestions. It takes every touch, also while an iPad has nothing to put in it.
+/// iOS gives it either name: its own, or the one of the property that holds it.
+const ASSISTANT: [&str; 2] = ["SystemInputAssistantView", "inputAssistantView"];
+/// Holds the bar of a tab bar controller.
+const TABS: &str = "_UITabContainerView";
+/// Dims the view controller that another one is pushed over, or taken from.
+const PUSHED: &str = "_UIParallaxDimmingView";
 
 /// A bar taller than this share of the screen is a container of floating ones, and hides nothing by itself.
 const TALLEST_BAR: f64 = 0.4;
@@ -102,6 +118,9 @@ pub struct Element {
     pub kind: u16,
     pub traits: u64,
     pub frame: Rect,
+    /// Where in the frame the app says that a tap is for the element. That is on the control of a form's row, which may take
+    /// no tap beside it.
+    pub activation: Option<Point>,
     /// The nearest public UIKit class.
     pub class: String,
     pub label: String,
@@ -110,6 +129,8 @@ pub struct Element {
     pub placeholder: String,
     /// The same for as long as the element lives. Empty when the system does not say.
     pub address: String,
+    /// The app is on the way from one view controller to another.
+    pub in_transition: bool,
 }
 
 impl Element {
@@ -173,7 +194,7 @@ impl Element {
 
     /// Whether it takes a tap itself, unlike a view that only holds others.
     fn takes_tap(&self) -> bool {
-        matches!(self.kind, BUTTON | LINK) || self.is_field() || self.toggles()
+        self.identifier != AROUND_POPOVER && (matches!(self.kind, BUTTON | LINK) || self.is_field() || self.toggles())
     }
 
     /// Whether UIKit itself says that it is on or off.
@@ -193,7 +214,7 @@ impl Nested for Element {
 /// leaves without a type, such as the fields of a web page.
 pub fn element_kind(automation: u16, traits: u64, class: &str) -> u16 {
     use trait_bit::*;
-    const BY_TRAIT: [(u32, u16); 11] = [
+    const BY_TRAIT: [(u32, u16); 12] = [
         (ALERT, kind::ALERT),
         (TEXT_AREA, TEXT_VIEW),
         (KEYBOARD_KEY, KEY),
@@ -202,6 +223,8 @@ pub fn element_kind(automation: u16, traits: u64, class: &str) -> u16 {
         (WEB_CONTENT_MAP, MAP),
         (TEXT_ENTRY, TEXT_FIELD),
         (BUTTON, kind::BUTTON),
+        // A tab of the bar that floats at the top of an iPad.
+        (TAB_BUTTON, kind::BUTTON),
         (LINK, kind::LINK),
         (IMAGE, kind::IMAGE),
         (STATIC_TEXT, kind::STATIC_TEXT),
@@ -225,6 +248,20 @@ pub fn only_authenticates(springboard: &[Element]) -> bool {
     let Some(at) = springboard.iter().position(|element| element.identifier == "authentication_ui") else { return false };
     let depth = springboard[at].depth;
     !springboard[at + 1..].iter().take_while(|element| element.depth > depth).any(|element| matches!(element.kind, kind::BUTTON | kind::ALERT))
+}
+
+/// Whether UIKit drops touches: from when it presents or pushes a view controller, or takes it away, until that is done. That
+/// takes about half a second, and the elements are where they end up all the while. What a tab bar switches to takes touches
+/// at once, though it is as long on its way.
+pub fn drops_touches(elements: &[Element]) -> bool {
+    let has = |class: &str| elements.iter().any(|element| element.class == class);
+    elements.first().is_some_and(|app| app.in_transition) && (!has(TABS) || has(PUSHED) || presents(elements))
+}
+
+/// Whether some window shows a view controller over its first one.
+fn presents(elements: &[Element]) -> bool {
+    let mut windows = elements.chunk_by(|_, next| next.kind != WINDOW);
+    windows.any(|window| window.iter().filter(|element| element.class == PRESENTATION && element.depth == window[0].depth + 1).count() > 1)
 }
 
 /// Whether there is a text field of a web page at the point.
@@ -253,7 +290,11 @@ fn on_screen(elements: &[Element], screen: Rect) -> (Vec<bool>, Vec<(usize, Rect
                 controls.push((at, seen));
             }
         }
-        open.push((at, if element.is_scroller() && !element.frame.is_empty() { seen } else { clip }));
+        // UIKit lists the rows of a table that it has not laid out. Such a cell says where it will be, and what it holds says
+        // where the table starts.
+        let clips = !element.frame.is_empty() && (element.is_scroller() || (element.kind == CELL && seen.is_empty()));
+        let inner = if clips { seen } else { clip };
+        open.push((at, if element.class == MORPH { Rect::default() } else { inner }));
     }
     let mut parents: Vec<usize> = Vec::new();
     for (at, element) in elements.iter().enumerate() {
@@ -295,7 +336,7 @@ enum CoverKind {
 
 pub struct Tree {
     pub nodes: Vec<RawNode>,
-    /// Where a tap on each node goes: its center, unless only another part of it is clear.
+    /// Where a tap on each node goes: its activation point or its center, unless only another part of it is clear.
     pub taps: Vec<Point>,
     pub keyboard: KeyboardInfo,
     pub truncated: bool,
@@ -340,6 +381,10 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
         let secure = element.is_secure();
         let text = |text: &str| Some(text.to_owned()).filter(|text| !text.is_empty());
         let enabled = !element.has(trait_bit::NOT_ENABLED);
+        // All that is in a link or a heading of a web page has its trait too.
+        let is_part_of =
+            |bit: u32| open.iter().rev().skip(1).map(|(holder, ..)| &elements[*holder]).any(|holder| holder.has(bit) && holder.label.contains(&element.label));
+        let kind = if element.kind == LINK && element.has(trait_bit::STATIC_TEXT) && is_part_of(trait_bit::LINK) { STATIC_TEXT } else { element.kind };
         nodes.push(RawNode {
             subrole: text(&element.class),
             role_description: role.map(str::to_owned),
@@ -354,14 +399,14 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
             focused: element.is_focused(),
             secure,
             hint_showing: element.shows_hint(),
-            heading: element.has(trait_bit::HEADING),
+            heading: element.has(trait_bit::HEADING) && !is_part_of(trait_bit::HEADING),
             scrollable: element.is_scroller(),
             hidden_above: above,
             hidden_below: below,
             hittable: enabled && tap.is_some(),
             on_keyboard: on_keyboard[at],
             window_id: text(&element.address).filter(|_| is_controller),
-            ..RawNode::new(nodes.len() as u32, depth, name(element.kind))
+            ..RawNode::new(nodes.len() as u32, depth, name(kind))
         });
         taps.push(tap.unwrap_or(element.frame.center()));
     }
@@ -450,7 +495,8 @@ fn keyboard(elements: &[Element], on_keyboard: &[bool], screen: &Rect) -> Keyboa
     let (mut top, mut bottom) = (board.frame.y, board.frame.y + board.frame.height);
     // The suggestions above the keys and the buttons below them are elements beside the keyboard's own.
     for (element, _) in elements.iter().zip(on_keyboard).filter(|(element, on)| **on && !element.frame.is_empty()) {
-        if element.frame.height < screen.height * TALLEST_BAR && element.kind != OTHER {
+        let bar = element.kind != OTHER || ASSISTANT.contains(&element.identifier.as_str());
+        if bar && element.frame.height < screen.height * TALLEST_BAR {
             top = top.min(element.frame.y);
             bottom = bottom.max(element.frame.y + element.frame.height);
         }
@@ -497,6 +543,13 @@ fn covers(elements: &[Element], ends: &[usize], viewport: ViewportSize, keyboard
                 let holder = open.iter().rev().nth(1);
                 (holder.map(|_| CoverKind::Presented), holder.copied().unwrap_or(at)..at)
             }
+            // A tap around a popover or a menu only dismisses it.
+            _ if element.identifier == AROUND_POPOVER || element.class == MENU => {
+                let holder = |holds: fn(&Element) -> bool| open.iter().rev().copied().find(|holder| holds(&elements[*holder]));
+                let front = if element.class == MENU { Some(at) } else { holder(|holder| holder.class == PRESENTATION) };
+                let behind = holder(|holder| holder.kind == WINDOW).zip(front);
+                (behind.map(|_| CoverKind::Presented), behind.map_or(0..0, |(window, front)| window..front))
+            }
             // UIKit has what it presented at the end of its way out at once, and gives the screen behind no touch until this view
             // is gone as well, about half a second later. By then little moves on the screen.
             _ if element.class == PRESENTATION && elements[at + 1..end].iter().all(|part| part.class == DIMMING || part.frame.clip(&screen).is_empty()) => {
@@ -541,12 +594,17 @@ struct Front<'a> {
 }
 
 impl Front<'_> {
-    /// Where a tap reaches an element: its center, or the middle of a part that is clear when something takes the touch at the
-    /// center. `clip` is what its scrollers show, and `in_front` which elements stay in front of it while it scrolls.
+    /// Where a tap reaches an element: its activation point or its center, or the middle of a part that is clear when something
+    /// takes the touch there. `clip` is what its scrollers show, and `in_front` which elements stay in front of it while it scrolls.
     fn tap_point(&self, at: usize, on_keyboard: bool, clip: &Rect, in_front: &Range<usize>) -> Option<Point> {
         let frame = self.elements[at].frame;
         let center = frame.center();
-        if frame.is_empty() || !clip.contains(center) || self.is_covered(at, on_keyboard, center) {
+        let is_clear = |point: &Point| clip.contains(*point) && !self.is_covered(at, on_keyboard, *point);
+        // A slider says where its thumb is, and a tap there does not move it.
+        let activation =
+            self.elements[at].activation.filter(|_| self.elements[at].kind != SLIDER).map(|Point { x, y }| Point { x: frame.x + x, y: frame.y + y });
+        let points: Vec<Point> = activation.into_iter().chain([center]).filter(is_clear).collect();
+        if frame.is_empty() || points.is_empty() {
             return None;
         }
         let controls =
@@ -554,8 +612,8 @@ impl Front<'_> {
         let mut taken: Vec<Rect> = controls.map(|(_, rect)| *rect).collect();
         let bars = self.covers.iter().filter(|cover| cover.kind == CoverKind::SearchBar && self.is_in_front(cover, at, on_keyboard));
         taken.extend(bars.map(|bar| bar.rect));
-        if !taken.iter().any(|rect| rect.contains(center)) {
-            return Some(center);
+        if let Some(point) = points.into_iter().find(|point| !taken.iter().any(|rect| rect.contains(*point))) {
+            return Some(point);
         }
         // A tap beside the center must not land on a control of the element's own either.
         let own = self.controls.iter().filter(|(control, rect)| (at + 1..self.ends[at]).contains(control) && !rect.contains(center));
@@ -607,33 +665,47 @@ fn clear_part(mut rect: Rect, taken: &[Rect]) -> Option<Rect> {
 }
 
 /// Whether a vertical scroller has content above and below what it shows. Its indicator says how far it is scrolled and
-/// over how many pages; without one, the elements outside its frame tell.
+/// over how many pages; without one, the elements outside its frame tell. They also tell of a list that is turned over, as
+/// React Native turns a chat, so that it starts at its bottom: its indicator does not say so.
 fn hidden(elements: &[Element], at: usize, end: usize) -> (bool, bool) {
     let frame = elements[at].frame;
     let parts = &elements[at + 1..end];
     let indicator = parts.iter().find(|part| part.class == SCROLL_INDICATOR && part.depth == elements[at].depth + 1 && part.frame.height > part.frame.width);
+    let mut outside = (false, false);
+    // What a scroller in this one has scrolled away says nothing against the indicator of this one.
+    let mut inner: Option<u32> = None;
+    let own = parts.iter().filter(|part| {
+        let is_own = indicator.is_none() || inner.is_none_or(|depth| part.depth <= depth);
+        if is_own {
+            inner = part.is_scroller().then_some(part.depth);
+        }
+        is_own
+    });
+    for part in own.filter(|part| part.class != SCROLL_INDICATOR && !part.frame.is_empty()) {
+        // One that is beside the scroller belongs to a row that scrolls sideways.
+        if part.frame.x < frame.x + frame.width && part.frame.x + part.frame.width > frame.x {
+            outside.0 |= part.frame.y + part.frame.height <= frame.y + 1.0;
+            outside.1 |= part.frame.y >= frame.y + frame.height - 1.0;
+        }
+    }
     if let Some(indicator) = indicator {
         let digits =
             |text: &str| text.chars().skip_while(|char| !char.is_ascii_digit()).take_while(char::is_ascii_digit).collect::<String>().parse::<u32>().ok();
         if let (Some(pages), Some(percent)) = (digits(&indicator.label), digits(&indicator.value))
             && pages > 1
         {
-            return (percent > 0, percent < 100);
+            let (above, below) = (percent > 0, percent < 100);
+            return if outside == (below, above) { outside } else { (above, below) };
         }
     }
-    let mut hidden = (false, false);
-    for part in parts.iter().filter(|part| part.class != SCROLL_INDICATOR && !part.frame.is_empty()) {
-        // One that is beside the scroller belongs to a row that scrolls sideways.
-        if part.frame.x < frame.x + frame.width && part.frame.x + part.frame.width > frame.x {
-            hidden.0 |= part.frame.y + part.frame.height <= frame.y + 1.0;
-            hidden.1 |= part.frame.y >= frame.y + frame.height - 1.0;
-        }
-    }
-    hidden
+    outside
 }
 
 /// Turns the frames of the home screen's process into the interface's, as an app's are.
 pub fn face_user(elements: &mut [Element], orientation: Orientation, upright: ViewportSize) {
+    if orientation != Orientation::Portrait {
+        elements.iter_mut().for_each(|element| element.activation = None);
+    }
     crate::facing::face_user(elements.iter_mut().map(|element| (element.depth, &mut element.frame)), orientation, upright);
 }
 
@@ -750,6 +822,7 @@ mod tests {
         assert_eq!(name(element_kind(0, 1 << 6, "")), "StaticText");
         assert_eq!(name(element_kind(9, 1 | 1 << 53, "NSObject")), "Switch");
         assert_eq!(name(element_kind(9, 1 | 1 << 53, "UIButton")), "Button");
+        assert_eq!(name(element_kind(0, 1 << 28, "_UIFloatingTabBarItemView")), "Button");
         assert_eq!(name(element_kind(0, 0, "")), "Other");
         assert_eq!(name(element_kind(8, 0, "")), "Other", "content of another process has no name of its own");
         // `kAXLaunchIconTrait`, for which XCTest answers Icon as well.
@@ -774,6 +847,24 @@ mod tests {
         assert_eq!(hides_keyboard(&floating, pad), None);
         let dismissed = docked.map(|key| Element { frame: Rect { y: key.frame.y + 400.0, ..key.frame }, ..key });
         assert_eq!(hides_keyboard(&dismissed, pad), None);
+    }
+
+    #[test]
+    fn the_strip_above_the_keys_of_an_ipad_covers_what_is_under_it_also_while_it_is_empty() {
+        let pad = ViewportSize { width: 1032.0, height: 1376.0 };
+        for name in ASSISTANT {
+            let shown = [
+                el(1, WINDOW, "", [0.0, 0.0, 1032.0, 1376.0]),
+                el(2, BUTTON, "Send", [68.0, 974.0, 896.0, 41.0]),
+                Element { class: KEYBOARD_WINDOW.into(), ..el(1, WINDOW, "", [0.0, 0.0, 1032.0, 1376.0]) },
+                el(2, OTHER, "", [0.0, 973.0, 1032.0, 403.0]),
+                Element { identifier: name.into(), ..el(3, OTHER, "", [0.0, 973.0, 1032.0, 55.0]) },
+                el(3, KEYBOARD, "", [0.0, 1028.0, 1032.0, 345.0]),
+            ];
+            let tree = read(&shown, pad, &ALL);
+            assert_eq!(tree.keyboard, KeyboardInfo::Visible { frame: Rect { x: 0.0, y: 973.0, width: 1032.0, height: 400.0 } });
+            assert!(!node(&tree, "Send").hittable, "{name}");
+        }
     }
 
     #[test]
@@ -829,7 +920,6 @@ mod tests {
         }
         assert_eq!((read("1", SWITCH).1, read("0", SWITCH).1, read("1", SLIDER).1), (Some(Checked::State(true)), Some(Checked::State(false)), None));
     }
-    const SLIDER: u16 = 33;
 
     #[test]
     fn a_password_is_never_in_the_tree() {
@@ -868,6 +958,57 @@ mod tests {
         tree.nodes[at].hittable.then_some(tree.taps[at])
     }
 
+    /// Frames of a menu picker in a SwiftUI form on iOS 26.5, which opens only by its value on the right.
+    #[test]
+    fn a_tap_goes_where_the_app_says_the_element_takes_it_unless_that_is_covered() {
+        let picker = |kind| Element { activation: Some(Point { x: 310.0, y: 17.0 }), ..el(2, kind, "Fruit", [20.0, 185.0, 350.0, 34.0]) };
+        let at = |over: &[Element], kind| tap(&read(&[app().as_slice(), &[picker(kind)], over].concat(), SCREEN, &ALL), "Fruit");
+        let (value, center) = (Some(Point { x: 330.0, y: 202.0 }), Some(Point { x: 195.0, y: 202.0 }));
+        assert_eq!(at(&[], BUTTON), value);
+        assert_eq!(at(&[el(2, POPOVER, "", [300.0, 150.0, 90.0, 100.0])], BUTTON), center);
+        assert_eq!(at(&[], SLIDER), center, "the thumb of a slider");
+    }
+
+    #[test]
+    fn the_words_of_a_link_or_a_heading_of_a_page_are_not_another_one() {
+        const TITLE: u64 = 1 << trait_bit::HEADING;
+        const WORDS: u64 = 1 << trait_bit::STATIC_TEXT;
+        const ANCHOR: u64 = 1 << trait_bit::LINK;
+        let mut elements = app();
+        elements.push(el(2, WEB_VIEW, "", [0.0, 100.0, 390.0, 600.0]));
+        for (depth, traits, label, y) in [
+            (3, TITLE, "Title", 120.0),
+            (4, TITLE | WORDS, "Title", 120.0),
+            (3, ANCHOR, "Read more", 200.0),
+            (4, ANCHOR | WORDS, "Read", 200.0),
+            (3, TITLE, "News", 300.0),
+            (4, TITLE | ANCHOR, "News", 300.0),
+            (5, TITLE | ANCHOR | WORDS, "News", 300.0),
+        ] {
+            elements.push(Element { traits, ..el(depth, element_kind(0, traits, "NSObject"), label, [20.0, y, 200.0, 30.0]) });
+        }
+        let tree = read(&elements, SCREEN, &ALL);
+        let page: Vec<_> = tree.nodes.iter().skip_while(|node| node.role != "WebView").skip(1).map(|node| (node.role.as_str(), node.heading)).collect();
+        let expected =
+            [("Other", true), ("StaticText", false), ("Link", false), ("StaticText", false), ("Other", true), ("Link", false), ("StaticText", false)];
+        assert_eq!(page, expected);
+    }
+
+    #[test]
+    fn a_row_that_is_not_laid_out_yet_is_not_where_its_table_starts() {
+        let mut elements = app();
+        elements.push(el(2, TABLE, "table", [0.0, 150.0, 390.0, 694.0]));
+        for (cell, label, text) in
+            [([20.0, 200.0, 350.0, 70.0], "shown", [36.0, 216.0, 58.0, 20.0]), ([20.0, 1012.0, 350.0, 70.0], "below", [0.0, 150.0, 65.0, 20.0])]
+        {
+            elements.push(el(3, CELL, "", cell));
+            elements.push(el(4, STATIC_TEXT, label, text));
+            elements.push(el(4, BUTTON, &format!("{label} button"), text));
+        }
+        let labels: Vec<_> = read(&elements, SCREEN, &ALL).nodes.into_iter().filter_map(|node| node.label).collect();
+        assert_eq!(labels, ["App", "table", "shown", "shown button"]);
+    }
+
     #[test]
     fn a_control_in_front_of_a_list_takes_the_tap_of_the_row_behind_it() {
         let list = el(2, SCROLL_VIEW, "list", [0.0, 0.0, 390.0, 761.0]);
@@ -896,6 +1037,8 @@ mod tests {
         assert_eq!(seen(&[&cell]), center, "a control of the same cell");
         let inside = [list.clone(), row([0.0, 672.0, 390.0, 36.0]), el(4, BUTTON, "Edit", [150.0, 675.0, 90.0, 30.0])];
         assert_eq!(seen(&[&inside]), center, "a control inside it");
+        let around = Element { identifier: "PopoverDismissRegion".into(), ..el(2, BUTTON, "dismiss popup", [0.0, 0.0, 390.0, 844.0]) };
+        assert_eq!(seen(&[&half_covered, &[around]]), center, "what dismisses the popover that the list is in");
         let above = el(2, SCROLL_VIEW, "", [0.0, 0.0, 390.0, 600.0]);
         assert_eq!(seen(&[&half_covered, &[above, el(3, BUTTON, "scrolled out", [0.0, 680.0, 390.0, 40.0])]]), center, "a row that another list hides");
     }
@@ -995,6 +1138,59 @@ mod tests {
         // A tab bar controller holds the screen of its tab in a view of the same class, after the bar.
         let tabs = [el(2, OTHER, "", full), el(3, BUTTON, "Sign out", [0.0, 791.0, 402.0, 83.0]), of(PRESENTATION, el(3, OTHER, "", full))];
         assert!(hittable(&[app().as_slice(), &tabs].concat()));
+    }
+
+    #[test]
+    fn touches_are_dropped_while_a_view_controller_comes_or_goes_but_not_while_a_tab_does() {
+        let part = |depth, class: &str| Element { class: class.into(), in_transition: true, ..el(depth, OTHER, "", [0.0, 0.0, 1032.0, 1376.0]) };
+        let window = || Element { class: "UIWindow".into(), ..part(1, "") };
+        let app = |parts: Vec<Element>| [vec![part(0, "UIApplication"), Element { kind: WINDOW, ..window() }, part(2, PRESENTATION)], parts].concat();
+        let switches = || vec![part(6, TABS), part(6, PRESENTATION), part(7, "UINavigationTransitionView")];
+        assert!(!drops_touches(&app(switches())));
+        assert!(drops_touches(&app([switches(), vec![part(8, PUSHED)]].concat())), "pushed in a tab");
+        assert!(drops_touches(&app([switches(), vec![part(2, PRESENTATION)]].concat())), "presented over the tabs");
+        assert!(drops_touches(&app(vec![])), "no tabs");
+        let settled: Vec<_> = app(vec![part(2, PRESENTATION)]).into_iter().map(|part| Element { in_transition: false, ..part }).collect();
+        assert!(!drops_touches(&settled));
+    }
+
+    /// Frames and classes of a popover on an iPad, on iOS 26.5.
+    #[test]
+    fn a_popover_takes_the_taps_around_it() {
+        let pad = ViewportSize { width: 1032.0, height: 1376.0 };
+        let full = [0.0, 0.0, 1032.0, 1376.0];
+        let of = |class: &str, element: Element| Element { class: class.into(), ..element };
+        let elements = [
+            el(1, WINDOW, "", full),
+            of(PRESENTATION, el(2, OTHER, "", full)),
+            el(3, BUTTON, "Behind", [490.0, 268.0, 53.0, 21.0]),
+            of(PRESENTATION, el(2, OTHER, "", full)),
+            Element { identifier: AROUND_POPOVER.into(), ..el(3, OTHER, "dismiss popup", full) },
+            el(3, POPOVER, "", [423.0, 88.0, 186.0, 136.0]),
+            el(4, BUTTON, "Pop action", [476.0, 151.0, 81.0, 21.0]),
+        ];
+        let hittable = |elements: &[Element], label: &str| node(&read(elements, pad, &ALL), label).hittable;
+        assert!(hittable(&elements, "Pop action") && hittable(&elements, "dismiss popup"));
+        assert!(!hittable(&elements, "Behind"));
+        assert!(hittable(&elements[..3], "Behind"));
+    }
+
+    /// Frames and classes of a menu that a button opened, on iOS 26.5.
+    #[test]
+    fn a_menu_has_each_item_once_and_takes_the_taps_around_it() {
+        let of = |class: &str, element: Element| Element { class: class.into(), ..element };
+        let elements = [
+            el(2, BUTTON, "Behind", [139.0, 363.0, 125.0, 80.0]),
+            of("UIKit._UIMorphAnimationContainerView", el(2, OTHER, "", [0.0, 0.0, 390.0, 844.0])),
+            of(MORPH, el(3, OTHER, "", [76.0, 110.0, 250.0, 272.0])),
+            of("UIAccessibilityElement", el(4, OTHER, "Copy", [76.0, 120.0, 250.0, 42.0])),
+            of(MENU, el(2, OTHER, "", [0.0, 0.0, 390.0, 844.0])),
+            el(3, BUTTON, "Copy", [76.0, 120.0, 250.0, 42.0]),
+        ];
+        let tree = read(&[app(), elements.to_vec()].concat(), SCREEN, &ALL);
+        assert!(node(&tree, "Copy").hittable && !node(&tree, "Behind").hittable, "a tap around the menu dismisses it");
+        let items: Vec<_> = tree.nodes.iter().filter(|node| node.label.as_deref() == Some("Copy")).map(|node| node.role.as_str()).collect();
+        assert_eq!(items, ["Button"]);
     }
 
     /// Frames of the home screen of Bluesky on iOS 26.2, and of General in Settings.
@@ -1221,6 +1417,14 @@ mod tests {
         assert_eq!(read(indicator("Vertical scroll bar, 3 pages", "100%")), (true, false));
         assert_eq!(read(indicator("Vertical scroll bar, 1 page", "0%")), (false, false));
         assert_eq!(read(vec![el(3, BUTTON, "above", [0.0, 40.0, 390.0, 50.0]), el(3, BUTTON, "shown", [0.0, 200.0, 390.0, 50.0])]), (true, false));
+        // A list that is turned over says 0% at its bottom.
+        let row = |y: f64| vec![el(3, BUTTON, "row", [0.0, y, 390.0, 50.0])];
+        let turned = |value: &str, y: f64| read([row(300.0), row(y), indicator("Vertical scroll bar, 3 pages", value)].concat());
+        assert_eq!([turned("0%", 20.0), turned("40%", 20.0), turned("100%", 700.0)], [(true, false), (true, true), (false, true)]);
+        assert_eq!([turned("0%", 700.0), turned("100%", 20.0)], [(false, true), (true, false)]);
+        // A list in the scroller keeps its own rows above both.
+        let inner = [el(3, SCROLL_VIEW, "inner", [0.0, 100.0, 390.0, 200.0]), el(4, BUTTON, "row", [0.0, 20.0, 390.0, 50.0])];
+        assert_eq!(read([inner.to_vec(), indicator("Vertical scroll bar, 3 pages", "0%")].concat()), (false, true));
         // The next card of a carousel is beside the screen, not below it.
         assert_eq!(read(vec![el(3, BUTTON, "card", [400.0, 700.0, 300.0, 50.0])]), (false, false));
     }
