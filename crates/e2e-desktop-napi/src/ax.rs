@@ -91,6 +91,9 @@ pub fn set_global_timeout(seconds: f32) {
 /// An owned accessibility element.
 pub struct Element(CFTypeRef);
 
+/// The children a request listed, or the AX error the app gave in their place.
+pub type Listed = Result<Vec<Element>, AXError>;
+
 // An AXUIElementRef is an immutable token naming an element in another
 // process; CoreFoundation's retain and release are thread safe.
 unsafe impl Send for Element {}
@@ -297,7 +300,23 @@ impl Element {
     /// `Err` when the whole request failed, the element is gone, or the app
     /// did not answer one of them in time.
     pub fn attributes(&self, names: &[&str]) -> Result<Vec<Option<Value>>, AXError> {
-        let keys: Vec<CFString> = names.iter().map(|name| CFString::new(name)).collect();
+        slots(self.batch(names.iter().copied())?)
+    }
+
+    /// `attributes`, with the element's children (`AXChildren`) asked for in the same request. The children are an
+    /// answer of their own: an error in their place, a stall too, is theirs and does not fail the attributes.
+    pub fn attributes_and_children(&self, names: &[&str]) -> Result<(Vec<Option<Value>>, Listed), AXError> {
+        let mut decoded = self.batch(names.iter().copied().chain(["AXChildren"]))?;
+        let children = decoded.pop().unwrap_or(Err(AX_NO_VALUE)).map(|value| match value {
+            Value::Array(items) => items.into_iter().filter_map(|item| if let Value::Element(element) = item { Some(element) } else { None }).collect(),
+            _ => Vec::new(),
+        });
+        Ok((slots(decoded)?, children))
+    }
+
+    /// One request for several attributes: what each slot decoded to, in order. `Err` when the whole request failed.
+    pub fn batch<'a>(&self, names: impl Iterator<Item = &'a str>) -> Result<Vec<Result<Value, AXError>>, AXError> {
+        let keys: Vec<CFString> = names.map(CFString::new).collect();
         let array = CFArray::from_CFTypes(&keys);
         let mut values: CFArrayRef = std::ptr::null();
         let error = unsafe { AXUIElementCopyMultipleAttributeValues(self.0, array.as_concrete_TypeRef(), 0, &mut values) };
@@ -305,14 +324,14 @@ impl Element {
             return Err(error);
         }
         if values.is_null() {
-            return Ok(vec![None; names.len()]);
+            return Ok(keys.iter().map(|_| Err(AX_NO_VALUE)).collect());
         }
         let count = unsafe { CFArrayGetCount(values) };
-        let decoded: Vec<Result<Value, AXError>> = (0..names.len() as CFIndex)
+        let decoded = (0..keys.len() as CFIndex)
             .map(|index| if index < count { decode(unsafe { CFArrayGetValueAtIndex(values, index) }) } else { Err(AX_NO_VALUE) })
             .collect();
         unsafe { CFRelease(values as CFTypeRef) };
-        slots(decoded)
+        Ok(decoded)
     }
 
     /// How many values an array attribute holds.

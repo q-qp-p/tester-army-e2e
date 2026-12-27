@@ -98,7 +98,7 @@ impl Walk {
                     break;
                 }
                 let mark = self.mark();
-                let child = self.node(&element, level, false, clip);
+                let child = self.node(&element, level, false, clip, true);
                 if self.cut_since(&mark) {
                     self.restore(mark);
                     break;

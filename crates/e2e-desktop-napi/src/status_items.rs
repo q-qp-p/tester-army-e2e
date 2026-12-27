@@ -180,7 +180,7 @@ fn read_item(item: &Element, menus_open: bool, walk: &mut Walk, nodes: &mut Vec<
         return false;
     }
     // Nothing clips a status item: it sits in the menu bar, outside every window.
-    let Some(mut node) = walk.node(item, ITEM_LEVEL, false, None) else {
+    let Some(mut node) = walk.node(item, ITEM_LEVEL, false, None, false) else {
         // An item that stalled is still there, unread; one that is gone leaves no hole.
         return walk.holes() == holes;
     };

@@ -14,7 +14,7 @@ use std::time::Instant;
 
 mod chrome;
 mod deferred;
-use chrome::{system_title_bar_control, title_bar_band, window_chrome};
+use chrome::{system_title_bar_control, title_bar_band};
 use deferred::Deferred;
 
 /// The most nodes one snapshot reads; a window with more is read in part (`truncated`).
@@ -46,6 +46,11 @@ const ATTRIBUTES: [&str; 19] = [
     "AXHeadingLevel",
     "AXDisclosing",
 ];
+
+/// What one request reads of the window itself: its frame and title, then the title-bar buttons it names as its own,
+/// from `WINDOW_BUTTONS` on.
+const WINDOW_ATTRIBUTES: [&str; 7] = ["AXPosition", "AXSize", "AXTitle", "AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"];
+const WINDOW_BUTTONS: usize = 3;
 
 #[derive(Serialize)]
 pub struct NativeId {
@@ -218,10 +223,22 @@ struct Read {
     /// A horizontal scroll bar, listed as an attribute.
     horizontal_bar: bool,
     heading_level: Option<u32>,
+    /// The node's children, when the request that read its attributes asked for them too; `Err` when the app gave an
+    /// error in their place.
+    children: Option<ax::Listed>,
 }
 
-fn read(element: &Element) -> Result<Read, ax::AXError> {
-    let mut values = element.attributes(&ATTRIBUTES)?;
+/// Reads a node's attributes, and `with_children` its children in the same request: one request fewer for every node
+/// the walk goes into.
+fn read(element: &Element, with_children: bool, retry: bool) -> Result<Read, ax::AXError> {
+    let (mut values, children) = match with_children.then(|| element.attributes_and_children(&ATTRIBUTES)) {
+        Some(Ok((values, children))) => (values, Some(children)),
+        // A request that stalled may have stalled on the children alone, as a list of very many rows can: `retry`
+        // asks for the attributes again without them, so the node stays and its children are read in parts.
+        Some(Err(ax::AX_CANNOT_COMPLETE)) if retry => (element.attributes(&ATTRIBUTES)?, None),
+        Some(Err(error)) => return Err(error),
+        None => (element.attributes(&ATTRIBUTES)?, None),
+    };
     let mut take = |index: usize| values[index].take();
     let ax_role = take(0).and_then(|value| value.text().map(str::to_owned)).unwrap_or_default();
     let subrole = take(1).and_then(|value| value.text().map(str::to_owned));
@@ -266,6 +283,7 @@ fn read(element: &Element) -> Result<Read, ax::AXError> {
         vertical_bar,
         horizontal_bar,
         heading_level,
+        children,
     })
 }
 
@@ -598,8 +616,23 @@ impl Walk {
         (out, axes)
     }
 
-    /// The children of an element, at most `MAX_CHILDREN`, and how many it has.
-    fn children(&mut self, element: &Element, role: &str) -> (Vec<Element>, usize) {
+    /// The children of an element, at most `MAX_CHILDREN`, and how many it has. `listed` is what the node's own read
+    /// got of them, which then needs no request here.
+    fn children(&mut self, element: &Element, role: &str, listed: Option<ax::Listed>) -> (Vec<Element>, usize) {
+        match listed {
+            Some(Ok(children)) => {
+                let count = children.len();
+                return (children.into_iter().take(MAX_CHILDREN).collect(), count);
+            }
+            // A long list that gave an error in their place is asked again below, for its count first.
+            Some(Err(error)) if !roles::large(role) => {
+                if missed(error) {
+                    self.lose();
+                }
+                return (Vec::new(), 0);
+            }
+            _ => {}
+        }
         if roles::large(role) {
             let count = match element.count("AXChildren") {
                 Ok(count) => count,
@@ -638,13 +671,18 @@ impl Walk {
 
     /// Reads one node and the levels under it. `None` for a node an interactive read leaves out, or one that is gone.
     /// `clip` is the part of the screen the node can show in: the window, cut by every scroll area above it.
-    pub(crate) fn node(&mut self, element: &Element, level: usize, root: bool, clip: Option<Rect>) -> Option<RawNode> {
+    /// `apart` asks for the node's children in a request of their own, as the node of a long list needs. An item of one
+    /// (`roles::large`) is asked for them only once it is known to be drawn, since an undrawn row builds its cells when
+    /// they are read (`undrawn_row`). What a scroll area holds is most often the long list itself, whose children are
+    /// counted first and read in part: all of a table of 100,000 rows in one answer takes half as long again.
+    pub(crate) fn node(&mut self, element: &Element, level: usize, root: bool, clip: Option<Rect>, apart: bool) -> Option<RawNode> {
         if self.nodes >= MAX_NODES {
             self.truncated = true;
             return None;
         }
         self.nodes += 1;
-        let read = match read(element) {
+        // Once the app has left a request unanswered a stall is the app's, not one node's children: no second try.
+        let mut read = match read(element, level < self.max_depth && !apart, self.lost == 0) {
             Ok(read) => read,
             // Still there, but the app did not answer: the read has a hole.
             Err(error) if !root && missed(error) => {
@@ -680,6 +718,7 @@ impl Walk {
                     vertical_bar: false,
                     horizontal_bar: false,
                     heading_level: None,
+                    children: None,
                 }
             }
         };
@@ -825,7 +864,7 @@ impl Walk {
             node.subtree_truncated = element.count("AXChildren").unwrap_or(0) > 0;
         } else {
             let lost = self.lost;
-            let (mut children, mut count) = self.children(element, role);
+            let (mut children, mut count) = self.children(element, role, read.children.take());
             if !self.left_out.is_empty() {
                 let listed = children.len();
                 children.retain(|child| !self.left_out.contains(child));
@@ -851,7 +890,7 @@ impl Walk {
                     node.subtree_truncated = true;
                     break;
                 }
-                if let Some(child) = self.node(child, level + 1, false, inner) {
+                if let Some(child) = self.node(child, level + 1, false, inner, roles::large(role) || role == "scrollarea") {
                     node.children.push(child);
                     listed.push(index);
                 }
@@ -968,23 +1007,29 @@ pub(crate) fn still_trusted(what: &str) -> Outcome<()> {
 /// Reads window `id` of a process.
 pub fn snapshot(request: Request, id: u32) -> Outcome<RawSnapshot> {
     let window = windows::find(request.pid, id)?;
-    let window_bounds = window.frame().map(|(x, y, width, height)| Rect { x, y, width, height });
-    let title = window.text("AXTitle");
-    let mut walk = Walk::begin(&request, Home::Window(id));
-    walk.chrome = window_chrome(&window);
-    walk.title_bar = walk.chrome.as_deref().and_then(title_bar_band);
     // The window must answer: one that does not is gone, or its app is.
-    match window.attribute("AXRole") {
-        Ok(_) => {}
+    // One of them left unanswered is only missing, as when each was a request of its own.
+    let mut own: Vec<Option<Value>> = match window.batch(WINDOW_ATTRIBUTES.iter().copied()) {
+        Ok(values) => values.into_iter().map(Result::ok).collect(),
         Err(ax::AX_INVALID_ELEMENT) => return Err(Failure::refused(codes::WINDOW_NOT_FOUND, format!("window {id} closed"))),
         Err(ax::AX_CANNOT_COMPLETE) => {
             return Err(Failure::refused(codes::APP_UNRESPONSIVE, "the app did not answer in time").with_details(serde_json::json!({ "retryable": true })));
         }
         Err(ax::AX_API_DISABLED) => return Err(Failure::refused(codes::PERM_DENIED, "this process has no Accessibility permission")),
-        Err(_) => {}
-    }
+        Err(_) => vec![None; WINDOW_ATTRIBUTES.len()],
+    };
+    // The title-bar buttons the window names as its own; none when it names none, so the walk falls back to their subrole.
+    let buttons: Vec<Element> = own.drain(WINDOW_BUTTONS..).flatten().filter_map(|value| value.element().cloned()).collect();
+    let window_bounds = match (&own[0], &own[1]) {
+        (Some(Value::Point(x, y)), Some(Value::Size(width, height))) => Some(Rect { x: *x, y: *y, width: *width, height: *height }),
+        _ => None,
+    };
+    let title = own[2].as_ref().and_then(|value| value.text().map(str::to_owned));
+    let mut walk = Walk::begin(&request, Home::Window(id));
+    walk.chrome = (!buttons.is_empty()).then_some(buttons);
+    walk.title_bar = walk.chrome.as_deref().and_then(title_bar_band);
     let tree = walk
-        .node(&window, 1, true, window_bounds)
+        .node(&window, 1, true, window_bounds, false)
         .map(|mut tree| {
             walk.fill(&mut tree);
             tree

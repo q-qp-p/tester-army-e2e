@@ -3,13 +3,6 @@
 use super::Rect;
 use crate::ax::Element;
 
-/// The title-bar buttons a window names as its own; `None` when it names none, so the walk falls back to their subrole.
-pub(super) fn window_chrome(window: &Element) -> Option<Vec<Element>> {
-    let buttons: Vec<Element> =
-        ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].iter().filter_map(|name| window.element(name)).collect();
-    (!buttons.is_empty()).then_some(buttons)
-}
-
 /// The band of the screen the title-bar buttons sit in, from the top of the highest to the bottom of the lowest.
 pub(super) fn title_bar_band(buttons: &[Element]) -> Option<(f64, f64)> {
     let frames: Vec<_> = buttons.iter().filter_map(Element::frame).collect();
