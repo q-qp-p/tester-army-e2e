@@ -82,9 +82,9 @@ export const email = defineService({
 
 ## Passe o serviço para o app
 
-Adicione o serviço em `services` na sua configuração. Declare o app depois
-dele como um serviço [`server()`](/reference/config#server) e passe o endereço
-do serviço para o app a partir da função `env` do app:
+Adicione o serviço em `services` na sua configuração. Declare o app como um
+serviço [`server()`](/reference/config#server) que lista esse serviço em `needs`
+e passe o endereço do serviço para o app a partir da função `env` do app:
 
 ```ts title="e2e.config.ts"
 import { defineConfig, server } from 'e2e';
@@ -110,10 +110,10 @@ export default defineConfig({
 });
 ```
 
-Cada serviço inicia depois dos serviços de que ele
-[precisa](#use-a-service-in-another-service), com os empates seguindo a ordem
-das chaves em `services`, e é encerrado na ordem inversa à de início, depois
-das engines. Sem uma `port`, o app escuta em uma porta livre que cada execução
+Serviços independentes iniciam em paralelo, e cada um espera só os serviços de
+que ele [precisa](#use-a-service-in-another-service). Quando a execução termina,
+os serviços são encerrados depois das engines e antes de qualquer serviço de que
+precisam. Sem uma `port`, o app escuta em uma porta livre que cada execução
 escolhe, e `web({ app: { service: 'app' } })` abre o app nessa porta.
 
 As funções `args` e `env` rodam uma vez por execução, depois que os serviços
@@ -207,10 +207,13 @@ mesmo tempo.
 
 ## Use um serviço em outro serviço
 
-Se um serviço usa outros serviços, liste esses serviços no `needs` dele. O e2e
-inicia esses serviços primeiro, mesmo com `autoStart: false`, e os encerra
-depois do serviço que precisa deles. `start` (ou, no `server()`, a
-função `env`) recebe os valores deles em `services`:
+Se um serviço depende de outros serviços, liste-os no `needs` dele. Como
+serviços independentes iniciam em paralelo, `needs` diz ao e2e para esperar cada
+dependência ficar pronta antes de iniciar o serviço que depende dela, mesmo que
+a dependência tenha `autoStart: false` ou que você não leia o valor dela. O e2e
+encerra essas dependências depois do serviço que precisa delas. `start` e, no
+`server()`, as funções `env` e `args` recebem os valores das dependências em
+`services`:
 
 ```ts title="e2e.config.ts"
 import { defineConfig, defineService } from 'e2e';
@@ -296,7 +299,8 @@ Um serviço lento para iniciar ou ser encerrado pode precisar de mais tempo.
 Defina os tempos limite em milissegundos no objeto que você passa para
 `defineService`:
 
-- `startupTimeout`: quanto tempo `start` pode levar para chegar ao `yield`. O
+- `startupTimeout`: quanto tempo `start` pode levar para chegar ao `yield`,
+  contado a partir do momento em que os serviços em `needs` ficam prontos. O
   padrão é 60 segundos.
 - `shutdownTimeout`: quanto tempo o código depois do `yield` pode levar para
   terminar. O padrão é 10 segundos.
@@ -304,8 +308,8 @@ Defina os tempos limite em milissegundos no objeto que você passa para
 A inicialização é cancelada quando:
 
 - Ctrl+C é pressionado no `e2e run`, no `e2e explore` ou no `e2e mcp`.
-- A chamada `open_session` é cancelada no `e2e mcp`, e nenhuma outra sessão
-  está esperando os mesmos serviços.
+- Outro serviço falha ao iniciar.
+- `open_session` é cancelado no `e2e mcp`.
 
 Quando a inicialização é cancelada ou um tempo limite se esgota, o `signal`
 passado para `start` é abortado. Para a lista completa, veja
@@ -316,8 +320,8 @@ passado para `start` é abortado. Para a lista completa, veja
 A [referência de erros](/reference/errors#runner-codes) lista os códigos de
 falha:
 
-- `SERVICE_START_FAILED`: o e2e encerra os serviços que já iniciaram. A
-  execução falha, ou o `e2e mcp` faz o `open_session` falhar.
+- `SERVICE_START_FAILED`: o e2e cancela os serviços que ainda estão iniciando,
+  encerra os que já iniciaram e faz a execução ou a abertura da sessão falhar.
 - `INVALID_SERVICE_VALUE`: veja [o que um serviço pode entregar pelo yield](#what-a-service-can-yield).
 - `SERVICE_STOP_FAILED`: a execução falha com um erro de limpeza. No
   `e2e mcp`, o resumo de fechamento da última sessão inclui esse erro como

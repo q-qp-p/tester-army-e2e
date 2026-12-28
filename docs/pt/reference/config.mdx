@@ -1775,21 +1775,22 @@ export default defineConfig({
 });
 ```
 
-`start` é um gerador assíncrono. Nele, você inicia a dependência, faz yield
-uma vez com o valor que quer que os testes recebam e encerra a dependência
-depois do `yield`. O código depois do `yield` roda quando os serviços não são
-mais necessários. `start` recebe
+`start` é um gerador assíncrono. Nele, você inicia a dependência, faz yield uma
+vez com o valor que quer que os testes recebam e encerra a dependência depois do
+`yield`. O código depois do `yield` roda quando os serviços não são mais
+necessários. `start` recebe
 `{ signal, services, projectRoot, env, notice, fail }`. `signal` é abortado
-quando a inicialização é cancelada ou o serviço não faz yield dentro do
-`startupTimeout`, quando o código depois do `yield` não termina dentro do
-`shutdownTimeout`, e quando Ctrl+C é pressionado uma segunda vez no `e2e run`
-ou no `e2e explore`, durante os testes ou enquanto os serviços estão sendo
-encerrados. Chame `notice(message)` para emitir uma linha de progresso, e
-chame `fail(cause)` para informar um crash inesperado depois do `yield`. No
-`e2e run`, `fail(cause)` faz os alvos dependentes com trabalho pendente
-falharem com `APP_UNREACHABLE` (ou com o código de erro da causa) e pula os
-testes deles na fila. No `e2e mcp` e no `e2e session`, a chamada registra um
-aviso, e a próxima sessão inicia o serviço de novo.
+quando a inicialização é cancelada, quando outro serviço falha enquanto este
+serviço ainda está iniciando, quando o serviço não faz yield dentro do
+`startupTimeout`, quando a limpeza depois do `yield` não termina dentro do
+`shutdownTimeout`, ou quando Ctrl+C é pressionado uma segunda vez no `e2e run`
+ou no `e2e explore` durante os testes ou enquanto os serviços estão sendo
+encerrados. Chame `notice(message)` para emitir uma linha de progresso, e chame
+`fail(cause)` para informar um crash inesperado depois do `yield`. No `e2e run`,
+`fail(cause)` faz os alvos dependentes com trabalho pendente falharem com
+`APP_UNREACHABLE` (ou com o código de erro da causa) e pula os testes deles na
+fila. No `e2e mcp` e no `e2e session`, a chamada registra um aviso, e a próxima
+sessão inicia o serviço de novo.
 
 Em um serviço, `startupTimeout` e `shutdownTimeout` são os tempos limite em
 milissegundos para iniciar (padrão 60000) e para encerrar (padrão 10000).
@@ -1809,22 +1810,23 @@ const payments = defineService({
 });
 ```
 
-Ciclo de vida dos serviços:
+Serviços independentes iniciam em paralelo, e cada um espera só os serviços do
+`needs` dele ficarem prontos. O `startupTimeout` de cada serviço conta a partir
+do momento em que os serviços do `needs` dele ficam prontos. Os serviços
+iniciados são encerrados na ordem inversa, antes dos serviços do `needs` deles.
 
-- `e2e run` e `e2e explore`: os serviços iniciam um de cada vez enquanto as
-  engines são provisionadas, e antes de qualquer engine iniciar. Cada um
-  inicia depois dos serviços do `needs` dele, com os empates seguindo a ordem
-  das chaves em `services`. Depois que as engines são encerradas, os serviços
-  são encerrados na ordem inversa à de início. Uma execução sem testes para
-  rodar não inicia nenhum.
-- `e2e mcp`: um serviço inicia quando a primeira sessão em um arquivo de
-  configuração abre para um alvo que o usa, diretamente ou pelo `needs` de
-  outro serviço. Ele é encerrado depois que todo serviço que precisa dele e
-  toda sessão que o usa tiverem sido encerrados.
+- `e2e run` e `e2e explore`: os serviços iniciam antes de as engines iniciarem e
+  são encerrados depois que as engines são encerradas. Uma execução sem testes
+  para rodar não inicia nenhum.
+- `e2e mcp` e `e2e session`: um serviço inicia quando a primeira sessão em um
+  arquivo de configuração abre para um alvo que o usa, diretamente ou pelo
+  `needs` de outro serviço, e é encerrado depois que toda sessão que o usa tiver
+  sido encerrada.
 
-Se um serviço falha ao iniciar, o e2e encerra todos os serviços que já
-iniciaram. Uma entrada definida como `undefined` não inicia nada, e o valor
-dela nos testes é `undefined`.
+Se um serviço falha ao iniciar, o e2e cancela os serviços que ainda estão
+iniciando e encerra os que já iniciaram. No `e2e mcp` e no `e2e session`, os
+serviços de que outra sessão precisa continuam rodando. Uma entrada definida
+como `undefined` não inicia nada, e o valor dela nos testes é `undefined`.
 
 Um serviço pode listar em [`needs`](#needs) os serviços que usa, com as mesmas
 chaves que têm em `services`. `start` recebe os valores deles em `services`:
