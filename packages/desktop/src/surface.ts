@@ -71,8 +71,8 @@ export interface SurfaceStartOptions {
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
-function partialRead(what: string): EngineError {
-  return new EngineError('NODE_STALE', `the window was read only in part, as the read ran out of time, so ${what} cannot be told`, { retryable: true, cause: UNREADABLE });
+function partialRead(what: string, timedOut: boolean): EngineError {
+  return new EngineError('NODE_STALE', `the window was read only in part${timedOut ? ', as the read ran out of time' : ''}, so ${what} cannot be told`, { retryable: true, cause: UNREADABLE });
 }
 
 function notActionable(text: string): EngineError {
@@ -957,7 +957,7 @@ export class DesktopSurface {
       if (screen !== undefined) this.remember(screen.bindings.values());
       const axis = action.direction === 'left' || action.direction === 'right' ? 'horizontal' : 'vertical';
       const target = screen?.scrollTargets?.[axis];
-      if (target === undefined && screen?.cutShort === true) throw partialRead(`what in it scrolls ${axis === 'vertical' ? 'up and down' : 'sideways'}`);
+      if (target === undefined && screen?.cutShort === true) throw partialRead(`what in it scrolls ${axis === 'vertical' ? 'up and down' : 'sideways'}`, screen.timedOut);
       if (target === undefined) throw notActionable(`the window has nothing that scrolls ${axis === 'vertical' ? 'up and down' : 'sideways'}`);
       await this.scroll(this.binding({ id: target, revision: '' }, where), action, operation);
       return this.settle(operation);
@@ -1107,7 +1107,7 @@ export class DesktopSurface {
     if (binding.windowId === undefined) throw notActionable(`node ${binding.id} (${binding.role ?? 'unknown'}) has no box on screen to ${what}`);
     if (binding.states?.hidden === true) throw notActionable(`node ${binding.id} is not on screen; scroll it into view first`);
     const now = await this.capture(operation, binding.windowId, false, !binding.interactive, binding.offscreenItems);
-    if (now?.cutShort === true) throw partialRead(`whether node ${binding.id} is still on screen`);
+    if (now?.cutShort === true) throw partialRead(`whether node ${binding.id} is still on screen`, now.timedOut);
     if (kind === 'doubleTap' && now?.truncated === true) {
       throw new EngineError('NODE_STALE', `the window was read only in part (it is deeper than the ${this.options.maxDepth} levels a snapshot reads, which desktop({ maxDepth }) raises, or holds more than the ${MAX_SNAPSHOT_NODES} elements it reads), so what is at the center of node ${binding.id} cannot be told`, { retryable: true });
     }
@@ -1445,7 +1445,7 @@ export class DesktopSurface {
     if (focused === undefined && screen.focusedDisabled !== undefined) {
       throw notActionable(`the ${screen.focusedDisabled.role ?? 'control'} that has keyboard focus is disabled; nothing was typed`);
     }
-    if (focused === undefined && screen.cutShort) throw partialRead('which field has keyboard focus');
+    if (focused === undefined && screen.cutShort) throw partialRead('which field has keyboard focus', screen.timedOut);
     if (focused !== undefined) {
       if (focused.states?.disabled === true) {
         throw notActionable(`the ${focused.role ?? 'control'}${focused.name === undefined ? '' : ` "${focused.name}"`} that has keyboard focus is disabled; nothing was typed`);
@@ -1579,7 +1579,7 @@ export class DesktopSurface {
     const secure = screen.secureRects;
     if (secure === undefined) throw unmasked('a secure field on screen has no bounds to mask');
     if (screen.truncated) {
-      if (screen.cutShort && secure.length === 0) throw new EngineError('ENGINE_FAILURE', 'the window was read only in part, as the read ran out of time, so it cannot be shown to hold no secure field', { retryable: false });
+      if (screen.cutShort && secure.length === 0) throw new EngineError('ENGINE_FAILURE', `the window was read only in part${screen.timedOut ? ', as the read ran out of time' : ''}, so it cannot be shown to hold no secure field`, { retryable: false });
       throw unmasked(
         screen.cutShort
           ? 'the snapshot did not read the whole window, so a secure field may be missing from it'

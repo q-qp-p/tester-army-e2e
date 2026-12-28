@@ -830,6 +830,22 @@ describe('DesktopSurface: pixels', () => {
     expect((await surface.observe(operation(), { pixels: true })).maskedRegionCount).toBe(0);
   });
 
+  it('reports a window whose root answered with an error as read only in part, never as running out of time', async () => {
+    const window = plain();
+    const unread = { ...window, data: { ...window.data, complete: false, root_unread: true } };
+    const { surface } = await launched({ snapshot: [window, unread, unread] }, { observe: false });
+    await expect(surface.perform({ id: 'root', revision: '' }, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, operation())).rejects.toMatchObject({
+      code: 'NODE_STALE',
+      retryable: true,
+      message: 'the window was read only in part, so what in it scrolls up and down cannot be told',
+    });
+    surface.open({});
+    await expect(surface.screenshot({}, operation())).rejects.toMatchObject({
+      code: 'ENGINE_FAILURE',
+      message: 'the window was read only in part, so it cannot be shown to hold no secure field',
+    });
+  });
+
   it('reports a capture that failed as no screenshot, not as masking it could not prove', async () => {
     const denied = failure('PERM_DENIED', 'not_delivered', 'screencapture could not capture the window; it needs Screen Recording permission');
     const { surface } = await launched({ snapshot: [form()], screenshot: [denied] });
