@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { BROWSER_NAMES, BROWSER_TITLES, isBrowserName, type BrowserName } from './browser-connection.ts';
-import { installBrowsers, installedExecutable, requireHostSupport } from './install.ts';
+import { libraryGapsMessage } from './host-libraries.ts';
+import { browserLibraryGaps, installBrowsers, installedExecutable, requireHostSupport } from './install.ts';
 import { installLinuxDependencies } from './linux-dependencies.ts';
 import { message } from './support.ts';
 
@@ -58,16 +59,24 @@ async function runInstall({ browsers, withDeps, onlyShell }: InstallRequest): Pr
   try {
     requireHostSupport(browsers, process.env);
     if (withDeps) await installLinuxDependencies(browsers, log, cancel.signal);
+    let code = 0;
     for (const name of browsers) {
       for (const headed of name !== 'chromium' || onlyShell ? [false] : [false, true]) {
         const present = await installedExecutable(name, process.env, headed);
         if (present === false) await installBrowsers([name], { log, signal: cancel.signal, env: process.env, headed });
         const executable = present || await installedExecutable(name, process.env, headed);
+        const gaps = await browserLibraryGaps(name, process.env, headed, { signal: cancel.signal });
         cancel.signal.throwIfAborted();
-        log(`${BROWSER_TITLES[name]}${name === 'chromium' && !headed ? ' headless shell' : ''} is ${present === false ? '' : 'already '}installed at ${String(executable)}`);
+        const problem = libraryGapsMessage(name, gaps);
+        if (gaps.outdated.length > 0) {
+          process.stderr.write(`${problem}\n`);
+          code = 1;
+          continue;
+        }
+        log(`${BROWSER_TITLES[name]}${name === 'chromium' && !headed ? ' headless shell' : ''} is ${present === false ? '' : 'already '}installed at ${String(executable)}${problem === undefined ? '' : `, but ${problem}`}`);
       }
     }
-    return 0;
+    return code;
   } catch (cause) {
     if (received !== undefined) return 128 + os.constants.signals[received];
     process.stderr.write(`${message(cause)}\n`);

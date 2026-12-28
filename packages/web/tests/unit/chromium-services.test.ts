@@ -252,7 +252,7 @@ describe('direct Chromium services', () => {
   it('probes the headless build that failed to launch', async () => {
     const cause = new EngineError('ENGINE_FAILURE', 'Chromium exited before it answered', { retryable: false });
     using start = vi.spyOn(launch, 'launchChromium').mockRejectedValueOnce(cause);
-    using probe = vi.spyOn(install, 'missingBrowserLibraries').mockResolvedValueOnce(['libnss3.so']);
+    using probe = vi.spyOn(install, 'browserLibraryGaps').mockResolvedValueOnce({ missing: ['libnss3.so'], outdated: [] });
     await expect(startWorker()).rejects.toMatchObject({
       cause, code: 'ENGINE_FAILURE',
       message: expect.stringMatching(/libnss3\.so.*npx @e2e-dev\/web install chromium --with-deps.*\nlaunch error: Chromium exited/),

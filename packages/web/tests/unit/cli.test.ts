@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -148,5 +148,66 @@ describe.skipIf(process.platform === 'win32')('install --with-deps on Linux', ()
       if (previousHost === undefined) delete process.env['E2E_DOWNLOAD_HOST'];
       else process.env['E2E_DOWNLOAD_HOST'] = previousHost;
     }
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('install on Linux with an installed build', () => {
+  let bin: string;
+
+  const install = async (browsers: readonly ('firefox' | 'webkit')[], listing: string) => {
+    const previous = browsers.map((browser) => PINNED[browser][HOST]);
+    for (const browser of browsers) {
+      PINNED[browser][HOST] = { version: 'v9', url: 'https://downloads.test/build.tar.gz', sha256: '', executable: 'build/e2e-browser-cdp' };
+      const directory = path.join(bin, `${browser}-v9`);
+      mkdirSync(path.join(directory, 'build'), { recursive: true });
+      for (const file of ['INSTALLATION_COMPLETE', 'build/e2e-browser-cdp', 'build/e2e-cdp']) writeFileSync(path.join(directory, file), '');
+    }
+    writeFileSync(path.join(bin, 'ldd'), `#!/bin/sh\n[ "$1" = --version ] && echo 'ldd (GNU libc) 2.36' && exit\n[ "\${1##*/}" = e2e-cdp ] && printf '%s\\n' "${listing}"\nexit 0\n`, { mode: 0o755 });
+    const output = { stdout: '', stderr: '' };
+    const streams = (['stdout', 'stderr'] as const).map((name) => vi.spyOn(process[name], 'write').mockImplementation((text) => {
+      output[name] += String(text);
+      return true;
+    }));
+    try {
+      const code = await main(['install', ...browsers]);
+      return { code, ...output };
+    } finally {
+      for (const stream of streams) stream.mockRestore();
+      for (const [index, browser] of browsers.entries()) {
+        const build = previous[index];
+        if (build === undefined) delete PINNED[browser][HOST];
+        else PINNED[browser][HOST] = build;
+      }
+    }
+  };
+
+  beforeEach(() => {
+    bin = mkdtempSync(path.join(tmpdir(), 'e2e-ldd-'));
+    vi.stubEnv('PATH', bin);
+    vi.stubEnv('E2E_BROWSERS_PATH', bin);
+    onHost('linux', 501);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(bin, { recursive: true, force: true });
+  });
+
+  it('fails where glibc is too old for Firefox, and still reports an installed WebKit, which bundles its own', async () => {
+    const listing = "./e2e-cdp: /lib/libc.so.6: version \\`GLIBC_2.39' not found (required by ./e2e-cdp)";
+    expect(await install(['firefox', 'webkit'], listing)).toEqual({
+      code: 1,
+      stdout: expect.stringMatching(/^WebKit is already installed at \S+\n$/),
+      stderr: expect.stringMatching(/^firefox cannot launch: it needs glibc 2\.39 or newer \(this system has glibc 2\.36\)(?!.*--with-deps).*\n$/),
+    });
+    expect((await install(['webkit'], listing)).code).toBe(0);
+  });
+
+  it('says a browser that only lacks system libraries cannot launch yet', async () => {
+    expect(await install(['firefox'], '\tlibgtk-3.so.0 => not found')).toEqual({
+      code: 0,
+      stderr: '',
+      stdout: expect.stringMatching(/^Firefox is already installed at \S+, but firefox cannot launch: a system library is missing \(libgtk-3\.so\.0\); run .*--with-deps/),
+    });
   });
 });

@@ -10,9 +10,9 @@ import {
 import type { CdpEndpointResolver } from '../browser-connection.ts';
 import type { ResolvedWebApp } from '../definition.ts';
 import type { WebExtension } from '../fixtures.ts';
-import { missingLibrariesMessage } from '../host-libraries.ts';
+import { libraryGapsMessage } from '../host-libraries.ts';
 import { ConfiguredInitScripts } from '../init-scripts.ts';
-import { missingBrowserLibraries } from '../install.ts';
+import { browserLibraryGaps } from '../install.ts';
 import { contextSettings, isPersistent, type WebLaunchOptions } from '../options.ts';
 import { credentialOrigins } from '../protected-app.ts';
 import { WorkerLeases, type BrowserLease } from '../provider.ts';
@@ -144,9 +144,11 @@ export class ChromiumWorker implements EngineRuntime<WebExtension, WebLaunchOpti
       if (cause instanceof EngineError && (verb !== 'launch' || cause.code !== 'ENGINE_FAILURE' || cause.message.includes('web({ chromiumSandbox: false })'))) {
         throw cause;
       }
-      const missing = verb === 'launch' ? await missingBrowserLibraries(settings.browserName, process.env, this.headed, { signal }).catch(() => []) : [];
-      if (!missing.length && cause instanceof EngineError) throw cause;
-      const reason = missing.length > 0 ? `${missingLibrariesMessage(settings.browserName, missing)}\nlaunch error: ${message(cause)}` : message(cause);
+      const gaps = verb === 'launch' ? await browserLibraryGaps(settings.browserName, process.env, this.headed, { signal }).catch(() => undefined) : undefined;
+      const problem = gaps && libraryGapsMessage(settings.browserName, gaps);
+      if (problem === undefined && cause instanceof EngineError) throw cause;
+      const reason = problem === undefined ? message(cause) : `${problem}\nlaunch error: ${message(cause)}`;
+      if (gaps?.outdated.length) throw new ConfigurationError('UNSUPPORTED_CAPABILITY', `browser launch failed: ${reason}`, { cause });
       throw new EngineError('ENGINE_FAILURE', `browser ${verb} failed: ${reason}`, { retryable: false, cause });
     }
   }
