@@ -84,9 +84,12 @@ export interface ScreenPresenterOptions {
   readonly fold?: { readonly more: string } | undefined;
 }
 
+const MAX_EARLIER_SCREENS = 7;
+
 export class ScreenPresenter {
   private readonly fold: ScreenPresenterOptions['fold'];
   private shown: ShownScreen | undefined;
+  private readonly earlier: ShownScreen[] = [];
   private screenshot: ShownScreenshot | undefined;
   private screenshotDigest: string | undefined;
   private pixelsDenied = false;
@@ -104,6 +107,25 @@ export class ScreenPresenter {
     return this.screenshot;
   }
 
+  listedLine(id: string): string | undefined {
+    const key = id.replace(/^#/, '');
+    const current = this.shown?.byId.get(key);
+    if (current !== undefined) return current;
+    for (let index = this.earlier.length - 1; index >= 0; index -= 1) {
+      const line = this.earlier[index]?.byId.get(key);
+      if (line !== undefined) return line;
+    }
+    return undefined;
+  }
+
+  private setShown(next: ShownScreen | undefined): void {
+    if (this.shown !== undefined) {
+      this.earlier.push(this.shown);
+      if (this.earlier.length > MAX_EARLIER_SCREENS) this.earlier.shift();
+    }
+    this.shown = next;
+  }
+
   private movedSinceSeen(observation: ExecutorObservation): string {
     if (this.seen === undefined) return '';
     const tabs = tabNote(this.seen.tabs, observation.tabs);
@@ -116,7 +138,7 @@ export class ScreenPresenter {
   }
 
   private hold(observation: ExecutorObservation): void {
-    this.shown = observation.treeUnavailable === true ? undefined : indexScreen(observation);
+    this.setShown(observation.treeUnavailable === true ? undefined : indexScreen(observation));
     this.seen = { tabs: observation.tabs, path: observation.path ?? this.seen?.path };
   }
 
@@ -152,11 +174,11 @@ export class ScreenPresenter {
     const next = indexScreen(observation);
     if (previous === undefined) {
       const notes = this.movedSinceSeen(observation);
-      this.shown = next;
+      this.setShown(next);
       this.seen = { tabs: next.tabs, path: next.path ?? this.seen?.path };
       return `${lead}${notes}${this.full(observation)}`;
     }
-    this.shown = next;
+    this.setShown(next);
     const located = this.newLocation(next.path);
     this.seen = { tabs: next.tabs, path: next.path ?? this.seen?.path };
     const closed = options.keyboardNote === false || options.lead === undefined ? '' : keyboardClosedNote(previous, next);

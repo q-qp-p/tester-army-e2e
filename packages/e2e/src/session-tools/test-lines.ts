@@ -314,7 +314,7 @@ export class SessionTestLines {
     switch (name) {
       case 'type': {
         if (target === undefined) return { reason: 'the value went to the focused field; type into a listed node by id for a line' };
-        return this.typed(target, stringField(input, 'value') ?? '');
+        return this.typed(target, input);
       }
       case 'type_secret': {
         const secret = this.secretExpression(stringField(input, 'name') ?? '');
@@ -407,8 +407,8 @@ export class SessionTestLines {
     if (hit.control === undefined) {
       return { reason: name === 'select_at' ? 'no listed control is at the point' : 'no listed control is at the point: it was tapped to focus what is there and the keys went through the keyboard, which no locator line repeats' };
     }
+    if (name === 'type_at') return this.typed(hit.control.id, input);
     const value = stringField(input, 'value') ?? '';
-    if (name === 'type_at') return this.typed(hit.control.id, value);
     if (name === 'select_at') return this.onTarget(hit.control.id, (locator) => `${locator}.selectOption(${JSON.stringify(value)})`);
     return this.onTarget(hit.control.id, (locator) => `${locator}.press(${JSON.stringify(stringField(input, 'key') ?? '')})`);
   }
@@ -438,10 +438,15 @@ export class SessionTestLines {
     return { line: `await ${from.code}.dragTo(${to.code});${comments.length === 0 ? '' : ` // ${comments.join('; ')}`}` };
   }
 
-  private typed(id: string, value: string): Promise<LinePlan> {
+  private typed(id: string, input: Readonly<Record<string, unknown>>): Promise<LinePlan> {
+    const value = stringField(input, 'value') ?? '';
     const credential = this.options.fills?.credentials.find((candidate) => candidate.username === value);
-    if (credential === undefined) return this.onTarget(id, (locator) => `${locator}.fill(${JSON.stringify(value)})`);
-    return this.onTarget(id, (locator) => `${locator}.fill(credentials.user(${JSON.stringify(credential.name)}).username)`, 'a credential username');
+    const expr = credential === undefined ? JSON.stringify(value) : `credentials.user(${JSON.stringify(credential.name)}).username`;
+    const act =
+      input['replace'] === false
+        ? (locator: string) => `${locator}.tap(); await screen.keyboard.type(${expr})`
+        : (locator: string) => `${locator}.fill(${expr})`;
+    return this.onTarget(id, act, credential === undefined ? undefined : 'a credential username');
   }
 
   private secretExpression(name: string): string | undefined {

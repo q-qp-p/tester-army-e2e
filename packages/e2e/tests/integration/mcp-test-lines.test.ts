@@ -98,6 +98,7 @@ describe('e2e mcp test lines', { timeout: 120_000 }, () => {
     const steps: [string, Record<string, unknown>, string][] = [
       ['type', { target: nodeId(screen, /textbox "Username"/), value: USERNAME }, 'await screen.getByRole("textbox", "Username").fill(credentials.user("admin").username);'],
       ['type_secret', { target: nodeId(screen, /textbox "Password"/), name: 'admin.password' }, 'await screen.getByRole("textbox", "Password").fill(credentials.user("admin").password);'],
+      ['type', { target: nodeId(screen, /textbox "Note"/), value: 'X', replace: false }, 'await screen.getByRole("textbox", "Note").tap(); await screen.keyboard.type("X");'],
       ['select', { target: nodeId(screen, /combobox "Plan"/), value: 'Pro' }, 'await screen.getByRole("combobox", "Plan").selectOption("Pro");'],
       ['check', { target: nodeId(screen, /checkbox "Accept terms"/) }, 'await screen.getByRole("checkbox", "Accept terms").check();'],
       ['tap_at', { name: 'Accept terms' }, ''],
@@ -132,7 +133,7 @@ describe('e2e mcp test lines', { timeout: 120_000 }, () => {
       expect(result.text).not.toContain(PASSWORD);
       lines.push(line);
     }
-    expect((await call('observe')).text).toContain('status "Summary" text="user=ada@example.test password=set plan=Pro terms=true offer=B kept=shadow picked=2 starred=true"');
+    expect((await call('observe')).text).toContain('status "Summary" text="user=ada@example.test password=set note=abcX plan=Pro terms=true offer=B kept=shadow picked=2 starred=true"');
 
     const drafted = await call('test_lines');
     expect(drafted.isError).toBe(false);
@@ -149,7 +150,7 @@ describe('e2e mcp test lines', { timeout: 120_000 }, () => {
           '',
           "test('replays the drafted lines', async ({ screen }) => {",
           ...body.map((line) => `  ${line}`),
-          "  await expect(screen.getByRole('status', 'Summary')).toHaveText('user=ada@example.test password=set plan=Pro terms=true offer=B kept=shadow picked=2 starred=true');",
+          "  await expect(screen.getByRole('status', 'Summary')).toHaveText('user=ada@example.test password=set note=abcX plan=Pro terms=true offer=B kept=shadow picked=2 starred=true');",
           '});',
           '',
         ].join('\n'),

@@ -395,7 +395,7 @@ click, as a Shift-click extends a selection.
 | `long_press({ target })` | `longPress` | Presses one node and holds, for a long-press menu or action. |
 | `right_click({ target, modifiers? })` | `secondaryTap` | Right-clicks one node to open its context menu. |
 | `hover({ target })` | `hover` | Moves the pointer over one node without pressing: hover menus, flyouts, tooltips, controls revealed on mouse-over. |
-| `type({ target?, value, replace? })` | `fill`; without `target`, `keyboard` | Replaces the node's value; without a target, types into whatever has focus. |
+| `type({ target?, value, replace? })` | `fill` (plus `tap` and `keyboard` with `target` and `replace: false`); without `target`, `keyboard` | Replaces the node's value by default (`replace` omitted or `true`). `replace` is offered only on engines with `keyboard`; with `target` and `replace: false`, taps the node's center by id and inserts where the tap places the caret (failing with `UNSUPPORTED_CAPABILITY` if `tap` is missing). Without a target, types into whatever has focus. |
 | `type_param({ target, param })` | `fill` | Fills a fresh public input by its exact JSON Pointer, such as `/owners/0/email`. |
 | `type_secret({ target, name })` | `fill` | Fills a secret declared in the step's params. On a step that declares none, it fills nothing. |
 | `press({ target?, key, times? })` | `press`; without `target`, `keyboard` | Sends one key to a node or to the focused control, up to 20 times in one call. Each press is one action; with a target, the first press addresses the node and the rest go to whatever has focus, so a repeated `Tab` walks on. |
@@ -430,10 +430,19 @@ click, as a Shift-click extends a selection.
 
 On engines with a keyboard, including the browser and device engines, `type`
 and `press` can omit `target` to act on the focused field. `type` then
-inserts at the caret; `replace: true` clears first. The browser engine
-rejects typing when only the page itself or a read-only field has focus, and
-`replace: true` when no editable field has focus, inside shadow roots and
-frames too.
+inserts at the caret; `replace: true` clears first. `replace` is offered in
+the schema only on engines with a keyboard (without keyboard support, passing
+`replace` fails schema validation with `INVALID_ARGUMENT`). With `target`,
+`type` replaces the node's value by default (`replace` omitted or `true`);
+passing `replace: false` taps the target's center by id and inserts where the
+tap places the caret instead, requiring `tap` support (`UNSUPPORTED_CAPABILITY`
+otherwise). Because tapping by id lands at the node's center (which may fall
+mid-text in a long or multi-line field), omit `target` to keep the current
+caret without re-tapping, or, on engines with bare-point tap support, call
+`tap_at` followed by `type` without `target` for exact caret placement. The
+browser engine rejects typing when only the page itself or a read-only field
+has focus, and `replace: true` when no editable
+field has focus, inside shadow roots and frames too.
 
 When the engine reports text selected inside the focused field, the screen
 the model reads lists it as `selection="..."` after the value. The web engine
@@ -471,7 +480,7 @@ The built-in agent offers these tools:
 | `hover_at({ x, y })` | Moves the pointer to the coordinates. On an engine that cannot, hovers the listed control at the point by node id. Needs the `hover` action or pointer kind. |
 | `drag_at({ x, y, to_x, to_y })` | Drags from one point to the other, for a shape on a canvas or a pin on a map. On an engine that cannot, drags by node id when the points land on two different listed controls. Needs the `dragTo` action or pointer kind. |
 | `swipe_at({ x, y, to_x, to_y })` | Swipes a finger from one point to the other, to reveal a row action, move a card, or dismiss a sheet. Offered on an engine with the `swipeTo` pointer kind and no `dragTo` one, such as a device. |
-| `type_at({ x, y, value, replace? })` | Replaces a listed input's value. For an unlisted input, taps to focus and types at the caret unless `replace` is set. Unlisted inputs require keyboard support. |
+| `type_at({ x, y, value, replace? })` | Acts on a listed input under the point by id, replacing its value unless `replace` is `false` (which taps the control's center by id rather than at `(x, y)` and inserts where that tap places the caret; requires `tap` and `keyboard`). For an unlisted input, taps the point to focus and types at the caret unless `replace` is set. Unlisted inputs require keyboard support. |
 | `press_at({ x, y, key })` | Sends a key to the control at the point. If no control is listed, taps to focus and uses the engine's keyboard. |
 | `select_at({ x, y, value })` | Selects an option by visible label in the control at the point. |
 

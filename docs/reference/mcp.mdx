@@ -445,7 +445,7 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | --- | --- |
 | Opening the session, without [`test`](#running-a-test) | `screen.navigate(path)` for an explicit path or the configured web URL. A `file:` app uses a path relative to its configured file. A pinned app starts with `app.open()`. |
 | `tap`, `double_tap`, `long_press`, `right_click`, `hover` | `tap()`, `doubleTap()`, `longPress()`, `secondaryTap()`, `hover()`, with any `modifiers` |
-| `type` into a node | `fill(value)` for ordinary text. A configured username uses `credentials.user(name).username` outside frames only. |
+| `type` into a node | `fill(value)` (or `tap(); await screen.keyboard.type(value)` when `replace` is `false`) for ordinary text. A configured username uses `credentials.user(name).username` outside frames only. |
 | `type_secret` | `fill(credentials.user(name).password)` or `fill(secrets.get(name))` outside frames, never the value |
 | `press` on a node, once | `press(key)` |
 | `select`, `check` | `selectOption(label)`, `check()` or `uncheck()` |
@@ -462,8 +462,8 @@ No line: `type` or `press` with no target, `press` with `times` over 1,
 `scroll`, `scroll_to` a text, `dismiss_keyboard`, `resize_viewport` (set the
 size with the engine's members, `context.setViewport` on web), `switch_tab`
 and `close_tab` (`activate()` and `close()` on a screen from
-`context.screens()`), a `type` or `type_at` the
-node took through the keyboard, `hover_at` and `drag_at` at bare points
+`context.screens()`), a `type` or `type_at` whose `fill` fell back to the
+keyboard on a non-input node, `hover_at` and `drag_at` at bare points
 (no `screen` call repeats them), `type_at` and `press_at` on a point
 where nothing is listed, and a [point tool](#point-tools) called before the
 first screenshot.
@@ -496,7 +496,7 @@ their end point as `to_x` and `to_y`.
 | `hover_at` | `x`, `y` | Hovers the same way: the bare point through `performAt`'s `hover` kind, otherwise a listed control under it by id. | the `hover` action or pointer kind |
 | `drag_at` | `x`, `y`, `to_x`, `to_y` | Drags from the first point to the second through `performAt`'s `dragTo` kind. Without that kind the points must land on two different listed controls, which are dragged by id, or the call fails with `UNSUPPORTED_CAPABILITY`. | the `dragTo` action or pointer kind |
 | `swipe_at` | `x`, `y`, `to_x`, `to_y` | Swipes from the first point to the second through `performAt`'s `swipeTo` kind. | the `swipeTo` pointer kind and no `dragTo` one |
-| `type_at` | `x`, `y`, `value`; `replace` on an engine with a keyboard | Fills a listed input under the point by id. With a keyboard, anything else is tapped to focus it and typed into, at the caret unless `replace` is set. Without one, a point on nothing listed fails. | `type` or a keyboard |
+| `type_at` | `x`, `y`, `value`; `replace` on an engine with a keyboard | Acts on a listed input under the point by id, replacing its value unless `replace` is `false` (which taps the control's center by id rather than at `(x, y)` and inserts where that tap places the caret; requires `tap` and `keyboard`). With a keyboard, anything else is tapped at the point to focus it and typed into, at the caret unless `replace` is set. Without one, a point on nothing listed fails. | `type` or a keyboard |
 | `press_at` | `x`, `y`, `key` | Sends the key to a listed control under the point by id. With a keyboard, anything else is tapped to focus it and the key goes through the keyboard. | `press` or a keyboard |
 | `select_at` | `x`, `y`, `value` (the option's visible label) | Picks the option in the listed select-like control under the point. Nothing listed there fails. | `select` |
 

@@ -85,9 +85,13 @@ async function harness(options: {
     dismissKeyboard: ok, resize: ok,
     ...options.actions,
   };
+  const renderFake = (node: Fake): string[] => [
+    `#${node.id}${node.role === undefined ? '' : ` ${node.role}`}${node.name === undefined ? '' : ` ${JSON.stringify(node.name)}`}`,
+    ...(node.children?.flatMap(renderFake) ?? []),
+  ];
   const observe = async (asked: ExecutorObserveOptions = {}, tabs = options.tabs?.()): Promise<ExecutorObservation> => ({
     revision: 'r1',
-    text: '#root document "Page"',
+    text: renderFake(root).join('\n'),
     truncated: false,
     viewport: { width: 800, height: 600 },
     ...(tabs === undefined ? {} : { tabs }),
@@ -116,7 +120,7 @@ async function harness(options: {
   });
   const watched = lines.watch(context);
   const tools: ToolSet = { ...lines.wrap(grammarTools(watched, { screen: presenter })), test_lines: lines.tool() };
-  await watched.observe();
+  presenter.initial(await watched.observe());
   return {
     tools,
     resolves: () => resolves,
@@ -491,6 +495,59 @@ describe('SessionTestLines', () => {
     }
   });
 
+  it('emits tap and keyboard.type for type with target and replace: false, fill for replace: true or omitted, and no line without target', async () => {
+    const notes: Fake = { id: 'n772', role: 'textbox', name: 'Document', y: 40 };
+    const cell: Fake = { id: 'n773', role: 'gridcell', name: 'Cell', y: 80 };
+    const canvas: Fake = { id: 'n774', role: 'image', name: 'Pad', y: 120 };
+    const calls: unknown[] = [];
+    const session = await harness({
+      screen: [notes, cell, canvas],
+      matches: {
+        'getByRole("textbox", name: "Document")': [notes],
+        'getByRole("gridcell", name: "Cell")': [cell],
+        'getByRole("image", name: "Pad")': [canvas],
+      },
+      actions: {
+        tap: async (target) => { calls.push(['tap', target]); },
+        type: async (target, value) => { calls.push(['type', target, value]); },
+        typeText: async (value, typing) => { calls.push(['typeText', value, { replace: typing?.replace === true }]); },
+      },
+    });
+    expect(noteOf(await session.run('type', { target: 'n772', value: ' + append', replace: false }))).toBe(
+      'Test line: await screen.getByRole("textbox", "Document").tap(); await screen.keyboard.type(" + append");',
+    );
+    expect(noteOf(await session.run('type', { target: 'n773', value: 'X', replace: false }))).toBe(
+      'Test line: await screen.getByRole("gridcell", "Cell").tap(); await screen.keyboard.type("X");',
+    );
+    expect(noteOf(await session.run('type', { target: 'n774', value: 'Y', replace: false }))).toBe(
+      'Test line: await screen.getByRole("image", "Pad").tap(); await screen.keyboard.type("Y");',
+    );
+    expect(noteOf(await session.run('type', { target: 'n772', value: 'fresh', replace: true }))).toBe(
+      'Test line: await screen.getByRole("textbox", "Document").fill("fresh");',
+    );
+    expect(noteOf(await session.run('type', { target: 'n772', value: 'default' }))).toBe(
+      'Test line: await screen.getByRole("textbox", "Document").fill("default");',
+    );
+    expect(noteOf(await session.run('type', { value: 'focused', replace: false }))).toBe(
+      'No test line: the value went to the focused field; type into a listed node by id for a line.',
+    );
+    expect(noteOf(await session.run('type', { value: 'cleared', replace: true }))).toBe(
+      'No test line: the value went to the focused field; type into a listed node by id for a line.',
+    );
+    expect(calls).toEqual([
+      ['tap', { id: 'n772' }],
+      ['typeText', ' + append', { replace: false }],
+      ['tap', { id: 'n773' }],
+      ['typeText', 'X', { replace: false }],
+      ['tap', { id: 'n774' }],
+      ['typeText', 'Y', { replace: false }],
+      ['type', { id: 'n772' }, 'fresh'],
+      ['type', { id: 'n772' }, 'default'],
+      ['typeText', 'focused', { replace: false }],
+      ['typeText', 'cleared', { replace: true }],
+    ]);
+  });
+
   it('says why an action has no line: no node, a repeated key, a scroll, a keyboard fallback, a sample file', async () => {
     const field: Fake = { id: 'n60', role: 'textbox', name: 'Notes', y: 40 };
     const canvas: Fake = { id: 'n61', role: 'image', name: 'Pad', y: 80 };
@@ -632,6 +689,9 @@ describe('SessionTestLines', () => {
       expect(noteOf(await session.run('hover_at', { x: 20, y: 100 }))).toBe('Test line: await screen.getByRole("button", "Save").hover();');
       expect(noteOf(await session.run('type_at', { x: 20, y: 220, value: 'ada@example.test' }))).toBe(
         'Test line: await screen.getByRole("textbox", "Notes").fill(credentials.user("admin").username);',
+      );
+      expect(noteOf(await session.run('type_at', { x: 20, y: 220, value: ' + append', replace: false }))).toBe(
+        'Test line: await screen.getByRole("textbox", "Notes").tap(); await screen.keyboard.type(" + append");',
       );
       expect(noteOf(await session.run('press_at', { x: 20, y: 220, key: 'Enter' }))).toBe('Test line: await screen.getByRole("textbox", "Notes").press("Enter");');
       expect(noteOf(await session.run('select_at', { x: 20, y: 300, value: 'Pro' }))).toBe('Test line: await screen.getByRole("combobox", "Plan").selectOption("Pro");');

@@ -385,7 +385,7 @@ An undeclared verb is absent from the toolset.
 | `long_press` | `longPress` |
 | `right_click` | `secondaryTap` |
 | `hover` | `hover` |
-| `type` | `fill`; without a target, `keyboard` |
+| `type` | `fill` (plus `tap` and `keyboard` when `target` is passed with `replace: false`); without a target, `keyboard` |
 | `type_secret` | `fill` |
 | `press` | `press`; without a target, `keyboard` |
 | `select` | `selectOption` |
@@ -401,7 +401,7 @@ An undeclared verb is absent from the toolset.
 | `tap_at`, `hover_at` | the `tap` or `hover` kind, in `actions.kinds` or in `pointerActions.kinds` |
 | `drag_at` | the `dragTo` kind, in `actions.kinds` or in `pointerActions.kinds` |
 | `swipe_at` | the `swipeTo` kind in `pointerActions.kinds`, with no `dragTo` there |
-| `type_at` | `fill` or `keyboard` |
+| `type_at` | `fill` or `keyboard`; on a listed control with `replace: false`, `tap` and `keyboard` |
 | `press_at` | `press` or `keyboard` |
 | `select_at` | `selectOption` |
 | `dismiss_keyboard` | `keyboard.dismiss` |

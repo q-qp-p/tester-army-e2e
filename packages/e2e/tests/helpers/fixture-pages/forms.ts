@@ -149,6 +149,8 @@ export const FORM_PAGES: Record<string, PageRenderer> = {
     <input id="tl-user" autocomplete="username" />
     <label for="tl-password">Password</label>
     <input id="tl-password" type="password" autocomplete="current-password" />
+    <label for="tl-note">Note</label>
+    <input id="tl-note" value="abc" />
     <label for="tl-plan">Plan</label>
     <select id="tl-plan"><option>Free</option><option>Pro</option></select>
     <label><input id="tl-terms" type="checkbox" /> Accept terms</label>
@@ -178,6 +180,7 @@ export const FORM_PAGES: Record<string, PageRenderer> = {
       field('tl-summary').textContent = [
         'user=' + field('tl-user').value,
         'password=' + (field('tl-password').value === '' ? 'empty' : 'set'),
+        'note=' + field('tl-note').value,
         'plan=' + field('tl-plan').value,
         'terms=' + field('tl-terms').checked,
         'offer=' + state.offer,

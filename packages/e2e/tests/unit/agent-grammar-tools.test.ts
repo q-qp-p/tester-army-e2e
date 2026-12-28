@@ -338,6 +338,49 @@ describe('type_secret leaves the act tool set the same across steps', () => {
   });
 });
 
+describe('type honors replace with and without a target', () => {
+  const options = { toolCallId: 'type', messages: [], context: undefined };
+  const observe = async () => ({ revision: '1', text: '#n772 textbox "Document"', truncated: false, viewport: { width: 800, height: 600 } });
+
+  it('taps and inserts through the keyboard for target + replace: false, fills for replace: true or omitted, and preserves focused typing without target', async () => {
+    const calls: unknown[] = [];
+    const { context } = fakeExecutorContext();
+    const tools = grammarTools({
+      ...context,
+      observe,
+      actions: {
+        ...context.actions,
+        tap: vi.fn(async (target) => { calls.push(['tap', target]); }),
+        type: vi.fn(async (target, value) => { calls.push(['type', target, value]); }),
+        typeText: vi.fn(async (value, typing) => { calls.push(['typeText', value, { replace: typing?.replace === true }]); }),
+      },
+    });
+    const type = tools['type']!;
+    await type.execute!({ target: 'n772', value: ' + append', replace: false }, options);
+    await type.execute!({ target: 'n772', value: 'replaced', replace: true }, options);
+    await type.execute!({ target: 'n772', value: 'default' }, options);
+    await type.execute!({ value: 'focused-default' }, options);
+    await type.execute!({ value: 'focused-false', replace: false }, options);
+    await type.execute!({ value: 'focused-true', replace: true }, options);
+    expect(calls).toEqual([
+      ['tap', { id: 'n772' }],
+      ['typeText', ' + append', { replace: false }],
+      ['type', { id: 'n772' }, 'replaced'],
+      ['type', { id: 'n772' }, 'default'],
+      ['typeText', 'focused-default', { replace: false }],
+      ['typeText', 'focused-false', { replace: false }],
+      ['typeText', 'focused-true', { replace: true }],
+    ]);
+  });
+
+  it('omits replace from the schema when the engine lacks typeText', () => {
+    const tools = createGrammarTools(fakeExecutorContext({ verbs: ['tap', 'type'] }).context);
+    const schema = schemaOf(tools, 'type');
+    expect(schema.safeParse({ target: 'n1', value: 'ada' }).success).toBe(true);
+    expect(schema.safeParse({ target: 'n1', value: 'ada', replace: false }).success).toBe(false);
+  });
+});
+
 describe('a press with no target names only what it pressed', () => {
   it('claims no focused field whether the key goes through or fails, since focus may sit on no field or no window', async () => {
     const { context } = fakeExecutorContext({ verbs: ['pressKey'] });
