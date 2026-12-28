@@ -578,13 +578,6 @@ export function createRequestTracker(
     notify();
   };
 
-  const canStillArrive = (stage: 'request' | 'settled'): boolean => {
-    if (hub.isDisposed) return false;
-    if (!stopped) return true;
-    if (stage === 'request') return false;
-    return entries.some((entry, idx) => idx >= cursor && !entry.consumed && entry.state === 'pending');
-  };
-
   const waitForStep = step<
     [first?: unknown, second?: unknown],
     TrackedRequest
@@ -602,10 +595,11 @@ export function createRequestTracker(
       const { predicate, stage } = parseWaitArgs(first, second);
       const deadline = waitDeadline(call.timeoutMs);
       const waitMs = Math.round(deadline.remaining());
+      const failure = (message: string): TestError =>
+        new TestError('ACTION_FAILED', `${message}\nobserved: ${formatObserved(entries, totalMatched)}`);
       const timedOut = (): TestError =>
-        new TestError(
-          'ACTION_FAILED',
-          `tracker.waitFor exceeded its timeout of ${waitMs}ms waiting for ${stage === 'request' ? 'a request' : 'a settled request'} matching ${pattern.label}\nobserved: ${formatObserved(entries, totalMatched)}`,
+        failure(
+          `tracker.waitFor exceeded its timeout of ${waitMs}ms waiting for ${stage === 'request' ? 'a request' : 'a settled request'} matching ${pattern.label}`,
         );
 
       const evaluated = new WeakSet<InternalEntry>();
@@ -622,12 +616,12 @@ export function createRequestTracker(
       const hasPendingCandidate = (): boolean =>
         stage === 'settled' && entries.some((entry, idx) => idx >= cursor && !entry.consumed && entry.state === 'pending');
 
+      const isUnchecked = (entry: InternalEntry): boolean =>
+        !entry.consumed && !evaluated.has(entry) && !evaluating.has(entry) && (stage === 'request' || entry.state !== 'pending');
+
       const hasUncheckedCandidate = (): boolean => {
         for (let i = cursor; i < entries.length; i += 1) {
-          const entry = entries[i]!;
-          if (entry.consumed || evaluated.has(entry) || evaluating.has(entry)) continue;
-          if (stage === 'settled' && entry.state === 'pending') continue;
-          return true;
+          if (isUnchecked(entries[i]!)) return true;
         }
         return false;
       };
@@ -677,30 +671,38 @@ export function createRequestTracker(
               if (settled) return;
               if (hub.isDisposed) {
                 finish({
-                  error: new TestError(
-                    'ACTION_FAILED',
-                    `tracker.waitFor: browser context was closed before a matching ${stage === 'request' ? 'request' : 'settled request'} arrived for ${pattern.label}\nobserved: ${formatObserved(entries, totalMatched)}`,
+                  error: failure(
+                    `tracker.waitFor: browser context was closed before a matching ${stage === 'request' ? 'request' : 'settled request'} arrived for ${pattern.label}`,
                   ),
                 });
                 return;
               }
-              if (!canStillArrive(stage) && !hasCurrentEvaluation()) {
+              if (stopped && !hasPendingCandidate() && !hasCurrentEvaluation()) {
                 finish({
-                  error: new TestError(
-                    'ACTION_FAILED',
-                    `tracker.waitFor: tracker was stopped before a matching ${stage === 'request' ? 'request' : 'settled request'} arrived for ${pattern.label}\nobserved: ${formatObserved(entries, totalMatched)}`,
+                  error: failure(
+                    `tracker.waitFor: tracker was stopped before a matching ${stage === 'request' ? 'request' : 'settled request'} arrived for ${pattern.label}`,
                   ),
                 });
                 return;
               }
               if (totalMatched > entries.length && !hasCurrentEvaluation() && !hasPendingCandidate() && !hasUncheckedCandidate()) {
                 finish({
-                  error: new TestError(
-                    'ACTION_FAILED',
-                    `tracker.waitFor: retained history reached its ${MAX_TRACKED_REQUESTS}-request limit (${totalMatched} matched); call tracker.clear() before waiting for later requests\nobserved: ${formatObserved(entries, totalMatched)}`,
+                  error: failure(
+                    `tracker.waitFor: retained history reached its ${MAX_TRACKED_REQUESTS}-request limit (${totalMatched} matched); call tracker.clear() before waiting for later requests`,
                   ),
                 });
               }
+            };
+
+            const finishEvaluation = (entry: InternalEntry, scanGeneration: number): boolean => {
+              evaluating.delete(entry);
+              evaluated.add(entry);
+              if (settled || hub.isDisposed) return false;
+              if (scanGeneration !== generation) {
+                scan();
+                return false;
+              }
+              return true;
             };
 
             const scan = (): void => {
@@ -712,8 +714,7 @@ export function createRequestTracker(
               const scanGeneration = generation;
               for (let i = cursor; i < entries.length; i += 1) {
                 const entry = entries[i]!;
-                if (entry.consumed || evaluated.has(entry) || evaluating.has(entry)) continue;
-                if (stage === 'settled' && entry.state === 'pending') continue;
+                if (!isUnchecked(entry)) continue;
                 if (predicate === undefined) {
                   claim(entry);
                   return;
@@ -733,13 +734,7 @@ export function createRequestTracker(
                   .then(() => predicate(predicateView))
                   .then(
                     (matched) => {
-                      evaluating.delete(entry);
-                      evaluated.add(entry);
-                      if (settled || hub.isDisposed) return;
-                      if (scanGeneration !== generation) {
-                        scan();
-                        return;
-                      }
+                      if (!finishEvaluation(entry, scanGeneration)) return;
                       if (matched && !entry.consumed) {
                         claim(entry, returnedView);
                         return;
@@ -747,13 +742,7 @@ export function createRequestTracker(
                       checkStopped();
                     },
                     (cause: unknown) => {
-                      evaluating.delete(entry);
-                      evaluated.add(entry);
-                      if (settled || hub.isDisposed) return;
-                      if (scanGeneration !== generation) {
-                        scan();
-                        return;
-                      }
+                      if (!finishEvaluation(entry, scanGeneration)) return;
                       finish({ error: cause });
                     },
                   );
