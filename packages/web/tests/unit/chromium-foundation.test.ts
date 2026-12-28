@@ -10,7 +10,6 @@ import { decodeCborMessage, encodeCborMessage } from '../../src/chromium/cdp/cbo
 import { Connection, pipeTransport, ProtocolError, type Transport } from '../../src/chromium/cdp/connection.ts';
 import { Keyboard, Mouse } from '../../src/chromium/cdp/input.ts';
 import { openCdpSocket } from '../../src/chromium/cdp/socket.ts';
-import { consoleText, exceptionEvent } from '../../src/chromium/console-text.ts';
 import { clockControl } from '../../src/chromium/in-page/clock.ts';
 import { connectChromium, launchChromium, type LaunchedChromium } from '../../src/chromium/launch.ts';
 import { ChromiumConnection } from '../../src/chromium/shared-browser.ts';
@@ -652,11 +651,4 @@ describe('serialized page clock', () => {
     await read('new Promise(resolve => setTimeout(resolve, 0))');
     expect(read('[Date.now(), +new Date(), +new Date(0)]')).toEqual([700, 700, 0]);
   });
-});
-
-it('formats special console values and separates exception stacks from their message', () => {
-  expect(consoleText([{ type: 'number', unserializableValue: '-0' }, { type: 'undefined' }, { type: 'object', subtype: 'null' }])).toBe('-0 undefined null');
-  const stack = 'TypeError: boom\n    at fn (app.js:1:2)';
-  expect(exceptionEvent({ exceptionId: 1, text: 'Uncaught', lineNumber: 0, columnNumber: 1, exception: { type: 'object', subtype: 'error', description: stack } }))
-    .toEqual({ type: 'pageError', error: { name: 'TypeError', message: 'boom', stack } });
 });

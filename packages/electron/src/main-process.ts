@@ -1,7 +1,8 @@
 import type { LogLocation } from '@e2e-dev/core/engine';
+import { consoleText, locationOf } from '@e2e-dev/dom/cdp';
 import { answerWithin } from './budget.ts';
 import { Connection, webSocketTransport } from './cdp/connection.ts';
-import { consoleText, locationOf, releaseArguments } from './console-text.ts';
+import { releaseArguments } from './console-text.ts';
 import { callForPlainData, checkJsonArgument, describeException, functionSource } from './evaluate.ts';
 import type { ElectronMainModule } from './fixtures.ts';
 

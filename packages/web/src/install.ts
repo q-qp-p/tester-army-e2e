@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import { closeSync, createReadStream, createWriteStream, existsSync, fstatSync, linkSync, openSync, renameSync, rmSync, statSync, type Stats } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { ConfigurationError, EngineError, InfrastructureError, raceAbort, sleep, type EngineDoctorCheck } from '@e2e-dev/core/engine';
+import { browserCacheDirectory } from '@e2e-dev/dom';
 import { BROWSER_TITLES, type BrowserName } from './browser-connection.ts';
 import { missingHostLibraries, missingLibrariesMessage, type HostLibraryProbe } from './host-libraries.ts';
 import { message } from './support.ts';
@@ -45,14 +45,6 @@ const DOWNLOAD_PLATFORMS: Readonly<Record<string, string>> = {
   'win32-arm64': 'win64',
   'win32-ia32': 'win32',
 };
-
-export function browserCacheDirectory(env: Env): string {
-  const configured = env['E2E_BROWSERS_PATH'];
-  if (configured) return path.resolve(configured);
-  if (process.platform === 'win32') return path.join(env['LOCALAPPDATA'] || path.join(os.homedir(), 'AppData', 'Local'), 'e2e', 'browsers');
-  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Caches', 'e2e', 'browsers');
-  return path.join(env['XDG_CACHE_HOME'] || path.join(os.homedir(), '.cache'), 'e2e', 'browsers');
-}
 
 interface BrowserBuild {
   readonly title: string;

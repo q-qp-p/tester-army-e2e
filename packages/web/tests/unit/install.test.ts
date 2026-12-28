@@ -7,7 +7,7 @@ import path from 'node:path';
 import { launch } from '@e2e-dev/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { web } from '../../src/engine.ts';
-import { browserCacheDirectory, browserCheck, ensureBrowsersInstalled, installBrowsers, installedExecutable, missingBrowserLibraries } from '../../src/install.ts';
+import { browserCheck, ensureBrowsersInstalled, installBrowsers, installedExecutable, missingBrowserLibraries } from '../../src/install.ts';
 import { onHost } from '../helpers/host.ts';
 import { browserArchive, zipOf } from '../helpers/zip.ts';
 
@@ -49,13 +49,6 @@ function archiveFor(url: URL): Response {
 }
 
 const retryAtOnce = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true, advanceTimeDelta: 1_000 });
-
-describe('browserCacheDirectory', () => {
-  it('takes E2E_BROWSERS_PATH, resolved, before the default for the system', () => {
-    expect(browserCacheDirectory({ E2E_BROWSERS_PATH: 'browsers' })).toBe(path.resolve('browsers'));
-    expect(browserCacheDirectory({ E2E_BROWSERS_PATH: '' })).toMatch(/e2e[\\/]browsers$/);
-  });
-});
 
 describe('browserCheck', () => {
   it('passes an installed browser and warns of a first-run download, without looking for its libraries', async () => {

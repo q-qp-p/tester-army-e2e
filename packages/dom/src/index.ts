@@ -12,3 +12,5 @@ export type { IsolatedReaderScripts } from './document-scripts.ts';
 export { urlPattern } from './url-glob.ts';
 export { unreachableReason } from './unreachable.ts';
 export { browserApp, type BrowserApp } from './browser-app.ts';
+export { browserCacheDirectory, pinnedFfmpeg } from './browser-cache.ts';
+export type { FfmpegDownload } from './browser-cache.ts';

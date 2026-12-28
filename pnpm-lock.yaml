@@ -739,6 +739,9 @@ importers:
       '@e2e-dev/core':
         specifier: workspace:*
         version: link:../core
+      devtools-protocol:
+        specifier: 0.0.1779893
+        version: 0.0.1779893
       typescript:
         specifier: 7.0.2
         version: 7.0.2

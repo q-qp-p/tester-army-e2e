@@ -22,6 +22,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./cdp": {
+      "types": "./dist/cdp.d.ts",
+      "default": "./dist/cdp.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
@@ -43,6 +47,7 @@
   },
   "devDependencies": {
     "@e2e-dev/core": "workspace:*",
+    "devtools-protocol": "0.0.1779893",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },

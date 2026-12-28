@@ -1,5 +1,5 @@
+import { KEY_LAYOUT, MAC_EDITING_COMMANDS, type KeyDescription } from '@e2e-dev/dom/cdp';
 import type { Session } from './connection.ts';
-import { KEY_LAYOUT, MAC_EDITING_COMMANDS, type KeyDescription } from './keys.ts';
 
 type Modifier = 'Alt' | 'Control' | 'Meta' | 'Shift';
 export type MouseButton = 'left' | 'right' | 'middle';
