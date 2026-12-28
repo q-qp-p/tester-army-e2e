@@ -11,7 +11,7 @@ beberapa context, teruskan [`prepare(engine)`](#prepare) ke `launch()`.
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 await context.screen.navigate('/products/A-1001');
 console.log(await context.screen.getByTestId('sale-price').textContent());
 ```
@@ -54,8 +54,7 @@ diluncurkan. Untuk pembersihan otomatis dan pelaporan langkah, screenshot, dan
 video, gunakan [fixture `launch`](/reference/context#launch) milik tes.
 
 ```ts
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   timeout: 10_000,
   artifactsDir: 'artifacts',
@@ -66,7 +65,9 @@ await using context = await launch(web(), {
 | --- | --- | --- |
 | `name` | `string` | tanpa nama |
 | `overrides` | objek khusus engine | bawaan engine |
-| [`app`](#app) | `AppConfig` | - |
+| [`appIdentity`](#appidentity) | `string` | nama engine untuk aplikasi |
+| [`environment`](#appidentity) | `'test' \| 'staging' \| 'production'` | `'test'` |
+| [`services`](#services) | `Record<string, object>` | - |
 | `secrets` | `SecretsConfig` | - |
 | `storage` | `Blob` | - |
 | `agents` | `AgentsConfig` | - |
@@ -133,7 +134,7 @@ penangan `SIGINT` milik program Anda dan tutup setiap context dengan
 
 | Melempar | Kondisi |
 | --- | --- |
-| `INVALID_ARGUMENT` | Engine atau nama tidak valid, opsi tidak dikenal, `overrides` tidak valid atau bukan JSON, `storage` atau `signal` tidak valid, atau `app` berisi `command`, `readyUrl`, atau `environment`. Peluncuran dari engine yang disiapkan juga menolak pengaturan yang menjadi milik `prepare()`. |
+| `INVALID_ARGUMENT` | Engine atau nama tidak valid, opsi tidak dikenal, `overrides` tidak valid atau bukan JSON, `storage` atau `signal` tidak valid. Peluncuran dari engine yang disiapkan juga menolak pengaturan yang menjadi milik `prepare()`. |
 | `POLICY_DENIED` | `overrides` berisi `Secret`. |
 | `CANCELLED` | Signal dibatalkan atau engine yang disiapkan sudah ditutup. |
 | `UNSUPPORTED_CAPABILITY` | Engine tidak dapat membuka context lain di samping yang sudah terbuka. |
@@ -141,25 +142,43 @@ penangan `SIGINT` milik program Anda dan tutup setiap context dengan
 | `SESSION_MISMATCH` | `storage` adalah `Blob` yang dibaca proses ini dengan engine, versi engine, atau app lain. |
 | `SESSION_EXPIRED` | `storage` adalah `Blob` yang dibaca proses ini dan masa berlaku penyimpanannya sudah berakhir. |
 | `SESSION_INVALID` | `storage` tidak berisi data yang ditulis engine. |
-| `INVALID_CONFIG` | Engine menolak app, misalnya `web()` tanpa `app.url`, `mobile()` atau `desktop()` tanpa `app.bundleId` atau `app.appPath`, `desktop()` dengan `app.url`, `app.permissions`, atau `app.appPath` yang bukan bundel `.app` macOS atau `.exe` Windows, atau kunci `app` yang tidak didukung engine. |
+| `INVALID_CONFIG` | `appIdentity` kosong, `environment` tidak dikenal, `overrides` ditolak engine, atau tidak ada entri `services` untuk `app: { service }` milik engine. Factory engine sendiri melempar `INVALID_CONFIG` untuk aplikasi yang tidak dapat dikendalikannya, misalnya `web()` tanpa `app.url` atau `app.service`. |
 
 <a id="app" />
+<a id="appidentity" />
 
-##### `app`
+##### `appIdentity` dan `environment`
 
-Yang dibuka oleh `screen.navigate()` di browser, atau yang diluncurkan di perangkat
-atau Mac.
+Factory engine menerima aplikasinya: `web({ app: { url } })`,
+`mobile({ platform, app: { bundleId } })`, atau `desktop({ app: { appPath } })`.
+Lihat [web](/reference/web), [mobile](/reference/mobile), dan
+[desktop](/reference/desktop) untuk field `app` setiap engine.
 
-| Kolom | Untuk | Arti |
-| --- | --- | --- |
-| `url` | `web()` | URL app. `screen.navigate(path)` menguraikan path relatif terhadap URL ini. |
-| `basicAuth` | `web()` | Kredensial HTTP Basic untuk origin `url`. Lihat [konfigurasi](/reference/config#basicauth). |
-| `bundleId` | `mobile()`, `desktop()` | App terpasang yang akan diluncurkan. |
-| `appPath` | `mobile()`, `desktop()`, `electron()` | Build mobile, `.app` macOS atau `.exe` Windows di desktop, atau direktori atau file entri app Electron. Lihat [konfigurasi](/reference/config#apppath). |
-| `linkBase` | `mobile()` | Dasar yang digabung dengan path oleh `screen.navigate(path)` untuk membuka tautan. Lihat [konfigurasi](/reference/config#linkbase). |
-| `identity` | semua | Nama app untuk rekaman. Bawaan: origin dan path dasar untuk `url` HTTP(S), URL file untuk `url` `file:`, atau `bundleId` lalu `appPath` jika tidak ada `url`. Lihat [konfigurasi](/reference/config#appidentity). |
-| `launchArguments` | `mobile()`, `desktop()`, `electron()` | Argumen untuk meluncurkan app. Electron menerima daftar string. Lihat [konfigurasi](/reference/config#launcharguments). |
-| `permissions` | `web()`, `mobile()` | Izin yang diberikan atau ditolak, atau `'all'` untuk memberikan semua izin yang didukung engine. Lihat [konfigurasi](/reference/config#permissions). |
+`appIdentity` memberi nama pada aplikasi yang diuji. Core hanya memakai ulang
+rekaman dan penyimpanan untuk aplikasi yang sama. Tanpa opsi ini,
+[engine yang menamai aplikasinya](/reference/config#appidentity). Setel
+`appIdentity` jika nama itu berubah di antara eksekusi, atau jika Anda ingin
+rekaman terpisah untuk build yang memakai `bundleId` yang sama. `environment`
+bawaannya `test` dan memisahkan rekaman `test`, `staging`, dan `production`.
+
+<a id="services" />
+
+##### `services`
+
+Engine yang aplikasinya berupa service milik runner, seperti
+`web({ app: { service: 'frontend' } })`, membaca nilai service itu dari
+`services` saat dimulai. Di luar `e2e run` tidak ada yang menjalankan service
+tersebut, jadi jalankan aplikasinya sendiri dan teruskan nilainya dengan nama
+yang sama. `web()` memerlukan `{ url }`.
+
+```ts
+await using context = await launch(web({ app: { service: 'frontend' } }), {
+  services: { frontend: { url: 'http://localhost:5173' } },
+});
+```
+
+TypeScript mewajibkan entri yang disebut engine, dan tanpa entri itu
+`launch()` serta `prepare()` melempar `INVALID_CONFIG` sebelum memulai apa pun.
 
 <a id="timeout" />
 <a id="setdefaulttimeout" />
@@ -195,14 +214,13 @@ context yang berbagi engine. Impor tipenya dari `@e2e-dev/core`.
 | `navigation` | `line` | Navigasi yang dilakukan app sendiri. |
 | `error` | `error` | Kegagalan pada jalur yang tidak ditunggu pemanggilan, seperti handler route yang melempar error. Error ini dapat menggagalkan pemanggilan yang sedang berjalan. Jika tidak, pemanggilan berikutnya ke context itu gagal sebelum mencapai engine. Jika error masih tertunda saat `dispose()`, pembuangan akan gagal. |
 
-Secret disamarkan di setiap event, termasuk kata sandi `app.basicAuth`. Event
+Secret yang Anda teruskan ke `launch` disamarkan di setiap event. Event
 `error` berisi salinan error dengan pesan dan stack yang disamarkan serta
 tanpa `cause`. Error yang dilempar `onEvent` atau penolakan promise yang
 dikembalikannya diabaikan.
 
 ```ts
-await using context = await launch(web(), {
-  app: { url: 'http://localhost:3000' },
+await using context = await launch(web({ app: { url: 'http://localhost:3000' } }), {
   onEvent: (event) => {
     if (event.type === 'notice') console.log(event.message);
     if (event.type === 'error') console.error(event.error);
@@ -225,14 +243,15 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, { name: 'bob', overrides: { locale: 'de-DE' } });
 ```
 
 `launch(browser, client)` hanya menerima `name`, `storage`, `signal`, dan
 `overrides` (`ContextOptions`). Teruskan semua [opsi launch](#launch) lainnya,
-termasuk `app`, `agents`, dan `headed`, satu kali ke `prepare()`
+termasuk `appIdentity`, `services`, `agents`, dan `headed`, satu kali ke
+`prepare()`
 (`PrepareOptions`). Peluncuran pertama menentukan pengaturan itu untuk setiap
 klien. Untuk mengubahnya, siapkan engine lain.
 
@@ -244,6 +263,7 @@ salah satu dari beberapa peluncuran paralel gagal.
 | Melempar | Kondisi |
 | --- | --- |
 | `INVALID_ARGUMENT` | Argumen pertama bukan engine, atau pengaturan berisi klien atau opsi yang tidak dikenal. |
+| `INVALID_CONFIG` | `app: { service }` milik engine tidak memiliki entri di `services`. |
 | `AggregateError` | `dispose()` menemui kegagalan pembersihan, termasuk yang ditinggalkan peluncuran yang gagal. |
 
 <a id="secret" />
@@ -251,13 +271,8 @@ salah satu dari beberapa peluncuran paralel gagal.
 #### `secrets`
 
 `secrets.get(name)` mengembalikan handle secret yang diteruskan ke `launch`,
-untuk `fill`, `app.basicAuth`, atau parameter agent. Pemanggilan langkah
+untuk `fill` atau parameter agent. Pemanggilan langkah
 dengan nama yang tidak diberikan ke `launch` melempar `SECRET_UNAVAILABLE`.
-
-Setiap context menyamarkan nilai yang dikembalikan provider secret pada launch
-itu. Nilai tersebut tetap berada di set bersama sampai engine ditutup. Engine
-yang disiapkan dan berjalan lama dapat mengumpulkan nilai saat provider
-merotasinya.
 
 ```ts
 import { secrets } from '@e2e-dev/core';
@@ -270,7 +285,7 @@ await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 ### Context
 
 `launch()` mengembalikan `Context<Engine>`. TypeScript menyimpulkan tipe
-engine: `launch(web())` menyediakan `context.cookies()`, sedangkan
+engine: `launch(web({ app }))` menyediakan `context.cookies()`, sedangkan
 `launch(mobile(...))` menyediakan `context.setLocale()`. Impor `Context` dari
 `@e2e-dev/core` untuk helper yang mendukung semua engine, atau gunakan
 `Context<WebEngine>` untuk helper yang memerlukan metode browser.
@@ -313,9 +328,8 @@ Anda memilih agent lain. Agent bawaan dapat memutar ulang rekaman tanpa model.
 Pemanggilan langsung tanpa model melempar `MODEL_UNAVAILABLE`.
 
 ```ts
-await using cart = await launch(web(), {
+await using cart = await launch(web({ app: { url } }), {
   name: 'add-to-cart',
-  app: { url },
   agents: { shopper: { model } },
   cache: 'read-write',
 });
@@ -367,7 +381,7 @@ dari `get` dan `set`.
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app, storage });
+await using next = await launch(web({ app }), { storage });
 ```
 
 <a id="dispose" />

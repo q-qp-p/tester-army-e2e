@@ -256,14 +256,18 @@ Toleransi default untuk setiap pemanggilan
 | `threshold` | `number` | `0.2` |
 | `maxDiffPixels` | `number` | tidak disetel |
 | `maxDiffPixelRatio` | `number` | tidak disetel |
+| `scale` | `'css' \| 'device'` | `'css'` |
 
 - Tanpa anggaran, tidak boleh ada piksel yang berbeda. Jika keduanya disetel,
   nilai yang lebih kecil berlaku.
 - `threshold` dan `maxDiffPixelRatio` berupa angka dari 0 hingga 1.
 - `maxDiffPixels` adalah bilangan bulat minimal 0.
-- `threshold` pada pemanggilan menggantikan nilai di konfigurasi. Jika
-  pemanggilan menetapkan `maxDiffPixels` atau `maxDiffPixelRatio`, kedua
-  nilai itu di konfigurasi tidak digunakan.
+- `scale` bernilai `'css'` atau `'device'`. `'css'` mengambil satu piksel
+  gambar per piksel CSS atau point logis; `'device'` mempertahankan piksel asli
+  perangkat tanpa memperkecilnya.
+- `threshold` dan `scale` pada pemanggilan menggantikan nilai di konfigurasi.
+  Pemanggilan yang menetapkan `maxDiffPixels` atau `maxDiffPixelRatio` tidak
+  memakai satu pun dari kedua batas itu di konfigurasi.
 
 #### `assertionTimeout`
 
@@ -2325,9 +2329,6 @@ diselesaikan dengan cara yang sama seperti resolusi TypeScript:
   `useDefineForClassFields` (serta `target`, yang menentukan nilai default),
   dan `verbatimModuleSyntax` satu kali per proses, lalu membacanya lagi untuk
   setiap sesi yang dibuka `e2e mcp`.
-- Dengan `emitDecoratorMetadata`, e2e memakai `strictNullChecks` saat
-  menghasilkan tipe untuk field nullable. Nilai bawaannya mengikuti `strict`,
-  atau `true` jika kedua opsi tidak diisi.
 - `tsconfig.json` yang tidak dapat dibaca e2e, misalnya karena
   `extends`-nya menunjuk paket yang belum dipasang, dilewati dengan
   peringatan.

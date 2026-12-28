@@ -485,7 +485,7 @@ test.setup('authenticate', { sessions: ['member'] }, async ({ screen, session })
 
 - `test.setup` harus berada di tingkat atas, tidak di dalam `describe`.
 - Opsi [`sessions`](#sessions) mendeklarasikan namanya.
-- Tes memakai sesi yang tersimpan dengan opsi `session`.
+- Tes memakai sesi yang tersimpan dengan opsi [`session`](#session).
 - Isi setup mendapat satu fixture tambahan, `session`:
 
 ```ts
@@ -805,7 +805,7 @@ grup yang berlaku.
 | [`only`](#only) | `boolean` | - |
 | [`platforms`](#platforms) | `readonly string[]` | - |
 | [`targets`](#targets) | `readonly string[]` | semua target |
-| `session` | `string` | - |
+| [`session`](#session) | `string` | - |
 | [`agentContext`](#agentcontext) | `string` | - |
 | [`agent`](#agent) | `string \| readonly string[]` | agent milik eksekusi |
 | [`trace`](#trace) | `RecordingMode` | milik eksekusi |

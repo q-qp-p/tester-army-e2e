@@ -31,6 +31,17 @@ sehingga reporter buatan Anda dapat melakukan semua hal yang sama.
 
 ### Reporter bawaan
 
+| Error | Kondisi |
+| --- | --- |
+| `INVALID_CONFIG` | `reporters` bukan array. |
+| `INVALID_CONFIG` | ID selain `list`, `dot`, `line`, `json`, `junit`, `markdown`, atau `ctrf`. |
+| `INVALID_CONFIG` | Factory belum dipanggil, misalnya `junit` alih-alih `junit()`. |
+| `INVALID_CONFIG` | Entri bukan ID maupun objek yang memiliki `name` dan minimal satu hook. |
+| `INVALID_CONFIG` | Lebih dari satu reporter [interaktif](#interactive), misalnya `list` dan `dot`. |
+| `INVALID_CONFIG` | `list`, `dot`, atau `line` diberi `stream: 'stdout'` bersama `json`. |
+
+<Fold>
+
 | Reporter | Deskripsi |
 | --- | --- |
 | [`list`](#list) | Progres terminal dan ringkasan run |
@@ -42,15 +53,6 @@ sehingga reporter buatan Anda dapat melakukan semua hal yang sama.
 | [`ctrf`](#ctrf) | Menulis `<output>/ctrf.json` |
 | [`github()`](#github) | Komentar pull request dan ringkasan job |
 | [`htmlReporter()`](#htmlreporter) | Menulis `<output>/report.html` |
-
-| Error | Kondisi |
-| --- | --- |
-| `INVALID_CONFIG` | `reporters` bukan array. |
-| `INVALID_CONFIG` | ID selain `list`, `dot`, `line`, `json`, `junit`, `markdown`, atau `ctrf`. |
-| `INVALID_CONFIG` | Factory belum dipanggil, misalnya `junit` alih-alih `junit()`. |
-| `INVALID_CONFIG` | Entri bukan ID maupun objek yang memiliki `name` dan minimal satu hook. |
-| `INVALID_CONFIG` | Lebih dari satu reporter [interaktif](#interactive), misalnya `list` dan `dot`. |
-| `INVALID_CONFIG` | `list`, `dot`, atau `line` diberi `stream: 'stdout'` bersama `json`. |
 
 #### `list`
 
@@ -258,8 +260,9 @@ reporters: ['list', 'ctrf'],
 #### `github()`
 
 `@e2e-dev/github` mengirimkan run sebagai satu komentar pull request dari
-GitHub Actions, memperbaruinya saat percobaan ulang, dan menulis teks yang
-sama ke ringkasan job.
+GitHub Actions, memperbaruinya saat eksekusi diulang, menulis teks yang sama
+ke ringkasan job, dan dapat menerbitkan laporan HTML atau Markdown ke tab
+**Artifacts** pada pull request.
 
 ```ts
 import { github } from '@e2e-dev/github';
@@ -360,6 +363,8 @@ const reporter = htmlReporter({ media: 'screenshots' });
   serta path dari halaman trace, pohon layar, screenshot, dan video yang ada,
   relatif terhadap root proyek.
 
+</Fold>
+
 ### Reporter khusus
 
 Objek reporter memiliki `name` dan minimal satu hook. Setiap hook dijalankan
@@ -389,15 +394,6 @@ export default {
 } satisfies E2EConfig;
 ```
 
-| Anggota | Tipe |
-| --- | --- |
-| [`name`](#name) | `string` |
-| [`interactive`](#interactive) | `boolean` |
-| [`onEvent`](#onevent) | `(event: RunEvent) => void` |
-| [`reportFiles`](#reportfiles) | `(run, signal) => ReportFile[]` |
-| [`onRunFinished`](#onrunfinished) | `(run, signal) => Promise<…>` |
-| [`onSummary`](#onsummary) | `(rows, run) => void` |
-
 ```ts
 interface Reporter {
   readonly name: string;
@@ -416,6 +412,17 @@ Rekaman lama tidak menyertakannya. Konsol mencetak
 berbeda dari model yang dikonfigurasi. Pesan ini tidak ditampilkan pada run
 multi-agent dan pada agent yang modelnya dipatok tetapi tidak tercantum di
 header run.
+
+<Fold>
+
+| Anggota | Tipe |
+| --- | --- |
+| [`name`](#name) | `string` |
+| [`interactive`](#interactive) | `boolean` |
+| [`onEvent`](#onevent) | `(event: RunEvent) => void` |
+| [`reportFiles`](#reportfiles) | `(run, signal) => ReportFile[]` |
+| [`onRunFinished`](#onrunfinished) | `(run, signal) => Promise<…>` |
+| [`onSummary`](#onsummary) | `(rows, run) => void` |
 
 #### `name`
 
@@ -670,6 +677,8 @@ dikirim ke stream tempat ia ditulis, termasuk stdout, sehingga reporter dapat
 mencetak dokumennya sendiri di sana. Jika digunakan bersama `json`, stdout
 hanya berisi laporan JSON; keluaran reporter lain yang ditulis ke stdout
 dicetak ke stderr.
+
+</Fold>
 
 ## Peristiwa
 

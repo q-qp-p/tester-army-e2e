@@ -213,7 +213,7 @@ itu.
 | `driver.isLocked()`, `mobile: isLocked` | [`context.isLocked()`](/reference/mobile#islocked); ponsel atau tablet Android, atau simulator iOS |
 | `driver.isKeyboardShown()` | `screen.keyboard.isShown()`. Fungsi ini membaca layar saat ini: setelah tindakan yang membuka atau menutup keyboard, lakukan polling dengan `expect.poll` |
 | `driver.getPageSource()` | `screen.tree()`, atau `screen.debug()` untuk mencetaknya |
-| `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport), `{ width, height }` dalam piksel CSS |
+| `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport), `{ width, height }` dalam point di iOS dan, secara bawaan, [density-independent pixel (dp)](/reference/mobile#coordinates) di Android |
 | `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')`, field aman disamarkan |
 | `startRecordingScreen()`, `stopRecordingScreen()` | `screen.startRecording()`, `screen.stopRecording()`, atau `npx e2e run --video` |
 | `mobile: setPermission`, `mobile: changePermissions` | `context.setPermission('camera', 'grant')`, satu per panggilan, sebelum aplikasi diluncurkan |

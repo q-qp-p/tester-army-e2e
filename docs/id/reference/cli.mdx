@@ -1679,8 +1679,8 @@ bunx e2e doctor --target web --headed
 | --- | --- |
 | `node` | `pass`: versi Node.js atau Bun. Pada runtime yang tidak didukung, `--json` tetap menampilkan laporan dengan status `fail` untuk `node`. |
 | `config` | `pass` beserta `path` dan `targets` (`name`, `platform`, `engine`), atau `fail` dengan kode `CONFIG_*` atau `UNKNOWN_TARGET`. Jika `config` gagal, pemeriksaan berhenti di sini. |
-| Pemeriksaan engine, dengan `target` | Hasil dari engine target, seperti `browser` pada engine web: `pass` jika sudah terpasang, `warn` jika akan diunduh pada run pertama, `fail` di Linux jika chromium atau firefox yang terpasang tidak dapat menemukan pustaka sistemnya (pesan menyebutkan pustaka tersebut dan instalasi [`--with-deps`](/reference/web#installing-browsers)), `skip` jika menggunakan browser provider atau `connect`; atau pemeriksaan agent-device engine mobile (`agent-device`, `toolchain`, `ios-runner-cache`, `device` untuk setiap perangkat yang dikonfigurasi, `target-app`) serta `app-path`, dengan hanya `device` berstatus `skip` untuk device provider. Di iOS, `app-path` juga membaca `Info.plist` dalam bundle `.app` dan gagal jika itu build perangkat sementara target menjalankan simulator (platform `*Simulator` apa pun, termasuk tvOS dan visionOS; pesan menyebut SDK yang harus digunakan untuk build), atau jika `CFBundleIdentifier`, nama tampilan, dan nama bundle semuanya berbeda dari `app.bundleId`. Engine yang tidak melaporkan pemeriksaan tidak menambahkan apa pun. `engine` berstatus `skip` jika engine tidak memiliki hook `doctor`, dan `fail` jika hook melempar error, timeout, atau mengembalikan pemeriksaan yang formatnya salah. |
-| `model`, dengan `agent` | `model` dan `judge` sebagai `provider` dan `modelId`, sesuai nama yang dilaporkan instance AI SDK. Status `pass` atau `fail` untuk model dengan [`e2e login`](/subscriptions), berdasarkan login tersimpan atau variabel kunci API provider; `login` diisi jika model agent menggunakan satu login. Status `warn` untuk model Vercel AI Gateway atau OpenRouter jika variabel kuncinya belum ditetapkan (`AI_GATEWAY_API_KEY` atau `VERCEL_OIDC_TOKEN`; `OPENROUTER_API_KEY`): langkah agent yang memanggil model akan gagal dengan `MODEL_UNAVAILABLE`, kecuali model memperoleh kunci dengan cara lain, misalnya kunci diberikan saat pembuatan model atau proyek Vercel tertaut. Status `unknown` untuk model lain karena model mengambil kredensialnya sendiri. Dengan `--check-model`, status `pass` jika semua model menjawab; jika tidak, `fail` dengan kode error dan pesan yang diawali `model:` atau `judge:` jika agent memiliki keduanya. Status `skip` jika agent tidak memiliki model. Status `unknown` dengan `executor` jika executor khusus membawa agent-nya sendiri dan tidak mendeklarasikan model atau judge; model apa pun yang dideklarasikan diperiksa seperti model agent. |
+| Pemeriksaan engine, dengan `target` | Pemeriksaan khusus target yang dilaporkan engine (misalnya pemasangan browser dan pustaka sistem Linux untuk `web()`, atau pemeriksaan toolchain, perangkat, dan bundle aplikasi untuk `mobile()`). `skip` jika menggunakan provider remote atau jika engine tidak memiliki hook doctor. |
+| `model`, dengan `agent` | Memeriksa kredensial `model` dan `judge` yang dikonfigurasi (`pass`/`fail` untuk langganan [`e2e login`](/subscriptions), `warn` jika key gateway/OpenRouter tidak ada, `unknown` untuk provider atau executor khusus, `skip` jika tidak ada model yang dikonfigurasi). Dengan `--check-model`, mengirim prompt uji sungguhan dan melaporkan `pass` atau `fail`. |
 
 Secara default, doctor mencetak satu baris untuk setiap pemeriksaan: tanda,
 ID pemeriksaan, target atau agent dalam tanda kurung siku, dan rinciannya.
@@ -1689,8 +1689,8 @@ Baris terakhir menyebutkan apakah run dapat dimulai dan jumlah peringatannya.
 Dengan `--json`, perintah mencetak laporan `doctor-1` ke stdout:
 `{ "schemaVersion": "doctor-1", "version", "ok", "checks": [...] }`.
 Setiap pemeriksaan memuat `id`, `status` (`pass`, `warn`, `fail`, `skip`,
-atau `unknown`), serta `target`, `agent`, `code`, `message`, dan field pada
-tabel di atas jika berlaku. JSON Schema disertakan dalam paket sebagai
+atau `unknown`), serta, jika berlaku, `target`, `agent`, `code`, `message`,
+dan field khusus pemeriksaan yang didefinisikan di
 `schema/doctor-v1.schema.json`.
 
 | Kode keluar | Kondisi |
