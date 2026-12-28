@@ -949,7 +949,7 @@ test.describe('wizard', { serial: true, retries: 1 }, () => {
         ['failed', 'skipped'],
       ]);
       const step2 = resultByTitle(outcome, 'step 2 breaks first');
-      expect(step2).toMatchObject({ status: 'skipped', skip: { cause: 'serial-predecessor-failed' } });
+      expect(step2).toMatchObject({ status: 'skipped', skip: { cause: 'serial-predecessor-failed', reason: '"step 1 breaks on the retry" failed in this group attempt' } });
       expect(outcome.report.run.summary).toMatchObject({ selected: 2, executed: 2, failed: 1, skipped: 1 });
       project.cleanup();
     },

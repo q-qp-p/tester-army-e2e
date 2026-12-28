@@ -321,7 +321,7 @@ describe('carryForward', () => {
 describe('retainCollectedHistory', () => {
   const member = (testId: string, status: string, extra: Row = {}): Row => ({ id: `attempt:member:${testId}`, testId, status, steps: [], secondaryErrors: [], ...extra });
   const artifact = (id: string): Row => ({ id, kind: 'screenshot', mediaType: 'image/png', producer: { kind: 'attempt' } });
-  const blocked = { skip: { cause: 'serial-predecessor-failed', reason: 'member 1 failed in this group attempt' } };
+  const blocked = { skip: { cause: 'serial-predecessor-failed', reason: '"signs in" failed in this group attempt' } };
   const retained = (...attempts: Row[]): Report1Document['run']['serialGroups'][number] | undefined => {
     const last = attempts.at(-1)!;
     const rows = (last['members'] as Row[]).map((entry) => ({ id: entry['testId'], status: entry['status'], serialGroupId: 'group', attempts: [] }));

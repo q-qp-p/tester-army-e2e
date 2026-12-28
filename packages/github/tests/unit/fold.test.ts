@@ -352,7 +352,7 @@ describe('foldLastRun', () => {
   it('counts a serial member executed when its body ran in any group attempt, one that skipped itself included', () => {
     const titles = ['one', 'two', 'three'];
     const memberIds = titles.map((title) => `tests/example.e2e.ts::wizard::${title}`);
-    const blocked = { cause: 'serial-predecessor-failed' as const, reason: 'member 0 failed in this group attempt' };
+    const blocked = { cause: 'serial-predecessor-failed' as const, reason: '"signs in" failed in this group attempt' };
     const run = (statuses: readonly ('failed' | 'skipped' | 'self-skipped')[]) => {
       const group = serialGroup('g1', memberIds[0]!, 'failed');
       const members = statuses.map((status, index) => ({

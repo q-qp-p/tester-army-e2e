@@ -55,7 +55,7 @@ describe('serial verdict attempt', () => {
   });
 
   it.each([
-    { cause: 'serial-predecessor-failed', reason: 'member 0 failed in this group attempt' },
+    { cause: 'serial-predecessor-failed', reason: '"signs in" failed in this group attempt' },
     { cause: 'explicit', reason: 'first attempt only' },
   ] as const)('does not count a skip ($cause) as a failure when a sibling triggers a retry', (skip) => {
     const skipped = serialAttempt(0, 'failed', 0);
