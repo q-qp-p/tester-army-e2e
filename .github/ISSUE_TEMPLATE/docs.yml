@@ -2,6 +2,10 @@ name: Docs
 description: A guide page, reference page, README, or the agent skill is wrong, stale, or missing.
 labels: [docs]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **Already have the fix?** Open a pull request directly instead of filing an issue first.
   - type: input
     id: where
     attributes:

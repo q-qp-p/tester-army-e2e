@@ -24,8 +24,6 @@ const MAINTAINER_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 const TITLE = /^(feat|fix|docs|chore|refactor|test|perf|ci|build|revert)(\([^)]+\))?!?: \S/;
 
-const ISSUE_EXEMPT = new Set(['feat', 'docs', 'refactor']);
-
 const TEMPLATE_PLACEHOLDERS = new Set(['-', '1.', 'Ran it locally: yes | no - <why>']);
 
 export interface Author {
@@ -80,15 +78,9 @@ function described(body: string): boolean {
   return filled(outside);
 }
 
-function referencesIssue(body: string): boolean {
-  const text = section(body, 'Issue') ?? '';
-  return /(^|[\s(])#\d+\b/.test(text) || /github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+/.test(text);
-}
-
 export interface PullRequest {
   title: string;
   body: string;
-  closingIssues: number;
 }
 
 export function problems(pr: PullRequest): string[] {
@@ -99,9 +91,6 @@ export function problems(pr: PullRequest): string[] {
     ];
   }
   const found: string[] = [];
-  if (!ISSUE_EXEMPT.has(type) && pr.closingIssues === 0 && !referencesIssue(pr.body)) {
-    found.push(`A \`${type}\` PR needs an existing issue. Open one if there is none, then add \`Fixes #123\` under \`## Issue\`.`);
-  }
   if (!described(pr.body)) {
     found.push('The description is empty. Fill in `## Why` and `## What`.');
   }

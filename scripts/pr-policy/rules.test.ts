@@ -49,55 +49,52 @@ Ran it locally: yes
 const community: Author = { login: 'someone', association: 'CONTRIBUTOR', bot: false, fromFork: true };
 
 void test('a filled template on a fix passes', () => {
-  assert.deepEqual(problems({ title: 'fix(web): keep the cursor', body: filled, closingIssues: 0 }), []);
+  assert.deepEqual(problems({ title: 'fix(web): keep the cursor', body: filled }), []);
 });
 
 void test('the untouched template fails every section', () => {
-  const found = problems({ title: 'fix: something', body: template, closingIssues: 0 });
-  assert.equal(found.length, 3);
-  assert.match(found[0] ?? '', /needs an existing issue/);
-  assert.match(found[1] ?? '', /description is empty/);
-  assert.match(found[2] ?? '', /Verified/);
+  const found = problems({ title: 'fix: something', body: template });
+  assert.equal(found.length, 2);
+  assert.match(found[0] ?? '', /description is empty/);
+  assert.match(found[1] ?? '', /Verified/);
 });
 
 void test('a bad title is the only problem reported', () => {
-  const found = problems({ title: 'Fix the cursor', body: template, closingIssues: 0 });
+  const found = problems({ title: 'Fix the cursor', body: template });
   assert.equal(found.length, 1);
   assert.match(found[0] ?? '', /Conventional Commit/);
 });
 
-void test('feat, docs, and refactor need no issue', () => {
-  const body = filled.replace('Fixes #42', '');
-  for (const title of ['feat(cli)!: add a flag', 'docs: fix a link', 'refactor: split a file']) {
-    assert.deepEqual(problems({ title, body, closingIssues: 0 }), [], title);
+void test('PRs of any conventional commit type pass without a linked issue', () => {
+  const body = filled.replace('\n## Issue\n\nFixes #42\n', '\n');
+  for (const title of [
+    'fix(web): keep the cursor',
+    'perf(providers): lazy-load cloud dependencies',
+    'chore(deps): bump',
+    'test(runner): cover timeout',
+    'ci: cache build artifacts',
+    'build: bundle cli',
+    'revert: undo change',
+    'feat(cli)!: add a flag',
+    'docs: fix a link',
+    'refactor: split a file',
+  ]) {
+    assert.deepEqual(problems({ title, body }), [], title);
   }
-  assert.equal(problems({ title: 'chore(deps): bump', body, closingIssues: 0 }).length, 1);
-});
-
-void test('a closing keyword GitHub resolved counts as the issue', () => {
-  const body = filled.replace('Fixes #42', '');
-  assert.deepEqual(problems({ title: 'fix: x', body, closingIssues: 1 }), []);
-});
-
-void test('an issue URL under ## Issue counts, a PR URL does not', () => {
-  const issue = filled.replace('Fixes #42', 'https://github.com/e2e-inc/e2e/issues/42');
-  const pull = filled.replace('Fixes #42', 'https://github.com/e2e-inc/e2e/pull/42');
-  assert.deepEqual(problems({ title: 'fix: x', body: issue, closingIssues: 0 }), []);
-  assert.equal(problems({ title: 'fix: x', body: pull, closingIssues: 0 }).length, 1);
 });
 
 void test('a description without the template heading counts', () => {
   const body = '- Keeps the cursor after a reload.\n\n## Issue\n\nFixes #42\n\n## Verified\n\nRan it locally: yes\n';
-  assert.deepEqual(problems({ title: 'fix: x', body, closingIssues: 0 }), []);
-  assert.equal(problems({ title: 'fix: x', body: body.replace('- Keeps the cursor after a reload.', ''), closingIssues: 0 }).length, 1);
+  assert.deepEqual(problems({ title: 'fix: x', body }), []);
+  assert.equal(problems({ title: 'fix: x', body: body.replace('- Keeps the cursor after a reload.', '') }).length, 1);
 });
 
 void test('one filled description section is enough, placeholders are not', () => {
   const body = template
     .replace('\n-\n', '\n- The reload handler restores the saved selection.\n')
     .replace(/\n-\n$/, '\n- Tested locally.\n');
-  assert.deepEqual(problems({ title: 'feat: x', body, closingIssues: 0 }), []);
-  assert.match(problems({ title: 'feat: x', body: body.replace('- The reload handler restores the saved selection.', '-'), closingIssues: 0 })[0] ?? '', /description is empty/);
+  assert.deepEqual(problems({ title: 'feat: x', body }), []);
+  assert.match(problems({ title: 'feat: x', body: body.replace('- The reload handler restores the saved selection.', '-') })[0] ?? '', /description is empty/);
 });
 
 void test('an unclosed HTML comment hides the rest of the body', () => {
@@ -153,7 +150,7 @@ void test('a month-old community PR with under 2 positive reactions is stale', (
 });
 
 void test('a taken over PR has nothing outstanding', () => {
-  const failing = { title: 'not a conventional title', body: '', closingIssues: 0 };
+  const failing = { title: 'not a conventional title', body: '' };
   assert.equal(outstanding({ ...failing, labels: ['size:S'] }).length, 1);
   assert.deepEqual(outstanding({ ...failing, labels: ['size:S', TAKEOVER_LABEL] }), []);
 });

@@ -48,7 +48,6 @@ export async function livePullRequest(number: number): Promise<PullRequest & { l
       pullRequest: {
         title: string;
         body: string;
-        closingIssuesReferences: { totalCount: number };
         labels: { nodes: { name: string }[] };
       };
     };
@@ -57,7 +56,6 @@ export async function livePullRequest(number: number): Promise<PullRequest & { l
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
           title body
-          closingIssuesReferences(first: 1) { totalCount }
           labels(first: 50) { nodes { name } }
         }
       }
@@ -68,7 +66,6 @@ export async function livePullRequest(number: number): Promise<PullRequest & { l
   return {
     title: pr.title,
     body: pr.body,
-    closingIssues: pr.closingIssuesReferences.totalCount,
     labels: pr.labels.nodes.map(({ name }) => name),
   };
 }

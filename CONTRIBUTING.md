@@ -12,44 +12,52 @@ Apache-2.0 terms as the project (inbound = outbound). Only submit work you
 have the right to license that way.
 
 Please read the [code of conduct](./CODE_OF_CONDUCT.md) before you post.
-Security issues go through [`SECURITY.md`](./SECURITY.md), not the issue
-tracker.
+Security issues go through [`SECURITY.md`](./SECURITY.md), not public issues
+or pull requests.
 
 ## Issues
 
+- **Do not open an issue just to accompany a pull request.** If you already
+  have a bug fix, docs fix, test, refactor, or performance improvement ready,
+  open a pull request directly instead. Issues opened just to link to your own
+  PR will be closed as duplicates.
 - Questions and help requests go to [Discord](https://tester.army/discord),
   not issues. Question issues are closed.
-- Bug reports need a link to a public repository or sandbox that reproduces
-  the bug, and the steps to run it. Reports without them are closed.
+- Bug reports need a link to a public repository or sandbox that reproduces a
+  real problem users hit in practice, plus the steps to run it. Reports
+  without a reproduction, or contrived edge cases from synthetic inputs that
+  do not occur in real test suites, are closed.
 - Feature requests need the proposed API, its upsides, and its downsides.
 
 ## Pull requests
 
 The changes most likely to be accepted:
 
-- Bug fixes
+- Bug fixes for real user-facing problems (not contrived edge cases that do
+  not occur in real test suites)
 - Docs fixes
 - Engine and platform fixes (a browser, device, or OS that misbehaves)
-- Performance improvements
+- Performance improvements backed by measurements (`pnpm bench:ab` or a
+  reproducible benchmark)
 - Community examples: a link to your own example repository on
   [e2e.com/examples](https://e2e.com/examples), added to
   [`examples/examples.json`](./examples/examples.json) as
   [`examples/CONTRIBUTING.md`](./examples/CONTRIBUTING.md) describes
 
+For the changes above, open a pull request directly. Do not open an issue
+first just to link to your PR. If your PR solves an issue that is already
+open, link it with `Fixes #123` under `## Issue` and comment on the issue
+first if you plan to pick it up so nobody duplicates the work.
+
 New features, and changes to the public contract below, need agreement before
 any code. Open a feature request with the problem and the API you have in
-mind, and wait for a maintainer to agree before opening a PR. A feature PR
-nobody agreed to will likely be closed.
-
-If you want to work on an existing issue, comment on it first so nobody else
-picks it up.
+mind, and wait for a maintainer to agree before opening a PR. Do not open a
+feature request and its PR at the same time; an unagreed feature PR will
+likely be closed.
 
 A bot checks every community PR:
 
 - The title is a [conventional commit](#commit-message-convention).
-- `fix`, `chore`, `test`, `perf`, `ci`, `build`, and `revert` PRs link an
-  existing issue: `Fixes #123` under `## Issue`. `feat`, `docs`, and
-  `refactor` PRs are exempt.
 - The description is filled in, and `## Verified` from the
   [PR template](./.github/PULL_REQUEST_TEMPLATE.md) says how you checked it.
 

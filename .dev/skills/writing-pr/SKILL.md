@@ -59,7 +59,7 @@ Write this like a changeset so a reader immediately sees what changes for users 
 
 ### `## Issue`
 
-`Fixes #123` when closing a GitHub issue (required on community `fix`, `chore`, `test`, `perf`, `ci`, `build`, and `revert` PRs). Always write Linear tickets in PR bodies and comments as clickable links (`[ENG-123](https://linear.app/e2e-inc/issue/ENG-123)`), never bare IDs.
+Optional. Link the Linear ticket, or use `Fixes #123` for an already-open GitHub issue. Omit the section if there is neither, and do not open a new issue just to link to a PR. Always write Linear tickets in PR bodies and comments as clickable links (`[ENG-123](https://linear.app/e2e-inc/issue/ENG-123)`), never bare IDs.
 
 ### `## Verified`
 

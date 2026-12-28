@@ -160,8 +160,9 @@ Join us in changing how software gets tested.
 Questions? Ask on [Discord](https://e2e.com/discord). Issues are for bugs
 and feature requests.
 
-Want to hack on e2e? See [Contributing](./CONTRIBUTING.md). We prefer an issue
-or a Discord discussion before a pull request.
+Want to hack on e2e? See [Contributing](./CONTRIBUTING.md). Open a pull request
+directly for bug fixes, docs, and performance improvements; open an issue first
+for new features or public API changes.
 
 ## Security
 

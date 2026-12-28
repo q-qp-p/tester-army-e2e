@@ -70,7 +70,7 @@ void describe('pr-policy GitHub layer', () => {
 
   void it('graphql posts to the repository with owner and name bound, and unwraps data', async () => {
     const calls = stubFetch(() => ({
-      json: { data: { repository: { pullRequest: { title: 'x', body: 'y', closingIssuesReferences: { totalCount: 2 }, labels: { nodes: [{ name: 'l' }] } } } } },
+      json: { data: { repository: { pullRequest: { title: 'x', body: 'y', labels: { nodes: [{ name: 'l' }] } } } } },
     }));
     const data = await livePullRequest(7);
     const first = calls[0];
@@ -82,7 +82,7 @@ void describe('pr-policy GitHub layer', () => {
     const sent = first.body as { query: string; variables: Record<string, unknown> };
     assert.deepEqual(sent.variables, { owner: 'e2e-inc', name: 'e2e', number: 7 });
     assert.match(sent.query, /repository\(owner: \$owner, name: \$name\)/);
-    assert.deepEqual(data, { title: 'x', body: 'y', closingIssues: 2, labels: ['l'] });
+    assert.deepEqual(data, { title: 'x', body: 'y', labels: ['l'] });
   });
 
   void it('policyComment pages until a short page and finds only the bot marker comment', async () => {

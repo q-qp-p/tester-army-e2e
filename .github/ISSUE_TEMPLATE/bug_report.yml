@@ -5,11 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Already have a fix?** Open a pull request directly instead of filing an issue first.
+
         Questions and help requests go to [Discord](https://tester.army/discord), not here.
 
-        Security problems go to [SECURITY.md](https://github.com/e2e-inc/e2e/blob/main/SECURITY.md), not here.
+        Security problems go to [SECURITY.md](https://github.com/e2e-inc/e2e/blob/main/SECURITY.md), not public issues or pull requests.
 
-        **A reproduction is required.** Bug reports without a link to a public repository or sandbox that shows the bug are closed.
+        **A reproduction is required.** Bug reports without a link to a public repository or sandbox that shows a real bug are closed.
   - type: textarea
     id: what
     attributes:

@@ -17,7 +17,7 @@ When CI is green and review threads are handled, comment `/ready` (CONTRIBUTING.
 
 ## Issue
 
-<!-- Fixes #123. Required for community fix, chore, test, perf, ci, build, and revert PRs. -->
+<!-- Optional: `Fixes #123` if this solves an already-open issue. Do not open a new issue just to link to this PR; omit this section if none exists. -->
 
 ## Verified
 

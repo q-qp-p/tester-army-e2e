@@ -2,7 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: Questions and help
     url: https://tester.army/discord
-    about: Ask on Discord. Issues are for bug reports, feature requests, and docs fixes.
+    about: Ask on Discord. Issues are for bug reports, feature requests, and docs reports; open a PR directly if you already have a fix.
   - name: Security vulnerability
     url: https://github.com/e2e-inc/e2e/security/advisories/new
     about: Report privately. See SECURITY.md for the trust model and response times.
