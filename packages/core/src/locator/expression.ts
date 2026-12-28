@@ -27,13 +27,8 @@ export function roleQuery(
       : {}),
     ...(Object.keys(states).length > 0 ? { states } : {}),
     ...(options?.level === undefined ? {} : { level: options.level }),
-    ...visibility(options),
   };
-  return scoped({ kind: 'query', query }, scope);
-}
-
-function visibility(options: { visible?: boolean } | undefined): { visible?: true } {
-  return options?.visible === true ? { visible: true } : {};
+  return queryExpression(query, options, scope);
 }
 
 export function textQuery(
@@ -42,17 +37,7 @@ export function textQuery(
   options: TextMatchOptions | undefined,
   scope: LocatorExpression | undefined,
 ): LocatorExpression {
-  return scoped(
-    {
-      kind: 'query',
-      query: {
-        kind,
-        value: toTextPattern(text, { exact: options?.exact ?? true }),
-        ...visibility(options),
-      },
-    },
-    scope,
-  );
+  return queryExpression({ kind, value: toTextPattern(text, { exact: options?.exact ?? true }) }, options, scope);
 }
 
 export function testIdQuery(
@@ -60,25 +45,19 @@ export function testIdQuery(
   options: { visible?: boolean } | undefined,
   scope: LocatorExpression | undefined,
 ): LocatorExpression {
-  return scoped(
-    {
-      kind: 'query',
-      query: {
-        kind: 'testId',
-        value: toTextPattern(id, { exact: true }),
-        ...visibility(options),
-      },
-    },
-    scope,
-  );
+  return queryExpression({ kind: 'testId', value: toTextPattern(id, { exact: true }) }, options, scope);
 }
 
-function scoped(
-  expression: Extract<LocatorExpression, { kind: 'query' }>,
+function queryExpression(
+  query: Omit<SemanticQuery, 'visible'>,
+  options: { visible?: boolean } | undefined,
   scope: LocatorExpression | undefined,
 ): LocatorExpression {
-  if (scope === undefined) return expression;
-  return { ...expression, scope };
+  return {
+    kind: 'query',
+    query: options?.visible === true ? { ...query, visible: true } : query,
+    ...(scope === undefined ? {} : { scope }),
+  };
 }
 
 export function filterExpression(
