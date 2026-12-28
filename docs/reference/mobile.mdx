@@ -660,6 +660,9 @@ await app.open(); // return to the pinned app
 
 - The first call for an app starts it fresh, even if a previous test left it
   running. Later calls bring it forward while it runs, as after `context.home()`.
+- On Android, a call for an app that sits behind its crash dialog restarts the
+  app as `restart: true` does, with the target's launch arguments and
+  permissions. An app that crashes again as it starts fails the call.
 - `restart: true` terminates a running app and launches it again, its data
   kept.
 - `launchArguments` and `permissions` replace the target's

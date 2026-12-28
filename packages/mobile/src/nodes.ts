@@ -693,6 +693,14 @@ export function screenRoot(roots: readonly SemanticNode[], viewport: ViewportSiz
   };
 }
 
+const ANDROID_CLOSE_APP = 'android:id/aerr_close';
+
+const ANDROID_WAIT_FOR_APP = 'android:id/aerr_wait';
+
+export function showsCrashDialog(nodes: readonly RawNode[]): boolean {
+  return nodes.some((node) => node.identifier === ANDROID_CLOSE_APP) && !nodes.some((node) => node.identifier === ANDROID_WAIT_FOR_APP);
+}
+
 export function screenTitle(snapshot: ProjectedSnapshot, platform: MobilePlatform): string | undefined {
   const textOf = (value: string | undefined): string | undefined => (value === undefined || value.trim() === '' ? undefined : value);
   const bar =
