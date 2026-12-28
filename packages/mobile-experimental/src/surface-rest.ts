@@ -1,4 +1,4 @@
-import { EngineError, raceAbort, SCROLL_STEP, type EngineCall, type LocatorAction } from '@e2e-dev/core/engine';
+import { EngineError, raceAbort, SCROLL_STEP, type EngineCall, type LocatorAction, type PointerAction } from '@e2e-dev/core/engine';
 import { cancelled, driverFailure } from './errors.ts';
 import type { ProjectedNode } from './nodes.ts';
 import type { MobileOptions } from './options.ts';
@@ -124,7 +124,15 @@ export class ScreenRest {
   }
 
   get continuesSwipe(): boolean {
-    return this.gestureAction === this.actions;
+    return this.gestureAction === this.actions && !this.hasNewDialog;
+  }
+
+  private get hasNewDialog(): boolean {
+    const { stageBefore: before, latestScreen } = this;
+    const now = latestScreen?.read.stage;
+    if (now?.presented !== true) return false;
+    if (before === undefined) return this.wasReadSinceAction;
+    return !before.presented || before.controllers !== now.controllers;
   }
 
   private get scrolledInPlace(): boolean {
@@ -250,27 +258,35 @@ export class ScreenRest {
     return { quietMs: control, notBefore: this.layoutChangedAt === undefined ? 0 : this.layoutChangedAt + afterChange };
   }
 
-  beforeScreenAction(action: LocatorAction): RestCondition {
+  beforeScreenAction(action: LocatorAction | PointerAction): RestCondition {
     const { gesture, scroll, still, screen, afterChange } = this.timing;
-    if (action.kind === 'swipe' && action.continuation) return { quietMs: gesture, notBefore: 0 };
-    if (action.kind === 'swipe' && this.continuesSwipe) return { quietMs: scroll, notBefore: 0 };
+    if (action.kind === 'swipe' && 'continuation' in action && action.continuation) return { quietMs: gesture, notBefore: 0 };
+    if ((action.kind === 'swipe' || action.kind === 'swipeTo') && this.continuesSwipe) return { quietMs: scroll, notBefore: 0 };
     const latest = this.latestScreen?.read;
     if (this.replaced !== 'unknown' && latest !== undefined && !this.isPresenting && this.readsLastAction(latest)) return { quietMs: still, notBefore: 0 };
     const changedBy = Math.max(this.layoutChangedAt ?? 0, this.lastActionAt + SAME_SCREEN_READ_MS);
     return { quietMs: screen, notBefore: changedBy + afterChange };
   }
 
-  private lateDialogWait(entry: NodeBinding): number {
+  private lateDialogWait(inDialog: boolean): number {
     const dropsTouches = this.platform === 'ios' && this.link.seesFrames && this.settings.transitionMs > 0;
-    if (!dropsTouches || !entry.inDialog || this.layoutChangedAt === undefined) return 0;
+    if (!dropsTouches || !inDialog || this.layoutChangedAt === undefined) return 0;
     const takesTouchesAt = this.layoutChangedAt + this.timing.afterChange;
     return Date.now() < takesTouchesAt ? takesTouchesAt - this.lastActionAt : 0;
+  }
+
+  get swipeWait(): number {
+    return Math.max(this.settings.transitionMs, this.lateDialogWait(this.hasNewDialog));
+  }
+
+  pointWait(action: PointerAction): number {
+    return action.kind === 'swipeTo' ? this.swipeWait : this.lateDialogWait(this.hasNewDialog);
   }
 
   private transitionWait(entry: NodeBinding): number {
     const { transitionMs } = this.settings;
     if (this.rest?.read === entry.read) return 0;
-    if (!this.isInTransition) return this.lateDialogWait(entry);
+    if (!this.isInTransition) return this.lateDialogWait(entry.inDialog);
     const before = this.screenBeforeAction;
     if (before === undefined) return transitionMs;
     if (!this.readsLastAction(entry.read)) return this.scrolledInPlace ? transitionMs : Math.min(SAME_SCREEN_READ_MS, transitionMs);

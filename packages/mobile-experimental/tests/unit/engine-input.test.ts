@@ -1043,10 +1043,13 @@ describe('deterministic actions', () => {
   });
 
   it.each([
-    ['holds a tap in a dialog that came in after the transition until 650 ms after it was read', 'Sheet', SETTINGS_SNAPSHOT, 650],
-    ['holds a tap in a dialog that came in after the transition in a window that was there before', 'Sheet', staged(['a'], 'none'), 650],
-    ['taps at once on other content that came in after the transition', 'Other', SETTINGS_SNAPSHOT, 0],
-  ] as const)('%s', async (_name, container, before, expected) => {
+    ['holds a tap in a dialog that came in after the transition until 650 ms after it was read', 'Sheet', SETTINGS_SNAPSHOT, 'control', 650],
+    ['holds a tap in a dialog that came in after the transition in a window that was there before', 'Sheet', staged(['a'], 'none'), 'control', 650],
+    ['holds a swipe between points over a dialog that came in after the transition', 'Sheet', staged(['a'], 'none'), 'swipeTo', 650],
+    ['holds a tap at a point over a dialog that came in after the transition', 'Sheet', staged(['a'], 'none'), 'tap', 650],
+    ['taps at once on other content that came in after the transition', 'Other', SETTINGS_SNAPSHOT, 'control', 0],
+    ['taps at once at a point over other content that came into a sheet that was there before', 'Other', staged(['a'], 'full'), 'tap', 0],
+  ] as const)('%s', async (_name, container, before, act, expected) => {
     const h = harness({ transition: 120 });
     h.fake.respond('snapshot', () => before);
     h.fake.respond('settle', async ({ quietMs }) => {
@@ -1067,10 +1070,45 @@ describe('deterministic actions', () => {
     const readAt = Date.now();
     const notNow = await observed(h, 'Not Now');
 
-    await h.handle.perform!(notNow.ref, { kind: 'tap' }, test());
+    let actedAt = 0;
+    const noted = (): object => ((actedAt = Date.now()), {});
+    h.fake.respond('tap', noted);
+    h.fake.respond('swipe', noted);
+    const point = { x: 130, y: 544 };
 
-    expect(Date.now() - readAt).toBe(expected);
-    expect(h.fake.tapped().at(-1)).toBe('Not Now');
+    if (act === 'control') await h.handle.perform!(notNow.ref, { kind: 'tap' }, test());
+    else await h.handle.performAt!(point, act === 'tap' ? { kind: 'tap' } : { kind: 'swipeTo', target: { x: 130, y: 800 } }, test());
+
+    expect(actedAt - readAt).toBe(expected);
+  });
+
+  it.each([
+    ['holds a swipe after one that brought in a sheet', staged(['a'], 'none'), 'read', 650],
+    ['holds a swipe after one that brought in a sheet over a screen that was not read since the tap before it', staged(['a'], 'none'), 'tap', 650],
+    ['swipes on within a sheet that was there before', staged(['a'], 'full'), 'read', 10],
+  ] as const)('%s', async (_name, before, first, expected) => {
+    const h = harness({ transition: 120 });
+    h.fake.respond('snapshot', () => before);
+    h.fake.respond('settle', async ({ quietMs }) => {
+      await sleep(quietMs);
+      return { settled: true, waitedMs: quietMs, frames: 0 };
+    });
+    await openHandle(h);
+    await sleep(150);
+    const swipe = async (): Promise<void> => h.handle.performAt!({ x: 130, y: 300 }, { kind: 'swipeTo', target: { x: 130, y: 700 } }, test());
+    await screenRootOf(h);
+    if (first === 'tap') await h.handle.performAt!({ x: 130, y: 300 }, { kind: 'tap' }, test());
+    await swipe();
+    h.fake.respond('snapshot', () => staged(['a'], 'full', { depth: 3, role: 'Button', label: 'Later', rect: { x: 20, y: 700, width: 200, height: 48 } }));
+    await sleep(110);
+    const readAt = Date.now();
+    await screenRootOf(h);
+    let swipedAt = 0;
+    h.fake.respond('swipe', () => ((swipedAt = Date.now()), {}));
+
+    await swipe();
+
+    expect(swipedAt - readAt).toBe(expected);
   });
 
   it('waits out the transition when a read right after the last action still listed the screen before it', async () => {

@@ -75,7 +75,7 @@ export class SurfaceActions {
     const { rest, settings: { transitionMs } } = this.host;
     if (rest.swipesStraightOn(action)) return;
     const continues = action.kind === 'swipe' && action.continuation === true;
-    const interval = continues ? Math.min(transitionMs, DEFAULT_TRANSITION_MS) : transitionMs;
+    const interval = continues ? Math.min(transitionMs, DEFAULT_TRANSITION_MS) : rest.swipeWait;
     await rest.waitOutTransition(operation, input, interval, rest.beforeScreenAction(action));
   }
 
@@ -98,7 +98,10 @@ export class SurfaceActions {
 
   async atPoint(point: ViewportPoint, action: PointerAction, operation: EngineCall, input: InputBudget): Promise<void> {
     const { options, rest } = this.host;
-    if (operation.origin === 'test' && !rest.wasReadSinceAction) await rest.waitOutTransition(operation, input);
+    if (operation.origin === 'test') {
+      if (!rest.wasReadSinceAction) await rest.waitOutTransition(operation, input);
+      else await rest.waitOutTransition(operation, input, rest.pointWait(action), rest.beforeScreenAction(action));
+    }
     const label = `${action.kind} at point`;
     const guarded = options.platform === 'ios' && KEYBOARD_GUARDED.has(action.kind);
     const before = guarded ? await this.host.checkKeyboard(operation, input) : rest.latest;
