@@ -185,7 +185,7 @@ recordings because it uses a different environment.
 
 CI reads recordings by default and calls the model on a cache miss.
 `agent.assert` reuses a matching recording on an unchanged screen and calls
-its judge on a miss. `agent.waitFor` and `agent.extract` always run live, so
+its judge on a miss. `agent.waitFor` and `agent.extract` always call the model, so
 recordings do not remove the need for a model key.
 
 ## Post results on the pull request

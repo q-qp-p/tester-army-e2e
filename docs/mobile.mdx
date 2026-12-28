@@ -603,8 +603,8 @@ export default {
 ```
 
 Calls go to the engine that runs the current attempt. `open_app` and
-`alert` change device state, so the agent runs them live during a cache
-replay. The [mobile engine reference](/reference/mobile#agent-tools)
+`alert` change device state, so a cache replay stops there and hands off
+to the agent. The [mobile engine reference](/reference/mobile#agent-tools)
 describes each tool. To add your own beside them, see
 [Project tools](/tools).
 

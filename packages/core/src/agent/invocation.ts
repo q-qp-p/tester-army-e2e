@@ -54,7 +54,7 @@ export interface AgentSelection {
 
 export function requireLiveModel(agent: AgentSelection, api: string): void {
   if (agent.customExecutor || agent.config.model !== undefined) return;
-  const error = missingModelError(agent.name, `${api} requires a live model`);
+  const error = missingModelError(agent.name, `${api} requires a model`);
   throw markUnservedModel(error, error.message);
 }
 

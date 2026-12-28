@@ -311,7 +311,7 @@ It adds `name` and `target` to each context.
 
 Configure agents by name in `launch`. The same [agent methods](/reference/agent)
 work in a program and a test. Calls use `default` unless you select another
-agent. A built-in agent can replay recordings without a model. Live calls without a model throw `MODEL_UNAVAILABLE`.
+agent. A built-in agent can replay recordings without a model. Calls that need a model throw `MODEL_UNAVAILABLE`.
 
 ```ts
 await using cart = await launch(web({ app: { url } }), {

@@ -21,7 +21,7 @@ current screen. See [Self-healing tests](/self-healing).
 />
 
 The built-in agent can also [reuse assertion checks](#assertion-checks).
-`agent.waitFor` and `agent.extract` always run live.
+`agent.waitFor` and `agent.extract` always call the model.
 
 <Note>
 Upgrading from a version that wrote `.json` recordings? They no longer
@@ -42,7 +42,7 @@ the step uncached, even when the agent finishes it successfully.
 
 The decision executor can record a step when one visible text proves the
 result: a status, alert, or log message, a heading, or short text on an
-element with a test ID. Steps that need other evidence run live.
+element with a test ID. Steps that need other evidence call the model on every run.
 
 ## Assertion checks
 
@@ -57,11 +57,12 @@ therefore compares the whole observation as well as running the checks.
 Even an unrelated text change triggers another model call and leaves the
 existing recording untouched; delete the file to record a new baseline.
 
-The judge runs live for visual and exploratory assertions, assertions with
+e2e calls the judge model for visual and exploratory assertions, assertions with
 `unique()` parameters, incomplete observations, and claims it can't express
-with these checks. Custom executors also judge assertions live. Even under
-`--strict-cache`, an assertion that can't reuse its recording calls the
-judge. Strict mode only requires `agent.act()` to replay without a model.
+with these checks. Custom executors don't reuse assertion recordings and handle
+assertions on every run. Even under `--strict-cache`, an assertion that can't
+reuse its recording calls the judge. Strict mode only requires `agent.act()` to
+replay without a model.
 
 ## When a recording is written
 
@@ -73,7 +74,7 @@ new since the step reached the final screen, and no unexpected alert may have ap
 `read-write` mode, the recording is saved when the test passes. A failed
 [`expect.soft`](/reference/expect#soft-assertions) blocks saving (or evicts)
 earlier steps that were still unchecked when it failed. A step without valid
-checks isn't saved and runs live every time.
+checks isn't saved and calls the model on every run.
 
 ```ts title="tests/cart.e2e.ts"
 import { expect, test } from 'e2e';
@@ -94,7 +95,7 @@ reference when it matters.
 
 <Accordion title="Verify a payment against the processor">
 Use [`onAction`](/reference/agent#agent-act) to check a test API during
-both live and cached runs. Give each test attempt an isolated checkout.
+both uncached and cached runs. Give each test attempt an isolated checkout.
 In this example, `checkout.settledCharges()` returns `null` before payment
 starts. Once it starts, the API waits for settlement and any queued retries,
 then returns every charge for the attempt. It throws if it cannot confirm
@@ -129,7 +130,7 @@ In the JSON report, `step.cache.write` records what happened to the entry:
 | `kept` | Existing entry left as is, including any file [you edited](#review-and-edit-recordings). |
 | `unconfirmed` | Not saved because the test failed before a later check confirmed the step. |
 | `evicted` | Deleted because the replay failed, needed repair, or wasn't confirmed before a failure. Files you edited are never evicted. |
-| `no-change` | Not saved because the step had no valid replay checks, or they were all true before the step (including steps that only touch a [cross-origin iframe](/reference/web#framelocator)). Also not saved when the engine couldn't confirm that an action happened, or an unexpected alert appeared. A step that isn't saved runs live on the next run. |
+| `no-change` | Not saved because the step had no valid replay checks, or they were all true before the step (including steps that only touch a [cross-origin iframe](/reference/web#framelocator)). Also not saved when the engine couldn't confirm that an action happened, or an unexpected alert appeared. A step that isn't saved calls the model on the next run. |
 | `not-written` | Not saved because the cache store rejected it or failed to write it (for example, exceeding the size limit). |
 
 If a test fails partway through, e2e still saves earlier steps that a later
@@ -206,9 +207,9 @@ model calls:
    `npx e2e run tests/cart.e2e.ts:3`.
 2. Don't rename the test or reword passing goals, since that
    [causes a miss](#what-must-match).
-3. Pass `--retries 0` if retries are enabled (retries skip replay and run
-   every goal live).
-4. Once it passes, run it once with `--no-cache` to confirm the live agent
+3. Pass `--retries 0` if retries are enabled (retries skip replay and call
+   the model for every goal).
+4. Once it passes, run it once with `--no-cache` to confirm the agent
    can still reach the goal without a recording.
 
 ## How a replay works
@@ -218,7 +219,7 @@ model calls:
    e2e waits for controls to appear and stops if a match is ambiguous.
 3. **Run the replay checks.** If the result already shows before the next
    action, e2e stops before dispatching it. An alert seen during recording can appear again before the same action. A new or changed alert stops replay. After the final action, every check must pass.
-4. **Finish with zero model calls**, or hand off to the live agent with a
+4. **Finish with zero model calls**, or hand off to the agent with a
    summary of what already ran.
 
 Typed text replays verbatim; secret fills resolve the current secret by name
@@ -266,7 +267,7 @@ Each `act` step includes cache details in the
 | --- | --- | --- |
 | `replayed` | `self-finalized` | Replayed completely with no model call. |
 | `handed off` | `agent-concluded` | Started replaying, then handed off to the agent. |
-| `missed` | `missed` | Ran live from the start, or failed under [`--strict-cache`](#fail-on-a-stale-recording). |
+| `missed` | `missed` | Called the model from the start, or failed under [`--strict-cache`](#fail-on-a-stale-recording). |
 
 When a step misses or hands off, the trace shows the reason and which action
 stopped. A `truncated` recording never replays, so the default reporter
@@ -279,17 +280,17 @@ also says so on the step's line, on every run until the step changes:
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `no-entry` | No recording matches this step and params. | The next verified pass will record it. |
-| `retry` | Retries run live (unless `--strict-cache` is on). | Nothing. |
+| `retry` | Retries skip replay and call the model (unless `--strict-cache` is on). | Nothing. |
 | `invalid-entry` | The recording is unreadable, incompatible, or cannot safely use the current inputs. | Check the step detail. For a `unique()` conflict, use distinct field values and plain params for targets. Clear unreadable recordings with `npx e2e cache clear`. |
 | `truncated` | Recording hit a size or action limit ([see below](#limits-and-gaps)). | Split the step into smaller goals, or pass secrets as `Secret` handles. |
 | `wrong-context` | App started on a different route than recorded. | Open the same screen before the step. |
 | `target-not-found` | A recorded control didn't appear within 15 seconds. For a tap, hover, or drag at a recorded point, that includes a control that stayed hidden or outside the viewport. | If the UI changed, the next passing run updates the cache. Give unnamed controls labels or put them in named containers. |
 | `target-ambiguous` | Multiple controls matched where the recording expected one (or the count of matching controls changed). | Give repeated controls distinct names or use unique test data. |
-| `gap` | An action can't be replayed safely ([see below](#limits-and-gaps)). | Let the agent handle it live, or pass stable values via `params`. |
+| `gap` | An action can't be replayed safely ([see below](#limits-and-gaps)). | Let the agent handle it, or pass stable values via `params`. |
 | `action-failed` | An action failed, or replay couldn't read the full screen before the next action. | Check the trace. In a normal run, the agent can finish the remaining actions. |
 | `action-uncertain` | A replayed action failed and may have taken effect; the agent checks the screen before acting. | Check the app. |
 | `viewport-changed` | A coordinate tap/hover/drag was recorded at a different viewport size. | Keep the viewport size consistent. |
-| `end-mismatch` | The result was already present, an unexpected alert appeared, or the final checks failed. When the result is visible before replay begins, an automatic recording lets the agent run live. After a replayed action or with an edited recording, the agent can only inspect the outcome. | Check for leftover data, flaky banners, or a real regression. |
+| `end-mismatch` | The result was already present, an unexpected alert appeared, or the final checks failed. When the result is visible before replay begins, an automatic recording lets the agent act normally. After a replayed action or with an edited recording, the agent can only inspect the outcome. | Check for leftover data, flaky banners, or a real regression. |
 
 To rule out the cache when debugging a failure, run once with `--no-cache`:
 
@@ -322,7 +323,7 @@ by filtering a large table, before recording again.
 
 Some actions can't be replayed safely and are marked as a `gap`. Recording stops
 at the first gap. e2e stores nothing after it, and replay hands the step to the
-live agent there. A gap is:
+agent there. A gap is:
 
 - a mutating [project tool](/tools), a read-only project tool whose call can't
   replay ([Cached runs](/tools#cached-runs)), or
@@ -440,7 +441,7 @@ example to tighten a check. The file's last line is a checksum of the
 recorded fields, so changing any value marks the file as yours (reformatting
 from tools like Prettier, whitespace, or comments alone do not). e2e still
 replays it but never overwrites or evicts it, even after it stops matching
-the app. Until you fix it, the step runs live on every run.
+the app. Until you fix it, the step calls the model on every run.
 Under `--strict-cache`, a stale `agent.act()` recording fails the step.
 Delete the file, or run `e2e cache clear`, to record it again.
 
@@ -501,7 +502,7 @@ For later actions in a step, `onPath` records where the agent saw the
 control. Replay waits for that location before acting. A return to the
 starting page must match this run's starting location. After an explicit
 navigation, replay uses the recorded path even if it was also the starting
-page. Other intermediate paths must match exactly. If the page never appears, the live agent can
+page. Other intermediate paths must match exactly. If the page never appears, the agent can
 continue from the current page. Strict mode stops before the action.
 If the app generates a new order URL every run,
 split creation and payment into separate steps and verify the order
@@ -514,7 +515,7 @@ Replay waits up to 15 seconds for each action's page and control to appear.
 After the last action, the destination and result checks share the project's
 [`assertionTimeout`](/reference/config#assertiontimeout) (5 seconds by
 default), capped by the remaining step time. Outside strict mode, replay
-reserves half the remaining step time (up to 20 seconds) for the live
+reserves half the remaining step time (up to 20 seconds) for the
 agent to inspect a mismatch. Timeout changes apply to existing recordings.
 
 ## Modes
@@ -586,7 +587,7 @@ rewrites a file you edited.
 ### Replace JSON recordings
 
 Earlier `e2e` versions wrote `.json` recordings, which no longer replay. Until
-you record again, those steps run live, or fail under `--strict-cache`.
+you record again, those steps call the model, or fail under `--strict-cache`.
 
 1. Run your suite once in `read-write` mode with a model.
 2. Commit the new `.replay.yaml` files.
@@ -600,7 +601,7 @@ hard links. Set `E2E_CACHE_DIR` to a folder on a local disk, then copy the
 ## Fail on a stale recording
 
 By default, if a committed recording stops matching the app, or a step has
-no recording, the live agent takes over and CI pays for model calls on every
+no recording, the agent takes over and CI pays for model calls on every
 run until someone updates the cache. Pass `--strict-cache` (or set
 `cache: { strict: true }`) and `agent.act` never calls a model. It replays
 the recording or fails:

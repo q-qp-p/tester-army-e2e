@@ -386,7 +386,7 @@ export class StepTraceSession {
         ? { what: TOOL_STOPS[toolStop.kind].what(JSON.stringify(toolStop.tool)), fix: TOOL_STOPS[toolStop.kind].fix }
         : UNCOVERED[reason];
     if (uncovered !== undefined) {
-      const hint = reason === 'no-entry' ? '. If a live run saved nothing, check its cache detail for an incomplete accessibility tree or missing checks' : '';
+      const hint = reason === 'no-entry' ? '. If a read-write run saved nothing, check its cache detail for an incomplete accessibility tree or missing checks' : '';
       throw new AgentError('REPLAY_MISSING', `${uncovered.what}, and ${STRICT_HANDS_OFF_NOTHING}; ${uncovered.fix ?? strict.recordAdvice}${hint}`);
     }
     throw new AgentError(

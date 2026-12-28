@@ -364,7 +364,7 @@ not turn off the 2-second checks after Android launch or gestures below.
   `click({ position })`, or locator screenshots when they scrolled the target
   into view. `screen.scrollTo()` and `locator.scrollTo()` don't trigger this
   check.
-- Live agent steps use [`settle`](#settle). Replayed actions use the same
+- Model-driven agent steps use [`settle`](#settle). Replayed actions use the same
   `transition` waits as test actions.
 - A screen swipe in a test waits out the remaining budget. Repeat swipes in
   `screen.scrollUntilVisible()` cap that wait at 500 ms. A replayed
@@ -1716,7 +1716,8 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 - Spread `selection` into a call so it reaches the worker's device even
   before the session has an app open, as the engine's own calls do.
 - Client calls are not steps: the report shows the tool call, not what the
-  client did, and a cache replay runs a `mutates: true` tool live.
+  client did, and a cache replay stops at a `mutates: true` tool and hands off
+  to the agent.
 - Client calls skip e2e's guards, as with `unstable_raw`. On Android, `client`
   uses the target's [`coordinates`](#coordinates) unit. A snapshot or
   screenshot a tool returns is not redacted or masked, even after a secret

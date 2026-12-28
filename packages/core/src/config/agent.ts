@@ -50,7 +50,7 @@ export interface ResolvedAgentConfig {
    * process boundary: workers re-resolve the config module.
    */
   readonly executor: StepExecutor | undefined;
-  /** The built-in agent needs an explicit model for live calls. */
+  /** The built-in agent needs an explicit model when not replaying from cache. */
   readonly model: ResolvedModel | undefined;
   /**
    * The judgment tier's model: `judge`, or the executor's own judge, when one

@@ -95,7 +95,7 @@ Read-only tools passed here replay like configured tools in
 
 | Annotation | Meaning |
 | --- | --- |
-| `mutates: true` | Changes state. The call takes a slot of the step's action budget before it runs, failed or not, and runs in order with the other actions. The [replay cache](/cache) can't replay it, so the agent runs that part of the step live. |
+| `mutates: true` | Changes state. The call takes a slot of the step's action budget before it runs, failed or not, and runs in order with the other actions. The [replay cache](/cache) can't replay it, so replay stops there and hands off to the agent. |
 | `mutates: false` | Read-only. Runs without an action slot and may observe the screen. A [cached run](#cached-runs) runs it again. |
 | `platforms: ['ios', 'android']` | Offers the tool only on those platforms. Omit it to offer the tool on every target. |
 
@@ -159,7 +159,8 @@ To keep a read-only tool replayable:
 
 - **Use stable, plain JSON inputs.** Pass values that stay the same across
   runs, such as text from the instruction or a plain param. Steps that mix
-  [fresh inputs](/reference/agent#unique) with project tools run live.
+  [fresh inputs](/reference/agent#unique) with project tools aren't cached and
+  call the model on every run.
   Input must be plain JSON of at most 16 KB, with each string at most 4,096
   characters, no class instances (such as a `Date`), and no values read from
   the screen, a screenshot, or the current date. Otherwise e2e records the

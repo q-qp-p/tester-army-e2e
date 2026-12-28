@@ -2150,9 +2150,9 @@ cache: { store: createStore(cacheUrl) },
   received as `{ schemaVersion: 'trace-2', createdAt, payload }`, where
   `createdAt` is a UTC timestamp like `2026-01-01T00:00:00.000Z`. Return
   `{ status: 'invalid', reason }` for an entry the store can't decode. e2e
-  validates each hit before replay. A step whose entry fails that check runs
-  live. Under `--strict-cache`, an `agent.act` step fails with `REPLAY_STALE`
-  instead.
+  validates each hit before replay. A step whose entry fails that check calls
+  the model instead. Under `--strict-cache`, an `agent.act` step fails with
+  `REPLAY_STALE`.
 - `write` persists one trace and returns `{ bytes: number }`, or `undefined`
   when not written.
 - `delete` is optional and evicts one entry, best-effort. The runner calls it
@@ -2191,7 +2191,7 @@ cache: { strict: true }, // default: false
   their model.
 - It applies where the cache does: `e2e explore` and `e2e mcp` sessions
   (except [`open_session {test}`](/reference/mcp#running-a-test)) don't use
-  the cache, so they still run `agent.act` live.
+  the cache, so `agent.act` still calls the model there.
 - An [executor](/executors) with `cache: 'off'` fails its `act` steps with
   `REPLAY_MISSING`.
 
@@ -2241,13 +2241,13 @@ secret, and `CI` switches the defaults below.
 | Setting | Order |
 | --- | --- |
 | Base URL | the engine's `app.url` or `app.service`, one of which `web()` requires (`INVALID_CONFIG` if missing); [`app.linkBase`](#linkbase) for `screen.navigate(path)` on a device; a pinned mobile, Electron, or desktop app launches without a URL before the first screen operation |
-| Built-in agent model | `agents.<name>.model`, required for live calls |
+| Built-in agent model | `agents.<name>.model`, required for model calls |
 | Custom executor model | `agents.<name>.model`, or the model the executor brought; two different values is `INVALID_CONFIG` |
 | Model credential | the provider package's own variable or the key passed at construction, read by the provider on the first model call |
 | Credential username and password | the `E2E_USER_*` variable, then the config value |
 
-Without a model, the built-in agent can replay recordings. The first live
-call stops the run with `MODEL_UNAVAILABLE` (exit 2). With caching off,
+Without a model, the built-in agent can replay recordings. The first call that
+needs a model stops the run with `MODEL_UNAVAILABLE` (exit 2). With caching off,
 the check runs at agent selection. A custom
 [executor](#executor) can implement `act` and `assert` without a model.
 `waitFor` and `extract` still require one, unless the executor

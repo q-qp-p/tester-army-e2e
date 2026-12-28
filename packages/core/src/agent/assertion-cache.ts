@@ -70,7 +70,7 @@ export async function judgeAssertion(
     return judge(false);
   }
   if (saved && saved.assertionDigest !== assertionDigest) {
-    const kept = 'The screen differs from the recorded one, so the assertion ran live. Delete the recording to record it again.';
+    const kept = 'The screen differs from the recorded one, so the assertion requires a model. Delete the recording to record it again.';
     runtime.steps.attachAgentDetails({ cache: {
       ...details, mode: 'missed', reason: 'end-mismatch',
       detail: read?.locked ? `${lockNotice(keyHash)} ${kept}` : kept,

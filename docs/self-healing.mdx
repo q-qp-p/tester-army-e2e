@@ -5,7 +5,7 @@ description: "Learn how self-healing tests work in e2e, where a replayed agent s
 
 A self-healing test keeps passing even when the UI changes under a recorded
 `agent.act()` step. e2e replays the recording as far as it still matches the
-screen, then hands off to the live agent to finish the goal. In `read-write`
+screen, then hands off to the agent to finish the goal. In `read-write`
 mode, the updated flow is saved automatically once the test passes.
 
 The run summary counts each step that healed this way as `handed off`:
@@ -62,7 +62,7 @@ The prompt tells the agent not to repeat those actions, such as a submit
 that already went through. Two stop reasons add a warning:
 
 - `end-mismatch`: the result already showed before an action, an unexpected
-  alert appeared, or a final [replay check](/cache#replay-checks) failed. Before replay starts, an automatic recording lets the agent run live. With an edited recording or after a replayed action the agent only reads the screen to decide whether the step
+  alert appeared, or a final [replay check](/cache#replay-checks) failed. Before replay starts, an automatic recording lets the agent act normally. With an edited recording or after a replayed action the agent only reads the screen to decide whether the step
   took effect. It cannot submit a second payment during this handoff.
 - `action-uncertain`: an action failed, and it may have reached the app.
   The agent is told to check the current state before it tries anything

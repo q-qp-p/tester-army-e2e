@@ -22,7 +22,7 @@ test('invite a teammate', async ({ app, agent }) => {
 ```
 
 The built-in agent can replay recorded `act` steps without a model. The first
-call that needs a live model stops the run with `MODEL_UNAVAILABLE` (exit 2)
+call that needs a model stops the run with `MODEL_UNAVAILABLE` (exit 2)
 if none is configured. With caching off, the check runs at agent selection.
 [Custom executors](/executors) can run `act` and
 `assert` without a model; `waitFor` and `extract` still need one unless
@@ -575,8 +575,8 @@ frequency, `Saved Daily` could refer to either one.
 
 Re-record older steps that used `unique()`. Steps that copy inputs, use
 keyboard fallback, press Enter, navigate, upload, check a box, tap more
-than once or call project tools run live. These steps and ambiguous
-targets fail under `--strict-cache` even after re-recording.
+than once or call project tools can't replay and call the model on every run.
+These steps and ambiguous targets fail under `--strict-cache` even after re-recording.
 
 ```ts
 import { unique } from 'e2e';

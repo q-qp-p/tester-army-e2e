@@ -7,4 +7,4 @@
 
 #### Migration
 
-Record all `agent.act` steps before running with `--strict-cache`, or run live-only tests without `--strict-cache`. `agent.assert`, `agent.waitFor`, `agent.extract`, `e2e explore`, and `e2e mcp` still call models.
+Record all `agent.act` steps before running with `--strict-cache`, or run uncached tests without `--strict-cache`. `agent.assert`, `agent.waitFor`, `agent.extract`, `e2e explore`, and `e2e mcp` still call models.
