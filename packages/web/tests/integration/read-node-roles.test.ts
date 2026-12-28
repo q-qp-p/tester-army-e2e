@@ -45,6 +45,22 @@ describe('role mapping', () => {
     expect(await page.testIds(roleNode('gridcell'))).toEqual(['grid-cell']);
   });
 
+  it('treats an opaque background as paint whatever its blue channel', async () => {
+    await page.setContent(`
+      <div data-testid="red" style="width:40px;height:40px;background-color:rgb(255,0,0)"></div>
+      <div data-testid="black" style="width:40px;height:40px;background-color:rgb(0,0,0)"></div>
+      <div data-testid="green" style="width:40px;height:40px;background-color:rgb(0,128,0)"></div>
+      <div data-testid="blue" style="width:40px;height:40px;background-color:rgb(0,0,255)"></div>
+      <div data-testid="clear" style="width:40px;height:40px;background-color:rgba(255,0,0,0)"></div>
+    `);
+    const nodes = await rolesByTestId();
+    expect(nodes.get('red')?.role).toBe('box');
+    expect(nodes.get('black')?.role).toBe('box');
+    expect(nodes.get('green')?.role).toBe('box');
+    expect(nodes.get('blue')?.role).toBe('box');
+    expect(nodes.get('clear')?.role).toBeUndefined();
+  });
+
   it('reads role, expanded, pressed, and disabled without case sensitivity', async () => {
     await page.setContent(`
       <div role="Button" tabindex="0" data-testid="role">Save</div>

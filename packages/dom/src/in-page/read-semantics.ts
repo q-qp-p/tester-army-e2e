@@ -2338,7 +2338,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const hasPaint = (style: CSSStyleDeclaration): boolean => {
     if (style.backgroundImage !== 'none' && style.backgroundImage !== '') return true;
     const background = style.backgroundColor;
-    if (background !== '' && background !== 'transparent' && !/,\s*0\)$/.test(background)) {
+    if (background !== '' && background !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(background)) {
       return true;
     }
     if (parseFloat(style.outlineWidth) > 0 && style.outlineStyle !== 'none') return true;
