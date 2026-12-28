@@ -206,9 +206,15 @@ function normalizeKind(type: string): string {
 
 const TAB_CONTAINER_KINDS = new Set(['tab-bar', 'segmented-control']);
 
-function roleOf(kind: string, android: boolean, parentKind: string | undefined): string | undefined {
+export const FLOATING_TAB = '_UIFloatingTabBarItemCell';
+
+export const FLOATING_TAB_BAR = '_UIFloatingTabBar';
+
+function roleOf(kind: string, android: boolean, subrole: string | undefined, parentKind: string | undefined): string | undefined {
   if (kind === '') return undefined;
   if (android) return ANDROID_ROLE_MAP[kind] ?? (kind.endsWith('layout') ? 'group' : kind);
+  if (subrole === FLOATING_TAB) return 'tab';
+  if (subrole === FLOATING_TAB_BAR) return 'tablist';
   if (kind === 'button' && parentKind !== undefined && TAB_CONTAINER_KINDS.has(parentKind)) return 'tab';
   return ROLE_MAP[kind] ?? kind;
 }
@@ -388,7 +394,7 @@ export function projectSnapshot(
     const rect = rectOf(source);
     const android = isAndroidClass(source.role);
     const spelled = android || kind !== 'other' ? undefined : reactNativeValue(source);
-    const nativeRole = isMenuTrigger(source, parent) ? 'group' : roleOf(kind, android, containerKind(parent));
+    const nativeRole = isMenuTrigger(source, parent) ? 'group' : roleOf(kind, android, source.subrole, containerKind(parent));
     const role = editableRole(describedRole(source, echoedTexts.has(position)) ?? nativeRole, source.editable);
     const editable = source.editable === true || (role !== undefined && TEXT_INPUT_ROLES.has(role));
     const fieldValue = spelled === undefined ? source.value : spelled.value;

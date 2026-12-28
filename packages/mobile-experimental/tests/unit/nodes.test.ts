@@ -142,7 +142,7 @@ describe('snapshot projection', () => {
     expect(screenTitle(projected)).toBe('Settings');
   });
 
-  it('maps tab bar and segmented control buttons (including inside Other wrappers) to tabs, and keeps other buttons as buttons', () => {
+  it('maps tab bar and segmented control buttons (including inside Other wrappers) and the cells of a floating tab bar to tabs, and keeps other buttons and cells as they are', () => {
     const projected = project([
       { depth: 0, role: 'Application', label: 'Rechka' },
       { depth: 1, role: 'TabBar', label: 'Tab Bar' },
@@ -155,6 +155,9 @@ describe('snapshot projection', () => {
       { depth: 2, role: 'Button', label: 'Share' },
       { depth: 1, role: 'Other' },
       { depth: 2, role: 'Button', label: 'Save' },
+      { depth: 1, role: 'Other', subrole: '_UIFloatingTabBar' },
+      { depth: 2, role: 'Cell', subrole: '_UIFloatingTabBarItemCell', label: 'Library' },
+      { depth: 1, role: 'Cell', label: 'Row' },
     ]);
     expect(projected.index.map((entry) => entry.node.role)).toEqual([
       'application',
@@ -168,6 +171,9 @@ describe('snapshot projection', () => {
       'button',
       'other',
       'button',
+      'tablist',
+      'tab',
+      'listitem',
     ]);
     expect(projected.index[3]?.node.states).toEqual({ selected: true });
   });

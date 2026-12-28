@@ -70,6 +70,10 @@ them.
 
 ### iOS locators
 
+The tabs at the top of an iPad are `tab`s in locators, as the ones at the bottom
+of an iPhone are. UIKit gives them no test id, so find them by name:
+`screen.getByRole('tab', 'Library')`.
+
 A SwiftUI `Menu` is a `button` in locators. Tapping a menu in a `List` presses
 its trigger inside the row.
 

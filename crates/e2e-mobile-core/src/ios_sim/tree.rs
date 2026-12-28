@@ -108,6 +108,12 @@ const TALLEST_BAR: f64 = 0.4;
 /// above it. Beside it was not measured, and counts alike.
 const SEARCH_BAR_REACH: f64 = 30.0;
 
+/// The tabs at the top of an iPad. They float over the navigation bar of a pushed screen, which the system lists after them.
+const FLOATING_TAB_BAR: &str = "_UIFloatingTabBar";
+
+/// A column of a split view on iOS 26 and later. The last one fills the screen, and the columns before it float over it.
+const SPLIT_COLUMN: &str = "_UISplitViewControllerAdaptiveColumnView";
+
 /// The least width and height of a clear part of an element that a tap aims for.
 const CLEAR_PART: f64 = 8.0;
 
@@ -349,7 +355,9 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
     let on_keyboard = keyboard_parts(elements, &ends, &screen);
     let keyboard = keyboard(elements, &on_keyboard, &screen);
     let (on_screen, controls) = on_screen(elements, screen);
-    let front = Front { elements, ends: &ends, covers: covers(elements, &ends, viewport, &keyboard), controls };
+    let presentation_ends = presentation_ends(elements, &ends);
+    let covers = covers(elements, &ends, &presentation_ends, viewport, &keyboard);
+    let front = Front { elements, ends: &ends, covers, presentation_ends: &presentation_ends, controls };
 
     let mut taps: Vec<Point> = Vec::with_capacity(elements.len());
     let mut nodes: Vec<RawNode> = Vec::with_capacity(elements.len());
@@ -505,13 +513,14 @@ fn keyboard(elements: &[Element], on_keyboard: &[bool], screen: &Rect) -> Keyboa
     KeyboardInfo::Visible { frame: band.clip(screen) }
 }
 
-/// For each element, where the presentation it is in ends. The ones after it in the same window are in front of it.
+/// For each element, where the presentation it is in ends, or its window. The ones after that are in front of it.
 fn presentation_ends(elements: &[Element], ends: &[usize]) -> Vec<usize> {
     let mut within = vec![elements.len(); elements.len()];
     let mut window: Option<usize> = None;
     for (at, element) in elements.iter().enumerate() {
         if element.kind == WINDOW {
             window = Some(at);
+            within[at..ends[at]].fill(ends[at]);
         } else if let Some(window) = window.filter(|window| element.class == PRESENTATION && elements[*window].depth + 1 == element.depth) {
             within[window..at].iter_mut().for_each(|end| *end = (*end).min(at));
             within[at..ends[at]].fill(ends[at]);
@@ -520,8 +529,7 @@ fn presentation_ends(elements: &[Element], ends: &[usize]) -> Vec<usize> {
     within
 }
 
-fn covers(elements: &[Element], ends: &[usize], viewport: ViewportSize, keyboard: &KeyboardInfo) -> Vec<Cover> {
-    let presentation_ends = presentation_ends(elements, ends);
+fn covers(elements: &[Element], ends: &[usize], presentation_ends: &[usize], viewport: ViewportSize, keyboard: &KeyboardInfo) -> Vec<Cover> {
     let screen = viewport.rect();
     let mut covers: Vec<Cover> = Vec::new();
     // The position of each open ancestor.
@@ -536,7 +544,8 @@ fn covers(elements: &[Element], ends: &[usize], viewport: ViewportSize, keyboard
             NAVIGATION_BAR if elements[at + 1..end].iter().all(|part| part.frame.is_empty()) => (None, 0..0),
             NAVIGATION_BAR | TAB_BAR | TOOLBAR if rect.height <= viewport.height * TALLEST_BAR => {
                 let above = parent.filter(|_| element.kind == NAVIGATION_BAR).map_or(end, |parent| ends[parent]);
-                (Some(CoverKind::Bar { above }), 0..presentation_ends[at])
+                let column = open.iter().rev().copied().find(|holder| elements[*holder].class == SPLIT_COLUMN);
+                (Some(CoverKind::Bar { above }), column.unwrap_or(0)..presentation_ends[at])
             }
             _ if element.class == PRESENTED && parent.is_some_and(|parent| elements[parent].class == PRESENTATION) => {
                 // A page may embed another app's screen, as a contact does its poster. That one covers nothing outside it.
@@ -590,6 +599,7 @@ struct Front<'a> {
     elements: &'a [Element],
     ends: &'a [usize],
     covers: Vec<Cover>,
+    presentation_ends: &'a [usize],
     controls: Vec<(usize, Rect)>,
 }
 
@@ -626,6 +636,11 @@ impl Front<'_> {
         self.covers.iter().filter(takes).any(|cover| self.is_in_front(cover, at, on_keyboard))
     }
 
+    fn is_floating_tab(&self, at: usize) -> bool {
+        let bar = self.elements[..=at].iter().rposition(|element| element.class == FLOATING_TAB_BAR);
+        bar.is_some_and(|bar| at < self.ends[bar])
+    }
+
     fn is_in_front(&self, cover: &Cover, at: usize, on_keyboard: bool) -> bool {
         let Self { elements, ends, covers, .. } = self;
         let bar_of = covers.iter().find(|cover| matches!(cover.kind, CoverKind::Bar { .. }) && (cover.at..cover.end).contains(&at));
@@ -634,6 +649,7 @@ impl Front<'_> {
         let is_behind = match (&cover.kind, bar_of.map(|bar| (bar.end, &bar.kind))) {
             (CoverKind::Keyboard, _) => on_keyboard,
             (CoverKind::Bar { .. }, Some((end, CoverKind::Bar { above }))) => (end..*above).contains(&cover.at),
+            (CoverKind::Bar { .. }, None) => cover.at < self.presentation_ends[at] && self.is_floating_tab(at),
             _ => false,
         };
         if inside || is_ancestor || is_behind || !cover.over.contains(&at) {
@@ -1206,6 +1222,56 @@ mod tests {
             elements[3] = shown;
             assert!(!node(&read(&elements, SCREEN, &ALL), "Open drawer menu").hittable, "{} is on the bar", elements[3].label);
         }
+    }
+
+    /// Frames and classes of an iPad Air on iOS 26.5, with a screen pushed in a tab of Router Tester.
+    #[test]
+    fn a_floating_tab_bar_is_in_front_of_the_navigation_bar_it_shares_the_top_with() {
+        let tablet = ViewportSize { width: 1024.0, height: 1366.0 };
+        let full = [0.0, 0.0, 1024.0, 1366.0];
+        let of = |class: &str, element: Element| Element { class: class.into(), ..element };
+        let elements = [
+            el(0, APPLICATION, "Router Tester", full),
+            el(1, WINDOW, "", full),
+            of(FLOATING_TAB_BAR, el(2, OTHER, "", [0.0, 32.0, 1024.0, 44.0])),
+            of("_UIFloatingTabBarItemCell", el(3, CELL, "Home", [429.25, 36.0, 78.5, 36.0])),
+            el(2, NAVIGATION_BAR, "Library details", [0.0, 32.0, 1024.0, 100.0]),
+            el(3, BUTTON, "Library root", [10.0, 32.0, 143.0, 44.0]),
+            el(2, SCROLL_VIEW, "", full),
+            el(3, CELL, "Row", [0.0, 80.0, 1024.0, 44.0]),
+        ];
+        let tree = read(&elements, tablet, &ALL);
+        assert_eq!(["Home", "Library root", "Row"].map(|label| node(&tree, label).hittable), [true, true, false]);
+
+        let window = || el(1, WINDOW, "", full);
+        let presentation = || of(PRESENTATION, el(2, OTHER, "", full));
+        for over in [vec![presentation()], vec![window(), presentation()], vec![window()]] {
+            let bar = [el(3, NAVIGATION_BAR, "Over it", [0.0, 32.0, 1024.0, 100.0]), el(4, BUTTON, "Done", [900.0, 36.0, 80.0, 36.0])];
+            let tree = read(&[&elements[..], &over, &bar].concat(), tablet, &ALL);
+            assert_eq!(["Home", "Done"].map(|label| node(&tree, label).hittable), [false, true]);
+        }
+    }
+
+    /// Frames and classes of an iPad Air on iOS 26.5, with the split view of Expo Router.
+    #[test]
+    fn a_navigation_bar_in_a_split_view_covers_nothing_in_the_columns_that_float_over_its_own() {
+        let tablet = ViewportSize { width: 1024.0, height: 1366.0 };
+        let full = [0.0, 0.0, 1024.0, 1366.0];
+        let column = |frame| Element { class: SPLIT_COLUMN.into(), ..el(2, OTHER, "", frame) };
+        let elements = [
+            el(0, APPLICATION, "Router Tester", full),
+            el(1, WINDOW, "", full),
+            column([10.0, 32.0, 320.0, 1324.0]),
+            el(3, NAVIGATION_BAR, "Sidebar", [10.0, 32.0, 320.0, 54.0]),
+            el(4, BUTTON, "Hide Sidebar", [272.0, 36.0, 54.0, 36.0]),
+            el(3, CELL, "Sidebar row", [30.0, 40.0, 280.0, 38.0]),
+            column(full),
+            el(3, NAVIGATION_BAR, "Detail", [0.0, 32.0, 1024.0, 54.0]),
+            el(4, STATIC_TEXT, "Detail", [659.0, 44.0, 46.0, 21.0]),
+            el(3, CELL, "Detail row", [350.0, 54.0, 654.0, 17.0]),
+        ];
+        let tree = read(&elements, tablet, &ALL);
+        assert_eq!(["Hide Sidebar", "Sidebar row", "Detail row"].map(|label| node(&tree, label).hittable), [true, false, false]);
     }
 
     #[test]
