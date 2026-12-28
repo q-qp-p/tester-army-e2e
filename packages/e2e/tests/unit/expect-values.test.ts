@@ -46,7 +46,7 @@ describe('value matchers', () => {
   it('toBe uses Object.is, and a message opens the failure text, negated too', () => {
     e2eExpect(Number.NaN).toBe(Number.NaN);
     failsWith(() => e2eExpect<unknown>({}).toBe({}), /to be/);
-    failsWith(() => e2eExpect(0).toBe(-0 as never), /to be/);
+    failsWith(() => e2eExpect(0).toBe(-0 as never), /^expected 0 to be -0$/);
     failsWith(() => e2eExpect(false, 'the user exists through the API').toBe(true), /^the user exists through the API: expected false to be true$/);
     failsWith(() => e2eExpect(1, 'count').not.toBe(1), /^count: expected 1 not to be 1$/);
   });
@@ -54,6 +54,7 @@ describe('value matchers', () => {
   it('toEqual compares Map and Set entries, not only own keys', () => {
     e2eExpect({ a: [1, { b: 2 }] }).toEqual({ a: [1, { b: 2 }] });
     failsWith(() => e2eExpect({ a: 1 }).toEqual({ a: 2 }), /to equal/);
+    failsWith(() => e2eExpect({ box: [-0, Number.NaN] }).toEqual({ box: [0, 'NaN'] }), /^expected \{"box":\[-0,"\[NaN\]"\]\} to equal \{"box":\[0,"NaN"\]\}$/);
     failsWith(() => e2eExpect(new Map([['k', 1]])).toEqual(new Map([['k', 2]])), /'k' => 1.*to equal.*'k' => 2/);
     failsWith(() => e2eExpect(new Set([1])).toEqual(new Set([2])), /Set\(1\) \{ 1 \}.*to equal.*Set\(1\) \{ 2 \}/);
   });
