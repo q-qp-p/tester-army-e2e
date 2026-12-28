@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openDomPage, testIdSelector, type DomPage } from '../helpers/dom-page.ts';
+import { installedExecutable } from '../../src/install.ts';
 
 let page: DomPage;
 
@@ -197,6 +198,22 @@ describe('the bounding box', () => {
   it('of an SVG shape: a stroked line under display: none', async () => {
     await page.setContent('<body style="margin:8px"><div style="zoom:2"><svg width="300" height="200"><g style="display:none"><line id="box" x1="20" x2="240" y1="70" y2="70" stroke="teal" stroke-width="12"/></g></svg></div></body>');
     expect((await boxOf('#box')).reader).toBeNull();
+  });
+});
+
+describe.each([
+  { browser: 'firefox', installed: await installedExecutable('firefox', process.env, false) !== false },
+  { browser: 'webkit', installed: await installedExecutable('webkit', process.env, false) !== false },
+] as const)('the bounding box in $browser', ({ browser, installed }) => {
+  it.skipIf(!installed)('of an SVG arc with a non-scaling stroke follows the curve, not its control points', async () => {
+    const own = await openDomPage({ browser });
+    try {
+      await own.setContent('<body style="margin:0"><svg width="200" height="200"><path id="box" d="M100 40 A60 60 0 1 1 48.038 130" fill="none" stroke="teal" stroke-width="8" vector-effect="non-scaling-stroke"/></svg></body>');
+      const { rect } = await own.readNode('#box');
+      expect([rect!.x, rect!.y, rect!.width, rect!.height].map(Math.round)).toEqual([32, 24, 144, 152]);
+    } finally {
+      await own.close();
+    }
   });
 });
 

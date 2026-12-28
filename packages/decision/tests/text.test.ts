@@ -61,6 +61,8 @@ describe('withoutSentenceStop', () => {
     ['the full stop after a value that contains the word dots', 'Add a todo named Connect the dots.', 'Connect the dots.', 'Connect the dots'],
     ['the full stop after a value later in a sentence with a colon', 'Fill the form: Name is Ada, City is Oslo.', 'Oslo.', 'Oslo'],
     ['the full stop after the minutes of a time', 'Set the time to 10:30.', '30.', '30'],
+    ['the full stop after the minutes of a time with a full-width colon', '把时间设为10：30.', '30.', '30'],
+    ['the full stop after a value joined to another by a colon', 'Log in with alice:secret.', 'secret.', 'secret'],
   ])('drops %s', (_name, instruction, answer, typed) => {
     expect(withoutSentenceStop({ instruction, params: undefined }, answer)).toBe(typed);
   });
@@ -72,6 +74,10 @@ describe('withoutSentenceStop', () => {
     ['a dotted abbreviation that ends in an initial', 'Set the degree field to Ph.D.', undefined, 'Ph.D.'],
     ['a dotted abbreviation that starts with an initial', 'Set the degree field to D.Phil.', undefined, 'D.Phil.'],
     ['a sentence the goal gives after a colon', 'Type the following sentence exactly: Your order has shipped.', undefined, 'Your order has shipped.'],
+    ['a value after a full-width colon, which takes no space', '在备注中输入：Done.', undefined, 'Done.'],
+    ['a value after a numbered label with a full-width colon', '在备注1：Done.', undefined, 'Done.'],
+    ['a number after a full-width colon', '在备注中输入：42.', undefined, '42.'],
+    ['a full-width time the goal gives after a colon', 'Type exactly: 10：30.', undefined, '10：30.'],
     ['a domain the goal asks to end with a dot', 'Set the domain to example.com. Keep the trailing dot.', undefined, 'example.com.'],
     ['the word period when the goal asks to keep the period', 'Set the answer to period. Keep the period.', undefined, 'period.'],
     ['a value the goal does not spell out', 'Reply with a short greeting.', undefined, 'Hello there.'],

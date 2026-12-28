@@ -1046,7 +1046,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (sweepAngle < 0 && sweep === 1) sweepAngle = f(sweepAngle + full);
     else if (sweepAngle > 0 && sweep === 0) sweepAngle = f(sweepAngle - full);
     if (Math.abs(sweepAngle) < Math.PI / 1e6) return [];
-    const segments = Math.ceil(Math.abs(f(sweepAngle / f(full / 3))));
+    const isChromium = globalThis.CSS.supports('-webkit-app-region', 'drag');
+    const segmentsPerTurn = isChromium ? 3 : 360;
+    const segments = Math.ceil(Math.abs(f(sweepAngle / f(full / segmentsPerTurn))));
     const step = sweepAngle / segments;
     const t = Math.tan(step / 2);
     const points: Point[] = [];

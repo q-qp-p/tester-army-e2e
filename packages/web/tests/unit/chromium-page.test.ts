@@ -1955,6 +1955,21 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it.each([
+    ['above the bottom scroll-padding', 'scroll-padding-bottom:80px', '', [445, 424]],
+    ['below the top scroll-padding', 'scroll-padding-top:80px', '', [365, 424]],
+    ['by its scroll-margin', '', 'scroll-margin-top:30px', [405, 409]],
+  ])('centres a target hidden in a nested list in a smooth-scrolling pane %s before a tap, as DOM.scrollIntoViewIfNeeded does', async (_name, pane, target, offsets) => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<style>body{margin:0} main,section{overflow:auto;scroll-behavior:smooth}</style><main style="height:270px;${pane}"><div style="height:420px"></div><section style="height:240px"><div style="height:520px"></div><button id="details" style="display:block;height:48px;${target}">Details</button><div style="height:520px"></div></section><div style="height:380px"></div></main>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#details')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<number[]>(own.mainFrame, `['main', 'section'].map((pane) => Math.round(document.querySelector(pane).scrollTop))`)).toEqual(offsets);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('drags with HTML drag events inside a frame an ancestor scales', async () => {
     const own = await tab('/scaled-drag');
     try {

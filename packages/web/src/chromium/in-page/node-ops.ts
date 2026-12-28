@@ -1589,17 +1589,21 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         const port = (at: Element | undefined): Element | null => at === undefined || at === root ? null : at;
         const [block, inline] = aligns(rect, port(chain[0]));
         scroll(target, block, rect, inline, 'nearest');
+        const { scrollMarginTop, scrollMarginRight, scrollMarginBottom, scrollMarginLeft } = getComputedStyle(target);
+        const marginX = Number.parseFloat(scrollMarginRight) - Number.parseFloat(scrollMarginLeft);
+        const marginY = Number.parseFloat(scrollMarginBottom) - Number.parseFloat(scrollMarginTop);
         for (const [at, style] of clippingAncestors(target)) {
           if (at === root) break;
           if (!(at instanceof HTMLElement) || at.offsetWidth === 0 || at.offsetHeight === 0) continue;
           const outer = elRect(at);
+          const pane = clippedRect(target, { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }, at, true);
           const shown = elRect(target);
           const scaleX = outer.width / at.offsetWidth;
           const scaleY = outer.height / at.offsetHeight;
-          const offset = (overflow: string, range: number, low: number, high: number, start: number, size: number): number =>
-            /hidden|auto|scroll|overlay/.test(overflow) && range > 0 && (high <= start || low >= start + size) ? (low + high - size) / 2 - start : 0;
-          const dx = offset(style.overflowX, at.scrollWidth - at.clientWidth, shown.left, shown.right, outer.left + at.clientLeft * scaleX, at.clientWidth * scaleX);
-          const dy = offset(style.overflowY, at.scrollHeight - at.clientHeight, shown.top, shown.bottom, outer.top + at.clientTop * scaleY, at.clientHeight * scaleY);
+          const offset = (overflow: string, range: number, low: number, high: number, start: number, end: number, margin: number): number =>
+            /hidden|auto|scroll|overlay/.test(overflow) && range > 0 && (high <= start || low >= end) ? (low + high + margin - start - end) / 2 : 0;
+          const dx = offset(style.overflowX, at.scrollWidth - at.clientWidth, shown.left, shown.right, pane.left, pane.right, marginX * scaleX);
+          const dy = offset(style.overflowY, at.scrollHeight - at.clientHeight, shown.top, shown.bottom, pane.top, pane.bottom, marginY * scaleY);
           if (dx !== 0 || dy !== 0) at.scrollBy({ left: dx / scaleX, top: dy / scaleY, behavior: 'instant' });
         }
         const settled = elRect(target);
