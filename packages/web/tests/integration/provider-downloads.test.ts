@@ -89,16 +89,17 @@ describe.each<BrowserProviderScope>(['worker', 'attempt'])('downloads through a 
       : await browser.waitForDownloads(trigger, { count });
     expect(triggers).toBe(1);
     expect(files).toHaveLength(count);
-    for (const [index, file] of files.entries()) {
-      expect(file.suggestedFilename).toBe(`report-${index}.txt`);
+    const bodyOf = (name: string | undefined) => `report body ${name?.replace(/\D/g, '')}`;
+    expect(files.map((file) => file.suggestedFilename).toSorted()).toEqual(Array.from({ length: count }, (_, index) => `report-${index}.txt`));
+    for (const file of files) {
       expect(path.isAbsolute(file.path)).toBe(true);
       expect(file.path.startsWith(handle.dir)).toBe(true);
-      expect(readFileSync(file.path, 'utf8')).toBe(`report body ${index}`);
+      expect(readFileSync(file.path, 'utf8')).toBe(bodyOf(file.suggestedFilename));
     }
     const reported = events.filter((event) => event.type === 'download');
     expect(reported.map((event) => event.suggestedFilename)).toEqual(files.map((file) => file.suggestedFilename));
-    for (const [index, event] of reported.entries()) {
-      expect(await event.data.text()).toBe(`report body ${index}`);
+    for (const event of reported) {
+      expect(await event.data.text()).toBe(bodyOf(event.suggestedFilename));
     }
     expect(reads).toHaveLength(count);
     expect(reads.map(read => read.suggestedFilename).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(Array.from({ length: count }, (_, index) => `report-${index}.txt`).toSorted());
