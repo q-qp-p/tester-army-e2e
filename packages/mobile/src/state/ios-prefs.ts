@@ -11,44 +11,35 @@ import { commandFailure, type CommandExecOptions, type StateCommandRunner } from
 
 const EMPTY_PLIST = /<dict\s*\/>\s*<\/plist>/;
 
-function resolveSafeIosPrefsDir(containerDir: string): { readonly prefsDir: string; readonly exists: boolean } | undefined {
+interface IosPrefsDir {
+  readonly prefsDir: string;
+  readonly exists: boolean;
+}
+
+function resolveSafeIosPrefsDir(containerDir: string): IosPrefsDir | undefined {
   let canonicalRoot: string;
   try {
     canonicalRoot = realpathSync.native(containerDir);
   } catch {
     return undefined;
   }
-  let current = canonicalRoot;
-  let exists = true;
-  for (const segment of ['Library', 'Preferences']) {
-    const next = path.join(current, segment);
-    if (exists) {
-      let stat;
-      try {
-        stat = lstatSync(next);
-      } catch (cause) {
-        if (isEnoent(cause)) {
-          exists = false;
-          current = next;
-          continue;
-        }
-        return undefined;
-      }
-      if (stat.isSymbolicLink() || !stat.isDirectory()) return undefined;
-    }
-    current = next;
-  }
-  if (exists) {
-    let canonicalPrefs: string;
+  const prefsDir = path.join(canonicalRoot, 'Library', 'Preferences');
+  for (const dir of [path.dirname(prefsDir), prefsDir]) {
     try {
-      canonicalPrefs = realpathSync.native(current);
-    } catch {
-      return undefined;
+      const stat = lstatSync(dir);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) return undefined;
+    } catch (cause) {
+      return isEnoent(cause) ? { prefsDir, exists: false } : undefined;
     }
-    if (!canonicalPrefs.startsWith(`${canonicalRoot}${path.sep}`)) return undefined;
-    return { prefsDir: canonicalPrefs, exists: true };
   }
-  return { prefsDir: current, exists: false };
+  let canonicalPrefs: string;
+  try {
+    canonicalPrefs = realpathSync.native(prefsDir);
+  } catch {
+    return undefined;
+  }
+  if (!canonicalPrefs.startsWith(`${canonicalRoot}${path.sep}`)) return undefined;
+  return { prefsDir: canonicalPrefs, exists: true };
 }
 
 function isSafeIosPlistFile(plistPath: string): boolean {
@@ -60,10 +51,8 @@ function isSafeIosPlistFile(plistPath: string): boolean {
   }
 }
 
-function listContainerPlists(containerDir: string, primaryPlistName: string): Set<string> {
+function listContainerPlists(resolved: IosPrefsDir, primaryPlistName: string): Set<string> {
   const names = new Set<string>();
-  const resolved = resolveSafeIosPrefsDir(containerDir);
-  if (resolved === undefined) return names;
   const primaryPath = path.join(resolved.prefsDir, primaryPlistName);
   if (isSafeIosPlistFile(primaryPath)) names.add(primaryPlistName);
   if (!resolved.exists) return names;
@@ -105,7 +94,7 @@ export async function exportIosContainerPreferences(
   const exported = new Map<string, Buffer>();
   const resolved = resolveSafeIosPrefsDir(containerDir);
   if (resolved === undefined) return exported;
-  const names = listContainerPlists(containerDir, primaryPlistName);
+  const names = listContainerPlists(resolved, primaryPlistName);
   let remaining = limits?.maxUncompressedBytes ?? MAX_STATE_UNCOMPRESSED_BYTES;
   let exportedBytes = 0;
   for (const name of names) {
@@ -206,7 +195,7 @@ export async function clearIosContainerPreferences(
 ): Promise<void> {
   const resolved = resolveSafeIosPrefsDir(containerDir);
   if (resolved === undefined) return;
-  for (const staleName of listContainerPlists(containerDir, primaryPlistName)) {
+  for (const staleName of listContainerPlists(resolved, primaryPlistName)) {
     const plistPath = path.join(resolved.prefsDir, staleName);
     if (!isSafeIosPlistFile(plistPath)) {
       throw invalidState(`iOS preference target "${staleName}" is not a regular file`);

@@ -176,6 +176,12 @@ export async function packDirectory(rootDir: string, options: PackDirectoryOptio
   const symlinkKeys = new Set<string>();
   const seenHardLinkInodes = new Set<string>();
   let accountedBytes = 0;
+  const account = (bytes: number): void => {
+    accountedBytes += bytes;
+    if (accountedBytes > maxUncompressed) {
+      throw new EngineError('ENGINE_FAILURE', 'app data container exceeds the session state limit', { retryable: false });
+    }
+  };
 
   const visit = async (dirAbs: string, relPrefix: string): Promise<void> => {
     let dirents;
@@ -209,10 +215,7 @@ export async function packDirectory(rootDir: string, options: PackDirectoryOptio
       if (options.snapshotSqlite !== undefined && isSqliteFile(abs)) {
         const backup = await options.snapshotSqlite(abs, Math.max(0, maxUncompressed - accountedBytes));
         if (backup !== undefined) {
-          accountedBytes += backup.length;
-          if (accountedBytes > maxUncompressed) {
-            throw new EngineError('ENGINE_FAILURE', 'app data container exceeds the session state limit', { retryable: false });
-          }
+          account(backup.length);
           const stat = lstatOrUndefined(abs);
           syntheticEntries.push(
             new WriteEntry(
@@ -232,45 +235,40 @@ export async function packDirectory(rootDir: string, options: PackDirectoryOptio
         }
         continue;
       }
-      const linkStat = lstatOrUndefined(abs);
-      if (linkStat !== undefined && !linkStat.isSymbolicLink() && linkStat.isFile() && linkStat.nlink > 1) {
-        const inodeKey = `${String(linkStat.dev)}:${String(linkStat.ino)}`;
-        if (seenHardLinkInodes.has(inodeKey)) {
-          let fd: number | undefined;
-          let data: Buffer;
-          let openStat: Stats;
-          try {
-            fd = openSync(abs, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
-            openStat = fstatSync(fd);
-            if (!openStat.isFile()) continue;
-            accountedBytes += openStat.size;
-            if (accountedBytes > maxUncompressed) {
-              throw new EngineError('ENGINE_FAILURE', 'app data container exceeds the session state limit', { retryable: false });
-            }
-            data = readFileSync(fd);
-          } catch (cause) {
-            const code = typeof cause === 'object' && cause !== null ? (cause as { code?: unknown }).code : undefined;
-            if (code === 'ENOENT' || code === 'ELOOP' || code === 'EISDIR' || code === 'ENOTDIR') continue;
-            throw cause;
-          } finally {
-            if (fd !== undefined) closeSync(fd);
-          }
-          syntheticEntries.push(
-            new WriteEntry(
-              {
-                path: rel,
-                type: 'File',
-                mode: openStat.mode & 0o777,
-                mtime: openStat.mtime,
-              },
-              data,
-            ),
-          );
-          skipDiskPaths.add(rel);
-        } else {
-          seenHardLinkInodes.add(inodeKey);
-        }
+      if (freshStat.nlink <= 1) continue;
+      const inodeKey = `${String(freshStat.dev)}:${String(freshStat.ino)}`;
+      if (!seenHardLinkInodes.has(inodeKey)) {
+        seenHardLinkInodes.add(inodeKey);
+        continue;
       }
+      let fd: number | undefined;
+      let data: Buffer;
+      let openStat: Stats;
+      try {
+        fd = openSync(abs, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+        openStat = fstatSync(fd);
+        if (!openStat.isFile()) continue;
+        account(openStat.size);
+        data = readFileSync(fd);
+      } catch (cause) {
+        const code = typeof cause === 'object' && cause !== null ? (cause as { code?: unknown }).code : undefined;
+        if (code === 'ENOENT' || code === 'ELOOP' || code === 'EISDIR' || code === 'ENOTDIR') continue;
+        throw cause;
+      } finally {
+        if (fd !== undefined) closeSync(fd);
+      }
+      syntheticEntries.push(
+        new WriteEntry(
+          {
+            path: rel,
+            type: 'File',
+            mode: openStat.mode & 0o777,
+            mtime: openStat.mtime,
+          },
+          data,
+        ),
+      );
+      skipDiskPaths.add(rel);
     }
   };
   await visit(rootDir, '');
@@ -315,10 +313,7 @@ export async function packDirectory(rootDir: string, options: PackDirectoryOptio
         }
         if ('isFile' in stat && typeof stat.isFile === 'function' && stat.isFile()) {
           fileModes.set(rel, stat.mode);
-          accountedBytes += stat.size;
-          if (accountedBytes > maxUncompressed) {
-            throw new EngineError('ENGINE_FAILURE', 'app data container exceeds the session state limit', { retryable: false });
-          }
+          account(stat.size);
         }
         return true;
       },
