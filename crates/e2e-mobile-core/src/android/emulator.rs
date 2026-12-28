@@ -1,6 +1,6 @@
 //! The Android virtual devices of this machine: which there are, and how one is booted.
 
-use super::adb::{Server, quiet, sdk_tool};
+use super::adb::{Device, Server, quiet, sdk_tool};
 use super::console::{Console, port_of};
 use super::describe;
 use crate::call::Call;
@@ -20,6 +20,9 @@ const POLL: Duration = Duration::from_millis(250);
 
 /// How long to wait for word from the ADB server before looking whether the emulator itself still runs.
 const LOOK: Duration = Duration::from_secs(1);
+
+/// How long the lock screen of an emulator that just booted may take to leave.
+const LOCK_LEAVES: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Avd {
@@ -131,12 +134,43 @@ fn boot_on(server: &Server, avd: &str, port: u16, options: &[&str], call: &Call)
     })?;
     let serial = format!("emulator-{port}");
     let booted = wait_until_booted(server, &serial, Some((&mut child, &log)), call);
+    let came_up = booted.is_ok();
+    let booted = booted.and_then(|info| {
+        // The boot worked, and an app that is opened on a lock screen fails with a reason of its own.
+        let unlocking = call.capped(LOCK_LEAVES);
+        let _ = server.device(&serial, &unlocking).and_then(|device| leave_lock_screen(&device, &unlocking));
+        call.check()?;
+        Ok(info)
+    });
     match booted {
         Ok(_) => drop(reap(child)),
-        Err(_) => end(&mut child, avd, port, call),
+        Err(_) => end(&mut child, avd, port, came_up, call),
     }
     let _ = std::fs::remove_file(&log);
     booted
+}
+
+/// Android starts on its lock screen, which no app opens over. A new virtual device has one that only takes a swipe, and one
+/// with a credential is left to its owner.
+fn leave_lock_screen(device: &Device, call: &Call) -> Outcome<bool> {
+    let left = call.until(LOCK_LEAVES, POLL, || {
+        let policy = device.shell("dumpsys window policy", call)?.text();
+        let indent = |line: &str| line.len() - line.trim_start().len();
+        let mut lines = policy.lines().skip_while(|line| line.trim() != "KeyguardServiceDelegate");
+        let header = lines.next().map_or(0, indent);
+        let keyguard: Vec<&str> = lines.take_while(|line| indent(line) > header).map(str::trim).collect();
+        let says = |flag: &str| keyguard.iter().any(|line| line.strip_prefix(flag) == Some("=true"));
+        if !says("showing") {
+            return Ok(Some(true));
+        }
+        if says("secure") {
+            return Ok(Some(false));
+        }
+        // Android drops one that comes while the display still turns on, so each look that finds the lock sends another.
+        device.cmd(&["window", "dismiss-keyguard"], call)?;
+        Ok(None)
+    })?;
+    Ok(left.unwrap_or(false))
 }
 
 /// The AVD that the emulator of a serial runs, by its console, which answers long before Android does.
@@ -168,10 +202,10 @@ fn ended(child: &mut Child) -> Option<ExitStatus> {
     child.try_wait().ok().flatten().filter(|status| !(cfg!(windows) && status.success()))
 }
 
-fn end(child: &mut Child, avd: &str, port: u16, call: &Call) {
-    // On Windows ending the child leaves the emulator, which its console ends. Once the child is gone, nothing tells
-    // whether the emulator on the port is the one it started.
-    if cfg!(windows) && matches!(child.try_wait(), Ok(None)) {
+fn end(child: &mut Child, avd: &str, port: u16, came_up: bool, call: &Call) {
+    // On Windows ending the child leaves the emulator, which its console ends. Once the child is gone, only a boot that
+    // came up tells that the emulator on the port is the one it started.
+    if cfg!(windows) && (came_up || matches!(child.try_wait(), Ok(None))) {
         let ending = call.cleanup(Duration::from_secs(2));
         let _ = Console::open(port, &ending).and_then(|mut console| if console.avd(&ending)? == avd { console.kill(&ending) } else { Ok(()) });
     }

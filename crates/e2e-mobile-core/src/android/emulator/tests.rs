@@ -1,5 +1,9 @@
+use super::super::adb::tests::{FakeAdb, call, packet};
 use super::*;
+use std::io::Write;
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
 fn virtual_devices_are_the_ini_files_of_the_avd_directory() {
@@ -66,6 +70,27 @@ fn an_emulator_that_never_got_its_port_leaves_the_one_that_did_alone() {
     // It ends well, as the launcher on Windows does.
     let mut child = Command::new(std::env::current_exe().unwrap()).arg("--help").stdout(std::process::Stdio::null()).spawn().unwrap();
     child.wait().unwrap();
-    end(&mut child, "Pixel_9", port, &Call::new("boot", Duration::from_secs(5), crate::call::CancelToken::default()));
+    end(&mut child, "Pixel_9", port, false, &Call::new("boot", Duration::from_secs(5), crate::call::CancelToken::default()));
     assert_eq!(console.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock, "nothing spoke to the other emulator");
+}
+
+#[test]
+fn an_emulator_that_booted_leaves_a_lock_screen_unless_it_has_a_credential() {
+    for (secure, left, dismissals) in [(false, true, 2), (true, false, 0)] {
+        let sent = Arc::new(AtomicUsize::new(0));
+        let dismissed = sent.clone();
+        let adb = FakeAdb::new(move |asked, stream| {
+            if asked.ends_with("window\0dismiss-keyguard") {
+                dismissed.fetch_add(1, Ordering::SeqCst);
+            } else if asked.ends_with("dumpsys window policy") {
+                let showing = dismissed.load(Ordering::SeqCst) < 2;
+                let policy = format!(
+                    "    showing=false\n    KeyguardServiceDelegate\n      showing={showing}\n      inputRestricted=false\n      secure={secure}\n    Looper state:\n      secure=true\n"
+                );
+                let _ = stream.write_all(&[packet(1, policy.as_bytes()), packet(3, &[0])].concat());
+            }
+        });
+        let device = adb.server.device("emulator-5554", &call(5000)).unwrap();
+        assert_eq!((leave_lock_screen(&device, &call(5000)), sent.load(Ordering::SeqCst)), (Ok(left), dismissals));
+    }
 }
