@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigurationError, EngineError, TestError } from '@e2e-dev/core/engine';
-import { ProtocolError } from '../../src/chromium/cdp/connection.ts';
+import { ProtocolError } from '@e2e-dev/dom/cdp';
 import { classifyCdpActionError, PageScriptError, pageCrashed, translateCdpError, translateReadError } from '../../src/chromium/errors.ts';
 
 const protocol = (message: string) => new ProtocolError('Runtime.callFunctionOn', message, -32000);

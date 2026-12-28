@@ -1,5 +1,5 @@
 import { ConfigurationError, EngineError, rejectUnknownKeys, type Engine, type EngineService } from '@e2e-dev/core/engine';
-import type { Session } from './chromium/cdp/connection.ts';
+import type { Session } from '@e2e-dev/dom/cdp';
 import { ChromiumSurface, WEB_SURFACE } from './chromium/surface.ts';
 import { defineWebEngine, MISSING_APP_MESSAGE } from './definition.ts';
 import type { WebExtension } from './fixtures.ts';

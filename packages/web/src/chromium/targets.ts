@@ -1,5 +1,5 @@
 import type { Protocol } from 'devtools-protocol';
-import type { Connection } from './cdp/connection.ts';
+import type { Connection } from '@e2e-dev/dom/cdp';
 
 type AttachHandler = (event: Protocol.Target.AttachedToTargetEvent) => void;
 

@@ -5,9 +5,9 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { ConfigurationError, EngineError, raceAbort, withTimeout } from '@e2e-dev/core/engine';
+import { Connection, pipeTransport } from '@e2e-dev/dom/cdp';
 import { browserOfProduct, BROWSER_TITLES, type BrowserLaunchOptions, type BrowserName, type CdpTarget } from '../browser-connection.ts';
 import { launchSupportProblem, runnableExecutable } from '../install.ts';
-import { Connection, pipeTransport } from './cdp/connection.ts';
 import { connectionFailure, openCdpSocket, type ConnectOptions } from './cdp/socket.ts';
 import { killGroup, startWatchdog, type Watchdog } from './watchdog.ts';
 

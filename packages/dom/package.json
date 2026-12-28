@@ -47,6 +47,7 @@
   },
   "devDependencies": {
     "@e2e-dev/core": "workspace:*",
+    "@types/node": "26.6.12",
     "devtools-protocol": "0.0.1779893",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

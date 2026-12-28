@@ -1,7 +1,7 @@
 import { compileFunction } from 'node:vm';
 import type { Protocol } from 'devtools-protocol';
 import { TestError, validateJsonValue } from '@e2e-dev/core/engine';
-import type { Session } from './cdp/connection.ts';
+import type { Session } from '@e2e-dev/dom/cdp';
 
 export class EvaluateError extends Error {}
 

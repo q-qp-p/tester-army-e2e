@@ -41,6 +41,7 @@ import {
   type ViewportSize,
 } from '@e2e-dev/core/engine';
 import type { AppOpenOptions } from '@e2e-dev/core';
+import type { Session } from '@e2e-dev/dom/cdp';
 import type { BrowserMembers } from '../browser.ts';
 import { BROWSER_TITLES, type BrowserName } from '../browser-connection.ts';
 import type { ClockCall } from '../clock.ts';
@@ -68,7 +69,6 @@ import { RequestTrackerHub } from '../request-tracker.ts';
 import { createChromiumBrowser } from './browser.ts';
 import { captureScreenshot } from './capture.ts';
 import { HeldInput } from './cdp/input.ts';
-import type { Session } from './cdp/connection.ts';
 import { CdpDownloadManager, downloadCancelSignal } from './downloads.ts';
 import { isDisconnectedError, isNavigationRaceError, isTabClosedError, translateCdpError, translateReadError } from './errors.ts';
 import type { LaunchedChromium } from './launch.ts';

@@ -1,9 +1,8 @@
 import type { Protocol } from 'devtools-protocol';
 import type { EngineEvent } from '@e2e-dev/core/engine';
-import { consoleText, exceptionEvent, levelOf, locationOf } from '@e2e-dev/dom/cdp';
+import { consoleText, exceptionEvent, levelOf, locationOf, type Session } from '@e2e-dev/dom/cdp';
 import { pageLogSize } from '../app-log.ts';
 import type { BrowserName } from '../browser-connection.ts';
-import type { Session } from './cdp/connection.ts';
 import type { CdpNetworkTrace } from './network-trace.ts';
 import type { CdpPage } from './page.ts';
 

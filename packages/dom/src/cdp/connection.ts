@@ -157,7 +157,13 @@ export class Connection {
   constructor(private readonly transport: Transport) {
     this.root = new Session(this, '');
     transport.onMessage((decoded) => {
-      const message = readMessage(decoded);
+      let message: Message | undefined;
+      try {
+        message = readMessage(decoded);
+      } catch {
+        this.close();
+        return;
+      }
       if (message !== undefined) this.dispatch(message);
     });
     transport.onClose(() => this.handleClose());
@@ -327,6 +333,14 @@ export class Session {
       if (signal?.aborted) cancel();
       else signal?.addEventListener('abort', cancel, { once: true });
     });
+  }
+
+  isDetached(): boolean {
+    return this.detached;
+  }
+
+  onConnectionClose(handler: () => void): () => void {
+    return this.connection.onClose(handler);
   }
 
   onDetach(handler: () => void): () => void {

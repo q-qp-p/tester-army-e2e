@@ -739,6 +739,9 @@ importers:
       '@e2e-dev/core':
         specifier: workspace:*
         version: link:../core
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
       devtools-protocol:
         specifier: 0.0.1779893
         version: 0.0.1779893

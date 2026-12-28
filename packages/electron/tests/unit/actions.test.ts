@@ -5,7 +5,7 @@ import { EngineError } from '@e2e-dev/core/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import { performOnNode, pressKey, type ActionContext } from '../../src/actions.ts';
 import { Budget, withBudget } from '../../src/budget.ts';
-import { Connection } from '../../src/cdp/connection.ts';
+import { Connection } from '@e2e-dev/dom/cdp';
 import { DevTools } from '../../src/devtools.ts';
 import type { NodeOps } from '../../src/in-page/node-ops.ts';
 import { PageTarget } from '../../src/page.ts';
@@ -121,13 +121,13 @@ describe('selectOption', () => {
 
 describe('pressKey', () => {
   it('fails at once when the browser connection drops after a navigation while the key is sent, not at its deadline', async () => {
-    let receive: (message: string) => void = () => undefined;
+    let receive: (message: unknown) => void = () => undefined;
     let drop: () => void = () => undefined;
     let page: PageTarget | undefined;
     const connection = new Connection({
       send: (message) => {
-        const { id, method }: { readonly id: number; readonly method: string } = JSON.parse(message);
-        if (method === 'Runtime.evaluate') queueMicrotask(() => receive(JSON.stringify({ id, result: { result: { value: true } } })));
+        const { id, method }: { readonly id: number; readonly method: string } = message;
+        if (method === 'Runtime.evaluate') queueMicrotask(() => receive({ id, result: { result: { value: true } } }));
         if (method === 'Input.dispatchKeyEvent') queueMicrotask(() => {
           page?.navigatedToDocument();
           drop();
@@ -148,16 +148,16 @@ describe('pressKey', () => {
   });
 
   it('fails at once when the browser connection drops after the key\'s session detached, not at its deadline', async () => {
-    let receive: (message: string) => void = () => undefined;
+    let receive: (message: unknown) => void = () => undefined;
     let drop: () => void = () => undefined;
     let page: PageTarget | undefined;
     const connection = new Connection({
       send: (message) => {
-        const { id, method }: { readonly id: number; readonly method: string } = JSON.parse(message);
-        if (method === 'Runtime.evaluate') queueMicrotask(() => receive(JSON.stringify({ id, result: { result: { value: true } } })));
+        const { id, method }: { readonly id: number; readonly method: string } = message;
+        if (method === 'Runtime.evaluate') queueMicrotask(() => receive({ id, result: { result: { value: true } } }));
         if (method === 'Input.dispatchKeyEvent') queueMicrotask(() => {
           page?.navigatedToDocument();
-          receive(JSON.stringify({ method: 'Target.detachedFromTarget', params: { sessionId: 'S1' } }));
+          receive({ method: 'Target.detachedFromTarget', params: { sessionId: 'S1' } });
           setImmediate(drop);
         });
       },

@@ -1,9 +1,9 @@
 
 import type { EngineEvent } from '@e2e-dev/core/engine';
 import type { Protocol } from 'devtools-protocol';
+import type { Session } from '@e2e-dev/dom/cdp';
 import { BODY_READ_TIMEOUT_MS, createNetworkTrace, raceTimeout, type BodyRead, type NetworkTrace, type RequestTiming, type ResponseFacts } from '../network-trace.ts';
 import { lowercaseNames } from '../protected-app.ts';
-import type { Session } from './cdp/connection.ts';
 
 interface TracedRequest {
   readonly requestId: string;

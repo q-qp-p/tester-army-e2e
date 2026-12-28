@@ -3,7 +3,7 @@ import type { EngineCall, PointerAction, ViewportPoint } from '@e2e-dev/core/eng
 import { performAtPoint, performOnNode, swipeWindow, type ActionContext } from '../../src/actions.ts';
 import type { Box } from '../../src/actionability.ts';
 import { withBudget } from '../../src/budget.ts';
-import { Connection, type Session } from '../../src/cdp/connection.ts';
+import { Connection, type Session } from '@e2e-dev/dom/cdp';
 import { HeldInput, Keyboard, Mouse, Touchscreen } from '../../src/cdp/input.ts';
 import { followOtherRenderers, touchEmulationError, type DevTools } from '../../src/devtools.ts';
 import { nextFrame, scrollTarget, viewportSize } from '../../src/in-page/node-ops.ts';
@@ -199,9 +199,9 @@ function frameHost(touchscreen: boolean): { readonly sent: Command[]; readonly f
   const sent: Command[] = [];
   const failures: unknown[] = [];
   const scopes: ('window' | 'frame')[] = [];
-  let onMessage: (message: string) => void = () => undefined;
+  let onMessage: (message: unknown) => void = () => undefined;
   const connection = new Connection({
-    send: (message) => void sent.push(JSON.parse(message) as Command),
+    send: (message) => void sent.push(message as Command),
     onMessage: (handler) => {
       onMessage = handler;
     },
@@ -218,7 +218,7 @@ function frameHost(touchscreen: boolean): { readonly sent: Command[]; readonly f
     failures,
     scopes,
     frameSent: () => sent.filter((command) => command.sessionId === 'F1').map((command) => command.method),
-    receive: (message) => onMessage(JSON.stringify(message)),
+    receive: (message) => onMessage(message),
   };
 }
 
@@ -684,7 +684,7 @@ describe('a touchscreen', () => {
     let dropped = (): void => undefined;
     const connection = new Connection({
       send: (message) => {
-        if (message.includes('"touchStart"')) queueMicrotask(dropped);
+        if ((message.params as { readonly type?: string }).type === 'touchStart') queueMicrotask(dropped);
       },
       onMessage: () => undefined,
       onClose: (handler) => {

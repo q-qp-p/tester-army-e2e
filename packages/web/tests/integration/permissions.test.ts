@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Connection } from '@e2e-dev/dom/cdp';
 import type { WebEngine } from '../../src/index.ts';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
-import { Connection } from '../../src/chromium/cdp/connection.ts';
 import { testPage, call, openHandle, startWorker, type OpenedHandle, type AnyWorker } from '../helpers/harness.ts';
 
 const operation = () => call({ timeoutMs: 30_000 });

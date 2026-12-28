@@ -1,5 +1,5 @@
 import { ConfigurationError, EngineError, InfrastructureError, isE2EError, TestError, translateCallFailure, type LocatorAction } from '@e2e-dev/core/engine';
-import { ProtocolError } from './cdp/connection.ts';
+import { ProtocolError } from '@e2e-dev/dom/cdp';
 
 export function stale(reason: string, cause?: unknown): EngineError {
   return new EngineError('NODE_STALE', reason, { retryable: true, ...(cause === undefined ? {} : { cause }) });

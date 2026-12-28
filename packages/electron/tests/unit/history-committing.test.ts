@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Connection } from '../../src/cdp/connection.ts';
+import { Connection } from '@e2e-dev/dom/cdp';
 import { PageTarget } from '../../src/page.ts';
 import { call, testSurface } from './helpers/surface.ts';
 
@@ -12,15 +12,16 @@ function runningSurface() {
 type Reply = { readonly result: object } | { readonly error: { readonly code: number; readonly message: string } };
 
 function scriptedSession(reply: (method: string, count: number, params: Record<string, unknown>) => Reply) {
-  let receive: (message: string) => void = () => undefined;
+  let receive: (message: unknown) => void = () => undefined;
   const counts = new Map<string, number>();
   const connection = new Connection({
     send: (raw) => {
-      const { id, method, params = {} }: { readonly id: number; readonly method: string; readonly params?: Record<string, unknown> } = JSON.parse(raw);
+      const { id, method } = raw;
+      const params = (raw.params ?? {}) as Record<string, unknown>;
       const count = (counts.get(method) ?? 0) + 1;
       counts.set(method, count);
       const response = reply(method, count, params);
-      queueMicrotask(() => receive(JSON.stringify({ id, ...response })));
+      queueMicrotask(() => receive({ id, ...response }));
     },
     onMessage: (handler) => {
       receive = handler;

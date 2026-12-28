@@ -1,6 +1,6 @@
 import { WebSocket } from 'ws';
+import { Connection, type Transport } from '@e2e-dev/dom/cdp';
 import type { CdpTarget } from '../../browser-connection.ts';
-import { Connection, type Transport } from './connection.ts';
 
 export interface ConnectOptions {
   readonly timeoutMs: number;

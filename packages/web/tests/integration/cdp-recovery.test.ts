@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FIRST_SCREEN, type EngineCall, type EngineEvent } from '@e2e-dev/core/engine';
-import { Connection } from '../../src/chromium/cdp/connection.ts';
+import { Connection } from '@e2e-dev/dom/cdp';
 import { connectChromium } from '../../src/chromium/launch.ts';
 import { CdpPage } from '../../src/chromium/page.ts';
 import type { WebConnectOptions, WebEngine, WebOptions } from '../../src/index.ts';

@@ -1,5 +1,5 @@
 import { EngineError, sleep, type Deadline } from '@e2e-dev/core/engine';
-import { ProtocolError, type Session } from './cdp/connection.ts';
+import { ProtocolError, type Session } from '@e2e-dev/dom/cdp';
 import { HeldInput, Keyboard, Mouse, Touchscreen, type InputTarget } from './cdp/input.ts';
 import { callForPlainData } from './evaluate.ts';
 

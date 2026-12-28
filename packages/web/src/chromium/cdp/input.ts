@@ -1,7 +1,6 @@
 import type { Protocol } from 'devtools-protocol';
 import { sleep, TestError, type KeyModifier } from '@e2e-dev/core/engine';
-import { KEY_LAYOUT, MAC_EDITING_COMMANDS, type KeyDescription } from '@e2e-dev/dom/cdp';
-import type { Session } from './connection.ts';
+import { KEY_LAYOUT, type KeyDescription, MAC_EDITING_COMMANDS, type Session } from '@e2e-dev/dom/cdp';
 
 type Modifier = Exclude<KeyModifier, 'ControlOrMeta'>;
 export type MouseButton = 'left' | 'right' | 'middle';

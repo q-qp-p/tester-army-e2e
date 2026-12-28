@@ -30,8 +30,8 @@ import {
   type ViewportPoint,
   withTimeout,
 } from '@e2e-dev/core/engine';
+import type { Session } from '@e2e-dev/dom/cdp';
 import { actionableTarget, beforeDeadline, confirmUnderPointer, ENDED, hundredths, missedUnderPointer, op, requireEditableFocus, RETRY_ALIGNS, toPage, waitFrames, waitFrameShown, waitReady, whole, type ActionableTarget, type Box, type NodeTarget } from './actionability.ts';
-import type { Session } from './cdp/connection.ts';
 import type { MouseButton } from './cdp/input.ts';
 import { classifyCdpActionError, isDisconnectedError, isNavigationRaceError, isPreMutationDetached, isStaleProtocolError, lostFocus, notActionable, stale, translateCdpError } from './errors.ts';
 import { nextFrame, reportChecked, type NodeOps, type PressVerdict } from './in-page/node-ops.ts';

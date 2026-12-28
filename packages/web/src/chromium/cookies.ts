@@ -1,9 +1,9 @@
 import { rejectUnknownOptions, TestError } from '@e2e-dev/core/engine';
 import type { Protocol } from 'devtools-protocol';
+import type { Session } from '@e2e-dev/dom/cdp';
 import type { Cookie, CookieFilter } from '../browser.ts';
 import { resolveCookieUrl, validateCookies } from '../cookies.ts';
 import type { StorageSnapshot } from '../storage-state.ts';
-import type { Session } from './cdp/connection.ts';
 
 function matches(cookie: Protocol.Network.Cookie, url: URL): boolean {
   const { hostname, pathname, protocol } = url;

@@ -1,7 +1,7 @@
 import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
+import { ProtocolError } from '@e2e-dev/dom/cdp';
 import { clockInstallLabel, clockTicks, clockTicksLabel, clockTime, clockTimeLabel, translateClockError } from '../../src/clock.ts';
-import { ProtocolError } from '../../src/chromium/cdp/connection.ts';
 import { pageCrashed, PageScriptError } from '../../src/chromium/errors.ts';
 import { clockScript } from '../../src/chromium/page.ts';
 import { clockControl } from '../../src/chromium/in-page/clock.ts';

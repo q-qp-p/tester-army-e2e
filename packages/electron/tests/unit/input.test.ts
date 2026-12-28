@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Session } from '../../src/cdp/connection.ts';
+import type { Session } from '@e2e-dev/dom/cdp';
 import { hasKey, HeldInput, Keyboard, Mouse, type InputTarget } from '../../src/cdp/input.ts';
 import { PageTarget } from '../../src/page.ts';
 

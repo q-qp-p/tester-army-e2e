@@ -7,12 +7,12 @@ import {
   type EngineCall, type EngineEvent,
 } from '@e2e-dev/core/engine';
 import type { Protocol } from 'devtools-protocol';
+import type { Connection } from '@e2e-dev/dom/cdp';
 import type { DownloadedFile } from '../browser.ts';
 import { downloadTimeout } from '../downloads.ts';
 import { callTimedOut } from '../operation-budget.ts';
 import type { LeaseDownloads } from '../provider.ts';
 import { message, sanitizeFilename } from '../support.ts';
-import type { Connection } from './cdp/connection.ts';
 
 interface Settings {
   readonly dir: string;

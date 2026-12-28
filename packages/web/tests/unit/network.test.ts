@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EngineEvent } from '@e2e-dev/core/engine';
-import type { Session } from '../../src/chromium/cdp/connection.ts';
+import type { Session } from '@e2e-dev/dom/cdp';
 import { CdpNetworkTrace } from '../../src/chromium/network-trace.ts';
 
 type NetworkEvent = Extract<EngineEvent, { type: 'network' }>;

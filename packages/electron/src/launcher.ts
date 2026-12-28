@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
-import { Connection, pipeTransport } from './cdp/connection.ts';
+import { Connection, pipeTransport } from '@e2e-dev/dom/cdp';
 
 const STDERR_LINES = 50;
 
@@ -81,7 +81,7 @@ export class ElectronProcess {
       detached: process.platform !== 'win32',
     });
     running.add(this);
-    this.browser = new Connection(pipeTransport(this.child.stdio[3] as Writable, this.child.stdio[4] as Readable));
+    this.browser = new Connection(pipeTransport(this.child.stdio[4] as Readable, this.child.stdio[3] as Writable, 'json'));
     this.exited = new Promise((resolve) => {
       const done = (exit: ProcessExit): void => {
         if (this.exit !== undefined) return;

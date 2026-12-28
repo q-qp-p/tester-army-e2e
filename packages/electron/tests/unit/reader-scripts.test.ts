@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { READER_INIT_SCRIPTS } from '@e2e-dev/dom';
-import { Connection, type Transport } from '../../src/cdp/connection.ts';
+import { Connection, type Transport } from '@e2e-dev/dom/cdp';
 import { startWindow } from '../../src/devtools.ts';
 
 interface Sent {
@@ -12,7 +12,7 @@ interface Sent {
 function connect(): { readonly connection: Connection; readonly sent: Sent[] } {
   const sent: Sent[] = [];
   const transport: Transport = {
-    send: (message) => void sent.push(JSON.parse(message) as Sent),
+    send: (message) => void sent.push(message as Sent),
     onMessage: () => undefined,
     onClose: () => undefined,
     close: () => undefined,

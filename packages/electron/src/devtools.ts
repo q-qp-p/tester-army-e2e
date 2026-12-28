@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { EngineError } from '@e2e-dev/core/engine';
 import { decodeJsonTransfer, encodeJsonTransfer, READER_INIT_SCRIPTS, readSemanticsFunction, REGISTRY_KEY, type JsonTransfer, type RawObservedNode, type SemanticMode } from '@e2e-dev/dom';
-import type { Connection, Session } from './cdp/connection.ts';
+import type { Connection, Session } from '@e2e-dev/dom/cdp';
 import { closedWindow, stale } from './errors.ts';
 import { inView } from './in-page/in-view.ts';
 import { activeUnder, nodeOp, queryAll, type NodeOps } from './in-page/node-ops.ts';

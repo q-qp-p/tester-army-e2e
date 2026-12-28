@@ -1,6 +1,6 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { Connection, type Transport } from '../../src/chromium/cdp/connection.ts';
+import { Connection, type Transport } from '@e2e-dev/dom/cdp';
 import { CdpPage } from '../../src/chromium/page.ts';
 import { readDocument, type ReadSettings } from '../../src/chromium/read.ts';
 

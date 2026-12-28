@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { secrets, type JsonValue } from '@e2e-dev/core';
-import { ProtocolError } from '../../src/chromium/cdp/connection.ts';
+import { ProtocolError } from '@e2e-dev/dom/cdp';
 import { ChromiumSurface } from '../../src/chromium/surface.ts';
 import type { CdpPage } from '../../src/chromium/page.ts';
 import { selectorNode } from '../helpers/locators.ts';

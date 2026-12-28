@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { keyChord } from '../../src/actions.ts';
 import { Budget } from '../../src/budget.ts';
-import { Connection } from '../../src/cdp/connection.ts';
+import { Connection } from '@e2e-dev/dom/cdp';
 import { DialogRouter } from '../../src/dialogs.ts';
 import { resolveOptions } from '../../src/options.ts';
 import { Windows } from '../../src/windows.ts';
@@ -46,14 +46,14 @@ function launchOnStandIn(attach: () => Promise<void>, timeoutMs: number) {
       };
       new Function('require', '__filename', 'process', readFileSync(file, 'utf8'))((name: string) => (name === 'electron' ? { app } : own(name)), file, fakeProcess);
     }
-    let deliver: (message: string) => void = () => undefined;
+    let deliver: (message: unknown) => void = () => undefined;
     browser = new Connection({
       send(raw) {
-        const { id, method } = JSON.parse(raw) as { id: number; method: string };
+        const { id, method } = raw as { id: number; method: string };
         if (method !== 'Target.setAutoAttach') return;
         attach().then(
-          () => deliver(JSON.stringify({ id, result: {} })),
-          (error: Error) => deliver(JSON.stringify({ id, error: { code: -32000, message: error.message } })),
+          () => deliver({ id, result: {} }),
+          (error: Error) => deliver({ id, error: { code: -32000, message: error.message } }),
         );
       },
       onMessage: (handler) => {

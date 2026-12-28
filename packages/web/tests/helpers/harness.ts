@@ -10,12 +10,12 @@ import {
   type EngineStepFactory,
 } from '@e2e-dev/core/engine';
 import { createScreen, type ScreenContext } from '@e2e-dev/core/lib/locator/screen';
+import { Connection } from '@e2e-dev/dom/cdp';
 import type { WebScreenMembers, WebScreen } from '../../src/fixtures.ts';
 import { web, type WebEngine } from '../../src/engine.ts';
 import type { WebOptions } from '../../src/options.ts';
 import type { WebResource } from '../../src/provider.ts';
 import { urlResolver } from '../../src/page-members.ts';
-import { Connection } from '../../src/chromium/cdp/connection.ts';
 import type { LaunchedChromium } from '../../src/chromium/launch.ts';
 import { createChromiumBrowser } from '../../src/chromium/browser.ts';
 import { chromiumScreenHooks } from '../../src/chromium/page-members.ts';

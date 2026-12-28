@@ -8,6 +8,7 @@ import {
   type ViewportSize,
 } from '@e2e-dev/core/engine';
 import { urlPattern } from '@e2e-dev/dom';
+import { ProtocolError } from '@e2e-dev/dom/cdp';
 import type { BrowserMembers, CookieFilter, PageResponse, RouteMatcher, RouteOptions, WebMetadata, WebRequest, WebRoute } from '../browser.ts';
 import { clockInstallLabel, clockTicks, clockTicksLabel, clockTime, clockTimeLabel, pausedInThePast, translateClockError, type ClockCall } from '../clock.ts';
 import { cookieUrlsLabel, resolveCookieUrls } from '../cookies.ts';
@@ -26,7 +27,6 @@ import {
   type TrackRequestsPattern,
 } from '../request-tracker.ts';
 import { patternLabel, routeTimes, toRoutePattern } from '../route-pattern.ts';
-import { ProtocolError } from './cdp/connection.ts';
 import { clearCookies, getCookies, setCookies } from './cookies.ts';
 import type { DownloadWait } from './downloads.ts';
 import { isDisconnectedError, translateCdpError } from './errors.ts';

@@ -1,6 +1,6 @@
 import { CallBudget, callAborted, ConfigurationError, EngineError, raceAbort, TestError, withTimeout, type EngineCall, type EngineScreenshotOptions, type ObservationPixels, type ScreenshotScale } from '@e2e-dev/core/engine';
 import { CLOSED_SHADOW_ROOTS_KEY, placeMasks, removeMasks, SECURE_FIELD_SELECTOR, type MaskState } from '@e2e-dev/dom';
-import type { Session } from './cdp/connection.ts';
+import type { Session } from '@e2e-dev/dom/cdp';
 import { translateCdpError } from './errors.ts';
 import { withOwnBuiltins } from './own-builtins.ts';
 import { newObjectGroup, paintsWithoutWorld, type CdpPage } from './page.ts';

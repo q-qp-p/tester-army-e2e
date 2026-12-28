@@ -1,9 +1,9 @@
 
 import type { Protocol } from 'devtools-protocol';
+import type { Session } from '@e2e-dev/dom/cdp';
 import { raceTimeout } from '../network-trace.ts';
 import { lowercaseNames } from '../protected-app.ts';
 import type { RequestTrackerHub, TrackedResponseSource } from '../request-tracker.ts';
-import type { Session } from './cdp/connection.ts';
 import type { WebRequest } from '../browser.ts';
 import { loadFromCache, refetchable, requestView } from './network.ts';
 

@@ -9,12 +9,12 @@ import {
 } from '@e2e-dev/core/engine';
 import { urlPattern } from '@e2e-dev/dom';
 import type { Protocol } from 'devtools-protocol';
+import { ProtocolError, type Session } from '@e2e-dev/dom/cdp';
 import type { BrowserMembers, PageResponse, WebRequest, WebRoute } from '../browser.ts';
 import { configuredHeadersFor, lowercaseNames } from '../protected-app.ts';
 import { parseContinue, parseFulfill, requireNoArguments, type ContinueDecision, type FulfillDecision } from '../route-options.ts';
 import { routeMethodMatches, routePatternsEqual, toRoutePattern, toWaitPattern, type NormalizedRoutePattern, type RouteLimit } from '../route-pattern.ts';
 import { message, type BackgroundHandlers } from '../support.ts';
-import { ProtocolError, type Session } from './cdp/connection.ts';
 import { isDisconnectedError } from './errors.ts';
 import { statusPhrase } from './status-phrase.ts';
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Deadline, type EngineCall } from '@e2e-dev/core/engine';
 import { performAtPoint, withModifiers, type ActionContext } from '../../src/actions.ts';
 import { Budget } from '../../src/budget.ts';
-import type { Session } from '../../src/cdp/connection.ts';
+import type { Session } from '@e2e-dev/dom/cdp';
 import { HeldInput, Keyboard } from '../../src/cdp/input.ts';
 import { PageTarget } from '../../src/page.ts';
 import type { AppWindow } from '../../src/windows.ts';
