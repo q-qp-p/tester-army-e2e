@@ -543,20 +543,38 @@ interface Scroller extends ScrollBox {
   readonly hittable: boolean;
 }
 
-export function scrollBoxOf(entry: ProjectedNode | undefined): Scroller | undefined {
-  for (let current = entry; current !== undefined; current = current.parent) {
-    const box = current.kind === HORIZONTAL_SCROLL_KIND ? undefined : scrollBox(current);
-    if (box !== undefined) return box;
-  }
-  return undefined;
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-export function scrollerBeside(point: Point, { parent }: ProjectedNode): ProjectedNode | undefined {
-  for (let current = parent; current !== undefined; current = current.parent) {
-    const box = scrollsSideways(current) ? scrollBox(current) : undefined;
-    if (box !== undefined && !contains(box, point) && contains(box, { ...point, x: box.x })) return current;
+export function scrollBoxOf(found: ProjectedNode, viewportSize: number, keyboard: Rect | undefined, beside?: Point): Scroller | undefined {
+  const axis = beside === undefined ? 'y' : 'x';
+  const size = beside === undefined ? 'height' : 'width';
+  const { rect } = found.raw;
+  const start = rect[axis];
+  const end = start + rect[size];
+  const reachable = !found.raw.enabled || found.raw.hittable;
+  const onScreen = !found.raw.invisible && start >= 0 && end <= viewportSize;
+  const clearOfKeys = keyboard === undefined || !overlaps(rect, keyboard);
+  const fullyShown = reachable && onScreen && clearOfKeys;
+  let fallback: Scroller | undefined;
+  for (let current = found.parent; current !== undefined; current = current.parent) {
+    if (beside === undefined ? current.kind === HORIZONTAL_SCROLL_KIND : !scrollsSideways(current)) continue;
+    const box = scrollBox(current);
+    if (box === undefined) continue;
+    if (beside !== undefined && (beside.y < box.y || beside.y > box.y + box.height)) continue;
+    const hangsOutside = start < box[axis] || end > box[axis] + box[size];
+    if (current.raw.overflows && hangsOutside) {
+      if (!fullyShown) fallback ??= box;
+      continue;
+    }
+    if (beside === undefined || fallback !== undefined || !contains(box, beside)) return box;
   }
-  return undefined;
+  return fallback;
+}
+
+export function scrollerBeside(point: Point, found: ProjectedNode, viewportWidth: number, keyboard: Rect | undefined): ProjectedNode | undefined {
+  return scrollBoxOf(found, viewportWidth, keyboard, point)?.entry;
 }
 
 export function isScrolledAway(point: Point, { parent }: ProjectedNode): boolean {

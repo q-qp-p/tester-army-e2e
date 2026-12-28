@@ -3,6 +3,7 @@
 #import "Pending.h"
 
 #import <dlfcn.h>
+#import <objc/message.h>
 
 const NSInteger E2EFailureDelivered = 2;
 const NSInteger E2EFailureMissing = 3;
@@ -34,6 +35,7 @@ const NSInteger E2EFailureMissing = 3;
 - (void)notifyOnNextOccurrenceOfUserTestingEvent:(NSString *)event handler:(dispatch_block_t)handler;
 - (NSDictionary *)defaultParameters;
 - (id)requestSnapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters error:(NSError **)error;
+- (id)accessibilityElement;
 - (NSArray *)activeForegroundApplications;
 - (BOOL)hasKeyboardFocus;
 - (uint64_t)traits;
@@ -199,6 +201,49 @@ static BOOL SendText(void (NS_NOESCAPE ^write)(XCPointerEventPath *), NSError **
   if ([object respondsToSelector:@selector(hasKeyboardFocus)] && [object hasKeyboardFocus]) flags |= 1;
   if ([object respondsToSelector:@selector(traits)] && ([object traits] & UIAccessibilityTraitHeader)) flags |= 2;
   return flags;
+}
+
++ (nullable NSValue *)visiblePointOf:(id<XCUIElementSnapshot>)node before:(NSDate *)deadline timedOut:(BOOL *)timedOut {
+  if (timedOut) *timedOut = NO;
+  __block NSValue *point = nil;
+  Reach(^{
+    id object = node;
+    if (![object respondsToSelector:@selector(accessibilityElement)]) return;
+    id element = [object accessibilityElement];
+    if (!element) return;
+    NSTimeInterval remaining = deadline.timeIntervalSinceNow;
+    if (remaining <= 0) {
+      if (timedOut) *timedOut = YES;
+      return;
+    }
+    Class sessionClass = NSClassFromString(@"XCTRunnerDaemonSession");
+    SEL shared = NSSelectorFromString(@"sharedSession");
+    SEL fetch = NSSelectorFromString(@"fetchAttributes:forElement:reply:");
+    if (![sessionClass respondsToSelector:shared]) return;
+    id session = ((id (*)(id, SEL))objc_msgSend)(sessionClass, shared);
+    if (![session respondsToSelector:fetch]) return;
+    NSString *key = @"XC_kAXXCAttributeVisiblePoint";
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    __block id value = nil;
+    ((void (*)(id, SEL, id, id, void (^)(id, NSError *)))objc_msgSend)(session, fetch, @[key], element, ^(id reply, NSError *err) {
+      (void)err;
+      if ([reply isKindOfClass:NSDictionary.class]) value = reply[key];
+      dispatch_semaphore_signal(done);
+    });
+    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(remaining * NSEC_PER_SEC))) != 0) {
+      if (timedOut) *timedOut = YES;
+      return;
+    }
+    if ([value isKindOfClass:NSValue.class]) {
+      point = value;
+    } else if ([value isKindOfClass:NSDictionary.class]) {
+      CGPoint decoded = CGPointZero;
+      if (CGPointMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)value, &decoded)) {
+        point = [NSValue valueWithCGPoint:decoded];
+      }
+    }
+  }, nil);
+  return point;
 }
 
 + (NSArray<XCUIApplication *> *)foreground {

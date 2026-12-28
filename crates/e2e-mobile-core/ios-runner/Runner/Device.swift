@@ -275,7 +275,7 @@ final class Device {
 
   /// The tree of the app in front, or of `app`, as preorder rows `[depth, type, flags, x, y, width, height, identifier,
   /// label, value, placeholder]` with trailing empty texts left out. Flags: 1 disabled, 2 selected, 4 keyboard focus,
-  /// 8 heading. A very deep tree makes accessibility fail, so the depth steps down until it answers.
+  /// 8 heading, 16 scroller overflows its bounds. A very deep tree makes accessibility fail, so the depth steps down until it answers.
   private func snapshot(app named: String?, levels: Int, children: Int) throws -> Response {
     let front = named.map(app) ?? foreground()
     let deepest = levels > 0 ? levels : 56
@@ -294,17 +294,35 @@ final class Device {
     var truncated = limit < deepest
     var keyboardTruncated = false
 
-    var rows = JSON()
-    rows.text.reserveCapacity(64 << 10)
+    var captured: [Captured] = []
+    captured.reserveCapacity(256)
     func noteCut(_ node: XCUIElementSnapshot, _ depth: Int) {
       truncated = true
       keyboardTruncated = keyboardTruncated || depth <= 2 || node.elementType == .window
     }
     func visit(_ node: XCUIElementSnapshot, _ depth: Int) {
-      if !rows.text.isEmpty { rows.text += "," }
-      let own = E2EPrivate.flags(of: node), frame = node.frame
+      let own = E2EPrivate.flags(of: node)
       let flags = (node.isEnabled ? 0 : 1) | (node.isSelected ? 2 : 0) | own << 2
-      rows.text += "[\(depth),\(node.elementType.rawValue),\(flags)"
+      captured.append(Captured(node: node, depth: depth, flags: flags))
+      // Accessibility cuts the tree here without saying whether there was more.
+      if depth + 1 >= limit { return noteCut(node, depth) }
+      for (position, child) in node.children.enumerated() {
+        if children > 0, position == children { return noteCut(node, depth) }
+        visit(child, depth + 1)
+      }
+    }
+    visit(root, 0)
+
+    if fast.contains("snapshot") {
+      Self.markOverflowScrollers(&captured)
+    }
+
+    var rows = JSON()
+    rows.text.reserveCapacity(64 << 10)
+    for item in captured {
+      if !rows.text.isEmpty { rows.text += "," }
+      let node = item.node, frame = node.frame
+      rows.text += "[\(item.depth),\(node.elementType.rawValue),\(item.flags)"
       for value in [frame.minX, frame.minY, frame.width, frame.height] {
         rows.text += ","
         rows.number(value)
@@ -316,14 +334,7 @@ final class Device {
         rows.string(text)
       }
       rows.text += "]"
-      // Accessibility cuts the tree here without saying whether there was more.
-      if depth + 1 >= limit { return noteCut(node, depth) }
-      for (position, child) in node.children.enumerated() {
-        if children > 0, position == children { return noteCut(node, depth) }
-        visit(child, depth + 1)
-      }
     }
-    visit(root, 0)
 
     var out = JSON()
     out.text = "{\"app\":"
@@ -331,6 +342,82 @@ final class Device {
     out.text += ",\"orientation\":\(fast.contains("touch") ? front.interfaceOrientation() : 0),\"scale\":\(UIScreen.main.scale)"
     out.text += ",\"screen\":[\(UIScreen.main.bounds.width),\(UIScreen.main.bounds.height)],\"truncated\":\(truncated),\"keyboardTruncated\":\(keyboardTruncated),\"nodes\":[\(rows.text)]}"
     return Response(json: out.text)
+  }
+
+  private struct Captured {
+    let node: XCUIElementSnapshot
+    let depth: Int
+    var flags: Int
+  }
+
+  /// Sets flag bit 16 on the scrollers with a control that is wholly outside their frame and passes UIKit's hit test
+  /// there. Text and rows that a scroller cuts at its edge are what any list has, and are not asked about.
+  private static func markOverflowScrollers(_ captured: inout [Captured]) {
+    var screen = CGRect.zero
+    for item in captured {
+      let type = item.node.elementType
+      let frame = item.node.frame
+      if (type == .application || type == .window), !frame.isNull, !frame.isEmpty,
+         frame.width.isFinite, frame.height.isFinite, frame.width * frame.height > screen.width * screen.height
+      {
+        screen = frame
+      }
+    }
+    if screen.isEmpty { return }
+
+    var scrollers: [(at: Int, candidates: [Int])] = []
+    var open: [(at: Int, slot: Int?, skip: Bool)] = []
+    for (at, item) in captured.enumerated() {
+      while let last = open.last, captured[last.at].depth >= item.depth { open.removeLast() }
+      let type = item.node.elementType
+      let frame = item.node.frame
+      let finite = !frame.isNull && !frame.isEmpty && frame.minX.isFinite && frame.minY.isFinite && frame.width.isFinite && frame.height.isFinite
+      let skip = (open.last?.skip ?? false) || type == .webView
+      let onScreen = finite ? frame.intersection(screen) : .null
+      let interactive = type == .button || type == .link || type == .textField || type == .secureTextField
+        || type == .searchField || type == .textView || type == .switch || type == .toggle
+        || type == .checkBox || type == .radioButton || type == .slider
+      if !skip, interactive, !onScreen.isNull, !onScreen.isEmpty {
+        for ancestor in open {
+          guard let slot = ancestor.slot else { continue }
+          if scrollers[slot].candidates.count < 3, !captured[ancestor.at].node.frame.intersects(onScreen) {
+            scrollers[slot].candidates.append(at)
+          }
+        }
+      }
+      let isScroller = !skip && finite && (type == .scrollView || type == .table || type == .collectionView) && frame.intersects(screen)
+      let slot: Int? = isScroller ? {
+        scrollers.append((at, []))
+        return scrollers.count - 1
+      }() : nil
+      open.append((at, slot, skip))
+    }
+
+    var remaining = 8
+    let deadline = Date(timeIntervalSinceNow: 0.25)
+    var points: [Int: CGPoint?] = [:]
+    for entry in scrollers {
+      let scrollerFrame = captured[entry.at].node.frame
+      for candidate in entry.candidates {
+        let point: CGPoint?
+        if let probed = points[candidate] {
+          point = probed
+        } else {
+          if remaining == 0 { continue }
+          remaining -= 1
+          var timedOut = ObjCBool(false)
+          let probed = E2EPrivate.visiblePoint(of: captured[candidate].node, before: deadline, timedOut: &timedOut)?.cgPointValue
+          if timedOut.boolValue { return }
+          points[candidate] = probed
+          point = probed
+        }
+        guard let point, point.x.isFinite, point.y.isFinite else { continue }
+        if screen.contains(point), captured[candidate].node.frame.contains(point), !scrollerFrame.contains(point) {
+          captured[entry.at].flags |= 16
+          break
+        }
+      }
+    }
   }
 }
 

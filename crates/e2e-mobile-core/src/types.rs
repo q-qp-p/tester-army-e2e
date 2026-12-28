@@ -294,6 +294,10 @@ pub struct RawNode {
     pub hint_showing: bool,
     pub heading: bool,
     pub scrollable: bool,
+    /// A descendant outside this scroller's frame passed UIKit's hit test with a visible point on screen.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub overflows: bool,
     /// Content a vertical scroller holds above what it shows.
     pub hidden_above: bool,
     /// Content a vertical scroller holds below what it shows.

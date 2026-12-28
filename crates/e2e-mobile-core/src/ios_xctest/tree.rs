@@ -86,6 +86,7 @@ fn node(index: usize, row: Row) -> RawNode {
     node.focused = row.flags & 4 != 0;
     node.heading = row.flags & 8 != 0;
     node.scrollable = scrolls(role);
+    node.overflows = node.scrollable && row.flags & 16 != 0;
     node.secure = role == "SecureTextField";
     match role {
         "Switch" | "Toggle" | "CheckBox" | "RadioButton" => node.checked = value.as_deref().and_then(toggled),
@@ -279,20 +280,20 @@ fn scroll_bar(node: &RawNode) -> Option<ScrollBar> {
 fn mark_hittable(nodes: &mut [RawNode], ends: &[usize], viewport: ViewportSize, keyboard: KeyboardInfo) {
     let alert = alert(nodes).map(|at| at..ends[at]);
     let bars: Vec<Bar> = (0..nodes.len()).filter_map(|at| Bar::at(nodes, ends, at, viewport)).collect();
-    // The scrollers around the current node, with their depth.
-    let mut around: Vec<(u32, Rect)> = Vec::new();
+    // The scrollers around the current node, with their depth, frame, and whether they clip to their bounds.
+    let mut around: Vec<(u32, Rect, bool)> = Vec::new();
     for (at, node) in nodes.iter_mut().enumerate() {
-        while around.last().is_some_and(|(outer, _)| *outer >= node.depth) {
+        while around.last().is_some_and(|(outer, ..)| *outer >= node.depth) {
             around.pop();
         }
         let center = node.rect.center();
         let under_keyboard = matches!(keyboard, KeyboardInfo::Visible { frame } if !node.on_keyboard && frame.contains(center));
         let behind_alert = alert.as_ref().is_some_and(|alert| !alert.contains(&at));
         let under_bar = !around.is_empty() && bars.iter().any(|bar| bar.covers(at, center));
-        let shown = !node.rect.is_empty() && viewport.contains(center) && around.iter().all(|(_, frame)| frame.contains(center));
+        let shown = !node.rect.is_empty() && viewport.contains(center) && around.iter().all(|(_, frame, clips)| !*clips || frame.contains(center));
         node.hittable = node.enabled && shown && !under_keyboard && !behind_alert && !under_bar;
         if node.scrollable && !node.rect.is_empty() {
-            around.push((node.depth, node.rect));
+            around.push((node.depth, node.rect, !node.overflows));
         }
     }
 }
@@ -319,7 +320,7 @@ fn mark_invisible(nodes: &mut [RawNode], viewport: ViewportSize) {
                 nodes[*parent].invisible = false;
             }
         }
-        if nodes[at].scrollable && !empty {
+        if nodes[at].scrollable && !nodes[at].overflows && !empty {
             around.push((depth, part));
         }
         parents.push(at);
@@ -706,6 +707,34 @@ mod tests {
         );
         assert_eq!(hittable(&read), ["Row", "Vertical scroll bar, 3 pages", "Back", "In a sheet"]);
         assert_eq!((read.nodes[3].hidden_above, read.nodes[3].hidden_below), (false, true));
+    }
+
+    #[test]
+    fn an_overflowing_scroller_keeps_its_outside_on_screen_controls_visible_and_hittable() {
+        let read = snapshot(
+            1,
+            json!([
+                [0, 2, 0, 0, 0, 400, 800],
+                [1, 4, 0, 0, 0, 400, 800],
+                [2, 1, 0, 0, 0, 400, 800],
+                [3, 46, 16, 20, 100, 300, 60, "scroll-bar"],
+                [4, 9, 0, 30, 40, 200, 20, "scroll-under-bar", "UnderBar"],
+                [4, 9, 0, 30, 110, 200, 40, "scroll-inside", "Inside"],
+                [4, 9, 0, 30, 180, 200, 40, "scroll-below", "Below"],
+                [4, 9, 0, 30, 850, 200, 40, "scroll-off", "Off"],
+                [3, 21, 0, 0, 0, 400, 90],
+                [4, 9, 0, 0, 40, 60, 40, "", "Back"],
+                [3, 46, 0, 20, 300, 300, 60, "clipped-bar"],
+                [4, 9, 0, 30, 380, 200, 40, "clipped-below", "Clipped"]
+            ]),
+        );
+        assert_eq!(hittable(&read), ["Inside", "Below", "Back"]);
+        assert!(read.nodes[3].overflows);
+        assert!(!read.nodes[6].invisible);
+        assert!(read.nodes[7].invisible);
+        assert!(read.nodes[11].invisible);
+        assert_eq!((read.nodes[3].hidden_above, read.nodes[3].hidden_below), (true, true));
+        assert_eq!((read.nodes[10].hidden_above, read.nodes[10].hidden_below), (false, true));
     }
 
     #[test]

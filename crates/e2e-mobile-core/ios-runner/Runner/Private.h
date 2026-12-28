@@ -54,6 +54,10 @@ typedef struct {
 /// What XCUIElementSnapshot leaves out: 1 has the keyboard focus, 2 is a heading.
 + (NSInteger)flagsOf:(id<XCUIElementSnapshot>)node;
 
+/// The point UIKit's hit test finds the element visible at before `deadline`, when accessibility reports one.
+/// Sets `timedOut` if the accessibility server did not reply in time.
++ (nullable NSValue *)visiblePointOf:(id<XCUIElementSnapshot>)node before:(NSDate *)deadline timedOut:(BOOL *)timedOut;
+
 /// The apps in front, the topmost first. A system alert makes SpringBoard the one.
 + (NSArray<XCUIApplication *> *)foreground;
 

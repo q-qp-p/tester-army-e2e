@@ -1934,6 +1934,70 @@ describe('deterministic actions', () => {
       expect(pans(h)).toEqual([]);
     });
 
+    const bar = { role: 'ScrollView', rect: { x: 20, y: 60, width: 200, height: 80 }, scrollable: true, overflows: true };
+
+    it('leaves visible buttons hanging outside an overflowing bar in place', async () => {
+      const h = await listHarness({
+        ...LIST_SNAPSHOT,
+        keyboard: { state: 'visible', frame: { x: 230, y: 500, width: 160, height: 250 } },
+        nodes: [
+          SETTINGS_NODES[0]!,
+          { depth: 1, ...bar },
+          { depth: 2, role: 'button', label: 'Below', rect: { x: 30, y: 180, width: 160, height: 40 } },
+          { depth: 2, role: 'button', label: 'Disabled', enabled: false, rect: { x: 30, y: 240, width: 160, height: 40 } },
+          { depth: 2, role: 'button', label: 'Beside keyboard', rect: { x: 30, y: 540, width: 160, height: 40 } },
+          { depth: 2, role: 'button', label: 'Right', enabled: false, rect: { x: 240, y: 80, width: 120, height: 40 } },
+        ],
+      });
+      for (const name of ['Below', 'Disabled', 'Beside keyboard', 'Right']) {
+        await h.handle.perform!((await observed(h, name)).ref, { kind: 'scrollIntoView' }, operation());
+      }
+      expect(pans(h)).toEqual([]);
+    });
+
+    it('drags the outer list only for clipped buttons hanging outside an overflowing bar', async () => {
+      const h = await listHarness({
+        ...LIST_SNAPSHOT,
+        keyboard: { state: 'visible', frame: { x: 230, y: 500, width: 160, height: 250 } },
+        nodes: [
+          SETTINGS_NODES[0]!,
+          { depth: 1, role: 'ScrollView', rect: SCROLLER_RECT, hiddenAbove: true },
+          { depth: 2, ...bar },
+          { depth: 3, role: 'button', label: 'Inside', rect: { x: 30, y: 80, width: 160, height: 40 } },
+          { depth: 3, role: 'button', label: 'Beside keyboard', rect: { x: 30, y: 540, width: 160, height: 40 } },
+          { depth: 3, role: 'button', label: 'Clipped', rect: { x: 30, y: 820, width: 160, height: 40 } },
+          { depth: 3, role: 'button', label: 'Right', rect: { x: 360, y: 90, width: 50, height: 40 } },
+        ],
+      });
+      await h.handle.perform!((await observed(h, 'Inside')).ref, { kind: 'scrollIntoView' }, operation());
+      await h.handle.perform!((await observed(h, 'Beside keyboard')).ref, { kind: 'scrollIntoView' }, operation());
+      expect(pans(h)).toEqual([]);
+      await h.handle.perform!((await observed(h, 'Clipped')).ref, { kind: 'scrollIntoView' }, operation());
+      await h.handle.perform!((await observed(h, 'Right')).ref, { kind: 'scrollIntoView' }, operation());
+      expect(pans(h)).toMatchObject([{ from: { x: 115, y: 653 } }, { from: { x: 292.5, y: 290 } }]);
+    });
+
+    it('finishes when dragging an overflowing scroller brings its hanging button onto the screen', async () => {
+      let revealed = false;
+      const h = harness({ settle: false, transition: 0 });
+      h.fake.respond('snapshot', () => ({
+        ...LIST_SNAPSHOT,
+        nodes: [
+          SETTINGS_NODES[0]!,
+          { depth: 1, role: 'ScrollView', rect: { x: 20, y: 680, width: 200, height: 60 }, scrollable: true, overflows: true, hiddenBelow: !revealed },
+          { depth: 2, role: 'button', label: 'Hanging', rect: { x: 30, y: revealed ? 743 : 823, width: 160, height: 40 } },
+        ],
+      }));
+      h.fake.respond('swipe', () => {
+        revealed = true;
+        return {};
+      });
+      await openHandle(h);
+      await h.handle.perform!((await observed(h, 'Hanging')).ref, { kind: 'scrollIntoView' }, operation());
+      expect(revealed).toBe(true);
+      expect(pans(h)).toHaveLength(2);
+    });
+
     it('drags a card whose middle is past the side of its scroll container to the middle, and stops when that hardly moves it', async () => {
       const row = { x: 0, y: 200, width: 390, height: 120 };
       const cardAt = (x: number, role = 'ScrollView') => ({

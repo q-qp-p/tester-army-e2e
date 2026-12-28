@@ -6,7 +6,7 @@
 
 use super::device::{Device, SERVICE_STARTS, TICK, process_name};
 use super::objc::*;
-use super::tree::{Element, KEYBOARD_WINDOW, Modals, element_kind, kind, shows_what_is_behind};
+use super::tree::{Element, KEYBOARD_WINDOW, MAX_OVERFLOW_PROBES, Modals, element_kind, kind, overflow_candidates, proves_overflow, shows_what_is_behind};
 use crate::call::Call;
 use crate::types::*;
 use block2::RcBlock;
@@ -14,8 +14,10 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Imp, Method, Sel};
 use objc2::{msg_send, sel};
 use objc2_foundation::{NSArray, NSNumber, NSPoint, NSRect, NSString, NSValue};
-use std::sync::Once;
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
 
 const FRAMEWORK: &str = "/System/Library/PrivateFrameworks/AccessibilityPlatformTranslation.framework/AccessibilityPlatformTranslation";
@@ -28,14 +30,15 @@ mod request {
 }
 const USER_TESTING_SNAPSHOT: u64 = 52;
 
-/// XCTest's attribute numbers. UIKit works out visibility by hit testing every element, which takes seconds on a long
-/// list, so that one is never asked for.
+/// XCTest's attribute numbers. Bulk snapshots omit visibility because UIKit hit-tests every element, which takes
+/// seconds on a long list; `VISIBLE_POINT` is queried only for bounded scroll-overflow candidates.
 mod attribute {
     pub const LABEL: i64 = 2001;
     pub const FRAME: i64 = 2003;
     pub const TRAITS: i64 = 2004;
     pub const VALUE: i64 = 2006;
     pub const ACTIVATION_POINT: i64 = 2007;
+    pub const VISIBLE_POINT: i64 = 2062;
     pub const CHILDREN: i64 = 5001;
     pub const BASE_TYPE: i64 = 5004;
     pub const IDENTIFIER: i64 = 5019;
@@ -61,12 +64,21 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// How long the frontmost app may stay unknown before the bridge is taken for broken.
 const BRIDGE_PATIENCE: Duration = Duration::from_secs(2);
 
+/// Shared time budget for optional scroll-overflow visibility probes so a slow probe never discards a read tree.
+const OVERFLOW_BUDGET: Duration = Duration::from_millis(250);
+
+/// How long a probed overflow result is reused for an unchanged layout before asking UIKit again.
+const OVERFLOW_CACHE_TTL: Duration = Duration::from_secs(1);
+
 pub struct Accessibility {
     device: Device,
     keys: Keys,
     /// The bridge was ended once on this boot. If that did not help, another time will not either.
     restarted: bool,
     modals: Modals,
+    /// The layout that was last probed with every answer in time, when it was probed, and the scrollers that overflow in
+    /// it. A screen that is read again right away as it was is not probed again.
+    overflow_cache: Mutex<Option<(u64, Instant, Vec<usize>)>>,
 }
 
 struct Keys {
@@ -100,7 +112,7 @@ impl Accessibility {
             children: ns("UIAccessibilitySnapshotKeyChildren"),
             element: ns("UIAccessibilitySnapshotKeyElement"),
         };
-        Ok(Self { device: device.clone(), keys, restarted: false, modals: Modals::default() })
+        Ok(Self { device: device.clone(), keys, restarted: false, modals: Modals::default(), overflow_cache: Mutex::new(None) })
     }
 
     /// Asks the bridge, and answers `None` when it had nothing to say.
@@ -210,8 +222,12 @@ impl Accessibility {
         self.whole(app, elements, all, call).map(Some)
     }
 
-    fn whole(&self, app: &App, elements: Elements, extent: Extent, call: &Call) -> Outcome<Elements> {
-        if elements.list.iter().any(is_remote) { self.with_remote(&app.element, elements, extent, 0, call) } else { Ok(elements) }
+    fn whole(&self, app: &App, mut elements: Elements, extent: Extent, call: &Call) -> Outcome<Elements> {
+        // One tree of references serves both the probes and the pages.
+        let has_remote = elements.list.iter().any(is_remote);
+        let references = if has_remote { self.references(&app.element, extent, call)? } else { None };
+        self.mark_overflows(app, &mut elements.list, references.as_deref(), extent, call)?;
+        if has_remote { self.with_remote(references, elements, extent, 0, call) } else { Ok(elements) }
     }
 
     /// Whether the app answers at all. Its main thread does that, so an app that is held up takes as long as it is.
@@ -234,6 +250,12 @@ impl Accessibility {
             ("snapshotKeyHonorModalViews", &number(!extent.behind_modals)),
         ]);
         self.request(request::ATTRIBUTE, USER_TESTING_SNAPSHOT, Some(element), &dict(&[("parameter", &options)]), call)
+    }
+
+    /// The tree with what refers to each element, and what tells the ones of other processes. An element of the tree is no
+    /// reference. Only the `children` attribute of its parent has one.
+    fn references(&self, from: &AnyObject, extent: Extent, call: &Call) -> Outcome<Option<Id>> {
+        self.raw_tree(from, &[attribute::CHILDREN, attribute::AUTOMATION_TYPE], MAX_DEPTH, extent, call)
     }
 
     fn tree(&self, element: &AnyObject, extent: Extent, call: &Call) -> Outcome<Option<Elements>> {
@@ -269,13 +291,129 @@ impl Accessibility {
         }
     }
 
+    /// Marks the scroll views that do not clip to their bounds: UIKit says where a control outside one's frame can be
+    /// seen, if anywhere. `references` is the tree of references when it was read already.
+    fn mark_overflows(&self, app: &App, list: &mut [Element], references: Option<&AnyObject>, extent: Extent, call: &Call) -> Outcome<()> {
+        let screen = root_screen(list);
+        let candidates = overflow_candidates(list, screen);
+        if candidates.is_empty() {
+            return Ok(());
+        }
+        let layout = layout_hash(app.pid, list, &candidates);
+        let cached =
+            self.overflow_cache.lock().unwrap_or_else(PoisonError::into_inner).clone().filter(|(of, at, _)| *of == layout && at.elapsed() < OVERFLOW_CACHE_TTL);
+        if let Some((.., overflowing)) = cached {
+            for scroller in overflowing {
+                if let Some(scroller) = list.get_mut(scroller) {
+                    scroller.overflows = true;
+                }
+            }
+            return Ok(());
+        }
+        let probe_call = call.capped(OVERFLOW_BUDGET);
+        let read;
+        let references = match references {
+            Some(references) => references,
+            None => {
+                let tree = self.raw_tree(&app.element, &[attribute::CHILDREN], MAX_DEPTH, extent, &probe_call);
+                let Some(Some(tree)) = in_budget(tree, call)? else { return Ok(()) };
+                read = tree;
+                &*read
+            }
+        };
+        let wanted: HashSet<usize> = candidates.iter().flat_map(|(_, descendants)| descendants.iter().copied()).collect();
+        let mut by_position: HashMap<usize, Id> = HashMap::with_capacity(wanted.len());
+        let mut visited = 0usize;
+        guard("reading overflow element references", || {
+            if let Some(references) = as_dict(references) {
+                self.collect_references(references, extent.max_children as usize, None, &wanted, &mut visited, &mut by_position);
+            }
+            Ok(())
+        })?;
+        // The screen changed in between.
+        if visited != list.len() {
+            return Ok(());
+        }
+        let mut remaining = MAX_OVERFLOW_PROBES;
+        let mut points: HashMap<usize, Option<Point>> = HashMap::with_capacity(by_position.len());
+        let (mut overflowing, mut answered) = (Vec::new(), true);
+        for (scroller, descendants) in candidates {
+            for descendant in descendants {
+                let visible = match points.get(&descendant) {
+                    Some(probed) => *probed,
+                    None => {
+                        let Some(reference) = by_position.get(&descendant).filter(|_| remaining > 0) else { continue };
+                        remaining -= 1;
+                        let Some(probed) = in_budget(self.visible_point(reference, &probe_call), call)? else { return Ok(()) };
+                        // A control that cannot be seen is at -1, so no point at all is no answer.
+                        answered &= probed.is_some();
+                        points.insert(descendant, probed);
+                        probed
+                    }
+                };
+                if visible.is_some_and(|visible| proves_overflow(list[scroller].frame, list[descendant].frame, screen, visible)) {
+                    list[scroller].overflows = true;
+                    overflowing.push(scroller);
+                    break;
+                }
+            }
+        }
+        if answered {
+            *self.overflow_cache.lock().unwrap_or_else(PoisonError::into_inner) = Some((layout, Instant::now(), overflowing));
+        }
+        Ok(())
+    }
+
+    fn collect_references(
+        &self,
+        from: &Dict,
+        max_children: usize,
+        self_reference: Option<Id>,
+        wanted: &HashSet<usize>,
+        cursor: &mut usize,
+        into: &mut HashMap<usize, Id>,
+    ) {
+        let raw_attributes = from.objectForKey(&self.keys.attributes);
+        let attributes = raw_attributes.as_deref().and_then(as_dict);
+        if attributes.is_some() {
+            let position = *cursor;
+            *cursor += 1;
+            if wanted.contains(&position)
+                && let Some(reference) = self_reference
+            {
+                into.insert(position, reference);
+            }
+        }
+        let Some(children) = from.objectForKey(&self.keys.children) else { return };
+        let Some(children) = children.downcast_ref::<NSArray>() else { return };
+        let raw_references = attributes.and_then(|attributes| attributes.objectForKey(&NSNumber::new_i64(attribute::CHILDREN)));
+        let references = raw_references.as_deref().and_then(|references| references.downcast_ref::<NSArray>());
+        for (at, child) in children.iter().take(max_children).enumerate() {
+            let Some(child) = as_dict(&child) else { continue };
+            let reference = references.filter(|references| at < references.len()).and_then(|references| {
+                let entry = references.objectAtIndex(at);
+                as_dict(&entry).and_then(|entry| entry.objectForKey(&self.keys.element))
+            });
+            self.collect_references(child, max_children, reference, wanted, cursor, into);
+        }
+    }
+
+    fn visible_point(&self, element: &AnyObject, call: &Call) -> Outcome<Option<Point>> {
+        let Some(root) = self.raw_tree(element, &[attribute::VISIBLE_POINT], 0, Extent { max_children: 0, behind_modals: false }, call)? else {
+            return Ok(None);
+        };
+        guard("reading an element's visible point", || {
+            let raw_attributes = as_dict(&root).and_then(|root| root.objectForKey(&self.keys.attributes));
+            let attributes = raw_attributes.as_deref().and_then(as_dict);
+            Ok(attributes.and_then(|attributes| attributes.objectForKey(&NSNumber::new_i64(attribute::VISIBLE_POINT))).and_then(|value| point(&value)))
+        })
+    }
+
     /// Puts what other processes draw under the elements that stand for it: a page is drawn by WebKit's own process, and its
     /// element has to be asked for its tree in turn.
-    fn with_remote(&self, from: &AnyObject, elements: Elements, extent: Extent, nesting: u32, call: &Call) -> Outcome<Elements> {
-        // An element of the tree is no reference. Only the `children` attribute of its parent has one.
-        let Some(references) = self.raw_tree(from, &[attribute::CHILDREN, attribute::AUTOMATION_TYPE], MAX_DEPTH, extent, call)? else {
-            return Ok(Elements { truncated: true, ..elements });
-        };
+    /// `references` is the tree of references of what `elements` was read from, or `None` when it did not answer.
+    fn with_remote(&self, references: Option<Id>, elements: Elements, extent: Extent, nesting: u32, call: &Call) -> Outcome<Elements> {
+        let Some(references) = references else { return Ok(Elements { truncated: true, ..elements }) };
         let mut remotes = Vec::new();
         guard("reading the accessibility tree", || {
             if let Some(references) = as_dict(&references) {
@@ -315,8 +453,12 @@ impl Accessibility {
                 }
             }
             if inner.list.iter().skip(1).any(self::is_remote) {
-                inner =
-                    if nesting < MAX_NESTING { self.with_remote(&reference, inner, extent, nesting + 1, call)? } else { Elements { truncated: true, ..inner } };
+                inner = if nesting < MAX_NESTING {
+                    let references = self.references(&reference, extent, call)?;
+                    self.with_remote(references, inner, extent, nesting + 1, call)?
+                } else {
+                    Elements { truncated: true, ..inner }
+                };
             }
             // Other processes report where their elements are in their own window.
             let own_window = web.is_none() && inner.list.first().is_some_and(|root| root.frame.x == 0.0 && root.frame.y == 0.0);
@@ -468,7 +610,39 @@ fn element(attributes: &Dict, depth: u32) -> Element {
         placeholder: read(attribute::PLACEHOLDER),
         address: read(attribute::ADDRESS),
         in_transition: get(attribute::IN_TRANSITION).is_some_and(|value| whole(&value) == 1),
+        overflows: false,
     }
+}
+
+/// What an optional probe answered, or `None` once its own budget ran out, which the call may outlast.
+fn in_budget<T>(probed: Outcome<T>, call: &Call) -> Outcome<Option<T>> {
+    match probed {
+        Ok(answer) => Ok(Some(answer)),
+        Err(failure) if failure.code == DriverErrorCode::Timeout => call.check().map(|()| None),
+        Err(failure) => Err(failure),
+    }
+}
+
+/// Tells one layout of an app from another: what its elements are, where they are, and which of them are probed.
+fn layout_hash(pid: i32, list: &[Element], candidates: &[(usize, Vec<usize>)]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    pid.hash(&mut hasher);
+    for element in list {
+        let Rect { x, y, width, height } = element.frame;
+        (element.kind, element.depth, [x, y, width, height].map(f64::to_bits), &element.address, element.in_transition).hash(&mut hasher);
+    }
+    candidates.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn root_screen(list: &[Element]) -> Rect {
+    let mut screen = Rect::default();
+    for element in list {
+        if matches!(element.kind, kind::APPLICATION | kind::WINDOW) && element.frame.area() > screen.area() {
+            screen = element.frame;
+        }
+    }
+    if screen.is_empty() { list.first().map_or(Rect::default(), |first| first.frame) } else { screen }
 }
 
 /// Whether a process draws what is being dragged. SpringBoard gives it the whole screen at all times, and it has no elements.

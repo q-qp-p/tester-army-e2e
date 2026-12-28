@@ -140,6 +140,10 @@ editable?: boolean,
  */
 hintShowing: boolean, heading: boolean, scrollable: boolean,
 /**
+ * A descendant outside this scroller's frame passed UIKit's hit test with a visible point on screen.
+ */
+overflows?: boolean,
+/**
  * Content a vertical scroller holds above what it shows.
  */
 hiddenAbove: boolean,

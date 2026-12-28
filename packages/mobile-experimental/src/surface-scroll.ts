@@ -55,6 +55,22 @@ function isInView({ node: { rect } }: ProjectedNode, region: Rect): boolean {
   return rect !== undefined && rect.y + rect.height > region.y && rect.y < region.y + region.height;
 }
 
+function clearOfKeyboard(box: Rect, target: Rect, viewport: ViewportSize, keyboard: Rect | undefined, keyboardTop: number | undefined): Rect {
+  const shown = clipTo(target, viewport);
+  if (keyboard !== undefined && shown.width > 0) {
+    if (shown.x + shown.width <= keyboard.x) {
+      const width = Math.min(box.x + box.width, keyboard.x) - box.x;
+      if (width >= 1) return { ...box, width };
+    }
+    if (keyboard.x + keyboard.width <= shown.x) {
+      const left = Math.max(box.x, keyboard.x + keyboard.width);
+      const width = box.x + box.width - left;
+      if (width >= 1) return { ...box, x: left, width };
+    }
+  }
+  return above(box, keyboardTop);
+}
+
 export class SurfaceScroll {
   constructor(private readonly host: SurfaceHost) {}
 
@@ -109,7 +125,7 @@ export class SurfaceScroll {
       const [found] = scrolledTo(target, screen.index);
       if (found?.node.rect === undefined) return;
       const point = centreOf(found.node.rect);
-      const scroller = scrollerBeside(point, found);
+      const scroller = scrollerBeside(point, found, screen.viewport.width, screen.keyboard);
       if (scroller !== undefined && bindNode(scroller, screen).aim?.blocked === 'covered') return;
       const box = scroller?.node.rect;
       const region = box === undefined ? undefined : above(clipTo(box, screen.viewport), screen.read.keyboardTop);
@@ -149,6 +165,10 @@ export class SurfaceScroll {
       [found] = places;
       if (found === undefined && !screen.read.complete) return;
       centring = found === undefined ? undefined : this.centring(found, screen);
+      if (centring === undefined && found?.node.rect !== undefined && scrollBoxOf(found, screen.viewport.height, screen.keyboard) === undefined) {
+        if (this.host.options.platform === 'ios' && found.behindKeyboard) throw notActionable(underKeyboard(`node ${target.id}`));
+        return;
+      }
       if (centring === undefined || regionSignature(screen.index, region) === before) {
         throw notActionable(`node ${target.id} is still out of view after its container was scrolled`);
       }
@@ -157,10 +177,11 @@ export class SurfaceScroll {
 
   private centring(found: ProjectedNode, screen: Screen): Centring | undefined {
     const { options } = this.host;
-    const container = scrollBoxOf(found.parent);
     const { rect } = found.node;
-    if (container === undefined || rect === undefined) return undefined;
-    const region = above(clipTo(container, screen.viewport), screen.read.keyboardTop);
+    if (rect === undefined) return undefined;
+    const container = scrollBoxOf(found, screen.viewport.height, screen.keyboard);
+    if (container === undefined) return undefined;
+    const region = clearOfKeyboard(clipTo(container, screen.viewport), rect, screen.viewport, screen.keyboard, screen.read.keyboardTop);
     if (region.width < 1 || region.height < 1) return undefined;
     const visible = {
       ...region,

@@ -138,6 +138,8 @@ pub struct Element {
     pub address: String,
     /// The app is on the way from one view controller to another.
     pub in_transition: bool,
+    /// A descendant outside this scroller's frame passed UIKit's hit test with a visible point on screen.
+    pub overflows: bool,
 }
 
 impl Element {
@@ -176,6 +178,10 @@ impl Element {
 
     fn is_scroller(&self) -> bool {
         matches!(self.kind, SCROLL_VIEW | TABLE | COLLECTION_VIEW | WEB_VIEW)
+    }
+
+    fn clips_children(&self) -> bool {
+        self.is_scroller() && !self.overflows
     }
 
     fn shows_hint(&self) -> bool {
@@ -280,6 +286,51 @@ pub fn is_field_of_page(elements: &[Element], point: Point) -> bool {
     pages.any(|(page, _)| elements[page..ends[page]].iter().any(|element| element.is_field() && element.frame.contains(point)))
 }
 
+/// How many controls outside one scroll view are probed, and how many across one snapshot.
+const MAX_OVERFLOW_PROBES_PER_SCROLLER: usize = 3;
+pub(super) const MAX_OVERFLOW_PROBES: usize = 8;
+
+/// Whether a descendant's UIKit-reported visible point proves that `scroller` accepts hit tests outside its frame.
+pub fn proves_overflow(scroller: Rect, element: Rect, screen: Rect, visible_point: Point) -> bool {
+    visible_point.x.is_finite()
+        && visible_point.y.is_finite()
+        && screen.contains(visible_point)
+        && element.contains(visible_point)
+        && !scroller.contains(visible_point)
+}
+
+/// The scrollers with controls on the screen that are wholly outside their frame, each with the first few of those to ask
+/// for `XC_kAXXCAttributeVisiblePoint`. Text and rows that a scroller cuts at its edge are what any list has, and say nothing.
+pub fn overflow_candidates(elements: &[Element], screen: Rect) -> Vec<(usize, Vec<usize>)> {
+    if screen.is_empty() {
+        return Vec::new();
+    }
+    let mut scrollers: Vec<(usize, Vec<usize>)> = Vec::new();
+    // Per open ancestor: its position, its place in `scrollers` if it is one, and whether what is under it is left out.
+    let mut open: Vec<(usize, Option<usize>, bool)> = Vec::new();
+    for (at, element) in elements.iter().enumerate() {
+        while open.pop_if(|(last, ..)| elements[*last].depth >= element.depth).is_some() {}
+        let skip = open.last().is_some_and(|(.., skip)| *skip) || element.class == MORPH || element.kind == WEB_VIEW;
+        let on_screen = element.frame.clip(&screen);
+        if !skip && (element.takes_tap() || element.kind == SLIDER) && !on_screen.is_empty() {
+            for &(ancestor, slot, _) in &open {
+                let Some((_, candidates)) = slot.map(|slot| &mut scrollers[slot]) else { continue };
+                if candidates.len() < MAX_OVERFLOW_PROBES_PER_SCROLLER && elements[ancestor].frame.clip(&on_screen).is_empty() {
+                    candidates.push(at);
+                }
+            }
+        }
+        let scrolls = !skip && matches!(element.kind, SCROLL_VIEW | TABLE | COLLECTION_VIEW) && !on_screen.is_empty();
+        let slot = scrolls.then(|| {
+            scrollers.push((at, Vec::new()));
+            scrollers.len() - 1
+        });
+        open.push((at, slot, skip));
+    }
+    scrollers.retain(|(_, candidates)| !candidates.is_empty());
+    scrollers
+}
+
 /// Which elements the user can see some of, or hold one that they can. A list keeps rows far beyond its edges, and a
 /// screen the ones behind it. One with no size says nothing itself, so it goes with what holds it.
 ///
@@ -301,7 +352,7 @@ fn on_screen(elements: &[Element], screen: Rect) -> (Vec<bool>, Vec<(usize, Rect
         }
         // UIKit lists the rows of a table that it has not laid out. Such a cell says where it will be, and what it holds says
         // where the table starts.
-        let clips = !element.frame.is_empty() && (element.is_scroller() || (element.kind == CELL && seen.is_empty()));
+        let clips = !element.frame.is_empty() && (element.clips_children() || (element.kind == CELL && seen.is_empty()));
         let inner = if clips { seen } else { clip };
         open.push((at, if element.class == MORPH { Rect::default() } else { inner }));
     }
@@ -377,7 +428,8 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
         let too_deep = params.max_depth.is_some_and(|max| depth > max);
         truncated |= too_deep && on_screen[at];
         let kept = !too_deep && on_screen[at] && element.class != SCROLL_INDICATOR && (!params.interactive_only || is_interactive(element));
-        let clips = element.is_scroller() && !element.frame.is_empty();
+        let clips = element.clips_children() && !element.frame.is_empty();
+        let scrolls = element.is_scroller() && !element.frame.is_empty();
         let end_of = |holds: fn(&Element) -> bool| open.iter().rev().find(|(last, ..)| holds(&elements[*last])).map(|(last, ..)| ends[*last]);
         // What comes after the list an element scrolls in, and is not of its cell, stays in front while the element moves.
         let in_front = end_of(Element::is_scroller)
@@ -386,7 +438,7 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
         if !kept {
             continue;
         }
-        let (above, below) = if clips { hidden(elements, at, ends[at]) } else { (false, false) };
+        let (above, below) = if scrolls { hidden(elements, at, ends[at]) } else { (false, false) };
         let tap = front.tap_point(at, on_keyboard[at], &clip, &in_front);
         let Spoken { role, checked } = element.spoken();
         let secure = element.is_secure();
@@ -417,6 +469,7 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
             hint_showing: element.shows_hint(),
             heading: element.has(trait_bit::HEADING) && !is_part_of(trait_bit::HEADING),
             scrollable: element.is_scroller(),
+            overflows: element.overflows,
             hidden_above: above,
             hidden_below: below,
             hittable: enabled && tap.is_some(),
@@ -1795,5 +1848,68 @@ mod tests {
         let tree = read(&elements, SCREEN, &ALL);
         let save = tree.nodes.iter().find(|node| node.label.as_deref() == Some("Save")).unwrap();
         assert!(!save.hittable, "a bar button with a different label and the same frame covers the button behind it");
+    }
+
+    #[test]
+    fn a_scroller_that_does_not_clip_keeps_its_overflow_controls_hittable() {
+        let mut elements = app();
+        elements.push(Element { overflows: true, ..el(2, SCROLL_VIEW, "bar", [20.0, 100.0, 300.0, 60.0]) });
+        elements.push(el(3, BUTTON, "inside", [30.0, 110.0, 200.0, 40.0]));
+        elements.push(el(3, BUTTON, "below", [30.0, 180.0, 200.0, 40.0]));
+        elements.push(el(3, BUTTON, "off-screen", [30.0, 900.0, 200.0, 40.0]));
+        elements.push(el(2, SCROLL_VIEW, "clipped", [20.0, 300.0, 300.0, 60.0]));
+        elements.push(el(3, BUTTON, "clipped-below", [30.0, 380.0, 200.0, 40.0]));
+        let tree = read(&elements, SCREEN, &ALL);
+        assert!(node(&tree, "inside").hittable);
+        assert!(node(&tree, "below").hittable);
+        assert!(node(&tree, "bar").hidden_below);
+        assert!(!tree.nodes.iter().any(|n| n.label.as_deref() == Some("off-screen")));
+        assert!(!tree.nodes.iter().any(|n| n.label.as_deref() == Some("clipped-below")));
+        assert!(node(&tree, "clipped").hidden_below);
+    }
+
+    #[test]
+    fn overflow_candidates_and_proof_separate_overflow_from_clipped_content() {
+        let screen = SCREEN.rect();
+        let scroller = Rect { x: 20.0, y: 100.0, width: 300.0, height: 60.0 };
+        let below = Rect { x: 30.0, y: 180.0, width: 200.0, height: 40.0 };
+        let partial = Rect { x: 30.0, y: 150.0, width: 200.0, height: 40.0 };
+        assert!(proves_overflow(scroller, below, screen, Point { x: 130.0, y: 200.0 }));
+        assert!(proves_overflow(scroller, partial, screen, Point { x: 130.0, y: 170.0 }));
+        assert!(!proves_overflow(scroller, partial, screen, Point { x: 50.0, y: 154.0 }), "visible point stays inside the clipping scroller");
+        assert!(!proves_overflow(scroller, below, screen, Point { x: -1.0, y: -1.0 }));
+        assert!(!proves_overflow(scroller, below, screen, Point { x: f64::NAN, y: 200.0 }));
+
+        let mut elements = app();
+        elements.push(el(2, COLLECTION_VIEW, "bar", [20.0, 100.0, 300.0, 60.0]));
+        // What takes no tap is not asked about, wherever it is: any list has text and rows beyond its edge.
+        elements.push(el(3, OTHER, "below", [30.0, 180.0, 200.0, 40.0]));
+        elements.push(el(3, STATIC_TEXT, "below", [30.0, 180.0, 200.0, 40.0]));
+        elements.push(el(3, CELL, "below", [30.0, 180.0, 200.0, 40.0]));
+        elements.push(el(3, BUTTON, "inside", [30.0, 110.0, 200.0, 40.0]));
+        elements.push(el(3, BUTTON, "straddles", [30.0, 150.0, 200.0, 40.0]));
+        elements.push(el(3, BUTTON, "below", [30.0, 180.0, 200.0, 40.0]));
+        elements.push(el(4, STATIC_TEXT, "below", [30.0, 180.0, 200.0, 40.0]));
+        elements.push(el(3, BUTTON, "off-screen", [30.0, 900.0, 200.0, 40.0]));
+        // A row of a list as large as the screen straddles both edges.
+        elements.push(el(2, TABLE, "full", [0.0, 0.0, 390.0, 844.0]));
+        elements.push(el(3, BUTTON, "edge-row", [0.0, 830.0, 390.0, 50.0]));
+        // A named cell that reaches past its scroller does not stand in for the button that hangs out of it.
+        elements.push(el(2, COLLECTION_VIEW, "cell-bar", [20.0, 240.0, 300.0, 60.0]));
+        elements.push(Element { identifier: "cell-wrapper".into(), ..el(3, CELL, "", [20.0, 240.0, 300.0, 140.0]) });
+        elements.push(el(4, BUTTON, "cell-below", [30.0, 320.0, 200.0, 40.0]));
+        assert_eq!(overflow_candidates(&elements, screen), [(2, vec![8]), (13, vec![15])]);
+    }
+
+    #[test]
+    fn overflow_candidates_caps_each_scroller_without_preallocating_the_global_budget() {
+        let mut elements = app();
+        for bar in 0..4 {
+            let y = 100.0 + 150.0 * f64::from(bar);
+            elements.push(el(2, SCROLL_VIEW, "bar", [20.0, y, 300.0, 60.0]));
+            elements.extend((0..4).map(|button| el(3, BUTTON, "below", [30.0 + 50.0 * f64::from(button), y + 80.0, 40.0, 40.0])));
+        }
+        let expected: Vec<_> = (0..4).map(|bar| (2 + 5 * bar, (3 + 5 * bar..6 + 5 * bar).collect::<Vec<_>>())).collect();
+        assert_eq!(overflow_candidates(&elements, SCREEN.rect()), expected);
     }
 }
