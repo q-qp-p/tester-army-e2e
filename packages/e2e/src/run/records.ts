@@ -87,7 +87,7 @@ export interface TestIdentity {
   readonly titlePath: readonly string[];
   readonly declarationIndex: number;
   readonly sessions: readonly string[];
-  /** The tags the test declares, outermost describe first, each once; what `--tag` selects on. */
+  /** The tags with registered secrets masked, outermost describe first, each once. */
   readonly tags: readonly string[];
   readonly source: SourceLocation | undefined;
   /** Normalized project-root-relative file path with `/` separators. */

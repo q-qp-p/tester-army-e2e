@@ -6,6 +6,7 @@ import { collectFromRegistration } from '../../src/collect/collect.ts';
 import * as registry from '../../src/collect/registry.ts';
 import { collectModule, test } from '../../src/collect/registry.ts';
 import { CollectionError } from '@e2e-dev/core/lib/internal/errors';
+import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 
 const noop = async () => {};
 
@@ -879,12 +880,12 @@ describe('collectFromRegistration', () => {
 
   it('redacts registered secret values in test and describe titles before ids are derived, and detects a collision after', async () => {
     const value = 'sk_title_9f3Kq2';
-    const redact = (title: string) => title.replaceAll(value, '<secret:probe>');
+    const secrets = new SecretLedger([['probe', value]]);
     const registration = await collectModule(async () => {
       test.describe(`suite ${value}`, { serial: true }, () => {
         test(`holds ${value}`, noop);
       });
-    }, undefined, redact);
+    }, undefined, secrets);
     const collected = collectFromRegistration('/root', '/root/tests/a.e2e.ts', registration);
     const [only] = collected.tests;
     expect(only!.title).toBe('holds <secret:probe>');
@@ -897,7 +898,7 @@ describe('collectFromRegistration', () => {
     const colliding = await collectModule(async () => {
       test(`token ${value}`, noop);
       test('token <secret:probe>', noop);
-    }, undefined, redact);
+    }, undefined, secrets);
     expect(() => collectFromRegistration('/root', '/root/tests/b.e2e.ts', colliding)).toThrow(
       'duplicate title path token <secret:probe> in tests/b.e2e.ts',
     );
@@ -909,18 +910,18 @@ describe('collectFromRegistration', () => {
       test.describe(`group ${decomposed}`, () => {
         test(`holds ${decomposed}`, noop);
       });
-    }, undefined, (title) => title.replaceAll(decomposed, '<secret:probe>'));
+    }, undefined, new SecretLedger([['probe', decomposed]]));
     expect(registration.tests[0]!.titlePath).toEqual(['group <secret:probe>', 'holds <secret:probe>']);
   });
 
   it('checks the title limit again once a marker longer than the value replaces it', async () => {
     const value = 'Kq7Zr2';
     const title = `${'a'.repeat(512 - value.length)}${value}`;
-    const redact = (text: string) => text.replaceAll(value, '<secret:probe>');
-    await expect(collectModule(async () => test(title, noop), undefined, redact)).rejects.toThrow(
+    const secrets = new SecretLedger([['probe', value]]);
+    await expect(collectModule(async () => test(title, noop), undefined, secrets)).rejects.toThrow(
       'title must be 1 through 512 UTF-8 bytes after NFC, got 520 once secret values are redacted',
     );
-    await expect(collectModule(async () => test.describe(title, () => undefined), undefined, redact)).rejects.toThrow(
+    await expect(collectModule(async () => test.describe(title, () => undefined), undefined, secrets)).rejects.toThrow(
       'once secret values are redacted',
     );
   });

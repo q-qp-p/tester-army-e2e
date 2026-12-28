@@ -164,7 +164,7 @@ export interface TestFilterCandidate {
   readonly file: string;
   /** The describe titles, then the test title. */
   readonly titlePath: readonly string[];
-  /** The describe chain's tags, outermost first, then the test's own. */
+  /** The describe chain's tags, outermost first, then the test's own, with registered secrets masked. */
   readonly tags: readonly string[];
   /** Project-relative POSIX path of the setup test file that saves the test's session; absent when the test uses none. */
   readonly setupFile?: string;

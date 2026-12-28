@@ -176,6 +176,25 @@ function cli(project: FixtureProject, args: readonly string[], env: NodeJS.Proce
 }
 
 describe('test filters on a run', () => {
+  it('passes masked tags to a change filter after selecting by the original tag', async () => {
+    const value = 'synthetic-tag-value';
+    const project = fixture({ 'tests/alpha.e2e.ts': testFile('alpha', `{ tags: ['smoke', '${value}'] }`) });
+    const { filter, calls } = recording(keepOnly('areas', ['alpha']));
+    const listed = await listExisting(project, { config: { secrets: { probe: value }, filters: [filter] }, tags: [value] });
+    expect(calls[0]?.tests.map((test) => test.tags)).toEqual([['smoke', '<secret:probe>']]);
+    expect(listed.pairs[0]?.disposition).toBe('run');
+  });
+
+  it('checks even a known marker for a second secret before passing tags to a filter', async () => {
+    const value = 'synthetic-tag-value';
+    const secrets = { 'qa,prod': value, 'qa%2Cprod': 'another-synthetic-value', other: 'qa%2cprod' };
+    const project = fixture({ 'tests/alpha.e2e.ts': testFile('alpha', `{ tags: ['smoke', '${value}'] }`) });
+    const { filter, calls } = recording(keepOnly('areas', ['alpha']));
+    const listed = await listExisting(project, { config: { secrets, filters: [filter] }, tags: [value] });
+    expect(calls[0]?.tests.map((test) => test.tags)).toEqual([['smoke', '…']]);
+    expect(listed.pairs[0]?.tags).toEqual(['smoke', '…']);
+  });
+
   it('runs every configured filter on a change, leaving out the tests it names with its reasons, after collection and before the plan', async () => {
     const project = fixture(THREE_TESTS);
     const { filter, calls } = recording({

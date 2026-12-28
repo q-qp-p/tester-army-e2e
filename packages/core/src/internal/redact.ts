@@ -604,6 +604,12 @@ export class SecretLedger {
     return this.compile().pattern !== undefined;
   }
 
+  /** Checks the literal output, including text inside known markers that redact deliberately skips. */
+  containsSecret(text: string): boolean {
+    const { pattern } = this.compile();
+    return pattern !== undefined && text.search(pattern) !== -1;
+  }
+
   /** Bound so it can be handed out as a plain function. */
   readonly redact = (text: string): string => this.compile().redact(text);
 

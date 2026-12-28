@@ -138,7 +138,7 @@ export function createTestScopes(options: Omit<SuiteHooksContext, 'workerFixture
     timeout: config.timeout,
     cleanupTimeout: config.cleanupTimeout,
     runErrors,
-    redactTitle: staticSecretLedger(config.allSecrets).redact,
+    secrets: staticSecretLedger(config.allSecrets),
     activeConfig: config,
     ...(debug === undefined ? {} : { debug }),
   });

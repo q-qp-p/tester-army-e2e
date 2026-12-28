@@ -538,14 +538,14 @@ async function collectFiles(
 ): Promise<{ files: CollectedFile[]; uncollected: UncollectedFile[] }> {
   const files: CollectedFile[] = [];
   const uncollected: UncollectedFile[] = [];
-  const { redact } = staticSecretLedger(config.allSecrets);
+  const secrets = staticSecretLedger(config.allSecrets);
   for (const file of discovered) {
     const absolutePath = path.join(config.projectRoot, file);
     const skippable = isSkippable(file);
     const targets = targetsOf.get(file)!;
     let registration: ModuleRegistration;
     try {
-      registration = await collectFile(absolutePath, 'collect', redact, graph, config, signal);
+      registration = await collectFile(absolutePath, 'collect', secrets, graph, config, signal);
     } catch (cause) {
       if (signal?.aborted === true) throw cause;
       if (isVersionSkewError(cause)) {

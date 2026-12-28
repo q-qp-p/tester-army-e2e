@@ -277,7 +277,7 @@ process sees an edit.
 | Field | Meaning |
 | --- | --- |
 | `id` | The result id `report.json` stores for repeat 0. |
-| `file`, `title`, `titlePath`, `kind`, `tags` | The collected test. `kind` is `test` or `setup`. `tags` is `[]` when the test declares none. |
+| `file`, `title`, `titlePath`, `kind`, `tags` | The collected test. `kind` is `test` or `setup`. `tags` contains display values with registered static secrets masked and is `[]` when the test has no tags. Pass the original tags to `tags` and `excludeTags` for selection. |
 | `source` | The declaration, project-relative: `{ file, line, column }`. `undefined` when the test recorded none. |
 | `session` | The session the test consumes, from the test or its describe chain. `undefined` when it consumes none. |
 | `sessions` | Session names a setup produces. `[]` on an ordinary test. |

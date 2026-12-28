@@ -205,7 +205,7 @@ function staticEntries(secrets: ResolvedConfig['allSecrets']): SecretList {
 
 const staticLedgers = new WeakMap<ResolvedConfig['allSecrets'], SecretLedger>();
 
-export function staticSecretLedger(secrets: ResolvedConfig['allSecrets']): Pick<SecretLedger, 'redact' | 'entries' | 'redactFragments'> {
+export function staticSecretLedger(secrets: ResolvedConfig['allSecrets']): Pick<SecretLedger, 'redact' | 'entries' | 'redactFragments' | 'containsSecret'> {
   return staticLedger(secrets);
 }
 

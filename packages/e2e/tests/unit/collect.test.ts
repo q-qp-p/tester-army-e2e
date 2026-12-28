@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 import { collect, excludingEntry, relativeToRoot, selectPositionals } from '../../src/collect/collect.ts';
 import { select } from '../../src/collect/select.ts';
 import { collectFile } from '../../src/collect/collect-file.ts';
@@ -216,13 +217,13 @@ ${declares}
     try {
       const file = path.join(project.dir, 'tests', 'slow.e2e.ts');
       const abort = new AbortController();
-      const aborted = collectFile(file, 'collect', (title) => title, undefined, undefined, abort.signal);
+      const aborted = collectFile(file, 'collect', new SecretLedger(), undefined, undefined, abort.signal);
       await started.promise;
       abort.abort();
       await expect(aborted).rejects.toMatchObject({ code: 'CANCELLED' });
 
       started = gate();
-      const next = collectFile(file, 'collect', (title) => title);
+      const next = collectFile(file, 'collect', new SecretLedger());
       await started.promise;
       helper.open();
       expect((await next).tests.map(({ title }) => title)).toEqual(['opens']);

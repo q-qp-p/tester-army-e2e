@@ -821,7 +821,8 @@ which failures are retried.
 
 #### `tags`
 
-Tags that `--tag` selects on. Every layer's tags are unioned.
+`--tag` and `--exclude-tag` match the original tags on the test and its
+enclosing groups. Test listings and reports mask registered secrets in tags.
 
 ```ts
 describe('checkout', { tags: ['billing', 'smoke'] }, () => {});

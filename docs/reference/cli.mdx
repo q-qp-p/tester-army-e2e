@@ -989,9 +989,9 @@ File arguments and `--selection` narrow the files and lines before e2e checks
 `--tag`, `--exclude-tag`, `--grep`, `--grep-invert`, `--last-failed`,
 the platform and capability rules, then `--shard`. When they leave
 nothing to run, `NO_TESTS` counts the tests each filter removed and names the
-tags and patterns. It marks each tag no test declares and names the nearest
-declared one. With `--changed-since`, the configured [test filters](/filters)
-run last.
+tags and patterns. It marks each tag no test declares and suggests a nearby
+declared tag when neither tag is masked. With `--changed-since`, the configured
+[test filters](/filters) run last.
 
 <a id="debug-output" />
 
@@ -1525,8 +1525,12 @@ bunx e2e list --since-last-run
 
 | Reporter | Writes |
 | --- | --- |
-| `list` | One line per pair in selection order: `file › title [target]`, with the describe path joined by ` › ` (`tests/billing.e2e.ts › checkout › pays [web]`), then each declared tag as `#tag` (`tests/billing.e2e.ts › checkout › pays [web] #smoke #billing`). A skipped test keeps its line, with `(skipped: <reason>)` appended, and a test that a test filter left out ends with `(left out by <filter>: <reason>)`. Setup tests are listed like any other. |
-| `json` | `{ "pairs": [...] }` to stdout. Each pair carries `id`, `file`, `title`, `titlePath`, `kind` (`test` or `setup`), `tags` (the tags the test declares, `[]` when none), `source` when the declaration is known, `session` when the test consumes one, `sessions`, `serialId` when the test is in a serial group, `target`, `agent`, `disposition` (`run`, `skip`, or `filtered` when a test filter left it out), `reason` when skipped or left out, and `filter`, the test filter's name, when one left it out. |
+| `list` | One line per pair in selection order: `file › title [target]`, with the describe path joined by ` › ` (`tests/billing.e2e.ts › checkout › pays [web]`), then each tag as `#tag` (`tests/billing.e2e.ts › checkout › pays [web] #smoke #billing`). A skipped test keeps its line, with `(skipped: <reason>)` appended, and a test that a test filter left out ends with `(left out by <filter>: <reason>)`. Setup tests are listed like any other. |
+| `json` | `{ "pairs": [...] }` to stdout. Each pair carries `id`, `file`, `title`, `titlePath`, `kind` (`test` or `setup`), `tags` (the display tags, `[]` when none), `source` when the declaration is known, `session` when the test consumes one, `sessions`, `serialId` when the test is in a serial group, `target`, `agent`, `disposition` (`run`, `skip`, or `filtered` when a test filter left it out), `reason` when skipped or left out, and `filter`, the test filter's name, when one left it out. |
+
+Both formats mask registered static secrets in tags. Pass the original tags to
+`--tag` and `--exclude-tag` for selection. A masked value can match a different
+test that declares it literally.
 
 Pairs a selection flag removed are not listed. [`list` from `e2e/runner`](/reference/runner)
 runs the same selection in process and also returns the removed pairs.

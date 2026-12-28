@@ -185,6 +185,11 @@ export const tuned = {
 } satisfies TestFilter;
 ```
 
+Use a tag like `smoke` with no registered static secret value for tests that
+must always run. Filters see masked tags, so checking for the original secret
+value can leave out a required test. Check the selection with
+`e2e list --changed-since origin/main`.
+
 Put `tuned` in `filters` in place of `decisionFilter(...)`. To run every
 test on one pull request, leave out `--changed-since` when it has the
 `all-tests` label. Add `labeled` to the events so adding the label starts a

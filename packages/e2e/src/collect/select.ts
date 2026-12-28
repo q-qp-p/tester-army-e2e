@@ -198,9 +198,8 @@ function assertSerialAgentsAgree(
   }
 }
 
-function matchesTags(declared: readonly string[], tags: readonly string[] | undefined, tagMode: TagMode): boolean {
+function matchesTags(has: (tag: string) => boolean, tags: readonly string[] | undefined, tagMode: TagMode): boolean {
   if (tags === undefined || tags.length === 0) return true;
-  const has = (tag: string): boolean => declared.includes(tag);
   return tagMode === 'all' ? tags.every(has) : tags.some(has);
 }
 
@@ -537,8 +536,11 @@ function filterReason(
 ): string | undefined {
   if (!test.selected) return excludedFiles.get(test.file) ?? FILTERED_REASON.line;
   if (focused.size > 0 && !focused.has(test)) return FILTERED_REASON.focus;
-  if (!matchesTags(test.tags, filters.tags, tagMode)) return FILTERED_REASON.tags;
-  if (filters.excludeTags?.some((tag) => test.tags.includes(tag)) === true) return FILTERED_REASON.excludedTag;
+  if (filters.tags !== undefined || filters.excludeTags !== undefined) {
+    const has = test.matchesOriginalTag ?? ((tag: string) => test.tags.includes(tag));
+    if (!matchesTags(has, filters.tags, tagMode)) return FILTERED_REASON.tags;
+    if (filters.excludeTags?.some(has)) return FILTERED_REASON.excludedTag;
+  }
   const { grep, grepInvert } = patternFilters(filters);
   if (grep !== undefined && !matchesAny(grep, grepText(test))) return FILTERED_REASON.grep;
   if (grepInvert !== undefined && matchesAny(grepInvert, grepText(test))) return FILTERED_REASON.grepInvert;

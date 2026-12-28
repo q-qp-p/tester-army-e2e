@@ -385,7 +385,7 @@ export interface ReportResult {
    * every test has, then 1 through `n - 1`, each a result with its own `id`.
    */
   repeat: number;
-  /** The tags the test declares; `[]` when none. */
+  /** Declared tags with registered secrets masked, or `[]` when none. */
   tags: readonly string[];
   /**
    * Whether the selection chose this test. A test left out (another file

@@ -1683,7 +1683,7 @@ A filter is `{ name, filter(tests, context) }`. `filter` gets one
 | `TestFilterCandidate.id` | The report's `testId`, and the key `exclude` and `relevance` take. |
 | `TestFilterCandidate.file` | Project-relative path of the test file. |
 | `TestFilterCandidate.titlePath` | The describe titles, then the test title. |
-| `TestFilterCandidate.tags` | The describe chain's tags, then the test's own. |
+| `TestFilterCandidate.tags` | The describe chain's tags, then the test's own, with registered secrets masked. |
 | `TestFilterCandidate.setupFile` | Project-relative path of the setup test file that saves the test's session. Absent without one. |
 | `TestFilterCandidate.setupFiles` | Project-relative paths of the setup test files that save the test's `session` and each of its [`sessions`](/reference/test#sessions). Absent without any. |
 | `TestFilterContext.projectRoot` | Absolute project root, spelled as on disk like `changes.root`. |

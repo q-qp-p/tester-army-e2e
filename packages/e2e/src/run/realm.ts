@@ -16,6 +16,7 @@ import {
   groupTitles,
   hooksFor,
   scopeChain,
+  type CollectionSecrets,
   type ModuleRegistration,
   type RegisteredHook,
   type RegisteredTest,
@@ -71,7 +72,7 @@ export interface RealmManagerOptions {
   readonly timeout: number;
   readonly cleanupTimeout: number;
   readonly runErrors: RunError[];
-  readonly redactTitle: (title: string) => string;
+  readonly secrets: CollectionSecrets;
   readonly activeConfig?: ActiveConfigContext | undefined;
   readonly debug?: DebugTrace;
 }
@@ -88,7 +89,7 @@ export class RealmManager {
   async create(file: FileRef): Promise<Realm> {
     this.realmCounter += 1;
     const registration = await this.debug.time('realm.import', () =>
-      collectFile(file.absolutePath, `${this.options.targetName}-${this.realmCounter}`, this.options.redactTitle, undefined, this.options.activeConfig),
+      collectFile(file.absolutePath, `${this.options.targetName}-${this.realmCounter}`, this.options.secrets, undefined, this.options.activeConfig),
     );
     return this.adopt(registration, file);
   }

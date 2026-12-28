@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { testId } from '@e2e-dev/core/lib/internal/ids';
+import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 import { collectFromRegistration } from '../../src/collect/collect.ts';
 import { collectModule, test } from '../../src/collect/registry.ts';
 import type { TestTargetPair } from '../../src/collect/select.ts';
@@ -12,7 +13,7 @@ const noop = async () => {};
 const FILE = { file: 'tests/realm.e2e.ts', absolutePath: '/project/tests/realm.e2e.ts' };
 
 function manager(runErrors: RunError[] = [], timeouts = { timeout: 1000, cleanupTimeout: 1000 }) {
-  return new RealmManager({ targetName: 'web', suiteHooks: plainSuiteHooks(), runErrors, redactTitle: (title) => title, ...timeouts });
+  return new RealmManager({ targetName: 'web', suiteHooks: plainSuiteHooks(), runErrors, secrets: new SecretLedger(), ...timeouts });
 }
 
 function remaining(realm: Realm, ...titlePaths: string[][]): TestTargetPair[] {

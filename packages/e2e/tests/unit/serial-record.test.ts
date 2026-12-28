@@ -7,6 +7,7 @@ import type { ResolvedTestOptions, TestTargetPair } from '../../src/collect/sele
 import type { ResolvedTarget } from '../../src/config/project.ts';
 import { classifyError, serializeError } from '@e2e-dev/core/lib/internal/errors';
 import { testId } from '@e2e-dev/core/lib/internal/ids';
+import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 import { buildReport } from '../../src/report/build.ts';
 import { outcome } from '../../src/report/outcome.ts';
 import { RealmManager } from '../../src/run/realm.ts';
@@ -97,7 +98,7 @@ describe('serial attempt record provenance', () => {
     const target = makeTarget('web', 0);
     const pairs = serialPairs(target).slice(0, 1).map((pair) => ({ ...pair, options: { ...pair.options, retries: 1 } }));
     const file = { file: pairs[0]!.test.file, absolutePath: `/project/${pairs[0]!.test.file}` };
-    const realms = new RealmManager({ targetName: target.name, suiteHooks: plainSuiteHooks(target.platform), timeout: 1000, cleanupTimeout: 1000, runErrors: [], redactTitle: (title) => title });
+    const realms = new RealmManager({ targetName: target.name, suiteHooks: plainSuiteHooks(target.platform), timeout: 1000, cleanupTimeout: 1000, runErrors: [], secrets: new SecretLedger() });
     const controller = new AbortController();
     let created = 0;
     vi.spyOn(realms, 'create').mockImplementation(async () => {

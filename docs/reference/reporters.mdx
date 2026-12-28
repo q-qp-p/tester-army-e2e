@@ -786,6 +786,9 @@ interface CollectedTestInfo {
 
 - `tests` has one entry per test, target, and agent, in selection order.
   Tests a filter, `--grep`, or a shard left out are `filtered`.
+- `tags` contains display values with registered static secrets masked.
+  Different tags can look the same after masking. Use the original tags for
+  selection.
 - A `test` that runs does so `repeatEach` times: 1 without `--repeat-each`.
   A `setup` test runs once.
 - `total` counts every test the run collected, and `files` the `run` and

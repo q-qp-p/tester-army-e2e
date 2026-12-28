@@ -192,7 +192,7 @@ async function bootstrap(
   let collectCounter = 0;
   const importUnit = (unit: RunUnitMessage): Promise<ModuleRegistration> => {
     collectCounter += 1;
-    return collectFile(unit.absolutePath, `worker-collect-${collectCounter}`, staticSecretLedger(config.allSecrets).redact, undefined, config);
+    return collectFile(unit.absolutePath, `worker-collect-${collectCounter}`, staticSecretLedger(config.allSecrets), undefined, config);
   };
   const testsById = new WeakMap<ModuleRegistration, ReadonlyMap<string, CollectedTest>>();
   const loadTests: TargetWorkerDeps['loadTests'] = async (unit, reusable) => {
