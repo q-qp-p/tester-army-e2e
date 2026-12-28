@@ -248,6 +248,7 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
           testKind: 'test',
           assertionTimeout: config.assertionTimeout,
           toPass: config.toPass,
+          pollIntervals: config.pollIntervals,
           recordSecondaryError: (error) => { secondaryErrors.push(serialize(error, phase)); },
           step: attemptStep(steps, budget),
           budget,
@@ -417,7 +418,7 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
       try {
         publishAttempt({
           attemptId, testKind: 'test', assertionTimeout: config.assertionTimeout, toPass: config.toPass,
-          budget, soft, setTimeout: () => 'teardown',
+          pollIntervals: config.pollIntervals, budget, soft, setTimeout: () => 'teardown',
           expectFailure: () => { throw lateExpectedFailureError(); },
           step: attemptStep(steps, budget),
           recordSecondaryError: (error) => { retryErrors.push(serialize(error, 'afterEach')); },

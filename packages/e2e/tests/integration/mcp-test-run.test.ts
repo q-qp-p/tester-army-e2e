@@ -247,6 +247,21 @@ test('counts past a pause', async ({ screen }) => {
 });
 `;
 
+const POLL_READS = 'poll-reads.txt';
+const POLL_INTERVALS = `import { appendFileSync } from 'node:fs';
+import { expect, test } from 'e2e';
+
+async function logReads(phase: string): Promise<void> {
+  let reads = 0;
+  await expect.poll(() => { reads += 1; return false; }, { timeout: 300 }).toBe(true).catch(() => undefined);
+  appendFileSync(new URL('../${POLL_READS}', import.meta.url), phase + ' ' + reads + '\\n');
+}
+
+test.afterEach(() => logReads('afterEach'));
+
+test('polls', () => logReads('body'));
+`;
+
 const lineOf = (source: string, fragment: string): number => source.split('\n').findIndex((line) => line.includes(fragment)) + 1;
 
 const PASSING = lineOf(COUNTER, "test('counts to one'");
@@ -627,6 +642,25 @@ test('blocked setup', () => test.setTimeout(10_000));
       headed: false,
       log: () => undefined,
     });
+
+  describe('the poll intervals of the config', () => {
+    let project: FixtureProject;
+
+    beforeAll(() => {
+      project = createProject({ 'tests/poll-intervals.e2e.ts': POLL_INTERVALS });
+    });
+
+    afterAll(() => {
+      project?.cleanup();
+    });
+
+    it('apply in the body and in afterEach', async () => {
+      const sessions = inProcessHost(project, { expect: { poll: { intervals: [5_000] } } });
+      expect((await sessions.open({ test: 'tests/poll-intervals.e2e.ts' })).text).toMatch(/^Test "polls" .* passed/);
+      await sessions.close('done');
+      expect(readFileSync(path.join(project.dir, POLL_READS), 'utf8')).toBe('body 1\nafterEach 1\n');
+    });
+  });
 
   describe('the replay cache', () => {
     const counter = FLOWS.find((flow) => flow.title === 'increments the counter')!;

@@ -847,6 +847,7 @@ export class TargetExecutor implements SerialHost {
           testKind: pair.test.kind,
           assertionTimeout: this.config.assertionTimeout,
           toPass: this.config.toPass,
+          pollIntervals: this.config.pollIntervals,
           recordSecondaryError: (error) => {
             secondaryErrors.push(serializeError(error, { phase, projectRoot: this.config.projectRoot, redact, stepSource: steps.sourceOf(error) }));
           },

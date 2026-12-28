@@ -25,6 +25,11 @@ export interface ExpectConfig {
   timeout?: number;
   /** Default timeout and pauses for `expect(fn).toPass()`. */
   toPass?: PassOptions;
+  /** Defaults for `expect.poll`. Its default deadline is `timeout`. */
+  poll?: {
+    /** Pauses between reads in milliseconds. Default [100, 250, 500, 1000]. The last pause is repeated. */
+    intervals?: readonly number[];
+  };
   /**
    * Default tolerance and scale of every `toHaveScreenshot` call. A call's
    * `threshold` and `scale` replace the config's, and a call that sets

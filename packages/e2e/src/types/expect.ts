@@ -250,7 +250,10 @@ export interface PollOptions {
    * @deprecated Pass `intervals: [<ms>]`.
    */
   interval?: number;
-  /** Pauses between reads in milliseconds. Default [100, 250, 500, 1000]. The last pause is repeated. */
+  /**
+   * Pauses between reads in milliseconds. The last pause is repeated.
+   * Default `config.expect.poll.intervals` in an e2e test or suite hook, else [100, 250, 500, 1000].
+   */
   intervals?: readonly number[];
   /** Extra line in the timeout error, after the matcher line. */
   message?: string;

@@ -30,7 +30,7 @@ const inBody = (body: () => void): void => {
       attemptId: 'a',
       testKind: 'test',
       assertionTimeout: 1000,
-      toPass: DEFAULT_PASS_OPTIONS,
+      toPass: DEFAULT_PASS_OPTIONS, pollIntervals: DEFAULT_PASS_OPTIONS.intervals,
       recordSecondaryError: () => undefined,
       budget: new AttemptBudget(end.signal, new Deadline(1000)),
       soft: new SoftFailures(),

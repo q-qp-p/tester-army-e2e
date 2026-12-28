@@ -198,6 +198,7 @@ The defaults of the matchers.
 expect: {
   timeout: 10_000,
   toPass: { timeout: 10_000, intervals: [100, 250, 500] },
+  poll: { intervals: [100] },
   toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
 },
 ```
@@ -206,6 +207,7 @@ expect: {
 | --- | --- | --- |
 | [`timeout`](#expect-timeout) | `number` | `5000` |
 | [`toPass`](#expect-topass) | `PassOptions` | [See defaults](#expect-topass) |
+| [`poll`](#expect-poll) | `object` | [See defaults](#expect-poll) |
 | [`toHaveScreenshot`](#expect-tohavescreenshot) | `object` | [See defaults](#expect-tohavescreenshot) |
 
 Invalid values or unknown keys are reported as `INVALID_CONFIG` at config load.
@@ -237,6 +239,21 @@ Each call option takes precedence over the corresponding config field.
 In `beforeAll`, `afterAll`, and worker fixture teardown, the configured
 defaults apply to `expect.poll` and `toPass`. Retries are capped by the
 hook deadline.
+
+#### `expect.poll`
+
+The default pauses between the reads of [`expect.poll`](/reference/expect#polling-a-value).
+The `intervals` or deprecated `interval` of a call wins over them.
+
+| Option | Type | Default |
+| --- | --- | --- |
+| `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
+
+- `intervals` is a non-empty list of positive integers in milliseconds.
+  The last pause is repeated.
+- `intervals: [100]` reads every 100 ms, so a poll ends sooner after the value
+  settles and calls `read` more often.
+- The default deadline of a poll is [`expect.timeout`](#expect-timeout).
 
 #### `expect.toHaveScreenshot`
 

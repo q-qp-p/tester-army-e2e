@@ -36,7 +36,8 @@ function pollMatcher(
     api: 'expect.poll',
     label: `expect.poll(...).${negated ? 'not.' : ''}${name}(...)`,
     timeout: options.timeout ?? context?.assertionTimeout ?? DEFAULT_TIMEOUT_MS,
-    intervals: options.intervals ?? (options.interval === undefined ? DEFAULT_PASS_OPTIONS.intervals : [options.interval]),
+    intervals: options.intervals
+      ?? (options.interval === undefined ? context?.pollIntervals ?? DEFAULT_PASS_OPTIONS.intervals : [options.interval]),
     message: options.message,
     noSample: 'no read completed',
   }, context);

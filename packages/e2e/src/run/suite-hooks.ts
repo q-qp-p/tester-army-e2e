@@ -56,6 +56,7 @@ export class SuiteHooks implements SuiteHookRunner {
       budget,
       assertionTimeout: config.assertionTimeout,
       toPass: config.toPass,
+      pollIntervals: config.pollIntervals,
       recordSecondaryError: (error) => { retryMessages.push(error.message); },
       ...(running.settable ? { setTimeout: (update) => (timeout.set(update(timeout.timeoutMs)) ? 'set' : 'ended') } : {}),
     };

@@ -52,7 +52,7 @@ function liveAttempt(soft = new SoftFailures()): { cut: AbortController; end: Ab
   const cut = new AbortController();
   const end = new AbortController();
   publishAttempt(
-    { attemptId: 'attempt', testKind: 'test', assertionTimeout: 5000, budget: new AttemptBudget(cut.signal, new Deadline(10_000)), soft, toPass: DEFAULT_PASS_OPTIONS, recordSecondaryError: () => undefined },
+    { attemptId: 'attempt', testKind: 'test', assertionTimeout: 5000, budget: new AttemptBudget(cut.signal, new Deadline(10_000)), soft, toPass: DEFAULT_PASS_OPTIONS, pollIntervals: DEFAULT_PASS_OPTIONS.intervals, recordSecondaryError: () => undefined },
     end.signal,
   );
   return { cut, end };

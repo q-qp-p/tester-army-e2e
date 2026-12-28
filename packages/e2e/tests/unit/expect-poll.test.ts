@@ -27,7 +27,7 @@ function attempt(options: { assertionTimeout: number; deadlineMs: number }) {
       assertionTimeout: options.assertionTimeout,
       budget,
       soft: new SoftFailures(),
-      toPass: DEFAULT_PASS_OPTIONS, recordSecondaryError: () => undefined,
+      toPass: DEFAULT_PASS_OPTIONS, pollIntervals: DEFAULT_PASS_OPTIONS.intervals, recordSecondaryError: () => undefined,
     },
     end.signal,
   );

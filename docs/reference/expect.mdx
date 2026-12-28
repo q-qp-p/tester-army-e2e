@@ -1030,7 +1030,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 | --- | --- | --- |
 | `timeout` | `number` | `config.expect.timeout` during an attempt or hook, 5000 ms outside both |
 | `interval` (deprecated) | `number` | - |
-| `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
+| `intervals` | `readonly number[]` | [`config.expect.poll.intervals`](/reference/config#expect-poll) during an attempt or hook, `[100, 250, 500, 1000]` outside both |
 | `message` | `string` | - |
 
 - `timeout` is the deadline in milliseconds, a finite number 0 or more. It is

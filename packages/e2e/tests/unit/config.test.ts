@@ -82,6 +82,7 @@ describe('resolveConfig', () => {
       actionTimeout: 30_000,
       assertionTimeout: 5_000,
       toPass: { timeout: 0, intervals: [100, 250, 500, 1000] },
+      pollIntervals: [100, 250, 500, 1000],
       toHaveScreenshot: { threshold: 0.2, maxDiffPixels: undefined, maxDiffPixelRatio: undefined, scale: 'css' },
       cleanupTimeout: 30_000,
       maxDuration: undefined,
@@ -198,6 +199,16 @@ describe('resolveConfig', () => {
     ).toBe(900);
   });
 
+  it('takes the expect.poll intervals from expect.poll alone, and digests them', () => {
+    const polled = resolve({ expect: { poll: { intervals: [100] } } });
+    expect(polled.pollIntervals).toEqual([100]);
+    expect(polled.toPass.intervals).toEqual([100, 250, 500, 1000]);
+    expect(resolve({ expect: { toPass: { intervals: [5] } } }).pollIntervals).toEqual([100, 250, 500, 1000]);
+    expect(resolve({ expect: { poll: {} } }).pollIntervals).toEqual([100, 250, 500, 1000]);
+    expect(polled.configDigest).not.toBe(resolve({}).configDigest);
+    expect(polled.configDigest).not.toBe(resolve({ expect: { poll: { intervals: [200] } } }).configDigest);
+  });
+
   it.each([
     { raw: { toPass: null }, message: 'toPass must be an object, got null' },
     { raw: { toPass: { tiemout: 200 } }, message: 'toPass has unknown key "tiemout"; did you mean "timeout"?' },
@@ -210,6 +221,10 @@ describe('resolveConfig', () => {
     { raw: { expect: { timeout: 250 }, assertionTimeout: 250 }, message: 'assertionTimeout and expect.timeout are both set; keep expect.timeout' },
     { raw: { expect: { toPass: {} }, toPass: {} }, message: 'toPass and expect.toPass are both set; keep expect.toPass' },
     { raw: { expect: { timeout: '5s' } }, message: 'expect.timeout must be a positive safe integer of milliseconds, got "5s"' },
+    { raw: { expect: { poll: 100 } }, message: 'expect.poll must be an object, got 100' },
+    { raw: { expect: { poll: { interval: 100 } } }, message: 'expect.poll has unknown key "interval"; did you mean "intervals"?' },
+    { raw: { expect: { poll: { intervals: [] } } }, message: 'expect.poll.intervals must be a non-empty array of milliseconds' },
+    { raw: { expect: { poll: { intervals: [10, 0] } } }, message: 'expect.poll.intervals[1] must be a positive safe integer of milliseconds, got 0' },
     { raw: { expect: { toHaveScreenshot: null } }, message: 'expect.toHaveScreenshot must be an object, got null' },
     { raw: { expect: { toHaveScreenshot: { treshold: 0.1 } } }, message: 'expect.toHaveScreenshot has unknown key "treshold"; did you mean "threshold"?' },
     { raw: { expect: { toHaveScreenshot: { threshold: 1.5 } } }, message: 'expect.toHaveScreenshot.threshold must be a number from 0 to 1, got 1.5' },

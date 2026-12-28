@@ -19,6 +19,7 @@ export interface RunningSuiteHook {
   readonly budget: AttemptBudget;
   readonly assertionTimeout: number;
   readonly toPass: Readonly<Required<PassOptions>>;
+  readonly pollIntervals: readonly number[];
   readonly recordSecondaryError: (error: TestError) => void;
   readonly setTimeout?: (update: TimeoutUpdate) => TimeoutChange;
 }

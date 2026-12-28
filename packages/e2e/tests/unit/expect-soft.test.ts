@@ -19,7 +19,7 @@ function attempt(): { soft: SoftFailures; end: () => void } {
       assertionTimeout: 5000,
       budget: new AttemptBudget(new AbortController().signal, new Deadline(10_000)),
       soft,
-      toPass: DEFAULT_PASS_OPTIONS, recordSecondaryError: () => undefined,
+      toPass: DEFAULT_PASS_OPTIONS, pollIntervals: DEFAULT_PASS_OPTIONS.intervals, recordSecondaryError: () => undefined,
     },
     end.signal,
   );

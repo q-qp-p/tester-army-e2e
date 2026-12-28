@@ -324,7 +324,7 @@ describe('test.step', () => {
         assertionTimeout: 1_000,
         budget: new AttemptBudget(live.signal, new Deadline(1_000)),
         soft: new SoftFailures(),
-        toPass: DEFAULT_PASS_OPTIONS, recordSecondaryError: () => undefined,
+        toPass: DEFAULT_PASS_OPTIONS, pollIntervals: DEFAULT_PASS_OPTIONS.intervals, recordSecondaryError: () => undefined,
         ...overrides,
       },
       live.signal,

@@ -34,6 +34,8 @@ export interface ResolvedConfig extends AutomationConfig {
   readonly targets: readonly ResolvedTarget[];
   readonly tests: readonly string[];
   readonly toPass: Readonly<Required<PassOptions>>;
+  /** The pauses an `expect.poll` call starts from: the config's `expect.poll.intervals` over the defaults. */
+  readonly pollIntervals: readonly number[];
   /** The tolerance and scale a `toHaveScreenshot` call starts from: the config's `expect.toHaveScreenshot` over the defaults. */
   readonly toHaveScreenshot: ScreenshotDefaults;
   readonly retries: number;
@@ -209,7 +211,7 @@ export function resolveProjectConfig(input: ProjectConfig, options: ConfigOption
   const timeout = timerMs(raw.timeout, 'timeout') ?? 120_000;
   const launchTimeout = timerMs(raw.launchTimeout, 'launchTimeout') ?? 60_000;
   const configActionTimeout = timerMs(raw.actionTimeout, 'actionTimeout');
-  const { timeout: configAssertionTimeout, toPass, toHaveScreenshot } = resolveExpectConfig(raw);
+  const { timeout: configAssertionTimeout, toPass, pollIntervals, toHaveScreenshot } = resolveExpectConfig(raw);
   const cleanupTimeout = timerMs(raw.cleanupTimeout, 'cleanupTimeout') ?? 30_000;
   const maxDuration = timerMs(raw.maxDuration, 'maxDuration');
 
@@ -250,6 +252,7 @@ export function resolveProjectConfig(input: ProjectConfig, options: ConfigOption
     actionTimeout,
     assertionTimeout,
     toPass,
+    pollIntervals,
     toHaveScreenshot,
     cleanupTimeout,
     retries,
@@ -527,6 +530,7 @@ function computeConfigDigest(
     ...(cache === undefined ? {} : { cache: digestCache(cache) }),
     ...(matchers?.timeout === undefined ? {} : { assertionTimeout: matchers.timeout }),
     ...(matchers?.toPass === undefined ? {} : { toPass: structuredCloneJsonSafe(matchers.toPass) }),
+    ...(matchers?.poll === undefined ? {} : { poll: structuredCloneJsonSafe(matchers.poll) }),
     projectId,
   };
   if (raw.credentials !== undefined) {

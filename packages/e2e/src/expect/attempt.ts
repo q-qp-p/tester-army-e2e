@@ -11,6 +11,7 @@ export interface PublishedAttempt {
   readonly testKind: 'test' | 'setup';
   readonly assertionTimeout: number;
   readonly toPass: Readonly<Required<PassOptions>>;
+  readonly pollIntervals: readonly number[];
   readonly recordSecondaryError: (error: TestError) => void;
   readonly budget: AttemptBudget;
   readonly soft: SoftFailures;

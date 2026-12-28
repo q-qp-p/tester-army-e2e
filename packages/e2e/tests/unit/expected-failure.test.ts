@@ -95,7 +95,7 @@ describe('markRunningTestExpectedToFail', () => {
         assertionTimeout: 1000,
         budget: new AttemptBudget(end.signal, new Deadline(1000)),
         soft: new SoftFailures(),
-        toPass: DEFAULT_PASS_OPTIONS, recordSecondaryError: () => undefined,
+        toPass: DEFAULT_PASS_OPTIONS, pollIntervals: DEFAULT_PASS_OPTIONS.intervals, recordSecondaryError: () => undefined,
         ...(attempt.mark === undefined ? {} : { expectFailure: attempt.mark }),
       },
       end.signal,
