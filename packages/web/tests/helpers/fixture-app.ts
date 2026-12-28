@@ -518,7 +518,7 @@ export function startFixtureApp(): Promise<FixtureApp> {
       return;
     }
     if (url.pathname === '/headers') {
-      const value = request.headers['x-fixture-header'];
+      const value = request.headers[url.searchParams.get('name') ?? 'x-fixture-header'];
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       response.end(headersPage(Array.isArray(value) ? value.join(',') : value));
       return;

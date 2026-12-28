@@ -54,9 +54,12 @@ describe('app.headers and app.basicAuth', () => {
   });
 
   it('sends the headers to the app\'s origin only, on every context of the worker', async () => {
-    await withContext({ headers: { 'X-Fixture-Header': 'let-me-in' } }, app, async (context) => {
+    await withContext({ headers: { 'X-Fixture-Header': 'let-me-in', 'Sec-GPC': '1', DNT: '1' } }, app, async (context) => {
       expect(await headingAt(context, `${app.url}/headers`)).toBe('let-me-in');
+      expect(await headingAt(context, `${app.url}/headers?name=sec-gpc`)).toBe('1');
+      expect(await headingAt(context, `${app.url}/headers?name=dnt`)).toBe('1');
       expect(await headingAt(context, `${otherPort}/headers`)).toBe('none');
+      expect(await headingAt(context, `${otherSite}/headers?name=sec-gpc`)).toBe('none');
       expect(await headingAt(context, `${otherSite}/headers`)).toBe('none');
       await context.handle.reset(operation());
       expect(await headingAt(context, `${app.url}/headers`)).toBe('let-me-in');

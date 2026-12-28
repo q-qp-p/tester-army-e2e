@@ -384,6 +384,8 @@ web({
   them.
 - Names are case-insensitive. A configured header replaces a request's own
   header of the same name.
+- Firefox does not send a configured `Sec-GPC`, and WebKit sends neither
+  `Sec-GPC` nor `DNT`.
 - `app.headers` and [`app.basicAuth`](#basicauth) are how a test reaches a
   [protected preview](/web#protected-previews).
 - See [request credentials](/reference/security#request-credentials).
