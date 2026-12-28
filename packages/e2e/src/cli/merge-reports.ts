@@ -8,6 +8,7 @@ import { processSecrets, redactError, registerProviderKeys } from '@e2e-dev/core
 import { discoverConfig, loadConfigModule } from '../config/load.ts';
 import { detectCi, redactCi } from '../internal/ci.ts';
 import { resolveReporters } from '../config/resolve-run.ts';
+import { preloadBuiltinReportersIfNeeded } from '../report/builtin.ts';
 import { builtinId } from '../report/builtin-id.ts';
 import type { Report1Document } from '../report/build.ts';
 import { copyMergedArtifacts } from '../report/merge-artifacts.ts';
@@ -85,6 +86,7 @@ export async function mergeReports(directories: readonly string[], options: Merg
       throw new Error('--output must be a new directory outside the shard inputs');
     }
     const reporters = await terminal.withholdDuring(async () => {
+      await preloadBuiltinReportersIfNeeded();
       const raw = discovered.configPath === undefined ? undefined : await loadConfigModule(discovered.configPath);
       if (raw !== undefined) registerAvailableSecrets(raw);
       const configured = resolveReporters(

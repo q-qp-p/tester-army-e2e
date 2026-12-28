@@ -7,8 +7,6 @@ import { MAX_TRACE_DESCRIPTOR_CHARS, type ActionTrace, type TraceEntry } from '.
 
 export const RECORDING_SUFFIX = '.replay.yaml';
 
-export const RECORDING_NAME_HASH_CHARS = 16;
-
 const MAX_SLUG_CHARS = 60;
 
 const ASCII_SPELLING = new Map([['ł', 'l'], ['ø', 'o'], ['đ', 'd'], ['ð', 'd'], ['ħ', 'h'], ['ı', 'i'], ['ß', 'ss'], ['æ', 'ae'], ['œ', 'oe'], ['þ', 'th']]);

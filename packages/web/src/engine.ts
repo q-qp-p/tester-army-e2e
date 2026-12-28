@@ -1,6 +1,7 @@
 import { ConfigurationError, EngineError, rejectUnknownKeys, type Engine, type EngineService } from '@e2e-dev/core/engine';
 import type { Session } from '@e2e-dev/dom/cdp';
-import { ChromiumSurface, WEB_SURFACE } from './chromium/surface.ts';
+import type { ChromiumSurface } from './chromium/surface.ts';
+import { isChromiumSurface, WEB_SURFACE } from './chromium/surface-symbol.ts';
 import { defineWebEngine, MISSING_APP_MESSAGE } from './definition.ts';
 import type { WebExtension } from './fixtures.ts';
 import { isPlainObject, validateContextOptions, validatePixelSize, type WebAppBaseOptions, type WebAppOptions, type WebLaunchOptions, type WebOptions } from './options.ts';
@@ -117,10 +118,10 @@ function runListener(handlers: BackgroundHandlers, event: string, listener: () =
 }
 
 function boundSurface(value: unknown): ChromiumSurface | undefined {
-  if (value instanceof ChromiumSurface) return value;
+  if (isChromiumSurface(value)) return value;
   if (typeof value !== 'object' || value === null || !Object.hasOwn(value, WEB_SURFACE)) return undefined;
   const surface = (value as { readonly [WEB_SURFACE]?: unknown })[WEB_SURFACE];
-  return surface instanceof ChromiumSurface ? surface : undefined;
+  return isChromiumSurface(surface) ? surface : undefined;
 }
 
 /**

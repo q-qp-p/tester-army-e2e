@@ -58,7 +58,6 @@ import type { HeldTestTools } from './worker/held-test-tools.ts';
 import { ModelAdapters } from '@e2e-dev/core/lib/run/model-adapters';
 import { videoDisposition, type AttemptRecordings, type RecordingSource } from './recording-modes.ts';
 import { EngineHost, type EngineHostOptions } from '@e2e-dev/core/lib/run/engine-host';
-import { numberedAppLogLines } from '../report/failure-text.ts';
 
 export interface ExecutionEvents {
   onResult?: (result: ResultRecord) => void;
@@ -831,7 +830,10 @@ export class TargetExecutor implements SerialHost {
             signal,
             {
               readScreen,
-              readLogs: () => Promise.resolve(numberedAppLogLines(steps.all(), steps.appLog(), 'text').map(({ line }) => line)),
+              readLogs: async () => {
+                const { numberedAppLogLines } = await import('../report/failure-text.ts');
+                return numberedAppLogLines(steps.all(), steps.appLog(), 'text').map(({ line }) => line);
+              },
             },
             heldTools ?? await loadTools(),
           ),

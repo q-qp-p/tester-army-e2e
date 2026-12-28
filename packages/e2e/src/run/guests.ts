@@ -141,8 +141,9 @@ export class AttemptGuestSessions {
         }
       }
     }
-    for (const dir of this.dirs.splice(0)) await removeEmpty(dir);
-    await rmdir(path.join(sink.dir, CONTEXT_DIR)).catch(() => undefined);
+    const dirs = this.dirs.splice(0);
+    for (const dir of dirs) await removeEmpty(dir);
+    if (dirs.length > 0) await rmdir(path.join(sink.dir, CONTEXT_DIR)).catch(() => undefined);
     return this.failures;
   }
 

@@ -5,6 +5,7 @@ import { modelLabel, type ResolvedAgentConfig, type ResolvedModel } from '@e2e-d
 import { discoverConfig, loadConfigModule, missingConfigError } from '../config/load.ts';
 import { type ResolvedConfig } from '../config/project.ts';
 import { resolveConfig } from '../config/resolve-run.ts';
+import { preloadBuiltinReportersIfNeeded } from '../report/builtin.ts';
 import type { ResolvedTarget } from '../config/targets.ts';
 import { selectTargets } from '../collect/select.ts';
 import type { EngineDoctorCheck } from '@e2e-dev/core/lib/engine/index';
@@ -138,7 +139,7 @@ async function loadConfig(options: DoctorOptions): Promise<ResolvedConfig> {
   return options.output.withholdDuring(async () => {
     const discovered = discoverConfig(options.cwd, options.config);
     if (discovered.configPath === undefined) throw missingConfigError(options.cwd);
-    const raw = await loadConfigModule(discovered.configPath);
+    const [raw] = await Promise.all([loadConfigModule(discovered.configPath), preloadBuiltinReportersIfNeeded()]);
     const config = resolveConfig(raw, { projectRoot: discovered.projectRoot, configPath: discovered.configPath, env: options.env, cli: {} });
     return config;
   });

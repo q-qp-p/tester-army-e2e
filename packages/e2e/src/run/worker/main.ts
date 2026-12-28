@@ -27,23 +27,50 @@ import { TargetWorker, type TargetWorkerDeps } from './session.ts';
 import { isAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
 import { claimRunCodeStray } from '../../session-tools/code-strays.ts';
 
-let outbox: Promise<void> = Promise.resolve();
-
 const configLoad = new ConfigLoadHold();
 
 const FLUSH_GRACE_MS = 2_000;
 
+let pendingSends = 0;
+const flushWaiters: (() => void)[] = [];
+
+function onSent(): void {
+  pendingSends -= 1;
+  if (pendingSends === 0 && flushWaiters.length > 0) {
+    for (const resolve of flushWaiters.splice(0)) resolve();
+  }
+}
+
+function sendAsync(message: ChildProcessOutbound): boolean {
+  if (process.send === undefined || !process.connected) return false;
+  pendingSends += 1;
+  try {
+    process.send(message, undefined, undefined, onSent);
+    return true;
+  } catch {
+    onSent();
+    return false;
+  }
+}
+
 function send(message: ChildProcessOutbound): Promise<void> {
-  const taken = new Promise<void>((resolve) => {
-    try {
-      if (process.send === undefined || !process.connected) resolve();
-      else process.send(message, undefined, undefined, () => resolve());
-    } catch {
+  if (process.send === undefined || !process.connected) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    pendingSends += 1;
+    const done = (): void => {
+      onSent();
       resolve();
+    };
+    try {
+      process.send!(message, undefined, undefined, done);
+    } catch {
+      done();
     }
   });
-  outbox = outbox.then(() => taken);
-  return outbox;
+}
+
+function flushOutbox(): Promise<void> {
+  return pendingSends === 0 ? Promise.resolve() : new Promise<void>((resolve) => flushWaiters.push(resolve));
 }
 
 const OUTPUT_HIGH_WATER = 64;
@@ -51,7 +78,7 @@ const OUTPUT_HIGH_WATER = 64;
 function exitAfterFlush(code: 0 | 1): void {
   const exit = (): void => process.exit(code);
   setTimeout(exit, FLUSH_GRACE_MS).unref();
-  void outbox.then(exit);
+  void flushOutbox().then(exit);
 }
 
 function captureOutput(pairInFlight: () => OutputMessage['pair']): () => void {
@@ -115,19 +142,19 @@ let nextHost = 0;
 const reserveHost: ReserveHost = (engine, target) => {
   const id = ++nextHost;
   const ready = new Promise<HostAvailability>((resolve) => waiting.set(id, resolve));
-  void send({ type: 'reserve-host', id, engine, target });
+  sendAsync({ type: 'reserve-host', id, engine, target });
   return {
     ready,
-    commit: (allocation) => void send({ type: 'commit-host', id, allocation }),
+    commit: (allocation) => sendAsync({ type: 'commit-host', id, allocation }),
     release: () => {
       waiting.delete(id);
-      void send({ type: 'release-host', id });
+      sendAsync({ type: 'release-host', id });
     },
   };
 };
 
 function fatal(cause: unknown): void {
-  void send({ type: 'fatal', error: serializeError(classifyError(cause)) });
+  sendAsync({ type: 'fatal', error: serializeError(classifyError(cause)) });
   exitAfterFlush(1);
 }
 
@@ -186,7 +213,7 @@ async function bootstrap(
       call: (call, args) => {
         const requestId = String(++serviceCallCount);
         const reply = new Promise<ServiceReply>((resolve) => serviceCalls.set(requestId, resolve));
-        void send({ type: 'service-call', requestId, target: name, call, args });
+        sendAsync({ type: 'service-call', requestId, target: name, call, args });
         return reply;
       },
     };
@@ -208,6 +235,7 @@ async function bootstrap(
     loadTests,
     debug,
     holdSteps: message.holdSteps,
+    ...(message.streamProgress === undefined ? {} : { streamProgress: message.streamProgress }),
     servicesForTarget,
   };
 }
@@ -238,7 +266,7 @@ export function startWorkerProcess(bufferedMessages: readonly ChildProcessInboun
     if (message.type === 'bootstrap') {
       const debug = new DebugTrace(message.bootstrap.debug);
       let aiTrace: AiTraceRecorder | undefined;
-      const emit = (outbound: Exclude<WorkerToMain, { type: 'cleanup-error' }>): void => {
+      const emit = (outbound: Exclude<WorkerToMain, { type: 'cleanup-error' }>): boolean => {
         if (
           outbound.type === 'pair-start' ||
           outbound.type === 'result' ||
@@ -248,10 +276,9 @@ export function startWorkerProcess(bufferedMessages: readonly ChildProcessInboun
           flushOutput();
         }
         if (outbound.type !== 'unit-done' && outbound.type !== 'shutdown-done') {
-          void send(outbound);
-          return;
+          return sendAsync(outbound);
         }
-        void send({
+        return sendAsync({
           ...outbound,
           ...(debug.enabled ? { debug: debug.drain() } : {}),
           ...(aiTrace === undefined

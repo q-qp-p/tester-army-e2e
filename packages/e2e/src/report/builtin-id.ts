@@ -24,10 +24,19 @@ interface BuiltinMark {
   readonly id: BuiltinReporter;
   readonly asId: boolean;
   readonly stream?: 'stdout' | 'stderr';
+  readonly onEvent?: unknown;
 }
 
 export function builtin<R extends Reporter>(id: BuiltinReporter, reporter: R, asId = false, stream?: 'stdout' | 'stderr'): R {
-  Object.defineProperty(reporter, BUILTIN_ID, { value: { id, asId, ...(stream === undefined ? {} : { stream }) } satisfies BuiltinMark });
+  const onEvent: unknown = Reflect.get(reporter, 'onEvent');
+  Object.defineProperty(reporter, BUILTIN_ID, {
+    value: {
+      id,
+      asId,
+      ...(stream === undefined ? {} : { stream }),
+      ...(onEvent === undefined ? {} : { onEvent }),
+    } satisfies BuiltinMark,
+  });
   return reporter;
 }
 
@@ -41,9 +50,14 @@ export function builtinFile(id: BuiltinReporter, makeFile: (run: FinishedRun) =>
 export function builtinMark(reporter: Reporter): BuiltinMark | undefined {
   const mark: unknown = (reporter as { [BUILTIN_ID]?: unknown })[BUILTIN_ID];
   if (typeof mark !== 'object' || mark === null) return undefined;
-  const { id, asId, stream } = mark as Partial<Record<keyof BuiltinMark, unknown>>;
+  const { id, asId, stream, onEvent } = mark as Partial<Record<keyof BuiltinMark, unknown>>;
   if (typeof id !== 'string' || !isBuiltinReporter(id)) return undefined;
-  return { id, asId: asId === true, ...(stream === 'stdout' || stream === 'stderr' ? { stream } : {}) };
+  return {
+    id,
+    asId: asId === true,
+    ...(stream === 'stdout' || stream === 'stderr' ? { stream } : {}),
+    ...(typeof onEvent === 'function' ? { onEvent } : {}),
+  };
 }
 
 export function builtinId(reporter: Reporter): BuiltinReporter | undefined {

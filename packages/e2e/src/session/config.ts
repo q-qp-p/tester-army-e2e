@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { discoverConfig, loadConfigModule, missingConfigError } from '../config/load.ts';
 import { resolveConfig, type ResolvedRunConfig } from '../config/resolve-run.ts';
+import { preloadBuiltinReportersIfNeeded } from '../report/builtin.ts';
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import { sessionHints, type SessionGateway } from '../session-tools/surface.ts';
 import { loadEngine, type EngineLookup, type FactoryRef } from './default-engine.ts';
@@ -37,6 +38,7 @@ export async function loadEngineConfig(
   const gateway = options.gateway ?? 'mcp';
   refuseEngineWithConfig(options.cwd, options.configPath, gateway);
   const engine = await loadEngine(session, { cwd: options.cwd, enginesDir: options.enginesDir, gateway });
+  await preloadBuiltinReportersIfNeeded();
   return resolveConfig(
     { targets: [{ engine }] },
     { projectRoot: path.resolve(options.cwd), env: options.env, outputMode: 'session' },
@@ -44,6 +46,6 @@ export async function loadEngineConfig(
 }
 
 export async function loadProjectConfig(configPath: string, env: NodeJS.ProcessEnv, graph: string): Promise<LoadedConfig> {
-  const raw = await loadConfigModule(configPath, { graph });
+  const [raw] = await Promise.all([loadConfigModule(configPath, { graph }), preloadBuiltinReportersIfNeeded()]);
   return { ...resolveConfig(raw, { projectRoot: path.dirname(configPath), configPath, env, outputMode: 'session' }), configPath };
 }

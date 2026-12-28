@@ -4,7 +4,7 @@ import { prepareObservation, type NodeRedaction } from '../agent/observation.ts'
 import type { AgentContext, AgentSelection } from '../agent/invocation.ts';
 import type { ExecutorAttempt, StepExecutor } from '../agent/executor.ts';
 import type { AgentCacheContext } from '../cache/context.ts';
-import type { ModelAdapters } from './model-adapters.ts';
+import { preloadModelAdaptersIfNeeded, type ModelAdapters } from './model-adapters.ts';
 import type { EngineExtension, EngineStepFactory } from '../engine/index.ts';
 import type { TargetSession } from '../engine/surface.ts';
 import type { DebugTrace } from '../internal/debug.ts';
@@ -166,6 +166,7 @@ function clientSurface(environment: EngineMemberEnvironment) {
 let agentFixtureFactory: (typeof import('../agent/index.ts'))['createAgentFixture'] | undefined;
 
 export async function preloadAgentIfNeeded(): Promise<void> {
+  await preloadModelAdaptersIfNeeded();
   if (agentFixtureFactory === undefined && process.features.require_module === false) {
     ({ createAgentFixture: agentFixtureFactory } = await import('../agent/index.ts'));
   }

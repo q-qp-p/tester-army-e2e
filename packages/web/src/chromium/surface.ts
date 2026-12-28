@@ -84,6 +84,7 @@ import { releaseTarget, TargetRouter } from './targets.ts';
 import { UploadStaging } from './uploads.ts';
 import { VideoRecorder } from './video.ts';
 import { ChromiumConnection } from './shared-browser.ts';
+import { WEB_SURFACE, WEB_SURFACE_INSTANCE } from './surface-symbol.ts';
 import type { ChromiumPersistentBinding, ChromiumWorker } from './worker.ts';
 
 const OPEN_CLEANUP_MS = 30_000;
@@ -185,8 +186,6 @@ interface AttemptRecording {
   abandon(signal: AbortSignal): Promise<void>;
 }
 
-export const WEB_SURFACE = Symbol('e2e.web.surface');
-
 function providerRecording(video: ProviderVideo): AttemptRecording {
   return {
     arm: (_session, signal) => video.arm(signal),
@@ -277,6 +276,7 @@ export class ChromiumTabTarget {
 }
 
 export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
+  readonly [WEB_SURFACE_INSTANCE] = true;
   readonly actions = WEB_ACTIONS;
   readonly pointerActions = WEB_POINTER_ACTIONS;
   readonly domClasses = true;

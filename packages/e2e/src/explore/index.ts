@@ -6,6 +6,7 @@ import { discoverConfig, loadConfigModule, missingConfigError } from '../config/
 import { type ResolvedConfig, type ResolvedCredential, type ResolvedTarget } from '../config/project.ts';
 import { resolveConfig } from '../config/resolve-run.ts';
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
+import { preloadBuiltinReportersIfNeeded } from '../report/builtin.ts';
 import { builtinId } from '../report/builtin-id.ts';
 import type { ReportExplore } from '../report/build.ts';
 import { validateChangedSince } from '../run/changes.ts';
@@ -77,6 +78,7 @@ export async function explore(options: ExploreOptions = {}): Promise<ExploreOutc
 
   if (options.quiet !== true) options.processOutput?.leaveStdout();
   const loadConfig = async (): Promise<{ raw: E2EConfig; projectRoot: string; configPath: string | undefined; resolved: ResolvedConfig }> => {
+    await preloadBuiltinReportersIfNeeded();
     const { raw, projectRoot, configPath } = await loadRawConfig(options, cwd);
     const resolved = resolveConfig(raw, {
       projectRoot,

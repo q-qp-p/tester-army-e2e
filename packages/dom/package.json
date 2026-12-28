@@ -22,6 +22,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./browser-app": {
+      "types": "./dist/browser-app.d.ts",
+      "default": "./dist/browser-app.js"
+    },
     "./cdp": {
       "types": "./dist/cdp.d.ts",
       "default": "./dist/cdp.js"

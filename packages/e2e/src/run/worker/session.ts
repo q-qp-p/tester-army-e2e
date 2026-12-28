@@ -6,10 +6,10 @@ import { ConfigurationError, E2EError, type SerializedError } from '@e2e-dev/cor
 import { uuidv7 } from '@e2e-dev/core/lib/internal/ids';
 import { abortError, cancelledError } from '@e2e-dev/core/lib/internal/time';
 import { TargetExecutor, type TargetExecutorOptions } from '../execute.ts';
-import { encodeResult } from '../records.ts';
+import { encodeResult, type StepProgress } from '../records.ts';
 import type { HoldReads, StepHold } from '../step-hold.ts';
 import type { HeldTestTools } from './held-test-tools.ts';
-import { countsTowardFailureLimit, disappearedResult } from '../units.ts';
+import { countsTowardFailureLimit, disappearedResult, pairKey } from '../units.ts';
 import type { MainToWorker, RunUnitMessage, WorkerToMain } from './protocol.ts';
 
 type LoadTests = (unit: RunUnitMessage, reusable: ModuleRegistration | undefined) => Promise<{
@@ -23,12 +23,13 @@ export interface TargetWorkerDeps extends Pick<TargetExecutorOptions,
   readonly workerSlot: number;
   readonly loadTests: LoadTests;
   readonly holdSteps: boolean;
+  readonly streamProgress?: boolean;
 }
 
 type CleanupErrorMessage = Extract<WorkerToMain, { type: 'cleanup-error' }>;
 
 export interface TargetWorkerHost {
-  emit(message: Exclude<WorkerToMain, CleanupErrorMessage>): void;
+  emit(message: Exclude<WorkerToMain, CleanupErrorMessage>): boolean;
   emitCleanupError(message: CleanupErrorMessage): void | Promise<void>;
   fatal(cause: unknown): void;
   finished(): void;
@@ -55,6 +56,7 @@ export class TargetWorker {
   private queue: Promise<void> = Promise.resolve();
   private shutdownOnce: Promise<void> | undefined;
   private readonly holds = new Map<string, WorkerHold>();
+  private readonly sentAttempts = new Map<string, number>();
 
   private get firstHold(): WorkerHold | undefined {
     return this.holds.values().next().value;
@@ -67,7 +69,7 @@ export class TargetWorker {
 
   start(): void {
     this.enqueue(async () => {
-      const { loadTests, workerSlot, holdSteps, ...options } = await this.bootstrap();
+      const { loadTests, workerSlot, holdSteps, streamProgress = true, ...options } = await this.bootstrap();
       this.loadTests = loadTests;
       this.executor = new TargetExecutor({
         ...options,
@@ -88,13 +90,25 @@ export class TargetWorker {
               this.inFlight = undefined;
             }
             if (this.answersFailures && countsTowardFailureLimit(result.status)) this.unanswered += 1;
-            this.host.emit({ type: 'result', result: encodeResult(result) });
+            const key = pairKey(result.test.id, result.agent, result.repeat);
+            const sent = this.sentAttempts.get(key) ?? 0;
+            this.sentAttempts.delete(key);
+            const wire = encodeResult(result);
+            if (result.serialGroupId === undefined && result.attempts.length > 0 && sent === result.attempts.length) {
+              const { attempts: _attempts, ...withoutAttempts } = wire;
+              this.host.emit({ type: 'result', result: withoutAttempts, attemptCount: sent });
+            } else {
+              this.host.emit({ type: 'result', result: wire });
+            }
           },
           onSerialGroup: (group) => this.host.emit({ type: 'serial-group', group }),
           onAttemptStart: (pair, index) =>
             this.host.emit({ type: 'attempt-start', testId: pair.test.id, agent: pair.agent, repeat: pair.repeat, index }),
-          onAttempt: (pair, attempt) =>
-            this.host.emit({ type: 'attempt', testId: pair.test.id, agent: pair.agent, repeat: pair.repeat, attempt }),
+          onAttempt: (pair, attempt) => {
+            const key = pairKey(pair.test.id, pair.agent, pair.repeat);
+            const sent = this.host.emit({ type: 'attempt', testId: pair.test.id, agent: pair.agent, repeat: pair.repeat, attempt });
+            if (sent) this.sentAttempts.set(key, (this.sentAttempts.get(key) ?? 0) + 1);
+          },
           onSerialMember: (groupId, attempt, member) => this.host.emit({ type: 'serial-member', groupId, attempt, member }),
           onSerialAttempt: (groupId, attempt) => this.host.emit({ type: 'serial-attempt', groupId, attempt }),
           onPairStart: (pair) => {
@@ -125,8 +139,12 @@ export class TargetWorker {
             });
           },
           onAttemptEnd: () => this.host.emit({ type: 'attempt-end' }),
-          onProgress: (pair, progress) =>
-            this.host.emit({ type: 'progress', testId: pair.test.id, agent: pair.agent, repeat: pair.repeat, progress }),
+          ...(streamProgress
+            ? {
+                onProgress: (pair: TestTargetPair, progress: StepProgress) =>
+                  this.host.emit({ type: 'progress', testId: pair.test.id, agent: pair.agent, repeat: pair.repeat, progress }),
+              }
+            : {}),
           onWorkerFixtureError: (runError) => this.host.emitCleanupError({ type: 'cleanup-error', runError }),
           onRunAbort: (runError) => {
             this.interruptController.abort();

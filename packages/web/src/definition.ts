@@ -7,7 +7,7 @@ import {
   validateRedactionValue,
   type Engine,
 } from '@e2e-dev/core/engine';
-import { browserApp, type BrowserApp } from '@e2e-dev/dom';
+import { browserApp, type BrowserApp } from '@e2e-dev/dom/browser-app';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,6 @@ import { contextSettings, isPlainObject, persistentMode, type WebAppBaseOptions,
 import type { WebResource } from './provider.ts';
 import { validatePermissions } from './permissions.ts';
 import { DEFAULT_VIEWPORT } from './support.ts';
-import { ChromiumWorker } from './chromium/worker.ts';
 import { doctorWeb, prepareWeb, type WebSettings } from './worker.ts';
 
 export const MISSING_APP_MESSAGE =
@@ -79,6 +78,7 @@ export function defineWebEngine(settings: WebSettings, options: WebOptions): Eng
         throw new ConfigurationError('INVALID_CONFIG', 'app.basicAuth.password is undefined or empty; set the value it reads, such as an environment variable, before running this target');
       }
       const app = typeof destination === 'string' ? serviceApp(destination, startOptions.services) : destination;
+      const { ChromiumWorker } = await import('./chromium/worker.ts');
       return ChromiumWorker.start(settings, startOptions, { ...app, basicAuth, permissions });
     },
   });

@@ -68,7 +68,8 @@ const openTimer = 'setInterval(() => {}, 60_000);\n';
 const test = (title: string, body = '') => `import { test } from 'e2e';\ntest('${title}', async ({ app }) => {\n  await app.open();\n  ${body}\n});\n`;
 
 describe('the run command through the CLI', () => {
-  it('runs value matchers and the agent fixture under --no-experimental-require-module', () => {
+  it('runs tests, doctor, and cache stats under --no-experimental-require-module', () => {
+    const env = { NODE_OPTIONS: '--no-experimental-require-module' };
     const ran = cli({
       'e2e.config.mjs': `
         import { defineEngine } from 'e2e/engine';
@@ -92,14 +93,24 @@ describe('the run command through the CLI', () => {
       `,
       'tests/no-require-esm.e2e.mjs': `
         import { expect, test } from 'e2e';
-        test('value matcher', async () => { expect([1]).toEqual([1]); });
+        test('value matcher', async () => {
+          expect([1]).toEqual([1]);
+          expect(new Map([['a', 1]])).toEqual(new Map([['a', 1]]));
+        });
         test('unawaited agent', async ({ agent }) => { void agent.act('do something'); });
       `,
-    }, ['run'], { NODE_OPTIONS: '--no-experimental-require-module' });
+    }, ['run'], env);
     expect(ran.exitCode, ran.output).toBe(1);
     const results = reportOf(ran.project).run.results;
     expect(results.find((item) => item.titlePath.at(-1) === 'value matcher')?.status).toBe('passed');
     expect(results.find((item) => item.titlePath.at(-1) === 'unawaited agent')?.attempts[0]?.error?.code).toBe('STEP_NOT_AWAITED');
+
+    const doctor = rerun(ran.project, ['doctor', '--json'], env);
+    expect(doctor.exitCode, doctor.output).toBe(0);
+    expect(JSON.parse(doctor.stdout)).toMatchObject({ ok: true });
+
+    const cacheStats = rerun(ran.project, ['cache', 'stats'], env);
+    expect(cacheStats.exitCode, cacheStats.output).toBe(0);
   });
 
   it('records an unawaited first agent call before the test returns', () => {

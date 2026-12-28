@@ -66,7 +66,11 @@ async function resolveCacheDirectory(options: CacheOptions): Promise<string> {
   const discovered = discoverConfig(cwd, options.config);
   if (discovered.configPath === undefined) throw missingConfigError(cwd);
   const raw = await loadConfigModule(discovered.configPath);
-  const { resolveConfig } = await import('../config/resolve-run.ts');
+  const [{ resolveConfig }, { preloadBuiltinReportersIfNeeded }] = await Promise.all([
+    import('../config/resolve-run.ts'),
+    import('../report/builtin.ts'),
+  ]);
+  await preloadBuiltinReportersIfNeeded();
   const config = resolveConfig(raw, {
     projectRoot: discovered.projectRoot,
     configPath: discovered.configPath,

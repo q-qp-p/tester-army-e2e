@@ -135,6 +135,7 @@ interface FakeBehaviour {
   readonly ignoreTerminate?: boolean;
   readonly overrun?: Record<string, 'blocked' | 'slow-teardown'>;
   readonly attemptsBeforeOverrun?: readonly AttemptRecord[];
+  readonly lostAttempt?: { readonly testId: string; readonly lost: AttemptRecord; readonly delivered: AttemptRecord };
   readonly signalledInit?: { readonly workers: number; readonly signal: NodeJS.Signals };
 }
 
@@ -395,6 +396,20 @@ class FakeRunner implements UnitRunner {
         await new Promise((resolve) => setTimeout(resolve, SLOW_TEARDOWN_MS));
         if (this.exited) return;
         this.events.onMessage({ type: 'attempt-end' });
+      }
+      const partial = this.behaviour.lostAttempt;
+      if (partial?.testId === pair.test.id) {
+        const key = { testId: pair.test.id, agent: pair.agent, repeat: pair.repeat };
+        this.events.onMessage({ type: 'pair-start', ...key, title: pair.test.id, file: pair.test.file, serialId: pair.test.serialId });
+        this.events.onMessage({ type: 'attempt-start', ...key, index: partial.lost.index });
+        this.events.onMessage({ type: 'attempt-start', ...key, index: partial.delivered.index });
+        this.events.onMessage({ type: 'attempt', ...key, attempt: partial.delivered });
+        this.events.onMessage({
+          type: 'result',
+          result: { test: pair.test, agent: pair.agent, repeat: pair.repeat, status: 'flaky', selected: true },
+          attemptCount: 2,
+        });
+        continue;
       }
       const status = this.behaviour.status?.[pair.test.id] ?? 'passed';
       this.events.onMessage({
@@ -1375,6 +1390,59 @@ describe('scheduler fault handling', () => {
     expect(collected.results.map((result) => [result.status, result.skip?.cause])).toEqual([
       ['skipped', 'infrastructure-unavailable'],
       ['skipped', 'infrastructure-unavailable'],
+    ]);
+  });
+
+  it('fails a test whose compact result is missing an attempt, even when the killed worker already sent the rest of its unit', async () => {
+    const target = makeTarget('web', 0);
+    const pairs = ['retried', 'next'].map((name, index) =>
+      makePair(makeTest('tests/a.e2e.ts', name, { declarationIndex: index }), target),
+    );
+    const fleet = new FakeFleet({
+      lostAttempt: { testId: 'tests/a.e2e.ts::retried', lost: FAILED_ATTEMPT, delivered: PASSED_RETRY },
+      killExitMs: 20,
+    });
+
+    vi.useFakeTimers();
+    const running = run(makeSelection([{ target, pairs }]), makeCollection(['tests/a.e2e.ts'], pairs), fleet, { workers: 1 });
+    await vi.runAllTimersAsync();
+    const collected = await running;
+
+    expect(collected.runErrors.map((runError) => runError.error.code)).toEqual(['WORKER_PROTOCOL']);
+    expect(fleet.killed).toEqual([0]);
+    expect(collected.results.map((result) => [result.test.title, result.status, result.skip?.cause])).toEqual([
+      ['retried', 'failed', undefined],
+      ['next', 'skipped', 'infrastructure-unavailable'],
+    ]);
+    expect(collected.results[0]!.attempts.map((attempt) => [attempt.index, attempt.status, attempt.error?.code])).toEqual([
+      [1, 'passed', undefined],
+      [0, 'failed', 'WORKER_CRASH'],
+    ]);
+  });
+
+  it('fails a test whose compact result is missing an attempt while the run is being interrupted', async () => {
+    const target = makeTarget('web', 0);
+    const pairs = ['retried', 'next'].map((name, index) =>
+      makePair(makeTest('tests/a.e2e.ts', name, { declarationIndex: index }), target),
+    );
+    const interrupt = new AbortController();
+    const fleet = new FakeFleet({
+      lostAttempt: { testId: 'tests/a.e2e.ts::retried', lost: FAILED_ATTEMPT, delivered: PASSED_RETRY },
+      unitMs: 20,
+    });
+
+    vi.useFakeTimers();
+    const running = run(makeSelection([{ target, pairs }]), makeCollection(['tests/a.e2e.ts'], pairs), fleet, { workers: 1, interruptSignal: interrupt.signal });
+    await vi.advanceTimersByTimeAsync(10);
+    interrupt.abort();
+    await vi.runAllTimersAsync();
+    const collected = await running;
+
+    expect(fleet.controlMessages).toContain('interrupt');
+    expect(collected.runErrors.map((runError) => runError.error.code)).toEqual(['WORKER_PROTOCOL']);
+    expect(collected.results.map((result) => [result.test.title, result.status, result.skip?.reason])).toEqual([
+      ['retried', 'failed', undefined],
+      ['next', 'skipped', 'run interrupted before execution'],
     ]);
   });
 

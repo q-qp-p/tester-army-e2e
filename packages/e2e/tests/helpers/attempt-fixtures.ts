@@ -3,7 +3,7 @@ import type { Engine } from '@e2e-dev/core/lib/engine/index';
 import type { TargetSession } from '@e2e-dev/core/lib/engine/surface';
 import { Deadline } from '@e2e-dev/core/lib/internal/time';
 import { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
-import type { ArtifactSink } from '@e2e-dev/core/lib/run/client';
+import { preloadAgentIfNeeded, type ArtifactSink } from '@e2e-dev/core/lib/run/client';
 import { createFixtures } from '../../src/run/fixtures.ts';
 import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import { ModelAdapters } from '@e2e-dev/core/lib/run/model-adapters';
@@ -34,6 +34,7 @@ export async function attemptFixtures(
   engine: Engine,
   options: AttemptFixturesOptions = {},
 ): Promise<AttemptFixturesResult> {
+  await preloadAgentIfNeeded();
   const target = { name: ATTEMPT_TARGET, engine };
   const config = resolveConfig({ targets: [target], cache: 'off', ...options.config }, { projectRoot: process.cwd(), env: {} });
   const signal = options.signal ?? new AbortController().signal;

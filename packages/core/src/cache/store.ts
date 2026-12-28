@@ -3,9 +3,16 @@ import { link, mkdir, open, readdir, rename, stat, unlink, writeFile } from 'nod
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { errorMessage } from '../internal/errors.ts';
-import { parseRecording, RECORDING_NAME_HASH_CHARS, RECORDING_SUFFIX, recordingSlug, serializeRecording } from './recording-yaml.ts';
 import { buildTraceEntry, type ActionTrace, type TraceEntry } from './trace.ts';
 import { readTraceEntry } from './trace-read.ts';
+
+const RECORDING_NAME_HASH_CHARS = 16;
+
+let recordingYaml: Promise<typeof import('./recording-yaml.ts')> | undefined;
+
+function loadRecordingYaml(): Promise<typeof import('./recording-yaml.ts')> {
+  return (recordingYaml ??= import('./recording-yaml.ts'));
+}
 
 export const MAX_CACHE_WIRE_BYTES = 1_048_576;
 
@@ -145,6 +152,7 @@ export class FileCacheStore implements CacheStore {
 
     const existing = await this.namesFor(keyHash);
     if (existing.length > 1) return undefined;
+    const { RECORDING_SUFFIX, recordingSlug, serializeRecording } = await loadRecordingYaml();
     const name = existing[0] ?? `${recordingSlug(payload.recordedFor)}.${keyHash.slice(0, RECORDING_NAME_HASH_CHARS)}${RECORDING_SUFFIX}`;
 
     const serialized = serializeRecording(keyHash, buildTraceEntry(payload), prompt);
@@ -283,6 +291,7 @@ export class FileCacheStore implements CacheStore {
     const { name: filename } = loaded;
     if ('reason' in loaded) return { name: filename, read: { status: 'invalid', reason: loaded.reason, ...(loaded.bytes === undefined ? {} : { bytes: loaded.bytes }) } };
     const { text, bytes } = loaded;
+    const { parseRecording } = await loadRecordingYaml();
     const parsed = parseRecording(text);
     if ('reason' in parsed) return { name: filename, read: { status: 'invalid', reason: `${filename}: ${parsed.reason}`, bytes, edited: true } };
     const head = RECORDING_FILE.exec(name)?.[1];
@@ -302,6 +311,7 @@ export class FileCacheStore implements CacheStore {
   private async replaceable(name: string, keyHash: string): Promise<boolean> {
     const loaded = await this.load(name);
     if (!loaded || 'reason' in loaded) return false;
+    const { parseRecording } = await loadRecordingYaml();
     const parsed = parseRecording(loaded.text);
     return !('reason' in parsed) && !parsed.edited && parsed.keyHash === keyHash;
   }

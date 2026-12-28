@@ -131,6 +131,7 @@ async function bootedWorker(engine: Engine, host: Pick<TargetWorkerHost, 'fatal'
       if (message.type === 'ready') ready.resolve();
       else if (message.type === 'unit-done') unitDone.resolve();
       else if (message.type === 'shutdown-done') host.onShutdownDone?.();
+      return true;
     },
     emitCleanupError: () => undefined,
   }, async () => ({
