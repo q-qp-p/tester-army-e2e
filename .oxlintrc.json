@@ -28,6 +28,7 @@
     "examples/**",
     // Symlinks into .dev/skills, which is linted at its real path.
     ".claude/skills/babysit/**",
+    ".claude/skills/bug-bash/**",
     ".claude/skills/grill-me/**",
     ".claude/skills/pr-walkthrough/**",
     ".claude/skills/ship-pr/**",

@@ -39,3 +39,5 @@ packages/e2e/docs/
 .changeset/canary.md
 # Turborepo's local cache and logs.
 .turbo/
+# Local bug-bash runs (.dev/skills/bug-bash).
+.bug-bash/
