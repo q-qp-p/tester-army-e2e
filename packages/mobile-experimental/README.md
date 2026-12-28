@@ -234,10 +234,6 @@ covers them. These parts differ:
 - **Names on Android:** a control with no label [takes its name from its
   content](#names-of-android-controls), and the tabs and switches of Jetpack
   Compose have the `tab` and `switch` roles on a device set to English.
-- **Off-screen elements on Android:** the tree also lists elements that are
-  scrolled out of view, as hidden ones. An action on a locator that matches one
-  of them and one on the screen fails with `LOCATOR_AMBIGUOUS`. Add
-  `{ visible: true }` to the locator to take the one on the screen.
 - **Replay cache:** recordings carry over. Re-record an Android step that taps
   something the keyboard now covers.
 - **Touches at a point:** `screen.swipe({ from, to })` waits for the screen to

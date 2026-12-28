@@ -122,6 +122,57 @@ fn a_field_shows_its_value_unless_it_is_a_hint_or_a_secret() {
     assert_eq!(nodes.iter().map(|node| node.value.as_deref()).collect::<Vec<_>>(), [Some("Locked"), Some("Locked"), None]);
 }
 
+/// The tabs of react-native-tab-view, which draws each label twice and fades one of them out, and the page beside the open one.
+#[test]
+fn what_the_user_sees_nothing_of_is_left_out() {
+    let named = |name: &str, node: Node| Node { text: Some(name.into()), ..node };
+    let unseen = |node: Node| Node { bits: node.bits & !bits::VISIBLE, ..node };
+    let nodes = vec![
+        unseen(node(0, 0, [0, 0, 1080, 2400])),
+        named("tab", node(1, bits::CLICKABLE, [0, 0, 540, 100])),
+        named("Article", node(2, 0, [0, 0, 540, 100])),
+        unseen(node(2, 0, [0, 0, 540, 100])),
+        named("Article", unseen(node(3, 0, [0, 0, 540, 100]))),
+        named("pager", unseen(node(1, 0, [0, 100, 1080, 2400]))),
+        named("page", unseen(node(2, bits::CLICKABLE, [1080, 100, 1080, 2400]))),
+        named("open page", node(2, bits::CLICKABLE, [0, 100, 1080, 2400])),
+        named("later page", unseen(node(2, 0, [1080, 100, 1080, 2400]))),
+    ];
+    let hidden = window(APPLICATION, 2, "dev.app", WHOLE, vec![unseen(node(0, 0, [0, 0, 1080, 2400])), unseen(node(1, 0, [0, 0, 1080, 2400]))]);
+    let shown = tree(vec![window(APPLICATION, 1, "dev.app", WHOLE, nodes), hidden]);
+    let read = |interactive_only| {
+        let nodes = read(&shown, interactive_only).nodes;
+        nodes.into_iter().map(|node| (node.index, node.depth, node.label.unwrap_or_default())).collect::<Vec<_>>()
+    };
+    let row = |index, depth, label: &str| (index, depth, label.to_owned());
+    assert_eq!(read(false), [row(0, 0, ""), row(1, 1, "tab"), row(2, 2, "Article"), row(3, 1, "pager"), row(4, 2, "open page"), row(5, 0, "")]);
+    assert_eq!(read(true), [row(0, 0, "tab"), row(1, 0, "open page")]);
+}
+
+/// Android calls what is all under the keyboard invisible as well.
+#[test]
+fn what_is_under_the_keyboard_stays_as_hidden() {
+    let unseen = |top: i32, bottom: i32| Node { bits: bits::ENABLED, ..node(1, 0, [0, top, 1080, bottom]) };
+    let app = window(APPLICATION, 1, "dev.app", WHOLE, vec![node(0, 0, [0, 0, 1080, 2400]), unseen(200, 300), unseen(1700, 1800), unseen(1700, 1600)]);
+    let mut keyboard = window(INPUT_METHOD, 2, "ime", WHOLE, Vec::new());
+    keyboard.touchable = Bounds { left: 0, top: 1600, right: 1080, bottom: 2400 };
+    let nodes = read(&tree(vec![app, keyboard]), false).nodes;
+    assert_eq!(nodes.iter().map(|node| (node.rect.y, node.invisible)).collect::<Vec<_>>(), [(0.0, false), (1700.0 / 2.625, true)]);
+}
+
+/// The header of a profile in Bluesky, which has a second Follow button that fades in on a scroll.
+#[test]
+fn an_icon_in_a_faded_button_does_not_bring_the_button_back() {
+    let follow = |bits: u32, top: i32| Node { bits, resource_id: Some("followBtn".into()), ..node(1, 0, [700, top, 950, top + 90]) };
+    let icon = |depth: u32, class: &str, top: i32| Node { class: Some(format!("com.horcrux.svg.{class}")), ..node(depth, 0, [720, top, 760, top + 40]) };
+    let group = |top: i32| Node { bits: bits::ENABLED, ..icon(3, "GroupView", top) };
+    let empty = |node: Node| Node { bounds: Bounds { right: node.bounds.left, ..node.bounds }, ..node };
+    let button = |bits: u32, top: i32| [follow(bits, top), icon(2, "SvgView", top), empty(group(top)), icon(4, "PathView", top)];
+    let nodes = [vec![node(0, 0, [0, 0, 1080, 2400])], button(bits::ENABLED, 150).to_vec(), button(SHOWN, 420).to_vec()].concat();
+    let read = read(&hide_faded_drawings(tree(vec![window(APPLICATION, 1, "dev.app", WHOLE, nodes)])), false);
+    assert_eq!(read.nodes.iter().map(|node| (node.depth, node.rect.y)).collect::<Vec<_>>(), [(0, 0.0), (1, 160.0), (2, 160.0), (3, 160.0), (4, 160.0)]);
+}
+
 #[test]
 fn interactive_nodes_hang_under_the_nearest_one_kept() {
     let nodes = vec![
@@ -294,7 +345,7 @@ fn a_compose_control_takes_the_class_of_its_role() {
         ("it is no direct child", row.clone(), vec![view(2, 0, ROW), role(3, BOX)]),
     ] {
         let nodes = [vec![view(0, 0, [0, 0, 1080, 2400]), container], children].concat();
-        let classes: Vec<_> = nodes.iter().map(|node| node.class.clone().unwrap()).collect();
+        let classes: Vec<_> = nodes.iter().filter(|node| node.has(bits::VISIBLE)).map(|node| node.class.clone().unwrap()).collect();
         assert_eq!(folded(nodes).iter().map(|node| node.role.clone()).collect::<Vec<_>>(), classes, "{why}");
     }
 }

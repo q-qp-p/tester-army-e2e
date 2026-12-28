@@ -591,7 +591,7 @@ fn a_field_under_the_keyboard_takes_a_text_only_where_the_device_finds_the_focus
             },
         );
         let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
-        let node = tree::nodes(&tree, &session.geometry).into_iter().nth(1).unwrap();
+        let node = tree::shown_nodes(&tree, &session.geometry).into_iter().nth(1).unwrap();
         let target =
             NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect, parent: None, secure: node.secure, content: None };
         let fill = FillParams { point: node.rect.center(), target: Some(target), text: "hunter2".into(), sensitive: true, key_delay_ms: None };
@@ -627,7 +627,7 @@ fn a_focused_field_takes_no_text_behind_an_overlay_or_under_another_parent() {
         },
     );
     let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
-    let node = tree::nodes(&tree, &session.geometry).into_iter().nth(1).unwrap();
+    let node = tree::shown_nodes(&tree, &session.geometry).into_iter().nth(1).unwrap();
     let target = NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect, parent: None, secure: false, content: None };
     let fill = FillParams { point: node.rect.center(), target: Some(target.clone()), text: "".into(), sensitive: true, key_delay_ms: None };
     let failure = session.fill(&fill, &call(300)).unwrap_err();
@@ -667,7 +667,7 @@ fn a_secret_for_a_password_field_stays_out_of_a_plain_one_in_its_place() {
             },
         );
         let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
-        let node = tree::nodes(&tree, &session.geometry).into_iter().nth(1).unwrap();
+        let node = tree::shown_nodes(&tree, &session.geometry).into_iter().nth(1).unwrap();
         let target =
             NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect, parent: None, secure: node.secure, content: None };
         let fill = FillParams { point: node.rect.center(), target: Some(target), text: "hunter2".into(), sensitive: true, key_delay_ms: None };
@@ -773,7 +773,7 @@ fn a_tap_at_a_covered_element_waits_until_it_is_uncovered() {
         },
     );
     let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
-    let nodes = tree::nodes(&tree, &session.geometry);
+    let nodes = tree::shown_nodes(&tree, &session.geometry);
     let node = nodes.iter().find(|node| node.label.as_deref() == Some("Submit") || node.value.as_deref() == Some("Submit")).unwrap();
     let target = NodeTarget {
         role: node.role.clone(),
@@ -801,6 +801,27 @@ fn a_tap_at_a_covered_element_waits_until_it_is_uncovered() {
     assert_eq!(touches.load(Ordering::SeqCst), 1);
 }
 
+/// A header that draws a button twice in the same place, and fades one of them out.
+#[test]
+fn a_tap_goes_to_the_button_that_shows_and_not_to_its_faded_copy() {
+    let at = [700, 150, 950, 240];
+    let follow = move |bits: u32| (protocol::bits::CLICKABLE | bits, "android.widget.Button", "Follow", at);
+    let (_adb, mut session) = phone(
+        |_, _| false,
+        move |operation, _| match operation {
+            _ if operation == Operation::Tree as u8 => window_of(420, &[follow(protocol::bits::VISIBLE), follow(0)]),
+            _ if operation == Operation::Settle as u8 => Wire::default().byte(1).int(1).0,
+            _ => Vec::new(),
+        },
+    );
+    let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
+    let nodes = tree::shown_nodes(&tree, &session.geometry);
+    let [_, button] = nodes.as_slice() else { panic!("{nodes:?}") };
+    let target =
+        NodeTarget { role: button.role.clone(), identifier: None, label: button.label.clone(), rect: button.rect, parent: None, secure: false, content: None };
+    session.tap(&TapParams { point: button.rect.center(), target: Some(target) }, &call(1000)).unwrap();
+}
+
 /// An app that came up goes on drawing frames nobody can tell apart, and so does one that is about to show another screen.
 #[test]
 fn frames_that_look_the_same_hold_a_tap_only_until_the_last_change_showed() {
@@ -822,7 +843,7 @@ fn frames_that_look_the_same_hold_a_tap_only_until_the_last_change_showed() {
         },
     );
     let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
-    let node = tree::nodes(&tree, &session.geometry).into_iter().find(|node| node.label.as_deref() == Some("Submit")).unwrap();
+    let node = tree::shown_nodes(&tree, &session.geometry).into_iter().find(|node| node.label.as_deref() == Some("Submit")).unwrap();
     let target = NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect, parent: None, secure: false, content: None };
     let tap = TapParams { point: node.rect.center(), target: Some(target) };
     session.changed_at = Instant::now() - Duration::from_secs(60);

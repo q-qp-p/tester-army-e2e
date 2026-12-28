@@ -1947,6 +1947,93 @@ describe('deterministic actions', () => {
       expect(drags.every(({ from, to }) => Math.sign(to.y - from.y) === Math.sign(dy))).toBe(true);
     });
 
+    const scrollMatch = async (h: Awaited<ReturnType<typeof listHarness>>, expression: LocatorExpression) => {
+      const [node] = await h.handle.locate!(expression, operation());
+      return h.handle.perform!(node!.ref, { kind: 'scrollIntoView' }, operation());
+    };
+
+    const labelled = (value: string, scope?: LocatorExpression): LocatorExpression => ({
+      kind: 'query', query: { kind: 'text', value: { kind: 'string', value, exact: true } }, ...(scope === undefined ? {} : { scope }),
+    });
+
+    it('scrolls to an Android row under the keyboard while rows that look like it come in and leave', async () => {
+      const h = harness({ platform: 'android', settle: false, transition: 0 });
+      const offset = () => 20 + (pans(h) as { readonly from: { readonly y: number }; readonly to: { readonly y: number } }[]).reduce((sum, { from, to }) => sum + from.y - to.y, 0);
+      const topOf = (row: number) => 100 + row * 60 - offset();
+      h.fake.respond('snapshot', () => ({
+        ...LIST_SNAPSHOT,
+        keyboard: { state: 'visible', frame: { x: 0, y: 500, width: 390, height: 344 } },
+        nodes: [
+          { depth: 0, role: 'android.widget.FrameLayout', rect: { x: 0, y: 0, width: 390, height: 844 } },
+          { depth: 1, role: 'android.widget.ScrollView', hiddenAbove: true, hiddenBelow: true, rect: { x: 0, y: 100, width: 390, height: 600 } },
+          ...Array.from({ length: 30 }, (_, row) => ({ depth: 2, role: 'android.widget.Button', label: 'Remove', viewId: row + 1, rect: { x: 0, y: topOf(row), width: 390, height: 60 } }))
+            .filter(({ rect }) => rect.y > 40 && rect.y < 700),
+        ],
+      }));
+      await openHandle(h);
+      await scrollMatch(h, { kind: 'index', source: labelled('Remove'), index: 8 });
+      expect(topOf(8)).toBeGreaterThanOrEqual(100);
+      expect(topOf(8)).toBeLessThanOrEqual(440);
+    });
+
+    it.each([
+      { it: 'fails when the target stays under the keyboard at the end of its list, though look-alikes are in view', products: 4, scrolled: 55, code: 'NOT_ACTIONABLE' },
+      { it: 'finds the target by its locator once the drag changed how many look-alikes there are', products: 5, scrolled: 300, code: undefined },
+    ])('$it', async ({ products, scrolled, code }) => {
+      const shop = (shift: number) => ({
+        ...LIST_SNAPSHOT,
+        keyboard: { state: 'visible', frame: { x: 0, y: 500, width: 390, height: 344 } },
+        nodes: [
+          LIST_SNAPSHOT.nodes[0],
+          { depth: 1, role: 'ScrollView', rect: { x: 0, y: 100, width: 390, height: 600 } },
+          ...Array.from({ length: products }, (_, n) => ({ id: n + 1, y: 100 + n * 150 - shift })).filter(({ y }) => y > 60 && y < 700).flatMap(({ id, y }) => [
+            { depth: 2, role: 'other', identifier: `product-${id}`, rect: { x: 0, y, width: 390, height: 140 } },
+            { depth: 3, role: 'button', label: 'Add', rect: { x: 300, y: y + 10, width: 80, height: 30 } },
+          ]),
+        ],
+      });
+      const h = await listHarness(shop(0));
+      h.fake.respond('snapshot', () => shop(pans(h).length === 0 ? 0 : scrolled));
+      const outcome = await scrollMatch(h, labelled('Add', testIdQuery('product-4'))).then(() => undefined, (error: EngineError) => error.code);
+      expect(outcome).toBe(code);
+    });
+
+    it.each([
+      { it: 'locator stops matching once it is in view', selector: 'id=save hittable=false', label: 'Save' },
+      { it: 'locator matches another control once it is in view', selector: 'text=Save hittable=false', label: 'Save' },
+      { it: 'label changes once it is in view', selector: 'id=save', label: 'Save all' },
+    ])('scrolls to a control whose $it', async ({ selector, label }) => {
+      const form = (scrolled: number) => ({
+        ...LIST_SNAPSHOT,
+        nodes: [
+          ...LIST_SNAPSHOT.nodes.slice(0, 2),
+          ...[{ identifier: 'save-draft', y: 300 - scrolled }, { identifier: 'save', y: 720 - scrolled }].map(({ identifier, y }) => (
+            { depth: 2, role: 'button', identifier, label: scrolled === 0 ? 'Save' : label, hittable: y > 100 && y < 700, rect: { x: 0, y, width: 390, height: 40 } })),
+        ],
+      });
+      const h = await listHarness(form(0));
+      h.fake.respond('snapshot', () => form(pans(h).length === 0 ? 0 : 340));
+      await scrollMatch(h, { kind: 'custom', type: 'selector', value: selector });
+      expect(pans(h)).toHaveLength(1);
+    });
+
+    it('does not take a row of the list beside it for the target that scrolled away', async () => {
+      const lists = (...tops: readonly number[]) => ({
+        ...LIST_SNAPSHOT,
+        nodes: [
+          LIST_SNAPSHOT.nodes[0],
+          ...[0, 195].flatMap((x) => [
+            { depth: 1, role: 'ScrollView', identifier: x === 0 ? 'left' : 'right', rect: { x, y: 100, width: 195, height: 600 } },
+            ...(x === 0 ? [300] : tops).map((y) => ({ depth: 2, role: 'button', label: 'Add', rect: { x, y, width: 195, height: 40 } })),
+          ]),
+        ],
+      });
+      const h = await listHarness(lists(680));
+      h.fake.respond('snapshot', () => (pans(h).length === 0 ? lists(680) : lists()));
+      await expect(scrollMatch(h, labelled('Add', testIdQuery('right')))).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+      expect(pans(h)).toHaveLength(1);
+    });
+
     it('drags every part of a move longer than one drag', async () => {
       const h = await listHarness();
       await h.handle.perform!((await observed(h, 'Card')).ref, { kind: 'scrollIntoView' }, operation());

@@ -73,6 +73,20 @@ export function resolveExpression(
   }
 }
 
+export function picksByPosition(expression: LocatorExpression): boolean {
+  switch (expression.kind) {
+    case 'index':
+      return true;
+    case 'union':
+      return picksByPosition(expression.left) || picksByPosition(expression.right);
+    case 'filter':
+      return picksByPosition(expression.source);
+    case 'query':
+    case 'custom':
+      return expression.scope !== undefined && picksByPosition(expression.scope);
+  }
+}
+
 const ANDROID_RESOURCE_ID = /^([A-Za-z][\w.]*):id\/(.+)$/;
 
 function matchesWithoutPackage(testId: string, pattern: TextPattern): boolean {
