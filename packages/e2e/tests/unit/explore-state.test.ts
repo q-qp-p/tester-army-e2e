@@ -83,13 +83,51 @@ describe('ExploreState', () => {
     expect(state.snapshot().findings).toEqual([]);
   });
 
-  it('opens a step as the report will record it, so the charter the agent runs is the bounded one', () => {
+  it('opens a step as the report will record it, and runs an over-long charter as recorded', () => {
     const state = new ExploreState('goal', { maxSteps: 2, timeoutMs: 300_000 });
     const opened = state.beginStep(`  ${'x'.repeat(400)}  `, 'y'.repeat(5_000));
     expect(opened.index).toBe(1);
     expect(opened.title).toHaveLength(200);
     expect(opened.instruction).toHaveLength(2_000);
+    expect(opened.charter).toBe(opened.instruction);
     expect(state.endStep('passed')).toMatchObject({ title: opened.title, instruction: opened.instruction });
+  });
+
+  it('redacts secrets from model-authored steps, findings, and the closing assessment', () => {
+    const redact = (text: string): string => text.replaceAll('hunter2', '<secret:password>');
+    const state = new ExploreState('goal', { maxSteps: 2, timeoutMs: 300_000 }, { redact });
+    const seen: ExploreProgress[] = [];
+    state.subscribe((progress) => seen.push(progress));
+    const opened = state.beginStep('Log in with hunter2', 'Type hunter2 and submit');
+    expect(opened).toMatchObject({ index: 1, title: 'Log in with <secret:password>', instruction: 'Type <secret:password> and submit' });
+    expect(state.endStep('passed', 'Submitted hunter2')).toMatchObject({ summary: 'Submitted <secret:password>' });
+    const record = finding(state, {
+      title: 'hunter2 shown',
+      expected: 'Password hunter2 stays hidden',
+      actual: 'Value hunter2 is visible',
+      reproduction: ['Type hunter2', 'Check hunter2'],
+      path: '/reset?token=hunter2',
+    });
+    expect(record).toMatchObject({
+      title: '<secret:password> shown',
+      expected: 'Password <secret:password> stays hidden',
+      actual: 'Value <secret:password> is visible',
+      reproduction: ['Type <secret:password>', 'Check <secret:password>'],
+      path: '/reset?token=<secret:password>',
+    });
+    state.end('finished', 'Assessment mentions hunter2');
+    const snapshot = state.snapshot();
+    expect(snapshot.summary).toBe('Assessment mentions <secret:password>');
+    expect(JSON.stringify([snapshot, seen])).not.toContain('hunter2');
+  });
+
+  it('redacts before it cuts, so a secret the ceiling falls inside leaves no part in the record or the charter', () => {
+    const redact = (text: string): string => text.replaceAll('hunter2', '<secret:password>');
+    const state = new ExploreState('goal', { maxSteps: 2, timeoutMs: 300_000 }, { redact });
+    const opened = state.beginStep(`${'x'.repeat(195)} hunter2`, `${'y'.repeat(1_995)} hunter2 and submit`);
+    expect(opened.title).toBe(`${'x'.repeat(195)} <se…`);
+    expect(opened.instruction).toBe(`${'y'.repeat(1_995)} <se…`);
+    expect(opened.charter).toBe(opened.instruction);
   });
 
   it('counts failed and blocked steps in a row, skipping steps that ended at their limit', () => {

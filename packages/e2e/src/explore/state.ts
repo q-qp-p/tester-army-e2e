@@ -28,15 +28,21 @@ export class ExploreState {
   #closed = false;
   readonly #listeners: ExploreListener[] = [];
   readonly change: ReportExploreChange | undefined;
+  readonly redact: (text: string) => string;
   private readonly now: () => number;
 
   constructor(
     readonly goal: string,
     readonly budgets: ExploreBudgets,
-    options: { readonly change?: ReportExploreChange | undefined; readonly now?: (() => number) | undefined } = {},
+    options: {
+      readonly change?: ReportExploreChange | undefined;
+      readonly now?: (() => number) | undefined;
+      readonly redact?: ((text: string) => string) | undefined;
+    } = {},
   ) {
     this.change = options.change;
     this.now = options.now ?? Date.now;
+    this.redact = options.redact ?? ((text) => text);
   }
 
   get ended(): ReportExplore['ended'] {
@@ -67,19 +73,17 @@ export class ExploreState {
     this.#notify({ phase: 'planning', closing });
   }
 
-  beginStep(title: string, instruction: string): OpenedStep {
+  beginStep(title: string, instruction: string): OpenedStep & { readonly charter: string } {
     if (this.#open !== undefined) throw new Error(`exploration step ${this.#open.index} is still open`);
-    this.#open = {
+    const step = {
       index: this.steps.length + 1,
-      title: clip(title, MAX_TITLE_CHARS),
-      instruction: clip(instruction, MAX_INSTRUCTION_CHARS),
-      startedAt: timestamp(new Date(this.now())),
-      startedMs: this.now(),
+      title: this.bounded(title, MAX_TITLE_CHARS),
+      instruction: this.bounded(instruction, MAX_INSTRUCTION_CHARS),
     };
-    const { index, title: heading, instruction: charter } = this.#open;
-    const step = { index, title: heading, instruction: charter };
+    this.#open = { ...step, startedAt: timestamp(new Date(this.now())), startedMs: this.now() };
     this.#notify({ phase: 'step-started', step });
-    return step;
+    const planned = clip(instruction, MAX_INSTRUCTION_CHARS);
+    return { ...step, charter: planned === instruction.trim() ? planned : step.instruction };
   }
 
   endStep(status: ReportExploreStep['status'], summary?: string, errorCode?: string): ReportExploreStep {
@@ -91,7 +95,7 @@ export class ExploreState {
       title: open.title,
       instruction: open.instruction,
       status,
-      ...(summary === undefined || summary === '' ? {} : { summary: clip(summary, MAX_SUMMARY_CHARS) }),
+      ...(summary === undefined || summary === '' ? {} : { summary: this.bounded(summary, MAX_SUMMARY_CHARS) }),
       ...(errorCode === undefined ? {} : { errorCode }),
       startedAt: open.startedAt,
       durationMs: Math.max(0, this.now() - open.startedMs),
@@ -110,11 +114,11 @@ export class ExploreState {
       ...(step === undefined ? {} : { step }),
       kind: input.kind,
       severity: input.severity,
-      title: clip(input.title, MAX_TITLE_CHARS),
-      expected: clip(input.expected, MAX_DETAIL_CHARS),
-      actual: clip(input.actual, MAX_DETAIL_CHARS),
-      reproduction: input.reproduction.slice(0, MAX_REPRODUCTION_STEPS).map((entry) => clip(entry, MAX_REPRODUCTION_CHARS)),
-      ...(input.path === undefined ? {} : { path: clip(input.path, MAX_PATH_CHARS) }),
+      title: this.bounded(input.title, MAX_TITLE_CHARS),
+      expected: this.bounded(input.expected, MAX_DETAIL_CHARS),
+      actual: this.bounded(input.actual, MAX_DETAIL_CHARS),
+      reproduction: input.reproduction.slice(0, MAX_REPRODUCTION_STEPS).map((entry) => this.bounded(entry, MAX_REPRODUCTION_CHARS)),
+      ...(input.path === undefined ? {} : { path: this.bounded(input.path, MAX_PATH_CHARS) }),
       ...(input.observationRevision === undefined ? {} : { observationRevision: input.observationRevision }),
       ...(input.artifactId === undefined ? {} : { artifactId: input.artifactId }),
       reportedAt: timestamp(new Date(this.now())),
@@ -126,8 +130,12 @@ export class ExploreState {
 
   end(ended: ReportExplore['ended'], summary?: string): void {
     this.#ended = ended;
-    this.#summary = summary === undefined || summary.trim() === '' ? undefined : clip(summary, MAX_SUMMARY_CHARS);
+    this.#summary = summary === undefined || summary.trim() === '' ? undefined : this.bounded(summary, MAX_SUMMARY_CHARS);
     this.#notify({ phase: 'finished', ended, summary: this.#summary });
+  }
+
+  private bounded(text: string, max: number): string {
+    return clip(this.redact(text), max);
   }
 
   get closed(): boolean {

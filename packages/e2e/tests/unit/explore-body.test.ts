@@ -85,6 +85,19 @@ describe('the exploration body', () => {
     expect(() => state.addFinding({ title: 'Late', kind: 'issue', severity: 3, expected: 'e', actual: 'a', reproduction: ['r'] })).toThrow(/exploration is over/);
   });
 
+  it('runs a planned charter whole when redaction markers push its record past the ceiling', async () => {
+    const state = new ExploreState('goal', budgets, { redact: (text) => text.replaceAll('hunter2', '<secret:password>') });
+    const charter = `Type hunter2. ${'y'.repeat(1_970)} Sign out last.`;
+    const harness = fixtures(
+      { plans: [{ decision: 'step', title: 'Sign in', instruction: charter }, { decision: 'finish', summary: 'Sign in works.' }], acts: [{ summary: 'Signed out' }] },
+      state,
+    );
+    await harness.run();
+    expect(charter).toHaveLength(1_999);
+    expect(harness.actCalls.map((call) => call.instruction)).toEqual([charter]);
+    expect(state.steps[0]!.instruction).toBe(`Type <secret:password>. ${'y'.repeat(1_970)} Sign…`);
+  });
+
   it('keeps exploring after a failed step and passes a run of failed and blocked charters without issues', async () => {
     const state = new ExploreState('goal', budgets);
     const harness = fixtures(

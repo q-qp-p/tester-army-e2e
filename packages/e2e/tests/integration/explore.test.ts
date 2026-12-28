@@ -523,6 +523,59 @@ describe('e2e explore', () => {
     ).rejects.toThrow('the goal must be at most 2000 characters with its secret values redacted, got 2009');
   }, 120_000);
 
+  it('redacts a registered secret value the planner and finding tool echo into the exploration record', async () => {
+    const value = 'echoed-Secret-73Kq9W';
+    let plans = 0;
+    const model = installExploreModel({
+      plan: () => {
+        plans += 1;
+        return plans === 1
+          ? { decision: 'step', title: `Found ${value}`, instruction: `Check that ${value} is hidden` }
+          : { decision: 'finish', summary: `Done with ${value}.` };
+      },
+      loop: (call) =>
+        call.turn === 1
+          ? [{
+              toolName: FINDING_TOOL_NAME,
+              input: {
+                ...COUNTER_FINDING,
+                title: `Counter shows ${value}`,
+                expected: `No ${value}`,
+                actual: `Output ${value}`,
+                reproduction: [`Open ${value}`],
+              },
+            }]
+          : [{ toolName: 'complete_step', input: { status: 'passed', summary: `Saw ${value}` } }],
+    });
+    const outcome = await explore({
+      cwd: project.dir,
+      rawConfig: {
+        targets: [{ name: 'web', engine: web({ app: { url: app.url } }) }] as never,
+        agents: { default: { model } },
+        secrets: { probe: value },
+      },
+      goal: 'Explore the home page',
+      maxSteps: 1,
+      timeoutMs: 180_000,
+    });
+    const record = outcome.report.run.explore!;
+    expect(record.steps[0]).toMatchObject({
+      title: 'Found <secret:probe>',
+      instruction: 'Check that <secret:probe> is hidden',
+      summary: 'Saw <secret:probe>',
+    });
+    expect(record.findings[0]).toMatchObject({
+      title: 'Counter shows <secret:probe>',
+      expected: 'No <secret:probe>',
+      actual: 'Output <secret:probe>',
+      reproduction: ['Open <secret:probe>'],
+    });
+    expect(record.summary).toBe('Done with <secret:probe>.');
+    expect(loopCalls[0]!.prompt).toContain('Check that <secret:probe> is hidden');
+    expect(JSON.stringify([outcome.report, loopCalls])).not.toContain(value);
+    expect(readFileSync(path.join(project.dir, '.e2e', 'report.json'), 'utf8')).not.toContain(value);
+  }, 120_000);
+
   it('says to pass --video on when a retry mode would record nothing, explore running once', async () => {
     const model = installExploreModel({
       plan: () => ({ decision: 'finish', summary: 'Nothing here.' }),

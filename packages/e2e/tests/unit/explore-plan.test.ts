@@ -5,6 +5,7 @@ import { ExploreState } from '../../src/explore/state.ts';
 const step = (fields: Partial<Record<'title' | 'instruction' | 'summary', string>>) => ({ decision: 'step' as const, title: '', instruction: '', summary: '', ...fields });
 const finish = (fields: Partial<Record<'title' | 'instruction' | 'summary', string>>) => ({ decision: 'finish' as const, title: '', instruction: '', summary: '', ...fields });
 const PLAN_SCHEMA = planSchema({ skip: false });
+const repair = (answer: Parameters<typeof repairPlan>[0]) => repairPlan(answer, (text) => text);
 
 describe('planSchema', () => {
   it('accepts a skip only when it offers one', () => {
@@ -40,40 +41,48 @@ describe('planSchema', () => {
 
 describe('repairPlan', () => {
   it('trims a step and its title, and passes a finish through', () => {
-    expect(repairPlan(step({ title: ' Cart ', instruction: ' Open the cart. ' }))).toEqual({ kind: 'step', title: 'Cart', instruction: 'Open the cart.' });
-    expect(repairPlan(finish({ summary: ' Checkout works; the cart total is wrong. ' }))).toEqual({ kind: 'finish', summary: 'Checkout works; the cart total is wrong.' });
+    expect(repair(step({ title: ' Cart ', instruction: ' Open the cart. ' }))).toEqual({ kind: 'step', title: 'Cart', instruction: 'Open the cart.' });
+    expect(repair(finish({ summary: ' Checkout works; the cart total is wrong. ' }))).toEqual({ kind: 'finish', summary: 'Checkout works; the cart total is wrong.' });
   });
 
   it('uses a lone title as the charter and derives the heading from its first clause', () => {
     const charter = 'Open the cart page: add two copies of Dune, then check that the total equals twice the unit price';
-    expect(repairPlan(step({ title: charter }))).toEqual({ kind: 'step', title: 'Open the cart page', instruction: charter });
+    expect(repair(step({ title: charter }))).toEqual({ kind: 'step', title: 'Open the cart page', instruction: charter });
   });
 
   it('derives a heading for a charter with no title, bounded', () => {
     const long = `${'word '.repeat(40).trim()} then stop`;
-    const plan = repairPlan(step({ instruction: long }));
+    const plan = repair(step({ instruction: long }));
     expect(plan.kind === 'step' && plan.instruction).toBe(long);
     expect(plan.kind === 'step' && plan.title.length).toBeLessThanOrEqual(80);
   });
 
   it('replaces an over-long title with a derived one', () => {
-    expect(repairPlan(step({ title: 'x'.repeat(300), instruction: 'Do the thing' }))).toEqual({ kind: 'step', title: 'Do the thing', instruction: 'Do the thing' });
+    expect(repair(step({ title: 'x'.repeat(300), instruction: 'Do the thing' }))).toEqual({ kind: 'step', title: 'Do the thing', instruction: 'Do the thing' });
+  });
+
+  it('derives a heading from the redacted charter, so no cut leaves part of a secret behind', () => {
+    const redact = (text: string): string => text.replaceAll('tok.en:9Kq7Wz', '<secret:token>');
+    const crossing = `${'x'.repeat(70)} tok.en:9Kq7Wz then open the cart`;
+    expect(repairPlan(step({ instruction: crossing }), redact)).toEqual({ kind: 'step', title: `${'x'.repeat(70)} <secret:…`, instruction: crossing });
+    const clause = 'Sign in with tok.en:9Kq7Wz and open the cart. Then check that the total equals twice the unit price.';
+    expect(repairPlan(step({ title: clause }), redact)).toEqual({ kind: 'step', title: 'Sign in with <secret:token> and open the cart', instruction: clause });
   });
 
   it('strips the digit runs a provider pads a field with', () => {
     const padded = `Browse catalog and manage cart nav flow${'1234567890'.repeat(60)}`;
-    expect(repairPlan(step({ title: padded }))).toEqual({ kind: 'step', title: 'Browse catalog and manage cart nav flow', instruction: 'Browse catalog and manage cart nav flow' });
-    expect(repairPlan(step({ title: 'Sign in', instruction: `Open the sign in page ${'0123456789'.repeat(3)} and sign in` }))).toEqual({ kind: 'step', title: 'Sign in', instruction: 'Open the sign in page and sign in' });
-    expect(repairPlan(finish({ summary: `All good.${'9876543210'.repeat(4)}` }))).toEqual({ kind: 'finish', summary: 'All good.' });
-    expect(repairPlan(step({ title: 'Order 1042', instruction: 'Check order #1042 for $28.00' }))).toEqual({ kind: 'step', title: 'Order 1042', instruction: 'Check order #1042 for $28.00' });
+    expect(repair(step({ title: padded }))).toEqual({ kind: 'step', title: 'Browse catalog and manage cart nav flow', instruction: 'Browse catalog and manage cart nav flow' });
+    expect(repair(step({ title: 'Sign in', instruction: `Open the sign in page ${'0123456789'.repeat(3)} and sign in` }))).toEqual({ kind: 'step', title: 'Sign in', instruction: 'Open the sign in page and sign in' });
+    expect(repair(finish({ summary: `All good.${'9876543210'.repeat(4)}` }))).toEqual({ kind: 'finish', summary: 'All good.' });
+    expect(repair(step({ title: 'Order 1042', instruction: 'Check order #1042 for $28.00' }))).toEqual({ kind: 'step', title: 'Order 1042', instruction: 'Check order #1042 for $28.00' });
     const tracking = 'Confirm tracking number 1234567890123 shows for order 4111111111111111 and phone 5551234567';
-    expect(repairPlan(step({ title: 'Tracking', instruction: tracking }))).toEqual({ kind: 'step', title: 'Tracking', instruction: tracking });
+    expect(repair(step({ title: 'Tracking', instruction: tracking }))).toEqual({ kind: 'step', title: 'Tracking', instruction: tracking });
   });
 
   it('accepts a charter far past the report ceiling and leaves its length to the state', () => {
     const huge = `Open the catalog. ${'Check every price and stock count carefully. '.repeat(120)}`;
     expect(PLAN_SCHEMA.safeParse(step({ title: huge })).success).toBe(true);
-    const plan = repairPlan(step({ title: huge }));
+    const plan = repair(step({ title: huge }));
     expect(plan.kind === 'step' && plan.instruction).toBe(huge.trim());
     expect(plan.kind === 'step' && plan.title).toBe('Open the catalog');
     expect(PLAN_SCHEMA.safeParse(finish({ summary: 's'.repeat(6_000) })).success).toBe(true);

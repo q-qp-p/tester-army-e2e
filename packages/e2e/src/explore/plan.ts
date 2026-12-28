@@ -64,16 +64,16 @@ export interface PlanRequest {
 export async function planNext(agent: Agent, state: ExploreState, request: PlanRequest): Promise<PlanDecision> {
   const schema = request.change?.skippable === true ? SKIPPABLE_PLAN_SCHEMA : PLAN_SCHEMA;
   const options = { schema, timeout: request.timeoutMs, [EXPLORE_PLAN]: true };
-  return repairPlan(await agent.extract(planInstruction(state, request), options));
+  return repairPlan(await agent.extract(planInstruction(state, request), options), state.redact);
 }
 
-export function repairPlan(answer: PlanAnswer): PlanDecision {
+export function repairPlan(answer: PlanAnswer, redact: (text: string) => string): PlanDecision {
   if (answer.decision !== 'step') return { kind: answer.decision, summary: unpad(answer.summary) };
   const title = unpad(answer.title);
   const instruction = unpad(answer.instruction);
   const charter = instruction === '' ? title : instruction;
   const longest = instruction === '' ? DERIVED_TITLE_CHARS : MAX_TITLE_CHARS;
-  const heading = title !== '' && title.length <= longest ? title : deriveTitle(charter);
+  const heading = title !== '' && title.length <= longest ? title : deriveTitle(redact(charter));
   return { kind: 'step', title: heading, instruction: charter };
 }
 
@@ -81,8 +81,10 @@ function unpad(text: string): string {
   return text.replace(/\s*\d{20,}\s*/g, ' ').trim();
 }
 
+const FIRST_CLAUSE = /^(?:<secret:[^<>]*>|[^.:;\n])*/;
+
 function deriveTitle(charter: string): string {
-  const clause = charter.split(/[.:;\n]/, 1)[0]!.trim();
+  const clause = FIRST_CLAUSE.exec(charter)![0].trim();
   const short = clause === '' ? charter : clause;
   return short.length <= DERIVED_TITLE_CHARS ? short : `${short.slice(0, DERIVED_TITLE_CHARS - 1)}…`;
 }

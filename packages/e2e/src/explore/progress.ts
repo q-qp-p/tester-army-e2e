@@ -5,7 +5,7 @@ export interface ExploreBudgets {
   readonly timeoutMs: number;
 }
 
-/** A step as opened: title and charter bounded to the report's ceilings, which is what the step runs with. */
+/** A step as opened: title and charter as the report records them, with secret values redacted and bounded to its ceilings. */
 export type OpenedStep = Pick<ReportExploreStep, 'index' | 'title' | 'instruction'>;
 
 export type ExploreProgress =

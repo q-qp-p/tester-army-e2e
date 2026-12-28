@@ -101,7 +101,7 @@ async function runSteps(loop: Loop): Promise<Ending> {
     const step = state.beginStep(plan.title, plan.instruction);
     const params = stepParams(state, loop.secrets);
     try {
-      const result = await agent.act(step.instruction, {
+      const result = await agent.act(step.charter, {
         timeout: Math.min(loop.stepTimeoutMs, room),
         ...(params === undefined ? {} : { params }),
       });

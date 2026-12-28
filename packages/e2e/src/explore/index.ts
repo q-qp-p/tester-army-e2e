@@ -13,7 +13,7 @@ import { validateChangedSince } from '../run/changes.ts';
 import type { RunEventSink } from '../run/events.ts';
 import type { RunnerOutput } from '../run/process-output.ts';
 import { run, type RunOutcome } from '../run/runner.ts';
-import { staticOutputLedger, staticSecretLedger } from '@e2e-dev/core/lib/run/secrecy';
+import { processSecrets, staticOutputLedger, staticSecretLedger } from '@e2e-dev/core/lib/run/secrecy';
 import type { RecordingMode } from '../types/project.ts';
 import type { BuiltinReporter, E2EConfig } from '../run-types.ts';
 import { createExploreBody } from './body.ts';
@@ -102,7 +102,7 @@ export async function explore(options: ExploreOptions = {}): Promise<ExploreOutc
   const agentName = resolved.agentNames[0]!;
   if (agentName !== 'default') notice(`exploring with agent "${agentName}"`);
 
-  const state = new ExploreState(redactGoal(goal, resolved.allSecrets), budgets, { change: change?.report });
+  const state = new ExploreState(redactGoal(goal, resolved.allSecrets), budgets, { change: change?.report, redact: processSecrets.redact });
   const explorer = resolveExplorer({ state, agentName, entry: raw.agents?.[agentName], resolved: resolved.agent, notice });
   const explorerAgents = new Map(resolved.agents).set(agentName, explorer);
   const { maxDuration: _maxDuration, ...runConfig } = raw;
