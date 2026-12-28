@@ -96,7 +96,8 @@ describe.runIf(bun !== undefined && (supported || Boolean(process.env['E2E_BUN']
     const entries = (process.env['PATH'] ?? '').split(path.delimiter).filter((entry) => entry !== '');
     const git = entries.map((entry) => path.join(entry, 'git')).find((file) => existsSync(file));
     if (git !== undefined) symlinkSync(git, path.join(bin, 'git'));
-    env = { ...process.env, PATH: [bin, ...entries.filter((entry) => !existsSync(path.join(entry, 'node')))].join(path.delimiter) };
+    const { NODE: _, npm_node_execpath: __, ...inherited } = process.env;
+    env = { ...inherited, PATH: [bin, ...entries.filter((entry) => !existsSync(path.join(entry, 'node')))].join(path.delimiter) };
   });
 
   afterEach(() => {
