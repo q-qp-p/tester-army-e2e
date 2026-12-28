@@ -456,6 +456,24 @@ describe('renderCtrfReport', () => {
       expect(document.results.summary).toMatchObject({ passed: 2, flaky: 1 });
     });
 
+    it('counts only actual member retries when a serial retry failed to launch', () => {
+      const error = reportError({ message: 'card declined' });
+      const first = groupAttempt('first', [member('test-1'), member('test-2', { status: 'failed', error })], { status: 'failed', error });
+      const launch = reportError({ phase: 'launch', message: 'could not launch' });
+      const cut = groupAttempt('cut', [
+        member('test-1', { id: 'cut-1', status: 'failed', error: launch, durationMs: 0 }),
+        member('test-2', { id: 'cut-2', status: 'skipped', durationMs: 0, skip: { cause: 'serial-predecessor-failed', reason: 'could not launch' } }),
+      ], { index: 1, status: 'failed', error: launch, cutRetry: true });
+      const last = groupAttempt('last', [member('test-1', { id: 'last-1' }), member('test-2', { id: 'last-2' })], { index: 2 });
+      const serial = group([first, cut, last], 'flaky');
+      const document = render(doc({ serialGroups: [serial], results: memberResults(serial, ['flaky', 'flaky']) }));
+      const [adds, pays] = document.results.tests as Json[];
+      expect(adds).not.toHaveProperty('flaky');
+      expect(adds).toMatchObject({ retries: 1, retryAttempts: [{ status: 'passed' }] });
+      expect(pays).toMatchObject({ flaky: true, retries: 1, retryAttempts: [{ status: 'failed', message: 'card declined' }] });
+      expect(document.results.summary.flaky).toBe(1);
+    });
+
     it('never counts a member flaky when it failed on its last attempt too', () => {
       const first = groupAttempt('group-attempt-1', [member('test-1', { status: 'failed', error: reportError() }), member('test-2', { status: 'skipped', durationMs: 0, skip: { cause: 'serial-predecessor-failed', reason: 'earlier failed' } })], { status: 'failed' });
       const second = groupAttempt('group-attempt-2', [member('test-1', { id: 'test-1-member-2', status: 'failed', error: reportError() }), member('test-2', { id: 'test-2-member-2', status: 'skipped', durationMs: 0, skip: { cause: 'serial-predecessor-failed', reason: 'earlier failed' } })], { index: 1, status: 'failed' });

@@ -329,7 +329,8 @@ failOnSkippedFailure: true, // default: false
 - Its failures remain in the report, and the CLI shows them under
   `Skipped After Failure` with either setting.
 - Clean skips, successful retries, and engine cleanup diagnostics do not
-  trigger it.
+  trigger it. A serial retry that never reaches the tests, for example
+  because its session failed to launch, does not count against a member.
 
 <Note>
 A skip after a failed `expect.soft` needs no option: it

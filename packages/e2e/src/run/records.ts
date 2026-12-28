@@ -340,11 +340,13 @@ export function failureBeforeSkip(
   const runs =
     result.serialGroupId === undefined
       ? result.attempts
-      : (groupOf(result.serialGroupId)?.attempts ?? []).flatMap((attempt) =>
-          attempt.members
-            .filter((member) => member.testId === result.test.id)
-            .map((member) => ({ ...member, artifacts: attempt.artifacts })),
-        );
+      : (groupOf(result.serialGroupId)?.attempts ?? [])
+          .filter((attempt) => !attempt.cutRetry)
+          .flatMap((attempt) =>
+            attempt.members
+              .filter((member) => member.testId === result.test.id)
+              .map((member) => ({ ...member, artifacts: attempt.artifacts })),
+          );
   for (const run of runs.toReversed()) {
     const error = run.error ?? run.secondaryErrors.find((secondary) => secondary.phase !== 'cleanup');
     if (error !== undefined) return { error, failure: run.failure, artifacts: run.artifacts };

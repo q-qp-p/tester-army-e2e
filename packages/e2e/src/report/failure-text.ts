@@ -97,7 +97,7 @@ export function failedStepOf(attempt: { readonly steps: readonly ReportStep[]; r
 
 export function attemptsLine(result: ReportResult, final: Outcome): string | undefined {
   const failed = final.attempts
-    .filter((attempt) => attempt.status !== 'passed' && attempt.status !== 'skipped' && attempt.status !== 'interrupted' && (attempt.error !== undefined || attempt.steps.length > 0))
+    .filter((attempt) => attempt.ran && attempt.status !== 'passed' && attempt.status !== 'skipped' && attempt.status !== 'interrupted' && (attempt.error !== undefined || attempt.steps.length > 0))
     .map((attempt) => ({
       code: cell(attempt.error?.code ?? attempt.status, 128),
       step: failedStepOf(attempt)?.index,

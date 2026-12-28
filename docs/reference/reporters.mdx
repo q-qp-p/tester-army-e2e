@@ -223,7 +223,9 @@ reporters: ['list', 'ctrf'],
 - In a [serial group](/reference/test#serial), a test runs again when the
   group retries, so it has `retries` even when it passed every time; a tool
   that reads `retries` as flakiness counts it as flaky, while `flaky` stays
-  unset. A test a retry skipped stands for that skipped attempt: no
+  unset. A retry that fails to launch stays in the group's `report.json`
+  history and does not count as a test retry in CTRF.
+  A test a retry skipped stands for that skipped attempt: no
   timing or attachments, and the attempts it ran are its `retryAttempts`.
   A tool that counts `retries + 1` runs counts the skipped attempt too.
 - `status` is CTRF's `passed`, `failed`, `skipped`, or `other`. `rawStatus`

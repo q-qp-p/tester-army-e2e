@@ -7,6 +7,7 @@ import type { Report1Document } from '../../src/report/build.ts';
 import type { RunOptions } from '../../src/run/runner.ts';
 import type { E2EConfig, TestFilter, TestFilterCandidate } from '../../src/run-types.ts';
 import { createFakeEngine } from '../helpers/fake-engine.ts';
+import { engineFailure } from '../helpers/engine-runtime.ts';
 import { commitFiles, initRepo, runGit } from '../helpers/git-repo.ts';
 import { assertValidReport } from '../helpers/report-schema.ts';
 import { createProject, listExisting, runExisting, runExistingWithConfigFile, type FixtureProject } from '../helpers/run-project.ts';
@@ -320,6 +321,34 @@ describe('--since-last-run', () => {
     edit(project, 'tests/auth.setup.e2e.ts', setup(" throw new Error('teardown broke'); "));
     expect((await run(project, {}, { sinceLastRun: false })).outcome.exitCode).toBe(1);
     expect(recordOf(project, first.report)).toEqual({ alpha: expect.any(String) });
+  });
+
+  it.each([false, true])('settles a serial skip after a failed retry launch only without a prior member failure (failed: %s)', async (failed) => {
+    const project = fixture({
+      'tests/recovery.e2e.ts': `import { test } from 'e2e';
+test.describe('flow', { serial: true, retries: 2 }, () => {
+  test('optional', async ({ screen }) => {
+    ${failed ? "await screen.navigate('/');" : ''}
+    test.skip(true, 'not applicable');
+  });
+  test('checkout', async ({ screen }) => { await screen.navigate('/'); });
+});`,
+    });
+    const { engine } = createFakeEngine({
+      onOpen(_options, index) {
+        if (index === 1) throw engineFailure('ENGINE_FAILURE', 'lost on retry');
+      },
+      onNavigate(_url, index) {
+        if (index === 0) throw new Error('first navigation failed');
+      },
+    });
+    const config = { targets: [{ name: 'fake', engine }], failOnSkippedFailure: true };
+    const first = await run(project, config);
+    expect(first.report.run.serialGroups[0]?.attempts.map((attempt) => attempt.status)).toEqual(['failed', 'failed', 'passed']);
+    expect(first.report.run.serialGroups[0]?.attempts[1]).toMatchObject({ cutRetry: true, error: { phase: 'launch', message: 'lost on retry' } });
+    expect(first.report.run.results.map((result) => result.status)).toEqual(['skipped', 'flaky']);
+    expect(first.outcome.exitCode).toBe(failed ? 1 : 0);
+    expect(executed((await run(project, config)).report)).toEqual(failed ? ['checkout', 'optional'] : []);
   });
 
   it('still fails once nothing changed, when the run failed for a retry that skipped after a failure', async () => {

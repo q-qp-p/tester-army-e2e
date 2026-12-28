@@ -91,7 +91,7 @@ function attemptViews(result: ReportResult, groups: ReadonlyMap<string, ReportSe
   return attempts.map((attempt, index) => {
     const member = attempt.members.find((candidate) => candidate.testId === result.testId);
     const hideGroupError = member?.status === 'passed' || (member?.status === 'skipped' && member.skip?.cause !== 'hook-failed');
-    const ran = member !== undefined && memberRan(member);
+    const ran = member !== undefined && memberRan(member) && (!attempt.cutRetry || attempt.status === 'interrupted');
     return {
       id: member?.id,
       startedAt: member?.startedAt,
