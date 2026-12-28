@@ -1,7 +1,7 @@
-import { randomBytes } from 'node:crypto';
-import { link, mkdir, open, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { writeFileAtomic } from '../internal/atomic-write.ts';
 import { errorMessage } from '../internal/errors.ts';
 import { buildTraceEntry, type ActionTrace, type TraceEntry } from './trace.ts';
 import { readTraceEntry } from './trace-read.ts';
@@ -22,11 +22,7 @@ const RECORDING_FILE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.([a-f0-9]{16})\.replay\.yaml$
 
 const LEGACY_FILE = /^[a-f0-9]{64}\.json(?:\.[a-f0-9]{16}\.tmp)?$/u;
 
-const PREVIOUS_SUFFIX = '.previous';
-const REPLACING_SUFFIX = '.replacing';
-
 const TEMPORARY_FILE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-f0-9]{16}\.replay\.yaml\.[a-f0-9]{16}\.tmp$/u;
-const BACKUP_FILE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-f0-9]{16}\.replay\.yaml\.[a-f0-9]{16}\.bak$/u;
 
 export type CacheReadResult =
   | {
@@ -56,13 +52,7 @@ export interface CacheStore {
   delete?(keyHash: string): Promise<void>;
 }
 
-type RecordingRead = CacheReadResult & { readonly locked?: true };
-
-export function lockNotice(keyHash: string): string {
-  return `Found a writer lock .${keyHash.slice(0, RECORDING_NAME_HASH_CHARS)}.lock. After all writers exit, recover any edits and remove the leftover lock to resume writes.`;
-}
-
-export async function readRecording(store: CacheStore, keyHash: string): Promise<RecordingRead | undefined> {
+export async function readRecording(store: CacheStore, keyHash: string): Promise<CacheReadResult | undefined> {
   try {
     const read = await store.read(keyHash);
     if (read.status !== 'hit') return read;
@@ -87,32 +77,11 @@ export interface StoredRecording {
   readonly read: Exclude<CacheReadResult, { readonly status: 'miss' }>;
 }
 
-export function storeFileKind(name: string): 'recording' | 'legacy' | 'temporary' | 'replacing' | 'backup' | undefined {
+export function storeFileKind(name: string): 'recording' | 'legacy' | 'temporary' | undefined {
   if (RECORDING_FILE.test(name)) return 'recording';
   if (LEGACY_FILE.test(name)) return 'legacy';
   if (TEMPORARY_FILE.test(name)) return 'temporary';
-  if (BACKUP_FILE.test(name)) return 'backup';
-  if (name.startsWith('.') && name.endsWith(REPLACING_SUFFIX) && RECORDING_FILE.test(name.slice(1, -REPLACING_SUFFIX.length))) return 'replacing';
-  if (name.startsWith('.') && name.endsWith(PREVIOUS_SUFFIX)) {
-    const original = name.slice(1, -PREVIOUS_SUFFIX.length).replace(/\.[a-f0-9]{16}$/u, '');
-    if (RECORDING_FILE.test(original)) return 'temporary';
-  }
   return undefined;
-}
-
-async function publish(source: string, destination: string): Promise<boolean> {
-  try {
-    await link(source, destination);
-    return true;
-  } catch (cause) {
-    const code = (cause as NodeJS.ErrnoException).code;
-    if (code === 'EEXIST') return false;
-    if (code === undefined) throw cause;
-    const hint = code === 'ENOTSUP' || code === 'EOPNOTSUPP' || code === 'EPERM'
-      ? ' Set E2E_CACHE_DIR to a local filesystem that supports hard links.'
-      : '';
-    throw Object.assign(new Error(`Could not create a cache hard link (${code}).${hint}`, { cause }), { code });
-  }
 }
 
 function duplicateReason(names: readonly string[]): string {
@@ -124,7 +93,6 @@ export class FileCacheStore implements CacheStore {
 
   private readonly directory: string;
   private readonly maxBytes: number;
-  private index?: { stamp: string; files: Map<string, string[]>; locks: Set<string> };
 
   constructor(options: FileCacheStoreOptions) {
     this.directory = options.directory;
@@ -132,44 +100,34 @@ export class FileCacheStore implements CacheStore {
     this.writable = options.writable;
   }
 
-  async read(keyHash: string): Promise<RecordingRead> {
+  async read(keyHash: string): Promise<CacheReadResult> {
     if (!KEY_HASH.test(keyHash)) return { status: 'invalid', reason: 'key hash is not a SHA-256 digest' };
-    const { files, locks } = await this.readIndex();
-    const head = keyHash.slice(0, RECORDING_NAME_HASH_CHARS);
-    const names = files.get(head) ?? [];
-    const lock = this.writable && locks.has(`.${head}.lock`) ? { locked: true as const } : {};
+    const names = await this.namesFor(keyHash);
     if (names.length > 1) return { status: 'invalid', reason: duplicateReason(names) };
     const file = names[0] === undefined ? undefined : await this.readRecording(names[0]);
-    if (file === undefined) return { status: 'miss', ...lock };
+    if (file === undefined) return { status: 'miss' };
     if (file.read.status === 'hit' && file.keyHash !== keyHash) {
       return { status: 'invalid', reason: `${file.name} records another key`, bytes: file.read.bytes };
     }
-    return { ...file.read, ...lock };
+    return file.read;
   }
 
   async write(keyHash: string, payload: ActionTrace, prompt?: string): Promise<{ bytes: number } | undefined> {
     if (!this.writable || !KEY_HASH.test(keyHash)) return undefined;
 
-    const existing = await this.namesFor(keyHash);
-    if (existing.length > 1) return undefined;
     const { RECORDING_SUFFIX, recordingSlug, serializeRecording } = await loadRecordingYaml();
-    const name = existing[0] ?? `${recordingSlug(payload.recordedFor)}.${keyHash.slice(0, RECORDING_NAME_HASH_CHARS)}${RECORDING_SUFFIX}`;
-
     const serialized = serializeRecording(keyHash, buildTraceEntry(payload), prompt);
     if (serialized === undefined) return undefined;
     const bytes = Buffer.byteLength(serialized, 'utf8');
     if (bytes > this.maxBytes) return undefined;
 
     await mkdir(this.directory, { recursive: true });
-    const file = join(this.directory, name);
-    const pending = `${file}.${randomBytes(8).toString('hex')}.tmp`;
-    try {
-      await writeFile(pending, serialized, { mode: 0o600, flag: 'wx' });
-      const published = await this.commit(name, keyHash, pending, existing.length === 0);
-      return published ? { bytes } : undefined;
-    } finally {
-      await unlink(pending).catch(() => undefined);
-    }
+    const names = await this.namesFor(keyHash);
+    if (names.length > 1) return undefined;
+    if (names[0] !== undefined && !(await this.replaceable(names[0], keyHash))) return undefined;
+    const name = names[0] ?? `${recordingSlug(payload.recordedFor)}.${keyHash.slice(0, RECORDING_NAME_HASH_CHARS)}${RECORDING_SUFFIX}`;
+    await writeFileAtomic(join(this.directory, name), serialized, { mode: 0o600 });
+    return { bytes };
   }
 
   async delete(keyHash: string): Promise<void> {
@@ -177,88 +135,21 @@ export class FileCacheStore implements CacheStore {
     const names = await this.namesFor(keyHash);
     if (names.length > 1) throw new Error(`${names.length} recordings share key ${keyHash}; none was evicted`);
     if (names[0] === undefined) return;
-    if (!(await this.commit(names[0], keyHash)) || (await this.namesFor(keyHash)).length > 0) {
-      throw new Error(`${names[0]} was edited or cannot be read, so it is kept`);
-    }
-  }
-
-  private async commit(name: string, keyHash: string, pending?: string, create = false): Promise<boolean> {
-    const file = join(this.directory, name);
-    const lock = join(this.directory, `.${keyHash.slice(0, RECORDING_NAME_HASH_CHARS)}.lock`);
-    if (!(await publish(pending ?? file, lock))) {
-      if (!pending) throw new Error(lockNotice(keyHash));
-      return false;
-    }
+    if (!(await this.replaceable(names[0], keyHash))) throw new Error(`${names[0]} was edited or cannot be read, so it is kept`);
     try {
-      const names = await this.names();
-      if (names.includes(`.${name}${REPLACING_SUFFIX}`)) return false;
-      if (create && pending) return await publish(pending, file);
-      return await this.replace(name, keyHash, pending);
-    } finally {
-      await unlink(lock);
-    }
-  }
-
-  private async replace(name: string, keyHash: string, pending?: string): Promise<boolean> {
-    if (!(await this.replaceable(name, keyHash))) return false;
-    const file = join(this.directory, name);
-    const version = `${name}.${randomBytes(8).toString('hex')}`;
-    const recovery = join(this.directory, `.${version}${PREVIOUS_SUFFIX}`);
-    const conflict = `${version}.bak`;
-    const backup = pending ? `.${name}${REPLACING_SUFFIX}` : conflict;
-    const claimed = join(this.directory, backup);
-    try {
-      await rename(file, claimed);
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return pending === undefined;
-      throw cause;
-    }
-
-    let restore = true;
-    try {
-      if (!(await this.replaceable(backup, keyHash))) return false;
-      const published = pending === undefined || await publish(pending, file);
-      restore = false;
-      return published;
-    } finally {
-      if (await publish(claimed, restore ? file : recovery)) await unlink(claimed);
-      else if (pending) await rename(claimed, join(this.directory, conflict));
-    }
-  }
-
-  private async readIndex() {
-    let stamp: string | undefined;
-    try {
-      const dir = await stat(this.directory, { bigint: true });
-      if (Date.now() - Number(dir.ctimeMs) > 1_000) stamp = `${dir.dev}:${dir.ino}:${dir.mtimeNs}:${dir.ctimeNs}`;
+      await unlink(join(this.directory, names[0]));
     } catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause;
-      return { files: new Map<string, string[]>(), locks: new Set<string>() };
     }
-    if (stamp && this.index?.stamp === stamp) return this.index;
-    const files = new Map<string, string[]>();
-    const locks = new Set<string>();
-    for (const name of await this.activeNames()) {
-      if (name.endsWith('.lock')) locks.add(name);
-      const head = RECORDING_FILE.exec(name)?.[1];
-      if (!head) continue;
-      const matches = files.get(head);
-      if (matches) matches.push(name);
-      else files.set(head, [name]);
-    }
-    if (stamp) this.index = { stamp, files, locks };
-    return { files, locks };
-  }
-
-  private async activeNames(): Promise<string[]> {
-    const names = await this.names();
-    return [...new Set(names.map((name) => name.startsWith('.') && name.endsWith(REPLACING_SUFFIX)
-      ? name.slice(1, -REPLACING_SUFFIX.length) : name))];
   }
 
   async recordings(): Promise<StoredRecording[]> {
+    const files = new Map<string, string[]>();
+    for (const name of await this.names()) {
+      const head = RECORDING_FILE.exec(name)?.[1];
+      if (head !== undefined) files.set(head, [...(files.get(head) ?? []), name]);
+    }
     const recordings: StoredRecording[] = [];
-    const { files } = await this.readIndex();
     for (const names of files.values()) {
       if (names.length > 1) {
         const reason = duplicateReason(names);
@@ -282,51 +173,51 @@ export class FileCacheStore implements CacheStore {
 
   private async namesFor(keyHash: string): Promise<string[]> {
     const head = keyHash.slice(0, RECORDING_NAME_HASH_CHARS);
-    return (await this.activeNames()).filter((name) => RECORDING_FILE.exec(name)?.[1] === head).toSorted();
+    return (await this.names()).filter((name) => RECORDING_FILE.exec(name)?.[1] === head).toSorted();
   }
 
   private async readRecording(name: string): Promise<StoredRecording | undefined> {
-    const loaded = await this.load(name) ?? await this.load(`.${name}${REPLACING_SUFFIX}`) ?? await this.load(name);
+    const loaded = await this.load(name);
     if (loaded === undefined) return undefined;
-    const { name: filename } = loaded;
-    if ('reason' in loaded) return { name: filename, read: { status: 'invalid', reason: loaded.reason, ...(loaded.bytes === undefined ? {} : { bytes: loaded.bytes }) } };
+    if ('reason' in loaded) return { name, read: { status: 'invalid', reason: loaded.reason, ...(loaded.bytes === undefined ? {} : { bytes: loaded.bytes }) } };
     const { text, bytes } = loaded;
     const { parseRecording } = await loadRecordingYaml();
     const parsed = parseRecording(text);
-    if ('reason' in parsed) return { name: filename, read: { status: 'invalid', reason: `${filename}: ${parsed.reason}`, bytes, edited: true } };
+    if ('reason' in parsed) return { name, read: { status: 'invalid', reason: `${name}: ${parsed.reason}`, bytes, edited: true } };
     const head = RECORDING_FILE.exec(name)?.[1];
     const keyHash = typeof parsed.keyHash === 'string' && KEY_HASH.test(parsed.keyHash) && parsed.keyHash.startsWith(head ?? '-') ? parsed.keyHash : undefined;
     let field: string | undefined;
     const entry = readTraceEntry(parsed.entry, (path) => { field = path; });
     if (keyHash === undefined || entry === undefined || !isDeepStrictEqual(parsed.entry, entry)) {
       return {
-        name: filename,
+        name,
         ...(keyHash === undefined ? {} : { keyHash }),
-        read: { status: 'invalid', reason: `${filename}: invalid ${keyHash === undefined ? 'metadata.key' : field ?? 'metadata.context'}`, bytes, ...(parsed.edited ? { edited: true } : {}) },
+        read: { status: 'invalid', reason: `${name}: invalid ${keyHash === undefined ? 'metadata.key' : field ?? 'metadata.context'}`, bytes, ...(parsed.edited ? { edited: true } : {}) },
       };
     }
-    return { name: filename, keyHash, read: { status: 'hit', entry, bytes, ...(parsed.edited ? { edited: true } : {}) } };
+    return { name, keyHash, read: { status: 'hit', entry, bytes, ...(parsed.edited ? { edited: true } : {}) } };
   }
 
   private async replaceable(name: string, keyHash: string): Promise<boolean> {
     const loaded = await this.load(name);
-    if (!loaded || 'reason' in loaded) return false;
+    if (loaded === undefined) return true;
+    if ('reason' in loaded) return false;
     const { parseRecording } = await loadRecordingYaml();
     const parsed = parseRecording(loaded.text);
     return !('reason' in parsed) && !parsed.edited && parsed.keyHash === keyHash;
   }
 
-  private async load(name: string): Promise<({ text: string; bytes: number } | { reason: string; bytes?: number }) & { name: string } | undefined> {
+  private async load(name: string): Promise<{ text: string; bytes: number } | { reason: string; bytes?: number } | undefined> {
     const path = join(this.directory, name);
     let bytes: number | undefined;
     try {
       await using file = await open(path, 'r');
       bytes = (await file.stat()).size;
-      if (bytes > this.maxBytes) return { name, reason: `${name} is ${bytes} bytes, over the ${this.maxBytes}-byte limit`, bytes };
-      return { name, text: await file.readFile('utf8'), bytes };
+      if (bytes > this.maxBytes) return { reason: `${name} is ${bytes} bytes, over the ${this.maxBytes}-byte limit`, bytes };
+      return { text: await file.readFile('utf8'), bytes };
     } catch (cause) {
       if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-      return { name, reason: `${name} is unreadable: ${errorMessage(cause)}`, ...(bytes === undefined ? {} : { bytes }) };
+      return { reason: `${name} is unreadable: ${errorMessage(cause)}`, ...(bytes === undefined ? {} : { bytes }) };
     }
   }
 }

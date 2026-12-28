@@ -1,7 +1,7 @@
 import { assertionHolds, readChecks, resultText, type ReplayCheck } from '../cache/checks.ts';
 import { recordedProvenance } from '../cache/recorder.ts';
 import { resultLocator } from '../cache/relocate.ts';
-import { lockNotice, readRecording } from '../cache/store.ts';
+import { readRecording } from '../cache/store.ts';
 import { sha256Hex } from '../internal/ids.ts';
 import type { JsonValue, VisionMode } from '../types.ts';
 import { withAbort, withTimeout } from '../internal/time.ts';
@@ -56,7 +56,7 @@ export async function judgeAssertion(
   if (shouldRead && !read) return judge(false);
   invocation.checkDeadline();
   const saved = read?.status === 'hit' ? read.entry.payload : undefined;
-  const details = { entry: keyHash, replayedActions: 0, totalActions: 0, ...(read?.locked && { detail: lockNotice(keyHash) }) };
+  const details = { entry: keyHash, replayedActions: 0, totalActions: 0 };
   if (cache.replayEligible && saved?.assertionDigest === assertionDigest && assertionHolds(saved.verify, nodes)) {
     invocation.checkDeadline();
     runtime.steps.attachAgentDetails({ cache: { ...details, mode: 'self-finalized' } });
@@ -70,10 +70,9 @@ export async function judgeAssertion(
     return judge(false);
   }
   if (saved && saved.assertionDigest !== assertionDigest) {
-    const kept = 'The screen differs from the recorded one, so the assertion requires a model. Delete the recording to record it again.';
     runtime.steps.attachAgentDetails({ cache: {
       ...details, mode: 'missed', reason: 'end-mismatch',
-      detail: read?.locked ? `${lockNotice(keyHash)} ${kept}` : kept,
+      detail: 'The screen differs from the recorded one, so the assertion requires a model. Delete the recording to record it again.',
     } });
     return judge(false);
   }

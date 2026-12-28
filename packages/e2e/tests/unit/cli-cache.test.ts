@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
@@ -190,51 +190,6 @@ describe('e2e cache stats', () => {
 });
 
 describe('e2e cache clear', () => {
-  it('clears interrupted replacements whether or not a newer recording was published', async () => {
-    await seed([
-      { keyHash: 'a'.repeat(64), trace: trace(undefined, 1) },
-      { keyHash: 'b'.repeat(64), trace: trace(undefined, 1) },
-    ]);
-    const directory = path.join(root, CACHE_DIR);
-    const a = recordingName('step', 'a'.repeat(64));
-    const b = recordingName('step', 'b'.repeat(64));
-    const interrupted = `.${a}.replacing`;
-    renameSync(path.join(directory, a), path.join(directory, interrupted));
-    copyFileSync(path.join(directory, b), path.join(directory, `.${b}.replacing`));
-    await invoke('cache', 'ls');
-    expect(written(stdoutSpy)).toContain(interrupted);
-    expect(written(stderrSpy)).toContain(`writes: ${interrupted}`);
-    stdoutSpy.mockClear();
-    await invoke('cache', 'clear');
-    expect(written(stdoutSpy)).toContain('cleared 3 file(s)');
-    expect(readdirSync(root).toSorted()).toEqual(['e2e.config.ts', 'package.json']);
-    expect(process.exitCode).toBe(0);
-  });
-
-  it('lists and counts recovery backups and leaves them in place when clearing', async () => {
-    const keyHash = 'a'.repeat(64);
-    await seed([{ keyHash, trace: trace(undefined, 1) }]);
-    const directory = path.join(root, CACHE_DIR);
-    const active = recordingName('step', keyHash);
-    const backup = `${active}.0123456789abcdef.bak`;
-    copyFileSync(path.join(directory, active), path.join(directory, backup));
-    for (const [command, output] of [
-      ['ls', /^TEST +TARGET +AGE +STEPS +FILE$/mu],
-      ['stats', /^backups +1$/mu],
-      ['clear', /cleared 1 file\(s\)/u],
-    ] as const) {
-      stdoutSpy.mockClear();
-      stderrSpy.mockClear();
-      await invoke('cache', command);
-      const warning = written(stderrSpy);
-      expect(warning).toContain('Recovery backups');
-      expect(warning).toContain(backup);
-      expect(warning).toContain('delete the .bak files manually');
-      expect(written(stdoutSpy)).toMatch(output);
-    }
-    expect(readdirSync(directory)).toEqual([backup]);
-  });
-
   it('removes edited, unreadable, and legacy entries and a crashed writer\u2019s temporary file', async () => {
     await seed([{ keyHash: 'a'.repeat(64), trace: trace(undefined, 1) }]);
     const directory = path.join(root, CACHE_DIR);
@@ -243,9 +198,8 @@ describe('e2e cache clear', () => {
     writeFileSync(path.join(directory, recordingName('step', 'c'.repeat(64))), 'torn', 'utf8');
     writeFileSync(path.join(directory, `${'c'.repeat(64)}.json`), '{}', 'utf8');
     writeFileSync(path.join(directory, `${recordingName('step', 'd'.repeat(64))}.0123456789abcdef.tmp`), '', 'utf8');
-    writeFileSync(path.join(directory, `.${recordingName('step', 'd'.repeat(64))}.0123456789abcdef.previous`), '', 'utf8');
     await invoke('cache', 'clear');
-    expect(written(stdoutSpy)).toContain('cleared 5 file(s), 1 of them edited by hand,');
+    expect(written(stdoutSpy)).toContain('cleared 4 file(s), 1 of them edited by hand,');
     expect(readdirSync(root).toSorted()).toEqual(['e2e.config.ts', 'package.json']);
   });
 
@@ -253,12 +207,9 @@ describe('e2e cache clear', () => {
     const directory = path.join(root, CACHE_DIR);
     mkdirSync(directory, { recursive: true });
     writeFileSync(path.join(directory, 'notes.md'), 'keep me', 'utf8');
-    const lock = '.0123456789abcdef.lock';
-    writeFileSync(path.join(directory, lock), '', 'utf8');
     await invoke('cache', 'clear');
     expect(written(stderrSpy)).toContain('notes.md');
-    expect(written(stderrSpy)).toContain(`Cache writer lock ${lock}`);
-    expect(readdirSync(directory).toSorted()).toEqual([lock, 'notes.md']);
+    expect(readdirSync(directory).toSorted()).toEqual(['notes.md']);
   });
 
   it('clears the rest and exits 2 when a file cannot be deleted', async () => {

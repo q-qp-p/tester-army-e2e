@@ -19,11 +19,6 @@ dist/
 # Left in older checkouts by runs before results/ held each test's trace page and artifacts.
 **/.e2e/artifacts/
 **/.e2e/traces/
-**/.e2e/cache/.*.replay.yaml.previous
-**/.e2e/cache/.*.replay.yaml.*.previous
-**/.e2e/cache/.*.replay.yaml.replacing
-**/.e2e/cache/.*.lock
-**/.e2e/cache/*.bak
 **/.e2e/cache/*.tmp
 # No .e2e/cache/ rule: the benchmarks commit theirs (AGENTS.md, "Committed recordings").
 packages/e2e/tests/tmp-projects/

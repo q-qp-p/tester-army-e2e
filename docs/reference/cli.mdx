@@ -1632,11 +1632,10 @@ bunx e2e cache ls --config packages/web/e2e.config.ts
 | --- | --- |
 | `e2e cache ls` | Each recording's test, target, age, steps and filename. Hand-edited files are marked `(edited)`. |
 | `e2e cache stats` | The directory, number and size of recordings, and counts of edited, unreadable and legacy files. |
-| `e2e cache clear` | Removes recordings, including hand-edited files, hidden `.previous` and `.replacing` copies and legacy JSON entries. Leaves writer `.lock` files and `.bak` recovery backups in place. Removes the directory if empty. |
+| `e2e cache clear` | Removes recordings, including hand-edited files, and legacy JSON entries. Removes the directory if empty. |
 
 Stop cache writers before clearing. Concurrent writes can leave replayable
-recordings behind. Leftover `.lock` and `.bak` files can contain full
-recordings. Recover any edits before removing those files manually.
+recordings behind.
 
 | Option | Description |
 | --- | --- |

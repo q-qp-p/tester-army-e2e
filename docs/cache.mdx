@@ -445,24 +445,6 @@ the app. Until you fix it, the step calls the model on every run.
 Under `--strict-cache`, a stale `agent.act()` recording fails the step.
 Delete the file, or run `e2e cache clear`, to record it again.
 
-<Accordion title="Recover an edit or an interrupted write">
-If you save through an open editor while e2e replaces or evicts a recording,
-look for your edit in the hidden files next to it. Stop every run that writes
-to this cache before you restore or remove one.
-
-| File | What it holds | What to do |
-| --- | --- | --- |
-| `.<filename>.<version>.previous` | The version e2e replaced. Copies accumulate until you clear the cache. | Recover your edits, then run `e2e cache clear`. |
-| `.<filename>.replacing` | The recording a writer was replacing when it stopped. Replay still reads it when the main file is missing. | Restore its original name, or compare it with the newer recording and keep the one you want. |
-| `.<16-character key prefix>.lock` | A leftover writer lock, which can contain a complete recording. It blocks writes for that step. | Recover any edits, then remove it to resume writes. |
-| `<filename>.<version>.bak` | A backup from conflicting saves or an interrupted eviction. | Recover any edits, then remove it. |
-
-`e2e cache clear` removes `.previous` and `.replacing` files. It reports
-`.lock` and `.bak` files but leaves them in place, so remove those yourself
-if you want to erase the cache. A run still writing during the clear can
-restore a recording.
-</Accordion>
-
 If a system dialog changes its title or test IDs between OS versions, you can
 scope its button by setting `alertText` on the target. The dialog must contain
 that exact message in a visible text node before replay can tap the button.
@@ -572,7 +554,7 @@ E2E_CACHE_DIR=~/.cache/my-app/e2e bunx e2e run
 
 `e2e init` adds `.e2e/cache/` to `.gitignore`. To share recordings across
 your team and CI, replace that line with these rules. Commit only active
-recordings. This keeps recovery copies, locks and temporary files out of Git.
+recordings. This keeps temporary files out of Git.
 
 ```gitignore
 .e2e/cache/*
@@ -593,10 +575,6 @@ you record again, those steps call the model, or fail under `--strict-cache`.
 2. Commit the new `.replay.yaml` files.
 3. Delete the old `.json` files. Don't use `e2e cache clear` for this, since it
    removes both the old `.json` and the new `.replay.yaml` files.
-
-If the run reports every step as `not saved`, the cache folder may not support
-hard links. Set `E2E_CACHE_DIR` to a folder on a local disk, then copy the
-`.replay.yaml` files back to commit them.
 
 ## Fail on a stale recording
 

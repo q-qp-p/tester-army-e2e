@@ -7,7 +7,7 @@ import { recordedProvenance, TraceRecorder, type CompletedToolCall } from '../ca
 import { expandTrace, templateParams, templateText, templateTrace, type ParamTemplate } from '../cache/template.ts';
 import { holdsSecret } from '../cache/tool-call.ts';
 import { type ActionTrace, type DerivedReason, type RecordedAction, type RecordedModel, type TraceEntry, type TraceTargetDescriptor } from '../cache/trace.ts';
-import { lockNotice, readRecording } from '../cache/store.ts';
+import { readRecording } from '../cache/store.ts';
 import type { StepCacheInfo } from '../run/steps.ts';
 import type { JsonValue } from '../types.ts';
 import { enclosingRow } from './container-label.ts';
@@ -135,7 +135,6 @@ export class StepTraceSession {
   private seenInLastAction: SemanticScreen[] = [];
   private navigated = false;
   private edited = false;
-  private locked = false;
 
   private correctingVerdict = false;
 
@@ -167,7 +166,6 @@ export class StepTraceSession {
     const notices = [
       edited && 'Edited recording preserved.',
       edited && !info.detail && 'Review the YAML checks.',
-      this.locked && lockNotice(this.keyHash),
       !this.host.traceEligible && 'Replay needs a complete accessibility tree. The engine truncated it or returned no tree.',
     ].filter(Boolean).join(' ').replace(/\.$/u, '');
     const reason = info.detail && notices ? asSentence(bound(info.detail, MAX_CACHE_DETAIL_CHARS - notices.length - 2)) : info.detail;
@@ -456,7 +454,6 @@ export class StepTraceSession {
   private async readEntry(): Promise<EntryRead> {
     const read = await readRecording(this.cache.store, this.keyHash);
     if (!read) return { status: 'miss', reason: 'invalid-entry', unavailable: true };
-    this.locked = read.locked === true;
     if (read.status === 'miss') return { status: 'miss', reason: 'no-entry' };
     this.edited = read.edited === true;
     if (read.status === 'invalid') return { status: 'miss', reason: 'invalid-entry', detail: this.reportable(read.reason) };

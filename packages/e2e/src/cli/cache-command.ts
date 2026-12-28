@@ -39,7 +39,7 @@ export function registerCacheCommand(program: Command): void {
   cacheSubcommand(
     'clear',
     'delete every cached recording',
-    'Delete recordings (including hand edits), interrupted replacements, and JSON entries from earlier releases. Recovery backups and unrelated files stay in the directory.',
+    'Delete recordings (including hand edits) and JSON entries from earlier releases. Unrelated files stay in the directory.',
   );
-  cacheSubcommand('stats', 'print the entry count and size', 'Print the cache directory, the count and size of readable recordings, and counts of edited or unreadable recordings, legacy entries, and recovery backups.');
+  cacheSubcommand('stats', 'print the entry count and size', 'Print the cache directory, the count and size of readable recordings, and counts of edited or unreadable recordings and legacy entries.');
 }
