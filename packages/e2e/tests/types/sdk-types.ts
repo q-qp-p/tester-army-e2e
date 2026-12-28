@@ -267,6 +267,8 @@ declare const engineSnapshot: EngineSnapshot;
 engineSnapshot.treeUnavailable satisfies true | undefined;
 // @ts-expect-error unavailable semantics are explicitly true or absent, never a separate false state.
 ({ ...engineSnapshot, treeUnavailable: false }) satisfies EngineSnapshot;
+// @ts-expect-error an engine returns the screen as drawn and counts no masks
+({ ...engineSnapshot, maskedRegionCount: 1 }) satisfies EngineSnapshot;
 engineSnapshot.keyboardVisible satisfies boolean | undefined;
 customExecutorObservation.keyboardVisible satisfies boolean | undefined;
 // @ts-expect-error the keyboard state carries no band or reason, only whether one is showing.

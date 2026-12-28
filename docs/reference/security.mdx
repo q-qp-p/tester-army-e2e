@@ -22,7 +22,7 @@ handles, navigation and upload limits, and credential scoping are boundaries.
 | [Request credentials](#request-credentials) | `headers`, `app.basicAuth` |
 | [Site check](#site-check) | Child frames |
 | [Secret fills](#secret-fills) | `type_secret`, `fill(secret)` |
-| [Screenshots after a secret fill](#screenshots-after-a-secret-fill) | What masking covers |
+| [Screenshots after a secret fill](#screenshots-after-a-secret-fill) | What an image can show |
 | [Secrets in `app.basicAuth`](#secrets-in-app-basicauth) | The app's HTTP Basic password |
 | [Redaction](#redaction) | Model input, reports, downloads, output |
 | [Where redaction stops](#where-redaction-stops) | Transformed values, video, a `server()` `log` |
@@ -44,7 +44,7 @@ larger budget. [How agent steps work](/agent-steps) explains a step in full.
 | Your instruction and params | Quoted inside `<instruction>` and marked as data. A `Secret` param shows only its name and purpose. |
 | The screen | An accessibility tree with node ids, roles, names, text, test ids, link targets, and states, cut at a size limit. No selectors. A link's query and fragment show only as `?…` and `#…`. Secure fields show as `value=<secure>`, unless [a page script hides one](#where-redaction-stops). |
 | The location | The current URL, redacted, without userinfo. A judgment gets it as a path on the app's origin and as the whole URL elsewhere, cut at a size limit. On a device, the app and screen title. |
-| A screenshot | When needed or requested, and only if the engine proves secure fields are masked. |
+| A screenshot | When needed or requested. It isn't masked: see [screenshots after a secret fill](#screenshots-after-a-secret-fill). |
 | Prior steps | `agent.act` receives bounded records from the same test or serial group. Judgments use only the current screen, its location, the instruction and its params, and the agent's context. |
 
 ### Tool calls
@@ -99,10 +99,9 @@ These calls fail with `POLICY_DENIED`.
 | `type_secret` into a disabled or non-editable node | Sinks are `textbox`, `searchbox`, and `combobox`. |
 | A password into a field that isn't a password field | Purpose must match. A generic secret fills any editable input. `run_code`'s code is not held to this. |
 | A mutating project tool requesting an observation | Observe in a separate call. |
-| `vision: 'only'` when pixels are withheld | There is nothing to fall back to. |
+| `vision: 'only'` when there are no pixels | There is nothing to fall back to. |
 | A tool's input schema, or an `agent.extract` schema, nested too deep to mask its descriptions | A secret value in it can't be shown to be masked, so nothing is sent. |
 | `context.setCookies` with a cookie URL that isn't `http:` or `https:` | Only a web origin holds cookies. |
-| `toHaveScreenshot()` when the engine can't prove every secure field is masked | The screenshot isn't kept. |
 | An agent, executor, or MCP `upload` of a file outside the project root, a hidden file, or a file under a hidden directory | Only project files, and the sample files e2e ships (`sample:photo.png` and the rest), can leave the computer through a form. |
 | An MCP `screenshot` `path` outside the project root, hidden, or under a hidden directory | A session writes only project files, and never over `.git` or `.e2e`. |
 
@@ -201,13 +200,16 @@ The model never sees or picks the value.
 ### Screenshots after a secret fill
 
 A secret fill doesn't turn screenshots off. The model, the pixel tools, and
-the artifacts the runner keeps get the same masked screenshots before and
-after a fill.
+the artifacts the runner keeps get the same screenshots before and after a
+fill.
 
 <Warning>
-A screenshot masks secure fields only. A generic secret filled into a plain
-input is in the image, and so is a value the app shows anywhere else, such
-as behind a show-password toggle. The model provider gets the image too. Use
+Nothing masks a screenshot. A password field looks as the app draws it,
+usually dots. A generic secret filled into a plain input is in the image, and
+so is any value the app shows, such as behind a show-password toggle or while
+a phone keyboard echoes the last character. The model provider gets the image
+too. To paint over part of a stored screenshot, use
+[`mask`](/reference/expect#screenshot-options) in `toHaveScreenshot`. Use
 test credentials, and treat screenshots like [videos](#where-redaction-stops).
 </Warning>
 
@@ -243,8 +245,8 @@ export default {
 - The base64 `user:password` of the `Authorization` header is registered
   too, with and without padding, so a page that echoes its request headers
   shows `<secret:basicAuth.password>`.
-- Screenshots and the model's pixels stay on. A page that shows the password
-  on screen isn't masked in pixels.
+- Screenshots and the model's pixels stay on, and show the password if a page
+  does.
 
 ### Redaction
 
@@ -359,13 +361,12 @@ Redaction matches strings. These pass through:
   field: the observed screen and `inputValue` show its value, and a failed
   `toHaveValue` prints it. `getAttribute` and `toHaveAttribute` do the same
   when the HTML `value` attribute holds it. A configured secret's value is
-  still `<secret:name>`. Screenshots still mask the field. On Moli they miss
-  one in a closed shadow root when the page also replaces `querySelectorAll`.
-  On Electron a field in a closed shadow root withholds the screenshot.
+  still `<secret:name>`.
   Chromium, Firefox, WebKit, and [Lightpanda](/integrations/lightpanda)
-  read and mask from an isolated world, which these replacements do not reach,
-- a screenshot, including one sent to the model: it masks secure fields
-  only, so a value the app shows elsewhere is in the image,
+  read from an isolated world, which these replacements do not reach,
+- a screenshot, including one sent to the model: it masks nothing, so any
+  value the app shows is in the image. It is labeled
+  `redaction: "incomplete"`,
 - video: it masks nothing and is labeled `redaction: "incomplete"`. A
   recording a hosted browser or device service keeps stays with that
   service, and the report holds only its URL,
@@ -485,7 +486,7 @@ project-relative path you configure.
 | --- | --- | --- |
 | `report.json` | The run record. Errors, reasoning excerpts, action summaries, and 4xx/5xx response body excerpts of attempts that keep their trace (registered secrets only; 2xx/3xx bodies are never captured) pass the redactor. | complete |
 | `results/<test>/trace.md` | Trace pages, written from the redacted report. | complete |
-| `results/.../*.png` | Screenshots, with secure fields masked. | complete |
+| `results/.../*.png` | Screenshots, as the screen showed them. | incomplete |
 | `results/.../*.webm`, `*.mp4` | Video, opt-in through `video` or `--video`. | incomplete |
 | `results/.../downloads/*` | Files the app served. See [Downloads](#downloads). | complete or incomplete |
 | `results/.../screen-at-failure.txt` | The redacted tree at the moment of failure. | complete |
@@ -554,5 +555,5 @@ a test drive a copy of a macOS app that you started.
 | Quitting | The engine never quits an attached copy. Closing the session lets it go, `app.close()` refuses with `UNSUPPORTED_CAPABILITY`, and no launch record names it, so no later run's cleanup ends it. |
 | Environment | The copy keeps the environment you started it with. Nothing of the run's environment reaches it, so the [environment rule](/reference/desktop#environment) has nothing to cut. |
 | Launch arguments | A running copy cannot be given the target's `launchArguments`, so launching it fails with `INVALID_STATE` rather than drive a copy set up otherwise. |
-| Model input | The same as for a launched app: the redacted tree, and screenshots with secure fields masked or withheld. What the copy shows outside a secure field, such as your messages and documents, reaches your model provider. |
+| Model input | The same as for a launched app: the redacted tree, and screenshots. What the copy shows, such as your messages and documents, reaches your model provider. |
 | Secret fills | Authorized as in any session. See [secret fills](#secret-fills). |

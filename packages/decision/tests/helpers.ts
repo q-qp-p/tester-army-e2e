@@ -170,5 +170,5 @@ export const FIELD: ExecutorNode = { id: 'root', children: [
   { id: 'save', role: 'button', name: 'Save' },
 ]};
 export function whitePixels(): ExecutorPixels {
-  return { data: whitePng(800, 600), mediaType: 'image/png', width: 800, height: 600, scale: 1, maskedRegionCount: 0 };
+  return { data: whitePng(800, 600), mediaType: 'image/png', width: 800, height: 600, scale: 1 };
 }

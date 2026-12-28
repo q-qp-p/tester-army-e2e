@@ -420,26 +420,3 @@ export function samePlace(entry: NodeBinding, index: readonly ProjectedNode[]): 
   const found = refind(entry, index);
   return found !== undefined && sameRect(found.node.rect, entry.node.rect) ? found : undefined;
 }
-
-export function secureBounds({ index, read, capture }: Screen): readonly Rect[] | undefined {
-  if (!read.complete) return undefined;
-  const bounds: Rect[] = [];
-  for (const rect of capture.raw.hiddenSecure ?? []) {
-    if (rectOf({ rect }) === undefined) return undefined;
-    bounds.push(rect);
-  }
-  for (const { node } of index) {
-    if (node.states?.secure !== true) continue;
-    if (node.rect === undefined) return undefined;
-    bounds.push(node.rect);
-  }
-  return bounds;
-}
-
-export function sameSecureBounds(before: Screen, after: Screen): boolean {
-  const was = secureBounds(before);
-  const now = secureBounds(after);
-  if (was === undefined || was.length !== now?.length) return false;
-  if (before.viewport.width !== after.viewport.width || before.viewport.height !== after.viewport.height) return false;
-  return was.every((rect, index) => sameRect(rect, now[index]));
-}

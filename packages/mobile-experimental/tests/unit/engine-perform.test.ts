@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Refusal, unreadable } from '../helpers/fake-driver.ts';
 import type { EngineCall } from '@e2e-dev/core/engine';
-import { decodePng, encodePng } from '../helpers/png.ts';
+import { encodePng } from '../helpers/png.ts';
 import { SETTINGS_ID, SETTINGS_NODES, SETTINGS_SNAPSHOT } from '../helpers/screens.ts';
 import { cleanup, harness, openHandle, operation, type Harness } from '../helpers/harness.ts';
 import { autoAdvanceTimers, named, observed, sleep, toggling, walk } from '../helpers/engine.ts';
@@ -978,26 +978,18 @@ describe('session hooks, viewport swipe, location, artifacts', () => {
     expect(await location(cold)).toBeUndefined();
   });
 
-  it('returns screenshots as PNG bytes, masks secure fields in them, refuses a full page or a clip, and refuses an unmaskable one', async () => {
+  it('returns screenshots as the PNG bytes the device drew, and refuses a full page or a clip', async () => {
     const h = harness();
     const image = { width: 130, height: 282, channels: 3 as const, pixels: new Uint8Array(130 * 282 * 3).fill(200) };
     h.fake.respond('screenshot', () => ({ data: Buffer.from(encodePng(image)), width: 130, height: 282, scale: 1 / 3, format: 'png' }));
     await openHandle(h);
     const shot = await h.handle.artifacts!.screenshot({}, operation());
     expect(shot.type).toBe('image/png');
-    const written = decodePng(new Uint8Array(await shot.arrayBuffer()));
-    const at = (x: number, y: number) => [...written.pixels.subarray((y * written.width + x) * written.channels, (y * written.width + x) * written.channels + 3)];
-    expect(at(33, 96)).toEqual([0, 0, 0]);
-    expect(at(33, 80)).toEqual([200, 200, 200]);
+    expect(Buffer.compare(new Uint8Array(await shot.arrayBuffer()), encodePng(image))).toBe(0);
     const captures = h.fake.of('screenshot').length;
     await expect(h.handle.artifacts!.screenshot({ fullPage: true }, operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     await expect(h.handle.artifacts!.screenshot({ clip: { x: 0, y: 0, width: 10, height: 10 } }, operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     expect(h.fake.of('screenshot')).toHaveLength(captures);
-
-    h.fake.respond('snapshot', () => ({
-      nodes: [{ role: 'SecureTextField', label: 'PIN', rect: { x: 0, y: 0, width: 0, height: 0 } }],
-    }));
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ category: 'configuration', code: 'POLICY_DENIED' });
   });
 
   it('waits for an abandoned command to settle before the next attempt starts and its launch goes out', async () => {

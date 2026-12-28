@@ -207,7 +207,7 @@ describe('artifact redaction labels', () => {
       expect(missing?.sha256).toBeUndefined();
       expect(missing?.redaction).toBe('incomplete');
     }
-    expect(presentShot).toMatchObject({ path: 'web/test-1/attempt-0/present.png', redaction: 'complete', size: 1 });
+    expect(presentShot).toMatchObject({ path: 'web/test-1/attempt-0/present.png', redaction: 'incomplete', size: 1 });
     expect(presentLog).toMatchObject({ path: 'web/test-1/attempt-0/present.txt', redaction: 'complete', size: 2 });
     expect(store.puts).toHaveLength(2);
 
@@ -277,9 +277,9 @@ describe('artifact redaction labels', () => {
     artifacts.sink.register('video', 'video/video.webm', { startedAt });
     artifacts.sink.register('log', 'screen.txt');
     await artifacts.settle();
-    expect(artifacts.records.map((record) => record.redaction)).toEqual(['complete', 'incomplete', 'complete']);
+    expect(artifacts.records.map((record) => record.redaction)).toEqual(['incomplete', 'incomplete', 'complete']);
     expect(artifacts.records[1]).toMatchObject({ path: 'web/test-1/attempt-0/video/video.webm', size: 10, mediaType: 'video/webm', startedAt });
-    expect(store.puts.find((put) => put.kind === 'screenshot')).toMatchObject({ redaction: 'complete' });
+    expect(store.puts.find((put) => put.kind === 'screenshot')).toMatchObject({ redaction: 'incomplete' });
     expect(store.puts.find((put) => put.kind === 'video')).toMatchObject({ redaction: 'incomplete', startedAt });
   });
 

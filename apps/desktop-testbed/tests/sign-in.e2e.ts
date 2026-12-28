@@ -127,7 +127,7 @@ test.describe('sign-in form', () => {
     expect(await Promise.all(windows.map((window) => window.title()))).toEqual(['Sign In']);
   });
 
-  test('takes a screenshot of the window with the password field painted over', async ({ screen }) => {
+  test('takes a screenshot of the window without painting over the password field', async ({ screen }) => {
     const password = screen.getByRole('textbox', 'Password');
     await screen.getByRole('textbox', 'Username').fill('ada');
     await password.fill(credentials.user('ada').password);
@@ -138,7 +138,7 @@ test.describe('sign-in form', () => {
     const file = await screen.screenshot('filled');
     const image = decode(new Uint8Array(readFileSync(file)));
     const scale = image.width / 420;
-    expect(blackShare(image, field!, scale)).toBe(1);
+    expect(blackShare(image, field!, scale)).toBeLessThan(0.5);
     expect(blackShare(image, beside!, scale)).toBeLessThan(0.5);
   });
 });

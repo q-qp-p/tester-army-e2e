@@ -76,8 +76,8 @@ test('signs in', async ({ app, screen }) => {
   `context.onDialog()` and `context.waitForDownload()`.
 - **Video.** The shown window's screencast, encoded to one `.webm` by ffmpeg,
   which the engine downloads on the first recording when the machine has none.
-- **Secrets.** Password fields report no value, and screenshots paint them
-  and nested documents over.
+- **Secrets.** Password fields report no value, and screenshots show them as
+  the app draws them.
 
 ## Limits
 

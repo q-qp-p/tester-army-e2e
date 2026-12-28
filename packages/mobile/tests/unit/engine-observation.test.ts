@@ -212,7 +212,7 @@ describe('observation', () => {
     await expect(pinned.handle.observe!({}, operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
   });
 
-  it('captures pixels on request, masks every secure node, normalizes status bar only for comparable shots, and degrades to tree-only on failure', async () => {
+  it('captures pixels on request as the device drew them, normalizes status bar only for comparable shots, and degrades to tree-only on failure', async () => {
     const h = harness();
     const image = { width: 195, height: 422, channels: 4 as const, pixels: new Uint8Array(195 * 422 * 4).fill(255) };
     const png = encodePng(image);
@@ -225,12 +225,7 @@ describe('observation', () => {
     await openHandle(h);
     const snapshot = await h.handle.observe!({ pixels: true }, operation());
     expect(snapshot.pixels).toEqual({ mediaType: 'image/png', data: expect.any(Uint8Array) });
-    expect(snapshot.maskedRegionCount).toBe(1);
-    const decoded = decodePng(snapshot.pixels!.data);
-    expect([decoded.width, decoded.height]).toEqual([195, 422]);
-    const at = (x: number, y: number) => [...decoded.pixels.subarray((y * 195 + x) * 4, (y * 195 + x) * 4 + 3)];
-    expect(at(100, 290 / 2)).toEqual([0, 0, 0]);
-    expect(at(100, 240 / 2)).toEqual([255, 255, 255]);
+    expect(Buffer.compare(snapshot.pixels!.data, png)).toBe(0);
 
     await h.handle.observe!({ pixels: true, comparable: true }, operation());
     expect(normalizeArgs).toEqual([undefined, true]);
@@ -242,13 +237,9 @@ describe('observation', () => {
       ],
     }));
     const android = await h.handle.observe!({ pixels: true }, operation());
-    expect(android.maskedRegionCount).toBe(1);
+    expect(android.pixels).toBeDefined();
     expect(named(android.root, 'Password')).toMatchObject({ role: 'textbox', inputPurpose: 'password', states: { secure: true } });
     expect(named(android.root, 'Password').value).toBeUndefined();
-    const androidPixels = decodePng(android.pixels!.data);
-    const androidAt = (x: number, y: number) => [...androidPixels.pixels.subarray((y * 195 + x) * 4, (y * 195 + x) * 4 + 3)];
-    expect(androidAt(100, 290 / 2)).toEqual([0, 0, 0]);
-    expect(androidAt(100, 240 / 2)).toEqual([255, 255, 255]);
 
     h.fake.respond('capture.snapshot', () => SETTINGS_SNAPSHOT);
     h.fake.respond('capture.screenshot', () => {
@@ -256,71 +247,7 @@ describe('observation', () => {
     });
     const treeOnly = await h.handle.observe!({ pixels: true }, operation());
     expect(treeOnly.pixels).toBeUndefined();
-    expect(treeOnly.maskedRegionCount).toBeUndefined();
     expect(treeOnly.root.children).toHaveLength(1);
-  });
-
-  it('withholds the pixels of a screen with a secure field when the image cannot be read or decoded, or when a secure field has no bounds', async () => {
-    const h = harness();
-    const headerOnly = encodePng({ width: 195, height: 422, channels: 4, pixels: new Uint8Array(195 * 422 * 4) }).subarray(0, 33);
-    let shot: Uint8Array = new Uint8Array([1, 2, 3]);
-    h.fake.respond('capture.screenshot', (args) => {
-      writeFileSync((args as { path: string }).path, shot);
-      return { path: (args as { path: string }).path };
-    });
-    await openHandle(h);
-    for (const bytes of [new Uint8Array([1, 2, 3]), headerOnly]) {
-      shot = bytes;
-      const observation = await h.handle.observe!({ pixels: true }, operation());
-      expect(observation.pixels).toBeUndefined();
-      expect(observation.maskedRegionCount).toBeUndefined();
-      expect(observation.root.children).toHaveLength(1);
-      await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
-    }
-    h.fake.respond('capture.screenshot', () => {
-      throw new Error('screenshot failed');
-    });
-    h.fake.respond('capture.snapshot', () => ({
-      nodes: [
-        { ref: 'e1', index: 0, depth: 0, type: 'application', label: 'Bank', rect: { x: 0, y: 0, width: 390, height: 844 } },
-        { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'SecureTextField', label: 'PIN' },
-      ],
-    }));
-    const screenshots = h.fake.methods().filter((method) => method === 'capture.screenshot').length;
-    const unbounded = await h.handle.observe!({ pixels: true }, operation());
-    expect(unbounded.pixels).toBeUndefined();
-    expect(unbounded.maskedRegionCount).toBe(0);
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ category: 'configuration', code: 'POLICY_DENIED' });
-    expect(h.fake.methods().filter((method) => method === 'capture.screenshot')).toHaveLength(screenshots);
-  });
-
-  it('masks a secure field on a screenshot that came back turned 90 degrees from the screen', async () => {
-    const h = harness();
-    h.fake.respond('capture.screenshot', (args) => {
-      writeFileSync((args as { path: string }).path, encodePng({ width: 130, height: 282, channels: 3, pixels: new Uint8Array(130 * 282 * 3).fill(200) }));
-      return { path: (args as { path: string }).path };
-    });
-    h.fake.respond('capture.snapshot', () => ({
-      viewport: { width: 844, height: 390 },
-      nodes: [
-        { ref: 'e1', index: 0, depth: 0, type: 'application', label: 'Bank', rect: { x: 0, y: 0, width: 844, height: 390 } },
-        { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'SecureTextField', label: 'Password', rect: { x: 100, y: 210, width: 300, height: 45 } },
-      ],
-    }));
-    await openHandle(h);
-
-    const capture = await h.handle.observe!({ pixels: true }, operation());
-    expect(capture.maskedRegionCount).toBe(1);
-    const shots = [capture.pixels!.data, new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer())];
-    for (const shot of shots) {
-      const image = decodePng(shot);
-      const at = (x: number, y: number) => [...image.pixels.subarray((y * image.width + x) * image.channels, (y * image.width + x) * image.channels + 3)];
-      expect(at(50, 80)).toEqual([0, 0, 0]);
-      expect(at(75, 200)).toEqual([0, 0, 0]);
-      expect(at(50, 200)).toEqual([200, 200, 200]);
-      expect(at(75, 80)).toEqual([200, 200, 200]);
-      expect(at(20, 77)).toEqual([200, 200, 200]);
-    }
   });
 
   const INPUTS: ReadonlyArray<readonly [string, string, (h: Harness, op: EngineCall) => Promise<unknown>]> = [
@@ -615,13 +542,7 @@ describe('Android coordinates', () => {
       writeFileSync((args as { path: string }).path, encodePng({ width, height, channels: 3, pixels: new Uint8Array(width * height * 3).fill(255) }));
       return { path: (args as { path: string }).path, ...(density === undefined ? {} : { coordinates: { unit: 'dp' as const, pixelDensity: density } }) };
     });
-  const passwordAt = (h: Harness, width: number, height: number, density: number, rect: { x: number; y: number; width: number; height: number }) =>
-    h.fake.respond('capture.snapshot', () =>
-      screen(width, height, density, [{ ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'android.widget.EditText', label: 'Password', password: true, rect: dp(rect, density) }]),
-    );
   const resolvedScale = ({ pixels, viewport }: EngineSnapshot) => pixels!.scale ?? decodePng(pixels!.data).width / viewport.width;
-  const pixelAt = (image: ReturnType<typeof decodePng>, x: number, y: number) =>
-    [...image.pixels.subarray((y * image.width + x) * image.channels, (y * image.width + x) * image.channels + 3)];
 
   const tapPad = (h: Harness) =>
     h.fake.respond('capture.snapshot', () =>
@@ -694,50 +615,6 @@ describe('Android coordinates', () => {
     expect(viewportsOf(reported)).toEqual([{ width: 411, height: 866 }, { width: 866, height: 363 }]);
   });
 
-  it('masks a secure field at density scale on full-display, taller system-bar, and subsequent unbounded captures', async () => {
-    const h = harness({ platform: 'android' });
-    screenshotOf(h, 1080, 2400, 2.625);
-    await openHandle(h);
-    passwordAt(h, 1080, 2400, 2.625, { x: 0, y: 2100, width: 1080, height: 150 });
-
-    const full = await h.handle.observe!({ pixels: true }, operation());
-    expect(full.maskedRegionCount).toBe(1);
-    const decoded = decodePng(full.pixels!.data);
-    expect(pixelAt(decoded, 540, 2100)).toEqual([0, 0, 0]);
-    expect(pixelAt(decoded, 540, 2249)).toEqual([0, 0, 0]);
-    expect(pixelAt(decoded, 540, 2090)).toEqual([255, 255, 255]);
-    expect(pixelAt(decoded, 540, 2260)).toEqual([255, 255, 255]);
-    const scale = resolvedScale(full);
-    expect(scale).toBe(2.625);
-    expect({ width: Math.round(decoded.width / scale), height: Math.round(decoded.height / scale) }).toEqual({ width: 411, height: 914 });
-
-    h.fake.respond('capture.snapshot', () => ({
-      nodes: [
-        { ref: 'e1', index: 0, depth: 0, type: 'android.widget.FrameLayout', rect: dp({ x: 0, y: 0, width: 1079, height: 2400 }, 2.625) },
-        { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'android.widget.EditText', label: 'Password', password: true, rect: dp({ x: 0, y: 1500, width: 1079, height: 150 }, 2.625) },
-      ],
-      coordinates: { unit: 'dp' as const, pixelDensity: 2.625 },
-    }));
-    const unboundedShot = decodePng(new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer()));
-    const unboundedObs = await h.handle.observe!({ pixels: true }, operation());
-    expect(unboundedObs.maskedRegionCount).toBe(1);
-    for (const image of [decodePng(unboundedObs.pixels!.data), unboundedShot]) {
-      expect(pixelAt(image, 540, 1500)).toEqual([0, 0, 0]);
-      expect(pixelAt(image, 540, 1490)).toEqual([255, 255, 255]);
-    }
-
-    passwordAt(h, 1080, 2274, 2.625, { x: 0, y: 1500, width: 1080, height: 150 });
-    const barObs = await h.handle.observe!({ pixels: true }, operation());
-    const barShot = decodePng(new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer()));
-    expect(barObs.maskedRegionCount).toBe(1);
-    for (const image of [decodePng(barObs.pixels!.data), barShot]) {
-      expect(pixelAt(image, 540, 1500)).toEqual([0, 0, 0]);
-      expect(pixelAt(image, 540, 1649)).toEqual([0, 0, 0]);
-      expect(pixelAt(image, 540, 1490)).toEqual([255, 255, 255]);
-      expect(pixelAt(image, 540, 1660)).toEqual([255, 255, 255]);
-    }
-  });
-
   it('reads a landscape screenshot at the display density when the window beside a side navigation bar is narrower than the image', async () => {
     const h = harness({ platform: 'android' });
     screenshotOf(h, 2400, 1080, 2.625);
@@ -748,66 +625,6 @@ describe('Android coordinates', () => {
 
     expect(snapshot.viewport).toEqual({ width: 866, height: 411 });
     expect(resolvedScale(snapshot)).toBe(2.625);
-  });
-
-  it('withholds a screenshot with a secure field when image geometry does not match the screen', async () => {
-    const unreported = harness({ platform: 'android' });
-    screenshotOf(unreported, 1080, 2400, 2);
-    await openHandle(unreported);
-    unreported.fake.respond('capture.snapshot', () => ({
-      nodes: [
-        { ref: 'e1', index: 0, depth: 0, type: 'android.widget.EditText', label: 'Password', password: true, rect: { x: 0, y: 300, width: 400, height: 80 } },
-        { ref: 'e2', index: 1, depth: 0, type: 'android.widget.Button', label: 'Sign in', rect: { x: 0, y: 400, width: 450, height: 50 } },
-      ],
-      coordinates: { unit: 'dp' as const, pixelDensity: 2 },
-    }));
-    await expect(unreported.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
-    const unreportedObs = await unreported.handle.observe!({ pixels: true }, operation());
-    expect(unreportedObs.pixels).toBeUndefined();
-    expect(unreportedObs.maskedRegionCount).toBe(0);
-
-    const sideBar = harness({ platform: 'android' });
-    screenshotOf(sideBar, 2400, 1080, 2.625);
-    await openHandle(sideBar);
-    passwordAt(sideBar, 2274, 1080, 2.625, { x: 600, y: 500, width: 800, height: 100 });
-    await expect(sideBar.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({
-      code: 'ENGINE_FAILURE',
-      message: expect.stringMatching(/If the app window sits beside a side navigation bar, mobile\(\{ platform: 'android', coordinates: 'px' \}\) masks it$/),
-    });
-    const sideBarObs = await sideBar.handle.observe!({ pixels: true }, operation());
-    expect(sideBarObs.pixels).toBeUndefined();
-    expect(sideBarObs.maskedRegionCount).toBe(0);
-
-    const undersized = harness({ platform: 'android', coordinates: 'px' });
-    screenshotOf(undersized, 1080, 2400);
-    await openHandle(undersized);
-    undersized.fake.respond('capture.snapshot', () => ({
-      nodes: [
-        { ref: 'e1', index: 0, depth: 0, type: 'android.widget.FrameLayout', rect: { x: 0, y: 0, width: 2400, height: 1080 } },
-        { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'android.widget.EditText', label: 'Password', password: true, rect: { x: 600, y: 500, width: 800, height: 100 } },
-      ],
-      viewport: { width: 2400, height: 1080 },
-      appBundleId: ANDROID_APP_PACKAGE,
-    }));
-    await expect(undersized.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
-    const undersizedObs = await undersized.handle.observe!({ pixels: true }, operation());
-    expect(undersizedObs.pixels).toBeUndefined();
-    expect(undersizedObs.maskedRegionCount).toBe(0);
-  });
-
-  it('withholds a screenshot with a secure field when the display density changed between the capture and the screenshot', async () => {
-    const h = harness({ platform: 'android' });
-    screenshotOf(h, 1080, 2400, 3);
-    await openHandle(h);
-    passwordAt(h, 1080, 2400, 2.625, { x: 0, y: 1500, width: 1080, height: 150 });
-
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({
-      code: 'ENGINE_FAILURE',
-      message: expect.stringMatching(/display density changed/),
-    });
-    const snapshot = await h.handle.observe!({ pixels: true }, operation());
-    expect(snapshot.pixels).toBeUndefined();
-    expect(snapshot.maskedRegionCount).toBe(0);
   });
 
   it('observes without pixels on a device whose backend takes no screenshot', async () => {
@@ -844,7 +661,7 @@ describe('Android coordinates', () => {
     await expect(h.handle.observe!({ pixels: true }, operation())).rejects.toMatchObject(refused);
   });
 
-  it('keeps physical pixel bounds and viewport with coordinates: px, sends points as given, and masks secure fields across full, side-bar, and unbounded captures', async () => {
+  it('keeps physical pixel bounds and viewport with coordinates: px, and sends points as given', async () => {
     const h = harness({ platform: 'android', coordinates: 'px' });
     screenshotOf(h, 1080, 2400);
     await openHandle(h);
@@ -861,59 +678,12 @@ describe('Android coordinates', () => {
     const snapshot = await h.handle.observe!({ pixels: true }, operation());
     expect(snapshot.viewport).toEqual({ width: 1080, height: 2400 });
     expect(named(snapshot.root, 'Pad').rect).toEqual({ x: 105, y: 1050, width: 630, height: 263 });
-    expect(snapshot.maskedRegionCount).toBe(1);
-    const decoded = decodePng(snapshot.pixels!.data);
-    expect([decoded.width, decoded.height, resolvedScale(snapshot)]).toEqual([1080, 2400, 1]);
-    expect(pixelAt(decoded, 540, 2100)).toEqual([0, 0, 0]);
-    expect(pixelAt(decoded, 540, 2249)).toEqual([0, 0, 0]);
-    expect(pixelAt(decoded, 540, 2090)).toEqual([255, 255, 255]);
-    expect(pixelAt(decoded, 540, 2260)).toEqual([255, 255, 255]);
-    const written = decodePng(new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer()));
-    expect(pixelAt(written, 540, 2100)).toEqual([0, 0, 0]);
-    expect(pixelAt(written, 540, 2090)).toEqual([255, 255, 255]);
+    expect(resolvedScale(snapshot)).toBe(1);
 
     await h.handle.performAt!({ x: 420, y: 1181 }, { kind: 'tap' }, testCall());
     expect(h.fake.lastArgs('interactions.press')).toMatchObject({ x: 420, y: 1181 });
     await h.handle.performAt!({ x: 420, y: 1181 }, { kind: 'swipeTo', target: { x: 105, y: 1050 } }, testCall());
     expect(h.fake.lastArgs('interactions.swipe')).toMatchObject({ from: { x: 420, y: 1181 }, to: { x: 105, y: 1050 } });
-
-    screenshotOf(h, 2400, 1080);
-    h.fake.respond('capture.snapshot', () => ({
-      nodes: [
-        { ref: 'e1', index: 0, depth: 0, type: 'android.widget.FrameLayout', rect: { x: 126, y: 0, width: 2274, height: 1080 } },
-        { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'android.widget.EditText', label: 'Password', password: true, rect: { x: 600, y: 500, width: 800, height: 100 } },
-      ],
-      viewport: { width: 2274, height: 1080 },
-      appBundleId: ANDROID_APP_PACKAGE,
-    }));
-    const sideBar = await h.handle.observe!({ pixels: true }, operation());
-    const sideBarShot = decodePng(new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer()));
-    expect(sideBar.maskedRegionCount).toBe(1);
-    expect(sideBar.pixels!.scale).toBe(1);
-    for (const image of [decodePng(sideBar.pixels!.data), sideBarShot]) {
-      expect(pixelAt(image, 600, 500)).toEqual([0, 0, 0]);
-      expect(pixelAt(image, 1399, 599)).toEqual([0, 0, 0]);
-      expect(pixelAt(image, 1000, 490)).toEqual([255, 255, 255]);
-      expect(pixelAt(image, 1450, 550)).toEqual([255, 255, 255]);
-    }
-
-    const dialog = harness({ platform: 'android', coordinates: 'px' });
-    screenshotOf(dialog, 1080, 2400);
-    await openHandle(dialog);
-    dialog.fake.respond('capture.snapshot', () => ({
-      nodes: [
-        { ref: 'e1', index: 0, depth: 0, type: 'android.widget.FrameLayout', rect: { x: 100, y: 100, width: 900, height: 800 } },
-        { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'android.widget.EditText', label: 'Password', password: true, rect: { x: 200, y: 300, width: 600, height: 100 } },
-      ],
-      appBundleId: ANDROID_APP_PACKAGE,
-    }));
-    const dialogObs = await dialog.handle.observe!({ pixels: true }, operation());
-    expect(dialogObs.maskedRegionCount).toBe(1);
-    expect(dialogObs.pixels!.scale).toBe(1);
-    const dialogImage = decodePng(dialogObs.pixels!.data);
-    expect(pixelAt(dialogImage, 200, 300)).toEqual([0, 0, 0]);
-    expect(pixelAt(dialogImage, 799, 399)).toEqual([0, 0, 0]);
-    expect(pixelAt(dialogImage, 500, 290)).toEqual([255, 255, 255]);
   });
 
   const gestureHint = 'Use the coordinate units snapshot reports: points on Apple platforms, physical pixels on Android (dp under coordinateUnit dp), not screenshot pixels. Move the gesture away from the edge or reduce its translation, scale, or rotation.';

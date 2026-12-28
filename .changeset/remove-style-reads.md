@@ -9,7 +9,7 @@
 
 #### Migration
 
-Move exact CSS checks into web tests. Read-only tools and executors can still call `observe()` for redacted text, the node tree, or masked screenshots.
+Move exact CSS checks into web tests. Read-only tools and executors can still call `observe()` for redacted text, the node tree, or screenshots.
 
 ```diff
 - const { style } = await getToolContext(options).read({ id }, { style: ['color'] });

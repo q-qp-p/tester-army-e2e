@@ -23,7 +23,7 @@ The runner manages tests and policy. The engine observes and controls the UI.
 | Owner | Concerns |
 | --- | --- |
 | runner | Collection, targets, retries, hooks, sessions. Query and assertion polling, strict single-match checks, step recording, timeouts. Agent planning, prompts, budgets, ledger. Tool authorization, secret resolution, defense-in-depth redaction |
-| engine | One immediate query, one node read. One node's actionability and input dispatch. Process, page, and device mechanics. Source masking of secure observations |
+| engine | One immediate query, one node read. One node's actionability and input dispatch. Process, page, and device mechanics. Leaving secure values out of observations |
 
 `locate` returns the current matches at once, or an empty array. Don't
 retry queries or reject multiple matches.
@@ -270,8 +270,8 @@ A secret fill reaches the engine as a `fill` action with
 observation, and the field. A test's `fill(secret)` skips these
 [checks](/reference/security#secret-fills). Handle the fill
 securely, or throw
-`UNSUPPORTED_CAPABILITY`. Screenshots after it still go to the model, with
-[secure fields masked](/reference/security#screenshots-after-a-secret-fill).
+`UNSUPPORTED_CAPABILITY`. Screenshots after it still go to the model,
+[unmasked](/reference/security#screenshots-after-a-secret-fill).
 
 Credentials your factory takes, such as an app's HTTP Basic password, are
 plain strings. Return them from the engine's

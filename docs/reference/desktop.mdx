@@ -302,7 +302,7 @@ flag also get `-E2EDesktopLaunch=<token>` as their last launch argument.
 | `screens` | Each window is a [screen of the test's `context`](/reference/context): `context.screens()` and `context.waitForScreen()`, and on each screen `title`, `isClosed`, `isActive`, `activate`, and `close`. Desktop has no `newScreen` and runs one app per test. To [launch another client](/reference/context#launch), specify a different target. |
 | `locate` | Every `screen` query except `getByPlaceholder`. |
 | `openApp`, `closeApp` | `app.open()` launches or foregrounds the app. `app.open({ restart: true })` relaunches it. `app.close()` quits it. `screen.navigate()` and `screen.back()` reject with `UNSUPPORTED_CAPABILITY`. |
-| `artifacts` | Screenshots, with password fields painted black. No video: a `video` mode set on the target or a test fails the attempt with `UNSUPPORTED_CAPABILITY`. |
+| `artifacts` | Screenshots. No video: a `video` mode set on the target or a test fails the attempt with `UNSUPPORTED_CAPABILITY`. |
 | `storage` | Not declared. A `test.setup` session is refused when tests are collected, since the engine saves no state. |
 | Workers | One worker per desktop target. |
 
@@ -845,11 +845,8 @@ fail with a message that says so.
 
 ## Security and cleanup
 
-- Password fields never expose their value and are painted black in
-  screenshots.
-- If a screenshot can't cover a password field, or the window is deeper than
-  `maxDepth` or larger than a read takes, it fails with `POLICY_DENIED`
-  instead of saving.
+- Password fields never expose their value in the tree. Screenshots show them
+  as the app draws them.
 - Temporary state is cleaned up when the run exits. If an app or worker gets
   killed mid-run, the next desktop run cleans up the leftover app process
   automatically.

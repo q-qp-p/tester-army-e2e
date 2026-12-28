@@ -135,7 +135,7 @@ describe('element table', () => {
   });
   it('offers tap_at only with pixels, a step that locates, and the tapAt verb', () => {
     const fixture = context();
-    const pixels = { data: new Uint8Array(0), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1, maskedRegionCount: 0 };
+    const pixels = { data: new Uint8Array(0), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1 };
     const space = actionSpace(fixture.ctx, { path: '/', viewport: { width: 800, height: 600 }, tree: tree([{ id: 'a', role: 'button', name: 'Add' }]), pixels, locates: true }, true);
     expect(space.tapAt).toBe(true);
     expect(space.operation('tap_at')).toBe('tap_at');

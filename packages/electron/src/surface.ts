@@ -291,7 +291,7 @@ export class ElectronSurface {
       this.requireInsideApp(raw.window);
       const snapshot = snapshotOf(raw, this.windowList.open());
       return options.pixels === true
-        ? await withPixels(this.devtools, raw, snapshot, {
+        ? await withPixels(raw, snapshot, {
           fullPage: options.fullPage === true,
           ...(options.scale === undefined ? {} : { scale: options.scale }),
         })
@@ -657,7 +657,7 @@ export class ElectronSurface {
   async screenshot(options: EngineScreenshotOptions, operation: EngineCall): Promise<Blob> {
     const window = this.requireWindow(operation);
     const region = options.fullPage === true || options.clip !== undefined ? options : undefined;
-    const png = await withBudget(operation, 'screenshot', () => screenshotBytes(this.devtools, window, () => this.leftApp(window), region));
+    const png = await withBudget(operation, 'screenshot', () => screenshotBytes(window, () => this.leftApp(window), region));
     return new Blob([png], { type: 'image/png' });
   }
 

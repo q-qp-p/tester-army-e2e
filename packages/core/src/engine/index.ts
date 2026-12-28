@@ -575,9 +575,9 @@ export interface EnginePointerActions {
 }
 
 export interface EngineObserveOptions {
-  /** Masked pixels of the viewport, or of the whole page with `fullPage`, for the same revision as the tree. */
+  /** Pixels of the viewport, or of the whole page with `fullPage`, for the same revision as the tree. */
   readonly pixels?: boolean;
-  /** Independently masked pixels may replace a failed semantic capture. */
+  /** Pixels may replace a failed semantic capture. */
   readonly pixelFallback?: boolean;
   /**
    * The pixels are compared against a stored screenshot: render what
@@ -587,9 +587,8 @@ export interface EngineObserveOptions {
   readonly comparable?: boolean;
   /**
    * With `pixels`, the whole scrollable page, with `ObservationPixels.scroll`
-   * set. Mask every secure field on the page and count them all in
-   * `maskedRegionCount`. Throw `UNSUPPORTED_CAPABILITY` when the surface
-   * cannot capture beyond the viewport.
+   * set. Throw `UNSUPPORTED_CAPABILITY` when the surface cannot capture
+   * beyond the viewport.
    */
   readonly fullPage?: boolean;
   /**
@@ -638,17 +637,12 @@ export interface EngineSnapshot {
    */
   readonly screens?: { readonly count: number; readonly active: number };
   /**
-   * Semantic capture timed out: only the stable root ref, and fresh pixels
-   * whose masking was proven independently. Requires `pixelFallback`.
+   * Semantic capture timed out: only the stable root ref, and fresh pixels.
+   * Requires `pixelFallback`.
    */
   readonly treeUnavailable?: true;
-  /** Masked pixels, when requested and producible. */
+  /** The pixels, when requested and producible. */
   readonly pixels?: ObservationPixels;
-  /**
-   * Regions masked in the screenshot; the harness checks it covers every
-   * secure node. A count with no `pixels` always reads as withheld.
-   */
-  readonly maskedRegionCount?: number;
 }
 
 
@@ -756,10 +750,9 @@ export interface EngineStorage {
 /** Screenshots and videos. */
 export interface EngineArtifacts {
   /**
-   * A PNG screenshot with secure fields masked at the source, as a `Blob`
-   * of type `image/png`: the harness names and writes the file. Throw
-   * `UNSUPPORTED_CAPABILITY` when the surface cannot capture
-   * `options.fullPage`.
+   * A PNG screenshot, as a `Blob` of type `image/png`: the harness names and
+   * writes the file. Throw `UNSUPPORTED_CAPABILITY` when the surface cannot
+   * capture `options.fullPage`.
    */
   screenshot(options: EngineScreenshotOptions, call: EngineCall): Promise<Blob>;
   /**
@@ -773,7 +766,7 @@ export interface EngineArtifacts {
 
 /** What `artifacts.screenshot` captures when it is not the viewport. */
 export interface EngineScreenshotOptions {
-  /** The whole scrollable page, every secure field on it masked. */
+  /** The whole scrollable page. */
   readonly fullPage?: boolean;
   /**
    * The part of the page to keep, in CSS pixels from the page's top-left

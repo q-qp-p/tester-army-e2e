@@ -19,7 +19,6 @@ function screen(): ProjectedScreen {
     bindings: new Map(),
     window: { x: 0, y: 0, width: 800, height: 600 },
     viewport: { width: 800, height: 600 },
-    secureRects: [],
     truncated: false,
     elided: false,
     cutShort: false,

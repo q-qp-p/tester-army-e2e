@@ -2,4 +2,4 @@
 '@e2e-dev/dom': patch
 ---
 
-Fix screenshot masks not stopping animations inside shadow roots, which could move a masked password field or nested document while the screenshot is taken.
+Fix screenshots on Chromium and Electron not stopping animations inside shadow roots, which could make two captures of the same screen differ.

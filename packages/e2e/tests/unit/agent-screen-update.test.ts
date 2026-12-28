@@ -107,7 +107,7 @@ describe('ScreenPresenter', () => {
   it('retires semantic history through repeated unavailable captures and shows recovery whole', () => {
     const presenter = new ScreenPresenter();
     presenter.initial(screen('b1', ['#root', ' #save button "Save"']));
-    const pixels = { data: new Uint8Array([1]), mediaType: 'image/png' as const, width: 1, height: 1, scale: 1, maskedRegionCount: 0 };
+    const pixels = { data: new Uint8Array([1]), mediaType: 'image/png' as const, width: 1, height: 1, scale: 1 };
     for (const revision of ['b2', 'b3']) {
       const output = presenter.present(screen(revision, [
         '[semantic capture unavailable: no nodes were read; previous node ids are no longer valid. Use the screenshot, never infer absence from this listing]',
@@ -183,7 +183,7 @@ describe('ScreenPresenter', () => {
 
   it('says no listed node changed after an action, never that it had no effect, when no screenshot was compared', () => {
     const presenter = new ScreenPresenter();
-    const shot = (byte: number) => ({ data: new Uint8Array([byte]), mediaType: 'image/png' as const, width: 1, height: 1, scale: 1, maskedRegionCount: 0 });
+    const shot = (byte: number) => ({ data: new Uint8Array([byte]), mediaType: 'image/png' as const, width: 1, height: 1, scale: 1 });
     const textOf = (output: ReturnType<ScreenPresenter['present']>) => (typeof output === 'string' ? output : output.text);
     presenter.open(screen('b1', HOME));
     const treeOnly = textOf(presenter.present(screen('b2', HOME), { lead: 'Tapped #n3.', expectChange: true }));
@@ -224,7 +224,7 @@ describe('ScreenPresenter', () => {
 
   it('says the screenshot changed, not that the control had no effect, when the listing stood still under a moved image', () => {
     const presenter = new ScreenPresenter();
-    const shot = (byte: number) => ({ data: new Uint8Array([byte]), mediaType: 'image/png' as const, width: 1, height: 1, scale: 1, maskedRegionCount: 0 });
+    const shot = (byte: number) => ({ data: new Uint8Array([byte]), mediaType: 'image/png' as const, width: 1, height: 1, scale: 1 });
     const textOf = (output: ReturnType<ScreenPresenter['present']>) => (typeof output === 'string' ? output : output.text);
     presenter.open(screen('b1', HOME, { pixels: shot(1) }));
     const moved = textOf(presenter.present(screen('b2', HOME, { pixels: shot(2) }), { lead: 'Tapped #n3.', expectChange: true }));
@@ -238,16 +238,6 @@ describe('ScreenPresenter', () => {
     const observed = textOf(presenter.present(screen('b4', HOME, { pixels: shot(3) }), { lead: 'Observed.', expectChange: false }));
     expect(observed).toContain('listed nodes unchanged; the screenshot changed');
     expect(observed).not.toContain('Screen unchanged since');
-  });
-
-  it('treats unproven masking as one screen\'s refusal, not the step\'s', () => {
-    const textOf = (output: ReturnType<ScreenPresenter['present']>) => (typeof output === 'string' ? output : output.text);
-    const presenter = new ScreenPresenter();
-    presenter.open(screen('b1', HOME));
-    presenter.present(screen('b2', HOME, { pixelsWithheld: 'MASKING_UNPROVEN' }));
-    const later = textOf(presenter.present(screen('b3', HOME), { lead: 'Tapped #n3.', expectChange: true }));
-    expect(later).not.toContain('No screenshot can be taken in this step');
-    expect(later).toContain('a drawn change needs a screenshot to see');
   });
 
   it('ignores focus moving, which every action does, when deciding what changed', () => {

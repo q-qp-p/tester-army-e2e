@@ -1,5 +1,5 @@
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
-import { asEngineError, ConfigurationError, isE2EError, translateEngineError } from '@e2e-dev/core/lib/internal/errors';
+import { asEngineError, isE2EError, translateEngineError } from '@e2e-dev/core/lib/internal/errors';
 import { clipBox, cropImage, cropPngToRgba, decodePng, decodePngResized, paintBoxes, type ImageBox, type ImageSize, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
 import { clipOutsideViewport, describeClip, type ScreenshotRegion } from '@e2e-dev/core/lib/internal/screenshot-region';
 import { SCROLL_INTO_VIEW_LIMIT_MS, scrollIntoViewGaveUp } from '@e2e-dev/core/lib/internal/swipe';
@@ -83,9 +83,6 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
       if (!refused(cause)) throw cause;
       state.wholePage = false;
     }
-  }
-  if (observation.kind === 'semantic' && observation.pixelsWithheld !== undefined) {
-    throw new ConfigurationError('POLICY_DENIED', `${request.api} could not prove every secure field on screen was masked, so the screenshot is not kept`);
   }
   const { pixels } = observation;
   if (pixels === undefined) return { missing: 'the engine returned no screenshot' };

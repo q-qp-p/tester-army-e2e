@@ -35,7 +35,7 @@ export function recoveryFailed(detail: string): EngineError {
 }
 
 function trackingLost(): EngineError {
-  return recoveryFailed('closed shadow root tracking is unavailable after a document changed while disconnected; locators and secure-field masks need it');
+  return recoveryFailed('closed shadow root tracking is unavailable after a document changed while disconnected; locators need it');
 }
 
 function recoverDocument(shadowKey: string, registryKey: string): boolean {

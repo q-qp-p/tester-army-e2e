@@ -1743,27 +1743,12 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       const { page } = target;
       const check = target.checkpoint(current.signal, 'screenshot');
       const deadline = new Deadline(current.timeoutMs);
-      let lastWithheld: string | undefined;
-      const waitSettled = async (work: () => Promise<void>): Promise<void> => {
-        try {
-          await work();
-        } catch (cause) {
-          if (lastWithheld !== undefined && cause instanceof EngineError && cause.code === 'OPERATION_TIMEOUT') {
-            throw new EngineError('OPERATION_TIMEOUT', `screenshot timed out while the page navigated: ${lastWithheld}`, { retryable: false });
-          }
-          throw cause;
-        }
-      };
       for (;;) {
         check();
-        if (deadline.expired()) {
-          const detail = lastWithheld === undefined ? '' : `: ${lastWithheld}`;
-          throw new EngineError('OPERATION_TIMEOUT', `screenshot timed out while the page navigated${detail}`, { retryable: false });
-        }
-        await waitSettled(() => page.waitForFrameWorlds(deadline.remaining(), current.signal));
+        if (deadline.expired()) throw new EngineError('OPERATION_TIMEOUT', 'screenshot timed out while the page navigated', { retryable: false });
+        await page.waitForFrameWorlds(deadline.remaining(), current.signal);
         check();
         const generation = page.generation;
-        const frameChanges = page.frameChanges;
         try {
           const loader = page.frame(page.mainFrame)?.loaderId;
           if (!loader || this.painted.get(page.session) !== loader) {
@@ -1775,22 +1760,10 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
           check();
           if (generation === page.generation) return image;
         } catch (cause) {
-          const mainChanged = page.generation !== generation;
-          const frameChanged = page.frameChanges !== frameChanges;
-          const isWithheld = cause instanceof ConfigurationError && cause.code === 'POLICY_DENIED';
-          const isNavError = isNavigationRaceError(cause) || (cause instanceof EngineError && cause.code === 'NODE_STALE');
-          if (!isNavError && !(isWithheld && (mainChanged || frameChanged))) {
-            if (lastWithheld !== undefined && cause instanceof EngineError && cause.code === 'OPERATION_TIMEOUT') {
-              throw new EngineError('OPERATION_TIMEOUT', `screenshot timed out while the page navigated: ${lastWithheld}`, { retryable: false });
-            }
-            throw cause;
-          }
-          if (isWithheld) lastWithheld = cause.message;
+          if (!isNavigationRaceError(cause) && !(cause instanceof EngineError && cause.code === 'NODE_STALE')) throw cause;
         }
-        await waitSettled(() => page.waitForFrameWorlds(deadline.remaining(), current.signal));
-        if (page.generation !== generation) {
-          await waitSettled(() => page.waitForLoadState('domcontentloaded', deadline.remaining(), current.signal));
-        }
+        await page.waitForFrameWorlds(deadline.remaining(), current.signal);
+        if (page.generation !== generation) await page.waitForLoadState('domcontentloaded', deadline.remaining(), current.signal);
       }
     }));
   }

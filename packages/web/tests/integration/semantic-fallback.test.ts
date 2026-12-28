@@ -14,8 +14,8 @@ function interceptDocumentReads(handle: AnySurface, wait: () => Promise<void> | 
   });
 }
 
-describe('masked fallback after a stalled semantic reader', () => {
-  it('reserves capture time and takes fresh masked pixels', async () => {
+describe('pixel fallback after a stalled semantic reader', () => {
+  it('reserves capture time and takes fresh pixels', async () => {
     const engine = web({ app: { url: 'http://127.0.0.1/' } });
     let worker: AnyWorker | undefined;
     let opened: OpenedHandle | undefined;
@@ -42,9 +42,8 @@ describe('masked fallback after a stalled semantic reader', () => {
         expect(Date.now() - started).toBeLessThan(operation.timeoutMs);
         expect(fallback.treeUnavailable).toBe(true);
         expect(fallback.root).toEqual({ ref: { id: old.root.ref.id, revision: '' } });
-        expect(fallback.maskedRegionCount).toBeGreaterThanOrEqual(1);
         const image = decodePng(fallback.pixels!.data);
-        expect(image.pixelAt(40, 30)).toEqual([0, 0, 0, 255]);
+        expect(image.pixelAt(100, 45)).toEqual([255, 0, 0, 255]);
         expect(image.pixelAt(200, 100)).toEqual([0, 0, 255, 255]);
         await expect(handle.perform(password!.ref, { kind: 'tap' }, operation)).rejects.toMatchObject({ code: 'NODE_STALE' });
       } finally {

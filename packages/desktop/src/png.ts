@@ -14,8 +14,6 @@ const SIZE_TOLERANCE = 1;
 
 const MAX_OUTLINE = 4;
 
-const MASK_MARGIN = 2;
-
 export type WindowPngResult =
   | { readonly kind: 'ok'; readonly data: Uint8Array<ArrayBuffer> }
   | { readonly kind: 'mismatch' }
@@ -33,54 +31,29 @@ function clipRect(size: { width: number; height: number }, box: Rect): { x: numb
   return x1 <= x0 || y1 <= y0 ? undefined : { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
-export async function windowPng(
-  bytes: Uint8Array<ArrayBuffer>,
-  expected: { width: number; height: number },
-  rects: readonly Rect[],
-  clip?: Rect,
-): Promise<WindowPngResult> {
-  if (rects.length === 0) {
-    const info = await readImageInfo(bytes, { formats: ['png'] });
-    if (fitsExpected(info.width, info.height, expected)) {
-      if (clip === undefined) return { kind: 'ok', data: bytes };
-      const kept = clipRect(info, clip);
-      if (kept === undefined) return { kind: 'outside' };
-      const png = await cropNative(bytes, kept, { decode: PNG_INPUT, output: PNG_OUTPUT });
-      return { kind: 'ok', data: new Uint8Array(png.buffer, png.byteOffset, png.byteLength) };
-    }
+export async function windowPng(bytes: Uint8Array<ArrayBuffer>, expected: { width: number; height: number }, clip?: Rect): Promise<WindowPngResult> {
+  const info = await readImageInfo(bytes, { formats: ['png'] });
+  if (fitsExpected(info.width, info.height, expected)) {
+    if (clip === undefined) return { kind: 'ok', data: bytes };
+    const kept = clipRect(info, clip);
+    if (kept === undefined) return { kind: 'outside' };
+    const png = await cropNative(bytes, kept, { decode: PNG_INPUT, output: PNG_OUTPUT });
+    return { kind: 'ok', data: new Uint8Array(png.buffer, png.byteOffset, png.byteLength) };
   }
-  const image = await windowImage(bytes, expected, rects);
+  const image = await windowImage(bytes, expected);
   if (image === undefined) return { kind: 'mismatch' };
   const kept = clip === undefined ? image : cropTo(image, clip);
   if (kept === undefined) return { kind: 'outside' };
   return { kind: 'ok', data: await encodePng(kept) };
 }
 
-export async function windowImage(bytes: Uint8Array, expected: { width: number; height: number }, rects: readonly Rect[]): Promise<Rgba | undefined> {
+export async function windowImage(bytes: Uint8Array, expected: { width: number; height: number }): Promise<Rgba | undefined> {
   const image = await decodeRgba(bytes);
-  let window = image;
-  let reachX = MASK_MARGIN;
-  let reachY = MASK_MARGIN;
-  if (!fitsExpected(image.width, image.height, expected)) {
-    const box = opaqueBox(image);
-    if (box === undefined) return undefined;
-    const inner = fitsExpected(box.width, box.height, expected) ? box : insideOutline(box, expected);
-    if (inner === undefined) return undefined;
-    reachX += inner.x - box.x;
-    reachY += inner.y - box.y;
-    window = crop(image, inner);
-  }
-  for (const rect of rects) {
-    const x0 = Math.max(0, Math.floor(rect.x) - reachX);
-    const y0 = Math.max(0, Math.floor(rect.y) - reachY);
-    const x1 = Math.min(window.width, Math.ceil(rect.x + rect.width) + reachX);
-    const y1 = Math.min(window.height, Math.ceil(rect.y + rect.height) + reachY);
-    if (x1 <= x0 || y1 <= y0) continue;
-    const row = new Uint8Array((x1 - x0) * 4);
-    for (let at = 3; at < row.length; at += 4) row[at] = 255;
-    for (let y = y0; y < y1; y += 1) window.data.set(row, (y * window.width + x0) * 4);
-  }
-  return window;
+  if (fitsExpected(image.width, image.height, expected)) return image;
+  const box = opaqueBox(image);
+  if (box === undefined) return undefined;
+  const inner = fitsExpected(box.width, box.height, expected) ? box : insideOutline(box, expected);
+  return inner === undefined ? undefined : crop(image, inner);
 }
 
 export async function describeCapture(bytes: Uint8Array): Promise<string> {

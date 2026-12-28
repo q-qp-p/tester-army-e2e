@@ -1,12 +1,11 @@
 import { appLocation, appNavigation } from '../cache/route.ts';
 import { OBSERVED_NAME_LIMIT, OBSERVED_TEXT_LIMIT } from '../engine/contract.ts';
-import type { Observation, PixelsWithheld, SemanticNode, ViewportSize } from '../engine/surface.ts';
+import type { Observation, SemanticNode, ViewportSize } from '../engine/surface.ts';
 import { CLOCK_TIME } from '../internal/dates.ts';
 import { sha256Hex } from '../internal/ids.ts';
 import type { SecretLedger } from '../internal/redact.ts';
 import { collapseText } from '../internal/text.ts';
 import { sleep } from '../internal/time.ts';
-import type { VisionDegradation } from '../run/steps.ts';
 import type { ExecutorNode, ExecutorObservation, ExecutorPixels } from './executor.ts';
 import { sizeForModel } from './pixels.ts';
 import { TestError } from '../internal/errors.ts';
@@ -24,7 +23,6 @@ export type AgentObservation = AgentObservationMetadata & (
       readonly truncated: boolean;
       readonly keyboardVisible?: boolean | undefined;
       readonly pixels?: ExecutorPixels | undefined;
-      readonly pixelsWithheld?: PixelsWithheld | undefined;
     }
   | {
       readonly kind: 'pixels';
@@ -73,10 +71,10 @@ export function prepareObservation(
       kind: 'pixels',
       text: UNAVAILABLE_TREE_MARKER,
       bytes: Buffer.byteLength(UNAVAILABLE_TREE_MARKER),
-      pixels: { ...observation.pixels, maskedRegionCount: observation.redaction.maskedRegionCount },
+      pixels: observation.pixels,
     };
   }
-  const pixels = options.pixelsAllowed === false ? {} : clearPixels(observation);
+  const pixels = options.pixelsAllowed === false ? undefined : observation.pixels;
   const tree = redactNode(observation.tree, options);
   const nodes = new Map<string, RedactedNode>();
   const parents = new Map<string, string>();
@@ -121,8 +119,7 @@ export function prepareObservation(
     tree,
     truncated,
     ...(observation.keyboardVisible === undefined ? {} : { keyboardVisible: observation.keyboardVisible }),
-    ...(pixels.cleared === undefined ? {} : { pixels: pixels.cleared }),
-    ...(pixels.withheld === undefined ? {} : { pixelsWithheld: pixels.withheld }),
+    ...(pixels === undefined ? {} : { pixels }),
   };
 }
 
@@ -248,21 +245,10 @@ export function observationDetail(observation: AgentObservation): { count?: numb
   return { bytes: observation.bytes, ...(observation.kind === 'semantic' ? { count: observation.nodes.size } : {}) };
 }
 
-function clearPixels(observation: Extract<Observation, { kind: 'semantic' }>): {
-  cleared?: ExecutorPixels;
-  withheld?: PixelsWithheld;
-} {
-  if (observation.pixelsWithheld !== undefined) return { withheld: observation.pixelsWithheld };
-  const pixels = observation.pixels;
-  return pixels === undefined ? {} : { cleared: { ...pixels, maskedRegionCount: observation.redaction.maskedRegionCount } };
-}
-
 export async function pixelsForModel(
   observation: AgentObservation,
-): Promise<{ readonly pixels: ExecutorPixels } | { readonly withheld: VisionDegradation }> {
-  if (observation.pixels === undefined) {
-    return { withheld: observation.kind === 'semantic' ? observation.pixelsWithheld ?? 'UNSUPPORTED_CAPABILITY' : 'UNSUPPORTED_CAPABILITY' };
-  }
+): Promise<{ readonly pixels: ExecutorPixels } | { readonly withheld: 'UNSUPPORTED_CAPABILITY' }> {
+  if (observation.pixels === undefined) return { withheld: 'UNSUPPORTED_CAPABILITY' };
   return { pixels: await sizeForModel(observation.pixels) };
 }
 

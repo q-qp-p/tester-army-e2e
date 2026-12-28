@@ -666,7 +666,6 @@ export class CdpPage {
   private readonly failedSessions = new WeakSet<Session>();
   private readonly pendingChildren = new Set<Promise<void>>();
   private readonly crashedSessions = new WeakSet<Session>();
-  private frameChangeCount = 0;
 
   private constructor(options: CdpPageOptions, session: Session, { browser, isMac, isolatedEngine }: BrowserPlatformInfo) {
     this.connection = options.connection;
@@ -768,10 +767,6 @@ export class CdpPage {
 
   get generation(): number {
     return this.documents;
-  }
-
-  get frameChanges(): number {
-    return this.frameChangeCount;
   }
 
   hasOpenDialog(): boolean {
@@ -2130,10 +2125,8 @@ export class CdpPage {
     if (frame === undefined) {
       frame = { frameId, parentId, session, url: '', name: '', loaderId: '', unreachableUrl: undefined, loadError: undefined, lifecycle: new Set(), loading: false, mainWorldId: undefined, isolatedWorldId: undefined, isolated: undefined, functions: new Map() };
       this.frameStates.set(frameId, frame);
-      this.frameChangeCount += 1;
     } else {
       if (frame.session !== session) {
-        this.frameChangeCount += 1;
         this.dropContexts(frame);
         frame.session = session;
       }
@@ -2156,7 +2149,6 @@ export class CdpPage {
     state.name = frame.name ?? '';
     state.unreachableUrl = frame.unreachableUrl;
     if (newDocument) {
-      this.frameChangeCount += 1;
       state.loaderId = frame.loaderId;
       if (navigated) {
         state.lifecycle = restored ? new Set(['DOMContentLoaded', 'load']) : new Set();
@@ -2189,7 +2181,7 @@ export class CdpPage {
 
   private removeFrame(frameId: string): void {
     for (const child of Array.from(this.frameStates.values())) if (child.parentId === frameId) this.removeFrame(child.frameId);
-    if (this.frameStates.delete(frameId)) this.frameChangeCount += 1;
+    this.frameStates.delete(frameId);
     this.dropInflight((request) => request.frameId === frameId);
   }
 
@@ -2276,7 +2268,6 @@ export class CdpPage {
       session.on('Page.lifecycleEvent', ({ frameId, loaderId, name }) => {
         const frame = this.frameStates.get(frameId) ?? this.upsertFrame(frameId, undefined, session);
         if (name === 'init') {
-          if (frame.loaderId !== loaderId) this.frameChangeCount += 1;
           if (frameId === this.mainFrameId && loaderId !== '') this.seenMainLoaders.add(loaderId);
           frame.loaderId = loaderId;
           frame.lifecycle = new Set();
@@ -2303,7 +2294,6 @@ export class CdpPage {
         const frame = this.frameStates.get(aux.frameId) ?? this.upsertFrame(aux.frameId, undefined, session);
         if (frame.session !== session) return;
         if (aux.isDefault === true) {
-          this.frameChangeCount += 1;
           frame.mainWorldId = context.id;
           frame.functions.clear();
           this.prewarmEngineWorld(frame);
@@ -2318,7 +2308,6 @@ export class CdpPage {
         if (frame === undefined) return;
         for (const [source, { contextId }] of frame.functions) if (contextId === executionContextId) frame.functions.delete(source);
         if (frame.mainWorldId === executionContextId) {
-          this.frameChangeCount += 1;
           frame.mainWorldId = undefined;
           this.changed();
         }
@@ -2334,10 +2323,7 @@ export class CdpPage {
           if (frame.mainWorldId !== undefined) droppedMain = true;
           this.dropContexts(frame);
         }
-        if (droppedMain) {
-          this.frameChangeCount += 1;
-          this.changed();
-        }
+        if (droppedMain) this.changed();
       }),
       session.on('Network.requestWillBeSent', (event) => {
         this.requestStarted(session, event);
@@ -2357,7 +2343,6 @@ export class CdpPage {
       session.on('Inspector.targetCrashed', () => {
         if (session === this.session || this.crashedSessions.has(session)) return;
         this.crashedSessions.add(session);
-        this.frameChangeCount += 1;
         this.changed();
       }),
     ];
@@ -2405,7 +2390,6 @@ export class CdpPage {
     this.upsertFrame(targetInfo.targetId, existing?.parentId, child);
     await this.setUpSession(child, info, false, this.recovering && !waitingForDebugger).catch(() => {
       this.failedSessions.add(child);
-      this.frameChangeCount += 1;
       this.changed();
     });
   }

@@ -414,14 +414,6 @@ describe('projectSnapshot', () => {
     expect(new Set(ids).size).toBe(3);
   });
 
-  it('keeps a secure field a wrapper would hide, so its bounds are masked', () => {
-    const screen = projectSnapshot(
-      { snapshot_id: 's', tree: { role: 'window', name: 'W', bounds: { x: 0, y: 0, width: 100, height: 100 }, children: [{ role: 'group', states: ['secure'], bounds: { x: 10, y: 10, width: 50, height: 20 } }] } },
-      minter(),
-    );
-    expect(screen.secureRects).toEqual([{ x: 10, y: 10, width: 50, height: 20 }]);
-  });
-
   it('gives a control its title as its text, and an input none', () => {
     const { root } = project('macos/sign-in-form');
     expect(byTestId(root, 'sign-in')).toMatchObject({ name: 'Sign in', text: 'Sign in' });
@@ -558,16 +550,9 @@ describe('projectSnapshot', () => {
     expect(find('Settings Badge Billing New')).toEqual(['row Settings Badge Billing New']);
   });
 
-  it('withholds masking for a secure field with no bounds, or whose box has no area', () => {
-    expect(project('macos/appkit-form').secureRects).toBeUndefined();
-    const screen = projectSnapshot({ snapshot_id: 's', tree: { role: 'window', name: 'W', bounds: { x: 0, y: 0, width: 100, height: 100 }, children: [{ role: 'textfield', states: ['secure'], ref_id: '@s:e1', bounds: { x: 10, y: 10, width: 0, height: 0 } }] } }, minter());
-    expect(screen.secureRects).toBeUndefined();
-  });
-
   it('measures every rect from the window on a real capture', () => {
     const screen = project('macos/sign-in-form');
     expect(screen.viewport).toEqual({ width: 420, height: 352 });
-    expect(screen.secureRects).toEqual([{ x: 19, y: 110, width: 262, height: 26 }]);
     expect(byTestId(screen.root, 'status')).toMatchObject({ role: 'text', name: 'Not signed in', text: 'Not signed in', rect: { x: 19, y: 230 } });
   });
 

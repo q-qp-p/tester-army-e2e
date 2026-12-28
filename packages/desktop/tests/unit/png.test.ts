@@ -21,41 +21,15 @@ function pixel(image: { width: number; data: Uint8Array }, x: number, y: number)
 }
 
 describe('windowImage', () => {
-  it('crops the shadow off and masks in window coordinates', async () => {
-    const image = await windowImage(capture(30, 24, { x: 6, y: 3, width: 16, height: 10 }), { width: 16, height: 10 }, [{ x: 2, y: 2, width: 4, height: 3 }]);
+  it('crops the shadow off', async () => {
+    const image = await windowImage(capture(30, 24, { x: 6, y: 3, width: 16, height: 10 }), { width: 16, height: 10 });
     expect(image).toMatchObject({ width: 16, height: 10 });
-    expect(pixel(image!, 3, 3)).toEqual([0, 0, 0, 255]);
-    expect(pixel(image!, 10, 8)).toEqual([200, 200, 200, 255]);
+    expect(pixel(image!, 0, 0)).toEqual([200, 200, 200, 255]);
+    expect(pixel(image!, 15, 9)).toEqual([200, 200, 200, 255]);
     expect((await encodePng(image!)).subarray(1, 4)).toEqual(new Uint8Array([0x50, 0x4e, 0x47]));
   });
 
-  it('masks a secure field wherever an outline of even width puts the window, on one side only too', async () => {
-    const width = 108;
-    const height = 100;
-    const data = new Uint8Array(width * height * 4);
-    for (let at = 0; at < data.length; at += 4) data.set([200, 200, 200, 255], at);
-    const field = { x: 10, y: 20, width: 4, height: 3 };
-    for (let y = field.y; y < field.y + field.height; y += 1) {
-      for (let x = field.x + 1; x < field.x + 1 + field.width; x += 1) data.set([255, 0, 0, 255], (y * width + x) * 4);
-    }
-    const png = encodeSync({ width, height, data }, { format: 'png' });
-    const image = await windowImage(new Uint8Array(png.buffer, png.byteOffset, png.byteLength), { width: 100, height: 100 }, [field]);
-    expect(image).toMatchObject({ width: 100, height: 100 });
-    for (let at = 0; at < image!.data.length; at += 4) expect([...image!.data.subarray(at, at + 4)]).not.toEqual([255, 0, 0, 255]);
-  });
-
-  it('withholds a capture with a border of odd width, rather than mask it in the wrong place', async () => {
-    const bordered = capture(13, 10, { x: 0, y: 0, width: 13, height: 10 });
-    expect(await windowImage(bordered, { width: 10, height: 10 }, [{ x: 7, y: 2, width: 3, height: 3 }])).toBeUndefined();
-  });
-
-  it('covers a field off by a pixel of rounding', async () => {
-    const image = await windowImage(capture(16, 10, { x: 0, y: 0, width: 16, height: 10 }), { width: 16, height: 10 }, [{ x: 4, y: 4, width: 2, height: 2 }]);
-    expect(pixel(image!, 3, 3)).toEqual([0, 0, 0, 255]);
-    expect(pixel(image!, 6, 6)).toEqual([0, 0, 0, 255]);
-  });
-
-  it('crops a window out of the outline macOS draws around it, and masks in window coordinates', async () => {
+  it('crops a window out of the outline macOS draws around it', async () => {
     const width = 844;
     const height = 708;
     const data = new Uint8Array(width * height * 4);
@@ -69,33 +43,30 @@ describe('windowImage', () => {
       }
     }
     const png = encodeSync({ width, height, data }, { format: 'png' });
-    const image = await windowImage(new Uint8Array(png.buffer, png.byteOffset, png.byteLength), { width: 840, height: 704 }, [{ x: 100, y: 100, width: 50, height: 20 }]);
+    const image = await windowImage(new Uint8Array(png.buffer, png.byteOffset, png.byteLength), { width: 840, height: 704 });
     expect(image).toMatchObject({ width: 840, height: 704 });
     expect(pixel(image!, 0, 0)).toEqual([200, 200, 200, 255]);
     expect(pixel(image!, 839, 703)).toEqual([200, 200, 200, 255]);
-    expect(pixel(image!, 98, 98)).toEqual([0, 0, 0, 255]);
-    expect(pixel(image!, 151, 121)).toEqual([0, 0, 0, 255]);
-    expect(pixel(image!, 153, 123)).toEqual([200, 200, 200, 255]);
   });
 
-  it('withholds a capture whose opaque box is larger by an odd amount, or by more than an outline, and crops the center of an even one', async () => {
-    expect(await windowImage(capture(19, 12, { x: 0, y: 0, width: 19, height: 12 }), { width: 16, height: 10 }, [])).toBeUndefined();
-    expect(await windowImage(capture(36, 10, { x: 0, y: 0, width: 36, height: 10 }), { width: 16, height: 10 }, [])).toBeUndefined();
-    expect(await windowImage(capture(18, 14, { x: 0, y: 0, width: 18, height: 14 }), { width: 16, height: 10 }, [])).toMatchObject({ width: 16, height: 10 });
+  it('refuses a capture whose opaque box is larger by an odd amount, or by more than an outline, and crops the center of an even one', async () => {
+    expect(await windowImage(capture(19, 12, { x: 0, y: 0, width: 19, height: 12 }), { width: 16, height: 10 })).toBeUndefined();
+    expect(await windowImage(capture(36, 10, { x: 0, y: 0, width: 36, height: 10 }), { width: 16, height: 10 })).toBeUndefined();
+    expect(await windowImage(capture(18, 14, { x: 0, y: 0, width: 18, height: 14 }), { width: 16, height: 10 })).toMatchObject({ width: 16, height: 10 });
   });
 
-  it('withholds a capture whose window is not the size expected', async () => {
-    expect(await windowImage(capture(30, 24, { x: 6, y: 3, width: 16, height: 10 }), { width: 40, height: 10 }, [])).toBeUndefined();
+  it('refuses a capture whose window is not the size expected', async () => {
+    expect(await windowImage(capture(30, 24, { x: 6, y: 3, width: 16, height: 10 }), { width: 40, height: 10 })).toBeUndefined();
   });
 
-  it('windowPng returns raw bytes untouched when unmasked and unclipped, and crops directly when clipped', async () => {
+  it('windowPng returns raw bytes untouched when unclipped, and crops directly when clipped', async () => {
     const raw = capture(16, 10, { x: 0, y: 0, width: 16, height: 10 });
-    const direct = await windowPng(raw, { width: 16, height: 10 }, []);
-    assert(direct.kind === 'ok', `expected an unmasked PNG, got ${direct.kind}`);
+    const direct = await windowPng(raw, { width: 16, height: 10 });
+    assert(direct.kind === 'ok', `expected a PNG, got ${direct.kind}`);
     expect(direct.data).toBe(raw);
-    const clipped = await windowPng(raw, { width: 16, height: 10 }, [], { x: 2, y: 3, width: 6, height: 4 });
+    const clipped = await windowPng(raw, { width: 16, height: 10 }, { x: 2, y: 3, width: 6, height: 4 });
     assert(clipped.kind === 'ok', `expected a cropped PNG, got ${clipped.kind}`);
     expect(decodeSync(clipped.data)).toMatchObject({ width: 6, height: 4 });
-    expect(await windowPng(raw, { width: 16, height: 10 }, [], { x: 50, y: 50, width: 4, height: 4 })).toEqual({ kind: 'outside' });
+    expect(await windowPng(raw, { width: 16, height: 10 }, { x: 50, y: 50, width: 4, height: 4 })).toEqual({ kind: 'outside' });
   });
 });

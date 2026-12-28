@@ -35,7 +35,6 @@ function observation(tree: SemanticNode, pixels?: Observation['pixels']): Extrac
     capturedAt: '2026-01-01T00:00:00.000Z',
     tree,
     viewport: { width: 1280, height: 720 },
-    redaction: { secureNodeCount: 1, maskedRegionCount: 0 },
     ...(pixels === undefined ? {} : { pixels }),
   };
 }
@@ -91,7 +90,7 @@ it.each([
 });
 
 it('enforces tree-only observation requests, projection, and unavailable-tree fallback', async () => {
-  let raw: Observation = { ...observation(node('root'), PIXELS), redaction: { secureNodeCount: 0, maskedRegionCount: 0 } };
+  let raw: Observation = observation(node('root'), PIXELS);
   const capture = vi.fn(async () => raw);
   const feed = makeFeed(capture, 'agent.assert');
   const view = await feed.observe({ pixels: true });
@@ -111,7 +110,6 @@ it('enforces tree-only observation requests, projection, and unavailable-tree fa
     capturedAt: '',
     viewport: { width: 2, height: 2 },
     pixels: PIXELS,
-    redaction: { secureNodeCount: 0, maskedRegionCount: 0 },
   };
   await expect(feed.observe()).rejects.toMatchObject({ code: 'POLICY_DENIED' });
 });
@@ -143,7 +141,6 @@ describe('prepareObservation', () => {
       capturedAt: '',
       viewport: { width: 2, height: 2 },
       pixels: PIXELS,
-      redaction: { secureNodeCount: 0, maskedRegionCount: 0 },
     };
     const prepare = (raw: Observation, pixelsAllowed = true) =>
       prepareObservation(raw, { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096, pixelsAllowed });
@@ -168,35 +165,8 @@ describe('prepareObservation', () => {
     expect(at('Settings')).toBe('Settings');
   });
 
-  it('passes masked pixel counts through and preserves withheld-pixel reasons for pixelsForModel', async () => {
-    const options = { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096, pixelsAllowed: true };
-    const semantic = prepareObservation(
-      { ...observation(node('root'), PIXELS), redaction: { secureNodeCount: 1, maskedRegionCount: 2 } },
-      options,
-    );
-    expect(semantic.pixels?.maskedRegionCount).toBe(2);
-    const unavailable = prepareObservation(
-      {
-        kind: 'pixels',
-        root: node('root').ref,
-        revision: 'r1',
-        capturedAt: '',
-        viewport: { width: 2, height: 2 },
-        pixels: PIXELS,
-        redaction: { secureNodeCount: 0, maskedRegionCount: 3 },
-      },
-      options,
-    );
-    expect(unavailable.pixels?.maskedRegionCount).toBe(3);
-
-    const withheld = prepareObservation({ ...observation(node('root')), pixelsWithheld: 'MASKING_UNPROVEN' }, options);
-    assert(withheld.kind === 'semantic');
-    expect(withheld.pixels).toBeUndefined();
-    expect(withheld.pixelsWithheld).toBe('MASKING_UNPROVEN');
-    expect(withheld.text).toBe('#root');
-    expect(await pixelsForModel(withheld)).toEqual({ withheld: 'MASKING_UNPROVEN' });
-
-    const untaken = prepareObservation(observation(node('root')), options);
+  it('answers that the engine captures no pixels when an observation has none', async () => {
+    const untaken = prepareObservation(observation(node('root')), { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096, pixelsAllowed: true });
     expect(await pixelsForModel(untaken)).toEqual({ withheld: 'UNSUPPORTED_CAPABILITY' });
   });
 
@@ -542,7 +512,7 @@ describe('observationShape', () => {
     const withPixels = (data: number[]) =>
       observationShape({
         text: '#n1 document "Map"',
-        pixels: { data: new Uint8Array(data), mediaType: 'image/png', width: 2, height: 1, scale: 1, maskedRegionCount: 0 },
+        pixels: { data: new Uint8Array(data), mediaType: 'image/png', width: 2, height: 1, scale: 1 },
       } as unknown as Parameters<typeof observationShape>[0]);
     expect(withPixels([1, 2, 3])).toBe(withPixels([1, 2, 3]));
     expect(withPixels([1, 2, 3])).not.toBe(withPixels([1, 2, 4]));
@@ -747,7 +717,6 @@ describe('settleObservation', () => {
               height: 1,
               scale: 1,
             }),
-            redaction: { secureNodeCount: 0, maskedRegionCount: 0 },
           },
           { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 },
         );
@@ -778,9 +747,6 @@ describe('isTransitionalObservation', () => {
     for (const role of ['document', 'screen', 'window']) {
       expect(isTransitionalObservation(prepare(node('root', { role }))), role).toBe(true);
       expect(isTransitionalObservation(prepare(node('root', { role, children: [node('child', { role: 'text', text: 'Ready' })] }))), role).toBe(false);
-      const withheld = prepareObservation({ ...observation(node('root', { role })), pixelsWithheld: 'MASKING_UNPROVEN' }, { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 });
-      expect(withheld.pixels).toBeUndefined();
-      expect(isTransitionalObservation(withheld), `${role} withheld`).toBe(true);
     }
     expect(isTransitionalObservation(prepare(node('root', { role: 'button', name: 'Continue' })))).toBe(false);
     expect(isTransitionalObservation(prepare(node('root', { role: 'textbox', name: 'Password', states: { secure: true } })))).toBe(false);

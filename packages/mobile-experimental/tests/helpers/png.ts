@@ -23,7 +23,7 @@ function chunk(type: string, data: Uint8Array = new Uint8Array()): Buffer {
   return out;
 }
 
-export function rawPng(width: number, height: number, depth: number, colorType: number, rows: readonly (readonly number[])[]): Uint8Array {
+function rawPng(width: number, height: number, depth: number, colorType: number, rows: readonly (readonly number[])[]): Uint8Array {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);

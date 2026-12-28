@@ -67,7 +67,6 @@
     "test:unit": "vitest run tests/unit"
   },
   "dependencies": {
-    "@swc/anyfiles-image": "0.4.0",
     "agent-device": "0.22.19",
     "tar": "8.2.3",
     "zod": "4.6.7"
@@ -88,6 +87,7 @@
   "devDependencies": {
     "@agent-device/browserstack": "0.22.19",
     "@e2e-dev/core": "workspace:*",
+    "@swc/anyfiles-image": "0.4.0",
     "@types/node": "26.6.12",
     "ai": "7.1.15",
     "e2e": "workspace:*",

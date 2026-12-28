@@ -31,7 +31,7 @@ operation, then the target for it. Every operation the engine declares is
 offered, and every target question carries a `none` option. With
 `vision: true` and a model that takes images, such as
 `typeSafeAi.decisionModel('jev-latest')` with `@ai-sdk/typesafe-ai` 3.0.19
-or later, verdicts see a masked screenshot and
+or later, verdicts see a screenshot and
 `tap_at` and `type_at` reach a drawn control or field. The runner authorizes every action and
 records every model call against the step budget. Secrets stay declared
 handles that only `typeSecret` fills.

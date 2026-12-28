@@ -258,7 +258,7 @@ other service data reaches the model as plain text.
 ## Observe from a tool
 
 A read-only tool can observe the redacted screen through `getToolContext`.
-This example saves a masked screenshot as report evidence when pixels are
+This example saves a screenshot as report evidence when pixels are
 available:
 
 ```ts
@@ -286,7 +286,7 @@ const captureEvidence = defineTool(
 ```
 
 - `observe()` returns a redacted text snapshot. `tree: true` adds the node
-  tree and `pixels: true` a masked screenshot, under the built-in agent's
+  tree and `pixels: true` a screenshot, under the built-in agent's
   rules.
 - In a `mutates: true` tool, `observe()` fails with `POLICY_DENIED`.
   Observe in a separate read-only tool.

@@ -36,14 +36,12 @@ import { checkAppPath, inheritedEnv, sleep, sweepStateDirectories } from './laun
 import { launchArgumentList, type DesktopApp } from './app.ts';
 import type { WindowsRead } from './launch-report.ts';
 import { QUIT, STATUS_ITEMS_UNREAD, windowReadable } from './launch-wait.ts';
-import { ancestors, bounded, holds, pressable, sameNode, sameRects, wholeInReadWithItemsOutOfView } from './node-checks.ts';
-import { ROOT_ID, projectSnapshot, withStatusItems, type NodeBinding, type ProjectOptions, type ProjectedScreen, type RawSnapshot, type Rect } from './nodes.ts';
+import { ancestors, bounded, holds, pressable, sameNode, wholeInReadWithItemsOutOfView } from './node-checks.ts';
+import { ROOT_ID, projectSnapshot, withStatusItems, type NodeBinding, type ProjectOptions, type ProjectedScreen, type RawSnapshot } from './nodes.ts';
 import type { DesktopPlatform, ResolvedDesktopOptions } from './options.ts';
 import { describeCapture, windowPng } from './png.ts';
 import { AppProcess, NOT_SENT, type LaunchTarget } from './app-process.ts';
 import { OpenWindows, PointWindows, UNKNOWN_SHEET, UNREADABLE, byPreference, closedWindow, lockedScreen, pointIn, sheetChange, sheetKey, type CallWindow, type WindowListing } from './windows.ts';
-
-const UNMASKED = new Error('the secure fields of the screenshot could not be placed');
 
 const MAX_SNAPSHOT_NODES = '8,000';
 
@@ -690,8 +688,8 @@ export class DesktopSurface {
     return screen;
   }
 
-  private async capture(operation: EngineCall, windowId?: string, forMask = false, whole = false, offscreenItems = whole): Promise<ProjectedScreen | undefined> {
-    return this.readable(await this.readWindows(operation, windowId, forMask, whole, offscreenItems));
+  private async capture(operation: EngineCall, windowId?: string, whole = false, offscreenItems = whole): Promise<ProjectedScreen | undefined> {
+    return this.readable(await this.readWindows(operation, windowId, whole, offscreenItems));
   }
 
   private readable({ windows, candidates, screen }: WindowsRead): ProjectedScreen | undefined {
@@ -709,7 +707,7 @@ export class DesktopSurface {
     return where.kind === 'window' ? where.id : this.activeChoice(windows);
   }
 
-  private async readWindows(operation: EngineCall, windowId?: string, forMask = false, whole = false, offscreenItems = whole): Promise<WindowsRead & { readonly where: CallWindow; readonly fellBack: boolean }> {
+  private async readWindows(operation: EngineCall, windowId?: string, whole = false, offscreenItems = whole): Promise<WindowsRead & { readonly where: CallWindow; readonly fellBack: boolean }> {
     const windows = await this.ownWindows(operation, 'appMustRun');
     const where: CallWindow = windowId === undefined ? this.named(operation, windows) : { kind: 'window', id: windowId };
     const target = this.readTarget(where, windows);
@@ -725,19 +723,14 @@ export class DesktopSurface {
     const failures: DriverFailure[] = [];
     const { pid } = this.appProcess;
     if (pid === undefined) return { ...read, failures, fellBack: false };
-    const interactive = this.options.interactiveOnly && !forMask && !whole;
+    const interactive = this.options.interactiveOnly && !whole;
     let screen: ProjectedScreen | undefined;
     let fellBack = false;
     for (const [index, window] of candidates.entries()) {
       if (window.accessible === false) continue;
-      const offscreen = offscreenItems && !forMask;
       try {
-        const raw = await this.read('snapshot', operation, (driver, timeoutMs) => driver.snapshot({ pid, windowId: window.id, maxDepth: this.options.maxDepth, interactive, offscreenItems: offscreen, timeoutMs }));
-        if (forMask) {
-          let scratch = 0;
-          return { ...read, failures, fellBack: index > 0, screen: projectSnapshot(raw, () => `mask${(scratch += 1)}`) };
-        }
-        const projected = this.project(raw, raw.window?.id ?? window.id, { minimized: window.minimized === true, interactive, offscreenItems: offscreen });
+        const raw = await this.read('snapshot', operation, (driver, timeoutMs) => driver.snapshot({ pid, windowId: window.id, maxDepth: this.options.maxDepth, interactive, offscreenItems, timeoutMs }));
+        const projected = this.project(raw, raw.window?.id ?? window.id, { minimized: window.minimized === true, interactive, offscreenItems });
         const sheet = sheetKey(window);
         screen = sheet === undefined ? projected : { ...projected, sheet };
         fellBack = index > 0;
@@ -751,7 +744,7 @@ export class DesktopSurface {
       }
     }
     const alone = screen === undefined && candidates.length === 0 && (!windows.some((window) => window.system === true) || !this.inDock());
-    if (windowId === undefined && !forMask && (screen !== undefined || alone)) {
+    if (windowId === undefined && (screen !== undefined || alone)) {
       const label = 'status items';
       const raw = await this.read(label, operation, (driver, timeoutMs) => driver.statusItems({ pid, maxDepth: this.options.maxDepth, interactive, offscreenItems, timeoutMs })).catch((cause: unknown) => {
         const error = translate(cause, label, false);
@@ -826,18 +819,15 @@ export class DesktopSurface {
     this.remember(screen.bindings.values());
     const listed = this.openWindows.inOrder(read.windows);
     const active = listed.findIndex((window) => window.id === screen.windowId);
-    let withheld = false;
     const pixels = options?.pixels === true ? await this.pixelsFor(screen, operation).catch((cause: unknown) => {
       if (cause instanceof EngineError && (cause.code === 'OPERATION_TIMEOUT' || cause.code === 'CANCELLED')) throw cause;
-      withheld = cause instanceof Error && cause.cause === UNMASKED;
       return undefined;
     }) : undefined;
     this.points.taken(read.where, pointIn(screen));
     return {
       ...this.snapshotOf(screen),
       ...(listed.length >= 2 && active >= 0 ? { screens: { count: listed.length, active } } : {}),
-      ...(withheld ? { maskedRegionCount: 0 } : {}),
-      ...(pixels === undefined ? {} : { pixels: pixels.pixels, maskedRegionCount: pixels.masked }),
+      ...(pixels === undefined ? {} : { pixels }),
     };
   }
 
@@ -863,7 +853,7 @@ export class DesktopSurface {
     }
     this.requireApp();
     const operation = withDeadline(context);
-    const read = await this.readWindows(operation, undefined, false, true);
+    const read = await this.readWindows(operation, undefined, true);
     const screen = this.readable(read);
     if (screen === undefined) return [];
     const handle = this.handle;
@@ -1106,7 +1096,7 @@ export class DesktopSurface {
     const what = kind === 'hover' ? 'hover' : 'double-click';
     if (binding.windowId === undefined) throw notActionable(`node ${binding.id} (${binding.role ?? 'unknown'}) has no box on screen to ${what}`);
     if (binding.states?.hidden === true) throw notActionable(`node ${binding.id} is not on screen; scroll it into view first`);
-    const now = await this.capture(operation, binding.windowId, false, !binding.interactive, binding.offscreenItems);
+    const now = await this.capture(operation, binding.windowId, !binding.interactive, binding.offscreenItems);
     if (now?.cutShort === true) throw partialRead(`whether node ${binding.id} is still on screen`, now.timedOut);
     if (kind === 'doubleTap' && now?.truncated === true) {
       throw new EngineError('NODE_STALE', `the window was read only in part (it is deeper than the ${this.options.maxDepth} levels a snapshot reads, which desktop({ maxDepth }) raises, or holds more than the ${MAX_SNAPSHOT_NODES} elements it reads), so what is at the center of node ${binding.id} cannot be told`, { retryable: true });
@@ -1563,66 +1553,30 @@ export class DesktopSurface {
     if (screen === undefined) {
       throw this.appProcess.pid === undefined ? invalidState('the app has no window to capture; open it with app.open()') : notActionable(`${this.appProcess.appName ?? 'the app'} runs but has no window to capture`);
     }
-    const { pixels } = await this.pixelsFor(screen, operation, options.clip);
-    return pixels.data;
+    return (await this.pixelsFor(screen, operation, options.clip)).data;
   }
 
-  private async pixelsFor(observed: ProjectedScreen, operation: EngineCall, clip?: EngineScreenshotOptions['clip']): Promise<{ pixels: ObservationPixels & { readonly data: Uint8Array<ArrayBuffer> }; masked: number }> {
-    if (observed.windowId === undefined) throw notActionable(`${this.appProcess.appName ?? 'the app'} has no window to capture: a screenshot is of a window, and its status items are in none`);
-    const unmasked = (reason: string): ConfigurationError => new ConfigurationError('POLICY_DENIED', `${reason}, so the screenshot is withheld`, { cause: UNMASKED });
-    const screen = this.options.interactiveOnly ? await this.capture(operation, observed.windowId, true) : (observed.windowRead ?? observed);
-    if (screen?.windowId === undefined) throw new EngineError('ENGINE_FAILURE', 'the window closed before it could be captured', { retryable: false });
-    const windowId = screen.windowId;
-    if (screen.viewport.width !== observed.viewport.width || screen.viewport.height !== observed.viewport.height) {
-      throw new EngineError('ENGINE_FAILURE', 'the window changed size between the read and the capture', { retryable: false });
-    }
-    const secure = screen.secureRects;
-    if (secure === undefined) throw unmasked('a secure field on screen has no bounds to mask');
-    if (screen.truncated) {
-      if (screen.cutShort && secure.length === 0) throw new EngineError('ENGINE_FAILURE', `the window was read only in part${screen.timedOut ? ', as the read ran out of time' : ''}, so it cannot be shown to hold no secure field`, { retryable: false });
-      throw unmasked(
-        screen.cutShort
-          ? 'the snapshot did not read the whole window, so a secure field may be missing from it'
-          : `the window is deeper than desktop({ maxDepth }) reads (${this.options.maxDepth} levels), or holds more than the ${MAX_SNAPSHOT_NODES} elements a snapshot reads, so a secure field may be missing from the read`,
-      );
-    }
+  private async pixelsFor({ windowId, viewport }: ProjectedScreen, operation: EngineCall, clip?: EngineScreenshotOptions['clip']): Promise<ObservationPixels & { readonly data: Uint8Array<ArrayBuffer> }> {
+    if (windowId === undefined) throw notActionable(`${this.appProcess.appName ?? 'the app'} has no window to capture: a screenshot is of a window, and its status items are in none`);
     const directory = await mkdtemp(path.join(this.appProcess.home ?? tmpdir(), 'shot-'));
     try {
       const file = path.join(directory, 'window.png');
       const shot = await this.read('screenshot', operation, (driver, timeoutMs) => driver.screenshot({ windowId, path: file, timeoutMs })).catch((cause: unknown) =>
         Promise.reject(translate(cause, 'screenshot', false)),
       );
-      const after = await this.capture(operation, windowId, true).catch((cause: unknown) => {
-        if (cause instanceof EngineError && (cause.code === 'OPERATION_TIMEOUT' || cause.code === 'CANCELLED')) throw cause;
-        if (secure.length > 0) throw unmasked('the window could not be read again after the capture, so its secure fields cannot be placed');
-        throw cause;
-      });
-      const sameWindow = after !== undefined && after.windowId === windowId && !after.truncated;
-      const sameSize = after?.viewport.width === screen.viewport.width && after.viewport.height === screen.viewport.height;
-      if (!sameWindow || !sameSize || !sameRects(after.secureRects, secure)) {
-        const afterHasUnmaskedRisk =
-          after !== undefined && ((after.truncated && !after.cutShort) || after.secureRects?.length !== 0);
-        if (secure.length > 0 || afterHasUnmaskedRisk) {
-          throw unmasked('the window changed while it was captured, so its secure fields cannot be placed');
-        }
-        throw new EngineError('ENGINE_FAILURE', 'the window closed or changed size while it was captured', { retryable: false });
-      }
       const scale = typeof shot.scale_factor === 'number' && shot.scale_factor > 0 ? shot.scale_factor : 1;
       const raw = new Uint8Array(await readFile(file));
-      const expected = { width: Math.round(screen.viewport.width * scale), height: Math.round(screen.viewport.height * scale) };
-      const rects: Rect[] = secure.map((rect) => ({ x: rect.x * scale, y: rect.y * scale, width: rect.width * scale, height: rect.height * scale }));
+      const expected = { width: Math.round(viewport.width * scale), height: Math.round(viewport.height * scale) };
       const scaledClip = clip === undefined ? undefined : { x: clip.x * scale, y: clip.y * scale, width: clip.width * scale, height: clip.height * scale };
-      const result = await windowPng(raw, expected, rects, scaledClip);
+      const result = await windowPng(raw, expected, scaledClip);
       if (result.kind === 'mismatch') {
-        const mismatch = `the window capture (${await describeCapture(raw)}) does not match the window's ${expected.width}x${expected.height} pixels`;
-        if (rects.length > 0) throw unmasked(`${mismatch}, so its secure fields cannot be placed`);
-        throw new EngineError('ENGINE_FAILURE', mismatch, { retryable: false });
+        throw new EngineError('ENGINE_FAILURE', `the window capture (${await describeCapture(raw)}) does not match the window's ${expected.width}x${expected.height} pixels`, { retryable: false });
       }
       if (result.kind === 'outside') {
-        throw new TestError('INVALID_ARGUMENT', `the clip (${clip?.width}x${clip?.height} at ${clip?.x}, ${clip?.y}) is outside the ${screen.viewport.width}x${screen.viewport.height} window`);
+        throw new TestError('INVALID_ARGUMENT', `the clip (${clip?.width}x${clip?.height} at ${clip?.x}, ${clip?.y}) is outside the ${viewport.width}x${viewport.height} window`);
       }
       if (operation.signal.aborted) throw abortError(operation.signal, 'screenshot');
-      return { pixels: { data: result.data, mediaType: 'image/png', scale }, masked: rects.length };
+      return { data: result.data, mediaType: 'image/png', scale };
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

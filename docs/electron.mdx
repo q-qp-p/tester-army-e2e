@@ -431,8 +431,7 @@ list.
 
 ## Security
 
-The app runs in an isolated environment, password fields are never read and
-are painted black in screenshots, and a window that leaves your app's
+The app runs in an isolated environment, password fields are never read, and a window that leaves your app's
 directory for another local file is not observed or captured. For those
 windows, `app.logs`, `screen.logs`, and `app.errors` also skip page-authored
 console and uncaught-error events, while renderer crashes are still reported.

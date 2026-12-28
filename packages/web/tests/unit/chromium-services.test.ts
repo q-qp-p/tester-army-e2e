@@ -29,7 +29,6 @@ import { parseStorageState, serializeStorageState } from '../../src/storage-stat
 import { BackgroundHandlers } from '../../src/support.ts';
 import { chromiumOf, driverOf, fakeChromium, openHandle, startWorker, testPage } from '../helpers/harness.ts';
 import { closeRemoteChrome, launchRemoteChrome, type RemoteChrome } from '../helpers/cdp-host.ts';
-import { blobBytes, decodePng } from '../helpers/png.ts';
 
 async function listen() {
   const hits: string[] = [];
@@ -339,89 +338,6 @@ describe('direct Chromium services', () => {
       await worker.dispose({ signal: AbortSignal.timeout(10_000) });
       await prepared.dispose?.({ signal: AbortSignal.timeout(10_000) });
       await closeRemoteChrome(ownChrome);
-    }
-  });
-
-  it('retries screenshot capture with fresh masks when a child iframe navigates inside the capture window, without retrying invalid clips', async () => {
-    const { worker } = await startWorker({ app: { url: app.origin } });
-    try {
-      const opened = await openHandle(worker);
-      const surface = chromiumOf(opened.handle);
-      const tab = await testPage(surface);
-      await tab.setContent('<style>body{margin:0;background:white}</style><iframe id="sub" style="display:block;width:300px;height:120px;border:0" srcdoc="<p>v1</p>"></iframe>');
-      const cdpPage = surface.target(undefined).page;
-      await vi.waitFor(() => expect(cdpPage.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2));
-      const childBefore = cdpPage.frames().find((frame) => frame.frameId !== cdpPage.mainFrame)!;
-      const beforeWorldId = childBefore.mainWorldId;
-      const origSend = cdpPage.session.send.bind(cdpPage.session) as (method: string, params?: unknown) => Promise<unknown>;
-      let captureCount = 0;
-      using sendSpy = vi.spyOn(cdpPage.session, 'send').mockImplementation((async (method: string, params?: unknown) => {
-        if (method === 'Page.captureScreenshot') {
-          captureCount += 1;
-          if (captureCount === 1) {
-            await tab.evaluate(
-              `document.getElementById('sub').srcdoc = '<body style="margin:0;background:white"><input type="password" value="topsecret" style="position:fixed;inset:0;width:100vw;height:100vh;border:0;margin:0;background:white"></body>'`,
-            );
-            await vi.waitFor(() => {
-              const world = cdpPage.frame(childBefore.frameId)?.mainWorldId;
-              if (world === undefined || world === beforeWorldId) throw new Error('the child frame has not entered a new main world');
-            });
-          }
-        }
-        return origSend(method, params);
-      }) as typeof cdpPage.session.send);
-      const image = await opened.handle.artifacts!.screenshot!({}, call());
-      expect(captureCount).toBe(2);
-      const png = decodePng(await blobBytes(image));
-      const [r, g, b] = png.pixelAt(150, 60);
-      expect([r, g, b]).toEqual([0, 0, 0]);
-      sendSpy.mockRestore();
-
-      let layoutMetricsCount = 0;
-      const worldBeforeClip = cdpPage.frame(childBefore.frameId)?.mainWorldId;
-      using clipSpy = vi.spyOn(cdpPage.session, 'send').mockImplementation((async (method: string, params?: unknown) => {
-        if (method === 'Page.getLayoutMetrics') {
-          layoutMetricsCount += 1;
-          if (layoutMetricsCount === 1) {
-            await tab.evaluate(`document.getElementById('sub').srcdoc = '<p>clip-nav</p>'`);
-            await vi.waitFor(() => {
-              const world = cdpPage.frame(childBefore.frameId)?.mainWorldId;
-              if (world === undefined || world === worldBeforeClip) throw new Error('the child frame has not entered a new main world');
-            });
-          }
-        }
-        return origSend(method, params);
-      }) as typeof cdpPage.session.send);
-      await expect(
-        opened.handle.artifacts!.screenshot!({ clip: { x: 99_999, y: 99_999, width: 10, height: 10 } }, call(2_000)),
-      ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
-      expect(layoutMetricsCount).toBe(1);
-      clipSpy.mockRestore();
-
-      let timeoutAttempts = 0;
-      const worldBeforeTimeout = cdpPage.frame(childBefore.frameId)?.mainWorldId;
-      using timeoutSpy = vi.spyOn(cdpPage.session, 'send').mockImplementation((async (method: string, params?: unknown) => {
-        if (method === 'Page.captureScreenshot') {
-          timeoutAttempts += 1;
-          if (timeoutAttempts === 1) {
-            await tab.evaluate(`document.getElementById('sub').srcdoc = '<p>nav-before-timeout</p>'`);
-            await vi.waitFor(() => {
-              const world = cdpPage.frame(childBefore.frameId)?.mainWorldId;
-              if (world === undefined || world === worldBeforeTimeout) throw new Error('the child frame has not entered a new main world');
-            });
-          } else {
-            return new Promise(() => {});
-          }
-        }
-        return origSend(method, params);
-      }) as typeof cdpPage.session.send);
-      await expect(
-        opened.handle.artifacts!.screenshot!({}, call(2_000)),
-      ).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT', message: expect.stringContaining('withheld') });
-      expect(timeoutAttempts).toBe(2);
-      timeoutSpy.mockRestore();
-    } finally {
-      await worker.dispose({ signal: AbortSignal.timeout(10_000) });
     }
   });
 

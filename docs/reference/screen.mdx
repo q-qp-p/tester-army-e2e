@@ -522,7 +522,7 @@ await screen.back({ timeout: 10_000 }); // default: actionTimeout (30 seconds)
 
 #### `screen.screenshot`
 
-Captures a redacted evidence screenshot and returns its absolute path: the
+Captures an evidence screenshot and returns its absolute path: the
 viewport, the whole page, or a part of either.
 
 ```ts
@@ -558,13 +558,12 @@ const header = await screen.screenshot({ clip: { x: 0, y: 0, width: 1280, height
 | --- | --- |
 | `INVALID_ARGUMENT` | An unknown option, a `clip` that is not a rectangle with a positive size, or a `clip` with nothing inside the viewport or page. |
 | `UNSUPPORTED_CAPABILITY` | The engine takes no screenshots, `fullPage` on an engine that can't capture beyond the viewport, `clip` on an engine without `observe` or whose screenshot is not a PNG, or on Electron a full page more than 16384 image pixels on a side (clip it). |
-| `ACTION_FAILED` | In Chromium, the page stayed too busy to mask, such as in a long script or a third-party widget that never answers, until the action timeout. |
-| `POLICY_DENIED` | On iOS and Android, a secure field on screen has no bounds to mask. In Chromium, a frame on the page can't be masked, or the page changed while the screenshot was taken. The whole screenshot is withheld. |
+| `ACTION_FAILED` | In Chromium, the page stayed too busy to capture, such as in a long script or a third-party widget that never answers, until the action timeout. |
+| `POLICY_DENIED` | On Electron, the window loaded another document while the screenshot was taken, or shows a local file outside the app's directory. |
 | `ENGINE_FAILURE` | The capture failed. |
 
 <Note>
-The screenshot masks secure fields only, after a `Secret` fill too. A secret
-the app shows anywhere else is in the image. See
+The screenshot isn't masked. A secret the app shows is in the image. See
 [screenshots after a secret fill](/reference/security#screenshots-after-a-secret-fill).
 </Note>
 
@@ -1508,7 +1507,7 @@ On a secure field, `textContent`, `inputValue`, `getAttribute`, and
 `allTextContents` throw `POLICY_DENIED`, as the matching
 [`expect` matchers](/reference/expect#secure-fields) do. `isEnabled`,
 `isDisabled`, `isChecked`, and `boundingBox` are allowed there, and
-`screenshot` masks the field.
+`screenshot` shows the field as the app draws it.
 
 On the web, `inputValue`, `isEnabled`, `isDisabled`, and `isChecked`, and the
 matching `expect` matchers, read a `<label>` as the control it labels and an
@@ -1739,7 +1738,7 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 
 - The file is what [`screen.screenshot`](#screen-screenshot) saves, cut
   to the match's box: an attempt artifact under `screenshots/`, with the
-  same masking and the same pixel density.
+  same pixel density.
 - `label` joins the step's name and the file name.
 - It returns the file's absolute path.
 - The match is scrolled into view first. One larger than the viewport keeps
@@ -1755,7 +1754,7 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 | `LOCATOR_AMBIGUOUS` | More than one match. |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | The scroll or the capture failed or timed out, as on a web match that never stops animating. |
 | `UNSUPPORTED_CAPABILITY` | The engine takes no screenshots, or writes one that is not a PNG. |
-| `POLICY_DENIED` | On iOS and Android, a secure field on screen has no bounds to mask. In Chromium, a frame on the page can't be masked, or the page changed while the screenshot was taken. The whole screenshot is withheld. |
+| `POLICY_DENIED` | On Electron, the window loaded another document while the screenshot was taken, or shows a local file outside the app's directory. |
 
 #### `count`
 

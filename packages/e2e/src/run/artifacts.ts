@@ -13,7 +13,7 @@ import type { ArtifactStore, ArtifactStoreCallOptions, StoredArtifact } from '..
 import type { ArtifactRecord } from './records.ts';
 
 const REDACTION_BY_KIND: Readonly<Record<ArtifactRecord['kind'], ArtifactRecord['redaction']>> = {
-  screenshot: 'complete',
+  screenshot: 'incomplete',
   video: 'incomplete',
   download: 'incomplete',
   log: 'complete',

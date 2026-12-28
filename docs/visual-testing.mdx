@@ -177,9 +177,9 @@ On the web, e2e stops animations and hides the text caret. On iOS and
 Android, it holds the status bar fixed, so the clock and battery match on
 every run.
 
-e2e masks secure fields in every screenshot, even after filling a secret. If
-the engine can't guarantee every secure field is masked, the assertion fails
-instead of saving an unmasked image.
+e2e paints over only what you list in `mask` and `maskRegions`. A stored
+screenshot shows password fields as the app draws them, so mask any that
+show a real value.
 
 ## Next
 

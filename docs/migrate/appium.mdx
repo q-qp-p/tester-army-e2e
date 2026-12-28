@@ -216,7 +216,7 @@ declares `platforms: ['ios', 'android']` on those tests.
 | `driver.isKeyboardShown()` | `screen.keyboard.isShown()`. It reads the screen as it is now: after an action that opens or closes the keyboard, poll it with `expect.poll` |
 | `driver.getPageSource()` | `screen.tree()`, or `screen.debug()` to print it |
 | `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport), `{ width, height }` in points on iOS and [density-independent pixels (dp)](/reference/mobile#coordinates) by default on Android |
-| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')`, secure fields masked |
+| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')` |
 | `startRecordingScreen()`, `stopRecordingScreen()` | `screen.startRecording()`, `screen.stopRecording()`, or `npx e2e run --video` |
 | `mobile: setPermission`, `mobile: changePermissions` | `context.setPermission('camera', 'grant')`, one per call, before the app launches |
 | `driver.acceptAlert()`, `driver.dismissAlert()` | `context.alert('accept')`, `context.alert('dismiss')` |

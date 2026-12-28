@@ -241,7 +241,7 @@ and what doesn't work without a window.
 | Scrolling | `scrollTo(edge)` isn't supported. Use `scrollUntilVisible` instead. |
 | State | `context.storage.clear()` and `screen.back()` aren't supported yet, and neither are a `test.setup` session or `video: 'on'`. |
 | Not supported | `getByPlaceholder`, `toBeInViewport`, `toBeEmpty`, `blur`, `longPress`, `dragTo`, `setInputFiles`, tap `modifiers`, and `selectOption({ index })` fail with a message that says so. |
-| Secrets | Password fields never expose their value and are painted black in screenshots. A screenshot that can't cover one fails instead of saving. |
+| Secrets | Password fields never expose their value in the tree. Screenshots show them as the app draws them. |
 
 `desktop()` takes the app in `app`, and the options `snapshot`,
 `physicalInput`, `settle`, `maxDepth`, and `attach`. See [Options](/reference/desktop#options).

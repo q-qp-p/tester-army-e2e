@@ -9,7 +9,6 @@ import { closedWindow, stale } from './errors.ts';
 import { inView } from './in-page/in-view.ts';
 import { activeUnder, nodeOp, queryAll, type NodeOps } from './in-page/node-ops.ts';
 import { thrown, WORLD_NAME, type PageTarget } from './page.ts';
-import { DomSnapshot } from './snapshot.ts';
 
 const CALL = 'function (...args) { return this(...args); }';
 const NODE_OP = nodeOp.toString();
@@ -319,11 +318,5 @@ export class DevTools {
     } finally {
       void session.send('Runtime.releaseObjectGroup', { objectGroup }).catch(() => undefined);
     }
-  }
-
-  async snapshot(page: PageTarget): Promise<DomSnapshot | undefined> {
-    const { documents, strings } = await page.session.send('DOMSnapshot.captureSnapshot', { computedStyles: [] });
-    const document = documents[0];
-    return document === undefined ? undefined : new DomSnapshot(document, strings);
   }
 }

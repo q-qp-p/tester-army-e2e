@@ -91,7 +91,7 @@ spread.
   (iOS `Button` becomes `button`, `TextField` becomes `textbox`, `Cell` becomes
   `listitem`; Android `android.widget.TextView` becomes `text`, `EditText`
   becomes `textbox`, `Switch` becomes `switch`), with rects, a viewport, and
-  pixels on request with every secure field painted over. Element identifiers
+  pixels on request. Element identifiers
   (`ABOUT`, `android:id/title`) are the node's `testId`, what `getByTestId`
   matches.
 - **Actions**: tap, double tap, long press, fill, clear, check/uncheck (when
@@ -105,9 +105,7 @@ spread.
 - **Location**: every `screen` query, plus agent-device selectors through
   `screen.locator('role=navigation-bar id=General')`.
 - **Viewport swipe**, `screen.back()`, `app.open({ restart: true })`, `context.storage.clear()`,
-  redacted screenshots under the attempt artifact directory (the bounds of
-  every secure field are painted black before the file is kept, and a
-  screenshot that cannot be redacted is not written), and `storage` for local
+  screenshots under the attempt artifact directory, and `storage` for local
   simulators, emulators, and `DeviceProvider`s implementing `storage`
   (`test.setup` / `session.save()` / `{ session }` and `@e2e-dev/core`
   `context.storage.get()` / `launch(engine, { app, storage })`). Hosted providers without `storage`,
@@ -212,8 +210,8 @@ This API can change in any release, like `context.unstable_raw`
 
 `type_secret` and `screen.getByLabel(...).fill(secret)` fill declared secrets
 on a device: a credential's password into a secure field, a `secrets` entry
-into any editable input. The model never sees the value, and screenshots are
-withheld for the rest of the attempt.
+into any editable input. The model never sees the value in text. Screenshots aren't
+masked, so they show whatever the app shows.
 
 ## Documentation
 

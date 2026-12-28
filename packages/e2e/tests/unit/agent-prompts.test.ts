@@ -15,7 +15,6 @@ function capture(location: string | undefined) {
     capturedAt: '2026-01-01T00:00:00.000Z',
     tree: { ref: root, role: 'document' },
     viewport: { width: 800, height: 600 },
-    redaction: { secureNodeCount: 0, maskedRegionCount: 0 },
     ...(location === undefined ? {} : { location }),
   };
   return prepareObservation(raw, { redact: REDACT, redactCut: REDACT, maxBytes: 4_096, appOrigin: 'https://app.test' });

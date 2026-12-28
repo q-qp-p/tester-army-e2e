@@ -215,7 +215,7 @@ await agent.assert('the table lists {name}', { params: { name } });
 | `vision` | [`VisionMode`](#vision) | `false` |
 | `agent` | `string` | the test's agent |
 
-`screenshot` controls the redacted screenshot attached as evidence after the
+`screenshot` controls the screenshot attached as evidence after the
 judgment, passing or failing.
 `vision` controls what the model is shown before it. No evidence is captured
 with `screenshot: false`.
@@ -475,7 +475,7 @@ The built-in agent offers these tools:
 
 | Tool | What it does |
 | --- | --- |
-| `screenshot()` | Returns a masked viewport screenshot and includes a fresh screenshot after every later action in the step. |
+| `screenshot()` | Returns a viewport screenshot and includes a fresh screenshot after every later action in the step. |
 | `tap_at({ x, y })` | Taps the coordinates. On an engine that cannot, taps the listed control at the point by node id. |
 | `hover_at({ x, y })` | Moves the pointer to the coordinates. On an engine that cannot, hovers the listed control at the point by node id. Needs the `hover` action or pointer kind. |
 | `drag_at({ x, y, to_x, to_y })` | Drags from one point to the other, for a shape on a canvas or a pin on a map. On an engine that cannot, drags by node id when the points land on two different listed controls. Needs the `dragTo` action or pointer kind. |
@@ -508,7 +508,7 @@ The built-in agent offers these tools:
 - A step that sent pixels records `visionInput: true` and
   `metrics.pixelBytes`.
 
-If semantic capture times out, an engine that proves masking independently
+If semantic capture times out, an engine
 can return a fresh screenshot with an unavailable-tree warning, and `act`
 continues from it. Trace replay stops, and the step cannot record a new
 trace entry, even if the tree recovers later.
@@ -527,8 +527,8 @@ await agent.assert('no overlay covers the checkout form', { vision: 'only' }); /
 | `vision` | Evidence sent to the judge |
 | --- | --- |
 | `false`, the default | Semantic tree |
-| `true` | Semantic tree and a masked screenshot |
-| `'only'` | Masked screenshot only, no tree or location |
+| `true` | Semantic tree and a screenshot |
+| `'only'` | Screenshot only, no tree or location |
 
 Use `'only'` for visual checks, such as whether an overlay covers a form or a
 chart looks correct. Screenshots show the current viewport, so scroll to the
@@ -538,16 +538,14 @@ The browser engine's semantic tree leaves out the content of a
 [frame from another site](/reference/web#framelocator). To judge that
 content, use `true` or `'only'`.
 
-Pixels are withheld, and the tree is sent alone, when:
+When the engine cannot capture pixels (`UNSUPPORTED_CAPABILITY`), the tree
+is sent alone. In `'only'` mode that fails with `POLICY_DENIED` instead.
 
-- the engine masked fewer regions than the secure fields it observed
-  (`MASKING_UNPROVEN`), or
-- the engine cannot capture pixels (`UNSUPPORTED_CAPABILITY`).
-
-In `'only'` mode those cases fail with `POLICY_DENIED` instead.
+Screenshots aren't masked. See
+[screenshots after a secret fill](/reference/security#screenshots-after-a-secret-fill).
 
 With `vision: true` or `'only'`, a recoverable semantic-capture failure can
-use a fresh screenshot when the engine proves masking independently. With
+use a fresh screenshot when the engine supports it. With
 `vision: false`, the capture failure stops the judgment before any model
 call.
 

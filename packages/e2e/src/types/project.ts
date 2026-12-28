@@ -240,11 +240,11 @@ export interface ProjectConfig<Services = Readonly<Record<string, unknown>>> {
    */
   credentials?: Readonly<Record<string, CredentialConfig | undefined>>;
   /**
-   * Named values the model must never see: API keys, tokens, anything sourced
-   * from the environment. `secrets.get(name)` hands a test the opaque handle;
-   * the value is filled by the runner, masked in every observation, and
-   * redacted from logs and the report. An `undefined` entry takes its value
-   * from `E2E_SECRET_<NAME>`.
+   * Named secrets: API keys, tokens, anything sourced from the environment.
+   * `secrets.get(name)` hands a test an opaque handle; the runner resolves it
+   * on fill, masks it in text observations, and redacts it from logs and the
+   * report. Values the app renders in plain text can still appear in
+   * screenshots. An `undefined` entry takes its value from `E2E_SECRET_<NAME>`.
    */
   secrets?: SecretsConfig;
 }

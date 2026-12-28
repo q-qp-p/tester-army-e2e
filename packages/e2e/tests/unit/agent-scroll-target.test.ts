@@ -18,7 +18,6 @@ function observationOf(tree: SemanticNode) {
     capturedAt: '2026-01-01T00:00:00.000Z',
     tree,
     viewport: { width: 402, height: 874 },
-    redaction: { secureNodeCount: 0, maskedRegionCount: 0 },
   };
   const result = prepareObservation(raw, { redact: (text) => text, redactCut: (text) => text, maxBytes: 65_536 });
   assert(result.kind === 'semantic');

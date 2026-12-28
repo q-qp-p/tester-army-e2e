@@ -324,7 +324,7 @@ export interface ViewportIntersection {
 }
 
 /**
- * Masked viewport pixels captured for one observation revision.
+ * Viewport pixels captured for one observation revision.
  *
  * e2e reads the image's size off the PNG's header, so an engine reports only
  * how the image relates to the CSS pixels of `SemanticNode.rect`, the space

@@ -1,12 +1,6 @@
 /**
- * The one definition of a secure field.
- *
- * It is a selector rather than a predicate because it has to be applied from
- * two sides that cannot share code: the in-page reader matches elements
- * against it to mark nodes `secure`, and the engine hands the same string to
- * the screenshot masker. One string means the tree's redaction and the image's
- * redaction cannot describe different sets of elements, which is what the
- * runner's pixel-clearance check relies on.
+ * The one definition of a secure field: the in-page reader marks the nodes it
+ * matches `secure` and leaves their values out of the tree.
  */
 export const SECURE_FIELD_SELECTOR = 'input[type="password" i]';
 

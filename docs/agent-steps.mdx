@@ -21,7 +21,7 @@ unless the agents entry sets a [custom one](/executors).
 For `act`, the first prompt holds the instruction, the params, the completed
 steps, and a redacted text snapshot of the screen: roles, names, text, and
 states. It holds no raw HTML, cookies, headers, or environment values.
-Password fields are masked, unless a page script hides one from e2e
+A password field's value is left out, unless a page script hides the field from e2e
 ([where redaction stops](/reference/security#where-redaction-stops)).
 A configured secret value on screen becomes `<secret:name>`.
 
@@ -35,10 +35,10 @@ the current screen and its location, and the agent's `context`, never completed 
 acting agent's summaries. They can use a separate [judge model](/models#a-judge-of-its-own).
 Built-in exploring assertions use `agents.<name>.model`, even when `judge` is set.
 
-`vision: true` adds a masked screenshot, and `vision: 'only'` judges the
+`vision: true` adds a screenshot, and `vision: 'only'` judges the
 screenshot alone. See the [agent reference](/reference/agent#vision) for
-the modes. Screenshots mask secure fields only
-([after a secret fill](/reference/security#screenshots-after-a-secret-fill)).
+the modes. Screenshots show the screen as it is, passwords included when the
+app shows them ([after a secret fill](/reference/security#screenshots-after-a-secret-fill)).
 
 ## What the model may do
 

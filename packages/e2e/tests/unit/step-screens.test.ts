@@ -48,7 +48,6 @@ describe('traceScreen', () => {
     capturedAt: '2026-01-01T00:00:00.000Z',
     location: 'http://app.test/hunter2',
     viewport: { width: 1, height: 1 },
-    redaction: { secureNodeCount: 0, maskedRegionCount: 0 },
     tree,
     truncated: false,
   });

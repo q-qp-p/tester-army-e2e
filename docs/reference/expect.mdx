@@ -440,7 +440,6 @@ a side in Electron).
 | `INVALID_ARGUMENT` | Before the screen is read: a name with a path separator, an option the matcher does not take (Playwright's `animations`, `caret`), `fullPage` or `clip` on a locator, or a value out of range. After the first read: a `clip` with nothing of the viewport inside it |
 | `UNSUPPORTED_CAPABILITY` | `fullPage` on an engine that can't capture beyond the viewport, such as mobile and desktop |
 | `ASSERTION_FAILED` | A missing, different, or same-run stored screenshot, as in the table above |
-| `POLICY_DENIED` | The engine can't prove every secure field on screen is masked |
 
 #### Screenshot options
 
@@ -503,9 +502,8 @@ The options type is `ScreenshotOptions`.
   is scrolled into view, so where it falls inside the match depends on the
   viewport's size and the content above the match. A `mask` locator stays on
   its node wherever it sits.
-- The engine masks secure fields before any `clip`, `mask`, or `maskRegions`
-  applies. A region over a secure field doesn't replace that: when the engine
-  can't prove every secure field is masked, the call is still `POLICY_DENIED`.
+- Only `mask` and `maskRegions` are painted over. A password field is stored
+  as the app draws it.
 
 </Fold>
 

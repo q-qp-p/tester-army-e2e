@@ -10,10 +10,6 @@ import { createRedactor, SecretLedger, type SecretList, type SecretsBeside } fro
 import { requireSecret, unavailableCode } from '../secrets.ts';
 import type { Secret } from '../types.ts';
 
-export function pixelsProvenMasked(redaction: { readonly secureNodeCount: number; readonly maskedRegionCount: number }): boolean {
-  return redaction.maskedRegionCount >= redaction.secureNodeCount;
-}
-
 interface SharedSecrets {
   readonly values: Map<string, { readonly entry: readonly [string, string]; owners: number }>;
   revision: number;

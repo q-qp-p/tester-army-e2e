@@ -23,11 +23,11 @@ console output, and [text downloads](/reference/security#downloads) such as
 
 ## What can still leak
 
-Redaction matches strings, and screenshots mask secure fields only:
+Redaction matches strings, and nothing masks screenshots:
 
-- **Screenshots, the model's included.** A generic secret filled into a
-  plain input, or a value the app shows outside a secure field, is in the
-  image and reaches your model provider. Use test credentials, not
+- **Screenshots, the model's included.** An image shows what the screen
+  shows: a password field as the app draws it, usually dots, and any secret
+  in plain text. It reaches your model provider. Use test credentials, not
   production secrets.
 - **Video and downloads.** Video masks nothing, and a download other than a
   redacted text file is kept as served. If the test typed a password, check
@@ -53,7 +53,7 @@ every case.
 ## What the model sees and does
 
 The model sees your instruction, the screen as an accessibility tree, the
-redacted URL, and records of earlier steps in the test. It gets a masked
+redacted URL, and records of earlier steps in the test. It gets a
 screenshot when it asks for one or a step sets `vision`.
 
 The built-in agent can only act through declared tools. e2e validates tool calls

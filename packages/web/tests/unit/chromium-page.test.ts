@@ -117,10 +117,6 @@ const PAGES: Readonly<Record<string, string>> = {
       if (event.canIntercept && !event.hashChange) event.intercept({ handler: () => new Promise(() => undefined) });
     });
   </script></body>`,
-  '/mask-fails': `<!doctype html><body><input type="password" value="hunter2"><iframe srcdoc="<input type=password value=hunter2>"></iframe></body>`,
-  '/scrolls': `<!doctype html><body><div style="height:3000px">Tall</div><script>
-    new MutationObserver(() => scrollBy(0, 40)).observe(document.documentElement, { childList: true });
-  </script></body>`,
   '/popover-styles': `<!doctype html><style>body { margin: 0; background: rgb(0, 255, 0) } [popover]::backdrop { background: rgba(0, 0, 0, 0.5) !important } html:has(:popover-open) body { background: red }</style><body>
     <button popovertarget="menu">Options</button><div popover id="menu">CSV</div>
   </body>`,
@@ -163,11 +159,6 @@ const PAGES: Readonly<Record<string, string>> = {
     script.textContent = builtins.map((name) => 'class ' + name + ' {}').join('\\n');
     document.head.append(script);
   </script></head><body><button onclick="this.textContent = 'Saved'">Save</button><input type="password" value="hunter2"><div style="height:2000px">Tall</div></body>`,
-  '/hostile-query': `<!doctype html><body style="margin:0"><input type="password" value="secret" style="position:absolute;left:0;top:0;width:200px;height:100px;border:0;padding:0;background:rgb(255,0,0);color:rgb(255,0,0)"><script>
-    document.querySelectorAll = () => [];
-    Element.prototype.querySelectorAll = () => [];
-    DocumentFragment.prototype.querySelectorAll = () => [];
-  </script></body>`,
   '/crashing-frame': '<!doctype html><body style="margin:0"><iframe src="OTHER_SITE/frame-secret" style="display:block;width:300px;height:100px;border:0"></iframe></body>',
   '/frame-secret': '<!doctype html><body style="margin:0"><input type="password" value="hunter2" style="position:absolute;left:0;top:0;width:200px;height:50px;border:0;padding:0;background:red;color:red"></body>',
   '/zoomed': '<!doctype html><html style="zoom: 1.25"><body><div style="height:2000px">Zoomed</div></body></html>',
@@ -224,10 +215,7 @@ const PAGES: Readonly<Record<string, string>> = {
   '/upload': '<!doctype html><body><input id="u" type="file"></body>',
   '/reuse-upload': `<!doctype html><body><input id="u" type="file" multiple hidden><button id="all" onclick="const input = document.querySelector('#u'); input.click(); input.multiple = false">Import all</button></body>`,
   '/directory-upload': `<!doctype html><body><input id="d" type="file" webkitdirectory onchange="event.stopImmediatePropagation(); globalThis.imported = [this.files[0].webkitRelativePath, this.files[0].name]"></body>`,
-  '/declared-closed': '<!doctype html><body><div><template shadowrootmode="closed"><input type="password" value="hunter2"></template></div></body>',
-  '/attached-closed': `<!doctype html><body><div id="host"></div><script>
-    document.querySelector('#host').attachShadow({ mode: 'closed' }).innerHTML = '<input type="password" value="hunter2">';
-  </script></body>`,
+  '/declared-closed': '<!doctype html><body style="margin:0"><div><template shadowrootmode="closed"><input type="password" value="hunter2" style="display:block;width:200px;height:50px;border:0;padding:0;background:red;color:red"></template></div></body>',
   '/model-classes': `<!doctype html><body><input id="u" type="file"><select id="s"><option>Choose</option><option>Monday</option></select><input id="d" type="date"><script>
     class File { constructor(id, name) { this.id = id; this.name = name; } }
     class DataTransfer { constructor(from, to) { this.from = from; this.to = to; } }
@@ -235,14 +223,6 @@ const PAGES: Readonly<Record<string, string>> = {
     globalThis.changed = [];
     for (const control of document.querySelectorAll('input, select')) control.addEventListener('change', () => globalThis.changed.push(control.id));
   </script></body>`,
-  '/frame-resizes': `<!doctype html><body><iframe srcdoc="<input type=password value=hunter2 style='position:absolute;left:0;top:0'>${resizes('150px', '100px')}" style="width:300px;height:100px"></iframe></body>`,
-  '/frame-reflows': `<!doctype html><body><iframe srcdoc="<input type=password value=hunter2 style='float:right'>${resizes('150px', '100px')}" style="width:300px;height:100px"></iframe></body>`,
-  '/frame-one-pixel': `<!doctype html><body><iframe srcdoc="<input type=password value=hunter2 style='float:right'>${resizes('1px', '1px')}" style="width:300px;height:100px"></iframe></body>`,
-  '/declared-closed-animated': `<!doctype html><style>@keyframes hide { from, 99% { display: none } } #host { animation: hide 1000s }</style><body><div id="host"><template shadowrootmode="closed"><input type="password" value="hunter2"></template></div></body>`,
-  '/declared-closed.xhtml': `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>XML</title></head><body><script>
-    const parsed = Document.parseHTMLUnsafe('&lt;div id="host"&gt;&lt;template shadowrootmode="closed"&gt;&lt;input type="password" value="hunter2"&gt;&lt;/template&gt;&lt;/div&gt;');
-    document.body.append(document.adoptNode(parsed.getElementById('host')));
-  </script></body></html>`,
   '/disables-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.disabled = true">Save</button><script>globalThis.taps = 0;</script></body>`,
   '/disables-on-pointermove': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointermove="event.stopPropagation(); this.disabled = true" onmousemove="event.stopPropagation()">Save</button><script>globalThis.taps = 0;</script></body>`,
   '/disables-on-mousemove': `<!doctype html><body onmousemove="document.querySelector('button').disabled = true"><button onclick="globalThis.taps += 1">Save</button><script>globalThis.taps = 0;</script></body>`,
@@ -474,21 +454,6 @@ function remountsLane(trigger: 'mousedown' | 'dragstart', swap = 'lane.replaceWi
   </script></body>`;
 }
 
-function resizes(width: string, height: string): string {
-  return `<script>
-    const added = new MutationObserver(() => {
-      if (document.documentElement.childElementCount < 4) return;
-      added.disconnect();
-      Object.assign(frameElement.style, { width: '${width}', height: '${height}' });
-      new ResizeObserver((entries, sized) => {
-        sized.disconnect();
-        setTimeout(() => Object.assign(frameElement.style, { width: '300px', height: '100px' }), 0);
-      }).observe(document.documentElement);
-    });
-    added.observe(document.documentElement, { childList: true });
-  </script>`.replaceAll('"', '&quot;');
-}
-
 let server: Server;
 let holdLateBody: ((response: ServerResponse) => void) | undefined;
 let holdResponse: ((response: ServerResponse) => void) | undefined;
@@ -605,7 +570,6 @@ describe('CdpPage on real Chromium', () => {
     expect(all.some((node) => node.role === 'button' && node.name === 'Inner')).toBe(true);
     expect(all.some((node) => node.name === 'Remote go')).toBe(false);
     expect(snapshot.pixels?.mediaType).toBe('image/png');
-    expect(snapshot.maskedRegionCount).toBeGreaterThanOrEqual(1);
   });
 
   it('locates and taps, taps at a point, fills, checks, and selects', async () => {
@@ -688,7 +652,7 @@ describe('CdpPage on real Chromium', () => {
     await expect(find(frameNode('#missing', role('button')))).rejects.toMatchObject({ code: 'FRAME_NOT_FOUND' });
   });
 
-  it('captures a masked PNG, and refuses a clip outside the page', async () => {
+  it('captures a PNG, and refuses a clip outside the page', async () => {
     const blob = await captureScreenshot(page, {}, call());
     expect(blob.type).toBe('image/png');
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -1056,92 +1020,16 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('withholds a capture when a frame could not be masked, even once that frame went away', async () => {
-    const own = await tab('/mask-fails');
+  it('captures and observes a page with a password field in a closed shadow root the markup declared', async () => {
+    const own = await tab('/declared-closed');
+    const settings: ReadSettings = { testIdAttribute: 'data-testid', site: origin, base64Transfer: true };
     try {
-      await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
-      const frame = own.frames().find((candidate) => candidate.frameId !== own.mainFrame)!;
-      await own.evaluateIsolated(frame.frameId, "globalThis.e2eRemoveMasks = () => { frameElement.remove(); throw new Error('no masks here'); }");
-      await expect(captureScreenshot(own, {}, call())).rejects.toMatchObject({ code: 'POLICY_DENIED' });
-      expect(own.frames()).toHaveLength(1);
-    } finally {
-      await own.close();
-    }
-  });
-
-  it('withholds a capture past the viewport during which the viewport scrolled', async () => {
-    const own = await tab('/scrolls');
-    try {
-      await expect(captureScreenshot(own, { fullPage: true }, call())).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('the page scrolled') });
-    } finally {
-      await own.close();
-    }
-  });
-
-  it('captures past the viewport through a resize that left every secure field under its mask, and withholds one that did not', async () => {
-    const held = await tab('/frame-resizes');
-    try {
-      await expect.poll(() => held.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
-      const full = await captureScreenshot(held, { fullPage: true }, call());
-      expect(full.size).toBeGreaterThan(0);
-      expect(await held.evaluateMainWorld<string>(held.mainFrame, 'document.querySelector("iframe").style.width')).toBe('300px');
-    } finally {
-      await held.close();
-    }
-    const moved = await tab('/frame-reflows');
-    try {
-      await expect.poll(() => moved.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
-      await expect(captureScreenshot(moved, { fullPage: true }, call())).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('away from its mask') });
-    } finally {
-      await moved.close();
-    }
-    const masked = await tab('/frame-resizes');
-    try {
-      await expect.poll(() => masked.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
-      await expect(captureScreenshot(masked, { fullPage: true, masks: ['body'] }, call())).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('can move a masked element') });
-    } finally {
-      await masked.close();
-    }
-  });
-
-  it('captures past the viewport through the single pixel Chromium sizes the view to before it', async () => {
-    const own = await tab('/frame-one-pixel');
-    try {
-      await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
-      const full = await captureScreenshot(own, { fullPage: true }, call());
-      expect(full.size).toBeGreaterThan(0);
-      expect(await own.evaluateMainWorld<string>(own.mainFrame, 'document.querySelector("iframe").style.width')).toBe('300px');
-    } finally {
-      await own.close();
-    }
-  });
-
-  it('withholds a capture of a password field in a closed shadow root the markup declared, and masks one a script attached', async () => {
-    const declared = await tab('/declared-closed');
-    try {
-      await expect(captureScreenshot(declared, {}, call())).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('closed shadow root') });
-      const settings: ReadSettings = { testIdAttribute: 'data-testid', site: origin, base64Transfer: true };
-      const observed = await observePage(declared, registry, settings, { pixels: true }, call());
-      expect(observed.pixels).toBeUndefined();
-    } finally {
-      await declared.close();
-    }
-    const attached = await tab('/attached-closed');
-    try {
-      const blob = await captureScreenshot(attached, {}, call());
-      expect(blob.size).toBeGreaterThan(0);
-    } finally {
-      await attached.close();
-    }
-  });
-
-  it.each([
-    ['is drawn only once the masks ended its animation', '/declared-closed-animated'],
-    ['is in a document that names elements in lower case', '/declared-closed.xhtml'],
-  ])('withholds a capture of a declared closed root\'s password field that %s', async (_case, pathname) => {
-    const own = await tab(pathname);
-    try {
-      await expect(captureScreenshot(own, {}, call())).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('no mask reaches') });
+      const shots = [
+        await blobBytes(captureScreenshot(own, {}, call())),
+        await blobBytes(captureScreenshot(own, { fullPage: true }, call())),
+        (await observePage(own, registry, settings, { pixels: true }, call())).pixels!.data,
+      ];
+      expect(shots.map((shot) => decodePng(shot).pixelAt(100, 25))).toEqual([[255, 0, 0, 255], [255, 0, 0, 255], [255, 0, 0, 255]]);
     } finally {
       await own.close();
     }
@@ -2987,69 +2875,16 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('leaves the page\'s popover rules out of a capture, with nothing to mask and with a field masked', async () => {
+  it('leaves the page\'s popover rules out of a capture', async () => {
     const own = await tab('/popover-styles');
     try {
       expect(decodePng(await blobBytes(captureScreenshot(own, {}, call()))).pixelAt(400, 300)).toEqual([0, 255, 0, 255]);
-      await own.evaluateMainWorld<void>(own.mainFrame, `document.styleSheets[0].deleteRule(2); document.body.insertAdjacentHTML('beforeend', '<input type="password" value="hunter2" style="position:absolute;left:0;top:100px;width:100px;height:40px">')`);
-      const image = decodePng(await blobBytes(captureScreenshot(own, {}, call())));
-      expect([image.pixelAt(50, 120), image.pixelAt(400, 300)]).toEqual([[0, 0, 0, 255], [0, 255, 0, 255]]);
     } finally {
       await own.close();
     }
   });
 
-  it('masks a password field the page hides from its own DOM queries', async () => {
-    const own = await tab('/hostile-query');
-    try {
-      const blob = await captureScreenshot(own, {}, call());
-      const base64 = Buffer.from(await blob.arrayBuffer()).toString('base64');
-      const pixel = await own.evaluateIsolated<number[]>(own.mainFrame, `async (base64) => {
-        const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + base64)).blob());
-        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const context = canvas.getContext('2d');
-        context.drawImage(bitmap, 0, 0);
-        const scale = bitmap.width / innerWidth;
-        return [...context.getImageData(Math.round(100 * scale), Math.round(50 * scale), 1, 1).data];
-      }`, [base64]);
-      expect(pixel).toEqual([0, 0, 0, 255]);
-    } finally {
-      await own.close();
-    }
-  });
-
-  it('masks a frame whose document committed with no root yet once its parser makes one, instead of withholding the capture', async () => {
-    const own = await tab('/plain');
-    try {
-      const held = new Promise<ServerResponse>((resolve) => {
-        holdLateBody = resolve;
-      });
-      await own.evaluateMainWorld<void>(own.mainFrame, `document.body.style.margin = '0';
-        document.body.replaceChildren(Object.assign(document.createElement('iframe'), { src: '/late-body', style: 'display:block;border:0;width:300px;height:100px' }))`);
-      const body = await held;
-      await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
-      const frame = own.frames().find((candidate) => candidate.frameId !== own.mainFrame)!;
-      expect(await own.evaluateMainWorld<boolean>(frame.frameId, 'document.documentElement === null')).toBe(true);
-      const send = own.session.send.bind(own.session) as (method: string, params?: Record<string, unknown>) => Promise<unknown>;
-      own.session.send = ((method: string, params?: Record<string, unknown>) => {
-        const sent = send(method, params);
-        if (method === 'Runtime.callFunctionOn' && params?.executionContextId === frame.isolatedWorldId && !body.writableEnded) {
-          void send('Runtime.evaluate', { expression: '0', contextId: frame.mainWorldId }).finally(() => {
-            body.end('<!doctype html><body style="margin:0"><input type="password" value="hunter2" style="width:200px;height:50px;border:0;padding:0;background:red;color:red"></body>');
-          });
-        }
-        return sent;
-      }) as typeof own.session.send;
-      const image = decodePng(await blobBytes(captureScreenshot(own, {}, call())));
-      expect(body.writableEnded).toBe(true);
-      expect(image.pixelAt(100, 25)).toEqual([0, 0, 0, 255]);
-    } finally {
-      holdLateBody = undefined;
-      await own.close();
-    }
-  });
-
-  it('leaves no masks in a frame whose root comes only after the capture that waited for it timed out and took its masks away', async () => {
+  it('captures past a frame whose document has no root yet', async () => {
     const own = await tab('/plain');
     try {
       const held = new Promise<ServerResponse>((resolve) => {
@@ -3059,21 +2894,10 @@ describe('CdpPage regressions on real Chromium', () => {
       const body = await held;
       await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
       const frame = own.frames().find((candidate) => candidate.frameId !== own.mainFrame)!;
-      let removed!: () => void;
-      const taken = new Promise<void>((resolve) => {
-        removed = resolve;
-      });
-      const send = own.session.send.bind(own.session) as (method: string, params?: Record<string, unknown>) => Promise<unknown>;
-      own.session.send = ((method: string, params?: Record<string, unknown>) => {
-        const sent = send(method, params);
-        if (method === 'Runtime.callFunctionOn' && params?.executionContextId === frame.isolatedWorldId && String(params?.functionDeclaration).includes('function removeMasks')) void sent.then(removed, removed);
-        return sent;
-      }) as typeof own.session.send;
-      await expect(captureScreenshot(own, {}, call(1_000))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
-      await taken;
-      body.end('<!doctype html><body><input type="password"></body>');
-      await expect.poll(() => own.evaluateMainWorld<string>(frame.frameId, 'document.readyState')).toBe('complete');
-      expect(await own.evaluateMainWorld<number>(frame.frameId, 'document.adoptedStyleSheets.length + document.querySelectorAll("[data-e2e-mask]").length')).toBe(0);
+      expect(await own.evaluateMainWorld<boolean>(frame.frameId, 'document.documentElement === null')).toBe(true);
+      expect((await captureScreenshot(own, {}, call())).size).toBeGreaterThan(0);
+      expect(body.writableEnded).toBe(false);
+      body.end();
     } finally {
       holdLateBody = undefined;
       await own.close();
@@ -3099,7 +2923,7 @@ describe('CdpPage regressions on real Chromium', () => {
         frame.src = frame.src;
       })`);
       await expect.poll(() => own.frames().find((frame) => frame.frameId === remote.frameId)?.mainWorldId).toBeDefined();
-      expect((await shot()).pixelAt(100, 25)).toEqual([0, 0, 0, 255]);
+      expect((await shot()).pixelAt(100, 25)).toEqual([255, 0, 0, 255]);
       expect(await nodesOn(own, field)).toHaveLength(1);
     } finally {
       await own.close();

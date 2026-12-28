@@ -3,7 +3,6 @@ import type { ExecutorObservation, ExecutorPixels } from './executor.ts';
 import { sha256Hex } from '../internal/ids.ts';
 import { interactiveNodeCount } from './observation.ts';
 import { foldListing } from './screen-fold.ts';
-import type { VisionDegradation } from '../run/steps.ts';
 
 const MAX_DIFF_LINES = 60;
 
@@ -239,7 +238,7 @@ export class ScreenPresenter {
     const { pixels } = observation;
     if (pixels !== undefined) return { text: `${text}\n\n${screenshotNote(pixels)}`, pixels };
     if (observation.pixelsWithheld === undefined) return text;
-    return `${text}\n\nNo screenshot: ${withheldAdvice(observation.pixelsWithheld)}`;
+    return `${text}\n\nNo screenshot: this engine captures no pixels (UNSUPPORTED_CAPABILITY). Work from the tree and tap listed nodes by id.`;
   }
 }
 
@@ -247,15 +246,6 @@ function screenshotNote(pixels: Pick<ExecutorPixels, 'width' | 'height' | 'scale
   return `Screenshot attached: ${String(pixels.width)} by ${String(pixels.height)} pixels${
     pixels.scale === 1 ? '' : ` (${String(pixels.scale)} per CSS pixel)`
   }. Point coordinates (tap_at and the other _at verbs) are pixels of this image: x from the left edge, y from the top edge.`;
-}
-
-function withheldAdvice(code: VisionDegradation): string {
-  switch (code) {
-    case 'MASKING_UNPROVEN':
-      return 'the engine could not prove every secure field on screen masked (MASKING_UNPROVEN). Work from the tree and tap listed nodes by id.';
-    case 'UNSUPPORTED_CAPABILITY':
-      return 'this engine captures no pixels (UNSUPPORTED_CAPABILITY). Work from the tree and tap listed nodes by id.';
-  }
 }
 
 function describeCounts(diff: readonly string[]): string {

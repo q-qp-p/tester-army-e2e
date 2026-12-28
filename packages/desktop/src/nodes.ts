@@ -64,11 +64,9 @@ export interface ProjectedScreen {
   readonly bindings: ReadonlyMap<string, NodeBinding>;
   readonly window: Rect;
   readonly viewport: ViewportSize;
-  readonly secureRects: readonly Rect[] | undefined;
   readonly truncated: boolean;
   readonly elided: boolean;
   readonly cutShort: boolean;
-  readonly windowRead?: ProjectedScreen;
   readonly timedOut: boolean;
   readonly rootUnread: boolean;
   readonly windowId?: string;
@@ -707,8 +705,6 @@ export function projectSnapshot(
 ): ProjectedScreen {
   const window = origin ?? raw.tree.bounds ?? { x: 0, y: 0, width: 0, height: 0 };
   const bindings = new Map<string, NodeBinding>();
-  const secureRects: Rect[] = [];
-  let unmaskable = false;
   const scrollTargets: { vertical?: string; horizontal?: string } = {};
   let focusedDisabled: { readonly role?: string } | undefined;
 
@@ -719,10 +715,6 @@ export function projectSnapshot(
     const text = controlText(node, name, states.hidden === true);
     const value = controlValue(node, secure);
     const rect = node.bounds === undefined ? undefined : { x: node.bounds.x - window.x, y: node.bounds.y - window.y, width: node.bounds.width, height: node.bounds.height };
-    if (secure) {
-      if (rect === undefined || rect.width <= 0 || rect.height <= 0) unmaskable = true;
-      else secureRects.push(rect);
-    }
     const attributes = nodeAttributes(node, name, secure);
     if (node.ref_id !== undefined && node.available_actions?.includes('Scroll') === true && states.hidden !== true && states.disabled !== true) {
       const axes = node.scroll_axes ?? [];
@@ -835,7 +827,6 @@ export function projectSnapshot(
     bindings,
     window,
     viewport: { width: window.width, height: window.height },
-    secureRects: unmaskable ? undefined : secureRects,
     truncated: raw.complete === false || raw.truncated === true || hasTruncatedSubtree(raw.tree),
     elided: hasElided(raw.tree),
     cutShort: raw.complete === false || raw.truncated === true,
@@ -860,7 +851,6 @@ export function withStatusItems(screen: ProjectedScreen, items: ProjectedScreen)
       ? {}
       : { scrollTargets: { ...(vertical === undefined ? {} : { vertical }), ...(horizontal === undefined ? {} : { horizontal }) } }),
     ...(focusedDisabled === undefined ? {} : { focusedDisabled }),
-    windowRead: screen,
     root: { ...screen.root, children: [...(screen.root.children ?? []), ...(items.root.children ?? [])] },
     bindings,
     truncated: screen.truncated || items.truncated,

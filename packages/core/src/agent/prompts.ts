@@ -130,11 +130,6 @@ function describePixels(
           'node geometry above uses.',
         ]
       : []),
-    ...(pixels.maskedRegionCount > 0
-      ? [
-          `${pixels.maskedRegionCount} region(s) are masked for security; treat masked areas as unknown.`,
-        ]
-      : []),
   ].join('\n');
 }
 

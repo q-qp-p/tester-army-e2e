@@ -6,7 +6,7 @@ description: "Reference for e2e mcp, the MCP server that lets coding agents like
 ---
 
 `e2e mcp` lets coding agents such as Claude Code and Cursor inspect your app,
-try locators, run test lines, and take masked screenshots while they write tests. It runs over
+try locators, run test lines, and take screenshots while they write tests. It runs over
 stdio and uses the project's configured engine. For setup and what to ask
 the agent, see [Let the agent use the app](/coding-agents#let-the-agent-use-the-app).
 
@@ -198,7 +198,7 @@ What `call` can run depends on the session's target.
 | [`locate`](#locate) | Tries a semantic locator |
 | [`run_code`](#run_code) | Runs JavaScript on the test API |
 | [`test_lines`](#test_lines) | Returns the session's test lines |
-| [`screenshot`](#screenshot) | Returns the masked viewport, optionally saved to a file |
+| [`screenshot`](#screenshot) | Returns the viewport, optionally saved to a file |
 | [Point tools](#point-tools) | Act at a screenshot point |
 | [`start_recording`, `stop_recording`](#recording) | Records a video of the app |
 | [Project tools](#project-tools) | Your `defineTool` tools |
@@ -470,7 +470,7 @@ first screenshot.
 
 #### `screenshot`
 
-The masked viewport as an image.
+The viewport as an image.
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -481,9 +481,10 @@ The masked viewport as an image.
 ```
 
 - From then on every action result carries a fresh screenshot.
-- It masks secure fields only, after a secret fill too.
-- The file is a second, full-resolution capture, masked as `screen.screenshot`
-  masks it. The attached image may be scaled down.
+- It isn't masked, after a secret fill too. See
+  [screenshots after a secret fill](/reference/security#screenshots-after-a-secret-fill).
+- The file is a second, full-resolution capture. The attached image may be
+  scaled down.
 
 #### Point tools
 

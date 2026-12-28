@@ -116,8 +116,6 @@ export interface ScreenPixels {
   readonly scroll?: { readonly x: number; readonly y: number };
 }
 
-export type PixelsWithheld = 'MASKING_UNPROVEN';
-
 export type Observation = ObservationMetadata & (
   | {
       readonly kind: 'semantic';
@@ -125,7 +123,6 @@ export type Observation = ObservationMetadata & (
       readonly truncated: boolean;
       readonly keyboardVisible?: boolean;
       readonly pixels?: ScreenPixels;
-      readonly pixelsWithheld?: PixelsWithheld;
     }
   | {
       readonly kind: 'pixels';
@@ -141,10 +138,6 @@ interface ObservationMetadata {
   readonly revision: string;
   readonly capturedAt: string;
   readonly viewport: ViewportSize;
-  readonly redaction: {
-    readonly secureNodeCount: number;
-    readonly maskedRegionCount: number;
-  };
 }
 
 export interface SessionApp {

@@ -1143,8 +1143,8 @@ async put(artifact, { signal }) {
 - `artifact.bytes` is deprecated: it reads the whole file synchronously the
   first time you access it. It's removed no earlier than April 1, 2027.
 - `artifact.redaction` is the report's label. A store that exports only what
-  the runner vouches for keeps back an `incomplete` artifact: a video or a
-  download the runner did not rewrite.
+  the runner vouches for keeps back an `incomplete` artifact: a screenshot,
+  a video, or a download the runner did not rewrite.
 - `artifact.path` is report-relative, with `/` separators, and stable across
   runs of the same test. `stepId` is the step that produced the artifact,
   when one was running, and `startedAt` is when a time-based artifact, such
@@ -1187,7 +1187,7 @@ share one directory.
 
 | Artifact | When |
 | --- | --- |
-| Screenshots | A failed attempt captures one when the engine can. The built-in `agent.assert` captures one after either verdict, unless `screenshot: false`. `screen.screenshot('label')` captures one on request, and `locator.screenshot('label')` one element. They mask secure fields only. See [screenshots after a secret fill](/reference/security#screenshots-after-a-secret-fill). |
+| Screenshots | A failed attempt captures one when the engine can. The built-in `agent.assert` captures one after either verdict, unless `screenshot: false`. `screen.screenshot('label')` captures one on request, and `locator.screenshot('label')` one element. They aren't masked. See [screenshots after a secret fill](/reference/security#screenshots-after-a-secret-fill). |
 | Downloads | Files saved through `context.waitForDownload`, kind `download`, as the app served them. [Downloads](/reference/security#downloads) says when the runner masks secrets in them. |
 | Videos | When a [`video`](#video) mode records the attempt. Videos mask nothing. See [where redaction stops](/reference/security#where-redaction-stops). |
 | Agent transcripts | With [`--debug`](/reference/cli#debug-output), one per planned agent step. |
@@ -2085,7 +2085,7 @@ await screen.getByLabel('API key').fill(secrets.get('apiKey'));
 - It has no plaintext accessor and is accepted only by `locator.fill`,
   `agent.act`, `agent.assert`, and `agent.waitFor` params.
 - `locator.fill` and `agent.act` resolve the reference against
-  the active run's `config.secrets`, masking the value in every observation and
+  the active run's `config.secrets`, masking the value in text observations and
   redacting it from logs, traces, and the report. `agent.assert` and
   `agent.waitFor` params only verify that the name is configured; their secrets
   are never filled.

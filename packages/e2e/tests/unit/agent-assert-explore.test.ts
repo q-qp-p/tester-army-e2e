@@ -50,7 +50,7 @@ it.each([
       snapshot(
         [{ ref: { id: 'n1', revision: '' }, role: 'text', name: 'Ready' }],
         options?.pixels === true && pixels
-          ? { pixels: TINY_PIXELS, maskedRegionCount: 0 }
+          ? { pixels: TINY_PIXELS }
           : {},
       ) }),
   });

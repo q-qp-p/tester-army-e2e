@@ -3,7 +3,7 @@ import { decodeSync } from '@swc/anyfiles-image';
 import { FIRST_SCREEN, type SemanticNode } from '@e2e-dev/core/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RawSnapshot } from '../../src/nodes.ts';
-import { failure, fakeDriver, snapshotAnswer, type Answer, type FakeDriver, type Scenario, type Scripted } from '../helpers/fake-driver.ts';
+import { failure, fakeDriver, snapshotAnswer, type Answer, type FakeDriver, type Scenario } from '../helpers/fake-driver.ts';
 import { cleanUp, last, launched, operation, signal, startedSurface, gone, ok, LOCKED, workerHome, windows, renamed, screen, testId, inputs } from '../helpers/surface.ts';
 
 afterEach(cleanUp);
@@ -768,19 +768,18 @@ describe('DesktopSurface: closing screens', () => {
 describe('DesktopSurface: pixels', () => {
   type Form = { ok: true; data: { complete?: boolean; tree: { bounds: { width: number; height: number }; children_count?: number } } };
   const form = () => renamed('macos/sign-in-form', 'w-8321', 'w-mine') as Form;
-  const plain = () => JSON.parse(JSON.stringify(form()).replaceAll('"secure"', '"required"')) as Form;
   const capture = (answer: Form): Answer => ({ ok: true, writePng: { width: answer.data.tree.bounds.width, height: answer.data.tree.bounds.height }, data: { scale_factor: 1 } });
 
   it('captures a window read whole, though the read of the status items beside it was cut short', async () => {
-    const shot = plain();
+    const shot = form();
     const { surface } = await launched({ snapshot: [shot], screenshot: [capture(shot)], statusItems: [ok({ ...statusItems(false), complete: false })] });
     surface.open({});
     await expect(surface.screenshot({}, operation())).resolves.toBeInstanceOf(Uint8Array);
   });
 
-  it('captures the window as PNG bytes with every secure field painted over', async () => {
+  it('captures the window as PNG bytes with a secure field on screen, though only part of the window was read', async () => {
     const shot = form();
-    const { surface, fake } = await launched({ snapshot: [shot], screenshot: [capture(shot)] });
+    const { surface, fake } = await launched({ snapshot: [{ ...shot, data: { ...shot.data, complete: false } }], screenshot: [capture(shot)] });
     surface.open({});
     const bytes = await surface.screenshot({}, operation());
     expect(decodeSync(Buffer.from(bytes))).toMatchObject({ width: 420, height: 352 });
@@ -790,48 +789,10 @@ describe('DesktopSurface: pixels', () => {
     expect(existsSync(file.path)).toBe(false);
     const observed = await surface.observe(operation(), { pixels: true });
     expect(observed.pixels).toMatchObject({ mediaType: 'image/png', scale: 1 });
-    expect(observed.maskedRegionCount).toBe(1);
-  });
-
-  it('withholds a screenshot when the snapshot did not read the whole window', async () => {
-    const partial = form();
-    const { surface } = await launched({ snapshot: [{ ...partial, data: { ...partial.data, complete: false } }] });
-    surface.open({});
-    await expect(surface.screenshot({}, operation())).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringMatching(/did not read the whole window/) });
-    const observed = await surface.observe(operation(), { pixels: true });
-    expect(observed.pixels).toBeUndefined();
-    expect(observed.maskedRegionCount).toBe(0);
-  });
-
-  it('captures a window whose long list left out items out of view, which draw nothing, and reads none of them for the mask', async () => {
-    const shot = form();
-    const elided = { ...shot, data: { ...shot.data, tree: { ...shot.data.tree, elided: 1_000 } } };
-    const { surface, fake } = await launched({ snapshot: [elided], screenshot: [capture(shot)] }, { observe: false, options: { snapshot: 'interactive' } });
-    const observed = await surface.observe(operation(), { pixels: true });
-    expect(observed.pixels).toBeDefined();
-    expect(observed.maskedRegionCount).toBe(1);
-    expect(fake.of('snapshot').every((call) => (call.args[0] as { offscreenItems: boolean }).offscreenItems === false)).toBe(true);
-  });
-
-  it('tries a window with no secure field again when its read ran out of time, and refuses one deeper than maxDepth', async () => {
-    const window = plain();
-    const outOfTime = { ...window, data: { ...window.data, complete: false } };
-    const timed = await launched({ screenshot: [capture(window)], snapshot: [window, outOfTime, window] }, { observe: false });
-    const first = await timed.surface.observe(operation(), { pixels: true });
-    expect(first.pixels).toBeUndefined();
-    expect(first).not.toHaveProperty('maskedRegionCount');
-    const second = await timed.surface.observe(operation(), { pixels: true });
-    expect(second.pixels).toBeDefined();
-    expect(second.maskedRegionCount).toBe(0);
-    const deep = { ...window, data: { ...window.data, tree: { ...window.data.tree, children_count: 999 } } };
-    const { surface } = await launched({ screenshot: [capture(window)], snapshot: [window, deep] }, { observe: false });
-    surface.open({});
-    await expect(surface.screenshot({}, operation())).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringMatching(/deeper than desktop\(\{ maxDepth \}\) reads \(24 levels\)/) });
-    expect((await surface.observe(operation(), { pixels: true })).maskedRegionCount).toBe(0);
   });
 
   it('reports a window whose root answered with an error as read only in part, never as running out of time', async () => {
-    const window = plain();
+    const window = form();
     const unread = { ...window, data: { ...window.data, complete: false, root_unread: true } };
     const { surface } = await launched({ snapshot: [window, unread, unread] }, { observe: false });
     await expect(surface.perform({ id: 'root', revision: '' }, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, operation())).rejects.toMatchObject({
@@ -839,21 +800,15 @@ describe('DesktopSurface: pixels', () => {
       retryable: true,
       message: 'the window was read only in part, so what in it scrolls up and down cannot be told',
     });
-    surface.open({});
-    await expect(surface.screenshot({}, operation())).rejects.toMatchObject({
-      code: 'ENGINE_FAILURE',
-      message: 'the window was read only in part, so it cannot be shown to hold no secure field',
-    });
   });
 
-  it('reports a capture that failed as no screenshot, not as masking it could not prove', async () => {
+  it('fails a screenshot whose capture failed, and observes the window with no pixels', async () => {
     const denied = failure('PERM_DENIED', 'not_delivered', 'screencapture could not capture the window; it needs Screen Recording permission');
     const { surface } = await launched({ snapshot: [form()], screenshot: [denied] });
     surface.open({});
     await expect(surface.screenshot({}, operation())).rejects.toThrow(/Screen Recording permission/);
     const observed = await surface.observe(operation(), { pixels: true });
     expect(observed.pixels).toBeUndefined();
-    expect(observed).not.toHaveProperty('maskedRegionCount');
   });
 
   it('fails an observation cancelled while its pixels are captured, rather than return it without them', async () => {
@@ -868,102 +823,13 @@ describe('DesktopSurface: pixels', () => {
     expect(await observed).toMatchObject({ code: 'CANCELLED' });
   });
 
-  it('keeps no screenshot, and returns no pixels, for a step cancelled while its capture is masked', async () => {
-    const shot = form();
-    for (const take of ['screenshot', 'observe'] as const) {
-      const controller = new AbortController();
-      const cancelAfterRead: Scripted = (fake) => {
-        if (fake.of('screenshot').length > 0) controller.abort();
-        return shot;
-      };
-      const { surface, fake } = await launched({ snapshot: [shot, cancelAfterRead], screenshot: [capture(shot)] }, { observe: false });
-      surface.open({});
-      const taken = take === 'screenshot' ? surface.screenshot({}, { ...operation(), signal: controller.signal }) : surface.observe({ ...operation(), signal: controller.signal }, { pixels: true });
-      await expect(taken).rejects.toMatchObject({ code: 'CANCELLED' });
-      expect(fake.of('screenshot')).toHaveLength(1);
-    }
-  });
-
-  it('refuses a screenshot as a policy when a password field has no bounds to mask', async () => {
-    const { surface } = await launched({});
-    surface.open({});
-    await expect(surface.screenshot({}, operation())).rejects.toMatchObject({ code: 'POLICY_DENIED' });
-    const observed = await surface.observe(operation(), { pixels: true });
-    expect(observed.pixels).toBeUndefined();
-    expect(observed.maskedRegionCount).toBe(0);
-  });
-
-  it('withholds a screenshot when a secure field moved while it was captured, and keeps one that did not', async () => {
-    const shot = form();
-    const moved = JSON.parse(JSON.stringify(shot).replace('"y":675', '"y":700')) as Answer;
-    const steady = await launched({ screenshot: [capture(shot)], snapshot: [shot] });
-    steady.surface.open({});
-    await expect(steady.surface.screenshot({}, operation())).resolves.toBeInstanceOf(Uint8Array);
-    const { surface } = await launched({ screenshot: [capture(shot)], snapshot: [shot, shot, shot, moved] });
-    surface.open({});
-    await expect(surface.screenshot({}, operation())).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringMatching(/window changed while it was captured/) });
-  });
-
-  it('withholds a capture as a policy when the read after it fails and a secure field is on screen', async () => {
-    const shot = form();
-    const { surface } = await launched({ screenshot: [capture(shot)], snapshot: [shot, shot, failure('WINDOW_NOT_FOUND', 'not_delivered')] }, { observe: false });
-    const observed = await surface.observe(operation(), { pixels: true });
-    expect(observed.pixels).toBeUndefined();
-    expect(observed.maskedRegionCount).toBe(0);
-  });
-
-  it('withholds a capture of the wrong size as a policy when a secure field is on screen', async () => {
+  it('fails a capture of the wrong size', async () => {
     const shot = form();
     const { width, height } = shot.data.tree.bounds;
     const { surface } = await launched({ screenshot: [{ ok: true, writePng: { width: width + 10, height }, data: { scale_factor: 1 } }], snapshot: [shot] });
     surface.open({});
-    await expect(surface.screenshot({}, operation())).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringMatching(/does not match the window/) });
-    const observed = await surface.observe(operation(), { pixels: true });
-    expect(observed.pixels).toBeUndefined();
-    expect(observed.maskedRegionCount).toBe(0);
-  });
-
-  it('reports a window with no secure field that changed size during the capture as no screenshot, so the next capture may work', async () => {
-    const window = plain();
-    const grown = JSON.parse(JSON.stringify(window).replace('"height":352', '"height":360')) as Answer;
-    const shot = await launched({ screenshot: [capture(window)], snapshot: [window, window, window, grown] });
-    shot.surface.open({});
-    await expect(shot.surface.screenshot({}, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringMatching(/changed size while it was captured/) });
-    const { surface } = await launched({ screenshot: [capture(window)], snapshot: [window, window, window, grown] });
-    const observed = await surface.observe(operation(), { pixels: true });
-    expect(observed.pixels).toBeUndefined();
-    expect(observed).not.toHaveProperty('maskedRegionCount');
-  });
-
-  it('takes no screenshot with interactive snapshots when the window changed size between the read and the whole read', async () => {
-    const tree = (width: number) => ({ name: 'Form', bounds: { x: 0, y: 0, width, height: 100 }, children: [{ role: 'button', name: 'Save', ref_id: '@s:e1', bounds: { x: width - 50, y: 10, width: 40, height: 20 } }] });
-    const { surface } = await launched({ snapshot: [screen('w-mine', tree(100)), screen('w-mine', tree(100)), screen('w-mine', tree(200))], screenshot: [{ ok: true, writePng: { width: 200, height: 100 }, data: { scale_factor: 1 } }] }, { observe: false, options: { snapshot: 'interactive' } });
-    const observed = await surface.observe(operation(), { pixels: true });
-    expect(observed.viewport.width).toBe(100);
-    expect(observed.pixels).toBeUndefined();
-    expect(observed).not.toHaveProperty('maskedRegionCount');
-  });
-
-  it('reads the whole window for a screenshot even with interactive snapshots', async () => {
-    const { surface, fake } = await launched({ snapshot: [form()] }, { options: { snapshot: 'interactive' } });
-    surface.open({});
-    await surface.screenshot({}, operation()).catch(() => undefined);
-    const reads = fake.of('snapshot').map((call) => (call.args[0] as { interactive: boolean }).interactive);
-    expect(reads.at(-1)).toBe(false);
-    expect(reads).toContain(true);
-  });
-
-  it("keeps the ids of an interactive screen across the whole reads a screenshot's mask takes", async () => {
-    const field = { role: 'textfield', name: 'Name', ref_id: '@s:e1', bounds: { x: 10, y: 10, width: 50, height: 20 } };
-    const window = { name: 'Form', bounds: { x: 0, y: 0, width: 100, height: 100 } };
-    const interactive = screen('w-mine', { ...window, children: [field] });
-    const whole = screen('w-mine', { ...window, children: [{ role: 'group', name: 'Details', children: [field] }] });
-    const { surface } = await launched({ snapshot: [interactive, interactive, interactive, whole, whole, interactive], screenshot: [{ ok: true, writePng: { width: 100, height: 100 }, data: { scale_factor: 1 } }] }, { observe: false, options: { snapshot: 'interactive' } });
-    surface.open({});
-    const before = await surface.observe(operation(), undefined);
-    await surface.screenshot({}, operation());
-    const after = await surface.observe(operation(), undefined);
-    expect(after.root.children?.[0]?.ref.id).toBe(before.root.children?.[0]?.ref.id);
+    await expect(surface.screenshot({}, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringMatching(/does not match the window/) });
+    expect((await surface.observe(operation(), { pixels: true })).pixels).toBeUndefined();
   });
 
   it('cuts a screenshot to its clip, widened to whole pixels, and refuses a clip with none of it on the window', async () => {

@@ -9,7 +9,7 @@ function startHoppingServer(): Promise<{ server: Server; origin: string }> {
     const hop = Number(new URL(request.url ?? '/', 'http://host').searchParams.get('n') ?? '0');
     response.writeHead(200, { 'content-type': 'text/html' });
     response.end(`<!doctype html><title>Hop ${hop}</title>
-      <style>body { margin: 0; background: #fff; } input { position: absolute; left: 20px; top: 20px; width: 120px; height: 40px; border: 0; background: #fff; color: #fff; }</style>
+      <style>body { margin: 0; background: #fff; } input { position: absolute; left: 20px; top: 20px; width: 120px; height: 40px; border: 0; background: #f00; color: #f00; }</style>
       <input type="password" value="hunter22">
       <script>if (${hop} < 40) setTimeout(() => { location.href = '/hop?n=${hop + 1}'; }, 1);</script>`);
   });
@@ -31,18 +31,18 @@ afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-async function expectMaskedShot(surface: AnySurface): Promise<void> {
+async function expectShot(surface: AnySurface): Promise<void> {
   const image = decodePng(await blobBytes(surface.artifacts.screenshot({}, operation())));
-  expect(image.pixelAt(80, 40)).toEqual([0, 0, 0, 255]);
+  expect(image.pixelAt(80, 40)).toEqual([255, 0, 0, 255]);
   expect(image.pixelAt(200, 150)).toEqual([255, 255, 255, 255]);
 }
 
-it('captures each screenshot, masked, while the page hops between documents', async () => {
+it('captures each screenshot while the page hops between documents', async () => {
   const { worker } = await startWorker({ app: { url: `${origin}/` }, viewport });
   try {
     const { handle } = await openHandle(worker);
     await handle.navigate({ url: `${origin}/hop?n=0` }, operation());
-    for (let shot = 0; shot < 10; shot += 1) await expectMaskedShot(handle);
+    for (let shot = 0; shot < 10; shot += 1) await expectShot(handle);
   } finally {
     await worker.dispose({ signal: AbortSignal.timeout(10_000) });
   }

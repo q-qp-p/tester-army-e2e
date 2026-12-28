@@ -146,7 +146,6 @@ describe('createHandleSession', () => {
     expect(first.revision).not.toBe(second.revision);
     assert(second.kind === 'semantic');
     expect(second.tree.children?.[0]?.ref.revision).toBe(second.revision);
-    expect(second.redaction).toEqual({ secureNodeCount: 0, maskedRegionCount: 0 });
   });
 
   it('routes every node action through perform and fails loud on undeclared members', async () => {
@@ -486,19 +485,18 @@ describe('createHandleSession pixels-only observation', () => {
 
   it('accepts a snapshot with no nodes and pixels: a vision-only body is observable', async () => {
     const pixels = TINY_PIXELS;
-    const session = await sessionOver({ observe: async () => snapshot([], { pixels, maskedRegionCount: 0 }) }, { name: 'vision', platform: 'fake' });
+    const session = await sessionOver({ observe: async () => snapshot([], { pixels }) }, { name: 'vision', platform: 'fake' });
     const observation = await session.observe(OP, { pixels: true });
     assert(observation.kind === 'semantic');
     expect(observation.tree.role).toBe('root');
     expect(observation.tree.children ?? []).toHaveLength(0);
     expect(observation.pixels).toEqual({ ...pixels, width: 1, height: 1 });
-    expect(observation.redaction).toEqual({ secureNodeCount: 0, maskedRegionCount: 0 });
   });
 
   it('reads the screenshot size off the PNG and resolves its scale, and fails on bytes that are not a PNG', async () => {
     let viewport = { width: 4, height: 2 };
     let pixels: ObservationPixels = { data: PNG_1X1, mediaType: 'image/png' };
-    const session = await sessionOver(observingHandle({ observe: async () => ({ root: { ref: { id: 'root', revision: '' } }, viewport, pixels, maskedRegionCount: 0 }) }));
+    const session = await sessionOver(observingHandle({ observe: async () => ({ root: { ref: { id: 'root', revision: '' } }, viewport, pixels }) }));
     const look = async () => {
       const observation = await session.observe(OP, { pixels: true });
       assert(observation.kind === 'semantic');
@@ -518,30 +516,6 @@ describe('createHandleSession pixels-only observation', () => {
     expect(await look()).toMatchObject({ width: 1, height: 1, scale: 1 });
     pixels = { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' };
     await expect(session.observe(OP, { pixels: true })).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('not a PNG') });
-  });
-
-  it('keeps pixels only when the masked regions cover every secure node, and marks a screenshot it cannot keep as withheld', async () => {
-    const pixels = TINY_PIXELS;
-    const pin: SemanticNode = { ref: { id: 'pin', revision: '' }, role: 'textbox', name: 'PIN', states: { secure: true } };
-    const label: SemanticNode = { ref: { id: 'label', revision: '' }, role: 'text', text: 'Sign in' };
-    let raw = snapshot([pin, label]);
-    const session = await sessionOver(observingHandle({ observe: async () => raw }));
-    const look = async (next: EngineSnapshot) => {
-      raw = next;
-      const observation = await session.observe(OP, { pixels: true });
-      assert(observation.kind === 'semantic');
-      return { pixels: observation.pixels, withheld: observation.pixelsWithheld };
-    };
-    expect(await look(snapshot([pin, label], { pixels, maskedRegionCount: 1 }))).toEqual({ pixels: { ...pixels, width: 1, height: 1 }, withheld: undefined });
-    expect(await look(snapshot([pin, label], { pixels }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
-    expect(await look(snapshot([pin, label], { pixels: { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' } }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
-    expect(await look(snapshot([pin, label], { maskedRegionCount: 0 }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
-    expect(await look(snapshot([pin, label]))).toEqual({ pixels: undefined, withheld: undefined });
-    expect(await look(snapshot([label], { maskedRegionCount: 0, truncated: true }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
-    raw = snapshot([pin, label], { maskedRegionCount: 0 });
-    const unasked = await session.observe(OP);
-    assert(unasked.kind === 'semantic');
-    expect(unasked.pixelsWithheld).toBeUndefined();
   });
 });
 

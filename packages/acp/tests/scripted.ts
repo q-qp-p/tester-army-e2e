@@ -77,7 +77,7 @@ export function context(options: { kind?: 'act' | 'assert'; attempt?: ReturnType
       viewport: { width: 800, height: 600 },
       path: '/todos',
       ...(request?.pixels === true
-        ? { pixels: { data: new Uint8Array([137, 80, 78, 71]), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1, maskedRegionCount: 0 } }
+        ? { pixels: { data: new Uint8Array([137, 80, 78, 71]), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1 } }
         : {}),
     })),
     attachTranscript: (text: string) => void transcripts.push(text),

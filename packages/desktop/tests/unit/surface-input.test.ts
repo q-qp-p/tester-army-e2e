@@ -771,7 +771,7 @@ describe('DesktopSurface: points', () => {
     const agent = await launched(
       {
         listWindows: [windows(() => [{ id: 'w-a', bounds: { x: 100, y: 0, width: 200, height: 100 } }, { id: 'w-b', is_focused: true, bounds: { x: 500, y: 0, width: 200, height: 100 } }])],
-        snapshot: [button('w-a', 100), button('w-a', 100), button('w-a', 100), button('w-b', 500)],
+        snapshot: [button('w-a', 100), button('w-a', 100), button('w-b', 500)],
         screenshot: [{ ok: true, writePng: { width: 200, height: 100 }, data: { scale_factor: 1 } }, failure('INTERNAL', 'not_delivered', 'capture failed')],
       },
       { observe: false, options: { physicalInput: true } },
@@ -834,7 +834,7 @@ describe('DesktopSurface: points', () => {
     const pair = (first: number) => windows(() => [{ id: 'w-mine', is_focused: first === 0, bounds: { x: 100, y: 100, width: 400, height: 300 } }, { id: 'w-other', is_focused: first === 1, bounds: { x: 700, y: 200, width: 400, height: 300 } }]);
     const form = renamed('macos/sign-in-form', 'w-8321', 'w-mine');
     const { width, height } = (form.data as { tree: { bounds: { width: number; height: number } } }).tree.bounds;
-    const { surface, fake } = await launched({ snapshot: [form], screenshot: [{ ok: true, writePng: { width, height }, data: { scale_factor: 1 } }], listWindows: [pair(0), pair(0), pair(0), pair(1), pair(0)] }, { observe: false, options: { physicalInput: true } });
+    const { surface, fake } = await launched({ snapshot: [form], screenshot: [{ ok: true, writePng: { width, height }, data: { scale_factor: 1 } }], listWindows: [pair(0), pair(1), pair(0)] }, { observe: false, options: { physicalInput: true } });
     expect((await surface.observe(operation(), { pixels: true })).pixels).toBeDefined();
     await surface.performAt({ x: 10, y: 20 }, { kind: 'tap' }, operation());
     expect(fake.of('focusWindow').at(-1)?.args).toEqual([fake.pid, 'w-mine']);

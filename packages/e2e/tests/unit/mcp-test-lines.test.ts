@@ -96,7 +96,7 @@ async function harness(options: {
     viewport: { width: 800, height: 600 },
     ...(tabs === undefined ? {} : { tabs }),
     ...(asked.tree === true && options.tree !== false ? { tree: listed(root) } : {}),
-    ...(asked.pixels === true ? { pixels: { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' as const, width: 1600, height: 1200, scale: 2, maskedRegionCount: 0 } } : {}),
+    ...(asked.pixels === true ? { pixels: { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' as const, width: 1600, height: 1200, scale: 2 } } : {}),
   });
   const context: StepExecutorContext = { ...base, target: { ...base.target, platform: options.platform ?? base.target.platform }, actions, observe };
   let resolves = 0;

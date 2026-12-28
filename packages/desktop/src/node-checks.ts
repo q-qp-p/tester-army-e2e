@@ -49,13 +49,6 @@ function sameRect(a: Rect | undefined, b: Rect | undefined): boolean {
   return a !== undefined && b !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
-export function sameRects(a: readonly Rect[] | undefined, b: readonly Rect[]): boolean {
-  return a !== undefined && a.length === b.length && a.every((rect, index) => {
-    const other = b[index]!;
-    return rect.x === other.x && rect.y === other.y && rect.width === other.width && rect.height === other.height;
-  });
-}
-
 export function wholeInReadWithItemsOutOfView(expression: LocatorExpression, root: SemanticNode): boolean {
   switch (expression.kind) {
     case 'query':

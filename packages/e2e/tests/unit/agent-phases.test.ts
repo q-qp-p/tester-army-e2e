@@ -20,7 +20,6 @@ const OBSERVATION: Observation = {
   capturedAt: '2026-01-01T00:00:00.000Z',
   tree: { ref: { id: 'n1', revision: 'b1' }, role: 'document' },
   viewport: { width: 1280, height: 720 },
-  redaction: { secureNodeCount: 0, maskedRegionCount: 0 },
 };
 
 describe('retryingObserve', () => {

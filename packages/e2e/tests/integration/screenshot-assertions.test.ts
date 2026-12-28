@@ -316,18 +316,9 @@ test('looser pixels', async ({ screen }) => {
   );
 
   it(
-    'keeps no screenshot when a secure field on screen went unmasked, and keeps one after a secret fill',
+    'stores a screenshot of a screen with a secure field after a secret fill',
     async () => {
       const { fake } = screenEngine(() => screenPng(WHITE, BLUE), { tree: SECURE_TREE });
-      const unmasked = await runProject({ 'tests/home.e2e.ts': SCREEN_TEST }, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
-      try {
-        expect(attemptOf(unmasked.outcome, 'home').error).toMatchObject({ category: 'configuration', code: 'POLICY_DENIED' });
-        expect(existsSync(path.join(unmasked.project.dir, 'tests', 'home.e2e.ts-snapshots'))).toBe(false);
-      } finally {
-        unmasked.project.cleanup();
-      }
-
-      const { fake: plain } = screenEngine(() => screenPng(WHITE, BLUE));
       const filled = `import { test, expect, secrets } from 'e2e';
 
 test('after a fill', async ({ screen }) => {
@@ -338,58 +329,13 @@ test('after a fill', async ({ screen }) => {
 `;
       const afterFill = await runProject(
         { 'tests/fill.e2e.ts': filled },
-        { appUrl: FAKE_APP_URL, config: fakeConfig(plain, { secrets: { token: 'a-very-secret-token' } }) },
+        { appUrl: FAKE_APP_URL, config: fakeConfig(fake, { secrets: { token: 'a-very-secret-token' } }) },
       );
       try {
         expect(attemptOf(afterFill.outcome, 'after a fill').error?.message).toContain(`no stored screenshot at tests/fill.e2e.ts-snapshots/home${SUFFIX}.png`);
         expect(existsSync(path.join(afterFill.project.dir, 'tests', 'fill.e2e.ts-snapshots', `home${SUFFIX}.png`))).toBe(true);
       } finally {
         afterFill.project.cleanup();
-      }
-    },
-    60_000,
-  );
-
-  it(
-    'fails at once with POLICY_DENIED when the engine withholds a screenshot it could not mask',
-    async () => {
-      let captures = 0;
-      const withheld = createFakeEngine({
-        tree: SECURE_TREE,
-        pixels: () => {
-          captures += 1;
-          return { maskedRegionCount: 0 };
-        },
-      });
-      const { outcome, project } = await runProject({ 'tests/home.e2e.ts': SCREEN_TEST }, { appUrl: FAKE_APP_URL, config: fakeConfig(withheld) });
-      try {
-        expect(attemptOf(outcome, 'home').error).toMatchObject({ category: 'configuration', code: 'POLICY_DENIED' });
-        expect(captures).toBe(1);
-        expect(existsSync(path.join(project.dir, 'tests', 'home.e2e.ts-snapshots'))).toBe(false);
-      } finally {
-        project.cleanup();
-      }
-    },
-    60_000,
-  );
-
-  it(
-    'keeps no screenshot the engine withheld, even with a clip and mask regions over the whole of it',
-    async () => {
-      const withheld = createFakeEngine({ tree: SECURE_TREE, pixels: () => ({ maskedRegionCount: 0 }) });
-      const test = `import { test, expect } from 'e2e';
-
-test('covered', async ({ screen }) => {
-  await screen.navigate('/');
-  await expect(screen).toHaveScreenshot('home', { clip: { x: 0, y: 0, width: 200, height: 100 }, maskRegions: [{ x: 0, y: 0, width: ${WIDTH}, height: ${HEIGHT} }] });
-});
-`;
-      const { outcome, project } = await runProject({ 'tests/covered.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(withheld) });
-      try {
-        expect(attemptOf(outcome, 'covered').error).toMatchObject({ category: 'configuration', code: 'POLICY_DENIED' });
-        expect(existsSync(path.join(project.dir, 'tests', 'covered.e2e.ts-snapshots'))).toBe(false);
-      } finally {
-        project.cleanup();
       }
     },
     60_000,

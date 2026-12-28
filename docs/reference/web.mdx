@@ -265,7 +265,7 @@ of Firefox or WebKit, or another compatible browser such as
 web({ connect: { cdpEndpoint: async () => 'ws://127.0.0.1:9222' } });
 ```
 
-For locators and password masking inside [closed shadow roots](#shadow-dom),
+For locators inside [closed shadow roots](#shadow-dom),
 run a compatible WebKit build on the remote endpoint. Installing WebKit
 locally does not update that endpoint.
 
@@ -438,8 +438,8 @@ reference fails with `INVALID_CONFIG` at config load.
 </Note>
 
 <Warning>
-The secret protection is text only. A page that renders the password on
-screen is not masked in screenshots or model pixels
+The secret protection is text only. Screenshots and model pixels show the
+password when a page renders it
 ([Security rules](/reference/security#secrets-in-app-basicauth)).
 </Warning>
 
@@ -2327,13 +2327,11 @@ characters from every name:
 When the semantic reader times out, agent observations can recover with a
 fresh viewport screenshot.
 
-- The screenshot masks secure fields in every reachable frame, open and
-  closed shadow roots included.
 - The observation reports unavailable semantics and clears earlier node
   references.
 - Recovery requires time left in the operation budget. `act` permits it;
   judgments require `vision: true` or `'only'`.
-- Failed masking, cancellation, and hard engine errors still stop the
+- Cancellation and hard engine errors still stop the
   observation.
 
 ## surfaceOf

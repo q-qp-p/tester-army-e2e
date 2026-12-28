@@ -90,7 +90,7 @@ test.describe('sign-in form on Windows', () => {
     await expect(screen.getByTestId('status')).toHaveText('Password is required');
   });
 
-  test('takes a screenshot of the window with the password field painted over', async ({ screen }) => {
+  test('takes a screenshot of the window without painting over the password field', async ({ screen }) => {
     const password = screen.getByRole('textbox', 'Password');
     await screen.getByRole('textbox', 'Username').fill('ada');
     await password.fill(credentials.user('ada').password);
@@ -100,7 +100,7 @@ test.describe('sign-in form on Windows', () => {
     expect(beside).not.toBeNull();
     const file = await screen.screenshot('filled');
     const image = decode(new Uint8Array(readFileSync(file)));
-    expect(blackShare(image, field!)).toBe(1);
+    expect(blackShare(image, field!)).toBeLessThan(0.5);
     expect(blackShare(image, beside!)).toBeLessThan(0.5);
   });
 });

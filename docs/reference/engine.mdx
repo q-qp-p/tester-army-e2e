@@ -973,7 +973,6 @@ surface under test.
 | `screens` | `{ count, active }` |
 | [`treeUnavailable`](#pixel-fallback) | `true` |
 | `pixels` | `ObservationPixels` |
-| `maskedRegionCount` | `number` |
 
 Return the surface as it is right now. The runner mints the revision and
 stamps it onto every ref; it also owns secret redaction and the observation
@@ -988,14 +987,6 @@ The harness never lists screens to fill it in, so an engine that declares
 the `screens` group and leaves this out still gives the model `switch_tab`
 and `close_tab`, but no `tab N of M` line and no note that a tab opened.
 
-`maskedRegionCount` is the number of regions masked in the screenshot; the
-harness checks that it covers every secure node. An engine asked for pixels
-that cannot mask every secure node on screen omits `pixels` and still reports
-the regions it could mask. A count with no `pixels` always reads as withheld,
-even when the tree holds no secure node, since a tree read only in part can
-leave one out: `toHaveScreenshot` fails with `POLICY_DENIED` and the agent
-reads `MASKING_UNPROVEN`, not a missing screenshot.
-
 ```ts
 export interface EngineSnapshot {
   readonly location?: string;
@@ -1006,7 +997,6 @@ export interface EngineSnapshot {
   readonly screens?: { readonly count: number; readonly active: number };
   readonly treeUnavailable?: true;
   readonly pixels?: ObservationPixels;
-  readonly maskedRegionCount?: number;
 }
 
 export interface ObservationPixels {
@@ -1032,20 +1022,20 @@ export interface EngineObserveOptions {
 | `root` | The tree under one root the engine minted. The root's id must be stable for the surface across observations: `perform(root, swipe)` is the viewport swipe, and the harness addresses it from an earlier observation, possibly one taken before a `restart` or `reset`. So the root swipe must not depend on a live handle from that observation. A platform with several top-level elements, such as a device's windows, wraps them in a root of its own. |
 | `viewport` | The viewport size in the platform's logical unit: CSS pixels in a browser, points on iOS and macOS, and dp or physical pixels on Android. `SemanticNode.rect`, `ViewportPoint`, and `Engine.performAt` all use this unit. |
 | `keyboardVisible` | Whether an on-screen keyboard is showing. Visible keys or dock buttons in the tree can establish `true`. Set `false` only when the platform confirms the keyboard is absent. Omit the field when visibility is unknown. |
-| `pixels` | Masked pixels, when requested and producible; omitted otherwise. |
+| `pixels` | The screen as it is drawn, when requested and producible; omitted otherwise. |
 | `pixels.data` | The PNG bytes. e2e reads the image's size from the PNG header; bytes without a readable PNG header fail the observation with `ENGINE_FAILURE`. |
 | `pixels.logicalWidth` | How many logical units (CSS pixels on web, points on native) wide the image is. e2e divides the image's pixel width by it for the scale. Defaults to `viewport.width`. |
 | `pixels.scale` | Image pixels per logical unit, for an engine that knows the ratio, such as a display's scale factor. When set to a finite positive number, e2e doesn't read `logicalWidth`. |
-| `options.pixels` | Requests masked pixels of the viewport, or of the whole page with `fullPage`, for the same revision as the tree. |
+| `options.pixels` | Requests pixels of the viewport, or of the whole page with `fullPage`, for the same revision as the tree. |
 | `options.pixelFallback` | Permits the [pixel fallback](#pixel-fallback). |
 | `options.comparable` | The pixels are compared against a stored screenshot: hold system chrome, such as a status bar's clock and battery, in a fixed state where the platform can. |
-| `options.fullPage` | With `pixels`, the whole scrollable page rather than the viewport. Mask every secure field on the page and count them all in `maskedRegionCount`: the harness checks the count against the tree's secure nodes, so a tree read only to the viewport proves nothing below it. Throw `UNSUPPORTED_CAPABILITY` when the surface cannot capture beyond the viewport. |
+| `options.fullPage` | With `pixels`, the whole scrollable page rather than the viewport. Throw `UNSUPPORTED_CAPABILITY` when the surface cannot capture beyond the viewport. |
 | `options.scale` | With `pixels`, the preferred pixel density to capture at: `'css'` (default) for one image pixel per logical pixel, or `'device'` for native device pixels. Engines that always capture at native density may ignore this preference and report the actual ratio through `pixels.scale` or `pixels.logicalWidth`; `toHaveScreenshot` still downscales to CSS pixels when `'css'` is requested. |
 
 Full-page pixels set `ObservationPixels.scroll` to how far the page is
 scrolled, in logical units, and `logicalWidth` to the page's width, or `scale`
 to image pixels per logical unit of the page. The harness moves every node rect by
-`scroll` to place masks on the page.
+`scroll` to place a `toHaveScreenshot` `mask` on the page.
 
 #### Truncated trees
 
@@ -1057,9 +1047,8 @@ whole.
 
 #### Pixel fallback
 
-When semantic capture times out, an engine may return masked pixels in place
-of the tree, but only when `pixelFallback` is true and it can prove
-screenshot masking without that capture.
+When semantic capture times out, an engine may return pixels in place of the
+tree, but only when `pixelFallback` is true.
 
 ```ts
 return {
@@ -1075,7 +1064,7 @@ return {
   semantic node evidence. Retire earlier node refs.
 - The flag tells missing semantic evidence from a valid empty tree. Never
   infer absence from it.
-- Without permission, pixels, or independent masking proof, propagate the
+- Without permission or pixels, propagate the
   capture failure. Cancellation, policy denial, and hard engine failures
   propagate too.
 - The runner permits fallback for `act` and for judgments with
@@ -1083,8 +1072,6 @@ return {
   screenshot even if the initial observation requested only a tree.
 - A step that loses semantic evidence cannot record or finish by replaying a
   trace.
-- Engines whose masks depend on their semantic capture cannot provide this
-  fallback.
 
 The runner checks the shape at runtime:
 
@@ -2285,11 +2272,11 @@ keeps.
 | [`stopVideo(call)`](#videos) | `Promise<readonly VideoSegment[]>` |
 
 `screenshot` is required and returns a PNG as a `Blob` of type `image/png`;
-the harness names and writes the file. The screenshot is redacted: mask secure fields at the source.
+the harness names and writes the file. Capture the screen as it is drawn:
+the harness paints a `toHaveScreenshot` `mask` itself.
 With `options.fullPage`, capture the whole page at the
 density a viewport screenshot has, and cut it to `options.clip`, in the
-page's CSS pixels, when one is given. Mask every secure field on the page,
-not only those in the viewport. A `clip` of the viewport arrives without
+page's CSS pixels, when one is given. A `clip` of the viewport arrives without
 `fullPage`: the harness cuts it.
 
 | Throws | When |

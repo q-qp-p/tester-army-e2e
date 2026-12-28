@@ -767,7 +767,7 @@ describe('web engine lifecycle', () => {
       });
     });
 
-    it('masks a password inside a closed shadow root in artifact screenshots', async () => {
+    it('leaves a filled password inside a closed shadow root as drawn in artifact screenshots', async () => {
       await inHandle(async (handle) => {
         await handle.navigate({ url: `${app.url}/closed-login` }, operation());
         const snapshot = await handle.observe({}, operation());
@@ -783,30 +783,8 @@ describe('web engine lifecycle', () => {
           [Math.round(rect.x + rect.width / 2), Math.round(rect.y + rect.height / 2)] as const;
         const [px, py] = centre(password!.rect!);
         const [ux, uy] = centre(user!.rect!);
-        expect(image.pixelAt(px, py).slice(0, 3)).toEqual([0, 0, 0]);
+        expect(image.pixelAt(px, py).slice(0, 3)).toEqual([255, 255, 255]);
         expect(image.pixelAt(ux, uy).slice(0, 3)).toEqual([255, 255, 255]);
-      });
-    });
-
-    it('masks a password inside an iframe in artifact screenshots and observed pixels', async () => {
-      const field = 'position:absolute;left:20px;width:160px;height:40px;border:0;padding:0;background:#f00;color:#f00';
-      const frame = `<body style="margin:0"><input type="password" value="hunter2" style="${field};top:20px"><input value="plain" style="${field};top:100px"></body>`;
-      await inHandle(async (handle) => {
-        await handle.navigate({ url: `${app.url}/` }, operation());
-        const page = await testPage(handle);
-        await page.setContent(
-          `<body style="margin:0"><iframe srcdoc='${frame}' style="position:absolute;left:0;top:0;width:400px;height:200px;border:0"></iframe></body>`,
-        );
-
-        const shot = decodePng(await blobBytes(handle.artifacts.screenshot({}, operation())));
-        expect(shot.pixelAt(100, 40).slice(0, 3)).toEqual([0, 0, 0]);
-        expect(shot.pixelAt(100, 120).slice(0, 3)).toEqual([255, 0, 0]);
-
-        const observed = await handle.observe({ pixels: true }, operation());
-        expect(observed.maskedRegionCount).toBeGreaterThanOrEqual(1);
-        const pixels = decodePng(observed.pixels!.data);
-        expect(pixels.pixelAt(100, 40).slice(0, 3)).toEqual([0, 0, 0]);
-        expect(pixels.pixelAt(100, 120).slice(0, 3)).toEqual([255, 0, 0]);
       });
     });
   });
@@ -1247,27 +1225,6 @@ describe('web engine lifecycle', () => {
       expect(await loadFont('/late-font?ms=600000')).toBe('loading');
       await expect(handle.artifacts.screenshot({}, call({ signal: new AbortController().signal, timeoutMs: 1_000 }))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
       expect(await fontsStatus()).toBe('loading');
-    });
-  });
-
-  it('masks secure fields in artifact screenshots', async () => {
-    const engine = web({ app: { url: app.url } });
-    await withHandle(engine, async (handle) => {
-      await handle.navigate({ url: `${app.url}/login` }, operation());
-      const nodes = await handle.locate(byRole('textbox'), operation());
-      const user = nodes.find((node) => node.name === 'User');
-      expect(user?.rect).toBeDefined();
-      const [password] = await handle.locate(selectorNode('input[type=password]'), operation());
-      expect(password?.rect).toBeDefined();
-      await handle.perform(password!.ref, { kind: 'fill', value: 'hunter2', sensitive: true }, operation());
-
-      const image = decodePng(await blobBytes(handle.artifacts.screenshot({}, operation())));
-      const centre = (rect: NonNullable<SemanticNode['rect']>) =>
-        [Math.round(rect.x + rect.width / 2), Math.round(rect.y + rect.height / 2)] as const;
-      const [px, py] = centre(password!.rect!);
-      const [ux, uy] = centre(user!.rect!);
-      expect(image.pixelAt(px, py).slice(0, 3)).toEqual([0, 0, 0]);
-      expect(image.pixelAt(ux, uy).slice(0, 3)).toEqual([255, 255, 255]);
     });
   });
 });

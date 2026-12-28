@@ -47,7 +47,7 @@ Skip these when writing tests, and delete or collapse them when reviewing or aud
 - **Library and language behavior:** Vitest, Zod built-in primitives, Node stdlib, `?.` / `||` / `Array.filter`, or JS `RegExp` syntax errors.
 - **Internal call order and mock plumbing:** Asserting exact mock call lists, helper call counts, or private state that breaks under a behavior-preserving refactor while sleeping through real bugs.
 - **Existence-only probes and tautologies:** `toBeDefined()`, `not.toThrow()` with no outcome check, asserting a mock returned what the test configured, or recomputing `expected` with the production formula.
-- **Same-branch proliferation:** Separate `it()` blocks testing slightly tweaked inputs through the exact same guard or branch (for example, 6 tests exercising one "withhold unmasked screenshot" fallback or 5 tests checking "option X stays out of config digest"). Collapse distinct cases into one cohesive test or a tight `it.each` where every row hits a different branch.
+- **Same-branch proliferation:** Separate `it()` blocks testing slightly tweaked inputs through the exact same guard or branch (for example, 6 tests exercising one "keep a stale screenshot" fallback or 5 tests checking "option X stays out of config digest"). Collapse distinct cases into one cohesive test or a tight `it.each` where every row hits a different branch.
 - **Caller replays of shared logic:** Re-testing a core helper's edge cases through every engine or CLI wrapper that delegates to it. Test the helper's matrix once at its owner, and keep one wiring check at the caller if wiring can break.
 - **Non-contract wording and trivial formatters:** Exact error message prose (unless the message/hint is a documented user contract), or micro-tests for trivial best-effort formatting/telemetry helpers unless guarding a real bug.
 
@@ -56,7 +56,7 @@ Skip these when writing tests, and delete or collapse them when reviewing or aud
 Never prune or weaken tests that uniquely protect:
 
 - **Security boundaries ("What e2e enforces" in `SECURITY.md`, fail closed):** Tool-call validation, secret fill authorization, untrusted page JS isolation (`JSON.stringify` / prototype / cross-frame), path-traversal or symlink escapes, credential scoping, download hashes, and `packages/e2e/tests/integration/agent-policy.test.ts`.
-- **Secret hygiene (best effort, not a boundary):** Redaction of registered secrets (must assert the expected redacted output exists before asserting the secret is absent) and secure-field screenshot masking. Keep one clear test per real leak path, not one per exotic encoding.
+- **Secret hygiene (best effort, not a boundary):** Redaction of registered secrets (must assert the expected redacted output exists before asserting the secret is absent). Keep one clear test per real leak path, not one per exotic encoding.
 - **Public and wire contracts:** Emitted `dist/*.d.ts` and `packages/e2e/tests/types/sdk-types.ts`, `e2e/engine` contract, wire schemas (`packages/e2e/schema/`), documented error codes, CLI flags/exit codes, and config precedence.
 - **Recurring bug classes in this repo** (see `.dev/skills/babysit/references/review-triage.md`):
   - Deadlines and time budgets

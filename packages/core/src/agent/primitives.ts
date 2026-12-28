@@ -653,7 +653,7 @@ export function grammarTools(
       ?
         markWaitingTool(screenTool({ description, inputSchema: z.object({}), execute: () => inOrder(() => guard(look)) }))
       : screenTool({
-          description: `${description} With path, also saves the masked full-resolution screenshot as a PNG file and returns its absolute path.`,
+          description: `${description} With path, also saves the full-resolution screenshot as a PNG file and returns its absolute path.`,
           inputSchema: z.object({
             path: z.string().regex(/\.png$/i, 'a .png file').optional().describe('PNG file to save it to, inside the project and relative to its root, e.g. "screenshots/checkout.png"'),
           }),
@@ -680,7 +680,7 @@ export function grammarTools(
       inputSchema: z.object({ target, name: z.string().min(1) }),
       execute: ({ target: id, name }) =>
         acting(
-          { done: `Filled secret "${name}" into #${id}; its value is masked in every observation.`, attempt: `type_secret "${name}" into #${id}` },
+          { done: `Filled secret "${name}" into #${id}; its value is masked in text observations.`, attempt: `type_secret "${name}" into #${id}` },
           () => context.actions.typeSecret({ id }, name),
           { expectChange: false },
         ),

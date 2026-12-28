@@ -7,6 +7,7 @@ import { connectChromium } from '../../src/chromium/launch.ts';
 import { CdpPage } from '../../src/chromium/page.ts';
 import type { WebConnectOptions, WebEngine, WebOptions } from '../../src/index.ts';
 import { connectClient } from '../helpers/cdp-client.ts';
+import { flatten } from '../helpers/dom-page.ts';
 import { closeRemoteChrome, launchRemoteChrome, type RemoteChrome } from '../helpers/cdp-host.ts';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { decodePng } from '../helpers/png.ts';
@@ -729,7 +730,7 @@ describe('CDP session recovery', () => {
     }
   });
 
-  it('masks password fields in light and closed shadow DOM before and after reconnect', async () => {
+  it('reads password fields in light and closed shadow DOM and captures the page before and after reconnect', async () => {
     const remote = await host();
     const { handle } = await start({ cdpEndpoint: () => remote.endpoint, reconnectEndpoint: () => remote.endpoint });
     await (await testPage(handle)).evaluate(() => {
@@ -739,7 +740,7 @@ describe('CDP session recovery', () => {
       const field = document.createElement('input');
       field.type = 'password';
       field.value = 'private';
-      field.style.cssText = 'position:fixed;left:20px;top:20px;width:180px;height:40px';
+      field.style.cssText = 'position:fixed;left:20px;top:20px;width:180px;height:40px;border:0;background:red;color:red';
       document.body.append(field);
       const shadowHost = document.createElement('div');
       document.body.append(shadowHost);
@@ -753,11 +754,11 @@ describe('CDP session recovery', () => {
     for (const reconnect of [false, true]) {
       if (reconnect) connectionOf(handle).close();
       const snapshot = await handle.observe({ pixels: true }, operation());
-      expect(snapshot.maskedRegionCount).toBe(2);
+      expect(flatten(snapshot.root).filter((node) => node.states?.secure === true)).toHaveLength(2);
       expect(snapshot.pixels).toBeDefined();
       const image = decodePng(snapshot.pixels!.data);
-      expect(image.pixelAt(40, 40)).toEqual([0, 0, 0, 255]);
-      expect(image.pixelAt(40, 100)).toEqual([0, 0, 0, 255]);
+      expect(image.pixelAt(150, 40)).toEqual([255, 0, 0, 255]);
+      expect(image.pixelAt(150, 100)).toEqual([255, 0, 0, 255]);
       expect(image.pixelAt(300, 160)).toEqual([0, 0, 255, 255]);
     }
     expect(await (await testPage(handle)).evaluate(() => Element.prototype.attachShadow === Reflect.get(globalThis, 'hooked'))).toBe(true);
@@ -876,7 +877,7 @@ describe('CDP session recovery', () => {
     let dropped = false;
     const spy = vi.spyOn(conn, 'send').mockImplementation(async (method, params, sessionId) => {
       const pending = send(method, params, sessionId);
-      if (!dropped && method === 'DOMSnapshot.captureSnapshot') {
+      if (!dropped && method === 'Page.captureScreenshot') {
         dropped = true;
         conn.close();
       }

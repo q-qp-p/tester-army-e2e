@@ -48,7 +48,6 @@ const { engine } = createFakeEngine({
       mediaType: 'image/png',
       scale: 1,
     },
-    maskedRegionCount: 1,
   }),
   onOpen(options) {
     emit = options.onEvent;

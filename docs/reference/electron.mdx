@@ -326,7 +326,7 @@ Neither layer can set `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`.
 | `locate` | Every `screen` query, and CSS selectors through [`screen.locator()`](/reference/context#screen-locator). |
 | `measureViewportIntersection` | [`toBeInViewport`](/reference/expect#tobeinviewport). |
 | `back`, `openApp`, `closeApp`, `reset` | `app.open()` launches the app. `app.open({ restart: true })` launches fresh. `app.close()` quits the app. The agent can switch windows and close all but the last one. |
-| `artifacts` | Screenshots of the window, or with `fullPage` of the whole page, with password fields painted black, and video as `video/video.webm`. A recording a test starts later in the same attempt is `video/video-part<n>.webm`. |
+| `artifacts` | Screenshots of the window, or with `fullPage` of the whole page, and video as `video/video.webm`. A recording a test starts later in the same attempt is `video/video-part<n>.webm`. |
 | `storage` | Not declared. `test.setup` and `session:` are unavailable. |
 
 </Fold>
@@ -991,10 +991,8 @@ through [`app.logs`](/reference/app#logs) and
 - **Isolated environment:** the app gets only the variables under
   [Environment](#environment). Pass anything your app needs with
   [`env`](#env).
-- **Password fields:** password values can't be read and are painted black in
-  screenshots, below the window's edge too in a `fullPage` one. If a password field sits inside a closed shadow root where
-  masks can't reach, screenshots of that window are withheld with
-  `POLICY_DENIED`. A page script that replaces a built-in the reader calls,
+- **Password fields:** password values can't be read. Screenshots show the
+  field as the app draws it. A page script that replaces a built-in the reader calls,
   such as `Element.prototype.matches`, can hide a password field from e2e,
   which then reads its value as a plain field's. See
   [where redaction stops](/reference/security#where-redaction-stops).

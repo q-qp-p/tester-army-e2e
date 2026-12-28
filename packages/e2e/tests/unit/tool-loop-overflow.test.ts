@@ -38,7 +38,7 @@ const changingBigScreen = (variant: () => number) =>
           name: `v${String(variant())} row ${String(i)} ${'x'.repeat(40)}`,
         })),
         options?.pixels === true
-          ? { pixels: TINY_PIXELS, maskedRegionCount: 0 }
+          ? { pixels: TINY_PIXELS }
           : {},
       ) }),
   });

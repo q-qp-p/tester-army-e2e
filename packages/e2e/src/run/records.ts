@@ -28,11 +28,9 @@ export interface ArtifactRecord {
   /** The context that produced the artifact when it is not the test's own: one the test made with `launch()`. */
   actor?: string;
   /**
-   * Mirrors report-1: how much of the file the runner masked. A screenshot is
-   * `complete`; a video is `incomplete`, since a recording masks nothing
-   * (a secure field renders its own dots, but anything else the screen
-   * showed is in the frames), and is kept as it is; a download is
-   * `incomplete` too, bytes the app served and the runner did not rewrite,
+   * Mirrors report-1: how much of the file the runner rewrote. A screenshot
+   * and a video are `incomplete`, since they show whatever the screen
+   * showed; a download is `incomplete` too, bytes the app served and the runner did not rewrite,
    * unless the file is text the session's ledger was run over, which makes
    * it `complete`. report-1 also admits an
    * `incomplete` artifact without a `path`: a video a hosted service keeps,
@@ -142,7 +140,7 @@ interface SkipDetail {
 /**
  * What the runner saw the moment an attempt's failure landed, captured while
  * the session was still open: where the app was, the screen as the model
- * would read it (a `log` artifact), a masked screenshot when pixels were
+ * would read it (a `log` artifact), a screenshot when pixels were
  * allowed, and for a locator that matched nothing, the nodes on screen
  * closest to what it asked for. Best-effort: any field may be absent.
  */
@@ -154,7 +152,7 @@ export interface FailureEvidence {
   nodes?: number;
   /** The `log` artifact holding the redacted screen at failure, its listing alone, by id. */
   screen?: string;
-  /** The masked `screenshot` artifact taken at failure, by id. */
+  /** The `screenshot` artifact taken at failure, by id. */
   screenshot?: string;
   /** Screen lines of the nodes closest to what a failed locator asked for. */
   candidates?: string[];

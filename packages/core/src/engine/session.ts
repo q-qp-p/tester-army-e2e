@@ -11,7 +11,7 @@ import { baseMediaType, writeBlob } from '../internal/blob.ts';
 import { requireKey } from '../internal/keys.ts';
 import { isFileBase, leftFileApp, normalizeBaseUrl, type NormalizedBaseUrl } from '../internal/urls.ts';
 import { pollDelay, sleep, withAbort } from '../internal/time.ts';
-import { pixelsProvenMasked, registerProviderKeys } from '../run/secrecy.ts';
+import { registerProviderKeys } from '../run/secrecy.ts';
 import { screenPixels } from './screen-pixels.ts';
 import type {
   Engine,
@@ -98,12 +98,6 @@ function stampRevision(node: SemanticNode, revision: string): SemanticNode {
       ? {}
       : { children: node.children.map((child) => stampRevision(child, revision)) }),
   };
-}
-
-function countSecure(node: SemanticNode): number {
-  let count = node.states?.secure === true ? 1 : 0;
-  for (const child of node.children ?? []) count += countSecure(child);
-  return count;
 }
 
 function normalize(cause: unknown, label: string): never {
@@ -483,7 +477,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       capturedAt: new Date().toISOString(),
       ...(snapshot.location === undefined ? {} : { location: snapshot.location }),
       viewport: snapshot.viewport,
-      redaction: { secureNodeCount: countSecure(snapshot.root), maskedRegionCount: 0 },
       tree: stampRevision(snapshot.root, minted),
       truncated: snapshot.truncated === true,
     });
@@ -647,10 +640,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         ...(snapshot.location === undefined ? {} : { location: snapshot.location }),
         ...(tabs === undefined ? {} : { tabs }),
         viewport: snapshot.viewport,
-        redaction: {
-          secureNodeCount: countSecure(snapshot.root),
-          maskedRegionCount: snapshot.maskedRegionCount ?? 0,
-        },
       };
       if (snapshot.treeUnavailable === true) {
         if (!fallback || snapshot.pixels === undefined) {
@@ -665,9 +654,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         memory(operation).root = metadata.root;
         return { ...metadata, kind: 'pixels', pixels };
       }
-      const captured = requested && (snapshot.pixels !== undefined || snapshot.maskedRegionCount !== undefined);
-      const proven = pixelsAllowed && snapshot.pixels !== undefined && pixelsProvenMasked(metadata.redaction);
-      const pixels = proven ? screenPixels(snapshot.pixels, snapshot.viewport) : undefined;
+      const pixels = pixelsAllowed && snapshot.pixels !== undefined ? screenPixels(snapshot.pixels, snapshot.viewport) : undefined;
       revision += 1;
       memory(operation).root = metadata.root;
       const observation: Observation = {
@@ -677,7 +664,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         truncated: snapshot.truncated === true,
         ...(snapshot.keyboardVisible === undefined ? {} : { keyboardVisible: snapshot.keyboardVisible }),
         ...(pixels === undefined ? {} : { pixels }),
-        ...(captured && !proven ? { pixelsWithheld: 'MASKING_UNPROVEN' as const } : {}),
       };
       if (withheld === undefined) showScreen(observation);
       return observation;

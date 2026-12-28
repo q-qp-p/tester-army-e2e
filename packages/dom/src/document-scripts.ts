@@ -2,7 +2,7 @@
  * Where the init script below records closed shadow roots, keyed by host, and
  * where the in-page reader looks for them. The reader is serialized into the
  * page and cannot import this constant, so the literal is repeated inside it;
- * the two must agree, like `SECURE_FIELD_SELECTOR` on both sides of masking.
+ * the two must agree.
  *
  * The record is a `WeakMap` from host to root with one own property beside
  * the map: `count`, the number of closed roots the document has attached. It

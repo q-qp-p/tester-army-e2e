@@ -3,7 +3,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from 'agent-device';
 import type { EngineCall } from '@e2e-dev/core/engine';
-import { decodePng, encodePng } from '../helpers/png.ts';
+import { encodePng } from '../helpers/png.ts';
 import { SETTINGS_NODES, SETTINGS_SNAPSHOT } from '../helpers/fake-client.ts';
 import { cleanup, harness, openHandle, operation, type Harness } from '../helpers/harness.ts';
 import { autoAdvanceTimers, named, observed, sleep, toggling, walk } from '../helpers/engine.ts';
@@ -1093,7 +1093,7 @@ describe('session hooks, viewport swipe, location, artifacts', () => {
     expect(await location(cold)).toBeUndefined();
   });
 
-  it('returns screenshots as PNG bytes, masks secure fields in them, refuses a full page or a clip, and refuses an unmaskable one', async () => {
+  it('returns screenshots as the PNG bytes the device drew, and refuses a full page or a clip', async () => {
     const h = harness();
     const image = { width: 130, height: 282, channels: 3 as const, pixels: new Uint8Array(130 * 282 * 3).fill(200) };
     const temporaryFiles: string[] = [];
@@ -1106,19 +1106,11 @@ describe('session hooks, viewport swipe, location, artifacts', () => {
     await openHandle(h);
     const shot = await h.handle.artifacts!.screenshot({}, operation());
     expect(shot.type).toBe('image/png');
-    const written = decodePng(new Uint8Array(await shot.arrayBuffer()));
-    const at = (x: number, y: number) => [...written.pixels.subarray((y * written.width + x) * written.channels, (y * written.width + x) * written.channels + 3)];
-    expect(at(33, 96)).toEqual([0, 0, 0]);
-    expect(at(33, 80)).toEqual([200, 200, 200]);
+    expect(Buffer.compare(new Uint8Array(await shot.arrayBuffer()), encodePng(image))).toBe(0);
     const captures = temporaryFiles.length;
     await expect(h.handle.artifacts!.screenshot({ fullPage: true }, operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     await expect(h.handle.artifacts!.screenshot({ clip: { x: 0, y: 0, width: 10, height: 10 } }, operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     expect(temporaryFiles).toHaveLength(captures);
-
-    h.fake.respond('capture.snapshot', () => ({
-      nodes: [{ ref: 'e1', type: 'SecureTextField', label: 'PIN', value: '1234' }],
-    }));
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ category: 'configuration', code: 'POLICY_DENIED' });
     expect(new Set(temporaryFiles).size).toBe(temporaryFiles.length);
     for (const file of temporaryFiles) {
       expect(existsSync(file)).toBe(false);

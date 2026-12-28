@@ -1,7 +1,7 @@
 import type { ExecutorPixels } from 'e2e';
 import { fnv1a } from './hash.ts';
 import { decodeRgba, encodeRgba, type Rgba } from './png.ts';
-export type Screenshot = Omit<ExecutorPixels, 'maskedRegionCount'>;
+export type Screenshot = ExecutorPixels;
 export interface Point {
   readonly x: number;
   readonly y: number;

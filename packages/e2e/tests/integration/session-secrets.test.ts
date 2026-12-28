@@ -41,7 +41,7 @@ describe('session secrecy across save and restore', () => {
                 snapshot(
                   [{ ref: { id: 'echo', revision: '' }, role: 'status', text: echo }],
                   options?.pixels
-                    ? { pixels: TINY_PIXELS, maskedRegionCount: 0 }
+                    ? { pixels: TINY_PIXELS }
                     : {},
                 ),
               locate: async () =>

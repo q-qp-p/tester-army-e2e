@@ -177,8 +177,8 @@ password, the runner requires a password field and types the value. See the
 [secret fill rules](/reference/security#secret-fills). The agent can't read
 a secure field, so assert that sign-in succeeded instead.
 
-Screenshots mask the password field. A value the app shows anywhere else
-reaches the model. See
+Screenshots aren't masked. A value the app shows, such as behind a
+show-password toggle, reaches the model. See
 [screenshots after a secret fill](/reference/security#screenshots-after-a-secret-fill).
 
 <Warning>
@@ -217,9 +217,8 @@ await agent.act('Connect Stripe with the given key', {
 ```
 
 `secrets` entries can fill any editable input, and asking for an
-unconfigured secret fails the step. Because plain inputs aren't masked like
-password fields, screenshots (including model screenshots) will show the
-value while it's visible in the input. `credentials.admin` and
+unconfigured secret fails the step. A plain input shows the value, so
+screenshots (including model screenshots) show it too. `credentials.admin` and
 `secrets.admin` live in separate namespaces.
 
 The app's [`basicAuth`](/web#protected-previews) password is a plain string,

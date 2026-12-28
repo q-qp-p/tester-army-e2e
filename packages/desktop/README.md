@@ -103,8 +103,8 @@ test('signs in', async ({ app, screen }) => {
   real keyboard.
 - A fill passes its text to the driver in the test process, and the driver
   hands it to the app under test through the accessibility API; no helper
-  process sees it. A secure field reports no value, and screenshots paint over its
-  bounds; when a secure field has no bounds, the screenshot is withheld.
+  process sees it. A secure field reports no value, and screenshots show it as
+  the app draws it.
 - On macOS, an app's status items in the menu bar are read with its window,
   and an app with no Dock icon opens on them alone.
 - Not supported yet: the app's own menus (File, Edit), and web content (a browser window, an

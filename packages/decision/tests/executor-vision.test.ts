@@ -5,7 +5,7 @@ import { BUTTONS, context, invalidConfig, scriptedDecision, scriptedOutputs, whi
 import { pngOf, rgbaOf } from './png-helpers.ts';
 
 describe('vision', () => {
-  const PIXELS = { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1, maskedRegionCount: 0 };
+  const PIXELS = { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1 };
   it('with vision, asks for pixels, sends the screenshot, and taps the point two score questions locate', async () => {
     const { model, requests } = scriptedDecision((id, keys, call) => {
       if (id === 'operation') return { choice: call === 0 ? 'tap_at' : 'done' };
@@ -208,7 +208,7 @@ describe('vision details', () => {
     const frame = (dot: boolean) => {
       const rgba = new Uint8Array(800 * 600 * 4).fill(255);
       if (dot) for (let i = 0; i < 4; i += 1) rgba[(100 * 800 + 100) * 4 + i] = 0;
-      return { data: pngOf(800, 600, rgba), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1, maskedRegionCount: 0 };
+      return { data: pngOf(800, 600, rgba), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1 };
     };
     let look = 0;
     const { model } = scriptedDecision((id, keys) => {
@@ -261,7 +261,7 @@ describe('vision details', () => {
       look += 1;
       const rgba = new Uint8Array(800 * 600 * 4).fill(255);
       rgba[look] = 0;
-      return { revision: String(look), text: 'x', truncated: false, viewport: { width: 800, height: 600 }, tree: BUTTONS, pixels: { data: pngOf(800, 600, rgba), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1, maskedRegionCount: 0 } };
+      return { revision: String(look), text: 'x', truncated: false, viewport: { width: 800, height: 600 }, tree: BUTTONS, pixels: { data: pngOf(800, 600, rgba), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1 } };
     });
     const verdict = await decisionExecutor({ model, textModel: text.model, vision: true }).runStep(fixture.ctx);
     expect(verdict).toMatchObject({ status: 'blocked', summary: 'The decision model cannot make progress.' });

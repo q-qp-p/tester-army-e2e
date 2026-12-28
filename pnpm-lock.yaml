@@ -1186,9 +1186,6 @@ importers:
 
   packages/mobile:
     dependencies:
-      '@swc/anyfiles-image':
-        specifier: 0.4.0
-        version: 0.4.0
       agent-device:
         specifier: 0.22.19
         version: 0.22.19(ai@7.1.15(zod@4.6.7))
@@ -1205,6 +1202,9 @@ importers:
       '@e2e-dev/core':
         specifier: workspace:*
         version: link:../core
+      '@swc/anyfiles-image':
+        specifier: 0.4.0
+        version: 0.4.0
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -1223,9 +1223,6 @@ importers:
 
   packages/mobile-experimental:
     dependencies:
-      '@swc/anyfiles-image':
-        specifier: 0.4.0
-        version: 0.4.0
       tar:
         specifier: 8.2.3
         version: 8.2.3
@@ -1236,6 +1233,9 @@ importers:
       '@e2e-dev/core':
         specifier: workspace:*
         version: link:../core
+      '@swc/anyfiles-image':
+        specifier: 0.4.0
+        version: 0.4.0
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12

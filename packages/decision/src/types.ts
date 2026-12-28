@@ -30,7 +30,7 @@ export interface DecisionExecutorOptions {
    */
   readonly providerOptions?: Parameters<typeof experimental_decide>[0]['providerOptions'];
   /**
-   * Ask for masked pixels on every observation. Assertions and completion
+   * Ask for pixels on every observation. Assertions and completion
    * checks see the screenshot beside the page, and `tap_at` is offered for
    * a drawn control when the engine taps points and a text model is set:
    * the text model names it, and score questions over the screenshot

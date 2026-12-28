@@ -12,9 +12,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const pixelAt = (image: ReturnType<typeof decodePng>, x: number, y: number) =>
-  [...image.pixels.subarray((y * image.width + x) * image.channels, (y * image.width + x) * image.channels + 3)];
-
 const NOWHERE = { x: 0, y: 0, width: 0, height: 0 };
 
 function shoot(h: Harness, data: Uint8Array, { width = 0, height = 0, scale = 3 } = {}): void {
@@ -132,7 +129,7 @@ describe('observation', () => {
     await expect(free.handle.observe!({}, operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
   });
 
-  it('captures pixels on request, masks every secure node, normalizes status bar only for comparable shots, and degrades to tree-only on failure', async () => {
+  it('captures pixels on request as the device drew them, normalizes status bar only for comparable shots, and degrades to tree-only on failure', async () => {
     const h = harness();
     const image = { width: 195, height: 422, channels: 4 as const, pixels: new Uint8Array(195 * 422 * 4).fill(255) };
     const png = encodePng(image);
@@ -140,12 +137,7 @@ describe('observation', () => {
     await openHandle(h);
     const snapshot = await h.handle.observe!({ pixels: true }, operation());
     expect(snapshot.pixels).toEqual({ mediaType: 'image/png', data: expect.any(Uint8Array) });
-    expect(snapshot.maskedRegionCount).toBe(1);
-    const decoded = decodePng(snapshot.pixels!.data);
-    expect([decoded.width, decoded.height]).toEqual([195, 422]);
-    const at = (x: number, y: number) => [...decoded.pixels.subarray((y * 195 + x) * 4, (y * 195 + x) * 4 + 3)];
-    expect(at(100, 290 / 2)).toEqual([0, 0, 0]);
-    expect(at(100, 240 / 2)).toEqual([255, 255, 255]);
+    expect(Buffer.compare(snapshot.pixels!.data, png)).toBe(0);
 
     await h.handle.observe!({ pixels: true, comparable: true }, operation());
     expect(h.fake.of('screenshot')).toMatchObject([{ normalizeStatusBar: false }, { normalizeStatusBar: true }]);
@@ -157,13 +149,9 @@ describe('observation', () => {
       ],
     }));
     const android = await h.handle.observe!({ pixels: true }, operation());
-    expect(android.maskedRegionCount).toBe(1);
+    expect(android.pixels).toBeDefined();
     expect(named(android.root, 'Password')).toMatchObject({ role: 'textbox', inputPurpose: 'password', states: { secure: true } });
     expect(named(android.root, 'Password').value).toBeUndefined();
-    const androidPixels = decodePng(android.pixels!.data);
-    const androidAt = (x: number, y: number) => [...androidPixels.pixels.subarray((y * 195 + x) * 4, (y * 195 + x) * 4 + 3)];
-    expect(androidAt(100, 290 / 2)).toEqual([0, 0, 0]);
-    expect(androidAt(100, 240 / 2)).toEqual([255, 255, 255]);
 
     h.fake.respond('snapshot', () => SETTINGS_SNAPSHOT);
     h.fake.respond('screenshot', () => {
@@ -171,7 +159,6 @@ describe('observation', () => {
     });
     const treeOnly = await h.handle.observe!({ pixels: true }, operation());
     expect(treeOnly.pixels).toBeUndefined();
-    expect(treeOnly.maskedRegionCount).toBeUndefined();
     expect(treeOnly.root.children).toHaveLength(1);
   });
 
@@ -188,180 +175,6 @@ describe('observation', () => {
       throw new Refusal('APP_NOT_OPEN', 'the app closed');
     });
     await expect(h.handle.observe!({ pixels: true }, operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
-  });
-
-  it('withholds the pixels of a screen with a secure field when the image cannot be read or decoded, or when a secure field has no bounds', async () => {
-    const h = harness();
-    const headerOnly = encodePng({ width: 195, height: 422, channels: 4, pixels: new Uint8Array(195 * 422 * 4) }).subarray(0, 33);
-    await openHandle(h);
-    for (const bytes of [new Uint8Array([1, 2, 3]), headerOnly]) {
-      shoot(h, bytes);
-      const observation = await h.handle.observe!({ pixels: true }, operation());
-      expect(observation.pixels).toBeUndefined();
-      expect(observation.maskedRegionCount).toBeUndefined();
-      expect(observation.root.children).toHaveLength(1);
-      await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
-    }
-    h.fake.respond('screenshot', () => {
-      throw new Error('screenshot failed');
-    });
-    h.fake.respond('snapshot', () => ({
-      nodes: [
-        { depth: 0, role: 'application', label: 'Bank', rect: { x: 0, y: 0, width: 390, height: 844 } },
-        { depth: 1, role: 'SecureTextField', label: 'PIN', secure: true, rect: NOWHERE },
-      ],
-    }));
-    const screenshots = h.fake.of('screenshot').length;
-    const unbounded = await h.handle.observe!({ pixels: true }, operation());
-    expect(unbounded.pixels).toBeUndefined();
-    expect(unbounded.maskedRegionCount).toBe(0);
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ category: 'configuration', code: 'POLICY_DENIED' });
-    expect(h.fake.of('screenshot')).toHaveLength(screenshots);
-  });
-
-  it('withholds the pixels of a cut tree, which may leave out a secure field, and keeps those of a small complete one', async () => {
-    const h = harness();
-    shoot(h, encodePng({ width: 195, height: 422, channels: 4, pixels: new Uint8Array(195 * 422 * 4).fill(255) }));
-    await openHandle(h);
-    const nodes = [{ depth: 0, role: 'Application', label: 'Bank' }];
-
-    h.fake.respond('snapshot', () => ({ nodes, truncated: true }));
-    const cut = await h.handle.observe!({ pixels: true }, operation());
-    expect(cut).toMatchObject({ truncated: true, maskedRegionCount: 0 });
-    expect(cut.pixels).toBeUndefined();
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ category: 'configuration', code: 'POLICY_DENIED' });
-    expect(h.fake.of('screenshot')).toEqual([]);
-
-    h.fake.respond('snapshot', () => ({ nodes, truncated: false }));
-    expect((await h.handle.observe!({ pixels: true }, operation())).pixels).toBeDefined();
-    await expect(h.handle.artifacts!.screenshot({}, operation())).resolves.toBeInstanceOf(Blob);
-  });
-
-  it('masks a secure field that moves during a capture where a second one finds it, and withholds the image while it keeps moving', async () => {
-    const h = harness();
-    shoot(h, encodePng({ width: 195, height: 422, channels: 4, pixels: new Uint8Array(195 * 422 * 4).fill(255) }));
-    await openHandle(h);
-    let tops: number[] = [];
-    const showAt = (...next: number[]): void => {
-      tops = next;
-      h.fake.respond('snapshot', () => ({
-        nodes: [
-          { depth: 0, role: 'Application', label: 'Bank', rect: { x: 0, y: 0, width: 390, height: 844 } },
-          { depth: 1, role: 'SecureTextField', label: 'PIN', secure: true, rect: { x: 0, y: tops.length > 1 ? tops.shift() : tops[0], width: 390, height: 40 } },
-        ],
-      }));
-    };
-    const colors = (data: Uint8Array): number[][] => [120, 620].map((y) => pixelAt(decodePng(data), 100, y / 2));
-
-    showAt(100, 600);
-    const moved = await h.handle.observe!({ pixels: true }, operation());
-    expect(moved.maskedRegionCount).toBe(1);
-    expect(named(moved.root, 'PIN').rect).toMatchObject({ y: 600 });
-    expect(colors(moved.pixels!.data)).toEqual([[255, 255, 255], [0, 0, 0]]);
-    showAt(100, 600);
-    const written = await h.handle.artifacts!.screenshot({}, operation());
-    expect(colors(new Uint8Array(await written.arrayBuffer()))).toEqual([[255, 255, 255], [0, 0, 0]]);
-
-    showAt(100, 300, 600);
-    const moving = await h.handle.observe!({ pixels: true }, operation());
-    expect(moving.pixels).toBeUndefined();
-    const before = h.fake.of('screenshot').length;
-    showAt(100, 300, 600);
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('moved') });
-    expect(h.fake.of('screenshot')).toHaveLength(before + 2);
-  });
-
-  it('masks both places of a secure field that moved by less than a dp around the image', async () => {
-    const h = harness({ platform: 'android' });
-    shoot(h, encodePng({ width: 1170, height: 2532, channels: 3, pixels: new Uint8Array(1170 * 2532 * 3).fill(255) }));
-    await openHandle(h);
-    let left = 10;
-    h.fake.respond('snapshot', () => {
-      const rect = { x: left, y: 100, width: 100, height: 40 };
-      left = 10 + 2 / 3;
-      return { scale: 3, nodes: [{ depth: 0, role: 'android.widget.FrameLayout', rect: { x: 0, y: 0, width: 390, height: 844 } }, { depth: 1, role: 'android.widget.EditText', label: 'PIN', secure: true, rect }] };
-    });
-    const seen = await h.handle.observe!({ pixels: true }, operation());
-    expect(seen.maskedRegionCount).toBe(1);
-    const image = decodePng(seen.pixels!.data);
-    expect([29, 30, 331, 332].map((x) => pixelAt(image, x, 360)[0])).toEqual([255, 0, 0, 255]);
-  });
-
-  it('masks a secure field that appears only while the image is taken, and withholds one that keeps coming and going', async () => {
-    const h = harness();
-    shoot(h, encodePng({ width: 195, height: 422, channels: 4, pixels: new Uint8Array(195 * 422 * 4).fill(255) }));
-    await openHandle(h);
-    const showSecure = (...next: boolean[]): void => {
-      const app = { depth: 0, role: 'Application', label: 'Bank', rect: { x: 0, y: 0, width: 390, height: 844 } };
-      const pin = { depth: 1, role: 'SecureTextField', label: 'PIN', secure: true, rect: { x: 0, y: 600, width: 390, height: 40 } };
-      h.fake.respond('snapshot', () => {
-        const isShown = next.length > 1 ? next.shift() : next[0];
-        return { nodes: isShown === true ? [app, pin] : [app] };
-      });
-    };
-
-    showSecure(false, true);
-    const seen = await h.handle.observe!({ pixels: true }, operation());
-    expect(seen.maskedRegionCount).toBe(1);
-    expect(pixelAt(decodePng(seen.pixels!.data), 100, 310)).toEqual([0, 0, 0]);
-    showSecure(false, true);
-    const written = await h.handle.artifacts!.screenshot({}, operation());
-    expect(pixelAt(decodePng(new Uint8Array(await written.arrayBuffer())), 100, 310)).toEqual([0, 0, 0]);
-
-    showSecure(false, true, false);
-    expect((await h.handle.observe!({ pixels: true }, operation())).pixels).toBeUndefined();
-    showSecure(false, true, false);
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('withheld') });
-  });
-
-  it('asks for the secure fields behind a modal screen with every screenshot, and masks them', async () => {
-    const h = harness();
-    shoot(h, encodePng({ width: 390, height: 844, channels: 3, pixels: new Uint8Array(390 * 844 * 3).fill(255) }));
-    await openHandle(h);
-    const hiddenSecure = [{ x: 20, y: 80, width: 300, height: 44 }];
-    h.fake.respond('snapshot', (params) => ({
-      ...SETTINGS_SNAPSHOT,
-      nodes: SETTINGS_NODES.slice(0, 1),
-      ...(params.forScreenshot === true ? { hiddenSecure } : {}),
-    }));
-
-    const seen = await h.handle.observe!({ pixels: true }, operation());
-    const shot = new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer());
-
-    expect(seen.maskedRegionCount).toBe(1);
-    for (const image of [decodePng(seen.pixels!.data), decodePng(shot)]) {
-      expect(pixelAt(image, 100, 100)).toEqual([0, 0, 0]);
-      expect(pixelAt(image, 100, 300)).toEqual([255, 255, 255]);
-    }
-
-    hiddenSecure.push(NOWHERE);
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ code: 'POLICY_DENIED' });
-  });
-
-  it('masks a secure field on a screenshot that came back turned 90 degrees from the screen', async () => {
-    const h = harness();
-    shoot(h, encodePng({ width: 130, height: 282, channels: 3, pixels: new Uint8Array(130 * 282 * 3).fill(200) }));
-    h.fake.respond('snapshot', () => ({
-      viewport: { width: 844, height: 390 },
-      nodes: [
-        { depth: 0, role: 'application', label: 'Bank', rect: { x: 0, y: 0, width: 844, height: 390 } },
-        { depth: 1, role: 'SecureTextField', label: 'Password', secure: true, rect: { x: 100, y: 210, width: 300, height: 45 } },
-      ],
-    }));
-    await openHandle(h);
-
-    const capture = await h.handle.observe!({ pixels: true }, operation());
-    expect(capture.maskedRegionCount).toBe(1);
-    const shots = [capture.pixels!.data, new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer())];
-    for (const shot of shots) {
-      const image = decodePng(shot);
-      const at = (x: number, y: number) => [...image.pixels.subarray((y * image.width + x) * image.channels, (y * image.width + x) * image.channels + 3)];
-      expect(at(50, 80)).toEqual([0, 0, 0]);
-      expect(at(75, 200)).toEqual([0, 0, 0]);
-      expect(at(50, 200)).toEqual([200, 200, 200]);
-      expect(at(75, 80)).toEqual([200, 200, 200]);
-      expect(at(20, 77)).toEqual([200, 200, 200]);
-    }
   });
 
   const INPUTS: ReadonlyArray<readonly [string, DriverMethod, (h: Harness, op: EngineCall) => Promise<unknown>]> = [
@@ -580,10 +393,6 @@ describe('Android coordinates', () => {
   });
   const screenshotOf = (h: Harness, width: number, height: number, scale = 1) =>
     shoot(h, encodePng({ width, height, channels: 3, pixels: new Uint8Array(width * height * 3).fill(255) }), { width, height, scale });
-  const passwordAt = (h: Harness, width: number, height: number, density: number, rect: { x: number; y: number; width: number; height: number }) =>
-    h.fake.respond('snapshot', () =>
-      screen(width, height, density, [{ depth: 1, role: 'android.widget.EditText', label: 'Password', secure: true, rect: dp(rect, density) }]),
-    );
   const resolvedScale = ({ pixels, viewport }: EngineSnapshot) => pixels!.scale ?? decodePng(pixels!.data).width / viewport.width;
   const tapPad = (h: Harness) =>
     h.fake.respond('snapshot', () =>
@@ -604,35 +413,6 @@ describe('Android coordinates', () => {
     expect(h.fake.lastArgs('swipe')).toMatchObject({ from: { x: 160, y: 450 }, to: { x: 40, y: 400 } });
   });
 
-  it('masks a secure field at density scale on full-display and taller system-bar captures', async () => {
-    const h = harness({ platform: 'android' });
-    screenshotOf(h, 1080, 2400, 2.625);
-    await openHandle(h);
-    passwordAt(h, 1080, 2400, 2.625, { x: 0, y: 2100, width: 1080, height: 150 });
-
-    const full = await h.handle.observe!({ pixels: true }, operation());
-    expect(full.maskedRegionCount).toBe(1);
-    const decoded = decodePng(full.pixels!.data);
-    expect(pixelAt(decoded, 540, 2100)).toEqual([0, 0, 0]);
-    expect(pixelAt(decoded, 540, 2249)).toEqual([0, 0, 0]);
-    expect(pixelAt(decoded, 540, 2090)).toEqual([255, 255, 255]);
-    expect(pixelAt(decoded, 540, 2260)).toEqual([255, 255, 255]);
-    const scale = resolvedScale(full);
-    expect(scale).toBe(2.625);
-    expect({ width: Math.round(decoded.width / scale), height: Math.round(decoded.height / scale) }).toEqual({ width: 411, height: 914 });
-
-    passwordAt(h, 1080, 2274, 2.625, { x: 0, y: 1500, width: 1080, height: 150 });
-    const barObs = await h.handle.observe!({ pixels: true }, operation());
-    const barShot = decodePng(new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer()));
-    expect(barObs.maskedRegionCount).toBe(1);
-    for (const image of [decodePng(barObs.pixels!.data), barShot]) {
-      expect(pixelAt(image, 540, 1500)).toEqual([0, 0, 0]);
-      expect(pixelAt(image, 540, 1649)).toEqual([0, 0, 0]);
-      expect(pixelAt(image, 540, 1490)).toEqual([255, 255, 255]);
-      expect(pixelAt(image, 540, 1660)).toEqual([255, 255, 255]);
-    }
-  });
-
   it('reads a landscape screenshot at the display density when the window beside a side navigation bar is narrower than the image', async () => {
     const h = harness({ platform: 'android' });
     screenshotOf(h, 2400, 1080, 2.625);
@@ -645,52 +425,7 @@ describe('Android coordinates', () => {
     expect(resolvedScale(snapshot)).toBe(2.625);
   });
 
-  it('withholds a screenshot with a secure field when image geometry does not match the screen', async () => {
-    const sideBar = harness({ platform: 'android' });
-    screenshotOf(sideBar, 2400, 1080, 2.625);
-    await openHandle(sideBar);
-    passwordAt(sideBar, 2274, 1080, 2.625, { x: 600, y: 500, width: 800, height: 100 });
-    await expect(sideBar.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({
-      code: 'ENGINE_FAILURE',
-      message: expect.stringContaining('size doesn\'t match the screen'),
-    });
-    const sideBarObs = await sideBar.handle.observe!({ pixels: true }, operation());
-    expect(sideBarObs.pixels).toBeUndefined();
-    expect(sideBarObs.maskedRegionCount).toBe(0);
-
-    const undersized = harness({ platform: 'android', coordinates: 'px' });
-    screenshotOf(undersized, 1080, 2400);
-    await openHandle(undersized);
-    undersized.fake.respond('snapshot', () => ({
-      nodes: [
-        { depth: 0, role: 'android.widget.FrameLayout', rect: { x: 0, y: 0, width: 2400, height: 1080 } },
-        { depth: 1, role: 'android.widget.EditText', label: 'Password', secure: true, rect: { x: 600, y: 500, width: 800, height: 100 } },
-      ],
-      viewport: { width: 2400, height: 1080 },
-      appBundleId: ANDROID_APP_PACKAGE,
-    }));
-    await expect(undersized.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
-    const undersizedObs = await undersized.handle.observe!({ pixels: true }, operation());
-    expect(undersizedObs.pixels).toBeUndefined();
-    expect(undersizedObs.maskedRegionCount).toBe(0);
-  });
-
-  it('withholds a screenshot with a secure field when the display density changed between the capture and the screenshot', async () => {
-    const h = harness({ platform: 'android' });
-    screenshotOf(h, 1080, 2400, 3);
-    await openHandle(h);
-    passwordAt(h, 1080, 2400, 2.625, { x: 0, y: 1500, width: 1080, height: 150 });
-
-    await expect(h.handle.artifacts!.screenshot({}, operation())).rejects.toMatchObject({
-      code: 'ENGINE_FAILURE',
-      message: expect.stringMatching(/display density changed/),
-    });
-    const snapshot = await h.handle.observe!({ pixels: true }, operation());
-    expect(snapshot.pixels).toBeUndefined();
-    expect(snapshot.maskedRegionCount).toBe(0);
-  });
-
-  it('keeps physical pixel bounds and viewport with coordinates: px, sends points as given, and masks secure fields', async () => {
+  it('keeps physical pixel bounds and viewport with coordinates: px, and sends points as given', async () => {
     const h = harness({ platform: 'android', coordinates: 'px' });
     screenshotOf(h, 1080, 2400);
     await openHandle(h);
@@ -707,16 +442,7 @@ describe('Android coordinates', () => {
     const snapshot = await h.handle.observe!({ pixels: true }, operation());
     expect(snapshot.viewport).toEqual({ width: 1080, height: 2400 });
     expect(named(snapshot.root, 'Pad').rect).toEqual({ x: 105, y: 1050, width: 630, height: 263 });
-    expect(snapshot.maskedRegionCount).toBe(1);
-    const decoded = decodePng(snapshot.pixels!.data);
-    expect([decoded.width, decoded.height, resolvedScale(snapshot)]).toEqual([1080, 2400, 1]);
-    expect(pixelAt(decoded, 540, 2100)).toEqual([0, 0, 0]);
-    expect(pixelAt(decoded, 540, 2249)).toEqual([0, 0, 0]);
-    expect(pixelAt(decoded, 540, 2090)).toEqual([255, 255, 255]);
-    expect(pixelAt(decoded, 540, 2260)).toEqual([255, 255, 255]);
-    const written = decodePng(new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer()));
-    expect(pixelAt(written, 540, 2100)).toEqual([0, 0, 0]);
-    expect(pixelAt(written, 540, 2090)).toEqual([255, 255, 255]);
+    expect(resolvedScale(snapshot)).toBe(1);
 
     await h.handle.performAt!({ x: 420, y: 1181 }, { kind: 'tap' }, testCall());
     expect(h.fake.lastArgs('tap')).toEqual({ point: { x: 420, y: 1181 } });

@@ -24,8 +24,9 @@ export interface StoredArtifact {
   /** Report-relative path with `/` separators. */
   readonly path: string;
   /**
-   * How much of the file the runner masked, as the report records it. A
-   * `download` is `incomplete` unless the runner ran it as text through the
+   * How much of the file the runner rewrote, as the report records it. A
+   * `screenshot` and a `video` are `incomplete`: they show whatever the
+   * screen showed. A `download` is `incomplete` unless the runner ran it as text through the
    * session's secret values; a store that exports only what the runner
    * vouches for reads this rather than the kind.
    */
