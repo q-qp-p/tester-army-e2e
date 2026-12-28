@@ -22,7 +22,7 @@ mod typing;
 mod values;
 
 use pointer::*;
-pub use pointer::{PointTarget, Sheet, pointer_at};
+pub use pointer::{PointTarget, Sheet, mouse_down, mouse_move, mouse_up, pointer_at, release_pointer};
 pub use scroll::scroll_bar;
 use scroll::*;
 use select::*;

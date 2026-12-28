@@ -24,6 +24,7 @@ mod launch;
 mod layout;
 #[cfg(target_os = "macos")]
 mod menu;
+mod mouse;
 mod refs;
 mod roles;
 mod runs;
@@ -335,14 +336,14 @@ pub async fn act(options: ActOptions) -> Value {
     .await
 }
 
-/// A fresh id for one call's input (`act`, `typeText`, `press`, `pointer`, `launch`, `reopen`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
+/// A fresh id for one call's input (`act`, `typeText`, `press`, `pointer`, `mouseMove`, `mouseDown`, `mouseUp`, `launch`, `reopen`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
 /// thread shares the addon, and with it the ids `cancelInput` reaches.
 #[napi]
 pub fn input_id() -> u32 {
     runs::next_input_id()
 }
 
-/// Stops the call (`act`, `typeText`, `press`, `pointer`, `launch`, `reopen`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent.
+/// Stops the call (`act`, `typeText`, `press`, `pointer`, `mouseMove`, `mouseDown`, `mouseUp`, `launch`, `reopen`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent.
 #[napi]
 pub fn cancel_input(input_id: u32) {
     runs::cancel_input(input_id);
@@ -509,6 +510,21 @@ pub struct PointerTarget {
     pub content: Option<bool>,
 }
 
+/// Converts an optional NAPI `PointerTarget` into the internal `actions::PointTarget`.
+fn parse_pointer_target(target: Option<PointerTarget>) -> Outcome<Option<actions::PointTarget>> {
+    match target {
+        Some(target) => {
+            let sheet = match (target.sheet, target.sheet_id) {
+                (false, _) => Sheet::None,
+                (true, Some(key)) => Sheet::Key(key),
+                (true, None) => Sheet::Unnamed,
+            };
+            Ok(Some(actions::PointTarget { pid: target.pid, window: window_id(&target.window_id)?, sheet, content: target.content.unwrap_or(false) }))
+        }
+        None => Ok(None),
+    }
+}
+
 /// Physical pointer input at a point on screen: `tap`, `doubleTap`, `secondaryTap`, or `hover`. `inputId` names it, so
 /// `cancelInput` stops what it has yet to send. With `target`, no click goes once another window, a new sheet, or
 /// another app took the focus from that window.
@@ -517,19 +533,94 @@ pub async fn pointer(x: f64, y: f64, kind: String, input_id: Option<u32>, timeou
     // No budget given: the call sends at once, as before `timeoutMs` was passed.
     let deadline = deadline(timeout_ms.unwrap_or(60_000.0));
     blocking(move || {
-        let target = match target {
-            Some(target) => {
-                let sheet = match (target.sheet, target.sheet_id) {
-                    (false, _) => Sheet::None,
-                    (true, Some(key)) => Sheet::Key(key),
-                    (true, None) => Sheet::Unnamed,
-                };
-                Some(actions::PointTarget { pid: target.pid, window: window_id(&target.window_id)?, sheet, content: target.content.unwrap_or(false) })
-            }
-            None => None,
-        };
+        let target = parse_pointer_target(target)?;
         actions::pointer_at(x, y, &kind, input_id, deadline, target)?;
         Ok(serde_json::json!({}))
+    })
+    .await
+}
+
+#[napi(object)]
+pub struct MouseMoveOptions {
+    pub x: f64,
+    pub y: f64,
+    /// Number of pointer events along the path from the last point to `(x, y)`. Default: `1` when no button is held, or interpolated steps while dragging.
+    pub steps: Option<u32>,
+    /// Names the session holding the pointer (an id from `inputId`), so held buttons send drag events and `releasePointer` can release them on cleanup.
+    pub pointer_holder: u32,
+    /// Names this move, so `cancelInput` can stop it before it sends input.
+    pub input_id: Option<u32>,
+    pub timeout_ms: f64,
+    pub target: Option<PointerTarget>,
+}
+
+/// Moves the real pointer to `(x, y)` on screen, sending drag events while `pointerHolder` holds a mouse button down.
+#[napi(ts_return_type = "Promise<Envelope<unknown>>")]
+pub async fn mouse_move(options: MouseMoveOptions) -> Value {
+    let deadline = deadline(options.timeout_ms);
+    blocking(move || {
+        let target = parse_pointer_target(options.target)?;
+        actions::mouse_move(options.x, options.y, options.steps, options.pointer_holder, options.input_id, deadline, target)?;
+        Ok(serde_json::json!({}))
+    })
+    .await
+}
+
+#[napi(object)]
+pub struct MouseDownOptions {
+    pub x: f64,
+    pub y: f64,
+    /// `left`, `right`, or `middle`.
+    pub button: String,
+    /// Names the session holding the pointer (an id from `inputId`).
+    pub pointer_holder: u32,
+    /// Names this press, so `cancelInput` can stop it before it sends input.
+    pub input_id: Option<u32>,
+    pub timeout_ms: f64,
+    pub target: Option<PointerTarget>,
+}
+
+/// Presses a physical mouse button down at `(x, y)` without releasing it.
+#[napi(ts_return_type = "Promise<Envelope<unknown>>")]
+pub async fn mouse_down(options: MouseDownOptions) -> Value {
+    let deadline = deadline(options.timeout_ms);
+    blocking(move || {
+        let target = parse_pointer_target(options.target)?;
+        actions::mouse_down(options.x, options.y, &options.button, options.pointer_holder, options.input_id, deadline, target)?;
+        Ok(serde_json::json!({}))
+    })
+    .await
+}
+
+#[napi(object)]
+pub struct MouseUpOptions {
+    /// `left`, `right`, or `middle`.
+    pub button: String,
+    /// Names the session holding the pointer (an id from `inputId`).
+    pub pointer_holder: u32,
+    /// Names this release, so `cancelInput` can stop it before it sends input.
+    pub input_id: Option<u32>,
+    pub timeout_ms: f64,
+}
+
+/// Releases a physical mouse button held by `pointerHolder` at its last posted point. A button not held by `pointerHolder` is a no-op.
+#[napi(ts_return_type = "Promise<Envelope<unknown>>")]
+pub async fn mouse_up(options: MouseUpOptions) -> Value {
+    let deadline = deadline(options.timeout_ms);
+    blocking(move || {
+        actions::mouse_up(&options.button, options.pointer_holder, options.input_id, deadline)?;
+        Ok(serde_json::json!({}))
+    })
+    .await
+}
+
+/// Releases every physical mouse button still held by `holder` (a `pointerHolder` given to `mouseDown`) and clears its
+/// pointer state. Answers how many buttons were released.
+#[napi(ts_return_type = "Promise<Envelope<{ readonly released: number }>>")]
+pub async fn release_pointer(holder: u32) -> Value {
+    blocking(move || {
+        let released = actions::release_pointer(holder)?;
+        Ok(serde_json::json!({ "released": released }))
     })
     .await
 }

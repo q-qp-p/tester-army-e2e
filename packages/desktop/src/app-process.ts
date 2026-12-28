@@ -174,10 +174,15 @@ export class AppProcess {
     return this.lifecycle.run(() => this.quitNow(signal, timeoutMs), signal);
   }
 
-  quitLaunched(signal: AbortSignal, timeoutMs: number, refusal: () => Error): Promise<void> {
+  quitLaunched(signal: AbortSignal, timeoutMs: number, refusal: () => Error, beforeQuit?: () => Promise<(() => void) | void>): Promise<void> {
     return this.lifecycle.run(async () => {
       if (this.attached) throw refusal();
-      await this.quitNow(signal, timeoutMs);
+      const finish = await beforeQuit?.();
+      try {
+        await this.quitNow(signal, timeoutMs);
+      } finally {
+        finish?.();
+      }
     }, signal);
   }
 

@@ -19,7 +19,7 @@ export interface ActOptions {
   timeoutMs: number
 }
 
-/** Stops the call (`act`, `typeText`, `press`, `pointer`, `launch`, `reopen`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent. */
+/** Stops the call (`act`, `typeText`, `press`, `pointer`, `mouseMove`, `mouseDown`, `mouseUp`, `launch`, `reopen`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent. */
 export declare function cancelInput(inputId: number): void
 
 /**
@@ -44,7 +44,7 @@ export declare function forgetProcess(pid: number): void
 export declare function inDock(pid: number): boolean | null
 
 /**
- * A fresh id for one call's input (`act`, `typeText`, `press`, `pointer`, `launch`, `reopen`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
+ * A fresh id for one call's input (`act`, `typeText`, `press`, `pointer`, `mouseMove`, `mouseDown`, `mouseUp`, `launch`, `reopen`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
  * thread shares the addon, and with it the ids `cancelInput` reaches.
  */
 export declare function inputId(): number
@@ -98,6 +98,51 @@ export interface MenuLevelOptions {
   pid: number
   /** One title per level from the menu bar down, each matched exactly; empty for the menu bar's own items. */
   path: Array<string>
+  timeoutMs: number
+}
+
+/** Presses a physical mouse button down at `(x, y)` without releasing it. */
+export declare function mouseDown(options: MouseDownOptions): Promise<Envelope<unknown>>
+
+export interface MouseDownOptions {
+  x: number
+  y: number
+  /** `left`, `right`, or `middle`. */
+  button: string
+  /** Names the session holding the pointer (an id from `inputId`). */
+  pointerHolder: number
+  /** Names this press, so `cancelInput` can stop it before it sends input. */
+  inputId?: number
+  timeoutMs: number
+  target?: PointerTarget
+}
+
+/** Moves the real pointer to `(x, y)` on screen, sending drag events while `pointerHolder` holds a mouse button down. */
+export declare function mouseMove(options: MouseMoveOptions): Promise<Envelope<unknown>>
+
+export interface MouseMoveOptions {
+  x: number
+  y: number
+  /** Number of pointer events along the path from the last point to `(x, y)`. Default: `1` when no button is held, or interpolated steps while dragging. */
+  steps?: number
+  /** Names the session holding the pointer (an id from `inputId`), so held buttons send drag events and `releasePointer` can release them on cleanup. */
+  pointerHolder: number
+  /** Names this move, so `cancelInput` can stop it before it sends input. */
+  inputId?: number
+  timeoutMs: number
+  target?: PointerTarget
+}
+
+/** Releases a physical mouse button held by `pointerHolder` at its last posted point. A button not held by `pointerHolder` is a no-op. */
+export declare function mouseUp(options: MouseUpOptions): Promise<Envelope<unknown>>
+
+export interface MouseUpOptions {
+  /** `left`, `right`, or `middle`. */
+  button: string
+  /** Names the session holding the pointer (an id from `inputId`). */
+  pointerHolder: number
+  /** Names this release, so `cancelInput` can stop it before it sends input. */
+  inputId?: number
   timeoutMs: number
 }
 
@@ -170,6 +215,12 @@ export declare function processStarted(pid: number): number | null
  * Answers whether it went back. Never reports what the clipboard holds. The Windows backend keeps none.
  */
 export declare function releaseClipboard(holder: number): Promise<Envelope<{ readonly restored: boolean }>>
+
+/**
+ * Releases every physical mouse button still held by `holder` (a `pointerHolder` given to `mouseDown`) and clears its
+ * pointer state. Answers how many buttons were released.
+ */
+export declare function releasePointer(holder: number): Promise<Envelope<{ readonly released: number }>>
 
 /**
  * Sends a running app that shows no window the reopen event, as a click on its Dock icon does, without bringing it

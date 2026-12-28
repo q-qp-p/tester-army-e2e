@@ -1,7 +1,7 @@
-import { test as base } from '@e2e-dev/desktop';
-import { expect, type WindowScreen } from 'e2e';
+import { test as base, type DesktopScreen } from '@e2e-dev/desktop';
+import { expect } from 'e2e';
 
-const test = base.extend<{ controls: WindowScreen }>({
+const test = base.extend<{ controls: DesktopScreen }>({
   controls: [
     async ({ app, context, screen }, use) => {
       await app.open();
@@ -51,5 +51,23 @@ test.describe('physical input', () => {
     await note.pressSequentially('by hand');
     await note.press('Enter');
     await expect(controls.getByTestId('controls-status')).toHaveText('Submitted: by hand');
+  });
+
+  test('pauses a drag midway while keeping the mouse button down, inspects the preview, then releases to commit', async ({ controls }) => {
+    const timeline = controls.getByTestId('timeline');
+    const box = await timeline.boundingBox();
+    expect(box).not.toBeNull();
+    const y = box!.y + box!.height / 2;
+    await controls.mouse.move(box!.x + box!.width * 0.25, y);
+    await controls.mouse.down();
+    await controls.mouse.move(box!.x + box!.width * 0.5, y);
+    await expect(controls.getByTestId('timeline-preview')).toHaveText('Preview 50%');
+    await expect(controls.getByTestId('timeline-committed')).toHaveText('Uncommitted');
+    await controls.mouse.move(box!.x + box!.width * 0.75, y);
+    await expect(controls.getByTestId('timeline-preview')).toHaveText('Preview 75%');
+    await expect(controls.getByTestId('timeline-committed')).toHaveText('Uncommitted');
+    await controls.mouse.up();
+    await expect(controls.getByTestId('timeline-committed')).toHaveText('Committed 75%');
+    await expect(controls.getByTestId('timeline-preview')).toHaveText('Idle');
   });
 });

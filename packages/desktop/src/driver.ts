@@ -4,7 +4,7 @@ import { EngineError, isTimeoutReason } from '@e2e-dev/core/engine';
 import type * as native from './native.ts';
 import type { Rect } from './nodes.ts';
 
-export type { ActOptions, LaunchOptions, PointerTarget, PressOptions } from './native.ts';
+export type { ActOptions, LaunchOptions, MouseMoveOptions, PointerTarget, PressOptions } from './native.ts';
 
 type Native = typeof native;
 

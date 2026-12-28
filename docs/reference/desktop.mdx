@@ -111,7 +111,7 @@ desktop({ physicalInput: true }); // default: false
 
 Turns on the real pointer and keyboard. A launch brings the app forward (a copy it [attaches](#attach) to stays where it is), keys and
 typing go through the real keyboard, and the engine also offers `doubleTap`,
-`hover`, and taps at a point. [Input](#input) lists what each
+`hover`, taps at a point, and [`screen.mouse`](#screen-mouse). [Input](#input) lists what each
 mode sends and what it refuses.
 
 #### `settle`
@@ -333,9 +333,10 @@ test('quits and reopens', async ({ app, screen }) => {
 | [`platform`](#platform) | `'macos' \| 'windows'` |
 | `metadata` | `DesktopMetadata`: `{ driverVersion }` |
 | [`screen.keyboard`](#screen-keyboard) | `{ press, type }` |
+| [`screen.mouse`](#screen-mouse) | `DesktopMouse`: `{ move, down, up }` |
 | [`app.close`](#close) | `Promise<void>` |
 
-`screen.keyboard` is on each screen. Every async member is a recorded step,
+`screen.keyboard` and `screen.mouse` are on each screen. Every async member is a recorded step,
 bounded by [`actionTimeout`](/reference/config#actiontimeout).
 
 | Throws | When |
@@ -388,6 +389,45 @@ await screen.keyboard.type('hello');
 | `ACTION_FAILED` | `press`: the app runs but has no window, or, without `physicalInput`, the active window is not the app's key window or (on macOS) the shortcut's menu item is disabled while the app is in the background, or (on Windows) a dialog keeps the window disabled past the timeout. On macOS, also a [Copy, Cut, or Paste in the background](#keys) with no text selected, nothing copied, or a password field, or a background edit whose focused field moved to another window of the app. Nothing was sent. |
 | `INVALID_ARGUMENT` | `type`: `text` is not a string. |
 | `ACTION_FAILED` | `type`: the app runs with no window, the window is not the app's key window (without `physicalInput`), the focused control is disabled or belongs to a status item, the text holds a NUL character, or (for the agent's untargeted `type` with `replace: true`) no editable text field has keyboard focus. Nothing was sent when refused before the first key; if focus or the key window changes mid-typing, earlier characters may already have reached the app. |
+
+<a id="mouse" />
+
+#### `screen.mouse`
+
+```ts
+readonly mouse: DesktopMouse;
+```
+
+```ts
+const box = await screen.getByTestId('timeline').boundingBox();
+const y = box!.y + box!.height / 2;
+await screen.mouse.move(box!.x + box!.width * 0.25, y);
+await screen.mouse.down();
+await screen.mouse.move(box!.x + box!.width * 0.5, y);
+await expect(screen.getByTestId('preview')).toHaveText('50%');
+await screen.mouse.up();
+await expect(screen.getByTestId('committed')).toHaveText('50%');
+```
+
+| Method | Returns |
+| --- | --- |
+| `move(x, y, options?)` | `Promise<void>` |
+| `down(options?)` | `Promise<void>` |
+| `up(options?)` | `Promise<void>` |
+
+- Requires [`desktop({ physicalInput: true })`](#physicalinput). Coordinates are in window points from the screen's top-left corner, the same coordinate space as `locator.boundingBox()`.
+- `move(x, y, { steps?, timeout? })` moves the real pointer inside the screen's window. While a button is held down, it sends drag events and interpolates intermediate points along the path by default so AppKit and SwiftUI drag handlers update while the button stays down. Pass `steps` (a whole number from `1` to `1000`) to choose the event count when moving from a previous `move()` position in the same window; the first `move()` in a session, a non-drag `move()` onto a different window, or a `move()` after another physical pointer action jumps directly to `(x, y)` in one event.
+- `down({ button?, timeout? })` presses `'left'` (default), `'right'`, or `'middle'` at the pointer's current position in that window without releasing it. Call `move(x, y)` on that screen first (and again after `tapAt`, `doubleTap`, or `hover`).
+- `up({ button?, timeout? })` releases a button held on this screen (the screen that pressed it or last dragged it). Calling `up()` for a button not held on this screen does nothing.
+- Any button still held when a test ends, fails, closes the app, or restarts the app is released automatically so the host mouse button does not stay stuck down.
+- While a button is held down, other physical pointer actions (`tapAt`, `doubleTap`, `secondaryTap`, `hover`) fail with `ACTION_FAILED` until you call `up()`.
+
+| Throws | When |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | `physicalInput` is `false`. |
+| `INVALID_ARGUMENT` | `x` or `y` is not a finite number, `steps` is not a whole number from `1` to `1000`, `button` is not `'left'`, `'right'`, or `'middle'`, or an unknown option is passed. |
+| `APP_NOT_OPEN` | The app is not running. |
+| `ACTION_FAILED` | `(x, y)` is outside the window, `down()` is called before `move()` on that window or for a button that is already held down, the screen closed, or another app covers the point. |
 
 <a id="closeapp" />
 
@@ -503,7 +543,7 @@ background, like document-based apps, need `--headed` or
 
 ### Physical input
 
-`doubleTap`, `hover`, and coordinate taps require
+`doubleTap`, `hover`, coordinate taps, and [`screen.mouse`](#screen-mouse) require
 `desktop({ physicalInput: true })`, which brings the app forward and uses the
 real pointer. Keys and typing then use the real keyboard.
 

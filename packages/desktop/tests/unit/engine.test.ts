@@ -3,7 +3,7 @@ import { decodeSync } from '@swc/anyfiles-image';
 import { EngineError, type EngineCall, type EngineEvent, type EngineStepFactory, type EngineStepOptions, type EngineRuntime, type Screen } from '@e2e-dev/core/engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineDesktop, desktop } from '../../src/engine.ts';
-import type { DesktopExtension } from '../../src/fixtures.ts';
+import type { DesktopExtension, DesktopMouse } from '../../src/fixtures.ts';
 import { resolveOptions, type DesktopAppOptions } from '../../src/options.ts';
 import { DesktopSurface } from '../../src/surface.ts';
 import { alive, fakeDriver, killSpawned, snapshotAnswer, type Answer, type FakeDriver } from '../helpers/fake-driver.ts';
@@ -277,12 +277,25 @@ describe('desktop(): runtime and handles', () => {
     await expect(handle.openApp?.({ restart: true }, call({ signal: spent }))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
   });
 
-  it('adds only app.open and driver metadata, both revoked when the handle closes', async () => {
+  it('adds app.open, driver metadata, and screen.mouse, all revoked when the handle closes', async () => {
     const { runtime, fake } = await started();
     const handle = await runtime.launch({ signal });
     const extension = handle.extend!(steps, {} as Screen);
-    expect(Object.keys(extension).toSorted()).toEqual(['metadata']);
+    expect(Object.keys(extension).toSorted()).toEqual(['metadata', 'screen']);
     expect(extension.metadata?.driverVersion).toBeTypeOf('string');
+    const screenMembers = extension.screen!({} as Screen, steps);
+    expect(Object.keys(screenMembers)).toEqual(['mouse']);
+    const mouse = screenMembers.mouse as DesktopMouse;
+    await expect(mouse.move(Number.NaN, 10)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.move(10, 10, { steps: 0 })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.move(10, 10, { steps: 1.5 })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.move(10, 10, { steps: 1001 })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.move(10, 10, { steps: 4_294_967_297 })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.move(10, 10, { unknown: true } as never)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.down({ button: 'side' as never })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.down({ button: null as never })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.up({ button: null as never })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.up({ unknown: true } as never)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(handle.openApp!([], call())).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(handle.openApp!({ unknown: true }, call())).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(handle.observe!({}, call())).rejects.toMatchObject({ code: 'INVALID_STATE' });
@@ -291,6 +304,7 @@ describe('desktop(): runtime and handles', () => {
     expect(fake.of('press').at(-1)?.args[0]).toMatchObject({ combo: 'return' });
     await handle.dispose({ signal });
     await expect(handle.openApp!(undefined, call())).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    await expect(mouse.move(10, 10)).rejects.toThrow(/closed|disposed/);
     expect(() => extension.metadata?.driverVersion).toThrow(/closed|disposed/);
   });
 });

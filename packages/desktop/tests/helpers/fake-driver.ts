@@ -16,7 +16,7 @@ export interface Answer {
 
 export type Scripted = Answer | ((fake: FakeDriver, args: readonly unknown[]) => Answer);
 
-type AsyncMethod = 'launch' | 'runningCopies' | 'reopen' | 'listWindows' | 'snapshot' | 'statusItems' | 'act' | 'typeText' | 'press' | 'releaseClipboard' | 'focusWindow' | 'closeWindow' | 'pointer' | 'screenshot';
+type AsyncMethod = 'launch' | 'runningCopies' | 'reopen' | 'listWindows' | 'snapshot' | 'statusItems' | 'act' | 'typeText' | 'press' | 'releaseClipboard' | 'releasePointer' | 'focusWindow' | 'closeWindow' | 'pointer' | 'mouseMove' | 'mouseDown' | 'mouseUp' | 'screenshot';
 
 export type Scenario = Partial<Record<AsyncMethod, readonly Scripted[]>>;
 
@@ -191,6 +191,22 @@ export class FakeDriver implements DesktopDriver {
   pointer(x: number, y: number, kind: string, inputId?: number | null, timeoutMs?: number | null, target?: PointerTarget | null): Promise<Envelope<unknown>> {
     this.pointerOptions.push({ inputId: inputId ?? undefined, timeoutMs: timeoutMs ?? undefined, target: target ?? undefined });
     return this.answer('pointer', [x, y, kind], ok({}));
+  }
+
+  mouseMove(options: Parameters<DesktopDriver['mouseMove']>[0]): Promise<Envelope<unknown>> {
+    return this.answer('mouseMove', [options], ok({}));
+  }
+
+  mouseDown(options: Parameters<DesktopDriver['mouseDown']>[0]): Promise<Envelope<unknown>> {
+    return this.answer('mouseDown', [options], ok({}));
+  }
+
+  mouseUp(options: Parameters<DesktopDriver['mouseUp']>[0]): Promise<Envelope<unknown>> {
+    return this.answer('mouseUp', [options], ok({}));
+  }
+
+  releasePointer(holder: number): Promise<Envelope<{ readonly released: number }>> {
+    return this.answer('releasePointer', [holder], ok({ released: 0 }));
   }
 
   menuBar(): Promise<Envelope<readonly RawMenuItem[]>> {

@@ -1,6 +1,6 @@
 import { launch, type WindowScreen } from '@e2e-dev/core';
 import { createTest, defineConfig, expect, test as e2eTest, type E2EConfig } from 'e2e';
-import { desktop, test, type DesktopFixtures } from '../../src/index.ts';
+import { desktop, test, type DesktopFixtures, type DesktopMouse, type DesktopScreen } from '../../src/index.ts';
 
 // @ts-expect-error the app needs an installed bundle or a build
 desktop({ app: {} });
@@ -8,8 +8,10 @@ desktop({ app: { bundleId: 'shop', appPath: 'Shop.app' } });
 (desktop({ app: { bundleId: 'com.example.app' } }).platform satisfies 'macos' | 'windows' | undefined);
 
 declare const fixtures: DesktopFixtures;
+void (fixtures.context.screens() satisfies Promise<readonly DesktopScreen[]>);
 void (fixtures.context.screens() satisfies Promise<readonly WindowScreen[]>);
-void (fixtures.context.waitForScreen({ title: 'Settings' }) satisfies Promise<WindowScreen>);
+void (fixtures.context.waitForScreen({ title: 'Settings' }) satisfies Promise<DesktopScreen>);
+(fixtures.screen.mouse satisfies DesktopMouse);
 void (fixtures.app.open({ timeout: 30_000 }) satisfies Promise<void>);
 void (fixtures.app.open({ restart: true }) satisfies Promise<void>);
 void (fixtures.context.app.close() satisfies Promise<void>);
@@ -31,6 +33,9 @@ void fixtures.launch({ name: 'second' });
 fixtures.desktop satisfies unknown;
 test('a desktop test can launch a client on another target', async ({ context, screen, launch: launchClient }) => {
   await screen.keyboard.press('Enter');
+  await screen.mouse.move(10, 20, { steps: 3 });
+  await screen.mouse.down({ button: 'left' });
+  await screen.mouse.up();
   await expect(screen).toHaveTitle('Notes');
   await expect(screen).not.toHaveTitle('Settings');
   // @ts-expect-error desktop windows have no URL

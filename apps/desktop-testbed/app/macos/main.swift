@@ -141,6 +141,41 @@ final class HoverTarget: NSView {
   }
 }
 
+/// A timeline scrubber that shows a live preview while the mouse button stays down and commits only on release.
+final class TimelineScrubber: NSView {
+  var onPreview: (Int) -> Void = { _ in }
+  var onCommit: (Int) -> Void = { _ in }
+  private var dragging = false
+
+  private func percent(for event: NSEvent) -> Int {
+    guard bounds.width > 0 else { return 0 }
+    let local = convert(event.locationInWindow, from: nil)
+    let ratio = min(max(local.x / bounds.width, 0), 1)
+    return Int((ratio * 100).rounded())
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    dragging = true
+    onPreview(percent(for: event))
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    guard dragging else { return }
+    onPreview(percent(for: event))
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    guard dragging else { return }
+    dragging = false
+    onCommit(percent(for: event))
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    NSColor.systemIndigo.setFill()
+    bounds.fill()
+  }
+}
+
 /// A button that reports a double click, which only the real pointer sends.
 final class DoubleClickButton: NSButton {
   var onDoubleClick: () -> Void = {}
@@ -181,6 +216,8 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
   // The hover target reports to a label of its own: a pointer left over it (by the physical-input suite) enters it again when a
   // menu closes, and must not overwrite what another test reads from the status line.
   let hoverStatus = NSTextField(labelWithString: "Not hovered")
+  let timelinePreview = NSTextField(labelWithString: "Idle")
+  let timelineCommitted = NSTextField(labelWithString: "Uncommitted")
   let items = (1...40).map { "Item \($0)" }
   let table = NSTableView()
   // A table whose rows show two cells each, two of them alike: a row is named by all its text.
@@ -326,6 +363,23 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
     hover.widthAnchor.constraint(equalToConstant: 120).isActive = true
     hover.heightAnchor.constraint(equalToConstant: 30).isActive = true
 
+    let timeline = TimelineScrubber()
+    timeline.setAccessibilityElement(true)
+    timeline.setAccessibilityRole(.group)
+    timeline.setAccessibilityLabel("Timeline")
+    timeline.setAccessibilityIdentifier("timeline")
+    timeline.onPreview = { [weak self] pct in self?.timelinePreview.stringValue = "Preview \(pct)%" }
+    timeline.onCommit = { [weak self] pct in
+      self?.timelinePreview.stringValue = "Idle"
+      self?.timelineCommitted.stringValue = "Committed \(pct)%"
+    }
+    timelinePreview.setAccessibilityIdentifier("timeline-preview")
+    timelineCommitted.setAccessibilityIdentifier("timeline-committed")
+    timeline.widthAnchor.constraint(equalToConstant: 200).isActive = true
+    timeline.heightAnchor.constraint(equalToConstant: 24).isActive = true
+    let pointerTargets = NSStackView(views: [hover, timeline])
+    let timelineRow = NSStackView(views: [timelinePreview, timelineCommitted])
+
     let draft = NSHostingView(rootView: DraftAlert { [weak self] text in self?.status.stringValue = text })
 
     // A value named by the label beside it, as a status bar's "Words: 5": a text query for the label must find the label alone.
@@ -334,7 +388,7 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
     wordCount.setAccessibilityLabel("Words")
     let words = NSStackView(views: [wordsLabel, wordCount])
 
-    let stack = NSStackView(views: [scroll, accountScroll, note, opener, tags, handoff, tabs, options, volume, disabled, enableLater, size, agree, closeTab, draft, double, hover, words, hoverStatus, status])
+    let stack = NSStackView(views: [scroll, accountScroll, note, opener, tags, handoff, tabs, options, volume, disabled, enableLater, size, agree, closeTab, draft, double, pointerTargets, timelineRow, words, hoverStatus, status])
     stack.orientation = .vertical
     stack.alignment = .leading
     stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)

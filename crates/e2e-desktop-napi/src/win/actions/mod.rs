@@ -32,8 +32,8 @@ use windows::core::{BSTR, Interface, PCWSTR};
 mod pointer;
 mod select;
 
-pub use pointer::pointer_at;
 use pointer::pointer_on;
+pub use pointer::{mouse_down, mouse_move, mouse_up, pointer_at, release_pointer};
 use select::{notify_selection, parent, select};
 
 /// An action on a ref, in the macOS driver's vocabulary.

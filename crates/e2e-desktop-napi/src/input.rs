@@ -5,6 +5,7 @@
 //! point on screen.
 
 use crate::failure::{Failure, Outcome, codes};
+use crate::mouse::{HeldButton, MouseButton};
 use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, CGEventType, CGMouseButton, EventField};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use core_graphics::geometry::CGPoint;
@@ -417,6 +418,107 @@ pub fn pointer(x: f64, y: f64, action: Pointer, proceed: &dyn Fn(i64) -> Outcome
     Ok(())
 }
 
+/// CoreGraphics event types and button for a physical mouse button: `(down, dragged, up, button)`.
+fn mouse_types(button: MouseButton) -> (CGEventType, CGEventType, CGEventType, CGMouseButton) {
+    match button {
+        MouseButton::Left => (CGEventType::LeftMouseDown, CGEventType::LeftMouseDragged, CGEventType::LeftMouseUp, CGMouseButton::Left),
+        MouseButton::Right => (CGEventType::RightMouseDown, CGEventType::RightMouseDragged, CGEventType::RightMouseUp, CGMouseButton::Right),
+        MouseButton::Middle => (CGEventType::OtherMouseDown, CGEventType::OtherMouseDragged, CGEventType::OtherMouseUp, CGMouseButton::Center),
+    }
+}
+
+/// Current hardware cursor location on screen, used as a fallback if a held button must be released without a stored point.
+pub fn current_cursor_point() -> Option<(f64, f64)> {
+    let source = source().ok()?;
+    let event = CGEvent::new(source).ok()?;
+    let location = event.location();
+    Some((location.x, location.y))
+}
+
+/// Integer pixel delta between two consecutive pointer coordinates, computed from rounded endpoints so accumulated
+/// `NSEvent.deltaX`/`deltaY` equals the total rounded displacement with zero drift across interpolated steps.
+fn rounded_delta(from: f64, to: f64) -> i64 {
+    (to.round() - from.round()) as i64
+}
+
+/// Moves the real pointer through `points`, posting `MouseMoved` when no button is held and `*MouseDragged` when `drag`
+/// holds one. `before` runs outside the tracker lock before each waypoint (for AX hit testing); `commit` runs the final
+/// cancellation check, HID post, and `last_point` update atomically under the tracker lock so a concurrent `mouse_up`
+/// or `release_pointer` never races with a timed-out drag waypoint.
+pub fn mouse_move(
+    points: &[(f64, f64)],
+    start: Option<(f64, f64)>,
+    drag: Option<HeldButton>,
+    before: impl Fn(usize, (f64, f64)) -> Outcome<()>,
+    commit: impl Fn((f64, f64), &dyn Fn()) -> Outcome<()>,
+) -> Outcome<()> {
+    let source = source()?;
+    let mut prev = start.unwrap_or_else(|| points.first().copied().unwrap_or((0.0, 0.0)));
+    let last_index = points.len().saturating_sub(1);
+    let mut sent = false;
+    for (index, &(x, y)) in points.iter().enumerate() {
+        let (kind, cg_button) = match drag {
+            Some(held) => {
+                let (_, dragged, _, button) = mouse_types(held.button);
+                (dragged, button)
+            }
+            None => (CGEventType::MouseMoved, CGMouseButton::Left),
+        };
+        let event = CGEvent::new_mouse_event(source.clone(), kind, CGPoint::new(x, y), cg_button).map_err(|_| {
+            if sent {
+                Failure::unconfirmed(codes::INTERNAL, "could not create a pointer event")
+            } else {
+                Failure::refused(codes::INTERNAL, "could not create a pointer event")
+            }
+        })?;
+        event.set_integer_value_field(EventField::MOUSE_EVENT_DELTA_X, rounded_delta(prev.0, x));
+        event.set_integer_value_field(EventField::MOUSE_EVENT_DELTA_Y, rounded_delta(prev.1, y));
+        if let Some(held) = drag {
+            event.set_integer_value_field(EventField::MOUSE_EVENT_NUMBER, held.event_number);
+            if held.button == MouseButton::Middle {
+                event.set_integer_value_field(EventField::MOUSE_EVENT_BUTTON_NUMBER, 2);
+            }
+        }
+        before(index, (x, y)).map_err(|failure| if sent { failure.delivered() } else { failure })?;
+        commit((x, y), &|| event.post(CGEventTapLocation::HID)).map_err(|failure| if sent { failure.delivered() } else { failure })?;
+        sent = true;
+        prev = (x, y);
+        sleep(Duration::from_millis(if index == last_index { 20 } else { 8 }));
+    }
+    Ok(())
+}
+
+/// Posts a physical mouse-down event at `point` without sleeping so callers can hold the tracker lock across the
+/// cancellation check, HID post, and state update and sleep after unlocking.
+pub fn post_mouse_down(point: (f64, f64), button: MouseButton, event_number: i64) -> Outcome<()> {
+    let source = source()?;
+    let (down, _, _, cg_button) = mouse_types(button);
+    let event = CGEvent::new_mouse_event(source, down, CGPoint::new(point.0, point.1), cg_button)
+        .map_err(|_| Failure::refused(codes::INTERNAL, "could not create a pointer event"))?;
+    event.set_integer_value_field(EventField::MOUSE_EVENT_CLICK_STATE, 1);
+    event.set_integer_value_field(EventField::MOUSE_EVENT_NUMBER, event_number);
+    if button == MouseButton::Middle {
+        event.set_integer_value_field(EventField::MOUSE_EVENT_BUTTON_NUMBER, 2);
+    }
+    event.post(CGEventTapLocation::HID);
+    Ok(())
+}
+
+/// Posts a physical mouse-up event for `held` at `point` without sleeping.
+pub fn post_mouse_up(point: (f64, f64), held: HeldButton) -> Outcome<()> {
+    let source = source()?;
+    let (_, _, up, cg_button) = mouse_types(held.button);
+    let event = CGEvent::new_mouse_event(source, up, CGPoint::new(point.0, point.1), cg_button)
+        .map_err(|_| Failure::refused(codes::INTERNAL, "could not create a pointer event"))?;
+    event.set_integer_value_field(EventField::MOUSE_EVENT_CLICK_STATE, 1);
+    event.set_integer_value_field(EventField::MOUSE_EVENT_NUMBER, held.event_number);
+    if held.button == MouseButton::Middle {
+        event.set_integer_value_field(EventField::MOUSE_EVENT_BUTTON_NUMBER, 2);
+    }
+    event.post(CGEventTapLocation::HID);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Combo, Key, MENU_CONTROL, MENU_OPTION, MENU_SHIFT, Piece, TypingRun, parse_combo, pieces};
@@ -551,5 +653,18 @@ mod tests {
         }
         // Control-Q is no quit; whether it resolves depends on the layout this Mac has.
         assert!(parse_combo("ctrl+q").err().is_none_or(|failure| failure.code != crate::failure::codes::POLICY_DENIED));
+    }
+
+    #[test]
+    fn accumulates_exact_rounded_delta_across_small_interpolated_steps() {
+        // 10 pt spread over 30 sub-pixel steps (0.333 pt each) must still sum to 10, not 0.
+        let points = crate::mouse::waypoints(Some((100.0, 20.0)), (110.0, 20.0), Some(30), true).unwrap();
+        let mut prev = 100.0;
+        let mut total = 0;
+        for (x, _) in points {
+            total += super::rounded_delta(prev, x);
+            prev = x;
+        }
+        assert_eq!(total, 10);
     }
 }

@@ -1,4 +1,4 @@
-import { type EngineCall, type SemanticNode } from '@e2e-dev/core/engine';
+import { EngineError, FIRST_SCREEN, type EngineCall, type SemanticNode } from '@e2e-dev/core/engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { alive, failure, snapshotAnswer, type Answer, type FakeDriver, type Scenario, type Scripted } from '../helpers/fake-driver.ts';
 import { cleanUp, last, launched, operation, signal, gone, ok, windows, renamed, screen, testId, inputs } from '../helpers/surface.ts';
@@ -875,5 +875,528 @@ describe('DesktopSurface: points', () => {
     const stolen = await launched({ snapshot: [renamed('macos/appkit-form', 'w-8032', 'w-mine')], listWindows: [list(false), list(false), list(false), list(true)] }, { options: { physicalInput: true } });
     await expect(stolen.surface.performAt({ x: 10, y: 20 }, { kind: 'tap' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/another window took focus/) });
     expect(stolen.fake.of('pointer')).toHaveLength(0);
+  });
+});
+
+describe('DesktopSurface: mouse', () => {
+  const win = (x = 100, y = 200, extra: Record<string, unknown> = {}) =>
+    windows(() => [{ id: 'w-mine', is_focused: true, bounds: { x, y, width: 400, height: 300 }, ...extra }]);
+
+  it('refuses screen.mouse calls when physicalInput is off', async () => {
+    const { surface, fake } = await launched({ listWindows: [win()] }, { observe: false });
+    await expect(surface.mouseMove(50, 50, undefined, operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringMatching(/physicalInput: true/) });
+    await expect(surface.mouseDown('left', operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringMatching(/physicalInput: true/) });
+    await expect(surface.mouseUp('left', operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringMatching(/physicalInput: true/) });
+    expect(fake.of('mouseMove')).toHaveLength(0);
+    expect(fake.of('mouseDown')).toHaveLength(0);
+    expect(fake.of('mouseUp')).toHaveLength(0);
+  });
+
+  it('moves, holds a button down, drags without re-raising or rejecting mid-drag sheets, and releases at the last posted point', async () => {
+    const { surface, fake } = await launched(
+      {
+        listWindows: [
+          win(100, 200),
+          win(100, 200),
+          win(100, 200),
+          win(100, 200),
+          win(100, 200),
+          win(100, 200, { sheet_focused: true, sheet_id: 'preview' }),
+          win(150, 210, { sheet_focused: true, sheet_id: 'preview' }),
+        ],
+      },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await surface.mouseMove(50, 60, undefined, operation());
+    await surface.mouseDown('left', operation());
+    const raisesBeforeDrag = fake.of('focusWindow').length;
+    await surface.mouseMove(200, 60, 4, operation());
+    expect(fake.of('focusWindow')).toHaveLength(raisesBeforeDrag);
+    await surface.mouseUp('left', operation());
+
+    const moves = fake.of('mouseMove').map((call) => call.args[0] as Record<string, unknown>);
+    const down = last(fake, 'mouseDown')!;
+    const up = last(fake, 'mouseUp')!;
+    expect(moves).toHaveLength(2);
+    expect(moves[0]).toMatchObject({ x: 150, y: 260, target: { pid: fake.pid, windowId: 'w-mine', sheet: false } });
+    expect(moves[0]?.steps).toBeUndefined();
+    expect(down).toMatchObject({ x: 150, y: 260, button: 'left', pointerHolder: moves[0]?.pointerHolder });
+    expect(moves[1]).toMatchObject({ x: 300, y: 260, steps: 4, pointerHolder: moves[0]?.pointerHolder });
+    expect(up).toMatchObject({ button: 'left', pointerHolder: moves[0]?.pointerHolder });
+    expect(up.x).toBeUndefined();
+    expect(up.y).toBeUndefined();
+  });
+
+  it('requires mouse.move on the same window before mouse.down and refuses duplicate button presses', async () => {
+    const pair = windows(() => [
+      { id: 'w-a', is_focused: true, bounds: { x: 100, y: 100, width: 300, height: 200 } },
+      { id: 'w-b', is_focused: false, bounds: { x: 500, y: 100, width: 300, height: 200 } },
+    ]);
+    const { surface, fake } = await launched({ listWindows: [pair] }, { observe: false, options: { physicalInput: true } });
+    await expect(surface.mouseDown('left', { ...operation(), screenId: 'w-a' })).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/screen\.mouse\.move/) });
+    await surface.mouseMove(20, 30, undefined, { ...operation(), screenId: 'w-a' });
+    await expect(surface.mouseDown('left', { ...operation(), screenId: 'w-b' })).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/screen\.mouse\.move/) });
+    await surface.mouseDown('left', { ...operation(), screenId: 'w-a' });
+    await expect(surface.mouseDown('left', { ...operation(), screenId: 'w-a' })).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/already held down/) });
+    await surface.mouseUp('right', { ...operation(), screenId: 'w-a' });
+    expect(fake.of('mouseUp')).toHaveLength(0);
+    await surface.mouseUp('left', { ...operation(), screenId: 'w-a' });
+    expect(fake.of('mouseUp')).toHaveLength(1);
+  });
+
+  it('refuses out-of-bounds moves and conflicting pointer actions while a button is held down', async () => {
+    const { surface, fake } = await launched({ listWindows: [win()] }, { observe: false, options: { physicalInput: true } });
+    await expect(surface.mouseMove(450, 10, undefined, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/outside/) });
+    await expect(surface.mouseMove(-1, 10, undefined, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/outside/) });
+    await surface.mouseMove(40, 40, undefined, operation());
+    await surface.mouseDown('left', operation());
+    await expect(surface.performAt({ x: 50, y: 50 }, { kind: 'tap' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/mouse button is held down/) });
+    expect(fake.of('pointer')).toHaveLength(0);
+    await surface.mouseUp('left', operation());
+    await surface.performAt({ x: 50, y: 50 }, { kind: 'tap' }, operation());
+    expect(fake.of('pointer')).toHaveLength(1);
+  });
+
+  it('releases native pointer state on close, closeApp, and restart, retries failed releases, and skips cleanup when mouse was unused', async () => {
+    const unused = await launched({ listWindows: [win()] }, { observe: false, options: { physicalInput: true } });
+    await unused.surface.close(signal, 2_000);
+    expect(unused.fake.of('releasePointer')).toHaveLength(0);
+
+    const moved = await launched({ listWindows: [win()] }, { observe: false, options: { physicalInput: true } });
+    await moved.surface.mouseMove(40, 40, undefined, operation());
+    const moveHolder = (last<{ pointerHolder: number }>(moved.fake, 'mouseMove')!).pointerHolder;
+    await moved.surface.close(signal, 2_000);
+    expect(moved.fake.of('releasePointer').map((call) => call.args)).toEqual([[moveHolder]]);
+
+    const onClose = await launched({ listWindows: [win()] }, { observe: false, options: { physicalInput: true } });
+    await onClose.surface.mouseMove(40, 40, undefined, operation());
+    await onClose.surface.mouseDown('left', operation());
+    const holder = (last<{ pointerHolder: number }>(onClose.fake, 'mouseDown')!).pointerHolder;
+    await onClose.surface.close(signal, 2_000);
+    expect(onClose.fake.of('releasePointer').map((call) => call.args)).toEqual([[holder]]);
+
+    const transient = await launched(
+      { listWindows: [win()], releasePointer: [failure('ACTION_FAILED', 'not_delivered', 'secure desktop'), ok({ released: 1 })] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await transient.surface.mouseMove(40, 40, undefined, operation());
+    await transient.surface.mouseDown('left', operation());
+    const transientHolder = (last<{ pointerHolder: number }>(transient.fake, 'mouseDown')!).pointerHolder;
+    await transient.surface.closeApp(signal, 2_000);
+    expect(transient.fake.of('releasePointer').map((call) => call.args)).toEqual([[transientHolder], [transientHolder]]);
+
+    const retry = await launched(
+      {
+        listWindows: [win()],
+        releasePointer: [
+          failure('ACTION_FAILED', 'not_delivered', 'secure desktop'),
+          failure('ACTION_FAILED', 'not_delivered', 'secure desktop'),
+          failure('ACTION_FAILED', 'not_delivered', 'secure desktop'),
+          ok({ released: 1 }),
+        ],
+      },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await retry.surface.mouseMove(40, 40, undefined, operation());
+    await retry.surface.mouseDown('left', operation());
+    const stuckHolder = (last<{ pointerHolder: number }>(retry.fake, 'mouseDown')!).pointerHolder;
+    await retry.surface.closeApp(signal, 2_000);
+    expect(retry.fake.of('releasePointer')).toHaveLength(3);
+    await retry.surface.close(signal, 2_000);
+    expect(retry.fake.of('releasePointer').map((call) => call.args)).toEqual([[stuckHolder], [stuckHolder], [stuckHolder], [stuckHolder]]);
+
+    const onRestart = await launched({ listWindows: [win()] }, { observe: false, options: { physicalInput: true } });
+    await onRestart.surface.mouseMove(40, 40, undefined, operation());
+    await onRestart.surface.mouseDown('middle', operation());
+    await onRestart.surface.openApp(operation(), true);
+    expect(onRestart.fake.of('releasePointer')).toHaveLength(1);
+  });
+
+  it('tracks uncertain mouseDown failures for cleanup and ignores confirmed not_delivered refusals', async () => {
+    const refused = await launched({ listWindows: [win()], mouseDown: [failure('ACTION_FAILED', 'not_delivered', 'covered')] }, { observe: false, options: { physicalInput: true } });
+    await refused.surface.mouseMove(40, 40, undefined, operation());
+    await expect(refused.surface.mouseDown('left', operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+    await refused.surface.mouseUp('left', operation());
+    expect(refused.fake.of('mouseUp')).toHaveLength(0);
+
+    const uncertain = await launched({ listWindows: [win()], mouseDown: [failure('ACTION_FAILED', 'delivered_unverified', 'lost')] }, { observe: false, options: { physicalInput: true } });
+    await uncertain.surface.mouseMove(40, 40, undefined, operation());
+    await expect(uncertain.surface.mouseDown('left', operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+    await uncertain.surface.mouseUp('left', operation());
+    expect(uncertain.fake.of('mouseUp')).toHaveLength(1);
+  });
+
+  it('omits stale coordinates on mouseUp after a partially delivered mouseMove so the driver releases at its last waypoint', async () => {
+    const { surface, fake } = await launched(
+      { listWindows: [win()], mouseMove: [ok({}), failure('TIMEOUT', 'delivered_unverified', 'timed out mid-drag')] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await surface.mouseMove(50, 60, undefined, operation());
+    await surface.mouseDown('left', operation());
+    await expect(surface.mouseMove(300, 60, 20, operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+    await surface.mouseUp('left', operation());
+    const up = last(fake, 'mouseUp')!;
+    expect(up.x).toBeUndefined();
+    expect(up.y).toBeUndefined();
+    expect(up.button).toBe('left');
+  });
+
+  it('invalidates cached pointer position after another physical pointer action so mouse.down requires a fresh move', async () => {
+    const { surface, fake } = await launched({ listWindows: [win()] }, { observe: false, options: { physicalInput: true } });
+    await surface.mouseMove(50, 60, undefined, operation());
+    const firstHolder = (last<{ pointerHolder: number }>(fake, 'mouseMove')!).pointerHolder;
+    await surface.performAt({ x: 200, y: 60 }, { kind: 'tap' }, operation());
+    await expect(surface.mouseDown('left', operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/screen\.mouse\.move/) });
+    await surface.mouseMove(220, 60, 4, operation());
+    const secondHolder = (last<{ pointerHolder: number }>(fake, 'mouseMove')!).pointerHolder;
+    expect(secondHolder).not.toBe(firstHolder);
+  });
+
+  it('still releases a held button when its own window closed mid-drag, while refusing a closed screen from releasing another window', async () => {
+    const pair = windows(() => [
+      { id: 'w-a', is_focused: true, bounds: { x: 100, y: 100, width: 300, height: 200 } },
+      { id: 'w-b', is_focused: false, bounds: { x: 500, y: 100, width: 300, height: 200 } },
+    ]);
+    const { surface, fake } = await launched({ listWindows: [pair] }, { observe: false, options: { physicalInput: true } });
+    await surface.mouseMove(50, 60, undefined, { ...operation(), screenId: 'w-a' });
+    await surface.mouseDown('left', { ...operation(), screenId: 'w-a' });
+    await expect(surface.mouseUp('left', { ...operation(), screenId: 'w-old' })).rejects.toMatchObject({ code: 'ACTION_FAILED' });
+    expect(fake.of('mouseUp')).toHaveLength(0);
+    await surface.mouseUp('left', { ...operation(), screenId: 'w-b' });
+    expect(fake.of('mouseUp')).toHaveLength(0);
+    fake.rescript({ listWindows: [windows(() => [])] });
+    await surface.mouseUp('left', { ...operation(), screenId: 'w-a' });
+    expect(last(fake, 'mouseUp')).toMatchObject({ button: 'left' });
+  });
+
+  it('refuses mouse.down when a sheet opened or closed between mouse.move and mouse.down without an observation', async () => {
+    const withSheet = win(100, 200, { sheet_focused: true, sheet_id: 's-1' });
+    const withoutSheet = win(100, 200);
+    const { surface, fake } = await launched(
+      { listWindows: [withSheet, withSheet, withSheet, withoutSheet, withoutSheet] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await surface.mouseMove(50, 60, undefined, operation());
+    await expect(surface.mouseDown('left', operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/sheet.*closed/) });
+    expect(fake.of('mouseDown')).toHaveLength(0);
+  });
+
+  it('serializes overlapping mouse.down, mouse.up, and tapAt calls', async () => {
+    let releaseDown!: () => void;
+    const downGate = new Promise<void>((resolve) => {
+      releaseDown = resolve;
+    });
+    const { surface, fake } = await launched(
+      { listWindows: [win()], mouseDown: [{ ok: true, data: {}, until: downGate }] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await surface.mouseMove(50, 60, undefined, operation());
+    const down = surface.mouseDown('left', operation());
+    const tap = surface.performAt({ x: 80, y: 60 }, { kind: 'tap' }, operation());
+    const up = surface.mouseUp('left', operation());
+    releaseDown();
+    await down;
+    await expect(tap).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/mouse button is held down/) });
+    await up;
+    expect(fake.of('pointer')).toHaveLength(0);
+    expect(fake.of('mouseUp')).toHaveLength(1);
+    expect(last<{ pointerHolder: number }>(fake, 'mouseUp')?.pointerHolder).toBe(last<{ pointerHolder: number }>(fake, 'mouseDown')?.pointerHolder);
+  });
+
+  it('preserves ACTION_MAY_HAVE_COMMITTED when a timeout aborts a dispatched pointer call', async () => {
+    let releasePointerCall!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releasePointerCall = resolve;
+    });
+    const { surface, fake } = await launched(
+      { listWindows: [win()], pointer: [{ ok: true, data: {}, until: gate }] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    const controller = new AbortController();
+    const timeoutCause = new EngineError('OPERATION_TIMEOUT', 'the operation exceeded its budget', { retryable: false });
+    const tap = surface.performAt({ x: 50, y: 50 }, { kind: 'tap' }, { ...operation(), signal: controller.signal });
+    const queuedController = new AbortController();
+    const queuedMove = surface.mouseMove(60, 60, undefined, { ...operation(), signal: queuedController.signal });
+    await vi.waitFor(() => {
+      expect(fake.of('pointer')).toHaveLength(1);
+    });
+    queuedController.abort(timeoutCause);
+    await expect(queuedMove).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    controller.abort(timeoutCause);
+    await expect(tap).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+    expect(fake.of('mouseMove')).toHaveLength(0);
+    releasePointerCall();
+  });
+
+  it('keeps closeApp ordered before an overlapping openApp and blocks mouseDown mid-close', async () => {
+    const { surface, fake } = await launched({ listWindows: [win()] }, { observe: false, options: { physicalInput: true } });
+    await Promise.all([surface.closeApp(signal, 5_000), surface.openApp(operation(), false)]);
+    expect(fake.of('launch')).toHaveLength(2);
+    await expect(surface.screens(operation())).resolves.toMatchObject({ screens: [expect.objectContaining({ id: 'w-mine' })] });
+
+    let finishRelease!: () => void;
+    const releaseGate = new Promise<void>((resolve) => {
+      finishRelease = resolve;
+    });
+    fake.rescript({ listWindows: [win()], releasePointer: [{ ok: true, data: { released: 0 }, until: releaseGate }] });
+    await surface.mouseMove(50, 50, undefined, operation());
+    const closing = surface.closeApp(signal, 5_000);
+    await vi.waitFor(() => {
+      expect(fake.of('releasePointer')).toHaveLength(1);
+    });
+    const lateDown = expect(surface.mouseDown('left', operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    finishRelease();
+    await closing;
+    await lateDown;
+    expect(fake.of('mouseDown')).toHaveLength(0);
+  });
+
+  it('prioritizes active held-button holders ahead of obsolete position-only holders during cleanup', async () => {
+    const { surface, fake } = await launched(
+      { listWindows: [win()], releasePointer: [{ ok: true, data: { released: 0 }, sleepMs: 40 }] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    for (let i = 0; i < 4; i += 1) {
+      await surface.mouseMove(20 + i, 20, undefined, operation());
+      await surface.performAt({ x: 30, y: 30 }, { kind: 'tap' }, operation());
+    }
+    await surface.mouseMove(50, 50, undefined, operation());
+    await surface.mouseDown('left', operation());
+    const activeHolder = (last<{ pointerHolder: number }>(fake, 'mouseDown')!).pointerHolder;
+    await surface.close(signal, 200);
+    expect(fake.of('releasePointer')[0]?.args).toEqual([activeHolder]);
+  });
+
+  it('allows the source window to release a drag after moving over a sibling window and blocks locator secondaryTap while held', async () => {
+    const pair = windows(() => [
+      { id: 'w-8032', is_focused: true, bounds: { x: 100, y: 100, width: 300, height: 200 } },
+      { id: 'w-b', is_focused: false, bounds: { x: 500, y: 100, width: 300, height: 200 } },
+    ]);
+    const { surface, fake, byTestId } = await launched({ listWindows: [pair] }, { options: { physicalInput: true } });
+    await surface.mouseMove(50, 60, undefined, { ...operation(), screenId: 'w-8032' });
+    await surface.mouseDown('left', { ...operation(), screenId: 'w-8032' });
+    await expect(surface.perform(byTestId('sign-in'), { kind: 'secondaryTap' }, operation())).rejects.toMatchObject({
+      code: 'NOT_ACTIONABLE',
+      message: expect.stringMatching(/mouse button is held down/),
+    });
+    expect(fake.acted()).toEqual([]);
+    await surface.mouseMove(50, 60, undefined, { ...operation(), screenId: 'w-b' });
+    await surface.mouseUp('left', { ...operation(), screenId: 'w-8032' });
+    expect(fake.of('mouseUp')).toHaveLength(1);
+  });
+
+  it('blocks mouseDown during app restart, preserves FIRST_SCREEN release across window replacement, and retries unresolved held releases before fresh input', async () => {
+    let finishRestartRelease!: () => void;
+    const restartGate = new Promise<void>((resolve) => {
+      finishRestartRelease = resolve;
+    });
+    const restarting = await launched(
+      { listWindows: [win()], releasePointer: [{ ok: true, data: { released: 0 }, until: restartGate }] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await restarting.surface.mouseMove(40, 40, undefined, operation());
+    const restart = restarting.surface.openApp(operation(), true);
+    await vi.waitFor(() => {
+      expect(restarting.fake.of('releasePointer')).toHaveLength(1);
+    });
+    const midRestartDown = expect(restarting.surface.mouseDown('left', operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    finishRestartRelease();
+    await restart;
+    await midRestartDown;
+    expect(restarting.fake.of('mouseDown')).toHaveLength(0);
+
+    const replaced = await launched(
+      { listWindows: [windows(() => [{ id: 'w-8032', is_focused: true, bounds: { x: 100, y: 200, width: 400, height: 300 } }])] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await replaced.surface.mouseMove(40, 40, undefined, { ...operation(), screenId: FIRST_SCREEN });
+    await replaced.surface.mouseDown('left', { ...operation(), screenId: FIRST_SCREEN });
+    replaced.fake.rescript({ listWindows: [windows(() => [])] });
+    await replaced.surface.screens(operation());
+    replaced.fake.rescript({ listWindows: [windows(() => [{ id: 'w-new', is_focused: true, bounds: { x: 100, y: 200, width: 400, height: 300 } }])] });
+    await replaced.surface.screens(operation());
+    await replaced.surface.mouseUp('left', { ...operation(), screenId: FIRST_SCREEN });
+    expect(replaced.fake.of('mouseUp')).toHaveLength(1);
+
+    const explicitReplaced = await launched(
+      { listWindows: [windows(() => [{ id: 'w-first', is_focused: true, bounds: { x: 100, y: 200, width: 400, height: 300 } }])] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await explicitReplaced.surface.mouseMove(40, 40, undefined, { ...operation(), screenId: 'w-first' });
+    await explicitReplaced.surface.mouseDown('left', { ...operation(), screenId: 'w-first' });
+    explicitReplaced.fake.rescript({ listWindows: [windows(() => [])] });
+    await explicitReplaced.surface.screens(operation());
+    explicitReplaced.fake.rescript({ listWindows: [windows(() => [{ id: 'w-replacement', is_focused: true, bounds: { x: 100, y: 200, width: 400, height: 300 } }])] });
+    await explicitReplaced.surface.screens(operation());
+    await explicitReplaced.surface.mouseUp('left', { ...operation(), screenId: FIRST_SCREEN });
+    expect(explicitReplaced.fake.of('mouseUp')).toHaveLength(0);
+    await explicitReplaced.surface.mouseUp('left', { ...operation(), screenId: 'w-first' });
+    expect(explicitReplaced.fake.of('mouseUp')).toHaveLength(1);
+
+    const drainGate = new Promise<void>(() => {});
+    const stuck = await launched(
+      {
+        listWindows: [win()],
+        releasePointer: [
+          failure('ACTION_FAILED', 'not_delivered', 'secure desktop'),
+          failure('ACTION_FAILED', 'not_delivered', 'secure desktop'),
+          failure('ACTION_FAILED', 'not_delivered', 'secure desktop'),
+          failure('ACTION_FAILED', 'not_delivered', 'still locked'),
+          { ok: true, data: { released: 0 }, until: drainGate },
+          { ok: true, data: { released: 0 }, sleepMs: 100 },
+          ok({ released: 1 }),
+        ],
+      },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await stuck.surface.mouseMove(40, 40, undefined, operation());
+    await stuck.surface.mouseDown('left', operation());
+    await stuck.surface.openApp(operation(), true);
+    await expect(stuck.surface.performAt({ x: 50, y: 50 }, { kind: 'tap' }, operation())).rejects.toMatchObject({
+      code: 'NOT_ACTIONABLE',
+      message: expect.stringMatching(/could not be released/),
+    });
+    const cancel = new AbortController();
+    const cancelledDrain = stuck.surface.performAt({ x: 50, y: 50 }, { kind: 'tap' }, { ...operation(), signal: cancel.signal });
+    await vi.waitFor(() => {
+      expect(stuck.fake.of('releasePointer')).toHaveLength(5);
+    });
+    cancel.abort('user cancelled');
+    await expect(cancelledDrain).rejects.toMatchObject({ code: 'CANCELLED' });
+    await expect(stuck.surface.performAt({ x: 50, y: 50 }, { kind: 'tap' }, { ...operation(), timeoutMs: 15 })).rejects.toMatchObject({
+      code: 'OPERATION_TIMEOUT',
+    });
+    expect(stuck.fake.of('pointer')).toHaveLength(0);
+    await stuck.surface.performAt({ x: 50, y: 50 }, { kind: 'tap' }, operation());
+    expect(stuck.fake.of('pointer')).toHaveLength(1);
+
+    const stuckOnClose = await launched(
+      {
+        listWindows: [win()],
+        releasePointer: [
+          failure('ACTION_FAILED', 'not_delivered', 'secure desktop'),
+          failure('ACTION_FAILED', 'not_delivered', 'secure desktop'),
+          failure('ACTION_FAILED', 'not_delivered', 'secure desktop'),
+          ok({ released: 1 }),
+        ],
+      },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await stuckOnClose.surface.mouseMove(40, 40, undefined, operation());
+    await stuckOnClose.surface.mouseDown('left', operation());
+    await stuckOnClose.surface.closeApp(operation().signal, 5_000);
+    await expect(stuckOnClose.surface.mouseUp('left', operation())).resolves.toBeUndefined();
+    expect(stuckOnClose.fake.of('releasePointer')).toHaveLength(4);
+    await expect(stuckOnClose.surface.mouseUp('left', operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
+  });
+
+  it('rotates holder on non-drag move to a different window and checks sheet identity on a second button press', async () => {
+    const pair = windows(() => [
+      { id: 'w-a', is_focused: true, bounds: { x: 100, y: 100, width: 300, height: 200 } },
+      { id: 'w-b', is_focused: true, bounds: { x: 500, y: 100, width: 300, height: 200 } },
+    ]);
+    const { surface, fake } = await launched(
+      { listWindows: [pair], mouseMove: [ok({}), ok({}), failure('TIMEOUT', 'delivered_unverified', 'timed out mid-drag'), ok({})] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await surface.mouseMove(50, 60, undefined, { ...operation(), screenId: 'w-a' });
+    const holderA = (last<{ pointerHolder: number }>(fake, 'mouseMove')!).pointerHolder;
+    await surface.mouseMove(50, 60, 5, { ...operation(), screenId: 'w-b' });
+    const holderB = (last<{ pointerHolder: number }>(fake, 'mouseMove')!).pointerHolder;
+    expect(holderB).not.toBe(holderA);
+
+    await surface.mouseDown('left', { ...operation(), screenId: 'w-b' });
+    await expect(surface.mouseMove(200, 60, 10, { ...operation(), screenId: 'w-b' })).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+    await surface.mouseUp('left', { ...operation(), screenId: 'w-b' });
+    await surface.mouseMove(50, 60, 5, { ...operation(), screenId: 'w-a' });
+    const holderAfterRecovery = (last<{ pointerHolder: number }>(fake, 'mouseMove')!).pointerHolder;
+    expect(holderAfterRecovery).not.toBe(holderB);
+
+    await surface.mouseMove(50, 60, undefined, { ...operation(), screenId: 'w-b' });
+    await surface.mouseDown('left', { ...operation(), screenId: 'w-b' });
+    fake.rescript({
+      listWindows: [windows(() => [{ id: 'w-b', is_focused: true, sheet_focused: true, sheet_id: 's-new', bounds: { x: 500, y: 100, width: 300, height: 200 } }])],
+    });
+    await expect(surface.mouseDown('right', { ...operation(), screenId: 'w-b' })).rejects.toMatchObject({
+      code: 'NOT_ACTIONABLE',
+      message: expect.stringMatching(/sheet opened/),
+    });
+  });
+
+  it('refuses mouse.down() when the window moved since mouse.move()', async () => {
+    const beforeRaise = await launched({ listWindows: [win(100, 100)] }, { observe: false, options: { physicalInput: true } });
+    await beforeRaise.surface.mouseMove(50, 60, undefined, operation());
+    beforeRaise.fake.rescript({ listWindows: [win(240, 100)] });
+    await expect(beforeRaise.surface.mouseDown('left', operation())).rejects.toMatchObject({
+      code: 'NOT_ACTIONABLE',
+      message: expect.stringMatching(/window moved/),
+    });
+    expect(beforeRaise.fake.of('focusWindow')).toHaveLength(1);
+    expect(beforeRaise.fake.of('mouseDown')).toHaveLength(0);
+    await beforeRaise.surface.mouseMove(50, 60, undefined, operation());
+    await beforeRaise.surface.mouseDown('left', operation());
+    expect(beforeRaise.fake.of('mouseDown')).toHaveLength(1);
+
+    let listCalls = 0;
+    const shiftOnRaise = await launched(
+      {
+        listWindows: [
+          windows(() => {
+            listCalls += 1;
+            return [{ id: 'w-1', is_focused: true, bounds: { x: listCalls >= 5 ? 260 : 100, y: 100, width: 300, height: 200 } }];
+          }),
+        ],
+      },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await shiftOnRaise.surface.mouseMove(50, 60, undefined, operation());
+    await expect(shiftOnRaise.surface.mouseDown('left', operation())).rejects.toMatchObject({
+      code: 'NOT_ACTIONABLE',
+      message: expect.stringMatching(/window moved/),
+    });
+    expect(shiftOnRaise.fake.of('focusWindow')).toHaveLength(2);
+    expect(shiftOnRaise.fake.of('mouseDown')).toHaveLength(0);
+  });
+
+  it('clears cached pointerPosition after a delivered mouseDown failure and keeps closingApp set across queued closes', async () => {
+    const failedDown = await launched(
+      { listWindows: [win()], mouseDown: [failure('ACTION_FAILED', 'delivered_unverified', 'pointer moved away')] },
+      { observe: false, options: { physicalInput: true } },
+    );
+    await failedDown.surface.mouseMove(40, 40, undefined, operation());
+    const initialHolder = (last<{ pointerHolder: number }>(failedDown.fake, 'mouseMove')!).pointerHolder;
+    await expect(failedDown.surface.mouseDown('left', operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+    await failedDown.surface.mouseUp('left', operation());
+    await failedDown.surface.mouseMove(80, 40, 5, operation());
+    const nextHolder = (last<{ pointerHolder: number }>(failedDown.fake, 'mouseMove')!).pointerHolder;
+    expect(nextHolder).not.toBe(initialHolder);
+
+    let releaseSecond!: () => void;
+    const secondCloseGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    let markSecondStarted!: () => void;
+    const secondLookupStarted = new Promise<void>((resolve) => {
+      markSecondStarted = resolve;
+    });
+    const closing = await launched({ listWindows: [win()] }, { observe: false, options: { physicalInput: true } });
+    let lookupCalls = 0;
+    vi.spyOn(closing.fake, 'processesCarrying').mockImplementation(async () => {
+      lookupCalls += 1;
+      if (lookupCalls === 1) return null;
+      markSecondStarted();
+      await secondCloseGate;
+      return [];
+    });
+    const close1 = closing.surface.closeApp(operation().signal, 5_000);
+    const close2 = closing.surface.closeApp(operation().signal, 5_000);
+    await expect(close1).rejects.toThrow(/looking for its launch token failed/);
+    await secondLookupStarted;
+    await expect(closing.surface.mouseMove(40, 40, undefined, operation())).rejects.toMatchObject({
+      code: 'INVALID_STATE',
+      message: expect.stringMatching(/closing or restarting/),
+    });
+    releaseSecond();
+    await close2;
   });
 });

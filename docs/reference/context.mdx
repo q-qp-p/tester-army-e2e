@@ -411,7 +411,7 @@ await popup.close();
 | [`evaluate`](#screen-evaluate) | `Promise<T>` |
 | [`reload`](#screen-reload) | `Promise<void>` |
 | [`forward`](#screen-forward) | `Promise<void>` |
-| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` |
+| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` / `DesktopMouse` |
 
 #### `screen.title`
 
@@ -515,6 +515,7 @@ On web and Electron, [`screen.keyboard`](/reference/screen#keyboard) adds
 pointer input in viewport CSS pixels with `move`, `wheel`, `down`, and `up`.
 
 ```ts
+// Web and Electron
 await screen.keyboard.down('Shift');
 await screen.mouse.move(120, 300);
 await screen.mouse.down();
@@ -522,6 +523,10 @@ await screen.mouse.move(420, 300);
 await screen.mouse.up();
 await screen.keyboard.up('Shift');
 ```
+
+On desktop, [`screen.mouse`](/reference/desktop#screen-mouse) sends physical
+`move`, `down`, and `up` input in window points when
+`desktop({ physicalInput: true })` is enabled.
 
 </Fold>
 
@@ -576,7 +581,8 @@ await agent.act('Pay with the saved card');
 | `title`, `isClosed`, `isActive`, `activate`, `close` on a screen | yes | yes | yes | - |
 | `url`, `waitForURL`, `evaluate` on a screen | yes | yes | - | - |
 | `locator` on a screen | yes | yes | - | yes |
-| `reload`, `keyboard.down`, `keyboard.up`, `mouse` on a screen | yes | yes | - | - |
+| `reload`, `keyboard.down`, `keyboard.up` on a screen | yes | yes | - | - |
+| `mouse` on a screen | yes | yes | yes (`move`, `down`, `up` with `physicalInput`) | - |
 | `keyboard.insertText` on a screen | web | yes | - | - |
 | `forward` on a screen | yes | - | - | - |
 | `logs`, `errors` on a screen | yes | yes | - | - |

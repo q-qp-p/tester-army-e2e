@@ -5,16 +5,17 @@
 //! click carries only a point on screen.
 
 use crate::failure::{Failure, Outcome, codes};
+use crate::mouse::MouseButton;
 use crate::runs::TypingRun;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetDoubleClickTime, GetKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE,
-    MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT, MapVirtualKeyExW, MapVirtualKeyW, SendInput, VIRTUAL_KEY, VK_ADD, VK_BACK, VK_CAPITAL, VK_CONTROL,
-    VK_DELETE, VK_DIVIDE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_MULTIPLY, VK_NEXT, VK_PRIOR, VK_RETURN,
-    VK_RIGHT, VK_SHIFT, VK_SPACE, VK_SUBTRACT, VK_TAB, VK_UP, VkKeyScanExW,
+    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN,
+    MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT, MapVirtualKeyExW, MapVirtualKeyW, SendInput, VIRTUAL_KEY,
+    VK_ADD, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DIVIDE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU,
+    VK_MULTIPLY, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_SUBTRACT, VK_TAB, VK_UP, VkKeyScanExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowThreadProcessId, PostMessageW, SetCursorPos, WM_CHAR, WM_KEYDOWN, WM_KEYUP};
 
@@ -507,8 +508,9 @@ impl Pointer {
 pub fn move_to(x: f64, y: f64) -> Outcome<()> {
     unsafe { SetCursorPos(x.round() as i32, y.round() as i32) }
         .map_err(|error| Failure::refused(codes::ACTION_FAILED, format!("the pointer could not be moved: {}", error.message())))?;
-    // A move event, so the app under the pointer hears it moved there.
-    send(&[mouse(MOUSEEVENTF_MOVE)])
+    // A move event, so the app under the pointer hears it moved there. `SetCursorPos` already moved the host cursor,
+    // so a SendInput failure after it counts as delivered rather than refused.
+    send(&[mouse(MOUSEEVENTF_MOVE)]).map_err(Failure::delivered)
 }
 
 /// Fails, sending nothing, unless the real pointer is still at a point on screen, in physical pixels: a click goes
@@ -539,6 +541,27 @@ pub fn click(kind: Pointer, ready: &dyn Fn() -> Outcome<()>) -> Outcome<()> {
         send(&[mouse(down), mouse(up)]).map_err(Failure::delivered)?;
     }
     Ok(())
+}
+
+/// Win32 `MOUSEINPUT` down and up flags for `button`.
+fn button_flags(button: MouseButton) -> (MOUSE_EVENT_FLAGS, MOUSE_EVENT_FLAGS) {
+    match button {
+        MouseButton::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+        MouseButton::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+        MouseButton::Middle => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
+    }
+}
+
+/// Presses `button` down without releasing it.
+pub fn button_down(button: MouseButton) -> Outcome<()> {
+    let (down, _) = button_flags(button);
+    send(&[mouse(down)])
+}
+
+/// Releases `button`.
+pub fn button_up(button: MouseButton) -> Outcome<()> {
+    let (_, up) = button_flags(button);
+    send(&[mouse(up)])
 }
 
 #[cfg(test)]
