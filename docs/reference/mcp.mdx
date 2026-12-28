@@ -389,7 +389,7 @@ with it. See [Security](/reference/security).
 | --- | --- |
 | `INVALID_ARGUMENT` | Code that doesn't parse. The message gives the line, and nothing runs. |
 | `ASSERTION_FAILED` | An `expect` that doesn't hold. |
-| `POLICY_DENIED` | A read of a secure field, such as a password input. |
+| `POLICY_DENIED` | A read of the value or text of a secure field, such as a password input. |
 
 An error that is not the runner's, such as a `TypeError`, comes back by its
 name with the line it was thrown on.
@@ -738,9 +738,8 @@ them, or to name an export:
 - What your code writes through `console`, `process.stdout`, or
   `process.stderr` (the config's top-level code, project tools, a test a
   session runs) goes to stderr with secret values redacted.
-- Output printed while a config loads appears once it has loaded. If the
-  load fails, that output is withheld, since the config's secrets are
-  unknown.
+- Output printed while a config loads appears right away, before the
+  config's own secrets can be redacted from it.
 - A promise a session's test leaves rejected fails that test, as in a run.
   One that rejects after the test's body ended is an `UNHANDLED_REJECTION`
   line in `close_session`'s result, and a warning on stderr once the session

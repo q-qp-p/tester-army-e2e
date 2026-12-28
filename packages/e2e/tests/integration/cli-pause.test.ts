@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import picocolors from 'picocolors';
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { escapeRegexpChar } from '@e2e-dev/core/lib/internal/regexp';
 import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 import { stepAddress } from '../../src/run/step-socket.ts';
 import { PAUSE_ID_PATTERN, printedPauseId } from '../helpers/pause-id.ts';
@@ -100,7 +99,7 @@ function e2e(dir: string, args: readonly string[], env: NodeJS.ProcessEnv = ENV)
 }
 
 function pauseMessage(text: string): RegExp {
-  const parts = text.split('{id}').map((part) => [...part].map(escapeRegexpChar).join(''));
+  const parts = text.split('{id}').map((part) => part.replaceAll(/[\\^$.*+?()[\]{}|/-]/g, '\\$&'));
 
   return new RegExp(parts.join(PAUSE_ID_PATTERN.source));
 }

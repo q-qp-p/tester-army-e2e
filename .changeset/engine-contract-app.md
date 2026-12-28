@@ -34,6 +34,6 @@
 - Read service values in `start({ services })`. The runner calls `provision` while services start.
 - Add `validateOverrides(overrides)` to check per-client `overrides` before a launch starts anything.
 - Use `validateRedactionValue(value, label)` to check credentials in the factory and return them from `redactions()` for the harness to redact.
-- To block a screen, throw `new ConfigurationError('POLICY_DENIED', reason)` from `observe` and `artifacts.screenshot`. Also throw from `locate` when `call.origin` is `'agent'`. For tests, you may throw from `locate` or let a test's own locators read the screen. Do not emit a `snapshot` event for that screen. For a `file:` `baseUrl`, the harness automatically hides files outside its directory from the agent, the trace, and failure evidence.
+- To block a screen, throw `new ConfigurationError('POLICY_DENIED', reason)` from `observe` and `artifacts.screenshot`. Also throw from `locate` when `call.origin` is `'agent'`. For tests, you may throw from `locate` or let a test's own locators read the screen. Do not emit a `snapshot` event for that screen.
 
 See [App](https://e2e.com/docs/reference/engine#app).

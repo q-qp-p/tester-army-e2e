@@ -9,9 +9,8 @@ import {
 } from '../internal/errors.ts';
 import { baseMediaType, writeBlob } from '../internal/blob.ts';
 import { requireKey } from '../internal/keys.ts';
-import { isFileBase, leftFileApp, normalizeBaseUrl, type NormalizedBaseUrl } from '../internal/urls.ts';
+import { normalizeBaseUrl, type NormalizedBaseUrl } from '../internal/urls.ts';
 import { pollDelay, sleep, withAbort } from '../internal/time.ts';
-import { registerProviderKeys } from '../run/secrecy.ts';
 import { screenPixels } from './screen-pixels.ts';
 import type {
   Engine,
@@ -467,7 +466,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   };
 
   const pushScreen = (snapshot: EngineSnapshot): void => {
-    if (screenSink === undefined || !isEngineSnapshot(snapshot) || snapshot.treeUnavailable === true || leftFileApp(snapshot.location, declared.baseUrl) !== undefined) return;
+    if (screenSink === undefined || !isEngineSnapshot(snapshot) || snapshot.treeUnavailable === true) return;
     screenRevision += 1;
     const minted = `${SCREEN_REVISION_PREFIX}${screenRevision}`;
     showScreen({
@@ -482,14 +481,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     });
   };
 
-  const redacted = <T extends SessionEvent>(event: T): T => {
-    if (options.redact === undefined) {
-      return event;
-    }
-
-    registerProviderKeys(process.env);
-    return redactHeardEvent(event, options.redact);
-  };
+  const redacted = <T extends SessionEvent>(event: T): T => (options.redact === undefined ? event : redactHeardEvent(event, options.redact));
   const tellRedacted = (event: SessionEvent): void => {
     if (options.onEvent !== undefined) tell(options.onEvent, event);
   };
@@ -567,7 +559,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
 
   const session: TargetSession = {
     get baseUrl() { return declared.baseUrl; },
-    get fileApp() { return declared.fileApp; },
     get hasObserve() { return declared.hasObserve; },
     get verbs() {
       return declared.verbs;
@@ -614,10 +605,8 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       return handle?.storage === undefined ? undefined : restoreState;
     },
     async observe(operation, observeOptions) {
-      const automated = observeOptions?.automated === true;
-      const pixelsAllowed = !automated || !declared.fileApp;
-      const requested = pixelsAllowed && observeOptions?.pixels === true;
-      const fallback = pixelsAllowed && observeOptions?.pixelFallback === true;
+      const requested = observeOptions?.pixels === true;
+      const fallback = observeOptions?.pixelFallback === true;
       const snapshot = await observeRaw(operation, {
         ...(requested ? { pixels: true } : {}),
         ...(fallback ? { pixelFallback: true } : {}),
@@ -626,17 +615,12 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         ...(observeOptions?.scale === undefined ? {} : { scale: observeOptions.scale }),
       });
       if (operation.signal.aborted) throw callAborted(operation.signal, 'observation');
-      const withheld = leftFileApp(snapshot.location, declared.baseUrl);
-      if (withheld !== undefined && automated) {
-        throw new ConfigurationError('POLICY_DENIED', withheld);
-      }
       const tabs = observedTabs(snapshot.screens);
       const minted = `${OBSERVE_REVISION_PREFIX}${revision + 1}`;
       const metadata = {
         root: { ...snapshot.root.ref, revision: minted },
         revision: minted,
         capturedAt: new Date().toISOString(),
-        ...(withheld === undefined ? {} : { withheld }),
         ...(snapshot.location === undefined ? {} : { location: snapshot.location }),
         ...(tabs === undefined ? {} : { tabs }),
         viewport: snapshot.viewport,
@@ -654,7 +638,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         memory(operation).root = metadata.root;
         return { ...metadata, kind: 'pixels', pixels };
       }
-      const pixels = pixelsAllowed && snapshot.pixels !== undefined ? screenPixels(snapshot.pixels, snapshot.viewport) : undefined;
+      const pixels = snapshot.pixels !== undefined ? screenPixels(snapshot.pixels, snapshot.viewport) : undefined;
       revision += 1;
       memory(operation).root = metadata.root;
       const observation: Observation = {
@@ -665,7 +649,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         ...(snapshot.keyboardVisible === undefined ? {} : { keyboardVisible: snapshot.keyboardVisible }),
         ...(pixels === undefined ? {} : { pixels }),
       };
-      if (withheld === undefined) showScreen(observation);
+      showScreen(observation);
       return observation;
     },
     async locateNodes(expression, operation) {
@@ -834,7 +818,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
 
 interface Declared {
   readonly baseUrl: NormalizedBaseUrl | undefined;
-  readonly fileApp: boolean;
   readonly hasObserve: boolean;
   readonly verbs: ReadonlySet<GrammarVerb>;
   readonly actions: ReadonlySet<LocatorActionKind>;
@@ -842,7 +825,7 @@ interface Declared {
   readonly video: boolean;
 }
 
-const NOTHING_DECLARED: Declared = { baseUrl: undefined, fileApp: true, hasObserve: false, verbs: new Set(), actions: new Set(), pointerActions: new Set(), video: false };
+const NOTHING_DECLARED: Declared = { baseUrl: undefined, hasObserve: false, verbs: new Set(), actions: new Set(), pointerActions: new Set(), video: false };
 
 function declaredOf(handle: EngineSessionHandle, engineName: string): Declared {
   const { baseUrl } = handle;
@@ -859,7 +842,6 @@ function declaredOf(handle: EngineSessionHandle, engineName: string): Declared {
   }
   return {
     baseUrl: base,
-    fileApp: base !== undefined && isFileBase(base),
     hasObserve: typeof handle.observe === 'function',
     verbs: declaredVerbs(handle),
     actions: new Set(handle.actions?.kinds ?? []),

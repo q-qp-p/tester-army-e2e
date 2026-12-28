@@ -4,9 +4,8 @@ import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { writeBlob } from '@e2e-dev/core/lib/internal/blob';
-import type { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 import { withAbort } from '@e2e-dev/core/lib/internal/time';
-import { artifactFile, mediaTypeFor, scanDownload } from '@e2e-dev/core/lib/run/artifacts';
+import { artifactFile, mediaTypeFor } from '@e2e-dev/core/lib/run/artifacts';
 import type { ArtifactRegistration, ArtifactSink } from '@e2e-dev/core/lib/run/client';
 import type { AppLogLine } from '@e2e-dev/core/lib/run/log-stream';
 import type { ArtifactStore, ArtifactStoreCallOptions, StoredArtifact } from '../types/artifacts.ts';
@@ -31,7 +30,6 @@ export interface ContextArtifacts {
   readonly actor: string;
   readonly segments: readonly string[];
   readonly currentStepId: () => string | undefined;
-  readonly ledger: () => SecretLedger | undefined;
 }
 
 export function createAttemptArtifacts(options: {
@@ -40,7 +38,6 @@ export function createAttemptArtifacts(options: {
   attemptId: string;
   currentStepId?: () => string | undefined;
   store?: ArtifactStore;
-  ledger?: () => SecretLedger | undefined;
   identity?: { readonly runId: string; readonly testId: string; readonly attemptId?: string };
   storeTimeoutMs?: number;
 }): AttemptArtifacts {
@@ -81,17 +78,14 @@ export function createAttemptArtifacts(options: {
         records.push(record);
         if (registration?.missing === true) return id;
         const reportPath = path.posix.join(...segments, canonical);
-        const ledger = kind === 'download' ? (context === undefined ? options.ledger : context.ledger)?.() : undefined;
         pending.push(
           (async () => {
-            const scan = registration?.redaction === undefined && ledger ? scanDownload(absolute, ledger) : undefined;
-            const redaction = scan ? await scan : registration?.redaction ?? REDACTION_BY_KIND[kind];
             const measured = await measure(absolute);
             if (measured === undefined) return;
             record.path = reportPath;
             record.size = measured.size;
             record.sha256 = measured.sha256;
-            record.redaction = redaction;
+            record.redaction = registration?.redaction ?? REDACTION_BY_KIND[kind];
             const { store } = options;
             if (store === undefined) return;
             let bytes: Uint8Array | undefined;

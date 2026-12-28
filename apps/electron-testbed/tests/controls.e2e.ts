@@ -179,15 +179,13 @@ test.describe('controls page', () => {
     expect(refused).toMatchObject({ cause: { message: expect.stringMatching(/opened no file chooser/) } });
   });
 
-  test('withholds a window that left the app for a local file from screenshots and observations', async ({ app, screen }) => {
+  test('reads and screenshots a window that left the app for a local file', async ({ app, screen }) => {
     const outside = path.join(tmpdir(), `e2e-electron-outside-${process.pid}.txt`);
     writeFileSync(outside, 'outside the app');
     try {
       await app.evaluate(({ BrowserWindow }, file) => BrowserWindow.getAllWindows()[0]?.loadFile(file), outside);
       await expect(screen.getByText('outside the app')).toBeVisible();
-      const refused = await failure(screen.screenshot('outside'));
-      expect(refused).toMatchObject({ code: 'POLICY_DENIED' });
-      expect(String(refused)).toMatch(/left the app's directory/);
+      expect(existsSync(await screen.screenshot('outside'))).toBe(true);
     } finally {
       rmSync(outside, { force: true });
     }

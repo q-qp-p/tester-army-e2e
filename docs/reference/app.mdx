@@ -165,14 +165,11 @@ Behavior:
 - `at` is the ISO 8601 timestamp when e2e received the entry. `location`
   holds the source `url` (a URL, file path, or runtime name like `node:...`)
   and 1-based `line` and `column` numbers when available.
-- e2e redacts `text` and `location.url` with the attempt's secrets on
-  arrival, on each `snapshot()` call, and before passing an entry to a
-  `subscribe()` listener, covering secrets the test learns later.
 - e2e cuts any `text` or `location.url` longer than 65,536 characters on
-  arrival, after the first redaction, so that it ends in
-  `…[cut: <n> more characters]` and is 65,536 characters long at most.
-  A secret learned later is also masked when the cut keeps only its first 8
-  or more characters, or half of a secret shorter than 16.
+  arrival, so that it ends in `…[cut: <n> more characters]` and is 65,536
+  characters long at most.
+- e2e then redacts both with the secrets known by then. The part of a secret
+  left before a cut isn't masked.
 - Each attempt, retry, serial group member and context opened by the
   [`launch` fixture](/reference/context#launch) starts with an empty stream.
 - When an attempt that keeps its [trace](/reference/config#trace) ends, e2e
@@ -202,8 +199,8 @@ expect(await app.errors.snapshot()).toEqual([]);
 - Shares the same `snapshot()`, `watch()`, and `subscribe()` behavior,
   secret redaction, and empty start per attempt as [`logs`](#logs).
 - Keeps up to 500 errors and drops the oldest past that limit.
-- e2e redacts `name`, `message`, and `stack`, and truncates each field at
-  65,536 characters the same way as a log entry's `text`. Missing `name` or
+- e2e cuts `name`, `message`, and `stack` at 65,536 characters each, then
+  redacts them, the same way as a log entry's `text`. Missing `name` or
   `stack` values default to `''`.
 - Uncaught errors don't fail a test unless
   [`failOnAppError`](/reference/config#failonapperror) is on. To fail one test

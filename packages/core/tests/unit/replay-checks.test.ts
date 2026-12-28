@@ -6,7 +6,7 @@ import { bindRowChecks, checkFailure, checksHold, readChecks } from '../../src/c
 import type { SemanticNode } from '../../src/engine/contract.ts';
 
 function node(id: string, fields: Omit<SemanticNode, 'ref'>): RedactedNode {
-  return redactNode({ ref: { id, revision: 'r' }, ...fields }, { redact: (text) => text, redactCut: (text) => text });
+  return redactNode({ ref: { id, revision: 'r' }, ...fields }, (text) => text);
 }
 
 const saved = { testId: 'result', check: 'exact', expected: 'Saved' } as const;
@@ -58,8 +58,7 @@ describe('replay checks', () => {
     const nodes = new Map(after.map((item) => [item.ref.id, item]));
     const checks = [{ ...resultLocator(after[2], 'visible', nodes, parentsOf(nodes)), check: 'visible' }] as const;
     const taps = new Map([['post', { row: before[0], id: 'act', path: '/' }]]);
-    const plain = { redact: (text: string) => text, redactCut: (text: string) => text };
-    const bound = bindRowChecks(checks, taps, plain, '/', after)!;
+    const bound = bindRowChecks(checks, taps, '/', after)!;
     expect(checkFailure(bound, before, after)).toBeUndefined();
     expect(checkFailure(bound, before, card('Restore', 'Like 13', 'Archived', 'Forecast'))).toBe('check 1 (visible) failed');
   });

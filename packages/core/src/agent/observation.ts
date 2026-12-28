@@ -1,9 +1,7 @@
 import { appLocation, appNavigation } from '../cache/route.ts';
-import { OBSERVED_NAME_LIMIT, OBSERVED_TEXT_LIMIT } from '../engine/contract.ts';
 import type { Observation, SemanticNode, ViewportSize } from '../engine/surface.ts';
 import { CLOCK_TIME } from '../internal/dates.ts';
 import { sha256Hex } from '../internal/ids.ts';
-import type { SecretLedger } from '../internal/redact.ts';
 import { collapseText } from '../internal/text.ts';
 import { sleep } from '../internal/time.ts';
 import type { ExecutorNode, ExecutorObservation, ExecutorPixels } from './executor.ts';
@@ -47,7 +45,6 @@ export function prepareObservation(
   observation: Observation,
   options: {
     redact: (text: string) => string;
-    redactCut: (text: string) => string;
     maxBytes: number;
     pixelsAllowed?: boolean;
     appOrigin?: string | undefined;
@@ -75,7 +72,7 @@ export function prepareObservation(
     };
   }
   const pixels = options.pixelsAllowed === false ? undefined : observation.pixels;
-  const tree = redactNode(observation.tree, options);
+  const tree = redactNode(observation.tree, options.redact);
   const nodes = new Map<string, RedactedNode>();
   const parents = new Map<string, string>();
   indexNodes(tree, nodes, parents);
@@ -123,8 +120,6 @@ export function prepareObservation(
   };
 }
 
-export type NodeRedaction = Pick<SecretLedger, 'redact' | 'redactCut'>;
-
 declare const REDACTED: unique symbol;
 
 export interface RedactedNode extends Omit<SemanticNode, 'children'> {
@@ -136,76 +131,54 @@ type NodeField = Exclude<keyof SemanticNode, 'children'>;
 
 type FieldRedaction<Field extends NodeField> = (
   value: NonNullable<SemanticNode[Field]>,
+  redact: (text: string) => string,
   node: SemanticNode,
-  redaction: NodeRedaction,
 ) => SemanticNode[Field] | undefined;
 
 const keep = <Value>(value: Value): Value => value;
 
 const NODE_FIELDS: { readonly [Field in NodeField]-?: FieldRedaction<Field> } = {
   ref: keep,
-  role: (role, _node, redaction) => redactText(role, redaction),
-  name: (name, _node, redaction) => redactText(name, redaction, OBSERVED_NAME_LIMIT),
-  text: (text, _node, redaction) => redactText(text, redaction, OBSERVED_TEXT_LIMIT),
-  value: (value, node, redaction) => (node.states?.secure === true ? undefined : redactText(value, redaction, OBSERVED_TEXT_LIMIT)),
-  selection: (selection, node, redaction) =>
-    node.states?.secure === true || selectionMayHoldSecret(node, selection, redaction)
-      ? undefined
-      : redactText(selection, redaction, OBSERVED_TEXT_LIMIT),
-  testId: (testId, _node, redaction) => redactText(testId, redaction),
+  role: redactText,
+  name: redactText,
+  text: redactText,
+  value: (value, redact, node) => (node.states?.secure === true ? undefined : redactText(value, redact)),
+  selection: (selection, redact, node) => (node.states?.secure === true || holdsSecret(node, redact) ? undefined : redactText(selection, redact)),
+  testId: redactText,
   inputPurpose: keep,
   states: keep,
   level: keep,
-  attributes: (attributes, _node, redaction) =>
-    Object.fromEntries(Object.entries(attributes).map(([key, value]) => [redactText(key, redaction), redactText(value, redaction)])),
+  attributes: (attributes, redact) =>
+    Object.fromEntries(Object.entries(attributes).map(([key, value]) => [redactText(key, redact), redactText(value, redact)])),
   rect: keep,
   origin: keep,
-  selector: (selector, _node, redaction) => redactText(selector, redaction),
-  framePath: (framePath, _node, redaction) => framePath.map((selector) => redactText(selector, redaction)),
+  selector: redactText,
+  framePath: (framePath, redact) => framePath.map((selector) => redactText(selector, redact)),
   childrenOutOfView: keep,
 };
 
-export function redactNode(node: SemanticNode, redaction: NodeRedaction): RedactedNode {
+export function redactNode(node: SemanticNode, redact: (text: string) => string): RedactedNode {
   const redacted: Record<string, unknown> = {};
   for (const [field, value] of Object.entries(node)) {
     if (field === 'children' || value === undefined || !Object.hasOwn(NODE_FIELDS, field)) continue;
     const redactValue = NODE_FIELDS[field as NodeField] as FieldRedaction<NodeField>;
-    const result = redactValue(value as never, node, redaction);
+    const result = redactValue(value as never, redact, node);
     if (result !== undefined) redacted[field] = result;
   }
-  if (node.children !== undefined) redacted['children'] = node.children.map((child) => redactNode(child, redaction));
+  if (node.children !== undefined) redacted['children'] = node.children.map((child) => redactNode(child, redact));
   // oxlint-disable-next-line e2e/no-chained-type-assertions -- mints the phantom REDACTED brand once every field passed NODE_FIELDS
   return redacted as unknown as RedactedNode;
 }
 
-export function redactNodesAgain(
-  nodes: ReadonlyMap<string, RedactedNode>,
-  redaction: NodeRedaction,
-): ReadonlyMap<string, RedactedNode> {
-  const again = new Map<string, { children?: readonly RedactedNode[] } & RedactedNode>();
-  for (const [id, { children: _children, ...fields }] of nodes) again.set(id, redactNode(fields, redaction));
-  for (const [id, { children }] of nodes) {
-    const node = again.get(id);
-    if (node === undefined || children === undefined) continue;
-    node.children = children.map((child) => again.get(child.ref.id)).filter((child) => child !== undefined);
-  }
-  return again;
-}
-
-function redactText(text: string, redaction: NodeRedaction, limit?: number): string {
-  const pass = text.length === limit ? redaction.redactCut : redaction.redact;
-  const redacted = pass(text);
+function redactText(text: string, redact: (text: string) => string): string {
+  const redacted = redact(text);
   const collapsed = collapseText(redacted);
-  if (collapsed === redacted) return redacted;
-  const read = pass(collapsed);
+  const read = redact(collapsed);
   return read === collapsed ? redacted : read;
 }
 
-function selectionMayHoldSecret(node: SemanticNode, selection: string, redaction: NodeRedaction): boolean {
-  const fields = [node.value, node.text].filter((text) => text !== undefined);
-  const cut = (text: string): boolean => text.length === OBSERVED_TEXT_LIMIT;
-  if (fields.some((text) => redactText(text, redaction, OBSERVED_TEXT_LIMIT) !== text)) return true;
-  return fields.some(cut) && !fields.some((text) => text.includes(selection));
+function holdsSecret(node: SemanticNode, redact: (text: string) => string): boolean {
+  return [node.value, node.text].some((text) => text !== undefined && redactText(text, redact) !== text);
 }
 
 function observationPath(location: string): string {

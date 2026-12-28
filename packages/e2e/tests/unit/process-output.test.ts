@@ -80,34 +80,6 @@ function output() {
 }
 
 describe('RunnerOutput', () => {
-  it('holds what is printed during the config load and releases it redacted with the secrets the load registered', async () => {
-    const { out, ledger, stdout, stderr } = output();
-    await out.withholdDuring(async () => {
-      out.write('stdout', `config: ${TOKEN}\n`);
-      out.write('stderr', Buffer.from(`config error: ${TOKEN}\n`));
-      expect(stdout() + stderr()).toBe('');
-      ledger.register('apiToken', TOKEN);
-    });
-    expect(stdout()).toBe('config: <secret:apiToken>\n');
-    expect(stderr()).toBe('config error: <secret:apiToken>\n');
-  });
-
-  it('withholds what was printed while a config failed to load, and passes what follows', async () => {
-    const { out, stdout, stderr } = output();
-    await expect(
-      out.withholdDuring(async () => {
-        out.write('stdout', `broken: ${TOKEN}\n`);
-        throw new Error('config refuses to load');
-      }),
-    ).rejects.toThrow('config refuses to load');
-    expect(stdout()).toBe('');
-    expect(stderr()).toBe(
-      `e2e: [warning] withheld ${Buffer.byteLength(`broken: ${TOKEN}\n`)} bytes of output printed while the config failed to load: its secrets are unknown, so the output cannot be redacted\n`,
-    );
-    out.write('stdout', 'after the load\n');
-    expect(stdout()).toBe('after the load\n');
-  });
-
   it('redacts a value split across writes, and releases an unfinished line at the end', () => {
     const { out, ledger, stdout } = output();
     ledger.register('apiToken', TOKEN);
@@ -144,6 +116,23 @@ describe('RunnerOutput', () => {
     ]);
     expect(stdout()).toBe('after\n');
     expect(called).toBe(4);
+  });
+
+  it('prints the unfinished lines of a config load on stderr before a reporter is attached', async () => {
+    const { out, ledger, stdout, stderr } = output();
+    ledger.register('apiToken', TOKEN);
+    const load = out.whileLoadingConfig(async () => {
+      out.write('stdout', 'partial out;');
+      out.write('stderr', `partial err ${TOKEN}`);
+      throw new Error('config failed');
+    });
+    await expect(load).rejects.toThrow('config failed');
+    const shown: string[] = [];
+    out.showThrough({ show: (_stream, text) => shown.push(text), showHanded: () => {}, end: () => {} });
+    out.end();
+    expect(stderr()).toBe('partial out;partial err <secret:apiToken>');
+    expect(stdout()).toBe('');
+    expect(shown).toEqual([]);
   });
 
   it('keeps how each output passes where two outputs nest', () => {

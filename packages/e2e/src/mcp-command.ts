@@ -19,7 +19,7 @@ function claimStdio(): { protocol: Writable; output: SessionOutput } {
   const stderr = process.stderr;
   const writeStdout = stdout.write.bind(stdout) as (chunk: Buffer, callback: (error?: Error | null) => void) => boolean;
   const writeStderr = stderr.write.bind(stderr) as (chunk: string, callback?: () => void) => boolean;
-  const output = new SessionOutput(writeStderr, processSecrets, 'e2e mcp');
+  const output = new SessionOutput(writeStderr, processSecrets);
   redirectProcessOutput(output, { forwardDrain: true });
   const protocol = new Writable({
     write(chunk: Buffer, _encoding, callback) {
@@ -63,7 +63,7 @@ export async function mcp(version: string, options: McpCommandOptions, telemetry
       signal: stop.signal,
       onSessionEnd: sessionTelemetry(telemetry),
     });
-    await readProjectTelemetry({ cwd: process.cwd(), config: options.config, loaded: guard.loadedConfigs }, output, telemetry);
+    await readProjectTelemetry({ cwd: process.cwd(), config: options.config, loaded: guard.loadedConfigs }, telemetry);
     return guard.crashed() ? 1 : code;
   } catch (cause) {
     const error = classifyError(cause);

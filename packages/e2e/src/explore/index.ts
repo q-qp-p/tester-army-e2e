@@ -92,9 +92,7 @@ export async function explore(options: ExploreOptions = {}): Promise<ExploreOutc
     if (resolved.reporters.some((reporter) => builtinId(reporter) === 'json')) options.processOutput?.leaveStdout();
     return { raw, projectRoot, configPath, resolved };
   };
-  const { raw, projectRoot, configPath, resolved } = await (options.processOutput === undefined
-    ? loadConfig()
-    : options.processOutput.withholdDuring(loadConfig));
+  const { raw, projectRoot, configPath, resolved } = await (options.processOutput?.whileLoadingConfig(loadConfig) ?? loadConfig());
   const target = pickTarget(resolved.targets, options.target, notice);
   const change = await exploreChange(options.changedSince, projectRoot, env, resolved.allSecrets, options.interruptSignal, notice);
   const goal = givenGoal ?? (change === undefined ? DEFAULT_GOAL : DEFAULT_CHANGE_GOAL);
@@ -158,10 +156,10 @@ async function exploreChange(
   notice: (message: string) => void,
 ): Promise<ExploreChange | undefined> {
   if (changedSince === undefined) return undefined;
-  const { redactFragments } = staticOutputLedger(secrets);
+  const { redact } = staticOutputLedger(secrets);
   const interrupt = signal ?? new AbortController().signal;
   const pullRequest = await readPullRequest(env, interrupt);
-  const change = await readExploreChange({ cwd: projectRoot, changedSince, signal: interrupt, redact: redactFragments, pullRequest });
+  const change = await readExploreChange({ cwd: projectRoot, changedSince, signal: interrupt, redact, pullRequest });
   if (change.report.files === 0) notice(`no files changed since ${changedSince}`);
   return change;
 }

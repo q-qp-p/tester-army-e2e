@@ -90,7 +90,7 @@ const UNCOMPARED_STATES: ReadonlySet<string> = new Set(['focused']);
 
 export function traceScreen(observation: Observation, options: TraceScreenOptions): ScreenText | undefined {
   if (observation.kind !== 'semantic') return undefined;
-  const { redact, redactCut } = options.ledger;
+  const { redact } = options.ledger;
   const lines: ScreenLine[] = [];
   let bytes = 0;
   const walk = (node: RedactedNode): boolean => {
@@ -100,6 +100,6 @@ export function traceScreen(observation: Observation, options: TraceScreenOption
     lines.push({ id: node.ref.id, text });
     return (node.children ?? []).every(walk);
   };
-  walk(redactNode(observation.tree, { redact, redactCut }));
+  walk(redactNode(observation.tree, redact));
   return { location: observation.location === undefined ? undefined : redact(observation.location), lines };
 }

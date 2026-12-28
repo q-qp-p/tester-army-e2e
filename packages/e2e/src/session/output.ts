@@ -11,27 +11,18 @@ export class SessionOutput {
     stderr: new StringDecoder('utf8'),
   };
   private readonly redactor: StreamRedactor;
-  private loading = 0;
-  private loadFailed = false;
   private calls = 0;
-  private held: string[] = [];
   private atLineStart = true;
 
   constructor(
     private readonly sink: OutputSink,
     ledger: SecretLedger,
-    private readonly prefix = 'e2e mcp',
   ) {
     this.redactor = new StreamRedactor(ledger);
   }
 
   write(stream: OutputStream, chunk: string | Uint8Array, callback?: () => void): boolean {
     const text = typeof chunk === 'string' ? chunk : this.decoders[stream].write(chunk);
-    if (this.loading > 0) {
-      this.held.push(text);
-      if (callback !== undefined) process.nextTick(callback);
-      return true;
-    }
     return this.emit(this.redactor.push(text), callback);
   }
 
@@ -41,19 +32,6 @@ export class SessionOutput {
 
   report(line: string): void {
     this.write('stderr', `${this.atLineStart ? '' : '\n'}${line}\n`);
-  }
-
-  async withholdDuring<T>(load: () => Promise<T>): Promise<T> {
-    this.loading += 1;
-    try {
-      return await load();
-    } catch (cause) {
-      this.loadFailed = true;
-      throw cause;
-    } finally {
-      this.loading -= 1;
-      if (this.loading === 0) this.releaseHeld();
-    }
   }
 
   trackWork(work: Promise<unknown>): void {
@@ -75,31 +53,13 @@ export class SessionOutput {
 
   private finishCall(): void {
     this.calls -= 1;
-    if (this.calls === 0 && this.loading === 0) this.emit(this.redactor.flushCut());
+    if (this.calls === 0) this.emit(this.redactor.flush());
   }
 
   end(): void {
     this.write('stdout', this.decoders.stdout.end());
     this.write('stderr', this.decoders.stderr.end());
-    if (this.loading > 0) this.withhold();
     this.emit(this.redactor.flush());
-  }
-
-  private releaseHeld(): void {
-    if (this.loadFailed) {
-      this.withhold();
-      return;
-    }
-    const held = this.held;
-    this.held = [];
-    for (const text of held) this.emit(this.redactor.push(text));
-  }
-
-  private withhold(): void {
-    const bytes = this.held.reduce((total, text) => total + Buffer.byteLength(text), 0);
-    this.held = [];
-    this.loadFailed = false;
-    if (bytes > 0) this.log(`${this.prefix}: [warning] withheld ${bytes} bytes of output printed while a config failed to load: its secrets are unknown, so the output cannot be redacted`);
   }
 
   private emit(text: string, callback?: () => void): boolean {

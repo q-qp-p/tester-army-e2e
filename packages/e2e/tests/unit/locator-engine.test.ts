@@ -454,28 +454,6 @@ describe('LocatorEngine perform contract', () => {
   });
 });
 
-describe('LocatorEngine secret fill', () => {
-  it('clears the node the value lands on before every attempt, and hands the value over as sensitive', async () => {
-    const field: SemanticNode = { ref: REF, role: 'textbox', name: 'Password', inputPurpose: 'password' };
-    const { engine, calls, performed } = makeEngine({ nodes: [() => field, () => field], perform: ['stale', () => undefined] });
-    const cleared: SemanticNode[] = [];
-    await engine.fillSecret(EXPRESSION, async (node) => {
-      cleared.push(node);
-      return 'plaintext';
-    });
-    expect(cleared).toEqual([field, field]);
-    expect(calls).toMatchObject({ resolve: 2, perform: 2 });
-    expect(performed.at(-1)).toEqual({ kind: 'fill', value: 'plaintext', sensitive: true });
-  });
-
-  it('performs nothing when the clearance refuses the node', async () => {
-    const { engine, calls } = makeEngine({});
-    const refusal = new E2EError('test', 'POLICY_DENIED', 'not a password field');
-    await expect(engine.fillSecret(EXPRESSION, async () => Promise.reject(refusal))).rejects.toBe(refusal);
-    expect(calls.perform).toBe(0);
-  });
-});
-
 describe('LocatorEngine step deadline', () => {
   it('waits past the action timeout with timeout 0, until the phase deadline', async () => {
     const budget = new AttemptBudget(new AbortController().signal, new Deadline(600));

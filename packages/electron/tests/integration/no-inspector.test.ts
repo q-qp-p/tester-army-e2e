@@ -56,7 +56,5 @@ describe.skipIf(process.platform === 'win32')('an app with no inspector', () => 
 
     await context.screen.getByRole('link', 'Other').tap();
     await expect(context.screen.getByRole('heading')).toHaveText('Other');
-
-    await expect(context.screen.tree()).rejects.toThrow('the window left the app\'s directory');
   });
 });

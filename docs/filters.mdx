@@ -304,9 +304,9 @@ export default {
 - Filters chain in order, so each one only sees the tests kept by the
   previous filter.
 - Pass `signal` to any async work, and pass prompts through `redact` before
-  sending them to a model. `redact` masks static secrets and credential
-  passwords (including any 8+ character substring of one), but values
-  returned by a secret provider pass through.
+  sending them to a model. `redact` masks whole static secrets and
+  credential passwords. Parts of one, and values returned by a secret
+  provider, pass through.
 - Keep filtering work inside `filter()` rather than module top level, since
   worker processes also import your config file.
 

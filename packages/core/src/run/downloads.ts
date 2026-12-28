@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { TargetSession } from '../engine/surface.ts';
 import { writeBlob } from '../internal/blob.ts';
 import type { SecretLedger } from '../internal/redact.ts';
-import { redactDownloadBlob } from './artifacts.ts';
+import { redactDownload } from './artifacts.ts';
 import type { ArtifactSink } from './client.ts';
 
 const KEPT_EXTENSIONS: ReadonlySet<string> = new Set([
@@ -32,7 +32,7 @@ export function routeDownloads(
     return async () => {
       if (downloadSignal?.aborted) return;
       const extension = downloadExtension(download.suggestedFilename ?? '');
-      const { data, redaction } = await redactDownloadBlob(`download${extension}`, download.data, ledger());
+      const { data, redaction } = await redactDownload(`download${extension}`, download.data, ledger());
       if (downloadSignal?.aborted) return;
       const relative = await writeNumbered(path.join(sink.dir, 'downloads'), extension, data, downloadSignal);
       attach(sink.register('download', path.join('downloads', relative), { ...(stepId === undefined ? {} : { stepId }), ...(redaction === undefined ? {} : { redaction }) }));

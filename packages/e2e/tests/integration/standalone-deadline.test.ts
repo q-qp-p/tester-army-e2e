@@ -11,7 +11,7 @@ import { createFakeEngine } from '../helpers/fake-engine.ts';
 const PROJECTS = path.join(import.meta.dirname, '..', 'tmp-projects');
 
 describe('standalone session deadline', { timeout: 30_000 }, () => {
-  const output = ({ id, ledger }: SessionOutputOptions) => localArtifacts(path.join(dir, id), id, ledger);
+  const output = ({ id }: SessionOutputOptions) => localArtifacts(path.join(dir, id), id);
   let dir = '';
   let workers: StandaloneHost[] = [];
 

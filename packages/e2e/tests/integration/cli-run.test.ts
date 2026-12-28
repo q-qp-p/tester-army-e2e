@@ -776,7 +776,7 @@ it.each([
   { source: 'config', configured: 'json()', flags: [] },
 ])('writes only the JSON report to stdout during explore ($source reporter selection)', ({ configured, flags }) => {
   const config = exploreConfig(
-    "console.log('loading config: fixture-token');",
+    "console.log('loading config');",
     `secrets: { token: 'fixture-token' },
     reporters: [${configured}, { name: 'audit', onSummary() { console.log('audit summary'); } }],`,
   );
@@ -785,7 +785,7 @@ it.each([
   const report = JSON.parse(stdout) as Report1Document;
   assertValidReport(report);
   expect(report.run.explore?.ended).toBe('finished');
-  expect(stderr).toMatch(/^loading config: <secret:token>$/mu);
+  expect(stderr).toMatch(/^loading config$/mu);
   expect(stderr).toMatch(/^audit summary$/mu);
   expect(stdout + stderr).not.toContain('fixture-token');
 });

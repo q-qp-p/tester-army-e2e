@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -70,66 +70,45 @@ describe('download artifacts', () => {
     expect(registered.map((relative) => path.basename(relative))).toEqual(['001.csv', '002.pdf', '003', '004', '005', '006', '007.txt', '008.json', '009', '010']);
   });
 
-  it('scans a download whose name is only a kept text extension for secrets before it writes it', async () => {
-    const secret = 'dotfile-download-secret-7731';
+  it('redacts known values in a text download before writing it, and keeps other bytes as served', async () => {
+    const secret = 'download-secret-Qx7-2718';
     const ledger = new SecretLedger([['api-key', secret]]);
-    const artifacts = createAttemptArtifacts({ artifactsRoot: directory(), segments: ['web', 'test-1', 'attempt-0'], attemptId: 'attempt-1', ledger: () => ledger });
+    const artifacts = createAttemptArtifacts({ artifactsRoot: directory(), segments: ['web', 'test-1', 'attempt-0'], attemptId: 'attempt-1' });
     const { session, push } = sessionRoute();
     routeDownloads(session, artifacts.sink, () => ({ stepId: undefined, attach: () => undefined }), () => ledger);
+    const written = (name: string): string => readFileSync(path.join(artifacts.dir, 'downloads', name), 'utf8');
+
     await push(download(`token=${secret}\n`, '.txt'));
+    await push(download(`\uFEFF{"token":"${secret}"}\n`, 'events.JSONL'));
+    await push(download('nothing to redact', 'notes.md'));
+    await push(download(secret, 'blob.pdf'));
+    await push({ data: new Blob([Buffer.from([0xff, 0xfe]), secret]), suggestedFilename: 'broken.txt' });
+    await push({ data: new Blob([secret, Buffer.alloc(16 * 1024 * 1024)]), suggestedFilename: 'large.txt' });
     await artifacts.settle();
-    const [record] = artifacts.records;
-    expect(record).toMatchObject({ kind: 'download', mediaType: 'text/plain', path: 'web/test-1/attempt-0/downloads/001.txt', redaction: 'complete' });
-    expect(readFileSync(path.join(artifacts.dir, 'downloads', '001.txt'), 'utf8')).not.toContain(secret);
+
+    expect(artifacts.records.map(({ path: file, redaction }) => [path.basename(file ?? ''), redaction])).toEqual([
+      ['001.txt', 'complete'],
+      ['002.jsonl', 'complete'],
+      ['003.md', 'complete'],
+      ['004.pdf', 'incomplete'],
+      ['005.txt', 'incomplete'],
+      ['006.txt', 'incomplete'],
+    ]);
+    expect(written('001.txt')).toBe('token=<secret:api-key>\n');
+    expect(written('002.jsonl')).toBe('\uFEFF{"token":"<secret:api-key>"}\n');
+    for (const served of ['004.pdf', '005.txt', '006.txt']) expect(written(served)).toContain(secret);
   });
 
-  it('redacts kept text downloads that have their own media type', async () => {
-    const secret = 'markdown-download-secret-4482';
-    const ledger = new SecretLedger([['api-key', secret]]);
-    const artifacts = createAttemptArtifacts({ artifactsRoot: directory(), segments: ['web', 'test-1', 'attempt-0'], attemptId: 'attempt-1', ledger: () => ledger });
+  it('redacts a provider key but labels the download incomplete when no app secret is known to scan for', async () => {
+    const key = 'sk-proj-artifact-4c9e1a7f2b6d8035';
+    const ledger = new SecretLedger([], { revision: 1, values: () => [], providerKeys: () => [['OPENAI_API_KEY', key]] });
+    const artifacts = createAttemptArtifacts({ artifactsRoot: directory(), segments: ['web', 'test-1', 'attempt-0'], attemptId: 'attempt-1' });
     const { session, push } = sessionRoute();
     routeDownloads(session, artifacts.sink, () => ({ stepId: undefined, attach: () => undefined }), () => ledger);
-    await push(download(`token=${secret}\n`, 'notes.md'));
-    await push(download(`{"token":"${secret}"}\n`, 'events.jsonl'));
-    await artifacts.settle();
-    expect(artifacts.records).toMatchObject([
-      { kind: 'download', mediaType: 'text/markdown', path: 'web/test-1/attempt-0/downloads/001.md', redaction: 'complete' },
-      { kind: 'download', mediaType: 'application/x-ndjson', path: 'web/test-1/attempt-0/downloads/002.jsonl', redaction: 'complete' },
-    ]);
-    expect(readFileSync(path.join(artifacts.dir, 'downloads', '001.md'), 'utf8')).toBe('token=<secret:api-key>\n');
-    expect(readFileSync(path.join(artifacts.dir, 'downloads', '002.jsonl'), 'utf8')).toBe('{"token":"<secret:api-key>"}\n');
-  });
-
-  it('hands the sink the label its own scan earned, so the sink never scans the written file again', async () => {
-    const secret = 'prescanned-download-secret-5521';
-    const ledger = new SecretLedger([['api-key', secret]]);
-    const dir = directory();
-    const { session, push } = sessionRoute();
-    const registrations: unknown[] = [];
-    const sink: Pick<ArtifactSink, 'dir' | 'register'> = {
-      dir,
-      register: (_kind, _relative, registration) => {
-        registrations.push(registration);
-        return 'a1';
-      },
-    };
-    routeDownloads(session, sink as ArtifactSink, () => ({ stepId: undefined, attach: () => undefined }), () => ledger);
-    await push(download(`token=${secret}\n`, 'export.csv'));
-    await push(download('binary', 'archive.zip'));
-    expect(registrations).toEqual([{ redaction: 'complete' }, {}]);
-    expect(readFileSync(path.join(dir, 'downloads', '001.csv'), 'utf8')).not.toContain(secret);
-  });
-
-  it('keeps the label a producer registers a download with and leaves its file unread', async () => {
-    const secret = 'unscanned-download-secret-9014';
-    const ledger = new SecretLedger([['api-key', secret]]);
-    const artifacts = createAttemptArtifacts({ artifactsRoot: directory(), segments: ['web', 'test-1', 'attempt-0'], attemptId: 'attempt-1', ledger: () => ledger });
-    mkdirSync(path.join(artifacts.dir, 'downloads'), { recursive: true });
-    writeFileSync(path.join(artifacts.dir, 'downloads', '001.txt'), `token=${secret}\n`);
-    artifacts.sink.register('download', 'downloads/001.txt', { redaction: 'incomplete' });
+    await push(download(`key ${key}\n`, 'export.txt'));
     await artifacts.settle();
     expect(artifacts.records[0]).toMatchObject({ kind: 'download', redaction: 'incomplete' });
-    expect(readFileSync(path.join(artifacts.dir, 'downloads', '001.txt'), 'utf8')).toContain(secret);
+    expect(readFileSync(path.join(artifacts.dir, 'downloads', '001.txt'), 'utf8')).toBe('key <secret:OPENAI_API_KEY>\n');
   });
 
   it('attributes a late download to the step captured when the event fired', async () => {

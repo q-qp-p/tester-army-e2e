@@ -77,7 +77,7 @@ data loads so failures behind a calm UI (like a "Saved" toast over an HTTP
 It reads console errors and warnings, uncaught exceptions, failed requests,
 and HTTP error responses since its last read, skipping `console.log` output
 (which stays in the report). Engines without an app log report that to the
-agent on the first read, and `file:` apps refuse it. See
+agent on the first read. See
 [`report.json`](/reference/reporters#report-json) for what each engine
 captures.
 

@@ -254,7 +254,7 @@ export async function applyTestFilters(
 
 async function callFilter(filter: TestFilter, input: readonly TestFilterCandidate[], scope: TestFilterScope): Promise<FilterCall> {
   const { name } = filter;
-  const { redact, redactFragments } = staticOutputLedger(scope.secrets);
+  const { redact } = staticOutputLedger(scope.secrets);
   const interrupted = new E2EError('interrupted', 'INTERRUPTED', `interrupted while filter ${JSON.stringify(name)} ran`);
   if (scope.signal.aborted) throw interrupted;
   const budget = budgetText(scope.timeoutMs);
@@ -270,7 +270,7 @@ async function callFilter(filter: TestFilter, input: readonly TestFilterCandidat
     log: (line: unknown) => {
       if (live) scope.notice({ source: { kind: 'filter', name }, level: 'info', message: cut(redact(String(line))) });
     },
-    redact: (text: unknown) => redactFragments(String(text)),
+    redact: (text: unknown) => redact(String(text)),
   });
   const failed = (problem: string, detail: unknown, thrown?: ThrownScores): FilterCall => {
     const ignored = thrown?.dropped === undefined ? '' : `, ignoring its relevance (${ellipsize(collapseText(redact(thrown.dropped)), MAX_DROPPED)})`;

@@ -26,7 +26,7 @@ export interface ServeOptions {
   readonly stdin: Readable;
   readonly stdout: Writable;
   readonly log: (line: string) => void;
-  readonly output?: Pick<SessionOutput, 'withholdDuring' | 'duringCall' | 'trackWork'> | undefined;
+  readonly output?: Pick<SessionOutput, 'duringCall' | 'trackWork'> | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly onSessionEnd?: ((summary: McpSessionSummary, client: McpClient | undefined) => void) | undefined;
 }

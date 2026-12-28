@@ -165,7 +165,7 @@ describe('e2e/core', { timeout: 60_000 }, () => {
     const fake = createFakeEngine({ onClose: () => { throw new Error('isolation did not close'); }, platform: 'kiosk' });
     const resolved = resolveProjectConfig({ targets: [{ name: 'kiosk', engine: fake.engine }] }, { projectRoot: dir, env: {} });
     const worker = await startHost({ config: resolved, target: resolved.targets[0]!, headed: false, signal: new AbortController().signal });
-    const output = ({ id, ledger }: SessionOutputOptions) => localArtifacts(path.join(dir, id), id, ledger);
+    const output = ({ id }: SessionOutputOptions) => localArtifacts(path.join(dir, id), id);
     await expect(launchSession(worker, {
       output, signal: new AbortController().signal,
       createCache: () => { throw new Error('profile rejected'); },

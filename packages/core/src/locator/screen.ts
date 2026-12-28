@@ -37,7 +37,7 @@ import type {
   TextMatchOptions,
 } from '../types.ts';
 import type { StepRecorder } from '../run/steps.ts';
-import { attributeOf, denySecureRead, isNodeVisible, locatorDetails, translateLocatorError, type LocatorEngine } from './engine.ts';
+import { attributeOf, denySecureRead, isNodeVisible, locatorDetails, readsFieldValue, translateLocatorError, type LocatorEngine } from './engine.ts';
 import { createKeyboard } from './keyboard.ts';
 import {
   describeExpression,
@@ -645,7 +645,7 @@ class LocatorImpl extends QueriesImpl implements Locator {
   }
 
   async getAttribute(name: string): Promise<string | null> {
-    const node = await this.readGuarded();
+    const node = await this.readGuarded(readsFieldValue(name));
     return attributeOf(node, name);
   }
 

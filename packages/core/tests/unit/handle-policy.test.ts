@@ -7,12 +7,9 @@ import { resolveAgents, resolveSecrets } from '../../src/config/resolve.ts';
 import { startHost } from '../../src/run/standalone.ts';
 import { launch, prepare } from '../../src/core/launch.ts';
 import { type Engine, type EngineExtension, type EngineSessionHandle, type EngineSnapshot } from '../../src/engine/index.ts';
-import { createHandleSession } from '../../src/engine/session.ts';
-import { normalizeBaseUrl } from '../../src/internal/urls.ts';
 import { replayIdentity } from '../../src/run/sessions.ts';
 
 const signal = new AbortController().signal;
-const call = { signal, timeoutMs: 1_000, origin: 'test' } as const;
 const dispose = async () => undefined;
 const fileApp = pathToFileURL(path.join(tmpdir(), 'site', 'index.html')).href;
 const snapshot: EngineSnapshot = {
@@ -34,42 +31,19 @@ describe('handle metadata', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    ['https://shop.test', true],
-    [fileApp, false],
-  ] as const)('asks %s for automated pixels only when it is not a file', async (baseUrl, expected) => {
-    const observe = vi.fn<NonNullable<EngineSessionHandle['observe']>>(async () => snapshot);
-    const handle = { baseUrl, observe, dispose };
-    const { session, open } = createHandleSession({ engine: engine(handle), targetName: 'test', artifactsDir: tmpdir() });
-    await open({ launch: async () => handle, dispose }, { signal });
-    expect(session.baseUrl).toEqual(normalizeBaseUrl(baseUrl));
-    await session.observe(call, { automated: true, pixels: true, pixelFallback: true });
-    const request = observe.mock.calls[0]![0];
-    expect(request.pixels ?? false).toBe(expected);
-    expect(request.pixelFallback ?? false).toBe(expected);
-    await session.close(call);
-  });
-
-  it('lets a test read a file outside the app\'s directory while keeping it from the agent and the trace', async () => {
-    const outside = { ...snapshot, location: pathToFileURL(path.join(tmpdir(), 'private.txt')).href };
-    const handle = { baseUrl: fileApp, dispose, observe: async () => outside };
-    const driver = engine(handle);
-    await using context = await launch(driver, {
+  it('gives an agent the screen and pixels of a file app', async () => {
+    const observe = vi.fn<NonNullable<EngineSessionHandle['observe']>>(async () => ({ ...snapshot, location: fileApp }));
+    const handle = { baseUrl: fileApp, observe, dispose };
+    let seen: string | undefined;
+    await using context = await launch(engine(handle), {
       agents: { default: { executor: { name: 'reader', runStep: async (step) => {
-        await step.observe();
+        seen = (await step.observe({ pixels: true })).text;
         return { status: 'passed', summary: 'read' };
       } } } },
     });
-    expect(await context.screen.tree()).toContain('Account');
-    await expect(context.agent.act('Read this screen')).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('stays in the directory') });
-    const { session, open } = createHandleSession({ engine: driver, targetName: 'test', artifactsDir: tmpdir(), traced: true });
-    await open({ launch: async () => handle, dispose }, { signal });
-    const screen = vi.fn();
-    session.screens.route(screen);
-    session.screens.push(outside);
-    expect(await session.observe(call)).toMatchObject({ kind: 'semantic', location: outside.location });
-    expect(screen).not.toHaveBeenCalled();
-    await session.close(call);
+    await context.agent.act('Read this screen');
+    expect(seen).toContain('Account');
+    expect(observe.mock.calls.some(([request]) => request.pixels === true)).toBe(true);
   });
 
   it('redacts engine credentials before a prepared runtime can fail during provisioning', async () => {

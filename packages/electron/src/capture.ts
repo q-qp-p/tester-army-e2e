@@ -106,13 +106,9 @@ export async function withPixels(
   return { ...snapshot, pixels };
 }
 
-export async function screenshotBytes(window: AppWindow, refused: () => string | undefined, region?: Region): Promise<Uint8Array<ArrayBuffer>> {
-  const before = refused();
-  if (before !== undefined) throw new ConfigurationError('POLICY_DENIED', before);
+export async function screenshotBytes(window: AppWindow, region?: Region): Promise<Uint8Array<ArrayBuffer>> {
   const generation = window.page.generation;
   const { image } = await capture(window, 'device', region);
   if (window.page.generation !== generation) throw new ConfigurationError('POLICY_DENIED', 'the window loaded another document while the screenshot was taken, so the screenshot is withheld');
-  const after = refused();
-  if (after !== undefined) throw new ConfigurationError('POLICY_DENIED', after);
   return new Uint8Array(image);
 }

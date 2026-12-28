@@ -5,7 +5,7 @@ import { bound } from '../internal/text.ts';
 import { FIRST_SCREEN } from './contract.ts';
 import type { LogLocation } from '../types.ts';
 import type { EngineEvent, EngineLogOrigin } from './index.ts';
-import type { AppEvent, AppLogEntry, AppLogField, AppLogRoute, AppNetworkEvent, DownloadRoute, EnvironmentFacts } from './surface.ts';
+import type { AppEvent, AppLogEntry, AppLogRoute, AppNetworkEvent, DownloadRoute, EnvironmentFacts } from './surface.ts';
 
 export const APP_LOG_LIMITS = { errorsAndWarnings: 200, info: 100 } as const;
 export const NETWORK_LOG_LIMITS = {
@@ -94,22 +94,11 @@ export function createAppLogRoute(): AppLogRoute {
 
 function cutEntry(entry: AppLogEntry): AppLogEntry {
   const { location, error } = entry;
-  const cut: AppLogField[] = [];
-  const cutText = (field: AppLogField, text: string): string => {
-    const result = cutField(text);
-    if (result !== text) {
-      cut.push(field);
-    }
-
-    return result;
-  };
-
   return {
     ...entry,
-    text: cutText('text', entry.text),
-    ...(location === undefined ? {} : { location: { ...location, url: cutText('url', location.url) } }),
-    ...(error === undefined ? {} : { error: { name: cutText('name', error.name), message: cutText('message', error.message), stack: cutText('stack', error.stack) } }),
-    ...(cut.length === 0 ? {} : { cut }),
+    text: cutField(entry.text),
+    ...(location === undefined ? {} : { location: { ...location, url: cutField(location.url) } }),
+    ...(error === undefined ? {} : { error: { name: cutField(error.name), message: cutField(error.message), stack: cutField(error.stack) } }),
   };
 }
 
@@ -131,10 +120,6 @@ export function cutField(text: string): string {
 function marker(count: number): string {
   return `…[cut: ${count} more characters]`;
 }
-
-export const CUT_MARKER = /…\[cut: \d+ more characters\]$/;
-
-export const CUT_MARKERS = /…\[cut: \d+ more characters\]/g;
 
 export function createDownloadRoute(onFailure: (cause: unknown) => void): DownloadRoute {
   type Download = Parameters<DownloadRoute['push']>[0];
@@ -317,7 +302,6 @@ export function normalizeNetworkEvent(event: Extract<EngineEvent, { type: 'netwo
   const method = nonEmpty(event.method);
   const url = nonEmpty(networkUrlLabel(event.url));
   if (method === undefined || url === undefined) return undefined;
-  const urlCut = typeof event.url === 'string' && url !== event.url.trim() ? true : undefined;
   const status = nonNegInt(event.status);
   const error = nonEmpty(event.error);
   const allowBody = status !== undefined && status >= 400;
@@ -337,7 +321,6 @@ export function normalizeNetworkEvent(event: Extract<EngineEvent, { type: 'netwo
     contentType: nonEmpty(event.contentType),
     responseBytes: nonNegInt(event.responseBytes),
     responseBody: allowBody && typeof event.responseBody === 'string' && event.responseBody !== '' ? event.responseBody : undefined,
-    urlCut,
   });
 }
 
@@ -397,12 +380,12 @@ export function redactHeardEvent<T extends HeardEvent>(event: T, redact: (text: 
   return event;
 }
 
-export function redactErrorParts<T extends { readonly name: string; readonly message: string; readonly stack: string }>(error: T, redact: (text: string, part: 'name' | 'message' | 'stack' | 'header') => string): T {
-  const name = redact(error.name, 'name');
-  const message = redact(error.message, 'message');
-  const stack = redact(error.stack, 'stack');
+export function redactErrorParts<T extends { readonly name: string; readonly message: string; readonly stack: string }>(error: T, redact: (text: string) => string): T {
+  const name = redact(error.name);
+  const message = redact(error.message);
+  const stack = redact(error.stack);
   if (error.name === '' || error.message === '') return { ...error, name, message, stack };
-  const header = redact(`${error.name}: ${error.message}`, 'header');
+  const header = redact(`${error.name}: ${error.message}`);
   if (header === `${name}: ${message}`) return { ...error, name, message, stack };
   if (header.startsWith(`${name}: `)) return { ...error, name, message: header.slice(name.length + 2), stack };
   return { ...error, name: '', message: header, stack };

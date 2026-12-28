@@ -1,10 +1,9 @@
 import { FIRST_SCREEN } from '../engine/contract.ts';
-import type { AppLogEntry, AppLogField, TargetSession } from '../engine/surface.ts';
-import { CUT_MARKER, cutField, redactErrorParts } from '../engine/session-routes.ts';
+import type { AppLogEntry, TargetSession } from '../engine/surface.ts';
+import { cutField, redactErrorParts } from '../engine/session-routes.ts';
 import { ConfigurationError, TestError } from '../internal/errors.ts';
 import { rejectUnknownOptions } from '../internal/options.ts';
 import type { AppError, LogEntry, LogStream } from '../types.ts';
-import { registerProviderKeys } from './secrecy.ts';
 import type { StepRecorder } from './steps.ts';
 
 const LOG_STREAM_LIMIT = 500;
@@ -18,7 +17,6 @@ interface Kept<T> {
   readonly value: T;
   readonly screenId: string | undefined;
   readonly firstScreen: boolean;
-  readonly cut: ReadonlySet<AppLogField>;
 }
 
 export type AppLogLine = ({ readonly kind: 'log' } & LogEntry) | ({ readonly kind: 'error' } & AppError);
@@ -27,7 +25,6 @@ interface Kind<T> {
   readonly name: 'logs' | 'errors';
   readonly buffers: readonly Kept<T>[][];
   readonly listeners: Set<(kept: Kept<T>) => void>;
-  readonly redact: (value: T, cut: ReadonlySet<AppLogField>) => T;
 }
 
 export interface LogViewParts {
@@ -45,77 +42,49 @@ export class AppLogStore {
     name: 'logs',
     buffers: [this.errorsAndWarnings, this.infoAndDebug],
     listeners: new Set(),
-    redact: (entry, cut) => redactLogEntry(entry, (text, part) => this.redactField(text, cut.has(part))),
   };
   private readonly errors: Kind<AppError> = {
     name: 'errors',
     buffers: [this.uncaught],
     listeners: new Set(),
-    redact: (error, cut) => {
-      if (!cut.has('name')) {
-        return redactErrorParts(error, (text, part) => this.redactField(text, cut.has(part === 'header' ? 'message' : part)));
-      }
-
-      const message = this.redactField(`: ${error.message}`, cut.has('message'));
-      return { ...error, name: this.redactField(error.name, true), message: message.startsWith(': ') ? message.slice(2) : message, stack: this.redactField(error.stack, cut.has('stack')) };
-    },
   };
   private readonly ended = new AbortController();
   private last = 0;
   private readonly deliveries: (() => void)[] = [];
   private delivering = false;
   private uncaughtCount = 0;
-  private readonly firstUncaught: Pick<Kept<AppError>, 'value' | 'cut'>[] = [];
+  private readonly firstUncaught: AppError[] = [];
 
-  constructor(
-    private readonly redact: (text: string) => string,
-    private readonly redactCut: (text: string) => string,
-  ) {}
+  constructor(private readonly redact: (text: string) => string) {}
 
   push(entry: AppLogEntry, at: string): void {
     if (this.ended.signal.aborted || entry.traceOnly === true || (entry.source !== 'console' && entry.source !== 'error')) {
       return;
     }
 
-    registerProviderKeys(process.env);
     this.last += 1;
-    const cut = new Set(entry.cut);
-    const origin = { screenId: entry.screenId, firstScreen: entry.firstScreen === true, cut };
-    const cutText = (part: AppLogField, text: string): string => {
-      const result = cutField(text);
-      if (result !== text) {
-        cut.add(part);
-      }
-
-      return result;
-    };
-
+    const origin = { index: this.last, screenId: entry.screenId, firstScreen: entry.firstScreen === true };
+    const clean = (text: string): string => cutField(this.redact(text));
     if (entry.source === 'console') {
       const { level, location } = entry;
       const buffer = level === 'error' || level === 'warning' ? this.errorsAndWarnings : this.infoAndDebug;
-      const redacted = this.logs.redact({ at, level, text: entry.text, ...(location === undefined ? {} : { location }) }, cut);
-      this.keep(this.logs, buffer, { index: this.last, ...origin, value: { ...redacted, text: cutText('text', redacted.text), ...(redacted.location === undefined ? {} : { location: { ...redacted.location, url: cutText('url', redacted.location.url) } }) } });
+      const value = { at, level, text: clean(entry.text), ...(location === undefined ? {} : { location: { ...location, url: clean(location.url) } }) };
+      this.keep(this.logs, buffer, { ...origin, value });
       return;
     }
 
-    const { name, message, stack } = entry.error ?? { name: '', message: entry.text, stack: '' };
-    if (entry.error === undefined && cut.delete('text')) {
-      cut.add('message');
-    }
-
-    const redacted = this.errors.redact({ at, name, message, stack }, cut);
-    const error = { ...redacted, name: cutText('name', redacted.name), message: cutText('message', redacted.message), stack: cutText('stack', redacted.stack) };
+    const { name, message, stack } = redactErrorParts(entry.error ?? { name: '', message: entry.text, stack: '' }, this.redact);
+    const value = { at, name: cutField(name), message: cutField(message), stack: cutField(stack) };
     this.uncaughtCount += 1;
     if (this.firstUncaught.length < FIRST_UNCAUGHT) {
-      this.firstUncaught.push({ value: error, cut });
+      this.firstUncaught.push(value);
     }
 
-    this.keep(this.errors, this.uncaught, { index: this.last, ...origin, value: error });
+    this.keep(this.errors, this.uncaught, { ...origin, value });
   }
 
   uncaughtErrors(): { readonly count: number; readonly first: readonly AppError[] } {
-    registerProviderKeys(process.env);
-    return { count: this.uncaughtCount, first: this.firstUncaught.map(({ value, cut }) => this.errors.redact(value, cut)) };
+    return { count: this.uncaughtCount, first: [...this.firstUncaught] };
   }
 
   close(): void {
@@ -123,10 +92,9 @@ export class AppLogStore {
   }
 
   lines(): readonly AppLogLine[] {
-    registerProviderKeys(process.env);
     return [
-      ...this.logs.buffers.flat().map((kept) => ({ index: kept.index, line: { kind: 'log', ...this.logs.redact(kept.value, kept.cut) } satisfies AppLogLine })),
-      ...this.uncaught.map((kept) => ({ index: kept.index, line: { kind: 'error', ...this.errors.redact(kept.value, kept.cut) } satisfies AppLogLine })),
+      ...this.logs.buffers.flat().map((kept) => ({ index: kept.index, line: { kind: 'log', ...kept.value } satisfies AppLogLine })),
+      ...this.uncaught.map((kept) => ({ index: kept.index, line: { kind: 'error', ...kept.value } satisfies AppLogLine })),
     ]
       .toSorted((a, b) => a.index - b.index)
       .map(({ line }) => line);
@@ -153,8 +121,7 @@ export class AppLogStore {
 
           return steps.run('resource', `${api}.snapshot`, '', async () => {
             require();
-            registerProviderKeys(process.env);
-            return held().map((kept) => kind.redact(kept.value, kept.cut));
+            return held().map((kept) => structuredClone(kept.value));
           });
         },
         watch: (...args: readonly unknown[]): LogStream<T> => {
@@ -201,9 +168,8 @@ export class AppLogStore {
             }
 
             had = kept.index;
-            registerProviderKeys(process.env);
             try {
-              const result: unknown = listener(kind.redact(kept.value, kept.cut));
+              const result: unknown = listener(structuredClone(kept.value));
               if (typeof result === 'object' && result !== null && 'then' in result) {
                 Promise.resolve(result).catch(() => undefined);
               }
@@ -231,11 +197,6 @@ export class AppLogStore {
       return view;
     };
     return { logs: stream(this.logs, 0), errors: stream(this.errors, 0) };
-  }
-
-  private redactField(text: string, cut: boolean): string {
-    const marker = cut ? CUT_MARKER.exec(text) : null;
-    return marker === null ? this.redact(text) : `${this.redactCut(text.slice(0, marker.index))}${marker[0]}`;
   }
 
   private keep<T>(kind: Kind<T>, buffer: Kept<T>[], kept: Kept<T>): void {
@@ -279,13 +240,4 @@ function isAbortSignal(value: unknown): value is AbortSignal {
     'removeEventListener' in value &&
     typeof value.removeEventListener === 'function'
   );
-}
-
-function redactLogEntry(entry: LogEntry, redact: (text: string, part: 'text' | 'url') => string): LogEntry {
-  const { location } = entry;
-  return {
-    ...entry,
-    text: redact(entry.text, 'text'),
-    ...(location === undefined ? {} : { location: { ...location, url: redact(location.url, 'url') } }),
-  };
 }

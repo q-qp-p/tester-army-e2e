@@ -1,6 +1,5 @@
 import { executorRedactors, redactToolResult } from './redaction.ts';
 import { redactStepText } from './provider-keys.ts';
-import { maskToolDescriptions } from './tool-definitions.ts';
 import { RECORDED_BY_HARNESS } from './action-names.ts';
 import { toolGaps } from './step-execution.ts';
 import { processSecrets, redactProviderKeys } from '../run/secrecy.ts';
@@ -261,7 +260,7 @@ class LoopRun {
         },
         transformParams: async ({ params }) => ({
           ...params,
-          ...(params.tools === undefined ? {} : { tools: maskToolDescriptions(params.tools, (text) => redactStepText(context, text)) }),
+          ...(params.tools === undefined ? {} : { tools: params.tools.map((tool) => (tool.type === 'function' && tool.description !== undefined ? { ...tool, description: redactStepText(context, tool.description) } : tool)) }),
           prompt: params.prompt.map((message) => {
             if (message.role === 'assistant') return redactAssistantText(message, executorRedactors.get(context));
             if (message.role !== 'tool') return message;

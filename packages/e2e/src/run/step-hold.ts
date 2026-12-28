@@ -218,7 +218,7 @@ export async function readHeldScreen(
   options: TraceScreenOptions,
 ): Promise<string | undefined> {
   try {
-    const screen = traceScreen(await session.observe(diagnosticCall(operation), { automated: true }), options);
+    const screen = traceScreen(await session.observe(diagnosticCall(operation)), options);
     if (screen === undefined) return undefined;
     return [...(screen.location === undefined ? [] : [screen.location]), ...screen.lines.map((line) => line.text)].join('\n');
   } catch {

@@ -85,17 +85,15 @@ export async function mergeReports(directories: readonly string[], options: Merg
     if (await exists(outputDir) || roots.some((input) => outputIsInside(realpathOfExisting(input)))) {
       throw new Error('--output must be a new directory outside the shard inputs');
     }
-    const reporters = await terminal.withholdDuring(async () => {
-      await preloadBuiltinReportersIfNeeded();
-      const raw = discovered.configPath === undefined ? undefined : await loadConfigModule(discovered.configPath);
-      if (raw !== undefined) registerAvailableSecrets(raw);
-      const configured = resolveReporters(
-        { reporters: raw?.reporters ?? [] },
-        options.reporter === undefined ? {} : { reporters: options.reporter },
-      );
-      if (configured.some((reporter) => builtinId(reporter) === 'json')) terminal.reserveStdout();
-      return configured;
-    });
+    await preloadBuiltinReportersIfNeeded();
+    const { configPath } = discovered;
+    const raw = configPath === undefined ? undefined : await terminal.whileLoadingConfig(() => loadConfigModule(configPath));
+    if (raw !== undefined) registerAvailableSecrets(raw);
+    const reporters = resolveReporters(
+      { reporters: raw?.reporters ?? [] },
+      options.reporter === undefined ? {} : { reporters: options.reporter },
+    );
+    if (reporters.some((reporter) => builtinId(reporter) === 'json')) terminal.reserveStdout();
     for (const reporter of reporters) {
       if (!hasFinishedRunHook(reporter)) {
         throw new Error(`reporter "${reporter.name}" needs live events; choose a finished-run reporter`);
@@ -107,7 +105,7 @@ export async function mergeReports(directories: readonly string[], options: Merg
       throw new Error('--output must be a new directory outside the shard inputs');
     }
     registerProviderKeys(process.env);
-    const { report, warnings } = mergeShardReports(inputs, redactCi(await detectCi(process.env), processSecrets.redactFragments));
+    const { report, warnings } = mergeShardReports(inputs, redactCi(await detectCi(process.env), processSecrets.redact));
     for (const warning of warnings) process.stderr.write(`e2e: warning: ${warning}\n`);
 
     const traces = await publishMerged(report, inputs, output, projectRoot);

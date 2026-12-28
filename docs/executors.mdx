@@ -319,7 +319,7 @@ from `e2e/agent` cover the rest:
 
 | Function | Use |
 | --- | --- |
-| `registerProviderKey(name, value)` | A key your agent signs in with that no listed variable holds, such as one it reads from its own login file. Shows as `<secret:name>` from then on. `name` takes letters, digits, `_`, `.`, and `-`; a value shorter than 20 characters, longer than 8,192, or not a string is left alone. |
+| `registerProviderKey(name, value)` | A key your agent signs in with that no listed variable holds, such as one it reads from its own login file. Shows as `<secret:name>` from then on. `name` takes letters, digits, `_`, `.`, and `-`; a value shorter than 20 characters, or not a string, is left alone. |
 | `registerProviderKeys(env)` | The listed variables of an environment you start an agent with, when it isn't the run's own. |
 | `redactSecrets(text)` | Text you cut short or keep before returning it. Redact first: half a key is no longer a match. |
 | `redactProviderKeys(text)` | Text the run already redacted, such as an `answer` question, right before it leaves: only the provider keys known now. |

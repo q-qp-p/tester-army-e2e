@@ -57,10 +57,9 @@ async function projectTelemetry(cwd: string, config: string | undefined): Promis
   const { configPath } = discoverConfig(cwd, config);
   if (configPath === undefined) return undefined;
   registerProviderKeys(process.env);
-  return claimRunnerOutput().withholdDuring(async () => {
-    const { registerAvailableSecrets } = await import('../config/project.ts');
-    const raw = await loadConfigModule(configPath);
-    registerAvailableSecrets(raw);
-    return optionalBoolean(raw.telemetry, 'telemetry') ?? true;
-  });
+  claimRunnerOutput();
+  const { registerAvailableSecrets } = await import('../config/project.ts');
+  const raw = await loadConfigModule(configPath);
+  registerAvailableSecrets(raw);
+  return optionalBoolean(raw.telemetry, 'telemetry') ?? true;
 }

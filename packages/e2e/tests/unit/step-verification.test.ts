@@ -1,5 +1,4 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { setFlagsFromString } from 'node:v8';
 import { inspect } from 'node:util';
@@ -8,29 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { StepRecorder, type StepCacheInfo } from '@e2e-dev/core/lib/run/steps';
 import { AgentError } from '@e2e-dev/core/lib/agent/error';
 import { ConfigurationError, InfrastructureError, TestError, withCallerCause } from '@e2e-dev/core/lib/internal/errors';
-import { processSecrets } from '@e2e-dev/core/lib/run/secrecy';
 
 const pass = async (): Promise<void> => undefined;
-
-it('refreshes provider key registration before recording a failure', async () => {
-  const key = randomUUID();
-  let registeredDuringSerialization = false;
-  const steps = new StepRecorder('attempt', {
-    redact(text) {
-      if (text === 'fixture failure') registeredDuringSerialization = processSecrets.redact(key) === '<secret:OPENAI_API_KEY>';
-      return text;
-    },
-  });
-  try {
-    await expect(steps.run('agent', 'agent.act', 'fixture step', async () => {
-      vi.stubEnv('OPENAI_API_KEY', key);
-      throw new Error('fixture failure');
-    })).rejects.toThrow('fixture failure');
-    expect(registeredDuringSerialization).toBe(true);
-  } finally {
-    vi.unstubAllEnvs();
-  }
-});
 
 it('redacts recorded model metadata only in the step record', async () => {
   const redact = (text: string): string => text.replaceAll('fixture-value', '<secret:fixture>');

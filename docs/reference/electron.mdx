@@ -318,7 +318,7 @@ Neither layer can set `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`.
 
 | Contract member | On Electron |
 | --- | --- |
-| `observe` | A window's page, with the roles and names `web()` reads: the first window for `screen`, the active one for the agent. Nothing is observed in a window that shows a `file:` page outside the app's directory; see [Security](#security). |
+| `observe` | A window's page, with the roles and names `web()` reads: the first window for `screen`, the active one for the agent. |
 | `perform` | `tap`, `doubleTap`, `multiTap`, `secondaryTap`, `longPress`, `fill`, `clear`, `press`, `check`, `uncheck`, `focus`, `blur`, `hover`, `scrollIntoView`, `selectOption`, `setInputFiles` with paths or in-memory files, `dragTo`, and `swipe`, with tap `modifiers`. `scrollTo` is `UNSUPPORTED_CAPABILITY`. `press` takes the named keys and the characters of a US keyboard; any other character is `UNSUPPORTED_CAPABILITY`. |
 | `performAt` | `tap`, `doubleTap`, `secondaryTap`, `longPress`, `hover`, `dragTo`, `swipe`, and `swipeTo` at a point of the window. |
 | `keyboard` | `type` and `press` into whatever has focus in a window: [`screen.keyboard`](#keyboard) on that screen's window, the agent on the active one. |
@@ -883,8 +883,7 @@ await settings.reload();
 
 - `title()` returns the document title. If it is empty, the engine reads
   the OS window title. If the renderer does not answer before the action
-  timeout, the read fails with `ACTION_FAILED`. A local file outside the
-  app directory fails with `POLICY_DENIED`.
+  timeout, the read fails with `ACTION_FAILED`.
 - After a renderer crash, `context.screens({ title })` can still find the
   window by its OS title. Both `screen.title()` and `toHaveTitle()` fail
   with `APP_NOT_OPEN` until the renderer reloads.
@@ -973,9 +972,6 @@ through [`app.logs`](/reference/app#logs) and
 - When a window's renderer crashes, `app.errors` and that window's
   `screen.errors` add an entry with `name` set to `Crash`, `message` set to
   `a window's renderer crashed`, and an empty `stack`.
-- Windows showing a local `file:` page outside your app's directory don't
-  report page-authored console or uncaught-error events to `app.logs`,
-  `screen.logs`, or `app.errors`; renderer crashes are still reported.
 - Chromium's own messages, such as failed loads, and app dialogs appear in
   the test trace only.
 - A string over 100 characters inside a logged object or array appears as
@@ -996,16 +992,8 @@ through [`app.logs`](/reference/app#logs) and
   such as `Element.prototype.matches`, can hide a password field from e2e,
   which then reads its value as a plain field's. See
   [where redaction stops](/reference/security#where-redaction-stops).
-- **Local file boundary:** if a window navigates to a `file:` path outside
-  your app's directory, the agent gets no observation, screenshots and
-  video frames of it are refused, `context.screens()` lists it with an
-  empty title, and `app.logs`, `screen.logs`, and `app.errors` skip
-  page-authored console and uncaught-error events from it (renderer crashes
-  are still reported). The app's directory is what the main
-  process reports, else `app.appPath`, else the directory or `.asar` archive
-  of the first local page the app showed. When `app.appPath` names a main
-  script, it is the script's package inside the project. When none is known,
-  every `file:` page is outside.
+- **Local files:** the agent reads whatever page a window shows, a `file:`
+  page outside your app's directory included.
 - **Inspector port:** window automation runs over a private pipe, while the
   main process listens on an unauthenticated loopback port for
   [`app.evaluate()`](#evaluate) during each test.

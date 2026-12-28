@@ -40,7 +40,7 @@ describe('compareScreens', () => {
 });
 
 describe('traceScreen', () => {
-  const ledger = { redact: (text: string) => text.replaceAll('hunter2', '<secret:pw>'), redactCut: (text: string) => text } as unknown as SecretLedger;
+  const ledger = { redact: (text: string) => text.replaceAll('hunter2', '<secret:pw>') } as unknown as SecretLedger;
   const observed = (tree: Extract<Observation, { kind: 'semantic' }>['tree']): Observation => ({
     kind: 'semantic',
     root: tree.ref,
@@ -147,17 +147,6 @@ describe('the session screen route and environment', () => {
     root: { ref: { id: 'root', revision: '' }, role: 'document', children: [{ ref: { id: 'n1', revision: '' }, role: 'button', name }] },
     viewport: { width: 390, height: 844 },
     location: 'com.example.app',
-  });
-
-  it('drops pushed screens outside a file app', async () => {
-    const fake = createFakeEngine({ app: { url: 'file:///tmp/e2e-step-screens/site/index.html' } });
-    const session = await openEngineSession(fake.engine, { traced: true });
-    const heard: string[] = [];
-    session.screens.route((observation) => heard.push(observation.location!));
-    for (const location of ['file:///tmp/e2e-step-screens/site/pages/about.html', 'file:///tmp/e2e-step-screens/secret.html', 'file:///etc/']) {
-      fake.emit(0, { type: 'snapshot', snapshot: { ...snapshot('notes'), location } });
-    }
-    expect(heard).toEqual(['file:///tmp/e2e-step-screens/site/pages/about.html']);
   });
 
   it('hands every snapshot event to the routed sink as a semantic observation, and drops malformed ones', async () => {

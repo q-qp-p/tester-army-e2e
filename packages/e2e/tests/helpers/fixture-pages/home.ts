@@ -382,26 +382,4 @@ line2  </textarea>
     });
   </script>
 </body></html>`),
-  '/echo-cut': constant(`<!doctype html>
-<html>
-<head><title>Echo cut</title></head>
-<body>
-  <label for="source">Source</label>
-  <input id="source" />
-  <p id="echo"></p>
-  <div id="echo-upper" contenteditable="true" aria-label="Upper echo" style="text-transform: uppercase"></div>
-  <button id="echo-name">Echo</button>
-  <p id="control"></p>
-  <script>
-    const filler = (length) => '0123456789'.repeat(60).slice(0, length);
-    const echo = (value) => {
-      document.getElementById('echo').textContent = filler(512 - value.length + 1) + value;
-      document.getElementById('echo-upper').textContent = filler(512 - value.length + 1) + value;
-      document.getElementById('echo-name').setAttribute('aria-label', filler(256 - value.length + 1) + value);
-    };
-    document.getElementById('source').addEventListener('input', (event) => echo(event.target.value));
-    document.getElementById('control').textContent = filler(512 - 59) + 'plain-control-'.repeat(5);
-  </script>
-</body>
-</html>`),
 };

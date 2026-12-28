@@ -273,7 +273,7 @@ export function createAgentFixture(runtime: AgentContext): Agent {
 
   async function captureEvidence(invocation: Invocation): Promise<string | undefined> {
     const { screenshot } = invocation.session.artifacts;
-    if (runtime.engine.session.fileApp || screenshot === undefined) return undefined;
+    if (screenshot === undefined) return undefined;
     try {
       const relative = await screenshot('assert', diagnosticCall(invocation.operation()));
       runtime.steps.attachArtifact(runtime.artifacts.register('screenshot', relative));

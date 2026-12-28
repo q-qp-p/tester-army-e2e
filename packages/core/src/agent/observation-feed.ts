@@ -237,7 +237,7 @@ export class ObservationFeed {
     if (this.accounting.replayingTrace) {
       const scope = placement?.idScope;
       if (!this.traceEligible || observation.path !== previous.path || scope === 'ambiguous') return undefined;
-      const target = recordingTarget(scopedBase, scope, this.runtime);
+      const target = recordingTarget(scopedBase, scope, this.runtime.redact);
       if (!target || (scope?.within !== undefined && !target.within)) return undefined;
       const { actionLabel: _label, ...identity } = target;
       const retry = original?.actionLabelPattern ? identity : target;
@@ -380,7 +380,7 @@ export class ObservationFeed {
       capture: () => {
         const base = this.accounting.operation();
         const operation = clock ? { ...base, signal: AbortSignal.any([clock.signal, base.signal]), timeoutMs: Math.min(base.timeoutMs, clock.remainingMs()) } : base;
-        const observe = () => this.runtime.engine.session.observe(diagnostic ? diagnosticCall(operation) : operation, { automated: true, pixels, pixelFallback: this.options.pixelsAllowed });
+        const observe = () => this.runtime.engine.session.observe(diagnostic ? diagnosticCall(operation) : operation, { pixels, pixelFallback: this.options.pixelsAllowed });
         if (!clock) return observe();
         if (operation.timeoutMs <= 0) throw new EngineError('OPERATION_TIMEOUT', 'replay capture timed out', { retryable: false });
         return withAbort(observe, operation.signal, () => new Error('replay capture cancelled'));
@@ -396,7 +396,6 @@ export class ObservationFeed {
     }
     return prepareObservation(raw, {
       redact: this.runtime.redact,
-      redactCut: this.runtime.redactCut,
       maxBytes: this.byteBudget(pixels || raw.kind === 'pixels'),
       pixelsAllowed: this.options.pixelsAllowed,
       appOrigin: this.runtime.engine.session.baseUrl?.origin,

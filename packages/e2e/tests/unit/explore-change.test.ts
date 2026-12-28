@@ -114,19 +114,12 @@ describe('readExploreChange', () => {
     expect(complete).toBe(true);
   });
 
-  it('redacts a configured secret, multiline or cut by a budget, before cutting, and in a file name', async () => {
-    const key = ['-----BEGIN KEY-----', 'c2VjcmV0LWxpbmUtb25l', 'c2VjcmV0LWxpbmUtdHdv', '-----END KEY-----'].join('\n');
-    const token = `tok_${'k'.repeat(330)}`;
-    const { redactFragments } = staticSecretLedger(
-      new Map([
-        ['KEY', { name: 'KEY', purpose: 'generic-secret', value: key }],
-        ['TOKEN', { name: 'TOKEN', purpose: 'generic-secret', value: token }],
-      ]),
-    );
-    const { dir } = branchWith({ 'a.txt': 'a\n' }, { 'key.pem': `${key}\n`, 'env.ts': `export const token = '${token}';\n`, 'c2VjcmV0LWxpbmUtdHdv.txt': 'x\n' }, `Rotate ${token}`);
-    const { text } = (await readExploreChange({ cwd: dir, changedSince: 'main', signal: new AbortController().signal, redact: redactFragments })).brief;
-    expect(text).not.toContain('c2VjcmV0LWxpbmUtb25l');
-    expect(text).not.toContain('c2VjcmV0LWxpbmUtdHdv');
+  it('redacts a configured secret before a budget cuts it, and in a file name', async () => {
+    const token = `tok_${'k'.repeat(120)}`;
+    const { redact } = staticSecretLedger(new Map([['TOKEN', { name: 'TOKEN', purpose: 'generic-secret', value: token }]]));
+    const { dir } = branchWith({ 'a.txt': 'a\n' }, { 'env.ts': `export const token = '${token}';\n`, [`${token}.txt`]: 'x\n' }, `${'r'.repeat(220)} ${token}`);
+    const { text } = (await readExploreChange({ cwd: dir, changedSince: 'main', signal: new AbortController().signal, redact })).brief;
+    expect(text).toContain("export const token = '<secret:TOKEN>'");
     expect(text).not.toMatch(/k{8}/u);
   });
 
@@ -273,11 +266,11 @@ describe('readExploreChange', () => {
   );
 
   it('stays within the agent context limit when redaction lengthens the file names', async () => {
-    const { redactFragments } = staticSecretLedger(new Map([['PASSWORD', { name: 'PASSWORD', purpose: 'generic-secret', value: 'p4sswd' }]]));
+    const { redact } = staticSecretLedger(new Map([['PASSWORD', { name: 'PASSWORD', purpose: 'generic-secret', value: 'p4sswd' }]]));
     const big = Array.from({ length: 40 }, (_, index) => `${'y'.repeat(120)} ${index}`).join('\n');
     const files = Object.fromEntries(Array.from({ length: 200 }, (_, index) => [`${'p4sswd/'.repeat(30)}${String(index).padStart(3, '0')}.txt`, `${big}\n`]));
     const { dir } = branchWith({ 'a.txt': 'a\n' }, files, `${'Subject '.repeat(40)}\n\n${'body '.repeat(400)}`);
-    const { text } = (await readExploreChange({ cwd: dir, changedSince: 'main', signal: new AbortController().signal, redact: redactFragments })).brief;
+    const { text } = (await readExploreChange({ cwd: dir, changedSince: 'main', signal: new AbortController().signal, redact })).brief;
     expect(text).not.toContain('p4sswd');
     expect(Buffer.byteLength(changeContext(text))).toBeLessThanOrEqual(DEFAULT_LIMITS.maxAgentContextBytes);
   });
@@ -317,11 +310,11 @@ describe('readExploreChange', () => {
 
   it('redacts a configured secret in the pull request', async () => {
     const token = `tok_${'k'.repeat(40)}`;
-    const { redactFragments } = staticSecretLedger(new Map([['TOKEN', { name: 'TOKEN', purpose: 'generic-secret', value: token }]]));
+    const { redact } = staticSecretLedger(new Map([['TOKEN', { name: 'TOKEN', purpose: 'generic-secret', value: token }]]));
     const { dir } = branchWith({ 'a.txt': 'a\n' }, { 'a.txt': 'b\n' });
-    const pullRequest = { number: '#1', title: `Rotate ${token}`, body: `The old token was ${token.slice(0, 20)}` };
-    const { text } = (await readExploreChange({ cwd: dir, changedSince: 'main', signal: new AbortController().signal, redact: redactFragments, pullRequest })).brief;
-    expect(text).toContain(`Pull request #1: Rotate ${redactFragments(token)}\n  The old token was ${redactFragments(token.slice(0, 20))}\n`);
+    const pullRequest = { number: '#1', title: `Rotate ${token}`, body: `The old token was ${token}` };
+    const { text } = (await readExploreChange({ cwd: dir, changedSince: 'main', signal: new AbortController().signal, redact, pullRequest })).brief;
+    expect(text).toContain(`Pull request #1: Rotate ${redact(token)}\n  The old token was ${redact(token)}\n`);
     expect(text).not.toMatch(/k{8}/u);
   });
 

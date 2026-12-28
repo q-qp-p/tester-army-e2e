@@ -65,7 +65,7 @@ export default defineConfig({
 | `args`, `env` | Pass the port to the app from a sync or async function of `{ port, services }`. Both can read your [services](/services). |
 | `port` | Use a fixed port, for an app that can't take one. Without it, every run picks a free port, so several checkouts run at once. |
 | `reuseExisting: true` | With a fixed `port`, reuse a server that already answers there, such as one started by an [MCP session](/reference/mcp#running-tests-beside-a-session). In CI, e2e ignores this option and fails if the readiness URL already answers. |
-| `log` | Save stdout and stderr to a project-relative file. On a startup timeout or unexpected exit, e2e quotes recent output with limited redaction. The saved file is unredacted. |
+| `log` | Save stdout and stderr to a project-relative file. On a startup timeout or unexpected exit, e2e quotes its last lines with registered secrets redacted. The saved file is unredacted. |
 | `inheritEnv` | e2e doesn't pass the full host environment. Copy set variables by name or prefix: `['DATABASE_URL', 'STRIPE_*']`. `env` wins. |
 | `readyPath` | The path e2e polls until it answers, such as a health endpoint. The default is `/`. |
 | `startupTimeout` | Increase how long e2e waits for a slow app to respond. |

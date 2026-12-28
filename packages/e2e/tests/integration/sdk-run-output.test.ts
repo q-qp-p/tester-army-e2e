@@ -55,14 +55,12 @@ const caller = loading.promise.then(() => {
 const result = await run({ config: 'bad.config.ts' });
 assert.equal(result.exitCode, 2);
 await caller;`,
-      'bad.config.ts': `console.log('${SECRET}');
-globalThis.configLoading.resolve();
+      'bad.config.ts': `globalThis.configLoading.resolve();
 await globalThis.callerPrinted;
 throw new Error('bad config');`,
     });
     expect(result.stdout).toContain('CALLER_DURING_LOAD');
     expect(result.stderr).toContain('CALLER_ERROR_DURING_LOAD');
-    expect(result.stderr).toContain('withheld');
   });
 
   it('redacts later runs after the caller replaces both stream writers', async () => {
@@ -158,21 +156,7 @@ test('logs', async () => {
     expect(result.stdout + result.stderr).toContain('secret:sentinel');
   });
 
-  it('holds a file config output until its secrets are known', async () => {
-    const result = await inHost({
-      'host.mjs': `import { run } from 'e2e/runner';
-import assert from 'node:assert/strict';
-const result = await run({ config: 'e2e.config.ts' });
-assert.equal(result.exitCode, 0);`,
-      'e2e.config.ts': `${config}
-console.log('${SECRET}');
-export default config;`,
-      'tests/one.e2e.ts': `import { test } from 'e2e'; test('one', async () => {});`,
-    });
-    expect(result.stdout).toContain('secret:sentinel');
-  });
-
-  it('withholds failed config output and resumes caller output before the next run', async () => {
+  it('shows failed config output and resumes caller output before the next run', async () => {
     const result = await inHost({
       'host.mjs': `import { run } from 'e2e/runner';
 import assert from 'node:assert/strict';
@@ -182,10 +166,10 @@ assert.equal(failed.exitCode, 2);
 const next = await run({ config });
 assert.equal(next.exitCode, 0);
 console.log('NEXT_RUN_PASSED');`,
-      'bad.config.ts': `console.log('${SECRET}'); throw new Error('bad config');`,
+      'bad.config.ts': `console.log('CONFIG_PRINTED'); throw new Error('bad config');`,
       'tests/one.e2e.ts': `import { test } from 'e2e'; test('one', async () => {});`,
     });
-    expect(result.stderr).toContain('withheld');
+    expect(result.stdout + result.stderr).toContain('CONFIG_PRINTED');
     expect(result.stdout).toContain('NEXT_RUN_PASSED');
   });
 

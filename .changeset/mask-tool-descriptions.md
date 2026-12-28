@@ -4,6 +4,6 @@
 "@e2e-dev/acp": patch
 ---
 
-Mask registered secrets as `<secret:name>` in tool descriptions, schema `description`/`title`/`$comment` fields, and `agent.extract` schemas before sending them to models or ACP agents.
+Mask registered secrets as `<secret:name>` in tool descriptions before sending them to models or ACP agents. Input schemas are sent as written.
 
 See [Where redaction stops](https://e2e.com/docs/reference/security#where-redaction-stops).

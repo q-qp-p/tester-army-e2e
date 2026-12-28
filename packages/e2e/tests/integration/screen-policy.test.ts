@@ -1,6 +1,3 @@
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ConfigurationError } from '@e2e-dev/core/engine';
 import { installFakeLoopModel, loopCalls } from '../helpers/fake-loop-model.ts';
@@ -45,10 +42,6 @@ async function runOn(behavior: FakeEngineBehavior): Promise<{ outcome: RunOutcom
   );
 }
 
-function screenshots(outcome: RunOutcome) {
-  return outcome.results.flatMap((result) => result.attempts.flatMap((attempt) => attempt.artifacts)).filter((artifact) => artifact.kind === 'screenshot');
-}
-
 describe('an app at a URL', () => {
   let outcome: RunOutcome;
   let project: FixtureProject;
@@ -67,38 +60,6 @@ describe('an app at a URL', () => {
     const failed = resultByTitle(outcome, 'a failure').attempts[0]!;
     expect(failed.failure).toMatchObject({ screen: expect.anything(), screenshot: expect.anything() });
     expect(resultByTitle(outcome, 'the agent acts').attempts[0]!.steps.some((step) => step.screen !== undefined)).toBe(true);
-  });
-});
-
-describe('a file app', () => {
-  let outcome: RunOutcome;
-  let project: FixtureProject;
-  let imageParts: readonly number[];
-
-  beforeAll(async () => {
-    ({ outcome, project } = await runOn({ app: { url: pathToFileURL(path.join(tmpdir(), 'e2e-screen-policy', 'index.html')).href }, unaskedPixels: true }));
-    imageParts = loopCalls.map((call) => call.imageParts);
-  }, 120_000);
-
-  afterAll(() => project?.cleanup());
-
-  it('sends the model no pixels, asked for or captured unasked', () => {
-    const result = resultByTitle(outcome, 'the agent acts');
-    expect(result.status, JSON.stringify(result.attempts.at(-1)?.error)).toBe('passed');
-    expect(imageParts.length).toBeGreaterThan(0);
-    expect(imageParts.every((count) => count === 0)).toBe(true);
-  });
-
-  it('keeps the screen text of a failure and no screenshot', () => {
-    const failed = resultByTitle(outcome, 'a failure').attempts[0]!;
-    expect(failed.error?.message).toContain('failed on purpose');
-    expect(failed.failure).toMatchObject({ screen: expect.anything() });
-    expect(failed.failure).not.toHaveProperty('screenshot');
-    expect(screenshots(outcome)).toEqual([]);
-  });
-
-  it('still lets locators read and act', () => {
-    expect(resultByTitle(outcome, 'a locator reads the screen').status).toBe('passed');
   });
 });
 

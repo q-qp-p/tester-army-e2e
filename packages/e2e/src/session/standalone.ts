@@ -73,13 +73,13 @@ export async function openStandaloneSession(options: SessionOptions): Promise<St
     automation = await launchSession(host, {
       signal, timeoutMs: options.timeoutMs, agent: test?.pair.agent,
       test: { testId, titlePath: [], index: 0 },
-      output: ({ id: attemptId, steps, ledger }) => {
+      output: ({ id: attemptId, steps }) => {
         const artifactsRoot = outputLayout(config.output).results;
         const segments = ['mcp', `${target.name}-${attemptId}`];
-        if (!test && !config.artifactStore) return localArtifacts(path.join(artifactsRoot, ...segments), attemptId, ledger);
+        if (!test && !config.artifactStore) return localArtifacts(path.join(artifactsRoot, ...segments), attemptId);
         const artifacts = createAttemptArtifacts({
           artifactsRoot, segments,
-          attemptId, identity: { runId, testId }, currentStepId: () => steps.currentStepId, ledger,
+          attemptId, identity: { runId, testId }, currentStepId: () => steps.currentStepId,
           ...(config.artifactStore && { store: config.artifactStore }),
         });
         if (test) guests = new AttemptGuestSessions(steps, artifacts, { keep: undefined, trace: undefined, filePrefix: '', cleanupTimeout: config.cleanupTimeout });

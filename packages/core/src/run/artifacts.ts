@@ -1,30 +1,23 @@
-import { createReadStream, mkdirSync } from 'node:fs';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdirSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { buffer } from 'node:stream/consumers';
 import { EngineError } from '../engine/contract.ts';
 import type { SessionArtifacts } from '../engine/surface.ts';
 import { ConfigurationError } from '../internal/errors.ts';
-import { writeFileAtomic } from '../internal/atomic-write.ts';
 import { joinInside } from '../internal/paths.ts';
 import type { SecretLedger } from '../internal/redact.ts';
 import type { ArtifactSink } from './client.ts';
 
-export function localArtifacts(dir: string, id: string, ledger: () => SecretLedger | undefined) {
+export function localArtifacts(dir: string, id: string) {
   mkdirSync(dir, { recursive: true });
   const downloads = new AbortController();
-  const scans: Promise<unknown>[] = [];
   let next = 0;
   const reference = () => `${id}:artifact:${next++}`;
   const sink: ArtifactSink = {
     dir,
     downloadSignal: downloads.signal,
-    register(kind, relative, registration) {
-      const file = artifactFile(dir, relative);
-      if (kind === 'download' && !registration?.missing && registration?.redaction === undefined) {
-        const scan = scanDownload(file, ledger());
-        if (scan) scans.push(scan);
-      }
+    register(_kind, relative) {
+      artifactFile(dir, relative);
       return reference();
     },
     link: reference,
@@ -33,7 +26,6 @@ export function localArtifacts(dir: string, id: string, ledger: () => SecretLedg
     sink,
     async settle() {
       downloads.abort();
-      while (scans.length > 0) await Promise.all(scans.splice(0));
     },
   };
 }
@@ -88,45 +80,21 @@ export async function writeScreenshot(dir: string, label: string, bytes: Uint8Ar
   return writeNumberedArtifact(dir, `${label.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, MAX_LABEL_CHARS)}.png`, bytes);
 }
 
-export async function redactDownloadBlob(relativePath: string, data: Blob, ledger: SecretLedger | undefined): Promise<{ readonly data: Blob; readonly redaction?: 'complete' | 'incomplete' }> {
-  if (ledger === undefined || !isTextLike(mediaTypeFor(relativePath)) || !ledger.redactsAnything) return { data };
-  if (!ledger.hasAppSecrets && data.size > MAX_PROVIDER_KEY_DOWNLOAD_BYTES) return { data, redaction: 'incomplete' };
-  const bytes = await data.arrayBuffer();
+const MAX_REDACTED_DOWNLOAD_BYTES = 16 * 1024 * 1024;
+
+export async function redactDownload(relativePath: string, data: Blob, ledger: SecretLedger | undefined): Promise<{ readonly data: Blob; readonly redaction?: 'complete' | 'incomplete' }> {
+  if (ledger === undefined || !ledger.redactsAnything || !isTextLike(mediaTypeFor(relativePath)) || data.size > MAX_REDACTED_DOWNLOAD_BYTES) return { data };
   let text: string;
   try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await data.arrayBuffer());
   } catch {
-    return { data, redaction: 'incomplete' };
+    return { data };
   }
-  const hasAppSecrets = ledger.hasAppSecrets;
-  const redacted = ledger.redactFragments(text);
-  return { data: redacted === text ? data : new Blob([redacted], { type: data.type }), redaction: hasAppSecrets ? 'complete' : 'incomplete' };
-}
-
-const MAX_PROVIDER_KEY_DOWNLOAD_BYTES = 16 * 1024 * 1024;
-
-export function scanDownload(file: string, ledger: SecretLedger | undefined) {
-  if (ledger && isTextLike(mediaTypeFor(file)) && ledger.redactsAnything) return redactDownload(file, ledger);
-}
-
-async function redactDownload(absolute: string, ledger: SecretLedger): Promise<'complete' | 'incomplete'> {
-  try {
-    let bytes: Buffer;
-    if (ledger.hasAppSecrets) {
-      bytes = await readFile(absolute);
-    } else {
-      if ((await stat(absolute)).size > MAX_PROVIDER_KEY_DOWNLOAD_BYTES) return 'incomplete';
-      bytes = await buffer(createReadStream(absolute, { end: MAX_PROVIDER_KEY_DOWNLOAD_BYTES }));
-      if (bytes.byteLength > MAX_PROVIDER_KEY_DOWNLOAD_BYTES) return 'incomplete';
-    }
-    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-    const hasAppSecrets = ledger.hasAppSecrets;
-    const redacted = ledger.redactFragments(text);
-    if (redacted !== text) await writeFileAtomic(absolute, redacted);
-    return hasAppSecrets ? 'complete' : 'incomplete';
-  } catch {
-    return 'incomplete';
-  }
+  const redacted = ledger.redact(text);
+  return {
+    data: redacted === text ? data : new Blob([redacted], { type: data.type }),
+    redaction: ledger.hasAppSecrets ? 'complete' : 'incomplete',
+  };
 }
 
 export function mediaTypeFor(relativePath: string): string {

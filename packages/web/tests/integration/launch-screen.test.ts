@@ -163,7 +163,7 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     });
   });
 
-  it('allows test reads after a local page escapes its directory but withholds the screen from agents', async () => {
+  it('lets tests and agents read a local page a link opened outside the app directory', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'e2e-file-site-'));
     try {
       const index = path.join(root, 'site', 'index.html');
@@ -171,9 +171,10 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
       writeFileSync(index, '<a href="../outside.html">Open file</a>');
       writeFileSync(path.join(root, 'outside.html'), '<h1>Private file</h1>');
       const engine = web({ app: { url: pathToFileURL(index).href } });
+      let seen = '';
       await using context = await launch(engine, {
         agents: { default: { executor: { name: 'reader', runStep: async (step) => {
-          await step.observe();
+          seen = (await step.observe()).text;
           return { status: 'passed', summary: 'read' };
         } } } },
       });
@@ -181,7 +182,8 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
       expect(context.app.baseUrl).toBe(pathToFileURL(index).href);
       await context.screen.getByRole('link', { name: 'Open file' }).tap();
       await expect.poll(() => context.screen.tree()).toContain('Private file');
-      await expect(context.agent.act('Read this screen')).rejects.toMatchObject({ code: 'POLICY_DENIED' });
+      await context.agent.act('Read this screen');
+      expect(seen).toContain('Private file');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

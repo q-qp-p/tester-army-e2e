@@ -3,7 +3,7 @@ import type { JsonValue } from '../types.ts';
 import { isLiteral } from '../agent/derived.ts';
 import type { RecordedAction } from './trace.ts';
 import { priorScopeLabel, resultScopeLabel, scopeBeforeTap } from '../agent/container-label.ts';
-import { INTERACTIVE_ROLES, redactNode, type NodeRedaction, type RedactedNode } from '../agent/observation.ts';
+import { INTERACTIVE_ROLES, type RedactedNode } from '../agent/observation.ts';
 import { shownText } from '../engine/resolve.ts';
 import { isPlainObject } from '../internal/options.ts';
 import { CLOCK_TIME, DAY_MONTH_DATE, ISO_DATE, MONTH_DAY_DATE } from '../internal/dates.ts';
@@ -151,7 +151,6 @@ export interface RowTap {
 export function bindRowChecks(
   checks: readonly ReplayCheck[],
   taps: ReadonlyMap<string, RowTap>,
-  redaction: NodeRedaction,
   path: string | undefined,
   after: readonly RedactedNode[],
 ): readonly ReplayCheck[] | undefined {
@@ -160,7 +159,7 @@ export function bindRowChecks(
     const tap = check.withinTestId && taps.get(check.withinTestId);
     const single = check.check !== 'hidden' && check.check !== 'count';
     if (tap && tap.path === path && single && check.withinLabel) {
-      const row = redactNode(tap.row, redaction);
+      const { row } = tap;
       const next = after.find((node) => node.testId === check.withinTestId && !node.states?.hidden);
       const result = candidates(check, after)?.[0];
       if (next && result && !candidates(check, [row])) {

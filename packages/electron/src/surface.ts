@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, openAsBlob } from 'node:fs';
 import { copyFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { callAborted, ConfigurationError, Deadline, EngineError, isTimeoutReason, parseKey, pollCondition, raceAbort, sleep, TestError, waitDeadline, withTimeout } from '@e2e-dev/core/engine';
+import { callAborted, Deadline, EngineError, isTimeoutReason, parseKey, pollCondition, raceAbort, sleep, TestError, waitDeadline, withTimeout } from '@e2e-dev/core/engine';
 import type {
   EngineCall,
   EngineDisposeOptions,
@@ -31,7 +31,6 @@ import type { ElectronMainModule, ElectronMenuItem } from './fixtures.ts';
 import { closedWindow, invalidState, notActionable } from './errors.ts';
 import { checkJsonArgument, EvaluateError, functionSource } from './evaluate.ts';
 import { ensureFfmpeg } from './ffmpeg.ts';
-import { outsideApp } from './file-bound.ts';
 import { menuItems, pressMenuPath } from './menu.ts';
 import { nativeCombo } from './native-keys.ts';
 import { locateIn, readWindow, snapshotOf, type ReadContext, type WindowRead } from './locate.ts';
@@ -288,7 +287,6 @@ export class ElectronSurface {
     return await withBudget(operation, 'observe', async () => {
       const raw = await this.readTarget(operation.screenId, new Deadline(0));
       if (raw === undefined) return { root: { ref: { id: ROOT_ID, revision: '' }, role: 'document' }, viewport: { width: 0, height: 0 } };
-      this.requireInsideApp(raw.window);
       const snapshot = snapshotOf(raw, this.windowList.open());
       return options.pixels === true
         ? await withPixels(raw, snapshot, {
@@ -303,14 +301,9 @@ export class ElectronSurface {
     if (!this.app.running) throw this.app.notRunning();
     return await withBudget(operation, 'locate', async (budget) => {
       const traced = this.setup.traced === true;
-      const located = await this.inTarget(operation.screenId, new Deadline(Math.min(CRASH_RELOAD_WAIT_MS, budget.waits.remaining())), async (window) => {
-        if (operation.origin === 'agent') this.requireInsideApp(window);
-        const read = await locateIn(this.devtools, window, expression, this.readContext(), traced);
-        if (operation.origin === 'agent') this.requireInsideApp(window);
-        return read;
-      });
+      const located = await this.inTarget(operation.screenId, new Deadline(Math.min(CRASH_RELOAD_WAIT_MS, budget.waits.remaining())), (window) => locateIn(this.devtools, window, expression, this.readContext(), traced));
       if (located === undefined) return [];
-      if (traced && located.screen !== undefined && this.leftApp(located.screen.window) === undefined) this.emit({ type: 'snapshot', snapshot: snapshotOf(located.screen, this.windowList.open()) });
+      if (traced && located.screen !== undefined) this.emit({ type: 'snapshot', snapshot: snapshotOf(located.screen, this.windowList.open()) });
       return located.nodes;
     });
   }
@@ -319,7 +312,7 @@ export class ElectronSurface {
     if (this.setup.traced !== true) return;
     try {
       const raw = await answerWithin(this.readTarget(screen, new Deadline(0)), TRACE_READ_MS);
-      if (raw !== undefined && this.leftApp(raw.window) === undefined) this.emit({ type: 'snapshot', snapshot: snapshotOf(raw, this.windowList.open()) });
+      if (raw !== undefined) this.emit({ type: 'snapshot', snapshot: snapshotOf(raw, this.windowList.open()) });
     } catch {
     }
   }
@@ -338,15 +331,6 @@ export class ElectronSurface {
   private chromiumMajor(): number | undefined {
     const major = Number.parseInt(this.versions?.['chromium'] ?? '', 10);
     return Number.isNaN(major) ? undefined : major;
-  }
-
-  private leftApp(window: AppWindow): string | undefined {
-    return outsideApp(window.page.url(), this.app.appDirectory);
-  }
-
-  private requireInsideApp(window: AppWindow): void {
-    const left = this.leftApp(window);
-    if (left !== undefined) throw new ConfigurationError('POLICY_DENIED', left);
   }
 
   private requireWindow(operation: EngineCall): AppWindow {
@@ -451,7 +435,7 @@ export class ElectronSurface {
   }
 
   async screens(operation: EngineCall): Promise<EngineScreenList> {
-    const screens = await this.windowList.screens(async (window) => (this.leftApp(window) === undefined ? this.windowTitle(window, operation) : ''));
+    const screens = await this.windowList.screens((window) => this.windowTitle(window, operation));
     if (operation.screenId !== undefined && !this.app.running) throw this.app.notRunning();
     return screens;
   }
@@ -516,7 +500,6 @@ export class ElectronSurface {
   }
 
   async currentTitle(window: AppWindow, operation: EngineCall): Promise<string> {
-    this.requireInsideApp(window);
     const { page } = window;
     const read = async (): Promise<string> => {
       const document = await page.title();
@@ -657,7 +640,7 @@ export class ElectronSurface {
   async screenshot(options: EngineScreenshotOptions, operation: EngineCall): Promise<Blob> {
     const window = this.requireWindow(operation);
     const region = options.fullPage === true || options.clip !== undefined ? options : undefined;
-    const png = await withBudget(operation, 'screenshot', () => screenshotBytes(window, () => this.leftApp(window), region));
+    const png = await withBudget(operation, 'screenshot', () => screenshotBytes(window, region));
     return new Blob([png], { type: 'image/png' });
   }
 
@@ -665,7 +648,7 @@ export class ElectronSurface {
     if (this.recorder !== undefined) throw invalidState('a video is already recording');
     const ffmpeg = await withBudget(operation, 'video start', () => ensureFfmpeg(this.setup.env, operation.signal));
     this.recordings += 1;
-    const recorder = new Recorder(ffmpeg, this.scratch(), path.join('video', `video-${this.recordings}.webm`), (page) => outsideApp(page.url(), this.app.appDirectory) === undefined);
+    const recorder = new Recorder(ffmpeg, this.scratch(), path.join('video', `video-${this.recordings}.webm`));
     this.recorder = recorder;
     recorder.follow(this.windowList.current()?.page);
   }

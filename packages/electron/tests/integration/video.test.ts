@@ -141,33 +141,6 @@ describe('video', () => {
     expect(existsSync(recordedOutput(stuck.pathFile))).toBe(false);
   });
 
-  it.skipIf(process.platform === 'win32')('fails a recording, and keeps no file, when only a window outside the app was shown', async () => {
-    const outside = path.join(tempFolder(), 'outside.html');
-    writeFileSync(outside, '<title>Outside</title><body style="margin:0;background:rgb(0,0,255)">');
-    const idle = encoder('exec cat > /dev/null');
-    vi.stubEnv('E2E_FFMPEG_PATH', idle.script);
-
-    await using context = await launchApp(`app.whenReady().then(async () => {
-  await new BrowserWindow({ show: ${SHOWN}, width: 300, height: 200 }).loadURL(${page('One', 'rgb(255,0,0)')});
-  await new BrowserWindow({ show: ${SHOWN}, width: 300, height: 200 }).loadFile(${JSON.stringify(outside)});
-});`);
-    await context.app.open();
-
-    await expect.poll(async () => (await context.screens()).length).toBe(2);
-    const [, outsideScreen] = await context.screens();
-
-    if (outsideScreen === undefined) {
-      throw new Error('the window outside the app is not listed');
-    }
-
-    await outsideScreen.activate();
-    await context.screen.startRecording();
-    await expect.poll(() => existsSync(idle.pathFile) && existsSync(readFileSync(idle.pathFile, 'utf8'))).toBe(true);
-
-    await expect(context.screen.stopRecording()).rejects.toThrow(/nothing was shown while recording/);
-    expect(existsSync(recordedOutput(idle.pathFile))).toBe(false);
-  });
-
   it('ends a recording with no video when the window\'s page never yields', async () => {
     await using context = await launchApp(TWO_WINDOWS);
     await context.app.open();
@@ -221,42 +194,5 @@ app.on('block', (marker) => {
     expect(readFileSync(marker, 'utf8')).toBe('busy');
     expect(file).toMatch(/\.webm$/);
     expect(frameColours(file).length).toBeGreaterThan(0);
-  });
-
-  it('records nothing from a window that shows a file outside the app', async () => {
-    const outside = path.join(tempFolder(), 'outside.html');
-    writeFileSync(outside, '<title>Outside</title><body style="margin:0;background:rgb(0,0,255)">');
-    await using context = await launchApp(`app.whenReady().then(async () => {
-  await new BrowserWindow({ show: ${SHOWN}, width: 300, height: 200 }).loadURL(${page('One', 'rgb(255,0,0)')});
-  await new BrowserWindow({ show: ${SHOWN}, width: 300, height: 200 }).loadFile(${JSON.stringify(outside)});
-});`);
-    await context.app.open();
-
-    await expect.poll(async () => (await context.screens()).length).toBe(2);
-    const [, outsideScreen] = await context.screens();
-
-    if (outsideScreen === undefined) {
-      throw new Error('the window outside the app is not listed');
-    }
-
-    await outsideScreen.activate();
-    await context.screen.startRecording();
-    await record(300);
-
-    await expect(context.screen.stopRecording()).rejects.toThrow(/nothing was shown while recording/);
-
-    await context.screen.activate();
-    await context.screen.startRecording();
-    await record(300);
-    await outsideScreen.activate();
-    await record(300);
-    const frames = frameColours(fileOf(await context.screen.stopRecording()));
-
-    expect(frames.length).toBeGreaterThan(0);
-
-    for (const [red, , blue] of frames) {
-      expect(red).toBeGreaterThan(180);
-      expect(blue).toBeLessThan(80);
-    }
   });
 });

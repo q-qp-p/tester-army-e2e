@@ -1190,7 +1190,6 @@ describe('explore from e2e/runner', () => {
   }, 120_000);
 
   describe('what a config file prints while it loads', () => {
-    const TOKEN = 'explore-output-token-42';
     const DRIVER = `import { explore } from 'e2e/runner';
 try {
   await explore({ config: 'e2e.config.ts', target: 'missing' });
@@ -1214,33 +1213,26 @@ try {
       return child;
     }
 
-    it.each([
-      { reporter: 'list', shown: 'stdout', quiet: 'stderr' },
-      { reporter: 'json', shown: 'stderr', quiet: 'stdout' },
-    ] as const)('is redacted with the secrets the config declares ($reporter)', ({ reporter, shown, quiet }) => {
+    it('goes to stderr, so stdout stays free for a report', () => {
       const child = runDriver(`import { defineEngine } from 'e2e/engine';
-const token = '${TOKEN}';
-console.log(\`config console.log: \${token}\`);
+console.log('config console.log: printed');
 export default {
   targets: [{ name: 'headless', engine: defineEngine({ name: 'noop', version: '1', platform: 'test', appIdentity: () => 'noop', start: async () => ({ launch: async () => ({ dispose: async () => {} }), dispose: async () => {} }) }) }],
-  secrets: { apiToken: token },
-  reporters: ['${reporter}'],
+  reporters: ['json'],
 };
 `);
-      expect(child[shown]).toContain('config console.log: <secret:apiToken>');
-      expect(child[quiet]).not.toContain('config console.log:');
+      expect(child.stderr).toContain('config console.log: printed');
+      expect(child.stdout).not.toContain('config console.log:');
       expect(child.stderr).toContain('explore rejected: UNKNOWN_TARGET');
-      expect(`${child.stdout}\n${child.stderr}`).not.toContain(TOKEN);
     });
 
-    it('is withheld when the config fails to load', () => {
-      const child = runDriver(`console.log('broken config: ${TOKEN}');
+    it('is shown when the config fails to load', () => {
+      const child = runDriver(`console.log('broken config: printed');
 throw new Error('config refuses to load');
 `);
       const output = `${child.stdout}\n${child.stderr}`;
       expect(output).toContain('config refuses to load');
-      expect(output).toContain('withheld');
-      expect(output).not.toContain(TOKEN);
+      expect(output).toContain('broken config: printed');
     });
   });
 });

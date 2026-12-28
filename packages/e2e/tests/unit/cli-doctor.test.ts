@@ -3,8 +3,6 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { doctor, formatDoctorReport, type DoctorOptions, type DoctorReport } from '../../src/cli/doctor.ts';
 import { cancelledError } from '@e2e-dev/core/lib/internal/time';
-import { withProcessOutput } from '../../src/run/process-output.ts';
-import { processSecrets } from '@e2e-dev/core/lib/run/secrecy';
 import { createProject, type FixtureProject } from '../helpers/run-project.ts';
 
 const projects: FixtureProject[] = [];
@@ -43,9 +41,7 @@ export default { tests: 'tests/**/*.e2e.ts', targets: [{ name: 'slow', engine: s
 }
 
 function run(project: FixtureProject, signal: AbortSignal, extra: Partial<DoctorOptions> = {}): Promise<DoctorReport> {
-  return withProcessOutput(processSecrets, (output) =>
-    doctor({ version: '0.0.0', cwd: project.dir, env: process.env, headed: false, checkModel: false, signal, output, notice: () => {}, ...extra }),
-  );
+  return doctor({ version: '0.0.0', cwd: project.dir, env: process.env, headed: false, checkModel: false, signal, notice: () => {}, ...extra });
 }
 
 describe('doctor', () => {

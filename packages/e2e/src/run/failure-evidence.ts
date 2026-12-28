@@ -35,8 +35,8 @@ export async function captureFailureEvidence(options: FailureEvidenceOptions): P
   const signal = AbortSignal.any([options.interrupt, timeout]);
   if (signal.aborted) return finish(evidence);
   const { screenshot } = options.session.artifacts;
-  const canCapture = !options.session.fileApp && screenshot !== undefined;
-  const { redact, redactCut } = options.ledger;
+  const canCapture = screenshot !== undefined;
+  const { redact } = options.ledger;
   const appOrigin = options.session.baseUrl?.origin;
 
   const exhausted = () => new Error('failure evidence ran out of budget');
@@ -48,12 +48,8 @@ export async function captureFailureEvidence(options: FailureEvidenceOptions): P
       const read = canCapture ? AbortSignal.any([signal, AbortSignal.timeout(budget)]) : signal;
       const operation = diagnosticCall(options.operation(read, budget));
       const raw = await withAbort(() => options.session.observe(operation), read, exhausted);
-      if (raw.withheld !== undefined) {
-        return finish(raw.location === undefined ? evidence : { url: truncateUtf8(options.ledger.redact(raw.location), MAX_URL_BYTES) });
-      }
       observation = prepareObservation(raw, {
         redact,
-        redactCut,
         maxBytes: options.config.limits.maxObservationBytes,
         appOrigin,
       });

@@ -9,10 +9,8 @@ import {
   prepareObservation,
   projectTree,
   redactNode,
-  redactNodesAgain,
   settleObservation,
 } from '@e2e-dev/core/lib/agent/observation';
-import { OBSERVED_NAME_LIMIT, OBSERVED_TEXT_LIMIT } from '@e2e-dev/core/lib/engine/contract';
 import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 import { ObservationFeed } from '@e2e-dev/core/lib/agent/observation-feed';
 import { replayTrace } from '@e2e-dev/core/lib/agent/replay';
@@ -48,7 +46,6 @@ function makeFeed(capture: () => Promise<Observation>, api: 'agent.act' | 'agent
     engine: { signal, session: { observe: capture } },
     app: {},
     redact: NO_REDACT,
-    redactCut: NO_REDACT,
     steps: new StepRecorder('attempt'),
   } as unknown as AgentContext;
   const accounting = {
@@ -94,7 +91,7 @@ it('enforces tree-only observation requests, projection, and unavailable-tree fa
   const capture = vi.fn(async () => raw);
   const feed = makeFeed(capture, 'agent.assert');
   const view = await feed.observe({ pixels: true });
-  expect(capture).toHaveBeenCalledWith(expect.anything(), { automated: true, pixels: false, pixelFallback: false });
+  expect(capture).toHaveBeenCalledWith(expect.anything(), { pixels: false, pixelFallback: false });
   expect(view.pixels).toBeUndefined();
   raw = observation(node('next'));
   await feed.settleNow('raw');
@@ -143,7 +140,7 @@ describe('prepareObservation', () => {
       pixels: PIXELS,
     };
     const prepare = (raw: Observation, pixelsAllowed = true) =>
-      prepareObservation(raw, { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096, pixelsAllowed });
+      prepareObservation(raw, { redact: NO_REDACT, maxBytes: 4_096, pixelsAllowed });
     const prepared = prepare(unavailable);
     expect(prepared.kind).toBe('pixels');
     expect(prepared.text).toContain('semantic capture unavailable');
@@ -159,14 +156,14 @@ describe('prepareObservation', () => {
 
   it('keeps the whole address after the origin as the path, fragment included, for the route check to read', () => {
     const at = (location: string) =>
-      prepareObservation({ ...observation(node('root')), location }, { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096, pixelsAllowed: true }).path;
+      prepareObservation({ ...observation(node('root')), location }, { redact: NO_REDACT, maxBytes: 4_096, pixelsAllowed: true }).path;
     expect(at('https://app.example.test/companies?search=a#/orders/42')).toBe('/companies?search=a#/orders/42');
     expect(at('https://app.example.test/companies#top')).toBe('/companies#top');
     expect(at('Settings')).toBe('Settings');
   });
 
   it('answers that the engine captures no pixels when an observation has none', async () => {
-    const untaken = prepareObservation(observation(node('root')), { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096, pixelsAllowed: true });
+    const untaken = prepareObservation(observation(node('root')), { redact: NO_REDACT, maxBytes: 4_096, pixelsAllowed: true });
     expect(await pixelsForModel(untaken)).toEqual({ withheld: 'UNSUPPORTED_CAPABILITY' });
   });
 
@@ -186,7 +183,7 @@ describe('prepareObservation', () => {
         }),
       ],
     });
-    const prepared = prepareObservation(observation(tree), { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 });
+    const prepared = prepareObservation(observation(tree), { redact: NO_REDACT, maxBytes: 4_096 });
     expect(prepared.text.split('\n')).toEqual([
       '#n1 document "Home"',
       ' #n2 heading "Welcome"',
@@ -229,7 +226,7 @@ describe('prepareObservation', () => {
         { ...node('n7', { role: 'status', name: 'Extra' }), extra: secret } as SemanticNode,
       ],
     });
-    const prepared = prepareObservation(observation(tree), { redact: ledger.redact, redactCut: ledger.redactCut, maxBytes: 16_384 });
+    const prepared = prepareObservation(observation(tree), { redact: ledger.redact, maxBytes: 16_384 });
     assert(prepared.kind === 'semantic');
     expect(prepared.text).toContain('value=<secure>');
     expect(prepared.text).toContain('purpose=password');
@@ -247,71 +244,12 @@ describe('prepareObservation', () => {
     }
   });
 
-  it('redacts cut secrets at observed field limits, collapsed multi-line secrets, and leaves uncut or plain fields alone', () => {
-    const secret = 'cut-secret-Kq7ZrT2mWx9pLd4sNv8bHc3jFg6yQa1eUo5iRk0tYw2zXn7uM';
-    const lead = 'leadqzrtmwxplkdsnvbhcjfg';
-    const tail = 'tailyqaeuoirktywzxnumbvcxzlkjhgfdsapoiuytrewqmnbvcxzlkj';
-    const ledger = new SecretLedger([
-      ['apiKey', secret],
-      ['multi', `${lead}\n${tail}`],
-      ['phrase', 'correct horse battery staple'],
-    ]);
-    const cutText = (end: string): string => `${'0'.repeat(OBSERVED_TEXT_LIMIT - end.length)}${end}`;
-    const kept = secret.slice(0, 59);
-    const collapsedCut = `${lead} ${tail}`.slice(0, lead.length + 15);
-    const tree = node('n1', {
-      children: [
-        node('n2', { role: 'paragraph', text: cutText(kept) }),
-        node('n3', { role: 'button', name: `${'0'.repeat(OBSERVED_NAME_LIMIT - 40)}${secret.slice(0, 40)}` }),
-        node('n4', { role: 'textbox', value: cutText(secret.slice(0, 20)), selection: cutText(secret.slice(0, 12)) }),
-        node('n5', { role: 'paragraph', text: cutText('plain-control-plain') }),
-        node('n6', { role: 'paragraph', text: `whole ${secret.slice(0, 20)}` }),
-        node('n7', { role: 'textbox', value: `0${cutText(secret.slice(0, 20))}` }),
-        node('n8', { role: 'heading', name: `${'x'.repeat(OBSERVED_NAME_LIMIT - collapsedCut.length - 1)} ${collapsedCut}` }),
-        node('n9', { role: 'heading', name: 'say correct\n\n  horse battery   staple now', testId: 'correct\t\thorse battery staple' }),
-      ],
-    });
-    const prepared = prepareObservation(observation(tree), { redact: ledger.redact, redactCut: ledger.redactCut, maxBytes: 16_384 });
-    assert(prepared.kind === 'semantic');
-    const cutLines = prepared.text.split('\n').filter((line) => /#n[234] /.test(line));
-    expect(cutLines).toHaveLength(3);
-    expect(cutLines.join('\n').match(/<secret:apiKey>/g)).toHaveLength(3);
-    for (const line of cutLines) expect(line).not.toContain(secret.slice(0, 12));
-    expect(prepared.nodes.get('n4')?.selection).toBeUndefined();
-    expect(prepared.nodes.get('n2')?.text).toBe(`${'0'.repeat(OBSERVED_TEXT_LIMIT - kept.length)}<secret:apiKey>`);
-    expect(prepared.tree.children?.[0]).toBe(prepared.nodes.get('n2'));
-    expect(prepared.nodes.get('n5')?.text).toBe(cutText('plain-control-plain'));
-    expect(prepared.nodes.get('n6')).toEqual(tree.children?.[4]);
-    expect(prepared.nodes.get('n7')).toEqual(tree.children?.[5]);
-    expect(prepared.nodes.get('n9')).toMatchObject({ name: 'say <secret:phrase> now', testId: '<secret:phrase>' });
-    for (const shown of [prepared.text, JSON.stringify(projectTree(prepared.tree)), JSON.stringify([...prepared.nodes.values()])]) {
-      expect(shown).toContain('<secret:multi>');
-      expect(shown).not.toContain(lead.slice(0, 8));
-      expect(shown).not.toContain('horse');
-    }
-  });
-
-  it('redacts an earlier capture again with a secret resolved since, keeping which nodes are leaves', () => {
-    const tree = node('n1', {
-      role: 'list',
-      children: [node('n2', { role: 'listitem', name: 'tok_9f8e7d6c5b4a3210', children: [node('n3', { text: 'tok_9f8e7d6c5b4a3210' })] })],
-    });
-    const before = new SecretLedger([]);
-    const prepared = prepareObservation(observation(tree), { redact: before.redact, redactCut: before.redactCut, maxBytes: 4_096 });
-    assert(prepared.kind === 'semantic');
-    const after = new SecretLedger([['token', 'tok_9f8e7d6c5b4a3210']]);
-    const again = redactNodesAgain(prepared.nodes, { redact: after.redact, redactCut: after.redactCut });
-    expect(again.get('n2')).toMatchObject({ name: '<secret:token>', children: [{ text: '<secret:token>' }] });
-    expect(again.get('n2')?.children?.[0]).toBe(again.get('n3'));
-    expect(again.get('n3')?.children).toBeUndefined();
-    expect(JSON.stringify([...again.values()])).not.toContain('tok_9f8e7d6c5b4a3210');
-  });
 });
 
 describe('observation truncation and byte budget', () => {
   it('distinguishes engine truncation from byte-budget truncation, with byte cut taking precedence', () => {
     const small = node('n1', { role: 'document', children: [node('n2', { role: 'button', name: 'One' })] });
-    const engineCut = prepareObservation({ ...observation(small), truncated: true }, { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 });
+    const engineCut = prepareObservation({ ...observation(small), truncated: true }, { redact: NO_REDACT, maxBytes: 4_096 });
     assert(engineCut.kind === 'semantic');
     expect(engineCut.truncated).toBe(true);
     expect(engineCut.text.split('\n')).toEqual([
@@ -324,7 +262,7 @@ describe('observation truncation and byte budget', () => {
     const many = Array.from({ length: 200 }, (_, index) => node(`c${index}`, { role: 'button', name: `Button ${index}` }));
     const bothCut = prepareObservation(
       { ...observation(node('n1', { role: 'document', children: many })), truncated: true },
-      { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 256 },
+      { redact: NO_REDACT, maxBytes: 256 },
     );
     assert(bothCut.kind === 'semantic');
     expect(bothCut.truncated).toBe(true);
@@ -337,7 +275,7 @@ describe('observation truncation and byte budget', () => {
     const multibyte = node('root', { role: 'document', children: [node('link', { role: 'link', name: '東京🧭'.repeat(12) })] });
     for (const truncated of [false, true]) {
       for (const maxBytes of [128, 512]) {
-        const prepared = prepareObservation({ ...observation(multibyte), truncated }, { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes });
+        const prepared = prepareObservation({ ...observation(multibyte), truncated }, { redact: NO_REDACT, maxBytes });
         assert(prepared.kind === 'semantic');
         expect(prepared.bytes).toBe(Buffer.byteLength(prepared.text));
         expect(prepared.bytes).toBeLessThanOrEqual(maxBytes);
@@ -348,7 +286,7 @@ describe('observation truncation and byte budget', () => {
 
     const children = Array.from({ length: 400 }, (_, index) => node(`c${index}`, { role: 'button', name: `Button number ${index}` }));
     for (const maxBytes of [200, 512, 2_048, 4_096]) {
-      const prepared = prepareObservation(observation(node('n1', { role: 'document', children })), { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes });
+      const prepared = prepareObservation(observation(node('n1', { role: 'document', children })), { redact: NO_REDACT, maxBytes });
       assert(prepared.kind === 'semantic');
       expect(prepared.bytes).toBeLessThanOrEqual(maxBytes);
       expect(prepared.truncated).toBe(true);
@@ -369,7 +307,7 @@ describe('disambiguating attributes', () => {
         node('n5', { role: 'textbox', name: 'Email', attributes: { placeholder: 'ignored' } }),
       ],
     });
-    const lines = prepareObservation(observation(tree), { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 }).text.split('\n');
+    const lines = prepareObservation(observation(tree), { redact: NO_REDACT, maxBytes: 4_096 }).text.split('\n');
     expect(lines.slice(1)).toEqual([
       ' #n2 link "About" href="https://app.test/about"',
       ' #n3 listitem text="Alpha" testid="item"',
@@ -397,7 +335,7 @@ describe('disambiguating attributes', () => {
     });
     const prepared = prepareObservation(
       { ...observation(tree), location: 'https://github.com/login' },
-      { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 8_192, appOrigin: 'http://127.0.0.1:3100' },
+      { redact: NO_REDACT, maxBytes: 8_192, appOrigin: 'http://127.0.0.1:3100' },
     );
     assert(prepared.kind === 'semantic');
     const lines = prepared.text.split('\n').slice(1);
@@ -418,7 +356,7 @@ describe('disambiguating attributes', () => {
     expect(projectedHrefs?.[7]).toBe(`http://127.0.0.1:3100${appLong.slice(0, 256)}…`);
     const unconfigured = prepareObservation(
       { ...observation(node('n1', { role: 'link', name: 'Back', attributes: { href: 'https://app.test/settings' } })), location: 'https://app.test/' },
-      { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 },
+      { redact: NO_REDACT, maxBytes: 4_096 },
     );
     expect(unconfigured.text).toContain('href="https://app.test/settings"');
   });
@@ -428,10 +366,28 @@ describe('disambiguating attributes', () => {
     const path = `/${'p'.repeat(250)}/tok-0123456789`;
     const text = prepareObservation(
       observation(node('n1', { role: 'link', name: 'Magic', attributes: { href: `https://app.test${path}` } })),
-      { redact: ledger.redact, redactCut: ledger.redactCut, maxBytes: 4_096, appOrigin: 'https://app.test' },
+      { redact: ledger.redact, maxBytes: 4_096, appOrigin: 'https://app.test' },
     ).text;
     expect(text).toBe(`#n1 link "Magic" href="${ledger.redact(path).slice(0, 256)}…"`);
     expect(text).not.toContain('tok-');
+  });
+
+  it('redacts a multi-line secret shown with its whitespace collapsed, and drops a selection inside a field that holds one', () => {
+    const tree = node('n1', {
+      children: [
+        node('n2', { role: 'heading', name: 'say correct  horse   battery now' }),
+        node('n3', { role: 'textbox', name: 'Token', value: 'token-Kq7ZrT2mWx', selection: 'ZrT2' }),
+        node('n4', { role: 'textbox', name: 'Rich', text: 'key token-Kq7ZrT2mWx', selection: 'ZrT2' }),
+        node('n5', { role: 'textbox', name: 'Note', value: 'release approved', selection: 'approved' }),
+      ],
+    });
+    const ledger = new SecretLedger([['phrase', 'correct horse battery'], ['token', 'token-Kq7ZrT2mWx']]);
+    const prepared = prepareObservation(observation(tree), { redact: ledger.redact, maxBytes: 4_096 });
+    assert(prepared.kind === 'semantic');
+    expect(prepared.nodes.get('n2')?.name).toBe('say <secret:phrase> now');
+    expect(prepared.nodes.get('n3')).toMatchObject({ value: '<secret:token>' });
+    expect(prepared.nodes.get('n5')?.selection).toBe('approved');
+    expect(prepared.text).not.toContain('ZrT2');
   });
 
   it('renders focused field selections verbatim (including lone spaces) and never for secure fields', () => {
@@ -444,7 +400,7 @@ describe('disambiguating attributes', () => {
         node('n6', { role: 'textbox', value: 'alpha beta', selection: ' ', states: { focused: true } }),
       ],
     });
-    const lines = prepareObservation(observation(tree), { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 }).text.split('\n');
+    const lines = prepareObservation(observation(tree), { redact: NO_REDACT, maxBytes: 4_096 }).text.split('\n');
     expect(lines.slice(1)).toEqual([
       ' #n2 textbox value="release approved" selection="approved" [focused]',
       ' #n3 textbox value="two\\nlines" selection="two\\nli" [focused]',
@@ -454,38 +410,6 @@ describe('disambiguating attributes', () => {
     ]);
   });
 
-  it('withholds selection whenever a field holds a registered secret or was cut and may hide one', () => {
-    const secret = 'plain-secret-Kq7ZrT2mWx9pLd4sNv8bHc3jFg6yQa1eUo5iRk0tYw2zXn7u';
-    const fragment = secret.slice(5, 45);
-    const filler = 'lorem ipsum. '.repeat(50);
-    const cut = (tail: string): string => `${filler.slice(0, OBSERVED_TEXT_LIMIT - tail.length)}${tail}`;
-    const tree = node('n1', {
-      children: [
-        node('n2', { role: 'textbox', name: 'Token', value: secret, selection: fragment, states: { focused: true } }),
-        node('n3', { role: 'textbox', name: 'Note', value: 'release approved', selection: 'approved' }),
-        node('n4', { role: 'textbox', name: 'Rich', text: `key ${secret}`, selection: fragment }),
-        node('n5', { role: 'textbox', value: cut(secret.slice(0, 30)), selection: secret.slice(5, 25) }),
-        node('n6', { role: 'textbox', value: cut(''), selection: secret.slice(5, 45) }),
-        node('n7', { role: 'textbox', value: cut(''), selection: 'ipsum' }),
-      ],
-    });
-    const ledger = new SecretLedger([['member', secret]]);
-    const prepared = prepareObservation(observation(tree), { redact: ledger.redact, redactCut: ledger.redactCut, maxBytes: 8_192 });
-    assert(prepared.kind === 'semantic');
-
-    expect(prepared.text).toContain('value="<secret:member>" [focused]');
-    expect(prepared.text).toContain('text="key <secret:member>"');
-    expect(prepared.nodes.get('n2')?.selection).toBeUndefined();
-    expect(prepared.nodes.get('n4')?.selection).toBeUndefined();
-    expect(prepared.nodes.get('n5')?.selection).toBeUndefined();
-    expect(prepared.nodes.get('n6')?.selection).toBeUndefined();
-    expect(prepared.nodes.get('n3')?.selection).toBe('approved');
-    expect(prepared.nodes.get('n7')?.selection).toBe('ipsum');
-    for (const shown of [prepared.text, JSON.stringify(projectTree(prepared.tree))]) {
-      expect(shown).not.toContain(fragment);
-      expect(shown).not.toContain(secret.slice(13, 25));
-    }
-  });
 });
 
 describe('observationShape', () => {
@@ -544,7 +468,7 @@ describe('projectTree', () => {
         }),
       ],
     });
-    const projected = projectTree(redactNode(tree, { redact, redactCut: redact }));
+    const projected = projectTree(redactNode(tree, redact));
     expect(projected).toEqual({
       id: 'root',
       role: 'document',
@@ -718,7 +642,7 @@ describe('settleObservation', () => {
               scale: 1,
             }),
           },
-          { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 },
+          { redact: NO_REDACT, maxBytes: 4_096 },
         );
       const before = prepare(1);
       const after = prepare(2);
@@ -743,7 +667,7 @@ describe('settleObservation', () => {
 describe('isTransitionalObservation', () => {
   it('recognizes empty document, screen, and window roots without treating controls or populated trees as empty', () => {
     const prepare = (tree: SemanticNode) =>
-      prepareObservation(observation(tree), { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 });
+      prepareObservation(observation(tree), { redact: NO_REDACT, maxBytes: 4_096 });
     for (const role of ['document', 'screen', 'window']) {
       expect(isTransitionalObservation(prepare(node('root', { role }))), role).toBe(true);
       expect(isTransitionalObservation(prepare(node('root', { role, children: [node('child', { role: 'text', text: 'Ready' })] }))), role).toBe(false);

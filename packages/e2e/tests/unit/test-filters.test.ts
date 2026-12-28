@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
@@ -372,30 +371,6 @@ describe('applyTestFilters', () => {
     expect(applied.excluded.get(idOf(candidates, 'b'))!.reason).toBe('rejected <secret:filter.model-key>');
     expect(applied.decisions[0]!.note).toMatch(/^signed in with <secret:[^>]+>$/);
     expect(applied.decisions[1]!.note).toBe('asked with <secret:filter.model-key>');
-  });
-
-  it('hands a filter a redact that also masks every run of 8 or more characters of a value, so no part of a key survives a diff that shows its lines only in part', async () => {
-    const keyLines = Array.from({ length: 12 }, (_, line) => createHash('sha512').update(String(line)).digest('base64').slice(0, 64));
-    const pem = ['-----BEGIN PRIVATE KEY-----', ...keyLines, '-----END PRIVATE KEY-----'].join('\n');
-    const diff = [
-      `@@ -13,4 +13,4 @@ ${keyLines[0]!.slice(0, 30)}`,
-      ...pem.split('\n').map((line, index) => `${' +-'[index % 3]}${index % 2 === 0 ? line.slice(3) : line.slice(0, -3)}`),
-    ].join('\n');
-    let redacted = '';
-    const { scope: value } = scope({ secrets: config({ secrets: { pem } }).allSecrets });
-    await applyTestFilters(
-      [
-        filterOf('jev', (_tests, { redact }) => {
-          redacted = redact(diff);
-          return { exclude: {} };
-        }),
-      ],
-      await candidatesOf('a'),
-      value,
-    );
-    const runs = pem.split('\n').flatMap((line) => Array.from({ length: line.length - 7 }, (_, start) => line.slice(start, start + 8)));
-    expect(runs.filter((run) => redacted.includes(run))).toEqual([]);
-    expect(redacted.split('\n')[0]).toBe('@@ -13,4 +13,4 @@ <secret:pem>');
   });
 
   it('keeps a reason, a note, and a log line on one line, cut to 1024 code points, never through an emoji', async () => {

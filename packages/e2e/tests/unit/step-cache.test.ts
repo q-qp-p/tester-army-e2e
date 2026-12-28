@@ -107,7 +107,6 @@ function makeSession(cache: AgentCacheContext, host: StepCacheHost, overrides: P
     executor: { name: 'test' },
     agent: { name: 'default', context: undefined },
     redact: (text) => text,
-    redactCut: (text) => text,
     maxActions: 25,
     step: { index: 1, firstCheck: 2, completionOrder: 1 },
     ...overrides,
@@ -316,50 +315,6 @@ describe('StepTraceSession', () => {
     await staged.conclude('passed', 'passed', undefined, [savedCheck]);
     expect(anchored.staged).toHaveLength(1);
     expect(stagedTrace(anchored).startPath).toBeUndefined();
-  });
-
-  it('recognizes an unchanged alert when a newly registered secret masks its content', async () => {
-    const context = fakeContext(noEntry.store.read);
-    const ledger = new SecretLedger();
-    const status: SemanticNode = { ref: { id: 's', revision: 'r1' }, role: 'alert', name: 'Code token-2718-value' };
-    const button: SemanticNode = { ref: { id: 'b', revision: 'r1' }, role: 'button', name: 'Save marker' };
-    const screens = [[status, button], [status, button, savedMarker]];
-    const host: StepCacheHost = {
-      ...makeHost(['/storage', '/storage']),
-      observe: async () => ({
-        kind: 'semantic' as const,
-        nodes: redactedNodes((screens.length > 1 ? screens.shift() : screens[0]) ?? [], ledger),
-        viewport: { width: 1280, height: 720 },
-        path: '/storage',
-      }),
-    };
-    const session = makeSession(context, host, { redact: ledger.redact, redactCut: ledger.redactCut });
-    await session.begin();
-    ledger.register('token', 'token-2718-value');
-    session.record({ name: 'tap', node: redacted(button, ledger) });
-    await session.conclude('passed', 'saved the marker', undefined, [savedCheck]);
-    expect(stagedTrace(context).verify).toEqual([savedCheck]);
-  });
-
-  it('compares intermediate replay alerts after a tool registers a secret', async () => {
-    const ledger = new SecretLedger();
-    const alert: SemanticNode = { ref: { id: 'a', revision: '1' }, role: 'alert', name: 'Code token-2718-value' };
-    const paths = ['/home', '/cart', '/done'];
-    const host = makeHost(paths);
-    const context = entryContext({ actions: [
-      { name: 'navigate', url: '/cart', summary: 'open cart', alertDigest: alertDigest([redacted(alert)])! },
-      { name: 'navigate', url: '/done', summary: 'confirm' },
-    ] });
-    const session = makeSession(context, {
-      ...host,
-      actions: { ...host.actions, navigate: async () => { ledger.register('token', 'token-2718-value'); } },
-      observe: async () => {
-        const path = paths.shift() ?? '/done';
-        const nodes = redactedNodes(path === '/done' ? [savedMarker] : [alert], ledger);
-        return { kind: 'semantic', nodes, path, viewport: { width: 1280, height: 720 } };
-      },
-    }, { redact: ledger.redact, redactCut: ledger.redactCut });
-    expect(await session.begin()).toMatchObject({ status: 'passed' });
   });
 
   it('stages validated checks on the same route, across navigation and after removal', async () => {

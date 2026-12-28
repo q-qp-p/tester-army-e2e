@@ -10,7 +10,6 @@ import { releaseArguments } from './console-text.ts';
 import type { DialogRouter } from './dialogs.ts';
 import type { ElectronMainModule } from './fixtures.ts';
 import { closedWindow, invalidState, unsupported } from './errors.ts';
-import { appDirectory, outsideApp } from './file-bound.ts';
 import { ElectronProcess, type ProcessExit } from './launcher.ts';
 import { EvaluateError } from './evaluate.ts';
 import { MainProcess } from './main-process.ts';
@@ -77,12 +76,11 @@ interface RunningApp {
   readonly pages: Map<string, PageTarget>;
   wakeLaunch?: () => void;
   readonly held: HeldInput;
-  directory: string | undefined;
   quitting: boolean;
 }
 
 interface AppReport {
-  readonly log: (page: PageTarget | undefined, event: AppLogEvent, fromPage?: boolean) => void;
+  readonly log: (page: PageTarget | undefined, event: AppLogEvent) => void;
   navigated(url: string): void;
   current(): boolean;
 }
@@ -97,7 +95,6 @@ export class AppProcess {
   private app: RunningApp | undefined;
   private exit: string | undefined;
   private exiting: Promise<unknown> | undefined;
-  private directory: string | undefined;
   readonly lifecycle = new OperationQueue();
 
   constructor(
@@ -131,10 +128,6 @@ export class AppProcess {
     budget.check();
   }
 
-  get appDirectory(): string | undefined {
-    return this.directory;
-  }
-
   notRunning(): Error {
     const { exit } = this;
     return invalidState(exit === undefined ? 'the app is not running: open it with app.open()' : `the app quit on its own${exit === '' ? '' : ` ${exit}`}: open it again with app.open()`);
@@ -147,7 +140,6 @@ export class AppProcess {
     const app = this.app;
     this.app = undefined;
     this.exit = undefined;
-    this.directory = undefined;
     this.windows.clear();
     if (app === undefined) return;
     await stop(app, Math.min(budget.timeoutMs, graceMs), exitWaitMs);
@@ -186,11 +178,8 @@ export class AppProcess {
       let first = await window();
       opened = true;
       const left = (): number => Math.max(1, budget.waits.remaining());
-      const reported = await raceAbort(() => Promise.race([this.setUp(app, setup, left), quitEarly]), operation.signal, 'setting up the app');
+      await raceAbort(() => Promise.race([this.setUp(app, setup, left), quitEarly]), operation.signal, 'setting up the app');
       while (first.isClosed()) first = await window();
-      const { appPath } = setup.app;
-      this.directory = appDirectory({ reported, declared: appPath === undefined ? undefined : path.resolve(setup.projectRoot, appPath), firstDocument: first.url(), projectRoot: setup.projectRoot });
-      app.directory = this.directory;
       this.windows.startOn(this.windows.show(open().indexOf(first)));
     } catch (cause) {
       const exited = app.process.ended;
@@ -206,7 +195,7 @@ export class AppProcess {
     }
   }
 
-  private async setUp(app: RunningApp, setup: LaunchSetup, left: () => number): Promise<string | undefined> {
+  private async setUp(app: RunningApp, setup: LaunchSetup, left: () => number): Promise<void> {
     setTimeout(() => {
       if (!app.process.inspectorSeen) app.withoutMain();
     }, INSPECTOR_GRACE_MS).unref();
@@ -222,7 +211,6 @@ export class AppProcess {
     }
     const versions = await answerWithin(readVersions(app, main), left());
     if (versions !== undefined) setup.events.versions(versions);
-    return main === undefined ? undefined : await answerWithin(main.evaluate(({ app: electronApp }) => electronApp.getAppPath(), undefined), Math.min(left(), ANSWER_MS));
   }
 
   private start(setup: LaunchSetup): { readonly app: RunningApp; readonly launched: () => void; readonly attached: Promise<void> } {
@@ -248,7 +236,7 @@ export class AppProcess {
     const main = Promise.race([connected, none]);
     process.onWaitingForInspector(() => void connected.then((client) => client?.release(ANSWER_MS)));
     void process.exited.then(() => connected.then((client) => client?.close()));
-    const app: RunningApp = { process, main, withoutMain, pages: new Map(), held: new HeldInput(), directory: hold === undefined ? undefined : appDirectory({ reported: undefined, declared: hold.entry, firstDocument: '', projectRoot: setup.projectRoot }), quitting: false };
+    const app: RunningApp = { process, main, withoutMain, pages: new Map(), held: new HeldInput(), quitting: false };
     const watched = this.watch(app, setup.events, hold?.release);
     return { app, launched: watched.launched, attached: watched.attached };
   }
@@ -258,7 +246,7 @@ export class AppProcess {
     const current = (): boolean => this.app === app;
     const replaced = (): boolean => this.app !== undefined && this.app !== app;
     const windowOf = new WeakMap<PageTarget, AppWindow | undefined>();
-    const held: { readonly page: PageTarget | undefined; readonly loggedAt: string | undefined; readonly event: AppLogEvent; readonly kind: HeldKind; readonly chars: number }[] = [];
+    const held: { readonly page: PageTarget | undefined; readonly event: AppLogEvent; readonly kind: HeldKind; readonly chars: number }[] = [];
     let launching = true;
     const release = (): void => {
       if (launching || replaced()) return;
@@ -269,11 +257,6 @@ export class AppProcess {
           continue;
         }
 
-        if (next.loggedAt !== undefined) {
-          const documents = new Set([next.loggedAt, next.page?.url() ?? next.loggedAt]);
-          if ([...documents].some((url) => outsideApp(url, app.directory) !== undefined)) continue;
-        }
-
         const window = next.page === undefined ? undefined : windowOf.get(next.page);
         const { event } = next;
         events.log(window === undefined || event.type === 'system' ? event : { ...event, screenId: screenId(window), ...(this.windows.isFirst(window) ? { firstScreen: true } : {}) });
@@ -282,10 +265,10 @@ export class AppProcess {
       held.push(...waiting);
     };
     const report: AppReport = {
-      log: (page, event, fromPage = event.type !== 'system') => {
+      log: (page, event) => {
         if (replaced()) return;
         const kind = heldKind(event);
-        held.push({ page, loggedAt: fromPage ? page?.url() : undefined, event, kind, chars: heldChars(event) });
+        held.push({ page, event, kind, chars: heldChars(event) });
 
         const same = held.filter((each) => each.kind === kind);
         let count = same.length;
@@ -387,7 +370,7 @@ export class AppProcess {
     session.on('Inspector.targetCrashed', () => {
       this.windows.markCrashed(page);
       page.crashed();
-      log(page, { type: 'pageError', error: { name: 'Crash', message: 'a window\'s renderer crashed', stack: '' } }, false);
+      log(page, { type: 'pageError', error: { name: 'Crash', message: 'a window\'s renderer crashed', stack: '' } });
       page.emit('crash');
     });
     session.on('Page.loadEventFired', () => {

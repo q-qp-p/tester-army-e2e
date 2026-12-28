@@ -1503,9 +1503,10 @@ list itself, not a row. The rest is as [`screen.scrollTo`](#screen-scrollto) des
 Reads follow the [Match rules](#match-rules). `count`, `all`, and
 `allTextContents` take a snapshot and do not wait.
 
-On a secure field, `textContent`, `inputValue`, `getAttribute`, and
-`allTextContents` throw `POLICY_DENIED`, as the matching
-[`expect` matchers](/reference/expect#secure-fields) do. `isEnabled`,
+On a secure field, `textContent`, `inputValue`, `allTextContents`, and
+`getAttribute('value')` throw `POLICY_DENIED`, as the matching
+[`expect` matchers](/reference/expect#secure-fields) do. Other attributes read
+as usual. `isEnabled`,
 `isDisabled`, `isChecked`, and `boundingBox` are allowed there, and
 `screenshot` shows the field as the app draws it.
 
@@ -1621,9 +1622,7 @@ reads it), `identifier`
 (the developer's accessibility identifier, also its test id), `description`
 (left out when it is the accessible name, which `label` reads, as an AppKit
 field's description often is), `placeholder`, and `hint` (its help text), each
-when the app reports it. On a
-password field, `getAttribute` throws `POLICY_DENIED`, as it does on every
-engine.
+when the app reports it.
 
 #### `isVisible`
 

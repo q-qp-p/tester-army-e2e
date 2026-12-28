@@ -7,7 +7,7 @@ import { classifyError, ConfigurationError, E2EError, errorMessage, Infrastructu
 import { openInitialApp } from '@e2e-dev/core/lib/run/app';
 import { resolveAgentTools } from '@e2e-dev/core/lib/config/agent';
 import { abortError, cancelledError } from '@e2e-dev/core/lib/internal/time';
-import { hasResidualSensitiveUrl, navigationLabel, redactUrlsInText } from '@e2e-dev/core/lib/internal/urls';
+import { navigationLabel, redactUrlsInText } from '@e2e-dev/core/lib/internal/urls';
 import { NO_HELD_TEST, type HeldTestAttachment } from '../run/step-attachment-wire.ts';
 import { outputLayout } from '../run/output.ts';
 import { processSecrets, registerStaticSecrets } from '@e2e-dev/core/lib/run/secrecy';
@@ -104,7 +104,6 @@ export interface SessionHostOptions {
   readonly locateConfig: (configPath: string | undefined) => string;
   readonly loadConfig: (configPath: string, graph: string) => Promise<LoadedConfig>;
   readonly loadEngineConfig: (session: EngineSession) => Promise<ResolvedRunConfig>;
-  readonly withholdOutput?: (<T>(load: () => Promise<T>) => Promise<T>) | undefined;
   readonly trackWork?: ((work: Promise<unknown>) => void) | undefined;
   readonly env: NodeJS.ProcessEnv;
   readonly headed: boolean;
@@ -414,13 +413,9 @@ export class SessionHost {
     await loadAiSdkIfInstalled();
     const source = this.configSource(options);
     this.sessions.claimConfig(id, 'file' in source ? `config ${source.file}` : ENGINE_DEFAULTS);
-    const withhold = this.options.withholdOutput ?? ((load) => load());
     const graph = `${this.hints.gateway}-${id}`;
-    const config = await withhold(async () => {
-      const fresh = 'file' in source ? await this.options.loadConfig(source.file, graph) : await this.options.loadEngineConfig(source.engine);
-      registerStaticSecrets(fresh.allSecrets);
-      return fresh;
-    });
+    const config = 'file' in source ? await this.options.loadConfig(source.file, graph) : await this.options.loadEngineConfig(source.engine);
+    registerStaticSecrets(config.allSecrets);
     if (opening.aborted) throw abortError(opening, cancelledError);
     const named = 'file' in source ? (options.target ?? this.options.defaultTarget) : undefined;
     const target = selectSessionTarget(config, named, this.hints.targetHint);
@@ -492,7 +487,7 @@ export class SessionHost {
         screen,
         session: attempt.session,
         tools: attempt.agentRuntime.withEngineTools(resolveAgentTools(config.agent.tools, attempt.client.services, `agents.${config.agentNames[0]}`), `agents.${config.agentNames[0]}`),
-        redaction: { redact: attempt.agentRuntime.redact, redactCut: attempt.agentRuntime.redactCut },
+        redact: attempt.agentRuntime.redact,
         projectRoot: config.projectRoot,
         attemptDir: attempt.artifacts.dir,
         recorder,
@@ -638,22 +633,21 @@ export class SessionHost {
           }
           return cursor === 0 ? text : out + text.slice(cursor);
         };
-        const scrub = (text: string, fallback: string): string => {
+        const scrub = (text: string): string => {
           let cleaned = text;
           if (trimmedUrl.length > 1 && rawLabel !== trimmedUrl) cleaned = replaceUrlSpan(cleaned, trimmedUrl, shown);
           if (path.length > 1 && path !== trimmedUrl && rawLabel !== path) cleaned = replaceUrlSpan(cleaned, path, shown);
-          cleaned = redactUrlsInText(cleaned);
-          return hasResidualSensitiveUrl(cleaned) ? fallback : cleaned;
+          return redactUrlsInText(cleaned);
         };
         const refusal = isAgentError(cause) && cause.cause !== undefined ? cause.cause : cause;
         if (base === undefined && classifyError(refusal).category === 'configuration') {
           const rawMessage = errorMessage(refusal);
-          const cleanMessage = scrub(rawMessage, `navigation to ${shown} failed`);
+          const cleanMessage = scrub(rawMessage);
           if (cleanMessage === rawMessage) throw refusal;
           const { category, code, retryable } = classifyError(refusal);
           throw new E2EError(category, code, cleanMessage, { retryable });
         }
-        return `Opening ${shown} failed: ${scrub(errorMessage(cause), 'navigation failed')}\nUse navigate once the app is reachable.`;
+        return `Opening ${shown} failed: ${scrub(errorMessage(cause))}\nUse navigate once the app is reachable.`;
       }
       live.catalog.lines.opened(path);
     } else {
@@ -665,9 +659,7 @@ export class SessionHost {
       } catch (cause) {
         if (base === undefined || !canNavigate) throw cause;
         const shownBase = navigationLabel(base, base) || 'the app';
-        const scrubbedBase = redactUrlsInText(errorMessage(cause));
-        const reason = hasResidualSensitiveUrl(scrubbedBase) ? 'navigation failed' : scrubbedBase;
-        return `Opening ${shownBase} failed: ${reason}\nUse navigate once the app is reachable.`;
+        return `Opening ${shownBase} failed: ${redactUrlsInText(errorMessage(cause))}\nUse navigate once the app is reachable.`;
       } finally {
         setOpening(false);
       }

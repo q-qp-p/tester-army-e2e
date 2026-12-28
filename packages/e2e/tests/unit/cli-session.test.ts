@@ -7,7 +7,6 @@ import { tool, type ToolSet } from 'ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { classifyError, ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
-import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 import { processSecrets } from '@e2e-dev/core/lib/run/secrecy';
 import {
   formatSavedImageLine,
@@ -33,9 +32,8 @@ import {
 import { SESSION_PROTOCOL } from '../../src/session/daemon/wire.ts';
 import { SessionHost } from '../../src/session/host.ts';
 import { validateOpenSessionOptions } from '../../src/session/open-options.ts';
-import { SessionOutput } from '../../src/session/output.ts';
 import { sessionHints } from '../../src/session-tools/surface.ts';
-import { redactResult, redactSchema, toolContract } from '../../src/session-tools/tools.ts';
+import { redactResult, toolContract } from '../../src/session-tools/tools.ts';
 import { liveSessionEvent } from '../../src/telemetry/events.ts';
 import { Telemetry } from '../../src/telemetry/telemetry.ts';
 import { gate } from '../helpers/gate.ts';
@@ -191,7 +189,8 @@ describe('daemon IPC, security, and redaction', () => {
   });
 
   it('checks project telemetry before reporting an attachment failure', async () => {
-    for (const policy of ['enabled', 'timeout', 'failed'] as const) {
+    const configs = { enabled: undefined, timeout: 'await new Promise(() => {});', failed: "throw new Error('broken config');" };
+    for (const [policy, config] of Object.entries(configs)) {
       const debug: string[] = [];
       const telemetry = new Telemetry({
         version: 'test',
@@ -200,13 +199,10 @@ describe('daemon IPC, security, and redaction', () => {
         write: (text) => void debug.push(text),
         projectId: async () => undefined,
       });
-      if (policy === 'timeout') vi.spyOn(SessionOutput.prototype, 'withholdDuring').mockImplementation(() => new Promise<never>(() => {}));
-      if (policy === 'failed') vi.spyOn(SessionOutput.prototype, 'withholdDuring').mockRejectedValue(new Error('broken config'));
       await withDaemon(async (meta) => {
         await expect(sendDaemonRequest(meta, 'test', { type: 'open', options: { attach: 'missing' } })).rejects.toMatchObject({ code: 'NO_SESSION' });
-      }, telemetry);
+      }, telemetry, config);
       await telemetry.flush();
-      vi.restoreAllMocks();
       const trace = expect.stringContaining('e2e_session');
       expect(policy === 'enabled' ? debug.join('') : debug).toEqual(policy === 'enabled' ? trace : []);
     }
@@ -269,38 +265,12 @@ describe('daemon IPC, security, and redaction', () => {
     }
   });
 
-  it('redacts tool contracts, numeric PINs in schema data, custom schema extensions, and preserves structural type tokens', () => {
-    const redact = (text: string): string =>
-      text
-        .replaceAll('hunter2', '<secret:key>')
-        .replaceAll('424242', '<secret:pin>')
-        .replaceAll('string', '<secret:str>')
-        .replaceAll('object', '<secret:obj>');
-    const tools: ToolSet = {
-      unlock: tool({
-        description: 'Looks up hunter2.',
-        inputSchema: z.object({
-          hunter2: z.string().describe('the hunter2 value'),
-          pin: z.number().min(424242).max(999999).default(424242),
-          code: z.literal(424242),
-        }),
-      }),
-    };
+  it('redacts the name, signature, and description of a tool contract, and passes its developer-written schema through', () => {
+    const redact = (text: string): string => text.replaceAll('hunter2', '<secret:key>');
+    const tools: ToolSet = { unlock: tool({ description: 'Looks up hunter2.', inputSchema: z.object({ hunter2: z.string(), pin: z.number().optional() }) }) };
     const contract = toolContract('unlock_hunter2', tools['unlock']!, true, true, redact);
-    expect(contract.name).toBe('unlock_<secret:key>');
-    expect(contract.signature).toBe('unlock_<secret:key> {<secret:key>, pin?, code}');
-    const props = contract.inputSchema.properties as Record<string, Record<string, unknown>>;
-    expect(props['<secret:key>']).toMatchObject({ type: 'string', description: 'the <secret:key> value' });
-    expect(props['pin']).toMatchObject({ type: 'number', maximum: 999999, default: '<secret:pin>' });
-    expect(props['pin']).not.toHaveProperty('minimum');
-    expect(props['code']).toMatchObject({ const: '<secret:pin>' });
-    expect(JSON.stringify(contract)).not.toContain('hunter2');
-    expect(JSON.stringify(contract)).not.toContain('424242');
-
-    const ext = redactSchema({ type: 'object', 'x-hunter2': 'val', example: { hunter2: 'ex' } }, redact) as Record<string, unknown>;
-    expect(ext['type']).toBe('object');
-    expect(ext['x-<secret:key>']).toBe('val');
-    expect(ext['example']).toEqual({ '<secret:key>': 'ex' });
+    expect(contract).toMatchObject({ name: 'unlock_<secret:key>', signature: 'unlock_<secret:key> {<secret:key>, pin?}', description: 'Looks up <secret:key>.' });
+    expect(contract.inputSchema).toMatchObject({ type: 'object', properties: { hunter2: { type: 'string' }, pin: { type: 'number' } } });
   });
 
   it('keeps numeric session action counts intact when a numeric PIN is registered as a secret', async () => {
@@ -331,20 +301,6 @@ describe('daemon IPC, security, and redaction', () => {
       { type: 'image', data: 'def', mimeType: 'image/svg+xml' },
       { type: 'image', data: 'ghi', mimeType: 'image/avif' },
     ]);
-  });
-
-  it('masks a split secret across a duringCall flushCut boundary', async () => {
-    const secret = 'split-secret-token-99';
-    const ledger = new SecretLedger();
-    ledger.register('tok', secret);
-    const chunks: string[] = [];
-    const out = new SessionOutput((text) => chunks.push(text) > 0, ledger);
-    await out.duringCall(async () => {
-      out.write('stdout', secret.slice(0, 10));
-    });
-    out.write('stdout', secret.slice(10));
-    out.end();
-    expect(chunks.join('')).not.toContain(secret);
   });
 
   it('folds secret-matching custom engine names out of telemetry events', () => {

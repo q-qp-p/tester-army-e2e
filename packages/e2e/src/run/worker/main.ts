@@ -8,7 +8,7 @@ import { aiTraceOptions, type AiTraceRecorder, loadAiTraceSdk } from '../ai-trac
 import { DebugTrace } from '@e2e-dev/core/lib/internal/debug';
 import { classifyError, ConfigurationError, serializeError } from '@e2e-dev/core/lib/internal/errors';
 import { StreamRedactor } from '@e2e-dev/core/lib/internal/redact';
-import { ConfigLoadHold, writtenChunk } from '../process-output.ts';
+import { writtenChunk } from '../process-output.ts';
 import { processSecrets, staticSecretLedger } from '@e2e-dev/core/lib/run/secrecy';
 import type { HostAvailability, ReserveHost } from '@e2e-dev/core/lib/run/reservations';
 import { SessionStore } from '../sessions.ts';
@@ -26,8 +26,6 @@ import { inHeldTestToolCall } from './held-test-tool-scope.ts';
 import { TargetWorker, type TargetWorkerDeps } from './session.ts';
 import { isAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
 import { claimRunCodeStray } from '../../session-tools/code-strays.ts';
-
-const configLoad = new ConfigLoadHold();
 
 const FLUSH_GRACE_MS = 2_000;
 
@@ -107,10 +105,6 @@ function captureOutput(pairInFlight: () => OutputMessage['pair']): () => void {
       }
 
       const chunk = writtenChunk(written, encoding);
-      if (configLoad.hold(name, chunk)) {
-        if (done !== undefined) process.nextTick(done);
-        return true;
-      }
       const pair = pairInFlight();
       pending += 1;
       void output(redactor.push(chunk), pair).then(() => {
@@ -162,32 +156,25 @@ async function bootstrap(
   message: WorkerBootstrap,
   debug: DebugTrace,
 ): Promise<TargetWorkerDeps> {
-  const { config, target } = await configLoad.during(
-    async () => {
-      const raw = await loadConfigModule(message.configPath);
-      const resolved = resolveProjectConfig(raw, {
-        projectRoot: message.projectRoot,
-        configPath: message.configPath,
-        runnerOutput: message.output,
-        env: process.env,
-        cli: message.cli,
-      });
-      if (resolved.configDigest !== message.configDigest) {
-        throw new ConfigurationError(
-          'CONFIG_NOT_DETERMINISTIC',
-          'worker resolved a different config digest than the runner; config must be deterministic',
-        );
-      }
-      const named = resolved.targets.find((candidate) => candidate.name === message.targetName);
-      if (named === undefined) {
-        throw new ConfigurationError('UNKNOWN_TARGET', `unknown target "${message.targetName}"`);
-      }
-      setSecretRegistry(resolved);
-      return { config: resolved, target: named };
-    },
-    (stream, chunk) => process[stream].write(chunk),
-    (line) => process.stderr.write(`e2e: [warning] ${line}\n`),
-  );
+  const raw = await loadConfigModule(message.configPath);
+  const config = resolveProjectConfig(raw, {
+    projectRoot: message.projectRoot,
+    configPath: message.configPath,
+    runnerOutput: message.output,
+    env: process.env,
+    cli: message.cli,
+  });
+  if (config.configDigest !== message.configDigest) {
+    throw new ConfigurationError(
+      'CONFIG_NOT_DETERMINISTIC',
+      'worker resolved a different config digest than the runner; config must be deterministic',
+    );
+  }
+  const target = config.targets.find((candidate) => candidate.name === message.targetName);
+  if (target === undefined) {
+    throw new ConfigurationError('UNKNOWN_TARGET', `unknown target "${message.targetName}"`);
+  }
+  setSecretRegistry(config);
 
   let collectCounter = 0;
   const importUnit = (unit: RunUnitMessage): Promise<ModuleRegistration> => {

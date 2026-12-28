@@ -745,24 +745,6 @@ describe('acp', () => {
     await expect(executor.extend!({ tools: { scalar } }).runStep(step.ctx)).rejects.toMatchObject({ code: 'INVALID_CONFIG', message: expect.stringContaining('scalar') });
   });
 
-  it("masks a registered value in the descriptions of an agent.act tool's schema it lists, and leaves its data as written", async () => {
-    const key = `sk-schema-${randomUUID()}`;
-    registerProviderKey('extension.schema-key', key);
-    const inputSchema = z.object({ sku: z.string().describe(`Like ${key}`).meta({ title: `SKU ${key}`, examples: [key] }) });
-    const seed = defineTool({ description: 'Seeds', inputSchema, execute: async () => 'seeded' }, { mutates: false });
-    const { executor, log } = scripted([[{ call: 'seed', args: { sku: 'HAT' } }, pass]]);
-    const step = context();
-    cleanups.push(step.end);
-    await expect(executor.runStep(withTools(step.ctx, { seed }))).resolves.toMatchObject({ status: 'passed' });
-    const entries = log();
-    const session = entries.find((entry) => 'session' in entry)?.['session'] as { schemas: Record<string, { properties: Record<string, Record<string, unknown>> }> };
-    const sku = session.schemas['seed']?.properties['sku'];
-    expect(sku?.['description']).toMatch(/^Like <secret:[^>]+>$/);
-    expect(sku?.['title']).toMatch(/^SKU <secret:[^>]+>$/);
-    expect(sku?.['examples']).toEqual([key]);
-    expect(JSON.stringify(entries.find((entry) => entry['call'] === 'seed'))).toContain('seeded');
-  });
-
   it('answers judgments in a session apart from the steps of the same attempt, with no tools', async () => {
     const { executor, log } = scripted({ 'add a todo': [pass], 'Is the cart empty?': [{ say: '{"met":true}' }] });
     const step = context();

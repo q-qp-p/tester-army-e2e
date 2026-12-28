@@ -3,7 +3,7 @@ import { addMembers } from './context.ts';
 import { asEngineError, classifyError, ConfigurationError, E2EError, errorMessage, InfrastructureError, isE2EError, TestError } from '../internal/errors.ts';
 import { isPlainObject, rejectUnknownOptions } from '../internal/options.ts';
 import { stepTimeout } from '../internal/time.ts';
-import { containsSensitiveUrl, hasResidualSensitiveUrl, navigationLabel, printableUrl, redactUrlsInText } from '../internal/urls.ts';
+import { navigationLabel, printableUrl, redactUrlsInText } from '../internal/urls.ts';
 import type { LocatorEngine } from '../locator/engine.ts';
 import type { ResolvedTarget } from '../config/resolve.ts';
 import type { ActionOptions, App, ScreenScreenshotOptions, RecordedVideo, RecordingOptions } from '../types.ts';
@@ -44,15 +44,19 @@ function stackWithoutModuleFrames(stack: string): string {
     .join('\n');
 }
 
+function hasSensitiveUrl(text: string): boolean {
+  return redactUrlsInText(text) !== text;
+}
+
 function causeHasSensitiveUrl(cause: unknown, seen = new WeakSet<object>()): boolean {
   if (cause === null || cause === undefined) return false;
   if (typeof cause === 'object') {
     if (seen.has(cause)) return false;
     seen.add(cause);
   }
-  if (containsSensitiveUrl(errorMessage(cause))) return true;
+  if (hasSensitiveUrl(errorMessage(cause))) return true;
   if (cause instanceof Error) {
-    if (cause.stack !== undefined && containsSensitiveUrl(stackWithoutModuleFrames(cause.stack))) return true;
+    if (cause.stack !== undefined && hasSensitiveUrl(stackWithoutModuleFrames(cause.stack))) return true;
     if ('cause' in cause && cause.cause !== undefined && causeHasSensitiveUrl(cause.cause, seen)) return true;
     if (cause instanceof AggregateError && cause.errors.some((each) => causeHasSensitiveUrl(each, seen))) return true;
   }
@@ -86,8 +90,7 @@ function failedOpen(target: Pick<ResolvedTarget, 'unreachableHint'>, base: Locat
   const fallback = label === '' ? 'navigation failed' : `navigation to ${label} failed`;
   if (sensitiveInput) return new E2EError(category, code, fallback, { retryable });
   const scrubbed = redactUrlsInText(errorMessage(cause));
-  const safe = scrubbed.trim() === '' || hasResidualSensitiveUrl(scrubbed) ? fallback : scrubbed;
-  return new E2EError(category, code, safe, { retryable });
+  return new E2EError(category, code, scrubbed.trim() === '' ? fallback : scrubbed, { retryable });
 }
 
 export type LifecycleEnvironment = Pick<ClientEnvironment, 'config' | 'steps' | 'target' | 'session' | 'artifacts'>;

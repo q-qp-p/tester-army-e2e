@@ -44,7 +44,7 @@ function claimDaemonOutput(logPath: string): { output: SessionOutput; close: () 
     if (callback !== undefined) process.nextTick(callback);
     return true;
   };
-  const output = new SessionOutput(sink, processSecrets, 'e2e session');
+  const output = new SessionOutput(sink, processSecrets);
   const restore = redirectProcessOutput(output);
   return {
     output,
@@ -140,7 +140,7 @@ export async function serveSessionDaemon(options: ServeSessionOptions): Promise<
 
   let projectTelemetry: Promise<boolean> | undefined;
   const readTelemetryOnce = (telemetry: Telemetry): Promise<boolean> =>
-    (projectTelemetry ??= readProjectTelemetry({ cwd: options.cwd, config: options.configPath, loaded: guard.loadedConfigs }, output, telemetry));
+    (projectTelemetry ??= readProjectTelemetry({ cwd: options.cwd, config: options.configPath, loaded: guard.loadedConfigs }, telemetry));
 
   const meta: DaemonMeta = {
     id: address.id,

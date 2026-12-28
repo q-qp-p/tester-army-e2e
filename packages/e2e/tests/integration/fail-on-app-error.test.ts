@@ -16,10 +16,8 @@ const resolveModule = new URL('../../dist/config/resolve-run.js', import.meta.ur
 const { resolveConfig } = (await import(resolveModule)) as typeof import('../../src/config/resolve-run.ts');
 
 const SECRET = 'tok-secret-4242';
-const LATE_KEY = 'sk-late-provider-key-0123456789';
 const errorsByPath = new Map([
   ['/boom-secret', `leaked ${SECRET}`],
-  ['/boom-late', `leaked ${LATE_KEY}`],
 ]);
 const HINT = '. Read them with app.errors of the context that threw them, or set failOnAppError: false on a test that expects them';
 const NO_ERRORS = 'reports no uncaught app errors: the handle it opened declares no errors, and';
@@ -63,11 +61,6 @@ test('retries', { retries: 1 }, async ({ screen }) => {
 
 test('redacts a secret', async ({ screen }) => {
   await screen.navigate('/boom-secret');
-});
-
-test('redacts a key set after the error', async ({ screen }) => {
-  await screen.navigate('/boom-late');
-  process.env.OPENAI_API_KEY = '${LATE_KEY}';
 });
 
 test('counts every error', async ({ screen }) => {
@@ -215,11 +208,9 @@ describe('failOnAppError in a run', { timeout: 120_000 }, () => {
     expect(resultByTitle(outcome, 'retries').status).toBe('flaky');
   });
 
-  it('redacts a configured secret and a provider key set after the error arrived', () => {
+  it('redacts a configured secret', () => {
     expect(error('redacts a secret')?.message).toContain('"TypeError: leaked <secret:token>"');
     expect(error('redacts a secret')?.message).not.toContain(SECRET);
-    expect(error('redacts a key set after the error')).toMatchObject({ code: 'APP_ERROR', message: expect.stringContaining('"TypeError: leaked ') });
-    expect(error('redacts a key set after the error')?.message).not.toContain(LATE_KEY);
   });
 
   it('counts every error, beyond the 500 app.errors keeps, and quotes the first', () => {

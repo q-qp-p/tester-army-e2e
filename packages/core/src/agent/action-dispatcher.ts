@@ -709,7 +709,7 @@ export class ActionDispatcher {
     await this.before();
     this.assertAllowed(name);
     this.options.trace()?.beforeDispatch();
-    const redaction = { redact: this.runtime.redact, redactCut: this.runtime.redactCut };
+    const { redact } = this.runtime;
     let action: RecordableAction;
     try {
       action = await this.inFlight(() =>
@@ -717,7 +717,7 @@ export class ActionDispatcher {
           this.runtime,
           { api: this.accounting.api, kind: 'engine', phase: 'agent.action', name },
           body,
-          (committed) => ({ detail: describeAction(committed, redaction).summary }),
+          (committed) => ({ detail: describeAction(committed, redact).summary }),
         ),
       );
     } catch (cause) {
@@ -731,7 +731,7 @@ export class ActionDispatcher {
     else if (action.screens > 0) this.actedFrom = undefined;
     this.armAfter(action);
     this.recordTrace(action);
-    await this.notify(action.name, (fields) => actionEvent(action, { ...fields, summary: describeAction(action, redaction).summary }));
+    await this.notify(action.name, (fields) => actionEvent(action, { ...fields, summary: describeAction(action, redact).summary }));
   }
 
   private recordTrace(action: RecordableAction): void {

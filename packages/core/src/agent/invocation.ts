@@ -39,7 +39,6 @@ import {
 import { observationDetail, pixelsForModel, prepareObservation, type AgentObservation } from './observation.ts';
 import { observationByteBudget } from './observation-budget.ts';
 import type { ProtocolValidation } from './protocol.ts';
-import { maskSchemaDescriptions } from './tool-definitions.ts';
 import { POLICY_VERSION, buildPrompt, buildSystem, type PromptInput } from './prompts.ts';
 
 export interface AgentSelection {
@@ -69,7 +68,6 @@ export interface AgentContext {
   readonly priorSteps: () => readonly StepRecord[];
   readonly secrets: SecretResolver;
   readonly redact: (text: string) => string;
-  readonly redactCut: (text: string) => string;
   readonly artifacts: ArtifactSink;
   readonly cache?: AgentCacheContext;
   readonly debug?: DebugTrace;
@@ -153,22 +151,14 @@ export class Invocation {
     const observation = await this.instrument(
       { kind: 'observation', phase: 'agent.observe' },
       async () => {
-        const { fileApp } = this.session;
-        if (fileApp && this.options.vision === 'only') {
-          throw new AgentError(
-            'POLICY_DENIED',
-            `${this.options.api} was called with vision: 'only', but no screenshot of an app opened from a file is sent to a model`,
-          );
-        }
-        const pixelsAllowed = this.options.vision !== false && !fileApp;
+        const pixelsAllowed = this.options.vision !== false;
         const raw = await retryingObserve({
-          capture: () => this.session.observe(this.operation(), { automated: true, pixels: this.pixelTier && !fileApp, pixelFallback: pixelsAllowed }),
+          capture: () => this.session.observe(this.operation(), { pixels: this.pixelTier, pixelFallback: pixelsAllowed }),
           guard: (cause) => this.checkDeadline(cause),
           signal: this.runtime.engine.signal,
         });
         const prepared = prepareObservation(raw, {
           redact: this.runtime.redact,
-          redactCut: this.runtime.redactCut,
           maxBytes: this.observationByteBudget(),
           pixelsAllowed,
           appOrigin: this.runtime.engine.session.baseUrl?.origin,
@@ -236,9 +226,6 @@ export class Invocation {
     this.metrics.contextBytes = tokenUpperBound(this.agent.agentContext ?? '');
     for (;;) {
       this.checkDeadline();
-      const schema = request.schema === undefined
-        ? undefined
-        : maskSchemaDescriptions(request.schema, this.runtime.redact, 'the response schema');
       this.consumeModelCall();
       const prompt = this.runtime.redact(
         buildPrompt({
@@ -260,7 +247,7 @@ export class Invocation {
             prompt,
             ...(images === undefined ? {} : { images }),
             schemaName: request.schemaName,
-            schema,
+            schema: request.schema,
             validate: request.validate,
             maxOutputTokens: MAX_OUTPUT_TOKENS,
             maxInputTokens: this.agent.config.maxInputTokens,

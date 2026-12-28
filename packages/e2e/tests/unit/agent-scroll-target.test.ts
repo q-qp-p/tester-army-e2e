@@ -19,7 +19,7 @@ function observationOf(tree: SemanticNode) {
     tree,
     viewport: { width: 402, height: 874 },
   };
-  const result = prepareObservation(raw, { redact: (text) => text, redactCut: (text) => text, maxBytes: 65_536 });
+  const result = prepareObservation(raw, { redact: (text) => text, maxBytes: 65_536 });
   assert(result.kind === 'semantic');
   return result;
 }

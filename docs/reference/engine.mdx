@@ -1116,10 +1116,7 @@ reports, out of `checked`, `disabled`, `selected`, `expanded`, `pressed`,
 | `OBSERVED_NAME_LIMIT` | 256 | `name` |
 | `OBSERVED_TEXT_LIMIT` | 512 | `text`, and any `value` or `selection` the engine cuts |
 
-- An engine that cuts an observed field cuts it at exactly its limit. A field
-  exactly at its limit may have been cut; a shorter one, or a longer one the
-  engine left whole, is complete.
-- Keep the start and cut the end.
+- An engine cuts a longer field to its limit. Keep the start and cut the end.
 - Single-node reads are unbounded and always carry the full value.
 
 ### Actions
@@ -1476,18 +1473,11 @@ export function kiosk(options: { host: string; app: { url: string } }): KioskEng
   [`resolveNavigationUrl`](#resolvenavigationurl), which allows any `http:` or
   `https:` URL and `about:blank`.
 - A `file:` `baseUrl` restricts `file:` navigation to files inside that file's
-  directory (never outside it or to a directory). If the page itself moves to
-  a local `file:` document outside that directory or to a directory listing,
-  an observation for the agent fails with `POLICY_DENIED`, and the trace and
-  failure evidence leave the screen out. A test's own reads still see the
-  tree. An http(s) page stays observable. For a file app, e2e never sends
-  screenshots to a model and never takes one automatically for a failure or an
-  assertion. A screenshot the test takes itself with `screen.screenshot()`
-  still works and is kept as an artifact.
-  The harness checks only the snapshot's `location`, so `observe` must
-  report the location of the top-level document it read, and leave out a
-  child document unless both the document read and the browser's URL for it
-  after the read are the app's. A URL taken before the read decides nothing.
+  directory (never outside it or to a directory).
+- `observe` reports the location of the top-level document it read, and
+  leaves out a child document unless both the document read and the browser's
+  URL for it after the read are the app's. A URL taken before the read decides
+  nothing.
 - To block a screen under its own rule, an engine throws
   `new ConfigurationError('POLICY_DENIED', reason)` from `observe` and
   `artifacts.screenshot`. It also throws from `locate` when `call.origin` is
@@ -2354,8 +2344,8 @@ returns before the next start.
 
 - Videos are unmasked and carry `redaction: 'incomplete'`.
 - A file a `download` event reports is the app's bytes. When the session
-  knows a secret value, the runner rewrites a text one (`.txt`, `.csv`,
-  `.json`, `.html`) and labels it `complete`.
+  knows a secret value, the runner replaces it in a text file of up to 16 MiB
+  (`.txt`, `.csv`, `.json`, `.html`) and labels the file `complete`.
 - Every other download keeps its bytes and carries
   `redaction: 'incomplete'`.
 

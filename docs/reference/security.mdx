@@ -91,16 +91,14 @@ These calls fail with `POLICY_DENIED`.
 | Navigation to any scheme but `http:` and `https:`, other than `about:blank` | `file:`, `data:`, `javascript:`, and wrappers such as `view-source:file:` would load local or inline content. |
 | A `request` call to any scheme but `http:` and `https:`, `about:blank` included | It sends an HTTP request; nothing else has an answer to read. |
 | On an engine whose `app.url` is a file: navigation to a file outside that file's directory, or to a directory | The agent could open any file you can read, and carry it to an http(s) address. |
-| On such a target: an agent step's observation once the page itself has gone to a file outside the directory, or to a directory | The screen is withheld from the model, the trace, and the failure evidence. |
 | A malformed URL | Nothing is repaired. |
 | A `Secret` reaching a JSON sink | Handles carry no value, and no value may be serialized. |
-| Reading a value, text, or attribute from a secure field, with a getter or a `toHaveValue`, `toHaveText`, `toContainText`, or `toHaveAttribute` matcher | Assert the outcome, not the secret. A withheld value is redacted, not empty or absent. |
+| Reading a value, text, or the `value` attribute from a secure field, with a getter or a `toHaveValue`, `toHaveText`, `toContainText`, `toBeEmpty`, or `toHaveAttribute` matcher | Assert the outcome, not the secret. A withheld value is redacted, not empty or absent. |
 | `type_secret` with an undeclared name | Only secrets in the step's params can be filled. |
 | `type_secret` into a disabled or non-editable node | Sinks are `textbox`, `searchbox`, and `combobox`. |
 | A password into a field that isn't a password field | Purpose must match. A generic secret fills any editable input. `run_code`'s code is not held to this. |
 | A mutating project tool requesting an observation | Observe in a separate call. |
 | `vision: 'only'` when there are no pixels | There is nothing to fall back to. |
-| A tool's input schema, or an `agent.extract` schema, nested too deep to mask its descriptions | A secret value in it can't be shown to be masked, so nothing is sent. |
 | `context.setCookies` with a cookie URL that isn't `http:` or `https:` | Only a web origin holds cookies. |
 | An agent, executor, or MCP `upload` of a file outside the project root, a hidden file, or a file under a hidden directory | Only project files, and the sample files e2e ships (`sample:photo.png` and the rest), can leave the computer through a form. |
 | An MCP `screenshot` `path` outside the project root, hidden, or under a hidden directory | A session writes only project files, and never over `.git` or `.e2e`. |
@@ -119,18 +117,12 @@ These calls fail with `POLICY_DENIED`.
 
 - The runner doesn't re-check redirects or attach to popup pages. Register
   `context.onDialog` to handle browser dialogs.
-- On a file target, a link or a script in the page can still take the
-  browser to any file it can read. No model observation, trace screen, or
-  failure screen text is taken there. Your test's own reads
-  (`textContent()`, `screen.tree()`, `screen.screenshot()`) still work, as test
-  code is trusted.
-- No screenshot of a file app is sent to a model or kept on its own.
-  `agent.assert` and a failure keep none, and `vision: 'only'` is
-  `POLICY_DENIED`.
-- A [`video`](/reference/config#video) you turn on records the browser
-  wherever it goes, a file outside the directory included.
-- The directory of the app's file is the whole readable scope. In a project
-  root that includes `.env` and `.git`.
+- On a file target, only navigation is limited to the app's directory. A
+  link or a script in the page can still take the browser to any file it can
+  read, and agent steps, screenshots, traces, and
+  [`video`](/reference/config#video) see that page like any other.
+- The agent can open every file in the directory of the app's file. In a
+  project root that includes `.env` and `.git`.
 
 <Warning>
 There is no origin allowlist. The agent can follow the app to other sites
@@ -253,11 +245,7 @@ export default {
 The runner replaces every registered secret value with `<secret:name>` in:
 
 - model input, including project tool results, structured text fields, tool
-  or engine error messages, and a tool's description with the `description`,
-  `title` and `$comment` texts of its input schema, and the same
-  three texts in an
-  `agent.extract` schema, as the model and a custom executor's `answer`
-  read it,
+  or engine error messages, and a tool's description,
 - reports and trace pages, including skip reasons and AI trace tool results,
 - text downloads,
 - what your code prints during `e2e run`: tests, the top-level code of the
@@ -271,16 +259,16 @@ agent's `system`, and an `e2e explore` goal.
 
 | Rule | Detail |
 | --- | --- |
-| Forms matched | As written, JSON-escaped, HTML-escaped, percent-encoded, and as `console.log` prints a string inside a value (a long multi-line one continued over lines included), in any letter case (so CSS `text-transform` doesn't hide it), and with whitespace collapsed. |
-| Cut text | Text cut at a length limit is masked when it ends with the first 8 or more characters of a value, or half of a value shorter than 16, as written or whitespace collapsed. |
+| Forms matched | The whole value: as written, JSON-escaped, or URL-encoded. The match is case-sensitive. |
+| When | Text is redacted once, as it's captured, with the values known by then. A value a secret provider returns later isn't masked in text already recorded. |
 | Observed screen | Every string (names, text, values, test ids, attributes, selectors, frame paths) is redacted once, before the model, an executor's tree, a replay cache descriptor, or a replay check reads it. |
 | Titles | Redacted when the runner collects the test file. The test id, `--grep`, reporters, and artifact and failure-page file names see `<secret:name>`. Two titles that differ only in a secret value are a duplicate title path. |
 | Tags | `--tag` and `--exclude-tag` match the original tags. Listings, reports, custom test filters, and tag diagnostics mask registered values. Marker commas appear as `%2C`. If the resulting tag contains a registered secret, the whole tag is replaced with `…`. |
 | Executors | A custom executor's `ctx.step` and the built-in agent's prompt carry the marker, so only a handle can type the real value. |
-| Config output | Output printed while the config loads appears after it loads. If the load fails, it's withheld. |
+| Config output | Output printed while the config loads streams as lines finish (to stderr during `run`, `explore`, and `merge-reports`, and to stdout during commands like `list` and `doctor`), before the config's own secrets are known. Only provider keys already in the environment are masked in it. |
 | Minimum length | A static value shorter than 6 characters is `INVALID_CONFIG`. A provider that returns one fails the fill. |
 | Assertions | Unaffected. Redaction rewrites only what the runner reports. |
-| Cache entries | e2e redacts secrets known when a step is recorded, so those values and their cut parts aren't written to the cache. If a value becomes a secret later in the run, such as when a secret provider returns it in a later step or later in the same step after a tool call recorded its input or output digest, it can remain in the cache entry. |
+| Cache entries | e2e redacts secrets known when a step is recorded, so those values aren't written to the cache. If a value becomes a secret later in the run, such as when a secret provider returns it in a later step or later in the same step after a tool call recorded its input or output digest, it can remain in the cache entry. |
 | Network traces | Traced web runs record request URLs (with userinfo, query strings, and fragments stripped), timing, and bounded uncompressed 4xx/5xx response bodies; 2xx/3xx response bodies are never captured. An attempt that keeps no trace, such as a passing one under the default `trace: 'retain-on-failure'`, keeps the request metadata in `report.json` but drops the 4xx/5xx bodies. Redaction matches registered `Secret` values and provider keys only, so register any sensitive value that can appear in a URL path or 4xx/5xx error body as a `Secret`. Setting `trace: 'off'` stops response body capture and 2xx/3xx step network events; failed requests and 4xx/5xx responses still record their stripped URL path in `appLog` (`report.json`). |
 
 ### Provider keys
@@ -303,14 +291,13 @@ older `e2e` installations in the supported peer range (`>=0.26.0 <1`).
 
 | Rule | Detail |
 | --- | --- |
-| Whole keys only | A key matches as a whole, in the forms above. Cut short at a length limit, it matches when at least half of it is there, and no fewer than 16 characters. Any other part of one isn't a match. |
-| Length | A value shorter than 20 characters, such as the placeholder `ollama` for a local model server, is left alone. Name a shorter real key under [`secrets`](/reference/config#secrets). A value longer than 8,192 characters is left alone too. |
-| Output | The run holds back the end of an unfinished line that could still become a key, as it does for a secret. A prompt printed without a newline shows with the next output, and is lost if the test then blocks the process until it is stopped. |
-| Keys loaded during a test | The named provider variables are read again before each step is recorded. A key loaded in `beforeEach` is covered by the following steps. |
+| Length | A value shorter than 20 characters, such as the placeholder `ollama` for a local model server, is left alone. Name a shorter real key under [`secrets`](/reference/config#secrets). |
+| Output | Output is redacted a line at a time. A prompt printed without a newline shows with the next output, and is lost if the test then blocks the process until it is stopped. |
+| When they're read | Once, at the start of the run and after the config loads, so a config that loads a `.env` file is covered. Pass a key a test loads later to [`registerProviderKey`](/executors#provider-keys). |
 | Downloads | An app can serve a runner key passed through `inheritEnv`. To cover a key supplied only through a `server()`'s `env`, also declare its value under `secrets`. See [Downloads](#downloads) for scan limits. |
 | Errors | When a step throws `MODEL_PROVIDER_FAILED`, `CONTEXT_OVERFLOW`, or `MODEL_OUTPUT_INVALID`, the caught error has redacted text and omits the provider SDK's raw cause. Match by `error.code`. |
 | Sessions | A provider key is never added to a [session](#sessions)'s saved secrets. What the app keeps in its own state, such as browser storage, is saved as the app wrote it, encrypted. |
-| A key that is also a secret | Stays your secret: its name, and its parts are matched too, as for any secret. |
+| A key that is also a secret | Shows under your secret's name. |
 
 These keys are not redacted:
 
@@ -334,21 +321,22 @@ These keys are not redacted:
 
 Redaction matches strings. These pass through:
 
-- a transformed value, such as its last four characters,
-- a value encoded as a whole, such as a hash, or base64 outside a text
-  [download](#downloads) and a test filter's `redact`,
-- a value in another Unicode normalization form, such as decomposed accents
-  where the secret has composed ones,
-- text that drops the whitespace inside the value. Text that widens it passes
-  through too, except on the observed screen, where a field whose collapsed
-  form holds the value stays collapsed and masked,
+- a part of a value, such as its last four characters, a line the app cuts
+  short, or the start of one at the length limit of an
+  [observed field](/reference/engine#observed-field-limits),
+- a transformed value: a hash, base64, another letter case (CSS
+  `text-transform` included), HTML escapes, or another Unicode normalization
+  form,
+- a value a log splits or reformats, such as a multi-line key that
+  `console.log` prints inside an object,
+- text that changes the whitespace inside the value, except on the observed
+  screen, where a field whose collapsed form holds the value is masked,
+- text recorded before a secret provider returned the value,
 - a value spread over several nodes, such as one character per cell on a PIN
   pad,
 - a yes or no about a value: an `e2e mcp` `locate` count says whether the
   screen matches the text the agent passed, `exact: false` included, as an
   assertion in a test does,
-- a case mapping that changes length (`ß` shown as `SS`), for the cut-text
-  rule,
 - a value a secret provider returns, in titles or tags, in what a test filter sees
   or sends, and in an `e2e explore --changed-since` brief, since these
   are redacted before any provider runs,
@@ -370,50 +358,27 @@ Redaction matches strings. These pass through:
 - video: it masks nothing and is labeled `redaction: "incomplete"`. A
   recording a hosted browser or device service keeps stays with that
   service, and the report holds only its URL,
-- in an `e2e explore --changed-since` brief, a run of fewer than 8
-  characters of a value, such as a short last line of a multiline key that
-  git prints on a line of its own,
+- in an `e2e explore --changed-since` brief and the diff a
+  [test filter](/filters) reads, a multi-line value, since git starts each
+  line with a `+`, `-`, or space,
 - a `server()` `log`: the runner captures your app's output as written,
-- a [project tool](/tools)'s definition outside its descriptions: its name,
-  its input schema's field names, allowed and default values, limits,
-  patterns, examples and keys JSON Schema does not define, its input
-  examples, its provider options, and a provider-defined tool's id and
-  arguments. The model repeats them to call the tool, or the provider reads
-  them, so masking them would change the tool. The
-  [ACP executor](/subscriptions#use-your-coding-agent) lists tools itself:
-  it masks each tool's descriptions with the values known when its coding
-  agent reads the list,
-- a description that is not a text string, and one inside a part of a
-  tool's input schema that is not plain data: a class instance, a proxy, or
-  an object or list with a `toJSON` method of its own or with a property
-  behind a getter or setter. e2e runs none of a schema's code and passes
-  such a part, with everything inside it, to the provider untouched. An
-  instance of a class that extends `null` and has no getter, setter or
-  `toJSON` is read as plain data.
-
-A schema nested deeper than the mask can walk is not sent: the step fails
-with `POLICY_DENIED` before the request, naming the tool for an input
-schema, or the response schema for an `agent.extract` schema. How deep that
-is depends on the machine and the process.
+- a [project tool](/tools)'s name and input schema, and the descriptions in an
+  [`agent.extract`](/reference/agent#agent-extract) schema. You write them, so e2e doesn't
+  redact them.
 
 ### Downloads
 
 The runner scans UTF-8 text downloads (`.css`, `.csv`, `.htm`, `.html`, `.ics`,
 `.js`, `.json`, `.jsonl`, `.log`, `.md`, `.ndjson`, `.rtf`, `.svg`, `.tsv`,
-`.txt`, `.vcf`, `.xml`, `.yaml`, or `.yml`) when the session knows an app secret or a [provider key](#provider-keys).
-When only provider keys are known, it scans files up to 16 MiB. The scan
-runs on the report's copy. The file `waitForDownload` returns is the test's
+`.txt`, `.vcf`, `.xml`, `.yaml`, or `.yml`) up to 16 MiB when the session knows an app secret or a
+[provider key](#provider-keys). The scan runs on the report's copy. The file `waitForDownload` returns is the test's
 own: it keeps the original bytes and is deleted when the test's browser
-context closes. The scan replaces the following with `<secret:name>`:
+context closes. The scan replaces each whole value with `<secret:name>`, in
+the [forms above](#redaction). It doesn't find parts of a value or base64.
 
-- every whole occurrence of a value,
-- for a secret, any run of 8 or more of its characters, whitespace collapsed
-  or not, so unrelated text that shares 8 characters with a value is masked
-  too; a provider key matches only whole,
-- a base64 or base64url run that decodes to either.
-
-A successful scan with an app secret labels the download
-`redaction: "complete"`. A provider-key-only scan keeps the label
+A scan with an app secret labels the download `redaction: "complete"`. That
+means the file was scanned for the values known then, not that it holds
+nothing sensitive. A provider-key-only scan keeps the label
 `redaction: "incomplete"` even when it replaces a key. Skipped or failed
 scans leave the download as served and label it `incomplete`.
 
@@ -490,7 +455,7 @@ project-relative path you configure.
 | `results/.../*.webm`, `*.mp4` | Video, opt-in through `video` or `--video`. | incomplete |
 | `results/.../downloads/*` | Files the app served. See [Downloads](#downloads). | complete or incomplete |
 | `results/.../screen-at-failure.txt` | The redacted tree at the moment of failure. | complete |
-| `results/.../logs/*.jsonl` | What [`app.logs`](/reference/app#logs) and [`app.errors`](/reference/app#errors) kept, for an attempt that keeps its trace. Redacted when the attempt ends. | complete |
+| `results/.../logs/*.jsonl` | What [`app.logs`](/reference/app#logs) and [`app.errors`](/reference/app#errors) kept, for an attempt that keeps its trace. Redacted as each entry arrives. | complete |
 | `ai-trace.json` | Every model call except a test filter's, opt-in through `--ai-trace`. Prompts are the redacted ones the model saw. Inline image bytes, and binary values such as a `Buffer` or `Uint8Array` in a call's output or a tool result, are replaced by their size. | as the prompt |
 | `sessions/<runId>/` | Encrypted sessions, deleted at cleanup. | encrypted |
 | `videos/<session>/*.webm`, `*.mp4` | Videos an `e2e mcp` session recorded with `start_recording`, kept until you delete them. Never handed to `artifacts.store`. | none |
@@ -540,8 +505,8 @@ plugins, and app can make more connections.
 | Command | Rule |
 | --- | --- |
 | `e2e mcp` | Uses stdio and the same action authorization as a test run. Four open sessions by default ([`--max-sessions`](/reference/mcp), 1 through 16). Closes idle sessions. `open_session {engine}` loads the installed packages the agent names and calls the exports it names. That code runs with the server's full authority, like a config's imports. `engine` names packages only, never a path or a URL, and the server installs nothing. |
-| `e2e explore` | Offers every configured credential to every step. The explorer sees account names and usernames. Passwords stay handles and need an engine that supports sensitive fills; without one, the explorer skips them. With no credentials, it may sign in with made-up test credentials, typed as plain text. Its `read_app_log` tool sends the model the attempt's non-`traceOnly` console errors and warnings, uncaught exceptions, and failed or 4xx/5xx network status lines (URLs stripped of userinfo, query strings, and fragments; no response bodies; passed through fragment- and cut-aware secret redaction). Unregistered tokens or PII in console or error text can still reach the model provider. `read_app_log` is refused for `file:` apps. |
-| `e2e explore --changed-since` | Sends the commit messages, the changed files' names, and the committed patches since the base to the model, cut to fit its context. In a GitHub Actions `pull_request` or `pull_request_target` job, or a GitLab merge request pipeline, it also sends the pull request's title and description. A file no commit changed, such as one CI wrote, and a committed file's later local edits go by name only, never read. Secret values the config gives as strings, and runs of 8 or more of their characters, are redacted from all of it. A secret provider's value, and a secret committed to the repository that the config doesn't name, reach the model. |
+| `e2e explore` | Offers every configured credential to every step. The explorer sees account names and usernames. Passwords stay handles and need an engine that supports sensitive fills; without one, the explorer skips them. With no credentials, it may sign in with made-up test credentials, typed as plain text. Its `read_app_log` tool sends the model the attempt's non-`traceOnly` console errors and warnings, uncaught exceptions, and failed or 4xx/5xx network status lines (URLs stripped of userinfo, query strings, and fragments; no response bodies; registered secrets redacted). Unregistered tokens or PII in console or error text can still reach the model provider. |
+| `e2e explore --changed-since` | Sends the commit messages, the changed files' names, and the committed patches since the base to the model, cut to fit its context. In a GitHub Actions `pull_request` or `pull_request_target` job, or a GitLab merge request pipeline, it also sends the pull request's title and description. A file no commit changed, such as one CI wrote, and a committed file's later local edits go by name only, never read. Secret values the config gives as strings are redacted from all of it. A secret provider's value, and a secret committed to the repository that the config doesn't name, reach the model. |
 
 ### Attached desktop apps
 

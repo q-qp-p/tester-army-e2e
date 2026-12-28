@@ -27,6 +27,7 @@ test('keeps each context apart', async ({ screen, launch }) => {
   const made = await launch({ name: 'made' });
   await made.screen.navigate('/sibling');
   await made.screen.getByLabel('Field').fill(secrets.get('sibling'));
+  await made.screen.navigate('/sibling-echo');
   await made.dispose();
   await screen.navigate('/echo');
 });
@@ -40,20 +41,6 @@ test('passes under retain-on-failure', { trace: 'retain-on-failure' }, async ({ 
 test('fails under retain-on-failure', { trace: 'retain-on-failure' }, async ({ screen }) => {
   await screen.navigate('/own');
   throw new Error('planted');
-});
-
-test('logs a value before a context learns it', async ({ screen, launch }) => {
-  await screen.navigate('/echo');
-  const made = await launch({ name: 'learner' });
-  await made.screen.navigate('/sibling');
-  await made.screen.getByLabel('Field').fill(secrets.get('sibling'));
-});
-
-test('logs a value cut at the field limit before a context learns it', async ({ screen, launch }) => {
-  await screen.navigate('/long-echo');
-  const made = await launch({ name: 'learner' });
-  await made.screen.navigate('/sibling');
-  await made.screen.getByLabel('Field').fill(secrets.get('sibling'));
 });
 `;
 
@@ -115,13 +102,8 @@ function loggingEngine(): FakeEngineHandle['engine'] {
     onNavigate: (url, index) => {
       const emit = (event: EngineEvent): void => fake.opens[index]?.onEvent?.(event);
       const { pathname } = new URL(url);
-      if (pathname === '/sibling') {
+      if (pathname === '/sibling-echo') {
         emit({ type: 'console', level: 'info', text: `context has ${SIBLING}` });
-        return;
-      }
-
-      if (pathname === '/long-echo') {
-        emit({ type: 'console', level: 'warning', text: `${'x'.repeat(65_496)}${SIBLING}${'z'.repeat(134_486)}` });
         return;
       }
 
@@ -184,7 +166,10 @@ describe('app log files', { timeout: 120_000 }, () => {
     for (const file of files) {
       expect(file).toMatchObject({ mediaType: 'application/x-ndjson', redaction: 'complete', producer: { kind: 'attempt' }, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
     }
-    expect(readLines(project, files[0]?.path)).toEqual([{ kind: 'log', at: expect.any(String), level: 'info', text: 'context has <secret:sibling>' }]);
+    expect(readLines(project, files[0]?.path)).toEqual([
+      { kind: 'log', at: expect.any(String), level: 'warning', text: 'opened /sibling' },
+      { kind: 'log', at: expect.any(String), level: 'info', text: 'context has <secret:sibling>' },
+    ]);
     expect(readLines(project, files[1]?.path)).toEqual([
       { kind: 'log', at: expect.any(String), level: 'warning', text: 'opened /own' },
       { kind: 'log', at: expect.any(String), level: 'warning', text: 'echo <secret:sibling>' },
@@ -210,25 +195,6 @@ describe('app log files', { timeout: 120_000 }, () => {
       expect(page).toContain(`logs/${names[index]}`);
       expect(page).not.toContain(`logs/${names[1 - index]}`);
     }
-  });
-
-  it('redacts a value the test logged before a context learned it, in the file, the trace page, and the report', () => {
-    const result = resultByTitle(outcome, 'logs a value before a context learns it');
-    expect(result.status).toBe('passed');
-    const attempt = result.attempts[0]!;
-    const own = attempt.artifacts.find((artifact) => artifact.kind === 'log' && artifact.actor === undefined);
-    expect(readLines(project, own?.path)).toEqual([{ kind: 'log', at: expect.any(String), level: 'warning', text: 'echo <secret:sibling>' }]);
-    expect(attempt.appLog?.map((record) => record.text)).toEqual(['echo <secret:sibling>']);
-    expect(tracePage(result.test.title)).toContain('echo <secret:sibling>');
-  });
-
-  it('redacts the part of a value a field\'s cut kept, when a context learned the value after the entry arrived', () => {
-    const attempt = resultByTitle(outcome, 'logs a value cut at the field limit before a context learns it').attempts[0]!;
-    const own = attempt.artifacts.find((artifact) => artifact.kind === 'log' && artifact.actor === undefined);
-    expect(own).toMatchObject({ redaction: 'complete' });
-    const [line] = readLines(project, own?.path);
-    expect(line).toMatchObject({ text: expect.stringMatching(/x<secret:sibling>…\[cut: 134494 more characters\]$/) });
-    expect(JSON.stringify(line)).not.toContain(SIBLING.slice(0, 8));
   });
 
   it('writes no file for an attempt that keeps no trace, and one for an attempt that does', () => {

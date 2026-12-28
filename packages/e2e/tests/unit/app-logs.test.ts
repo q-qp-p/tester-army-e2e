@@ -5,10 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defineEngine, type EngineEvent } from '@e2e-dev/core/lib/engine/index';
 import type { SessionEvent } from '@e2e-dev/core/lib/engine/session';
 import type { AppEvent, AppLogEntry } from '@e2e-dev/core/lib/engine/surface';
-import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 import { AppLogStore, type AppLogLine } from '@e2e-dev/core/lib/run/log-stream';
 import { uncaughtAppErrorFailure } from '../../src/run/app-errors.ts';
-import { processSecrets } from '@e2e-dev/core/lib/run/secrecy';
 import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import type { AppError, LogEntry } from '@e2e-dev/core/lib/types';
 import { createAttemptArtifacts, writeAppLogFile, type AttemptArtifacts } from '../../src/run/artifacts.ts';
@@ -402,17 +400,13 @@ describe('subscribe', () => {
 });
 
 describe('redaction', () => {
-  it.each([
-    { when: 'learned after it arrived', before: [], after: ['hunter2'] },
-    { when: 'known when it arrived, and taken back since, as a session beside the attempt does when it closes', before: ['hunter2'], after: [] },
-  ])('redacts every text field of an entry and an error with a secret $when', async ({ before, after }) => {
-    const known = new Set<string>(before);
+  it('redacts every text field of an entry and an error as it arrives, and keeps it so once the secret is taken back', async () => {
+    const known = new Set(['hunter2']);
     const { app, report, steps } = await attempt({}, { redact: redactor(known) });
     report({ source: 'console', level: 'info', text: 'token hunter2', location: { url: 'https://shop.test/?t=hunter2', line: 1 } });
     report({ source: 'error', level: 'error', text: 'x', error: { name: 'hunter2Error', message: 'bad hunter2', stack: 'at hunter2 (app.js)' } });
 
     known.clear();
-    for (const secret of after) known.add(secret);
     expect(await app.logs.snapshot()).toEqual([
       { at: AT, level: 'info', text: 'token [secret]', location: { url: 'https://shop.test/?t=[secret]', line: 1 } },
     ]);
@@ -437,46 +431,10 @@ describe('redaction', () => {
     expect(delivered).toEqual(['token hunter2', 'again [secret]']);
   });
 
-  it('redacts a secret learned mid-attempt in the trace\'s app log, before cutting it', async () => {
-    const known = new Set<string>();
-    const { app, report, steps } = await attempt({}, { redact: redactor(known) });
-    report({ source: 'console', level: 'error', text: `${'x'.repeat(295)}hunter2 and more` });
-    report({ source: 'network', level: 'warning', text: 'GET /?t=hunter2 401' });
-
-    known.add('hunter2');
-    expect(steps.appLog().map((record) => record.text)).toEqual([`${'x'.repeat(295)}[sec…`, 'GET /?t=[secret] 401']);
-    expect(texts(await app.logs.snapshot())).toEqual([`${'x'.repeat(295)}[secret] and more`]);
-  });
-
-  it('keeps a secret that spans an error\'s name and message redacted, whether known when it arrived or learned later', async () => {
-    const known = new Set(['Error: hunt']);
-    const { app, report } = await attempt({}, { redact: redactor(known) });
+  it('keeps a secret that spans an error\'s name and message redacted', async () => {
+    const { app, report } = await attempt({}, { redact: redactor(new Set(['Error: hunt'])) });
     report({ source: 'error', level: 'error', text: 'x', error: { name: 'Error', message: 'hunter2 failed', stack: 'Error: hunter2 failed' } });
-    report({ source: 'error', level: 'error', text: 'x', error: { name: 'Token', message: 'abc: def', stack: '' } });
-
-    known.add('Token: abc');
-    expect(await app.errors.snapshot()).toMatchObject([
-      { name: '', message: '[secret]er2 failed', stack: '[secret]er2 failed' },
-      { name: '', message: '[secret]: def', stack: '' },
-    ]);
-  });
-
-  it('redacts a provider key a test sets after an entry arrived', async () => {
-    const key = `sk-late-${'k'.repeat(24)}`;
-    const { app, report } = await attempt({}, { redact: (text) => processSecrets.redact(text) });
-    report({ source: 'console', level: 'info', text: `using ${key}` });
-    process.env.ANTHROPIC_API_KEY = key;
-    try {
-      const [entry] = await app.logs.snapshot();
-      expect(entry?.text).not.toContain(key);
-      const replayed: string[] = [];
-      app.logs.subscribe((each) => replayed.push(each.text));
-      await settle();
-      expect(replayed).toHaveLength(1);
-      expect(replayed[0]).not.toContain(key);
-    } finally {
-      delete process.env.ANTHROPIC_API_KEY;
-    }
+    expect(await app.errors.snapshot()).toMatchObject([{ name: '', message: '[secret]er2 failed', stack: '[secret]er2 failed' }]);
   });
 
   it('tells where a console line came from in the trace\'s app log, its URL redacted, and keeps it apart in app.logs', async () => {
@@ -583,21 +541,6 @@ describe('the session seam', () => {
       { type: 'pageError', text: 'Error: bad [secret] at f', error: { name: 'Error', message: 'bad [secret]', stack: 'Error: bad [secret]\n    at f' } },
       { type: 'pageError', text: '[secret] ok', error: { name: '', message: '[secret] ok', stack: '' } },
     ]);
-  });
-
-  it('tells a program a provider key the host set after the session opened redacted, from the first event that prints it', async () => {
-    const key = `sk-host-${'h'.repeat(24)}`;
-    process.env.ANTHROPIC_API_KEY = key;
-    try {
-      const { logged, heard } = await routed([
-        { type: 'console', level: 'info', text: `using ${key}` },
-        { type: 'network', method: 'GET', url: `https://shop.test/${key}`, status: 500 },
-      ], (text) => processSecrets.redact(text));
-      expect(JSON.stringify(heard)).not.toContain(key);
-      expect(JSON.stringify(logged)).not.toContain(key);
-    } finally {
-      delete process.env.ANTHROPIC_API_KEY;
-    }
   });
 
   it('redacts secrets in failed request URLs, whether in the host or spanning path and query', async () => {
@@ -722,78 +665,17 @@ describe('the app log file', () => {
 
   const line: AppLogLine = { kind: 'log', at: AT, level: 'info', text: 'ours' };
 
-  it('holds the console entries and errors together, oldest first, told by kind, every text field redacted with what the attempt knows when read', () => {
-    const known = new Set<string>();
-    const store = new AppLogStore(redactor(known), redactor(known));
+  it('holds the console entries and errors together, oldest first, told by kind, every text field redacted', () => {
+    const store = new AppLogStore(redactor(new Set(['hunter2', 'Token: abc'])));
     store.push({ source: 'console', level: 'info', text: 'token hunter2', location: { url: 'https://shop.test/?t=hunter2' } }, AT);
     store.push({ source: 'error', level: 'error', text: 'x', error: { name: 'Token', message: 'abc failed', stack: 'Token: abc failed' } }, AT);
     store.push({ source: 'console', level: 'error', text: 'failed', location: { url: 'https://shop.test/app.js', line: 4 } }, AT);
     store.push({ source: 'network', level: 'error', text: 'GET /api 500' }, AT);
 
-    known.add('hunter2');
-    known.add('Token: abc');
     expect(store.lines()).toEqual([
       { kind: 'log', at: AT, level: 'info', text: 'token [secret]', location: { url: 'https://shop.test/?t=[secret]' } },
       { kind: 'error', at: AT, name: '', message: '[secret] failed', stack: '[secret] failed' },
       { kind: 'log', at: AT, level: 'error', text: 'failed', location: { url: 'https://shop.test/app.js', line: 4 } },
-    ]);
-  });
-
-  it('leaves none of a secret learned after its entry arrived that a field\'s cut stopped partway through', () => {
-    const secret = 'late-secret-Kq7ZrT2mWx';
-    const ledger = new SecretLedger();
-    const store = new AppLogStore(ledger.redact, ledger.redactCut);
-    const text = `${'x'.repeat(65_496)}${secret}${'z'.repeat(134_482)}`;
-    store.push({ source: 'console', level: 'info', text }, AT);
-    store.push({ source: 'error', level: 'error', text: 'x', error: { name: 'Error', message: text, stack: text } }, AT);
-
-    ledger.register('late', secret);
-    const fields = store.lines().flatMap((each) => (each.kind === 'log' ? [each.text] : [each.message, each.stack]));
-    expect(fields).toHaveLength(3);
-    for (const field of fields) {
-      expect(cutParts(field)?.kept).toMatch(/x<secret:late>$/);
-      expect(field).not.toContain(secret.slice(0, 8));
-    }
-  });
-
-  it('leaves none of a secret learned later that an error\'s cut name stopped partway through, when the error has a message', () => {
-    const secret = 'late-secret-Kq7ZrT2mWx';
-    const ledger = new SecretLedger();
-    const store = new AppLogStore(ledger.redact, ledger.redactCut);
-    const name = `${'x'.repeat(65_496)}${secret}${'z'.repeat(134_482)}`;
-    store.push({ source: 'error', level: 'error', text: 'x', error: { name, message: 'failure', stack: '' } }, AT);
-
-    ledger.register('late', secret);
-    const [error] = store.lines();
-    expect(error).toMatchObject({ kind: 'error', message: 'failure' });
-    expect(cutParts(error?.kind === 'error' ? error.name : '')?.kept).toMatch(/x<secret:late>$/);
-    expect(JSON.stringify(error)).not.toContain(secret.slice(0, 8));
-  });
-
-  it('leaves none of a secret learned later that starts at the ": " after an error\'s cut name and runs into its message', () => {
-    const secret = ': late-secret-Kq7ZrT2mWx';
-    const ledger = new SecretLedger();
-    const store = new AppLogStore(ledger.redact, ledger.redactCut);
-    store.push({ source: 'error', level: 'error', text: 'x', error: { name: 'x'.repeat(200_000), message: `${secret.slice(2)} failed`, stack: '' } }, AT);
-
-    ledger.register('late', secret);
-    const [error] = store.lines();
-    expect(error).toMatchObject({ kind: 'error', message: '<secret:late> failed' });
-    expect(cutParts(error?.kind === 'error' ? error.name : '')?.kept).toMatch(/^x+$/);
-    expect(JSON.stringify(error)).not.toContain(secret.slice(2, 10));
-  });
-
-  it('masks the whole of a secret learned later that ends in text shaped like a cut marker, in a field never cut', () => {
-    const secret = 'abc…[cut: 5 more characters]';
-    const ledger = new SecretLedger();
-    const store = new AppLogStore(ledger.redact, ledger.redactCut);
-    store.push({ source: 'console', level: 'info', text: secret, location: { url: secret } }, AT);
-    store.push({ source: 'error', level: 'error', text: 'x', error: { name: 'Error', message: secret, stack: secret } }, AT);
-
-    ledger.register('late', secret);
-    expect(store.lines()).toEqual([
-      { kind: 'log', at: AT, level: 'info', text: '<secret:late>', location: { url: '<secret:late>' } },
-      { kind: 'error', at: AT, name: 'Error', message: '<secret:late>', stack: '<secret:late>' },
     ]);
   });
 
@@ -863,15 +745,11 @@ describe('the failOnAppError failure', () => {
     expect(uncaughtAppErrorFailure([own.steps.appLogs, made.steps.appLogs])?.message).toMatch(/^the app threw 2 errors nothing caught, and failOnAppError is on: "made first"; "own second"\./);
   });
 
-  it('redacts with what the attempt knows when it fails, a secret that spans the name and message too', async () => {
-    const known = new Set<string>();
-    const redact = (text: string): string => [...known].reduce((each, secret) => each.replaceAll(secret, '[secret]'), text);
-    const { report, steps } = await attempt({}, { redact });
+  it('quotes a failure with its secrets redacted, one that spans the name and message too', async () => {
+    const { report, steps } = await attempt({}, { redact: redactor(new Set(['hunter2', 'Token: abc'])) });
     report({ source: 'error', level: 'error', text: 'x', error: { name: 'Error', message: 'hunter2 failed', stack: 'Error: hunter2 failed' } });
     report({ source: 'error', level: 'error', text: 'x', error: { name: 'Token', message: 'abc: def', stack: '' } });
 
-    known.add('hunter2');
-    known.add('Token: abc');
     expect(uncaughtAppErrorFailure([steps.appLogs])?.message).toMatch(/^the app threw 2 errors nothing caught, and failOnAppError is on: "Error: \[secret\] failed"; "\[secret\]: def"\./);
   });
 });

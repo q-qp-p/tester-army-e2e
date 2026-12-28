@@ -1,7 +1,3 @@
-export function escapeRegexpChar(ch: string): string {
-  return /[.*+?^${}()|[\]\\]/.test(ch) ? `\\${ch}` : ch;
-}
-
 const MAX_CACHED_PATTERNS = 256;
 const compiled = new Map<string, (input: string) => boolean>();
 

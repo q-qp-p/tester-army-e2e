@@ -366,7 +366,7 @@ async function openSession(family: Family, own: ContextLifetime, options: Contex
   if (storage !== undefined) restorableStorage('launch()', storage, target);
   const failures = new FailureWatch();
   const opened = await redactOpening(() => launchSession(family.host, {
-    output: ({ id, ledger }) => localArtifacts(path.join(family.output.dir, 'results', 'core', `host-${family.hostId}-${id}`), id, ledger),
+    output: ({ id }) => localArtifacts(path.join(family.output.dir, 'results', 'core', `host-${family.hostId}-${id}`), id),
     signal,
     overrides: options.overrides,
     onProgress: failures.onProgress,

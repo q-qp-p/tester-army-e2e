@@ -187,7 +187,7 @@ describe('test filters on a run', () => {
 
   it('checks even a known marker for a second secret before passing tags to a filter', async () => {
     const value = 'synthetic-tag-value';
-    const secrets = { 'qa,prod': value, 'qa%2Cprod': 'another-synthetic-value', other: 'qa%2cprod' };
+    const secrets = { 'qa,prod': value, 'qa%2Cprod': 'another-synthetic-value', other: 'qa%2Cprod' };
     const project = fixture({ 'tests/alpha.e2e.ts': testFile('alpha', `{ tags: ['smoke', '${value}'] }`) });
     const { filter, calls } = recording(keepOnly('areas', ['alpha']));
     const listed = await listExisting(project, { config: { secrets, filters: [filter] }, tags: [value] });
@@ -817,7 +817,7 @@ describe('e2e list with filters', () => {
     ]);
   });
 
-  it('redacts what the config and a filter print on e2e list, and keeps --reporter json stdout to the document', () => {
+  it('redacts what a filter prints on e2e list, and keeps --reporter json stdout to the document', () => {
     const SECRET = 'sk-live-abcdef0123456789';
     const config = cliConfig(`[
     { name: 'leaky', filter(tests) {
@@ -825,13 +825,13 @@ describe('e2e list with filters', () => {
       console.error('and says ' + process.env.LEAKY_SECRET);
       return { exclude: {} };
     } },
-  ]`).replace('  filters:', `  secrets: { API_KEY: process.env.LEAKY_SECRET! },\n  filters:`).replace('export default {', "console.log('config sees ' + process.env.LEAKY_SECRET);\nexport default {");
+  ]`).replace('  filters:', `  secrets: { API_KEY: process.env.LEAKY_SECRET! },\n  filters:`).replace('export default {', "console.log('config printed');\nexport default {");
     const project = fixture({ ...THREE_TESTS, 'e2e.config.ts': config });
     const json = cli(project, ['list', '--reporter', 'json', '--changed-since', 'main'], { LEAKY_SECRET: SECRET });
     expect(json.exitCode, json.output).toBe(0);
     expect((JSON.parse(json.stdout) as { pairs: ListedPair[] }).pairs).toHaveLength(3);
     expect(json.output).not.toContain(SECRET);
-    expect(json.stderr).toContain('config sees <secret:API_KEY>');
+    expect(json.stderr).toContain('config printed');
     expect(json.stderr).toContain('filter sees <secret:API_KEY>');
     const text = cli(project, ['list', '--changed-since', 'main'], { LEAKY_SECRET: SECRET });
     expect(text.exitCode, text.output).toBe(0);

@@ -154,43 +154,6 @@ export interface OutputView {
   end(): void;
 }
 
-function withheldWarning(bytes: number): string {
-  return `withheld ${bytes} bytes of output printed while the config failed to load: its secrets are unknown, so the output cannot be redacted`;
-}
-
-export class ConfigLoadHold {
-  private held: { readonly stream: OutputStream; readonly chunk: string | Uint8Array }[] | undefined;
-
-  hold(stream: OutputStream, chunk: string | Uint8Array): boolean {
-    if (this.held === undefined) return false;
-    this.held.push({ stream, chunk: typeof chunk === 'string' ? chunk : Buffer.from(chunk) });
-    return true;
-  }
-
-  async during<T>(
-    load: () => Promise<T>,
-    release: (stream: OutputStream, chunk: string | Uint8Array) => void,
-    warn: (line: string) => void,
-  ): Promise<T> {
-    this.held = [];
-    let loaded = false;
-    try {
-      const value = await load();
-      loaded = true;
-      return value;
-    } finally {
-      const held = this.held;
-      this.held = undefined;
-      if (loaded) {
-        for (const { stream, chunk } of held) release(stream, chunk);
-      } else {
-        const bytes = held.reduce((total, { chunk }) => total + Buffer.byteLength(chunk), 0);
-        if (bytes > 0) warn(withheldWarning(bytes));
-      }
-    }
-  }
-}
-
 type Passing = 'redacted' | 'printed' | 'written' | 'document' | false;
 
 const passings = new AsyncLocalStorage<ReadonlyMap<RunnerOutput, Passing>>();
@@ -204,10 +167,10 @@ export class RunnerOutput {
   private readonly redactors: Readonly<Record<OutputStream, StreamRedactor>>;
   private readonly passRedactors: Readonly<Record<OutputStream, StreamRedactor>>;
   private readonly printRedactors: Readonly<Record<OutputStream, StreamRedactor>>;
-  private readonly loadHold = new ConfigLoadHold();
   private view: OutputView | undefined;
   private stdoutTo: OutputStream = 'stdout';
   private viewStdoutTo: OutputStream = 'stdout';
+  private loadingConfig = false;
   constructor(
     private readonly terminal: Readonly<Record<OutputStream, TerminalWrite>>,
     ledger: SecretLedger,
@@ -218,9 +181,8 @@ export class RunnerOutput {
   }
 
   /**
-   * One write of user code to `stream`, redacted: the tail a later write
-   * could complete into a value waits for it, or for `end`. Held while a
-   * config loads. Answers what the terminal did.
+   * One write of user code to `stream`, redacted: an unfinished line waits
+   * for its end, or for `end`. Answers what the terminal did.
    */
   write(stream: OutputStream, chunk: string | Uint8Array, callback?: () => void): boolean {
     const passing = passings.getStore()?.get(this);
@@ -228,25 +190,7 @@ export class RunnerOutput {
     if (passing === 'printed') return this.reporterPrint(stream, this.printRedactors[stream].push(chunk), callback);
     if (passing === 'document') return this.terminal[stream](chunk, callback);
     if (passing === 'written') return this.reporterPrint(stream, chunk, callback);
-    if (this.loadHold.hold(stream, chunk)) {
-      if (callback !== undefined) process.nextTick(callback);
-      return true;
-    }
     return this.emit(stream, this.redactors[stream].push(chunk), callback);
-  }
-
-  /**
-   * Runs `load`, a config load that registers the config's secrets, holding
-   * what is printed until it ends: the config's top-level code may print a
-   * value before the process knows it is one. Released redacted once it
-   * loaded; withheld with a warning when it failed.
-   */
-  withholdDuring<T>(load: () => Promise<T>): Promise<T> {
-    return this.loadHold.during(
-      load,
-      (stream, chunk) => this.write(stream, chunk),
-      (line) => this.emit('stderr', `e2e: [warning] ${line}\n`),
-    );
   }
 
   /**
@@ -265,7 +209,7 @@ export class RunnerOutput {
   /**
    * Runs `hook`, a reporter being handed output, so that what it writes,
    * and what the work it starts writes, even after the run or in the next
-   * `--watch` run, is redacted and shown past the config hold: by the
+   * `--watch` run, is redacted and shown: by the
    * view's `showHanded`, which never hands it back to the reporter, or on
    * the terminal without a view.
    */
@@ -308,6 +252,21 @@ export class RunnerOutput {
     this.stdoutTo = 'stderr';
   }
 
+  /**
+   * Runs `load`, a config load, printing what it writes to stdout on stderr:
+   * stdout may belong to the document of a reporter the config names.
+   */
+  async whileLoadingConfig<T>(load: () => Promise<T>): Promise<T> {
+    this.loadingConfig = true;
+    try {
+      return await load();
+    } finally {
+      this.emit('stdout', this.redactors.stdout.flush());
+      this.emit('stderr', this.redactors.stderr.flush());
+      this.loadingConfig = false;
+    }
+  }
+
   /** Leaves stdout to the run's document (`--reporter json`): from now on only `asDocument` writes there, and every other reporter's stdout is on stderr too. */
   reserveStdout(): void {
     this.stdoutTo = 'stderr';
@@ -337,7 +296,7 @@ export class RunnerOutput {
     this.toTerminal(stream, text);
   }
 
-  /** Releases what is still held, redacted, to the terminal. Later writes stay redacted; only a tail a later write could complete into a value is held. */
+  /** Releases what is still held, redacted, to the terminal. Later writes stay redacted. */
   end(): void {
     this.showThrough(undefined);
     this.release();
@@ -375,7 +334,7 @@ export class RunnerOutput {
   }
 
   private toTerminal(stream: OutputStream, text: string, callback?: () => void): boolean {
-    if (text !== '') return this.terminal[stream === 'stdout' ? this.stdoutTo : stream](text, callback);
+    if (text !== '') return this.terminal[stream === 'stdout' && !this.loadingConfig ? this.stdoutTo : 'stderr'](text, callback);
     if (callback !== undefined) process.nextTick(callback);
     return true;
   }

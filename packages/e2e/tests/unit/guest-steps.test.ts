@@ -195,7 +195,7 @@ describe('what an attempt offers the contexts a test makes', () => {
   function context(guests: AttemptGuestSessions, name: string, key = name) {
     const seat = guests.session(made(name, key));
     const steps = seat.report.steps({ redact: (text) => text, signal: seat.signal });
-    const { sink: artifacts } = seat.report.output({ id: 'guest', steps, ledger: () => undefined });
+    const { sink: artifacts } = seat.report.output({ id: 'guest', steps });
     seat.take(session().session);
     const write = (relative: string, body: string): string => {
       mkdirSync(path.dirname(path.join(artifacts.dir, relative)), { recursive: true });

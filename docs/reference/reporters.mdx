@@ -964,8 +964,8 @@ hello from the test
 - Both streams print where `list` does: stdout, or stderr beside `json`.
   Without an [interactive](#interactive) reporter, output prints on stderr
   as written.
-- Output from the config load prints on stderr before the run header, or a
-  warning replaces it if the load fails.
+- Output from the config load prints on stderr as it's written, before the
+  run header.
 - The runner [redacts](/reference/security#redaction) secret values.
 - The report doesn't include console output, so use `expect` or an artifact
   for anything a later reader needs.

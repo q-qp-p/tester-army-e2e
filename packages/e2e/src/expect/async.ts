@@ -14,7 +14,7 @@ import {
 import { isValueControl } from '@e2e-dev/core/lib/internal/roles';
 import { pollReads, type ReadWindow } from '@e2e-dev/core/lib/internal/time';
 import { SampleHistory } from '@e2e-dev/core/lib/expect/samples';
-import { attributeOf, denySecureRead, isNodeVisible } from '@e2e-dev/core/lib/locator/engine';
+import { attributeOf, denySecureRead, isNodeVisible, readsFieldValue } from '@e2e-dev/core/lib/locator/engine';
 import { canonicalRole, describeExpression } from '@e2e-dev/core/lib/locator/expression';
 import type { LocatorInternals } from '@e2e-dev/core/lib/locator/screen';
 import type { Role, RoleAlias, ScreenshotOptions, TextMatch } from '@e2e-dev/core/lib/types';
@@ -462,7 +462,7 @@ class AsyncExpectationImpl implements AsyncExpectation {
     return this.poll(
       {
         name: 'toHaveAttribute',
-        readsWithheld: true,
+        readsWithheld: readsFieldValue(name),
         predicate: (sample) => {
           if (sample.node === null) return false;
           const attribute = attributeOf(sample.node, name);
@@ -490,7 +490,6 @@ class AsyncExpectationImpl implements AsyncExpectation {
     return this.poll(
       {
         name: 'toHaveClass',
-        readsWithheld: true,
         predicate: (sample) => sample.node !== null && matcher.evaluate(attributeOf(sample.node, 'class')).matches,
         describeExpected: matcher.expected,
         observed: (sample) =>

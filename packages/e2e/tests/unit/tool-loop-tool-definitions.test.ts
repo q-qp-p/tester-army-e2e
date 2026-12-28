@@ -87,18 +87,8 @@ function offered(run: Run, name: string): Record<string, unknown> | undefined {
 }
 
 describe('a description the model reads', () => {
-  const union = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('a'), item: z.string().describe(`Like ${VALUE}`) }),
-    z.object({ kind: z.literal('b') }),
-  ]);
-
   it.each([
     { where: 'the tool description', tools: { inspect: { ...plain, description: `Inspect ${VALUE}` } } },
-    { where: 'a field description', tools: { inspect: { inputSchema: z.object({ item: z.string().describe(`Like ${VALUE}`) }) } } },
-    { where: 'the description of a nested field named description', tools: { inspect: { inputSchema: z.object({ item: z.string(), outer: z.object({ description: z.string().describe(`Like ${VALUE}`) }).optional() }) } } },
-    { where: 'the description of a list item', tools: { inspect: { inputSchema: z.object({ item: z.string(), list: z.array(z.string().describe(`Like ${VALUE}`)).optional() }) } } },
-    { where: 'the description of a record value', tools: { inspect: { inputSchema: z.object({ item: z.string(), map: z.record(z.string(), z.string().describe(`Like ${VALUE}`)).optional() }) } } },
-    { where: 'the description inside one member of a union', tools: { inspect: { inputSchema: z.object({ item: z.string(), choice: union.optional() }) } } },
     { where: 'the description of a tool passed to one call', perCall: true, tools: { inspect: { ...plain, description: `Inspect ${VALUE}` } } },
   ])('is masked in $where, and the tool still runs', async ({ tools, perCall }) => {
     const run = await act({ secret: VALUE, tools, ...(perCall === undefined ? {} : { perCall }), call: { toolName: 'inspect', input: { item: 'public item' } } });
@@ -118,27 +108,6 @@ describe('a description the model reads', () => {
     expect(run.serialized[0]).toContain(`"description":"Inspect ${MARKER}"`);
     expect(run.serialized.join('')).not.toContain(VALUE);
     expect(run.ran).toEqual([['inspect', { item: 'a' }]]);
-  });
-
-  it('is masked 100 levels down a nested schema, and the step runs', async () => {
-    let schema: Record<string, unknown> = { type: 'string', description: `Like ${VALUE}` };
-    for (let level = 0; level < 100; level += 1) schema = { type: 'object', properties: { inner: schema } };
-
-    const run = await act({ secret: VALUE, tools: { inspect: { inputSchema: jsonSchema(schema) } } });
-
-    expect(run.outcome).toEqual({ summary: 'done' });
-    expect(run.serialized[0]).toContain(`"description":"Like ${MARKER}"`);
-    expect(run.serialized[0]).not.toContain(VALUE);
-  });
-
-  it('fails the step with POLICY_DENIED naming the tool, and sends no request, when the schema is nested too deep to mask', async () => {
-    let schema: Record<string, unknown> = { type: 'string', description: `Like ${VALUE}` };
-    for (let level = 0; level < 50_000; level += 1) schema = { type: 'object', properties: { inner: schema } };
-
-    const run = await act({ secret: VALUE, tools: { inspect: { inputSchema: jsonSchema(schema) } } });
-
-    expect(run.outcome).toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('the input schema of tool "inspect" is nested too deep') });
-    expect(run.requests).toEqual([]);
   });
 
   it('is masked in the grammar\'s own descriptions when a value is one of their words, and the step runs', async () => {
@@ -179,6 +148,16 @@ describe('a description the model reads', () => {
 });
 
 describe('the rest of a definition', () => {
+  it('goes out as written 100 levels down a nested schema, and the step runs', async () => {
+    let schema: Record<string, unknown> = { type: 'string', description: `Like ${VALUE}` };
+    for (let level = 0; level < 100; level += 1) schema = { type: 'object', properties: { inner: schema } };
+
+    const run = await act({ secret: VALUE, tools: { inspect: { inputSchema: jsonSchema(schema) } } });
+
+    expect(run.outcome).toEqual({ summary: 'done' });
+    expect(offered(run, 'inspect')!['inputSchema']).toEqual(schema);
+  });
+
   it.each([
     { where: 'a field name', definition: { inputSchema: z.object({ item: z.string(), [VALUE]: z.string().optional() }) } },
     { where: 'an allowed value', definition: { inputSchema: z.object({ item: z.string(), size: z.enum([VALUE, 'other']).optional() }) } },

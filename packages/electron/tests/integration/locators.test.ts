@@ -196,7 +196,7 @@ describe('locators', () => {
     await expect(screen.locator('#boxless')).not.toBeInViewport();
   });
 
-  it('answers a test on a local file outside the app, refuses the agent there, and leaves the file out of the trace', async () => {
+  it('reads a window on a local file outside the app for a test, the agent, and the trace', async () => {
     const projectRoot = tempFolder();
     mkdirSync(path.join(projectRoot, 'app'));
     writeFileSync(path.join(projectRoot, 'outside.html'), '<title>Outside</title><h1>Outside heading</h1>');
@@ -230,12 +230,12 @@ describe('locators', () => {
       const [inside, outside] = (await handle?.screens?.list(call))?.screens ?? [];
 
       await expect.poll(() => headings(outside?.id, 'test')).toEqual(['Outside heading']);
-      await expect(headings(outside?.id, 'agent')).rejects.toMatchObject({ code: 'POLICY_DENIED' });
+      expect(await headings(outside?.id, 'agent')).toEqual(['Outside heading']);
       expect(await headings(inside?.id, 'agent')).toEqual(['Inside heading']);
 
       const traced = JSON.stringify(events.filter((event) => event.type === 'snapshot'));
       expect(traced).toContain('Inside heading');
-      expect(traced).not.toContain('Outside heading');
+      expect(traced).toContain('Outside heading');
     } finally {
       await runtime?.dispose({ signal });
     }

@@ -64,7 +64,7 @@ function fileBase(url: URL): NormalizedBaseUrl {
 
 const FILE_ORIGIN = 'file://';
 
-export function isFileBase(base: NormalizedBaseUrl): boolean {
+function isFileBase(base: NormalizedBaseUrl): boolean {
   return base.origin === FILE_ORIGIN;
 }
 
@@ -114,12 +114,6 @@ function fileScopeProblem(url: URL, base: NormalizedBaseUrl, what: string): stri
   return undefined;
 }
 
-export function leftFileApp(location: string | undefined, base: NormalizedBaseUrl | undefined): string | undefined {
-  if (location === undefined || base === undefined || !isFileBase(base) || !URL.canParse(location)) return undefined;
-  const url = new URL(location);
-  return url.protocol === 'file:' ? fileScopeProblem(url, base, 'a file app') : undefined;
-}
-
 function withScheme(raw: string): string {
   if (/^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(raw)) return raw;
   let probe: URL;
@@ -142,110 +136,31 @@ export function printableUrl(url: string): string {
 
 const withoutRootDot = (hostname: string): string => hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
 
-const SCHEME_CHAR = /[a-zA-Z0-9+.-]/;
-const SCHEME_START = /[a-zA-Z]/;
+const URL_IN_TEXT = /[a-z][a-z0-9+.-]{0,31}:\/\/[^\s"<>]+/gi;
+const USERINFO_WITHOUT_SCHEME = /(^|[\s"'`(,=<:])\/\/[^\s"<>/?#]{1,2048}@/g;
+const QUERY_OF_ROOTED_PATH = /((?:^|[\s"'`(,=<:])\.{0,2}\/[^\s"<>?#]{0,2048})([?#][\w%$~-][^\s"<>]*)/g;
+const NAMED_QUERY_VALUE = /[?#][\w%$~-][\w%$.~+-]{0,255}(?:\[[\w%-]{0,255}\]){0,8}=[^\s"<>]*/g;
+const TRAILING_PUNCTUATION_CHARS = new Set([')', ',', '.', ';', ':', '!', '?', "'", '`']);
 
-function schemeStartBefore(text: string, sep: number, floor: number): number | undefined {
-  let start = sep;
-  while (start > floor && SCHEME_CHAR.test(text[start - 1]!)) start -= 1;
-  while (start < sep && !SCHEME_START.test(text[start]!)) start += 1;
-  return start < sep ? start : undefined;
-}
-
-function findUrlSpans(text: string): { readonly start: number; readonly end: number; readonly raw: string }[] {
-  const spans: { readonly start: number; readonly end: number; readonly raw: string }[] = [];
-  let search = 0;
-  while (search < text.length) {
-    const sep = text.indexOf('://', search);
-    if (sep === -1) break;
-    const start = schemeStartBefore(text, sep, search);
-    if (start === undefined) {
-      search = sep + 3;
-      continue;
-    }
-    const openQuote = start > 0 ? text[start - 1] : undefined;
-    const nextSep = text.indexOf('://', sep + 3);
-    let cap = text.length;
-    if (nextSep !== -1) {
-      const nextStart = schemeStartBefore(text, nextSep, sep + 3);
-      if (nextStart !== undefined) {
-        let hasQueryOrHash = false;
-        for (let i = sep + 3; i < nextStart; i += 1) {
-          const c = text[i]!;
-          if (c === '?' || c === '#') {
-            hasQueryOrHash = true;
-            break;
-          }
-          if (/\s/.test(c) || c === '"' || c === '<' || c === '>') break;
-        }
-        if (!hasQueryOrHash) cap = nextStart;
-      }
-    }
-    let end = sep + 3;
-    while (end < cap) {
-      const ch = text[end]!;
-      if (/\s/.test(ch) || ch === '"' || ch === '<' || ch === '>') break;
-      const isClosingQuote = (ch === "'" || ch === '`') && ch === openQuote;
-      if (isClosingQuote && (end + 1 === cap || /\s/.test(text[end + 1]!))) break;
-      end += 1;
-    }
-    const advanceTo = end;
-    while (end > sep + 3 && /[),.;:!?]/.test(text[end - 1]!)) end -= 1;
-    spans.push({ start, end, raw: text.slice(start, end) });
-    search = advanceTo > sep + 3 ? advanceTo : sep + 3;
-  }
-  return spans;
-}
-
-function isSensitiveParsedUrl(parsed: URL): boolean {
-  return parsed.username !== '' || parsed.password !== '' || parsed.search !== '' || parsed.hash !== '';
-}
-
-function isSensitiveRawUrl(raw: string): boolean {
-  const sep = raw.indexOf('://');
-  if (sep === -1) return false;
-  const body = raw.slice(sep + 3);
-  const slash = body.indexOf('/');
-  const authority = slash === -1 ? body : body.slice(0, slash);
-  return authority.includes('@') || body.includes('?') || body.includes('#');
-}
-
-const RESIDUAL_QUERY_OR_HASH = /\S[?#]\S/;
-const PROTOCOL_RELATIVE_USERINFO = /(?:^|[\s"'`(,=<:])\/\/[^\s"<>/?#]+@/;
-
-export function hasResidualSensitiveUrl(text: string): boolean {
-  return RESIDUAL_QUERY_OR_HASH.test(text) || PROTOCOL_RELATIVE_USERINFO.test(text);
-}
-
-export function containsSensitiveUrl(text: string): boolean {
-  for (const { raw } of findUrlSpans(text)) {
-    const parsed = URL.parse(raw);
-    if (parsed !== null ? isSensitiveParsedUrl(parsed) : isSensitiveRawUrl(raw)) return true;
-  }
-  return hasResidualSensitiveUrl(text);
+function trailing(match: string): string {
+  let end = match.length;
+  while (end > 0 && TRAILING_PUNCTUATION_CHARS.has(match[end - 1]!)) end -= 1;
+  return match.slice(end);
 }
 
 export function redactUrlsInText(text: string): string {
-  const spans = findUrlSpans(text);
-  if (spans.length === 0) return text;
-  let out = '';
-  let cursor = 0;
-  for (const { start, end, raw } of spans) {
-    const parsed = URL.parse(raw);
-    if (parsed !== null) {
-      if (!isSensitiveParsedUrl(parsed)) continue;
-      parsed.username = '';
-      parsed.password = '';
-      parsed.search = '';
-      parsed.hash = '';
-      out += text.slice(cursor, start) + parsed.href;
-    } else {
-      if (!isSensitiveRawUrl(raw)) continue;
-      out += text.slice(cursor, start) + '<redacted-url>';
-    }
-    cursor = end;
-  }
-  return cursor === 0 ? text : out + text.slice(cursor);
+  return text
+    .replace(URL_IN_TEXT, (match) => {
+      const after = trailing(match);
+      const raw = match.slice(0, match.length - after.length);
+      const parsed = URL.parse(raw);
+      if (parsed === null) return /[@?#]/.test(raw) ? `<redacted-url>${after}` : match;
+      const printable = printableUrl(raw);
+      return printable === parsed.href ? match : `${printable}${after}`;
+    })
+    .replace(USERINFO_WITHOUT_SCHEME, '$1//')
+    .replace(QUERY_OF_ROOTED_PATH, (_match, route: string, query: string) => `${route}${trailing(query)}`)
+    .replace(NAMED_QUERY_VALUE, trailing);
 }
 
 /**
@@ -293,8 +208,7 @@ const BLANK_PAGE = 'about:blank';
  * a file in that file's directory or below it, never a directory. The agent
  * names navigation URLs too, and a page can tell it to: without the bound, a
  * local page could have it open any file the user can read and then carry
- * what it read to an http(s) address. The session holds the same
- * bound over where the page itself goes.
+ * what it read to an http(s) address.
  */
 export function resolveNavigationUrl(input: string, base: NormalizedBaseUrl | undefined): { url: string } {
   let url: URL;

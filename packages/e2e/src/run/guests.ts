@@ -170,13 +170,13 @@ export class AttemptGuestSessions {
     if (this.closing) opening.abort();
     else this.opening.set(opening, pending);
     const report = {
-      steps: (own: Pick<StepRecorderOptions, 'redact' | 'redactCut' | 'signal'>) => {
+      steps: (own: Pick<StepRecorderOptions, 'redact' | 'signal'>) => {
         const recorder = this.steps.forContext(made.name, own);
         this.recorders.push({ recorder, name: made });
         return recorder;
       },
-      output: ({ steps, ledger }: SessionOutputOptions) => ({
-        sink: this.artifactsOf(made, { currentStepId: () => steps.currentStepId, ledger }),
+      output: ({ steps }: SessionOutputOptions) => ({
+        sink: this.artifactsOf(made, { currentStepId: () => steps.currentStepId }),
       }),
     };
     return {
@@ -211,7 +211,7 @@ export class AttemptGuestSessions {
     }
   }
 
-  private artifactsOf({ name: actor, key, screenshots }: GuestName, own: Pick<ContextArtifacts, 'currentStepId' | 'ledger'>): TestArtifacts {
+  private artifactsOf({ name: actor, key, screenshots }: GuestName, own: Pick<ContextArtifacts, 'currentStepId'>): TestArtifacts {
     const filed = this.artifacts.forContext({ actor, segments: [CONTEXT_DIR, `${this.options.filePrefix}${key}`], ...own });
     this.dirs.push(filed.dir);
     const refuseLate = (): void => {

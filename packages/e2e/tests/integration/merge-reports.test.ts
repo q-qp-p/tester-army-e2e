@@ -225,16 +225,15 @@ it('refuses a live-only reporter and refuses artifacts that resolve outside a sh
   expect(readdirSync(fixture.dir).some((entry) => entry.startsWith('.e2e-merge-'))).toBe(false);
 }, 60_000);
 
-it('redacts a merge config secret in config output and reporter errors', () => {
+it('redacts a merge config secret in reporter output and errors', () => {
   const fixture = projectWithShards();
   const value = 'fake-merge-secret-89617+case';
   mkdirSync(path.join(fixture.dir, 'ci'));
   writeFileSync(path.join(fixture.dir, 'ci/publish.config.mjs'), `
 const value = process.env.MERGE_FIXTURE_SECRET;
 const login = process.env.MERGE_FIXTURE_PASSWORD;
-console.log(value, login);
 export default { credentials: { account: { password: login } }, secrets: { publishing: value }, reporters: [{
-  name: 'publisher', onRunFinished(run) { console.log('project root:', run.projectRoot); throw new Error(value); },
+  name: 'publisher', onRunFinished(run) { console.log('project root:', run.projectRoot); console.log(login); throw new Error(value); },
 }] };
 `);
   const merged = cli(fixture, ['merge-reports', 'shard-1', 'shard-2', '--output', path.join(fixture.dir, 'merged'), '--config', 'ci/publish.config.mjs'], {

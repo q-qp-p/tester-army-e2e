@@ -21,7 +21,7 @@ const SECRETS = [
 ];
 
 function spellings(value) {
-  return [value, JSON.stringify(value).slice(1, -1), encodeURIComponent(value), value.toUpperCase()];
+  return [value, JSON.stringify(value).slice(1, -1), encodeURIComponent(value)];
 }
 
 function screenText() {
@@ -33,8 +33,8 @@ function screenText() {
     }
   }
   const plants = SECRETS.flatMap(([, value]) => {
-    const [raw, json, url, upper] = spellings(value);
-    return [`textbox "Password" value=${raw}`, `text "${json}"`, `link "https://example.test/cb?token=${url}"`, `text ${upper}`];
+    const [raw, json, url] = spellings(value);
+    return [`textbox "Password" value=${raw}`, `text "${json}"`, `link "https://example.test/cb?token=${url}"`];
   });
   const step = Math.floor(lines.length / (plants.length + 1));
   plants.forEach((line, index) => lines.splice((index + 1) * step, 0, line));
@@ -92,18 +92,6 @@ export const CASES = [
       const ledger = new SecretLedger(SECRETS);
       const input = screenText();
       return { run: () => ledger.redact(input), check: checkRedacted };
-    },
-  },
-  {
-    name: 'redact/fragments',
-    description: 'SecretLedger.redactFragments over the same text',
-    warmup: 3,
-    iterations: 6,
-    async load(root) {
-      const { SecretLedger } = await load(root, 'packages/core/dist/internal/redact.js');
-      const ledger = new SecretLedger(SECRETS);
-      const input = screenText();
-      return { run: () => ledger.redactFragments(input), check: checkRedacted };
     },
   },
   {

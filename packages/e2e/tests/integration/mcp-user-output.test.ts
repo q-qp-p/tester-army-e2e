@@ -27,7 +27,6 @@ import { z } from 'zod';
 import { kiosk } from './kiosk.ts';
 
 const token = '${TOKEN}';
-console.log(\`config top level: \${token}\`);
 
 export default {
   targets: [{ name: 'kiosk', engine: kiosk.engine }],
@@ -65,8 +64,7 @@ export default {
 } satisfies E2EConfig;
 `;
 
-const BROKEN_CONFIG = `const token = '${TOKEN}-broken';
-console.log(\`broken config: \${token}\`);
+const BROKEN_CONFIG = `console.log('broken config: printed');
 throw new Error('config refuses to load');
 `;
 
@@ -134,12 +132,11 @@ describe('e2e mcp redacts what user code prints', { timeout: 120_000 }, () => {
     project?.cleanup();
   });
 
-  it('withholds what a config printed before it failed to load', async () => {
+  it('shows what a config printed before it failed to load', async () => {
     const opened = await invoke('open_session', { config: 'broken.config.ts' });
     expect(opened.isError).toBe(true);
     expect(opened.text).toContain('config refuses to load');
-    await vi.waitFor(() => expect(stderr).toContain('withheld'));
-    expect(stderr).not.toContain(TOKEN);
+    await vi.waitFor(() => expect(stderr).toContain('broken config: printed'));
   });
 
   it('names a key the config loaded by its marker when the config then fails', async () => {
@@ -158,7 +155,7 @@ describe('e2e mcp redacts what user code prints', { timeout: 120_000 }, () => {
     expect(stderr).not.toContain(INVALID_KEY.slice(-16));
   });
 
-  it('keeps the protocol working and redacts the config and a project tool on stdout and stderr', async () => {
+  it('keeps the protocol working and redacts a project tool on stdout and stderr', async () => {
     const opened = await invoke('open_session');
     expect(opened.isError, opened.text).toBe(false);
     const leaked = await invoke('call', { tool: 'leak' });
@@ -172,7 +169,6 @@ describe('e2e mcp redacts what user code prints', { timeout: 120_000 }, () => {
     expect(stderr).not.toContain(TOKEN);
     const lines = stderr.split('\n');
     for (const line of [
-      'config top level: <secret:apiToken>',
       'tool console.log: <secret:apiToken>',
       'tool stdout split: <secret:apiToken>',
       'tool console.error: <secret:apiToken>',

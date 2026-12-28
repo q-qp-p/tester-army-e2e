@@ -89,16 +89,15 @@ export function guardSessionProcess(options: {
 
 export async function readProjectTelemetry(
   project: { readonly cwd: string; readonly config: string | undefined; readonly loaded: ReadonlySet<string> },
-  output: Pick<SessionOutput, 'withholdDuring'>,
   telemetry: Telemetry,
 ): Promise<boolean> {
   if (!telemetry.enabled) return false;
-  const read = output.withholdDuring(async () => {
+  const read = (async () => {
     const { configPath } = discoverConfig(project.cwd, project.config);
     if (configPath === undefined || project.loaded.has(configPath)) return;
     const config = await loadProjectConfig(configPath, process.env, 'session-exit');
     telemetry.applyConfig(config);
-  });
+  })();
   return Promise.race([read.then(() => telemetry.enabled, () => false), delay(EXIT_CONFIG_READ_MS, false, { ref: false })]);
 }
 
@@ -113,7 +112,7 @@ export interface ProjectSessionHostOptions {
   readonly env: NodeJS.ProcessEnv;
   readonly idleMs?: number | undefined;
   readonly ttlMs?: number | undefined;
-  readonly output?: Pick<SessionOutput, 'withholdDuring' | 'trackWork'> | undefined;
+  readonly output?: Pick<SessionOutput, 'trackWork'> | undefined;
   readonly log: SessionHostOptions['log'];
   readonly onSessionEnd?: SessionHostOptions['onSessionEnd'];
   readonly onEmpty?: SessionHostOptions['onEmpty'];
@@ -129,7 +128,6 @@ export function createProjectSessionHost(options: ProjectSessionHostOptions): Se
     loadConfig: (configPath, graph) => loadProjectConfig(configPath, env, graph),
     loadEngineConfig: (session) =>
       loadEngineConfig({ cwd, configPath: options.configPath, env, enginesDir: userEnginesDir(), gateway }, session),
-    withholdOutput: output === undefined ? undefined : (load) => output.withholdDuring(load),
     trackWork: output === undefined ? undefined : (work) => output.trackWork(work),
     env,
     headed: options.headed,

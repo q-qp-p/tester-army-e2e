@@ -4,7 +4,7 @@ import type { ToolSet } from 'ai';
 import { z } from 'zod';
 import { createProjectTools } from '@e2e-dev/core/lib/agent/default-agent';
 import type { ExecutorNode, ActionContext } from '@e2e-dev/core/lib/agent/executor';
-import { projectTree, redactNode, type NodeRedaction } from '@e2e-dev/core/lib/agent/observation';
+import { projectTree, redactNode } from '@e2e-dev/core/lib/agent/observation';
 import { imagePointToViewport } from '@e2e-dev/core/lib/agent/point-tap';
 import { GRAMMAR_TOOL_NAMES } from '@e2e-dev/core/lib/agent/action-names';
 import { grammarTools } from '@e2e-dev/core/lib/agent/primitives';
@@ -43,10 +43,9 @@ export interface CatalogOptions {
   readonly session: {
     readonly artifacts: Pick<TargetSession['artifacts'], 'screenshot'>;
     readonly windows: Pick<TargetSession['windows'], 'addressable' | 'list'>;
-    readonly fileApp: boolean;
   };
   readonly tools: Readonly<Record<string, AgentTool>>;
-  readonly redaction: NodeRedaction;
+  readonly redact: (text: string) => string;
   readonly projectRoot: string;
   readonly attemptDir?: string;
   readonly recorder: RecordingControls | undefined;
@@ -74,7 +73,7 @@ export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
       if (screens.length === 0) return true;
       return primaryId !== undefined && primaryId === activeId;
     },
-    redact: options.redaction.redact,
+    redact: options.redact,
     pointOf: (x, y) => {
       const shot = screen.latestScreenshot;
       return shot === undefined ? undefined : imagePointToViewport({ x, y }, shot.pixels, shot.viewport);
@@ -96,7 +95,7 @@ export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
   const builtIn: ToolSet = {
     observe: fullObserveTool(context, screen),
     ...lines.wrap(verbs),
-    locate: locateTool(locator, options.redaction, options.session.fileApp ? () => options.context.observe() : undefined),
+    locate: locateTool(locator, options.redact),
     ...(options.runCode === undefined ? {} : { run_code: runCodeTool({ ...options.runCode, gateway, context, screen, record: (passed) => lines.ran(passed), onFailed: options.onRunCodeFailed }) }),
     test_lines: lines.tool(),
     ...recording,
@@ -116,7 +115,7 @@ export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
 }
 
 async function saveScreenshot(
-  options: Pick<CatalogOptions, 'projectRoot' | 'session' | 'locator' | 'redaction'>,
+  options: Pick<CatalogOptions, 'projectRoot' | 'session' | 'locator' | 'redact'>,
   attemptDir: string,
   file: string,
 ): Promise<string> {
@@ -129,11 +128,8 @@ async function saveScreenshot(
     throw new ConfigurationError('POLICY_DENIED', `${JSON.stringify(file)} is a hidden file or sits under a hidden directory; screenshots are never saved there`);
   }
   const { onDisk: destination, relative } = found;
-  if (options.redaction.redact(relative) !== relative) {
+  if (options.redact(relative) !== relative) {
     throw new ConfigurationError('POLICY_DENIED', 'screenshot paths cannot contain a secret value');
-  }
-  if (options.session.fileApp) {
-    throw new ConfigurationError('POLICY_DENIED', 'the screenshot tool takes no screenshot of an app opened from a file');
   }
 
   const operation = options.locator.operation();
@@ -164,7 +160,7 @@ function fullObserveTool(context: Pick<ActionContext, 'observe'>, screen: Pick<S
   };
 }
 
-function locateTool(locator: CatalogOptions['locator'], redaction: NodeRedaction, checkScreen: (() => Promise<unknown>) | undefined): ToolSet[string] {
+function locateTool(locator: CatalogOptions['locator'], redact: (text: string) => string): ToolSet[string] {
   return {
     description:
       'Try a semantic locator against the live screen before writing it into a test. It runs screen.getByRole(role, name), getByText, getByLabel, getByPlaceholder, or getByTestId, and returns how many nodes match and which, plus the test code to use. Exactly one of role, text, label, placeholder, or testId; name narrows a role query. Matching is exact unless exact is false.',
@@ -179,10 +175,8 @@ function locateTool(locator: CatalogOptions['locator'], redaction: NodeRedaction
     }).strict(),
     execute: async (args: LocateArgs) => {
       const query = locateQuery(args);
-      if (checkScreen) await checkScreen();
       const nodes = await locator.forAgent().readAllNow(query.expression);
-      if (checkScreen) await checkScreen();
-      return describeLocate(query, nodes.length, nodes.slice(0, MAX_LOCATE_NODES), redaction);
+      return describeLocate(query, nodes.length, nodes.slice(0, MAX_LOCATE_NODES), redact);
     },
   };
 }
@@ -236,12 +230,12 @@ function contentNameNotFound(role: string, name: string, exact: boolean): string
   return `A role query matches the accessible name only, and observe shows ${article} ${role} by its text in its place. If ${quoted} is that text, use screen.getByRole(${JSON.stringify(role)}).filter({ hasText: ${quoted} }) or ${text}.${exact ? ' Otherwise loosen the match with exact: false.' : ''}`;
 }
 
-export function describeLocate(query: LocateQuery, count: number, nodes: readonly SemanticNode[], redaction: NodeRedaction): string {
+export function describeLocate(query: LocateQuery, count: number, nodes: readonly SemanticNode[], redact: (text: string) => string): string {
   const lines = [`${count === 1 ? '1 node matches' : `${count} nodes match`} ${describeExpression(query.expression)}.`];
   if (count === 1) lines.push(`Use: ${query.code}`);
   else if (count === 0) lines.push(`A test using this locator would fail with LOCATOR_NOT_FOUND. ${query.notFound}`);
   else lines.push(`A test action on ${query.code} would fail with LOCATOR_AMBIGUOUS. Narrow it with a name, getByRole(role, name), .filter({ hasText }), .first(), or .nth(i), or scope it under a container.`);
-  for (const node of nodes) lines.push(`- ${describeNode(projectTree(redactNode(node, redaction)))}`);
+  for (const node of nodes) lines.push(`- ${describeNode(projectTree(redactNode(node, redact)))}`);
   if (count > nodes.length) lines.push(`- and ${count - nodes.length} more`);
   return lines.join('\n');
 }

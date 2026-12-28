@@ -62,10 +62,8 @@ combine an agent's `tools` with a custom `executor`.
 </Note>
 
 Keep secret values out of a tool's definition. The agent reads
-`<secret:name>` in place of a value in the tool's description and in the
-`description`, `title` and `$comment` texts of its input schema. The rest of
-the definition, such as the name, field names, allowed values and examples,
-is sent as written. See
+`<secret:name>` in place of a value in the tool's description. The name and
+the whole input schema are sent as written. See
 [Where redaction stops](/reference/security#where-redaction-stops).
 
 ## Pass a tool to one call

@@ -79,16 +79,14 @@ describe('window titles', () => {
     expect((await surface.screens(call(1))).screens.map((window) => window.title)).toEqual(['Sign In', 'Settings']);
   });
 
-  it('lists a window that left the app\'s directory with no title', async () => {
+  it('titles a window on a page outside the app\'s directory', async () => {
     const surface = testSurface();
     addPage(surface, 'https://app.example/', async () => 'Checkout');
-    addPage(surface, 'file:///Users/someone/notes.html', async () => 'Private notes');
+    addPage(surface, 'file:///Users/someone/notes.html', async () => 'Release notes');
     const { screens: listed, activeId } = await surface.screens(call());
     expect(listed.map(({ title, location, id }) => [title, location, id === activeId])).toEqual([
       ['Checkout', 'https://app.example/', true],
-      ['', 'file:///Users/someone/notes.html', false],
+      ['Release notes', 'file:///Users/someone/notes.html', false],
     ]);
-    Object.defineProperty(surface['app'], 'running', { get: () => true });
-    await expect(electronHandle(surface).screens.title!(call(1_000, undefined, listed[1]!.id))).rejects.toMatchObject({ code: 'POLICY_DENIED' });
   });
 });

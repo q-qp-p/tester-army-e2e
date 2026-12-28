@@ -29,7 +29,6 @@ const DERIVED_GAP_SUMMARY = 'tool type (run-time value)';
 
 export interface TraceRecorderOptions {
   readonly redact: (text: string) => string;
-  readonly redactCut: (text: string) => string;
   readonly maxActions?: number;
 }
 
@@ -43,12 +42,10 @@ export class TraceRecorder {
   private readonly actions: RecordedAction[] = [];
   private truncated = false;
   private readonly redact: (text: string) => string;
-  private readonly redactCut: (text: string) => string;
   private readonly maxActions: number;
 
   constructor(options: TraceRecorderOptions) {
     this.redact = options.redact;
-    this.redactCut = options.redactCut;
     this.maxActions = Math.min(options.maxActions ?? MAX_TRACE_ACTIONS, MAX_TRACE_ACTIONS);
   }
 
@@ -66,7 +63,7 @@ export class TraceRecorder {
 
   record(action: RecordableAction, path?: string, alertDigest?: string): void {
     if (!this.endsAtGap) {
-      const described = describeAction(action, { redact: this.redact, redactCut: this.redactCut });
+      const described = describeAction(action, this.redact);
       if (described.unsafeTarget === true) this.truncated = true;
       const recorded = this.toRecorded(action, described);
       const onPath = this.anchorPath(path);

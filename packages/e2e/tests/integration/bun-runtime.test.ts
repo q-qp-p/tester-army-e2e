@@ -285,11 +285,11 @@ for (const title of ['one', 'two', 'three']) {
     expect(code).toBe(0);
   });
 
-  it('redacts a secret console.log prints from the config, a test file, and a test', async () => {
+  it('redacts a secret console.log prints from a test file and a test', async () => {
     const value = 'bun-console-sentinel-4521';
     createTypeScriptProject(dir, { type: 'module' }, {
       ...BUN_FILES,
-      'e2e.config.ts': `${LOCAL_ENGINE}console.log(\`config \${process.env.API_KEY}\`);\nexport default { targets: [{ name: 'local', engine }], secrets: { apiKey: process.env.API_KEY! } };\n`,
+      'e2e.config.ts': `${LOCAL_ENGINE}export default { targets: [{ name: 'local', engine }], secrets: { apiKey: process.env.API_KEY! } };\n`,
       'tests/secret.e2e.ts': "import { test } from 'e2e';\n\nconsole.log(`collected ${process.env.API_KEY}`);\n\ntest('prints a secret', () => {\n  console.log(`body ${process.env.API_KEY}`);\n  console.error(`error ${process.env.API_KEY}`);\n});\n",
     });
     const { code, stdout, stderr } = await runBun([CLI, 'run', '--no-cache', 'tests/secret.e2e.ts', '--reporter', 'json'], { API_KEY: value });

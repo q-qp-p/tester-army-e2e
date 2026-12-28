@@ -343,7 +343,6 @@ await expect(screen.locator('.card')).toHaveClass(/active/);
 - It polls for the node: a locator that matches nothing yet keeps polling,
   negated or not, until the assertion timeout runs out.
 - An ambiguous locator fails at once with `LOCATOR_AMBIGUOUS`.
-- Reading a secure field is denied with `POLICY_DENIED`, negated or not.
 - It reads the `class` attribute, so `''` matches `class=""` and not an
   element with no `class` attribute at all. Playwright's `toHaveClass('')`
   accepts both.
@@ -1222,14 +1221,14 @@ timeout.
 
 ### Secure fields
 
-A secure field, such as a password input, is never judged: the engine
-withholds its value and text.
+The value and text of a secure field, such as a password input, are never
+judged.
 
 | Matcher | On a secure field |
 | --- | --- |
 | `toHaveValue`, `toHaveText`, `toContainText`, `toBeEmpty` | `POLICY_DENIED`, like `inputValue()` and `textContent()`, negated or in list form too |
-| `toHaveAttribute` | `POLICY_DENIED`, like `getAttribute()`, for every attribute name and negated too |
-| `toHaveAccessibleName`, `toHaveRole`, and the state matchers | Answer as usual |
+| `toHaveAttribute` | `POLICY_DENIED` for `value`, like `getAttribute('value')`, negated too. Any other attribute, such as `type`, answers as usual |
+| `toHaveClass`, `toHaveAccessibleName`, `toHaveRole`, and the state matchers | Answer as usual |
 
 Assert the outcome of the fill, not the field.
 

@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { BUILT_IN_AGENT, BUILT_IN_CAPABILITIES } from '../agent/agent-brand.ts';
-import { prepareObservation, type NodeRedaction } from '../agent/observation.ts';
+import { prepareObservation } from '../agent/observation.ts';
 import type { AgentContext, AgentSelection } from '../agent/invocation.ts';
 import type { ExecutorAttempt, StepExecutor } from '../agent/executor.ts';
 import type { AgentCacheContext } from '../cache/context.ts';
@@ -89,7 +89,7 @@ interface ScreenWiring {
   readonly steps: StepRecorder;
   readonly secrets: SecretResolver;
   readonly artifacts: ArtifactSink;
-  readonly redaction: NodeRedaction;
+  readonly redact: (text: string) => string;
 }
 
 export function createScreenContext(wiring: ScreenWiring): ScreenContext {
@@ -113,8 +113,7 @@ export function createScreenContext(wiring: ScreenWiring): ScreenContext {
     appBase: wiring.session.baseUrl?.href,
     renderTree: (observation) =>
       prepareObservation(observation, {
-        redact: wiring.redaction.redact,
-        redactCut: wiring.redaction.redactCut,
+        redact: wiring.redact,
         maxBytes: config.limits.maxObservationBytes,
         appOrigin: wiring.session.baseUrl?.origin,
       }).text,
@@ -140,7 +139,7 @@ function clientSurface(environment: EngineMemberEnvironment) {
     steps: environment.steps,
     secrets,
     artifacts: environment.artifacts,
-    redaction: ledger,
+    redact: ledger.redact,
   });
   const { engine } = screenContext;
   const extension = lazily(() => environment.session.extend(engineStepFactory(environment, engine), createScreen(screenContext)));
@@ -228,7 +227,6 @@ export function createClient(environment: ClientEnvironment): Client {
     priorSteps: environment.priorSteps,
     secrets,
     redact: ledger.redact,
-    redactCut: ledger.redactCut,
     artifacts: environment.artifacts,
     ...(environment.cache !== undefined ? { cache: environment.cache } : {}),
     ...(environment.debug !== undefined ? { debug: environment.debug } : {}),

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { ConfigurationError, InfrastructureError, isE2EError } from '@e2e-dev/core/lib/internal/errors';
 import { onBun } from '../internal/runtime.ts';
 import { shellArgument } from '../internal/shell.ts';
+import { registerProviderKeys } from '@e2e-dev/core/lib/run/secrecy';
 import { withConfigSecretReferences } from '@e2e-dev/core/lib/secrets';
 import type { E2EConfig } from '../run-types.ts';
 import { recordConfigSource } from './config-identity.ts';
@@ -167,6 +168,8 @@ export async function loadConfigModule(configPath: string, options: ConfigLoadOp
       `failed to load config ${configPath}: ${explainModuleError(cause, configPath)}`,
       { cause },
     );
+  } finally {
+    registerProviderKeys(process.env);
   }
   const defaultExport = (moduleValue as { default?: unknown }).default;
   if (typeof defaultExport !== 'object' || defaultExport === null) {

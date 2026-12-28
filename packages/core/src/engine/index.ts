@@ -166,7 +166,7 @@ interface HandleOperations<Extension extends EngineExtension> extends EngineDisp
    * Navigation and route base.
    * Use HTTPS, HTTP on loopback, or a local file URL naming one file.
    * A bare host implies HTTPS (HTTP on loopback). No userinfo, query,
-   * fragment or port zero. Core always disables automated pixels for files.
+   * fragment or port zero.
    */
   readonly baseUrl?: string;
   /**

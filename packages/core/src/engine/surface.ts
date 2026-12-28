@@ -52,16 +52,7 @@ export interface AppLogEntry {
   readonly error?: { readonly name: string; readonly message: string; readonly stack: string };
   /** See `EngineLogOrigin.traceOnly`. */
   readonly traceOnly?: boolean;
-  /**
-   * The fields the session's app log route cut at their limit. The app's
-   * text can end in what looks like a cut marker, so only this says a
-   * field was cut.
-   */
-  readonly cut?: readonly AppLogField[];
 }
-
-/** A text field of an app log entry that can be cut at its limit. */
-export type AppLogField = 'text' | 'url' | 'name' | 'message' | 'stack';
 
 export type SessionVideoSegment =
   | { readonly path: string; readonly startedAt: string }
@@ -131,7 +122,6 @@ export type Observation = ObservationMetadata & (
 );
 
 interface ObservationMetadata {
-  readonly withheld?: string;
   readonly root: NodeRef;
   readonly location?: string;
   readonly tabs?: { readonly count: number; readonly active: number };
@@ -182,7 +172,6 @@ export interface AppNetworkEvent {
   readonly contentType?: string;
   readonly responseBytes?: number;
   readonly responseBody?: string;
-  readonly urlCut?: boolean;
 }
 
 export interface AppLogRoute {
@@ -221,7 +210,6 @@ export interface EnvironmentFacts {
 
 export interface TargetSession {
   readonly baseUrl: NormalizedBaseUrl | undefined;
-  readonly fileApp: boolean;
   readonly hasObserve: boolean;
   readonly verbs: ReadonlySet<GrammarVerb>;
   readonly actions: ReadonlySet<LocatorActionKind>;
@@ -231,7 +219,7 @@ export interface TargetSession {
   readonly reportsErrors: boolean;
   readonly domClasses: boolean;
   readonly measuresViewport: boolean;
-  observe(operation: SessionCall, options?: EngineObserveOptions & { readonly automated?: boolean }): Promise<Observation>;
+  observe(operation: SessionCall, options?: EngineObserveOptions): Promise<Observation>;
   locateNodes(expression: LocatorExpression, operation: SessionCall): Promise<readonly SemanticNode[]>;
   viewportIntersection(ref: NodeRef, operation: EngineCall): Promise<ViewportIntersection>;
   perform(ref: NodeRef, action: LocatorAction, operation: EngineCall): Promise<void>;

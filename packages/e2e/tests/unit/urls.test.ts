@@ -6,9 +6,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { launch } from '@e2e-dev/core';
 import { createFakeEngine } from '../helpers/fake-engine.ts';
 import {
-  leftFileApp,
-  containsSensitiveUrl,
-  isFileBase,
   isLoopbackHost,
   navigationLabel,
   normalizeBaseUrl,
@@ -83,55 +80,43 @@ describe('printableUrl', () => {
 
 describe('redactUrlsInText', () => {
   it('strips userinfo, query strings, and fragments from URLs inside error text', () => {
-    expect(containsSensitiveUrl('navigating to https://user:secret@app.test/cb?token=xyz#frag failed.')).toBe(true);
     expect(redactUrlsInText('navigating to https://user:secret@app.test/cb?token=xyz#frag failed.')).toBe('navigating to https://app.test/cb failed.');
     expect(redactUrlsInText('failed (myapp://callback?code=123), retry')).toBe('failed (myapp://callback), retry');
-    expect(containsSensitiveUrl("navigating to https://user:p'ass@app.test/ failed")).toBe(true);
-    expect(redactUrlsInText("navigating to https://user:p'ass@app.test/ failed")).toBe('navigating to https://app.test/ failed');
-    expect(redactUrlsInText("failed at https://app.test/cb#alpha'SECRET")).toBe('failed at https://app.test/cb');
     expect(redactUrlsInText("failed at 'https://user:p'ass@app.test/x?t=1' now")).toBe("failed at 'https://app.test/x' now");
-    expect(containsSensitiveUrl('navigation failed https://clean.test/,https://user:secret@app.test/')).toBe(true);
-    expect(redactUrlsInText('navigation failed https://clean.test/,https://user:secret@app.test/')).toBe('navigation failed https://clean.test/,https://app.test/');
-    expect(redactUrlsInText('hop 2.https://sso.test/cb?code=SECRET')).toBe('hop 2.https://sso.test/cb');
-    expect(redactUrlsInText('https://clean.test/,1https://user:hunter2@x.test/')).toBe('https://clean.test/,1https://x.test/');
     expect(redactUrlsInText('net::ERR_ABORTED at https://idp.test/authorize?redirect_uri=https://app.test/cb&code=SECRET')).toBe('net::ERR_ABORTED at https://idp.test/authorize');
-    expect(redactUrlsInText('https://app.test/cb#https://other.test/SECRET')).toBe('https://app.test/cb');
-    expect(redactUrlsInText("failed at 'https://user:pa'!SSword@app.test/'")).toBe("failed at 'https://app.test/'");
-    expect(redactUrlsInText('failed at https://app.test/cb?token=abc`SECRET')).toBe('failed at https://app.test/cb');
-    expect(containsSensitiveUrl('navigation failed file:///tmp/app/missing.html?token=SECRET#FRAGMENT')).toBe(true);
     expect(redactUrlsInText('navigation failed file:///tmp/app/missing.html?token=SECRET#FRAGMENT')).toBe('navigation failed file:///tmp/app/missing.html');
-    for (const residual of [
-      'Location: callback?code=PRIVATE',
-      'redirect to /cb?token=SECRET failed',
-      'redirect to /?code=SECRET',
-      'redirect to /#access_token=SECRET',
-      'redirect to ../cb?token=SECRET',
-      'redirect to .//cb?token=SECRET',
-      'failed at //user:SECRET@sso.test/cb',
-      'failed at //user:SECRET[@sso.test/cb?ids[]=1&token=PRIVATE',
-    ]) {
-      expect(containsSensitiveUrl(residual), residual).toBe(true);
-    }
-    expect(redactUrlsInText('frame #3 detached; issue #12?')).toBe('frame #3 detached; issue #12?');
-    expect(containsSensitiveUrl('frame #3 detached; issue #12?')).toBe(false);
-    expect(redactUrlsInText('expected /foo?/ to match')).toBe('expected /foo?/ to match');
-    expect(containsSensitiveUrl(`navigation failed at https://app.test/${'a'.repeat(64_000)}`)).toBe(false);
-    expect(containsSensitiveUrl(`navigation failed at https://${'a.'.repeat(32_000)}test/`)).toBe(false);
   });
 
-  it('leaves clean URLs and @-prefixed path segments untouched', () => {
-    const clean = 'page.goto: net::ERR_ABORTED at https://app.test/users/@ada';
-    expect(containsSensitiveUrl(clean)).toBe(false);
-    expect(redactUrlsInText(clean)).toBe(clean);
+  it.each([
+    ['navigation to https://host:bad/cb?token=private failed.', 'navigation to <redacted-url> failed.'],
+    ['redirect to /cb?token=PRIVATE failed', 'redirect to /cb failed'],
+    ["redirect to '/cb#PRIVATE', then ../next?PRIVATE.", "redirect to '/cb', then ../next."],
+    ['redirect to cb?user[token]=PRIVATE failed', 'redirect to cb failed'],
+    ['redirect to //user:PRIVATE@sso.test/cb failed', 'redirect to //sso.test/cb failed'],
+    ['tried https://clean.test/,https://user:PRIVATE@sso.test/', 'tried https://clean.test/,https://sso.test/'],
+  ])('strips what may carry a credential from a malformed or relative URL in %j', (text, shown) => {
+    expect(redactUrlsInText(text)).toBe(shown);
+  });
+
+  it.each([
+    'page.goto: net::ERR_ABORTED at https://app.test/users/@ada',
+    'cannot open http://localhost:99999/ or http://.',
+    'No match for button#submit',
+    'frame #3 detached; issue #12?',
+    'expected /foo?/ to match',
+  ])('leaves %j as written', (text) => {
+    expect(redactUrlsInText(text)).toBe(text);
   });
 
   it('scrubs driver errors carrying redirected credential or token URLs even for a clean relative path', async () => {
     const LOCAL_APP = { url: 'http://127.0.0.1:8080' };
-    let failMode: 'redirect' | 'clean' = 'redirect';
+    let failMode: 'redirect' | 'relative' | 'malformed' | 'clean' = 'redirect';
     const { engine } = createFakeEngine({
       app: LOCAL_APP,
       onNavigate: () => {
         if (failMode === 'redirect') throw new Error('page.goto: net::ERR_CERT_AUTHORITY_INVALID at https://user:hunter2@sso.test/cb?token=secret123#frag');
+        if (failMode === 'relative') throw new Error('redirect to /cb?token=secret123 failed');
+        if (failMode === 'malformed') throw new Error('redirect to https://host:bad/cb?token=secret123 failed');
         throw new Error('page.goto: net::ERR_ABORTED at http://127.0.0.1:8080/ok');
       },
     });
@@ -141,21 +126,14 @@ describe('redactUrlsInText', () => {
     expect(redacted?.message).toContain('https://sso.test/cb');
     expect(`${redacted?.message ?? ''}\n${redacted?.stack ?? ''}`).not.toMatch(/hunter2|secret123|frag/);
 
+    failMode = 'relative';
+    await expect(context.screen.navigate('/auth')).rejects.toThrow('redirect to /cb failed');
+    failMode = 'malformed';
+    await expect(context.screen.navigate('/auth')).rejects.toThrow('redirect to <redacted-url> failed');
+
     failMode = 'clean';
     const clean = await context.screen.navigate('/ok').then(() => undefined, (cause: unknown) => cause as Error);
     expect(clean?.message).toContain('ERR_ABORTED');
-
-    for (const driverMsg of [
-      'Location: callback?code=PRIVATE',
-      'redirect to .//cb?token=PRIVATE',
-      'failed at //user:SECRET[@sso.test/cb?ids[]=1&token=PRIVATE',
-    ]) {
-      const { engine: relEngine } = createFakeEngine({ app: LOCAL_APP, onNavigate: () => { throw new Error(driverMsg); } });
-      await using relCtx = await launch(relEngine);
-      const err = await relCtx.screen.navigate('/auth').then(() => undefined, (cause: unknown) => cause as Error);
-      expect(err?.message).toBe('navigation to /auth failed');
-      expect(err?.message).not.toMatch(/PRIVATE|SECRET/);
-    }
 
     const { engine: dollarEngine } = createFakeEngine({
       app: LOCAL_APP,
@@ -211,12 +189,10 @@ describe('a file app URL', () => {
 
   it('names one file on this machine, with an origin no other URL has', () => {
     expect(base.href).toBe(at('site/index.html'));
-    expect(isFileBase(base)).toBe(true);
     expect(base.origin).toBe('file://');
     expect(normalizeBaseUrl(at('site/index.html').replace('file:///', 'file:/')).href).toBe(base.href);
     expect(normalizeBaseUrl(at('site/index.html').replace('file://', 'file://localhost')).href).toBe(base.href);
     expect(normalizeBaseUrl(at('site/not-built-yet.html')).href).toBe(at('site/not-built-yet.html'));
-    expect(isFileBase(normalizeBaseUrl('http://localhost:3000'))).toBe(false);
   });
 
   it('refuses a host, a directory, a query, and a fragment', () => {
@@ -262,20 +238,6 @@ describe('a file app URL', () => {
   it('keeps every wrapper scheme denied', () => {
     expect(() => resolveNavigationUrl(`view-source:${at('site/index.html')}`, base)).toThrow(denied(/forbidden URL scheme: view-source:/));
     expect(() => resolveNavigationUrl('data:text/html,x', base)).toThrow(denied(/forbidden URL scheme: data:/));
-  });
-
-  it('refuses what a model would observe once the page has left the directory', () => {
-    expect(leftFileApp(at('site/pages/about.html'), base)).toBeUndefined();
-    expect(leftFileApp(`${at('site/index.html')}#top`, base)).toBeUndefined();
-    expect(leftFileApp('https://other.test/x', base)).toBeUndefined();
-    expect(leftFileApp('about:blank', base)).toBeUndefined();
-    expect(leftFileApp(undefined, base)).toBeUndefined();
-    expect(leftFileApp(at('secret.html'), base)).toMatch(/a file app stays in the directory of the app's file/);
-    expect(leftFileApp(at('site/linked.html'), base)).toMatch(/stays in the directory/);
-    expect(leftFileApp(`${at('site/pages')}/`, base)).toMatch(/opens a file, not a directory/);
-    expect(leftFileApp('file:///', base)).toMatch(/stays in the directory/);
-    expect(leftFileApp(at('secret.html'), normalizeBaseUrl('http://localhost:3000'))).toBeUndefined();
-    expect(leftFileApp(at('secret.html'), undefined)).toBeUndefined();
   });
 
   it('stays denied on a target whose app is not a file', () => {

@@ -16,7 +16,7 @@ describe('relocation by placeholder', () => {
   it('requires the same placeholder on a stable ID without falling back to a different field', () => {
     const field = (id: string, placeholder: string) => redacted({ ...textbox(id, placeholder), name: 'Search', testId: id });
     const products = field('query', 'Search products');
-    const target = describeAction({ name: 'tap', node: products, idScope: {} }, { redact: (s) => s, redactCut: (s) => s }).target!;
+    const target = describeAction({ name: 'tap', node: products, idScope: {} }, (s) => s).target!;
     expect(relocateDescriptor(target, new Map([['query', products]]))).toEqual({ kind: 'found', id: 'query' });
     const changed = new Map([['query', field('query', 'Search people')], ['other', field('other', 'Search products')]]);
     expect(relocateDescriptor(target, changed)).toMatchObject({ kind: 'failed' });

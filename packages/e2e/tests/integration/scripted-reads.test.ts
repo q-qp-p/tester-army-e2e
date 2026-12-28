@@ -62,7 +62,7 @@ test('inputValue on a secure field is denied', async ({ screen }) => {
 
 test('getAttribute on a secure field is denied', async ({ screen }) => {
   await screen.navigate('/');
-  await screen.getByLabel('Password').getAttribute('type');
+  await screen.getByLabel('Password').getAttribute('value');
 });
 
 test('allTextContents over a secure field is denied', async ({ screen }) => {

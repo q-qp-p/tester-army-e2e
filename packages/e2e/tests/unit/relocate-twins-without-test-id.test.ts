@@ -118,7 +118,7 @@ describe('a count taken on a look an earlier action of the step ran from', () =>
 describe('the recorded flag', () => {
   it('rides on the target from the placement', () => {
     const cards = screen(button('a', 'setup-primary'), button('b', 'setup-secondary'));
-    const described = describeAction({ name: 'tap', node: cards.get('a')!, twinsWithoutTestId: true }, { redact: (text) => text, redactCut: (text) => text });
+    const described = describeAction({ name: 'tap', node: cards.get('a')!, twinsWithoutTestId: true }, (text) => text);
     expect(described.target).toEqual({ role: 'button', name: 'Set up', testId: 'setup-primary', twinsWithoutTestId: true });
   });
 

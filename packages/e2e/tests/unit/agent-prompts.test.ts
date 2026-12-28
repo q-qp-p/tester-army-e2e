@@ -17,7 +17,7 @@ function capture(location: string | undefined) {
     viewport: { width: 800, height: 600 },
     ...(location === undefined ? {} : { location }),
   };
-  return prepareObservation(raw, { redact: REDACT, redactCut: REDACT, maxBytes: 4_096, appOrigin: 'https://app.test' });
+  return prepareObservation(raw, { redact: REDACT, maxBytes: 4_096, appOrigin: 'https://app.test' });
 }
 
 function promptAt(location: string | undefined, options: { withholdTree?: boolean } = {}): string {

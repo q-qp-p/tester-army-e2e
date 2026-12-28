@@ -79,7 +79,7 @@ describe.skipIf(process.platform === 'win32')('Recorder', () => {
     const one = new FakePage();
     const two = new FakePage();
     const startOne = one.hold('Page.startScreencast');
-    const recorder = new Recorder(encoder, directory, 'video.webm', () => true);
+    const recorder = new Recorder(encoder, directory, 'video.webm');
     recorder.follow(one.asTarget());
     recorder.follow(two.asTarget());
     const stopping = recorder.stop();
@@ -109,7 +109,7 @@ describe.skipIf(process.platform === 'win32')('Recorder', () => {
       }
     };
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
-    const recorder = new Recorder(encoder, directory, 'video.webm', () => true);
+    const recorder = new Recorder(encoder, directory, 'video.webm');
     try {
       recorder.follow(new FakePage().asTarget());
       await until(1);

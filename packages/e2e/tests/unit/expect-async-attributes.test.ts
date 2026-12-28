@@ -7,12 +7,12 @@ import { useFakeTime } from '../helpers/fake-time.ts';
 useFakeTime();
 
 describe('attribute and focus expectations', () => {
-  it('refuses to judge an attribute of a secure field, whose value attribute is withheld, negated or not', async () => {
+  it('refuses only the value attribute of a secure field, negated or not, and answers for the others', async () => {
     const secure: SemanticNode = {
       ref: { id: 'node-1', revision: '' },
       role: 'textbox',
       name: 'Password',
-      attributes: { type: 'password' },
+      attributes: { type: 'password', class: 'field wide' },
       states: { secure: true },
     };
     const locator = (await createScreenFixture([secure])).getByRole('textbox');
@@ -26,7 +26,8 @@ describe('attribute and focus expectations', () => {
     await expect(expectFixture(locator).not.toHaveAttribute('value')).rejects.toMatchObject(denied);
     await expect(expectFixture(locator).toHaveAttribute('value', 'synthetic')).rejects.toMatchObject(denied);
     await expect(expectFixture(locator).not.toHaveAttribute('value', 'synthetic')).rejects.toMatchObject(denied);
-    await expect(expectFixture(locator).toHaveAttribute('type', 'password')).rejects.toMatchObject(denied);
+    await expect(locator.getAttribute('type')).resolves.toBe('password');
+    await expectFixture(locator).toHaveAttribute('type', 'password');
   });
 
   it('still judges the value attribute of a plain field and of one without it', async () => {

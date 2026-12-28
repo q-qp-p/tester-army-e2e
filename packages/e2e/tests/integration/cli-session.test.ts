@@ -27,8 +27,8 @@ const SECRET_VALUE = 'sk-cli-session-SUPERSECRET-9999';
 const CONFIG = `import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
-// Config stdout must be captured and redacted into the daemon log, never corrupting CLI output.
-console.log('config-boot-secret: ${SECRET_VALUE}');
+// Config stdout must be captured into the daemon log, never corrupting CLI output.
+console.log('config printed at boot');
 
 export default {
   targets: [{ name: 'web', engine: web({ app: { url: process.env.APP_URL! } }) }],
@@ -267,7 +267,7 @@ describe('e2e session CLI gateway', { timeout: 60_000 }, () => {
     expect(code.stdout).not.toContain(SECRET_VALUE);
 
     const liveLog = fs.readFileSync(daemonMeta(sessionDir).log, 'utf8');
-    expect(liveLog).toContain('config-boot-secret: <secret:apiKey>');
+    expect(liveLog).toContain('config printed at boot');
     expect(liveLog).not.toContain(SECRET_VALUE);
 
     const closed = await runCli(['session', 'close', '--json'], { cwd: project.dir, env });
@@ -407,7 +407,7 @@ describe('e2e session CLI gateway', { timeout: 60_000 }, () => {
     await runCli(['session', 'close', '--config', 'secret-target.config.ts', '--all'], { cwd: project.dir, env });
   });
 
-  it("redacts a secret in a project tool's name and schema strings from tools --json", async () => {
+  it("redacts a secret in a project tool's name from tools --json, and passes its schema as written", async () => {
     const sessionDir = makeSessionDir();
     const env = baseEnv(sessionDir);
     const config = ['--config', 'secret-tool.config.ts'];
@@ -417,16 +417,14 @@ describe('e2e session CLI gateway', { timeout: 60_000 }, () => {
     try {
       const listed = await runCli(['session', 'tools', ...config, '--json'], { cwd: project.dir, env });
       expect(listed.status, listed.stderr).toBe(0);
-      expect(listed.stdout).not.toContain(TOOL_SECRET);
       const { tools } = JSON.parse(listed.stdout) as { tools: { name: string; project: boolean; inputSchema: { properties: Record<string, unknown> } }[] };
       const lookup = tools.find((tool) => tool.project);
       expect(lookup?.name).toBe('lookup_<secret:toolKey>');
-      expect(lookup?.inputSchema.properties).toEqual({ 'query_<secret:toolKey>': { type: 'string', description: 'the <secret:toolKey> value' } });
+      expect(lookup?.inputSchema.properties).toEqual({ [`query_${TOOL_SECRET}`]: { type: 'string', description: `the ${TOOL_SECRET} value` } });
 
       const detail = await runCli(['session', 'tools', `lookup_${TOOL_SECRET}`, ...config, '--json'], { cwd: project.dir, env });
       expect(detail.status, detail.stderr).toBe(0);
-      expect(detail.stdout).not.toContain(TOOL_SECRET);
-      expect(JSON.parse(detail.stdout)).toMatchObject({ tool: { name: 'lookup_<secret:toolKey>', inputSchema: { required: ['query_<secret:toolKey>'], properties: { 'query_<secret:toolKey>': { description: 'the <secret:toolKey> value' } } } } });
+      expect(JSON.parse(detail.stdout)).toMatchObject({ tool: { name: 'lookup_<secret:toolKey>', inputSchema: { required: [`query_${TOOL_SECRET}`] } } });
 
       const called = await runCli(['session', 'call', `lookup_${TOOL_SECRET}`, JSON.stringify({ [`query_${TOOL_SECRET}`]: 'x' }), ...config, '--json'], { cwd: project.dir, env });
       expect(called.status, called.stderr).toBe(0);

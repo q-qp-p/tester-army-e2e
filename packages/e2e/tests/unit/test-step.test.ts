@@ -7,7 +7,6 @@ import { TestError } from '@e2e-dev/core/lib/internal/errors';
 import { runTestStep } from '../../src/internal/test-step.ts';
 import { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import { Deadline } from '@e2e-dev/core/lib/internal/time';
-import { processSecrets } from '@e2e-dev/core/lib/run/secrecy';
 import { StepRecorder, type StepHoldRequest } from '@e2e-dev/core/lib/run/steps';
 import { reportProgress, type StepProgress } from '../../src/run/records.ts';
 
@@ -78,26 +77,6 @@ describe('StepRecorder.group', () => {
     const steps = new StepRecorder('a', { redact: (text) => text.replaceAll('hunter2', '[redacted]') });
     await steps.group('Log in with hunter2', async () => {});
     expect(steps.all()[0]!.label).toBe('Log in with [redacted]');
-  });
-
-  it('redacts a provider key its body set and then quoted in the error it threw', async () => {
-    const key = 'sk-step-body-4c1e9a7f2b6d8035e1';
-    const steps = new StepRecorder('a', { redact: processSecrets.redact });
-    const before = process.env.OPENAI_API_KEY;
-    try {
-      await steps
-        .group('Call the provider', () => {
-          process.env.OPENAI_API_KEY = key;
-          throw new Error(`request failed with key ${key}`);
-        })
-        .catch(() => undefined);
-    } finally {
-      if (before === undefined) delete process.env.OPENAI_API_KEY;
-      else process.env.OPENAI_API_KEY = before;
-    }
-    const error = steps.all()[0]!.error!;
-    expect(JSON.stringify(error)).not.toContain(key);
-    expect(error.message).toContain('request failed with key');
   });
 
   it('tells reporters which test.step a step runs inside', async () => {

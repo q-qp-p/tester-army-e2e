@@ -41,7 +41,6 @@ export class Recorder {
     private readonly ffmpeg: string,
     directory: string,
     private readonly relative: string,
-    private readonly allowed: (page: PageTarget) => boolean,
   ) {
     this.absolute = path.join(directory, relative);
   }
@@ -67,8 +66,7 @@ export class Recorder {
     }
     const encoder = this.encoder;
     const off = session.on('Page.screencastFrame', (frame) => {
-      const taken = this.allowed(page) ? encoder.frame(Buffer.from(frame.data, 'base64')) : Promise.resolve();
-      void taken.then(() => session.send('Page.screencastFrameAck', { sessionId: frame.sessionId })).catch(() => undefined);
+      void encoder.frame(Buffer.from(frame.data, 'base64')).then(() => session.send('Page.screencastFrameAck', { sessionId: frame.sessionId })).catch(() => undefined);
     });
     page.setRecording(true);
     this.source = {
@@ -132,10 +130,10 @@ export class Recorder {
 
   async snap(): Promise<void> {
     const { source, encoder } = this;
-    if (source === undefined || encoder === undefined || source.page.isClosed() || !this.allowed(source.page)) return;
+    if (source === undefined || encoder === undefined || source.page.isClosed()) return;
     const { generation } = source.page;
     const screen = await answerWithin(source.page.session.send('Page.captureScreenshot', { format: 'jpeg', quality: JPEG_QUALITY }), LAST_SCREEN_MS);
-    if (screen === undefined || source.page.generation !== generation || !this.allowed(source.page)) return;
+    if (screen === undefined || source.page.generation !== generation) return;
     await encoder.frame(Buffer.from(screen.data, 'base64'));
   }
 

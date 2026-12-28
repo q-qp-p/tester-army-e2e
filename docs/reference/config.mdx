@@ -980,17 +980,13 @@ engine: web({ app: { url: pathToFileURL('dist/index.html').href } }),
   below it: `screen.navigate('pages/about.html')`. A file outside it and any
   directory are `POLICY_DENIED`, with symbolic links resolved. A path that
   starts with `/` is the disk's root, so write it relative.
-- That directory is what the agent may read. Keep the file in a folder
+- The agent can open any file in that directory. Keep the file in a folder
   that holds only the app, not in a project root beside `.env`. See
   [Navigation](/reference/security#navigation).
 - A file has no site and no origin. Observations read a frame only while the browser shows it
   blank or `srcdoc`, which includes a blank frame the page wrote into; a
   frame that loads another file stays out, even when it moves there while
   the page is being read.
-- The agent works from the tree alone: it is sent no screenshot.
-  `agent.assert` with
-  `vision: true` judges from the tree, `vision: 'only'` is `POLICY_DENIED`,
-  and neither `agent.assert` nor a failure keeps a screenshot.
 - A `web()` engine with a browser provider or `connect` refuses it, and so
   does every other built-in engine.
 - An `agent.act` recording is keyed by the file's absolute path, so it
@@ -1144,7 +1140,7 @@ async put(artifact, { signal }) {
   first time you access it. It's removed no earlier than April 1, 2027.
 - `artifact.redaction` is the report's label. A store that exports only what
   the runner vouches for keeps back an `incomplete` artifact: a screenshot,
-  a video, or a download the runner did not rewrite.
+  a video, or a download the runner did not scan for secrets.
 - `artifact.path` is report-relative, with `/` separators, and stable across
   runs of the same test. `stepId` is the step that produced the artifact,
   when one was running, and `startedAt` is when a time-based artifact, such
@@ -1218,9 +1214,7 @@ attempt that passed writes no file.
   none, even when a later member failed.
 - An [`e2e mcp`](/reference/mcp#running-a-test) session keeps no trace, so it
   writes no file.
-- Every text field is redacted with the secrets the attempt knows when it
-  ends, including ones learned after the entry arrived and ones from
-  clients that already closed. Long fields are cut as in
+- Every text field is redacted and cut as in
   [`app.logs`](/reference/app#logs).
 - The files have media type `application/x-ndjson` and
   `redaction: 'complete'`, so [`artifacts.store`](#artifacts) and the
@@ -1690,7 +1684,7 @@ A filter is `{ name, filter(tests, context) }`. `filter` gets one
 | `TestFilterContext.configFile` | The config file the run loaded, relative to `changes.root` like `changes.files`. `undefined` for a config object or a file outside the repository. |
 | `TestFilterContext.signal` | Aborts when the run is interrupted, or with a `TimeoutError` after 5 minutes. |
 | `TestFilterContext.log` | Prints one progress line. |
-| `TestFilterContext.redact` | Replaces every fixed-value secret and credential password in `text`, and any run of 8 or more consecutive characters of one. |
+| `TestFilterContext.redact` | Replaces every fixed-value secret and credential password in `text`. |
 | `TestFilterChanges.base` | The merge base of the `--changed-since` ref and `HEAD`. |
 | `TestFilterChanges.root` | Absolute path of the repository root, spelled as on disk like `projectRoot`. |
 | `TestFilterChanges.files` | Repository-relative POSIX paths of every changed file, uncommitted and untracked files included. Sorted, never empty. |
@@ -1945,8 +1939,10 @@ export default defineConfig({
   tests. In `e2e mcp` and `e2e session`, the exit logs a warning and the next
   session starts the server again.
 - `log` appends stdout and stderr to a file inside the project root. On a
-  startup timeout or unexpected exit, the error quotes recent lines from it
-  with `env`, `inheritEnv`, and secret values redacted.
+  startup timeout or unexpected exit, the error quotes the last 20 lines from
+  it, at most 4,096 characters, with registered secrets and provider keys
+  redacted. Other `env` and `inheritEnv` values show as printed, so declare
+  a sensitive one under [`secrets`](#secrets).
 - `reuseExisting` needs a fixed `port`. When `readyPath` already
   answers before the server starts, the runner uses that process. It starts
   nothing and stops nothing. CI ignores it, with a notice, and always starts

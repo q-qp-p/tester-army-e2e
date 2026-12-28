@@ -1,4 +1,3 @@
-import { types } from 'node:util';
 import { AgentError, type ExecutorExtension, type StepExecutorContext, type StepVerdict } from 'e2e';
 import { createGrammarTools, createProjectTools, createVerdictTool, isRuntimeHardStop, redactSecrets, redactStepText, type ScreenOutput, type VerdictTool } from 'e2e/agent';
 import { ConfigurationError } from 'e2e/engine';
@@ -130,7 +129,7 @@ export function stepTools(slot: StepSlot, first: StepExecutorContext, extra: Ext
       const described = name === 'type_secret' ? TYPE_SECRET : (tool.description ?? name);
       return typeof described === 'string' ? redactStepText(first, described) : described;
     },
-    inputSchema: listedSchema(name, tool.inputSchema, (text) => redactStepText(first, text)),
+    inputSchema: listedSchema(tool.inputSchema),
     readOnly,
     openWorld: true,
     run: (args) =>
@@ -170,7 +169,7 @@ export function stepTools(slot: StepSlot, first: StepExecutorContext, extra: Ext
     get description() {
       return redactStepText(first, conclusion.description ?? 'complete_step');
     },
-    inputSchema: listedSchema('complete_step', verifyWhenRecorded(conclusion.inputSchema), (text) => redactStepText(first, text)),
+    inputSchema: listedSchema(verifyWhenRecorded(conclusion.inputSchema)),
     readOnly: true,
     openWorld: false,
     run: (args) =>
@@ -315,13 +314,11 @@ export function unlistable(name: string, schema: unknown): string | undefined {
   }
 }
 
-function listedSchema(name: string, schema: unknown, redact: (text: string) => string): StandardSchemaWithJSON<Record<string, unknown>> {
-  const standard = (schema as StandardSchemaWithJSON)['~standard'];
-  const raw = inputJsonSchema(schema);
-  const subject = `the input schema of tool ${JSON.stringify(name)}`;
-  maskSchemaDescriptions(raw, (text) => text, subject);
-  const listed = () => maskSchemaDescriptions(raw, redact, subject) as Record<string, unknown>;
-  return { '~standard': { version: 1, vendor: standard.vendor, validate: (value) => ({ value: value as Record<string, unknown> }), jsonSchema: { input: listed, output: listed } } };
+function listedSchema(schema: unknown): StandardSchemaWithJSON<Record<string, unknown>> {
+  const { vendor } = (schema as StandardSchemaWithJSON)['~standard'];
+  const json = inputJsonSchema(schema);
+  const listed = (): Record<string, unknown> => json;
+  return { '~standard': { version: 1, vendor, validate: (value) => ({ value: value as Record<string, unknown> }), jsonSchema: { input: listed, output: listed } } };
 }
 
 function inputJsonSchema(schema: unknown): Record<string, unknown> {
@@ -356,95 +353,4 @@ function objectShaped(json: unknown, root: Record<string, unknown>, following: S
   if (['properties', 'patternProperties', 'additionalProperties', 'required'].some((key) => key in node)) return true;
   const members = ['anyOf', 'oneOf', 'allOf'].flatMap((key) => (Array.isArray(node[key]) ? (node[key] as unknown[]) : []));
   return members.length > 0 && members.every((member) => objectShaped(member, root, following));
-}
-
-const SCHEMA_APPLICATORS: ReadonlySet<string> = new Set([
-  'additionalItems', 'additionalProperties', 'allOf', 'anyOf', 'contains', 'contentSchema', 'else', 'if', 'items',
-  'not', 'oneOf', 'prefixItems', 'propertyNames', 'then', 'unevaluatedItems', 'unevaluatedProperties',
-]);
-
-const SCHEMA_NAME_MAPS: ReadonlySet<string> = new Set(['$defs', 'definitions', 'dependencies', 'dependentSchemas', 'patternProperties', 'properties']);
-
-const SCHEMA_ANNOTATIONS: ReadonlySet<string> = new Set(['$comment', 'description', 'title']);
-
-const INDEX = /^(?:0|[1-9]\d*)$/;
-
-function maskSchemaDescriptions(schema: unknown, redact: (text: string) => string, subject: string): unknown {
-  try {
-    return maskAnnotations(schema, redact, new WeakSet());
-  } catch (cause) {
-    if (!(cause instanceof RangeError)) throw cause;
-    throw new AgentError(
-      'POLICY_DENIED',
-      `${subject} is nested too deep to mask the secret values in its descriptions, so it was not sent: flatten it, or move the nested part into $defs`,
-      { cause },
-    );
-  }
-}
-
-function maskAnnotations(node: unknown, redact: (text: string) => string, path: WeakSet<object>): unknown {
-  if (!holdsPlainData(node) || path.has(node)) return node;
-  path.add(node);
-  const masked = Array.isArray(node)
-    ? rewritten(node, (_index, item) => maskAnnotations(item, redact, path))
-    : rewritten(node, (key, value) => maskedValue(key, value, redact, path));
-  path.delete(node);
-  return masked;
-}
-
-function maskedValue(key: string, value: unknown, redact: (text: string) => string, path: WeakSet<object>): unknown {
-  if (SCHEMA_ANNOTATIONS.has(key)) return typeof value === 'string' ? redact(value) : value;
-  if (SCHEMA_APPLICATORS.has(key)) return maskAnnotations(value, redact, path);
-  if (SCHEMA_NAME_MAPS.has(key) && holdsPlainData(value) && !Array.isArray(value)) {
-    return rewritten(value, (_name, schema) => maskAnnotations(schema, redact, path));
-  }
-  return value;
-}
-
-function rewritten<Node extends object>(node: Node, change: (key: string, value: unknown) => unknown): Node {
-  const descriptors: Record<string, PropertyDescriptor> = Object.getOwnPropertyDescriptors(node);
-  const list = Array.isArray(node);
-  const entries = list ? node.length : 0;
-  let changed = false;
-  for (const [key, descriptor] of Object.entries(descriptors)) {
-    if (list ? !(INDEX.test(key) && Number(key) < entries) : descriptor.enumerable !== true) continue;
-    const next = change(key, descriptor.value);
-    if (Object.is(next, descriptor.value)) continue;
-    descriptor.value = next;
-    changed = true;
-  }
-  if (!changed) return node;
-  const prototype = Object.getPrototypeOf(node) as object | null;
-  return (list ? Object.defineProperties(Object.setPrototypeOf([], prototype), descriptors) : Object.create(prototype, descriptors)) as Node;
-}
-
-function holdsPlainData(node: unknown): node is Record<string, unknown> | unknown[] {
-  if (typeof node !== 'object' || node === null || types.isProxy(node)) return false;
-  const prototype = Object.getPrototypeOf(node) as object | null;
-  const isPlain = Array.isArray(node)
-    ? prototype === Array.prototype || isListPrototype(prototype)
-    : prototype === Object.prototype || prototype === null || isObjectPrototype(prototype);
-  return isPlain && !hasGetter(node) && !writesItsOwnJson(node);
-}
-
-function isObjectPrototype(prototype: object | null): boolean {
-  return prototype !== null && !types.isProxy(prototype) && Object.getPrototypeOf(prototype) === null && holdsNoCode(prototype, '__proto__');
-}
-
-function isListPrototype(prototype: object | null): boolean {
-  if (prototype === null || types.isProxy(prototype) || !Array.isArray(prototype)) return false;
-  return holdsNoCode(prototype) && isObjectPrototype(Object.getPrototypeOf(prototype) as object | null);
-}
-
-function holdsNoCode(prototype: object, accessor?: string): boolean {
-  if (Object.getOwnPropertyDescriptor(prototype, 'toJSON') !== undefined) return false;
-  return Reflect.ownKeys(prototype).every((key) => key === accessor || 'value' in Object.getOwnPropertyDescriptor(prototype, key)!);
-}
-
-function hasGetter(node: object): boolean {
-  return Reflect.ownKeys(node).some((key) => !('value' in Object.getOwnPropertyDescriptor(node, key)!));
-}
-
-function writesItsOwnJson(node: object): boolean {
-  return typeof Object.getOwnPropertyDescriptor(node, 'toJSON')?.value === 'function';
 }

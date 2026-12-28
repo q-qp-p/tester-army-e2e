@@ -482,7 +482,6 @@ export class TargetExecutor implements SerialHost {
     const onProgress = this.options.events?.onProgress;
     let openSession: TargetSession | null = null;
     const redact = (text: string): string => redactForSession(openSession ?? undefined, this.config.allSecrets, text);
-    const redactCut = (text: string): string => (openSession === null ? processSecrets : sessionLedger(openSession, this.config.allSecrets)).redactCut(text);
     let holds: AttemptHolds | undefined;
     let heldTools: HeldTestTools | undefined;
     const hold = this.options.hold;
@@ -510,7 +509,6 @@ export class TargetExecutor implements SerialHost {
       maxEventsPerStep: this.config.limits.maxEventsPerStep,
       projectRoot: this.config.projectRoot,
       redact,
-      redactCut,
       ...(onProgress === undefined
         ? {}
         : { onProgress: reportProgress(attemptId, attemptIndex, (progress) => onProgress(pair, progress), shared?.attemptId) }),
@@ -545,7 +543,6 @@ export class TargetExecutor implements SerialHost {
       attemptId: context.kind === 'serial' ? context.memberId : attemptId,
       currentStepId: () => steps.currentStepId,
       ...(this.config.artifactStore === undefined ? {} : { store: this.config.artifactStore }),
-      ledger: () => (openSession === null ? undefined : sessionLedger(openSession, this.config.allSecrets)),
       identity: { runId: this.runId, testId: pair.test.id, attemptId: shared?.attemptId ?? attemptId },
     });
 

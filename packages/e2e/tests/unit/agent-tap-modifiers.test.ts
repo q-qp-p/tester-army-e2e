@@ -91,14 +91,14 @@ describe('tap modifiers in the grammar tools', () => {
 
   it('says what keys a tap held in its prose', () => {
     const node = redacted({ ref: { id: 'n1', revision: 'r1' }, role: 'button', name: 'Save' });
-    const said = describeAction({ name: 'tap', node, modifiers: ['Shift', 'Control'] }, { redact: (text) => text, redactCut: (text) => text });
+    const said = describeAction({ name: 'tap', node, modifiers: ['Shift', 'Control'] }, (text) => text);
     expect(said.summary).toContain('with Shift+Control held');
-    const plain = describeAction({ name: 'tap', node }, { redact: (text) => text, redactCut: (text) => text });
+    const plain = describeAction({ name: 'tap', node }, (text) => text);
     expect(plain.summary).not.toContain('held');
   });
 
   it('keeps modifiers through the trace round-trip', () => {
-    const recorder = new TraceRecorder({ redact: (text) => text, redactCut: (text) => text });
+    const recorder = new TraceRecorder({ redact: (text) => text });
     const node = redacted({ ref: { id: 'n1', revision: 'r1' }, role: 'button', name: 'Save' });
     recorder.record({ name: 'tap', node, modifiers: ['Shift'] });
     recorder.record({ name: 'tap', node });
@@ -115,7 +115,7 @@ describe('tap modifiers in the grammar tools', () => {
   });
 
   it('rejects a trace whose modifiers are malformed or on a verb that cannot hold them', () => {
-    const recorder = new TraceRecorder({ redact: (text) => text, redactCut: (text) => text });
+    const recorder = new TraceRecorder({ redact: (text) => text });
     const node = redacted({ ref: { id: 'n1', revision: 'r1' }, role: 'button', name: 'Save' });
     recorder.record({ name: 'tap', node, modifiers: ['Shift'] });
     const trace = recorder.finalize({
