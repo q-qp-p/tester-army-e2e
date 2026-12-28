@@ -29,6 +29,25 @@ describe('ManagedProcess', () => {
     expect(unexpectedExit).not.toHaveBeenCalled();
   });
 
+  it('releases the response body of a failed readiness probe and the one that succeeds', async () => {
+    const cancelled: number[] = [];
+    const response = (status: number) => new Response(new ReadableStream({
+      cancel() { cancelled.push(status); },
+    }), { status });
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response(503)).mockResolvedValueOnce(response(200));
+    const app = new ManagedProcess('command', {
+      executable: process.execPath,
+      args: ['-e', 'setInterval(() => {}, 1000)'],
+    }, process.cwd(), 'http://localhost/');
+    try {
+      await app.start();
+      expect(cancelled).toEqual([503, 200]);
+    } finally {
+      fetch.mockRestore();
+      await app.stop();
+    }
+  });
+
   it.each(['preflight', 'startup'] as const)('cancels an in-flight %s readiness probe', async (phase) => {
     let probing!: () => void;
     const probeStarted = new Promise<void>((resolve) => { probing = resolve; });

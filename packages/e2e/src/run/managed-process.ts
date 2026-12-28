@@ -101,6 +101,7 @@ async function answers(url: string, timeoutMs: number, signal?: AbortSignal): Pr
   try {
     const timeout = AbortSignal.timeout(timeoutMs);
     const response = await fetch(url, { redirect: 'manual', signal: signal === undefined ? timeout : AbortSignal.any([timeout, signal]) });
+    void response.body?.cancel().catch(() => undefined);
     return response.status >= 200 && response.status <= 499;
   } catch {
     return false;
