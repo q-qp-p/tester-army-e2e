@@ -1552,6 +1552,8 @@ const message = await screen.getByRole('alert').textContent();
   a `<br>` reads as a space.
 - A node that is not rendered itself, such as a `display: none` one, reads
   its DOM text, as `innerText` does.
+- An `<input>` of type `submit`, `button`, or `reset` reads its `value`, the
+  caption it shows, as `getByText` and Playwright's `toHaveText` read it.
 - Text an open shadow root renders is included, after the host's own
   children, as Playwright's `toHaveText` reads it. A closed root's text is
   not.
