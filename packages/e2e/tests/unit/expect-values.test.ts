@@ -127,6 +127,32 @@ describe('value matchers', () => {
     failsWith(() => e2eExpect(5).not.toBeGreaterThan(3n as unknown as number), /not to be greater than 3/);
   });
 
+  it('keeps the custom message when a value matcher precondition fails, negated and resolved too', async () => {
+    const cases: [() => void, RegExp][] = [
+      [() => e2eExpect(null as unknown as object, 'order response').toMatchObject({ ok: true }), /^order response: toMatchObject requires an object, got null$/],
+      [() => e2eExpect({ ok: true }, 'order response').toMatchObject(null as unknown as object), /^order response: toMatchObject takes an object to match against, got null$/],
+      [() => e2eExpect(null as unknown as string, 'items').toHaveLength(1), /^items: toHaveLength requires a value with a numeric length, got null$/],
+      [() => e2eExpect({} as unknown as string, 'items').toHaveLength(1), /^items: toHaveLength requires a value with a numeric length, got \{\}$/],
+      [() => e2eExpect({ a: 1 }, 'payload').toHaveProperty(''), /^payload: toHaveProperty takes a dotted path or an array of keys, got ""$/],
+      [() => e2eExpect('abc', 'banner').toContain(e2eExpect.stringContaining('a')), /^banner: toContain on a string requires a string, got /],
+      [() => e2eExpect(42 as unknown as string, 'tags').toContain('a'), /^tags: toContain requires a string or collection, got 42$/],
+      [() => e2eExpect(42 as unknown as unknown[], 'tags').toContainEqual('a'), /^tags: toContainEqual requires a collection, got 42$/],
+      [() => e2eExpect(42 as unknown as () => void, 'handler').toThrow(), /^handler: toThrow requires a function, got 42$/],
+      [() => e2eExpect(42 as unknown as string, 'heading').toMatch(/ok/), /^heading: toMatch requires a string, got 42$/],
+      [() => e2eExpect('60' as unknown as number, 'total').toBeCloseTo(60), /^total: toBeCloseTo requires a number, got "60"$/],
+      [() => e2eExpect(60, 'total').toBeCloseTo(60, -1), /^total: toBeCloseTo digits must be a non-negative integer, got -1$/],
+      [() => e2eExpect('x' as unknown as number, 'score').toBeGreaterThan(2), /^score: toBeGreaterThan requires a number, got "x"$/],
+      [() => e2eExpect(null as unknown as object, 'order response').not.toMatchObject({ ok: true }), /^order response: toMatchObject requires an object, got null$/],
+    ];
+    for (const [run, pattern] of cases) failsWith(run, pattern);
+    await vexpect(
+      e2eExpect(Promise.resolve(null as unknown as object), 'order response').resolves.toMatchObject({ ok: true }),
+    ).rejects.toMatchObject({
+      code: 'ASSERTION_FAILED',
+      message: 'order response: toMatchObject requires an object, got null',
+    });
+  });
+
   it('toBeCloseTo follows the half-unit rule of the last kept digit', () => {
     e2eExpect(59.996).toBeCloseTo(60);
     e2eExpect(Number.POSITIVE_INFINITY).toBeCloseTo(Number.POSITIVE_INFINITY);

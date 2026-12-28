@@ -224,10 +224,10 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   toMatchObject(expected: object): void {
     const actual = this.actual as unknown;
     if (typeof actual !== 'object' || actual === null) {
-      fail(`toMatchObject requires an object, got ${format(actual)}`);
+      this.fail(`toMatchObject requires an object, got ${format(actual)}`);
     }
     if (typeof expected !== 'object' || expected === null) {
-      fail(`toMatchObject takes an object to match against, got ${format(expected)}`);
+      this.fail(`toMatchObject takes an object to match against, got ${format(expected)}`);
     }
     const { equals, iterableEquality, subsetEquality } = vitestExpect();
     this.check(
@@ -283,11 +283,11 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     }
     const actual: unknown = this.actual;
     if (actual === null || (typeof actual !== 'object' && typeof actual !== 'string' && typeof actual !== 'function')) {
-      fail(`toHaveLength requires a value with a numeric length, got ${format(actual)}`);
+      this.fail(`toHaveLength requires a value with a numeric length, got ${format(actual)}`);
     }
     const length = (actual as { length?: unknown }).length;
     if (typeof length !== 'number') {
-      fail(`toHaveLength requires a value with a numeric length, got ${format(actual)}`);
+      this.fail(`toHaveLength requires a value with a numeric length, got ${format(actual)}`);
     }
     this.check(
       length === expected,
@@ -299,7 +299,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   toHaveProperty(path: PropertyPath, ...expected: [] | [expected: unknown]): void {
     const keys = typeof path === 'string' ? path.split('.') : [...path];
     if (keys.length === 0 || keys.some((key) => key === '')) {
-      fail(`toHaveProperty takes a dotted path or an array of keys, got ${format(path)}`);
+      this.fail(`toHaveProperty takes a dotted path or an array of keys, got ${format(path)}`);
     }
     const label = keys.map(String).join('.');
     const found = lookup(this.actual, keys);
@@ -338,13 +338,13 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     const collection = typeof actual === 'string' ? undefined : collectionOf(actual);
     if (typeof actual === 'string') {
       if (typeof expected !== 'string') {
-        fail(`toContain on a string requires a string, got ${format(expected)}`);
+        this.fail(`toContain on a string requires a string, got ${format(expected)}`);
       }
       contains = actual.includes(expected);
     } else if (collection !== undefined) {
       contains = hasEqualItem(collection, expected);
     } else {
-      fail(`toContain requires a string or collection, got ${format(actual)}`);
+      this.fail(`toContain requires a string or collection, got ${format(actual)}`);
     }
     this.check(
       contains,
@@ -356,7 +356,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   toContainEqual(expected: unknown): void {
     const actual = this.actual as unknown;
     const collection = collectionOf(actual);
-    if (collection === undefined) fail(`toContainEqual requires a collection, got ${format(actual)}`);
+    if (collection === undefined) this.fail(`toContainEqual requires a collection, got ${format(actual)}`);
     this.check(
       hasEqualItem(collection, expected),
       () => `expected ${format(actual)} to contain an item equal to ${format(expected)}`,
@@ -385,7 +385,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     } else if (settledBy === 'resolves') {
       outcome = { returned: actual };
     } else {
-      if (typeof actual !== 'function') fail(`toThrow requires a function, got ${format(actual)}`);
+      if (typeof actual !== 'function') this.fail(`toThrow requires a function, got ${format(actual)}`);
       try {
         outcome = { returned: (actual as () => unknown)() };
       } catch (thrown) {
@@ -414,7 +414,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   toMatch(expected: string | RegExp): void {
     const actual = this.actual as unknown;
     if (typeof actual !== 'string') {
-      fail(`toMatch requires a string, got ${format(actual)}`);
+      this.fail(`toMatch requires a string, got ${format(actual)}`);
     }
     const pattern = toTextPattern(expected);
     const matches =
@@ -447,8 +447,8 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   toBeCloseTo(expected: number, digits = 2): void {
     requireNumber('toBeCloseTo', expected);
     const actual = this.actual as unknown;
-    if (typeof actual !== 'number') fail(`toBeCloseTo requires a number, got ${format(actual)}`);
-    if (!validDigits(digits)) fail(`toBeCloseTo digits must be a non-negative integer, got ${format(digits)}`);
+    if (typeof actual !== 'number') this.fail(`toBeCloseTo requires a number, got ${format(actual)}`);
+    if (!validDigits(digits)) this.fail(`toBeCloseTo digits must be a non-negative integer, got ${format(digits)}`);
     this.check(
       isCloseTo(actual, expected, digits),
       () => `expected ${actual} to be close to ${expected} (${digits} digits)`,
@@ -488,7 +488,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   private compareNumber(name: string, expected: number, holds: (actual: number) => boolean, phrase: string): void {
     if (typeof expected !== 'bigint') requireNumber(name, expected);
     const actual = this.actual as unknown;
-    if (typeof actual !== 'number') fail(`${name} requires a number, got ${format(actual)}`);
+    if (typeof actual !== 'number') this.fail(`${name} requires a number, got ${format(actual)}`);
     this.check(
       holds(actual),
       () => `expected ${actual} to be ${phrase} ${expected}`,
