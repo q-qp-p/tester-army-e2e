@@ -108,6 +108,17 @@ describe('glob grammar', () => {
     expect(matches('tests/*.ts', 'tests/.a.ts')).toBe(false);
     expect(matches('tests/.*.ts', 'tests/.a.ts')).toBe(true);
   });
+
+  it('matches multi-wildcard segments and regex metacharacters without exponential backtracking', () => {
+    expect(matches('a+b(c)^$*.ts', 'a+b(c)^$foo.ts')).toBe(true);
+    expect(matches('a+b(c)^$*.ts', 'ab(c)^$foo.ts')).toBe(false);
+    expect(matches('*a*b*', 'xxayybbzz')).toBe(true);
+    expect(matches('*a*b*', 'xxayyzz')).toBe(false);
+    expect(matches('a*?', 'ab')).toBe(true);
+    expect(matches('a*?', 'a')).toBe(false);
+    expect(matches(`${'*a'.repeat(30)}*b`, `${'a'.repeat(60)}c`)).toBe(false);
+    expect(matches(`${'*a'.repeat(30)}*b`, `${'a'.repeat(60)}b`)).toBe(true);
+  });
 });
 
 describe('discoverFiles', () => {

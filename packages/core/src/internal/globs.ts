@@ -1,7 +1,6 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { ConfigurationError } from './errors.ts';
-import { escapeRegexpChar } from './regexp.ts';
 
 interface CompiledGlob {
   readonly segments: readonly GlobSegment[];
@@ -10,7 +9,7 @@ interface CompiledGlob {
 type GlobSegment =
   | { kind: 'globstar' }
   | { kind: 'literal'; name: string }
-  | { kind: 'wildcard'; regexp: RegExp; allowsDot: boolean };
+  | { kind: 'wildcard'; tokens: readonly string[]; allowsDot: boolean };
 
 export const GLOB_SYNTAX = /[*?{}[\]]|[+@!]\(/;
 
@@ -78,13 +77,36 @@ function compileSegment(segment: string, pattern: string): GlobSegment {
   if (segment === '**') return { kind: 'globstar' };
   if (segment.includes('**')) throw invalidGlob(`'**' must be a complete path segment: ${pattern}`);
   if (!WILDCARD.test(segment)) return { kind: 'literal', name: segment };
-  let source = '^';
-  for (const ch of segment) {
-    if (ch === '*') source += '[^/]*';
-    else if (ch === '?') source += '[^/]';
-    else source += escapeRegexpChar(ch);
+  return { kind: 'wildcard', tokens: [...segment], allowsDot: segment.startsWith('.') };
+}
+
+function matchWildcard(tokens: readonly string[], part: string): boolean {
+  const chars = [...part];
+  let ti = 0;
+  let ci = 0;
+  let starTi = -1;
+  let starCi = 0;
+  while (ci < chars.length) {
+    const ch = chars[ci]!;
+    if (ch === '/') return false;
+    const token = tokens[ti];
+    if (token === '*') {
+      starTi = ti;
+      starCi = ci;
+      ti += 1;
+    } else if (token === '?' || token === ch) {
+      ti += 1;
+      ci += 1;
+    } else if (starTi !== -1) {
+      starCi += 1;
+      ci = starCi;
+      ti = starTi + 1;
+    } else {
+      return false;
+    }
   }
-  return { kind: 'wildcard', regexp: new RegExp(`${source}$`, 'u'), allowsDot: segment.startsWith('.') };
+  while (tokens[ti] === '*') ti += 1;
+  return ti === tokens.length;
 }
 
 export function literalPrefix(glob: CompiledGlob): string[] {
@@ -125,7 +147,7 @@ function advance(segments: readonly GlobSegment[], states: States, part: string)
         if (part === segment.name) next.add(index + 1);
         break;
       case 'wildcard':
-        if ((segment.allowsDot || !dot) && segment.regexp.test(part)) next.add(index + 1);
+        if ((segment.allowsDot || !dot) && matchWildcard(segment.tokens, part)) next.add(index + 1);
         break;
     }
   }
