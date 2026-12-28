@@ -34,6 +34,9 @@ const BOOTED: u64 = 3;
 /// Holds SpringBoard's process id once it took over the screen.
 const HOME_SCREEN_UP: &str = "com.apple.springboard.finishedstartup";
 
+/// The photos of a person, to read and to change.
+const PHOTOS: &str = "kTCCServicePhotos";
+
 const DEFAULTS: &str = "usr/bin/defaults";
 
 /// The settings all apps share, as `defaults` names them.
@@ -461,15 +464,20 @@ impl Device {
     }
 
     /// Sets one of `privacy_services`.
-    pub fn set_privacy(&self, service: &str, bundle_id: &str, state: PermissionState) -> Outcome<()> {
-        let service = ns(service);
+    pub fn set_privacy(&self, service: &str, bundle_id: &str, state: PermissionState, call: &Call) -> Outcome<()> {
+        let name = ns(service);
         match state {
             PermissionState::Reset => {
-                attempt!("resetting a permission", self.object(), resetPrivacyAccessForService: &*service, bundleID: &*ns(bundle_id))
+                attempt!("resetting a permission", self.object(), resetPrivacyAccessForService: &*name, bundleID: &*ns(bundle_id))
             }
             state => {
                 let granted = state == PermissionState::Grant;
-                attempt!("setting a permission", self.object(), setPrivacyAccessForService: &*service, bundleID: &*ns(bundle_id), granted: granted)
+                attempt!("setting a permission", self.object(), setPrivacyAccessForService: &*name, bundleID: &*ns(bundle_id), granted: granted)?;
+                if granted && service == PHOTOS {
+                    let data = string_of(self.object(), sel!(dataPath)).unwrap_or_default();
+                    grant_all_photos(&Path::new(&data).join("Library/TCC/TCC.db"), bundle_id, call)?;
+                }
+                Ok(())
             }
         }
     }
@@ -835,12 +843,33 @@ fn with_us_keys(modes: &[String]) -> String {
     format!("(\"{}\")", list.join("\",\""))
 }
 
+/// CoreSimulator, and with it `simctl`, writes a grant of the photos the way iOS did before an app could have only some of
+/// them. An app that asks then gets the prompt for "additional access" all the same, so this writes what its answer does.
+fn grant_all_photos(database: &Path, bundle_id: &str, call: &Call) -> Outcome<()> {
+    let failed = |why: &str| DriverFailure::engine(format!("could not grant all photos: {why}"));
+    // `sqlite3` makes a database that is not there.
+    if !(database.is_absolute() && database.is_file()) {
+        return Err(failed(&format!("the simulator keeps no permissions at \"{}\"", database.display())));
+    }
+    let client = bundle_id.replace('\'', "''");
+    let granted = format!("service = '{PHOTOS}' AND client = '{client}' AND client_type = 0 AND auth_value = 2");
+    let sql =
+        format!("UPDATE access SET auth_version = 2 WHERE {granted} AND auth_version < 2; SELECT count(*) FROM access WHERE {granted} AND auth_version >= 2;");
+    // The simulator has the database open as well. The user's own `.sqliterc` can change how the count is written.
+    let sqlite = run(std::process::Command::new("/usr/bin/sqlite3").args(["-init", "/dev/null", "-cmd", ".timeout 2000", "--"]).arg(database).arg(sql), call)?;
+    match sqlite.text().trim().parse::<u64>() {
+        _ if !sqlite.ok => Err(failed(&sqlite.complaint())),
+        Ok(rows) if rows >= 1 => Ok(()),
+        _ => Err(failed("the simulator did not write the grant down")),
+    }
+}
+
 /// The names CoreSimulator knows a permission by. `simctl`'s short ones are refused.
 pub fn privacy_services(permission: Permission) -> Outcome<&'static [&'static str]> {
     const ALL: [&str; 11] = [
         "kTCCServiceCamera",
         "kTCCServiceMicrophone",
-        "kTCCServicePhotos",
+        PHOTOS,
         "kTCCServicePhotosAdd",
         "kTCCServiceAddressBook",
         "kTCCServiceCalendar",
@@ -855,7 +884,7 @@ pub fn privacy_services(permission: Permission) -> Outcome<&'static [&'static st
         Permission::All => &ALL,
         Permission::Camera => &["kTCCServiceCamera"],
         Permission::Microphone => &["kTCCServiceMicrophone"],
-        Permission::Photos => &["kTCCServicePhotos", "kTCCServicePhotosAdd"],
+        Permission::Photos => &[PHOTOS, "kTCCServicePhotosAdd"],
         Permission::Contacts => &["kTCCServiceAddressBook"],
         Permission::Calendar => &["kTCCServiceCalendar"],
         Permission::Reminders => &["kTCCServiceReminders"],
@@ -1121,6 +1150,30 @@ mod tests {
         let refused = privacy_services(Notifications).expect_err("a simulator refuses it");
         assert_eq!(refused.code, DriverErrorCode::UnsupportedCapability);
         assert!(refused.hint.is_some_and(|hint| hint.contains("alert")));
+    }
+
+    /// Rows of an iPhone 17 Pro on iOS 26.5. An app whose row stays at version 1 gets a prompt in spite of the grant.
+    #[test]
+    fn a_grant_of_the_photos_is_of_all_of_them_and_for_one_app() {
+        let call = Call::new("setPermission", Duration::from_secs(30), Default::default());
+        let database = std::env::temp_dir().join(format!("e2e-tcc-{}-{}.db", std::process::id(), uptime_ns()));
+        let grant = |database: &Path, bundle_id: &str| grant_all_photos(database, bundle_id, &call).map_err(|failure| failure.message);
+        assert!(grant(&database, "app.shop").is_err_and(|message| message.contains("keeps no permissions")));
+        assert!(!database.exists(), "it was made");
+        assert!(grant(Path::new("Cargo.toml"), "app.shop").is_err(), "a path that depends on where this runs");
+
+        let query =
+            |sql: &str| run(std::process::Command::new("/usr/bin/sqlite3").args(["-init", "/dev/null"]).arg(&database).arg(sql), &call).expect("sqlite").text();
+        query(
+            "CREATE TABLE access (service TEXT, client TEXT, client_type INTEGER, auth_value INTEGER, auth_version INTEGER);
+             INSERT INTO access VALUES ('kTCCServicePhotos', 'app.shop', 0, 2, 1), ('kTCCServicePhotosAdd', 'app.shop', 0, 2, 1),
+                 ('kTCCServicePhotos', 'app.o''x', 0, 2, 1), ('kTCCServicePhotos', 'app.denied', 0, 0, 1);",
+        );
+        let grants = ["app.shop", "app.shop", "app.o'x", "app.denied", "app.missing"].map(|bundle_id| grant(&database, bundle_id).is_ok());
+        let changed = query("SELECT service, client FROM access WHERE auth_version = 2 ORDER BY client DESC");
+        std::fs::remove_file(&database).expect("the database");
+        assert_eq!(grants, [true, true, true, false, false]);
+        assert_eq!(changed.trim(), "kTCCServicePhotos|app.shop\nkTCCServicePhotos|app.o'x");
     }
 
     #[test]

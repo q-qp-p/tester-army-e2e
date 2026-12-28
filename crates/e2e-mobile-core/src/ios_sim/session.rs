@@ -1192,7 +1192,7 @@ impl State {
             None => self.device.app_pid(bundle_id, call)?,
             opened => opened,
         };
-        services.iter().try_for_each(|service| change(&self.touched, call, || self.device.set_privacy(service, bundle_id, *state)))?;
+        services.iter().try_for_each(|service| change(&self.touched, call, || self.device.set_privacy(service, bundle_id, *state, call)))?;
         if let Some(pid) = running {
             ends_within(pid, PERMISSION_END, call)?;
         }
