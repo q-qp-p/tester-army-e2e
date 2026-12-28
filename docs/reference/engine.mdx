@@ -1214,10 +1214,10 @@ part of the node lies outside the viewport, and the mobile engine drags a node
 toward its container's middle only when an edge cuts it off.
 
 Engines can shorten the wait before a swipe marked `continuation: true`.
-`screen.scrollUntilVisible()` sets it on repeat viewport swipes. A replayed
-`scroll_to({ text })` can also set it after a complete screen read shows
-a new page of content. The first swipe and swipes on a specific list
-always omit it.
+`scrollUntilVisible()` sets it on repeat swipes, of the screen or of a locator.
+A replayed `scroll_to({ text })` can also set it on repeat viewport swipes
+after a complete screen read shows a new page of content. The first swipe
+always omits it.
 
 ```ts
 async perform(ref, action, call) {

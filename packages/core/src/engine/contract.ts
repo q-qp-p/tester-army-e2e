@@ -461,7 +461,7 @@ export type SwipeAction = {
    * both cases so `scrollUntilVisible` treats it as a timeout.
    */
   readonly durationMs: number;
-  /** Set after rechecking the target on repeat viewport swipes in `screen.scrollUntilVisible()` or a replayed `scroll_to` text search. */
+  /** Set after rechecking the target on repeat swipes in `scrollUntilVisible()`, of the screen or of a locator, or in a replayed `scroll_to` text search. */
   readonly continuation?: true;
 };
 

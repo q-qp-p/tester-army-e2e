@@ -1,4 +1,4 @@
-import { EngineError, raceAbort, type EngineCall, type LocatorAction } from '@e2e-dev/core/engine';
+import { EngineError, raceAbort, SCROLL_STEP, type EngineCall, type LocatorAction } from '@e2e-dev/core/engine';
 import { cancelled, driverFailure } from './errors.ts';
 import type { ProjectedNode } from './nodes.ts';
 import type { MobileOptions } from './options.ts';
@@ -76,6 +76,7 @@ export class ScreenRest {
   private actions = 0;
   private lastGestureAt = 0;
   private gestureAction: number | undefined;
+  private followsGesture = false;
   private screenBeforeAction: Screen | undefined;
   private latestScreen: Screen | undefined;
   private screenReadAction: number | undefined;
@@ -126,6 +127,19 @@ export class ScreenRest {
     return this.gestureAction === this.actions;
   }
 
+  private get scrolledInPlace(): boolean {
+    return this.link.seesFrames && this.continuesSwipe && this.replaced === 'nothing';
+  }
+
+  private stopsSoftly(durationMs: number): boolean {
+    return this.platform === 'android' ? durationMs === SCROLL_STEP.durationMs : durationMs >= SCROLL_STEP.durationMs;
+  }
+
+  swipesStraightOn(action: LocatorAction, read = this.reusable?.read): boolean {
+    if (action.kind !== 'swipe' || action.continuation !== true || !this.stopsSoftly(action.durationMs)) return false;
+    return this.scrolledInPlace && read !== undefined && read === this.reusable?.read && read.action === this.actions && read.complete;
+  }
+
   get pollMs(): number {
     return this.link.seesFrames ? this.timing.pollMs : POLL_MS;
   }
@@ -165,6 +179,7 @@ export class ScreenRest {
   noteGesture(operation: EngineCall): void {
     if (operation.origin !== 'test') return;
     this.lastGestureAt = Date.now();
+    this.followsGesture ||= this.continuesSwipe;
     this.gestureAction = this.actions + 1;
   }
 
@@ -181,7 +196,9 @@ export class ScreenRest {
   }
 
   markAction(before: Screen | undefined): void {
-    this.screenBeforeAction = before !== undefined && this.readsLastAction(before.read) ? before : undefined;
+    const seen = before !== undefined && (this.readsLastAction(before.read) || (this.link.seesFrames && this.followsGesture && before.read.action === this.actions));
+    this.screenBeforeAction = seen ? before : undefined;
+    this.followsGesture = false;
     this.stageBefore = this.screenBeforeAction?.read.stage;
     this.replaced = this.stageBefore === undefined || this.stageBefore.changing ? 'unknown' : 'nothing';
     this.actions += 1;
@@ -256,7 +273,7 @@ export class ScreenRest {
     if (!this.isInTransition) return this.lateDialogWait(entry);
     const before = this.screenBeforeAction;
     if (before === undefined) return transitionMs;
-    if (!this.readsLastAction(entry.read)) return Math.min(SAME_SCREEN_READ_MS, transitionMs);
+    if (!this.readsLastAction(entry.read)) return this.scrolledInPlace ? transitionMs : Math.min(SAME_SCREEN_READ_MS, transitionMs);
     const unchanged =
       before.read.complete &&
       entry.read.complete &&

@@ -913,6 +913,63 @@ describe('deterministic actions', () => {
     expect(Date.now() - tappedAt).toBe(expected);
   });
 
+  const STEP = { kind: 'swipe', direction: 'down', distance: 0.65, durationMs: 800 } as const;
+
+  async function scrollHarness(): Promise<Harness> {
+    const h = harness({ transition: 1_500 });
+    h.fake.respond('snapshot', () => staged(['a'], 'none', { ...SHEET_BUTTON, label: 'Row', rect: { x: 0, y: 700 - 10 * h.fake.of('swipe').length, width: 390, height: 44 } }));
+    h.fake.respond('settle', async ({ quietMs }) => {
+      await sleep(quietMs);
+      return { settled: true, waitedMs: quietMs, frames: 0 };
+    });
+    await openHandle(h);
+    await sleep(1_600);
+    return h;
+  }
+
+  const scrollers = {
+    list: (h: Harness) => observed(h, 'Scroller'),
+    screen: screenRootOf,
+  };
+
+  it.each(['list', 'screen'] as const)('sends repeat swipes of a %s search on the read before each, and taps after them once frames stop', async (scope) => {
+    const h = await scrollHarness();
+    await h.handle.perform!((await scrollers[scope](h)).ref, STEP, test());
+    const scrolledAt = Date.now();
+    const reads = h.fake.of('snapshot').length;
+
+    for (let repeat = 0; repeat < 3; repeat += 1) {
+      await h.handle.perform!((await scrollers[scope](h)).ref, { ...STEP, continuation: true }, test());
+    }
+
+    expect(Date.now()).toBe(scrolledAt);
+    expect(h.fake.of('snapshot')).toHaveLength(reads + 3);
+    expect(h.fake.of('swipe')).toHaveLength(4);
+
+    await h.handle.perform!((await observed(h, 'Row')).ref, { kind: 'tap' }, test());
+    expect(Date.now() - scrolledAt).toBe(100);
+    expect(h.fake.lastArgs('tap')).toMatchObject({ point: { x: 195, y: 682 } });
+  });
+
+  it.each([
+    ['a sheet came in', STEP, staged(['a'], 'full')],
+    ['the read left nodes out', STEP, { ...staged(['a'], 'none'), truncated: true }],
+    ['the swipe is short enough to fling the list', { ...STEP, durationMs: 150 }, staged(['a'], 'none')],
+  ])('waits for the screen to rest before a repeat swipe when %s', async (_name, step, shown) => {
+    for (const scope of ['list', 'screen'] as const) {
+      const h = await scrollHarness();
+      await h.handle.perform!((await scrollers[scope](h)).ref, step, test());
+      h.fake.respond('snapshot', () => shown);
+      const target = await scrollers[scope](h);
+      const before = h.fake.calls.length;
+
+      await h.handle.perform!(target.ref, { ...step, continuation: true }, test());
+
+      expect(h.fake.methods(before), scope).toContain('settle');
+      expect(h.fake.methods(before).slice(-2), scope).toEqual(['snapshot', 'swipe']);
+    }
+  });
+
   const LIST: Rect = { x: 0, y: 100, width: 390, height: 700 };
 
   function androidStage(views: Readonly<Record<number, Rect>>, windowId = 'app', ...content: NodeFixture[]) {
@@ -943,6 +1000,26 @@ describe('deterministic actions', () => {
     await h.handle.perform!((await observed(h, 'About')).ref, { kind: 'tap' }, test());
 
     expect(Date.now() - tappedAt).toBe(expected);
+  });
+
+  it.each([
+    ['at once after a swipe of 800 ms, which the driver slows to a stop', 800, []],
+    ['only after a wait and another read when longer swipes may fling the list', 1_000, ['settle', 'snapshot']],
+  ])('sends a repeat swipe on an Android emulator %s', async (_name, durationMs, waits) => {
+    for (const scope of ['list', 'screen'] as const) {
+      const h = harness({ platform: 'android', transition: 1_500 });
+      h.fake.respond('snapshot', () => androidStage({ 1: LIST, 2: SHEET_BUTTON.rect! }));
+      h.fake.respond('settle', () => ({ settled: true, waitedMs: 0, frames: 0 }));
+      await openHandle(h);
+      await sleep(1_600);
+      await h.handle.perform!((await scrollers[scope](h)).ref, { ...STEP, durationMs }, test());
+      const target = await scrollers[scope](h);
+      const before = h.fake.calls.length;
+
+      await h.handle.perform!(target.ref, { ...STEP, durationMs, continuation: true }, test());
+
+      expect(h.fake.methods(before), scope).toEqual([...waits, 'swipe']);
+    }
   });
 
   it('finds a control of the screen a push leaves only until the push ends, and one of the next screen at once', async () => {

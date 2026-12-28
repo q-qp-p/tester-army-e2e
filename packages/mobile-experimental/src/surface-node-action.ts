@@ -214,7 +214,8 @@ export class NodeAction {
   }
 
   private async aimed(): Promise<NodeBinding> {
-    const { action: { kind }, deterministic, filling, host: { rest }, input, operation } = this;
+    const { action, action: { kind }, deterministic, filling, host: { rest }, input, operation } = this;
+    if (deterministic && rest.swipesStraightOn(action, this.entry.read)) return this.entry;
     const reads = filling || kind === 'swipe' || ((kind === 'check' || kind === 'uncheck') && this.isOutdated);
     let target = kind === 'dragTo' ? this.current(this.entry) : this.entry;
     if (deterministic && kind === 'focus' && this.fieldFocus(target) === 'pending') {

@@ -73,6 +73,7 @@ export class SurfaceActions {
 
   private async waitBeforeScreenAction(action: ScreenAction, operation: EngineCall, input: InputBudget): Promise<void> {
     const { rest, settings: { transitionMs } } = this.host;
+    if (rest.swipesStraightOn(action)) return;
     const continues = action.kind === 'swipe' && action.continuation === true;
     const interval = continues ? Math.min(transitionMs, DEFAULT_TRANSITION_MS) : transitionMs;
     await rest.waitOutTransition(operation, input, interval, rest.beforeScreenAction(action));

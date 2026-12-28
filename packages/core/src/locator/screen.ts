@@ -308,10 +308,10 @@ async function scrollUntilVisible(context: ScreenContext, scope: LocatorExpressi
   rejectUnknownOptions('scrollUntilVisible', options, ['direction', 'distance', 'duration', 'timeout']);
   const step = swipeAction('scrollUntilVisible', options?.direction === undefined ? 'down' : options.direction, options, SCROLL_STEP);
   const { engine } = context;
-  const swipeStep = (deadline: Deadline, continuation: boolean) =>
-    scope === undefined
-      ? engine.session.swipe(continuation ? { ...step, continuation: true } : step, engine.operationWithin(deadline))
-      : engine.performUntil(scope, step, deadline);
+  const swipeStep = (deadline: Deadline, continuation: boolean) => {
+    const swipe = continuation ? { ...step, continuation: true as const } : step;
+    return scope === undefined ? engine.session.swipe(swipe, engine.operationWithin(deadline)) : engine.performUntil(scope, swipe, deadline);
+  };
   const label = describeExpression(internals.expression);
   await context.steps.run('screen', 'screen.scrollUntilVisible', label, async () => {
     const deadline = engine.deadline(options?.timeout ?? 30_000);

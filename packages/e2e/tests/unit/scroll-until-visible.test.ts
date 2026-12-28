@@ -143,7 +143,7 @@ describe('screen.scrollUntilVisible', () => {
     await screen.getByRole('list', { name: 'Feed' }).scrollUntilVisible(screen.getByText('Accept'));
     expect(swipes).toEqual([
       { ref: 'feed', direction: 'down', ...STEP },
-      { ref: 'feed', direction: 'down', ...STEP },
+      { ref: 'feed', direction: 'down', ...STEP, continuation: true },
     ]);
   });
 
