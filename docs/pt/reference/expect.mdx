@@ -468,6 +468,7 @@ no Electron).
 | `maxDiffPixelRatio` | `number` | `0` |
 | `scale` | `'css' \| 'device'` | `'css'` |
 | `mask` | `readonly Locator[]` | - |
+| `maskRegions` | `readonly { x, y, width, height }[]` | - |
 | `maskColor` | `string` | `#ff00ff` |
 | `timeout` | `number` | `config.expect.timeout` |
 | `fullPage` | `boolean` | `false` |
@@ -492,7 +493,9 @@ no Electron).
   correspondência oculta que mantém a caixa, como uma sob `visibility: hidden`,
   também é pintada por cima, a menos que esteja dentro de um frame: ali um
   frame oculto a esconde, e nada é pintado.
-- `maskColor` é a cor das caixas de `mask`, como `#rrggbb`.
+- `maskRegions` lista retângulos pintados por cima junto com as caixas de
+  `mask`, para conteúdo que nenhum localizador alcança, como parte de um canvas.
+- `maskColor` é a cor das caixas de `mask` e das `maskRegions`, como `#rrggbb`.
 - `timeout` é o orçamento da asserção em milissegundos.
 
 O tipo das opções é `ScreenshotOptions`.
@@ -504,10 +507,28 @@ O tipo das opções é `ScreenshotOptions`.
   web, pontos no iOS e no macOS, dp no Android a menos que
   [`coordinates: 'px'`](/reference/mobile#coordinates) esteja definido),
   medido a partir do canto superior esquerdo do viewport, ou da página com
-  `fullPage`. A parte fora da captura de tela fica de fora. Um clip sem nenhuma
+  `fullPage`. A parte fora da captura de tela fica de fora. Um recorte sem nenhuma
   parte do viewport dentro dele é `INVALID_ARGUMENT` na hora; um que passa do
   fim da página é tentado novamente até o tempo limite, já que a página ainda
   pode crescer.
+- As `maskRegions` são medidas do mesmo jeito que `clip`: na mesma unidade em
+  qualquer `scale`, a partir do canto superior esquerdo do viewport, ou do
+  canto da página com `fullPage`. Elas nunca são medidas a partir do canto do
+  recorte nem da caixa do localizador, então uma região mascara o mesmo lugar
+  seja qual for a parte que a chamada mantém. Cada região precisa de números
+  finitos e de largura e altura acima de 0; caso contrário, a chamada é
+  `INVALID_ARGUMENT` antes de a tela ser lida. A parte de uma região fora da
+  imagem mantida fica de fora, e uma região sem nada dentro da imagem não
+  pinta nada.
+- Em um localizador, uma região permanece nas mesmas coordenadas do viewport
+  mesmo depois que a correspondência é rolada até ficar visível, então a parte
+  da correspondência em que a região cai depende do tamanho do viewport e do
+  conteúdo acima da correspondência. Um localizador de `mask` acompanha o nó
+  dele onde quer que o nó esteja.
+- A engine mascara os campos seguros antes de aplicar qualquer `clip`, `mask`
+  ou `maskRegions`. Uma região sobre um campo seguro não substitui essa
+  máscara: quando a engine não consegue provar que todo campo seguro está
+  mascarado, a chamada é `POLICY_DENIED` mesmo assim.
 
 </Fold>
 

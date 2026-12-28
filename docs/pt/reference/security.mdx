@@ -414,8 +414,10 @@ processo.
 
 ### Downloads
 
-O runner varre downloads de texto UTF-8 (`.txt`, `.csv`, `.json`, `.html` ou
-`.htm`) quando a sessão conhece um segredo do app ou uma [chave de provedor](#provider-keys).
+O runner varre downloads de texto UTF-8 (`.css`, `.csv`, `.htm`, `.html`,
+`.ics`, `.js`, `.json`, `.jsonl`, `.log`, `.md`, `.ndjson`, `.rtf`, `.svg`,
+`.tsv`, `.txt`, `.vcf`, `.xml`, `.yaml` ou `.yml`) quando a sessão conhece um
+segredo do app ou uma [chave de provedor](#provider-keys).
 Quando só chaves de provedor são conhecidas, ele varre arquivos de até 16 MiB.
 A varredura roda na cópia do relatório. O arquivo que `waitForDownload`
 retorna é do próprio teste: ele mantém os bytes originais e é apagado quando

@@ -157,7 +157,8 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `maxDiffPixelRatio` | `0` | Que fração dos pixels pode diferir, de 0 a 1 |
 | `scale` | `'css'` | `'css'` captura um pixel de imagem por pixel CSS ou ponto lógico; `'device'` mantém os pixels nativos do dispositivo, sem reduzir a imagem |
 | `mask` | nenhum | Localizadores pintados por cima antes da comparação, para conteúdo que muda entre execuções |
-| `maskColor` | `#ff00ff` | Cor das caixas da máscara |
+| `maskRegions` | nenhum | Retângulos pintados por cima, medidos como `clip`, para conteúdo que nenhum localizador alcança |
+| `maskColor` | `#ff00ff` | Cor das caixas de `mask` e das `maskRegions` |
 | `timeout` | `expect.timeout` | Orçamento da asserção em milissegundos |
 
 Para definir padrões para todas as chamadas, coloque-os na configuração. Uma

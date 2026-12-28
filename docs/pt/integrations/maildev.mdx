@@ -1,0 +1,191 @@
+---
+title: Teste e-mails com MailDev
+sidebarTitle: MailDev
+description: Capture os e-mails que o seu app envia com um servidor MailDev local e leia esses e-mails nos seus testes.
+---
+
+O [MailDev](https://github.com/maildev/maildev) é um servidor SMTP de código
+aberto com uma UI web e uma API REST. Ele captura localmente todos os e-mails
+que o seu app envia, então nada chega a uma caixa de entrada real e você não
+precisa de uma conta externa nem de acesso à rede. Inicie o MailDev como um
+[serviço](/services) antes de o seu app rodar e depois leia esses e-mails pela
+API do MailDev nos seus testes.
+
+## Instalação
+
+Instale o MailDev como dependência de desenvolvimento:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev maildev
+```
+
+```bash pnpm
+pnpm add -D maildev
+```
+
+```bash bun
+bun add -d maildev
+```
+</CodeGroup>
+
+Os exemplos deste guia usam o MailDev 3. As versões anteriores têm uma API
+Node.js e uma API REST diferentes.
+
+## Inicie o MailDev
+
+Defina um serviço que inicia o MailDev e faz yield da URL web e do endereço
+SMTP dele. Passe `0` para `smtp` e `web` para que cada servidor receba uma
+porta livre. O MailDev também salva cada e-mail em disco como um arquivo
+`.eml`, então aponte `mailDirectory` para um diretório temporário e apague esse
+diretório quando o serviço for encerrado. Caso contrário, os arquivos se
+acumulam no diretório temporário compartilhado do MailDev:
+
+```ts title="services/maildev.ts"
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { defineService } from 'e2e';
+import { MailDev } from 'maildev';
+
+export const email = defineService({
+  async *start() {
+    const mailDirectory = await mkdtemp(join(tmpdir(), 'maildev-'));
+
+    try {
+      const maildev = new MailDev({
+        smtp: 0,
+        ip: '127.0.0.1',
+        web: 0,
+        webIp: '127.0.0.1',
+        mailDirectory,
+        silent: true,
+      });
+
+      const { api, smtp } = await maildev.start();
+      const web = api?.getAddress();
+
+      if (!web) {
+        await maildev.stop();
+
+        throw new Error('The MailDev web server has no address.');
+      }
+
+      yield {
+        url: `http://${web.host}:${web.port}`,
+        smtp: smtp.getAddress(),
+      };
+
+      await maildev.stop();
+    } finally {
+      await rm(mailDirectory, { recursive: true, force: true });
+    }
+  },
+});
+```
+
+<Note>
+  A UI web e a API do MailDev não exigem login e aceitam requisições de
+  qualquer site aberto no seu navegador. Mantenha o MailDev escutando
+  só em `127.0.0.1` e envie a ele apenas e-mails de teste.
+</Note>
+
+## Passe o endereço SMTP para o seu app
+
+Adicione o serviço `email` à sua configuração, liste-o em `needs` para que ele
+inicie primeiro e passe o host e a porta SMTP dele por `env`:
+
+```ts title="e2e.config.ts"
+import { defineConfig, server } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { email } from './services/maildev.ts';
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  services: {
+    email,
+    // The app under test, started after MailDev so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { email },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        SMTP_HOST: services.email.smtp.host,
+        SMTP_PORT: String(services.email.smtp.port),
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
+});
+```
+
+Troque `SMTP_HOST` e `SMTP_PORT` pelas variáveis de ambiente que o seu app lê.
+Com essa configuração, o MailDev aceita SMTP sem criptografia e sem
+autenticação, então desative o TLS e omita o usuário e a senha nas
+configurações de SMTP do seu app.
+
+## Leia e-mails em um teste
+
+Primeiro, passe o tipo da sua configuração para `test.extend` para tipar
+`services` nos seus testes:
+
+```ts title="tests/fixtures.ts"
+import { test as base } from 'e2e';
+import type config from '../e2e.config.ts';
+
+export const test = base.extend<{}, {}, typeof config>({});
+```
+
+Depois, faça o cadastro com um endereço único e consulte na API do MailDev os
+e-mails enviados para esse endereço. A mensagem pode não chegar logo depois de
+você enviar o formulário, então envolva a verificação em
+[`toPass()`](/reference/expect#retrying-a-block) para tentar novamente até a
+mensagem chegar:
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('signing up sends a welcome email', async ({ screen, services }) => {
+  const address = `${randomUUID()}@maildev.test`;
+
+  await screen.navigate('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  await expect(async () => {
+    const response = await fetch(
+      `${services.email.url}/api/email?envelope.to.address=${encodeURIComponent(address)}`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      expect.objectContaining({
+        subject: 'Welcome',
+        html: expect.stringContaining('Confirm your email'),
+      }),
+    ]);
+  }).toPass({ timeout: 10_000 });
+});
+```
+
+Todos os workers compartilham o mesmo servidor MailDev, então use um endereço
+novo em cada teste em vez de limpar a caixa de entrada. Esvaziar a caixa de
+entrada pode apagar e-mails que outro teste ainda está esperando.
+
+O MailDev imprime a URL da UI web quando inicia, mesmo com `silent: true`. Abra
+essa URL em um navegador para ver os e-mails enquanto uma execução está ativa,
+por exemplo durante o `e2e explore`.
+
+## Próximos passos
+
+<CardGroup cols={2}>
+  <Card title="Serviços" href="/services">
+    Como os serviços iniciam, são encerrados e compartilham dados com os seus testes.
+  </Card>
+  <Card title="Tentar um bloco novamente" href="/reference/expect#retrying-a-block">
+    Como o `toPass()` tenta as asserções novamente até elas passarem ou atingirem o tempo limite.
+  </Card>
+</CardGroup>
