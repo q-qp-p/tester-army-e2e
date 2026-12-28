@@ -14,7 +14,7 @@
 
 # e2e
 
-[e2e](https://e2e.com?utm_source=e2e&utm_medium=github&utm_campaign=readme_intro) is an end-to-end testing framework for web and mobile apps. Describe a goal in natural language and an agent drives the app to reach it. Check the result with locators and assertions in the same test.
+[e2e](https://e2e.com?utm_source=e2e&utm_medium=github&utm_campaign=readme_intro) is an end-to-end testing framework for web, mobile, Electron, and desktop apps, plus HTTP APIs. Describe a goal in natural language and an agent drives the app to reach it. Check the result with locators and assertions in the same test.
 
 ```ts
 // tests/checkout.e2e.ts
@@ -45,13 +45,14 @@ on a commit. e2e can run that suite with no model call:
 
 - Your coding agent writes tests with exact locators and assertions. They
   need no model and no key. On the web, they drive browsers directly over CDP.
-- An `agent.act` step that a later assertion verifies records its actions.
-  Commit the recordings in `.e2e/cache/` and CI replays them with no model
-  call. With `npx e2e run --strict-cache`, `agent.act` never calls a model:
-  a step with no recording, an incomplete one, or one that no longer matches
-  the app fails.
-- `expect(locator)` calls no model. With the built-in agent, `agent.assert`,
-  `agent.waitFor`, and `agent.extract` call the model on every run.
+- A passing `agent.act` step with valid replay checks saves its actions and
+  checks as reviewable YAML files in `.e2e/cache/`. Commit the recordings and
+  CI replays them with no model call. With `npx e2e run --strict-cache`,
+  `agent.act` never calls a model: a step with no recording, an incomplete one,
+  or one that no longer matches the app fails.
+- `expect(locator)` calls no model. With the built-in agent, `agent.assert`
+  can reuse recorded checks when the screen hasn't changed, and calls the
+  model on misses. `agent.waitFor` and `agent.extract` always call the model.
 
 See [Caching](https://e2e.com/docs/cache) for what replays and when.
 
@@ -61,22 +62,29 @@ See [Caching](https://e2e.com/docs/cache) for what replays and when.
 npx e2e init
 ```
 
-`init` asks for an engine, web or mobile, and a model provider, then writes a
-config and an example test. The
+`init` asks for your engines (web, mobile, Electron, or desktop) and a
+subscription or model provider, writes a config, typed fixtures, and an example
+test, and offers to set up your coding agent and CI. The
 [quickstart](https://e2e.com/docs/quickstart) covers the rest.
+
+To explore an app toward a goal without writing a test file first, run
+`npx e2e explore` (see [Explore and bug bashes](https://e2e.com/docs/explore)).
 
 To see a finished setup in your stack, open
 [`examples/`](https://github.com/e2e-inc/e2e/tree/main/examples):
 Vite, Next.js, Astro, Angular, Expo, SwiftUI, Jetpack Compose, Kotlin Multiplatform,
-Flutter, and .NET MAUI, each a standalone project with a passing suite.
+Flutter, .NET MAUI, and Electron, each a standalone project with a passing suite.
+Start from one with `npx e2e init my-app --example`, or browse community
+examples at [e2e.com/examples](https://e2e.com/examples).
 
 ## MCP server
 
 `npx e2e mcp` is a [Model Context Protocol](https://modelcontextprotocol.io)
 server over stdio. It gives a coding agent such as Claude Code, Codex, or
-Cursor a live session on your app, on web, iOS, or Android: the agent sees
-the screen, acts on it, gets back the test line that repeats each action, and
-runs your suite. The server needs no model.
+Cursor a live session on your app, on web, iOS, Android, Electron, or desktop:
+the agent sees the screen, acts on it, gets back the test line that repeats
+each action, and can run a test and stop where it fails. The server needs no
+model.
 
 ```json
 {
@@ -85,6 +93,11 @@ runs your suite. The server needs no model.
   }
 }
 ```
+
+Prefer a CLI without MCP? [`npx e2e session`](https://e2e.com/docs/reference/cli#e2e-session)
+drives the same live sessions from the terminal. Claude Code, Codex, Cursor,
+GitHub Copilot, and Devin can also install the skills and MCP server as a
+[plugin](./plugins/e2e/README.md).
 
 See the [MCP server docs](https://e2e.com/docs/coding-agents#let-the-agent-use-the-app) for setup and
 every tool.
@@ -96,13 +109,14 @@ every tool.
 | Package | What it does |
 | --- | --- |
 | [`e2e`](https://www.npmjs.com/package/e2e) | The SDK, runner, and CLI. |
-| [`@e2e-dev/core`](https://e2e.com/docs/core) | Drives a browser, a device, or a Mac app from your own program, with an optional agent and no test runner. `e2e` is built on it. |
+| [`@e2e-dev/core`](https://e2e.com/docs/core) | Drives a browser, a mobile device, or a desktop app from your own program, with an optional agent and no test runner. `e2e` is built on it. |
 | [`@e2e-dev/web`](https://www.npmjs.com/package/@e2e-dev/web) | Drives Chromium, Firefox, and WebKit directly over CDP without Playwright. |
-| [`@e2e-dev/mobile`](https://www.npmjs.com/package/@e2e-dev/mobile) | iOS and Android engine: simulators and emulators through agent-device. |
+| [`@e2e-dev/mobile`](https://www.npmjs.com/package/@e2e-dev/mobile) | iOS and Android engine: simulators, emulators, and connected phones through agent-device. |
+| [`@e2e-dev/mobile-experimental`](./packages/mobile-experimental/README.md) | Mobile engine, experimental: iOS simulators, Android emulators, and connected phones through a Rust driver loaded in process, with no daemon. |
 | [`@e2e-dev/desktop`](https://www.npmjs.com/package/@e2e-dev/desktop) | Desktop engine, experimental: native apps on macOS and Windows through its own Rust accessibility driver. |
-| [`@e2e-dev/electron`](https://e2e.com/docs/electron) | Electron engine, experimental: an Electron app's windows through Chromium's accessibility tree. |
+| [`@e2e-dev/electron`](https://e2e.com/docs/electron) | Electron engine, experimental: launches an Electron app and drives its windows over CDP. |
 | [`@e2e-dev/decision`](https://e2e.com/docs/decision-models) | Decision-model executors for bounded semantic actions and assertions, and `decisionFilter()`, which leaves out the tests a pull request is unlikely to affect. |
-| [`@e2e-dev/acp`](https://e2e.com/docs/subscriptions#use-your-coding-agent) | Runs agent steps on your own coding agent (Claude Code or Codex) over the Agent Client Protocol. |
+| [`@e2e-dev/acp`](https://e2e.com/docs/subscriptions#use-your-coding-agent) | Runs agent steps and `e2e explore` on your own coding agent (Claude Code, Codex, Devin, Antigravity, or another ACP agent) over the Agent Client Protocol. |
 
 The web engine downloads Chromium from Chrome for Testing and standalone
 Firefox and WebKit builds from `downloads.e2e.com`. See the
@@ -115,18 +129,19 @@ Firefox and WebKit builds from `downloads.e2e.com`. See the
 | [`@e2e-dev/browser-run`](https://www.npmjs.com/package/@e2e-dev/browser-run) | Cloudflare Browser Run hosted Chromium for the web engine. |
 | [`@e2e-dev/kernel`](https://www.npmjs.com/package/@e2e-dev/kernel) | Kernel hosted browsers for the web engine. |
 | [`@e2e-dev/notte`](https://www.npmjs.com/package/@e2e-dev/notte) | Notte cloud browsers for the web engine, one session per test attempt. |
-| [`@e2e-dev/lightpanda`](https://www.npmjs.com/package/@e2e-dev/lightpanda) | Lightpanda, the open-source headless browser, started per run for the web engine. |
+| [`@e2e-dev/lightpanda`](https://www.npmjs.com/package/@e2e-dev/lightpanda) | Lightpanda, the open-source headless browser, started per worker slot for the web engine. |
 | [`@e2e-dev/moli`](https://www.npmjs.com/package/@e2e-dev/moli) | Local Moli browsers with on-demand layout and screenshots, started per worker slot for the web engine. |
 | [`@e2e-dev/smol`](https://www.npmjs.com/package/@e2e-dev/smol) | smol machines browsers for the web engine: by default, each attempt branches a warm Chromium microVM. |
 | [`@e2e-dev/testmu`](https://www.npmjs.com/package/@e2e-dev/testmu) | TestMu AI (formerly LambdaTest) hosted Android emulators, iOS simulators, and real devices for the mobile engine, and hosted Chrome and Edge for the web engine. |
 | [`@e2e-dev/e2b`](https://www.npmjs.com/package/@e2e-dev/e2b) | E2B sandboxes: Android 16 for the mobile engine, and Chromium for the web engine. |
 | [`@e2e-dev/browserstack`](https://www.npmjs.com/package/@e2e-dev/browserstack) | BrowserStack App Automate real Android and iOS devices for the mobile engine. |
-| [`@e2e-dev/limrun`](https://www.npmjs.com/package/@e2e-dev/limrun) | Limrun hosted iOS simulators and Android emulators for mobile tests. |
+| [`@e2e-dev/limrun`](https://www.npmjs.com/package/@e2e-dev/limrun) | Limrun hosted iOS simulators and Android emulators for the mobile engine. |
 | [`@e2e-dev/argent-cloud`](https://www.npmjs.com/package/@e2e-dev/argent-cloud) | Argent Cloud hosted iOS simulators and Android emulators for the mobile engine. |
 | [`@e2e-dev/revyl`](https://www.npmjs.com/package/@e2e-dev/revyl) | Revyl hosted iOS simulators and Android emulators for the mobile engine, and Chrome for the web engine. |
 | [`@e2e-dev/eas`](https://www.npmjs.com/package/@e2e-dev/eas) | Expo Simulators hosted iOS simulators and Android emulators for the mobile engine. |
 | [`@e2e-dev/github`](https://www.npmjs.com/package/@e2e-dev/github) | Reporter that posts results as a pull request comment. |
 | [`@e2e-dev/html-reporter`](https://www.npmjs.com/package/@e2e-dev/html-reporter) | Reporter that writes the run as one HTML page, with steps, screenshots, and video. |
+| [`@e2e-dev/otel`](https://e2e.com/docs/reference/cli#output) | Records AI calls from `e2e run --ai-trace` as OpenTelemetry OTLP JSON traces. |
 
 ### Community
 
@@ -158,7 +173,8 @@ Please don't open public issues for security vulnerabilities. Follow
 
 The CLI sends anonymous usage data, such as which commands and engines run and
 where runs fail, but no test content, app content, or credentials. Opt out with
-`npx e2e telemetry disable` or `E2E_TELEMETRY_DISABLED=1`.
+`npx e2e telemetry disable`, `E2E_TELEMETRY_DISABLED=1`, or `DO_NOT_TRACK=1`.
+`telemetry: false` in `e2e.config.ts` covers commands that load the config.
 [Telemetry](https://e2e.com/docs/telemetry) lists every field.
 
 ## Status
