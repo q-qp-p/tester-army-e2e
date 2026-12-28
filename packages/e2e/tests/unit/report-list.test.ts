@@ -2495,6 +2495,31 @@ describe('ListReporter goldens', () => {
     }
   });
 
+  it('prints the code frame from the error\'s source when its stack names no project line, as for a cause a timer made', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'e2e-list-source-frame-'));
+    try {
+      const source = path.join(root, 'tests', 'title.e2e.ts');
+      mkdirSync(path.dirname(source));
+      writeFileSync(source, ["import { test } from '@e2e-dev/web';", '', 'await screen.navigate("/");', 'await expect(screen).toHaveTitle("Nope");', '', 'export {};'].join('\n'));
+      const { lines, output } = capture();
+      const reporter = plainReporter(output);
+      reporter.handle(runStarted({ projectRoot: root }));
+      reporter.handle(plan([{ file: 'tests/title.e2e.ts', tests: 1 }]));
+      const failed = failedAttempt(
+        'expect.toHaveTitle failed\nexpected: title "Nope"',
+        'EngineError: the operation exceeded its 1ms budget\n    at listOnTimeout (node:internal/timers:685:17)\n    at process.processTimers (node:internal/timers:618:7)',
+      );
+      failed.error!.source = { file: 'tests/title.e2e.ts', line: 4, column: 22 };
+      reporter.handle(finished(result({ status: 'failed', id: 'title', file: 'tests/title.e2e.ts', title: ['title'], attempts: [failed] })));
+      reporter.handle(runFinished({ status: 'failed', exitCode: 1 }));
+      const text = stable(lines.join('\n'), root);
+      expect(text).toContain('❯ tests/title.e2e.ts:4:22');
+      expect(text).toContain('await expect(screen).toHaveTitle("Nope");');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('prints a config failure: the run error, empty counters, and no report', () => {
     const { lines, output } = capture();
     const reporter = plainReporter(output);

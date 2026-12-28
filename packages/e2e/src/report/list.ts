@@ -10,7 +10,7 @@ import { cleanupErrorsOf, expectedFailureOf, failureBeforeSkip, type ArtifactRec
 import type { Reporter, ReporterSummary } from '../run-types.ts';
 import { builtin } from './builtin-id.ts';
 import { projectSource } from './build.ts';
-import { codeFrame, userFrame } from './code-frame.ts';
+import { codeFrame, userFrame, type StackFrame } from './code-frame.ts';
 import { appErrorsOf, type AppErrors } from './failure-text.ts';
 import {
   addCacheTally,
@@ -1074,7 +1074,7 @@ export class ListReporter {
       const [first = '', ...rest] = bounded(error.message).split('\n');
       this.print(pc.red(`${pc.bold(bounded(error.code))}: ${first}`));
       for (const line of rest) this.print(pc.red(line));
-      this.printFailureLocation(error.stack);
+      this.printFailureLocation(error);
     }
     if (skipReason !== undefined) this.print(pc.yellow(` ${pc.dim(F_POINTER)} ${pc.dim('skipped')} ${bounded(skipReason)}`));
     this.printEvidence(failure, screenPath, page, appLog);
@@ -1136,14 +1136,19 @@ export class ListReporter {
     }
   }
 
-  private printFailureLocation(stack: string | undefined): void {
+  private printFailureLocation(error: Pick<SerializedError, 'stack' | 'source'>): void {
     const { pc } = this;
-    const frame = userFrame(stack, this.projectRoot);
+    const frame = userFrame(error.stack, this.projectRoot) ?? this.sourceFrame(error.source);
     if (frame === undefined) return;
     this.print(
       pc.cyan(` ${pc.dim(F_POINTER)} ${bounded(this.displayPath(frame.file))}:${pc.dim(`${frame.line}:${frame.column}`)}`),
     );
     for (const line of codeFrame(frame, pc)) this.print(`    ${line}`);
+  }
+
+  private sourceFrame(source: SerializedError['source']): StackFrame | undefined {
+    if (source === undefined || this.projectRoot === undefined || path.isAbsolute(source.file)) return undefined;
+    return { file: path.join(this.projectRoot, ...source.file.split('/')), line: source.line, column: source.column };
   }
 
   private printErrors(): void {
@@ -1158,7 +1163,7 @@ export class ListReporter {
         `${pc.bold(pc.bgRed(' ERROR '))} ${bounded(error.category)} error ${pc.dim(bounded(error.code))}${phase}`,
       );
       for (const line of bounded(error.message).split('\n')) this.print(pc.red(line));
-      this.printFailureLocation(error.stack);
+      this.printFailureLocation(error);
       this.print('');
     }
   }
