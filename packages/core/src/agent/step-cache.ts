@@ -280,7 +280,7 @@ export class StepTraceSession {
       if (check === 'count' || check === 'hidden') return rejected(index, 'names a node, but hidden and count need a locator: testId, role or text');
       const node = nodes.get(id.replace(/^#/u, ''));
       if (!node || node.states?.hidden) return rejected(index, 'names a node that is not on the current screen');
-      if (node.states?.secure || (node.inputPurpose && node.inputPurpose !== 'none')) return rejected(index, 'names a password or autofill field, which a recording cannot check');
+      if (node.states?.secure) return rejected(index, 'names a secure field, which a recording cannot check');
       const locator = locateResult(node, check, nodes, parents);
       return typeof locator === 'string' ? rejected(index, locator) : { ...locator, check, ...(expected === undefined ? {} : { expected }) };
     }), { exempt: this.exempt, invalid: (problem) => { problems.push(problem); } });

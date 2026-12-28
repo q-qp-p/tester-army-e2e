@@ -560,7 +560,7 @@ describe('StepTraceSession', () => {
     const cell: SemanticNode = { ref: ref('cell'), role: 'cell', text: 'Paid' };
     const screen: SemanticNode[] = [
       savedMarker,
-      { ref: ref('password'), role: 'textbox', name: 'Password', inputPurpose: 'password' },
+      { ref: ref('password'), role: 'textbox', name: 'Password', inputPurpose: 'password', states: { secure: true } },
       twin('t1'),
       twin('t2'),
       { ref: ref('row'), role: 'row', children: [cell] },
@@ -617,6 +617,17 @@ describe('StepTraceSession', () => {
     await session.conclude('passed', 'paid', undefined, [check]);
     expect(cache.staged.some((entry) => entry.kind === 'write')).toBe(false);
     expect(session.cacheInfo?.detail).toContain('heading');
+  });
+
+  it('records a value check picked on a username field', async () => {
+    const username = (value: string): SemanticNode => ({ ref: { id: 'username', revision: 'r1' }, role: 'textbox', name: 'Username', inputPurpose: 'username', value });
+    const host = makeHost(['/login', '/login'], [[username('')], [username('ada')]]);
+    let latest: Awaited<ReturnType<typeof host.observe>> | undefined;
+    const session = makeSession(fakeContext(noEntry.store.read), { ...host, latest: () => latest });
+    await session.begin();
+    session.record({ name: 'typeText', value: 'ada', replace: false });
+    latest = await host.observe('raw');
+    expect(session.recordChecks([{ node: 'username', check: 'value', expected: 'ada' }])).toEqual([{ role: 'textbox', name: 'Username', check: 'value', expected: 'ada' }]);
   });
 
   it('does not record a submit that the agent verified only by the value it typed', async () => {

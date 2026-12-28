@@ -157,6 +157,13 @@ describe('replay checks', () => {
     expect(checkFailure([{ role: 'button', name: 'Remove item', check: 'visible' }], [], [remove])).toBeUndefined();
   });
 
+  it('checks a username field and never a secure one', () => {
+    const username = (value: string) => node('username', { role: 'textbox', name: 'Username', inputPurpose: 'username', value });
+    const password = node('password', { role: 'textbox', name: 'Password', inputPurpose: 'password', states: { secure: true } });
+    expect(checkFailure([saved, { role: 'textbox', name: 'Username', check: 'value', expected: 'ada' }], [username('')], [username('ada'), result])).toBeUndefined();
+    expect(checkFailure([saved, { role: 'textbox', name: 'Password', check: 'visible' }], [], [password, result])).toBe('check 2 (visible) failed');
+  });
+
   it('does not credit typing when the saved message already showed', () => {
     const checks = [saved, { testId: 'title', check: 'value', expected: 'Plan' }] as const;
     const title = node('field', { testId: 'title', value: 'Plan' });
