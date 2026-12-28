@@ -156,7 +156,7 @@ struct State {
     rested: Option<(Thumbnail, Instant)>,
     /// When the simulator last answered after it was held up.
     resumed: Cell<Option<Instant>>,
-    /// Until when what the last swipe set in motion may go on, until a touch waited for that.
+    /// Until when what the last swipe set in motion may go on, until a touch waited for that or the screen was seen at rest.
     in_motion: Option<Instant>,
 }
 
@@ -381,8 +381,12 @@ impl State {
     }
 
     fn settle(&mut self, params: &SettleParams, call: &Call) -> Outcome<SettleResult> {
-        let result = self.come_to_rest(params, self.quiet_for().min(self.acted.elapsed()), call)?;
+        let result = self.come_to_rest(params, self.quiet_since_action(), call)?;
         let rests = result.settled && ms(params.quiet_ms) >= AT_REST;
+        // What is too small to count as motion here, such as a row of cards that coasts on, still draws frames.
+        if rests && self.quiet_for() >= AT_REST {
+            self.in_motion = None;
+        }
         self.rested = if rests { Some((self.screen.thumbnail()?, Instant::now())) } else { None };
         Ok(result)
     }
@@ -441,6 +445,11 @@ impl State {
     /// How long nothing was drawn, by an app that could.
     fn quiet_for(&self) -> Duration {
         self.resumed.get().map_or(Duration::MAX, |resumed| resumed.elapsed()).min(self.screen.quiet_for())
+    }
+
+    /// The same, but only since the last action, which may have set something in motion.
+    fn quiet_since_action(&self) -> Duration {
+        self.quiet_for().min(self.acted.elapsed())
     }
 
     /// Whether nothing on the screen moves. What is too small to count as motion, such as a caret, still draws frames.
@@ -640,7 +649,7 @@ impl State {
         let (mut last, mut tap, mut turned) = (None, None, false);
         let mut missing: Option<Instant> = None;
         let in_motion = self.in_motion.take();
-        // Nobody watched whether the screen could be drawn on since a swipe, so it has to be still from here on.
+        // Nobody watched whether the screen could be drawn on since a swipe, so `come_to_rest` has to ask.
         let rests = in_motion.is_none() && self.is_at_rest()? && self.keeps_up(call)?;
         // Nothing was drawn since the last snapshot, so the element is where that one found it.
         let fresh = |seen: &LastLook| rests && seen.at.elapsed() < FRESH && seen.frames == self.screen.frames();
@@ -672,9 +681,10 @@ impl State {
         };
         let still = rests || {
             let moves = in_motion.map_or(Duration::ZERO, |end| end.saturating_duration_since(Instant::now()));
-            let quiet = if moves.is_zero() { AT_REST / 2 } else { AT_REST };
+            // What a swipe set in motion draws from the moment the finger lifts. What a tap did may take a while to show.
+            let (quiet, already) = if moves.is_zero() { (AT_REST / 2, Duration::ZERO) } else { (AT_REST, self.quiet_since_action()) };
             let params = SettleParams { quiet_ms: quiet.as_millis() as u32, timeout_ms: moves.max(MOTION_LIMIT).as_millis() as u32 };
-            self.come_to_rest(&params, Duration::ZERO, call)?.settled
+            self.come_to_rest(&params, already, call)?.settled
         };
         // What still slides can be too small a part of the screen for that to show, such as a row of cards on an iPad.
         let coasts_until = in_motion.filter(|_| self.quiet_for() < AT_REST);

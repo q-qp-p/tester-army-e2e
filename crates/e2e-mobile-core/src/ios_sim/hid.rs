@@ -109,6 +109,18 @@ fn slowed(share: f64) -> f64 {
     if share <= EVEN { speed * share } else { 1.0 - speed * left * left / (2.0 * (1.0 - EVEN)) }
 }
 
+/// How far a finger creeps on in `CREEP`, in points, which is too slow to be a flick.
+const CREEP_LENGTH: f64 = 3.0;
+const CREEP: Duration = Duration::from_millis(120);
+
+/// Whether a finger that is `elapsed` into a `slowed` drag went faster than a creep in the last `quiet` of it. A list that
+/// follows a slower one can draw nothing for a while, and moves that slow are no flick when they arrive at once.
+fn outran_creep(length: f64, over: Duration, elapsed: Duration, quiet: Duration) -> bool {
+    let along = |at: Duration| slowed((at.as_secs_f64() / over.as_secs_f64()).min(1.0));
+    let went = length * (along(elapsed) - along(elapsed.saturating_sub(quiet)));
+    went > CREEP_LENGTH * quiet.min(CREEP).as_secs_f64() / CREEP.as_secs_f64()
+}
+
 /// The edge a swipe comes in from. Both points are of the screen held upright.
 fn edge_of(from: Point, to: Point, size: ViewportSize) -> Edge {
     let (dx, dy) = (to.x - from.x, to.y - from.y);
@@ -467,24 +479,25 @@ impl Hid {
 
     /// Drags to a slow stop, so that a list stays where it was dragged. Standing still is not enough: UIKit goes by the last
     /// move it saw, and adds speed to every flick that follows another. An app that was held up gets many moves at once,
-    /// which look like a flick, so the finger creeps on before it lifts. A drag that nothing was drawn for tells of that, and
-    /// so does `keeps_up`. Answers whether the list surely stays.
+    /// which look like a flick, so the finger creeps on before it lifts. A drag that nothing was drawn for tells of that,
+    /// unless it was as slow as a creep, and so does `keeps_up`. Answers whether the list surely stays.
     pub fn step(&self, from: Point, to: Point, over: Duration, screen: &Screen, keeps_up: impl Fn() -> Outcome<bool>, call: &Call) -> Outcome<bool> {
-        const CREEP: Duration = Duration::from_millis(120);
-        const CREEP_LENGTH: f64 = 3.0;
         const CREEPS: usize = 3;
         const GAP: Duration = Duration::from_millis(50);
         call.check()?;
         let mut finger = self.finger_down(from, edge_of(from, to, self.size))?;
+        let (x, y) = (to.x - from.x, to.y - from.y);
+        let length = x.hypot(y);
         let mut held_up: Option<Instant> = None;
         let started = Instant::now();
         finger.travel(from, to, over, slowed, call, || {
-            if screen.quiet_for().min(started.elapsed()) > GAP {
+            let elapsed = started.elapsed();
+            let quiet = screen.quiet_for().min(elapsed);
+            if quiet > GAP && outran_creep(length, over, elapsed, quiet) {
                 held_up = Some(Instant::now());
             }
         })?;
-        let (x, y) = (to.x - from.x, to.y - from.y);
-        let share = CREEP_LENGTH / x.hypot(y).max(CREEP_LENGTH);
+        let share = CREEP_LENGTH / length.max(CREEP_LENGTH);
         let mut at = to;
         let mut stays = keeps_up()? && held_up.is_none_or(|held_up| held_up.elapsed() > CREEP);
         for _ in 0..CREEPS {
@@ -788,6 +801,19 @@ mod tests {
         let steps: Vec<f64> = (0..50).map(|at| slowed(f64::from(at + 1) / 50.0) - slowed(f64::from(at) / 50.0)).collect();
         assert!(steps.iter().all(|step| *step > 0.0));
         assert!(steps[49] < steps[0] / 20.0, "{steps:?}");
+    }
+
+    #[test]
+    fn a_pause_in_drawing_tells_of_a_stall_unless_the_finger_hardly_moved() {
+        let ms = Duration::from_millis;
+        // Half a screen in the time of a step. The list still has 12 points to go in the last 60 ms.
+        assert!(outran_creep(400.0, ms(400), ms(200), ms(60)));
+        assert!(outran_creep(400.0, ms(400), ms(400), ms(60)));
+        // The end of a slow swipe is less than a pixel in that time, and its middle is not.
+        assert!(!outran_creep(300.0, ms(2000), ms(2000), ms(60)));
+        assert!(outran_creep(300.0, ms(2000), ms(1000), ms(60)));
+        // One that was held up since it was fast has all of that to catch up on.
+        assert!(outran_creep(300.0, ms(2000), ms(2000), ms(600)));
     }
 
     #[test]
