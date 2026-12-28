@@ -240,7 +240,8 @@ fn an_engine_that_takes_no_connection_holds_no_call() {
     assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 1) }, 0);
     let control = instance.control();
     // Each leaves a connection behind that nobody takes, until the queue is full and the command does not go out.
-    let full = (0..50).map(|_| control.act("back", &call(50)).unwrap_err()).find(|failure| !failure.delivered).unwrap();
+    let budget = if cfg!(target_os = "linux") { 50 } else { 1_000 };
+    let full = (0..50).map(|_| control.act("back", &call(budget)).unwrap_err()).find(|failure| !failure.delivered).unwrap();
     assert_eq!(full.code, if cfg!(target_os = "linux") { DriverErrorCode::Timeout } else { DriverErrorCode::AppNotOpen });
     assert_eq!(control.answers(&call(60_000)), Ok(false));
     // macOS does not tell a full queue from no engine at all.

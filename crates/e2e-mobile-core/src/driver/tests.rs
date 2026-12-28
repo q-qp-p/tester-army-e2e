@@ -605,7 +605,8 @@ fn an_ios_id_alone_says_which_backend_has_the_device() {
 fn a_simulator_that_is_not_there_fails_its_checks() {
     let rig = rig();
     let manager = SessionManager::new(Backends::default(), rig.claims.clone());
-    let report = manager.doctor(Platform::Ios, Some("00000000-0000-4000-8000-000000000000"), &rig.ticket(None)).unwrap();
+    let ticket = manager.begin("doctor", None, None, Duration::from_secs(180)).unwrap();
+    let report = manager.doctor(Platform::Ios, Some("00000000-0000-4000-8000-000000000000"), &ticket).unwrap();
     assert!(!report.ok, "{:?}", report.checks);
 }
 

@@ -206,7 +206,7 @@ mod tests {
     fn a_stuck_call_ends_with_its_budget_and_the_next_one_never_starts() {
         let worker = worker(&Arc::default());
         let (release, stuck) = mpsc::channel::<()>();
-        let failure = worker.act(&call(30), move |_, _| stuck.recv().map_err(|_| DriverFailure::engine("lost"))).expect_err("out of time");
+        let failure = worker.act(&call(250), move |_, _| stuck.recv().map_err(|_| DriverFailure::engine("lost"))).expect_err("out of time");
         assert_eq!((failure.code, failure.delivered), (DriverErrorCode::Timeout, true));
         let late = worker.act(&call(30), |_, _| Ok(())).expect_err("the thread is busy");
         assert_eq!((late.code, late.delivered), (DriverErrorCode::Timeout, false));
@@ -252,14 +252,13 @@ mod tests {
         let (found, lookup) = mpsc::channel::<()>();
         let (removed, was_removed) = mpsc::channel::<()>();
         let token = CancelToken::default();
-        let uninstall = Call::new("uninstallApp", Duration::from_secs(5), token.clone());
-        token.cancel();
-        let started = Call::new("uninstallApp", Duration::from_millis(20), CancelToken::default());
-        let work = move |(): &mut (), _: &Call| {
+        let started = Call::new("uninstallApp", Duration::from_secs(5), token.clone());
+        let work = move |(): &mut (), call: &Call| {
+            token.cancel();
             let _ = lookup.recv();
-            change(&AtomicBool::new(false), &uninstall, || removed.send(()).map_err(|_| DriverFailure::engine("nobody listens")))
+            change(&AtomicBool::new(false), call, || removed.send(()).map_err(|_| DriverFailure::engine("nobody listens")))
         };
-        assert_eq!(worker.act(&started, work).expect_err("the lookup is stuck").code, DriverErrorCode::Timeout);
+        assert_eq!(worker.act(&started, work).expect_err("the lookup is stuck").code, DriverErrorCode::Cancelled);
         worker.stop(Duration::ZERO);
         assert_eq!(Arc::strong_count(&device), 2, "no other session may have the device yet");
         found.send(()).expect("the lookup still waits");

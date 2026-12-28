@@ -78,7 +78,7 @@ function makeHost(
   screens: (readonly SemanticNode[])[] = [[]],
 ): StepCacheHost {
   const nextScreen = async () => {
-    const path = paths.shift();
+    const path = paths.length > 1 ? paths.shift() : paths[0];
     return {
       kind: 'semantic' as const,
       nodes: nodeMap((screens.length > 1 ? screens.shift() : screens[0]) ?? []),
@@ -951,14 +951,9 @@ describe('StepTraceSession', () => {
       ['/receipt', [added, savedMarker], `${missed}unexpected-alert`],
       ['/cart', [savedMarker], `${missed}destination unavailable`],
     ] as const) {
-      const paths = ['/cart', '/cart', '/receipt'];
-      const observed = makeHost(paths, [[], [added], [added, savedMarker], [...last]]);
+      const observed = makeHost(['/cart', '/cart', '/receipt', path], [[], [added], [added, savedMarker], [...last]]);
       const fading = makeSession(entryContext(trace), {
         ...observed,
-        observe: (...look) => {
-          if (paths.length === 0) paths.push(path);
-          return observed.observe(...look);
-        },
         remainingMs: () => 30_000,
         actions: { pressKey: vi.fn() } as unknown as ExecutorActions,
       });

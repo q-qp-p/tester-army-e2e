@@ -138,7 +138,7 @@ for (const [mode, expected] of Object.entries(refusals)) {
     }
     const first = dismissedAt[0]!;
     const last = dismissedAt.at(-1)!;
-    assert.ok(last < first + 10000 && last >= first + 8500, `requests at ${dismissedAt.join(', ')}`);
+    assert.ok(last < first + 30000 && last >= first + 28500, `requests at ${dismissedAt.join(', ')}`);
     for (const [index, at] of dismissedAt.slice(1).entries()) {
       const gap = at - dismissedAt[index]!;
       assert.ok(gap >= 1000 && gap <= 1400, `requests at ${dismissedAt.join(', ')}`);
@@ -188,13 +188,13 @@ void test('preparation gives the dismissal its own budget when non-secure state 
   assert.equal(dismissedAt.length, 1);
   assert.equal(timed.find((call) => call.command === 'dumpsys window policy')!.timeout, 30000);
   const dismissal = timed.findIndex((call) => call.command === 'wm dismiss-keyguard');
-  assert.equal(timed[dismissal]!.timeout, 10000);
-  assert.equal(timed.slice(dismissal).find((call) => call.command === 'dumpsys window policy')!.timeout, 9700);
+  assert.equal(timed[dismissal]!.timeout, 30000);
+  assert.equal(timed.slice(dismissal).find((call) => call.command === 'dumpsys window policy')!.timeout, 29700);
   assert.match(result.stdout, /suite-started/);
 });
 
 void test('preparation does not start the suite on a ready read that returns after the dismissal budget', (t) => {
-  const { result } = run(t, 'normal', 'deterministic', { 'dumpsys window policy': [50, 50, 10001] });
+  const { result } = run(t, 'normal', 'deterministic', { 'dumpsys window policy': [50, 50, 30001] });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /readiness exceeded its budget/);
   assert.doesNotMatch(result.stdout, /suite-started/);

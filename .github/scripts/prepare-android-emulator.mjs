@@ -3,9 +3,9 @@ import { execFileSync } from 'node:child_process';
 const [suite, serial] = process.argv.slice(2);
 let readinessDeadline;
 const SETTLE_MS = 30000;
-const DISMISS_MS = 10000;
+const DISMISS_MS = 30000;
 const REDISMISS_MS = 1000;
-const LOCK_MS = 10000;
+const LOCK_MS = 30000;
 const SETUP_CALL_MS = 15000;
 if (!['deterministic', 'agentic'].includes(suite) || !/^emulator-\d+$/.test(serial ?? '')) {
   throw new Error('Expected deterministic or agentic and an explicit emulator-<port> serial');
