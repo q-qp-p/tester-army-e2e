@@ -78,8 +78,9 @@ export interface MobileOptions<Platform extends MobilePlatform = MobilePlatform>
   readonly session?: string | undefined;
   /**
    * What an observation captures. `full` (default) includes static text, so
-   * judgments can read values; `interactive` keeps only actionable nodes and
-   * is cheaper on screens with long lists.
+   * judgments can read values; `interactive` keeps only actionable nodes, and
+   * on Android the text that names one, and is cheaper on screens with long
+   * lists.
    */
   readonly snapshot?: 'full' | 'interactive' | undefined;
   /**

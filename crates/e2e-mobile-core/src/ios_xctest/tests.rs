@@ -565,6 +565,7 @@ fn a_tap_goes_where_the_element_is_once_it_holds_still() {
         rect: Rect { x: 0.0, y: 700.0, width: 400.0, height: 40.0 },
         parent: None,
         secure: false,
+        content: None,
     };
     runner.session().tap(&TapParams { point: Point { x: 200.0, y: 720.0 }, target: Some(target) }, &call(5000)).unwrap();
     assert_eq!(runner.requests().pop().unwrap(), json!({ "op": "tap", "x": 200.0, "y": 320.0 }));
@@ -626,7 +627,7 @@ fn input_cancelled_while_its_runner_starts_is_never_sent() {
 }
 
 fn target(role: &str, identifier: &str, rect: Rect) -> NodeTarget {
-    NodeTarget { role: role.into(), identifier: Some(identifier.into()), label: None, rect, parent: None, secure: false }
+    NodeTarget { role: role.into(), identifier: Some(identifier.into()), label: None, rect, parent: None, secure: false, content: None }
 }
 
 #[test]

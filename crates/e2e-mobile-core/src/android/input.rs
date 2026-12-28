@@ -222,6 +222,7 @@ pub(super) trait Screen {
                 rect: button.rect,
                 parent: None,
                 secure: false,
+                content: None,
             }))
         })?;
         let button = button.ok_or_else(|| {

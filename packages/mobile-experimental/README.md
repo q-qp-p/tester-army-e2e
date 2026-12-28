@@ -113,6 +113,18 @@ keyboard or its dock covers the point, or if the engine cannot place the
 keyboard. Call `screen.keyboard.dismiss()`, then read the screen again before
 tapping the underlying control.
 
+### Names of Android controls
+
+A button, tab, checkbox, or another control with no label of its own is named
+by the text and descriptions inside it, joined with `, ` as on iOS. Controls and
+fields nested in it are left out. So `getByRole('button', 'Save')` finds a
+Jetpack Compose `Button` that holds `Text("Save")`.
+
+Android describes a Compose tab or switch, and some React Native roles, in the
+language of the device. The engine knows the English descriptions only. In
+another language a Compose tab or switch is a `group` that takes no name from
+its content, so find it by test ID or text there.
+
 ### Android app launch
 
 Unlock the Android device before opening an app or deep link. The engine
@@ -162,9 +174,9 @@ What to expect:
 - An app whose activity extends `AppCompatActivity`, as a React Native one does,
   often crashes as it starts. Start it again, or use an Android emulator. An
   activity that extends `ComponentActivity` starts every time.
-- apksim says less of a screen than Android does. It leaves out headings, the
-  `tab` role, hints, and the value of a slider. For classic views it also leaves
-  out what is checked or selected, so `check()` is refused and `toBeChecked()`
+- apksim says less of a screen than Android does. It leaves out headings, hints,
+  and the value of a slider. For classic views it also leaves out the `tab` role
+  and what is checked or selected, so `check()` is refused and `toBeChecked()`
   fails. **`isChecked()` is `false` and `toBeChecked({ checked: false })` passes
   even when the box is checked.** Tap the control, and assert on what the app
   shows after it.
@@ -211,6 +223,9 @@ covers them. These parts differ:
   lower part of the screen after a fill. `@e2e-dev/mobile` types with one that
   shows nothing. Call `screen.keyboard.dismiss()` before you tap something under
   the keyboard.
+- **Names on Android:** a control with no label [takes its name from its
+  content](#names-of-android-controls), and the tabs and switches of Jetpack
+  Compose have the `tab` and `switch` roles on a device set to English.
 - **Off-screen elements on Android:** the tree also lists elements that are
   scrolled out of view, as hidden ones. An action on a locator that matches one
   of them and one on the screen fails with `LOCATOR_AMBIGUOUS`. Add

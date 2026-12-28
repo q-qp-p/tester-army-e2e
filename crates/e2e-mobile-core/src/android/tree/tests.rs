@@ -92,6 +92,8 @@ fn a_tap_reaches_what_nothing_covers() {
     keyboard.touchable = Bounds { left: 0, top: 1600, right: 1080, bottom: 2100 };
     let read = read(&tree(vec![app, keyboard]), false);
     assert_eq!(read.nodes.iter().map(|node| node.hittable).collect::<Vec<_>>(), [true, true, false, true, true, false, true, false]);
+    let through = read.nodes.iter().filter(|node| node.touchable == Some(false)).map(|node| node.index);
+    assert_eq!(through.collect::<Vec<_>>(), [0, 4], "what takes no click lets a touch through");
     let KeyboardInfo::Visible { frame } = read.keyboard else { panic!("{:?}", read.keyboard) };
     assert_eq!((frame.y, frame.height), (1600.0 / 2.625, 500.0 / 2.625));
 }
@@ -132,6 +134,35 @@ fn interactive_nodes_hang_under_the_nearest_one_kept() {
     ];
     let read = read(&tree(vec![window(APPLICATION, 1, "dev.app", WHOLE, nodes)]), true);
     assert_eq!(read.nodes.iter().map(|node| (node.index, node.depth)).collect::<Vec<_>>(), [(0, 0), (1, 1), (2, 0)]);
+}
+
+#[test]
+fn a_control_named_by_its_content_keeps_it_among_the_interactive_nodes() {
+    const ROW: [i32; 4] = [0, 0, 1080, 100];
+    let view = |depth, bits| Node { class: Some("android.view.View".into()), ..node(depth, bits, ROW) };
+    let text = |depth, text: &str| Node { text: Some(text.into()), ..node(depth, 0, ROW) };
+    let button = |description: Option<&str>| Node {
+        class: Some("android.widget.Button".into()),
+        description: description.map(Into::into),
+        ..node(1, bits::CLICKABLE, ROW)
+    };
+    let tab = Node { role_description: Some("Tab".into()), ..view(1, bits::SELECTED) };
+    let menu = Node { role_description: Some("Menu".into()), ..view(1, bits::FOCUSABLE) };
+    let hidden = Node { bits: bits::ENABLED, ..view(2, 0) };
+    let controls = vec![button(None), view(2, 0), text(3, "Save"), tab, text(2, "Home"), hidden, text(3, "Draft")];
+    let others = vec![button(Some("Close")), text(2, "x"), view(1, bits::CLICKABLE), text(2, "Card"), menu, text(2, "Open")];
+    let nodes = [vec![view(0, bits::SCROLLABLE)], controls, others].concat();
+    let labels = |interactive_only| {
+        let read = read(&tree(vec![window(APPLICATION, 1, "dev.app", WHOLE, nodes.clone())]), interactive_only);
+        read.nodes.into_iter().map(|node| (node.depth, node.role, node.label)).collect::<Vec<_>>()
+    };
+    let (full, interactive) = (labels(false), labels(true));
+    assert_eq!(interactive[..6], full[..6]);
+    assert_eq!(
+        interactive[6..],
+        [8, 10, 12].map(|at| full[at].clone()),
+        "no hidden part of a control, a control with a name, and a view with no role that its content names"
+    );
 }
 
 #[test]
@@ -254,6 +285,8 @@ fn a_compose_control_takes_the_class_of_its_role() {
         ("it is hidden", row.clone(), vec![Node { bits: bits::ENABLED, ..role(2, BOX) }]),
         ("it has a text", row.clone(), vec![Node { text: Some("On".into()), ..role(2, BOX) }]),
         ("it has a description", row.clone(), vec![Node { description: Some("On".into()), ..role(2, BOX) }]),
+        ("it has a state", row.clone(), vec![Node { state: Some("40 percent".into()), ..role(2, BOX) }]),
+        ("it is selected", row.clone(), vec![Node { bits: SHOWN | bits::SELECTED, ..role(2, BOX) }]),
         ("it has an id", row.clone(), vec![Node { resource_id: Some("box".into()), ..role(2, BOX) }]),
         ("it has a child", row.clone(), vec![role(2, BOX), text(3)]),
         ("it is beside the container", row.clone(), vec![role(2, [0, 100, 100, 200])]),

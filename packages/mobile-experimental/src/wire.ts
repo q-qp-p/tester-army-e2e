@@ -152,6 +152,10 @@ hiddenBelow: boolean,
  */
 hittable: boolean,
 /**
+ * Keeps a touch from what is behind it. Absent when the platform did not say; the role decides then.
+ */
+touchable?: boolean,
+/**
  * The system says the user cannot see the node.
  */
 invisible: boolean,
@@ -256,7 +260,11 @@ export type NodeTarget = { role: string, identifier?: string, label?: string, re
 /**
  * A password field that a text is for. One that shows what is in it is another field.
  */
-secure?: boolean, };
+secure?: boolean,
+/**
+ * The texts shown inside an element that nothing of its own tells from others. One that shows others is another element.
+ */
+content?: Array<string>, };
 
 export type NodeTargetParent = { role: string, identifier?: string, label?: string, };
 

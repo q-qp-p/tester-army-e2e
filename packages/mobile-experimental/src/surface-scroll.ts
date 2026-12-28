@@ -1,6 +1,6 @@
 import { EngineError, SCROLL_STEP, type EngineCall, type LocatorAction, type ScrollEdge, type ViewportSize } from '@e2e-dev/core/engine';
 import { cancelled } from './errors.ts';
-import { scrollBoxAt, scrollBoxOf, scrollerBeside, type ProjectedNode } from './nodes.ts';
+import { scrollBoxAt, scrollBoxOf, scrollerBeside, startClear, type ProjectedNode } from './nodes.ts';
 import type { MobileOptions } from './options.ts';
 import { bindNode, refind, scrolledTo, type NodeBinding, type Screen, type ScreenRead } from './screen.ts';
 import { above, clipTo, dragToEdge, EDGE_DIRECTION, regionSignature, showsEdge } from './scroll-to.ts';
@@ -67,14 +67,19 @@ export class SurfaceScroll {
     const bounds = { x: 0, y: 0, ...screen.viewport };
     const container = scrollBoxAt(screen.index, { x: bounds.width / 2, y: bounds.height / 2 }, action.direction);
     const region = scrollRegion(container ?? bounds, screen.viewport, screen.read, 'the screen');
-    return swipeDrags(region, action.direction, action.distance);
+    const drags = swipeDrags(region, action.direction, action.distance);
+    return container === undefined ? drags : drags.flatMap((drag) => startClear(drag, region, container.entry, screen.index));
   }
 
   async swipeNode(target: NodeBinding, action: SwipeAction, input: InputBudget, signal: AbortSignal): Promise<void> {
     const { rect } = target.node;
     if (rect === undefined) throw notActionable(`node ${target.id} has no bounds to swipe within`);
     const region = scrollRegion(rect, target.viewport, target.read, `node ${target.id}`);
-    await this.pan(swipeDrags(region, action.direction, action.distance), action.durationMs, input, signal);
+    const index = this.host.rest.reusable?.index;
+    const scroller = index === undefined ? undefined : refind(target, index);
+    const drags = swipeDrags(region, action.direction, action.distance);
+    const clear = index === undefined || scroller === undefined ? drags : drags.flatMap((drag) => startClear(drag, region, scroller, index));
+    await this.pan(clear, action.durationMs, input, signal);
   }
 
   async pan(drags: readonly Drag[], durationMs: number, input: InputBudget, signal: AbortSignal): Promise<void> {
@@ -164,7 +169,8 @@ export class SurfaceScroll {
     };
     const androidUnit = measuresInDp(options) ? 'dp' : 'px';
     const covered = container.hittable && bindNode(found, screen).aim?.blocked === 'covered';
-    return { region, drags: centringDrags(rect, visible, options.platform === 'ios' ? 'points' : androidUnit, covered) };
+    const drags = centringDrags(rect, visible, options.platform === 'ios' ? 'points' : androidUnit, covered);
+    return { region, drags: drags.flatMap((drag) => startClear(drag, region, container.entry, screen.index)) };
   }
 
   async toEdge(entry: NodeBinding | undefined, edge: ScrollEdge, operation: EngineCall, input: InputBudget, recheck = false): Promise<void> {
@@ -175,7 +181,12 @@ export class SurfaceScroll {
     const bounds = entry === undefined ? { x: 0, y: 0, ...first.viewport } : edgeBounds(entry, first, recheck);
     const region = scrollRegion(bounds, first.viewport, first.read, entry === undefined ? 'the screen' : `node ${entry.id}`);
     const signature = ({ index, read }: Screen): string | undefined => (read.complete ? regionSignature(index, region) : undefined);
-    const { x, y, dx, dy } = dragWithin(region, EDGE_DIRECTION[edge], 0.5);
+    const direction = EDGE_DIRECTION[edge];
+    const drag = dragWithin(region, direction, 0.5);
+    const scroller = entry === undefined ? scrollBoxAt(first.index, drag, direction)?.entry : refind(entry, first.index);
+    const shownPart = scroller?.node.rect === undefined ? region : above(clipTo(scroller.node.rect, first.viewport), first.read.keyboardTop);
+    const [clear = drag] = scroller === undefined ? [] : startClear(drag, shownPart, scroller, first.index);
+    const { x, y, dx, dy } = clear;
     const { seesFrames } = link;
     const { durationMs, gapMs } = seesFrames ? EDGE_DRAG[platform] : SLOW_EDGE_DRAG;
     const swipe = { from: { x, y }, to: { x: x + dx, y: y + dy }, durationMs };

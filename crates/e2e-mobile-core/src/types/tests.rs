@@ -81,9 +81,29 @@ fn a_target_is_found_again_as_the_nearest_of_the_rows_that_look_like_it() {
         rect: Rect { x: 0.0, y, width: 100.0, height: 40.0 },
         parent: None,
         secure: false,
+        content: None,
     };
     assert_eq!(target("Delete", 170.0).find(&nodes).map(|node| node.index), Some(1));
     assert_eq!(target("Share", 0.0).find(&nodes), None);
+}
+
+#[test]
+fn a_control_with_nothing_of_its_own_is_found_again_by_what_it_shows() {
+    let button = |index: u32, y: f64| RawNode { rect: Rect { x: 0.0, y, width: 100.0, height: 40.0 }, ..RawNode::new(index, 1, "android.widget.Button") };
+    let text = |index: u32, label: &str| RawNode { label: Some(label.into()), ..RawNode::new(index, 2, "android.widget.TextView") };
+    let hidden = |index: u32| RawNode { invisible: true, ..text(index, "Draft") };
+    let target = NodeTarget {
+        role: "android.widget.Button".into(),
+        identifier: None,
+        label: None,
+        rect: button(0, 100.0).rect,
+        parent: None,
+        secure: false,
+        content: Some(vec!["Save".into()]),
+    };
+    let swapped = [button(0, 100.0), text(1, "Discard"), button(2, 200.0), text(3, "Save"), hidden(4)];
+    assert_eq!(target.find(&swapped).map(|node| node.index), Some(2));
+    assert_eq!(target.find(&swapped[..2]), None);
 }
 
 #[test]
@@ -105,6 +125,7 @@ fn an_anonymous_trigger_follows_its_menu_when_rows_move() {
         rect: trigger(3, 100.0).rect,
         parent: Some(NodeTargetParent { role: "PopUpButton".into(), identifier: Some("actions".into()), label: None }),
         secure: false,
+        content: None,
     };
     assert!(target.find(&wrong).is_none());
     assert_eq!(target.find(&[wrong.as_slice(), right.as_slice()].concat()).map(|node| node.index), Some(4));
@@ -123,6 +144,7 @@ fn a_more_menu_trigger_is_found_in_the_nearest_matching_row() {
         rect: trigger(6, 170.0).rect,
         parent: Some(NodeTargetParent { role: "PopUpButton".into(), identifier: None, label: Some("More".into()) }),
         secure: false,
+        content: None,
     };
     assert_eq!(target.find(&nodes).map(|node| node.index), Some(6));
     let first = NodeTarget { rect: trigger(2, 104.0).rect, ..target };

@@ -418,7 +418,7 @@ fn a_field_after_a_compose_button_is_still_found_in_the_tree() {
 }
 
 #[test]
-fn a_compose_switch_has_its_role_and_other_controls_keep_theirs() {
+fn a_compose_switch_and_tab_have_their_role_and_other_controls_keep_theirs() {
     let element = |id: i64, class: &str, checked: Option<bool>, children: Vec<Value>| {
         let mut element = json!({ "class": class, "virtualId": id, "bounds": [0, 0, 100, 100], "shown": true, "enabled": true, "children": children });
         if let Some(checked) = checked {
@@ -427,6 +427,11 @@ fn a_compose_switch_has_its_role_and_other_controls_keep_theirs() {
         element
     };
     let named = |id: i64, class: &str, checked| element(id, "android.view.View", checked, vec![element(id + 1_000_000_000, class, None, vec![])]);
+    let tab = |id: i64, how: &str| {
+        let mut tab = named(id, "android.view.View", None);
+        tab[how] = true.into();
+        tab
+    };
     let root = element(
         1,
         "android.view.ViewGroup",
@@ -436,6 +441,8 @@ fn a_compose_switch_has_its_role_and_other_controls_keep_theirs() {
             named(3, "android.widget.CheckBox", Some(false)),
             named(4, "android.view.View", None),
             element(5, "android.view.View", Some(true), vec![element(6, "android.view.View", None, vec![])]),
+            tab(7, "clickable"),
+            tab(8, "selected"),
         ],
     );
     let screen = json!({ "width": 1080, "height": 2400, "densityDpi": 420, "rotation": 0 });
@@ -443,7 +450,8 @@ fn a_compose_switch_has_its_role_and_other_controls_keep_theirs() {
     let views = read(dump.to_string().as_bytes(), Limits::default(), &call(5000)).unwrap();
     let roles: Vec<_> = views.tree.windows[0].nodes[1..].iter().map(|node| (node.class.as_deref().unwrap(), node.role_description.as_deref())).collect();
     const VIEW: (&str, Option<&str>) = ("android.view.View", None);
-    assert_eq!(roles, [("android.view.View", Some("Switch")), ("android.widget.CheckBox", None), VIEW, VIEW, VIEW, VIEW]);
+    const TAB: (&str, Option<&str>) = ("android.view.View", Some("Tab"));
+    assert_eq!(roles, [("android.view.View", Some("Switch")), ("android.widget.CheckBox", None), VIEW, VIEW, VIEW, VIEW, TAB, TAB]);
 }
 
 #[test]

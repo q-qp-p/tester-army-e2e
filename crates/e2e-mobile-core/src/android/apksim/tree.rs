@@ -257,12 +257,18 @@ const HOST: i64 = -1;
 /// How far Compose numbers the child that names the role of an element from the element.
 const ROLE_CHILD: i64 = 1_000_000_000;
 
-/// The one role of an element with a checked state that has no class of its own. A device gives it in words, which the engine
-/// leaves out.
-fn names_a_switch(view: &View, parent: Option<&View>) -> bool {
-    let Some(parent) = parent.filter(|parent| parent.checked.is_some()) else { return false };
-    let is_role = parent.virtual_id.is_some_and(|id| view.virtual_id == Some(id + ROLE_CHILD));
-    is_role && view.class.as_deref() == Some("android.view.View")
+/// The role an element names that has no class of its own. A device gives it in words, which the engine leaves out, and Compose
+/// has two of them: a switch, which has a checked state, and a tab, which takes a click unless it is selected.
+fn role_in_words(view: &View, parent: Option<&View>) -> Option<&'static str> {
+    let parent = parent?;
+    let named = view.virtual_id?.checked_sub(ROLE_CHILD)?;
+    if parent.virtual_id != Some(named) || view.class.as_deref() != Some("android.view.View") {
+        return None;
+    }
+    match parent.checked {
+        Some(_) => Some("Switch"),
+        None => (parent.clickable || parent.selected).then_some("Tab"),
+    }
 }
 
 impl Walk<'_> {
@@ -306,7 +312,7 @@ impl Walk<'_> {
             resource_id: [&view.resource_id, &view.id].into_iter().find_map(|id| filled(id).filter(|id| !id.starts_with("#0x"))),
             text: filled(&view.text),
             description: filled(&view.desc),
-            role_description: names_a_switch(view, parent).then(|| "Switch".to_owned()),
+            role_description: role_in_words(view, parent).map(str::to_owned),
             ..Node::default()
         });
         for (order, child) in children.into_iter().take(kept).enumerate() {

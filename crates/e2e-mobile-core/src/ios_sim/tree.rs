@@ -30,11 +30,11 @@ pub mod kind {
     pub const STATUS_BAR: u16 = ElementType::StatusBar as u16;
     pub const TABLE: u16 = ElementType::Table as u16;
     pub const COLLECTION_VIEW: u16 = ElementType::CollectionView as u16;
+    pub const SLIDER: u16 = ElementType::Slider as u16;
     pub const PAGE_INDICATOR: u16 = ElementType::PageIndicator as u16;
     pub const PROGRESS_INDICATOR: u16 = ElementType::ProgressIndicator as u16;
     pub const ACTIVITY_INDICATOR: u16 = ElementType::ActivityIndicator as u16;
     pub const PICKER_WHEEL: u16 = ElementType::PickerWheel as u16;
-    pub const SLIDER: u16 = ElementType::Slider as u16;
     pub const SWITCH: u16 = ElementType::Switch as u16;
     pub const TOGGLE: u16 = ElementType::Toggle as u16;
     pub const LINK: u16 = ElementType::Link as u16;
@@ -242,6 +242,8 @@ pub fn element_kind(automation: u16, traits: u64, class: &str) -> u16 {
         // A checkbox of a web page, which has no UIKit class. A toggle button of UIKit stays a button.
         kind::BUTTON if has(TOGGLE_BUTTON) && class == "NSObject" => SWITCH,
         0 if has(TEXT_ENTRY) && has(SECURE) => SECURE_TEXT_FIELD,
+        // A range input of a web page.
+        0 if class == "UISlider" => SLIDER,
         0 => BY_TRAIT.iter().find(|(bit, _)| has(*bit)).map_or(OTHER, |(_, kind)| *kind),
         1..=8 => [APPLICATION, WINDOW, SHEET, DRAWER, GROUP, kind::ALERT, DIALOG, REMOTE][usize::from(automation) - 1],
         kind => kind,
@@ -392,7 +394,12 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
         // All that is in a link or a heading of a web page has its trait too.
         let is_part_of =
             |bit: u32| open.iter().rev().skip(1).map(|(holder, ..)| &elements[*holder]).any(|holder| holder.has(bit) && holder.label.contains(&element.label));
-        let kind = if element.kind == LINK && element.has(trait_bit::STATIC_TEXT) && is_part_of(trait_bit::LINK) { STATIC_TEXT } else { element.kind };
+        let is_content = [trait_bit::STATIC_TEXT, trait_bit::IMAGE, trait_bit::HEADING].into_iter().any(|bit| element.has(bit));
+        let kind = if element.kind == LINK && is_content && is_part_of(trait_bit::LINK) {
+            element_kind(0, element.traits & !(1 << trait_bit::LINK), &element.class)
+        } else {
+            element.kind
+        };
         nodes.push(RawNode {
             subrole: text(&element.class),
             role_description: role.map(str::to_owned),
@@ -839,6 +846,7 @@ mod tests {
         assert_eq!(name(element_kind(9, 1 | 1 << 53, "NSObject")), "Switch");
         assert_eq!(name(element_kind(9, 1 | 1 << 53, "UIButton")), "Button");
         assert_eq!(name(element_kind(0, 1 << 28, "_UIFloatingTabBarItemView")), "Button");
+        assert_eq!(name(element_kind(0, 0, "UISlider")), "Slider");
         assert_eq!(name(element_kind(0, 0, "")), "Other");
         assert_eq!(name(element_kind(8, 0, "")), "Other", "content of another process has no name of its own");
         // `kAXLaunchIconTrait`, for which XCTest answers Icon as well.
@@ -986,10 +994,11 @@ mod tests {
     }
 
     #[test]
-    fn the_words_of_a_link_or_a_heading_of_a_page_are_not_another_one() {
+    fn the_content_of_a_link_or_a_heading_of_a_page_is_not_another_one() {
         const TITLE: u64 = 1 << trait_bit::HEADING;
         const WORDS: u64 = 1 << trait_bit::STATIC_TEXT;
         const ANCHOR: u64 = 1 << trait_bit::LINK;
+        const PICTURE: u64 = 1 << trait_bit::IMAGE;
         let mut elements = app();
         elements.push(el(2, WEB_VIEW, "", [0.0, 100.0, 390.0, 600.0]));
         for (depth, traits, label, y) in [
@@ -1000,14 +1009,19 @@ mod tests {
             (3, TITLE, "News", 300.0),
             (4, TITLE | ANCHOR, "News", 300.0),
             (5, TITLE | ANCHOR | WORDS, "News", 300.0),
+            (3, ANCHOR, "Logo Terms", 400.0),
+            (4, ANCHOR | PICTURE, "Logo", 400.0),
+            (4, ANCHOR | TITLE, "Terms", 400.0),
+            (5, ANCHOR | TITLE | WORDS, "Terms", 400.0),
         ] {
             elements.push(Element { traits, ..el(depth, element_kind(0, traits, "NSObject"), label, [20.0, y, 200.0, 30.0]) });
         }
         let tree = read(&elements, SCREEN, &ALL);
         let page: Vec<_> = tree.nodes.iter().skip_while(|node| node.role != "WebView").skip(1).map(|node| (node.role.as_str(), node.heading)).collect();
-        let expected =
-            [("Other", true), ("StaticText", false), ("Link", false), ("StaticText", false), ("Other", true), ("Link", false), ("StaticText", false)];
-        assert_eq!(page, expected);
+        const TEXT: (&str, bool) = ("StaticText", false);
+        const LINK: (&str, bool) = ("Link", false);
+        const HEADING: (&str, bool) = ("Other", true);
+        assert_eq!(page, [HEADING, TEXT, LINK, TEXT, HEADING, LINK, TEXT, LINK, ("Image", false), HEADING, TEXT]);
     }
 
     #[test]

@@ -229,6 +229,32 @@ describe('snapshot projection', () => {
     expect(total?.attributes).not.toHaveProperty('placeholder');
   });
 
+  it('names an Android control that has no label by what it holds, without nested controls, fields, and hidden parts', () => {
+    const projected = project([
+      { depth: 0, role: 'android.view.View' },
+      { depth: 1, role: 'android.view.View', roleDescription: 'Tab', selected: true },
+      { depth: 2, role: 'android.view.View' },
+      { depth: 3, role: 'android.widget.TextView', label: 'Inbox' },
+      { depth: 2, role: 'android.view.View', contentDescription: '3 unread' },
+      { depth: 1, role: 'android.widget.Button' },
+      { depth: 2, role: 'android.widget.TextView', label: 'Reply' },
+      { depth: 2, role: 'android.widget.CheckBox', label: 'To all' },
+      { depth: 2, role: 'android.widget.EditText', label: 'draft', value: 'draft', editable: true },
+      { depth: 2, role: 'android.widget.TextView', label: 'Sending', invisible: true },
+      { depth: 1, role: 'android.widget.Button', contentDescription: 'Close' },
+      { depth: 2, role: 'android.widget.TextView', label: 'X' },
+    ]);
+    const named = projected.index.flatMap(({ node: { role, name } }) => (role === 'group' || role === 'tab' || role === 'button' ? [[role, name]] : []));
+    expect(named).toEqual([
+      ['group', undefined],
+      ['tab', 'Inbox, 3 unread'],
+      ['group', undefined],
+      ['group', '3 unread'],
+      ['button', 'Reply'],
+      ['button', 'Close'],
+    ]);
+  });
+
   it('reads an Android node described as a Link as a link, once per name', () => {
     const projected = project([
       { depth: 0, role: 'android.widget.FrameLayout' },
