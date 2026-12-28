@@ -112,6 +112,12 @@ fn base(ax_role: &str) -> &'static str {
     }
 }
 
+/// Whether an element is a secure text field whose `AXValue` must never be read into snapshots or option lists.
+#[cfg(target_os = "macos")]
+pub fn is_secure_field(ax_role: &str, subrole: Option<&str>) -> bool {
+    ax_role == "AXSecureTextField" || subrole == Some("AXSecureTextField")
+}
+
 /// The name macOS draws for a window's title-bar button, which has no title of its own.
 #[cfg(target_os = "macos")]
 pub fn window_control_name(subrole: Option<&str>) -> Option<&'static str> {

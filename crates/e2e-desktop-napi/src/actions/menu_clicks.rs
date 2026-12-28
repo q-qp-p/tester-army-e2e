@@ -6,11 +6,25 @@ use crate::ax::Element;
 use crate::failure::{Failure, Outcome, codes};
 use crate::status_items;
 use crate::windows;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// How long a press on a menu button waits for a menu before trying `AXShowMenu` as a fallback.
+pub(super) const MENU_FALLBACK_WAIT: Duration = Duration::from_millis(500);
+
+/// Whether a menu opened by the action is visible now, either as a menu-layer window of `pid` or as an `AXMenu` child
+/// of `element` (which covers XPC open/save panel menus owned by another process).
+pub(super) fn is_shown(pid: i32, element: Option<&Element>, before: usize) -> bool {
+    windows::open_menus(pid) > before || element.is_some_and(|button| select::current_menu(button).ok().flatten().is_some())
+}
+
+/// Waits a moment for a menu an action opened to show, so the next read finds it; returns whether one showed.
+pub(super) fn shown_within(pid: i32, element: Option<&Element>, before: usize, wait: Duration, deadline: Instant) -> bool {
+    until(deadline.min(Instant::now() + wait), || is_shown(pid, element, before))
+}
 
 /// Waits a moment for a menu an action opened to show, so the next read finds it; an action that opens none waits it out and is still done.
-pub(super) fn shown(pid: i32, before: usize, deadline: Instant) {
-    until(deadline.min(Instant::now() + MENU_SHOW_WAIT), || windows::open_menus(pid) > before);
+pub(super) fn shown(pid: i32, element: Option<&Element>, before: usize, deadline: Instant) -> bool {
+    shown_within(pid, element, before, MENU_SHOW_WAIT, deadline)
 }
 
 /// Waits a moment for what a press on an item of a status menu does to the menus on screen, `before` of them: a pick

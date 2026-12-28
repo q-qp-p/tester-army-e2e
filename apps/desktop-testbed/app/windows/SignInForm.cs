@@ -211,8 +211,17 @@ class ControlsForm : QuietForm
         disabled.AutoSize = true;
         disabled.Enabled = false;
 
+        ComboBox fontSize = new ComboBox();
+        fontSize.Name = "font-size";
+        fontSize.AccessibleName = "Font size";
+        fontSize.DropDownStyle = ComboBoxStyle.DropDown;
+        fontSize.Items.AddRange(new object[] { "9", "12", "18", "24" });
+        fontSize.Text = "12";
+        fontSize.Width = 140;
+        fontSize.SelectedIndexChanged += delegate { if (fontSize.SelectedItem != null) status.Text = "Font size " + fontSize.SelectedItem; };
+
         FlowLayoutPanel stack = Column();
-        stack.Controls.AddRange(new Control[] { items, note, options, volume, disabled, status });
+        stack.Controls.AddRange(new Control[] { items, note, options, fontSize, volume, disabled, status });
         Controls.Add(stack);
     }
 }

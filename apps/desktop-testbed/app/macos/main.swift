@@ -206,8 +206,99 @@ final class HandoffField: NSTextField {
   }
 }
 
+/// A custom menu button whose `AXPress` is a no-op and whose `AXShowMenu` opens a popup menu, matching toolbar menu
+/// buttons that require the `AXShowMenu` fallback.
+final class ShowMenuButton: NSView {
+  let label: String
+  var onPick: ((String) -> Void)?
+
+  init(label: String) {
+    self.label = label
+    super.init(frame: NSRect(x: 0, y: 0, width: 96, height: 22))
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  override var intrinsicContentSize: NSSize { NSSize(width: 96, height: 22) }
+
+  override func draw(_ dirtyRect: NSRect) {
+    NSColor.controlColor.setFill()
+    bounds.fill()
+    (label as NSString).draw(at: NSPoint(x: 4, y: 3), withAttributes: nil)
+  }
+
+  override func isAccessibilityElement() -> Bool { true }
+  override func accessibilityRole() -> NSAccessibility.Role? { .menuButton }
+  override func accessibilityLabel() -> String? { label }
+  override func accessibilityPerformPress() -> Bool { true }
+
+  override func accessibilityPerformShowMenu() -> Bool {
+    let menu = NSMenu(title: label)
+    for title in ["Toolbar One", "Toolbar Two"] {
+      let item = NSMenuItem(title: title, action: #selector(picked(_:)), keyEquivalent: "")
+      item.target = self
+      menu.addItem(item)
+    }
+    DispatchQueue.main.async {
+      menu.popUp(positioning: nil, at: NSPoint(x: 0, y: self.bounds.height), in: self)
+    }
+    return true
+  }
+
+  @objc func picked(_ sender: NSMenuItem) { onPick?(sender.title) }
+}
+
+/// An `AXPopUpButton` whose menu opens as a detached standalone `NSMenu.popUp(in: nil)` rather than an `AXChildren`
+/// child, exercising detached-menu discovery inside `selectOption`.
+final class DetachedPopUpButton: NSView {
+  let label: String
+  var current = "Alpha"
+  var onPick: ((String) -> Void)?
+
+  init(label: String) {
+    self.label = label
+    super.init(frame: NSRect(x: 0, y: 0, width: 96, height: 22))
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  override var intrinsicContentSize: NSSize { NSSize(width: 96, height: 22) }
+
+  override func draw(_ dirtyRect: NSRect) {
+    NSColor.controlColor.setFill()
+    bounds.fill()
+    (current as NSString).draw(at: NSPoint(x: 4, y: 3), withAttributes: nil)
+  }
+
+  override func isAccessibilityElement() -> Bool { true }
+  override func accessibilityRole() -> NSAccessibility.Role? { .popUpButton }
+  override func accessibilityLabel() -> String? { label }
+  override func accessibilityValue() -> Any? { current }
+
+  override func accessibilityPerformPress() -> Bool {
+    let menu = NSMenu(title: label)
+    for title in ["Alpha", "Beta"] {
+      let item = NSMenuItem(title: title, action: #selector(picked(_:)), keyEquivalent: "")
+      item.target = self
+      menu.addItem(item)
+    }
+    guard let win = window else { return false }
+    let pt = win.convertPoint(toScreen: convert(NSPoint(x: 0, y: 0), to: nil))
+    DispatchQueue.main.async {
+      menu.popUp(positioning: nil, at: pt, in: nil)
+    }
+    return true
+  }
+
+  @objc func picked(_ sender: NSMenuItem) {
+    current = sender.title
+    needsDisplay = true
+    onPick?(sender.title)
+  }
+}
+
 /// The second window: one control per capability, and a status line.
-final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate, NSTextFieldDelegate {
+final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate, NSTextFieldDelegate, NSComboBoxDelegate {
   var window: NSWindow?
   var popup: NSWindow?
   let opener = NSTextField()
@@ -227,6 +318,9 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
   let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
   let size = NSPopUpButton()
   let agree = NSButton(checkboxWithTitle: "Agree", target: nil, action: nil)
+  let fontSize = NSComboBox()
+  let scale = NSComboBox()
+  var fontSizeCommits = 0
 
   func show() {
     if let window { window.makeKeyAndOrderFront(nil); return }
@@ -388,7 +482,56 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
     wordCount.setAccessibilityLabel("Words")
     let words = NSStackView(views: [wordsLabel, wordCount])
 
-    let stack = NSStackView(views: [scroll, accountScroll, note, opener, tags, handoff, tabs, options, volume, disabled, enableLater, size, agree, closeTab, draft, double, pointerTargets, timelineRow, words, hoverStatus, status])
+    fontSize.addItems(withObjectValues: ["9", "12", "18", "24"])
+    fontSize.stringValue = "12"
+    fontSize.isEditable = true
+    fontSize.target = self
+    fontSize.action = #selector(choseFontSize(_:))
+    fontSize.setAccessibilityLabel("Font size")
+    fontSize.setAccessibilityIdentifier("font-size")
+    fontSize.widthAnchor.constraint(equalToConstant: 100).isActive = true
+
+    scale.addItems(withObjectValues: ["1x", "2x", "3x"])
+    scale.stringValue = "1x"
+    scale.isEditable = false
+    scale.isSelectable = false
+    scale.delegate = self
+    scale.setAccessibilityLabel("Scale")
+    scale.setAccessibilityIdentifier("scale")
+    scale.widthAnchor.constraint(equalToConstant: 100).isActive = true
+
+    let placeholderScale = NSComboBox()
+    placeholderScale.addItems(withObjectValues: ["1x", "2x", "3x"])
+    placeholderScale.stringValue = "Select…"
+    placeholderScale.isEditable = false
+    placeholderScale.isSelectable = false
+    placeholderScale.setAccessibilityLabel("Placeholder scale")
+    placeholderScale.setAccessibilityIdentifier("placeholder-scale")
+    placeholderScale.widthAnchor.constraint(equalToConstant: 96).isActive = true
+
+    let toolbarMenu = ShowMenuButton(label: "Toolbar menu")
+    toolbarMenu.setAccessibilityIdentifier("toolbar-menu")
+    toolbarMenu.onPick = { [weak self] title in self?.status.stringValue = "Toolbar \(title)" }
+
+    let detachedPopUp = DetachedPopUpButton(label: "Detached popup")
+    detachedPopUp.setAccessibilityIdentifier("detached-popup")
+    detachedPopUp.onPick = { [weak self] title in self?.status.stringValue = "Detached \(title)" }
+
+    let mode = NSPopUpButton(frame: .zero, pullsDown: true)
+    mode.addItems(withTitles: ["Mode", "Basic", "Scientific"])
+    mode.target = self
+    mode.action = #selector(choseMode(_:))
+    mode.setAccessibilityIdentifier("mode")
+
+    let quickActions = NSButton(title: "Quick actions", target: self, action: #selector(openQuickActions(_:)))
+    quickActions.setAccessibilityIdentifier("quick-actions")
+
+    let comboRow = NSStackView(views: [fontSize, scale, placeholderScale])
+    let menuRow = NSStackView(views: [options, mode, quickActions])
+    let customMenuRow = NSStackView(views: [toolbarMenu, detachedPopUp])
+    let enableRow = NSStackView(views: [disabled, enableLater, size, agree])
+
+    let stack = NSStackView(views: [scroll, accountScroll, note, opener, tags, handoff, tabs, menuRow, customMenuRow, comboRow, volume, enableRow, closeTab, draft, double, pointerTargets, timelineRow, words, hoverStatus, status])
     stack.orientation = .vertical
     stack.alignment = .leading
     stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
@@ -452,6 +595,38 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
   }
 
   @objc func slid(_ sender: NSSlider) { status.stringValue = "Volume \(Int(sender.doubleValue))" }
+
+  @objc func choseFontSize(_ sender: NSComboBox) {
+    fontSizeCommits += 1
+    status.stringValue = "Font size \(sender.stringValue) (#\(fontSizeCommits), idx \(sender.indexOfSelectedItem))"
+  }
+
+  func comboBoxSelectionDidChange(_ notification: Notification) {
+    guard (notification.object as? NSComboBox) === scale else { return }
+    let idx = scale.indexOfSelectedItem
+    if idx >= 0, let value = scale.itemObjectValue(at: idx) as? String {
+      status.stringValue = "Scale \(value)"
+    }
+  }
+
+  @objc func choseMode(_ sender: NSPopUpButton) {
+    if let title = sender.selectedItem?.title {
+      status.stringValue = "Mode \(title)"
+    }
+  }
+
+  @objc func openQuickActions(_ sender: NSButton) {
+    let menu = NSMenu(title: "Quick actions")
+    menu.addItem(withTitle: "Pin", action: #selector(choseQuick(_:)), keyEquivalent: "").target = self
+    menu.addItem(withTitle: "Archive", action: #selector(choseQuick(_:)), keyEquivalent: "").target = self
+    guard let win = sender.window else { return }
+    let pt = win.convertPoint(toScreen: sender.convert(NSPoint(x: 0, y: 0), to: nil))
+    DispatchQueue.main.async {
+      menu.popUp(positioning: nil, at: pt, in: nil)
+    }
+  }
+
+  @objc func choseQuick(_ sender: NSMenuItem) { status.stringValue = "Quick \(sender.title)" }
 
 }
 

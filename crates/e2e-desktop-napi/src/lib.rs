@@ -149,6 +149,8 @@ pub fn in_dock(pid: i32) -> Option<bool> {
 #[napi]
 pub fn forget_process(pid: i32) {
     refs::forget_process(pid);
+    #[cfg(target_os = "macos")]
+    windows::forget_process(pid);
 }
 
 #[napi(object)]

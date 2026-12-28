@@ -1234,4 +1234,43 @@ describe('projectSnapshot', () => {
     const scrollbarIds = (screen: typeof first) => main(screen).filter((node) => node.role === 'scrollbar').map((node) => node.ref.id);
     expect(scrollbarIds(second)).toEqual(scrollbarIds(first));
   });
+
+  it('projects toolbar menu buttons as expandable buttons with their open menu items', () => {
+    const screen = projectSnapshot(
+      {
+        snapshot_id: 's',
+        tree: {
+          role: 'window',
+          name: 'Calculator',
+          children: [
+            {
+              role: 'toolbar',
+              children: [
+                {
+                  role: 'menubutton',
+                  name: 'Mode',
+                  ref_id: '@s:e1',
+                  states: ['expanded'],
+                  available_actions: ['Click', 'Expand', 'Collapse'],
+                  children: [
+                    {
+                      role: 'menu',
+                      children: [
+                        { role: 'menuitem', name: 'Basic', ref_id: '@s:e2', available_actions: ['Click'] },
+                        { role: 'menuitem', name: 'Scientific', ref_id: '@s:e3', available_actions: ['Click'] },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      minter(),
+    );
+    const mode = all(screen.root).find((node) => node.name === 'Mode');
+    expect(mode).toMatchObject({ role: 'button', states: { expanded: true } });
+    expect(all(screen.root).filter((node) => node.role === 'menuitem').map((node) => node.name)).toEqual(['Basic', 'Scientific']);
+  });
 });

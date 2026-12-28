@@ -298,24 +298,96 @@ describe('DesktopSurface: select', () => {
     const { surface, fake, byTestId } = await launched({
       act: [
         failure('ELEMENT_NOT_FOUND', 'not_delivered'),
+        failure('ELEMENT_NOT_FOUND', 'not_delivered', 'the list has no option "Arial" (available: "Helvetica", "Times", "Menlo")'),
         failure('ELEMENT_NOT_FOUND', 'delivered_unverified', 'the list has no option "Enterprise", and its menu did not close', { menu: 'open' }),
         failure('ACTION_FAILED', 'delivered_unverified'),
         failure('ELEMENT_NOT_FOUND', 'delivered_unverified'),
       ],
     });
     await expect(surface.perform(byTestId('plan'), { kind: 'selectOption', value: 'Team' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/no option "Team"/) });
+    await expect(surface.perform(byTestId('plan'), { kind: 'selectOption', value: 'Arial' }, operation())).rejects.toMatchObject({
+      code: 'NOT_ACTIONABLE',
+      message: 'the list has no option "Arial" (available: "Helvetica", "Times", "Menlo")',
+    });
     await expect(surface.perform(byTestId('plan'), { kind: 'selectOption', value: 'Enterprise' }, operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', retryable: false, message: expect.stringMatching(/menu is still open/) });
     await expect(surface.perform(byTestId('plan'), { kind: 'selectOption', value: 'Team' }, operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
     await expect(surface.perform(byTestId('plan'), { kind: 'selectOption', value: 'Team' }, operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', message: expect.not.stringMatching(/menu is still open/) });
-    expect(fake.acted()).toEqual(['select', 'select', 'select', 'select']);
+    expect(fake.acted()).toEqual(['select', 'select', 'select', 'select', 'select']);
   });
 
-  it('never types a missing option into an editable combo box as free text: a select there is refused, and nothing is sent', async () => {
-    const editable = screen('w-mine', { name: 'Form', children: [{ role: 'combobox', name: 'Plan', ref_id: '@s5:e1', available_actions: ['Click', 'SetValue', 'SetFocus'] }] });
-    const { surface, fake } = await launched({ snapshot: [editable] }, { observe: false });
+  it('delegates select on an editable combo box to the driver and surfaces non-policy errors with fill() guidance', async () => {
+    const editable = screen('w-mine', { name: 'Form', children: [{ role: 'combobox', name: 'Font Size', ref_id: '@s5:e1', available_actions: ['Click', 'SetValue', 'Select', 'SetFocus'] }] });
+    const { surface, fake } = await launched(
+      {
+        snapshot: [editable],
+        act: [
+          ok({}),
+          failure('ELEMENT_NOT_FOUND', 'not_delivered', 'the list has no option "15" (available: "9", "12", "18", "24"); use fill() to enter a custom value'),
+          failure('ACTION_FAILED', 'not_delivered', 'this combo box has no dropdown list of options to select; use fill() to set its value'),
+        ],
+      },
+      { observe: false },
+    );
     const observed = await surface.observe(operation(), undefined);
-    await expect(surface.perform(observed.root.children![0]!.ref, { kind: 'selectOption', value: 'Enterprise' }, operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringMatching(/editable.*fill\(\)/) });
-    expect(inputs(fake)).toEqual([]);
+    const ref = observed.root.children![0]!.ref;
+    await surface.perform(ref, { kind: 'selectOption', value: '24' }, operation());
+    await expect(surface.perform(ref, { kind: 'selectOption', value: '15' }, operation())).rejects.toMatchObject({
+      code: 'NOT_ACTIONABLE',
+      message: 'the list has no option "15" (available: "9", "12", "18", "24"); use fill() to enter a custom value',
+    });
+    await expect(surface.perform(ref, { kind: 'selectOption', value: '15' }, operation())).rejects.toMatchObject({
+      code: 'NOT_ACTIONABLE',
+      message: expect.stringMatching(/use fill\(\)/),
+    });
+    expect(fake.acted()).toEqual(['select', 'select', 'select']);
+  });
+
+  it('taps a toolbar menu button and then taps a surfaced menu item', async () => {
+    const closed = screen('w-mine', {
+      name: 'Calculator',
+      children: [{ role: 'toolbar', children: [{ role: 'menubutton', name: 'Mode', ref_id: '@s1:e1', available_actions: ['Click', 'RightClick', 'Expand', 'Collapse'] }] }],
+    });
+    const opened = screen('w-mine', {
+      name: 'Calculator',
+      children: [
+        {
+          role: 'toolbar',
+          children: [
+            {
+              role: 'menubutton',
+              name: 'Mode',
+              ref_id: '@s2:e1',
+              states: ['expanded'],
+              available_actions: ['Click', 'RightClick', 'Expand', 'Collapse'],
+              children: [
+                {
+                  role: 'menu',
+                  children: [
+                    { role: 'menuitem', name: 'Basic', ref_id: '@s2:e2', available_actions: ['Click'] },
+                    { role: 'menuitem', name: 'Scientific', ref_id: '@s2:e3', available_actions: ['Click'] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const { surface, fake } = await launched({ snapshot: [closed, closed, opened] }, { observe: false });
+    const allNodes = (root: SemanticNode): SemanticNode[] => [root, ...(root.children ?? []).flatMap(allNodes)];
+    const first = await surface.observe(operation(), undefined);
+    const mode = allNodes(first.root).find((node) => node.role === 'button' && node.name === 'Mode')!;
+    expect(mode.states?.expanded).toBe(false);
+    await surface.perform(mode.ref, { kind: 'tap' }, operation());
+    const second = await surface.observe(operation(), undefined);
+    const modeOpen = allNodes(second.root).find((node) => node.role === 'button' && node.name === 'Mode')!;
+    expect(modeOpen.states?.expanded).toBe(true);
+    const scientific = allNodes(second.root).find((node) => node.role === 'menuitem' && node.name === 'Scientific')!;
+    await surface.perform(scientific.ref, { kind: 'tap' }, operation());
+    expect(fake.of('act').map((call) => call.args[0])).toEqual([
+      expect.objectContaining({ ref: '@s1:e1', action: 'click' }),
+      expect.objectContaining({ ref: '@s2:e3', action: 'click' }),
+    ]);
   });
 });
 

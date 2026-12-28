@@ -1074,13 +1074,12 @@ export class DesktopSurface {
   }
 
   private async select(binding: NodeBinding, label: string, operation: EngineCall): Promise<void> {
-    if (binding.role === 'combobox' && binding.actions.includes('SetValue')) {
-      throw unsupported(`this combo box is editable and takes any text, so a select of "${label}" could not tell a missing option from a chosen one; fill() it and check its value`);
-    }
     try {
       await this.tryRef('select', binding, operation, { value: label });
     } catch (cause) {
-      if (cause instanceof DriverFailure && cause.notDelivered && cause.code === 'ELEMENT_NOT_FOUND') throw notActionable(`the list has no option "${label}"`);
+      if (cause instanceof DriverFailure && cause.notDelivered && cause.code === 'ELEMENT_NOT_FOUND') {
+        throw notActionable(cause.message.includes('no option') ? cause.message : `the list has no option "${label}"`);
+      }
       if (cause instanceof DriverFailure && !cause.notDelivered && cause.details.menu === 'open') {
         throw new EngineError('ACTION_MAY_HAVE_COMMITTED', `select "${label}": ${cause.message}. The list's menu is still open`, { retryable: false, cause });
       }

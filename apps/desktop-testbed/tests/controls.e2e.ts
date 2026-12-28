@@ -223,4 +223,112 @@ test.describe('controls window', () => {
     await controls.getByRole('checkbox', 'Agree').check();
     await expect(controls.getByRole('checkbox', 'Agree')).toBeChecked();
   });
+
+  test('selects preset options on editable and read-only combo boxes in the background and lists available options on miss', async ({ controls }) => {
+    expect(frontmost()).not.toBe(TESTBED_APP);
+    const fontSize = controls.getByRole('combobox', 'Font size');
+    const scale = controls.getByRole('combobox', 'Scale');
+    const placeholderScale = controls.getByRole('combobox', 'Placeholder scale');
+
+    await fontSize.selectOption('12');
+    await expect(fontSize).toHaveValue('12');
+    await expect(controls.getByTestId('controls-status')).toHaveText('Font size 12 (#1, idx 1)');
+
+    await fontSize.selectOption('24');
+    await expect(fontSize).toHaveValue('24');
+    await expect(controls.getByTestId('controls-status')).toHaveText('Font size 24 (#2, idx 3)');
+
+    const missingEditable = await fontSize.selectOption('15').then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    expect(missingEditable).toMatchObject({
+      code: 'ACTION_FAILED',
+      message: expect.stringMatching(/no option "15" \(available: "9", "12", "18", "24"\); use fill\(\)/),
+    });
+    await expect(fontSize).toHaveValue('24');
+
+    await fontSize.focus();
+    await scale.selectOption('1x');
+    await expect(scale).toHaveValue('1x');
+    await scale.selectOption('3x');
+    await expect(scale).toHaveValue('3x');
+    await expect(controls.getByTestId('controls-status')).toHaveText('Scale 3x');
+    await scale.selectOption('1x');
+    await expect(scale).toHaveValue('1x');
+    await expect(controls.getByTestId('controls-status')).toHaveText('Scale 1x');
+
+    const placeholderMiss = await placeholderScale.selectOption('Select…').then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    expect(placeholderMiss).toMatchObject({
+      code: 'ACTION_FAILED',
+      message: expect.stringMatching(/no option "Select…" \(available: "1x", "2x", "3x"\)/),
+    });
+
+    const missingReadOnly = await scale.selectOption('4x').then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    expect(missingReadOnly).toMatchObject({
+      code: 'ACTION_FAILED',
+      message: expect.stringMatching(/no option "4x" \(available: "1x", "2x", "3x"\)/),
+    });
+    expect(String(missingReadOnly)).not.toMatch(/fill\(\)/);
+    expect(frontmost()).not.toBe(TESTBED_APP);
+  });
+
+  test('opens a pull-down menu button and AXShowMenu-fallback toolbar menu button and picks an item', async ({ controls }) => {
+    const mode = controls.getByTestId('mode');
+    await mode.tap();
+    await expect(controls.getByRole('menuitem', 'Basic')).toBeVisible();
+    await expect(controls.getByRole('menuitem', 'Scientific')).toBeVisible();
+    await controls.getByRole('menuitem', 'Scientific').tap();
+    await expect(controls.getByTestId('controls-status')).toHaveText('Mode Scientific');
+
+    await controls.getByTestId('toolbar-menu').tap();
+    await expect(controls.getByRole('menuitem', 'Toolbar One')).toBeVisible();
+    await controls.getByRole('menuitem', 'Toolbar Two').tap();
+    await expect(controls.getByTestId('controls-status')).toHaveText('Toolbar Toolbar Two');
+
+    const detachedPopUp = controls.getByRole('combobox', 'Detached popup');
+    await detachedPopUp.selectOption('Beta');
+    await expect(detachedPopUp).toHaveValue('Beta');
+    await expect(controls.getByTestId('controls-status')).toHaveText('Detached Beta');
+
+    await detachedPopUp.tap();
+    await expect(controls.getByRole('menuitem', 'Alpha')).toBeVisible();
+    await detachedPopUp.selectOption('Alpha');
+    await expect(detachedPopUp).toHaveValue('Alpha');
+    await expect(controls.getByRole('menuitem', 'Alpha')).toHaveCount(0);
+
+    await detachedPopUp.tap();
+    await expect(controls.getByRole('menuitem', 'Alpha')).toBeVisible();
+    await detachedPopUp.selectOption('Alpha');
+    await expect(controls.getByRole('menuitem', 'Alpha')).toHaveCount(0);
+
+    await detachedPopUp.tap();
+    await expect(controls.getByRole('menuitem', 'Alpha')).toBeVisible();
+    const detachedMiss = await detachedPopUp.selectOption('Ghost').then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    expect(detachedMiss).toMatchObject({
+      code: 'ACTION_FAILED',
+      message: expect.stringMatching(/no option "Ghost" \(available: "Alpha", "Beta"\)/),
+    });
+    await expect(controls.getByRole('menuitem', 'Alpha')).toHaveCount(0);
+  });
+
+  test('surfaces a standalone detached popup menu only in its owning window even when another window is active', async ({ screen, controls, context }) => {
+    const signIn = await context.waitForScreen({ title: /^Sign/ });
+    await signIn.activate();
+    await controls.getByRole('button', 'Quick actions').tap();
+    await expect(controls.getByRole('menuitem', 'Pin')).toBeVisible();
+    await expect(controls.getByRole('menuitem', 'Archive')).toBeVisible();
+    await expect(screen.getByRole('menuitem', 'Pin')).toHaveCount(0);
+    await controls.getByRole('menuitem', 'Pin').tap();
+    await expect(controls.getByTestId('controls-status')).toHaveText('Quick Pin');
+  });
 });

@@ -14,7 +14,11 @@ pub(super) const KEY_SETTLE_UNREAD: Duration = Duration::from_millis(30);
 /// Types text into the focused element `entry` names.
 pub(super) fn type_text(entry: &Entry, text: &str, physical: bool, deadline: Instant) -> Outcome<()> {
     let window = window_of(entry, "typing")?;
-    type_into(entry.pid, &window, Some(&entry.element), text, physical, deadline)
+    let window_id = match entry.home {
+        Home::Window(window_id) => Some(window_id),
+        Home::StatusItems => None,
+    };
+    type_into(entry.pid, window_id, &window, Some(&entry.element), text, physical, deadline)
 }
 
 /// Types text into a window of `pid` without naming a focused control, for apps such as Calculator whose window takes
@@ -24,7 +28,7 @@ pub fn type_window(pid: i32, window_id: u32, text: &str, physical: bool, input_i
         // A call given up on before it began reads nothing either.
         go("type")?;
         let window = windows::find(pid, window_id)?;
-        type_into(pid, &window, None, text, physical, deadline)
+        type_into(pid, Some(window_id), &window, None, text, physical, deadline)
     })
 }
 
@@ -211,7 +215,7 @@ fn is_disabled(element: &Element) -> Outcome<bool> {
     Ok(stalled(element.attribute("AXEnabled")).map_err(|error| unread(error, "type"))?.and_then(|value| value.boolean()) == Some(false))
 }
 
-fn type_into(pid: i32, window: &Element, element: Option<&Element>, text: &str, physical: bool, deadline: Instant) -> Outcome<()> {
+fn type_into(pid: i32, window_id: Option<u32>, window: &Element, element: Option<&Element>, text: &str, physical: bool, deadline: Instant) -> Outcome<()> {
     // Text sent to the app goes to its key window, which must be the one the field is in, as for `press`.
     if !physical {
         key_window(pid, window)?;
@@ -374,6 +378,12 @@ fn type_into(pid: i32, window: &Element, element: Option<&Element>, text: &str, 
                     };
                     return Err(Failure::refused(codes::ACTION_FAILED, message));
                 }
+            }
+            if last.is_none()
+                && let Some(window_id) = window_id
+            {
+                go("type")?;
+                windows::record_window_action(pid, window_id, None);
             }
             sent_to.replace(Some((target, count)));
             Ok(())

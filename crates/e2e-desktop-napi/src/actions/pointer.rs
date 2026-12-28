@@ -122,7 +122,15 @@ pub(super) fn physical(entry: &Entry, action: Pointer) -> Outcome<()> {
     // Raising the window and the hit test can take a second on a slow app: the caller may have given up meanwhile. The
     // pointer's move can reveal a control over the element (a row's inline button): the first click checks the point
     // again. A double-click's second click follows at once, as part of the same gesture.
-    input::pointer(x, y, action, &|click| if click == 1 { still_aimed(|| aim_at(&entry.element, x, y)) } else { go("pointer") })
+    input::pointer(x, y, action, &|click| {
+        if click == 1 {
+            still_aimed(|| aim_at(&entry.element, x, y))?;
+            record_entry_action(entry, Some(&entry.element));
+            Ok(())
+        } else {
+            go("pointer")
+        }
+    })
 }
 
 /// Whether a click may go: the caller still wants it, the point still lands on the element, and the caller still
@@ -254,7 +262,9 @@ pub fn pointer_at(x: f64, y: f64, kind: &str, input_id: Option<u32>, deadline: I
                 // caller once more after that check, which waits on the app.
                 Some(target) if click == 1 => {
                     window_takes_point(target, x, y)?;
-                    go("pointer")
+                    go("pointer")?;
+                    windows::record_window_action(target.pid, target.window, None);
+                    Ok(())
                 }
                 _ => Ok(()),
             }
