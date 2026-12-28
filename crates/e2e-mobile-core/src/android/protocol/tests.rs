@@ -125,6 +125,7 @@ fn both_sides_number_the_operations_and_refusals_alike() {
         ("PERMISSIONS", Permissions),
         ("KEYBOARD", Keyboard),
         ("NEWEST_APP", NewestApp),
+        ("HAS_CRASHED", HasCrashed),
     ];
     for (name, operation) in operations {
         assert_eq!(number(&core, name), operation as u8, "{name}");

@@ -31,6 +31,7 @@ pub enum Operation {
     Keyboard = 22,
     NewestApp = 23,
     Bind = 24,
+    HasCrashed = 25,
 }
 
 /// The status of a refusal, when it is one the driver acts on.

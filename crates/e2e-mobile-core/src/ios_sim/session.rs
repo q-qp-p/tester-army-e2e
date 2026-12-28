@@ -2,8 +2,8 @@
 
 use super::ax::{Accessibility, App};
 use super::device::{
-    Build, Device, Family, Keyboards, LinkPrompt, LocaleSetting, Simulators, bundle_info, bundle_of_process, ends_within, is_running, privacy_services,
-    process_name,
+    Build, Device, Family, Keyboards, LinkPrompt, LocaleSetting, Simulators, bundle_info, bundle_of_process, claims_link, ends_within, is_running,
+    privacy_services, process_name,
 };
 use super::field::{Focused, Keyboard, POLL, Target, Touch, check_typeable, focused, needs_paste, needs_shift, took_paste};
 use super::hid::{self, Ending, Hid};
@@ -95,6 +95,9 @@ const PERMISSION_END: Duration = Duration::from_millis(500);
 
 /// How long putting a setting back may take once the call it belongs to has no time left.
 const RESTORE_LIMIT: Duration = Duration::from_secs(5);
+
+/// How long an app that a link opens gets to start, or the one before it to end.
+const LINK_STARTS: Duration = Duration::from_secs(5);
 
 const DEFAULT_QUALITY: u8 = 80;
 
@@ -991,7 +994,7 @@ impl State {
         let Some(bundle_id) = &params.bundle_id else {
             let url = params.url.as_deref().ok_or_else(|| DriverFailure::invalid_argument("openApp takes an app, a url, or both"))?;
             let before = self.accessibility.front(call)?.pid;
-            self.open_url(url, call)?;
+            self.open_url(url, None, call)?;
             // The app that is in front may handle the link itself, so no change is an answer too.
             self.until(Duration::from_secs(2), call, |state, call| Ok(state.accessibility.frontmost(call)?.is_some_and(|front| front.pid != before)))?;
             return self.foreground_app(call)?.ok_or_else(|| {
@@ -1002,22 +1005,47 @@ impl State {
         // The app may be up already, and then needs no time to start.
         let warm =
             !params.relaunch && self.accessibility.frontmost(call)?.and_then(|app| self.describe(app.pid)).is_some_and(|app| app.bundle_id == *bundle_id);
-        let launch = |state: &Self| change(&state.touched, call, || state.device.launch(bundle_id, &params.arguments, &params.environment, params.relaunch));
+        let plain = params.arguments.is_empty() && params.environment.is_empty();
+        let link = params.url.as_deref().filter(|url| plain && !warm && app.bundle.as_deref().is_some_and(|bundle| claims_link(bundle, url)));
+        let running = if link.is_some() { self.device.app_pid(bundle_id, call)? } else { None };
+        let first_link = link.filter(|_| params.relaunch || running.is_none());
+        let launch = |state: &mut Self| match first_link {
+            Some(url) => state.start_with_link(bundle_id, url, call),
+            None => change(&state.touched, call, || state.device.launch(bundle_id, &params.arguments, &params.environment, params.relaunch)),
+        };
         let mut pid = launch(self)?;
         if !warm {
             self.wait_for_launch(pid, bundle_id, call)?;
-            // On a busy Mac the request that found the app up can come too early for it, and then none gets an answer.
-            if params.relaunch && self.never_answers(pid, call)? {
+            // On a busy Mac the request that found the app up can come too early for it, and then none gets an answer. A link
+            // may do something each time it opens, so an app that one started is not started again.
+            if params.relaunch && first_link.is_none() && self.never_answers(pid, call)? {
                 pid = launch(self)?;
                 self.wait_for_launch(pid, bundle_id, call)?;
             }
         }
         let info = ForegroundAppInfo { bundle_id: bundle_id.clone(), name: app.info.name, pid: u32::try_from(pid).ok() };
         self.app = Some((pid, info.clone()));
-        if let Some(url) = &params.url {
-            self.open_url(url, call)?;
+        if let Some(url) = params.url.as_deref().filter(|_| first_link.is_none()) {
+            self.open_url(url, None, call).map_err(DriverFailure::delivered)?;
         }
         Ok(info)
+    }
+
+    /// Starts an app that is not running, or ends it first, with a link. Many apps build the screens behind the one a link names
+    /// only from the link they start with, and may lose one that comes while they start.
+    fn start_with_link(&mut self, bundle_id: &str, url: &str, call: &Call) -> Outcome<i32> {
+        if let Some(pid) = self.device.app_pid(bundle_id, call)? {
+            change(&self.touched, call, || self.device.terminate(bundle_id))?;
+            if !ends_within(pid, LINK_STARTS, call)? {
+                return Err(DriverFailure::engine(format!("{bundle_id} did not end, so the link was not opened")).delivered());
+            }
+        }
+        self.open_url(url, Some(bundle_id), call)?;
+        call.until(LINK_STARTS, POLL, || self.device.app_pid(bundle_id, call))?.ok_or_else(|| {
+            DriverFailure::new(DriverErrorCode::AppNotOpen, format!("the link did not start {bundle_id}"))
+                .delivered()
+                .with_hint("another installed app may claim the same scheme")
+        })
     }
 
     /// Waits until the app is in front and draws. A request it gets before that may stay without an answer for good.
@@ -1071,21 +1099,24 @@ impl State {
         Ok(elements.is_some_and(|elements| elements.list.iter().any(|element| element.kind == tree::kind::ALERT)))
     }
 
-    /// Opens a link, and answers the question whether to leave the app in front for the one that handles it.
-    fn open_url(&mut self, url: &str, call: &Call) -> Outcome<()> {
+    /// Opens a link, and answers the question whether to leave the app in front for the one that handles it. An app the link
+    /// `starts` is up only after that question, so it ends the wait for one, also when it asks for a permission first.
+    fn open_url(&mut self, url: &str, starts: Option<&str>, call: &Call) -> Outcome<()> {
         change(&self.touched, call, || self.device.open_url(url))?;
         if url.starts_with("https:") || url.starts_with("http:") {
             return Ok(());
         }
         let mut found = None;
-        self.until(Duration::from_millis(1200), call, |state, call| {
-            if state.accessibility.frontmost(call)?.is_none_or(|front| !is_home(front.pid)) {
-                return Ok(false);
+        self.until(if starts.is_some() { LINK_STARTS } else { Duration::from_millis(1200) }, call, |state, call| {
+            let Some(front) = state.accessibility.frontmost(call)? else { return Ok(false) };
+            if !is_home(front.pid) {
+                return Ok(starts.is_some_and(|app| state.describe(front.pid).is_some_and(|front| front.bundle_id == app)));
             }
             let asked = state.look(None, call)?.list;
             // Another prompt that came up just then is the test's to answer.
+            let alert = asked.iter().any(|element| element.kind == tree::kind::ALERT);
             found = tree::link_button(&asked, state.link_prompts()).map(|button| (button, asked));
-            Ok(found.is_some())
+            Ok(found.is_some() || (alert && starts.map_or(Ok(None), |app| state.device.app_pid(app, call))?.is_some()))
         })?;
         found.map_or(Ok(()), |(button, asked)| self.answer(&button, &asked, call))
     }

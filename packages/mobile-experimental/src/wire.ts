@@ -192,7 +192,8 @@ export type AppOpenParams = {
  */
 bundleId?: string,
 /**
- * A link to open in the app.
+ * A link to open in the app. It is what starts one that does not run, unless iOS would open the link elsewhere or the app
+ * needs arguments, which a link cannot carry there.
  */
 url?: string,
 /**
@@ -411,7 +412,7 @@ export type DoctorReport = {
  */
 ok: boolean, checks: Array<DoctorCheck>, };
 
-export type DriverErrorCode = "INVALID_CONFIG" | "INVALID_ARGUMENT" | "APP_NOT_OPEN" | "APP_NOT_INSTALLED" | "ELEMENT_NOT_FOUND" | "ELEMENT_NOT_ACTIONABLE" | "UNSUPPORTED_CAPABILITY" | "DEVICE_BUSY" | "ENGINE_FAILURE" | "TIMEOUT" | "CANCELLED";
+export type DriverErrorCode = "INVALID_CONFIG" | "INVALID_ARGUMENT" | "APP_NOT_OPEN" | "APP_CRASHED" | "APP_NOT_INSTALLED" | "ELEMENT_NOT_FOUND" | "ELEMENT_NOT_ACTIONABLE" | "UNSUPPORTED_CAPABILITY" | "DEVICE_BUSY" | "ENGINE_FAILURE" | "TIMEOUT" | "CANCELLED";
 
 export type DriverFailure = { code: DriverErrorCode, message: string,
 /**

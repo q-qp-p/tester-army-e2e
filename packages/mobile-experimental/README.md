@@ -219,6 +219,14 @@ covers them. These parts differ:
   `driver` in place of `client`. Its operations answer `{ ok: true, value }` or
   `{ ok: false, error }`. There is no `selection`, and the driver has no command
   for the system text size or animations.
+- **Links into a closed app:** `screen.navigate()` starts the app with the link
+  itself, so the app builds the screens behind the linked one. An iOS simulator
+  does this for a custom scheme the app declares, when the target has no launch
+  arguments. Otherwise, and on a physical iPhone, the app starts first and then
+  gets the link.
+- **Crashed apps on Android:** `app.open()` and `screen.navigate()` restart an app
+  that shows its crash dialog, with the target's launch arguments and
+  permissions.
 - **Keyboard on Android:** the device's own keyboard stays in use and covers the
   lower part of the screen after a fill. `@e2e-dev/mobile` types with one that
   shows nothing. Call `screen.keyboard.dismiss()` before you tap something under

@@ -63,6 +63,7 @@ export function translateError(cause: unknown, operation: string, where?: string
     case 'INVALID_ARGUMENT':
       return new TestError('INVALID_ARGUMENT', text, options);
     case 'APP_NOT_OPEN':
+    case 'APP_CRASHED':
       return new EngineError('INVALID_STATE', text, options);
     case 'APP_NOT_INSTALLED':
       return new ConfigurationError('TEST_SETUP_FAILED', text, { cause });
@@ -93,6 +94,10 @@ export function isHeldElsewhere(error: unknown): boolean {
 export function isUnreadableScreen(error: unknown): boolean {
   const failure = driverFailure(error);
   return failure !== undefined && !failure.delivered && failure.retryable;
+}
+
+export function isAppCrashed(error: unknown): boolean {
+  return driverFailure(error)?.code === 'APP_CRASHED';
 }
 
 export function isAppNotOpen(error: unknown): boolean {

@@ -99,6 +99,7 @@ fn family_of(product_family: i32) -> Option<Family> {
 /// An installed app, and where its files are on this Mac.
 pub struct App {
     pub info: InstalledAppInfo,
+    pub bundle: Option<PathBuf>,
     pub data: Option<PathBuf>,
     pub groups: Vec<PathBuf>,
 }
@@ -737,6 +738,7 @@ fn app(bundle_id: &str, info: &Dict) -> App {
             version: text("CFBundleShortVersionString").or_else(|| text("CFBundleVersion")),
             system: text("ApplicationType").is_some_and(|kind| kind != "User"),
         },
+        bundle: entry_text(info, "Path").map(PathBuf::from),
         data: entry(info, "DataContainer").and_then(path),
         groups: groups.into_iter().filter_map(path).collect(),
     }
@@ -944,6 +946,28 @@ pub fn bundle_info(bundle: &Path) -> Option<BundleInfo> {
     })
 }
 
+/// Whether an `.app` claims the scheme of a link, so that opening the link starts it. A web link opens in the browser, even
+/// when the app lists its scheme.
+pub fn claims_link(bundle: &Path, url: &str) -> bool {
+    let Some((scheme, _)) = url.split_once(':') else { return false };
+    if ["", "http", "https"].iter().any(|other| scheme.eq_ignore_ascii_case(other)) {
+        return false;
+    }
+    guarded(|| {
+        let info = read_plist(&bundle.join("Info.plist"))?;
+        let types = entry(as_dict(&info)?, "CFBundleURLTypes")?;
+        let claimed = types.downcast_ref::<NSArray>()?.iter().any(|kind| {
+            let schemes = as_dict(&kind).and_then(|kind| entry(kind, "CFBundleURLSchemes"));
+            let schemes = schemes.as_deref().and_then(|schemes| schemes.downcast_ref::<NSArray>());
+            schemes.is_some_and(|schemes| {
+                schemes.iter().any(|claimed| claimed.downcast_ref::<NSString>().is_some_and(|claimed| claimed.to_string().eq_ignore_ascii_case(scheme)))
+            })
+        });
+        Some(claimed)
+    })
+    .unwrap_or(false)
+}
+
 /// The file a process runs. A simulator's processes are this Mac's own.
 fn path_of_process(pid: i32) -> Option<PathBuf> {
     let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
@@ -981,6 +1005,20 @@ pub fn ends_within(pid: i32, limit: Duration, call: &Call) -> Outcome<bool> {
 mod tests {
     use super::*;
     use crate::call::CancelToken;
+
+    #[test]
+    fn an_app_claims_the_schemes_of_all_its_url_types_in_any_case() {
+        let bundle = std::env::temp_dir().join(format!("e2e-claims-{}.app", std::process::id()));
+        std::fs::create_dir_all(&bundle).expect("a bundle");
+        let info = r#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleURLTypes</key><array>
+            <dict><key>CFBundleURLName</key><string>no schemes</string></dict>
+            <dict><key>CFBundleURLSchemes</key><array><string>shop</string><string>Shop-Beta</string><string>https</string><string></string></array></dict></array></dict></plist>"#;
+        std::fs::write(bundle.join("Info.plist"), info).expect("its Info.plist");
+        let claimed = ["shop://orders/42", "SHOP://", "shop-beta://x", "shops://x", "https://shop.example", "HTTPS://shop.example", "://x", "shop"]
+            .map(|url| claims_link(&bundle, url));
+        std::fs::remove_dir_all(&bundle).expect("no bundle left");
+        assert_eq!(claimed, [true, true, true, false, false, false, false, false]);
+    }
 
     #[test]
     fn a_process_that_ends_a_moment_later_is_waited_for_and_one_that_stays_is_not() {

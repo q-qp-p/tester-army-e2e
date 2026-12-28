@@ -120,17 +120,17 @@ describe('lifecycle', () => {
     expect(h.fake.lastArgs('openApp')).toEqual(start(SETTINGS_ID));
   });
 
-  it('screen.navigate() starts the pinned app fresh before its first link, then delivers links to it as it runs', async () => {
+  it('screen.navigate() starts the pinned app fresh with its first link, then delivers links to it as it runs', async () => {
     const h = harness();
     await h.start();
     const handle = await h.open();
     const navigate = (url: string, options?: object) =>
       handle.navigate!({ url, ...(options === undefined ? {} : { options }) }, { ...operation(), origin: 'test' });
     await navigate('myapp://orders/42');
-    expect(h.fake.of('openApp')).toEqual([start(SETTINGS_ID), forward(SETTINGS_ID, { url: 'myapp://orders/42' })]);
+    expect(h.fake.of('openApp')).toEqual([{ ...start(SETTINGS_ID), url: 'myapp://orders/42' }]);
     expect(h.fake.methods()).not.toContain('snapshot');
     await navigate('https://example.com/verify');
-    expect(h.fake.of('openApp')).toHaveLength(3);
+    expect(h.fake.of('openApp').slice(1)).toEqual([forward(SETTINGS_ID, { url: 'https://example.com/verify' })]);
     for (const refused of ['file:///etc/passwd', 'intent://scan#Intent;end', 'content://contacts/people/1', 'javascript:alert(1)']) {
       await expect(navigate(refused)).rejects.toMatchObject({ code: 'POLICY_DENIED' });
     }

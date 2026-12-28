@@ -107,14 +107,112 @@ describe('context apps and settings', () => {
 
     before = await change(null);
     await navigatorFor(h)('myapp://orders/42');
-    expect(h.fake.sent(before)).toEqual([
-      opening(SETTINGS_ID, { relaunch: false, arguments: ['-Mode', 'audit'] }),
-      opening(SETTINGS_ID, { relaunch: false, url: 'myapp://orders/42' }),
-    ]);
+    expect(h.fake.sent(before)).toEqual([opening(SETTINGS_ID, { relaunch: false, arguments: ['-Mode', 'audit'], url: 'myapp://orders/42' })]);
 
     before = h.fake.calls.length;
     await handle.openApp!(undefined, operation());
     expect(h.fake.of('foregroundApp', before)).toEqual([]);
+  });
+
+  it('starts an app that crashed as a restart does, with its launch arguments and permissions', async () => {
+    const h = harness({ platform: 'android', bundleId: ANDROID_APP_PACKAGE, launchArguments: { audit: true }, permissions: { camera: 'grant' } });
+    const handle = await openHandle(h);
+    h.fake.respond('openApp', ({ bundleId, relaunch }) => {
+      if (!relaunch) throw new Refusal('APP_CRASHED', `${bundleId} crashed`);
+      return { bundleId };
+    });
+    const url = 'myapp://orders/42';
+    const grant = ['setPermission', { bundleId: ANDROID_APP_PACKAGE, permission: 'camera', state: 'grant' }];
+    for (const [act, given] of [[() => handle.openApp!(undefined, operation()), {}], [() => navigatorFor(h)(url), { url }]] as const) {
+      const before = h.fake.calls.length;
+      await act();
+      expect(h.fake.sent(before)).toEqual([
+        opening(ANDROID_APP_PACKAGE, { relaunch: false, ...given }),
+        grant,
+        opening(ANDROID_APP_PACKAGE, { arguments: ['--ez', 'audit', 'true'], ...given }),
+      ]);
+    }
+  });
+
+  it.each([[true, 1], [false, 0]])('closes an app whose first link failed after it was delivered: %s', async (delivered, closes) => {
+    const h = harness();
+    await h.start();
+    await h.open();
+    h.fake.respond('openApp', () => {
+      throw new Refusal('ENGINE_FAILURE', 'the link was refused', { delivered });
+    });
+    await expect(navigatorFor(h)('myapp://orders/42')).rejects.toMatchObject({ code: expect.any(String) });
+    await h.handle.closeApp!(operation());
+    expect(h.fake.of('closeApp')).toHaveLength(closes);
+  });
+
+  it('drops the nodes of the last screen after a link started the app again and failed', async () => {
+    const h = harness();
+    const handle = await openHandle(h);
+    const [about] = await handle.locate!({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'About', exact: true } } }, operation());
+    h.fake.respond('foregroundApp', () => ({ bundleId: SETTINGS_ID }));
+    h.fake.respond('setPermission', () => h.fake.respond('foregroundApp', () => null));
+    await contextFor(h).setPermission('camera', 'deny');
+    h.fake.respond('openApp', () => {
+      h.fake.respond('foregroundApp', () => ({ bundleId: SETTINGS_ID }));
+      throw new Refusal('ENGINE_FAILURE', 'the link was refused', { delivered: true });
+    });
+    await expect(navigatorFor(h)('myapp://orders/42')).rejects.toMatchObject({ code: expect.any(String) });
+    await expect(handle.measureViewportIntersection!(about!.ref, operation())).rejects.toMatchObject({ code: 'NODE_STALE' });
+  });
+
+  it('reads an app whose first link failed only when it is in front', async () => {
+    const read = async (front: string): Promise<unknown> => {
+      const h = harness();
+      await h.start();
+      await h.open();
+      h.fake.respond('foregroundApp', () => ({ bundleId: front }));
+      h.fake.respond('openApp', () => {
+        throw new Refusal('ENGINE_FAILURE', 'the link was refused', { delivered: true });
+      });
+      await expect(navigatorFor(h)('myapp://orders/42')).rejects.toMatchObject({ code: expect.any(String) });
+      return h.handle.observe!({}, operation());
+    };
+    await expect(read(SETTINGS_ID)).resolves.toBeDefined();
+    await expect(read('com.example.other')).rejects.toMatchObject({ code: 'INVALID_STATE' });
+  });
+
+  it('reads no screen after the restart of a crashed app ran out of time', async () => {
+    const h = harness({ platform: 'android', bundleId: ANDROID_APP_PACKAGE });
+    const handle = await openHandle(h);
+    h.fake.respond('openApp', ({ relaunch }) => {
+      throw relaunch ? new Refusal('TIMEOUT', 'ran out of time', { delivered: true }) : new Refusal('APP_CRASHED', 'crashed');
+    });
+    h.fake.respond('foregroundApp', () => {
+      throw new Refusal('TIMEOUT', 'no time left');
+    });
+    await expect(navigatorFor(h)('myapp://orders/42')).rejects.toMatchObject({ code: expect.any(String) });
+    await expect(handle.observe!({}, operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
+  });
+
+  it('starts an app afresh after a link failed to bring it to the front, and can still close it', async () => {
+    const h = harness();
+    const handle = await openHandle(h);
+    const failLink = async (): Promise<void> => {
+      h.fake.respond('foregroundApp', () => ({ bundleId: SETTINGS_ID }));
+      h.fake.respond('setPermission', () => h.fake.respond('foregroundApp', () => null));
+      await contextFor(h).setPermission('camera', 'deny');
+      h.fake.respond('openApp', () => {
+        throw new Refusal('APP_NOT_OPEN', 'it did not come to the front', { delivered: true });
+      });
+      await expect(navigatorFor(h)('myapp://orders/42')).rejects.toMatchObject({ code: expect.any(String) });
+      h.fake.respond('openApp', () => ({ bundleId: SETTINGS_ID }));
+    };
+    await failLink();
+    await expect(handle.observe!({}, operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    await navigatorFor(h)('myapp://orders/42');
+    expect(h.fake.lastArgs('openApp')).toMatchObject({ relaunch: true, url: 'myapp://orders/42' });
+    await failLink();
+    await handle.openApp!({ launchArguments: ['--fresh'] }, operation());
+    expect(h.fake.lastArgs('openApp')).toMatchObject({ relaunch: true, arguments: ['--fresh'] });
+    await failLink();
+    await handle.closeApp!(operation());
+    expect(h.fake.of('closeApp')).toHaveLength(1);
   });
 
   it('closes only a pinned app the handle launched, once, even across an unfinished launch', async () => {
