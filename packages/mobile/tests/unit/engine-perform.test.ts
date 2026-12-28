@@ -347,6 +347,32 @@ describe('perform', () => {
     ]);
   });
 
+  it.each([
+    { nested: 'an unnamed button', inner: {}, names: ['Sort', 'Export', undefined], pressed: '@e6' },
+    { nested: 'a named button', inner: { label: 'Clear' }, names: ['Sort', 'Export', 'Clear', undefined], pressed: '@e4' },
+    { nested: 'a button with an identifier', inner: { identifier: 'clear' }, names: ['Sort', 'Export', undefined, undefined], pressed: '@e4' },
+    { nested: 'an unnamed button without a ref', inner: { ref: '' }, names: ['Sort', 'Export', undefined], pressed: '@e4' },
+  ])('taps the second SwiftUI menu on a screen, with $nested inside', async ({ inner, names, pressed }) => {
+    const h = harness();
+    h.fake.respond('capture.snapshot', () => ({
+      nodes: [
+        { ref: 'e1', index: 0, depth: 0, type: 'Application' },
+        { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'PopUpButton', label: 'Sort', rect: { x: 16, y: 45, width: 370, height: 52 } },
+        { ref: 'e3', index: 2, parentIndex: 1, depth: 2, type: 'Button', rect: { x: 32, y: 61, width: 32, height: 20 } },
+        { ref: 'e4', index: 3, parentIndex: 0, depth: 1, type: 'PopUpButton', label: 'Export', rect: { x: 16, y: 97, width: 370, height: 52 } },
+        { ref: 'e5', index: 4, parentIndex: 3, depth: 2, type: 'Image', rect: { x: 340, y: 113, width: 20, height: 20 } },
+        { ref: 'e6', index: 5, parentIndex: 3, depth: 2, type: 'Button', rect: { x: 32, y: 113, width: 47, height: 20 }, ...inner },
+        { ref: 'e7', index: 6, parentIndex: 0, depth: 1, type: 'Button', rect: { x: 16, y: 200, width: 40, height: 40 } },
+      ],
+    }));
+    await openHandle(h);
+    const button = { kind: 'role', value: { kind: 'string', value: 'button', exact: true } } as const;
+    const buttons = await h.handle.locate!({ kind: 'query', query: button }, operation());
+    expect(buttons.map((node) => node.name)).toEqual(names);
+    await h.handle.perform!(buttons[1]!.ref, { kind: 'tap' }, operation());
+    expect(h.fake.calls.filter((call) => call.method === 'interactions.press').map((call) => call.args)).toMatchObject([{ ref: pressed }]);
+  });
+
   it('refuses to uncheck a checked radio without pressing it, and checks it as any toggle', async () => {
     const h = harness();
     let medium = 'unchecked';

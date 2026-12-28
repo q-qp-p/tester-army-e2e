@@ -26,6 +26,7 @@ export interface ProjectedSnapshot {
 
 const ROLE_MAP: Readonly<Record<string, string>> = {
   button: 'button',
+  'pop-up-button': 'button',
   link: 'link',
   'text-field': 'textbox',
   textfield: 'textbox',
@@ -346,6 +347,16 @@ function roleOf(kind: string, android: boolean, parentKind: string | undefined):
   return ROLE_MAP[kind] ?? kind;
 }
 
+function isMenuTrigger(source: RawNode, parent: ProjectedNode | undefined): boolean {
+  return parent?.kind === 'pop-up-button' && !isAndroidClass(source.type) && kindOf(source) === 'button'
+    && rawName(source) === undefined && nonEmpty(source.identifier) === undefined;
+}
+
+export function menuTriggerOf(entry: ProjectedNode, index: readonly ProjectedNode[]): ProjectedNode | undefined {
+  if (entry.kind !== 'pop-up-button') return undefined;
+  return index.find((candidate) => candidate.parent === entry && candidate.ref !== '' && isMenuTrigger(candidate.raw, entry));
+}
+
 function containerKind(parent: ProjectedNode | undefined): string | undefined {
   let node = parent;
   while (node?.kind === 'other') node = node.parent;
@@ -549,7 +560,8 @@ export function projectSnapshot(
     const onKeyboard = parentOnKeyboard || keyboard.has(position) || source.keyboardOwned === true || source.role === 'UIRemoteKeyboardWindow' || isKeyboardElement(source);
     const android = isAndroidClass(source.type);
     const spelled = android || kind !== 'other' ? undefined : reactNativeValue(source.value);
-    const role = editableRole(spelled?.role ?? describedRole(source, echoedTexts.has(position)) ?? roleOf(kind, android, containerKind(parent)), source.editable);
+    const typeRole = isMenuTrigger(source, parent) ? 'group' : roleOf(kind, android, containerKind(parent));
+    const role = editableRole(spelled?.role ?? describedRole(source, echoedTexts.has(position)) ?? typeRole, source.editable);
     const editable = source.editable === true || (role !== undefined && TEXT_INPUT_ROLES.has(role));
     const fieldValue = spelled === undefined ? source.value : spelled.value;
     const value = showsHint(source, android, editable) ? '' : fieldValue;
