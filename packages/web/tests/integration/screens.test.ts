@@ -428,12 +428,12 @@ describe('screens', () => {
     });
   });
 
-  it('lists a tab too busy to say its title with an empty one, holding no other tab back', async () => {
+  it('lists a tab too busy to say its title with the title the browser shows, holding no other tab back', async () => {
     await withHandle(async ({ handle }) => {
       const opened = await handle.screens.open!(at());
       await handle.navigate({ url: '/busy' }, at(opened.id));
       const listed = await handle.screens.list({ ...at(), timeoutMs: 10_000 });
-      expect(listed.screens.map(({ title, location }) => ({ title, location }))).toEqual([{ title: 'Opener', location: `${url}/opener` }, { title: '', location: `${url}/busy` }]);
+      expect(listed.screens.map(({ title, location }) => ({ title, location }))).toEqual([{ title: 'Opener', location: `${url}/opener` }, { title: 'Busy', location: `${url}/busy` }]);
     });
   });
 
