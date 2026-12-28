@@ -676,9 +676,11 @@ export class ActionDispatcher {
   private declaredSecret(name: string): Secret {
     const secret = this.options.secrets.get(name);
     if (secret === undefined) {
+      const declared = [...this.options.secrets.keys()].map((known) => `"${known}"`).join(', ');
       throw new AgentError(
         'POLICY_DENIED',
-        `secret "${name}" was not declared in this step's params; only declared secrets can be filled`,
+        `secret "${name}" was not declared in this step's params, which declare ${declared === '' ? 'no secrets' : declared}; ` +
+          'type a value the step gives in plain text as ordinary text',
       );
     }
     return secret;
