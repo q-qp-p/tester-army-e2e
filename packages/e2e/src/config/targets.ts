@@ -31,13 +31,13 @@ export interface ResolvedTarget extends AutomationTarget {
 export const TARGET_KEYS: ReadonlySet<string> = new Set(['name', 'engine', 'appIdentity', 'environment', 'needs', 'trace', 'video', 'fullyParallel', 'failOnAppError', 'tests', 'grep', 'grepInvert']);
 
 const SERVICES_INSTEAD =
-  "Declare the process in services with server({ executable, args }) from e2e, then open it with web({ app: { service: 'frontend' } }) or list it in the target's needs";
+  "Define const frontend = server({ executable, args, host, port, autoStart: false }), with server imported from e2e, and add services: { frontend } to the config. Then open it with web({ app: { service: 'frontend' } }) or add needs: { frontend } to the target";
 
 const REMOVED_TARGET_KEYS: ReadonlyMap<string, string> = new Map([
   ['platform', 'A target gets its platform from the engine, so delete platform here or declare it on the engine'],
   [
     'app',
-    'The engine factory takes the app under test: web({ app: { url } }), mobile({ platform, app: { bundleId } }), desktop({ app: { bundleId } }). Move app.identity to appIdentity and app.environment to environment on the target itself, and app.command into services',
+    "The engine factory takes the app under test: web({ app: { url } }), mobile({ platform, app: { bundleId } }), desktop({ app: { bundleId } }). Move app.identity to appIdentity and app.environment to environment on the target itself, and app.command into services as a server() with autoStart: false, opened by name with web({ app: { service: 'frontend' } }) or added to the needs object of the target. If app.command is set and app.url has a path, keep app.url and use needs",
   ],
   ['command', SERVICES_INSTEAD],
   ['readyUrl', `${SERVICES_INSTEAD}; server() polls its own URL at its readyPath`],

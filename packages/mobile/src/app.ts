@@ -53,13 +53,13 @@ export function validateApp(declared: MobileAppOptions, platform: MobilePlatform
   if (Object.hasOwn(declared, 'command')) {
     throw new ConfigurationError(
       'INVALID_CONFIG',
-      'app.command belongs in services: add services: { frontend: server({ executable, args, host, port }) } to the config, with server imported from e2e and the host and port from app.readyUrl.',
+      'app.command belongs in services: define const frontend = server({ executable, args, host, port, autoStart: false }), with server imported from e2e and the host and port from app.readyUrl. Then add services: { frontend } to the config and needs: { frontend } to the target.',
     );
   }
   if (Object.hasOwn(declared, 'readyUrl')) {
     throw new ConfigurationError(
       'INVALID_CONFIG',
-      "app.readyUrl belongs in services: use its path as readyPath in server({ executable, args, host, port, readyPath }). If the runner does not start the app's server, remove app.readyUrl.",
+      "app.readyUrl belongs in services: use its path as readyPath in server({ executable, args, host, port, readyPath, autoStart: false }). If the runner does not start the app's server, remove app.readyUrl.",
     );
   }
   rejectUnknownKeys('app', declared, APP_KEYS);

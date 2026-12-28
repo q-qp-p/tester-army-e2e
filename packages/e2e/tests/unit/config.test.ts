@@ -363,7 +363,7 @@ describe('resolveConfig', () => {
     );
     for (const key of ['command', 'readyUrl']) {
       expect(() => resolve({ targets: [{ ...WEB, [key]: 'x' } as never] })).toThrow(
-        expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining(`target "web" sets ${key}, which targets no longer accept. Declare the process in services with server(`) }),
+        expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining(`target "web" sets ${key}, which targets no longer accept. Define const frontend = server(`) }),
       );
     }
     expect(() => resolve({ target: [] } as never)).toThrow('unknown config key "target"; did you mean "targets"?');
