@@ -6,8 +6,10 @@ description: "Understand the e2e security model: what the AI model can see and d
 ---
 
 e2e trusts the code you write and treats everything the app shows as
-untrusted. App content can't grant the model tools, credentials, or a
-larger budget.
+untrusted. App content can't grant the built-in agent tools, credentials, or a
+larger budget. Tool checks, secret handles, and credential scoping are
+enforced. Redaction is best effort: it catches accidental leaks, but don't
+rely on it as a boundary.
 
 ## How secrets stay out of the model
 
@@ -36,10 +38,10 @@ Redaction matches strings, and screenshots mask secure fields only:
   pass through. Assert the outcome, not the secret.
 - **Values not filled as a secret.** Only a configured secret's value is
   redacted. A value a sign-in sets in a cookie is not.
-- **Request credentials.** `app.headers` are sent on every request that starts
-  at the app's origin or one in `app.credentialOrigins` (even requests started
-  by a third-party page), and stay on redirects to any origin. `app.basicAuth`
-  answers a `401` from those origins only. See
+- **Request credentials.** `app.headers` are sent on every request to the
+  app's origin or one in `app.credentialOrigins`, even one a third-party page
+  starts. A redirect to any other origin drops them. `app.basicAuth` answers a
+  `401` from those origins only. See
   [request credentials](/reference/security#request-credentials).
 - **Committed recordings.** Cache entries store typed values verbatim, except
   secret fills. They aren't signed and replay with your permissions, so
@@ -54,7 +56,7 @@ The model sees your instruction, the screen as an accessibility tree, the
 redacted URL, and records of earlier steps in the test. It gets a masked
 screenshot when it asks for one or a step sets `vision`.
 
-The model can only act through declared tools. e2e validates tool calls
+The built-in agent can only act through declared tools. e2e validates tool calls
 against closed schemas before running them (built-in tools with no fields
 drop extra keys and run) and never evaluates model text as code. Disallowed
 actions (like navigating to `file:`) are blocked. There is no origin
@@ -71,6 +73,10 @@ Your tests, config, engines, tools, reporters, stores, secret providers, and
 services, `server()` processes included, run with your operating-system permissions, unsandboxed. Run
 untrusted pull request code in an external sandbox with no secrets or write
 tokens.
+
+So does a coding agent you connect through
+[`acp()`](/subscriptions#what-the-agent-can-use). It can have tools of its own,
+so its settings, not e2e, limit what page content can lead it to do.
 
 An app that [`@e2e-dev/desktop`](/desktop) launches gets only a few
 variables of the run's environment, such as `HOME` and `PATH` on macOS or
@@ -89,7 +95,9 @@ report unless `--allow-outdated`, and `e2e upgrade` reads the versions of
 the e2e packages the project lists.
 
 The web engine downloads missing builds from Chrome for Testing (Chromium)
-and `downloads.e2e.com` (Firefox and WebKit). For those hosts and
+and `downloads.e2e.com` (Firefox and WebKit). Firefox, WebKit, and `ffmpeg`
+downloads are checked against pinned SHA-256 hashes. Chromium is pinned by
+version only. For those hosts and
 integration destinations, see
 [Outbound connections](/reference/security#outbound-connections).
 

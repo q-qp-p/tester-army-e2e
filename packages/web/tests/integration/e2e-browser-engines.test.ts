@@ -36,6 +36,7 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
   const ready = INSTALLED[browser];
   let server: Server;
   let url = '';
+  const gated: string[] = [];
 
   beforeAll(async () => {
     if (!ready) return;
@@ -44,6 +45,14 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       if (request.url === '/report') return void response.writeHead(200, { 'content-disposition': 'attachment; filename="report.csv"' }).end('a,b');
       if (request.url === '/teapot') return void response.writeHead(418).end();
       if (request.url === '/agent') return void response.end(request.headers['user-agent']);
+      if (request.url === '/gate' || request.url?.startsWith('/leave')) {
+        const { host, authorization, 'x-gate': gate, 'user-agent': agent, 'accept-language': language } = request.headers;
+        if (host?.startsWith('localhost')) gated.push([request.method, gate, authorization, agent === 'gatekeeper' || agent?.startsWith('com.apple.WebKit.') || language === 'gate'].join(' '));
+        response.setHeader('access-control-allow-origin', '*').setHeader('access-control-allow-headers', 'x-add');
+        if (request.method === 'OPTIONS') return void response.writeHead(204).end();
+      }
+      if (request.url === '/gate') return void response.end(String(request.headers['x-gate']));
+      if (request.url?.startsWith('/leave')) return void response.writeHead(302, { location: request.url.slice('/leave?'.length) }).end();
       if (request.url === '/echo') return void response.end(request.headers.cookie ?? '');
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE);
     });
@@ -167,6 +176,39 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  }, 60_000);
+
+  it.skipIf(!ready)('sends app.headers on the redirect hops that land on the app origin, and no other', async () => {
+    const elsewhere = url.replace('127.0.0.1', 'localhost');
+    await using client = await launch(web({ browser, app: { url, headers: { 'X-Gate': 'open' } } }));
+    const { screen } = client;
+    const sent = async (target: string) => {
+      await screen.navigate(target);
+      return screen.evaluate(() => document.body.textContent);
+    };
+    expect(await sent(`${url}/leave?${url}/gate`)).toBe('open');
+    expect(await sent(`${url}/leave?${elsewhere}/gate`)).toBe('undefined');
+    expect(await sent(`${elsewhere}/leave?${url}/gate`)).toBe('open');
+    expect(await sent(`${url}/leave?${elsewhere}/leave?${url}/leave?${elsewhere}/gate`)).toBe('undefined');
+  }, 60_000);
+
+  it.skipIf(!ready)('keeps configured and route credentials off every request a fetch redirects to another origin', async () => {
+    const elsewhere = url.replace('127.0.0.1', 'localhost');
+    const headers = { 'X-Gate': 'open', 'User-Agent': 'gatekeeper', 'Accept-Language': 'gate', Authorization: 'Basic gate' };
+    await using client = await launch(web({ browser, app: { url, headers } }));
+    const { screen } = client;
+    await screen.navigate('/');
+    const sent = async (target: string, added: Record<string, string> = {}) => {
+      gated.length = 0;
+      await screen.evaluate(([to, init]) => fetch(to, { headers: init }).then((response) => response.text()), [target, added] as const);
+      return [...gated];
+    };
+    const seen = client.waitForRequest((request) => request.url === `${elsewhere}/gate`);
+    expect(await sent(`${url}/leave?${elsewhere}/leave?${elsewhere}/gate`)).toEqual(['GET   false', 'GET   false']);
+    expect((await seen).headers['x-gate']).toBeUndefined();
+    expect(await sent(`${url}/leave?${elsewhere}/gate`, { 'x-add': '1' })).toEqual(['OPTIONS   false', 'GET   false']);
+    await client.route('**/leave?**', (route) => route.continue({ headers: { ...route.request.headers, 'x-route': '1' } }));
+    expect(await sent(`${url}/leave?${elsewhere}/leave?${elsewhere}/gate`)).toEqual(['GET   false', 'GET   false']);
   }, 60_000);
 
   it.skipIf(!ready)('logs a failed request as a network event, not as console output of the page', async () => {

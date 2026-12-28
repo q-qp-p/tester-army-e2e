@@ -6,7 +6,10 @@ description: "Reference for every security rule the e2e runner enforces on model
 ---
 
 The [Security](/security) guide explains the trust boundary. This page
-lists the rules behind it, as the code enforces them.
+lists the rules behind it, as the code enforces them. Tool checks, secret
+handles, navigation and upload limits, and credential scoping are boundaries.
+[Redaction](#redaction) is best effort: it catches accidental leaks and has
+[known gaps](#where-redaction-stops).
 
 ## Reference
 
@@ -68,6 +71,10 @@ larger budget. [How agent steps work](/agent-steps) explains a step in full.
   the agent's shell may still run this server outside it. `run_code` is on
   by default, and no flag turns it off: a client that approves the server's
   `call` tool approves `run_code` with it.
+- These rules cover the built-in agent. A coding agent connected through
+  [`acp()`](/subscriptions#what-the-agent-can-use) runs with your OS
+  permissions and can have tools of its own, so its own settings limit what
+  page content can reach.
 
 | Fails with | When |
 | --- | --- |
@@ -139,15 +146,16 @@ the scheme, host, and port of `app.url`, plus the extras
 
 | Option | Goes to |
 | --- | --- |
-| `app.headers` | Every request that starts at an allowed origin |
+| `app.headers` | Every request to an allowed origin, redirects included |
 | `app.basicAuth` | The answer to a `401` challenge from an allowed origin |
 
 - Another port on the same host, a subdomain, and a sibling host under a
-  shared domain such as `vercel.app` are other origins. A request that
-  starts there carries no `headers`, and a `401` from there gets no answer.
-- `headers` follow the origin a request starts on. A request to an allowed
-  origin keeps them through every redirect, to any origin. A request that
-  starts elsewhere gets none, even when it redirects to an allowed origin.
+  shared domain such as `vercel.app` are other origins. A request there
+  carries no `headers`, and a `401` from there gets no answer.
+- `headers` are checked again on every redirect. One that leaves the allowed
+  origins drops them, and one that lands on an allowed origin gets them,
+  wherever the request started. A redirect target that needs them goes in
+  `app.credentialOrigins`.
 - `basicAuth` answers the origin that sends the `401`. A redirect to another
   origin, such as `http:` to `https:` or the apex to `www`, gets no answer
   unless you list the origin it lands on.
@@ -498,7 +506,7 @@ after download redaction, with the `redaction` label the report records.
 | Your model provider | Agent steps that call a model. Deterministic tests and fully replayed steps make no model call. |
 | A subscription provider's sign-in and model-list endpoints | `e2e login` and `e2e models` ([Subscriptions](/subscriptions)). A token request answered with a redirect fails instead of following it, and `opencodeConsole()` sends its login only over `https:` to `opencode.ai` and hosts under it. |
 | A `server()` service's readiness URL | Readiness probes for a server the runner starts. |
-| `storage.googleapis.com` (Chrome for Testing downloads) | When the pinned Chromium build is missing. |
+| `storage.googleapis.com` (Chrome for Testing downloads) | When the pinned Chromium build is missing. The version is pinned, but the download isn't checked against a hash. |
 | `downloads.e2e.com` | When a pinned standalone Firefox or WebKit `e2e-browser` build is missing. The web engine verifies the download against its pinned SHA-256 before installation. |
 | `github.com` (`eugeneware/ffmpeg-static` releases) | One time, on the first browser (`@e2e-dev/web`) or Electron (`@e2e-dev/electron`) video recording when `E2E_FFMPEG_PATH` is unset and no VP9-capable `ffmpeg` is cached or on `PATH`. Verified against a pinned SHA-256 before running. |
 | The DevTools endpoint in `web({ connect })` | Every run of that target. |

@@ -108,9 +108,9 @@ engine: web({
 }),
 ```
 
-The browser sends `app.headers` only on requests that start at `app.url`'s
-origin, and keeps them on redirects to any origin. To include another
-origin, like an API host behind the same gate, list it in
+The browser sends `app.headers` only to `app.url`'s origin, and drops them
+when a redirect leaves it. To include another origin, like an API host or a
+redirect target behind the same gate, list it in
 `app.credentialOrigins` (see
 [request credentials](/reference/security#request-credentials)). For ngrok,
 use `'ngrok-skip-browser-warning': '1'`. Set the target's `appIdentity` to

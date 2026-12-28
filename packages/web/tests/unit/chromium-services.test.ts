@@ -112,6 +112,9 @@ async function listen() {
       const dest = req.headers.host === new URL(app.origin).host ? other : app;
       res.writeHead(302, { Location: dest.origin + '/echo' });
       res.end();
+    } else if (req.url === '/cross-cors') {
+      res.writeHead(302, { Location: other.origin + '/cors-dynamic' });
+      res.end();
     } else if (req.url === '/pending') {
       res.writeHead(200, { 'Content-Disposition': 'attachment; filename="pending.txt"' });
       res.write(Buffer.alloc(16_384));
@@ -746,7 +749,7 @@ describe('direct Chromium services', () => {
     expect(errors).toEqual([]);
   });
 
-  it('retains configured request headers across redirects and routes only the first hop', async () => {
+  it('scopes configured request headers to each redirect hop and routes only the first', async () => {
     const { manager, errors } = network(true);
     await manager.attachSession(session);
     await navigate(session);
@@ -757,9 +760,28 @@ describe('direct Chromium services', () => {
     });
     await manager.addRoute('**/echo', (route) => route.fulfill({ json: { intercepted: true } }), call());
     await navigate(session, app.origin + '/cross');
-    expect(await evaluate('JSON.parse(document.body.innerText).headers["x-gate"]')).toBe('open');
-    await navigate(session, other.origin + '/cross');
     expect(await evaluate('JSON.parse(document.body.innerText).headers["x-gate"]')).toBeUndefined();
+    await navigate(session, other.origin + '/cross');
+    expect(await evaluate('JSON.parse(document.body.innerText).headers["x-gate"]')).toBe('open');
+    expect(errors).toEqual([]);
+  });
+
+  it('leaves the headers of the page and of a route on a redirect that drops the configured ones', async () => {
+    const { manager, errors } = network(true, { 'User-Agent': 'gatekeeper' });
+    await manager.attachSession(session);
+    await navigate(session);
+    const agent = await evaluate('navigator.userAgent');
+    const echoed = `fetch('/cross-cors', {headers:{'X-Gate':'page'}}).then(r=>r.json()).then(r=>r.headers)`;
+    const seen = manager.waitForRequest(other.origin + '/cors-dynamic', undefined, call());
+    expect(await evaluate(echoed)).toMatchObject({ 'x-gate': 'page', 'user-agent': agent });
+    expect((await seen).headers).toMatchObject({ 'x-gate': 'page', 'user-agent': agent });
+
+    await manager.addRoute('/cross-cors', (route) => route.continue({ headers: { ...route.request.headers, 'X-Added': 'yes' } }), call());
+    const copied = await evaluate(echoed) as Record<string, string>;
+    expect([copied['x-added'], copied['x-gate'], copied['user-agent']]).toEqual(['yes', undefined, agent]);
+    await manager.clearRoutes();
+    await manager.addRoute('/cross-cors', (route) => route.continue({ headers: { ...route.request.headers, 'X-Gate': 'route' } }), call());
+    expect(await evaluate(echoed)).toMatchObject({ 'x-gate': 'route' });
     expect(errors).toEqual([]);
   });
 
@@ -792,7 +814,8 @@ describe('direct Chromium services', () => {
     }, call());
     using send = vi.spyOn(connection, 'send').mockResolvedValue({});
     const first = { url: resolveUrl('/cross'), method: 'POST', headers: { 'content-type': 'text/plain' } };
-    const second = { url: other.origin + '/echo', method: 'GET', headers: {} };
+    const second = { url: other.origin + '/cross', method: 'GET', headers: { 'x-gate': 'open' } };
+    const third = { url: resolveUrl('/echo'), method: 'GET', headers: {} };
     const requestId = 'worker-request';
     const initiator = { type: 'script' };
     worker.emit('Network.requestWillBeSent', { requestId, request: first, initiator });
@@ -801,22 +824,55 @@ describe('direct Chromium services', () => {
       requestId, request: second, initiator, redirectResponse: { url: first.url, status: 302, headers: {} },
     });
     session.emit('Fetch.requestPaused', { requestId: 'second', networkId: requestId, request: second });
+    worker.emit('Network.requestWillBeSent', {
+      requestId, request: third, initiator, redirectResponse: { url: second.url, status: 302, headers: {} },
+    });
+    session.emit('Fetch.requestPaused', { requestId: 'third', networkId: requestId, request: third });
     worker.emit('Network.loadingFinished', { requestId });
     expect(routed).toEqual([first.url]);
+    expect(send, 'The redirected GET must drop the copied Content-Type and the configured headers').toHaveBeenCalledWith('Fetch.continueRequest', {
+      requestId: 'second', headers: [{ name: 'content-language', value: 'fr' }],
+    }, session.sessionId);
     expect(send).toHaveBeenCalledWith('Fetch.continueRequest', {
-      requestId: 'second',
-      headers: expect.arrayContaining([
+      requestId: 'third',
+      headers: [
+        { name: 'content-language', value: 'fr' },
         { name: 'x-gate', value: 'open' },
         { name: 'content-location', value: '/orders' },
-        { name: 'content-language', value: 'fr' },
-      ]),
+      ],
     }, session.sessionId);
-    expect(send, 'The redirected GET must drop the copied Content-Type').not.toHaveBeenCalledWith('Fetch.continueRequest', expect.objectContaining({
-      requestId: 'second',
-      headers: expect.arrayContaining([expect.objectContaining({ name: 'content-type' })]),
-    }), session.sessionId);
     expect(manager['sessions'].get(session)?.redirects.size).toBe(0);
     connection.detachSession(worker.sessionId);
+  });
+
+  it('strips the configured headers a browser carries onto a cross-origin redirect hop', async () => {
+    const { manager } = network(true, { 'User-Agent': 'gatekeeper', Authorization: 'Basic gate' });
+    await manager.attachSession(session);
+    using send = vi.spyOn(connection, 'send').mockResolvedValue({});
+    const first = { url: resolveUrl('/sign-in'), method: 'GET', headers: { 'User-Agent': 'browser', Authorization: 'Bearer page' } };
+    const second = {
+      url: other.origin + '/authorize', method: 'GET',
+      headers: { Accept: '*/*', 'X-Gate': 'open', 'User-Agent': 'gatekeeper', Authorization: 'Basic gate' },
+    };
+    const requestId = 'carried-redirect';
+    session.emit('Network.requestWillBeSent', { requestId, request: first, initiator: { type: 'script' } });
+    session.emit('Fetch.requestPaused', { requestId: 'first', networkId: requestId, request: first });
+    session.emit('Fetch.requestPaused', { requestId: 'second', networkId: requestId, redirectedRequestId: 'first', request: second });
+    session.emit('Fetch.requestPaused', { requestId: 'third', networkId: requestId, redirectedRequestId: 'second', request: second });
+    session.emit('Network.loadingFinished', { requestId });
+    session.emit('Fetch.requestPaused', {
+      requestId: 'preflight', networkId: 'preflight',
+      request: { ...second, method: 'OPTIONS', headers: { Accept: '*/*', 'Access-Control-Request-Method': 'GET', 'User-Agent': 'gatekeeper' } },
+    });
+    for (const id of ['second', 'third']) {
+      expect(send).toHaveBeenCalledWith('Fetch.continueRequest', {
+        requestId: id, headers: [{ name: 'accept', value: '*/*' }, { name: 'user-agent', value: 'browser' }],
+      }, session.sessionId);
+    }
+    expect(send).toHaveBeenCalledWith('Fetch.continueRequest', {
+      requestId: 'preflight',
+      headers: expect.arrayContaining([{ name: 'access-control-request-method', value: 'GET' }, { name: 'user-agent', value: 'browser' }]),
+    }, session.sessionId);
   });
 
   it('continues a cross-origin redirect hop paused before Chromium announces it, without routing it', async () => {

@@ -363,12 +363,14 @@ context instead. `app.open({ restart: true })` remains available.
 
 #### `headers`
 
-Headers declared on `app.headers` and added to every request that starts at
-the app's origin: the scheme, host, and port of `app.url`. A request that
-starts at another port, a subdomain, or any other host gets none, and so does
-a WebSocket handshake, even to the app's origin. A redirect keeps the headers
-its request started with, to any origin. When a redirect changes a POST to
-a GET, the browser may strip body headers such as `Content-Type` even if
+Headers declared on `app.headers` and added to every request to the app's
+origin: the scheme, host, and port of `app.url`. A request to another port, a
+subdomain, or any other host gets none, and so does a WebSocket handshake,
+even to the app's origin. Each redirect is checked again: one that leaves the
+app's origin drops the headers, and one that lands on it gets them. To send
+them to a redirect target on another origin, list it in
+[`app.credentialOrigins`](#credentialorigins). When a redirect changes a POST
+to a GET, the browser may strip body headers such as `Content-Type` even if
 you set them in `app.headers`.
 
 ```ts
@@ -445,7 +447,7 @@ screen is not masked in screenshots or model pixels
 
 More origins, declared on `app.credentialOrigins`, that receive
 [`app.headers`](#headers) and [`app.basicAuth`](#basicauth) beyond the app's
-own, such as an API on another host behind the same gate.
+own, such as an API or a redirect target on another host behind the same gate.
 
 ```ts
 web({
@@ -1205,14 +1207,15 @@ unless the configured headers set one. Its `body()` is decoded, while
 - A `continue` URL goes through the same rule as `screen.navigate` and must keep the
   request's scheme. `continue` headers replace every request header, with
   the configured `headers` added on top. A `continue` header set to
-  `undefined` is dropped, also on redirects. When the `continue` URL leaves
-  the allowed origins, a header equal to a configured `headers` value is
-  dropped too; list the origin in [`credentialOrigins`](#credentialorigins)
-  to send it.
+  `undefined` is dropped, also on redirects. When the `continue` URL or a
+  redirect leaves the allowed origins, a header equal to a configured
+  `headers` value is dropped too; list the origin in
+  [`credentialOrigins`](#credentialorigins) to send it.
 - When a redirect turns a POST into a GET, e2e drops unchanged
   `Content-Type`, `Content-Encoding`, `Content-Language`, and `Content-Location`
   headers copied from `route.request.headers`. It keeps new or changed
-  values and reapplies [`app.headers`](#headers) from the starting request.
+  values, and adds [`app.headers`](#headers) if the redirect lands on an
+  allowed origin.
   The browser may still strip these headers.
 - A `fulfill` takes one of `json`, `body`, or `path`, or none for an empty
   body. A `body` is a string or bytes (`Buffer`, `Uint8Array`), sent as is.

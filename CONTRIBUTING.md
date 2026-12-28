@@ -154,9 +154,9 @@ places, and a change to any of them is a contract change:
   session, agent judgment, agent tool), each with a valid and an invalid
   fixture. A wire change edits the producer, the schema, and both fixtures in
   one review.
-- Security invariants are the list in [`SECURITY.md`](./SECURITY.md) and
-  [`AGENTS.md`](./AGENTS.md), enforced by
-  `tests/integration/agent-policy.test.ts` and the secret-ledger unit tests.
+- Security boundaries are the list under "What e2e enforces" in
+  [`SECURITY.md`](./SECURITY.md). [`AGENTS.md`](./AGENTS.md) names the tests
+  that cover them. Redaction is best effort, not a boundary.
 
 Where the docs and the code disagree, the code wins and the docs are a bug.
 Fix the prose when you find it stale.

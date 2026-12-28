@@ -17,7 +17,7 @@ Finding facts is your job, never the user's. Before Round 1 (and between rounds)
 
 - Existing callers, public exports (`dist/*.d.ts`, `packages/e2e/tests/types/sdk-types.ts`), CLI flags, env vars, and wire schemas in the touched area.
 - Boundary ownership (`packages/core/src/`, `packages/e2e/src/engine/`, engines, CLI, MCP).
-- Existing invariants that could regress: `SECURITY.md` rules (secret resolution/redaction, fail-closed checks), cache/replay identity, config digest, shard merge, and docs/skills counterparts.
+- Existing invariants that could regress: `SECURITY.md` boundaries (tool calls, secret fills, file access, credential scoping), best-effort redaction, cache/replay identity, config digest, shard merge, and docs/skills counterparts.
 
 Put only genuine decisions, intent, and trade-offs to the user.
 

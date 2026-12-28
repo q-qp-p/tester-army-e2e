@@ -57,13 +57,14 @@ export interface WebAppBaseOptions {
   readonly basicAuth?: { readonly username: string; readonly password: string | undefined } | undefined;
   readonly permissions?: Readonly<Record<string, 'grant' | undefined>> | 'all' | undefined;
   /**
-   * HTTP headers added to every request the browser starts at the app's
+   * HTTP headers added to every request the browser sends to the app's
    * origin (the resolved URL's scheme, host, and port) or one in
    * `credentialOrigins`: a preview-protection bypass token, a tunnel's
-   * interstitial skip. A request that starts at any other origin (another
-   * port on the same host, a sibling subdomain, a CDN) goes without them.
-   * A request keeps its headers through its redirects, so a redirect from
-   * the app to an identity provider carries them there.
+   * interstitial skip. A request to any other origin (another port on the
+   * same host, a sibling subdomain, a CDN) goes without them.
+   * Each redirect is checked again, so a redirect from the app to an
+   * identity provider does not carry them there. Add a redirect target that
+   * needs them to `credentialOrigins`.
    * Names are case-insensitive; a header the page already
    * sends under the same name is replaced. Applies to every path onto the
    * page, deterministic and agent-driven alike. Injecting headers routes

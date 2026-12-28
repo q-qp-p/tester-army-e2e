@@ -24,7 +24,7 @@ Good targets:
 - mismatches between `docs/reference/` (especially `web.mdx`, `screen.mdx`, `electron.mdx`, `mobile.mdx`), JSDoc, and what the engine does
 - edge cases on real pages: Unicode and IME text, modifiers, cross-origin frames, shadow DOM, popups, slow or failing responses, timeouts, cancellation, concurrent tests
 - leaked browsers, processes, temp files, or listeners after a test or a run
-- security invariants in `SECURITY.md` that do not fail closed (password masking, cross-origin access, downloads)
+- boundaries under "What e2e enforces" in `SECURITY.md` that do not fail closed (tool calls, secret fills, file access, credential scoping, download hashes), and registered secrets that leak unredacted in plain form
 
 Not bugs: intended behavior, behavior that matches Playwright or the docs, documented limits, planted bugs in `apps/web-benchmark`, `apps/mobile-benchmark`, or the testbed bug pages (those are test targets, not defects), style, missing tests, performance without a user-visible effect, failures from missing optional native dependencies, no network, or no credentials.
 

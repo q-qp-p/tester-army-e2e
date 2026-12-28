@@ -55,7 +55,8 @@ Skip these when writing tests, and delete or collapse them when reviewing or aud
 
 Never prune or weaken tests that uniquely protect:
 
-- **Security invariants (`SECURITY.md`, fail closed):** Secret redaction (must assert the expected redacted output exists before asserting the secret is absent), secure-field screenshot masking/withholding, untrusted page JS isolation (`JSON.stringify` / prototype / cross-frame), path-traversal or symlink escapes, credential handling, and `packages/e2e/tests/integration/agent-policy.test.ts`.
+- **Security boundaries ("What e2e enforces" in `SECURITY.md`, fail closed):** Tool-call validation, secret fill authorization, untrusted page JS isolation (`JSON.stringify` / prototype / cross-frame), path-traversal or symlink escapes, credential scoping, download hashes, and `packages/e2e/tests/integration/agent-policy.test.ts`.
+- **Secret hygiene (best effort, not a boundary):** Redaction of registered secrets (must assert the expected redacted output exists before asserting the secret is absent) and secure-field screenshot masking. Keep one clear test per real leak path, not one per exotic encoding.
 - **Public and wire contracts:** Emitted `dist/*.d.ts` and `packages/e2e/tests/types/sdk-types.ts`, `e2e/engine` contract, wire schemas (`packages/e2e/schema/`), documented error codes, CLI flags/exit codes, and config precedence.
 - **Recurring bug classes in this repo** (see `.dev/skills/babysit/references/review-triage.md`):
   - Deadlines and time budgets
