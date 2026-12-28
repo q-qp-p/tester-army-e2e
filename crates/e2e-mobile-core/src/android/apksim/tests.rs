@@ -138,7 +138,7 @@ fn texts(snapshot: &RawSnapshot) -> String {
     serde_json::to_string(&snapshot.nodes).unwrap()
 }
 
-const WHOLE: SnapshotParams = SnapshotParams { interactive_only: false, max_depth: None, max_children: None };
+const WHOLE: SnapshotParams = SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None };
 
 #[test]
 fn an_answer_is_read_whole_however_it_is_cut() {

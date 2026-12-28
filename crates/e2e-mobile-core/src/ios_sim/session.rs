@@ -1,6 +1,6 @@
 //! One open simulator: every operation of the driver, made of the parts beside this file.
 
-use super::ax::{Accessibility, App};
+use super::ax::{Accessibility, App, draws_home};
 use super::device::{
     Build, Device, Family, Keyboards, LinkPrompt, LocaleSetting, Simulators, bundle_info, bundle_of_process, claims_link, ends_within, is_running,
     privacy_services, process_name,
@@ -574,11 +574,22 @@ impl State {
         let Look { orientation, viewport, .. } = look;
         let tree = tree::read(&look.list, viewport, params);
         let info = self.describe(look.app.pid);
-        let truncated = look.truncated || tree.truncated;
+        let mut truncated = look.truncated || tree.truncated;
+        let mut hidden_secure = Vec::new();
+        if params.for_screenshot == Some(true) {
+            let everything = call.until(Duration::MAX, POLL, || self.accessibility.everything(&look.app, call))?;
+            truncated |= everything.as_ref().is_none_or(|everything| everything.truncated);
+            let mut everything = everything.map(|everything| everything.list).unwrap_or_default();
+            if is_home(look.app.pid) {
+                tree::face_user(&mut everything, orientation, self.size);
+            }
+            hidden_secure = tree::secure_left_out(&look.list, &everything);
+        }
         let keyboard = if look.keyboard_truncated && tree.keyboard == KeyboardInfo::Absent { KeyboardInfo::Unknown } else { tree.keyboard };
         self.seen = params.max_children.is_none().then_some(LastLook { look, at, frames });
         Ok(RawSnapshot {
             nodes: tree.nodes,
+            hidden_secure: Some(hidden_secure).filter(|fields| !fields.is_empty()),
             viewport,
             scale: self.scale,
             unit: CoordinateUnit::Pt,
@@ -646,7 +657,7 @@ impl State {
 
     /// Where a tap reaches the target, and the look that found it there. `None` once the interface no longer faces `orientation`.
     fn locate(&mut self, target: &NodeTarget, orientation: Orientation, call: &Call) -> Outcome<Option<(Point, Look)>> {
-        const ALL: SnapshotParams = SnapshotParams { interactive_only: false, max_depth: None, max_children: None };
+        const ALL: SnapshotParams = SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None };
         let viewport = self.viewport(orientation);
         let started = Instant::now();
         let (mut last, mut tap, mut turned) = (None, None, false);
@@ -1078,7 +1089,7 @@ impl State {
     }
 
     /// Whether the app that just started has no answer to a request for its elements, however long it gets.
-    fn never_answers(&self, pid: i32, call: &Call) -> Outcome<bool> {
+    fn never_answers(&mut self, pid: i32, call: &Call) -> Outcome<bool> {
         let patience = call.capped(FIRST_ANSWER);
         loop {
             let Some(app) = self.accessibility.frontmost(&patience).or_else(|failure| timed_out(failure, call))?.filter(|app| app.pid == pid) else {
@@ -1094,7 +1105,7 @@ impl State {
         }
     }
 
-    fn shows_alert(&self, app: &App, call: &Call) -> Outcome<bool> {
+    fn shows_alert(&mut self, app: &App, call: &Call) -> Outcome<bool> {
         let elements = self.accessibility.elements(app, None, call)?;
         Ok(elements.is_some_and(|elements| elements.list.iter().any(|element| element.kind == tree::kind::ALERT)))
     }
@@ -1391,7 +1402,7 @@ fn drops_shift(os_version: &str) -> bool {
 
 /// Whether the process is the one that draws the home screen.
 fn is_home(pid: i32) -> bool {
-    process_name(pid).is_some_and(|name| matches!(name.as_str(), "SpringBoard" | "PineBoard" | "HeadBoard"))
+    process_name(pid).is_some_and(|name| draws_home(&name))
 }
 
 /// Runs `read` until the interface faces the same way before and after it, since frames that were read while the device

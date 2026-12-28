@@ -273,7 +273,8 @@ fn typing_into(row: impl Fn(&str, bool) -> Value + Send + 'static, value: &str, 
 
 fn value_after(runner: &Runner, session: &mut Session) -> (Option<String>, Vec<String>) {
     let ops = runner.ops().into_iter().filter(|op| op != "snapshot").collect();
-    let snapshot = session.snapshot(&SnapshotParams { interactive_only: false, max_depth: None, max_children: None }, &call(5000)).unwrap();
+    let snapshot =
+        session.snapshot(&SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None }, &call(5000)).unwrap();
     let field = snapshot.nodes.into_iter().find(|node| node.role == "TextField").unwrap();
     (field.value.filter(|_| !field.hint_showing), ops)
 }
@@ -541,7 +542,7 @@ fn a_system_alert_is_shown_over_the_app_and_answered_by_its_labels() {
     let mut session = runner.session();
     let open = AppOpenParams { bundle_id: Some("com.example.shop".into()), url: None, relaunch: false, arguments: vec![], environment: Default::default() };
     assert_eq!(session.open_app(&open, &call(10_000)).unwrap().pid, Some(42));
-    let shown = session.snapshot(&SnapshotParams { interactive_only: false, max_depth: None, max_children: None }, &call(5000)).unwrap();
+    let shown = session.snapshot(&SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None }, &call(5000)).unwrap();
     assert_eq!(shown.app_bundle_id.as_deref(), Some("com.example.shop"));
     let hittable: Vec<_> = shown.nodes.iter().filter(|node| node.hittable).map(|node| (node.role.as_str(), node.bundle_id.as_deref())).collect();
     assert_eq!(hittable, [("Alert", Some("com.apple.springboard")), ("Button", Some("com.apple.springboard")), ("Button", Some("com.apple.springboard"))]);
@@ -1003,7 +1004,8 @@ fn a_system_alert_whose_underlying_app_was_not_read_is_marked_truncated() {
             Answer::Json(screen("com.apple.springboard", alert))
         }
     });
-    let shown = runner.session().snapshot(&SnapshotParams { interactive_only: false, max_depth: None, max_children: None }, &call(5000)).unwrap();
+    let shown =
+        runner.session().snapshot(&SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None }, &call(5000)).unwrap();
     assert!(shown.truncated);
     assert!(shown.warnings.iter().any(|warning| warning.contains("own elements were not read")));
 }

@@ -168,6 +168,7 @@ impl Capture {
             app_name: nodes.first().and_then(|root| root.label.clone()),
             app_bundle_id: (!self.app.is_empty()).then_some(self.app),
             nodes,
+            hidden_secure: None,
             viewport,
             scale: self.scale,
             unit: CoordinateUnit::Pt,

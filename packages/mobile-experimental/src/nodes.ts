@@ -75,7 +75,7 @@ const CHECKABLE_ROLES = new Set(['switch', 'checkbox']);
 const CHECKED_VALUES = new Set(['1', 'on', 'true', 'checked', 'selected']);
 const UNCHECKED_VALUES = new Set(['0', 'off', 'false', 'unchecked']);
 
-export function rectOf({ rect }: RawNode): Rect | undefined {
+export function rectOf({ rect }: Pick<RawNode, 'rect'>): Rect | undefined {
   return rect.x === 0 && rect.y === 0 && rect.width === 0 && rect.height === 0 ? undefined : rect;
 }
 

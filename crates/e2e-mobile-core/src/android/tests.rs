@@ -415,7 +415,7 @@ fn silent_screen() -> Vec<u8> {
 
 #[test]
 fn a_screen_no_window_answers_for_is_a_failure_to_retry_and_an_empty_one_is_not() {
-    let params = SnapshotParams { interactive_only: true, max_depth: None, max_children: None };
+    let params = SnapshotParams { interactive_only: true, max_depth: None, max_children: None, for_screenshot: None };
     let (_adb, mut session) = phone(|_, _| false, |operation, _| if operation == Operation::Tree as u8 { silent_screen() } else { Vec::new() });
     let failure = session.snapshot(&params, &call(5000)).unwrap_err();
     assert_eq!((failure.code, failure.delivered, failure.retryable), (DriverErrorCode::EngineFailure, false, true));
@@ -432,7 +432,7 @@ fn a_screen_no_window_answers_for_is_a_failure_to_retry_and_an_empty_one_is_not(
 
 #[test]
 fn a_read_that_a_change_of_the_screen_tore_is_done_again_and_a_gap_that_stays_is_told() {
-    let params = SnapshotParams { interactive_only: false, max_depth: None, max_children: None };
+    let params = SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None };
     for (torn, expected) in [(1, (false, 2)), (usize::MAX, (true, 2))] {
         let reads = Arc::new(AtomicUsize::new(0));
         let asked = reads.clone();

@@ -176,7 +176,11 @@ bundleId?: string, appName?: string,
  */
 onKeyboard: boolean, };
 
-export type RawSnapshot = { nodes: Array<RawNode>, viewport: ViewportSize,
+export type RawSnapshot = { nodes: Array<RawNode>,
+/**
+ * Where the secure fields are that `nodes` leaves out as hidden. A screenshot can still show one, so it is masked there.
+ */
+hiddenSecure?: Array<Rect>, viewport: ViewportSize,
 /**
  * Screenshot pixels per unit of `rect`.
  */
@@ -239,7 +243,11 @@ interactiveOnly: boolean, maxDepth?: number,
 /**
  * Children read per node. A node with more marks the snapshot `truncated`.
  */
-maxChildren?: number, };
+maxChildren?: number,
+/**
+ * Whether a screenshot goes with it, which needs `hidden_secure`. An iOS simulator is read a second time for that.
+ */
+forScreenshot?: boolean, };
 
 export type ImageFormat = "png" | "jpeg";
 

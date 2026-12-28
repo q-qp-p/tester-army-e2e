@@ -257,6 +257,7 @@ pub fn snapshot(tree: &Tree, geometry: &Geometry, params: &SnapshotParams, app_n
     }
     RawSnapshot {
         nodes,
+        hidden_secure: None,
         viewport: geometry.viewport(),
         scale: geometry.scale(),
         unit: geometry.unit(),

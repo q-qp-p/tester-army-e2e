@@ -6,7 +6,7 @@
 
 use super::device::{Device, SERVICE_STARTS, TICK, process_name};
 use super::objc::*;
-use super::tree::{Element, KEYBOARD_WINDOW, element_kind, kind};
+use super::tree::{Element, KEYBOARD_WINDOW, Modals, element_kind, kind, shows_what_is_behind};
 use crate::call::Call;
 use crate::types::*;
 use block2::RcBlock;
@@ -66,6 +66,7 @@ pub struct Accessibility {
     keys: Keys,
     /// The bridge was ended once on this boot. If that did not help, another time will not either.
     restarted: bool,
+    modals: Modals,
 }
 
 struct Keys {
@@ -99,7 +100,7 @@ impl Accessibility {
             children: ns("UIAccessibilitySnapshotKeyChildren"),
             element: ns("UIAccessibilitySnapshotKeyElement"),
         };
-        Ok(Self { device: device.clone(), keys, restarted: false })
+        Ok(Self { device: device.clone(), keys, restarted: false, modals: Modals::default() })
     }
 
     /// Asks the bridge, and answers `None` when it had nothing to say.
@@ -179,42 +180,68 @@ impl Accessibility {
     }
 
     /// The whole tree of the app, web pages included. `None` when the app did not answer, as when its main thread is busy.
-    pub fn elements(&self, app: &App, max_children: Option<u32>, call: &Call) -> Outcome<Option<Elements>> {
+    pub fn elements(&mut self, app: &App, max_children: Option<u32>, call: &Call) -> Outcome<Option<Elements>> {
         let max_children = max_children.unwrap_or(MAX_CHILDREN).clamp(1, 100_000);
-        let Some(mut elements) = self.tree(&app.element, max_children, call)? else { return Ok(None) };
-        if elements.list.iter().any(is_remote) {
-            elements = self.with_remote(&app.element, elements, max_children, 0, call)?;
+        let front = Extent::of_front(process_name(app.pid).as_deref(), max_children);
+        let Some(elements) = self.tree(&app.element, front, call)? else { return Ok(None) };
+        if front.behind_modals {
+            return self.whole(app, elements, front, call).map(Some);
         }
-        Ok(Some(elements))
+        if !shows_what_is_behind(&elements.list) {
+            // A long list that was cut says as much of the presentations. One that was cut above them does not.
+            if !elements.keyboard_truncated {
+                self.modals.note(app.pid, &elements.list);
+            }
+            let mut whole = self.whole(app, elements, front, call)?;
+            self.modals.stand_in_for_first(app.pid, &mut whole.list);
+            return Ok(Some(whole));
+        }
+        let all = Extent { behind_modals: true, ..front };
+        let Some(elements) = self.tree(&app.element, all, call)? else { return Ok(None) };
+        let mut whole = self.whole(app, elements, all, call)?;
+        self.modals.leave_out_what_is_behind(app.pid, &mut whole.list);
+        Ok(Some(whole))
+    }
+
+    /// The whole tree, with what is behind a modal screen.
+    pub fn everything(&self, app: &App, call: &Call) -> Outcome<Option<Elements>> {
+        let all = Extent { max_children: MAX_CHILDREN, behind_modals: true };
+        let Some(elements) = self.tree(&app.element, all, call)? else { return Ok(None) };
+        self.whole(app, elements, all, call).map(Some)
+    }
+
+    fn whole(&self, app: &App, elements: Elements, extent: Extent, call: &Call) -> Outcome<Elements> {
+        if elements.list.iter().any(is_remote) { self.with_remote(&app.element, elements, extent, 0, call) } else { Ok(elements) }
     }
 
     /// Whether the app answers at all. Its main thread does that, so an app that is held up takes as long as it is.
     pub fn answers(&self, app: &App, call: &Call) -> Outcome<bool> {
-        Ok(self.raw_tree(&app.element, &[attribute::BASE_TYPE], 0, 1, call)?.is_some())
+        Ok(self.raw_tree(&app.element, &[attribute::BASE_TYPE], 0, Extent { max_children: 1, behind_modals: false }, call)?.is_some())
     }
 
-    fn raw_tree(&self, element: &AnyObject, attributes: &[i64], max_depth: u32, max_children: u32, call: &Call) -> Outcome<Option<Id>> {
+    fn raw_tree(&self, element: &AnyObject, attributes: &[i64], max_depth: u32, extent: Extent, call: &Call) -> Outcome<Option<Id>> {
         let attributes: Vec<_> = attributes.iter().map(|attribute| NSNumber::new_i64(*attribute)).collect();
         let attributes = NSArray::from_retained_slice(&attributes);
         let depth = NSNumber::new_i32(max_depth as i32);
         // One more than is wanted tells a full list from a cut one.
-        let children = NSNumber::new_i32(max_children as i32 + 1);
+        let children = NSNumber::new_i32(extent.max_children as i32 + 1);
         let options = dict(&[
             ("attributes", &attributes),
             ("maxDepth", &depth),
             ("maxChildren", &children),
             ("maxArrayCount", &children),
             ("traverseFromParentsToChildren", &number(true)),
+            ("snapshotKeyHonorModalViews", &number(!extent.behind_modals)),
         ]);
         self.request(request::ATTRIBUTE, USER_TESTING_SNAPSHOT, Some(element), &dict(&[("parameter", &options)]), call)
     }
 
-    fn tree(&self, element: &AnyObject, max_children: u32, call: &Call) -> Outcome<Option<Elements>> {
-        let Some(root) = self.raw_tree(element, &attribute::ALL, MAX_DEPTH, max_children, call)? else { return Ok(None) };
+    fn tree(&self, element: &AnyObject, extent: Extent, call: &Call) -> Outcome<Option<Elements>> {
+        let Some(root) = self.raw_tree(element, &attribute::ALL, MAX_DEPTH, extent, call)? else { return Ok(None) };
         guard("reading the accessibility tree", || {
             let mut read = Elements { list: Vec::with_capacity(256), truncated: false, keyboard_truncated: false };
             if let Some(root) = as_dict(&root) {
-                self.flatten(root, 0, max_children as usize, false, &mut read);
+                self.flatten(root, 0, extent.max_children as usize, false, &mut read);
             }
             Ok(Some(read).filter(|read| !read.list.is_empty()))
         })
@@ -244,15 +271,15 @@ impl Accessibility {
 
     /// Puts what other processes draw under the elements that stand for it: a page is drawn by WebKit's own process, and its
     /// element has to be asked for its tree in turn.
-    fn with_remote(&self, from: &AnyObject, elements: Elements, max_children: u32, nesting: u32, call: &Call) -> Outcome<Elements> {
+    fn with_remote(&self, from: &AnyObject, elements: Elements, extent: Extent, nesting: u32, call: &Call) -> Outcome<Elements> {
         // An element of the tree is no reference. Only the `children` attribute of its parent has one.
-        let Some(references) = self.raw_tree(from, &[attribute::CHILDREN, attribute::AUTOMATION_TYPE], MAX_DEPTH, max_children, call)? else {
+        let Some(references) = self.raw_tree(from, &[attribute::CHILDREN, attribute::AUTOMATION_TYPE], MAX_DEPTH, extent, call)? else {
             return Ok(Elements { truncated: true, ..elements });
         };
         let mut remotes = Vec::new();
         guard("reading the accessibility tree", || {
             if let Some(references) = as_dict(&references) {
-                self.remote_references(references, max_children as usize, &mut remotes);
+                self.remote_references(references, extent.max_children as usize, &mut remotes);
             }
             Ok(())
         })?;
@@ -270,7 +297,7 @@ impl Accessibility {
             let depth = element.depth;
             whole.list.push(element);
             let Some(reference) = is_remote.then(|| remotes.next()).flatten() else { continue };
-            let Some(mut inner) = self.tree(&reference, max_children, call)? else {
+            let Some(mut inner) = self.tree(&reference, extent, call)? else {
                 whole.truncated |= !process_name(process_of(&reference)?).is_some_and(|name| draws_drags(&name));
                 continue;
             };
@@ -283,16 +310,13 @@ impl Accessibility {
                     break;
                 }
                 call.wait(Duration::from_millis(30))?;
-                if let Some(again) = self.tree(&reference, max_children, call)? {
+                if let Some(again) = self.tree(&reference, extent, call)? {
                     inner = again;
                 }
             }
             if inner.list.iter().skip(1).any(self::is_remote) {
-                inner = if nesting < MAX_NESTING {
-                    self.with_remote(&reference, inner, max_children, nesting + 1, call)?
-                } else {
-                    Elements { truncated: true, ..inner }
-                };
+                inner =
+                    if nesting < MAX_NESTING { self.with_remote(&reference, inner, extent, nesting + 1, call)? } else { Elements { truncated: true, ..inner } };
             }
             // Other processes report where their elements are in their own window.
             let own_window = web.is_none() && inner.list.first().is_some_and(|root| root.frame.x == 0.0 && root.frame.y == 0.0);
@@ -361,6 +385,21 @@ fn takes_a_notification(method: &Method) -> bool {
     *method.return_type() == *c"v"
         && method.arguments_count() == takes.len()
         && takes.iter().enumerate().all(|(at, wanted)| method.argument_type(at).is_some_and(|given| *given == **wanted))
+}
+
+/// How much of an app a read takes in.
+#[derive(Clone, Copy)]
+struct Extent {
+    max_children: u32,
+    /// Whether to list the screens that VoiceOver leaves out, as they are behind a modal one.
+    behind_modals: bool,
+}
+
+impl Extent {
+    /// VoiceOver also leaves out the sheet of Face ID, which the home screen's process draws, so all of that one is read.
+    fn of_front(process: Option<&str>, max_children: u32) -> Self {
+        Self { max_children, behind_modals: process.is_some_and(draws_home) }
+    }
 }
 
 fn is_remote(element: &Element) -> bool {
@@ -442,6 +481,11 @@ fn serves_the_dock(process: &str) -> bool {
     process == "DockFolderViewService"
 }
 
+/// Whether the process draws the home screen, and what the system shows over an app.
+pub fn draws_home(process: &str) -> bool {
+    matches!(process, "SpringBoard" | "PineBoard" | "HeadBoard")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -468,6 +512,12 @@ mod tests {
     fn only_the_service_of_the_dock_gives_way_to_the_home_screen() {
         assert!(serves_the_dock("DockFolderViewService"));
         assert!(!["SpringBoard", "Preferences", "SafariViewService"].into_iter().any(serves_the_dock));
+    }
+
+    #[test]
+    fn only_the_home_screen_is_read_with_what_is_behind_a_modal_screen() {
+        assert!(Extent::of_front(Some("SpringBoard"), MAX_CHILDREN).behind_modals, "the sheet of Face ID is among it");
+        assert!(![Some("Preferences"), None].into_iter().any(|process| Extent::of_front(process, MAX_CHILDREN).behind_modals));
     }
 
     #[test]

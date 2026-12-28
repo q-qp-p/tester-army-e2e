@@ -19,7 +19,7 @@ fn tree(windows: Vec<Window>) -> Tree {
 
 fn read(tree: &Tree, interactive_only: bool) -> RawSnapshot {
     let geometry = Geometry::new(tree.display, AndroidCoordinates::Dp);
-    snapshot(tree, &geometry, &SnapshotParams { interactive_only, max_depth: None, max_children: None }, &HashMap::new(), 1.0)
+    snapshot(tree, &geometry, &SnapshotParams { interactive_only, max_depth: None, max_children: None, for_screenshot: None }, &HashMap::new(), 1.0)
 }
 
 #[test]

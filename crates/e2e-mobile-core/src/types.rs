@@ -337,6 +337,9 @@ impl RawNode {
 #[serde(rename_all = "camelCase")]
 pub struct RawSnapshot {
     pub nodes: Vec<RawNode>,
+    /// Where the secure fields are that `nodes` leaves out as hidden. A screenshot can still show one, so it is masked there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hidden_secure: Option<Vec<Rect>>,
     pub viewport: ViewportSize,
     /// Screenshot pixels per unit of `rect`.
     pub scale: f64,
@@ -420,6 +423,9 @@ pub struct SnapshotParams {
     /// Children read per node. A node with more marks the snapshot `truncated`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_children: Option<u32>,
+    /// Whether a screenshot goes with it, which needs `hidden_secure`. An iOS simulator is read a second time for that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub for_screenshot: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

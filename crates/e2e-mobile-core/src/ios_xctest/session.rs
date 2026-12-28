@@ -580,7 +580,7 @@ impl Session {
 }
 
 /// A snapshot with nothing left out.
-const WHOLE: SnapshotParams = SnapshotParams { interactive_only: false, max_depth: None, max_children: None };
+const WHOLE: SnapshotParams = SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None };
 
 /// The text field at a point: the innermost, or the one with the focus around it.
 fn field_at(screen: &RawSnapshot, point: Point) -> Option<usize> {
