@@ -583,15 +583,16 @@ describe('loop guards and transcripts', () => {
   it('forces a verdict when the model repeats itself, and persists the transcript', async () => {
     const model = installFakeLoopModel((call) => {
       if (call.toolNames.length === 1 && call.toolNames[0] === 'complete_step') {
+        const ran = call.toolResults.filter((result) => result.startsWith('Tapped')).length;
         return [
           {
             toolName: 'complete_step',
-            input: { status: 'failed', summary: 'stuck repeating the same tap' },
+            input: { status: 'failed', summary: `stuck repeating the same tap after ${String(ran)} taps` },
           },
         ];
       }
       const id = nodeIdFor(call.prompt, /button "Increment"/);
-      return [{ toolName: 'tap', input: { target: id } }];
+      return Array.from({ length: 5 }, () => ({ toolName: 'tap', input: { target: id } }));
     });
     const { outcome, project } = await runProject(
       { 'tests/loop-guard.e2e.ts': LOOP_GUARD_SUITE },
@@ -604,9 +605,9 @@ describe('loop guards and transcripts', () => {
       const result = resultByTitle(outcome, 'agent goes in circles');
       expect(result.status).toBe('failed');
       const attempt = result.attempts.at(-1)!;
-      expect(attempt.error?.message).toContain('stuck repeating the same tap');
+      expect(attempt.error?.message).toContain('stuck repeating the same tap after 12 taps');
       const step = attempt.steps.find((candidate) => candidate.api === 'agent.act')!;
-      expect(step.metrics!.modelCalls).toBeLessThanOrEqual(8);
+      expect(step.metrics!.modelCalls).toBe(4);
       const log = attempt.artifacts.find((artifact) => artifact.kind === 'log');
       expect(log).toBeDefined();
       expect(log!.producer).toEqual({ kind: 'step', stepId: step.id });

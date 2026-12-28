@@ -1,12 +1,20 @@
 import type { ModelMessage } from 'ai';
+import { maskVolatile } from '../cache/checks.ts';
+import { sha256Hex } from '../internal/ids.ts';
 import { realmSlot } from '../internal/realm-slot.ts';
 import { GRAMMAR_TOOL_NAMES } from './action-names.ts';
-import { reportsScreenChange, toolResultTexts } from './screen-update.ts';
+import { reportsScreenChange, toolResultTexts, withoutRefs } from './screen-update.ts';
 
 export interface GuardToolCall {
   readonly toolName: string;
   readonly input: string;
   readonly sawChange?: true;
+  readonly result?: string;
+}
+
+export interface GuardSeenResult {
+  readonly changed: boolean;
+  readonly digest: string;
 }
 
 export type LoopGuardVerdict =
@@ -15,6 +23,7 @@ export type LoopGuardVerdict =
       readonly kind: 'warn' | 'stop';
       readonly reason: string;
       readonly waiting?: boolean;
+      readonly varied?: boolean;
       readonly key?: string;
     };
 
@@ -29,6 +38,7 @@ export interface LoopGuardThresholds {
   readonly waitingStop: number;
   readonly cycleWarn: number;
   readonly cycleStop: number;
+  readonly variedStop: number;
   readonly failureWarn: number;
   readonly failureStop: number;
 }
@@ -42,6 +52,7 @@ export const DEFAULT_LOOP_GUARD_THRESHOLDS: LoopGuardThresholds = {
   waitingStop: 20,
   cycleWarn: 2,
   cycleStop: 3,
+  variedStop: 12,
   failureWarn: 3,
   failureStop: 5,
 };
@@ -69,40 +80,38 @@ export function extractGuardCalls(
   messages: readonly ModelMessage[],
   concludeToolName: string,
   waiting: ReadonlySet<string> = new Set(),
-  seen: Map<string, boolean> = new Map(),
+  seen: Map<string, GuardSeenResult> = new Map(),
   resultMessages: readonly ModelMessage[] = messages,
 ): GuardToolCall[] {
-  const moved = waiting.size === 0 ? new Set<string>() : waitsThatSawChange(resultMessages, waiting, seen);
+  readResults(resultMessages, seen);
   const calls: GuardToolCall[] = [];
   for (const message of messages) {
     if (message.role !== 'assistant' || !Array.isArray(message.content)) continue;
     for (const part of message.content) {
       if (part.type !== 'tool-call' || part.toolName === concludeToolName) continue;
+      const result = seen.get(part.toolCallId);
       calls.push({
         toolName: part.toolName,
         input: safeStringify(part.input),
-        ...(moved.has(part.toolCallId) ? { sawChange: true as const } : {}),
+        ...(result?.changed && waiting.has(part.toolName) ? { sawChange: true as const } : {}),
+        ...(result ? { result: result.digest } : {}),
       });
     }
   }
   return calls;
 }
 
-function waitsThatSawChange(messages: readonly ModelMessage[], waiting: ReadonlySet<string>, seen: Map<string, boolean>): Set<string> {
-  const moved = new Set<string>();
+function readResults(messages: readonly ModelMessage[], seen: Map<string, GuardSeenResult>): void {
   for (const message of messages) {
     if (message.role !== 'tool' || !Array.isArray(message.content)) continue;
     for (const part of message.content) {
-      if (part.type !== 'tool-result' || !waiting.has(part.toolName)) continue;
-      let changed = seen.get(part.toolCallId);
-      if (changed === undefined) {
-        changed = reportsScreenChange(toolResultTexts(part.output).join('\n'));
-        seen.set(part.toolCallId, changed);
-      }
-      if (changed) moved.add(part.toolCallId);
+      if (part.type !== 'tool-result' || seen.has(part.toolCallId)) continue;
+      const { output } = part;
+      const text = toolResultTexts(output).join('\n');
+      const said = output.type === 'json' || output.type === 'error-json' ? safeStringify(output.value) : text;
+      seen.set(part.toolCallId, { changed: reportsScreenChange(text), digest: sha256Hex(maskVolatile(withoutRefs(said))) });
     }
   }
-  return moved;
 }
 
 const WAITING_REASON = 'the screen was looked at several times in a row with no change';
@@ -131,11 +140,16 @@ export function checkLoopGuards(
     if (period <= wait.looks) continue;
     const repeats = trailingRepeats(calls, period);
     const [warnAt, stopAt] = period > 1 ? [thresholds.cycleWarn, thresholds.cycleStop] : [thresholds.repeatWarn, thresholds.repeatStop];
-    if (repeats >= stopAt) {
-      return { kind: 'stop', reason: describe(calls, period, repeats) };
-    }
-    if (repeats >= warnAt && warning === undefined) {
-      warning = { kind: 'warn', reason: describe(calls, period, repeats) };
+    const looks = calls.slice(-period).some((call) => waiting.has(call.toolName));
+    const stale = looks ? repeats : staleRepeats(calls, period, repeats);
+    const stuck = describe(calls, period, repeats, looks ? undefined : 'stale');
+    if (stale >= stopAt) return { kind: 'stop', reason: stuck };
+    if (repeats * period >= thresholds.variedStop) return { kind: 'stop', reason: describe(calls, period, repeats) };
+    if (warning !== undefined) continue;
+    if (stale >= warnAt) {
+      warning = { kind: 'warn', reason: stuck };
+    } else if (repeats >= stopAt) {
+      warning = { kind: 'warn', reason: describe(calls, period, repeats, 'varied'), varied: true, key: `varied@${String(runStart(calls, period, repeats))}` };
     }
   }
   return warning ?? { kind: 'clear' };
@@ -153,16 +167,18 @@ function trailingWait(calls: readonly GuardToolCall[], waiting: ReadonlySet<stri
   return { looks, unchanged: unchanged ?? looks };
 }
 
+function sameCall(a: GuardToolCall | undefined, b: GuardToolCall | undefined): boolean {
+  return a !== undefined && b !== undefined && a.toolName === b.toolName && a.input === b.input;
+}
+
 function trailingRepeats(calls: readonly GuardToolCall[], period: number): number {
   if (calls.length < period) return 0;
   if (period > 1 && isUniformWindow(calls, period)) return 0;
-  const same = (a: GuardToolCall | undefined, b: GuardToolCall | undefined): boolean =>
-    a !== undefined && b !== undefined && a.toolName === b.toolName && a.input === b.input;
   let repeats = 1;
   for (let offset = period; calls.length - offset - period >= 0; offset += period) {
     let matches = true;
     for (let index = 0; index < period; index += 1) {
-      if (!same(calls[calls.length - period + index], calls[calls.length - offset - period + index])) {
+      if (!sameCall(calls[calls.length - period + index], calls[calls.length - offset - period + index])) {
         matches = false;
         break;
       }
@@ -185,14 +201,37 @@ function isUniformWindow(calls: readonly GuardToolCall[], period: number): boole
   return true;
 }
 
-function describe(calls: readonly GuardToolCall[], period: number, repeats: number): string {
+function staleRepeats(calls: readonly GuardToolCall[], period: number, repeats: number): number {
+  const got = new Set<string>();
+  let stale = 0;
+  for (let start = calls.length - repeats * period; start < calls.length; start += period) {
+    const results = calls
+      .slice(start, start + period)
+      .map((call) => call.result)
+      .join('\n');
+    stale = got.has(results) ? stale + 1 : 1;
+    got.add(results);
+  }
+  return stale;
+}
+
+function runStart(calls: readonly GuardToolCall[], period: number, repeats: number): number {
+  let start = calls.length - repeats * period;
+  while (start > 0 && sameCall(calls[start - 1], calls[start - 1 + period])) start -= 1;
+  return start;
+}
+
+const RESULTS = { stale: ' and keeps getting results it already got', varied: ' and did not get the same result each time' } as const;
+
+function describe(calls: readonly GuardToolCall[], period: number, repeats: number, results?: keyof typeof RESULTS): string {
   const names = calls
     .slice(calls.length - period)
     .map((call) => call.toolName)
     .join(', ');
+  const outcome = results === undefined ? '' : RESULTS[results];
   return period === 1
-    ? `the same "${names}" call with identical input was issued ${repeats} times in a row`
-    : `the same ${period}-call sequence (${names}) repeated ${repeats} times with identical inputs`;
+    ? `the same "${names}" call with identical input was issued ${repeats} times in a row${outcome}`
+    : `the same ${period}-call sequence (${names}) repeated ${repeats} times with identical inputs${outcome}`;
 }
 
 function safeStringify(value: unknown): string {

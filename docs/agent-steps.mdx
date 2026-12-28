@@ -68,6 +68,11 @@ burns its budget or hits the deadline.
 <Accordion title="Loop-guard thresholds and same-turn verdicts">
 - **Failed actions:** the loop warns after 3 consecutive failed actions and
   asks for a verdict after 5.
+- **Repeated actions:** the same call warns after 3 times in a row with no
+  new result and asks for a verdict after 5. While each call gets a new
+  result, like a counter going up, the agent gets one notice at 5 and a
+  verdict is asked for after 12. A clock or date that changes on its own is
+  not a new result.
 - **Repeated observations:** `observe` or `screenshot` calls warn after 6
   looks without a change to the listing, location, or tabs (verdict at 10),
   or 12 total consecutive looks even when the screen changes (verdict at 20).

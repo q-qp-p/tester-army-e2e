@@ -319,7 +319,7 @@ const VOLATILE_SPANS: readonly RegExp[] = [
   new RegExp(String.raw`${CLOCK_TIME.source}(?:\s*[ap]\.?m\b\.?)?`, 'gi'),
 ];
 
-function maskVolatile(text: string): string {
+export function maskVolatile(text: string): string {
   return VOLATILE_SPANS.reduce((masked, span) => masked.replace(span, '#'), text);
 }
 

@@ -509,6 +509,35 @@ describe('the loop guard waits longer on the built-in observe only', () => {
     expect(rows).toBe(6);
   });
 
+  it('tells the model which calls of a batched turn the limit skipped, in words the tool\'s own renderer never sees', async () => {
+    const { context } = fakeExecutorContext({ secrets: [] });
+    let reads = 0;
+    const executor = createToolLoopExecutor({
+      name: 'custom',
+      system: 'Read the rows.',
+      buildPrompt: () => 'go',
+      tools: () => ({
+        read_rows: {
+          description: 'Reads the rows.',
+          inputSchema: aiSdk().zodSchema(z.object({})),
+          execute: async () => {
+            reads += 1;
+            return { rows: ['Ada', 'Grace', 'Linus'] };
+          },
+          toModelOutput: ({ output }: { output: { rows: string[] } }) => ({ type: 'text', value: `${String(output.rows.length)} rows` }),
+        },
+      }) as ToolSet,
+    });
+    const model = installFakeLoopModel((call) => call.turn === 1
+      ? Array.from({ length: 13 }, () => ({ toolName: 'read_rows', input: {} }))
+      : [{ toolName: 'complete_step', input: { status: 'failed', summary: 'kept reading the same rows' } }]);
+    await expect(executor.runStep({ ...context, model })).resolves.toMatchObject({ status: 'failed', summary: 'kept reading the same rows' });
+    expect(reads).toBe(12);
+    const results = loopCalls[1]!.toolResults;
+    expect(results.slice(0, 12)).toEqual(Array.from({ length: 12 }, () => '3 rows'));
+    expect(results[12]).toContain('read_rows did not run');
+  });
+
   type ExecutorOptions = Parameters<typeof createToolLoopExecutor>[0];
   const record = (write: () => void) => async () => { write(); return 'recorded'; };
   it.each<{ how: string; offer: (write: () => void) => Pick<ExecutorOptions, 'tools' | 'buildPrompt'> }>([

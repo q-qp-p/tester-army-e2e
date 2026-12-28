@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelMessage, ToolResultPart } from 'ai';
+import type { ExecutorObservation } from '@e2e-dev/core/lib/agent/executor';
 import {
   checkFailureStreak,
   checkLoopGuards,
@@ -12,6 +13,7 @@ import {
   markWaitingTool,
   waitingToolNames,
 } from '@e2e-dev/core/lib/agent/loop-guards';
+import { ScreenPresenter } from '@e2e-dev/core/lib/agent/screen-update';
 
 const call = (toolName: string, input = '{}'): GuardToolCall => ({ toolName, input });
 
@@ -76,22 +78,100 @@ describe('loop guards', () => {
     expect(checkLoopGuards(extractGuardCalls(saved, 'complete_step', waiting), DEFAULT_LOOP_GUARD_THRESHOLDS, waiting).kind).toBe('clear');
     const stuck = [...waits, ...turn('o9', still(9))];
     expect(checkLoopGuards(extractGuardCalls(stuck, 'complete_step', waiting), DEFAULT_LOOP_GUARD_THRESHOLDS, waiting).kind).toBe('stop');
-    expect(checkLoopGuards(extractGuardCalls(saved, 'complete_step')).kind).toBe('stop');
+    expect(checkLoopGuards(extractGuardCalls(stuck, 'complete_step')).kind).toBe('stop');
+  });
+
+  const waiting = new Set(['observe', 'screenshot']);
+  let id = 0;
+  const turn = (toolName: string, text: string, input: Record<string, unknown> = {}): ModelMessage[] => {
+    id += 1;
+    const toolCallId = `c${String(id)}`;
+    return [
+      { role: 'assistant', content: [{ type: 'tool-call', toolCallId, toolName, input }] },
+      { role: 'tool', content: [{ type: 'tool-result', toolCallId, toolName, output: { type: 'text', value: text } }] },
+    ];
+  };
+  const verdict = (messages: ModelMessage[]) => checkLoopGuards(extractGuardCalls(messages, 'complete_step', waiting), DEFAULT_LOOP_GUARD_THRESHOLDS, waiting);
+  const repeat = (count: number, make: (index: number) => ModelMessage[]) => Array.from({ length: count }, (_, index) => make(index)).flat();
+
+  describe('a repeat, counted from the results the calls got', () => {
+    const screen = (revision: number, lines: readonly string[]): ExecutorObservation => ({
+      revision: `b${String(revision)}`,
+      text: ['#n1 document "App"', ' #n3 button "Go"', ...lines].join('\n'),
+      truncated: false,
+      viewport: { width: 1280, height: 720 },
+    });
+    const taps = (count: number, page: (index: number) => string, lead: (index: number) => string = () => 'Tapped #n3.') => {
+      const presenter = new ScreenPresenter();
+      presenter.open(screen(0, [page(0)]));
+      return repeat(count, (index) => {
+        const shown = presenter.present(screen(index + 1, [page(index + 1)]), { lead: lead(index + 1), expectChange: true });
+        return turn('tap', typeof shown === 'string' ? shown : shown.text, { target: 'n3' });
+      });
+    };
+    const counter = (index: number) => ` #n4 status "Count: ${String(index)}"`;
+    const noticeKey = (messages: ModelMessage[]) => {
+      const guard = verdict(messages);
+      expect(guard).toMatchObject({ kind: 'warn', varied: true });
+      return (guard as { key?: string }).key;
+    };
+
+    it('gives a call that keeps getting new results one notice and a far limit', () => {
+      expect(verdict(taps(4, counter)).kind).toBe('clear');
+      expect(noticeKey(taps(11, counter))).toBe(noticeKey(taps(5, counter)));
+      expect(verdict(taps(12, counter)).kind).toBe('stop');
+    });
+
+    it('still stops a call that gets the same result under new revision and node ids', () => {
+      const rejected = (index: number) => ` #n${String(index + 100)} alert "Invalid email"`;
+      expect(verdict(taps(3, rejected)).kind).toBe('warn');
+      expect(verdict(taps(3, rejected))).not.toHaveProperty('varied');
+      expect(verdict(taps(5, rejected)).kind).toBe('stop');
+      const remounted = (index: number) => ` #n${String(index + 100)} button "Save"`;
+      const hit = (index: number) => `Tapped the point (50, 50) inside ${remounted(index).trim()}.`;
+      expect(verdict(taps(5, remounted, hit)).kind).toBe('stop');
+    });
+
+    it('does not take a result the call already got for a new one', () => {
+      const flipped = (index: number) => ` #n4 switch "Wi-Fi"${index % 2 ? ' [checked]' : ''}`;
+      expect(verdict(taps(4, flipped))).toMatchObject({ kind: 'warn' });
+      expect(verdict(taps(4, flipped))).not.toHaveProperty('varied');
+      expect(verdict(taps(6, flipped)).kind).toBe('stop');
+    });
+
+    it('does not take a clock that ticks beside a control with no effect for progress', () => {
+      const ticking = (index: number) => ` #n4 timer "Resend in 0:${String(59 - index)}"`;
+      expect(verdict(taps(3, ticking))).toMatchObject({ kind: 'warn' });
+      expect(verdict(taps(5, ticking)).kind).toBe('stop');
+      const ticks = [0, 1, 1, 2, 3, 3, 4];
+      const uneven = (index: number) => ` #n4 text "Updated ${String(ticks[index])} seconds ago"`;
+      expect(verdict(taps(4, uneven))).not.toHaveProperty('varied');
+      expect(verdict(taps(6, uneven)).kind).toBe('stop');
+    });
+
+    it('reads a result a project tool returned as an object', () => {
+      const polls = (count: number, progress: (index: number) => number) =>
+        repeat(count, (index) => {
+          const [called, result] = turn('job_status', '');
+          const part = (result!.content as ToolResultPart[])[0]!;
+          return [called!, { role: 'tool' as const, content: [{ ...part, output: { type: 'json' as const, value: { job: '#export', progress: progress(index) } } }] }];
+        });
+      expect(verdict(polls(5, (index) => index * 10))).toMatchObject({ kind: 'warn', varied: true });
+      expect(verdict(polls(5, () => 10)).kind).toBe('stop');
+    });
+
+    it('gives a caller\'s own look and an action in turn the same room while each look shows something new', () => {
+      const cycles = (count: number) => {
+        const tapped = taps(count, counter);
+        return repeat(count, (index) => [...turn('read_screen', `#n4 status "Count: ${String(index)}"`), ...tapped.slice(index * 2, index * 2 + 2)]);
+      };
+      expect(verdict(cycles(2)).kind).toBe('clear');
+      expect(noticeKey([...cycles(3), ...turn('read_screen', '#n4 status "Count: 3"')])).toBe(noticeKey(cycles(3)));
+      expect(verdict(cycles(6)).kind).toBe('stop');
+    });
   });
 
   describe('a wait, counted from the results the looks got', () => {
-    const waiting = new Set(['observe', 'screenshot']);
-    let id = 0;
-    const turn = (toolName: string, text: string, input: Record<string, unknown> = {}): ModelMessage[] => {
-      id += 1;
-      const toolCallId = `c${String(id)}`;
-      return [
-        { role: 'assistant', content: [{ type: 'tool-call', toolCallId, toolName, input }] },
-        { role: 'tool', content: [{ type: 'tool-result', toolCallId, toolName, output: { type: 'text', value: text } }] },
-      ];
-    };
-    const verdict = (messages: ModelMessage[]) => checkLoopGuards(extractGuardCalls(messages, 'complete_step', waiting), DEFAULT_LOOP_GUARD_THRESHOLDS, waiting);
-    const repeat = (count: number, make: (index: number) => ModelMessage[]) => Array.from({ length: count }, (_, index) => make(index)).flat();
     const unchanged = (n: number) => `Observed.\n\nScreen unchanged since revision b${String(n)} (re-observed as revision b${String(n + 1)}); the ids you have stay valid.`;
     const ticked = (n: number) => `Observed.\n\nScreen changes since revision b${String(n)} (now revision b${String(n + 1)}, 3 nodes): 1 changed. Every node not listed as removed is still on screen under the id you have.\nchanged #n1 text "Saving ${String(n)}s" (was: #n1 text "Saving ${String(n - 1)}s")`;
     const truncated = (n: number) => `Observed.\n\nScreen changes since revision b${String(n)} (now revision b${String(n + 1)}, 900 nodes): no listed node changed. The screen listing is truncated: nodes past the cut are not listed and none is reported removed; every listed node keeps the id you have.`;
@@ -184,9 +264,9 @@ describe('loop guards', () => {
 
   it('a uniform window is owned by the period-1 policy, not reported as a cycle', () => {
     const calls = Array.from({ length: 4 }, () => call('tap', '{"target":"n1"}'));
-    const verdict = checkLoopGuards(calls);
-    expect(verdict.kind).toBe('warn');
-    expect((verdict as { reason: string }).reason).toContain('4 times in a row');
+    const warned = checkLoopGuards(calls);
+    expect(warned.kind).toBe('warn');
+    expect((warned as { reason: string }).reason).toContain('4 times in a row');
   });
 });
 

@@ -67,6 +67,12 @@ const LOCATION_CHANGED = 'The location changed to ';
 const CURRENT_SCREEN = 'Current screen (';
 const NO_TREE = 'semantic capture unavailable';
 
+const REFS = /\b(?:revision|observation) [\w-]+|#(?=\D)[\w-]+/g;
+
+export function withoutRefs(text: string): string {
+  return text.replace(REFS, '');
+}
+
 export function reportsScreenChange(text: string): boolean {
   const headline = text.split('\n').find((line) => line.trim() !== '' && line.trim() !== 'Observed.') ?? '';
   if ([CHANGED_SUBSTANTIALLY, TAB_OPENED, TABS_CLOSED, TAB_SHOWN, LOCATION_CHANGED].some((lead) => headline.startsWith(lead))) return true;
