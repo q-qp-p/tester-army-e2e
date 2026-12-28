@@ -395,7 +395,7 @@ class LoopRun {
         ...tool,
         execute: (input: never, options: ToolExecutionOptions<unknown>) => {
           if (this.callsBefore(options.toolCallId).some((call) => call.toolName === 'complete_step')) {
-            return Promise.resolve(`${name} did not run: complete_step came before it in this turn, and nothing after a verdict runs.`);
+            throw new Error(`${name} did not run: complete_step came before it in this turn, and nothing after a verdict runs.`);
           }
           if ((tool as { readonly [RECORDED_BY_HARNESS]?: unknown })[RECORDED_BY_HARNESS] !== tool.execute) toolGaps.get(this.context.budgets)?.(name);
           let result: unknown;

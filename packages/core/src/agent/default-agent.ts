@@ -247,7 +247,16 @@ function guardedTools(helpers: ToolLoopHelpers, tools: ToolSet): ToolSet {
   const guarded: Record<string, ToolSet[string]> = {};
   for (const [name, tool] of Object.entries(tools)) {
     const run = tool.execute!.bind(tool);
-    const execute = (input: never, options: ToolExecutionOptions<unknown>) => helpers.guard(async (): Promise<unknown> => run(input, options), `Tool "${name}"`);
+    const execute = async (input: never, options: ToolExecutionOptions<unknown>) => {
+      let ran = false;
+      const result = await helpers.guard(async (): Promise<unknown> => {
+        const output: unknown = await run(input, options);
+        ran = true;
+        return output;
+      }, `Tool "${name}"`);
+      if (!ran && tool.toModelOutput !== undefined) throw new Error(String(result));
+      return result;
+    };
     const records = (tool as { readonly [RECORDED_BY_HARNESS]?: unknown })[RECORDED_BY_HARNESS] === tool.execute;
     guarded[name] = { ...tool, execute, ...(records ? { [RECORDED_BY_HARNESS]: execute } : {}) } as ToolSet[string];
   }

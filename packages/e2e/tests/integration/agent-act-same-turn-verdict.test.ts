@@ -277,6 +277,35 @@ describe('a verdict sent in the same turn as the last action', () => {
     }
   }, 120_000);
 
+  it('answers a call sent after it without that tool\'s own renderer', async () => {
+    let ran = 0;
+    const model = installFakeLoopModel((call) => {
+      if (call.turn > 1) throw new Error(`unexpected turn ${String(call.turn)}: ${call.lastToolResult}`);
+      return [{ toolName: 'complete_step', input: PASSED }, { toolName: 'check', input: {} }];
+    });
+    const executor = checkExecutor(tool({
+      description: 'Run the check',
+      inputSchema: z.object({}),
+      execute: () => {
+        ran += 1;
+        return { rows: ['a', 'b'] };
+      },
+      toModelOutput: ({ output }) => ({ type: 'text', value: `${String(output.rows.length)} rows` }),
+    }));
+    const { outcome, project } = await runProject(
+      { 'tests/check.e2e.ts': TOOL_SUITE },
+      { appUrl: app.url, config: { tests: 'tests/**/*.e2e.ts', cache: 'off', agents: { default: { model, executor } } } },
+    );
+    try {
+      const result = resultByTitle(outcome, 'runs the check');
+      expect(result.attempts.at(-1)!.error?.message ?? '').toBe('');
+      expect(result.status).toBe('passed');
+      expect(ran).toBe(0);
+    } finally {
+      project.cleanup();
+    }
+  }, 120_000);
+
   describe('after a project tool that is not a promise', () => {
     const verdictAfterCheck = () =>
       installFakeLoopModel((call) => {

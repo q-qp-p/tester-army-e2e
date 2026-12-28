@@ -547,6 +547,7 @@ describe('tool output sent to the model', () => {
         { toolName: 'serialized', input: {} },
         { toolName: 'customOutput', input: {} },
         { toolName: 'boom', input: {} },
+        { toolName: 'customBoom', input: {} },
         { toolName: 'tap', input: { target: nodeIdFor(call.prompt, /button "Go"/) } },
       ];
       expect(call.toolResults.join('\n')).toContain('<secret:key>');
@@ -565,6 +566,7 @@ describe('tool output sent to the model', () => {
         bounded: defineTool({ description: 'bounded', inputSchema: z.object({}), execute: async () => 'x'.repeat(16120) + token + 'x'.repeat(300) }, { mutates: false }),
         structured: defineTool({ description: 'structured', inputSchema: z.object({}), execute: async () => ({ [token]: [token] }) }, { mutates: false }),
         boom: defineTool({ description: 'boom', inputSchema: z.object({}), execute: async () => { throw new Error(`tool rejected ${token}`); } }, { mutates: false }),
+        customBoom: defineTool({ description: 'custom boom', inputSchema: z.object({}), execute: async (): Promise<URL> => { throw new Error(`rendered tool rejected ${token}`); }, toModelOutput: ({ output }) => ({ type: 'text', value: `custom ${output.searchParams.get('key')}` }) }, { mutates: false }),
       } } },
     } });
     try {
@@ -581,6 +583,7 @@ describe('tool output sent to the model', () => {
       const results = outputs.join('\n');
       expect(results).toContain('row <secret:key>');
       expect(results).toContain('tool rejected <secret:key>');
+      expect(results).toContain('rendered tool rejected <secret:key>');
       expect(results).toContain('engine rejected <secret:key>');
       expect(results).toContain('https://example.test/?key=<secret:key>');
       expect(results).toContain('custom <secret:key>');
