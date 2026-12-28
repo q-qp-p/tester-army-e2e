@@ -34,6 +34,7 @@ void test('parseDts handles overloads, multi-declarator consts, strips private f
     export declare function run(a: string): void;
     export declare function run(a: number): void;
     export declare const describe: (name: string) => void, beforeEach: (fn: () => void) => void;
+    export declare const { afterEach, hooks: { afterAll } }: { afterEach: () => void; hooks: { afterAll: () => void } };
     export declare class Runner {
       private constructor();
       private secretState;
@@ -44,6 +45,9 @@ void test('parseDts handles overloads, multi-declarator consts, strips private f
   assert.equal(parsed.declarations.get('run')?.length, 2);
   assert.ok(parsed.declarations.has('describe'));
   assert.ok(parsed.declarations.has('beforeEach'));
+  assert.ok(parsed.declarations.has('afterEach'));
+  assert.ok(parsed.declarations.has('afterAll'));
+  assert.ok(!parsed.declarations.has('hooks'));
   const runner = parsed.declarations.get('Runner')?.[0] ?? '';
   assert.ok(runner.includes('private constructor();'));
   assert.ok(runner.includes('start(): Promise<void>;'));

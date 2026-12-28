@@ -182,6 +182,21 @@ function parseSpecifiers(body: string, statementTypeOnly = false): [imported: st
   return tuples;
 }
 
+function patternEnd(text: string, start: number): number {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i]!;
+    if (isQuote(ch)) i = quoteEnd(text, i);
+    else if (ch === '{' || ch === '[') depth++;
+    else if ((ch === '}' || ch === ']') && --depth === 0) return i;
+  }
+  return text.length - 1;
+}
+
+function bindingNames(pattern: string): string[] {
+  return [...blankStringLiterals(pattern).matchAll(/([A-Za-z_$][A-Za-z0-9_$]*)\s*(:)?/gu)].filter((match) => match[2] === undefined).map((match) => match[1]!);
+}
+
 function parseVarNames(rest: string): string[] {
   const names: string[] = [];
   let brace = 0;
@@ -197,6 +212,13 @@ function parseVarNames(rest: string): string[] {
       continue;
     }
     if (expectingName && brace === 0 && paren === 0 && bracket === 0 && angle === 0) {
+      if (ch === '{' || ch === '[') {
+        const end = patternEnd(rest, i);
+        names.push(...bindingNames(rest.slice(i, end + 1)));
+        i = end;
+        expectingName = false;
+        continue;
+      }
       const match = /^\s*([A-Za-z_$][A-Za-z0-9_$]*)/u.exec(rest.slice(i));
       if (match !== null) {
         names.push(match[1]!);

@@ -91,7 +91,14 @@
   ],
   "rules": {
     "unused-class-member": "warn",
-    "dev-dependencies-in-production": "warn"
+    "dev-dependency-in-production": "warn",
+    "duplicate-export": "error",
+    "dynamic-segment-name-conflict": "error",
+    "misconfigured-dependency-override": "error",
+    "route-collision": "error",
+    "unresolved-catalog-reference": "error",
+    "unresolved-import": "error",
+    "unused-enum-member": "error"
   },
   "ignoreUnresolvedImports": [
     "**/dist/**"

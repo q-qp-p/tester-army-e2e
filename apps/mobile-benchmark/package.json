@@ -36,7 +36,7 @@
     "react-native-webview": "13.16.1"
   },
   "devDependencies": {
-    "@ai-sdk/openai-compatible": "3.0.111",
+    "@ai-sdk/openai-compatible": "3.0.112",
     "@e2e-dev/github": "workspace:*",
     "@e2e-dev/html-reporter": "workspace:*",
     "@e2e-dev/mobile": "workspace:*",
@@ -45,8 +45,8 @@
     "@expo/repack-app": "0.10.4",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
-    "ai": "7.1.11",
+    "ai": "7.1.15",
     "e2e": "workspace:*",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }

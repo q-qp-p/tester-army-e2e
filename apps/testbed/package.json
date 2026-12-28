@@ -34,14 +34,14 @@
     "@e2e-dev/otel": "workspace:*",
     "@e2e-dev/web": "workspace:*",
     "e2e": "workspace:*",
-    "resend": "6.51.0"
+    "resend": "6.51.2"
   },
   "devDependencies": {
-    "@ai-sdk/devtools": "1.0.112",
+    "@ai-sdk/devtools": "1.0.115",
     "@swc/anyfiles-image": "0.4.0",
     "@types/node": "26.6.12",
-    "ai": "7.1.11",
-    "typescript": "7.0.2",
+    "ai": "7.1.15",
+    "typescript": "7.1.2",
     "zod": "4.6.7"
   }
 }

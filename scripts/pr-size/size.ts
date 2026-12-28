@@ -1,7 +1,7 @@
 import { matchesGlob } from 'node:path';
 import { DOCS_LANGUAGES } from '../docs-languages.ts';
 
-export interface SizeLabel {
+interface SizeLabel {
   name: string;
   max: number;
   color: string;
@@ -42,7 +42,7 @@ export interface ChangedFile {
   deletions: number;
 }
 
-export interface Size {
+interface Size {
   total: number;
   counted: number;
   label: SizeLabel | undefined;

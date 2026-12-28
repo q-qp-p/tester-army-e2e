@@ -3,7 +3,7 @@ import type { Direction } from './stats.ts';
 
 export const COMMENT_MARKER = '<!-- microbench -->';
 
-export interface CommentInput {
+interface CommentInput {
   readonly compare: Result | undefined;
   readonly repeatability: Result | undefined;
   readonly runUrl: string;

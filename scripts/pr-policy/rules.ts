@@ -142,7 +142,7 @@ export function takeoverComment(author: string, maintainer: string): string {
   ].join('\n');
 }
 
-export interface Takeover {
+interface Takeover {
   labels: readonly string[];
   author: string;
   maintainer: string | undefined;

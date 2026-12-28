@@ -9,19 +9,19 @@ export interface CandidateCommit {
   otherFiles: string[];
 }
 
-export interface CandidateBatch {
+interface CandidateBatch {
   candidates: CandidateCommit[];
   evaluatedSha: string;
   hasMore: boolean;
 }
 
-export interface CommitDecision {
+interface CommitDecision {
   sha: string;
   action: 'pick' | 'skip';
   reason: string;
 }
 
-export interface PromptInput {
+interface PromptInput {
   candidates: readonly CandidateCommit[];
   mergeBase: string;
   targetSha: string;

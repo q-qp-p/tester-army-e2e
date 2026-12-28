@@ -68,8 +68,8 @@
   },
   "dependencies": {
     "@swc/anyfiles-image": "0.4.0",
-    "agent-device": "0.22.9",
-    "tar": "8.1.12",
+    "agent-device": "0.22.19",
+    "tar": "8.2.3",
     "zod": "4.6.7"
   },
   "peerDependencies": {
@@ -86,12 +86,12 @@
     }
   },
   "devDependencies": {
-    "@agent-device/browserstack": "0.22.9",
+    "@agent-device/browserstack": "0.22.19",
     "@e2e-dev/core": "workspace:*",
     "@types/node": "26.6.12",
-    "ai": "7.1.11",
+    "ai": "7.1.15",
     "e2e": "workspace:*",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
   "engines": {

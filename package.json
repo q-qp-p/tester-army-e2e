@@ -11,7 +11,7 @@
   "scripts": {
     "build": "turbo run build --filter=\"./packages/*\"",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run check:dead-code && pnpm run docs:check-errors && pnpm run check:peer-ranges && pnpm run check:changeset-bumps && pnpm run check:examples && pnpm run check:benchmark-coverage && pnpm run check:install-scripts && pnpm run plugins:check && pnpm run mcp-server:check && pnpm run docs:check",
-    "check:dead-code": "fallow dead-code",
+    "check:dead-code": "fallow dead-code && fallow architecture",
     "check:peer-ranges": "node scripts/check-peer-ranges.ts",
     "check:install-scripts": "node scripts/check-install-scripts.ts",
     "check:changeset-bumps": "node scripts/check-changeset-bumps.ts",
@@ -71,13 +71,13 @@
     "@sindresorhus/slugify": "4.0.1",
     "@swc-next/transformer": "0.12.0",
     "@types/node": "26.6.12",
-    "ajv": "8.20.0",
-    "fallow": "3.48.0",
+    "ajv": "8.21.0",
+    "fallow": "4.1.0",
     "oxlint": "1.99.0",
     "remark-gfm": "4.0.1",
     "tsrs": "7.1.0",
     "turbo": "2.11.17",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "packageManager": "pnpm@12.31.0"
 }

@@ -18,8 +18,8 @@
   "devDependencies": {
     "@swc/anyfiles-image": "0.4.0",
     "@types/node": "26.6.12",
-    "ai": "7.1.11",
+    "ai": "7.1.15",
     "electron": "45.8.2",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }

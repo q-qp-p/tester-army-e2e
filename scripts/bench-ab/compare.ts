@@ -20,7 +20,7 @@ export interface TimingRow {
   readonly belowFloor: boolean;
 }
 
-export interface Limits {
+interface Limits {
   readonly threshold: number;
   readonly floorMs: number;
 }

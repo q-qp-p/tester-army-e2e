@@ -61,7 +61,7 @@
     "@onkernel/sdk": "0.166.0",
     "@types/node": "26.6.12",
     "e2e": "workspace:*",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
   "engines": {

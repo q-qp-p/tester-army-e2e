@@ -45,7 +45,7 @@ function nextReleases(version: string): [patch: string, minor: string, major: st
   return [`${major}.${minor}.${(patch ?? 0) + 1}`, `${major}.${(minor ?? 0) + 1}.0`, `${(major ?? 0) + 1}.0.0`];
 }
 
-export interface AgentDevicePins {
+interface AgentDevicePins {
   readonly version: string | undefined;
   readonly pinned: readonly string[];
   readonly problems: readonly string[];

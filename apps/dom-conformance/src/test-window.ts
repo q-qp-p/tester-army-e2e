@@ -13,7 +13,7 @@ app.on('window-all-closed', () => app.quit());
 
 const STARTUP_MS = 20_000;
 
-export interface TestWindow {
+interface TestWindow {
   readonly page: PageTarget;
   close(): Promise<void>;
 }

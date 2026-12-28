@@ -71,10 +71,10 @@
     "@e2e-dev/core": "workspace:*",
     "@swc/anyfiles-image": "0.4.0",
     "@types/node": "26.6.12",
-    "devtools-protocol": "0.0.1779893",
+    "devtools-protocol": "0.0.1781925",
     "e2e": "workspace:*",
     "electron": "45.8.2",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
   "engines": {

@@ -27,7 +27,7 @@ function bounded(value: string): string {
   return trimmed.length > 40 ? `${trimmed.slice(0, 40)}...` : trimmed;
 }
 
-export interface WebCoverage {
+interface WebCoverage {
   readonly slugs: readonly string[];
   readonly testFiles: ReadonlySet<string>;
 }
@@ -42,7 +42,7 @@ export function webProblems(coverage: WebCoverage): string[] {
   return problems;
 }
 
-export interface MobileCoverage {
+interface MobileCoverage {
   readonly names: readonly string[];
   readonly scenariosSource: string;
   readonly withoutAgent: readonly string[];

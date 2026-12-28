@@ -3,7 +3,7 @@ import { roleQuery, textQuery } from '@e2e-dev/core/lib/locator/expression';
 import type { Role } from '@e2e-dev/core/lib/types';
 import type { Semantics } from './normalize.ts';
 
-export interface Query {
+interface Query {
   readonly call: string;
   readonly expression: LocatorExpression;
 }

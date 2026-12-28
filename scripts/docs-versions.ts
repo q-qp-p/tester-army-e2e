@@ -8,7 +8,7 @@ const BUMPS = ['patch', 'minor', 'major'] as const;
 
 type Bump = (typeof BUMPS)[number];
 
-export interface VersionMention {
+interface VersionMention {
   name: string;
   version: string;
   line: number;

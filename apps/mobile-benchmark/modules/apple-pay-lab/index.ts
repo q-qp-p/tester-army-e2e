@@ -1,11 +1,11 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
 
-export type PaymentSheetOptions = {
+type PaymentSheetOptions = {
   requireBillingAddress?: boolean;
 };
 
-export type PaymentSheetResult = {
+type PaymentSheetResult = {
   status: "authorized" | "dismissed";
   billingPostalCode: string | null;
 };

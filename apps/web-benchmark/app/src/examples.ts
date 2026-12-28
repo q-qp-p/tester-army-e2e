@@ -47,7 +47,7 @@ import TeamDirectory from "./Examples/TeamDirectory";
 import VirtualizedTable from "./Examples/VirtualizedTable";
 import Wishlist from "./Examples/Wishlist";
 
-export type Example = {
+type Example = {
   component: ComponentType;
   slug: string;
   name: string;

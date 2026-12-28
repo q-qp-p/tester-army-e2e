@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './addons.ts';
 
-export interface Cargo {
+interface Cargo {
   readonly file: string;
   readonly prefix: readonly string[];
   readonly env: NodeJS.ProcessEnv;

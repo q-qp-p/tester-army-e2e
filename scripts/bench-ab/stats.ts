@@ -1,4 +1,4 @@
-export type Verdict = 'faster' | 'slower' | 'same' | 'unresolved';
+type Verdict = 'faster' | 'slower' | 'same' | 'unresolved';
 
 export interface Delta {
   readonly estimate: number;

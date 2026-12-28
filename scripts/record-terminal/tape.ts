@@ -6,7 +6,7 @@ export interface TapeOptions {
   hold: number;
 }
 
-export interface CommandTape extends TapeOptions {
+interface CommandTape extends TapeOptions {
   command: string;
   timeout: number;
 }

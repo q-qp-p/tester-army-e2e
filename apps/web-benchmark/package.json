@@ -21,13 +21,13 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@ai-sdk/openai-compatible": "3.0.111",
+    "@ai-sdk/openai-compatible": "3.0.112",
     "@e2e-dev/github": "workspace:*",
     "@e2e-dev/html-reporter": "workspace:*",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "ai": "7.1.11",
-    "typescript": "7.0.2"
+    "ai": "7.1.15",
+    "typescript": "7.1.2"
   }
 }

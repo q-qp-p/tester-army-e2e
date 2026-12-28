@@ -39,15 +39,15 @@
     "e2e": ">=0.23.1 <1"
   },
   "devDependencies": {
-    "@ai-sdk/openai": "4.0.143",
-    "@ai-sdk/typesafe-ai": "3.0.58",
+    "@ai-sdk/openai": "4.0.145",
+    "@ai-sdk/typesafe-ai": "3.0.59",
     "@e2e-dev/web": "workspace:*",
     "@types/node": "26.6.12",
-    "ai": "7.1.11",
-    "ajv": "8.20.0",
+    "ai": "7.1.15",
+    "ajv": "8.21.0",
     "ajv-formats": "3.0.1",
     "e2e": "workspace:*",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
   "engines": {

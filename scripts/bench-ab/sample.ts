@@ -46,7 +46,7 @@ export interface ReportDocument {
   };
 }
 
-export interface CaseSample {
+interface CaseSample {
   readonly durationMs: number;
   readonly signature: string;
   readonly timings: Readonly<Record<string, number>>;

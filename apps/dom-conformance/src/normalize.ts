@@ -5,7 +5,7 @@ export type Json = null | boolean | number | string | readonly Json[] | { readon
 
 export type Entry = Readonly<Record<string, Json>>;
 
-export type Boxes = Readonly<Record<string, Json>>;
+type Boxes = Readonly<Record<string, Json>>;
 
 export interface Semantics {
   readonly documents: readonly (readonly Entry[])[];

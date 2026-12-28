@@ -28,7 +28,7 @@ import TextInputs from "./Examples/TextInputs";
 import VisionOnly from "./Examples/VisionOnly";
 import WebViewAccessibility from "./Examples/WebViewAccessibility";
 
-export type Example = {
+type Example = {
   component: ComponentType;
   name: string;
   description: string;

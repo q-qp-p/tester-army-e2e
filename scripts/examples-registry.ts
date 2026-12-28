@@ -43,7 +43,7 @@ function isPinned(url: string): boolean {
 
 const UNLISTED_FOLDERS = new Set(['icons']);
 
-export type TagKind = 'framework' | 'useCase' | 'platform';
+type TagKind = 'framework' | 'useCase' | 'platform';
 const TAG_KINDS: readonly TagKind[] = ['framework', 'useCase', 'platform'];
 
 interface Tag {

@@ -1,4 +1,4 @@
-export type StepOutcome = 'success' | 'failure' | 'cancelled' | 'skipped' | '';
+type StepOutcome = 'success' | 'failure' | 'cancelled' | 'skipped' | '';
 
 export interface Outcome {
   id: string;
@@ -28,7 +28,7 @@ export interface Row {
   jobUrl?: string;
 }
 
-export interface RunInfo {
+interface RunInfo {
   runUrl: string;
   sha: string;
   blocked?: 'credential' | 'pack';

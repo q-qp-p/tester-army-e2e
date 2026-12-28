@@ -13,7 +13,7 @@ interface Manifest {
   peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 }
 
-export interface InstallScript {
+interface InstallScript {
   readonly chain: string;
   readonly runs: string;
 }
