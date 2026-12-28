@@ -7,11 +7,12 @@ description: "Reproduza ações verificadas do agente a partir do cache de repla
 
 import { VideoCard } from '../snippets/video-card.jsx';
 
-O cache de replay salva as ações de um passo `agent.act()` que passou assim
-que uma verificação posterior confirma o resultado. Nas próximas execuções, o
-e2e reproduz essas ações sem nenhuma chamada ao modelo. Se a UI mudou e um
-elemento ou o estado final esperado não corresponde mais, o agente assume a
-partir da tela atual. Veja [Testes com autocorreção](/self-healing).
+O cache de replay salva as ações de um passo `agent.act()` que passou, junto
+com algumas verificações que provam que o passo funcionou. Nas próximas
+execuções, o e2e reproduz essas ações e roda as verificações sem nenhuma
+chamada ao modelo. Se a UI mudou e um elemento ou uma verificação não
+corresponde mais, o agente assume a partir da tela atual. Veja
+[Testes com autocorreção](/self-healing).
 
 <VideoCard
   id="FHTMtH0v4SI"
@@ -19,8 +20,17 @@ partir da tela atual. Veja [Testes com autocorreção](/self-healing).
   subtitle="Neste vídeo, Kacper mostra como o e2e reproduz as ações de um agente sem chamada ao modelo e o que acontece quando o app muda."
 />
 
-`agent.assert`, `agent.waitFor` e `agent.extract` sempre rodam ao vivo.
-O resumo da execução detalha o que aconteceu com os seus passos `agent.act`:
+O agente embutido também pode
+[reutilizar verificações de asserção](#assertion-checks). `agent.waitFor` e
+`agent.extract` sempre chamam o modelo.
+
+<Note>
+Está atualizando de uma versão que salvava gravações em `.json`? Elas não são
+mais reproduzidas. Veja
+[Substitua gravações em JSON](#replace-json-recordings).
+</Note>
+
+O resumo da execução mostra com que frequência o e2e reutilizou uma gravação:
 
 ```text
            AI  4.1k tokens · 2 model calls · openai/gpt-6-luna-fast
@@ -28,17 +38,50 @@ O resumo da execução detalha o que aconteceu com os seus passos `agent.act`:
 ```
 
 `not saved` conta os passos que passaram sem salvar uma gravação, geralmente
-porque nenhuma asserção veio depois do passo ou porque o passo não causou
-nenhuma mudança visível na UI.
+porque o agente não conseguiu indicar uma verificação que prove que o passo
+funcionou. Se a engine não consegue confirmar se uma ação teve efeito, o e2e
+também deixa o passo fora do cache, mesmo quando o agente o conclui com
+sucesso.
+
+O executor de decisão pode gravar um passo quando um único texto visível prova
+o resultado: uma mensagem de status, de alerta ou de log, um título ou um texto
+curto em um elemento com test ID. Passos que precisam de outras evidências
+chamam o modelo em toda execução.
+
+## Verificações de asserção
+
+`agent.assert()` sempre lê a tela atual. Quando uma asserção passa, o juiz
+embutido pode apontar até seis elementos cujo texto ou estado marcado prova a
+afirmação. O e2e salva as verificações em uma gravação sem ações.
+
+Por exemplo, `await agent.assert('the order total is $25')` pode reutilizar uma
+verificação do resumo do pedido. Se o botão Pay mudar para $30 enquanto o
+resumo continua mostrando $25, o juiz precisa ver essa divergência. Por isso, o
+e2e compara a observação inteira, além de rodar as verificações. Até uma
+mudança de texto sem relação com a afirmação causa outra chamada ao modelo e
+deixa a gravação existente intacta; apague o arquivo para gravar uma nova
+referência.
+
+O e2e chama o modelo juiz para asserções visuais e exploratórias, asserções com
+parâmetros `unique()`, observações incompletas e afirmações que ele não
+consegue expressar com essas verificações. Executores personalizados não
+reutilizam gravações de asserções e tratam as asserções em toda execução. Mesmo
+com `--strict-cache`, uma asserção que não pode reutilizar a gravação dela
+chama o juiz. O modo estrito só exige que `agent.act()` seja reproduzido sem um
+modelo.
 
 ## Quando uma gravação é salva
 
-Sempre termine um teste com uma asserção. No modo `read-write`, o e2e só salva
-as gravações de `agent.act` no fim de um teste se uma verificação posterior
-passou. Uma verificação no fim confirma todo `agent.act` concluído antes dela.
-A exceção é um [`expect.soft`](/reference/expect#soft-assertions) que falha:
-uma verificação posterior que passa não confirma os passos que ainda não
-tinham sido verificados quando a asserção suave falhou.
+Quando o agente termina um passo `agent.act`, ele indica até seis
+[verificações de replay](#replay-checks) que provam que o passo funcionou, como
+uma confirmação que apareceu ou uma caixa de seleção que agora está marcada. O
+e2e testa essas verificações na tela imediatamente. Todas precisam passar, pelo
+menos uma precisa ser nova desde que o passo chegou à tela final, e nenhum
+alerta inesperado pode ter aparecido. No modo `read-write`, a gravação é salva
+quando o teste passa. Um [`expect.soft`](/reference/expect#soft-assertions) que
+falha impede o salvamento dos passos anteriores que ainda não tinham sido
+verificados quando ele falhou (ou remove as gravações deles). Um passo sem
+verificações válidas não é salvo e chama o modelo em toda execução.
 
 ```ts title="tests/cart.e2e.ts"
 import { expect, test } from 'e2e';
@@ -52,29 +95,60 @@ test('adds an item', async ({ agent, screen }) => {
 });
 ```
 
-| Conta como verificação | Não conta |
-| --- | --- |
-| `expect(locator).toHaveText(...)` e outros matchers de localizador | `expect(value).toBe(...)` sobre um valor simples |
-| `expect(screen).toHaveURL(...)` e outras asserções da engine | `expect.poll(...)` |
-| `locator.waitFor()`, `screen.waitForURL()` | `locator.textContent()` e outras leituras |
-| `agent.assert(...)`, `agent.waitFor(...)` | `agent.extract(...)`, outro `act` ou simplesmente passar |
+As verificações de replay conferem o que o app mostrou. Um único recibo pode
+esconder duas cobranças ou um pagamento que o banco estornou depois. Um recibo
+desatualizado também pode mostrar a confirmação esperada ao lado de um aviso
+sem relação com ela. Verifique a referência do pedido quando ela importar.
+
+<Accordion title="Verifique um pagamento no processador de pagamentos">
+Use [`onAction`](/reference/agent#agent-act) para consultar uma API de teste
+tanto nas execuções sem cache quanto nas execuções em cache. Dê a cada tentativa
+do teste uma finalização de compra isolada. Neste exemplo,
+`checkout.settledCharges()` retorna `null` antes de o pagamento começar. Depois
+que ele começa, a API espera a liquidação e as novas tentativas que estiverem na
+fila, e então retorna todas as cobranças da tentativa do teste. Ela lança um
+erro se não consegue confirmar o estado final.
+
+```ts
+let paid = false;
+await agent.act('Pay invoice INV-731 in full', {
+  onBeforeAction() {
+    if (paid) throw new Error('Payment already settled');
+  },
+  async onAction() {
+    const charges = await checkout.settledCharges();
+    if (charges === null) return;
+    expect(charges).toEqual([{ invoice: 'INV-731', cents: 2500, status: 'paid' }]);
+    paid = true;
+  },
+});
+expect(paid).toBe(true);
+```
+
+Uma falha no hook interrompe o passo. A verificação final detecta um passo que
+nunca enviou um pagamento. Mantenha esse código em uma função auxiliar
+compartilhada de finalização de compra. A API de teste precisa incluir
+cobranças que falharam e que foram estornadas e esperar todas as escritas.
+</Accordion>
 
 No relatório JSON, `step.cache.write` registra o que aconteceu com a entrada:
 
 | `step.cache.write` | Significado |
 | --- | --- |
 | `saved` | Gravada para as próximas execuções. |
-| `kept` | Entrada existente mantida como está. |
-| `unconfirmed` | Não salva porque nenhuma verificação passou depois do passo. |
-| `evicted` | Apagada porque o replay falhou, precisou de reparo ou não foi confirmado antes de uma falha. |
-| `no-change` | Não salva porque nenhum controle visível nem a rota mudaram (incluindo passos que só mexem em um [iframe de origem cruzada](/reference/web#framelocator)). Um passo assim roda ao vivo em toda execução. |
+| `kept` | Entrada existente mantida como está, incluindo qualquer arquivo [que você editou](#review-and-edit-recordings). |
+| `unconfirmed` | Não salva porque o teste falhou antes que uma verificação posterior confirmasse o passo. |
+| `evicted` | Apagada porque o replay falhou, precisou de reparo ou não foi confirmado antes de uma falha. Arquivos que você editou nunca são removidos. |
+| `no-change` | Não salva porque o passo não tinha verificações de replay válidas, ou porque todas já eram verdadeiras antes do passo (incluindo passos que só mexem em um [iframe de origem cruzada](/reference/web#framelocator)). Também não é salva quando a engine não conseguiu confirmar que uma ação aconteceu, ou quando um alerta inesperado apareceu. Um passo que não é salvo chama o modelo na próxima execução. |
 | `not-written` | Não salva porque o armazenamento do cache rejeitou a entrada ou não conseguiu escrevê-la (por exemplo, por passar do limite de tamanho). |
 
-Se um teste falha no meio do caminho, o e2e ainda salva os passos anteriores
-que já estavam confirmados e remove o replay quebrado. Para preservar os
-passos de preparação enquanto você depura uma asserção que falha, coloque um
-`locator.waitFor()` rápido depois da preparação. Cancelar uma execução deixa
-o cache intacto.
+Se um teste falha no meio do caminho, o e2e salva mesmo assim os passos
+anteriores confirmados por uma verificação posterior que passou, como uma
+asserção de localizador, `locator.waitFor()`, `agent.assert` ou
+`agent.waitFor`, e remove o replay quebrado. Para manter os passos de
+preparação enquanto você depura uma asserção que falha, coloque um
+`locator.waitFor()` rápido depois da preparação. Cancelar uma execução deixa o
+cache intacto.
 
 <Accordion title="Falhas em que o modelo não conseguiu responder">
 Se um teste falha só porque não foi possível alcançar o modelo (nenhum modelo
@@ -100,6 +174,14 @@ conjunto de parâmetros e um agente. Um cache miss acontece se você:
 - trocar para outro agente ou mudar o `context` / `agentContext` dele,
 - trocar de engine, ou mudar o `projectId` ou a `appIdentity` ou o `environment`
   do alvo.
+
+Mudar um `agent.act()` anterior também invalida todas as gravações posteriores
+na mesma tentativa, tanto de `agent.act()` quanto de `agent.assert()`. Se você
+muda “Add 3 products” para “Add 4 products”, o e2e grava “Pay for the cart” de
+novo, mesmo que o texto desse passo continue igual. Os passos antes da edição
+mantêm as gravações deles. Se um teste às vezes pula um act, grave os dois
+caminhos antes de rodar no modo estrito. Cada caminho recebe gravações próprias
+para os passos seguintes.
 
 Trocar de modelo ou atualizar a engine **não** invalida o seu cache.
 Use `--no-cache` quando quiser testar como um modelo novo se sai.
@@ -142,43 +224,50 @@ confirmados são reproduzidos sem chamadas ao modelo:
 2. Não renomeie o teste nem reescreva objetivos que passam, já que isso
    [causa um cache miss](#what-must-match).
 3. Passe `--retries 0` se as novas tentativas estiverem ligadas (novas
-   tentativas pulam o replay e rodam todos os objetivos ao vivo).
+   tentativas pulam o replay e chamam o modelo para todos os objetivos).
 4. Quando o teste passar, rode-o uma vez com `--no-cache` para confirmar que o
-   agente ao vivo ainda alcança o objetivo sem uma gravação.
+   agente consegue alcançar o objetivo mesmo sem uma gravação.
 
 ## Como um replay funciona
 
 1. **Verificar a tela inicial** para garantir que o app está na mesma rota.
-2. **Reproduzir cada ação gravada**, identificando os controles por papel,
-   nome, test ID e contexto ao redor. O e2e espera os controles aparecerem e
-   interrompe o replay se uma correspondência for ambígua. Um toque, hover ou
-   arrasto em um ponto gravado dentro de um controle espera até o ponto cair
-   dentro desse controle na tela. Um arrasto que espera uma das pontas é
-   interrompido se aparecer nesse meio-tempo um controle com o nome da outra
-   ponta, ou se esse controle sair da tela enquanto o ponto gravado precisa
-   escolher entre os dois. Depois que o replay encontra um controle por
-   test ID, ele mantém esse ID enquanto espera ou tenta a ação novamente. Um
-   substituto de mesmo nome sem esse ID não pode ocupar o lugar do controle.
-   Ao tentar a ação novamente, o replay também verifica o papel, o nome, o
-   placeholder e a finalidade de entrada observados no controle, incluindo
-   detalhes ausentes da gravação. Se o controle tinha um test ID e havia
-   controles de mesmo nome na tela, a nova tentativa da ação também precisa
-   desse test ID. Um arrasto com um ponto de soltura ambíguo é interrompido
-   mesmo enquanto uma origem que já está na tela ainda carrega (oculta, sem
-   caixa ou fora da área visível). Com uma origem que ainda não está na tela,
-   o arrasto continua esperando.
-3. **Verificar o estado final** (a rota final e os controles que apareceram,
-   sumiram ou mudaram de estado).
-4. **Terminar sem nenhuma chamada ao modelo**, ou passar para o agente ao vivo
-   com um resumo do que já rodou.
+2. **Reproduzir cada ação gravada** usando o alvo salvo na gravação. O e2e
+   espera os controles aparecerem e interrompe o replay se uma correspondência
+   for ambígua.
+3. **Rodar as verificações de replay.** Se o resultado já aparece antes da
+   próxima ação, o e2e interrompe o replay antes de disparar essa ação. Um
+   alerta visto durante a gravação pode aparecer de novo antes da mesma ação.
+   Um alerta novo ou alterado interrompe o replay. Depois da ação final, todas
+   as verificações precisam passar.
+4. **Terminar sem nenhuma chamada ao modelo**, ou deixar o agente assumir com
+   um resumo do que já rodou.
 
 Texto digitado é reproduzido sem alterações; o preenchimento de um segredo
 resolve o segredo atual pelo nome e passa pela autorização de novo.
 
-O replay termina assim que as mudanças de UI gravadas aparecem, o que pode
-acontecer antes de o conteúdo mais abaixo na página terminar de carregar. Se o
-próximo passo verifica conteúdo assíncrono, use `agent.waitFor` em vez de
+O replay termina assim que as verificações dele passam, o que pode acontecer
+antes de o conteúdo mais abaixo na página terminar de carregar. Se o próximo
+passo verifica conteúdo assíncrono, use `agent.waitFor` em vez de
 `agent.assert`.
+
+<Accordion title="Como o replay trata pontos, arrastos e novas tentativas">
+Um toque, hover ou arrasto em um ponto gravado dentro de um controle espera até
+o ponto cair dentro desse controle na tela. Um arrasto que espera uma das
+pontas é interrompido se aparecer nesse meio-tempo um controle com o nome da
+outra ponta, ou se esse controle sair da tela enquanto o ponto gravado precisa
+escolher entre os dois. Um arrasto com um ponto de soltura ambíguo é
+interrompido mesmo enquanto uma origem que já está na tela ainda carrega
+(oculta, sem caixa ou fora da área visível). Com uma origem que ainda não está
+na tela, o arrasto continua esperando.
+
+Depois que o replay encontra um controle por test ID, ele mantém esse ID
+enquanto espera ou tenta a ação novamente. Um substituto de mesmo nome sem esse
+ID não pode ocupar o lugar do controle. Ao tentar a ação novamente, o replay
+também verifica o papel, o nome, o placeholder e a finalidade de entrada
+observados no controle, incluindo detalhes ausentes da gravação. Se o controle
+tinha um test ID e havia controles de mesmo nome na tela, a nova tentativa da
+ação também precisa desse test ID.
+</Accordion>
 
 <Accordion title="O que conta como a mesma rota">
 Uma rota inclui a origem, o caminho e os parâmetros de consulta, ignorando IDs
@@ -192,21 +281,6 @@ gravações funcionam entre URLs de preview que compartilham uma `appIdentity`
 e um `environment`.
 </Accordion>
 
-<Accordion title="Como a verificação final confere a tela">
-- Pelo menos uma mudança gravada precisa acontecer durante o replay (ou a
-  última ação precisa navegar para outra rota). Um estado que já estava na
-  tela antes do passo não conta.
-- Um alerta inesperado que não apareceu durante a gravação interrompe o
-  replay.
-- Valores voláteis, como datas, durações ou UUIDs gerados, são tolerados desde
-  que também tenha acontecido uma mudança estável na UI. Uma contagem com
-  rótulo que apareceu na mesma tela (como `3 records imported`) ainda precisa
-  corresponder no replay.
-- Controles sem nome são identificados pela posição dentro da linha, do item
-  de lista ou do grupo com nome que os contém. Se um test ID mudou antes de o
-  replay encontrar o controle, o e2e ainda pode identificar o controle pelo
-  papel e pelo nome quando essa correspondência não é ambígua.
-</Accordion>
 
 ## Por que um passo não foi reproduzido
 
@@ -217,7 +291,7 @@ Cada passo `act` traz os detalhes do cache na
 | --- | --- | --- |
 | `replayed` | `self-finalized` | Reproduzido por completo sem chamada ao modelo. |
 | `handed off` | `agent-concluded` | O replay começou e depois o agente assumiu. |
-| `missed` | `missed` | Rodou ao vivo desde o início, ou falhou com [`--strict-cache`](#fail-on-a-stale-recording). |
+| `missed` | `missed` | Chamou o modelo desde o início, ou falhou com [`--strict-cache`](#fail-on-a-stale-recording). |
 
 Quando um passo dá cache miss ou é passado para o agente, o trace mostra o
 motivo e em qual ação o replay foi interrompido. Uma gravação `truncated`
@@ -231,17 +305,17 @@ passo, em toda execução, até o passo mudar:
 | Motivo | O que aconteceu | O que fazer |
 | --- | --- | --- |
 | `no-entry` | Nenhuma gravação corresponde a este passo e aos parâmetros dele. | A próxima execução verificada que passar vai gravá-lo. |
-| `retry` | Novas tentativas rodam ao vivo (a menos que `--strict-cache` esteja ligado). | Nada. |
+| `retry` | Novas tentativas pulam o replay e chamam o modelo (a menos que `--strict-cache` esteja ligado). | Nada. |
 | `invalid-entry` | A gravação está ilegível, é incompatível ou não pode usar os valores de entrada atuais com segurança. | Confira o detalhe do passo. Para um conflito de `unique()`, use valores de campo distintos e parâmetros comuns para os alvos. Limpe gravações ilegíveis com `npx e2e cache clear`. |
 | `truncated` | A gravação atingiu um limite de tamanho ou de ações ([veja abaixo](#limits-and-gaps)). | Divida o passo em objetivos menores, ou passe os segredos como referências `Secret`. |
 | `wrong-context` | O app começou em uma rota diferente da gravada. | Abra a mesma tela antes do passo. |
 | `target-not-found` | Um controle gravado não apareceu em 15 segundos. Para um toque, hover ou arrasto em um ponto gravado, isso inclui um controle que continuou oculto ou fora do viewport. | Se a UI mudou, a próxima execução que passar atualiza o cache. Dê rótulos aos controles sem nome ou coloque-os em contêineres com nome. |
 | `target-ambiguous` | Vários controles corresponderam onde a gravação esperava um (ou o número de controles correspondentes mudou). | Dê nomes distintos aos controles repetidos ou use dados de teste únicos. |
-| `gap` | Uma ação não pode ser reproduzida com segurança ([veja abaixo](#limits-and-gaps)). | Deixe o agente cuidar dela ao vivo, ou passe valores estáveis por `params`. |
-| `action-failed` | O app rejeitou uma ação reproduzida. | Verifique o app. |
+| `gap` | Uma ação não pode ser reproduzida com segurança ([veja abaixo](#limits-and-gaps)). | Deixe o agente cuidar dela, ou passe valores estáveis por `params`. |
+| `action-failed` | Uma ação falhou, ou o replay não conseguiu ler a tela inteira antes da próxima ação. | Confira o trace. Em uma execução normal, o agente pode terminar as ações restantes. |
 | `action-uncertain` | Uma ação reproduzida falhou e pode ter tido efeito; o agente verifica a tela antes de agir. | Verifique o app. |
-| `viewport-changed` | Um toque, hover ou arraste por coordenadas foi gravado com um viewport de outro tamanho. | Mantenha o tamanho do viewport constante. |
-| `end-mismatch` | Todas as ações rodaram, mas as mudanças de UI esperadas não corresponderam. | Procure dados que sobraram, banners instáveis ou uma regressão real. |
+| `viewport-changed` | Um toque, hover ou arrasto por coordenadas foi gravado com um viewport de outro tamanho. | Mantenha o tamanho do viewport constante. |
+| `end-mismatch` | O resultado já estava presente, um alerta inesperado apareceu ou as verificações finais falharam. Quando o resultado está visível antes de o replay começar, uma gravação automática deixa o agente agir normalmente. Depois de uma ação reproduzida ou com uma gravação editada, o agente só pode inspecionar o resultado. | Procure dados que sobraram, banners instáveis ou uma regressão real. |
 
 Para descartar o cache como causa ao depurar uma falha, rode uma vez com `--no-cache`:
 
@@ -264,12 +338,17 @@ bunx e2e run --no-cache
 Uma gravação é marcada como `truncated` se um passo executou mais de 50 ações,
 digitou uma string com mais de 4.096 caracteres (ou um segredo registrado
 diretamente), interagiu com um controle sem uma descrição utilizável ou agiu
-dentro de um contêiner cujo nome contém, nos 80 caracteres que o replay compara,
-um segredo que a execução passou a conhecer depois de ler a tela.
+dentro de um contêiner cujo rótulo de identificação passa de 300 caracteres ou
+inclui um segredo que a execução passou a conhecer depois de ler a tela.
+
+Se a engine corta a árvore de acessibilidade, o e2e não grava o passo. A parte
+que falta poderia esconder um alvo duplicado ou um alerta de erro. Confira o
+`cache.detail` do passo no relatório. Reduza o que a tela mostra, por exemplo
+filtrando uma tabela grande, antes de gravar de novo.
 
 Algumas ações não podem ser reproduzidas com segurança e são marcadas como
 `gap`. A gravação termina na primeira lacuna. O e2e não armazena nada depois
-dela, e ali o replay passa o passo para o agente ao vivo. Uma lacuna é:
+dela, e ali o agente assume o passo. Uma lacuna é:
 
 - uma [ferramenta do projeto](/tools) que altera o estado, uma ferramenta do
   projeto somente leitura cuja chamada não pode ser reproduzida
@@ -281,39 +360,204 @@ dela, e ali o replay passa o passo para o agente ao vivo. Uma lacuna é:
 
 Com `--strict-cache`, qualquer uma dessas lacunas falha com `REPLAY_MISSING`.
 
-O `e2e` 0.27.0 usa uma nova chave de cache, então as gravações feitas antes do
-0.27.0 dão cache miss uma vez e são gravadas de novo em uma execução
-`read-write`. Com `--strict-cache`, elas falham com `REPLAY_STALE` (ou
-`REPLAY_MISSING` quando a identidade do app mudou ou com um `cache.store`
-personalizado) até serem gravadas de novo. Para gravar um passo de novo, apague
-o arquivo dele no [diretório do cache](/reference/config#cache), remova a
-entrada dele em um `cache.store` personalizado ou rode `e2e cache clear`. Uma
-versão mais antiga do `e2e` trata uma gravação que inclui uma chamada de
-ferramenta como uma entrada inválida (`REPLAY_STALE` com `--strict-cache`).
-
 Valores passados na instrução ou em `params` são reproduzidos normalmente, e
-valores que o próprio agente compôs também. Em um campo de código de uso
-único, ou no campo em foco em um passo que mostrou um campo assim, só é
-reproduzido um valor inteiro de dois ou mais caracteres que aparece
-literalmente na instrução ou em `params`. Códigos digitados em caixas
-de dígitos separadas são uma lacuna a partir do primeiro caractere.
+valores que o próprio agente compôs também. Em um campo de código de uso único,
+ou no campo em foco em um passo que mostrou um campo assim, só é reproduzido um
+valor inteiro de dois ou mais caracteres que aparece literalmente na instrução
+ou em `params`. Códigos digitados em caixas de dígitos separadas são uma lacuna
+a partir do primeiro caractere. A mesma regra vale para caracteres individuais
+inseridos com `press` ou `pressKey`. Uma gravação que termina em uma lacuna não
+inclui as verificações finais nem o resumo do agente.
 
 ## O que uma gravação contém
 
-Cada entrada é um arquivo JSON em `.e2e/cache/` com as ações gravadas, as
-descrições dos controles-alvo, o texto digitado, um resumo curto e as
-verificações do estado final esperado. Para uma chamada a uma
-[ferramenta do projeto](/tools#cached-runs) somente leitura, ela armazena o
-nome da ferramenta, a entrada dela e um hash da saída (não a própria saída).
-As gravações nunca armazenam prompts, transcrições, capturas de tela, árvores
-DOM nem valores de segredos (o preenchimento de um segredo armazena só o nome
-do segredo).
+Cada entrada é um arquivo YAML em `.e2e/cache/`, com o nome formado pelo
+arquivo e pelo título do teste e por um hash curto, como
+`cart-adds-an-item.3f9c2a1b7d40e5a6.replay.yaml`. O campo `prompt` mostra a
+instrução que você passou para `agent.act()` ou `agent.assert()`, com
+placeholders como `{label}` intactos. Ele serve para a revisão. Para mudar a
+instrução, edite o seu teste. Mudar `prompt` no YAML marca o arquivo como
+editado, mas não tem efeito no replay.
+
+Revise primeiro o prompt e `verify`. Uma gravação de asserção não tem passos.
+Uma gravação de ações também contém os passos, as descrições dos alvos, o texto
+digitado, um resumo curto e as verificações de rota, se houver. Para uma
+chamada a uma [ferramenta do projeto](/tools#cached-runs) somente leitura, ela
+armazena o nome da ferramenta, a entrada dela e um hash da saída (não a própria
+saída). As gravações nunca armazenam prompts de sistema, transcrições, capturas
+de tela, árvores DOM nem os valores de segredos registrados. O preenchimento de
+um segredo armazena só o nome dele.
+
+Não altere `metadata` nem o checksum no fim do arquivo. O e2e usa os dois para
+encontrar a gravação, detectar edições e explicar cache misses. Em asserções,
+`metadata.evidence` identifica a tela que o juiz viu.
 
 <Warning>
-Valores digitados que não são segredos são armazenados exatamente como foram
-digitados. Revise os diffs do cache antes de fazer commit deles ou de
-compartilhá-los. Veja [confiança no cache](/reference/security#cache-trust).
+As gravações incluem qualquer texto que você digita ou coloca na instrução, a
+menos que o e2e o reconheça como segredo. Uma credencial gerada também pode
+aparecer em uma verificação ou no resumo. Revise os diffs do cache antes de
+fazer commit deles ou de compartilhá-los. Veja
+[confiança no cache](/reference/security#cache-trust).
 </Warning>
+
+### Verificações de replay
+
+O agente pode apontar um nó que observou e dizer o que precisa ser verdade. O
+e2e confere essa proposta na tela antes de aceitar o veredito. Se ela falha, o
+agente pode inspecionar a tela de novo, corrigir as verificações ou relatar uma
+falha. Se o passo deu certo sem um resultado que o agente possa verificar de
+forma confiável, o agente pode omitir `verify` e terminar sem salvar no cache.
+
+A gravação armazena um localizador que funciona entre execuções. IDs
+temporários de nós ficam fora do arquivo.
+
+```yaml title=".e2e/cache/cart-adds-an-item.3f9c2a1b7d40e5a6.replay.yaml (excerpt)"
+prompt: Add one item to the cart
+
+verify:
+  - role: status
+    check: exact
+    expected: 1 item
+
+  - testId: cart-row
+    withinTestId: cart-panel
+    check: count
+    expected: "1"
+
+  - role: button
+    name: Checkout
+    withinTestId: cart-panel
+    check: visible
+```
+
+| Campo | Significado |
+| --- | --- |
+| `testId`, `role` ou `text` | Como encontrar o elemento. Use exatamente um. |
+| `name` | Nome acessível, só junto com `role`. Obrigatório para uma verificação `visible` por papel. |
+| `withinTestId` | Test ID de um elemento pai dentro do qual buscar. |
+| `withinLabel` | Texto de identificação desse elemento pai (exige `withinTestId`). Isso protege resultados em linhas cujos IDs são reutilizados. |
+| `beforeLabel` | A mesma linha antes de o botão dela mudar (exige `withinLabel`). O replay usa esse rótulo só para detectar um resultado que já aconteceu. |
+| `check` | `visible`, `hidden`, `checked`, `unchecked`, `exact`, `contains`, `pattern`, `value` ou `count`. Em um elemento `testId` que tem texto ou um valor, `visible` não pode ser a única verificação do resultado. O e2e só escreve `exact`, `checked` e `unchecked` em gravações de asserções. |
+| `expected` | O texto para `exact` e `contains`, um rótulo com um marcador numérico para `pattern`, o valor do campo para `value` ou um número inteiro entre aspas para `count`. |
+
+O botão de uma linha pode mudar ou desaparecer depois de um toque, mesmo que
+você confirme em um diálogo. Quando `Pay` vira `Receipt`, o replay verifica o
+título da linha e os outros botões antes e depois da mudança. Se a linha já
+mostra `Paid` antes do toque, o replay é interrompido mesmo que o botão
+continue mostrando `Pay`.
+
+Use `pattern` para um número que muda dentro de um rótulo. O rótulo inteiro
+precisa corresponder, com um marcador numérico como `Download {positive} Mbps`
+para uma leitura acima de zero ou `Order #{integer}` para um novo número de
+pedido. O título de uma nova tela mobile pode seguir esse mesmo padrão de
+número inteiro dentro do mesmo app. Use `exact` para um pedido ou valor
+específico.
+
+Use `exact` para uma mensagem de resultado. Um test ID estável pode mostrar
+“Paid” ou “Declined”, e `contains` pode corresponder a “Not paid”. Use
+`contains` só junto com um resultado positivo. Um título sozinho pode verificar
+que você abriu uma determinada tela, mas não pode comprovar que um pagamento deu
+certo.
+
+Uma verificação que corresponde a mais de um elemento falha, exceto com
+`hidden` e `count`. Use `withinTestId` para uma contagem. Combine um
+desaparecimento ou uma contagem de zero com uma mudança positiva, como a
+confirmação de uma exclusão. Uma tela vazia sozinha não pode provar uma
+exclusão. O valor de um campo ou o estado de uma caixa de seleção pode
+verificar a própria edição. Se o passo também envia o formulário, verifique o
+resultado do envio.
+
+### Revise e edite gravações
+
+Você pode editar `verify` e `steps` em um arquivo `.replay.yaml` à mão, por
+exemplo para tornar uma verificação mais rigorosa. A última linha do arquivo é
+um checksum dos campos gravados, então mudar qualquer valor marca o arquivo
+como seu (reformatar com ferramentas como o Prettier, ou mudar só espaços em
+branco ou comentários, não marca). O e2e continua reproduzindo o arquivo, mas
+nunca o sobrescreve nem o remove, mesmo depois que ele deixa de corresponder ao
+app. Até você corrigir o arquivo, o passo chama o modelo em toda execução. Com
+`--strict-cache`, uma gravação de `agent.act()` desatualizada faz o passo
+falhar. Apague o arquivo, ou rode `e2e cache clear`, para gravar o passo de
+novo.
+
+<Accordion title="Recupere uma edição ou uma escrita interrompida">
+Se você salvar por um editor aberto enquanto o e2e substitui ou remove uma
+gravação, procure a sua edição nos arquivos ocultos ao lado dela. Interrompa
+todas as execuções que escrevem nesse cache antes de restaurar ou remover um
+desses arquivos.
+
+| Arquivo | O que ele contém | O que fazer |
+| --- | --- | --- |
+| `.<filename>.<version>.previous` | A versão que o e2e substituiu. As cópias se acumulam até você limpar o cache. | Recupere as suas edições e depois rode `e2e cache clear`. |
+| `.<filename>.replacing` | A gravação que um processo de escrita estava substituindo quando foi interrompido. O replay a lê mesmo assim quando o arquivo principal não existe. | Restaure o nome original dela, ou compare-a com a gravação mais nova e fique com a que você quer. |
+| `.<16-character key prefix>.lock` | Um lock que um processo de escrita deixou para trás e que pode conter uma gravação completa. Ele bloqueia as escritas desse passo. | Recupere as edições que houver e depois remova o arquivo para retomar as escritas. |
+| `<filename>.<version>.bak` | Um backup de salvamentos em conflito ou de uma remoção interrompida. | Recupere as edições que houver e depois remova o arquivo. |
+
+`e2e cache clear` remove os arquivos `.previous` e `.replacing`. Ele informa os
+arquivos `.lock` e `.bak`, mas os deixa no lugar, então remova-os você mesmo se
+quiser apagar o cache. Uma execução que ainda está escrevendo durante a limpeza
+pode restaurar uma gravação.
+</Accordion>
+
+Se um diálogo do sistema muda o título ou os test IDs entre versões do sistema
+operacional, você pode restringir o botão a esse diálogo definindo `alertText`
+no alvo. O diálogo precisa conter exatamente essa mensagem em um nó de texto
+visível antes que o replay possa tocar no botão.
+
+Ao gravar uma ação, o e2e prefere um test ID estável e único. O replay compara
+o `actionLabel` exato do controle com o nome acessível dele e, se não houver
+nome, com o texto visível. Qualquer uma das duas fontes pode fornecer o mesmo
+rótulo. Se o ID passa de `Pay` para `Refund`, o replay é interrompido. O replay
+também verifica o placeholder de campo e o escopo de linha ou de diálogo que
+tiverem sido gravados, inclusive em uma nova tentativa depois que o controle é
+substituído. Para permitir que uma contagem no fim do rótulo mude de
+`Checkout (3)` para `Checkout (5)`, substitua `actionLabel` por
+`actionLabelPattern: Checkout ({integer})`. Se um elemento wrapper sem rótulo
+carrega o ID e o único filho dele é um botão, o e2e pode usar o ID do wrapper
+para encontrar esse botão. O replay é interrompido se um segundo botão aparece
+dentro do wrapper.
+
+Se cada pedido tem um botão `Delete`, o alvo pode identificar tanto a linha
+quanto o botão.
+
+```yaml
+target:
+  role: button
+  testId: delete
+  withinTestId: order-123
+  within: Order 123
+  actionLabel: Delete
+```
+
+Quando uma linha tem um test ID e um texto de identificação, o replay verifica
+os dois. Um botão na mesma linha pode conter o título, então uma mudança no
+rótulo de um botão vizinho também pode causar um cache miss. Em uma região ou
+grupo, o replay verifica o título ou, em um contêiner com nome e sem título, o
+primeiro rótulo de texto dele. Isso detecta um controle que mantém o ID quando
+outro documento é aberto. Sem um ID estável, o e2e pode usar o papel e o nome
+do controle ou o texto visível.
+
+Nas ações posteriores de um passo, `onPath` registra onde o agente viu o
+controle. O replay espera esse local antes de agir. Uma volta à página inicial
+do passo precisa corresponder ao local de início desta execução. Depois de uma
+navegação explícita, o replay usa o caminho gravado mesmo que ele também fosse
+o da página inicial do passo. Os outros caminhos intermediários precisam
+corresponder exatamente. Se a página nunca aparece, o agente pode continuar a
+partir da página atual. No modo estrito, o replay é interrompido antes da ação.
+Se o app gera uma nova URL de pedido em toda execução, divida a criação e o
+pagamento em passos separados e verifique o pedido antes de pagar.
+
+As verificações em `verify` são independentes do alvo da ação. Um ID estável
+pode identificar onde clicar, mas mesmo assim o resultado precisa corresponder
+às verificações.
+
+O replay espera até 15 segundos para que a página e o controle de cada ação
+apareçam. Depois da última ação, as verificações de destino e de resultado
+compartilham o [`assertionTimeout`](/reference/config#assertiontimeout) do
+projeto (5 segundos por padrão), limitado pelo tempo restante do passo. Fora do
+modo estrito, o replay reserva metade do tempo restante do passo (até 20
+segundos) para o agente inspecionar uma divergência. Mudanças no tempo limite
+valem para as gravações existentes.
 
 ## Modos
 
@@ -352,31 +596,64 @@ caminhos diferentes.
 - Mantenha um diretório por projeto para que o `--strict-cache` não confunda
   entradas de outro repositório.
 
-```bash
+<CodeGroup>
+```bash npm
 E2E_CACHE_DIR=~/.cache/my-app/e2e npx e2e run
 ```
+
+```bash pnpm
+E2E_CACHE_DIR=~/.cache/my-app/e2e pnpm exec e2e run
+```
+
+```bash bun
+E2E_CACHE_DIR=~/.cache/my-app/e2e bunx e2e run
+```
+</CodeGroup>
 
 ## Faça commit do cache de replay
 
 <span id="commit-your-traces" />
 
 `e2e init` adiciona `.e2e/cache/` ao `.gitignore`. Para compartilhar as
-gravações com o seu time e com a CI, remova essa linha e faça commit de
-`.e2e/cache/`. A CI usa `read-only` por padrão, então ela reproduz as entradas
-commitadas sem modificá-las.
+gravações com o seu time e com a CI, substitua essa linha por estas regras.
+Faça commit só das gravações ativas. Assim, cópias de recuperação, locks e
+arquivos temporários ficam fora do Git.
 
-Execuções locais mantêm o seu diff do git limpo: o e2e só reescreve um arquivo
-do cache quando um passo é gravado pela primeira vez, se autocorrige depois de
-uma mudança na UI ou na saída de uma ferramenta, ou é removido, ou quando uma
-atualização do `e2e` muda o formato da chave do cache.
+```gitignore
+.e2e/cache/*
+!.e2e/cache/*.replay.yaml
+```
+
+A CI usa `read-only` por padrão. Uma execução local só muda uma gravação quando
+um passo é gravado pela primeira vez, se autocorrige depois de uma mudança na
+UI ou na saída de uma ferramenta, ou é removido, ou quando uma atualização do
+`e2e` muda o formato da chave do cache. Ela nunca reescreve um arquivo que você
+editou.
+
+### Substitua gravações em JSON
+
+Versões anteriores do `e2e` salvavam gravações em `.json`, que não são mais
+reproduzidas. Até você gravar de novo, esses passos chamam o modelo, ou falham
+com `--strict-cache`.
+
+1. Rode a sua suíte uma vez no modo `read-write` com um modelo.
+2. Faça commit dos novos arquivos `.replay.yaml`.
+3. Apague os arquivos `.json` antigos. Não use `e2e cache clear` para isso, já
+   que ele remove tanto os arquivos `.json` antigos quanto os novos
+   `.replay.yaml`.
+
+Se a execução informa todos os passos como `not saved`, a pasta do cache pode
+não ter suporte a hard links. Defina `E2E_CACHE_DIR` como uma pasta em um disco
+local e depois copie os arquivos `.replay.yaml` de volta para fazer commit
+deles.
 
 ## Falhe quando uma gravação estiver desatualizada
 
-Por padrão, se uma gravação commitada deixa de corresponder ao app, ou um
-passo não tem gravação, o agente ao vivo assume, e a CI paga por chamadas ao
-modelo em toda execução até que alguém atualize o cache. Passe
-`--strict-cache` (ou defina `cache: { strict: true }`) e `agent.act` nunca
-chama um modelo. Ele reproduz a gravação ou falha:
+Por padrão, se uma gravação commitada deixa de corresponder ao app, ou um passo
+não tem gravação, o agente assume, e a CI paga por chamadas ao modelo em toda
+execução até que alguém atualize o cache. Passe `--strict-cache` (ou defina
+`cache: { strict: true }`) e `agent.act` nunca chama um modelo. Ele reproduz a
+gravação ou falha:
 
 <CodeGroup>
 ```bash npm
@@ -401,10 +678,13 @@ CI=1 bunx e2e run --strict-cache
 | É interrompida em uma [ferramenta do projeto](/tools#cached-runs) somente leitura que lançou um erro, cuja saída mudou ou que retornou uma saída que não pode ir para o cache | Falha com `REPLAY_MISSING`. |
 
 As duas falhas saem com código 2 sem nova tentativa, e o modo estrito nunca
-escreve nem apaga arquivos do cache. Só o armazenamento em arquivos embutido
-consegue distinguir uma chave do cache que mudou: com um `cache.store`
-personalizado, esse passo falha como ausente. `--strict-cache` com o cache
-desligado é um erro de configuração.
+escreve nem apaga arquivos do cache. As ações que rodaram antes da falha afetam
+o app mesmo assim. Por exemplo, se falta a segunda gravação, um pedido criado
+pelo primeiro passo pode continuar no app.
+
+Só o armazenamento em arquivos embutido consegue distinguir uma chave do cache
+que mudou: com um `cache.store` personalizado, esse passo falha como ausente.
+`--strict-cache` com o cache desligado é um erro de configuração.
 
 Para gravar um passo ausente ou atualizar um desatualizado:
 
@@ -417,35 +697,40 @@ estrito, não importa quantas vezes você o grave. Passe o valor que ele digita
 por `params`, divida o passo em objetivos menores ou controle essa parte com
 chamadas a `screen`.
 
+O mesmo vale para um passo que nunca é salvo: um passo sem verificações de
+replay válidas, ou um em que o agente não realiza nenhuma ação porque a tela já
+mostra o resultado. Se um passo só verifica a tela, use `agent.assert` ou uma
+asserção de localizador.
+
 Quando um passo é interrompido em uma ferramenta somente leitura, o erro nomeia
-a ferramenta e o motivo (saída mudou, lançou um erro ou saída que não pode ir
-para o cache) sem imprimir a saída nem a mensagem de erro. Faça a ferramenta
-retornar os mesmos dados em toda execução, grave o passo de novo se a mudança
-for permanente ou deixe o teste fora da execução estrita.
+a ferramenta e o motivo (a saída mudou, a ferramenta lançou um erro ou a saída
+não pode ir para o cache) sem imprimir a saída nem a mensagem de erro. Faça a
+ferramenta retornar os mesmos dados em toda execução, grave o passo de novo se a
+mudança for permanente ou deixe o teste fora da execução estrita.
 
 <Note>
-`agent.assert`, `agent.waitFor` e `agent.extract` nunca são gravados, então
-chamam o modelo deles também no modo estrito. Uma execução que usa só
-`agent.act` e `expect` não precisa de chave de modelo na CI.
+O modo estrito se aplica a `agent.act`. Uma asserção sem uma gravação
+correspondente chama o juiz mesmo assim. Para uma CI sem chave de modelo, use
+passos `agent.act` gravados e asserções de localizador.
 </Note>
 
 ## Inspecione o cache
 
 <CodeGroup>
 ```bash npm
-npx e2e cache ls      # one row per entry: test, target, instruction digest, age, actions
+npx e2e cache ls      # one row per entry: test, target, age, steps, file
 npx e2e cache stats   # entry count and size
 npx e2e cache clear   # delete every entry
 ```
 
 ```bash pnpm
-pnpm exec e2e cache ls      # one row per entry: test, target, instruction digest, age, actions
+pnpm exec e2e cache ls      # one row per entry: test, target, age, steps, file
 pnpm exec e2e cache stats   # entry count and size
 pnpm exec e2e cache clear   # delete every entry
 ```
 
 ```bash bun
-bunx e2e cache ls      # one row per entry: test, target, instruction digest, age, actions
+bunx e2e cache ls      # one row per entry: test, target, age, steps, file
 bunx e2e cache stats   # entry count and size
 bunx e2e cache clear   # delete every entry
 ```
@@ -460,7 +745,7 @@ o custo de uma chamada ao modelo. O cache de replay evita a chamada.
 
 <CardGroup cols={2}>
   <Card title="Referência da configuração" icon="sliders" href="/reference/config#cache">
-    `mode`, `store`, `dir`.
+    `mode`, `store`, `dir`, `strict`.
   </Card>
   <Card title="Referência da CLI" icon="terminal" href="/reference/cli#e2e-cache">
     `e2e cache ls`, `stats`, `clear`.

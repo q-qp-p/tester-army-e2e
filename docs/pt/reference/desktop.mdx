@@ -114,8 +114,8 @@ desktop({ physicalInput: true }); // default: false
 Ativa o ponteiro e o teclado reais. Uma inicialização traz o app para a
 frente (uma cópia à qual a engine [se conecta](#attach) fica onde está), as
 teclas e a digitação passam pelo teclado real, e a engine também oferece `doubleTap`,
-`hover` e toques em um ponto. [Entrada](#input) lista o que cada
-modo envia e o que recusa.
+`hover`, toques em um ponto e [`screen.mouse`](#screen-mouse).
+[Entrada](#input) lista o que cada modo envia e o que recusa.
 
 #### `settle`
 
@@ -341,10 +341,11 @@ test('quits and reopens', async ({ app, screen }) => {
 | [`platform`](#platform) | `'macos' \| 'windows'` |
 | `metadata` | `DesktopMetadata`: `{ driverVersion }` |
 | [`screen.keyboard`](#screen-keyboard) | `{ press, type }` |
+| [`screen.mouse`](#screen-mouse) | `DesktopMouse`: `{ move, down, up }` |
 | [`app.close`](#close) | `Promise<void>` |
 
-`screen.keyboard` fica em cada tela. Todo membro assíncrono é um passo
-registrado, limitado por [`actionTimeout`](/reference/config#actiontimeout).
+`screen.keyboard` e `screen.mouse` ficam em cada tela. Todo membro assíncrono é
+um passo registrado, limitado por [`actionTimeout`](/reference/config#actiontimeout).
 
 | Lança | Quando |
 | --- | --- |
@@ -396,6 +397,64 @@ await screen.keyboard.type('hello');
 | `ACTION_FAILED` | `press`: o app roda mas não tem janela, ou, sem `physicalInput`, a janela ativa não é a key window do app ou (no macOS) o item de menu do atalho está desabilitado enquanto o app está em segundo plano, ou (no Windows) um diálogo mantém a janela desabilitada além do tempo limite. No macOS, também um [Copiar, Recortar ou Colar em segundo plano](#keys) sem texto selecionado, sem nada copiado ou em um campo de senha, ou uma edição em segundo plano cujo campo em foco passou para outra janela do app. Nada foi enviado. |
 | `INVALID_ARGUMENT` | `type`: `text` não é uma string. |
 | `ACTION_FAILED` | `type`: o app roda sem janela, a janela não é a key window do app (sem `physicalInput`), o controle em foco está desabilitado ou pertence a um item de status, o texto contém um caractere NUL, ou (para o `type` sem alvo do agente com `replace: true`) nenhum campo de texto editável tem o foco do teclado. Nada foi enviado quando a recusa vem antes da primeira tecla; se o foco ou a key window mudar no meio da digitação, os caracteres anteriores podem já ter chegado ao app. |
+
+<a id="mouse" />
+
+#### `screen.mouse`
+
+```ts
+readonly mouse: DesktopMouse;
+```
+
+```ts
+const box = await screen.getByTestId('timeline').boundingBox();
+const y = box!.y + box!.height / 2;
+await screen.mouse.move(box!.x + box!.width * 0.25, y);
+await screen.mouse.down();
+await screen.mouse.move(box!.x + box!.width * 0.5, y);
+await expect(screen.getByTestId('preview')).toHaveText('50%');
+await screen.mouse.up();
+await expect(screen.getByTestId('committed')).toHaveText('50%');
+```
+
+| Método | Retorna |
+| --- | --- |
+| `move(x, y, options?)` | `Promise<void>` |
+| `down(options?)` | `Promise<void>` |
+| `up(options?)` | `Promise<void>` |
+
+- Exige [`desktop({ physicalInput: true })`](#physicalinput). As coordenadas são
+  dadas em pontos da janela, a partir do canto superior esquerdo da tela, no
+  mesmo espaço de coordenadas de `locator.boundingBox()`.
+- `move(x, y, { steps?, timeout? })` move o ponteiro real dentro da janela da
+  tela. Enquanto um botão está pressionado, ele envia eventos de arrasto e, por
+  padrão, interpola pontos intermediários ao longo do caminho, para que os
+  handlers de arrasto do AppKit e do SwiftUI se atualizem enquanto o botão
+  continua pressionado. Passe `steps` (um número inteiro de `1` a `1000`) para
+  escolher a quantidade de eventos ao mover a partir de uma posição anterior de
+  `move()` na mesma janela; o primeiro `move()` de uma sessão, um `move()` sem
+  arrasto para uma janela diferente ou um `move()` depois de outra ação física
+  do ponteiro salta direto para `(x, y)` em um único evento.
+- `down({ button?, timeout? })` pressiona `'left'` (padrão), `'right'` ou
+  `'middle'` na posição atual do ponteiro nessa janela, sem soltar o botão.
+  Chame `move(x, y)` nessa tela antes (e de novo depois de `tapAt`, `doubleTap`
+  ou `hover`).
+- `up({ button?, timeout? })` solta um botão pressionado nesta tela (a tela que
+  pressionou o botão ou que o arrastou por último). Chamar `up()` para um botão
+  que não está pressionado nesta tela não faz nada.
+- Todo botão que continua pressionado quando um teste termina, falha, fecha o
+  app ou reinicia o app é solto automaticamente, para que o botão do mouse do
+  computador não fique preso.
+- Enquanto um botão está pressionado, as outras ações físicas do ponteiro
+  (`tapAt`, `doubleTap`, `secondaryTap`, `hover`) falham com `ACTION_FAILED` até
+  você chamar `up()`.
+
+| Lança | Quando |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | `physicalInput` é `false`. |
+| `INVALID_ARGUMENT` | `x` ou `y` não é um número finito, `steps` não é um número inteiro de `1` a `1000`, `button` não é `'left'`, `'right'` nem `'middle'`, ou uma opção desconhecida é passada. |
+| `APP_NOT_OPEN` | O app não está rodando. |
+| `ACTION_FAILED` | `(x, y)` está fora da janela, `down()` é chamado antes de `move()` nessa janela ou para um botão que já está pressionado, a tela fechou, ou outro app cobre o ponto. |
 
 <a id="closeapp" />
 
@@ -515,9 +574,10 @@ como apps baseados em documentos, precisam de `--headed` ou
 
 ### Entrada física
 
-`doubleTap`, `hover` e toques por coordenadas exigem
-`desktop({ physicalInput: true })`, que traz o app para a frente e usa o
-ponteiro real. Teclas e digitação passam então a usar o teclado real.
+`doubleTap`, `hover`, toques por coordenadas e
+[`screen.mouse`](#screen-mouse) exigem `desktop({ physicalInput: true })`, que
+traz o app para a frente e usa o ponteiro real. Teclas e digitação passam
+então a usar o teclado real.
 
 - Um clique é recusado quando outra janela, do app ou de qualquer outro, ou um
   controle dentro do elemento (o botão ou o campo de texto de uma linha) está

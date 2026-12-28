@@ -279,7 +279,7 @@ bunx e2e run tests/agent.e2e.ts
 </CodeGroup>
 
 Se você escolheu **Skip for now** no assistente, [adicione um modelo](/models)
-primeiro. Passe `--headed` para assistir à execução de um teste web, ou
+primeiro. Passe `--headed` para assistir à execução de um teste no Chromium, ou
 `--no-cache` para chamar o modelo em vez de reproduzir ações em cache.
 
 ### Configure o projeto
@@ -292,7 +292,7 @@ projetos muda estas configurações depois do `init`:
 | apontar para seu app | [`web({ app: { url } })`](/reference/config#the-app-under-test), ou `mobile({ app: { bundleId } })` |
 | iniciar o app junto com a execução | um serviço [`server()`](/web#let-the-runner-start-it) |
 | usar um modelo | [`agents.default.model`](/models) |
-| testar vários navegadores ou dispositivos | uma entrada em [`targets`](/reference/config#targets) para cada um |
+| testar vários navegadores, tamanhos de tela ou dispositivos | uma entrada em [`targets`](/reference/config#targets) para cada um |
 
 A [referência da configuração](/reference/config) lista todas as chaves, como
 tempos limite, novas tentativas, workers, gravação e reporters.
@@ -305,11 +305,11 @@ import { gateway } from 'ai';
 
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  // One dev server for both browsers, reused when one already runs on the port.
+  // One dev server for both targets, reused when one already runs on the port.
   services: { app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }) },
   targets: [
-    { name: 'chromium', engine: web({ app: { service: 'app' }, viewport: { width: 1440, height: 900 } }) },
-    { name: 'firefox', engine: web({ app: { service: 'app' }, browser: 'firefox' }) },
+    { name: 'desktop', engine: web({ app: { service: 'app' }, viewport: { width: 1440, height: 900 } }) },
+    { name: 'phone', engine: web({ app: { service: 'app' }, viewport: { width: 390, height: 844 } }) },
   ],
   timeout: 180_000,
   workers: 4,
@@ -318,8 +318,9 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`--target firefox` roda um único alvo. Os dois alvos abrem o mesmo serviço
-`app`, então compartilham um único processo de servidor.
+`--target phone` roda um único alvo. Os dois alvos abrem o mesmo serviço `app`,
+então compartilham um único processo de servidor. Para rodar o Firefox ou o
+WebKit, defina [`web({ browser })`](/reference/web#browser) em um alvo.
 </Accordion>
 
 ## Próximos passos

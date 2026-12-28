@@ -70,7 +70,7 @@ Look at: `tests/todos.e2e.ts:15`
 
 1. ✓ `screen.navigate` `/todos` (37ms in beforeEach) - `tests/todos.e2e.ts:4`
 2. ✓ `agent.act` "Add a todo named Milk." (429ms, 2 model calls) — `tests/todos.e2e.ts:12`
-   - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/1227d5a6….json`)
+   - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/*.1227d5a60012ed67.replay.yaml`)
    - type "Milk" into textbox "New todo" (17ms)
    - press "Enter" on the focused field (5ms)
    - ✗ `POST /api/todos` 500 (42ms)
@@ -223,8 +223,8 @@ de fazer commit.
 
 ## Confira o que foi enviado ao modelo
 
-Instale [`@e2e-dev/otel`](/reference/cli#output) junto com `ai@^7.1.4` e
-depois rode um passo `agent.act` ou `agent.assert` de novo, ao vivo, para
+Instale [`@e2e-dev/otel`](/reference/cli#output) junto com `ai@^7.1.4` e depois
+rode de novo um passo `agent.act` ou `agent.assert` com `--no-cache` para
 registrar as chamadas ao modelo.
 
 <CodeGroup>

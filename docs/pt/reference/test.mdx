@@ -339,6 +339,14 @@ Para marcar todos os testes de um grupo, use [`describe.fail`](#describe-fail).
   assim.
 - Uma falha esperada não é tentada novamente. Um sucesso inesperado é.
 - Um pulo prevalece sobre a marca.
+- Quando o teste falha como esperado, uma execução em modo read-write não mantém
+  a gravação de nenhum passo `agent.act` posterior à última verificação que
+  passou. A execução [não salva nenhuma e remove a que
+  existia](/cache#when-a-recording-is-written), então, com
+  [`--strict-cache`](/cache#fail-on-a-stale-recording), esse passo faz o teste
+  falhar com `REPLAY_MISSING`. Coloque uma verificação que passa entre o passo e
+  a falha esperada. Se o próprio passo é a falha esperada, deixe o teste fora da
+  execução estrita.
 
 | Lança | Quando |
 | --- | --- |
@@ -1195,16 +1203,17 @@ primeiro `beforeEach`.
 #### `services`
 
 Os valores produzidos pelos [`services`](/reference/config#services) da
-configuração, indexados por nome. Cada worker ou sessão de `e2e mcp` recebe
-uma cópia dos dados. Cada função produzida vira uma função assíncrona que chama
-a original no processo que iniciou os serviços (o runner ou o servidor
-`e2e mcp`) e resolve para uma cópia do resultado.
+configuração, indexados por nome. Cada worker ou sessão ao vivo (`e2e mcp` ou
+`e2e session`) recebe uma cópia dos dados. Cada função produzida vira uma função
+assíncrona que chama a original no processo que iniciou os serviços (o runner, o
+servidor `e2e mcp` ou o daemon do `e2e session`) e resolve para uma cópia do
+resultado.
 
 ```ts
-import { expect, test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest, expect } from 'e2e';
+import config from '../e2e.config.ts';
 
-const test = base.extend<{}, {}, typeof config>();
+const test = createTest(config);
 
 test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
@@ -1223,9 +1232,11 @@ test('signing up sends one welcome email', async ({ screen, services }) => {
 Todos os workers compartilham uma única instância de cada serviço, então um
 teste pode observar estado criado por outros testes.
 
-Um serviço com [`autoStart: false`](/reference/config#services) só está
-disponível nos alvos que o listam em [`needs`](/reference/config#needs), e é
-lido como `undefined` em todos os outros alvos.
+Um serviço com [`autoStart: false`](/reference/config#autostart) só está
+disponível nos alvos que o abrem com
+[`app: { service }`](/reference/config#a-served-app) ou que o listam em
+[`needs`](/reference/config#needs), e é lido como `undefined` em todos os outros
+alvos.
 
 ```ts
 test('charges a card', { targets: ['shop'] }, async ({ services }) => {

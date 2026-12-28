@@ -408,10 +408,10 @@ valores de [`appIdentity` e `environment`](/reference/core#appidentity) para
 `{ appIdentity: 'shop', environment: 'test' }`. Defina `cache: 'read-only'` no
 preview para que ele não possa substituir nem apagar a gravação compartilhada.
 
-As gravações são salvas quando o contexto fecha, se uma verificação que passou,
-como `locator.waitFor()`, `agent.assert()` ou `agent.waitFor()`, veio depois do
-passo. Um passo do agente que falha descarta as gravações não confirmadas. Veja
-[Cache](/cache) para entender como o replay e a autocorreção funcionam.
+As gravações são salvas quando o contexto fecha, se as verificações de replay do
+passo passaram. Um passo do agente que falha descarta as gravações não
+confirmadas. Veja [Cache](/cache) para entender como o replay e a autocorreção
+funcionam.
 
 | Opção | Padrão | Significado |
 | --- | --- | --- |
@@ -511,7 +511,7 @@ contexto novo para cada teste.
 | Configurações compartilhadas | Passe a engine com o app dela e defina os agentes e o cache uma só vez em `prepare()`. Cada teste pode passar os próprios `name`, `overrides`, `storage` e `signal` para `launch()`. |
 | Sinais | `launch` não instala nenhum handler de sinal, então o tratamento de `SIGINT` e `SIGTERM` do seu runner e a desmontagem das fixtures continuam no controle. |
 | Cancelamento e tempos limite | Passe o `AbortSignal` do seu runner (como o `signal` do Vitest) para `launch()`. No Playwright Test, omita `signal` para que a desmontagem da fixture ainda tenha o próprio orçamento para tirar as capturas de tela da falha. Defina `timeout` em `prepare()` para o padrão por operação. |
-| Confirme os passos em cache | Dê a cada teste um nome de contexto estável. Siga `agent.act()` com uma verificação como `locator.waitFor()` para que `dispose()` salve a gravação. |
+| Confirme os passos em cache | Dê a cada teste um nome de contexto estável. Siga `agent.act()` com uma verificação como `locator.waitFor()` para que uma falha posterior não descarte a gravação do passo. |
 | Mantenha os artefatos | Passe `artifactsDir` para `prepare()` para manter as capturas de tela e as gravações depois de `dispose()`, ou anexe-as durante a desmontagem do teste, enquanto o contexto ainda está aberto. |
 
 ## Próximos passos

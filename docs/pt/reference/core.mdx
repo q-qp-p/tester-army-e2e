@@ -111,9 +111,9 @@ em arrays.
   `{ default: { model } }`. Use valores de `defineTool` diretamente. Só a
   configuração do runner aceita factories de ferramentas. O AI SDK é carregado
   na primeira chamada de agente.
-- `cache`: o cache de replay de `agent.act`, como o
-  [`cache` da configuração](/reference/config) o declara. Veja
-  [Reproduza passos gravados](/core#replay-recorded-steps).
+- `cache`: o cache de replay de `agent.act` e `agent.assert`, como o [`cache` da
+  configuração](/reference/config) o declara. Veja [Reproduza passos
+  gravados](/core#replay-recorded-steps).
 - `headed`: mostra a janela do navegador, ou traz um app desktop para a frente
   quando ele abre. Um dispositivo ignora essa opção.
 - Passe um `AbortSignal` como `signal` para cancelar a abertura e as operações
@@ -326,10 +326,10 @@ adiciona `name` e `target` a cada contexto.
 
 #### `agent`
 
-Configure os agentes por nome em `launch`. Os mesmos
-[métodos do agente](/reference/agent) funcionam em um programa e em um teste.
-As chamadas usam `default`, a menos que você selecione outro agente. Um agente
-embutido consegue reproduzir gravações sem modelo. Chamadas ao vivo sem modelo
+Configure os agentes por nome em `launch`. Os mesmos [métodos do
+agente](/reference/agent) funcionam em um programa e em um teste. As chamadas
+usam `default`, a menos que você selecione outro agente. Um agente embutido
+consegue reproduzir gravações sem modelo. Chamadas que precisam de um modelo
 lançam `MODEL_UNAVAILABLE`.
 
 ```ts

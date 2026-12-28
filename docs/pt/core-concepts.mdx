@@ -81,10 +81,10 @@ com dados reais, sem pré-carregar dados. Use uma conta de teste nesses
 ambientes, já que o modelo vê o que está na tela. Veja
 [Segurança](/security).
 
-Assim que uma verificação posterior no teste passa, o e2e grava as ações e
-[as reproduz](/cache) na próxima execução, sem chamada ao modelo. Quando a UI
-muda e uma gravação não corresponde mais, o agente
-[entra em ação para se adaptar](/self-healing).
+Quando o passo passa com verificações que provam que ele funcionou, o e2e grava
+as ações e [as reproduz](/cache) na próxima execução, sem chamada ao modelo.
+Quando a UI muda e uma gravação não corresponde mais, o agente [entra em ação
+para se adaptar](/self-healing).
 
 Comece com uma chamada para o comportamento em teste e use os nomes mostrados
 na tela. Quando o próximo passo precisar de um estado conhecido,
@@ -177,8 +177,8 @@ explica o problema.
   `expect` depois de `agent.act` detecta um objetivo que passou da maneira
   errada.
 - **As chamadas ao modelo adicionam latência, custo e erros ocasionais.** O
-  [cache de replay](/cache) elimina a maior parte disso para `agent.act`,
-  enquanto as asserções do agente sempre rodam ao vivo.
+  [cache de replay](/cache) pode dispensar as chamadas ao modelo em ações
+  gravadas e em asserções sobre uma tela que não mudou.
 
 ## Organize os testes
 

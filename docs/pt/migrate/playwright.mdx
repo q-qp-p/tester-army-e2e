@@ -21,12 +21,11 @@ export const migrationPrompt = `Migre os testes do Playwright deste projeto para
 10. Rode o novo arquivo com \`npx e2e run <file>\` e corrija-o até ele passar. Mantenha a spec do Playwright até eu confirmar que ela pode ser removida.
 11. Resuma quais testes foram movidos, quais ficaram no Playwright e por quê.`;
 
-O e2e pode rodar ao lado do Playwright em um mesmo projeto enquanto você move
-os testes um arquivo por vez. O `@e2e-dev/web` traz o próprio
-`playwright-core`, em versão fixa, então a versão do seu `@playwright/test`
-continua sendo escolha sua. O e2e lê `e2e.config.ts` e encontra
-`tests/**/*.e2e.ts` por padrão, então mantenha os dois padrões de arquivo
-separados.
+O e2e pode rodar ao lado do Playwright em um mesmo projeto enquanto você move os
+testes um arquivo por vez. O `@e2e-dev/web` não depende do Playwright, então a
+versão do seu `@playwright/test` continua sendo escolha sua. O e2e lê
+`e2e.config.ts` e encontra `tests/**/*.e2e.ts` por padrão, então mantenha os
+dois padrões de arquivo separados.
 
 <SetupPrompt>
 
@@ -62,8 +61,8 @@ Uma chave do Playwright como `testDir`, `baseURL`, `use`, `webServer` ou
 | `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`, com `htmlReporter` de `@e2e-dev/html-reporter`; também `dot`, `line`, `json`, `markdown` e `ctrf`; `output`, padrão `.e2e` |
 | `use.viewport`, `deviceScaleFactor`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | as mesmas chaves em `web({ ... })` |
 | `use.hasTouch` | `web({ touchscreen: true })` no Chromium; Firefox e WebKit falham quando a configuração carrega. Veja [`touchscreen`](/reference/web#touchscreen) |
-| `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, app: { url, basicAuth, headers } })`. `app.basicAuth` e `app.headers` valem só para a origem do app, e [`app.credentialOrigins`](/reference/web#credentialorigins) adiciona outras |
-| `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })`, só chromium |
+| `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, app: { url, basicAuth, headers } })`. [`browser`](/reference/web#browser) pode ser `'chromium'`, `'firefox'`, `'webkit'` ou um `BrowserProvider`. `app.basicAuth` e `app.headers` valem só para a origem do app, e [`app.credentialOrigins`](/reference/web#credentialorigins) adiciona outras |
+| `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })` |
 | `use.trace`, `use.video` | `trace`, `video`: um modo na configuração, em um alvo ou em um teste. `web({ screencast: { size } })` define o tamanho do vídeo |
 | `use.permissions` | `web({ app: { permissions } })`, veja [Conceder permissões do navegador](/web#granting-browser-permissions) |
 | `use.storageState` de um projeto `setup` | `test.setup` com `session.save(name)`, depois `{ session }` em um teste, veja [Autenticação](/authentication) |
@@ -210,7 +209,7 @@ chamadas declara `platforms: ['web']` e os outros alvos pulam esse teste.
 | `page.addInitScript()`, `page.emulateMedia({ colorScheme, reducedMotion })` | `context.addInitScript()` ou `web({ initScripts })`; `context.emulateMedia()` |
 | `page.clock.install()`, `pauseAt()`, `runFor()`, `fastForward()`, `resume()`, `setFixedTime()`, `setSystemTime()` | `context.clock`, com os mesmos métodos e argumentos; ele cobre todas as abas, como o `context.clock` do Playwright |
 | `context.addCookies()`, `cookies(urls)`, `clearCookies()` | `context.setCookies()`, `context.cookies(urls)`, `context.clearCookies()` |
-| A fixture `browserName`, `browser.browserType().name()`, `browser.version()` | [`context.metadata.browser`](/reference/web#metadata), `context.metadata.version`; `test.skip(context.metadata.browser === 'firefox', reason)` no corpo |
+| A fixture `browserName`, `browser.browserType().name()`, `browser.version()` | [`context.metadata.browser`](/reference/web#metadata), `context.metadata.version` |
 | `context.setOffline(true)` | [`context.setNetwork('offline')`](/reference/web#setnetwork), `'online'` para voltar |
 | A fixture `request`: `get()`, `post()`, `put()`, `patch()`, `delete()`, `head()`, `fetch()` | igual em [`request`](/reference/request): `{ json }` para `data` (essa opção recusa um valor `undefined` ou uma `Date`), `{ params }` para `params` (essa opção recusa um valor `undefined`, `NaN` ou `Infinity`, enquanto o Playwright pula `undefined` e envia os outros dois como texto, e essa opção mantém os parâmetros de consulta da própria URL como foram escritos, enquanto o Playwright, quando recebe um objeto, os codifica de novo), `{ body: new URLSearchParams(...) }` para `form`, `{ body: formData }` para `multipart`, `{ body: buffer }` para um `Buffer` em `data` (sem `content-type`, enquanto o Playwright envia `application/octet-stream`), `{ redirect: 'manual' }` para `maxRedirects: 0`, [`expect(response).toBeOK()`](/reference/expect#tobeok) para `failOnStatusCode` (ele só passa com 2xx, então um 3xx mantido com `redirect: 'manual'` faz a asserção falhar, enquanto no Playwright ela passa), uma [`Response`](/reference/request#response) do Fetch com `headers.get(name)` e um corpo de uso único. A fixture não guarda cookies entre chamadas: passe um token ou um cookie de sessão em `headers`. |
 | `page.request`, que compartilha os cookies da página | `request` com um cabeçalho `cookie` vindo de `context.cookies(url)`, veja [Requisições autenticadas](/api-testing#signed-in-requests) |
@@ -345,7 +344,7 @@ Playwright.
 | `test.skip(callback, description)`, `test.fixme(callback, description)` | `test.skip(condition, reason)` ou `test.fixme(condition, reason)` dentro do corpo, ou `platforms` no teste |
 | `failOnFlakyTests`, `use.navigationTimeout`, `--timeout`, `--quiet` | `run.summary.flaky` em `report.json`; `screen.navigate(url, { timeout })`; `timeout` na configuração |
 | O reporter `blob` e `merge-reports` | [`e2e merge-reports`](/reference/cli#e2e-merge-reports) lê o diretório do relatório concluído de cada shard |
-| A imagem Docker do Playwright | A imagem da versão do `playwright-core` que o `@e2e-dev/web` fixa, ou `npx @e2e-dev/web install chromium --with-deps` |
+| A imagem Docker do Playwright | Rode `npx @e2e-dev/web install chromium --with-deps` na sua imagem |
 | `test.use({ ... })` em um arquivo ou describe | Opções do runner no grupo, opções da engine em um alvo, `context.setViewport` em tempo de execução |
 | `projects[].dependencies`, `teardown` | Um `test.setup` de nível superior para o login; um script em volta da execução |
 | O reporter `github` | `github()` publica um comentário no pull request |
@@ -386,7 +385,7 @@ Playwright.
 | `{ force: true }`, `{ trial: true }` | `click({ position })` pula as verificações de acionabilidade; `toBeVisible()` e `toBeEnabled()` para uma simulação |
 | `ariaSnapshot()`, `toMatchAriaSnapshot()`, `toMatchSnapshot()` | `expect(await screen.tree()).toContain(...)`; um arquivo de fixture e `toEqual` |
 | `keyboard.insertText()`, `inputValue()` em um `<label>` | `fill()`; o próprio controle, localizado com `getByLabel` |
-| `use.connectOptions`, os modos de trace `retain-on-first-failure` e `retain-on-failure-and-retries` | `web({ connect })` por CDP, só chromium; `retain-on-failure` |
+| `use.connectOptions`, os modos de trace `retain-on-first-failure` e `retain-on-failure-and-retries` | `web({ connect })` por CDP e `trace: 'retain-on-failure'` |
 
 ## O que é diferente de propósito
 
@@ -419,15 +418,16 @@ Playwright.
 - `.not.toBeChecked()` passa em um botão ou em um título. Consulte o controle
   pelo papel dele, para que a asserção falhe quando o controle mudar de tipo.
 - Se uma leitura de `expect.poll` lança um erro, a leitura é tentada novamente.
-- Para `toPass`, você vê no relatório só os passos de dentro de cada repetição do bloco.
+- Para `toPass`, você vê no relatório só os passos de dentro de cada rodada do
+  bloco.
 - Sessões duram uma execução. `test.setup` salva o estado com um nome e
   `{ session }` restaura esse estado. O arquivo é criptografado e apagado na
   limpeza, então não existe um `.auth/user.json` para reutilizar.
-- Os testes não recebem um `Page` bruto diretamente, porque as chamadas do
-  Playwright nele não são registradas, ocultadas nem mascaradas. Use
-  [`surfaceOf(context)`](/reference/web#surfaceof) só como um último recurso
-  explícito, vinculado a um `context` específico do Firefox ou do WebKit
-  (retorna `undefined` no Chromium).
+- O `web()` controla o Chromium, o Firefox e o WebKit diretamente por CDP. Chame
+  `page()` em [`surfaceOf(context)`](/reference/web#surfaceof) para obter a
+  sessão CDP da aba, como `context.newCDPSession(page)` no Playwright. As
+  chamadas CDP diretas não passam pelo registro, pela ocultação nem pelo
+  mascaramento.
 
 ## Padrões diferentes
 

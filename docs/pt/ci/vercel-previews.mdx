@@ -129,8 +129,8 @@ jobs:
       - run: npm ci
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          path: ~/.cache/e2e/browsers
+          key: e2e-browsers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - run: npx e2e-web install chromium --with-deps
 
       - name: Run e2e against the deployment
@@ -187,8 +187,9 @@ permitem que execuções locais e de preview compartilhem gravações entre URLs
 A produção mantém as próprias gravações porque usa um ambiente diferente.
 
 Por padrão, a CI lê as gravações e chama o modelo em um cache miss.
-`agent.assert`, `agent.waitFor` e `agent.extract` sempre rodam ao vivo, então
-as gravações não dispensam uma chave do modelo.
+`agent.assert` reutiliza uma gravação correspondente em uma tela que não mudou e
+chama o juiz dele em um cache miss. `agent.waitFor` e `agent.extract` sempre
+chamam o modelo, então as gravações não dispensam uma chave do modelo.
 
 ## Publique os resultados no pull request
 

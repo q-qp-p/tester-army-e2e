@@ -44,7 +44,7 @@ Para uma migração que se estende por várias sessões, instale a [skill `e2e`]
 | `viewportWidth`, `viewportHeight`, `cy.visit(url, { auth, headers })` | `web({ viewport, app: { url, basicAuth, headers } })` |
 | `retries: { runMode: 2, openMode: 0 }` | `retries: process.env.CI ? 2 : 0`, somente um número |
 | `env`, `Cypress.env()`, `cypress.env.json` | `process.env`; os valores de login vão em `credentials` e `secrets`, veja [Autenticação](/authentication) |
-| `cypress run --browser firefox` | Um alvo com `web({ browser: 'firefox' })`, rodado com `--target <name>` |
+| `cypress run --browser firefox` | Um alvo com [`web({ browser: 'firefox' })`](/reference/web#browser) |
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -107,7 +107,7 @@ describe('todos', () => {
 | `.should($el => ...)` | Use [`expect(fn).toPass()`](/reference/expect#retrying-a-block) para várias asserções. Use [`expect.poll`](/reference/expect#polling-a-value) para um único valor que muda |
 | `have.text`, `contain`, `have.value`, `have.attr`, `have.length`, `not.exist` | `toHaveText`, `toContainText`, `toHaveValue`, `toHaveAttribute`, `toHaveCount(n)`, `toHaveCount(0)` |
 | `cy.url().should('include', p)`, `cy.title()` | `expect(screen).toHaveURL(/p/)`, `expect(screen).toHaveTitle(t)` |
-| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata), `context.metadata.browser === 'firefox'`, `context.metadata.version`. Chrome, Edge e Electron são todos `chromium`. Para pular, `test.skip(context.metadata.browser === 'firefox', reason)` no corpo |
+| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata), que é `chromium`, `firefox` ou `webkit`, e `context.metadata.version` |
 | `Cypress.platform`, `Cypress.arch` | `process.platform`, `process.arch`. Os testes rodam no Node |
 | `cy.intercept('/api/users', body)` | `context.route('**/api/users', route => route.fulfill({ json: body }))`, um glob de URL resolvido em relação à URL do app |
 | `cy.intercept('POST', '/api/users', body)` | `context.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |

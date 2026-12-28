@@ -445,14 +445,14 @@ O SDK da OpenAI lê `OPENAI_BASE_URL` e `OPENAI_API_KEY` sozinho. Qualquer chave
   </Tab>
 </Tabs>
 
-Passe o tipo da sua configuração para `test.extend` para que a fixture
-`services` seja tipada nos seus testes:
+Passe sua configuração para [`createTest`](/reference/test#createtest) para que
+a fixture `services` seja tipada nos seus testes:
 
 ```ts title="tests/fixtures.ts"
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest } from 'e2e';
+import config from '../e2e.config.ts';
 
-export const test = base.extend<{}, {}, typeof config>({});
+export const test = createTest(config);
 ```
 
 ## Escreva o teste

@@ -22,7 +22,7 @@ test('invite a teammate', async ({ app, agent }) => {
 ```
 
 O agente embutido pode reproduzir passos `act` gravados sem um modelo. A
-primeira chamada que precisa de um modelo ao vivo encerra a execução com
+primeira chamada que precisa de um modelo encerra a execução com
 `MODEL_UNAVAILABLE` (código de saída 2) se nenhum estiver configurado. Com o
 cache desligado, a verificação acontece na seleção do agente.
 [Executores personalizados](/executors) podem rodar `act` e `assert`
@@ -80,7 +80,7 @@ const { summary, cache } = await agent.act('Sign in', {
 | `notRecorded` | `param-collision` quando um valor de entrada novo se sobrepõe a outro param ou quando o e2e não consegue associar com segurança um preenchimento, ou a confirmação dele, a esse valor. |
 | `replayedActions` | Quantas ações gravadas o replay rodou antes de concluir ou de passar o passo adiante. |
 | `totalActions` | Quantas ações gravadas a entrada consultada do cache contém. |
-| `entry` | A chave de cache do passo, que nomeia o arquivo da entrada (`<cache.dir>/<entry>.json` no armazenamento em arquivos). |
+| `entry` | A chave de cache do passo, cujos 16 primeiros caracteres hexadecimais estão no nome do arquivo dela (`<name>.<16 characters>.replay.yaml` sob `cache.dir` no armazenamento em arquivos). |
 | `detail` | A ação gravada em que o replay parou e o que deu errado ali, ou a tela em que a gravação começou comparada com a tela em que o passo começou. |
 | `recordedBy` | O modelo configurado quando a entrada consultada foi gravada. Ausente em entradas antigas. |
 
@@ -193,6 +193,9 @@ As interrupções do próprio runner e as verificações da própria chamada:
 ### `agent.assert`
 
 Verifica uma observação nova, sem polling por padrão.
+O juiz embutido pode [reutilizar verificações gravadas](/cache#assertion-checks)
+quando a observação corresponde. Um cache miss chama o juiz mesmo com
+`--strict-cache`.
 
 ```ts
 await agent.assert('the dashboard shows a trial badge');
@@ -493,7 +496,10 @@ O agente embutido oferece estas ferramentas:
 
 - As coordenadas se referem à captura de tela mais recente. O modelo precisa
   tirar uma captura de tela antes de usar uma ferramenta de ponto, e deve
-  preferir ids de nó para controles listados.
+  preferir ids de nó para controles listados. Se o teclado bloqueia um toque
+  por id e nem esconder o teclado nem rolar a tela deixa o controle livre, o
+  agente pode usar `tap_at` em uma parte claramente visível em uma captura de
+  tela nova. Isso exige toques em pontos soltos.
 - `type_at`, `press_at` e `select_at` conferem cada ponto com a árvore.
   Um ponto em um controle listado recebe as mesmas verificações de política e
   a mesma gravação no [cache de replay](/cache) que uma ação por id. Um ponto
@@ -503,9 +509,9 @@ O agente embutido oferece estas ferramentas:
   incluam `dragTo`. Sem o tipo de ponteiro, o ponto precisa cair em um controle
   listado, e os dois pontos de `drag_at` em dois controles listados diferentes.
   Caso contrário, a chamada falha com `UNSUPPORTED_CAPABILITY`.
-- Um toque, um hover, um arraste ou um gesto de deslizar em um ponto solto só
+- Um toque, um hover, um arrasto ou um gesto de deslizar em um ponto solto só
   é reproduzido em um viewport do tamanho gravado, ou no mesmo lugar dentro do
-  nó listado que continha o ponto. Um arraste posiciona assim cada um dos seus
+  nó listado que continha o ponto. Um arrasto posiciona assim cada um dos seus
   dois pontos. Um gesto de deslizar posiciona assim o ponto de partida e mantém
   o trajeto a partir dali.
 - Quando as capturas de tela estão em uso, a espera depois de cada ação também
@@ -595,8 +601,9 @@ um dos dois.
 Grave de novo os passos antigos que usavam `unique()`. Passos que copiam
 entradas, usam o fallback para o teclado, pressionam Enter, navegam, fazem
 upload, marcam um checkbox, tocam mais de uma vez ou chamam ferramentas do
-projeto rodam ao vivo. Esses passos e os alvos ambíguos falham com
-`--strict-cache` mesmo depois de uma nova gravação.
+projeto não podem ser reproduzidos e chamam o modelo em toda execução. Esses
+passos e os alvos ambíguos falham com `--strict-cache` mesmo depois de uma nova
+gravação.
 
 ```ts
 import { unique } from 'e2e';

@@ -39,13 +39,12 @@ seguros:
   sobre o segredo.
 - **Valores não preenchidos como segredo.** Só o valor de um segredo
   configurado é ocultado. Um valor que um login define em um cookie não é.
-- **Credenciais de requisição.** Os `app.headers` são enviados em toda requisição
-  que começa na origem do app ou em uma de `app.credentialOrigins` (até
-  requisições iniciadas por uma página de terceiros), e continuam nos
-  redirecionamentos para qualquer origem. `app.basicAuth` responde a um `401`
-  dessas origens e, no WebKit, de qualquer origem quando uma delas usa uma
-  porta padrão ou um host IPv6. Veja
-  [credenciais de requisição](/reference/security#request-credentials).
+- **Credenciais de requisição.** Os `app.headers` são enviados em toda
+  requisição que começa na origem do app ou em uma de `app.credentialOrigins`
+  (até requisições iniciadas por uma página de terceiros), e continuam nos
+  redirecionamentos para qualquer origem. `app.basicAuth` responde a um `401` só
+  dessas origens. Veja [credenciais de
+  requisição](/reference/security#request-credentials).
 - **Gravações commitadas.** As entradas do cache guardam os valores digitados
   literalmente, exceto os preenchimentos de segredos. Elas não são assinadas e
   são reproduzidas com as suas permissões, então revise essas entradas como
@@ -69,7 +68,7 @@ Não há lista de origens permitidas: se o seu app tiver um link para outro
 site, o agente pode seguir o link e usar os segredos do passo lá.
 
 No macOS e no Windows, o Chromium inicia com o sandbox do sistema operacional
-ativado, o que ajuda a conter um exploit do renderizador em uma página que o
+ativado, o que ajuda a conter um exploit do renderer em uma página que o
 agente acessa. No Linux, é preciso ativar o sandbox: veja
 [`chromiumSandbox`](/reference/web#chromiumsandbox).
 
@@ -96,9 +95,11 @@ relatórios de travamento (crash reports). Um comando da CLI em um terminal
 verifica `registry.npmjs.org` em busca de uma release mais nova no máximo uma
 vez por dia, `e2e feedback` verifica antes de cada envio, a menos que você passe
 `--allow-outdated`, e `e2e upgrade` lê as versões dos pacotes do e2e que o
-projeto lista. Integrações como Kernel, Expo Simulators, Limrun e smol adicionam
-destinos próprios, listados com os demais em [Conexões de
-saída](/reference/security#outbound-connections).
+projeto lista.
+
+A engine web baixa os builds que faltam do Chrome for Testing (Chromium) e de
+`downloads.e2e.com` (Firefox e WebKit). Para esses hosts e os destinos das
+integrações, veja [Conexões de saída](/reference/security#outbound-connections).
 
 ## Informe uma vulnerabilidade
 

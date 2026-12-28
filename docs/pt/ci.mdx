@@ -63,12 +63,12 @@ Passe a chave de API que o seu provedor espera, como `AI_GATEWAY_API_KEY` (veja
 [Modelos](/models)). Suítes só com localizadores não precisam de nenhuma chave
 de modelo.
 
-Você pode omitir a chave se todo `agent.act` for reproduzido do
-[cache commitado](/cache#commit-the-replay-cache) e todas as verificações
-usarem localizadores. Uma gravação ausente ou desatualizada que recorre à
-execução ao vivo, `agent.assert` e `agent.waitFor` precisam de um `model`
-explícito. Sem um, a chamada falha com `MODEL_UNAVAILABLE`. Com `--no-cache`, o
-agente embutido verifica se há um modelo antes do primeiro passo.
+Você pode omitir a chave se todo `agent.act` for reproduzido do [cache
+commitado](/cache#commit-the-replay-cache) e todas as verificações usarem
+localizadores. Uma gravação ausente ou desatualizada que recorre a uma chamada
+ao modelo, `agent.assert` e `agent.waitFor` precisam de um `model` explícito.
+Sem um, a chamada falha com `MODEL_UNAVAILABLE`. Com `--no-cache`, o agente
+embutido verifica se há um modelo antes do primeiro passo.
 
 <Warning>
 Todo job com uma chave de API a expõe ao código dos seus testes, à configuração
@@ -309,7 +309,9 @@ passe `--last-failed --output` com o caminho desse diretório.
 ## Reexecutando falhas
 
 `--last-failed` roda de novo só os testes que falharam na execução anterior
-(lidos de `.e2e/report.json`). Você pode encadeá-lo no mesmo step da CI:
+(lidos de `.e2e/report.json`), ou todos os testes que aquela execução
+selecionou, quando ela informou `UNHANDLED_REJECTION`. Você pode encadeá-lo no
+mesmo step da CI:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

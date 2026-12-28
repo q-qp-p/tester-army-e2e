@@ -69,6 +69,14 @@ Mantenedor: [Sławomir Radzymiński](https://github.com/slawekradzyminski). A ve
 
 [npm](https://www.npmjs.com/package/@waitcher/cli) · [Documentação e exemplo](https://waitcher.dev/docs/repository-workflow)
 
+### `e2e-monitor`
+
+Monitor sintético e runner de testes agendados, auto-hospedado, que roda testes do `e2e` (passos `agent.act`/`agent.assert` em linguagem natural ou scripts TypeScript puros com `@e2e-dev/web`) em um agendamento cron ou por um webhook de deploy, persiste os caches de replay `.e2e` e os artefatos das execuções em um volume e envia alertas para o Slack, o Discord ou um webhook genérico.
+
+Mantenedor: [Revido](https://github.com/Revido-LLC). A versão `0.1.0`, publicada em 25 de dezembro de 2026, roda no `e2e 0.26.1` e no `@e2e-dev/web 0.17.2` (Linux/Docker).
+
+[Imagem no GHCR](https://github.com/Revido-LLC/e2e-monitor/pkgs/container/e2e-monitor) · [Repositório e configuração](https://github.com/Revido-LLC/e2e-monitor) · [Template do Railway](https://railway.com/deploy/ai-e2e-monitor-e2ecom)
+
 ## Encontre integrações relacionadas
 
 O time do e2e mantém as [integrações de navegadores e dispositivos hospedados](/integrations), o [reporter do GitHub](/github) e os [reporters embutidos](/reference/reporters).

@@ -157,6 +157,8 @@ export default {
 | `ctx.target` | O `name`, a `platform` e os `verbs` do alvo, as ações que a engine dele suporta. Ofereça só essas ações ao modelo. `tapModifiers` é verdadeiro quando `tap`, `doubleTap` e `secondaryTap` aceitam `{ modifiers }` |
 | `ctx.signal` | É abortado no cancelamento, no prazo do passo ou em qualquer outra interrupção forçada. O prazo não consegue interromper um trabalho que ignora o sinal |
 | `ctx.replayedPrefix` | Definido quando um replay do cache rodou primeiro uma parte do passo. Veja [Cache de replay](#replay-cache) |
+| `ctx.recordChecks(proposal)` | Definido quando o passo pode ser gravado. Transforma as verificações que o seu modelo propõe em entradas de [`verify`](#the-verdict), ou retorna uma string que diz por que as rejeitou |
+| `ctx.verifyOnly` | `true` quando o passo só pode ler a tela e retornar [um veredito](#the-verdict). Toda ação é recusada |
 | `ctx.model`, `ctx.providerOptions` | O modelo configurado do agente e os `providerOptions`, quando definidos |
 | `ctx.agentContext` | O `context` do agente mais o `agentContext` do teste |
 | `ctx.ledger` | Os passos concluídos do teste |
@@ -170,7 +172,7 @@ Para um [valor de entrada novo](/reference/agent#unique), passe o JSON Pointer
 dele, vindo de `ctx.step.inputParams`, para
 `ctx.actions.typeParam({ id }, '/owner/name')`. Essa chamada usa o mesmo verbo
 `type` de um preenchimento literal. Ela retorna `'filled'` em um preenchimento
-direto ou `'keyboard'` se o passo ao vivo precisou de entrada pelo teclado.
+direto ou `'keyboard'` se o passo precisou de entrada pelo teclado.
 Tanto o fallback para o teclado quanto copiar a string para `actions.type()`
 impedem o replay.
 
@@ -253,15 +255,41 @@ runner recusa qualquer outro uso, e também um veredito aprovado com código,
 com `MODEL_OUTPUT_INVALID`.
 
 Para um modelo que o seu executor chama por conta própria,
-`createVerdictTool(ctx.step.kind)` de `e2e/agent` é o `complete_step` do
-agente embutido. Dê ao modelo a `tool` da ferramenta de veredito e
-`VERDICT_RULES`, e depois retorne `verdict()`. Em um passo `act`, a
-ferramenta remove `ASSERTION_INCONCLUSIVE` de um veredito com falha.
+`createVerdictTool(ctx.step.kind, { checks: ctx.recordChecks ?? false })`
+de `e2e/agent` é o `complete_step` do agente embutido. Dê ao modelo a `tool` da
+ferramenta de veredito e `VERDICT_RULES`, e depois retorne `verdict()`. Em um
+passo `act`, a ferramenta remove `ASSERTION_INCONCLUSIVE` de um veredito com
+falha.
+
+Um veredito aprovado de `act` pode incluir `verify`, uma lista de
+[verificações de replay](/cache#replay-checks) que provam que o passo funcionou.
+O e2e testa essas verificações na tela antes de salvar a gravação, e um passo
+sem verificações válidas não entra no cache.
+
+Com `ctx.recordChecks`, o modelo pode enviar uma verificação como
+`{ node: "n42", check: "exact", expected: "Order confirmed" }` em
+`complete_step`. O runner resolve o nó observado para um localizador. Uma
+verificação rejeitada deixa o veredito aberto para correção. O agente pode
+inspecionar o resultado de novo, mas não pode repetir a ação. Omita `verify`
+para concluir um passo bem-sucedido sem gravá-lo. Executores que retornam um
+`StepVerdict` diretamente precisam fornecer localizadores duráveis em `verify`,
+com o tipo `ReplayCheck` de `e2e`.
+
+Para essa verificação, o `decisionExecutor` escolhe um único texto visível: uma
+mensagem de status, de alerta ou de log, um título, ou um texto de até 120
+caracteres em um elemento com um test ID.
+
+Quando `ctx.verifyOnly` é verdadeiro, inspecione a tela atual e retorne um
+veredito. Não repita ações. O replay pode ser interrompido antes da primeira
+ação, entre ações ou depois da última. Consulte `ctx.replayedPrefix` para saber
+o que rodou.
 
 ## Cache de replay
 
 `cache` em um `StepExecutor` define como os passos `act` dele usam o
-[cache de replay](/cache). Passos `assert` nunca entram no cache.
+[cache de replay](/cache). Executores personalizados sempre rodam os próprios
+passos `assert`. Só o juiz embutido pode
+[reutilizar verificações de asserção](/cache#assertion-checks).
 
 `'inherit'`, o padrão, segue o modo de cache configurado: um passo gravado é
 reproduzido sem chamar `runStep`. `'off'` nunca reproduz nem grava. Use-o
@@ -296,14 +324,11 @@ entradas desse agente.
 ## Controlando a página por conta própria
 
 Use `ctx.actions` em um executor personalizado. O `ctx` dele descreve o passo
-do agente e não expõe uma página do Playwright.
+do agente e não expõe a página do navegador.
 
-Para acessar o Playwright diretamente em um teste no Firefox ou no WebKit,
-passe o `context` do teste para [`surfaceOf(context)`](/reference/web#surfaceof)
-(retorna `undefined` no Chromium, que a engine controla diretamente por CDP).
-Uma engine pode atender vários contextos ao mesmo tempo, então a engine
-sozinha não consegue identificar a página certa. Chamadas diretas ao
-Playwright pulam a autorização de ações e o replay.
+Use [`surfaceOf(context)`](/reference/web#surfaceof) em um teste web para obter
+a `CdpLiveSurface` desse contexto no Chromium, no Firefox ou no WebKit. Chamadas
+diretas por CDP pulam a autorização de ações e o replay.
 
 ## Chaves de provedor
 

@@ -198,7 +198,7 @@ comando, depois o npm. A instalação pode mudar o lockfile, também na CI.
 | Cria | Conteúdo |
 | --- | --- |
 | `package.json` | Criado como um pacote ESM privado quando não existe; caso contrário, recebe só as dependências e os scripts que faltam. Os pacotes irmãos (`@e2e-dev/core`, `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/electron`, `@e2e-dev/desktop`) recebem o intervalo com circunflexo da versão lançada com a CLI, ou essa versão exata quando a CLI é uma versão de pré-lançamento. Adiciona um script `test:e2e` que roda `e2e run`, a menos que já exista um |
-| `e2e.config.ts` | Escrito com `defineConfig` e um alvo por engine selecionada, cada engine recebendo o app dela. O Playwright lê `APP_URL` (padrão `http://localhost:3000`) e o usa em `web({ app: { url } })` e mostra um serviço `server()` em um comentário. Em um app Next.js ou Vite, em vez disso, declara o app como um serviço `app` de [`server()`](/reference/config#server) e o abre com `web({ app: { service: 'app' } })`; veja [Apps Next.js](#nextjs-apps) e [Apps Vite](#vite-apps). O mobile define `app: { bundleId: 'Settings' }` no iOS e `com.android.settings` no Android, e `workers: 1`. O desktop define `desktop({ app: { bundleId: 'com.apple.calculator' } })`. Com um gateway, `agents.default` é `{ model, system }` |
+| `e2e.config.ts` | Escrito com `defineConfig` e um alvo por engine selecionada, cada engine recebendo o app dela. O alvo web lê `APP_URL` (padrão `http://localhost:3000`) e o usa em `web({ app: { url } })` e mostra um serviço `server()` em um comentário. Em um app Next.js ou Vite, em vez disso, declara o app como um serviço `app` de [`server()`](/reference/config#server) e o abre com `web({ app: { service: 'app' } })`; veja [Apps Next.js](#nextjs-apps) e [Apps Vite](#vite-apps). O mobile define `app: { bundleId: 'Settings' }` no iOS e `com.android.settings` no Android, e `workers: 1`. O desktop define `desktop({ app: { bundleId: 'com.apple.calculator' } })`. Com um gateway, `agents.default` é `{ model, system }` |
 | `tests/e2e-fixtures.ts` | Só com uma configuração nova. Chama [`createTest(config)`](/reference/test#createtest) em `../e2e.config.js` e exporta `test`, `describe`, `beforeEach`, `afterEach`, `beforeAll` e `afterAll` tipados a partir dos alvos e serviços da configuração |
 | `tests/example.e2e.ts` | Só com uma configuração nova. Importa `test` de `./e2e-fixtures.js` e `expect` de `e2e`. Um teste que abre o app e passa em qualquer página, mais um teste de agente comentado. Uma configuração de dispositivo recebe uma verificação do Settings em vez disso, e o desktop, uma verificação da Calculadora. Com várias engines, um arquivo por engine no lugar deste, como `tests/web.e2e.ts` e `tests/electron.e2e.ts`, cada teste com `platforms` definido como a plataforma do próprio alvo, para que o outro alvo pule esse teste |
 | `.gitignore` | Acrescenta `node_modules/`, `.e2e/results/`, `.e2e/cache/`, `.e2e/sessions/`, `.e2e/report.json`, `.e2e/ai-trace.json`, `.e2e/timings.json`, `.e2e/junit.xml`, `.e2e/summary.md`, `.e2e/ctrf.json`, `.e2e/logs/` e `.e2e/videos/`. Fazer commit do cache é opcional; veja [faça commit do cache de replay](/cache#commit-the-replay-cache) |
@@ -752,7 +752,7 @@ npx e2e run
 npx e2e run tests/signup.e2e.ts --tag smoke
 npx e2e run tests/signup.e2e.ts:12
 npx e2e run 'tests/**/*.smoke.e2e.ts'
-npx e2e run --target web,webkit --tag smoke,billing --tag-mode all
+npx e2e run --target web,phone --tag smoke,billing --tag-mode all
 npx e2e run --grep checkout --grep-invert '/refund/i'
 npx e2e run --last-failed
 npx e2e run --changed-since origin/main
@@ -767,7 +767,7 @@ pnpm exec e2e run
 pnpm exec e2e run tests/signup.e2e.ts --tag smoke
 pnpm exec e2e run tests/signup.e2e.ts:12
 pnpm exec e2e run 'tests/**/*.smoke.e2e.ts'
-pnpm exec e2e run --target web,webkit --tag smoke,billing --tag-mode all
+pnpm exec e2e run --target web,phone --tag smoke,billing --tag-mode all
 pnpm exec e2e run --grep checkout --grep-invert '/refund/i'
 pnpm exec e2e run --last-failed
 pnpm exec e2e run --changed-since origin/main
@@ -782,7 +782,7 @@ bunx e2e run
 bunx e2e run tests/signup.e2e.ts --tag smoke
 bunx e2e run tests/signup.e2e.ts:12
 bunx e2e run 'tests/**/*.smoke.e2e.ts'
-bunx e2e run --target web,webkit --tag smoke,billing --tag-mode all
+bunx e2e run --target web,phone --tag smoke,billing --tag-mode all
 bunx e2e run --grep checkout --grep-invert '/refund/i'
 bunx e2e run --last-failed
 bunx e2e run --changed-since origin/main
@@ -867,7 +867,7 @@ Arquivos de teste, diretórios ou globs relativos à raiz do projeto:
 
 | Opção | Descrição |
 | --- | --- |
-| `--headed` | UI visível quando a engine oferece suporte. |
+| `--headed` | UI visível quando a engine oferece suporte. Para alvos web locais, use o Chromium. |
 | `--device <name>` | Define [`E2E_DEVICE`](/reference/environment#engines) com um nome de dispositivo, um UDID de simulador ou um serial de emulador (`emulator-5554`). Esse valor substitui `device` em todo alvo mobile local selecionado. Use `--target` para não passar um nome do iOS ao Android, ou vice-versa. Os outros alvos, incluindo os de dispositivos reservados, rodam como configurados. Um `launch(mobile(...))` avulso também lê `E2E_DEVICE` e falha se outra sessão detém o dispositivo. No mesmo alvo, a [fixture `launch`](/reference/mobile#device-option) pega outro dispositivo livre, configurado ou inicializado. Passe `overrides: { device }` para escolher um. `e2e login --device` é outra flag. |
 | `--agent <names>` | Roda os testes sem agente fixado uma vez por agente selecionado, separados por vírgula ou repetidos. Padrão: `default`. Para um teste com `{ agent }`, seleciona os nomes em comum quando eles se sobrepõem, caso contrário mantém os do próprio teste. Um nome desconhecido é `INVALID_CONFIG`. |
 | `--retries <n>` | Substitui `config.retries`; um inteiro de 0 a 10. Padrão: a configuração. |
@@ -984,13 +984,16 @@ Ela os lê do `report.json` que esta execução sobrescreve,
   consomem a sessão dela. Uma reexecução que roda o hook de novo volta a
   informá-lo se ele ainda falhar. Uma reexecução que roda qualquer teste do
   escopo do hook sem que ele falhe resolve a falha.
+- Todos os testes que a execução selecionou, quando ela informou
+  `UNHANDLED_REJECTION`: não é possível atribuir a falha com certeza a um único
+  teste.
 - Um teste que outro filtro (`--grep`, `--tag`, `--target`, `--agent`, um
   posicional) deixa de fora da reexecução continua pendente. O relatório da
   reexecução traz o último resultado desse teste, e a falha de hook em cujo
-  escopo ele está, em `run.carried`. O próximo `--last-failed` o seleciona de
-  novo, e a página do [`@e2e-dev/github`](/github) fica vermelha até ele
-  passar. O código de saída e o resumo da própria reexecução contam só o
-  que ela rodou.
+  escopo ele está ou o `UNHANDLED_REJECTION`, em `run.carried`. O próximo
+  `--last-failed` o seleciona de novo, e a página do
+  [`@e2e-dev/github`](/github) fica vermelha até ele passar. O código de saída
+  e o resumo da própria reexecução contam só o que ela rodou.
 - A reexecução mantém os artefatos que as execuções anteriores nomeiam e
   escreve os seus em `rerun-<n>/` de cada teste, então nenhuma tentativa
   sobrescreve os arquivos de uma tentativa anterior.
@@ -1610,7 +1613,8 @@ configuração, roda as verificações da engine de cada alvo e nomeia o modelo
 para o qual cada agente foi resolvido. Ele não inicia nenhum app, sessão de
 engine ou worker, só o servidor de uma engine que roda em um processo
 próprio, e não faz nenhuma chamada ao modelo, a menos que você passe
-`--check-model`.
+`--check-model`. Para pré-instalar os navegadores dos alvos web locais, use
+[`e2e-web install`](/reference/web#installing-browsers).
 
 <CodeGroup>
 ```bash npm
@@ -1639,7 +1643,7 @@ bunx e2e doctor --target web --headed
 | --- | --- |
 | `--config <path>` | Como em [`run`](#flags). |
 | `--target <ids>` | Verifica só esses alvos. Como em [`run`](#flags). |
-| `--headed` | Verifica o que uma execução headed precisa, como o build completo do Chromium em vez do headless shell. |
+| `--headed` | Verifica aquilo de que uma execução headed precisa, como o build completo do Chromium. O Firefox e o WebKit só rodam em modo headless. |
 | `--check-model` | Chama o modelo de cada agente, e o juiz dele quando é um modelo diferente, uma vez, com um prompt curto e as opções de provedor do agente. Uma resposta que não é o JSON pedido, ou uma recusa, ainda conta como resposta. |
 | `--json` | Imprime o relatório `doctor-1` em vez de uma linha por verificação. |
 
@@ -1649,6 +1653,15 @@ bunx e2e doctor --target web --headed
 | `config` | `pass` com `path` e `targets` (`name`, `platform`, `engine`), ou `fail` com o código `CONFIG_*` ou `UNKNOWN_TARGET`. Um `config` com falha é a última verificação. |
 | Verificações da engine, com `target` | Verificações específicas do alvo que a engine informa (como a instalação do navegador e as bibliotecas de sistema do Linux para `web()`, ou as verificações de toolchain, dispositivo e bundle do app para `mobile()`). `skip` quando o alvo usa um provedor remoto ou quando a engine não tem o hook doctor. |
 | `model`, com `agent` | Verifica as credenciais do `model` e do `judge` configurados (`pass`/`fail` para assinaturas do [`e2e login`](/subscriptions), `warn` quando falta a chave do gateway ou do OpenRouter, `unknown` para provedores ou executores personalizados, `skip` quando nenhum modelo está configurado). Com `--check-model`, envia um prompt de teste real e informa `pass` ou `fail`. |
+
+Se um daemon local do agent-device em execução é mais novo que o cliente
+mobile, `daemon-version` informa as versões do daemon e do cliente. Para deixar
+o outro daemon rodando, defina `AGENT_DEVICE_STATE_DIR` como um diretório
+separado para `e2e doctor` e `e2e run`.
+
+Com `AGENT_DEVICE_SESSION` definida, é `attach-session` que informa as duas
+versões, para um daemon mais novo ou mais antigo. Remova também essa variável
+para usar o diretório separado.
 
 Por padrão, o doctor imprime uma linha por verificação: uma marca, o id da
 verificação, o alvo ou o agente entre colchetes e os detalhes. A última linha
@@ -1692,9 +1705,14 @@ bunx e2e cache ls --config packages/web/e2e.config.ts
 
 | Comando | Imprime |
 | --- | --- |
-| `e2e cache ls` | Uma linha por entrada: o teste e o alvo para os quais ela foi gravada, os 12 primeiros caracteres do digest da instrução, a idade dela e quantas ações um replay rodaria (`(truncated)` quando a gravação atingiu o limite de ações). As linhas são agrupadas por teste, depois por alvo, das mais antigas para as mais novas. |
-| `e2e cache stats` | O diretório do armazenamento, o número de entradas legíveis, o tamanho total delas e o número de arquivos ilegíveis, quando houver algum. |
-| `e2e cache clear` | Apaga todos os arquivos do cache, depois o diretório quando não sobra mais nada nele, e informa quantos arquivos foram apagados. |
+| `e2e cache ls` | O teste, o alvo, a idade, os passos e o nome do arquivo de cada gravação. Os arquivos editados à mão são marcados com `(edited)`. |
+| `e2e cache stats` | O diretório, o número e o tamanho das gravações, e as contagens de arquivos editados, ilegíveis e legados. |
+| `e2e cache clear` | Remove as gravações, incluindo os arquivos editados à mão, as cópias ocultas `.previous` e `.replacing` e as entradas JSON legadas. Mantém os arquivos `.lock` dos processos que escrevem no cache e os backups de recuperação `.bak`. Remove o diretório se ele estiver vazio. |
+
+Encerre os processos que escrevem no cache antes de limpá-lo. Escritas
+simultâneas podem deixar para trás gravações que podem ser reproduzidas.
+Arquivos `.lock` e `.bak` que sobraram podem conter gravações inteiras. Recupere
+qualquer edição antes de remover esses arquivos manualmente.
 
 | Opção | Descrição |
 | --- | --- |
@@ -1702,9 +1720,9 @@ bunx e2e cache ls --config packages/web/e2e.config.ts
 | `--cache-dir <dir>` | O diretório do armazenamento. Padrão: `E2E_CACHE_DIR`, depois `cache.dir`, depois `.e2e/cache/`. |
 
 ```text
-TEST                             TARGET  INSTRUCTION   AGE  ACTIONS
-tests/billing.e2e.ts::upgrades   web     4f1c0a9d3b62  2h   4
-tests/signup.e2e.ts::signs%20up  web     9ab7715ce004  3d   7 (truncated)
+TEST                            TARGET  AGE  STEPS  FILE
+tests/billing.e2e.ts::upgrades  web     2h   4      billing-upgrades.4f1c0a9d3b62ccfb.replay.yaml
+tests/signup.e2e.ts::signs up   web     3d   7      signup-signs-up.9ab7715ce00419bc.replay.yaml (edited)
 ```
 
 - Uma entrada sem procedência registrada imprime `-` nessas colunas e ainda

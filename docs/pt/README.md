@@ -460,3 +460,8 @@ translation moves or goes with it in the same change.
 | `appIdentity` (target key; engine method) | a `appIdentity` do alvo (feminino); o método `appIdentity` da engine |
 | served app (a `server()` service) | app servido |
 | fresh input (a `unique()` param) | valor de entrada novo (`entrada` alone is a cache entry) |
+| replay check (saved with an `agent.act` recording) | verificação de replay |
+| assertion check (saved for `agent.assert`) | verificação de asserção |
+| numeric slot (in a replay check's `pattern`) | marcador numérico |
+| hand-edited (a recording) | editado à mão |
+| standalone build (of a browser) | build avulso |

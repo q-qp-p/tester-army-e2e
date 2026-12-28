@@ -63,7 +63,7 @@ await context.storage.clear();
 | --- | --- |
 | `get()` | Lê o armazenamento. |
 | `set(storage)` | Substitui o armazenamento inteiro pelo que `get()` retornou e deixa o app fechado. Uma restauração que falha na web mantém as abas abertas. |
-| `clear()` | Limpa o armazenamento e deixa o app fechado. No iOS, os itens do keychain e [algumas permissões](/reference/mobile#launch-arguments-and-permissions) permanecem. Se a engine não suporta o reset, o app continua aberto. |
+| `clear()` | Limpa o armazenamento e deixa o app fechado. No iOS, os itens do keychain e [algumas permissões](/reference/mobile#launch-arguments-and-permissions) permanecem, e [alguns dados de App Groups e do `UserDefaults`](/reference/mobile#app) também podem permanecer. Se a engine não suporta o reset, o app continua aberto. |
 
 O app fica fechado depois de `set` e `clear`: chame
 [`app.open()`](/reference/app#open) em seguida.
@@ -78,6 +78,9 @@ await app.open();
   dispositivos Android locais, `get` interrompe o app. Em um
   [contexto persistente da web](/reference/web#recovering-a-cdp-transport) ou
   em um alvo sem suporte, falham com `UNSUPPORTED_CAPABILITY`.
+- Em um simulador iOS local, `clear` também esvazia os
+  [App Groups](/reference/mobile#app) do app. Os outros apps que compartilham um
+  grupo também perdem esses dados.
 - `get`, `set` e `clear` são limitados pelo
   [`timeout`](/reference/config#timeout).
 
@@ -424,7 +427,7 @@ await popup.close();
 | [`evaluate`](#screen-evaluate) | `Promise<T>` |
 | [`reload`](#screen-reload) | `Promise<void>` |
 | [`forward`](#screen-forward) | `Promise<void>` |
-| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` |
+| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` / `DesktopMouse` |
 
 #### `screen.title`
 
@@ -531,6 +534,7 @@ enviar entrada de ponteiro em pixels CSS do viewport com `move`, `wheel`,
 `down` e `up`.
 
 ```ts
+// Web and Electron
 await screen.keyboard.down('Shift');
 await screen.mouse.move(120, 300);
 await screen.mouse.down();
@@ -538,6 +542,10 @@ await screen.mouse.move(420, 300);
 await screen.mouse.up();
 await screen.keyboard.up('Shift');
 ```
+
+No desktop, [`screen.mouse`](/reference/desktop#screen-mouse) envia entrada
+física de `move`, `down` e `up` em pontos da janela quando
+`desktop({ physicalInput: true })` está ativado.
 
 </Fold>
 
@@ -594,7 +602,8 @@ await agent.act('Pay with the saved card');
 | `title`, `isClosed`, `isActive`, `activate`, `close` em uma tela | sim | sim | sim | - |
 | `url`, `waitForURL`, `evaluate` em uma tela | sim | sim | - | - |
 | `locator` em uma tela | sim | sim | - | sim |
-| `reload`, `keyboard.down`, `keyboard.up`, `mouse` em uma tela | sim | sim | - | - |
+| `reload`, `keyboard.down`, `keyboard.up` em uma tela | sim | sim | - | - |
+| `mouse` em uma tela | sim | sim | sim (`move`, `down`, `up` com `physicalInput`) | - |
 | `keyboard.insertText` em uma tela | web | sim | - | - |
 | `forward` em uma tela | sim | - | - | - |
 | `logs`, `errors` em uma tela | sim | sim | - | - |

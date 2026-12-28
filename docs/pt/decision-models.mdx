@@ -108,8 +108,8 @@ const executor = decisionExecutor({
 
 ## O que o modelo pode fazer
 
-Cada turno oferece as operações que a engine suporta sobre os elementos da
-tela mais recente: `tap`, `type`, `typeSecret`, `submit`, `select`, `check`,
+Cada turno oferece as operações que a engine suporta sobre os elementos da tela
+mais recente: `tap`, `type`, `typeSecret`, `submit`, `select`, `check`,
 `upload`, `hover`, `secondary_tap` (um clique com o botão direito),
 `double_tap`, `long_press`, `drag`, `scroll_to`, `scroll_up`, `scroll_down` e
 `back`. Hover, clique com o botão direito, arraste e rolagem até o elemento
@@ -118,7 +118,10 @@ menu no hover, e um arraste pode ter qualquer um deles como destino. `tap`
 também alcança campos de texto, para abrir um seletor de data ou uma lista de
 sugestões. Enquanto um teclado virtual aparece em uma engine que consegue
 fechá-lo, como a engine mobile, o executor também oferece `dismiss_keyboard`,
-mesmo quando o teclado não está na árvore.
+mesmo quando o teclado não está na árvore. Se uma tentativa de fechar o teclado,
+feita pelo agente ou reproduzida, pode ter movido a tela antes de falhar, o
+executor não oferece outra tentativa naquele passo até a engine informar que o
+teclado fechou e ele aparecer de novo.
 
 Toda operação que age sobre um elemento pergunta pelo alvo dela, mesmo quando
 só um elemento se encaixa.
@@ -133,6 +136,12 @@ Ele pode retornar uma string literal ou apontar para um [valor de entrada
 novo](/reference/agent#unique), para que o replay preencha o campo com o valor
 atual. Se o objetivo não fornecer nenhum valor, o modelo de decisão escolhe de
 novo.
+
+O ponto final que encerra uma instrução não é digitado, então
+`Add a todo named Buy coffee.` digita `Buy coffee`. Para digitar um valor que
+termina com ponto, coloque-o entre aspas, como em
+`Type "Done." into the note field`, coloque-o depois de dois-pontos ou passe-o
+em `params`.
 
 Para `upload`, o modelo de texto lista os caminhos relativos ao projeto que o
 objetivo ou os parâmetros citam, e o runner autoriza cada um. A saída do modelo
@@ -202,17 +211,27 @@ Gateway rejeita a captura de tela para todo modelo de decisão, então mantenha
 
 Com um modelo de texto, a visão também oferece `tap_at` para um controle que a
 árvore não lista. O modelo de texto nomeia o controle, como “a tecla 3 do
-teclado numérico”, e o modelo de decisão o encontra na captura de tela e
-depois em dois recortes ampliados. Um toque em um ponto custa quatro chamadas
-de decisão e uma chamada de texto, ou uma de cada para repetir um toque na
-mesma página.
+teclado numérico”, e o modelo de decisão o encontra na captura de tela e depois
+em dois recortes ampliados. Um toque em um ponto custa quatro chamadas de
+decisão e uma chamada de texto, ou uma de cada para repetir um toque na mesma
+página.
 
-Quando a engine consegue digitar no elemento que estiver em foco, a visão
-também oferece `type_at` para um campo desenhado. O modelo de texto nomeia o
-campo e o valor a partir do objetivo, o modelo de decisão encontra o campo na
-captura de tela, e o executor toca nele e digita o valor na posição do cursor
-de texto, depois de qualquer texto que já esteja ali. Isso custa duas
-chamadas de decisão e uma chamada de texto.
+Se o teclado bloquear um toque por id e nem fechá-lo nem rolar a tela conseguir
+descobrir o controle, o executor pode mirar uma parte claramente visível do
+controle. Enquanto o teclado está visível, o executor localiza cada ponto na
+captura de tela atual. Ele descarta os pontos salvos, porque os controles podem
+se mover quando o teclado abre ou fecha. Se uma ação em um ponto falhar, o
+executor localiza aquele alvo de novo antes de tentar outra vez, mesmo que a
+captura de tela tenha mudado.
+
+Quando a engine consegue digitar no elemento que estiver em foco, a visão também
+oferece `type_at` para um campo desenhado. O modelo de texto nomeia o campo e o
+valor a partir do objetivo, o modelo de decisão encontra o campo na captura de
+tela, e o executor toca nele e digita o valor na posição do cursor de texto,
+depois de qualquer texto que já esteja ali. Isso custa duas chamadas de decisão
+e uma chamada de texto. Um toque que deu certo não consegue confirmar qual campo
+desenhado tem o foco. Se o layout puder se deslocar, prefira um campo listado e
+`type` por id.
 
 ## Opções do provedor
 

@@ -606,12 +606,13 @@ reporter `json` não as inclui.
   na primeira execução. O runner escreve a mesma incorporação, incluindo esta
   execução, em `report-with-reruns.json` ao lado do relatório.
 - Um teste que a reexecução devia rodar, mas que outro filtro deixou de fora,
-  fica em `run.carried` da reexecução. Esse registro traz o último resultado
-  do teste, o grupo serial em que vivem as tentativas dele e a falha de
-  `beforeAll` ou `afterAll` em cujo escopo ele está, vindos da execução
-  anterior que os informou, seja ela qual for.
+  fica em `run.carried` da reexecução. Esse registro traz o último resultado do
+  teste, o grupo serial em que vivem as tentativas dele e a falha de `beforeAll`
+  ou `afterAll` em cujo escopo ele está, ou o `UNHANDLED_REJECTION` que fez a
+  reexecução ter de rodá-lo, vindos da execução anterior que os informou, seja
+  ela qual for.
 - Uma incorporação mostra o resultado carregado no lugar do não selecionado e
-  conta uma falha ou um erro de hook carregados contra o resultado final.
+  conta uma falha ou um erro da execução carregados contra o resultado final.
 - Os artefatos que os dois relatórios nomeiam estão no disco sob
   `artifactsRoot`.
 

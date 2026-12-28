@@ -1049,7 +1049,7 @@ export interface EngineObserveOptions {
 | `location` | Onde a superfície está, como um endereço opaco que a plataforma entende: uma URL em uma plataforma de documentos, a tela ou activity em primeiro plano em um dispositivo, a janela da frente em um desktop. O harness mostra esse endereço ao modelo e no relatório, ancora nele o replay de traces e aplica a ele a política de origem só quando ele pode ser lido como uma URL. Omita quando a plataforma não tem noção de localização atual. |
 | `root` | A árvore sob uma raiz que a engine gerou. O id da raiz precisa ser estável para a superfície entre observações: `perform(root, swipe)` é o gesto de deslizar no viewport, e o harness endereça a raiz a partir de uma observação anterior, possivelmente uma feita antes de um `restart` ou `reset`. Então o gesto de deslizar na raiz não pode depender de um handle ativo dessa observação. Uma plataforma com vários elementos de nível superior, como as janelas de um dispositivo, envolve esses elementos em uma raiz própria. |
 | `viewport` | O tamanho do viewport na unidade lógica da plataforma: pixels CSS em um navegador, pontos no iOS e no macOS, e dp ou pixels físicos no Android. `SemanticNode.rect`, `ViewportPoint` e `Engine.performAt` usam todos essa unidade. |
-| `keyboardVisible` | Se um teclado virtual está aparecendo, conforme a engine mediu à parte de `root`. Defina `false` quando a medição não encontrou nenhum; omita só quando a engine não fez a medição. |
+| `keyboardVisible` | Se um teclado virtual está aparecendo. Teclas ou botões do dock do teclado visíveis na árvore podem estabelecer `true`. Defina `false` só quando a plataforma confirma que o teclado está ausente. Omita o campo quando não se sabe se o teclado está visível. |
 | `pixels` | Pixels mascarados, quando pedidos e possíveis de produzir; omitidos caso contrário. |
 | `pixels.data` | Os bytes do PNG. O e2e lê o tamanho da imagem no cabeçalho do PNG; bytes sem um cabeçalho PNG legível fazem a observação falhar com `ENGINE_FAILURE`. |
 | `pixels.logicalWidth` | Quantas unidades lógicas (pixels CSS na web, pontos em plataformas nativas) a imagem tem de largura. O e2e divide a largura da imagem em pixels por esse valor para obter a escala. O padrão é `viewport.width`. |
@@ -1236,9 +1236,11 @@ Não mexa em um nó que já está inteiro à vista. Por exemplo, a engine web s�
 rola quando parte do nó fica fora do viewport, e a engine mobile só arrasta um
 nó em direção ao meio do contêiner dele quando uma borda o corta.
 
-Só os gestos de deslizar repetidos no viewport dentro de
-`screen.scrollUntilVisible()` definem `continuation: true`, para que as engines
-possam encurtar a espera entre os gestos.
+As engines podem encurtar a espera antes de um gesto de deslizar marcado com
+`continuation: true`. `screen.scrollUntilVisible()` define essa opção nos gestos
+de deslizar repetidos no viewport. Um `scroll_to({ text })` reproduzido também
+pode defini-la depois que uma leitura completa da tela mostra uma nova página de
+conteúdo. O primeiro gesto e os gestos em uma lista específica sempre a omitem.
 
 ```ts
 async perform(ref, action, call) {

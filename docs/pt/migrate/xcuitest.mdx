@@ -128,9 +128,10 @@ test('signs in', async ({ app, screen }) => {
 
 Onde uma sequência de toques roteirizados quebra com frequência, um único
 objetivo `agent.act` pode substituí-la. O [cache de replay](/cache) grava as
-ações do objetivo assim que uma verificação posterior passa, e a próxima
-execução as reproduz sem chamar o modelo. Coloque as senhas em
-[credenciais configuradas](/authentication) para que o modelo nunca as veja:
+ações do objetivo quando o passo passa com verificações que provam que ele
+funcionou, e a próxima execução as reproduz sem chamar o modelo. Coloque as
+senhas em [credenciais configuradas](/authentication) para que o modelo nunca as
+veja:
 
 ```ts
 import { credentials } from 'e2e';

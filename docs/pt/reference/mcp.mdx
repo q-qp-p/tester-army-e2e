@@ -433,11 +433,11 @@ Test line: await screen.getByRole("button", "Sign in").tap();
   [`locate`](#locate) busca no documento principal.
 - Para um controle dentro de um iframe web observado, a linha começa com
   [`screen.frameLocator(...)`](/reference/web#framelocator), uma vez por frame.
-  Importe `test` de `@e2e-dev/web` para ter a tela web tipada.
-  Um comentário sinaliza um frame selecionado pela posição. Se um seletor for
-  ocultado, se um iframe estiver dentro de uma shadow root ou se a engine não
-  conseguir verificar o caminho, a ação roda mesmo assim. O MCP informa
-  `No test line` e deixa um comentário no rascunho.
+  Importe `test` de `@e2e-dev/web` para ter a tela web tipada. Um comentário
+  sinaliza um frame selecionado pela posição. Se um seletor for ocultado, se um
+  iframe estiver dentro de um shadow root ou se a engine não conseguir verificar
+  o caminho, a ação roda mesmo assim. O MCP informa `No test line` e deixa um
+  comentário no rascunho.
 - Dentro de um frame, `type_secret`, `upload` e digitar um nome de usuário
   configurado com `type` ou `type_at` deixam só um comentário no rascunho. A
   ação roda mesmo assim. No replay, o mesmo seletor de frame poderia enviar
@@ -906,11 +906,11 @@ On screen, closest to what the locator asked for:
 - **Reexecução.** `close_session` e depois `open_session {test}` de novo. Cada
   sessão carrega a configuração e os arquivos de teste do zero, incluindo os
   arquivos que eles importam.
-- **Cache de replay.** O teste lê e escreve o cache como a primeira tentativa
-  de uma execução: os passos são reproduzidos, e uma gravação nova é salva
-  assim que uma verificação posterior passa. Uma falha remove as entradas que
-  nenhuma verificação confirmou. O cache se consolida quando o corpo termina,
-  então uma verificação em `afterEach` não confirma nada.
+- **Cache de replay.** O teste lê e escreve o cache como a primeira tentativa de
+  uma execução: os passos são reproduzidos, e uma gravação nova é salva assim
+  que o corpo do teste passa. Uma falha remove as entradas que nenhuma
+  verificação confirmou. O cache se consolida quando o corpo termina, então uma
+  verificação em `afterEach` não confirma nada.
   [`cache.strict`](/reference/config#cache) vale como em uma execução.
 - **Erros do app.** Com [`failOnAppError`](/reference/config#failonapperror)
   ativado para o teste, um erro que o app lançou e que nada capturou faz o

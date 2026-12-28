@@ -98,7 +98,7 @@ ferramentas configuradas em [execuções em cache](#cached-runs).
 
 | Anotação | Significado |
 | --- | --- |
-| `mutates: true` | Altera estado. A chamada ocupa um slot do orçamento de ações do passo antes de rodar, falhe ou não, e roda em ordem com as outras ações. O [cache de replay](/cache) não consegue reproduzi-la, então o agente roda essa parte do passo ao vivo. |
+| `mutates: true` | Altera estado. A chamada ocupa um slot do orçamento de ações do passo antes de rodar, falhe ou não, e roda em ordem com as outras ações. O [cache de replay](/cache) não consegue reproduzi-la, então o replay é interrompido ali e o agente assume. |
 | `mutates: false` | Somente leitura. Roda sem ocupar um slot de ação e pode observar a tela. Uma [execução em cache](#cached-runs) a roda de novo. |
 | `platforms: ['ios', 'android']` | Oferece a ferramenta só nessas plataformas. Omita essa anotação para oferecer a ferramenta em todos os alvos. |
 
@@ -168,11 +168,12 @@ Para manter uma ferramenta somente leitura reproduzível:
 - **Use entradas estáveis em JSON simples.** Passe valores que se mantêm iguais
   entre as execuções, como o texto da instrução ou um parâmetro comum. Passos
   que misturam [valores de entrada novos](/reference/agent#unique) com
-  ferramentas do projeto rodam ao vivo. A entrada precisa ser JSON simples de no
-  máximo 16 KB, com cada string de no máximo 4.096 caracteres, sem instâncias de
-  classe (como um `Date`) e sem valores lidos da tela, de uma captura de tela ou
-  da data atual. Caso contrário, o e2e grava a chamada como uma lacuna e encerra
-  a gravação ali.
+  ferramentas do projeto não vão para o cache e chamam o modelo em toda
+  execução. A entrada precisa ser JSON simples de no máximo 16 KB, com cada
+  string de no máximo 4.096 caracteres, sem instâncias de classe (como um
+  `Date`) e sem valores lidos da tela, de uma captura de tela ou da data atual.
+  Caso contrário, o e2e grava a chamada como uma lacuna e encerra a gravação
+  ali.
 - **Retorne saídas estáveis em JSON simples.** Deixe de fora campos que mudam em
   toda execução e não importam para o passo, como timestamps ou ids gerados. Uma
   saída que contém um segredo configurado, ou valores que o JSON não comporta

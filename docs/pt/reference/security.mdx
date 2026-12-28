@@ -149,8 +149,7 @@ extras que `app.credentialOrigins` lista.
 
 - Outra porta no mesmo host, um subdomínio e um host irmão sob um domínio
   compartilhado como `vercel.app` são outras origens. Uma requisição que
-  começa ali não leva `headers`, e um `401` vindo dali não recebe resposta,
-  exceto nos casos que os próximos itens descrevem.
+  começa ali não leva `headers`, e um `401` vindo dali não recebe resposta.
 - Os `headers` seguem a origem em que a requisição começa. Uma requisição
   para uma origem permitida os mantém em todos os redirecionamentos, para
   qualquer origem. Uma requisição que começa em outro lugar não recebe
@@ -158,9 +157,6 @@ extras que `app.credentialOrigins` lista.
 - `basicAuth` responde à origem que envia o `401`. Um redirecionamento para
   outra origem, como de `http:` para `https:` ou do domínio raiz para `www`,
   não recebe resposta, a menos que você liste a origem onde ele termina.
-- No WebKit, `basicAuth` responde a um `401` de qualquer origem quando uma
-  origem permitida está na porta padrão do próprio esquema
-  (`https://staging.example.com`) ou tem um host IPv6.
 - Uma origem extra é uma origem `http:` ou `https:` sem caminho, query string
   nem fragmento, como `https://api.example.com`. Qualquer outra coisa, um `*`
   no host e a porta `0` são `INVALID_CONFIG` no carregamento da configuração.
@@ -172,8 +168,7 @@ A engine de navegador compara nomes de host sem uma lista de sufixos
 públicos, então um domínio de hospedagem compartilhado como `vercel.app`
 conta como um único site. Em um alvo cujo `app.url` é um arquivo, que não tem
 site, só são lidos os frames que o navegador mostra em branco ou como
-`srcdoc`, incluindo um frame em branco em que a página escreveu (o Firefox
-mostra esse frame na URL da página, então ali ele fica de fora). A
+`srcdoc`, incluindo um frame em branco em que a página escreveu. A
 verificação vale para o documento que a engine leu e para a URL do frame
 depois da leitura, então um frame que vai para outro arquivo durante a
 leitura fica de fora.
@@ -281,7 +276,7 @@ instrução de `agent.act` ou `agent.assert`, as strings nos parâmetros de
 | --- | --- |
 | Formas que correspondem | Como escrito, com escape de JSON, com escape de HTML, codificado em porcentagem e como `console.log` imprime uma string dentro de um valor (incluindo uma string longa de várias linhas continuada em várias linhas), em qualquer combinação de maiúsculas e minúsculas (então o `text-transform` do CSS não esconde o valor), e com os espaços em branco colapsados. |
 | Texto cortado | Um texto cortado em um limite de tamanho é mascarado quando termina com pelo menos os 8 primeiros caracteres de um valor, ou com a metade de um valor de menos de 16 caracteres, como escrito ou com os espaços em branco colapsados. |
-| Tela observada | Toda string (nomes, texto, valores, test ids, atributos, seletores, caminhos de frame) é ocultada uma vez, antes que o modelo, a árvore de um executor, um descritor do cache de replay ou uma âncora final a leia. |
+| Tela observada | Toda string (nomes, texto, valores, test ids, atributos, seletores, caminhos de frame) é ocultada uma vez, antes que o modelo, a árvore de um executor, um descritor do cache de replay ou uma verificação de replay a leia. |
 | Títulos | Ocultados quando o runner coleta o arquivo de teste. O id do teste, `--grep`, os reporters e os nomes de arquivo de artefatos e de páginas de falha veem `<secret:name>`. Dois títulos que diferem apenas pelo valor de um segredo são um caminho de título duplicado. |
 | Executores | O `ctx.step` de um executor personalizado e o prompt do agente embutido carregam o marcador, então só uma referência consegue digitar o valor real. |
 | Saída da configuração | A saída impressa enquanto a configuração carrega aparece depois que ela termina de carregar. Se o carregamento falhar, a saída é retida. |
@@ -359,25 +354,25 @@ A ocultação compara strings. Passam sem ocultação:
   como faz uma asserção em um teste,
 - uma conversão de maiúsculas e minúsculas que muda o tamanho (`ß` mostrado
   como `SS`), para a regra de texto cortado,
-- um valor que um provedor de segredo retorna, nos títulos, no que um filtro
-  de teste vê ou envia e em um briefing de `e2e explore --changed-since`, já
+- um valor que um provedor de segredos retorna, nos títulos, no que um filtro
+  de testes vê ou envia e em um briefing de `e2e explore --changed-since`, já
   que os três são ocultados antes de qualquer provedor rodar,
 - a saída de console de testes que rodam no próprio processo do runner,
   quando um host que incorpora o runner passa a configuração ou os testes em
   memória,
-- no Firefox, no WebKit, no [Moli](/integrations/moli) e no Electron, um campo
-  de senha que um script da página esconde do e2e, por exemplo substituindo
+- no [Moli](/integrations/moli) e no Electron, um campo de senha que um script
+  da página esconde do e2e, por exemplo substituindo
   `Element.prototype.matches`. Ali, o e2e lê a página no mesmo mundo JavaScript
   dos scripts da própria página, então lê esse campo como um campo comum: a tela
   observada e `inputValue` mostram o valor dele, e um `toHaveValue` que falha
   imprime esse valor. `getAttribute` e `toHaveAttribute` fazem o mesmo quando o
   atributo HTML `value` contém o valor. O valor de um segredo configurado
   continua sendo `<secret:name>`. As capturas de tela continuam mascarando o
-  campo. No Firefox, no WebKit e no Moli, elas deixam de mascarar um campo em
-  uma shadow root fechada quando a página também substitui `querySelectorAll`;
-  no Electron, um campo em uma shadow root fechada retém a captura de tela. O
-  Chromium e o [Lightpanda](/integrations/lightpanda) leem e mascaram a partir
-  de um mundo isolado, que essas substituições não alcançam,
+  campo. No Moli, elas deixam de mascarar um campo em um shadow root fechado
+  quando a página também substitui `querySelectorAll`. No Electron, um campo em
+  um shadow root fechado retém a captura de tela. O Chromium, o Firefox, o
+  WebKit e o [Lightpanda](/integrations/lightpanda) leem e mascaram a partir de
+  um mundo isolado, que essas substituições não alcançam,
 - uma captura de tela, inclusive uma enviada ao modelo: ela mascara apenas
   campos seguros, então um valor que o app mostra em outro lugar aparece na
   imagem,
@@ -485,16 +480,16 @@ As entradas do cache reproduzem ações sem um modelo e não são assinadas.
 | Regra | Detalhe |
 | --- | --- |
 | Validação | Toda entrada é validada antes do uso. Uma entrada inválida é um cache miss. |
-| Nome do arquivo | Um hash da chave esperada. Um arquivo maior que 1 MiB é recusado. |
+| Nome do arquivo | O arquivo e o título do teste com um hash curto da chave esperada. Um arquivo maior que 1 MiB é recusado. |
 | Chave | Guarda o contexto do agente apenas como um hash do texto ocultado desse contexto. |
-| Conteúdo | Ações e um resumo ocultado. O replay roda apenas as ações gravadas e as chamadas de ferramentas somente leitura. Valores digitados que não são segredos são armazenados tal como foram digitados, inclusive valores que o agente digita a partir da saída de uma ferramenta somente leitura. Uma chamada a uma [ferramenta do projeto](/tools#cached-runs) somente leitura armazena o nome da ferramenta, a entrada dela e um hash SHA-256 sem salt da saída (não a própria saída). Como o hash não tem salt, uma saída curta, como um código de seis dígitos, pode ser recuperada de uma entrada commitada testando todos os valores possíveis. Um passo com uma chamada a uma ferramenta do projeto que pode ser reproduzida omite o resumo do agente (que poderia citar a saída da ferramenta) e informa um resumo genérico no replay. Uma chamada a uma ferramenta somente leitura encerra a gravação como uma lacuna, mantendo só as ações anteriores a ela, se o e2e encontra um segredo conhecido na entrada antes de a ferramenta rodar ou na saída quando a chamada termina. |
+| Conteúdo | Ações, verificações de replay e um resumo ocultado. Os arquivos YAML locais também mostram a instrução ocultada em `prompt`, com os placeholders dos parâmetros preservados. O replay roda apenas as ações gravadas e as chamadas de ferramentas somente leitura. Valores digitados que não são segredos são armazenados tal como foram digitados, inclusive valores que o agente digita a partir da saída de uma ferramenta somente leitura. Uma chamada a uma [ferramenta do projeto](/tools#cached-runs) somente leitura armazena o nome da ferramenta, a entrada dela e um hash SHA-256 sem salt da saída (não a própria saída). Como o hash não tem salt, uma saída curta, como um código de seis dígitos, pode ser recuperada de uma entrada commitada testando todos os valores possíveis. Um passo com uma chamada a uma ferramenta do projeto que pode ser reproduzida omite o resumo do agente (que poderia citar a saída da ferramenta) e informa um resumo genérico no replay. Uma chamada a uma ferramenta somente leitura encerra a gravação como uma lacuna, mantendo só as ações anteriores a ela, se o e2e encontra um segredo conhecido na entrada antes de a ferramenta rodar ou na saída quando a chamada termina. |
 | Ferramentas do projeto | O replay roda só uma ferramenta somente leitura que o passo ainda define, sem `needsApproval` e sem `toModelOutput`. Ele confere a entrada com o schema da ferramenta antes de chamá-la. Se a entrada ou a saída de uma chamada contém um segredo configurado, o e2e não armazena a chamada e ali passa o passo para o agente. Veja [Execuções em cache](/tools#cached-runs) para o resto. |
 | Entradas de ferramentas | Antes de chamar `execute`, o e2e confere a entrada armazenada com o `inputSchema` da ferramenta e passa essa entrada sem mudanças. Quem edita uma entrada do cache pode escolher qualquer entrada que o schema aceite, e, quando o agente assume, a saída da ferramenta chega a ele. Revise mudanças em entradas do cache commitadas como código de teste. |
 | Preenchimentos de segredo | Armazenam um nome e autorizam o preenchimento de novo no replay. |
 | Agente | Uma entrada gravada por um agente nunca é reproduzida para outro. |
 | Tela inicial | Uma entrada que não começa com uma navegação só é reproduzida na rota onde foi gravada: o mesmo caminho e a mesma query string, com os ids gerados ignorados. Uma rota na própria origem do app corresponde em qualquer deploy que compartilhe a `appIdentity` do alvo. Uma rota em outra origem mantém essa origem. Veja [Cache](/cache). |
 | CI | Um modo de cache que você não definiu vira `read-only`, a menos que você configure um `cache.store`. |
-| Git | `e2e init` ignora `.e2e/cache/`. Se você [fizer commit das gravações](/cache#commit-the-replay-cache), revise as ações e os valores digitados delas. |
+| Git | `e2e init` ignora `.e2e/cache/`. Se você [fizer commit das gravações](/cache#commit-the-replay-cache), revise as instruções, as ações, as verificações e os valores digitados delas. |
 | `cache.store` | Recebe toda entrada gravada e fornece toda entrada reproduzida. O que volta é validado de novo. |
 
 ### Artefatos
@@ -531,11 +526,12 @@ relatório registra.
 | O seu provedor de modelo | Passos do agente que chamam um modelo. Testes determinísticos e passos reproduzidos por inteiro não fazem nenhuma chamada ao modelo. |
 | Os endpoints de login e de lista de modelos de um provedor de assinatura | `e2e login` e `e2e models` ([Assinaturas](/subscriptions)). Uma requisição de token respondida com um redirecionamento falha em vez de segui-lo, e `opencodeConsole()` envia o próprio login só por `https:` para `opencode.ai` e os hosts sob esse domínio. |
 | A URL de prontidão de um serviço `server()` | Verificações de prontidão de um servidor que o runner inicia. |
-| O download de navegador do Playwright | Uma vez, quando falta o navegador. |
-| `github.com` (releases de `eugeneware/ffmpeg-static`) | Uma vez, na primeira gravação de vídeo do Chromium (`@e2e-dev/web`) ou do Electron (`@e2e-dev/electron`), quando `E2E_FFMPEG_PATH` não está definida e nenhum `ffmpeg` com suporte a VP9 está em cache, no `PATH` ou instalado com o Playwright (`@e2e-dev/web`). Verificado contra um SHA-256 fixado antes de rodar. |
+| `storage.googleapis.com` (downloads do Chrome for Testing) | Quando falta o build fixado do Chromium. |
+| `downloads.e2e.com` | Quando falta um build avulso fixado do `e2e-browser` para Firefox ou WebKit. A engine web verifica o download contra o SHA-256 fixado dele antes da instalação. |
+| `github.com` (releases de `eugeneware/ffmpeg-static`) | Uma vez, na primeira gravação de vídeo de um navegador (`@e2e-dev/web`) ou do Electron (`@e2e-dev/electron`), quando `E2E_FFMPEG_PATH` não está definida e nenhum `ffmpeg` com suporte a VP9 está em cache ou no `PATH`. Verificado contra um SHA-256 fixado antes de rodar. |
 | O endpoint do DevTools em `web({ connect })` | Toda execução desse alvo. |
 | A API do GitHub | Apenas a partir do reporter `@e2e-dev/github` (comentários em pull requests e, quando `artifact` está definido, artefatos do pull request, que podem incluir o relatório HTML, trechos de código-fonte ocultados e capturas de tela ou vídeos embutidos). |
-| O provedor do `model` que você passa | Apenas a partir de [`decisionFilter()`](/filters): o diff do que os commits mudam (um arquivo que só a árvore de trabalho muda, apenas pelo nome), os arquivos de teste e os arquivos de preparação que salvam as próprias sessões, ocultados como acontece com um [download de texto](#downloads), exceto um valor que um provedor de segredo retorna. |
+| O provedor do `model` que você passa | Apenas a partir de [`decisionFilter()`](/filters): o diff do que os commits mudam (um arquivo que só a árvore de trabalho muda, apenas pelo nome), os arquivos de teste e os arquivos de preparação que salvam as próprias sessões, ocultados como acontece com um [download de texto](#downloads), exceto um valor que um provedor de segredos retorna. |
 | `registry.npmjs.org` | No máximo uma requisição por dia a partir de um comando da CLI rodado em um terminal, para verificar se há uma versão mais nova do e2e. Pulada na CI, quando o stderr passa por um pipe, em `e2e mcp` e `e2e upgrade`, e com `E2E_UPDATE_CHECK_DISABLED`, `NO_UPDATE_NOTIFIER`, `E2E_TELEMETRY_DISABLED` ou `DO_NOT_TRACK`. Uma requisição por `e2e feedback` que você roda, pulada com `--allow-outdated` e com `E2E_TELEMETRY_DISABLED` ou `DO_NOT_TRACK`. Uma requisição por pacote `e2e` ou `@e2e-dev/*` que o projeto lista com uma versão do registry, a cada vez que você roda `e2e upgrade`, feita a `npm_config_registry` no lugar deste endereço quando o gerenciador de pacotes define essa variável; depois, o gerenciador de pacotes instala a partir do próprio registry. |
 | `api.limrun.com` (ou `LIMRUN_BASE_URL`) e os dispositivos dele | Apenas a partir de [`limrun()`](/integrations/limrun). Ele se autentica com `LIMRUN_API_KEY`. |
 | O roteador do Argent Cloud (ou `ARGENT_CLOUD_URL`) e as máquinas dele, por meio de `argent-cloud` | Apenas a partir de [`argent()`](/integrations/argent). `argent-cloud`, do pacote npm de mesmo nome, se autentica com `ARGENT_CLOUD_API_KEY` e identifica quem chama como `e2e-argent/<version>` por `ARGENT_CLOUD_CLIENT`. Na primeira execução de iOS, `argent()` baixa o runner de iOS do agent-device de `github.com` e o confere com o sha256 que `@e2e-dev/argent-cloud` fixa para essa versão do agent-device. Os logs de uma reserva que falhou ficam no diretório `logs` do cache dele, legíveis só por você: eles contêm os comandos que a reserva rodou, com os argumentos, e o estado do agent-device. `ARGENT_CLOUD_API_KEY` chega a `argent-cloud` pelo ambiente, não pelos argumentos, e os shims a removem do que registram em log. No Android, `argent-cloud` envia a sua chave pública do adb, `~/.android/adbkey.pub`, para autorizar o `adb` local. |
@@ -563,7 +559,7 @@ testes, os plugins e o app podem fazer outras conexões.
 | --- | --- |
 | `e2e mcp` | Usa stdio e a mesma autorização de ações de uma execução de teste. Quatro sessões abertas por padrão ([`--max-sessions`](/reference/mcp), de 1 a 16). Fecha sessões inativas. `open_session {engine}` carrega os pacotes instalados que o agente indica e chama as exportações que ele indica. Esse código roda com a autoridade total do servidor, como os imports de uma configuração. `engine` indica apenas pacotes, nunca um caminho ou uma URL, e o servidor não instala nada. |
 | `e2e explore` | Oferece toda credencial configurada a todo passo. O explorador vê nomes de contas e nomes de usuário. As senhas continuam sendo referências e precisam de uma engine que dê suporte a preenchimentos sensíveis; sem uma engine assim, o explorador as pula. Sem credenciais, ele pode fazer login com credenciais de teste inventadas, digitadas como texto simples. A ferramenta `read_app_log` dele envia ao modelo os erros e avisos do console da tentativa que não são `traceOnly`, as exceções não capturadas e as linhas de status de rede com falha ou 4xx/5xx (URLs sem userinfo, query strings e fragmentos; sem corpos de resposta; depois de uma ocultação de segredos que reconhece fragmentos e cortes). Mesmo assim, tokens não registrados ou PII em textos do console ou de erros podem chegar ao provedor do modelo. `read_app_log` é recusada para apps `file:`. |
-| `e2e explore --changed-since` | Envia ao modelo as mensagens de commit, os nomes dos arquivos alterados e os patches commitados desde a base, cortados para caber no contexto do modelo. Em um job `pull_request` ou `pull_request_target` do GitHub Actions, ou em um pipeline de merge request do GitLab, ele também envia o título e a descrição do pull request. Um arquivo que nenhum commit alterou, como um que a CI escreveu, e as edições locais posteriores de um arquivo commitado vão só pelo nome e nunca são lidos. Os valores de segredo que a configuração fornece como strings, e as sequências de 8 ou mais caracteres desses valores, são ocultados de tudo isso. O valor de um provedor de segredo, e um segredo commitado no repositório que a configuração não declara, chegam ao modelo. |
+| `e2e explore --changed-since` | Envia ao modelo as mensagens de commit, os nomes dos arquivos alterados e os patches commitados desde a base, cortados para caber no contexto do modelo. Em um job `pull_request` ou `pull_request_target` do GitHub Actions, ou em um pipeline de merge request do GitLab, ele também envia o título e a descrição do pull request. Um arquivo que nenhum commit alterou, como um que a CI escreveu, e as edições locais posteriores de um arquivo commitado vão só pelo nome e nunca são lidos. Os valores de segredo que a configuração fornece como strings, e as sequências de 8 ou mais caracteres desses valores, são ocultados de tudo isso. O valor de um provedor de segredos, e um segredo commitado no repositório que a configuração não declara, chegam ao modelo. |
 
 ### Apps de desktop conectados
 

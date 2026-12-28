@@ -627,11 +627,10 @@ export default {
 } satisfies E2EConfig;
 ```
 
-As chamadas vão para a engine que roda a tentativa atual. `open_app` e
-`alert` alteram o estado do dispositivo, então o agente as roda ao vivo
-durante um replay do cache. A
-[referência da engine mobile](/reference/mobile#agent-tools) descreve cada
-ferramenta. Para adicionar as suas ao lado delas, veja
+As chamadas vão para a engine que roda a tentativa atual. `open_app` e `alert`
+alteram o estado do dispositivo, então um replay do cache é interrompido ali e o
+agente assume. A [referência da engine mobile](/reference/mobile#agent-tools)
+descreve cada ferramenta. Para adicionar as suas ao lado delas, veja
 [Ferramentas do projeto](/tools).
 
 ## Dispositivos físicos

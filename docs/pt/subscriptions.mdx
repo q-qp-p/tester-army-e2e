@@ -509,8 +509,8 @@ Um parâmetro secreto chega ao agente só pelo nome. Quando a engine do alvo
 consegue preencher segredos, o agente chama `type_secret` e o runner digita o
 valor, como no agente embutido.
 
-O processo do agente recebe seu ambiente sem as variáveis `E2E_SECRET_*` e
-`E2E_USER_*`.
+O processo do agente recebe seu ambiente sem as variáveis `E2E_SECRET_*`,
+`E2E_USER_*` e `E2E_OAUTH_CREDENTIALS`.
 
 <Warning>
 Um segredo em qualquer outra variável chega ao agente. Exemplos são `API_KEY`
@@ -535,8 +535,8 @@ Cada mensagem leva o passo, os parâmetros não secretos dele, os passos feitos
 até agora e a tela atual. Os resultados das ações dizem o que mudou na tela,
 e um `screenshot` chega ao agente como imagem.
 
-Uma asserção não pode mudar a tela. `observe`, `screenshot`, rolar e fazer
-hover continuam funcionando. O agente termina todo passo com `complete_step`:
+Uma asserção não pode mudar a tela. `observe`, `screenshot` e rolar a tela
+continuam funcionando. O agente termina todo passo com `complete_step`:
 `passed`, `failed` ou `blocked` com um código de erro, como faz o agente
 embutido.
   </Accordion>

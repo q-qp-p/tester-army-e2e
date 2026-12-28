@@ -682,10 +682,11 @@ await screen.tapAt({ x: '50%', y: '50%' });
   porcentagem do viewport de `'0%'` a `'100%'`, arredondada para uma unidade
   inteira (`'100%'` é a última). As duas formas podem ser misturadas:
   `{ x: '50%', y: 120 }`.
-- Nada é resolvido; a página decide onde o toque cai. Em um alvo mobile, um
-  ponto dado em números, sem nenhuma leitura da tela desde a última ação,
-  primeiro espera o que resta do orçamento de `transition`
-  ([referência mobile](/reference/mobile)), dentro de `actionTimeout`.
+- O toque vai direto para o ponto. No mobile, se as duas coordenadas são
+  números e a tela não foi lida desde a última ação, o toque espera o que resta
+  do [orçamento de `transition`](/reference/mobile).
+- Depois, no iOS, a engine verifica se o
+  [teclado virtual](/reference/mobile#visibility) cobre o ponto.
 - Usa `config.actionTimeout`.
 - Prefira um localizador quando a árvore lista o controle, já que um ponto
   muda junto com o layout. Para um ponto dentro de um nó, `tap({ position })`
@@ -699,6 +700,8 @@ Com a emulação de tela sensível ao toque ativada na engine
 | --- | --- |
 | `INVALID_ARGUMENT` | Uma coordenada negativa ou não finita, ou uma string que não é uma porcentagem de `'0%'` a `'100%'`. |
 | `UNSUPPORTED_CAPABILITY` | A engine não lista `tap` nas suas ações de ponteiro. |
+| `ACTION_FAILED` | O teclado do iOS cobre o ponto, estava em movimento ou não pode ser localizado na tela. O toque também falha se uma captura incompleta não permite descartar que o teclado cubra o ponto. |
+| `ENGINE_FAILURE` | O runner do iOS não consegue produzir o [snapshot necessário](/reference/mobile#visibility). Nenhum toque é enviado. |
 
 <Note>
 Só `screen` tem `tapAt` e `doubleTapAt`. Um localizador e um frame não têm:
@@ -736,6 +739,8 @@ await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
 | --- | --- |
 | `INVALID_ARGUMENT` | Uma coordenada negativa ou não finita, uma string que não é uma porcentagem de `'0%'` a `'100%'`, ou uma opção desconhecida. |
 | `UNSUPPORTED_CAPABILITY` | A engine não lista `doubleTap` nas suas ações de ponteiro. |
+| `ACTION_FAILED` | O teclado do iOS cobre o ponto, estava em movimento ou não pode ser localizado na tela. O toque também falha se uma captura incompleta não permite descartar que o teclado cubra o ponto. |
+| `ENGINE_FAILURE` | O runner do iOS não consegue produzir o [snapshot necessário](/reference/mobile#visibility). Nenhum toque é enviado. |
 
 <Note>
 `doubleTapAt` não respeita escopo: chamado em um localizador, ele toca duas
@@ -1209,9 +1214,9 @@ As opções são `TapOptions`:
 - `position`: um deslocamento a partir do canto superior esquerdo do nó, por
   dentro da borda, na mesma unidade de [`boundingBox()`](#boundingbox). Sem essa
   opção, a plataforma escolhe o ponto, em geral o centro do nó. Quando a engine
-  lista `scrollIntoView`, ela rola até o nó ficar visível. As outras
-  verificações de acionabilidade da plataforma (habilitado, não coberto) não
-  rodam.
+  lista `scrollIntoView`, ela rola até o nó ficar visível. O toque pula as
+  outras verificações de acionabilidade do nó. No iOS, a engine verifica mesmo
+  assim se o teclado cobre o ponto.
 
 | Lança | Quando |
 | --- | --- |
@@ -1219,7 +1224,8 @@ As opções são `TapOptions`:
 | `UNSUPPORTED_CAPABILITY` | `modifiers` em uma engine cujas `actions` não declaram `modifiers`, entre elas a engine mobile; lançado antes de a engine agir. |
 | `UNSUPPORTED_CAPABILITY` | Um `count` de 3 ou mais em uma engine sem a ação `multiTap`, ou acima do limite da engine (200 na engine mobile); lançado antes de a engine agir. |
 | `UNSUPPORTED_CAPABILITY` | `position` em uma engine sem a ação de ponteiro `tap`. |
-| `ACTION_FAILED` | `position` em um nó que a engine de navegador não consegue trazer para a área visível; a rolagem dessa engine espera a visibilidade. Nas outras engines, a falha é a que elas informam. |
+| `ACTION_FAILED` | O teclado do iOS continua cobrindo o ponto do toque depois do tempo limite, ou o iOS informa um teclado, mas não consegue localizá-lo. Com `position`, o toque também falha se o iOS não consegue descartar que o teclado cubra o ponto ou se a engine de navegador não consegue trazer o nó para a área visível. |
+| `ENGINE_FAILURE` | Com `position`, o runner do iOS não consegue produzir o [snapshot necessário](/reference/mobile#visibility). Nenhum toque é enviado. |
 | `LOCATOR_NOT_FOUND` | `position` em um nó que é resolvido, mas nunca mostra uma caixa visível dentro do tempo limite. |
 
 #### `doubleTap`
@@ -1359,15 +1365,13 @@ Uma tecla se escreve com zero ou mais modificadores e uma tecla, unidos por
 `+`, como a [gramática de teclas](/reference/engine#keys) os lista.
 `Shift++` pressiona `+`.
 
-Na engine web, um caractere que não está em um teclado americano (`é`, `中`)
-só é pressionado no Chromium. A página recebe os mesmos `keydown`, `input` e
-`keyup` de qualquer tecla, com um `code` vazio e um `keyCode` igual a 0. No
-Firefox e no WebKit, insira esse caractere com [`fill`](#fill) ou
-[`pressSequentially`](#presssequentially).
+Na engine web, pressionar um caractere que não está em um teclado americano
+(`é`, `中`) envia à página os mesmos `keydown`, `input` e `keyup` de qualquer
+tecla, com um `code` vazio e um `keyCode` igual a 0.
 
 | Lança | Quando |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | Uma tecla que a plataforma não tem. Na engine web, um caractere que não está em um teclado americano, no Firefox ou no WebKit. |
+| `UNSUPPORTED_CAPABILITY` | Uma tecla que a plataforma não tem. |
 
 #### `check`
 
@@ -1384,11 +1388,9 @@ Element Plus) é clicado por meio desse rótulo. Qualquer outra coisa por cima
 do ponto em que o clique cai continua falhando com `ACTION_FAILED`.
 
 Quando marcar ou desmarcar fecha a própria aba de popup, `check()` e
-`uncheck()` são bem-sucedidos no Chromium e no WebKit para um checkbox ou
-radio nativo que termina no estado desejado. Eles falham com `ACTION_FAILED`
-ao fechar uma aba de popup no Firefox ou em controles ARIA personalizados
-`checkbox`, `switch` e `radio` em todos os navegadores, então use `click()`
-nesses casos.
+`uncheck()` são bem-sucedidos para um checkbox ou radio nativo que termina no
+estado desejado. Eles falham com `ACTION_FAILED` em controles ARIA
+personalizados `checkbox`, `switch` e `radio`, então use `click()` nesses casos.
 
 Em um dispositivo, dê um test id único a um controle de alternância cujo
 rótulo ou limites mudam com o estado, para que o novo estado possa ser
@@ -1620,6 +1622,9 @@ const message = await screen.getByRole('alert').textContent();
   de fora, e um `<br>` é lido como um espaço.
 - Um nó que em si não é renderizado, como um nó com `display: none`, retorna
   o texto do DOM, como `innerText` faz.
+- Um `<input>` do tipo `submit`, `button` ou `reset` retorna o próprio `value`,
+  o rótulo que ele mostra, como `getByText` e o `toHaveText` do Playwright o
+  leem.
 - O texto que um shadow root aberto renderiza é incluído, depois dos filhos
   do próprio host, como o `toHaveText` do Playwright o lê. O texto de um root
   fechado não é.

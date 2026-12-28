@@ -204,6 +204,7 @@ Os padrões dos matchers.
 expect: {
   timeout: 10_000,
   toPass: { timeout: 10_000, intervals: [100, 250, 500] },
+  poll: { intervals: [100] },
   toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
 },
 ```
@@ -212,6 +213,7 @@ expect: {
 | --- | --- | --- |
 | [`timeout`](#expect-timeout) | `number` | `5000` |
 | [`toPass`](#expect-topass) | `PassOptions` | [Veja os padrões](#expect-topass) |
+| [`poll`](#expect-poll) | `object` | [Veja os padrões](#expect-poll) |
 | [`toHaveScreenshot`](#expect-tohavescreenshot) | `object` | [Veja os padrões](#expect-tohavescreenshot) |
 
 Valores inválidos ou chaves desconhecidas são informados como `INVALID_CONFIG`
@@ -246,6 +248,22 @@ configuração.
 Em `beforeAll`, `afterAll` e na desmontagem de fixtures de worker, os padrões
 configurados valem para `expect.poll` e `toPass`. As novas tentativas são
 limitadas pelo prazo do hook.
+
+#### `expect.poll`
+
+As pausas padrão entre as leituras de
+[`expect.poll`](/reference/expect#polling-a-value). O `intervals` ou o
+`interval` obsoleto de uma chamada prevalece sobre elas.
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
+
+- `intervals` é uma lista não vazia de inteiros positivos em milissegundos.
+  A última pausa se repete.
+- `intervals: [100]` lê a cada 100 ms, então um polling termina mais cedo
+  depois que o valor se estabiliza e chama `read` mais vezes.
+- O prazo padrão de um polling é [`expect.timeout`](#expect-timeout).
 
 #### `expect.toHaveScreenshot`
 
@@ -516,8 +534,9 @@ ignoreSnapshots: process.platform !== 'linux', // default: false
   uma captura de tela armazenada. `.not` também passa.
 - O matcher não escreve nada, nem com `--update-snapshots`.
 - `--ignore-snapshots` ativa a chave em uma execução. Nenhuma flag a desativa.
-- O cache de replay conta a chamada como sucesso: uma gravação de
-  `agent.act` que vem antes da chamada é mantida como verificada.
+- O cache de replay conta a chamada como sucesso: quando um passo posterior
+  falha na mesma tentativa, uma gravação de `agent.act` feita antes da
+  comparação pulada é salva mesmo assim.
 - [`--since-last-run`](/reference/cli#since-last-run) mantém à parte os
   sucessos de uma execução com ela ativada, então a próxima execução sem ela
   roda esses testes.
@@ -538,7 +557,8 @@ targets: [
 ],
 ```
 
-- `{ engine: web({ app: { url } }) }` é um alvo completo.
+- `{ engine: web({ app: { url } }) }` é um alvo completo. Veja
+  [`browser`](/reference/web#browser) para os navegadores que ele pode iniciar.
 - Um teste cujo `platforms` deixa de fora a plataforma do alvo, ou cujo
   [`targets`](/reference/test#targets) deixa de fora o nome do alvo, é pulado
   nesse alvo. Um `test.setup` do qual um teste selecionado depende precisa poder
@@ -616,7 +636,7 @@ A engine que controla a superfície: `web(...)`, `mobile(...)` ou qualquer
 [app em teste](#the-app-under-test).
 
 ```ts
-engine: web({ browser: 'firefox', app: { url: 'http://localhost:3000' } }),
+engine: web({ locale: 'de-DE', app: { url: 'http://localhost:3000' } }),
 ```
 
 Cada alvo usa a plataforma que a engine dele declara.
@@ -710,7 +730,12 @@ inicia. Para que o runner inicie o app, declare-o como um serviço
 
 ```ts title="e2e.config.ts"
 services: {
-  web: server({ executable: 'pnpm', args: ({ port }) => ['dev', '--port', String(port)], readyPath: '/health' }),
+  web: server({
+    executable: 'pnpm',
+    args: ({ port }) => ['dev', '--port', String(port)],
+    readyPath: '/health',
+    autoStart: false, // start only for targets that use it
+  }),
 },
 targets: [
   {
@@ -750,9 +775,11 @@ app que não consegue controlar.
 Chaves de configuração antigas falham no carregamento com `INVALID_CONFIG`: um
 `app` ou `url` no nível superior, `web({ url })`, o `command` ou o `readyUrl`
 de um alvo, e o `app` de um alvo. Mova `command`, `readyUrl` ou `app.command`
-para um serviço [`server()`](#server). Mova `app.identity` para `appIdentity`,
-`app.environment` para `environment`, e o resto do `app` do alvo para o `app`
-da engine.
+para um serviço [`server()`](#server) com [`autoStart: false`](#autostart), e
+nomeie esse serviço no [`app: { service }`](#a-served-app) da engine ou no
+[`needs`](#needs) do alvo, para que ele inicie só para esses alvos. Mova
+`app.identity` para `appIdentity`, `app.environment` para `environment`, e o
+resto do `app` do alvo para o `app` da engine.
 </Note>
 
 <Fold>
@@ -937,17 +964,18 @@ permissões que a engine do alvo consegue conceder.
   páginas da tentativa, em qualquer origem. O Chromium headless recusa uma
   permissão que ficou de fora. Veja
   [Conceder permissões do navegador](/web#granting-browser-permissions). `'all'`
-  concede cada nome da tabela abaixo para o navegador correspondente.
+  concede todos os nomes listados para o navegador iniciado ou conectado.
 
 | Navegador | Nomes |
 | --- | --- |
 | `chromium` | `accelerometer`, `ambient-light-sensor`, `background-sync`, `camera`, `clipboard-read`, `clipboard-write`, `geolocation`, `gyroscope`, `local-fonts`, `local-network-access`, `magnetometer`, `microphone`, `midi`, `midi-sysex`, `notifications`, `payment-handler`, `screen-wake-lock`, `storage-access` |
-| `firefox` | `geolocation`, `local-network-access`, `notifications`, `persistent-storage`, `push`, `screen-wake-lock` |
-| `webkit` | `camera`, `clipboard-read`, `geolocation`, `microphone`, `notifications`, `screen-wake-lock` |
+| `firefox` | `camera`, `clipboard-read`, `clipboard-write`, `geolocation`, `microphone`, `notifications`, `persistent-storage` |
+| `webkit` | `camera`, `clipboard-read`, `clipboard-write`, `geolocation`, `microphone`, `notifications`, `screen-wake-lock` |
 
-Um provedor de navegadores ou `connect` aceita os nomes de `chromium`,
-incluindo o Lightpanda. Em `chromium`, `local-network-access` também concede
-as permissões `local-network` e `loopback-network` quando o navegador as tem.
+Com um provedor de navegadores ou `connect`, os nomes individuais precisam
+estar na lista do Chromium, e `'all'` usa a lista do navegador conectado.
+`local-network-access` também concede as permissões `local-network` e
+`loopback-network` quando o navegador as tem.
 
 #### Um app servido
 
@@ -990,8 +1018,7 @@ engine: web({ app: { url: pathToFileURL('dist/index.html').href } }),
   [Navegação](/reference/security#navigation).
 - Um arquivo não tem site nem origem. As observações leem um frame só
   enquanto o navegador o mostra em branco ou como `srcdoc`, o que inclui um
-  frame em branco em que a página escreveu (o Firefox mostra esse frame na URL
-  da página, então ali ele fica de fora); um frame que carrega outro arquivo
+  frame em branco em que a página escreveu; um frame que carrega outro arquivo
   fica de fora, mesmo quando vai para esse arquivo enquanto a página está
   sendo lida.
 - O agente trabalha só com a árvore: ele não recebe captura de tela.
@@ -1253,8 +1280,8 @@ antigo para o mais novo, com `kind` diferenciando os dois. Com o padrão
 trace: 'on',
 video: 'retain-on-failure',
 targets: [
-  { name: 'chromium', engine: web({ app: { url } }) },
-  { name: 'firefox', engine: web({ browser: 'firefox', app: { url } }), video: 'on-first-retry' },
+  { name: 'desktop', engine: web({ app: { url } }) },
+  { name: 'phone', engine: web({ app: { url }, viewport: { width: 390, height: 844 } }), video: 'on-first-retry' },
 ],
 ```
 
@@ -1359,7 +1386,7 @@ resolvem todos para `off`, ou para um modo de nova tentativa com
 
 | Gravador | Arquivos sob o diretório de artefatos da tentativa |
 | --- | --- |
-| Engine de navegador, screencast do Playwright | `video/video.webm`, um segmento por página que a tentativa mostrou, os seguintes como `video/video-part<n>.webm`. [`web({ screencast })`](/reference/web#options) define o tamanho e a qualidade dos quadros |
+| Engine de navegador | `video/video.webm`, um segmento por página que a tentativa mostrou, os seguintes como `video/video-part<n>.webm`. [`web({ screencast })`](/reference/web#options) define o tamanho e a qualidade dos quadros |
 | Engine mobile, agent-device | `video/video.mp4` |
 | A gravação do próprio provedor ([`BrowserProvider.record`](/reference/web#recording-on-the-provider), [`DeviceProvider.record`](/mobile#hosted-devices)) | o arquivo que o provedor escreveu, como `video/<file>`: o do Kernel é `video/replay.mp4`. Ou um link para uma gravação que o serviço mantém, registrado com `url` no lugar de `path`; o runner nunca baixa essa gravação |
 
@@ -1795,11 +1822,11 @@ sessão inicia o serviço de novo.
 Em um serviço, `startupTimeout` e `shutdownTimeout` são os tempos limite em
 milissegundos para iniciar (padrão 60000) e para encerrar (padrão 10000).
 
-Defina `autoStart: false` para iniciar um serviço só quando um alvo o exige
-pelo [`app: { service }`](#a-served-app) da engine dele ou por
-[`needs`](#needs), ou quando outro serviço que inicia o lista em `needs`, e
-para expor o valor dele só aos alvos que o exigem. Por padrão, `autoStart` é
-`true`, e o serviço inicia para todos os alvos.
+Defina `autoStart: false` para iniciar um serviço só quando um alvo o exige pelo
+[`app: { service }`](#a-served-app) da engine dele ou por [`needs`](#needs), ou
+quando outro serviço que vai ser iniciado o lista em `needs`, e para expor o
+valor dele só aos alvos que o exigem. Por padrão, `autoStart` é `true`, e o
+serviço inicia para todos os alvos.
 
 ```ts
 const payments = defineService({
@@ -1852,18 +1879,19 @@ const seed = defineService({
 
 Uma instância de cada serviço é compartilhada entre todos os workers. Os
 valores ficam disponíveis nos testes pela
-[fixture `services`](/reference/test#services), na função de um
-[`server()`](#server) passada em `env` e em uma função de [`tools`](#tools).
-Em uma execução ou em uma sessão, `launch({ target })` dá à engine de destino só os serviços
-iniciados visíveis para esse alvo. Ele não inicia nenhum serviço a mais. Veja
-[Serviços](/services) para um exemplo completo.
+[fixture `services`](/reference/test#services), nas funções `args` e `env` de
+um [`server()`](#server) que os lista em `needs` e em uma função de
+[`tools`](#tools). Em uma execução ou em uma sessão, `launch({ target })` dá à
+engine de destino só os serviços iniciados visíveis para esse alvo. Ele não
+inicia nenhum serviço a mais. Veja [Serviços](/services) para um exemplo
+completo.
 
 | Lança | Quando |
 | --- | --- |
 | `INVALID_CONFIG` | Ao carregar a configuração, `services` não é um objeto simples, uma entrada não é um objeto simples com uma função `start`, uma entrada tem uma chave desconhecida, `autoStart` não é um booleano, `needs` quebra as mesmas regras do `needs` de um alvo, um serviço é registrado sob dois nomes, os serviços precisam uns dos outros em um ciclo, ou o `app: { service }` de uma engine nomeia um serviço que não está em `services`. |
 | `UNSUPPORTED_CAPABILITY` | Um teste chama `launch()` em um alvo que precisa de um serviço com `autoStart: false` que esta execução não iniciou. |
 | `SERVICE_START_FAILED` | `start` lança um erro, termina sem fazer yield, não é um gerador assíncrono, ou não faz yield dentro do próprio `startupTimeout`. |
-| `INVALID_SERVICE_VALUE` | O valor do yield não é um objeto simples, contém um valor que não pode ser copiado, como uma instância de uma classe personalizada, ou contém uma função dentro de um map ou de um set. Veja [O que um serviço pode entregar no yield](/services#what-a-service-can-yield). |
+| `INVALID_SERVICE_VALUE` | O valor do yield não é um objeto simples, contém um valor que não pode ser copiado, como uma instância de uma classe personalizada, ou contém uma função dentro de um map ou de um set. Veja [O que um serviço pode entregar pelo yield](/services#what-a-service-can-yield). |
 | `SERVICE_STOP_FAILED` | O código depois do `yield` lança um erro, faz yield uma segunda vez, ou não termina dentro do `shutdownTimeout` do serviço. |
 
 `defineService` retorna o serviço sem mudanças. Fazer yield de um valor que
@@ -1881,10 +1909,24 @@ Se toda execução inicia o serviço.
 const api = defineService({ autoStart: false, async *start() { /* ... */ } }); // default: true
 ```
 
-Com `false`, uma execução só inicia o serviço quando um alvo selecionado o
-nomeia, então uma configuração pode ter um backend que só os alvos mobile
-usam. O valor do serviço nos testes, nas funções `env` e nas ferramentas
-passa a ser tipado como `| undefined`.
+Com `false`, uma execução só inicia o serviço quando um alvo que roda testes o
+nomeia no [`app: { service }`](#a-served-app) da engine dele ou em
+[`needs`](#needs), ou quando outro serviço que vai ser iniciado o lista em
+`needs`. Assim, uma configuração pode ter um backend que só os alvos mobile
+usam.
+
+O valor do serviço é tipado como `| undefined`, exceto onde algo sempre exige
+o serviço:
+
+- Nos testes, o valor está definido em um alvo que exige o serviço com
+  `app: { service }` ou `needs`.
+- Em `start`, e nas funções `args` e `env` de [`server()`](#server), o valor está
+  definido quando `needs` sempre lista o serviço. Um
+  `needs: enabled ? { api } : {}` condicional mantém `| undefined`.
+- Nas funções de [`tools`](#tools), o valor está definido quando o TypeScript
+  conhece todas as entradas de `targets` e cada uma delas exige o serviço. Uma
+  lista condicional, como `targets: ci ? [shop, blog] : [shop]`, mantém
+  `| undefined`.
 
 <a id="command" />
 <a id="readyurl" />
@@ -2159,8 +2201,9 @@ export default defineConfig({
 ### cache
 
 O modo ou as opções do cache de replay. No modo `read-write`, o cache de
-replay grava um `agent.act()` só depois que uma verificação posterior passa,
-como uma asserção de localizador ou `agent.assert()`.
+replay grava um `agent.act()` cujas
+[verificações de replay](/cache#replay-checks) passaram, assim que o teste
+passa.
 
 ```ts
 cache: { mode: 'read-write', dir: '.e2e/cache', strict: true },
@@ -2210,6 +2253,14 @@ cache: { store: createStore(cacheUrl) },
   por meio de `writable`.
 - `--cache-dir` junto com ele é `INVALID_CONFIG`, e `E2E_CACHE_DIR` é
   ignorado.
+- `read` retorna `{ status: 'miss' }` para uma chave que o armazenamento não
+  tem, ou `{ status: 'hit', entry, bytes }`. `entry` envolve o trace que
+  `write` recebeu como `{ schemaVersion: 'trace-2', createdAt, payload }`, em
+  que `createdAt` é um timestamp UTC como `2026-01-01T00:00:00.000Z`. Retorne
+  `{ status: 'invalid', reason }` para uma entrada que o armazenamento não
+  consegue decodificar. O e2e valida cada hit antes do replay. Um passo cuja
+  entrada não passa nessa validação chama o modelo em vez de reproduzi-la. Com
+  `--strict-cache`, um passo `agent.act` falha com `REPLAY_STALE`.
 - `write` salva um trace e retorna `{ bytes: number }`, ou `undefined` quando
   não o escreve.
 - `delete` é opcional e remove uma entrada, com o melhor esforço. O runner o
@@ -2218,8 +2269,7 @@ cache: { store: createStore(cacheUrl) },
   rodada. Um armazenamento sem ele fica desatualizado até a próxima escrita
   confirmada.
 
-`CacheStore`, `CacheReadResult`, `TraceEntry` e `ActionTrace` são exportados
-de `e2e`.
+`CacheStore`, `CacheReadResult` e `ReplayCheck` são exportados de `e2e`.
 
 #### `dir`
 
@@ -2246,11 +2296,12 @@ cache: { strict: true }, // default: false
 - A execução então nunca escreve no cache.
 - Com `mode: 'off'`, é `INVALID_CONFIG`. `--no-cache` ainda substitui uma
   configuração que liga o modo estrito.
-- `agent.assert`, `agent.waitFor` e `agent.extract` continuam chamando o modelo
-  deles.
+- `agent.assert` reutiliza uma
+  [gravação correspondente](/cache#assertion-checks) e chama o juiz dele em um
+  cache miss. `agent.waitFor` e `agent.extract` sempre chamam o modelo deles.
 - Vale onde o cache vale: `e2e explore` e as sessões do `e2e mcp` (exceto
   [`open_session {test}`](/reference/mcp#running-a-test)) não usam o cache,
-  então rodam `agent.act` ao vivo mesmo assim.
+  então ali `agent.act` chama o modelo mesmo assim.
 - Um [executor](/executors) com `cache: 'off'` faz os passos `act` dele
   falharem com `REPLAY_MISSING`.
 
@@ -2260,9 +2311,17 @@ Veja
 #### Faça commit do cache de replay
 
 `e2e init` adiciona `.e2e/cache/` ao `.gitignore`, então fazer commit das
-entradas é uma escolha sua. Remova essa linha para compartilhar replays com a
-CI e com o time. A CI continua `read-only` a menos que `cache: 'read-write'`
-esteja definido. Veja [Cache](/cache#commit-the-replay-cache).
+entradas é uma escolha sua. Para compartilhar replays com a CI e com o time,
+substitua essa linha por estas duas, que mantêm locks, backups e arquivos
+temporários fora do Git:
+
+```gitignore
+.e2e/cache/*
+!.e2e/cache/*.replay.yaml
+```
+
+A CI continua `read-only` a menos que `cache: 'read-write'` esteja definido.
+Veja [Cache](/cache#commit-the-replay-cache).
 
 </Fold>
 
@@ -2294,14 +2353,14 @@ um segredo, e `CI` troca os padrões abaixo.
 | Configuração | Ordem |
 | --- | --- |
 | URL base | o `app.url` ou o `app.service` da engine, um dos quais `web()` exige (`INVALID_CONFIG` se faltar); [`app.linkBase`](#linkbase) para `screen.navigate(path)` em um dispositivo; um app fixado de mobile, Electron ou desktop é iniciado sem URL antes da primeira operação de tela |
-| Modelo do agente embutido | `agents.<name>.model`, obrigatório para chamadas ao vivo |
+| Modelo do agente embutido | `agents.<name>.model`, obrigatório para chamadas ao modelo |
 | Modelo do executor personalizado | `agents.<name>.model`, ou o modelo que o executor trouxe; dois valores diferentes são `INVALID_CONFIG` |
 | Credencial do modelo | a variável do próprio pacote do provedor ou a chave passada na construção, lida pelo provedor na primeira chamada ao modelo |
 | Nome de usuário e senha da credencial | a variável `E2E_USER_*`, depois o valor da configuração |
 
 Sem um modelo, o agente embutido pode reproduzir gravações. A primeira chamada
-ao vivo encerra a execução com `MODEL_UNAVAILABLE` (código de saída 2). Com o
-cache desligado, a verificação acontece na seleção do agente. Um
+que precisa de um modelo encerra a execução com `MODEL_UNAVAILABLE` (código de
+saída 2). Com o cache desligado, a verificação acontece na seleção do agente. Um
 [executor](#executor) personalizado pode implementar `act` e
 `assert` sem um modelo. `waitFor` e `extract` ainda precisam de um, a menos
 que o executor [responda aos julgamentos por conta própria](/executors#what-the-executor-handles).

@@ -1,15 +1,22 @@
 ---
 title: Web
-description: "Teste um app web no Chromium, Firefox ou WebKit com @e2e-dev/web, apontado para a sua URL ou para um servidor de desenvolvimento que o runner inicia, em vários tamanhos de viewport."
+description: "Teste um app web no Chromium, Firefox ou WebKit com @e2e-dev/web."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 ---
 
-`@e2e-dev/web` roda testes em um navegador contra a URL do seu app. Para
-[rotas](/reference/web#route), [cookies](/reference/web#setcookies),
-[diálogos](/reference/web#ondialog) e
-[downloads](/reference/web#waitfordownload), veja a
-[referência da engine web](/reference/web).
+`@e2e-dev/web` roda testes no Chromium, no Firefox e no WebKit diretamente por
+CDP, sem o Playwright. Para [rotas](/reference/web#route),
+[cookies](/reference/web#setcookies), [diálogos](/reference/web#ondialog) e
+[downloads](/reference/web#waitfordownload), veja a [referência da engine
+web](/reference/web).
+
+`web()` usa o Chromium por padrão, que roda headless ou headed. Defina
+`web({ browser: 'firefox' })` ou `web({ browser: 'webkit' })` para rodar
+headless no macOS arm64, Linux x64, Linux arm64 ou Windows x64. O e2e baixa o
+navegador configurado na primeira execução. Veja [Instalar
+navegadores](/reference/web#installing-browsers) para as plataformas, as origens
+dos downloads e a configuração na CI.
 
 ## Iniciar seu app
 
@@ -117,10 +124,9 @@ workers.
 </Note>
 
 Para autenticação HTTP básica, defina `app.basicAuth`. Essa chave responde a um
-`401` vindo de `app.url` e de qualquer origem em `app.credentialOrigins` (no
-WebKit, de qualquer origem se uma dessas origens usar uma porta padrão ou um
-host IPv6). A senha é uma string simples, e o próprio `web()` a mantém fora dos
-relatórios, dos logs e da entrada do modelo:
+`401` vindo de `app.url` e de qualquer origem em `app.credentialOrigins`. A
+senha é uma string simples, e o próprio `web()` a mantém fora dos relatórios,
+dos logs e da entrada do modelo:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -161,7 +167,7 @@ export default {
   targets: [
     { name: 'desktop', engine: web({ app }) },
     { name: 'tablet', engine: web({ app, viewport: { width: 820, height: 1180 } }) },
-    { name: 'phone', engine: web({ app, browser: 'webkit', viewport: { width: 390, height: 844 } }) },
+    { name: 'phone', engine: web({ app, viewport: { width: 390, height: 844 } }) },
   ],
 } satisfies E2EConfig;
 ```
@@ -289,10 +295,9 @@ app usar a área de transferência, conceda-a em `web({ app })`:
 - As permissões valem para toda página e toda origem daquele alvo.
 - Alvos web aceitam apenas `'grant'` (deixe a permissão de fora em vez de
   passar `'deny'` ou `'reset'`).
-- Os nomes das permissões seguem a lista do Playwright e variam por navegador.
-  Veja [`permissions`](/reference/config#permissions).
-- `permissions: 'all'` concede todas as permissões que o navegador do alvo
-  consegue conceder.
+- [`permissions`](/reference/config#permissions) lista os nomes.
+- `permissions: 'all'` concede todas as permissões listadas para o navegador
+  iniciado ou conectado.
 
 ## Trabalhar com um popup ou uma nova aba
 

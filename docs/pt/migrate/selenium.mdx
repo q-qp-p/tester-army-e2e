@@ -43,7 +43,7 @@ Para uma migração que se estende por várias sessões, instale a [skill `e2e`]
 | --- | --- |
 | A URL em todo `driver.get` | `web({ app: { url } })` e, depois, caminhos relativos |
 | Iniciar o app em um script | Um serviço [`server()`](/reference/config#server) e `web({ app: { service } })`, veja [Iniciar seu app](/web#starting-your-app) |
-| Um driver por navegador | Um alvo para cada build de `web({ browser })`, `chromium`, `firefox` ou `webkit`, não Chrome, Edge ou Safari |
+| Um driver por navegador | Um alvo [`web({ browser })`](/reference/web#browser) por navegador. Use `webkit` para testar o motor WebKit. |
 | Selenium Grid | `workers` para execuções em paralelo, um [provedor de navegadores](/reference/web#hosted-browsers) para Chromium hospedado |
 | Senhas de `System.getenv` | `credentials` ou `secrets` na configuração, veja [Autenticação](/authentication) |
 
@@ -97,9 +97,10 @@ test('signs in', async ({ screen, context }) => {
 | `switchTo().frame()`, `switchTo().alert().accept()` | `screen.frameLocator('#frame')`, `context.onDialog('accept')` antes da ação |
 | `switchTo().window(handle)`, `getWindowHandles()`, `switchTo().newWindow()` | Não há troca de aba: cada aba é uma tela que você controla diretamente. `context.screens()`, `context.newScreen()` e `context.waitForScreen(() => trigger)` para uma aba que o app abre, veja [Abas](/reference/web#tabs) |
 | Dois drivers em um teste, `multiremote` do WebdriverIO | `await launch({ name: 'reviewer', session: 'reviewer' })` com `sessions: ['reviewer']` no teste. Veja [Dois usuários em um teste](/authentication#two-users-in-one-test) |
-| `getCapabilities().getBrowserName()`, `getBrowserVersion()`, `browser.capabilities` do WebdriverIO | [`context.metadata.browser`](/reference/web#metadata), que é `chromium`, `firefox` ou `webkit` e nunca uma marca, e `context.metadata.version` |
+| `getCapabilities().getBrowserName()`, `getBrowserVersion()`, `browser.capabilities` do WebdriverIO | [`context.metadata.browser`](/reference/web#metadata), que é `chromium`, `firefox` ou `webkit`, e `context.metadata.version` |
 | `getCapabilities().getPlatformName()` | `process.platform` para um navegador na máquina do runner; para um navegador hospedado, `screen.evaluate(() => navigator.platform)` |
 | `executeScript(script, args)` | `screen.evaluate(fn, arg)`, só JSON na entrada e na saída |
+| `executeCdpCommand`, `DevTools.send` | Envie comandos CDP por [`surfaceOf(context)`](/reference/web#surfaceof). Essas chamadas não passam pelo registro nem pela ocultação. |
 | `manage().logs().get('browser')` | Chame `snapshot()` em [`app.logs`](/reference/app#logs) para a saída do console e em [`app.errors`](/reference/app#errors) para os erros não capturados. Chamar `snapshot()` mantém as entradas armazenadas |
 | Page objects | Uma fixture de `test.extend`, ou um objetivo para `agent.act`, veja [Page objects](/page-object-model) |
 
@@ -123,7 +124,7 @@ que o e2e deixa de fora de propósito.
 
 | Selenium | Use hoje |
 | --- | --- |
-| `new RemoteWebDriver(gridUrl)`, Firefox ou Safari em nós remotos | `web({ connect })` para um endpoint CDP. Rode alvos `firefox` e `webkit` localmente |
+| `new RemoteWebDriver(gridUrl)` | [`web({ connect })`](/reference/web#connect) para um endpoint CDP do navegador. Mantenha no Selenium os testes que exigem um endpoint WebDriver. |
 | `getPageSource()`, `getLocalStorage()`, `getSessionStorage()` | `screen.evaluate`, como `() => localStorage.getItem('k')` |
 | Bindings para Java, Python, C# ou Ruby | Os testes são em TypeScript ou JavaScript |
 
@@ -134,8 +135,8 @@ que o e2e deixa de fora de propósito.
 | Arquivos de feature do Cucumber | Reescreva cada cenário como um teste. Um passo muitas vezes cabe em um único objetivo `agent.act` |
 | `Thread.sleep`, `Actions.pause`, `wait.until(elementToBeClickable(...))` | Uma asserção de localizador sobre o estado pelo qual você espera. Cada ação espera pelo próprio nó |
 | `switchTo().alert()` depois que o diálogo abre, `alertIsPresent()` | `context.onDialog(handler)` antes da ação que abre o diálogo |
-| Safari real, modo IE | `webkit` é o build mais próximo do Safari. Mantenha os testes de modo IE no Selenium |
-| `executeCdpCommand`, `DevTools.send`, SDKs que recebem o driver | Mantenha esses testes no Selenium. Uma chamada direta ao driver não é registrada nem ocultada |
+| Safari, modo IE | Mantenha esses testes no Selenium |
+| SDKs que recebem o driver | Mantenha esses testes no Selenium. O e2e não tem um objeto de driver equivalente. |
 | Relatórios do Allure | Passe o XML do reporter `junit` para o Allure, ou use `htmlReporter()` |
 
 ## O que é diferente de propósito

@@ -437,8 +437,7 @@ As duas formas aceitam as [Opções de captura de tela](#screenshot-options).
 caixa da correspondência dele. Uma correspondência maior que o viewport é
 comparada inteira em uma engine que captura `fullPage`, e só a parte dentro do
 viewport nas outras engines ou quando a página passa do tamanho que o navegador
-captura em uma única captura de tela (32.767 pixels de lado no Firefox, 16.384
-no Electron).
+captura em uma única captura de tela (16.384 pixels de lado no Electron).
 
 | Propriedade | Valor |
 | --- | --- |
@@ -1070,7 +1069,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 | --- | --- | --- |
 | `timeout` | `number` | `config.expect.timeout` durante uma tentativa ou um hook, 5000 ms fora dos dois |
 | `interval` (obsoleto) | `number` | - |
-| `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
+| `intervals` | `readonly number[]` | [`config.expect.poll.intervals`](/reference/config#expect-poll) durante uma tentativa ou um hook, `[100, 250, 500, 1000]` fora dos dois |
 | `message` | `string` | - |
 
 - `timeout` é o prazo em milissegundos, um número finito igual a 0 ou maior.

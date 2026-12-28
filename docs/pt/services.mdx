@@ -3,22 +3,34 @@ title: Serviços
 description: "Inicie as dependências de que o seu app precisa, como uma API de e-mail, um provedor de OAuth ou um banco de dados, antes de o app rodar, e use-as nos seus testes."
 ---
 
-Um serviço inicia uma dependência de que o seu app precisa, como uma API de
-e-mail, um provedor de OAuth ou um banco de dados, ou o próprio app com
-[`server()`](/reference/config#server). Os serviços iniciam antes de as engines
-abrirem o app e são encerrados depois que elas o fecham. Você pode usá-los no
-`e2e run`, no `e2e explore` e no [`e2e mcp`](#services-in-e2e-mcp).
+Um serviço inicia algo de que os seus testes precisam, como uma API de e-mail,
+um banco de dados, um provedor de OAuth, um túnel ou o seu próprio app. Crie o
+seu com `defineService` ou use [`server()`](/reference/config#server) para um
+servidor que você inicia com um comando.
+
+Os serviços iniciam antes de as engines abrirem o seu app e são encerrados
+depois que elas o fecham. Você pode usá-los no `e2e run`, no `e2e explore` e em
+[sessões ao vivo](#services-in-e2e-mcp) com `e2e mcp` ou `e2e session`.
 
 ## Defina um serviço
 
 Em `defineService`, use um gerador assíncrono para `start`. Inicie a
 dependência antes do `yield`, faça yield do objeto de que a sua configuração e
 os seus testes precisam e coloque a limpeza depois do `yield`. `start` recebe
-`{ signal, services, projectRoot, env, notice, fail }`. Passe `signal` para
-tudo o que você inicia ou encerra: assim, nada fica esperando quando a
-inicialização é cancelada ou um
-[tempo limite](#timeouts-and-cancellation) se esgota. Use `notice` para linhas
-de progresso e `fail` para informar um crash inesperado depois do `yield`.
+um objeto com:
+
+- `signal`: passe-o para tudo o que você inicia ou encerra. Assim, nada fica
+  esperando quando a inicialização é cancelada ou um
+  [tempo limite](#timeouts-and-cancellation) se esgota.
+- `services`: os valores dos serviços de que este serviço
+  [precisa](#use-a-service-in-another-service).
+- `projectRoot`: o caminho absoluto da raiz do seu projeto. Resolva a partir
+  dela os caminhos relativos, como um arquivo de fixture ou um diretório de
+  trabalho.
+- `env`: as variáveis de ambiente do runner, como um token de API de que a
+  dependência precisa.
+- `notice(message)`: imprime uma linha de progresso. Não inclua segredos nela.
+- `fail(cause)`: informa um crash inesperado depois do `yield`.
 
 ```ts title="services/email.ts" expandable
 import { randomUUID } from 'node:crypto';
@@ -82,9 +94,10 @@ export const email = defineService({
 
 ## Passe o serviço para o app
 
-Adicione o serviço em `services` na sua configuração. Declare o app como um
-serviço [`server()`](/reference/config#server) que lista esse serviço em `needs`
-e passe o endereço do serviço para o app a partir da função `env` do app:
+Adicione o seu serviço em `services` na sua configuração. Se você inicia o seu
+app com um comando, adicione-o ali também com
+[`server()`](/reference/config#server). Liste o serviço de e-mail no `needs` do
+app e passe o endereço desse serviço para o app:
 
 ```ts title="e2e.config.ts"
 import { defineConfig, server } from 'e2e';
@@ -95,7 +108,7 @@ export default defineConfig({
   projectId: 'dev.example.signup',
   services: {
     email,
-    // The app under test, started after email so its env can point at it.
+    // needs starts email first, so the app's env can point at it.
     app: server({
       executable: 'node',
       args: ['app/server.mjs'],
@@ -110,28 +123,76 @@ export default defineConfig({
 });
 ```
 
+Se você não definir uma `port`, o e2e escolhe uma porta livre para cada
+execução, e `web({ app: { service: 'app' } })` abre o app nela.
+
+Tanto `args` quanto `env` podem ser funções de `{ port, services }`, então você
+pode passar a porta e o endereço de qualquer dependência como flags da CLI ou
+variáveis de ambiente. Elas rodam uma vez por execução, depois que os serviços
+em `needs` estão prontos, com `services` tipado a partir de `needs`.
+
 Serviços independentes iniciam em paralelo, e cada um espera só os serviços de
 que ele [precisa](#use-a-service-in-another-service). Quando a execução termina,
 os serviços são encerrados depois das engines e antes de qualquer serviço de que
-precisam. Sem uma `port`, o app escuta em uma porta livre que cada execução
-escolhe, e `web({ app: { service: 'app' } })` abre o app nessa porta.
+precisam. Para as outras opções e regras, veja
+[`server()`](/reference/config#server) na referência da configuração.
 
-As funções `args` e `env` rodam uma vez por execução, depois que os serviços
-em `needs` iniciam, com `services` tipado a partir de `needs`. Para as outras
-regras, veja [`server()`](/reference/config#server) na referência da
-configuração.
+## Abra o app a partir do seu próprio serviço
+
+`web({ app: { service } })` funciona com qualquer serviço que faça yield de uma
+string `url`, não só com `server()`. Use `defineService` quando a configuração
+do seu app vai além de um único comando e uma porta, como um proxy reverso, um
+túnel ou um deploy de preview. Você pode fazer yield de funções ao lado de `url`
+para os seus testes chamarem:
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { startPreview } from './services/preview.ts';
+
+const preview = defineService({
+  startupTimeout: 180_000,
+
+  async *start({ signal, env }) {
+    const deployment = await startPreview({ signal, token: env.PREVIEW_TOKEN });
+
+    yield {
+      url: deployment.url,
+      setFlag: (name: string, enabled: boolean) => deployment.setFlag(name, enabled),
+    };
+
+    await deployment.remove();
+  },
+});
+
+export default defineConfig({
+  services: { preview },
+  targets: [{ name: 'web', engine: web({ app: { service: 'preview' } }) }],
+});
+```
+
+A `url` precisa usar HTTPS, ou HTTP em um host de loopback como `127.0.0.1`.
+
+As entradas do [cache de replay](/cache) são indexadas por `service:preview` em
+vez da URL, então as gravações continuam correspondendo quando a porta ou o
+endereço inteiro muda entre execuções. Se o alvo define
+[`appIdentity`](/reference/config#appidentity), as entradas são indexadas por
+esse valor.
 
 ## Use o serviço nos testes
 
-Passe o tipo da sua configuração para `test.extend` para tipar a fixture
-`services`:
+Passe a sua configuração para [`createTest`](/reference/test#createtest) para
+tipar a fixture `services`:
 
 ```ts title="tests/fixtures.ts"
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest } from 'e2e';
+import config from '../e2e.config.ts';
 
-export const test = base.extend<{}, {}, typeof config>({});
+export const test = createTest(config);
 ```
+
+Para adicionar as suas próprias [fixtures](/fixtures), encadeie `.extend(...)`
+no resultado.
 
 Você pode usar `services` em testes, hooks e fixtures de qualquer um dos dois
 escopos:
@@ -158,30 +219,45 @@ Cada worker recebe uma cópia dos dados entregues pelo yield. Toda função
 entregue pelo yield vira uma função assíncrona nos testes, então
 `services.email.createInbox()` retorna uma promise.
 
+Um serviço `server()` faz yield de `{ url, port }`. Você não precisa desses
+valores para chamar o app que o seu alvo abre, porque
+[`request`](/reference/request) já resolve os caminhos em relação à URL desse
+app. Leia-os para acessar um segundo servidor, como um serviço `api` que roda ao
+lado do seu app:
+
+```ts
+const response = await request.get(`${services.api.url}/users`);
+```
+
+Você também pode lê-los em uma
+[ferramenta do agente](#use-a-service-in-agent-tools) ou em
+[outro serviço](#use-a-service-in-another-service).
+
 No `e2e run` e no `e2e explore`, todos os workers compartilham a mesma
 instância do serviço, então um teste pode ver e-mails enviados por outros
-testes. Se, entre um
-teste e outro, você zerar um serviço compartilhado (por exemplo, apagando
-todos os e-mails em `afterEach`), você também apaga os dados de testes que
-estão rodando em outros workers ao mesmo tempo. Em vez disso, faça o serviço
-dar a cada teste um ID único e separar os dados de cada teste por esse ID. No
-teste acima, `createInbox()` retorna uma caixa de entrada com um endereço
+testes. Se, entre um teste e outro, você zerar um serviço compartilhado (por
+exemplo, apagando todos os e-mails em `afterEach`), você também apaga os dados
+de testes que estão rodando em outros workers ao mesmo tempo. Em vez disso, faça
+o serviço dar a cada teste um ID único e separe os dados de cada teste por esse
+ID. No teste acima, `createInbox()` retorna uma caixa de entrada com um endereço
 único, e o teste lê só os e-mails enviados para esse endereço.
 
 ## Inicie um serviço só para alguns alvos
 
-Se só alguns alvos usam um serviço, defina `autoStart: false` no serviço e
-liste o serviço em [`needs`](/reference/config#needs) nesses alvos (ou abra o
-serviço com `web({ app: { service } })`):
+Se só alguns alvos usam um serviço, defina `autoStart: false` nele. Assim, o
+serviço só inicia quando um alvo o abre com `app: { service }`, quando um alvo o
+lista em [`needs`](/reference/config#needs) ou quando [outro
+serviço](#use-a-service-in-another-service) que vai ser iniciado depende dele:
 
 ```ts title="e2e.config.ts"
-import { defineConfig, defineService } from 'e2e';
+import { defineConfig, defineService, server } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
 import { web } from '@e2e-dev/web';
-import { email } from './services/email.ts';
 import { startPayments } from './services/payments.ts';
 
 const payments = defineService({
   autoStart: false,
+
   async *start({ signal }) {
     const server = await startPayments({ signal });
 
@@ -192,18 +268,28 @@ const payments = defineService({
 });
 
 export default defineConfig({
-  services: { email, payments },
+  services: {
+    payments,
+    app: server({
+      autoStart: false,
+      executable: 'pnpm',
+      args: ({ port }) => ['dev', '--port', String(port)],
+    }),
+  },
   targets: [
-    { name: 'shop', engine: web({ app: { url: 'http://localhost:3000' } }), needs: { payments } },
-    { name: 'blog', engine: web({ app: { url: 'http://localhost:3001' } }) },
+    { name: 'chromium', engine: web({ app: { service: 'app' } }), needs: { payments } },
+    { name: 'firefox', engine: web({ browser: 'firefox', app: { service: 'app' } }) },
+    { name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'com.example.shop' } }) },
   ],
 });
 ```
 
-Aqui, `payments` só inicia quando um teste de `shop` roda, então
-`e2e run --target blog` não inicia esse serviço. Em `blog`,
-`services.payments` é `undefined`, mesmo quando testes de `shop` rodam ao
-mesmo tempo.
+Aqui, `chromium` e `firefox` compartilham um único servidor `app` em uma única
+porta, e `e2e run --target ios` não inicia nenhum dos dois serviços.
+
+Um alvo vê todo serviço com `autoStart: true` e também os que a engine ou o
+`needs` do alvo exigem. Em `firefox`, `services.payments` é `undefined`, mesmo
+quando testes de `chromium` rodam ao mesmo tempo.
 
 ## Use um serviço em outro serviço
 
@@ -211,49 +297,49 @@ Se um serviço depende de outros serviços, liste-os no `needs` dele. Como
 serviços independentes iniciam em paralelo, `needs` diz ao e2e para esperar cada
 dependência ficar pronta antes de iniciar o serviço que depende dela, mesmo que
 a dependência tenha `autoStart: false` ou que você não leia o valor dela. O e2e
-encerra essas dependências depois do serviço que precisa delas. `start` e, no
-`server()`, as funções `env` e `args` recebem os valores das dependências em
-`services`:
+encerra essas dependências depois do serviço que precisa delas. Leia os valores
+das dependências em `services`, no `start` ou nas funções `args` e `env` do
+`server()`:
 
 ```ts title="e2e.config.ts"
-import { defineConfig, defineService } from 'e2e';
+import { defineConfig, defineService, server } from 'e2e';
 import { web } from '@e2e-dev/web';
-import { startBackend } from './services/backend.ts';
 
-const backend = defineService({
-  autoStart: false,
-
-  async *start({ signal }) {
-    const server = await startBackend({ signal });
-
-    yield { url: server.url, createUser: (name: string) => server.createUser(name) };
-
-    await server.close();
-  },
+const api = server({
+  executable: 'node',
+  args: ['api/server.mjs'],
+  env: ({ port }) => ({ PORT: String(port) }),
 });
 
 const seed = defineService({
-  needs: { backend },
-  autoStart: false,
+  needs: { api },
 
-  async *start({ services }) {
-    yield { user: await services.backend.createUser('ada') };
+  async *start({ signal, services }) {
+    const response = await fetch(`${services.api.url}/users`, { method: 'POST', body: 'ada', signal });
+
+    yield { userId: await response.text() };
   },
 });
 
+const frontend = server({
+  executable: 'node',
+  needs: { api },
+  args: ({ port, services }) => ['web/server.mjs', '--port', String(port), '--api-url', services.api.url],
+});
+
 export default defineConfig({
-  services: { backend, seed },
-  targets: [{ name: 'shop', engine: web({ app: { url: 'http://localhost:3000' } }), needs: { seed } }],
+  services: { api, seed, frontend },
+  targets: [{ name: 'web', engine: web({ app: { service: 'frontend' } }) }],
 });
 ```
 
-`start` recebe as mesmas cópias que os testes, então `createUser` é uma função
-assíncrona.
+`start`, `args` e `env` recebem os mesmos valores copiados que os testes. Se um
+serviço de que você precisa faz yield de funções, elas também são assíncronas
+ali.
 
-Um alvo vê todo serviço com `autoStart: true` e também os que a engine ou o
-`needs` do alvo exigem. Aqui, os testes de `shop` podem ler `services.seed`,
-enquanto `services.backend` é `undefined` porque `shop` não lista esse
-serviço.
+Se você definir `autoStart: false` em `api`, esse serviço inicia mesmo assim
+para `seed` e `frontend`, mas os testes leem `services.api` como `undefined`.
+Para usá-lo nos testes, adicione-o também ao `needs` do alvo.
 
 ## Use um serviço em ferramentas do agente
 
@@ -305,54 +391,142 @@ Defina os tempos limite em milissegundos no objeto que você passa para
 - `shutdownTimeout`: quanto tempo o código depois do `yield` pode levar para
   terminar. O padrão é 10 segundos.
 
-A inicialização é cancelada quando:
+O `signal` passado para `start` é abortado quando:
 
-- Ctrl+C é pressionado no `e2e run`, no `e2e explore` ou no `e2e mcp`.
-- Outro serviço falha ao iniciar.
-- `open_session` é cancelado no `e2e mcp`.
+- `start` não chega ao `yield` dentro do `startupTimeout`.
+- Outro serviço falha ao iniciar enquanto este ainda está iniciando.
+- Ctrl+C é pressionado durante a inicialização no `e2e run`, no `e2e explore` ou
+  no `e2e mcp`.
+- A chamada `open_session` ou o `e2e session open` é cancelado durante a
+  inicialização, e nenhuma outra sessão está esperando os mesmos serviços.
+- O código depois do `yield` não termina dentro do `shutdownTimeout`.
+- Ctrl+C é pressionado uma segunda vez no `e2e run` ou no `e2e explore`, durante
+  os testes ou enquanto os serviços estão sendo encerrados.
 
-Quando a inicialização é cancelada ou um tempo limite se esgota, o `signal`
-passado para `start` é abortado. Para a lista completa, veja
-[`services`](/reference/config#services).
+`server()` também aceita os dois tempos limite, com
+[regras próprias](/reference/config#server) sobre o que eles abrangem.
 
 ## Quando um serviço falha
 
-A [referência de erros](/reference/errors#runner-codes) lista os códigos de
-falha:
+A [referência de erros](/reference/errors) lista os códigos de falha:
 
-- `SERVICE_START_FAILED`: o e2e cancela os serviços que ainda estão iniciando,
-  encerra os que já iniciaram e faz a execução ou a abertura da sessão falhar.
+- `SERVICE_START_FAILED`: `start` lançou um erro ou não chegou ao `yield` a
+  tempo.
 - `INVALID_SERVICE_VALUE`: veja [o que um serviço pode entregar pelo yield](#what-a-service-can-yield).
-- `SERVICE_STOP_FAILED`: a execução falha com um erro de limpeza. No
-  `e2e mcp`, o resumo de fechamento da última sessão inclui esse erro como
-  uma linha de limpeza.
+- `APP_UNREACHABLE`: um processo de `server()` não iniciou, não ficou pronto a
+  tempo ou saiu por conta própria, ou a função `args` ou `env` dele não retornou
+  a tempo. Defina [`log`](/reference/config#server) nesse serviço para ver a
+  saída do processo.
+- `APP_ALREADY_RUNNING`: algo já responde no endereço de um `server()` com uma
+  `port` fixa. Encerre esse processo ou defina `reuseExisting: true` para usá-lo
+  em execuções locais.
+- `SERVICE_STOP_FAILED`: a execução falha com um erro de limpeza. Em uma sessão
+  ao vivo, o resumo de fechamento da última sessão inclui esse erro como uma
+  linha de limpeza.
 - `UNCAUGHT_ERROR`: um serviço deixou uma exceção não capturada ou uma rejeição
-  não tratada. O `e2e run` interrompe os testes e todos os serviços e depois sai
-  com código 3.
-- Crash em tempo de execução via `fail(cause)`: depois do `yield`, chamar
-  `fail(cause)` interrompe os alvos dependentes que ainda não terminaram no
-  `e2e run` (com `APP_UNREACHABLE` como padrão para erros que não são do e2e)
-  e pula os testes deles que estão na fila. No `e2e mcp` e no `e2e session`,
-  essa chamada registra um aviso e remove o serviço, para que a próxima sessão
-  o inicie de novo.
+  não tratada. O `e2e run` interrompe os testes, encerra todos os serviços e
+  depois sai com código 3.
 
-## Serviços no e2e mcp
+Quando um serviço falha ao iniciar em uma execução, o e2e cancela os serviços
+que ainda estão iniciando, encerra os que já iniciaram e faz a execução falhar.
+Em uma sessão ao vivo, a sessão não abre, e o e2e cancela ou encerra os serviços
+iniciados para essa sessão, enquanto os serviços que outras sessões abertas usam
+continuam rodando.
 
-O `e2e mcp` compartilha os serviços entre todas as sessões no mesmo arquivo de
-configuração. Cada serviço inicia quando abre a primeira sessão que o usa e é
-encerrado quando a última fecha. Veja [`services`](/reference/config#services)
-para todas as regras do ciclo de vida.
+Um serviço também pode cair depois do `yield`, quando um processo de `server()`
+sai ou você chama `fail(cause)`. O `e2e run` então registra um erro da execução,
+interrompe os alvos que dependem do serviço e ainda não terminaram e pula os
+testes deles que estão na fila. O código do erro é `APP_UNREACHABLE`, a menos
+que você passe para `fail` um erro do e2e que não seja um [erro de
+teste](/reference/errors#exit-codes): esse erro mantém o próprio código. No
+`e2e mcp` e no `e2e session`, o e2e registra um aviso em vez disso, e a próxima
+sessão inicia o serviço de novo.
+
+<a id="services-in-e2e-mcp" />
+
+## Serviços no e2e mcp e no e2e session
+
+As sessões no mesmo servidor `e2e mcp` ou daemon do `e2e session` compartilham
+os serviços de um arquivo de configuração. Cada serviço inicia quando abre a
+primeira sessão que o usa e é encerrado quando a última fecha. Um servidor ou
+daemon separado inicia os próprios serviços. Veja
+[`services`](/reference/config#services) para todas as regras do ciclo de vida.
+
+O seu agente de código também pode usar os serviços.
+[`run_code`](/reference/mcp#run_code) tem os mesmos `services` que os seus
+testes, e as ferramentas da sessão incluem as suas
+[ferramentas do projeto que chamam um serviço](/tools#use-a-service-from-a-tool).
 
 Se você editar a configuração enquanto há sessões abertas, os serviços em
 execução não mudam. Sessões novas usam cada serviço em execução do jeito que
 ele está, e as suas mudanças passam a valer depois que a última sessão que usa
 o serviço fecha e uma nova sessão abre.
 
-## Rode um emulador de API local
+## O que você pode criar com serviços
 
-Você pode rodar como serviço qualquer pacote que emule uma API de terceiros.
-Veja o [emulate](/integrations/emulate) para exemplos com Resend, GitHub,
-Stripe, Google, Twilio, Slack e provedores de IA.
+Além de um mock básico ou de um servidor de desenvolvimento, você pode envolver
+em um serviço qualquer dependência, ambiente ou função auxiliar de teste.
+
+<AccordionGroup>
+<Accordion title="Stacks de app e ambientes">
+
+- **Stack completa em portas livres**: encadeie um banco de dados, um `server()`
+  de API e um `server()` web com `needs`, e depois compartilhe um único frontend
+  com `autoStart: false` entre Chromium, Firefox e WebKit sem conflitos de porta.
+- **Túneis e troca de preview**: faça yield de uma `{ url }` HTTPS a partir de um
+  serviço de túnel ou de deploy de preview para `web({ app: { service } })` em
+  navegadores em nuvem, o que define a chave do cache como `service:<name>` por
+  padrão. Ou alterne entre `app.url` e `app.service` em execuções locais e de CI
+  com uma [`appIdentity`](/reference/config#appidentity) fixa, para que as
+  gravações continuem correspondendo.
+- **Stacks com dois usuários e multiplataforma**: compartilhe um único serviço
+  `api` entre alvos web, mobile, desktop e Electron, passando URLs para apps
+  mobile ou Electron por `app.open()` e usando uma `port` fixa para desktop. Ou
+  rode os apps web do cliente e do administrador juntos em um só teste com
+  `launch({ name, target })`.
+
+</Accordion>
+<Accordion title="Dados de teste, mocks e injeção de falhas">
+
+- **Isolamento do banco de dados por teste**: mantenha um único pool de conexões
+  do banco de dados em um serviço e faça yield das funções auxiliares
+  `createTenant()`, `seed()` e `deleteTenant()`, envolvidas em uma
+  [fixture](/fixtures) com escopo de teste, para que workers paralelos não
+  entrem em conflito.
+- **Emulação de APIs de terceiros**: rode o [emulate](/integrations/emulate) para
+  Resend, GitHub, Stripe, Google, Twilio, Slack ou provedores de IA, ou rode o
+  seu próprio mock HTTP, ligado ao `server()` pelo `env`, e verifique as
+  requisições capturadas.
+- **Injeção de falhas no servidor**: coloque um serviço de proxy programável
+  entre o seu app e a API, ou por trás de `app: { service }`, com os métodos
+  `failNext()` e `delay()` restritos a cada tenant, para testar as novas
+  tentativas do servidor que os mocks do navegador não conseguem interceptar.
+- **Webhooks bidirecionais e filas de jobs**: gere em um serviço um segredo de
+  assinatura por execução, assine os payloads dos webhooks de entrada com uma
+  função auxiliar do serviço e envie-os com `request`, capture os webhooks de
+  saída e exponha `drain()` para esvaziar a fila de jobs em segundo plano sem
+  esperas fixas.
+
+</Accordion>
+<Accordion title="Controles em tempo de execução, observabilidade e agentes de IA">
+
+- **Relógio virtual e feature flags**: ligue um serviço local de relógio ou de
+  flags ao seu app para que workers paralelos possam avançar o tempo ou alternar
+  rollouts por tenant.
+- **Observabilidade do backend e bloqueio por erros**: rode um receptor local do
+  OpenTelemetry em um serviço, marque as requisições com um ID por teste e faça
+  os testes falharem em `afterEach` quando houver erros 500 silenciosos ou picos
+  inesperados de consultas ao banco de dados.
+- **Ferramentas para agentes de IA e sandboxes de código ao vivo**: exponha
+  métodos restritos e somente leitura do serviço como
+  [ferramentas do agente](/tools#use-a-service-from-a-tool) para `e2e explore` e
+  `agent.act`. Dentro de um mesmo
+  [servidor `e2e mcp` ou daemon do `e2e session`](#services-in-e2e-mcp), as
+  sessões ao vivo compartilham os serviços em execução e os chamam por
+  `run_code`.
+
+</Accordion>
+</AccordionGroup>
 
 ## Próximos passos
 

@@ -87,9 +87,8 @@ bun add -d e2e @e2e-dev/web @e2e-dev/e2b e2b
 ```
 </CodeGroup>
 
-Faça o build do template do navegador uma vez, a partir da imagem do
-Playwright. Use a tag de imagem da versão do Playwright que o seu
-`@e2e-dev/web` usa e dê ao template 4 GB de memória, como abaixo:
+Faça o build do template do navegador uma vez, a partir da imagem do Playwright,
+que inclui o Chromium. Dê ao template 4 GB de memória, como abaixo:
 
 ```ts title="build-template.ts"
 import { Template, defaultBuildLogger } from 'e2b';

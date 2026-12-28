@@ -3,11 +3,11 @@ title: Testes com autocorreção
 description: "Saiba como funcionam os testes com autocorreção no e2e, em que um passo do agente, ao ser reproduzido, se recupera quando a UI muda e a gravação se repara sozinha para a próxima execução."
 ---
 
-Um teste com autocorreção continua passando mesmo quando a UI muda sob um
-passo `agent.act()` gravado. O e2e reproduz a gravação até onde ela ainda
-corresponde à tela e depois passa o passo para o agente ao vivo, que termina
-o objetivo. No modo `read-write`, o fluxo atualizado é salvo automaticamente
-assim que uma asserção posterior passa.
+Um teste com autocorreção continua passando mesmo quando a UI muda sob um passo
+`agent.act()` gravado. O e2e reproduz a gravação até onde ela ainda corresponde
+à tela e depois passa o passo para o agente, que termina o objetivo. No modo
+`read-write`, o fluxo atualizado é salvo automaticamente assim que o teste
+passa.
 
 O resumo da execução conta cada passo corrigido dessa forma como `handed off`:
 
@@ -31,13 +31,13 @@ test('applies a discount code', async ({ agent, screen }) => {
 ```
 
 1. O replay digita `SUMMER` no campo `Discount code` sem chamada ao modelo.
-2. O replay procura o botão gravado `Apply`. O botão agora é `Redeem`,
-   então nenhum controle corresponde em 15 segundos. O replay é interrompido
-   com `target-not-found`.
+2. O botão não tinha test ID, então o replay o procura pelo nome gravado,
+   `Apply`. Agora ele se chama `Redeem`, então nenhum controle corresponde em 15
+   segundos. O replay é interrompido com `target-not-found`.
 3. O agente recebe o passo com um registro do que o replay fez. Ele lê a
    tela, vê `Redeem` e toca nele.
-4. O `expect` passa. No fim da tentativa, o runner salva a nova gravação,
-   com `Redeem` no lugar de `Apply`.
+4. As verificações de replay do agente passam, e o `expect` também. No fim da
+   tentativa, o runner salva a nova gravação, com `Redeem` no lugar de `Apply`.
 5. A próxima execução reproduz o passo inteiro sem chamada ao modelo.
 
 O replay nunca adivinha. Um controle gravado que não corresponde mais faz o agente
@@ -54,16 +54,18 @@ que o replay foi interrompido. Para o passo acima, ele diz:
 Cached replay already performed these recorded actions for this step:
 1. type "SUMMER" into textbox "Discount code"
 Replay stopped (target-not-found) after 1 of 2 recorded actions.
-Continue the step from the CURRENT screen state shown below — do NOT redo the actions above.
+Continue the step from the CURRENT screen state shown below. Do not redo the actions above.
 ```
 
 O prompt diz ao agente para não repetir essas ações, como um envio que já foi
 feito. Dois motivos de interrupção acrescentam um aviso:
 
-- `end-mismatch`: todas as ações rodaram, mas o replay não consegue mostrar
-  que elas produziram o resultado gravado. O resultado não apareceu, ou já
-  estava na tela antes de o replay agir. O agente é instruído a verificar se
-  o passo teve efeito antes de agir.
+- `end-mismatch`: o resultado já aparecia antes de uma ação, um alerta
+  inesperado surgiu ou uma [verificação de replay](/cache#replay-checks) final
+  falhou. Antes de o replay começar, uma gravação automática deixa o agente agir
+  normalmente. Com uma gravação editada, ou depois de uma ação reproduzida, o
+  agente só lê a tela para decidir se o passo teve efeito. Ele não pode enviar
+  um segundo pagamento enquanto assume o passo dessa forma.
 - `action-uncertain`: uma ação falhou, e ela pode ter chegado ao app.
   O agente é instruído a verificar o estado atual antes de tentar de novo
   algo parecido.
@@ -77,12 +79,11 @@ início, sem nenhum aviso.
 
 ## Como a gravação se repara sozinha
 
-No modo `read-write`, um passo corrigido salva uma gravação nova assim que
-uma verificação posterior (como uma asserção de localizador ou da engine, ou
-`agent.assert()`) passa. Caso contrário, a entrada desatualizada é removida,
-por exemplo se o passo falhou, não foi confirmado por uma verificação
-posterior, não mudou nada na tela ou precisou de um reparo depois de um
-`end-mismatch`.
+No modo `read-write`, um passo corrigido salva uma gravação nova quando as
+[verificações de replay](/cache#replay-checks) dele passam e o teste passa. Caso
+contrário, a entrada desatualizada é removida, por exemplo se o passo falhou ou
+não tinha verificações válidas. Uma gravação que você [editou à
+mão](/cache#review-and-edit-recordings) nunca é sobrescrita nem removida.
 
 Se a execução foi cancelada ou o modelo não pôde ser alcançado, a entrada
 existente fica intacta. Veja
@@ -108,7 +109,7 @@ interrompido. A [página de trace](/debugging#traces) mostra isso abaixo do
 passo:
 
 ```text
-cache: replayed 1 of 2 recorded actions, then the agent took over: a recorded target is not on the screen; recorded with `openai/gpt-6-luna-fast`; at action 2 of 2, tap button "Apply"; recording saved (`.e2e/cache/<entry>.json`)
+cache: replayed 1 of 2 recorded actions, then the agent took over: a recorded target is not on the screen; recorded with `openai/gpt-6-luna-fast`; at action 2 of 2, tap button "Apply"; recording saved (`.e2e/cache/*.<key-prefix>.replay.yaml`)
 ```
 
 `agent.act()` retorna o mesmo registro, sem `write`, como `result.cache`.

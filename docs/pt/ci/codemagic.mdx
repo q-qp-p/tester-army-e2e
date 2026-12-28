@@ -122,7 +122,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "ios"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: ios$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target ios --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -169,7 +169,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "android"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: android$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target android --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -250,14 +250,13 @@ workflows que rodam em branches e tags em que você confia, e rode os pull
 requests sem ele. Veja [Credenciais do modelo](/ci#model-credentials).
 </Warning>
 
-Os passos do agente não precisam da chave em toda execução. Depois que uma
-verificação posterior confirma o resultado, o e2e grava o que um passo
-`agent.act` fez, e as execuções seguintes o reproduzem a partir do cache,
-por padrão `.e2e/cache`, sem chamada ao modelo. Faça commit da gravação e o
-Codemagic a reproduz em todo build. A CI apenas lê o cache. Se o app mudar e
-uma gravação ficar desatualizada, ou se um passo não tiver gravação, o agente
-ao vivo assume e chama o modelo. Adicione `--strict-cache` para falhar em vez
-disso. Veja
+Os passos do agente não precisam da chave em toda execução. Depois que as
+verificações do passo confirmam o resultado, o e2e grava o que um passo
+`agent.act` fez, e as execuções seguintes o reproduzem a partir do cache, por
+padrão `.e2e/cache`, sem chamada ao modelo. Faça commit da gravação e o
+Codemagic a reproduz em todo build. A CI apenas lê o cache. Se o app mudar e uma
+gravação ficar desatualizada, ou se um passo não tiver gravação, o agente assume
+e chama o modelo. Adicione `--strict-cache` para falhar em vez disso. Veja
 [Cache](/cache#fail-on-a-stale-recording).
 
 ## Publique apenas o que passou

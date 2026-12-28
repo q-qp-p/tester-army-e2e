@@ -126,10 +126,10 @@ test('signs in', async ({ app, screen }) => {
   quando o teclado virtual puder cobrir o próximo controle.
 
 Onde uma sequência de toques roteirizados quebra com frequência, um único
-objetivo `agent.act` pode substituí-la. O [cache de replay](/cache) grava
-as ações do objetivo assim que uma verificação posterior passa, e a próxima
-execução as reproduz sem chamar o modelo. Uma senha fica nas
-[credenciais configuradas](/authentication), que o modelo nunca vê:
+objetivo `agent.act` pode substituí-la. O [cache de replay](/cache) grava as
+ações do objetivo quando o passo passa com verificações que provam que ele
+funcionou, e a próxima execução as reproduz sem chamar o modelo. Uma senha fica
+nas [credenciais configuradas](/authentication), que o modelo nunca vê:
 
 ```ts
 import { credentials } from 'e2e';

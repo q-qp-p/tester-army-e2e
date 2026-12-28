@@ -35,20 +35,17 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
 - **Menos manutenção de testes.** Descreva o objetivo do usuário em vez de
   cadeias frágeis de seletores e esperas. Quando a UI muda, o agente se adapta,
   então você conserta menos testes.
-- **Reexecuções rápidas e baratas.** Depois que um passo `agent.act` passa e
-  uma verificação posterior confirma o resultado, o e2e
-  [guarda as ações gravadas em cache](/cache). As próximas execuções reproduzem
-  essas ações sem nenhuma chamada ao modelo e só voltam ao agente quando o app
-  muda.
+- **Reexecuções rápidas e baratas.** Depois que um passo `agent.act` passa e as
+  verificações dele confirmam o resultado, o e2e [guarda as ações gravadas em
+  cache](/cache). As próximas execuções reproduzem essas ações sem nenhuma
+  chamada ao modelo e só voltam ao agente quando o app muda.
 
 ## Como funciona
 
-- **Alvos.** Escreva um teste uma vez e rode-o no Chromium, no Firefox, no
-  WebKit, em simuladores iOS ou em emuladores Android. A [engine web](/web)
-  controla o Chromium por CDP (e o Firefox e o WebKit com o Playwright), a
-  [engine mobile](/mobile) controla
-  dispositivos com o agent-device, e você pode
-  [conectar sua própria engine](/writing-an-engine).
+- **Alvos.** Rode o mesmo teste no Chromium, no Firefox ou no WebKit com a
+  [engine web](/web), ou em simuladores iOS e emuladores Android com a [engine
+  mobile](/mobile). Você também pode [conectar sua própria
+  engine](/writing-an-engine).
 - **Passos do agente.** `agent.act` cumpre um objetivo; `agent.assert`,
   `agent.waitFor` e `agent.extract` inspecionam a tela. Traga sua própria
   [assinatura](/subscriptions), [chave de API ou modelo local](/models).
@@ -70,8 +67,9 @@ determinísticos em todo commit. Você pode rodar o e2e na CI sem chamar um mode
   `agent.act` nunca chama um modelo: um passo cuja gravação está ausente,
   incompleta ou desatualizada falha.
 - **Verificações determinísticas.** `expect(locator)` roda localmente sem
-  modelo. Com o agente embutido, `agent.assert`, `agent.waitFor` e
-  `agent.extract` sempre chamam o modelo.
+  modelo. `agent.assert` pode [reutilizar verificações](/cache#assertion-checks)
+  em uma tela que não mudou. Ele ainda precisa de um modelo quando não há o que
+  reutilizar, assim como `agent.waitFor` e `agent.extract`.
 
 ## Comece agora
 
