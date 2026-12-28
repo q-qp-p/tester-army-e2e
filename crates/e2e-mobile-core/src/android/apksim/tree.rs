@@ -115,12 +115,6 @@ pub struct Views {
     pub turning: bool,
 }
 
-#[derive(Clone, Copy, Default)]
-pub struct Limits {
-    pub depth: Option<u32>,
-    pub children: Option<u32>,
-}
-
 fn rect([left, top, right, bottom]: [i32; 4]) -> Bounds {
     Bounds { left, top, right, bottom }
 }
@@ -149,15 +143,15 @@ fn depth_of(json: &[u8]) -> usize {
 }
 
 /// `dump` is the answer to `dump-views`.
-pub fn read(dump: &[u8], limits: Limits, call: &Call) -> Outcome<Views> {
+pub fn read(dump: &[u8], call: &Call) -> Outcome<Views> {
     let parsed = match depth_of(dump) {
-        ..=SHALLOW => serde_json::from_slice::<Dump>(dump).ok().map(|dump| convert(dump, limits)),
+        ..=SHALLOW => serde_json::from_slice::<Dump>(dump).ok().map(convert),
         // Reading and dropping a deep tree both take a deep stack.
         DEEP..=DEEPEST => std::thread::scope(|scope| {
             let deep = || {
                 let mut reader = serde_json::Deserializer::from_slice(dump);
                 reader.disable_recursion_limit();
-                Dump::deserialize(&mut reader).ok().map(|dump| convert(dump, limits))
+                Dump::deserialize(&mut reader).ok().map(convert)
             };
             std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, deep).ok()?.join().ok()?
         }),
@@ -166,7 +160,7 @@ pub fn read(dump: &[u8], limits: Limits, call: &Call) -> Outcome<Views> {
     parsed.ok_or_else(|| unreadable("views", call))
 }
 
-fn convert(dump: Dump, limits: Limits) -> Views {
+fn convert(dump: Dump) -> Views {
     let Dump { display, windows } = dump;
     // An activity that is covered or was left keeps its window, which nobody sees. The others are listed from back to front.
     let windows: Vec<(Bounds, DumpedWindow)> = windows
@@ -192,8 +186,7 @@ fn convert(dump: Dump, limits: Limits) -> Views {
     };
     for (at, (bounds, window)) in windows.iter().enumerate() {
         let mut nodes = Vec::new();
-        let mut walk =
-            Walk { package: package.as_deref(), limits, window: at, name: &window.name, nodes: &mut nodes, fields: &mut views.fields, empty_web: false };
+        let mut walk = Walk { package: package.as_deref(), window: at, name: &window.name, nodes: &mut nodes, fields: &mut views.fields, empty_web: false };
         if let Some(root) = &window.root {
             walk.enter(root, None, 0, 0);
         }
@@ -243,7 +236,6 @@ fn window_id(name: &str) -> Option<i32> {
 
 struct Walk<'a> {
     package: Option<&'a str>,
-    limits: Limits,
     window: usize,
     name: &'a str,
     nodes: &'a mut Vec<Node>,
@@ -278,11 +270,6 @@ impl Walk<'_> {
         let editable = view.selection.is_some() || class.is_some_and(is_field);
         let empty_web = class == Some("android.webkit.WebView") && children.is_empty() && view.shown;
         self.empty_web |= empty_web;
-        let kept = if self.limits.depth.is_some_and(|most| depth >= most) {
-            0
-        } else {
-            self.limits.children.map_or(children.len(), |most| children.len().min(most as usize))
-        };
         let set = [
             (view.shown, bits::VISIBLE),
             (view.enabled, bits::ENABLED),
@@ -294,7 +281,7 @@ impl Walk<'_> {
             (view.checked == Some(true.into()), bits::CHECKED),
             (editable, bits::EDITABLE),
             (class.is_some_and(is_scroller), bits::SCROLLABLE),
-            (kept < children.len() || empty_web || view.virtual_error.is_some(), bits::PARTIAL),
+            (empty_web || view.virtual_error.is_some(), bits::PARTIAL),
         ];
         let filled = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
         if editable {
@@ -315,7 +302,7 @@ impl Walk<'_> {
             role_description: role_in_words(view, parent).map(str::to_owned),
             ..Node::default()
         });
-        for (order, child) in children.into_iter().take(kept).enumerate() {
+        for (order, child) in children.into_iter().enumerate() {
             self.enter(child, Some(view), depth + 1, order.min(usize::from(u16::MAX)) as u16);
         }
     }

@@ -49,7 +49,7 @@ typedef struct {
 + (BOOL)toggleKeyboard:(NSError **)error;
 
 /// One accessibility snapshot. The nodes conform to XCUIElementSnapshot.
-+ (nullable id<XCUIElementSnapshot>)snapshot:(pid_t)pid maxDepth:(NSInteger)maxDepth maxChildren:(NSInteger)maxChildren error:(NSError **)error;
++ (nullable id<XCUIElementSnapshot>)snapshot:(pid_t)pid maxDepth:(NSInteger)maxDepth error:(NSError **)error;
 
 /// What XCUIElementSnapshot leaves out: 1 has the keyboard focus, 2 is a heading.
 + (NSInteger)flagsOf:(id<XCUIElementSnapshot>)node;

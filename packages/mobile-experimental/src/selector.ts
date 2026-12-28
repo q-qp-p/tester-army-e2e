@@ -10,7 +10,12 @@ export function compileSelector(raw: string, platform: MobilePlatform): Compiled
   return (entries) => {
     const candidates = new Set(entries);
     const nodes = withAncestors(entries);
-    return chain(nodes.map((entry) => entry.raw), platform, (position) => candidates.has(nodes[position] as ProjectedNode)).flatMap((position) => nodes[position] ?? []);
+    return chain({
+      nodes: nodes.map((entry) => entry.raw),
+      platform,
+      isCandidate: (position) => candidates.has(nodes[position] as ProjectedNode),
+      appNameOf: (position) => nodes[position]?.appName,
+    }).flatMap((position) => nodes[position] ?? []);
   };
 }
 

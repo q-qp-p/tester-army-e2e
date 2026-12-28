@@ -26,7 +26,7 @@ pub fn examine(device_id: Option<&str>, call: &Call) -> Outcome<Vec<DoctorCheck>
     }];
     let Some(device_id) = device_id else { return Ok(checks) };
     let found = super::named(device_id, call).and_then(|name| Instances::of_user()?.instance(name, call));
-    checks.push(match found {
+    let state = match found {
         Err(failure) => refused("android device", failure),
         Ok(instance) if !instance.directory.is_dir() => {
             check("android device", Pass, format!("{device_id} does not exist yet, and the first install creates it"), None)
@@ -50,7 +50,8 @@ pub fn examine(device_id: Option<&str>, call: &Call) -> Outcome<Vec<DoctorCheck>
             ),
             Err(failure) => refused("android device", failure),
         },
-    });
+    };
+    checks.push(state.on_device());
     Ok(checks)
 }
 

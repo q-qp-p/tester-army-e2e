@@ -63,12 +63,10 @@ async function driverChecks(driver: MobileDriver, platform: MobilePlatform, devi
   return checks.map((check) => engineCheck(check, device?.name));
 }
 
-const DEVICE_CHECKS: ReadonlySet<string> = new Set(['device', 'lock', 'android-device', 'simulator', 'screen', 'accessibility', 'input', 'signing']);
-
-function engineCheck({ name, status, detail, hint }: DoctorCheck, device: string | undefined): EngineDoctorCheck {
+function engineCheck({ name, status, detail, hint, onDevice }: DoctorCheck, device: string | undefined): EngineDoctorCheck {
   const id = name.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-+|-+$/g, '');
   const text = status === 'pass' || hint === undefined ? detail : `${detail.replace(/[.\s]+$/, '')}. ${hint}`;
-  return { id, status, message: device === undefined || !DEVICE_CHECKS.has(id) ? text : `"${device}": ${text}` };
+  return { id, status, message: device === undefined || onDevice !== true ? text : `"${device}": ${text}` };
 }
 
 type IosTargetKind = 'simulator' | 'device';

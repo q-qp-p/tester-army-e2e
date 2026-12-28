@@ -28,7 +28,7 @@ const ADDONS: Readonly<Record<string, AddonSpec>> = {
     targets: { 'aarch64-apple-darwin': 'darwin-arm64', 'x86_64-apple-darwin': 'darwin-x64', 'x86_64-unknown-linux-gnu': 'linux-x64-gnu', 'x86_64-pc-windows-msvc': 'win32-x64' },
     types: 'src/native.ts',
     typeImports: [
-      "import type { AlertAction, AppInstallParams, AppOpenParams, Appearance, BiometricParams, DeviceInfo, DeviceList, DeviceSessionConfig, DoctorReport, DragParams, EnrollBiometricParams, Envelope, FillParams, FoldPose, ForegroundAppInfo, HardwareButton, ImageFormat, InstalledAppInfo, LocaleChange, LocationParams, LongPressParams, MultiTapParams, Orientation, PermissionParams, Platform, Point, PressKeyParams, RawSnapshot, RemoteKey, ScreenshotParams, SessionInfo, SettleParams, SettleResult, SnapshotParams, SwipeParams, TapParams, TypeParams, VideoStartParams, VideoStopResult } from './wire.ts';",
+      "import type { AlertAction, AppInstallParams, AppOpenParams, Appearance, BiometricParams, DeviceInfo, DeviceList, DeviceSessionConfig, DoctorReport, DragParams, EnrollBiometricParams, Envelope, FillParams, FoldPose, ForegroundAppInfo, HardwareButton, InstalledAppInfo, LocaleChange, LocationParams, LongPressParams, MultiTapParams, Orientation, PermissionParams, Platform, Point, PressKeyParams, RawSnapshot, RemoteKey, ScreenshotParams, SessionInfo, SettleParams, SettleResult, SnapshotParams, SwipeParams, TapParams, TypeParams, VideoStartParams, VideoStopResult } from './wire.ts';",
     ],
   },
 };

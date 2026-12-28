@@ -117,46 +117,39 @@ fn the_device_list_keeps_devices_that_cannot_be_used() {
 
 #[test]
 fn only_an_address_nobody_chose_may_have_a_server_started() {
-    let choose = |host, port, env_host, env_port| {
-        let server = Server::choose(host, port, None, env_host, env_port);
+    let choose = |host, port| {
+        let server = Server::choose(None, host, port);
         (server.address(), server.may_start, server.is_local())
     };
-    assert_eq!(choose(None, None, None, None), ("127.0.0.1:5037".into(), true, true));
-    assert_eq!(choose(Some("10.1.2.3"), Some(6000), Some("other"), Some("7000")), ("10.1.2.3:6000".into(), false, false));
-    assert_eq!(choose(None, None, Some("sandbox.example"), Some("7000")), ("sandbox.example:7000".into(), false, false));
-    assert_eq!(choose(Some("127.0.0.1"), None, None, None), ("127.0.0.1:5037".into(), false, true));
-    assert_eq!(choose(None, Some(5038), None, None), ("127.0.0.1:5038".into(), false, true));
+    assert_eq!(choose(None, None), ("127.0.0.1:5037".into(), true, true));
+    assert_eq!(choose(Some("sandbox.example"), Some("7000")), ("sandbox.example:7000".into(), false, false));
+    assert_eq!(choose(Some("127.0.0.1"), None), ("127.0.0.1:5037".into(), false, true));
+    assert_eq!(choose(None, Some("5038")), ("127.0.0.1:5038".into(), false, true));
 }
 
 #[test]
-fn the_socket_of_adb_goes_before_its_other_variables_and_after_a_named_server() {
-    let choose = |host, port, socket| {
-        let server = Server::choose(host, port, Some(socket), Some("other"), Some("7000"));
+fn the_socket_of_adb_goes_before_its_other_variables() {
+    let choose = |socket| {
+        let server = Server::choose(Some(socket), Some("other"), Some("7000"));
         (server.address(), server.may_start)
     };
-    assert_eq!(choose(None, None, "tcp:sandbox.example:6000"), ("sandbox.example:6000".into(), false));
-    assert_eq!(choose(None, None, "tcp:[::1]:6000"), ("::1:6000".into(), false));
-    assert_eq!([choose(None, None, "tcp:6000"), choose(None, None, "tcp:5037")], [("127.0.0.1:6000".into(), false), ("127.0.0.1:5037".into(), true)]);
-    assert_eq!(choose(Some("10.1.2.3"), None, "tcp:6000"), ("10.1.2.3:7000".into(), false));
-    assert_eq!(choose(None, Some(5038), "tcp:6000"), ("other:5038".into(), false));
+    assert_eq!(choose("tcp:sandbox.example:6000"), ("sandbox.example:6000".into(), false));
+    assert_eq!(choose("tcp:[::1]:6000"), ("::1:6000".into(), false));
+    assert_eq!([choose("tcp:6000"), choose("tcp:5037")], [("127.0.0.1:6000".into(), false), ("127.0.0.1:5037".into(), true)]);
     for spec in ["localfilesystem:/tmp/adb.sock", "tcp:sandbox.example"] {
-        let (address, may_start) = choose(None, None, spec);
+        let (address, may_start) = choose(spec);
         assert!(address.starts_with(spec) && !may_start, "{address}: the usual server is not the one that was asked for");
     }
 }
 
 #[test]
 fn a_server_is_claimed_by_where_it_is_and_not_by_what_named_it() {
-    let qualifiers = |host, port, env_host, env_port| Server::choose(host, port, None, env_host, env_port).qualifiers();
+    let qualifiers = |host, port| Server::choose(None, host, port).qualifiers();
     let usual: [String; 0] = [];
-    for (host, port) in [(None, None), (Some("localhost"), None), (Some("LOCALHOST"), Some(5037)), (Some("127.0.0.1"), None), (Some("::1"), None)] {
-        assert_eq!(qualifiers(host, port, None, None), usual);
-        assert_eq!(qualifiers(None, None, host, port.map(|_| "5037")), usual);
+    for (host, port) in [(None, None), (Some("localhost"), None), (Some("LOCALHOST"), Some("5037")), (Some("127.0.0.1"), None), (Some("::1"), None)] {
+        assert_eq!(qualifiers(host, port), usual);
     }
-    // The same one, once through the environment and once by its name.
-    assert_eq!(qualifiers(None, None, Some("Sandbox.example"), Some("7000")), ["sandbox.example", "7000"]);
-    assert_eq!(qualifiers(Some("sandbox.example"), Some(7000), None, None), ["sandbox.example", "7000"]);
-    assert_eq!(qualifiers(Some("127.0.0.1"), Some(5037), Some("sandbox.example"), Some("7000")), usual);
+    assert_eq!(qualifiers(Some("Sandbox.example"), Some("7000")), ["sandbox.example", "7000"]);
 }
 
 #[test]
@@ -337,7 +330,7 @@ fn a_port_with_something_else_on_it_is_no_adb_server() {
         let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
         finish(stream);
     });
-    assert!(server.version(&call(5000)).unwrap_err().hint.unwrap().contains("adbPort"));
+    assert!(server.version(&call(5000)).unwrap_err().hint.unwrap().contains("ADB_SERVER_SOCKET"));
 }
 
 /// Makes the socket end with a reset instead of an end once it is dropped.

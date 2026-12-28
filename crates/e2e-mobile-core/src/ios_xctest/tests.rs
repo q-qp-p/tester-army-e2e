@@ -196,7 +196,7 @@ fn a_screenshot_comes_whole_with_the_scale_the_session_opened_with() {
     let sent = png.clone();
     let runner = Runner::start(move |_, _| Answer::Bytes(sent.clone()));
     // As a phone, whose status bar stays as it is.
-    let params = ScreenshotParams { format: ImageFormat::Png, quality: None, normalize_status_bar: true };
+    let params = ScreenshotParams { normalize_status_bar: true };
     let taken = runner.session().screenshot(&params, &call(5000)).unwrap();
     assert_eq!((taken.width, taken.height, taken.scale), (1206, 2622, 3.0));
     assert!(taken.data == png);
@@ -273,8 +273,7 @@ fn typing_into(row: impl Fn(&str, bool) -> Value + Send + 'static, value: &str, 
 
 fn value_after(runner: &Runner, session: &mut Session) -> (Option<String>, Vec<String>) {
     let ops = runner.ops().into_iter().filter(|op| op != "snapshot").collect();
-    let snapshot =
-        session.snapshot(&SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None }, &call(5000)).unwrap();
+    let snapshot = session.snapshot(&SnapshotParams { interactive_only: false, for_screenshot: None }, &call(5000)).unwrap();
     let field = snapshot.nodes.into_iter().find(|node| node.role == "TextField").unwrap();
     (field.value.filter(|_| !field.hint_showing), ops)
 }
@@ -542,7 +541,7 @@ fn a_system_alert_is_shown_over_the_app_and_answered_by_its_labels() {
     let mut session = runner.session();
     let open = AppOpenParams { bundle_id: Some("com.example.shop".into()), url: None, relaunch: false, arguments: vec![], environment: Default::default() };
     assert_eq!(session.open_app(&open, &call(10_000)).unwrap().pid, Some(42));
-    let shown = session.snapshot(&SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None }, &call(5000)).unwrap();
+    let shown = session.snapshot(&SnapshotParams { interactive_only: false, for_screenshot: None }, &call(5000)).unwrap();
     assert_eq!(shown.app_bundle_id.as_deref(), Some("com.example.shop"));
     let hittable: Vec<_> = shown.nodes.iter().filter(|node| node.hittable).map(|node| (node.role.as_str(), node.bundle_id.as_deref())).collect();
     assert_eq!(hittable, [("Alert", Some("com.apple.springboard")), ("Button", Some("com.apple.springboard")), ("Button", Some("com.apple.springboard"))]);
@@ -752,10 +751,6 @@ impl Host for Mac {
     fn list_apps(&self, _: &Call) -> Outcome<Vec<InstalledAppInfo>> {
         Ok(Vec::new())
     }
-
-    fn clear_app_data(&self, _: &str, _: &Call) -> Outcome<()> {
-        Ok(())
-    }
 }
 
 #[test]
@@ -770,12 +765,8 @@ fn a_runner_that_is_started_again_brings_back_only_an_app_that_was_not_left() {
         }
     }
     type Leave = fn(&mut Session) -> Outcome<()>;
-    let leaves: [(Leave, usize); 4] = [
-        (|_| Ok(()), 2),
-        (|session| session.home(&call(5000)), 1),
-        (|session| session.uninstall_app(APP, &call(5000)).map(drop), 1),
-        (|session| session.clear_app_data(APP, &call(5000)), 1),
-    ];
+    let leaves: [(Leave, usize); 3] =
+        [(|_| Ok(()), 2), (|session| session.home(&call(5000)), 1), (|session| session.uninstall_app(APP, &call(5000)).map(drop), 1)];
     for (at, (leave, starts)) in leaves.into_iter().enumerate() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let link = Link { route: Route::Tcp { host: "127.0.0.1".into(), port: listener.local_addr().unwrap().port() }, token: TOKEN.into() };
@@ -1004,8 +995,7 @@ fn a_system_alert_whose_underlying_app_was_not_read_is_marked_truncated() {
             Answer::Json(screen("com.apple.springboard", alert))
         }
     });
-    let shown =
-        runner.session().snapshot(&SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None }, &call(5000)).unwrap();
+    let shown = runner.session().snapshot(&SnapshotParams { interactive_only: false, for_screenshot: None }, &call(5000)).unwrap();
     assert!(shown.truncated);
     assert!(shown.warnings.iter().any(|warning| warning.contains("own elements were not read")));
 }

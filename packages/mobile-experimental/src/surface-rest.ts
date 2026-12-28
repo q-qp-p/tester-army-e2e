@@ -243,8 +243,9 @@ export class ScreenRest {
   }
 
   pushedAway({ stage }: ScreenRead): Screen | undefined {
-    if (!this.link.seesFrames || this.replaced !== 'screen' || stage?.changing !== true || Date.now() - this.lastActionAt >= PUSH_MS) return undefined;
-    return this.screenBeforeAction;
+    const before = this.stageBefore;
+    const pushes = stage?.changing === true && before?.windows === stage.windows && before.controllers !== stage.controllers;
+    return pushes && this.link.seesFrames && Date.now() - this.lastActionAt < PUSH_MS ? this.screenBeforeAction : undefined;
   }
 
   private readsLastAction(read: ScreenRead): boolean {

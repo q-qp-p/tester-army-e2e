@@ -1022,11 +1022,14 @@ describe('deterministic actions', () => {
     }
   });
 
-  it('finds a control of the screen a push leaves only until the push ends, and one of the next screen at once', async () => {
+  it.each([
+    ['', []],
+    [' read while it still came in itself', ['earlier']],
+  ])('finds a control of the screen a push leaves%s only until the push ends, and one of the next screen at once', async (_name, leaving) => {
     const h = harness({ transition: 2_000 });
     const page = (identifier: string): NodeFixture => ({ depth: 5, role: 'Button', label: identifier, identifier, rect: { x: 0, y: 200, width: 390, height: 44 } });
     const view = (windowId: string): NodeFixture => ({ depth: 4, role: 'Other', windowId, rect: { x: 0, y: 0, width: 390, height: 844 } });
-    h.fake.respond('snapshot', () => staged([], 'none', view('a'), page('old')));
+    h.fake.respond('snapshot', () => staged([], 'none', ...leaving.map(view), view('a'), page('old')));
     await openHandle(h);
     await sleep(2_100);
     const [old] = await h.handle.locate!(testIdQuery('old'), operation());

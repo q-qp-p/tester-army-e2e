@@ -46,6 +46,91 @@ pub enum Typed {
     Left,
 }
 
+/// What became of a text whose field lost the focus.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Spread {
+    /// The fields show all of it.
+    Whole,
+    /// Nothing says that it is not there: the app may have sent it off, or left the screen.
+    Unknown,
+    /// This is missing at its end, and the keys go to where it belongs.
+    Lacks(String),
+    /// The same, but the field with the focus shows this. That is its text, or its placeholder while it is empty.
+    Unclear(String),
+    Lost,
+}
+
+/// The first field, and those that come after it on the same line.
+fn row<'a>(fields: &'a [&'a Element]) -> impl Iterator<Item = &'a Element> {
+    let frame = fields.first().map_or_else(Rect::default, |first| first.frame);
+    fields.iter().copied().take_while(move |field| (field.frame.center().y - frame.center().y).abs() < frame.height / 2.0)
+}
+
+/// Whether another field is beside the first one, so that a code may be spread over them.
+fn has_next(fields: &[&Element]) -> bool {
+    row(fields).any(|field| !field.frame.is_empty() && !field.frame.overlaps(&fields[0].frame))
+}
+
+fn has_next_in_row(named: &Naming, elements: &[Element]) -> bool {
+    let fields: Vec<&Element> = elements.iter().filter(|element| element.is_field()).collect();
+    named.whereabouts(&fields).is_some_and(|first| has_next(&fields[first..]))
+}
+
+fn has_a_row(elements: &[Element]) -> bool {
+    let fields: Vec<&Element> = elements.iter().filter(|element| element.is_field()).collect();
+    (0..fields.len()).any(|first| has_next(&fields[first..]))
+}
+
+/// Whether the app took all that was typed of a code so far. A field that is empty did only if the focus left it.
+fn took(typed: &str, named: &Naming, elements: &[Element]) -> bool {
+    let waits = named.find(elements).is_some_and(|field| compare(typed, "", "", field) == Typed::Nothing);
+    !waits && matches!(spread(typed, named, elements), Spread::Whole | Spread::Unknown)
+}
+
+/// What one of the fields of a code holds, where `rest` comes next. The focus leaves a box once it is filled, so one with a
+/// placeholder of `0` holds a zero then.
+fn held_in_row<'a>(field: &'a Element, rest: &str) -> &'a str {
+    let holds_hint = !field.is_focused() && field.may_be_filled() && rest.starts_with(&field.value);
+    if holds_hint { &field.value } else { held_by(field) }
+}
+
+/// Looks for the text in its field and those beside it, since a code may have a field for each digit.
+fn spread(text: &str, named: &Naming, elements: &[Element]) -> Spread {
+    let fields: Vec<&Element> = elements.iter().filter(|element| element.is_field()).collect();
+    let Some(first) = named.whereabouts(&fields) else { return Spread::Unknown };
+    // An app that sent the text off may have emptied all of them.
+    let is_in_use = row(&fields[first..]).any(|field| field.is_focused() || field.is_filled());
+    let value = if is_in_use { held_in_row(fields[first], text).trim_end_matches('\n') } else { "" };
+    match kept(value, "", text) {
+        _ if value.is_empty() => return Spread::Unknown,
+        Kept::Whole => return Spread::Whole,
+        Kept::Start(_) | Kept::Part => {}
+        Kept::Unsure | Kept::Old => return Spread::Unknown,
+    }
+    let (mut rest, mut takes_keys, mut shows_rest) = (text, false, false);
+    for field in row(&fields[first..]) {
+        takes_keys = field.is_focused();
+        let value = held_in_row(field, rest);
+        if value.is_empty() {
+            shows_rest = field.may_be_filled() && field.value == rest;
+            break;
+        }
+        let Some(after) = rest.strip_prefix(value) else { return Spread::Lost };
+        rest = after;
+        if rest.is_empty() {
+            return Spread::Whole;
+        }
+        if takes_keys {
+            break;
+        }
+    }
+    match (takes_keys, shows_rest) {
+        (true, true) => Spread::Unclear(rest.to_owned()),
+        (true, false) => Spread::Lacks(rest.to_owned()),
+        (false, _) => Spread::Lost,
+    }
+}
+
 /// `before` is what the field held before the fill, and `old` what it held when the text was typed.
 fn compare(text: &str, before: &str, old: &str, field: &Element) -> Typed {
     // A line break at the end may have sent the text off.
@@ -148,6 +233,13 @@ impl Naming {
         }
         let identifier = &self.name.identifier;
         !identifier.is_empty() && elements.iter().filter(|element| element.is_field() && element.identifier == *identifier).count() == 1
+    }
+
+    /// The same control among fields, whatever it holds now.
+    fn whereabouts(&self, fields: &[&Element]) -> Option<usize> {
+        let by_address = || fields.iter().position(|field| field.address == self.address);
+        let by_name = || fields.iter().enumerate().filter(|(_, field)| Name::of(field) == self.name).nth(self.position).map(|(at, _)| at);
+        Some(&self.address).filter(|address| !address.is_empty()).and_then(|_| by_address()).or_else(by_name)
     }
 
     /// The field on another screen, whether it has the focus there or not.
@@ -400,7 +492,16 @@ pub trait Keyboard: Sized {
         // While the keyboard slides in, the app is busy, and one that sets the field's text on each key, as React Native
         // does, can lose some.
         let busy_until = Instant::now() + if on.newly { Duration::from_millis(600) } else { Duration::ZERO };
-        let mut may_leave = self.enter(text, target, params.sensitive, busy_until, pace, call)?;
+        let may_be_code = params.key_delay_ms.is_some() && !params.sensitive;
+        let mut unsent = "";
+        let mut may_leave = match target {
+            // What it leaves out is missing in the field, which is looked at next.
+            Target::Named(named) if may_be_code && !named.name.secure && has_next_in_row(named, &self.shown(call)?) => {
+                unsent = self.enter_code(text, named, pace, call)?;
+                true
+            }
+            _ => self.enter(text, target, params.sensitive, busy_until, pace, call)?,
+        };
         let Target::Named(named) = target else { return Ok(()) };
         if text.is_empty() {
             return Ok(());
@@ -414,7 +515,8 @@ pub trait Keyboard: Sized {
             let surely = matches!(typed, Typed::Unsure(_) | Typed::Old);
             match typed {
                 Typed::Whole => return Ok(()),
-                Typed::Left if may_leave => return Ok(()),
+                Typed::Left if may_leave && params.sensitive => return Ok(()),
+                Typed::Left if may_leave => return self.follow_all(text, unsent, named, pace, call),
                 Typed::Left => return Err(lost_focus(call)),
                 // The app shows the same again, though Shift surely counted and the field was emptied, so that is the form it
                 // gives the text.
@@ -427,7 +529,8 @@ pub trait Keyboard: Sized {
                     match self.takes_more(rest.by_ref().take(1), named, pace, call)? {
                         More::Full => return Ok(()),
                         More::Left if named.name.secure || (params.sensitive && !rest.as_str().is_empty()) => return Err(lost_focus(call)),
-                        More::Left => return Ok(()),
+                        More::Left if params.sensitive => return Ok(()),
+                        More::Left => return self.follow_all(text, if unsent.is_empty() { "" } else { rest.as_str() }, named, pace, call),
                         More::Taken => {}
                     }
                     // It had room for more, so it lost keys. A password does not tell which.
@@ -438,6 +541,7 @@ pub trait Keyboard: Sized {
                             self.type_keys(rest, pace.max(SLOW_PACE), call)?;
                         }
                         match self.wait_for_text(text, "", "", named, call)? {
+                            Typed::Left if !params.sensitive => return self.follow_all(text, "", named, pace, call),
                             Typed::Whole | Typed::Left => return Ok(()),
                             Typed::Unsure(now) if !slowly => unsure = Some(now),
                             _ => return Err(incomplete(call.label())),
@@ -449,7 +553,7 @@ pub trait Keyboard: Sized {
                 Typed::Garbled | Typed::Nothing | Typed::Unsure(_) if slowly => return Err(incomplete(call.label())),
                 Typed::Garbled | Typed::Nothing | Typed::Unsure(_) => {}
             }
-            slowly = true;
+            (slowly, unsent) = (true, "");
             let again = |state: &mut Self| {
                 state.select_all(call)?;
                 let left = state.empty(named, call)?;
@@ -465,6 +569,81 @@ pub trait Keyboard: Sized {
                 self.with_shift(true, Some(target), call, again)?
             };
         }
+    }
+
+    /// Types a text that may have a field for each character, which moves the focus on in its own time. So each key waits until
+    /// the one before shows. Stops after one that does not, and answers with the rest.
+    fn enter_code<'a>(&mut self, text: &'a str, named: &Naming, pace: Duration, call: &Call) -> Outcome<&'a str> {
+        const SHOWS: Duration = Duration::from_millis(300);
+        for (at, key) in text.char_indices() {
+            if at > 0 && !self.until(SHOWS, call, |state, call| Ok(took(&text[..at], named, &state.shown(call)?)))? {
+                return Ok(&text[at..]);
+            }
+            self.type_keys(std::iter::once(key), pace, call)?;
+        }
+        Ok("")
+    }
+
+    /// Types what may be a code into whatever has the focus, and follows it over the fields that it may be spread over.
+    /// The last tap may still move the focus into them for `moves`, and the field that had it before shows it until then.
+    fn type_code(&mut self, text: &str, moves: Duration, pace: Duration, call: &Call) -> Outcome<()> {
+        let mut elements = Vec::new();
+        self.until(moves, call, |state, call| {
+            elements = state.shown(call)?;
+            Ok(!has_a_row(&elements) || Naming::of_focused(&elements).is_some_and(|named| has_next_in_row(&named, &elements)))
+        })?;
+        let is_empty = focused(&elements).is_some_and(|field| !field.is_filled() && !field.is_secure());
+        let named = Naming::of_focused(&elements).filter(|named| is_empty && has_next_in_row(named, &elements));
+        let Some(named) = named else { return self.type_keys(text.chars(), pace, call) };
+        let rest = self.enter_code(text, &named, pace, call)?;
+        match self.settled_text(text, "", "", &named, call)? {
+            Typed::Left => {
+                let unsent = self.follow(text, rest, &named, pace, call)?;
+                self.type_keys(unsent.chars(), pace, call)
+            }
+            Typed::Start(rest) => self.type_keys(rest.chars(), pace, call),
+            Typed::Whole => Ok(()),
+            // The app may not take what was typed so far. Whoever types blindly looks at the field themselves.
+            _ => self.type_keys(rest.chars(), pace, call),
+        }
+    }
+
+    /// Makes sure of a text whose field lost the focus before it was seen to hold all of it. An app with a field for each digit
+    /// loses the keys that come before its next field has the focus, so those are typed again, one at a time.
+    ///
+    /// `unsent` is the end of the text that was not typed so far. Answers with what is left of it once the fields are gone.
+    fn follow(&mut self, text: &str, unsent: &str, named: &Naming, pace: Duration, call: &Call) -> Outcome<String> {
+        const UNCHANGED: Duration = Duration::from_millis(300);
+        let text = text.trim_end_matches('\n');
+        let (mut found, mut refused, mut unsent) = (Spread::Lost, 0, unsent.to_owned());
+        loop {
+            let (earlier, mut since) = (found.clone(), Instant::now());
+            self.until(Duration::from_secs(5), call, |state, call| {
+                let now = spread(text, named, &state.shown(call)?);
+                if now != found {
+                    (found, since) = (now, Instant::now());
+                }
+                Ok(matches!(found, Spread::Whole | Spread::Unknown) || since.elapsed() >= UNCHANGED)
+            })?;
+            refused = if found == earlier { refused + 1 } else { 0 };
+            match &found {
+                Spread::Whole => return Ok(String::new()),
+                Spread::Unknown => return Ok(unsent),
+                Spread::Unclear(_) if unsent.is_empty() => return Ok(unsent),
+                Spread::Lacks(rest) | Spread::Unclear(rest) if refused < 2 => {
+                    self.type_keys(rest.chars().take(1), pace, call)?;
+                    if rest.len() <= unsent.len() {
+                        unsent = rest.chars().skip(1).collect();
+                    }
+                }
+                _ => return Err(lost_focus(call)),
+            }
+        }
+    }
+
+    /// The same for a fill, which fails when a key was never typed.
+    fn follow_all(&mut self, text: &str, unsent: &str, named: &Naming, pace: Duration, call: &Call) -> Outcome<()> {
+        if self.follow(text, unsent, named, pace, call)?.is_empty() { Ok(()) } else { Err(incomplete(call.label())) }
     }
 
     /// Types the text, and answers whether the app may take the focus away once it has it, as one does that sends off a code
@@ -587,8 +766,16 @@ pub trait Keyboard: Sized {
         if emptied || changed { Ok(now) } else { Err(refused(call.label())) }
     }
 
-    /// Waits until the field holds what was typed, or no longer changes.
+    /// Like `settled_text`, for a field that has to show something.
     fn wait_for_text(&mut self, text: &str, before: &str, old: &str, named: &Naming, call: &Call) -> Outcome<Typed> {
+        match self.settled_text(text, before, old, named, call)? {
+            Typed::Nothing => Err(DriverFailure::engine("the field did not take the text")),
+            typed => Ok(typed),
+        }
+    }
+
+    /// Waits until the field holds what was typed, or no longer changes.
+    fn settled_text(&mut self, text: &str, before: &str, old: &str, named: &Naming, call: &Call) -> Outcome<Typed> {
         const UNCHANGED: Duration = Duration::from_millis(300);
         const EMPTY: Duration = Duration::from_millis(1000);
         let mut last: Option<(String, Instant)> = None;
@@ -608,7 +795,7 @@ pub trait Keyboard: Sized {
             let looks_empty = typed == Typed::Nothing || (typed == Typed::Old && !field.is_filled());
             Ok(typed == Typed::Whole || since.elapsed() >= if looks_empty { EMPTY } else { UNCHANGED })
         })?;
-        if typed == Typed::Nothing { Err(DriverFailure::engine("the field did not take the text")) } else { Ok(typed) }
+        Ok(typed)
     }
 }
 
@@ -712,6 +899,8 @@ mod tests {
     /// A form whose first field has the focus and is filled. A second, plain field is below it.
     struct Form {
         secure: bool,
+        /// Whether the engine knows that the text is a secret.
+        sensitive: bool,
         values: [String; 2],
         focus: usize,
         selected: bool,
@@ -726,21 +915,26 @@ mod tests {
         full: usize,
         /// The text the first field gets back after one look at it.
         put_back: Option<String>,
+        /// Where the focus goes after one look, as after a tap.
+        moves_to: Option<usize>,
         /// Which of all the keys gets lost.
         loses: Option<usize>,
         /// What the first field adds to its label while it is empty.
         hint: &'static str,
-        /// What the first field shows as its value while it is empty.
+        /// What the first field, and one beside it, shows as its value while it is empty.
         placeholder: &'static str,
         /// Vertical offset applied to all fields, simulating a banner pushing the form down.
         shift: f64,
         keyboard: bool,
+        /// Whether the second field is beside the first one, as one for the next digit of a code is.
+        in_a_row: bool,
     }
 
     impl Form {
         fn holding(value: &str) -> Self {
             Self {
                 secure: false,
+                sensitive: false,
                 values: [value.into(), String::new()],
                 focus: 0,
                 selected: false,
@@ -751,26 +945,30 @@ mod tests {
                 on_switch: |_, _| {},
                 full: usize::MAX,
                 put_back: None,
+                moves_to: None,
                 loses: None,
                 hint: "",
                 placeholder: "",
                 shift: 0.0,
                 keyboard: true,
+                in_a_row: false,
             }
         }
 
         fn elements(&self) -> Vec<Element> {
             let field = |at: usize| {
                 let secure = at == 0 && self.secure;
+                let has_placeholder = at == 0 || self.in_a_row;
+                let (x, y) = if self.in_a_row { (200.0 * at as f64, 0.0) } else { (0.0, 100.0 * at as f64) };
                 Element {
                     kind: if secure { kind::SECURE_TEXT_FIELD } else { kind::TEXT_FIELD },
                     traits: if at == self.focus { EDITING } else { 0 },
                     identifier: at.to_string(),
                     label: if at == 0 && self.values[0].is_empty() { self.hint.into() } else { String::new() },
                     address: format!("0x{at}"),
-                    frame: Rect { x: 0.0, y: 100.0 * at as f64 + self.shift, width: 200.0, height: 50.0 },
-                    placeholder: if at == 0 { self.placeholder.into() } else { String::new() },
-                    value: if at == 0 && self.values[0].is_empty() {
+                    frame: Rect { x, y: y + self.shift, width: 200.0, height: 50.0 },
+                    placeholder: if has_placeholder { self.placeholder.into() } else { String::new() },
+                    value: if has_placeholder && self.values[at].is_empty() {
                         self.placeholder.into()
                     } else if secure {
                         "•".repeat(self.values[at].chars().count())
@@ -795,7 +993,9 @@ mod tests {
 
         fn fill(&mut self, text: &str) -> Outcome<()> {
             let call = Call::new("fill", Duration::from_secs(60), CancelToken::default());
-            let params = FillParams { point: Point { x: 0.0, y: 0.0 }, target: None, text: text.into(), sensitive: self.secure, key_delay_ms: None };
+            // The engine paces a code.
+            let key_delay_ms = text.chars().all(|char| char.is_ascii_digit()).then_some(80);
+            let params = FillParams { point: Point { x: 0.0, y: 0.0 }, target: None, text: text.into(), sensitive: self.sensitive, key_delay_ms };
             let elements = self.elements();
             let on = Focused { field: focused(&elements).cloned(), target: Target::of_focused(&elements), newly: false };
             self.fill_field(text, &params, &on, &call)
@@ -821,6 +1021,7 @@ mod tests {
     impl Keyboard for Form {
         fn shown(&mut self, _call: &Call) -> Outcome<Vec<Element>> {
             let elements = self.elements();
+            self.focus = self.moves_to.take().unwrap_or(self.focus);
             if self.values[0].is_empty()
                 && let Some(value) = &self.put_back
             {
@@ -897,7 +1098,7 @@ mod tests {
         let blurs: fn(&mut Form, usize) = |form, _| form.focus = 9;
         let reveals: fn(&mut Form, usize) = |form, _| form.secure = false;
         for on_switch in [moves, blurs, reveals] {
-            let mut form = Form { secure: true, on_switch, ..Form::holding("old") };
+            let mut form = Form { secure: true, sensitive: true, on_switch, ..Form::holding("old") };
             let failure = form.fill("Secret1!").expect_err("the password has no field to go to");
             assert_eq!((failure.code, form.switches, form.keys), (DriverErrorCode::ElementNotActionable, 1, 0));
             assert_eq!((form.values, form.selected), (["old".to_owned(), String::new()], false));
@@ -910,7 +1111,7 @@ mod tests {
         let moves_on: fn(&mut Form) = |form| form.focus = 1;
         let reveals: fn(&mut Form) = |form| (form.focus, form.secure) = (0, false);
         for tap in [moves_on, reveals] {
-            let mut form = Form { secure: true, focus: 9, ..Form::holding("") };
+            let mut form = Form { secure: true, sensitive: true, focus: 9, ..Form::holding("") };
             let failure = form.tap_and_fill("secret12", true, tap).expect_err("the field it was for has no focus");
             assert_eq!((failure.code, form.keys, form.values), (DriverErrorCode::ElementNotActionable, 0, [String::new(), String::new()]));
         }
@@ -946,7 +1147,7 @@ mod tests {
                 form.fill(text).unwrap_or_else(|failure| panic!("{text}: {}", failure.message));
                 assert_eq!(form.values[0], text);
             }
-            let mut form = Form { secure: true, placeholder: "•••", drops_shift, ..Form::holding("abc") };
+            let mut form = Form { secure: true, sensitive: true, placeholder: "•••", drops_shift, ..Form::holding("abc") };
             form.fill("secret12").expect("dots are no sign of an empty field");
             assert_eq!(form.values[0], "secret12");
         }
@@ -987,15 +1188,102 @@ mod tests {
 
     #[test]
     fn a_password_that_lost_its_field_on_the_way_is_no_success_unless_its_last_key_sent_it_off() {
-        let mut form = Form { secure: true, full: 4, ..Form::holding("") };
+        let mut form = Form { secure: true, sensitive: true, full: 4, ..Form::holding("") };
         let failure = form.fill("secret12").expect_err("the rest went to the other field");
         assert_eq!((failure.code, form.values), (DriverErrorCode::ElementNotActionable, ["secr".to_owned(), String::new()]), "no key after that is typed");
         // It lost a key before the last one, so what was sent off is not the password.
-        let mut form = Form { secure: true, full: 3, loses: Some(1), ..Form::holding("") };
+        let mut form = Form { secure: true, sensitive: true, full: 3, loses: Some(1), ..Form::holding("") };
         assert_eq!(form.fill("1234").expect_err("only 134 was sent off").code, DriverErrorCode::ElementNotActionable);
-        let mut form = Form { secure: true, full: 4, ..Form::holding("") };
+        let mut form = Form { secure: true, sensitive: true, full: 4, ..Form::holding("") };
         form.fill("1234").expect("the last digit sends it off");
         assert_eq!(form.values, ["1234".to_owned(), String::new()]);
+        // The engine took it for a code, as the field hid its text only later.
+        let mut form = Form { secure: true, sensitive: false, in_a_row: true, full: 2, ..Form::holding("") };
+        form.fill("1234").expect_err("the app moved on after two keys");
+        assert_eq!(form.values, ["12".to_owned(), String::new()]);
+    }
+
+    #[test]
+    fn a_box_that_holds_the_digit_of_its_placeholder_is_not_empty_once_the_focus_left_it() {
+        let mut form = Form { in_a_row: true, placeholder: "0", ..Form::holding("") };
+        let mut boxes = form.elements();
+        boxes.push(Element { identifier: "2".into(), address: "0x2".into(), frame: Rect { x: 400.0, ..boxes[1].frame }, ..boxes[1].clone() });
+        form.values[0] = "1".into();
+        let named = Naming::of_focused(&boxes).unwrap();
+        for (at, value) in ["1", "0", "0"].into_iter().enumerate() {
+            boxes[at] = Element { value: value.into(), traits: if at == 2 { EDITING } else { 0 }, ..boxes[at].clone() };
+        }
+        assert_eq!(spread("10", &named, &boxes), Spread::Whole);
+        assert_eq!(spread("1023", &named, &boxes), Spread::Lacks("23".into()));
+        // The focus is still there, so the zero may be only the placeholder.
+        (boxes[1].traits, boxes[2].traits) = (EDITING, 0);
+        assert_eq!(spread("102", &named, &boxes), Spread::Lacks("02".into()));
+        assert_eq!(spread("10", &named, &boxes), Spread::Unclear("0".into()));
+        // So does the first one, unless the app emptied them all.
+        for (at, value) in ["0", "1", "0"].into_iter().enumerate() {
+            boxes[at] = Element { value: value.into(), traits: if at == 2 { EDITING } else { 0 }, ..boxes[at].clone() };
+        }
+        assert_eq!([spread("01", &named, &boxes), spread("0123", &named, &boxes)], [Spread::Whole, Spread::Lacks("23".into())]);
+        (boxes[1].value, boxes[2].traits) = ("0".into(), 0);
+        assert_eq!(spread("0123", &named, &boxes), Spread::Unknown);
+        // The last box keeps the focus.
+        let mut form = Form { full: 1, in_a_row: true, placeholder: "0", ..Form::holding("") };
+        form.fill("10").expect("all keys were typed");
+        assert_eq!(form.values, ["1".to_owned(), "0".to_owned()]);
+    }
+
+    #[test]
+    fn keys_that_the_app_leaves_out_do_not_keep_the_rest_of_a_typed_text_back() {
+        let call = Call::new("type", Duration::from_secs(60), CancelToken::default());
+        let mut form = Form { in_a_row: true, loses: Some(0), ..Form::holding("") };
+        form.type_code("a12", Duration::ZERO, Duration::ZERO, &call).expect("the field takes digits only");
+        assert_eq!(form.values[0], "12");
+    }
+
+    #[test]
+    fn a_text_that_its_field_did_not_take_in_full_before_it_lost_the_focus_goes_on_beside_it_or_fails() {
+        for loses in [None, Some(1), Some(2)] {
+            let mut form = Form { full: 1, in_a_row: true, loses, ..Form::holding("") };
+            form.fill("567").unwrap_or_else(|failure| panic!("without key {loses:?}: {}", failure.message));
+            assert_eq!(form.values, ["5".to_owned(), "67".to_owned()]);
+        }
+        let mut form = Form { full: 4, ..Form::holding("") };
+        form.fill("1234").expect("the last digit sends it off");
+        let call = Call::new("type", Duration::from_secs(60), CancelToken::default());
+        let mut form = Form { full: 1, in_a_row: true, loses: Some(1), ..Form::holding("") };
+        form.type_code("567", Duration::ZERO, Duration::ZERO, &call).expect("it goes to whatever has the focus");
+        assert_eq!(form.values, ["5".to_owned(), "67".to_owned()]);
+        // The tap before it moves the focus a moment later.
+        let mut form = Form { focus: 9, moves_to: Some(0), full: 1, in_a_row: true, loses: Some(1), ..Form::holding("") };
+        form.type_code("567", Duration::from_secs(5), Duration::ZERO, &call).expect("it waits for the focus");
+        assert_eq!(form.values, ["5".to_owned(), "67".to_owned()]);
+        // Without a field beside it nothing is looked at, whatever became of the keys.
+        let mut form = Form { loses: Some(0), ..Form::holding("") };
+        form.type_code("567", Duration::ZERO, Duration::ZERO, &call).expect("it is typed blindly");
+        assert_eq!(form.values[0], "67");
+        let mut form = Form { full: 4, in_a_row: true, loses: Some(2), ..Form::holding("") };
+        assert_eq!(form.fill("abcde").expect_err("it lacks a letter in the middle").code, DriverErrorCode::ElementNotActionable);
+        let mut form = Form { full: 4, ..Form::holding("") };
+        assert_eq!(form.fill("12345").expect_err("the rest went to a field of its own").code, DriverErrorCode::ElementNotActionable);
+    }
+
+    #[test]
+    fn a_code_whose_fields_went_away_before_all_of_it_was_typed_is_not_filled() {
+        let call = Call::new("fill", Duration::from_secs(60), CancelToken::default());
+        let mut form = Form { in_a_row: true, ..Form::holding("") };
+        let named = Naming::of_focused(&form.elements()).unwrap();
+        form.focus = 9;
+        form.follow_all("567", "", &named, Duration::ZERO, &call).expect("all of it was typed, and the app may have sent it off");
+        let failure = form.follow_all("567", "67", &named, Duration::ZERO, &call).expect_err("two keys were never typed");
+        assert_eq!((failure.code, form.keys), (DriverErrorCode::EngineFailure, 0));
+        // A key that showed late was typed twice, so the fields have all of it sooner.
+        let mut form = Form { focus: 1, in_a_row: true, values: ["1".into(), "00".into()], ..Form::holding("") };
+        form.follow_all("100", "0", &named, Duration::ZERO, &call).expect("the fields show all of it");
+        assert_eq!(form.keys, 0);
+        // The rest is typed into the fields that are still there.
+        let mut form = Form { focus: 1, in_a_row: true, ..Form::holding("5") };
+        form.follow_all("567", "67", &named, Duration::ZERO, &call).expect("the second field takes the rest");
+        assert_eq!(form.values, ["5".to_owned(), "67".to_owned()]);
     }
 
     #[test]

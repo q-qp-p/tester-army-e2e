@@ -37,7 +37,7 @@ export function readScreen(capture: Capture, mintId: () => string): Screen {
   const shown = raw.keyboard.state === 'visible' ? raw.keyboard.frame : undefined;
   const drawn = shown ?? keyboardBand(raw.nodes, viewport);
   const keyboard = raw.keyboard.state === 'unknown' ? drawn : shown;
-  const projection = projectSnapshot(raw.nodes, { mintId, viewport, keyboard });
+  const projection = projectSnapshot(raw.nodes, { mintId, viewport, keyboard, appName: raw.appName });
   return {
     ...projection,
     capture,

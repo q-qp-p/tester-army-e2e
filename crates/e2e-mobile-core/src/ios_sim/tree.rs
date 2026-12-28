@@ -47,6 +47,7 @@ pub mod kind {
     pub const TEXT_FIELD: u16 = ElementType::TextField as u16;
     pub const SECURE_TEXT_FIELD: u16 = ElementType::SecureTextField as u16;
     pub const TEXT_VIEW: u16 = ElementType::TextView as u16;
+    pub const DISCLOSURE_TRIANGLE: u16 = ElementType::DisclosureTriangle as u16;
     pub const CELL: u16 = ElementType::Cell as u16;
     pub const MAP: u16 = ElementType::Map as u16;
     pub const WEB_VIEW: u16 = ElementType::WebView as u16;
@@ -138,6 +139,8 @@ pub struct Element {
     pub address: String,
     /// The app is on the way from one view controller to another.
     pub in_transition: bool,
+    /// Whether the content it opens is open. Absent on one that opens none.
+    pub expanded: Option<bool>,
     /// A descendant outside this scroller's frame passed UIKit's hit test with a visible point on screen.
     pub overflows: bool,
 }
@@ -248,6 +251,8 @@ pub fn element_kind(automation: u16, traits: u64, class: &str) -> u16 {
         3..=8 if has(ALERT) => kind::ALERT,
         // A checkbox of a web page, which has no UIKit class. A toggle button of UIKit stays a button.
         kind::BUTTON if has(TOGGLE_BUTTON) && class == "NSObject" => SWITCH,
+        // The title in the header of a SwiftUI group takes the type of the group.
+        DISCLOSURE_TRIANGLE if has(STATIC_TEXT) && !has(BUTTON) => kind::STATIC_TEXT,
         0 if has(TEXT_ENTRY) && has(SECURE) => SECURE_TEXT_FIELD,
         // A range input of a web page.
         0 if class == "UISlider" => SLIDER,
@@ -284,6 +289,16 @@ pub fn is_field_of_page(elements: &[Element], point: Point) -> bool {
     let ends = subtree_ends(elements);
     let mut pages = elements.iter().enumerate().filter(|(_, element)| element.kind == kind::WEB_VIEW);
     pages.any(|(page, _)| elements[page..ends[page]].iter().any(|element| element.is_field() && element.frame.contains(point)))
+}
+
+/// Where on the screen the web page at the point draws its texts and controls. What is for screen readers alone takes a point.
+pub fn drawn_by_page(elements: &[Element], point: Point, screen: Rect) -> Vec<Rect> {
+    let ends = subtree_ends(elements);
+    let page = elements.iter().rposition(|element| element.kind == kind::WEB_VIEW && element.frame.contains(point));
+    let Some(page) = page else { return Vec::new() };
+    let shown = screen.clip(&elements[page].frame);
+    let within = (page + 1..ends[page]).filter(|at| ends[*at] == at + 1 && !elements[*at].label.is_empty());
+    within.map(|at| shown.clip(&elements[at].frame)).filter(|area| area.width > 1.0 && area.height > 1.0).collect()
 }
 
 /// How many controls outside one scroll view are probed, and how many across one snapshot.
@@ -399,11 +414,10 @@ pub struct Tree {
     /// Where a tap on each node goes: its activation point or its center, unless only another part of it is clear.
     pub taps: Vec<Point>,
     pub keyboard: KeyboardInfo,
-    pub truncated: bool,
 }
 
 /// Reads the elements of one app as the nodes of a snapshot, which has those that are on the screen.
-pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParams) -> Tree {
+pub fn read(elements: &[Element], viewport: ViewportSize, interactive_only: bool) -> Tree {
     let ends = subtree_ends(elements);
     let screen = viewport.rect();
     let on_keyboard = keyboard_parts(elements, &ends, &screen);
@@ -415,7 +429,6 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
 
     let mut taps: Vec<Point> = Vec::with_capacity(elements.len());
     let mut nodes: Vec<RawNode> = Vec::with_capacity(elements.len());
-    let mut truncated = false;
     // Per open ancestor: its position, whether it was kept, and what it clips its content to.
     let mut open: Vec<(usize, bool, Rect)> = Vec::new();
     for (at, element) in elements.iter().enumerate() {
@@ -425,9 +438,7 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
         let is_controller = element.class == PRESENTATION || is_held();
         let clip = open.last().map_or(screen, |(.., clip)| *clip);
         let depth = open.iter().filter(|(_, kept, _)| *kept).count() as u32;
-        let too_deep = params.max_depth.is_some_and(|max| depth > max);
-        truncated |= too_deep && on_screen[at];
-        let kept = !too_deep && on_screen[at] && element.class != SCROLL_INDICATOR && (!params.interactive_only || is_interactive(element));
+        let kept = on_screen[at] && element.class != SCROLL_INDICATOR && (!interactive_only || is_interactive(element));
         let clips = element.clips_children() && !element.frame.is_empty();
         let scrolls = element.is_scroller() && !element.frame.is_empty();
         let end_of = |holds: fn(&Element) -> bool| open.iter().rev().find(|(last, ..)| holds(&elements[*last])).map(|(last, ..)| ends[*last]);
@@ -464,6 +475,7 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
             enabled,
             selected: element.has(trait_bit::SELECTED),
             checked: if element.toggles() { toggled(&element.value) } else { checked },
+            expanded: element.expanded.filter(|_| element.kind != STATIC_TEXT),
             focused: element.is_focused(),
             secure,
             hint_showing: element.shows_hint(),
@@ -479,7 +491,7 @@ pub fn read(elements: &[Element], viewport: ViewportSize, params: &SnapshotParam
         });
         taps.push(tap.unwrap_or(element.frame.center()));
     }
-    Tree { nodes, taps, keyboard, truncated }
+    Tree { nodes, taps, keyboard }
 }
 
 pub fn name(kind: u16) -> &'static str {
@@ -962,7 +974,6 @@ mod tests {
     use super::*;
 
     const SCREEN: ViewportSize = ViewportSize { width: 390.0, height: 844.0 };
-    const ALL: SnapshotParams = SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None };
 
     fn el(depth: u32, kind: u16, label: &str, frame: [f64; 4]) -> Element {
         let [x, y, width, height] = frame;
@@ -990,6 +1001,23 @@ mod tests {
     }
 
     #[test]
+    fn a_page_draws_its_texts_and_controls_where_it_is_not_scrolled_away() {
+        let mut elements = vec![el(0, APPLICATION, "App", [0.0, 0.0, 390.0, 844.0])];
+        elements.push(el(2, WEB_VIEW, "", [0.0, 100.0, 390.0, 300.0]));
+        elements.push(el(3, OTHER, "Main", [0.0, 100.0, 390.0, 900.0]));
+        elements.push(el(4, STATIC_TEXT, "Half", [20.0, 380.0, 200.0, 40.0]));
+        elements.push(el(4, STATIC_TEXT, "Below", [20.0, 700.0, 200.0, 40.0]));
+        elements.push(el(4, STATIC_TEXT, "Skip to content", [20.0, 120.0, 1.0, 1.0]));
+        elements.push(el(4, OTHER, "", [20.0, 200.0, 200.0, 40.0]));
+        elements.push(el(2, STATIC_TEXT, "Title", [20.0, 50.0, 200.0, 40.0]));
+        let drawn = |y| drawn_by_page(&elements, Point { x: 100.0, y }, Rect { x: 0.0, y: 0.0, width: 390.0, height: 844.0 });
+        assert_eq!(drawn(390.0), [Rect { x: 20.0, y: 380.0, width: 200.0, height: 20.0 }]);
+        assert_eq!(drawn(60.0), [], "a text of the app");
+        let short = Rect { x: 0.0, y: 0.0, width: 390.0, height: 380.0 };
+        assert_eq!(drawn_by_page(&elements, Point { x: 100.0, y: 200.0 }, short), [], "the page goes on below the screen");
+    }
+
+    #[test]
     fn a_type_comes_from_uikit_or_from_the_traits() {
         assert_eq!(name(element_kind(1, 0, "")), "Application");
         assert_eq!(name(element_kind(9, 0, "")), "Button");
@@ -1006,6 +1034,8 @@ mod tests {
         // `kAXLaunchIconTrait`, for which XCTest answers Icon as well.
         assert_eq!(name(element_kind(0, 1 << 22, "")), "Icon");
         assert_eq!(name(element_kind(22, 0, "")), "TabBar");
+        let group = |traits| name(element_kind(DISCLOSURE_TRIANGLE, traits, "UIResponder"));
+        assert_eq!([group(1), group(1 << 6)], ["DisclosureTriangle", "StaticText"], "a group, and the title in its header");
     }
 
     #[test]
@@ -1039,7 +1069,7 @@ mod tests {
                 Element { identifier: name.into(), ..el(3, OTHER, "", [0.0, 973.0, 1032.0, 55.0]) },
                 el(3, KEYBOARD, "", [0.0, 1028.0, 1032.0, 345.0]),
             ];
-            let tree = read(&shown, pad, &ALL);
+            let tree = read(&shown, pad, false);
             assert_eq!(tree.keyboard, KeyboardInfo::Visible { frame: Rect { x: 0.0, y: 973.0, width: 1032.0, height: 400.0 } });
             assert!(!node(&tree, "Send").hittable, "{name}");
         }
@@ -1058,7 +1088,7 @@ mod tests {
             el(4, KEY, "1", [25.0, 245.0, 81.0, 56.0]),
             el(4, KEY, "Delete", [187.0, 413.0, 81.0, 56.0]),
         ];
-        let tree = read(&shown, pad, &ALL);
+        let tree = read(&shown, pad, false);
         let [x, y, width, height] = popover;
         assert_eq!(tree.keyboard, KeyboardInfo::Visible { frame: Rect { x, y, width, height } });
         assert_eq!(["Continue", "1"].map(|label| (node(&tree, label).on_keyboard, node(&tree, label).hittable)), [(false, true), (true, true)]);
@@ -1081,7 +1111,7 @@ mod tests {
     fn a_react_native_value_names_the_role_and_the_state() {
         let read = |value: &str, kind: u16| {
             let element = Element { value: value.into(), ..el(2, kind, "x", [0.0, 0.0, 10.0, 10.0]) };
-            let tree = super::read(&[app(), vec![element]].concat(), SCREEN, &ALL);
+            let tree = super::read(&[app(), vec![element]].concat(), SCREEN, false);
             let node = node(&tree, "x").clone();
             (node.role_description, node.checked, node.value)
         };
@@ -1105,7 +1135,7 @@ mod tests {
         elements.push(Element { value: "••••".into(), traits: 1 << 24, ..el(2, SECURE_TEXT_FIELD, "PIN", [0.0, 100.0, 200.0, 40.0]) });
         elements.push(Element { value: "Name".into(), placeholder: "Name".into(), ..el(2, TEXT_FIELD, "Name", [0.0, 200.0, 200.0, 40.0]) });
         assert!(elements[2].is_filled() && !elements[3].is_filled());
-        let tree = read(&elements, SCREEN, &ALL);
+        let tree = read(&elements, SCREEN, false);
         let pin = node(&tree, "PIN");
         assert!(pin.secure && pin.value.is_none());
         assert!(node(&tree, "Name").hint_showing);
@@ -1126,7 +1156,7 @@ mod tests {
         elements.push(el(2, BUTTON, "no size", [10.0, 300.0, 0.0, 0.0]));
         // UIKit's floating bars sit in a container as large as the screen.
         elements.push(el(2, TOOLBAR, "container", [0.0, 0.0, 390.0, 844.0]));
-        let tree = read(&elements, SCREEN, &ALL);
+        let tree = read(&elements, SCREEN, false);
         let hittable: Vec<_> = tree.nodes.iter().filter(|node| node.hittable && node.role == "Button").filter_map(|node| node.label.as_deref()).collect();
         assert_eq!(hittable, ["back", "shown", "back twin"]);
     }
@@ -1140,7 +1170,7 @@ mod tests {
     #[test]
     fn a_tap_goes_where_the_app_says_the_element_takes_it_unless_that_is_covered() {
         let picker = |kind| Element { activation: Some(Point { x: 310.0, y: 17.0 }), ..el(2, kind, "Fruit", [20.0, 185.0, 350.0, 34.0]) };
-        let at = |over: &[Element], kind| tap(&read(&[app().as_slice(), &[picker(kind)], over].concat(), SCREEN, &ALL), "Fruit");
+        let at = |over: &[Element], kind| tap(&read(&[app().as_slice(), &[picker(kind)], over].concat(), SCREEN, false), "Fruit");
         let (value, center) = (Some(Point { x: 330.0, y: 202.0 }), Some(Point { x: 195.0, y: 202.0 }));
         assert_eq!(at(&[], BUTTON), value);
         assert_eq!(at(&[el(2, POPOVER, "", [300.0, 150.0, 90.0, 100.0])], BUTTON), center);
@@ -1170,7 +1200,7 @@ mod tests {
         ] {
             elements.push(Element { traits, ..el(depth, element_kind(0, traits, "NSObject"), label, [20.0, y, 200.0, 30.0]) });
         }
-        let tree = read(&elements, SCREEN, &ALL);
+        let tree = read(&elements, SCREEN, false);
         let page: Vec<_> = tree.nodes.iter().skip_while(|node| node.role != "WebView").skip(1).map(|node| (node.role.as_str(), node.heading)).collect();
         const TEXT: (&str, bool) = ("StaticText", false);
         const LINK: (&str, bool) = ("Link", false);
@@ -1189,7 +1219,7 @@ mod tests {
             elements.push(el(4, STATIC_TEXT, label, text));
             elements.push(el(4, BUTTON, &format!("{label} button"), text));
         }
-        let labels: Vec<_> = read(&elements, SCREEN, &ALL).nodes.into_iter().filter_map(|node| node.label).collect();
+        let labels: Vec<_> = read(&elements, SCREEN, false).nodes.into_iter().filter_map(|node| node.label).collect();
         assert_eq!(labels, ["App", "table", "shown", "shown button"]);
     }
 
@@ -1198,7 +1228,7 @@ mod tests {
         let list = el(2, SCROLL_VIEW, "list", [0.0, 0.0, 390.0, 761.0]);
         let row = |frame| el(3, BUTTON, "row", frame);
         let footer = |kind| [el(2, OTHER, "", [0.0, 677.0, 390.0, 84.0]), el(3, kind, "Checkout", [0.0, 685.0, 390.0, 76.0])];
-        let seen = |parts: &[&[Element]]| tap(&read(&[&app(), parts.concat().as_slice()].concat(), SCREEN, &ALL), "row");
+        let seen = |parts: &[&[Element]]| tap(&read(&[&app(), parts.concat().as_slice()].concat(), SCREEN, false), "row");
         let half_covered = [list.clone(), row([0.0, 672.0, 390.0, 36.0])];
         assert_eq!(seen(&[&half_covered, &footer(BUTTON)]), Some(Point { x: 195.0, y: 678.5 }), "the part above the footer");
         assert_eq!(seen(&[&[list.clone(), row([0.0, 690.0, 390.0, 36.0])], &footer(BUTTON)]), None, "all of it is behind the footer");
@@ -1243,7 +1273,7 @@ mod tests {
                 el(4, OTHER, "", bar),
                 el(5, kind, "Search", [bar[0], bar[1] + 10.0, bar[2], 28.0]),
             ];
-            tap(&read(&elements, phone, &ALL), "General")
+            tap(&read(&elements, phone, false), "General")
         };
         let floating = [28.0, 798.0, 346.0, 48.0];
         assert_eq!(seen(755.0, floating, SEARCH_FIELD), Some(Point { x: 201.0, y: 761.5 }));
@@ -1283,7 +1313,7 @@ mod tests {
             el(6, TOOLBAR, "Toolbar", [0.0, 68.0, 390.0, 48.0]),
         ]);
         let hittable = |elements: &[Element]| -> Vec<String> {
-            let tree = read(elements, SCREEN, &ALL);
+            let tree = read(elements, SCREEN, false);
             tree.nodes.into_iter().filter(|node| node.hittable && node.role == "Button").filter_map(|node| node.label).collect()
         };
         assert_eq!(hittable(&elements), ["Sheet Grabber", "close", "Done", "add date"]);
@@ -1315,7 +1345,7 @@ mod tests {
             of(PRESENTED, el(3, OTHER, "", [0.0, 874.0, 402.0, 812.0])),
             el(4, BUTTON, "Publish", [310.0, 882.0, 76.0, 34.0]),
         ]);
-        let hittable = |elements: &[Element]| node(&read(elements, SCREEN, &ALL), "Sign out").hittable;
+        let hittable = |elements: &[Element]| node(&read(elements, SCREEN, false), "Sign out").hittable;
         assert!(!hittable(&elements), "the sheet left, and what held it did not");
         assert!(!hittable(&elements[..6]), "a full screen that dims nothing");
         assert!(hittable(&elements[..5]));
@@ -1353,7 +1383,7 @@ mod tests {
             el(3, POPOVER, "", [423.0, 88.0, 186.0, 136.0]),
             el(4, BUTTON, "Pop action", [476.0, 151.0, 81.0, 21.0]),
         ];
-        let hittable = |elements: &[Element], label: &str| node(&read(elements, pad, &ALL), label).hittable;
+        let hittable = |elements: &[Element], label: &str| node(&read(elements, pad, false), label).hittable;
         assert!(hittable(&elements, "Pop action") && hittable(&elements, "dismiss popup"));
         assert!(!hittable(&elements, "Behind"));
         assert!(hittable(&elements[..3], "Behind"));
@@ -1371,7 +1401,7 @@ mod tests {
             of(MENU, el(2, OTHER, "", [0.0, 0.0, 390.0, 844.0])),
             el(3, BUTTON, "Copy", [76.0, 120.0, 250.0, 42.0]),
         ];
-        let tree = read(&[app(), elements.to_vec()].concat(), SCREEN, &ALL);
+        let tree = read(&[app(), elements.to_vec()].concat(), SCREEN, false);
         assert!(node(&tree, "Copy").hittable && !node(&tree, "Behind").hittable, "a tap around the menu dismisses it");
         let items: Vec<_> = tree.nodes.iter().filter(|node| node.label.as_deref() == Some("Copy")).map(|node| node.role.as_str()).collect();
         assert_eq!(items, ["Button"]);
@@ -1518,10 +1548,10 @@ mod tests {
         elements.push(el(2, NAVIGATION_BAR, "", header));
         elements.push(el(3, OTHER, "", [0.0; 4]));
         elements.push(el(2, BUTTON, "Open drawer menu", [13.0, 67.7, 33.0, 33.0]));
-        assert!(node(&read(&elements, SCREEN, &ALL), "Open drawer menu").hittable);
+        assert!(node(&read(&elements, SCREEN, false), "Open drawer menu").hittable);
         for shown in [el(3, BUTTON, "Settings", [16.0, 62.0, 44.0, 44.0]), el(3, STATIC_TEXT, "General", [170.0, 73.7, 62.0, 20.7])] {
             elements[3] = shown;
-            assert!(!node(&read(&elements, SCREEN, &ALL), "Open drawer menu").hittable, "{} is on the bar", elements[3].label);
+            assert!(!node(&read(&elements, SCREEN, false), "Open drawer menu").hittable, "{} is on the bar", elements[3].label);
         }
     }
 
@@ -1541,14 +1571,14 @@ mod tests {
             el(2, SCROLL_VIEW, "", full),
             el(3, CELL, "Row", [0.0, 80.0, 1024.0, 44.0]),
         ];
-        let tree = read(&elements, tablet, &ALL);
+        let tree = read(&elements, tablet, false);
         assert_eq!(["Home", "Library root", "Row"].map(|label| node(&tree, label).hittable), [true, true, false]);
 
         let window = || el(1, WINDOW, "", full);
         let presentation = || of(PRESENTATION, el(2, OTHER, "", full));
         for over in [vec![presentation()], vec![window(), presentation()], vec![window()]] {
             let bar = [el(3, NAVIGATION_BAR, "Over it", [0.0, 32.0, 1024.0, 100.0]), el(4, BUTTON, "Done", [900.0, 36.0, 80.0, 36.0])];
-            let tree = read(&[&elements[..], &over, &bar].concat(), tablet, &ALL);
+            let tree = read(&[&elements[..], &over, &bar].concat(), tablet, false);
             assert_eq!(["Home", "Done"].map(|label| node(&tree, label).hittable), [false, true]);
         }
     }
@@ -1571,7 +1601,7 @@ mod tests {
             el(4, STATIC_TEXT, "Detail", [659.0, 44.0, 46.0, 21.0]),
             el(3, CELL, "Detail row", [350.0, 54.0, 654.0, 17.0]),
         ];
-        let tree = read(&elements, tablet, &ALL);
+        let tree = read(&elements, tablet, false);
         assert_eq!(["Hide Sidebar", "Sidebar row", "Detail row"].map(|label| node(&tree, label).hittable), [true, false, false]);
     }
 
@@ -1590,7 +1620,7 @@ mod tests {
         };
         let second = || vec![at("second", "UIView", el(3, OTHER, "", full)), at("button", "UIButton", el(4, BUTTON, "Continue", full))];
         let screens = |views: Vec<Element>| -> Vec<String> {
-            read(&[app(), vec![holder()], views].concat(), SCREEN, &ALL).nodes.into_iter().filter_map(|node| node.window_id).collect()
+            read(&[app(), vec![holder()], views].concat(), SCREEN, false).nodes.into_iter().filter_map(|node| node.window_id).collect()
         };
         assert_eq!(screens(first()), ["first", "tab"]);
         assert_eq!(screens([first(), second()].concat()), ["first", "tab", "second"]);
@@ -1620,10 +1650,10 @@ mod tests {
         elements.push(el(2, OTHER, "of no size, here", [0.0; 4]));
         elements.push(el(2, OTHER, "moved out", [0.0, 900.0, 390.0, 50.0]));
         elements.push(el(3, BUTTON, "hangs over", [0.0, 800.0, 390.0, 150.0]));
-        let tree = read(&elements, SCREEN, &ALL);
+        let tree = read(&elements, SCREEN, false);
         let labels: Vec<_> = tree.nodes.iter().filter_map(|node| node.label.as_deref()).collect();
         assert_eq!(labels, ["App", "list", "content", "cut by the edge", "of no size, here", "moved out", "hangs over"]);
-        assert!(!tree.truncated && node(&tree, "list").hidden_above && node(&tree, "list").hidden_below);
+        assert!(node(&tree, "list").hidden_above && node(&tree, "list").hidden_below);
     }
 
     #[test]
@@ -1634,7 +1664,7 @@ mod tests {
         elements.push(el(3, BUTTON, "Cancel", [60.0, 440.0, 130.0, 44.0]));
         elements.push(el(3, BUTTON, "Open", [200.0, 440.0, 130.0, 44.0]));
         elements.push(el(2, BUTTON, "Open", [200.0, 440.0, 130.0, 44.0]));
-        let tree = read(&elements, SCREEN, &ALL);
+        let tree = read(&elements, SCREEN, false);
         assert!(!node(&tree, "behind").hittable);
         assert_eq!(tree.nodes.iter().filter(|node| node.hittable && node.label.as_deref() == Some("Open")).count(), 2);
     }
@@ -1649,7 +1679,7 @@ mod tests {
             elements.push(el(3, KEYBOARD, "", [0.0, y, 390.0, 227.0]));
             elements.push(el(4, KEY, "a", [5.0, y + 5.0, 30.0, 50.0]));
             elements.push(el(3, BUTTON, "Dictate", [313.0, y + 216.0, 68.0, 69.0]));
-            read(&elements, SCREEN, &ALL)
+            read(&elements, SCREEN, false)
         };
         let shown = with(559.0);
         assert_eq!(shown.keyboard, KeyboardInfo::Visible { frame: Rect { x: 0.0, y: 559.0, width: 390.0, height: 285.0 } });
@@ -1667,7 +1697,7 @@ mod tests {
         let shown = |y: f64, viewport| {
             let board = el(2, KEYBOARD, "", [75.0, y, 694.0, 180.0]);
             let elements = [vec![el(0, APPLICATION, "App", [0.0, 0.0, 844.0, 390.0])], vec![board]].concat();
-            let snapshot = matches!(read(&elements, viewport, &ALL).keyboard, KeyboardInfo::Visible { .. });
+            let snapshot = matches!(read(&elements, viewport, false).keyboard, KeyboardInfo::Visible { .. });
             assert_eq!(shows_keyboard(&elements, viewport), snapshot, "both answer alike");
             snapshot
         };
@@ -1705,7 +1735,7 @@ mod tests {
                 let drawn = alert(application)[5].frame.center();
                 assert_eq!(super::super::hid::upright(button.frame.center(), orientation, SCREEN), drawn, "the finger lands where it is drawn");
                 let viewport = ViewportSize { width: SCREEN.height, height: SCREEN.width };
-                assert!(node(&read(&elements, viewport, &ALL), "Don’t Allow").hittable);
+                assert!(node(&read(&elements, viewport, false), "Don’t Allow").hittable);
             }
         }
         let mut held_upright = alert(upright);
@@ -1771,7 +1801,7 @@ mod tests {
     fn a_scroller_tells_what_it_hides() {
         let read = |parts: Vec<Element>| {
             let list = el(2, SCROLL_VIEW, "list", [0.0, 100.0, 390.0, 500.0]);
-            let tree = super::read(&[app(), vec![list], parts].concat(), SCREEN, &ALL);
+            let tree = super::read(&[app(), vec![list], parts].concat(), SCREEN, false);
             assert!(tree.nodes.iter().all(|node| node.subrole.as_deref() != Some(SCROLL_INDICATOR)));
             let list = node(&tree, "list");
             (list.hidden_above, list.hidden_below)
@@ -1804,15 +1834,12 @@ mod tests {
         elements.push(el(4, BUTTON, "deep", [0.0, 0.0, 390.0, 50.0]));
         elements.push(el(2, OTHER, "", [0.0, 0.0, 390.0, 100.0]));
         elements.push(el(3, BUTTON, "beside", [0.0, 0.0, 390.0, 50.0]));
-        let tree = read(&elements, SCREEN, &SnapshotParams { interactive_only: true, ..ALL });
+        let tree = read(&elements, SCREEN, true);
         let shape: Vec<_> = tree.nodes.iter().map(|node| (node.index, node.depth, node.label.as_deref().unwrap_or_default())).collect();
         assert_eq!(shape, [(0, 0, "App"), (1, 1, "list"), (2, 2, "deep"), (3, 1, "beside")]);
         let kept = |kind| is_interactive(&el(2, kind, "", [0.0, 0.0, 10.0, 10.0]));
         assert!(![ANY, GROUP, STATUS_BAR, PAGE_INDICATOR, PROGRESS_INDICATOR, ACTIVITY_INDICATOR, IMAGE, STATIC_TEXT, REMOTE].into_iter().any(kept));
         assert!([ICON, TAB_BAR, LINK, PICKER_WHEEL, ElementType::TableColumn as u16, ElementType::Splitter as u16].into_iter().all(kept));
-        let cut = read(&elements, SCREEN, &SnapshotParams { max_depth: Some(2), ..ALL });
-        assert!(cut.truncated && cut.nodes.iter().all(|node| node.depth <= 2));
-        assert!(!tree.truncated);
     }
 
     #[test]
@@ -1845,7 +1872,7 @@ mod tests {
         elements.push(el(2, BUTTON, "Save", [16.0, 47.0, 44.0, 44.0]));
         elements.push(el(2, NAVIGATION_BAR, "", [0.0, 47.0, 390.0, 44.0]));
         elements.push(el(3, BUTTON, "Cancel", [16.0, 47.0, 44.0, 44.0]));
-        let tree = read(&elements, SCREEN, &ALL);
+        let tree = read(&elements, SCREEN, false);
         let save = tree.nodes.iter().find(|node| node.label.as_deref() == Some("Save")).unwrap();
         assert!(!save.hittable, "a bar button with a different label and the same frame covers the button behind it");
     }
@@ -1859,7 +1886,7 @@ mod tests {
         elements.push(el(3, BUTTON, "off-screen", [30.0, 900.0, 200.0, 40.0]));
         elements.push(el(2, SCROLL_VIEW, "clipped", [20.0, 300.0, 300.0, 60.0]));
         elements.push(el(3, BUTTON, "clipped-below", [30.0, 380.0, 200.0, 40.0]));
-        let tree = read(&elements, SCREEN, &ALL);
+        let tree = read(&elements, SCREEN, false);
         assert!(node(&tree, "inside").hittable);
         assert!(node(&tree, "below").hittable);
         assert!(node(&tree, "bar").hidden_below);

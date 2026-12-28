@@ -15,7 +15,7 @@ final class Device {
   init() {
     fast = E2EPrivate.capabilities()
     // Prove the two that can be tried without touching the device.
-    if fast.contains("snapshot"), (try? E2EPrivate.snapshot(app(Self.springboard).processID(), maxDepth: 2, maxChildren: 0)) == nil { fast.remove("snapshot") }
+    if fast.contains("snapshot"), (try? E2EPrivate.snapshot(app(Self.springboard).processID(), maxDepth: 2)) == nil { fast.remove("snapshot") }
     if fast.contains("screenshot"), (try? E2EPrivate.screenshot("public.jpeg", quality: 0.1)) == nil { fast.remove("screenshot") }
   }
 
@@ -28,11 +28,11 @@ final class Device {
     case "ping":
       return ping()
     case "snapshot":
-      return try snapshot(app: r["app"] as? String, levels: Int(n("levels")), children: Int(n("maxChildren")))
+      return try snapshot(app: r["app"] as? String, levels: Int(n("levels")))
     case "foreground_app":
       return foregroundApp(behind: r["app"] as? String)
     case "screenshot":
-      return Response(json: "null", blob: try screenshot(jpeg: r["format"] as? String == "jpeg", quality: n("quality", 0.7)))
+      return Response(json: "null", blob: try screenshot(jpeg: (r["jpeg"] as? NSNumber)?.doubleValue))
 
     case "tap", "multi_tap", "long_press":
       // Each tap is a finger of its own, which takes a moment to come up: a short one is gone before it touches. They
@@ -258,10 +258,10 @@ final class Device {
 
   // MARK: Screen
 
-  private func screenshot(jpeg: Bool, quality: Double) throws -> Data {
-    let data = try prefer("screenshot") { try E2EPrivate.screenshot(jpeg ? "public.jpeg" : "public.png", quality: quality) } else: {
+  private func screenshot(jpeg quality: Double?) throws -> Data {
+    let data = try prefer("screenshot") { try E2EPrivate.screenshot(quality == nil ? "public.png" : "public.jpeg", quality: quality ?? 1) } else: {
       let image = XCUIScreen.main.screenshot().image
-      return (jpeg ? image.jpegData(compressionQuality: quality) : image.pngData()) ?? Data()
+      return (quality.map { image.jpegData(compressionQuality: $0) } ?? image.pngData()) ?? Data()
     }
     // The pixels are portrait, with a tag that says how to turn them, which most decoders ignore.
     guard let image = UIImage(data: data), image.imageOrientation != .up else { return data }
@@ -270,13 +270,13 @@ final class Device {
     format.opaque = true
     let upright = UIGraphicsImageRenderer(size: image.size, format: format)
     let draw = { (_: UIGraphicsImageRendererContext) in image.draw(at: .zero) }
-    return jpeg ? upright.jpegData(withCompressionQuality: quality, actions: draw) : upright.pngData(actions: draw)
+    return quality.map { upright.jpegData(withCompressionQuality: $0, actions: draw) } ?? upright.pngData(actions: draw)
   }
 
   /// The tree of the app in front, or of `app`, as preorder rows `[depth, type, flags, x, y, width, height, identifier,
   /// label, value, placeholder]` with trailing empty texts left out. Flags: 1 disabled, 2 selected, 4 keyboard focus,
   /// 8 heading, 16 scroller overflows its bounds. A very deep tree makes accessibility fail, so the depth steps down until it answers.
-  private func snapshot(app named: String?, levels: Int, children: Int) throws -> Response {
+  private func snapshot(app named: String?, levels: Int) throws -> Response {
     let front = named.map(app) ?? foreground()
     let deepest = levels > 0 ? levels : 56
     let steps = [deepest] + [40, 24, 12].filter { $0 < deepest }
@@ -284,32 +284,29 @@ final class Device {
     let root = try prefer("snapshot") {
       for step in steps.dropLast() {
         limit = step
-        do { return try E2EPrivate.snapshot(front.processID(), maxDepth: step, maxChildren: children > 0 ? children + 1 : 0) } catch let error as NSError {
+        do { return try E2EPrivate.snapshot(front.processID(), maxDepth: step) } catch let error as NSError {
           if error.code == E2EFailureMissing { throw error }
         }
       }
       limit = steps.last ?? deepest
-      return try E2EPrivate.snapshot(front.processID(), maxDepth: limit, maxChildren: children > 0 ? children + 1 : 0)
+      return try E2EPrivate.snapshot(front.processID(), maxDepth: limit)
     } else: { try front.snapshot() }
     var truncated = limit < deepest
     var keyboardTruncated = false
 
     var captured: [Captured] = []
     captured.reserveCapacity(256)
-    func noteCut(_ node: XCUIElementSnapshot, _ depth: Int) {
-      truncated = true
-      keyboardTruncated = keyboardTruncated || depth <= 2 || node.elementType == .window
-    }
     func visit(_ node: XCUIElementSnapshot, _ depth: Int) {
       let own = E2EPrivate.flags(of: node)
       let flags = (node.isEnabled ? 0 : 1) | (node.isSelected ? 2 : 0) | own << 2
       captured.append(Captured(node: node, depth: depth, flags: flags))
       // Accessibility cuts the tree here without saying whether there was more.
-      if depth + 1 >= limit { return noteCut(node, depth) }
-      for (position, child) in node.children.enumerated() {
-        if children > 0, position == children { return noteCut(node, depth) }
-        visit(child, depth + 1)
+      if depth + 1 >= limit {
+        truncated = true
+        keyboardTruncated = keyboardTruncated || depth <= 2 || node.elementType == .window
+        return
       }
+      for child in node.children { visit(child, depth + 1) }
     }
     visit(root, 0)
 

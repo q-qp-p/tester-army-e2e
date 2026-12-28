@@ -19,8 +19,8 @@ function doctorHarness(options: HarnessOptions, runner: StateCommandRunner = plu
   h.fake.respond('doctor', ([, id]) => {
     const missing = id !== null && id !== SIMULATOR_UDID;
     const device: DoctorCheck = missing
-      ? { name: 'device', status: 'fail', detail: 'No iOS device matches.', hint: 'Start or create a simulator.' }
-      : { name: 'device', status: 'pass', detail: '1 iOS device available; 1 booted.', hint: 'unused on a pass' };
+      ? { name: 'device', status: 'fail', detail: 'No iOS device matches.', hint: 'Start or create a simulator.', onDevice: true }
+      : { name: 'device', status: 'pass', detail: '1 iOS device available; 1 booted.', hint: 'unused on a pass', onDevice: true };
     return { ok: !missing, checks: [TOOLCHAIN, device] };
   });
   return h;

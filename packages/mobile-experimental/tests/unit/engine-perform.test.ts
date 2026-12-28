@@ -981,7 +981,7 @@ describe('session hooks, viewport swipe, location, artifacts', () => {
   it('returns screenshots as the PNG bytes the device drew, and refuses a full page or a clip', async () => {
     const h = harness();
     const image = { width: 130, height: 282, channels: 3 as const, pixels: new Uint8Array(130 * 282 * 3).fill(200) };
-    h.fake.respond('screenshot', () => ({ data: Buffer.from(encodePng(image)), width: 130, height: 282, scale: 1 / 3, format: 'png' }));
+    h.fake.respond('screenshot', () => ({ data: Buffer.from(encodePng(image)), width: 130, height: 282, scale: 1 / 3 }));
     await openHandle(h);
     const shot = await h.handle.artifacts!.screenshot({}, operation());
     expect(shot.type).toBe('image/png');

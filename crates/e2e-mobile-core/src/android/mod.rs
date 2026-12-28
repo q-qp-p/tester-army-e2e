@@ -46,8 +46,6 @@ const CLEANUP: Duration = Duration::from_secs(5);
 const TEARS: Duration = Duration::from_millis(500);
 const FRAME: Duration = Duration::from_millis(16);
 
-const JPEG_QUALITY: u8 = 80;
-
 /// What droidsim says it is in ADB's list. Android Studio connects one there, and its ADB side runs no server of ours.
 const DROIDSIM: &str = "droidsim";
 
@@ -145,13 +143,13 @@ fn list_all(server: &Server, avds: &[emulator::Avd], call: &Call) -> Outcome<Dev
 
 impl MobileBackend for Android {
     fn list_devices(&self, call: &Call) -> Outcome<DeviceList> {
-        let server = Server::new(None, None);
+        let server = Server::new();
         let avds = if server.is_local() { emulator::avds() } else { Vec::new() };
         list_all(&server, &avds, call)
     }
 
     fn boot(&self, device_id: &str, call: &Call) -> Outcome<DeviceInfo> {
-        let server = Server::new(None, None);
+        let server = Server::new();
         let listed = server.devices(call)?;
         refuse_droidsim(&server, &listed, device_id, call)?;
         if listed.iter().any(|device| device.serial == device_id) {
@@ -173,18 +171,18 @@ impl MobileBackend for Android {
     }
 
     fn booted_from(&self, device_id: &str, call: &Call) -> Vec<String> {
-        if Server::new(None, None).is_local() { emulator::sources_of(device_id, &emulator::avds(), call) } else { Vec::new() }
+        if Server::new().is_local() { emulator::sources_of(device_id, &emulator::avds(), call) } else { Vec::new() }
     }
 
     fn open(&self, config: &DeviceSessionConfig, claim: &Claim, call: &Call) -> Outcome<OpenedSession> {
-        let server = claim.adb.clone().unwrap_or_else(|| Server::new(config.adb_host.as_deref(), config.adb_port));
+        let server = claim.adb.clone().unwrap_or_else(Server::new);
         refuse_droidsim(&server, &server.devices(call)?, &config.device_id, call)?;
         let session = AndroidSession::open(&server, config, call)?;
         Ok(OpenedSession { device: session.info.clone(), unit: session.geometry.unit(), scale: session.geometry.scale(), session: Box::new(session) })
     }
 
     fn doctor(&self, device_id: Option<&str>, call: &Call) -> Outcome<Vec<DoctorCheck>> {
-        doctor::examine(&Server::new(None, None), device_id, call)
+        doctor::examine(&Server::new(), device_id, call)
     }
 }
 
@@ -220,11 +218,11 @@ struct AndroidSession {
 impl AndroidSession {
     /// The tree without the gaps of a screen that changed under the read: a view that went away while its parent still counted
     /// it, or a window that is on its way in or out. An app whose views always count wrong shows the same gaps again.
-    fn steady_tree(&mut self, params: &SnapshotParams, call: &Call) -> Outcome<Tree> {
+    fn steady_tree(&mut self, call: &Call) -> Outcome<Tree> {
         let started = Instant::now();
         let mut gaps = Vec::new();
         loop {
-            let tree = self.agent.tree(params.max_depth, params.max_children, true, call)?;
+            let tree = self.agent.tree(true, call)?;
             let now = tree::gaps(&tree);
             let is_the_apps_own = now == gaps && !now.iter().any(|gap| matches!(gap, Gap::Window(_)));
             if now.is_empty() || is_the_apps_own || started.elapsed() >= TEARS {
@@ -279,13 +277,12 @@ impl AndroidSession {
         self.info.kind == DeviceKind::Tv
     }
 
-    fn capture(&mut self, params: &ScreenshotParams, call: &Call) -> Outcome<ScreenshotResult> {
+    fn capture(&mut self, call: &Call) -> Outcome<ScreenshotResult> {
         let scale = self.current_geometry(call)?.scale();
-        let quality = params.quality.unwrap_or(JPEG_QUALITY).clamp(1, 100);
-        let arguments = Arguments::default().flag(params.format == ImageFormat::Png).count(quality.into());
-        let answer = self.agent.request(Operation::Shot, &arguments, call)?;
+        // The server can also answer with a JPEG of a quality, which a PNG has none of.
+        let answer = self.agent.request(Operation::Shot, &Arguments::default().flag(true).count(100), call)?;
         let (width, height, picture) = Reader::new(&answer).picture()?;
-        Ok(ScreenshotResult { data: picture.to_vec(), width, height, scale, format: params.format })
+        Ok(ScreenshotResult { data: picture.to_vec(), width, height, scale })
     }
 
     /// Gives back what outlives the server on the device.
@@ -346,7 +343,7 @@ impl MobileSession for AndroidSession {
 
     fn snapshot(&mut self, params: &SnapshotParams, call: &Call) -> Outcome<RawSnapshot> {
         let started = Instant::now();
-        let tree = self.steady_tree(params, call)?;
+        let tree = self.steady_tree(call)?;
         self.measure(tree.display);
         // An empty snapshot would say that nothing is on the screen.
         if let Some(why) = tree::unanswered(&tree) {
@@ -363,9 +360,9 @@ impl MobileSession for AndroidSession {
 
     fn screenshot(&mut self, params: &ScreenshotParams, call: &Call) -> Outcome<ScreenshotResult> {
         if params.normalize_status_bar {
-            return self.with_demo_status_bar(call, |session| session.capture(params, call));
+            return self.with_demo_status_bar(call, |session| session.capture(call));
         }
-        self.capture(params, call)
+        self.capture(call)
     }
 
     fn settle(&mut self, params: &SettleParams, call: &Call) -> Outcome<SettleResult> {

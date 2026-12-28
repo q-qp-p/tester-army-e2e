@@ -14,7 +14,7 @@ const OLDEST_SDK: u32 = 28;
 const DEVICE: Duration = Duration::from_secs(10);
 
 pub(super) fn check(name: &str, status: DoctorStatus, detail: impl Into<String>, hint: Option<&str>) -> DoctorCheck {
-    DoctorCheck { name: name.into(), status, detail: detail.into(), hint: hint.map(str::to_owned) }
+    DoctorCheck { name: name.into(), status, detail: detail.into(), hint: hint.map(str::to_owned), on_device: false }
 }
 
 fn is_found(tool: &OsStr) -> bool {
@@ -87,7 +87,7 @@ pub fn examine(server: &Server, serial: Option<&str>, call: &Call) -> Outcome<Ve
         checks.push(pool(&devices, has_emulator && server.is_local() && !avds.is_empty()));
         return Ok(checks);
     };
-    checks.push(match devices.iter().find(|device| device.serial == serial) {
+    let found = match devices.iter().find(|device| device.serial == serial) {
         None if avds.iter().any(|avd| avd.name == serial) => {
             check("android device", Pass, format!("{serial} is a virtual device that is not running"), Some("boot it first"))
         }
@@ -116,7 +116,8 @@ pub fn examine(server: &Server, serial: Option<&str>, call: &Call) -> Outcome<Ve
                 }
             }
         }
-    });
+    };
+    checks.push(found.on_device());
     Ok(checks)
 }
 

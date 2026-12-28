@@ -39,6 +39,8 @@ mod attribute {
     pub const VALUE: i64 = 2006;
     pub const ACTIVATION_POINT: i64 = 2007;
     pub const VISIBLE_POINT: i64 = 2062;
+    /// A `UIAccessibilityExpandedStatus`, since iOS 18.
+    pub const EXPANDED: i64 = 2114;
     pub const CHILDREN: i64 = 5001;
     pub const BASE_TYPE: i64 = 5004;
     pub const IDENTIFIER: i64 = 5019;
@@ -48,7 +50,8 @@ mod attribute {
     /// Where the element is in the app's memory, which tells it from another that looks the same.
     pub const ADDRESS: i64 = 5046;
     pub const AUTOMATION_TYPE: i64 = 5058;
-    pub const ALL: [i64; 11] = [ADDRESS, AUTOMATION_TYPE, BASE_TYPE, LABEL, VALUE, IDENTIFIER, FRAME, ACTIVATION_POINT, TRAITS, PLACEHOLDER, IN_TRANSITION];
+    pub const ALL: [i64; 12] =
+        [ADDRESS, AUTOMATION_TYPE, BASE_TYPE, LABEL, VALUE, IDENTIFIER, FRAME, ACTIVATION_POINT, TRAITS, PLACEHOLDER, IN_TRANSITION, EXPANDED];
 }
 
 /// UIKit builds an element for every row of a table, on screen or not, so a very long list needs an end.
@@ -192,9 +195,8 @@ impl Accessibility {
     }
 
     /// The whole tree of the app, web pages included. `None` when the app did not answer, as when its main thread is busy.
-    pub fn elements(&mut self, app: &App, max_children: Option<u32>, call: &Call) -> Outcome<Option<Elements>> {
-        let max_children = max_children.unwrap_or(MAX_CHILDREN).clamp(1, 100_000);
-        let front = Extent::of_front(process_name(app.pid).as_deref(), max_children);
+    pub fn elements(&mut self, app: &App, call: &Call) -> Outcome<Option<Elements>> {
+        let front = Extent::of_front(process_name(app.pid).as_deref());
         let Some(elements) = self.tree(&app.element, front, call)? else { return Ok(None) };
         if front.behind_modals {
             return self.whole(app, elements, front, call).map(Some);
@@ -263,13 +265,13 @@ impl Accessibility {
         guard("reading the accessibility tree", || {
             let mut read = Elements { list: Vec::with_capacity(256), truncated: false, keyboard_truncated: false };
             if let Some(root) = as_dict(&root) {
-                self.flatten(root, 0, extent.max_children as usize, false, &mut read);
+                self.flatten(root, 0, false, &mut read);
             }
             Ok(Some(read).filter(|read| !read.list.is_empty()))
         })
     }
 
-    fn flatten(&self, from: &Dict, depth: u32, max_children: usize, in_keyboard: bool, into: &mut Elements) {
+    fn flatten(&self, from: &Dict, depth: u32, in_keyboard: bool, into: &mut Elements) {
         let mut in_keyboard = in_keyboard;
         if let Some(attributes) = from.objectForKey(&self.keys.attributes)
             && let Some(attributes) = as_dict(&attributes)
@@ -280,13 +282,13 @@ impl Accessibility {
         }
         let children = from.objectForKey(&self.keys.children);
         let children = children.as_ref().and_then(|children| children.downcast_ref::<NSArray>());
-        let cut = depth + 1 >= MAX_DEPTH || children.is_some_and(|children| children.len() > max_children);
+        let cut = depth + 1 >= MAX_DEPTH || children.is_some_and(|children| children.len() > MAX_CHILDREN as usize);
         into.truncated |= cut;
         into.keyboard_truncated |= cut && (depth <= 1 || in_keyboard);
         let Some(children) = children else { return };
-        for child in children.iter().take(max_children) {
+        for child in children.iter().take(MAX_CHILDREN as usize) {
             if let Some(child) = as_dict(&child) {
-                self.flatten(child, depth + 1, max_children, in_keyboard, into);
+                self.flatten(child, depth + 1, in_keyboard, into);
             }
         }
     }
@@ -326,7 +328,7 @@ impl Accessibility {
         let mut visited = 0usize;
         guard("reading overflow element references", || {
             if let Some(references) = as_dict(references) {
-                self.collect_references(references, extent.max_children as usize, None, &wanted, &mut visited, &mut by_position);
+                self.collect_references(references, None, &wanted, &mut visited, &mut by_position);
             }
             Ok(())
         })?;
@@ -364,15 +366,7 @@ impl Accessibility {
         Ok(())
     }
 
-    fn collect_references(
-        &self,
-        from: &Dict,
-        max_children: usize,
-        self_reference: Option<Id>,
-        wanted: &HashSet<usize>,
-        cursor: &mut usize,
-        into: &mut HashMap<usize, Id>,
-    ) {
+    fn collect_references(&self, from: &Dict, self_reference: Option<Id>, wanted: &HashSet<usize>, cursor: &mut usize, into: &mut HashMap<usize, Id>) {
         let raw_attributes = from.objectForKey(&self.keys.attributes);
         let attributes = raw_attributes.as_deref().and_then(as_dict);
         if attributes.is_some() {
@@ -388,13 +382,13 @@ impl Accessibility {
         let Some(children) = children.downcast_ref::<NSArray>() else { return };
         let raw_references = attributes.and_then(|attributes| attributes.objectForKey(&NSNumber::new_i64(attribute::CHILDREN)));
         let references = raw_references.as_deref().and_then(|references| references.downcast_ref::<NSArray>());
-        for (at, child) in children.iter().take(max_children).enumerate() {
+        for (at, child) in children.iter().take(MAX_CHILDREN as usize).enumerate() {
             let Some(child) = as_dict(&child) else { continue };
             let reference = references.filter(|references| at < references.len()).and_then(|references| {
                 let entry = references.objectAtIndex(at);
                 as_dict(&entry).and_then(|entry| entry.objectForKey(&self.keys.element))
             });
-            self.collect_references(child, max_children, reference, wanted, cursor, into);
+            self.collect_references(child, reference, wanted, cursor, into);
         }
     }
 
@@ -417,7 +411,7 @@ impl Accessibility {
         let mut remotes = Vec::new();
         guard("reading the accessibility tree", || {
             if let Some(references) = as_dict(&references) {
-                self.remote_references(references, extent.max_children as usize, &mut remotes);
+                self.remote_references(references, &mut remotes);
             }
             Ok(())
         })?;
@@ -475,13 +469,13 @@ impl Accessibility {
     }
 
     /// References to the elements of other processes, in the order `flatten` lists them.
-    fn remote_references(&self, from: &Dict, max_children: usize, into: &mut Vec<Id>) {
+    fn remote_references(&self, from: &Dict, into: &mut Vec<Id>) {
         let Some(children) = from.objectForKey(&self.keys.children) else { return };
         let Some(children) = children.downcast_ref::<NSArray>() else { return };
         let references = from.objectForKey(&self.keys.attributes);
         let references = references.as_deref().and_then(as_dict).and_then(|attributes| attributes.objectForKey(&NSNumber::new_i64(attribute::CHILDREN)));
         let references = references.as_deref().and_then(|references| references.downcast_ref::<NSArray>());
-        for (at, child) in children.iter().take(max_children).enumerate() {
+        for (at, child) in children.iter().take(MAX_CHILDREN as usize).enumerate() {
             let Some(child) = as_dict(&child) else { continue };
             let automation = child.objectForKey(&self.keys.attributes);
             let automation =
@@ -492,7 +486,7 @@ impl Accessibility {
             {
                 into.push(reference);
             }
-            self.remote_references(child, max_children, into);
+            self.remote_references(child, into);
         }
     }
 }
@@ -539,8 +533,8 @@ struct Extent {
 
 impl Extent {
     /// VoiceOver also leaves out the sheet of Face ID, which the home screen's process draws, so all of that one is read.
-    fn of_front(process: Option<&str>, max_children: u32) -> Self {
-        Self { max_children, behind_modals: process.is_some_and(draws_home) }
+    fn of_front(process: Option<&str>) -> Self {
+        Self { max_children: MAX_CHILDREN, behind_modals: process.is_some_and(draws_home) }
     }
 }
 
@@ -610,6 +604,11 @@ fn element(attributes: &Dict, depth: u32) -> Element {
         placeholder: read(attribute::PLACEHOLDER),
         address: read(attribute::ADDRESS),
         in_transition: get(attribute::IN_TRANSITION).is_some_and(|value| whole(&value) == 1),
+        expanded: match get(attribute::EXPANDED).map_or(0, |value| whole(&value)) {
+            1 => Some(true),
+            2 => Some(false),
+            _ => None,
+        },
         overflows: false,
     }
 }
@@ -690,8 +689,8 @@ mod tests {
 
     #[test]
     fn only_the_home_screen_is_read_with_what_is_behind_a_modal_screen() {
-        assert!(Extent::of_front(Some("SpringBoard"), MAX_CHILDREN).behind_modals, "the sheet of Face ID is among it");
-        assert!(![Some("Preferences"), None].into_iter().any(|process| Extent::of_front(process, MAX_CHILDREN).behind_modals));
+        assert!(Extent::of_front(Some("SpringBoard")).behind_modals, "the sheet of Face ID is among it");
+        assert!(![Some("Preferences"), None].into_iter().any(|process| Extent::of_front(process).behind_modals));
     }
 
     #[test]

@@ -281,5 +281,4 @@ pnpm --filter @e2e-dev/mobile-experimental run build:native
 Apache-2.0
 
 The driver has code of others, whose licenses are in the platform packages'
-`THIRD_PARTY_LICENSES.md`. This software is based in part on the work of the
-Independent JPEG Group.
+`THIRD_PARTY_LICENSES.md`.

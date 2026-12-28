@@ -1,6 +1,6 @@
 import type { DriverCall, MobileDriver, MobileDriverOperations, OpenMobileDriver } from '../../src/driver.ts';
 import type { MobilePlatform } from '../../src/options.ts';
-import type { DeviceInfo, DeviceSessionConfig, DriverErrorCode, DriverFailure, Envelope } from '../../src/wire.ts';
+import type { DeviceInfo, DeviceSessionConfig, DriverErrorCode, DriverFailure, Envelope, ForegroundAppInfo } from '../../src/wire.ts';
 import { screenOf, SETTINGS_ID, SETTINGS_SNAPSHOT, type ScreenFixture } from './screens.ts';
 
 export type DriverMethod = keyof MobileDriverOperations | keyof MobileDriver | 'close';
@@ -70,6 +70,7 @@ export function createFakeDriver(platform: MobilePlatform = 'ios', coordinates: 
   const reserved = new Set<string>();
   let sessions = 0;
   let recording = '';
+  let front: ForegroundAppInfo = { bundleId: SETTINGS_ID, name: 'Settings' };
   const unit = platform === 'ios' ? 'pt' : coordinates;
   const scale = { pt: 3, dp: 2.625, px: 1 }[unit];
   let devices = [deviceInfo(platform)];
@@ -80,13 +81,13 @@ export function createFakeDriver(platform: MobilePlatform = 'ios', coordinates: 
     doctor: () => ({ ok: true, checks: [] }),
     openSession: () => undefined,
     snapshot: () => SETTINGS_SNAPSHOT,
-    screenshot: () => ({ data: Buffer.alloc(0), width: 1170, height: 2532, scale, format: 'png' }),
+    screenshot: () => ({ data: Buffer.alloc(0), width: 1170, height: 2532, scale }),
     settle: () => ({ settled: false, waitedMs: 0, frames: 2 }),
     openApp: ({ bundleId }: { bundleId?: string }) => ({ bundleId: bundleId ?? SETTINGS_ID }),
     installApp: ({ bundleId }: { bundleId?: string }) => ({ bundleId: bundleId ?? 'com.example.app', system: false }),
     uninstallApp: () => true,
     listApps: () => [{ bundleId: SETTINGS_ID, name: 'Settings', system: true }],
-    foregroundApp: () => ({ bundleId: SETTINGS_ID, name: 'Settings' }),
+    foregroundApp: () => front,
     isLocked: () => false,
     readClipboard: () => '',
     setLocale: () => ({ previous: 'en-US' }),
@@ -102,6 +103,7 @@ export function createFakeDriver(platform: MobilePlatform = 'ios', coordinates: 
     try {
       await Promise.resolve();
       const value = (await responders.get(method)?.(args, call, device ?? '')) ?? null;
+      if (method === 'openApp') front = value as ForegroundAppInfo;
       return { ok: true, value: method === 'snapshot' ? shown(value as ScreenFixture) : value };
     } catch (cause) {
       const failure = cause instanceof Refusal ? cause.failure : new Refusal('ENGINE_FAILURE', (cause as Error).message).failure;

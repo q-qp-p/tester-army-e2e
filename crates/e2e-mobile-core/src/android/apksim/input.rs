@@ -2,7 +2,7 @@
 
 use super::secrets::{Ime, LASTS, is_secret, kind_in};
 use super::session::ApksimSession;
-use super::tree::{Field, Limits, Views};
+use super::tree::{Field, Views};
 use crate::android::CLEANUP;
 use crate::android::input::{DOUBLE_TAP_MS, FOCUS, REST_BEFORE_DROP_MS, Screen};
 use crate::android::protocol::bits;
@@ -122,7 +122,7 @@ impl ApksimSession {
 
     pub(super) fn tap_times(&mut self, params: &MultiTapParams, call: &Call) -> Outcome<()> {
         let at = self.aim(params.point, params.target.as_ref(), call)?;
-        let pause = Duration::from_millis(params.interval_ms.unwrap_or(DOUBLE_TAP_MS).into());
+        let pause = Duration::from_millis(DOUBLE_TAP_MS.into());
         for tap in 0..params.count {
             if tap > 0 {
                 call.wait(pause).map_err(DriverFailure::delivered)?;
@@ -184,7 +184,7 @@ impl ApksimSession {
     pub(super) fn fill_field(&mut self, params: &FillParams, call: &Call) -> Outcome<()> {
         refuse_secret(params.sensitive && !params.text.is_empty(), call)?;
         let at = self.aim(params.point, params.target.as_ref(), call)?;
-        let before = self.look(Limits::default(), call)?;
+        let before = self.look(call)?;
         let starts = self.ime(call)?.starts;
         self.finger("tap", at, call)?;
         // The tap may have changed the app from here on.
@@ -196,7 +196,7 @@ impl ApksimSession {
     fn wait_for_focus(&mut self, was: Option<Field>, at: Point, starts: u64, call: &Call) -> Outcome<(Focused, bool)> {
         let (x, y) = (at.x as i32, at.y as i32);
         let took = call.until(FOCUS, POLL, || {
-            let views = self.look(Limits::default(), call)?;
+            let views = self.look(call)?;
             let ime = self.ime(call)?;
             if let Some(focused) = focused(&views).filter(|_| ime.kind != 0) {
                 let bounds = views.tree.windows[focused.field.window].nodes[focused.field.node].bounds;
@@ -258,7 +258,7 @@ impl ApksimSession {
     fn shown(&mut self, limit: Duration, call: &Call, fits: impl Fn(&str) -> bool) -> Outcome<Option<(Focused, bool)>> {
         let asked = Instant::now();
         loop {
-            let views = match self.look(Limits::default(), call) {
+            let views = match self.look(call) {
                 Err(failure) if failure.code == DriverErrorCode::AppNotOpen => return Ok(None),
                 views => views?,
             };
@@ -273,13 +273,13 @@ impl ApksimSession {
 
     /// Looks where the next piece of a text would go. The last one can have moved the focus on, be it to a password.
     fn look_again(&mut self, goal: &mut Goal, after_enter: bool, call: &Call) -> Outcome<()> {
-        let mut now = focused(&self.look(Limits::default(), call)?).map(|now| now.field);
+        let mut now = focused(&self.look(call)?).map(|now| now.field);
         let has_moved = !goal.is_met_by(now.as_ref());
         // Enter is a character of a text that has lines. In any other field it can move the focus, and like the keyboard's side of
         // the move that shows some frames late.
         if !(has_moved && goal.is_fill) && (has_moved || after_enter && self.ime(call)?.kind & MULTI_LINE == 0) {
             call.wait(LASTS)?;
-            now = focused(&self.look(Limits::default(), call)?).map(|now| now.field);
+            now = focused(&self.look(call)?).map(|now| now.field);
         }
         if goal.is_fill && !goal.is_met_by(now.as_ref()) {
             return Err(DriverFailure::new(
@@ -324,7 +324,7 @@ impl ApksimSession {
         let started = Instant::now();
         let mut since: Option<(Ime, Goal, Instant)> = None;
         loop {
-            let now = focused(&self.look(Limits::default(), call)?);
+            let now = focused(&self.look(call)?);
             let ime = self.ime(call)?;
             let known = now.as_ref().and_then(|now| self.secrets.may_show(&now.field));
             if known == Some(false) || (known == Some(true) && ime.kind != 0 && !is_secret(ime.kind)) {

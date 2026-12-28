@@ -87,7 +87,7 @@ impl MobileBackend for Fake {
             // Its caller leaves meanwhile.
             call.token().cancel();
         }
-        Ok(vec![DoctorCheck { name: backend_name(self.backend).into(), status: DoctorStatus::Warn, detail: String::new(), hint: None }])
+        Ok(vec![DoctorCheck { name: backend_name(self.backend).into(), status: DoctorStatus::Warn, detail: String::new(), hint: None, on_device: false }])
     }
 }
 
@@ -140,7 +140,7 @@ fn rig() -> Rig {
 }
 
 fn config(device_id: &str) -> DeviceSessionConfig {
-    DeviceSessionConfig { platform: Platform::Ios, device_id: device_id.into(), backend: None, coordinates: None, adb_host: None, adb_port: None }
+    DeviceSessionConfig { platform: Platform::Ios, device_id: device_id.into(), backend: None, coordinates: None }
 }
 
 impl Rig {
@@ -254,14 +254,10 @@ fn a_request_id_names_one_live_call_of_its_session() {
 
 #[test]
 fn two_adb_servers_can_each_have_a_device_of_one_name() {
-    let rig = rig();
-    // Each is named in full, since the environment may name a server of its own.
-    let open = |host: &str, port| {
-        let config = DeviceSessionConfig { platform: Platform::Android, adb_host: Some(host.into()), adb_port: Some(port), ..config("emulator-5554") };
-        rig.manager.open_session(&config, &rig.ticket(None)).is_ok()
-    };
-    assert_eq!([open("127.0.0.1", 5037), open("sandbox-1", 5037), open("sandbox-2", 5037), open("127.0.0.1", 5038)], [true; 4]);
-    assert!(!open("localhost", 5037), "the usual server, by its other name");
+    let name = |host, port| claim_name("emulator-5554", Platform::Android, Some(&android::Server::choose(None, Some(host), Some(port))));
+    let names = [name("127.0.0.1", "5037"), name("sandbox-1", "5037"), name("sandbox-2", "5037"), name("127.0.0.1", "5038")];
+    assert_eq!(names.iter().collect::<std::collections::HashSet<_>>().len(), names.len(), "{names:?}");
+    assert_eq!(name("localhost", "5037"), names[0], "the usual server, by its other name");
 }
 
 #[test]
@@ -616,11 +612,9 @@ fn a_config_that_cannot_work_is_refused_before_a_device_is_touched() {
     for bad in [
         config("  "),
         DeviceSessionConfig { coordinates: Some(AndroidCoordinates::Px), ..config(SIM) },
-        DeviceSessionConfig { adb_port: Some(5038), ..config(SIM) },
         DeviceSessionConfig { backend: Some(DeviceBackend::Android), ..config(SIM) },
         DeviceSessionConfig { platform: Platform::Android, backend: Some(DeviceBackend::Android), ..config("apksim:demo") },
         DeviceSessionConfig { platform: Platform::Android, backend: Some(DeviceBackend::Apksim), ..config("emulator-5596") },
-        DeviceSessionConfig { platform: Platform::Android, adb_port: Some(5038), ..config("apksim:demo") },
     ] {
         assert_eq!(code(rig.manager.open_session(&bad, &rig.ticket(None))), DriverErrorCode::InvalidConfig, "{bad:?}");
     }

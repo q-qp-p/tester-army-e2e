@@ -151,7 +151,7 @@ impl Socket {
             b"OKAY" => Ok(Ok(())),
             b"FAIL" => Ok(Err(self.counted(call).map_or_else(|failure| failure, |reason| refused(&reason, call)))),
             other => Err(DriverFailure::engine(format!("{}: the ADB server answered {:?}", call.label(), String::from_utf8_lossy(other)))
-                .with_hint("check that adbHost and adbPort name an ADB server, not a device")),
+                .with_hint("check that ADB_SERVER_SOCKET, ANDROID_ADB_SERVER_ADDRESS, and ANDROID_ADB_SERVER_PORT name an ADB server, not a device")),
         }
     }
 
@@ -217,21 +217,20 @@ pub struct Server {
 }
 
 impl Server {
-    /// The server a session names, or else the one `adb` itself would use.
-    pub fn new(host: Option<&str>, port: Option<u16>) -> Self {
+    /// The server `adb` itself would use.
+    pub fn new() -> Self {
         let variable = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
-        let [socket, env_host, env_port] = ["ADB_SERVER_SOCKET", "ANDROID_ADB_SERVER_ADDRESS", "ANDROID_ADB_SERVER_PORT"].map(variable);
-        Self::choose(host, port, socket.as_deref(), env_host.as_deref(), env_port.as_deref())
+        let [socket, host, port] = ["ADB_SERVER_SOCKET", "ANDROID_ADB_SERVER_ADDRESS", "ANDROID_ADB_SERVER_PORT"].map(variable);
+        Self::choose(socket.as_deref(), host.as_deref(), port.as_deref())
     }
 
-    /// `adb` ignores `ADB_SERVER_SOCKET` once a host or a port is named, and prefers it to the other two variables.
-    fn choose(host: Option<&str>, port: Option<u16>, socket: Option<&str>, env_host: Option<&str>, env_port: Option<&str>) -> Self {
-        let socket = socket.filter(|_| host.is_none() && port.is_none());
+    /// `adb` prefers `ADB_SERVER_SOCKET` to the other two variables.
+    pub(crate) fn choose(socket: Option<&str>, host: Option<&str>, port: Option<&str>) -> Self {
         let (named, numbered) = match socket.map(|spec| (spec, tcp_address(spec))) {
             Some((_, Some((host, port)))) => (host, Some(port)),
             // A server that cannot be reached this way fails as what it is called, and never becomes the usual one.
             Some((spec, None)) => (Some(spec), None),
-            None => (host.or(env_host), port.or_else(|| env_port.and_then(|port| port.parse().ok()))),
+            None => (host, port.and_then(|port| port.parse().ok())),
         };
         Self {
             host: named.unwrap_or("127.0.0.1").to_owned(),
@@ -260,7 +259,7 @@ impl Server {
         let hint = if self.may_start {
             "install Android's platform-tools, then run `adb start-server`"
         } else {
-            "start the ADB server there, or check adbHost, adbPort, and ADB_SERVER_SOCKET"
+            "start the ADB server there, or check ADB_SERVER_SOCKET, ANDROID_ADB_SERVER_ADDRESS, and ANDROID_ADB_SERVER_PORT"
         };
         DriverFailure::engine(format!("{}: no ADB server answers at {}: {error}", call.label(), self.address())).with_hint(hint).retryable()
     }

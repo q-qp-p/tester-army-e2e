@@ -24,7 +24,6 @@ sha2 = "0.11"
 # What `apksim` needs, which speaks over a Unix socket. `ios_sim` has use for the first and the last.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-jpeg-encoder = "0.7"
 png = "0.18"
 
 [dev-dependencies]

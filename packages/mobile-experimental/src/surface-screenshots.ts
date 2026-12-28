@@ -42,7 +42,7 @@ export class SurfaceScreenshots {
   }
 
   private async capture(normalizeStatusBar: boolean, operation: Operation, budget: InputBudget): Promise<Uint8Array<ArrayBuffer>> {
-    const shot = await runCommand('screenshot', () => budget.read((call) => this.link.requireDriver().screenshot({ format: 'png', normalizeStatusBar }, call)), operation.signal, this.link.where);
+    const shot = await runCommand('screenshot', () => budget.read((call) => this.link.requireDriver().screenshot({ normalizeStatusBar }, call)), operation.signal, this.link.where);
     return new Uint8Array(shot.data);
   }
 }

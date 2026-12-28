@@ -14,7 +14,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 fn check(name: &str, status: DoctorStatus, detail: impl Into<String>) -> DoctorCheck {
-    DoctorCheck { name: name.into(), status, detail: detail.into(), hint: None }
+    DoctorCheck { name: name.into(), status, detail: detail.into(), hint: None, on_device: false }
 }
 
 fn from_failure(name: &str, failure: DriverFailure) -> DoctorCheck {
@@ -47,10 +47,12 @@ pub fn run(device_id: Option<&str>, call: &Call) -> Outcome<Vec<DoctorCheck>> {
         Err(failure) => checks.push(from_failure("Simulators", failure)),
     }
     if let Some(id) = device_id {
+        let mut found = Vec::new();
         match simulators.find(id) {
-            Ok(device) => device_checks(&device, call, &mut checks)?,
-            Err(failure) => checks.push(from_failure("Device", failure)),
+            Ok(device) => device_checks(&device, call, &mut found)?,
+            Err(failure) => found.push(from_failure("Device", failure)),
         }
+        checks.extend(found.into_iter().map(DoctorCheck::on_device));
     }
     Ok(checks)
 }
@@ -116,7 +118,7 @@ fn device_checks(device: &Device, call: &Call, checks: &mut Vec<DoctorCheck>) ->
         let call = step();
         Accessibility::connect(device).and_then(|mut accessibility| {
             let app = accessibility.front(&call)?;
-            let elements = accessibility.elements(&app, None, &call)?.ok_or_else(|| DriverFailure::engine("the app in front did not answer"))?;
+            let elements = accessibility.elements(&app, &call)?.ok_or_else(|| DriverFailure::engine("the app in front did not answer"))?;
             let root = elements.list.first().map_or("nothing", |root| tree::name(root.kind));
             Ok(format!("read {} elements under {root} {}", elements.list.len(), timed(started)))
         })

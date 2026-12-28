@@ -275,7 +275,7 @@ fn took(shown: &str, old: &str, text: &str) -> bool {
 
 impl Screen for AndroidSession {
     fn read_tree(&mut self, call: &Call) -> Outcome<Tree> {
-        let tree = self.agent.tree(None, None, false, call)?;
+        let tree = self.agent.tree(false, call)?;
         self.measure(tree.display);
         Ok(tree)
     }
@@ -339,7 +339,7 @@ impl AndroidSession {
 
     pub(super) fn tap_times(&mut self, params: &MultiTapParams, call: &Call) -> Outcome<()> {
         let at = self.aim(params.point, params.target.as_ref(), call)?;
-        self.touch(at, params.count, params.interval_ms.unwrap_or(DOUBLE_TAP_MS), 0, call)
+        self.touch(at, params.count, DOUBLE_TAP_MS, 0, call)
     }
 
     pub(super) fn press_at(&mut self, params: &LongPressParams, call: &Call) -> Outcome<()> {

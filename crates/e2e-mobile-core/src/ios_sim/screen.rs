@@ -11,8 +11,9 @@ use block2::{ManualBlockEncoding, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, MessageReceiver, Sel};
 use objc2::{msg_send, sel};
-use objc2_foundation::{NSNumber, NSUUID};
+use objc2_foundation::NSUUID;
 use std::ffi::{CStr, c_void};
+use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -72,6 +73,13 @@ pub struct Frame {
     pub width: usize,
     pub height: usize,
     pub data: Vec<u8>,
+}
+
+/// Whether the pixels in an area are all the same, as where nothing was drawn.
+fn is_plain(screen: &Pixels<'_>, columns: Range<usize>, rows: Range<usize>) -> bool {
+    let columns = columns.start * 4..columns.end.min(screen.width) * 4;
+    let mut rows = screen.data.chunks_exact(screen.stride).take(rows.end).skip(rows.start).filter_map(|row| row.get(columns.clone()));
+    rows.next().is_none_or(|first| first.as_chunks::<4>().0.iter().all(|pixel| pixel == &first[..4]) && rows.all(|row| row == first))
 }
 
 fn raw(surface: &Id) -> *const c_void {
@@ -143,6 +151,12 @@ impl Screen {
             }
             Ok(())
         })
+    }
+
+    /// Whether anything is drawn in one of the areas, each between two corners in points of the upright screen.
+    pub fn draws_in(&self, areas: &[(Point, Point)], scale: f64) -> Outcome<bool> {
+        let pixels = |from: f64, to: f64| (from.min(to) * scale).ceil() as usize..(from.max(to) * scale).floor() as usize;
+        self.pixels(|screen| Ok(areas.iter().any(|(from, to)| !is_plain(&screen, pixels(from.x, to.x), pixels(from.y, to.y)))))
     }
 
     pub fn size(&self) -> Outcome<(usize, usize)> {
@@ -291,94 +305,13 @@ impl Frame {
         encoder.write_header().and_then(|mut writer| writer.write_image_data(&rgb)).map_err(failed)?;
         Ok(image)
     }
-
-    /// `quality` is from 1 to 100.
-    pub fn jpeg(&self, quality: u8) -> Outcome<Vec<u8>> {
-        jpeg::encode(self, quality)
-    }
-}
-
-/// JPEG through ImageIO, which compresses faster than any encoder in Rust.
-mod jpeg {
-    use super::*;
-    use objc2_foundation::NSDictionary;
-
-    #[link(name = "CoreGraphics", kind = "framework")]
-    unsafe extern "C" {
-        fn CGColorSpaceCreateDeviceRGB() -> *mut c_void;
-        fn CGDataProviderCreateWithData(info: *mut c_void, data: *const u8, size: usize, release: *const c_void) -> *mut c_void;
-        fn CGImageCreate(
-            width: usize,
-            height: usize,
-            bits_per_component: usize,
-            bits_per_pixel: usize,
-            bytes_per_row: usize,
-            space: *mut c_void,
-            info: u32,
-            provider: *mut c_void,
-            decode: *const f64,
-            interpolate: bool,
-            intent: i32,
-        ) -> *mut c_void;
-    }
-
-    #[link(name = "ImageIO", kind = "framework")]
-    unsafe extern "C" {
-        static kCGImageDestinationLossyCompressionQuality: *const objc2_foundation::NSString;
-        fn CGImageDestinationCreateWithData(data: *mut AnyObject, kind: *const objc2_foundation::NSString, count: usize, options: *const c_void)
-        -> *mut c_void;
-        fn CGImageDestinationAddImage(destination: *mut c_void, image: *mut c_void, properties: *const AnyObject);
-        fn CGImageDestinationFinalize(destination: *mut c_void) -> bool;
-    }
-
-    #[link(name = "CoreFoundation", kind = "framework")]
-    unsafe extern "C" {
-        fn CFRelease(object: *mut c_void);
-    }
-
-    /// A CoreFoundation object this owns.
-    struct Owned(*mut c_void);
-
-    impl Drop for Owned {
-        fn drop(&mut self) {
-            if !self.0.is_null() {
-                unsafe { CFRelease(self.0) };
-            }
-        }
-    }
-
-    pub fn encode(frame: &Frame, quality: u8) -> Outcome<Vec<u8>> {
-        const SKIP_ALPHA_FIRST: u32 = 6;
-        const LITTLE_ENDIAN_32: u32 = 2 << 12;
-        let failed = || DriverFailure::engine("the screenshot could not be written as JPEG");
-        guard("writing a JPEG", || unsafe {
-            let space = Owned(CGColorSpaceCreateDeviceRGB());
-            let provider = Owned(CGDataProviderCreateWithData(std::ptr::null_mut(), frame.data.as_ptr(), frame.data.len(), std::ptr::null()));
-            let info = SKIP_ALPHA_FIRST | LITTLE_ENDIAN_32;
-            let image = Owned(CGImageCreate(frame.width, frame.height, 8, 32, frame.width * 4, space.0, info, provider.0, std::ptr::null(), false, 0));
-            let data: Id = msg_send![class(c"NSMutableData")?, data];
-            let destination = Owned(CGImageDestinationCreateWithData(Retained::as_ptr(&data).cast_mut(), &*ns("public.jpeg"), 1, std::ptr::null()));
-            if image.0.is_null() || destination.0.is_null() {
-                return Err(failed());
-            }
-            let share = NSNumber::new_f64(f64::from(quality.clamp(1, 100)) / 100.0);
-            let share: &AnyObject = &share;
-            let properties = NSDictionary::from_slices(&[&*kCGImageDestinationLossyCompressionQuality], &[share]);
-            CGImageDestinationAddImage(destination.0, image.0, Retained::as_ptr(&properties).cast());
-            if !CGImageDestinationFinalize(destination.0) {
-                return Err(failed());
-            }
-            let (bytes, length): (*const u8, usize) = (msg_send![&*data, bytes], msg_send![&*data, length]);
-            Ok(std::slice::from_raw_parts(bytes, length).to_vec())
-        })
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use objc2::class;
-    use objc2_foundation::{NSDictionary, NSString};
+    use objc2_foundation::{NSDictionary, NSNumber, NSString};
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     #[test]
@@ -420,6 +353,18 @@ mod tests {
     }
 
     #[test]
+    fn an_area_is_plain_until_a_pixel_in_it_differs() {
+        let mut data = vec![255; 5 * 4 * 4];
+        data[(2 * 5 + 1) * 4] = 0;
+        // The last column is padding, which holds anything.
+        data[4 * 4] = 7;
+        let screen = Pixels { data: &data, width: 4, height: 4, stride: 5 * 4, order: PixelOrder::Bgra };
+        assert!(!is_plain(&screen, 0..4, 0..4));
+        assert!(is_plain(&screen, 0..9, 0..2), "above it, and only as far as the screen goes");
+        assert!(is_plain(&screen, 2..4, 0..9), "beside it");
+    }
+
+    #[test]
     fn a_picture_turns_the_way_a_touch_does() {
         // The pixel under a touch is the one the touch lands on, in every orientation.
         let size = ViewportSize { width: 2.0, height: 3.0 };
@@ -434,18 +379,12 @@ mod tests {
     }
 
     #[test]
-    fn both_formats_hold_the_colors_of_the_screen() {
+    fn a_picture_holds_the_colors_of_the_screen() {
         let red = Frame { width: 16, height: 8, data: [0, 0, 255, 255].repeat(16 * 8) };
         let image = red.png().expect("a PNG");
         let mut reader = png::Decoder::new(std::io::Cursor::new(image)).read_info().expect("a header");
         let mut pixels = vec![0; reader.output_buffer_size().expect("a size")];
         let info = reader.next_frame(&mut pixels).expect("pixels");
         assert_eq!((info.width, info.height, &pixels[..3]), (16, 8, &[255, 0, 0][..]));
-        let image = red.jpeg(90).expect("a JPEG");
-        let mut decoder = jpeg_decoder::Decoder::new(&*image);
-        let pixels = decoder.decode().expect("pixels");
-        let info = decoder.info().expect("a header");
-        assert_eq!((info.width, info.height), (16, 8));
-        assert!(pixels[0] > 240 && pixels[1] < 15 && pixels[2] < 15, "{:?}", &pixels[..3]);
     }
 }

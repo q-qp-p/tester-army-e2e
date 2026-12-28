@@ -6,6 +6,7 @@ export interface ProjectedNode {
   readonly id: string;
   readonly kind: string;
   readonly raw: RawNode;
+  readonly appName: string | undefined;
   readonly node: SemanticNode;
   readonly parent: ProjectedNode | undefined;
   readonly onKeyboard: boolean;
@@ -21,6 +22,7 @@ export interface ProjectedSnapshot {
 
 const ROLE_MAP: Readonly<Record<string, string>> = {
   'pop-up-button': 'button',
+  'disclosure-triangle': 'button',
   'text-field': 'textbox',
   'search-field': 'textbox',
   'text-view': 'textbox',
@@ -381,6 +383,7 @@ export function projectSnapshot(
     readonly mintId: () => string;
     readonly viewport: ViewportSize;
     readonly keyboard?: Rect | undefined;
+    readonly appName?: string | undefined;
   },
 ): ProjectedSnapshot {
   const { viewport } = options;
@@ -443,6 +446,7 @@ export function projectSnapshot(
       id,
       kind,
       raw: source,
+      appName: source.bundleId === undefined && !onKeyboard ? options.appName : undefined,
       parent,
       onKeyboard,
       content: namedByContent ? contentOf(position) : undefined,
@@ -467,7 +471,8 @@ export function projectSnapshot(
     if (source.invisible || projected.behindKeyboard) states.hidden = true;
     if (secure) states.secure = true;
     if (checked !== undefined) states.checked = checked;
-    if (spelled?.expanded !== undefined) states.expanded = spelled.expanded;
+    const expanded = source.expanded ?? spelled?.expanded;
+    if (expanded !== undefined) states.expanded = expanded;
     const readonly = readOnlyState(role, source.editable, android);
     if (readonly !== undefined) states.readonly = readonly;
     const node: MutableNode = { ref: { id, revision: '' } };

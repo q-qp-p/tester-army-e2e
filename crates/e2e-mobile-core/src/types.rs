@@ -100,13 +100,6 @@ pub struct DeviceSessionConfig {
     /// Android only; `dp` when omitted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub coordinates: Option<AndroidCoordinates>,
-    /// The ADB server that reaches an Android device. Omitted, it is the one `adb` itself would use, which is started when
-    /// it does not run yet.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub adb_host: Option<String>,
-    /// 5037 when omitted.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub adb_port: Option<u16>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -284,6 +277,9 @@ pub struct RawNode {
     /// Absent on a control that cannot be checked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checked: Option<Checked>,
+    /// Whether what the control opens is open. Absent on one that opens nothing, or does not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expanded: Option<bool>,
     pub focused: bool,
     /// A password field: its `value` is never read.
     pub secure: bool,
@@ -323,8 +319,6 @@ pub struct RawNode {
     /// The app that owns the node, when it is not the snapshot's: a system bar, an alert, the keyboard.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bundle_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub app_name: Option<String>,
     /// Part of the software keyboard, its suggestion bar included.
     pub on_keyboard: bool,
 }
@@ -422,37 +416,20 @@ pub struct ForegroundAppInfo {
 pub struct SnapshotParams {
     /// Leaves out nodes that only hold text or layout.
     pub interactive_only: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_depth: Option<u32>,
-    /// Children read per node. A node with more marks the snapshot `truncated`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_children: Option<u32>,
     /// Whether a screenshot goes with it, which needs `hidden_secure`. An iOS simulator is read a second time for that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub for_screenshot: Option<bool>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(TS))]
-#[serde(rename_all = "kebab-case")]
-pub enum ImageFormat {
-    Png,
-    Jpeg,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScreenshotParams {
-    pub format: ImageFormat,
-    /// JPEG quality from 1 to 100.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub quality: Option<u8>,
     /// Shows a fixed time and full signal while the screen is captured, so two captures compare.
     pub normalize_status_bar: bool,
 }
 
-/// A captured screen. It crosses to Node as a `Buffer`, never as JSON, so it has no wire form here.
+/// A captured screen, as a PNG. It crosses to Node as a `Buffer`, never as JSON, so it has no wire form here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScreenshotResult {
     pub data: Vec<u8>,
@@ -461,7 +438,6 @@ pub struct ScreenshotResult {
     pub height: u32,
     /// Pixels per unit of the session.
     pub scale: f64,
-    pub format: ImageFormat,
 }
 
 /// The element an action was aimed at, as the snapshot that resolved it read it. With it, a backend finds the element
@@ -558,9 +534,6 @@ pub struct TapParams {
 pub struct MultiTapParams {
     pub point: Point,
     pub count: u32,
-    /// Between one tap and the next. Omitted, the taps are close enough to count as a double tap.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub interval_ms: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<NodeTarget>,
 }
@@ -877,6 +850,16 @@ pub struct DoctorCheck {
     /// What to do about it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
+    /// It is about the device that was asked for, and not about this machine.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub on_device: bool,
+}
+
+impl DoctorCheck {
+    pub fn on_device(self) -> Self {
+        Self { on_device: true, ..self }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

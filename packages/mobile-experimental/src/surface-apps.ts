@@ -9,6 +9,7 @@ import { assertAppId, linkLabel } from './links.ts';
 import type { DevicePermission, LaunchPermissions, MobileOptions } from './options.ts';
 import { assertPermission, assertPermissions } from './permissions.ts';
 import { boundedCall, invalidState, sleep, unsupported, type InputBudget, type Operation } from './support.ts';
+import type { Capture } from './screen.ts';
 import type { DriverLink, Run } from './surface-link.ts';
 import type { ScreenRest } from './surface-rest.ts';
 import type { AppOpenParams, Envelope, ForegroundAppInfo, Permission, PermissionState, RawSnapshot } from './wire.ts';
@@ -56,6 +57,8 @@ const LAUNCH_READ_RETRY_MS = 200;
 
 const LAUNCH_READ_RETRY_CAP_MS = 10_000;
 
+const LAUNCH_FRONT_CAP_MS = 2_000;
+
 interface OpenApps {
   readonly launched: Map<string, string>;
   readonly suspects: Map<string, Suspicion>;
@@ -67,7 +70,7 @@ interface AppsHost {
   readonly options: MobileOptions;
   readonly link: DriverLink;
   readonly rest: ScreenRest;
-  readonly readInteractive: (operation: Operation, input: InputBudget) => Promise<unknown>;
+  readonly readInteractive: (operation: Operation, input: InputBudget) => Promise<Capture>;
   readonly screenReplaced: () => void;
 }
 
@@ -237,30 +240,51 @@ export class SurfaceApps {
     const { signal } = operation;
     let until = waitDeadline(operation.timeoutMs);
     let last: Error | undefined;
-    while (!until.expired()) {
+    let instead: string | undefined;
+    let away: Deadline | undefined;
+    while (!until.expired() && away?.expired() !== true) {
       sameHandle();
       if (signal.aborted) throw cancelled(`${label} cancelled`);
       try {
-        const read = { signal, timeoutMs: until.remaining() };
-        await this.host.readInteractive(read, this.host.rest.inputBudget(label, read));
-        return;
+        const read = boundedCall({ signal, timeoutMs: until.remaining() });
+        const { raw } = await this.host.readInteractive(read, this.host.rest.inputBudget(label, read));
+        instead = await this.inFrontInstead(app, raw, read);
+        sameHandle();
+        if (instead === undefined) return;
+        away ??= new Deadline(LAUNCH_FRONT_CAP_MS);
       } catch (cause) {
         if (signal.aborted) throw cause;
         if (cause instanceof EngineError && cause.code === 'OPERATION_TIMEOUT') break;
         if (!isUnreadableScreen(cause) && !isAppNotOpen(cause)) throw cause;
         last = cause as Error;
+        instead = away = undefined;
         if (isAppNotOpen(cause)) until = Deadline.min(until, new Deadline(LAUNCH_READ_RETRY_CAP_MS));
-        if (until.remaining() <= LAUNCH_READ_RETRY_MS) break;
-        await sleep(LAUNCH_READ_RETRY_MS, signal);
       }
+      if (Math.min(until.remaining(), away?.remaining() ?? Infinity) <= LAUNCH_READ_RETRY_MS) break;
+      await sleep(LAUNCH_READ_RETRY_MS, signal);
     }
     sameHandle();
     if (signal.aborted) throw cancelled(`${label} cancelled`);
+    if (instead !== undefined) {
+      this.open?.suspects.set(this.launchedId(app), 'ended');
+      throw invalidState(`${label} launched the app, but ${instead} is in front now; the app may have crashed as it started`);
+    }
     const detail = last === undefined ? 'could not be read before the timeout' : `stayed unreadable: ${last.message}`;
     throw new EngineError('ENGINE_FAILURE', `${label} launched the app, but its screen ${detail}`, {
       retryable: false,
       ...(last === undefined ? {} : { cause: last }),
     });
+  }
+
+  private launchedId(app: string): string {
+    return this.open?.launched.get(app) ?? app;
+  }
+
+  private async inFrontInstead(app: string, { appBundleId }: RawSnapshot, operation: Operation): Promise<string | undefined> {
+    const id = this.launchedId(app);
+    if (this.platform !== 'ios' || appBundleId === id) return undefined;
+    const front = await this.link.command('foreground app', (driver, call) => driver.foregroundApp(call), operation);
+    return front?.bundleId === id ? undefined : (front?.name ?? front?.bundleId ?? 'the home screen');
   }
 
   private async presetPermissions(app: string, permissions: LaunchPermissions, operation: Operation): Promise<boolean> {

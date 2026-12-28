@@ -170,7 +170,7 @@ static BOOL SendText(void (NS_NOESCAPE ^write)(XCPointerEventPath *), NSError **
   return NO;
 }
 
-+ (nullable id<XCUIElementSnapshot>)snapshot:(pid_t)pid maxDepth:(NSInteger)maxDepth maxChildren:(NSInteger)maxChildren error:(NSError **)error {
++ (nullable id<XCUIElementSnapshot>)snapshot:(pid_t)pid maxDepth:(NSInteger)maxDepth error:(NSError **)error {
   // Never ask for `children`: XPC cannot decode that reply and drops it, and the call then hangs for a minute. The tree
   // comes without asking.
   static NSArray *attributes;
@@ -185,7 +185,6 @@ static BOOL SendText(void (NS_NOESCAPE ^write)(XCPointerEventPath *), NSError **
     id client = [XCUIDevice.sharedDevice accessibilityInterface];
     NSMutableDictionary *parameters = [NSMutableDictionary dictionaryWithDictionary:[client defaultParameters] ?: @{}];
     parameters[@"maxDepth"] = @(maxDepth);
-    if (maxChildren > 0) parameters[@"maxChildren"] = @(maxChildren);
     NSError *inner = nil;
     id result = [client requestSnapshotForElement:[NSClassFromString(@"XCAccessibilityElement") elementWithProcessIdentifier:pid] attributes:attributes parameters:parameters error:&inner];
     failure = inner;

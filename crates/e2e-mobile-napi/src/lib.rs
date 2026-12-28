@@ -144,15 +144,13 @@ pub fn cancel(#[napi(ts_arg_type = "string | null")] session_id: Option<String>,
 
 #[napi(object, object_from_js = false)]
 pub struct ScreenshotImage {
-    /// The encoded file.
+    /// The PNG file.
     pub data: Buffer,
     /// Pixels, as `height` is.
     pub width: u32,
     pub height: u32,
     /// Pixels per unit of the session.
     pub scale: f64,
-    #[napi(ts_type = "ImageFormat")]
-    pub format: &'static str,
 }
 
 /// An envelope that is built as a JavaScript object, for the one value that holds bytes and so cannot cross as JSON.
@@ -179,16 +177,7 @@ pub fn screenshot<'env>(env: &'env Env, session_id: String, params: Value, call:
         SESSIONS.run(&session_id, ticket, |session, call| session.screenshot(&params, call))
     });
     spawn(env, async move {
-        Ok(ScreenshotAnswer(captured.await.map(|ScreenshotResult { data, width, height, scale, format }| ScreenshotImage {
-            data: data.into(),
-            width,
-            height,
-            scale,
-            format: match format {
-                ImageFormat::Png => "png",
-                ImageFormat::Jpeg => "jpeg",
-            },
-        })))
+        Ok(ScreenshotAnswer(captured.await.map(|ScreenshotResult { data, width, height, scale }| ScreenshotImage { data: data.into(), width, height, scale })))
     })
 }
 

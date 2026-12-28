@@ -75,7 +75,7 @@ describe('storage receipts', () => {
     try {
       const restoring = handle.storage!.set(snapshot, call);
       vi.setSystemTime(Date.now() + 4_000);
-      launch.resolve({ appBundleId: 'com.example.app' });
+      launch.resolve({ bundleId: 'com.example.app' });
       await Promise.all([opening, restoring]);
       expect(restore.mock.calls[0]?.[1].timeoutMs).toBe(1_000);
     } finally {

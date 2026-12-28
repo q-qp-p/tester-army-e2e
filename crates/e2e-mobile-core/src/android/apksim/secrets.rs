@@ -97,14 +97,12 @@ pub struct Secrets {
 }
 
 impl Secrets {
-    /// Takes one look at the fields and, after it, at the keyboard. `whole` says that no field was left out.
-    pub fn look(&mut self, views: &Views, ime: Ime, whole: bool, at: Instant) {
-        if whole {
-            // The next field of that name can be another one.
-            let there: HashSet<&Key> = views.fields.iter().filter_map(|field| field.key.as_ref()).collect();
-            self.known.retain(|key, _| there.contains(key));
-            self.elsewhere.retain(|key, _| there.contains(key));
-        }
+    /// Takes one look at the fields and, after it, at the keyboard.
+    pub fn look(&mut self, views: &Views, ime: Ime, at: Instant) {
+        // The next field of a name that is gone can be another one.
+        let there: HashSet<&Key> = views.fields.iter().filter_map(|field| field.key.as_ref()).collect();
+        self.known.retain(|key, _| there.contains(key));
+        self.elsewhere.retain(|key, _| there.contains(key));
         let mut focused = None;
         for field in &views.fields {
             let Some(key) = &field.key else { continue };

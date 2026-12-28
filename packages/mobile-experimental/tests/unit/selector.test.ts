@@ -54,6 +54,12 @@ describe('term rules', () => {
     expect(ids('android', 'hittable', ANDROID_FORM)).toEqual(['Submit']);
   });
 
+  it('matches appname on the nodes of the app in front, not on those of the system or the keyboard', () => {
+    const nodes = rawNodes([{ role: 'android.widget.Button', identifier: 'buy', rect }, { role: 'android.widget.TextView', identifier: 'clock', bundleId: 'com.android.systemui', rect }, { role: 'android.widget.Button', identifier: 'done', onKeyboard: true, rect }]);
+    const { index } = projectSnapshot(nodes, { mintId: () => 'n', viewport: PHONE, appName: 'Shop' });
+    expect(ids('android', 'appname=shop', index)).toEqual(['buy']);
+  });
+
   it('matches every term of an alternative, and enabled by the node flag', () => {
     expect(ids('android', 'enabled=false', ANDROID_FORM)).toEqual(['locked']);
     expect(ids('android', 'role=text-field enabled=true', ANDROID_FORM)).toEqual(['email']);

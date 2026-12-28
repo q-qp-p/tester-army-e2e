@@ -399,9 +399,13 @@ impl SessionManager {
             ticket.call.check()?;
             match self.backends.get(*backend).doctor(device_id, &ticket.call) {
                 Ok(found) => checks.extend(found),
-                Err(failure) => {
-                    checks.push(DoctorCheck { name: backend_name(*backend).into(), status: DoctorStatus::Fail, detail: failure.message, hint: failure.hint })
-                }
+                Err(failure) => checks.push(DoctorCheck {
+                    name: backend_name(*backend).into(),
+                    status: DoctorStatus::Fail,
+                    detail: failure.message,
+                    hint: failure.hint,
+                    on_device: false,
+                }),
             }
         }
         // A backend may tell of a cancel as a check that failed.
@@ -415,7 +419,7 @@ impl SessionManager {
     pub fn reserve_device(&self, platform: Platform, device_id: &str, booted_from: Option<&str>, ticket: &Ticket) -> Outcome<()> {
         let call = &ticket.call;
         let owner = ticket.owner.clone().unwrap_or_default();
-        let name_of = |id: &str| claim_name(id, platform, adb_server(platform, id, None, None).as_ref());
+        let name_of = |id: &str| claim_name(id, platform, adb_server(platform, id).as_ref());
         let name = name_of(device_id);
         // A run holds the virtual device it boots, and gets to the serial last, when others have long seen it.
         let sources = self.backends.get(backend_of(platform, device_id)).booted_from(device_id, &call.capped(LOOK));
@@ -445,7 +449,7 @@ impl SessionManager {
 
     /// Ends what `reserve_device` began for this owner. A session that is open on the device keeps it.
     pub fn release_device(&self, platform: Platform, device_id: &str, owner: &Owner) {
-        let name = claim_name(device_id, platform, adb_server(platform, device_id, None, None).as_ref());
+        let name = claim_name(device_id, platform, adb_server(platform, device_id).as_ref());
         let mut reservations = lock(&self.reservations);
         if reservations.get(&name).is_some_and(|(_, holder)| holder.is(owner)) {
             reservations.remove(&name);
@@ -540,7 +544,7 @@ impl SessionManager {
 
     fn claim(&self, config: &DeviceSessionConfig) -> Outcome<Claim> {
         let DeviceSessionConfig { platform, device_id, .. } = config;
-        let adb = adb_server(*platform, device_id, config.adb_host.as_deref(), config.adb_port);
+        let adb = adb_server(*platform, device_id);
         let file = self.lock_session(&claim_name(device_id, *platform, adb.as_ref()), device_id)?;
         Ok(Claim { _file: Arc::new(file), adb })
     }
@@ -580,8 +584,8 @@ fn session_has(device: &str) -> DriverFailure {
         .retryable()
 }
 
-fn adb_server(platform: Platform, device_id: &str, host: Option<&str>, port: Option<u16>) -> Option<android::Server> {
-    (backend_of(platform, device_id) == DeviceBackend::Android).then(|| android::Server::new(host, port))
+fn adb_server(platform: Platform, device_id: &str) -> Option<android::Server> {
+    (backend_of(platform, device_id) == DeviceBackend::Android).then(android::Server::new)
 }
 
 /// The one name of a device among the claims, whatever its id is made of, also where file names ignore case.
@@ -611,13 +615,7 @@ fn validate(config: &DeviceSessionConfig) -> Outcome<()> {
     if config.platform == Platform::Ios && config.coordinates.is_some() {
         return Err(DriverFailure::invalid_config("coordinates is an Android option: an iOS session always measures in points"));
     }
-    if config.platform == Platform::Ios && (config.adb_host.is_some() || config.adb_port.is_some()) {
-        return Err(DriverFailure::invalid_config("adbHost and adbPort name an ADB server, which an iOS session does not use"));
-    }
     let named = backend_of(config.platform, &config.device_id);
-    if named == DeviceBackend::Apksim && (config.adb_host.is_some() || config.adb_port.is_some()) {
-        return Err(DriverFailure::invalid_config("adbHost and adbPort name an ADB server, which an apksim session does not use"));
-    }
     match config.backend {
         Some(backend) if !backends_of(config.platform).contains(&backend) => {
             Err(DriverFailure::invalid_config(format!("the {} backend does not drive this platform", backend_name(backend))))

@@ -44,8 +44,6 @@ const MOST_BACKSPACES: usize = 200;
 const LONGEST_SECRET: usize = 64;
 /// How often everything in a password field is selected and erased before it counts as one that cannot be emptied.
 const MOST_SELECTIONS: usize = 3;
-/// Taps with less time between them go out as one gesture, some 100 ms apart. Taps on their own come no closer than this.
-const APART: Duration = Duration::from_millis(200);
 /// How long an app may take to come to the front.
 const LAUNCH: Duration = Duration::from_secs(20);
 /// How long an app may take to answer accessibility.
@@ -73,29 +71,6 @@ pub trait Host: Send + Sync {
     fn install(&self, params: &AppInstallParams, call: &Call) -> Outcome<InstalledAppInfo>;
     fn uninstall(&self, bundle_id: &str, call: &Call) -> Outcome<bool>;
     fn list_apps(&self, call: &Call) -> Outcome<Vec<InstalledAppInfo>>;
-
-    fn clear_app_data(&self, _bundle_id: &str, call: &Call) -> Outcome<()> {
-        Err(unsupported(call, "an iPhone gives no access to an app's data; reinstall the app instead"))
-    }
-
-    fn set_permission(&self, _params: &PermissionParams, call: &Call) -> Outcome<()> {
-        Err(unsupported(call, "an iPhone's permissions change only in Settings, or by answering the prompt"))
-    }
-
-    fn clear_keychain(&self, call: &Call) -> Outcome<()> {
-        Err(unsupported(call, "an iPhone's keychain cannot be cleared"))
-    }
-
-    /// Fixes the time and signal in the status bar and waits until it shows them, or gives the real ones back. An iPhone has no
-    /// way to, and shows its own.
-    fn fix_status_bar(&self, _fixed: bool, _call: &Call) -> Outcome<()> {
-        Ok(())
-    }
-
-    /// `None` when the runner has to read it.
-    fn read_clipboard(&self, _call: &Call) -> Option<Outcome<String>> {
-        None
-    }
 
     fn is_locked(&self, call: &Call) -> Outcome<bool> {
         Err(unsupported(call, "a simulator has no lock state to read"))
@@ -176,15 +151,12 @@ impl Session {
         self.client.send(Effect::Act, request, call)
     }
 
-    fn capture(&mut self, app: Option<&str>, params: &SnapshotParams, call: &Call) -> Outcome<RawSnapshot> {
+    fn capture(&mut self, app: Option<&str>, call: &Call) -> Outcome<RawSnapshot> {
+        self.read_tree(json!({ "op": "snapshot", "app": app }), call)
+    }
+
+    fn read_tree(&mut self, request: Value, call: &Call) -> Outcome<RawSnapshot> {
         let started = Instant::now();
-        let mut request = json!({ "op": "snapshot", "maxChildren": params.max_children.unwrap_or(0) });
-        if let Some(depth) = params.max_depth {
-            request["levels"] = depth.saturating_add(1).into();
-        }
-        if let Some(app) = app {
-            request["app"] = app.into();
-        }
         loop {
             match self.read::<Capture>(request.clone(), call) {
                 Ok(capture) => return Ok(capture.into_snapshot(started.elapsed().as_secs_f64() * 1000.0)),
@@ -197,30 +169,24 @@ impl Session {
 
     /// The screen as the user sees it. While a system alert is up, SpringBoard is the app in front, and its tree holds the
     /// home screen instead of the app that the alert covers.
-    fn look(&mut self, params: &SnapshotParams, call: &Call) -> Outcome<RawSnapshot> {
+    fn look(&mut self, call: &Call) -> Outcome<RawSnapshot> {
         let started = Instant::now();
-        let mut front = self.capture(None, params, call)?;
+        let mut front = self.capture(None, call)?;
         let web = tree::has_web_content(&front.nodes);
         if web && !std::mem::replace(&mut self.web, web) {
             // The first read of a web page makes WebKit prepare it, and gives frames that start at the page and not the screen.
             call.wait(WEB_PAGE)?;
-            front = self.capture(None, params, call)?;
+            front = self.capture(None, call)?;
         }
         self.web = web;
         if front.app_bundle_id.as_deref() != Some(SPRINGBOARD) {
             return Ok(front);
         }
-        if front.truncated && tree::alert(&front.nodes).is_none() {
-            let whole = self.capture(None, &WHOLE, call)?;
-            if whole.app_bundle_id.as_deref() == Some(SPRINGBOARD) && tree::alert(&whole.nodes).is_some() {
-                front = whole;
-            }
-        }
         let Some(alert) = tree::alert(&front.nodes) else { return Ok(front) };
         let known = self.app.clone();
         let covered: Front = self.read(json!({ "op": "foreground_app", "app": known }), call)?;
         let under = match known.filter(|known| *known == covered.bundle_id) {
-            Some(app) => Some(self.capture(Some(&app), params, call)?),
+            Some(app) => Some(self.capture(Some(&app), call)?),
             None => None,
         };
         let unread = under.is_none();
@@ -240,11 +206,11 @@ impl Session {
 
     /// The center of an element that holds still and that a tap reaches.
     fn place(&mut self, target: &NodeTarget, call: &Call) -> Outcome<Point> {
-        let mut screen = self.look(&WHOLE, call)?;
+        let mut screen = self.look(call)?;
         let mut read = true;
         let rect = wait_until_in_place(BoundsTracker::new(screen.viewport), call, || {
             if !std::mem::take(&mut read) {
-                screen = self.look(&WHOLE, call)?;
+                screen = self.look(call)?;
             }
             Ok(target.find(&screen.nodes).map(Seen::from))
         })?;
@@ -260,7 +226,7 @@ impl Session {
 
     /// Reads the screen until `found` answers, for `limit` at most.
     fn watch<T>(&mut self, limit: Duration, call: &Call, mut found: impl FnMut(&RawSnapshot) -> Option<T>) -> Outcome<Option<T>> {
-        call.until(limit, BOUNDS_GAP, || Ok(found(&self.look(&WHOLE, call)?)))
+        call.until(limit, BOUNDS_GAP, || Ok(found(&self.look(call)?)))
     }
 
     fn touch(&mut self, point: Point, call: &Call) -> Outcome<()> {
@@ -346,7 +312,7 @@ impl Session {
     fn clear_field(&mut self, field: &Filled, call: &Call) -> Outcome<()> {
         for left in (0..=MOST_PARAGRAPHS).rev() {
             let erased = left < MOST_PARAGRAPHS;
-            let screen = after(erased, self.look(&WHOLE, call))?;
+            let screen = after(erased, self.look(call))?;
             let Some(found) = field.find(&screen) else { return after(erased, Err(lost_focus(call))) };
             let before = shown_text(found).to_owned();
             if before.is_empty() {
@@ -371,7 +337,7 @@ impl Session {
 
     /// How many characters the password field holds, and `None` once it has no focus.
     fn secret_length(&mut self, field: &Filled, call: &Call) -> Outcome<Option<usize>> {
-        let capture: Capture = self.read(json!({ "op": "snapshot", "maxChildren": 0 }), call)?;
+        let capture: Capture = self.read(json!({ "op": "snapshot" }), call)?;
         let length = capture.secret_length(field.point);
         Ok(length.filter(|_| field.find(&capture.into_snapshot(0.0)).is_some()))
     }
@@ -400,7 +366,7 @@ impl Session {
                 if self.secret_is_gone(field, call)? {
                     return Ok(());
                 }
-                let screen = self.look(&WHOLE, call)?;
+                let screen = self.look(call)?;
                 let Some(found) = field.find(&screen).filter(|found| found.secure) else { return Err(lost_focus(call)) };
                 self.erase_paragraph(overlap_center(found.rect, &screen), call)?;
             }
@@ -573,14 +539,11 @@ impl Session {
         self.act(request, call).map(drop)
     }
 
-    fn image(&mut self, format: ImageFormat, quality: f64, call: &Call) -> Outcome<Vec<u8>> {
-        let name = if format == ImageFormat::Png { "png" } else { "jpeg" };
-        Ok(self.client.send(Effect::Read, json!({ "op": "screenshot", "format": name, "quality": quality }), call)?.blob)
+    /// The screen as a PNG, or as a JPEG of a quality from 0 to 1.
+    fn image(&mut self, jpeg: Option<f64>, call: &Call) -> Outcome<Vec<u8>> {
+        Ok(self.client.send(Effect::Read, json!({ "op": "screenshot", "jpeg": jpeg }), call)?.blob)
     }
 }
-
-/// A snapshot with nothing left out.
-const WHOLE: SnapshotParams = SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None };
 
 /// The text field at a point: the innermost, or the one with the focus around it.
 fn field_at(screen: &RawSnapshot, point: Point) -> Option<usize> {
@@ -789,21 +752,13 @@ fn answer(labels: &[&str], action: AlertAction) -> Option<usize> {
     }))
 }
 
-/// The size of an image, from its header.
+/// The size of a PNG, from its header.
 fn image_size(data: &[u8]) -> Option<(u32, u32)> {
-    if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-        let word = |at: usize| Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?));
-        return Some((word(16)?, word(20)?));
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return None;
     }
-    let mut at = 2;
-    loop {
-        let [0xFF, marker, high, low] = *data.get(at..at + 4)? else { return None };
-        if matches!(marker, 0xC0..=0xC3) {
-            let half = |at: usize| Some(u32::from(u16::from_be_bytes(data.get(at..at + 2)?.try_into().ok()?)));
-            return Some((half(at + 7)?, half(at + 5)?));
-        }
-        at += 2 + usize::from(u16::from_be_bytes([high, low]));
-    }
+    let word = |at: usize| Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?));
+    Some((word(16)?, word(20)?))
 }
 
 /// A free point to start a drag from that pushes the keyboard down: in a scroller, above the keyboard, on no control.
@@ -849,7 +804,7 @@ impl MobileSession for Session {
         self.client.restore.clone_from(&self.app);
         let front = after_input(wait_for_front(&mut self.client, bundle_id, call))?;
         // An app answers accessibility once its first screen is up, and loses a tap that comes before.
-        after_input(self.capture(None, &SnapshotParams { max_depth: Some(1), ..WHOLE }, call))?;
+        after_input(self.read_tree(json!({ "op": "snapshot", "levels": 2 }), call))?;
         Ok(front.into())
     }
 
@@ -871,9 +826,8 @@ impl MobileSession for Session {
         self.host.list_apps(call)
     }
 
-    fn clear_app_data(&mut self, bundle_id: &str, call: &Call) -> Outcome<()> {
-        let cleared = self.host.clear_app_data(bundle_id, call);
-        self.forget(bundle_id, cleared)
+    fn clear_app_data(&mut self, _bundle_id: &str, call: &Call) -> Outcome<()> {
+        Err(unsupported(call, "an iPhone gives no access to an app's data; reinstall the app instead"))
     }
 
     fn foreground_app(&mut self, call: &Call) -> Outcome<Option<ForegroundAppInfo>> {
@@ -882,7 +836,7 @@ impl MobileSession for Session {
             // An alert puts SpringBoard in front of the app. An app that leaves for the home screen says for a moment that it is
             // still there, so the alert decides.
             let known = self.app.clone();
-            if known.is_none() || tree::alert(&self.capture(None, &WHOLE, call)?.nodes).is_none() {
+            if known.is_none() || tree::alert(&self.capture(None, call)?.nodes).is_none() {
                 return Ok(None);
             }
             front = self.read(json!({ "op": "foreground_app", "app": known }), call)?;
@@ -894,33 +848,22 @@ impl MobileSession for Session {
     }
 
     fn snapshot(&mut self, params: &SnapshotParams, call: &Call) -> Outcome<RawSnapshot> {
-        let mut screen = self.look(params, call)?;
+        let mut screen = self.look(call)?;
         if params.interactive_only {
             tree::keep_interactive(&mut screen.nodes);
         }
         Ok(screen)
     }
 
-    fn screenshot(&mut self, params: &ScreenshotParams, call: &Call) -> Outcome<ScreenshotResult> {
-        let quality = f64::from(params.quality.unwrap_or(70).clamp(1, 100)) / 100.0;
-        let data = if params.normalize_status_bar {
-            let host = Arc::clone(&self.host);
-            let taken = host.fix_status_bar(true, call).and_then(|()| self.image(params.format, quality, call));
-            // A call that was cancelled may have fixed it, and still has to give the real one back.
-            let restore = call.cleanup(Duration::from_secs(5));
-            let restored = host.fix_status_bar(false, &restore);
-            let data = taken?;
-            restored?;
-            data
-        } else {
-            self.image(params.format, quality, call)?
-        };
+    /// An iPhone has no way to fix its status bar, and shows its own.
+    fn screenshot(&mut self, _params: &ScreenshotParams, call: &Call) -> Outcome<ScreenshotResult> {
+        let data = self.image(None, call)?;
         let (width, height) = image_size(&data).ok_or_else(|| DriverFailure::engine(format!("{}: the runner sent no image", call.label())))?;
-        Ok(ScreenshotResult { data, width, height, scale: self.scale, format: params.format })
+        Ok(ScreenshotResult { data, width, height, scale: self.scale })
     }
 
     fn settle(&mut self, params: &SettleParams, call: &Call) -> Outcome<SettleResult> {
-        wait_until_still(params, call, || Thumbnail::from_jpeg(&self.image(ImageFormat::Jpeg, MOTION_QUALITY, call)?))
+        wait_until_still(params, call, || Thumbnail::from_jpeg(&self.image(Some(MOTION_QUALITY), call)?))
     }
 
     fn tap(&mut self, params: &TapParams, call: &Call) -> Outcome<()> {
@@ -930,16 +873,7 @@ impl MobileSession for Session {
 
     fn multi_tap(&mut self, params: &MultiTapParams, call: &Call) -> Outcome<()> {
         let point = self.aim(params.point, params.target.as_ref(), call)?;
-        let Some(interval) = params.interval_ms.map(|interval| Duration::from_millis(interval.into())).filter(|interval| *interval >= APART) else {
-            return self.act(json!({ "op": "multi_tap", "x": point.x, "y": point.y, "count": params.count.max(1) }), call).map(drop);
-        };
-        for count in 0..params.count.max(1) {
-            if count > 0 {
-                after_input(call.wait(interval))?;
-            }
-            after(count > 0, self.touch(point, call))?;
-        }
-        Ok(())
+        self.act(json!({ "op": "multi_tap", "x": point.x, "y": point.y, "count": params.count.max(1) }), call).map(drop)
     }
 
     fn long_press(&mut self, params: &LongPressParams, call: &Call) -> Outcome<()> {
@@ -958,7 +892,7 @@ impl MobileSession for Session {
 
     fn fill(&mut self, params: &FillParams, call: &Call) -> Outcome<()> {
         let point = self.aim(params.point, params.target.as_ref(), call)?;
-        let screen = self.look(&WHOLE, call)?;
+        let screen = self.look(call)?;
         if !is_meant(&screen, point, params) {
             let why = format!("{}: another element took the place of the field, or it no longer hides its text", call.label());
             return Err(DriverFailure::new(DriverErrorCode::ElementNotActionable, why).with_hint("wait until the form is ready before the fill"));
@@ -988,7 +922,7 @@ impl MobileSession for Session {
     }
 
     fn dismiss_keyboard(&mut self, call: &Call) -> Outcome<()> {
-        let screen = self.look(&WHOLE, call)?;
+        let screen = self.look(call)?;
         let KeyboardInfo::Visible { frame } = screen.keyboard else { return Ok(()) };
         let gone = |screen: &RawSnapshot| (!matches!(screen.keyboard, KeyboardInfo::Visible { .. })).then_some(());
         let mut sent = false;
@@ -1029,7 +963,7 @@ impl MobileSession for Session {
 
     /// Presses the navigation bar's back button, or swipes from the left edge where there is none.
     fn back(&mut self, call: &Call) -> Outcome<()> {
-        let screen = self.look(&WHOLE, call)?;
+        let screen = self.look(call)?;
         let nodes = &screen.nodes;
         let named = nodes.iter().find(|node| node.identifier.as_deref() == Some("BackButton") && node.hittable);
         let leading = || {
@@ -1085,7 +1019,7 @@ impl MobileSession for Session {
         // An alert grows as it appears, and a tap on its first frame misses the button.
         let point = self.place(&target, call)?;
         // Another alert may offer the same button for something else.
-        if alert_text(&self.look(&WHOLE, call)?) != shown {
+        if alert_text(&self.look(call)?) != shown {
             let label = target.label.unwrap_or_default();
             let why = format!("{}: the alert went away before \"{label}\" was tapped", call.label());
             return Err(DriverFailure::new(DriverErrorCode::ElementNotFound, why).retryable());
@@ -1106,8 +1040,8 @@ impl MobileSession for Session {
         self.host.is_locked(call)
     }
 
-    fn set_permission(&mut self, params: &PermissionParams, call: &Call) -> Outcome<()> {
-        self.host.set_permission(params, call)
+    fn set_permission(&mut self, _params: &PermissionParams, call: &Call) -> Outcome<()> {
+        Err(unsupported(call, "an iPhone's permissions change only in Settings, or by answering the prompt"))
     }
 
     fn set_location(&mut self, params: &LocationParams, call: &Call) -> Outcome<()> {
@@ -1133,13 +1067,10 @@ impl MobileSession for Session {
     }
 
     fn clear_keychain(&mut self, call: &Call) -> Outcome<()> {
-        self.host.clear_keychain(call)
+        Err(unsupported(call, "an iPhone's keychain cannot be cleared"))
     }
 
     fn read_clipboard(&mut self, call: &Call) -> Outcome<String> {
-        if let Some(read) = self.host.read_clipboard(call) {
-            return read;
-        }
         self.read(json!({ "op": "clipboard_read" }), call)
     }
 
@@ -1188,9 +1119,7 @@ mod tests {
     fn the_size_of_an_image_is_in_its_header() {
         let png = [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".as_slice(), &1206u32.to_be_bytes(), &2622u32.to_be_bytes()].concat();
         assert_eq!(image_size(&png), Some((1206, 2622)));
-        let jpeg = b"\xff\xd8\xff\xe0\0\x04ab\xff\xc0\0\x11\x08\x0a\x3e\x04\xb6\x03";
-        assert_eq!(image_size(jpeg), Some((1206, 2622)));
-        assert_eq!(image_size(&jpeg[..12]), None);
+        assert_eq!(image_size(&png[..20]), None);
         assert_eq!(image_size(b""), None);
     }
 }

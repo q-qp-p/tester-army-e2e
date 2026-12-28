@@ -376,7 +376,7 @@ describe('context apps and settings', () => {
     await h.start({ resource });
     await h.open();
     const selected = contextFor(h);
-    const foreground = { name: 'Settings', bundleId: SETTINGS_ID };
+    const foreground = { name: 'Example', bundleId: 'com.example.app' };
     h.fake.respond('foregroundApp', () => foreground);
     h.fake.respond('readClipboard', () => 'pasted');
     const sensor = platform === 'ios' ? 'faceid' : 'fingerprint';

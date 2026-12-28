@@ -37,6 +37,16 @@ describe('locator expressions over a device snapshot', () => {
     expect(names(query('role', 'switch', { states: { checked: false } }))).toEqual(['Airplane Mode']);
   });
 
+  it('reads a SwiftUI DisclosureGroup as a button that is open or closed', () => {
+    const group = (expanded: boolean, y: number): NodeFixture[] => [
+      { depth: 1, role: 'DisclosureTriangle', label: 'Advanced', expanded, rect: { x: 0, y, width: 390, height: 28 } },
+      { depth: 2, role: 'StaticText', label: 'Advanced', rect: { x: 0, y, width: 390, height: 28 } },
+    ];
+    const { index } = project([{ depth: 0, role: 'Application', label: 'Lab' }, ...group(true, 100), ...group(false, 200)]);
+    const groups = resolveExpression(query('role', 'button', { name: exact('Advanced') }), index, 'ios');
+    expect(groups.map((entry) => entry.node.states)).toEqual([{ expanded: true }, { expanded: false }]);
+  });
+
   it('matches expanded: false on a collapsed node only, not on one that cannot expand', () => {
     const nodes: NodeFixture[] = [
       { depth: 0, role: 'application', label: 'Shop', rect: { x: 0, y: 0, width: 390, height: 844 } },

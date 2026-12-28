@@ -4,11 +4,11 @@ use super::cli::Engine;
 use super::instance::{Instance, Report};
 use super::secrets::{Ime, Secrets};
 use super::socket::Control;
-use super::tree::{self, Frames, Limits, Views};
+use super::tree::{self, Frames, Views};
 use crate::android::input::{STILL, Screen};
 use crate::android::protocol::{Display, Tree};
 use crate::android::tree::{Geometry, snapshot};
-use crate::android::{CLEANUP, JPEG_QUALITY, confirm};
+use crate::android::{CLEANUP, confirm};
 use crate::call::Call;
 use crate::driver::MobileSession;
 use crate::frames::{FrameTracker, PixelOrder, Pixels, Thumbnail};
@@ -71,7 +71,7 @@ impl ApksimSession {
             orientation: None,
         };
         if session.control.answers(call)? {
-            session.look(Limits::default(), call)?;
+            session.look(call)?;
         }
         Ok(session)
     }
@@ -81,11 +81,11 @@ impl ApksimSession {
     }
 
     /// Reads the screen as it is. What comes back still has the text of every password in it.
-    pub(super) fn look(&mut self, limits: Limits, call: &Call) -> Outcome<Views> {
+    pub(super) fn look(&mut self, call: &Call) -> Outcome<Views> {
         let started = Instant::now();
         let mut views = loop {
             self.watch(call)?;
-            let views = tree::read(&self.control.read("dump-views", call)?, limits, call)?;
+            let views = tree::read(&self.control.read("dump-views", call)?, call)?;
             // Between two activities there is no window, and in a turn the views are where they were before it.
             let is_between = views.turning || views.tree.windows.is_empty();
             if !is_between || started.elapsed() >= TURNS {
@@ -97,11 +97,10 @@ impl ApksimSession {
             tree::cover(&mut views.tree, &tree::listed(&self.control.read("windows", call)?, call)?);
         }
         self.geometry = Geometry::new(views.tree.display, self.coordinates);
-        let whole = limits.depth.is_none() && limits.children.is_none();
         if !views.fields.is_empty() {
             let ime = self.ime(call)?;
-            self.secrets.look(&views, ime, whole, Instant::now());
-        } else if whole {
+            self.secrets.look(&views, ime, Instant::now());
+        } else {
             // Every field is gone, and the next one of the same name can be another.
             self.secrets = Secrets::default();
         }
@@ -165,7 +164,7 @@ impl ApksimSession {
         }
         self.send_orientation(orientation, call)?;
         let missing = DriverFailure::engine(format!("{}: the app did not follow the display", call.label()));
-        confirm(call, TURNED, POLL, missing, || Ok(!self.look(Limits::default(), call)?.turning && self.geometry.orientation() == orientation))
+        confirm(call, TURNED, POLL, missing, || Ok(!self.look(call)?.turning && self.geometry.orientation() == orientation))
     }
 
     fn settled(&mut self, params: &SettleParams, call: &Call) -> Outcome<SettleResult> {
@@ -210,16 +209,12 @@ impl ApksimSession {
         }
     }
 
-    fn capture(&mut self, params: &ScreenshotParams, call: &Call) -> Outcome<ScreenshotResult> {
-        let image = self.picture(call)?;
+    fn capture(&mut self, call: &Call) -> Outcome<ScreenshotResult> {
+        let data = self.picture(call)?;
         let strange = || DriverFailure::engine(format!("{}: the apksim engine sent a picture that cannot be read", call.label()));
-        let size = |at: usize| image.get(at..at + 4).map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])).ok_or_else(strange);
+        let size = |at: usize| data.get(at..at + 4).map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])).ok_or_else(strange);
         let (width, height, scale) = (size(16)?, size(20)?, self.geometry.scale());
-        let data = match params.format {
-            ImageFormat::Png => image,
-            ImageFormat::Jpeg => jpeg(&image, params.quality.unwrap_or(JPEG_QUALITY).clamp(1, 100), call)?,
-        };
-        Ok(ScreenshotResult { data, width, height, scale, format: params.format })
+        Ok(ScreenshotResult { data, width, height, scale })
     }
 }
 
@@ -242,18 +237,9 @@ fn thumbnail(image: &[u8], call: &Call) -> Outcome<Thumbnail> {
     Thumbnail::from_pixels(Pixels { data: &data, width, height, stride: width * 4, order: PixelOrder::Rgba })
 }
 
-fn jpeg(image: &[u8], quality: u8, call: &Call) -> Outcome<Vec<u8>> {
-    let (data, width, height) = pixels(image, call)?;
-    let failed = |reason: String| DriverFailure::engine(format!("{}: the screenshot could not be written as JPEG: {reason}", call.label()));
-    let (Ok(width), Ok(height)) = (u16::try_from(width), u16::try_from(height)) else { return Err(failed("it is too large".into())) };
-    let mut encoded = Vec::new();
-    jpeg_encoder::Encoder::new(&mut encoded, quality).encode(&data, width, height, jpeg_encoder::ColorType::Rgba).map_err(|error| failed(error.to_string()))?;
-    Ok(encoded)
-}
-
 impl Screen for ApksimSession {
     fn read_tree(&mut self, call: &Call) -> Outcome<Tree> {
-        let mut views = self.look(Limits::default(), call)?;
+        let mut views = self.look(call)?;
         self.secrets.hide(&mut views);
         Ok(views.tree)
     }
@@ -326,8 +312,7 @@ impl MobileSession for ApksimSession {
 
     fn snapshot(&mut self, params: &SnapshotParams, call: &Call) -> Outcome<RawSnapshot> {
         let started = Instant::now();
-        let limits = Limits { depth: params.max_depth, children: params.max_children };
-        let mut views = self.look(limits, call).map_err(|failure| self.explained(failure))?;
+        let mut views = self.look(call).map_err(|failure| self.explained(failure))?;
         self.secrets.hide(&mut views);
         let capture_ms = started.elapsed().as_secs_f64() * 1000.0;
         let mut answer = snapshot(&views.tree, &self.geometry, params, &self.app_names, capture_ms);
@@ -336,8 +321,8 @@ impl MobileSession for ApksimSession {
     }
 
     /// Nothing is drawn for a status bar, so none has to be made the same.
-    fn screenshot(&mut self, params: &ScreenshotParams, call: &Call) -> Outcome<ScreenshotResult> {
-        self.capture(params, call).map_err(|failure| self.explained(failure))
+    fn screenshot(&mut self, _params: &ScreenshotParams, call: &Call) -> Outcome<ScreenshotResult> {
+        self.capture(call).map_err(|failure| self.explained(failure))
     }
 
     fn settle(&mut self, params: &SettleParams, call: &Call) -> Outcome<SettleResult> {

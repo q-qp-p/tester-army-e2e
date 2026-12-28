@@ -15,7 +15,7 @@ afterEach(() => {
 const NOWHERE = { x: 0, y: 0, width: 0, height: 0 };
 
 function shoot(h: Harness, data: Uint8Array, { width = 0, height = 0, scale = 3 } = {}): void {
-  h.fake.respond('screenshot', () => ({ data, width, height, scale, format: 'png' }));
+  h.fake.respond('screenshot', () => ({ data, width, height, scale }));
 }
 
 describe('observation', () => {
@@ -283,7 +283,7 @@ describe('observation', () => {
 
       h.fake.respond('snapshot', () => SETTINGS_SNAPSHOT);
       // oxlint-disable-next-line e2e/no-test-sleep -- a fake device that answers slowly, advanced by fake timers
-      h.fake.respond('screenshot', () => new Promise((resolve) => setTimeout(() => resolve({ data: new Uint8Array(), width: 0, height: 0, scale: 3, format: 'png' }), 5_000)));
+      h.fake.respond('screenshot', () => new Promise((resolve) => setTimeout(() => resolve({ data: new Uint8Array(), width: 0, height: 0, scale: 3 }), 5_000)));
       const shot = h.handle.artifacts!.screenshot({}, { ...operation(), timeoutMs: 1_000 });
       const shotCheck = expect(shot).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
       await vi.advanceTimersByTimeAsync(1_000);

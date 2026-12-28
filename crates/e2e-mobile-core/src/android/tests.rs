@@ -39,7 +39,7 @@ fn virtual_devices_are_listed_with_the_reason_why_no_other_is() {
 }
 
 fn config(serial: &str) -> DeviceSessionConfig {
-    DeviceSessionConfig { platform: Platform::Android, device_id: serial.into(), backend: None, coordinates: None, adb_host: None, adb_port: None }
+    DeviceSessionConfig { platform: Platform::Android, device_id: serial.into(), backend: None, coordinates: None }
 }
 
 #[test]
@@ -415,7 +415,7 @@ fn silent_screen() -> Vec<u8> {
 
 #[test]
 fn a_screen_no_window_answers_for_is_a_failure_to_retry_and_an_empty_one_is_not() {
-    let params = SnapshotParams { interactive_only: true, max_depth: None, max_children: None, for_screenshot: None };
+    let params = SnapshotParams { interactive_only: true, for_screenshot: None };
     let (_adb, mut session) = phone(|_, _| false, |operation, _| if operation == Operation::Tree as u8 { silent_screen() } else { Vec::new() });
     let failure = session.snapshot(&params, &call(5000)).unwrap_err();
     assert_eq!((failure.code, failure.delivered, failure.retryable), (DriverErrorCode::EngineFailure, false, true));
@@ -432,7 +432,7 @@ fn a_screen_no_window_answers_for_is_a_failure_to_retry_and_an_empty_one_is_not(
 
 #[test]
 fn a_read_that_a_change_of_the_screen_tore_is_done_again_and_a_gap_that_stays_is_told() {
-    let params = SnapshotParams { interactive_only: false, max_depth: None, max_children: None, for_screenshot: None };
+    let params = SnapshotParams { interactive_only: false, for_screenshot: None };
     for (torn, expected) in [(1, (false, 2)), (usize::MAX, (true, 2))] {
         let reads = Arc::new(AtomicUsize::new(0));
         let asked = reads.clone();
@@ -590,7 +590,7 @@ fn a_field_under_the_keyboard_takes_a_text_only_where_the_device_finds_the_focus
                 if operation == Operation::Bind as u8 && !has_focus { Err(3) } else { Ok(answer) }
             },
         );
-        let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
+        let tree = session.agent.tree(false, &call(5000)).unwrap();
         let node = tree::shown_nodes(&tree, &session.geometry).into_iter().nth(1).unwrap();
         let target =
             NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect, parent: None, secure: node.secure, content: None };
@@ -626,7 +626,7 @@ fn a_focused_field_takes_no_text_behind_an_overlay_or_under_another_parent() {
             Vec::new()
         },
     );
-    let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
+    let tree = session.agent.tree(false, &call(5000)).unwrap();
     let node = tree::shown_nodes(&tree, &session.geometry).into_iter().nth(1).unwrap();
     let target = NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect, parent: None, secure: false, content: None };
     let fill = FillParams { point: node.rect.center(), target: Some(target.clone()), text: "".into(), sensitive: true, key_delay_ms: None };
@@ -666,7 +666,7 @@ fn a_secret_for_a_password_field_stays_out_of_a_plain_one_in_its_place() {
                 if operation == Operation::Settle as u8 { Wire::default().byte(1).int(1).0 } else { Vec::new() }
             },
         );
-        let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
+        let tree = session.agent.tree(false, &call(5000)).unwrap();
         let node = tree::shown_nodes(&tree, &session.geometry).into_iter().nth(1).unwrap();
         let target =
             NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect, parent: None, secure: node.secure, content: None };
@@ -772,7 +772,7 @@ fn a_tap_at_a_covered_element_waits_until_it_is_uncovered() {
             _ => Vec::new(),
         },
     );
-    let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
+    let tree = session.agent.tree(false, &call(5000)).unwrap();
     let nodes = tree::shown_nodes(&tree, &session.geometry);
     let node = nodes.iter().find(|node| node.label.as_deref() == Some("Submit") || node.value.as_deref() == Some("Submit")).unwrap();
     let target = NodeTarget {
@@ -814,7 +814,7 @@ fn a_tap_goes_to_the_button_that_shows_and_not_to_its_faded_copy() {
             _ => Vec::new(),
         },
     );
-    let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
+    let tree = session.agent.tree(false, &call(5000)).unwrap();
     let nodes = tree::shown_nodes(&tree, &session.geometry);
     let [_, button] = nodes.as_slice() else { panic!("{nodes:?}") };
     let target =
@@ -842,7 +842,7 @@ fn frames_that_look_the_same_hold_a_tap_only_until_the_last_change_showed() {
             _ => Vec::new(),
         },
     );
-    let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
+    let tree = session.agent.tree(false, &call(5000)).unwrap();
     let node = tree::shown_nodes(&tree, &session.geometry).into_iter().find(|node| node.label.as_deref() == Some("Submit")).unwrap();
     let target = NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect, parent: None, secure: false, content: None };
     let tap = TapParams { point: node.rect.center(), target: Some(target) };
@@ -1412,7 +1412,7 @@ fn the_demo_setting_comes_back_although_the_answer_to_its_change_was_lost() {
         _ => false,
     };
     let (adb, mut session) = phone(service, |_, _| Vec::new());
-    let params = ScreenshotParams { format: ImageFormat::Png, quality: None, normalize_status_bar: true };
+    let params = ScreenshotParams { normalize_status_bar: true };
     assert!(session.screenshot(&params, &call(5000)).is_err());
     assert_eq!(commands(&adb).last().unwrap(), "settings delete global sysui_demo_allowed");
 }

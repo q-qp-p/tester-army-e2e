@@ -10,7 +10,14 @@ type Term =
   | { readonly key: TextKey; readonly pattern: RegExp }
   | { readonly key: FlagKey; readonly is: boolean };
 
-export type SelectorChain = (nodes: readonly RawNode[], platform: MobilePlatform, isCandidate: (position: number) => boolean) => readonly number[];
+interface Searched {
+  readonly nodes: readonly RawNode[];
+  readonly platform: MobilePlatform;
+  readonly isCandidate: (position: number) => boolean;
+  readonly appNameOf: (position: number) => string | undefined;
+}
+
+export type SelectorChain = (searched: Searched) => readonly number[];
 
 const TEXT_KEYS: ReadonlyMap<string, TextKey> = new Map([
   ['id', 'id'],
@@ -32,9 +39,9 @@ function isFlag(key: string): key is FlagKey {
 
 export function parseChain(raw: string): SelectorChain {
   const alternatives = splitAlternatives(raw).map(parseAlternative);
-  return (nodes, platform, isCandidate) => {
+  return (searched) => {
     for (const terms of alternatives) {
-      const found = nodes.flatMap((_, position) => (isCandidate(position) && terms.every((term) => holds(nodes, position, term, platform)) ? [position] : []));
+      const found = searched.nodes.flatMap((_, position) => (searched.isCandidate(position) && terms.every((term) => holds(searched, position, term)) ? [position] : []));
       if (found.length > 0) return found;
     }
     return [];
@@ -162,10 +169,10 @@ function normalize(text: string): string {
   return text.toLowerCase().split(/\s+/).filter((word) => word !== '').join(' ');
 }
 
-function holds(nodes: readonly RawNode[], position: number, term: Term, platform: MobilePlatform): boolean {
+function holds({ nodes, platform, appNameOf }: Searched, position: number, term: Term): boolean {
   const node = nodes[position] as RawNode;
   if ('is' in term) return term.key === 'checked' ? node.checked === term.is : flagOf(node, term.key, platform) === term.is;
-  const texts = term.key === 'role' ? rolesOf(nodes, position, platform) : [textOf(node, term.key)];
+  const texts = term.key === 'role' ? rolesOf(nodes, position, platform) : [term.key === 'appname' ? appNameOf(position) ?? '' : textOf(node, term.key)];
   return texts.some((text) => ('equals' in term ? normalize(text) === term.equals : term.pattern.test(text)));
 }
 
@@ -186,7 +193,7 @@ function flagOf(node: RawNode, key: Exclude<FlagKey, 'checked'>, platform: Mobil
   }
 }
 
-function textOf(node: RawNode, key: Exclude<TextKey, 'role'>): string {
+function textOf(node: RawNode, key: Exclude<TextKey, 'role' | 'appname'>): string {
   switch (key) {
     case 'id':
       return node.identifier ?? '';
@@ -196,8 +203,6 @@ function textOf(node: RawNode, key: Exclude<TextKey, 'role'>): string {
     case 'value':
     case 'placeholder':
       return node[key] ?? '';
-    case 'appname':
-      return node.appName ?? '';
     case 'windowtitle':
       return node.windowTitle ?? '';
   }

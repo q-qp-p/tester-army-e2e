@@ -1,4 +1,4 @@
-//! A simulator's side of a session: what `simctl` does faster than the runner, or what the runner cannot do at all.
+//! A simulator as the device of an XCTest runner, which tries the runner without a phone. `ios_sim` drives simulators otherwise.
 
 use super::session::Host;
 use super::tool::{self, Output};
@@ -7,7 +7,6 @@ use crate::types::*;
 use plist::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 pub fn simctl(arguments: &[&str]) -> Outcome<Command> {
     let mut command = tool::xcode_tool("simctl")?;
@@ -107,53 +106,6 @@ pub fn inspect(path: &str, call: &Call) -> Outcome<InstalledAppInfo> {
     info.and_then(|info| describe(&info, false)).ok_or_else(|| refused("is not an iOS app: it has no Info.plist that names one"))
 }
 
-/// The names simctl knows a permission by. Its own `all` is one more grant of its own, which iOS 27 does not go by.
-fn services(permission: Permission) -> &'static [&'static str] {
-    match permission {
-        Permission::All => {
-            &["camera", "microphone", "photos", "photos-add", "contacts", "calendar", "reminders", "motion", "siri", "media-library", "location-always"]
-        }
-        Permission::Camera => &["camera"],
-        Permission::Microphone => &["microphone"],
-        Permission::Photos => &["photos", "photos-add"],
-        Permission::Contacts => &["contacts"],
-        Permission::Calendar => &["calendar"],
-        Permission::Location => &["location"],
-        Permission::Reminders => &["reminders"],
-        Permission::Motion => &["motion"],
-        Permission::Siri => &["siri"],
-        Permission::MediaLibrary => &["media-library"],
-        Permission::Notifications => &[],
-    }
-}
-
-/// Changes one service after another. Once one is changed, the failure of a later one comes after a change of the device.
-///
-/// Not every simctl knows the camera, and one that refuses it still sets the rest of `all`.
-fn change_each(services: &[&str], all: bool, mut change: impl FnMut(&str) -> Outcome<()>) -> Outcome<()> {
-    let mut changed = false;
-    for service in services {
-        match change(service) {
-            Ok(()) => changed = true,
-            // simctl ran to its end and said no.
-            Err(failure) if all && *service == "camera" && failure.code == DriverErrorCode::EngineFailure && !failure.delivered => {}
-            Err(failure) => return Err(if changed { failure.delivered() } else { failure }),
-        }
-    }
-    Ok(())
-}
-
-/// Removes an app and puts it back. A removal that was cut short may have happened all the same.
-fn remove_and_restore(remove: impl FnOnce() -> Outcome<()>, restore: impl FnOnce() -> Outcome<()>) -> Outcome<()> {
-    match remove() {
-        Err(failure) if !failure.delivered => Err(failure),
-        removed => {
-            let restored = restore().map_err(DriverFailure::delivered);
-            removed.and(restored)
-        }
-    }
-}
-
 impl Host for Simctl {
     fn launch(&self, params: &AppOpenParams, bundle_id: &str, call: &Call) -> Outcome<()> {
         let mut command = simctl(&["launch"])?;
@@ -205,73 +157,6 @@ impl Host for Simctl {
         let system = |app: &Value| app.as_dictionary().and_then(|app| app.get("ApplicationType")?.as_string()) != Some("User");
         Ok(apps.values().filter_map(|app| describe(app, system(app))).collect())
     }
-
-    /// Reinstalls the app from a copy of itself: the system alone knows every place an app keeps data.
-    fn clear_app_data(&self, bundle_id: &str, call: &Call) -> Outcome<()> {
-        let installed = self.app_dir(bundle_id, call)?;
-        if !installed.components().any(|part| part.as_os_str() == "Containers") {
-            return Err(DriverFailure::unsupported(format!("{}: {bundle_id} belongs to the system, and cannot be reinstalled", call.label())));
-        }
-        let name = installed.file_name().unwrap_or_default();
-        let copy = std::env::temp_dir().join(format!("e2e-app-{}-{}", self.udid, std::process::id()));
-        let _ = std::fs::remove_dir_all(&copy);
-        let failed = |error: std::io::Error| DriverFailure::engine(format!("{}: the app could not be copied: {error}", call.label()));
-        std::fs::create_dir_all(&copy).map_err(failed)?;
-        let app = copy.join(name);
-        let cleared = (|| {
-            let copied = tool::run(Command::new("/bin/cp").arg("-Rc").arg(&installed).arg(&app), call)?;
-            if !copied.ok {
-                return Err(complain(call, &copied));
-            }
-            // Once the app is gone, a cancel must not keep it from coming back.
-            let restore = || self.act(&["install", &self.udid, &app.to_string_lossy()], &call.cleanup(std::time::Duration::from_secs(60)));
-            remove_and_restore(|| self.act(&["uninstall", &self.udid, bundle_id], call), restore)
-        })();
-        let _ = std::fs::remove_dir_all(&copy);
-        cleared
-    }
-
-    fn set_permission(&self, params: &PermissionParams, call: &Call) -> Outcome<()> {
-        let services = services(params.permission);
-        if services.is_empty() {
-            return Err(DriverFailure::unsupported(format!("{}: simctl cannot set this permission on a simulator", call.label()))
-                .with_hint("answer the app's own prompt"));
-        }
-        let action = match params.state {
-            PermissionState::Grant => "grant",
-            PermissionState::Deny => "revoke",
-            PermissionState::Reset => "reset",
-        };
-        self.app_dir(&params.bundle_id, call)?;
-        let change = |service: &str| self.act(&["privacy", &self.udid, action, service, &params.bundle_id], call);
-        change_each(services, params.permission == Permission::All, change)
-    }
-
-    fn clear_keychain(&self, call: &Call) -> Outcome<()> {
-        self.act(&["keychain", &self.udid, "reset"], call)
-    }
-
-    fn fix_status_bar(&self, fixed: bool, call: &Call) -> Outcome<()> {
-        if !fixed {
-            return self.act(&["status_bar", &self.udid, "clear"], call);
-        }
-        let shown =
-            "--time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100";
-        let mut arguments = vec!["status_bar", self.udid.as_str(), "override"];
-        arguments.extend(shown.split(' '));
-        self.act(&arguments, call)?;
-        // It draws the change a few frames later.
-        call.wait(Duration::from_millis(250))
-    }
-
-    /// The runner would have to ask iOS for text that another app copied.
-    fn read_clipboard(&self, call: &Call) -> Option<Outcome<String>> {
-        let read = || {
-            let output = tool::run(simctl(&["pbpaste", &self.udid])?.env("LC_ALL", "en_US.UTF-8"), call)?;
-            if output.ok { Ok(String::from_utf8_lossy(&output.stdout).into_owned()) } else { Err(complain(call, &output)) }
-        };
-        Some(read())
-    }
 }
 
 #[cfg(test)]
@@ -309,53 +194,5 @@ mod tests {
         let found = find_in(&listed, "aa").unwrap();
         assert_eq!((found.name.as_str(), found.os_version.as_deref(), found.booted), ("iPhone 18 Pro", Some("27.0"), true));
         assert_eq!(find_in(&listed, "BB"), None);
-    }
-
-    #[test]
-    fn a_permission_that_fails_after_another_was_set_is_delivered() {
-        let failing = |at: &'static str, failure: DriverFailure| move |service: &str| if service == at { Err(failure.clone()) } else { Ok(()) };
-        let refused = || DriverFailure::engine("Invalid service");
-        let stopped = || DriverFailure::new(DriverErrorCode::Cancelled, "cancelled");
-        let photos = services(Permission::Photos);
-        for failure in [refused(), stopped()] {
-            assert!(change_each(photos, false, failing("photos-add", failure.clone())).unwrap_err().delivered);
-            assert!(!change_each(photos, false, failing("photos", failure)).unwrap_err().delivered);
-        }
-    }
-
-    #[test]
-    fn an_app_comes_back_after_a_removal_that_was_cut_short() {
-        let refused = DriverFailure::engine("simctl said no");
-        let stopped = DriverFailure::new(DriverErrorCode::Cancelled, "cancelled").delivered();
-        for (removed, comes_back) in [(Ok(()), true), (Err(stopped), true), (Err(refused), false)] {
-            let mut restored = false;
-            let outcome = remove_and_restore(
-                || removed.clone(),
-                || {
-                    restored = true;
-                    Ok(())
-                },
-            );
-            assert_eq!((outcome, restored), (removed, comes_back));
-        }
-        assert!(remove_and_restore(|| Ok(()), || Err(DriverFailure::engine("no space"))).unwrap_err().delivered);
-    }
-
-    #[test]
-    fn all_permissions_do_without_a_camera_that_simctl_does_not_know() {
-        let mut asked = Vec::new();
-        let mut refuse = |failure: DriverFailure, permission| {
-            asked.clear();
-            let outcome = change_each(services(permission), permission == Permission::All, |service| {
-                asked.push(service.to_owned());
-                if service == "camera" { Err(failure.clone()) } else { Ok(()) }
-            });
-            (outcome.map_err(|failure| failure.code), asked.len())
-        };
-        let refused = DriverFailure::engine("Invalid service");
-        assert_eq!(refuse(refused.clone(), Permission::All), (Ok(()), services(Permission::All).len()));
-        assert_eq!(refuse(refused.clone(), Permission::Camera), (Err(DriverErrorCode::EngineFailure), 1));
-        assert_eq!(refuse(refused.delivered(), Permission::All).1, 1, "simctl did not run to its end");
-        assert_eq!(refuse(DriverFailure::new(DriverErrorCode::Timeout, "no time"), Permission::All).1, 1);
     }
 }

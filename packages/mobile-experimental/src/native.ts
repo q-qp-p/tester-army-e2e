@@ -1,5 +1,5 @@
 // Written by `node scripts/native/build-native.ts mobile-experimental --types` from crates/e2e-mobile-napi. Do not edit.
-import type { AlertAction, AppInstallParams, AppOpenParams, Appearance, BiometricParams, DeviceInfo, DeviceList, DeviceSessionConfig, DoctorReport, DragParams, EnrollBiometricParams, Envelope, FillParams, FoldPose, ForegroundAppInfo, HardwareButton, ImageFormat, InstalledAppInfo, LocaleChange, LocationParams, LongPressParams, MultiTapParams, Orientation, PermissionParams, Platform, Point, PressKeyParams, RawSnapshot, RemoteKey, ScreenshotParams, SessionInfo, SettleParams, SettleResult, SnapshotParams, SwipeParams, TapParams, TypeParams, VideoStartParams, VideoStopResult } from './wire.ts';
+import type { AlertAction, AppInstallParams, AppOpenParams, Appearance, BiometricParams, DeviceInfo, DeviceList, DeviceSessionConfig, DoctorReport, DragParams, EnrollBiometricParams, Envelope, FillParams, FoldPose, ForegroundAppInfo, HardwareButton, InstalledAppInfo, LocaleChange, LocationParams, LongPressParams, MultiTapParams, Orientation, PermissionParams, Platform, Point, PressKeyParams, RawSnapshot, RemoteKey, ScreenshotParams, SessionInfo, SettleParams, SettleResult, SnapshotParams, SwipeParams, TapParams, TypeParams, VideoStartParams, VideoStopResult } from './wire.ts';
 
 /** Answers the system alert that is up. */
 export declare function alert(sessionId: string, action: AlertAction, call: CallOptions): Promise<Envelope<null>>
@@ -124,14 +124,13 @@ export declare function reserveDevice(platform: Platform, deviceId: string, boot
 export declare function screenshot(sessionId: string, params: ScreenshotParams, call: CallOptions): Promise<Envelope<ScreenshotImage>>
 
 export interface ScreenshotImage {
-  /** The encoded file. */
+  /** The PNG file. */
   data: Buffer
   /** Pixels, as `height` is. */
   width: number
   height: number
   /** Pixels per unit of the session. */
   scale: number
-  format: ImageFormat
 }
 
 /** Turns airplane mode on or off. */

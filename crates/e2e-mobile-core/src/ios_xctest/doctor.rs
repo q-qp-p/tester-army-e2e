@@ -10,11 +10,11 @@ use std::time::SystemTime;
 const RENEW_DAYS: u64 = 14;
 
 fn check_of(name: &str, status: DoctorStatus, detail: impl Into<String>, hint: Option<&str>) -> DoctorCheck {
-    DoctorCheck { name: name.into(), status, detail: detail.into(), hint: hint.map(Into::into) }
+    DoctorCheck { name: name.into(), status, detail: detail.into(), hint: hint.map(Into::into), on_device: false }
 }
 
 fn problem(name: &str, failure: DriverFailure) -> DoctorCheck {
-    DoctorCheck { name: name.into(), status: DoctorStatus::Fail, detail: failure.message, hint: failure.hint }
+    DoctorCheck { name: name.into(), status: DoctorStatus::Fail, detail: failure.message, hint: failure.hint, on_device: false }
 }
 
 pub fn check(device_id: Option<&str>, call: &Call) -> Outcome<Vec<DoctorCheck>> {
@@ -32,18 +32,21 @@ pub fn check(device_id: Option<&str>, call: &Call) -> Outcome<Vec<DoctorCheck>> 
                 format!("{} of {} known devices can be reached", phones.iter().filter(|phone| phone.reachable()).count(), phones.len()),
                 None,
             ));
-            checks.push(signing(device_id, &ThisMac(call)));
+            checks.push(DoctorCheck { on_device: device_id.is_some(), ..signing(device_id, &ThisMac(call)) });
             // It tells of a keychain that was not read in time as of one with no team in it.
             call.check()?;
             match device_id {
                 Some(udid) => match phones.iter().find(|phone| phone.udid.eq_ignore_ascii_case(udid)) {
-                    Some(phone) => checks.extend(state_of(phone, call)?),
-                    None => checks.push(check_of(
-                        "device",
-                        DoctorStatus::Fail,
-                        format!("this Mac knows no iPhone or iPad {udid}"),
-                        Some("connect it with a cable and trust this Mac"),
-                    )),
+                    Some(phone) => checks.extend(state_of(phone, call)?.into_iter().map(DoctorCheck::on_device)),
+                    None => checks.push(
+                        check_of(
+                            "device",
+                            DoctorStatus::Fail,
+                            format!("this Mac knows no iPhone or iPad {udid}"),
+                            Some("connect it with a cable and trust this Mac"),
+                        )
+                        .on_device(),
+                    ),
                 },
                 None => checks.extend(phones.iter().filter(|phone| phone.reachable()).filter_map(Phone::obstacle).map(|failure| warning("device", failure))),
             }
