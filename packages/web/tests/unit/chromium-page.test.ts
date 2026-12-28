@@ -2525,6 +2525,18 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('taps a button below the fold in a rotateY card that skips its content with content-visibility:auto', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<div id="pane" style="overflow:auto;width:420px;height:360px;perspective:900px"></div><p id="out"></p>';
+        for (let i = 1; i < 7; i++) pane.innerHTML += '<article style="height:220px;margin:16px;padding:12px;transform:rotateY(50deg);content-visibility:auto"><h3>Deal ' + i + '</h3><button onclick="out.textContent = this.textContent">Order ' + i + '</button></article>'`);
+      await performOnNode(own, registry, (await nodesOn(own, role('button', 'Order 3')))[0]!.ref, { kind: 'tap' }, call(3_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `out.textContent`)).toBe('Order 3');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('taps a custom element below the fold whose own scrollIntoView scrolls only its list', async () => {
     const own = await tab('/own-scroll-into-view');
     try {
