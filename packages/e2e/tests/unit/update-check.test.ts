@@ -133,7 +133,7 @@ describe('update check', () => {
         mkdirSync(path.join(root, 'tests'));
         return path.join(root, 'tests');
       },
-      'bun run e2e upgrade',
+      'bunx e2e upgrade',
     ],
   ])('names the upgrade command for %s', async (_name, project, command) => {
     const { options, output } = setup({ fetch: registry('0.22.0') });

@@ -228,7 +228,7 @@ describe('manager commands', () => {
       ['npm run test:e2e', 'npm exec -- e2e guide', 'npm install --save-dev ai'],
       ['pnpm test:e2e', 'pnpm exec e2e guide', 'pnpm add -D ai'],
       ['yarn test:e2e', 'yarn exec -- e2e guide', 'yarn add -D ai'],
-      ['bun run test:e2e', 'bun run e2e guide', 'bun add -d ai'],
+      ['bun run test:e2e', 'bunx e2e guide', 'bun add -d ai'],
     ]);
   });
 

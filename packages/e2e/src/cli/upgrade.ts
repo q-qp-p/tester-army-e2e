@@ -7,7 +7,7 @@ import { installedPackage } from '../internal/installed-package.ts';
 import { detectWorkspacePackageManager, execCommand, installCommand, LOCKFILE_NAMES, type PackageManager } from '../internal/package-manager.ts';
 import { isCiMode } from '@e2e-dev/core/lib/config/ci';
 import { insideProjectRoot, realpathOfExisting } from '@e2e-dev/core/lib/internal/paths';
-import { DEPENDENCY_SECTIONS, RUNNER } from '../internal/project-package.ts';
+import { DEPENDENCY_SECTIONS, RUNNER, SCOPE } from '../internal/project-package.ts';
 import { compareVersions, parseVersion, satisfies } from '../internal/semver.ts';
 import type { UpgradeOutcome, UpgradeResult } from '../telemetry/events.ts';
 import {
@@ -42,7 +42,6 @@ interface SpawnOutcome {
   readonly error?: Error | undefined;
 }
 
-const SCOPE = '@e2e-dev/';
 const DEFAULT_REGISTRY = 'https://registry.npmjs.org/';
 const RELEASES_URL = 'https://github.com/e2e-inc/e2e/releases/tag/';
 const REGISTRY_TIMEOUT_MS = 15_000;

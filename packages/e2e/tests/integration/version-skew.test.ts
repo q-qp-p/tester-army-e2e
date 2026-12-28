@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -117,5 +117,38 @@ it('surfaces INVALID_CONFIG through loadConfigModule, collect, and CLI exit code
   await expect(collect(config, ['tests/good.e2e.mjs'])).rejects.toMatchObject({
     code: 'INVALID_CONFIG',
     message: expect.stringContaining(`@e2e-dev/core 0.0.0-cli (${skewedRoot})`),
+  });
+});
+
+it('tells the user to upgrade when an installed @e2e-dev package predates this e2e', async () => {
+  const projectRoot = path.join(dir, 'old-engine');
+  const scope = path.join(projectRoot, 'node_modules', '@e2e-dev');
+  const oldEngine = path.join(scope, 'web');
+  mkdirSync(path.join(oldEngine, 'dist'), { recursive: true });
+  mkdirSync(path.join(projectRoot, 'tests'));
+  symlinkSync(coreRoot, path.join(scope, 'core'), 'junction');
+  symlinkSync(e2eRoot, path.join(projectRoot, 'node_modules', 'e2e'), 'junction');
+  writeFileSync(path.join(projectRoot, 'package.json'), JSON.stringify({ type: 'module', devDependencies: { 'e2e': '*', '@e2e-dev/web': '^0.17.2' } }));
+  writeFileSync(path.join(projectRoot, 'package-lock.json'), '{}');
+  writeFileSync(path.join(oldEngine, 'package.json'), JSON.stringify({ name: '@e2e-dev/web', version: '0.17.2', type: 'module', exports: './dist/index.js' }));
+  writeFileSync(path.join(oldEngine, 'dist', 'index.js'), "import { removedHelper } from '@e2e-dev/core/engine';\nexport const web = removedHelper;\n");
+  const advice = `@e2e-dev/web 0.17.2 does not match e2e ${version}; update them together: in the folder whose package.json lists both versions, run npm exec -- e2e upgrade ${version}; if a catalog or another package.json sets one, edit it there`;
+
+  writeFileSync(path.join(projectRoot, 'e2e.config.mjs'), "import { web } from '@e2e-dev/web';\nexport default { targets: [{ name: 'web', engine: web() }] };\n");
+  const cli = spawnSync(process.execPath, [cliBin, 'list'], { cwd: projectRoot, encoding: 'utf8' });
+  const output = `${cli.stdout}${cli.stderr}`;
+  expect(output).toContain('CONFIG_LOAD_FAILED');
+  expect(output).toContain("does not provide an export named 'removedHelper'");
+  expect(output).toContain(advice);
+  expect(cli.status).toBe(2);
+
+  writeFileSync(path.join(projectRoot, 'tests', 'old.e2e.mjs'), "import '@e2e-dev/web';\n");
+  const config = resolveConfig(
+    { targets: [{ name: 'local', engine: stubEngine('local') }], tests: ['tests/**/*.e2e.mjs'] },
+    { projectRoot, env: {} as NodeJS.ProcessEnv },
+  );
+  await expect(collect(config, ['tests/old.e2e.mjs'])).rejects.toMatchObject({
+    code: 'COLLECTION_ERROR',
+    message: expect.stringContaining(advice),
   });
 });

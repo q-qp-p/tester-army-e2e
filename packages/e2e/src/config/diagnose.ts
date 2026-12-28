@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { TRACE_SCHEMA_VERSION } from '@e2e-dev/core/lib/cache/trace';
 import { withHint } from '@e2e-dev/core/lib/internal/errors';
 import { isPlainObject } from '@e2e-dev/core/lib/internal/options';
-import { addDevDependencyCommand, detectPackageManager } from '../internal/package-manager.ts';
+import { packageVersion } from '@e2e-dev/core/lib/internal/package-version';
+import { addDevDependencyCommand, detectPackageManager, detectWorkspacePackageManager, execCommand } from '../internal/package-manager.ts';
+import { RUNNER, SCOPE } from '../internal/project-package.ts';
 import { didYouMean, suggest } from '@e2e-dev/core/lib/internal/suggest';
 
 export const RUNTIME_EXPORTS: readonly string[] = [
@@ -52,6 +54,8 @@ const REMOVED_EXPORTS: Readonly<Record<string, Readonly<Record<string, string>>>
 interface Manifest {
   readonly path: string;
   readonly dir: string;
+  readonly name: string | undefined;
+  readonly version: string | undefined;
   readonly packageManager: string | undefined;
   readonly dependencies: ReadonlySet<string>;
 }
@@ -74,11 +78,16 @@ function bunBuildErrors(cause: unknown): string | undefined {
 }
 
 function syntaxErrorLocation(cause: unknown, message: string): string {
-  if (!(cause instanceof SyntaxError)) return '';
+  const source = syntaxErrorSource(cause);
+  return source === undefined || message.includes(source.shown) ? '' : ` (${source.file}:${source.line})`;
+}
+
+function syntaxErrorSource(cause: unknown): { readonly shown: string; readonly file: string; readonly line: string } | undefined {
+  if (!(cause instanceof SyntaxError)) return undefined;
   const located = /^(.+?):(\d+)\n/.exec(cause.stack ?? '');
-  if (located === null || message.includes(located[1]!)) return '';
-  const file = located[1]!.startsWith('file:') ? fileURLToPath(located[1]!) : located[1]!;
-  return ` (${file}:${located[2]})`;
+  if (located === null) return undefined;
+  const shown = located[1]!;
+  return { shown, file: shown.startsWith('file:') ? fileURLToPath(shown) : shown, line: located[2]! };
 }
 
 function moduleErrorHint(message: string, cause: unknown, importer: string): string {
@@ -110,9 +119,26 @@ function moduleErrorHint(message: string, cause: unknown, importer: string): str
   const cjsHint = commonJsErrorHint(message, cause);
   if (cjsHint !== '') return cjsHint;
   const missingExport = /The requested module '([^']+)' does not provide an export named '([^']+)'/.exec(message);
-  if (missingExport !== null) return missingExportHint(missingExport[1]!, missingExport[2]!);
+  if (missingExport !== null) {
+    return versionMismatchHint(missingExport[1]!, cause, importer) ?? missingExportHint(missingExport[1]!, missingExport[2]!);
+  }
   const bunMissingExport = /^Export named '([^']+)' not found in module '([^']+)'/.exec(message);
   return bunMissingExport === null ? '' : missingExportHint(ownEntrySpecifier(bunMissingExport[2]!) ?? bunMissingExport[2]!, bunMissingExport[1]!);
+}
+
+function versionMismatchHint(specifier: string, cause: unknown, importer: string): string | undefined {
+  const file = syntaxErrorSource(cause)?.file;
+  if (file === undefined || !file.split(path.sep).includes('node_modules') || !isE2EPackage(packageNameOf(specifier))) return undefined;
+  const owner = nearestManifest(path.dirname(file));
+  if (owner?.name?.startsWith(SCOPE) !== true) return undefined;
+  const installed = owner.version === undefined ? owner.name : `${owner.name} ${owner.version}`;
+  const project = nearestManifest(path.dirname(importer))?.dir ?? path.dirname(importer);
+  const upgrade = execCommand(detectWorkspacePackageManager(project).manager, `e2e upgrade ${E2E_VERSION}`);
+  return `${installed} does not match e2e ${E2E_VERSION}; update them together: in the folder whose package.json lists both versions, run ${upgrade}; if a catalog or another package.json sets one, edit it there`;
+}
+
+function isE2EPackage(name: string): boolean {
+  return name === RUNNER || name.startsWith(SCOPE);
 }
 
 function commonJsErrorHint(message: string, cause: unknown): string {
@@ -134,6 +160,7 @@ function commonJsErrorHint(message: string, cause: unknown): string {
 }
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const E2E_VERSION = packageVersion(import.meta.url, '../../package.json', '0.0.0');
 
 function ownEntrySpecifier(file: string): string | undefined {
   const entry = /^(?:dist|src)\/(.+)\.[jt]s$/.exec(path.relative(PACKAGE_ROOT, file).replaceAll('\\', '/'))?.[1];
@@ -210,6 +237,8 @@ function nearestManifest(dir: string): Manifest | undefined {
         return {
           path: manifestPath,
           dir: current,
+          name: typeof parsed['name'] === 'string' ? parsed['name'] : undefined,
+          version: typeof parsed['version'] === 'string' ? parsed['version'] : undefined,
           packageManager: typeof parsed['packageManager'] === 'string' ? parsed['packageManager'] : undefined,
           dependencies,
         };

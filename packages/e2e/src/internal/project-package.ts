@@ -3,6 +3,7 @@ import { isPlainObject } from '@e2e-dev/core/lib/internal/options';
 import { detectWorkspacePackageManager, readPackageManifest, type PackageManager } from './package-manager.ts';
 
 export const RUNNER = 'e2e';
+export const SCOPE = '@e2e-dev/';
 
 export const DEPENDENCY_SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies'] as const;
 

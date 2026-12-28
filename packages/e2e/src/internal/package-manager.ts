@@ -206,7 +206,7 @@ export function execCommand(manager: PackageManager, command: string): string {
     case 'yarn':
       return `yarn exec -- ${command}`;
     case 'bun':
-      return `bun run ${command}`;
+      return `bunx ${command}`;
   }
 }
 

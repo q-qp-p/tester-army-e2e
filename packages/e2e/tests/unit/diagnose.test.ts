@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { explainModuleError, RUNTIME_EXPORTS } from '../../src/config/diagnose.ts';
 
@@ -109,6 +109,65 @@ describe('explainModuleError', () => {
     expect(explainModuleError(unknown, importer)).toBe(unknown.message);
     const other = missing('lodash', 'nope');
     expect(explainModuleError(other, importer)).toBe(other.message);
+  });
+
+  describe('a package that imports a name this e2e does not export', () => {
+    const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
+
+    function missingExport(name: string, specifier: string, exportName: string): Error {
+      const root = path.join(dir, 'node_modules', '.pnpm', `${name.replace('/', '+')}@0.17.2`, 'node_modules', name);
+      const file = path.join(root, 'dist', 'provider.js');
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name, version: '0.17.2' }));
+      const cause = new SyntaxError(`The requested module '${specifier}' does not provide an export named '${exportName}'`);
+      cause.stack = `${pathToFileURL(file).href}:12\nimport { ${exportName} } from '${specifier}';\n         ^\nSyntaxError: ${cause.message}`;
+      return cause;
+    }
+
+    it.each([
+      ['@e2e-dev/core/engine', 'isProviderRecording'],
+      ['@e2e-dev/core/engine', 'ProviderRecording'],
+      ['e2e/engine', 'obj'],
+      ['e2e', 'expct'],
+      ['e2e/agent', 'createAgent'],
+      ['@e2e-dev/mobile', 'mobile'],
+    ])('tells an @e2e-dev/* package importing %s %s to match the installed e2e', (specifier, exportName) => {
+      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ devDependencies: { 'e2e': '*', '@e2e-dev/web': '^0.17.2' } }));
+      writeFileSync(path.join(dir, 'pnpm-lock.yaml'), '');
+      const explained = explainModuleError(missingExport('@e2e-dev/web', specifier, exportName), importer);
+      expect(explained.slice(explained.indexOf('; ') + 2)).toBe(
+        `@e2e-dev/web 0.17.2 does not match e2e ${version}; update them together: in the folder whose package.json lists both versions, run pnpm exec e2e upgrade ${version}; if a catalog or another package.json sets one, edit it there`,
+      );
+    });
+
+    it('names the workspace package manager for a test file inside a member', () => {
+      const app = path.join(dir, 'apps', 'web');
+      mkdirSync(path.join(app, 'tests'), { recursive: true });
+      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ workspaces: ['apps/*'] }));
+      writeFileSync(path.join(dir, 'bun.lock'), '');
+      writeFileSync(path.join(app, 'package.json'), '{}');
+      const cause = missingExport('@e2e-dev/web', '@e2e-dev/core/engine', 'obj');
+      expect(explainModuleError(cause, path.join(app, 'tests', 'cart.e2e.ts'))).toContain(`, run bunx e2e upgrade ${version};`);
+    });
+
+    it('keeps the typo hint for a project file whose package name starts with @e2e-dev/', () => {
+      const member = path.join(dir, 'packages', 'shared');
+      mkdirSync(member, { recursive: true });
+      writeFileSync(path.join(member, 'package.json'), JSON.stringify({ name: '@e2e-dev/shared', version: '1.0.0' }));
+      const file = path.join(member, 'index.ts');
+      const cause = new SyntaxError("The requested module 'e2e' does not provide an export named 'expct'");
+      cause.stack = `${pathToFileURL(file).href}:1\nimport { expct } from 'e2e';\n         ^\nSyntaxError: ${cause.message}`;
+      expect(explainModuleError(cause, importer)).toBe(`${cause.message} (${file}:1); did you mean "expect"?`);
+    });
+
+    it.each([
+      ['@testingbot/e2e', 'e2e/engine'],
+      ['@e2e-dev/web', 'ws'],
+      ['@e2e-dev/web', './links.js'],
+    ])('keeps the plain error when %s imports a missing name from %s', (name, specifier) => {
+      const cause = missingExport(name, specifier, 'nope');
+      expect(explainModuleError(cause, importer)).toBe(`${cause.message} (${fileURLToPath(/^(.+?):12\n/.exec(cause.stack!)![1]!)}:12)`);
+    });
   });
 
   it('passes any other failure through unchanged', () => {
