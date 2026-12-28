@@ -1011,6 +1011,8 @@ describe('checkout', { serial: true }, () => {
   during the launch, every member skips instead.
 - If a retry is interrupted or never reaches its members, they keep the
   verdicts and durations of the last attempt that ran them.
+- If a member fails and `afterAll` also fails, the group stops without a
+  retry. The report keeps the member's failure and the hook error.
 
 | Throws | When |
 | --- | --- |

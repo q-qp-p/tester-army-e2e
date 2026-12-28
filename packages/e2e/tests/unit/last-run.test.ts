@@ -342,6 +342,20 @@ describe('retainCollectedHistory', () => {
     expect(group?.attempts[0]).not.toHaveProperty('error');
   });
 
+  it('keeps the suite failure when the member that failed before it retires', () => {
+    const hook = { code: 'HOOK_FAILED', phase: 'afterAll', message: 'reset failed' };
+    const cleanup = { code: 'ERROR', phase: 'cleanup', message: 'close failed' };
+    const group = retained({
+      id: 'attempt',
+      status: 'failed',
+      error: { code: 'ERROR', message: 'failed b' },
+      secondaryErrors: [hook, cleanup],
+      members: [member('a', 'passed'), member('b', 'failed')],
+      artifacts: [],
+    });
+    expect(group).toMatchObject({ status: 'failed', memberTestIds: ['a'], attempts: [{ status: 'failed', error: hook, secondaryErrors: [cleanup] }] });
+  });
+
   it('keeps the group failed when a retry failed on a remaining member after the retired one failed first', () => {
     const group = retained(
       { id: 'first', status: 'failed', error: { code: 'ERROR', message: 'failed b' }, members: [member('a', 'passed'), member('b', 'failed')], artifacts: [] },

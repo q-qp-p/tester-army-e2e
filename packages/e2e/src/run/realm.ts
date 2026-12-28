@@ -168,8 +168,8 @@ export class RealmManager {
     });
   }
 
-  async leave(realm: Realm): Promise<void> {
-    await this.leaveFinished(realm, []);
+  leave(realm: Realm): Promise<SerializedError | undefined> {
+    return this.leaveFinished(realm, []);
   }
 
   private async inRealm<T>(realm: Realm, work: (hooks: SuiteHookRunner) => Promise<T>): Promise<T> {

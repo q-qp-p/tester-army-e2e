@@ -193,6 +193,10 @@ function withoutRetired(attempt: ReportSerialAttempt, has: (testId: string) => b
   const settled = members.every((member) => member.status === 'passed' || (member.status === 'skipped' && !UNDELIVERED_SKIPS.has(member.skip?.cause ?? 'infrastructure-unavailable')));
   const hookFailed = attempt.error !== undefined && isSuiteHookFailure(attempt.error);
   if (retired.length === 0 || attempt.status === 'interrupted' || !settled || hookFailed) return { ...attempt, members, artifacts };
+  const hook = attempt.secondaryErrors?.find(isSuiteHookFailure);
+  if (hook !== undefined) {
+    return { ...attempt, members, artifacts, status: 'failed', error: hook, secondaryErrors: attempt.secondaryErrors.filter((error) => error !== hook) };
+  }
   const { error: _retiredError, ...rest } = attempt;
   return { ...rest, status: 'passed', members, artifacts };
 }
