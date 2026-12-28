@@ -107,7 +107,7 @@ function errorBody(clean: Clean, error: ReportError, actor?: string): string {
   return clean(junitErrorBody(error, actor));
 }
 
-function resultStatus(status: ReportResult['status']): CtrfStatus {
+function ctrfStatus(status: ReportResult['status'] | AttemptView['status'] | ReportStep['status']): CtrfStatus {
   switch (status) {
     case 'passed':
     case 'flaky':
@@ -118,31 +118,6 @@ function resultStatus(status: ReportResult['status']): CtrfStatus {
     case 'skipped':
       return 'skipped';
     case 'interrupted':
-      return 'other';
-  }
-}
-
-function attemptStatus(status: AttemptView['status']): CtrfStatus {
-  switch (status) {
-    case 'passed':
-      return 'passed';
-    case 'failed':
-    case 'timed-out':
-      return 'failed';
-    case 'skipped':
-      return 'skipped';
-    case 'interrupted':
-      return 'other';
-  }
-}
-
-function stepStatus(status: ReportStep['status']): CtrfStatus {
-  switch (status) {
-    case 'passed':
-      return 'passed';
-    case 'failed':
-    case 'timed-out':
-      return 'failed';
     case 'blocked':
     case 'cancelled':
       return 'other';
@@ -185,7 +160,7 @@ function stepName(step: ReportStep, clean: Clean): string {
 function renderStep(step: ReportStep, clean: Clean): CtrfStep {
   return {
     name: stepName(step, clean),
-    status: stepStatus(step.status),
+    status: ctrfStatus(step.status),
     extra: {
       [EXTRA]: {
         status: step.status,
@@ -223,7 +198,7 @@ function renderRetryAttempt(view: AttemptView, number: number, options: CtrfRepo
   const error = endedOnError(view.status) ? view.error : undefined;
   return {
     attempt: number,
-    status: attemptStatus(view.status),
+    status: ctrfStatus(view.status),
     ...attemptFields(view, clean),
     ...(error === undefined ? {} : { message: clean(error.message), trace: errorBody(clean, error, failedStepActor(view)) }),
     ...(files.length === 0 ? {} : { attachments: files }),
@@ -266,7 +241,7 @@ function renderResult(result: ReportResult, groups: ReadonlyMap<string, ReportSe
   const view = outcome(setupHistory(result), groups);
   const { before, represented, after } = representedAttempts(view.attempts, view.verdict);
   const agent = result.agent === 'default' ? '' : ` [${result.agent}]`;
-  const status = resultStatus(result.status);
+  const status = ctrfStatus(result.status);
   const flaky =
     result.serialGroupId === undefined
       ? result.status === 'flaky'
