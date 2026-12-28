@@ -3,7 +3,7 @@ import type { JsonValue } from '../types.ts';
 import { isLiteral } from '../agent/derived.ts';
 import type { RecordedAction } from './trace.ts';
 import { priorScopeLabel, resultScopeLabel, scopeBeforeTap } from '../agent/container-label.ts';
-import { redactNode, type NodeRedaction, type RedactedNode } from '../agent/observation.ts';
+import { INTERACTIVE_ROLES, redactNode, type NodeRedaction, type RedactedNode } from '../agent/observation.ts';
 import { shownText } from '../engine/resolve.ts';
 import { isPlainObject } from '../internal/options.ts';
 import { CLOCK_TIME, DAY_MONTH_DATE, ISO_DATE, MONTH_DAY_DATE } from '../internal/dates.ts';
@@ -234,7 +234,7 @@ function evaluate(check: ReplayCheck, nodes: readonly RedactedNode[], supporting
   switch (check.check) {
     case 'visible':
       if (check.testId) return supporting || !(resultText(node) || node.value);
-      if (!check.name) return true;
+      if (!check.name || node.role === 'dialog' || INTERACTIVE_ROLES.has(node.role ?? '')) return true;
       if (node.text?.trim()) return normalizeText(node.text) === normalizeText(check.name);
       return normalizeText(check.name).includes(normalizeText(resultText(node)));
     case 'checked':

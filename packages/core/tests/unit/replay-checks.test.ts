@@ -150,6 +150,13 @@ describe('replay checks', () => {
     expect(checkFailure([{ testId: 'result', check: 'contains', expected: 'Saved' }], [], [denied])).toBe('missing-positive-result');
   });
 
+  it('takes the name of a dialog or a control as what it is, whatever text it holds', () => {
+    const dialog = node('settings', { role: 'dialog', name: 'Settings', children: [node('theme', { text: 'Choose your theme' }), node('close', { role: 'button', name: 'Close' })] });
+    const remove = node('remove', { role: 'button', name: 'Remove item', text: 'x' });
+    expect(checkFailure([{ role: 'dialog', name: 'Settings', check: 'visible' }], [], [dialog])).toBeUndefined();
+    expect(checkFailure([{ role: 'button', name: 'Remove item', check: 'visible' }], [], [remove])).toBeUndefined();
+  });
+
   it('does not credit typing when the saved message already showed', () => {
     const checks = [saved, { testId: 'title', check: 'value', expected: 'Plan' }] as const;
     const title = node('field', { testId: 'title', value: 'Plan' });
