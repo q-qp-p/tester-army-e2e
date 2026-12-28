@@ -264,18 +264,21 @@ const PAGE_READ = `function (readSemantics, options, selectors, base64, enterFra
   const getAttr = (el, attr) => rawGetAttribute.call(el, attr);
   const rootNodeOf = (node) => (typeof getRootNodeFn === 'function' ? getRootNodeFn.call(node) : node.getRootNode());
   const normalizeText = (text) => text.replace(/[\\u200b\\u00ad]/g, '').trim().replace(/\\s+/g, ' ');
+  const skipForText = (element) => {
+    const name = nodeNameOf(element);
+    const head = ownerDocOf(element).head;
+    return name === 'SCRIPT' || name === 'NOSCRIPT' || name === 'STYLE' || (head !== null && head.contains(element));
+  };
   const domTexts = new Map();
   const domTextOf = (root) => {
     let full = domTexts.get(root);
     if (full !== undefined) return full;
     full = '';
-    const name = nodeNameOf(root);
-    const head = ownerDocOf(root).head;
-    if (name === 'SCRIPT' || name === 'NOSCRIPT' || name === 'STYLE' || (head !== null && head.contains(root))) {
+    if (skipForText(root)) {
       domTexts.set(root, full);
       return full;
     }
-    if (name === 'INPUT' && (root.type === 'submit' || root.type === 'button' || root.type === 'reset')) {
+    if (nodeNameOf(root) === 'INPUT' && (root.type === 'submit' || root.type === 'button' || root.type === 'reset')) {
       full = getInputValue ? getInputValue.call(root) : root.value;
     } else {
       for (let child = firstChildOf(root); child !== null; child = nextSiblingOf(child)) {
@@ -373,11 +376,6 @@ const PAGE_READ = `function (readSemantics, options, selectors, base64, enterFra
   const textTests = textPatterns.map(compilePageText);
   const textHits = textPatterns.map(() => []);
   if (textPatterns.some((pattern) => pattern.innermost)) {
-    const skipForText = (element) => {
-      const name = nodeNameOf(element);
-      const head = ownerDocOf(element).head;
-      return name === 'SCRIPT' || name === 'NOSCRIPT' || name === 'STYLE' || (head !== null && head.contains(element));
-    };
     for (let index = 0; index < textPatterns.length; index += 1) {
       if (!textPatterns[index].innermost) continue;
       const test = textTests[index];
@@ -432,7 +430,6 @@ const PAGE_READ = `function (readSemantics, options, selectors, base64, enterFra
   }
   let labelMatches;
   if (Array.isArray(labelPatterns) && labelPatterns.length > 0) {
-    const normalizeLabel = (text) => text.replace(/[\\u200b\\u00ad]/g, '').trim().replace(/\\s+/g, ' ');
     // Each tree's controls with their labels, read once from the labels' built-in \`control\` getter: reading \`labels\`
     // element by element walks the whole document for each one, and the browser gives only a labelable control a label.
     const labelsByRoot = new Map();
@@ -475,25 +472,9 @@ const PAGE_READ = `function (readSemantics, options, selectors, base64, enterFra
       }
       const ariaLabel = getAttr(element, 'aria-label');
       if (ariaLabel !== null && ariaLabel.trim() !== '') return [ariaLabel];
-      const associated = labelsOf(element);
-      if (associated.length > 0) {
-        const out = [];
-        for (const label of associated) out.push(domTextOf(label));
-        return out;
-      }
-      return [];
+      return labelsOf(element).map((label) => domTextOf(label));
     };
-    const labelTests = labelPatterns.map((pattern) => {
-      if (pattern.kind === 'regexp') {
-        const re = new RegExp(pattern.source, pattern.flags);
-        return (value) => {
-          re.lastIndex = 0;
-          return re.test(value);
-        };
-      }
-      const needle = normalizeLabel(pattern.value).toLowerCase();
-      return (value) => normalizeLabel(value).toLowerCase().includes(needle);
-    });
+    const labelTests = labelPatterns.map(compilePageText);
     labelMatches = labelPatterns.map(() => []);
     for (const id of read.ids) {
       const element = registry?.get(id)?.deref();
@@ -781,7 +762,7 @@ async function readFrame(walk: Walk, frameId: string, depth: number, budget: num
   }
   const { nodes } = read;
   const ids = [...read.ids];
-  if (!Array.isArray(ids) || ids.length !== nodes.length || nodes.length === 0) throw stale('the page had no document to read');
+  if (ids.length !== nodes.length || nodes.length === 0) throw stale('the page had no document to read');
   const frameNow = page.frame(frameId);
   const shown = frameNow?.url ?? read.href;
   const location = depth === 0 ? observedLocation(read.href, shown, settings.site) : read.href;
@@ -828,6 +809,13 @@ function indexDocument(walk: Walk, read: DocumentRead, ids: string[], frameId: s
 
 function addAll(into: Set<string>, ids: Iterable<string>): void {
   for (const id of ids) into.add(id);
+}
+
+function addAllByIndex(into: readonly Set<string>[], matches: readonly Set<string>[]): void {
+  for (const [index, ids] of matches.entries()) {
+    const target = into[index];
+    if (target !== undefined) addAll(target, ids);
+  }
 }
 
 function isObservedChild(expected: FrameDocument | undefined, selected: ReadonlyMap<string, ReadonlySet<string>>, frameSelectors: readonly string[] | undefined, child: string, childFrame: CdpFrame): boolean {
@@ -915,18 +903,12 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     for (const [id, found] of inner.labels) labels.set(id, found);
     for (const [matchedSelector, matched] of inner.selected) {
       const into = selected.get(matchedSelector) ?? new Set<string>();
-      for (const id of matched) into.add(id);
+      addAll(into, matched);
       selected.set(matchedSelector, into);
     }
-    for (const [patternIndex, matched] of inner.textMatches.entries()) {
-      const into = textMatches[patternIndex];
-      if (into !== undefined) for (const id of matched) into.add(id);
-    }
-    for (const [patternIndex, matched] of inner.labelMatches.entries()) {
-      const into = labelMatches[patternIndex];
-      if (into !== undefined) for (const id of matched) into.add(id);
-    }
-    for (const id of inner.valued) valued.add(id);
+    addAllByIndex(textMatches, inner.textMatches);
+    addAllByIndex(labelMatches, inner.labelMatches);
+    addAll(valued, inner.valued);
   }
   return {
     tree: assembleTree(nodes, ids, framePath, children),
