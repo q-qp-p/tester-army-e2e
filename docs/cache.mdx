@@ -129,7 +129,7 @@ In the JSON report, `step.cache.write` records what happened to the entry:
 | `kept` | Existing entry left as is, including any file [you edited](#review-and-edit-recordings). |
 | `unconfirmed` | Not saved because the test failed before a later check confirmed the step. |
 | `evicted` | Deleted because the replay failed, needed repair, or wasn't confirmed before a failure. Files you edited are never evicted. |
-| `no-change` | Not saved because the step had no valid replay checks, or they were all true before the step (including steps that only touch a [cross-origin iframe](/reference/web#framelocator)). Such a step runs live on every run. |
+| `no-change` | Not saved because the step had no valid replay checks, or they were all true before the step (including steps that only touch a [cross-origin iframe](/reference/web#framelocator)). Also not saved when the engine couldn't confirm that an action happened, or an unexpected alert appeared. A step that isn't saved runs live on the next run. |
 | `not-written` | Not saved because the cache store rejected it or failed to write it (for example, exceeding the size limit). |
 
 If a test fails partway through, e2e still saves earlier steps that a later
