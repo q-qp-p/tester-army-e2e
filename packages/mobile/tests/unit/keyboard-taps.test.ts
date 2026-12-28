@@ -374,10 +374,10 @@ describe('keyboard tap safety', () => {
     h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, nodes, keyboard }));
     const enter = { kind: 'press', key: 'Enter' } as const;
     await expect(h.handle.perform!(search.ref, enter, operation())).rejects.toMatchObject({ code: 'NODE_STALE', retryable: true });
-    expect(h.fake.methods()).not.toContain('command.keyboard');
+    expect(h.fake.methods()).not.toContain('interactions.type');
     const focused = await observed(h, 'Search');
     await h.handle.perform!(focused.ref, enter, operation());
-    expect(h.fake.lastArgs('command.keyboard')).toEqual({ action: 'enter' });
+    expect(h.fake.lastArgs('interactions.type')).toEqual({ text: '\n' });
     expect(h.fake.methods()).not.toContain('interactions.press');
   });
 

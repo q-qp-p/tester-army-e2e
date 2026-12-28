@@ -156,6 +156,126 @@ describe('input freshness', () => {
     expect(h.fake.lastArgs('interactions.fill')).toEqual({ ref: name === 'Password' ? '@e8' : '@e7', text: value });
   });
 
+  it.each(['TEXT_INPUT_NOT_FOCUSED', 'TEXT_INPUT_SYNTHESIS_UNAVAILABLE'] as const)(
+    'falls back to the keyboard command for Enter when typing a newline returns %s',
+    async (runnerErrorCode) => {
+      const h = harness();
+      await openHandle(h);
+      h.fake.respond('command.keyboard', (args) => ((args as { action?: string }).action === 'status' ? { visible: true } : {}));
+      h.fake.respond('interactions.type', () => {
+        throw new AppError('COMMAND_FAILED', 'Typing newline refused before dispatch', { runnerErrorCode });
+      });
+      await h.handle.keyboard!.press({ key: 'Enter' }, operation());
+      expect(h.fake.lastArgs('interactions.type')).toEqual({ text: '\n' });
+      expect(h.fake.lastArgs('command.keyboard')).toEqual({ action: 'enter' });
+    },
+  );
+
+  it('does not fall back to the keyboard command for Enter when typing fails with an unknown dispatch or after cancellation', async () => {
+    const h = harness();
+    await openHandle(h);
+    h.fake.respond('command.keyboard', (args) => ((args as { action?: string }).action === 'status' ? { visible: true } : {}));
+    h.fake.respond('interactions.type', () => {
+      throw new AppError('COMMAND_FAILED', 'Main thread timed out', { runnerErrorCode: 'MAIN_THREAD_TIMEOUT', dispatched: 'unknown' });
+    });
+    await expect(h.handle.keyboard!.press({ key: 'Enter' }, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    expect(h.fake.calls.filter((call) => call.method === 'command.keyboard').map((call) => call.args)).toEqual([{ action: 'status' }]);
+
+    const controller = new AbortController();
+    h.fake.respond('interactions.type', () => {
+      controller.abort();
+      throw new AppError('COMMAND_FAILED', 'No focused text input was available for typing', { runnerErrorCode: 'TEXT_INPUT_NOT_FOCUSED' });
+    });
+    await expect(h.handle.keyboard!.press({ key: 'Enter' }, operation(controller.signal))).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(h.fake.calls.filter((call) => call.method === 'command.keyboard').map((call) => call.args)).toEqual([
+      { action: 'status' },
+      { action: 'status' },
+    ]);
+
+    h.fake.respond('command.keyboard', () => {
+      throw new AppError('COMMAND_FAILED', 'Runner wedged', { runnerErrorCode: 'RUNNER_WEDGED' });
+    });
+    await expect(h.handle.keyboard!.press({ key: 'Enter' }, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    expect(h.fake.calls.filter((call) => call.method === 'command.keyboard').map((call) => call.args)).toEqual([
+      { action: 'status' },
+      { action: 'status' },
+      { action: 'status' },
+    ]);
+  });
+
+  it.each([
+    ['hidden', () => ({ visible: false })],
+    ['unreadable', () => {
+      throw new AppError('COMMAND_FAILED', 'Could not determine whether the software keyboard is visible', {
+        runnerErrorCode: 'OBSERVATION_UNAVAILABLE',
+        dispatched: 'no',
+      });
+    }],
+  ] as const)('sends Enter through the keyboard command without typing a newline when keyboard status is %s', async (_state, respond) => {
+    const h = harness();
+    await openHandle(h);
+    h.fake.respond('command.keyboard', (args) => ((args as { action?: string }).action === 'status' ? respond() : {}));
+    await h.handle.keyboard!.press({ key: 'Enter' }, operation());
+    expect(h.fake.calls.filter((call) => call.method === 'command.keyboard').map((call) => call.args)).toEqual([
+      { action: 'status' },
+      { action: 'enter' },
+    ]);
+    expect(h.fake.methods()).not.toContain('interactions.type');
+  });
+
+  it('reuses a fresh snapshot keyboard reading for locator Enter, and re-checks status after tapping an unfocused field', async () => {
+    const h = harness({ transition: 0 });
+    await openHandle(h);
+    const searchWith = (focused: boolean, keyboard: unknown) => ({
+      ...SETTINGS_SNAPSHOT,
+      keyboard,
+      nodes: SETTINGS_NODES.map((node) => (node.label === 'Search' ? { ...node, focused } : node)),
+    });
+    const testOp = (): EngineCall => ({ ...operation(), origin: 'test' });
+
+    h.fake.respond('capture.snapshot', () => searchWith(true, { kind: 'absent' }));
+    let search = await observed(h, 'Search');
+    let before = h.fake.calls.length;
+    await h.handle.perform!(search.ref, { kind: 'press', key: 'Enter' }, testOp());
+    expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
+      ['command.keyboard', { action: 'enter' }],
+    ]);
+
+    h.fake.respond('capture.snapshot', () => searchWith(true, { kind: 'visible', frame: { x: 0, y: 550, width: 390, height: 294 } }));
+    search = await observed(h, 'Search');
+    before = h.fake.calls.length;
+    await h.handle.perform!(search.ref, { kind: 'press', key: 'Enter' }, testOp());
+    expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
+      ['interactions.type', { text: '\n' }],
+    ]);
+
+    h.fake.respond('capture.snapshot', () => searchWith(false, { kind: 'absent' }));
+    h.fake.respond('command.keyboard', (args) => ((args as { action?: string }).action === 'status' ? { visible: true } : {}));
+    search = await observed(h, 'Search');
+    before = h.fake.calls.length;
+    await h.handle.perform!(search.ref, { kind: 'press', key: 'Enter' }, testOp());
+    expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
+      ['interactions.press', { ref: '@e7' }],
+      ['command.keyboard', { action: 'status' }],
+      ['interactions.type', { text: '\n' }],
+    ]);
+  });
+
+  it.each([
+    ['tagged', { leaseId: 'lease-1', client: { leaseProvider: 'revyl' } }],
+    ['daemon-only', { leaseId: 'lease-1', daemon: { baseUrl: 'https://daemon.example' } }],
+  ])('sends Enter through the keyboard command on an iOS device a %s lease provides', async (_label, binding) => {
+    const h = harness();
+    await openHandle(h, {
+      resource: { binding, runId: 'run-1', targetName: 'ios', session: 'leased' },
+    });
+    await h.handle.keyboard!.press({ key: 'Enter' }, operation());
+    expect(h.fake.calls.filter((call) => call.method === 'command.keyboard').map((call) => call.args)).toEqual([
+      { action: 'enter' },
+    ]);
+    expect(h.fake.methods()).not.toContain('interactions.type');
+  });
+
   it.each(['browserstack', 'testmu', 'revyl'])('leaves the pace to %s on iOS', async (leaseProvider) => {
     const h = harness({ transition: 0 });
     await openHandle(h, {

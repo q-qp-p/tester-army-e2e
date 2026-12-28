@@ -1,5 +1,6 @@
 import type { CaptureSnapshotResult } from 'agent-device';
 import { KEY_NAMES, parseKey, type SemanticNode, type ViewportSize } from '@e2e-dev/core/engine';
+import { canFallbackEnter } from './errors.ts';
 import { keyboardOnScreen, SCREEN_KINDS, scrollBoxOf, type ProjectedNode, type ProjectedSnapshot } from './nodes.ts';
 import type { AgentDeviceClient, MobilePlatform } from './options.ts';
 import { contains, unsupported, type Point, type Rect } from './support.ts';
@@ -177,7 +178,17 @@ export function describeField(node: SemanticNode): string {
   return role;
 }
 
-export function sendSoftKey(client: AgentDeviceClient, key: SoftKey): Promise<unknown> {
-  if (key.kind === 'enter') return client.command.keyboard({ action: 'enter' });
-  return client.interactions.type({ text: key.kind === 'delete' ? '\b' : key.text });
+export async function sendSoftKey(client: AgentDeviceClient, key: SoftKey, newlineEnter: boolean, signal: AbortSignal): Promise<unknown> {
+  if (key.kind === 'enter') {
+    if (newlineEnter) {
+      try {
+        return await client.interactions.type({ text: '\n', signal });
+      } catch (error) {
+        if (!canFallbackEnter(error)) throw error;
+        signal.throwIfAborted();
+      }
+    }
+    return client.command.keyboard({ action: 'enter', signal });
+  }
+  return client.interactions.type({ text: key.kind === 'delete' ? '\b' : key.text, signal });
 }

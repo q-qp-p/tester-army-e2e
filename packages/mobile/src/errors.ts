@@ -218,6 +218,20 @@ export function isUnreadableCapture(error: unknown): boolean {
 
 const UNREADABLE_CAPTURE_REASONS: ReadonlySet<unknown> = new Set(['empty-helper-output', 'system-window-only', 'content-poor-app-window']);
 
+const ENTER_FALLBACK_RUNNER_CODES: ReadonlySet<unknown> = new Set(['TEXT_INPUT_NOT_FOCUSED', 'TEXT_INPUT_SYNTHESIS_UNAVAILABLE']);
+
+export function canFallbackEnter(cause: unknown): boolean {
+  return ENTER_FALLBACK_RUNNER_CODES.has(details(cause).runnerErrorCode);
+}
+
+export function isKeyboardStatusUnavailable(cause: unknown): boolean {
+  if (!isAgentDeviceError(cause)) return false;
+  const { runnerErrorCode, reason } = details(cause);
+  return runnerErrorCode === 'OBSERVATION_UNAVAILABLE'
+    || reason === 'observation-unavailable'
+    || normalizeAgentDeviceError(cause).code === 'UNSUPPORTED_OPERATION';
+}
+
 export function isAppNotRunning(error: unknown): boolean {
   return error instanceof Error && details(error.cause).runnerErrorCode === 'APP_NOT_RUNNING';
 }

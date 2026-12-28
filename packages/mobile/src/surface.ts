@@ -37,7 +37,7 @@ import {
 } from '@e2e-dev/core/engine';
 import { obj } from './objects.ts';
 import type { MobileAppDeclaration } from './app.ts';
-import { afterCover, appNotInstalled, daemonRequestSent, densityUnknown, dismissalRefused, isAppNotRunning, isCoveredRefusal, isDensityUnknown, isIncompleteAndroidCapture, isNoActiveRecording, isNoSession, isProviderRefusal, isSessionAlreadyActive, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr, translateError } from './errors.ts';
+import { afterCover, appNotInstalled, daemonRequestSent, densityUnknown, dismissalRefused, isAppNotRunning, isCoveredRefusal, isDensityUnknown, isIncompleteAndroidCapture, isKeyboardStatusUnavailable, isNoActiveRecording, isNoSession, isProviderRefusal, isSessionAlreadyActive, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr, translateError } from './errors.ts';
 import { pointerInteraction, DEFAULT_LONG_PRESS_MS, MAX_TAP_COUNT } from './actions.ts';
 import { resolveExpression } from './locate.ts';
 import { stopProviderRecording, type ProviderRecording } from './provider-recording.ts';
@@ -2434,6 +2434,22 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     return region;
   }
 
+  private localIos(): boolean {
+    return this.options.platform === 'ios' && this.device?.leaseId === undefined;
+  }
+
+  private async softKeyboardVisibleForEnter(client: AgentDeviceClient, input: InputBudget, signal: AbortSignal, read?: ScreenRead): Promise<boolean> {
+    if (!this.localIos()) return false;
+    if (read !== undefined && read.action === this.actions && read.keyboardVisible !== undefined) return read.keyboardVisible;
+    try {
+      const status = await input.read((readSignal) => client.command.keyboard({ action: 'status', signal: readSignal }));
+      return status.visible === true;
+    } catch (error) {
+      if (!signal.aborted && isKeyboardStatusUnavailable(error)) return false;
+      throw error;
+    }
+  }
+
   private softKey(key: string): SoftKey {
     const sent = softKey(key);
     const provider = this.device?.client?.leaseProvider;
@@ -2452,13 +2468,17 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       const instead = field && entry.node.role === 'other' ? '; an unclassified element may hold text without being a field, so use fill() or clear() on it' : '';
       throw unsupported(`agent-device can only press Backspace on an enabled, editable field; node ${entry.id} is ${describeField(entry.node)}${instead}`);
     }
+    let tapped = false;
     if (field && entry.node.states?.focused !== true) {
       if (entry.node.states?.disabled === true) {
         throw notActionable(`node ${entry.id} is ${describeField(entry.node)}, which a tap does not focus, so the key would not reach it; nothing was sent. Wait until it is enabled (expect(locator).toBeEnabled()) before pressing`);
       }
       await input.press(client, { ...await this.tapTarget(entry, operation, input, 'press'), ...settle });
+      tapped = true;
     }
-    return input.send(() => sendSoftKey(client, sent));
+    const newlineEnter = sent.kind === 'enter'
+      && await this.softKeyboardVisibleForEnter(client, input, operation.signal, tapped ? undefined : entry.read);
+    return input.send((signal) => sendSoftKey(client, sent, newlineEnter, signal));
   }
 
   private async tapTarget(target: NodeBinding, operation: EngineCall, input: InputBudget, method: TapMethod, control = false): Promise<{ ref: string }> {
@@ -2526,7 +2546,10 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     this.requireApp();
     const sent = this.softKey(key);
     const before = this.latestScreen;
-    await this.command('keyboard.press', (client) => input.send(() => sendSoftKey(client, sent)), operation.signal);
+    await this.command('keyboard.press', async (client) => {
+      const newlineEnter = sent.kind === 'enter' && await this.softKeyboardVisibleForEnter(client, input, operation.signal);
+      return input.send((signal) => sendSoftKey(client, sent, newlineEnter, signal));
+    }, operation.signal);
     this.markAction(before);
   }
 
