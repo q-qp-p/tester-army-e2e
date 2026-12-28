@@ -40,10 +40,12 @@ describe('the bundled agent skill', () => {
     expect(overview).toContain('node_modules/e2e/docs/');
   });
 
-  it('runs the installed CLI as npx e2e, without --no-install or the scoped package name', () => {
-    for (const file of readSkillFiles()) {
-      expect(file.content, file.relative).not.toMatch(/--no-install/);
-      expect(file.content, file.relative).not.toMatch(/npx @e2edev\/e2e (run|guide)\b/);
+  it('runs the CLI only as npx --no-install e2e, so a missing e2e is never downloaded, and never by the scoped package name', () => {
+    const skills = new URL('../../../../skills/', import.meta.url);
+    for (const entry of readdirSync(skills, { withFileTypes: true }).filter((dirent) => dirent.isDirectory())) {
+      const content = readFileSync(new URL(`${entry.name}/SKILL.md`, skills), 'utf8');
+      expect(content, entry.name).not.toMatch(/\b(?:npx|bunx)\s+(?:-(?!-no-install\b)\S*\s+)*e2e\b/);
+      expect(content, entry.name).not.toMatch(/@e2edev\/e2e/);
     }
   });
 

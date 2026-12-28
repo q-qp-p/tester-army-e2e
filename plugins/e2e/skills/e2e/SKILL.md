@@ -12,7 +12,9 @@ e2e runs UI and API tests that combine agent steps (`agent.act`, `agent.assert`,
 
 ## Verify against bundled docs
 
-Never guess e2e APIs, config keys, or CLI flags from memory. Full, version-matched documentation ships inside `node_modules/e2e/docs/` (types in `node_modules/e2e/dist/`, CLI help via `npx e2e --help`, online at https://e2e.com/docs when e2e is not installed yet). Read only the smallest relevant page before writing code:
+Never guess e2e APIs, config keys, or CLI flags from memory. Full, version-matched documentation ships inside `node_modules/e2e/docs/` (types in `node_modules/e2e/dist/`, CLI help via `npx --no-install e2e --help`, online at https://e2e.com/docs when e2e is not installed yet). Read only the smallest relevant page before writing code. Commands in this skill use `npx --no-install e2e`, which stops instead of downloading a missing e2e. In a pnpm, Yarn or Bun project, use `pnpm exec e2e`, `yarn exec -- e2e` or `bunx --no-install e2e`.
+
+Pages by task:
 
 | Task | Read in `node_modules/e2e/docs/` |
 | --- | --- |
@@ -42,8 +44,9 @@ Never guess e2e APIs, config keys, or CLI flags from memory. Full, version-match
 - **No secrets in test code:** declare passwords/tokens under `credentials` or `secrets` in `e2e.config.ts` and pass `credentials.user(name).password` or `secrets.get(name)` only to `.fill()` or `agent.act` `params`.
 - **Locators are strict and lazy:** actions and `expect` auto-wait; `count()` and `isVisible()` read immediately; multiple matches fail with `LOCATOR_AMBIGUOUS` (narrow with `.filter({ hasText })` or scope to a container).
 - **Migrating an existing suite:** read `node_modules/e2e/docs/migrate/<runner>.mdx` first, keep the old runner installed and green alongside e2e, port one slice at a time, and prove both suites pass.
-- **Bug bashes (`e2e explore`):** read `node_modules/e2e/docs/explore.mdx`, plan short charters per area/persona, fan out `npx e2e explore`, and confirm each bug with a failing repro test tagged `bugbash`.
-- **Fast debug loop and MCP:** rerun only the failing test with `npx e2e run tests/<file>.e2e.ts:<line> --action-timeout 5000 --retries 0` (keeping the replay cache on), and read `.e2e/results/<test>/trace.md` first; never edit `.e2e/`. Once green, drop `--action-timeout` and run the full suite (plus once with `--no-cache` for `agent.*`). Over `e2e mcp`, `open_session {engine: {package: "@e2e-dev/web", options: {app: {url}}}}` works without a config and `open_session {test: "tests/x.e2e.ts:12"}` stops on a failing screen. Report e2e bugs with `npx e2e feedback --type bug -m "<summary>" --repro "<steps>" --dry-run` and drop `--dry-run` only after the user agrees.
+- **Safe targets and data:** test local or preview apps with synthetic data. Ask before a test or exploration touches production, uses a real account, spends money or messages people. Agent steps can send page text and screenshots to the configured model provider. Check reports, traces and videos for private data before sharing them.
+- **Bug bashes (`e2e explore`):** read `node_modules/e2e/docs/explore.mdx`, plan short charters per area/persona, fan out `npx --no-install e2e explore`, and confirm each bug with a failing repro test tagged `bugbash`.
+- **Fast debug loop and MCP:** rerun only the failing test with `npx --no-install e2e run tests/<file>.e2e.ts:<line> --action-timeout 5000 --retries 0` (keeping the replay cache on), and read `.e2e/results/<test>/trace.md` first; never edit `.e2e/`. Once green, drop `--action-timeout` and run the full suite (plus once with `--no-cache` for `agent.*`). Over `e2e mcp`, `open_session {engine: {package: "@e2e-dev/web", options: {app: {url}}}}` works without a config and `open_session {test: "tests/x.e2e.ts:12"}` stops on a failing screen. Report e2e bugs with `npx --no-install e2e feedback --type bug -m "<summary>" --repro "<steps>" --dry-run` and drop `--dry-run` only after the user agrees.
 
 ## Choose test cases
 
