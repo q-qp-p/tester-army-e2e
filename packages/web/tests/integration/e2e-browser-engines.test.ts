@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -471,5 +471,100 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
     const own = expect.stringMatching(browser === 'webkit' ? /Version\/[\d.]+ Safari\/[\d.]+$/ : /Gecko\/\d+ Firefox\/[\d.]+$/);
     expect(await agents({})).toEqual([own, own, false]);
     expect(await agents({ userAgent: 'Mozilla/5.0 e2e' })).toEqual(['Mozilla/5.0 e2e', 'Mozilla/5.0 e2e', false]);
+  }, 60_000);
+});
+
+describe.each(['chromium', 'firefox', 'webkit'] as const)('a %s page that navigates itself during a navigation', (browser) => {
+  const ready = browser === 'chromium' || INSTALLED[browser];
+  const followsChromiumRules = browser === 'chromium';
+  let server: Server;
+  let url = '';
+  let own = '';
+  let gate: ServerResponse | undefined;
+  let asked: ServerResponse | undefined;
+  let answersAsked = false;
+
+  beforeAll(async () => {
+    if (!ready) return;
+    server = createServer((request, response) => {
+      if (request.url === '/gate') {
+        gate = response;
+        return;
+      }
+      if (request.url === '/tried') {
+        if (answersAsked) asked?.end('<h1>Asked</h1>');
+        return void response.end();
+      }
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      if (request.headers.referer !== undefined) return void response.end('<h1>Own</h1>');
+      if (gate !== undefined) {
+        asked = response;
+        return void gate.end();
+      }
+      response.end(`<button>Go</button><script>
+        fetch('/gate').catch(() => {}).then(() => {
+          location.href = ${JSON.stringify(own)};
+          return navigator.locks.request('navigation reached the browser', () => {});
+        }).then(() => fetch('/tried')).catch(() => {});
+      </script>`);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  });
+
+  afterAll(async () => {
+    if (!ready) return;
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  const open = async (target: string, options: { readonly answersAsked: boolean }) => {
+    own = target;
+    answersAsked = options.answersAsked;
+    gate = undefined;
+    asked = undefined;
+    const client = await launch(web({ browser, app: { url } }));
+    await client.screen.navigate('/page');
+    await expect.poll(() => gate !== undefined).toBe(true);
+    return client;
+  };
+  const shown = ({ screen }: Awaited<ReturnType<typeof open>>) => screen.evaluate(() => `${location.pathname} ${document.body.textContent}`);
+
+  it.skipIf(!followsChromiumRules)('finishes reload() when the clicked page loads the same URL itself', async () => {
+    await using client = await open('/page', { answersAsked: false });
+    await client.screen.getByRole('button', { name: 'Go' }).click();
+    await client.screen.reload();
+    expect(await shown(client)).toBe('/page Own');
+  }, 60_000);
+
+  it.skipIf(!ready || browser === 'webkit').each([
+    ['/asked', (): string => `navigation failed: net::ERR_ABORTED at ${url}/asked: the page replaced it with its own navigation to ${url}/own`],
+    ['/asked?code=private', (): string => 'navigation to /asked failed: net::ERR_ABORTED: the page replaced it with its own navigation'],
+  ] as const)('says the clicked page replaced navigate(%j)', async (target, message) => {
+    await using client = await open('/own?token=secret', { answersAsked: false });
+    await client.screen.getByRole('button', { name: 'Go' }).click();
+    const failure = await client.screen.navigate(target).then(() => undefined, (cause: unknown) => cause);
+    expect(failure).toMatchObject({
+      code: 'ACTION_FAILED',
+      message: message(),
+    });
+  }, 60_000);
+
+  it.skipIf(!ready || browser !== 'firefox')('says where the clicked page went when it replaces reload()', async () => {
+    await using client = await open('/own?token=secret', { answersAsked: false });
+    await client.screen.getByRole('button', { name: 'Go' }).click();
+    await expect(client.screen.reload()).rejects.toMatchObject({
+      code: 'ACTION_FAILED',
+      message: `navigation failed: net::ERR_ABORTED at ${url}/page: the page replaced it with its own navigation to ${url}/own`,
+    });
+  }, 60_000);
+
+  it.skipIf(!followsChromiumRules).each([
+    ['navigate()', '/asked'],
+    ['reload()', '/page'],
+  ] as const)('finishes %s when a page nobody clicked navigates elsewhere', async (_name, target) => {
+    await using client = await open('/own', { answersAsked: true });
+    await (target === '/page' ? client.screen.reload() : client.screen.navigate(target));
+    expect(await shown(client)).toBe(`${target} Asked`);
   }, 60_000);
 });

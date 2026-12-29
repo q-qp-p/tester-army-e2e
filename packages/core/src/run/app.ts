@@ -79,9 +79,9 @@ function navigationReason(cause: unknown): string | undefined {
   if (asEngineError(cause)?.code === 'OPERATION_TIMEOUT') return classifyError(cause).message;
   let reason: string | undefined;
   hasCause(cause, (error) => {
-    const { errorText } = error as { readonly errorText?: unknown };
+    const { errorText, replacement } = error as { readonly errorText?: unknown; readonly replacement?: unknown };
     if (typeof errorText !== 'string' || !BROWSER_ERROR_TEXT.test(errorText)) return false;
-    reason = errorText;
+    reason = replacement === undefined ? errorText : `${errorText}: the page replaced it with its own navigation`;
     return true;
   });
   return reason;

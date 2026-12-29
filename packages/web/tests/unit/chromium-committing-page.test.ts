@@ -422,3 +422,27 @@ describe('CdpPage navigation the browser fails without a reason', () => {
     remote.connection.close();
   });
 });
+
+it('names where the page went only when its own navigation replaced navigate(), even when both share a request id', async () => {
+  const origin = 'http://127.0.0.1';
+  const { page, connection } = await attachScriptedPage((command, _count, emit) => {
+    if (command.method !== 'Page.navigate') return undefined;
+    const event = (method: string, params: object) => emit({ sessionId: 'S1', method, params: { requestId: 'R1', type: 'Document', ...params } });
+    const sent = (path: string, extra: object = {}) => event('Network.requestWillBeSent', { frameId: 'F1', loaderId: 'L2', request: { url: `${origin}${path}`, method: 'GET', headers: {} }, ...extra });
+    const replaced = command.params['url'] === `${origin}/asked`;
+    sent(replaced ? '/asked' : '/empty');
+    if (replaced) sent('/own');
+    event('Network.loadingFailed', { errorText: 'net::ERR_ABORTED' });
+    if (replaced) sent('/landed?code=secret', { redirectResponse: { url: `${origin}/own`, status: 302 } });
+    return { result: { frameId: 'F1', loaderId: 'L2', errorText: 'net::ERR_ABORTED' } };
+  });
+  await expect(page.navigate(`${origin}/asked`, { timeoutMs: 5_000 })).rejects.toMatchObject({
+    code: 'ACTION_FAILED',
+    message: `navigation failed: net::ERR_ABORTED at ${origin}/asked: the page replaced it with its own navigation to ${origin}/landed`,
+  });
+  await expect(page.navigate(`${origin}/empty`, { timeoutMs: 5_000 })).rejects.toMatchObject({
+    code: 'ACTION_FAILED',
+    message: `navigation failed: net::ERR_ABORTED at ${origin}/empty`,
+  });
+  connection.close();
+});
