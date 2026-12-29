@@ -96,6 +96,16 @@ describe('role mapping', () => {
     expect((await page.locate(roleNode('button', 'Delete'))).map((node) => node.states?.disabled)).toEqual([true]);
   });
 
+  it('reads the expanded state of a <details> group from its open attribute', async () => {
+    await page.setContent(`
+      <details open data-testid="open"><summary>Shipping</summary><p>Ships tomorrow.</p></details>
+      <details data-testid="closed"><summary>Returns</summary><p>Within 30 days.</p></details>
+    `);
+    const nodes = await rolesByTestId();
+    expect(nodes.get('open')).toMatchObject({ role: 'group', states: { expanded: true } });
+    expect(nodes.get('closed')).toMatchObject({ role: 'group', states: { expanded: false } });
+  });
+
   it.each(['open', 'closed'] as const)('scopes nested shadow landmarks to their outer article (%s)', async (mode) => {
     await page.setContent('<article><div id="card"></div></article><div id="page"></div>');
     await page.evaluate((shadowMode) => {

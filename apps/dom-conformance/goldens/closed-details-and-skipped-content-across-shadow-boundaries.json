@@ -2,26 +2,26 @@
   "documents": [
     [
       {"role":"document","name":"","labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":-1},
-      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
+      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":false,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
       {"role":null,"name":"Shadow details","labels":null,"text":"Shadow details","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":1},
-      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
+      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":false,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
       {"role":null,"name":"Open root details","labels":null,"text":"Open root details","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":3},
-      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
+      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":false,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
       {"role":null,"name":"Closed root details","labels":null,"text":"Closed root details","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":5},
-      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
+      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":false,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
       {"role":null,"name":"Slotted in summary","labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":7},
       {"role":"button","name":"Slotted in summary","labels":null,"text":"Slotted in summary","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":"box","parent":8}
     ]
   ],
   "tree": [
     {"depth":0,"role":"document","name":"","text":"","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
-    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
+    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{"expanded":false},"attributes":{},"rect":"box"},
     {"depth":2,"name":"Shadow details","text":"Shadow details","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
-    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
+    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{"expanded":false},"attributes":{},"rect":"box"},
     {"depth":2,"name":"Open root details","text":"Open root details","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
-    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
+    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{"expanded":false},"attributes":{},"rect":"box"},
     {"depth":2,"name":"Closed root details","text":"Closed root details","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
-    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
+    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{"expanded":false},"attributes":{},"rect":"box"},
     {"depth":2,"name":"Slotted in summary","text":"","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
     {"depth":3,"role":"button","name":"Slotted in summary","text":"Slotted in summary","inputPurpose":"none","states":{},"attributes":{},"rect":"box","origin":"box"}
   ]

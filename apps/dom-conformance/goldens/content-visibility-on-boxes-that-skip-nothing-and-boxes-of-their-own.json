@@ -2,7 +2,7 @@
   "documents": [
     [
       {"role":"document","name":"","labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":-1},
-      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
+      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":false,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
       {"role":null,"name":"Laid out","labels":null,"text":"Laid out","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":1},
       {"role":"button","name":"Laid out light","labels":null,"text":"Laid out light","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":"box","parent":1},
       {"role":"button","name":"Laid out shadow","labels":null,"text":"Laid out shadow","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":"box","parent":1},
@@ -26,14 +26,14 @@
       {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":"box","parent":0},
       {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":null,"origin":null,"parent":0},
       {"role":"button","name":"Contents fieldset button","labels":null,"text":"Contents fieldset button","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":"box","parent":23},
-      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
+      {"role":"group","name":null,"labels":null,"text":"","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":false,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":0},
       {"role":null,"name":"Namespaced","labels":null,"text":"Namespaced","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":null,"parent":25},
       {"role":"button","name":"Namespaced slot attribute","labels":null,"text":"Namespaced slot attribute","value":null,"selection":null,"inputPurpose":"none","states":{"checked":null,"disabled":false,"selected":null,"expanded":null,"pressed":null,"focused":false,"hidden":false,"secure":false,"readonly":null,"empty":null},"level":null,"attributes":{},"testId":null,"rect":"box","origin":"box","parent":0}
     ]
   ],
   "tree": [
     {"depth":0,"role":"document","name":"","text":"","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
-    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
+    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{"expanded":false},"attributes":{},"rect":"box"},
     {"depth":2,"name":"Laid out","text":"Laid out","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
     {"depth":2,"role":"button","name":"Laid out light","text":"Laid out light","inputPurpose":"none","states":{},"attributes":{},"rect":"box","origin":"box"},
     {"depth":2,"role":"button","name":"Laid out shadow","text":"Laid out shadow","inputPurpose":"none","states":{},"attributes":{},"rect":"box","origin":"box"},
@@ -57,7 +57,7 @@
     {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{},"attributes":{},"rect":"box","origin":"box"},
     {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{},"attributes":{}},
     {"depth":2,"role":"button","name":"Contents fieldset button","text":"Contents fieldset button","inputPurpose":"none","states":{},"attributes":{},"rect":"box","origin":"box"},
-    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
+    {"depth":1,"role":"group","text":"","inputPurpose":"none","states":{"expanded":false},"attributes":{},"rect":"box"},
     {"depth":2,"name":"Namespaced","text":"Namespaced","inputPurpose":"none","states":{},"attributes":{},"rect":"box"},
     {"depth":1,"role":"button","name":"Namespaced slot attribute","text":"Namespaced slot attribute","inputPurpose":"none","states":{},"attributes":{},"rect":"box","origin":"box"}
   ]
