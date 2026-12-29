@@ -430,7 +430,8 @@ export class NavigationError extends Error {
 }
 
 function thrown(details: Protocol.Runtime.ExceptionDetails): string {
-  return details.exception?.description ?? details.text;
+  const { exception, text } = details;
+  return exception?.description ?? (exception?.value === undefined ? text : String(exception.value));
 }
 
 function argument(value: unknown): Protocol.Runtime.CallArgument {

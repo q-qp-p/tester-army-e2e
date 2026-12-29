@@ -326,6 +326,8 @@ describe('context.clock', () => {
       await expect(clock.runFor(100)).rejects.toThrow(expect.objectContaining({ code: 'EVALUATE_FAILED', message: 'context.clock.runFor: a page timer threw: Error: boom' }));
       await page.evaluate(() => { setTimeout(() => { throw new Error('Calendar frame was detached'); }, 10); });
       await expect(clock.runFor(100)).rejects.toThrow(expect.objectContaining({ code: 'EVALUATE_FAILED', message: 'context.clock.runFor: a page timer threw: Error: Calendar frame was detached' }));
+      await page.evaluate(() => { setTimeout(() => { throw 'payment-failed'; }, 10); });
+      await expect(clock.runFor(100)).rejects.toThrow(expect.objectContaining({ code: 'EVALUATE_FAILED', message: 'context.clock.runFor: a page timer threw: payment-failed' }));
 
       await page.evaluate(() => { setInterval(() => undefined, 1); });
       await expect(clock.runFor(10 * HOUR)).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
