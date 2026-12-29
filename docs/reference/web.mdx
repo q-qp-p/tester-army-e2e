@@ -149,6 +149,8 @@ web({ chromiumSandbox: true }); // default: true on macOS and Windows, false on 
   see [Security](/security).
 - On Linux the sandbox needs unprivileged user namespaces, which root, most
   containers, and Ubuntu 23.10+ block. Set `true` on a host that allows them.
+  With `true`, [`e2e doctor`](/reference/cli#e2e-doctor) fails its `browser`
+  check on a Linux host where the sandbox cannot start.
 - Firefox and WebKit ignore this option.
 - A browser reached through `connect` or a provider is launched by its host,
   so it doesn't read this option.

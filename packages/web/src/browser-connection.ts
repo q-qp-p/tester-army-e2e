@@ -26,6 +26,10 @@ export function browserOfProduct(product: string): BrowserName {
   return /^webkit\//i.test(product) ? 'webkit' : 'chromium';
 }
 
+export const CHROMIUM_SANDBOX_FAILURE = /Chromium sandboxing failed!|No usable sandbox|Running as root without --no-sandbox|Failed to move to new namespace|namespace.*Operation not permitted/i;
+
+export const CHROMIUM_SANDBOX_PROBLEM = 'Chromium failed to launch because its sandbox cannot start on this host. Pass web({ chromiumSandbox: false }) to launch without the sandbox.';
+
 export function defaultChromiumSandbox(platform: NodeJS.Platform = process.platform): boolean {
   return platform !== 'linux';
 }

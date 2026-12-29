@@ -77,5 +77,5 @@ export async function doctorWeb(settings: WebSettings, options: EngineDoctorOpti
   const scripts = await new ConfiguredInitScripts(settings.initScripts).doctor(options.projectRoot);
   if (settings.provider !== undefined) return [...scripts, { id: 'browser', status: 'skip', message: `browsers come from the "${settings.provider.name}" provider` }];
   if (settings.connect !== undefined) return [...scripts, { id: 'browser', status: 'skip', message: 'the browser is attached over CDP' }];
-  return [...scripts, ...(await browserCheck(settings.browserName, projectEnv(options.projectRoot), options.headed))];
+  return [...scripts, ...(await browserCheck(settings.browserName, projectEnv(options.projectRoot), options.headed, { sandbox: settings.chromiumSandbox, signal: options.signal }))];
 }

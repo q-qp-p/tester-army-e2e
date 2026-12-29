@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { ConfigurationError, EngineError, raceAbort, withTimeout } from '@e2e-dev/core/engine';
 import { Connection, pipeTransport } from '@e2e-dev/dom/cdp';
-import { browserOfProduct, BROWSER_TITLES, type BrowserLaunchOptions, type BrowserName, type CdpTarget } from '../browser-connection.ts';
+import { browserOfProduct, BROWSER_TITLES, CHROMIUM_SANDBOX_FAILURE, CHROMIUM_SANDBOX_PROBLEM, type BrowserLaunchOptions, type BrowserName, type CdpTarget } from '../browser-connection.ts';
 import { launchSupportProblem, projectEnv, runnableExecutable } from '../install.ts';
 import { connectionFailure, openCdpSocket, type ConnectOptions } from './cdp/socket.ts';
 import { killGroup, startWatchdog, type Watchdog } from './watchdog.ts';
@@ -159,12 +159,8 @@ function launchFailure(child: ChildProcess, title: string, sandbox: boolean): Pr
     const lines = createInterface({ input: child.stderr! });
     lines.on('line', (line) => {
       tail = `${tail}${line}\n`.slice(-8000);
-      if (sandbox && /Chromium sandboxing failed!|No usable sandbox|Running as root without --no-sandbox|Failed to move to new namespace|namespace.*Operation not permitted/i.test(line)) {
-        reject(new EngineError(
-          'ENGINE_FAILURE',
-          'Chromium failed to launch because its sandbox cannot start on this host. Pass web({ chromiumSandbox: false }) to launch without the sandbox.',
-          { retryable: false },
-        ));
+      if (sandbox && CHROMIUM_SANDBOX_FAILURE.test(line)) {
+        reject(new EngineError('ENGINE_FAILURE', CHROMIUM_SANDBOX_PROBLEM, { retryable: false }));
       }
     });
     child.once('error', (cause) => reject(new EngineError('ENGINE_FAILURE', `${title} could not start: ${cause.message}`, { retryable: false, cause })));
