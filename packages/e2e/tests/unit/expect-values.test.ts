@@ -55,6 +55,7 @@ describe('value matchers', () => {
     e2eExpect({ a: [1, { b: 2 }] }).toEqual({ a: [1, { b: 2 }] });
     failsWith(() => e2eExpect({ a: 1 }).toEqual({ a: 2 }), /to equal/);
     failsWith(() => e2eExpect({ box: [-0, Number.NaN] }).toEqual({ box: [0, 'NaN'] }), /^expected \{"box":\[-0,"\[NaN\]"\]\} to equal \{"box":\[0,"NaN"\]\}$/);
+    failsWith(() => e2eExpect({ id: undefined, ids: [undefined] }).toEqual({ id: null, ids: [null] }), /^expected \{"id":"\[undefined\]","ids":\["\[undefined\]"\]\} to equal \{"id":null,"ids":\[null\]\}$/);
     failsWith(() => e2eExpect(new Map([['k', 1]])).toEqual(new Map([['k', 2]])), /'k' => 1.*to equal.*'k' => 2/);
     failsWith(() => e2eExpect(new Set([1])).toEqual(new Set([2])), /Set\(1\) \{ 1 \}.*to equal.*Set\(1\) \{ 2 \}/);
   });

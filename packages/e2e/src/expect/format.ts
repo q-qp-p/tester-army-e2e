@@ -55,7 +55,7 @@ function numberForJson(value: number): unknown {
 }
 
 export function format(value: unknown): string {
-  return formatWithin(value, new Set());
+  return value === undefined ? 'undefined' : formatWithin(value, new Set());
 }
 
 function formatWithin(value: unknown, open: Set<Error>): string {
@@ -70,6 +70,7 @@ function formatWithin(value: unknown, open: Set<Error>): string {
   try {
     if (types.isMap(value) || types.isSet(value)) return inspectValue(value, open);
     const json = JSON.stringify(value, (_key, nested: unknown) => {
+      if (nested === undefined) return '[undefined]';
       if (typeof nested === 'number') return numberForJson(nested);
       if (typeof nested === 'bigint') return `${nested}n`;
       if (vitestExpect().isAsymmetric(nested)) return describeMatcher(nested);
