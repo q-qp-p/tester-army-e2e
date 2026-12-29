@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
 import { createRequire } from 'node:module';
@@ -228,6 +228,27 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
         ))))).toEqual([['site/assets/logo.bin', [0, 128, 255]], ['site/index.html', [104, 111, 109, 101]]]);
         expect(await screen.title()).toBe('input site/assets/logo.bin site/index.html');
       }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it.skipIf(!ready)('uploads a symlinked file under the name of the link', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'e2e-link-'));
+    try {
+      await writeFile(path.join(root, 'data.json'), '{}');
+      await symlink('data.json', path.join(root, 'link.json'));
+      await using client = await launch(web({ browser, app: { url } }));
+      const { screen } = client;
+      await screen.navigate('/');
+      await screen.evaluate(() => {
+        document.body.insertAdjacentHTML('beforeend', '<label>Data <input id="data" type="file"></label>');
+        return null;
+      });
+      await screen.getByLabel('Data').setInputFiles(path.join(root, 'link.json'));
+      expect(await screen.evaluate(() => Promise.all(Array.from(document.querySelector<HTMLInputElement>('#data')!.files!, async (file) => (
+        [file.name, await file.text()]
+      ))))).toEqual([['link.json', '{}']]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

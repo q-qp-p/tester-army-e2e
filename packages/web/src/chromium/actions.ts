@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { BROWSER_TITLES } from '../browser-connection.ts';
 import { scrollTimeout } from '../scroll-to.ts';
@@ -700,7 +700,7 @@ async function readForRemote({ remote, page: { browser } }: Step, upload: Upload
     : upload.paths.map((file) => ({ file }));
   let bytes = 0;
   const carried: FilePayload[] = [];
-  const tooLarge = (): TestError => new TestError('INVALID_ARGUMENT', `setInputFiles: the files are larger than the ${MAX_REMOTE_UPLOAD_BYTES / (1024 * 1024)} MB one upload carries to ${remote ? 'a browser on another machine' : `${BROWSER_TITLES[browser]} in a folder`}`);
+  const tooLarge = (): TestError => new TestError('INVALID_ARGUMENT', `setInputFiles: the files are larger than the ${MAX_REMOTE_UPLOAD_BYTES / (1024 * 1024)} MB one upload carries to ${remote ? 'a browser on another machine' : `${BROWSER_TITLES[browser]} in a folder or through a symlink`}`);
   for (const { file, relativePath } of entries) {
     let info: Awaited<ReturnType<typeof stat>>;
     let content: Buffer;
@@ -725,9 +725,17 @@ async function readForRemote({ remote, page: { browser } }: Step, upload: Upload
   return { ...upload, carried };
 }
 
+async function anySymlink(paths: readonly string[]): Promise<boolean> {
+  for (const file of paths) {
+    if ((await lstat(file).catch(() => undefined))?.isSymbolicLink() === true) return true;
+  }
+  return false;
+}
+
 async function carryPaths(step: Step, upload: Upload & { readonly kind: 'paths' }): Promise<Upload> {
   if (step.remote || (upload.directory && step.page.browser !== 'chromium')) return readForRemote(step, upload);
-  if (step.stageUpload === undefined || upload.paths.length === 0) return upload;
+  if (upload.paths.length === 0) return upload;
+  if (step.stageUpload === undefined) return step.page.browser !== 'chromium' && (await anySymlink(upload.paths)) ? readForRemote(step, upload) : upload;
   try {
     return { ...upload, paths: await step.stageUpload(upload.paths) };
   } catch (cause) {
