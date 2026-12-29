@@ -454,9 +454,9 @@ it('hides the SDK error for an unrelated tool result and deletes the upload', as
 it('shows the evidence as one short line without control characters, known keys or the file ID', async () => {
   const key = 'synthetic-provider-key-in-evidence';
   registerProviderKey('video', key);
-  const { native } = fixture({ answer: { ...defect, evidence: `Shows ${key} in ${fileId}\n\u001b[31mred\u0007 ${'x'.repeat(400)}` } });
+  const { native } = fixture({ answer: { ...defect, evidence: `Shows ${key} in ${fileId}\n\u0007\u001b[31mred ${'x'.repeat(400)}` } });
   const { evidence } = await review(native);
-  expect(evidence).toMatch(/^Shows <secret:video> in \[file\] red\uFFFD x+\.\.\.$/);
+  expect(evidence).toMatch(/^Shows <secret:video> in \[file\] \uFFFDred x+\.\.\.$/);
   expect(evidence).toHaveLength(303);
 });
 
