@@ -72,7 +72,7 @@ import { CdpDownloadManager, downloadCancelSignal } from './downloads.ts';
 import { isDisconnectedError, isNavigationRaceError, isTabClosedError, translateCdpError, translateReadError } from './errors.ts';
 import type { LaunchedChromium } from './launch.ts';
 import { locate } from './locate.ts';
-import { CdpNetworkManager } from './network.ts';
+import { CdpNetworkManager, NetworkWaiters } from './network.ts';
 import { CdpPage, clockScript, NavigationError, userAgentOverride, type ChildSessionInfo } from './page.ts';
 import { chromiumScreenHooks } from './page-members.ts';
 import { CdpRefRegistry, measureCdpViewportIntersection, observePage, type ReadSettings } from './read.ts';
@@ -345,6 +345,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   private viewportSaved = 0;
   private offline = false;
   private readonly routes: StoredRoute[] = [];
+  private readonly networkWaiters = new NetworkWaiters();
   private initial: { readonly targetId: string; readonly sessionId: string } | undefined;
   private firstPage = true;
   private step: EngineStepFactory | undefined;
@@ -510,6 +511,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       basicAuth: this.basicAuth,
       step: (options, run) => (...args) => (this.step === undefined ? run(unboundCall(), ...args) : this.step(options, run)(...args)),
       onDisconnect: (handler) => connection.onClose(handler),
+      waiters: this.networkWaiters,
     });
     const pages = new Map<string, CdpPage>();
     const downloads = new CdpDownloadManager(connection, commandContextId, {

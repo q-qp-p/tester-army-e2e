@@ -611,10 +611,13 @@ describe('context.trackRequests and route times', () => {
     await browser.shown.evaluate(() => fetch('/api/orders?seq=after-restart').then((r) => r.text()));
     await expect.poll(() => orders.count).toBe(1);
 
+    const resetRequest = browser.waitForRequest('**/api/orders*', { timeout: 10_000 });
+    const resetResponse = browser.waitForResponse('**/api/orders*', { timeout: 10_000 });
     await surface.reset(call());
     await browser.shown.navigate('/');
     await browser.shown.evaluate(() => fetch('/api/orders?seq=after-reset').then((r) => r.text()));
     await expect.poll(() => orders.count).toBe(2);
+    expect((await Promise.all([resetRequest, resetResponse])).map(({ url }) => url)).toEqual([`${origin}/api/orders?seq=after-reset`, `${origin}/api/orders?seq=after-reset`]);
 
     const secondTab = await surface.screens.open!(call());
     await surface.screens.focus({ id: secondTab.id }, call());

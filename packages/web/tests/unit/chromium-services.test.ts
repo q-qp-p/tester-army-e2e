@@ -15,7 +15,7 @@ import { CdpDownloadManager, downloadCancelSignal } from '../../src/chromium/dow
 import { isNavigationRaceError } from '../../src/chromium/errors.ts';
 import { Ffmpeg } from '../../src/chromium/ffmpeg.ts';
 import * as launch from '../../src/chromium/launch.ts';
-import { CdpNetworkManager } from '../../src/chromium/network.ts';
+import { CdpNetworkManager, NetworkWaiters } from '../../src/chromium/network.ts';
 import { CdpNetworkTrace } from '../../src/chromium/network-trace.ts';
 import { WORLD_NAME } from '../../src/chromium/page.ts';
 import { attachPersistentChromium } from '../../src/chromium/recovery.ts';
@@ -220,6 +220,7 @@ function network(protectedApp = false, headers: Record<string, string> = {}) {
     ...(protectedApp ? { headers: { 'X-Gate': 'open', ...headers }, basicAuth: { username: 'a', password: 'b' } } : {}),
     step: (_options, run) => (...args) => run(call(), ...args),
     onDisconnect: (handler) => connection.onClose(handler),
+    waiters: new NetworkWaiters(),
   });
   return { manager, errors };
 }
@@ -654,6 +655,7 @@ describe('direct Chromium services', () => {
       handlers: new BackgroundHandlers((cause) => errors.push(cause)),
       step: (_options, run) => (...args) => run(call(), ...args),
       onDisconnect: (handler) => connection.onClose(handler),
+      waiters: new NetworkWaiters(),
     });
     await scoped.attachSession(session);
     other.preflights.length = 0;

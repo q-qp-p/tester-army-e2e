@@ -27,6 +27,7 @@ interface Settings {
   readonly basicAuth?: { readonly username: string; readonly password: string } | undefined;
   readonly step: EngineStepFactory;
   readonly onDisconnect: (handler: () => void) => () => void;
+  readonly waiters: NetworkWaiters;
 }
 
 type RouteArgs = Parameters<BrowserMembers['route']>;
@@ -94,6 +95,11 @@ interface Candidate<T> {
 }
 
 type Listener<T> = (request: WebRequest, make: (signal: AbortSignal) => Candidate<T>) => void;
+
+export class NetworkWaiters {
+  readonly requests = new Set<Listener<WebRequest>>();
+  readonly responses = new Set<Listener<PageResponse>>();
+}
 
 function postDataOf(request: Protocol.Network.Request): string | undefined {
   const entries = request.postDataEntries;
@@ -501,8 +507,8 @@ function parseSetCookie(header: string, url: URL): Protocol.Network.CookieParam 
 
 export class CdpNetworkManager {
   private readonly sessions = new Map<Session, SessionState>();
-  private readonly requests = new Set<Listener<WebRequest>>();
-  private readonly responses = new Set<Listener<PageResponse>>();
+  private readonly requests: Set<Listener<WebRequest>>;
+  private readonly responses: Set<Listener<PageResponse>>;
   private readonly abortListeners = new Set<AbortListener>();
   private readonly heldDocuments = new Map<string, { readonly count: number; readonly url: string }>();
   private readonly readBody: ReadBody;
@@ -512,6 +518,8 @@ export class CdpNetworkManager {
 
   constructor(private readonly settings: Settings) {
     this.headers = settings.headers === undefined ? undefined : lowercaseNames(settings.headers);
+    this.requests = settings.waiters.requests;
+    this.responses = settings.waiters.responses;
     this.readBody = settings.step({ name: 'context.waitForResponse.body' }, readWithBudget);
   }
 
