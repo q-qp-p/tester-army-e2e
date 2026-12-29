@@ -763,7 +763,14 @@ export class CdpNetworkManager {
   }
 
   private async refresh(): Promise<void> {
-    await Promise.all(Array.from(this.sessions, ([session, state]) => this.configure(session, state)));
+    await this.eachSession((session, state) => this.configure(session, state));
+  }
+
+  private async eachSession(apply: (session: Session, state: SessionState) => Promise<void>): Promise<void> {
+    await Promise.all(Array.from(this.sessions, ([session, state]) => apply(session, state).catch((cause: unknown) => {
+      if (cause instanceof ProtocolError && cause.message.endsWith('session detached')) return;
+      throw cause;
+    })));
   }
 
   private configure(session: Session, state: SessionState, detach = false): Promise<void> {
@@ -797,7 +804,7 @@ export class CdpNetworkManager {
 
   async setOffline(offline: boolean): Promise<void> {
     this.offline = offline;
-    await Promise.all([...this.sessions.keys()].map((session) => this.emulate(session)));
+    await this.eachSession((session) => this.emulate(session));
   }
 
   private emulate(session: Session, offline = this.offline): Promise<void> {

@@ -109,6 +109,26 @@ describe('a popup tab a checkbox closes', () => {
     }
   });
 
+  it('applies setNetwork and a route to the tabs still open right after a popup tab closes', async () => {
+    await using session = await launch(prepared);
+    await session.screen.navigate('/opener');
+    const answered = () => fetch('/opener', { cache: 'no-store' }).then((response) => response.status, () => 'offline');
+    const closePopup = async () => {
+      await session.waitForScreen(async () => { await session.screen.evaluate(() => { Object.assign(window, { popup: window.open('/popup', '_blank') }); return null; }); });
+      await session.screen.evaluate(() => { (window as unknown as { popup: Window }).popup.close(); return null; });
+    };
+    for (let run = 0; run < 5; run += 1) {
+      await closePopup();
+      await expect(session.setNetwork('offline'), `run ${run}`).resolves.toBeUndefined();
+      expect(await session.screen.evaluate(answered), `run ${run}`).toBe('offline');
+      await session.setNetwork('online');
+      await closePopup();
+      await expect(session.route('**/opener', (route) => route.fulfill({ status: 202 })), `run ${run}`).resolves.toBeUndefined();
+      expect(await session.screen.evaluate(answered), `run ${run}`).toBe(202);
+      await session.unroute('**/opener');
+    }
+  });
+
   it('treats a mouse click at a point that closes its own popup tab, on the click or on the press, as done', async () => {
     await using session = await launch(prepared);
     await session.screen.navigate('/opener');
