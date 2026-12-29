@@ -278,6 +278,16 @@ export class ElectronSurface {
     }
   }
 
+  private async readThroughNavigation(screen: string | undefined, budget: Budget): Promise<WindowRead | undefined> {
+    for (;;) {
+      try {
+        return await this.readTarget(screen, new Deadline(0));
+      } catch (cause) {
+        if (!(cause instanceof EngineError && cause.code === 'NODE_STALE') || !budget.live() || budget.waits.expired()) throw cause;
+      }
+    }
+  }
+
   private closedUnder(window: AppWindow, cause: unknown): boolean {
     if (!window.page.isClosed() && !closedWindow(cause)) return false;
     this.windowList.discard(window.page);
@@ -286,8 +296,8 @@ export class ElectronSurface {
 
   async observe(options: EngineObserveOptions, operation: EngineCall): Promise<EngineSnapshot> {
     if (!this.app.running) throw this.app.notRunning();
-    return await withBudget(operation, 'observe', async () => {
-      const raw = await this.readTarget(operation.screenId, new Deadline(0));
+    return await withBudget(operation, 'observe', async (budget) => {
+      const raw = await this.readThroughNavigation(operation.screenId, budget);
       if (raw === undefined) return { root: { ref: { id: ROOT_ID, revision: '' }, role: 'document' }, viewport: { width: 0, height: 0 } };
       const snapshot = snapshotOf(raw, this.windowList.open());
       return options.pixels === true
