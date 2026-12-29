@@ -841,9 +841,10 @@ await expect(screen.getByText('Order #42')).toBeVisible();
   [`app.linkBase`](/reference/config#linkbase) into the `app` option, by
   default the pinned app. On Android without one, the OS routes the link.
 - `timeout` bounds it. Without it, [`timeout`](/reference/config#timeout) does.
-- When this test has not launched the pinned app yet, it launches it fresh
-  first, with the target's permissions and launch arguments, and then opens
-  the link.
+- When this test has not launched the pinned app yet, the link starts it fresh,
+  with the target's permissions, so the app can build the screens behind the
+  linked one. A target with launch arguments launches the app first and then
+  opens the link.
 - iOS launches the app for a web link and then opens the URL. A web link the
   app does not claim goes to Safari, and the next observation brings the app
   back. Android starts the link on that package.

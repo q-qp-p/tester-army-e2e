@@ -115,19 +115,31 @@ describe('lifecycle', () => {
     expect(h.fake.lastArgs('apps.open')).toEqual({ snapshot: false, app: 'Settings', platform: 'ios', relaunch: true });
   });
 
-  it('screen.navigate() starts the pinned app fresh before its first link, then delivers links to it as it runs', async () => {
-    const h = harness();
+  it('screen.navigate() starts an app that has launch arguments before it sends the first link', async () => {
+    const h = harness({ launchArguments: ['--fresh'] });
+    await h.start();
+    const handle = await h.open();
+    await handle.navigate!({ url: 'myapp://orders/42' }, { ...operation(), origin: 'test' });
+    expect(h.fake.calls.filter((call) => call.method === 'apps.open').map((call) => call.args)).toEqual([
+      { snapshot: false, app: 'Settings', platform: 'ios', relaunch: true, launchArgs: ['--fresh'] },
+      { snapshot: false, app: 'Settings', platform: 'ios', url: 'myapp://orders/42' },
+    ]);
+  });
+
+  it('screen.navigate() starts a closed pinned app with its first link and permissions, then delivers links to it as it runs', async () => {
+    const h = harness({ permissions: { camera: 'grant' } });
     await h.start();
     const handle = await h.open();
     const navigate = (url: string, options?: object) =>
       handle.navigate!({ url, ...(options === undefined ? {} : { options }) }, { ...operation(), origin: 'test' });
     await navigate('myapp://orders/42');
-    expect(h.fake.methods().filter((m) => m === 'apps.open')).toHaveLength(2);
+    expect(h.fake.methods()).toEqual(expect.arrayContaining(['settings.update', 'apps.open']));
     expect(h.fake.methods()).not.toContain('capture.snapshot');
-    expect(h.fake.calls.find((call) => call.method === 'apps.open')?.args).toEqual({ snapshot: false, app: 'Settings', platform: 'ios', relaunch: true });
-    expect(h.fake.lastArgs('apps.open')).toEqual({ snapshot: false, app: 'Settings', platform: 'ios', url: 'myapp://orders/42' });
     await navigate('https://example.com/verify');
-    expect(h.fake.methods().filter((m) => m === 'apps.open')).toHaveLength(3);
+    expect(h.fake.calls.filter((call) => call.method === 'apps.open').map((call) => call.args)).toEqual([
+      { snapshot: false, app: 'Settings', platform: 'ios', url: 'myapp://orders/42', relaunch: true },
+      { snapshot: false, app: 'Settings', platform: 'ios', url: 'https://example.com/verify' },
+    ]);
     for (const refused of ['file:///etc/passwd', 'intent://scan#Intent;end', 'content://contacts/people/1', 'javascript:alert(1)']) {
       await expect(navigate(refused)).rejects.toMatchObject({ code: 'POLICY_DENIED' });
     }
