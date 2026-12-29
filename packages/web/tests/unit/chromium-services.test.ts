@@ -960,7 +960,7 @@ describe('direct Chromium services', () => {
     expect(await names('http://child.example.test/app/a')).toEqual(['scope']);
     expect(await names('https://example.test/app')).toEqual(['host', 'scope', 'secure']);
     await clearCookies(root, contextId, { name: /token/g, domain: '127.0.0.1', path: /^\/admin/ });
-    expect(await getCookies(root, contextId, [resolveUrl('/admin/login')])).toEqual([expect.objectContaining({ value: 'other', sameSite: 'Lax' })]);
+    expect(await getCookies(root, contextId, [resolveUrl('/admin/login')])).toEqual([expect.objectContaining({ value: 'other' })]);
     await clearCookies(root, contextId);
     expect(await getCookies(root, contextId)).toEqual([]);
     expect(await getCookies(root, sibling)).toHaveLength(5);

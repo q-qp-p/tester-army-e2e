@@ -60,8 +60,8 @@ describe('context.setCookies', () => {
     const cookies = (await browser.cookies()).map(({ name, value, path: at, httpOnly, sameSite, expires }) => ({ name, value, at, httpOnly, sameSite, expires }));
     expect(cookies.toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([
       { name: 'admin', value: '', at: '/admin', httpOnly: true, sameSite: 'Strict', expires: undefined },
-      { name: 'lang', value: 'en', at: '/', httpOnly: false, sameSite: 'Lax', expires: undefined },
-      { name: 'session', value: 'root', at: '/', httpOnly: false, sameSite: 'Lax', expires: undefined },
+      { name: 'lang', value: 'en', at: '/', httpOnly: false, sameSite: undefined, expires: undefined },
+      { name: 'session', value: 'root', at: '/', httpOnly: false, sameSite: undefined, expires: undefined },
       { name: 'theme', value: 'dark', at: '/', httpOnly: false, sameSite: 'Lax', expires: tomorrow },
     ]);
   });

@@ -20,7 +20,7 @@ export async function getCookies(root: Session, browserContextId: string | undef
   const { cookies } = await root.send('Storage.getCookies', browserContextId === undefined ? {} : { browserContextId });
   return cookies.filter((cookie) => targets === undefined || targets.some((url) => matches(cookie, url)))
     .map(({ name, value, domain, path, expires, httpOnly, secure, sameSite }) => ({
-      name, value, domain, path, httpOnly, secure, sameSite: sameSite ?? 'Lax',
+      name, value, domain, path, httpOnly, secure, ...(sameSite === undefined ? {} : { sameSite }),
       ...(expires >= 0 ? { expires: Math.floor(expires) } : {}),
     }));
 }
