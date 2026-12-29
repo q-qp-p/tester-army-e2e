@@ -113,9 +113,10 @@ export class AppProcess {
     const main = await app.main;
     if (main === undefined) return;
     const exited = app.process.exited.then(() => 'exited' as const);
+    await Promise.all(this.windows.open().map(({ page }) => closing(app, page, budget, exited)));
     while (this.app === app) {
       budget.check();
-      const probe = main.evaluate(() => Reflect.get(globalThis, Symbol.for('e2e.quitting')) === true, undefined).catch((cause: unknown) => {
+      const probe = main.evaluate(() => new Promise<boolean>((resolve) => setImmediate(() => resolve(Reflect.get(globalThis, Symbol.for('e2e.quitting')) === true))), undefined).catch((cause: unknown) => {
         if (!closedWindow(cause)) throw cause;
         return true;
       });
@@ -790,6 +791,20 @@ async function staysOpen(app: RunningApp): Promise<boolean> {
   const main = await app.main;
   if (main === undefined) return false;
   return await main.evaluate(() => Reflect.get(globalThis, Symbol.for('e2e.quitting')) === false, undefined).catch(() => false);
+}
+
+async function closing(app: RunningApp, page: PageTarget, budget: Budget, exited: Promise<unknown>): Promise<void> {
+  const closed = page.session.send('Runtime.evaluate', { expression: 'window.closed', returnByValue: true }).then(
+    ({ result }) => result.value === true,
+    (cause: unknown) => closedWindow(cause),
+  );
+  if ((await answerWithin(closed, Math.min(ANSWER_MS, budget.deadline.remaining()))) !== true || page.isClosed()) return;
+  const guest = app.process.browser.root.send('Target.getTargetInfo', { targetId: page.targetId }).then(
+    ({ targetInfo }) => targetInfo.type === 'webview',
+    () => false,
+  );
+  if ((await answerWithin(guest, Math.min(ANSWER_MS, budget.deadline.remaining()))) !== false || page.isClosed()) return;
+  await answerWithin(Promise.race([page.next('close'), exited]), budget.deadline.remaining());
 }
 
 async function keepWindowsDrawing(main: MainProcess, withinMs: number): Promise<void> {
