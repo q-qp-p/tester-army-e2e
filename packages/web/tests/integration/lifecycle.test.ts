@@ -896,6 +896,7 @@ describe('web engine lifecycle', () => {
       };
       await handle.navigate({ url: `${app.url}/state?set=abc` }, operation());
       expect(await token()).toBe('abc');
+      await (await testPage(handle)).evaluate(() => { localStorage.setItem('length', 'kept'); });
       const state = await handle.storage!.get(operation());
       expect(state.data.type).toBe('application/json');
       expect(JSON.parse(await state.data.text())).toMatchObject({ format: 'playwright-storage-state', version: 2 });
@@ -907,6 +908,7 @@ describe('web engine lifecycle', () => {
       await handle.storage!.set(state, operation());
       await handle.navigate({ url: `${app.url}/state` }, operation());
       expect(await token()).toBe('abc');
+      expect(await (await testPage(handle)).evaluate(() => localStorage.getItem('length'))).toBe('kept');
 
       await handle.openApp({ restart: true }, operation());
       expect((await handle.observe({}, operation())).location).toBe(`${app.url}/`);

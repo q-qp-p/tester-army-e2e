@@ -320,7 +320,10 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
     }
   }
   await Promise.all(readBlobs.map((read) => read()));
-  const entries = Object.keys(localStorage).map((name) => ({ name, value: localStorage.getItem(name)! }));
+  const entries = Array.from({ length: localStorage.length }, (_, i) => {
+    const name = localStorage.key(i)!;
+    return { name, value: localStorage.getItem(name)! };
+  });
   return { origin, localStorage: entries, indexedDB: databases };
 }
 
