@@ -1,6 +1,5 @@
 import type { DerivedReason } from '../cache/trace.ts';
 import type { SemanticNode } from '../engine/surface.ts';
-import { CLOCK_TIME, DAY_MONTH_DATE, ISO_DATE, MONTH_DAY_DATE } from '../internal/dates.ts';
 import { isReadonlyArray } from '../internal/objects.ts';
 import type { JsonValue } from '../types.ts';
 import { hasWord, normalizeReading } from './reading.ts';
@@ -24,10 +23,7 @@ export function derivedReason(
   }
   if (isLiteral(needle, instruction, params)) return undefined;
   if (evidence.pixels === true) return 'pixels';
-  return (
-    shownReason(needle, evidence.shown ?? []) ??
-    (DATE_OR_TIME.test(value) ? 'date' : undefined)
-  );
+  return shownReason(needle, evidence.shown ?? []);
 }
 
 export function derivedJoinReason(
@@ -52,7 +48,7 @@ function shownReason(needle: string, shown: Iterable<string>): 'whole-node' | 'm
   return mintedToken ? 'minted-token' : undefined;
 }
 
-export function isLiteral(value: string, instruction: string, params: Readonly<Record<string, JsonValue>> | undefined): boolean {
+function isLiteral(value: string, instruction: string, params: Readonly<Record<string, JsonValue>> | undefined): boolean {
   const needle = normalizeReading(value);
   return normalizeReading(instruction).includes(needle) || paramStrings(params).some((text) => normalizeReading(text).includes(needle));
 }
@@ -64,17 +60,6 @@ function spellsOutWhole(needle: string, instruction: string, params: Readonly<Re
 function isDataShaped(needle: string): boolean {
   return !/\s/u.test(needle) && /\p{N}/u.test(needle);
 }
-
-const DATE_OR_TIME = new RegExp(
-  [
-    ISO_DATE.source,
-    String.raw`\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b`,
-    CLOCK_TIME.source,
-    MONTH_DAY_DATE.source,
-    DAY_MONTH_DATE.source,
-  ].join('|'),
-  'i',
-);
 
 function paramStrings(params: Readonly<Record<string, JsonValue>> | undefined): string[] {
   const out: string[] = [];

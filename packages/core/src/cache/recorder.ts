@@ -1,4 +1,4 @@
-import { canVerify, readChecks, resemblesCredential, type ReplayCheck } from './checks.ts';
+import { canVerify, readChecks, type ReplayCheck } from './checks.ts';
 import { describeAction, type DescribedAction, type PlacedPoint, type RecordableAction } from '../agent/actions.ts';
 import type { RedactedNode } from '../agent/observation.ts';
 import type { ViewportPoint } from '../engine/surface.ts';
@@ -102,19 +102,18 @@ export class TraceRecorder {
     readonly startPath?: string;
     readonly endPath?: string;
     readonly verify?: readonly ReplayCheck[];
-    readonly exempt?: readonly string[];
     readonly keyedBy?: TraceKeyContext;
   }): ActionTrace | undefined {
     if (this.actions.length === 0) return undefined;
     const source = conclusion.recordedBy;
     const recordedBy = source === undefined ? undefined : readRecordedModel({ provider: this.redact(source.provider), model: this.redact(source.model) }, MAX_TRACE_DESCRIPTOR_CHARS);
     const calledTool = this.actions.some((action) => action.name === 'callTool' || action.name === 'tool');
-    const omitSummary = calledTool || this.truncated || resemblesCredential(conclusion.summary);
+    const omitSummary = calledTool || this.truncated;
     const summary = omitSummary ? '' : bound(this.redact(conclusion.summary), MAX_TRACE_SUMMARY_CHARS);
     const startPath = this.anchorPath(conclusion.startPath);
     const endPath = this.endsAtGap ? undefined : this.anchorPath(conclusion.endPath);
     const prefix = this.truncated || this.endsAtGap;
-    const verify = prefix ? [] : readChecks(conclusion.verify, { exempt: conclusion.exempt ?? [] });
+    const verify = prefix ? [] : readChecks(conclusion.verify);
     if (!verify || !this.canVerify(verify)) return undefined;
     if (verify.some((check) => Object.values({ ...check }).some((value) => this.redact(value) !== value))) return undefined;
     return {

@@ -1879,10 +1879,6 @@ replays only on the screen you recorded it on. For example, a step from
 [Revyl](/integrations/revyl) simulators, there's no navigation bar, so the
 screen title comes from the heading instead.
 
-When an action opens a new screen, a [replay check](/cache#replay-checks)
-such as `Order #{integer}` can match a newly generated number in both the
-title and the visible label. The app identity must still match.
-
 ```ts
 await screen.getByText('General').tap();
 await agent.act('Open About and read the iOS version');

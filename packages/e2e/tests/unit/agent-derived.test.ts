@@ -24,20 +24,6 @@ describe('derivedReason', () => {
     expect(derivedReason('Jane Merchant', 'fill in the form with plausible details', undefined, { pixels: false })).toBeUndefined();
   });
 
-  it('names the date rule for a date or time the model reckoned', () => {
-    expect(derivedReason('2026-09-03', 'Set the date to today', { note: 'Q3' })).toBe('date');
-    expect(derivedReason('12/31/2026', 'pick the last day', undefined)).toBe('date');
-    expect(derivedReason('19-09-2026', 'pick tomorrow', undefined)).toBe('date');
-    expect(derivedReason('09:30', 'book the morning slot', undefined)).toBe('date');
-    expect(derivedReason('9:30am', 'book the morning slot', undefined)).toBe('date');
-    expect(derivedReason('September 19, 2026', 'schedule this for tomorrow', undefined)).toBe('date');
-    expect(derivedReason('Sept. 19', 'schedule this for tomorrow', undefined)).toBe('date');
-    expect(derivedReason('19 Sep 2026', 'schedule this for tomorrow', undefined)).toBe('date');
-    expect(derivedReason('3rd of March', 'pick a date', undefined)).toBeUndefined();
-    expect(derivedReason('Jane March', 'fill in the form', undefined)).toBeUndefined();
-    expect(derivedReason('Mayfair 12', 'fill in the address', undefined)).toBeUndefined();
-  });
-
   it('treats a value the model composed itself as literal, so the flow replays', () => {
     expect(derivedReason('Jane Merchant', 'fill in the signup form with plausible details', undefined)).toBeUndefined();
     expect(derivedReason('jane@example.com', 'fill in the signup form', undefined, { shown: ['Step 1 of 3'] })).toBeUndefined();
@@ -124,9 +110,5 @@ describe('derivedJoinReason', () => {
     expect(derivedJoinReason('JaneDoe', 'fill in the name', undefined, { shown: ['Welcome'] })).toBeUndefined();
     expect(derivedJoinReason('82913', 'enter the code', undefined, { shown })).toBeUndefined();
     expect(derivedJoinReason('', 'enter the code', undefined, { shown })).toBeUndefined();
-  });
-
-  it('applies none of the date rule to a join: each piece was already judged on its own', () => {
-    expect(derivedJoinReason('09:30', 'book the morning slot', undefined, { shown: [] })).toBeUndefined();
   });
 });

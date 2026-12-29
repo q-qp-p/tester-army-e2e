@@ -3,9 +3,6 @@ import type { RedactedNode } from './observation.ts';
 
 const MAX_ROW_BUTTONS = 6;
 
-const COUNTER =
-  /(?<![\p{L}\p{N}])\d+(?:[.,]\d+)?[KMB](?![\p{L}\p{N}])|[([][+-]?\d+(?:[.,]\d+)?[KMB]?[)\]]|^[+-]?\d+(?:[.,]\d+)?[KMB]?\+?$|^\d+(?:[.,]\d+)?[KMB]?\+?\s+\p{L}|\b(?:likes?|unlike|loves?|hearts?|upvotes?|downvotes?|votes?|stars?|unstar|bookmarks?|saves?|shares?|reposts?|retweets?|comments?|replies|views?|watch(?:ers?)?|follow(?:ers?)?|claps?|react(?:ions?)?|show|hide|load|more|unread|notifications?|items?)\s+\d+(?:[.,]\d+)?[KMB]?\+?\b/iu;
-
 export function withinParts(within: string): readonly string[] {
   if (!within.startsWith('[')) return [within];
   try {
@@ -80,8 +77,8 @@ function rowButtons(row: RedactedNode, except?: string): RowButton[] {
   return buttons;
 }
 
-function identifyingButtons(buttons: readonly RowButton[], titled: boolean): string[] {
-  return buttons.map(({ label }) => label).filter((label) => /[\p{L}\p{N}]/u.test(label) && !(titled && COUNTER.test(label)));
+function identifyingButtons(buttons: readonly RowButton[]): string[] {
+  return buttons.map(({ label }) => label).filter((label) => /[\p{L}\p{N}]/u.test(label));
 }
 
 function identifiedByTitle(row: RedactedNode, buttons: readonly string[], except?: string): boolean {
@@ -95,7 +92,7 @@ export function rowTitle(row: RedactedNode, except?: string): string | undefined
 
 export function rowLabel(row: RedactedNode, except: string | undefined, leaf: string | undefined, groups: readonly string[] = []): string | undefined {
   const name = groups.length || !leaf ? ownLabel(row) : undefined;
-  const buttons = identifyingButtons(rowButtons(row, except), !!(leaf ?? ownLabel(row)));
+  const buttons = identifyingButtons(rowButtons(row, except));
   const labels = [...groups, ...(identifiedByTitle(row, buttons, except) ? [] : buttons), leaf, name].filter(Boolean);
   const label = labels.length > 1 ? JSON.stringify(labels) : labels[0];
   return label && collapseText(label);
@@ -122,8 +119,8 @@ export function scopeBeforeTap(before: RedactedNode, after: RedactedNode, tapped
   if (next.length === prior.length) next.splice(index, 1);
   prior.splice(index, 1);
   const leaf = rowTitle(after, result);
-  const kept = identifyingButtons(prior, !!(leaf ?? ownLabel(before)));
-  const shown = identifyingButtons(next, !!(leaf ?? ownLabel(after)));
+  const kept = identifyingButtons(prior);
+  const shown = identifyingButtons(next);
   const titled = identifiedByTitle(before, kept, priorResult) && identifiedByTitle(after, shown, result);
   if (!titled && (kept.length !== shown.length || kept.some((label, i) => label !== shown[i]))) return undefined;
   if (!leaf && (ownLabel(before) !== ownLabel(after) || (!kept.length && !ownLabel(after)))) return undefined;

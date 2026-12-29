@@ -146,8 +146,8 @@ export function locateResult(node: RedactedNode, check: unknown, nodes: Readonly
   const scoped = within ? { withinTestId: within, ...(withinLabel && { withinLabel }) } : {};
   const needsLabel = check === 'visible' && (node.name || node.text || node.value);
   if (testId && scope && !needsLabel) return { ...scoped, testId };
-  if (node.role && node.name && check !== 'pattern') return { ...scoped, role: node.role, name: node.name };
-  if (node.text && check !== 'pattern') return { ...scoped, text: node.text };
+  if (node.role && node.name) return { ...scoped, role: node.role, name: node.name };
+  if (node.text) return { ...scoped, text: node.text };
   return node.role ? { ...scoped, role: node.role } : 'names a node with no stable test ID, role or fixed text to find it by';
 }
 
@@ -257,13 +257,9 @@ export function relocateDescriptor(
     if (descriptor.alertText !== undefined && !enclosingAlert(id, nodes, descriptor.alertText)) {
       return { kind: 'failed', failure: 'target-not-found' };
     }
-    if (descriptor.actionLabel !== undefined || descriptor.actionLabelPattern !== undefined) {
+    if (descriptor.actionLabel !== undefined) {
       const control = describeTarget(nodes.get(id)!);
-      const label = control?.name ?? control?.text;
-      const pattern = descriptor.actionLabelPattern;
-      const matchesLabel = pattern === undefined ? label === descriptor.actionLabel
-        : label !== pattern && label?.replace(/ \(\d+\)$/u, ' ({integer})') === pattern;
-      if (!matchesLabel) return { kind: 'failed', failure: 'target-not-found' };
+      if ((control?.name ?? control?.text) !== descriptor.actionLabel) return { kind: 'failed', failure: 'target-not-found' };
     }
     return { kind: 'found', id };
   }

@@ -447,7 +447,7 @@ describe('reading provenance and optional trace fields', () => {
   it('reads valid optional payload and action fields back', () => {
     expect(readTraceEntry(stored({ truncated: true }))?.payload).toMatchObject({ truncated: true });
     expect(readTraceEntry(stored({}, { ...scroll, times: 2 }))?.payload.actions[0]).toMatchObject({ times: 2 });
-    expect(readTraceEntry(stored({}, { ...tool, derived: 'date' }))?.payload.actions[0]).toMatchObject({ derived: 'date' });
+    expect(readTraceEntry(stored({}, { ...tool, derived: 'whole-node' }))?.payload.actions[0]).toMatchObject({ derived: 'whole-node' });
   });
 
   it('refuses entries with malformed provenance, payload, or optional action fields', () => {

@@ -71,29 +71,30 @@ steps:
     expect(read.status === 'hit' && read.edited).toBeUndefined();
   });
 
-  it('uses portable filenames and review-only headers for assertion and gap recordings', async () => {
+  it('writes review-only headers for assertion and gap recordings', async () => {
     const { directory, store } = await makeStore();
     await store.write(KEY, {
-      ...payload, recordedFor: { testId: 'tests/CON.ts', targetId: 'web', callDigest: null },
+      ...payload, recordedFor: { testId: 'tests/total.ts', targetId: 'web', callDigest: null },
       actions: [], assertionDigest: 'c'.repeat(64),
     });
     const gapKey = 'b'.repeat(64);
     await store.write(gapKey, {
-      ...payload, recordedFor: { testId: 'tests/lPt9.ts', targetId: 'web', callDigest: null },
-      actions: [{ name: 'tool', derived: 'date', summary: 'used a date' }], verify: [],
+      ...payload, recordedFor: { testId: 'tests/chart.ts', targetId: 'web', callDigest: null },
+      actions: [{ name: 'tool', derived: 'pixels', summary: 'read a chart' }], verify: [],
     });
     const files = (await readdir(directory)).toSorted();
-    expect(files).toEqual([`step-con.${'a'.repeat(16)}.replay.yaml`, `step-lpt9.${'b'.repeat(16)}.replay.yaml`]);
+    expect(files).toEqual([`chart.${'b'.repeat(16)}.replay.yaml`, `total.${'a'.repeat(16)}.replay.yaml`]);
     for (const file of files) {
       expect(await readFile(path.join(directory, file), 'utf8')).toMatch(/^# Review only\. Delete this file to record again\.\n/u);
     }
   });
 
-  it('spells letters that have no accent to strip, such as ł, ø and ß, in the filename', async () => {
+  it('finds a recording whose title has letters outside a-z', async () => {
     const { directory, store } = await makeStore();
     const title = encodeURIComponent('Zażółć gęślą jaźń: Straße, Køb æbler');
     await store.write(KEY, { ...payload, recordedFor: { testId: `tests/koszyk.e2e.ts::${title}`, targetId: 'web', instructionDigest: 'd'.repeat(64) } });
-    expect(await readdir(directory)).toEqual([`koszyk-zazolc-gesla-jazn-strasse-kob-aebler.${'a'.repeat(16)}.replay.yaml`]);
+    expect(await readdir(directory)).toEqual([`koszyk-zazo-c-gesla-jazn-stra-e-k-b-bler.${'a'.repeat(16)}.replay.yaml`]);
+    expect(await store.read(KEY)).toMatchObject({ status: 'hit' });
   });
 
   it('misses on an absent entry and rejects a malformed key hash', async () => {

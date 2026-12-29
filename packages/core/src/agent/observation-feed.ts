@@ -201,7 +201,7 @@ export class ObservationFeed {
     placement?: Placement,
     allowGlobalStrict = true,
   ): Promise<Resolved | undefined> {
-    const found = await this.relocateStale(stale, previous, placement, allowGlobalStrict, target instanceof ReplayTarget ? target : undefined);
+    const found = await this.relocateStale(stale, previous, placement, allowGlobalStrict);
     if (found === undefined || !(target instanceof ReplayTarget)) return found;
     return target.matches(found.node, found.observation.nodes) ? found : undefined;
   }
@@ -211,7 +211,6 @@ export class ObservationFeed {
     previous: SemanticAgentObservation,
     placement: Placement | undefined,
     allowGlobalStrict: boolean,
-    original?: ReplayTarget,
   ): Promise<Resolved | undefined> {
     const base = describeTarget(stale);
     if (base === undefined) return undefined;
@@ -239,10 +238,8 @@ export class ObservationFeed {
       if (!this.traceEligible || observation.path !== previous.path || scope === 'ambiguous') return undefined;
       const target = recordingTarget(scopedBase, scope, this.runtime.redact);
       if (!target || (scope?.within !== undefined && !target.within)) return undefined;
-      const { actionLabel: _label, ...identity } = target;
-      const retry = original?.actionLabelPattern ? identity : target;
-      const match = relocateDescriptor(retry, observation.nodes);
-      if (match.kind !== 'found' || matchedTierRank(retry, observation.nodes) !== 0) return undefined;
+      const match = relocateDescriptor(target, observation.nodes);
+      if (match.kind !== 'found' || matchedTierRank(target, observation.nodes) !== 0) return undefined;
       const node = observation.nodes.get(match.id);
       return node && { node, observation };
     }

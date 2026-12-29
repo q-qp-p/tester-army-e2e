@@ -86,8 +86,6 @@ export interface TraceTargetDescriptor {
   readonly inputPurpose?: string;
   /** A veto on a control found by ID, never a fallback locator. */
   readonly actionLabel?: string;
-  /** Only a hand-authored pattern may vary the trailing counter. */
-  readonly actionLabelPattern?: string;
   /** Require the app's exact message in a system dialog whose title varies across OS releases. */
   readonly alertText?: string;
   /** Key of the container the target sat in (a row's first cell); relocation requires the same. */
@@ -326,10 +324,9 @@ export interface DismissKeyboardAction extends ActionBase {
 /**
  * Why a typed value was this run's data rather than the flow's, by the rule
  * that flagged it (`agent/derived.ts`): read off a screenshot, the whole name
- * or text of a node, a token with a digit shown as a word of its own, or a
- * date or time reckoned from today.
+ * or text of a node, or a token with a digit shown as a word of its own.
  */
-export type DerivedReason = 'pixels' | 'whole-node' | 'minted-token' | 'date';
+export type DerivedReason = 'pixels' | 'whole-node' | 'minted-token';
 
 /**
  * A gap that ends any replay rather than silently skipping what the grammar
@@ -469,6 +466,5 @@ export const DESCRIPTOR_FIELDS = [
   'within',
   'withinTestId',
   'actionLabel',
-  'actionLabelPattern',
   'alertText',
 ] as const;

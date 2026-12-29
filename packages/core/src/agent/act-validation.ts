@@ -203,7 +203,7 @@ function projectParams(value: unknown, pointer: string, found: FoundParams, ance
   return projected;
 }
 
-export function validateVerdict(verdict: unknown, executorName: string, redact: (text: string) => string, exempt: readonly string[] = []): StepVerdict {
+export function validateVerdict(verdict: unknown, executorName: string, redact: (text: string) => string): StepVerdict {
   const invalid = (issue: string): never => {
     throw new AgentError(
       'MODEL_OUTPUT_INVALID',
@@ -233,7 +233,7 @@ export function validateVerdict(verdict: unknown, executorName: string, redact: 
       `blocked requires a blockable errorCode (one of ${[...BLOCKABLE_CODES].join(', ')})`,
     );
   }
-  const verify = status === 'passed' ? readChecks(redactChecks(candidate['verify'], redact), { exempt }) : undefined;
+  const verify = status === 'passed' ? readChecks(redactChecks(candidate['verify'], redact)) : undefined;
   return {
     status,
     summary: redact(summary.trim()).slice(0, MAX_SUMMARY_CHARS),

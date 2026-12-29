@@ -59,17 +59,13 @@ describe('container keys', () => {
     nodes.set('b', renamed);
     nodes.set('w', redacted({ ...wrapper, children: [renamed] }));
     expect(relocateDescriptor(key, nodes)).toMatchObject({ kind: 'failed' });
-    expect(relocateDescriptor({ ...key, actionLabel: 'Checkout ({integer})' }, nodes)).toMatchObject({ kind: 'failed' });
-    const counter = { role: 'button', withinTestId: 'checkout', actionLabelPattern: 'Checkout ({integer})' };
-    expect(relocateDescriptor(counter, nodes)).toEqual({ kind: 'found', id: 'b' });
-    expect(relocateDescriptor({ ...counter, within: 'Other cart' }, nodes)).toMatchObject({ kind: 'failed' });
-    nodes.set('b', redacted({ ...button, name: 'Refund' }));
-    expect(relocateDescriptor(key, nodes)).toMatchObject({ kind: 'failed' });
-    nodes.set('b', renamed);
+    const current = { ...key, actionLabel: 'Checkout (5)' };
+    expect(relocateDescriptor(current, nodes)).toEqual({ kind: 'found', id: 'b' });
+    expect(relocateDescriptor({ ...current, within: 'Other cart' }, nodes)).toMatchObject({ kind: 'failed' });
     const other = redacted({ ...button, ref: { id: 'other', revision: 'r' } });
     nodes.set('other', other);
     nodes.set('w', redacted({ ...wrapper, children: [renamed, other] }));
-    expect(relocateDescriptor(key, nodes)).toMatchObject({ kind: 'failed' });
+    expect(relocateDescriptor(current, nodes)).toMatchObject({ kind: 'failed' });
   });
 
   it.each(['link', 'checkbox', 'menuitem', 'other'])('vetoes a reused ID when the label changes (role %s)', (role) => {
@@ -105,26 +101,21 @@ describe('container keys', () => {
     expect(relocateDescriptor(key, page('Budget', 'Actions for Forecast'))).toMatchObject({ kind: 'failed' });
   });
 
-  it('keeps a row found when a sibling count changes but not when a numbered title does', () => {
-    const page = (likes: string, title = 'Budget post', extra = 'Share') => {
+  it('misses a row when its title or any sibling button label changes', () => {
+    const page = (likes: string, title = 'Budget post') => {
       const label = redacted({ ref: { id: 't', revision: 'r' }, role: 'text', text: title });
-      const buttons = ['Archive', likes, `(${likes.slice(5)}) comments`, '×', extra].map((name, index) =>
+      const buttons = ['Archive', likes, '×'].map((name, index) =>
         redacted({ ref: { id: 'b' + String(index), revision: 'r' }, role: 'button', name }));
       const row = redacted({ ref: { id: 'r', revision: 'r' }, role: 'listitem', children: [label, ...buttons] });
       return new Map([row, label, ...buttons].map((node) => [node.ref.id, node]));
     };
     const nodes = page('Like 12');
     const within = containerKey('b0', nodes, parentsOf(nodes))!;
-    expect(within).toBe('["Share","Budget post"]');
+    expect(within).toBe('["Like 12","Budget post"]');
     const key = { role: 'button', name: 'Archive', within };
-    expect(relocateDescriptor(key, page('Like 1.3K'))).toEqual({ kind: 'found', id: 'b0' });
+    expect(relocateDescriptor(key, nodes)).toEqual({ kind: 'found', id: 'b0' });
+    expect(relocateDescriptor(key, page('Like 13'))).toMatchObject({ kind: 'failed' });
     expect(relocateDescriptor(key, page('Like 12', 'Forecast post'))).toMatchObject({ kind: 'failed' });
-    const invoice = page('Like 12', 'Active', 'Invoice 1042');
-    const invoiceKey = { ...key, within: containerKey('b0', invoice, parentsOf(invoice))! };
-    expect(relocateDescriptor(invoiceKey, page('Like 12', 'Active', 'Invoice 1043'))).toMatchObject({ kind: 'failed' });
-    const shortInvoice = page('Like 12', 'Active', 'Invoice 42');
-    const shortInvoiceKey = { ...key, within: containerKey('b0', shortInvoice, parentsOf(shortInvoice))! };
-    expect(relocateDescriptor(shortInvoiceKey, page('Like 12', 'Active', 'Invoice 43'))).toMatchObject({ kind: 'failed' });
   });
 
   it.each([['article', 'heading'], ['article', 'text'], ['row', 'text']])('names a large %s by its %s so its target stays recordable', (role, titleRole) => {

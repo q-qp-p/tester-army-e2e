@@ -1,6 +1,5 @@
 import { appLocation, appNavigation } from '../cache/route.ts';
 import type { Observation, SemanticNode, ViewportSize } from '../engine/surface.ts';
-import { CLOCK_TIME } from '../internal/dates.ts';
 import { sha256Hex } from '../internal/ids.ts';
 import { collapseText } from '../internal/text.ts';
 import { sleep } from '../internal/time.ts';
@@ -204,7 +203,7 @@ export function judgmentShape(observation: AgentObservation, options: { readonly
   const shape = observationShape(observation);
   const location = observation.judgedLocation;
   if (options.treeWithheld || location === undefined) return shape;
-  const where = location.url ? location.text : location.text.replaceAll(CLOCK_PATTERN, '<time>');
+  const where = location.url ? location.text : location.text.replaceAll(CLOCK_TIME, '<time>');
   return `${shape ?? ''}\n<location ${where}>`;
 }
 
@@ -345,16 +344,16 @@ export function observationShape(observation: AgentObservation): string | undefi
       const stable = states.split(' ').filter((state) => state !== 'focused');
       return stable.length === 0 ? '' : ` [${stable.join(' ')}]`;
     })
-    .replaceAll(CLOCK_PATTERN, CLOCK_MASK);
+    .replaceAll(CLOCK_TIME, CLOCK_MASK);
   const pixels = observation.pixels;
   return pixels === undefined ? text : `${text}\n<pixels ${sha256Hex(pixels.data)}>`;
 }
 
-const CLOCK_PATTERN = new RegExp(CLOCK_TIME.source, `${CLOCK_TIME.flags}g`);
+const CLOCK_TIME = /\b\d{1,2}:\d{2}(?::\d{2})?(?=\b|[ap]\.?m\b)/gi;
 const CLOCK_MASK = '<time>';
 
 export function maskClocks(text: string): string {
-  return text.replaceAll(CLOCK_PATTERN, CLOCK_MASK);
+  return text.replaceAll(CLOCK_TIME, CLOCK_MASK);
 }
 
 export function changeShape(observation: AgentObservation): string | undefined {

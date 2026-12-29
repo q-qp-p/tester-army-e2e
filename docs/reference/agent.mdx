@@ -72,7 +72,7 @@ const { summary, cache } = await agent.act('Sign in', {
 | --- | --- |
 | `mode` | `self-finalized`: the full trace replayed and the step passed with zero model calls. `agent-concluded`: a replayed prefix handed the step to the executor. `missed`: the executor ran the step from the top, or under [`cache.strict`](/reference/config#strict) the step failed without reaching the executor. |
 | `reason` | The miss or hand-off reason, absent on `self-finalized`. Each one is explained under [Why a step was not replayed](/cache#why-a-step-was-not-replayed). |
-| `derived` | Present on a `gap` at a typed value, or at a read-only [project tool](/tools#cached-runs) whose input came from the screen, a screenshot, or the current date. Names the rule (`pixels`, `whole-node`, `minted-token`, or `date`) that marked the value as specific to this run. |
+| `derived` | Present on a `gap` at a typed value, or at a read-only [project tool](/tools#cached-runs) whose input came from the screen or a screenshot. Names the rule (`pixels`, `whole-node`, or `minted-token`) that marked the value as specific to this run. |
 | `notRecorded` | `param-collision` when a fresh input overlaps another param or e2e cannot safely associate a fill or its confirmation with that input. |
 | `replayedActions` | How many recorded actions the replay ran before finishing or handing off. |
 | `totalActions` | How many recorded actions the consulted cache entry holds. |

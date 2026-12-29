@@ -1,8 +1,8 @@
 import type { ModelMessage } from 'ai';
-import { maskVolatile } from '../cache/checks.ts';
 import { sha256Hex } from '../internal/ids.ts';
 import { realmSlot } from '../internal/realm-slot.ts';
 import { GRAMMAR_TOOL_NAMES } from './action-names.ts';
+import { maskClocks } from './observation.ts';
 import { reportsScreenChange, toolResultTexts, withoutRefs } from './screen-update.ts';
 
 export interface GuardToolCall {
@@ -101,6 +101,13 @@ export function extractGuardCalls(
   return calls;
 }
 
+const INSTANT = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?/gu;
+const DURATION = /\b\d+\s*(?:ms|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?)\b/giu;
+
+function maskTicking(text: string): string {
+  return maskClocks(text.replace(INSTANT, '#').replace(DURATION, '#'));
+}
+
 function readResults(messages: readonly ModelMessage[], seen: Map<string, GuardSeenResult>): void {
   for (const message of messages) {
     if (message.role !== 'tool' || !Array.isArray(message.content)) continue;
@@ -109,7 +116,7 @@ function readResults(messages: readonly ModelMessage[], seen: Map<string, GuardS
       const { output } = part;
       const text = toolResultTexts(output).join('\n');
       const said = output.type === 'json' || output.type === 'error-json' ? safeStringify(output.value) : text;
-      seen.set(part.toolCallId, { changed: reportsScreenChange(text), digest: sha256Hex(maskVolatile(withoutRefs(said))) });
+      seen.set(part.toolCallId, { changed: reportsScreenChange(text), digest: sha256Hex(maskTicking(withoutRefs(said))) });
     }
   }
 }

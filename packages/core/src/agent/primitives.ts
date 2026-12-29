@@ -116,7 +116,7 @@ const CHECKS_RULE =
   'For a result on screen, send its current node id and the property to check, e.g. {"node":"n42","check":"exact","expected":"Order confirmed"}. The runner builds a locator. For hidden or count use a locator instead, scoped by a parent testId in withinTestId. ' +
   'Use the smallest set that proves the result. Check exact result text, including the subject and amount. A heading alone cannot prove a submission. Use contains only alongside a positive result. Never quote passwords, tokens or codes in a check or summary. Include the exact content of any new alert. Use withinTestId for count and pair any disappearance with a fresh positive result such as the deletion confirmation. ' +
   'Avoid values the app generates on each run (ids, timestamps, order numbers) unless the step is about them. ' +
-  'For a changing measurement required to be greater than zero use pattern with one {positive} slot, e.g. "Download {positive} Mbps". For a new generated number use "Order #{integer}". Keep requested values, amounts, counts and existing record IDs exact. ' +
+  'Keep requested values, amounts, counts and existing record IDs exact. ' +
   'Leave verify out when the screen offers nothing stable and specific to check: the step is then not cached, which is safe.';
 
 function verifySchema() {
@@ -129,9 +129,9 @@ function verifySchema() {
     text: field.optional().describe('The node\'s whole visible text, when it has no testId and no distinct role and name.'),
     withinTestId: field.optional().describe('The testId of one parent the node sits inside.'),
     check: z.enum(REPLAY_PREDICATES).describe(
-      'visible or hidden: the node is shown or gone. checked or unchecked: a checkbox, switch, or radio state. exact or contains: the node\'s text equals or contains expected. pattern: the node\'s whole text equals expected, where one {positive} or {integer} stands for a number. value: an input holds expected. count: exactly expected nodes match.',
+      'visible or hidden: the node is shown or gone. checked or unchecked: a checkbox, switch, or radio state. exact or contains: the node\'s text equals or contains expected. value: an input holds expected. count: exactly expected nodes match.',
     ),
-    expected: z.string().max(240).optional().describe('Only with exact, contains, pattern, value (the text) or count (a whole number such as "3").'),
+    expected: z.string().max(240).optional().describe('Only with exact, contains, value (the text) or count (a whole number such as "3").'),
   });
   return z
     .array(check)

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { validateParams } from '@e2e-dev/core/lib/agent/act-validation';
 import { containerKey, parentsOf } from '@e2e-dev/core/lib/agent/actions';
 import { paramsDigest } from '@e2e-dev/core/lib/cache/identity';
-import { readChecks } from '@e2e-dev/core/lib/cache/checks';
 import {
   expandText,
   expandTrace,
@@ -247,11 +246,8 @@ describe('templateTrace and expandTrace', () => {
     }
   });
 
-  it.each([
-    ['User-9f3a1c2e', 'User-4b7d2e9a'],
-    ['Acme-3f9a2b1c', 'Acme-7c1d5e8f'],
-    ['Acme-1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed', 'Acme-7d444840-9dc0-41d1-b245-5ffdce74fad2'],
-  ])('replays a unique() value that looks like a token (%s)', (first, next) => {
+  it('replays a unique() value shown in a path and a check', () => {
+    const [first, next] = ['Acme-3f9a2b1c', 'Acme-7c1d5e8f'] as const;
     const saved = (value: string): ActionTrace => {
       const { actions, ...rest } = trace(value);
       return {
@@ -262,12 +258,9 @@ describe('templateTrace and expandTrace', () => {
     };
     const recorded = templateTrace(saved(first), inputs(first), new Map()).trace!;
     expect(JSON.stringify([recorded.actions, recorded.verify])).not.toContain(first);
-    expect(readChecks(recorded.verify)).toEqual(recorded.verify);
     const replayed = expandTrace(recorded, inputs(next)).trace!;
     expect(replayed.actions).toEqual(saved(next).actions);
     expect(replayed.verify).toEqual(saved(next).verify);
-    const leaked = { ...saved(first), verify: [{ text: `${first} aB3dE6gH9jK2`, check: 'visible' }] } satisfies ActionTrace;
-    expect(templateTrace(leaked, inputs(first), new Map()).trace).toBeUndefined();
   });
 
   it('refuses to template a recording whose text already spells a placeholder', () => {

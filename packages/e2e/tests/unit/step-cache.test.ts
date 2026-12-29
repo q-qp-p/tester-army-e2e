@@ -520,7 +520,6 @@ describe('StepTraceSession', () => {
       twin('t2'),
       { ref: ref('row'), role: 'row', children: [cell] },
       cell,
-      { ref: ref('order'), text: 'Order #15086 confirmed' },
     ];
     const host = makeHost(['/settings', '/settings'], [[], screen]);
     let latest: Awaited<ReturnType<typeof host.observe>> | undefined;
@@ -536,7 +535,6 @@ describe('StepTraceSession', () => {
       { node: 'password', check: 'visible' },
       { node: 't1', check: 'visible' },
       { node: 'cell', check: 'exact', expected: 'Paid' },
-      { node: 'order', check: 'pattern', expected: 'Order #{integer} confirmed' },
       { role: 'status', name: 'Marker', check: 'exact' },
     ].map((bad) => session.recordChecks([saved, bad]));
     for (const rejection of rejections.slice(0, -1)) expect(rejection).toMatch(/^verify\[1\] /u);
@@ -559,21 +557,6 @@ describe('StepTraceSession', () => {
     expect(session.cacheInfo?.detail).toContain('already-showing');
   });
 
-  it.each([
-    { role: 'heading', name: 'Payment', check: 'visible' },
-    { role: 'heading', check: 'exact', expected: 'Payment' },
-    { testId: 'title', check: 'exact', expected: 'Payment' },
-  ] as const)('does not accept a payment page heading as proof of payment (%j)', async (check) => {
-    const cache = fakeContext(noEntry.store.read);
-    const heading: SemanticNode = { ref: { id: 'h', revision: 'r1' }, role: 'heading', testId: 'title', name: 'Payment' };
-    const session = makeSession(cache, makeHost(['/cart', '/receipt'], [[], [heading, savedMarker]]), { instruction: 'Pay the invoice' });
-    await session.begin();
-    session.record({ name: 'tap', node: redacted({ ref: { id: 'p', revision: 'r1' }, role: 'button', name: 'Pay' }) });
-    await session.conclude('passed', 'paid', undefined, [check]);
-    expect(cache.staged.some((entry) => entry.kind === 'write')).toBe(false);
-    expect(session.cacheInfo?.detail).toContain('heading');
-  });
-
   it('records a value check picked on a username field', async () => {
     const username = (value: string): SemanticNode => ({ ref: { id: 'username', revision: 'r1' }, role: 'textbox', name: 'Username', inputPurpose: 'username', value });
     const host = makeHost(['/login', '/login'], [[username('')], [username('ada')]]);
@@ -584,7 +567,6 @@ describe('StepTraceSession', () => {
     latest = await host.observe('raw');
     expect(session.recordChecks([{ node: 'username', check: 'value', expected: 'ada' }])).toEqual([{ role: 'textbox', name: 'Username', check: 'value', expected: 'ada' }]);
   });
-
   it('does not record a submit that the agent verified only by the value it typed', async () => {
     const email: SemanticNode = { ref: { id: 'email', revision: 'r1' }, role: 'textbox', name: 'Email', value: 'a@b.c' };
     const cache = fakeContext(noEntry.store.read);
@@ -994,8 +976,8 @@ describe('StepTraceSession', () => {
     }
   });
 
-  it.each(['unchanged', 'new message', 'already saved', 'new count', 'different operation'])('rechecks the recorded constraints after a stale tap (%s)', async (state) => {
-    const counter = state === 'new count' || state === 'different operation';
+  it.each(['unchanged', 'new message', 'already saved', 'different operation'])('rechecks the recorded constraints after a stale tap (%s)', async (state) => {
+    const relabelled = state === 'different operation';
     const taps: string[] = [];
     const location = 'https://fixture.test/settings';
     const engine = defineEngine({
@@ -1004,9 +986,8 @@ describe('StepTraceSession', () => {
         actions: { kinds: LOCATOR_ACTION_KINDS },
         observe: async () => {
           if (taps.length === 2) return engineSnapshot([savedMarker], { location });
-          if (counter) {
-            const label = state === 'new count' ? 'Checkout (5)' : 'Refund (5)';
-            return engineSnapshot([{ ref: { id: taps.length ? 'new' : 'old', revision: '' }, role: 'button', name: taps.length ? label : 'Checkout (3)', testId: 'checkout' }], { location });
+          if (relabelled) {
+            return engineSnapshot([{ ref: { id: taps.length ? 'new' : 'old', revision: '' }, role: 'button', name: taps.length ? 'Refund' : 'Checkout', testId: 'checkout' }], { location });
           }
           const text = taps.length && state === 'new message' ? 'Share location' : 'Record voice notes';
           return engineSnapshot([{ ref: { id: 'dialog', revision: '' }, role: 'alert', name: 'Permission', children: [
@@ -1020,16 +1001,16 @@ describe('StepTraceSession', () => {
         },
       }),
     });
-    const target = counter
-      ? { role: 'button', testId: 'checkout', actionLabelPattern: 'Checkout ({integer})' }
+    const target = relabelled
+      ? { role: 'button', testId: 'checkout', actionLabel: 'Checkout' }
       : { role: 'button', testId: 'allow', alertText: 'Record voice notes' };
     const context = entryContext({ startPath: location, actions: [{ name: 'tap', summary: 'tap', target }] });
     const { fixtures } = await attemptFixtures(engine, {
       cache: { ...context, mode: 'read-only', strict: { advice: 're-record', recordAdvice: 'record' } },
       config: { agents: { default: { executor: { name: 'test', async runStep() { throw new Error('unexpected hand-off'); } } } } },
     });
-    const succeeds = state === 'unchanged' || state === 'new count';
-    const [step] = await Promise.allSettled([fixtures.agent.act(counter ? 'check out' : 'allow voice notes')]);
+    const succeeds = state === 'unchanged';
+    const [step] = await Promise.allSettled([fixtures.agent.act(relabelled ? 'check out' : 'allow voice notes')]);
     expect(step).toMatchObject(succeeds ? { status: 'fulfilled' } : { status: 'rejected', reason: { code: 'REPLAY_STALE' } });
     expect(taps).toEqual(succeeds ? ['old', 'new'] : ['old']);
   });
@@ -1418,23 +1399,6 @@ function entryContext(overrides: Partial<ActionTrace>): AgentCacheContext {
 }
 
 describe('destination path settling', () => {
-  it('allows an issued number in a verified mobile title only on the recorded app', async () => {
-    const endPath = 'com.example / Order #4821';
-    const replay = (path: string, text: string, startPath = 'com.example / Cart') => makeSession(
-      entryContext({
-        startPath,
-        endPath,
-        verify: [{ role: 'heading', check: 'pattern', expected: 'Order #{integer}' }],
-      }),
-      makeHost([startPath, path], [[], [{ ...savedMarker, role: 'heading', text }]]),
-    ).begin();
-    expect(await replay('com.example / Order #4822', 'Order #4822')).toMatchObject({ status: 'passed' });
-    expect(await replay('com.other / Order #4822', 'Order #4822')).toBeUndefined();
-    expect(await replay('com.example / Order #4822', 'Order #4822', endPath)).toBeUndefined();
-    expect(await replay('com.example / Order #4822', 'Order #4823')).toBeUndefined();
-    expect(await replay('com.example / Order #4822', 'Order cancelled')).toBeUndefined();
-  });
-
   it('polls for a late destination up to the assertion timeout and respects a tighter step budget', async () => {
     vi.useFakeTimers();
     vi.setTimerTickMode('nextTimerAsync');

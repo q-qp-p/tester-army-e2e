@@ -161,8 +161,8 @@ To keep a read-only tool replayable:
   call the model on every run.
   Input must be plain JSON of at most 16 KB, with each string at most 4,096
   characters, no class instances (such as a `Date`), and no values read from
-  the screen, a screenshot, or the current date. Otherwise e2e records the
-  call as a gap and stops recording there.
+  the screen or a screenshot. Otherwise e2e records the call as a gap and
+  stops recording there.
 - **Return stable, plain JSON outputs.** Leave out fields that change on every
   run and don't matter to the step, such as timestamps or generated IDs.
   Output that holds a configured secret, or values JSON can't

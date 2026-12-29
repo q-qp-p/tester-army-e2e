@@ -230,7 +230,7 @@ function inputMatcher(templates: readonly ParamTemplate[]): (text: string | unde
   };
 }
 
-function mapResult(trace: ActionTrace, map: (text: string) => string | undefined, checkCredentials: boolean): ActionTrace | undefined {
+function mapResult(trace: ActionTrace, map: (text: string) => string | undefined): ActionTrace | undefined {
   const mapPath = (path: string) => {
     const mapped = path === trace.startPath ? path : map(path);
     return mapped === undefined || mapped.length > MAX_TRACE_INPUT_CHARS ? undefined : mapped;
@@ -253,7 +253,7 @@ function mapResult(trace: ActionTrace, map: (text: string) => string | undefined
     }
     return mapped;
   });
-  if (!actions || !verify || !readChecks(verify, { checkCredentials })) return undefined;
+  if (!actions || !verify || !readChecks(verify)) return undefined;
   return { ...trace, actions, verify, ...(endPath === undefined ? {} : { endPath }) };
 }
 
@@ -277,7 +277,7 @@ export function templateTrace(trace: ActionTrace, inputs: StepInputs, start: Rea
     const segments = templateSegments(text, allowed);
     if (segments.some((segment) => segment.literal && mentionsInput(segment.text))) return undefined;
     return segments.map((segment) => segment.text).join('');
-  }, true);
+  });
   return result === undefined ? { detail: 'The confirmation is ambiguous or exceeds the recording limits.' } : { trace: result };
 }
 
@@ -287,6 +287,6 @@ export function expandTrace(trace: ActionTrace, inputs: StepInputs): BindingResu
   const invalid = { detail: 'The recorded confirmation cannot be bound to the current inputs.' };
   if (inputs.templates.length === 0) return JSON.stringify(trace).includes(PLACEHOLDER_PREFIX) ? invalid : { trace };
   const values = new Map(inputs.templates.map(({ pointer, value }) => [pointer, value]));
-  const result = mapResult(trace, (text) => expandText(text, values), false);
+  const result = mapResult(trace, (text) => expandText(text, values));
   return result === undefined || JSON.stringify(result).includes(PLACEHOLDER_PREFIX) ? invalid : { trace: result };
 }

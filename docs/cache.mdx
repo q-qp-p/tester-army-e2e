@@ -330,13 +330,14 @@ agent there. A gap is:
   a tool a [custom executor](/executors#replay-cache) brings
   itself,
 - typing a value the agent read off the screen (like a freshly generated
-  one-time code or token), worked out from the current date, or read from
-  a screenshot.
+  one-time code or token) or read from a screenshot.
 
 Under `--strict-cache`, any of these gaps fails with `REPLAY_MISSING`.
 
 Values passed in the instruction or `params` replay normally, and so do values
-composed by the agent. In a one-time-code field, or the focused field
+composed by the agent, including a date it works out from "tomorrow". Compute
+such a date in the test and pass it in `params`, so a new date records again
+instead of replaying the old one. In a one-time-code field, or the focused field
 in a step that showed one, only a whole value of two or more characters
 spelled out in the instruction or `params` replays. Codes typed across
 separate digit boxes are a gap from the first character. The same rule applies
@@ -407,8 +408,8 @@ verify:
 | `withinTestId` | Test ID of a parent to search inside. |
 | `withinLabel` | Identifying text of that parent (requires `withinTestId`). This protects results in rows whose IDs get reused. |
 | `beforeLabel` | The same row before its button changed (requires `withinLabel`). Replay uses this label only to detect an outcome that already happened. |
-| `check` | `visible`, `hidden`, `checked`, `unchecked`, `exact`, `contains`, `pattern`, `value`, or `count`. On a `testId` element that has text or a value, `visible` can't be the only outcome check. e2e writes only `exact`, `checked`, and `unchecked` in assertion recordings. |
-| `expected` | The text for `exact` and `contains`, a label with one numeric slot for `pattern`, the field value for `value`, or a whole number in quotes for `count`. |
+| `check` | `visible`, `hidden`, `checked`, `unchecked`, `exact`, `contains`, `value`, or `count`. On a `testId` element that has text or a value, `visible` can't be the only outcome check. e2e writes only `exact`, `checked`, and `unchecked` in assertion recordings. |
+| `expected` | The text for `exact` and `contains`, the field value for `value`, or a whole number in quotes for `count`. |
 
 A row button can change or disappear after a tap, even if you confirm in
 a dialog. When `Pay` becomes `Receipt`, replay checks the row title and
@@ -416,16 +417,11 @@ other buttons before and after the change.
 If the row already shows `Paid` before the tap, replay stops even if
 the button still says `Pay`.
 
-Use `pattern` for a changing number inside a label. The whole label must
-match, with one slot such as `Download {positive} Mbps` for a reading above
-zero or `Order #{integer}` for a new order number. A new mobile screen title
-can follow that same integer pattern inside the same app. Use `exact` for a
-specific order or amount.
-
 Use `exact` for a result message. A stable test ID can show either
 "Paid" or "Declined", and `contains` can match "Not paid". Use `contains`
 only alongside a positive result. A heading by itself can verify that you
-opened a named screen, but cannot establish that a payment succeeded.
+opened a named screen, but doesn't prove that a payment succeeded, so check the
+result message too.
 
 A check that matches more than one element fails, except for `hidden` and
 `count`. Use `withinTestId` for a count. Pair a disappearance or a count of zero
@@ -455,8 +451,6 @@ back to visible text if there is no name. Either source can supply the same
 label. If the ID moves from `Pay` to `Refund`, replay stops. Replay also checks
 any recorded input placeholder and row or dialog scope, including on a retry
 after the control is replaced.
-To allow a trailing count to change from `Checkout (3)` to `Checkout (5)`,
-replace `actionLabel` with `actionLabelPattern: Checkout ({integer})`.
 If an unlabelled wrapper carries the ID and its only child is a button,
 e2e can use the wrapper ID to find that button. Replay stops if a second
 button appears inside the wrapper.

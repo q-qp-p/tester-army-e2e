@@ -34,7 +34,7 @@ const MAX_TRACE_POSITION_OF = 1000;
 
 const isScrollDirection = oneOf(['up', 'down', 'left', 'right'] as const satisfies readonly ScrollDirection[]);
 
-const isDerivedReason = oneOf(['pixels', 'whole-node', 'minted-token', 'date'] as const satisfies readonly DerivedReason[]);
+const isDerivedReason = oneOf(['pixels', 'whole-node', 'minted-token'] as const satisfies readonly DerivedReason[]);
 
 function readKeyContext(document: unknown): ActionTrace['keyedBy'] {
   if (typeof document === 'string' && document.length === KEY_CONTEXT_FIELDS.length * 8 && /^[a-f0-9]+$/u.test(document)) return document;
@@ -119,7 +119,7 @@ function readActionTrace(document: unknown, invalid: (path: string) => undefined
   const last = actions.at(-1);
   const prefix = truncated.truncated || last?.name === 'tool';
   const checks = raw['verify'];
-  const verify = prefix && Array.isArray(checks) && !checks.length ? [] : readChecks(checks, { invalid: (problem) => invalid(`verify${problem}`) });
+  const verify = prefix && Array.isArray(checks) && !checks.length ? [] : readChecks(checks, (problem) => invalid(`verify${problem}`));
   if (!verify) return undefined;
   const unproven = assertion || prefix ? undefined : unprovenResult(verify, actions);
   if (unproven !== undefined) return invalid(`verify: ${unproven}`);
@@ -356,8 +356,6 @@ function readDescriptor(document: unknown): TraceTargetDescriptor | undefined {
     if (value !== '') descriptor[field] = value;
   }
   if (Object.keys(descriptor).length === 0) return undefined;
-  const pattern = raw['actionLabelPattern'];
-  if (pattern !== undefined && (raw['actionLabel'] !== undefined || typeof pattern !== 'string' || !pattern.endsWith(' ({integer})'))) return undefined;
   if (raw['position'] !== undefined) {
     const position = readPosition(raw['position']);
     if (position === undefined) return undefined;
