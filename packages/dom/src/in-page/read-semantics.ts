@@ -2031,6 +2031,15 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return false;
   };
 
+  const isUnreadTag = (el: Element, tag: string): boolean => {
+    if (SKIP_TAGS.indexOf(tag) === -1) return false;
+    if (tag !== 'object') return true;
+    const style = styleOf(el);
+    if (style === undefined) return true;
+    const children = Array.from(childNodesOf(el));
+    return !children.some((child) => child instanceof Element && rawCheckVisibility?.call(child) === true) && !showsAny(children, style);
+  };
+
   const isHiddenForAria = memoized((el: Element): boolean => {
     const tag = localOf(el);
     if (tag === 'style' || tag === 'script' || tag === 'noscript' || tag === 'template') return true;
@@ -2945,7 +2954,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       if (remaining === 0) return observation() as SemanticResult<Mode, Registry>;
       const walkFiltered = (el: Element, parent: number, aboveUnread: boolean, aboveAriaHidden: boolean): void => {
         const tag = tagOf(el).toLowerCase();
-        const unread = aboveUnread || SKIP_TAGS.indexOf(tag) !== -1;
+        const unread = aboveUnread || isUnreadTag(el, tag);
         const ariaHidden = aboveAriaHidden || (getAttr(el, 'aria-hidden') ?? '').toLowerCase() === 'true' || slotAriaHiddenOf(el);
         const skipRole = filter.kind === 'role' && ariaHidden;
         if (skipRole && !countSkipped) return;
@@ -2998,7 +3007,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const walkAll = (el: Element, parent: number, above: Above): void => {
       if (truncated) return;
       const tag = tagOf(el).toLowerCase();
-      const unread = above.unread || SKIP_TAGS.indexOf(tag) !== -1;
+      const unread = above.unread || isUnreadTag(el, tag);
       const style = styleOf(el);
       const ariaHidden = above.ariaHidden || slotPathOf(el).ariaHidden || (getAttr(el, 'aria-hidden') ?? '').toLowerCase() === 'true';
       let index = parent;
@@ -3062,7 +3071,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (truncated || walked.has(el)) return;
     walked.add(el);
     const tag = tagOf(el).toLowerCase();
-    if (tag !== 'frame' && tag !== 'frameset' && SKIP_TAGS.indexOf(tag) !== -1) return;
+    if (tag !== 'frame' && tag !== 'frameset' && isUnreadTag(el, tag)) return;
     const style = styleOf(el);
     const place = modal === undefined ? 'inside' : modal.placeOf(el);
     if (place === 'outside') return;

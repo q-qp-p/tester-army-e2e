@@ -212,6 +212,18 @@ describe('role mapping', () => {
     expect(nodes.find((node) => node.testId === 'marker')?.children?.map((node) => node.testId)).toEqual(['pin']);
   });
 
+  it('lists the fallback an object renders when its resource fails, and not the fallback of an object that shows its resource', async () => {
+    await page.setContent(`
+      <object data="/missing.pdf" type="application/pdf"><p>Preview unavailable. <a href="#done">Download the PDF</a></p></object>
+      <object data="/missing-retry.pdf" type="application/pdf"><div><button style="float:left">Retry preview</button></div></object>
+      <object data="${PIXEL}" type="image/gif" width="10" height="10"><a href="#shown">Image fallback</a></object>
+    `);
+    const names = async (role: string) => (await page.locate(roleNode(role))).map((node) => node.name);
+    await expect.poll(() => names('link')).toEqual(['Download the PDF']);
+    await expect.poll(() => names('button')).toEqual(['Retry preview']);
+    expect((await page.nodes()).filter((node) => node.role === 'link' || node.role === 'button').map((node) => node.name)).toEqual(['Download the PDF', 'Retry preview']);
+  });
+
   it('ignores a presentational role a focusable control or a global ARIA attribute contradicts, as getByRole does', async () => {
     await page.setContent(`
       <style>${EMPTY_BOXES}</style>
