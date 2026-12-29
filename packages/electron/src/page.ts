@@ -366,6 +366,10 @@ export class PageTarget implements InputTarget {
     send: () => Promise<unknown> = () => this.session.send('Page.reload'),
   ): Promise<void> {
     let before = this.documents;
+    let navigations = this.toDocument;
+    let sent = false;
+    let resent = false;
+    let lose: () => void = () => undefined;
     const stopRetry = new AbortController();
     const onSignalAbort = (): void => stopRetry.abort(signal?.reason);
     if (signal?.aborted) stopRetry.abort(signal.reason);
@@ -376,20 +380,44 @@ export class PageTarget implements InputTarget {
         stopRetry.abort();
         reject(new Error('the window closed or its renderer crashed while it reloaded (Target closed)'));
       };
-      const stops = [this.on('close', gone), this.on('crash', gone)];
+      const crashed = (): void => {
+        const committed = this.toDocument !== navigations;
+        queueMicrotask(() => {
+          if (resent || committed) gone();
+          else if (sent) lose();
+        });
+      };
+      const stops = [this.on('close', gone), this.on('crash', crashed)];
       stop = () => stops.forEach((off) => off());
     });
     ended.catch(() => undefined);
     try {
       const sendReload = (): Promise<unknown> => {
         before = this.documents;
-        return send();
+        navigations = this.toDocument;
+        return send().then((value) => {
+          sent = true;
+          return value;
+        });
       };
-      const reload = retryWhileCommitting(() => budget.send(sendReload), budget.waits, stopRetry.signal, () => budget.withdraw());
-      reload.catch(() => undefined);
-      await Promise.race([reload, ended]);
-      while (this.documents === before) await Promise.race([this.next('document'), ended]);
-      if (!this.loaded) await Promise.race([this.next('load'), ended]);
+      for (;;) {
+        sent = false;
+        const lost = new Promise<'lost'>((resolve) => {
+          lose = () => resolve('lost');
+        });
+        const reload = retryWhileCommitting(() => budget.send(sendReload), budget.waits, stopRetry.signal, () => {
+          if (!resent) budget.withdraw();
+        });
+        reload.catch(() => undefined);
+        await Promise.race([reload, ended]);
+        const loaded = (async (): Promise<void> => {
+          while (this.documents === before) await Promise.race([this.next('document'), ended]);
+          if (!this.loaded) await Promise.race([this.next('load'), ended]);
+        })();
+        loaded.catch(() => undefined);
+        if ((await Promise.race([loaded, lost, ended])) !== 'lost') break;
+        resent = true;
+      }
       const failure = this.loadFailure();
       if (failure !== undefined) throw failure;
     } finally {
