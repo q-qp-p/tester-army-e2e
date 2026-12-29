@@ -1,9 +1,9 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { EngineCall, LocatorExpression, SemanticNode, VideoFile, VideoSegment } from '@e2e-dev/core/engine';
 import { web, type WebEngine } from '../../src/index.ts';
 import { selectorNode } from '../helpers/locators.ts';
@@ -878,6 +878,45 @@ describe('web engine lifecycle', () => {
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
+  }, 90_000);
+
+  it.skipIf(process.platform === 'win32')('keeps the video when a terminal Ctrl+C sends SIGINT to the whole process group', async () => {
+    const entry = pathToFileURL(path.resolve(import.meta.dirname, '../../dist/index.js')).href;
+    const script = `
+      import { web } from ${JSON.stringify(entry)};
+      const operation = () => ({ signal: new AbortController().signal, timeoutMs: 30000, origin: 'test' });
+      const worker = await web({ app: { url: ${JSON.stringify(app.url)} } }).start({ projectRoot: process.cwd(), headed: false, signal: new AbortController().signal, onEvent() {} });
+      const handle = await worker.launch({ signal: new AbortController().signal, onEvent() {} });
+      await handle.navigate({ url: ${JSON.stringify(`${app.url}/`)} }, operation());
+      await handle.artifacts.startVideo(operation());
+      process.once('SIGINT', async () => {
+        const result = await handle.artifacts.stopVideo(operation()).then((segments) => segments.map((segment) => segment.data.size), (error) => error.message);
+        await handle.dispose({ signal: AbortSignal.timeout(10000) });
+        await worker.dispose({ signal: AbortSignal.timeout(30000) });
+        process.stdout.write(JSON.stringify(result) + '\\n', () => process.exit(0));
+      });
+      process.stdout.write('recording\\n');
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+    const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
+    onTestFinished(() => {
+      if (child.exitCode === null && child.signalCode === null) process.kill(-child.pid!, 'SIGKILL');
+    });
+    await new Promise<void>((resolve, reject) => {
+      child.stdout.on('data', (chunk: Buffer) => {
+        stdout += chunk.toString();
+        if (stdout.includes('recording\n')) resolve();
+      });
+      void exited.then(() => reject(new Error(`the recorder exited before it recorded: ${stderr}`)));
+    });
+    process.kill(-child.pid!, 'SIGINT');
+    expect(await exited, stderr).toBe(0);
+    const sizes: unknown = JSON.parse(stdout.slice(stdout.indexOf('recording\n') + 'recording\n'.length));
+    expect(sizes, stderr).toEqual([expect.any(Number)]);
+    expect((sizes as number[])[0]).toBeGreaterThan(0);
   }, 90_000);
 
   it('stops waiting on a handle dispose once its budget is aborted, and recovers on the next handle', async () => {
