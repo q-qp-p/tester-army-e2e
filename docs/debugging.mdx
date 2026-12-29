@@ -246,6 +246,28 @@ A replayed step makes no model call and leaves no AI trace, so `--no-cache` trac
 [recording](/cache). [Agent steps](/agent-steps) explains what the model
 sees and may do.
 
+## Flaky tests
+
+A test that fails and then passes on a retry is marked `flaky`. In CI, e2e retries failed tests by default, so a test can pass the job while still being unreliable.
+
+To reproduce a flake locally, run the test several times in a row:
+
+<CodeGroup>
+```bash npm
+npx e2e run --repeat-each 5 tests/checkout.e2e.ts
+```
+
+```bash pnpm
+pnpm exec e2e run --repeat-each 5 tests/checkout.e2e.ts
+```
+
+```bash bun
+bunx e2e run --repeat-each 5 tests/checkout.e2e.ts
+```
+</CodeGroup>
+
+Add `--no-cache` if the test has `agent.act` steps and you want the model to run on every repeat instead of replaying the first one, and `--video on` to record every repeat so you can compare a failing run against a passing one. In CI, `video: 'on-first-retry'` records retried attempts without recording passing first runs.
+
 ## Next
 
 <CardGroup cols={2}>

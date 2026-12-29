@@ -155,6 +155,10 @@ export function loadWarnings(run: Run): LoadWarning[] {
   return [...own, ...shards];
 }
 
+export function isCiRun(run: Run): boolean {
+  return run.ci !== undefined || (run.merge?.shards.some((shard) => shard.ci !== undefined) ?? false);
+}
+
 export function statusTabs(counts: Readonly<Record<StatusFilter, number>>, active: StatusFilter): StatusFilter[] {
   return (Object.keys(STATUS_FILTERS) as StatusFilter[]).filter((name) => name === 'all' || counts[name] > 0 || name === active);
 }

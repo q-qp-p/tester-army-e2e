@@ -5,6 +5,7 @@ import {
   formatCost,
   formatDuration,
   formatTokens,
+  isCiRun,
   loadWarnings,
   matchesSearch,
   onTarget,
@@ -17,6 +18,8 @@ import {
 } from './data.ts';
 import { replaceRoute, routeHref } from './route.ts';
 import { Icon, StatusIcon, StatusTag, Tag } from './ui.tsx';
+
+const FLAKY_DOCS_URL = 'https://e2e.com/docs/debugging#flaky-tests';
 
 export function ListView({ model, status, search, target }: { model: ReportModel; status: StatusFilter; search: string; target: string | undefined }) {
   const scoped = useMemo(() => onTarget(model.results, target), [model, target]);
@@ -121,6 +124,7 @@ function RunHeader({ model, counts, target }: { model: ReportModel; counts: Reco
   ].filter((segment) => segment.value > 0);
   const total = segments.reduce((sum, segment) => sum + segment.value, 0);
   const warnings = loadWarnings(run);
+  const showFlakyHint = run.explore === undefined && counts.flaky > 0 && isCiRun(run);
 
   return (
     <header className="flex flex-col gap-e2e-3">
@@ -145,6 +149,21 @@ function RunHeader({ model, counts, target }: { model: ReportModel; counts: Reco
           <span key={fact}>{fact}</span>
         ))}
       </p>
+      {showFlakyHint ? (
+        <div role="note" aria-label="Flaky tests" className="type-body-s flex gap-e2e-2 border-l-2 border-status-flaky bg-shade-800 px-e2e-2 py-e2e-1 text-shade-200">
+          <span className="pt-e2e-half text-status-flaky">
+            <Icon name="triangle-alert" />
+          </span>
+          <p>
+            {counts.flaky === 1 ? '1 test' : `${counts.flaky} tests`} marked flaky. Reproduce locally with{' '}
+            <code className="type-code-s">e2e run --repeat-each 5</code>, or see{' '}
+            <a href={FLAKY_DOCS_URL} target="_blank" rel="noreferrer" className="underline decoration-shade-600 underline-offset-4 hover:text-shade-100">
+              debugging flaky tests
+            </a>
+            .
+          </p>
+        </div>
+      ) : null}
       {warnings.length === 0 ? null : (
         <div role="note" aria-label="System load" className="type-body-s flex gap-e2e-2 border-l-2 border-status-flaky bg-shade-800 px-e2e-2 py-e2e-1 text-shade-200">
           <span className="pt-e2e-half text-status-flaky">

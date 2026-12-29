@@ -30,6 +30,16 @@ import fixture from '../../../e2e/schema/fixtures/report-v1.valid.json' with { t
 const REPORT = fixture as unknown as Report;
 
 describe('the run summary', () => {
+  const renderList = (run: typeof REPORT.run) =>
+    renderToStaticMarkup(
+      createElement(ListView, {
+        model: buildModel({ report: { ...REPORT, run }, media: { mode: 'none' }, resultsDir: '.e2e/results', traces: {}, sources: {} }),
+        status: 'all',
+        search: '',
+        target: undefined,
+      }),
+    );
+
   it('shows the recorded run duration. For older reports the duration comes from the timestamps', () => {
     const report = { ...REPORT, run: { ...REPORT.run, durationMs: 765 } };
     const model = buildModel({ report, media: { mode: 'none' }, resultsDir: '.e2e/results', traces: {}, sources: {} });
@@ -38,6 +48,24 @@ describe('the run summary', () => {
     expect(renderToStaticMarkup(page)).toContain('>765ms<');
     delete model.run.durationMs;
     expect(renderToStaticMarkup(page)).toContain('>1.0s<');
+  });
+
+  it('shows the flaky docs hint only for non-explore CI runs with flaky tests', () => {
+    const { ci, explore: _explore, merge, systemLoad: _load, ...local } = REPORT.run;
+    const [first, ...rest] = local.results;
+    const withFlaky = [{ ...first!, status: 'flaky' as const }, ...rest.map((r) => ({ ...r, status: 'passed' as const }))];
+    const allPassed = local.results.map((r) => ({ ...r, status: 'passed' as const }));
+
+    const directCi = renderList({ ...local, ci: ci!, results: withFlaky });
+    expect(directCi).toContain('aria-label="Flaky tests"');
+    expect(directCi).toContain('https://e2e.com/docs/debugging#flaky-tests');
+
+    const mergedCi = renderList({ ...local, results: withFlaky, merge: { ...merge!, shards: [{ ...merge!.shards[0]!, ci: ci! }] } });
+    expect(mergedCi).toContain('aria-label="Flaky tests"');
+
+    expect(renderList({ ...local, results: withFlaky })).not.toContain('aria-label="Flaky tests"');
+    expect(renderList({ ...local, ci: ci!, results: allPassed })).not.toContain('aria-label="Flaky tests"');
+    expect(renderList({ ...local, ci: ci!, results: withFlaky, explore: REPORT.run.explore })).not.toContain('aria-label="Flaky tests"');
   });
 });
 

@@ -8,6 +8,15 @@ import { upsertArtifact, upsertComment } from './post.ts';
 
 const SUMMARY_LABEL = 'GitHub';
 const ARTIFACT_SUMMARY_LABEL = 'GitHub artifact';
+const FLAKY_DOCS_URL = 'https://e2e.com/docs/debugging#flaky-tests';
+
+function flakySummaryHint(report: FinishedRun['report']): string | undefined {
+  if (report.run.explore !== undefined) return undefined;
+  const flaky = report.run.results.filter((result) => result.selected !== false && result.status === 'flaky').length;
+  if (flaky === 0) return undefined;
+  const subject = flaky === 1 ? '1 test' : `${flaky} tests`;
+  return `${subject} marked flaky. Reproduce locally with \`e2e run --repeat-each 5\`, or see [debugging flaky tests](${FLAKY_DOCS_URL}).`;
+}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -326,7 +335,8 @@ export async function reportRun(
     sourceUrl: sourceUrl(context, run.projectRoot, deps),
     title: options.key,
   });
-  const summary = await writeSummary(context, page, deps);
+  const flakyHint = flakySummaryHint(report);
+  const summary = await writeSummary(context, flakyHint === undefined ? page : `${page}\n${flakyHint}\n`, deps);
   const summaryErrorRows =
     typeof summary === 'object' ? [{ label: SUMMARY_LABEL, text: `job summary not written: ${summary.failed}` }] : [];
 
