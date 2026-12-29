@@ -722,8 +722,7 @@ await screen.keyboard.type('hello');
   (default: 0). `insertText` sends input events and no key events, as an
   input method's commit does.
 - `press` and `type` are this keyboard's own, in place of
-  the [core keyboard's](/reference/screen#keyboard), and each call launches
-  the app first when the test has not.
+  the [core keyboard's](/reference/screen#keyboard).
 - A shortcut the page handles works. A menu accelerator does not, and
   `before-input-event` never receives the keys, unless `press` is given
   `{ native: true }`. Otherwise trigger a menu item with [`menu`](#menu) or
