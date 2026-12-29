@@ -126,7 +126,7 @@ export class ElectronSurface {
         this.versions = facts;
       },
     };
-    this.userDataDir = mkdtempSync(path.join(tmpdir(), 'e2e-electron-'));
+    this.userDataDir = mkdtempSync(path.resolve(tmpdir(), 'e2e-electron-'));
   }
 
   private emit(event: EngineEvent): void {

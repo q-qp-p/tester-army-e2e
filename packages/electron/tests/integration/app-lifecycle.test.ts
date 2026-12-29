@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, it } from 'vitest';
+import { describe, it, vi } from 'vitest';
 import { expect } from 'e2e';
-import { dataUrl, launchApp, oneWindow } from './app.ts';
+import { dataUrl, launchApp, oneWindow, tempFolder } from './app.ts';
 
 const LOADED = `new BrowserWindow({ show: false }).loadURL(${JSON.stringify(dataUrl('<title>Loaded</title><h1>Loaded</h1>'))})`;
 
@@ -227,6 +227,22 @@ describe('opening the app', () => {
 
     expect(await context.screen.evaluate(() => navigator.language)).toBe('de');
     expect(await context.app.evaluate(({ app }) => app.commandLine.getSwitchValue('lang'))).toBe('de');
+  });
+
+  it.skipIf(process.platform === 'win32')('opens the app when TMPDIR is a relative path', async () => {
+    const cwd = process.cwd();
+    process.chdir(tempFolder());
+    vi.stubEnv('TMPDIR', '.');
+    try {
+      await using context = await launchApp(oneWindow('<title>Loaded</title>'));
+      await context.app.open();
+
+      expect(await context.screen.title()).toBe('Loaded');
+      expect(path.isAbsolute(context.app.userDataDir)).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+      process.chdir(cwd);
+    }
   });
 });
 
