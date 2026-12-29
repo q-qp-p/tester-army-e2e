@@ -23,6 +23,7 @@ describe('translate', () => {
     expect(code(new Error('DOM.resolveNode: No node with given id found'), false)).toBe('NODE_STALE');
     expect(code(new Error('Node is detached: it is no longer in the document'), false)).toBe('NODE_STALE');
     expect(code(new Error('Runtime.callFunctionOn: Could not find object with given id'), false)).toBe('NODE_STALE');
+    expect(code(new Error('Runtime.evaluate: Inspected target navigated or closed'), false)).toBe('NODE_STALE');
     expect(code(new Error('something else'), false)).toBe('ENGINE_FAILURE');
   });
 
