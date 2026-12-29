@@ -264,7 +264,7 @@ export default {
   closed.
 - [`screen.back()`](/reference/screen#screen-back) waits for the previous
   page in that window's history. It fails with `ACTION_FAILED` if there
-  is no previous page. `screen.navigate()` rejects with `UNSUPPORTED_CAPABILITY`.
+  is no previous page or the page does not load. `screen.navigate()` rejects with `UNSUPPORTED_CAPABILITY`.
 
 | Throws | When |
 | --- | --- |
@@ -891,7 +891,8 @@ await settings.reload();
   are. It follows the rules of [`app.evaluate`](#evaluate): `fn` is sent
   as text, and `arg` and the result are plain JSON.
 - `reload({ timeout })` waits for the document to load again. It defaults
-  to the test's timeout. A `beforeunload`
+  to the test's timeout, and fails with `ACTION_FAILED` if the page does
+  not load, for example when the server drops the connection. A `beforeunload`
   guard that cancels the unload is not bypassed, and `reload()` times out
   with `ACTION_FAILED`.
 - `close()` closes the window past any `beforeunload` guard, the app's last
@@ -919,7 +920,7 @@ await settings.reload();
 
 | Throws | When |
 | --- | --- |
-| `ACTION_FAILED` | `activate`, `evaluate`, or `reload` on a window that has closed. |
+| `ACTION_FAILED` | `activate`, `evaluate`, or `reload` on a window that has closed, or a `reload` whose page does not load. |
 | `POLICY_DENIED` | `evaluate` with an `arg` that is or holds a secret. |
 | `INVALID_ARGUMENT` | `evaluate` with an `arg` that is not JSON, or an `fn` that is not a function or cannot be sent as source text. |
 | `EVALUATE_FAILED` | The function `evaluate` ran threw. |

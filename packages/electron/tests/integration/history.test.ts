@@ -60,6 +60,28 @@ describe('screen.back()', () => {
     expect(await context.screen.evaluate(() => document.readyState)).toBe('complete');
   });
 
+  it('fails reload() and back() when the page they load does not arrive', async () => {
+    await using context = await launchApp(`let dropping = false;
+    const server = require('node:http').createServer((request, response) => {
+      if (request.url === '/drop') dropping = true;
+      if (dropping && request.url !== '/drop') return request.socket.destroy();
+      response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+      response.end('<title>' + request.url + '</title><h1>' + request.url + '</h1>');
+    });
+    server.listen(0, '127.0.0.1', () => app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + server.address().port + '/a')));`);
+    await context.app.open();
+    await context.screen.evaluate(() => {
+      location.assign('/b');
+    });
+    await context.screen.waitForURL(/\/b$/);
+    await context.screen.evaluate(async () => {
+      await fetch('/drop');
+    });
+
+    await expect(context.screen.reload({ timeout: 10_000 })).rejects.toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/navigation failed: .*\/b$/) });
+    await expect(context.screen.back({ timeout: 10_000 })).rejects.toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/navigation failed: .*\/a$/) });
+  });
+
   it('fails back() when there is no previous page, and reports that a back() that times out while a page loads may have happened', async () => {
     await using context = await launchApp(slowFirstPage(5000));
     await context.app.open();

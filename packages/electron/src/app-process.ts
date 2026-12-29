@@ -387,7 +387,7 @@ export class AppProcess {
       }
       mainFrame = frame.id;
       page.documentChanged();
-      page.navigatedToDocument();
+      page.navigatedToDocument(frame.unreachableUrl);
       navigatedTo(frame.url + (frame.urlFragment ?? ''));
     });
     session.on('Page.navigatedWithinDocument', ({ frameId, url }) => {

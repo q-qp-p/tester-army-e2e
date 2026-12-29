@@ -596,6 +596,8 @@ export class ElectronSurface {
         },
         onTimeout: () => new EngineError('OPERATION_TIMEOUT', 'the window did not show its previous page in time', { retryable: false }),
       });
+      const failure = page.generation === before.document ? undefined : page.loadFailure();
+      if (failure !== undefined) throw failure;
     });
   }
 

@@ -1,4 +1,4 @@
-import { EngineError, sleep, type Deadline } from '@e2e-dev/core/engine';
+import { EngineError, sleep, TestError, type Deadline } from '@e2e-dev/core/engine';
 import { ProtocolError, type Session } from '@e2e-dev/dom/cdp';
 import { HeldInput, Keyboard, Mouse, Touchscreen, type InputTarget } from './cdp/input.ts';
 import { callForPlainData } from './evaluate.ts';
@@ -68,6 +68,7 @@ export class PageTarget implements InputTarget {
   private withinDocument = 0;
   private inChildFrames = 0;
   private loaded = false;
+  private failedUrl: string | undefined;
   private gestures: Promise<unknown> = Promise.resolve();
   private keyboardFocus: ((check: () => void) => Promise<void>) | undefined;
   private readonly handlers = new Map<PageEvent, Set<() => void>>();
@@ -184,7 +185,12 @@ export class PageTarget implements InputTarget {
     return this.toDocument;
   }
 
-  navigatedToDocument(): void {
+  loadFailure(): TestError | undefined {
+    return this.failedUrl === undefined ? undefined : new TestError('ACTION_FAILED', `navigation failed: the window could not load ${this.failedUrl}`);
+  }
+
+  navigatedToDocument(unreachableUrl?: string): void {
+    this.failedUrl = unreachableUrl;
     this.toDocument += 1;
     this.emit('navigate');
   }
@@ -374,6 +380,8 @@ export class PageTarget implements InputTarget {
       await Promise.race([reload, ended]);
       while (this.documents === before) await Promise.race([this.next('document'), ended]);
       if (!this.loaded) await Promise.race([this.next('load'), ended]);
+      const failure = this.loadFailure();
+      if (failure !== undefined) throw failure;
     } finally {
       stop();
       stopRetry.abort();
