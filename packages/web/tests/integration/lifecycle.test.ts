@@ -922,21 +922,29 @@ describe('web engine lifecycle', () => {
     });
   });
 
-  it('reopens the app on a fresh browser after Chromium is killed', async () => {
+  it('reopens the app on a fresh browser after Chromium is killed, also when a state reset comes first', async () => {
     const engine = web({ app: { url: app.url } });
     await withHandle(engine, async (handle) => {
+      const kill = async (): Promise<void> => {
+        const browser = await chromiumOf(handle).worker.acquireBrowser(operation().signal);
+        const { processInfo } = await browser.connection.root.send('SystemInfo.getProcessInfo');
+        const pid = processInfo.find(({ type }) => type === 'browser')?.id;
+        if (pid === undefined) throw new Error('Chromium did not report its browser PID');
+        const disconnected = new Promise<void>((resolve) => browser.onDisconnect(resolve));
+        process.kill(pid, 'SIGKILL');
+        await disconnected;
+      };
       await handle.openApp(undefined, operation());
-      const browser = await chromiumOf(handle).worker.acquireBrowser(operation().signal);
-      const { processInfo } = await browser.connection.root.send('SystemInfo.getProcessInfo');
-      const pid = processInfo.find(({ type }) => type === 'browser')?.id;
-      if (pid === undefined) throw new Error('Chromium did not report its browser PID');
-      const disconnected = new Promise<void>((resolve) => browser.onDisconnect(resolve));
-      process.kill(pid, 'SIGKILL');
-      await disconnected;
+      await kill();
 
       await handle.openApp(undefined, operation());
       expect((await handle.locate(byRole('heading'), operation())).map(({ name }) => name)).toEqual(['Home']);
       expect((await handle.screens.list(operation())).screens).toHaveLength(1);
+
+      await kill();
+      await handle.reset(operation());
+      await handle.openApp(undefined, operation());
+      expect((await handle.locate(byRole('heading'), operation())).map(({ name }) => name)).toEqual(['Home']);
     });
   }, 60_000);
 

@@ -1620,6 +1620,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
 
   private replaceStorage(state: StorageSnapshot | undefined, operation: EngineCall): Promise<void> {
     return this.guard(operation, 'state replacement', async ({ signal }) => {
+      await this.reopenLocalContext(signal);
       const previous = this.current();
       let next = state === undefined ? undefined : await this.openContext(previous.browser, state, signal);
       try {
