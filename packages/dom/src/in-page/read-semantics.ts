@@ -1216,19 +1216,25 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (tag !== 'rect' && tag !== 'circle' && tag !== 'ellipse' && style.strokeLinecap === 'square') factor = Math.SQRT2;
     if (joins && style.strokeLinejoin === 'miter') factor = Math.max(factor, Number.parseFloat(style.strokeMiterlimit) || 4);
     const grow = (width / 2) * factor;
-    const screenCTM = rawGetScreenCTM.call(el);
-    if (screenCTM === null) return undefined;
+    const screenCTMOmitsZoom = globalThis.CSS.supports('-moz-appearance', 'none');
+    const screenOf = (target: SVGGraphicsElement): Affine | null => {
+      const ctm = rawGetScreenCTM.call(target);
+      if (ctm === null) return null;
+      const z = screenCTMOmitsZoom ? cssZoomOf(target) : 1;
+      return [ctm.a * z, ctm.b * z, ctm.c * z, ctm.d * z, ctm.e, ctm.f];
+    };
+    const screen = screenOf(el);
+    if (screen === null) return undefined;
     let root = el.ownerSVGElement;
     while (root?.ownerSVGElement) root = root.ownerSVGElement;
     if (typeof rawGetBoxQuads === 'function' && root !== null && (transformMatrixOf(root) === null || dividesByW(root))) {
       const corners = rawGetBoxQuads.call(el).flatMap((quad): Point[] => [quad.p1, quad.p2, quad.p3, quad.p4].map((p): Point => [p.x, p.y]));
       return corners.length === 0 ? undefined : boxAround(corners);
     }
-    const screen = affineOf(screenCTM);
     if (style.vectorEffect !== 'non-scaling-stroke') return mappedBox(screen, box, grow);
-    const rootScreen = root === null ? null : rawGetScreenCTM.call(root);
+    const rootScreen = root === null ? null : screenOf(root);
     const rootViewBox = root === null ? null : rawGetCTM.call(root);
-    const fromScreen = rootScreen === null ? null : inverseOf(affineOf(rootScreen));
+    const fromScreen = rootScreen === null ? null : inverseOf(rootScreen);
     if (rootViewBox === null || fromScreen === null) return undefined;
     const [a, b, c, d] = productOf(productOf(affineOf(rootViewBox), fromScreen), screen);
     const toViewport: Affine = [a, b, c, d, 0, 0];

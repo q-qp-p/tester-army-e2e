@@ -217,6 +217,17 @@ describe.each([
       await own.close();
     }
   });
+
+  it.skipIf(!installed)('of a stroked SVG shape under CSS zoom covers the zoomed stroke', async () => {
+    const own = await openDomPage({ browser });
+    try {
+      await own.setContent('<body style="margin:0"><div style="zoom:2;padding-left:10px"><svg width="200" height="100" style="display:block"><g transform="translate(10 5)"><rect id="box" x="40" y="25" width="40" height="20" stroke="black" stroke-width="4"/></g></svg></div></body>');
+      const { rect } = await own.readNode('#box');
+      expect([rect!.x, rect!.y, rect!.width, rect!.height].map(Math.round)).toEqual([116, 56, 88, 48]);
+    } finally {
+      await own.close();
+    }
+  });
 });
 
 describe('the tree walk through a box with no size', () => {
