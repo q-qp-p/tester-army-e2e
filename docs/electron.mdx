@@ -423,7 +423,7 @@ The engine adds `--no-sandbox` on Linux automatically.
 | Long press | Holds for 800 ms by default, compared to 500 ms on the web |
 | CSS selectors | `screen.locator()` searches the window document and its shadow roots one root at a time, and never enters frames. A closed root is searched when a script attaches it; a declarative one (`shadowrootmode="closed"`) is not, and one attached while the app starts can be missed |
 | Large windows | A locator fails in a window with more than 50,000 elements |
-| Crashed renderers | A crashed window fails reads until you reload it with `screen.reload()` or restart the app |
+| Crashed renderers | A crashed window fails reads and input until you reload it with `screen.reload()` or restart the app |
 | Console and errors | [`app.logs`](/reference/app#logs) captures console messages from every window and from the main process, with main-process lines prefixed with `[main] `. [`app.errors`](/reference/app#errors) captures uncaught errors and renderer crashes from every window |
 
 [Behavior on Electron](/reference/electron#behavior-on-electron) has the full

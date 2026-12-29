@@ -335,12 +335,13 @@ export class ElectronSurface {
     return Number.isNaN(major) ? undefined : major;
   }
 
-  private requireWindow(operation: EngineCall): AppWindow {
+  private requireWindow(operation: EngineCall, { crashedOk = false }: { readonly crashedOk?: boolean } = {}): AppWindow {
     if (!this.app.running) throw this.app.notRunning();
     const where = this.windowList.resolve(operation.screenId);
     if (where.kind === 'none') throw invalidState('the app has no open window');
     if (where.kind === 'closed') throw closedScreen(where.screen);
     if (where.window.page.touchEmulationError !== undefined) throw where.window.page.touchEmulationError;
+    if (!crashedOk && this.windowList.isCrashed(where.window)) throw crashed();
     return where.window;
   }
 
@@ -408,7 +409,7 @@ export class ElectronSurface {
   }
 
   async pressNativeKey(key: string, operation: EngineCall): Promise<void> {
-    const window = this.requireWindow(operation);
+    const window = this.requireWindow(operation, { crashedOk: true });
     nativeCombo(key);
     const driver = nativeDriver('a native key press');
     await this.act(operation, 'keyboard.press', window, async (budget) => {
@@ -567,7 +568,7 @@ export class ElectronSurface {
   }
 
   async back(operation: EngineCall): Promise<void> {
-    const window = this.requireWindow(operation);
+    const window = this.requireWindow(operation, { crashedOk: true });
     await this.act(operation, 'back', window, async (budget) => {
       const { page } = window;
       const { session } = page;
