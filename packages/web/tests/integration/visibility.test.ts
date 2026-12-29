@@ -31,6 +31,7 @@ const PAGE = `
   <div id="contents-hidden-text" style="display:contents;visibility:hidden">Invisible text</div>
   <div id="contents-hidden-element" style="display:contents;visibility:hidden"><span>hidden span</span></div>
   <div id="contents-shown-child" style="display:contents;visibility:hidden"><span style="visibility:visible">shown span</span></div>
+  <details><summary>FAQ</summary><span id="contents-in-closed" style="display:contents">The answer is 42</span></details>
   <div id="spinner" aria-hidden="true" style="width:40px;height:40px;background:#888">spinning</div>
   <div aria-hidden="true"><button id="under-aria-hidden">Decorative</button></div>
   <div id="skipping" style="content-visibility:hidden;width:50px;height:50px"><button id="skipped">Skipped</button></div>
@@ -68,6 +69,7 @@ describe('visibility', () => {
     ['bare text in a hidden display: contents element', '#contents-hidden-text', true],
     ['a hidden display: contents element whose child inherits it', '#contents-hidden-element', true],
     ['a hidden display: contents element whose child is visible again', '#contents-shown-child', false],
+    ['a display: contents element with bare text in the body of closed details', '#contents-in-closed', true],
     ['an aria-hidden spinner that paints', '#spinner', false],
     ['a button under an aria-hidden container', '#under-aria-hidden', false],
     ['a content-visibility: hidden element, which keeps its box', '#skipping', false],

@@ -2023,10 +2023,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const isHidden = memoized((el: Element): boolean => {
     const style = styleOf(el);
     if (style === undefined) return true;
-    if (isSkippedContent(el)) return true;
+    if (isSkippedContent(el) || isInClosedDetails(el)) return true;
     if (style.display === 'contents') return !showsAny(el instanceof HTMLSlotElement ? Array.from(childNodesOf(el)) : renderedChildrenOf(el), style);
     if (style.display === 'none' || style.visibility !== 'visible') return true;
-    if (isInClosedDetails(el)) return true;
     if (el instanceof HTMLOptionElement && !checksVisible(el)) return true;
     const rect = rectOf(el);
     return !(rect.width > 0 && rect.height > 0);
