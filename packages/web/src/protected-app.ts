@@ -3,6 +3,16 @@ const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 // oxlint-disable-next-line no-control-regex -- the control characters are the point
 export const FIELD_VALUE_CONTROL = /[\u0000-\u0008\u000A-\u001F\u007F]/;
 
+const BROWSER_HEADERS = new Set([
+  'accept-charset', 'accept-encoding', 'access-control-request-headers', 'access-control-request-method',
+  'connection', 'content-length', 'cookie', 'date', 'expect', 'host', 'keep-alive', 'origin', 'referer',
+  'set-cookie', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'via',
+]);
+
+export function browserOwned(name: string): boolean {
+  return BROWSER_HEADERS.has(name) || /^(?:proxy-|sec-(?!gpc$)|:)/.test(name);
+}
+
 export function headerProblem(name: string, value: unknown): string | undefined {
   if (!HEADER_NAME.test(name)) return `has an invalid header name: "${name}"`;
   if (typeof value !== 'string') return `header "${name}" must be a string, got ${typeof value}`;

@@ -396,7 +396,7 @@ web({
 
 | Throws | When |
 | --- | --- |
-| `INVALID_CONFIG` | `headers` passed to `web()` outside `app`, a `user-agent` entry beside [`userAgent`](#useragent), or an `accept-language` entry beside [`locale`](#locale). |
+| `INVALID_CONFIG` | `headers` passed to `web()` outside `app`, a `user-agent` entry beside [`userAgent`](#useragent), an `accept-language` entry beside [`locale`](#locale), or a header the browser sets itself, such as `Cookie`, `Referer`, `Origin`, `Host`, `Proxy-*`, or `Sec-*`. `Sec-GPC` and `Accept-Encoding` are allowed. Set cookies with [`setCookies`](#setcookies). |
 
 <Note>
 `app.headers` disables the browser's HTTP cache and blocks service workers.

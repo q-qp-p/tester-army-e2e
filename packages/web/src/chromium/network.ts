@@ -11,7 +11,7 @@ import { urlPattern } from '@e2e-dev/dom';
 import type { Protocol } from 'devtools-protocol';
 import { ProtocolError, type Session } from '@e2e-dev/dom/cdp';
 import type { BrowserMembers, PageResponse, WebRequest, WebRoute } from '../browser.ts';
-import { configuredHeadersFor, lowercaseNames } from '../protected-app.ts';
+import { browserOwned, configuredHeadersFor, lowercaseNames } from '../protected-app.ts';
 import { parseContinue, parseFulfill, requireNoArguments, type ContinueDecision, type FulfillDecision } from '../route-options.ts';
 import { routeMethodMatches, routePatternsEqual, toRoutePattern, toWaitPattern, type NormalizedRoutePattern, type RouteLimit } from '../route-pattern.ts';
 import { message, type BackgroundHandlers } from '../support.ts';
@@ -348,16 +348,6 @@ function forgetRequest(state: SessionState, id: string): void {
   const fetchId = state.fetchIds.get(id);
   if (fetchId !== undefined) state.authAttempts.delete(fetchId);
   state.fetchIds.delete(id);
-}
-
-const BROWSER_HEADERS = new Set([
-  'accept-charset', 'accept-encoding', 'access-control-request-headers', 'access-control-request-method',
-  'connection', 'content-length', 'cookie', 'date', 'expect', 'host', 'keep-alive', 'origin', 'referer',
-  'set-cookie', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'via',
-]);
-
-function browserOwned(name: string): boolean {
-  return BROWSER_HEADERS.has(name) || /^(?:proxy-|sec-(?!gpc$)|:)/.test(name);
 }
 
 const REQUEST_KEPT = new Set(['origin', 'referer', 'access-control-request-headers', 'access-control-request-method']);
