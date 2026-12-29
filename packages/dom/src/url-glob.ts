@@ -32,8 +32,11 @@ export function urlPattern(expected: TextPattern, base: () => string): UrlPatter
   urlGlobSource(expected.value);
   if (!/[*{}\\]/.test(expected.value)) {
     const baseHref = baseFor(expected.value, base);
-    const exact = URL.canParse(expected.value, baseHref) ? new URL(expected.value, baseHref).href : expected.value;
-    return { matches: (url) => serialized(url) === exact, label: exact };
+    const parsed = URL.parse(expected.value, baseHref);
+    const exact = parsed?.href ?? expected.value;
+    if (parsed !== null) parsed.pathname = parsed.pathname.replaceAll('|', '%7C');
+    const spellings = new Set([exact, parsed?.href ?? exact]);
+    return { matches: (url) => spellings.has(serialized(url)), label: exact };
   }
   const { glob, pattern } = resolveUrlPattern(expected.value, base);
   return { matches: (url) => pattern.test(serialized(url)), label: glob };
@@ -90,6 +93,7 @@ const ENCODED_LITERALS = new Map([
   ['^', encodedLiteral('^', URL_PATH)],
   ['{', encodedLiteral('{', URL_PATH)],
   ['}', encodedLiteral('}', URL_PATH)],
+  ['|', encodedLiteral('|', URL_PATH)],
 ]);
 
 function literalSource(ch: string): string {

@@ -153,8 +153,14 @@ describe('URL globs', () => {
     expect(matches(glob, BASE + encoded)).toBe(true);
   });
 
-  it('matches a raw path caret against the percent-encoded URL Chromium reports', () => {
+  it('matches a raw path caret or pipe against the percent-encoded URL Chromium reports', () => {
     expect(matches('/a^*', `${BASE}a%5E1`)).toBe(true);
+    expect(matches('**/a|b', `${BASE}a%7Cb`)).toBe(true);
+    expect(matches('**/a|b', `${BASE}a|b`)).toBe(true);
+    expect(matches('/a|b', `${BASE}a%7Cb`)).toBe(true);
+    expect(matches('/a|b', `${BASE}a|b`)).toBe(true);
+    expect(matches('/a?x=|', `${BASE}a?x=%7C`)).toBe(false);
+    expect(matches('/a%7Cb', `${BASE}a|b`)).toBe(false);
   });
 
   it('matches escaped braces against their path encoding and keeps query braces raw', () => {
