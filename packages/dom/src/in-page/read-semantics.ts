@@ -1755,7 +1755,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (skipsContents(el, styleOf(el))) return '';
     let out = '';
     for (const child of Array.from(childNodesOf(el))) {
-      if (child.nodeType === 3) out += child.nodeValue ?? '';
+      if (child.nodeType === 3 && !foldsChild(el, child)) out += child.nodeValue ?? '';
     }
     return out.replace(/\s+/g, ' ').trim();
   });
@@ -1786,6 +1786,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const lineRunOf = (el: Element): string => {
     let out = '';
     for (const child of renderedChildrenOf(el)) {
+      if (foldsChild(el, child)) continue;
       if (child.nodeType === 3) out += child.nodeValue ?? '';
       if (child.nodeType !== 1) continue;
       const inner = child as Element;

@@ -122,3 +122,15 @@ it('keeps listing the inline text of a line too long for the text bound, so noth
   const nodes = await observe(`<p>${'word '.repeat(120)}<strong>Total: $42</strong></p>`);
   expect(nodes.map((node) => node.text)).toEqual([expect.stringMatching(/^word word/), 'Total: $42']);
 });
+
+it('reads no bare text in the folded body of closed details, and reads it once the details open', async () => {
+  const faq = '<summary>What is the refund window?</summary>Refunds are accepted for 30 days.';
+  expect(lines(await observe(`<details>${faq}</details>`))).toEqual(['group', '"What is the refund window?" What is the refund window?']);
+  expect(lines(await observe(`<details open>${faq}</details>`))).toEqual([
+    'group Refunds are accepted for 30 days.',
+    '"What is the refund window?" What is the refund window?',
+  ]);
+  const inline = 'style="display:inline"';
+  const footnote = await observe(`<div>Fees apply <details ${inline}><summary ${inline}>[1]</summary>Waived for members.</details> today.</div>`);
+  expect(footnote[0]!.text).toBe('Fees apply [1] today.');
+});
