@@ -1351,10 +1351,11 @@ test('device fullPage', async ({ screen }) => {
   );
 
   it(
-    'scales fractional maskRegions to device pixels with scale: "device" on a screen, a clip, a locator, and a full page',
+    'scales fractional maskRegions to device pixels with scale: "device" on a screen, a clip, a locator, and a full page, and covers a fractional DOM mask snapped either way but none of a collapsed one',
     async () => {
       const region = { x: 120.5, y: 50.5, width: 10, height: 10.25 };
-      const { fake } = screenEngine(() => screenPng(WHITE, BLUE, 2));
+      const tree = { ...TREE, children: [TREE.children![0]!, { ...TREE.children![1]!, rect: { x: 161.25, y: 11.6, width: 101.6, height: 40.8 } }] };
+      const { fake } = screenEngine(() => screenPng(WHITE, BLUE, 2), { tree, domClasses: true });
       const test = `import { test, expect } from 'e2e';
 
 const options = { scale: 'device', maskRegions: [${JSON.stringify(region)}], maskColor: '#00ff00' };
@@ -1365,9 +1366,11 @@ test('regions', async ({ screen }) => {
   await expect(screen).toHaveScreenshot('whole', options);
   await expect(screen).toHaveScreenshot('clipped', { ...options, clip: { x: 90.25, y: 10.25, width: 100, height: 100 } });
   await expect(screen.getByRole('button')).toHaveScreenshot('button', options);
+  await expect(screen).toHaveScreenshot('masked', { scale: 'device', mask: [screen.getByTestId('clock')], maskColor: '#00ff00' });
 });
 `;
-      const { fake: pageFake } = screenEngine(() => pagePng(HEIGHT * 3, 600, 2), { fullPage: true });
+      const pageTree = { ...TREE, children: [TREE.children![0]!, { ...TREE.children![1]!, rect: { x: 50.25, y: 120.5, width: 30, height: 0 } }] };
+      const { fake: pageFake } = screenEngine(() => pagePng(HEIGHT * 3, 600, 2), { fullPage: true, tree: pageTree, domClasses: true });
       const pageTest = `import { test, expect } from 'e2e';
 
 test('page', async ({ screen }) => {
@@ -1377,6 +1380,7 @@ test('page', async ({ screen }) => {
     scale: 'device',
     clip: { x: 0, y: 650, width: 200, height: 100 },
     maskRegions: [{ x: 10.5, y: 700.5, width: 10, height: 10 }],
+    mask: [screen.getByTestId('clock')],
     maskColor: '#00ff00',
   });
 });
@@ -1393,6 +1397,7 @@ test('page', async ({ screen }) => {
           { project: onScreen.project, name: 'clipped', size: [200, 200], first: [60, 80], last: [79, 100], around: BLUE },
           { project: onScreen.project, name: 'button', size: [BUTTON.width * 2, BUTTON.height * 2], first: [41, 1], last: [60, 21], around: BLUE },
           { project: onPage.project, name: 'page', size: [400, 200], first: [21, 101], last: [40, 120], around: WHITE },
+          { project: onScreen.project, name: 'masked', size: [WIDTH * 2, HEIGHT * 2], first: [322, 23], last: [525, 104], around: WHITE },
         ] as const;
         for (const { project, name, size, first, last, around } of cases) {
           const image = readPng(path.join(project.dir, 'tests', 'regions.e2e.ts-snapshots', `${name}${SUFFIX}.png`));

@@ -128,12 +128,11 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
     }
   }
   if (masked.length === 0 && request.maskRegions.length === 0) return { image: decodedImage(image) };
-  const boxes: ImageBox[] = masked.map((rect) => ({
-    x: (rect.x + scroll.x) * boxScale - corner.x,
-    y: (rect.y + scroll.y) * boxScale - corner.y,
-    width: rect.width * boxScale,
-    height: rect.height * boxScale,
-  }));
+  const boxes: ImageBox[] = masked.map((rect) => {
+    const [left, right] = paintedSpan(rect.x + scroll.x, rect.width, boxScale, engine.session.domClasses);
+    const [top, bottom] = paintedSpan(rect.y + scroll.y, rect.height, boxScale, engine.session.domClasses);
+    return { x: left - corner.x, y: top - corner.y, width: right - left, height: bottom - top };
+  });
   const regionsScroll = cut.keep?.scrolls === true;
   for (const region of request.maskRegions) {
     const pixelBox = clipBox(whole, scaleBox(scrolledBox(region, regionsScroll, scroll), boxScale));
@@ -144,6 +143,15 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
 
 function scrolledBox(box: ImageBox, scrolls: boolean, scroll: { readonly x: number; readonly y: number }): ImageBox {
   return scrolls ? { ...box, x: box.x + scroll.x, y: box.y + scroll.y } : box;
+}
+
+function paintedSpan(start: number, length: number, scale: number, snapsToLogicalPixels: boolean): readonly [number, number] {
+  if (length === 0) return [0, 0];
+  const end = start + length;
+  const first = Math.round(start * scale);
+  const last = Math.round(end * scale);
+  if (!snapsToLogicalPixels) return [first, last];
+  return [Math.min(first, Math.floor(Math.round(start) * scale)), Math.max(last, Math.ceil(Math.round(end) * scale))];
 }
 
 function scaleBox(box: ImageBox, factor: number): ImageBox {
