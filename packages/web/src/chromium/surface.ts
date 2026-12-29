@@ -845,8 +845,8 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
 
   private classifyFailure(cause: unknown, label: string, translate: (cause: unknown, label: string) => Error): Error {
     const error = translate(cause, label);
-    const persistentDropped = this.persistentBinding !== undefined && this.failure === undefined && this.binding?.browser.isConnected() === false;
-    if (!persistentDropped) return error;
+    const dropped = this.failure === undefined && this.binding?.browser.isConnected() === false;
+    if (!dropped) return error;
     const tabClosedMessage = /the tab closed/i.test(error.message);
     const closedTabError = (error instanceof EngineError && error.code === 'INVALID_STATE')
       || (error instanceof TestError && error.code === 'ACTION_FAILED' && tabClosedMessage);

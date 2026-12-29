@@ -945,7 +945,7 @@ describe('web engine lifecycle', () => {
     });
   });
 
-  it('reopens the app on a fresh browser after Chromium is killed, also when a state reset comes first', async () => {
+  it('fails with ENGINE_FAILURE after Chromium is killed, then reopens the app on a fresh browser, also when a state reset comes first', async () => {
     const engine = web({ app: { url: app.url } });
     await withHandle(engine, async (handle) => {
       const kill = async (): Promise<void> => {
@@ -960,6 +960,7 @@ describe('web engine lifecycle', () => {
       await handle.openApp(undefined, operation());
       await kill();
 
+      await expect(handle.locate(byRole('heading'), operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('CDP transport disconnected') });
       await handle.openApp(undefined, operation());
       expect((await handle.locate(byRole('heading'), operation())).map(({ name }) => name)).toEqual(['Home']);
       expect((await handle.screens.list(operation())).screens).toHaveLength(1);
