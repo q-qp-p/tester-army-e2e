@@ -65,6 +65,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const rawMatches = Element.prototype.matches;
   const rawGetScreenCTM = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getScreenCTM : undefined;
   const rawInnerText = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText')?.get;
+  const rawIsContentEditable: ((this: HTMLElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'isContentEditable')?.get;
   const rawGetCTM = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getCTM : undefined;
   const rawGetBBox = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getBBox : undefined;
   const rawComputedStyleMap = typeof Element.prototype.computedStyleMap === 'function' ? Element.prototype.computedStyleMap : undefined;
@@ -294,11 +295,14 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return true;
   };
 
-  const isEditingHost = (el: Element): boolean =>
-    isHtml(el) &&
-    el.isContentEditable &&
-    NON_HOST_TAGS.indexOf(tagOf(el).toLowerCase()) === -1 &&
-    !((parentElOf(el)?.isContentEditable) === true);
+  const isEditable = (el: Element): boolean =>
+    isHtml(el) && (rawIsContentEditable !== undefined ? rawIsContentEditable.call(el) : el.isContentEditable);
+
+  const isEditingHost = (el: Element): boolean => {
+    if (!isEditable(el) || NON_HOST_TAGS.indexOf(tagOf(el).toLowerCase()) !== -1) return false;
+    const parent = parentElOf(el);
+    return parent === null || !isEditable(parent);
+  };
 
   const NAME_PROHIBITED_ROLES = [
     'caption', 'code', 'deletion', 'emphasis', 'generic', 'insertion', 'paragraph', 'presentation', 'strong',
@@ -2509,7 +2513,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (ariaRole !== null && ARIA_READONLY_ROLES.indexOf(ariaRole) !== -1) {
       return (getAttr(el, 'aria-readonly') ?? '').toLowerCase() === 'true';
     }
-    if (isHtml(el) && el.isContentEditable) return false;
+    if (isEditable(el)) return false;
     return null;
   };
 
@@ -2588,10 +2592,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const labelControlOf = Object.getOwnPropertyDescriptor(HTMLLabelElement.prototype, 'control')?.get;
 
   const readTargetOf = (el: Element): Element => {
-    const editable = (at: Element): boolean => isHtml(at) && at.isContentEditable;
     const climbable = (at: Element): boolean => localOf(at) === 'button' || ['button', 'checkbox', 'radio'].indexOf(explicitRole(at) ?? '') !== -1;
     let target = el;
-    if (!elMatches(el, 'input, textarea, select') && !editable(el)) {
+    if (!elMatches(el, 'input, textarea, select') && !isEditable(el)) {
       for (let at: Element | null = el; at !== null; at = parentElOf(at)) {
         if (climbable(at)) {
           target = at;
@@ -2599,7 +2602,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         }
       }
     }
-    if (elMatches(target, 'a, input, textarea, button, select, option, optgroup') || explicitRole(target) === 'link' || climbable(target) || editable(target)) return target;
+    if (elMatches(target, 'a, input, textarea, button, select, option, optgroup') || explicitRole(target) === 'link' || climbable(target) || isEditable(target)) return target;
     if (isValueWidget(target)) return target;
     const label = elClosest(target, 'label');
     const control = label === null || !isHtml(label) || labelControlOf === undefined ? null : (labelControlOf.call(label) as Element | null);

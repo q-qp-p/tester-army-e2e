@@ -186,7 +186,7 @@ describe('DOM semantics in-page reader under direct Chromium', () => {
     try {
       await own.evaluateMainWorld(
         own.mainFrame,
-        `document.body.innerHTML = '<form id="sf" aria-label="Shadowed" style="zoom:2;border:10px solid blue"><input name="getAttribute"><input name="hasAttribute"><input name="getBoundingClientRect"><input name="getClientRects"><input name="currentCSSZoom"><input name="parentElement"><input name="shadowRoot"><input name="assignedSlot"><input name="textContent"><input name="ownerDocument"><input name="getAnimations"><input name="nextElementSibling"><input name="firstElementChild"><input name="firstElementChild"><input name="firstChild"><input name="firstChild"><input name="childNodes"><input name="closest"><input name="attributes"><input type="password" value="secret"><input type="text" value="plain"><button type="button" id="go" data-testid="go">Go</button></form><form id="sf2"><input name="childNodes"><input name="closest">Loose text</form><form id="sf3" style="display:contents" aria-label="Contents form"><input name="getClientRects"><span>Inside</span></form><div aria-labelledby="sf2" data-testid="ref"></div><button id="after" data-testid="after">After form</button>'`,
+        `document.body.innerHTML = '<form id="sf" aria-label="Shadowed" style="zoom:2;border:10px solid blue"><input name="getAttribute"><input name="hasAttribute"><input name="getBoundingClientRect"><input name="getClientRects"><input name="currentCSSZoom"><input name="parentElement"><input name="shadowRoot"><input name="assignedSlot"><input name="textContent"><input name="ownerDocument"><input name="getAnimations"><input name="nextElementSibling"><input name="firstElementChild"><input name="firstElementChild"><input name="firstChild"><input name="firstChild"><input name="childNodes"><input name="closest"><input name="attributes"><input name="isContentEditable"><input type="password" value="secret"><input type="text" value="plain"><button type="button" id="go" data-testid="go">Go</button></form><form id="sf2"><input name="childNodes"><input name="closest">Loose text</form><form id="sf3" style="display:contents" aria-label="Contents form"><input name="getClientRects"><span>Inside</span></form><div aria-labelledby="sf2" data-testid="ref"></div><button id="after" data-testid="after">After form</button>'`,
       );
       const reg = new CdpRefRegistry();
       const settings: ReadSettings = { testIdAttribute: 'data-testid', site: undefined, base64Transfer: true };
@@ -208,7 +208,7 @@ describe('DOM semantics in-page reader under direct Chromium', () => {
       };
       const forms = (await locate(own, byForm, { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes;
       expect(forms).toHaveLength(1);
-      expect(forms[0]?.attributes?.['id']).toBe('sf');
+      expect(forms[0]).toMatchObject({ role: 'form', attributes: { id: 'sf' } });
       const sfRect = await own.evaluateMainWorld<{ x: number; y: number }>(own.mainFrame, `(() => { const r = Element.prototype.getBoundingClientRect.call(document.getElementById('sf')); return { x: r.x, y: r.y }; })()`);
       expect(forms[0]?.origin).toEqual({ x: sfRect.x + 20, y: sfRect.y + 20 });
       expect((await locate(own, byContentsForm, { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes).toHaveLength(1);
