@@ -1,5 +1,8 @@
-import { existsSync, statSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { EngineCall, LocatorExpression, SemanticNode, VideoFile, VideoSegment } from '@e2e-dev/core/engine';
 import { web, type WebEngine } from '../../src/index.ts';
@@ -856,6 +859,26 @@ describe('web engine lifecycle', () => {
     await expect(worker.dispose(cleanup())).resolves.toBeUndefined();
     await expect(open.close()).resolves.toBeUndefined();
   });
+
+  it('removes the temporary files of a worker whose process dies before it disposes', async () => {
+    const tmp = mkdtempSync(path.join(tmpdir(), 'e2e-web-crash-'));
+    const entry = pathToFileURL(path.resolve(import.meta.dirname, '../../dist/index.js')).href;
+    const script = `
+      import { web } from ${JSON.stringify(entry)};
+      const worker = await web({ app: { url: ${JSON.stringify(app.url)} } }).start({ projectRoot: process.cwd(), headed: false, signal: new AbortController().signal, onEvent() {} });
+      await worker.launch({ signal: new AbortController().signal, onEvent() {} });
+      process.exit(3);
+    `;
+    try {
+      const exit = await new Promise<{ code: number | null; stderr: string }>((resolve) => {
+        const child = execFile(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp }, timeout: 60_000 }, (_, __, stderr) => resolve({ code: child.exitCode, stderr }));
+      });
+      expect(exit.code, exit.stderr).toBe(3);
+      await vi.waitFor(() => expect(readdirSync(tmp).filter((name) => name.startsWith('e2e-'))).toEqual([]), { timeout: 15_000, interval: 100 });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 90_000);
 
   it('stops waiting on a handle dispose once its budget is aborted, and recovers on the next handle', async () => {
     const engine = web({ app: { url: app.url } });

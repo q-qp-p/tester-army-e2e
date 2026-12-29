@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
-import os from 'node:os';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Protocol } from 'devtools-protocol';
 import {
@@ -383,7 +382,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   }
 
   static async open(worker: ChromiumWorker, options: EngineLaunchOptions<WebLaunchOptions>): Promise<ChromiumSurface> {
-    const dir = await mkdtemp(path.resolve(os.tmpdir(), 'e2e-web-'));
+    const dir = await worker.attemptDir();
     let handle: ChromiumSurface;
     try {
       handle = new ChromiumSurface(worker, options, dir);

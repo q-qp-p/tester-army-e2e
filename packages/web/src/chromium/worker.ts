@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import {
   ConfigurationError,
   EngineError,
@@ -23,6 +26,7 @@ import { Ffmpeg } from './ffmpeg.ts';
 import { connectChromium, launchChromium, type LaunchedChromium } from './launch.ts';
 import { ChromiumConnection } from './shared-browser.ts';
 import { ChromiumSurface } from './surface.ts';
+import { startWatchdog, type Watchdog } from './watchdog.ts';
 
 const BROWSER_LAUNCH_TIMEOUT_MS = 60_000;
 
@@ -51,6 +55,7 @@ export class ChromiumWorker implements EngineRuntime<WebExtension, WebLaunchOpti
   private readonly usedContexts = new Set<string>();
   private readonly handles = new Set<ChromiumSurface>();
   private readonly members = new Set<ChromiumSurface>();
+  private scratch: Promise<{ readonly dir: string; readonly watchdog: Watchdog }> | undefined;
   private disposed = false;
 
   private constructor(readonly settings: WebSettings, options: EngineStartOptions<unknown>, app: ResolvedWebApp) {
@@ -98,6 +103,15 @@ export class ChromiumWorker implements EngineRuntime<WebExtension, WebLaunchOpti
     return handle;
   }
 
+  async attemptDir(): Promise<string> {
+    this.scratch ??= mkdtemp(path.resolve(os.tmpdir(), 'e2e-web-')).then((dir) => ({ dir, watchdog: startWatchdog(undefined, dir) }), (cause: unknown) => {
+      this.scratch = undefined;
+      throw cause;
+    });
+    const { dir } = await this.scratch;
+    return mkdtemp(path.join(dir, 'attempt-'));
+  }
+
   begin(handle: ChromiumSurface): void {
     if (this.settings.connect?.reconnectEndpoint !== undefined && this.members.size > 0) {
       throw new EngineError(
@@ -136,6 +150,11 @@ export class ChromiumWorker implements EngineRuntime<WebExtension, WebLaunchOpti
       }
     }
     this.handles.clear();
+    const scratch = await this.scratch?.catch(() => undefined);
+    if (scratch !== undefined) {
+      await rm(scratch.dir, { recursive: true, force: true }).catch(() => undefined);
+      scratch.watchdog.release();
+    }
     if (failure !== undefined) throw translateCdpError(failure.cause, 'dispose');
   }
 

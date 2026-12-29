@@ -15,8 +15,8 @@ export interface Watchdog {
   release(): void;
 }
 
-export function startWatchdog(pid: number, directory: string | undefined): Watchdog {
-  const child: ChildProcess = spawn(process.execPath, [ENTRY, String(pid), ...(directory === undefined ? [] : [directory])], { stdio: ['pipe', 'ignore', 'ignore'], detached: process.platform !== 'win32', windowsHide: true });
+export function startWatchdog(pid: number | undefined, directory: string | undefined): Watchdog {
+  const child: ChildProcess = spawn(process.execPath, [ENTRY, String(pid ?? 0), ...(directory === undefined ? [] : [directory])], { stdio: ['pipe', 'ignore', 'ignore'], detached: process.platform !== 'win32', windowsHide: true });
   child.on('error', () => undefined);
   child.stdin?.on('error', () => undefined);
   const say = (word: string): void => {
@@ -80,8 +80,8 @@ async function stop(pid: number, started: string): Promise<void> {
 }
 
 function watch(pid: number, directory: string | undefined): void {
-  const initial = startedAt(pid);
-  const browserStarted = initial.state === 'running' ? initial.started : undefined;
+  const initial = pid === 0 ? undefined : startedAt(pid);
+  const browserStarted = initial?.state === 'running' ? initial.started : undefined;
   let released = false;
   let exited = false;
   let heard = '';
@@ -113,6 +113,6 @@ function watch(pid: number, directory: string | undefined): void {
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const pid = Number(process.argv[2]);
   const directory = process.argv[3];
-  if (!Number.isInteger(pid) || pid <= 0 || directory === '') process.exit(2);
+  if (!Number.isInteger(pid) || pid < 0 || directory === '') process.exit(2);
   watch(pid, directory);
 }
