@@ -286,9 +286,14 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       tab.requireObservation();
       return dispatchTypeText(tab.page, options, current);
     })),
-    press: (options, call) => this.acted(call, this.input(call, 'keyboard.press', (tab, current) => {
+    press: (options, call) => this.acted(call, this.input(call, 'keyboard.press', async (tab, current) => {
       tab.requireObservation();
-      return pressKey(tab.page, options, current);
+      try {
+        await pressKey(tab.page, options, current);
+      } catch (cause) {
+        if (cause instanceof EngineError && cause.code === 'ACTION_MAY_HAVE_COMMITTED' && tab.closed()) return;
+        throw cause;
+      }
     })),
   };
   readonly screens: Required<EngineScreens> = chromiumScreensOf(this);

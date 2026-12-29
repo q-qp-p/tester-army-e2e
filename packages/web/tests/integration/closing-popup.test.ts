@@ -13,7 +13,8 @@ const ROUTES: Readonly<Record<string, string>> = {
   '/pointer': `<!doctype html>
     <style>body{margin:0}button{display:block;width:100px;height:40px}</style>
     <button onclick="window.close()">Close</button>
-    <button onmousedown="window.close()">Close on press</button>`,
+    <button onmousedown="window.close()">Close on press</button>
+    <input aria-label="Note" onkeydown="if (event.key === 'Enter') window.close()">`,
   '/covered': `<!doctype html>
     <label><input type="checkbox" onmouseover="document.getElementById('cover').style.display = 'block'">Covered</label>
     <div id="cover" style="display:none;position:fixed;inset:0"></div>
@@ -159,6 +160,15 @@ describe('a popup tab a checkbox closes', () => {
       await expect(popup.tapAt(point), `${point.y}`).resolves.toBeUndefined();
       await expect.poll(async () => (await session.screens()).length, { message: `${point.y}` }).toBe(1);
     }
+  });
+
+  it('treats a screen.keyboard.press whose key closes its own popup tab as done', async () => {
+    await using session = await launch(prepared);
+    await session.screen.navigate('/opener');
+    const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open pointer').click());
+    await popup.getByRole('textbox', 'Note').focus();
+    await expect(popup.keyboard.press('Enter')).resolves.toBeUndefined();
+    await expect.poll(async () => (await session.screens()).length).toBe(1);
   });
 });
 

@@ -327,6 +327,16 @@ describe('screens', () => {
     });
   });
 
+  it('an engine key press that closes its own tab succeeds', async () => {
+    await withHandle(async ({ handle, members }) => {
+      const popup = await openPopup(handle);
+      await members(popup.id).evaluate("(document.querySelector('input').onkeydown = (event) => { if (event.key === 'Enter') window.close(); }, null)");
+      await tap(handle, NOTE, popup.id);
+      await expect(handle.keyboard.press({ key: 'Enter' }, at(popup.id))).resolves.toBeUndefined();
+      await expect.poll(async () => (await list(handle)).map((screen) => screen.title)).toEqual(['Opener']);
+    });
+  });
+
   it('a closed first screen never reads the popup and a navigation revives it', async () => {
     await withHandle(async ({ handle }) => {
       const popup = await openPopup(handle);

@@ -73,20 +73,31 @@ async function sendKey(api: string, send: () => Promise<void>): Promise<void> {
   }
 }
 
+function inputClosedItsTab(cause: unknown, label: string, tab: ChromiumTabTarget): boolean {
+  const failure = translateCdpError(cause, label, true);
+  return failure instanceof EngineError && failure.code === 'ACTION_MAY_HAVE_COMMITTED' && tab.closed();
+}
+
 interface TabInput<Args extends unknown[]> {
   readonly label?: (...args: Args) => string;
   readonly timeout?: (...args: Args) => EngineStepBudget | undefined;
   readonly check?: (...args: Args) => void;
+  readonly stepwise?: boolean;
   readonly send: (tab: ChromiumTabTarget, signal: AbortSignal, ...args: Args) => Promise<void>;
 }
 
 function tabInput(surface: ChromiumSurface, step: EngineStepFactory) {
-  return <Args extends unknown[]>(name: string, { label, timeout, check, send }: TabInput<Args>) =>
+  return <Args extends unknown[]>(name: string, { label, timeout, check, stepwise, send }: TabInput<Args>) =>
     step<Args, void>({ name: `screen.${name}`, ...(label === undefined ? {} : { label }), ...(timeout === undefined ? {} : { timeout }) }, async (call, ...args) => {
       check?.(...args);
-      await surface.acted(call, surface.guard(call, name, (operation) => surface.onTab(operation, (tab) => {
+      await surface.acted(call, surface.guard(call, name, (operation) => surface.onTab(operation, async (tab) => {
         tab.page.throwIfCrashed();
-        return send(tab, operation.signal, ...args);
+        try {
+          await send(tab, operation.signal, ...args);
+        } catch (cause) {
+          if (!stepwise && inputClosedItsTab(cause, name, tab)) return;
+          throw cause;
+        }
       }), (cause, failed) => translateCdpError(cause, failed, true)));
     });
 }
@@ -118,6 +129,7 @@ function tabKeyboard(surface: ChromiumSurface, step: EngineStepFactory): WebKeyb
         const delay = options?.delay ?? 0;
         if (typeof delay !== 'number' || !Number.isFinite(delay) || delay < 0) throw new TestError('INVALID_ARGUMENT', `screen.keyboard.type({ delay }) takes a number of milliseconds`);
       },
+      stepwise: true,
       send: ({ page }, signal, text, options) => page.keyboard.type(text, { delay: options?.delay ?? 0, signal }),
     }),
     insertText: input<[text: string]>('keyboard.insertText', { label: charsLabel, check: (text) => plainText(text, 'insertText'), send: ({ page }, _signal, text) => page.keyboard.insertText(text) }),
