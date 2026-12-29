@@ -20,7 +20,7 @@ import type {
   ViewportPoint,
   VideoSegment,
 } from '@e2e-dev/core/engine';
-import { performAtPoint, performOnNode, pressKey, swipeWindow, typeText, type ActionContext } from './actions.ts';
+import { closedAlone, performAtPoint, performOnNode, pressKey, swipeWindow, typeText, type ActionContext } from './actions.ts';
 import { AppProcess, DISCARD_CLOSE_MS, RESTART_CLOSE_MS, type AppDownload, type AppEvents } from './app-process.ts';
 import { answerWithin, Budget, withBudget } from './budget.ts';
 import { screenshotBytes, withPixels } from './capture.ts';
@@ -485,11 +485,19 @@ export class ElectronSurface {
     const api = 'screen.evaluate';
     if (window.page.isClosed()) throw new TestError('ACTION_FAILED', `${api}: the window has closed`);
     checkJsonArgument(arg, api);
+    const navigations = window.page.documentNavigations;
     const run = window.page.evaluateInPage(functionSource(fn, api), arg).catch((cause: unknown) => {
       throw cause instanceof EvaluateError ? new TestError('EVALUATE_FAILED', `${api}: ${cause.message}`, { cause }) : cause;
     });
     run.catch(() => undefined);
-    return (await withBudget(operation, api, () => run)) as R;
+    return (await withBudget(operation, api, async (budget) => {
+      try {
+        return await run;
+      } catch (cause) {
+        if (!(cause instanceof TestError) && closedWindow(cause) && (await closedAlone(window.page, budget, navigations))) throw new TestError('ACTION_FAILED', `${api}: the window has closed`, { cause });
+        throw cause;
+      }
+    })) as R;
   }
 
   async reloadWindow(window: AppWindow, operation: EngineCall): Promise<void> {

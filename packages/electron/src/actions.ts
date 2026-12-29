@@ -645,7 +645,7 @@ async function windowOpen(budget: Budget, page: PageTarget): Promise<boolean> {
   return open !== false && !page.isClosed() && !page.session.isDetached();
 }
 
-async function closedAlone(page: PageTarget, budget: Budget, navigations: number): Promise<boolean> {
+export async function closedAlone(page: PageTarget, budget: Budget, navigations: number): Promise<boolean> {
   const { signal } = budget.call;
   if (signal.aborted) return false;
   const stops: (() => void)[] = [];

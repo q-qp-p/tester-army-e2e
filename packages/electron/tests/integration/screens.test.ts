@@ -125,7 +125,7 @@ describe('screens', () => {
     await expect(third.getByRole('heading')).toHaveText('Third');
   });
 
-  it('reads a background window\'s URL, runs code in its page, and fills a field there by CSS selector', async () => {
+  it('reads a background window\'s URL, runs code in its page, fills a field there by CSS selector, and fails an evaluate the window closes under', async () => {
     await using context = await launchApp(THREE_WINDOWS);
     await context.app.open();
     const second = await context.waitForScreen({ title: 'Second' });
@@ -137,13 +137,18 @@ describe('screens', () => {
     await expect(second.evaluate(() => {
       throw new Error('boom');
     })).rejects.toThrow(/boom/);
+    const third = await context.waitForScreen({ title: 'Third' });
+    await expect(third.evaluate(() => {
+      setTimeout(() => window.close(), 0);
+      throw new Error('Target closed');
+    })).rejects.toMatchObject({ code: 'EVALUATE_FAILED' });
 
     await second.locator('.note').fill('kept');
     await expect(second.locator('.note')).toHaveValue('kept');
     await expect(context.screen.locator('.note')).toHaveValue('');
     expect(() => second.locator(' ')).toThrow(/takes a CSS selector string/);
 
-    await second.close();
+    await expect(second.evaluate(() => new Promise(() => setTimeout(() => window.close(), 0)))).rejects.toMatchObject({ code: 'ACTION_FAILED' });
 
     await expect(second.url()).rejects.toThrow(/has closed/);
     await expect(second.evaluate(() => 1)).rejects.toThrow(/has closed/);
