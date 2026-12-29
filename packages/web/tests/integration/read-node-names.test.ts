@@ -498,7 +498,7 @@ describe('names from content and precedence', () => {
     }
   });
 
-  it('names every role accname allows from content, a shadow tree included, and a reset input by its value or default', async () => {
+  it('names every role accname allows from content, a shadow tree included, and a reset or labelled submit input by its value or default', async () => {
     await page.setContent(`
       <div role="checkbox" aria-checked="false" data-testid="checkbox">Remember me</div>
       <span role="radio" aria-checked="true" data-testid="radio">Monthly</span>
@@ -515,6 +515,7 @@ describe('names from content and precedence', () => {
       <input type="submit" data-testid="submit-default">
       <button data-testid="plain">Plain</button>
       <input type="submit" value="Send" data-testid="submit-value">
+      <label for="start">Ready?</label> <input type="submit" id="start" value="Start quiz" data-testid="submit-labelled">
       <details><summary data-testid="summary">Advanced options <span role="status">3</span></summary>Body</details>
       <script>
         document.querySelector('x-button').attachShadow({ mode: 'open' }).innerHTML = '<slot name="icon"></slot><span>Custom</span>';
@@ -539,6 +540,7 @@ describe('names from content and precedence', () => {
       ['submit-default', 'button', 'Submit'],
       ['plain', 'button', 'Plain'],
       ['submit-value', 'button', 'Send'],
+      ['submit-labelled', 'button', 'Start quiz'],
     ];
     for (const [testId, role, name] of cases) {
       expect(byTestId.get(testId), testId).toMatchObject({ role, name });

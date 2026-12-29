@@ -1858,7 +1858,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const ariaLabel = getAttr(el, 'aria-label');
     if (ariaLabel !== null && ariaLabel.trim() !== '') return ariaLabel.trim();
     const accnameInput = accnameOnly || projection.accnameInputs;
-    if (accnameInput && isButtonInput(el)) {
+    if (isButtonInput(el)) {
       if (valueOf(el).trim() !== '') return valueOf(el).trim();
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
@@ -1897,11 +1897,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     } else if (tagOf(el).toLowerCase() === 'table') {
       const summary = getAttr(el, 'summary');
       if (summary !== null && summary !== '') return summary.trim();
-    }
-    if (isButtonInput(el)) {
-      if (valueOf(el).trim() !== '') return valueOf(el).trim();
-      if (el.type === 'submit') return 'Submit';
-      if (el.type === 'reset') return 'Reset';
     }
     const contentRoles = accnameOnly || !projection.contentNames ? ACCNAME_CONTENT_ROLES : NAME_FROM_CONTENT_ROLES;
     const fromContent = role === null ? localOf(el) === 'summary' && isHtml(el) : ACCNAME_CONTENT_ROLES.has(role);
