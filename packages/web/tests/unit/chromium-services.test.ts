@@ -985,6 +985,7 @@ describe('direct Chromium services', () => {
     })()`);
     const state = await exportStorageState(connection, contextId, [session, session]);
     expect(state.cookies).toMatchObject([{ name: 'test', value: 'yes' }]);
+    expect(state.cookies.map(({ sameSite }) => sameSite)).toEqual([undefined]);
     expect(state.origins).toMatchObject([{
       origin: app.origin, localStorage: [{ name: 'theme', value: 'dark' }],
       indexedDB: [{ name: 'notes', version: 2, stores: [

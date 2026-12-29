@@ -403,7 +403,7 @@ export async function exportStorageState(
   }
   return {
     cookies: cookies.map(({ name, value, domain, path, expires, secure, httpOnly, sameSite, partitionKey }) => ({
-      name, value, domain, path, expires, secure, httpOnly, sameSite: sameSite ?? 'Lax',
+      name, value, domain, path, expires, secure, httpOnly, ...(sameSite === undefined ? {} : { sameSite }),
       ...(partitionKey === undefined ? {} : { partitionKey: partitionKey.topLevelSite, _crHasCrossSiteAncestor: partitionKey.hasCrossSiteAncestor }),
     })),
     origins,
