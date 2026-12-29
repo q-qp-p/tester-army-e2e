@@ -3,12 +3,14 @@ import { recordedProvenance } from '../cache/recorder.ts';
 import { resultLocator } from '../cache/relocate.ts';
 import { readRecording } from '../cache/store.ts';
 import { sha256Hex } from '../internal/ids.ts';
+import { bound } from '../internal/text.ts';
 import type { JsonValue, VisionMode } from '../types.ts';
 import { withAbort, withTimeout } from '../internal/time.ts';
 import { AgentError } from './error.ts';
 import type { AgentContext, Invocation } from './invocation.ts';
 import type { AgentObservation, SemanticAgentObservation } from './observation.ts';
 import type { JudgmentResponse } from './protocol.ts';
+import { MAX_CACHE_DETAIL_CHARS } from './step-cache.ts';
 
 function evidenceDigest(screen: SemanticAgentObservation): string {
   const text = screen.text.replace(/^( *)#\S+/gmu, '$1#');
@@ -22,6 +24,12 @@ function resolveChecks(screen: SemanticAgentObservation, picks: NonNullable<Judg
     const locator = resultLocator(node, check, screen.nodes, screen.parents);
     return locator && { ...locator, check, ...(check === 'exact' ? { expected: resultText(node) } : {}) };
   }));
+}
+
+function mismatchDetail(edited: boolean, differs: boolean): string | undefined {
+  if (edited) return 'The edited assertion recording no longer matches. Fix or delete it to record again.';
+  if (differs) return 'The screen differs from the recorded one, so the assertion requires a model. Delete the recording to record it again.';
+  return undefined;
 }
 
 export async function judgeAssertion(
@@ -62,31 +70,36 @@ export async function judgeAssertion(
     runtime.steps.attachAgentDetails({ cache: { ...details, mode: 'self-finalized' } });
     return { protocolVersion: 'agent-judgment-2', verdict: 'holds', explanation: 'Verified the recorded assertion on the current screen.' };
   }
-  if (read && read.status !== 'miss' && read.edited) {
-    runtime.steps.attachAgentDetails({ cache: {
-      ...details, mode: 'missed', reason: saved ? 'end-mismatch' : 'invalid-entry',
-      detail: 'The edited assertion recording no longer matches. Fix or delete it to record again.',
-    } });
-    return judge(false);
+  const retried = !cache.replayEligible;
+  const missed = (reason: 'retry' | 'end-mismatch' | 'invalid-entry' | 'no-entry', detail?: string): void => {
+    runtime.steps.attachAgentDetails({ cache: { ...details, mode: 'missed', reason, ...(detail === undefined ? {} : { detail }) } });
+  };
+  if (retried) missed('retry');
+  if (read?.status === 'invalid') {
+    const fix = read.edited ? 'Fix or delete the edited assertion recording to record again. ' : '';
+    if (!retried) missed('invalid-entry', bound(runtime.redact(`${fix}${read.reason}`), MAX_CACHE_DETAIL_CHARS));
+    if (read.edited) return judge(false);
   }
-  if (saved && saved.assertionDigest !== assertionDigest) {
-    runtime.steps.attachAgentDetails({ cache: {
-      ...details, mode: 'missed', reason: 'end-mismatch',
-      detail: 'The screen differs from the recorded one, so the assertion requires a model. Delete the recording to record it again.',
-    } });
-    return judge(false);
+  if (saved) {
+    const edited = read?.status === 'hit' && read.edited === true;
+    const differs = saved.assertionDigest !== assertionDigest;
+    if (!retried) missed('end-mismatch', mismatchDetail(edited, differs));
+    if (edited || differs) return judge(false);
   }
-  if (saved) runtime.steps.attachAgentDetails({ cache: { ...details, mode: 'missed', reason: 'end-mismatch' } });
   if (cache.mode !== 'read-write') return judge(false);
 
   const judgment = await judge(true);
-  if (judgment.verdict !== 'holds' || !judgment.verify?.length) return judgment;
-  const verify = resolveChecks(screen, judgment.verify);
-  if (!verify || !assertionHolds(verify, nodes)) return judgment;
-  if (verify.some((check) => Object.values({ ...check }).some((value) => runtime.redact(value) !== value))) return judgment;
+  if (judgment.verdict !== 'holds') return judgment;
   const step = runtime.steps.trackCompletion();
   if (!step) return judgment;
-  if (!saved) runtime.steps.attachAgentDetails({ cache: { ...details, mode: 'missed', reason: 'no-entry' } });
+  const verify = judgment.verify?.length ? resolveChecks(screen, judgment.verify) : undefined;
+  const usable = verify !== undefined && assertionHolds(verify, nodes)
+    && !verify.some((check) => Object.values({ ...check }).some((value) => runtime.redact(value) !== value));
+  if (read?.status === 'miss') missed(retried ? 'retry' : 'no-entry', usable ? undefined : 'The judge returned no valid replay checks.');
+  if (!usable) {
+    cache.staged.push({ kind: 'decided', outcome: saved ? 'kept' : 'no-change', keyHash, step });
+    return judgment;
+  }
   cache.staged.push({
     kind: 'write', step, keyHash, prompt: () => runtime.redact(instruction), redact: runtime.redact,
     trace: {

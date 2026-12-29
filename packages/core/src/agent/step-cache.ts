@@ -69,7 +69,7 @@ type EntryRead =
 
 type StageOutcome = 'staged' | 'no-change' | 'skipped';
 
-const MAX_CACHE_DETAIL_CHARS = 600;
+export const MAX_CACHE_DETAIL_CHARS = 600;
 
 const UNCOVERED: Partial<Record<NonNullable<StepCacheInfo['reason']>, { readonly what: string; readonly fix?: string }>> = {
   'no-entry': { what: 'this step has no recording' },
