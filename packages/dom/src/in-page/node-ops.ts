@@ -505,8 +505,13 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     }
     return found;
   };
-  const deepAt = (doc: Document, x: number, y: number): Element | null => {
+  const deepAt = (doc: Document, clientX: number, clientY: number): Element | null => {
     if (typeof doc.elementFromPoint !== 'function') return null;
+    const root = doc.documentElement;
+    const inherited = root === null ? 1 : cssZoomOf(root) / (Number.parseFloat(getComputedStyle(root).zoom) || 1);
+    const scale = Number.isFinite(inherited) && inherited > 0 ? inherited : 1;
+    const x = clientX * scale;
+    const y = clientY * scale;
     let hit = doc.elementFromPoint(x, y);
     const visited = new Set<Element>();
     while (hit !== null && !visited.has(hit)) {

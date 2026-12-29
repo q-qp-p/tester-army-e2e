@@ -228,6 +228,36 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
     expect(await state()).toEqual(['Ada', 'Hi']);
   }, 60_000);
 
+  it.skipIf(!ready)('taps buttons inside a CSS-zoomed iframe and a frame nested in it, and refuses them where an overlay in the zoomed frame covers them', async () => {
+    await using client = await launch(web({ browser, app: { url } }));
+    const { screen } = client;
+    await screen.navigate('/');
+    const press = (name: string) => `onclick="top.document.title = '${name}'"`;
+    const nested = `<body style="margin:0"><button style="position:absolute;left:20px;top:20px;width:80px;height:30px" ${press('Inner')}>Inner</button>`;
+    await screen.evaluate((html) => {
+      const frame = document.body.appendChild(document.createElement('iframe'));
+      frame.style.cssText = 'zoom:1.5;width:400px;height:300px;border:0';
+      frame.srcdoc = html;
+      return null;
+    }, `<body style="margin:0"><button style="position:absolute;left:5px;top:5px;width:80px;height:30px" ${press('Go')}>Go</button>`
+      + `<div class="cover" hidden style="position:absolute;left:35px;top:5px;width:20px;height:30px" ${press('covered')}></div>`
+      + `<iframe srcdoc="${nested.replaceAll('"', '&quot;')}" style="position:absolute;left:60px;top:120px;width:200px;height:100px;border:0"></iframe>`
+      + `<div class="cover" hidden style="position:absolute;left:100px;top:140px;width:40px;height:30px" ${press('covered')}></div>`);
+    const zoomed = screen.frameLocator('iframe');
+    const buttons = [['Go', zoomed.getByRole('button', { name: 'Go' })], ['Inner', zoomed.frameLocator('iframe').getByRole('button', { name: 'Inner' })]] as const;
+    for (const [name, button] of buttons) {
+      await button.tap();
+      expect(await screen.evaluate(() => document.title)).toBe(name);
+    }
+    await screen.evaluate(() => {
+      document.title = '';
+      for (const cover of document.querySelector('iframe')!.contentDocument!.querySelectorAll<HTMLElement>('.cover')) cover.hidden = false;
+      return null;
+    });
+    for (const [, button] of buttons) await expect(button.tap({ timeout: 2_000 })).rejects.toMatchObject({ code: 'ACTION_FAILED' });
+    expect(await screen.evaluate(() => document.title)).toBe('');
+  }, 60_000);
+
   it.skipIf(!ready)('uploads a folder with relative paths, through the input and its chooser', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'e2e-folder-'));
     try {

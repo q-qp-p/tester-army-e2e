@@ -274,10 +274,15 @@ const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
   const checkHit = (point) => {
     if (!this.checkVisibility({ visibilityProperty: true })) return false;
     const closed = globalThis[Symbol.for('e2e.closedShadowRoots')];
-    let at = document.elementFromPoint(point.x, point.y);
+    const root = document.documentElement;
+    const inherited = root === null ? 1 : (root.currentCSSZoom ?? 1) / (parseFloat(getComputedStyle(root).zoom) || 1);
+    const scale = Number.isFinite(inherited) && inherited > 0 ? inherited : 1;
+    const x = point.x * scale;
+    const y = point.y * scale;
+    let at = document.elementFromPoint(x, y);
     for (let depth = 0; at !== null && depth < 32; depth += 1) {
       const shadow = at.shadowRoot ?? closed?.get(at);
-      const found = shadow?.elementFromPoint(point.x, point.y) ?? null;
+      const found = shadow?.elementFromPoint(x, y) ?? null;
       if (found === null || found === at) break;
       at = found;
     }
