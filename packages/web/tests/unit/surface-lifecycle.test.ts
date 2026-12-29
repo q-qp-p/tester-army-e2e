@@ -121,6 +121,26 @@ describe('surface lifecycle', () => {
     expect(chromiumOf(surface).openTabs()).toHaveLength(1);
   });
 
+  it('opens the app on its own budget when it joins a page that an earlier call gave up on', async () => {
+    let release!: () => void;
+    let started!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const requested = new Promise<void>((resolve) => { started = resolve; });
+    const attach = CdpPage.attach.bind(CdpPage);
+    vi.spyOn(CdpPage, 'attach').mockImplementationOnce(async (options) => {
+      started();
+      await held;
+      return attach(options);
+    });
+    const opening = surface.openApp(undefined, call({ timeoutMs: 30 }));
+    await requested;
+    await expect(opening).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    const reopened = surface.openApp(undefined, operation());
+    release();
+    await reopened;
+    expect(chromiumOf(surface).openTabs()).toHaveLength(1);
+  });
+
   it('guards keyboard input and removes credentials from screen.navigate labels', async () => {
     const steps: RecordedStep[] = [];
     const { shown } = driverOf(surface, steps);

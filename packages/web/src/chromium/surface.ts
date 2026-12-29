@@ -332,7 +332,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   private shown: ChromiumTab | undefined;
   private shownCount = 0;
   private tabWork: Promise<void> = Promise.resolve();
-  private pendingPage: Promise<ChromiumTab> | undefined;
+  private pendingPage: { readonly work: Promise<ChromiumTab>; readonly signal: AbortSignal } | undefined;
   private readonly creating = new Set<Promise<unknown>>();
   private readonly ownTargets = new Set<string>();
   private readonly held = new HeldInput();
@@ -1052,13 +1052,22 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     const binding = this.current();
     const shown = this.shownTab();
     if (shown !== undefined && !shown.page.isClosed() && (!first || this.tabs.firstOpen)) return shown;
-    if (this.pendingPage !== undefined) return this.pendingPage;
+    const pending = this.pendingPage;
+    if (pending !== undefined) {
+      try {
+        return await pending.work;
+      } catch (cause) {
+        if (!pending.signal.aborted || signal.aborted) throw cause;
+        return this.ensurePage(first, signal);
+      }
+    }
     const work = first && this.tabs.anyOpen ? this.openFirstTab(binding, signal) : this.openAttemptPage(binding, signal);
-    this.pendingPage = work;
+    const started = { work, signal };
+    this.pendingPage = started;
     try {
       return await work;
     } finally {
-      if (this.pendingPage === work) this.pendingPage = undefined;
+      if (this.pendingPage === started) this.pendingPage = undefined;
     }
   }
 
