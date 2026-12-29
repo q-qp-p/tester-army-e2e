@@ -728,7 +728,7 @@ async function placeDownloads(main: MainProcess, directory: string, withinMs: nu
           const chosen = item.getSavePath();
           if (chosen === '') item.setSavePath(`${downloads}/${unique(item.getFilename())}`);
           else if (folderOf(chosen) === folderOf(`${downloads}/-`)) taken.add((chosen.split(/[\\/]/).pop() ?? '').toLowerCase());
-          const entry = { filename: item.getFilename(), path: item.getSavePath(), state: 'progressing' };
+          const entry = { filename: item.getFilename(), path: item.getSavePath(), state: item.getState() === 'cancelled' ? 'cancelled' : 'progressing' };
           const log = ((globalThis as { e2eDownloads?: (typeof entry)[] }).e2eDownloads ??= []);
           log.push(entry);
           item.once('done', (_done, state) => {

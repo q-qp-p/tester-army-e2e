@@ -62,6 +62,24 @@ describe('context.waitForDownload', () => {
     await expect(context.waitForDownload(async () => undefined, { timeout: 1000 })).rejects.toThrow('context.waitForDownload cancelled');
     expect(Date.now() - started).toBeLessThan(1000);
   });
+
+  it('fails a download wait at once when the app cancels the download inside its will-download listener', async () => {
+    await using context = await launchApp(`app.whenReady().then(() => {
+      require('electron').session.defaultSession.on('will-download', (_event, item) => item.cancel());
+      const server = require('node:http').createServer((request, response) => {
+        if (request.url === '/') return response.end('<title>Loaded</title>');
+        response.setHeader('Content-Disposition', 'attachment; filename="report.txt"');
+        response.end('report');
+      });
+      server.listen(0, '127.0.0.1', () => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + server.address().port + '/'));
+    });`);
+    await context.app.open();
+    const url = new URL('/report.txt', await context.screen.url()).href;
+
+    await expect(context.waitForDownload(async () => {
+      await context.app.evaluate(({ BrowserWindow }, address) => BrowserWindow.getAllWindows()[0]?.webContents.downloadURL(address), url);
+    }, { timeout: 20_000 })).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: 'the download of report.txt was cancelled' });
+  });
 });
 
 describe.skipIf(process.platform === 'win32')('downloads', () => {
