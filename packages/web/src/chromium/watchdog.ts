@@ -1,9 +1,12 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const RELEASED = 'released';
 const EXITED = 'exited';
+const TERMINATE_GRACE_MS = 5_000;
+const TERMINATE_POLL_MS = 100;
 
 const ENTRY = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? './watchdog.ts' : './watchdog.js', import.meta.url));
 
@@ -62,6 +65,20 @@ export function killGroup(pid: number, signal: 'SIGTERM' | 'SIGKILL' = 'SIGKILL'
   }
 }
 
+async function stop(pid: number, started: string): Promise<void> {
+  const owned = (now: ProcessStart): boolean => now.state === 'running' && now.started === started;
+  let now = startedAt(pid);
+  if (owned(now) && process.platform !== 'win32' && killGroup(pid, 'SIGTERM')) {
+    const deadline = Date.now() + TERMINATE_GRACE_MS;
+    while (owned(now) && Date.now() < deadline) {
+      await delay(TERMINATE_POLL_MS);
+      const next = startedAt(pid);
+      if (next.state !== 'unknown') now = next;
+    }
+  }
+  if (owned(now) || (process.platform !== 'win32' && now.state === 'gone')) killGroup(pid);
+}
+
 function watch(pid: number, directory: string | undefined): void {
   const initial = startedAt(pid);
   const browserStarted = initial.state === 'running' ? initial.started : undefined;
@@ -79,22 +96,17 @@ function watch(pid: number, directory: string | undefined): void {
     }
   });
   let done = false;
-  const finish = (): void => {
+  const finish = async (): Promise<void> => {
     if (done) return;
     done = true;
     if (!released) {
-      if (!exited && browserStarted !== undefined) {
-        const now = startedAt(pid);
-        const sameProcess = now.state === 'running' && now.started === browserStarted;
-        const goneLeaderHelpers = process.platform !== 'win32' && now.state === 'gone';
-        if (sameProcess || goneLeaderHelpers) killGroup(pid);
-      }
+      if (!exited && browserStarted !== undefined) await stop(pid, browserStarted);
       if (directory !== undefined) rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
     process.exit(0);
   };
-  process.stdin.once('end', finish);
-  process.stdin.once('error', finish);
+  process.stdin.once('end', () => void finish());
+  process.stdin.once('error', () => void finish());
   process.stdin.resume();
 }
 

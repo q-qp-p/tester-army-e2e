@@ -98,7 +98,7 @@ it('reports history changes during script startup after the engine navigation co
 describe('Chromium watchdog', () => {
   const entry = fileURLToPath(new URL('../../src/chromium/watchdog.ts', import.meta.url));
 
-  function cleanup(platform: 'win32' | 'darwin', starts: string[], input = '') {
+  function cleanup(platform: 'win32' | 'darwin', starts: (string | null)[], input = '') {
     return execFileSync(process.execPath, ['--input-type=module', '-e', `
       import child from 'node:child_process';
       import fs from 'node:fs';
@@ -109,9 +109,10 @@ describe('Chromium watchdog', () => {
       child.spawnSync = (command, args) => {
         if (command === 'taskkill') process.stdout.write(args.join(' '));
         if (command === 'powershell.exe' && !args.at(-1).includes('(Get-Process -Id 123).StartTime.ToFileTimeUtc()')) throw Error('bad start time query');
-        return { status: 0, stdout: starts.shift() ?? '' };
+        const start = starts.shift();
+        return start === null ? { status: null, stdout: '' } : { status: 0, stdout: start ?? '' };
       };
-      process.kill = (pid, signal) => process.stdout.write(pid + ' ' + signal);
+      process.kill = (pid, signal) => process.stdout.write(pid + ' ' + signal) || true;
       fs.rmSync = () => {};
       syncBuiltinESMExports();
       await import(pathToFileURL(process.argv[1]));
@@ -128,6 +129,8 @@ describe('Chromium watchdog', () => {
 
   it('kills leftover POSIX helpers after a verified group leader disappears', () => {
     expect(cleanup('darwin', ['100'])).toBe('-123 SIGKILL');
+    expect(cleanup('darwin', ['100', '100', '100'])).toBe('-123 SIGTERM-123 SIGKILL');
+    expect(cleanup('darwin', ['100', '100', null])).toBe('-123 SIGTERM-123 SIGKILL');
     expect(cleanup('darwin', [])).toBe('');
     expect(cleanup('darwin', ['100', '101'])).toBe('');
     expect(cleanup('darwin', ['100'], 'released\n')).toBe('');
