@@ -1095,7 +1095,7 @@ async function clickNode(step: Step, target: ActionableTarget, options: ClickOpt
         budget.withdraw();
       }
       if (step.deadline.expired()) throw notActionable(`the element cannot take the action: ${missed}`);
-      at = await actionableTarget(step, true, { followFrame: true });
+      at = await actionableTarget(step, true, { followFrame: true, missed });
       if (skip !== undefined && (await skip())) return;
     }
   };

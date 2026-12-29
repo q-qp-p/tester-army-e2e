@@ -1149,6 +1149,39 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('names what took a refused press when the timeout ends while the tap aims again', async () => {
+    const own = await tab('/flees-pointer');
+    const node = own.callNodeOp.bind(own);
+    const registryOp = own.callRegistryOp.bind(own);
+    let refused = false;
+
+    onTestFinished(() => void vi.useRealTimers());
+
+    try {
+      const [button] = await nodesOn(own, role('button', 'Save'));
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      own.callNodeOp = (async (frameId, objectId, opName, args, dispatch) => {
+        const result = await node(frameId, objectId, opName, args, dispatch);
+        if (opName === 'pressGuarded' && !(result as { readonly ok: boolean }).ok) refused = true;
+        return result;
+      }) as typeof own.callNodeOp;
+      own.callRegistryOp = ((frameId, registryId, opName, args, dispatch) => {
+        if (!refused || opName !== 'stableBox') return registryOp(frameId, registryId, opName, args, dispatch);
+        queueMicrotask(() => vi.advanceTimersByTime(9_800));
+        return new Promise<never>(() => undefined);
+      }) as typeof own.callRegistryOp;
+
+      await expect(performOnNode(own, registry, button!.ref, { kind: 'tap' }, call(10_000))).rejects.toMatchObject({
+        code: 'NOT_ACTIONABLE',
+        message: expect.stringContaining('another element (body) would receive the click'),
+      });
+      expect(refused).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      await own.close();
+    }
+  });
+
   it.each([
     ['tap', ''],
     ['doubleTap', ''],
