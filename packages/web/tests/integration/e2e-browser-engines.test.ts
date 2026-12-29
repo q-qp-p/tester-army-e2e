@@ -142,10 +142,18 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
     await screen.evaluate(`() => {
       document.body.innerHTML = '<select multiple><option>Open</option><optgroup hidden><option>Closed</option></optgroup></select>';
       const host = document.body.appendChild(document.createElement('div'));
-      host.attachShadow({ mode: 'closed' }).innerHTML = '<button>Inside</button>';
+      const root = host.attachShadow({ mode: 'closed' });
+      root.innerHTML = '<button>Inside</button><div contenteditable role="textbox" aria-label="Notes">old</div>';
+      window.notes = root.lastChild;
       window.Map = 1;
     }`);
     expect(await screen.getByRole('button', { name: 'Inside' }).count()).toBe(1);
+    const notes = screen.getByRole('textbox', { name: 'Notes' });
+    const readNotes = () => screen.evaluate(() => (window as unknown as { notes: Node }).notes.textContent);
+    await notes.fill('new text');
+    expect(await readNotes()).toBe('new text');
+    await notes.clear();
+    expect(await readNotes()).toBe('');
     const options = screen.locator('option');
     expect(await options.count()).toBe(2);
     expect(await options.first().isVisible()).toBe(true);
