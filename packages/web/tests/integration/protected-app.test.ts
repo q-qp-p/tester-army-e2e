@@ -89,7 +89,13 @@ describe('app.headers and app.basicAuth', () => {
     app.redirects.set('/away-back-and-away', `${otherSite}/to-app-and-away`);
     other.redirects.set('/to-app', `${app.url}/headers`);
     other.redirects.set('/to-app-and-away', `${app.url}/to-unlisted`);
+    other.redirects.set('/to-app-origin', `${app.url}/headers?name=origin`);
     await withContext({ headers: { 'X-Fixture-Header': 'per-hop' }, credentialOrigins: [otherPort] }, app, async (context) => {
+      await context.handle.navigate({ url: app.url }, operation());
+      const page = await testPage(context.handle);
+      const origin = (url: string) => page.evaluate((target) => fetch(target).then((response) => response.text()), url);
+      expect(await origin(`${otherSite}/to-app-origin`)).toContain('>null<');
+      expect(await origin(`${otherPort}/to-app-origin`)).toContain('>null<');
       expect(await headingAt(context, `${app.url}/to-app`)).toBe('per-hop');
       expect(await headingAt(context, `${app.url}/to-listed`)).toBe('per-hop');
       expect(await headingAt(context, `${app.url}/to-unlisted`)).toBe('none');

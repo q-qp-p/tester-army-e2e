@@ -513,7 +513,7 @@ export function startFixtureApp(): Promise<FixtureApp> {
     }
     const redirect = redirects.get(url.pathname);
     if (redirect !== undefined) {
-      response.writeHead(302, { location: redirect });
+      response.writeHead(302, { location: redirect, 'access-control-allow-origin': '*' });
       response.end();
       return;
     }

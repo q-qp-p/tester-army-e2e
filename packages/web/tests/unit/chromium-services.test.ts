@@ -784,7 +784,7 @@ describe('direct Chromium services', () => {
     });
     for (const id of ['second', 'third']) {
       expect(send).toHaveBeenCalledWith('Fetch.continueRequest', {
-        requestId: id, headers: [{ name: 'accept', value: '*/*' }, { name: 'user-agent', value: 'browser' }],
+        requestId: id, headers: [{ name: 'Accept', value: '*/*' }, { name: 'User-Agent', value: 'browser' }],
       }, session.sessionId);
     }
     expect(send).toHaveBeenCalledWith('Fetch.continueRequest', {

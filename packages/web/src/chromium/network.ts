@@ -342,6 +342,11 @@ function headerEntries(headers: HeadersMap): Protocol.Fetch.HeaderEntry[] {
     (name === 'set-cookie' ? field.split('\n') : [field]).map((value) => ({ name, value })));
 }
 
+function requestEntries(headers: HeadersMap, paused: Protocol.Network.Headers): Protocol.Fetch.HeaderEntry[] {
+  const names = new Map(Object.keys(paused).map((name) => [name.toLowerCase(), name]));
+  return headerEntries(headers).map(({ name, value }) => ({ name: names.get(name) ?? name, value }));
+}
+
 function challengesBasic(header: string | null): boolean {
   const challenges = header?.replace(/"(?:[^"\\]|\\.)*"/g, '""') ?? '';
   return /(?:^|,)\s*basic(?:\s|,|$)/i.test(challenges);
@@ -651,7 +656,7 @@ export class CdpNetworkManager {
           if (isPreflight) return this.continuePreflight(session, state, event.requestId, paused.request);
           if (!redirected) return this.route(session, state, event, paused);
           return session.send('Fetch.continueRequest', {
-            requestId: event.requestId, ...(replayed === undefined ? {} : { headers: headerEntries(replayed) }),
+            requestId: event.requestId, ...(replayed === undefined ? {} : { headers: requestEntries(replayed, event.request.headers) }),
           });
         };
         const work = dispatch().catch(() => {
@@ -1028,7 +1033,7 @@ export class CdpNetworkManager {
       }
       await session.send('Fetch.continueRequest', {
         requestId, ...changes,
-        ...(merged === undefined ? {} : { headers: headerEntries(continueHeaders(request, merged)) }),
+        ...(merged === undefined ? {} : { headers: requestEntries(continueHeaders(request, merged), event.request.headers) }),
         ...(postData === undefined ? {} : { postData: Buffer.from(postData).toString('base64') }),
       });
     };
