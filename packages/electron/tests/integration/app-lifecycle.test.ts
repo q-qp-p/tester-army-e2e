@@ -296,9 +296,10 @@ describe('closing the app', () => {
     await context.app.open();
     const pid = await context.app.evaluate(() => process.pid);
 
-    await context.screen.getByRole('button', 'Quit').tap();
+    const tapped = await context.screen.getByRole('button', 'Quit').tap().then(() => 'tapped', (error: { readonly code?: unknown }) => error.code);
     await context.app.open();
 
+    expect(['tapped', 'ACTION_FAILED']).toContain(tapped);
     expect(await context.app.evaluate(() => process.pid)).not.toBe(pid);
     expect(await context.screen.title()).toBe('Loaded');
   });
