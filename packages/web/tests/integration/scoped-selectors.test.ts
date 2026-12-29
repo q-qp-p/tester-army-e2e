@@ -29,6 +29,9 @@ const PAGE = `
 <h2>Orders</h2>
 <article><order-action></order-action><a href="#receipt" data-testid="receipt">Receipt</a></article>
 <article><button data-testid="cancel">Cancel</button></article>
+<video data-testid="v1"><source src="/1.mp4"><track src="/1.vtt"></video>
+<video data-testid="v2"><source src="/2.mp4"><track src="/2.vtt"></video>
+<video data-testid="v3"><source src="/3.mp4"></video>
 <script>
   document.querySelector('order-action').attachShadow({ mode: 'open' }).innerHTML = '<button data-testid="refund">Refund</button>';
   document.querySelector('seat-map').attachShadow({ mode: 'open' }).innerHTML = '<div id="row" data-testid="row"><button class="seat" data-testid="3a">3A</button></div>';
@@ -135,6 +138,13 @@ describe('a selector scoped inside a locator', () => {
     expect(await located(ownWrapperCss)).toEqual(['pair-1', 'pair-2']);
     const childWrapperButton: LocatorExpression = { kind: 'filter', source: css('section'), has: { kind: 'query', query: { kind: 'role', value: exact('button') }, scope: css('> .wrapper') } };
     expect(await located(childWrapperButton)).toEqual(['pair-1', 'pair-2']);
+    const withSource: LocatorExpression = { kind: 'filter', source: css('video'), has: css(':scope > source') };
+    expect(await located({ kind: 'filter', source: withSource, has: css(':scope > track') })).toEqual(['v1', 'v2']);
+    expect(await located({ kind: 'filter', source: withSource, hasNot: css(':scope > track') })).toEqual(['v3']);
+    const videos = query({ kind: 'testId', value: { kind: 'regexp', source: '^v\\d$', flags: '' } });
+    expect(await located(css(':scope > track', { kind: 'filter', source: videos, has: css(':scope > source') }))).toEqual([null, null]);
+    expect(await located({ kind: 'filter', source: css('video'), has: css(':scope > track >> nth=0') })).toEqual(['v1', 'v2']);
+    expect(await located({ kind: 'filter', source: css('video'), hasNot: css(':scope > track >> nth=0') })).toEqual(['v3']);
   });
 
   it('keeps children the page does not render under a semantic scope', async () => {
