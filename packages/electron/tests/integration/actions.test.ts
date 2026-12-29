@@ -49,6 +49,18 @@ describe('a tap', () => {
   });
 });
 
+describe('swipe()', () => {
+  it('scrolls a zoomed window by the share of its viewport that the swipe asks for', async () => {
+    const page = '<body style="margin:0"><div style="height:20000px"></div></body>';
+    await using context = await launchApp(`app.whenReady().then(() => new BrowserWindow({ show: false, width: 800, height: 600, autoHideMenuBar: true, webPreferences: { zoomFactor: 2 } }).loadURL(${JSON.stringify(dataUrl(page))}));`);
+    await context.app.open();
+
+    await context.screen.swipe({ direction: 'down', distance: 1 });
+
+    await expect.poll(() => context.screen.evaluate(() => Math.round((scrollY / innerHeight) * 10) / 10)).toBe(1);
+  });
+});
+
 describe('check()', () => {
   it('checks a switch defined by ElementInternals, a role list, or an upper-case aria-checked, and leaves a checked one alone', async () => {
     const page = `<body>

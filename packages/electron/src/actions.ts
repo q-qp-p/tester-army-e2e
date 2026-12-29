@@ -705,7 +705,7 @@ async function swipe(budget: Budget, window: AppWindow, at: ViewportPoint, box: 
   const { direction } = action;
   const vertical = direction === 'up' || direction === 'down';
   const extent = vertical ? box.height : box.width;
-  const distance = Math.max(1, Math.round(extent * action.distance));
+  const distance = Math.max(1, Math.round(extent * action.distance * (await zoomOf(window))));
   const delta = direction === 'up' || direction === 'left' ? -distance : distance;
   const deltaX = vertical ? 0 : delta;
   const deltaY = vertical ? delta : 0;
