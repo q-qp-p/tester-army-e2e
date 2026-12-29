@@ -32,7 +32,7 @@ export class VideoRecorder {
   private count = 0;
   private failure: EngineError | undefined;
 
-  constructor(private readonly dir: string, private readonly binaries: Ffmpeg, private readonly options: WebScreencastOptions = {}) {}
+  constructor(private readonly dir: string, private readonly binaries: Ffmpeg, private readonly options: WebScreencastOptions = {}, private readonly snapshotScale: () => number = () => 1) {}
 
   private enqueue(work: () => Promise<void>): Promise<void> {
     const pending = this.switching.then(work);
@@ -65,7 +65,16 @@ export class VideoRecorder {
   }
 
   private async snap(segment: Segment): Promise<void> {
-    const screen = await bounded(segment.session.send('Page.captureScreenshot', { format: 'jpeg', quality: this.options.quality ?? 90 })).catch(() => undefined);
+    const { session } = segment;
+    const screen = await bounded((async () => {
+      const scale = this.snapshotScale();
+      let clip;
+      if (scale !== 1) {
+        const { cssVisualViewport: view } = await session.send('Page.getLayoutMetrics');
+        clip = { x: view.pageX, y: view.pageY, width: view.clientWidth, height: view.clientHeight, scale };
+      }
+      return session.send('Page.captureScreenshot', { format: 'jpeg', quality: this.options.quality ?? 90, ...(clip === undefined ? {} : { clip }) });
+    })()).catch(() => undefined);
     if (screen !== undefined) void segment.encoder.frame(Buffer.from(screen.data, 'base64'));
   }
 

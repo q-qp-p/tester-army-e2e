@@ -374,7 +374,11 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     };
     this.leaseLog = onEvent === undefined ? undefined : (line) => this.emit({ type: 'notice', message: line });
     if (!this.persistent) this.storage = this.storageMembers();
-    this.video = new VideoRecorder(dir, this.worker.ffmpeg, this.settings.screencast);
+    this.video = new VideoRecorder(dir, this.worker.ffmpeg, this.settings.screencast, () => {
+      const emulated = this.settings.deviceScaleFactor;
+      const native = this.binding?.browser.windowScale;
+      return emulated === undefined || native === undefined ? 1 : native / emulated;
+    });
   }
 
   static async open(worker: ChromiumWorker, options: EngineLaunchOptions<WebLaunchOptions>): Promise<ChromiumSurface> {

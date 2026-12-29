@@ -1163,6 +1163,19 @@ describe('web engine lifecycle', () => {
     });
   });
 
+  it('keeps the last video frame at CSS pixels like the screencast frames under deviceScaleFactor', async () => {
+    const engine = web({ app: { url: app.url }, viewport: { width: 320, height: 240 }, deviceScaleFactor: 2, screencast: { size: { width: 640, height: 480 } } });
+    await withHandle(engine, async (handle) => {
+      await handle.navigate({ url: `${app.url}/` }, operation());
+      await handle.artifacts.startVideo!(operation());
+      await waitForPaint(handle);
+      const [segment] = videoFiles(await handle.artifacts.stopVideo!(operation()));
+      const frame = await lastFrame(await testPage(handle), Buffer.from(await segment!.data.arrayBuffer()));
+      expect({ width: frame.width, height: frame.height }).toEqual({ width: 640, height: 480 });
+      expect(frame.padded).toBeGreaterThan(0.7);
+    });
+  });
+
   it('rejects a video that cannot start and leaves the session working', async () => {
     const engine = web({ app: { url: app.url } });
     await withHandle(engine, async (handle) => {
