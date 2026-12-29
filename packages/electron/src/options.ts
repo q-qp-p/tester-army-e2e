@@ -159,10 +159,15 @@ function checkCwdShape(label: string, cwd: unknown, code: RefusalCode): asserts 
   if (cwd !== undefined && (typeof cwd !== 'string' || cwd === '')) throw refusal(code, `${label} must be a path to a directory`);
 }
 
-export function checkCwd(label: string, projectRoot: string, cwd: string | undefined, code: RefusalCode): void {
-  if (cwd === undefined) return;
+export function cwdProblem(label: string, projectRoot: string, cwd: string | undefined): string | undefined {
+  if (cwd === undefined) return undefined;
   const resolved = path.resolve(projectRoot, cwd);
-  if (statSync(resolved, { throwIfNoEntry: false })?.isDirectory() !== true) throw refusal(code, `${label} names ${resolved}, which is not a directory`);
+  return statSync(resolved, { throwIfNoEntry: false })?.isDirectory() === true ? undefined : `${label} names ${resolved}, which is not a directory`;
+}
+
+export function checkCwd(label: string, projectRoot: string, cwd: string | undefined, code: RefusalCode): void {
+  const problem = cwdProblem(label, projectRoot, cwd);
+  if (problem !== undefined) throw refusal(code, problem);
 }
 
 const LAUNCH_KEYS = ['launchArguments', 'env', 'cwd', 'restart'];

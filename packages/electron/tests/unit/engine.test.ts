@@ -243,8 +243,11 @@ describe('resolveOptions', () => {
     expect(withValueAfterEq).not.toContain('secret-value');
   });
 
-  it('refuses a cwd that names no directory, from the project root', () => {
+  it('refuses a cwd that names no directory, from the project root, in doctor as at launch', async () => {
     const root = import.meta.dirname;
+    const doctor = (cwd: string) => electron({ executablePath: process.execPath, cwd }).doctor!({ projectRoot: root, headed: false, signal: new AbortController().signal, onEvent: () => undefined });
+    expect(await doctor('no-such-directory')).toContainEqual({ id: 'electron-cwd', status: 'fail', message: expect.stringMatching(/no-such-directory, which is not a directory/) });
+    expect(await doctor('.')).not.toContainEqual(expect.objectContaining({ id: 'electron-cwd' }));
     expect(() => checkCwd('electron({ cwd })', root, '.', 'INVALID_CONFIG')).not.toThrow();
     expect(() => checkCwd('electron({ cwd })', root, undefined, 'INVALID_CONFIG')).not.toThrow();
     expect(() => checkCwd('electron({ cwd })', root, 'no-such-directory', 'INVALID_CONFIG')).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/no-such-directory, which is not a directory/) }));
