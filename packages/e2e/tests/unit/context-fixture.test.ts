@@ -72,7 +72,7 @@ describe('the context fixture', () => {
   it('does not treat a deep link as the URL of an unreachable browser app', async () => {
     const { context, steps } = await windowed({
       device: true, links: true,
-      onNavigate: () => { throw new TestError('ACTION_FAILED', 'ECONNREFUSED on device'); },
+      onNavigate: () => { throw Object.assign(new TestError('ACTION_FAILED', 'ECONNREFUSED on device'), { errorText: 'failed for SECRET' }); },
     });
     await expect(context.screen.navigate('myapp://reset?token=SECRET#HASH')).rejects.toMatchObject({ code: 'ACTION_FAILED', message: 'navigation to myapp://reset failed' });
     expect(JSON.stringify(steps.all())).not.toMatch(/SECRET|HASH|app\.url|app\.command/);

@@ -28,7 +28,7 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
       }
     };
     server = createServer((request, response) => {
-      if (request.url === '/empty') return void response.writeHead(204).end();
+      if (request.url === '/empty' || request.url === '/empty?token=PRIVATE') return void response.writeHead(204).end();
       if (request.url === '/held') {
         held.push(response);
         return release();
@@ -336,6 +336,7 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     await using context = await launch(web({ app: { url } }));
     await context.app.open();
     await expect(context.screen.navigate('/empty')).rejects.toMatchObject({ code: 'ACTION_FAILED' });
+    await expect(context.screen.navigate('/empty?token=PRIVATE')).rejects.toMatchObject({ code: 'ACTION_FAILED', message: 'navigation to /empty failed: net::ERR_ABORTED' });
     await expect(context.screen.navigate('/download')).rejects.toMatchObject({ code: 'ACTION_FAILED' });
   });
 
@@ -437,7 +438,7 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     const context = await open(TIMEOUT_MS);
     try {
       const started = Date.now();
-      await expect(context.screen.navigate('/hangs')).rejects.toMatchObject({ category: 'test' });
+      await expect(context.screen.navigate('/hangs#PRIVATE')).rejects.toMatchObject({ category: 'test', message: 'navigation to /hangs failed: operation timed out' });
       expect(Date.now() - started).toBeGreaterThanOrEqual(AT_TIMEOUT_MS);
       expect(Date.now() - started).toBeLessThan(TIMEOUT_MS + 2_000);
       await expect(context.screen.title()).rejects.toMatchObject({ code: 'APP_NOT_OPEN' });
