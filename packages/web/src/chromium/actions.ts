@@ -687,7 +687,7 @@ async function collectDirectoryFiles(rootDir: string): Promise<{ readonly file: 
       const full = path.join(dir, entry.name);
       const rel = `${prefix}/${entry.name}`;
       if (entry.isDirectory()) await walk(full, rel);
-      else if (entry.isFile() || (entry.isSymbolicLink() && (await stat(full)).isFile())) out.push({ file: full, relativePath: rel });
+      else if (entry.isFile() || (entry.isSymbolicLink() && (await stat(full).catch(() => undefined))?.isFile())) out.push({ file: full, relativePath: rel });
     }
   };
   await walk(rootDir, rootName);

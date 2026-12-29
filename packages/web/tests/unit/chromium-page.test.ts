@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer, type Server, type ServerResponse } from 'node:http';
@@ -2673,6 +2673,7 @@ describe('CdpPage regressions on real Chromium', () => {
     const directory = mkdtempSync(path.join(os.tmpdir(), 'e2e-upload-'));
     try {
       writeFileSync(path.join(directory, 'team.csv'), 'ID');
+      if (process.platform !== 'win32') symlinkSync('gone.csv', path.join(directory, 'dangling.csv'));
       await performOnNode(own, registry, (await onlyNode(own, '#d')).ref, { kind: 'setInputFiles', paths: [directory] }, call(), { remote });
       expect(await own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.imported')).toEqual([`${path.basename(directory)}/team.csv`, 'team.csv']);
     } finally {
