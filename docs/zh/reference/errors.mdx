@@ -101,9 +101,10 @@ export class AgentError extends Error {
 | `TEST_SETUP_FAILED` | 未能准备好产品之外的测试前提条件（blocked: test_setup）、`test.extend()` 测试夹具未恰好调用一次 `use()`，或配置的移动端应用未安装在设备上 | configuration | 2 |
 | `AUTOMATION_UNSUPPORTED` | 步骤需要当前工具集无法执行的交互，例如在设备上右键点击（blocked: automation） | test | 1 |
 | `MODEL_UNAVAILABLE` | 所选智能体未配置模型、账户无权访问该模型，或缺少提供方 API 密钥。不会重试，也不会逐出任何[录制](/cache)；仅缺少密钥时，缓存回放步骤和不调用智能体的测试仍会运行 | configuration | 2 |
-| `POLICY_DENIED` | 安全策略拒绝了操作：禁止的目的地、禁止的填入、没有像素时使用 `vision: 'only'`、读取安全字段，或工具的输入 schema 或 `agent.extract` schema 嵌套过深而无法遮盖其描述。也包括 `screen.navigate` 链接使用了被拒绝的协议方案。[策略拒绝](/reference/security#policy-denials)列出了所有情况 | configuration | 2 |
-| `APP_UNREACHABLE` | 无法访问应用 URL、应用命令退出或超过 `startupTimeout`，或其 `env` 函数未在 `startupTimeout` 内返回。在 `e2e run` 期间，就绪后的退出只会影响仍有未完成工作的依赖测试目标：中断其活动测试，并跳过排队的测试。诊断信息请参阅[应用命令](/reference/config#command)。在智能体下，还包括没有更具体错误码的任何引擎故障。在设备上，消息可能指出繁忙或卡死的 iOS 自动化运行器及其恢复方法。参阅[移动端](/mobile#troubleshooting)。 | infrastructure | 3 |
-| `APP_ALREADY_RUNNING` | 在生成测试目标的 `app.command` 进程之前，`readyUrl` 已有响应，且 `reuseExisting` 未生效。停止该进程，或在本地设置 `reuseExisting: true` | infrastructure | 3 |
+| `POLICY_DENIED` | 安全策略拒绝了操作：禁止的目的地、禁止的填入、没有像素时使用 `vision: 'only'`，或读取安全字段。也包括 `screen.navigate` 链接使用了被拒绝的协议方案。[策略拒绝](/reference/security#policy-denials)列出了所有情况 | configuration | 2 |
+| `INVALID_CONFIG` | 智能体调用遇到无效设置，例如[编码智能体](/subscriptions#use-your-coding-agent)未提供的 `model` 或 `effort`。同名的[运行器错误码](#runner-codes)涵盖所有其他配置错误 | configuration | 2 |
+| `APP_UNREACHABLE` | 无法访问应用 URL、`server()` 进程退出或超过 `startupTimeout`、其 `args` 或 `env` 函数未在 `startupTimeout` 内返回，或服务通过 `fail()` 报告了失败。在 `e2e run` 期间，启动后的失败只会影响仍有未完成工作的依赖测试目标：中断其活动测试，并跳过排队的测试。诊断信息请参阅 [`server()`](/reference/config#server)。在智能体下，还包括没有更具体错误码的任何引擎故障。在设备上，消息可能指出繁忙或卡死的 iOS 自动化运行器及其恢复方法。参阅[移动端](/mobile#troubleshooting)。 | infrastructure | 3 |
+| `APP_ALREADY_RUNNING` | 在生成 `server()` 服务的进程之前，其就绪 URL 已有响应，且 `reuseExisting` 未生效。停止该进程，或在本地搭配固定 `port` 设置 `reuseExisting: true` | infrastructure | 3 |
 | `MODEL_PROVIDER_FAILED` | 经过传输重试后仍发生的提供方传输失败（网络错误、5xx、速率限制、密钥被拒绝，或 120 秒请求超时）。不会逐出任何[录制](/cache) | infrastructure | 3 |
 | `CANCELLED` | 运行器在没有进程信号的情况下取消了操作：`e2e mcp` 的 `open_session` 或 `e2e session open` 被客户端取消、连接关闭或服务器关闭打断，并已停止它启动的内容。在 `@e2e-dev/core` 中，也包括被 `signal` 中止的操作，或对已销毁上下文的操作。测试代码中的部分调用则以[测试代码错误](#test-code-errors)形式的 `CANCELLED` 失败 | infrastructure | 3 |
 | `MODEL_OUTPUT_INVALID` | 修复预算耗尽后，结构化输出仍未通过校验。在[决策模型](/decision-models)下：回答没有有效的选项分布、选择了请求未提供的选项，或提供方拒绝了问题。决策不会进行修复 | test | 1 |
@@ -119,8 +120,8 @@ export class AgentError extends Error {
 | `ASSERTION_INCONCLUSIVE` | `agent.assert` 无法判定：屏幕没有显示足以判断真假的信息（相关部分不在屏幕上、仍在加载，或无法读取）。如果模型回答屏幕未显示所需数据，`agent.extract` 会抛出此错误，而不是返回占位符。这始终算作失败，绝不会通过；说明会指出缺失的内容。关闭 `vision`、仅根据语义树判定时，消息可能添加[视觉提示](/reference/agent#agent-assert) | test | 1 |
 | `AUTHENTICATION_FAILED` | 执行器判定应用内登录失败：这是产品判定。`AUTH_CREDENTIAL_INVALID` 是对应的受阻情况，表示应用拒绝了已配置的凭据 | test | 1 |
 | `STEP_NO_CONCLUSION` | 执行器耗尽所有轮次，但未调用 `complete_step`。步骤失败，并附带智能体最后的摘要 | test | 1 |
-| `REPLAY_STALE` | 启用 `cache.strict` 或 `--strict-cache` 时，步骤的录制存在但已无法回放。不会重试；请在不带 `--strict-cache`（且关闭 `cache.strict`）的 `read-write` 模式下于本地重新录制，然后提交更新后的条目。参阅[缓存](/cache) | configuration | 2 |
-| `REPLAY_MISSING` | 启用 `cache.strict` 或 `--strict-cache` 时，步骤没有完整的可回放录制（缺失、不可读，或录制中存在缺口）。不会重试；请在不带 `--strict-cache`（且关闭 `cache.strict`）的 `read-write` 模式下于本地录制，或修复无法缓存的步骤。参阅[缓存](/cache) | configuration | 2 |
+| `REPLAY_STALE` | 启用 `cache.strict` 或 `--strict-cache` 时，步骤的录制存在但已无法回放：不再匹配应用、缓存键已变更，或无法读取或无效。不会重试；请在不带 `--strict-cache`（且关闭 `cache.strict`）的 `read-write` 模式下于本地重新录制，然后提交更新后的条目。参阅[缓存](/cache) | configuration | 2 |
+| `REPLAY_MISSING` | 启用 `cache.strict` 或 `--strict-cache` 时，步骤没有完整的可回放录制（缺失、`truncated` 或录制中存在缺口）、缓存存储不可用，或屏幕未能提供可供回放的完整无障碍树。不会重试；请在不带 `--strict-cache`（且关闭 `cache.strict`）的 `read-write` 模式下于本地录制，或修复无法缓存的步骤。参阅[缓存](/cache) | configuration | 2 |
 
 ### 运行器错误码
 
@@ -130,12 +131,12 @@ export class AgentError extends Error {
 | --- | --- | --- | ---: |
 | `CONFIG_NOT_FOUND` | `--config <path>` 指定的文件不存在，或从工作目录到仓库根目录之间都不存在 `e2e.config.ts`、`e2e.config.mts`、`e2e.config.js` 或 `e2e.config.mjs` | configuration | 2 |
 | `CONFIG_AMBIGUOUS` | 同一目录同时存在 `e2e.config.ts` 和 `e2e.config.mts`，或在没有 TypeScript 配置的目录中同时存在 `e2e.config.js` 和 `e2e.config.mjs` | configuration | 2 |
-| `CONFIG_LOAD_FAILED` | 配置模块导入失败：包已声明但未安装、包未声明、子路径错误、导出已移除，或求值期间抛出其他异常。消息会指出修复方法。求值期间抛出的配置错误保留自身错误码：配置调用的工厂拒绝选项，或 `secrets.get()` 句柄被转为字符串时，错误码为 `INVALID_CONFIG` | configuration | 2 |
-| `INVALID_CONFIG` | 配置或工厂选项未通过校验（未知、已移除或超出范围的键、缺少测试目标或引擎、无效的机密值或凭据，或同一进程中存在不匹配的 `@e2e-dev/core` 版本）。错误消息会指出出错字段和修复方法。也包括无法读取或无效的 [JSON 选择列表](/filters#use-a-selection-from-ci)，含指向已发现测试文件之外的路径。参阅[配置参考](/reference/config) | configuration | 2 |
+| `CONFIG_LOAD_FAILED` | 配置模块导入失败：包已声明但未安装、包未声明、子路径错误、导出已移除、某个 `@e2e-dev/*` 包的版本与 `e2e` 不匹配，或求值期间抛出其他异常。消息会指出修复方法。求值期间抛出的配置错误保留自身错误码：配置调用的工厂拒绝选项，或 `secrets.get()` 句柄被转为字符串时，错误码为 `INVALID_CONFIG` | configuration | 2 |
+| `INVALID_CONFIG` | 配置或工厂选项未通过校验。原因包括未知、已移除或超出范围的键、缺少测试目标或引擎、无效的测试目标 `tests`/`grep`/`grepInvert`、无效的引擎 `app` 或 `server()` 选项、无效的 `needs` 或服务循环依赖、无效的机密值或凭据，以及同一进程中存在不匹配的 `@e2e-dev/core` 版本。错误消息会指出出错字段和修复方法。也包括无法读取或无效的 [JSON 选择列表](/filters#use-a-selection-from-ci)，含指向已发现测试文件之外的路径。参阅[配置参考](/reference/config)。 | configuration | 2 |
 | `CONFIG_NOT_DETERMINISTIC` | 工作进程重新解析配置模块时，得到的摘要与运行器不同 | configuration | 2 |
 | `INVALID_SERVICE_VALUE` | [服务](/services) `yield` 了一个非普通对象、包含无法复制的值（如自定义类实例），或在 Map 或 Set 中包含函数的值。错误消息会指出该服务和值的路径 | configuration | 2 |
-| `APP_URL_REQUIRED` | 浏览器需要 `app.url` 来打开应用或解析相对路径、设备需要 `app.linkBase` 来解析路径，或 `app.command` 没有可供轮询的 `app.url` 或 `app.readyUrl` | configuration | 2 |
-| `INVALID_APP_URL` | 基础 URL 无法解析，或包含用户信息、查询、片段、非 `http:`/`https:`/`file:` 协议方案，或在非回环主机上使用明文 HTTP；带主机名或指向目录的 `file:` URL；在非字面回环地址（`127.0.0.1`、`[::1]`）的主机上使用端口 0；或运行无法在回环地址上绑定空闲端口 | configuration | 2 |
+| `APP_URL_REQUIRED` | 浏览器需要基础 URL 来打开应用或解析相对路径，或设备需要 `app.linkBase` 来解析路径 | configuration | 2 |
+| `INVALID_APP_URL` | 基础 URL 无法解析，或包含用户信息、查询、片段、非 `http:`/`https:`/`file:` 协议方案，或在非回环主机上使用明文 HTTP；带主机名或指向目录的 `file:` URL；或端口 0 | configuration | 2 |
 | `INVALID_GLOB` | `tests` glob 模式格式错误（不支持的语法、反斜杠分隔符、逃逸项目根目录的路径，或不含通配符的目录）。消息会指出修复方法 | configuration | 2 |
 | `UNKNOWN_TARGET` | `--target`、`launch({ name, target })` 或 `open_session.target` 指定了未配置的测试目标 | configuration | 2 |
 | `TARGET_REQUIRED` | `e2e mcp` 或 `e2e session`：配置声明了多个测试目标，但没有指定使用哪一个 | configuration | 2 |
@@ -149,15 +150,15 @@ export class AgentError extends Error {
 | `UNKNOWN_TOOL` | `e2e mcp` 或 `e2e session`：`call` 或 `tools` 指定了会话目录中不存在的工具。消息会列出目录。引擎未声明的操作动词则使用 `UNSUPPORTED_CAPABILITY` | configuration | 2 |
 | `TEST_AMBIGUOUS` | `e2e mcp`：`open_session` 的 `test` 在会话的测试目标上选中了多个测试。消息会以 `file:line` 列出它们 | configuration | 2 |
 | `SESSION_TEST_UNSUPPORTED` | `e2e mcp`：`open_session` 的 `test` 选中了会话无法单独运行的测试：串行组成员、通过 `session` 或 `sessions` 依赖准备测试的测试，或使用多个智能体运行的测试。请使用 `e2e run` 运行它 | configuration | 2 |
-| `UNSUPPORTED_CAPABILITY` | 测试目标的引擎或执行器不支持某个测试夹具、操作、匹配器或选项（例如移动端上的 `storage`、纯文本执行器上的 `vision`、跨不兼容测试目标的 `launch()`，或在 Firefox 或 WebKit 上的 `web({ touchscreen: true })`），或对会话或已启动客户端不报告错误的测试启用了 [`failOnAppError`](/reference/config#failonapperror)。消息会指出缺失的能力 | configuration | 2 |
-| `NO_TESTS` | 没有可运行的测试匹配配置的 glob、CLI 过滤条件或 `e2e mcp` `open_session` 选择条件。在 `e2e run` 中可使用 `--pass-with-no-tests` 抑制此错误（`e2e mcp` 要求至少匹配一个可运行测试） | configuration | 2 |
+| `UNSUPPORTED_CAPABILITY` | 测试目标的引擎或执行器不支持某个测试夹具、操作、匹配器或选项（例如移动端上的 `storage`、纯文本执行器上的 `vision`、跨不兼容测试目标或需要未启动的 `autoStart: false` 服务的 `launch()`，或在 Firefox 或 WebKit 上使用 `--headed`），或对会话或已启动客户端不报告错误的测试启用了 [`failOnAppError`](/reference/config#failonapperror)。消息会指出缺失的能力 | configuration | 2 |
+| `NO_TESTS` | 没有可运行的测试匹配配置的 glob、测试目标标题过滤条件、CLI 过滤条件或 `e2e mcp` `open_session` 选择条件。向 `e2e run` 传入 `--pass-with-no-tests` 可抑制此错误。`e2e mcp` 要求至少匹配一个可运行测试。 | configuration | 2 |
 | `RUNNER_BUSY` | 当前进程中已有另一个运行处于活动状态，或 `e2e run --step` 或 `e2e session` 守护进程持有（或遗留了）目录锁。等待活动运行结束、停止单步运行或会话守护进程，或删除消息指出的锁文件 | configuration | 2 |
 | `RUNNER_NOT_INSTALLED` | 在未安装 `e2e` 的位置调用了 `@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop` 或 `@e2e-dev/electron` 中的 `test`、`describe` 或钩子，例如仅基于 `@e2e-dev/core` 的程序。同一入口导出的引擎工厂仍然可用。要编写测试，请安装 `e2e` | configuration | 2 |
 | `NO_LAST_RUN` | `--last-failed` 在运行写入报告的位置未找到 `report.json`，或该处文件不是 `report-1` 文档。请先不带该标志运行一次。 | configuration | 2 |
 | `INVALID_CHANGED_SINCE` | `--changed-since` 无效、未指向任何提交或与 HEAD 没有共同历史记录（合并基，例如在浅克隆中），或 git 不可用 | configuration | 2 |
 | `SINCE_LAST_RUN_UNAVAILABLE` | `--since-last-run`（`sinceLastRun`）无法记录工作树。消息会说明原因：项目不在 git 仓库中、未安装 git、`git add` 拒绝了某个文件，或 git 在 2 分钟内未响应 | configuration | 2 |
 | `ONLY_IN_CI` | CI 运行中出现了聚焦测试 | configuration | 2 |
-| `COLLECTION_ERROR` | 测试文件加载失败或违反了测试 / 测试夹具注册规则（无效的测试或 `describe` 选项、未知或循环的测试夹具、未解构的测试夹具参数，或缺少准备测试会话）。消息会指出文件、行号和修复方法 | configuration | 2 |
+| `COLLECTION_ERROR` | 测试文件加载失败或违反了测试或测试夹具注册规则。原因包括无效的测试或 `describe` 选项、未知或循环的测试夹具、未解构的测试夹具参数、缺少准备测试会话，以及所需准备测试文件位于测试目标的 glob 之外。错误消息会指出文件、行号和修复方法。 | configuration | 2 |
 | `SESSION_MISMATCH` | 已存储会话与当前运行、测试目标、引擎、平台或应用标识不匹配，或尝试用 `context.storage.set()` 或带 `storage` 的 `launch` 恢复当前进程在另一个引擎、引擎版本或应用上读取的存储 `Blob` | configuration | 2 |
 | `SESSION_EXPIRED` | 已存储会话或当前进程读取的存储 `Blob` 在恢复时已过期（configuration，退出码 2），或准备测试保存的状态，其过期时间不晚于创建时间（test，退出码 1） | configuration 或 test | 2 或 1 |
 | `SESSION_INVALID` | 已存储会话未通过身份验证，遭到篡改或损坏。也包括传给 `context.storage.set()` 或带 `storage` 的 `launch` 的存储 `Blob` 不包含引擎写入的存储内容 | configuration | 2 |
@@ -172,8 +173,8 @@ export class AgentError extends Error {
 | `UNEXPECTED_PASS` | 标记为 [`test.fail`](/reference/test#test-fail) 的测试通过了。像其他测试失败一样重试。原因修复后，请移除该标记 | test | 1 |
 | `RUN_TIMEOUT` | 运行耗尽了 [`maxDuration`](/reference/config#maxduration) 或 `--max-duration`。正在运行的测试以 `interrupted` 结束，其余测试以原因 `time-limit` 跳过 | test | 1 |
 | `LAUNCH_TIMEOUT` | 引擎初始化或尝试启动超过 `config.launchTimeout` | infrastructure | 3 |
-| `CLEANUP_TIMEOUT` | 引擎结束尝试超过 `config.cleanupTimeout`，尝试结束时引擎为测试运行的路由或对话框处理函数仍在运行，或测试通过 `launch({ name })` 创建的上下文未在该时间内关闭 | infrastructure | 3 |
-| `SERVICE_START_FAILED` | [服务](/services)的 `start` 函数抛出异常、未 `yield` 就结束、不是异步生成器，或未在 `startupTimeout` 内 `yield`。所有已启动的服务会被停止 | infrastructure | 3 |
+| `CLEANUP_TIMEOUT` | 引擎结束尝试超过 `config.cleanupTimeout`、运行停止后引擎仍在准备的时间超过该时长、尝试结束时引擎为测试运行的路由或对话框处理函数仍在运行，或测试通过 `launch({ name })` 创建的上下文未在该时间内关闭 | infrastructure | 3 |
+| `SERVICE_START_FAILED` | [服务](/services)的 `start` 函数抛出异常、未 `yield` 就结束、不是异步生成器，或未在 `startupTimeout` 内 `yield`。e2e 会取消仍在启动的服务，并停止所有已启动的服务 | infrastructure | 3 |
 | `SERVICE_STOP_FAILED` | [服务](/services)在 `yield` 之后的代码抛出异常、第二次 `yield`，或未在服务的 `shutdownTimeout` 内完成。记录为清理错误 | infrastructure | 3 |
 | `BROWSER_INSTALL_FAILED` | 浏览器准备失败 | infrastructure | 3 |
 | `ELECTRON_INSTALL_FAILED` | `@e2e-dev/electron` 无法下载项目 `electron` 包对应的 Electron 二进制文件，或工作进程在缺少该文件时启动（跳过了引擎 prepare 步骤的宿主）；或无法下载录制视频所需的 ffmpeg | infrastructure | 3 |
@@ -182,6 +183,7 @@ export class AgentError extends Error {
 | `WORKER_INIT_FAILED` | 自上一个工作进程就绪以来，某测试目标的工作进程连续两次启动失败。工作进程在就绪前退出，或报告未捕获异常或未处理的拒绝，均算作启动失败。该测试目标剩余的测试会被跳过 | infrastructure | 3 |
 | `WORKER_EXIT` | 工作进程运行文件时意外退出。正在执行的测试因 `WORKER_CRASH` 失败，该文件中的其他测试被跳过。退出前已完成的尝试保留在报告中。如果未处理的拒绝导致工作进程结束（参阅 `UNHANDLED_REJECTION`），运行错误是该拒绝，而非此错误 | infrastructure | 3 |
 | `WORKER_CRASH` | 工作进程在某个特定测试期间退出 | infrastructure | 3 |
+| `UNCAUGHT_ERROR` | 运行在 CLI 自身进程中的代码（例如[服务](/services)）留下了未捕获异常或未处理的拒绝。运行会停止、服务会关闭，如果测试已经开始则会写入报告。错误会指出抛出异常的行 | infrastructure | 3 |
 | `WORKER_ENTRY_MISSING` | 无法解析工作进程入口模块。属于打包故障。 | infrastructure | 3 |
 | `NODE_UNSUPPORTED` | 运行时无法运行 e2e：Node.js 不在 `^22.22.3 \|\| >=24.8.0` 范围内、Bun 低于 1.4.3，或使用 Deno。CLI 在启动前以相同消息并以退出码 2 退出。在 Bun 上，`e2e/runner` 中的 `run`、`list` 和 `explore` 也会抛出此错误：它们需要 Node.js | infrastructure | 3 |
 | `TYPESCRIPT_COMPILER_UNAVAILABLE` | 无法加载原生 TypeScript 编译器绑定（通常是由于 `--omit=optional` 或跨平台的 `package-lock.json` 导致缺少可选依赖项）。请不带 `--omit=optional` 重新安装 | infrastructure | 3 |
@@ -208,8 +210,8 @@ export class AgentError extends Error {
 
 | 错误码 | 常见原因 | 修复方法 |
 | --- | --- | --- |
-| `APP_UNREACHABLE` | `app.url` 无响应，或 `app.command` 从未就绪。在 iOS 上，消息可能改为指出自动化运行器 | 设置 `app.command.log` 并查看日志；检查端口；调高 `app.command.startupTimeout`。对于 iOS 运行器，按消息提示操作（参阅[移动端](/mobile#troubleshooting)） |
-| `APP_ALREADY_RUNNING` | 运行器尝试启动 `app.command` 时，`app.url` 上已有进程提供服务 | 停止该进程，或在本地运行中设置 `reuseExisting: true` |
+| `APP_UNREACHABLE` | 应用的 URL 无响应，或 `server()` 服务从未就绪。在 iOS 上，消息可能改为指出自动化运行器 | 在 `server()` 上设置 `log` 并查看日志；检查端口；调高其 `startupTimeout`。对于 iOS 运行器，按消息提示操作（参阅[移动端](/mobile#troubleshooting)） |
+| `APP_ALREADY_RUNNING` | 运行器尝试启动 `server()` 服务时，其就绪 URL 上已有进程提供服务 | 停止该进程，或在本地运行中搭配固定 `port` 设置 `reuseExisting: true` |
 | `LOCATOR_NOT_FOUND` | 角色或名称不对、文本未精确匹配、元素位于 iframe 内，或页面未打开 | 检查标记中的无障碍名称；尝试 `exact: false`；对 iframe 使用 `screen.frameLocator`；使用 `--headed` 查看 |
 | `LOCATOR_AMBIGUOUS` | 匹配到多个元素：隐藏的重复项或重复的标签 | 添加 `{ name }`、限定在容器下，或使用 `filter`、`first()`、`{ visible: true }` |
 | `ASSERTION_FAILED` | 预期不对，或状态在 5 秒后才稳定；对于 `agent.assert`，判定为假 | 对照截图检查；在匹配器上设置 `{ timeout }`；改写断言描述 |

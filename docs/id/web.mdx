@@ -1,24 +1,31 @@
 ---
 title: Web
-description: "Uji aplikasi web di Chromium, Firefox, atau WebKit dengan @e2e-dev/web, diarahkan ke URL Anda atau dev server yang dijalankan runner, pada beberapa ukuran viewport."
+description: "Uji aplikasi web di Chromium, Firefox, atau WebKit dengan @e2e-dev/web."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
-keywords: [browser, Chromium, Firefox, WebKit, Safari]
+keywords: [browser, Chromium, Chrome, Firefox, WebKit, CDP]
 ---
 
-`@e2e-dev/web` menjalankan tes di browser pada URL aplikasi Anda. Untuk [route](/reference/web#route),
+`@e2e-dev/web` menjalankan tes di Chromium, Firefox, dan WebKit langsung
+melalui CDP tanpa Playwright. Untuk [route](/reference/web#route),
 [cookie](/reference/web#setcookies), [dialog](/reference/web#ondialog), dan
 [unduhan](/reference/web#waitfordownload), lihat
 [referensi engine web](/reference/web).
 
+`web()` memakai Chromium secara bawaan, yang berjalan secara headless maupun
+headed. Atur `web({ browser: 'firefox' })` atau `web({ browser: 'webkit' })`
+untuk berjalan secara headless di macOS arm64, Linux x64, Linux arm64, atau
+Windows x64. e2e mengunduh browser yang dikonfigurasi pada eksekusi pertama.
+Lihat [Memasang browser](/reference/web#installing-browsers) untuk platform,
+sumber unduhan, dan penyiapan CI.
+
 ## Mulai aplikasi Anda
 
-Tetapkan URL aplikasi di `app` pada target. `screen.navigate('/path')`
+Teruskan URL aplikasi Anda ke `web()` di `app.url`. `screen.navigate('/path')`
 diselesaikan terhadap URL itu:
 
 ```ts title="Target fragment"
-engine: web(),
-app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
+engine: web({ app: { url: process.env.APP_URL ?? 'http://localhost:3000' } }),
 ```
 
 URL tanpa scheme menggunakan HTTPS, atau HTTP jika host-nya loopback. HTTP biasa
@@ -27,133 +34,117 @@ hanya berfungsi pada host loopback. URL `file:` membuka
 
 ### Biarkan runner menjalankannya
 
-Tambahkan `app.command` agar runner menjalankan dev server. Runner menunggu
-sampai `app.url` merespons, lalu menghentikan server yang dijalankannya saat eksekusi
-selesai, gagal, atau terinterupsi:
+Deklarasikan dev server Anda sebagai layanan [`server()`](/reference/config#server)
+lalu buka dengan `app: { service }`. e2e menjalankannya pada port kosong,
+menunggu sampai merespons, dan menghentikannya saat eksekusi berakhir (termasuk
+saat gagal atau Ctrl-C):
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 
-export default {
-  targets: [{
-    engine: web(),
-    app: {
-      url: process.env.APP_URL ?? 'http://localhost:3000',
-      command: {
-        executable: 'npm',
-        args: ['run', 'dev'],
-        reuseExisting: true,
-        log: '.e2e/logs/app.log',
-      },
-    },
-  }],
-} satisfies E2EConfig;
+export default defineConfig({
+  services: {
+    app: server({
+      executable: 'npm',
+      args: ({ port }) => ['run', 'dev', '--', '--port', String(port)],
+      log: '.e2e/logs/app.log',
+    }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
+});
 ```
 
 ```text
- ✓ target "web" command at http://localhost:3000/ ready 1.20s
+ service app  listening at http://127.0.0.1:53187/
+ service app  ready 1.20s
 ```
 
 | Opsi | Kegunaan |
 | --- | --- |
-| `reuseExisting: true` | Gunakan ulang server pada port tetap, misalnya server yang dijalankan oleh [sesi MCP](/reference/mcp#running-tests-beside-a-session). Di CI, e2e mengabaikan opsi ini dan gagal jika URL kesiapan sudah merespons. Untuk beberapa checkout, [biarkan runner memilih port](#let-the-runner-pick-the-port). |
-| `log` | Simpan stdout dan stderr ke file relatif terhadap proyek. Saat startup timeout atau proses berhenti tanpa diduga, e2e mengutip keluaran terbaru dengan penyamaran terbatas. File yang disimpan tidak disamarkan. |
-| `env` | Berikan variabel ke aplikasi, atau kembalikan dari fungsi yang membaca [service](/services) Anda. |
+| `args`, `env` | Teruskan port ke aplikasi dari fungsi sinkron atau async atas `{ port, services }`. Keduanya dapat membaca [service](/services) Anda. |
+| `port` | Gunakan port tetap untuk aplikasi yang tidak dapat menerima port dinamis. Tanpanya, setiap eksekusi memilih port kosong agar beberapa checkout dapat berjalan sekaligus. |
+| `reuseExisting: true` | Dengan `port` tetap, gunakan ulang server yang sudah menjawab di sana, misalnya yang dijalankan oleh [sesi MCP](/reference/mcp#running-tests-beside-a-session). Di CI, e2e mengabaikan opsi ini dan gagal jika URL kesiapan sudah merespons. |
+| `log` | Simpan stdout dan stderr ke file relatif terhadap proyek. Saat startup timeout atau proses berhenti tanpa diduga, e2e mengutip baris terakhirnya dengan secret terdaftar yang disamarkan. File yang disimpan tidak disamarkan. |
 | `inheritEnv` | e2e tidak meneruskan seluruh environment host. Salin variabel yang ditetapkan berdasarkan nama atau awalan: `['DATABASE_URL', 'STRIPE_*']`. Nilai `env` memiliki prioritas lebih tinggi. |
+| `readyPath` | Jalur yang diperiksa e2e sampai merespons, seperti health endpoint. Bawaannya `/`. |
 | `startupTimeout` | Perpanjang lama e2e menunggu aplikasi yang lambat merespons. |
-| `app.readyUrl` | Tetapkan sejajar dengan `command` untuk memeriksa health endpoint alih-alih `app.url`. |
 
-Lihat [referensi command](/reference/config#command) untuk aturan eksekusi,
+Lihat [referensi `server()`](/reference/config#server) untuk aturan eksekusi,
 environment dan timeout bawaan, serta apa yang dimuat dan disamarkan dalam
 kutipan log.
 
 <Note>
 Untuk menjalankan database, mock API, atau dependensi lain sebelum aplikasi,
-tambahkan sebagai [service](/services).
+tambahkan sebagai [service](/services) juga.
 </Note>
 
-### Biarkan runner memilih port
+### Beberapa checkout sekaligus
 
-Gunakan port `0` untuk menjalankan beberapa checkout tanpa konflik port. Runner
-memilih port yang tersedia lalu mengganti `{port}` dalam `args` dan `env` perintah:
+<a id="let-the-runner-pick-the-port" />
 
-```ts title="Target fragment"
-engine: web(),
-app: {
-  url: 'http://127.0.0.1:0',
-  command: { executable: 'pnpm', args: ['dev', '--port', '{port}'], env: { PORT: '{port}' } },
-},
-```
+`server()` tanpa `port` mendapatkan port kosong di setiap eksekusi, sehingga
+beberapa checkout tidak pernah bertabrakan. Entri cache replay menggunakan
+`service:app` sebagai kunci, bukan port-nya, sehingga tetap dapat dibagikan.
 
-- Gunakan `127.0.0.1` atau `[::1]`, alamat yang diikat oleh perintah.
-  `localhost:0` tidak diterima.
-- Tes membaca URL dengan port sebenarnya dari `app.baseUrl`.
-- Entri cache tetap valid meskipun port berubah.
-- `reuseExisting` tidak berfungsi dengan port `0`.
 - Dev server Next.js memerlukan entri `allowedDevOrigins` untuk host tersebut.
   Lihat [Next.js](/frameworks/nextjs#fix-next-js-problems).
 
-Lihat [port bebas](/reference/config#free-ports).
+Lihat [port](/reference/config#free-ports).
 
 ## Preview terlindungi
 
-Gunakan `headers` untuk membuka preview terlindungi atau melewati halaman
+Gunakan `app.headers` untuk membuka preview terlindungi atau melewati halaman
 peringatan tunnel. Misalnya, preview Vercel menerima header untuk melewati
 perlindungan:
 
 ```ts title="Target fragment"
+appIdentity: 'storefront',
 engine: web({
-  headers: {
-    'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+  app: {
+    url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
+    headers: {
+      'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+    },
   },
 }),
-app: {
-  url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
-  identity: 'storefront',
-},
 ```
 
-Browser menambahkan `headers` hanya pada request yang dimulai dari origin
-`app.url`, yaitu scheme, host, dan port-nya. Header tetap disertakan saat request
-mengikuti redirect ke origin mana pun. Untuk menambahkannya ke origin lain,
-misalnya host API yang berada di balik perlindungan yang sama, cantumkan origin
-tersebut di `credentialOrigins`. Lihat [kredensial request](/reference/security#request-credentials).
-Untuk ngrok, gunakan `'ngrok-skip-browser-warning': '1'`.
-`app.identity` menjaga identitas cache tetap stabil saat URL preview berubah.
+Browser hanya mengirim `app.headers` ke origin `app.url`, dan membuangnya saat
+redirect meninggalkan origin itu. Untuk menyertakan origin lain, seperti host
+API atau tujuan redirect di balik perlindungan yang sama, cantumkan di
+`app.credentialOrigins` (lihat
+[kredensial request](/reference/security#request-credentials)). Untuk ngrok,
+gunakan `'ngrok-skip-browser-warning': '1'`. Atur `appIdentity` target untuk
+memakai ulang rekaman saat URL preview berubah.
 
 <Note>
-Menetapkan `headers` menonaktifkan HTTP cache browser dan memblokir service
+Menetapkan `app.headers` menonaktifkan HTTP cache browser dan memblokir service
 worker.
 </Note>
 
 Untuk autentikasi HTTP basic, tetapkan `app.basicAuth`. Opsi ini menjawab `401`
-dari `app.url` dan origin mana pun di `credentialOrigins` (di WebKit, dari
-origin mana pun jika salah satunya memakai port default atau host IPv6).
-Deklarasikan password di `secrets` lalu berikan `secrets.get(name)` agar e2e
-menjauhkannya dari laporan, log, dan input model:
+dari `app.url` dan origin mana pun di `app.credentialOrigins`. Kata sandinya
+berupa string biasa, dan `web()` menjauhkannya dari laporan, log, dan input
+model dengan sendirinya:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
-import { secrets } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
     {
-      engine: web(),
-      app: {
-        url: 'https://staging.example.com',
-        basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      },
+      engine: web({
+        app: {
+          url: 'https://staging.example.com',
+          basicAuth: { username: 'preview', password: process.env.PREVIEW_PASSWORD },
+        },
+      }),
     },
   ],
-  secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
-
-Password berupa string biasa juga berfungsi, dan disamarkan dengan cara yang
-sama.
 
 ## Viewport
 
@@ -174,20 +165,21 @@ const app = { url: 'http://localhost:3000' };
 
 export default {
   targets: [
-    { name: 'desktop', engine: web(), app },
-    { name: 'tablet', engine: web({ viewport: { width: 820, height: 1180 } }), app },
-    { name: 'phone', engine: web({ browser: 'webkit', viewport: { width: 390, height: 844 } }), app },
+    { name: 'desktop', engine: web({ app }) },
+    { name: 'tablet', engine: web({ app, viewport: { width: 820, height: 1180 } }) },
+    { name: 'phone', engine: web({ app, viewport: { width: 390, height: 844 } }) },
   ],
 } satisfies E2EConfig;
 ```
 
 Setiap tes berjalan pada setiap target, dengan hasil terpisah untuk setiap nama
 target, kecuali opsi [`targets`](#scoping-a-test-to-one-size)-nya menyebut
-beberapa saja. Setiap retry dimulai pada ukuran target.
+beberapa saja, atau target menyebut [`tests`](/reference/config#targets),
+`grep`, atau `grepInvert`-nya sendiri. Setiap retry dimulai pada ukuran target.
 
 - Jalankan satu ukuran dengan `npx e2e run --target phone`. Tampilkan pasangan
   tes dan target dengan `npx e2e list`.
-- Target yang memakai `app.command` sama berbagi satu dev server.
+- Target yang membuka `app: { service }` yang sama berbagi satu dev server.
 - Target perangkat dapat berada dalam daftar yang sama. Lihat
   [referensi engine Mobile](/reference/mobile).
 
@@ -198,7 +190,7 @@ Nilai 2 menampilkan halaman seperti pada layar Retina. Screenshot yang disimpan
 berukuran dua kali viewport pada setiap sisinya:
 
 ```ts title="Target fragment"
-{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+{ name: 'retina', engine: web({ app, deviceScaleFactor: 2 }) }
 ```
 
 Faktor ini tidak mengubah gambar yang dibaca model atau gambar yang dibandingkan
@@ -212,7 +204,7 @@ opsi ini saat menjalankan tes dalam mode headed atau dengan browser cloud yang t
 akan menampilkan halaman 1280 x 720 di salah satu sudut:
 
 ```ts title="Target fragment"
-{ name: 'window', engine: web({ viewport: null }), app }
+{ name: 'window', engine: web({ app, viewport: null }) }
 ```
 
 Peluncuran headed lokal membuka jendela kecil. Browser cloud menggunakan
@@ -286,24 +278,23 @@ merekam seluruh layar.
 
 Chromium headless menolak izin yang tidak diberikan oleh target, sehingga
 `navigator.clipboard.writeText` gagal meskipun sudah diklik. Agar aplikasi
-dapat menggunakan clipboard, berikan izin pada target:
+dapat menggunakan clipboard, berikan izin di `web({ app })`:
 
 ```ts
 {
-  engine: web(),
-  app: {
+  engine: web({ app: {
     url: 'http://localhost:3000',
     permissions: { 'clipboard-read': 'grant', 'clipboard-write': 'grant' },
-  },
+  } }),
 }
 ```
 
-- Setiap halaman pada setiap attempt menerima izin ini, di origin mana pun.
-- Target web hanya menerima `'grant'`. `'deny'` dan `'reset'` menghasilkan
-  `INVALID_CONFIG`; biarkan izin tersebut tidak ditetapkan.
-- Nama izin mengikuti Playwright, dan setiap browser memiliki kumpulan izinnya
-  sendiri. Lihat [`permissions`](/reference/config#permissions).
-- `permissions: 'all'` memberikan semua izin yang didukung browser target.
+- Izin berlaku pada setiap halaman dan origin untuk target tersebut.
+- Target web hanya menerima `'grant'` (biarkan izin tersebut tidak ditetapkan
+  alih-alih meneruskan `'deny'` atau `'reset'`).
+- [`permissions`](/reference/config#permissions) mencantumkan daftar namanya.
+- `permissions: 'all'` memberikan semua izin yang tercantum untuk browser yang
+  diluncurkan atau dihubungkan.
 
 ## Bekerja dengan popup atau tab baru
 

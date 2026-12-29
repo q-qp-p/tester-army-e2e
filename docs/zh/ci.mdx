@@ -54,7 +54,7 @@ e2e 可在支持 Node 24.8+（Node 22 需使用 22.22.3+）的任何 CI 服务�
 传入模型提供方所需的 API 密钥，例如 `AI_GATEWAY_API_KEY`（参阅[模型](/models)）。仅使用定位器的测试套件不需要任何模型密钥。
 
 如果所有 `agent.act` 都能从[已提交的缓存](/cache#commit-the-replay-cache)回放，且只用定位器验证结果，就不需要密钥。
-当录制缺失或过期而需要模型接手时，或调用 `agent.assert`、`agent.waitFor` 时，必须显式配置 `model`，否则该调用会报 `MODEL_UNAVAILABLE`。
+当录制缺失或过期而回退到调用模型，或调用 `agent.assert`、`agent.waitFor` 时，必须显式配置 `model`，否则该调用会报 `MODEL_UNAVAILABLE`。
 使用 `--no-cache` 时，内置智能体会在第一步执行前检查模型配置。
 
 <Warning>
@@ -67,7 +67,7 @@ e2e 可在支持 Node 24.8+（Node 22 需使用 22.22.3+）的任何 CI 服务�
 
 只要 `CI` 环境变量设为非空、非 `0` 且非 `false` 的任何值，CI 模式就会开启。要在本地测试 CI 行为，请运行 `CI=1 npx e2e run`。
 
-默认情况下，e2e 使用一个工作进程、将失败测试重试一次，并只读访问缓存而不写入。CI 还会拒绝聚焦测试（`.only`）并忽略 `command.reuseExisting`。详情见 [CI 默认值](/reference/config#ci)。
+默认情况下，e2e 使用一个工作进程、将失败测试重试一次，并只读访问缓存而不写入。CI 会拒绝文件参数和 `--selection` 选中的文件与行中的聚焦测试（`.only`），还会忽略 `server()` 服务上的 `reuseExisting`。详情见 [CI 默认值](/reference/config#ci)。
 
 使用标志更改工作进程和重试的默认值：
 
@@ -133,7 +133,7 @@ bunx e2e run --target android --reporter list,junit
 ```
 </CodeGroup>
 
-这些命令假设存在两个名为 `ios` 和 `android` 的测试目标，均使用 `mobile()` 引擎，并配置了应用的 `bundleId`。参阅[指向你的应用](/mobile#point-at-your-app)。要让测试套件安装构建产物，请设置 `app.appPath` 并调用 `device.installApp()`。
+这些命令假设存在两个名为 `ios` 和 `android` 的测试目标，均使用 `mobile()` 引擎，并配置了应用的 `bundleId`。参阅[指向你的应用](/mobile#point-at-your-app)。要让测试套件安装构建产物，请设置 `app.appPath` 并调用 `app.install()`。
 
 以下规则适用于所有服务：
 
@@ -212,7 +212,7 @@ bunx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdo
 
 ## 重新运行失败的测试
 
-`--last-failed` 只会重新运行上次运行中失败的测试（从 `.e2e/report.json` 读取）。你可以在同一个 CI 步骤中串联执行：
+`--last-failed` 只会重新运行上次运行中失败的测试（从 `.e2e/report.json` 读取）；如果上次运行报告了 `UNHANDLED_REJECTION`，则会重新运行该次运行选中的所有测试。你可以在同一个 CI 步骤中串联执行：
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

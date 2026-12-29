@@ -7,7 +7,7 @@ description: "@e2e-dev/e2b के e2b() और e2bBrowsers() प्रोवा�
 `@e2e-dev/e2b` आपके टारगेट [E2B](https://e2b.dev) सैंडबॉक्स में चलाता है:
 Android 16 के लिए `e2b()`, जो एक [डिवाइस प्रोवाइडर](/mobile#hosted-devices) है,
 और Chromium के लिए `@e2e-dev/e2b/web` का `e2bBrowsers()`, जो एक
-[ब्राउज़र प्रोवाइडर](/reference/web) है। आपके टेस्ट वैसे ही रहते हैं।
+[ब्राउज़र प्रोवाइडर](/reference/web#hosted-browsers) है। आपके टेस्ट वैसे ही रहते हैं।
 
 ## ऑथेंटिकेट करें
 
@@ -20,7 +20,7 @@ Android 16 के लिए `e2b()`, जो एक [डिवाइस प्र
 
 हर वर्कर को अपना Android सैंडबॉक्स मिलता है, जो करीब 15 से 45 सेकंड में आपके
 `.apk` के साथ तैयार हो जाता है। प्रोवाइडर `.apk` को agent-device से इंस्टॉल
-करता है, जैसे `device.installApp()` करता है, और रन ख़त्म होने पर सैंडबॉक्स डिलीट
+करता है, जैसे `app.install()` करता है, और रन ख़त्म होने पर सैंडबॉक्स डिलीट
 कर देता है।
 
 <Tip>
@@ -54,8 +54,7 @@ export default {
   targets: [
     {
       name: 'android',
-      engine: mobile({ platform: 'android', device: e2b() }),
-      app: { bundleId: 'com.example.app', appPath: 'build/app-debug.apk' },
+      engine: mobile({ platform: 'android', device: e2b(), app: { bundleId: 'com.example.app', appPath: 'build/app-debug.apk' } }),
     },
   ],
   workers: 4,
@@ -70,7 +69,7 @@ agent-device उस `.apk` के लिए बताता है।
 हर वर्कर को अपना Chromium सैंडबॉक्स मिलता है, और उसमें हर अटेम्प्ट को नया
 ब्राउज़र कॉन्टेक्स्ट मिलता है, बिल्कुल लोकल रन की तरह। `scope: 'attempt'` के साथ
 हर अटेम्प्ट को इसकी जगह नया सैंडबॉक्स मिलता है
-([इस स्कोप की सीमाएँ](/reference/web))।
+([इस स्कोप की सीमाएँ](/reference/web#pick-a-lease-scope))।
 
 इंटीग्रेशन को वेब इंजन के साथ इंस्टॉल करें:
 
@@ -88,9 +87,8 @@ bun add -d e2e @e2e-dev/web @e2e-dev/e2b e2b
 ```
 </CodeGroup>
 
-ब्राउज़र टेम्पलेट एक बार Playwright इमेज से बिल्ड करें। इमेज टैग उसी Playwright
-वर्शन का लें जो आपका `@e2e-dev/web` इस्तेमाल करता है। टेम्पलेट को 4 GB मेमोरी
-दें, जैसे नीचे दिया है:
+ब्राउज़र टेम्पलेट एक बार Playwright इमेज से बिल्ड करें, जिसमें Chromium शामिल
+होता है। टेम्पलेट को 4 GB मेमोरी दें, जैसे नीचे दिया है:
 
 ```ts title="build-template.ts"
 import { Template, defaultBuildLogger } from 'e2b';
@@ -115,8 +113,7 @@ export default {
   targets: [
     {
       name: 'e2b-web',
-      engine: web({ browser: e2bBrowsers() }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: e2bBrowsers(), app: { url: 'https://staging.example.com' } }),
     },
   ],
   workers: 4,
@@ -172,7 +169,7 @@ export default {
   <Card title="होस्टेड डिवाइस" icon="mobile" href="/mobile#hosted-devices">
     डिवाइस प्रोवाइडर डिवाइस लीज़ पर कैसे लेता है।
   </Card>
-  <Card title="होस्टेड ब्राउज़र" icon="globe" href="/reference/web">
+  <Card title="होस्टेड ब्राउज़र" icon="globe" href="/reference/web#hosted-browsers">
     ब्राउज़र प्रोवाइडर ब्राउज़र लीज़ पर कैसे लेता है।
   </Card>
 </CardGroup>

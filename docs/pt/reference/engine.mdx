@@ -389,7 +389,7 @@ Um verbo não declarado fica fora do conjunto de ferramentas.
 | `long_press` | `longPress` |
 | `right_click` | `secondaryTap` |
 | `hover` | `hover` |
-| `type` | `fill`; sem alvo, `keyboard` |
+| `type` | `fill` (mais `tap` e `keyboard` quando `target` é passado com `replace: false`); sem alvo, `keyboard` |
 | `type_secret` | `fill` |
 | `press` | `press`; sem alvo, `keyboard` |
 | `select` | `selectOption` |
@@ -405,7 +405,7 @@ Um verbo não declarado fica fora do conjunto de ferramentas.
 | `tap_at`, `hover_at` | o tipo `tap` ou `hover`, em `actions.kinds` ou em `pointerActions.kinds` |
 | `drag_at` | o tipo `dragTo`, em `actions.kinds` ou em `pointerActions.kinds` |
 | `swipe_at` | o tipo `swipeTo` em `pointerActions.kinds`, sem `dragTo` ali |
-| `type_at` | `fill` ou `keyboard` |
+| `type_at` | `fill` ou `keyboard`; em um controle listado com `replace: false`, `tap` e `keyboard` |
 | `press_at` | `press` ou `keyboard` |
 | `select_at` | `selectOption` |
 | `dismiss_keyboard` | `keyboard.dismiss` |
@@ -990,7 +990,6 @@ teste.
 | `screens` | `{ count, active }` |
 | [`treeUnavailable`](#pixel-fallback) | `true` |
 | `pixels` | `ObservationPixels` |
-| `maskedRegionCount` | `number` |
 
 Retorne a superfície como ela está agora. O runner gera a revisão e a aplica a
 toda ref; ele também cuida da ocultação de segredos e do orçamento de bytes da
@@ -1005,15 +1004,6 @@ define. O harness nunca lista as telas para preenchê-lo, então uma engine que
 declara o grupo `screens` e omite este campo mesmo assim dá ao modelo `switch_tab` e
 `close_tab`, mas nenhuma linha `tab N of M` nem aviso de que uma aba abriu.
 
-`maskedRegionCount` é o número de regiões mascaradas na captura de tela; o
-harness verifica se ele cobre todo nó seguro. Uma engine que recebe um pedido
-de pixels e não consegue mascarar todo nó seguro na tela omite `pixels` e
-mesmo assim informa as regiões que conseguiu mascarar. Uma contagem sem
-`pixels` sempre indica pixels retidos, mesmo quando a árvore não tem nenhum nó
-seguro, já que uma árvore lida só em parte pode deixar um de fora:
-`toHaveScreenshot` falha com `POLICY_DENIED`, e o agente lê
-`MASKING_UNPROVEN`, não uma captura de tela ausente.
-
 ```ts
 export interface EngineSnapshot {
   readonly location?: string;
@@ -1024,7 +1014,6 @@ export interface EngineSnapshot {
   readonly screens?: { readonly count: number; readonly active: number };
   readonly treeUnavailable?: true;
   readonly pixels?: ObservationPixels;
-  readonly maskedRegionCount?: number;
 }
 
 export interface ObservationPixels {
@@ -1050,21 +1039,21 @@ export interface EngineObserveOptions {
 | `root` | A árvore sob uma raiz que a engine gerou. O id da raiz precisa ser estável para a superfície entre observações: `perform(root, swipe)` é o gesto de deslizar no viewport, e o harness endereça a raiz a partir de uma observação anterior, possivelmente uma feita antes de um `restart` ou `reset`. Então o gesto de deslizar na raiz não pode depender de um handle ativo dessa observação. Uma plataforma com vários elementos de nível superior, como as janelas de um dispositivo, envolve esses elementos em uma raiz própria. |
 | `viewport` | O tamanho do viewport na unidade lógica da plataforma: pixels CSS em um navegador, pontos no iOS e no macOS, e dp ou pixels físicos no Android. `SemanticNode.rect`, `ViewportPoint` e `Engine.performAt` usam todos essa unidade. |
 | `keyboardVisible` | Se um teclado virtual está aparecendo. Teclas ou botões do dock do teclado visíveis na árvore podem estabelecer `true`. Defina `false` só quando a plataforma confirma que o teclado está ausente. Omita o campo quando não se sabe se o teclado está visível. |
-| `pixels` | Pixels mascarados, quando pedidos e possíveis de produzir; omitidos caso contrário. |
+| `pixels` | A tela como está desenhada, quando pedida e possível de produzir; omitida caso contrário. |
 | `pixels.data` | Os bytes do PNG. O e2e lê o tamanho da imagem no cabeçalho do PNG; bytes sem um cabeçalho PNG legível fazem a observação falhar com `ENGINE_FAILURE`. |
 | `pixels.logicalWidth` | Quantas unidades lógicas (pixels CSS na web, pontos em plataformas nativas) a imagem tem de largura. O e2e divide a largura da imagem em pixels por esse valor para obter a escala. O padrão é `viewport.width`. |
 | `pixels.scale` | Pixels de imagem por unidade lógica, para uma engine que conhece a proporção, como o fator de escala de uma tela. Quando definido como um número positivo finito, o e2e não lê `logicalWidth`. |
-| `options.pixels` | Pede pixels mascarados do viewport, ou da página inteira com `fullPage`, para a mesma revisão da árvore. |
+| `options.pixels` | Pede pixels do viewport, ou da página inteira com `fullPage`, para a mesma revisão da árvore. |
 | `options.pixelFallback` | Permite o [fallback de pixels](#pixel-fallback). |
 | `options.comparable` | Os pixels são comparados com uma captura de tela armazenada: mantenha a interface do sistema, como o relógio e a bateria de uma barra de status, em um estado fixo onde a plataforma permitir. |
-| `options.fullPage` | Com `pixels`, a página rolável inteira em vez do viewport. Mascare todo campo seguro da página e conte todos eles em `maskedRegionCount`: o harness confere a contagem com os nós seguros da árvore, então uma árvore lida só até o viewport não prova nada abaixo dele. Lance `UNSUPPORTED_CAPABILITY` quando a superfície não conseguir capturar além do viewport. |
+| `options.fullPage` | Com `pixels`, a página rolável inteira em vez do viewport. Lance `UNSUPPORTED_CAPABILITY` quando a superfície não conseguir capturar além do viewport. |
 | `options.scale` | Com `pixels`, a densidade de pixels preferida para a captura: `'css'` (padrão) para um pixel de imagem por pixel lógico, ou `'device'` para os pixels nativos do dispositivo. As engines que sempre capturam na densidade nativa podem ignorar essa preferência e informar a proporção real por `pixels.scale` ou `pixels.logicalWidth`; mesmo assim, `toHaveScreenshot` reduz a imagem para pixels CSS quando `'css'` é pedido. |
 
 Pixels de página inteira definem `ObservationPixels.scroll` como o quanto a
 página está rolada, em unidades lógicas, e `logicalWidth` como a largura da
 página, ou `scale` como os pixels de imagem por unidade lógica da página. O
-harness desloca o retângulo de cada nó por `scroll` para posicionar as
-máscaras na página.
+harness desloca o retângulo de cada nó por `scroll` para posicionar um `mask`
+de `toHaveScreenshot` na página.
 
 #### Árvores truncadas
 
@@ -1077,9 +1066,7 @@ incompleta e nunca considera uma tela assim inalterada. Omita o campo ou defina
 #### Fallback de pixels
 
 Quando a captura semântica excede o tempo limite, uma engine pode retornar
-pixels mascarados no lugar da árvore, mas só quando `pixelFallback` é
-verdadeiro e ela consegue provar o mascaramento da captura de tela sem a
-captura semântica.
+pixels no lugar da árvore, mas só quando `pixelFallback` é verdadeiro.
 
 ```ts
 return {
@@ -1095,16 +1082,13 @@ return {
   evidência de nós semânticos. Descarte as refs de nós anteriores.
 - A flag distingue a falta de evidência semântica de uma árvore vazia válida.
   Nunca deduza ausência a partir da flag.
-- Sem permissão, pixels ou prova de mascaramento independente, propague a
-  falha de captura. Cancelamentos, negações de política e falhas graves da
-  engine também se propagam.
+- Sem permissão ou pixels, propague a falha de captura. Cancelamentos, negações
+  de política e falhas graves da engine também se propagam.
 - O runner permite o fallback para `act` e para julgamentos com
   `vision: true` ou `'only'`. Ele inclui a captura de tela mesmo quando a
   observação inicial pediu só a árvore.
 - Um passo que perde a evidência semântica não pode gravar nem terminar pelo
   replay de um trace.
-- Engines cujas máscaras dependem da própria captura semântica não podem
-  oferecer esse fallback.
 
 O runner verifica o formato em tempo de execução:
 
@@ -1149,11 +1133,8 @@ Um `SemanticNode` traz `ref` e, quando a plataforma os tem, `role`, `name`,
 | `OBSERVED_NAME_LIMIT` | 256 | `name` |
 | `OBSERVED_TEXT_LIMIT` | 512 | `text` e qualquer `value` ou `selection` que a engine corte |
 
-- Uma engine que corta um campo observado faz o corte exatamente no limite do
-  campo. Um campo com tamanho exatamente igual ao limite pode ter sido
-  cortado; um mais curto, ou um mais longo que a engine deixou inteiro, está
-  completo.
-- Mantenha o início e corte o fim.
+- Uma engine corta um campo mais longo no limite dele. Mantenha o início e
+  corte o fim.
 - Leituras de um único nó não têm limite e sempre trazem o valor completo.
 
 ### Ações
@@ -1237,10 +1218,11 @@ rola quando parte do nó fica fora do viewport, e a engine mobile só arrasta um
 nó em direção ao meio do contêiner dele quando uma borda o corta.
 
 As engines podem encurtar a espera antes de um gesto de deslizar marcado com
-`continuation: true`. `screen.scrollUntilVisible()` define essa opção nos gestos
-de deslizar repetidos no viewport. Um `scroll_to({ text })` reproduzido também
-pode defini-la depois que uma leitura completa da tela mostra uma nova página de
-conteúdo. O primeiro gesto e os gestos em uma lista específica sempre a omitem.
+`continuation: true`. `scrollUntilVisible()` define essa opção nos gestos de
+deslizar repetidos, da tela ou de um localizador. Um `scroll_to({ text })`
+reproduzido também pode defini-la nos gestos de deslizar repetidos no viewport
+depois que uma leitura completa da tela mostra uma nova página de conteúdo. O
+primeiro gesto sempre a omite.
 
 ```ts
 async perform(ref, action, call) {
@@ -1517,19 +1499,11 @@ export function kiosk(options: { host: string; app: { url: string } }): KioskEng
   `http:` ou `https:` e `about:blank`.
 - Com um esquema `file:`, o `baseUrl` restringe a navegação `file:` a
   arquivos dentro do diretório desse arquivo (nunca fora dele nem para um
-  diretório). Se a própria página for para um documento local `file:` fora
-  desse diretório ou para uma listagem de diretório, uma observação para o
-  agente falha com `POLICY_DENIED`, e o trace e as evidências de falha deixam
-  a tela de fora. As leituras do próprio teste continuam vendo a árvore. Uma
-  página http(s) continua observável. Para um app de arquivo, o e2e nunca
-  envia capturas de tela a um modelo e nunca faz capturas automáticas em caso
-  de falha ou asserção. Uma captura de tela que o próprio teste faz com
-  `screen.screenshot()` continua funcionando e é mantida como artefato. O
-  harness verifica só o `location` do snapshot, então `observe` precisa
-  informar a localização do documento de nível superior que leu, e deixar de
-  fora um documento filho, a menos que tanto o documento lido quanto a URL que
-  o navegador dá a ele depois da leitura sejam do app. Uma URL obtida antes da
-  leitura não decide nada.
+  diretório).
+- `observe` informa a localização do documento de nível superior que leu, e
+  deixa de fora um documento filho, a menos que tanto o documento lido quanto a
+  URL que o navegador dá a ele depois da leitura sejam do app. Uma URL obtida
+  antes da leitura não decide nada.
 - Para bloquear uma tela por uma regra própria, uma engine lança
   `new ConfigurationError('POLICY_DENIED', reason)` em `observe` e em
   `artifacts.screenshot`. Ela também lança em `locate` quando `call.origin` é
@@ -2332,13 +2306,12 @@ provedor mantém.
 | [`stopVideo(call)`](#videos) | `Promise<readonly VideoSegment[]>` |
 
 `screenshot` é obrigatório e retorna um PNG como um `Blob` do tipo
-`image/png`; o harness nomeia e escreve o arquivo. A captura de tela sai com
-os dados ocultados: mascare os campos seguros na origem.
+`image/png`; o harness nomeia e escreve o arquivo. Capture a tela como está
+desenhada: o próprio harness pinta um `mask` de `toHaveScreenshot`.
 Com `options.fullPage`, capture a página inteira na
 densidade de uma captura de tela do viewport, e recorte-a em `options.clip`,
-em pixels CSS da página, quando um for passado. Mascare todo campo seguro da
-página, não só os do viewport. Um `clip` do viewport chega sem `fullPage`: o
-harness faz o recorte.
+em pixels CSS da página, quando um for passado. Um `clip` do viewport chega
+sem `fullPage`: o harness faz o recorte.
 
 | Lança | Quando |
 | --- | --- |
@@ -2419,8 +2392,9 @@ runner escreve os vídeos que um encerramento retorna antes do próximo início.
 
 - Vídeos não são mascarados e trazem `redaction: 'incomplete'`.
 - Um arquivo que um evento `download` informa contém os bytes do app. Quando
-  a sessão conhece um valor secreto, o runner reescreve um arquivo de texto
-  (`.txt`, `.csv`, `.json`, `.html`) e o marca como `complete`.
+  a sessão conhece um valor secreto, o runner substitui esse valor em um arquivo
+  de texto de até 16 MiB (`.txt`, `.csv`, `.json`, `.html`) e marca o arquivo
+  como `complete`.
 - Qualquer outro download mantém os bytes originais e traz
   `redaction: 'incomplete'`.
 

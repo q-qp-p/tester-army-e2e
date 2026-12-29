@@ -467,7 +467,7 @@ i `--trace=on`, żeby zachować trace.
 | --- | --- |
 | e2e nie może uruchomić agenta | Zainstaluj CLI albo adapter dla swojego presetu. Przy `acp()` porównaj `command` i `args` z instrukcjami uruchamiania agenta przez ACP. Jeśli runner używa innego `PATH`, spróbuj podać bezwzględną ścieżkę do pliku wykonywalnego. |
 | Agent jest wylogowany | Zaloguj się przez CLI agenta jako użytkownik, który uruchamia e2e, albo ustaw zmienną z kluczem API agenta w środowisku runnera. |
-| Agent nie oferuje modelu | Użyj ID z listy w komunikacie błędu albo pomiń `model` i wybierz model w opcjach CLI agenta. |
+| `INVALID_CONFIG`: agent nie oferuje tego modelu ani poziomu wysiłku rozumowania | Użyj wartości z listy w komunikacie błędu albo pomiń `model` lub `effort` i wybierz je w opcjach CLI agenta. |
 | Agent nie może znaleźć narzędzi kroku | Sprawdź, czy ta wersja CLI przyjmuje serwery MCP przekazywane przez klienta ACP. |
 | `POLICY_DENIED` | Sprawdź zgłoszone narzędzie. Jeśli należy do agenta, wyłącz je w ustawieniach agenta. Jeśli należy do e2e, agent może zgłaszać identyfikator tego narzędzia w postaci, której ta wersja e2e nie rozpoznaje. |
 </Accordion>
@@ -502,12 +502,17 @@ sesję.
 
 ### Sekrety
 
+Każdy krok przekazuje własne [świeże wartości wejściowe](/reference/agent#unique).
+Gdy agent wypełnia pole przez odwołanie, odtwarzanie używa wartości z tego
+przebiegu, nawet jeśli pierwszy krok w sesji nie miał świeżych wartości
+wejściowych.
+
 Parametr z sekretem trafia do agenta tylko jako nazwa. Gdy silnik targetu
 obsługuje wypełnianie pól sekretami, agent wywołuje `type_secret`, a runner
 wpisuje wartość, tak jak przy wbudowanym agencie.
 
-Proces agenta dostaje twoje środowisko bez zmiennych `E2E_SECRET_*`
-i `E2E_USER_*`.
+Proces agenta dostaje twoje środowisko bez zmiennych `E2E_SECRET_*`,
+`E2E_USER_*` i `E2E_OAUTH_CREDENTIALS`.
 
 <Warning>
 Sekret w każdej innej zmiennej trafia do agenta. Przykłady to `API_KEY`
@@ -533,10 +538,9 @@ Każda wiadomość zawiera krok, jego parametry niebędące sekretami,
 dotychczas wykonane kroki i bieżący ekran. Wyniki akcji mówią, co zmieniło
 się na ekranie, a `screenshot` trafia do agenta jako obraz.
 
-Asercja nie może zmieniać ekranu. `observe`, `screenshot`, przewijanie
-i najeżdżanie kursorem nadal działają. Agent kończy każdy krok wywołaniem
-`complete_step`: `passed`, `failed` albo `blocked` z kodem błędu, tak jak
-wbudowany agent.
+Asercja nie może zmieniać ekranu. `observe`, `screenshot` i przewijanie
+nadal działają. Agent kończy każdy krok wywołaniem `complete_step`:
+`passed`, `failed` albo `blocked` z kodem błędu, tak jak wbudowany agent.
   </Accordion>
   <Accordion title="Ograniczenia">
   - Agent Client Protocol nie raportuje żądań do modelu. Każda tura promptu

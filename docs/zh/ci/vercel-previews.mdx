@@ -39,28 +39,25 @@ export const setupPrompt = `针对 Vercel 部署运行这个项目的 e2e 测试
 读取 `APP_URL` 来测试部署。没有该变量时，此配置会启动你的本地应用。请调整命令和端口：
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
 const appUrl = process.env.APP_URL;
 const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+const headers = bypassSecret ? { 'x-vercel-protection-bypass': bypassSecret } : undefined;
 
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // Without a preview URL, the runner starts the dev server.
+  services: {
+    app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true, autoStart: false }),
+  },
   targets: [
     {
-      engine: web(bypassSecret ? { headers: { 'x-vercel-protection-bypass': bypassSecret } } : {}),
-      app: {
-        identity: 'my-app',
-        environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
-        ...(appUrl
-          ? { url: appUrl }
-          : {
-              url: 'http://localhost:3000',
-              command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-            }),
-      },
+      engine: web({ app: appUrl ? { url: appUrl, headers } : { service: 'app', headers } }),
+      appIdentity: 'my-app',
+      environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
     },
   ],
 } satisfies E2EConfig;
@@ -117,8 +114,8 @@ jobs:
       - run: npm ci
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          path: ~/.cache/e2e/browsers
+          key: e2e-browsers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - run: npx e2e-web install chromium --with-deps
 
       - name: Run e2e against the deployment
@@ -158,9 +155,9 @@ Vercel 的 checkout action 会选中已部署的提交。其 status action 会�
 
 ## 复用智能体录制
 
-提交 [`.e2e/cache`](/cache#commit-the-replay-cache)，即可在 CI 中回放已录制的 `agent.act` 步骤。配置中固定的 `app.identity` 和 `test` 环境让本地运行和预览运行能够跨 URL 共享录制。生产环境不同，因此使用自己的缓存条目。
+提交 [`.e2e/cache`](/cache#commit-the-replay-cache)，即可在 CI 中回放已录制的 `agent.act` 步骤。固定的 `appIdentity` 和 `test` 环境让本地运行和预览运行能够跨 URL 共享录制。由于生产环境使用了不同的环境，因此会保留各自的录制。
 
-CI 默认读取录制，并在缓存未命中时调用模型。`agent.assert`、`agent.waitFor` 和 `agent.extract` 始终实时运行，因此有了录制仍然需要模型密钥。
+CI 默认读取录制，并在缓存未命中时调用模型。当屏幕未发生变化时，`agent.assert` 会复用匹配的录制，未命中时再调用判定模型。`agent.waitFor` 和 `agent.extract` 始终调用模型，因此有了录制仍然需要模型密钥。
 
 ## 在拉取请求中发布结果
 

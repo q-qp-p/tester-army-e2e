@@ -14,7 +14,7 @@ export const migrationPrompt = `将这个项目的 Maestro 流程迁移到 e2e�
 3. e2e 测试使用 TypeScript。如果项目没有 \`package.json\`，例如原生 iOS 或 Android 项目，在应用旁边的 \`e2e/\` 文件夹中创建测试项目。
 4. 如需新建配置，在测试项目中运行 \`npx e2e init --yes --gateway <id> --engine mobile\`（或对应的 pnpm 或 bun 命令）。从 \`e2e init --help\` 中选择 \`<id>\`，或使用 \`--gateway none\` 仅启用定位器。按需调整或删除生成的示例测试。
 5. 遵循 e2e 技能（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\` 或 \`node_modules/e2e/skills/e2e/SKILL.md\`）。对于新的提供方，完成配置并显示所需的登录命令。如果提示需要登录，等待我完成登录。
-6. 将流程的 \`appId\` 和 \`.maestro/config.yaml\` 迁移到 e2e 配置：每个平台创建一个使用 \`mobile({ platform })\` 的测试目标，在每个测试目标上设置 \`app: { bundleId }\`，并在测试上通过 \`{ tags }\` 设置标签。将密码和令牌从 \`env\` 移到 \`credentials\` 或 \`secrets\`。
+6. 将流程的 \`appId\` 和 \`.maestro/config.yaml\` 迁移到 e2e 配置：每个平台创建一个使用 \`mobile({ platform, app: { bundleId } })\` 的测试目标，并在测试上通过 \`{ tags }\` 设置标签。将密码和令牌从 \`env\` 移到 \`credentials\` 或 \`secrets\`。
 7. 安装依赖项，然后运行 \`npx e2e doctor\`（e2e 0.23.0 或更高版本），修复它报告的问题。
 8. 列出流程，询问我先迁移哪个。建议选择 \`optional\` 步骤和 \`runFlow: { when }\` 分支经常需要更新的流程。
 9. 将该流程改写为 \`tests/\` 下的 \`.e2e.ts\` 测试（e2e 默认运行 \`tests/**/*.e2e.ts\`），每条命令对应一个使用 await 的调用。每个测试以 \`await app.open()\` 开始。遵循指南中的“改写选择器”和“有意保留的差异”：e2e 匹配整个字符串，匹配多项时会失败，且不会授予配置中未列出的权限。迁移流程前检查“e2e 尚未支持的功能”：对于其中列出的命令，使用“当前替代方案”，或将流程留在 Maestro 中并告诉我原因。
@@ -38,7 +38,7 @@ e2e 用 TypeScript 测试替代 Maestro 的 YAML 流程。每条命令变为一�
 
 | Maestro | e2e |
 | --- | --- |
-| 每个流程顶部的 `appId` | 测试目标上的 `app: { bundleId: 'com.example.app' }`，即每个测试启动的应用 |
+| 每个流程顶部的 `appId` | `mobile({ platform, app: { bundleId: 'com.example.app' } })`，即每个测试启动的应用 |
 | 每个流程使用不同 `appId`，或在流程中途切换第二个应用 | 在测试中调用 `app.open({ app: id })`，或每个应用单独一份配置 |
 | `--platform`、`--device` | `mobile({ platform: 'ios', device: 'iPhone 17' })`，每个平台一个测试目标；`device` 列表构成设备池。单次运行可使用 `e2e run --target ios --device 'iPhone 17'` |
 | `.maestro/config.yaml` 中的 `flows`、`'!helper.yaml'` | `tests: ['tests/**/*.e2e.ts', '!tests/helpers/**']` |
@@ -99,8 +99,8 @@ test('asks for the email', async ({ app, agent, screen, context }) => {
 | `launchApp` | `app.open()`（测试中首次调用会全新启动；中途重新启动时传入 `{ restart: true }`） |
 | `clearState`、`launchApp: { clearState: true }` | 先 `await context.storage.clear()`，再 `await app.open()` |
 | `launchApp: { stopApp: false }` | `app.open()` |
-| `launchApp: { arguments }` | 测试目标上的 `app.launchArguments`（键名相同），或者为读取 `ProcessInfo.processInfo.arguments` 的 iOS 应用提供字符串列表（对象形式会按 `UserDefaults` 格式转换：`false` 转为 `NO`，`a b` 或 `-1` 会加引号）；单次启动可使用 `app.open({ restart: true, launchArguments })` |
-| `launchApp: { permissions }`、`setPermissions` | 测试目标上的 `app.permissions`，或单次启动使用 `app.open({ restart: true, permissions })`；`grant`、`deny`、`reset` 分别对应 `allow`、`deny`、`unset`。在应用启动前可调用 `context.setPermission(name, state)` |
+| `launchApp: { arguments }` | `mobile()` 中的 `app.launchArguments`（键名相同），或者为读取 `ProcessInfo.processInfo.arguments` 的 iOS 应用提供字符串列表（对象形式会按 `UserDefaults` 格式转换：`false` 转为 `NO`，`a b` 或 `-1` 会加引号）；单次启动可使用 `app.open({ restart: true, launchArguments })` |
+| `launchApp: { permissions }`、`setPermissions` | `mobile()` 中的 `app.permissions`，或单次启动使用 `app.open({ restart: true, permissions })`；`grant`、`deny`、`reset` 分别对应 `allow`、`deny`、`unset`。在应用启动前可调用 `context.setPermission(name, state)` |
 | `permissions: { all: allow }` | `app.permissions: 'all'` |
 | `stopApp`、`killApp` | `app.close()`（强制停止）；使用 `app.open({ restart: true })` 停止并重新启动应用 |
 | `openLink` | `screen.navigate(url)` |

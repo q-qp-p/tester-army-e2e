@@ -61,8 +61,7 @@ export default {
   targets: [
     {
       name: 'lightpanda',
-      engine: web({ browser: lightpanda() }),
-      app: { url: 'http://localhost:3000' },
+      engine: web({ browser: lightpanda(), app: { url: 'http://localhost:3000' } }),
     },
   ],
 } satisfies E2EConfig;
@@ -79,7 +78,7 @@ export default {
 चलें, और रन के लॉग में हर सर्वर का नाम आता है:
 
 ```text
-ℹ lightpanda (1 of 2): lightpanda 1.1.0-nightly at ws://127.0.0.1:51165/
+ prepare lightpanda (1 of 2): lightpanda 1.1.0-nightly at ws://127.0.0.1:51165/
 ```
 
 ## पहले से चल रहे सर्वर से जुड़ें
@@ -89,7 +88,10 @@ export default {
 है और उसे चलता छोड़ देता है।
 
 ```ts title="e2e.config.ts"
-web({ connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' } })
+web({
+  connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' },
+  app: { url: 'http://localhost:3000' },
+})
 ```
 
 ```bash
@@ -122,7 +124,10 @@ docker run -d --name lightpanda -p 127.0.0.1:9222:9222 lightpanda/browser:nightl
 ले लेती है, इसलिए उसमें `stylesheet` रखें। `[]` कुछ भी फ़ेच नहीं करता:
 
 ```ts
-web({ browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }) })
+web({
+  browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }),
+  app: { url: 'http://localhost:3000' },
+})
 ```
 
 इनलाइन स्टाइल, `<style>` ब्लॉक और `hidden` एट्रिब्यूट पहले से ही तय करते हैं कि क्या

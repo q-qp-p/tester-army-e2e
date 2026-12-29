@@ -41,10 +41,10 @@ e2e आपके Xcode UI Testing Bundle की जगह TypeScript टेस�
 | XCUITest / Xcode | e2e |
 | --- | --- |
 | UI Testing Bundle टारगेट (`*UITests.swift`) | `tests/**/*.e2e.ts` के साथ `e2e/` फ़ोल्डर |
-| `PRODUCT_BUNDLE_IDENTIFIER` | टारगेट पर `app: { bundleId }` |
+| `PRODUCT_BUNDLE_IDENTIFIER` | `mobile({ app: { bundleId } })` |
 | DerivedData `.app` बिल्ड प्रोडक्ट | `app: { appPath }`, जिसे `xcrun simctl install` या `app.install()` से इंस्टॉल किया जाता है |
 | `-destination 'platform=iOS Simulator,name=iPhone 17'` | `mobile({ platform: 'ios', device: 'iPhone 17' })` |
-| `app.launchArguments` | टारगेट पर `app.launchArguments`: `ProcessInfo.processInfo.arguments` के लिए स्ट्रिंग की लिस्ट, या `UserDefaults` आर्ग्युमेंट के लिए एक ऑब्जेक्ट |
+| `app.launchArguments` | `mobile()` में `app.launchArguments`: `ProcessInfo.processInfo.arguments` के लिए स्ट्रिंग की लिस्ट, या `UserDefaults` आर्ग्युमेंट के लिए एक ऑब्जेक्ट |
 | Test Plan पैरेलल एक्ज़ीक्यूशन (सिम्युलेटर क्लोन) | `device: ['iPhone 17', 'iPhone 17 Pro']` पूल के साथ `workers` |
 | Test Plan रिपिटिशन (फ़ेलियर पर रीट्राई) | `e2e.config.ts` में `retries`, या टेस्ट पर `{ retries }` |
 | स्कीम टेस्ट प्री-एक्शन और पोस्ट-एक्शन | [सर्विसें](/services), या `e2e run` से पहले सेटअप स्क्रिप्ट चलाएँ |
@@ -57,13 +57,16 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
-        launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
-        permissions: { camera: 'grant', location: 'grant' },
-      },
+      engine: mobile({
+        platform: 'ios',
+        device: 'iPhone 17',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
+          launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
+          permissions: { camera: 'grant', location: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -124,8 +127,9 @@ test('signs in', async ({ app, screen }) => {
   `waitForExistence` की ज़रूरत नहीं रहती।
 
 जहाँ स्क्रिप्ट किए हुए टैप की कतार बार-बार टूटती है, वहाँ एक `agent.act` लक्ष्य
-उसकी जगह ले सकता है। बाद की जाँच पास होते ही [रीप्ले कैश](/cache) उसके एक्शन
-रिकॉर्ड कर लेता है, और अगले रन में उन्हें बिना मॉडल कॉल के रीप्ले करता है।
+उसकी जगह ले सकता है। जैसे ही स्टेप उन जाँचों के साथ पास होता है जो यह साबित करें
+कि वह काम कर गया, [रीप्ले कैश](/cache) उसके एक्शन रिकॉर्ड कर लेता है, और अगले रन
+में उन्हें बिना मॉडल कॉल के रीप्ले करता है।
 पासवर्ड [कॉन्फ़िगर किए हुए क्रेडेंशियल](/authentication) में रखें ताकि मॉडल
 उन्हें कभी न देखे:
 

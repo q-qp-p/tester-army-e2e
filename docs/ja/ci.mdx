@@ -61,7 +61,7 @@ CI プロバイダーのテストレポート表示には `.e2e/junit.xml` を�
 参照）。ロケーターのみのテストスイートにはモデルのキーは不要です。
 
 すべての `agent.act` が[コミット済みのキャッシュ](/cache#commit-the-replay-cache)から再生され、検証にロケーターだけを使う場合、キーは不要です。
-記録がないか古いために実行をモデルに引き継ぐ場合や、`agent.assert`、`agent.waitFor` を使う場合は、`model` を明示的に設定してください。
+記録がないか古いためにモデル呼び出しへフォールバックする場合や、`agent.assert`、`agent.waitFor` を使う場合は、`model` を明示的に設定してください。
 未設定の場合、その呼び出しは `MODEL_UNAVAILABLE` で失敗します。`--no-cache` を指定すると、組み込みエージェントは最初のステップの前にモデルの設定を確認します。
 
 <Warning>
@@ -79,9 +79,9 @@ GitHub Actions はフォークからのプルリクエストに対して自動�
 ローカルで CI の動作を試すには `CI=1 npx e2e run` を実行します。
 
 デフォルトでは、e2e はワーカー数を 1 にし、失敗したテストを 1 回リトライし、書き込みなしで
-キャッシュを読み取ります。また、CI ではフォーカスされたテスト（`.only`）が拒否され、
-`command.reuseExisting` は無視されます。詳細は [CI のデフォルト](/reference/config#ci) を
-参照してください。
+キャッシュを読み取ります。また、CI ではファイル引数や `--selection` で選択されたファイルや行に含まれる
+フォーカスされたテスト（`.only`）が拒否され、`server()` サービスの `reuseExisting` は無視されます。
+詳細は [CI のデフォルト](/reference/config#ci) を参照してください。
 
 ワーカー数とリトライ回数のデフォルトは、フラグで変更できます。
 
@@ -156,7 +156,7 @@ bunx e2e run --target android --reporter list,junit
 コマンドは、`ios` と `android` という 2 つのターゲットを前提にしています。
 それぞれアプリの `bundleId` を指定した `mobile()` エンジンです。
 [アプリを指定する](/mobile#point-at-your-app) を参照してください。
-スイートにビルドをインストールさせるには、`app.appPath` を設定し、`device.installApp()` を呼びます。
+スイートにビルドをインストールさせるには、`app.appPath` を設定し、`app.install()` を呼びます。
 
 どのサービスでも次のルールが当てはまります。
 
@@ -279,7 +279,8 @@ bunx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdo
 ## 失敗したテストを再実行する
 
 `--last-failed` は前回の実行で失敗したテストだけを再実行します（`.e2e/report.json` から
-読み取ります）。同じ CI ステップ内でつなげて実行できます。
+読み取ります）。前回の実行が `UNHANDLED_REJECTION` を報告した場合は、その実行で選択されたすべての
+テストを再実行します。同じ CI ステップ内でつなげて実行できます。
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

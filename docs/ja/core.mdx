@@ -66,7 +66,7 @@ Mac や Windows アプリを操作するには `@e2e-dev/desktop` をインス�
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 
 for (const sku of ['A-1001', 'B-2040']) {
   await context.screen.navigate(`/products/${sku}`);
@@ -83,7 +83,7 @@ Node.js 24 または Bun では、`await using` がブロックの最後でコ�
 `finally` ブロック内で `dispose()` を呼び出してください。
 
 ```ts
-const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+const context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 try {
   await context.screen.navigate('/products/A-1001');
 } finally {
@@ -107,14 +107,14 @@ Ctrl-C を押すと中断された呼び出しが `CANCELLED` をスローし、
 const stop = new AbortController();
 process.once('SIGINT', () => stop.abort());
 process.once('SIGTERM', () => stop.abort());
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), { signal: stop.signal });
 await context.app.open();
 ```
 
 ### ブラウザを共有する
 
-同じブラウザ内で 2 人のユーザーを操作するには、共有するアプリを `prepare(web(), { app })` に 1 回
-渡します。最初の `launch()` で Chromium が起動し、2 つ目は独自のストレージを持つ別のブラウザ
+同じブラウザ内で 2 人のユーザーを操作するには、`prepare(web({ app }))` でエンジンを 1 回
+準備します。最初の `launch()` で Chromium が起動し、2 つ目は独自のストレージを持つ別のブラウザ
 コンテキストを開きます。ユーザーごとに異なるビューポートを設定することもできます。
 
 ```ts
@@ -122,7 +122,7 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, {
   name: 'bob',
@@ -185,9 +185,10 @@ bunx agent-device close --session "SESSION"
 import { launch } from '@e2e-dev/core';
 import { mobile } from '@e2e-dev/mobile/engine';
 
-await using context = await launch(mobile({ platform: 'ios' }), {
+await using context = await launch(mobile({
+  platform: 'ios',
   app: { bundleId: 'com.example.shop', linkBase: 'https://shop.example.com' },
-});
+}));
 await context.screen.navigate('/products/A-1001');
 ```
 
@@ -212,7 +213,7 @@ iOS シミュレーターでは、カスタムスキームのリンクを開く�
 import { launch } from '@e2e-dev/core';
 import { desktop } from '@e2e-dev/desktop/engine';
 
-await using context = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await using context = await launch(desktop({ app: { appPath: 'build/MyApp.app' } }));
 await context.app.open();
 await context.screen.getByRole('textbox', 'Username').fill('ada');
 await context.screen.getByRole('button', 'Sign in').tap();
@@ -244,7 +245,7 @@ iOS ではリセットしてもキーチェーンの項目が残るため、ア�
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
+await using next = await launch(web({ app: { url: 'https://shop.example.com' } }), { storage });
 ```
 
 モバイルでは、復元前にアプリをインストールし、復元後に `app.open()` を呼び出してください。ローカルでの
@@ -269,8 +270,7 @@ iOS シミュレーターを使ってください。Android ではストレー�
 ```ts
 import { launch, secrets } from '@e2e-dev/core';
 
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   secrets: { SHOP_PASSWORD: process.env.SHOP_PASSWORD! },
 });
 await context.screen.navigate('/login');
@@ -325,9 +325,8 @@ import { web } from '@e2e-dev/web/engine';
 import { gateway } from 'ai';
 import { z } from 'zod';
 
-await using context = await launch(web(), {
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   name: 'best-coupon',
-  app: { url: 'https://shop.example.com' },
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   // An explicit mode records in CI too, where a defaulted one only replays.
   cache: { dir: '.shop-bot/cache', mode: 'read-write' },
@@ -368,13 +367,13 @@ if (order.total <= 39_000) {
 パラメーター、およびコンテキスト内での出現回数もキーに使います。
 
 ローカルの記録をプレビューホストでリプレイするには、両方のホストで同じ
-[`identity` と `environment`](/reference/core#app) を `launch()` または `prepare()` に渡します
-（例: `app: { url, identity: 'shop', environment: 'test' }`）。プレビュー側が共有の記録を上書き・削除
+[`appIdentity` と `environment`](/reference/core#appidentity) を `launch()` または `prepare()` に渡します
+（例: `{ appIdentity: 'shop', environment: 'test' }`）。プレビュー側が共有の記録を上書き・削除
 できないよう、プレビューでは `cache: 'read-only'` を設定してください。
 
-ステップの後に `locator.waitFor()`、`agent.assert()`、`agent.waitFor()` などのチェックが成功して
-いれば、コンテキストが閉じるときに記録が保存されます。エージェントステップが失敗すると未確認の記録は
-破棄されます。リプレイとセルフヒーリングの仕組みは [キャッシュ](/cache) を参照してください。
+ステップのリプレイチェックが成功していれば、コンテキストが閉じるときに記録が保存されます。
+エージェントステップが失敗すると未確認の記録は破棄されます。リプレイとセルフヒーリングの仕組みは
+[キャッシュ](/cache) を参照してください。
 
 | オプション | デフォルト | 意味 |
 | --- | --- | --- |
@@ -399,7 +398,6 @@ if (order.total <= 39_000) {
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
@@ -408,7 +406,7 @@ if (order.total <= 39_000) {
 
     export const test = base.extend<{ shop: Shop }, { engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'worker' }],
 
@@ -443,14 +441,13 @@ if (order.total <= 39_000) {
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
 
     const test = base.extend<{ engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'file' }],
     });
@@ -469,10 +466,10 @@ if (order.total <= 39_000) {
 
 | ルール | 理由 |
 | --- | --- |
-| 共有設定 | `app`、`agents`、`cache` は `prepare()` で 1 回だけ設定します。各テストは `launch()` に独自の `name`、`overrides`、`storage`、`signal` を渡せます。 |
+| 共有設定 | アプリを設定したエンジンと、`agents`、`cache` は `prepare()` で 1 回だけ設定します。各テストは `launch()` に独自の `name`、`overrides`、`storage`、`signal` を渡せます。 |
 | シグナル | `launch` はシグナルハンドラーを登録しないため、ランナーの `SIGINT` や `SIGTERM` の処理とフィクスチャの後処理がそのまま機能します。 |
 | キャンセルとタイムアウト | Vitest の `signal` など、ランナーの `AbortSignal` を `launch()` に渡します。Playwright Test では、フィクスチャの後処理が失敗スクリーンショットを撮る時間を確保できるよう `signal` を省略してください。操作ごとのデフォルトタイムアウトは `prepare()` の `timeout` で設定します。 |
-| キャッシュ済みステップの確定 | 各テストに安定したコンテキスト名を付けます。`dispose()` が記録を保存できるよう、`agent.act()` の後に `locator.waitFor()` などのチェックを続けてください。 |
+| キャッシュ済みステップの確定 | 各テストに安定したコンテキスト名を付けます。後続の失敗で記録が破棄されないよう、`agent.act()` の後に `locator.waitFor()` などのチェックを続けてください。 |
 | アーティファクトの保持 | `dispose()` の後もスクリーンショットや録画を残すには `prepare()` に `artifactsDir` を渡すか、コンテキストが開いているテスト後処理中に添付してください。 |
 
 ## 次のステップ

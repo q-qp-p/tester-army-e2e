@@ -17,7 +17,7 @@ import type { E2EConfig } from 'e2e';
 import { desktop } from '@e2e-dev/desktop';
 
 export default {
-  targets: [{ name: 'mac', engine: desktop(), app: { appPath: 'build/MyApp.app' } }],
+  targets: [{ name: 'mac', engine: desktop({ app: { appPath: 'build/MyApp.app' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -41,10 +41,10 @@ test('opens settings in its own window', async ({ app, context, screen }) => {
 
 ### 选项
 
-`desktop(options)` 用于配置引擎驱动应用的方式。应用本身通过测试目标的 `app` 配置；详见[被测应用](#the-app-under-test)。
+`desktop(options)` 通过 `app` 接收被测应用，并配置引擎驱动应用的方式；详见[被测应用](#the-app-under-test)。
 
 ```ts
-desktop({ physicalInput: true, maxDepth: 32 });
+desktop({ app: { bundleId: 'com.example.app' }, physicalInput: true, maxDepth: 32 });
 ```
 
 每个可选字段都接受 `undefined`，因此未设置的 `process.env` 值无需使用条件展开。若环境变量已设置，请先解析类型：将字符串传给布尔值或数字选项会抛出 `INVALID_CONFIG`。
@@ -63,6 +63,7 @@ desktop({ physicalInput: true, maxDepth: 32 });
 
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
+| [`app`](#the-app-under-test) | `{ bundleId?, appPath?, launchArguments? }` | 必填 |
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
 | [`physicalInput`](#physicalinput) | `boolean` | `false` |
 | [`settle`](#settle) | `number \| false` | `150` |
@@ -91,7 +92,7 @@ readonly physicalInput?: boolean | undefined;
 desktop({ physicalInput: true }); // default: false
 ```
 
-开启真实指针和真实键盘。启动应用时会将其置于前台（[附加](#attach)的实例保持原位），按键和文本输入会通过真实键盘发送，引擎还会额外提供 `doubleTap`、`hover` 和坐标点击。[输入](#input)列出了每种模式发送和拒绝的操作。
+开启真实指针和真实键盘。启动应用时会将其置于前台（[附加](#attach)的实例保持原位），按键和文本输入会通过真实键盘发送，引擎还会额外提供 `doubleTap`、`hover`、坐标点击和 [`screen.mouse`](#screen-mouse)。[输入](#input)列出了每种模式发送和拒绝的操作。
 
 #### `settle`
 
@@ -125,8 +126,7 @@ readonly attach?: boolean | undefined;
 
 ```json title="open_session"
 {
-  "engine": { "package": "@e2e-dev/desktop", "options": { "attach": true } },
-  "app": { "bundleId": "com.apple.Notes" }
+  "engine": { "package": "@e2e-dev/desktop", "options": { "attach": true, "app": { "bundleId": "com.apple.Notes" } } }
 }
 ```
 
@@ -151,15 +151,14 @@ readonly attach?: boolean | undefined;
 
 #### 被测应用
 
-应用通过测试目标的 `app` 字段配置，详见[被测应用](/reference/config#the-app-under-test)。
+`desktop({ app })` 接收应用配置，各字段通用说明见[被测应用](/reference/config#the-app-under-test)。它需要 `app.bundleId` 或 `app.appPath`。
 
 ```ts title="e2e.config.ts"
 export default {
   targets: [
     {
       name: 'mac',
-      engine: desktop(),
-      app: { appPath: 'build/MyApp.app', launchArguments: { AppleLanguages: ['fr'] } },
+      engine: desktop({ app: { appPath: 'build/MyApp.app', launchArguments: { AppleLanguages: ['fr'] } } }),
     },
   ],
 } satisfies E2EConfig;
@@ -220,9 +219,8 @@ macOS 系统自带应用、Mac App Store 应用以及带有 `restrict` 签名标
 | `keyboard` | 向当前获得焦点的控件发送 `type` 和 `press`。[`screen.keyboard`](/reference/screen#keyboard) 会先将该屏幕的窗口设为应用的主键窗口（key window）。详见[按键](#keys)。 |
 | `screens` | 每个窗口都是测试 [`context`](/reference/context) 的一个屏幕：提供 `context.screens()` 和 `context.waitForScreen()`，以及每个屏幕上的 `title`、`isClosed`、`isActive`、`activate` 和 `close`。桌面端没有 `newScreen`，且每个测试只运行一个应用。如需[启动另一个客户端](/reference/context#launch)，请指定不同的测试目标。 |
 | `locate` | 除 `getByPlaceholder` 外的所有 `screen` 查询方法。 |
-| `validate` | 见[被测应用](#the-app-under-test)。 |
 | `openApp`、`closeApp` | `app.open()` 启动应用或将其切到前台。`app.open({ restart: true })` 重新启动应用。`app.close()` 退出应用。`screen.navigate()` 和 `screen.back()` 会以 `UNSUPPORTED_CAPABILITY` 拒绝。 |
-| `artifacts` | 支持截图，并将密码字段涂黑。不支持录屏：在测试目标或测试上设置 `video` 模式会以 `UNSUPPORTED_CAPABILITY` 使该次尝试失败。 |
+| `artifacts` | 支持截图。不支持录屏：在测试目标或测试上设置 `video` 模式会以 `UNSUPPORTED_CAPABILITY` 使该次尝试失败。 |
 | `storage` | 未声明。由于引擎不保存状态，收集测试时会拒绝使用 `test.setup` 会话。 |
 | 工作进程 | 每个桌面端测试目标使用一个工作进程。 |
 
@@ -248,9 +246,10 @@ test('quits and reopens', async ({ app, screen }) => {
 | [`platform`](#platform) | `'macos' \| 'windows'` |
 | `metadata` | `DesktopMetadata`：`{ driverVersion }` |
 | [`screen.keyboard`](#screen-keyboard) | `{ press, type }` |
+| [`screen.mouse`](#screen-mouse) | `DesktopMouse`：`{ move, down, up }` |
 | [`app.close`](#close) | `Promise<void>` |
 
-`screen.keyboard` 位于每个屏幕上。每个异步成员都会记录为步骤，受 [`actionTimeout`](/reference/config#actiontimeout) 限制。
+`screen.keyboard` 和 `screen.mouse` 位于每个屏幕上。每个异步成员都会记录为步骤，受 [`actionTimeout`](/reference/config#actiontimeout) 限制。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
@@ -297,6 +296,45 @@ await screen.keyboard.type('hello');
 | `ACTION_FAILED` | `press`：应用正在运行但没有窗口；未开启 `physicalInput` 时，活动窗口不是应用的主键窗口，或（在 macOS 上）应用处于后台时该快捷键对应的菜单项已禁用，或（在 Windows 上）弹窗导致窗口持续禁用直至超时。在 macOS 上还包括[后台执行复制、剪切或粘贴](#keys)时未选中文本、剪贴板无可粘贴内容或位于密码字段中，或后台编辑期间焦点字段转移到了应用的另一窗口。此时未发送任何输入。 |
 | `INVALID_ARGUMENT` | `type`：`text` 不是字符串。 |
 | `ACTION_FAILED` | `type`：应用正在运行但没有窗口、未开启 `physicalInput` 时窗口不是应用的主键窗口、焦点控件已禁用或属于状态栏项、文本包含 NUL 字符，或（智能体不指定目标且 `replace: true` 的 `type`）没有可编辑文本框拥有键盘焦点。在第一个字符前被拒绝时未发送任何输入；如果输入途中焦点或主键窗口发生变化，前面的字符可能已送达应用。 |
+
+<a id="mouse" />
+
+#### `screen.mouse`
+
+```ts
+readonly mouse: DesktopMouse;
+```
+
+```ts
+const box = await screen.getByTestId('timeline').boundingBox();
+const y = box!.y + box!.height / 2;
+await screen.mouse.move(box!.x + box!.width * 0.25, y);
+await screen.mouse.down();
+await screen.mouse.move(box!.x + box!.width * 0.5, y);
+await expect(screen.getByTestId('preview')).toHaveText('50%');
+await screen.mouse.up();
+await expect(screen.getByTestId('committed')).toHaveText('50%');
+```
+
+| 方法 | 返回值 |
+| --- | --- |
+| `move(x, y, options?)` | `Promise<void>` |
+| `down(options?)` | `Promise<void>` |
+| `up(options?)` | `Promise<void>` |
+
+- 需要 [`desktop({ physicalInput: true })`](#physicalinput)。坐标采用从屏幕左上角起算的窗口点单位，与 `locator.boundingBox()` 使用相同的坐标空间。
+- `move(x, y, { steps?, timeout? })` 在屏幕对应窗口内移动真实指针。按住按键时，它默认会发送拖拽事件并在路径上插值中间点，以便 AppKit 和 SwiftUI 的拖拽处理程序在按键按住期间持续更新。传入 `steps`（1 到 1000 之间的整数）可指定在同一窗口中从上次 `move()` 位置移动时的事件数量；会话中的首次 `move()`、非拖拽状态下移到不同窗口的 `move()`，或在其他物理指针操作之后的 `move()`，会以单次事件直接跳至 `(x, y)`。
+- `down({ button?, timeout? })` 在该窗口中当前指针位置按下 `'left'`（默认）、`'right'` 或 `'middle'` 且不释放。请先在该屏幕上调用 `move(x, y)`（在 `tapAt`、`doubleTap` 或 `hover` 之后也需重新调用）。
+- `up({ button?, timeout? })` 释放此屏幕（按下该键或最后拖拽它的屏幕）上按住的按键。对未在此屏幕上按住的按键调用 `up()` 不会执行任何操作。
+- 当测试结束、失败、关闭应用或重启应用时，任何仍处于按住状态的按键都会自动释放，避免宿主机鼠标按键卡在按下状态。
+- 在按键按住期间，其他物理指针操作（`tapAt`、`doubleTap`、`secondaryTap`、`hover`）都会以 `ACTION_FAILED` 失败，直到调用 `up()`。
+
+| 抛出错误 | 触发条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | `physicalInput` 为 `false`。 |
+| `INVALID_ARGUMENT` | `x` 或 `y` 不是有限数字、`steps` 不是 1 到 1000 之间的整数、`button` 不是 `'left'`、`'right'` 或 `'middle'`，或传入了未知选项。 |
+| `APP_NOT_OPEN` | 应用未运行。 |
+| `ACTION_FAILED` | `(x, y)` 超出窗口范围、在该窗口调用 `move()` 之前调用 `down()` 或对已按住的按键再次调用 `down()`、屏幕已关闭，或目标位置被其他应用遮挡。 |
 
 <a id="closeapp" />
 
@@ -370,7 +408,7 @@ await expect(main).toHaveTitle('My App');
 
 ### 物理输入
 
-`doubleTap`、`hover` 和坐标点击需要 `desktop({ physicalInput: true })`，这会将应用置于前台并使用真实指针。按键和输入随后也会使用真实键盘。
+`doubleTap`、`hover`、坐标点击和 [`screen.mouse`](#screen-mouse) 需要 `desktop({ physicalInput: true })`，这会将应用置于前台并使用真实指针。按键和输入随后也会使用真实键盘。
 
 - 如果在移动指针前或移动后，指针下方是其他窗口（无论是本应用还是其他应用的）或目标元素内部的子控件（例如行内的按钮或文本框），点击将被拒绝。
 - 如果目标位置上方被其他窗口遮挡，坐标点击或悬停将被拒绝。
@@ -418,12 +456,12 @@ await expect(main).toHaveTitle('My App');
 - 在标签视图（tab view）上，可选项仅为其各个标签页，不包含当前打开标签页内的控件或文本。
 - 选择已禁用的选项会在操作超时时间内等待应用启用它，超时后以 `ACTION_FAILED` 失败并指明该选项名称，同时关闭菜单。
 - 若存在两个同名选项，会从菜单中选择处于启用状态的那个。如果弹出按钮已显示该标题，则保持不变。
-- 在弹出按钮中选择不存在的选项时会重新关闭菜单。如果菜单未能关闭，错误消息会注明这一情况。
-- 对于可编辑的组合框（combo box），请改用 `fill()`。不接受键入值的组合框会被拒绝，请先点击它再点击目标选项。
+- 在弹出按钮、组合框或列表中选择不存在的选项时，会关闭它打开的所有菜单或下拉列表（在 macOS 上会关闭任何打开的弹出菜单或组合框下拉列表，若未能关闭则会报告），并在控件公开选项时附带最多 20 个可用选项名称。
+- 在 macOS 和 Windows 的组合框（无论是否可编辑）上，`selectOption` 会选择匹配的预设选项而不输入自由文本。当没有匹配的预设选项或不存在下拉列表时，它会以 `ACTION_FAILED` 失败（在 macOS 上还会建议对可编辑组合框改用 `fill()`）。
 
 ## 读取窗口
 
-单次读取是单个窗口的一份快照：`screen` 对应首个窗口，其他屏幕对应各自窗口，智能体对应活动窗口。其中包含工作表（sheet）以及已打开的上下文菜单或弹出菜单，因此 `getByRole('menuitem', 'Copy')` 可以找到菜单项。窗口边框控件（关闭、最小化、缩放）会被排除。
+单次读取是单个窗口的一份快照：`screen` 对应首个窗口，其他屏幕对应各自窗口，智能体对应活动窗口。其中包含工作表（sheet）以及已打开的上下文菜单或弹出菜单（包括用 `tap()` 打开的工具栏菜单按钮），因此 `getByRole('menuitem', 'Copy')` 可以找到菜单项。窗口边框控件（关闭、最小化、缩放）会被排除。
 
 - 只有应用没有任何打开窗口、且在 macOS 上也没有[状态栏项](#status-items)时，才会读取为空。无法读取的窗口永远不会视为空，因此 `not.toBeVisible()` 不会在其上误通过。
 - 在 [`app.close()`](#close) 之后，定位器会立即以 `APP_NOT_OPEN` 失败，因此反向断言不会在未运行的应用上误通过。
@@ -516,8 +554,7 @@ await screen.getByRole('menuitem', '50 minutes').tap();
 
 ## 安全与清理
 
-- 密码字段永远不会暴露其值，并在截图中被涂黑。
-- 如果截图无法遮盖密码字段，或窗口深度超过 `maxDepth`、元素数超过单次读取上限，截图会以 `POLICY_DENIED` 失败而不会保存。
+- 密码字段永远不会在语义树中暴露其值。截图会按应用绘制的样子显示它们。
 - 运行退出时会自动清理临时状态。如果应用或工作进程在运行中途被强制终止，下一次桌面端运行会自动清理残留的应用进程。
 
 ## 相关内容

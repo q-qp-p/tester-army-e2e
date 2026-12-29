@@ -54,7 +54,7 @@ await context.storage.clear();
 | --- | --- |
 | `get()` | 读取存储。 |
 | `set(storage)` | 用 `get()` 返回的内容替换整个存储，并使应用保持关闭状态。网页端恢复失败时会保留当前打开的标签页。 |
-| `clear()` | 清除存储并使应用保持关闭状态。在 iOS 上，钥匙串项目会保留。如果引擎不支持重置，应用将保持打开状态。 |
+| `clear()` | 清除存储并使应用保持关闭状态。在 iOS 上，钥匙串项目和[部分权限](/reference/mobile#launch-arguments-and-permissions)会保留，[部分 App Group 和 `UserDefaults` 数据](/reference/mobile#app)也可能保留。如果引擎不支持重置，应用将保持打开状态。 |
 
 调用 `set` 和 `clear` 后应用会保持关闭状态：请紧接着调用 [`app.open()`](/reference/app#open)。
 
@@ -64,6 +64,7 @@ await app.open();
 ```
 
 - `get` 和 `set` 可用于网页端以及[受支持的移动设备](/reference/mobile#session-storage)。在本地 Android 设备上，`get` 会停止应用。在[持久化网页上下文](/reference/web#recovering-a-cdp-transport)或不支持的测试目标上，它们会以 `UNSUPPORTED_CAPABILITY` 失败。
+- 在本地 iOS 模拟器上，`clear` 还会清空应用的 [App Groups](/reference/mobile#app)。共享同一分组的其他应用也会丢失这些数据。
 - `get`、`set` 和 `clear` 受 [`timeout`](/reference/config#timeout) 限制。
 
 | 抛出的错误 | 触发条件 |
@@ -71,7 +72,7 @@ await app.open();
 | `INVALID_ARGUMENT` | 传入 `set` 的参数不是 `Blob`。 |
 | `SESSION_INVALID` | 传入 `set` 的 `Blob` 不包含该引擎写入的存储数据。 |
 | `ACTION_FAILED`、`ENGINE_FAILURE` | 操作或引擎失败。 |
-| `UNSUPPORTED_CAPABILITY` | 在不支持存储的引擎上调用 `get` 或 `set`，在不支持重置的引擎上调用 `clear`，或在没有 `app.bundleId` 的设备上尚未安装构建产物。 |
+| `UNSUPPORTED_CAPABILITY` | 在不支持存储的引擎上调用 `get` 或 `set`，在不支持重置的引擎上调用 `clear`，或在没有 `app.bundleId` 的设备上尚未安装构建产物。在网页端，当 IndexedDB 包含无法恢复的值（如 `CryptoKey` 或 `FileList`）时调用 `get`。 |
 
 <Warning>
 该 Blob 包含凭据。请勿将其写入日志或提交到版本控制中。在串行组内调用 `storage.clear()` 会破坏该组依赖的共享状态：请改为在普通组的 `beforeEach` 中使用。
@@ -251,7 +252,7 @@ test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
 
 - `name` 使用 1 到 64 个 ASCII 字母、数字、`_`、`.` 或 `-`。纯点号组成的名称、`default` 和 `video` 为保留名称。名称在同一次测试尝试的所有测试目标间不区分大小写且必须唯一，即使已调用 [`dispose()`](#dispose) 亦然。仅当引擎在打开会话前就失败时，才可用同一名称重试；已打开的会话即使客户端准备失败也可能留下录制。请勿在名称中包含机密值，运行器会拒绝包含已知机密值的名称。
 - 在同一测试目标上，各客户端共享引擎运行时。默认情况下，本地网页端客户端共享同一个浏览器，但各自拥有独立的 Cookie 和存储。使用 `scope: 'attempt'` 的提供方会为每个客户端租用独立浏览器。配置了 `app` 的提供方（例如 [smol](/integrations/smol)）还会为每个浏览器运行一份应用实例。Electron 会启动另一个应用进程。移动端会使用本地设备池中的另一台空闲设备，除非传入 `session` 或 `storage` 来[恢复快照](/reference/mobile#session-storage)，否则会保留该设备上的应用数据。
-- 不同的测试目标会获得自己的运行时。请在测试超时中为启动时间留出余量。`launch` 会跳过该测试目标的准备测试，并拒绝声明了 `app.command` 的测试目标，请为该测试目标单独启动服务。
+- 不同的测试目标会获得自己的运行时。请在测试超时中为启动时间留出余量。`launch` 会跳过该测试目标的准备测试。它会拒绝需要某个 `autoStart: false` 服务、但本次运行未启动该服务的测试目标：将该服务添加到调用方测试目标的 [`needs`](/reference/config#needs) 中，或移除该服务的 `autoStart: false`。
 - 通过 `overrides` 传入仅作用于此客户端的普通 JSON 对象。[网页端](/reference/web#per-context-options)接受 `viewport`、`locale`、`timezoneId`，以及本地浏览器下的 `dedicatedProcess`。在[本地移动端测试目标](/reference/mobile#device-option)上，可传入 `device` 选择一台空闲设备。
 - 使用 `signal` 取消该客户端的打开及后续操作。
 - 在测试自身的测试目标上，`session` 会恢复测试的 [`sessions`](/reference/test#sessions) 或 `session` 选项中列出的已保存会话。也可以通过 `storage` 传入来自相同引擎和应用的 [storage Blob](/reference/core#storage)。若两者均未提供，全新的浏览器上下文会以未登录状态启动。
@@ -265,7 +266,7 @@ CLI 报告会用名称标注每个客户端的步骤。截图、下载和手动�
 | `INVALID_ARGUMENT` | 缺失、无效或重复使用的 `name`；未知选项；无效的 `signal`、`storage`、`session` 或 `overrides`；或同时传入了 `session` 和 `storage`。 |
 | `UNKNOWN_TARGET` | 没有配置该名称的测试目标。 |
 | `INVALID_CONFIG` | 测试未列出该会话。 |
-| `UNSUPPORTED_CAPABILITY` | 引擎无法打开另一个客户端、资源已被占用，或不同测试目标声明了 `app.command` 或被要求恢复已保存会话。当测试开启了 [`failOnAppError`](/reference/config#failonapperror) 且该客户端的引擎不支持报告错误时也会抛出。 |
+| `UNSUPPORTED_CAPABILITY` | 引擎无法打开另一个客户端、资源已被占用、不同测试目标需要某个本次运行未启动的服务，或不同测试目标被要求恢复已保存会话。当测试开启了 [`failOnAppError`](/reference/config#failonapperror) 且该客户端的引擎不支持报告错误时也会抛出。 |
 | `ENGINE_FAILURE` | 另一个客户端暂时占用了最后一个运行时槽位，或已取消的预留仍在释放中。如已配置重试，测试可以进行重试。 |
 | `POLICY_DENIED` | `overrides` 中包含 `Secret`。 |
 | `CANCELLED` | 启动期间 `signal` 中止或测试阶段结束。 |
@@ -302,7 +303,7 @@ await popup.close();
 | [`evaluate`](#screen-evaluate) | `Promise<T>` |
 | [`reload`](#screen-reload) | `Promise<void>` |
 | [`forward`](#screen-forward) | `Promise<void>` |
-| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`、`WebMouse` |
+| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`、`WebMouse` / `DesktopMouse` |
 
 #### `screen.title`
 
@@ -378,6 +379,7 @@ await popup.reload();
 在网页端和 Electron 上，[`screen.keyboard`](/reference/screen#keyboard) 额外提供 `down(key)`、`up(key)` 和 `insertText(text)`。使用 `screen.mouse` 可通过 `move`、`wheel`、`down` 和 `up` 以视口 CSS 像素发送指针输入。
 
 ```ts
+// Web and Electron
 await screen.keyboard.down('Shift');
 await screen.mouse.move(120, 300);
 await screen.mouse.down();
@@ -385,6 +387,8 @@ await screen.mouse.move(420, 300);
 await screen.mouse.up();
 await screen.keyboard.up('Shift');
 ```
+
+在桌面端，启用 `desktop({ physicalInput: true })` 时，[`screen.mouse`](/reference/desktop#screen-mouse) 会以窗口点坐标发送物理 `move`、`down` 和 `up` 输入。
 
 </Fold>
 
@@ -425,7 +429,8 @@ await agent.act('Pay with the saved card');
 | 屏幕上的 `title`、`isClosed`、`isActive`、`activate`、`close` | 是 | 是 | 是 | - |
 | 屏幕上的 `url`、`waitForURL`、`evaluate` | 是 | 是 | - | - |
 | 屏幕上的 `locator` | 是 | 是 | - | 是 |
-| 屏幕上的 `reload`、`keyboard.down`、`keyboard.up`、`mouse` | 是 | 是 | - | - |
+| 屏幕上的 `reload`、`keyboard.down`、`keyboard.up` | 是 | 是 | - | - |
+| 屏幕上的 `mouse` | 是 | 是 | 是（启用 `physicalInput` 时支持 `move`、`down`、`up`） | - |
 | 屏幕上的 `keyboard.insertText` | 网页端 | 是 | - | - |
 | 屏幕上的 `forward` | 是 | - | - | - |
 | 屏幕上的 `logs`、`errors` | 是 | 是 | - | - |

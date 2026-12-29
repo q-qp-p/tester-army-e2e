@@ -4,7 +4,7 @@ sidebarTitle: E2B
 description: 使用 @e2e-dev/e2b 中的 e2b() 和 e2bBrowsers() 提供方，在 E2B 沙箱中运行 Android 测试目标和网页端测试目标。
 ---
 
-`@e2e-dev/e2b` 在 [E2B](https://e2b.dev) 沙箱中运行你的测试目标：通过[设备提供方](/mobile#hosted-devices) `e2b()` 运行 Android 16，通过 `@e2e-dev/e2b/web` 中的[浏览器提供方](/reference/web) `e2bBrowsers()` 运行 Chromium。你的测试无需修改。
+`@e2e-dev/e2b` 在 [E2B](https://e2b.dev) 沙箱中运行你的测试目标：通过[设备提供方](/mobile#hosted-devices) `e2b()` 运行 Android 16，通过 `@e2e-dev/e2b/web` 中的[浏览器提供方](/reference/web#hosted-browsers) `e2bBrowsers()` 运行 Chromium。你的测试无需修改。
 
 ## 身份验证
 
@@ -12,7 +12,7 @@ description: 使用 @e2e-dev/e2b 中的 e2b() 和 e2bBrowsers() 提供方，在 
 
 ## 运行 Android 测试目标
 
-每个工作进程都有独立的 Android 沙箱，约 15 到 45 秒即可准备好并装入你的 `.apk`。提供方通过 agent-device 安装 `.apk`，与 `device.installApp()` 相同，并在运行结束时删除沙箱。
+每个工作进程都有独立的 Android 沙箱，约 15 到 45 秒即可准备好并装入你的 `.apk`。提供方通过 agent-device 安装 `.apk`，与 `app.install()` 相同，并在运行结束时删除沙箱。
 
 <Tip>
 运行 e2e 的机器无需 Android SDK、模拟器或 `adb`。
@@ -45,8 +45,7 @@ export default {
   targets: [
     {
       name: 'android',
-      engine: mobile({ platform: 'android', device: e2b() }),
-      app: { bundleId: 'com.example.app', appPath: 'build/app-debug.apk' },
+      engine: mobile({ platform: 'android', device: e2b(), app: { bundleId: 'com.example.app', appPath: 'build/app-debug.apk' } }),
     },
   ],
   workers: 4,
@@ -57,7 +56,7 @@ export default {
 
 ## 在浏览器中运行网页端测试目标
 
-每个工作进程都有独立的 Chromium 沙箱，每次尝试都会在其中获得新的浏览器上下文，与本地运行相同。使用 `scope: 'attempt'` 时，每次尝试会获得新的沙箱（[该作用域的限制](/reference/web)）。
+每个工作进程都有独立的 Chromium 沙箱，每次尝试都会在其中获得新的浏览器上下文，与本地运行相同。使用 `scope: 'attempt'` 时，每次尝试会获得新的沙箱（[该作用域的限制](/reference/web#pick-a-lease-scope)）。
 
 在安装了网页端引擎的项目中安装此集成：
 
@@ -75,7 +74,7 @@ bun add -d e2e @e2e-dev/web @e2e-dev/e2b e2b
 ```
 </CodeGroup>
 
-从 Playwright 镜像构建一次浏览器模板。使用与你的 `@e2e-dev/web` 所用 Playwright 版本对应的镜像标签，并为模板分配 4 GB 内存，如下所示：
+从包含 Chromium 的 Playwright 镜像构建一次浏览器模板，并为模板分配 4 GB 内存，如下所示：
 
 ```ts title="build-template.ts"
 import { Template, defaultBuildLogger } from 'e2b';
@@ -99,8 +98,7 @@ export default {
   targets: [
     {
       name: 'e2b-web',
-      engine: web({ browser: e2bBrowsers() }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: e2bBrowsers(), app: { url: 'https://staging.example.com' } }),
     },
   ],
   workers: 4,
@@ -143,7 +141,7 @@ export default {
   <Card title="托管设备" icon="mobile" href="/mobile#hosted-devices">
     设备提供方如何租用设备。
   </Card>
-  <Card title="托管浏览器" icon="globe" href="/reference/web">
+  <Card title="托管浏览器" icon="globe" href="/reference/web#hosted-browsers">
     浏览器提供方如何租用浏览器。
   </Card>
 </CardGroup>

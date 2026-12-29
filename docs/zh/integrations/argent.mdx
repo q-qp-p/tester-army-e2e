@@ -1,16 +1,17 @@
 ---
-title: 在 Argent Cloud 上测试 iOS 应用
+title: 在 Argent Cloud 上测试移动应用
 sidebarTitle: Argent Cloud
-description: "使用 @e2e-dev/argent-cloud 在 Argent Cloud 托管的 iOS 模拟器上运行 e2e 移动应用测试，自动安装你的应用并在结束后释放每台机器。"
+description: "使用 @e2e-dev/argent-cloud 在 Argent Cloud 托管的 iOS 模拟器和 Android 模拟器上运行 e2e 移动应用测试，自动安装你的应用并在结束后释放每台设备。"
 ---
 
-`@e2e-dev/argent-cloud` 在 [Argent Cloud](https://argent.swmansion.com) 的模拟器上运行你的 iOS 测试。每个工作进程都会获得独立的云端机器和模拟器，并预先安装好你的应用。运行结束时机器会被释放。
+`@e2e-dev/argent-cloud` 在 [Argent Cloud](https://argent.swmansion.com) 的 iOS 模拟器和 Android 模拟器上运行你的移动端测试。每个工作进程都会获得独立的云端设备，并预先安装好你的应用。运行结束时设备会被释放。
 
 ## 环境要求
 
 - 一个 Argent Cloud API 密钥。
 - Apple 芯片 Mac，或运行 glibc 2.35 及以上版本的 x86_64 / arm64 Linux（例如 Ubuntu 22.04）。运行测试无需 Xcode。不支持 Intel Mac。
-- 为 iOS 模拟器构建的应用。
+- 为 iOS 模拟器构建的应用，或 Android APK。
+- 对于 Android，需要在 `PATH` 或 Android SDK 中提供来自 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 的 `adb`。无需本地模拟器。
 
 ## 配置
 
@@ -41,7 +42,9 @@ description: "使用 @e2e-dev/argent-cloud 在 Argent Cloud 托管的 iOS 模拟
   在 CI 中，请将该密钥存为机密值。缺少该密钥时，运行会以 `INVALID_CONFIG` 失败。
   </Step>
 
-  <Step title="为模拟器构建应用">
+  <Step title="构建应用">
+  <Tabs>
+  <Tab title="iOS">
   为 iOS 模拟器构建 `.app`，例如在 Mac 上运行：
 
   ```bash
@@ -51,10 +54,21 @@ description: "使用 @e2e-dev/argent-cloud 在 Argent Cloud 托管的 iOS 模拟
   ```
 
   构建产物位于 `build/Build/Products/Debug-iphonesimulator/HelloApp.app`。
+  </Tab>
+  <Tab title="Android">
+  使用你的 Gradle 项目构建 APK：
+
+  ```bash
+  ./gradlew assembleDebug
+  ```
+
+  构建产物位于 `app/build/outputs/apk/debug/app-debug.apk`。
+  </Tab>
+  </Tabs>
   </Step>
 
   <Step title="将测试目标指向 Argent Cloud">
-  在移动端引擎上设置 `device: argent()`，并将 `appPath` 指向你的构建产物。以下配置运行来自 [with-swiftui 示例](https://github.com/e2e-inc/e2e/tree/main/examples/with-swiftui)的应用。
+  在移动端引擎上设置 `device: argent()`，并将 `app.appPath` 指向你的构建产物。以下配置运行来自 [with-swiftui 示例](https://github.com/e2e-inc/e2e/tree/main/examples/with-swiftui)的应用。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -64,14 +78,33 @@ import { argent } from '@e2e-dev/argent-cloud';
 export default {
   targets: [{
     name: 'ios',
-    engine: mobile({ platform: 'ios', device: argent() }),
-    app: {
-      bundleId: 'dev.e2e.examples.swiftui',
-      appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
-    },
+    engine: mobile({
+      platform: 'ios',
+      device: argent(),
+      app: {
+        bundleId: 'dev.e2e.examples.swiftui',
+        appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
+      },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
+```
+
+  对于 Android，将 `platform` 设置为 `'android'`，并将 `app.appPath` 指向你的 APK：
+
+```ts
+{
+  name: 'android',
+  engine: mobile({
+    platform: 'android',
+    device: argent(),
+    app: {
+      bundleId: 'dev.e2e.examples.compose',
+      appPath: 'app/build/outputs/apk/debug/app-debug.apk',
+    },
+  }),
+}
 ```
   </Step>
 
@@ -90,7 +123,7 @@ export default {
   ```
   </CodeGroup>
 
-  在某台机器上首次运行时，会从 GitHub 下载 agent-device 的 iOS 运行器。之后的运行会立即启动。
+  在某台机器上首次运行 iOS 测试时，会从 GitHub 下载 agent-device 的 iOS 运行器。之后的运行会立即启动。
   </Step>
 </Steps>
 
@@ -118,15 +151,18 @@ test('greets the name you type', async ({ app, screen }) => {
 
 | 选项 | 默认值 | 用途 |
 | --- | --- | --- |
-| `device` | 已启动的 iPhone，否则为最新 iOS 上的第一台 iPhone | 按名称指定要租用的模拟器，例如 `'iPhone 17 Pro'`。 |
-| `acquireTimeout` | `600` | 等待空闲机器的秒数。 |
-| `reversePorts` | 无 | 模拟器可访问的本地端口，例如 Metro 的 `8081`。 |
+| `device` | iOS：已启动的 iPhone，否则为最新 iOS 上的第一台 iPhone。Android：Argent Cloud 的默认手机 | 在 iOS 上为模拟器名称，例如 `'iPhone 17 Pro'`。在 Android 上为预设 ID，例如 `'pixel_tablet'`。 |
+| `apiLevel` | Argent Cloud 为该设备设置的默认值 | Android API 级别，例如 `36`。仅限 Android。 |
+| `acquireTimeout` | `600` | 等待空闲设备的秒数。 |
+| `reversePorts` | 无 | 设备可访问的本地端口，例如 Metro 的 `8081`。 |
 | `argentCloud` | `ARGENT_CLOUD_BIN`，否则使用已安装的客户端 | `argent-cloud` 可执行文件的路径。 |
+
+要列出 Android 预设和 API 级别，请先使用 `npx argent-cloud login` 登录，然后运行 `npx argent-cloud configs`。
 
 ## 在 CI 中运行
 
 - 将 `ARGENT_CLOUD_API_KEY` 存储为机密值。
-- 在作业之间缓存运行器，使每个作业跳过下载：
+- 对于 iOS，在作业之间缓存运行器，使每个作业跳过下载：
   - macOS：`~/Library/Caches/e2e-argent/runner-*`
   - Linux：`$XDG_CACHE_HOME/e2e-argent/runner-*`，默认为 `~/.cache/e2e-argent/runner-*`
 
@@ -158,11 +194,12 @@ test('greets the name you type', async ({ app, screen }) => {
 </Accordion>
 
 <Accordion title="机器与清理">
-- 每个运行测试的工作进程都会获得独立的 `argent-cloud` 会话、一台 Argent Cloud 机器，以及测试运行器上独立的 agent-device 守护进程。
-- 提供方使用与移动端引擎相同的 agent-device 版本，并在租用机器前进行检查。
-- 运行结束或中断时，每台机器都会被释放。如果测试运行器进程先终止，或释放过程无法退出登录，看门狗会负责将其释放。
+- 每个运行测试的工作进程都会获得独立的 `argent-cloud` 会话、一台 Argent Cloud 机器或模拟器，以及测试运行器上独立的 agent-device 守护进程。
+- 提供方使用与移动端引擎相同的 agent-device 版本，并在租用前进行检查。
+- Android 模拟器在每次租用前都会被清空。提供方会将其连接到本地 `adb` 服务器，并在释放时断开连接。
+- 运行结束或中断时，每台设备都会被释放。如果测试运行器进程先终止，或释放过程无法退出登录，看门狗会负责将其释放。
 - 租用失败时，其日志会保存在缓存的 `logs` 目录中，仅限你本人读取，最多保留最新的 20 份。
-- 除非 `DEVELOPER_DIR` 指向完整的 Xcode，否则请保持其未设置状态。没有 Xcode 时，提供方会使用替代实现。
+- 对于 iOS，除非 `DEVELOPER_DIR` 指向完整的 Xcode，否则请保持其未设置状态。没有 Xcode 时，提供方会使用替代实现。
 </Accordion>
 
 ## 下一步

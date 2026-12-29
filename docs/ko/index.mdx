@@ -34,17 +34,16 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
 - **테스트 유지보수가 줄어듭니다.** 깨지기 쉬운 셀렉터와 대기 연쇄 대신
   사용자 목표를 적습니다. UI가 바뀌면 에이전트가 맞추므로 고쳐야 할 테스트가
   줄어듭니다.
-- **재실행이 빠르고 저렴합니다.** `agent.act` 스텝이 통과하고 이후 확인이
+- **재실행이 빠르고 저렴합니다.** `agent.act` 스텝이 통과하고 그 확인이
   결과를 검증하면, e2e는 [기록된 동작을 캐시](/cache)합니다. 이후 실행은
   모델 호출 없이 리플레이하고, 앱이 바뀌었을 때만 에이전트로 폴백합니다.
 
 ## 동작 방식
 
-- **타깃.** 테스트를 한 번 작성해 Chromium, Firefox, WebKit, iOS 시뮬레이터,
-  Android 에뮬레이터에서 실행합니다. [웹 엔진](/web)은 CDP로 Chromium을
-  구동하고 (Firefox와 WebKit은 Playwright로 구동), [모바일 엔진](/mobile)은
-  agent-device로 디바이스를 구동하며, [자체 엔진을 연결](/writing-an-engine)할
-  수도 있습니다.
+- **타깃.** 같은 테스트를 [웹 엔진](/web)으로 Chromium, Firefox, WebKit에서
+  실행하거나, [모바일 엔진](/mobile)으로 iOS 시뮬레이터와 Android
+  에뮬레이터에서 실행합니다. [자체 엔진을 연결](/writing-an-engine)할 수도
+  있습니다.
 - **에이전트 스텝.** `agent.act`는 목표를 완료하고, `agent.assert`,
   `agent.waitFor`, `agent.extract`는 화면을 검사합니다.
   [구독](/subscriptions), [API 키, 또는 로컬 모델](/models)을 가져오면
@@ -67,8 +66,9 @@ CI에서 실행할 수 있습니다.
   모델을 호출하지 않습니다. 기록이 없거나 불완전하거나 오래된 스텝은
   실패합니다.
 - **결정론적 확인.** `expect(locator)`는 모델 없이 로컬에서 실행됩니다.
-  내장 에이전트에서는 `agent.assert`, `agent.waitFor`, `agent.extract`가
-  항상 모델을 호출합니다.
+  `agent.assert`는 바뀌지 않은 화면에서 [확인을 재사용](/cache#assertion-checks)할
+  수 있습니다. 캐시 미스에는 여전히 모델이 필요하며, `agent.waitFor`와
+  `agent.extract`도 마찬가지입니다.
 
 ## 시작하기
 

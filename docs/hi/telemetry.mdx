@@ -83,8 +83,9 @@ CLI ठीक वही पेलोड stderr पर `[telemetry] {...}` के
 इवेंट नहीं भेजते, बल्कि रिपोर्ट लौटाने वाली हर कॉल पर सिर्फ़ एक
 `e2e_run_completed` भेजते हैं।
 
-कमांड, `run()`, या `explore()` के ख़त्म होने पर सारे इवेंट 2 सेकंड की डेडलाइन के
-साथ एक रिक्वेस्ट में जाते हैं। `e2e mcp` और `e2e session` डीमन हर सेशन इवेंट
+कमांड, `run()`, या `explore()` के ख़त्म होने पर सारे इवेंट 5 सेकंड के टाइमआउट के
+साथ एक अलग बैकग्राउंड प्रोसेस से एक रिक्वेस्ट में जाते हैं, ताकि कॉलर नेटवर्क का
+इंतज़ार किए बिना बाहर निकल सके। `e2e mcp` और `e2e session` डीमन हर सेशन इवेंट
 अपनी अलग रिक्वेस्ट में भेजते हैं, और `e2e run --watch` हर रन का इवेंट उस रन के
 ख़त्म होने पर भेजता है।
 
@@ -101,7 +102,7 @@ CLI ठीक वही पेलोड stderr पर `[telemetry] {...}` के
 | प्रॉपर्टी | वैल्यू |
 | --- | --- |
 | `distinct_id` | प्रेफ़रेंस फ़ाइल में स्टोर की गई रैंडम id। इसकी जगह CI में `ci:<vendor>` और फ़्लीट में `fleet:<name>` इस्तेमाल होता है ([फ़्लीट में](#in-a-fleet) देखें) |
-| `project_id` | रिपॉज़िटरी के रूट कमिट का हैश, जो सभी फ़ुल क्लोन में एक जैसा रहता है। git के बाहर और शैलो क्लोन में `null` |
+| `project_id`, `project_id_source` | रिपॉज़िटरी के रूट कमिट का SHA-256 हैश (`root-commit`), जो सभी फ़ुल क्लोन में एक जैसा रहता है। शैलो क्लोन में या git के बाहर, यह कैनोनिकलाइज़ किए गए git रिमोट (`git-remote`) या CI रिपॉज़िटरी स्लग (`ci-env`) के अनसॉल्टेड SHA-256 हैश पर फ़ॉलबैक करता है, जिसमें से क्रेडेंशियल, क्वेरी, और लोकल पाथ हटा दिए जाते हैं। क्योंकि फ़ॉलबैक हैश अनसॉल्टेड है ताकि क्लोन एक ही id शेयर करें, जो कोई किसी रिपॉज़िटरी का होस्ट और स्लग जानता है या अंदाज़ा लगा ले, वह जाँच सकता है कि वह किसी `project_id` से मेल खाता है या नहीं। जब इनमें से कुछ उपलब्ध न हो तो दोनों `null` होते हैं |
 | `session_id` | कमांड के इसी एक बार चलने की रैंडम id |
 | `first_run`, `days_since_first_run` | क्या इस कमांड ने प्रेफ़रेंस फ़ाइल बनाई, और उसके बाद से पूरे दिन। CI में, फ़्लीट में, और उस प्रेफ़रेंस फ़ाइल के लिए जिसमें यह समय दर्ज नहीं होता था, `null` |
 | `os`, `os_release`, `arch`, `cpu_count`, `memory_gb`, `docker`, `wsl`, `tty` | मशीन का टाइप |
@@ -159,7 +160,7 @@ CLI ठीक वही पेलोड stderr पर `[telemetry] {...}` के
 | `tests_failed_as_expected` | वे टेस्ट जिनका फ़ेलियर `test.fail` ने कवर किया, पास में गिने गए |
 | `attempts_total`, `tests_retried` | टेस्ट और सीरियल ग्रुप में रन ने कुल कितने अटेम्प्ट किए, और इनमें से कितनों को एक से ज़्यादा की ज़रूरत पड़ी |
 | `filters_run`, `filters_timed_out`, `filters_failed`, `filters_skipped`, `filters_changed_files`, `tests_left_out_by_filters` | रन ने कितने [टेस्ट फ़िल्टर](/filters) लगाए, कितने टाइमआउट हुए, और कितने फ़ेल हुए; क्या `--changed-since` वाले रन ने उनमें से किसी को भी कॉल नहीं किया, जैसे जब कोई फ़ाइल नहीं बदली; बदलाव में कितनी फ़ाइलें थीं, और फ़िल्टर ने कितने टेस्ट बाहर रखे। फ़िल्टर का नाम, कारण या नोट, कोई पाथ, या कोई कमिट कभी नहीं |
-| `targets`, `platforms`, `engines` | कितने टारगेट, किन प्लेटफ़ॉर्म पर, और किन इंजन और वर्ज़न के साथ: `web`, `ios`, `web@0.6.1`, या आपके अपने इंजन का नाम और वर्ज़न |
+| `targets`, `platforms`, `engines`, `browsers` | कितने टारगेट, किन प्लेटफ़ॉर्म पर, किन इंजन और वर्ज़न के साथ (`web`, `ios`, `web@0.6.1`, या आपके अपने इंजन का नाम और वर्ज़न), और किन ब्राउज़र के साथ (`chromium`, `firefox`, `webkit`, या `other`; बिना ब्राउज़र वाले रन के लिए खाली) |
 | `steps_total`, `steps_agent`, `steps_locator`, `steps_assertion`, `steps_screen`, `steps_app`, `steps_session`, `steps_resource`, `steps_step` | प्रकार के हिसाब से स्टेप की गिनती |
 | `steps_agent_act`, `steps_agent_assert`, `steps_agent_extract`, `steps_agent_waitfor` | एंट्री पॉइंट के हिसाब से एजेंट स्टेप |
 | `tests_with_agent_steps`, `tests_with_act` | चलाए गए कितने टेस्ट ने कोई भी एजेंट स्टेप चलाया, और कितनों ने `agent.act` चलाया |
@@ -173,7 +174,7 @@ CLI ठीक वही पेलोड stderr पर `[telemetry] {...}` के
 | `artifact_bytes` | रन ने जो आर्टिफ़ैक्ट लिखे उनका साइज़ |
 | `errors`, `error_codes` | कितने रन-लेवल एरर, और रन में कहीं भी दिखे अलग-अलग एरर कोड (`LOCATOR_NOT_FOUND`, `APP_UNREACHABLE`, ...), ज़्यादा से ज़्यादा 20 |
 | `primary_error_code` | पहला एरर जिसने रन का स्टेटस तय किया (रन-लेवल एरर, फ़ेल अटेम्प्ट का फ़ैसला, या स्टेप एरर), या साफ़ रन के लिए `null` |
-| `error_kinds` | `ENGINE_FAILURE`, `MODEL_PROVIDER_FAILED`, और `ERROR` के लिए: कोड और मैसेज से एक तय लिस्ट (`auth`, `rate-limit`, `overloaded`, `timeout`, `network`, `server`, `bad-request`, `device`, `daemon`, `browser`, `permission`, `not-found`, `memory`, `other`) के हिसाब से पहचाना गया प्रकार, जैसे `MODEL_PROVIDER_FAILED:rate-limit`। मशीन से सिर्फ़ प्रकार का नाम बाहर जाता है, मैसेज कभी नहीं |
+| `error_kinds` | `ENGINE_FAILURE`, `MODEL_PROVIDER_FAILED`, और `ERROR` के लिए: कोड और मैसेज से एक तय लिस्ट (`auth`, `rate-limit`, `overloaded`, `timeout`, `aborted`, `tls`, `network`, `server`, `bad-request`, `memory`, `filesystem`, `crash`, `disconnect`, `navigation`, `sandbox`, `not-installed`, `permission`, `device`, `daemon`, `browser`, `recording`, `runtime`, `process`, `module`, `not-found`, `assertion`, `type-error`, `reference-error`, `syntax-error`, `range-error`, `other`) के हिसाब से पहचाना गया प्रकार, जैसे `MODEL_PROVIDER_FAILED:rate-limit`। मशीन से सिर्फ़ प्रकार का नाम बाहर जाता है, मैसेज कभी नहीं |
 
 कॉन्फ़िग फ़ीचर, जो कॉन्फ़िग लोड न होने पर नहीं होते। हर एक कोई गिनती, बूलियन, या
 रनर की अपनी ऑप्शन वैल्यू में से एक है, आपका लिखा टेक्स्ट कभी नहीं:
@@ -187,7 +188,7 @@ CLI ठीक वही पेलोड stderr पर `[telemetry] {...}` के
 | `config_reporters`, `config_custom_reporters`, `config_artifact_store` | बिल्ट-इन रिपोर्टर id (`list`, `dot`, `line`, `json`, `junit`, `markdown`, `ctrf`), कॉन्फ़िग कितने रिपोर्टर ऑब्जेक्ट जोड़ता है, और क्या आर्टिफ़ैक्ट स्टोर सेट है |
 | `config_filters` | कॉन्फ़िग कितने टेस्ट फ़िल्टर डिक्लेयर करता है |
 | `config_trace_modes`, `config_video_modes` | सभी टारगेट में अलग-अलग रिकॉर्डिंग मोड (`off`, `on`, `retain-on-failure`, `on-first-retry`, `on-all-retries`) |
-| `config_app_commands`, `config_environments` | कितने टारगेट ऐप कमांड शुरू करते हैं, और अलग-अलग ऐप एनवायरनमेंट (`test`, `staging`, `production`) |
+| `config_services`, `config_environments` | कॉन्फ़िग कितनी सर्विसें डिक्लेयर करता है, और अलग-अलग ऐप एनवायरनमेंट (`test`, `staging`, `production`) |
 
 सिर्फ़ `e2e explore` और `explore()` पर, एक्सप्लोरेशन को क्या दिया गया और क्या मिला
 इसकी गिनती:
@@ -212,7 +213,7 @@ CLI ठीक वही पेलोड stderr पर `[telemetry] {...}` के
 | `client`, `client_version` | वह नाम और वर्ज़न जो MCP क्लाइंट खुद को देता है (`claude-code`, `cursor-vscode`, ...)। क्लाइंट के अपना परिचय देने से पहले `null` |
 | `outcome`, `error_code` | जो सेशन खुल गया था उसके लिए `closed`, या फ़ेलियर के रनर कोड (`APP_UNREACHABLE`, `ENGINE_FAILURE`, ...) के साथ `open-failed` |
 | `ended_by` | `close_session` के लिए `agent`, `idle`, जब सेशन समय सीमा पर पहुँचे या रोका हुआ टेस्ट फिर चले तो `step`, सर्वर बंद होने पर `server`। खोलने में फ़ेल होने पर `null` |
-| `platform`, `engine`, `headed` | टारगेट का प्लेटफ़ॉर्म और अपने वर्ज़न के साथ इंजन, रन की तरह, और क्या UI दिखाया गया |
+| `platform`, `engine`, `browser`, `headed` | टारगेट का प्लेटफ़ॉर्म, अपने वर्ज़न के साथ इंजन, और ब्राउज़र (`chromium`, `firefox`, `webkit`, `other`, या `null`), रन की तरह, और क्या UI दिखाया गया |
 | `attached` | क्या सेशन किसी रोके हुए टेस्ट से जुड़ा था |
 | `duration_ms`, `sessions_open` | सेशन कितनी देर चला, और उसके खुलते समय कितने और सेशन खुले थे |
 | `calls_total`, `calls_failed`, `calls` | टूल कॉल, फ़ेल हुई कॉल, और सेशन के अपने टूल नामों के हिसाब से कॉल: `{"observe": 4, "tap": 9, "locate": 2, "screenshot": 1}` |

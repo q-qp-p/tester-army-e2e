@@ -95,7 +95,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -117,7 +117,7 @@ import { web } from '@e2e-dev/web';
 import { vault } from './support/vault.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -143,7 +143,7 @@ await agent.act('Sign in', {
 
 模型只能看到机密值的名称和用途。模型填入密码时，运行器会要求使用密码字段，并输入实际值。参阅[机密值填入规则](/reference/security#secret-fills)。智能体无法读取安全字段，因此应改为断言登录成功。
 
-截图会遮盖密码字段。应用在其他任何位置显示的值都会传给模型。参阅[填入机密值后的截图](/reference/security#screenshots-after-a-secret-fill)。
+截图不会被遮盖。应用显示的值（例如点击显示密码开关后的内容）会传给模型。参阅[填入机密值后的截图](/reference/security#screenshots-after-a-secret-fill)。
 
 <Warning>
 脱敏依靠字符串匹配。经过变换的值，例如密钥的最后四个字符，仍可能出现。请在准备测试中输入机密值，并断言提交结果。参阅[脱敏的边界](/reference/security#where-redaction-stops)。
@@ -158,7 +158,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   secrets: {
     'stripe-key': process.env.STRIPE_TEST_KEY ?? '',
     'webhook-token': process.env.WEBHOOK_TOKEN ?? '',
@@ -177,9 +177,9 @@ await agent.act('Connect Stripe with the given key', {
 });
 ```
 
-`secrets` 条目可以填入任何可编辑的输入框，请求未配置的机密值会导致步骤失败。由于普通输入框不像密码字段那样会被遮盖，只要值在输入框中可见，截图（包括发送给模型的截图）就会显示该值。`credentials.admin` 和 `secrets.admin` 位于不同的命名空间中。
+`secrets` 条目可以填入任何可编辑的输入框，请求未配置的机密值会导致步骤失败。普通输入框会显示其值，因此截图（包括发送给模型的截图）也会显示该值。`credentials.admin` 和 `secrets.admin` 位于不同的命名空间中。
 
-你也可以将 `secrets.get()` 传给应用的 [`basicAuth`](/web#protected-previews)。参阅 [`app.basicAuth` 中的机密值](/reference/security#secrets-in-app-basicauth)。
+应用的 [`basicAuth`](/web#protected-previews) 密码是一个普通字符串，而不是 `secrets` 条目。`web()` 会自行对其脱敏。参阅 [`app.basicAuth` 中的机密值](/reference/security#secrets-in-app-basicauth)。
 
 ## 为单次运行覆盖值
 

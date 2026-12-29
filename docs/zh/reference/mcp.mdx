@@ -5,7 +5,7 @@ description: "e2e mcp 参考：让 Claude Code、Cursor 等编码智能体检查
 "twitter:image": "https://e2e.com/docs/images/og/reference/mcp.png?v=3d3880edad"
 ---
 
-`e2e mcp` 让 Claude Code、Cursor 等编码智能体在编写测试时检查应用、尝试定位器、运行测试代码行并获取经过遮盖的截图。它通过 stdio 运行，使用项目配置的引擎。配置方法和可以向智能体提出的要求，请参阅[让智能体使用应用](/coding-agents#let-the-agent-use-the-app)。
+`e2e mcp` 让 Claude Code、Cursor 等编码智能体在编写测试时检查应用、尝试定位器、运行测试代码行并获取截图。它通过 stdio 运行，使用项目配置的引擎。配置方法和可以向智能体提出的要求，请参阅[让智能体使用应用](/coding-agents#let-the-agent-use-the-app)。
 
 ```json title=".mcp.json"
 {
@@ -84,13 +84,13 @@ e2e mcp --max-sessions 8 # default: 4
 
 #### `open_session`
 
-未传入 `attach` 时，使用测试目标的配置、引擎和应用命令开始一次新尝试。应用会在其 URL 打开，或在设备上从[固定的应用](/mobile#point-at-your-app)全新启动。它不会安装构建，因此本地设备测试目标需要 `app.bundleId`。返回会话 ID、目录，以及一行标明首个屏幕的信息（修订号、路径和节点数）。[`observe`](#observe) 列出节点，操作结果会报告相对于该屏幕的变化。回复中的目录只列出单个操作的名称和参数；[`tools`](#tools-2) 描述每个工具。摘要会要求智能体在编写或编辑测试前阅读 e2e 技能（`e2e://guide` 或 `.agents/skills/e2e/SKILL.md`）。服务器指令也给出同样说明。
+未传入 `attach` 时，使用测试目标的配置、引擎和已配置服务开始一次新尝试。应用会在其 URL 打开，或在设备上从[固定的应用](/mobile#point-at-your-app)全新启动。它不会安装构建，因此本地设备测试目标需要 `app.bundleId`。返回会话 ID、目录，以及一行标明首个屏幕的信息（修订号、路径和节点数）。[`observe`](#observe) 列出节点，操作结果会报告相对于该屏幕的变化。回复中的目录只列出单个操作的名称和参数；[`tools`](#tools-2) 描述每个工具。摘要会要求智能体在编写或编辑测试前阅读 e2e 技能（`e2e://guide` 或 `.agents/skills/e2e/SKILL.md`）。
 
-摘要会列出应用 URL，包括可用端口 `url` 获分配的端口，以及应用命令：可执行文件、就绪 URL、`env` 和 `inheritEnv` 的名称以及日志文件。它不会输出 `args`、`env` 的值，也不会输出 URL 中的用户信息或查询参数。e2e 不会启动其他应用进程，因此应用使用的数据库需要在外部运行。
+摘要会列出应用 URL（不含用户信息或查询参数）以及会话可用的正在运行的服务。
 
 ```text wrap
-App: http://127.0.0.1:57162/ (port 57162, assigned for the declared port 0).
-Process: app.command "node" (ready at http://127.0.0.1:57162/; env PORT, DATABASE_URL; log .e2e/app.log). e2e starts no other app process for this session; a database or other service the app uses runs outside e2e.
+App: http://127.0.0.1:53187/ (served by service "app").
+Services: app. Every session open on this config file that uses one of them shares it.
 ```
 
 ```txt
@@ -102,10 +102,9 @@ open_session {target: "web", headed: true}
 | `target` | string | 否 | 要打开的测试目标。否则使用 `--target`，再否则使用唯一的测试目标。 |
 | `config` | string（路径） | 否 | 此会话的配置，使用绝对路径或相对于服务器工作目录（客户端 MCP 配置中的 `cwd`）的路径。否则使用 `--config`，再否则像 `e2e run` 一样自动查找。 |
 | `headed` | boolean | 否 | `true` 显示此会话的浏览器或模拟器，`false` 隐藏。未设置时，会话遵循 `--headed`。 |
-| `path` | string | 否 | 在应用 URL 上打开的位置，代替其根路径，例如 `/settings/members`。会话在该页面打开。不能与 `test` 同时使用。 |
+| `path` | string | 否 | 在应用 URL 上打开的位置（或在设备上位于 [`app.linkBase`](/reference/config#linkbase) 下），代替其根路径，例如 `/settings/members`。会话在该页面打开。不能与 `test` 同时使用。 |
 | `test` | string | 否 | 首先运行的一个测试，命名方式与 `e2e run` 的位置参数相同。会话停在测试停止的位置。参阅[运行测试](#running-a-test)。 |
-| `engine` | string 或 object | 否 | 在没有配置文件的目录中指定会话引擎，可以是包名或 `{package, export, options}`。参阅[没有配置时](#without-a-config)。 |
-| `app` | object | 否 | `engine` 会话的被测应用，写法与测试目标的 [`app`](/reference/config#the-app-under-test) 相同。 |
+| `engine` | string 或 object | 否 | 在没有配置文件的目录中指定会话引擎，可以是包名或 `{package, export, options}`，并将被测应用放在 `options.app` 中。参阅[没有配置时](#without-a-config)。 |
 | `attach` | string | 否 | 来自[已暂停测试](#attaching-to-a-held-test)暂停标头的 ID。只传此字段。 |
 
 #### `tools`
@@ -142,7 +141,7 @@ call {tool: "tap", args: {target: "n42"}, session: "<id>"}
 
 #### `close_session`
 
-保存仍在进行的录制，结束尝试并释放引擎。当该会话是应用进程和服务的最后一个使用者时，会停止它们。对附加会话调用它会断开附加并保持测试暂停。
+保存仍在进行的录制，结束尝试并释放引擎。当该会话是服务的最后一个使用者时，会停止这些服务。对附加会话调用它会断开附加并保持测试暂停。
 
 ```txt
 close_session {session: "<id>"}
@@ -168,7 +167,7 @@ close_session {session: "<id>"}
 | [`locate`](#locate) | 尝试语义定位器 |
 | [`run_code`](#run_code) | 在测试 API 上运行 JavaScript |
 | [`test_lines`](#test_lines) | 返回会话的测试代码行 |
-| [`screenshot`](#screenshot) | 返回经过遮盖的视口，可选择保存到文件 |
+| [`screenshot`](#screenshot) | 返回视口，可选择保存到文件 |
 | [坐标工具](#point-tools) | 在截图坐标上操作 |
 | [`start_recording`、`stop_recording`](#recording) | 录制应用视频 |
 | [项目工具](#project-tools) | 你的 `defineTool` 工具 |
@@ -274,7 +273,7 @@ Test lines: 2, 1 failed.
 | --- | --- |
 | `INVALID_ARGUMENT` | 代码无法解析。消息会给出所在行，不执行任何内容。 |
 | `ASSERTION_FAILED` | `expect` 不成立。 |
-| `POLICY_DENIED` | 读取安全字段，例如密码输入框。 |
+| `POLICY_DENIED` | 读取安全字段的值或文本，例如密码输入框。 |
 
 不属于运行器的错误（例如 `TypeError`）会以其名称和抛出位置的行号返回。
 
@@ -305,7 +304,7 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | --- | --- |
 | 未使用 [`test`](#running-a-test) 打开会话 | 对于显式路径或配置的网页端 URL，生成 `screen.navigate(path)`。`file:` 应用使用相对于所配置文件的路径。固定应用以 `app.open()` 开头。 |
 | `tap`、`double_tap`、`long_press`、`right_click`、`hover` | `tap()`、`doubleTap()`、`longPress()`、`secondaryTap()`、`hover()`，包含所有 `modifiers` |
-| 对节点执行 `type` | 普通文本使用 `fill(value)`。已配置的用户名仅在框架外使用 `credentials.user(name).username`。 |
+| 对节点执行 `type` | 普通文本使用 `fill(value)`（当 `replace` 为 `false` 时使用 `tap(); await screen.keyboard.type(value)`）。已配置的用户名仅在框架外使用 `credentials.user(name).username`。 |
 | `type_secret` | 在框架外使用 `fill(credentials.user(name).password)` 或 `fill(secrets.get(name))`，绝不包含值本身 |
 | 对节点执行一次 `press` | `press(key)` |
 | `select`、`check` | `selectOption(label)`、`check()` 或 `uncheck()` |
@@ -318,11 +317,11 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | 两个已列出控件之间的 `drag_at` | `dragTo(locator)` |
 | `swipe_at` | 使用相同逻辑单位的 `screen.swipe({ from, to })`，附带相同注释 |
 
-没有代码行的操作：未指定目标的 `type` 或 `press`、`times` 大于 1 的 `press`、`scroll`、对文本执行的 `scroll_to`、`dismiss_keyboard`、`resize_viewport`（使用引擎的成员设置大小，网页端为 `context.setViewport`）、`switch_tab` 和 `close_tab`（对 `context.screens()` 返回的屏幕调用 `activate()` 和 `close()`）、节点通过键盘接收的 `type` 或 `type_at`、裸坐标上的 `hover_at` 和 `drag_at`（没有对应的 `screen` 调用可重复它们）、落在未列出位置上的 `type_at` 和 `press_at`，以及在首次截图前调用的[坐标工具](#point-tools)。
+没有代码行的操作：未指定目标的 `type` 或 `press`、`times` 大于 1 的 `press`、`scroll`、对文本执行的 `scroll_to`、`dismiss_keyboard`、`resize_viewport`（使用引擎的成员设置大小，网页端为 `context.setViewport`）、`switch_tab` 和 `close_tab`（对 `context.screens()` 返回的屏幕调用 `activate()` 和 `close()`）、`fill` 回退到非输入节点键盘输入的 `type` 或 `type_at`、裸坐标上的 `hover_at` 和 `drag_at`（没有对应的 `screen` 调用可重复它们）、落在未列出位置上的 `type_at` 和 `press_at`，以及在首次截图前调用的[坐标工具](#point-tools)。
 
 #### `screenshot`
 
-以图像形式返回经过遮盖的视口。
+以图像形式返回视口。
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
@@ -333,8 +332,8 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 ```
 
 - 从此之后，每个操作结果都会附带新的截图。
-- 它只遮盖安全字段，填入机密值后也是如此。
-- 文件是第二次全分辨率截取的图像，遮盖方式与 `screen.screenshot` 相同。附带的图像可能会缩小。
+- 截图不会遮盖内容，填入机密值后也是如此。参阅[填入机密值后的截图](/reference/security#screenshots-after-a-secret-fill)。
+- 文件是第二次全分辨率截取的图像。附带的图像可能会缩小。
 
 #### 坐标工具
 
@@ -346,7 +345,7 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | `hover_at` | `x`、`y` | 以相同方式悬停：通过 `performAt` 的 `hover` 类型操作裸坐标，否则按 ID 操作该点下已列出的控件。 | `hover` 操作或指针类型 |
 | `drag_at` | `x`、`y`、`to_x`、`to_y` | 通过 `performAt` 的 `dragTo` 类型从第一个点拖到第二个点。没有该类型时，两点必须落在两个不同的已列出控件上，并按 ID 拖动，否则调用以 `UNSUPPORTED_CAPABILITY` 失败。 | `dragTo` 操作或指针类型 |
 | `swipe_at` | `x`、`y`、`to_x`、`to_y` | 通过 `performAt` 的 `swipeTo` 类型从第一个点滑到第二个点。 | `swipeTo` 指针类型且没有 `dragTo` 类型 |
-| `type_at` | `x`、`y`、`value`；支持键盘的引擎还可使用 `replace` | 按 ID 填入该点下已列出的输入框。支持键盘时，对于其他位置，会先点按以聚焦，再输入；除非设置了 `replace`，否则在光标处输入。不支持键盘时，点下没有已列出控件就会失败。 | `type` 或键盘 |
+| `type_at` | `x`、`y`、`value`；支持键盘的引擎还可使用 `replace` | 按 ID 操作该点下已列出的输入框，除非 `replace` 为 `false`（此时按 ID 轻点控件中心而非 `(x, y)`，并在该次轻点放置光标的位置插入文本；需要 `tap` 和 `keyboard`），否则替换其值。支持键盘时，对于其他位置，会先轻点坐标以聚焦，再输入；除非设置了 `replace`，否则在光标处输入。不支持键盘时，点下没有已列出控件就会失败。 | `type` 或键盘 |
 | `press_at` | `x`、`y`、`key` | 按 ID 将按键发送到该点下已列出的控件。支持键盘时，对于其他位置，会先点按以聚焦，再通过键盘发送按键。 | `press` 或键盘 |
 | `select_at` | `x`、`y`、`value`（选项的可见标签） | 在该点下已列出的类选择控件中选择选项。该处没有已列出控件时会失败。 | `select` |
 
@@ -445,7 +444,7 @@ call {tool: "stop_recording"}
 
 - **插件**。[e2e 插件](/coding-agents#install-the-skill)包含以 `npx -y e2e@<version> mcp` 运行的服务器，即使项目安装了其他版本，它也会运行插件对应的 e2e 发行版。如果不使用插件，请在项目中注册服务器。如果同时使用两者，智能体会看到每个工具出现两次，因此请移除其中一个。
 - **`Connection closed`**。如果客户端报告此错误，且该命令在终端中以 `EBADDEVENGINES` 失败，说明项目的 `devEngines` 锁定了另一个包管理器。请注册该包管理器的命令，例如 `pnpm exec e2e mcp`。
-- **服务**。当配置文件上第一个使用某[服务](/services)的会话打开时，该服务启动；当使用它的所有会话和应用命令都停止后，该服务停止。会话使用其测试目标可见的服务以及这些服务[依赖](/reference/config#services)的任何服务。只要仍有其他正在运行的服务依赖它，该服务就会保持运行，因此每个服务都会在其依赖的服务之前停止。
+- **服务**。当配置文件上第一个使用某[服务](/services)的会话打开时，该服务启动；当使用它的所有会话都关闭后，该服务停止。会话使用其测试目标可见的服务以及这些服务[依赖](/reference/config#services)的任何服务。只要仍有其他正在运行的服务依赖它，该服务就会保持运行，因此每个服务都会在其依赖的服务之前停止。正在运行的服务会保持其启动时的配置，因此要将配置修改应用到该服务，请关闭所有使用它的会话。
 
 服务器也以 `io.github.e2e-inc/e2e` 的名称列在 [MCP Registry](https://registry.modelcontextprotocol.io) 中。从那里安装的客户端会通过 `npx` 运行所列版本，且必须在项目目录中启动。项目仍需安装 e2e 及其引擎，因为配置会导入它们。如果所列版本与项目的 e2e 版本不同，可能会拒绝无法识别的配置键；上面的注册方式则始终匹配。
 
@@ -456,37 +455,37 @@ call {tool: "stop_recording"}
 在没有配置文件的目录中，`open_session` 需要 `engine`。会话在该引擎上使用一个测试目标。其他所有设置均为默认值，因此会话没有凭据、机密值或项目工具。
 
 ```txt
-open_session {engine: "@e2e-dev/web", app: {url: "http://localhost:3000"}}
-open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios"}}, app: {bundleId: "com.example.app"}}
-open_session {engine: "@e2e-dev/desktop", app: {bundleId: "com.apple.calculator"}}
+open_session {engine: {package: "@e2e-dev/web", options: {app: {url: "http://localhost:3000"}}}}
+open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios", app: {bundleId: "com.example.app"}}}}
+open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "com.apple.calculator"}}}}
 ```
 
-服务器的说明会告知智能体可以通过这种方式打开桌面应用，因此即使没有安装 [`desktop-computer-use` 技能](/coding-agents#use-a-desktop-app)，“打开计算器”这样的请求也会由 `e2e mcp` 处理。
+服务器的说明会告知智能体可以通过这种方式打开桌面应用，因此“打开计算器”这样的请求会直接到达 `e2e mcp`（参阅[使用桌面应用](/coding-agents#use-a-desktop-app)）。
 
-对于无需选项的引擎，包名就足够了。要传入选项或指定导出，将 `engine` 写成对象：
+要向工厂传入选项（其中包括被测应用）或指定导出，请将 `engine` 写成对象：
 
 | 字段 | 类型 | 作用 |
 | --- | --- | --- |
 | `package` | string | 要加载的包。可以包含子路径，例如 `@e2e-dev/testmu/web`。 |
 | `export` | string | 要调用的导出。默认：默认导出。 |
-| `options` | object | 工厂接受的选项，与 `e2e.config.ts` 中相同。 |
+| `options` | object | 工厂接受的选项，与 `e2e.config.ts` 中相同，被测应用放在 `app` 中。 |
 
-- **仅提供包名**时，会不带选项调用该包的默认导出。`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop` 和 `@e2e-dev/electron` 以此方式导出工厂。[你自己的引擎](/writing-an-engine#open-it-by-name)也可以这样做。
+- **仅提供包名**时，会不带选项调用该包的默认导出。内置引擎需要被测应用，因此请为其传入 `options`。`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop` 和 `@e2e-dev/electron` 以此方式导出工厂。[你自己的引擎](/writing-an-engine#open-it-by-name)也可以这样做。
 - **选项可以是另一个工厂调用。** 如果选项值包含 `package`，且其他键只有 `export` 和 `options`，服务器就将其视为调用。它会先执行该调用，再将结果作为选项传入。可以用它为引擎提供设备或浏览器提供方：
 
   ```txt
   open_session {
     engine: {package: "@e2e-dev/mobile", options: {
       platform: "ios",
+      app: {bundleId: "com.example.app"},
       device: {package: "@e2e-dev/limrun", export: "limrun", options: {region: "eu"}}
-    }},
-    app: {bundleId: "com.example.app"}
+    }}
   }
   ```
 
-  上面的调用会构建 `mobile({ platform: 'ios', device: limrun({ region: 'eu' }) })`。提供方从服务器环境中读取 API 密钥。
+  上面的调用会构建 `mobile({ platform: 'ios', app: { bundleId: 'com.example.app' }, device: limrun({ region: 'eu' }) })`。提供方从服务器环境中读取 API 密钥。
 - **查找。** 服务器先在项目中查找各个包，再在正在运行的 `e2e` 旁查找，最后在 `~/.e2e/engines` 中查找。如果包缺失，错误会给出供所有项目使用的安装命令，并将 `e2e` 和 `@e2e-dev/core` 固定到服务器版本，例如 `npm install --prefix ~/.e2e/engines @e2e-dev/web e2e@<version> @e2e-dev/core@<version>`。从 `~/.e2e/engines` 导入失败时也会给出相同的命令以刷新安装。运行后请重启服务器。
-- **`app`** 接受测试目标的 [`app`](/reference/config#the-app-under-test) 支持的所有键，例如 [`launchArguments`](/reference/config#launcharguments)、[`permissions`](/reference/config#permissions) 和 [`command`](/reference/config#command)，并按相同方式校验。`@e2e-dev/web` 需要 `url`。`@e2e-dev/mobile` 和 `@e2e-dev/desktop` 需要 `bundleId` 或 `appPath`。`@e2e-dev/electron` 需要 `appPath`，或者在使用 `options: {executablePath}` 指定已打包应用时无需提供。
+- **`options.app`** 接受引擎工厂的 [`app`](/reference/config#the-app-under-test) 支持的键，例如 [`launchArguments`](/reference/config#launcharguments) 和 [`permissions`](/reference/config#permissions)，并按相同方式校验。`@e2e-dev/web` 需要 `url`。`@e2e-dev/mobile` 和 `@e2e-dev/desktop` 需要 `bundleId` 或 `appPath`。`@e2e-dev/electron` 需要 `appPath`，或者在使用 `executablePath` 指定已打包应用时无需提供。没有配置的会话不会启动任何服务：请自行启动应用。
 - **文件。** 项目根目录是服务器的工作目录，会话会在其中写入 `.e2e/`。
 - **测试。** `e2e run` 和 `open_session {test}` 需要配置。要将会话的测试代码行保留为测试，请使用 [`e2e init`](/reference/cli#e2e-init) 写入配置。
 - **多个会话。** 使用 `engine` 打开的会话可以同时运行。基于配置的会话不能与它们同时打开，否则会以 `CONFIG_IN_USE` 失败。
@@ -495,14 +494,14 @@ open_session {engine: "@e2e-dev/desktop", app: {bundleId: "com.apple.calculator"
 | --- | --- |
 | `CONFIG_NOT_FOUND` | `open_session` 未提供 `engine`，且目录中没有配置。 |
 | `ENGINE_NOT_INSTALLED` | `engine` 指定的包在三个查找位置中都不存在。 |
-| `INVALID_ARGUMENT` | `package` 不是包名、`export` 不是导出名、`engine` 与 `target`、`config` 或 `test` 同时提供，或目录中存在配置。提供 `app` 却没有 `engine` 也会触发。 |
-| `INVALID_CONFIG` | 指定的导出不是函数、工厂拒绝了 `options`、引擎工厂未返回引擎，或引擎拒绝了 `app`。导出不是函数时，消息会列出包中的函数。 |
+| `INVALID_ARGUMENT` | `package` 不是包名、`export` 不是导出名、`engine` 与 `target`、`config` 或 `test` 同时提供，或目录中存在配置。 |
+| `INVALID_CONFIG` | 指定的导出不是函数、工厂拒绝了 `options`、引擎工厂未返回引擎，或工厂拒绝了 `options.app`。导出不是函数时，消息会列出包中的函数。 |
 
 ## 输出
 
 - 面向操作者的输出写入 stderr，前缀为 `e2e mcp:`。Stdout 只传输协议。
 - 你的代码通过 `console`、`process.stdout` 或 `process.stderr` 写入的内容（配置的顶层代码、项目工具、会话运行的测试）会写入 stderr，并对机密值脱敏。
-- 配置加载期间输出的内容会在加载完成后显示。如果加载失败，则不显示这些输出，因为配置中的机密值尚不明确。
+- 配置加载期间输出的内容会立即显示，早于配置自身的机密值可被脱敏的时机。
 - 会话测试留下的被拒绝 Promise 会使该测试失败，与正常运行相同。在测试体结束后才被拒绝的 Promise，会在 `close_session` 结果中显示为一行 `UNHANDLED_REJECTION`，并在会话关闭后向 stderr 发出警告。任何其他未捕获错误，包括任何会话运行测试前发生的 Promise 拒绝，都会在脱敏后记录并关闭服务器。
 
 <Note>
@@ -519,9 +518,11 @@ open_session {engine: "@e2e-dev/desktop", app: {bundleId: "com.apple.calculator"
 - 空闲 30 分钟后，
 - 4 小时后，
 - 客户端断开连接时，
-- 收到 SIGINT 或 SIGTERM 时。
+- 收到 SIGINT、SIGTERM 或 SIGHUP 时。
 
-客户端关闭服务器的 stdin 或终止时，会断开连接。此时所有会话都会关闭，会话启动的应用命令会停止，服务器随后退出。
+空闲与存活时长限制适用于自行开启尝试的会话。
+
+客户端关闭服务器的 stdin 或终止时，会断开连接。此时所有会话都会关闭，会话启动的服务会停止，服务器随后退出。
 
 会话执行与测试相同的规则：
 
@@ -574,7 +575,7 @@ On screen, closest to what the locator asked for:
 - **测试代码行。** 测试自身的步骤不会输出[测试代码行](#test_lines)。会话的代码行从智能体的第一个操作开始，`test_lines` 会将它们作为接续测试的代码行返回。
 - **清理。** `afterEach` 钩子、测试夹具清理和 `afterAll` 钩子会在 `close_session` 或会话自行关闭时运行。它们的失败会显示为 `Cleanup (afterEach)` 和 `Cleanup (afterAll)` 行。
 - **重新运行。** 先 `close_session`，再调用 `open_session {test}`。每个会话都会重新加载配置和测试文件，包括它们导入的文件。
-- **回放缓存。** 测试像正常运行的首次尝试一样读写缓存：步骤会回放，后续检查通过后会保存新的录制记录。失败会移除未被任何检查确认的条目。缓存在测试体结束时完成处理，因此 `afterEach` 中的检查不会确认任何内容。[`cache.strict`](/reference/config#cache) 与正常运行一样生效。
+- **回放缓存。** 测试像正常运行的首次尝试一样读写缓存：步骤会回放，测试体通过后会保存新的录制记录。失败会移除未被任何检查确认的条目。缓存在测试体结束时完成处理，因此 `afterEach` 中的检查不会确认任何内容。[`cache.strict`](/reference/config#cache) 与正常运行一样生效。
 - **应用错误。** 对测试启用 [`failOnAppError`](/reference/config#failonapperror) 时，应用抛出的未捕获错误会在测试体结束时使测试失败。测试通过后，如果应用在会话工具驱动期间或清理期间抛出错误，`close_session` 会将其报告为 `Cleanup (afterEach): APP_ERROR` 行。测试遗留打开的客户端会保持打开直到此时，并在该检查前关闭。
 - **不包含的内容。** 没有测试结果、报告、追踪记录页面或[应用日志文件](/reference/config#app-log-files)。重试以及测试的 `trace` 和 `video` 模式不适用。失败截图和 `screen-at-failure.txt` 写入会话的产物目录。
 - **截图。** 对于 `toHaveScreenshot`，每个会话都视为独立的一次运行：一个会话写入的基准会在下一个会话中用于比较。
@@ -590,14 +591,14 @@ On screen, closest to what the locator asked for:
 
 ## 在会话旁运行测试
 
-`e2e run` 运行测试套件期间，会话可以保持打开，方便智能体之后直接前往失败的屏幕。在网页端，两者能否同时运行取决于测试目标的 `app`：
+`e2e run` 运行测试套件期间，会话可以保持打开，方便智能体之后直接前往失败的屏幕。在网页端，两者能否同时运行取决于应用的 [`server()`](/reference/config#server) 服务：
 
-| 测试目标的 `app` | 会话打开时运行 `e2e run` |
+| 应用 | 会话打开时运行 `e2e run` |
 | --- | --- |
-| 没有 `command` | 两者共享你自己启动的服务器。 |
-| 端口为 [`0`](/web#let-the-runner-pick-the-port) 的 `url` | 各自启动自己的服务器。像 `next dev` 这样的服务器不允许在同一目录下运行两个实例。 |
-| 带 [`reuseExisting: true`](/web#starting-your-app) 的 `command` | 测试运行复用会话的服务器。关闭会话会停止该服务器。 |
-| 固定端口且未设 `reuseExisting` 的 `command` | 因端口已被占用而失败。 |
+| 没有 `server()` | 两者共享你自己启动的服务器。 |
+| 不带 `port` 的 `server()` | 各自在自己的端口上启动自己的服务器。 |
+| 固定 `port` 且带 [`reuseExisting: true`](/web#starting-your-app) 的 `server()` | 测试运行复用会话的服务器。关闭会话会停止该服务器。 |
+| 固定 `port` 且未设 `reuseExisting` 的 `server()` | 以 `APP_ALREADY_RUNNING` 失败。 |
 
 - 在 CI 中，e2e 会忽略 `reuseExisting`，因此固定端口的行为与最后一行相同。
 - 如果运行会与会话在端口或移动设备上发生冲突，请先关闭会话。
@@ -619,8 +620,8 @@ On screen, closest to what the locator asked for:
 - 同时打开的会话共享一份配置：凭据和机密值通过每个进程中的同一个注册表解析。
 - 服务器关闭时，会取消并等待仍在打开的会话，关闭所有会话，并拒绝新会话。被取消的打开操作会在其启动的内容停止后失败（例如仍在等待 `readyUrl` 的应用命令）。
 - 每个会话都会重新加载配置，包括通过路径导入的文件，例如展开使用的基础配置，因此各自获得独立的引擎实例。运行测试的会话会以相同方式加载测试文件。在包内部创建的引擎则是所有会话共享的一个实例。
-- 使用同一应用命令的会话共享其进程：第一个会话启动它，最后一个会话关闭时停止它。声明端口为 `0` 的 URL 会在每个会话中获得独立端口，因此也有独立进程。如果所有等待共享启动的会话都放弃了等待，该启动会被取消，下一个会话会重新启动它。
-- 当共享应用命令自行退出时（包括退出码 `0`，与 `e2e run` 中相同），服务器会停止其进程组中剩余的进程（在 macOS 和 Linux 上），以警告记录此次退出（如果命令设置了 [`log`](/web#let-the-runner-start-it)，还会附带命令最近的输出），并在下一个会话时重新启动该命令。已经打开的会话不会重启；在固定端口上，它们下一次加载页面只有在退出后打开的会话保持打开期间才能访问到重启后的应用，因为关闭最后一个较新的会话会停止重启后的命令。请关闭并重新打开旧会话以保持重启后的命令运行并干净地重新开始。
+- 同一配置文件上的会话共享各自所需的每个服务：第一个需要它的会话会启动它，最后一个使用它的会话关闭时停止它。会话仅启动其测试目标需要的服务。
+- 当共享 `server()` 自行退出时（包括退出码 `0`，与 `e2e run` 中相同），服务器会停止其进程组中剩余的进程（在 macOS 和 Linux 上），以警告记录此次退出（如果进程设置了 [`log`](/web#let-the-runner-start-it)，还会附带其最近的输出），并在下一个需要它的会话打开时重新启动它。已经打开的会话不会重启。若未设置固定 `port`，重启后的服务器会监听新端口，因此请关闭并重新打开旧会话以访问它。
 - 在移动端，每个会话需要独立的模拟器：为每台设备声明一个测试目标，各自指定 `device`，并在各自的测试目标上打开会话。如需驱动已被 agent-device 会话持有的设备，请将 `AGENT_DEVICE_SESSION` 或引擎的 [`session`](/reference/mobile#session) 设为该会话。
 
 ## 资源
@@ -636,7 +637,7 @@ On screen, closest to what the locator asked for:
 | `0` | 客户端断开连接（无论是否有会话打开），或首次信号使其正常关闭。 |
 | `1` | 未捕获错误使服务器关闭。 |
 | `2` | 命令行无效。 |
-| `130` | 第二次 `SIGINT` 或 `SIGTERM` 在终止受管应用进程组后中断关闭流程。 |
+| `130` | 在先前的 `SIGINT`、`SIGTERM` 或 `SIGHUP` 之后，收到 `SIGINT` 或 `SIGTERM` 会终止受管服务器进程组并中断关闭流程。 |
 | 错误的[类别代码](/reference/cli#exit-codes) | 启动失败。 |
 
 配置和引擎失败会作为工具错误返回，使用与 CLI 输出相同的代码。

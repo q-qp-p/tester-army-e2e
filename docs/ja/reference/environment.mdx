@@ -63,8 +63,8 @@ CI モードを有効にします。
 
 - `retries` と `workers` のデフォルトが 1 になります。
 - `cache` のデフォルトが `read-only` になります。
-- フォーカス指定されたテストは `ONLY_IN_CI` になります。
-- アプリのコマンドの `reuseExisting` は無視されます。
+- 選択されたターゲットが実行するフォーカス指定されたテストは `ONLY_IN_CI` になります。
+- `server()` サービスの `reuseExisting` は無視されます。
 
 ### リプレイキャッシュ
 
@@ -85,7 +85,7 @@ CI モードを有効にします。
 
 | 変数 | 例 | 判定 | 効果 |
 | --- | --- | --- | --- |
-| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | `e2e session` がソケット、ベアラー・トークンのメタデータ、秘匿済みクラッシュログを保存するディレクトリです。デフォルトは POSIX では `$TMPDIR/e2e-session-<uid>`、Windows では `%LOCALAPPDATA%\e2e\sessions` です。POSIX では所有者が自分かつモード `0700` の実ディレクトリである必要があり、満たさない場合コマンドは `POLICY_DENIED` で失敗します |
+| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | `e2e session` がソケット、ベアラー・トークンのメタデータ、秘匿済みクラッシュログを保存するディレクトリです。デフォルトは POSIX では `$TMPDIR/e2e-session-<uid>`、Windows では `%LOCALAPPDATA%\e2e\sessions` です。POSIX では所有者が自分かつモード `0700` の実ディレクトリである必要があり、満たさない場合コマンドは `POLICY_DENIED` で失敗します。また Unix ソケットパスに収まる長さ（22 バイトのソケット名を含め macOS は 104 バイト、Linux は 108 バイト）である必要があり、超える場合は `e2e session open` が `INVALID_CONFIG` で失敗します |
 | `LOCALAPPDATA` | `LOCALAPPDATA=C:\Users\ada\AppData\Local` | value | `E2E_SESSION_DIR` が未設定のときに Windows で `e2e session` が使う既定の親ディレクトリ（`%LOCALAPPDATA%\e2e\sessions`）です |
 
 ### 診断
@@ -157,9 +157,10 @@ CI モードを有効にします。
 | --- | --- | --- | --- |
 | `E2E_DEVICE` | `E2E_DEVICE=emulator-5554` | value | すべての `mobile()` ターゲットが `device` オプションの代わりに実行する、単一のローカルシミュレーター、エミュレーター、または実機を名前または ID で指定します。プロバイダーからデバイスをリースするターゲットでは無視されます。`e2e run --device` が設定します |
 | `AGENT_DEVICE_SESSION` | `AGENT_DEVICE_SESSION=qa` | value | agent-device 独自の変数です。`@e2e-dev/mobile` もこれを読み取り、すべてのローカル `mobile()` ターゲットを、すでに開いているその agent-device セッション内（名前またはアドレス指定）の 1 ワーカーで実行し、終了後もセッションを開いたままにします。ターゲットの [`session`](/reference/mobile#session) オプションより優先されます。空の値は無視され、プロバイダーからデバイスをリースするターゲットでも無視されます |
-| `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Playwright のブラウザキャッシュです。エンジンの `provision` フックがこの設定に従います |
-| `PLAYWRIGHT_SKIP_BROWSER_GC` | `PLAYWRIGHT_SKIP_BROWSER_GC=0` | value | エンジンがブラウザをインストールするときのデフォルトは `1` で、キャッシュ内のほかのブラウザを残します。`0` ならインストール時にそれらを削除できます |
-| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | `@e2e-dev/web`（Chromium）と `@e2e-dev/electron` が `.webm` 動画録画のエンコードに使う VP9 対応の `ffmpeg` 実行ファイルです。未設定の場合、エンジンはキャッシュ済みの固定ビルド、`PATH`、Playwright がインストールした ffmpeg（`@e2e-dev/web`）の順に探し、なければ初回録画時に GitHub Releases から固定ビルドをダウンロードします |
+| `E2E_BROWSERS_PATH` | `E2E_BROWSERS_PATH=~/e2e-browsers` | value | `@e2e-dev/web` がダウンロードするブラウザビルド、および `@e2e-dev/web` と `@e2e-dev/electron` がダウンロードする `ffmpeg` の保存ディレクトリです。デフォルトは macOS で `~/Library/Caches/e2e/browsers`、Linux で `$XDG_CACHE_HOME/e2e/browsers` または `~/.cache/e2e/browsers`、Windows で `%LOCALAPPDATA%\e2e\browsers` です。`e2e run` と `e2e doctor` は相対パスをプロジェクトルート基準で解決し、インストールコマンドはカレントディレクトリ基準で解決します。[ブラウザのインストール](/reference/web#installing-browsers)を参照してください |
+| `E2E_DOWNLOAD_HOST` | `E2E_DOWNLOAD_HOST=https://mirror.example.com` | value | Chrome for Testing および `downloads.e2e.com` からのブラウザダウンロードで、アーカイブパスを維持したままオリジンを置き換える HTTP または HTTPS のベース URL です。[ブラウザのインストール](/reference/web#installing-browsers)を参照してください |
+| `HTTPS_PROXY` | `HTTPS_PROXY=http://proxy.example.com:8080` | value | HTTPS ブラウザダウンロード用のプロキシです。`NODE_USE_ENV_PROXY=1` が必要です |
+| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | `@e2e-dev/web` と `@e2e-dev/electron` が `.webm` 動画録画のエンコードに使う VP9 対応の `ffmpeg` 実行ファイルです。未設定の場合、エンジンはキャッシュ済みの固定ビルド、`PATH` の順に探し、なければ初回録画時に GitHub Releases から固定ビルドをダウンロードします |
 | `KERNEL_API_KEY` | `KERNEL_API_KEY=<key>` | value | `@e2e-dev/kernel` の `kernel()` がブラウザを作成する API キーです。未設定の場合、ブラウザのリースに失敗します。[Kernel](/integrations/kernel) を参照してください |
 | `NOTTE_API_KEY` | `NOTTE_API_KEY=<key>` | value | `@e2e-dev/notte` の `notte()` がセッションを開始する API キーです。未設定の場合、ブラウザのリースに失敗します。[Notte](/integrations/notte) を参照してください |
 | `NOTTE_API_URL` | `NOTTE_API_URL=<url>` | value | `notte()` が呼び出す Notte API の URL です。デフォルトは `https://api.notte.cc` です |
@@ -194,6 +195,6 @@ CI モードを有効にします。
 
 ## アプリのプロセスが継承する変数
 
-アプリの `command` には `PATH`、`HOME`、`TMPDIR`、`TMP`、`TEMP`、`SystemRoot`、`COMSPEC` に加えて、`command.inheritEnv` に一致する変数と、`command.env` で設定した値を渡します。
+[`server()`](/reference/config#server) のプロセスには `PATH`、`HOME`、`TMPDIR`、`TMP`、`TEMP`、`SystemRoot`、`COMSPEC` に加えて、その `inheritEnv` に一致する変数と、`env` で設定した値を渡します。
 
-`APP_URL` を読み取るのは汎用 Web のひな形であり、ランナーではありません。`e2e init` が検出した Next.js や Vite のアプリを起動できる場合、代わりにリテラルの `app.url` を書き込みます。開発サーバーで `APP_URL` が必要な場合は、`command.env` を通して渡してください。
+`APP_URL` を読み取るのは汎用 Web のひな形であり、ランナーではありません。`e2e init` が検出した Next.js や Vite のアプリを起動できる場合、代わりに `app` の `server()` サービスを書き込みます。開発サーバーで `APP_URL` が必要な場合は、サービスの `env` を通して渡してください。

@@ -36,7 +36,7 @@ bun add -d resend
 接下来，使用 `registerProviderKey` 注册该 API 密钥，使 e2e 从报告、追踪记录和模型输入中将其脱敏，然后通过 `inheritEnv` 将其传递给应用：
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { registerProviderKey } from 'e2e/agent';
 import { web } from '@e2e-dev/web';
 
@@ -44,21 +44,15 @@ registerProviderKey('resend', process.env.RESEND_API_KEY);
 
 export default defineConfig({
   projectId: 'dev.example.signup',
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          inheritEnv: ['RESEND_API_KEY'],
-          env: { PORT: '{port}' },
-        },
-      },
-    },
-  ],
+  services: {
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      inheritEnv: ['RESEND_API_KEY'],
+      env: ({ port }) => ({ PORT: String(port) }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
@@ -150,7 +144,7 @@ expect(email?.html).toContain('Confirm your email');
   <Card title="重试代码块" href="/reference/expect#retrying-a-block">
     了解 `toPass()` 如何重试断言，直到通过或测试超时。
   </Card>
-  <Card title="配置参考" href="/reference/config#command">
-    了解如何在 `app.command` 上使用 `inheritEnv` 和 `env` 向应用传递环境变量。
+  <Card title="配置参考" href="/reference/config#server">
+    了解如何在应用的 `server()` 服务上使用 `inheritEnv` 和 `env` 向应用传递环境变量。
   </Card>
 </CardGroup>

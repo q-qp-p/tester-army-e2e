@@ -66,10 +66,10 @@ bunx add-mcp --global --name testerarmy https://tester.army/mcp
 
 | TesterArmy | e2e |
 | --- | --- |
-| Web プロジェクトの `url` | `web()` ターゲットの `app: { url }` |
-| モバイルプロジェクトとアップロード済みビルド | `app: { bundleId, appPath }` を持つ `mobile({ platform })` ターゲット。アプリは自分でビルドし、`app.install()` でインストール。[モバイル](/mobile)を参照 |
-| 固定の環境（Staging、QA） | 環境ごとに独自の `app.url` を持つターゲット。`--target staging` で 1 つを実行 |
-| PR のプレビュー環境 | `app.url` にプレビュー URL を設定する CI ジョブ。[保護されたプレビュー](/web#protected-previews)を参照 |
+| Web プロジェクトの `url` | `web({ app: { url } })` |
+| モバイルプロジェクトとアップロード済みビルド | `mobile({ platform, app: { bundleId, appPath } })`。アプリは自分でビルドし、`app.install()` でインストール。[モバイル](/mobile)を参照 |
+| 固定の環境（Staging、QA） | 環境ごとに独自の `web({ app: { url } })` を持つターゲット。`--target staging` で 1 つを実行 |
+| PR のプレビュー環境 | `web({ app: { url } })` にプレビュー URL を渡す CI ジョブ。[保護されたプレビュー](/web#protected-previews)を参照 |
 | `login` 認証情報 | `credentials` のエントリー。TesterArmy はパスワードや TOTP シークレットを返さないため、環境変数から読み取る。[認証](/authentication#credentials)を参照 |
 | 認証情報の `totpSecret` | コードを計算する関数を値に持つ `secrets` エントリー。e2e に TOTP 生成器は含まれないため、TOTP ライブラリを追加 |
 | 環境ごとの認証情報の上書き | 1 つの `credentials` エントリーと、環境ごとに設定する `E2E_USER_<NAME>_PASSWORD`。[実行ごとの値の上書き](/authentication#override-a-value-per-run)を参照 |

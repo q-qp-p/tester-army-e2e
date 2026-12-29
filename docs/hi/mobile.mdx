@@ -46,9 +46,9 @@ bunx e2e doctor
 
 ## अपने ऐप को टारगेट करें
 
-टारगेट के `app.bundleId` में अपने ऐप का bundle id या package name सेट करें। टेस्ट
-इसे `app.open()` से लॉन्च करता है, और `app.open({ restart: true })` इसे दोबारा
-लॉन्च करता है।
+`mobile()` के `app.bundleId` में अपने ऐप का bundle id या package name पास करें।
+टेस्ट इसे `app.open()` से लॉन्च करता है, और `app.open({ restart: true })` इसे
+दोबारा लॉन्च करता है।
 
 कोई बिल्ड देने के लिए `appPath` जोड़ें: iOS के लिए `.app` बंडल या Android के लिए
 `.apk`:
@@ -56,16 +56,18 @@ bunx e2e doctor
 ```ts
 {
   name: 'ios',
-  engine: mobile({ platform: 'ios' }),
-  app: {
-    bundleId: 'com.example.app',
-    appPath: './build/MyApp.app', // the iOS .app bundle
-  },
+  engine: mobile({
+    platform: 'ios',
+    app: {
+      bundleId: 'com.example.app',
+      appPath: './build/MyApp.app', // the iOS .app bundle
+    },
+  }),
 }
 ```
 
-डिवाइस टारगेट में `bundleId`, `appPath`, या दोनों होने चाहिए। इंजन अपने-आप कुछ
-इंस्टॉल नहीं करता। हर डिवाइस पर एक बार `app.install()` कॉल करें, एक ऐसे
+`mobile()` में `app.bundleId`, `app.appPath`, या दोनों होने चाहिए। इंजन अपने-आप
+कुछ इंस्टॉल नहीं करता। हर डिवाइस पर एक बार `app.install()` कॉल करें, एक ऐसे
 [`auto: true`](/fixtures#run-a-fixture-for-every-test) वाले फ़िक्स्चर में जो याद
 रखे कि उसने किन डिवाइस पर इंस्टॉल कर दिया है (`context.metadata.deviceId`)। बिना
 पाथ के यह `app.appPath` इंस्टॉल करता है। बिना `bundleId` के, बिल्ड ने जो ऐप
@@ -78,11 +80,14 @@ CI में सूट चलाने के लिए [मोबाइल ज�
 `app.launchArguments` और `app.permissions` हर फ़्रेश लॉन्च पर लागू होते हैं।
 
 ```ts
-app: {
-  bundleId: 'com.example.app',
-  launchArguments: ['-e2e', 'YES'],
-  permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
-},
+engine: mobile({
+  platform: 'ios',
+  app: {
+    bundleId: 'com.example.app',
+    launchArguments: ['-e2e', 'YES'],
+    permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
+  },
+}),
 ```
 
 - लॉन्च आर्गुमेंट iOS पर प्रोसेस आर्गुमेंट होते हैं और Android पर `am start`
@@ -102,7 +107,7 @@ app: {
   `context.alert('accept')` से स्वीकार करें।
 - हर टेस्ट की शुरुआत `app.open()` से करें, जो दोनों को साथ लेकर चलता है।
 - जो आर्गुमेंट बिल्ड मोड चुनते हैं, वे बदल देते हैं कि ऐप क्या है। हर मोड को अपनी
-  अलग `app.identity` दें ताकि उनकी रिकॉर्डिंग अलग-अलग रहें।
+  अलग टारगेट `appIdentity` दें ताकि उनकी रिकॉर्डिंग अलग-अलग रहें।
 
 किसी एक टेस्ट को उसके अपने ऑप्शन के साथ लॉन्च करने के लिए उन्हें `app.open()` में
 पास करें। जो ऑप्शन पास किया जाता है, वह टारगेट की पूरी वैल्यू को बदल देता है:
@@ -141,28 +146,34 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 
 डेवलपमेंट बिल्ड (`expo-dev-client`) डेव लॉन्चर पर खुलता है और अपना JavaScript
 डेव सर्वर से लोड करता है। iOS सिम्युलेटर पर ये लॉन्च आर्गुमेंट सीधे सर्वर खोलते
-हैं और डेव मेन्यू, उसकी ऑनबोर्डिंग शीट और फ़्लोटिंग बटन को बंद कर देते हैं।
-`app.command` सर्वर शुरू करता है:
+हैं और डेव मेन्यू, उसकी ऑनबोर्डिंग शीट, और फ़्लोटिंग बटन को बंद कर देते हैं। एक
+[`server()`](/reference/config#server) सर्विस सर्वर शुरू करती है।
+`autoStart: false` के साथ, सिर्फ़ वही रन इसे शुरू करता है जो ऐसे टारगेट को टेस्ट
+करे जिसके `needs` में इसका नाम हो:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 
+const metro = server({ executable: 'npx', args: ['expo', 'start', '--port', '8081'], port: 8081, host: 'localhost', readyPath: '/status', autoStart: false });
+
 export default {
+  services: { metro },
   targets: [
     {
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: [
-          '--initialUrl', 'http://localhost:8081',
-          '-EXDevMenuShowsAtLaunch', 'NO',
-          '-EXDevMenuIsOnboardingFinished', 'YES',
-          '-EXDevMenuShowFloatingActionButton', 'NO',
-        ],
-        command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
-        readyUrl: 'http://localhost:8081/status',
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: [
+            '--initialUrl', 'http://localhost:8081',
+            '-EXDevMenuShowsAtLaunch', 'NO',
+            '-EXDevMenuIsOnboardingFinished', 'YES',
+            '-EXDevMenuShowFloatingActionButton', 'NO',
+          ],
+        },
+      }),
+      needs: { metro },
     },
   ],
 } satisfies E2EConfig;
@@ -484,8 +495,8 @@ const app = { bundleId: 'com.example.app' };
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app },
-    { name: 'pixel', engine: mobile({ platform: 'android' }), app },
+    { name: 'iphone', engine: mobile({ app, platform: 'ios' }) },
+    { name: 'pixel', engine: mobile({ app, platform: 'android' }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
@@ -505,8 +516,11 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   targets: [{
     name: 'iphone',
-    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
-    app: { bundleId: 'com.example.app' },
+    engine: mobile({
+      platform: 'ios',
+      device: ['iPhone 17', 'iPhone 17 Pro'],
+      app: { bundleId: 'com.example.app' },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -555,7 +569,7 @@ AGENT_DEVICE_SESSION=qa bunx e2e run --target ios
 टारगेट एक वर्कर पर, सेशन के डिवाइस पर चलता है, और रन ख़त्म होने पर सेशन को खुला
 छोड़ देता है। वहाँ `app.close()` उपलब्ध नहीं है, क्योंकि उससे सेशन बंद हो जाएगा:
 नए प्रोसेस के लिए `app.open({ restart: true })` इस्तेमाल करें। आप
-`mobile({ platform: 'ios', session: 'qa' })` में भी खुले सेशन का नाम दे सकते हैं;
+`mobile({ platform: 'ios', session: 'qa', app: { bundleId: 'com.example.app' } })` में भी खुले सेशन का नाम दे सकते हैं;
 [`session`](/reference/mobile#session) देखें।
 
 ## एजेंट टूल
@@ -571,21 +585,21 @@ import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
 const app = { bundleId: 'com.example.app' };
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app });
+const pixel = mobile({ platform: 'android', app });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app },
-    { name: 'pixel', engine: pixel, app },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: mobileTools(iphone, pixel) } },
 } satisfies E2EConfig;
 ```
 
 कॉल उसी इंजन पर जाती हैं जो मौजूदा अटेम्प्ट चला रहा है। `open_app` और `alert`
-डिवाइस का स्टेट बदलते हैं, इसलिए कैश रीप्ले के दौरान भी एजेंट इन्हें लाइव चलाता
-है। [मोबाइल इंजन रेफ़रेंस](/reference/mobile#agent-tools) हर टूल के बारे में
+डिवाइस का स्टेट बदलते हैं, इसलिए कैश रीप्ले वहीं रुक जाता है और एजेंट को हैंड-ऑफ़
+कर देता है। [मोबाइल इंजन रेफ़रेंस](/reference/mobile#agent-tools) हर टूल के बारे में
 बताता है। इनके साथ अपने टूल जोड़ने के लिए [प्रोजेक्ट टूल](/tools) देखें।
 
 ## असली डिवाइस
@@ -610,8 +624,8 @@ bunx agent-device devices --platform ios
 फिर `device` में फ़ोन को उसके नाम या id से लिखें:
 
 ```ts
-mobile({ platform: 'ios', device: 'QA iPhone' })
-mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
+mobile({ platform: 'ios', device: 'QA iPhone', app: { bundleId: 'com.example.app' } })
+mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E', app: { bundleId: 'com.example.app' } })
 ```
 
 id वही है जो उस लिस्ट में दिखती है: iOS पर फ़ोन का हार्डवेयर UDID
@@ -689,8 +703,8 @@ Android पर वह सीरियल जो `adb devices` दिखाता
 `testmu()`। [BrowserStack](/integrations/browserstack) के लिए
 `@e2e-dev/browserstack` से `browserstack()`। [E2B](/integrations/e2b) पर
 Android के लिए `@e2e-dev/e2b` से `e2b()`। [Revyl](/integrations/revyl) के लिए
-`@e2e-dev/revyl` से `revyl()`। [Argent Cloud](/integrations/argent) पर iOS के
-लिए `@e2e-dev/argent-cloud` से `argent()`। किसी दूसरी सर्विस के लिए कुछ दर्जन
+`@e2e-dev/revyl` से `revyl()`। [Argent Cloud](/integrations/argent) के लिए
+`@e2e-dev/argent-cloud` से `argent()`। किसी दूसरी सर्विस के लिए कुछ दर्जन
 लाइनों का एक प्रोवाइडर लिखें, जैसे नीचे के उदाहरण में `hostedDevices`:
 
 ```ts
@@ -702,8 +716,8 @@ mobile({
 
 - हर वर्कर अपना सेशन लीज़ पर लेता है, और सर्विस सेशन के चलने तक बिल करती है।
   `workers` उतना ही रखें जितना सूट भर सके।
-- रीप्ले कैश `app.bundleId` पर key बनाता है, इसलिए लोकल पर बनी रिकॉर्डिंग होस्टेड
-  डिवाइस पर भी रीप्ले होती हैं।
+- रीप्ले कैश डिवाइस पर key नहीं बनाता, इसलिए लोकल पर बनी रिकॉर्डिंग होस्टेड डिवाइस
+  पर उसी टारगेट नाम और `appIdentity` के तहत रीप्ले होती हैं।
 - लीज़ पर लिए गए डिवाइस टेस्ट की टाइमिंग शुरू होने से पहले पैरेलल में वॉर्म अप होते
   हैं।
 
@@ -729,13 +743,13 @@ export interface DeviceLease {
   readonly device?: string;
   /** Device to select inside that daemon by the id agent-device lists it under: a simulator UDID or an Android serial. */
   readonly deviceId?: string;
-  /** Bundle id or package the provider installed itself; skips the target's `app.appPath`. */
+  /** Bundle id or package the provider installed itself; skips the engine's `app.appPath`. */
   readonly installedApp?: string;
 }
 ```
 
 **`acquire`** हर वर्कर स्लॉट के लिए एक साथ रनर प्रोसेस में चलता है। रिक्वेस्ट में
-`platform`, `runId`, `targetName`, `slot`, `slots`, `app` (टारगेट का
+`platform`, `runId`, `targetName`, `slot`, `slots`, `app` (इंजन का
 `app.bundleId`), रिज़ॉल्व किया हुआ `appPath`, `agentDeviceVersion` (उस सर्विस के
 लिए जो चुने हुए वर्ज़न का डीमन शुरू करती है), `projectRoot`, `env`, एक कैंसलेशन
 `signal`, और एक `log` होता है जो रिपोर्टर तक पहुँचता है।
@@ -946,7 +960,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | `test.setup` सेशन सेव करता है, `session:` उसे रीस्टोर करता है | लोकल iOS सिम्युलेटर (ऐप कंटेनर, App Groups, प्रेफ़रेंस, सिम्युलेटर-वाइड कीचेन) और लोकल Android एम्युलेटर या डिवाइस (डीबगेबल बिल्ड के लिए `run-as` से `/data/data/<package>`, या Google APIs एम्युलेटर पर root), और साथ में कोई भी `DeviceProvider` जो `storage` लागू करे। पहले से इंस्टॉल reverse-DNS `app.bundleId` ज़रूरी है। बिल्ट-इन लोकल बैकएंड असली iOS डिवाइस सपोर्ट नहीं करता (`storage` वाला `DeviceProvider` अपना डिवाइस सपोर्ट खुद तय करता है); बिना `storage` वाले होस्टेड प्रोवाइडर सेशन सेव नहीं कर सकते। |
 | सीक्रेट इनपुट | `type_secret` और `screen.getByLabel(...).fill(secret)` डिक्लेयर किए गए सीक्रेट सिक्योर फ़ील्ड में भरते हैं |
 | `--video` WebM स्क्रीनकास्ट लिखता है | `--video` डिवाइस स्क्रीन का MP4 लिखता है (`videoTouches: true` टैप दिखाता है), या डिवाइस प्रोवाइडर की अपनी रिकॉर्डिंग रखता है |
-| कैश पेज पाथ पर एंकर होता है | कैश `<bundle id> / <screen title>` पर एंकर होता है। iOS नेविगेशन बार का टाइटल इस्तेमाल करता है, या बार न होने पर [शीर्ष हेडिंग](/reference/mobile#replay-cache-on-a-device)। Android टूलबार का टाइटल इस्तेमाल करता है |
+| कैश पेज पाथ पर एंकर होता है | कैश ऐप और स्क्रीन टाइटल पर एंकर होता है, जैसे `app / Settings`। iOS नेविगेशन बार या [शीर्ष हेडिंग](/reference/mobile#capabilities) इस्तेमाल करता है, और Android टूलबार |
 
 ### डिवाइस की जानी-पहचानी सीमाएँ
 

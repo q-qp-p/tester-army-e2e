@@ -69,10 +69,10 @@ menghapus, atau menjalankan tes Anda di sana.
 
 | TesterArmy | e2e |
 | --- | --- |
-| `url` proyek web | `app: { url }` pada target `web()` |
-| proyek mobile dan build yang diunggah | target `mobile({ platform })` dengan `app: { bundleId, appPath }`. Anda membangun aplikasinya, dan `app.install()` memasangnya, lihat [Mobile](/mobile) |
-| environment statis (Staging, QA) | satu target per environment, masing-masing dengan `app.url` sendiri. `--target staging` menjalankan satu target |
-| environment pratinjau PR | job CI yang mengatur `app.url` ke URL pratinjau, lihat [Pratinjau yang dilindungi](/web#protected-previews) |
+| `url` proyek web | `web({ app: { url } })` |
+| proyek mobile dan build yang diunggah | `mobile({ platform, app: { bundleId, appPath } })`. Anda membangun aplikasinya, dan `app.install()` memasangnya, lihat [Mobile](/mobile) |
+| environment statis (Staging, QA) | satu target per environment, masing-masing dengan `web({ app: { url } })` sendiri. `--target staging` menjalankan satu target |
+| environment pratinjau PR | job CI yang meneruskan URL pratinjau ke `web({ app: { url } })`, lihat [Pratinjau yang dilindungi](/web#protected-previews) |
 | kredensial `login` | entri `credentials`. TesterArmy tidak pernah mengembalikan kata sandi atau secret TOTP, jadi baca dari variabel environment, lihat [Autentikasi](/authentication#credentials) |
 | `totpSecret` kredensial | entri `secrets` yang nilainya fungsi penghitung kode. e2e tidak menyertakan generator TOTP, jadi tambahkan pustaka TOTP |
 | override environment pada kredensial | satu entri `credentials`, dengan `E2E_USER_<NAME>_PASSWORD` diatur per environment, lihat [Override nilai per eksekusi](/authentication#override-a-value-per-run) |

@@ -66,7 +66,7 @@ pekee hayahitaji key yoyote ya modeli.
 Unaweza kuacha key ikiwa kila `agent.act` inachezwa tena kutoka kwenye
 [cache iliyofanyiwa commit](/cache#commit-the-replay-cache) na ukaguzi wote
 unatumia locator. Rekodi inayokosekana au iliyopitwa na wakati inayorudi
-kwenye utekelezaji wa moja kwa moja, `agent.assert`, na `agent.waitFor`
+kwenye kuita modeli, `agent.assert`, na `agent.waitFor`
 zinahitaji `model` iliyobainishwa wazi. Bila hiyo, wito unashindwa kwa
 `MODEL_UNAVAILABLE`. Kwa `--no-cache`, ajenti aliyejengewa ndani hukagua
 uwepo wa modeli kabla ya hatua ya kwanza.
@@ -90,7 +90,7 @@ kwenye kompyuta yako, endesha `CI=1 npx e2e run`.
 Kwa chaguo-msingi, e2e hutumia worker mmoja, hujaribu tena test
 zilizoshindwa mara moja, na husoma cache bila kuandika. CI hukataa test
 zilizolengwa (`.only`) katika faili na mistari iliyochaguliwa na hoja za
-faili na `--selection`. Pia hupuuza `command.reuseExisting`. Angalia
+faili na `--selection`. Pia hupuuza `reuseExisting` kwenye huduma ya `server()`. Angalia
 [Chaguo-msingi za CI](/reference/config#ci) kwa maelezo zaidi.
 
 Ili kubadilisha chaguo-msingi za worker na retry, tumia flag:
@@ -308,8 +308,9 @@ kuendesha.
 ## Kuendesha tena kushindwa
 
 `--last-failed` huendesha tena test zilizoshindwa kwenye uendeshaji
-uliopita pekee (zinasomwa kutoka `.e2e/report.json`). Unaweza kuiunganisha
-katika hatua ile ile ya CI:
+uliopita pekee (zinasomwa kutoka `.e2e/report.json`), au kila test
+iliyochaguliwa na uendeshaji huo uliporipoti `UNHANDLED_REJECTION`.
+Unaweza kuiunganisha katika hatua ile ile ya CI:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

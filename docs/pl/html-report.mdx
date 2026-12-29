@@ -38,7 +38,7 @@ import { web } from '@e2e-dev/web';
 import { htmlReporter } from '@e2e-dev/html-reporter';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   reporters: ['list', htmlReporter()],
   video: 'retain-on-failure',
 } satisfies E2EConfig;

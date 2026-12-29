@@ -114,9 +114,9 @@ instala tus dependencias e inicia el cliente en el directorio del proyecto:
 </Tabs>
 
 Confía en el proyecto en Codex e inicia una nueva sesión en cualquier
-cliente. Si tu destino define un `app.command`, la sesión inicia tu app e
-imprime su URL y puerto. La configuración lee el entorno del servidor MCP, no
-el shell de tu agente.
+cliente. Si tu app es un servicio [`server()`](/reference/config#server), la
+sesión la inicia e imprime su URL. La configuración lee el entorno del
+servidor MCP, no el shell de tu agente.
 
 Consulta [Configuración](/reference/mcp#setup) para `claude mcp add`, otros
 gestores de paquetes y el error `Connection closed`. Sin un `e2e.config.ts`,
@@ -245,7 +245,7 @@ Con `e2e mcp` registrado (mediante el plugin o la configuración de tu
 cliente), un agente puede manejar una app nativa en tu ordenador sin proyecto
 ni configuración de e2e, como «abre la calculadora y calcula 12 x 34». Las
 instrucciones del servidor MCP indican al agente que llame a
-`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`, lea
+`open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "<app>"}}}}`, lea
 los controles como texto del árbol de accesibilidad y actúe sobre ellos
 mientras tu puntero y teclado permanecen libres en la mayoría de las apps.
 Funciona donde lo hace el [motor de escritorio](/desktop), y la primera

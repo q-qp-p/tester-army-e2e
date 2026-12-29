@@ -13,7 +13,7 @@ export const migrationPrompt = `इस प्रोजेक्ट के Cypres
 2. मेरा चुना हुआ या कॉन्फ़िगर किया हुआ प्रोवाइडर ही रखें। अगर मैंने नहीं चुना है, तो लोकल मॉडल या API ऐक्सेस सुझाने से पहले पूछें कि कौन-सा लॉगिन इस्तेमाल करना है (Claude Code, Codex, GitHub Copilot या कोई और सब्सक्रिप्शन)। सेटअप करने या टेस्ट लिखने से पहले रुकें और मेरे जवाब का इंतज़ार करें। सिर्फ़ साफ़ कहने पर ही केवल लोकेटर इस्तेमाल करें, भले ही API key न हो।
 3. नए कॉन्फ़िग के लिए टेस्ट प्रोजेक्ट में \`npx e2e init --yes --gateway <id>\` (या pnpm या bun की बराबर कमांड) चलाएँ। \`e2e init --help\` से \`<id>\` चुनें, या केवल लोकेटर के लिए \`--gateway none\`।
 4. e2e स्किल (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` या \`node_modules/e2e/skills/e2e/SKILL.md\`) का पालन करें। नए प्रोवाइडर के लिए उसे कॉन्फ़िगर करें और ज़रूरी लॉगिन कमांड दिखाएँ। अगर साइन इन करना हो, तो मेरे साइन इन करने का इंतज़ार करें।
-5. \`cypress.config.*\` को e2e कॉन्फ़िग में पोर्ट करें: \`baseUrl\` और dev सर्वर कमांड टारगेट का \`app\` बन जाते हैं, और अगर स्पेक \`data-cy\` से चुनते हैं, तो \`web({ testIdAttribute: 'data-cy' })\` सेट करें ताकि \`screen.getByTestId\` इसे पढ़े। दोनों टेस्ट सूट चलते समय Cypress इंस्टॉल रहने दें।
+5. \`cypress.config.*\` को e2e कॉन्फ़िग में पोर्ट करें: \`baseUrl\` \`web({ app: { url } })\` बन जाता है, टेस्ट सूट जो dev सर्वर शुरू करता है वह एक \`server()\` सर्विस बन जाता है जिसे \`web({ app: { service } })\` से खोला जाता है, और अगर स्पेक \`data-cy\` से चुनते हैं, तो \`web({ testIdAttribute: 'data-cy' })\` सेट करें ताकि \`screen.getByTestId\` इसे पढ़े। दोनों टेस्ट सूट चलते समय Cypress इंस्टॉल रहने दें।
 6. डिपेंडेंसी इंस्टॉल करें।
 7. Cypress के एंड-टू-एंड स्पेक की लिस्ट दिखाएँ और मुझसे पूछें कि पहले किसे माइग्रेट करना है। ऐसा स्पेक सुझाएँ जो बार-बार टूटता हो या \`cy.wait(ms)\` से इंतज़ार करता हो। कॉम्पोनेंट टेस्ट के बराबर e2e में कुछ नहीं है; उन्हें Cypress में ही रहने दें।
 8. गाइड की टेबल देखकर उस स्पेक को \`tests/\` के अंदर \`.e2e.ts\` फ़ाइल में दोबारा लिखें (e2e डिफ़ॉल्ट रूप से \`tests/**/*.e2e.ts\` चलाता है), हर लाइन पर एक awaited कॉल के साथ। टेस्ट पोर्ट करने से पहले "e2e में अभी क्या नहीं है" देखें: "अभी क्या इस्तेमाल करें" वाला वर्कअराउंड इस्तेमाल करें, या टेस्ट को Cypress में ही रहने दें और वजह बताएँ। जहाँ \`cy.contains\` टेक्स्ट के हिस्से से मैच करता था, वहाँ \`{ exact: false }\` पास करें। हर \`cy.wait(ms)\` की जगह उस स्थिति पर असर्शन लिखें जिसका टेस्ट इंतज़ार कर रहा है।
@@ -39,12 +39,12 @@ e2e Cypress की कमांड चेन की जगह async TypeScript �
 
 | Cypress | e2e |
 | --- | --- |
-| `baseUrl`, `start-server-and-test` | टारगेट पर `app: { url, command }`, [ऐप शुरू करना](/web#starting-your-app) देखें |
+| `baseUrl`, `start-server-and-test` | `web({ app: { url } })`, या एक `server()` सर्विस जिसे `web({ app: { service } })` से खोला जाता है, [ऐप शुरू करना](/web#starting-your-app) देखें |
 | `data-cy` सेलेक्टर | `web({ testIdAttribute: 'data-cy' })`, फिर `screen.getByTestId` |
-| `viewportWidth`, `viewportHeight`, `cy.visit(url, { auth, headers })` | `web({ viewport, headers })`, और `app: { url, basicAuth }` |
+| `viewportWidth`, `viewportHeight`, `cy.visit(url, { auth, headers })` | `web({ viewport, app: { url, basicAuth, headers } })` |
 | `retries: { runMode: 2, openMode: 0 }` | `retries: process.env.CI ? 2 : 0`, सिर्फ़ एक संख्या |
 | `env`, `Cypress.env()`, `cypress.env.json` | `process.env`; साइन-इन वैल्यू `credentials` और `secrets` में जाती हैं, [ऑथेंटिकेशन](/authentication) देखें |
-| `cypress run --browser firefox` | `web({ browser: 'firefox' })` वाला टारगेट, जिसे `--target <name>` से चलाते हैं |
+| `cypress run --browser firefox` | [`web({ browser: 'firefox' })`](/reference/web#browser) वाला टारगेट |
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -52,8 +52,7 @@ import { web } from '@e2e-dev/web';
 
 export default {
   targets: [{
-    engine: web({ testIdAttribute: 'data-cy' }),
-    app: { url: 'http://localhost:3000' },
+    engine: web({ testIdAttribute: 'data-cy', app: { url: 'http://localhost:3000' } }),
   }],
 } satisfies E2EConfig;
 ```
@@ -108,7 +107,7 @@ describe('todos', () => {
 | `.should($el => ...)` | कई असर्शन के लिए [`expect(fn).toPass()`](/reference/expect#retrying-a-block) इस्तेमाल करें। किसी बदलती हुई एक वैल्यू के लिए [`expect.poll`](/reference/expect#polling-a-value) इस्तेमाल करें |
 | `have.text`, `contain`, `have.value`, `have.attr`, `have.length`, `not.exist` | `toHaveText`, `toContainText`, `toHaveValue`, `toHaveAttribute`, `toHaveCount(n)`, `toHaveCount(0)` |
 | `cy.url().should('include', p)`, `cy.title()` | `expect(screen).toHaveURL(/p/)`, `expect(screen).toHaveTitle(t)` |
-| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata), `context.metadata.browser === 'firefox'`, `context.metadata.version`। Chrome, Edge और Electron सब `chromium` हैं। स्किप करने के लिए बॉडी में `test.skip(context.metadata.browser === 'firefox', reason)` लिखें |
+| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata), जो `chromium`, `firefox` या `webkit` होता है, और `context.metadata.version` |
 | `Cypress.platform`, `Cypress.arch` | `process.platform`, `process.arch`। टेस्ट Node में चलते हैं |
 | `cy.intercept('/api/users', body)` | `context.route('**/api/users', route => route.fulfill({ json: body }))`, ऐप URL के हिसाब से रिज़ॉल्व होने वाला URL ग्लॉब |
 | `cy.intercept('POST', '/api/users', body)` | `context.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |

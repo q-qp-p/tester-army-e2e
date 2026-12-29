@@ -11,7 +11,7 @@ description: "@e2e-dev/core का API रेफ़रेंस, जिसमे
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 await context.screen.navigate('/products/A-1001');
 console.log(await context.screen.getByTestId('sale-price').textContent());
 ```
@@ -54,8 +54,7 @@ console.log(await context.screen.getByTestId('sale-price').textContent());
 [`launch` फ़िक्स्चर](/reference/context#launch) इस्तेमाल करें।
 
 ```ts
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   timeout: 10_000,
   artifactsDir: 'artifacts',
@@ -66,7 +65,9 @@ await using context = await launch(web(), {
 | --- | --- | --- |
 | `name` | `string` | बिना नाम का |
 | `overrides` | इंजन-विशिष्ट ऑब्जेक्ट | इंजन के डिफ़ॉल्ट |
-| [`app`](#app) | `AppConfig` | - |
+| [`appIdentity`](#appidentity) | `string` | इंजन का ऐप के लिए नाम |
+| [`environment`](#appidentity) | `'test' \| 'staging' \| 'production'` | `'test'` |
+| [`services`](#services) | `Record<string, object>` | - |
 | `secrets` | `SecretsConfig` | - |
 | `storage` | `Blob` | - |
 | `agents` | `AgentsConfig` | - |
@@ -108,7 +109,7 @@ ASCII अक्षर, अंक, अंडरस्कोर, डॉट, या
   [`agents` एंट्री](/reference/config#agents) उन्हें डिक्लेयर करती है:
   `{ default: { model } }`। `defineTool` वैल्यू सीधे इस्तेमाल करें। सिर्फ़ रनर का
   कॉन्फ़िग टूल फ़ैक्टरी स्वीकार करता है। AI SDK पहली एजेंट कॉल पर लोड होता है।
-- `cache`: `agent.act` का रीप्ले कैश, जैसा [कॉन्फ़िग का `cache`](/reference/config)
+- `cache`: `agent.act` और `agent.assert` का रीप्ले कैश, जैसा [कॉन्फ़िग का `cache`](/reference/config)
   डिक्लेयर करता है। [रिकॉर्ड किए गए स्टेप रीप्ले करें](/core#replay-recorded-steps)
   देखें।
 - `headed`: ब्राउज़र विंडो दिखाता है, या खुलने पर डेस्कटॉप ऐप को सामने लाता है।
@@ -132,7 +133,7 @@ ASCII अक्षर, अंक, अंडरस्कोर, डॉट, या
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | इनवैलिड इंजन या नाम, अनजान ऑप्शन, इनवैलिड या नॉन-JSON `overrides`, इनवैलिड `storage` या `signal`, या `command` या `readyUrl` वाला `app`। प्रिपेयर्ड लॉन्च उन सेटिंग को भी मना कर देता है जो `prepare()` की हैं। |
+| `INVALID_ARGUMENT` | इनवैलिड इंजन या नाम, अनजान ऑप्शन, इनवैलिड या नॉन-JSON `overrides`, या इनवैलिड `storage` या `signal`। प्रिपेयर्ड लॉन्च उन सेटिंग को भी मना कर देता है जो `prepare()` की हैं। |
 | `POLICY_DENIED` | `overrides` में कोई `Secret` है। |
 | `CANCELLED` | सिग्नल अबॉर्ट हुआ या प्रिपेयर्ड इंजन बंद है। |
 | `UNSUPPORTED_CAPABILITY` | इंजन खुले कॉन्टेक्स्ट के साथ एक और कॉन्टेक्स्ट नहीं खोल सकता। |
@@ -140,26 +141,42 @@ ASCII अक्षर, अंक, अंडरस्कोर, डॉट, या
 | `SESSION_MISMATCH` | `storage` ऐसा `Blob` है जिसे इस प्रोसेस ने दूसरे इंजन, इंजन वर्ज़न, या ऐप पर पढ़ा था। |
 | `SESSION_EXPIRED` | `storage` ऐसा `Blob` है जिसे इस प्रोसेस ने पढ़ा था और उसका स्टोरेज एक्सपायर हो चुका है। |
 | `SESSION_INVALID` | `storage` में इंजन का लिखा कोई स्टोरेज नहीं है। |
-| `INVALID_CONFIG` | `app.environment` इनवैलिड है या इंजन ऐप को मना कर देता है, जैसे बिना `app.url` के `web()`, बिना `app.bundleId` या `app.appPath` के `mobile()` या `desktop()`, `app.url`, `app.permissions`, या ऐसे `app.appPath` वाला `desktop()` जो macOS `.app` या Windows `.exe` न हो, या कोई ऐसी `app` key जिसे इंजन नहीं लेता। |
+| `INVALID_CONFIG` | खाली `appIdentity`, अनजान `environment`, ऐसे `overrides` जिन्हें इंजन मना कर दे, या किसी इंजन के `app: { service }` के लिए `services` एंट्री न होना। जिस ऐप को इंजन नहीं चला सकता (जैसे बिना `app.url` या `app.service` वाला `web()`), उसके लिए खुद इंजन फ़ैक्टरी `INVALID_CONFIG` थ्रो करती है। |
 
 <a id="app" />
+<a id="appidentity" />
 
-##### `app`
+##### `appIdentity` और `environment`
 
-ब्राउज़र पर `screen.navigate()` क्या खोलता है, या डिवाइस या कंप्यूटर पर क्या
-लॉन्च होता है।
+इंजन फ़ैक्टरी खुद ऐप लेती है: `web({ app: { url } })`,
+`mobile({ platform, app: { bundleId } })`, या `desktop({ app: { appPath } })`।
+हर इंजन की `app` फ़ील्ड के लिए [web](/reference/web),
+[mobile](/reference/mobile), और [desktop](/reference/desktop) देखें।
 
-| फ़ील्ड | किसके लिए | मतलब |
-| --- | --- | --- |
-| `url` | `web()` | ऐप का URL। `screen.navigate(path)` इसी के सापेक्ष रिज़ॉल्व होता है। |
-| `basicAuth` | `web()` | `url` के ऑरिजिन के लिए HTTP Basic क्रेडेंशियल। [कॉन्फ़िग](/reference/config#basicauth) देखें। |
-| `bundleId` | `mobile()`, `desktop()` | लॉन्च करने वाला इंस्टॉल्ड ऐप। |
-| `appPath` | `mobile()`, `desktop()`, `electron()` | मोबाइल बिल्ड, डेस्कटॉप पर macOS `.app` या Windows `.exe`, या Electron ऐप डायरेक्टरी या एंट्री फ़ाइल। [कॉन्फ़िग](/reference/config#apppath) देखें। |
-| `linkBase` | `mobile()` | वह बेस जिससे `screen.navigate(path)` पाथ जोड़कर लिंक के रूप में खोलता है। [कॉन्फ़िग](/reference/config#linkbase) देखें। |
-| `identity` | सभी | रिकॉर्डिंग के लिए ऐप का नाम। डिफ़ॉल्ट: HTTP(S) `url` के लिए उसका ऑरिजिन और बेस पाथ; `file:` `url` के लिए फ़ाइल का URL; बिना `url` के `bundleId`, वरना `appPath`। [कॉन्फ़िग](/reference/config#appidentity) देखें। |
-| [`environment`](/reference/config#environment) | सभी | एनवायरनमेंट के हिसाब से रिकॉर्डिंग और सेशन अलग रखता है। `'test'`, `'staging'`, या `'production'` स्वीकार करता है। लोकल होस्ट, फ़ाइल URL, या बिना URL के डिफ़ॉल्ट `'test'` होता है, और बाकी मामलों में `'production'`। |
-| `launchArguments` | `mobile()`, `desktop()`, `electron()` | वे आर्ग्युमेंट जिनके साथ ऐप लॉन्च होता है। Electron स्ट्रिंग की लिस्ट लेता है। [कॉन्फ़िग](/reference/config#launcharguments) देखें। |
-| `permissions` | `web()`, `mobile()` | देने या मना करने वाली परमिशन, या `'all'`, जिससे इंजन जितनी परमिशन दे सकता है वे सब मिल जाती हैं। [कॉन्फ़िग](/reference/config#permissions) देखें। |
+`appIdentity` टेस्ट हो रहे ऐप का नाम बताती है। कोर रिकॉर्डिंग और स्टोरेज को
+सिर्फ़ उसी ऐप के लिए दोबारा इस्तेमाल करता है। इसके बिना इंजन
+[ऐप का नाम रखता है](/reference/config#appidentity)। `appIdentity` तब सेट करें
+जब वह नाम अलग-अलग रन में बदलता हो, या जब आप एक ही `bundleId` शेयर करने वाले
+बिल्ड के लिए अलग-अलग रिकॉर्डिंग चाहते हों। `environment` का डिफ़ॉल्ट `test`
+होता है और यह `test`, `staging`, और `production` की रिकॉर्डिंग अलग रखता है।
+
+<a id="services" />
+
+##### `services`
+
+जिस इंजन का ऐप कोई रनर सर्विस हो, जैसे `web({ app: { service: 'frontend' } })`,
+वह शुरू होते समय `services` से उस सर्विस की वैल्यू पढ़ता है। `e2e run` के बाहर
+कोई चीज़ उस सर्विस को शुरू नहीं करती, इसलिए ऐप खुद शुरू करें और उसी नाम से
+उसकी वैल्यू पास करें। `web()` को `{ url }` चाहिए।
+
+```ts
+await using context = await launch(web({ app: { service: 'frontend' } }), {
+  services: { frontend: { url: 'http://localhost:5173' } },
+});
+```
+
+TypeScript को वह एंट्री चाहिए जिसका नाम इंजन लेता है, और उसके बिना `launch()`
+और `prepare()` कुछ भी शुरू करने से पहले `INVALID_CONFIG` थ्रो करते हैं।
 
 <a id="timeout" />
 <a id="setdefaulttimeout" />
@@ -195,14 +212,13 @@ ASCII अक्षर, अंक, अंडरस्कोर, डॉट, या
 | `navigation` | `line` | ऐप अपने-आप कहाँ गया। |
 | `error` | `error` | ऐसे पाथ पर फ़ेलियर जिसका किसी कॉल ने इंतज़ार नहीं किया, जैसे थ्रो करने वाला रूट हैंडलर। यह एरर पहले से चल रही कॉल को फ़ेल कर सकता है। वरना, उस कॉन्टेक्स्ट पर अगली कॉल इंजन तक पहुँचने से पहले ही फ़ेल हो जाती है। अगर `dispose()` तक एरर पेंडिंग रहे, तो डिस्पोज़ल फ़ेल होता है। |
 
-हर इवेंट सीक्रेट छिपाए हुए आता है, जिसमें `app.basicAuth` पासवर्ड भी शामिल है।
+हर इवेंट `launch` को पास किए गए सीक्रेट छिपाए हुए आता है।
 `error` उस एरर की कॉपी के रूप में आता है जिसका मैसेज और स्टैक छिपाया गया है और
 जिसमें उसका `cause` नहीं होता। `onEvent` जो भी थ्रो करे, या उसके लौटाए प्रॉमिस
 के रिजेक्ट होने पर जो भी आए, उसे अनदेखा कर दिया जाता है।
 
 ```ts
-await using context = await launch(web(), {
-  app: { url: 'http://localhost:3000' },
+await using context = await launch(web({ app: { url: 'http://localhost:3000' } }), {
   onEvent: (event) => {
     if (event.type === 'notice') console.log(event.message);
     if (event.type === 'error') console.error(event.error);
@@ -225,14 +241,14 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, { name: 'bob', overrides: { locale: 'de-DE' } });
 ```
 
 `launch(browser, client)` सिर्फ़ `name`, `storage`, `signal`, और `overrides`
 (`ContextOptions`) स्वीकार करता है। बाकी सभी [लॉन्च ऑप्शन](#launch), जिनमें
-`app`, `agents`, और `headed` शामिल हैं, `prepare()` (`PrepareOptions`) को एक बार
+`appIdentity`, `services`, `agents`, और `headed` शामिल हैं, `prepare()` (`PrepareOptions`) को एक बार
 पास करें। पहला लॉन्च हर क्लाइंट के लिए वे सेटिंग रिज़ॉल्व करता है। उन्हें बदलने
 के लिए एक और इंजन प्रिपेयर करें।
 
@@ -244,14 +260,15 @@ await using bob = await launch(browser, { name: 'bob', overrides: { locale: 'de-
 | क्या थ्रो होता है | कब |
 | --- | --- |
 | `INVALID_ARGUMENT` | पहला आर्ग्युमेंट इंजन नहीं है, या सेटिंग में कोई क्लाइंट या अनजान ऑप्शन है। |
+| `INVALID_CONFIG` | इंजन के `app: { service }` के लिए `services` में कोई एंट्री नहीं है। |
 | `AggregateError` | `dispose()` में क्लीनअप फ़ेलियर आते हैं, जिसमें किसी फ़ेल हुए लॉन्च के छोड़े गए फ़ेलियर भी शामिल हैं। |
 
 <a id="secret" />
 
 #### `secrets`
 
-`secrets.get(name)` `launch` को पास किए गए सीक्रेट का हैंडल लौटाता है, `fill`,
-`app.basicAuth`, या एजेंट के पैरामीटर के लिए। जिस स्टेप को ऐसा नाम दिया जाए जो
+`secrets.get(name)` `launch` को पास किए गए सीक्रेट का हैंडल लौटाता है, `fill`
+या एजेंट के पैरामीटर के लिए। जिस स्टेप को ऐसा नाम दिया जाए जो
 `launch` को नहीं मिला था, वह `SECRET_UNAVAILABLE` थ्रो करता है।
 
 ```ts
@@ -265,7 +282,7 @@ await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 ### कॉन्टेक्स्ट
 
 `launch()` एक `Context<Engine>` लौटाता है। TypeScript इंजन का अनुमान लगा लेता
-है, इसलिए `launch(web())` आपको `context.cookies()` देता है और
+है, इसलिए `launch(web({ app }))` आपको `context.cookies()` देता है और
 `launch(mobile(...))` आपको `context.setLocale()` देता है। हर इंजन के साथ काम
 करने वाले हेल्पर के लिए `@e2e-dev/core` से `Context` इंपोर्ट करें, या ब्राउज़र
 मेथड की ज़रूरत वाले हेल्पर के लिए `Context<WebEngine>` इस्तेमाल करें।
@@ -305,13 +322,12 @@ await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 `launch` में नाम के हिसाब से एजेंट कॉन्फ़िगर करें। वही
 [एजेंट मेथड](/reference/agent) प्रोग्राम और टेस्ट दोनों में काम करते हैं। जब तक
 आप दूसरा एजेंट न चुनें, कॉल `default` इस्तेमाल करती हैं। बिल्ट-इन एजेंट बिना
-मॉडल के भी रिकॉर्डिंग रीप्ले कर सकता है। बिना मॉडल के लाइव कॉल
+मॉडल के भी रिकॉर्डिंग रीप्ले कर सकता है। जिन कॉल को मॉडल चाहिए वे
 `MODEL_UNAVAILABLE` थ्रो करती हैं।
 
 ```ts
-await using cart = await launch(web(), {
+await using cart = await launch(web({ app: { url } }), {
   name: 'add-to-cart',
-  app: { url },
   agents: { shopper: { model } },
   cache: 'read-write',
 });
@@ -361,7 +377,7 @@ await cart.screen.getByText('View cart').waitFor();
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app, storage });
+await using next = await launch(web({ app }), { storage });
 ```
 
 <a id="dispose" />

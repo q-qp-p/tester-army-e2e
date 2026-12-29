@@ -65,7 +65,7 @@ Předej API klíč, který tvůj poskytovatel očekává, například
 
 Klíč můžeš vynechat, pokud se každý `agent.act` přehrává z
 [commitnuté cache](/cache#commit-the-replay-cache) a všechny kontroly používají
-lokátory. Chybějící nebo zastaralá nahrávka, která přepne na živé spuštění,
+lokátory. Chybějící nebo zastaralá nahrávka, která přepne na volání modelu,
 `agent.assert` a `agent.waitFor` potřebují explicitní `model`. Bez něj volání
 selže s `MODEL_UNAVAILABLE`. S `--no-cache` vestavěný agent zkontroluje
 dostupnost modelu před prvním krokem.
@@ -90,7 +90,7 @@ spusť `CI=1 npx e2e run`.
 Ve výchozím nastavení používá e2e jednoho workera, selhané testy opakuje
 jednou a čte cache bez zápisu. CI odmítá zaměřené testy (`.only`) v souborech
 a na řádcích vybraných argumenty souborů a `--selection`. Také ignoruje
-`command.reuseExisting`. Podrobnosti najdeš v
+`reuseExisting` u služby `server()`. Podrobnosti najdeš ve
 [výchozím nastavení CI](/reference/config#ci).
 
 Výchozí počet workerů a opakování změníš přepínači:
@@ -302,7 +302,8 @@ příkazu `run` přepínače `--last-failed --output` s cestou k tomuto adresá�
 ## Opakované spuštění selhání
 
 `--last-failed` znovu spustí jen testy, které v předchozím běhu selhaly (čte
-je z `.e2e/report.json`). Můžeš ho zřetězit ve stejném kroku CI:
+je z `.e2e/report.json`), nebo všechny testy vybrané v daném běhu, pokud
+nahlásil `UNHANDLED_REJECTION`. Můžeš ho zřetězit ve stejném kroku CI:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

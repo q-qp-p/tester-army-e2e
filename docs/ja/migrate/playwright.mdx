@@ -21,7 +21,7 @@ export const migrationPrompt = `このプロジェクトの Playwright テスト
 10. \`npx e2e run <file>\` で新しいファイルを実行し、成功するまで修正してください。削除してよいと私が確認するまで、Playwright の spec は残してください。
 11. 移したテスト、Playwright に残したテスト、それぞれの理由をまとめてください。`;
 
-e2e は同じプロジェクト内で Playwright と並行して動かせるため、テストを 1 ファイルずつ移行できます。`@e2e-dev/web` は固定バージョンの `playwright-core` を同梱し、既存の `@playwright/test` のバージョンは変えません。e2e は `e2e.config.ts` を読み、デフォルトでは `tests/**/*.e2e.ts` を探すため、両者のファイルパターンを分けてください。
+e2e は同じプロジェクト内で Playwright と並行して動かせるため、テストを 1 ファイルずつ移行できます。`@e2e-dev/web` は Playwright に依存しないため、既存の `@playwright/test` のバージョンはそのまま保てます。e2e は `e2e.config.ts` を読み、デフォルトでは `tests/**/*.e2e.ts` を探すため、両者のファイルパターンを分けてください。
 
 <SetupPrompt>
 
@@ -39,11 +39,13 @@ e2e は同じプロジェクト内で Playwright と並行して動かせるた�
 
 | Playwright | e2e |
 | --- | --- |
-| `use.baseURL`, `webServer` | ターゲットの `app: { url, command }`。[アプリの起動](/web#starting-your-app)を参照 |
-| `webServer.reuseExistingServer` | `app.command: { reuseExisting: true }`。CI では無視 |
+| `use.baseURL`, `webServer` | `web({ app: { url } })`、または `server()` サービスを `web({ app: { service } })` で開く。[アプリの起動](/web#starting-your-app)を参照 |
+| `webServer.reuseExistingServer` | `server({ port, reuseExisting: true })`。CI では無視 |
 | `globalSetup`, `globalTeardown`, 配列の `webServer` | 依存関係には[サービス](/services)、または実行を囲むスクリプト |
 | `projects` | `targets`。それぞれ独立したエンジンインスタンス |
-| `testDir`, `testMatch`, `testIgnore` | プロジェクトルートからの glob を指定する `tests`。先頭の `!` で除外 |
+| `testDir`, `testMatch`, `testIgnore` | プロジェクトルートからの glob を指定する `tests`。各 `testIgnore` エントリーは先頭に `!` を付けたエントリーになります。`tests` は glob 文字列のみを受け取るため、正規表現の `testMatch` や `testIgnore` は glob に書き換えてください |
+| `projects[].testMatch`, `testDir`, `testIgnore` | ターゲットの [`tests`](/reference/config#targets)。同じ書き方で指定 |
+| `projects[].grep`, `grepInvert` | ターゲットの [`grep`](/reference/config#targets) と `grepInvert`。テストのタイトルパスと照合。タグを選んでいた `grep: /@smoke/` は `--target <name> --tag smoke` に置き換え |
 | `retries`, `workers`, `timeout` | 同名。[デフォルト値は一部異なります](#defaults-that-differ)。`workers` は整数 |
 | `expect.timeout`, `use.actionTimeout`, `globalTimeout` | `expect.timeout`、`actionTimeout`、`maxDuration`。`maxDuration` の計測はアプリの起動時ではなくテスト開始時から |
 | `expect.toPass` | [`expect.toPass`](/reference/config#expect-topass) |
@@ -53,10 +55,10 @@ e2e は同じプロジェクト内で Playwright と並行して動かせるた�
 | `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`。`htmlReporter` は `@e2e-dev/html-reporter` から。`dot`、`line`、`json`、`markdown`、`ctrf` も利用可能。出力先は `output`、デフォルトは `.e2e` |
 | `use.viewport`, `deviceScaleFactor`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | `web({ ... })` 内の同名キー |
 | `use.hasTouch` | Chromium では `web({ touchscreen: true })`。Firefox と WebKit は設定読み込み時に失敗します。[`touchscreen`](/reference/web#touchscreen) を参照 |
-| `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, headers })` と `app: { url, basicAuth }`。`basicAuth` と `headers` はアプリのオリジンだけに適用。[`credentialOrigins`](/reference/web#credentialorigins) で追加可能 |
-| `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })`。chromium のみ |
+| `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, app: { url, basicAuth, headers } })`。[`browser`](/reference/web#browser) には `'chromium'`、`'firefox'`、`'webkit'`、または `BrowserProvider` を指定できます。`app.basicAuth` と `app.headers` はアプリのオリジンだけに適用され、[`app.credentialOrigins`](/reference/web#credentialorigins) で追加できます |
+| `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })` |
 | `use.trace`, `use.video` | 設定、ターゲット、テストの `trace` と `video` にモードを指定。動画サイズは `web({ screencast: { size } })` |
-| `use.permissions` | ターゲットの `app.permissions`。[ブラウザの権限を許可する](/web#granting-browser-permissions)を参照 |
+| `use.permissions` | `web({ app: { permissions } })`。[ブラウザの権限を許可する](/web#granting-browser-permissions)を参照 |
 | `setup` プロジェクトからの `use.storageState` | `test.setup` 内で `session.save(name)`、テストには `{ session }`。[認証](/authentication)を参照 |
 | 固定値の `use.storageState: { cookies }` | フィクスチャ内で `context.setCookies(cookies)` |
 
@@ -139,7 +141,7 @@ bunx e2e run --last-failed --action-timeout 5000
 | `press(key)` | 1 文字または[名前付きキー](/reference/engine#keys)なら同じ。キーコードは `focus()` 後に `screen.keyboard.press` |
 | `innerText()`, `allInnerTexts()`, `scrollIntoViewIfNeeded()` | `textContent()`、`allTextContents()`、`scrollIntoView()` |
 | `textContent()`, `allTextContents()`, `inputValue()`, `getAttribute()`, `boundingBox()`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `isChecked()`, `waitFor({ state })` | 同じ |
-| `page.keyboard.press`, `type`, `down`, `up`; `page.mouse.move`, `wheel`, `down`, `up` | `screen.keyboard` と `screen.mouse` の同名メソッド |
+| `page.keyboard.press`, `type`, `down`, `up`; `page.mouse.move`, `wheel`, `down`, `up` | `screen.keyboard` と `screen.mouse` の同名メソッド。Web では `screen.mouse` は `button`、`clickCount`、`steps` を受け取りません |
 | `page.mouse.click(x, y)`, `page.mouse.dblclick(x, y)`, `page.dragAndDrop(source, target)` | `screen.tapAt({ x, y })`、`screen.doubleTapAt({ x, y })`、`source.dragTo(target)` |
 
 </Accordion>
@@ -190,7 +192,7 @@ bunx e2e run --last-failed --action-timeout 5000
 | `page.addInitScript()`, `page.emulateMedia({ colorScheme, reducedMotion })` | `context.addInitScript()` または `web({ initScripts })`。`context.emulateMedia()` |
 | `page.clock.install()`, `pauseAt()`, `runFor()`, `fastForward()`, `resume()`, `setFixedTime()`, `setSystemTime()` | `context.clock` で同名のメソッドと引数。Playwright の `context.clock` と同じく全タブに適用 |
 | `context.addCookies()`, `cookies(urls)`, `clearCookies()` | `context.setCookies()`、`context.cookies(urls)`、`context.clearCookies()` |
-| `browserName` フィクスチャ、`browser.browserType().name()`、`browser.version()` | [`context.metadata.browser`](/reference/web#metadata)、`context.metadata.version`。テスト本体で `test.skip(context.metadata.browser === 'firefox', reason)` |
+| `browserName` フィクスチャ、`browser.browserType().name()`、`browser.version()` | [`context.metadata.browser`](/reference/web#metadata)、`context.metadata.version` |
 | `context.setOffline(true)` | [`context.setNetwork('offline')`](/reference/web#setnetwork)。戻すには `'online'` |
 | `request` フィクスチャ: `get()`、`post()`、`put()`、`patch()`、`delete()`、`head()`、`fetch()` | [`request`](/reference/request) の同名メソッド。`data` には `{ json }`（`undefined` 値や `Date` は拒否）、`params` には `{ params }`（`undefined`、`NaN`、`Infinity` は拒否。Playwright は `undefined` を省き他 2 つを文字列で送ります。また URL 自身のクエリはそのまま保持します。Playwright はオブジェクトを渡すと再エンコードします）、`form` には `{ body: new URLSearchParams(...) }`、`multipart` には `{ body: formData }`、`data` の `Buffer` には `{ body: buffer }`（`content-type` なし。Playwright は `application/octet-stream` を送信）、`maxRedirects: 0` には `{ redirect: 'manual' }`、`failOnStatusCode` には [`expect(response).toBeOK()`](/reference/expect#tobeok)（2xx のみ成功するため、`redirect: 'manual'` で保持した 3xx は Playwright と異なり失敗）、戻り値は `headers.get(name)` と 1 回限りのボディを持つ Fetch [`Response`](/reference/request#response)。呼び出し間で Cookie は保持されないため、トークンやセッション Cookie は `headers` で渡します。 |
 | ページの Cookie を共有する `page.request` | `context.cookies(url)` から `cookie` ヘッダーを付けた `request`。[認証済みのリクエスト](/api-testing#signed-in-requests)を参照 |
@@ -303,7 +305,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | `page.on('request')`, `page.requests()`, `response.ok()` | 一致するリクエストを記録するには [`context.trackRequests(pattern?)`](/reference/web#trackrequests) を使い、`tracker.requests()` で確認、操作後は `tracker.waitFor()` で待機、呼び出し回数は `await expect.poll(() => tracker.count).toBe(n)` で確認。これから発生する 1 件のリクエスト待機には `context.waitForRequest` または `context.waitForResponse`。`response.ok()` には `expect(response).toBeOK()` を使うか、`ok` プロパティを読み取ります。古いバージョンの `@e2e-dev/web` では `ok` が未設定の場合があります。どちらも 200 から 299 のステータスのみで成功します（Playwright の `ok()` はステータス `0` でも成功） |
 | `route.fulfill({ response })`, `route.abort(code)`, `route.fetch(options)`, `request.postDataJSON()` | `route.fetch()` の `status`、`headers`、`body` を `route.fulfill()` に渡す。`postDataJSON()` は `WebRequest` の `postData` を読む（ボディがないときは Playwright の `null` ではなく `undefined`）。JSON は `JSON.parse`、フォームは `Object.fromEntries(new URLSearchParams(postData))` |
 | `page.addLocatorHandler()` | `beforeEach` でオーバーレイを閉じる、または `context.setCookies` で同意の Cookie を設定 |
-| `setGeolocation()`, `grantPermissions()` | `context.addInitScript` のスタブ。ターゲットの `app.permissions` |
+| `setGeolocation()`, `grantPermissions()` | `context.addInitScript` のスタブ。`web()` の `app.permissions` |
 | `ignoreHTTPSErrors`, `proxy`, `channel`, `launchOptions` | アプリを `http` で配信。ブラウザを自分で起動し、`web({ connect })` で接続 |
 
 </Accordion>
@@ -314,13 +316,12 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | `testInfo.attach()` | `screen.screenshot(label)` で画像を添付 |
 | `test.info()`、フックやフィクスチャの `testInfo`、`annotations` | 独自のフィクスチャやモジュールの状態。タイトルやタグに issue ID |
 | `mergeTests()` | `extend` 呼び出しを 1 本のチェーンにまとめる |
-| `projects[].testMatch`, `testDir`, `testIgnore`, `grep` | テストの `platforms` やタグ、またはターゲットごとに別の実行 |
 | `--ui`, `npx playwright show-report`, `--reporter html` | `--watch --headed`。`npx e2e report`（`htmlReporter()` が書き出す `<output>/report.html` を開く） |
 | `test.describe.fixme()`、`test.fixme(title, details, body)` | テストやグループに `{ timeout }` または `{ skip: 'fixme' }`、details の `tags` があればその横に指定（スキップ原因は `fixme` ではなく `explicit` と報告） |
 | `test.skip(callback, description)`、`test.fixme(callback, description)` | テスト本体内で `test.skip(condition, reason)` または `test.fixme(condition, reason)`、またはテストに `platforms` |
 | `failOnFlakyTests`, `use.navigationTimeout`, `--timeout`, `--quiet` | `report.json` の `run.summary.flaky`。`screen.navigate(url, { timeout })`。設定の `timeout` |
 | `blob` レポーターと `merge-reports` | [`e2e merge-reports`](/reference/cli#e2e-merge-reports) が各シャードの完了済みレポートディレクトリを読み込む |
-| Playwright の Docker イメージ | `@e2e-dev/web` が固定する `playwright-core` バージョンのイメージ、または `npx @e2e-dev/web install chromium --with-deps` |
+| Playwright の Docker イメージ | イメージ内で `npx @e2e-dev/web install chromium --with-deps` を実行 |
 | ファイルや describe 内の `test.use({ ... })` | ランナーのオプションはグループ、エンジンのオプションはターゲット、実行時の変更は `context.setViewport` |
 | `projects[].dependencies`, `teardown` | サインインはトップレベルの `test.setup`。実行の前後を囲むスクリプト |
 | `github` レポーター | `github()` がプルリクエストにコメントを投稿 |
@@ -361,7 +362,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | `{ force: true }`, `{ trial: true }` | `click({ position })` は操作可能性の検証を省略。試行的な確認には `toBeVisible()` と `toBeEnabled()` |
 | `ariaSnapshot()`, `toMatchAriaSnapshot()`, `toMatchSnapshot()` | `expect(await screen.tree()).toContain(...)`。フィクスチャのファイルと `toEqual` |
 | `keyboard.insertText()`、`<label>` に対する `inputValue()` | `fill()`。`getByLabel` でコントロール自身を取得 |
-| `use.connectOptions`、トレースモード `retain-on-first-failure` と `retain-on-failure-and-retries` | CDP 経由の `web({ connect })`、chromium のみ。`retain-on-failure` |
+| `use.connectOptions`、トレースモード `retain-on-first-failure` と `retain-on-failure-and-retries` | CDP 経由の `web({ connect })` と `trace: 'retain-on-failure'` |
 
 ## 意図的に異なる点
 
@@ -381,7 +382,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 - `expect.poll` の読み取り関数が例外を投げた場合はリトライされます。
 - `toPass` では、各試行内のステップだけがレポートに表示されます。
 - セッションは 1 回の実行内だけ有効です。`test.setup` が名前付きで状態を保存し、`{ session }` が復元します。ファイルは暗号化し、クリーンアップ時に削除するため、再利用する `.auth/user.json` はありません。
-- テストには生の `Page` を直接渡しません。その上の Playwright 呼び出しは記録も秘匿もマスキングもされないためです。[`surfaceOf(context)`](/reference/web#surfaceof) は、特定の Firefox または WebKit の `context` に紐づく明示的なエスケープハッチとしてのみ使用してください（Chromium では `undefined` を返します）。
+- `web()` は Chromium、Firefox、WebKit を CDP 経由で直接操作します。タブの CDP セッションが必要な場合は、Playwright の `context.newCDPSession(page)` のように [`surfaceOf(context)`](/reference/web#surfaceof) の `page()` を呼び出してください。直接の CDP 呼び出しは記録、秘匿、マスキングの対象外です。
 
 ## デフォルト値の違い
 
@@ -397,11 +398,11 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 
 ## Electron アプリ
 
-Playwright の `_electron` で Electron アプリを操作するスイートは、Web エンジンではなく [Electron エンジン](/electron)に移行します。`engine: electron()` と `app: { appPath: '.' }` を持つターゲット、および `@e2e-dev/electron` の `test` を使います。`npx e2e init --yes --gateway <id> --engine electron` を実行すると、その設定とサンプルテストが生成されます。
+Playwright の `_electron` で Electron アプリを操作するスイートは、Web エンジンではなく [Electron エンジン](/electron)に移行します。`engine: electron({ app: { appPath: '.' } })` を持つターゲット、および `@e2e-dev/electron` の `test` を使います。`npx e2e init --yes --gateway <id> --engine electron` を実行すると、その設定とサンプルテストが生成されます。
 
 | Playwright | e2e |
 | --- | --- |
-| フィクスチャ内の `_electron.launch({ args })`、`electronApp.firstWindow()` | テスト冒頭で `await app.open()`。アプリが読み取る引数や Chromium スイッチは、すべてのテストで共通のターゲットの `app.launchArguments` に設定 |
+| フィクスチャ内の `_electron.launch({ args })`、`electronApp.firstWindow()` | テスト冒頭で `await app.open()`。アプリが読み取る引数や Chromium スイッチは、すべてのテストで共通の `electron({ app: { launchArguments } })` に設定 |
 | 1 テスト固有の値を渡す `_electron.launch({ args, env })`、起動前に準備したデータディレクトリ | `await app.open({ launchArguments, env })` と `app.userDataDir`。[テストごとの引数で起動する](/electron#launch-with-per-test-arguments)を参照。アプリはランナーの環境変数を引き継がないため、`PLAYWRIGHT_TEST` などアプリが読む変数は `electron({ env })` に指定 |
 | `electronApp.evaluate(fn, arg)` | `app.evaluate(fn, arg)` |
 | レンダラー内の `page.evaluate(fn, arg)`、`page.reload()`、`page.url()` | ウィンドウの画面に対する `screen.evaluate(fn, arg)`、`reload()`、`url()` |

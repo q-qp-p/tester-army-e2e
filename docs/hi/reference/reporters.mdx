@@ -15,7 +15,7 @@ import { web } from '@e2e-dev/web';
 import { github } from '@e2e-dev/github';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   reporters: ['list', 'junit', github()],
 } satisfies E2EConfig;
 ```
@@ -223,7 +223,9 @@ reporters: ['list', 'ctrf'],
   मर्ज किए गए फ़ैसले तक पहुँचा। `report.json` हर शार्ड के अटेम्प्ट रखता है।
 - [सीरियल ग्रुप](/reference/test#serial) में, ग्रुप रीट्राई होने पर टेस्ट दोबारा
   चलता है, इसलिए हर बार पास होने पर भी उसमें `retries` होता है; जो टूल `retries`
-  को फ़्लेकीनेस मानता है वह इसे फ़्लेकी गिनेगा, जबकि `flaky` अनसेट रहता है।
+  को फ़्लेकीनेस मानता है वह इसे फ़्लेकी गिनेगा, जबकि `flaky` अनसेट रहता है। जो
+  रीट्राई लॉन्च होने में फ़ेल हो, वह ग्रुप की `report.json` हिस्ट्री में रहता है
+  और CTRF में टेस्ट रीट्राई के रूप में नहीं गिना जाता।
   रीट्राई में स्किप हुआ टेस्ट उस स्किप अटेम्प्ट को दिखाता है: कोई टाइमिंग या
   अटैचमेंट नहीं, और जो अटेम्प्ट उसने चलाए वे उसके `retryAttempts` होते हैं। जो
   टूल `retries + 1` रन गिनता है वह स्किप अटेम्प्ट को भी गिनेगा।
@@ -368,7 +370,7 @@ const upload: Reporter = {
 };
 
 export default {
-  targets: [{ engine: web(), app: { url: 'localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'localhost:3000' } }) }],
   reporters: ['list', upload],
 } satisfies E2EConfig;
 ```
@@ -572,9 +574,10 @@ type ReporterSummary = readonly { label: string; text: string }[];
 - जो टेस्ट रीरन को चलाना था लेकिन किसी दूसरे फ़िल्टर ने बाहर कर दिया, वह रीरन के
   `run.carried` में होता है। इसमें टेस्ट का आखिरी नतीजा, वह सीरियल ग्रुप जिस पर
   उसके अटेम्प्ट रहते हैं, और वह `beforeAll` या `afterAll` फ़ेलियर होता है जिसके
-  स्कोप में वह है, जिस भी पिछले रन ने उन्हें रिपोर्ट किया हो।
+  स्कोप में वह है या वह `UNHANDLED_REJECTION` जिसकी वजह से रीरन को इसे चलाना था,
+  जिस भी पिछले रन ने उन्हें रिपोर्ट किया हो।
 - फ़ोल्ड अनसिलेक्टेड की जगह कैरी किया गया नतीजा दिखाता है और कैरी किए फ़ेलियर या
-  हुक एरर को अंतिम नतीजे में गिनता है।
+  रन एरर को अंतिम नतीजे में गिनता है।
 - दोनों रिपोर्ट जिन आर्टिफ़ैक्ट का नाम लेती हैं वे डिस्क पर `artifactsRoot` के
   अंदर होते हैं।
 
@@ -585,7 +588,7 @@ type ReporterSummary = readonly { label: string; text: string }[];
   `run.shard` नहीं होता। उसके `run.merge` में `shardDurationMs` होता है, यानी
   सोर्स शार्ड की अवधियों का जोड़, और `shards`, इंडेक्स के बढ़ते क्रम में। हर
   एंट्री एक सोर्स शार्ड का `index`, `id`, `status`, `exitCode`, और
-  `configDigest` होती है, और साथ में उसके `ci`, `changes`, `filters`, और
+  `projectDigest` होती है, और साथ में उसके `ci`, `changes`, `filters`, और
   [`systemLoad`](#system-load), अगर उस शार्ड में वे थे। मर्ज की गई रिपोर्ट का
   अपना `run.ci` उस जॉब का CI रन होता है जिसने `e2e merge-reports` चलाया, और अगर
   वह जॉब CI के बाहर चली तो यह नहीं होता।
@@ -649,10 +652,10 @@ type RunEventFact =
   | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; runner; environment; git?; ci?; shard?; targets; agents?; model?; judge?; stepping? }
   | { type: 'plan'; total; files: { file; target; tests }[] } // deprecated
   | { type: 'collected'; total; files: { file; target; tests }[]; repeatEach; tests: CollectedTestInfo[] }
-  | { type: 'notice'; target; message }
+  | { type: 'notice'; target; level: NoticeLevel; source: NoticeSource; message }
   | { type: 'output'; target?; pair?; stream: 'stdout' | 'stderr'; text }
   | { type: 'setup'; step: SetupStep; state: 'started' }
-  | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'reused' | 'failed' | 'timed-out' }
+  | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'failed' | 'timed-out' }
   | { type: 'run-hold'; heldMs: number; heldSince: number | null }
   | { type: 'test-started'; testId; agent; repeat; title; file; serialId; target }
   | { type: 'step'; testId; agent; repeat; target; progress: StepProgress }
@@ -704,14 +707,12 @@ type RunEventFact =
   रन में)। `issue_comment` रन डिफ़ॉल्ट ब्रांच चेकआउट करता है, इसलिए उसमें यह नहीं
   होता।
 - `setup` टेस्ट शुरू होने से पहले के काम को घेरता है। इसका `step.kind` `collect`,
-  `filter` (एक [टेस्ट फ़िल्टर](/filters), अपने `name` से), `prepare`, `service`,
-  या `app` होता है। `app` स्टेप का `url` वह URL है जिसे उसका रेडीनेस प्रोब पोल
-  करता है, फ़्री पोर्ट भरा हुआ और बिना userinfo या क्वेरी के। जब सर्विस या ऐप
-  कमांड पहले से अपने URL को सर्व कर रही प्रोसेस से जुड़ जाए तो `outcome`
-  `reused` होता है, फ़िल्टर के थ्रो या इनवैलिड नतीजा देने पर `failed`, और 5 मिनट से
-  ज़्यादा चलने पर `timed-out`।
-- `notice` `target` में बताता है कि उसकी लाइन किस बारे में है: कोई टारगेट, `app`,
-  `collect`, टेस्ट फ़िल्टर की प्रोग्रेस और समरी के लिए `filter`, या `run`।
+  `filter` (एक [टेस्ट फ़िल्टर](/filters), अपने `name` से), `prepare`, या `service`
+  होता है। `service` स्टेप में `name` और `service "<name>"` का `label` होता है।
+  रनर अब पुराना `app` काइंड नहीं भेजता। फ़िल्टर के थ्रो या इनवैलिड नतीजा देने पर
+  `outcome` `failed` होता है, और 5 मिनट से ज़्यादा चलने पर `timed-out`।
+- `notice` टेस्ट के बाहर से आई प्रोग्रेस या चेतावनी की एक लाइन है।
+  [नोटिस](#notices) इसे समझाता है।
 - टेस्ट कलेक्ट और सिलेक्ट होते ही, किसी के भी चलने से पहले `collected` आता है।
   [कलेक्ट किए गए टेस्ट](#collected-tests) इसे समझाता है।
 - `plan` डेप्रिकेटेड है: `collected` पढ़ें, जो इसके बाद वही `total` और `files`
@@ -733,6 +734,32 @@ type RunEventFact =
   और उसके अंदर के रिकॉर्ड शेयर्ड होते हैं: जो बदलना हो उसकी कॉपी बना लें।
 - समय के साथ नए इवेंट टाइप जुड़ते हैं। जिन टाइप को आप जानते हैं उन्हें हैंडल करें
   और बाकी को अनदेखा करें; `switch` की `default` ब्रांच खाली छोड़ दें।
+
+### नोटिस
+
+`notice` पर `level` `info` या `warning` होता है, `source` बताता है कि लाइन कहाँ
+से आई, और `message` सिर्फ़ टेक्स्ट होता है। अगर आप इसे प्रिंट करें, तो नाम या
+`warning:` लेबल खुद जोड़ें:
+
+```ts
+onEvent(event) {
+  if (event.type !== 'notice') return;
+  const { source, level, message } = event;
+  const from = source.kind === 'service' ? `${source.name}: ` : '';
+  console.log(`${level === 'warning' ? 'warning: ' : ''}${from}${message}`);
+},
+```
+
+| `source` | लाइन कहाँ से आई | `target` |
+| --- | --- | --- |
+| `{ kind: 'service', name }` | कोई [सर्विस](/services), उसके नाम से। | `service` |
+| `{ kind: 'filter', name? }` | कोई [टेस्ट फ़िल्टर](/filters)। जब लाइन पूरे फ़िल्टर के बारे में हो (जैसे बदली हुई फ़ाइलों की गिनती), तो `name` नहीं होता। | `filter` |
+| `{ kind: 'prepare', target }` | कोई इंजन जो टेस्ट से पहले टारगेट तैयार कर रहा हो, जैसे ब्राउज़र डाउनलोड। | वह टारगेट |
+| `{ kind: 'collect' }` | कोई टेस्ट फ़ाइल जिसे रन ने लोड न हो पाने की वजह से स्किप किया। | `collect` |
+| `{ kind: 'worker', target }` | टेस्ट चलते समय कोई वर्कर। `message` आमतौर पर वर्कर के स्लॉट से शुरू होता है, जैसे `worker 1: booted`। | वह टारगेट |
+| `{ kind: 'run' }` | खुद रन, जैसे कोई रिकॉर्डिंग जो वह नहीं बनाएगा। | `run` |
+
+`NoticeLevel` और `NoticeSource` `e2e` से एक्सपोर्ट होते हैं।
 
 ### कलेक्ट किए गए टेस्ट
 
@@ -758,6 +785,9 @@ interface CollectedTestInfo {
 
 - `tests` में सिलेक्शन के क्रम में हर टेस्ट, टारगेट, और एजेंट के लिए एक एंट्री
   होती है। फ़िल्टर, `--grep`, या शार्ड से बाहर हुए टेस्ट `filtered` होते हैं।
+- `tags` में रजिस्टर्ड स्टैटिक सीक्रेट मास्क की हुई डिस्प्ले वैल्यू होती हैं।
+  मास्किंग के बाद अलग-अलग टैग एक जैसे दिख सकते हैं। सिलेक्शन के लिए मूल टैग
+  इस्तेमाल करें।
 - चलने वाला `test` `repeatEach` बार चलता है: `--repeat-each` के बिना 1 बार।
   `setup` टेस्ट एक बार चलता है।
 - `total` रन के कलेक्ट किए हर टेस्ट को गिनता है, और `files` हर फ़ाइल और टारगेट के
@@ -933,8 +963,8 @@ hello from the test
 - दोनों स्ट्रीम वहीं प्रिंट होती हैं जहाँ `list` करता है: stdout पर, या `json`
   के साथ stderr पर। बिना [इंटरैक्टिव](#interactive) रिपोर्टर के, आउटपुट जैसा
   लिखा गया वैसा ही stderr पर प्रिंट होता है।
-- कॉन्फ़िग लोड का आउटपुट रन हेडर से पहले stderr पर प्रिंट होता है, या लोड फ़ेल
-  होने पर उसकी जगह एक चेतावनी आती है।
+- कॉन्फ़िग लोड का आउटपुट जैसे-जैसे लिखा जाता है, रन हेडर से पहले stderr पर
+  प्रिंट होता है।
 - रनर सीक्रेट वैल्यू [छिपा देता है](/reference/security#redaction)।
 - रिपोर्ट में कंसोल आउटपुट शामिल नहीं होता, इसलिए बाद में पढ़ने वाले को जो कुछ
   चाहिए उसके लिए `expect` या आर्टिफ़ैक्ट इस्तेमाल करें।

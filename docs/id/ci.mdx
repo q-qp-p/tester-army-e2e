@@ -65,7 +65,7 @@ memerlukan kunci model apa pun.
 Anda dapat menghilangkan kunci tersebut jika setiap `agent.act` diputar ulang
 dari [cache yang di-commit](/cache#commit-the-replay-cache) dan semua
 pemeriksaan memakai locator. Rekaman yang hilang atau usang yang beralih ke
-eksekusi langsung, `agent.assert`, dan `agent.waitFor` memerlukan `model` yang
+pemanggilan model, `agent.assert`, dan `agent.waitFor` memerlukan `model` yang
 eksplisit. Tanpanya, panggilan gagal dengan `MODEL_UNAVAILABLE`. Dengan
 `--no-cache`, agent bawaan memeriksa ketersediaan model sebelum langkah
 pertama.
@@ -90,8 +90,8 @@ Mode CI aktif jika `CI` memiliki nilai selain string kosong, `0`, atau
 Secara bawaan, e2e memakai satu worker, mencoba ulang tes yang gagal satu
 kali, dan membaca cache tanpa menulisnya. CI menolak tes yang difokuskan
 (`.only`) pada file dan baris yang dipilih oleh argumen file serta
-`--selection`. CI juga mengabaikan `command.reuseExisting`. Lihat
-[nilai bawaan CI](/reference/config#ci) untuk detailnya.
+`--selection`. CI juga mengabaikan `reuseExisting` pada layanan `server()`.
+Lihat [nilai bawaan CI](/reference/config#ci) untuk detailnya.
 
 Untuk mengubah nilai default worker dan retry, gunakan flag:
 
@@ -306,8 +306,9 @@ direktori itu ke perintah eksekusi.
 ## Menjalankan ulang kegagalan
 
 `--last-failed` hanya menjalankan ulang tes yang gagal pada eksekusi sebelumnya
-(dibaca dari `.e2e/report.json`). Anda dapat merangkainya di langkah CI yang
-sama:
+(dibaca dari `.e2e/report.json`), atau semua tes yang dipilih eksekusi
+tersebut bila melaporkan `UNHANDLED_REJECTION`. Anda dapat merangkainya di
+langkah CI yang sama:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

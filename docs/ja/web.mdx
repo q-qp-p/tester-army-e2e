@@ -1,21 +1,27 @@
 ---
 title: Web
-description: Web エンジンにアプリを指定するか、ランナーに起動させ、複数のビューポートサイズでスイートを実行します。
+description: "@e2e-dev/web を使って Chromium、Firefox、WebKit で Web アプリをテストします。"
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
-keywords: [browser, Chromium, Firefox, WebKit, Safari]
+keywords: [browser, Chromium, Chrome, Firefox, WebKit, CDP]
 ---
 
-`@e2e-dev/web` は、アプリの URL に対してブラウザでテストを実行します。
-ルート、Cookie、ダイアログ、ダウンロードについては、[ブラウザの操作](/reference/web) を参照してください。
+`@e2e-dev/web` は、Playwright を使わずに CDP 経由で直接 Chromium、Firefox、WebKit 上でテストを実行します。
+[ルート](/reference/web#route)、[Cookie](/reference/web#setcookies)、
+[ダイアログ](/reference/web#ondialog)、[ダウンロード](/reference/web#waitfordownload) については、
+[Web エンジンリファレンス](/reference/web) を参照してください。
+
+`web()` のデフォルトは Chromium で、ヘッドレスでも headed でも動作します。`web({ browser: 'firefox' })` または
+`web({ browser: 'webkit' })` を設定すると、macOS arm64、Linux x64、Linux arm64、Windows x64 上で
+ヘッドレス実行できます。e2e は初回実行時に設定されたブラウザをダウンロードします。対応プラットフォーム、
+ダウンロード元、CI セットアップについては [ブラウザをインストールする](/reference/web#installing-browsers) を参照してください。
 
 ## アプリを起動する
 
-ターゲットの `app` にアプリの URL を設定します。`screen.navigate('/path')` は、その URL を基準に解決されます。
+アプリの URL を `web()` の `app.url` に渡します。`screen.navigate('/path')` は、その URL を基準に解決されます。
 
 ```ts title="Target fragment"
-engine: web(),
-app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
+engine: web({ app: { url: process.env.APP_URL ?? 'http://localhost:3000' } }),
 ```
 
 スキームのない URL は HTTPS を使います。ループバックホストの場合は HTTP を使います。
@@ -23,121 +29,103 @@ app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
 
 ### ランナーに起動させる
 
-`app.command` を追加すると、ランナーが開発サーバーを起動します。
-`app.url` が応答するまで待ち、実行の終了、失敗、中断時には、自分が起動したサーバーを停止します。
+開発サーバーを [`server()`](/reference/config#server) サービスとして宣言し、`app: { service }` で開きます。
+e2e が空きポートで起動して応答を待ち、実行の終了、失敗、中断時にはサーバーを停止します。
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 
-export default {
-  targets: [{
-    engine: web(),
-    app: {
-      url: process.env.APP_URL ?? 'http://localhost:3000',
-      command: {
-        executable: 'npm',
-        args: ['run', 'dev'],
-        reuseExisting: true,
-        log: '.e2e/logs/app.log',
-      },
-    },
-  }],
-} satisfies E2EConfig;
+export default defineConfig({
+  services: {
+    app: server({
+      executable: 'npm',
+      args: ({ port }) => ['run', 'dev', '--', '--port', String(port)],
+      log: '.e2e/logs/app.log',
+    }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
+});
 ```
 
 ```text
- ✓ target "web" command at http://localhost:3000/ ready 1.20s
+ service app  listening at http://127.0.0.1:53187/
+ service app  ready 1.20s
 ```
 
 | オプション | 用途 |
 | --- | --- |
-| `reuseExisting: true` | [MCP セッション](/reference/mcp#running-tests-beside-a-session) が起動したものなど、固定ポート上のサーバーを再利用します。CI ではこのオプションは無視され、準備確認 URL がすでに応答している場合は失敗します。複数のチェックアウトでは、[ランナーにポートを選ばせる](#let-the-runner-pick-the-port)を使ってください。 |
-| `log` | stdout と stderr をプロジェクトからの相対パスのファイルに保存します。起動タイムアウトや予期しない終了時には、限定的な秘匿処理を行ったうえで直近の出力を引用します。保存されたファイル自体は秘匿されません。 |
-| `env` | アプリに変数を渡すか、[サービス](/services)を読み取る関数から返します。 |
+| `args`, `env` | `{ port, services }` を受け取る同期または非同期関数からアプリへポートを渡します。どちらも[サービス](/services)を読み取れます。 |
+| `port` | ポート指定を受け付けないアプリ向けに固定ポートを使います。指定しない場合、実行ごとに空きポートが選ばれるため、複数のチェックアウトを同時に実行できます。 |
+| `reuseExisting: true` | 固定の `port` を指定した場合に、[MCP セッション](/reference/mcp#running-tests-beside-a-session) が起動したものなど、すでに応答しているサーバーを再利用します。CI ではこのオプションは無視され、準備確認 URL がすでに応答している場合は失敗します。 |
+| `log` | stdout と stderr をプロジェクトからの相対パスのファイルに保存します。起動タイムアウトや予期しない終了時には、登録済みのシークレットを秘匿したうえで末尾の行を引用します。保存されたファイル自体は秘匿されません。 |
 | `inheritEnv` | e2e はホストの環境変数全体をそのまま渡しません。名前または接頭辞で設定済みの変数をコピーします（例：`['DATABASE_URL', 'STRIPE_*']`）。`env` が優先されます。 |
+| `readyPath` | ヘルスエンドポイントなど、応答があるまで e2e がポーリングするパスです。デフォルトは `/` です。 |
 | `startupTimeout` | 起動の遅いアプリの応答を待つ時間を延ばします。 |
-| `app.readyUrl` | `command` の横に設定し、`app.url` の代わりにヘルスエンドポイントを確認します。 |
 
-実行ルール、デフォルトの環境とタイムアウト、ログの抜粋に含まれる内容と秘匿ルールについては、[command リファレンス](/reference/config#command) を参照してください。
+実行ルール、デフォルトの環境とタイムアウト、ログの抜粋に含まれる内容と秘匿ルールについては、[`server()` リファレンス](/reference/config#server) を参照してください。
 
 <Note>
-アプリの前にデータベース、API モック、その他の依存先を起動するには、[サービス](/services)として追加してください。
+アプリの前にデータベース、API モック、その他の依存先を起動するには、それらも[サービス](/services)として追加してください。
 </Note>
 
-### ランナーにポートを選ばせる
+### 複数のチェックアウトを同時に実行する
 
-ポート `0` を使うと、複数のチェックアウトをポートの競合なしで実行できます。
-ランナーが空きポートを選び、コマンドの `args` と `env` 内の `{port}` を置き換えます。
+<a id="let-the-runner-pick-the-port" />
 
-```ts title="Target fragment"
-engine: web(),
-app: {
-  url: 'http://127.0.0.1:0',
-  command: { executable: 'pnpm', args: ['dev', '--port', '{port}'], env: { PORT: '{port}' } },
-},
-```
+`port` を指定しない `server()` は実行ごとに空きポートを取得するため、チェックアウト同士が衝突しません。
+リプレイキャッシュのエントリーはポートではなく `service:app` をキーにするため、共有されたままになります。
 
-- コマンドがバインドするアドレスに合わせて、`127.0.0.1` または `[::1]` を指定します。
-  `localhost:0` は拒否されます。
-- テストは `app.baseUrl` から実際のポートを含む URL を読み取ります。
-- ポートが変わってもキャッシュのエントリーは有効です。
-- ポート `0` では `reuseExisting` は使えません。
 - Next.js の開発サーバーには、そのホストの `allowedDevOrigins` エントリーが必要です。
   [Next.js](/frameworks/nextjs#fix-next-js-problems) を参照してください。
 
-[空きポート](/reference/config#free-ports) を参照してください。
+[ポート](/reference/config#free-ports) を参照してください。
 
 ## 保護されたプレビュー
 
-`headers` を使うと、保護されたプレビューを開いたり、トンネルの警告ページをスキップしたりできます。
+`app.headers` を使うと、保護されたプレビューを開いたり、トンネルの警告ページをスキップしたりできます。
 たとえば Vercel のプレビューには、保護をバイパスするヘッダーを渡します。
 
 ```ts title="Target fragment"
+appIdentity: 'storefront',
 engine: web({
-  headers: {
-    'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+  app: {
+    url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
+    headers: {
+      'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+    },
   },
 }),
-app: {
-  url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
-  identity: 'storefront',
-},
 ```
 
-ブラウザが `headers` を付けるのは、`app.url` と同じスキーム、ホスト、ポートのオリジンから
-始まるリクエストだけです。そのリクエストは、どのオリジンへのリダイレクトでもヘッダーを保持します。
-同じ保護下の API ホストなど、別のオリジンにも付けるには `credentialOrigins` に列挙します。
-[リクエストの認証情報](/reference/security#request-credentials) を参照してください。
+ブラウザが `app.headers` を送信するのは `app.url` のオリジンに対してだけで、別のオリジンへリダイレクトすると外れます。
+同じ保護下の API ホストやリダイレクト先など、別のオリジンも含めるには `app.credentialOrigins` に列挙します（[リクエストの認証情報](/reference/security#request-credentials)を参照）。
 ngrok では `'ngrok-skip-browser-warning': '1'` を使います。
-`app.identity` は、プレビュー URL が変わってもキャッシュ上の識別情報を保ちます。
+プレビュー URL が変わっても記録を再利用するには、ターゲットの `appIdentity` を設定してください。
 
 <Note>
-`headers` を設定すると、ブラウザの HTTP キャッシュが無効になり、Service Worker がブロックされます。
+`app.headers` を設定すると、ブラウザの HTTP キャッシュが無効になり、Service Worker がブロックされます。
 </Note>
 
-HTTP Basic 認証には `app.basicAuth` を使います。`app.url` と `credentialOrigins` に含まれるオリジンからの `401` に応答します（WebKit では、それらのいずれかがデフォルトポートまたは IPv6 ホストを使う場合、すべてのオリジンに応答します）。パスワードを `secrets` に宣言し、`secrets.get(name)` で渡すと、e2e はレポート、ログ、モデルの入力からその値を除きます。
+HTTP Basic 認証には `app.basicAuth` を設定します。`app.url` と `app.credentialOrigins` に含まれるオリジンからの `401` に応答します。パスワードは通常の文字列で、`web()` が独自にレポート、ログ、モデルの入力から除外します。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
-import { secrets } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
     {
-      engine: web(),
-      app: {
-        url: 'https://staging.example.com',
-        basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      },
+      engine: web({
+        app: {
+          url: 'https://staging.example.com',
+          basicAuth: { username: 'preview', password: process.env.PREVIEW_PASSWORD },
+        },
+      }),
     },
   ],
-  secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
-
-通常の文字列のパスワードも使用でき、同じように秘匿されます。
 
 ## ビューポート
 
@@ -158,19 +146,19 @@ const app = { url: 'http://localhost:3000' };
 
 export default {
   targets: [
-    { name: 'desktop', engine: web(), app },
-    { name: 'tablet', engine: web({ viewport: { width: 820, height: 1180 } }), app },
-    { name: 'phone', engine: web({ browser: 'webkit', viewport: { width: 390, height: 844 } }), app },
+    { name: 'desktop', engine: web({ app }) },
+    { name: 'tablet', engine: web({ app, viewport: { width: 820, height: 1180 } }) },
+    { name: 'phone', engine: web({ app, viewport: { width: 390, height: 844 } }) },
   ],
 } satisfies E2EConfig;
 ```
 
-[`targets`](#scoping-a-test-to-one-size) オプションで対象を限定しない限り、すべてのテストがすべてのターゲットで実行され、ターゲット名ごとに別の結果が記録されます。
+[`targets`](#scoping-a-test-to-one-size) オプションで対象を限定するか、ターゲット側で独自の [`tests`](/reference/config#targets)、`grep`、`grepInvert` を指定しない限り、すべてのテストがすべてのターゲットで実行され、ターゲット名ごとに別の結果が記録されます。
 各リトライはターゲットのサイズで始まります。
 
 - `npx e2e run --target phone` で 1 つのサイズを実行します。
   `npx e2e list` でテストとターゲットの組み合わせを一覧表示します。
-- 同じ `app.command` を宣言するターゲットは、1 つの開発サーバーを共有します。
+- 同じ `app: { service }` を開くターゲットは、1 つの開発サーバーを共有します。
 - 同じリストにデバイスのターゲットも含められます。
   [モバイルエンジンリファレンス](/reference/mobile) を参照してください。
 
@@ -179,7 +167,7 @@ export default {
 `deviceScaleFactor` は、1 つの CSS ピクセルを描画するデバイスピクセル数を設定します。`2` にすると Retina ディスプレイのように描画され、保存されるスクリーンショットは各辺がビューポートの 2 倍のサイズになります。
 
 ```ts title="Target fragment"
-{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+{ name: 'retina', engine: web({ app, deviceScaleFactor: 2 }) }
 ```
 
 この係数は、モデルが読み取る画像や `toHaveScreenshot` が比較する画像には影響しません。
@@ -191,7 +179,7 @@ export default {
 headed 実行や、ライブビューの隅に 1280 × 720 のページが表示されてしまうホスト型ブラウザで使います。
 
 ```ts title="Target fragment"
-{ name: 'window', engine: web({ viewport: null }), app }
+{ name: 'window', engine: web({ app, viewport: null }) }
 ```
 
 ローカルの headed 起動では、小さなウィンドウが開きます。
@@ -253,24 +241,21 @@ Chromium でタッチスクリーンをエミュレートするには [`web({ to
 
 ヘッドレス Chromium はターゲットが許可していない権限を拒否します。
 そのため、クリック後でも `navigator.clipboard.writeText` は失敗します。
-アプリでクリップボードを使うには、ターゲットで権限を許可してください。
+アプリでクリップボードを使うには、`web({ app })` で権限を許可してください。
 
 ```ts
 {
-  engine: web(),
-  app: {
+  engine: web({ app: {
     url: 'http://localhost:3000',
     permissions: { 'clipboard-read': 'grant', 'clipboard-write': 'grant' },
-  },
+  } }),
 }
 ```
 
-- すべての試行のすべてのページで、オリジンを問わず許可されます。
-- Web ターゲットで指定できるのは `'grant'` だけです。
-  `'deny'` と `'reset'` は `INVALID_CONFIG` になります。代わりにその権限を指定しないでください。
-- 名前は Playwright のものを使い、許可できる権限はブラウザごとに異なります。
-  [`permissions`](/reference/config#permissions) を参照してください。
-- `permissions: 'all'` は、ターゲットのブラウザが対応するすべての権限を許可します。
+- すべてのページとオリジンでそのターゲットに適用されます。
+- Web ターゲットで指定できるのは `'grant'` だけです（`'deny'` や `'reset'` を渡す代わりにその権限を省略してください）。
+- 名前の一覧は [`permissions`](/reference/config#permissions) を参照してください。
+- `permissions: 'all'` は、起動または接続したブラウザ向けの一覧にあるすべての権限を許可します。
 
 ## ポップアップや新しいタブを扱う
 

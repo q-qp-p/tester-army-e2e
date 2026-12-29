@@ -88,7 +88,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
 });
 ```
 
@@ -117,7 +117,7 @@ test('app opens', async ({ screen }) => {
 
     <Accordion title="Configuración y test de ejemplo para iOS">
     Esta configuración usa Vercel AI Gateway. Para Android, el asistente establece
-    `platform: 'android'` y `app: { bundleId: 'com.android.settings' }`.
+    `mobile({ platform: 'android', app: { bundleId: 'com.android.settings' } })`.
 
 ```ts title="e2e.config.ts"
 import { defineConfig } from 'e2e';
@@ -126,7 +126,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'Settings' } }) }],
   workers: 1,
 });
 ```
@@ -279,8 +279,9 @@ bunx e2e run tests/agent.e2e.ts
 </CodeGroup>
 
 Si elegiste **Skip for now** en el asistente, [añade un modelo](/models)
-primero. Pasa `--headed` para ver cómo se ejecuta un test web, o `--no-cache`
-para llamar al modelo en lugar de reproducir las acciones en caché.
+primero. Pasa `--headed` para ver cómo se ejecuta un test en Chromium, o
+`--no-cache` para llamar al modelo en lugar de reproducir las acciones en
+caché.
 
 ### Configura el proyecto
 
@@ -289,10 +290,10 @@ proyectos cambian estos después de `init`:
 
 | Para | Establece |
 | --- | --- |
-| apuntar a tu app | [`app.url`](/reference/config#the-app-under-test), o `app.bundleId` en móvil |
-| iniciar la app con la ejecución | [`app.command`](/web#starting-your-app) |
+| apuntar a tu app | [`web({ app: { url } })`](/reference/config#the-app-under-test), o `mobile({ app: { bundleId } })` |
+| iniciar la app con la ejecución | un servicio [`server()`](/web#let-the-runner-start-it) |
 | usar un modelo | [`agents.default.model`](/models) |
-| probar varios navegadores o dispositivos | una entrada de [`targets`](/reference/config#targets) para cada uno |
+| probar varios navegadores, tamaños de pantalla o dispositivos | una entrada de [`targets`](/reference/config#targets) para cada uno |
 
 La [referencia de configuración](/reference/config) enumera todas las claves,
 como tiempos de espera, reintentos, workers, grabación y generadores de
@@ -300,20 +301,17 @@ informes.
 
 <Accordion title="Configuración de ejemplo con opciones habituales">
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-const app = {
-  url: process.env.APP_URL ?? 'http://localhost:3000',
-  command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-};
-
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // One dev server for both targets, reused when one already runs on the port.
+  services: { app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }) },
   targets: [
-    { name: 'chromium', engine: web({ viewport: { width: 1440, height: 900 } }), app },
-    { name: 'firefox', engine: web({ browser: 'firefox' }), app },
+    { name: 'desktop', engine: web({ app: { service: 'app' }, viewport: { width: 1440, height: 900 } }) },
+    { name: 'phone', engine: web({ app: { service: 'app' }, viewport: { width: 390, height: 844 } }) },
   ],
   timeout: 180_000,
   workers: 4,
@@ -322,8 +320,10 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`--target firefox` ejecuta un solo destino. Los destinos que comparten un mismo `command` comparten
-un único proceso de servidor.
+`--target phone` ejecuta un solo destino. Ambos destinos abren el mismo
+servicio `app`, así que comparten un único proceso de servidor. Para ejecutar
+Firefox o WebKit, establece [`web({ browser })`](/reference/web#browser) en
+un destino.
 </Accordion>
 
 ## Siguientes pasos

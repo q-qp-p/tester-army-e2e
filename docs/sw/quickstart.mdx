@@ -88,7 +88,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
 });
 ```
 
@@ -117,7 +117,7 @@ test('app opens', async ({ screen }) => {
 
     <Accordion title="Mfano wa usanidi na test ya iOS">
     Usanidi huu unatumia Vercel AI Gateway. Kwa Android, wizard inaweka
-    `platform: 'android'` na `app: { bundleId: 'com.android.settings' }`.
+    `mobile({ platform: 'android', app: { bundleId: 'com.android.settings' } })`.
 
 ```ts title="e2e.config.ts"
 import { defineConfig } from 'e2e';
@@ -126,7 +126,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'Settings' } }) }],
   workers: 1,
 });
 ```
@@ -278,7 +278,7 @@ bunx e2e run tests/agent.e2e.ts
 </CodeGroup>
 
 Ikiwa ulichagua **Skip for now** kwenye wizard, [ongeza modeli](/models) kwanza.
-Pitisha `--headed` kutazama test ya wavuti ikiendeshwa, au `--no-cache` kuita
+Pitisha `--headed` kutazama test ya Chromium ikiendeshwa, au `--no-cache` kuita
 modeli badala ya kucheza tena vitendo vilivyo kwenye cache.
 
 ### Sanidi mradi
@@ -288,30 +288,27 @@ haya baada ya `init`:
 
 | Ili | Weka |
 | --- | --- |
-| kuelekeza kwenye programu yako | [`app.url`](/reference/config#the-app-under-test), au `app.bundleId` kwenye simu |
-| kuwasha programu pamoja na uendeshaji | [`app.command`](/web#starting-your-app) |
+| kuelekeza kwenye programu yako | [`web({ app: { url } })`](/reference/config#the-app-under-test), au `mobile({ app: { bundleId } })` |
+| kuwasha programu pamoja na uendeshaji | huduma ya [`server()`](/web#let-the-runner-start-it) |
 | kutumia modeli | [`agents.default.model`](/models) |
-| kufanya test kwenye vivinjari au vifaa kadhaa | ingizo moja la [`targets`](/reference/config#targets) kwa kila kimoja |
+| kufanya test kwenye vivinjari, ukubwa wa skrini, au vifaa kadhaa | ingizo moja la [`targets`](/reference/config#targets) kwa kila kimoja |
 
 [Marejeleo ya usanidi](/reference/config) yanaorodhesha kila key, kama timeout,
 retry, worker, kurekodi, na reporter.
 
 <Accordion title="Mfano wa usanidi wenye chaguo za kawaida">
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-const app = {
-  url: process.env.APP_URL ?? 'http://localhost:3000',
-  command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-};
-
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // One dev server for both targets, reused when one already runs on the port.
+  services: { app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }) },
   targets: [
-    { name: 'chromium', engine: web({ viewport: { width: 1440, height: 900 } }), app },
-    { name: 'firefox', engine: web({ browser: 'firefox' }), app },
+    { name: 'desktop', engine: web({ app: { service: 'app' }, viewport: { width: 1440, height: 900 } }) },
+    { name: 'phone', engine: web({ app: { service: 'app' }, viewport: { width: 390, height: 844 } }) },
   ],
   timeout: 180_000,
   workers: 4,
@@ -320,8 +317,9 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`--target firefox` inaendesha target moja. Target zinazoshiriki `command` moja
-zinashiriki mchakato mmoja wa seva.
+`--target phone` inaendesha target moja. Target zote mbili hufungua huduma ile
+ile ya `app`, hivyo zinashiriki mchakato mmoja wa seva. Ili kuendesha Firefox
+au WebKit, weka [`web({ browser })`](/reference/web#browser) kwenye target.
 </Accordion>
 
 ## Hatua zinazofuata

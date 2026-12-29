@@ -1,0 +1,190 @@
+---
+title: Uji email dengan MailDev
+sidebarTitle: MailDev
+description: Tangkap email yang dikirim aplikasi Anda dengan server MailDev lokal dan baca di tes Anda.
+---
+
+[MailDev](https://github.com/maildev/maildev) adalah server SMTP open-source
+dengan UI web dan REST API. MailDev menangkap setiap email yang dikirim
+aplikasi Anda secara lokal, sehingga tidak ada yang sampai ke inbox sungguhan
+dan Anda tidak memerlukan akun eksternal atau akses jaringan. Jalankan
+sebagai [service](/services) sebelum aplikasi Anda berjalan, lalu baca
+email-email tersebut dari API-nya di tes Anda.
+
+## Instalasi
+
+Pasang MailDev sebagai dev dependency:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev maildev
+```
+
+```bash pnpm
+pnpm add -D maildev
+```
+
+```bash bun
+bun add -d maildev
+```
+</CodeGroup>
+
+Contoh pada panduan ini menggunakan MailDev 3. Versi sebelumnya memiliki
+Node.js API dan REST API yang berbeda.
+
+## Jalankan MailDev
+
+Definisikan service yang menjalankan MailDev dan menghasilkan URL web serta
+alamat SMTP-nya. Teruskan `0` untuk `smtp` dan `web` agar setiap server
+mendapatkan port bebas. MailDev juga menulis setiap email ke disk sebagai file
+`.eml`, jadi arahkan `mailDirectory` ke direktori sementara dan hapus saat
+service berhenti. Jika tidak, file akan menumpuk di direktori sementara
+bersama milik MailDev:
+
+```ts title="services/maildev.ts"
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { defineService } from 'e2e';
+import { MailDev } from 'maildev';
+
+export const email = defineService({
+  async *start() {
+    const mailDirectory = await mkdtemp(join(tmpdir(), 'maildev-'));
+
+    try {
+      const maildev = new MailDev({
+        smtp: 0,
+        ip: '127.0.0.1',
+        web: 0,
+        webIp: '127.0.0.1',
+        mailDirectory,
+        silent: true,
+      });
+
+      const { api, smtp } = await maildev.start();
+      const web = api?.getAddress();
+
+      if (!web) {
+        await maildev.stop();
+
+        throw new Error('The MailDev web server has no address.');
+      }
+
+      yield {
+        url: `http://${web.host}:${web.port}`,
+        smtp: smtp.getAddress(),
+      };
+
+      await maildev.stop();
+    } finally {
+      await rm(mailDirectory, { recursive: true, force: true });
+    }
+  },
+});
+```
+
+<Note>
+  UI web dan API MailDev tidak memerlukan login dan menerima permintaan dari
+  situs web mana pun yang terbuka di browser Anda. Pastikan MailDev tetap
+  terikat ke `127.0.0.1` dan hanya kirimkan email tes kepadanya.
+</Note>
+
+## Teruskan alamat SMTP ke aplikasi Anda
+
+Tambahkan service `email` ke konfigurasi Anda, cantumkan di `needs` agar
+dimulai lebih dulu, dan teruskan host serta port SMTP-nya melalui `env`:
+
+```ts title="e2e.config.ts"
+import { defineConfig, server } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { email } from './services/maildev.ts';
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  services: {
+    email,
+    // The app under test, started after MailDev so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { email },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        SMTP_HOST: services.email.smtp.host,
+        SMTP_PORT: String(services.email.smtp.port),
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
+});
+```
+
+Ganti `SMTP_HOST` dan `SMTP_PORT` dengan variabel environment yang dibaca
+aplikasi Anda. Dengan pengaturan ini, MailDev menerima SMTP biasa tanpa
+autentikasi, jadi nonaktifkan TLS serta kosongkan username dan password di
+pengaturan SMTP aplikasi Anda.
+
+## Baca email di tes
+
+Pertama, teruskan tipe konfigurasi Anda ke `test.extend` agar `services`
+memiliki tipe di tes Anda:
+
+```ts title="tests/fixtures.ts"
+import { test as base } from 'e2e';
+import type config from '../e2e.config.ts';
+
+export const test = base.extend<{}, {}, typeof config>({});
+```
+
+Lalu daftar dengan alamat yang unik dan kueri API MailDev untuk mencari email
+yang dikirim ke alamat tersebut. Pesan mungkin belum tiba tepat setelah Anda
+mengirim formulir, jadi bungkus pemeriksaan di dalam
+[`toPass()`](/reference/expect#retrying-a-block) agar diulang hingga tiba:
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('signing up sends a welcome email', async ({ screen, services }) => {
+  const address = `${randomUUID()}@maildev.test`;
+
+  await screen.navigate('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  await expect(async () => {
+    const response = await fetch(
+      `${services.email.url}/api/email?envelope.to.address=${encodeURIComponent(address)}`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      expect.objectContaining({
+        subject: 'Welcome',
+        html: expect.stringContaining('Confirm your email'),
+      }),
+    ]);
+  }).toPass({ timeout: 10_000 });
+});
+```
+
+Semua worker berbagi server MailDev yang sama, jadi gunakan alamat baru di
+setiap tes alih-alih mengosongkan inbox. Menghapus isi inbox dapat menghapus
+email yang masih ditunggu oleh tes lain.
+
+MailDev mencetak URL UI web-nya saat dimulai, meskipun dengan `silent: true`.
+Buka URL tersebut di browser untuk melihat email saat eksekusi sedang aktif,
+misalnya selama `e2e explore`.
+
+## Selanjutnya
+
+<CardGroup cols={2}>
+  <Card title="Service" href="/services">
+    Cara service dimulai, berhenti, dan berbagi data dengan tes Anda.
+  </Card>
+  <Card title="Mengulang sebuah blok" href="/reference/expect#retrying-a-block">
+    Cara `toPass()` mengulang assertion sampai lolos atau melewati batas waktu.
+  </Card>
+</CardGroup>

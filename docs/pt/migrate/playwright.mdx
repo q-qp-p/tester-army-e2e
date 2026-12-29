@@ -158,7 +158,7 @@ chamadas declara `platforms: ['web']` e os outros alvos pulam esse teste.
 | `press(key)` | igual para um caractere ou uma [tecla nomeada](/reference/engine#keys); `screen.keyboard.press` depois de `focus()` para um código de tecla |
 | `innerText()`, `allInnerTexts()`, `scrollIntoViewIfNeeded()` | `textContent()`, `allTextContents()`, `scrollIntoView()` |
 | `textContent()`, `allTextContents()`, `inputValue()`, `getAttribute()`, `boundingBox()`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `isChecked()`, `waitFor({ state })` | igual |
-| `page.keyboard.press`, `type`, `down`, `up`; `page.mouse.move`, `wheel`, `down`, `up` | igual em `screen.keyboard` e `screen.mouse` |
+| `page.keyboard.press`, `type`, `down`, `up`; `page.mouse.move`, `wheel`, `down`, `up` | igual em `screen.keyboard` e `screen.mouse`; na web, `screen.mouse` não aceita `button`, `clickCount` nem `steps` |
 | `page.mouse.click(x, y)`, `page.mouse.dblclick(x, y)`, `page.dragAndDrop(source, target)` | `screen.tapAt({ x, y })`, `screen.doubleTapAt({ x, y })`, `source.dragTo(target)` |
 
 </Accordion>

@@ -61,7 +61,7 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 
 各コマンドは `e2e_cli_session` イベントを 1 つ送ります。加えて、`run` と `explore` は `e2e_run_completed`、`init` は `e2e_init_completed`（先に init ウィザードを動かす `explore` も同様）、`upgrade` は `e2e_upgrade_completed` を送り、`mcp` は MCP セッションごとに `e2e_mcp_session` を 1 つ、`e2e session` デーモンはセッションごとに `e2e_session` を 1 つ送ります。`--help` と `--version` は、どのコマンドでも何も送りません。`e2e/runner` の `run()` と `explore()` はセッションイベントを送らず、レポートを返す呼び出しごとに `e2e_run_completed` を 1 つだけ送ります。
 
-コマンド、`run()`、`explore()` の終了時に、イベントをひとつのリクエストにまとめ、2 秒の期限で送信します。`e2e mcp` と `e2e session` デーモンはセッションイベントごとに別のリクエストを送り、`e2e run --watch` は各実行の終了時にそのイベントを送ります。
+コマンド、`run()`、`explore()` の終了時に、切り離されたバックグラウンドプロセスから 5 秒のタイムアウトでイベントをひとつのリクエストにまとめて送信するため、呼び出し元はネットワークを待たずに終了します。`e2e mcp` と `e2e session` デーモンはセッションイベントごとに別のリクエストを送り、`e2e run --watch` は各実行の終了時にそのイベントを送ります。
 
 イベントに含まれるのは、以下のプロパティだけです。大文字のトークンでないエラーコードは `OTHER` として送ります。エンジン、プラットフォーム、モデル、フリート、MCP クライアントの名前と、MCP クライアントのバージョンは、英字、数字、ドット、ハイフン、アンダースコアだけのトークンでなければ `other` として送ります。semver でないエンジンバージョンは `unversioned` として送ります。操作数とツール呼び出し数では、プロジェクトツールをまとめて `tool`、その他の未知の名前を `other` として数えます。
 
@@ -71,7 +71,7 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 | プロパティ | 値 |
 | --- | --- |
 | `distinct_id` | 設定ファイルに保存するランダム ID。CI では代わりに `ci:<vendor>`、フリートでは `fleet:<name>` を使います（[フリート環境](#in-a-fleet)を参照） |
-| `project_id` | リポジトリのルートコミットのハッシュ。完全なクローン間で共通です。git の外や shallow clone では `null` |
+| `project_id`, `project_id_source` | リポジトリのルートコミットの SHA-256 ハッシュ（`root-commit`）。完全なクローン間で共通です。shallow clone や git の外では、認証情報・クエリ・ローカルパスを取り除いて正規化した git リモート（`git-remote`）または CI リポジトリスラッグ（`ci-env`）のソルトなし SHA-256 ハッシュにフォールバックします。クローン間で ID を共有するためにフォールバックハッシュはソルトなしであるため、リポジトリのホストとスラッグを知っているか推測できる人は、特定の `project_id` に一致するかどうかを検証できます。いずれも利用できない場合はどちらも `null` |
 | `session_id` | この呼び出し用のランダム ID |
 | `first_run`, `days_since_first_run` | このコマンドが設定ファイルを作成したかと、それから経過した日数の整数値。CI、フリート、作成時刻を記録する前の設定ファイルでは `null` |
 | `os`, `os_release`, `arch`, `cpu_count`, `memory_gb`, `docker`, `wsl`, `tty` | マシンの種類や構成 |
@@ -129,7 +129,7 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 | `tests_failed_as_expected` | `test.fail` の対象として失敗し、成功に数えたテスト |
 | `attempts_total`, `tests_retried` | テストと直列実行グループ全体で行った試行数と、複数回の試行を必要としたものの数 |
 | `filters_run`, `filters_timed_out`, `filters_failed`, `filters_skipped`, `filters_changed_files`, `tests_left_out_by_filters` | 適用した[テストフィルター](/filters)の数、時間切れと失敗の数、変更ファイルがないなどの理由で `--changed-since` 付きの実行がフィルターを呼ばなかったか、変更ファイル数、除外したテスト数。フィルター名、理由、注記、パス、コミットは含みません |
-| `targets`, `platforms`, `engines` | ターゲット数、プラットフォーム、エンジンとそのバージョン: `web`、`ios`、`web@0.6.1`、または独自エンジンの名前とバージョン |
+| `targets`, `platforms`, `engines`, `browsers` | ターゲット数、プラットフォーム、エンジンとそのバージョン（`web`、`ios`、`web@0.6.1`、または独自エンジンの名前とバージョン）、ブラウザ（`chromium`、`firefox`、`webkit`、または `other`。ブラウザ以外の実行では空） |
 | `steps_total`, `steps_agent`, `steps_locator`, `steps_assertion`, `steps_screen`, `steps_app`, `steps_session`, `steps_resource`, `steps_step` | 種類別のステップ数 |
 | `steps_agent_act`, `steps_agent_assert`, `steps_agent_extract`, `steps_agent_waitfor` | 呼び出し口別のエージェントステップ数 |
 | `tests_with_agent_steps`, `tests_with_act` | 実行済みテストのうち、エージェントステップを使った数と、`agent.act` を使った数 |
@@ -143,7 +143,7 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 | `artifact_bytes` | 実行が書き込んだアーティファクトのサイズ |
 | `errors`, `error_codes` | 実行全体のエラー数と、実行内で現れた異なるエラーコード（`LOCATOR_NOT_FOUND`、`APP_UNREACHABLE` など）。最大 20 種類 |
 | `primary_error_code` | 実行のステータスを決めた、最初に記録されたエラー。実行全体のエラー、なければ失敗した試行の判定、なければステップのエラー。問題のない実行は `null` |
-| `error_kinds` | `ENGINE_FAILURE`、`MODEL_PROVIDER_FAILED`、`ERROR` について、コードと、メッセージを限定された一覧（`auth`、`rate-limit`、`overloaded`、`timeout`、`network`、`server`、`bad-request`、`device`、`daemon`、`browser`、`permission`、`not-found`、`memory`、`other`）に照合して得た種類。形式は `MODEL_PROVIDER_FAILED:rate-limit`。マシン外に出るのは種類名だけで、メッセージは出ません |
+| `error_kinds` | `ENGINE_FAILURE`、`MODEL_PROVIDER_FAILED`、`ERROR` について、コードと、メッセージを限定された一覧（`auth`、`rate-limit`、`overloaded`、`timeout`、`aborted`、`tls`、`network`、`server`、`bad-request`、`memory`、`filesystem`、`crash`、`disconnect`、`navigation`、`sandbox`、`not-installed`、`permission`、`device`、`daemon`、`browser`、`recording`、`runtime`、`process`、`module`、`not-found`、`assertion`、`type-error`、`reference-error`、`syntax-error`、`range-error`、`other`）に照合して得た種類。形式は `MODEL_PROVIDER_FAILED:rate-limit`。マシン外に出るのは種類名だけで、メッセージは出ません |
 
 設定の機能情報は、設定を読み込めなかった場合には含まれません。各値は件数、真偽値、ランナー自身のオプション値のいずれかで、利用者が書いたテキストは含みません。
 
@@ -156,7 +156,7 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 | `config_reporters`, `config_custom_reporters`, `config_artifact_store` | 組み込みレポーターの ID（`list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf`）、設定で追加したレポーターオブジェクト数、アーティファクトストアが設定されているか |
 | `config_filters` | 設定に宣言されたテストフィルター数 |
 | `config_trace_modes`, `config_video_modes` | ターゲット全体で使われる異なる記録モード（`off`、`on`、`retain-on-failure`、`on-first-retry`、`on-all-retries`） |
-| `config_app_commands`, `config_environments` | アプリコマンドを起動するターゲット数と、異なるアプリ環境（`test`、`staging`、`production`） |
+| `config_services`, `config_environments` | 設定に宣言されたサービス数と、異なるアプリ環境（`test`、`staging`、`production`） |
 
 `e2e explore` と `explore()` にだけ、探索に渡された条件と検出結果の件数が含まれます。
 
@@ -178,7 +178,7 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 | `client`, `client_version` | MCP クライアントが名乗る名前とバージョン（`claude-code`、`cursor-vscode` など）。クライアントが名乗る前は `null` |
 | `outcome`, `error_code` | 開始できたセッションは `closed`。開始失敗は `open-failed` と失敗のランナーコード（`APP_UNREACHABLE`、`ENGINE_FAILURE` など） |
 | `ended_by` | `close_session` は `agent`、アイドル終了は `idle`、セッションが時間制限に達したときと一時停止中のテストが再開したときは `step`、サーバー終了は `server`。開始失敗は `null` |
-| `platform`, `engine`, `headed` | 通常の実行と同様に、ターゲットのプラットフォーム、エンジンとバージョン、UI を表示したか |
+| `platform`, `engine`, `browser`, `headed` | 通常の実行と同様に、ターゲットのプラットフォーム、エンジンとバージョン、ブラウザ（`chromium`、`firefox`、`webkit`、`other`、または `null`）、UI を表示したか |
 | `attached` | セッションが一時停止中のテストにアタッチしたか |
 | `duration_ms`, `sessions_open` | セッションの存続時間と、開始時に開いていた他のセッション数 |
 | `calls_total`, `calls_failed`, `calls` | ツール呼び出し数、失敗数、セッション固有のツール名別の回数: `{"observe": 4, "tap": 9, "locate": 2, "screenshot": 1}` |

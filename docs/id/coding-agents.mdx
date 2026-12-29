@@ -115,10 +115,10 @@ direktori proyek:
   </Tab>
 </Tabs>
 
-Percayai project di Codex, lalu mulai sesi baru di client mana pun. Jika
-target mendefinisikan `app.command`, sesi akan memulai aplikasi dan mencetak
-URL serta port-nya. Konfigurasi membaca environment server MCP, bukan shell
-agent Anda.
+Percayai proyek di Codex, lalu mulai sesi baru di klien mana pun. Jika
+aplikasi Anda berupa layanan [`server()`](/reference/config#server), sesi
+akan memulainya dan mencetak URL-nya. Konfigurasi membaca environment server
+MCP, bukan shell agent Anda.
 
 Lihat [Penyiapan](/reference/mcp#setup) untuk `claude mcp add`, package
 manager lain, dan error `Connection closed`. Tanpa `e2e.config.ts`, agent
@@ -246,7 +246,7 @@ Dengan `e2e mcp` terdaftar (melalui plugin atau konfigurasi klien Anda), agent
 dapat mengoperasikan aplikasi native di komputer Anda tanpa proyek atau
 konfigurasi e2e, misalnya untuk membuka kalkulator dan menghitung 12 x 34.
 Instruksi server MCP meminta agent memanggil
-`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`,
+`open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "<app>"}}}}`,
 membaca kontrol sebagai teks dari pohon aksesibilitas, lalu berinteraksi
 dengannya. Di sebagian besar aplikasi, pointer dan keyboard Anda tetap bebas.
 Ini berjalan di sistem yang mendukung [engine desktop](/desktop), dan pada

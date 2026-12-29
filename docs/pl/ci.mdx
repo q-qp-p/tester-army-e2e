@@ -66,7 +66,7 @@ nie potrzebują żadnego klucza do modelu.
 Możesz pominąć klucz, jeśli każde `agent.act` odtwarza się z
 [zacommitowanego cache'u](/cache#commit-the-replay-cache), a wszystkie
 sprawdzenia używają locatorów. Brakujące lub nieaktualne nagranie, które
-przechodzi na działanie na żywo, `agent.assert` i `agent.waitFor` wymagają
+przechodzi na wywołanie modelu, `agent.assert` i `agent.waitFor` wymagają
 jawnego `model`. Bez niego wywołanie kończy się błędem `MODEL_UNAVAILABLE`.
 Z flagą `--no-cache` wbudowany agent sprawdza obecność modelu przed pierwszym
 krokiem.
@@ -91,7 +91,7 @@ niż pusta, `0` lub `false`. Aby lokalnie sprawdzić zachowanie w CI, uruchom
 Domyślnie e2e używa wtedy jednego workera, raz ponawia nieudane testy i
 odczytuje cache bez zapisywania. CI odrzuca testy oznaczone `.only` w plikach
 i liniach wybranych argumentami plików oraz `--selection`. Ignoruje też
-`command.reuseExisting`. Szczegóły znajdziesz w
+`reuseExisting` w usłudze `server()`. Szczegóły znajdziesz w
 [domyślnych ustawieniach CI](/reference/config#ci).
 
 Domyślną liczbę workerów i ponownych prób zmienisz flagami:
@@ -307,8 +307,9 @@ scalony katalog i dodaj do polecenia uruchamiającego testy
 ## Ponowne uruchamianie nieudanych testów
 
 `--last-failed` uruchamia ponownie tylko testy, które nie przeszły w
-poprzednim przebiegu (listę bierze z `.e2e/report.json`). Możesz dołączyć
-ponowne uruchomienie w tym samym kroku CI:
+poprzednim przebiegu (listę bierze z `.e2e/report.json`), albo wszystkie
+testy wybrane w tamtym przebiegu, jeśli zgłosił `UNHANDLED_REJECTION`.
+Możesz dołączyć ponowne uruchomienie w tym samym kroku CI:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

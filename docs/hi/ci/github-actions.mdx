@@ -62,8 +62,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          path: ~/.cache/e2e/browsers
+          key: e2e-browsers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install browsers
         run: pnpm exec e2e-web install chromium --with-deps
@@ -97,8 +97,8 @@ jobs:
 ```
 
 `npx e2e` वही वर्ज़न चलाता है जो लॉकफ़ाइल इंस्टॉल करती है।
-[इंस्टॉल कमांड](/reference/web#installing-browsers) इंजन के पिन किए हुए
-Playwright वर्ज़न के ब्राउज़र उनकी सिस्टम लाइब्रेरी के साथ डाउनलोड करती है।
+[इंस्टॉल कमांड](/reference/web#installing-browsers) इंजन का पिन किया हुआ
+Chromium वर्ज़न उसकी सिस्टम लाइब्रेरी के साथ डाउनलोड करती है।
 लॉकफ़ाइल बदलने तक कैश वाला स्टेप यह डाउनलोड छोड़ देता है। जो टेस्ट रीट्राई पर
 पास हुआ, उसके फ़ेल हुए अटेम्प्ट के सबूत भी अपलोड में रहते हैं।
 

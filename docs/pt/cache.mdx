@@ -480,25 +480,6 @@ app. Até você corrigir o arquivo, o passo chama o modelo em toda execução. C
 falhar. Apague o arquivo, ou rode `e2e cache clear`, para gravar o passo de
 novo.
 
-<Accordion title="Recupere uma edição ou uma escrita interrompida">
-Se você salvar por um editor aberto enquanto o e2e substitui ou remove uma
-gravação, procure a sua edição nos arquivos ocultos ao lado dela. Interrompa
-todas as execuções que escrevem nesse cache antes de restaurar ou remover um
-desses arquivos.
-
-| Arquivo | O que ele contém | O que fazer |
-| --- | --- | --- |
-| `.<filename>.<version>.previous` | A versão que o e2e substituiu. As cópias se acumulam até você limpar o cache. | Recupere as suas edições e depois rode `e2e cache clear`. |
-| `.<filename>.replacing` | A gravação que um processo de escrita estava substituindo quando foi interrompido. O replay a lê mesmo assim quando o arquivo principal não existe. | Restaure o nome original dela, ou compare-a com a gravação mais nova e fique com a que você quer. |
-| `.<16-character key prefix>.lock` | Um lock que um processo de escrita deixou para trás e que pode conter uma gravação completa. Ele bloqueia as escritas desse passo. | Recupere as edições que houver e depois remova o arquivo para retomar as escritas. |
-| `<filename>.<version>.bak` | Um backup de salvamentos em conflito ou de uma remoção interrompida. | Recupere as edições que houver e depois remova o arquivo. |
-
-`e2e cache clear` remove os arquivos `.previous` e `.replacing`. Ele informa os
-arquivos `.lock` e `.bak`, mas os deixa no lugar, então remova-os você mesmo se
-quiser apagar o cache. Uma execução que ainda está escrevendo durante a limpeza
-pode restaurar uma gravação.
-</Accordion>
-
 Se um diálogo do sistema muda o título ou os test IDs entre versões do sistema
 operacional, você pode restringir o botão a esse diálogo definindo `alertText`
 no alvo. O diálogo precisa conter exatamente essa mensagem em um nó de texto
@@ -616,8 +597,8 @@ E2E_CACHE_DIR=~/.cache/my-app/e2e bunx e2e run
 
 `e2e init` adiciona `.e2e/cache/` ao `.gitignore`. Para compartilhar as
 gravações com o seu time e com a CI, substitua essa linha por estas regras.
-Faça commit só das gravações ativas. Assim, cópias de recuperação, locks e
-arquivos temporários ficam fora do Git.
+Faça commit só das gravações ativas. Isso mantém os arquivos temporários fora
+do Git.
 
 ```gitignore
 .e2e/cache/*
@@ -641,11 +622,6 @@ com `--strict-cache`.
 3. Apague os arquivos `.json` antigos. Não use `e2e cache clear` para isso, já
    que ele remove tanto os arquivos `.json` antigos quanto os novos
    `.replay.yaml`.
-
-Se a execução informa todos os passos como `not saved`, a pasta do cache pode
-não ter suporte a hard links. Defina `E2E_CACHE_DIR` como uma pasta em um disco
-local e depois copie os arquivos `.replay.yaml` de volta para fazer commit
-deles.
 
 ## Falhe quando uma gravação estiver desatualizada
 

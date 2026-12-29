@@ -36,17 +36,16 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
   dhaifu ya selector na kusubiri. UI ikibadilika, ajenti hujirekebisha, hivyo
   unarekebisha test chache zaidi.
 - **Kuendesha tena kwa haraka na kwa gharama ndogo.** Hatua ya `agent.act`
-  ikipita na ukaguzi unaofuata ukithibitisha matokeo, e2e
+  ikipita na ukaguzi wake ukithibitisha matokeo, e2e
   [inahifadhi vitendo vilivyorekodiwa kwenye cache](/cache). Uendeshaji
   unaofuata unavicheza tena bila kuita modeli hata mara moja, na unarudi kwa
   ajenti pale tu programu inapobadilika.
 
 ## Jinsi inavyofanya kazi
 
-- **Target.** Andika test mara moja na uiendeshe kwenye Chromium, Firefox,
-  WebKit, simulator za iOS, au emulator za Android. [Engine ya wavuti](/web)
-  inadhibiti Chromium kupitia CDP (na Firefox na WebKit kwa Playwright),
-  [engine ya simu](/mobile) inadhibiti vifaa kwa agent-device, na unaweza
+- **Target.** Endesha test ile ile kwenye Chromium, Firefox, au WebKit kwa
+  [engine ya wavuti](/web), au kwenye simulator za iOS na emulator za Android
+  kwa [engine ya simu](/mobile). Unaweza pia
   [kuunganisha engine yako mwenyewe](/writing-an-engine).
 - **Hatua za ajenti.** `agent.act` hukamilisha lengo; `agent.assert`,
   `agent.waitFor`, na `agent.extract` hukagua skrini. Tumia
@@ -72,8 +71,10 @@ Unaweza kuendesha e2e kwenye CI bila kuita modeli:
   modeli kamwe: hatua ambayo rekodi yake haipo, haijakamilika, au imepitwa na
   wakati inashindwa.
 - **Ukaguzi deterministic.** `expect(locator)` inaendeshwa kwenye kompyuta
-  yako bila modeli. Ukitumia ajenti aliyejengewa ndani, `agent.assert`,
-  `agent.waitFor`, na `agent.extract` huita modeli kila mara.
+  yako bila modeli. `agent.assert` inaweza
+  [kutumia tena ukaguzi](/cache#assertion-checks) kwenye skrini isiyobadilika.
+  Bado inahitaji modeli inapokosekana kwenye cache, kama ilivyo kwa
+  `agent.waitFor` na `agent.extract`.
 
 ## Anza
 

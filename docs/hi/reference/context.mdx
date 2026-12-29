@@ -61,7 +61,7 @@ await context.storage.clear();
 | --- | --- |
 | `get()` | स्टोरेज पढ़ता है। |
 | `set(storage)` | पूरे स्टोरेज को `get()` के लौटाए हुए डेटा से बदल देता है और ऐप को बंद छोड़ देता है। वेब रीस्टोर फ़ेल होने पर लाइव टैब बने रहते हैं। |
-| `clear()` | स्टोरेज साफ़ करता है और ऐप को बंद छोड़ देता है। iOS पर कीचेन आइटम बने रहते हैं। अगर रीसेट सपोर्टेड न हो, तो ऐप खुला रहता है। |
+| `clear()` | स्टोरेज साफ़ करता है और ऐप को बंद छोड़ देता है। iOS पर कीचेन आइटम और [कुछ परमिशन](/reference/mobile#launch-arguments-and-permissions) बने रहते हैं, और [कुछ App Group और `UserDefaults` डेटा](/reference/mobile#app) भी बना रह सकता है। अगर रीसेट सपोर्टेड न हो, तो ऐप खुला रहता है। |
 
 `set` और `clear` के बाद ऐप बंद रहता है: आगे [`app.open()`](/reference/app#open)
 कॉल करें।
@@ -76,6 +76,8 @@ await app.open();
   लोकल Android डिवाइस पर `get` ऐप बंद कर देता है।
   [पर्सिस्टेंट वेब कॉन्टेक्स्ट](/reference/web#recovering-a-cdp-transport) या किसी
   अनसपोर्टेड टारगेट पर ये `UNSUPPORTED_CAPABILITY` से फ़ेल होते हैं।
+- लोकल iOS सिम्युलेटर पर `clear` ऐप के [App Groups](/reference/mobile#app) भी
+  खाली कर देता है। जो दूसरे ऐप वही ग्रुप शेयर करते हैं, उनका वह डेटा भी हट जाता है।
 - `get`, `set`, और `clear` की सीमा [`timeout`](/reference/config#timeout) से तय
   होती है।
 
@@ -84,7 +86,7 @@ await app.open();
 | `INVALID_ARGUMENT` | `set` को `Blob` के अलावा कुछ और मिले। |
 | `SESSION_INVALID` | `set` को ऐसा `Blob` मिले जिसमें इंजन का लिखा कोई स्टोरेज न हो। |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | ऑपरेशन या इंजन फ़ेल हो गया। |
-| `UNSUPPORTED_CAPABILITY` | बिना स्टोरेज वाले इंजन पर `get` या `set`, रीसेट न कर पाने वाले इंजन पर `clear`, या बिना `app.bundleId` वाले डिवाइस पर बिल्ड अभी इंस्टॉल न हुआ हो। |
+| `UNSUPPORTED_CAPABILITY` | बिना स्टोरेज वाले इंजन पर `get` या `set`, रीसेट न कर पाने वाले इंजन पर `clear`, या बिना `app.bundleId` वाले डिवाइस पर बिल्ड अभी इंस्टॉल न हुआ हो। वेब पर, `get` जब IndexedDB में ऐसी वैल्यू हो जिसे वह रिस्टोर न कर सके, जैसे `CryptoKey` या `FileList`। |
 
 <Warning>
 ब्लॉब में क्रेडेंशियल होते हैं। इसे लॉग और वर्ज़न कंट्रोल से बाहर रखें। सीरियल
@@ -327,8 +329,10 @@ test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
   [स्नैपशॉट रीस्टोर करने](/reference/mobile#session-storage) के लिए `session` या
   `storage` पास न करें, वह उस डिवाइस का ऐप डेटा बनाए रखता है।
 - अलग टारगेट को अपना खुद का रनटाइम मिलता है। टेस्ट टाइमआउट में स्टार्टअप का समय
-  जोड़कर रखें। लॉन्च उस टारगेट के सेटअप टेस्ट स्किप करता है और `app.command` वाले
-  टारगेट को मना कर देता है। उस टारगेट के लिए सर्वर अलग से शुरू करें।
+  जोड़कर रखें। लॉन्च उस टारगेट के सेटअप टेस्ट स्किप करता है। यह ऐसे टारगेट को मना
+  कर देता है जिसे `autoStart: false` वाली ऐसी सर्विस चाहिए जो रन ने शुरू नहीं की:
+  उस सर्विस को कॉल करने वाले टारगेट के [`needs`](/reference/config#needs) में
+  जोड़ें, या उससे `autoStart: false` हटाएँ।
 - सिर्फ़ इस क्लाइंट के लिए `overrides` में सादा JSON ऑब्जेक्ट पास करें।
   [वेब](/reference/web#per-context-options) `viewport`, `locale`, `timezoneId`,
   और लोकल ब्राउज़र के लिए `dedicatedProcess` स्वीकार करता है।
@@ -370,7 +374,7 @@ CLI रिपोर्ट हर क्लाइंट के स्टेप �
 | `INVALID_ARGUMENT` | गायब, इनवैलिड, या दोबारा इस्तेमाल किया गया नाम, अनजान ऑप्शन, इनवैलिड `signal`, `storage`, `session`, या `overrides`, या `session` और `storage` दोनों एक साथ। |
 | `UNKNOWN_TARGET` | उस नाम का कोई कॉन्फ़िगर किया हुआ टारगेट नहीं है। |
 | `INVALID_CONFIG` | टेस्ट ने वह सेशन लिस्ट नहीं किया था। |
-| `UNSUPPORTED_CAPABILITY` | इंजन एक और क्लाइंट नहीं खोल सकता, रिसोर्स पहले से रिज़र्व है, या कोई दूसरा टारगेट `app.command` डिक्लेयर करता है या उससे सेव सेशन रीस्टोर करने को कहा गया है। तब भी जब टेस्ट के लिए [`failOnAppError`](/reference/config#failonapperror) चालू हो और क्लाइंट का इंजन एरर रिपोर्ट न करता हो। |
+| `UNSUPPORTED_CAPABILITY` | इंजन एक और क्लाइंट नहीं खोल सकता, रिसोर्स पहले से रिज़र्व है, किसी दूसरे टारगेट को ऐसी सर्विस चाहिए जो रन ने शुरू नहीं की, या किसी दूसरे टारगेट से सेव सेशन रीस्टोर करने को कहा गया है। तब भी जब टेस्ट के लिए [`failOnAppError`](/reference/config#failonapperror) चालू हो और क्लाइंट का इंजन एरर रिपोर्ट न करता हो। |
 | `ENGINE_FAILURE` | कोई दूसरा क्लाइंट अस्थायी रूप से आख़िरी रनटाइम स्लॉट पकड़े हुए है या कैंसल हुआ रिज़र्वेशन अभी रिलीज़ हो रहा है। कॉन्फ़िगर होने पर टेस्ट रीट्राई कर सकता है। |
 | `POLICY_DENIED` | `overrides` में कोई `Secret` है। |
 | `CANCELLED` | लॉन्च के दौरान सिग्नल अबॉर्ट हुआ या टेस्ट फ़ेज़ खत्म हो गया। |
@@ -411,7 +415,7 @@ await popup.close();
 | [`evaluate`](#screen-evaluate) | `Promise<T>` |
 | [`reload`](#screen-reload) | `Promise<void>` |
 | [`forward`](#screen-forward) | `Promise<void>` |
-| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` |
+| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` / `DesktopMouse` |
 
 #### `screen.title`
 
@@ -515,6 +519,7 @@ await popup.reload();
 करें।
 
 ```ts
+// Web and Electron
 await screen.keyboard.down('Shift');
 await screen.mouse.move(120, 300);
 await screen.mouse.down();
@@ -522,6 +527,10 @@ await screen.mouse.move(420, 300);
 await screen.mouse.up();
 await screen.keyboard.up('Shift');
 ```
+
+डेस्कटॉप पर, जब `desktop({ physicalInput: true })` चालू हो, तो
+[`screen.mouse`](/reference/desktop#screen-mouse) विंडो पॉइंट्स में फ़िज़िकल
+`move`, `down`, और `up` इनपुट भेजता है।
 
 </Fold>
 
@@ -576,7 +585,8 @@ await agent.act('Pay with the saved card');
 | स्क्रीन पर `title`, `isClosed`, `isActive`, `activate`, `close` | हाँ | हाँ | हाँ | - |
 | स्क्रीन पर `url`, `waitForURL`, `evaluate` | हाँ | हाँ | - | - |
 | स्क्रीन पर `locator` | हाँ | हाँ | - | हाँ |
-| स्क्रीन पर `reload`, `keyboard.down`, `keyboard.up`, `mouse` | हाँ | हाँ | - | - |
+| स्क्रीन पर `reload`, `keyboard.down`, `keyboard.up` | हाँ | हाँ | - | - |
+| स्क्रीन पर `mouse` | हाँ | हाँ | हाँ (`physicalInput` के साथ `move`, `down`, `up`) | - |
 | स्क्रीन पर `keyboard.insertText` | वेब | हाँ | - | - |
 | स्क्रीन पर `forward` | हाँ | - | - | - |
 | स्क्रीन पर `logs`, `errors` | हाँ | हाँ | - | - |

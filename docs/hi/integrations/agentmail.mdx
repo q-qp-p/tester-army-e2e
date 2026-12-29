@@ -43,7 +43,7 @@ bun add -d agentmail
 रिपोर्ट, ट्रेस और मॉडल इनपुट से छिपा दे:
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { registerProviderKey } from 'e2e/agent';
 import { web } from '@e2e-dev/web';
 
@@ -51,26 +51,20 @@ registerProviderKey('agentmail', process.env.AGENTMAIL_API_KEY);
 
 export default defineConfig({
   projectId: 'dev.example.signup',
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: { PORT: '{port}' },
-        },
-      },
-    },
-  ],
+  services: {
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      env: ({ port }) => ({ PORT: String(port) }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
 हमारा ऐप ईमेल अभी भी अपने प्रोवाइडर से ही भेजता है। अगर वह उस प्रोवाइडर की
-key एनवायरनमेंट से पढ़ता है, तो हम `app.command` के
-[`inheritEnv`](/reference/config#command) से वह key ऐप को पास करते हैं, और उसे भी
+key एनवायरनमेंट से पढ़ता है, तो हम ऐप के `server()` पर
+[`inheritEnv`](/reference/config#server) से वह key ऐप को पास करते हैं, और उसे भी
 `registerProviderKey` से रजिस्टर करते हैं।
 
 ## इनबॉक्स बनाएँ और ईमेल पढ़ें

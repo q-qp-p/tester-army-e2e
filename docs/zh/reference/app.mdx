@@ -124,8 +124,8 @@ expect(warnings).toEqual([]);
 - 在调用 `app.open()` 之前，`snapshot()` 返回 `[]`，不会抛出 `APP_NOT_OPEN`。
 - 最多保留 500 条 `error` 和 `warning` 条目，以及 500 条 `info` 和 `debug` 条目。超出各自上限时，会丢弃该组中最旧的条目，避免冗长输出挤掉错误记录。
 - `at` 是 e2e 收到该条目时的 ISO 8601 时间戳。`location` 在可用时包含来源 `url`（URL、文件路径或如 `node:...` 的运行时名称）以及从 1 开始的 `line` 和 `column` 编号。
-- e2e 会在条目到达时、每次调用 `snapshot()` 时，以及将条目传给 `subscribe()` 监听器之前，使用本次尝试的机密值对 `text` 和 `location.url` 进行脱敏，以覆盖测试后续才获知的机密值。
-- 在首次脱敏后，e2e 会在条目到达时将长度超过 65,536 个字符的 `text` 或 `location.url` 截断，使其以 `…[cut: <n> more characters]` 结尾且总长不超过 65,536 个字符。如果测试后续获知的机密值在截断后仍保留了前 8 个及以上字符（或长度小于 16 的机密值保留了一半），同样会被遮蔽。
+- e2e 会在条目到达时将长度超过 65,536 个字符的 `text` 或 `location.url` 截断，使其以 `…[cut: <n> more characters]` 结尾且总长不超过 65,536 个字符。
+- e2e 随后会使用当时已知的机密值对两者进行脱敏。截断前残留的部分机密值不会被遮蔽。
 - 每次尝试、重试、串行组成员以及通过 [`launch` 测试夹具](/reference/context#launch)打开的上下文都会从空流开始。
 - 当保留[追踪记录](/reference/config#trace)的尝试结束时，e2e 会将 `logs` 和 `errors` 保留的内容写入[按客户端划分的文件](/reference/config#app-log-files)。
 - 条目为异步到达。调用 `snapshot()` 前，请先等待预期的 UI 变化，或使用 [`expect.poll`](/reference/expect#polling-a-value)。
@@ -144,7 +144,7 @@ expect(await app.errors.snapshot()).toEqual([]);
 
 - 与 [`logs`](#logs) 共享相同的 `snapshot()`、`watch()`、`subscribe()` 行为、机密值脱敏以及每次尝试从空流开始的机制。
 - 最多保留 500 条错误，超出上限后丢弃最旧的条目。
-- e2e 会对 `name`、`message` 和 `stack` 进行脱敏，并按与日志条目 `text` 相同的方式在 65,536 个字符处截断每个字段。缺失的 `name` 或 `stack` 默认为 `''`。
+- e2e 会按与日志条目 `text` 相同的方式，先将 `name`、`message` 和 `stack` 分别截断至 65,536 个字符，再对其进行脱敏。缺失的 `name` 或 `stack` 默认为 `''`。
 - 除非开启了 [`failOnAppError`](/reference/config#failonapperror)，否则未捕获错误不会导致测试失败。若只让单个测试因此失败，请在其选项中传入 [`{ failOnAppError: true }`](/reference/test#failonapperror)。若只针对部分错误失败，请过滤 `await app.errors.snapshot()` 后再对剩余结果断言。
 
 `logs` 和 `errors` 抛出的错误：
@@ -166,7 +166,7 @@ expect(await app.errors.snapshot()).toEqual([]);
 | `mobile()` | `install`、`uninstall`、`isInstalled` | [移动端](/reference/mobile#app) |
 | `electron()` | `userDataDir`、`evaluate`、`menu` | [Electron](/reference/electron#app) |
 
-`app.baseUrl` 是测试目标的 `app.url`（带有本次运行的端口且不含末尾斜杠），用于在浏览器之外发起请求：
+`app.baseUrl` 是解析后的应用 URL（来自 `app.url` 或 `app.service`）且不含末尾斜杠，用于在浏览器之外发起请求：
 
 ```ts
 const health = await request.get(`${app.baseUrl}/api/health`);

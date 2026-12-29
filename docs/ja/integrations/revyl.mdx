@@ -34,7 +34,7 @@ e2e を起動する環境に `REVYL_API_KEY` を設定します。CI ではシ�
 
 ## ターゲットを設定する
 
-モバイルエンジンに `device: revyl({ app, device })` を設定します。`app` はビルドの `https` URL、`device` は Revyl のカタログにあるモデルです。ローカルのビルドをテストする場合は `app` を省略し、ターゲットの `app.appPath` を設定します。
+モバイルエンジンに `device: revyl({ app, device })` を設定します。`app` はビルドの `https` URL、`device` は Revyl のカタログにあるモデルです。ローカルのビルドをテストする場合は `app` を省略し、エンジンの `app.appPath` を設定します。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -48,8 +48,8 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: revyl({ app: 'https://builds.example.com/MyApp-simulator.zip', device: 'iPhone 17 Pro Max', osVersion: 'iOS 27.0' }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
     {
       name: 'android',
@@ -57,8 +57,8 @@ export default {
         platform: 'android',
         coordinates: 'px',
         device: revyl({ app: 'https://builds.example.com/app.apk', device: 'Pixel 7' }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
   ],
   workers: 2,
@@ -68,13 +68,12 @@ export default {
 
 Revyl は各デバイスの起動時に `app` をインストールするため、ターゲットに `app.appPath` は設定しません。Android では `bundleId` はアプリのパッケージ名です。
 
-`app` がない場合、各デバイスはアプリなしで起動し、デバイスプロバイダーがターゲットの `app.appPath` をアップロードしてインストールします。zip 圧縮した iOS シミュレーター用 `.app` または Android の `.apk` を使います。同じビルドに対して `app.install()` も呼ぶと二重にアップロードされるため、呼ばないでください。
+`app` がない場合、各デバイスはアプリなしで起動し、デバイスプロバイダーがエンジンの `app.appPath` をアップロードしてインストールします。zip 圧縮した iOS シミュレーター用 `.app` または Android の `.apk` を使います。同じビルドに対して `app.install()` も呼ぶと二重にアップロードされるため、呼ばないでください。
 
 ```ts title="e2e.config.ts"
 {
   name: 'android-local',
-  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }) }),
-  app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' },
+  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }), app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' } }),
 }
 ```
 
@@ -100,7 +99,7 @@ test('opens the cart', async ({ app, screen }) => {
 
 | オプション | デフォルト | 用途 |
 | --- | --- | --- |
-| `app` | なし。ターゲットの `app.appPath` をインストール | ビルドの `https` URL。Revyl はローカルパスを読み取れないため拒否します。ローカルのビルドには `app.appPath` を使います。 |
+| `app` | なし。エンジンの `app.appPath` をインストール | ビルドの `https` URL。Revyl はローカルパスを読み取れないため拒否します。ローカルのビルドには `app.appPath` を使います。 |
 | `device` | 必須 | `iPhone 17 Pro Max` や `Pixel 7` など、Revyl が掲載しているデバイスモデル。 |
 | `osVersion` | モデルに対する Revyl のデフォルト | `iOS 27.0` や `Android 14` など、Revyl が掲載している OS バージョン。 |
 
@@ -156,8 +155,8 @@ export default {
       engine: web({
         browser: revylBrowsers({ app: '<Revyl Web app id>', url: 'https://staging.example.com', viewport: { width: 1280, height: 800 } }),
         viewport: null,
+        app: { url: 'https://staging.example.com' },
       }),
-      app: { url: 'https://staging.example.com' },
     },
   ],
 } satisfies E2EConfig;
@@ -195,7 +194,7 @@ await expect(screen.getByText('About').first()).toBeVisible();
 ```
 
 - 各テストはアサーションで終えてください。`read-write` モードでは、チェックが通った後にのみ e2e がステップを保存します。
-- プレビュー URL にデプロイされる Web サイトでは、デプロイをまたいで記録をリプレイできるよう [`app.identity`](/reference/config#the-app-under-test) を設定してください。
+- プレビュー URL にデプロイされる Web サイトでは、デプロイをまたいで記録をリプレイできるようターゲットの [`appIdentity`](/reference/config#appidentity) を設定してください。
 - デバイス上では、ステップは記録された画面でのみリプレイされます。画面はアプリと[画面タイトル](/reference/mobile#replay-cache-on-a-device)で識別されます。同じアプリ内でタイトルのない画面は同じ名前を共有するため、開始時のチェックでは区別されません。
 
 ## 次のステップ

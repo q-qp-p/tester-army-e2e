@@ -95,7 +95,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -117,7 +117,7 @@ import { web } from '@e2e-dev/web';
 import { vault } from './support/vault.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -143,7 +143,7 @@ await agent.act('Sign in', {
 
 モデルに見えるのは、シークレットの名前と用途だけです。モデルがパスワードを入力するとき、ランナーは対象がパスワードフィールドであることを確認してから値を入力します。[シークレットの入力ルール](/reference/security#secret-fills)を参照してください。エージェントは機密フィールドを読めないため、代わりにログインの成功をアサートします。
 
-スクリーンショットではパスワードフィールドがマスキングされます。アプリが他の場所に表示した値はモデルに渡ります。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。
+スクリーンショットはマスキングされません。パスワード表示トグルの先など、アプリが表示した値はモデルに渡ります。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。
 
 <Warning>
 秘匿は文字列の一致によって行います。キーの末尾 4 文字など、変形された値は表示される可能性があります。シークレットの入力はセットアップテストにまとめ、送信した結果をアサートしてください。[秘匿の対象外](/reference/security#where-redaction-stops)を参照してください。
@@ -158,7 +158,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   secrets: {
     'stripe-key': process.env.STRIPE_TEST_KEY ?? '',
     'webhook-token': process.env.WEBHOOK_TOKEN ?? '',
@@ -177,9 +177,9 @@ await agent.act('Connect Stripe with the given key', {
 });
 ```
 
-`secrets` のエントリーは編集可能な任意の入力欄に入力でき、未設定のシークレットを要求するとステップが失敗します。通常の入力欄はパスワードフィールドのようにマスキングされないため、入力欄に値が表示されている間はスクリーンショット（モデルに渡すスクリーンショットを含む）に値が写ります。`credentials.admin` と `secrets.admin` は別の名前空間です。
+`secrets` のエントリーは編集可能な任意の入力欄に入力でき、未設定のシークレットを要求するとステップが失敗します。通常の入力欄は値を表示するため、スクリーンショット（モデルに渡すスクリーンショットを含む）にも値が写ります。`credentials.admin` と `secrets.admin` は別の名前空間です。
 
-アプリの [`basicAuth`](/web#protected-previews) にも `secrets.get()` を渡せます。[`app.basicAuth` のシークレット](/reference/security#secrets-in-app-basicauth) を参照してください。
+アプリの [`basicAuth`](/web#protected-previews) のパスワードは `secrets` のエントリーではなく通常の文字列です。`web()` が独自に秘匿します。[`app.basicAuth` のシークレット](/reference/security#secrets-in-app-basicauth) を参照してください。
 
 ## 実行ごとに値を上書きする
 

@@ -411,7 +411,10 @@ revelam aguarda o fim do orçamento antes que a próxima ação chegue a ele.
 `fill` e `clear` em um campo ausente, que mudou o estado de segurança ou que
 foi capturado de forma incompleta retornam `NODE_STALE` antes de digitar e
 tentam de novo depois de uma nova observação. Elementos que não são campos de
-entrada retornam `UNSUPPORTED_CAPABILITY`. Um `other` do iOS, o tipo de um
+entrada retornam `UNSUPPORTED_CAPABILITY`, assim como um valor de `fill` com
+uma quebra de linha em um campo de texto de linha única, de busca ou seguro no
+iOS, onde digitá-la pressionaria Return. Nada é enviado. Um `other` do iOS, o
+tipo de um
 elemento que a plataforma não classificou, recebe a digitação quando tem um
 valor ou só texto, como pode acontecer com um campo desenhado sob medida
 (Compose Multiplatform, Flutter).
@@ -599,13 +602,13 @@ próxima tentativa espera que eles terminem.
 
 | Membro do contrato | Em um dispositivo |
 | --- | --- |
-| `observe` | A árvore de acessibilidade com limites. Os tipos de elemento são mapeados para [Papéis](#roles); os accessibility identifiers do iOS e os resource ids do Android são mapeados para `testId`, e os nós expõem `label`, `placeholder`, `resource-id`, `class` e, no Android, `content-desc` por meio de [`getAttribute`](/reference/screen#getattribute). No Android, as coordenadas usam dp por padrão, equivalentes aos pontos do iOS, ou pixels físicos com [`coordinates: 'px'`](#coordinates). As capturas de tela mascaram os campos seguros. |
+| `observe` | A árvore de acessibilidade com limites. Os tipos de elemento são mapeados para [Papéis](#roles); os accessibility identifiers do iOS e os resource ids do Android são mapeados para `testId`, e os nós expõem `label`, `placeholder`, `resource-id`, `class` e, no Android, `content-desc` por meio de [`getAttribute`](/reference/screen#getattribute). No Android, as coordenadas usam dp por padrão, equivalentes aos pontos do iOS, ou pixels físicos com [`coordinates: 'px'`](#coordinates). |
 | `perform` | `tap`, `doubleTap`, `multiTap` (até `count: 200`), `longPress` (1 s por padrão), `fill`, `clear`, `hover`, `check`, `uncheck` (exige um estado `checked` informado; sem ele, `UNSUPPORTED_CAPABILITY`; o novo estado é confirmado depois do toque, veja [`check`](/reference/screen#check)), `press` (`Enter`, `Space`, `Backspace` ou um caractere), `swipe` (arrastos cronometrados), `scrollTo`, `scrollIntoView` (veja [Rolagem](#scrolling)), `dragTo` e `focus` em campos editáveis. Não suportados: `blur`, `selectOption`, `setInputFiles`, `secondaryTap` e `modifiers` de teclas. |
 | `performAt` | `tap`, `doubleTap`, `longPress` e `swipeTo` em coordenadas da tela (`screen.tapAt`, `screen.doubleTapAt`, `tap({ position })`, `screen.swipe({ from, to })`). No Android, os pontos ficam em dp, a menos que [`coordinates: 'px'`](#coordinates) esteja definido. Sem `hover`, `secondaryTap` ou `dragTo` em um ponto sem nó. |
 | `keyboard` | `type` e `press` no campo em foco, que são o `type` e o `press` do agente sem alvo e o fallback de `type_at` e `press_at`, e `dismiss`, o `dismiss_keyboard` do agente. |
 | `locate` | Toda consulta de `screen`. Consultas por texto e por rótulo respondem com a correspondência mais interna. No Android, uma consulta por test id, seja uma string ou uma RegExp, também corresponde a um resource id sem o prefixo `<package>:id/`, para qualquer pacote menos o `android` do framework, quando nada na tela corresponde ao id completo. `screen.locator('id=…')` é o seletor do agent-device e recebe o id completo. |
 | `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` abre um link no app fixado. `openApp` inicia o app ou o traz para o primeiro plano. Com `{ restart: true }`, inicia um processo novo. `closeApp` encerra o app e mantém o armazenamento dele. `reset` limpa o armazenamento. |
-| `artifacts` | Capturas de tela com dados ocultados em `screenshots/NNN-<label>.png`; uma captura de tela que não pode ter os dados ocultados falha em vez de ser salva. Vídeo, quando o [modo de vídeo](/reference/config#video) da tentativa grava, como `video/video.mp4`, ou a gravação do próprio provedor de dispositivos. |
+| `artifacts` | Capturas de tela em `screenshots/NNN-<label>.png`. Vídeo, quando o [modo de vídeo](/reference/config#video) da tentativa grava, como `video/video.mp4`, ou a gravação do próprio provedor de dispositivos. |
 | `location` | `app / <screen title>` para o app em teste, `<bundle id> / <screen title>` para qualquer outro app. Os replays se ancoram nesse valor. O iOS usa o título da barra de navegação ou, sem ela, o primeiro título que começa no terço superior da tela. O Android usa o título da toolbar. |
 | `storage` | Embutido nos dispositivos locais suportados. Provedores hospedados ativam o recurso com `DeviceProvider.storage` (`get`, `set`, `clear`). |
 
@@ -1728,7 +1731,7 @@ Não há `right_click`, `select` nem `upload` em um dispositivo, e `select_at` n
 é oferecido.
 
 <Note>
-Pixels cujo mascaramento a engine não consegue provar são retidos como `MASKING_UNPROVEN`. Uma falha
+Uma captura de tela que falha deixa uma observação sem pixels. Uma falha
 na captura de acessibilidade interrompe a observação mesmo assim.
 </Note>
 
@@ -1774,8 +1777,8 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
   uma ferramenta `mutates: true`, e o agente assume.
 - Chamadas do cliente pulam as proteções do e2e, como com `unstable_raw`. No
   Android, `client` usa a unidade de [`coordinates`](#coordinates) do alvo. Um
-  snapshot ou uma captura de tela que uma ferramenta retorna não é ocultado
-  nem mascarado, mesmo depois do preenchimento de um segredo, nada espera a
+  snapshot ou uma captura de tela que uma ferramenta retorna não é ocultado,
+  mesmo depois do preenchimento de um segredo, nada espera a
   tela se estabilizar depois de uma chamada, e uma ferramenta cujas chamadas
   alteram o dispositivo precisa declarar `mutates: true`.
 - Como `unstable_raw`, essa função pode mudar em qualquer versão.

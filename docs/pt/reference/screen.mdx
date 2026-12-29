@@ -542,9 +542,8 @@ await screen.back({ timeout: 10_000 }); // default: actionTimeout (30 seconds)
 
 #### `screen.screenshot`
 
-Faz uma captura de tela de evidência, com dados sensíveis ocultados, e retorna
-o caminho absoluto dela: do viewport, da página inteira ou de uma parte de um
-dos dois.
+Faz uma captura de tela de evidência e retorna o caminho absoluto dela: do
+viewport, da página inteira ou de uma parte de um dos dois.
 
 ```ts
 const shot = await screen.screenshot('after-checkout');
@@ -580,14 +579,13 @@ const header = await screen.screenshot({ clip: { x: 0, y: 0, width: 1280, height
 | --- | --- |
 | `INVALID_ARGUMENT` | Uma opção desconhecida, um `clip` que não é um retângulo de tamanho positivo, ou um `clip` sem nada dentro do viewport ou da página. |
 | `UNSUPPORTED_CAPABILITY` | A engine não faz capturas de tela, `fullPage` em uma engine que não consegue capturar além do viewport, `clip` em uma engine sem `observe` ou cuja captura de tela não é PNG, ou, no Electron, uma página inteira com mais de 16.384 pixels de imagem em um dos lados (recorte a captura). |
-| `ACTION_FAILED` | No Chromium, a página ficou ocupada demais para ser mascarada, como durante um script longo ou um widget de terceiros que nunca responde, até o tempo limite de ação. |
-| `POLICY_DENIED` | No iOS e no Android, um campo seguro na tela não informa os limites (a área) a mascarar. No Chromium, um frame da página não pode ser mascarado, ou a página mudou enquanto a captura de tela era feita. A captura de tela inteira é retida. |
+| `ACTION_FAILED` | No Chromium, a página ficou ocupada demais para ser capturada, como durante um script longo ou um widget de terceiros que nunca responde, até o tempo limite de ação. |
+| `POLICY_DENIED` | No Electron, a janela carregou outro documento enquanto a captura de tela era feita. |
 | `ENGINE_FAILURE` | A captura falhou. |
 
 <Note>
-A captura de tela mascara só os campos seguros, inclusive depois do
-preenchimento de um `Secret`. Um segredo que o app mostra em qualquer outro
-lugar aparece na imagem. Veja
+A captura de tela não é mascarada. Um segredo que o app mostra aparece na
+imagem. Veja
 [capturas de tela após o preenchimento de um segredo](/reference/security#screenshots-after-a-secret-fill).
 </Note>
 
@@ -1573,11 +1571,12 @@ localize a própria lista, não uma linha. O resto segue o que
 As leituras seguem as [Regras de correspondência](#match-rules). `count`,
 `all` e `allTextContents` tiram um snapshot e não esperam.
 
-Em um campo seguro, `textContent`, `inputValue`, `getAttribute` e
-`allTextContents` lançam `POLICY_DENIED`, como fazem os
-[matchers de `expect`](/reference/expect#secure-fields) correspondentes.
-`isEnabled`, `isDisabled`, `isChecked` e `boundingBox` são permitidos nesse
-campo, e `screenshot` mascara o campo.
+Em um campo seguro, `textContent`, `inputValue`, `allTextContents` e
+`getAttribute('value')` lançam `POLICY_DENIED`, como fazem os
+[matchers de `expect`](/reference/expect#secure-fields) correspondentes. Outros
+atributos são lidos normalmente. `isEnabled`, `isDisabled`, `isChecked` e
+`boundingBox` são permitidos nesse campo, e `screenshot` mostra o campo como o
+app o desenha.
 
 Na web, `inputValue`, `isEnabled`, `isDisabled` e `isChecked`, assim como os
 matchers de `expect` correspondentes, leem um `<label>` como o controle que ele
@@ -1696,8 +1695,7 @@ controle, até 1.000 caracteres; um nó de texto não tem, já que `textContent`
 lê o texto), `identifier` (o accessibility identifier do desenvolvedor, que
 também é o test id do nó), `description` (omitido quando é o nome acessível,
 que `label` lê, como costuma ser a description de um campo AppKit),
-`placeholder` e `hint` (o texto de ajuda), cada um quando o app o informa. Em
-um campo de senha, `getAttribute` lança `POLICY_DENIED`, como em toda engine.
+`placeholder` e `hint` (o texto de ajuda), cada um quando o app o informa.
 
 #### `isVisible`
 
@@ -1812,7 +1810,7 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 
 - O arquivo é o que [`screen.screenshot`](#screen-screenshot) salva, recortado
   na caixa da correspondência: um artefato da tentativa em
-  `screenshots/`, com o mesmo mascaramento e a mesma densidade de pixels.
+  `screenshots/`, com a mesma densidade de pixels.
 - `label` entra no nome do passo e no nome do arquivo.
 - Retorna o caminho absoluto do arquivo.
 - Primeiro, a correspondência é rolada até ficar visível. Uma correspondência
@@ -1828,7 +1826,7 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 | `LOCATOR_AMBIGUOUS` | Mais de uma correspondência. |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | A rolagem ou a captura falhou ou excedeu o tempo limite, como em uma correspondência na web cuja animação nunca termina. |
 | `UNSUPPORTED_CAPABILITY` | A engine não faz capturas de tela, ou produz uma que não é PNG. |
-| `POLICY_DENIED` | No iOS e no Android, um campo seguro na tela não informa os limites (a área) a mascarar. No Chromium, um frame da página não pode ser mascarado, ou a página mudou enquanto a captura de tela era feita. A captura de tela inteira é retida. |
+| `POLICY_DENIED` | No Electron, a janela carregou outro documento enquanto a captura de tela era feita. |
 
 #### `count`
 

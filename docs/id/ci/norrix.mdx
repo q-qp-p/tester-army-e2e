@@ -58,16 +58,16 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [
-    { name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'org.example.myapp' } },
-    { name: 'android', engine: mobile({ platform: 'android' }), app: { bundleId: 'org.example.myapp' } },
+    { name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'org.example.myapp' } }) },
+    { name: 'android', engine: mobile({ platform: 'android', app: { bundleId: 'org.example.myapp' } }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
 ```
 
-- Norrix mengatur `app.appPath` setiap target ke build-nya. Jangan cantumkan
-  `device` di `mobile()` agar memakai simulator atau emulator yang dijalankan
-  Norrix.
+- Norrix mengatur `app.appPath` pada setiap engine `mobile()` ke build-nya.
+  Jangan cantumkan `device` di `mobile()` agar memakai simulator atau emulator
+  yang dijalankan Norrix.
 - Beri elemen yang diperiksa tes Anda sebuah `testID`, dan temukan dengan
   `getByTestId`. Lihat [ID tes per kerangka kerja](/mobile#test-ids-by-framework).
 - Norrix menyimpan [cache replay](/cache) di antara eksekusi, per organisasi,

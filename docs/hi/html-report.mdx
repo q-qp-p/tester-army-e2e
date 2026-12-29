@@ -38,7 +38,7 @@ import { web } from '@e2e-dev/web';
 import { htmlReporter } from '@e2e-dev/html-reporter';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   reporters: ['list', htmlReporter()],
   video: 'retain-on-failure',
 } satisfies E2EConfig;
@@ -123,12 +123,19 @@ bunx e2e report
 [क्या अब भी लीक हो सकता है](/security#what-can-still-leak) देखें।
 </Warning>
 
-इसकी जगह एक ही फ़ाइल शेयर करनी हो, तो `htmlReporter({ media: 'embed' })` सेट
-करें। तब पेज खुद स्क्रीनशॉट और वीडियो रख लेता है, इसलिए हर रिकॉर्डिंग के साथ इसका
-साइज़ बढ़ता है। होस्टेड ब्राउज़र या डिवाइस सर्विस के पास रहने वाला वीडियो लिंक ही
-रहता है। `media: 'none'` इन्हें बाहर रखता है ताकि पेज छोटा और सिर्फ़ टेक्स्ट वाला
-बने। [`htmlReporter()`](/reference/reporters#htmlreporter) में हर ऑप्शन की लिस्ट
-है।
+इसकी जगह एक ही फ़ाइल शेयर करनी हो, तो `htmlReporter({ media: 'screenshots' })`
+(सिर्फ़ स्क्रीनशॉट एम्बेड करता है, वीडियो और डाउनलोड छोड़ देता है) या
+`htmlReporter({ media: 'embed' })` सेट करें (स्क्रीनशॉट और वीडियो एम्बेड करता है,
+इसलिए हर रिकॉर्डिंग के साथ फ़ाइल का साइज़ बढ़ता है)। होस्टेड ब्राउज़र या डिवाइस
+सर्विस के पास रहने वाला वीडियो लिंक ही रहता है। `media: 'none'` इन्हें बाहर रखता
+है ताकि पेज छोटा और सिर्फ़ टेक्स्ट वाला बने।
+[`htmlReporter()`](/reference/reporters#htmlreporter) में हर ऑप्शन की लिस्ट है।
+
+GitHub Actions पर, `htmlReport()` को `@e2e-dev/github` के
+[`github({ artifact: htmlReport() })`](/github#pull-request-artifacts) में पास
+करें, ताकि इंटरैक्टिव रिपोर्ट सीधे पुल रिक्वेस्ट के **Artifacts** टैब में पब्लिश
+हो जाए (डिफ़ॉल्ट रूप से स्क्रीनशॉट एम्बेड रहते हैं और कोई लोकल फ़ाइल हैंडऑफ़ नहीं
+होता)।
 
 ## आगे
 

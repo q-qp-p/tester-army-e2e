@@ -4,7 +4,7 @@ sidebarTitle: Notte
 description: "@e2e-dev/notte の notte() ブラウザプロバイダーで、Web ターゲットを Notte のクラウドブラウザで実行します。"
 ---
 
-`@e2e-dev/notte` の `notte()` は、[Notte](https://notte.cc) 用の[ブラウザプロバイダー](/reference/web)です。
+`@e2e-dev/notte` の `notte()` は、[Notte](https://notte.cc) 用の[ブラウザプロバイダー](/reference/web#hosted-browsers)です。
 テストの各試行に専用のクラウドブラウザセッションを割り当てます。テストはそのままで、ターゲットの `browser` だけを変更します。
 
 ## セットアップ
@@ -36,8 +36,7 @@ export default {
   targets: [
     {
       name: 'notte',
-      engine: web({ browser: notte() }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: notte(), app: { url: 'https://staging.example.com' } }),
     },
   ],
 } satisfies E2EConfig;
@@ -65,7 +64,7 @@ web({
 ## 試行ごとに 1 つのセッション
 
 このプロバイダーのリースは `attempt` スコープのみです。Notte のセッションはブラウザコンテキストを 1 つ持ち、追加の作成を拒否します。テストの分離に新しいコンテキストが必要な `worker` スコープは使えません。
-リトライを含む各試行は、新しいセッションのデフォルトコンテキストの最初のタブで実行されます。テストごとにセッションの起動時間がかかり、セッションに関する制約を含む[試行ごとのリースの制限](/reference/web)が適用されます。
+リトライを含む各試行は、新しいセッションのデフォルトコンテキストの最初のタブで実行されます。テストごとにセッションの起動時間がかかり、セッションに関する制約を含む[試行ごとのリースの制限](/reference/web#hosted-browsers)が適用されます。
 
 ## セッションの確認とクリーンアップ
 
@@ -90,7 +89,7 @@ web({
 ## 次のステップ
 
 <CardGroup cols={2}>
-  <Card title="ホスト型ブラウザ" icon="globe" href="/reference/web">
+  <Card title="ホスト型ブラウザ" icon="globe" href="/reference/web#hosted-browsers">
     ブラウザプロバイダーによるリースの仕組みと、`'attempt'` スコープの制限を確認します。
   </Card>
   <Card title="継続的インテグレーション" icon="rotate" href="/ci">

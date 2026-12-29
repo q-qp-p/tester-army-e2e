@@ -118,7 +118,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -146,7 +146,7 @@ import { web } from '@e2e-dev/web';
 import { vault } from './support/vault.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -181,8 +181,8 @@ await agent.act('Sign in', {
 सिक्योर फ़ील्ड को पढ़ नहीं सकता। इसलिए फ़ील्ड की जगह इस बात पर असर्शन करें कि
 साइन इन हो गया।
 
-स्क्रीनशॉट में पासवर्ड फ़ील्ड मास्क रहता है। लेकिन ऐप जो वैल्यू कहीं और दिखाता
-है, वह मॉडल तक पहुँच जाती है।
+स्क्रीनशॉट मास्क नहीं होते। ऐप जो वैल्यू दिखाता है, जैसे show-password टॉगल के
+पीछे, वह मॉडल तक पहुँच जाती है।
 [सीक्रेट भरने के बाद स्क्रीनशॉट](/reference/security#screenshots-after-a-secret-fill)
 देखें।
 
@@ -203,7 +203,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   secrets: {
     'stripe-key': process.env.STRIPE_TEST_KEY ?? '',
     'webhook-token': process.env.WEBHOOK_TOKEN ?? '',
@@ -223,13 +223,13 @@ await agent.act('Connect Stripe with the given key', {
 ```
 
 `secrets` एंट्री किसी भी एडिट होने वाले इनपुट में भरी जा सकती है, और बिना
-कॉन्फ़िगर किया हुआ सीक्रेट माँगने पर स्टेप फ़ेल हो जाता है। सादे इनपुट पासवर्ड
-फ़ील्ड की तरह मास्क नहीं होते, इसलिए जब तक वैल्यू इनपुट में दिखती है,
-स्क्रीनशॉट (मॉडल के स्क्रीनशॉट भी) उसे दिखाएँगे। `credentials.admin` और
-`secrets.admin` अलग-अलग नेमस्पेस में रहते हैं।
+कॉन्फ़िगर किया हुआ सीक्रेट माँगने पर स्टेप फ़ेल हो जाता है। सादा इनपुट वैल्यू
+दिखाता है, इसलिए स्क्रीनशॉट (मॉडल के स्क्रीनशॉट भी) उसे दिखाते हैं।
+`credentials.admin` और `secrets.admin` अलग-अलग नेमस्पेस में रहते हैं।
 
-आप ऐप के [`basicAuth`](/web#protected-previews) में भी `secrets.get()` पास कर
-सकते हैं। [`app.basicAuth` में सीक्रेट](/reference/security#secrets-in-app-basicauth)
+ऐप के [`basicAuth`](/web#protected-previews) का पासवर्ड एक सादी स्ट्रिंग है,
+`secrets` की एंट्री नहीं। `web()` उसे खुद ही छिपा देता है।
+[`app.basicAuth` में सीक्रेट](/reference/security#secrets-in-app-basicauth)
 देखें।
 
 ## किसी एक रन के लिए वैल्यू ओवरराइड करें

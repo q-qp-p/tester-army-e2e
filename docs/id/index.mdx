@@ -36,18 +36,17 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
   selector dan jeda yang rapuh. Saat UI bergeser, agent beradaptasi sehingga
   Anda memperbaiki lebih sedikit tes.
 - **Eksekusi ulang cepat dan hemat.** Setelah langkah `agent.act` lolos dan
-  pemeriksaan berikutnya mengonfirmasi hasilnya, e2e
+  pemeriksaannya mengonfirmasi hasilnya, e2e
   [menyimpan aksi yang direkam ke cache](/cache). Eksekusi berikutnya memutar
   ulangnya tanpa pemanggilan model dan kembali menggunakan agent hanya saat
   aplikasi berubah.
 
 ## Cara kerjanya
 
-- **Target.** Tulis tes sekali lalu jalankan di Chromium, Firefox, WebKit,
-  simulator iOS, atau emulator Android. [Engine web](/web) mengendalikan
-  Chromium melalui CDP (serta Firefox dan WebKit dengan Playwright),
-  [engine mobile](/mobile) mengendalikan perangkat dengan agent-device, dan Anda
-  dapat [memasang engine Anda sendiri](/writing-an-engine).
+- **Target.** Jalankan tes yang sama di Chromium, Firefox, atau WebKit dengan
+  [engine web](/web), atau di simulator iOS dan emulator Android dengan
+  [engine mobile](/mobile). Anda juga dapat
+  [memasang engine Anda sendiri](/writing-an-engine).
 - **Langkah agent.** `agent.act` menyelesaikan tujuan; `agent.assert`,
   `agent.waitFor`, dan `agent.extract` memeriksa layar. Gunakan
   [langganan](/subscriptions), [API key, atau model lokal](/models) milik Anda.
@@ -69,8 +68,9 @@ menjalankan e2e di CI tanpa memanggil model:
   `agent.act` tidak akan pernah memanggil model: langkah yang rekamannya tidak
   ada, tidak lengkap, atau usang akan gagal.
 - **Pemeriksaan deterministik.** `expect(locator)` berjalan secara lokal tanpa
-  model. Dengan agent bawaan, `agent.assert`, `agent.waitFor`, dan
-  `agent.extract` selalu memanggil model.
+  model. `agent.assert` dapat [memakai ulang pemeriksaan](/cache#assertion-checks)
+  pada layar yang tidak berubah. Pemanggilan model tetap diperlukan saat terjadi
+  miss, begitu pula untuk `agent.waitFor` dan `agent.extract`.
 
 ## Mulai
 

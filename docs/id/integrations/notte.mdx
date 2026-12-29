@@ -38,8 +38,7 @@ export default {
   targets: [
     {
       name: 'notte',
-      engine: web({ browser: notte() }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: notte(), app: { url: 'https://staging.example.com' } }),
     },
   ],
 } satisfies E2EConfig;

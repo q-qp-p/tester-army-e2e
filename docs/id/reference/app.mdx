@@ -169,16 +169,11 @@ Perilaku:
 - `at` adalah stempel waktu ISO 8601 saat e2e menerima entri. `location`
   menyimpan `url` sumber (URL, jalur file, atau nama runtime seperti `node:...`)
   serta nomor `line` dan `column` berbasis 1 jika tersedia.
-- e2e menyamarkan `text` dan `location.url` menggunakan secret milik percobaan
-  saat entri diterima, pada setiap panggilan `snapshot()`, dan sebelum meneruskan
-  entri ke listener `subscribe()`, termasuk secret yang baru diketahui tes
-  belakangan.
 - e2e memotong `text` atau `location.url` yang lebih panjang dari 65.536 karakter
-  saat diterima, setelah penyamaran pertama, sehingga berakhiran
-  `…[cut: <n> more characters]` dan panjangnya paling banyak 65.536 karakter.
-  Secret yang baru diketahui belakangan juga disamarkan bila pemotongan masih
-  menyisakan sedikitnya 8 karakter pertamanya, atau separuh dari secret yang
-  panjangnya kurang dari 16 karakter.
+  saat diterima, sehingga berakhiran `…[cut: <n> more characters]` dan panjangnya
+  paling banyak 65.536 karakter.
+- e2e kemudian menyamarkan keduanya menggunakan secret yang diketahui saat itu.
+  Bagian secret yang tersisa sebelum pemotongan tidak disamarkan.
 - Setiap percobaan, percobaan ulang, anggota grup serial, dan konteks yang dibuka
   oleh [fixture `launch`](/reference/context#launch) dimulai dengan stream kosong.
 - Saat percobaan yang menyimpan [trace](/reference/config#trace)-nya berakhir,
@@ -207,8 +202,8 @@ expect(await app.errors.snapshot()).toEqual([]);
 - Berbagi perilaku `snapshot()`, `watch()`, dan `subscribe()`, penyamaran
   secret, serta awal kosong per percobaan yang sama dengan [`logs`](#logs).
 - Menyimpan hingga 500 error dan membuang yang paling lama jika melewati batas.
-- e2e menyamarkan `name`, `message`, dan `stack`, lalu memotong setiap field di
-  65.536 karakter dengan cara yang sama seperti `text` pada entri log. Nilai
+- e2e memotong `name`, `message`, dan `stack` masing-masing di 65.536 karakter,
+  lalu menyamarkannya, dengan cara yang sama seperti `text` pada entri log. Nilai
   `name` atau `stack` yang tidak ada memiliki bawaan `''`.
 - Error tak tertangkap tidak menggagalkan tes kecuali
   [`failOnAppError`](/reference/config#failonapperror) aktif. Untuk menggagalkan
@@ -236,8 +231,8 @@ Yang ditambahkan engine target ke `app`:
 | `mobile()` | `install`, `uninstall`, `isInstalled` | [mobile](/reference/mobile#app) |
 | `electron()` | `userDataDir`, `evaluate`, `menu` | [Electron](/reference/electron#app) |
 
-`app.baseUrl` adalah `app.url` milik target dengan port eksekusi dan tanpa garis
-miring di akhir, untuk permintaan di samping browser:
+`app.baseUrl` adalah URL aplikasi hasil resolusi (dari `app.url` atau
+`app.service`) tanpa garis miring di akhir, untuk permintaan di samping browser:
 
 ```ts
 const health = await request.get(`${app.baseUrl}/api/health`);

@@ -8,7 +8,7 @@ description: "@e2e-dev/lightpanda の lightpanda() ブラウザプロバイダ�
 
 [Lightpanda](https://lightpanda.io) は、Chromium を使わずにゼロから開発されたオープンソースのヘッドレスブラウザです。
 ミリ秒単位で起動し、Chrome より大幅に少ないメモリーで動作し、Chrome DevTools Protocol に対応しています。
-`@e2e-dev/lightpanda` の `lightpanda()` は、その [ブラウザプロバイダー](/reference/web) です。
+`@e2e-dev/lightpanda` の `lightpanda()` は、その [ブラウザプロバイダー](/reference/web#hosted-browsers) です。
 実行開始時に、ワーカースロットごとに専用の `lightpanda serve` を空きポートで起動し、終了時に停止します。
 テストと CI は変更せず、設定内のターゲットの `browser` だけを変えます。
 
@@ -57,8 +57,7 @@ export default {
   targets: [
     {
       name: 'lightpanda',
-      engine: web({ browser: lightpanda() }),
-      app: { url: 'http://localhost:3000' },
+      engine: web({ browser: lightpanda(), app: { url: 'http://localhost:3000' } }),
     },
   ],
 } satisfies E2EConfig;
@@ -71,7 +70,7 @@ export default {
 各ワーカーに専用サーバーがあるため、`workers` が同時起動数を決めます。各サーバーは実行ログに表示されます。
 
 ```text
-ℹ lightpanda (1 of 2): lightpanda 1.1.0-nightly at ws://127.0.0.1:51165/
+ prepare lightpanda (1 of 2): lightpanda 1.1.0-nightly at ws://127.0.0.1:51165/
 ```
 
 ## 起動済みサーバーに接続する
@@ -81,7 +80,10 @@ CI の Docker イメージなど、すでに動いている Lightpanda には、
 エンジンは CDP エンドポイントに接続し、実行終了時もサーバーを停止しません。
 
 ```ts title="e2e.config.ts"
-web({ connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' } })
+web({
+  connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' },
+  app: { url: 'http://localhost:3000' },
+})
 ```
 
 ```bash
@@ -113,7 +115,10 @@ Lightpanda はこの識別情報を公開しないため、`scope: 'attempt'` �
 一覧を指定するとプロバイダーのこのデフォルトを置き換えるため、`stylesheet` も含めてください。`[]` を指定すると何も取得しません。
 
 ```ts
-web({ browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }) })
+web({
+  browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }),
+  app: { url: 'http://localhost:3000' },
+})
 ```
 
 インラインスタイル、`<style>` ブロック、`hidden` 属性は、追加設定なしで可視性に反映されます。

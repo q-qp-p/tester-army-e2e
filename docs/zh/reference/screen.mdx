@@ -59,7 +59,9 @@ screen.getByRole('heading', /welcome/i, { level: 1 });
 
 `role` 可为 `button`、`link`、`textbox`、`searchbox`、`combobox`、`listbox`、`option`、`checkbox`、`radio`、`radiogroup`、`switch`、`slider`、`spinbutton`、`progressbar`、`meter`、`image`、`heading`、`tab`、`tablist`、`tabpanel`、`menu`、`menubar`、`menuitem`、`menuitemcheckbox`、`menuitemradio`、`toolbar`、`tooltip`、`tree`、`treeitem`、`list`、`listitem`、`table`、`grid`、`row`、`rowgroup`、`rowheader`、`cell`、`gridcell`、`columnheader`、`separator`、`group`、`article`、`figure`、`form`、`status`、`alert`、`dialog`、`alertdialog`、`main`、`navigation`、`banner`、`contentinfo`、`complementary` 或 `region`，或别名 `img`。
 
-无障碍名称放在第二个参数，可以是字符串或 `RegExp`，其他选项放在它后面。对象形式 `{ name: 'Save' }` 表示相同查询。选项见 `RoleOptions`：`pressed` 表示切换按钮的按下状态，`level` 表示标题级别（1 到 6），或列表项、行、树节点的 `aria-level`。`expanded: false` 匹配处于折叠状态的节点，例如收起的菜单按钮；没有报告展开状态的节点（因为它无法展开，或其平台未报告，例如移动端引擎上的 Android 下拉框）既不匹配 `expanded: true` 也不匹配 `expanded: false`，但 [`.not.toBeExpanded()`](/reference/expect#tobechecked-tobeselected-and-tobeexpanded) 会对其通过。缺失的 `checked`、`disabled`、`selected` 或 `pressed` 状态按 `false` 处理（在网页端引擎上，Playwright 会拒绝在不支持这些状态的角色上使用 `checked`、`selected` 或 `pressed`）。对于未命名列表项或状态内的可见内容，请按文本过滤，例如 `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })`。
+无障碍名称放在第二个参数，可以是字符串或 `RegExp`，其他选项放在它后面。对象形式 `{ name: 'Save' }` 表示相同查询。选项见 `RoleOptions`：`pressed` 表示切换按钮的按下状态，`level` 表示标题级别（1 到 6），或列表项、行、树节点的 `aria-level`。`expanded: false` 匹配处于折叠状态的节点，例如收起的菜单按钮；没有报告展开状态的节点（因为它无法展开，或其平台未报告，例如移动端引擎上的 Android 下拉框）既不匹配 `expanded: true` 也不匹配 `expanded: false`，但 [`.not.toBeExpanded()`](/reference/expect#tobechecked-tobeselected-and-tobeexpanded) 会对其通过。缺失的 `checked`、`disabled`、`selected` 或 `pressed` 状态按 `false` 处理（在网页端引擎上，Playwright 会拒绝在不支持这些状态的角色上使用 `checked`、`selected` 或 `pressed`）。在网页端和 Electron 中，角色过滤器使用的是匹配元素自身的状态。例如，禁用按钮内的图标会匹配 `getByRole('img', { disabled: false })`。在该定位器上调用 `isDisabled()` 会读取按钮并返回 `true`。
+
+对于未命名列表项或状态内的可见内容，请按文本过滤，例如 `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })`。
 
 <Note>
 角色查询从不匹配无障碍树中隐藏的节点：未渲染的节点，或位于 `aria-hidden` 下的节点。在网页端，与 Playwright 一样，inert 内容（例如模态 `<dialog>` 后面的页面）仍会被匹配，尽管 `screen.tree()` 会将其排除（参阅[惰性内容](/reference/web#inert-content)）。其他查询类型的 `visible: true` 只保留会渲染的节点，与 `toBeVisible()` 的检查相同，因此带有 `aria-hidden` 但仍绘制的节点算作可见。参阅[隐藏的重复元素](#hidden-duplicates)。在设备或桌面端应用中，角色查询会跳过引擎标记为隐藏的所有节点，其中可能包括已滚出视口的节点：具体标记规则参阅[移动端](/reference/mobile#visibility)和[桌面端](/reference/desktop#visibility)。
@@ -76,7 +78,8 @@ screen.getByRole('heading', /welcome/i, { level: 1 });
 - `<progress>` 为 `progressbar`，`<meter>` 为 `meter`，`<hr>` 为 `separator`。
 - `<fieldset>` 和 `<details>` 为 `group`。
 - `<input type="number">` 为 `spinbutton`。`<input type="file">` 为 `button`。
-- `<select size="3">` 与带有 `multiple` 的一样，为 `listbox`。指向 `<datalist>` 的 `<input list>` 为 `combobox`。
+- `<select size="3">` 与带有 `multiple` 的一样，为 `listbox`。指向 `<datalist>` 的 `<input list>` 为 `combobox`，且 `<datalist>` 为 `listbox`。
+- 图像映射中的 `<area href>` 为 `link`。
 - `role="grid"` 表格中的 `<td>` 为 `gridcell`。
 - `<thead>` 和 `<tbody>` 为 `rowgroup`。
 - `<th scope="row">` 为 `rowheader`。没有 scope 的 `<th>` 如果紧邻带有文本或子元素的数据单元格，也为 `rowheader`；只有表头的行保留 `columnheader`。单行表格中唯一且没有 scope 的表头没有表头角色，但显式设置 `scope="col"` 或 `scope="colgroup"` 会保留 `columnheader`。
@@ -102,7 +105,7 @@ screen.getByRole('heading', /welcome/i, { level: 1 });
 
 - 它的值是渲染后的文本。获得焦点时，其 `selection` 是内部选中的文本。值保留空格和换行，因此 `toHaveValue` 和 `inputValue()` 会像读取 textarea 一样读取 `white-space: pre-wrap` 编辑器。
 - 空编辑器读取为 `''`：包括仅包含 `<p><br></p>`，或编辑器用来填充空行的零宽不换行空格的情况。这些填充内容绝不会成为值的一部分。
-- 在观察结果中，它通过 `aria-label`、`aria-placeholder` 或编辑器绘制的 `data-placeholder` 命名。严格的 `getByRole()` 查询会忽略 `aria-placeholder` 和 `data-placeholder`（与 Playwright 一致），因此仅读取 `aria-label`、`aria-labelledby` 或 `title`。其内部的块是内容，不是文本框。
+- 在观察结果中，它通过 `aria-label`、`placeholder`、`aria-placeholder` 或编辑器绘制的 `data-placeholder` 命名。严格的 `getByRole()` 查询和 `toHaveAccessibleName()` 会忽略 `placeholder`、`aria-placeholder` 和 `data-placeholder`（与 Playwright 一致），因此仅读取 `aria-label`、`aria-labelledby` 或 `title`。其内部的块是内容，不是文本框。
 - 标签不影响角色：`<article contenteditable>` 是编辑器，而非文章。变为可编辑的原生控件或绘制表面保留自身角色。
 - 来自块的 `data-placeholder`（TipTap、ProseMirror）的名称会在编辑器有内容后消失，与绘制的提示文字一样。此后宿主为没有名称的 `textbox`。来自宿主自身 `aria-label`、`aria-labelledby`、`aria-placeholder` 或 `data-placeholder`（Quill）的名称则会保留。
 
@@ -326,7 +329,7 @@ await screen.getByRole('row').nth(2).getByRole('checkbox').check();
 
 #### `screen.navigate`
 
-在此屏幕上打开一个 URL：相对于测试目标 `app.url` 的路径，或任意绝对 `http(s)` URL。
+在此屏幕上打开一个 URL：相对于引擎 `app.url` 的路径，或任意绝对 `http(s)` URL。
 
 ```ts
 await screen.navigate('/settings/billing'); // a path relative to app.url
@@ -361,7 +364,7 @@ await screen.back({ timeout: 10_000 }); // default: actionTimeout (30 seconds)
 
 #### `screen.screenshot`
 
-截取经过脱敏处理的证据截图并返回其绝对路径：可以是视口、整个页面，或两者的局部区域。
+截取证据截图并返回其绝对路径：可以是视口、整个页面，或两者的局部区域。
 
 ```ts
 const shot = await screen.screenshot('after-checkout');
@@ -385,12 +388,12 @@ const header = await screen.screenshot({ clip: { x: 0, y: 0, width: 1280, height
 | --- | --- |
 | `INVALID_ARGUMENT` | 未知选项、尺寸非正的无效矩形 `clip`，或完全落在视口或页面之外的 `clip`。 |
 | `UNSUPPORTED_CAPABILITY` | 引擎不支持截图；在无法截取视口之外区域的引擎上使用 `fullPage`；在不支持 `observe` 或截图不是 PNG 的引擎上使用 `clip`；或在 Electron 上整页任一边超过 16384 图像像素（请使用 `clip`）。 |
-| `ACTION_FAILED` | 在 Chromium 中，页面持续过于繁忙而无法遮罩（例如长时间运行的脚本或永不响应的第三方小组件），直至达到操作超时。 |
-| `POLICY_DENIED` | 在 iOS 和 Android 上，屏幕上的安全字段没有可供遮罩的边界框。在 Chromium 中，页面上的某个框架无法遮罩，或在截图过程中页面发生了变化。整张截图会被扣留。 |
+| `ACTION_FAILED` | 在 Chromium 中，页面持续过于繁忙而无法捕获（例如长时间运行的脚本或永不响应的第三方小组件），直至达到操作超时。 |
+| `POLICY_DENIED` | 在 Electron 中，窗口在截图过程中加载了另一个文档。 |
 | `ENGINE_FAILURE` | 截图失败。 |
 
 <Note>
-截图仅遮罩安全字段，在填写 `Secret` 后也是如此。应用在其他任何位置显示的机密值都会出现在图像中。参阅[填写机密值后的截图](/reference/security#screenshots-after-a-secret-fill)。
+截图不会遮罩任何内容。应用显示的机密值都会出现在图像中。参阅[填写机密值后的截图](/reference/security#screenshots-after-a-secret-fill)。
 </Note>
 
 #### `screen.startRecording`
@@ -468,7 +471,8 @@ await screen.tapAt({ x: '50%', y: '50%' });
 ```
 
 - 每个坐标是以视口左上角为原点的数值（与 [`boundingBox()`](#boundingbox) 单位相同），或从 `'0%'` 到 `'100%'` 的视口百分比，四舍五入到整数单位（`'100%'` 是最后一个单位）。两者可以混用：`{ x: '50%', y: 120 }`。
-- 不会解析任何元素；点击落在何处由页面决定。在移动端目标上，以数值给出的点如果在上一次操作之后没有读取过屏幕，会先在 `actionTimeout` 内等待剩余的 `transition` 预算耗尽（[移动端参考](/reference/mobile)）。
+- 点击直接作用于该点。在移动端，如果两个坐标都是数字且自上次操作以来未读取过屏幕，点击会先等待剩余的 [`transition` 预算](/reference/mobile)耗尽。
+- 在 iOS 上，引擎随后会检查[软键盘](/reference/mobile#visibility)是否遮挡了该点。
 - 使用 `config.actionTimeout`。
 - 如果语义树列出了控件，优先使用定位器，因为坐标会随布局变化。对于节点内部的点，`tap({ position })` 会为你读取节点的边界框。
 
@@ -478,6 +482,8 @@ await screen.tapAt({ x: '50%', y: '50%' });
 | --- | --- |
 | `INVALID_ARGUMENT` | 坐标为负数或非有限值，或字符串不是 `'0%'` 到 `'100%'` 之间的百分比。 |
 | `UNSUPPORTED_CAPABILITY` | 引擎未在指针操作中列出 `tap`。 |
+| `ACTION_FAILED` | iOS 键盘遮挡了该点、正在移动，或无法在屏幕上定位。如果不完整捕获无法排除键盘遮挡，点击也会失败。 |
+| `ENGINE_FAILURE` | iOS 运行器无法生成[所需的快照](/reference/mobile#visibility)。不会发送点击。 |
 
 <Note>
 只有 `screen` 拥有 `tapAt` 和 `doubleTapAt`。定位器和框架没有这两个方法：要点击节点内部的点，请在定位器上调用 [`tap({ position })`](#tap)。
@@ -504,6 +510,8 @@ await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
 | --- | --- |
 | `INVALID_ARGUMENT` | 坐标为负数或非有限值、字符串不是 `'0%'` 到 `'100%'` 之间的百分比，或包含未知选项。 |
 | `UNSUPPORTED_CAPABILITY` | 引擎未在指针操作中列出 `doubleTap`。 |
+| `ACTION_FAILED` | iOS 键盘遮挡了该点、正在移动，或无法在屏幕上定位。如果不完整捕获无法排除键盘遮挡，点击也会失败。 |
+| `ENGINE_FAILURE` | iOS 运行器无法生成[所需的快照](/reference/mobile#visibility)。不会发送点击。 |
 
 <Note>
 `doubleTapAt` 不受作用域限制：在定位器上调用时，仍然双击视口坐标。
@@ -845,7 +853,7 @@ await screen.getByText('Shipping address').tap({ count: 3 });
 
 - `count`：连续点击的次数，取值为正的安全整数（safe integer），默认为 1。在浏览器中，这些点击作为一次多击送达，因此三击会选中一个段落。在触摸屏模拟下，触摸点击会依次送达，不会选中文本。在设备上，它们是以 `doubleTap` 的节奏按下的 `count` 次。`tap({ count: 2 })` 与 [`doubleTap()`](#doubletap) 是同一个操作，`click({ count: 2 })` 与 `dblclick()` 是同一个操作。3 次及以上需要引擎列出 `multiTap` 操作；浏览器引擎和移动端引擎都支持。
 - `modifiers`：指针点击时按住的修饰键：`Shift`、`Control`、`Alt`、`Meta` 或 `ControlOrMeta`（Windows 和 Linux 上为 Control，macOS 上为 Meta）。浏览器引擎会按住这些修饰键。
-- `position`：相对于节点左上角、位于边框内部的偏移量，单位与 [`boundingBox()`](#boundingbox) 相同。省略时由平台选择落点，通常为节点中心。如果引擎列出了 `scrollIntoView`，它会将节点滚动到视图中。不会执行平台的其他可操作性检查（已启用、未被遮挡）。
+- `position`：相对于节点左上角、位于边框内部的偏移量，单位与 [`boundingBox()`](#boundingbox) 相同。省略时由平台选择落点，通常为节点中心。如果引擎列出了 `scrollIntoView`，它会将节点滚动到视图中。点击会跳过节点的其他可操作性检查。在 iOS 上，引擎仍会检查键盘是否遮挡了该点。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
@@ -853,7 +861,8 @@ await screen.getByText('Shipping address').tap({ count: 3 });
 | `UNSUPPORTED_CAPABILITY` | 在 `actions` 未声明 `modifiers` 的引擎上使用 `modifiers`，包括移动端引擎；在执行操作前抛出。 |
 | `UNSUPPORTED_CAPABILITY` | 在没有 `multiTap` 操作的引擎上使用 3 或更大的 `count`，或 `count` 超过引擎的上限（移动端引擎为 200）；在执行操作前抛出。 |
 | `UNSUPPORTED_CAPABILITY` | 在不支持 `tap` 指针操作的引擎上使用 `position`。 |
-| `ACTION_FAILED` | 对浏览器引擎无法滚动到视图中的节点使用 `position`；其滚动会等待节点可见。其他引擎按各自报告的情况失败。 |
+| `ACTION_FAILED` | 超时后 iOS 键盘仍遮挡点击位置，或 iOS 报告了键盘但无法定位。使用 `position` 时，如果 iOS 无法排除键盘遮挡，或浏览器引擎无法将节点滚动到视图中，点击也会失败。 |
+| `ENGINE_FAILURE` | 使用 `position` 时，iOS 运行器无法生成[所需的快照](/reference/mobile#visibility)。不会发送点击。 |
 | `LOCATOR_NOT_FOUND` | 对已解析但在超时内始终没有可见边界框的节点使用 `position`。 |
 
 #### `doubleTap`
@@ -970,11 +979,11 @@ await screen.getByRole('textbox', 'Notes').press('ControlOrMeta+a');
 
 按键由零个或多个修饰键和一个按键组成，以 `+` 连接，具体见[按键语法](/reference/engine#keys)。`Shift++` 按下 `+`。
 
-在网页端引擎中，不在美式键盘上的字符（`é`、`中`）仅在 Chromium 中可按下。页面会收到与其他按键相同的 `keydown`、`input` 和 `keyup` 事件，其中 `code` 为空且 `keyCode` 为 0。在 Firefox 和 WebKit 中，请改用 [`fill`](#fill) 或 [`pressSequentially`](#presssequentially) 输入。
+在网页端引擎中，按下不在美式键盘上的字符（`é`、`中`）会让页面收到与其他按键相同的 `keydown`、`input` 和 `keyup` 事件，其中 `code` 为空且 `keyCode` 为 0。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | 平台不支持该按键。在网页端引擎中，还包括在 Firefox 或 WebKit 中按下不在美式键盘上的字符。 |
+| `UNSUPPORTED_CAPABILITY` | 平台不支持该按键。 |
 
 #### `check`
 
@@ -988,7 +997,7 @@ await screen.getByRole('checkbox', 'Remember me').check();
 
 在网页端引擎中，隐藏在自身标签下的复选框或单选按钮（例如 Element Plus 中的控件）会通过该标签点击。如果点击落点上还有其他遮挡内容，仍会以 `ACTION_FAILED` 失败。
 
-当勾选或取消勾选会关闭其所在的弹窗标签页时，对于最终处于目标状态的原生复选框或单选按钮，`check()` 和 `uncheck()` 在 Chromium 和 WebKit 上会成功。在 Firefox 上关闭弹窗标签页，或在任何浏览器中操作自定义 ARIA `checkbox`、`switch` 和 `radio` 控件时，它们会以 `ACTION_FAILED` 失败，因此请改用 `click()`。
+当勾选或取消勾选会关闭其所在的弹窗标签页时，对于最终处于目标状态的原生复选框或单选按钮，`check()` 和 `uncheck()` 会成功。操作自定义 ARIA `checkbox`、`switch` 和 `radio` 控件时，它们会以 `ACTION_FAILED` 失败，因此请改用 `click()`。
 
 在设备上，如果切换控件的标签或边界框会随状态变化，请为它设置唯一的测试 ID，以便确认其新状态；对于切换前会请求确认的控件，请使用 `tap()`。
 
@@ -1144,9 +1153,9 @@ await screen.getByRole('list', 'Photos').scrollTo('right');
 
 读取遵循[匹配规则](#match-rules)。`count`、`all` 和 `allTextContents` 获取快照，不等待。
 
-对于安全字段，`textContent`、`inputValue`、`getAttribute` 和 `allTextContents` 会抛出 `POLICY_DENIED`，与对应的 [`expect` 匹配器](/reference/expect#secure-fields)一样。允许在安全字段上调用 `isEnabled`、`isDisabled`、`isChecked` 和 `boundingBox`，且 `screenshot` 会遮盖该字段。
+对于安全字段，`textContent`、`inputValue`、`allTextContents` 和 `getAttribute('value')` 会抛出 `POLICY_DENIED`，与对应的 [`expect` 匹配器](/reference/expect#secure-fields)一样。其他属性正常读取。允许在安全字段上调用 `isEnabled`、`isDisabled`、`isChecked` 和 `boundingBox`，且 `screenshot` 会按应用绘制的样子显示该字段。
 
-在网页端，`inputValue`、`isEnabled`、`isDisabled` 和 `isChecked` 以及对应的 `expect` 匹配器，会像操作和 Playwright 一样，将 `<label>` 视为其标注的控件读取，将按钮内的元素视为该按钮读取。安全字段的标签没有可读取的值。
+在网页端，`inputValue`、`isEnabled`、`isDisabled` 和 `isChecked` 以及对应的 `expect` 匹配器，会将 `<label>` 视为其标注的控件读取，将按钮内的元素视为该按钮读取。拥有自身值的控件（例如单选按钮内的计量器）保留该值。安全字段的标签没有可读取的值。
 
 <Fold>
 
@@ -1181,6 +1190,7 @@ const message = await screen.getByRole('alert').textContent();
 
 - 在网页端，读取的是 `innerText` 的内容，而非 DOM 的 `textContent`：会应用 CSS `text-transform`，忽略 `display: none` 后代，并将 `<br>` 读取为空格。
 - 本身未渲染的节点（例如 `display: none` 节点）会读取其 DOM 文本，与 `innerText` 一样。
+- `type` 为 `submit`、`button` 或 `reset` 的 `<input>` 会读取其 `value`（即它显示的标题文字），与 `getByText` 和 Playwright 的 `toHaveText` 读取方式一致。
 - 开放的 Shadow Root 渲染的文本也包含在内，位于宿主自身子节点之后，与 Playwright 的 `toHaveText` 一致。封闭的 Shadow Root 中的文本不包含在内。
 
 #### `inputValue`
@@ -1223,7 +1233,7 @@ const href = await screen.getByRole('link', 'Docs').getAttribute('href');
 
 在提供 Appium 页面源码的 iOS 设备云上，两个值都会回退到 Appium 的 `name`。`name` 是标识符，元素没有标识符时则为标签。因此在该环境下，`resource-id` 和 `label` 可能互为对方的值：带有测试 ID 但没有标签的元素会把测试 ID 读取为 `label`。要获取字段中的文本，请使用 `inputValue()`。
 
-在 macOS（`@e2e-dev/desktop`）上，当应用报告了对应属性时，节点会带有 `label`（控件的无障碍名称，最多 1,000 个字符；纯文本没有该属性，由 `textContent` 读取）、`identifier`（开发者设置的无障碍标识符，也是其测试 ID）、`description`（当它与 `label` 读取的无障碍名称相同时省略，AppKit 字段的描述经常如此）、`placeholder` 以及 `hint`（帮助文本）。在密码字段上，`getAttribute` 会抛出 `POLICY_DENIED`，与所有引擎一致。
+在 macOS（`@e2e-dev/desktop`）上，当应用报告了对应属性时，节点会带有 `label`（控件的无障碍名称，最多 1,000 个字符；纯文本没有该属性，由 `textContent` 读取）、`identifier`（开发者设置的无障碍标识符，也是其测试 ID）、`description`（当它与 `label` 读取的无障碍名称相同时省略，AppKit 字段的描述经常如此）、`placeholder` 以及 `hint`（帮助文本）。
 
 #### `isVisible`
 
@@ -1323,7 +1333,7 @@ screenshot(label?: string): Promise<string>;
 const card = await screen.getByTestId('order-summary').screenshot('summary');
 ```
 
-- 保存的文件与 [`screen.screenshot`](#screen-screenshot) 相同，按匹配项的边界框裁剪：位于 `screenshots/` 下的单次尝试产物，带有相同的遮盖和像素密度。
+- 保存的文件与 [`screen.screenshot`](#screen-screenshot) 相同，按匹配项的边界框裁剪：位于 `screenshots/` 下的单次尝试产物，带有相同的像素密度。
 - `label` 会拼接到步骤名称和文件名中。
 - 返回文件的绝对路径。
 - 会先将匹配项滚动到视图中。大于视口的匹配项只保留视口内的部分。
@@ -1336,7 +1346,7 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 | `LOCATOR_AMBIGUOUS` | 有多个匹配项。 |
 | `ACTION_FAILED`、`ENGINE_FAILURE` | 滚动或截图失败或超时，例如网页端持续播放动画的匹配项。 |
 | `UNSUPPORTED_CAPABILITY` | 引擎不支持截图，或写入的图片不是 PNG 格式。 |
-| `POLICY_DENIED` | 在 iOS 和 Android 上，屏幕上的安全字段没有可遮盖的边界。在 Chromium 中，页面上的某个框架无法遮盖，或页面在截图过程中发生了变化。整张截图都会被扣留。 |
+| `POLICY_DENIED` | 在 Electron 中，窗口在截图过程中加载了另一个文档。 |
 
 #### `count`
 

@@ -110,7 +110,7 @@ dalam array.
   [`agents`](/reference/config#agents), misalnya `{ default: { model } }`.
   Gunakan nilai `defineTool` secara langsung. Hanya konfigurasi runner yang
   menerima factory tool. AI SDK dimuat saat pemanggilan agent pertama.
-- `cache`: cache replay untuk `agent.act`, sesuai deklarasi
+- `cache`: cache replay untuk `agent.act` dan `agent.assert`, sesuai deklarasi
   [konfigurasi `cache`](/reference/config). Lihat
   [Putar ulang langkah yang direkam](/core#replay-recorded-steps).
 - `headed`: menampilkan jendela browser atau membawa aplikasi desktop ke depan
@@ -325,7 +325,7 @@ Fixture itu menambahkan `name` dan `target` pada setiap context.
 Konfigurasikan agent berdasarkan nama di `launch`. Metode [agent yang sama](/reference/agent)
 berfungsi di program maupun tes. Pemanggilan menggunakan `default` kecuali
 Anda memilih agent lain. Agent bawaan dapat memutar ulang rekaman tanpa model.
-Pemanggilan langsung tanpa model melempar `MODEL_UNAVAILABLE`.
+Pemanggilan yang memerlukan model melempar `MODEL_UNAVAILABLE`.
 
 ```ts
 await using cart = await launch(web({ app: { url } }), {

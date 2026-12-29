@@ -38,7 +38,7 @@ import { gateway } from 'ai';
 import { decisionFilter } from '@e2e-dev/decision';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -109,7 +109,7 @@ bunx e2e list --changed-since origin/main
 
 ## 你会看到什么
 
-- **终端**：每个过滤器一行，例如 `decision kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)`。决策过滤器的说明以用量结尾：模型调用次数、token 数，以及提供方报告的费用，例如 AI Gateway 会报告费用。如果分数将测试分入多个区间，后面还会出现类似 `ranked 7 of 7 tests by relevance, likeliest first` 的一行。摘要中随后会有一行 `Left out`。如果过滤器排除了所有测试，运行会通过，且不启动应用。
+- **终端**：每个过滤器一行，例如 `filter  decision  kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)`。决策过滤器的说明以用量结尾：模型调用次数、token 数，以及提供方报告的费用，例如 AI Gateway 会报告费用。如果分数将测试分入多个区间，后面还会出现类似 `ranked 7 of 7 tests by relevance, likeliest first` 的一行。摘要中随后会有一行 `Left out`。如果过滤器排除了所有测试，运行会通过，且不启动应用。
 - **[拉取请求评论](/github)和 `summary.md`**：标题为 `7 passed, 70 left out by filters`，并提供一张折叠表格，列出测试及其原因。
 - **`junit.xml` 和 `report.json`**：每个被排除的测试都作为跳过的用例，在报告中带有 `skip.filter`，并同时包含 `run.filters` 和 `run.changes`。参阅[报告器](/reference/reporters#test-filters)。
 
@@ -135,6 +135,8 @@ export const tuned = {
   },
 } satisfies TestFilter;
 ```
+
+对于必须始终运行的测试，请使用类似 `smoke` 且不包含已注册静态机密值的标签。过滤器看到的是经过遮蔽的标签，因此按原始机密值检查可能会漏掉必需测试。使用 `e2e list --changed-since origin/main` 检查筛选结果。
 
 将 `filters` 中的 `decisionFilter(...)` 替换为 `tuned`。要在某个拉取请求上运行所有测试，可在它带有 `all-tests` 标签时省略 `--changed-since`。将 `labeled` 添加到事件中，让添加标签触发运行：
 
@@ -224,7 +226,7 @@ import { decisionFilter } from '@e2e-dev/decision';
 import { areas } from './areas-filter.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [areas, decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -232,7 +234,7 @@ export default {
 - 未列在 `exclude` 中的测试都会运行（与保留测试同属一个串行组的已排除测试也会运行）。
 - `relevance` 将测试 ID 映射到 0 到 1 的分数（多个过滤器时取最高分）。即使是抛出异常的过滤器，也可以在错误对象上附加 `relevance` 映射，让直接变更的测试仍优先运行。
 - 过滤器按顺序链式执行，每个过滤器只看到前一个过滤器保留的测试。
-- 将 `signal` 传给所有异步操作，并在发送提示词给模型前先通过 `redact` 处理。`redact` 会遮蔽静态机密值和凭据密码（包括其中任意 8 个及以上字符的子串），但机密值提供方返回的值会原样通过。
+- 将 `signal` 传给所有异步操作，并在发送提示词给模型前先通过 `redact` 处理。`redact` 会遮蔽完整的静态机密值和凭据密码。其中的片段以及机密值提供方返回的值会原样通过。
 - 将过滤逻辑放在 `filter()` 内而非模块顶层，因为工作进程也会导入你的配置文件。
 
 所有字段请参阅 [`filters`](/reference/config#filters)。

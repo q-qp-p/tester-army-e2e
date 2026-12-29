@@ -62,8 +62,7 @@ export default {
   targets: [
     {
       name: 'lightpanda',
-      engine: web({ browser: lightpanda() }),
-      app: { url: 'http://localhost:3000' },
+      engine: web({ browser: lightpanda(), app: { url: 'http://localhost:3000' } }),
     },
   ],
 } satisfies E2EConfig;
@@ -79,7 +78,7 @@ sendiri, sehingga `workers` menentukan berapa yang berjalan sekaligus, dan log
 eksekusi menyebut masing-masing:
 
 ```text
-ℹ lightpanda (1 of 2): lightpanda 1.1.0-nightly at ws://127.0.0.1:51165/
+ prepare lightpanda (1 of 2): lightpanda 1.1.0-nightly at ws://127.0.0.1:51165/
 ```
 
 ## Hubungkan ke server yang sedang berjalan
@@ -89,7 +88,10 @@ Lightpanda yang sudah berjalan, seperti image Docker di CI, adalah target
 endpoint CDP-nya dan membiarkannya tetap berjalan.
 
 ```ts title="e2e.config.ts"
-web({ connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' } })
+web({
+  connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' },
+  app: { url: 'http://localhost:3000' },
+})
 ```
 
 ```bash
@@ -123,7 +125,10 @@ stylesheet, dan `loadResources` menetapkan daftarnya, sebagai
 pertahankan `stylesheet` di dalamnya, dan `[]` tidak mengambil apa pun:
 
 ```ts
-web({ browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }) })
+web({
+  browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }),
+  app: { url: 'http://localhost:3000' },
+})
 ```
 
 Gaya inline, blok `<style>`, dan atribut `hidden` sudah menentukan

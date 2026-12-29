@@ -63,8 +63,8 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 
 - `retries` 默认为 1，`workers` 默认为 1。
 - `cache` 默认为 `read-only`。
-- 聚焦测试会报 `ONLY_IN_CI`。
-- 应用命令上的 `reuseExisting` 会被忽略。
+- 所选测试目标运行的聚焦测试会报 `ONLY_IN_CI`。
+- `server()` 服务上的 `reuseExisting` 会被忽略。
 
 ### 回放缓存
 
@@ -85,7 +85,7 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 
 | 变量 | 示例 | 读取条件 | 作用 |
 | --- | --- | --- | --- |
-| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | `e2e session` 存放套接字、bearer-token 元数据和已脱敏崩溃日志的目录；POSIX 上默认为 `$TMPDIR/e2e-session-<uid>`，Windows 上默认为 `%LOCALAPPDATA%\e2e\sessions`。在 POSIX 上，该路径必须是归你所有且权限为 `0700` 的真实目录，否则命令会报 `POLICY_DENIED` |
+| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | `e2e session` 存放套接字、bearer-token 元数据和已脱敏崩溃日志的目录；POSIX 上默认为 `$TMPDIR/e2e-session-<uid>`，Windows 上默认为 `%LOCALAPPDATA%\e2e\sessions`。在 POSIX 上，该路径必须是归你所有且权限为 `0700` 的真实目录，否则命令会报 `POLICY_DENIED`；同时长度必须足以容纳 Unix 套接字路径（macOS 上为 104 字节，Linux 上为 108 字节，含 22 字节的套接字名称），否则 `e2e session open` 会报 `INVALID_CONFIG` |
 | `LOCALAPPDATA` | `LOCALAPPDATA=C:\Users\ada\AppData\Local` | value | 未设置 `E2E_SESSION_DIR` 时，`e2e session` 在 Windows 上的默认父目录（`%LOCALAPPDATA%\e2e\sessions`） |
 
 ### 诊断
@@ -157,9 +157,10 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 | --- | --- | --- | --- |
 | `E2E_DEVICE` | `E2E_DEVICE=emulator-5554` | value | 每个 `mobile()` 测试目标运行的唯一本地模拟器或手机（按名称或 ID 指定），替代其 `device` 选项。由提供方租用设备的测试目标会忽略它。`e2e run --device` 会设置此变量 |
 | `AGENT_DEVICE_SESSION` | `AGENT_DEVICE_SESSION=qa` | value | agent-device 自身的变量。`@e2e-dev/mobile` 也会读取它：每个本地 `mobile()` 测试目标都在该已打开的 agent-device 会话中运行（按名称或地址指定），使用单个工作进程，并在结束后保持会话打开。它优先于测试目标的 [`session`](/reference/mobile#session) 选项。为空时忽略，由提供方租用设备的测试目标也会忽略它 |
-| `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Playwright 的浏览器缓存，引擎的 `provision` 钩子会遵循此设置 |
-| `PLAYWRIGHT_SKIP_BROWSER_GC` | `PLAYWRIGHT_SKIP_BROWSER_GC=0` | value | 引擎安装浏览器时默认为 `1`，保留缓存中的其他浏览器。`0` 允许安装过程移除它们 |
-| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | `@e2e-dev/web`（Chromium）和 `@e2e-dev/electron` 用来编码 `.webm` 视频录制的支持 VP9 的 `ffmpeg` 可执行文件。未设置时，引擎依次检查缓存的固定版本构建、`PATH`、Playwright 安装的 ffmpeg（`@e2e-dev/web`），最后在首次录制时从 GitHub Releases 下载固定版本构建 |
+| `E2E_BROWSERS_PATH` | `E2E_BROWSERS_PATH=~/e2e-browsers` | value | `@e2e-dev/web` 下载浏览器构建以及 `@e2e-dev/web` 和 `@e2e-dev/electron` 下载 `ffmpeg` 所用的目录。macOS 上默认为 `~/Library/Caches/e2e/browsers`，Linux 上默认为 `$XDG_CACHE_HOME/e2e/browsers` 或 `~/.cache/e2e/browsers`，Windows 上默认为 `%LOCALAPPDATA%\e2e\browsers`。`e2e run` 和 `e2e doctor` 相对于项目根目录解析相对路径，安装命令则相对于当前目录解析。参阅[安装浏览器](/reference/web#installing-browsers) |
+| `E2E_DOWNLOAD_HOST` | `E2E_DOWNLOAD_HOST=https://mirror.example.com` | value | HTTP 或 HTTPS 基础 URL，用于替换 Chrome for Testing 和 `downloads.e2e.com` 浏览器下载的源站，同时保留归档路径。参阅[安装浏览器](/reference/web#installing-browsers) |
+| `HTTPS_PROXY` | `HTTPS_PROXY=http://proxy.example.com:8080` | value | HTTPS 浏览器下载的代理。需要设置 `NODE_USE_ENV_PROXY=1` |
+| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | `@e2e-dev/web` 和 `@e2e-dev/electron` 用来编码 `.webm` 视频录制的支持 VP9 的 `ffmpeg` 可执行文件。未设置时，引擎依次检查缓存的固定版本构建、`PATH`，最后在首次录制时从 GitHub Releases 下载固定版本构建 |
 | `KERNEL_API_KEY` | `KERNEL_API_KEY=<key>` | value | `@e2e-dev/kernel` 的 `kernel()` 创建浏览器所用的 API 密钥。未设置时，浏览器租用失败。参阅 [Kernel](/integrations/kernel) |
 | `NOTTE_API_KEY` | `NOTTE_API_KEY=<key>` | value | `@e2e-dev/notte` 的 `notte()` 启动会话所用的 API 密钥。未设置时，浏览器租用失败。参阅 [Notte](/integrations/notte) |
 | `NOTTE_API_URL` | `NOTTE_API_URL=<url>` | value | `notte()` 调用的 Notte API URL。默认 `https://api.notte.cc` |
@@ -194,6 +195,6 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 
 ## 应用进程继承的变量
 
-应用的 `command` 会接收 `PATH`、`HOME`、`TMPDIR`、`TMP`、`TEMP`、`SystemRoot` 和 `COMSPEC`，以及 `command.inheritEnv` 匹配的变量和 `command.env` 设置的所有变量。
+[`server()`](/reference/config#server) 进程会接收 `PATH`、`HOME`、`TMPDIR`、`TMP`、`TEMP`、`SystemRoot` 和 `COMSPEC`，以及其 `inheritEnv` 匹配的变量和 `env` 设置的所有变量。
 
-读取 `APP_URL` 的是通用网页端脚手架，而不是运行器。当 `e2e init` 能启动检测到的 Next.js 或 Vite 应用时，会直接写入字面量 `app.url`。如果开发服务器需要 `APP_URL`，请通过 `command.env` 传入。
+读取 `APP_URL` 的是通用网页端脚手架，而不是运行器。当 `e2e init` 能启动检测到的 Next.js 或 Vite 应用时，会改为写入一个 `app` `server()` 服务。如果开发服务器需要 `APP_URL`，请通过该服务的 `env` 传入。

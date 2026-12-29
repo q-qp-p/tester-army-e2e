@@ -245,31 +245,27 @@ emulator ke aplikasi melalui fungsi `env`:
   <Tab title="Resend">
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { resend } from './services/resend.ts';
 
 export default defineConfig({
   projectId: 'dev.example.signup',
-  services: { resend },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: ({ services }) => ({
-            PORT: '{port}',
-            RESEND_API_KEY: 're_test',
-            RESEND_BASE_URL: services.resend.url,
-          }),
-        },
-      },
-    },
-  ],
+  services: {
+    resend,
+    // The app under test, started after resend so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { resend },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        RESEND_API_KEY: 're_test',
+        RESEND_BASE_URL: services.resend.url,
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
@@ -280,31 +276,27 @@ Atur klien Resend aplikasi agar menggunakan `RESEND_BASE_URL`, bukan
   <Tab title="GitHub">
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { github } from './services/github.ts';
 
 export default defineConfig({
   projectId: 'dev.example.bugs',
-  services: { github },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: ({ services }) => ({
-            PORT: '{port}',
-            GITHUB_TOKEN: services.github.token,
-            GITHUB_API_URL: services.github.url,
-          }),
-        },
-      },
-    },
-  ],
+  services: {
+    github,
+    // The app under test, started after github so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { github },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        GITHUB_TOKEN: services.github.token,
+        GITHUB_API_URL: services.github.url,
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
@@ -315,31 +307,27 @@ Atur klien GitHub aplikasi agar menggunakan `GITHUB_API_URL`, bukan
   <Tab title="Stripe">
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { stripe } from './services/stripe.ts';
 
 export default defineConfig({
   projectId: 'dev.example.billing',
-  services: { stripe },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: ({ services }) => ({
-            PORT: '{port}',
-            STRIPE_SECRET_KEY: 'sk_test_123',
-            STRIPE_API_URL: services.stripe.url,
-          }),
-        },
-      },
-    },
-  ],
+  services: {
+    stripe,
+    // The app under test, started after stripe so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { stripe },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        STRIPE_SECRET_KEY: 'sk_test_123',
+        STRIPE_API_URL: services.stripe.url,
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
@@ -350,32 +338,28 @@ Atur klien Stripe aplikasi agar menggunakan `STRIPE_API_URL`, bukan
   <Tab title="Google">
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { google } from './services/google.ts';
 
 export default defineConfig({
   projectId: 'dev.example.accounts',
-  services: { google },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: ({ services }) => ({
-            PORT: '{port}',
-            GOOGLE_CLIENT_ID: 'test-client-id',
-            GOOGLE_CLIENT_SECRET: 'test-client-secret',
-            GOOGLE_ISSUER: services.google.url,
-          }),
-        },
-      },
-    },
-  ],
+  services: {
+    google,
+    // The app under test, started after google so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { google },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        GOOGLE_CLIENT_ID: 'test-client-id',
+        GOOGLE_CLIENT_SECRET: 'test-client-secret',
+        GOOGLE_ISSUER: services.google.url,
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
@@ -388,33 +372,29 @@ klien OAuth, sehingga ID klien dan secret apa pun dapat digunakan.
   <Tab title="Twilio">
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { twilio } from './services/twilio.ts';
 
 export default defineConfig({
   projectId: 'dev.example.phone',
-  services: { twilio },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: ({ services }) => ({
-            PORT: '{port}',
-            TWILIO_ACCOUNT_SID: services.twilio.accountSid,
-            TWILIO_AUTH_TOKEN: services.twilio.authToken,
-            TWILIO_VERIFY_SERVICE_SID: services.twilio.verifyServiceSid,
-            TWILIO_API_URL: services.twilio.url,
-          }),
-        },
-      },
-    },
-  ],
+  services: {
+    twilio,
+    // The app under test, started after twilio so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { twilio },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        TWILIO_ACCOUNT_SID: services.twilio.accountSid,
+        TWILIO_AUTH_TOKEN: services.twilio.authToken,
+        TWILIO_VERIFY_SERVICE_SID: services.twilio.verifyServiceSid,
+        TWILIO_API_URL: services.twilio.url,
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
@@ -427,31 +407,27 @@ kirim permintaan Verify ke `${TWILIO_API_URL}/verify`, bukan
   <Tab title="Slack">
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { slack } from './services/slack.ts';
 
 export default defineConfig({
   projectId: 'dev.example.feedback',
-  services: { slack },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: ({ services }) => ({
-            PORT: '{port}',
-            SLACK_BOT_TOKEN: 'xoxb-test',
-            SLACK_API_URL: `${services.slack.url}/api`,
-          }),
-        },
-      },
-    },
-  ],
+  services: {
+    slack,
+    // The app under test, started after slack so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { slack },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        SLACK_BOT_TOKEN: 'xoxb-test',
+        SLACK_API_URL: `${services.slack.url}/api`,
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
@@ -463,31 +439,27 @@ channel berdasarkan nama tanpa `#`, misalnya `feedback`, atau berdasarkan ID.
   <Tab title="Provider AI">
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { ai } from './services/ai.ts';
 
 export default defineConfig({
   projectId: 'dev.example.summaries',
-  services: { ai },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: ({ services }) => ({
-            PORT: '{port}',
-            OPENAI_API_KEY: 'test',
-            OPENAI_BASE_URL: `${services.ai.url}/v1`,
-          }),
-        },
-      },
-    },
-  ],
+  services: {
+    ai,
+    // The app under test, started after ai so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { ai },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        OPENAI_API_KEY: 'test',
+        OPENAI_BASE_URL: `${services.ai.url}/v1`,
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
@@ -497,14 +469,14 @@ Kunci API apa pun dapat digunakan.
   </Tab>
 </Tabs>
 
-Teruskan tipe konfigurasi ke `test.extend` agar fixture `services` memiliki
-tipe yang sesuai di dalam tes:
+Teruskan konfigurasi Anda ke [`createTest`](/reference/test#createtest) agar
+fixture `services` memiliki tipe yang sesuai di dalam tes:
 
 ```ts title="tests/fixtures.ts"
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest } from 'e2e';
+import config from '../e2e.config.ts';
 
-export const test = base.extend<{}, {}, typeof config>({});
+export const test = createTest(config);
 ```
 
 ## Tulis tes

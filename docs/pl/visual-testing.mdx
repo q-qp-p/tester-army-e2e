@@ -159,7 +159,8 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `maxDiffPixelRatio` | `0` | Jaka część pikseli może się różnić, od 0 do 1 |
 | `scale` | `'css'` | `'css'` zapisuje jeden piksel obrazu na jeden piksel CSS albo punkt logiczny; `'device'` zachowuje natywne piksele urządzenia bez skalowania w dół |
 | `mask` | brak | Locatory zamalowywane przed porównaniem, dla treści, które zmieniają się między przebiegami |
-| `maskColor` | `#ff00ff` | Kolor prostokątów maski |
+| `maskRegions` | brak | Prostokąty zamalowywane przed porównaniem, mierzone tak jak `clip`, dla treści, do których nie dociera żaden locator |
+| `maskColor` | `#ff00ff` | Kolor prostokątów `mask` i `maskRegions` |
 | `timeout` | `expect.timeout` | Limit czasu asercji w milisekundach |
 
 Żeby ustawić wartości domyślne dla każdego wywołania, dodaj je do
@@ -170,7 +171,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
 } satisfies E2EConfig;
 ```
@@ -179,9 +180,9 @@ W przeglądarce e2e zatrzymuje animacje i ukrywa kursor tekstowy. Na iOS i
 Androidzie utrzymuje stały pasek stanu, więc zegar i bateria są takie same
 w każdym przebiegu.
 
-e2e maskuje zabezpieczone pola na każdym zrzucie ekranu, także po wypełnieniu
-pola sekretem. Jeśli silnik nie może zagwarantować, że każde zabezpieczone pole jest
-zamaskowane, asercja kończy się błędem, zamiast zapisać niezamaskowany obraz.
+e2e zamalowuje tylko to, co wymienisz w `mask` i `maskRegions`. Zapisany
+zrzut ekranu pokazuje pola haseł tak, jak rysuje je aplikacja, więc zamaskuj
+każde z nich, które wyświetla prawdziwą wartość.
 
 ## Co dalej
 

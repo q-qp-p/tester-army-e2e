@@ -35,7 +35,7 @@ const seedCart = defineTool(
 );
 
 export default {
-  targets: [{ engine: web(), app: { url: APP_URL } }],
+  targets: [{ engine: web({ app: { url: APP_URL } }) }],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: { seedCart } } },
 } satisfies E2EConfig;
 ```
@@ -57,15 +57,14 @@ sebagai teks JSON yang dipotong pada 16 KiB, kecuali tool merendernya melalui
 <Note>
 Hindari menamai tool kustom dengan nama tindakan bawaan (`tap`, `screenshot`,
 `complete_step`, `locate`, `run_code`, `test_lines`, `start_recording`,
-`stop_recording`, atau `report_finding`), karena nama yang dicadangkan
-membuat validasi konfigurasi gagal. Selalu bungkus tool dengan `defineTool`,
-dan jangan gabungkan `tools` dengan `executor` kustom.
+`stop_recording`, `report_finding`, atau `read_app_log`), karena nama yang
+dicadangkan membuat validasi konfigurasi gagal. Selalu bungkus tool dengan
+`defineTool`, dan jangan gabungkan `tools` dengan `executor` kustom.
 </Note>
 
 Jauhkan nilai secret dari definisi tool. Agent membaca `<secret:name>` sebagai
-pengganti nilai pada deskripsi tool dan pada teks `description`, `title`, dan
-`$comment` di skema inputnya. Bagian definisi lainnya, seperti nama, nama
-field, nilai yang diizinkan, dan contoh, dikirim apa adanya. Lihat
+pengganti nilai pada deskripsi tool. Nama dan seluruh skema inputnya dikirim
+apa adanya. Lihat
 [Di mana penyamaran berhenti](/reference/security#where-redaction-stops).
 
 ## Berikan tool untuk satu panggilan
@@ -95,7 +94,7 @@ ulang seperti tool terkonfigurasi pada [eksekusi dengan cache](#cached-runs).
 
 | Anotasi | Artinya |
 | --- | --- |
-| `mutates: true` | Mengubah state. Panggilan ini mengambil satu slot dari anggaran tindakan langkah sebelum dijalankan, berhasil atau gagal, dan berjalan berurutan dengan tindakan lain. [Cache replay](/cache) tidak dapat memutarnya ulang, sehingga agent menjalankan bagian langkah itu secara langsung. |
+| `mutates: true` | Mengubah state. Panggilan ini mengambil satu slot dari anggaran tindakan langkah sebelum dijalankan, berhasil atau gagal, dan berjalan berurutan dengan tindakan lain. [Cache replay](/cache) tidak dapat memutarnya ulang, sehingga replay berhenti di sana dan menyerahkan ke agent. |
 | `mutates: false` | Hanya-baca. Berjalan tanpa slot tindakan dan boleh mengamati layar. Eksekusi [yang memakai cache](#cached-runs) menjalankan tool ini kembali. |
 | `platforms: ['ios', 'android']` | Menawarkan tool hanya pada platform tersebut. Hilangkan untuk menawarkan tool di setiap target. |
 
@@ -163,8 +162,8 @@ sebelumnya.
 
 Agar tool hanya-baca dapat diputar ulang:
 
-- **Gunakan input JSON biasa yang stabil.** Berikan nilai yang tetap sama antar-eksekusi, seperti teks dari instruksi atau param [`unique()`](/reference/agent#unique). Nilai `unique()` dalam bentuk angka membuat panggilan menjadi celah rekaman; berikan sebagai teks agar langkah tetap dapat diputar ulang. Input harus berupa JSON biasa berukuran maksimal 16 KB, tiap string maksimal 4.096 karakter, tanpa instance class seperti `Date`, dan tanpa nilai yang dibaca dari layar, screenshot, atau tanggal saat ini. Jika tidak, e2e merekam panggilan sebagai celah dan berhenti merekam di sana.
-- **Kembalikan output JSON biasa yang stabil.** Hilangkan field yang berubah di setiap eksekusi dan tidak dibutuhkan langkah, seperti timestamp atau ID yang dibuat otomatis. Nilai [`unique()`](/reference/agent#unique) di output tool hanya cocok antar-eksekusi bila menjadi seluruh string, bukan bagian dari string seperti `order-<id>`. Output yang berisi secret terkonfigurasi atau nilai yang tidak dapat disimpan JSON (seperti siklus atau `bigint`) membuat panggilan menjadi celah.
+- **Gunakan input JSON biasa yang stabil.** Berikan nilai yang tetap sama antar-eksekusi, seperti teks dari instruksi atau param biasa. Langkah yang mencampur [input baru](/reference/agent#unique) dengan tool proyek tidak di-cache dan memanggil model pada setiap eksekusi. Input harus berupa JSON biasa berukuran maksimal 16 KB, tiap string maksimal 4.096 karakter, tanpa instance class seperti `Date`, dan tanpa nilai yang dibaca dari layar, screenshot, atau tanggal saat ini. Jika tidak, e2e merekam panggilan sebagai celah dan berhenti merekam di sana.
+- **Kembalikan output JSON biasa yang stabil.** Hilangkan field yang berubah di setiap eksekusi dan tidak dibutuhkan langkah, seperti timestamp atau ID yang dibuat otomatis. Output yang berisi secret terkonfigurasi atau nilai yang tidak dapat disimpan JSON (seperti siklus atau `bigint`) membuat panggilan menjadi celah.
 - **Hindari opsi dan pola yang membuat celah.** e2e merekam celah lalu berhenti untuk tool dengan `needsApproval` atau `toModelOutput`, tanpa `inputSchema`, skema `jsonSchema()` tanpa `validate`, panggilan yang berjalan bersamaan dengan tindakan atau tool mutasi, atau tool yang dibawa sendiri oleh [executor kustom](/executors#replay-cache).
 
 <Accordion title="Kasus khusus input, output, dan skema">
@@ -188,7 +187,7 @@ import { email } from './services/email.ts';
 
 export default defineConfig({
   services: { email },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       model: gateway('openai/gpt-6-luna-fast'),
@@ -247,8 +246,8 @@ tetapi data service lainnya dikirim sebagai teks biasa kepada model.
 ## Amati layar dari tool
 
 Tool hanya-baca dapat mengamati layar yang sudah disamarkan melalui
-`getToolContext`. Contoh ini menyimpan screenshot yang sudah dimask sebagai
-bukti laporan jika piksel tersedia:
+`getToolContext`. Contoh ini menyimpan screenshot sebagai bukti laporan jika
+piksel tersedia:
 
 ```ts
 import { defineTool, getToolContext } from 'e2e/agent';
@@ -275,8 +274,8 @@ const captureEvidence = defineTool(
 ```
 
 - `observe()` mengembalikan snapshot teks yang sudah disamarkan. `tree: true`
-  menambahkan pohon node dan `pixels: true` menambahkan screenshot yang
-  dimask, mengikuti aturan agent bawaan.
+  menambahkan pohon node dan `pixels: true` menambahkan screenshot, mengikuti
+  aturan agent bawaan.
 - Dalam tool `mutates: true`, `observe()` gagal dengan `POLICY_DENIED`.
   Lakukan observasi dalam tool hanya-baca terpisah.
 - `attachScreenshot(pixels, label)` menambahkan gambar ke artefak langkah dan

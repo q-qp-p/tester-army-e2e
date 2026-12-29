@@ -1,18 +1,20 @@
 ---
-title: Argent Cloud で iOS アプリをテストする
+title: Argent Cloud でモバイルアプリをテストする
 sidebarTitle: Argent Cloud
-description: "@e2e-dev/argent-cloud を使い、Argent Cloud のホスト型 iOS シミュレーターで e2e モバイルアプリのテストを実行します。アプリのインストールと各マシンの解放まで自動で行います。"
+description: "@e2e-dev/argent-cloud を使い、Argent Cloud のホスト型 iOS シミュレーターと Android エミュレーターで e2e モバイルアプリのテストを実行します。アプリのインストールと各デバイスの解放まで自動で行います。"
 ---
 
-`@e2e-dev/argent-cloud` は、[Argent Cloud](https://argent.swmansion.com) のシミュレーターで iOS テストを実行します。
-各ワーカーには、アプリがインストールされた専用のクラウドマシンとシミュレーターが割り当てられます。
-マシンは実行の終了時に解放されます。
+`@e2e-dev/argent-cloud` は、[Argent Cloud](https://argent.swmansion.com) の iOS シミュレーターと Android エミュレーターでモバイルテストを実行します。
+各ワーカーには、アプリがインストールされた専用のクラウドデバイスが割り当てられます。
+デバイスは実行の終了時に解放されます。
 
 ## 要件
 
 - Argent Cloud の API キー。
 - Apple シリコン搭載の Mac、または glibc 2.35 以降の x86_64 もしくは arm64 Linux（Ubuntu 22.04 など）。テストの実行に Xcode は不要です。Intel Mac には対応していません。
-- iOS シミュレーター用にビルドされたアプリ。
+- iOS シミュレーター用、または Android APK としてビルドされたアプリ。
+- Android の場合、`PATH` または Android SDK 内にある
+  [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) の `adb`。ローカルのエミュレーターは不要です。
 
 ## セットアップ
 
@@ -43,7 +45,9 @@ description: "@e2e-dev/argent-cloud を使い、Argent Cloud のホスト型 iOS
   CI ではキーをシークレットとして保存してください。設定がない場合、実行は `INVALID_CONFIG` で失敗します。
   </Step>
 
-  <Step title="シミュレーター用にアプリをビルドする">
+  <Step title="アプリをビルドする">
+  <Tabs>
+  <Tab title="iOS">
   Mac などで iOS シミュレーター用の `.app` をビルドします。
 
   ```bash
@@ -53,10 +57,21 @@ description: "@e2e-dev/argent-cloud を使い、Argent Cloud のホスト型 iOS
   ```
 
   アプリは `build/Build/Products/Debug-iphonesimulator/HelloApp.app` に出力されます。
+  </Tab>
+  <Tab title="Android">
+  Gradle プロジェクトで APK をビルドします。
+
+  ```bash
+  ./gradlew assembleDebug
+  ```
+
+  アプリは `app/build/outputs/apk/debug/app-debug.apk` に出力されます。
+  </Tab>
+  </Tabs>
   </Step>
 
   <Step title="ターゲットの接続先を Argent Cloud に設定する">
-  モバイルエンジンに `device: argent()` を設定し、`appPath` にビルドのパスを指定します。
+  モバイルエンジンに `device: argent()` を設定し、`app.appPath` にビルドのパスを指定します。
   次の設定は、[with-swiftui サンプル](https://github.com/e2e-inc/e2e/tree/main/examples/with-swiftui)のアプリを実行します。
 
 ```ts title="e2e.config.ts"
@@ -67,14 +82,33 @@ import { argent } from '@e2e-dev/argent-cloud';
 export default {
   targets: [{
     name: 'ios',
-    engine: mobile({ platform: 'ios', device: argent() }),
-    app: {
-      bundleId: 'dev.e2e.examples.swiftui',
-      appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
-    },
+    engine: mobile({
+      platform: 'ios',
+      device: argent(),
+      app: {
+        bundleId: 'dev.e2e.examples.swiftui',
+        appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
+      },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
+```
+
+  Android の場合は、`platform` を `'android'`、`app.appPath` を APK のパスに設定します。
+
+```ts
+{
+  name: 'android',
+  engine: mobile({
+    platform: 'android',
+    device: argent(),
+    app: {
+      bundleId: 'dev.e2e.examples.compose',
+      appPath: 'app/build/outputs/apk/debug/app-debug.apk',
+    },
+  }),
+}
 ```
   </Step>
 
@@ -93,7 +127,7 @@ export default {
   ```
   </CodeGroup>
 
-  そのマシンでの初回実行時には、agent-device の iOS ランナーが GitHub からダウンロードされます。
+  そのマシンでの初回 iOS 実行時には、agent-device の iOS ランナーが GitHub からダウンロードされます。
   2 回目以降はすぐに開始します。
   </Step>
 </Steps>
@@ -123,15 +157,19 @@ test('greets the name you type', async ({ app, screen }) => {
 
 | オプション | デフォルト | 用途 |
 | --- | --- | --- |
-| `device` | 起動済みの iPhone、なければ最新 iOS の最初の iPhone | リースするシミュレーター名（`'iPhone 17 Pro'` など）。 |
-| `acquireTimeout` | `600` | 空きマシンを待機する秒数。 |
-| `reversePorts` | なし | シミュレーターから到達できるようにするローカルポート（Metro の `8081` など）。 |
+| `device` | iOS: 起動済みの iPhone、なければ最新 iOS の最初の iPhone。Android: Argent Cloud のデフォルト端末 | iOS ではシミュレーター名（`'iPhone 17 Pro'` など）。Android ではプリセット ID（`'pixel_tablet'` など）。 |
+| `apiLevel` | デバイスに対する Argent Cloud のデフォルト | Android API レベル（`36` など）。Android 専用。 |
+| `acquireTimeout` | `600` | 空きデバイスを待機する秒数。 |
+| `reversePorts` | なし | デバイスから到達できるようにするローカルポート（Metro の `8081` など）。 |
 | `argentCloud` | `ARGENT_CLOUD_BIN`、なければインストール済みのクライアント | `argent-cloud` 実行ファイルのパス。 |
+
+Android のプリセットと API レベルの一覧を表示するには、`npx argent-cloud login` でサインインしてから
+`npx argent-cloud configs` を実行します。
 
 ## CI で実行する
 
 - `ARGENT_CLOUD_API_KEY` をシークレットとして保存します。
-- 各ジョブでダウンロードを省けるよう、ジョブ間でランナーをキャッシュします。
+- iOS の場合、各ジョブでダウンロードを省けるよう、ジョブ間でランナーをキャッシュします。
   - macOS: `~/Library/Caches/e2e-argent/runner-*`
   - Linux: `$XDG_CACHE_HOME/e2e-argent/runner-*`（デフォルトは `~/.cache/e2e-argent/runner-*`）
 
@@ -164,11 +202,12 @@ test('greets the name you type', async ({ app, screen }) => {
 </Accordion>
 
 <Accordion title="マシンとクリーンアップ">
-- テストを実行する各ワーカーには、専用の `argent-cloud` セッション、1 台の Argent Cloud マシン、およびテストランナー上の専用 agent-device デーモンが割り当てられます。
-- プロバイダーはモバイルエンジンと同じ agent-device バージョンを使用し、マシンをリースする前にその一致を確認します。
-- すべてのマシンは実行の終了時または中断時に解放されます。テストランナーのプロセスが先に終了した場合や、解放処理でログアウトできなかった場合は、ウォッチドッグがマシンを解放します。
+- テストを実行する各ワーカーには、専用の `argent-cloud` セッション、1 台の Argent Cloud マシンまたはエミュレーター、およびテストランナー上の専用 agent-device デーモンが割り当てられます。
+- プロバイダーはモバイルエンジンと同じ agent-device バージョンを使用し、リース前にその一致を確認します。
+- Android エミュレーターはリースごとに初期化されます。プロバイダーはそれらをローカルの `adb` サーバーに接続し、解放時に切断します。
+- すべてのデバイスは実行の終了時または中断時に解放されます。テストランナーのプロセスが先に終了した場合や、解放処理でログアウトできなかった場合は、ウォッチドッグがデバイスを解放します。
 - リースに失敗した場合、そのログはキャッシュ内の `logs` ディレクトリに、自分のユーザーのみ読み取り可能な権限で保存されます。最新の 20 件が保持されます。
-- 完全な Xcode を指す場合を除き、`DEVELOPER_DIR` は未設定のままにしてください。Xcode がない場合、プロバイダーは代替の仕組みを使います。
+- iOS の場合、完全な Xcode を指す場合を除き、`DEVELOPER_DIR` は未設定のままにしてください。Xcode がない場合、プロバイダーは代替の仕組みを使います。
 </Accordion>
 
 ## 次のステップ

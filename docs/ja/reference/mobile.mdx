@@ -14,7 +14,7 @@ import { mobile } from '@e2e-dev/mobile';
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app: { bundleId: 'com.apple.Preferences' } },
+    { name: 'iphone', engine: mobile({ platform: 'ios', app: { bundleId: 'com.apple.Preferences' } }) },
   ],
 } satisfies E2EConfig;
 ```
@@ -47,13 +47,13 @@ import { mobile } from '@e2e-dev/mobile';
 import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app: { bundleId: 'Settings' } });
+const pixel = mobile({ platform: 'android', app: { bundleId: 'com.android.settings' } });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app: { bundleId: 'Settings' } },
-    { name: 'pixel', engine: pixel, app: { bundleId: 'com.android.settings' } },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   workers: 1,
   agents: {
@@ -65,7 +65,7 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`mobile()` は `MobileOptions` を受け取り、どのデバイスをどのように操作するかを設定します。テスト対象のアプリはエンジンのオプションではなくターゲットの `app` です。[テスト対象のアプリ](#the-app-under-test)を参照してください。
+`mobile()` は `MobileOptions` を受け取り、テスト対象のアプリと、どのデバイスをどのように操作するかを設定します。[テスト対象のアプリ](#the-app-under-test)を参照してください。
 
 すべての任意オプションは `undefined` も受け付けるため、`process.env` から直接読み取った値に条件付きスプレッドは不要です。
 
@@ -76,7 +76,7 @@ export default {
 | `INVALID_CONFIG` | `platform` が未指定、または `'ios'`・`'android'` 以外（大文字小文字を区別します）。 |
 | `INVALID_CONFIG` | 指定された `snapshot` が `'full'`・`'interactive'` 以外、または指定された `videoTouches` が真偽値以外。 |
 | `INVALID_CONFIG` | `platform: 'ios'` に `coordinates` が指定された、または Android で `'dp'`・`'px'` 以外が指定された。 |
-| `INVALID_CONFIG` | `mobile({ app })` や以前のアプリオプションなど、`mobile()` が受け付けないオプション。タイポと思われる場合は最も近い既知オプションを、そうでなければ全オプションをメッセージに列挙します。 |
+| `INVALID_CONFIG` | `app` の外に置いた `bundleId` など、`mobile()` が受け付けないオプション。タイポと思われる場合は最も近い既知オプションを、そうでなければ全オプションをメッセージに列挙します。 |
 | `INVALID_CONFIG` | `settle` または `transition` が非負の整数ミリ秒でない場合（`settle` は `false` も可）。 |
 
 <Fold>
@@ -84,6 +84,7 @@ export default {
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
 | [`platform`](#platform) | `'ios' \| 'android'` | 必須 |
+| [`app`](#the-app-under-test) | `MobileAppOptions` | 必須 |
 | [`device`](#device-option) | `string \| readonly string[] \| DeviceProvider` | 起動済みの全デバイス |
 | [`session`](#session) | `string` | `'e2e'` |
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
@@ -99,7 +100,7 @@ readonly platform: MobilePlatform;
 ```
 
 ```ts
-mobile({ platform: 'android' });
+mobile({ platform: 'android', app: { bundleId: 'com.example.app' } });
 ```
 
 #### `device` オプション
@@ -109,10 +110,12 @@ readonly device?: string | readonly string[] | DeviceProvider | undefined;
 ```
 
 ```ts
-mobile({ platform: 'ios' }); // default: every booted iOS device no other agent-device session holds
-mobile({ platform: 'ios', device: 'iPhone 17' });
-mobile({ platform: 'android', device: 'emulator-5554' });
-mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] });
+const app = { bundleId: 'com.example.app' };
+
+mobile({ platform: 'ios', app }); // default: every booted iOS device no other agent-device session holds
+mobile({ platform: 'ios', app, device: 'iPhone 17' });
+mobile({ platform: 'android', app, device: 'emulator-5554' });
+mobile({ platform: 'ios', app, device: ['iPhone 17', 'iPhone 17 Pro'] });
 ```
 
 - 文字列を指定すると、名前・シミュレーター UDID・エミュレーターシリアル（`emulator-5554`）でシミュレーターやエミュレーターを、または名前や `agent-device devices --platform <platform>` が表示する ID（iOS では UDID、Android では adb シリアル）で接続済み実機を選択します。
@@ -228,20 +231,26 @@ readonly transition?: number | undefined;
 mobile({ platform: 'ios', transition: 800 }); // default: 500
 ```
 
-現れたばかり、または移動したばかりのコントロールを操作する前の待機時間（ミリ秒）です。遷移が遅い場合は増やしてください。
+テストステップが前回の操作の後、コントロールを操作する前に画面の変化が終わるまで待機できる時間（ミリ秒）です。遷移が遅い場合は増やし、遷移待機を無効にする場合は `0` に設定してください。`0` にしても、下記の Android 起動後やジェスチャー後の 2 秒間のチェックは無効になりません。
 
-- 移動していないコントロールは、キーボードの表示状態が変わっていない場合に限り即座に操作されます。キーボードの開閉でも残り予算が使われます。
+- 前回の操作から `transition` ミリ秒が経過していれば、下記の 2 秒間のチェックが当てはまらない限りテストはコントロールを即座に操作します。
+- `transition` 以内では、画面とコントロールが同じ位置にとどまり、かつキーボードの表示状態が変わっていない場合に限り即座に操作されます。カウンターやステータスラベルのようなその場でのテキスト変化やキーボード内部の変化は画面変化とはみなされません。タップ直後に遷移が始まることがあるため、連続する操作では前回の操作から約 100 ms 待ってから再度画面を確認して操作します。
+- 画面のプッシュ、シート、アラートの終了、キーボードの開閉などで画面が変化した場合、操作は残りの `transition` を使い切ってから再度画面を確認して操作します。これはタブバーのボタンのように位置が変わっていないコントロールにも適用されます。
+- コントロールに対する `fill`、`clear`、スワイプは、操作前に必ず画面を新しく確認します。
 - iOS では、`focus()` と `pressSequentially()` は移動していない同じテキストフィールド上でも、フォーカスが落ち着くまで残りの遷移時間を待機することがあります。
-- テスト内の画面スワイプは残り予算を使い切って待機します。`screen.scrollUntilVisible()` 内の反復スワイプはその待機の上限を 500 ms に抑えます。後続のタップは引き続き `transition` を使います。
+- Android では、`app.open()` または `screen.navigate()` の後のコントロールに対する最初の操作は画面の動きが止まるまで最大約 2 秒待ち、まだ動いている場合は最新の画面状態で続行します。先に `fill`、`clear`、画面スワイプ、座標タップなど他の操作を行うと、このチェックはスキップされます。
+- 画面がスクロールしたままになり得るジェスチャーの後、次のコントロール操作では同じチェックが最大約 2 秒間実行されます。対象は `screen.swipe({ direction })`、`screen.swipe({ from, to })`、`locator.swipe({ direction })`、`screen.scrollUntilVisible()`、スクロールが発生した `locator.scrollIntoView()`、および対象を表示範囲へスクロールした `tap({ position })`・`click({ position })`・ロケーターのスクリーンショットです。`screen.scrollTo()` と `locator.scrollTo()` はこのチェックを発生させません。
+- モデル主導のエージェントステップは [`settle`](#settle) を使います。リプレイされる操作はテストの操作と同じ `transition` 待機を使います。
+- テスト内の画面スワイプは残り予算を使い切って待機します。`screen.scrollUntilVisible()` 内の反復スワイプはその待機の上限を 500 ms に抑えます。リプレイされた `scroll_to({ text })` も画面に新しいページのコンテンツが表示されたときに同じ上限を使います。特定のリストへのスワイプと後続のタップは引き続き `transition` を使います。
 - 前回の操作以降に画面を一度も読み取っていない場合、テストの画面座標操作（`screen.tapAt`、`screen.doubleTapAt`、`screen.swipe({ from, to })`）も残り予算を待機します。テストが画面を見ずに座標を選んでおり、座標には移動を調べるコントロールがないため、連続する画面読み取りなしの座標操作は静止画面でも間に待機が入ります。
-- 前回の操作後に画面を読み取って決めた座標は即座に実行されます。パーセンテージ指定（ビューポートを読み取る）、`tap({ position })`、`click({ position })`、およびリプレイされた `tap_at`・`swipe_at` が該当します。
+- 前回の操作後に画面を読み取って決めた座標は即座に実行されます。パーセンテージ指定（ビューポートを読み取る）、`tap({ position })`、`click({ position })`、およびリプレイされた `tap_at`・`swipe_at` が該当します。座標操作は、前回の操作後に画面読み取りが開始されていない限り `transition` を使い切って待機します。`screen.keyboard.isShown()` は読み取りとはみなされず、座標操作はレイアウトを比較しません。
 - この待機は操作のタイムアウトに含まれます。残り予算、またはその後のスワイプの `duration` に対してタイムアウトが短すぎる場合は、何も送信せず `ACTION_FAILED` で失敗します。
 
 待機中にコントロールが変化した場合、操作はタイムアウト内で再度検索してから実行します。
 
 [`context`](#device) 上の `back`、`home`、`pressRemote`、`pressButton`、`shake`、`lock`、`unlock`、`alert`、`setOrientation`、`fold`、および `screen.keyboard` の `type`、`press`、`dismiss` は画面を変えるため、タップと同様にこの予算の操作として数えられます。これらが表示する画面で現れるコントロールは、次の操作が当たる前に予算分の待機を行います。
 
-欠落しているフィールド、機密状態が変わったフィールド、または不完全にキャプチャされたフィールドへの `fill` と `clear` は、入力前に `NODE_STALE` を返して最新観測後にリトライします。入力対象外の要素は `UNSUPPORTED_CAPABILITY` を返します。iOS の `other`（プラットフォームが分類しなかった要素種別）は、独自に描画されたフィールド（Compose Multiplatform、Flutter）のように値を持つかテキストのみを持つ場合に入力対象になります。
+欠落しているフィールド、機密状態が変わったフィールド、または不完全にキャプチャされたフィールドへの `fill` と `clear` は、入力前に `NODE_STALE` を返して最新観測後にリトライします。入力対象外の要素は `UNSUPPORTED_CAPABILITY` を返し、iOS の単一行テキスト・検索・機密フィールドに対する改行を含む `fill` 値（入力すると Return キー押下になるため）も同様に何も送信せず `UNSUPPORTED_CAPABILITY` を返します。iOS の `other`（プラットフォームが分類しなかった要素種別）は、独自に描画されたフィールド（Compose Multiplatform、Flutter）のように値を持つかテキストのみを持つ場合に入力対象になります。
 
 #### `videoTouches`
 
@@ -257,43 +266,45 @@ mobile({ platform: 'ios', videoTouches: true }); // default: false
 
 #### テスト対象のアプリ
 
-アプリはターゲットの `app` で設定します。`bundleId`、`appPath`、`launchArguments`、`permissions`、`identity`、`environment` は[テスト対象のアプリ](/reference/config#the-app-under-test)に記載されています。
+`mobile({ app })` はテスト対象のアプリを受け取ります。`bundleId`、`appPath`、`launchArguments`、`permissions`、`linkBase` は[テスト対象のアプリ](/reference/config#the-app-under-test)に記載されています。
 
 ```ts title="e2e.config.ts"
 export default {
-  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { appPath: './build/MyApp.app' } }],
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios', app: { appPath: './build/MyApp.app' } }) }],
 } satisfies E2EConfig;
 ```
 
-- デバイスターゲットには `app.bundleId` または `app.appPath` が必要です。
+- `mobile()` には `app.bundleId` または `app.appPath` が必要です。
 - アプリが自動で起動することはありません。テストは最初に [`app.open()`](#open) または [`screen.navigate(url)`](#navigate) を呼び出します。それ以前の画面読み取りは `APP_NOT_OPEN` で失敗します。
-- [`screen.navigate(url)`](#navigate) は、ターゲットが [`app.linkBase`](/reference/config#linkbase) を宣言していればパスをアプリ内リンクとして開き、Web リンクやディープリンクはそのまま開きます。このテストでまだアプリを起動していなければ先に起動します。
+- [`screen.navigate(url)`](#navigate) は、[`app.linkBase`](/reference/config#linkbase) を使ってパスをアプリ内リンクとして開き、Web リンクやディープリンクはそのまま開きます。このテストでまだアプリを起動していなければ先に起動します。
 - `app.appPath` はスイートが対象とするビルドです。エンジンが自動でインストールすることはなく、スイートが指定したタイミングで [`app.install()`](#install) がインストールします。デバイスプロバイダーはリースしたデバイスにインストールします。
 - `bundleId` がない場合、インストールされたバンドル ID またはパッケージ名がテストで起動するアプリになります。
-- ビルドごとにビルドパスやバンドル ID が変わる場合（パスにバージョンが含まれる、ブランチごとのバンドル ID サフィックスが付くなど）は、リネームをまたいで録画を維持できるよう `identity` を宣言してください。
+- デフォルトでは、`bundleId`（またはプロジェクトルートからの `appPath`）が録画と保存済みセッションのアプリ名になります。バージョン付きファイル名やブランチごとのバンドル ID などビルドごとにその名前が変わる場合は、録画を引き続きリプレイできるようターゲットの [`appIdentity`](/reference/config#appidentity) を設定してください。
 
 | スローするエラー | 条件 |
 | --- | --- |
-| `INVALID_CONFIG` | 設定読み込み時: `app.bundleId` と `app.appPath` の両方がない、`app.url` が指定されている（未対応）、`bundleId` にリンクが入っている（テストは `screen.navigate` で開きます）、未知の権限名、または Android ターゲットのオブジェクト内に `AppleLocale` などの Apple 起動引数や `am start` が運べない配列項目がある。 |
+| `INVALID_CONFIG` | `mobile()` の呼び出し時: `app.bundleId` と `app.appPath` の両方がない、`url` を含む未知のキーが `app` にある、`bundleId` にリンクが入っている（テストは `screen.navigate` で開きます）、未知の権限名、または Android ターゲットのオブジェクト内に `AppleLocale` などの Apple 起動引数や `am start` が運べない配列項目がある。 |
 | `UNSUPPORTED_CAPABILITY` | `app.bundleId` のないターゲットでビルドをインストールする前に `app.open()`（`restart: true` を含む）または `context.storage.clear()` を呼んだ場合。物理 iPhone では、`context.storage.clear()` と権限を設定する起動はアプリのインストール確認より前に失敗します。 |
 | `TEST_SETUP_FAILED` | 固定されたアプリが存在しないとデバイスが報告したときの `app.open()`（`restart: true` を含む）または `context.storage.clear()`。権限なしの物理 iPhone 再起動での存在しないドット区切りバンドル ID、および状態クリアや権限設定時の iOS シミュレーターが含まれます。 |
 | `ENGINE_FAILURE` | iOS シミュレーターでは、設定する権限がない場合に `app.open()` がインストール確認なしでドット区切りバンドル ID を起動することがあります。アプリが存在しない場合、起動は失敗します。 |
 
 #### 起動引数と権限
 
-`app.launchArguments` と `app.permissions` は、固定されたアプリのすべての新規起動（`app.open()` および `screen.navigate()` が行う起動）に適用されます。`context.storage.clear()` はデータとともに権限をリセットします。
+`app.launchArguments` と `app.permissions` は、固定されたアプリのすべての新規起動（`app.open()` および `screen.navigate()` が行う起動）に適用されます。`context.storage.clear()` はデータとともに権限をリセットします。次の新規起動で `app.permissions` が再度適用され、その他の権限は OS が確認を求めます。ローカルまたは Limrun の iOS シミュレーターは `simctl` でリセットできない通知権限を保持します。シミュレーターのランタイムが権限をリセットできない場合、または Revyl がリセットを拒否した場合は、すべての権限を保持したままクリア自体は成功します。
 
 ```ts title="e2e.config.ts"
 export default {
   targets: [
     {
       name: 'pixel',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: ['--ez', 'e2e', 'true'],
-        permissions: { camera: 'grant', notifications: 'deny' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: ['--ez', 'e2e', 'true'],
+          permissions: { camera: 'grant', notifications: 'deny' },
+        },
+      }),
     },
   ],
 } satisfies E2EConfig;
@@ -340,8 +351,8 @@ export default {
 各デバイスは失敗したステップを含め、準備ステップの所要時間を 1 行でログ出力します（`boot`、および iOS のみ自動化ランナー起動の `iOS runner`）。コールド状態の iOS シミュレーターの例は次のとおりです。
 
 ```text
-ℹ booting E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5 (1 of 1)
-ℹ E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: boot 36.3s, iOS runner 61.6s
+ prepare booting E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5 (1 of 1)
+ prepare E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: boot 36.3s, iOS runner 61.6s
 ```
 
 <Note>
@@ -352,15 +363,14 @@ export default {
 
 | 契約メンバー | デバイス上の動作 |
 | --- | --- |
-| `observe` | 境界付きのアクセシビリティツリー。要素種別は[ロール](#roles)にマッピングされ、iOS の accessibility identifier と Android のリソース ID は `testId` にマッピングされます。ノードは [`getAttribute`](/reference/screen#getattribute) 経由で `label`、`placeholder`、`resource-id`、`class`、および Android の `content-desc` を公開します。Android の座標はデフォルトで iOS ポイントと揃う dp、[`coordinates: 'px'`](#coordinates) 指定時は物理ピクセルを使います。スクリーンショットは機密フィールドをマスキングします。 |
+| `observe` | 境界付きのアクセシビリティツリー。要素種別は[ロール](#roles)にマッピングされ、iOS の accessibility identifier と Android のリソース ID は `testId` にマッピングされます。ノードは [`getAttribute`](/reference/screen#getattribute) 経由で `label`、`placeholder`、`resource-id`、`class`、および Android の `content-desc` を公開します。Android の座標はデフォルトで iOS ポイントと揃う dp、[`coordinates: 'px'`](#coordinates) 指定時は物理ピクセルを使います。 |
 | `perform` | `tap`、`doubleTap`、`multiTap`（`count: 200` まで）、`longPress`（デフォルト 1 秒）、`fill`、`clear`、`hover`、`check`、`uncheck`（報告された `checked` 状態が必要。なければ `UNSUPPORTED_CAPABILITY`。タップ後に新しい状態を確認します。[`check`](/reference/screen#check) を参照）、`press`（`Enter`、`Space`、`Backspace`、または 1 文字）、`swipe`（時間指定ドラッグ）、`scrollTo`、`scrollIntoView`（[スクロール](#scrolling)を参照）、`dragTo`、および編集可能フィールド上の `focus`。未対応: `blur`、`selectOption`、`setInputFiles`、`secondaryTap`、キー `modifiers`。 |
 | `performAt` | 画面座標での `tap`、`doubleTap`、`longPress`、`swipeTo`（`screen.tapAt`、`screen.doubleTapAt`、`tap({ position })`、`screen.swipe({ from, to })`）。Android では [`coordinates: 'px'`](#coordinates) が未設定なら dp 単位です。座標指定での `hover`、`secondaryTap`、`dragTo` はありません。 |
 | `keyboard` | フォーカス中のフィールドへの `type` と `press`、エージェントのターゲットなし `type`・`press` および `type_at`・`press_at` のフォールバック、エージェントの `dismiss_keyboard` に対応する `dismiss`。 |
 | `locate` | すべての `screen` クエリ。テキストクエリとラベルクエリは最も内側の一致を返します。Android では、文字列または `RegExp` のテスト ID クエリについて、画面上に完全な ID と一致するものがない場合、フレームワークの `android` を除く任意のパッケージで `<package>:id/` 接頭辞を除いたリソース ID にも一致します。`screen.locator('id=…')` は agent-device のセレクターであり、完全な ID を受け取ります。 |
-| `validate` | `app.bundleId` または `app.appPath` を必須とし、現時点ではプラットフォームのデバイスからこのマシンへ到達する方法の案内付きで `app.url` を拒否します。 |
 | `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` は固定アプリ内でリンクを開きます。`openApp` はアプリを起動または前面に出し、`{ restart: true }` で新しいプロセスを開始します。`closeApp` はストレージを保ったままアプリを終了します。`reset` はストレージをクリアします。 |
-| `artifacts` | `screenshots/NNN-<label>.png` に保存される秘匿済みスクリーンショット（秘匿できないスクリーンショットは書き込まず失敗します）。試行の [`video` モード](/reference/config#video) が録画する場合は `video/video.mp4` またはデバイスプロバイダー独自の録画。 |
-| `location` | リプレイキャッシュのアンカーとなる `<bundle id> / <screen title>`。iOS はナビゲーションバーのタイトルを使います。ナビゲーションバーがない場合、画面の上部 3 分の 1 から始まる場合に限り最初に描画された見出しを使います。Android はツールバーのタイトルを使います。 |
+| `artifacts` | `screenshots/NNN-<label>.png` に保存されるスクリーンショット。試行の [`video` モード](/reference/config#video) が録画する場合は `video/video.mp4` またはデバイスプロバイダー独自の録画。 |
+| `location` | テスト対象のアプリでは `app / <screen title>`、その他のアプリでは `<bundle id> / <screen title>`。リプレイはこの値をアンカーにします。iOS はナビゲーションバーのタイトルを使い、なければ画面の上部 3 分の 1 から始まる最初の見出しを使います。Android はツールバーのタイトルを使います。 |
 | `storage` | 対応するローカルデバイスに組み込み。ホスト型プロバイダーは `DeviceProvider.storage`（`get`、`set`、`clear`）でオプトインします。 |
 
 ### セッションストレージ
@@ -410,12 +420,13 @@ await app.open(); // return to the pinned app
 ```
 
 - あるアプリに対する最初の呼び出しは、以前のテストが起動したままにしていても新規起動します。以降の呼び出しは、`context.home()` のあとなど実行中のアプリを前面に出します。
+- Android では、クラッシュダイアログの背後にあるアプリに対する呼び出しは、`restart: true` と同様にターゲットの起動引数と権限でアプリを再起動します。起動時に再びクラッシュするアプリは呼び出しに失敗します。
 - `restart: true` は実行中のアプリを終了し、データを保持したまま再起動します。
 - `launchArguments` と `permissions` は、新規起動時にターゲットの `app.launchArguments` と `app.permissions` を置き換えます。アプリが実行中の場合は `restart: true` が必要です。
 - `timeout` は起動と、`app.open()` が戻る前にアプリが読み取り可能であることを確認する初期アクセシビリティスナップショットの制限時間です。省略時は [`timeout`](/reference/config#timeout) が使われます。予算内に画面を読み取れないアプリは `app.open()` が失敗します。クラッシュするアプリが速やかに失敗するよう、未起動エラーの繰り返しは 10 秒でリトライを打ち切ります。
 - パスやディープリンクを開くには `screen.navigate(path)` を使ってください。`app.open()` に文字列を渡すと `INVALID_ARGUMENT` がスローされます。
-- クリア済みのデータで開始するには、`await context.storage.clear()` のあとに `await app.open()` を呼び出します。
-- バンドル ID、パッケージ名、または表示名を `app` に渡すと、その呼び出しで別のインストール済みアプリを開けます。そのアプリにも同じ再起動ルールが適用され、渡した引数と権限だけが適用されます。`app.close()`、`context.storage.clear()`、`app.install()`、および引数なしの `app.open()` は引き続きターゲットのアプリを使います。
+- クリア済みのデータで開始するには、`await context.storage.clear()` のあとに `await app.open()` を呼び出します。ローカルの iOS シミュレーターではアプリの App Groups も空になるため、同じグループを共有する他のアプリもそのデータを失います。リースおよびリモートの iOS シミュレーターでは App Group のデータが残ることがあります。すべての iOS シミュレーターで、呼び出し直前にアプリが書き込んだ `UserDefaults` の値が残ることがあります。
+- バンドル ID、パッケージ名、または表示名を `app` に渡すと、その呼び出しで別のインストール済みアプリを開けます。そのアプリにも同じ再起動ルールが適用され、渡した引数と権限だけが適用されます。`app.close()`、`context.storage.clear()`、`app.install()`、および引数なしの `app.open()` は引き続き固定されたアプリを使います。
 
 | スローするエラー | 条件 |
 | --- | --- |
@@ -454,7 +465,7 @@ install(appPath?: string, options?: InstallAppOptions): Promise<InstalledApp>;
 ```
 
 ```ts
-await app.install(); // the target's app.appPath
+await app.install(); // the engine's app.appPath
 await app.install('./build/MyApp.app', { reinstall: true });
 await app.open({ launchArguments: ['--onboarding'] });
 ```
@@ -489,7 +500,7 @@ await app.open();
 
 - `app` はバンドル ID またはパッケージ名です。省略時は固定されたアプリが削除されます。
 - アプリがインストールされていたかどうかを返すため、存在しないアプリを削除しても成功します。
-- ターゲットに `app.bundleId` がない場合、`install` で固定されたビルドを削除すると固定が解除され、再起動するには再度インストールが必要になります。
+- `mobile()` に `app.bundleId` がない場合、`install` で固定されたビルドを削除すると固定が解除され、再起動するには再度インストールが必要になります。
 - 画面に表示中のアプリを削除するとデバイスはホーム画面に戻り、それ以前に解決されたロケーターは何も指さなくなります。テストを続けるには `app.install()` で再インストールし、`app.open()` を呼び出してください。
 - 削除状態はそのデバイスで後から実行されるテストにも引き継がれます。テスト終了前に `finally` ブロックで再インストールしないと、そのデバイスでアプリを開く後続テストの起動が失敗します。
 
@@ -653,12 +664,12 @@ await screen.keyboard.dismiss();
 - Android はキーボードを直接非表示にします。iOS では、e2e が短い水平・垂直ドラッグを試します。スクロールビュー内でキーボードが消えない場合は、キーボードの上から下向きにドラッグします。これによりコンテンツがスクロールすることがあります。
 - リスト行しか利用できない場合、e2e は短いドラッグをスキップし、ボタン・フィールド・その他の可視コントロールを避けた位置から下向きドラッグを開始します。押下可能なテキストなどアクセシビリティツリーに現れないコントロールには当たる可能性があります。
 - キーボードが消えない場合は、アプリの「完了」や閉じるコントロールをタップするか、送信したい場合はフィールドで Enter を押してください。
-- キーボードが表示されていない場合は何もしません。
+- シミュレーターに複数の Continue ボタンを持つ入力ヒントが表示されている場合は、キーボードを閉じる前に手動でヒントを閉じてください。
 
 | スローするエラー | 条件 |
 | --- | --- |
-| `ENGINE_FAILURE` | 下向きドラッグ後もキーボードが移動中であるか、画面キャプチャが不完全な場合。[`keyboard.isShown()`](#keyboard-isshown) をポーリングして再確認してください。 |
-| `UNSUPPORTED_CAPABILITY` | キーボードより上（スクロールビューがある場合はその内側）に安全な開始位置がない場合、キーボードが表示されているが境界が不明な場合、ドラッグ後も表示されたままの場合、または下向きドラッグ後にデバイスが状態を報告できない場合。 |
+| `ENGINE_FAILURE` | キーボードがまだ移動中であるか、不完全なキャプチャにより表示状態が不明な場合。ドラッグによって画面がすでに動いている可能性があります。タップする前に対象を再度確認してください。 |
+| `UNSUPPORTED_CAPABILITY` | キーボードより上（スクロールビューがある場合はその内側）に安全な開始位置がない場合、キーボードが表示されたままの場合、iOS がキーボードの位置を特定できない場合、または下向きパン後に iOS がキーボードの非表示を確認できない場合。 |
 
 <a id="iskeyboardshown" />
 #### `keyboard.isShown`
@@ -1185,7 +1196,7 @@ tools: mobileTools(iphone, pixel),
 
 | ツール | リプレイ | 目的 |
 | --- | --- | --- |
-| `open_app` | gap | ID でアプリを前面に出します（任意で再起動）。ID を省略するとターゲットのアプリに戻ります。リンクには `screen.navigate()` を使ってください。 |
+| `open_app` | gap | ID でアプリを前面に出します（任意で再起動）。ID を省略すると固定されたアプリに戻ります。リンクには `screen.navigate()` を使ってください。 |
 | `alert` | gap | システムアラートを許可または閉じます。タップがリプレイできる一覧上のボタンを優先してください。 |
 
 `tvTools(...engines)` は Android TV や Apple TV を操作するエンジン向けに TV リモコンを追加します。独立したパックなので、TV のない設定ではリモコンは提供されません。
@@ -1241,7 +1252,7 @@ tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
 デバイスでは `right_click`、`select`、`upload` はなく、`select_at` も提供されません。
 
 <Note>
-エンジンがマスキングを証明できないピクセルは `MASKING_UNPROVEN` として差し止められます。アクセシビリティキャプチャの失敗は引き続き観測を停止させます。
+スクリーンショットの取得に失敗すると、観測にはピクセルが含まれません。アクセシビリティキャプチャの失敗は引き続き観測を停止させます。
 </Note>
 
 <Fold>
@@ -1274,8 +1285,8 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 
 - `mobileTools` と同様に、設定が宣言するすべてのデバイスエンジンを渡してください。試行の外では `INVALID_STATE` をスローします。
 - エンジン自身の呼び出しと同様、セッションがアプリを開く前でもワーカーのデバイスに届くよう、`selection` を呼び出しにスプレッドしてください。
-- クライアント呼び出しはステップになりません。レポートにはクライアントが行ったことではなくツール呼び出しが表示され、キャッシュリプレイは `mutates: true` のツールをライブ実行します。
-- `unstable_raw` と同様、クライアント呼び出しは e2e のガードをスキップします。Android では `client` がターゲットの [`coordinates`](#coordinates) 単位を使います。ツールが返すスナップショットやスクリーンショットはシークレット入力後であっても秘匿・マスキングされず、呼び出し後の画面静止待機も行われません。デバイスを変更する呼び出しを行うツールは `mutates: true` を宣言する必要があります。
+- クライアント呼び出しはステップになりません。レポートにはクライアントが行ったことではなくツール呼び出しが表示され、キャッシュリプレイは `mutates: true` のツールで停止してエージェントに引き継ぎます。
+- `unstable_raw` と同様、クライアント呼び出しは e2e のガードをスキップします。Android では `client` がターゲットの [`coordinates`](#coordinates) 単位を使います。ツールが返すスナップショットやスクリーンショットはシークレット入力後であっても秘匿されず、呼び出し後の画面静止待機も行われません。デバイスを変更する呼び出しを行うツールは `mutates: true` を宣言する必要があります。
 - `unstable_raw` と同様、どのリリースでも変更される可能性があります。
 
 </Fold>
@@ -1286,7 +1297,7 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 
 | ロール | iOS | Android |
 | --- | --- | --- |
-| `button` | `Button` | `Button`, `ImageButton`, `MaterialButton` |
+| `button` | `Button`, `PopUpButton`（SwiftUI の `Menu`） | `Button`, `ImageButton`, `MaterialButton` |
 | `link` | `Link` | React Native の `role="link"`（下記参照） |
 | `textbox` | `TextField`, `SearchField`, `TextView`, `SecureTextField` | `EditText`, `AutoCompleteTextView`, `TextInputEditText`, `SearchView` |
 | `combobox` | | `Spinner` |
@@ -1314,6 +1325,8 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 | `navigation` | `NavigationBar` | |
 | `group` | | `ScrollView`, `ViewGroup`, `View`, `ComposeView`, `ViewFactoryHolder`, `CardView`, およびその他の `*Layout` |
 
+SwiftUI の `Menu` をタップすると、その内部にある `group` ロールの無名ボタンが押されます。iOS 26 では一部のメニューに対して agent-device がその押下を拒否し、タップが `ACTION_FAILED` で失敗します。
+
 React Native はプラットフォームに対応する種別のないロールを、iOS ではアクセシビリティ値（`checkbox, unchecked`）に、Android ではロール説明（`Tab List`）に書き込みます。次の説明を持つノードは、元の種別の代わりにそのロールを採用します: `alert`、`checkbox`、`combo box`、`menu`、`menu bar`、`menu item`、`progress bar`、`radio button`、`radio group`、`scroll bar`、`spin button`、`switch`、`tab`、`tab list`、`timer`、`tool bar`。`scroll bar` と `timer` が与える `scrollbar` と `timer` のロールは `getByRole` のロールではありません。iOS では `Other` だけがこれを含み、ロールの後ろの状態語が `checked` と `expanded` を設定し、さらにその後ろの部分だけがノードの `value` になります。
 
 Android では、expo-router の `Link` が設定する React Native の `role="link"` が `link` になり、`Text` リンクは 1 回だけ一致します。React Native 0.84 より前では、iOS で `accessibilityLabel` により別の名前が付いている場合でも、Android は `Text` リンクにそのテキストで名前を付けます。
@@ -1324,10 +1337,17 @@ iOS の `StaticText`・`Text` と Android の `TextView` は `text`、Android �
 
 ## 可視性
 
-デバイスノードは、プラットフォームが画面外と報告した場合、またはソフトキーボードがその中央を覆っている場合に非表示になります。したがって `toBeVisible()`、`scrollUntilVisible`、`getByRole` は、キーボードの下にあるフィールドを画面外にスクロールされたフィールドと同様に扱います。キーボード自身のキー、変換候補バー、ドック、およびフォーカス中のフィールドは表示状態のままです。
+デバイスノードは、プラットフォームが画面外と報告した場合に非表示になります。ソフトキーボードも、iOS ではコントロールの画面内表示部分の全体、Android ではその中央を覆っている場合にコントロールを非表示にします。`toBeVisible()`、`scrollUntilVisible`、`getByRole` は、非表示のフィールドを画面外にスクロールされたフィールドと同様に扱います。キーボード自身のキー、変換候補バー、ドック、およびフォーカス中のフィールドは表示状態のままです。
 
 - 中央がキーボードの下にあるコンテナーでも、子要素の 1 つがキーボードより上に表示されている間は表示状態のままになります。
-- キーボードによって押し上げられたフッターなど別のビューの下にあるノードは非表示にはなりません。agent-device が覆っている要素を見つけた場合、そのタップは `ACTION_FAILED` で失敗し、メッセージに覆っている要素名が表示されます。キーボードの下へのタップも同じように失敗します。覆っている要素を閉じるか、対象が見える位置までスクロールしてください。
+- iOS でキーボードがコントロールの中央を覆っている場合は、`locator.tap({ position })` を使って露出している部分をタップしてください。
+- キーボードによって押し上げられたフッターなど別のビューの下にあるノードは非表示にはなりません。agent-device が覆っている要素を見つけた場合、`tap()` や `fill()` などのロケーター操作は、`actionTimeout` または呼び出しの `timeout` まで待機し、（ドロワーが閉じたときのように）覆っている要素がなくなると実行されます。時間切れになっても覆われたままの場合、操作は `ACTION_FAILED` で失敗し、メッセージに覆っている要素名が表示されます。キーボードの下へのタップや入力も同様に待機します。覆っている要素が消えない場合は、それを閉じるか、対象が見える位置までスクロールしてください。
+- iOS では、キーボードに地球儀ボタンと音声入力ボタンが含まれます。iOS はフォーカスを合わせるためフィールドの中央をタップすることがあるため、`fill()` と `clear()` もフィールドの中央を確認します。キーボードのキーをタップするには、そのキー自体をロケーターで指定してください。
+- iOS の不完全な画面キャプチャによりキーボードの表示状態が不明な場合、通常のタップが成功しても `longPress()`、`fill()`、`clear()` が失敗することがあります。キーボードを閉じるか、完全なキャプチャを待ってから再試行してください。
+
+iOS では、キーボードがその座標を覆っている場合、またはキーボードと重なっていないことを iOS が判断できない場合、`screen.tapAt()`、`screen.doubleTapAt()`、`locator.tap({ position })` は `ACTION_FAILED` で失敗します。iOS がキーボードの不在を確認できた場合は、アクセシブルなコントロールのない画面であっても座標タップできます。
+
+キーボードが移動している間、`boundingBox()` は `null` を返します。動きが落ち着くのを待つか `await screen.keyboard.dismiss()` を呼び出し、座標を読み直してから再試行してください。コントロールの位置が移動している可能性があります。
 
 ## スクロール
 
@@ -1348,7 +1368,9 @@ iOS の `StaticText`・`Text` と Android の `TextView` は `text`、Android �
 
 ## デバイスのリプレイキャッシュ
 
-リプレイキャッシュはデバイスが報告する [`location`](#capabilities)（`<bundle id> / <screen title>`）をアンカーにします。`com.apple.Preferences / General` で記録されたステップは、設定アプリが再び General 画面にあるときだけリプレイされます。[Revyl](/integrations/revyl) のようにシミュレーターのツリーをアクセシビリティサービス経由で読み取る環境にはナビゲーションバーがないため、画面の上部 3 分の 1 から始まる場合に限り最初に描画された見出しが画面タイトルになります。
+キャッシュされた各ステップはデバイスの [`location`](#capabilities) をアンカーにし、記録時と同じ画面でのみリプレイされます。たとえば `app / General` で記録されたステップは、アプリが再び General 画面に戻ったときだけリプレイされます。[Revyl](/integrations/revyl) のシミュレーターにはナビゲーションバーがないため、代わりに見出しから画面タイトルを取得します。
+
+操作によって新しい画面が開いたとき、`Order #{integer}` のような[リプレイチェック](/cache#replay-checks)は、タイトルと表示ラベルの両方で新しく生成された番号に一致できます。アプリの識別子は引き続き一致している必要があります。
 
 ```ts
 await screen.getByText('General').tap();
@@ -1359,7 +1381,7 @@ await agent.act('Open About and read the iOS version');
 - 各テストがアプリを新規起動して同じ画面からステップを始められるよう、`app.bundleId` を宣言してください。
 - アプリの切り替えはステップ間で行ってください。
 - [`screen.navigate(url)`](#navigate) のあとに記録されたステップは、リンクが再び同じ画面に着地したときにリプレイされます。
-- [`app.identity`](/reference/config#appidentity) を指定すると、ロケーションはテスト対象アプリをバンドル ID ではなくその `identity` で表すため、`com.example.app.pr123` のように別バンドル ID のビルドでも録画をリプレイできます。その他のアプリは自身のバンドル ID のままになります。
+- `com.example.app.pr123` のように別バンドル ID のビルドで録画をリプレイするには、両方のビルドに同じターゲット [`appIdentity`](/reference/config#appidentity) を設定してください。
 
 ## 関連項目
 

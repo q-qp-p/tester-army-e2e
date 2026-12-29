@@ -116,8 +116,8 @@ ręcznie, zainstaluj zależności i uruchom klienta w katalogu projektu:
 </Tabs>
 
 Oznacz projekt jako zaufany w Codexie i rozpocznij nową sesję w dowolnym
-kliencie. Jeśli twój target definiuje `app.command`, sesja uruchamia twoją
-aplikację i wypisuje jej URL i port. Konfiguracja odczytuje środowisko
+kliencie. Jeśli twoja aplikacja to usługa [`server()`](/reference/config#server),
+sesja uruchamia ją i wypisuje jej URL. Konfiguracja odczytuje środowisko
 serwera MCP, a nie powłoki twojego agenta.
 
 `claude mcp add`, inne menedżery pakietów i błąd `Connection closed`
@@ -253,7 +253,7 @@ Z zarejestrowanym `e2e mcp` (przez wtyczkę albo konfigurację klienta) agent
 może obsługiwać natywną aplikację na twoim komputerze bez projektu i
 konfiguracji e2e, na przykład „otwórz kalkulator i oblicz 12 x 34”.
 Instrukcje serwera MCP każą agentowi wywołać
-`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`,
+`open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "<app>"}}}}`,
 odczytać kontrolki jako tekst z drzewa dostępności i wykonywać na nich
 akcje, podczas gdy twój kursor i klawiatura w większości aplikacji pozostają
 wolne. Działa tam, gdzie [silnik desktopowy](/desktop), a pierwsza sesja

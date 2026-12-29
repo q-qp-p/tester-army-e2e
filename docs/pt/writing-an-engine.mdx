@@ -24,7 +24,7 @@ O runner gerencia os testes e as políticas. A engine observa e controla a UI.
 | Responsável | Atribuições |
 | --- | --- |
 | runner | Coleta, alvos, novas tentativas, hooks, sessões. Polling de consultas e de asserções, verificações estritas de correspondência única, registro dos passos, tempos limite. Planejamento do agente, prompts, orçamentos, registro dos passos anteriores. Autorização de ferramentas, resolução de segredos, ocultação como defesa em profundidade |
-| engine | Uma consulta imediata, uma leitura de nó. A acionabilidade de um nó e o envio da entrada a ele. Mecânica de processo, de página e de dispositivo. Mascaramento na origem das observações seguras |
+| engine | Uma consulta imediata, uma leitura de nó. A acionabilidade de um nó e o envio da entrada a ele. Mecânica de processo, de página e de dispositivo. Deixar valores seguros fora das observações |
 
 `locate` retorna de imediato as correspondências atuais, ou um array vazio.
 Não repita consultas nem rejeite várias correspondências.
@@ -280,8 +280,8 @@ agente, o runner já verificou a credencial, a observação e o campo. O
 `fill(secret)` de um teste pula essas
 [verificações](/reference/security#secret-fills). Trate o preenchimento de
 forma segura ou lance `UNSUPPORTED_CAPABILITY`. As capturas de tela depois
-dele continuam indo para o modelo, com os
-[campos seguros mascarados](/reference/security#screenshots-after-a-secret-fill).
+dele continuam indo para o modelo,
+[sem mascaramento](/reference/security#screenshots-after-a-secret-fill).
 
 As credenciais que a sua factory recebe, como a senha HTTP Basic de um app,
 são strings simples. Retorne esses valores no hook

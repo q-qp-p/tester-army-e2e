@@ -69,7 +69,7 @@ etkileşime girmek için [`screen`](/reference/screen) kullan.
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 
 for (const sku of ['A-1001', 'B-2040']) {
   await context.screen.navigate(`/products/${sku}`);
@@ -87,7 +87,7 @@ Node.js 24 ya da Bun'da `await using`, context'i bloğun sonunda kapatır.
 Node.js 22'de `dispose()` metodunu bir `finally` bloğunda çağır.
 
 ```ts
-const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+const context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 try {
   await context.screen.navigate('/products/A-1001');
 } finally {
@@ -111,14 +111,14 @@ Ctrl-C'de yarıda kalan çağrı `CANCELLED` fırlatır ve script bloktan çıka
 const stop = new AbortController();
 process.once('SIGINT', () => stop.abort());
 process.once('SIGTERM', () => stop.abort());
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), { signal: stop.signal });
 await context.app.open();
 ```
 
 ### Tarayıcıyı paylaş
 
-İki kullanıcıyı aynı tarayıcıda kontrol etmek için paylaşılan uygulamayı bir
-kez `prepare(web(), { app })` çağrısına ver. İlk `launch()` Chromium'u başlatır.
+İki kullanıcıyı aynı tarayıcıda kontrol etmek için motoru bir kez
+`prepare(web({ app }))` ile hazırla. İlk `launch()` Chromium'u başlatır.
 İkincisi, kendi storage'ına sahip ayrı bir tarayıcı context'i açar. Her kullanıcı
 için farklı bir viewport da ayarlayabilirsin.
 
@@ -127,7 +127,7 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, {
   name: 'bob',
@@ -198,9 +198,10 @@ bunx agent-device close --session "SESSION"
 import { launch } from '@e2e-dev/core';
 import { mobile } from '@e2e-dev/mobile/engine';
 
-await using context = await launch(mobile({ platform: 'ios' }), {
+await using context = await launch(mobile({
+  platform: 'ios',
   app: { bundleId: 'com.example.shop', linkBase: 'https://shop.example.com' },
-});
+}));
 await context.screen.navigate('/products/A-1001');
 ```
 
@@ -226,7 +227,7 @@ Uygulamayı `context.app.open()` ile aç, `context.app.close()` ile kapat.
 import { launch } from '@e2e-dev/core';
 import { desktop } from '@e2e-dev/desktop/engine';
 
-await using context = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await using context = await launch(desktop({ app: { appPath: 'build/MyApp.app' } }));
 await context.app.open();
 await context.screen.getByRole('textbox', 'Username').fill('ada');
 await context.screen.getByRole('button', 'Sign in').tap();
@@ -262,7 +263,7 @@ Tarayıcıda bu girişi ikinci bir context'te de yeniden kullanabilirsin:
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
+await using next = await launch(web({ app: { url: 'https://shop.example.com' } }), { storage });
 ```
 
 Mobilde geri yüklemeden önce uygulamayı kur ve sonrasında `app.open()` çağır.
@@ -293,8 +294,7 @@ doldur.
 ```ts
 import { launch, secrets } from '@e2e-dev/core';
 
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   secrets: { SHOP_PASSWORD: process.env.SHOP_PASSWORD! },
 });
 await context.screen.navigate('/login');
@@ -351,9 +351,8 @@ import { web } from '@e2e-dev/web/engine';
 import { gateway } from 'ai';
 import { z } from 'zod';
 
-await using context = await launch(web(), {
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   name: 'best-coupon',
-  app: { url: 'https://shop.example.com' },
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   // An explicit mode records in CI too, where a defaulted one only replays.
   cache: { dir: '.shop-bot/cache', mode: 'read-write' },
@@ -398,12 +397,11 @@ talimatı, parametreleri ve context içindeki sıra numarasını da kullanır.
 
 Yerel bir kaydı bir önizleme sunucusunda yeniden oynatmak için her iki sunucuda
 da `launch()` ya da `prepare()` çağrısına aynı
-[`identity` ve `environment`](/reference/core#app) değerlerini ver, örneğin
-`app: { url, identity: 'shop', environment: 'test' }`. Ortak kaydın üzerine
+[`appIdentity` ve `environment`](/reference/core#appidentity) değerlerini ver,
+örneğin `{ appIdentity: 'shop', environment: 'test' }`. Ortak kaydın üzerine
 yazmaması ya da onu silmemesi için önizlemede `cache: 'read-only'` ayarla.
 
-Kayıtlar, adımdan sonra `locator.waitFor()`, `agent.assert()` ya da
-`agent.waitFor()` gibi bir kontrol geçtiği sürece context kapatılırken
+Adımın yeniden oynatma kontrolleri geçtiyse kayıtlar context kapatılırken
 kaydedilir. Başarısız bir ajan adımı doğrulanmamış kayıtları siler. Yeniden
 oynatmanın ve kendini onarmanın nasıl çalıştığı için bkz. [Önbellek](/cache).
 
@@ -432,7 +430,6 @@ context başlat.
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
@@ -441,7 +438,7 @@ context başlat.
 
     export const test = base.extend<{ shop: Shop }, { engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'worker' }],
 
@@ -478,14 +475,13 @@ context başlat.
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
 
     const test = base.extend<{ engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'file' }],
     });
@@ -504,10 +500,10 @@ context başlat.
 
 | Kural | Neden |
 | --- | --- |
-| Ortak ayarlar | `app`, ajanlar ve önbelleği `prepare()` içinde bir kez ayarla. Her test, `launch()` çağrısına kendi `name`, `overrides`, `storage` ve `signal` değerlerini verebilir. |
+| Ortak ayarlar | Motoru uygulamasıyla birlikte ver, ajanları ve önbelleği `prepare()` içinde bir kez ayarla. Her test, `launch()` çağrısına kendi `name`, `overrides`, `storage` ve `signal` değerlerini verebilir. |
 | Sinyaller | `launch` hiçbir sinyal işleyicisi kurmaz, bu yüzden çalıştırıcının `SIGINT` ve `SIGTERM` yönetimi ile fixture teardown'ı kontrolde kalır. |
 | İptal ve zaman aşımları | Çalıştırıcının `AbortSignal` değerini (Vitest'in `signal` değeri gibi) `launch()` çağrısına ver. Playwright Test'te `signal` verme, böylece fixture teardown'ı hata anı ekran görüntülerini almak için kendi süresine sahip kalır. İşlem başına varsayılan süre için `prepare()` içinde `timeout` ayarla. |
-| Önbellekteki adımları doğrula | Her teste sabit bir context adı ver. `dispose()` kaydı saklasın diye `agent.act()` çağrısının ardına `locator.waitFor()` gibi bir kontrol ekle. |
+| Önbellekteki adımları doğrula | Her teste sabit bir context adı ver. Sonraki bir hata kaydını silmesin diye `agent.act()` çağrısının ardına `locator.waitFor()` gibi bir kontrol ekle. |
 | Artifact'leri sakla | Ekran görüntülerini ve kayıtları `dispose()` sonrasında saklamak için `prepare()` çağrısına `artifactsDir` ver ya da context hâlâ açıkken test teardown'ında ekle. |
 
 ## Sıradaki adımlar

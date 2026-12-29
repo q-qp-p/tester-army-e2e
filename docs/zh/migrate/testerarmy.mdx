@@ -58,10 +58,10 @@ bunx add-mcp --global --name testerarmy https://tester.army/mcp
 
 | TesterArmy | e2e |
 | --- | --- |
-| 网页端项目的 `url` | `web()` 测试目标上的 `app: { url }` |
-| 移动端项目及其上传的构建产物 | 设置了 `app: { bundleId, appPath }` 的 `mobile({ platform })` 测试目标。你负责构建应用，`app.install()` 负责安装，参阅[移动端](/mobile) |
-| 静态环境（Staging、QA） | 每个环境对应一个测试目标，各自设置 `app.url`。`--target staging` 只运行一个测试目标 |
-| PR 预览环境 | 在 CI 作业中将 `app.url` 设为预览 URL，参阅[受保护的预览](/web#protected-previews) |
+| 网页端项目的 `url` | `web({ app: { url } })` |
+| 移动端项目及其上传的构建产物 | `mobile({ platform, app: { bundleId, appPath } })`。你负责构建应用，`app.install()` 负责安装，参阅[移动端](/mobile) |
+| 静态环境（Staging、QA） | 每个环境对应一个测试目标，各自设置 `web({ app: { url } })`。`--target staging` 只运行一个测试目标 |
+| PR 预览环境 | 在 CI 作业中将预览 URL 传给 `web({ app: { url } })`，参阅[受保护的预览](/web#protected-previews) |
 | `login` 凭据 | 一个 `credentials` 条目。TesterArmy 从不返回密码或 TOTP 机密值，因此应从环境变量读取，参阅[身份验证](/authentication#credentials) |
 | 凭据的 `totpSecret` | 一个 `secrets` 条目，其值为计算验证码的函数。e2e 不附带 TOTP 生成器，因此需要添加一个 TOTP 库 |
 | 凭据的环境覆盖值 | 一个 `credentials` 条目，在每个环境中设置 `E2E_USER_<NAME>_PASSWORD`，参阅[按运行覆盖值](/authentication#override-a-value-per-run) |

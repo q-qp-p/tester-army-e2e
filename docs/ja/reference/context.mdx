@@ -54,7 +54,7 @@ await context.storage.clear();
 | --- | --- |
 | `get()` | ストレージを読み取ります。 |
 | `set(storage)` | ストレージ全体を `get()` が返した内容で置き換え、アプリを閉じた状態にします。Web で復元に失敗した場合、開いているタブは維持されます。 |
-| `clear()` | ストレージを消去し、アプリを閉じた状態にします。iOS ではキーチェーン項目は残ります。リセットに対応していない場合、アプリは開いたままになります。 |
+| `clear()` | ストレージを消去し、アプリを閉じた状態にします。iOS ではキーチェーン項目と[一部の権限](/reference/mobile#launch-arguments-and-permissions)が残り、[一部の App Group および `UserDefaults` データ](/reference/mobile#app)も残ることがあります。リセットに対応していない場合、アプリは開いたままになります。 |
 
 `set` と `clear` の後はアプリが閉じたままになるため、続けて [`app.open()`](/reference/app#open) を呼び出してください。
 
@@ -64,6 +64,7 @@ await app.open();
 ```
 
 - `get` と `set` は Web と[対応するモバイルデバイス](/reference/mobile#session-storage)で動作します。ローカルの Android デバイスでは、`get` はアプリを停止します。[永続的な Web コンテキスト](/reference/web#recovering-a-cdp-transport)や非対応ターゲットでは `UNSUPPORTED_CAPABILITY` で失敗します。
+- ローカルの iOS シミュレーターでは、`clear` はアプリの [App Groups](/reference/mobile#app) も空にします。同じグループを共有する他のアプリもそのデータを失います。
 - `get`、`set`、`clear` には [`timeout`](/reference/config#timeout) が適用されます。
 
 | 送出エラー | 条件 |
@@ -71,7 +72,7 @@ await app.open();
 | `INVALID_ARGUMENT` | `set` に `Blob` 以外を渡した場合。 |
 | `SESSION_INVALID` | `set` にエンジンが書き出したストレージを含まない `Blob` を渡した場合。 |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | 操作またはエンジンが失敗した場合。 |
-| `UNSUPPORTED_CAPABILITY` | ストレージを持たないエンジンで `get` または `set` を呼んだ場合、リセット非対応のエンジンで `clear` を呼んだ場合、または `app.bundleId` のないデバイスでビルドがまだインストールされていない場合。 |
+| `UNSUPPORTED_CAPABILITY` | ストレージを持たないエンジンで `get` または `set` を呼んだ場合、リセット非対応のエンジンで `clear` を呼んだ場合、または `app.bundleId` のないデバイスでビルドがまだインストールされていない場合。Web では、IndexedDB に `CryptoKey` や `FileList` など復元できない値が含まれる状態で `get` を呼んだ場合。 |
 
 <Warning>
 この Blob には認証情報が含まれます。ログやバージョン管理に含めないでください。
@@ -252,7 +253,7 @@ test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
 
 - `name` には 1〜64 文字の ASCII 英数字、`_`、`.`、`-` を使用します。ドットのみの名前、`default`、`video` は予約されています。大文字・小文字は区別されず、[`dispose()`](#dispose) の後も含め 1 回のテスト試行の全ターゲットを通じて一意である必要があります。同じ名前で再試行できるのは、エンジンがセッションを開く前に失敗した場合だけです。セッションが開かれた後は、クライアントのセットアップに失敗しても録画が残ることがあります。名前にシークレットを含めないでください。既知のシークレットを含む名前はランナーが拒否します。
 - 同じターゲットでは、クライアントはエンジンランタイムを共有します。デフォルトでは、ローカルの Web クライアントは Cookie とストレージを分離した状態で 1 つのブラウザを共有します。`scope: 'attempt'` のプロバイダーはクライアントごとにブラウザをリースします。`app` を備えた [smol](/integrations/smol) のようなプロバイダーはブラウザごとにアプリのコピーも実行します。Electron は別のアプリプロセスを起動します。モバイルはローカルプールの別の空きデバイスを使用し、[`session` または `storage` を渡してスナップショットを復元](/reference/mobile#session-storage)しない限り、そのデバイスのアプリデータを維持します。
-- 別のターゲットには独自のランタイムが割り当てられます。起動時間をテストのタイムアウトに見込んでください。この起動ではそのターゲットのセットアップテストはスキップされ、`app.command` を持つターゲットは拒否されます。そのターゲット用のサーバーは別途起動してください。
+- 別のターゲットには独自のランタイムが割り当てられます。起動時間をテストのタイムアウトに見込んでください。この起動ではそのターゲットのセットアップテストはスキップされます。実行時に起動されていない `autoStart: false` のサービスを必要とするターゲットは拒否されます。そのサービスを呼び出し元ターゲットの [`needs`](/reference/config#needs) に追加するか、サービスから `autoStart: false` を外してください。
 - このクライアント専用の設定は `overrides` にプレーンな JSON オブジェクトとして渡します。[Web](/reference/web#per-context-options) は `viewport`、`locale`、`timezoneId`、およびローカルブラウザ向けの `dedicatedProcess` を受け付けます。[ローカルモバイルターゲット](/reference/mobile#device-option)では、`device` を渡して空きデバイスを選べます。
 - `signal` を使うと、このクライアントの起動および以降の操作をキャンセルできます。
 - テスト自身のターゲットでは、`session` にテストの [`sessions`](/reference/test#sessions) または `session` オプションに列挙した保存済みセッションを指定して復元できます。代わりに、同じエンジンとアプリから得た[ストレージ Blob](/reference/core#storage) を `storage` として渡すこともできます。どちらも指定しない場合、新しいブラウザコンテキストはサインアウト状態で開始します。
@@ -266,7 +267,7 @@ CLI レポートは各クライアントのステップにその名前を付け�
 | `INVALID_ARGUMENT` | 名前が未指定・不正・再利用されている、未知のオプション、`signal`・`storage`・`session`・`overrides` が不正、または `session` と `storage` の両方を指定した場合。 |
 | `UNKNOWN_TARGET` | その名前の設定ターゲットが存在しない場合。 |
 | `INVALID_CONFIG` | テストにそのセッションが列挙されていない場合。 |
-| `UNSUPPORTED_CAPABILITY` | エンジンが追加クライアントを開けない、リソースがすでに予約されている、または別ターゲットが `app.command` を宣言しているか保存済みセッションの復元を求められた場合。テストで [`failOnAppError`](/reference/config#failonapperror) が有効なのにクライアントのエンジンがエラーを報告しない場合も含みます。 |
+| `UNSUPPORTED_CAPABILITY` | エンジンが追加クライアントを開けない、リソースがすでに予約されている、別ターゲットが実行時に起動されていないサービスを必要としている、または別ターゲットが保存済みセッションの復元を求められた場合。テストで [`failOnAppError`](/reference/config#failonapperror) が有効なのにクライアントのエンジンがエラーを報告しない場合も含みます。 |
 | `ENGINE_FAILURE` | 別のクライアントが最後のランタイムスロットを一時的に占有しているか、キャンセルされた予約がまだ解放中の場合。設定されていればテストはリトライできます。 |
 | `POLICY_DENIED` | `overrides` に `Secret` が含まれている場合。 |
 | `CANCELLED` | 起動中に `signal` が中断されたか、テストフェーズが終了した場合。 |
@@ -303,7 +304,7 @@ await popup.close();
 | [`evaluate`](#screen-evaluate) | `Promise<T>` |
 | [`reload`](#screen-reload) | `Promise<void>` |
 | [`forward`](#screen-forward) | `Promise<void>` |
-| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` |
+| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` / `DesktopMouse` |
 
 #### `screen.title`
 
@@ -379,6 +380,7 @@ Web 専用です。タブの履歴を 1 つ進みます。逆方向は [`screen.
 Web と Electron では、[`screen.keyboard`](/reference/screen#keyboard) に `down(key)`、`up(key)`、`insertText(text)` が追加されます。`screen.mouse` を使うと、ビューポートの CSS ピクセル単位で `move`、`wheel`、`down`、`up` によるポインター入力を送れます。
 
 ```ts
+// Web and Electron
 await screen.keyboard.down('Shift');
 await screen.mouse.move(120, 300);
 await screen.mouse.down();
@@ -386,6 +388,8 @@ await screen.mouse.move(420, 300);
 await screen.mouse.up();
 await screen.keyboard.up('Shift');
 ```
+
+デスクトップでは、`desktop({ physicalInput: true })` が有効な場合に [`screen.mouse`](/reference/desktop#screen-mouse) がウィンドウポイント単位で物理的な `move`、`down`、`up` 入力を送信します。
 
 </Fold>
 
@@ -426,7 +430,8 @@ await agent.act('Pay with the saved card');
 | スクリーンの `title`, `isClosed`, `isActive`, `activate`, `close` | あり | あり | あり | - |
 | スクリーンの `url`, `waitForURL`, `evaluate` | あり | あり | - | - |
 | スクリーンの `locator` | あり | あり | - | あり |
-| スクリーンの `reload`, `keyboard.down`, `keyboard.up`, `mouse` | あり | あり | - | - |
+| スクリーンの `reload`, `keyboard.down`, `keyboard.up` | あり | あり | - | - |
+| スクリーンの `mouse` | あり | あり | あり（`physicalInput` で `move`、`down`、`up`） | - |
 | スクリーンの `keyboard.insertText` | Web | あり | - | - |
 | スクリーンの `forward` | あり | - | - | - |
 | スクリーンの `logs`, `errors` | あり | あり | - | - |

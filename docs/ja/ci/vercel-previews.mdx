@@ -44,28 +44,25 @@ GitHub Actions からその URL に対して e2e を実行し、
 未設定なら、この構成はローカルのアプリを起動します。コマンドとポートをアプリに合わせてください。
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
 const appUrl = process.env.APP_URL;
 const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+const headers = bypassSecret ? { 'x-vercel-protection-bypass': bypassSecret } : undefined;
 
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // Without a preview URL, the runner starts the dev server.
+  services: {
+    app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true, autoStart: false }),
+  },
   targets: [
     {
-      engine: web(bypassSecret ? { headers: { 'x-vercel-protection-bypass': bypassSecret } } : {}),
-      app: {
-        identity: 'my-app',
-        environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
-        ...(appUrl
-          ? { url: appUrl }
-          : {
-              url: 'http://localhost:3000',
-              command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-            }),
-      },
+      engine: web({ app: appUrl ? { url: appUrl, headers } : { service: 'app', headers } }),
+      appIdentity: 'my-app',
+      environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
     },
   ],
 } satisfies E2EConfig;
@@ -128,8 +125,8 @@ jobs:
       - run: npm ci
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          path: ~/.cache/e2e/browsers
+          key: e2e-browsers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - run: npx e2e-web install chromium --with-deps
 
       - name: Run e2e against the deployment
@@ -179,12 +176,12 @@ Vercel とワークフローのステータス名は一致させてください�
 ## エージェントの記録を再利用する
 
 [`.e2e/cache`](/cache#commit-the-replay-cache) をコミットすると、記録済みの `agent.act` ステップを CI でリプレイできます。
-設定で `app.identity` を固定し、環境を `test` にすることで、URL が異なるローカルとプレビューでも記録を共有できます。
-本番は環境が異なるため、専用のキャッシュエントリーを使います。
+`appIdentity` を固定し、環境を `test` にすることで、URL が異なるローカルとプレビューでも記録を共有できます。
+本番は環境が異なるため、専用の記録を保持します。
 
 CI はデフォルトで記録を読み、キャッシュミス時にはモデルを呼び出します。
-`agent.assert`、`agent.waitFor`、`agent.extract` は常にライブ実行されるため、
-記録があってもモデルのキーは必要です。
+`agent.assert` は画面に変化がなければ一致する記録を再利用し、キャッシュミス時にはジャッジを呼び出します。
+`agent.waitFor` と `agent.extract` は常にモデルを呼び出すため、記録があってもモデルのキーは必要です。
 
 ## プルリクエストに結果を投稿する
 

@@ -57,7 +57,7 @@ Look at: `tests/todos.e2e.ts:15`
 
 1. ✓ `screen.navigate` `/todos` (37ms in beforeEach) - `tests/todos.e2e.ts:4`
 2. ✓ `agent.act` "Add a todo named Milk." (429ms, 2 model calls) — `tests/todos.e2e.ts:12`
-   - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/1227d5a6….json`)
+   - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/*.1227d5a60012ed67.replay.yaml`)
    - type "Milk" into textbox "New todo" (17ms)
    - press "Enter" on the focused field (5ms)
    - ✗ `POST /api/todos` 500 (42ms)
@@ -175,7 +175,7 @@ test('pays with a card', async ({ screen }) => {
 
 ## 查看发送给模型的内容
 
-安装 [`@e2e-dev/otel`](/reference/cli#output) 和 `ai@^7.1.4`，然后实时重新运行 `agent.act` 或 `agent.assert` 步骤以记录模型调用。
+安装 [`@e2e-dev/otel`](/reference/cli#output) 和 `ai@^7.1.4`，然后带 `--no-cache` 重新运行 `agent.act` 或 `agent.assert` 步骤以记录模型调用。
 
 <CodeGroup>
 ```bash npm

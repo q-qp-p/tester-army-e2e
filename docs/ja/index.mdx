@@ -34,16 +34,14 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
 - **テストのメンテナンスを削減。** 壊れやすいセレクターや待機処理の連鎖を書く代わりに、
   ユーザーのゴールを記述します。UI が変わってもエージェントが適応するため、
   テストを修正する手間を減らせます。
-- **高速で低コストな再実行。** `agent.act` ステップが成功し、後続のチェックで結果が確認されると、
+- **高速で低コストな再実行。** `agent.act` ステップが成功し、そのチェックで結果が確認されると、
   e2e は [記録した操作をキャッシュ](/cache) します。次回の実行ではモデルを一切呼び出さずに
   リプレイし、アプリが変わったときだけエージェントにフォールバックします。
 
 ## 仕組み
 
-- **ターゲット。** テストを 1 度書けば、Chromium、Firefox、WebKit、iOS シミュレーター、
-  Android エミュレーターで実行できます。[Web エンジン](/web) は CDP 経由で Chromium を
-  （Firefox と WebKit は Playwright で）操作し、
-  [モバイルエンジン](/mobile) は agent-device でデバイスを操作します。
+- **ターゲット。** 同じテストを [Web エンジン](/web) で Chromium、Firefox、WebKit 上で実行したり、
+  [モバイルエンジン](/mobile) で iOS シミュレーターや Android エミュレーター上で実行したりできます。
   [独自のエンジンを組み込む](/writing-an-engine) こともできます。
 - **エージェントステップ。** `agent.act` はゴールを達成し、`agent.assert`、
   `agent.waitFor`、`agent.extract` は画面を検査します。
@@ -66,8 +64,8 @@ CI で実行できます。
   [`--strict-cache`](/cache#fail-on-a-stale-recording) を渡せば `agent.act` は
   モデルを一切呼び出さず、記録が欠落・不完全・古いステップは失敗します。
 - **決定論的なチェック。** `expect(locator)` はモデルなしでローカル実行されます。
-  組み込みエージェントでは、`agent.assert`、`agent.waitFor`、`agent.extract` は
-  常にモデルを呼び出します。
+  `agent.assert` は変化のない画面上で [チェックを再利用](/cache#assertion-checks) できます。
+  キャッシュミス時には、`agent.waitFor` や `agent.extract` と同様にモデルが必要です。
 
 ## 始める
 

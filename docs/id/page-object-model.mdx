@@ -84,7 +84,10 @@ disiapkan di setiap target. Pada target yang tidak memilikinya, `browser` atau
 memanggil salah satu metodenya.
 
 Untuk menjalankan tes dengan page object `browser` hanya di web, atur
-`platforms: ['web']` pada tes itu. Tes tanpa itu dijalankan di setiap target.
+`platforms: ['web']` pada tes itu, atau simpan di file yang hanya cocok
+dengan [`tests`](/reference/config#targets) milik target web. Tes tanpa
+keduanya dijalankan di setiap target, kecuali `grep` atau `grepInvert` milik
+target mengecualikannya.
 
 ## Di mana tujuan agent cocok
 

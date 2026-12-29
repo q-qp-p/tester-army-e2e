@@ -179,8 +179,8 @@ uma senha, o runner exige um campo de senha e digita o valor. Veja as
 agente não consegue ler um campo seguro, então, em vez disso, faça uma
 asserção de que o login deu certo.
 
-As capturas de tela mascaram o campo de senha. Um valor que o app mostra em
-qualquer outro lugar chega ao modelo. Veja
+As capturas de tela não são mascaradas. Um valor que o app exibe, como atrás de
+um botão para mostrar a senha, chega ao modelo. Veja
 [capturas de tela após o preenchimento de um segredo](/reference/security#screenshots-after-a-secret-fill).
 
 <Warning>
@@ -220,8 +220,8 @@ await agent.act('Connect Stripe with the given key', {
 ```
 
 Entradas de `secrets` podem preencher qualquer campo editável, e pedir um
-segredo não configurado faz o passo falhar. Como campos comuns, ao contrário dos campos de senha, não são mascarados, as capturas de tela (inclusive as do
-modelo) mostram o valor enquanto ele está visível no campo.
+segredo não configurado faz o passo falhar. Um campo comum mostra o valor,
+então as capturas de tela (inclusive as do modelo) também o mostram.
 `credentials.admin` e `secrets.admin` ficam em namespaces separados.
 
 A senha do [`basicAuth`](/web#protected-previews) do app é uma string comum,

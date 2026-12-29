@@ -24,6 +24,7 @@ export function kiosk(options: { host: string }): KioskEngine {
     name: 'kiosk',
     version: '1.0.0',
     platform: 'kiosk',
+    appIdentity: () => 'kiosk',
     async start({ signal }) {
       const client = await connect(options.host, { signal });
       return {
@@ -71,14 +72,26 @@ export default {
 原样返回引擎，并保留推断出的 `Resource`、`Platform`、`Extension` 和 `Options` 类型。测试目标具备的能力会在每个[会话句柄](#enginesessionhandle)打开时读取。
 
 ```ts
-import { defineEngine, type Engine } from 'e2e/engine';
+import { defineEngine, type EngineDefinition, type EngineExtension, type EngineRuntime } from 'e2e/engine';
 
 export function defineEngine<
   Resource = undefined,
   Platform extends string = string,
   Extension extends EngineExtension = EngineExtension,
   Options extends object = object,
->(engine: Engine<Resource, Platform, Extension, Options>): Engine<Resource, Platform, Extension, Options>;
+  Started extends EngineRuntime<Extension, Options> = EngineRuntime<Extension, Options>,
+  Service extends string = string,
+>(
+  engine: EngineDefinition<Resource, Platform, Options, Started> & { readonly service: Service },
+): EngineDefinition<Resource, Platform, Options, Started> & { readonly service: Service };
+
+export function defineEngine<
+  Resource = undefined,
+  Platform extends string = string,
+  Extension extends EngineExtension = EngineExtension,
+  Options extends object = object,
+  Started extends EngineRuntime<Extension, Options> = EngineRuntime<Extension, Options>,
+>(engine: EngineDefinition<Resource, Platform, Options, Started>): EngineDefinition<Resource, Platform, Options, Started>;
 ```
 
 对象字面量和类实例都可以直接使用。
@@ -89,17 +102,33 @@ export function defineEngine<
 | `Platform` | `platform` 的字面量类型，例如 `'ios'`。它在[为配置中的测试夹具标注类型](/reference/test#engine-fixtures-across-targets)时用于区分不同测试目标，同时也是 `context.platform` 的类型。 |
 | `Extension` | [`extend`](#extensions) 的返回类型。TypeScript 会从钩子中推断出成员。要显式声明完整的上下文，请传入 `EngineExtensionOf<MyContext>`。 |
 | `Options` | [测试夹具](/reference/context#launch)和[独立启动](/reference/core#launch)所接受的 `overrides`。在 `runtime.launch` 中对其进行校验和应用。 |
+| `Started` | [`start`](#start) 返回的运行时类型。默认为 `EngineRuntime<Extension, Options>`。 |
+| `Service` | 当引擎声明 [`service`](#engine) 时的字面量服务名，例如 `'bus'`。 |
 
-`defineEngine` 会从引擎中推断这些类型参数。你也可以显式传入它们以命名自己的类型，就像网页端引擎所做的那样：`defineEngine<WebResource, 'web', WebExtension, WebLaunchOptions>(...)`。
+`defineEngine` 会从引擎中推断这些类型参数，且在不传类型参数时会保留字面量 [`service`](#engine) 名称（`service: 'bus'` 而非 `service: string`）。你也可以显式传入它们以命名自己的类型，例如 `defineEngine<WebResource, 'web', WebExtension, WebLaunchOptions>(...)`。在带有 `service` 的引擎上，如果传入的类型参数少于全部六个，会将 `service` 放宽为 `string` 并导致 `defineConfig` 拒绝配置。要在显式传入类型参数时保留字面量服务名，请传入全部六个参数并将服务名放在最后：
+
+```ts
+defineEngine<KioskResource, 'kiosk', EngineExtension, object, EngineRuntime<EngineExtension, object>, 'bus'>(/* ... */)
+```
+
+如需为独立 `launch()` 必须传入的服务值标注类型，请在工厂函数的返回类型中继承 `EngineService<Name, Value>`，就像 `web({ app: { service } })` 使用 `{ url: string }` 那样。这样 [`launch()` 和 `prepare()`](/reference/core#services) 会在编译时要求 `services: { [Name]: Value }`，而 `defineConfig` 也会拒绝未产出 `Value` 的服务。
+
+```ts
+import type { Engine, EngineService } from 'e2e/engine';
+
+export interface KioskServedEngine<Name extends string> extends Engine, EngineService<Name, { readonly url: string }> {
+  readonly service: Name;
+}
+```
 
 请从工厂函数返回你自己的接口，如上面的 `KioskEngine` 所示。这样，推导类型的配置就会引用你的包名。在设置了 `declaration: true` 的 pnpm 项目中，直接返回裸露的 `Engine` 可能会触发 TS2883 错误。要在接口上保留字面量平台类型，请像 `MobileEngine` 一样为其提供默认值为 `string` 的 `Platform` 类型参数，并在工厂函数的返回类型中填入字面量。
 
 ### Engine
 
-单个测试目标的主体：静态信息、运行准备以及 `start`。除 `name`、`version` 和 `platform` 之外，所有成员均为可选。没有 `start` 的引擎会打开只声明了 `dispose` 的句柄，适用于不操作 UI 的测试：
+单个测试目标的主体：静态信息、运行准备以及 `start`。除 `name`、`version`、`platform` 和 `appIdentity` 之外，所有成员均为可选。没有 `start` 的引擎会打开只声明了 `dispose` 的句柄，适用于不操作 UI 的测试：
 
 ```ts
-const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none', appIdentity: () => 'empty' });
 ```
 
 | 成员 | 类型 |
@@ -107,7 +136,10 @@ const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' }
 | `name` | `string` |
 | `version` | `string` |
 | `platform` | `string` |
-| [`validate`](#validate) | method |
+| [`appIdentity`](#app-identity) | method |
+| `service` | `string` |
+| `redactions` | `() => { name: string; values: string[] }[]` |
+| `validateOverrides` | method |
 | [`doctor`](#doctor) | method |
 | `replayProfile` | method |
 | [`provision`](#provision) | method |
@@ -118,7 +150,10 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
   readonly name: string;
   readonly version: string;
   readonly platform: Platform;
-  validate?(app: EngineAppDeclaration, options: EngineValidateOptions): EngineValidateResult | void;
+  appIdentity(options: { readonly projectRoot: string }): string;
+  readonly service?: string;
+  redactions?(): readonly { readonly name: string; readonly values: readonly string[] }[];
+  validateOverrides?(overrides: Options): void;
   doctor?(options: EngineDoctorOptions): Promise<readonly EngineDoctorCheck[]>;
   replayProfile?(overrides?: Options): object | undefined;
   provision?(options: EngineProvisionOptions): Promise<EngineProvisionResult<Resource>>;
@@ -131,8 +166,11 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
 | 成员 | 说明 |
 | --- | --- |
 | `name` | 显示在诊断信息中。 |
-| `version` | 记录在报告和会话中。已保存的会话绝不会跨引擎版本恢复；已缓存的追踪记录则会跨版本回放并重新查找节点。 |
+| `version` | 记录在报告和会话中。该值不包含在回放缓存键中，因此已缓存的追踪记录会跨版本回放并重新查找节点。已保存的会话绝不会跨引擎版本恢复。 |
 | `platform` | 平台标签：`web`、`ios`、`android`，或引擎自定义的值。测试通过 `platforms` 按该值筛选，通过 `context.platform` 读取它，工具包也按它划分作用域；测试执行框架不对任何具体值赋予特殊含义。测试目标会继承该值。 |
+| `service` | 引擎所需的运行器[服务](/reference/config#services)名称。测试运行会在调用 `start` 前启动该服务，并将它的值通过 `services` 传入。请返回字面量类型（或继承 `EngineService`），以便 `defineConfig` 校验名称。 |
+| `redactions` | 引擎持有的凭据（例如提供方访问密钥），每个值至少 6 个字符。运行器会在配置加载或 `launch()` 启动时读取它们，因此请返回工厂已持有的值。它会在输出、报告和会话中将这些值替换为 `<secret:NAME>`。它们绝不会变成可填入的机密值。 |
+| `validateOverrides` | 在启动开启或复用运行时之前校验单客户端 `overrides`。对于引擎无法满足的覆盖项，抛出 `INVALID_CONFIG`，且不改变运行时默认值。 |
 
 使用 `replayProfile(overrides)` 来标识会改变智能体所见内容的设置。在应用引擎默认值和调用方的覆盖项之后，返回一个仅包含非机密值的纯对象。对于默认设置，返回 `undefined`。如果省略该钩子，core 会使用启动覆盖项。网页端引擎会排除 `dedicatedProcess`。移动端引擎会排除 `device`，以便本地设备 ID 在不同机器之间可以不同。如果需要为不同设备保留独立的录制，请使用不同的测试目标名称。该钩子仅影响智能体回放，不会限制存储迁移。
 
@@ -142,6 +180,7 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
 
 | 成员 | 类型 |
 | --- | --- |
+| [`baseUrl`](#app) | `string` |
 | [`observe`](#observation) | method |
 | `locate` | method |
 | [`perform`, `actions`](#actions) | method, `EngineActions` |
@@ -160,6 +199,7 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
 
 ```ts
 export interface EngineSessionHandle<Extension extends EngineExtension = EngineExtension> extends EngineDisposable {
+  readonly baseUrl?: string;
   observe?(options: EngineObserveOptions, call: EngineCall): Promise<EngineSnapshot>;
   locate?(expression: LocatorExpression, call: EngineCall): Promise<readonly SemanticNode[]>;
   perform?(ref: NodeRef, action: LocatorAction, call: EngineCall): Promise<void>;
@@ -188,7 +228,7 @@ export interface EngineSessionHandle<Extension extends EngineExtension = EngineE
 
 `locate` 立即将单个表达式解析为当前匹配的节点，仅执行一次。轮询、严格模式和陈旧节点检测由测试执行框架负责。
 
-运行器会在句柄打开时读取其声明的成员，并在句柄上调用每个成员，因此类实例同样适用。如果句柄不是带有 `dispose` 方法的对象，当前尝试会以 `ENGINE_FAILURE` 失败；如果句柄只声明了一半的能力，也会同样失败，随后测试执行框架会将其关闭：有 `perform` 但没有包含至少一种类型的 `actions`、有 `performAt` 但没有包含至少一种类型的 `pointerActions`（或两组声明中缺少对应方法）、`keyboard` 缺少 `type` 或 `press`、`screens` 缺少 `list`、`focus` 或 `close`、`storage` 缺少 `get` 或 `set`、`artifacts` 缺少 `screenshot`、有 `startVideo` 但没有 `stopVideo`，或 `logs`/`errors` 不是布尔值。
+运行器会在句柄打开时读取其声明的成员，并在句柄上调用每个成员，因此类实例同样适用。如果句柄不是带有 `dispose` 方法的对象，当前尝试会以 `ENGINE_FAILURE` 失败；如果句柄只声明了一半的能力，也会同样失败，随后测试执行框架会将其关闭：有 `perform` 但没有包含至少一种类型的 `actions`、有 `performAt` 但没有包含至少一种类型的 `pointerActions`（或两组声明中缺少对应方法）、`keyboard` 缺少 `type` 或 `press`、`screens` 缺少 `list`、`focus` 或 `close`、`storage` 缺少 `get` 或 `set`、`artifacts` 缺少 `screenshot`、有 `startVideo` 但没有 `stopVideo`、`logs` 或 `errors` 不是布尔值，或 `baseUrl` 不是非空字符串。
 
 #### `EngineCall`
 
@@ -209,7 +249,7 @@ export function isTimeoutReason(reason: unknown): boolean;
 | --- | --- |
 | `signal` | 当调用预算耗尽，或当本次尝试及运行该调用的钩子被取消时中止。超时时，其 `reason` 是错误码为 `OPERATION_TIMEOUT` 的 `EngineError`，`isTimeoutReason` 可以识别来自任意契约副本的此类原因。请区分超时与取消；如果输入已经派发，仍应抛出 `ACTION_MAY_HAVE_COMMITTED`。 |
 | `timeoutMs` | 调用开始时剩余的时间预算，作为接受毫秒级超时的 API 的参考提示。等待型调用的最后一次定位或读取可能会获得超出截止时间的额外宽限：最长可达它此前见过的最慢一次耗时。该值始终有限，最大为 2147483647 ms。 |
-| `origin` | `'test'` 表示测试自身的确定性步骤，`'agent'` 表示智能体在它观察到的屏幕上执行操作。确定性步骤会用 `expect` 验证结果，因此引擎可以在目标静止后立即执行；智能体会在操作后立即读取屏幕，因此引擎可以先等待过渡动画结束。 |
+| `origin` | `'test'` 表示测试自身的确定性步骤，`'agent'` 表示智能体在它观察到的屏幕上执行操作，或通过会话的 [`locate`](/reference/mcp#locate) 工具尝试定位器。确定性步骤会用 `expect` 验证结果，因此引擎可以在目标静止后立即执行；智能体会在操作后立即读取屏幕，因此引擎可以先等待过渡动画结束。 |
 | `screenId` | 本次调用读取或操作的[屏幕](#screens)：`screens.list` 返回的 id，或 `FIRST_SCREEN`。省略时，调用会作用于当前获得焦点的屏幕。只有声明了 `screens` 的句柄才会收到该字段。 |
 
 ```ts
@@ -241,7 +281,7 @@ throw isTimeoutReason(reason)
 | `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | - | `screen.navigate()`、`screen.back()`、`app.open()`、`app.close()`、`context.storage.clear()`，以及智能体的 `navigate`、`back` 和 `resize_viewport` 动作。参阅[导航](#navigation)。 |
 | `flush` | - | 在得出判定结果前等待后台处理程序完成。参阅 [`flush`](#flush)。 |
 | `info` | - | 显示在追踪页面上的句柄信息。 |
-| `domClasses: true` | - | `expect(locator).toHaveClass()` 读取 DOM 的 `class` 属性。 |
+| `domClasses: true` | - | 定位到的节点是 DOM 元素：`expect(locator).toHaveClass()` 读取 DOM 的 `class` 属性，`toHaveScreenshot({ mask })` 则按 Playwright 页面内覆盖层遮盖元素的方式对它们进行遮罩。 |
 | `logs: true` | - | [`app.logs`](/reference/app#logs) 和 [`screen.logs`](/reference/context#screen-logs-and-screen-errors)，从句柄的 `console` [事件](#events)中读取。 |
 | `errors: true` | - | [`app.errors`](/reference/app#errors) 和 [`screen.errors`](/reference/context#screen-logs-and-screen-errors)，从句柄的 `pageError` [事件](#events)中读取。 |
 | `extend` | - | `context` 和每个屏幕上的扩展成员，以及智能体工具。参阅[扩展](#extensions)。 |
@@ -272,7 +312,7 @@ export interface ViewportIntersection {
 | `long_press` | `longPress` |
 | `right_click` | `secondaryTap` |
 | `hover` | `hover` |
-| `type` | `fill`；不指定目标时为 `keyboard` |
+| `type` | `fill`（当传入 `target` 且 `replace: false` 时还包括 `tap` 和 `keyboard`）；不指定目标时为 `keyboard` |
 | `type_secret` | `fill` |
 | `press` | `press`；不指定目标时为 `keyboard` |
 | `select` | `selectOption` |
@@ -288,7 +328,7 @@ export interface ViewportIntersection {
 | `tap_at`, `hover_at` | `actions.kinds` 或 `pointerActions.kinds` 中的 `tap` 或 `hover` 类型 |
 | `drag_at` | `actions.kinds` 或 `pointerActions.kinds` 中的 `dragTo` 类型 |
 | `swipe_at` | `pointerActions.kinds` 中有 `swipeTo` 类型，且其中没有 `dragTo` |
-| `type_at` | `fill` 或 `keyboard` |
+| `type_at` | `fill` 或 `keyboard`；在已列出的控件上使用 `replace: false` 时为 `tap` 和 `keyboard` |
 | `press_at` | `press` 或 `keyboard` |
 | `select_at` | `selectOption` |
 | `dismiss_keyboard` | `keyboard.dismiss` |
@@ -327,7 +367,7 @@ export interface ViewportIntersection {
 | `app.errors`, `screen.errors` | `errors: true` |
 | `context.storage.clear()` | `reset` |
 
-对于带有 `app.url` 的测试目标，`e2e explore` 会调用 `openApp`，或在未提供时回退到 `navigate`。如果两个钩子都不存在，则会在首次观察前以 `UNSUPPORTED_CAPABILITY` 失败。
+对于带有 `baseUrl` 的句柄，`e2e explore` 会调用 `openApp`，或在未提供时回退到 `navigate`。如果两个钩子都不存在，则会在首次观察前以 `UNSUPPORTED_CAPABILITY` 失败。
 
 #### 键盘
 
@@ -359,7 +399,7 @@ export interface EnginePressOptions {
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
-| `NOT_ACTIONABLE` | 调用 `type` 时，当前获得焦点的对象无法接收按键输入（例如网页端没有可编辑字段，或桌面端是禁用控件、状态栏项、无窗口应用，或在非可编辑字段上使用了 `replace: true`）。 |
+| `NOT_ACTIONABLE` | 调用 `type` 时，当前获得焦点的对象无法接收按键输入（例如网页端焦点在页面本身或只读字段上，或桌面端是禁用控件、状态栏项、无窗口应用，或在非可编辑字段上使用了 `replace: true`）。 |
 | `UNSUPPORTED_CAPABILITY` | 调用 `press` 时传入了当前界面无法派发的按键。 |
 
 ### 生命周期
@@ -393,7 +433,7 @@ await provisioned?.dispose?.({ signal });
 
 #### `provision`
 
-运行器会在收集测试之后，以及工作进程、应用命令和运行计时器启动之前，为每个计划执行的测试目标调用一次可选的 `provision` 钩子。在另一个测试目标上的[测试内启动](/reference/context#launch)会以 `demand: 1` 为自己预备运行时。独立自动化和 MCP 会话同样使用 `demand: 1`。
+运行器会在收集测试之后、运行的服务启动期间，以及工作进程和运行计时器启动之前，为每个计划执行的测试目标调用一次可选的 `provision` 钩子。在另一个测试目标上的[测试内启动](/reference/context#launch)会以 `demand: 1` 为自己预备运行时。独立自动化和 MCP 会话同样使用 `demand: 1`。
 
 ```ts
 async provision({ demand, signal, onEvent }) {
@@ -428,7 +468,6 @@ export interface EngineProvisionOptions {
   readonly overrides?: object | undefined;
   readonly runId: string;
   readonly targetName: string;
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly headed: boolean;
   readonly demand: number;
@@ -456,10 +495,9 @@ export interface EngineProvisionResult<Resource> extends Partial<EngineDisposabl
 | --- | --- |
 | `runId` | 不透明的运行 ID，供云端提供方用于构建名称和清理台账。 |
 | `targetName` | 正在准备的测试目标名称，供云端提供方用于标签和日志。 |
-| `app` | 测试目标声明的应用；参阅 [`EngineApp`](#engineapp)。设备会在此安装或预热该应用。 |
 | `projectRoot` | 配置中相对路径的解析基准目录：配置文件所在目录，或以编程方式配置时为本次运行的 `cwd`。解析指向文件的引擎选项（例如待安装包路径）时请以此为基准，切勿使用 `process.cwd()`，因为进程内运行不会更改它。 |
 | `headed` | 本次运行是否要求显示可见界面（`--headed`）。 |
-| `demand` | 请求的最大运行时数量，受限于待执行工作量和运行器并发度。为 0 表示仅做预检。 |
+| `demand` | 请求的最大运行时数量，受限于待执行工作量和运行器并发度。 |
 | `reservedResources` | 本次运行中已为该引擎预留的 ID 列表。 |
 | `overrides` | 独立启动的设置，例如指定的本地设备。 |
 | `signal` | 在中断或取消独立启动时中止。 |
@@ -487,7 +525,6 @@ async doctor({ signal }) {
 
 ```ts
 export interface EngineDoctorOptions {
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly headed: boolean;
   readonly signal: AbortSignal;
@@ -503,7 +540,6 @@ export interface EngineDoctorCheck {
 
 | 字段 | 说明 |
 | --- | --- |
-| `app` | 测试目标声明的应用，与 `provision` 收到的一致。 |
 | `projectRoot` | 配置中相对路径的解析基准目录，与 [`provision`](#provision) 一致。 |
 | `headed` | 本次运行是否会显示界面（`--headed`）。 |
 | `onEvent` | 以 `{ type: 'notice', message }` 报告单行进度；`e2e doctor` 会将其打印到 stderr。 |
@@ -528,7 +564,7 @@ async start({ resource, signal, onEvent }) {
 
 - 在启动超时（`launchTimeout`）内运行，且绝不计入步骤预算。共享工作进程运行时的启动信号会在中断或启动超时时中止。
 - 启动失败会在该工作进程内被缓存：该工作进程上的每次尝试都会以相同原因失败，且不会重试。
-- `start` 不会提前获知要打开的 URL；URL 仅通过 [`navigate`](#navigation) 传入。
+- `start` 只会从引擎自身的选项或 `services` 值获知 URL；测试中的 URL 通过 [`navigate`](#navigation) 传入。
 - 请从 `resource` 读取 `provision` 预备的资源，切勿通过 `process.env` 传递：进程内工作进程与运行器及其他所有测试目标共享同一进程。
 
 | 抛出错误 | 发生条件 |
@@ -538,9 +574,9 @@ async start({ resource, signal, onEvent }) {
 
 ```ts
 export interface EngineStartOptions<Resource> {
+  readonly services?: Readonly<Record<string, unknown>> | undefined;
   readonly overrides?: object | undefined;
   readonly getReservedResources?: (signal: AbortSignal) => Promise<readonly string[]>;
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly resource?: Resource;
   readonly headed: boolean;
@@ -555,8 +591,8 @@ export interface EngineRuntime<Extension extends EngineExtension = EngineExtensi
 
 | 字段 | 说明 |
 | --- | --- |
-| `app` | 测试目标声明的应用；参阅 [`EngineApp`](#engineapp)。 |
 | `projectRoot` | 配置中相对路径的解析基准目录，与 [`provision`](#provision) 一致。 |
+| `services` | 该测试目标可用的运行器服务的值，按名称索引。 |
 | `overrides` | 独立运行时的设置。共享运行时使用引擎默认值。 |
 | `getReservedResources` | 返回当前已为该引擎预留的 ID 列表。每次需要额外资源时，请传入启动信号调用它。 |
 | `resource` | 来自 `provision` 的单个预留资源。替代工作进程会获得相同的预留资源。没有预留资源的引擎会省略该字段。 |
@@ -569,8 +605,8 @@ export interface EngineRuntime<Extension extends EngineExtension = EngineExtensi
 `runtime.launch(options)` 会打开一个隔离的客户端句柄（例如浏览器上下文或应用实例），拥有独立的 Cookie、存储和应用数据，并返回操作它的 [`EngineSessionHandle`](#enginesessionhandle)。每次调用 [`launch` 测试夹具](/reference/context#launch) 都会打开另一个句柄。同一个运行时上可以同时打开多个句柄。core 会在每个上下文结束时将其关闭。
 
 ```ts
-launch: async ({ basicAuth, onEvent, signal }) => {
-  const session = await client.openSession({ basicAuth, signal });
+launch: async ({ onEvent, signal }) => {
+  const session = await client.openSession({ signal });
   session.on('console', (line) => onEvent?.({ type: 'console', level: line.level, text: line.text }));
   session.on('handlerError', (error) => onEvent?.({ type: 'error', error }));
   return {
@@ -589,7 +625,6 @@ launch: async ({ basicAuth, onEvent, signal }) => {
 export interface EngineLaunchOptions<Options extends object = object> {
   readonly overrides?: Options;
   readonly id?: string;
-  readonly basicAuth?: { readonly username: string; readonly password: string };
   readonly traced?: boolean;
   readonly onTiming?: (phase: string, durationMs: number) => void;
   readonly onEvent?: (event: EngineEvent) => void;
@@ -601,7 +636,6 @@ export interface EngineLaunchOptions<Options extends object = object> {
 | --- | --- |
 | `overrides` | 传递给 `launch` 测试夹具或 `launch(engine, { overrides })` 的[单客户端设置](/reference/web#per-context-options)。仅应用于当前句柄。 |
 | `id` | 用于租约和录制的不透明客户端 ID。当运行器打开测试自身的句柄时，该值与报告中的尝试 ID 一致。 |
-| `basicAuth` | 当测试目标的应用声明了 [`basicAuth`](/reference/config#the-app-under-test) 时，针对 `app.origin` 解析出的 HTTP Basic 凭据。测试执行框架已提前将密码及 `username:password` 的 base64 形式注册为脱敏内容，因此页面回显的请求头也会被脱敏。但若页面在非安全输入框之外直接显示密码，截图不会对其进行遮罩。 |
 | `traced` | 表示句柄会记录追踪记录：引擎可以发送 `snapshot` 事件。 |
 | `onTiming` | 启用 [`--debug`](/reference/cli#debug-output) 时，以毫秒为单位记录单个已完成阶段的耗时。请使用固定名称（如 `mobile.snapshot`），切勿在阶段名称中包含参数或应用内容。 |
 | `onEvent` | 报告应用自主产生的事件、进度，以及未被任何步骤等待的异步路径上的失败。参阅[事件](#events)。 |
@@ -744,13 +778,10 @@ export interface EngineDisposeOptions {
 | `screens` | `{ count, active }` |
 | [`treeUnavailable`](#pixel-fallback) | `true` |
 | `pixels` | `ObservationPixels` |
-| `maskedRegionCount` | `number` |
 
 按界面当前状态返回快照。运行器会生成版本号（revision）并将其标记到每个 ref 上；运行器还负责机密值脱敏和观察结果的字节预算。有效的空树可以只包含无子节点的根节点并附带 `pixels`。
 
 `screens` 是可选字段。多屏幕引擎在打开两个或以上屏幕时设置该字段：包含 `count`（屏幕总数）和 `active`（`root` 所读取的屏幕在 [`screens.list`](#screens) 返回顺序中的零基索引）。仅打开一个屏幕时省略该字段；移动端等单屏幕引擎从不设置它。测试执行框架不会主动枚举屏幕来补全此字段，因此声明了 `screens` 组但省略该字段的引擎仍然会向模型提供 `switch_tab` 和 `close_tab`，只是不会显示 `tab N of M` 行，也不会提示有新标签页打开。
-
-`maskedRegionCount` 是截图中已遮罩的区域数量；测试执行框架会检查该数量是否覆盖了每个安全节点。当引擎被要求提供像素但无法遮罩屏幕上的所有安全节点时，请省略 `pixels`，并仍报告能够遮罩的区域数量。有计数却没有 `pixels` 的情况一律视为被扣留，即便语义树中不含安全节点也是如此，因为仅部分读取的树可能漏掉了安全节点：`toHaveScreenshot` 会以 `POLICY_DENIED` 失败，智能体则会看到 `MASKING_UNPROVEN`，而不是“缺少截图”。
 
 ```ts
 export interface EngineSnapshot {
@@ -762,7 +793,6 @@ export interface EngineSnapshot {
   readonly screens?: { readonly count: number; readonly active: number };
   readonly treeUnavailable?: true;
   readonly pixels?: ObservationPixels;
-  readonly maskedRegionCount?: number;
 }
 
 export interface ObservationPixels {
@@ -787,18 +817,18 @@ export interface EngineObserveOptions {
 | `location` | 界面当前所处位置，为平台可理解的不透明地址：文档平台上为 URL，设备上为前台屏幕或 Activity，桌面端为前景窗口。测试执行框架会将其展示给模型和报告，用它作为追踪记录回放的锚点，且仅在它能解析为 URL 时应用源策略。平台没有“当前位置”概念时请省略。 |
 | `root` | 由引擎生成的单个根节点及其子树。根节点的 id 在同一界面的多次观察之间必须保持稳定：`perform(root, swipe)` 即为视口滑动，测试执行框架会使用较早一次观察中的 ref（甚至可能是 `restart` 或 `reset` 之前的观察）来寻址它。因此根滑动不能依赖那次观察产生的活动句柄。存在多个顶层元素的平台（如设备的多个窗口）应将它们包裹在一个自有根节点下。 |
 | `viewport` | 平台逻辑单位下的视口尺寸：浏览器中为 CSS 像素，iOS 和 macOS 上为点（points），Android 上为 dp 或物理像素。`SemanticNode.rect`、`ViewportPoint` 和 `Engine.performAt` 均使用同一单位。 |
-| `keyboardVisible` | 引擎在 `root` 之外单独测得的屏幕键盘是否可见。测得不可见时设为 `false`；仅在引擎未测量时省略。 |
-| `pixels` | 经过遮罩的像素数据（当请求且可生成时提供，否则省略）。 |
+| `keyboardVisible` | 屏幕键盘是否可见。语义树中可见的按键或停靠栏按钮可以确立 `true`。仅当平台确认键盘不存在时设为 `false`。可见性未知时请省略该字段。 |
+| `pixels` | 按绘制原样捕获的屏幕像素（当请求且可生成时提供，否则省略）。 |
 | `pixels.data` | PNG 字节数据。e2e 会从 PNG 头部读取图像尺寸；缺少可读 PNG 头部的字节会导致本次观察以 `ENGINE_FAILURE` 失败。 |
 | `pixels.logicalWidth` | 图像对应的逻辑宽度（网页端为 CSS 像素，原生端为点）。e2e 会用图像像素宽度除以它来计算缩放比。默认为 `viewport.width`。 |
 | `pixels.scale` | 每逻辑单位对应的图像像素数，供已知缩放比的引擎使用（如显示器的缩放系数）。设为有限正数时，e2e 不会再读取 `logicalWidth`。 |
-| `options.pixels` | 请求与语义树同一版本的已遮罩视口像素（配合 `fullPage` 时为整页像素）。 |
+| `options.pixels` | 请求与语义树同一版本的视口像素（配合 `fullPage` 时为整页像素）。 |
 | `options.pixelFallback` | 允许[像素回退](#pixel-fallback)。 |
 | `options.comparable` | 表示像素将与已保存的截图对比：在平台支持时，将状态栏时钟、电量等系统界面元素固定为恒定状态。 |
-| `options.fullPage` | 配合 `pixels` 使用，截取整个可滚动页面而非仅视口。必须遮罩页面上的所有安全字段并将总数计入 `maskedRegionCount`：测试执行框架会将该计数与语义树中的安全节点核对，因此只读到视口范围的语义树无法证明视口下方已遮罩。界面无法截取视口之外的内容时，请抛出 `UNSUPPORTED_CAPABILITY`。 |
+| `options.fullPage` | 配合 `pixels` 使用，截取整个可滚动页面而非仅视口。界面无法截取视口之外的内容时，请抛出 `UNSUPPORTED_CAPABILITY`。 |
 | `options.scale` | 配合 `pixels` 使用，指定期望的截图像素密度：`'css'`（默认）表示每逻辑像素对应 1 个图像像素，`'device'` 表示原生设备像素。始终按原生密度截图的引擎可以忽略该偏好，并通过 `pixels.scale` 或 `pixels.logicalWidth` 报告实际比例；请求 `'css'` 时，`toHaveScreenshot` 仍会将其下采样到 CSS 像素。 |
 
-整页像素会将 `ObservationPixels.scroll` 设为页面当前的滚动偏移量（以逻辑单位计），并将 `logicalWidth` 设为页面宽度，或将 `scale` 设为每逻辑单位对应的图像像素数。测试执行框架会将每个节点的 rect 按 `scroll` 偏移，以便在页面上正确放置遮罩。
+整页像素会将 `ObservationPixels.scroll` 设为页面当前的滚动偏移量（以逻辑单位计），并将 `logicalWidth` 设为页面宽度，或将 `scale` 设为每逻辑单位对应的图像像素数。测试执行框架会将每个节点的 rect 按 `scroll` 偏移，以便在页面上正确放置 `toHaveScreenshot` 的 `mask`。
 
 #### 截断的树
 
@@ -806,7 +836,7 @@ export interface EngineObserveOptions {
 
 #### 像素回退
 
-当语义捕获超时时，引擎可以返回已遮罩的像素来代替语义树，但前提是 `pixelFallback` 为 `true`，且引擎不依赖该语义捕获也能证明截图遮罩完整。
+当语义捕获超时时，引擎可以返回像素来代替语义树，但前提是 `pixelFallback` 为 `true`。
 
 ```ts
 return {
@@ -819,10 +849,9 @@ return {
 
 - 返回 `treeUnavailable: true`、最新的 `pixels`，以及仅包含稳定 `ref` 的 `root`。该 ref 支持视口级操作，不提供任何语义节点证据。同时使此前的节点 ref 失效。
 - 该标志用于区分“缺少语义证据”与“有效的空树”。切勿据此推断界面上不存在元素。
-- 如果未获允许、没有像素，或无法独立证明遮罩完整，请直接传播捕获失败。取消、策略拒绝以及引擎硬故障同样应直接传播。
+- 如果未获允许或没有像素，请直接传播捕获失败。取消、策略拒绝以及引擎硬故障同样应直接传播。
 - 运行器允许 `act` 以及 `vision: true` 或 `'only'` 的判定使用回退，即使最初的观察只请求了语义树，也会附带该截图。
 - 失去语义证据的步骤不能录制追踪记录，也不能通过回放追踪记录完成。
-- 遮罩依赖于语义捕获的引擎无法提供此回退机制。
 
 运行器会在运行时校验其结构：
 
@@ -862,8 +891,7 @@ return {
 | `OBSERVED_NAME_LIMIT` | 256 | `name` |
 | `OBSERVED_TEXT_LIMIT` | 512 | `text`，以及引擎会截断的任何 `value` 或 `selection` |
 
-- 会截断观察字段的引擎应恰好在其上限处截断。长度正好等于上限的字段可能已被截断；更短的字段，或引擎完整保留的更长字段，均为完整值。
-- 保留开头，截断结尾。
+- 引擎会将较长的字段截断至其上限。保留开头，截断结尾。
 - 单节点读取不受此限制，始终携带完整值。
 
 ### 操作
@@ -919,7 +947,7 @@ export interface EnginePointerActions {
 
 `scrollUntilVisible()` 和 `scroll_to({ text })` 在找到目标后会调用 `scrollIntoView`，即使首次检查就已匹配也是如此。当节点已完全位于视野内时请保持不动。例如，网页端引擎仅在节点有部分超出视口时滚动，移动端引擎仅在边缘裁切到节点时才将其拖向容器中央。
 
-只有 `screen.scrollUntilVisible()` 中的重复视口滑动才会设置 `continuation: true`，以便引擎缩短两次滑动之间的等待。
+引擎可以缩短标记了 `continuation: true` 的滑动之前的等待。`scrollUntilVisible()` 会在针对屏幕或定位器的重复滑动上设置该标记。在完整屏幕读取显示新的一页内容后，回放的 `scroll_to({ text })` 也可以在重复视口滑动上设置它。首次滑动始终省略该标记。
 
 ```ts
 async perform(ref, action, call) {
@@ -1122,106 +1150,61 @@ export function parseKey(key: string): ParsedKey | undefined;
 
 ### 应用
 
-被测应用声明在测试目标上（`targets: [{ engine, app }]`，参阅[被测应用](/reference/config#the-app-under-test)）；引擎只负责驱动它。测试执行框架会校验每个字段的结构，然后在加载配置时将声明交给 [`validate`](#validate)。
+<a id="validate" />
+<a id="engineapp" />
 
-| 测试目标字段 | 传入引擎的形式 |
-| --- | --- |
-| `url` | `validate`，以及 `app.declared.url`。浏览器引擎会在 `openApp` 中打开它。 |
-| `url` 的源（采用本次运行的端口） | `provision`、`start` 和 `doctor` 中的 `app.origin` |
-| `url` 的站点 | `provision`、`start` 和 `doctor` 中的 `app.site` |
-| `basicAuth` | `validate`，并在 [`launch`](#launch) 中解析后传入 |
-| `bundleId`, `appPath`, `linkBase`, `launchArguments`, `permissions` | `validate`，以及 `app.declared`（保持测试目标声明的原样） |
-| `command`, `readyUrl` | 从不传入。运行器自行启动应用。 |
-
-`CommandConfig` 从 `e2e` 导出，而不是从 `e2e/engine` 导出。
-
-#### `validate`
-
-在加载配置时同步校验声明的应用。
+引擎工厂负责接收被测应用、在调用时进行校验，并在缺少字段或字段不受支持时抛出 `INVALID_CONFIG`。测试目标保留 `appIdentity`、`environment` 和 `needs`。对于运行器作为 [`server()`](/reference/config#server) 服务启动的应用，请在 `service` 上声明该服务名称，并在 `start` 中从 `services` 读取其 `url`，就像 `web({ app: { service } })` 所做的那样。
 
 ```ts
-validate(app, { fileApp }) {
-  if (app.url === undefined) throw new ConfigurationError('INVALID_CONFIG', 'kiosk needs app.url');
-  if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'kiosk cannot open a file from this machine');
-},
+import { defineEngine, normalizeBaseUrl } from '@e2e-dev/core/engine';
+
+export function kiosk(options: { host: string; app: { url: string } }): KioskEngine {
+  const base = normalizeBaseUrl(options.app.url);
+  return defineEngine({
+    // ...
+    appIdentity: () => base.origin + base.basePath,
+    async start({ signal }) {
+      const client = await connect(options.host, { signal });
+      return {
+        async launch() {
+          const session = await client.openSession();
+          return { baseUrl: base.href, /* ... */ dispose: () => session.dispose() };
+        },
+        dispose: () => client.close(),
+      };
+    },
+  });
+}
 ```
 
-- 会为引擎服务的每个测试目标运行；未声明 `app` 的测试目标传入 `{}`。core 会先校验 `url`、`basicAuth` 以及每个字段的结构；平台需要哪些字段则由引擎决定。
-- 此处 `basicAuth.password` 是占位符，因此错误消息绝不会泄露密码。真实密码会在 [`launch`](#lifecycle) 时传入。
-- `@e2e-dev/web` 要求提供 `url`；`@e2e-dev/mobile` 要求提供 `bundleId` 或 `appPath` 并拒绝 `url`。
-- 独立启动会在启动前将首个客户端的 `options.overrides` 传入此处。请在不修改共享运行时默认值的前提下校验它们。
-- 当应用的 `url` 指向运行器磁盘上的文件时，会设置 `options.fileApp`。core 默认允许文件应用，并对每次文件导航做磁盘范围校验；因此在无法读取该磁盘的界面（如另一台机器上的浏览器）上，请在此拒绝它。测试执行框架仅检查快照的 `location`，因此 `observe` 必须报告所读取顶层文档的 location，且除非读取到的子文档与读取后浏览器显示的 URL 都属于该应用，否则请省略该子文档。读取前获取的 URL 不具备决定作用。
-- `launchArguments` 按测试目标声明的原样（列表或对象）传入，`permissions` 以映射表或 `'all'` 传入。请拒绝平台无法支持的形式。
-- 当应用没有 `url` 时，返回 `{ appIdentity }` 来绑定已保存的会话和已缓存的追踪记录：应为一个稳定的非机密标识，例如 bundle id 或解析后的构建路径。测试目标自身的 `app.identity` 优先级最高，其次是其 URL。
-- 测试执行框架会在错误消息前加上测试目标名称。运行器错误类会保留其错误码；其他任何错误都会转为 `INVALID_CONFIG`。
+- 像内置工厂那样通过 `app` 选项接收应用，并拒绝其中的未知键。
+- 打开 URL 的句柄声明 `baseUrl`（通常为应用的 URL）。core 使用其源来标记路由，并在回放中记录同源路径。引擎自身使用 [`resolveNavigationUrl`](#resolvenavigationurl) 解析 `navigate` URL，允许任意 `http:` 或 `https:` URL 以及 `about:blank`。
+- `file:` 类型的 `baseUrl` 会将 `file:` 导航限制在该文件所在目录内的文件（绝不允许目录外或目录本身）。
+- `observe` 报告其读取的顶层文档的 location，且除非读取到的子文档与读取后浏览器显示的 URL 都属于该应用，否则省略该子文档。读取前获取的 URL 不具备决定作用。
+- 要按自身规则拦截某个屏幕，引擎可从 `observe` 和 `artifacts.screenshot` 抛出 `new ConfigurationError('POLICY_DENIED', reason)`，并在 `call.origin` 为 `'agent'` 时也从 `locate` 抛出该错误。对于测试，可以从 `locate` 抛出，也可以允许测试自身的定位器读取该屏幕。对于该屏幕，不要发出 `snapshot` 事件。
+- HTTP Basic 凭据、请求头以及引擎发送的其他机密值由引擎自行确保不出现在事件和错误中。测试执行框架会对 `config.secrets`、`launch(..., { secrets })` 和引擎 `redactions` 中的值进行脱敏。请在工厂中调用 [`validateRedactionValue`](#validateredactionvalue) 以拒绝过短而无法脱敏的凭据。
+
+#### 应用身份
+
+`appIdentity({ projectRoot })` 返回被测应用的名称。core 仅为同一应用复用录制、已保存会话和存储，[分片合并](/reference/cli#e2e-merge-reports)也会比较此名称。当测试目标、`launch()` 或 `prepare()` 设置了 `appIdentity` 时，该值会替代引擎返回的值。
+
+- 在每个进程和检出中都返回相同的值，例如 bundle ID、URL 的源和路径，或 `service:<name>`。当引擎不驱动应用时，返回常量（例如 `'empty'`）。
+- 报告会显示此值，因此不要包含凭据、查询字符串或片段。
+- 对于按路径命名的应用，返回 `portableAppPath(appPath, projectRoot)`。它会将项目内的路径转换为相对于 `projectRoot` 的路径，以便不同目录中的检出得到一致结果，而项目外的路径则保持原样。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
-| `INVALID_CONFIG` | 缺少平台所需字段，或引擎无法处理某个字段。测试执行框架抛出：`appIdentity` 不是非空字符串。 |
+| `INVALID_CONFIG`（由测试执行框架抛出） | 引擎缺少 `appIdentity` 方法，或其返回值不是非空字符串。直接调用 `launch()` 或 `prepare()` 时，缺少该方法会抛出 `INVALID_ARGUMENT`。 |
 
 ```ts
-export interface EngineAppDeclaration {
-  readonly url?: string;
-  readonly basicAuth?: EngineBasicAuth;
-  readonly [field: string]: unknown;
-}
+export function portableAppPath(appPath: string, projectRoot: string): string;
+```
 
-export interface EngineBasicAuth {
-  readonly username: string;
-  readonly password: string | Secret;
-}
+`AppPermissionState` 从 `e2e/engine` 导出，`LaunchArgumentValue` 和 `LaunchArguments` 从 `@e2e-dev/core` 和 `e2e` 导出，供采用与内置引擎相同 `permissions` 和 `launchArguments` 的引擎使用。
 
-export interface EngineValidateOptions {
-  readonly overrides?: object | undefined;
-  readonly fileApp?: boolean;
-}
-
-export interface EngineValidateResult {
-  readonly appIdentity?: string;
-}
-
+```ts
 export type AppPermissionState = 'grant' | 'deny' | 'reset';
 ```
-
-`LaunchArgumentValue` 和 `LaunchArguments` 从 `@e2e-dev/core` 和 `e2e` 导出。
-
-| 字段 | 说明 |
-| --- | --- |
-| `bundleId` | 要启动的已安装应用。 |
-| `appPath` | 要安装的构建产物路径，相对于 `projectRoot`。 |
-| `launchArguments` | 字符串列表，或移除了所有 `undefined` 属性的 `LaunchArgumentValue` 对象。iOS 或 macOS 引擎会将对象格式转换为用户默认设置（`-name value`）；其他平台的引擎则按自身方式处理。 |
-| `permissions` | 应用按名称持有的权限：`'grant'` 表示已授予，`'deny'` 表示已拒绝，`'reset'` 表示尚未请求（从而让操作系统重新询问）。各状态在平台上的具体含义由引擎决定；设备会在每次全新启动前设置这些权限。`'all'` 表示授予引擎能够授予的所有权限。 |
-
-#### `EngineApp`
-
-`provision`、`start` 和 `doctor` 接收到的已解析应用：包含规范化后的 URL、其源和站点，以及 `validate` 通过的原始声明（保留所有相对路径的原样写法）。测试中编写的 URL 请基于 `base` 解析。引擎注入的凭据请限定到精确的 `origin`。观察到的 frame 请使用 [`sameSite`](#site-helpers) 检查站点归属。
-
-```ts
-const { url } = resolveNavigationUrl(written, app.base);
-if (new URL(request.url).origin === app.origin) request.headers.set('x-api-key', key);
-```
-
-```ts
-export interface EngineApp {
-  readonly origin?: string;
-  readonly base?: NormalizedBaseUrl;
-  readonly site?: string;
-  readonly declared: EngineAppDeclaration;
-}
-
-export interface NormalizedBaseUrl {
-  readonly href: string;
-  readonly origin: string;
-  readonly basePath: string;
-}
-```
-
-| 字段 | 说明 |
-| --- | --- |
-| `base` | core 规范化后、采用本次运行端口的应用 `url`：[`resolveNavigationUrl`](#resolvenavigationurl) 据此解析相对 URL。文件应用同样拥有该字段，其 `origin` 为 `file://`。当应用没有 URL，或尚未为自由端口分配端口时省略。 |
-| `origin` | 应用 URL 在本次运行端口上的源（`scheme://host:port`，与 `URL.origin` 序列化形式一致）。当应用没有 URL、其 URL 为文件，或尚未为自由端口分配端口（`e2e doctor`）时省略。 |
-| `site` | 应用 URL 的可注册域名。当应用没有 URL 或其 URL 为文件时省略。 |
-| `declared` | 通过 [`validate`](#validate) 校验的应用声明。 |
 
 ### 导航
 
@@ -1337,7 +1320,7 @@ export interface EngineScreens {
 | `CANCELLED` | 基础设施错误 `CANCELLED` | 否 |
 | `UNSUPPORTED_CAPABILITY` | 配置错误 `UNSUPPORTED_CAPABILITY` | 否 |
 | `INVALID_STATE` | `APP_NOT_OPEN` | 否 |
-| `APP_UNREACHABLE` | 基础设施错误 `APP_UNREACHABLE`（core 会附加 `app.url` / `app.command` 提示） | 否 |
+| `APP_UNREACHABLE` | 基础设施错误 `APP_UNREACHABLE`（core 会附加提示，指明应用的服务或启动服务的方法） | 否 |
 | `ENGINE_FAILURE`、任意非 `EngineError` | 基础设施错误 `ENGINE_FAILURE` | 否 |
 
 #### `EngineError`
@@ -1368,6 +1351,8 @@ export type EngineErrorCode =
 ```
 
 `retryable` 指示运行器是否可以重新解析并重试。只有 `NODE_STALE` 和 `FRAME_NOT_FOUND` 允许设为可重试，因为这两者都描述可重复执行的读取。将其他错误码标记为可重试会被强制转为不可重试的 `ENGINE_FAILURE`。
+
+因可重试的 `NODE_STALE` 耗尽截止时间的定位器读取会以 `node became stale (<your message>)` 失败，因此请将错误消息写成该读取当时正在等待的内容。
 
 #### 截止时间附近的超时
 
@@ -1431,14 +1416,15 @@ if (isE2EError(error) && error.category === 'configuration') throw error;
 | [`matchesText`, `toTextPattern`, `describePattern`](#text-patterns) | `boolean`, `TextPattern`, `string` |
 | [`resolveExpression`](#resolveexpression) | `SemanticNode[]` |
 | [`urlMatches`](#urlmatches) | `boolean` |
-| [`resolveNavigationUrl`](#resolvenavigationurl) | `{ url }` |
-| [`sameSite`](#site-helpers) | `boolean` |
+| [`normalizeBaseUrl`, `resolveNavigationUrl`](#resolvenavigationurl) | `NormalizedBaseUrl`, `{ url }` |
+| [`siteOf`, `sameSite`](#site-helpers) | `string`, `boolean` |
 | [`pollCondition`, `Deadline`](#pollcondition) | `Promise<void>`, `Deadline` |
 | [`validateJsonValue`](#validatejsonvalue) | `void` |
 | [`rejectUnknownKeys`](#rejectunknownkeys) | `void` |
 | [`rejectUnknownOptions`](#rejectunknownoptions) | `void` |
 | [`raceAbort`, `callAborted`, `withTimeout`, `sleep`, `withinCleanupBudget`](#timing-helpers) | `Promise<T>`, `EngineError`, `Promise<T>`, `Promise<void>`, `Promise<void>` |
 | [`CallBudget`, `waitDeadline`, `translateCallFailure`](#callbudget) | `CallBudget`, `Deadline`, `Error` |
+| [`validateRedactionValue`](#validateredactionvalue) | `void` |
 | [`isSecret`](#issecret) | `boolean` |
 | `OperationQueue` | 在同一队列上调用 `queue.run(work, signal?)` 以按顺序执行异步函数。中止会跳过等待中的调用；已在运行中的任务会一直执行至结束。 |
 | `guardKeyboard(keyboard, owner?)` | 返回一个会以 `POLICY_DENIED` 拒绝机密值参数的键盘封装。`owner` 默认为 `screen`。 |
@@ -1551,17 +1537,21 @@ urlMatches('https://shop.test/cart', '/cart', 'https://shop.test/'); // true
 
 #### `resolveNavigationUrl`
 
-用于测试或智能体导航 URL 的浏览器解析规则，适用于 `navigate` 以及自主发起导航的扩展成员（如 `screen.navigate`）。基于应用的基准 URL [`EngineApp.base`](#engineapp) 解析 `input`，并拒绝除 `http:`、`https:` 和精确的 `about:blank` 之外的所有协议。
+`normalizeBaseUrl` 接受 HTTPS、回环 HTTP 或本地文件。对于无效的基准 URL（包括包含凭据、查询字符串或片段的 URL），会抛出 `INVALID_APP_URL`。使用该基准 URL 解析导航。
 
 ```ts
+export function normalizeBaseUrl(raw: string): NormalizedBaseUrl;
 export function resolveNavigationUrl(input: string, base: NormalizedBaseUrl | undefined): { url: string };
 ```
 
+`resolveNavigationUrl` 会基于句柄的 [`baseUrl`](#app) 解析测试或智能体的导航。以下规则适用于解析后的 URL。
+
 ```ts
-const { url } = resolveNavigationUrl('/cart', app.base);
+const base = normalizeBaseUrl('https://shop.example.com');
+const { url } = resolveNavigationUrl('/cart', base);
 ```
 
-- 允许任意 `http(s)` 源：毕竟用户点击链接同样可以跳转到其他源。
+- 导航允许任意 `http(s)` 源以及精确 URL `about:blank`。
 - 仅当基准 URL 本身是文件时才允许 `file:` URL，且仅限该文件所在目录或其子目录中的文件，绝不允许目录本身。
 
 | 抛出错误 | 发生条件 |
@@ -1571,9 +1561,10 @@ const { url } = resolveNavigationUrl('/cart', app.base);
 
 #### 站点辅助函数
 
-`sameSite` 用于判断某个 URL 是否属于某个站点（即可注册域名，例如 [`EngineApp.site`](#engineapp)）。
+`siteOf` 返回主机名的站点（即可注册域名），`sameSite` 用于判断某个 URL 是否属于某个站点（例如应用的站点）。
 
 ```ts
+export function siteOf(hostname: string): string;
 export function sameSite(url: string | URL, site: string): boolean;
 ```
 
@@ -1733,6 +1724,14 @@ async tap(ref: NodeRef, call: EngineCall) {
 
 `translate` 默认为 `translateCallFailure`：它会原样保留运行器错误以及来自任意契约副本的 `EngineError`，应用 `send` 所述的规则，并将其他错误转为 `ENGINE_FAILURE`（若输入已发出则转为 `ACTION_MAY_HAVE_COMMITTED`）。拥有自有错误类型（例如底层协议的“节点已消失”）的引擎应先映射这些错误，再将其余错误交给 `translateCallFailure`。
 
+#### `validateRedactionValue`
+
+在引擎从 `redactions()` 返回某个值前对其进行检查。除非该值是包含至少六个 Unicode 码点的字符串，否则抛出 `INVALID_CONFIG`。错误会以 `label` 指明字段名并省略具体值。
+
+```ts
+export function validateRedactionValue(value: unknown, label: string): asserts value is string;
+```
+
 #### `isSecret`
 
 区分 `secrets.get()` 句柄与普通字符串，供必须拒绝无法保护的机密值的成员使用（例如不针对特定输入框的键盘输入）。
@@ -1807,7 +1806,7 @@ export interface EngineStorage {
 | [`startVideo(call)`](#videos) | `Promise<void>` |
 | [`stopVideo(call)`](#videos) | `Promise<readonly VideoSegment[]>` |
 
-`screenshot` 为必填项，返回类型为 `image/png` 的 PNG `Blob`；文件命名和写入由测试执行框架负责。截图必须已脱敏：请在源头遮罩所有安全字段。带有 `options.fullPage` 时，以视口截图相同的像素密度截取整个页面，并在提供了 `options.clip` 时按页面的 CSS 像素裁剪。必须遮罩整个页面上的所有安全字段，而不仅限视口内的字段。针对视口的 `clip` 不会携带 `fullPage`，由测试执行框架自行裁剪。
+`screenshot` 为必填项，返回类型为 `image/png` 的 PNG `Blob`；文件命名和写入由测试执行框架负责。按绘制原样捕获屏幕：`toHaveScreenshot` 的 `mask` 由测试执行框架自行绘制。带有 `options.fullPage` 时，以视口截图相同的像素密度截取整个页面，并在提供了 `options.clip` 时按页面的 CSS 像素裁剪。针对视口的 `clip` 不会携带 `fullPage`，由测试执行框架自行裁剪。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -1871,7 +1870,7 @@ export interface VideoLink {
 #### 脱敏
 
 - 视频未经遮罩，并带有 `redaction: 'incomplete'` 标记。
-- `download` 事件报告的文件是应用产出的原始字节。当会话知晓机密值时，运行器会重写文本类文件（`.txt`、`.csv`、`.json`、`.html`）并将其标记为 `complete`。
+- `download` 事件报告的文件是应用产出的原始字节。当会话知晓机密值时，运行器会在不超过 16 MiB 的文本类文件（`.txt`、`.csv`、`.json`、`.html`）中将其替换，并将文件标记为 `complete`。
 - 其他所有下载文件保留原始字节并带有 `redaction: 'incomplete'` 标记。
 
 ### 扩展
@@ -2062,7 +2061,7 @@ screen: (screen) => ({
 
 #### 期望
 
-实现 [`screens.url`](#screens) 即可启用运行器的[浏览器匹配器](/reference/expect#browser-matchers)。运行器会基于 `app.url` 解析相对 URL。对于没有基准 URL 的窗口，请使用绝对 URL 或正则表达式。
+实现 [`screens.url`](#screens) 即可启用运行器的[浏览器匹配器](/reference/expect#browser-matchers)。运行器会基于句柄的 `baseUrl` 解析相对 URL。对于没有基准 URL 的窗口，请使用绝对 URL 或正则表达式。
 
 如果列出窗口时可能返回占位标题，请实现 `screens.title`。直接读取和断言共用同一套钩子，每次调用只读取一次。在导航期间，如果值暂时不可用，请抛出可重试的 `EngineError`，运行器会在断言超时内重试。
 

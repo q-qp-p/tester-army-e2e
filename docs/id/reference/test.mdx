@@ -340,11 +340,19 @@ Untuk menandai setiap tes dalam grup, gunakan
 - Kegagalan yang diharapkan tidak dicoba ulang. Lolos yang tidak diharapkan
   dicoba ulang.
 - Skip mengalahkan tanda ini.
+- Saat tes gagal sesuai harapan, eksekusi read-write tidak menyimpan rekaman
+  langkah `agent.act` setelah pemeriksaan terakhir yang lolos. Eksekusi tersebut
+  [tidak menyimpan dan menghapus rekaman yang ada](/cache#when-a-recording-is-written),
+  sehingga di bawah [`--strict-cache`](/cache#fail-on-a-stale-recording) langkah
+  itu menggagalkan tes dengan `REPLAY_MISSING`. Tempatkan pemeriksaan yang lolos
+  di antara langkah dan kegagalan yang diharapkan. Jika langkah itu sendiri
+  adalah kegagalan yang diharapkan, kecualikan tes dari eksekusi strict.
 
 | Melempar | Kapan |
 | --- | --- |
 | `INVALID_ARGUMENT` | Kondisi berupa Promise atau fungsi di dalam tes yang sedang berjalan, hook-nya, atau fixture-nya. |
 | `INVALID_ARGUMENT` | Kondisi truthy di tes setup, anggota grup serial, hook `afterEach`, atau teardown fixture. |
+| `INVALID_ARGUMENT` | Panggilan dari kode yang dibiarkan berjalan oleh tes setelah berakhir. |
 | `COLLECTION_ERROR` | Bentuk bersyarat, di luar isi tes, atau opsi `fail` di dalam grup serial. |
 
 #### `test.setTimeout`
@@ -461,10 +469,11 @@ test.only('pays', async ({ screen }) => {
 });
 ```
 
-Tes lain dilaporkan sebagai `filtered`. Argumen file dan `--selection`
-membatasi tes mana yang dapat mengambil fokus. Di CI, tes yang difokuskan di
-dalam himpunan tersebut menggagalkan eksekusi dengan `ONLY_IN_CI`. Untuk
-memfokuskan setiap tes dalam grup, gunakan [`describe.only`](#describe-only).
+Tes lain dilaporkan sebagai `filtered`. Argumen file, `--selection`, serta
+`tests`, `grep`, dan `grepInvert` milik target terpilih membatasi tes mana yang
+dapat mengambil fokus. Di CI, tes yang difokuskan di dalam himpunan tersebut
+menggagalkan eksekusi dengan `ONLY_IN_CI`. Untuk memfokuskan setiap tes dalam
+grup, gunakan [`describe.only`](#describe-only).
 
 #### `test.setup`
 
@@ -839,7 +848,8 @@ untuk mengetahui kegagalan yang dicoba ulang.
 
 #### `tags`
 
-Tag yang dipilih `--tag`. Tag dari setiap lapisan digabungkan.
+`--tag` dan `--exclude-tag` mencocokkan tag asli pada tes dan grup yang
+melingkupinya. Daftar tes dan laporan menyamarkan secret terdaftar pada tag.
 
 ```ts
 describe('checkout', { tags: ['billing', 'smoke'] }, () => {});
@@ -873,7 +883,9 @@ describe('legacy checkout', { fail: 'old payment form' }, () => {});
 #### `only`
 
 Memfokuskan tes secara lokal, atau setiap tes dalam grup; lihat
-[`describe.only`](#describe-only). CI menolaknya dengan `ONLY_IN_CI`.
+[`describe.only`](#describe-only). CI menolaknya dengan `ONLY_IN_CI` pada tes
+yang disertakan `tests` dan `grep` milik target terpilih; lihat
+[`targets`](/reference/config#targets).
 
 ```ts
 test('pays', { only: true }, async ({ screen }) => {});
@@ -1035,6 +1047,8 @@ describe('checkout', { serial: true }, () => {
 - Jika percobaan ulang terputus atau tidak pernah mencapai anggotanya,
   anggota mempertahankan verdict dan durasi percobaan terakhir yang
   menjalankannya.
+- Jika anggota gagal dan `afterAll` juga gagal, grup berhenti tanpa percobaan
+  ulang. Laporan mempertahankan kegagalan anggota dan error hook.
 
 | Melempar | Kapan |
 | --- | --- |
@@ -1193,16 +1207,17 @@ pertama.
 #### `services`
 
 Nilai yang dihasilkan [`services`](/reference/config#services) milik
-konfigurasi, berdasarkan nama. Setiap worker atau sesi `e2e mcp` menerima
-salinan datanya. Setiap fungsi yang dihasilkan menjadi fungsi async yang
-memanggil aslinya di proses yang memulai service (runner atau server
-`e2e mcp`) dan diselesaikan dengan salinan hasilnya.
+konfigurasi, berdasarkan nama. Setiap worker atau sesi langsung (`e2e mcp` atau
+`e2e session`) menerima salinan datanya. Setiap fungsi yang dihasilkan menjadi
+fungsi async yang memanggil aslinya di proses yang memulai service (runner,
+server `e2e mcp`, atau daemon `e2e session`) dan diselesaikan dengan salinan
+hasilnya.
 
 ```ts
-import { expect, test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest, expect } from 'e2e';
+import config from '../e2e.config.ts';
 
-const test = base.extend<{}, {}, typeof config>();
+const test = createTest(config);
 
 test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
@@ -1221,9 +1236,11 @@ test('signing up sends one welcome email', async ({ screen, services }) => {
 Semua worker berbagi satu instance dari setiap service, sehingga tes dapat
 mengamati state yang dibuat tes lain.
 
-Service dengan [`autoStart: false`](/reference/config#services) hanya tersedia
-pada target yang mencantumkannya di [`needs`](/reference/config#needs), dan
-bernilai `undefined` pada semua target lainnya.
+Service dengan [`autoStart: false`](/reference/config#autostart) hanya tersedia
+pada target yang membukanya dengan
+[`app: { service }`](/reference/config#a-served-app) atau mencantumkannya di
+[`needs`](/reference/config#needs), dan bernilai `undefined` pada semua target
+lainnya.
 
 ```ts
 test('charges a card', { targets: ['shop'] }, async ({ services }) => {

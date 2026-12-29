@@ -47,8 +47,8 @@ jedno urządzenie. Zobacz [`e2e doctor`](/reference/cli#e2e-doctor).
 
 ## Wskaż swoją aplikację
 
-W targecie ustaw `app.bundleId` na bundle ID albo nazwę pakietu swojej
-aplikacji. Test uruchamia ją przez `app.open()`, a
+Przekaż bundle ID albo nazwę pakietu swojej aplikacji do `mobile()` w
+`app.bundleId`. Test uruchamia ją przez `app.open()`, a
 `app.open({ restart: true })` uruchamia ją ponownie.
 
 Dodaj `appPath`, żeby wskazać build: bundle `.app` na iOS albo plik `.apk`
@@ -57,15 +57,17 @@ na Androida:
 ```ts
 {
   name: 'ios',
-  engine: mobile({ platform: 'ios' }),
-  app: {
-    bundleId: 'com.example.app',
-    appPath: './build/MyApp.app', // the iOS .app bundle
-  },
+  engine: mobile({
+    platform: 'ios',
+    app: {
+      bundleId: 'com.example.app',
+      appPath: './build/MyApp.app', // the iOS .app bundle
+    },
+  }),
 }
 ```
 
-Target mobilny wymaga `bundleId`, `appPath` albo obu tych pól. Silnik sam
+`mobile()` wymaga `app.bundleId`, `app.appPath` albo obu tych pól. Silnik sam
 niczego nie instaluje. Wywołaj `app.install()` raz na każdym urządzeniu,
 w fixturze z [`auto: true`](/fixtures#run-a-fixture-for-every-test), który
 zapamiętuje urządzenia, na których już zainstalował aplikację
@@ -81,11 +83,14 @@ Jak uruchamiać zestaw testów w CI, opisuje sekcja
 uruchomieniu aplikacji od zera.
 
 ```ts
-app: {
-  bundleId: 'com.example.app',
-  launchArguments: ['-e2e', 'YES'],
-  permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
-},
+engine: mobile({
+  platform: 'ios',
+  app: {
+    bundleId: 'com.example.app',
+    launchArguments: ['-e2e', 'YES'],
+    permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
+  },
+}),
 ```
 
 - Na iOS argumenty uruchomieniowe trafiają do procesu aplikacji, a na
@@ -106,7 +111,7 @@ app: {
   prośbę o zgodę na powiadomienia przez `context.alert('accept')`.
 - Każdy test zaczynaj od `app.open()`, które przekazuje oba ustawienia.
 - Argumenty, które przełączają tryb buildu, w praktyce zmieniają aplikację.
-  Nadaj każdemu trybowi osobne `app.identity`, żeby nagrania z różnych
+  Nadaj każdemu trybowi osobne `appIdentity` targetu, żeby nagrania z różnych
   trybów się nie mieszały.
 
 Żeby w jednym teście uruchomić aplikację z własnymi ustawieniami, przekaż
@@ -151,28 +156,33 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 Build deweloperski (`expo-dev-client`) startuje na ekranie dev launchera
 i pobiera JavaScript z serwera deweloperskiego. Na symulatorze iOS poniższe
 argumenty uruchomieniowe od razu otwierają aplikację z serwera i wyłączają
-dev menu, jego ekran onboardingu i pływający przycisk. `app.command`
-uruchamia serwer:
+dev menu, jego ekran onboardingu i pływający przycisk. Usługa
+[`server()`](/reference/config#server) uruchamia serwer. Z `autoStart: false`
+uruchamia ją tylko przebieg, który testuje target wymieniający ją w `needs`:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 
+const metro = server({ executable: 'npx', args: ['expo', 'start', '--port', '8081'], port: 8081, host: 'localhost', readyPath: '/status', autoStart: false });
+
 export default {
+  services: { metro },
   targets: [
     {
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: [
-          '--initialUrl', 'http://localhost:8081',
-          '-EXDevMenuShowsAtLaunch', 'NO',
-          '-EXDevMenuIsOnboardingFinished', 'YES',
-          '-EXDevMenuShowFloatingActionButton', 'NO',
-        ],
-        command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
-        readyUrl: 'http://localhost:8081/status',
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: [
+            '--initialUrl', 'http://localhost:8081',
+            '-EXDevMenuShowsAtLaunch', 'NO',
+            '-EXDevMenuIsOnboardingFinished', 'YES',
+            '-EXDevMenuShowFloatingActionButton', 'NO',
+          ],
+        },
+      }),
+      needs: { metro },
     },
   ],
 } satisfies E2EConfig;
@@ -508,8 +518,8 @@ const app = { bundleId: 'com.example.app' };
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app },
-    { name: 'pixel', engine: mobile({ platform: 'android' }), app },
+    { name: 'iphone', engine: mobile({ app, platform: 'ios' }) },
+    { name: 'pixel', engine: mobile({ app, platform: 'android' }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
@@ -531,8 +541,11 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   targets: [{
     name: 'iphone',
-    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
-    app: { bundleId: 'com.example.app' },
+    engine: mobile({
+      platform: 'ios',
+      device: ['iPhone 17', 'iPhone 17 Pro'],
+      app: { bundleId: 'com.example.app' },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -588,7 +601,7 @@ Target działa na jednym workerze, na urządzeniu z tej sesji, i zostawia ją
 otwartą po zakończeniu przebiegu. `app.close()` nie jest tam dostępne, bo
 zakończyłoby sesję: użyj `app.open({ restart: true })`, żeby uruchomić
 świeży proces. Otwartą sesję możesz też podać w
-`mobile({ platform: 'ios', session: 'qa' })`; zobacz
+`mobile({ platform: 'ios', session: 'qa', app: { bundleId: 'com.example.app' } })`; zobacz
 [`session`](/reference/mobile#session).
 
 ## Narzędzia agenta
@@ -605,21 +618,21 @@ import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
 const app = { bundleId: 'com.example.app' };
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app });
+const pixel = mobile({ platform: 'android', app });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app },
-    { name: 'pixel', engine: pixel, app },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: mobileTools(iphone, pixel) } },
 } satisfies E2EConfig;
 ```
 
 Wywołania trafiają do silnika, który wykonuje bieżącą próbę. `open_app`
-i `alert` zmieniają stan urządzenia, więc podczas odtwarzania z cache'u
-agent wykonuje je na żywo. Opis każdego narzędzia znajdziesz
+i `alert` zmieniają stan urządzenia, więc odtwarzanie z cache'u zatrzymuje
+się w tym miejscu i przekazuje sterowanie agentowi. Opis każdego narzędzia znajdziesz
 w [dokumentacji silnika mobilnego](/reference/mobile#agent-tools). Jak dodać
 obok nich własne narzędzia, opisuje strona [Narzędzia projektu](/tools).
 
@@ -646,8 +659,8 @@ bunx agent-device devices --platform ios
 Potem podaj w `device` nazwę telefonu albo jego id:
 
 ```ts
-mobile({ platform: 'ios', device: 'QA iPhone' })
-mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
+mobile({ platform: 'ios', device: 'QA iPhone', app: { bundleId: 'com.example.app' } })
+mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E', app: { bundleId: 'com.example.app' } })
 ```
 
 Id to wartość pokazana na tej liście: na iOS sprzętowy UDID telefonu (nie
@@ -733,7 +746,7 @@ Dla [Expo Simulators](/integrations/eas) użyj `expoSimulators()` z
 `@e2e-dev/testmu`. Dla [BrowserStack](/integrations/browserstack) użyj
 `browserstack()` z `@e2e-dev/browserstack`. Dla Androida na [E2B](/integrations/e2b) użyj `e2b()` z
 `@e2e-dev/e2b`. Dla [Revyl](/integrations/revyl) użyj `revyl()` z
-`@e2e-dev/revyl`. Dla iOS na [Argent Cloud](/integrations/argent) użyj
+`@e2e-dev/revyl`. Dla [Argent Cloud](/integrations/argent) użyj
 `argent()` z `@e2e-dev/argent-cloud`. Dla innej usługi napisz własnego dostawcę: to kilkadziesiąt
 linii kodu, jak `hostedDevices` w przykładzie poniżej:
 
@@ -747,8 +760,9 @@ mobile({
 - Każdy worker rezerwuje własną sesję, a usługa nalicza opłaty przez cały
   czas trwania sesji. Nie ustawiaj `workers` wyżej, niż zestaw testów jest
   w stanie wykorzystać.
-- Cache odtwarzania używa `app.bundleId` jako klucza, więc nagrania
-  zrobione lokalnie odtwarzają się na urządzeniach w chmurze.
+- Cache odtwarzania nie uzależnia klucza od urządzenia, więc nagrania
+  zrobione lokalnie odtwarzają się na urządzeniach w chmurze pod tą samą
+  nazwą targetu i `appIdentity`.
 - Zarezerwowane urządzenia przechodzą wstępne uruchomienie (warm-up)
   równolegle, zanim ruszy pomiar czasu testu.
 
@@ -774,14 +788,14 @@ export interface DeviceLease {
   readonly device?: string;
   /** Device to select inside that daemon by the id agent-device lists it under: a simulator UDID or an Android serial. */
   readonly deviceId?: string;
-  /** Bundle id or package the provider installed itself; skips the target's `app.appPath`. */
+  /** Bundle id or package the provider installed itself; skips the engine's `app.appPath`. */
   readonly installedApp?: string;
 }
 ```
 
 **`acquire`** wykonuje się dla wszystkich slotów workerów naraz, w procesie
 runnera. Żądanie zawiera `platform`, `runId`, `targetName`, `slot`, `slots`, `app`
-(`app.bundleId` targetu), ustaloną ścieżkę `appPath`, `agentDeviceVersion`
+(`app.bundleId` silnika), ustaloną ścieżkę `appPath`, `agentDeviceVersion`
 (dla usługi, która uruchamia daemon w wybranej wersji), `projectRoot`,
 `env`, `signal` do przerywania i `log`, który trafia do reportera.
 
@@ -1000,7 +1014,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | `test.setup` zapisuje sesję, `session:` ją przywraca | Lokalne symulatory iOS (kontener aplikacji, App Groups, preferencje, keychain całego symulatora) i lokalne emulatory albo urządzenia z Androidem (`/data/data/<package>` przez `run-as` dla buildów debugowalnych albo root na emulatorach Google APIs) oraz każdy `DeviceProvider` implementujący `storage`. Wymaga wcześniej zainstalowanego `app.bundleId` w formacie reverse-DNS. Wbudowany lokalny backend nie obsługuje fizycznych urządzeń z iOS (`DeviceProvider` ze `storage` sam określa obsługiwane urządzenia); dostawcy w chmurze bez `storage` nie mogą zapisywać sesji. |
 | Wpisywanie sekretów | `type_secret` i `screen.getByLabel(...).fill(secret)` wpisują zadeklarowane sekrety do zabezpieczonych pól |
 | `--video` zapisuje screencast WebM | `--video` zapisuje MP4 z ekranu urządzenia (`videoTouches: true` pokazuje tapnięcia) albo zachowuje własne nagranie dostawcy urządzeń |
-| Cache wiąże wpisy ze ścieżką strony | Cache wiąże wpisy z `<bundle id> / <screen title>`. iOS używa tytułu paska nawigacji albo, gdy paska nie ma, [górnego nagłówka](/reference/mobile#replay-cache-on-a-device). Android używa tytułu paska narzędzi (toolbar) |
+| Cache wiąże wpisy ze ścieżką strony | Cache wiąże wpisy z aplikacją i tytułem ekranu, np. `app / Settings`. iOS używa paska nawigacji albo [górnego nagłówka](/reference/mobile#capabilities), a Android używa paska narzędzi (toolbar) |
 
 ### Znane ograniczenia urządzeń
 

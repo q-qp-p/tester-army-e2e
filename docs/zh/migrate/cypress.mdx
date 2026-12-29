@@ -13,7 +13,7 @@ export const migrationPrompt = `将这个项目的 Cypress 测试迁移到 e2e�
 2. 保留我已选择或已配置的提供方。如果我尚未选择，在提供本地模型或 API 访问选项之前，先询问要使用哪种登录方式（Claude Code、Codex、GitHub Copilot 或其他订阅）。在配置或编写测试前停止并等待我的回复。仅在明确要求时才只使用定位器，即使没有 API 密钥也是如此。
 3. 如需新建配置，在测试项目中运行 \`npx e2e init --yes --gateway <id>\`（或对应的 pnpm 或 bun 命令）。从 \`e2e init --help\` 中选择 \`<id>\`，或使用 \`--gateway none\` 仅启用定位器。
 4. 遵循 e2e 技能（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\` 或 \`node_modules/e2e/skills/e2e/SKILL.md\`）。对于新的提供方，完成配置并显示所需的登录命令。如果提示需要登录，等待我完成登录。
-5. 将 \`cypress.config.*\` 迁移到 e2e 配置：将 \`baseUrl\` 和开发服务器命令设为测试目标的 \`app\`；如果测试文件通过 \`data-cy\` 选择元素，设置 \`web({ testIdAttribute: 'data-cy' })\`，让 \`screen.getByTestId\` 读取它。两个测试套件并行运行期间，保留 Cypress 的安装。
+5. 将 \`cypress.config.*\` 迁移到 e2e 配置：\`baseUrl\` 变为 \`web({ app: { url } })\`，由测试套件启动的开发服务器变为一个 \`server()\` 服务并通过 \`web({ app: { service } })\` 打开；如果测试文件通过 \`data-cy\` 选择元素，设置 \`web({ testIdAttribute: 'data-cy' })\`，让 \`screen.getByTestId\` 读取它。两个测试套件并行运行期间，保留 Cypress 的安装。
 6. 安装依赖项。
 7. 列出 Cypress 端到端测试文件，询问我先迁移哪一个。建议选择经常失败或使用 \`cy.wait(ms)\` 等待的文件。组件测试在 e2e 中没有对应功能，留在 Cypress 中。
 8. 根据指南中的表格，将该测试文件改写为 \`tests/\` 下的 \`.e2e.ts\` 文件（e2e 默认运行 \`tests/**/*.e2e.ts\`），每行一个带 await 的调用。迁移测试前，检查“e2e 尚未提供的功能”：使用“当前替代方式”中的方法，或将测试留在 Cypress 中并说明原因。原来 \`cy.contains\` 匹配文本片段的地方，传入 \`{ exact: false }\`。将每个 \`cy.wait(ms)\` 替换为对测试所等待状态的断言。
@@ -37,12 +37,12 @@ e2e 用在 Node 中运行的异步 TypeScript 测试替换 Cypress 命令链。�
 
 | Cypress | e2e |
 | --- | --- |
-| `baseUrl`、`start-server-and-test` | 测试目标上的 `app: { url, command }`，参阅[启动应用](/web#starting-your-app) |
+| `baseUrl`、`start-server-and-test` | `web({ app: { url } })`，或使用 `web({ app: { service } })` 打开的 `server()` 服务，参阅[启动应用](/web#starting-your-app) |
 | `data-cy` 选择器 | `web({ testIdAttribute: 'data-cy' })`，然后使用 `screen.getByTestId` |
-| `viewportWidth`、`viewportHeight`、`cy.visit(url, { auth, headers })` | `web({ viewport, headers })` 和 `app: { url, basicAuth }` |
+| `viewportWidth`、`viewportHeight`、`cy.visit(url, { auth, headers })` | `web({ viewport, app: { url, basicAuth, headers } })` |
 | `retries: { runMode: 2, openMode: 0 }` | `retries: process.env.CI ? 2 : 0`，仅接受数字 |
 | `env`、`Cypress.env()`、`cypress.env.json` | `process.env`；登录值放入 `credentials` 和 `secrets`，参阅[身份验证](/authentication) |
-| `cypress run --browser firefox` | 使用 `web({ browser: 'firefox' })` 的测试目标，通过 `--target <name>` 运行 |
+| `cypress run --browser firefox` | 使用 [`web({ browser: 'firefox' })`](/reference/web#browser) 的测试目标 |
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -50,8 +50,7 @@ import { web } from '@e2e-dev/web';
 
 export default {
   targets: [{
-    engine: web({ testIdAttribute: 'data-cy' }),
-    app: { url: 'http://localhost:3000' },
+    engine: web({ testIdAttribute: 'data-cy', app: { url: 'http://localhost:3000' } }),
   }],
 } satisfies E2EConfig;
 ```
@@ -106,7 +105,7 @@ describe('todos', () => {
 | `.should($el => ...)` | 对多条断言使用 [`expect(fn).toPass()`](/reference/expect#retrying-a-block)。对单个变化的值使用 [`expect.poll`](/reference/expect#polling-a-value) |
 | `have.text`、`contain`、`have.value`、`have.attr`、`have.length`、`not.exist` | `toHaveText`、`toContainText`、`toHaveValue`、`toHaveAttribute`、`toHaveCount(n)`、`toHaveCount(0)` |
 | `cy.url().should('include', p)`、`cy.title()` | `expect(screen).toHaveURL(/p/)`、`expect(screen).toHaveTitle(t)` |
-| `Cypress.browser.name`、`.family`、`Cypress.isBrowser('firefox')`、`Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata)、`context.metadata.browser === 'firefox'`、`context.metadata.version`。Chrome、Edge 和 Electron 均为 `chromium`。要跳过测试，在测试体中使用 `test.skip(context.metadata.browser === 'firefox', reason)` |
+| `Cypress.browser.name`、`.family`、`Cypress.isBrowser('firefox')`、`Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata)（值为 `chromium`、`firefox` 或 `webkit`）以及 `context.metadata.version` |
 | `Cypress.platform`、`Cypress.arch` | `process.platform`、`process.arch`。测试在 Node 中运行 |
 | `cy.intercept('/api/users', body)` | `context.route('**/api/users', route => route.fulfill({ json: body }))`，相对应用 URL 解析的 URL glob |
 | `cy.intercept('POST', '/api/users', body)` | `context.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |

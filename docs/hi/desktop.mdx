@@ -90,7 +90,7 @@ Mac पर, अगर प्रोजेक्ट में अभी कोई 
 
 ## अपने ऐप को टारगेट करें
 
-टारगेट के `app.appPath` में macOS पर एक बिल्ट `.app` बंडल, या Windows पर एक
+इंजन के `app.appPath` में macOS पर एक बिल्ट `.app` बंडल, या Windows पर एक
 `.exe` सेट करें। या किसी इंस्टॉल हुए ऐप के लिए `app.bundleId` सेट करें: macOS पर
 उसका बंडल id या नाम, जैसे `com.apple.calculator`, या Windows पर एक्ज़ीक्यूटेबल का
 नाम, जैसे `mspaint`, जिसे पहले रजिस्ट्री के App Paths में और फिर `PATH` में ढूँढा
@@ -112,8 +112,7 @@ export default {
   targets: [
     {
       name: 'mac',
-      engine: desktop(),
-      app: { appPath: 'build/MyApp.app' },
+      engine: desktop({ app: { appPath: 'build/MyApp.app' } }),
     },
   ],
   credentials: {
@@ -229,10 +228,10 @@ await expect(screen.getByRole('menuitem', 'Focus 25:00')).toBeVisible();
 | हिस्सा | डेस्कटॉप टारगेट पर |
 | --- | --- |
 | इनपुट | ऐप बैकग्राउंड में चलता है। एक्शन macOS Accessibility API या Windows UI Automation का इस्तेमाल करते हैं, इसलिए आपका माउस और कीबोर्ड खाली रहते हैं। Windows पर कुछ एक्शन फिर भी ऐप को आगे ला सकते हैं, जैसे WPF और WinUI ऐप्स में और एडमिनिस्ट्रेटर के रूप में चल रहे ऐप में। जो ऐप्स बैकग्राउंड में विंडो नहीं खोलते, जैसे डॉक्यूमेंट-आधारित ऐप्स, उन्हें `--headed` या `physicalInput: true` चाहिए होता है। [इनपुट](/reference/desktop#input) देखें। |
-| फ़िज़िकल इनपुट | `doubleTap`, `hover`, और कोऑर्डिनेट टैप के लिए `desktop({ physicalInput: true })` चाहिए होता है, जो ऐप को आगे ले आता है और असली पॉइंटर और कीबोर्ड इस्तेमाल करता है। [फ़िज़िकल इनपुट](/reference/desktop#physical-input) देखें। |
+| फ़िज़िकल इनपुट | `doubleTap`, `hover`, कोऑर्डिनेट टैप, और `screen.mouse` (`move`, `down`, `up`) के लिए `desktop({ physicalInput: true })` चाहिए होता है, जो ऐप को आगे ले आता है और असली पॉइंटर और कीबोर्ड इस्तेमाल करता है। [फ़िज़िकल इनपुट](/reference/desktop#physical-input) देखें। |
 | क्लिपबोर्ड | macOS पर, Copy या Cut दबाने वाले टेस्ट या सेशन के ख़त्म होने पर e2e आपका क्लिपबोर्ड वापस रख देता है। Windows पर, Copy या Cut आपके क्लिपबोर्ड को बदल देता है। [क्लिपबोर्ड](/reference/desktop#clipboard) देखें। |
 | कीबोर्ड के बटन | `press` और टाइपिंग सिर्फ़ ऐप की key विंडो के फ़ोकस्ड कंट्रोल तक ही पहुँचते हैं। जो शॉर्टकट ऐप क्विट करते हैं, या सेशन लॉक या लॉग आउट करते हैं, जैसे macOS पर `ControlOrMeta+q` और Windows पर `Alt+F4`, वे ब्लॉक रहते हैं: ऐप बंद करने के लिए `app.close()` इस्तेमाल करें। `ControlOrMeta` macOS पर Command और Windows पर Control होता है, और कुछ शॉर्टकट को `physicalInput` चाहिए होता है। [कीबोर्ड के बटन](/reference/desktop#keys) देखें। |
-| सेलेक्ट | `selectOption` इंडेक्स से नहीं, बल्कि ऑप्शन के लेबल से मैच करता है। एडिट हो सकने वाले कॉम्बो बॉक्स के लिए इसकी जगह `fill()` इस्तेमाल करें। [सेलेक्ट](/reference/desktop#select) देखें। |
+| सेलेक्ट | `selectOption` इंडेक्स से नहीं, बल्कि ऑप्शन के लेबल से मैच करता है, और जब उपलब्ध ऑप्शन एक्सपोज़ हों और कोई मैच न मिले, तो उनकी लिस्ट दिखा सकता है। एडिट हो सकने वाले कॉम्बो बॉक्स पर यह मैच करने वाले प्रीसेट ऑप्शन चुनता है; कस्टम वैल्यू के लिए `fill()` इस्तेमाल करें। [सेलेक्ट](/reference/desktop#select) देखें। |
 | विंडो | `screen` ऐप की [पहली विंडो](#work-with-several-windows) को पढ़ती है, उसकी शीट और खुले मेन्यू के साथ। मिनिमाइज़ की गई विंडो और अपनी लिस्ट से स्क्रॉल करके बाहर जा चुकी रो छिपी हुई पढ़ी जाती हैं, इसलिए `getByRole` उन्हें छोड़ देता है। [विज़िबिलिटी](/reference/desktop#visibility) देखें। |
 | पढ़ना | अगर रीड के समय स्क्रीन लॉक मिले, तो रीड तुरंत फ़ेल हो जाता है। अगर विंडो इतनी गहरी या इतनी बड़ी हो कि पूरी न पढ़ी जा सके, तो लोकेटर गलत नेगेटिव नतीजा देने के बजाय टाइमआउट तक रीट्राई करते रहते हैं। [विंडो पढ़ना](/reference/desktop#reading-a-window) देखें। |
 | मेन्यू बार | ऐप के अपने मेन्यू (File, Edit) अभी पढ़े नहीं जा सकते; उनके आइटम को कीबोर्ड शॉर्टकट (`press`) से चलाएँ। इसके [स्टेटस आइटम](#test-a-menu-bar-app) पढ़े जा सकते हैं। |
@@ -241,10 +240,10 @@ await expect(screen.getByRole('menuitem', 'Focus 25:00')).toBeVisible();
 | स्क्रॉलिंग | `scrollTo(edge)` सपोर्टेड नहीं है। इसकी जगह `scrollUntilVisible` इस्तेमाल करें। |
 | स्टेट | `context.storage.clear()` और `screen.back()` अभी सपोर्टेड नहीं हैं, और न ही `test.setup` सेशन या `video: 'on'`। |
 | जो सपोर्टेड नहीं है | `getByPlaceholder`, `toBeInViewport`, `toBeEmpty`, `blur`, `longPress`, `dragTo`, `setInputFiles`, टैप `modifiers`, और `selectOption({ index })` यह बताते हुए फ़ेल होते हैं कि वे सपोर्टेड नहीं हैं। |
-| सीक्रेट | पासवर्ड फ़ील्ड कभी अपनी वैल्यू नहीं दिखाते और स्क्रीनशॉट में काले रंग से ढक दिए जाते हैं। जो स्क्रीनशॉट किसी पासवर्ड फ़ील्ड को न ढक पाए, वह सेव होने के बजाय फ़ेल हो जाता है। |
+| सीक्रेट | पासवर्ड फ़ील्ड ट्री में कभी अपनी वैल्यू नहीं दिखाते। स्क्रीनशॉट उन्हें वैसे ही दिखाते हैं जैसा ऐप उन्हें ड्रॉ करता है। |
 
-`desktop()` चार ऑप्शन लेता है: `snapshot`, `physicalInput`, `settle`, और
-`maxDepth`। [ऑप्शन](/reference/desktop#options) देखें।
+`desktop()` `app` में ऐप लेता है, और `snapshot`, `physicalInput`, `settle`,
+`maxDepth`, और `attach` ऑप्शन लेता है। [ऑप्शन](/reference/desktop#options) देखें।
 
 ## आगे
 

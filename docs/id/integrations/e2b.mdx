@@ -54,8 +54,7 @@ export default {
   targets: [
     {
       name: 'android',
-      engine: mobile({ platform: 'android', device: e2b() }),
-      app: { bundleId: 'com.example.app', appPath: 'build/app-debug.apk' },
+      engine: mobile({ platform: 'android', device: e2b(), app: { bundleId: 'com.example.app', appPath: 'build/app-debug.apk' } }),
     },
   ],
   workers: 4,
@@ -88,9 +87,8 @@ bun add -d e2e @e2e-dev/web @e2e-dev/e2b e2b
 ```
 </CodeGroup>
 
-Bangun template browser sekali, dari image Playwright. Gunakan tag image
-sesuai versi Playwright yang dipakai `@e2e-dev/web` Anda, dan beri template
-memori 4 GB, seperti di bawah:
+Bangun template browser sekali, dari image Playwright yang menyertakan
+Chromium. Beri template memori 4 GB, seperti di bawah:
 
 ```ts title="build-template.ts"
 import { Template, defaultBuildLogger } from 'e2b';
@@ -115,8 +113,7 @@ export default {
   targets: [
     {
       name: 'e2b-web',
-      engine: web({ browser: e2bBrowsers() }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: e2bBrowsers(), app: { url: 'https://staging.example.com' } }),
     },
   ],
   workers: 4,

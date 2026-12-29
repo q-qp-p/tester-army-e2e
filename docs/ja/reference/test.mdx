@@ -264,11 +264,13 @@ test('exports a PDF', { fail: 'PDF export is broken' }, async ({ screen }) => {}
 - インフラのエラー、中断、`beforeAll` や `afterAll` の失敗、`INVALID_ARGUMENT` のような API の誤用は、引き続きテストを失敗させます。
 - 期待どおりの失敗はリトライしません。予期しない成功はリトライします。
 - スキップはこの印より優先されます。
+- テストが期待どおりに失敗した場合、read-write 実行は最後に成功したチェック以降の `agent.act` ステップの記録を保持しません。[新規保存を行わず既存の記録を削除する](/cache#when-a-recording-is-written)ため、[`--strict-cache`](/cache#fail-on-a-stale-recording) のもとではそのステップが `REPLAY_MISSING` でテストを失敗させます。そのステップと期待する失敗の間に成功するチェックを入れてください。ステップ自体が期待する失敗である場合は、そのテストを strict 実行から外してください。
 
 | エラー | 発生条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 実行中のテスト、そのフック、またはそのフィクスチャ内で、条件に Promise または関数を渡した場合。 |
 | `INVALID_ARGUMENT` | セットアップテスト、直列実行グループのメンバー、`afterEach` フック、フィクスチャの後処理で、真と評価される条件を指定した場合。 |
+| `INVALID_ARGUMENT` | テスト終了後も動き続けているコードから呼び出した場合。 |
 | `COLLECTION_ERROR` | 条件付きの形式をテスト本体の外で呼び出した場合、または直列実行グループ内で `fail` オプションを使った場合。 |
 
 #### `test.setTimeout`
@@ -357,7 +359,7 @@ test.only('pays', async ({ screen }) => {
 });
 ```
 
-ほかのテストは `filtered` と報告します。ファイル引数と `--selection` は、どのテストに絞れるかを制限します。CI では、その範囲内に対象を絞ったテストがあると、`ONLY_IN_CI` で実行が失敗します。グループ内のすべてのテストに絞るには [`describe.only`](#describe-only) を使います。
+ほかのテストは `filtered` と報告します。ファイル引数、`--selection`、および選択されたターゲットの `tests`・`grep`・`grepInvert` が、どのテストに絞れるかを制限します。CI では、その範囲内に対象を絞ったテストがあると、`ONLY_IN_CI` で実行が失敗します。グループ内のすべてのテストに絞るには [`describe.only`](#describe-only) を使います。
 
 #### `test.setup`
 
@@ -657,7 +659,7 @@ test('checks out', { retries: 2 }, async ({ screen }) => {}); // default: config
 
 #### `tags`
 
-`--tag` で選択するためのタグです。すべての階層のタグを結合します。
+`--tag` と `--exclude-tag` は、テストおよびそれを囲むグループの元のタグと照合します。テスト一覧やレポートでは、タグ内の登録済みシークレットがマスキングされます。
 
 ```ts
 describe('checkout', { tags: ['billing', 'smoke'] }, () => {});
@@ -684,7 +686,7 @@ describe('legacy checkout', { fail: 'old payment form' }, () => {});
 
 #### `only`
 
-ローカルでこのテスト、またはグループ内のすべてのテストに実行対象を絞ります（[`describe.only`](#describe-only) を参照）。CI では `ONLY_IN_CI` で拒否します。
+ローカルでこのテスト、またはグループ内のすべてのテストに実行対象を絞ります（[`describe.only`](#describe-only) を参照）。CI では、選択されたターゲットの `tests` と `grep` に含まれるテストに対して `ONLY_IN_CI` で拒否します（[`targets`](/reference/config#targets) を参照）。
 
 ```ts
 test('pays', { only: true }, async ({ screen }) => {});
@@ -817,6 +819,7 @@ describe('checkout', { serial: true }, () => {
 - メンバーには、直列実行の `describe` またはそれを囲むグループの `trace` と `video` を適用します。動画はグループの試行ごとに 1 本記録します。
 - ファイルの読み込みやセッションの起動に失敗し、グループの試行が始まらないこともあります。その場合、最初のメンバーをそのエラーで失敗にし、残りは原因 `serial-predecessor-failed` でスキップします。起動中に実行が中断された場合は、代わりに全メンバーをスキップします。
 - リトライが中断された場合や、メンバーの実行まで到達しなかった場合、各メンバーは最後に実行された試行の判定と所要時間を保持します。
+- メンバーが失敗し、かつ `afterAll` も失敗した場合、グループはリトライせずに停止します。レポートにはメンバーの失敗とフックのエラーの両方が残ります。
 
 | エラー | 発生条件 |
 | --- | --- |
@@ -925,13 +928,13 @@ test.setup('authenticate', { sessions: ['member', 'admin'] }, async ({ session }
 
 #### `services`
 
-設定の [`services`](/reference/config#services) が yield した値を、名前をキーにして保持します。各ワーカーまたは `e2e mcp` セッションはデータのコピーを受け取ります。yield された各関数は、サービスを起動したプロセス（ランナーまたは `e2e mcp` サーバー）で元の関数を呼び出し、結果のコピーを返す非同期関数になります。
+設定の [`services`](/reference/config#services) が yield した値を、名前をキーにして保持します。各ワーカーまたはライブセッション（`e2e mcp` または `e2e session`）はデータのコピーを受け取ります。yield された各関数は、サービスを起動したプロセス（ランナー、`e2e mcp` サーバー、または `e2e session` デーモン）で元の関数を呼び出し、結果のコピーを返す非同期関数になります。
 
 ```ts
-import { expect, test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest, expect } from 'e2e';
+import config from '../e2e.config.ts';
 
-const test = base.extend<{}, {}, typeof config>();
+const test = createTest(config);
 
 test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
@@ -949,7 +952,7 @@ test('signing up sends one welcome email', async ({ screen, services }) => {
 
 すべてのワーカーが各サービスの 1 つのインスタンスを共有するため、テストは他のテストが作成した状態を観測できます。
 
-[`autoStart: false`](/reference/config#services) のサービスは、[`needs`](/reference/config#needs) にそのサービスを列挙したターゲットでのみ利用でき、それ以外のターゲットでは `undefined` になります。
+[`autoStart: false`](/reference/config#autostart) のサービスは、[`app: { service }`](/reference/config#a-served-app) でそれを開くターゲット、または [`needs`](/reference/config#needs) にそのサービスを列挙したターゲットでのみ利用でき、それ以外のターゲットでは `undefined` になります。
 
 ```ts
 test('charges a card', { targets: ['shop'] }, async ({ services }) => {

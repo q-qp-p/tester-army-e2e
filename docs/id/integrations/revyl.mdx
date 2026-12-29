@@ -41,7 +41,7 @@ dapat diunduh Revyl.
 
 Atur `device: revyl({ app, device })` pada engine mobile. `app` adalah URL
 `https` build, dan `device` adalah model dari katalog Revyl. Untuk menguji
-build lokal, jangan cantumkan `app` dan atur `app.appPath` milik target.
+build lokal, jangan cantumkan `app` dan atur `app.appPath` milik engine.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -55,8 +55,8 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: revyl({ app: 'https://builds.example.com/MyApp-simulator.zip', device: 'iPhone 17 Pro Max', osVersion: 'iOS 27.0' }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
     {
       name: 'android',
@@ -64,8 +64,8 @@ export default {
         platform: 'android',
         coordinates: 'px',
         device: revyl({ app: 'https://builds.example.com/app.apk', device: 'Pixel 7' }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
   ],
   workers: 2,
@@ -77,7 +77,7 @@ Revyl menginstal `app` saat menyalakan setiap perangkat, jadi jangan cantumkan
 `app.appPath` pada target. Di Android, `bundleId` adalah nama paket aplikasi.
 
 Tanpa `app`, setiap perangkat menyala tanpa aplikasi, dan provider perangkat
-mengunggah `app.appPath` milik target ke perangkat itu dan menginstalnya di
+mengunggah `app.appPath` milik engine ke perangkat itu dan menginstalnya di
 sana: `.app` simulator iOS yang di-zip atau `.apk` Android. Jangan juga
 memanggil `app.install()` untuk build itu, karena akan mengunggahnya
 untuk kedua kalinya.
@@ -85,8 +85,7 @@ untuk kedua kalinya.
 ```ts title="e2e.config.ts"
 {
   name: 'android-local',
-  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }) }),
-  app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' },
+  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }), app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' } }),
 }
 ```
 
@@ -116,7 +115,7 @@ test('opens the cart', async ({ app, screen }) => {
 
 | Opsi | Bawaan | Tujuan |
 | --- | --- | --- |
-| `app` | tidak ada, sehingga `app.appPath` milik target yang diinstal | URL `https` build. Jalur lokal ditolak, karena Revyl tidak dapat membacanya; gunakan `app.appPath` untuk build lokal. |
+| `app` | tidak ada, sehingga `app.appPath` milik engine yang diinstal | URL `https` build. Jalur lokal ditolak, karena Revyl tidak dapat membacanya; gunakan `app.appPath` untuk build lokal. |
 | `device` | wajib | Model perangkat seperti yang dicantumkan Revyl, seperti `iPhone 17 Pro Max` atau `Pixel 7`. |
 | `osVersion` | bawaan Revyl untuk model itu | Versi OS seperti yang dicantumkan Revyl, seperti `iOS 27.0` atau `Android 14`. |
 
@@ -215,8 +214,8 @@ export default {
       engine: web({
         browser: revylBrowsers({ app: '<Revyl Web app id>', url: 'https://staging.example.com', viewport: { width: 1280, height: 800 } }),
         viewport: null,
+        app: { url: 'https://staging.example.com' },
       }),
-      app: { url: 'https://staging.example.com' },
     },
   ],
 } satisfies E2EConfig;
@@ -283,7 +282,7 @@ await expect(screen.getByText('About').first()).toBeVisible();
 - Akhiri setiap tes dengan sebuah assertion. Dalam mode `read-write`, e2e
   menyimpan langkah hanya setelah pemeriksaan lolos.
 - Untuk situs web yang di-deploy ke URL preview, atur
-  [`app.identity`](/reference/config#the-app-under-test) agar rekaman dapat
+  [`appIdentity`](/reference/config#appidentity) milik target agar rekaman dapat
   diputar ulang lintas deploy.
 - Pada perangkat, sebuah langkah hanya diputar ulang di layar tempat langkah
   itu direkam, yang dinamai menurut aplikasi dan

@@ -7,7 +7,7 @@ description: "@e2e-dev/smol के smol() ब्राउज़र प्रो�
 ---
 
 `@e2e-dev/smol` का `smol()` एक
-[ब्राउज़र प्रोवाइडर](/reference/web) है, जो आपके कंप्यूटर पर
+[ब्राउज़र प्रोवाइडर](/reference/web#hosted-browsers) है, जो आपके कंप्यूटर पर
 [smol machines](https://smolmachines.com) microVM में Chromium चलाता है। हर
 वर्कर स्लॉट एक ब्राउज़र मशीन बूट करता है। डिफ़ॉल्ट रूप से हर टेस्ट अटेम्प्ट उस
 मशीन की कॉपी-ऑन-राइट ब्रांच में चलता है, जो करीब एक सेकंड में तैयार हो जाती
@@ -42,20 +42,16 @@ bun add -d @e2e-dev/smol smolmachines
 टारगेट के `browser` को `smol()` पर सेट करें:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { smol } from '@e2e-dev/smol';
 
 export default {
+  services: {
+    app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost' }),
+  },
   targets: [
-    {
-      name: 'web',
-      engine: web({ browser: smol({ hostPorts: [3000] }) }),
-      app: {
-        url: 'http://localhost:3000',
-        command: { executable: 'npm', args: ['run', 'dev'] },
-      },
-    },
+    { name: 'web', engine: web({ browser: smol({ hostPorts: [3000] }), app: { service: 'app' } }) },
   ],
   workers: 4,
 } satisfies E2EConfig;
@@ -63,7 +59,7 @@ export default {
 
 मशीन के अंदर `localhost` खुद मशीन है। `hostPorts` आपके कंप्यूटर के वे पोर्ट
 लिस्ट करता है, जिन तक ब्राउज़र अपने `localhost` की तरह पहुँचता है। इसलिए
-`app.url` `http://localhost:3000` ही रहता है।
+`app` सर्विस जो URL देती है, `http://localhost:3000`, वह वहाँ भी काम करता है।
 
 <Warning>
 `hostPorts` कोई अलाउलिस्ट नहीं है। मशीन `host.smolvm.internal` से आपके कंप्यूटर
@@ -84,9 +80,8 @@ export default {
 डिस्कनेक्ट कर लें, और ब्राउज़र को चलता छोड़ दें।
 
 <Accordion title="Playwright से साइन इन करें">
-`playwright-core` का वही वर्शन इंस्टॉल करें जो `@e2e-dev/web` पिन करता है। आज
-यह 1.66.0 है, और अपग्रेड करते समय इसे भी मिलाते रहें। pnpm आपके कॉन्फ़िग को
-किसी डिपेंडेंसी की डिपेंडेंसी इंपोर्ट नहीं करने देता।
+`playwright-core` 1.66.0 इंस्टॉल करें, जो उसी Playwright इमेज का वर्शन है जिसे
+`smol()` बूट करता है।
 
 <CodeGroup>
 ```bash npm
@@ -144,7 +139,8 @@ smol({
 })
 ```
 
-`app.url` को `http://localhost:<port>` पर सेट करें, और कोई `app.command` न दें।
+`web({ app: { url } })` को `http://localhost:<port>` पर सेट करें, और ऐप के
+लिए कोई `server()` सर्विस न दें।
 `setup` और `start` हर मशीन बूट पर, `prepare` से पहले चलते हैं।
 
 | `app` फ़ील्ड | मतलब |
@@ -158,7 +154,7 @@ smol({
 ## स्कोप चुनें
 
 `scope: 'attempt'`, जो डिफ़ॉल्ट है, हर अटेम्प्ट को स्लॉट के वॉर्म ब्राउज़र की
-अपनी ब्रांच देता है। इसमें [हर अटेम्प्ट वाली लीज़](/reference/web)
+अपनी ब्रांच देता है। इसमें [हर अटेम्प्ट वाली लीज़](/reference/web#hosted-browsers)
 की सीमाएँ लागू होती हैं।
 
 `scope: 'worker'` पूरे रन के लिए हर वर्कर स्लॉट पर एक मशीन रखता है। हर अटेम्प्ट
@@ -181,7 +177,7 @@ smol({
 ## लोकल ब्राउज़र से क्या अलग है
 
 ब्राउज़र का back/forward कैश बंद है, इसलिए पीछे जाने पर पेज रीलोड होता है।
-`browser.waitForDownload` वैसे ही काम करता है जैसे लोकल में।
+`context.waitForDownload` वैसे ही काम करता है जैसे लोकल में।
 
 ## बची हुई मशीनें साफ़ करें
 
@@ -197,7 +193,7 @@ smol({
   <Card title="सुरक्षा" icon="shield-halved" href="/security">
     आपके कंप्यूटर पर क्या चलता है, और क्या अब भी लीक हो सकता है।
   </Card>
-  <Card title="होस्टेड ब्राउज़र" icon="globe" href="/reference/web">
+  <Card title="होस्टेड ब्राउज़र" icon="globe" href="/reference/web#hosted-browsers">
     ब्राउज़र प्रोवाइडर ब्राउज़र लीज़ पर कैसे लेता है, और `'attempt'` स्कोप की सीमाएँ।
   </Card>
 </CardGroup>

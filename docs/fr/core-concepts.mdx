@@ -82,9 +82,10 @@ permettent aussi de surveiller la préproduction ou la production avec des
 données réelles, sans les amorcer. Utilisez un compte de test, car le modèle
 voit ce qui s'affiche à l'écran. Consultez [Sécurité](/security).
 
-Dès qu'une vérification ultérieure dans le test réussit, e2e enregistre les
-actions et [les rejoue](/cache) lors de l'exécution suivante sans appel au
-modèle. Lorsque l'UI change et qu'un enregistrement ne correspond plus, l'agent
+Dès que l'étape réussit avec des vérifications qui prouvent son bon
+fonctionnement, e2e enregistre les actions et [les rejoue](/cache) lors de
+l'exécution suivante sans appel au modèle. Lorsque l'UI change et qu'un
+enregistrement ne correspond plus, l'agent
 [intervient pour s'adapter](/self-healing).
 
 Commencez par un seul appel pour le comportement testé et utilisez les libellés
@@ -92,7 +93,7 @@ affichés à l'écran. Lorsque l'étape suivante a besoin d'un état connu,
 [découpez le parcours](/agent-steps#split-a-long-flow-into-goals). Passez les
 données de test dans `params` : un [`Secret`](/authentication) garde un mot de
 passe hors de portée du modèle, et [`unique()`](/cache#what-must-match) permet à
-une valeur qui change à chaque exécution d'être tout de même rejouée.
+un champ d'utiliser une nouvelle valeur lors du rejeu.
 
 ## Assertions
 
@@ -179,8 +180,8 @@ Ou remplissez et envoyez un formulaire avec des locators, puis utilisez
   `expect` après `agent.act` détecte un objectif qui aurait réussi de la
   mauvaise manière.
 - **Les appels au modèle ajoutent de la latence, un coût et parfois des erreurs.**
-  Le [cache de rejeu](/cache) élimine l'essentiel de cela pour `agent.act`,
-  tandis que les assertions d'agent s'exécutent toujours en direct.
+  Le [cache de rejeu](/cache) permet d'éviter les appels au modèle pour les
+  actions et les assertions enregistrées sur un écran inchangé.
 
 ## Organiser les tests
 

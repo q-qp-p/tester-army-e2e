@@ -9,7 +9,7 @@ description: "テストランナーを使わずにブラウザ、デバイス、
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 await context.screen.navigate('/products/A-1001');
 console.log(await context.screen.getByTestId('sale-price').textContent());
 ```
@@ -47,8 +47,7 @@ console.log(await context.screen.getByTestId('sale-price').textContent());
 `e2e` テストの内部であっても、この関数で起動したコンテキストは自分で閉じる必要があります。ステップ、スクリーンショット、動画の自動クリーンアップやレポート記録を行うには、テストの [`launch` フィクスチャ](/reference/context#launch)を使用してください。
 
 ```ts
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   timeout: 10_000,
   artifactsDir: 'artifacts',
@@ -59,7 +58,9 @@ await using context = await launch(web(), {
 | --- | --- | --- |
 | `name` | `string` | 名前なし |
 | `overrides` | エンジン固有のオブジェクト | エンジンのデフォルト |
-| [`app`](#app) | `AppConfig` | - |
+| [`appIdentity`](#appidentity) | `string` | エンジンによるアプリ名 |
+| [`environment`](#appidentity) | `'test' \| 'staging' \| 'production'` | `'test'` |
+| [`services`](#services) | `Record<string, object>` | - |
 | `secrets` | `SecretsConfig` | - |
 | `storage` | `Blob` | - |
 | `agents` | `AgentsConfig` | - |
@@ -80,7 +81,7 @@ await using context = await launch(web(), {
 - `secrets`: `config.secrets` と同様に、名前ごとの値（各 6 文字以上）または値を返す関数です。[`secrets.get(name)`](#secrets) で読み取ります。ここで指定した値は `E2E_SECRET_<NAME>` 環境変数より優先されます。エントリーが `undefined` の場合はその環境変数を読み取ります。
 - `storage`: 同じエンジンとアプリのコンテキストで [`context.storage.get()`](#storage) が読み取った内容を、新しいコンテキストに復元します。同一プロセス内の同じ `Blob` オブジェクトは、[`storage.set`](#storage) と同じルールで検証されます。
 - `agents`: [`context.agent`](#agent) が実行するエージェントを、[`agents` エントリー](/reference/config#agents)と同様に宣言します（`{ default: { model } }`）。`defineTool` の値を直接渡してください。ツールファクトリーを受け付けるのはランナーの設定ファイルだけです。AI SDK は最初のエージェント呼び出し時に読み込まれます。
-- `cache`: [設定の `cache`](/reference/config) と同様に宣言する、`agent.act` のリプレイキャッシュです。[記録したステップをリプレイする](/core#replay-recorded-steps)を参照してください。
+- `cache`: [設定の `cache`](/reference/config) と同様に宣言する、`agent.act` と `agent.assert` のリプレイキャッシュです。[記録したステップをリプレイする](/core#replay-recorded-steps)を参照してください。
 - `headed`: ブラウザのウィンドウを表示するか、デスクトップアプリを開いたときに前面へ移動します。デバイスでは無視されます。
 - `signal` に `AbortSignal` を渡すと、このコンテキストの起動および操作をキャンセルできます。キャンセル時は進行中の起動が完了するのと返されたハンドルが閉じるのを待ち、各待機には独自のクリーンアップタイムアウトがあります。他のコンテキストは開いたままです。すでに受け取ったコンテキストは自分で閉じてください。
 - `artifactsDir`: スクリーンショット、ダウンロード、録画の保存先です。エンジンを閉じると一時ディレクトリは削除されます。削除に失敗した場合、`dispose()` は `onEvent` に `notice` として（リスナーがなければ `process.emitWarning()` で）パスと理由を通知します。reject されるのはそれ以外のクリーンアップ失敗時だけです。明示的に指定したディレクトリは残ります。
@@ -91,7 +92,7 @@ await using context = await launch(web(), {
 
 | 送出エラー | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | エンジンや名前が不正、未知のオプション、`overrides` が不正または非 JSON、`storage` や `signal` が不正、または `app` に `command` や `readyUrl` がある場合。準備済みエンジンからの起動では、`prepare()` に属する設定も拒否されます。 |
+| `INVALID_ARGUMENT` | エンジンや名前が不正、未知のオプション、`overrides` が不正または非 JSON、または `storage` や `signal` が不正な場合。準備済みエンジンからの起動では、`prepare()` に属する設定も拒否されます。 |
 | `POLICY_DENIED` | `overrides` に `Secret` が含まれている場合。 |
 | `CANCELLED` | シグナルが中断されたか、準備済みエンジンが閉じている場合。 |
 | `UNSUPPORTED_CAPABILITY` | エンジンが開いているコンテキストと並行して別のコンテキストを開けない場合。 |
@@ -99,25 +100,30 @@ await using context = await launch(web(), {
 | `SESSION_MISMATCH` | `storage` がこのプロセスで別のエンジン、エンジンバージョン、またはアプリから読み取った `Blob` である場合。 |
 | `SESSION_EXPIRED` | `storage` がこのプロセスで読み取った有効期限切れのストレージを持つ `Blob` である場合。 |
 | `SESSION_INVALID` | `storage` にエンジンが書き出したストレージが含まれていない場合。 |
-| `INVALID_CONFIG` | `app.environment` が不正、またはエンジンがアプリ設定を拒否した場合（`web()` で `app.url` がない、`mobile()` や `desktop()` で `app.bundleId` も `app.appPath` もない、`desktop()` で `app.url`、`app.permissions`、または macOS の `.app` でも Windows の `.exe` でもない `app.appPath` を指定した、あるいはエンジンが受け付けない `app` キーがある場合など）。 |
+| `INVALID_CONFIG` | 空の `appIdentity`、未知の `environment`、エンジンが拒否する `overrides`、またはエンジンの `app: { service }` に対応する `services` エントリーがない場合。`app.url` も `app.service` もない `web()` など、駆動できないアプリについてはエンジンファクトリー自体が `INVALID_CONFIG` をスローします。 |
 
 <a id="app" />
+<a id="appidentity" />
 
-##### `app`
+##### `appIdentity` と `environment`
 
-ブラウザで `screen.navigate()` が開く対象、またはデバイスやコンピューターで起動する対象を指定します。
+テスト対象アプリはエンジンファクトリーに渡します（`web({ app: { url } })`、`mobile({ platform, app: { bundleId } })`、`desktop({ app: { appPath } })`）。各エンジンの `app` フィールドは [web](/reference/web)、[mobile](/reference/mobile)、[desktop](/reference/desktop) を参照してください。
 
-| フィールド | 対象 | 意味 |
-| --- | --- | --- |
-| `url` | `web()` | アプリの URL。`screen.navigate(path)` はこれを基準にパスを解決します。 |
-| `basicAuth` | `web()` | `url` のオリジンに対する HTTP Basic 認証情報。[設定](/reference/config#basicauth)を参照してください。 |
-| `bundleId` | `mobile()`, `desktop()` | 起動するインストール済みアプリ。 |
-| `appPath` | `mobile()`, `desktop()`, `electron()` | モバイルのビルド、デスクトップの macOS `.app` または Windows `.exe`、あるいは Electron アプリのディレクトリまたはエントリーファイル。[設定](/reference/config#apppath)を参照してください。 |
-| `linkBase` | `mobile()` | `screen.navigate(path)` がパスを結合し、リンクとして開く際のベース。[設定](/reference/config#linkbase)を参照してください。 |
-| `identity` | すべて | 録画で使うアプリ名。デフォルトは、HTTP(S) の `url` ならそのオリジンとベースパス、`file:` の `url` ならそのファイルの URL、`url` がなければ `bundleId`、それもなければ `appPath`。[設定](/reference/config#appidentity)を参照してください。 |
-| [`environment`](/reference/config#environment) | すべて | 環境ごとに録画とセッションを分離します。`'test'`、`'staging'`、`'production'` を受け付けます。ローカルホスト、ファイル URL、または URL なしの場合は `'test'`、それ以外は `'production'` がデフォルトです。 |
-| `launchArguments` | `mobile()`, `desktop()`, `electron()` | アプリの起動引数。Electron では文字列のリストを受け取ります。[設定](/reference/config#launcharguments)を参照してください。 |
-| `permissions` | `web()`, `mobile()` | 許可または拒否する権限。`'all'` はエンジンが付与できるすべての権限を付与します。[設定](/reference/config#permissions)を参照してください。 |
+`appIdentity` はテスト対象アプリの名前を指定します。core は同じアプリに対してのみ記録とストレージを再利用します。指定しない場合、エンジンが[アプリに名前を付けます](/reference/config#appidentity)。実行ごとにその名前が変わる場合や、同じ `bundleId` を共有するビルドごとに記録を分けたい場合に `appIdentity` を設定してください。`environment` のデフォルトは `test` で、`test`、`staging`、`production` の記録を分離します。
+
+<a id="services" />
+
+##### `services`
+
+`web({ app: { service: 'frontend' } })` のように、ランナーのサービスをアプリとするエンジンは、起動時にそのサービスの値を `services` から読み取ります。`e2e run` の外ではサービスを自動起動しないため、自分でアプリを起動し、同じ名前で値を渡してください。`web()` には `{ url }` が必要です。
+
+```ts
+await using context = await launch(web({ app: { service: 'frontend' } }), {
+  services: { frontend: { url: 'http://localhost:5173' } },
+});
+```
+
+TypeScript ではエンジンが指定したエントリーが必須になり、指定しない場合 `launch()` と `prepare()` は何も起動する前に `INVALID_CONFIG` をスローします。
 
 <a id="timeout" />
 <a id="setdefaulttimeout" />
@@ -151,11 +157,10 @@ await using context = await launch(web(), {
 | `navigation` | `line` | アプリが自律的に移動した先。 |
 | `error` | `error` | 例外を投げるルートハンドラーなど、どの呼び出しも await していない経路で起きた失敗。すでに進行中の呼び出しを失敗させることがあります。そうでなければ、そのコンテキストへの次の呼び出しがエンジンに届く前に失敗します。`dispose()` 時点でも未処理なら破棄が失敗します。 |
 
-すべてのイベントは `app.basicAuth` のパスワードを含めシークレットが秘匿された状態で届きます。`error` はメッセージとスタックが秘匿され `cause` を除いたエラーのコピーとして届きます。`onEvent` がスローした例外や返した Promise の rejection は無視されます。
+すべてのイベントは `launch` に渡したシークレットが秘匿された状態で届きます。`error` はメッセージとスタックが秘匿され `cause` を除いたエラーのコピーとして届きます。`onEvent` がスローした例外や返した Promise の rejection は無視されます。
 
 ```ts
-await using context = await launch(web(), {
-  app: { url: 'http://localhost:3000' },
+await using context = await launch(web({ app: { url: 'http://localhost:3000' } }), {
   onEvent: (event) => {
     if (event.type === 'notice') console.log(event.message);
     if (event.type === 'error') console.error(event.error);
@@ -175,25 +180,26 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, { name: 'bob', overrides: { locale: 'de-DE' } });
 ```
 
-`launch(browser, client)` が受け取るのは `name`、`storage`、`signal`、`overrides`（`ContextOptions`）だけです。`app`、`agents`、`headed` を含むそれ以外のすべての[起動オプション](#launch)は、`prepare()`（`PrepareOptions`）に一度だけ渡してください。最初の起動でそれらの設定がすべてのクライアントに対して確定します。変更したい場合は別のエンジンを準備してください。
+`launch(browser, client)` が受け取るのは `name`、`storage`、`signal`、`overrides`（`ContextOptions`）だけです。`appIdentity`、`services`、`agents`、`headed` を含むそれ以外のすべての[起動オプション](#launch)は、`prepare()`（`PrepareOptions`）に一度だけ渡してください。最初の起動でそれらの設定がすべてのクライアントに対して確定します。変更したい場合は別のエンジンを準備してください。
 
 準備済みエンジンは、すべてのコンテキストが閉じた後も起動の合間に開いたまま維持されます。`await browser.dispose()` は残っているすべてのコンテキストを閉じ、エンジンを解放します。複数の並列起動のうち 1 つが失敗した場合を含め、自動クリーンアップには `await using` を使用してください。
 
 | 送出エラー | 条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 第 1 引数がエンジンではない、または設定にクライアント用オプションや未知のオプションが含まれている場合。 |
+| `INVALID_CONFIG` | エンジンの `app: { service }` に対応するエントリーが `services` にない場合。 |
 | `AggregateError` | 失敗した起動が残したものを含め、`dispose()` でクリーンアップ失敗が発生した場合。 |
 
 <a id="secret" />
 
 #### `secrets`
 
-`secrets.get(name)` は、`launch` に渡したシークレットのハンドルを返します。`fill`、`app.basicAuth`、エージェントのパラメーターで使用できます。`launch` に渡されていない名前をステップで使うと `SECRET_UNAVAILABLE` をスローします。
+`secrets.get(name)` は、`launch` に渡したシークレットのハンドルを返します。`fill` やエージェントのパラメーターで使用できます。`launch` に渡されていない名前をステップで使うと `SECRET_UNAVAILABLE` をスローします。
 
 ```ts
 import { secrets } from '@e2e-dev/core';
@@ -205,7 +211,7 @@ await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 
 ### Context
 
-`launch()` は `Context<Engine>` を返します。TypeScript がエンジンを推論するため、`launch(web())` では `context.cookies()`、`launch(mobile(...))` では `context.setLocale()` が利用できます。すべてのエンジンで動作するヘルパーには `@e2e-dev/core` の `Context` を、ブラウザ固有のメソッドが必要なヘルパーには `Context<WebEngine>` を使用してください。
+`launch()` は `Context<Engine>` を返します。TypeScript がエンジンを推論するため、`launch(web({ app }))` では `context.cookies()`、`launch(mobile(...))` では `context.setLocale()` が利用できます。すべてのエンジンで動作するヘルパーには `@e2e-dev/core` の `Context` を、ブラウザ固有のメソッドが必要なヘルパーには `Context<WebEngine>` を使用してください。
 
 [テストフィクスチャ](/reference/context)では `e2e` の `Context` を使用し、各コンテキストに `name` と `target` が追加されます。
 
@@ -231,12 +237,11 @@ await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 
 #### `agent`
 
-`launch` で名前付きのエージェントを設定します。テストと同じ[エージェントメソッド](/reference/agent)がプログラムでも動作します。別のエージェントを選択しない限り `default` が使われます。組み込みエージェントはモデルなしで記録をリプレイできます。モデルなしのライブ呼び出しは `MODEL_UNAVAILABLE` をスローします。
+`launch` で名前付きのエージェントを設定します。テストと同じ[エージェントメソッド](/reference/agent)がプログラムでも動作します。別のエージェントを選択しない限り `default` が使われます。組み込みエージェントはモデルなしで記録をリプレイできます。モデルを必要とする呼び出しは `MODEL_UNAVAILABLE` をスローします。
 
 ```ts
-await using cart = await launch(web(), {
+await using cart = await launch(web({ app: { url } }), {
   name: 'add-to-cart',
-  app: { url },
   agents: { shopper: { model } },
   cache: 'read-write',
 });
@@ -270,7 +275,7 @@ await cart.screen.getByText('View cart').waitFor();
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app, storage });
+await using next = await launch(web({ app }), { storage });
 ```
 
 <a id="dispose" />

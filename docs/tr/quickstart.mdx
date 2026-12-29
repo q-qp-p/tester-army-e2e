@@ -89,7 +89,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
 });
 ```
 
@@ -118,7 +118,7 @@ test('app opens', async ({ screen }) => {
 
     <Accordion title="Örnek iOS yapılandırması ve testi">
     Bu yapılandırma Vercel AI Gateway kullanır. Android için sihirbaz
-    `platform: 'android'` ve `app: { bundleId: 'com.android.settings' }` ayarlar.
+    `mobile({ platform: 'android', app: { bundleId: 'com.android.settings' } })` ayarlar.
 
 ```ts title="e2e.config.ts"
 import { defineConfig } from 'e2e';
@@ -127,7 +127,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'Settings' } }) }],
   workers: 1,
 });
 ```
@@ -281,8 +281,8 @@ bunx e2e run tests/agent.e2e.ts
 </CodeGroup>
 
 Sihirbazda **Skip for now** seçtiysen önce [bir model ekle](/models).
-Bir web testini izlemek için `--headed`, önbelleğe alınmış eylemleri yeniden
-oynatmak yerine modeli çağırmak için `--no-cache` ver.
+Bir Chromium testini izlemek için `--headed`, önbelleğe alınmış eylemleri
+yeniden oynatmak yerine modeli çağırmak için `--no-cache` ver.
 
 ### Projeyi yapılandır
 
@@ -291,30 +291,27 @@ değiştirir:
 
 | Amaç | Ayar |
 | --- | --- |
-| uygulamana yönelmek | [`app.url`](/reference/config#the-app-under-test), mobilde `app.bundleId` |
-| uygulamayı testle birlikte başlatmak | [`app.command`](/web#starting-your-app) |
+| uygulamana yönelmek | [`web({ app: { url } })`](/reference/config#the-app-under-test), mobilde `mobile({ app: { bundleId } })` |
+| uygulamayı testle birlikte başlatmak | bir [`server()`](/web#let-the-runner-start-it) servisi |
 | bir model kullanmak | [`agents.default.model`](/models) |
-| birkaç tarayıcıyı ya da cihazı test etmek | her biri için bir [`targets`](/reference/config#targets) girdisi |
+| birkaç tarayıcıyı, ekran boyutunu ya da cihazı test etmek | her biri için bir [`targets`](/reference/config#targets) girdisi |
 
 [Yapılandırma başvurusu](/reference/config); zaman aşımları, yeniden denemeler,
 worker'lar, kayıt ve reporter'lar gibi tüm anahtarları listeler.
 
 <Accordion title="Yaygın seçeneklerle örnek yapılandırma">
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-const app = {
-  url: process.env.APP_URL ?? 'http://localhost:3000',
-  command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-};
-
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // One dev server for both targets, reused when one already runs on the port.
+  services: { app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }) },
   targets: [
-    { name: 'chromium', engine: web({ viewport: { width: 1440, height: 900 } }), app },
-    { name: 'firefox', engine: web({ browser: 'firefox' }), app },
+    { name: 'desktop', engine: web({ app: { service: 'app' }, viewport: { width: 1440, height: 900 } }) },
+    { name: 'phone', engine: web({ app: { service: 'app' }, viewport: { width: 390, height: 844 } }) },
   ],
   timeout: 180_000,
   workers: 4,
@@ -323,8 +320,10 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`--target firefox` tek bir target'ı çalıştırır. Aynı `command` değerini paylaşan
-target'lar tek bir sunucu sürecini paylaşır.
+`--target phone` tek bir target'ı çalıştırır. İki target da aynı `app` servisini
+açar, bu yüzden tek bir sunucu sürecini paylaşırlar. Firefox ya da WebKit
+çalıştırmak için bir target üzerinde [`web({ browser })`](/reference/web#browser)
+ayarla.
 </Accordion>
 
 ## Sıradaki adımlar

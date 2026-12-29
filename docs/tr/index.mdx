@@ -36,17 +36,17 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
   kullanıcının hedefini anlatırsın. Arayüz değiştiğinde ajan buna uyum sağlar,
   böylece daha az testi düzeltirsin.
 - **Hızlı ve ucuz yeniden çalıştırmalar.** Bir `agent.act` adımı geçtikten ve
-  sonraki bir kontrol sonucu doğruladıktan sonra e2e
+  kontrolleri sonucu doğruladıktan sonra e2e
   [kaydedilen eylemleri önbelleğe alır](/cache). Sonraki çalıştırmalar bunları
   hiç model çağrısı yapmadan yeniden oynatır, ajana yalnızca uygulama
   değiştiğinde döner.
 
 ## Nasıl çalışır
 
-- **Target'lar.** Bir testi bir kez yaz, Chromium, Firefox, WebKit, iOS
-  simülatörleri ya da Android emülatörlerinde çalıştır. [Web motoru](/web)
-  Chromium'u CDP üzerinden (Firefox ve WebKit'i Playwright ile), [mobil motor](/mobile)
-  cihazları agent-device ile yönetir; ayrıca [kendi motorunu bağlayabilirsin](/writing-an-engine).
+- **Target'lar.** Aynı testi [web motoruyla](/web) Chromium, Firefox ya da
+  WebKit'te veya [mobil motorla](/mobile) iOS simülatörlerinde ve Android
+  emülatörlerinde çalıştır. Ayrıca
+  [kendi motorunu da bağlayabilirsin](/writing-an-engine).
 - **Ajan adımları.** `agent.act` bir hedefi tamamlar; `agent.assert`,
   `agent.waitFor` ve `agent.extract` ekranı inceler. Kendi
   [aboneliğini](/subscriptions), [API anahtarını ya da yerel modelini](/models)
@@ -69,8 +69,10 @@ model çağırmadan çalıştırabilirsin:
   `agent.act` hiçbir zaman model çağırmaz: kaydı eksik, yarım ya da eski bir
   adım başarısız olur.
 - **Deterministik kontroller.** `expect(locator)` model olmadan yerelde çalışır.
-  Yerleşik ajanla `agent.assert`, `agent.waitFor` ve `agent.extract` her zaman
-  modeli çağırır.
+  `agent.assert`, değişmeyen bir ekranda
+  [kontrolleri yeniden kullanabilir](/cache#assertion-checks). Önbellek
+  ıskalamaları için hâlâ bir model gerekir; `agent.waitFor` ve `agent.extract`
+  için de öyledir.
 
 ## Başlangıç
 

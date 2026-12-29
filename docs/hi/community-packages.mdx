@@ -69,6 +69,14 @@ reporters: ['list', costReporter({ runsPerDay: 30 })],
 
 [npm](https://www.npmjs.com/package/@waitcher/cli) · [डॉक्यूमेंटेशन और उदाहरण](https://waitcher.dev/docs/repository-workflow)
 
+### `e2e-monitor`
+
+सेल्फ़-होस्टेड सिंथेटिक मॉनिटर और शेड्यूल्ड टेस्ट रनर जो cron शेड्यूल या डिप्लॉय वेबहुक पर `e2e` टेस्ट (साधारण अंग्रेज़ी के `agent.act`/`agent.assert` स्टेप या रॉ `@e2e-dev/web` TypeScript स्क्रिप्ट) चलाता है, `.e2e` रीप्ले कैश और रन आर्टिफ़ैक्ट को वॉल्यूम पर सहेजकर रखता है, और Slack, Discord, या जेनेरिक वेबहुक अलर्ट भेजता है।
+
+मेंटेनर: [Revido](https://github.com/Revido-LLC)। 25 दिसंबर 2026 को पब्लिश हुआ वर्ज़न `0.1.0` `e2e 0.26.1` और `@e2e-dev/web 0.17.2` पर चलता है (Linux/Docker)।
+
+[GHCR इमेज](https://github.com/Revido-LLC/e2e-monitor/pkgs/container/e2e-monitor) · [रिपॉज़िटरी और सेटअप](https://github.com/Revido-LLC/e2e-monitor) · [Railway टेम्पलेट](https://railway.com/deploy/ai-e2e-monitor-e2ecom)
+
 ## संबंधित इंटीग्रेशन ढूँढें
 
 e2e टीम [होस्टेड ब्राउज़र और डिवाइस इंटीग्रेशन](/integrations), [GitHub रिपोर्टर](/github), और [बिल्ट-इन रिपोर्टर](/reference/reporters) मेंटेन करती है।

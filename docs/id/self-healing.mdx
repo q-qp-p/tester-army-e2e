@@ -5,9 +5,9 @@ description: "Pelajari cara kerja tes yang memperbaiki dirinya sendiri di e2e, s
 
 Tes yang memperbaiki dirinya sendiri tetap lolos meskipun UI berubah di bawah
 langkah `agent.act()` yang sudah direkam. e2e memutar ulang rekaman selama
-masih cocok dengan layar, lalu menyerahkannya ke agent langsung untuk
-menyelesaikan tujuan. Dalam mode `read-write`, alur yang diperbarui disimpan
-otomatis setelah assertion berikutnya lolos.
+masih cocok dengan layar, lalu menyerahkannya ke agent untuk menyelesaikan
+tujuan. Dalam mode `read-write`, alur yang diperbarui disimpan otomatis
+setelah tes lolos.
 
 Ringkasan eksekusi menghitung setiap langkah yang pulih dengan cara ini
 sebagai `handed off`:
@@ -32,13 +32,15 @@ test('applies a discount code', async ({ agent, screen }) => {
 ```
 
 1. Replay mengetik `SUMMER` ke field `Discount code` tanpa panggilan model.
-2. Replay mencari tombol yang direkam, `Apply`. Tombol itu kini bernama
-   `Redeem`, sehingga tidak ada kontrol yang cocok dalam 15 detik. Replay
-   berhenti dengan `target-not-found`.
+2. Tombol itu tidak memiliki test ID, sehingga replay mencarinya berdasarkan
+   nama yang direkam, `Apply`. Sekarang tombolnya bernama `Redeem`, sehingga
+   tidak ada kontrol yang cocok dalam 15 detik. Replay berhenti dengan
+   `target-not-found`.
 3. Agent menerima langkah itu beserta catatan tentang apa yang dilakukan
    replay. Agent membaca layar, melihat `Redeem`, dan mengetuknya.
-4. `expect` lolos. Di akhir percobaan, runner menyimpan rekaman baru, dengan
-   `Redeem` sebagai ganti `Apply`.
+4. Pemeriksaan replay milik agent lolos, begitu pula `expect`. Di akhir
+   percobaan, runner menyimpan rekaman baru, dengan `Redeem` sebagai ganti
+   `Apply`.
 5. Eksekusi berikutnya memutar ulang seluruh langkah tanpa panggilan model.
 
 Replay tidak pernah menebak. Kontrol yang direkam dan tidak lagi cocok adalah
@@ -54,16 +56,18 @@ alasan replay berhenti. Untuk langkah di atas, bunyinya:
 Cached replay already performed these recorded actions for this step:
 1. type "SUMMER" into textbox "Discount code"
 Replay stopped (target-not-found) after 1 of 2 recorded actions.
-Continue the step from the CURRENT screen state shown below — do NOT redo the actions above.
+Continue the step from the CURRENT screen state shown below. Do not redo the actions above.
 ```
 
 Prompt memberi tahu agent agar tidak mengulang tindakan itu, seperti
 pengiriman yang sudah berhasil. Dua alasan berhenti menambahkan peringatan:
 
-- `end-mismatch`: setiap tindakan berjalan, tetapi replay tidak dapat
-  menunjukkan bahwa tindakan itu menghasilkan hasil yang direkam. Hasilnya
-  tidak muncul, atau sudah ada di layar sebelum replay bertindak. Agent
-  diminta memeriksa apakah langkah itu berefek sebelum bertindak.
+- `end-mismatch`: hasilnya sudah tampak sebelum tindakan, alert tak terduga
+  muncul, atau [pemeriksaan replay](/cache#replay-checks) akhir gagal. Sebelum
+  replay dimulai, rekaman otomatis membiarkan agent bertindak secara normal.
+  Pada rekaman yang diedit atau setelah tindakan yang diputar ulang, agent
+  hanya membaca layar untuk memutuskan apakah langkah itu sudah berefek. Agent
+  tidak dapat mengirim pembayaran kedua selama penyerahan ini.
 - `action-uncertain`: sebuah tindakan gagal, dan mungkin sudah sampai ke
   aplikasi. Agent diminta memeriksa state saat ini sebelum mencoba sesuatu
   yang serupa lagi.
@@ -77,11 +81,12 @@ pemberitahuan.
 
 ## Bagaimana rekaman memperbaiki dirinya
 
-Langkah yang pulih menyimpan rekaman baru dalam mode `read-write` setelah
-pemeriksaan verifikasi berikutnya (seperti assertion locator atau engine, atau
-`agent.assert()`) lolos. Jika tidak, entri yang usang dihapus, misalnya bila
-langkah itu gagal, tidak dikonfirmasi oleh pemeriksaan berikutnya, tidak
-mengubah apa pun di layar, atau memerlukan perbaikan setelah `end-mismatch`.
+Langkah yang pulih menyimpan rekaman baru dalam mode `read-write` ketika
+[pemeriksaan replay](/cache#replay-checks)-nya lolos dan tes lolos. Jika
+tidak, entri yang usang dihapus, misalnya bila langkah gagal atau tidak
+memiliki pemeriksaan yang valid. Rekaman yang Anda
+[edit sendiri](/cache#review-and-edit-recordings) tidak pernah ditimpa atau
+dihapus.
 
 Jika eksekusi dibatalkan atau model tidak dapat dijangkau, entri yang ada
 tetap utuh. Lihat
@@ -107,7 +112,7 @@ mengapa replay berhenti. [Halaman trace](/debugging#traces) menampilkannya di
 bawah langkah:
 
 ```text
-cache: replayed 1 of 2 recorded actions, then the agent took over: a recorded target is not on the screen; recorded with `openai/gpt-6-luna-fast`; at action 2 of 2, tap button "Apply"; recording saved (`.e2e/cache/<entry>.json`)
+cache: replayed 1 of 2 recorded actions, then the agent took over: a recorded target is not on the screen; recorded with `openai/gpt-6-luna-fast`; at action 2 of 2, tap button "Apply"; recording saved (`.e2e/cache/*.<key-prefix>.replay.yaml`)
 ```
 
 `agent.act()` mengembalikan catatan yang sama, tanpa `write`, sebagai

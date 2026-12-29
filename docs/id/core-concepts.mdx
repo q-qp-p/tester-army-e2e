@@ -82,17 +82,17 @@ produksi dengan data nyata, tanpa mengisi data awal. Gunakan akun tes di
 sana, karena model melihat apa yang ada di layar. Lihat
 [Keamanan](/security).
 
-Setelah pemeriksaan berikutnya dalam tes lolos, e2e merekam tindakannya dan
-[memutarnya ulang](/cache) pada eksekusi berikutnya tanpa panggilan model.
-Ketika UI berubah dan rekaman tidak lagi cocok, agent
+Setelah langkah lolos dengan pemeriksaan yang membuktikan hasilnya, e2e
+merekam tindakannya dan [memutarnya ulang](/cache) pada eksekusi berikutnya
+tanpa panggilan model. Ketika UI berubah dan rekaman tidak lagi cocok, agent
 [turun tangan untuk menyesuaikan](/self-healing).
 
 Mulailah dengan satu panggilan untuk perilaku yang diuji, dan pakai nama yang
 tampil di layar. Ketika langkah berikutnya memerlukan state yang diketahui,
 [pecah alurnya](/agent-steps#split-a-long-flow-into-goals).
 Teruskan data tes di `params`: [`Secret`](/authentication) menjaga kata sandi
-tetap jauh dari model, dan [`unique()`](/cache#what-must-match) membuat nilai
-yang berubah di setiap eksekusi tetap dapat diputar ulang.
+tetap jauh dari model, dan [`unique()`](/cache#what-must-match) memungkinkan
+field memakai nilai baru saat diputar ulang.
 
 ## Assertion
 
@@ -174,8 +174,8 @@ untuk memeriksa bahwa pesan validasinya menjelaskan masalahnya.
   itu. `expect` setelah `agent.act` menangkap tujuan yang lolos dengan cara
   yang salah.
 - **Panggilan model menambah latensi, biaya, dan kesalahan sesekali.**
-  [Cache replay](/cache) menghilangkan sebagian besarnya untuk `agent.act`,
-  sedangkan assertion agent selalu berjalan langsung.
+  [Cache replay](/cache) dapat melewati panggilan model untuk tindakan dan
+  assertion yang sudah direkam pada layar yang tidak berubah.
 
 ## Atur tes
 

@@ -158,7 +158,8 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `maxDiffPixelRatio` | `0` | Proporsi piksel yang boleh berbeda, dari 0 sampai 1 |
 | `scale` | `'css'` | `'css'` menangkap satu piksel gambar per piksel CSS atau logical point; `'device'` mempertahankan piksel perangkat asli tanpa downscaling |
 | `mask` | tidak ada | Locator yang ditutupi sebelum perbandingan untuk konten yang berubah antar-eksekusi |
-| `maskColor` | `#ff00ff` | Warna kotak mask |
+| `maskRegions` | tidak ada | Persegi panjang yang ditutupi, diukur seperti `clip`, untuk konten yang tidak dijangkau locator |
+| `maskColor` | `#ff00ff` | Warna kotak `mask` dan `maskRegions` |
 | `timeout` | `expect.timeout` | Anggaran waktu assertion dalam milidetik |
 
 Untuk menetapkan toleransi pada semua pemanggilan, masukkan ke konfigurasi.
@@ -169,7 +170,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
 } satisfies E2EConfig;
 ```
@@ -178,9 +179,9 @@ Di web, e2e menghentikan animasi dan menyembunyikan kursor teks. Di iOS dan
 Android, e2e menjaga status bar tetap sama agar jam dan baterai cocok pada
 setiap eksekusi.
 
-e2e menyamarkan field aman pada setiap screenshot, termasuk setelah secret
-diisikan. Jika engine tidak dapat memastikan semua field aman telah disamarkan,
-assertion akan gagal alih-alih menyimpan gambar tanpa mask.
+e2e hanya menutupi apa yang Anda cantumkan di `mask` dan `maskRegions`.
+Screenshot yang disimpan menampilkan field kata sandi sebagaimana aplikasi
+menggambarnya, jadi tutupi setiap field yang menampilkan nilai asli.
 
 ## Selanjutnya
 

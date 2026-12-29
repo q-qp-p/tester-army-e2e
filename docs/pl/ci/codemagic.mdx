@@ -120,7 +120,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "ios"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: ios$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target ios --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -167,7 +167,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "android"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: android$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target android --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -249,12 +249,12 @@ requestów uruchamiaj bez niej. Zobacz
 [Dane uwierzytelniające modelu](/ci#model-credentials).
 </Warning>
 
-Kroki agenta nie potrzebują klucza w każdym przebiegu. Gdy późniejsze
-sprawdzenie potwierdzi wynik, e2e zapisuje, co zrobił krok `agent.act`, a
+Kroki agenta nie potrzebują klucza w każdym przebiegu. Gdy jego sprawdzenia
+potwierdzą wynik, e2e zapisuje, co zrobił krok `agent.act`, a
 kolejne przebiegi odtwarzają to z cache'u (domyślnie `.e2e/cache`) bez
 wywołania modelu. Zacommituj nagranie, a Codemagic odtworzy je w każdym
 buildzie. CI tylko odczytuje cache. Jeśli aplikacja się zmieni i nagranie
-przestanie być aktualne albo krok nie ma nagrania, agent na żywo
+przestanie być aktualne albo krok nie ma nagrania, agent
 przejmuje sterowanie i wywołuje model. Dodaj `--strict-cache`, aby zamiast tego
 krok kończył się błędem. Zobacz
 [Cache'owanie](/cache#fail-on-a-stale-recording).

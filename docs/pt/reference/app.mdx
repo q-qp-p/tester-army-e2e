@@ -170,15 +170,11 @@ Comportamento:
   guarda a `url` de origem (uma URL, um caminho de arquivo ou um nome de
   runtime como `node:...`) e os números de `line` e `column`, a partir de 1,
   quando disponíveis.
-- O e2e oculta os segredos da tentativa em `text` e `location.url` na chegada,
-  em cada chamada de `snapshot()` e antes de passar uma entrada a um listener
-  de `subscribe()`, o que abrange os segredos que o teste conhece mais tarde.
-- O e2e corta na chegada, depois da primeira ocultação, qualquer `text` ou
-  `location.url` com mais de 65.536 caracteres, de modo que o valor termine em
-  `…[cut: <n> more characters]` e tenha no máximo 65.536 caracteres.
-  Um segredo conhecido mais tarde também é ocultado quando o corte mantém só
-  os primeiros 8 ou mais caracteres dele, ou metade de um segredo com menos
-  de 16.
+- O e2e corta na chegada qualquer `text` ou `location.url` com mais de 65.536
+  caracteres, de modo que o valor termine em `…[cut: <n> more characters]` e
+  tenha no máximo 65.536 caracteres.
+- O e2e então oculta nos dois os segredos conhecidos até esse momento. A parte
+  de um segredo que fica antes de um corte não é mascarada.
 - Cada tentativa, nova tentativa, membro de um grupo serial e contexto aberto
   pela [fixture `launch`](/reference/context#launch) começa com um fluxo vazio.
 - Quando termina uma tentativa que mantém o seu
@@ -210,9 +206,9 @@ expect(await app.errors.snapshot()).toEqual([]);
   ocultação de segredos e o mesmo início vazio a cada tentativa que
   [`logs`](#logs).
 - Mantém até 500 erros e descarta o mais antigo acima desse limite.
-- O e2e oculta os segredos em `name`, `message` e `stack`, e corta cada campo
-  em 65.536 caracteres da mesma forma que o `text` de uma entrada de log. Sem
-  valor, `name` ou `stack` fica `''` por padrão.
+- O e2e corta `name`, `message` e `stack` em 65.536 caracteres cada e depois
+  oculta os segredos neles, da mesma forma que no `text` de uma entrada de log.
+  Sem valor, `name` ou `stack` fica `''` por padrão.
 - Erros não capturados não fazem um teste falhar, a menos que
   [`failOnAppError`](/reference/config#failonapperror) esteja ativo. Para fazer
   um teste falhar por causa deles, passe

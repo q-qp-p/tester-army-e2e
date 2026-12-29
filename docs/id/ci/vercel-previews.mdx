@@ -46,28 +46,25 @@ Baca `APP_URL` untuk menguji deployment. Tanpa itu, konfigurasi ini
 menjalankan aplikasi lokal Anda. Sesuaikan perintah dan port:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
 const appUrl = process.env.APP_URL;
 const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+const headers = bypassSecret ? { 'x-vercel-protection-bypass': bypassSecret } : undefined;
 
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // Without a preview URL, the runner starts the dev server.
+  services: {
+    app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true, autoStart: false }),
+  },
   targets: [
     {
-      engine: web(bypassSecret ? { headers: { 'x-vercel-protection-bypass': bypassSecret } } : {}),
-      app: {
-        identity: 'my-app',
-        environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
-        ...(appUrl
-          ? { url: appUrl }
-          : {
-              url: 'http://localhost:3000',
-              command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-            }),
-      },
+      engine: web({ app: appUrl ? { url: appUrl, headers } : { service: 'app', headers } }),
+      appIdentity: 'my-app',
+      environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
     },
   ],
 } satisfies E2EConfig;
@@ -132,8 +129,8 @@ jobs:
       - run: npm ci
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          path: ~/.cache/e2e/browsers
+          key: e2e-browsers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - run: npx e2e-web install chromium --with-deps
 
       - name: Run e2e against the deployment
@@ -185,14 +182,16 @@ aktif. Samakan nama status di Vercel dan di workflow. Lihat
 ## Gunakan ulang rekaman agent
 
 Commit [`.e2e/cache`](/cache#commit-the-replay-cache) untuk memutar ulang
-langkah `agent.act` yang sudah direkam di CI. `app.identity` yang tetap dan
-lingkungan `test` pada konfigurasi memungkinkan eksekusi lokal dan preview
-berbagi rekaman di berbagai URL. Produksi memakai entri cache-nya sendiri
-karena lingkungannya berbeda.
+langkah `agent.act` yang sudah direkam di CI. `appIdentity` yang tetap dan
+lingkungan `test` memungkinkan eksekusi lokal dan preview berbagi rekaman di
+berbagai URL. Produksi menyimpan rekamannya sendiri karena memakai lingkungan
+yang berbeda.
 
 CI membaca rekaman secara bawaan dan memanggil model saat cache tidak
-ditemukan. `agent.assert`, `agent.waitFor`, dan `agent.extract` selalu berjalan
-langsung, sehingga rekaman tidak menghilangkan kebutuhan akan kunci model.
+ditemukan. `agent.assert` menggunakan ulang rekaman yang cocok pada layar yang
+tidak berubah dan memanggil penilainya saat cache tidak ditemukan.
+`agent.waitFor` dan `agent.extract` selalu memanggil model, sehingga rekaman
+tidak menghilangkan kebutuhan akan kunci model.
 
 ## Posting hasil di pull request
 

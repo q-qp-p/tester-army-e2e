@@ -45,9 +45,9 @@ cihazı ve `appPath` derlemesini kontrol eder. `appPath` yoksa, bir cihaz açık
 
 ## Uygulamanı göster
 
-Target'ın `app.bundleId` alanını uygulamanın bundle ID'sine ya da paket adına
-ayarla. Bir test uygulamayı `app.open()` ile başlatır, `app.open({ restart: true })`
-ile yeniden başlatır.
+Uygulamanın bundle ID'sini ya da paket adını `mobile()` çağrısına
+`app.bundleId` içinde ver. Bir test uygulamayı `app.open()` ile başlatır,
+`app.open({ restart: true })` ile yeniden başlatır.
 
 Bir derlemeyi (iOS için bir `.app` paketi, Android için bir `.apk`)
 adlandırmak üzere `appPath` ekle:
@@ -55,15 +55,17 @@ adlandırmak üzere `appPath` ekle:
 ```ts
 {
   name: 'ios',
-  engine: mobile({ platform: 'ios' }),
-  app: {
-    bundleId: 'com.example.app',
-    appPath: './build/MyApp.app', // the iOS .app bundle
-  },
+  engine: mobile({
+    platform: 'ios',
+    app: {
+      bundleId: 'com.example.app',
+      appPath: './build/MyApp.app', // the iOS .app bundle
+    },
+  }),
 }
 ```
 
-Bir cihaz target'ı için `bundleId`, `appPath` ya da ikisi birden gerekir. Motor
+`mobile()` için `app.bundleId`, `app.appPath` ya da ikisi birden gerekir. Motor
 kendi başına hiçbir şey kurmaz. `app.install()` metodunu cihaz başına bir
 kez, kurulum yaptığı cihazları (`context.metadata.deviceId`) hatırlayan
 [`auto: true`](/fixtures#run-a-fixture-for-every-test) seçeneğine sahip bir
@@ -77,11 +79,14 @@ Test paketini CI'da çalıştırmak için bkz. [Mobil job'lar](/ci#mobile-jobs).
 `app.launchArguments` ve `app.permissions`, her yeni başlatmaya uygulanır.
 
 ```ts
-app: {
-  bundleId: 'com.example.app',
-  launchArguments: ['-e2e', 'YES'],
-  permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
-},
+engine: mobile({
+  platform: 'ios',
+  app: {
+    bundleId: 'com.example.app',
+    launchArguments: ['-e2e', 'YES'],
+    permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
+  },
+}),
 ```
 
 - Başlatma argümanları iOS'ta süreç argümanları, Android'de `am start`
@@ -100,7 +105,7 @@ app: {
   ayarlamayı reddeder; bu istemi `context.alert('accept')` ile kabul et.
 - Her testi ikisini de taşıyan `app.open()` ile başlat.
 - Bir derleme modunu seçen argümanlar, uygulamanın ne olduğunu değiştirir. Kayıtları
-  ayrı kalsın diye her moda kendi `app.identity` değerini ver.
+  ayrı kalsın diye her moda kendi target `appIdentity` değerini ver.
 
 Bir testi kendi argümanları ya da izinleriyle başlatmak için bunları `app.open()`
 çağrısına ver. Geçtiğin her seçenek, target'ın o değerinin tamamının yerine
@@ -142,27 +147,33 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 Bir geliştirme derlemesi (`expo-dev-client`) dev launcher'da açılır ve
 JavaScript'ini bir geliştirme sunucusundan yükler. Bir iOS simülatöründe şu
 başlatma argümanları sunucuyu doğrudan açar ve dev menüsünü, onun karşılama
-sayfasını ve yüzen düğmesini kapatır. `app.command` sunucuyu başlatır:
+sayfasını ve yüzen düğmesini kapatır. Bir [`server()`](/reference/config#server)
+servisi sunucuyu başlatır. `autoStart: false` ile sunucuyu yalnızca `needs`
+alanında adını veren bir target'ı çalıştıran çalıştırma başlatır:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 
+const metro = server({ executable: 'npx', args: ['expo', 'start', '--port', '8081'], port: 8081, host: 'localhost', readyPath: '/status', autoStart: false });
+
 export default {
+  services: { metro },
   targets: [
     {
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: [
-          '--initialUrl', 'http://localhost:8081',
-          '-EXDevMenuShowsAtLaunch', 'NO',
-          '-EXDevMenuIsOnboardingFinished', 'YES',
-          '-EXDevMenuShowFloatingActionButton', 'NO',
-        ],
-        command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
-        readyUrl: 'http://localhost:8081/status',
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: [
+            '--initialUrl', 'http://localhost:8081',
+            '-EXDevMenuShowsAtLaunch', 'NO',
+            '-EXDevMenuIsOnboardingFinished', 'YES',
+            '-EXDevMenuShowFloatingActionButton', 'NO',
+          ],
+        },
+      }),
+      needs: { metro },
     },
   ],
 } satisfies E2EConfig;
@@ -488,8 +499,8 @@ const app = { bundleId: 'com.example.app' };
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app },
-    { name: 'pixel', engine: mobile({ platform: 'android' }), app },
+    { name: 'iphone', engine: mobile({ app, platform: 'ios' }) },
+    { name: 'pixel', engine: mobile({ app, platform: 'android' }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
@@ -509,8 +520,11 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   targets: [{
     name: 'iphone',
-    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
-    app: { bundleId: 'com.example.app' },
+    engine: mobile({
+      platform: 'ios',
+      device: ['iPhone 17', 'iPhone 17 Pro'],
+      app: { bundleId: 'com.example.app' },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -562,7 +576,7 @@ AGENT_DEVICE_SESSION=qa bunx e2e run --target ios
 Target, tek bir worker ile oturumun cihazında çalışır ve çalıştırma bitince
 oturumu açık bırakır. Oturumu sonlandıracağı için `app.close()` orada
 kullanılamaz: yeni bir süreç için `app.open({ restart: true })` kullan. Açık
-bir oturumu `mobile({ platform: 'ios', session: 'qa' })` içinde de adıyla
+bir oturumu `mobile({ platform: 'ios', session: 'qa', app: { bundleId: 'com.example.app' } })` içinde de adıyla
 verebilirsin; bkz. [`session`](/reference/mobile#session).
 
 ## Ajan araçları
@@ -578,21 +592,21 @@ import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
 const app = { bundleId: 'com.example.app' };
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app });
+const pixel = mobile({ platform: 'android', app });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app },
-    { name: 'pixel', engine: pixel, app },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: mobileTools(iphone, pixel) } },
 } satisfies E2EConfig;
 ```
 
 Çağrılar, mevcut denemeyi çalıştıran motora gider. `open_app` ve `alert` cihaz
-durumunu değiştirir; bu yüzden ajan bunları önbellek yeniden oynatması sırasında
-canlı çalıştırır. Her aracı [mobil motor başvurusu](/reference/mobile#agent-tools)
+durumunu değiştirir; bu yüzden önbellek yeniden oynatması orada durur ve ajana
+devreder. Her aracı [mobil motor başvurusu](/reference/mobile#agent-tools)
 anlatır. Yanlarına kendi araçlarını eklemek için bkz.
 [Proje araçları](/tools).
 
@@ -618,8 +632,8 @@ bunx agent-device devices --platform ios
 Sonra telefonu `device` içinde adıyla ya da ID'siyle belirt:
 
 ```ts
-mobile({ platform: 'ios', device: 'QA iPhone' })
-mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
+mobile({ platform: 'ios', device: 'QA iPhone', app: { bundleId: 'com.example.app' } })
+mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E', app: { bundleId: 'com.example.app' } })
 ```
 
 ID, o listenin gösterdiği ID'dir: iOS'ta telefonun donanım UDID'si
@@ -700,7 +714,7 @@ bırakır.
 için `@e2e-dev/browserstack` paketinden `browserstack()` kullan. [E2B](/integrations/e2b)
 üzerinde Android için `@e2e-dev/e2b` paketinden `e2b()` kullan.
 [Revyl](/integrations/revyl) için `@e2e-dev/revyl` paketinden `revyl()` kullan.
-[Argent Cloud](/integrations/argent) üzerinde iOS için `@e2e-dev/argent-cloud`
+[Argent Cloud](/integrations/argent) için `@e2e-dev/argent-cloud`
 paketinden `argent()` kullan. Başka bir servis için, aşağıdaki örnekteki
 `hostedDevices` gibi birkaç düzine satırlık bir sağlayıcı yaz:
 
@@ -713,8 +727,9 @@ mobile({
 
 - Her worker ayrı bir oturum kiralar; servis, oturum açık kaldığı sürece
   ücret alır. `workers` değerini test paketinin doldurabileceği kadar tut.
-- Yeniden oynatma önbelleği `app.bundleId` ile anahtarlanır; bu yüzden yerelde
-  yapılan kayıtlar barındırılan cihazlarda yeniden oynatılır.
+- Yeniden oynatma önbelleği cihaza göre anahtarlanmaz; bu yüzden yerelde yapılan
+  kayıtlar aynı target adı ve `appIdentity` altında barındırılan cihazlarda da
+  yeniden oynatılır.
 - Kiralanan cihazlar, test süresi başlamadan önce paralel olarak ısınır.
 
 <Accordion title="DeviceProvider sözleşmesi">
@@ -739,14 +754,14 @@ export interface DeviceLease {
   readonly device?: string;
   /** Device to select inside that daemon by the id agent-device lists it under: a simulator UDID or an Android serial. */
   readonly deviceId?: string;
-  /** Bundle id or package the provider installed itself; skips the target's `app.appPath`. */
+  /** Bundle id or package the provider installed itself; skips the engine's `app.appPath`. */
   readonly installedApp?: string;
 }
 ```
 
 **`acquire`**, çalıştırıcı sürecinde her worker yuvası için aynı anda çalışır.
 İstek şunları taşır: `platform`, `runId`, `targetName`, `slot`, `slots`, `app`
-(target'ın `app.bundleId` değeri), çözümlenmiş `appPath`, `agentDeviceVersion`
+(motorun `app.bundleId` değeri), çözümlenmiş `appPath`, `agentDeviceVersion`
 (seçilmiş bir sürümde daemon başlatan bir servis için), `projectRoot`, `env`,
 bir kesinti sinyali olan `signal` ve reporter'a ulaşan bir `log`.
 
@@ -958,7 +973,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | `test.setup` bir oturum kaydeder, `session:` onu geri yükler | Yerel iOS simülatörleri (uygulama kapsayıcısı, App Groups, tercihler, simülatör genelinde keychain) ve yerel Android emülatörleri ya da cihazları (hata ayıklanabilir derlemeler için `run-as` ile `/data/data/<package>` ya da Google APIs emülatörlerinde root), ayrıca `storage` uygulayan her `DeviceProvider`. Önceden kurulu ters DNS bir `app.bundleId` gerektirir. Yerleşik yerel arka uç fiziksel iOS cihazlarını desteklemez (`storage` uygulayan bir `DeviceProvider` kendi cihaz desteğini belirler); `storage` olmayan barındırılan sağlayıcılar oturum kaydedemez. |
 | Gizli bilgi girişi | `type_secret` ve `screen.getByLabel(...).fill(secret)`, tanımlanmış gizli bilgileri güvenli alanlara doldurur |
 | `--video` bir WebM ekran kaydı yazar | `--video` cihaz ekranının bir MP4'ünü yazar (`videoTouches: true` dokunmaları gösterir) ya da bir cihaz sağlayıcısının kendi kaydını korur |
-| Önbellek sayfa yoluna demirlenir | Önbellek, `<bundle id> / <screen title>` konumuna demirlenir. iOS gezinme çubuğu başlığını, çubuk yoksa [en üst başlığı](/reference/mobile#replay-cache-on-a-device) kullanır. Android araç çubuğu başlığını kullanır |
+| Önbellek sayfa yoluna demirlenir | Önbellek, `app / Settings` gibi uygulama ve ekran başlığına demirlenir. iOS gezinme çubuğunu ya da [en üst başlığı](/reference/mobile#capabilities), Android ise araç çubuğunu kullanır |
 
 ### Bilinen cihaz sınırlamaları
 

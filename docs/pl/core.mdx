@@ -71,7 +71,7 @@ interakcji z nią.
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 
 for (const sku of ['A-1001', 'B-2040']) {
   await context.screen.navigate(`/products/${sku}`);
@@ -89,7 +89,7 @@ Na Node.js 24 albo Bunie `await using` zamyka kontekst na końcu bloku. Na
 Node.js 22 wywołaj `dispose()` w bloku `finally`.
 
 ```ts
-const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+const context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 try {
   await context.screen.navigate('/products/A-1001');
 } finally {
@@ -113,14 +113,14 @@ kontekst przy wyjściu skryptu z bloku.
 const stop = new AbortController();
 process.once('SIGINT', () => stop.abort());
 process.once('SIGTERM', () => stop.abort());
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), { signal: stop.signal });
 await context.app.open();
 ```
 
 ### Współdzielenie przeglądarki
 
-Żeby sterować dwoma użytkownikami w tej samej przeglądarce, przekaż wspólną
-aplikację raz do `prepare(web(), { app })`. Pierwsze `launch()` uruchamia
+Żeby sterować dwoma użytkownikami w tej samej przeglądarce, przygotuj
+silnik raz przez `prepare(web({ app }))`. Pierwsze `launch()` uruchamia
 Chromium. Drugie otwiera osobny kontekst przeglądarki z własnym storage'em.
 Możesz też ustawić inny viewport dla każdego użytkownika.
 
@@ -129,7 +129,7 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, {
   name: 'bob',
@@ -205,9 +205,10 @@ i na urządzeniu.
 import { launch } from '@e2e-dev/core';
 import { mobile } from '@e2e-dev/mobile/engine';
 
-await using context = await launch(mobile({ platform: 'ios' }), {
+await using context = await launch(mobile({
+  platform: 'ios',
   app: { bundleId: 'com.example.shop', linkBase: 'https://shop.example.com' },
-});
+}));
 await context.screen.navigate('/products/A-1001');
 ```
 
@@ -234,7 +235,7 @@ przez `context.app.close()`.
 import { launch } from '@e2e-dev/core';
 import { desktop } from '@e2e-dev/desktop/engine';
 
-await using context = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await using context = await launch(desktop({ app: { appPath: 'build/MyApp.app' } }));
 await context.app.open();
 await context.screen.getByRole('textbox', 'Username').fill('ada');
 await context.screen.getByRole('button', 'Sign in').tap();
@@ -272,7 +273,7 @@ kontekście:
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
+await using next = await launch(web({ app: { url: 'https://shop.example.com' } }), { storage });
 ```
 
 Na mobile zainstaluj aplikację przed przywróceniem, a potem wywołaj
@@ -306,8 +307,7 @@ Przekaż wartości sekretów do `launch`, a potem wpisuj je po nazwie przez
 ```ts
 import { launch, secrets } from '@e2e-dev/core';
 
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   secrets: { SHOP_PASSWORD: process.env.SHOP_PASSWORD! },
 });
 await context.screen.navigate('/login');
@@ -366,9 +366,8 @@ import { web } from '@e2e-dev/web/engine';
 import { gateway } from 'ai';
 import { z } from 'zod';
 
-await using context = await launch(web(), {
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   name: 'best-coupon',
-  app: { url: 'https://shop.example.com' },
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   // An explicit mode records in CI too, where a defaulted one only replays.
   cache: { dir: '.shop-bot/cache', mode: 'read-write' },
@@ -411,18 +410,17 @@ współdzielą nazwę domyślną. Cache używa też aplikacji, wynikowych ustawi
 silnika, nazwy agenta, polecenia, parametrów oraz kolejności wystąpienia w
 kontekście.
 
-Żeby odtworzyć lokalne nagranie na hoście preview, przekaż to samo
-[`identity` i `environment`](/reference/core#app) do `launch()` albo
-`prepare()` na obu hostach, na przykład
-`app: { url, identity: 'shop', environment: 'test' }`. Ustaw
+Żeby odtworzyć lokalne nagranie na hoście preview, przekaż te same
+[`appIdentity` i `environment`](/reference/core#appidentity) do `launch()`
+albo `prepare()` na obu hostach, na przykład
+`{ appIdentity: 'shop', environment: 'test' }`. Ustaw
 `cache: 'read-only'` na preview, żeby nie mogło zastąpić ani usunąć
 wspólnego nagrania.
 
-Nagrania zapisują się, gdy kontekst się zamyka, pod warunkiem że po kroku
-przeszło sprawdzenie takie jak `locator.waitFor()`, `agent.assert()` albo
-`agent.waitFor()`. Nieudany krok agenta odrzuca niepotwierdzone nagrania.
-Strona [Cache'owanie](/cache) opisuje, jak działają odtwarzanie i
-samonaprawianie.
+Nagrania zapisują się, gdy kontekst się zamyka, pod warunkiem że
+sprawdzenia odtwarzania kroku przeszły. Nieudany krok agenta odrzuca
+niepotwierdzone nagrania. Strona [Cache'owanie](/cache) opisuje, jak
+działają odtwarzanie i samonaprawianie.
 
 | Opcja | Domyślnie | Znaczenie |
 | --- | --- | --- |
@@ -449,7 +447,6 @@ uruchamiaj świeży kontekst dla każdego testu.
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
@@ -458,7 +455,7 @@ uruchamiaj świeży kontekst dla każdego testu.
 
     export const test = base.extend<{ shop: Shop }, { engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'worker' }],
 
@@ -495,14 +492,13 @@ uruchamiaj świeży kontekst dla każdego testu.
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
 
     const test = base.extend<{ engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'file' }],
     });
@@ -521,10 +517,10 @@ uruchamiaj świeży kontekst dla każdego testu.
 
 | Zasada | Dlaczego |
 | --- | --- |
-| Wspólne ustawienia | Ustaw `app`, agentów i cache raz w `prepare()`. Każdy test może przekazać własne `name`, `overrides`, `storage` i `signal` do `launch()`. |
+| Wspólne ustawienia | Przekaż silnik razem z jego aplikacją oraz ustaw agentów i cache raz w `prepare()`. Każdy test może przekazać własne `name`, `overrides`, `storage` i `signal` do `launch()`. |
 | Sygnały | `launch` nie instaluje żadnych handlerów sygnałów, więc obsługą `SIGINT` i `SIGTERM` oraz sprzątaniem fixtur nadal zarządza twój runner. |
 | Anulowanie i limity czasu | Przekaż `AbortSignal` swojego runnera (np. `signal` z Vitest) do `launch()`. W Playwright Test pomiń `signal`, żeby sprzątanie fixtury miało własny budżet czasu na zapisanie zrzutów ekranu z błędów. Ustaw `timeout` w `prepare()` jako domyślny limit dla pojedynczej operacji. |
-| Potwierdzanie kroków z cache'u | Nadaj każdemu testowi stabilną nazwę kontekstu. Po `agent.act()` dodaj sprawdzenie takie jak `locator.waitFor()`, żeby `dispose()` zapisało nagranie. |
+| Potwierdzanie kroków z cache'u | Nadaj każdemu testowi stabilną nazwę kontekstu. Po `agent.act()` dodaj sprawdzenie takie jak `locator.waitFor()`, żeby późniejszy błąd nie odrzucił nagrania. |
 | Zachowywanie artefaktów | Przekaż `artifactsDir` do `prepare()`, żeby zachować zrzuty ekranu i nagrania po `dispose()`, albo dołącz je podczas sprzątania testu, dopóki kontekst jest jeszcze otwarty. |
 
 ## Co dalej

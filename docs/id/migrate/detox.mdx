@@ -13,7 +13,7 @@ export const migrationPrompt = `Migrasikan tes Detox proyek ini ke e2e, satu spe
 2. Pertahankan provider yang sudah saya pilih atau konfigurasikan. Jika saya belum memilih, tanyakan login mana yang akan dipakai (Claude Code, Codex, GitHub Copilot, atau langganan lain) sebelum menawarkan model lokal atau akses API. Berhenti dan tunggu balasan saya sebelum penyiapan atau menulis tes. Gunakan locator hanya jika diminta secara eksplisit, bahkan tanpa API key.
 3. Untuk konfigurasi baru, jalankan \`npx e2e init --yes --gateway <id> --engine mobile\` di proyek tes (atau padanannya di pnpm atau bun). Pilih \`<id>\` dari \`e2e init --help\` atau \`--gateway none\` untuk locator saja. Sesuaikan atau hapus contoh yang dihasilkan.
 4. Ikuti skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, atau \`node_modules/e2e/skills/e2e/SKILL.md\`). Untuk provider baru, konfigurasikan dan tampilkan perintah login yang diperlukan. Tunggu saya masuk jika diminta.
-5. Porting \`.detoxrc.js\` ke konfigurasi e2e: satu target per platform dengan \`mobile({ platform })\`, \`bundleId\` dan \`appPath\` aplikasi pada target, dan tipe perangkat sebagai \`mobile({ device })\`. e2e memakai build debug atau release biasa, tanpa kerangka kerja Detox.
+5. Porting \`.detoxrc.js\` ke konfigurasi e2e: satu target per platform dengan \`mobile({ platform, app: { bundleId, appPath } })\`, dan tipe perangkat sebagai \`mobile({ device })\`. e2e memakai build debug atau release biasa, tanpa kerangka kerja Detox.
 6. Pasang dependensi, lalu jalankan \`npx e2e doctor\` (e2e 0.23.0 atau lebih baru) dan perbaiki yang dilaporkannya.
 7. Daftarkan spec Detox dan tanyakan spec mana yang dipindahkan lebih dulu. Sarankan alur yang sering memerlukan perawatan.
 8. Periksa setiap panggilan Detox di spec itu terhadap "Yang belum dimiliki e2e". Pakai entri "Gunakan hari ini" atau "Gunakan sebagai gantinya", atau biarkan spec di Detox dan sebutkan alasannya. Lalu tulis ulang spec sebagai file \`.e2e.ts\` di bawah \`tests/\` (e2e menjalankan \`tests/**/*.e2e.ts\` secara bawaan), bukan di folder Detox, dengan tabel pemetaan di panduan. Mulai setiap tes dengan \`await app.open()\`. Persempit query yang cocok dengan beberapa node.
@@ -39,13 +39,13 @@ Untuk migrasi yang berlangsung lintas beberapa sesi, pasang [skill `e2e`](/migra
 
 | Detox (`.detoxrc.js`) | e2e |
 | --- | --- |
-| `apps.<name>.binaryPath`, `bundleId` | `app: { appPath, bundleId }` pada target |
+| `apps.<name>.binaryPath`, `bundleId` | `mobile({ app: { appPath, bundleId } })` |
 | `devices.<name>.device.type` | `mobile({ device: 'iPhone 17' })` |
 | `configurations` | `targets`, satu engine per platform |
 | Jest `maxWorkers` | `workers`, satu per perangkat |
 | Jest `globalSetup`, `globalTeardown` | [Service](/services), atau jalankan dependensi sebelum eksekusi |
-| `apps.<name>.launchArgs` | `app.launchArguments` pada target. Gunakan objek dengan key yang sama, atau daftar string untuk tiap platform. Di Android, setiap key menjadi extra bertipe tersendiri pada intent peluncuran. Detox menaruh semua key sebagai string dalam satu extra bundle `launchArgs`, jadi ubah kode yang membaca `getIntent().getBundleExtra("launchArgs")`. Di iOS, setiap key adalah argumen `UserDefaults`: `false` menjadi `NO`, dan string seperti `a b` atau `-1` diberi tanda kutip. Jika aplikasi membaca `ProcessInfo.processInfo.arguments`, gunakan format daftar. Objek bersarang tidak didukung |
-| `launchApp({ permissions })` | `app.permissions` pada target: `grant`, `deny`, `reset` untuk `YES`, `NO`, `unset`. Nama lainnya [direncanakan](#planned) |
+| `apps.<name>.launchArgs` | `app.launchArguments` di dalam `mobile()`. Gunakan objek dengan key yang sama, atau daftar string untuk tiap platform. Di Android, setiap key menjadi extra bertipe tersendiri pada intent peluncuran. Detox menaruh semua key sebagai string dalam satu extra bundle `launchArgs`, jadi ubah kode yang membaca `getIntent().getBundleExtra("launchArgs")`. Di iOS, setiap key adalah argumen `UserDefaults`: `false` menjadi `NO`, dan string seperti `a b` atau `-1` diberi tanda kutip. Jika aplikasi membaca `ProcessInfo.processInfo.arguments`, gunakan format daftar. Objek bersarang tidak didukung |
+| `launchApp({ permissions })` | `app.permissions` di dalam `mobile()`: `grant`, `deny`, `reset` untuk `YES`, `NO`, `unset`. Nama lainnya [direncanakan](#planned) |
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -55,21 +55,25 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'ios/build/MyApp.app',
-        launchArguments: ['-mockServer', 'http://localhost:9001'],
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'ios/build/MyApp.app',
+          launchArguments: ['-mockServer', 'http://localhost:9001'],
+        },
+      }),
     },
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'android/app/build/outputs/apk/debug/app-debug.apk',
-        launchArguments: ['--es', 'mockServer', 'http://localhost:9001'],
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'android/app/build/outputs/apk/debug/app-debug.apk',
+          launchArguments: ['--es', 'mockServer', 'http://localhost:9001'],
+        },
+      }),
     },
   ],
   workers: 1,

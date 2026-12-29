@@ -56,6 +56,10 @@ bunx e2e explore 'Explore the checkout flow like a first-time buyer and report a
 
 `issue` があると、実行は終了コード 1 で失敗します。`warning` では失敗しません。最終レポートでは、重大な問題から順に表示します。各検出結果には再現手順と、可能な場合はスクリーンショットが付きます。対応する前に、各結果を証拠と照らし合わせてください。他の終了コード、JSON レポート、アーティファクトのパスについては [CLI リファレンス](/reference/cli#e2e-explore)を参照してください。
 
+## 画面に現れないエラー
+
+探索中、エージェントは送信、保存、データ読み込みの後に `read_app_log` を呼び出します。これにより、一見正常な UI の裏で起きた失敗（HTTP 500 の上に表示される「Saved」トーストや未捕捉例外など）も、ログ行を証拠とする検出結果になります。直前の読み取り以降に発生したコンソールエラーと警告、未捕捉例外、失敗したリクエスト、HTTP エラーレスポンスを読み取り、`console.log` の出力はスキップします（`console.log` はレポートに残ります）。アプリログを持たないエンジンは、最初の読み取り時にその旨をエージェントへ伝えます。各エンジンが記録する内容は [`report.json`](/reference/reporters#report-json) を参照してください。
+
 ## 別の画面サイズを確認する
 
 ターゲットのエンジンがビューポートのサイズ変更に対応している場合（Web エンジンは対応しています）、ゴールの中で別の幅のレイアウトを確認するよう指示できます。
@@ -94,7 +98,7 @@ bunx e2e explore --session admin 'Explore the admin settings and find bugs'
 
 explore はそのセットアップテストだけを実行し、セッションを復元します。探索エージェントはログイン済みの状態で始まることを把握しているため、ログインのステップを計画しません。
 
-スクリーンショットではパスワードフィールドがマスキングされます。アプリがそれ以外の場所に表示した値はモデルに渡ります。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。
+スクリーンショットはマスキングされません。パスワード表示トグルの先など、アプリが表示した値はモデルに渡ります。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。
 
 ## プルリクエストの変更を探索する
 
@@ -158,7 +162,7 @@ jobs:
 
 ## ターゲットとエージェントを選ぶ
 
-explore は、`e2e.config.ts` のターゲット、アプリコマンド、モデル、エージェントを使います。`--target <name>` と `--agent <name>` で選択します。`--target` がなければ、最初のターゲットを使います。
+explore は、`e2e.config.ts` のターゲット、サービス、モデル、エージェントを使います。`--target <name>` と `--agent <name>` で選択します。`--target` がなければ、最初のターゲットを使います。
 
 [コーディングエージェント](/subscriptions#use-your-coding-agent)上で動くエージェントは、その上で探索を実行するためモデルは不要です。
 
@@ -181,7 +185,7 @@ behaves clearly differently or worse, and then say what changed:
 `;
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: { model: gateway('openai/gpt-6-luna-fast'), context: vocabulary },
     explorer: { model: gateway('openai/gpt-6-luna-fast'), context: `${vocabulary}\n${reviewed}` },
@@ -210,7 +214,7 @@ export default {
 
 ### 始める前に
 
-- アプリが複数の探索エージェントを同時に処理できるようにしてください。`app.command` に `reuseExisting: true` を設定してアプリを 1 回起動するか、URL にポート `0` を使って各実行が独自のコピーを持てるようにします（CI では `reuseExisting` が無視されるため、ポート `0` を使ってください）。[アプリを起動する](/web#starting-your-app)を参照してください。
+- アプリが複数の探索エージェントを同時に処理できるようにしてください。`port` のない `server()` サービスは探索エージェントごとに独自のポートでサーバーを 1 つ起動します。1 つを共有するには、探索の前に自分で起動するか、サービスに固定の `port` と `reuseExisting: true` を設定してください（CI では `reuseExisting` が無視されます）。[アプリを起動する](/web#starting-your-app)を参照してください。
 - モバイルでは、各探索エージェントが専用のデバイスを使えるよう、シミュレーターやエミュレーターごとに 1 つのターゲットを設定してください。
 - 各 explore セッションはモデルを呼び出し、終了時にトークン使用量、コスト、所要時間を出力します。
 - 共有サイトや本番サイトでデータを変更しないでください。

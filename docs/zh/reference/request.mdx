@@ -3,7 +3,7 @@ title: request
 description: "request 测试夹具 API 参考：从测试中发送 HTTP 请求，每次调用都作为一个步骤记录在报告中，涵盖 URL、超时和 Cookie。"
 ---
 
-`request` 测试夹具从测试中发送 HTTP 请求。路径相对于测试目标的应用 URL 解析。每次调用都是报告中的一个步骤，除非设置了 `integrity`，否则在收到响应头时即结束。
+`request` 测试夹具从测试中发送 HTTP 请求。路径相对于引擎的应用 URL 解析。每次调用都是报告中的一个步骤，除非设置了 `integrity`，否则在收到响应头时即结束。
 
 ```ts title="tests/orders.e2e.ts"
 import { expect, test } from 'e2e';
@@ -122,7 +122,7 @@ const text = await copy.text();
 
 ## URL
 
-路径相对于测试目标的 `app.url` 解析，规则与 [`screen.navigate`](/reference/screen) 相同。绝对 `http` 或 `https` URL 在任何测试目标上都会访问其指定地址。
+路径相对于引擎的 `app.url` 解析，规则与 [`screen.navigate`](/reference/screen) 相同。绝对 `http` 或 `https` URL 在任何测试目标上都会访问其指定地址。
 
 - 以 `/` 开头的路径从源站根目录开始。若 `app.url` 为 `https://example.com/shop`，`/api/orders` 会访问 `https://example.com/api/orders`。要保留基础路径，请写 ``request.get(`${app.baseUrl}/api/orders`)``。
 - 调用在运行器进程中执行，使用运行器所在的网络。运行器无法访问的应用，`request` 也无法访问，例如位于虚拟机中、运行器只能操作其中浏览器的应用。

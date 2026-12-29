@@ -38,8 +38,7 @@ import { browserRun } from '@e2e-dev/browser-run';
 export default {
   targets: [{
     name: 'cloudflare',
-    engine: web({ browser: browserRun() }),
-    app: { url: 'https://staging.example.com' },
+    engine: web({ browser: browserRun(), app: { url: 'https://staging.example.com' } }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -58,7 +57,7 @@ export default {
 
 工作进程作用域会为每次尝试创建隔离的上下文。
 尝试作用域使用全新浏览器的默认上下文，并支持在传输连接中断后重新连接该浏览器。
-适用[按尝试分配的提供方限制](/reference/web)。
+适用[按尝试分配的提供方限制](/reference/web#hosted-browsers)。
 
 会话在清理阶段删除。如果运行器在清理前退出，无活动超时会终止浏览器。
 
@@ -76,6 +75,6 @@ Chromium、导航、定位器、网络路由、Cookie、截图和网页端引擎
 ## 下一步
 
 <CardGroup cols={2}>
-  <Card title="托管浏览器" href="/reference/web">了解提供方作用域和隔离。</Card>
+  <Card title="托管浏览器" href="/reference/web#hosted-browsers">了解提供方作用域和隔离。</Card>
   <Card title="网页端引擎" href="/web">配置视口、应用访问和视频。</Card>
 </CardGroup>

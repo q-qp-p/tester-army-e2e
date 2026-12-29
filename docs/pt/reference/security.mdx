@@ -6,7 +6,11 @@ description: "Referência de cada regra de segurança que o runner do e2e aplica
 ---
 
 O guia [Segurança](/security) explica a fronteira de confiança. Esta página
-lista as regras por trás dela, do jeito que o código as aplica.
+lista as regras por trás dela, do jeito que o código as aplica. As verificações
+de ferramentas, as referências de segredos, os limites de navegação e de upload
+e o escopo de credenciais são fronteiras. A [ocultação](#redaction) é feita com
+o melhor esforço: ela evita vazamentos acidentais e tem
+[lacunas conhecidas](#where-redaction-stops).
 
 ## Referência
 
@@ -19,7 +23,7 @@ lista as regras por trás dela, do jeito que o código as aplica.
 | [Credenciais de requisição](#request-credentials) | `headers`, `app.basicAuth` |
 | [Verificação de site](#site-check) | Frames filhos |
 | [Preenchimentos de segredo](#secret-fills) | `type_secret`, `fill(secret)` |
-| [Capturas de tela depois de um preenchimento de segredo](#screenshots-after-a-secret-fill) | O que o mascaramento cobre |
+| [Capturas de tela depois de um preenchimento de segredo](#screenshots-after-a-secret-fill) | O que uma imagem pode mostrar |
 | [Segredos em `app.basicAuth`](#secrets-in-app-basicauth) | A senha HTTP Basic do app |
 | [Ocultação](#redaction) | Entrada do modelo, relatórios, downloads, saída |
 | [Onde a ocultação termina](#where-redaction-stops) | Valores transformados, vídeo, o que um `server()` escreve em `log` |
@@ -42,7 +46,7 @@ pode conceder ferramentas, credenciais nem um orçamento maior.
 | Sua instrução e seus parâmetros | Citados dentro de `<instruction>` e marcados como dados. Um parâmetro `Secret` mostra apenas o nome e a finalidade do segredo. |
 | A tela | Uma árvore de acessibilidade com ids de nós, papéis, nomes, texto, test ids, destinos de links e estados, cortada em um limite de tamanho. Sem seletores. A query string e o fragmento de um link aparecem apenas como `?…` e `#…`. Campos seguros aparecem como `value=<secure>`, a menos que [um script da página esconda um deles](#where-redaction-stops). |
 | A localização | A URL atual, ocultada, sem userinfo. Um julgamento a recebe como um caminho na origem do app e, fora dela, como a URL inteira, cortada em um limite de tamanho. Em um dispositivo, o app e o título da tela. |
-| Uma captura de tela | Quando é necessária ou pedida, e só se a engine provar que os campos seguros estão mascarados. |
+| Uma captura de tela | Quando é necessária ou pedida. Ela não é mascarada: veja [capturas de tela depois de um preenchimento de segredo](#screenshots-after-a-secret-fill). |
 | Passos anteriores | `agent.act` recebe registros limitados do mesmo teste ou grupo serial. Os julgamentos usam apenas a tela atual, a localização da tela, a instrução com seus parâmetros e o contexto do agente. |
 
 ### Chamadas de ferramenta
@@ -72,6 +76,10 @@ pode conceder ferramentas, credenciais nem um orçamento maior.
   assim, rodar este servidor fora desse confinamento. `run_code` vem ativado por
   padrão, e nenhuma flag o desativa: um cliente que aprova a ferramenta `call`
   do servidor aprova `run_code` junto com ela.
+- Estas regras cobrem o agente embutido. Um agente de código conectado por
+  [`acp()`](/subscriptions#what-the-agent-can-use) roda com as permissões do
+  seu sistema operacional e pode ter ferramentas próprias, então são as
+  configurações dele que limitam o que o conteúdo da página pode alcançar.
 
 | Falha com | Quando |
 | --- | --- |
@@ -88,18 +96,15 @@ Estas chamadas falham com `POLICY_DENIED`.
 | Navegação para qualquer esquema que não seja `http:` nem `https:`, exceto `about:blank` | `file:`, `data:`, `javascript:` e esquemas que envolvem outros, como `view-source:file:`, carregariam conteúdo local ou inline. |
 | Uma chamada de `request` para qualquer esquema que não seja `http:` nem `https:`, `about:blank` incluído | Ela envia uma requisição HTTP; nenhum outro esquema tem uma resposta para ler. |
 | Em uma engine cujo `app.url` é um arquivo: navegação para um arquivo fora do diretório desse arquivo, ou para um diretório | O agente poderia abrir qualquer arquivo que você possa ler e levar esse arquivo a um endereço http(s). |
-| Em um alvo assim: a observação de um passo do agente depois que a própria página foi para um arquivo fora do diretório, ou para um diretório | A tela é retida e não chega ao modelo, ao trace nem às evidências da falha. |
 | Uma URL malformada | Nada é corrigido. |
 | Um `Secret` que chega a um destino JSON | Referências não carregam valor, e nenhum valor pode ser serializado. |
-| Ler um valor, texto ou atributo de um campo seguro, com um getter ou um matcher `toHaveValue`, `toHaveText`, `toContainText` ou `toHaveAttribute` | Faça a asserção sobre o resultado, não sobre o segredo. Um valor retido vem ocultado, e não vazio nem ausente. |
+| Ler um valor, texto ou o atributo `value` de um campo seguro, com um getter ou um matcher `toHaveValue`, `toHaveText`, `toContainText`, `toBeEmpty` ou `toHaveAttribute` | Faça a asserção sobre o resultado, não sobre o segredo. Um valor retido vem ocultado, e não vazio nem ausente. |
 | `type_secret` com um nome não declarado | Só os segredos nos parâmetros do passo podem ser preenchidos. |
 | `type_secret` em um nó desabilitado ou não editável | Os destinos são `textbox`, `searchbox` e `combobox`. |
 | Uma senha em um campo que não é de senha | A finalidade precisa corresponder. Um segredo genérico preenche qualquer campo editável. O código de `run_code` não está sujeito a essa regra. |
 | Uma ferramenta do projeto que faz alterações e pede uma observação | Observe em uma chamada separada. |
-| `vision: 'only'` quando os pixels são retidos | Não há nada a que recorrer. |
-| O schema de entrada de uma ferramenta, ou um schema de `agent.extract`, aninhado fundo demais para mascarar as descrições dele | Não dá para mostrar que um valor de segredo nele está mascarado, então nada é enviado. |
+| `vision: 'only'` quando não há pixels | Não há nada a que recorrer. |
 | `context.setCookies` com uma URL de cookie que não é `http:` nem `https:` | Só uma origem web guarda cookies. |
-| `toHaveScreenshot()` quando a engine não consegue provar que todo campo seguro está mascarado | A captura de tela não é mantida. |
 | Um `upload` do agente, de um executor ou do MCP de um arquivo fora da raiz do projeto, de um arquivo oculto ou de um arquivo sob um diretório oculto | Só os arquivos do projeto, e os arquivos de exemplo que o e2e traz (`sample:photo.png` e os demais), podem sair do computador por um formulário. |
 | Um `screenshot` do MCP cujo `path` fica fora da raiz do projeto, é oculto ou fica sob um diretório oculto | Uma sessão só escreve arquivos do projeto, e nunca sobre `.git` ou `.e2e`. |
 
@@ -117,19 +122,13 @@ Estas chamadas falham com `POLICY_DENIED`.
 
 - O runner não verifica de novo os redirecionamentos nem se conecta a páginas
   de popup. Registre `context.onDialog` para tratar os diálogos do navegador.
-- Em um alvo de arquivo, um link ou um script na página pode, mesmo assim,
-  levar o navegador a qualquer arquivo que o navegador consegue ler. Ali não
-  se captura nenhuma observação para o modelo, nenhuma tela do trace nem texto
-  da tela de falha. As leituras do seu próprio teste (`textContent()`,
-  `screen.tree()`, `screen.screenshot()`) continuam funcionando, já que o código
-  de teste é confiável.
-- Nenhuma captura de tela de um app de arquivo é enviada a um modelo nem
-  mantida automaticamente. `agent.assert` e uma falha não mantêm nenhuma, e
-  `vision: 'only'` é `POLICY_DENIED`.
-- Um [`video`](/reference/config#video) que você ativa grava o navegador aonde
-  quer que ele vá, inclusive um arquivo fora do diretório.
-- O diretório do arquivo do app é todo o escopo legível. Na raiz de um
-  projeto, isso inclui `.env` e `.git`.
+- Em um alvo de arquivo, só a navegação é limitada ao diretório do app. Um
+  link ou um script na página pode, mesmo assim, levar o navegador a qualquer
+  arquivo que ele consegue ler, e os passos do agente, as capturas de tela, os
+  traces e o [`video`](/reference/config#video) veem essa página como qualquer
+  outra.
+- O agente pode abrir todos os arquivos no diretório do arquivo do app. Na
+  raiz de um projeto, isso inclui `.env` e `.git`.
 
 <Warning>
 Não há lista de origens permitidas. O agente pode seguir o app até outros
@@ -144,16 +143,17 @@ extras que `app.credentialOrigins` lista.
 
 | Opção | Vai para |
 | --- | --- |
-| `app.headers` | Toda requisição que começa em uma origem permitida |
+| `app.headers` | Toda requisição para uma origem permitida, incluindo redirecionamentos |
 | `app.basicAuth` | A resposta a um desafio `401` de uma origem permitida |
 
 - Outra porta no mesmo host, um subdomínio e um host irmão sob um domínio
-  compartilhado como `vercel.app` são outras origens. Uma requisição que
-  começa ali não leva `headers`, e um `401` vindo dali não recebe resposta.
-- Os `headers` seguem a origem em que a requisição começa. Uma requisição
-  para uma origem permitida os mantém em todos os redirecionamentos, para
-  qualquer origem. Uma requisição que começa em outro lugar não recebe
-  nenhum, mesmo quando é redirecionada para uma origem permitida.
+  compartilhado como `vercel.app` são outras origens. Uma requisição para lá
+  não leva `headers`, e um `401` vindo de lá não recebe resposta.
+- Os `headers` são verificados de novo em cada redirecionamento. Um
+  redirecionamento que sai das origens permitidas descarta os cabeçalhos, e um
+  que chega a uma origem permitida os recebe, onde quer que a requisição tenha
+  começado. Um destino de redirecionamento que precisa deles vai em
+  `app.credentialOrigins`.
 - `basicAuth` responde à origem que envia o `401`. Um redirecionamento para
   outra origem, como de `http:` para `https:` ou do domínio raiz para `www`,
   não recebe resposta, a menos que você liste a origem onde ele termina.
@@ -203,14 +203,18 @@ O modelo nunca vê nem escolhe o valor.
 
 Um preenchimento de segredo não desativa as capturas de tela. O modelo, as
 ferramentas de pixels e os artefatos que o runner mantém recebem as mesmas
-capturas de tela mascaradas antes e depois de um preenchimento.
+capturas de tela antes e depois de um preenchimento.
 
 <Warning>
-Uma captura de tela mascara apenas campos seguros. Um segredo genérico
-preenchido em um campo comum aparece na imagem, assim como um valor que o app
-mostra em qualquer outro lugar, como atrás de um botão de mostrar senha. O
-provedor do modelo também recebe a imagem. Use credenciais de teste e trate
-as capturas de tela como [vídeos](#where-redaction-stops).
+Nada mascara uma captura de tela. Um campo de senha aparece como o app o
+desenha, geralmente pontos. Um segredo genérico preenchido em um campo comum
+aparece na imagem, assim como qualquer valor que o app exibe, como atrás de um
+botão de mostrar senha ou enquanto o teclado de um celular mostra o último
+caractere digitado. O provedor do modelo também recebe a imagem. Para pintar
+por cima de parte de uma captura de tela armazenada, use
+[`mask`](/reference/expect#screenshot-options) em `toHaveScreenshot`. Use
+credenciais de teste e trate as capturas de tela como
+[vídeos](#where-redaction-stops).
 </Warning>
 
 ### Segredos em `app.basicAuth`
@@ -246,19 +250,16 @@ export default {
 - O `user:password` em base64 do cabeçalho `Authorization` também é
   registrado, com e sem padding, então uma página que mostra
   de volta os cabeçalhos da requisição exibe `<secret:basicAuth.password>`.
-- As capturas de tela e os pixels do modelo continuam ativados. Uma página
-  que mostra a senha na tela não é mascarada nos pixels.
+- As capturas de tela e os pixels do modelo continuam ativados, e mostram a
+  senha se a página a mostrar.
 
 ### Ocultação
 
 O runner substitui todo valor de segredo registrado por `<secret:name>`:
 
 - na entrada do modelo, incluindo resultados de ferramentas do projeto, campos
-  de texto estruturados, mensagens de erro de ferramentas ou da engine, e a
-  descrição de uma ferramenta com os textos `description`, `title` e
-  `$comment` do schema de entrada dela, e os mesmos três textos em um schema
-  de `agent.extract`, como o modelo e o `answer` de
-  um executor personalizado o leem,
+  de texto estruturados, mensagens de erro de ferramentas ou da engine e a
+  descrição de uma ferramenta,
 - nos relatórios e nas páginas de trace, incluindo os motivos para pular testes e os resultados de ferramentas do trace de IA,
 - nos downloads de texto,
 - no que o seu código imprime durante `e2e run`: testes, o código de nível
@@ -266,23 +267,24 @@ O runner substitui todo valor de segredo registrado por `<secret:name>`:
   reporters.
 
 Ele também oculta um valor passado como string simples em vez de uma
-referência de `secrets.get()`: títulos de testes e de `describe`, rótulos de
-passos (uma URL de `screen.navigate`, o texto de um localizador), um `fill`, uma
-instrução de `agent.act` ou `agent.assert`, as strings nos parâmetros de
-`agent.act`, `agentContext`, o `system` do agente embutido e um objetivo de
-`e2e explore`.
+referência de `secrets.get()`: títulos e tags de testes e de `describe`,
+rótulos de passos (uma URL de `screen.navigate`, o texto de um localizador), um
+`fill`, uma instrução de `agent.act` ou `agent.assert`, as strings nos
+parâmetros de `agent.act`, `agentContext`, o `system` do agente embutido e um
+objetivo de `e2e explore`.
 
 | Regra | Detalhe |
 | --- | --- |
-| Formas que correspondem | Como escrito, com escape de JSON, com escape de HTML, codificado em porcentagem e como `console.log` imprime uma string dentro de um valor (incluindo uma string longa de várias linhas continuada em várias linhas), em qualquer combinação de maiúsculas e minúsculas (então o `text-transform` do CSS não esconde o valor), e com os espaços em branco colapsados. |
-| Texto cortado | Um texto cortado em um limite de tamanho é mascarado quando termina com pelo menos os 8 primeiros caracteres de um valor, ou com a metade de um valor de menos de 16 caracteres, como escrito ou com os espaços em branco colapsados. |
+| Formas que correspondem | O valor inteiro: como escrito, com escape de JSON ou codificado em URL. A correspondência diferencia maiúsculas de minúsculas. |
+| Quando | O texto é ocultado uma vez, no momento da captura, com os valores conhecidos até então. Um valor que um provedor de segredos retorna depois não é mascarado em textos já gravados. |
 | Tela observada | Toda string (nomes, texto, valores, test ids, atributos, seletores, caminhos de frame) é ocultada uma vez, antes que o modelo, a árvore de um executor, um descritor do cache de replay ou uma verificação de replay a leia. |
 | Títulos | Ocultados quando o runner coleta o arquivo de teste. O id do teste, `--grep`, os reporters e os nomes de arquivo de artefatos e de páginas de falha veem `<secret:name>`. Dois títulos que diferem apenas pelo valor de um segredo são um caminho de título duplicado. |
+| Tags | `--tag` e `--exclude-tag` correspondem às tags originais. Listagens, relatórios, filtros de testes personalizados e diagnósticos de tags mascaram os valores registrados. Vírgulas no marcador aparecem como `%2C`. Se a tag resultante contiver um segredo registrado, a tag inteira é substituída por `…`. |
 | Executores | O `ctx.step` de um executor personalizado e o prompt do agente embutido carregam o marcador, então só uma referência consegue digitar o valor real. |
-| Saída da configuração | A saída impressa enquanto a configuração carrega aparece depois que ela termina de carregar. Se o carregamento falhar, a saída é retida. |
+| Saída da configuração | A saída impressa enquanto a configuração carrega é enviada à medida que as linhas terminam (para o stderr em `run`, `explore` e `merge-reports`, e para o stdout em comandos como `list` e `doctor`), antes que os segredos da própria configuração sejam conhecidos. Apenas chaves de provedor já presentes no ambiente são mascaradas nela. |
 | Tamanho mínimo | Um valor estático com menos de 6 caracteres é `INVALID_CONFIG`. Um provedor que retorna um valor assim faz o preenchimento falhar. |
 | Asserções | Não são afetadas. A ocultação reescreve apenas o que o runner relata. |
-| Entradas do cache | O e2e oculta os segredos conhecidos quando um passo é gravado, então esses valores e as partes cortadas deles não são escritos no cache. Se um valor vira segredo mais tarde na execução, como quando um provedor de segredos o retorna em um passo posterior, ou mais tarde no mesmo passo depois que uma chamada de ferramenta gravou o digest da entrada ou da saída dela, ele pode ficar na entrada do cache. |
+| Entradas do cache | O e2e oculta os segredos conhecidos quando um passo é gravado, então esses valores não são escritos no cache. Se um valor vira segredo mais tarde na execução, como quando um provedor de segredos o retorna em um passo posterior, ou mais tarde no mesmo passo depois que uma chamada de ferramenta gravou o digest da entrada ou da saída dela, ele pode ficar na entrada do cache. |
 | Traces de rede | Execuções web com trace registram URLs de requisição (sem userinfo, query strings e fragmentos), tempos e corpos de resposta 4xx/5xx descomprimidos com limite de tamanho; corpos de resposta 2xx/3xx nunca são capturados. Uma tentativa que não mantém trace, como uma tentativa que passou com o padrão `trace: 'retain-on-failure'`, mantém os metadados da requisição em `report.json`, mas descarta os corpos 4xx/5xx. A ocultação corresponde apenas a valores de `Secret` registrados e chaves de provedor, então registre como `Secret` qualquer valor sensível que possa aparecer em um caminho de URL ou em um corpo de erro 4xx/5xx. Definir `trace: 'off'` interrompe a captura de corpos de resposta e os eventos de rede 2xx/3xx nos passos; requisições que falharam e respostas 4xx/5xx continuam registrando o caminho da URL limpo em `appLog` (`report.json`). |
 
 ### Chaves de provedor
@@ -307,22 +309,22 @@ instalações mais antigas do `e2e` dentro do intervalo de peer suportado
 
 | Regra | Detalhe |
 | --- | --- |
-| Só chaves inteiras | Uma chave corresponde como um todo, nas formas acima. Cortada em um limite de tamanho, ela corresponde quando pelo menos metade dela está presente, e nunca menos de 16 caracteres. Qualquer outra parte de uma chave não é uma correspondência. |
-| Tamanho | Um valor com menos de 20 caracteres, como o placeholder `ollama` de um servidor de modelos local, é deixado como está. Declare uma chave real mais curta sob [`secrets`](/reference/config#secrets). Um valor com mais de 8.192 caracteres também é deixado como está. |
-| Saída | A execução retém o fim de uma linha inacabada que ainda pode virar uma chave, como faz com um segredo. Um prompt impresso sem quebra de linha aparece junto com a próxima saída, e se perde se o teste depois bloquear o processo até que ele seja interrompido. |
-| Chaves carregadas durante um teste | As variáveis de provedor da lista são lidas de novo antes de cada passo ser registrado. Uma chave carregada em `beforeEach` passa a ser coberta nos passos seguintes. |
+| Tamanho | Um valor com menos de 20 caracteres, como o placeholder `ollama` de um servidor de modelos local, é deixado como está. Declare uma chave real mais curta sob [`secrets`](/reference/config#secrets). |
+| Saída | A saída é ocultada uma linha por vez. Um prompt impresso sem quebra de linha aparece junto com a próxima saída, e se perde se o teste depois bloquear o processo até que ele seja interrompido. |
+| Quando são lidas | Uma vez no início da execução e depois que a configuração carrega, para que uma configuração que carrega um arquivo `.env` seja coberta. Passe para [`registerProviderKey`](/executors#provider-keys) uma chave que um teste carrega depois. |
 | Downloads | Um app pode servir uma chave do runner passada por `inheritEnv`. Para cobrir uma chave fornecida a um `server()` apenas pelo `env` dele, declare também o valor dela sob `secrets`. Veja [Downloads](#downloads) para os limites da varredura. |
 | Erros | Quando um passo lança `MODEL_PROVIDER_FAILED`, `CONTEXT_OVERFLOW` ou `MODEL_OUTPUT_INVALID`, o erro capturado tem o texto ocultado e omite a causa bruta do SDK do provedor. Compare por `error.code`. |
 | Sessões | Uma chave de provedor nunca é adicionada aos segredos salvos de uma [sessão](#sessions). O que o app guarda no próprio estado, como o armazenamento do navegador, é salvo como o app o escreveu, criptografado. |
-| Uma chave que também é um segredo | Continua sendo um segredo seu: aparece com o nome do segredo, e as partes do valor também correspondem, como em qualquer segredo. |
+| Uma chave que também é um segredo | Aparece com o nome do seu segredo. |
 
 Estas chaves não são ocultadas:
 
 - uma chave passada no código, como `createOpenAI({ apiKey })`, a menos que
   você a registre ou a declare sob [`secrets`](/reference/config#secrets),
 - uma chave em outra variável, como a de um provedor personalizado,
-- uma chave escrita no título de um teste ou de um `describe`, em um motivo
-  para pular ou em um objetivo de `e2e explore`. Declare a chave sob `secrets`,
+- uma chave escrita no título ou na tag de um teste ou de um `describe`, em um
+  motivo para pular ou em um objetivo de `e2e explore`. Declare a chave sob
+  `secrets`,
 - o que um `server()` escreve em `log`, como para todo segredo,
 - um login que um agente de código guarda no chaveiro do sistema operacional,
   e o próprio arquivo de login do Claude Code,
@@ -339,24 +341,26 @@ Estas chaves não são ocultadas:
 
 A ocultação compara strings. Passam sem ocultação:
 
-- um valor transformado, como os quatro últimos caracteres dele,
-- um valor codificado por inteiro, como um hash, ou base64 fora de um
-  [download](#downloads) de texto e do `redact` de um filtro de testes,
-- um valor em outra forma de normalização Unicode, como acentos decompostos
-  onde o segredo tem acentos compostos,
-- um texto que remove os espaços em branco de dentro do valor. Um texto que
-  aumenta esses espaços também passa, exceto na tela observada, onde um campo
-  cuja forma colapsada contém o valor fica colapsado e mascarado,
+- uma parte de um valor, como os quatro últimos caracteres dele, uma linha que
+  o app corta ou o início de um valor no limite de tamanho de um
+  [campo observado](/reference/engine#observed-field-limits),
+- um valor transformado: um hash, base64, outra combinação de maiúsculas e
+  minúsculas (`text-transform` do CSS incluído), escapes HTML ou outra forma de
+  normalização Unicode,
+- um valor que um log divide ou reformata, como uma chave de várias linhas que
+  `console.log` imprime dentro de um objeto,
+- um texto que altera os espaços em branco dentro do valor, exceto na tela
+  observada, onde um campo cuja forma colapsada contém o valor é mascarado,
+- texto gravado antes de um provedor de segredos retornar o valor,
 - um valor espalhado por vários nós, como um caractere por célula em um
   teclado de PIN,
 - um sim ou não sobre um valor: no `e2e mcp`, uma contagem de `locate` diz se
   a tela corresponde ao texto que o agente passou, `exact: false` incluído,
   como faz uma asserção em um teste,
-- uma conversão de maiúsculas e minúsculas que muda o tamanho (`ß` mostrado
-  como `SS`), para a regra de texto cortado,
-- um valor que um provedor de segredos retorna, nos títulos, no que um filtro
-  de testes vê ou envia e em um briefing de `e2e explore --changed-since`, já
-  que os três são ocultados antes de qualquer provedor rodar,
+- um valor que um provedor de segredos retorna, nos títulos ou tags, no que um
+  filtro de testes vê ou envia e em um briefing de
+  `e2e explore --changed-since`, já que esses dados são ocultados antes de
+  qualquer provedor rodar,
 - a saída de console de testes que rodam no próprio processo do runner,
   quando um host que incorpora o runner passa a configuração ou os testes em
   memória,
@@ -367,70 +371,42 @@ A ocultação compara strings. Passam sem ocultação:
   observada e `inputValue` mostram o valor dele, e um `toHaveValue` que falha
   imprime esse valor. `getAttribute` e `toHaveAttribute` fazem o mesmo quando o
   atributo HTML `value` contém o valor. O valor de um segredo configurado
-  continua sendo `<secret:name>`. As capturas de tela continuam mascarando o
-  campo. No Moli, elas deixam de mascarar um campo em um shadow root fechado
-  quando a página também substitui `querySelectorAll`. No Electron, um campo em
-  um shadow root fechado retém a captura de tela. O Chromium, o Firefox, o
-  WebKit e o [Lightpanda](/integrations/lightpanda) leem e mascaram a partir de
-  um mundo isolado, que essas substituições não alcançam,
-- uma captura de tela, inclusive uma enviada ao modelo: ela mascara apenas
-  campos seguros, então um valor que o app mostra em outro lugar aparece na
-  imagem,
+  continua sendo `<secret:name>`. O Chromium, o Firefox, o WebKit e o
+  [Lightpanda](/integrations/lightpanda) leem a partir de um mundo isolado, que
+  essas substituições não alcançam,
+- uma captura de tela, inclusive uma enviada ao modelo: ela não mascara nada,
+  então qualquer valor que o app exibe aparece na imagem. Ela recebe o rótulo
+  `redaction: "incomplete"`,
 - vídeo: ele não mascara nada e recebe o rótulo `redaction: "incomplete"`. Uma
   gravação que um serviço de navegadores ou dispositivos hospedados mantém
   fica com esse serviço, e o relatório guarda apenas a URL dela,
-- em um briefing de `e2e explore --changed-since`, uma sequência de menos de
-  8 caracteres de um valor, como uma última linha curta de uma chave de várias
-  linhas que o git imprime em uma linha própria,
+- em um briefing de `e2e explore --changed-since` e no diff que um
+  [filtro de testes](/filters) lê, um valor de várias linhas, já que o git
+  começa cada linha com `+`, `-` ou espaço,
 - o que um `server()` escreve em `log`: o runner captura a saída do seu app como
   foi escrita,
-- a definição de uma [ferramenta do projeto](/tools) fora das descrições: o
-  nome, os nomes de campos do schema de entrada, valores permitidos e valores
-  padrão, limites, expressões regulares, exemplos e chaves que o JSON Schema não define, os
-  exemplos de entrada, as opções de provedor, e o id e os argumentos de uma
-  ferramenta definida pelo provedor. O modelo os repete para chamar a
-  ferramenta, ou o provedor os lê, então mascará-los mudaria a ferramenta. O
-  [executor ACP](/subscriptions#use-your-coding-agent) monta a lista de
-  ferramentas ele mesmo: ele mascara as descrições de cada ferramenta com os
-  valores conhecidos quando o agente de código dele lê a lista,
-- uma descrição que não é uma string de texto, e uma dentro de uma parte do
-  schema de entrada de uma ferramenta que não é um dado simples: uma
-  instância de classe, um proxy, ou um objeto ou lista com um método `toJSON`
-  próprio ou com uma propriedade atrás de um getter ou setter. O e2e não roda
-  nenhum código de um schema e passa essa parte, com tudo dentro dela, ao
-  provedor sem alterações. Uma instância de uma classe que estende `null` e
-  não tem getter, setter nem `toJSON` é lida como dado simples.
-
-Um schema aninhado mais fundo do que a máscara consegue percorrer não é
-enviado: o passo falha com `POLICY_DENIED` antes da requisição, indicando a
-ferramenta, para um schema de entrada, ou o schema de resposta, para um
-schema de `agent.extract`. Essa profundidade depende da máquina e do
-processo.
+- o nome e o schema de entrada de uma [ferramenta do projeto](/tools), e as
+  descrições em um schema de [`agent.extract`](/reference/agent#agent-extract).
+  É você quem os escreve, então o e2e não os oculta.
 
 ### Downloads
 
 O runner varre downloads de texto UTF-8 (`.css`, `.csv`, `.htm`, `.html`,
 `.ics`, `.js`, `.json`, `.jsonl`, `.log`, `.md`, `.ndjson`, `.rtf`, `.svg`,
-`.tsv`, `.txt`, `.vcf`, `.xml`, `.yaml` ou `.yml`) quando a sessão conhece um
-segredo do app ou uma [chave de provedor](#provider-keys).
-Quando só chaves de provedor são conhecidas, ele varre arquivos de até 16 MiB.
-A varredura roda na cópia do relatório. O arquivo que `waitForDownload`
-retorna é do próprio teste: ele mantém os bytes originais e é apagado quando
-o contexto de navegador do teste fecha. A varredura substitui por
-`<secret:name>`:
+`.tsv`, `.txt`, `.vcf`, `.xml`, `.yaml` ou `.yml`) de até 16 MiB quando a
+sessão conhece um segredo do app ou uma [chave de provedor](#provider-keys). A
+varredura roda na cópia do relatório. O arquivo que `waitForDownload` retorna é
+do próprio teste: ele mantém os bytes originais e é apagado quando o contexto
+de navegador do teste fecha. A varredura substitui cada valor inteiro por
+`<secret:name>`, nas [formas acima](#redaction). Ela não encontra partes de um
+valor nem base64.
 
-- toda ocorrência inteira de um valor,
-- para um segredo, qualquer sequência de 8 ou mais caracteres dele, com os
-  espaços em branco colapsados ou não, então um texto sem relação que
-  compartilhe 8 caracteres com um valor também é mascarado; uma chave de
-  provedor só corresponde inteira,
-- uma sequência em base64 ou base64url que decodifica para qualquer um dos dois.
-
-Uma varredura bem-sucedida com um segredo do app rotula o download com
-`redaction: "complete"`. Uma varredura só de chaves de provedor mantém o rótulo
-`redaction: "incomplete"` mesmo quando substitui uma chave. Varreduras puladas
-ou que falharam deixam o download como o app o serviu e o rotulam como
-`incomplete`.
+Uma varredura com um segredo do app rotula o download com
+`redaction: "complete"`. Isso significa que o arquivo foi varrido em busca dos
+valores conhecidos até então, não que ele não contém nada sensível. Uma
+varredura só de chaves de provedor mantém o rótulo `redaction: "incomplete"`
+mesmo quando substitui uma chave. Varreduras puladas ou que falharam deixam o
+download como o app o serviu e o rotulam como `incomplete`.
 
 ### Sessões
 
@@ -503,11 +479,11 @@ caminho relativo ao projeto que você configurar.
 | --- | --- | --- |
 | `report.json` | O registro da execução. Erros, trechos de raciocínio, resumos de ações e trechos de corpos de resposta 4xx/5xx de tentativas que mantêm o trace (apenas segredos registrados; corpos 2xx/3xx nunca são capturados) passam pela ocultação. | completa |
 | `results/<test>/trace.md` | Páginas de trace, escritas a partir do relatório ocultado. | completa |
-| `results/.../*.png` | Capturas de tela, com os campos seguros mascarados. | completa |
+| `results/.../*.png` | Capturas de tela, como a tela as mostrou. | incompleta |
 | `results/.../*.webm`, `*.mp4` | Vídeo, ativado com `video` ou `--video`. | incompleta |
 | `results/.../downloads/*` | Arquivos que o app serviu. Veja [Downloads](#downloads). | completa ou incompleta |
 | `results/.../screen-at-failure.txt` | A árvore ocultada no momento da falha. | completa |
-| `results/.../logs/*.jsonl` | O que [`app.logs`](/reference/app#logs) e [`app.errors`](/reference/app#errors) guardaram, para uma tentativa que mantém o trace. Ocultado quando a tentativa termina. | completa |
+| `results/.../logs/*.jsonl` | O que [`app.logs`](/reference/app#logs) e [`app.errors`](/reference/app#errors) guardaram, para uma tentativa que mantém o trace. Ocultado conforme cada entrada chega. | completa |
 | `ai-trace.json` | Toda chamada ao modelo, exceto as de um filtro de testes. Ativado com `--ai-trace`. Os prompts são os prompts ocultados que o modelo viu. Os bytes de imagens inline, e os valores binários, como um `Buffer` ou um `Uint8Array` na saída de uma chamada ou em um resultado de ferramenta, são substituídos pelo tamanho deles. | como o prompt |
 | `sessions/<runId>/` | Sessões criptografadas, apagadas na limpeza. | criptografada |
 | `videos/<session>/*.webm`, `*.mp4` | Vídeos que uma sessão do `e2e mcp` gravou com `start_recording`, mantidos até você apagá-los. Nunca são entregues ao `artifacts.store`. | nenhuma |
@@ -526,7 +502,7 @@ relatório registra.
 | O seu provedor de modelo | Passos do agente que chamam um modelo. Testes determinísticos e passos reproduzidos por inteiro não fazem nenhuma chamada ao modelo. |
 | Os endpoints de login e de lista de modelos de um provedor de assinatura | `e2e login` e `e2e models` ([Assinaturas](/subscriptions)). Uma requisição de token respondida com um redirecionamento falha em vez de segui-lo, e `opencodeConsole()` envia o próprio login só por `https:` para `opencode.ai` e os hosts sob esse domínio. |
 | A URL de prontidão de um serviço `server()` | Verificações de prontidão de um servidor que o runner inicia. |
-| `storage.googleapis.com` (downloads do Chrome for Testing) | Quando falta o build fixado do Chromium. |
+| `storage.googleapis.com` (downloads do Chrome for Testing) | Quando falta o build fixado do Chromium. A versão é fixada, mas o download não é verificado contra um hash. |
 | `downloads.e2e.com` | Quando falta um build avulso fixado do `e2e-browser` para Firefox ou WebKit. A engine web verifica o download contra o SHA-256 fixado dele antes da instalação. |
 | `github.com` (releases de `eugeneware/ffmpeg-static`) | Uma vez, na primeira gravação de vídeo de um navegador (`@e2e-dev/web`) ou do Electron (`@e2e-dev/electron`), quando `E2E_FFMPEG_PATH` não está definida e nenhum `ffmpeg` com suporte a VP9 está em cache ou no `PATH`. Verificado contra um SHA-256 fixado antes de rodar. |
 | O endpoint do DevTools em `web({ connect })` | Toda execução desse alvo. |
@@ -558,8 +534,8 @@ testes, os plugins e o app podem fazer outras conexões.
 | Comando | Regra |
 | --- | --- |
 | `e2e mcp` | Usa stdio e a mesma autorização de ações de uma execução de teste. Quatro sessões abertas por padrão ([`--max-sessions`](/reference/mcp), de 1 a 16). Fecha sessões inativas. `open_session {engine}` carrega os pacotes instalados que o agente indica e chama as exportações que ele indica. Esse código roda com a autoridade total do servidor, como os imports de uma configuração. `engine` indica apenas pacotes, nunca um caminho ou uma URL, e o servidor não instala nada. |
-| `e2e explore` | Oferece toda credencial configurada a todo passo. O explorador vê nomes de contas e nomes de usuário. As senhas continuam sendo referências e precisam de uma engine que dê suporte a preenchimentos sensíveis; sem uma engine assim, o explorador as pula. Sem credenciais, ele pode fazer login com credenciais de teste inventadas, digitadas como texto simples. A ferramenta `read_app_log` dele envia ao modelo os erros e avisos do console da tentativa que não são `traceOnly`, as exceções não capturadas e as linhas de status de rede com falha ou 4xx/5xx (URLs sem userinfo, query strings e fragmentos; sem corpos de resposta; depois de uma ocultação de segredos que reconhece fragmentos e cortes). Mesmo assim, tokens não registrados ou PII em textos do console ou de erros podem chegar ao provedor do modelo. `read_app_log` é recusada para apps `file:`. |
-| `e2e explore --changed-since` | Envia ao modelo as mensagens de commit, os nomes dos arquivos alterados e os patches commitados desde a base, cortados para caber no contexto do modelo. Em um job `pull_request` ou `pull_request_target` do GitHub Actions, ou em um pipeline de merge request do GitLab, ele também envia o título e a descrição do pull request. Um arquivo que nenhum commit alterou, como um que a CI escreveu, e as edições locais posteriores de um arquivo commitado vão só pelo nome e nunca são lidos. Os valores de segredo que a configuração fornece como strings, e as sequências de 8 ou mais caracteres desses valores, são ocultados de tudo isso. O valor de um provedor de segredos, e um segredo commitado no repositório que a configuração não declara, chegam ao modelo. |
+| `e2e explore` | Oferece toda credencial configurada a todo passo. O explorador vê nomes de contas e nomes de usuário. As senhas continuam sendo referências e precisam de uma engine que dê suporte a preenchimentos sensíveis; sem uma engine assim, o explorador as pula. Sem credenciais, ele pode fazer login com credenciais de teste inventadas, digitadas como texto simples. A ferramenta `read_app_log` dele envia ao modelo os erros e avisos do console da tentativa que não são `traceOnly`, as exceções não capturadas e as linhas de status de rede com falha ou 4xx/5xx (URLs sem userinfo, query strings e fragmentos; sem corpos de resposta; segredos registrados ocultados). Mesmo assim, tokens não registrados ou PII em textos do console ou de erros podem chegar ao provedor do modelo. |
+| `e2e explore --changed-since` | Envia ao modelo as mensagens de commit, os nomes dos arquivos alterados e os patches commitados desde a base, cortados para caber no contexto do modelo. Em um job `pull_request` ou `pull_request_target` do GitHub Actions, ou em um pipeline de merge request do GitLab, ele também envia o título e a descrição do pull request. Um arquivo que nenhum commit alterou, como um que a CI escreveu, e as edições locais posteriores de um arquivo commitado vão só pelo nome e nunca são lidos. Os valores de segredo que a configuração fornece como strings são ocultados de tudo isso. O valor de um provedor de segredos, e um segredo commitado no repositório que a configuração não declara, chegam ao modelo. |
 
 ### Apps de desktop conectados
 
@@ -573,5 +549,5 @@ sessão ou um teste controle uma cópia de um app do macOS que você iniciou.
 | Encerramento | A engine nunca encerra uma cópia conectada. Fechar a sessão a libera, `app.close()` recusa com `UNSUPPORTED_CAPABILITY`, e nenhum registro de inicialização a nomeia, então a limpeza de nenhuma execução posterior a finaliza. |
 | Ambiente | A cópia mantém o ambiente com que você a iniciou. Nada do ambiente da execução chega a ela, então a [regra de ambiente](/reference/desktop#environment) não tem nada para cortar. |
 | Argumentos de inicialização | Uma cópia em execução não pode receber os `launchArguments` do alvo, então iniciar a cópia falha com `INVALID_STATE` em vez de controlar uma cópia configurada de outro jeito. |
-| Entrada do modelo | A mesma de um app iniciado pela engine: a árvore ocultada e capturas de tela com os campos seguros mascarados ou retidos. O que a cópia mostra fora de um campo seguro, como as suas mensagens e documentos, chega ao seu provedor de modelo. |
+| Entrada do modelo | A mesma de um app iniciado pela engine: a árvore ocultada e capturas de tela. O que a cópia mostra, como as suas mensagens e documentos, chega ao seu provedor de modelo. |
 | Preenchimentos de segredo | Autorizados como em qualquer sessão. Veja [preenchimentos de segredo](#secret-fills). |

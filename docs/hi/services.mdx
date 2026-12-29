@@ -3,18 +3,30 @@ title: सर्विसें
 description: "आपके ऐप को जिन डिपेंडेंसी की ज़रूरत है, जैसे ईमेल API, OAuth प्रोवाइडर, या डेटाबेस, उन्हें ऐप चलने से पहले शुरू करें और अपने टेस्ट में इस्तेमाल करें।"
 ---
 
-सर्विस ऐसी डिपेंडेंसी शुरू करती है जिसकी आपके ऐप को ज़रूरत होती है, जैसे ईमेल API,
-OAuth प्रोवाइडर, या डेटाबेस। सर्विसें आपके ऐप के शुरू होने से पहले शुरू होती हैं और ऐप
-बंद होने के बाद बंद होती हैं। आप इन्हें `e2e run`, `e2e explore`, और
-[`e2e mcp`](#services-in-e2e-mcp) में इस्तेमाल कर सकते हैं।
+सर्विस वह कुछ भी शुरू करती है जिसकी आपके टेस्ट को ज़रूरत हो, जैसे ईमेल API,
+डेटाबेस, OAuth प्रोवाइडर, टनल, या खुद आपका ऐप। `defineService` से अपनी सर्विस
+बनाएँ, या कमांड से शुरू होने वाले सर्वर के लिए
+[`server()`](/reference/config#server) इस्तेमाल करें।
+
+सर्विसें इंजन के आपका ऐप खोलने से पहले शुरू होती हैं और ऐप बंद होने के बाद बंद होती
+हैं। आप इन्हें `e2e run`, `e2e explore`, और `e2e mcp` या `e2e session` वाले
+[लाइव सेशन](#services-in-e2e-mcp) में इस्तेमाल कर सकते हैं।
 
 ## सर्विस डिफ़ाइन करें
 
 `defineService` में `start` के लिए एक async generator इस्तेमाल करें। `yield` से पहले
 डिपेंडेंसी शुरू करें, वह ऑब्जेक्ट yield करें जिसकी आपके कॉन्फ़िग और टेस्ट को ज़रूरत है,
-और क्लीनअप `yield` के बाद रखें। आप जो कुछ भी शुरू या बंद करें, उसे `signal` पास करें,
-ताकि स्टार्टअप कैंसल होने या [टाइमआउट](#timeouts-and-cancellation) खत्म होने पर वह
-इंतज़ार करना बंद कर दे।
+और क्लीनअप `yield` के बाद रखें। `start` को एक ऑब्जेक्ट मिलता है जिसमें ये फ़ील्ड होते हैं:
+
+- `signal`: आप जो कुछ भी शुरू या बंद करें उसे यह पास करें, ताकि स्टार्टअप कैंसल होने
+  या [टाइमआउट](#timeouts-and-cancellation) ख़त्म होने पर वह इंतज़ार करना बंद कर दे।
+- `services`: उन सर्विसों की वैल्यू जिनकी इस सर्विस को
+  [ज़रूरत है](#use-a-service-in-another-service)।
+- `projectRoot`: आपके प्रोजेक्ट रूट का एब्सोल्यूट पाथ। फ़िक्स्चर फ़ाइल या वर्किंग
+  डायरेक्टरी जैसे रिलेटिव पाथ इसी के सापेक्ष रिज़ॉल्व करें।
+- `env`: रनर के एनवायरनमेंट वेरिएबल, जैसे डिपेंडेंसी को चाहिए होने वाला API टोकन।
+- `notice(message)`: प्रोग्रेस की एक लाइन प्रिंट करता है। इसमें सीक्रेट न रखें।
+- `fail(cause)`: `yield` के बाद हुए अचानक क्रैश की रिपोर्ट करता है।
 
 ```ts title="services/email.ts" expandable
 import { randomUUID } from 'node:crypto';
@@ -78,61 +90,104 @@ export const email = defineService({
 
 ## ऐप को सर्विस दें
 
-अपने कॉन्फ़िग में `services` के अंदर सर्विस जोड़ें, और `env` फ़ंक्शन से उसका पता ऐप को
-पास करें:
+अपने कॉन्फ़िग में `services` के अंदर सर्विस जोड़ें। अगर आप अपना ऐप किसी कमांड से
+शुरू करते हैं, तो [`server()`](/reference/config#server) से उसे भी वहीं जोड़ें।
+ऐप के `needs` में ईमेल सर्विस लिस्ट करें, और उसका पता ऐप को पास करें:
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { email } from './services/email.ts';
 
 export default defineConfig({
   projectId: 'dev.example.signup',
-  services: { email },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: async ({ services }) => ({
-            PORT: '{port}',
-            EMAIL_API_URL: services.email.url,
-          }),
-        },
-      },
-    },
-  ],
+  services: {
+    email,
+    // needs starts email first, so the app's env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { email },
+      env: async ({ port, services }) => ({
+        PORT: String(port),
+        EMAIL_API_URL: services.email.url,
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
-हर सर्विस उन सर्विसों के बाद शुरू होती है जिनकी उसे
-[ज़रूरत है](#use-a-service-in-another-service), और बराबर स्तर पर `services` में
-उनकी key के क्रम का पालन होता है। सर्विसें शुरू होने के उल्टे क्रम में बंद होती हैं।
+अगर आप `port` सेट न करें, तो e2e हर रन के लिए एक खाली पोर्ट चुनता है और
+`web({ app: { service: 'app' } })` उसे वहीं खोलता है।
 
-`env` फ़ंक्शन सर्विसें शुरू होने के बाद और कोई भी ऐप कमांड शुरू होने से पहले चलता है।
-`env` के पूरे नियमों के लिए कॉन्फ़िग रेफ़रेंस में
-[`command`](/reference/config#command) देखें।
+`args` और `env` दोनों `{ port, services }` लेने वाले फ़ंक्शन हो सकते हैं, ताकि आप
+पोर्ट और किसी भी डिपेंडेंसी का पता CLI फ़्लैग या एनवायरनमेंट वेरिएबल के रूप में
+पास कर सकें। ये हर रन में एक बार तब चलते हैं जब `needs` की सभी सर्विसें तैयार हो
+जाएँ, और `services` का टाइप `needs` से आता है।
 
-यहाँ `satisfies E2EConfig` की जगह [`defineConfig`](/reference/config#defineconfig)
-इस्तेमाल करें, ताकि `env` में `services` का टाइप आपके कॉन्फ़िग से आ सके।
+स्वतंत्र सर्विसें पैरेलल में शुरू होती हैं, और हर सर्विस सिर्फ़ अपनी
+[ज़रूरी सर्विसों](#use-a-service-in-another-service) का इंतज़ार करती है। रन ख़त्म
+होने पर सर्विसें इंजन के बाद और जिन सर्विसों पर वे निर्भर हैं उनसे पहले बंद होती
+हैं। बाकी ऑप्शन और नियमों के लिए कॉन्फ़िग रेफ़रेंस में
+[`server()`](/reference/config#server) देखें।
+
+## अपनी सर्विस से ऐप खोलें
+
+`web({ app: { service } })` सिर्फ़ `server()` के साथ ही नहीं, बल्कि किसी भी ऐसी
+सर्विस के साथ काम करता है जो स्ट्रिंग `url` yield करे। जब आपके ऐप का सेटअप एक
+कमांड और पोर्ट से आगे का हो, जैसे रिवर्स प्रॉक्सी, टनल, या प्रीव्यू डिप्लॉयमेंट,
+तो `defineService` इस्तेमाल करें। टेस्ट से कॉल करने के लिए आप `url` के साथ फ़ंक्शन
+भी yield कर सकते हैं:
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { startPreview } from './services/preview.ts';
+
+const preview = defineService({
+  startupTimeout: 180_000,
+
+  async *start({ signal, env }) {
+    const deployment = await startPreview({ signal, token: env.PREVIEW_TOKEN });
+
+    yield {
+      url: deployment.url,
+      setFlag: (name: string, enabled: boolean) => deployment.setFlag(name, enabled),
+    };
+
+    await deployment.remove();
+  },
+});
+
+export default defineConfig({
+  services: { preview },
+  targets: [{ name: 'web', engine: web({ app: { service: 'preview' } }) }],
+});
+```
+
+`url` में HTTPS होना ज़रूरी है, या `127.0.0.1` जैसे लूपबैक होस्ट पर HTTP।
+
+[रीप्ले कैश](/cache) की एंट्री URL की जगह `service:preview` पर key बनाती हैं,
+इसलिए हर रन में पोर्ट या पूरा पता बदलने पर भी रिकॉर्डिंग मेल खाती रहती हैं। अगर
+टारगेट [`appIdentity`](/reference/config#appidentity) सेट करता है, तो key उसी पर
+बनती है।
 
 ## टेस्ट में सर्विस इस्तेमाल करें
 
-`services` फ़िक्स्चर को टाइप करने के लिए अपने कॉन्फ़िग का टाइप `test.extend` को पास
-करें:
+`services` फ़िक्स्चर को टाइप करने के लिए अपना कॉन्फ़िग
+[`createTest`](/reference/test#createtest) को पास करें:
 
 ```ts title="tests/fixtures.ts"
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest } from 'e2e';
+import config from '../e2e.config.ts';
 
-export const test = base.extend<{}, {}, typeof config>({});
+export const test = createTest(config);
 ```
 
-आप `services` को टेस्ट, हुक और दोनों स्कोप के फ़िक्स्चर में इस्तेमाल कर सकते हैं:
+अपने खुद के [फ़िक्स्चर](/fixtures) जोड़ने के लिए नतीजे पर `.extend(...)` चेन करें।
+
+आप `services` को टेस्ट, हुक, और दोनों स्कोप के फ़िक्स्चर में इस्तेमाल कर सकते हैं:
 
 ```ts title="tests/signup.e2e.ts"
 import { expect } from 'e2e';
@@ -152,32 +207,46 @@ test('signing up sends one welcome email', async ({ screen, services }) => {
 });
 ```
 
-हर वर्कर को yield किए गए डेटा की एक कॉपी मिलती है। आप जो भी फ़ंक्शन yield करते हैं वह
-टेस्ट में async फ़ंक्शन बन जाता है, इसलिए `services.email.createInbox()` एक प्रॉमिस
-लौटाता है।
+हर वर्कर को yield किए गए डेटा की एक कॉपी मिलती है। आप जो भी फ़ंक्शन yield करते हैं
+वह टेस्ट में async फ़ंक्शन बन जाता है, इसलिए `services.email.createInbox()` एक
+प्रॉमिस लौटाता है।
+
+`server()` सर्विस `{ url, port }` yield करती है। आपका टारगेट जो ऐप खोलता है उसे
+कॉल करने के लिए इनकी ज़रूरत नहीं है, क्योंकि [`request`](/reference/request) पहले
+से ही पाथ को उसके URL के सापेक्ष रिज़ॉल्व करता है। इन्हें किसी दूसरे सर्वर तक
+पहुँचने के लिए पढ़ें, जैसे आपके ऐप के बगल में चलती कोई `api` सर्विस:
+
+```ts
+const response = await request.get(`${services.api.url}/users`);
+```
+
+आप इन्हें [एजेंट टूल](#use-a-service-in-agent-tools) या
+[किसी दूसरी सर्विस](#use-a-service-in-another-service) में भी पढ़ सकते हैं।
 
 `e2e run` और `e2e explore` में सारे वर्कर एक ही सर्विस इंस्टेंस शेयर करते हैं, इसलिए
 एक टेस्ट दूसरे टेस्ट के भेजे ईमेल देख सकता है। अगर आप दो टेस्ट के बीच किसी शेयर्ड
-सर्विस को रीसेट करते हैं
-(जैसे `afterEach` में सारे ईमेल हटा देना), तो आप उसी समय दूसरे वर्कर में चल रहे टेस्ट
-का डेटा भी हटा देते हैं। इसकी जगह सर्विस से हर टेस्ट को एक यूनीक ID दिलाएँ और उस ID
-के हिसाब से हर टेस्ट का डेटा अलग रखें। ऊपर वाले टेस्ट में `createInbox()` एक यूनीक पते
-वाला इनबॉक्स लौटाता है, और टेस्ट सिर्फ़ उसी पते पर आए ईमेल पढ़ता है।
+सर्विस को रीसेट करते हैं (जैसे `afterEach` में सारे ईमेल हटा देना), तो आप उसी समय
+दूसरे वर्कर में चल रहे टेस्ट का डेटा भी हटा देते हैं। इसकी जगह सर्विस से हर टेस्ट को
+एक यूनीक ID दिलाएँ और उस ID के हिसाब से हर टेस्ट का डेटा अलग रखें। ऊपर वाले टेस्ट में
+`createInbox()` एक यूनीक पते वाला इनबॉक्स लौटाता है, और टेस्ट सिर्फ़ उसी पते पर आए
+ईमेल पढ़ता है।
 
 ## कुछ टारगेट के लिए सर्विस शुरू करें
 
-अगर किसी सर्विस को सिर्फ़ कुछ ही टारगेट इस्तेमाल करते हैं, तो उस सर्विस पर
-`autoStart: false` सेट करें और उन टारगेट के [`needs`](/reference/config#needs)
-में उसका नाम जोड़ें:
+अगर किसी सर्विस को सिर्फ़ कुछ ही टारगेट इस्तेमाल करते हैं, तो उस पर `autoStart: false`
+सेट करें। फिर वह तभी शुरू होती है जब कोई टारगेट उसे `app: { service }` से खोले, जब
+कोई टारगेट उसे [`needs`](/reference/config#needs) में लिस्ट करे, या जब शुरू होने वाली
+[कोई दूसरी सर्विस](#use-a-service-in-another-service) उस पर निर्भर हो:
 
 ```ts title="e2e.config.ts"
-import { defineConfig, defineService } from 'e2e';
+import { defineConfig, defineService, server } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
 import { web } from '@e2e-dev/web';
-import { email } from './services/email.ts';
 import { startPayments } from './services/payments.ts';
 
 const payments = defineService({
   autoStart: false,
+
   async *start({ signal }) {
     const server = await startPayments({ signal });
 
@@ -188,63 +257,76 @@ const payments = defineService({
 });
 
 export default defineConfig({
-  services: { email, payments },
+  services: {
+    payments,
+    app: server({
+      autoStart: false,
+      executable: 'pnpm',
+      args: ({ port }) => ['dev', '--port', String(port)],
+    }),
+  },
   targets: [
-    { name: 'shop', engine: web(), needs: { payments }, app: { url: 'http://localhost:3000' } },
-    { name: 'blog', engine: web(), app: { url: 'http://localhost:3001' } },
+    { name: 'chromium', engine: web({ app: { service: 'app' } }), needs: { payments } },
+    { name: 'firefox', engine: web({ browser: 'firefox', app: { service: 'app' } }) },
+    { name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'com.example.shop' } }) },
   ],
 });
 ```
 
-यहाँ `payments` सिर्फ़ तब शुरू होती है जब कोई `shop` टेस्ट चलता है, इसलिए
-`e2e run --target blog` इसे स्किप कर देता है। `blog` पर `services.payments` की
-वैल्यू `undefined` होती है, तब भी जब `shop` के टेस्ट उसके साथ चल रहे हों।
+यहाँ `chromium` और `firefox` एक ही पोर्ट पर एक ही `app` सर्वर शेयर करते हैं, और
+`e2e run --target ios` इनमें से किसी भी सर्विस को शुरू नहीं करता।
+
+टारगेट को हर `autoStart: true` सर्विस दिखती है, और साथ में वे सर्विसें भी जिन्हें
+उसका इंजन या `needs` माँगता है। `firefox` पर `services.payments` की वैल्यू
+`undefined` होती है, तब भी जब `chromium` के टेस्ट उसके साथ चल रहे हों।
 
 ## किसी दूसरी सर्विस में सर्विस इस्तेमाल करें
 
-अगर कोई सर्विस दूसरी सर्विसों को इस्तेमाल करती है, तो उन्हें उसके `needs` में जोड़ें।
-e2e पहले उन्हें शुरू करता है, चाहे उन पर `autoStart: false` ही क्यों न हो, और
-ज़रूरत रखने वाली सर्विस के बाद उन्हें बंद करता है। `start` को उनकी वैल्यू
-`services` में मिलती हैं:
+अगर कोई सर्विस दूसरी सर्विसों पर निर्भर है, तो उन्हें उसके `needs` में लिस्ट करें।
+क्योंकि स्वतंत्र सर्विसें पैरेलल में शुरू होती हैं, `needs` e2e को बताता है कि इस
+सर्विस को शुरू करने से पहले हर डिपेंडेंसी के तैयार होने का इंतज़ार करे, चाहे उस
+डिपेंडेंसी पर `autoStart: false` हो या आप उसकी वैल्यू न पढ़ें। e2e उन डिपेंडेंसी को
+उन पर निर्भर सर्विस के बाद बंद करता है। उनकी वैल्यू `start` में `services` से, या
+`server()` के `args` और `env` फ़ंक्शन में पढ़ें:
 
 ```ts title="e2e.config.ts"
-import { defineConfig, defineService } from 'e2e';
+import { defineConfig, defineService, server } from 'e2e';
 import { web } from '@e2e-dev/web';
-import { startBackend } from './services/backend.ts';
 
-const backend = defineService({
-  autoStart: false,
-
-  async *start({ signal }) {
-    const server = await startBackend({ signal });
-
-    yield { url: server.url, createUser: (name: string) => server.createUser(name) };
-
-    await server.close();
-  },
+const api = server({
+  executable: 'node',
+  args: ['api/server.mjs'],
+  env: ({ port }) => ({ PORT: String(port) }),
 });
 
 const seed = defineService({
-  needs: { backend },
-  autoStart: false,
+  needs: { api },
 
-  async *start({ services }) {
-    yield { user: await services.backend.createUser('ada') };
+  async *start({ signal, services }) {
+    const response = await fetch(`${services.api.url}/users`, { method: 'POST', body: 'ada', signal });
+
+    yield { userId: await response.text() };
   },
 });
 
+const frontend = server({
+  executable: 'node',
+  needs: { api },
+  args: ({ port, services }) => ['web/server.mjs', '--port', String(port), '--api-url', services.api.url],
+});
+
 export default defineConfig({
-  services: { backend, seed },
-  targets: [{ name: 'shop', engine: web(), needs: { seed }, app: { url: 'http://localhost:3000' } }],
+  services: { api, seed, frontend },
+  targets: [{ name: 'web', engine: web({ app: { service: 'frontend' } }) }],
 });
 ```
 
-`start` को भी टेस्ट जैसी ही कॉपी मिलती हैं, इसलिए `createUser` एक async फ़ंक्शन है।
+`start`, `args`, और `env` को टेस्ट जैसी ही कॉपी की हुई वैल्यू मिलती हैं। अगर आपकी
+ज़रूरी सर्विस फ़ंक्शन yield करती है, तो वे वहाँ भी async होते हैं।
 
-टारगेट को हर `autoStart: true` सर्विस दिखती है, और साथ में वे सर्विसें भी जिन्हें वह
-`needs` में जोड़ता है। यहाँ `shop` के टेस्ट `services.seed` पढ़ सकते हैं, जबकि
-`services.backend` की वैल्यू `undefined` है क्योंकि `shop` ने उसे लिस्ट में नहीं
-जोड़ा है।
+अगर आप `api` पर `autoStart: false` सेट करते हैं, तो वह `seed` और `frontend` के लिए
+तब भी शुरू होती है, लेकिन टेस्ट में `services.api` `undefined` पढ़ा जाता है। इसे
+टेस्ट में इस्तेमाल करने के लिए टारगेट के `needs` में भी जोड़ें।
 
 ## एजेंट टूल में सर्विस इस्तेमाल करें
 
@@ -285,48 +367,131 @@ yield किए गए फ़ंक्शन के चलते समय `this
 जो सर्विस शुरू या बंद होने में धीमी है, उसे ज़्यादा समय चाहिए हो सकता है।
 `defineService` को जो ऑब्जेक्ट पास करते हैं, उस पर मिलीसेकंड में टाइमआउट सेट करें:
 
-- `startupTimeout`: `start` को `yield` तक पहुँचने के लिए कितना समय मिल सकता है।
-  डिफ़ॉल्ट 60 सेकंड है।
+- `startupTimeout`: `start` को `yield` तक पहुँचने के लिए कितना समय मिल सकता है,
+  जिसकी गिनती उसके `needs` तैयार होने के बाद शुरू होती है। डिफ़ॉल्ट 60 सेकंड है।
 - `shutdownTimeout`: `yield` के बाद के कोड को पूरा होने के लिए कितना समय मिल सकता है।
   डिफ़ॉल्ट 10 सेकंड है।
 
-स्टार्टअप तब कैंसल होता है जब:
+`start` को पास किया गया `signal` तब अबॉर्ट होता है जब:
 
-- `e2e run`, `e2e explore`, या `e2e mcp` में Ctrl+C दबाया जाए।
-- `e2e mcp` में `open_session` कॉल कैंसल हो जाए, और कोई दूसरा सेशन उन्हीं सर्विसों का
-  इंतज़ार न कर रहा हो।
+- `start` `startupTimeout` के अंदर `yield` तक न पहुँचे।
+- इस सर्विस के शुरू होते समय कोई दूसरी सर्विस शुरू होने में फ़ेल हो जाए।
+- `e2e run`, `e2e explore`, या `e2e mcp` में स्टार्टअप के दौरान Ctrl+C दबाया जाए।
+- स्टार्टअप के दौरान `open_session` कॉल या `e2e session open` कैंसल हो जाए, और कोई
+  दूसरा सेशन उन्हीं सर्विसों का इंतज़ार न कर रहा हो।
+- `yield` के बाद का कोड `shutdownTimeout` के अंदर पूरा न हो।
+- `e2e run` या `e2e explore` में, टेस्ट के दौरान या सर्विसें बंद होते समय, दूसरी बार
+  Ctrl+C दबाया जाए।
 
-जब स्टार्टअप कैंसल होता है या कोई टाइमआउट खत्म हो जाता है, तो `start` को पास किया गया
-`signal` अबॉर्ट हो जाता है। पूरी लिस्ट के लिए
-[`services`](/reference/config#services) देखें।
+`server()` भी दोनों टाइमआउट लेता है, और वे क्या कवर करते हैं इसके लिए उसके
+[अपने नियम](/reference/config#server) हैं।
 
 ## जब कोई सर्विस फ़ेल हो जाए
 
-फ़ेलियर कोड की लिस्ट [एरर रेफ़रेंस](/reference/errors#runner-codes) में है:
+फ़ेलियर कोड की लिस्ट [एरर रेफ़रेंस](/reference/errors) में है:
 
-- `SERVICE_START_FAILED`: जो सर्विसें पहले से शुरू हो चुकी हैं, e2e उन्हें बंद कर देता
-  है। रन फ़ेल हो जाता है, या `e2e mcp` `open_session` को फ़ेल कर देता है।
+- `SERVICE_START_FAILED`: `start` ने एरर थ्रो किया या समय पर `yield` तक नहीं पहुँचा।
 - `INVALID_SERVICE_VALUE`: [सर्विस क्या yield कर सकती है](#what-a-service-can-yield)
   देखें।
-- `SERVICE_STOP_FAILED`: रन क्लीनअप एरर के साथ फ़ेल हो जाता है। `e2e mcp` में आखिरी
-  सेशन की क्लोज़ समरी में यह एक क्लीनअप लाइन की तरह जुड़ जाता है।
+- `APP_UNREACHABLE`: कोई `server()` प्रोसेस शुरू नहीं हुआ, समय पर तैयार नहीं हुआ,
+  अपने-आप बंद हो गया, या उसका `args` या `env` फ़ंक्शन समय पर नहीं लौटा। प्रोसेस का
+  आउटपुट देखने के लिए उस पर [`log`](/reference/config#server) सेट करें।
+- `APP_ALREADY_RUNNING`: तय `port` वाले `server()` के पते पर कोई और प्रोसेस पहले से
+  जवाब दे रहा है। उसे बंद करें, या लोकल रन में उसे इस्तेमाल करने के लिए
+  `reuseExisting: true` सेट करें।
+- `SERVICE_STOP_FAILED`: रन क्लीनअप एरर के साथ फ़ेल हो जाता है। लाइव सेशन में,
+  आख़िरी सेशन की क्लोज़ समरी में यह एक क्लीनअप लाइन के रूप में शामिल होता है।
+- `UNCAUGHT_ERROR`: किसी सर्विस ने अनकॉट एक्सेप्शन या अनहैंडल्ड रिजेक्शन छोड़ दिया।
+  `e2e run` टेस्ट और हर सर्विस को रोक देता है, फिर एग्ज़िट कोड 3 के साथ बाहर निकलता है।
 
-## e2e mcp में सर्विसें
+रन में जब कोई सर्विस शुरू होने में फ़ेल होती है, तो e2e अभी शुरू हो रही बाकी सर्विसों
+को कैंसल करता है, पहले से शुरू हो चुकी सर्विसों को बंद करता है, और रन फ़ेल कर देता
+है। लाइव सेशन में, सेशन नहीं खुलता, और e2e उस सेशन के लिए शुरू की गई सर्विसों को
+कैंसल या बंद कर देता है जबकि दूसरे खुले सेशन द्वारा इस्तेमाल हो रही सर्विसें चलती
+रहती हैं।
 
-`e2e mcp` एक ही कॉन्फ़िग फ़ाइल पर चलने वाले सभी सेशन के बीच सर्विसें शेयर करता है। हर
-सर्विस तब शुरू होती है जब उसे इस्तेमाल करने वाला पहला सेशन खुलता है, और जब आखिरी सेशन
-बंद होता है तब वह बंद हो जाती है। पूरे लाइफ़साइकल नियमों के लिए
-[`services`](/reference/config#services) देखें।
+सर्विस `yield` के बाद भी क्रैश हो सकती है, जब कोई `server()` प्रोसेस बंद हो जाए या
+आप `fail(cause)` कॉल करें। तब `e2e run` एक रन एरर दर्ज करता है, उस सर्विस पर निर्भर
+अधूरे टारगेट को रोक देता है, और उनके क्यू में लगे टेस्ट स्किप कर देता है। एरर का कोड
+`APP_UNREACHABLE` होता है, सिवाय तब के जब आप `fail` को ऐसा e2e एरर पास करें जो
+[टेस्ट एरर](/reference/errors#exit-codes) न हो — तब वह अपना खुद का कोड बनाए रखता
+है। `e2e mcp` और `e2e session` में e2e इसकी जगह एक वॉर्निंग लॉग करता है, और अगला
+सेशन सर्विस को फिर से शुरू कर देता है।
+
+<a id="services-in-e2e-mcp" />
+
+## e2e mcp और e2e session में सर्विसें
+
+एक ही `e2e mcp` सर्वर या `e2e session` डीमन में चलने वाले सेशन एक कॉन्फ़िग फ़ाइल की
+सर्विसें शेयर करते हैं। हर सर्विस तब शुरू होती है जब उसे इस्तेमाल करने वाला पहला सेशन
+खुलता है और आख़िरी सेशन बंद होने पर बंद हो जाती है। अलग सर्वर या डीमन अपनी सर्विसें
+खुद शुरू करता है। पूरे लाइफ़साइकल नियमों के लिए [`services`](/reference/config#services)
+देखें।
+
+आपका कोडिंग एजेंट भी इन्हें इस्तेमाल कर सकता है। [`run_code`](/reference/mcp#run_code)
+में आपके टेस्ट जैसी ही `services` होती हैं, और सेशन के टूल में आपके
+[वे प्रोजेक्ट टूल जो सर्विस कॉल करते हैं](/tools#use-a-service-from-a-tool) शामिल
+होते हैं।
 
 अगर सेशन खुले रहते समय आप कॉन्फ़िग एडिट करें, तो चल रही सर्विसें नहीं बदलतीं। नए सेशन
 हर चल रही सर्विस से जैसी है वैसी ही जुड़ जाते हैं, और आपके बदलाव तब लागू होते हैं जब
-उसे इस्तेमाल करने वाला आखिरी सेशन बंद हो जाए और कोई नया सेशन खुले।
+उसे इस्तेमाल करने वाला आख़िरी सेशन बंद हो जाए और कोई नया सेशन खुले।
 
-## लोकल API एम्युलेटर चलाएँ
+## आप सर्विसों से क्या बना सकते हैं
 
-आप किसी थर्ड-पार्टी API को एम्युलेट करने वाले किसी भी पैकेज को सर्विस की तरह चला सकते
-हैं। Resend, GitHub, Stripe, Google, Twilio, Slack और AI प्रोवाइडर वाले उदाहरणों के
-लिए [emulate](/integrations/emulate) देखें।
+साधारण मॉक या डेव सर्वर के अलावा, आप किसी भी डिपेंडेंसी, एनवायरनमेंट, या टेस्ट
+हेल्पर को सर्विस में रैप कर सकते हैं।
+
+<AccordionGroup>
+<Accordion title="ऐप स्टैक और एनवायरनमेंट">
+
+- **फ़्री पोर्ट पर फ़ुल-स्टैक बूट**: `needs` से एक डेटाबेस, एक API `server()`, और एक
+  वेब `server()` को चेन करें, फिर बिना पोर्ट टकराए Chromium, Firefox, और WebKit के
+  बीच एक ही `autoStart: false` फ़्रंटएंड शेयर करें।
+- **टनल और प्रीव्यू स्विचिंग**: क्लाउड ब्राउज़र के लिए किसी टनल या प्रीव्यू-डिप्लॉय
+  सर्विस से HTTPS `{ url }` को `web({ app: { service } })` में yield करें, जिससे
+  डिफ़ॉल्ट कैश key `service:<name>` बनती है। या लोकल और CI रन के बीच `app.url` और
+  `app.service` को एक तय [`appIdentity`](/reference/config#appidentity) के साथ
+  स्विच करें ताकि रिकॉर्डिंग फिर भी मेल खाती रहें।
+- **दो-यूज़र और क्रॉस-प्लेटफ़ॉर्म स्टैक**: वेब, मोबाइल, डेस्कटॉप, और Electron
+  टारगेट के बीच एक ही `api` सर्विस शेयर करें, मोबाइल या Electron ऐप्स में `app.open()`
+  के ज़रिए URL पास करें और डेस्कटॉप के लिए एक तय `port` इस्तेमाल करें। या
+  `launch({ name, target })` से एक ही टेस्ट में कस्टमर और एडमिन वेब ऐप्स साथ चलाएँ।
+
+</Accordion>
+<Accordion title="टेस्ट डेटा, मॉक, और फ़ेलियर इंजेक्शन">
+
+- **हर टेस्ट के लिए अलग डेटाबेस आइसोलेशन**: एक सर्विस में एक डेटाबेस कनेक्शन पूल रखें
+  और `createTenant()`, `seed()`, व `deleteTenant()` हेल्पर yield करके उन्हें
+  टेस्ट-स्कोप्ड [फ़िक्स्चर](/fixtures) में रैप करें, ताकि पैरेलल वर्कर आपस में न
+  टकराएँ।
+- **थर्ड-पार्टी API एम्युलेशन**: Resend, GitHub, Stripe, Google, Twilio, Slack, या
+  AI प्रोवाइडर के लिए [emulate](/integrations/emulate) चलाएँ, या `server()` के `env`
+  से जुड़ा अपना HTTP मॉक चलाएँ, और कैप्चर की गई रिक्वेस्ट पर असर्शन करें।
+- **सर्वर-साइड फ़ॉल्ट इंजेक्शन**: अपने ऐप और API के बीच, या `app: { service }` के
+  पीछे, टेनेंट-स्कोप्ड `failNext()` और `delay()` मेथड वाली प्रोग्रामेबल प्रॉक्सी सर्विस
+  रखें, ताकि ऐसे सर्वर-साइड रीट्राई टेस्ट हो सकें जिन्हें ब्राउज़र मॉक इंटरसेप्ट नहीं
+  कर सकते।
+- **दो-तरफ़ा वेबहुक और जॉब क्यू**: सर्विस में हर रन के लिए एक साइनिंग सीक्रेट जनरेट
+  करें, सर्विस हेल्पर से इनबाउंड वेबहुक पेलोड साइन करके `request` से भेजें, आउटबाउंड
+  वेबहुक कैप्चर करें, और बिना स्लीप के बैकग्राउंड जॉब फ़्लश करने के लिए `drain()` दें।
+
+</Accordion>
+<Accordion title="रनटाइम कंट्रोल, ऑब्ज़र्वेबिलिटी, और AI एजेंट">
+
+- **वर्चुअल क्लॉक और फ़ीचर फ़्लैग**: अपने ऐप में लोकल क्लॉक या फ़्लैग सर्विस जोड़ें
+  ताकि पैरेलल वर्कर हर टेनेंट के लिए अलग से समय आगे बढ़ा सकें या रोलआउट बदल सकें।
+- **बैकएंड ऑब्ज़र्वेबिलिटी और एरर गेट**: किसी सर्विस में लोकल OpenTelemetry रिसीवर
+  चलाएँ, हर टेस्ट की ID से रिक्वेस्ट टैग करें, और `afterEach` में साइलेंट 500 या
+  अचानक बढ़ी डेटाबेस क्वेरी पर टेस्ट फ़ेल कर दें।
+- **AI एजेंट टूल और लाइव कोडिंग सैंडबॉक्स**: `e2e explore` और `agent.act` के लिए
+  सीमित, रीड-ओनली सर्विस मेथड को
+  [एजेंट टूल](/tools#use-a-service-from-a-tool) के रूप में दें। एक ही
+  [`e2e mcp` सर्वर या `e2e session` डीमन](#services-in-e2e-mcp) के भीतर, लाइव सेशन
+  चल रही सर्विसें शेयर करते हैं और `run_code` से उन्हें कॉल करते हैं।
+
+</Accordion>
+</AccordionGroup>
 
 ## आगे
 
@@ -335,6 +500,6 @@ yield किए गए फ़ंक्शन के चलते समय `this
     हर टेस्ट से पहले टेस्ट डेटा सेट अप करें और बाद में क्लीन अप करें।
   </Card>
   <Card title="कॉन्फ़िग रेफ़रेंस" icon="code" href="/reference/config#services">
-    `services` key और `env` फ़ंक्शन।
+    `services` key, `server()`, और `needs`।
   </Card>
 </CardGroup>

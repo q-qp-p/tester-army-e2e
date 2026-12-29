@@ -45,8 +45,8 @@ Untuk migrasi yang berlangsung lintas beberapa sesi, pasang [skill `e2e`](/migra
 
 | Appium | e2e |
 | --- | --- |
-| `platformName`, `appium:automationName` | `mobile({ platform: 'ios' })` atau `'android'` |
-| `appium:deviceName`, `appium:udid` | `mobile({ device: 'iPhone 17' })`: nama, UDID simulator, atau serial `emulator-5554`. Ponsel dipilih berdasarkan namanya |
+| `platformName`, `appium:automationName` | `platform: 'ios'` atau `'android'` pada `mobile()` |
+| `appium:deviceName`, `appium:udid` | `device: 'iPhone 17'` pada `mobile()`: nama, UDID simulator, atau serial `emulator-5554`. Ponsel dipilih berdasarkan namanya |
 | `appium:app` | `app: { appPath }`. Pasang build itu sendiri, lihat [Arahkan ke aplikasi Anda](/mobile#point-at-your-app) |
 | `appium:bundleId`, `appium:appPackage` | `app: { bundleId }`, aplikasi yang diluncurkan `app.open()` |
 | `appium:processArguments`, `appium:optionalIntentArguments` | `app.launchArguments`, daftar string atau objek berisi nama argumen ke nilai |
@@ -67,23 +67,28 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'ios/build/MyApp.app',
-        launchArguments: ['-e2e', 'YES'],
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'ios',
+        device: 'iPhone 17',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'ios/build/MyApp.app',
+          launchArguments: ['-e2e', 'YES'],
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'android/app/build/outputs/apk/release/app-release.apk',
-        launchArguments: ['--ez', 'e2e', 'true'],
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'android/app/build/outputs/apk/release/app-release.apk',
+          launchArguments: ['--ez', 'e2e', 'true'],
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -124,11 +129,11 @@ test('signs in', async ({ app, screen }) => {
   tidak diperlukan lagi.
 
 Jika serangkaian ketukan berskrip sering rusak, satu tujuan `agent.act` dapat
-menggantikannya. [Cache replay](/cache) merekam tindakannya setelah
-pemeriksaan berikutnya lolos, dan eksekusi berikutnya memutar ulang tindakan
-itu tanpa panggilan model. Kata sandi sebaiknya ditaruh di
-[kredensial yang dikonfigurasi](/authentication), yang tidak pernah dilihat
-model:
+menggantikannya. [Cache replay](/cache) merekam tindakannya setelah langkah
+tersebut lolos dengan pemeriksaan yang membuktikan keberhasilannya, dan
+eksekusi berikutnya memutar ulang tindakan itu tanpa panggilan model. Kata
+sandi sebaiknya ditaruh di [kredensial yang dikonfigurasi](/authentication),
+yang tidak pernah dilihat model:
 
 ```ts
 import { credentials } from 'e2e';
@@ -214,7 +219,7 @@ itu.
 | `driver.isKeyboardShown()` | `screen.keyboard.isShown()`. Fungsi ini membaca layar saat ini: setelah tindakan yang membuka atau menutup keyboard, lakukan polling dengan `expect.poll` |
 | `driver.getPageSource()` | `screen.tree()`, atau `screen.debug()` untuk mencetaknya |
 | `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport), `{ width, height }` dalam point di iOS dan, secara bawaan, [density-independent pixel (dp)](/reference/mobile#coordinates) di Android |
-| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')`, field aman disamarkan |
+| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')` |
 | `startRecordingScreen()`, `stopRecordingScreen()` | `screen.startRecording()`, `screen.stopRecording()`, atau `npx e2e run --video` |
 | `mobile: setPermission`, `mobile: changePermissions` | `context.setPermission('camera', 'grant')`, satu per panggilan, sebelum aplikasi diluncurkan |
 | `driver.acceptAlert()`, `driver.dismissAlert()` | `context.alert('accept')`, `context.alert('dismiss')` |

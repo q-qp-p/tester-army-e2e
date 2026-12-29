@@ -156,18 +156,20 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `threshold` | `0.2` | Bir pikselin renginin ne kadar sapabileceği ve yine aynı sayılacağı, 0 ile 1 arası |
 | `maxDiffPixels` | `0` | Kaç pikselin farklı olabileceği |
 | `maxDiffPixelRatio` | `0` | Piksellerin ne kadarının farklı olabileceği, 0 ile 1 arası |
+| `scale` | `'css'` | `'css'` her CSS pikseli ya da mantıksal nokta için bir görüntü pikseli yakalar; `'device'` küçültmeden yerel cihaz piksellerini korur |
 | `mask` | yok | Karşılaştırmadan önce üzeri boyanan locator'lar, çalıştırmalar arasında değişen içerik için |
-| `maskColor` | `#ff00ff` | Maske kutularının rengi |
+| `maskRegions` | yok | Hiçbir locator'ın ulaşamadığı içerik için, `clip` gibi ölçülen ve üzeri boyanan dikdörtgenler |
+| `maskColor` | `#ff00ff` | `mask` kutularının ve `maskRegions` alanlarının rengi |
 | `timeout` | `expect.timeout` | Milisaniye cinsinden doğrulama süresi |
 
-Her çağrı için bir tolerans belirlemek istersen config dosyasına yaz. Bir çağrının verdiği seçenek config'tekini geçersiz kılar:
+Her çağrı için varsayılanları belirlemek istersen config dosyasına yaz. Bir çağrının verdiği seçenek config'tekini geçersiz kılar:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
 } satisfies E2EConfig;
 ```
@@ -175,9 +177,9 @@ export default {
 Web'de e2e animasyonları durdurur ve metin imlecini gizler. iOS ve Android'de
 durum çubuğunu sabit tutar, böylece saat ve pil her çalıştırmada aynı görünür.
 
-e2e, bir gizli bilgi doldurulduktan sonra bile her ekran görüntüsünde güvenli
-alanları maskeler. Motor her güvenli alanın maskelendiğini garanti edemezse
-doğrulama, maskelenmemiş bir görüntü kaydetmek yerine başarısız olur.
+e2e yalnızca `mask` ve `maskRegions` içinde listelediklerinin üzerini boyar.
+Saklanan bir ekran görüntüsü parola alanlarını uygulamanın çizdiği hâliyle
+gösterir, bu yüzden gerçek bir değer gösteren alanları maskele.
 
 ## Sıradaki adımlar
 

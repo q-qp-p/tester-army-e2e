@@ -41,7 +41,7 @@ bunx e2e init
 ```
 </CodeGroup>
 
-**Web (Playwright)** とモデルプロバイダーを選びます。
+**Web** とモデルプロバイダーを選びます。
 ウィザードは `e2e.config.ts`、`tests/e2e-fixtures.ts`、`tests/example.e2e.ts` を作成し、依存関係を追加し、`.e2e/` の
 実行出力を `.gitignore` に追加します。各選択肢については [クイックスタート](/quickstart) を参照してください。
 
@@ -54,12 +54,12 @@ Found Next.js: the web target starts npm run dev on http://localhost:3000, and n
 
 ## 設定からアプリを起動する
 
-`app.command` はアプリを起動し、`app.url` が応答するまで待機します。`init` はお使いのパッケージ
-マネージャーと開発ポートを使ってターゲットを生成します。既存の設定に追加する場合は、`agents`
-エントリーを残してください。
+[`server()`](/reference/config#server) サービスがアプリを起動して応答するまで待機し、ターゲットは
+`app: { service }` でそれを開きます。`init` はお使いのパッケージマネージャーと開発ポートを使って
+サービスを生成します。既存の設定に追加する場合は、`agents` エントリーを残してください。
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 // e2e reads CI the same way: unset, '', '0', and 'false' mean a local run.
@@ -67,23 +67,20 @@ const ci = !['', '0', 'false'].includes(process.env.CI?.trim().toLowerCase() ?? 
 
 export default {
   // Keep the `agents` entry that `init` wrote.
-  targets: [{
-    engine: web(),
-    app: {
-      url: 'http://localhost:3000',
-      // CI serves the production build: run `next build` before `e2e run`.
-      command: ci
-        ? { executable: 'npm', args: ['run', 'start'] }
-        : { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-    },
-  }],
+  services: {
+    // CI serves the production build: run `next build` before `e2e run`.
+    app: server(ci
+      ? { executable: 'npm', args: ['run', 'start'], port: 3000, host: 'localhost' }
+      : { executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
 } satisfies E2EConfig;
 ```
 
 - **ローカル**では、e2e が `next dev` を実行します（`reuseExisting: true` が設定されている場合は、
   すでに起動している開発サーバーを再利用します）。
 - **CI** では、e2e が本番ビルドに対して `next start` を実行します（`reuseExisting` は無視されます）。
-- **ポートの一致:** `dev` と `start` の両方が `app.url` のポート（デフォルトは 3000）で待ち受ける
+- **ポートの一致:** `dev` と `start` の両方がサービスの `port`（デフォルトは 3000）で待ち受ける
   必要があります。`package.json` に `start` スクリプトがない場合や異なるポートを使っている場合、
   `init` はすべての環境で `next dev` にフォールバックします。
 
@@ -103,7 +100,7 @@ bunx e2e run
 ```
 </CodeGroup>
 
-`log`、`env`、ポート `0` など、ほかの `command` オプションについては [アプリを起動する](/web#starting-your-app) を参照してください。
+`log` や `env` など、ほかの `server()` オプションについては [アプリを起動する](/web#starting-your-app) を参照してください。
 
 ## CI で実行する
 
@@ -138,11 +135,11 @@ Vercel の各プレビューデプロイをテストする場合は、[Vercel Pr
 <AccordionGroup>
 <Accordion title="ページは描画されるがハイドレーションされない">
 Next.js 16 は、開発用リソースへのクロスオリジンリクエストをブロックします。
-[ポート `0`](/web#let-the-runner-pick-the-port) のようにターゲットが `127.0.0.1` や `[::1]` を開いても、`next dev` は自身を `localhost` として扱います。
+ターゲットが `127.0.0.1` や `[::1]` を開いても、`next dev` は自身を `localhost` として扱います。
 ページは描画され、ロケーターも解決され、クリックも届きますが、React のハンドラーが動きません。
 
 ターゲットが開くホストを `allowedDevOrigins` に追加してください。
-`app.url` が `http://[::1]:0` を開く場合は、`'[::1]'` を使います。
+`app.url` が `http://[::1]:3000` を開く場合は、`'[::1]'` を使います。
 
 ```ts title="next.config.ts"
 import type { NextConfig } from 'next';

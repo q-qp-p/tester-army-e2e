@@ -39,7 +39,7 @@ bunx e2e init
 ```
 </CodeGroup>
 
-选择 **Web (Playwright)** 和一个模型提供方。向导会生成 `e2e.config.ts`、`tests/e2e-fixtures.ts` 和 `tests/example.e2e.ts`，添加依赖项，并把 `.e2e/` 运行输出加入 `.gitignore`。各个选项参阅[快速开始](/quickstart)。
+选择 **Web** 和一个模型提供方。向导会生成 `e2e.config.ts`、`tests/e2e-fixtures.ts` 和 `tests/example.e2e.ts`，添加依赖项，并把 `.e2e/` 运行输出加入 `.gitignore`。各个选项参阅[快速开始](/quickstart)。
 
 向导会在 `package.json` 中检测到 Next.js，写入启动应用的测试目标，并打印写入的内容：
 
@@ -49,10 +49,10 @@ Found Next.js: the web target starts npm run dev on http://localhost:3000, and n
 
 ## 通过配置启动应用
 
-`app.command` 会启动你的应用并等待 `app.url` 响应。`init` 会使用你的包管理器和开发端口生成一个测试目标。如果你是将其添加到现有配置中，请保留你的 `agents` 条目：
+[`server()`](/reference/config#server) 服务会启动你的应用并等待它响应，测试目标则通过 `app: { service }` 打开它。`init` 会使用你的包管理器和开发端口生成该服务。如果你是将其添加到现有配置中，请保留你的 `agents` 条目：
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 // e2e reads CI the same way: unset, '', '0', and 'false' mean a local run.
@@ -60,22 +60,19 @@ const ci = !['', '0', 'false'].includes(process.env.CI?.trim().toLowerCase() ?? 
 
 export default {
   // Keep the `agents` entry that `init` wrote.
-  targets: [{
-    engine: web(),
-    app: {
-      url: 'http://localhost:3000',
-      // CI serves the production build: run `next build` before `e2e run`.
-      command: ci
-        ? { executable: 'npm', args: ['run', 'start'] }
-        : { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-    },
-  }],
+  services: {
+    // CI serves the production build: run `next build` before `e2e run`.
+    app: server(ci
+      ? { executable: 'npm', args: ['run', 'start'], port: 3000, host: 'localhost' }
+      : { executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
 } satisfies E2EConfig;
 ```
 
 - **本地**运行时，e2e 运行 `next dev`（设置 `reuseExisting: true` 时会复用已在运行的开发服务器）。
 - **在 CI 中**，e2e 针对你的生产构建运行 `next start`（并忽略 `reuseExisting`）。
-- **端口匹配：** `dev` 和 `start` 都必须监听 `app.url` 中的端口（默认为 3000）。如果你的 `package.json` 没有 `start` 脚本或使用了不同端口，`init` 会在所有环境下回退到 `next dev`。
+- **端口匹配：** `dev` 和 `start` 都必须监听服务的 `port`（默认为 3000）。如果你的 `package.json` 没有 `start` 脚本或使用了不同端口，`init` 会在所有环境下回退到 `next dev`。
 
 然后运行测试：
 
@@ -93,7 +90,7 @@ bunx e2e run
 ```
 </CodeGroup>
 
-`log`、`env` 和端口 `0` 等其他 `command` 选项，参阅[启动应用](/web#starting-your-app)。
+`log` 和 `env` 等其他 `server()` 选项，参阅[启动应用](/web#starting-your-app)。
 
 ## 在 CI 中运行
 
@@ -124,9 +121,9 @@ bunx e2e run
 
 <AccordionGroup>
 <Accordion title="页面能渲染但始终无法完成水合">
-Next.js 16 会阻止对开发资源的跨源请求。测试目标打开 `127.0.0.1` 或 `[::1]` 时（例如使用[端口 `0`](/web#let-the-runner-pick-the-port)），`next dev` 仍将自己标识为 `localhost`。页面可以渲染，定位器可以解析，点击也会命中，但 React 处理函数不会运行。
+Next.js 16 会阻止对开发资源的跨源请求。测试目标打开 `127.0.0.1` 或 `[::1]` 时，`next dev` 仍将自己标识为 `localhost`。页面可以渲染，定位器可以解析，点击也会命中，但 React 处理函数不会运行。
 
-将测试目标打开的主机添加到 `allowedDevOrigins`。当 `app.url` 打开 `http://[::1]:0` 时，使用 `'[::1]'`：
+将测试目标打开的主机添加到 `allowedDevOrigins`。当 `app.url` 打开 `http://[::1]:3000` 时，使用 `'[::1]'`：
 
 ```ts title="next.config.ts"
 import type { NextConfig } from 'next';

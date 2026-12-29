@@ -119,7 +119,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -147,7 +147,7 @@ import { web } from '@e2e-dev/web';
 import { vault } from './support/vault.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -181,8 +181,8 @@ doldurduğunda çalıştırıcı, seçilen alanın parola alanı olmasını şar
 [gizli bilgi doldurma kuralları](/reference/security#secret-fills). Ajan güvenli
 bir alanı okuyamaz, bu yüzden bunun yerine girişin başarılı olduğunu doğrula.
 
-Ekran görüntüleri parola alanını maskeler. Uygulamanın başka bir yerde
-gösterdiği değer modele ulaşır. Bkz.
+Ekran görüntüleri maskelenmez. Uygulamanın gösterdiği bir değer (örneğin
+parolayı göster düğmesinin arkasındaki) modele ulaşır. Bkz.
 [gizli bilgi doldurduktan sonra alınan ekran görüntüleri](/reference/security#screenshots-after-a-secret-fill).
 
 <Warning>
@@ -201,7 +201,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   secrets: {
     'stripe-key': process.env.STRIPE_TEST_KEY ?? '',
     'webhook-token': process.env.WEBHOOK_TOKEN ?? '',
@@ -221,13 +221,12 @@ await agent.act('Connect Stripe with the given key', {
 ```
 
 `secrets` girdileri düzenlenebilir her alanı doldurabilir. Yapılandırılmamış
-bir gizli bilgiyi istemek adımı başarısız kılar. Düz alanlar parola alanları
-gibi maskelenmediği için ekran görüntüleri (modele giden görüntüler dahil)
-değer alanda göründüğü sürece onu gösterir. `credentials.admin` ve
-`secrets.admin` ayrı ad alanlarında yaşar.
+bir gizli bilgiyi istemek adımı başarısız kılar. Düz bir alan değeri gösterdiği
+için ekran görüntüleri (modele giden görüntüler dahil) onu da gösterir.
+`credentials.admin` ve `secrets.admin` ayrı ad alanlarında yaşar.
 
-`secrets.get()` değerini uygulamanın
-[`basicAuth`](/web#protected-previews) ayarına da verebilirsin. Bkz.
+Uygulamanın [`basicAuth`](/web#protected-previews) parolası bir `secrets`
+girdisi değil, düz bir string'dir. `web()` onu kendisi maskeler. Bkz.
 [`app.basicAuth` içindeki gizli bilgiler](/reference/security#secrets-in-app-basicauth).
 
 ## Bir değeri tek çalıştırma için geçersiz kıl

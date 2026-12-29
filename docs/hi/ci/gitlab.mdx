@@ -43,14 +43,14 @@ e2e:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   variables:
     APP_URL: http://127.0.0.1:3000
-    PLAYWRIGHT_BROWSERS_PATH: $CI_PROJECT_DIR/.cache/ms-playwright
+    E2E_BROWSERS_PATH: $CI_PROJECT_DIR/.cache/e2e/browsers
   cache:
     key:
       files:
         - package-lock.json
     paths:
       - .npm/
-      - .cache/ms-playwright/
+      - .cache/e2e/browsers/
   script:
     - npm ci --cache .npm --prefer-offline
     - npx @e2e-dev/web install chromium --with-deps
@@ -70,8 +70,8 @@ e2e:
 पाइपलाइन में भी चलता है और [आपके बाकी जॉब के साथ](#add-it-to-an-existing-pipeline) भी।
 
 GitLab सिर्फ़ प्रोजेक्ट के अंदर के पाथ कैश करता है। इसलिए
-`PLAYWRIGHT_BROWSERS_PATH` [ब्राउज़र](/reference/web#installing-browsers) को वहीं
-रखता है। लॉकफ़ाइल बदलने तक कैश उन्हें रखे रहता है।
+`E2E_BROWSERS_PATH` [ब्राउज़र](/reference/web#installing-browsers) को वहीं
+रखता है। लॉकफ़ाइल बदलने तक कैश उसे रखे रहता है।
 
 ऐप की कमांड `127.0.0.1` पर लिसन करे, क्योंकि `APP_URL` में यही होस्ट है।
 कंटेनर में `localhost` पर लिसन करने वाला डेव सर्वर, जैसे Vite का, सिर्फ़ `::1`

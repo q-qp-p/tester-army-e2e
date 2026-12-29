@@ -22,7 +22,8 @@ mengatur [executor kustom](/executors).
 Untuk `act`, prompt pertama berisi instruksi, param, langkah yang sudah
 selesai, dan snapshot teks layar yang disamarkan: role, nama, teks, dan state.
 Prompt tidak berisi HTML mentah, cookie, header, atau nilai environment.
-Field kata sandi disamarkan, kecuali skrip halaman menyembunyikannya dari e2e
+Nilai field kata sandi tidak disertakan, kecuali skrip halaman menyembunyikan
+field itu dari e2e
 ([di mana penyamaran berhenti](/reference/security#where-redaction-stops)).
 Nilai secret terkonfigurasi di layar menjadi `<secret:name>`.
 
@@ -38,9 +39,10 @@ dapat memakai [model judge](/models#a-judge-of-its-own) terpisah. Assertion
 eksplorasi bawaan memakai `agents.<name>.model`, bahkan ketika `judge`
 diatur.
 
-`vision: true` menambahkan screenshot yang disamarkan, dan `vision: 'only'`
-menilai screenshot saja. Lihat [referensi agent](/reference/agent#vision)
-untuk mode-modenya. Screenshot hanya menyamarkan field aman
+`vision: true` menambahkan screenshot, dan `vision: 'only'` menilai screenshot
+saja. Lihat [referensi agent](/reference/agent#vision) untuk mode-modenya.
+Screenshot menampilkan layar apa adanya, termasuk kata sandi saat aplikasi
+menampilkannya
 ([setelah pengisian secret](/reference/security#screenshots-after-a-secret-fill)).
 
 ## Apa yang boleh dilakukan model
@@ -72,6 +74,11 @@ verdict sebelum menghabiskan anggarannya atau mencapai tenggat.
 <Accordion title="Ambang penjaga loop dan verdict pada giliran yang sama">
 - **Tindakan yang gagal:** loop memberi peringatan setelah 3 tindakan gagal
   berturut-turut dan meminta verdict setelah 5.
+- **Tindakan berulang:** panggilan yang sama memberi peringatan setelah 3 kali
+  berturut-turut tanpa hasil baru dan meminta verdict setelah 5. Selama setiap
+  panggilan mendapat hasil baru, seperti penghitung yang terus naik, agent
+  mendapat satu pemberitahuan pada ke-5 dan verdict diminta setelah 12. Jam
+  atau tanggal yang berubah sendiri tidak dianggap hasil baru.
 - **Observasi berulang:** panggilan `observe` atau `screenshot` memberi
   peringatan setelah 6 kali melihat tanpa perubahan pada daftar, lokasi, atau
   tab (verdict pada 10), atau 12 kali melihat berturut-turut secara total
@@ -80,7 +87,9 @@ verdict sebelum menghabiskan anggarannya atau mencapai tenggat.
   tindakan, agent dapat mengirim verdict-nya pada giliran yang sama dengan
   tindakan terakhir untuk menghemat satu panggilan model. Runner menolak
   verdict itu bila tindakan sebelumnya gagal atau tindakan terakhir tidak
-  mengubah apa pun.
+  mengubah apa pun. Saat merekam, agent diminta membaca hasilnya sebelum
+  mengembalikan verdict. Verdict yang dikirim bersama tindakan dapat meloloskan
+  langkah, tetapi tidak dapat menyediakan [pemeriksaan replay](/cache).
 </Accordion>
 
 ## Eksplorasi assertion
@@ -166,10 +175,9 @@ test('places an order with a saved card', async ({ agent, screen }) => {
 
 - **Tunggu setelah penyiapan, lakukan assertion di akhir.** Ketika penyiapan
   memakai `agent.act`, akhiri penyiapan dengan menunggu state awal, dan
-  periksa hasil akhir di blok assert. Pemeriksaan verifikasi yang lolos
-  kemudian, seperti assertion locator atau `locator.waitFor()`, mengonfirmasi
-  tujuan sebelumnya untuk [cache replay](/cache#when-a-recording-is-written).
-  `expect` pada nilai biasa dan `expect.poll` tidak.
+  periksa hasil akhir di blok assert. Jika tes gagal di kemudian hari, penantian
+  itu juga memungkinkan [cache replay](/cache#when-a-recording-is-written)
+  menyimpan tujuan penyiapan tersebut.
 - **Sesuaikan dengan kata-kata UI.** Gunakan nama field dan tombol yang
   tampil di layar, dan sebutkan urutannya bila penting, seperti mengisi info
   pengiriman, memilih opsi pengantaran, lalu menempatkan pesanan.

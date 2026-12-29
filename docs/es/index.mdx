@@ -36,17 +36,16 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
   de cadenas frágiles de selectores y esperas. Cuando la UI cambia, el agente
   se adapta para que corrijas menos tests.
 - **Reejecuciones rápidas y baratas.** Después de que un paso `agent.act`
-  pasa y una comprobación posterior confirma el resultado, e2e
+  pasa y sus comprobaciones confirman el resultado, e2e
   [guarda en caché las acciones registradas](/cache). Las ejecuciones futuras
   las reproducen sin llamadas al modelo y recurren al agente solo cuando la
   app cambia.
 
 ## Cómo funciona
 
-- **Destinos.** Escribe un test una vez y ejecútalo en Chromium, Firefox,
-  WebKit, simuladores de iOS o emuladores de Android. El [motor web](/web)
-  controla Chromium por CDP (y Firefox y WebKit con Playwright), el
-  [motor móvil](/mobile) controla dispositivos con agent-device, y puedes
+- **Destinos.** Ejecuta el mismo test en Chromium, Firefox o WebKit con el
+  [motor web](/web), o en simuladores de iOS y emuladores de Android con el
+  [motor móvil](/mobile). También puedes
   [conectar tu propio motor](/writing-an-engine).
 - **Pasos del agente.** `agent.act` completa un objetivo; `agent.assert`,
   `agent.waitFor` y `agent.extract` inspeccionan la pantalla. Trae tu propia
@@ -69,8 +68,10 @@ Puedes ejecutar e2e en CI sin llamar a un modelo:
   `agent.act` nunca llama a un modelo: un paso cuya grabación falta, está
   incompleta o está obsoleta falla.
 - **Comprobaciones deterministas.** `expect(locator)` se ejecuta localmente
-  sin modelo. Con el agente integrado, `agent.assert`, `agent.waitFor` y
-  `agent.extract` siempre llaman al modelo.
+  sin modelo. `agent.assert` puede
+  [reutilizar comprobaciones](/cache#assertion-checks) en una pantalla sin
+  cambios. Sigue necesitando un modelo para los fallos de caché, igual que
+  `agent.waitFor` y `agent.extract`.
 
 ## Primeros pasos
 

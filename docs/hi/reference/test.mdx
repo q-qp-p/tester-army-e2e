@@ -330,11 +330,19 @@ test('exports a PDF', { fail: 'PDF export is broken' }, async ({ screen }) => {}
   `INVALID_ARGUMENT` जैसा API का गलत इस्तेमाल तब भी टेस्ट को फ़ेल करते हैं।
 - उम्मीद के मुताबिक फ़ेलियर रीट्राई नहीं होता। उम्मीद से उलट पास रीट्राई होता है।
 - स्किप इस मार्क पर भारी पड़ता है।
+- जब टेस्ट उम्मीद के मुताबिक फ़ेल होता है, तो read-write रन आखिरी पास हुई जाँच के
+  बाद वाले `agent.act` स्टेप की कोई रिकॉर्डिंग नहीं रखता। वह
+  [कोई नई रिकॉर्डिंग सेव नहीं करता और पहले वाली हटा देता है](/cache#when-a-recording-is-written),
+  इसलिए [`--strict-cache`](/cache#fail-on-a-stale-recording) के तहत वह स्टेप
+  टेस्ट को `REPLAY_MISSING` से फ़ेल कर देता है। स्टेप और अपेक्षित फ़ेलियर के बीच
+  एक पास होने वाली जाँच रखें। अगर खुद वही स्टेप अपेक्षित फ़ेलियर है, तो उस टेस्ट को
+  स्ट्रिक्ट रन से बाहर रखें।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
 | `INVALID_ARGUMENT` | चल रहे टेस्ट, उसके हुक, या उसके फ़िक्स्चर के अंदर Promise या फ़ंक्शन कंडीशन। |
 | `INVALID_ARGUMENT` | सेटअप टेस्ट, सीरियल ग्रुप के मेंबर, `afterEach` हुक, या फ़िक्स्चर टियरडाउन में ट्रूदी कंडीशन। |
+| `INVALID_ARGUMENT` | ऐसे कोड से कॉल जिसे टेस्ट अपने खत्म होने के बाद चलता छोड़ गया। |
 | `COLLECTION_ERROR` | टेस्ट बॉडी के बाहर कंडीशनल रूप, या सीरियल ग्रुप के अंदर `fail` ऑप्शन। |
 
 #### `test.setTimeout`
@@ -449,10 +457,11 @@ test.only('pays', async ({ screen }) => {
 });
 ```
 
-बाकी टेस्ट `filtered` रिपोर्ट होते हैं। फ़ाइल आर्ग्युमेंट और `--selection` सीमित
-करते हैं कि कौन-से टेस्ट फ़ोकस ले सकते हैं। CI में उस सेट के अंदर कोई फ़ोकस्ड
-टेस्ट रन को `ONLY_IN_CI` से फ़ेल कर देता है। किसी ग्रुप के हर टेस्ट को फ़ोकस करने
-के लिए [`describe.only`](#describe-only) इस्तेमाल करें।
+बाकी टेस्ट `filtered` रिपोर्ट होते हैं। फ़ाइल आर्ग्युमेंट, `--selection`, और
+चुने गए टारगेट के `tests`, `grep`, और `grepInvert` सीमित करते हैं कि कौन-से टेस्ट
+फ़ोकस ले सकते हैं। CI में उस सेट के अंदर कोई फ़ोकस्ड टेस्ट रन को `ONLY_IN_CI` से
+फ़ेल कर देता है। किसी ग्रुप के हर टेस्ट को फ़ोकस करने के लिए
+[`describe.only`](#describe-only) इस्तेमाल करें।
 
 #### `test.setup`
 
@@ -819,7 +828,8 @@ test('checks out', { retries: 2 }, async ({ screen }) => {}); // default: config
 
 #### `tags`
 
-वे टैग जिन पर `--tag` सिलेक्ट करता है। हर लेयर के टैग जुड़ जाते हैं।
+`--tag` और `--exclude-tag` टेस्ट और उसके बाहरी ग्रुप के मूल टैग से मैच होते हैं।
+टेस्ट लिस्टिंग और रिपोर्ट टैग में रजिस्टर्ड सीक्रेट को मास्क कर देती हैं।
 
 ```ts
 describe('checkout', { tags: ['billing', 'smoke'] }, () => {});
@@ -853,7 +863,9 @@ describe('legacy checkout', { fail: 'old payment form' }, () => {});
 #### `only`
 
 लोकल में टेस्ट को फ़ोकस करता है, या किसी ग्रुप के हर टेस्ट को;
-[`describe.only`](#describe-only) देखें। CI इसे `ONLY_IN_CI` से मना करता है।
+[`describe.only`](#describe-only) देखें। जिस टेस्ट को किसी चुने हुए टारगेट के
+`tests` और `grep` शामिल करते हैं, उस पर CI इसे `ONLY_IN_CI` से मना करता है;
+[`targets`](/reference/config#targets) देखें।
 
 ```ts
 test('pays', { only: true }, async ({ screen }) => {});
@@ -1011,6 +1023,8 @@ describe('checkout', { serial: true }, () => {
   हो जाते हैं। लॉन्च के दौरान रन इंटरप्ट होने पर हर मेंबर स्किप हो जाता है।
 - अगर रीट्राई इंटरप्ट हो जाए या अपने मेंबर तक न पहुँचे, तो वे उन्हें चलाने वाले
   आखिरी अटेम्प्ट के फ़ैसले और समय बनाए रखते हैं।
+- अगर कोई मेंबर फ़ेल हो और `afterAll` भी फ़ेल हो, तो ग्रुप बिना रीट्राई किए रुक
+  जाता है। रिपोर्ट में मेंबर का फ़ेलियर और हुक एरर दोनों बने रहते हैं।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
@@ -1160,16 +1174,16 @@ Electron `app.evaluate()` जोड़ता है।
 #### `services`
 
 कॉन्फ़िग की [`services`](/reference/config#services) से yield हुई वैल्यू, नाम के
-हिसाब से। हर वर्कर या `e2e mcp` सेशन को डेटा की एक कॉपी मिलती है। yield हुआ
-हर फ़ंक्शन एक async फ़ंक्शन बन जाता है। यह ओरिजिनल फ़ंक्शन को उस प्रोसेस में
-कॉल करता है जिसने सर्विसें शुरू कीं (रनर या `e2e mcp` सर्वर), और नतीजे की एक
-कॉपी पर रिज़ॉल्व होता है।
+हिसाब से। हर वर्कर या लाइव सेशन (`e2e mcp` या `e2e session`) को डेटा की एक कॉपी
+मिलती है। yield हुआ हर फ़ंक्शन एक async फ़ंक्शन बन जाता है। यह ओरिजिनल फ़ंक्शन को
+उस प्रोसेस में कॉल करता है जिसने सर्विसें शुरू कीं (रनर, `e2e mcp` सर्वर, या
+`e2e session` डीमन), और नतीजे की एक कॉपी पर रिज़ॉल्व होता है।
 
 ```ts
-import { expect, test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest, expect } from 'e2e';
+import config from '../e2e.config.ts';
 
-const test = base.extend<{}, {}, typeof config>();
+const test = createTest(config);
 
 test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
@@ -1188,9 +1202,11 @@ test('signing up sends one welcome email', async ({ screen, services }) => {
 सभी वर्कर हर सर्विस का एक ही इंस्टेंस शेयर करते हैं, इसलिए कोई टेस्ट दूसरे टेस्ट का
 बनाया स्टेट देख सकता है।
 
-[`autoStart: false`](/reference/config#services) वाली सर्विस सिर्फ़ उन्हीं टारगेट
-पर उपलब्ध होती है जो उसे [`needs`](/reference/config#needs) में लिस्ट करते हैं,
-और बाकी सभी टारगेट पर `undefined` पढ़ी जाती है।
+[`autoStart: false`](/reference/config#autostart) वाली सर्विस सिर्फ़ उन्हीं
+टारगेट पर उपलब्ध होती है जो उसे
+[`app: { service }`](/reference/config#a-served-app) से खोलते हैं या
+[`needs`](/reference/config#needs) में लिस्ट करते हैं, और बाकी सभी टारगेट पर
+`undefined` पढ़ी जाती है।
 
 ```ts
 test('charges a card', { targets: ['shop'] }, async ({ services }) => {

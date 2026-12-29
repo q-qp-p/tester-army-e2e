@@ -239,7 +239,7 @@ item recebe o nome e o que não funciona sem uma janela.
 | Entrada física | `doubleTap`, `hover`, toques por coordenadas e `screen.mouse` (`move`, `down`, `up`) exigem `desktop({ physicalInput: true })`, que traz o app para a frente e usa o ponteiro e o teclado reais. Veja [Entrada física](/reference/desktop#physical-input) |
 | Área de transferência | No macOS, o e2e devolve a sua área de transferência quando termina um teste ou uma sessão que pressionou Copiar ou Recortar. No Windows, um Copiar ou Recortar substitui a sua área de transferência. Veja [Área de transferência](/reference/desktop#clipboard) |
 | Teclas | `press` e a digitação chegam só ao controle em foco na key window do app. Atalhos que encerram, bloqueiam ou fazem logout, como `ControlOrMeta+q` no macOS e `Alt+F4` no Windows, são bloqueados: em vez disso, `app.close()` finaliza o app. `ControlOrMeta` é Command no macOS e Control no Windows, e alguns atalhos precisam de `physicalInput`. Veja [Teclas](/reference/desktop#keys) |
-| Seleção | `selectOption` encontra a opção pelo rótulo, não pelo índice. Para combo boxes editáveis, use `fill()` em vez disso. Veja [Seleção](/reference/desktop#select) |
+| Seleção | `selectOption` encontra a opção pelo rótulo, não pelo índice, e pode listar as opções disponíveis quando elas são expostas e nenhuma corresponde. Em combo boxes editáveis, ele seleciona as opções predefinidas correspondentes; use `fill()` para valores personalizados. Veja [Seleção](/reference/desktop#select) |
 | Janelas | `screen` lê a [primeira janela](#work-with-several-windows) do app, com as sheets e os menus abertos dessa janela. Janelas minimizadas e linhas roladas para fora da lista são lidas como ocultas, então `getByRole` as ignora. Veja [Visibilidade](/reference/desktop#visibility) |
 | Leitura | Uma leitura que encontra a tela bloqueada falha na hora. Se a janela for profunda ou grande demais para ser lida inteira, os localizadores continuam tentando até o tempo limite em vez de retornar falsos negativos. Veja [Ler uma janela](/reference/desktop#reading-a-window) |
 | Barra de menus | Os menus do próprio app (Arquivo, Editar) ainda não são legíveis; acione os itens desses menus com um atalho de teclado (`press`). Os [itens de status](#test-a-menu-bar-app) do app já são legíveis. |
@@ -248,7 +248,7 @@ item recebe o nome e o que não funciona sem uma janela.
 | Rolagem | `scrollTo(edge)` não é suportado. Use `scrollUntilVisible` em vez disso. |
 | Estado | `context.storage.clear()` e `screen.back()` ainda não são suportados, nem uma sessão de `test.setup` nem `video: 'on'`. |
 | Não suportado | `getByPlaceholder`, `toBeInViewport`, `toBeEmpty`, `blur`, `longPress`, `dragTo`, `setInputFiles`, `modifiers` em toques e `selectOption({ index })` falham com uma mensagem que diz isso. |
-| Segredos | Campos de senha nunca expõem o valor e aparecem pintados de preto nas capturas de tela. Uma captura de tela que não consegue cobrir um desses campos falha em vez de ser salva. |
+| Segredos | Campos de senha nunca expõem o valor na árvore. As capturas de tela os mostram como o app os desenha. |
 
 `desktop()` recebe o app em `app` e as opções `snapshot`, `physicalInput`,
 `settle`, `maxDepth` e `attach`. Veja [Opções](/reference/desktop#options).

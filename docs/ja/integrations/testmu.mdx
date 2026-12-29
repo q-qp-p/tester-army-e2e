@@ -9,7 +9,7 @@ description: "@e2e-dev/testmu を使い、TestMu AI（旧 LambdaTest）のエミ
 `@e2e-dev/testmu` は [TestMu AI](https://www.lambdatest.com)（旧 LambdaTest）でターゲットを実行します。
 `testmu()` は、Android エミュレーター、iOS シミュレーター、実機向けの[デバイスプロバイダー](/mobile#hosted-devices)です。
 `@e2e-dev/testmu/web` の `testmuBrowsers()` は、ホスト型の Chrome と Edge 向けの
-[ブラウザプロバイダー](/reference/web)です。テストを書き換える必要はありません。
+[ブラウザプロバイダー](/reference/web#hosted-browsers)です。テストを書き換える必要はありません。
 
 ## 認証
 
@@ -58,24 +58,24 @@ export default {
       engine: mobile({
         platform: 'android',
         device: testmu({ device: 'Galaxy S22 Ultra 5G', osVersion: '14', app: apk }),
+        app: { bundleId: 'com.lambdatest.proverbial' },
       }),
-      app: { bundleId: 'com.lambdatest.proverbial' },
     },
     {
       name: 'ios-real',
       engine: mobile({
         platform: 'ios',
         device: testmu({ device: 'iPhone 16', osVersion: '18', app: ipa, deviceType: 'real' }),
+        app: { bundleId: 'proverbial' },
       }),
-      app: { bundleId: 'proverbial' },
     },
     {
       name: 'android-real',
       engine: mobile({
         platform: 'android',
         device: testmu({ device: 'Pixel 6', osVersion: '14', app: apk, deviceType: 'real' }),
+        app: { bundleId: 'com.lambdatest.proverbial' },
       }),
-      app: { bundleId: 'com.lambdatest.proverbial' },
     },
   ],
   workers: 1,
@@ -91,7 +91,7 @@ iOS 仮想デバイスは `18.0`、iOS 実機は `18`、Android は `14` など�
 `lt://` アプリ ID、`https` URL、またはローカルパスを指定します。
 ローカルパスは `e2e.config.ts` のあるディレクトリを基準に解決され、アップロードされます。
 Android では `.apk` または `.aab`、iOS シミュレーターでは zip 圧縮した `.app`、iOS 実機では署名済みの `.ipa` を使います。
-ターゲットの `app.appPath` は指定せず、どのアプリを起動するかをテストが認識できるよう `app.bundleId` は残してください。
+エンジンの `app.appPath` は指定せず、どのアプリを起動するかをテストが認識できるよう `app.bundleId` は残してください。
 
 <Accordion title="テストの例">
 
@@ -141,8 +141,7 @@ export default {
   targets: [
     {
       name: 'testmu-web',
-      engine: web({ browser: testmuBrowsers(), viewport: null }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: testmuBrowsers(), viewport: null, app: { url: 'https://staging.example.com' } }),
     },
   ],
 } satisfies E2EConfig;
@@ -237,7 +236,7 @@ testmuBrowsers({
   <Card title="ホスト型デバイス" icon="mobile" href="/mobile#hosted-devices">
     デバイスプロバイダーのリースの仕組みを説明します。
   </Card>
-  <Card title="ホスト型ブラウザ" icon="globe" href="/reference/web">
+  <Card title="ホスト型ブラウザ" icon="globe" href="/reference/web#hosted-browsers">
     ブラウザプロバイダーのリースの仕組みを説明します。
   </Card>
 </CardGroup>

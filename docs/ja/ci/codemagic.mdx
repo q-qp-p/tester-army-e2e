@@ -115,7 +115,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "ios"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: ios$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target ios --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -162,7 +162,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "android"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: android$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target android --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -239,11 +239,11 @@ Codemagic アプリで `e2e` 環境変数グループを作成し、モデルの
 実行してください。[モデルの認証情報](/ci#model-credentials) を参照してください。
 </Warning>
 
-エージェントステップでは、毎回の実行にキーが必要なわけではありません。後続のチェックで結果が確認されると、
+エージェントステップでは、毎回の実行にキーが必要なわけではありません。チェックで結果が確認されると、
 e2e は `agent.act` ステップが行った操作を記録し、以降の実行ではデフォルトで `.e2e/cache` から
 モデル呼び出しなしでリプレイします。記録をコミットしておけば、Codemagic は毎回のビルドでそれを
 リプレイします。CI はキャッシュを読み取るだけです。アプリが変わって記録が古くなったり、ステップに
-記録がなかったりした場合は、ライブのエージェントが引き継いでモデルを呼び出します。代わりに失敗させたい
+記録がなかったりした場合は、エージェントが引き継いでモデルを呼び出します。代わりに失敗させたい
 場合は `--strict-cache` を追加してください。[キャッシュ](/cache#fail-on-a-stale-recording) を参照してください。
 
 ## 合格したビルドだけリリースする

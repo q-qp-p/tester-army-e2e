@@ -48,8 +48,8 @@ export default {
       engine: mobile({
         platform: 'android',
         device: browserstack({ device: 'Google Pixel 7', osVersion: '13.0', app: apk, appiumVersion: '3.2.0' }),
+        app: { bundleId: 'org.wikipedia.alpha' },
       }),
-      app: { bundleId: 'org.wikipedia.alpha' },
     },
   ],
   workers: 1,
@@ -64,7 +64,7 @@ export default {
 हो सकता है: पहले के किसी अपलोड की `bs://` ऐप id, एक `https` URL जिसे
 BrowserStack हर रन में एक बार फ़ेच करता है, या एक लोकल पाथ, जो `e2e.config.ts`
 की डायरेक्टरी के हिसाब से रिज़ॉल्व होकर अपलोड होता है। Android पर `.apk` या
-`.aab` दें, और iOS पर साइन किया हुआ `.ipa`। टारगेट में `app.appPath` न रखें,
+`.aab` दें, और iOS पर साइन किया हुआ `.ipa`। इंजन में `app.appPath` न रखें,
 और `app.bundleId` रहने दें ताकि टेस्ट को पता रहे कि कौन-सा ऐप लॉन्च करना है।
 
 `appiumVersion` सेट करें। इसके बिना BrowserStack अपना डिफ़ॉल्ट Appium 1.x
@@ -111,6 +111,8 @@ test('Wikipedia home screen', async ({ app, screen }) => {
 | `networkProfile` | कुछ नहीं            | नेटवर्क कंडीशन का एक नाम वाला प्रोफ़ाइल (`'4g-lte-advanced-good'`)। `customNetwork` के साथ नहीं। |
 | `customNetwork`  | कुछ नहीं            | अपना बनाया नेटवर्क शेप। `networkProfile` के साथ नहीं। |
 | `noResignApp`    | `false`         | सिर्फ़ iOS: अपलोड किए ऐप का अपना सिग्नेचर रखें, BrowserStack से दोबारा साइन न करवाएँ। BrowserStack की री-साइनिंग पुश नोटिफ़िकेशन जैसे entitlements हटा देती है। |
+| `local`          | `false`         | डिवाइस ट्रैफ़िक को रनर पर चल रहे `BrowserStackLocal` टनल के ज़रिए रूट करें। |
+| `localIdentifier`| कुछ नहीं            | नाम वाले टनल का आइडेंटिफ़ायर (`BrowserStackLocal --local-identifier <id>`)। इसके लिए `local: true` ज़रूरी है। |
 
 डिवाइस फ़ीचर सेशन शुरू होते समय सेट होते हैं और पूरे सेशन तक वैसे ही रहते हैं।
 अनजान ऑप्शन और गलत टाइप वाले ऑप्शन कॉन्फ़िग लोड को `INVALID_CONFIG` के साथ फ़ेल
@@ -145,8 +147,9 @@ BrowserStack वाली रिकॉर्डिंग का लिंक ह
   रखें)। सेशन को डैशबोर्ड पर उसके `build` और `sessionName` से ढूँढें।
 - डिवाइस सेटिंग (परमिशन, लोकेशन, नेटवर्क, अपीयरेंस), सिस्टम अलर्ट, agent-device
   से रिकॉर्डिंग और डिवाइस लॉग, और पोर्ट रिवर्स, ये नहीं मिलते। लॉग BrowserStack
-  डैशबोर्ड पर पढ़ें, और अपने नेटवर्क के किसी सर्वर तक पहुँचने के लिए
-  BrowserStack Local इस्तेमाल करें।
+  डैशबोर्ड पर पढ़ें, और अपने नेटवर्क के किसी सर्वर तक पहुँचने के लिए रनर पर
+  `BrowserStackLocal` शुरू करें और `local: true` (और नाम वाले टनल के लिए
+  `localIdentifier`) इस्तेमाल करें।
 - Android पर `press('Backspace')` और `screen.keyboard.press('Backspace')`
   `UNSUPPORTED_CAPABILITY` के साथ फ़ेल होते हैं: ये डिवाइस WebDriver के ज़रिए
   टेक्स्ट लेते हैं, और agent-device वहाँ कोई डिलीट बटन नहीं भेजता। `clear()` या

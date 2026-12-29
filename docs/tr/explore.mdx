@@ -70,6 +70,18 @@ adımları ve mümkünse bir ekran görüntüsü vardır. Harekete geçmeden ön
 bulguyu kanıtıyla karşılaştır. Diğer çıkış kodları, JSON raporu ve artifact
 yolları için [CLI başvurusuna](/reference/cli#e2e-explore) bak.
 
+## Ekranın gizlediği hatalar
+
+Keşif sırasında ajan, gönderme, kaydetme ve veri yükleme işlemlerinden sonra
+`read_app_log` çağırır; böylece sakin bir arayüzün arkasındaki hatalar
+(örneğin HTTP 500 ya da yakalanmamış bir istisna üzerine çıkan "Kaydedildi"
+bildirimi) log satırını kanıt olarak taşıyan bulgulara dönüşür. Son okumadan
+bu yana oluşan konsol hatalarını ve uyarılarını, yakalanmamış istisnaları,
+başarısız istekleri ve HTTP hata yanıtlarını okur; `console.log` çıktısını
+atlar (raporda kalır). Uygulama logu olmayan motorlar bunu ajana ilk okumada
+bildirir. Her motorun neleri yakaladığı için
+[`report.json`](/reference/reporters#report-json) bölümüne bak.
+
 ## Diğer ekran boyutlarını kontrol et
 
 Hedefin motoru viewport'u yeniden boyutlandırabiliyorsa (web motoru
@@ -111,8 +123,8 @@ bunx e2e explore --session admin 'Explore the admin settings and find bugs'
 Explore yalnızca o setup testini çalıştırır ve oturumu geri yükler. Kaşif,
 uygulamanın giriş yapmış olarak başladığını bilir ve giriş adımı planlamaz.
 
-Ekran görüntüleri parola alanını maskeler. Uygulamanın başka bir yerde
-gösterdiği bir değer ise modele ulaşır. Bkz.
+Ekran görüntüleri maskelenmez. Uygulamanın gösterdiği bir değer (örneğin
+parolayı göster düğmesinin arkasındaki) modele ulaşır. Bkz.
 [gizli bilgi doldurmasından sonraki ekran görüntüleri](/reference/security#screenshots-after-a-secret-fill).
 
 ## Bir pull request'in değişikliğini keşfet
@@ -201,7 +213,7 @@ ulaşılabilir yeni bir şey kalmadığında erken biter.
 
 ## Target'ı ve ajanı seç
 
-Explore, `e2e.config.ts` içindeki target'ları, uygulama komutunu, modelleri ve
+Explore, `e2e.config.ts` içindeki target'ları, servisleri, modelleri ve
 ajanları kullanır. Bunları `--target <name>` ve `--agent <name>` ile seç.
 `--target` verilmezse explore ilk target'ı kullanır.
 
@@ -229,7 +241,7 @@ behaves clearly differently or worse, and then say what changed:
 `;
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: { model: gateway('openai/gpt-6-luna-fast'), context: vocabulary },
     explorer: { model: gateway('openai/gpt-6-luna-fast'), context: `${vocabulary}\n${reviewed}` },
@@ -266,10 +278,11 @@ test yazar ve yalnızca test başarısız olursa bulguyu hata olarak raporlar.
 
 ### Başlamadan önce
 
-- Uygulamanın aynı anda birkaç kaşife hizmet verebildiğinden emin ol. Uygulamayı
-  `app.command` üzerinde `reuseExisting: true` ile bir kez başlat ya da URL'de
-  `0` portunu kullan, böylece her çalıştırma kendi kopyasını alır. (CI'da e2e
-  `reuseExisting` ayarını yok sayar, bu yüzden `0` portunu kullan.) Bkz.
+- Uygulamanın aynı anda birkaç kaşife hizmet verebildiğinden emin ol. `port`
+  ayarı olmayan bir `server()` servisi her kaşif için kendi portunda bir sunucu
+  başlatır. Tek bir sunucuyu paylaşmak için kaşiflerden önce kendin başlat ya
+  da servise sabit bir `port` ve `reuseExisting: true` ver. (CI'da e2e,
+  `reuseExisting` ayarını yok sayar.) Bkz.
   [Uygulamanı başlatma](/web#starting-your-app).
 - Mobilde, her kaşifin kendi cihazı olsun diye her simülatör ya da emülatör
   için bir target yapılandır.

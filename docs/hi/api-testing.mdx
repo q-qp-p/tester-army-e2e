@@ -40,10 +40,10 @@ test('GET /api/users returns the seeded users', async ({ request }) => {
 
 ## API कहाँ चलता है
 
-`/api/users` जैसा पाथ टारगेट के `app.url` के सापेक्ष रिज़ॉल्व होता है, और जब URL
-में पोर्ट `0` डिक्लेयर हो तो रन के चुने हुए पोर्ट के साथ। इस तरह एक ही फ़ाइल
-कॉन्फ़िग के शुरू किए `app.command` पर भी चलती है और किसी डिप्लॉय किए हुए प्रीव्यू
-पर भी। शुरू वाला `/` पाथ को ऑरिजिन से शुरू करता है: जब `app.url` में कोई पाथ हो, जैसे
+`/api/users` जैसा पाथ ऐप के URL के सापेक्ष रिज़ॉल्व होता है: इंजन के `app.url`, या
+वह URL जो उसका `app: { service }` देता है। इस तरह एक ही फ़ाइल उस ऐप पर भी चलती है
+जिसे [`server()`](/reference/config#server) सर्विस शुरू करती है और किसी डिप्लॉय
+किए हुए प्रीव्यू पर भी। शुरू वाला `/` पाथ को ऑरिजिन से शुरू करता है: जब `app.url` में कोई पाथ हो, जैसे
 `/shop`, तो ``request.get(`${app.baseUrl}/api/users`)`` लिखें।
 
 जब API जवाब देने के बाद स्टेट लिखता हो, तो कोई मैचर पास होने तक दोबारा पढ़ने के
@@ -120,17 +120,30 @@ test('lists my orders', async ({ context, request, screen }) => {
 import type { E2EConfig } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 
-const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+const empty = defineEngine({
+  name: 'empty',
+  version: '1.0.0',
+  platform: 'none',
+  appIdentity: () => 'empty',
+  async start() {
+    return {
+      async launch() {
+        return { baseUrl: 'http://localhost:3000', async dispose() {} };
+      },
+      async dispose() {},
+    };
+  },
+});
 
 export default {
-  targets: [{ name: 'api', engine: empty, app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'api', engine: empty }],
 } satisfies E2EConfig;
 ```
 
-`app.url` और [`app.command`](/reference/config#command) किसी भी अन्य टारगेट की
-तरह काम करते हैं: e2e कमांड शुरू करता है, URL के तैयार होने का इंतज़ार करता है, और
-`request` के पाथ उसी के सापेक्ष रिज़ॉल्व करता है। बिना `app.url` के, `request` को
-एक एब्सोल्यूट URL पास करें।
+हैंडल का `baseUrl` रिलेटिव `request` पाथ को रिज़ॉल्व करता है, और अगर आप चाहते हैं
+कि e2e API प्रोसेस को मैनेज करे, तो एक [`server()`](/reference/config#server)
+सर्विस उसे शुरू कर सकती है। बिना `baseUrl` के, `request` को एक एब्सोल्यूट URL
+पास करें।
 
 इस टारगेट में कोई स्क्रीन नहीं है, इसलिए `app.open()` और `screen` फ़ेल हो जाते हैं।
 

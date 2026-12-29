@@ -178,10 +178,9 @@ Na web, o e2e interrompe as animações e esconde o cursor de texto. No iOS e no
 Android, ele mantém a barra de status fixa, para que o relógio e a bateria
 coincidam em toda execução.
 
-O e2e mascara os campos seguros em toda captura de tela, mesmo depois do
-preenchimento de um segredo. Se a engine não conseguir garantir que todo campo
-seguro está mascarado, a asserção falha em vez de salvar uma imagem sem
-máscara.
+O e2e pinta por cima apenas do que você lista em `mask` e `maskRegions`. Uma
+captura de tela armazenada mostra campos de senha como o app os desenha, então
+mascare qualquer campo que mostre um valor real.
 
 ## Próximos passos
 

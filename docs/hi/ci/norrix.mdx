@@ -57,14 +57,14 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [
-    { name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'org.example.myapp' } },
-    { name: 'android', engine: mobile({ platform: 'android' }), app: { bundleId: 'org.example.myapp' } },
+    { name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'org.example.myapp' } }) },
+    { name: 'android', engine: mobile({ platform: 'android', app: { bundleId: 'org.example.myapp' } }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
 ```
 
-- Norrix हर टारगेट का `app.appPath` उसके बिल्ड पर सेट करता है। Norrix का बूट
+- Norrix हर `mobile()` इंजन पर `app.appPath` को उसके बिल्ड पर सेट करता है। Norrix का बूट
   किया हुआ सिम्युलेटर या एम्युलेटर इस्तेमाल करना है, तो `mobile()` में `device`
   न दें।
 - जिन एलिमेंट को आपके टेस्ट चेक करते हैं, उन्हें `testID` दें, और उन्हें

@@ -46,9 +46,9 @@ memeriksa apakah `bundleId` sudah terinstal ketika perangkat aktif. Lihat
 
 ## Arahkan ke aplikasi Anda
 
-Tetapkan `app.bundleId` pada target ke bundle id atau nama paket aplikasi
-Anda. Tes meluncurkannya dengan `app.open()`, dan `app.open({ restart: true })`
-meluncurkannya ulang.
+Teruskan bundle id atau nama paket aplikasi Anda ke `mobile()` di
+`app.bundleId`. Tes meluncurkannya dengan `app.open()`, dan
+`app.open({ restart: true })` meluncurkannya ulang.
 
 Tambahkan `appPath` untuk menentukan build: bundle `.app` untuk iOS atau
 `.apk` untuk Android:
@@ -56,16 +56,18 @@ Tambahkan `appPath` untuk menentukan build: bundle `.app` untuk iOS atau
 ```ts
 {
   name: 'ios',
-  engine: mobile({ platform: 'ios' }),
-  app: {
-    bundleId: 'com.example.app',
-    appPath: './build/MyApp.app', // the iOS .app bundle
-  },
+  engine: mobile({
+    platform: 'ios',
+    app: {
+      bundleId: 'com.example.app',
+      appPath: './build/MyApp.app', // the iOS .app bundle
+    },
+  }),
 }
 ```
 
-Target perangkat memerlukan `bundleId`, `appPath`, atau keduanya. Engine tidak
-menginstal aplikasi dengan sendirinya. Panggil `app.install()` sekali
+`mobile()` memerlukan `app.bundleId`, `app.appPath`, atau keduanya. Engine
+tidak menginstal aplikasi dengan sendirinya. Panggil `app.install()` sekali
 untuk setiap perangkat di fixture dengan
 [`auto: true`](/fixtures#run-a-fixture-for-every-test) yang mengingat perangkat
 tempat instalasi dilakukan (`context.metadata.deviceId`). Jika jalur tidak
@@ -79,11 +81,14 @@ Untuk menjalankan rangkaian tes di CI, lihat [Job mobile](/ci#mobile-jobs).
 `app.launchArguments` dan `app.permissions` berlaku pada setiap peluncuran baru.
 
 ```ts
-app: {
-  bundleId: 'com.example.app',
-  launchArguments: ['-e2e', 'YES'],
-  permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
-},
+engine: mobile({
+  platform: 'ios',
+  app: {
+    bundleId: 'com.example.app',
+    launchArguments: ['-e2e', 'YES'],
+    permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
+  },
+}),
 ```
 
 - Argumen peluncuran menjadi argumen proses di iOS dan argumen `am start`
@@ -103,7 +108,7 @@ app: {
   dengan `context.alert('accept')`.
 - Mulai setiap tes dengan `app.open()`, yang membawa keduanya.
 - Argumen yang memilih mode build mengubah aplikasi yang dijalankan. Berikan
-  setiap mode `app.identity` tersendiri agar rekamannya tetap terpisah.
+  setiap mode `appIdentity` target tersendiri agar rekamannya tetap terpisah.
 
 Untuk menjalankan satu tes dengan argumen atau izin tersendiri, berikan ke
 `app.open()`. Setiap opsi yang diberikan menggantikan seluruh nilai target:
@@ -147,27 +152,33 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 Build development (`expo-dev-client`) membuka dev launcher dan memuat JavaScript
 dari dev server. Pada simulator iOS, argumen peluncuran berikut langsung
 membuka server serta menonaktifkan menu development, lembar onboarding, dan
-tombol mengambangnya. `app.command` menjalankan server:
+tombol mengambangnya. Layanan [`server()`](/reference/config#server) memulai
+server. Dengan `autoStart: false`, hanya eksekusi yang menguji target yang
+`needs`-nya menyebut layanan itu yang memulainya:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 
+const metro = server({ executable: 'npx', args: ['expo', 'start', '--port', '8081'], port: 8081, host: 'localhost', readyPath: '/status', autoStart: false });
+
 export default {
+  services: { metro },
   targets: [
     {
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: [
-          '--initialUrl', 'http://localhost:8081',
-          '-EXDevMenuShowsAtLaunch', 'NO',
-          '-EXDevMenuIsOnboardingFinished', 'YES',
-          '-EXDevMenuShowFloatingActionButton', 'NO',
-        ],
-        command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
-        readyUrl: 'http://localhost:8081/status',
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: [
+            '--initialUrl', 'http://localhost:8081',
+            '-EXDevMenuShowsAtLaunch', 'NO',
+            '-EXDevMenuIsOnboardingFinished', 'YES',
+            '-EXDevMenuShowFloatingActionButton', 'NO',
+          ],
+        },
+      }),
+      needs: { metro },
     },
   ],
 } satisfies E2EConfig;
@@ -497,8 +508,8 @@ const app = { bundleId: 'com.example.app' };
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app },
-    { name: 'pixel', engine: mobile({ platform: 'android' }), app },
+    { name: 'iphone', engine: mobile({ app, platform: 'ios' }) },
+    { name: 'pixel', engine: mobile({ app, platform: 'android' }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
@@ -520,8 +531,11 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   targets: [{
     name: 'iphone',
-    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
-    app: { bundleId: 'com.example.app' },
+    engine: mobile({
+      platform: 'ios',
+      device: ['iPhone 17', 'iPhone 17 Pro'],
+      app: { bundleId: 'com.example.app' },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -577,7 +591,7 @@ Target berjalan pada satu worker, di perangkat sesi tersebut, dan membiarkan
 sesi tetap terbuka saat eksekusi berakhir. `app.close()` tidak tersedia di sana
 karena akan mengakhiri sesi: gunakan `app.open({ restart: true })` untuk proses
 baru. Anda juga dapat menyebut sesi terbuka di
-`mobile({ platform: 'ios', session: 'qa' })`; lihat
+`mobile({ platform: 'ios', session: 'qa', app: { bundleId: 'com.example.app' } })`; lihat
 [`session`](/reference/mobile#session).
 
 ## Tool agent
@@ -593,21 +607,21 @@ import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
 const app = { bundleId: 'com.example.app' };
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app });
+const pixel = mobile({ platform: 'android', app });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app },
-    { name: 'pixel', engine: pixel, app },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: mobileTools(iphone, pixel) } },
 } satisfies E2EConfig;
 ```
 
 Pemanggilan diarahkan ke engine yang menjalankan attempt saat ini. `open_app` dan
-`alert` mengubah keadaan perangkat, sehingga agent menjalankannya
-secara langsung selama cache replay. [Referensi engine mobile](/reference/mobile#agent-tools)
+`alert` mengubah keadaan perangkat, sehingga cache replay berhenti di sana dan
+menyerahkan ke agent. [Referensi engine mobile](/reference/mobile#agent-tools)
 menjelaskan setiap tool. Untuk menambahkan tool sendiri, lihat
 [Tool proyek](/tools).
 
@@ -634,8 +648,8 @@ bunx agent-device devices --platform ios
 Lalu tetapkan nama ponsel pada `device` sesuai nama yang ditampilkan:
 
 ```ts
-mobile({ platform: 'ios', device: 'QA iPhone' })
-mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
+mobile({ platform: 'ios', device: 'QA iPhone', app: { bundleId: 'com.example.app' } })
+mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E', app: { bundleId: 'com.example.app' } })
 ```
 
 Gunakan ID yang ditampilkan oleh perintah tadi: pada iOS, UDID perangkat keras
@@ -718,7 +732,7 @@ Untuk [Expo Simulators](/integrations/eas), gunakan `expoSimulators()` dari
 `@e2e-dev/testmu`. Untuk [BrowserStack](/integrations/browserstack), gunakan
 `browserstack()` dari `@e2e-dev/browserstack`. Untuk Android di [E2B](/integrations/e2b),
 gunakan `e2b()` dari `@e2e-dev/e2b`. Untuk [Revyl](/integrations/revyl), gunakan
-`revyl()` dari `@e2e-dev/revyl`. Untuk iOS di [Argent Cloud](/integrations/argent),
+`revyl()` dari `@e2e-dev/revyl`. Untuk [Argent Cloud](/integrations/argent),
 gunakan `argent()` dari `@e2e-dev/argent-cloud`. Untuk layanan lain, tulis provider sepanjang
 beberapa puluh baris, seperti `hostedDevices` pada contoh berikut:
 
@@ -731,8 +745,9 @@ mobile({
 
 - Setiap worker menyewa sesinya sendiri, dan layanan menagih biaya selama sesi
   berlangsung. Sesuaikan `workers` dengan kapasitas rangkaian tes.
-- Cache replay menggunakan `app.bundleId` sebagai key, sehingga rekaman lokal
-  dapat diputar ulang di perangkat cloud.
+- Cache replay tidak menggunakan perangkat sebagai key, sehingga rekaman lokal
+  dapat diputar ulang di perangkat cloud dengan nama target dan `appIdentity`
+  yang sama.
 - Perangkat sewaan menjalani pemanasan secara paralel sebelum waktu tes
   mulai dihitung.
 
@@ -758,14 +773,14 @@ export interface DeviceLease {
   readonly device?: string;
   /** Device to select inside that daemon by the id agent-device lists it under: a simulator UDID or an Android serial. */
   readonly deviceId?: string;
-  /** Bundle id or package the provider installed itself; skips the target's `app.appPath`. */
+  /** Bundle id or package the provider installed itself; skips the engine's `app.appPath`. */
   readonly installedApp?: string;
 }
 ```
 
 **`acquire`** berjalan untuk setiap slot worker secara bersamaan di proses
 runner. Request membawa `platform`, `runId`, `targetName`, `slot`, `slots`,
-`app` (`app.bundleId` milik target), `appPath` yang sudah di-resolve,
+`app` (`app.bundleId` milik engine), `appPath` yang sudah di-resolve,
 `agentDeviceVersion` (untuk layanan yang menjalankan daemon dengan versi
 tertentu), `projectRoot`, `env`, `signal` untuk interupsi, serta `log` yang
 terhubung ke reporter.
@@ -979,7 +994,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | `test.setup` menyimpan sesi, `session:` memulihkannya | Simulator iOS lokal (container aplikasi, App Groups, preferensi, keychain seluruh simulator) dan emulator atau perangkat Android lokal (`/data/data/<package>` melalui `run-as` untuk build debuggable, atau root pada emulator Google APIs), ditambah `DeviceProvider` mana pun yang mengimplementasikan `storage`. Memerlukan `app.bundleId` berformat reverse-DNS yang sudah terinstal sebelumnya. Backend lokal bawaan tidak mendukung perangkat iOS fisik (`DeviceProvider` dengan `storage` menentukan dukungan perangkatnya sendiri); provider cloud tanpa `storage` tidak dapat menyimpan sesi. |
 | Input secret | `type_secret` dan `screen.getByLabel(...).fill(secret)` mengisi secret yang sudah dideklarasikan ke kolom aman |
 | `--video` menulis screencast WebM | `--video` menulis MP4 layar perangkat (`videoTouches: true` menampilkan tap), atau menyimpan rekaman milik provider perangkat |
-| Cache menggunakan jalur halaman sebagai acuan | Cache menggunakan lokasi `<bundle id> / <screen title>` sebagai acuan. iOS memakai judul navigation bar atau, jika bar tidak ada, [heading teratas](/reference/mobile#replay-cache-on-a-device). Android memakai judul toolbar |
+| Cache menggunakan jalur halaman sebagai acuan | Cache menggunakan aplikasi dan judul layar sebagai acuan, seperti `app / Settings`. iOS memakai navigation bar atau [heading teratas](/reference/mobile#capabilities), dan Android memakai toolbar |
 
 ### Batasan perangkat yang diketahui
 

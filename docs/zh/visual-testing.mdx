@@ -130,7 +130,8 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `maxDiffPixelRatio` | `0` | 允许不同的像素比例，范围为 0 到 1 |
 | `scale` | `'css'` | `'css'` 按每个 CSS 像素或逻辑点捕获一个图像像素；`'device'` 保留原生设备像素而不缩放 |
 | `mask` | 无 | 比较前覆盖的定位器，用于遮住多次运行之间会变化的内容 |
-| `maskColor` | `#ff00ff` | 遮罩矩形的颜色 |
+| `maskRegions` | 无 | 要覆盖的矩形区域，度量方式与 `clip` 相同，用于定位器无法触及的内容 |
+| `maskColor` | `#ff00ff` | `mask` 遮罩框和 `maskRegions` 的颜色 |
 | `timeout` | `expect.timeout` | 断言时间预算，单位为毫秒 |
 
 要为每次调用设置默认值，请将其放入配置中。调用中设置的选项会覆盖它：
@@ -140,14 +141,14 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
 } satisfies E2EConfig;
 ```
 
 在网页端，e2e 会停止动画并隐藏文本光标。在 iOS 和 Android 上，它会固定状态栏，让每次运行中的时钟和电池保持一致。
 
-e2e 会在每张截图中遮蔽安全字段，填入机密值后也一样。如果引擎无法保证每个安全字段都已被遮蔽，断言会失败，而不会保存未遮蔽的图像。
+e2e 只会遮盖你在 `mask` 和 `maskRegions` 中列出的内容。已存储的截图会按应用绘制的原样显示密码字段，因此如果某个密码字段显示了真实值，请手动遮盖它。
 
 ## 下一步
 

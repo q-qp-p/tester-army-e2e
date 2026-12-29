@@ -1,7 +1,7 @@
 ---
 title: Desktop
-description: "Uji aplikasi desktop macOS native dengan @e2e-dev/desktop, yang membaca dan menggerakkan aplikasi lewat pohon aksesibilitas dengan API yang sama seperti tes web."
-keywords: [macOS, Mac, native app]
+description: "Uji aplikasi desktop macOS atau Windows native dengan @e2e-dev/desktop, yang membaca dan menggerakkan aplikasi lewat pohon aksesibilitas dengan API yang sama seperti tes web."
+keywords: [macOS, Mac, Windows, native app]
 ---
 
 `@e2e-dev/desktop` menjalankan tes pada aplikasi desktop native. Engine ini
@@ -92,7 +92,7 @@ yang berjalan di macOS dan iOS.
 
 ## Arahkan ke aplikasi Anda
 
-Atur `app.appPath` pada target ke bundle `.app` yang sudah dibangun di macOS,
+Atur `app.appPath` pada engine ke bundle `.app` yang sudah dibangun di macOS,
 atau ke `.exe` di Windows. Atau atur `app.bundleId` ke aplikasi yang terpasang:
 bundle id atau nama di macOS, seperti `com.apple.calculator`, atau nama
 executable di Windows, seperti `mspaint`, yang dicari lewat App Paths di
@@ -115,8 +115,7 @@ export default {
   targets: [
     {
       name: 'mac',
-      engine: desktop(),
-      app: { appPath: 'build/MyApp.app' },
+      engine: desktop({ app: { appPath: 'build/MyApp.app' } }),
     },
   ],
   credentials: {
@@ -236,22 +235,22 @@ dinamai dan hal yang tidak dapat dilakukan tanpa jendela.
 | Area | Pada target desktop |
 | --- | --- |
 | Input | Aplikasi berjalan di latar belakang. Tindakan memakai API Accessibility macOS atau Windows UI Automation, sehingga mouse dan keyboard Anda tetap bebas. Di Windows, sebagian tindakan tetap dapat membawa aplikasi ke depan, seperti pada aplikasi WPF dan WinUI serta aplikasi yang berjalan sebagai administrator. Aplikasi yang tidak membuka jendela di latar belakang, seperti aplikasi berbasis dokumen, memerlukan `--headed` atau `physicalInput: true`. Lihat [Input](/reference/desktop#input) |
-| Input fisik | `doubleTap`, `hover`, dan ketukan koordinat memerlukan `desktop({ physicalInput: true })`, yang membawa aplikasi ke depan dan memakai pointer dan keyboard sungguhan. Lihat [Input fisik](/reference/desktop#physical-input) |
+| Input fisik | `doubleTap`, `hover`, ketukan koordinat, dan `screen.mouse` (`move`, `down`, `up`) memerlukan `desktop({ physicalInput: true })`, yang membawa aplikasi ke depan dan memakai pointer dan keyboard sungguhan. Lihat [Input fisik](/reference/desktop#physical-input) |
 | Papan klip | Di macOS, e2e mengembalikan papan klip Anda saat tes atau sesi yang menekan Copy atau Cut berakhir. Di Windows, Copy atau Cut menggantikan papan klip Anda. Lihat [Papan klip](/reference/desktop#clipboard) |
 | Tombol | `press` dan pengetikan hanya mencapai kontrol yang fokus di jendela kunci aplikasi. Pintasan yang keluar, mengunci, atau logout, seperti `ControlOrMeta+q` di macOS dan `Alt+F4` di Windows, diblokir: `app.close()` mengakhiri aplikasi sebagai gantinya. `ControlOrMeta` adalah Command di macOS dan Control di Windows, dan sebagian pintasan memerlukan `physicalInput`. Lihat [Tombol](/reference/desktop#keys) |
-| Select | `selectOption` mencocokkan berdasarkan label opsi, bukan indeks. Untuk combo box yang dapat diedit, gunakan `fill()` sebagai gantinya. Lihat [Select](/reference/desktop#select) |
+| Select | `selectOption` mencocokkan berdasarkan label opsi, bukan indeks, dan dapat mencantumkan opsi yang tersedia bila diekspos dan tidak ada yang cocok. Pada combo box yang dapat diedit, metode ini memilih opsi preset yang cocok; gunakan `fill()` untuk nilai khusus. Lihat [Select](/reference/desktop#select) |
 | Jendela | `screen` membaca [jendela pertama aplikasi](#work-with-several-windows), beserta sheet dan menu yang terbuka. Jendela yang diminimalkan dan baris yang tergulir keluar dari daftarnya terbaca sebagai tersembunyi, jadi `getByRole` melewatinya. Lihat [Visibilitas](/reference/desktop#visibility) |
-| Pembacaan | Jika layar terkunci atau jendela terlalu dalam atau terlalu besar untuk dibaca utuh, locator terus mencoba ulang sampai batas waktu alih-alih mengembalikan negatif palsu. Lihat [Membaca jendela](/reference/desktop#reading-a-window) |
+| Pembacaan | Pembacaan yang mendapati layar terkunci langsung gagal. Jika jendela terlalu dalam atau terlalu besar untuk dibaca utuh, locator terus mencoba ulang sampai batas waktu alih-alih mengembalikan negatif palsu. Lihat [Membaca jendela](/reference/desktop#reading-a-window) |
 | Menu bar | Menu aplikasi (File, Edit) belum dapat dibaca; picu itemnya dengan pintasan tombol (`press`). [Status item](#test-a-menu-bar-app) dapat dibaca. |
 | Konten web | Jendela browser, aplikasi Electron, dan web view tidak didukung. Gunakan `@e2e-dev/web` untuk aplikasi web dan [`@e2e-dev/electron`](/electron) untuk aplikasi Electron. |
 | Worker | Dibatasi satu worker per target desktop. Jika Anda menjalankan dua target desktop dengan `physicalInput: true`, atur `workers: 1` agar keduanya tidak berebut kursor dan keyboard. |
 | Scrolling | `scrollTo(edge)` tidak didukung. Gunakan `scrollUntilVisible` sebagai gantinya. |
 | State | `context.storage.clear()` dan `screen.back()` belum didukung, begitu pula sesi `test.setup` atau `video: 'on'`. |
 | Tidak didukung | `getByPlaceholder`, `toBeInViewport`, `toBeEmpty`, `blur`, `longPress`, `dragTo`, `setInputFiles`, `modifiers` pada tap, dan `selectOption({ index })` gagal dengan pesan yang menyatakannya. |
-| Secret | Field kata sandi tidak pernah menampilkan nilainya dan dicat hitam di screenshot. Screenshot yang tidak dapat menutupinya gagal alih-alih disimpan. |
+| Secret | Field kata sandi tidak pernah menampilkan nilainya di pohon aksesibilitas. Screenshot menampilkannya sebagaimana aplikasi menggambarnya. |
 
-`desktop()` menerima empat opsi: `snapshot`, `physicalInput`, `settle`, dan
-`maxDepth`. Lihat [Opsi](/reference/desktop#options).
+`desktop()` menerima aplikasi di `app`, serta opsi `snapshot`, `physicalInput`,
+`settle`, `maxDepth`, dan `attach`. Lihat [Opsi](/reference/desktop#options).
 
 ## Selanjutnya
 

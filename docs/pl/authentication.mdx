@@ -120,7 +120,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -148,7 +148,7 @@ import { web } from '@e2e-dev/web';
 import { vault } from './support/vault.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -182,8 +182,8 @@ runner wymaga, żeby było to pole hasła, i sam wpisuje wartość. Zobacz
 odczyta zabezpieczonego pola, więc zamiast tego sprawdź asercją, że
 logowanie się udało.
 
-Zrzuty ekranu maskują pole hasła. Wartość, którą aplikacja pokaże
-gdziekolwiek indziej, trafia do modelu. Zobacz
+Zrzuty ekranu nie są maskowane. Wartość, którą aplikacja pokaże, na
+przykład po przełączeniu widoczności hasła, trafia do modelu. Zobacz
 [zrzuty ekranu po wypełnieniu sekretem](/reference/security#screenshots-after-a-secret-fill).
 
 <Warning>
@@ -204,7 +204,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   secrets: {
     'stripe-key': process.env.STRIPE_TEST_KEY ?? '',
     'webhook-token': process.env.WEBHOOK_TOKEN ?? '',
@@ -224,13 +224,12 @@ await agent.act('Connect Stripe with the given key', {
 ```
 
 Wpisy `secrets` mogą wypełniać dowolne edytowalne pole, a odwołanie do
-nieskonfigurowanego sekretu kończy krok błędem. Zwykłe pola nie są maskowane
-tak jak pola haseł, więc zrzuty ekranu (także te dla modelu) pokażą wartość,
-dopóki jest widoczna w polu. `credentials.admin` i `secrets.admin` należą do
-osobnych przestrzeni nazw.
+nieskonfigurowanego sekretu kończy krok błędem. Zwykłe pole pokazuje
+wartość, więc zrzuty ekranu (także te dla modelu) też ją pokazują.
+`credentials.admin` i `secrets.admin` należą do osobnych przestrzeni nazw.
 
-Możesz też przekazać `secrets.get()` do opcji [`basicAuth`](/web#protected-previews)
-aplikacji. Zobacz
+Hasło opcji [`basicAuth`](/web#protected-previews) aplikacji to zwykły
+string, a nie wpis z `secrets`. `web()` maskuje je samodzielnie. Zobacz
 [Sekrety w `app.basicAuth`](/reference/security#secrets-in-app-basicauth).
 
 ## Nadpisanie wartości na jeden przebieg

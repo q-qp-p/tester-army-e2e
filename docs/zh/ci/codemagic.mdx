@@ -97,7 +97,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "ios"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: ios$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target ios --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -144,7 +144,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "android"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: android$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target android --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -213,7 +213,7 @@ Ubuntu 镜像包含名为 `emulator`（API 34）、`emulator-35` 和 `emulator-3
 任何读取该变量组的构建都可以读取该密钥，而拉取请求（PR）构建会运行拉取请求分支上的代码。示例中的变量组是空的，因此其工作流可以安全地在拉取请求上运行。一旦你添加了密钥，请仅在运行可信分支和标签的工作流中列出该变量组，并在不引入该变量组的情况下运行拉取请求构建。参阅[模型凭据](/ci#model-credentials)。
 </Warning>
 
-智能体步骤并不需要在每次运行时都使用密钥。一旦后续检查确认了结果，e2e 就会记录 `agent.act` 步骤所执行的操作，之后的运行会从缓存（默认为 `.e2e/cache`）中直接回放，无需调用模型。提交该录制记录后，Codemagic 每次构建都会回放它。CI 只读取缓存。如果应用发生变化导致录制记录过期，或某个步骤没有录制记录，实时智能体会接管并调用模型。添加 `--strict-cache` 可改为直接失败。参阅[缓存](/cache#fail-on-a-stale-recording)。
+智能体步骤并不需要在每次运行时都使用密钥。一旦该步骤的检查确认了结果，e2e 就会记录 `agent.act` 步骤所执行的操作，之后的运行会从缓存（默认为 `.e2e/cache`）中直接回放，无需调用模型。提交该录制记录后，Codemagic 每次构建都会回放它。CI 只读取缓存。如果应用发生变化导致录制记录过期，或某个步骤没有录制记录，智能体会接管并调用模型。添加 `--strict-cache` 可改为直接失败。参阅[缓存](/cache#fail-on-a-stale-recording)。
 
 ## 仅发布通过测试的构建
 

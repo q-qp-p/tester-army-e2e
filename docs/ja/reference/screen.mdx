@@ -59,7 +59,9 @@ screen.getByRole('heading', /welcome/i, { level: 1 });
 
 `role` は `button`、`link`、`textbox`、`searchbox`、`combobox`、`listbox`、`option`、`checkbox`、`radio`、`radiogroup`、`switch`、`slider`、`spinbutton`、`progressbar`、`meter`、`image`、`heading`、`tab`、`tablist`、`tabpanel`、`menu`、`menubar`、`menuitem`、`menuitemcheckbox`、`menuitemradio`、`toolbar`、`tooltip`、`tree`、`treeitem`、`list`、`listitem`、`table`、`grid`、`row`、`rowgroup`、`rowheader`、`cell`、`gridcell`、`columnheader`、`separator`、`group`、`article`、`figure`、`form`、`status`、`alert`、`dialog`、`alertdialog`、`main`、`navigation`、`banner`、`contentinfo`、`complementary`、`region`、または `img` の別名です。
 
-アクセシブルな名前は、第 2 引数に文字列または `RegExp` で渡し、その後にほかのオプションを指定します。オブジェクト形式の `{ name: 'Save' }` も同じクエリです。オプションは `RoleOptions` で、`pressed` はトグルボタンの押下状態、`level` は 1〜6 の見出しレベル、またはリスト項目・行・ツリー項目の `aria-level` です。`expanded: false` は閉じたメニューボタンなど折りたたまれたノードに一致します。展開できない、あるいはプラットフォームが報告しない（モバイルエンジンの Android スピナーなど）ため展開状態を持たないノードは、`expanded: true` にも `expanded: false` にも一致しませんが、[`.not.toBeExpanded()`](/reference/expect#tobechecked-tobeselected-and-tobeexpanded) はパスします。`checked`、`disabled`、`selected`、`pressed` の状態がない場合は `false` として扱われます（Web エンジンでは、Playwright がそれらに対応しないロールでの `checked`、`selected`、`pressed` を拒否します）。ラベルのないリスト項目やステータス内の可視コンテンツには、たとえば `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })` のようにテキストで絞り込んでください。
+アクセシブルな名前は、第 2 引数に文字列または `RegExp` で渡し、その後にほかのオプションを指定します。オブジェクト形式の `{ name: 'Save' }` も同じクエリです。オプションは `RoleOptions` で、`pressed` はトグルボタンの押下状態、`level` は 1〜6 の見出しレベル、またはリスト項目・行・ツリー項目の `aria-level` です。`expanded: false` は閉じたメニューボタンなど折りたたまれたノードに一致します。展開できない、あるいはプラットフォームが報告しない（モバイルエンジンの Android スピナーなど）ため展開状態を持たないノードは、`expanded: true` にも `expanded: false` にも一致しませんが、[`.not.toBeExpanded()`](/reference/expect#tobechecked-tobeselected-and-tobeexpanded) はパスします。`checked`、`disabled`、`selected`、`pressed` の状態がない場合は `false` として扱われます（Web エンジンでは、Playwright がそれらに対応しないロールでの `checked`、`selected`、`pressed` を拒否します）。Web と Electron では、ロールフィルターは一致した要素自身の状態を使います。たとえば、無効化されたボタン内のアイコンは `getByRole('img', { disabled: false })` に一致します。そのロケーターで `isDisabled()` を呼ぶとボタンの状態を読み取り、`true` を返します。
+
+ラベルのないリスト項目やステータス内の可視コンテンツには、たとえば `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })` のようにテキストで絞り込んでください。
 
 <Note>
 ロールクエリは、描画されていないノードや `aria-hidden` の下にあるノードなど、アクセシビリティツリーから隠されたノードには一致しません。Web では、モーダルな `<dialog>` の背後にあるページなどの inert コンテンツも Playwright と同様に一致しますが、`screen.tree()` では除外されます（[inert コンテンツ](/reference/web#inert-content)を参照してください）。ほかのクエリの `visible: true` は、`toBeVisible()` と同じ判定で、描画されるノードだけを残します。そのため、`aria-hidden` でも描画されるノードは可視とみなします。[非表示の重複要素](#hidden-duplicates)を参照してください。デバイスやデスクトップアプリでは、ロールクエリはエンジンが非表示とマークしたノードをすべて除外します。これには画面外にスクロールされた要素も含まれる場合があります。各エンジンが何を非表示とみなすかは、[モバイル](/reference/mobile#visibility)と[デスクトップ](/reference/desktop#visibility)を参照してください。
@@ -76,7 +78,8 @@ Web エンジンは、HTML-AAM と同じように HTML からロールを導き�
 - `<progress>` は `progressbar`、`<meter>` は `meter`、`<hr>` は `separator` です。
 - `<fieldset>` と `<details>` は `group` です。
 - `<input type="number">` は `spinbutton` です。`<input type="file">` は `button` です。
-- `<select size="3">` は `multiple` の select と同じく `listbox` です。`<datalist>` を指定する `<input list>` は `combobox` です。
+- `<select size="3">` は `multiple` の select と同じく `listbox` です。`<datalist>` を指定する `<input list>` は `combobox`、`<datalist>` は `listbox` です。
+- イメージマップの `<area href>` は `link` です。
 - `role="grid"` の table 内の `<td>` は `gridcell` です。
 - `<thead>` と `<tbody>` は `rowgroup` です。
 - `<th scope="row">` は `rowheader` です。scope のない `<th>` も、テキストや子要素を持つデータセルの隣にあれば `rowheader` になります。見出しだけの行は `columnheader` を維持します。1 行だけの table に scope のない見出しが 1 つだけある場合、見出しのロールは付きません。ただし、明示的な `scope="col"` または `scope="colgroup"` があれば `columnheader` を維持します。
@@ -102,7 +105,7 @@ TipTap、ProseMirror、Lexical、Slate などのエディターが描画する�
 
 - 値は描画されたテキストです。フォーカス中の `selection` は、内部で選択されているテキストです。値は空白や改行を維持するため、`toHaveValue` と `inputValue()` は `white-space: pre-wrap` のエディターを textarea と同じように読み取ります。
 - 空のエディターは `''` になります。空行を補うためにエディターが入れた `<p><br></p>` やゼロ幅の改行禁止スペースだけがある場合も同様です。この補助用の内容が値に含まれることはありません。
-- 観測では、`aria-label`、`aria-placeholder`、またはエディターが表示する `data-placeholder` が名前になります。厳密な `getByRole()` クエリは（Playwright と同様に）`aria-placeholder` と `data-placeholder` を無視するため、`aria-label`、`aria-labelledby`、`title` のみを読み取ります。内部のブロックはコンテンツであり、textbox ではありません。
+- 観測では、`aria-label`、`placeholder`、`aria-placeholder`、またはエディターが表示する `data-placeholder` が名前になります。厳密な `getByRole()` クエリと `toHaveAccessibleName()` は（Playwright と同様に）`placeholder`、`aria-placeholder`、`data-placeholder` を無視するため、`aria-label`、`aria-labelledby`、`title` のみを読み取ります。内部のブロックはコンテンツであり、textbox ではありません。
 - タグは問いません。`<article contenteditable>` は記事ではなくエディターです。編集可能にしたネイティブコントロールや描画領域は、元のロールを維持します。
 - ブロックの `data-placeholder`（TipTap、ProseMirror）から得る名前は、内容が入ると表示上のヒントとともに消えます。それ以降、ホストは名前のない `textbox` になります。ホスト自身の `aria-label`、`aria-labelledby`、`aria-placeholder`、`data-placeholder`（Quill）から得る名前は残ります。
 
@@ -326,7 +329,7 @@ await screen.getByRole('row').nth(2).getByRole('checkbox').check();
 
 #### `screen.navigate`
 
-この画面で URL を開きます。ターゲットの `app.url` からの相対パス、または任意の絶対 `http(s)` URL を指定できます。
+この画面で URL を開きます。エンジンの `app.url` からの相対パス、または任意の絶対 `http(s)` URL を指定できます。
 
 ```ts
 await screen.navigate('/settings/billing'); // a path relative to app.url
@@ -361,7 +364,7 @@ await screen.back({ timeout: 10_000 }); // default: actionTimeout (30 seconds)
 
 #### `screen.screenshot`
 
-秘匿済みの証跡用スクリーンショットを撮影し、その絶対パスを返します。ビューポート、ページ全体、またはその一部を撮影できます。
+証跡用スクリーンショットを撮影し、その絶対パスを返します。ビューポート、ページ全体、またはその一部を撮影できます。
 
 ```ts
 const shot = await screen.screenshot('after-checkout');
@@ -385,12 +388,12 @@ const header = await screen.screenshot({ clip: { x: 0, y: 0, width: 1280, height
 | --- | --- |
 | `INVALID_ARGUMENT` | 未知のオプション、正のサイズを持たない矩形の `clip`、またはビューポートやページ内に重なる領域がない `clip` を指定した場合。 |
 | `UNSUPPORTED_CAPABILITY` | エンジンがスクリーンショットに対応していない場合、ビューポート外を撮影できないエンジンで `fullPage` を指定した場合、`observe` のないエンジンや PNG 以外を出力するエンジンで `clip` を指定した場合、または Electron でページ全体の 1 辺が 16384 画像ピクセルを超える場合（`clip` を使ってください）。 |
-| `ACTION_FAILED` | Chromium で、長時間のスクリプトや応答しないサードパーティウィジェットなどによりページがビジーのままになり、アクションタイムアウトまでにマスキングできなかった場合。 |
-| `POLICY_DENIED` | iOS や Android で、画面上の機密フィールドにマスキング用の領域がない場合。Chromium で、ページ上のフレームをマスキングできない場合、またはスクリーンショットの撮影中にページが変化した場合。スクリーンショット全体が保存されません。 |
+| `ACTION_FAILED` | Chromium で、長時間のスクリプトや応答しないサードパーティウィジェットなどによりページがビジーのままになり、アクションタイムアウトまでに撮影できなかった場合。 |
+| `POLICY_DENIED` | Electron で、スクリーンショットの撮影中にウィンドウが別のドキュメントを読み込んだ場合。 |
 | `ENGINE_FAILURE` | 撮影に失敗した場合。 |
 
 <Note>
-スクリーンショットは、`Secret` の入力後も機密フィールドだけをマスキングします。アプリがそれ以外の場所に表示したシークレットは画像に写ります。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。
+スクリーンショットはマスキングされません。アプリが表示したシークレットは画像に写ります。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。
 </Note>
 
 #### `screen.startRecording`
@@ -468,7 +471,8 @@ await screen.tapAt({ x: '50%', y: '50%' });
 ```
 
 - 各座標はビューポート左上隅からの [`boundingBox()`](#boundingbox) と同じ単位の数値、またはビューポートに対する `'0%'`〜`'100%'` のパーセンテージ（整数単位に丸め、`'100%'` は末尾）です。`{ x: '50%', y: 120 }` のように混在できます。
-- 対象の解決は行いません。何がタップを受けるかはページ側で決まります。モバイルターゲットでは、数値で指定した点は、直前のアクション以降に画面を読み取っていなければ、`actionTimeout` の範囲内で、残りの `transition` の待機時間（[モバイルリファレンス](/reference/mobile)）が過ぎてから実行します。
+- タップはその座標を直接対象とします。モバイルでは、両方の座標が数値で直前のアクション以降に画面を読み取っていない場合、残りの [`transition` 予算](/reference/mobile)が過ぎるまで待機します。
+- iOS では、その後エンジンが[ソフトウェアキーボード](/reference/mobile#visibility)がその座標を覆っていないか確認します。
 - `config.actionTimeout` を使います。
 - 座標はレイアウトによって変わるため、ツリーに載るコントロールにはロケーターを優先してください。ノード内の点を指定するなら、`tap({ position })` がノードのボックスを読み取ります。
 
@@ -478,6 +482,8 @@ await screen.tapAt({ x: '50%', y: '50%' });
 | --- | --- |
 | `INVALID_ARGUMENT` | 座標が負数または有限の数値ではない場合、または `'0%'`〜`'100%'` のパーセンテージではない文字列の場合。 |
 | `UNSUPPORTED_CAPABILITY` | エンジンのポインターアクションに `tap` がない場合。 |
+| `ACTION_FAILED` | iOS のキーボードがその座標を覆っている、移動中である、または画面上で位置を特定できない場合。不完全な取得でキーボードの重なりを否定できない場合も失敗します。 |
+| `ENGINE_FAILURE` | iOS ランナーが[必要なスナップショット](/reference/mobile#visibility)を生成できない場合。タップは送信されません。 |
 
 <Note>
 `tapAt` と `doubleTapAt` は `screen` にしかありません。ロケーターやフレームにはないため、ノード内の点をタップするにはロケーターの [`tap({ position })`](#tap) を呼び出してください。
@@ -504,6 +510,8 @@ await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
 | --- | --- |
 | `INVALID_ARGUMENT` | 座標が負数または有限の数値ではない場合、`'0%'`〜`'100%'` のパーセンテージではない文字列の場合、あるいは未知のオプションがある場合。 |
 | `UNSUPPORTED_CAPABILITY` | エンジンのポインターアクションに `doubleTap` がない場合。 |
+| `ACTION_FAILED` | iOS のキーボードがその座標を覆っている、移動中である、または画面上で位置を特定できない場合。不完全な取得でキーボードの重なりを否定できない場合も失敗します。 |
+| `ENGINE_FAILURE` | iOS ランナーが[必要なスナップショット](/reference/mobile#visibility)を生成できない場合。タップは送信されません。 |
 
 <Note>
 `doubleTapAt` はロケーターのスコープの影響を受けません。ロケーターから呼んでも、ビューポート上の座標をダブルタップします。
@@ -845,7 +853,7 @@ await screen.getByText('Shipping address').tap({ count: 3 });
 
 - `count`: 連続して行うタップの回数です。正の安全な整数（safe integer）で、既定値は 1 です。ブラウザではクリックが 1 回の複数クリックとして届くため、トリプルクリックで段落が選択されます。タッチスクリーンエミュレーションでのタッチタップは 1 回ずつ順に届き、テキストは選択しません。デバイスでは `doubleTap` と同じ間隔で `count` 回押します。`tap({ count: 2 })` は [`doubleTap()`](#doubletap) と同じアクションで、`click({ count: 2 })` は `dblclick()` と同じアクションです。3 以上には `multiTap` アクションを列挙するエンジンが必要で、ブラウザエンジンとモバイルエンジンはどちらも対応しています。
 - `modifiers`: ポインターのクリック中に押し続けるキー（`Shift`、`Control`、`Alt`、`Meta`、`ControlOrMeta`（Windows と Linux では Control、macOS では Meta））。ブラウザエンジンが指定のキーを押したままにします。
-- `position`: ノードの左上隅からのオフセットです。境界の内側を [`boundingBox()`](#boundingbox) と同じ単位で指定します。省略するとプラットフォームが通常はノードの中央を選びます。エンジンが `scrollIntoView` を列挙していればノードを表示範囲にスクロールします。有効か、覆われていないかといった、プラットフォームのほかの操作可能性の検証は行いません。
+- `position`: ノードの左上隅からのオフセットです。境界の内側を [`boundingBox()`](#boundingbox) と同じ単位で指定します。省略するとプラットフォームが通常はノードの中央を選びます。エンジンが `scrollIntoView` を列挙していればノードを表示範囲にスクロールします。ノードに対する他の操作可能性の検証は省略します。iOS では、引き続きキーボードがその座標を覆っていないか確認します。
 
 | エラー | 発生条件 |
 | --- | --- |
@@ -853,7 +861,8 @@ await screen.getByText('Shipping address').tap({ count: 3 });
 | `UNSUPPORTED_CAPABILITY` | モバイルエンジンなど、`actions` に `modifiers` を宣言していないエンジンで `modifiers` を指定した場合。操作前にスローします。 |
 | `UNSUPPORTED_CAPABILITY` | `multiTap` アクションのないエンジンで 3 以上の `count` を指定した場合、またはエンジンの上限（モバイルエンジンでは 200）を超える `count` を指定した場合。操作前にスローします。 |
 | `UNSUPPORTED_CAPABILITY` | `tap` ポインターアクションのないエンジンで `position` を指定した場合。 |
-| `ACTION_FAILED` | ブラウザエンジンが表示範囲に入れられないノードで `position` を指定した場合。スクロール処理は可視になるまで待ちます。ほかのエンジンでは、それぞれが報告するエラーになります。 |
+| `ACTION_FAILED` | タイムアウト後も iOS のキーボードがタップ位置を覆っている場合、または iOS がキーボードの存在を報告しても位置を特定できない場合。`position` 指定時は、iOS がキーボードの重なりを否定できない場合やブラウザエンジンがノードを表示範囲に入れられない場合も失敗します。 |
+| `ENGINE_FAILURE` | `position` 指定時、iOS ランナーが[必要なスナップショット](/reference/mobile#visibility)を生成できない場合。タップは送信されません。 |
 | `LOCATOR_NOT_FOUND` | `position` の対象ノードは解決できても、タイムアウト内に可視のボックスが得られなかった場合。 |
 
 #### `doubleTap`
@@ -970,11 +979,11 @@ await screen.getByRole('textbox', 'Notes').press('ControlOrMeta+a');
 
 キーは、0 個以上の修飾キーと 1 つのキーを `+` でつなぎます。指定できる値は[キーの文法](/reference/engine#keys)にあります。`Shift++` は `+` を押します。
 
-Web エンジンでは、US キーボードにない文字（`é`、`中` など）の押下は Chromium でのみ対応しています。ページには通常のキーと同じ `keydown`、`input`、`keyup` が届き、`code` は空、`keyCode` は 0 になります。Firefox と WebKit で入力するには [`fill`](#fill) または [`pressSequentially`](#presssequentially) を使ってください。
+Web エンジンでは、US キーボードにない文字（`é`、`中` など）を押下すると、ページには通常のキーと同じ `keydown`、`input`、`keyup` が届き、`code` は空、`keyCode` は 0 になります。
 
 | エラー | 発生条件 |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | プラットフォームにないキーを指定した場合。Web エンジンでは、Firefox または WebKit で US キーボードにない文字を指定した場合。 |
+| `UNSUPPORTED_CAPABILITY` | プラットフォームにないキーを指定した場合。 |
 
 #### `check`
 
@@ -988,7 +997,7 @@ await screen.getByRole('checkbox', 'Remember me').check();
 
 Web エンジンでは、Element Plus のように自身のラベルの下に隠れたチェックボックスやラジオボタンは、そのラベルを通してクリックします。クリック先をそれ以外の要素が覆っている場合は、引き続き `ACTION_FAILED` になります。
 
-チェックまたはチェック解除によって自身のポップアップタブが閉じる場合、`check()` と `uncheck()` は、望む状態になるネイティブのチェックボックスまたはラジオボタンに対して Chromium と WebKit で成功します。Firefox でポップアップタブを閉じる場合や、すべてのブラウザでのカスタム ARIA の `checkbox`、`switch`、`radio` コントロールでは `ACTION_FAILED` で失敗するため、代わりに `click()` を使ってください。
+チェックまたはチェック解除によって自身のポップアップタブが閉じる場合、`check()` と `uncheck()` は、望む状態になるネイティブのチェックボックスまたはラジオボタンに対して成功します。カスタム ARIA の `checkbox`、`switch`、`radio` コントロールでは `ACTION_FAILED` で失敗するため、代わりに `click()` を使ってください。
 
 デバイスでは、状態に応じてラベルや境界が変わるトグルには一意のテスト ID を付けて新しい状態を確認できるようにし、変更前に確認を求めるトグルには `tap()` を使ってください。
 
@@ -1144,9 +1153,9 @@ await screen.getByRole('list', 'Photos').scrollTo('right');
 
 読み取りは[一致のルール](#match-rules)に従います。`count`、`all`、`allTextContents` はその時点の状態を取得し、待機しません。
 
-機密フィールドでは、`textContent`、`inputValue`、`getAttribute`、`allTextContents` は、対応する [`expect` のマッチャー](/reference/expect#secure-fields)と同じく `POLICY_DENIED` をスローします。`isEnabled`、`isDisabled`、`isChecked`、`boundingBox` は使え、`screenshot` はフィールドをマスキングします。
+機密フィールドでは、`textContent`、`inputValue`、`allTextContents`、`getAttribute('value')` は、対応する [`expect` のマッチャー](/reference/expect#secure-fields)と同じく `POLICY_DENIED` をスローします。その他の属性は通常どおり読み取れます。`isEnabled`、`isDisabled`、`isChecked`、`boundingBox` は使え、`screenshot` はフィールドをアプリが描画したとおりに表示します。
 
-Web では、`inputValue`、`isEnabled`、`isDisabled`、`isChecked` と対応する `expect` のマッチャーは、アクションや Playwright と同じく、`<label>` をそれがラベル付けするコントロールとして、ボタン内の要素をそのボタンとして読み取ります。機密フィールドのラベルには読み取れる値がありません。
+Web では、`inputValue`、`isEnabled`、`isDisabled`、`isChecked` と対応する `expect` のマッチャーは、`<label>` をそれがラベル付けするコントロールとして、ボタン内の要素をそのボタンとして読み取ります。ラジオボタン内のメーターのように独自の値を持つウィジェットは、その自身の値を維持します。機密フィールドのラベルには読み取れる値がありません。
 
 <Fold>
 
@@ -1181,6 +1190,7 @@ const message = await screen.getByRole('alert').textContent();
 
 - Web では、DOM の `textContent` ではなく `innerText` と同じ内容を読みます。CSS の `text-transform` が適用され、`display: none` の子孫は除外し、`<br>` はスペースになります。
 - `display: none` など、ノード自身が描画されていない場合は、`innerText` と同じく DOM のテキストを読みます。
+- `type` が `submit`、`button`、`reset` の `<input>` は、`getByText` や Playwright の `toHaveText` と同様に、表示キャプションである `value` を読みます。
 - オープンな Shadow Root が描画するテキストも、Playwright の `toHaveText` と同じく、ホスト自身の子要素の後に含まれます。クローズドな Shadow Root のテキストは含まれません。
 
 #### `inputValue`
@@ -1223,7 +1233,7 @@ const href = await screen.getByRole('link', 'Docs').getAttribute('href');
 
 Appium ページソースを返す iOS デバイスクラウドでは、どちらの値も Appium の `name` にフォールバックします。`name` は識別子、要素に識別子がなければラベルです。そのため、そこでは `resource-id` と `label` が互いの値を返すことがあり、テスト ID のみでラベルがない要素では `label` としてテスト ID が返ります。フィールドが保持するテキストには `inputValue()` を使ってください。
 
-macOS（`@e2e-dev/desktop`）では、アプリが報告する場合にノードは `label`（コントロールのアクセシブルな名前、最大 1,000 文字。テキストは `textContent` で読むため持たない）、`identifier`（開発者が付けたアクセシビリティ識別子、テスト ID でもある）、`description`（AppKit のフィールドの description によくあるように、`label` が読むアクセシブルな名前と同じ場合は省略）、`placeholder`、`hint`（ヘルプテキスト）を持ちます。パスワードフィールドでは、ほかのエンジンと同じく `getAttribute` は `POLICY_DENIED` をスローします。
+macOS（`@e2e-dev/desktop`）では、アプリが報告する場合にノードは `label`（コントロールのアクセシブルな名前、最大 1,000 文字。テキストは `textContent` で読むため持たない）、`identifier`（開発者が付けたアクセシビリティ識別子、テスト ID でもある）、`description`（AppKit のフィールドの description によくあるように、`label` が読むアクセシブルな名前と同じ場合は省略）、`placeholder`、`hint`（ヘルプテキスト）を持ちます。
 
 #### `isVisible`
 
@@ -1323,7 +1333,7 @@ screenshot(label?: string): Promise<string>;
 const card = await screen.getByTestId('order-summary').screenshot('summary');
 ```
 
-- 保存されるファイルは [`screen.screenshot`](#screen-screenshot) が保存する画像を一致ノードのボックスで切り抜いたもので、同じマスキングと同じピクセル密度のまま `screenshots/` 配下の試行成果物になります。
+- 保存されるファイルは [`screen.screenshot`](#screen-screenshot) が保存する画像を一致ノードのボックスで切り抜いたもので、同じピクセル密度のまま `screenshots/` 配下の試行成果物になります。
 - `label` はステップ名とファイル名に付きます。
 - ファイルの絶対パスを返します。
 - 一致ノードを先に表示範囲へスクロールします。ビューポートより大きい要素は、ビューポート内の部分だけを残します。
@@ -1336,7 +1346,7 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 | `LOCATOR_AMBIGUOUS` | 複数のノードが一致した場合。 |
 | `ACTION_FAILED`、`ENGINE_FAILURE` | アニメーションが止まらない Web 要素など、スクロールまたは撮影が失敗またはタイムアウトした場合。 |
 | `UNSUPPORTED_CAPABILITY` | エンジンがスクリーンショットを撮れない、または PNG 以外を書き出す場合。 |
-| `POLICY_DENIED` | iOS と Android で、画面上の機密フィールドにマスキングすべき範囲がない場合。Chromium では、ページ上のフレームをマスキングできない場合、またはスクリーンショットの撮影中にページが変化した場合。スクリーンショット全体が保留されます。 |
+| `POLICY_DENIED` | Electron で、スクリーンショットの撮影中にウィンドウが別のドキュメントを読み込んだ場合。 |
 
 #### `count`
 

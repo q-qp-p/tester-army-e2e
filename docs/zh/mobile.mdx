@@ -34,22 +34,24 @@ bunx e2e doctor
 
 ## 指向你的应用
 
-将测试目标的 `app.bundleId` 设为应用的 Bundle ID 或包名。测试通过 `app.open()` 启动它，通过 `app.open({ restart: true })` 重新启动它。
+在 `app.bundleId` 中向 `mobile()` 传入应用的 Bundle ID 或包名。测试通过 `app.open()` 启动它，通过 `app.open({ restart: true })` 重新启动它。
 
 添加 `appPath` 以指定构建，iOS 使用 `.app` 包，Android 使用 `.apk`：
 
 ```ts
 {
   name: 'ios',
-  engine: mobile({ platform: 'ios' }),
-  app: {
-    bundleId: 'com.example.app',
-    appPath: './build/MyApp.app', // the iOS .app bundle
-  },
+  engine: mobile({
+    platform: 'ios',
+    app: {
+      bundleId: 'com.example.app',
+      appPath: './build/MyApp.app', // the iOS .app bundle
+    },
+  }),
 }
 ```
 
-设备测试目标需要 `bundleId`、`appPath` 或两者同时提供。引擎不会自行安装任何内容。在设置了 [`auto: true`](/fixtures#run-a-fixture-for-every-test) 的测试夹具中为每台设备调用一次 `app.install()`，并记住已经安装过的设备（`context.metadata.deviceId`）。未提供路径时，它会安装 `app.appPath`。未提供 `bundleId` 时，会启动该构建安装的应用。
+`mobile()` 需要 `app.bundleId`、`app.appPath` 或两者同时提供。引擎不会自行安装任何内容。在设置了 [`auto: true`](/fixtures#run-a-fixture-for-every-test) 的测试夹具中为每台设备调用一次 `app.install()`，并记住已经安装过的设备（`context.metadata.deviceId`）。未提供路径时，它会安装 `app.appPath`。未提供 `bundleId` 时，会启动该构建安装的应用。
 
 在 CI 中运行测试套件，请参阅[移动端作业](/ci#mobile-jobs)。
 
@@ -58,11 +60,14 @@ bunx e2e doctor
 `app.launchArguments` 和 `app.permissions` 会应用于每次全新启动。
 
 ```ts
-app: {
-  bundleId: 'com.example.app',
-  launchArguments: ['-e2e', 'YES'],
-  permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
-},
+engine: mobile({
+  platform: 'ios',
+  app: {
+    bundleId: 'com.example.app',
+    launchArguments: ['-e2e', 'YES'],
+    permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
+  },
+}),
 ```
 
 - 启动参数在 iOS 上是进程参数，在 Android 上是 `am start` 参数。传入对象可按名称指定每个参数，例如 `{ e2e: true }` 在 iOS 上为 `-e2e YES`，在 Android 上为 `--ez e2e true`。参阅[参考](/reference/mobile#launch-arguments-and-permissions)。
@@ -70,7 +75,7 @@ app: {
 - iOS 上的 `deny` 会直接拒绝应用请求，不显示提示。在 Android 上，它会撤销权限，因此系统会再次询问。
 - `permissions: 'all'` 授予平台能够设置的所有权限：Android 上应用声明的每项运行时权限，以及 iOS 模拟器上运行时能够设置的每项隐私服务（位置权限为 `always`）。Android 会跳过安装时授予的权限，例如 `INTERNET`。模拟器拒绝设置通知权限，因此请使用 `context.alert('accept')` 接受该提示。
 - 每个测试都以 `app.open()` 开始，它会同时应用这两项设置。
-- 选择构建模式的参数会改变应用身份。为每个模式设置独立的 `app.identity`，以区分它们的录制记录。
+- 选择构建模式的参数会改变应用身份。为每个模式设置独立的测试目标 `appIdentity`，以区分它们的录制记录。
 
 要为单个测试指定自己的启动选项，请将它们传给 `app.open()`。传入的每个选项都会替换测试目标对应的整个值：`permissions: { camera: 'deny' }` 会去掉测试目标的其他权限。未传入的选项会沿用测试目标的值：
 
@@ -97,27 +102,31 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 
 ### Expo 开发构建
 
-开发构建（`expo-dev-client`）会打开开发启动器，并从开发服务器加载 JavaScript。在 iOS 模拟器上，以下启动参数会直接打开服务器，并关闭开发菜单、引导面板和悬浮按钮。`app.command` 会启动服务器：
+开发构建（`expo-dev-client`）会打开开发启动器，并从开发服务器加载 JavaScript。在 iOS 模拟器上，以下启动参数会直接打开服务器，并关闭开发菜单、引导面板和悬浮按钮。一个 [`server()`](/reference/config#server) 服务会启动服务器。设置 `autoStart: false` 后，只有运行了在 `needs` 中指定该服务的测试目标时才会启动它：
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 
+const metro = server({ executable: 'npx', args: ['expo', 'start', '--port', '8081'], port: 8081, host: 'localhost', readyPath: '/status', autoStart: false });
+
 export default {
+  services: { metro },
   targets: [
     {
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: [
-          '--initialUrl', 'http://localhost:8081',
-          '-EXDevMenuShowsAtLaunch', 'NO',
-          '-EXDevMenuIsOnboardingFinished', 'YES',
-          '-EXDevMenuShowFloatingActionButton', 'NO',
-        ],
-        command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
-        readyUrl: 'http://localhost:8081/status',
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: [
+            '--initialUrl', 'http://localhost:8081',
+            '-EXDevMenuShowsAtLaunch', 'NO',
+            '-EXDevMenuIsOnboardingFinished', 'YES',
+            '-EXDevMenuShowFloatingActionButton', 'NO',
+          ],
+        },
+      }),
+      needs: { metro },
     },
   ],
 } satisfies E2EConfig;
@@ -352,8 +361,8 @@ const app = { bundleId: 'com.example.app' };
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app },
-    { name: 'pixel', engine: mobile({ platform: 'android' }), app },
+    { name: 'iphone', engine: mobile({ app, platform: 'ios' }) },
+    { name: 'pixel', engine: mobile({ app, platform: 'android' }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
@@ -370,8 +379,11 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   targets: [{
     name: 'iphone',
-    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
-    app: { bundleId: 'com.example.app' },
+    engine: mobile({
+      platform: 'ios',
+      device: ['iPhone 17', 'iPhone 17 Pro'],
+      app: { bundleId: 'com.example.app' },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -402,7 +414,7 @@ AGENT_DEVICE_SESSION=qa bunx e2e run --target ios
 ```
 </CodeGroup>
 
-该测试目标会在单个工作进程上、于该会话的设备中运行，并在运行结束时保持会话打开。`app.close()` 在此处不可用，因为它会结束会话：请使用 `app.open({ restart: true })` 启动全新进程。你也可以在 `mobile({ platform: 'ios', session: 'qa' })` 中指定已打开的会话；参阅 [`session`](/reference/mobile#session)。
+该测试目标会在单个工作进程上、于该会话的设备中运行，并在运行结束时保持会话打开。`app.close()` 在此处不可用，因为它会结束会话：请使用 `app.open({ restart: true })` 启动全新进程。你也可以在 `mobile({ platform: 'ios', session: 'qa', app: { bundleId: 'com.example.app' } })` 中指定已打开的会话；参阅 [`session`](/reference/mobile#session)。
 
 ## 智能体工具
 
@@ -415,19 +427,19 @@ import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
 const app = { bundleId: 'com.example.app' };
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app });
+const pixel = mobile({ platform: 'android', app });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app },
-    { name: 'pixel', engine: pixel, app },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: mobileTools(iphone, pixel) } },
 } satisfies E2EConfig;
 ```
 
-调用会发送到运行当前尝试的引擎。`open_app` 和 `alert` 会改变设备状态，因此在缓存回放过程中，智能体会实时执行它们。[移动端引擎参考](/reference/mobile#agent-tools)描述了每个工具。要在这些工具之外添加自己的工具，请参阅[项目工具](/tools)。
+调用会发送到运行当前尝试的引擎。`open_app` 和 `alert` 会改变设备状态，因此缓存回放会在那里停止并交接给智能体。[移动端引擎参考](/reference/mobile#agent-tools)描述了每个工具。要在这些工具之外添加自己的工具，请参阅[项目工具](/tools)。
 
 ## 真机
 
@@ -450,8 +462,8 @@ bunx agent-device devices --platform ios
 然后按名称或 ID 在 `device` 中指定手机：
 
 ```ts
-mobile({ platform: 'ios', device: 'QA iPhone' })
-mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
+mobile({ platform: 'ios', device: 'QA iPhone', app: { bundleId: 'com.example.app' } })
+mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E', app: { bundleId: 'com.example.app' } })
 ```
 
 ID 是该列表显示的值：在 iOS 上是手机的硬件 UDID（不是 `xcrun devicectl list devices` 的 Identifier 列，那是另一个 ID），在 Android 上是 `adb devices` 列出的序列号。使用 ID 可以区分两台同型号的手机。按名称匹配时，第一个匹配的设备会被选中。未指定 `device` 时，已配对且可通过 USB 或网络访问的 iPhone 或 iPad，以及已连接的 Android 手机，都会被视为已启动，并与已启动的模拟器一同加入设备池。
@@ -491,7 +503,7 @@ ID 是该列表显示的值：在 iOS 上是手机的硬件 UDID（不是 `xcrun
 
 将 `device` 设为 `DeviceProvider`，即可在服务托管的设备上运行。任何在模拟器或手机旁运行 agent-device 守护进程的服务都适用。提供方会在运行开始时为每个工作进程槽位租用一台设备，并在运行结束时释放。
 
-对于 [Expo Simulators](/integrations/eas)，使用 `@e2e-dev/eas` 的 `expoSimulators()`。对于 [TestMu AI](/integrations/testmu)，使用 `@e2e-dev/testmu` 的 `testmu()`。对于 [BrowserStack](/integrations/browserstack)，使用 `@e2e-dev/browserstack` 的 `browserstack()`。对于 [E2B](/integrations/e2b) 上的 Android，使用 `@e2e-dev/e2b` 的 `e2b()`。对于 [Revyl](/integrations/revyl)，使用 `@e2e-dev/revyl` 的 `revyl()`。对于 [Argent Cloud](/integrations/argent) 上的 iOS，使用 `@e2e-dev/argent-cloud` 的 `argent()`。对于其他服务，编写一个几十行的提供方即可，例如下方示例中的 `hostedDevices`：
+对于 [Expo Simulators](/integrations/eas)，使用 `@e2e-dev/eas` 的 `expoSimulators()`。对于 [TestMu AI](/integrations/testmu)，使用 `@e2e-dev/testmu` 的 `testmu()`。对于 [BrowserStack](/integrations/browserstack)，使用 `@e2e-dev/browserstack` 的 `browserstack()`。对于 [E2B](/integrations/e2b) 上的 Android，使用 `@e2e-dev/e2b` 的 `e2b()`。对于 [Revyl](/integrations/revyl)，使用 `@e2e-dev/revyl` 的 `revyl()`。对于 [Argent Cloud](/integrations/argent)，使用 `@e2e-dev/argent-cloud` 的 `argent()`。对于其他服务，编写一个几十行的提供方即可，例如下方示例中的 `hostedDevices`：
 
 ```ts
 mobile({
@@ -501,7 +513,7 @@ mobile({
 ```
 
 - 每个工作进程租用自己的会话，服务会在会话运行期间计费。将 `workers` 保持在测试套件能够充分利用的数量。
-- 回放缓存按 `app.bundleId` 生成键，因此本地生成的录制记录也能在托管设备上回放。
+- 回放缓存不按设备生成键，因此本地生成的录制记录可以在相同测试目标名称和 `appIdentity` 下于托管设备上回放。
 - 租用设备会在测试计时开始前并行预热。
 
 <Accordion title="DeviceProvider 契约">
@@ -526,12 +538,12 @@ export interface DeviceLease {
   readonly device?: string;
   /** Device to select inside that daemon by the id agent-device lists it under: a simulator UDID or an Android serial. */
   readonly deviceId?: string;
-  /** Bundle id or package the provider installed itself; skips the target's `app.appPath`. */
+  /** Bundle id or package the provider installed itself; skips the engine's `app.appPath`. */
   readonly installedApp?: string;
 }
 ```
 
-**`acquire`** 会在运行器进程中为所有工作进程槽位同时执行。请求包含 `platform`、`runId`、`targetName`、`slot`、`slots`、`app`（测试目标的 `app.bundleId`）、解析后的 `appPath`、`agentDeviceVersion`（用于启动指定版本守护进程的服务）、`projectRoot`、`env`、中断 `signal`，以及会传给报告器的 `log`。
+**`acquire`** 会在运行器进程中为所有工作进程槽位同时执行。请求包含 `platform`、`runId`、`targetName`、`slot`、`slots`、`app`（引擎的 `app.bundleId`）、解析后的 `appPath`、`agentDeviceVersion`（用于启动指定版本守护进程的服务）、`projectRoot`、`env`、中断 `signal`，以及会传给报告器的 `log`。
 
 - 从 `request.env` 读取令牌，而非 `process.env`。从 `request.projectRoot` 下读取项目文件，而非 `process.cwd()`。
 - 没有内容需要运行的测试目标不会租用设备。
@@ -670,7 +682,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | `test.setup` 保存会话，`session:` 恢复会话 | 本地 iOS 模拟器（应用容器、App Groups、偏好设置、模拟器全局钥匙串）、本地 Android 模拟器或真机（可调试构建通过 `run-as` 访问 `/data/data/<package>`，或 Google APIs 模拟器通过 root 访问），以及任何实现 `storage` 的 `DeviceProvider`。需要预先安装反向 DNS 格式的 `app.bundleId`。内置本地后端不支持 iOS 真机（带有 `storage` 的 `DeviceProvider` 自行决定支持的设备）；未实现 `storage` 的托管提供方无法保存会话。 |
 | 机密值输入 | `type_secret` 和 `screen.getByLabel(...).fill(secret)` 将已声明的机密值填入安全字段 |
 | `--video` 写入 WebM 屏幕录像 | `--video` 写入设备屏幕 MP4（`videoTouches: true` 显示点按），或保留设备提供方自己的录制 |
-| 缓存以页面路径为锚点 | 缓存以 `<bundle id> / <screen title>` 为锚点。iOS 使用导航栏标题，没有导航栏时使用[顶部标题](/reference/mobile#replay-cache-on-a-device)。Android 使用工具栏标题 |
+| 缓存以页面路径为锚点 | 缓存以应用和屏幕标题为锚点，例如 `app / Settings`。iOS 使用导航栏或[顶部标题](/reference/mobile#capabilities)，Android 使用工具栏 |
 
 ### 已知设备限制
 

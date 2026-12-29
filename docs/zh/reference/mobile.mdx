@@ -14,7 +14,7 @@ import { mobile } from '@e2e-dev/mobile';
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app: { bundleId: 'com.apple.Preferences' } },
+    { name: 'iphone', engine: mobile({ platform: 'ios', app: { bundleId: 'com.apple.Preferences' } }) },
   ],
 } satisfies E2EConfig;
 ```
@@ -47,13 +47,13 @@ import { mobile } from '@e2e-dev/mobile';
 import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app: { bundleId: 'Settings' } });
+const pixel = mobile({ platform: 'android', app: { bundleId: 'com.android.settings' } });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app: { bundleId: 'Settings' } },
-    { name: 'pixel', engine: pixel, app: { bundleId: 'com.android.settings' } },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   workers: 1,
   agents: {
@@ -65,7 +65,7 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`mobile()` 接受 `MobileOptions`，指定引擎操作哪些设备以及如何操作。被测应用由测试目标的 `app` 指定，不是引擎选项；参阅[被测应用](#the-app-under-test)。
+`mobile()` 接受 `MobileOptions`：被测应用，以及引擎操作哪些设备和如何操作。参阅[被测应用](#the-app-under-test)。
 
 每个可选值也都接受 `undefined`，因此直接从 `process.env` 读取的值无需条件展开。
 
@@ -76,7 +76,7 @@ export default {
 | `INVALID_CONFIG` | `platform` 缺失或不是 `'ios'` 或 `'android'`；匹配区分大小写。 |
 | `INVALID_CONFIG` | 传入的 `snapshot` 不是 `'full'` 或 `'interactive'`，或传入的 `videoTouches` 不是布尔值。 |
 | `INVALID_CONFIG` | 在 `platform: 'ios'` 上设置了 `coordinates`，或在 Android 上传入的 `coordinates` 不是 `'dp'` 或 `'px'`。 |
-| `INVALID_CONFIG` | `mobile()` 不接受的选项，例如 `mobile({ app })` 及其他旧版应用选项。如果疑似拼写错误，错误消息会提示最接近的已知选项，否则列出所有选项。 |
+| `INVALID_CONFIG` | `mobile()` 不接受的选项，例如放在 `app` 之外的 `bundleId`。如果疑似拼写错误，错误消息会提示最接近的已知选项，否则列出所有选项。 |
 | `INVALID_CONFIG` | `settle` 或 `transition` 不是非负整数毫秒值（`settle` 也可以为 `false`）。 |
 
 <Fold>
@@ -84,6 +84,7 @@ export default {
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
 | [`platform`](#platform) | `'ios' \| 'android'` | 必填 |
+| [`app`](#the-app-under-test) | `MobileAppOptions` | 必填 |
 | [`device`](#device-option) | `string \| readonly string[] \| DeviceProvider` | 所有已启动的设备 |
 | [`session`](#session) | `string` | `'e2e'` |
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
@@ -99,7 +100,7 @@ readonly platform: MobilePlatform;
 ```
 
 ```ts
-mobile({ platform: 'android' });
+mobile({ platform: 'android', app: { bundleId: 'com.example.app' } });
 ```
 
 #### `device` 选项
@@ -109,10 +110,12 @@ readonly device?: string | readonly string[] | DeviceProvider | undefined;
 ```
 
 ```ts
-mobile({ platform: 'ios' }); // default: every booted iOS device no other agent-device session holds
-mobile({ platform: 'ios', device: 'iPhone 17' });
-mobile({ platform: 'android', device: 'emulator-5554' });
-mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] });
+const app = { bundleId: 'com.example.app' };
+
+mobile({ platform: 'ios', app }); // default: every booted iOS device no other agent-device session holds
+mobile({ platform: 'ios', app, device: 'iPhone 17' });
+mobile({ platform: 'android', app, device: 'emulator-5554' });
+mobile({ platform: 'ios', app, device: ['iPhone 17', 'iPhone 17 Pro'] });
 ```
 
 - 名称按模拟器名称、iOS 模拟器 UDID 或 Android 模拟器序列号（`emulator-5554`）选择模拟器，或按名称或 `agent-device devices --platform <platform>` 列出的 ID（iOS 为 UDID，Android 为 adb 序列号）选择已连接的手机。
@@ -228,20 +231,26 @@ readonly transition?: number | undefined;
 mobile({ platform: 'ios', transition: 800 }); // default: 500
 ```
 
-操作刚出现或移动过的控件前等待的时间（毫秒）。过渡动画较慢时可调大该值。
+测试步骤在上一次操作之后，在操作控件前等待屏幕完成变化的最长时间（毫秒）。过渡动画较慢时可调大该值，设为 `0` 可关闭过渡等待。设为 `0` 不会关闭下文在 Android 启动或手势之后的 2 秒检查。
 
-- 只有在键盘可见性未变化时，未移动的控件才会立即被操作；打开或关闭键盘也会消耗剩余的过渡预算。
+- 自上一次操作起已过去 `transition` 毫秒后，除非适用下文的 2 秒检查之一，否则测试会立即操作控件。
+- 在 `transition` 时间内，只有当屏幕和控件保持原位且键盘可见性未变化时，测试才会立即操作。原地文本变化（例如计数器或状态标签）以及键盘内部的变化不计为屏幕变化。由于过渡动画可能在点击后片刻才开始，连续操作会在上一次操作后等待约 100 ms 并再次检查屏幕后再操作。
+- 当屏幕发生变化时（例如推入新页面、弹出工作表、关闭弹窗或键盘打开/关闭），操作会等待完剩余的 `transition` 时间并再次检查屏幕后再操作。即使控件本身保持原位（如标签栏按钮）也是如此。
+- `fill`、`clear` 以及针对控件的滑动在操作前始终会重新检查屏幕。
 - 在 iOS 上，`focus()` 和 `pressSequentially()` 在焦点稳定期间可能会等待剩余的过渡时间，即使是在同一个未移动的文本框上也是如此。
-- 测试中的屏幕滑动会等待完剩余预算。在 `screen.scrollUntilVisible()` 内部，重复滑动会将该等待上限设为 500 ms；随后的点击仍使用 `transition`。
+- 在 Android 上，`app.open()` 或 `screen.navigate()` 之后对控件的首次操作会等待最多约 2 秒直至屏幕停止移动；若仍在移动，则基于最新屏幕状态继续执行。如果先执行了其他操作（包括 `fill`、`clear`、屏幕滑动或坐标点击），则会跳过此检查。
+- 在可能使屏幕持续滚动的手势之后，下一次对控件的操作会运行相同的检查（最多约 2 秒）。这适用于 `screen.swipe({ direction })`、`screen.swipe({ from, to })`、`locator.swipe({ direction })`、`screen.scrollUntilVisible()`、实际发生滚动的 `locator.scrollIntoView()`，以及将目标滚入视图时的 `tap({ position })`、`click({ position })` 或定位器截图。`screen.scrollTo()` 和 `locator.scrollTo()` 不会触发此检查。
+- 由模型驱动的智能体步骤使用 [`settle`](#settle)。回放的操作使用与测试操作相同的 `transition` 等待。
+- 测试中的屏幕滑动会等待完剩余预算。在 `screen.scrollUntilVisible()` 内部，重复滑动会将该等待上限设为 500 ms。回放的 `scroll_to({ text })` 在屏幕显示新的一页内容时使用相同上限。针对特定列表的滑动和随后的点击仍使用 `transition`。
 - 如果自上次操作后没有任何步骤读取过屏幕，测试中的屏幕坐标操作（`screen.tapAt`、`screen.doubleTapAt`、`screen.swipe({ from, to })`）也会等待完剩余预算：因为测试是盲选坐标，且坐标点没有可供检查是否移动的控件，所以连续的盲点操作即使在静止屏幕上也会在彼此之间等待。
-- 基于上次操作之后的读取结果定位的坐标则会立即执行：百分比坐标（会读取视口）、`tap({ position })`、`click({ position })`，以及回放的 `tap_at` 或 `swipe_at`。
+- 基于上次操作之后的读取结果定位的坐标则会立即执行：百分比坐标（会读取视口）、`tap({ position })`、`click({ position })`，以及回放的 `tap_at` 或 `swipe_at`。除非在上一次操作之后启动了屏幕读取，否则坐标操作会等待完 `transition`。`screen.keyboard.isShown()` 不计为屏幕读取，且坐标操作不会比较布局。
 - 该等待计入操作的超时时间。如果超时时间不足以容纳剩余预算，或不足以容纳其后的滑动 `duration`，操作会以 `ACTION_FAILED` 失败且不发送任何输入。
 
 如果控件在等待期间发生变化，操作会在超时内重新查找它再执行。
 
 [`context`](#device) 上的 `back`、`home`、`pressRemote`、`pressButton`、`shake`、`lock`、`unlock`、`alert`、`setOrientation` 和 `fold`，以及 `screen.keyboard` 的 `type`、`press` 和 `dismiss` 都会改变屏幕，因此它们像点击一样计入此预算的触发操作。随新屏幕出现的控件会在下一次操作执行前等待完该预算。
 
-当对缺失、安全状态改变或捕获不完整的输入框执行 `fill` 或 `clear` 时，会在输入前返回 `NODE_STALE`，并在重新观察后重试。非输入目标会返回 `UNSUPPORTED_CAPABILITY`。iOS 上的 `other`（平台未分类的元素类型）在其持有值或仅含文本时允许输入，以兼容自绘输入框（如 Compose Multiplatform、Flutter）。
+当对缺失、安全状态改变或捕获不完整的输入框执行 `fill` 或 `clear` 时，会在输入前返回 `NODE_STALE`，并在重新观察后重试。非输入目标会返回 `UNSUPPORTED_CAPABILITY`；在 iOS 单行文本、搜索或安全字段上向 `fill` 传入含换行符的值也是如此（因为输入换行符会按下 Return），此时不会发送任何内容。iOS 上的 `other`（平台未分类的元素类型）在其持有值或仅含文本时允许输入，以兼容自绘输入框（如 Compose Multiplatform、Flutter）。
 
 #### `videoTouches`
 
@@ -257,43 +266,45 @@ mobile({ platform: 'ios', videoTouches: true }); // default: false
 
 #### 被测应用
 
-被测应用声明在测试目标的 `app` 中：`bundleId`、`appPath`、`launchArguments`、`permissions`、`identity` 和 `environment` 的说明见[被测应用](/reference/config#the-app-under-test)。
+`mobile({ app })` 接收应用配置：`bundleId`、`appPath`、`launchArguments`、`permissions` 和 `linkBase` 的说明见[被测应用](/reference/config#the-app-under-test)。
 
 ```ts title="e2e.config.ts"
 export default {
-  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { appPath: './build/MyApp.app' } }],
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios', app: { appPath: './build/MyApp.app' } }) }],
 } satisfies E2EConfig;
 ```
 
-- 设备测试目标必须提供 `app.bundleId` 或 `app.appPath`。
+- `mobile()` 必须提供 `app.bundleId` 或 `app.appPath`。
 - 引擎不会自动启动应用：测试需先调用 [`app.open()`](#open) 或 [`screen.navigate(url)`](#navigate)。在此之前，任何屏幕读取都会以 `APP_NOT_OPEN` 失败。
-- 当测试目标声明了 [`app.linkBase`](/reference/config#linkbase) 时，[`screen.navigate(url)`](#navigate) 会将路径作为应用内链接打开，网页链接或深度链接则原样打开。如果当前测试尚未启动应用，它会先启动应用。
+- [`screen.navigate(url)`](#navigate) 使用 [`app.linkBase`](/reference/config#linkbase) 将路径作为应用内链接打开，网页链接或深度链接则原样打开。如果当前测试尚未启动应用，它会先启动应用。
 - `app.appPath` 是测试套件要运行的构建产物。引擎不会自行安装它：由测试套件在需要时调用 [`app.install()`](#install) 安装。设备提供方则会在租用的设备上自动安装。
 - 未提供 `bundleId` 时，已安装构建产物的 bundle id 或包名将作为测试启动的应用。
-- 当构建路径或 bundle id 随每次构建变化（例如路径含版本号、按分支变化的 bundle id 后缀）时，请声明 `identity`，以便录制结果在改名后依然有效。
+- 默认情况下，`bundleId`（或相对于项目根目录的 `appPath`）为录制和已保存会话命名应用。当该名称在不同构建之间变化（例如带版本号的文件名或按分支变化的 bundle id）时，请设置测试目标的 [`appIdentity`](/reference/config#appidentity)，以便录制仍能回放。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
-| `INVALID_CONFIG` | 加载配置时：既无 `app.bundleId` 也无 `app.appPath`；配置了 `app.url`（暂不支持）；在 `bundleId` 中填入链接（测试应使用 `screen.navigate` 打开链接）；未知的权限名称；在 Android 测试目标的对象格式启动参数中包含 Apple 启动参数（如 `AppleLocale`）或 `am start` 无法传递的列表项。 |
+| `INVALID_CONFIG` | 调用 `mobile()` 时：既无 `app.bundleId` 也无 `app.appPath`；`app` 中有未知键（包括 `url`）；在 `bundleId` 中填入链接（测试应使用 `screen.navigate` 打开链接）；未知的权限名称；在 Android 测试目标的对象格式启动参数中包含 Apple 启动参数（如 `AppleLocale`）或 `am start` 无法传递的列表项。 |
 | `UNSUPPORTED_CAPABILITY` | 在未配置 `app.bundleId` 的测试目标上尚未安装构建产物就调用 `app.open()`（包括 `restart: true`）或 `context.storage.clear()`。在 iPhone 真机上，`context.storage.clear()` 以及设置权限的启动会在检查应用是否已安装之前直接失败。 |
 | `TEST_SETUP_FAILED` | 设备报告固定应用缺失时调用 `app.open()`（包括 `restart: true`）或 `context.storage.clear()`。这包括在 iPhone 真机上不设权限重启动时缺少带点号的 bundle id，以及在 iOS 模拟器上清除状态或设置权限时应用缺失。 |
 | `ENGINE_FAILURE` | 在 iOS 模拟器上，无需设置权限时 `app.open()` 可以在不检查安装状态的情况下直接启动带点号的 bundle id；如果应用缺失，该启动会失败。 |
 
 #### 启动参数和权限
 
-`app.launchArguments` 和 `app.permissions` 会应用于固定应用的每次全新启动：包括 `app.open()` 以及 `screen.navigate()` 触发的启动。`context.storage.clear()` 会在清除数据的同时重置权限。
+`app.launchArguments` 和 `app.permissions` 会应用于固定应用的每次全新启动：包括 `app.open()` 以及 `screen.navigate()` 触发的启动。`context.storage.clear()` 会在清除数据的同时重置权限。下一次全新启动会再次应用 `app.permissions`，操作系统则会再次询问其他权限。本地或 Limrun iOS 模拟器会保留通知权限，因为 `simctl` 无法重置它。如果模拟器运行时无法重置权限，或 Revyl 拒绝重置，则会保留全部权限且清除仍会成功。
 
 ```ts title="e2e.config.ts"
 export default {
   targets: [
     {
       name: 'pixel',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: ['--ez', 'e2e', 'true'],
-        permissions: { camera: 'grant', notifications: 'deny' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: ['--ez', 'e2e', 'true'],
+          permissions: { camera: 'grant', notifications: 'deny' },
+        },
+      }),
     },
   ],
 } satisfies E2EConfig;
@@ -340,8 +351,8 @@ export default {
 每台设备都会输出一行日志，记录各准备步骤（含失败步骤）的耗时：`boot` 以及 `iOS runner`（自动化运行器的启动耗时，仅限 iOS）。冷启动 iOS 模拟器示例：
 
 ```text
-ℹ booting E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5 (1 of 1)
-ℹ E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: boot 36.3s, iOS runner 61.6s
+ prepare booting E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5 (1 of 1)
+ prepare E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: boot 36.3s, iOS runner 61.6s
 ```
 
 <Note>
@@ -352,15 +363,14 @@ export default {
 
 | 契约成员 | 在设备上 |
 | --- | --- |
-| `observe` | 带边界框的无障碍树。元素类型映射到[角色](#roles)；iOS 无障碍标识符和 Android 资源 ID 映射到 `testId`，节点通过 [`getAttribute`](/reference/screen#getattribute) 暴露 `label`、`placeholder`、`resource-id`、`class` 和 Android `content-desc`。在 Android 上，坐标默认使用 dp（与 iOS 点一致），配置 [`coordinates: 'px'`](#coordinates) 时使用物理像素。截图会遮罩安全字段。 |
+| `observe` | 带边界框的无障碍树。元素类型映射到[角色](#roles)；iOS 无障碍标识符和 Android 资源 ID 映射到 `testId`，节点通过 [`getAttribute`](/reference/screen#getattribute) 暴露 `label`、`placeholder`、`resource-id`、`class` 和 Android `content-desc`。在 Android 上，坐标默认使用 dp（与 iOS 点一致），配置 [`coordinates: 'px'`](#coordinates) 时使用物理像素。 |
 | `perform` | `tap`、`doubleTap`、`multiTap`（最多 `count: 200`）、`longPress`（默认 1 秒）、`fill`、`clear`、`hover`、`check`、`uncheck`（要求节点报告 `checked` 状态，否则抛出 `UNSUPPORTED_CAPABILITY`；点击后会确认新状态，参阅 [`check`](/reference/screen#check)）、`press`（`Enter`、`Space`、`Backspace` 或单个字符）、`swipe`（定时拖拽）、`scrollTo`、`scrollIntoView`（参阅[滚动](#scrolling)）、`dragTo`，以及可编辑字段上的 `focus`。不支持：`blur`、`selectOption`、`setInputFiles`、`secondaryTap` 和按键 `modifiers`。 |
 | `performAt` | 在屏幕坐标上执行 `tap`、`doubleTap`、`longPress` 和 `swipeTo`（`screen.tapAt`、`screen.doubleTapAt`、`tap({ position })`、`screen.swipe({ from, to })`）。在 Android 上，除非设置了 [`coordinates: 'px'`](#coordinates)，否则坐标单位为 dp。不支持在裸坐标点执行 `hover`、`secondaryTap` 或 `dragTo`。 |
 | `keyboard` | 向当前获得焦点的字段执行 `type` 和 `press`（对应智能体无目标的 `type`、`press` 以及 `type_at`、`press_at` 的回退），以及 `dismiss`（对应智能体的 `dismiss_keyboard`）。 |
 | `locate` | 所有 `screen` 查询。文本和标签查询返回最内层匹配。在 Android 上，当屏幕上没有任何元素匹配完整 ID 时，字符串或正则表达式的 test id 查询也会匹配去掉 `<package>:id/` 前缀的资源 ID（框架自身的 `android` 包除外）。`screen.locator('id=…')` 是 agent-device 的选择器，接受完整 ID。 |
-| `validate` | 要求提供 `app.bundleId` 或 `app.appPath`，暂不支持 `app.url`（并附有关于从该平台设备访问本机的说明）。 |
 | `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` 在固定应用中打开链接。`openApp` 启动或将其切至前台；传入 `{ restart: true }` 会启动全新进程。`closeApp` 退出应用并保留其存储。`reset` 清除存储。 |
-| `artifacts` | 脱敏截图保存在 `screenshots/NNN-<label>.png`；无法脱敏的截图会失败而不会写入。当尝试的[视频模式](/reference/config#video)启用录制时，视频保存为 `video/video.mp4`，或使用设备提供方自带的录制。 |
-| `location` | `<bundle id> / <screen title>`，用作回放缓存的锚点。iOS 使用导航栏标题；没有导航栏时，iOS 仅在首个绘制标题起始于屏幕顶部三分之一区域内时才采用它。Android 使用工具栏标题。 |
+| `artifacts` | 截图保存在 `screenshots/NNN-<label>.png`。当尝试的[视频模式](/reference/config#video)启用录制时，视频保存为 `video/video.mp4`，或使用设备提供方自带的录制。 |
+| `location` | 被测应用为 `app / <screen title>`，其他应用为 `<bundle id> / <screen title>`。回放以此值作为锚点。iOS 使用导航栏标题；没有导航栏时，取首个起始于屏幕顶部三分之一区域的标题。Android 使用工具栏标题。 |
 | `storage` | 在受支持的本地设备上内置。托管提供方可通过 `DeviceProvider.storage`（`get`、`set`、`clear`）启用。 |
 
 ### 会话存储
@@ -410,12 +420,13 @@ await app.open(); // return to the pinned app
 ```
 
 - 首次针对某个应用调用时会全新启动它，即使上一个测试让它保持在运行状态。应用运行期间再次调用会将其切回前台（例如在 `context.home()` 之后）。
+- 在 Android 上，对处于崩溃弹窗后的应用调用会像 `restart: true` 一样使用测试目标的启动参数和权限重启应用。如果在启动时再次崩溃，该调用会失败。
 - `restart: true` 会终止正在运行的应用并重新启动，同时保留其数据。
 - `launchArguments` 和 `permissions` 会在全新启动时替换测试目标的 `app.launchArguments` 和 `app.permissions`。如果应用已在运行，需要同时传入 `restart: true`。
 - `timeout` 限制启动以及在 `app.open()` 返回前确认应用可读的首次无障碍快照。未提供时使用 [`timeout`](/reference/config#timeout)。如果应用屏幕在该预算内无法读取，`app.open()` 会失败；连续出现“未运行”错误会在 10 秒后停止重试，以便崩溃的应用快速失败。
 - 要打开路径或深度链接，请使用 `screen.navigate(path)`。向 `app.open()` 传入字符串会抛出 `INVALID_ARGUMENT`。
-- 要以清空数据的状态启动，请先调用 `await context.storage.clear()`，再调用 `await app.open()`。
-- 将 `app` 设为 bundle id、包名或显示名称即可在本次调用中打开另一个已安装应用。同样的重启规则适用于该应用，且它只接收你本次传入的参数和权限。`app.close()`、`context.storage.clear()`、`app.install()` 和无参数的 `app.open()` 仍作用于测试目标的固定应用。
+- 要以清空数据的状态启动，请先调用 `await context.storage.clear()`，再调用 `await app.open()`。在本地 iOS 模拟器上，这还会清空应用的 App Groups，共享同一分组的其他应用也会丢失这些数据。租用和远程 iOS 模拟器可能会保留 App Group 数据。在任何 iOS 模拟器上，应用在调用前刚刚写入的 `UserDefaults` 值都可能保留下来。
+- 将 `app` 设为 bundle id、包名或显示名称即可在本次调用中打开另一个已安装应用。同样的重启规则适用于该应用，且它只接收你本次传入的参数和权限。`app.close()`、`context.storage.clear()`、`app.install()` 和无参数的 `app.open()` 仍作用于固定应用。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -454,7 +465,7 @@ install(appPath?: string, options?: InstallAppOptions): Promise<InstalledApp>;
 ```
 
 ```ts
-await app.install(); // the target's app.appPath
+await app.install(); // the engine's app.appPath
 await app.install('./build/MyApp.app', { reinstall: true });
 await app.open({ launchArguments: ['--onboarding'] });
 ```
@@ -489,7 +500,7 @@ await app.open();
 
 - `app` 为 bundle id 或包名；省略时卸载固定应用。
 - 返回卸载前该应用是否已安装，因此卸载不存在的应用不会失败。
-- 如果测试目标未配置 `app.bundleId`，卸载由 `install` 固定的构建产物会解除固定：之后若要启动应用必须重新安装。
+- 如果 `mobile()` 未配置 `app.bundleId`，卸载由 `install` 固定的构建产物会解除固定：之后若要启动应用必须重新安装。
 - 卸载当前屏幕上的应用会使设备回到主屏幕，此前解析的定位器将不再指向任何元素。要继续测试它，请先调用 `app.install()`，再调用 `app.open()`。
 - 卸载状态会持续影响后续在该设备上运行的测试。请在测试结束前（如在 `finally` 块中）重新安装应用，否则后续在该设备上打开它的测试都会启动失败。
 
@@ -653,12 +664,12 @@ await screen.keyboard.dismiss();
 - Android 会直接隐藏键盘。在 iOS 上，e2e 会先尝试短距离水平和垂直拖拽；如果键盘在滚动视图中仍然保持打开，e2e 会在键盘上方执行向下拖拽，这可能会滚动页面内容。
 - 如果屏幕上只有列表行，e2e 会跳过短距离拖拽，并避开按钮、输入框和其他可见控件开始向下拖拽。但无障碍树中缺失的控件（如可点击文本）仍可能被触及。
 - 如果键盘仍未收起，请点击应用的“完成”或关闭按钮，或若要提交表单则在字段上按 Enter。
-- 当没有键盘显示时，此方法不执行任何操作。
+- 如果模拟器显示带有多个“继续”按钮的输入提示，请在关闭键盘前手动关闭该提示。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
-| `ENGINE_FAILURE` | 向下拖拽后键盘仍在移动或屏幕捕获不完整。请轮询 [`keyboard.isShown()`](#keyboard-isshown) 再次检查。 |
-| `UNSUPPORTED_CAPABILITY` | 键盘上方没有安全的起始拖拽位置（存在滚动视图时在滚动视图内）、键盘可见但其边界未知、拖拽后键盘仍未收起，或向下拖拽后设备无法报告键盘状态。 |
+| `ENGINE_FAILURE` | 键盘仍在移动，或不完整的捕获导致其可见性未知。拖拽可能已经移动了屏幕。轻点前请再次检查目标。 |
+| `UNSUPPORTED_CAPABILITY` | 键盘上方没有安全的起始拖拽位置（存在滚动视图时在滚动视图内）、键盘仍未收起、iOS 无法定位它，或向下拖拽后 iOS 无法确认键盘已收起。 |
 
 <a id="iskeyboardshown" />
 #### `keyboard.isShown`
@@ -1185,7 +1196,7 @@ tools: mobileTools(iphone, pixel),
 
 | 工具 | 回放 | 用途 |
 | --- | --- | --- |
-| `open_app` | gap | 按 id 将应用切至前台，可选重启。省略 id 时返回测试目标的固定应用。打开链接请使用 `screen.navigate()`。 |
+| `open_app` | gap | 按 id 将应用切至前台，可选重启。省略 id 时返回固定应用。打开链接请使用 `screen.navigate()`。 |
 | `alert` | gap | 接受或关闭系统弹窗；优先点击语义树列出的按钮（点击操作可回放）。 |
 
 `tvTools(...engines)` 为驱动 Android TV 或 Apple TV 的引擎添加电视遥控器工具。它作为独立工具包提供，以免不含电视测试目标的配置暴露遥控器工具。
@@ -1241,7 +1252,7 @@ tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
 设备上不提供 `right_click`、`select` 或 `upload`，也不提供 `select_at`。
 
 <Note>
-引擎无法证明遮罩完整的像素会被扣留并报告为 `MASKING_UNPROVEN`。无障碍捕获失败仍会中止本次观察。
+截图失败会使观察结果不包含像素。无障碍捕获失败仍会中止本次观察。
 </Note>
 
 <Fold>
@@ -1274,8 +1285,8 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 
 - 与 `mobileTools` 一样，传入配置中声明的所有设备引擎。在尝试之外调用会抛出 `INVALID_STATE`。
 - 将 `selection` 展开到调用参数中，这样即使会话尚未打开应用，调用也能正确路由到工作进程的设备（与引擎自身的调用一致）。
-- 客户端调用不会记录为步骤：报告只显示工具调用而非客户端的具体操作，且缓存回放会实时执行标记了 `mutates: true` 的工具。
-- 与 `unstable_raw` 一样，客户端调用会绕过 e2e 的保护机制。在 Android 上，`client` 使用测试目标的 [`coordinates`](#coordinates) 单位。工具返回的快照或截图不会经过脱敏或遮罩（即使在填入机密值之后），调用后也不会等待屏幕稳定；任何会修改设备状态的工具都必须声明 `mutates: true`。
+- 客户端调用不会记录为步骤：报告只显示工具调用而非客户端的具体操作，且缓存回放会在标记了 `mutates: true` 的工具处停止并交还给智能体。
+- 与 `unstable_raw` 一样，客户端调用会绕过 e2e 的保护机制。在 Android 上，`client` 使用测试目标的 [`coordinates`](#coordinates) 单位。工具返回的快照或截图不会经过脱敏（即使在填入机密值之后），调用后也不会等待屏幕稳定；任何会修改设备状态的工具都必须声明 `mutates: true`。
 - 与 `unstable_raw` 一样，此接口可能在任意版本中变更。
 
 </Fold>
@@ -1286,7 +1297,7 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 
 | 角色 | iOS | Android |
 | --- | --- | --- |
-| `button` | `Button` | `Button`, `ImageButton`, `MaterialButton` |
+| `button` | `Button`、`PopUpButton`（SwiftUI `Menu`） | `Button`, `ImageButton`, `MaterialButton` |
 | `link` | `Link` | React Native 的 `role="link"`，见下文 |
 | `textbox` | `TextField`, `SearchField`, `TextView`, `SecureTextField` | `EditText`, `AutoCompleteTextView`, `TextInputEditText`, `SearchView` |
 | `combobox` | | `Spinner` |
@@ -1314,6 +1325,8 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 | `navigation` | `NavigationBar` | |
 | `group` | | `ScrollView`, `ViewGroup`, `View`, `ComposeView`, `ViewFactoryHolder`, `CardView`，以及任何其他 `*Layout` |
 
+轻点 SwiftUI `Menu` 会按压其内部的无名按钮，该按钮的角色为 `group`。在 iOS 26 上，agent-device 对部分菜单拒绝该按压，轻点会以 `ACTION_FAILED` 失败。
+
 React Native 会把平台没有对应类型的角色写入 iOS 的无障碍值（`checkbox, unchecked`）和 Android 的角色描述（`Tab List`）。带有以下描述之一的节点会采用该角色而非其元素类型对应的角色：`alert`、`checkbox`、`combo box`、`menu`、`menu bar`、`menu item`、`progress bar`、`radio button`、`radio group`、`scroll bar`、`spin button`、`switch`、`tab`、`tab list`、`timer` 和 `tool bar`。其中 `scroll bar` 和 `timer` 对应的 `scrollbar` 与 `timer` 不是 `getByRole` 角色。在 iOS 上只有 `Other` 节点会携带此类信息，角色之后的状态词会设置 `checked` 和 `expanded`，只有排在它们之后的内容才是节点的值。
 
 在 Android 上，React Native 的 `role="link"`（expo-router 的 `Link` 会设置该属性）会映射为 `link`，且 `Text` 链接只匹配一次。在 React Native 0.84 之前，Android 会按文本命名 `Text` 链接，即使在 iOS 上通过 `accessibilityLabel` 指定了不同名称。
@@ -1324,10 +1337,17 @@ iOS 上的 `StaticText`、`Text` 以及 Android 上的 `TextView` 映射为 `tex
 
 ## 可见性
 
-当平台报告设备节点位于屏幕之外，或软键盘遮住其中心点时，该节点会被视为隐藏。因此 `toBeVisible()`、`scrollUntilVisible` 和 `getByRole` 会把键盘下方的输入框当作滚动出视口的输入框处理。键盘自身的按键、候选词条和停靠栏保持可见，当前获得焦点的输入框也保持可见。
+当平台报告设备节点位于屏幕之外时，该节点会被视为隐藏。当软键盘在 iOS 上遮住控件在屏幕上的全部可见部分，或在 Android 上遮住其中心点时，也会将其隐藏。`toBeVisible()`、`scrollUntilVisible` 和 `getByRole` 会把隐藏的输入框当作滚动出视口的输入框处理。键盘自身的按键、候选词条和停靠栏保持可见，当前获得焦点的输入框也保持可见。
 
 - 如果中心点被键盘遮住的容器仍有至少一个子节点显示在键盘上方，则该容器保持可见。
-- 被其他视图（例如被键盘顶起的底部栏）遮住的节点不会被标记为隐藏。当 agent-device 检测到遮挡视图时，点击它会以 `ACTION_FAILED` 失败，并在错误消息中指明遮挡元素；点击键盘下方的元素也会以同样方式失败。请先关闭遮挡层，或将目标滚动到无遮挡位置。
+- 在 iOS 上，如果键盘遮住了控件的中心，请使用 `locator.tap({ position })` 轻点其露出的部分。
+- 被其他视图（例如被键盘顶起的底部栏）遮住的节点不会被标记为隐藏。当 agent-device 检测到遮挡视图时，`tap()` 和 `fill()` 等定位器操作会等待遮挡消失后再运行（例如抽屉关闭时），最长等待至 `actionTimeout` 或调用自身的 `timeout`。如果超时后遮挡仍在，操作会以 `ACTION_FAILED` 失败，并在错误消息中指明遮挡元素。位于键盘下方的轻点或填入操作以相同方式等待。对于不会自动消失的遮挡，请先关闭它，或将目标滚动到无遮挡位置。
+- 在 iOS 上，键盘包括地球仪（Globe）和听写（Dictate）按钮。`fill()` 和 `clear()` 也会检查输入框的中心，因为 iOS 可能会轻点中心来聚焦它。要轻点键盘按键，请定位该按键本身。
+- 如果不完整的 iOS 屏幕捕获导致键盘可见性未知，即使普通轻点能够工作，`longPress()`、`fill()` 和 `clear()` 也可能失败。请先收起键盘或等待完整捕获后再重试。
+
+在 iOS 上，如果键盘遮挡了目标点或 iOS 无法确定该点是否未被遮挡，`screen.tapAt()`、`screen.doubleTapAt()` 和 `locator.tap({ position })` 会以 `ACTION_FAILED` 失败。当 iOS 确认键盘不存在时，即使在没有任何无障碍控件的屏幕上也可以按坐标轻点。
+
+在键盘移动期间，`boundingBox()` 返回 `null`。请等待其稳定或调用 `await screen.keyboard.dismiss()`，然后重新读取坐标再重试：控件的位置可能已经移动。
 
 ## 滚动
 
@@ -1348,7 +1368,9 @@ iOS 上的 `StaticText`、`Text` 以及 Android 上的 `TextView` 映射为 `tex
 
 ## 设备上的回放缓存
 
-回放缓存以设备报告的 [`location`](#capabilities)（`<bundle id> / <screen title>`）作为锚点。在 `com.apple.Preferences / General` 上录制的步骤，只有在“设置”再次处于 General 界面时才会回放。在通过无障碍服务读取模拟器语义树的环境中（例如 [Revyl](/integrations/revyl)），界面没有导航栏，此时屏幕标题取首个绘制的标题（前提是该标题起始于屏幕顶部三分之一区域内）。
+每个缓存步骤都以设备的 [`location`](#capabilities) 作为锚点，且只在录制时所在的屏幕上回放。例如，来自 `app / General` 的步骤只在应用回到 General 界面时回放。在 [Revyl](/integrations/revyl) 模拟器上没有导航栏，因此屏幕标题改为取自标题文本。
+
+当操作打开新屏幕时，[回放检查](/cache#replay-checks)（例如 `Order #{integer}`）可以在标题和可见标签中匹配新生成的编号。应用身份仍须一致。
 
 ```ts
 await screen.getByText('General').tap();
@@ -1359,7 +1381,7 @@ await agent.act('Open About and read the iOS version');
 - 请声明 `app.bundleId`，以便每个测试都全新启动应用且步骤从同一屏幕开始。
 - 请在步骤之间切换应用。
 - 在 [`screen.navigate(url)`](#navigate) 之后录制的步骤，在链接再次打开同一屏幕时会正常回放。
-- 配置 [`app.identity`](/reference/config#appidentity) 后，`location` 会用该标识代替 bundle id 来命名被测应用，从而让录制在 bundle id 不同的构建产物（例如 `com.example.app.pr123`）上也能回放。其他应用仍保留各自的 bundle id。
+- 要在 bundle id 不同的构建产物（例如 `com.example.app.pr123`）上回放录制，请为两个构建设置相同的测试目标 [`appIdentity`](/reference/config#appidentity)。
 
 ## 相关内容
 

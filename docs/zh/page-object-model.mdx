@@ -71,7 +71,7 @@ test('rejects a wrong password', async ({ app, signInPage }) => {
 
 基于 `browser` 或 `device` 构建的页面对象测试夹具仍会在每个测试目标上初始化。在没有 `browser` 或 `device` 的测试目标上，对应值为 `undefined`，因此调用其方法时会抛出 `TypeError`。
 
-要让使用 `browser` 页面对象的测试只在网页端运行，请为它们设置 `platforms: ['web']`。没有设置该项的测试会在所有测试目标上运行。
+要让使用 `browser` 页面对象的测试只在网页端运行，请为它们设置 `platforms: ['web']`，或将它们放在只有网页端测试目标的 [`tests`](/reference/config#targets) 才会匹配的文件中。两者均未设置的测试会在所有测试目标上运行，除非被某个测试目标的 `grep` 或 `grepInvert` 排除。
 
 ## 智能体目标的使用位置
 

@@ -65,7 +65,7 @@ anahtarına ihtiyaç duymaz.
 
 Her `agent.act` adımı [commit'lenmiş önbellekten](/cache#commit-the-replay-cache)
 yeniden oynatılıyorsa ve tüm doğrulamalar locator kullanıyorsa anahtarı
-vermeyebilirsin. Canlı çalıştırmaya düşen eksik ya da bayat bir kayıt,
+vermeyebilirsin. Model çağırmaya düşen eksik ya da bayat bir kayıt,
 `agent.assert` ve `agent.waitFor` açık bir `model` gerektirir. Model yoksa
 çağrı `MODEL_UNAVAILABLE` ile başarısız olur. `--no-cache` ile yerleşik ajan,
 ilk adımdan önce modelin varlığını kontrol eder.
@@ -90,8 +90,8 @@ CI modu açılır. CI davranışını yerelde denemek için `CI=1 npx e2e run`
 e2e varsayılan olarak tek worker kullanır, başarısız testleri bir kez yeniden
 dener ve önbelleği yazmadan yalnızca okur. CI, dosya argümanları ve
 `--selection` ile seçilen dosya ve satırlardaki odaklanmış testleri (`.only`)
-reddeder. Ayrıca `command.reuseExisting` seçeneğini yok sayar. Ayrıntılar için
-bkz. [CI varsayılanları](/reference/config#ci).
+reddeder. Ayrıca bir `server()` servisindeki `reuseExisting` seçeneğini yok
+sayar. Ayrıntılar için bkz. [CI varsayılanları](/reference/config#ci).
 
 Worker ve yeniden deneme varsayılanlarını değiştirmek için parametre kullan:
 
@@ -298,9 +298,10 @@ yoluyla `--last-failed --output` ver.
 
 ## Hataları yeniden çalıştırma
 
-`--last-failed`, yalnızca önceki çalıştırmada başarısız olan testleri yeniden
-çalıştırır (`.e2e/report.json` dosyasından okunur). Bunu aynı CI adımında
-zincirleyebilirsin:
+`--last-failed`, yalnızca önceki çalıştırmada başarısız olan testleri
+(`.e2e/report.json` dosyasından okunur) ya da o çalıştırma
+`UNHANDLED_REJECTION` bildirdiyse seçilen tüm testleri yeniden çalıştırır.
+Bunu aynı CI adımında zincirleyebilirsin:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

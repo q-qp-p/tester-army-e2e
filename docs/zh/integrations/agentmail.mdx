@@ -36,7 +36,7 @@ bun add -d agentmail
 接下来，使用 `registerProviderKey` 注册该 API 密钥，使 e2e 从报告、追踪记录和模型输入中将其脱敏：
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { registerProviderKey } from 'e2e/agent';
 import { web } from '@e2e-dev/web';
 
@@ -44,24 +44,18 @@ registerProviderKey('agentmail', process.env.AGENTMAIL_API_KEY);
 
 export default defineConfig({
   projectId: 'dev.example.signup',
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: { PORT: '{port}' },
-        },
-      },
-    },
-  ],
+  services: {
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      env: ({ port }) => ({ PORT: String(port) }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
-你的应用仍然通过自己的邮件提供方发送邮件。如果应用从环境变量读取该提供方的密钥，请在 `app.command` 上通过 [`inheritEnv`](/reference/config#command) 将密钥传入应用，并同样使用 `registerProviderKey` 进行注册。
+你的应用仍然通过自己的邮件提供方发送邮件。如果应用从环境变量读取该提供方的密钥，请在应用的 `server()` 上通过 [`inheritEnv`](/reference/config#server) 将密钥传入应用，并同样使用 `registerProviderKey` 进行注册。
 
 ## 创建收件箱并读取邮件
 

@@ -115,9 +115,9 @@ sakinisha dependencies zako na uwashe client ndani ya folda ya mradi:
 </Tabs>
 
 Uamini mradi kwenye Codex, na uanzishe session mpya kwenye client yoyote.
-Ikiwa target yako inafafanua `app.command`, session huwasha programu yako na
-kuchapisha URL na port yake. Usanidi husoma mazingira ya seva ya MCP, si
-shell ya ajenti wako.
+Ikiwa programu yako ni huduma ya [`server()`](/reference/config#server),
+session huiwasha na kuchapisha URL yake. Usanidi husoma mazingira ya seva
+ya MCP, si shell ya ajenti wako.
 
 Angalia [Usanidi](/reference/mcp#setup) kwa `claude mcp add`, package
 managers wengine, na hitilafu ya `Connection closed`. Bila `e2e.config.ts`,
@@ -244,7 +244,7 @@ sehemu moja kwa wakati. Angalia
 `e2e mcp` ikiwa imesajiliwa (kupitia plugin au usanidi wa client yako), ajenti
 anaweza kutumia programu asilia kwenye kompyuta yako bila mradi wala usanidi
 wa e2e, kama "fungua calculator na ukokotoe 12 x 34". Maelekezo ya seva ya MCP
-humwambia ajenti aite `open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`,
+humwambia ajenti aite `open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "<app>"}}}}`,
 asome vidhibiti kama maandishi kutoka kwenye accessibility tree, na atende juu
 yake huku pointer na kibodi yako zikibaki huru katika programu nyingi.
 Inaendeshwa pale [engine ya desktop](/desktop) inapoendeshwa, na session ya

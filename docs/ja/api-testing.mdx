@@ -36,9 +36,9 @@ test('GET /api/users returns the seeded users', async ({ request }) => {
 
 ## API の実行先
 
-`/api/users` のようなパスは、ターゲットの `app.url` に対して解決されます。URL にポート `0` が
-指定されている場合は、実行時に選ばれたポートが使われます。そのため、同じファイルで設定の
-`app.command` が起動するアプリとデプロイ済みプレビューの両方をテストできます。先頭の `/` は
+`/api/users` のようなパスは、アプリの URL（エンジンの `app.url`、または `app: { service }` が
+返す URL）に対して解決されます。そのため、同じファイルで [`server()`](/reference/config#server) サービスが
+起動するアプリとデプロイ済みプレビューの両方をテストできます。先頭の `/` は
 オリジンから始まるため、`app.url` に `/shop` などのパスが含まれる場合は
 ``request.get(`${app.baseUrl}/api/users`)`` のように書きます。
 
@@ -113,16 +113,29 @@ Web ターゲットでは、API テストであってもブラウザコンテキ
 import type { E2EConfig } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 
-const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+const empty = defineEngine({
+  name: 'empty',
+  version: '1.0.0',
+  platform: 'none',
+  appIdentity: () => 'empty',
+  async start() {
+    return {
+      async launch() {
+        return { baseUrl: 'http://localhost:3000', async dispose() {} };
+      },
+      async dispose() {},
+    };
+  },
+});
 
 export default {
-  targets: [{ name: 'api', engine: empty, app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'api', engine: empty }],
 } satisfies E2EConfig;
 ```
 
-`app.url` と [`app.command`](/reference/config#command) は他のターゲットと同じように動作します。
-e2e はコマンドを起動し、URL が応答するのを待ち、`request` のパスをその URL に対して解決します。
-`app.url` がない場合は、絶対 URL を `request` に渡してください。
+ハンドルの `baseUrl` が相対的な `request` のパスを解決し、API プロセスを e2e に管理させたい場合は
+[`server()`](/reference/config#server) サービスで起動できます。`baseUrl` がない場合は、絶対 URL を
+`request` に渡してください。
 
 このターゲットには画面がないため、`app.open()` や `screen` は失敗します。
 

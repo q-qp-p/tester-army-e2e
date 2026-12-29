@@ -65,10 +65,8 @@ ferramentas com `defineTool` e não combine as `tools` de um agente com um
 </Note>
 
 Mantenha valores de segredos fora da definição de uma ferramenta. O agente lê
-`<secret:name>` no lugar de um valor na descrição da ferramenta e nos textos
-`description`, `title` e `$comment` do schema de entrada dela. O resto da
-definição, como o nome, os nomes dos campos, os valores permitidos e os
-exemplos, é enviado como está escrito. Veja
+`<secret:name>` no lugar de um valor na descrição da ferramenta. O nome e todo
+o schema de entrada são enviados como estão escritos. Veja
 [Onde a ocultação termina](/reference/security#where-redaction-stops).
 
 ## Passe uma ferramenta para uma chamada
@@ -271,7 +269,7 @@ ao modelo como texto puro.
 
 Uma ferramenta somente leitura pode observar a tela com dados sensíveis
 ocultados por meio de `getToolContext`. Este exemplo salva uma captura de tela
-mascarada como evidência no relatório quando há pixels disponíveis:
+como evidência no relatório quando há pixels disponíveis:
 
 ```ts
 import { defineTool, getToolContext } from 'e2e/agent';
@@ -298,8 +296,8 @@ const captureEvidence = defineTool(
 ```
 
 - `observe()` retorna um snapshot em texto com dados sensíveis ocultados.
-  `tree: true` adiciona a árvore de nós e `pixels: true` uma captura de tela
-  mascarada, sob as regras do agente embutido.
+  `tree: true` adiciona a árvore de nós e `pixels: true` uma captura de tela,
+  sob as regras do agente embutido.
 - Em uma ferramenta `mutates: true`, `observe()` falha com `POLICY_DENIED`.
   Observe em uma ferramenta somente leitura separada.
 - `attachScreenshot(pixels, label)` adiciona a imagem aos artefatos do passo

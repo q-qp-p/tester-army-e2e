@@ -79,7 +79,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
 });
 ```
 
@@ -106,7 +106,7 @@ test('app opens', async ({ screen }) => {
     运行 `npx e2e doctor` 检查环境。向导在 macOS 上选择 iOS，在其他系统上选择 Android。示例会打开“设置”应用。
 
     <Accordion title="iOS 配置和测试示例">
-    这个配置使用 Vercel AI Gateway。对于 Android，向导会设置 `platform: 'android'` 和 `app: { bundleId: 'com.android.settings' }`。
+    这个配置使用 Vercel AI Gateway。对于 Android，向导会设置 `mobile({ platform: 'android', app: { bundleId: 'com.android.settings' } })`。
 
 ```ts title="e2e.config.ts"
 import { defineConfig } from 'e2e';
@@ -115,7 +115,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'Settings' } }) }],
   workers: 1,
 });
 ```
@@ -255,7 +255,7 @@ bunx e2e run tests/agent.e2e.ts
 ```
 </CodeGroup>
 
-如果在向导中选择了 **Skip for now**，请先[添加模型](/models)。传入 `--headed` 可以观看网页端测试的运行过程，或传入 `--no-cache` 直接调用模型，不回放缓存的操作。
+如果在向导中选择了 **Skip for now**，请先[添加模型](/models)。传入 `--headed` 可以观看 Chromium 测试的运行过程，或传入 `--no-cache` 直接调用模型，不回放缓存的操作。
 
 ### 配置项目
 
@@ -263,29 +263,26 @@ bunx e2e run tests/agent.e2e.ts
 
 | 目的 | 设置 |
 | --- | --- |
-| 指向你的应用 | [`app.url`](/reference/config#the-app-under-test)，移动端使用 `app.bundleId` |
-| 运行测试时启动应用 | [`app.command`](/web#starting-your-app) |
+| 指向你的应用 | [`web({ app: { url } })`](/reference/config#the-app-under-test)，移动端使用 `mobile({ app: { bundleId } })` |
+| 运行测试时启动应用 | 一个 [`server()`](/web#let-the-runner-start-it) 服务 |
 | 使用模型 | [`agents.default.model`](/models) |
-| 测试多个浏览器或设备 | 每个浏览器或设备一个 [`targets`](/reference/config#targets) 条目 |
+| 测试多个浏览器、屏幕尺寸或设备 | 每个浏览器、屏幕尺寸或设备一个 [`targets`](/reference/config#targets) 条目 |
 
 [配置参考](/reference/config)列出了所有配置键，例如超时、重试、工作进程、录制和报告器。
 
 <Accordion title="常用选项配置示例">
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-const app = {
-  url: process.env.APP_URL ?? 'http://localhost:3000',
-  command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-};
-
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // One dev server for both targets, reused when one already runs on the port.
+  services: { app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }) },
   targets: [
-    { name: 'chromium', engine: web({ viewport: { width: 1440, height: 900 } }), app },
-    { name: 'firefox', engine: web({ browser: 'firefox' }), app },
+    { name: 'desktop', engine: web({ app: { service: 'app' }, viewport: { width: 1440, height: 900 } }) },
+    { name: 'phone', engine: web({ app: { service: 'app' }, viewport: { width: 390, height: 844 } }) },
   ],
   timeout: 180_000,
   workers: 4,
@@ -294,7 +291,7 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`--target firefox` 只运行一个测试目标。使用同一个 `command` 的测试目标会共享一个服务器进程。
+`--target phone` 只运行一个测试目标。两个测试目标都打开同一个 `app` 服务，因此它们共享一个服务器进程。要运行 Firefox 或 WebKit，请在测试目标上设置 [`web({ browser })`](/reference/web#browser)。
 </Accordion>
 
 ## 下一步

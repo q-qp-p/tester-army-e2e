@@ -33,7 +33,7 @@ import { gateway, tool } from 'ai';
 import { z } from 'zod';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       model: gateway('openai/gpt-6-luna-fast'),
@@ -142,7 +142,7 @@ const scripted: StepExecutor = {
 };
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: { default: { executor: scripted } },
 } satisfies E2EConfig;
 ```
@@ -152,11 +152,13 @@ export default {
 | Pole | Co to jest |
 | --- | --- |
 | `ctx.step` | `kind`, instrukcja, parametry i `index` na osi czasu próby. Wartość skonfigurowanego sekretu w instrukcji albo parametrze ma postać `<secret:name>`. Referencja z `secrets.get()` przychodzi jako placeholder z samą nazwą, wypełniany przez `typeSecret` |
-| `ctx.observe({ tree, pixels })` | Zamaskowany tekst ekranu z opcjonalnym drzewem węzłów i zamaskowanym zrzutem ekranu |
+| `ctx.observe({ tree, pixels })` | Zamaskowany tekst ekranu z opcjonalnym drzewem węzłów i zrzutem ekranu |
 | `ctx.actions` | Sprawdzane i nagrywane akcje: `tap`, `doubleTap`, `longPress`, `secondaryTap`, `hover`, `type`, `typeSecret`, `press`, `select`, `check`, `drag`, `scrollTo`, `scrollUntil`, `upload`, `scroll`, `navigate`, `back`, `resize`, `switchTab`, `closeTab` oraz opisane niżej akcje na współrzędnych i akcje klawiatury |
 | `ctx.target` | `name`, `platform` i `verbs` targetu, czyli akcje obsługiwane przez jego silnik. Udostępniaj modelowi tylko te akcje. `tapModifiers` ma wartość true, gdy `tap`, `doubleTap` i `secondaryTap` przyjmują `{ modifiers }` |
 | `ctx.signal` | Zostaje przerwany przy anulowaniu, po przekroczeniu limitu czasu kroku albo przy każdym innym twardym zatrzymaniu. Limit czasu nie zatrzyma pracy, która ignoruje ten sygnał |
 | `ctx.replayedPrefix` | Ustawione, gdy odtwarzanie z cache'u wykonało najpierw część kroku. Zobacz [Cache odtwarzania](#replay-cache) |
+| `ctx.recordChecks(proposal)` | Ustawione, gdy krok można nagrać. Zamienia sprawdzenia zaproponowane przez model na wpisy [`verify`](#the-verdict) albo zwraca string wyjaśniający, dlaczego zostały odrzucone |
+| `ctx.verifyOnly` | `true`, gdy krok może tylko odczytać ekran i zwrócić [werdykt](#the-verdict). Każda akcja zostaje odrzucona |
 | `ctx.model`, `ctx.providerOptions` | Model skonfigurowany dla agenta i jego `providerOptions`, jeśli są ustawione |
 | `ctx.agentContext` | `context` agenta plus `agentContext` testu |
 | `ctx.ledger` | Ukończone kroki testu |
@@ -165,6 +167,14 @@ export default {
 | `ctx.attachTranscript(text)` | Przy `--debug` dołącza transkrypt modelu jako artefakt `log`. Wywołaj tę metodę raz, na końcu |
 | `ctx.attachTurns(turns)` | Zachowuje przy kroku przycięty zapis tur modelu (`{ index, calls, outcome }`). Raport pokazuje ostatnie z nich pod krokiem zakończonym błędem |
 | `ctx.attachScreenshot(pixels, label)` | Zachowuje obserwowane piksele jako artefakt `screenshot` kroku i zwraca ID tego artefaktu w raporcie |
+
+Dla [świeżej wartości wejściowej](/reference/agent#unique) przekaż jej
+JSON Pointer z `ctx.step.inputParams` do
+`ctx.actions.typeParam({ id }, '/owner/name')`. Używa tej samej akcji `type`
+co wpisanie dosłownej wartości. Zwraca `'filled'` przy bezpośrednim
+wypełnieniu albo `'keyboard'`, jeśli krok potrzebował wpisywania z
+klawiatury. Zarówno przejście na klawiaturę, jak i skopiowanie stringa do
+`actions.type()` uniemożliwiają odtwarzanie.
 
 `tapAt(point)` i `hoverAt(point)` wywołują akcję silnika na współrzędnych,
 a gdy silnik takiej nie ma, działają na kontrolce, która leży w tym punkcie
@@ -244,15 +254,40 @@ wtedy, gdy budżet kroku się wyczerpał, minął limit czasu albo test został
 anulowany. Runner odrzuca błędem `MODEL_OUTPUT_INVALID` każde inne
 użycie, a także werdykt passed z kodem.
 
-Gdy twój executor sam steruje modelem, `createVerdictTool(ctx.step.kind)`
+Gdy twój executor sam steruje modelem,
+`createVerdictTool(ctx.step.kind, { checks: ctx.recordChecks ?? false })`
 z `e2e/agent` to `complete_step` wbudowanego agenta. Przekaż modelowi
 `VERDICT_RULES` oraz `tool` zwrócony przez tę funkcję, a potem zwróć `verdict()`. W kroku `act`
 to narzędzie usuwa `ASSERTION_INCONCLUSIVE` z werdyktu failed.
 
+Werdykt passed dla `act` może zawierać `verify`, czyli listę
+[sprawdzeń odtwarzania](/cache#replay-checks), które potwierdzają, że krok
+zadziałał. e2e sprawdza je na ekranie, zanim zapisze nagranie, a krok bez
+poprawnych sprawdzeń nie trafia do cache'u.
+
+Z `ctx.recordChecks` model może wysłać w `complete_step` sprawdzenie w
+postaci `{ node: "n42", check: "exact", expected: "Order confirmed" }`.
+Runner zamienia obserwowany węzeł na locator. Odrzucone sprawdzenie
+pozostawia werdykt otwarty do poprawy. Agent może ponownie obejrzeć wynik,
+ale nie może powtórzyć akcji. Pomiń `verify`, żeby zakończyć udany krok bez
+nagrywania go. Executory zwracające `StepVerdict` bezpośrednio muszą podać
+trwałe locatory w `verify`, o typie `ReplayCheck` z `e2e`.
+
+`decisionExecutor` wybiera dla tego sprawdzenia jeden widoczny tekst:
+komunikat o roli status, alert albo log, nagłówek albo tekst do 120 znaków
+na elemencie z test ID.
+
+Gdy `ctx.verifyOnly` ma wartość `true`, sprawdź bieżący ekran i zwróć
+werdykt. Nie powtarzaj akcji. Odtwarzanie może zatrzymać się przed pierwszą
+akcją, między akcjami albo po ostatniej. Sprawdź `ctx.replayedPrefix`, żeby
+zobaczyć, co już się wykonało.
+
 ## Cache odtwarzania
 
 `cache` w `StepExecutor` określa, jak kroki `act` tego executora korzystają z
-[cache'u odtwarzania](/cache). Kroki `assert` nigdy nie trafiają do cache'u.
+[cache'u odtwarzania](/cache). Własne executory zawsze wykonują swoje kroki
+`assert` samodzielnie. Tylko wbudowany model oceniający może
+[ponownie wykorzystywać sprawdzenia asercji](/cache#assertion-checks).
 
 `'inherit'`, wartość domyślna, stosuje skonfigurowany tryb cache'u: nagrany
 krok jest odtwarzany bez wywołania `runStep`. `'off'` nigdy nie odtwarza
@@ -287,15 +322,11 @@ executor, więc po zmianie executora agent zachowuje swoje wpisy w cache'u.
 ## Samodzielne sterowanie stroną
 
 We własnym executorze używaj `ctx.actions`. Jego `ctx` opisuje krok agenta
-i nie udostępnia strony Playwrighta.
+i nie udostępnia strony przeglądarki.
 
-Żeby uzyskać bezpośredni dostęp do Playwrighta w teście na Firefoksie albo
-WebKicie, przekaż `context` testu do
-[`surfaceOf(context)`](/reference/web#surfaceof) (zwraca `undefined` w
-Chromium, które steruje przeglądarką bezpośrednio przez CDP). Silnik może
-obsługiwać kilka kontekstów naraz, więc sam silnik nie potrafi wskazać
-właściwej strony. Bezpośrednie wywołania Playwrighta pomijają autoryzację
-akcji i cache odtwarzania.
+W teście webowym użyj [`surfaceOf(context)`](/reference/web#surfaceof),
+żeby uzyskać jego `CdpLiveSurface` w Chromium, Firefoksie lub WebKicie.
+Bezpośrednie wywołania CDP pomijają autoryzację akcji i cache odtwarzania.
 
 ## Klucze dostawców
 
@@ -305,7 +336,7 @@ funkcji z `e2e/agent` obsługuje pozostałe przypadki:
 
 | Funkcja | Zastosowanie |
 | --- | --- |
-| `registerProviderKey(name, value)` | Klucz, którym twój agent się loguje, a którego nie zawiera żadna z wymienionych zmiennych, na przykład klucz odczytany z jego własnego pliku logowania. Od tej chwili jest widoczny jako `<secret:name>`. `name` może zawierać litery, cyfry, `_`, `.` i `-`; wartość krótsza niż 20 znaków, dłuższa niż 8192 albo niebędąca stringiem jest pomijana. |
+| `registerProviderKey(name, value)` | Klucz, którym twój agent się loguje, a którego nie zawiera żadna z wymienionych zmiennych, na przykład klucz odczytany z jego własnego pliku logowania. Od tej chwili jest widoczny jako `<secret:name>`. `name` może zawierać litery, cyfry, `_`, `.` i `-`; wartość krótsza niż 20 znaków albo niebędąca stringiem jest pomijana. |
 | `registerProviderKeys(env)` | Wymienione zmienne środowiska, z którym uruchamiasz agenta, gdy nie jest to środowisko samego przebiegu. |
 | `redactSecrets(text)` | Tekst, który skracasz albo zachowujesz przed zwróceniem. Najpierw zamaskuj: połowa klucza już nie pasuje do wzorca. |
 | `redactProviderKeys(text)` | Tekst, który przebieg już zamaskował, na przykład pytanie dla `answer`, tuż przed jego wysłaniem: tylko klucze dostawców znane w tej chwili. |

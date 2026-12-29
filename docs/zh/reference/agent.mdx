@@ -18,7 +18,7 @@ test('invite a teammate', async ({ app, agent }) => {
 });
 ```
 
-内置智能体可以在没有模型的情况下回放已记录的 `act` 步骤。如果没有配置模型，首次需要实时模型的调用会以 `MODEL_UNAVAILABLE`（退出码 2）停止运行。关闭缓存时，该检查会在选择智能体时执行。[自定义执行器](/executors)可以在没有模型的情况下运行 `act` 和 `assert`；`waitFor` 和 `extract` 仍需要模型，除非执行器[自行处理它们](/executors#what-the-executor-handles)。
+内置智能体可以在没有模型的情况下回放已记录的 `act` 步骤。如果没有配置模型，首次需要模型的调用会以 `MODEL_UNAVAILABLE`（退出码 2）停止运行。关闭缓存时，该检查会在选择智能体时执行。[自定义执行器](/executors)可以在没有模型的情况下运行 `act` 和 `assert`；`waitFor` 和 `extract` 仍需要模型，除非执行器[自行处理它们](/executors#what-the-executor-handles)。
 
 ## 参考
 
@@ -55,10 +55,10 @@ const { summary, cache } = await agent.act('Sign in', {
 | `mode` | `self-finalized`：完整追踪记录已回放，步骤以零次模型调用通过。`agent-concluded`：回放了前缀并将步骤交给执行器继续。`missed`：执行器从头运行了该步骤，或在 [`cache.strict`](/reference/config#strict) 下步骤未到达执行器即失败。 |
 | `reason` | 未命中或移交的原因，`self-finalized` 时不存在。各项说明见[步骤未回放的原因](/cache#why-a-step-was-not-replayed)。 |
 | `derived` | 当 `gap` 发生在输入值处，或发生在输入来自屏幕、截图或当前日期的只读[项目工具](/tools#cached-runs)处时存在。指明将该值标记为本次运行专属的规则（`pixels`、`whole-node`、`minted-token` 或 `date`）。 |
-| `notRecorded` | 实时运行并通过的步骤未被记录的原因。`param-collision`：某个 `unique()` 值等于另一参数的值、包含在另一参数的值中，或是另一参数值的编码形式。 |
+| `notRecorded` | 当新输入与另一参数重叠，或 e2e 无法安全地将某次填入或其确认信息与该输入关联时，值为 `param-collision`。 |
 | `replayedActions` | 回放在完成或移交前运行了多少个已记录操作。 |
 | `totalActions` | 所查阅的缓存条目包含多少个已记录操作。 |
-| `entry` | 步骤的缓存键，也是其条目文件的名称（在文件存储中为 `<cache.dir>/<entry>.json`）。 |
+| `entry` | 步骤的缓存键，其前 16 个十六进制字符出现在其文件名中（文件存储中为 `cache.dir` 下的 `<name>.<16 characters>.replay.yaml`）。 |
 | `detail` | 回放停止在哪个已记录操作及其出错原因，或记录开始时的屏幕与本次步骤开始时的屏幕对比。 |
 | `recordedBy` | 记录所查阅条目时配置的模型。较旧的条目中不存在。 |
 
@@ -135,6 +135,7 @@ await agent.act('open settings and turn on dark mode', {
 | `MODEL_REFUSED` | 模型拒绝了请求。 |
 | `MODEL_PROVIDER_FAILED` | 提供方传输在重试后仍失败。 |
 | `MODEL_OUTPUT_INVALID` | 判定不符合语法。 |
+| `INVALID_CONFIG` | 执行器拒绝了自身的设置，例如编码智能体未提供的 `model` 或 `effort`。 |
 | `REPLAY_STALE` | 在严格缓存模式下，步骤记录已无法回放。 |
 | `REPLAY_MISSING` | 在严格缓存模式下，步骤没有可以完整回放的记录。 |
 | `INVALID_ARGUMENT` | 指令格式错误、`params` 过大、未知选项、`onAction` 或 `onBeforeAction` 不是函数、`tools` 条目不是来自 `defineTool` 或使用了保留名称，或预算超过配置限制。未知的 `agent` 名称会在步骤开始前失败。 |
@@ -142,7 +143,7 @@ await agent.act('open settings and turn on dark mode', {
 
 ### `agent.assert`
 
-检查一次新的观察结果，默认不轮询。
+检查一次新的观察结果，默认不轮询。当观察结果匹配时，内置判定可以[复用已记录的检查](/cache#assertion-checks)。即使在 `--strict-cache` 下，缓存未命中也会调用判定。
 
 ```ts
 await agent.assert('the dashboard shows a trial badge');
@@ -164,7 +165,7 @@ await agent.assert('the table lists {name}', { params: { name } });
 | `vision` | [`VisionMode`](#vision) | `false` |
 | `agent` | `string` | 测试使用的智能体 |
 
-`screenshot` 控制判定后作为证据附加的已脱敏截图，无论判定通过还是失败。`vision` 控制判定前向模型展示的内容。设置 `screenshot: false` 时不捕获证据。
+`screenshot` 控制判定后作为证据附加的截图，无论判定通过还是失败。`vision` 控制判定前向模型展示的内容。设置 `screenshot: false` 时不捕获证据。
 
 `params` 遵循 [`agent.act`](#agent-act) 的规则，无效参数会抛出 `INVALID_ARGUMENT`。`Secret` 参数只以名称传给判定，绝不传递其值。要检查屏幕上是否显示机密值，请使用定位器断言。
 
@@ -290,7 +291,8 @@ const summary = await agent.extract('the workspace name and plan', {
 | `long_press({ target })` | `longPress` | 按住一个节点，用于长按菜单或操作。 |
 | `right_click({ target, modifiers? })` | `secondaryTap` | 右键点击一个节点，打开其上下文菜单。 |
 | `hover({ target })` | `hover` | 将指针移到一个节点上而不按下，用于悬停菜单、弹出面板、工具提示，以及鼠标移入时显示的控件。 |
-| `type({ target?, value, replace? })` | `fill`；没有 `target` 时为 `keyboard` | 替换节点的值；未指定对象时，向当前获得焦点的控件输入。 |
+| `type({ target?, value, replace? })` | `fill`（指定 `target` 且 `replace: false` 时还使用 `tap` 和 `keyboard`）；没有 `target` 时为 `keyboard` | 默认替换节点的值（省略 `replace` 或为 `true`）。`replace` 仅在具备 `keyboard` 的引擎上提供；指定 `target` 且 `replace: false` 时，按 ID 轻点节点中心并在该次轻点放置光标的位置插入文本（如果缺少 `tap`，则以 `UNSUPPORTED_CAPABILITY` 失败）。未指定对象时，向当前获得焦点的控件输入。 |
+| `type_param({ target, param })` | `fill` | 通过精确的 JSON Pointer（例如 `/owners/0/email`）填入一个新的公开输入。 |
 | `type_secret({ target, name })` | `fill` | 填入步骤参数中声明的机密值。如果步骤未声明机密值，则不填入任何内容。 |
 | `press({ target?, key, times? })` | `press`；没有 `target` 时为 `keyboard` | 向节点或获得焦点的控件发送一个按键，单次调用最多 20 次。每次按键算一个操作；指定对象时，首次按键发送给该节点，其余发送给当前获得焦点的控件，因此重复 `Tab` 会继续移动焦点。 |
 | `select({ target, value })` | `selectOption` | 按可见标签选择选项。 |
@@ -315,7 +317,7 @@ const summary = await agent.extract('the workspace name and plan', {
 - `sample:photo.png`、`sample:photo.jpg`、`sample:document.pdf`、`sample:notes.txt`、`sample:table.csv` 和 `sample:empty.txt` 指定 e2e 自带的小文件，使智能体在项目没有可用文件时也能尝试上传。工具会列出这些文件。
 - 每次拒绝和最终允许都会成为步骤中名为 `upload.path` 的 `policy` 事件。在所有路径通过之前，不会向引擎发送任何内容。
 
-在支持键盘的引擎上（包括浏览器和设备引擎），`type` 和 `press` 可以省略 `target`，对获得焦点的字段操作。此时 `type` 在光标处插入文本；`replace: true` 会先清空。没有可编辑字段获得焦点时（包括 shadow root 和 frame 内），浏览器引擎会拒绝输入。
+在支持键盘的引擎上（包括浏览器和设备引擎），`type` 和 `press` 可以省略 `target`，对获得焦点的字段操作。此时 `type` 在光标处插入文本；`replace: true` 会先清空。`replace` 仅在具备键盘的引擎上出现在 schema 中（没有键盘支持时，传入 `replace` 会因 schema 校验而以 `INVALID_ARGUMENT` 失败）。指定 `target` 时，`type` 默认替换节点的值（省略 `replace` 或为 `true`）；传入 `replace: false` 则按 ID 轻点目标中心并在轻点放置光标的位置插入文本，需要 `tap` 支持（否则抛出 `UNSUPPORTED_CAPABILITY`）。由于按 ID 轻点落在节点中心（在较长或多行字段中可能落于文本中间），请省略 `target` 以保持当前光标而不重新轻点；或在支持裸点轻点的引擎上，先调用 `tap_at`，再不带 `target` 调用 `type` 来精确定位光标。当只有页面本身或只读字段获得焦点时，浏览器引擎会拒绝输入；没有可编辑字段获得焦点时（包括 shadow root 和 frame 内），也会拒绝 `replace: true`。
 
 当引擎报告获得焦点的字段中有选中文本时，模型读取的屏幕会在值后以 `selection="..."` 列出它。网页端引擎支持 input、textarea 和 `contenteditable` 编辑器。安全字段不会报告选中文本；如果字段的值或文本包含已注册的机密值，也会将其移除，因此机密值中的选中字符永远不会传给模型。
 
@@ -331,16 +333,16 @@ const summary = await agent.extract('the workspace name and plan', {
 
 | 工具 | 作用 |
 | --- | --- |
-| `screenshot()` | 返回已遮挡的视口截图，并在该步骤之后的每个操作后附带新截图。 |
+| `screenshot()` | 返回视口截图，并在该步骤之后的每个操作后附带新截图。 |
 | `tap_at({ x, y })` | 轻点指定坐标。如果引擎不支持，则按节点 ID 轻点该位置上已列出的控件。 |
 | `hover_at({ x, y })` | 将指针移到指定坐标。如果引擎不支持，则按节点 ID 悬停在该位置上已列出的控件上。需要 `hover` 操作或指针类型。 |
 | `drag_at({ x, y, to_x, to_y })` | 从一个点拖到另一个点，适用于画布上的形状或地图上的标记。如果引擎不支持，且两点落在两个不同的已列出控件上，则按节点 ID 拖动。需要 `dragTo` 操作或指针类型。 |
 | `swipe_at({ x, y, to_x, to_y })` | 用手指从一个点滑动到另一个点，用于滑出行操作、移动卡片或关闭弹出面板。在支持 `swipeTo` 指针类型且不支持 `dragTo` 的引擎上提供，例如设备。 |
-| `type_at({ x, y, value, replace? })` | 替换已列出输入框的值。对于未列出的输入框，先轻点以获得焦点，再在光标处输入，除非设置了 `replace`。未列出的输入框需要键盘支持。 |
+| `type_at({ x, y, value, replace? })` | 按 ID 操作坐标下方已列出的输入框，默认替换其值，除非 `replace` 为 `false`（此时按 ID 轻点控件中心而非 `(x, y)`，并在该次轻点放置光标的位置插入文本；需要 `tap` 和 `keyboard`）。对于未列出的输入框，先轻点坐标以获得焦点，再在光标处输入，除非设置了 `replace`。未列出的输入框需要键盘支持。 |
 | `press_at({ x, y, key })` | 向该位置的控件发送按键。如果未列出控件，则先轻点以获得焦点，再使用引擎的键盘。 |
 | `select_at({ x, y, value })` | 按可见标签在该位置的控件中选择选项。 |
 
-- 坐标参照最新截图。模型必须先截图才能使用坐标工具，并应优先使用已列出控件的节点 ID。
+- 坐标参照最新截图。模型必须先截图才能使用坐标工具，并应优先使用已列出控件的节点 ID。如果键盘挡住了按 ID 的轻点，且关闭键盘或滚动都无法让控件露出，智能体可以在新截图中明显可见的部位调用 `tap_at`。这需要裸点轻点支持。
 - `type_at`、`press_at` 和 `select_at` 会对照语义树检查每个坐标。落在已列出控件上的点，会接受与按 ID 操作相同的策略检查和[回放缓存](/cache)记录。`tap_at` 或 `hover_at` 的坐标会在其下方的节点内部回放。
 - `tap_at` 要求引擎的 `actions` 或 `pointerActions` 包含 `tap`，`hover_at` 要求包含 `hover`，`drag_at` 要求包含 `dragTo`。缺少相应指针类型时，坐标必须落在已列出的控件上，且 `drag_at` 的两个坐标必须落在两个不同的已列出控件上。否则调用会以 `UNSUPPORTED_CAPABILITY` 失败。
 - 仅基于坐标的轻点、悬停、拖动或滑动，只会在与记录时大小相同的视口上回放，或在包含该点的已列出节点内部的相同位置回放。拖动的两个坐标都按此方式定位。滑动按此方式定位起点，并从该起点保持相同的路径。
@@ -348,7 +350,7 @@ const summary = await agent.extract('the workspace name and plan', {
 - 截图最长边为 768 px。
 - 发送过像素的步骤会记录 `visionInput: true` 和 `metrics.pixelBytes`。
 
-如果语义捕获超时，能独立证明遮挡有效的引擎可以返回新截图并附带语义树不可用的警告，`act` 会据此继续执行。追踪记录回放会停止，且即使语义树稍后恢复，该步骤也无法记录新的追踪条目。
+如果语义捕获超时，引擎可以返回新截图并附带语义树不可用的警告，`act` 会据此继续执行。追踪记录回放会停止，且即使语义树稍后恢复，该步骤也无法记录新的追踪条目。
 
 ## 视觉
 
@@ -361,33 +363,36 @@ await agent.assert('no overlay covers the checkout form', { vision: 'only' }); /
 | `vision` | 发送给判定的证据 |
 | --- | --- |
 | `false`，默认值 | 语义树 |
-| `true` | 语义树和已遮挡的截图 |
-| `'only'` | 仅已遮挡的截图，不含语义树或位置 |
+| `true` | 语义树和截图 |
+| `'only'` | 仅截图，不含语义树或位置 |
 
 视觉检查使用 `'only'`，例如检查遮罩层是否盖住表单，或图表显示是否正确。截图只显示当前视口，因此请先滚动到相关内容。
 
 浏览器引擎的语义树不包含[来自其他站点的 frame](/reference/web#framelocator) 的内容。要判定这类内容，使用 `true` 或 `'only'`。
 
-以下情况不会发送像素，只发送语义树：
+当引擎无法捕获像素（`UNSUPPORTED_CAPABILITY`）时，仅发送语义树。在 `'only'` 模式下，这种情况会改为以 `POLICY_DENIED` 失败。
 
-- 引擎遮挡的区域数量少于观察到的安全字段数量（`MASKING_UNPROVEN`），或
-- 引擎无法捕获像素（`UNSUPPORTED_CAPABILITY`）。
+截图不会遮挡任何区域。参阅[填入机密值后的截图](/reference/security#screenshots-after-a-secret-fill)。
 
-在 `'only'` 模式下，这些情况会改为以 `POLICY_DENIED` 失败。
-
-设置 `vision: true` 或 `'only'` 时，如果引擎能独立证明遮挡有效，可恢复的语义捕获失败可以改用新截图。设置 `vision: false` 时，捕获失败会在任何模型调用之前停止判定。
+设置 `vision: true` 或 `'only'` 时，如果引擎支持，可恢复的语义捕获失败可以改用新截图。设置 `vision: false` 时，捕获失败会在任何模型调用之前停止判定。
 
 如果在判定前捕获失败，报告会记录零次模型调用，并省略 `observationRevision` 和 `explanation`。步骤错误会说明捕获失败的原因。格式错误的回答会成为步骤上的 `schema` 事件，并获得一次修复轮次。如果修复后的回答仍被拒绝，步骤会以 `MODEL_OUTPUT_INVALID` 失败，其 `explanation` 为拒绝原因。
 
 ## unique
 
-标记每次运行值都不同的 `act` 参数。[回放缓存](/cache)会记录一个槽位而非具体值，并在回放时替换为本次运行的值。只标记流程会输入或查找的值，不要标记引导流程走向的选择：两次 `unique()` 值不同的运行会回放同一份记录。
+标记在不同运行之间会变化的字符串。智能体可以看到该值，录制则会为其填入的字段存储该参数的引用。回放时，e2e 会用当前值填入该字段。
+
+对于目标和决策（例如要删除哪条记录或花费多少金额），请使用普通参数。修改普通参数会改变缓存键。录制无法判断不同的输入会如何影响每一个决策。
 
 ```ts
-await agent.act('create a company named {name}', {
+await agent.act('Enter {name} and tap Create company', {
   params: { name: unique(`Acme ${Date.now()}`) },
 });
 ```
+
+[回放缓存](/cache)支持智能体按引用填入每个新输入的简单表单。其他输入的值必须来自普通参数。请在指令或普通参数中写明表单或对话框、固定选项以及最终按钮。回放会对照当前输入检查警告和状态消息。如果确认信息重复了同样出现在指令或起始屏幕上的新值，e2e 会跳过录制。例如，如果 `Daily` 既是提醒名称又是固定频率，`Saved Daily` 就可能指代两者中的任意一个。
+
+请重新录制先前使用 `unique()` 的旧步骤。复制输入、使用键盘回退、按 Enter、导航、上传、勾选复选框、轻点超过一次或调用项目工具的步骤无法回放，每次运行都会调用模型。即使重新录制后，这些步骤以及存在歧义的目标在 `--strict-cache` 下仍会失败。
 
 ```ts
 import { unique } from 'e2e';

@@ -14,7 +14,7 @@ export const migrationPrompt = `Migrasikan tes Selenium proyek ini ke e2e, satu 
 3. Tes e2e berupa TypeScript. Jika rangkaian tes Selenium berupa Java, Python, atau bahasa lain, tanyakan saya di mana proyek tes baru harus berada, misalnya folder \`e2e/\` dengan \`package.json\` sendiri.
 4. Untuk konfigurasi baru, jalankan \`npx e2e init --yes --gateway <id>\` di proyek tes (atau padanannya di pnpm atau bun). Pilih \`<id>\` dari \`e2e init --help\` atau \`--gateway none\` untuk locator saja.
 5. Ikuti skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, atau \`node_modules/e2e/skills/e2e/SKILL.md\`). Untuk provider baru, konfigurasikan dan tampilkan perintah login yang diperlukan. Tunggu saya masuk jika diminta.
-6. Atur \`app\` milik target ke URL yang dipakai setiap \`driver.get\`, dan perintah yang memulai aplikasi bila rangkaian tes yang memulainya. Pindahkan kata sandi dan token ke \`credentials\` atau \`secrets\`.
+6. Atur \`web({ app: { url } })\` ke URL yang dipakai setiap \`driver.get\`. Jika rangkaian tes menjalankan aplikasi, deklarasikan sebagai service \`server()\` dan gunakan \`web({ app: { service } })\` sebagai gantinya. Pindahkan kata sandi dan token ke \`credentials\` atau \`secrets\`.
 7. Pasang dependensi.
 8. Daftarkan page object dan alur yang memakainya, lalu tanyakan saya mana yang dipindahkan lebih dulu. Sarankan satu page object beserta alurnya.
 9. Tulis ulang alur itu sebagai file \`.e2e.ts\` di bawah \`tests/\` (e2e menjalankan \`tests/**/*.e2e.ts\` secara bawaan) dengan tabel di panduan. Periksa "Yang belum dimiliki e2e" sebelum mem-porting alur. Jika daftar itu memuat panggilan yang dibutuhkan alur, pakai solusi "Gunakan hari ini", atau biarkan alur di Selenium dan sebutkan alasannya. Utamakan query role, label, dan test id daripada CSS dan XPath. Ganti setiap wait dan \`Thread.sleep\` dengan assertion locator. Persempit query yang cocok dengan beberapa node. Ubah kode penyiapan page object menjadi fixture.
@@ -41,9 +41,9 @@ Untuk migrasi yang berlangsung lintas beberapa sesi, pasang [skill `e2e`](/migra
 
 | Selenium | e2e |
 | --- | --- |
-| URL di setiap `driver.get` | `app: { url }` pada target, lalu jalur relatif |
-| Menjalankan aplikasi di dalam skrip | `app: { url, command }`, lihat [Menjalankan aplikasi Anda](/web#starting-your-app) |
-| Satu driver per browser | Satu target per build `web({ browser })`, `chromium`, `firefox`, atau `webkit`, bukan Chrome, Edge, atau Safari |
+| URL di setiap `driver.get` | `web({ app: { url } })`, lalu jalur relatif |
+| Menjalankan aplikasi di dalam skrip | Service [`server()`](/reference/config#server) dan `web({ app: { service } })`, lihat [Menjalankan aplikasi Anda](/web#starting-your-app) |
+| Satu driver per browser | Satu target [`web({ browser })`](/reference/web#browser) per browser. Gunakan `webkit` untuk menguji engine WebKit. |
 | Selenium Grid | `workers` untuk eksekusi paralel, [provider browser](/reference/web#hosted-browsers) untuk Chromium cloud |
 | Kata sandi dari `System.getenv` | `credentials` atau `secrets` di konfigurasi, lihat [Autentikasi](/authentication) |
 
@@ -97,9 +97,10 @@ test('signs in', async ({ screen, context }) => {
 | `switchTo().frame()`, `switchTo().alert().accept()` | `screen.frameLocator('#frame')`, `context.onDialog('accept')` sebelum tindakan |
 | `switchTo().window(handle)`, `getWindowHandles()`, `switchTo().newWindow()` | Tidak ada perpindahan: setiap tab adalah screen yang Anda kendalikan langsung. `context.screens()`, `context.newScreen()`, dan `context.waitForScreen(() => trigger)` untuk tab yang dibuka aplikasi, lihat [Tab](/reference/web#tabs) |
 | Dua driver dalam satu tes, WebdriverIO `multiremote` | `await launch({ name: 'reviewer', session: 'reviewer' })` dengan `sessions: ['reviewer']` pada tes. Lihat [Dua pengguna dalam satu tes](/authentication#two-users-in-one-test) |
-| `getCapabilities().getBrowserName()`, `getBrowserVersion()`, WebdriverIO `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata), yaitu `chromium`, `firefox`, atau `webkit` dan tidak pernah merek, serta `context.metadata.version` |
+| `getCapabilities().getBrowserName()`, `getBrowserVersion()`, WebdriverIO `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata), yaitu `chromium`, `firefox`, atau `webkit`, serta `context.metadata.version` |
 | `getCapabilities().getPlatformName()` | `process.platform` untuk browser di mesin runner; untuk browser cloud, `screen.evaluate(() => navigator.platform)` |
 | `executeScript(script, args)` | `screen.evaluate(fn, arg)`, hanya JSON masuk dan keluar |
+| `executeCdpCommand`, `DevTools.send` | Kirim perintah CDP melalui [`surfaceOf(context)`](/reference/web#surfaceof). Panggilan ini melewati perekaman dan penyamaran. |
 | `manage().logs().get('browser')` | Panggil `snapshot()` pada [`app.logs`](/reference/app#logs) untuk keluaran console dan pada [`app.errors`](/reference/app#errors) untuk error yang tidak tertangkap. Memanggil `snapshot()` mempertahankan entri yang tersimpan |
 | Page object | Fixture dari `test.extend`, atau tujuan untuk `agent.act`, lihat [Page object](/page-object-model) |
 
@@ -114,7 +115,7 @@ Tidak direncanakan berarti e2e sengaja tidak menyertakannya.
 | --- | --- |
 | `executeScript(script, element)`, `getDomProperty`, `getCssValue` | Tindakan locator seperti `.tap()` atau `.scrollIntoView()`, atau `screen.evaluate` dengan selector CSS |
 | `ChromeOptions.addArguments`, `setBinary`, `Proxy`, `acceptInsecureCerts` | Jalankan Chrome atau Edge dengan flag-nya, lalu sambungkan dengan `web({ connect })` |
-| `@BeforeSuite`, `@AfterSuite`, fixture pytest berskop sesi, WebdriverIO `onPrepare` | Sekali per eksekusi: skrip yang dijalankan `app.command`, atau wrapper di sekitar `e2e run`. Sekali per file: `beforeAll` dan `afterAll`. Proses masuk: `test.setup` tingkat atas yang menyimpan sesi |
+| `@BeforeSuite`, `@AfterSuite`, fixture pytest berskop sesi, WebdriverIO `onPrepare` | Sekali per eksekusi: service [`server()`](/reference/config#server) atau [service](/services) buatan Anda sendiri, atau wrapper di sekitar `e2e run`. Sekali per file: `beforeAll` dan `afterAll`. Proses masuk: `test.setup` tingkat atas yang menyimpan sesi |
 | BrowserStack atau Sauce Labs untuk web | [Provider browser](/reference/web#write-a-provider) buatan Anda sendiri, jika vendornya punya endpoint CDP |
 | Listener request, geolokasi | Stub geolokasi di `context.addInitScript`. Untuk listener request jaringan (listener jaringan Selenium, `wdio mock.calls`), gunakan [`context.trackRequests()`](/reference/web#trackrequests) |
 | `setNetworkConditions` | Untuk offline, [`context.setNetwork('offline')`](/reference/web#setnetwork). Tanpa throttling atau latensi, biarkan tes itu di Selenium |
@@ -123,7 +124,7 @@ Tidak direncanakan berarti e2e sengaja tidak menyertakannya.
 
 | Selenium | Gunakan hari ini |
 | --- | --- |
-| `new RemoteWebDriver(gridUrl)`, Firefox atau Safari di node jarak jauh | `web({ connect })` ke endpoint CDP. Jalankan target `firefox` dan `webkit` secara lokal |
+| `new RemoteWebDriver(gridUrl)` | [`web({ connect })`](/reference/web#connect) ke endpoint CDP browser. Biarkan tes yang memerlukan endpoint WebDriver di Selenium. |
 | `getPageSource()`, `getLocalStorage()`, `getSessionStorage()` | `screen.evaluate`, seperti `() => localStorage.getItem('k')` |
 | Binding Java, Python, C#, atau Ruby | Tes berupa TypeScript atau JavaScript |
 
@@ -134,8 +135,8 @@ Tidak direncanakan berarti e2e sengaja tidak menyertakannya.
 | File feature Cucumber | Tulis ulang setiap skenario sebagai tes. Satu langkah sering cukup dengan satu tujuan `agent.act` |
 | `Thread.sleep`, `Actions.pause`, `wait.until(elementToBeClickable(...))` | Assertion locator pada state yang ditunggu. Setiap tindakan menunggu node-nya |
 | `switchTo().alert()` setelah dialog terbuka, `alertIsPresent()` | `context.onDialog(handler)` sebelum tindakan yang membukanya |
-| Safari asli, mode IE | `webkit` adalah build yang paling mendekati Safari. Biarkan tes mode IE di Selenium |
-| `executeCdpCommand`, `DevTools.send`, SDK yang menerima driver | Biarkan tes itu di Selenium. Panggilan driver mentah tidak dicatat atau disamarkan |
+| Safari, mode IE | Biarkan tes itu di Selenium |
+| SDK yang menerima driver | Biarkan tes itu di Selenium. e2e tidak memiliki objek driver yang setara. |
 | Laporan Allure | Berikan XML dari reporter `junit` ke Allure, atau gunakan `htmlReporter()` |
 
 ## Apa yang sengaja berbeda

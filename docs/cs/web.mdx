@@ -1,25 +1,32 @@
 ---
 title: Web
-description: "Testuj webovou aplikaci v Chromiu, Firefoxu nebo WebKitu pomocí @e2e-dev/web, nasměrovaného na tvou URL nebo vývojový server spuštěný runnerem, v několika velikostech viewportu."
+description: "Testuj webovou aplikaci v Chromiu, Firefoxu nebo WebKitu pomocí @e2e-dev/web."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
-keywords: [browser, Chromium, Firefox, WebKit, Safari]
+keywords: [browser, Chromium, Chrome, Firefox, WebKit, CDP]
 ---
 
-`@e2e-dev/web` spouští testy v prohlížeči proti URL tvé aplikace. Pro
-[routy](/reference/web#route), [cookies](/reference/web#setcookies),
+`@e2e-dev/web` spouští testy v Chromiu, Firefoxu a WebKitu přímo přes CDP
+bez Playwrightu. Pro [routy](/reference/web#route),
+[cookies](/reference/web#setcookies),
 [dialogy](/reference/web#ondialog) a
 [stahování](/reference/web#waitfordownload) viz
 [referenci webového enginu](/reference/web).
 
+`web()` ve výchozím nastavení používá Chromium, které běží v headless nebo
+headed režimu. Pro headless běh na macOS arm64, Linux x64, Linux arm64 nebo
+Windows x64 nastav `web({ browser: 'firefox' })` nebo
+`web({ browser: 'webkit' })`. e2e nakonfigurovaný prohlížeč při prvním běhu
+stáhne. Platformy, zdroje stahování a nastavení v CI najdeš v sekci
+[Instalace prohlížečů](/reference/web#installing-browsers).
+
 ## Spuštění aplikace
 
-Nastav URL své aplikace v `app` daného cíle. `screen.navigate('/path')` se
+Předej URL své aplikace do `web()` v `app.url`. `screen.navigate('/path')` se
 vůči ní vyhodnocuje relativně:
 
 ```ts title="Target fragment"
-engine: web(),
-app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
+engine: web({ app: { url: process.env.APP_URL ?? 'http://localhost:3000' } }),
 ```
 
 URL bez schématu použije HTTPS, nebo HTTP pro loopback adresu. Čisté HTTP
@@ -28,128 +35,113 @@ funguje jen na loopback adrese. URL `file:` otevře
 
 ### Nech aplikaci spustit runner
 
-Přidej `app.command` a e2e spustí vývojový server, počká, dokud `app.url`
-neodpoví, a po skončení běhu ho vypne (i při selhání nebo Ctrl-C):
+Deklaruj svůj vývojový server jako službu [`server()`](/reference/config#server)
+a otevři ho pomocí `app: { service }`. e2e ho spustí na volném portu, počká,
+dokud neodpoví, a po skončení běhu ho vypne (i při selhání nebo Ctrl-C):
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 
-export default {
-  targets: [{
-    engine: web(),
-    app: {
-      url: process.env.APP_URL ?? 'http://localhost:3000',
-      command: {
-        executable: 'npm',
-        args: ['run', 'dev'],
-        reuseExisting: true,
-        log: '.e2e/logs/app.log',
-      },
-    },
-  }],
-} satisfies E2EConfig;
+export default defineConfig({
+  services: {
+    app: server({
+      executable: 'npm',
+      args: ({ port }) => ['run', 'dev', '--', '--port', String(port)],
+      log: '.e2e/logs/app.log',
+    }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
+});
 ```
 
 ```text
- ✓ target "web" command at http://localhost:3000/ ready 1.20s
+ service app  listening at http://127.0.0.1:53187/
+ service app  ready 1.20s
 ```
 
 | Volba | Účel |
 | --- | --- |
-| `reuseExisting: true` | Znovu použije server na pevném portu, například spuštěný [relací MCP](/reference/mcp#running-tests-beside-a-session). V CI e2e tuto volbu ignoruje a selže, pokud URL připravenosti už odpovídá. Pro více checkoutů [nech port vybrat runner](#let-the-runner-pick-the-port). |
-| `log` | Uloží stdout a stderr do souboru s cestou relativní k projektu. Při vypršení timeoutu startu nebo nečekaném ukončení e2e cituje nedávný výstup s omezeným maskováním. Uložený soubor se nemaskuje. |
-| `env` | Předá proměnné aplikaci, nebo je vrátí z funkce, která čte tvé [služby](/services). |
+| `args`, `env` | Předá port aplikaci ze synchronní nebo asynchronní funkce `{ port, services }`. Obě mohou číst tvé [služby](/services). |
+| `port` | Použije pevný port pro aplikaci, která port přijímat neumí. Bez něj každý běh vybere volný port, takže více checkoutů může běžet najednou. |
+| `reuseExisting: true` | S pevným `port` znovu použije server, který na něm už odpovídá, například spuštěný [relací MCP](/reference/mcp#running-tests-beside-a-session). V CI e2e tuto volbu ignoruje a selže, pokud URL připravenosti už odpovídá. |
+| `log` | Uloží stdout a stderr do souboru s cestou relativní k projektu. Při vypršení timeoutu startu nebo nečekaném ukončení e2e cituje jeho poslední řádky s maskovanými registrovanými tajnými klíči. Uložený soubor se nemaskuje. |
 | `inheritEnv` | e2e nepředává celé prostředí hostitele. Zkopíruj nastavené proměnné podle názvu nebo prefixu: `['DATABASE_URL', 'STRIPE_*']`. `env` má přednost. |
+| `readyPath` | Cesta, kterou e2e opakovaně testuje, dokud neodpoví, například health endpoint. Výchozí hodnota je `/`. |
 | `startupTimeout` | Zvýší dobu, jak dlouho e2e čeká na odpověď pomalé aplikace. |
-| `app.readyUrl` | Nastav vedle `command`, aby se místo `app.url` testoval health endpoint. |
 
 Pravidla spouštění, výchozí prostředí a timeouty a co výňatky z logu
-obsahují a maskují, najdeš v [referenci příkazu](/reference/config#command).
+obsahují a maskují, najdeš v [referenci `server()`](/reference/config#server).
 
 <Note>
 Pokud chceš před aplikací spustit databázi, mock API nebo jinou závislost,
-přidej ji jako [službu](/services).
+přidej ji také jako [službu](/services).
 </Note>
 
-### Nech port vybrat runner
+### Více checkoutů najednou
 
-Port `0` použij, když chceš spouštět více checkoutů bez konfliktu portů. e2e
-vybere volný port a dosadí ho za `{port}` v `args` a `env`:
+<a id="let-the-runner-pick-the-port" />
 
-```ts title="Target fragment"
-engine: web(),
-app: {
-  url: 'http://127.0.0.1:0',
-  command: { executable: 'pnpm', args: ['dev', '--port', '{port}'], env: { PORT: '{port}' } },
-},
-```
+Služba `server()` bez `port` dostane při každém běhu volný port, takže se
+checkouty nikdy nekříží. Záznamy replay cache používají jako klíč
+`service:app`, ne port, takže zůstávají sdílené.
 
-- Zapiš `127.0.0.1` nebo `[::1]`, tedy adresu, na které příkaz naslouchá.
-  `localhost:0` se odmítne.
-- Testy si URL se skutečným portem přečtou z `app.baseUrl`.
-- Záznamy v cache zůstanou platné i po změně portu.
-- `reuseExisting` s portem `0` nefunguje.
 - Vývojový server Next.js potřebuje pro tento host záznam v `allowedDevOrigins`.
   Viz [Next.js](/frameworks/nextjs#fix-next-js-problems).
 
-Viz [volné porty](/reference/config#free-ports).
+Viz [porty](/reference/config#free-ports).
 
 ## Chráněné náhledy
 
-Pomocí `headers` otevřeš chráněný náhled nebo přeskočíš varovnou stránku
+Pomocí `app.headers` otevřeš chráněný náhled nebo přeskočíš varovnou stránku
 tunelu. Například náhled na Vercelu přijímá hlavičku pro obejití ochrany:
 
 ```ts title="Target fragment"
+appIdentity: 'storefront',
 engine: web({
-  headers: {
-    'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+  app: {
+    url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
+    headers: {
+      'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+    },
   },
 }),
-app: {
-  url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
-  identity: 'storefront',
-},
 ```
 
-Prohlížeč posílá `headers` jen u požadavků, které začínají na originu
-`app.url`, a ponechává si je při přesměrováních na jakýkoli origin. Pokud
-chceš zahrnout další origin, například API host za stejnou bránou, uveď ho v
-`credentialOrigins` (viz
+Prohlížeč posílá `app.headers` jen na origin `app.url` a zahodí je, když
+přesměrování tento origin opustí. Pokud chceš zahrnout další origin, například
+API host nebo cíl přesměrování za stejnou bránou, uveď ho v
+`app.credentialOrigins` (viz
 [přihlašovací údaje požadavků](/reference/security#request-credentials)). Pro
-ngrok použij `'ngrok-skip-browser-warning': '1'`. Nastavení `app.identity`
-udrží klíče replay cache stabilní, když se mění URL náhledů.
+ngrok použij `'ngrok-skip-browser-warning': '1'`. Pro znovupoužití nahrávek
+při změně URL náhledů nastav na cíli `appIdentity`.
 
 <Note>
-Nastavení `headers` vypne HTTP cache prohlížeče a zablokuje service workery.
+Nastavení `app.headers` vypne HTTP cache prohlížeče a zablokuje service
+workery.
 </Note>
 
 Pro HTTP basic autentizaci nastav `app.basicAuth`. Odpoví na `401` z `app.url`
-a z každého originu v `credentialOrigins` (ve WebKitu z jakéhokoli originu,
-pokud některý z nich používá výchozí port nebo IPv6 host). Heslo deklaruj pod
-`secrets` a předej `secrets.get(name)`, aby ho e2e drželo mimo reporty, logy
-a vstup pro model:
+a z každého originu v `app.credentialOrigins`. Heslo je obyčejný řetězec a
+`web()` ho samo udrží mimo reporty, logy a vstup pro model:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
-import { secrets } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
     {
-      engine: web(),
-      app: {
-        url: 'https://staging.example.com',
-        basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      },
+      engine: web({
+        app: {
+          url: 'https://staging.example.com',
+          basicAuth: { username: 'preview', password: process.env.PREVIEW_PASSWORD },
+        },
+      }),
     },
   ],
-  secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
-
-Heslo jako obyčejný řetězec funguje také a maskuje se stejným způsobem.
 
 ## Viewporty
 
@@ -170,20 +162,23 @@ const app = { url: 'http://localhost:3000' };
 
 export default {
   targets: [
-    { name: 'desktop', engine: web(), app },
-    { name: 'tablet', engine: web({ viewport: { width: 820, height: 1180 } }), app },
-    { name: 'phone', engine: web({ browser: 'webkit', viewport: { width: 390, height: 844 } }), app },
+    { name: 'desktop', engine: web({ app }) },
+    { name: 'tablet', engine: web({ app, viewport: { width: 820, height: 1180 } }) },
+    { name: 'phone', engine: web({ app, viewport: { width: 390, height: 844 } }) },
   ],
 } satisfies E2EConfig;
 ```
 
 Každý test běží na každém cíli se samostatným výsledkem pro každý název
 cíle, pokud jeho volba [`targets`](#scoping-a-test-to-one-size) nejmenuje
-jen některé. Každé opakování začíná ve velikosti cíle.
+jen některé, nebo si cíl sám nejmenuje vlastní
+[`tests`](/reference/config#targets), `grep` či `grepInvert`. Každé opakování
+začíná ve velikosti cíle.
 
 - Jednu velikost spustíš příkazem `npx e2e run --target phone`. Dvojice
   testu a cíle vypíšeš příkazem `npx e2e list`.
-- Cíle, které deklarují stejný `app.command`, sdílejí jeden vývojový server.
+- Cíle, které otevírají stejné `app: { service }`, sdílejí jeden vývojový
+  server.
 - Ve stejném seznamu může být i cíl se zařízením. Viz
   [referenci mobilního enginu](/reference/mobile).
 
@@ -194,7 +189,7 @@ Při hodnotě 2 se stránka vykreslí jako na displeji Retina a uložené snímk
 obrazovky mají dvojnásobnou velikost viewportu na každé straně:
 
 ```ts title="Target fragment"
-{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+{ name: 'retina', engine: web({ app, deviceScaleFactor: 2 }) }
 ```
 
 Tento faktor nemění obrázek, který čte model, ani obrázek, který porovnává
@@ -208,7 +203,7 @@ to při běhu s viditelným oknem nebo s hostovaným prohlížečem, jehož živ
 náhled by jinak ukázal stránku 1280 × 720 v jednom rohu:
 
 ```ts title="Target fragment"
-{ name: 'window', engine: web({ viewport: null }), app }
+{ name: 'window', engine: web({ app, viewport: null }) }
 ```
 
 Lokální spuštění s viditelným oknem otevře malé okno. Hostovaný prohlížeč
@@ -283,25 +278,23 @@ obrazovku.
 
 Headless Chromium odmítne oprávnění, které cíl neudělí, takže
 `navigator.clipboard.writeText` selže i po kliknutí. Pokud má aplikace
-používat schránku, uděl to oprávnění na cíli:
+používat schránku, uděl to oprávnění v `web({ app })`:
 
 ```ts
 {
-  engine: web(),
-  app: {
+  engine: web({ app: {
     url: 'http://localhost:3000',
     permissions: { 'clipboard-read': 'grant', 'clipboard-write': 'grant' },
-  },
+  } }),
 }
 ```
 
 - Oprávnění platí pro každou stránku a každý origin daného cíle.
 - Webové cíle přijímají jen `'grant'` (místo předání `'deny'` nebo `'reset'`
   oprávnění vynech).
-- Názvy oprávnění se řídí seznamem Playwrightu a liší se podle prohlížeče.
-  Viz [`permissions`](/reference/config#permissions).
-- `permissions: 'all'` udělí každé oprávnění, které cílový prohlížeč
-  podporuje.
+- Seznam názvů najdeš v [`permissions`](/reference/config#permissions).
+- `permissions: 'all'` udělí každé oprávnění uvedené pro spuštěný nebo
+  připojený prohlížeč.
 
 ## Práce s vyskakovacím oknem nebo novou záložkou
 

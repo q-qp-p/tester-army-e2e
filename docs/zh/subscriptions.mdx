@@ -369,7 +369,7 @@ bunx e2e run --no-cache tests/agent.e2e.ts
 | --- | --- |
 | e2e 无法启动智能体 | 为所选预设安装对应的 CLI 或适配器。对于 `acp()`，请对照智能体的 ACP 启动说明检查 `command` 和 `args`。如果运行器使用的 `PATH` 不同，请尝试使用可执行文件的绝对路径。 |
 | 智能体未登录 | 使用运行 e2e 的同一账号通过智能体 CLI 登录，或在运行器环境中设置该智能体的 API 密钥变量。 |
-| 智能体不提供该模型 | 使用错误中列出的 ID，或省略 `model` 并通过智能体自身的 CLI 选项选择模型。 |
+| `INVALID_CONFIG`：智能体不提供该模型或推理强度 | 使用错误中列出的值，或省略 `model` 或 `effort`，改用智能体自身的 CLI 选项进行选择。 |
 | 智能体找不到步骤工具 | 检查该 CLI 版本是否接受由 ACP 客户端提供的 MCP 服务器。 |
 | `POLICY_DENIED` | 检查报告的工具。如果该工具属于智能体本身，请在智能体设置中禁用它。如果该工具属于 e2e，可能是智能体以当前版本 e2e 无法识别的形式报告了其标识。 |
 </Accordion>
@@ -387,9 +387,11 @@ e2e 为 ACP 会话提供一个临时工作目录，且不提供 ACP 文件系统
 
 ### 机密值
 
+每个步骤都会列出各自的[新鲜输入](/reference/agent#unique)。当智能体按引用填入字段时，回放会使用当次运行的值，即使会话中的第一个步骤没有新鲜输入也是如此。
+
 机密值参数仅以名称传给智能体。当测试目标引擎支持填入机密值时，智能体调用 `type_secret`，由运行器输入实际值，与内置智能体相同。
 
-智能体进程接收你的环境，但不包含 `E2E_SECRET_*` 和 `E2E_USER_*` 变量。
+智能体进程接收你的环境，但不包含 `E2E_SECRET_*`、`E2E_USER_*` 和 `E2E_OAUTH_CREDENTIALS` 变量。
 
 <Warning>
 其他变量中的机密值会传给智能体。例如 `secrets: { apiKey: process.env.API_KEY }` 背后的 `API_KEY`，或某个 `E2E_SECRET_*` 值复制来源的变量。仅将机密值保存在 `E2E_SECRET_*` 和 `E2E_USER_*` 中。
@@ -401,7 +403,7 @@ e2e 为 ACP 会话提供一个临时工作目录，且不提供 ACP 文件系统
 
 每条消息包含步骤、非机密值参数、此前完成的步骤，以及当前屏幕。操作结果说明屏幕发生了哪些变化，`screenshot` 则以图像形式传给智能体。
 
-断言不能改变屏幕。`observe`、`screenshot`、滚动和悬停仍可使用。与内置智能体一样，智能体通过 `complete_step` 结束每个步骤：结果为 `passed`、`failed`，或附带错误码的 `blocked`。
+断言不能改变屏幕。`observe`、`screenshot` 和滚动仍可使用。与内置智能体一样，智能体通过 `complete_step` 结束每个步骤：结果为 `passed`、`failed`，或附带错误码的 `blocked`。
   </Accordion>
   <Accordion title="限制">
   - Agent Client Protocol 不报告模型请求。每轮提示词按一次模型调用计入 `maxModelCalls`；智能体提供 token 用量和费用时，也会记录。`maxSteps` 和步骤超时限制该轮交互。

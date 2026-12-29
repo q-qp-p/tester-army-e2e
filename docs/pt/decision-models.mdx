@@ -116,7 +116,9 @@ mais recente: `tap`, `type`, `typeSecret`, `submit`, `select`, `check`,
 também alcançam nós rotulados que não são controles, como um card que abre um
 menu no hover, e um arraste pode ter qualquer um deles como destino. `tap`
 também alcança campos de texto, para abrir um seletor de data ou uma lista de
-sugestões. Enquanto um teclado virtual aparece em uma engine que consegue
+sugestões. `upload` também alcança botões e links, para um botão de envio que
+abre um diálogo de escolha de arquivos. Enquanto um teclado virtual aparece em
+uma engine que consegue
 fechá-lo, como a engine mobile, o executor também oferece `dismiss_keyboard`,
 mesmo quando o teclado não está na árvore. Se uma tentativa de fechar o teclado,
 feita pelo agente ou reproduzida, pode ter movido a tela antes de falhar, o
@@ -140,8 +142,9 @@ novo.
 O ponto final que encerra uma instrução não é digitado, então
 `Add a todo named Buy coffee.` digita `Buy coffee`. Para digitar um valor que
 termina com ponto, coloque-o entre aspas, como em
-`Type "Done." into the note field`, coloque-o depois de dois-pontos ou passe-o
-em `params`.
+`Type "Done." into the note field`, coloque-o depois de dois-pontos e um espaço,
+como em `Type exactly: Done.`, ou passe-o em `params`. Dois-pontos de largura
+total (`：`) não precisam de espaço.
 
 Para `upload`, o modelo de texto lista os caminhos relativos ao projeto que o
 objetivo ou os parâmetros citam, e o runner autoriza cada um. A saída do modelo
@@ -184,7 +187,7 @@ nos seus próprios testes antes de definir um limiar.
 
 ## Visão
 
-`vision: true` adiciona uma captura de tela mascarada a cada observação. As
+`vision: true` adiciona uma captura de tela a cada observação. As
 asserções e as verificações de conclusão a veem, então o modelo pode avaliar
 conteúdo desenhado que a árvore não mostra. As perguntas de operação e de alvo
 leem somente a árvore. `agent.assert(..., { vision: true })` e

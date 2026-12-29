@@ -435,7 +435,7 @@ A engine adiciona `--no-sandbox` automaticamente no Linux.
 | Toque longo | Segura por 800 ms por padrão, em vez dos 500 ms da web |
 | Seletores CSS | `screen.locator()` busca no documento da janela e nos shadow roots dele, uma raiz por vez, e nunca entra em frames. Um shadow root fechado é buscado quando um script o anexa; um declarativo (`shadowrootmode="closed"`) não é, e um anexado enquanto o app inicia pode ficar de fora |
 | Janelas grandes | Um localizador falha em uma janela com mais de 50.000 elementos |
-| Renderers que caíram | Uma janela cujo renderer caiu faz as leituras falharem até você recarregar essa janela com `screen.reload()` ou reiniciar o app |
+| Renderers que caíram | Uma janela cujo renderer caiu faz as leituras e a entrada falharem até você recarregar essa janela com `screen.reload()` ou reiniciar o app |
 | Console e erros | [`app.logs`](/reference/app#logs) captura as mensagens de console de todas as janelas e do processo principal, com as linhas do processo principal prefixadas com `[main] `. [`app.errors`](/reference/app#errors) captura os erros não capturados pelo app e as quedas de renderer de todas as janelas |
 
 [Comportamento no Electron](/reference/electron#behavior-on-electron) tem a
@@ -443,14 +443,12 @@ lista completa.
 
 ## Segurança
 
-O app roda em um ambiente isolado, os campos de senha nunca são lidos e aparecem
-pintados de preto nas capturas de tela, e uma janela que sai do diretório do seu
-app para outro arquivo local não é observada nem capturada. Para essas janelas,
-`app.logs`, `screen.logs` e `app.errors` também ignoram os eventos de console e
-de erro não capturado gerados pela página, mas as quedas de renderer continuam
-sendo informadas. Durante cada teste, o processo principal escuta em uma porta
-de loopback sem autenticação para `app.evaluate()`. Veja
-[Segurança](/reference/electron#security) para os detalhes.
+O app roda em um ambiente isolado e os campos de senha nunca são lidos. Uma
+janela que sai do diretório do seu app para outro arquivo local é observada,
+capturada e registrada nos logs como qualquer outra página. Durante cada teste,
+o processo principal escuta em uma porta de loopback sem autenticação para
+`app.evaluate()`. Veja [Segurança](/reference/electron#security) para os
+detalhes.
 
 ## Limites
 

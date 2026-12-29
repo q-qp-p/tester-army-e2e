@@ -38,7 +38,7 @@ bun add -d e2e @e2e-dev/mobile @e2e-dev/eas
 ```
 </CodeGroup>
 
-Atur `device` milik target ke `expoSimulators()`:
+Atur `device` pada `mobile()` ke `expoSimulators()`:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -52,8 +52,8 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: expoSimulators({ buildId: process.env.E2E_IOS_BUILD_ID }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
   ],
   workers: 2,
@@ -125,7 +125,7 @@ mereka.
 Simulator menyala tanpa aplikasi apa pun. Pilih satu cara untuk memasang
 aplikasi Anda:
 
-| Cara | `expoSimulators()` | `app` milik target |
+| Cara | `expoSimulators()` | `app` milik `mobile()` |
 | --- | --- | --- |
 | Build dari Expo Build | `buildId`: build simulator (`"ios": { "simulator": true }` di `eas.json`) atau APK. Expo menginstal dan menjalankannya sebelum sesi siap. Build tidak pernah meninggalkan Expo. | `bundleId`, agar tes tahu apa yang dijalankan. Tanpa `appPath`, atau lease gagal. |
 | URL | `applicationArchiveUrl`: arsip aplikasi yang diunduh dan diinstal Expo dengan cara yang sama. | `bundleId`, tanpa `appPath`. |
@@ -181,9 +181,9 @@ target Expo tetap dalam batas itu:
 Provider mencatat halaman expo.dev setiap sesi saat membuatnya:
 
 ```text
-ℹ leasing 2 ios device(s) from expo-simulators
-ℹ expo-simulators (1 of 2): simulator session 01a0…, https://expo.dev/accounts/acme/projects/shop/simulator-sessions/01a0…
-ℹ expo-simulators: leased 01a0…
+ prepare leasing 2 ios device(s) from expo-simulators
+ prepare expo-simulators (1 of 2): simulator session 01a0…, https://expo.dev/accounts/acme/projects/shop/simulator-sessions/01a0…
+ prepare expo-simulators: leased 01a0…
 ```
 
 Pratinjau browser yang terbuka tanpa token dicatat sebagai `watch at <url>`.

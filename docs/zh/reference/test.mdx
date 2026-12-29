@@ -264,11 +264,13 @@ test('exports a PDF', { fail: 'PDF export is broken' }, async ({ screen }) => {}
 - 基础设施错误、中断、失败的 `beforeAll` 或 `afterAll`，以及 `INVALID_ARGUMENT` 等 API 误用，仍会使测试失败。
 - 预期失败不会重试。意外通过会重试。
 - 跳过优先于此标记。
+- 当测试按预期失败时，读写模式的运行不会保留最后一次通过检查之后的 `agent.act` 步骤录制。它[不保存新录制并会逐出已有录制](/cache#when-a-recording-is-written)，因此在 [`--strict-cache`](/cache#fail-on-a-stale-recording) 下该步骤会以 `REPLAY_MISSING` 使测试失败。请在该步骤和预期失败之间放一个通过的检查。如果该步骤本身就是预期失败，请将该测试排除在严格运行之外。
 
 | 抛出 | 条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 在正在运行的测试、其钩子或其测试夹具中传入 Promise 或函数作为条件。 |
 | `INVALID_ARGUMENT` | 在准备测试、串行分组成员、`afterEach` 钩子或测试夹具清理中使用真值条件。 |
+| `INVALID_ARGUMENT` | 从测试结束后仍在运行的代码中调用。 |
 | `COLLECTION_ERROR` | 在测试主体之外使用条件形式，或在串行分组中使用 `fail` 选项。 |
 
 #### `test.setTimeout`
@@ -357,7 +359,7 @@ test.only('pays', async ({ screen }) => {
 });
 ```
 
-其他测试报告为 `filtered`。文件参数和 `--selection` 会限制哪些测试可以单独运行。在 CI 中，该集合内包含单独运行的测试时会以 `ONLY_IN_CI` 失败。要单独运行一个分组中的所有测试，请使用 [`describe.only`](#describe-only)。
+其他测试报告为 `filtered`。文件参数、`--selection` 以及所选测试目标的 `tests`、`grep` 和 `grepInvert` 会限制哪些测试可以单独运行。在 CI 中，该集合内包含单独运行的测试时会以 `ONLY_IN_CI` 失败。要单独运行一个分组中的所有测试，请使用 [`describe.only`](#describe-only)。
 
 #### `test.setup`
 
@@ -657,7 +659,7 @@ test('checks out', { retries: 2 }, async ({ screen }) => {}); // default: config
 
 #### `tags`
 
-供 `--tag` 选择的标签。各层标签取并集。
+`--tag` 和 `--exclude-tag` 匹配测试及其外层分组上的原始标签。测试列表和报告会遮蔽标签中已注册的机密值。
 
 ```ts
 describe('checkout', { tags: ['billing', 'smoke'] }, () => {});
@@ -684,7 +686,7 @@ describe('legacy checkout', { fail: 'old payment form' }, () => {});
 
 #### `only`
 
-在本地单独运行该测试，或分组中的所有测试（见 [`describe.only`](#describe-only)）。CI 会以 `ONLY_IN_CI` 拒绝。
+在本地单独运行该测试，或分组中的所有测试（见 [`describe.only`](#describe-only)）。对于所选测试目标的 `tests` 和 `grep` 包含的测试，CI 会以 `ONLY_IN_CI` 拒绝；见 [`targets`](/reference/config#targets)。
 
 ```ts
 test('pays', { only: true }, async ({ screen }) => {});
@@ -817,6 +819,7 @@ describe('checkout', { serial: true }, () => {
 - 成员使用串行 `describe` 或其外层分组上的 `trace` 和 `video`。分组每次尝试录制一个视频。
 - 分组尝试可能因文件加载失败或会话启动失败而无法开始。此时第一个成员以该错误失败，其余成员以 `serial-predecessor-failed` 为原因跳过。如果运行在启动期间被中断，则所有成员都会跳过。
 - 如果重试被中断，或从未执行到其成员，这些成员会保留上次实际执行它们的尝试的判定和耗时。
+- 如果某个成员失败且 `afterAll` 也失败，分组会停止且不再重试。报告会保留该成员的失败以及钩子错误。
 
 | 抛出 | 条件 |
 | --- | --- |
@@ -925,13 +928,13 @@ test.setup('authenticate', { sessions: ['member', 'admin'] }, async ({ session }
 
 #### `services`
 
-由配置中的 [`services`](/reference/config#services) 产出的值，按名称索引。每个工作进程或 `e2e mcp` 会话都会收到一份数据副本。每个产出的函数都会变成一个异步函数，在启动这些服务的进程（运行器或 `e2e mcp` 服务器）中调用原函数，并解析为结果的一份副本。
+由配置中的 [`services`](/reference/config#services) 产出的值，按名称索引。每个工作进程或实时会话（`e2e mcp` 或 `e2e session`）都会收到一份数据副本。每个产出的函数都会变成一个异步函数，在启动这些服务的进程（运行器、`e2e mcp` 服务器或 `e2e session` 守护进程）中调用原函数，并解析为结果的一份副本。
 
 ```ts
-import { expect, test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+import { createTest, expect } from 'e2e';
+import config from '../e2e.config.ts';
 
-const test = base.extend<{}, {}, typeof config>();
+const test = createTest(config);
 
 test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
@@ -949,7 +952,7 @@ test('signing up sends one welcome email', async ({ screen, services }) => {
 
 所有工作进程共享每个服务的同一个实例，因此一个测试可以观察到其他测试创建的状态。
 
-设置了 [`autoStart: false`](/reference/config#services) 的服务仅在 [`needs`](/reference/config#needs) 中列出它的测试目标上可用，在所有其他测试目标上读取为 `undefined`。
+设置了 [`autoStart: false`](/reference/config#autostart) 的服务仅在通过 [`app: { service }`](/reference/config#a-served-app) 打开它或在 [`needs`](/reference/config#needs) 中列出它的测试目标上可用，在所有其他测试目标上读取为 `undefined`。
 
 ```ts
 test('charges a card', { targets: ['shop'] }, async ({ services }) => {

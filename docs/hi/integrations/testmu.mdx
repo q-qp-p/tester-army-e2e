@@ -63,24 +63,24 @@ export default {
       engine: mobile({
         platform: 'android',
         device: testmu({ device: 'Galaxy S22 Ultra 5G', osVersion: '14', app: apk }),
+        app: { bundleId: 'com.lambdatest.proverbial' },
       }),
-      app: { bundleId: 'com.lambdatest.proverbial' },
     },
     {
       name: 'ios-real',
       engine: mobile({
         platform: 'ios',
         device: testmu({ device: 'iPhone 16', osVersion: '18', app: ipa, deviceType: 'real' }),
+        app: { bundleId: 'proverbial' },
       }),
-      app: { bundleId: 'proverbial' },
     },
     {
       name: 'android-real',
       engine: mobile({
         platform: 'android',
         device: testmu({ device: 'Pixel 6', osVersion: '14', app: apk, deviceType: 'real' }),
+        app: { bundleId: 'com.lambdatest.proverbial' },
       }),
-      app: { bundleId: 'com.lambdatest.proverbial' },
     },
   ],
   workers: 1,
@@ -96,7 +96,7 @@ export default {
 `https` URL या लोकल पाथ हो सकता है। लोकल पाथ `e2e.config.ts` की डायरेक्टरी के
 हिसाब से रिज़ॉल्व होकर अपलोड होता है। Android पर `.apk` या `.aab` दें, iOS
 सिम्युलेटर पर ज़िप किया हुआ `.app`, और असली iOS डिवाइस पर साइन किया हुआ `.ipa`।
-टारगेट में `app.appPath` न रखें, और `app.bundleId` रहने दें ताकि टेस्ट को पता रहे कि कौन-सा ऐप लॉन्च करना है।
+इंजन में `app.appPath` न रखें, और `app.bundleId` रहने दें ताकि टेस्ट को पता रहे कि कौन-सा ऐप लॉन्च करना है।
 
 <Accordion title="उदाहरण टेस्ट">
 
@@ -146,8 +146,7 @@ export default {
   targets: [
     {
       name: 'testmu-web',
-      engine: web({ browser: testmuBrowsers(), viewport: null }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: testmuBrowsers(), viewport: null, app: { url: 'https://staging.example.com' } }),
     },
   ],
 } satisfies E2EConfig;

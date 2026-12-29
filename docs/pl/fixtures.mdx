@@ -25,17 +25,19 @@ export const test = base.extend<{ project: string; task: string }>({
   project: async ({ agent, screen }, use) => {
     const name = `Launch plan ${Date.now()}`;
     await screen.navigate('/projects');
-    await agent.act('create a project named {name}', { params: { name: unique(name) } });
+    await agent.act('Enter {name} and tap Create project', { params: { name: unique(name) } });
     await expect(screen.getByRole('heading', name)).toBeVisible();
     await use(name);
     await screen.navigate('/projects');
-    await agent.act('delete the project {name}', { params: { name: unique(name) } });
+    const row = screen.getByRole('listitem').filter({ hasText: name });
+    await row.getByRole('button', 'Delete').tap();
     await expect(screen.getByRole('link', name)).toBeHidden();
   },
   /** One task in that project. Deleting the project deletes it too. */
   task: async ({ project, agent, screen }, use) => {
     const title = 'Write the announcement';
-    await agent.act('add a task {title} to the project {project}', { params: { title, project } });
+    await screen.getByRole('heading', project).waitFor();
+    await agent.act('Add a task named {title}', { params: { title } });
     await expect(screen.getByRole('checkbox', title)).toBeVisible();
     await use(title);
   },
@@ -133,8 +135,8 @@ import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
-    { engine: web(), app: { url: 'http://localhost:3000' } },
-    { engine: mobile({ platform: 'ios' }), app: { bundleId: 'com.example.app' } },
+    { engine: web({ app: { url: 'http://localhost:3000' } }) },
+    { engine: mobile({ platform: 'ios', app: { bundleId: 'com.example.app' } }) },
   ],
 } as const satisfies E2EConfig;
 ```

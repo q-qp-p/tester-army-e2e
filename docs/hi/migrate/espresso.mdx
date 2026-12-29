@@ -12,7 +12,7 @@ export const migrationPrompt = `इस प्रोजेक्ट के Androi
 3. e2e टेस्ट Node में चलते हैं, डिफ़ॉल्ट रूप से TypeScript में या JavaScript में। Android प्रोजेक्ट के बगल में एक \`e2e/\` फ़ोल्डर में टेस्ट प्रोजेक्ट बनाएँ।
 4. नए कॉन्फ़िग के लिए टेस्ट प्रोजेक्ट में \`npx e2e init --yes --gateway <id> --engine mobile\` (या pnpm या bun की बराबर कमांड) चलाएँ। \`e2e init --help\` से \`<id>\` चुनें, या केवल लोकेटर के लिए \`--gateway none\`। बनाए गए उदाहरण को बदलें या हटा दें।
 5. e2e स्किल (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` या \`node_modules/e2e/skills/e2e/SKILL.md\`) का पालन करें। नए प्रोवाइडर के लिए उसे कॉन्फ़िगर करें और ज़रूरी लॉगिन कमांड दिखाएँ। अगर साइन इन करना हो, तो मेरे साइन इन करने का इंतज़ार करें।
-6. Android बिल्ड और इंस्ट्रूमेंटेशन सेटअप को \`e2e/e2e.config.ts\` में पोर्ट करें: स्कैफ़ोल्ड किए हुए टारगेट को \`mobile({ platform: 'android' })\` और \`app: { bundleId, appPath, launchArguments, permissions }\` वाले Android टारगेट से बदलें। पासवर्ड और टोकन को \`credentials\` या \`secrets\` में ले जाएँ।
+6. Android बिल्ड और इंस्ट्रूमेंटेशन सेटअप को \`e2e/e2e.config.ts\` में पोर्ट करें: स्कैफ़ोल्ड किए हुए टारगेट को \`mobile({ platform: 'android', app: { bundleId, appPath, launchArguments, permissions } })\` वाले Android टारगेट से बदलें। पासवर्ड और टोकन को \`credentials\` या \`secrets\` में ले जाएँ।
 7. डिपेंडेंसी इंस्टॉल करें, फिर \`npx e2e doctor\` (e2e 0.23.0 या नया) चलाएँ और जो भी वह बताए उसे ठीक करें।
 8. \`androidTest/\` के अंदर Espresso टेस्ट क्लासों की लिस्ट दिखाएँ और मुझसे पूछें कि पहले किसे माइग्रेट करना है। ऐसा एंड-टू-एंड यूज़र फ़्लो सुझाएँ जो \`IdlingResource\` या नाज़ुक मैचर चेन पर निर्भर हो।
 9. उस क्लास की हर Espresso कॉल को "e2e में अभी क्या नहीं है" से मिलाएँ। "अभी क्या इस्तेमाल करें" या "इसकी जगह क्या इस्तेमाल करें" वाली एंट्री इस्तेमाल करें, या व्हाइट-बॉक्स टेस्ट (जैसे \`FragmentScenario\`, इन-प्रोसेस DI फ़ेक या \`espresso-intents\`) को Espresso में ही रहने दें और मुझे वजह बताएँ। टेस्ट को \`e2e/tests/\` के अंदर \`.e2e.ts\` फ़ाइल में दोबारा लिखें, जिसकी शुरुआत \`app.open()\` से हो।
@@ -43,8 +43,8 @@ APK या `IdlingResource` कोड के। आपके `R.id.*` व्य�
 
 | Espresso / Gradle | e2e |
 | --- | --- |
-| `build.gradle.kts` में `applicationId` | टारगेट पर `app: { bundleId }` |
-| डीबग या रिलीज़ APK (`app-debug.apk`) | `app: { appPath }`। कोई `androidTest` APK न बिल्ड होता है न इंस्टॉल |
+| `build.gradle.kts` में `applicationId` | `mobile({ app: { bundleId } })` |
+| डीबग या रिलीज़ APK (`app-debug.apk`) | `mobile({ app: { appPath } })`। कोई `androidTest` APK न बिल्ड होता है न इंस्टॉल |
 | `testInstrumentationRunnerArguments` | जो वैल्यू ऐप पढ़ता है वे `app.launchArguments` में जाती हैं (एक्स्ट्रा नाम से वैल्यू का ऑब्जेक्ट, या `am start` फ़्लैग की लिस्ट, जिसे लॉन्च `Intent` से पढ़ा जाता है)। रनर कंट्रोल अलग से मैप होते हैं: फ़िल्टर `--tag` या `--grep` पर, शार्डिंग `e2e run --shard <index>/<total>` पर, और `clearPackageData` `context.storage.clear()` पर |
 | `GrantPermissionRule.grant(...)` | `app.permissions: { camera: 'grant' }`, या मैनिफ़ेस्ट में डिक्लेयर की गई हर रनटाइम परमिशन के लिए `app.permissions: 'all'` |
 | `clearPackageData: true` (Test Orchestrator) | टेस्ट की शुरुआत में `app.open()` से पहले `context.storage.clear()` |
@@ -60,13 +60,15 @@ export default {
   targets: [
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: '../app/build/outputs/apk/debug/app-debug.apk',
-        launchArguments: { e2e: true },
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: '../app/build/outputs/apk/debug/app-debug.apk',
+          launchArguments: { e2e: true },
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -125,8 +127,9 @@ test('signs in', async ({ app, screen }) => {
   सकता हो, तो `screen.keyboard.dismiss()` रखें।
 
 जहाँ स्क्रिप्ट किए हुए टैप की कतार बार-बार टूटती है, वहाँ एक `agent.act` लक्ष्य
-उसकी जगह ले सकता है। बाद की जाँच पास होते ही [रीप्ले कैश](/cache) उसके एक्शन
-रिकॉर्ड कर लेता है, और अगले रन में उन्हें बिना मॉडल कॉल के रीप्ले करता है।
+उसकी जगह ले सकता है। जैसे ही स्टेप उन जाँचों के साथ पास होता है जो यह साबित करें
+कि वह काम कर गया, [रीप्ले कैश](/cache) उसके एक्शन रिकॉर्ड कर लेता है, और अगले रन
+में उन्हें बिना मॉडल कॉल के रीप्ले करता है।
 पासवर्ड [कॉन्फ़िगर किए हुए क्रेडेंशियल](/authentication) में जाता है, जिसे मॉडल
 कभी नहीं देखता:
 
@@ -209,7 +212,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | डीप लिंक URI के साथ `ActivityScenario.launch(intent)` | `screen.navigate('myapp://orders/42')` |
 | एक्स्ट्रा के साथ `ActivityScenario.launch(intent)` | `app.open({ restart: true, launchArguments: { ... } })` |
 | `scenario.recreate()` | कॉन्फ़िगरेशन बदलाव टेस्ट करने के लिए `context.setOrientation('landscape-left')` से घुमाएँ और वापस लाएँ। जिन टेस्ट को Activity रीक्रिएशन और सेव्ड-स्टेट रिस्टोरेशन चाहिए, उन्हें Espresso में ही रहने दें। |
-| `GrantPermissionRule.grant(...)` | टारगेट पर `app.permissions`, या `app.open()` से पहले `context.setPermission('location', 'grant')` |
+| `GrantPermissionRule.grant(...)` | `mobile()` में `app.permissions`, या `app.open()` से पहले `context.setPermission('location', 'grant')` |
 | `UiDevice.pressHome()`, `UiDevice.pressBack()` | `context.home()`, `screen.back()` |
 | `UiDevice.takeScreenshot()` | `screen.screenshot('label')`, या [विज़ुअल तुलना](/visual-testing) के लिए `await expect(screen).toHaveScreenshot('name.png')` |
 | `@Before`, `@After`, `@BeforeClass` | `beforeEach`, `afterEach`, `beforeAll` |

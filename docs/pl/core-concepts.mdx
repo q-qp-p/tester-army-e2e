@@ -81,17 +81,17 @@ produkcję na prawdziwych danych, bez przygotowywania danych testowych (seed). U
 testowego, bo model widzi to, co jest na ekranie. Zobacz
 [Bezpieczeństwo](/security).
 
-Gdy późniejsze sprawdzenie w teście przejdzie, e2e nagrywa akcje i
-[odtwarza je](/cache) przy następnym przebiegu bez wywołania modelu. Gdy
-UI się zmieni i nagranie przestanie pasować, agent
+Gdy krok przejdzie ze sprawdzeniami, które potwierdzają, że zadziałał,
+e2e nagrywa akcje i [odtwarza je](/cache) przy następnym przebiegu bez
+wywołania modelu. Gdy UI się zmieni i nagranie przestanie pasować, agent
 [przejmuje sterowanie i dostosowuje się do zmian](/self-healing).
 
 Zacznij od jednego wywołania dla testowanego zachowania i używaj nazw
 widocznych na ekranie. Gdy następny krok wymaga znanego stanu,
 [podziel scenariusz](/agent-steps#split-a-long-flow-into-goals).
 Dane testowe przekazuj w `params`: [`Secret`](/authentication) ukrywa hasło
-przed modelem, a [`unique()`](/cache#what-must-match) pozwala odtworzyć
-krok, nawet gdy wartość zmienia się przy każdym przebiegu.
+przed modelem, a [`unique()`](/cache#what-must-match) pozwala polu użyć
+świeżej wartości przy odtwarzaniu.
 
 ## Asercje
 
@@ -174,8 +174,8 @@ Możesz też wypełnić i wysłać formularz locatorami, a potem użyć
   dopuścić niezamierzony wynik. Jeśli liczy się konkretna ścieżka, nazwij ją w celu albo użyj locatorów do tych akcji. `expect` po
   `agent.act` wyłapie cel, który przeszedł w niewłaściwy sposób.
 - **Wywołania modelu zwiększają opóźnienie i koszt, a czasem prowadzą do
-  pomyłek.** [Cache odtwarzania](/cache) eliminuje większość tych problemów
-  w `agent.act`, ale asercje agenta zawsze wykonują się na żywo.
+  pomyłek.** [Cache odtwarzania](/cache) pozwala pominąć wywołania modelu
+  dla nagranych akcji i asercji na niezmienionym ekranie.
 
 ## Organizacja testów
 

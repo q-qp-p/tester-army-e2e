@@ -81,9 +81,9 @@ production kwa data halisi, bila kuiandaa kwanza. Tumia akaunti ya test huko,
 kwa sababu modeli huona kilicho kwenye skrini. Angalia
 [Usalama](/security).
 
-Ukaguzi unaofuata ndani ya test ukishapita, e2e hurekodi vitendo na
-[kuvicheza tena](/cache) kwenye uendeshaji unaofuata bila kuita modeli. UI
-ikibadilika na rekodi isilingane tena, ajenti
+Hatua ikishapita pamoja na ukaguzi unaothibitisha kuwa ilifanikiwa, e2e
+hurekodi vitendo na [kuvicheza tena](/cache) kwenye uendeshaji unaofuata
+bila kuita modeli. UI ikibadilika na rekodi isilingane tena, ajenti
 [huingilia kati ili kujirekebisha](/self-healing).
 
 Anza na wito mmoja kwa tabia inayofanyiwa test, na utumie majina yanayoonekana
@@ -91,7 +91,7 @@ kwenye skrini. Hatua inayofuata ikihitaji hali inayojulikana,
 [gawanya mtiririko](/agent-steps#split-a-long-flow-into-goals).
 Pitisha data ya test kwenye `params`: [`Secret`](/authentication) huweka
 nenosiri mbali na modeli, na [`unique()`](/cache#what-must-match) huruhusu
-thamani inayobadilika kila uendeshaji bado ichezwe tena.
+sehemu kutumia thamani mpya wakati wa kucheza tena.
 
 ## Assertion
 
@@ -173,8 +173,8 @@ ujumbe wake wa uthibitisho unaeleza tatizo.
   lengo au tumia locator kwa vitendo hivyo. `expect` baada ya `agent.act`
   hukamata lengo lililopita kwa njia isiyo sahihi.
 - **Kuita modeli huongeza muda, gharama, na makosa ya mara kwa mara.**
-  [Replay cache](/cache) huondoa sehemu kubwa ya hayo kwa `agent.act`, huku
-  assertion za ajenti zikiendeshwa moja kwa moja kila mara.
+  [Replay cache](/cache) inaweza kuruka wito wa modeli kwa vitendo na
+  assertion zilizorekodiwa kwenye skrini isiyobadilika.
 
 ## Panga test
 

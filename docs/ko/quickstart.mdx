@@ -91,7 +91,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
 });
 ```
 
@@ -120,7 +120,7 @@ test('app opens', async ({ screen }) => {
 
     <Accordion title="iOS 설정과 테스트 예제">
     이 설정은 Vercel AI Gateway를 씁니다. Android에서는 마법사가
-    `platform: 'android'`와 `app: { bundleId: 'com.android.settings' }`를
+    `mobile({ platform: 'android', app: { bundleId: 'com.android.settings' } })`를
     설정합니다.
 
 ```ts title="e2e.config.ts"
@@ -130,7 +130,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'Settings' } }) }],
   workers: 1,
 });
 ```
@@ -282,7 +282,7 @@ bunx e2e run tests/agent.e2e.ts
 </CodeGroup>
 
 마법사에서 **Skip for now**를 골랐다면 먼저 [모델을 추가](/models)하세요.
-웹 테스트를 눈으로 보려면 `--headed`를, 캐시된 동작을 리플레이하지 않고
+Chromium 테스트를 눈으로 보려면 `--headed`를, 캐시된 동작을 리플레이하지 않고
 모델을 호출하려면 `--no-cache`를 넘기세요.
 
 ### 프로젝트 설정하기
@@ -292,30 +292,27 @@ bunx e2e run tests/agent.e2e.ts
 
 | 목적 | 설정 |
 | --- | --- |
-| 앱을 가리키기 | [`app.url`](/reference/config#the-app-under-test), 모바일이면 `app.bundleId` |
-| 실행과 함께 앱 시작 | [`app.command`](/web#starting-your-app) |
+| 앱을 가리키기 | [`web({ app: { url } })`](/reference/config#the-app-under-test), 모바일이면 `mobile({ app: { bundleId } })` |
+| 실행과 함께 앱 시작 | [`server()`](/web#let-the-runner-start-it) 서비스 |
 | 모델 사용 | [`agents.default.model`](/models) |
-| 여러 브라우저·디바이스 테스트 | [`targets`](/reference/config#targets) 항목을 하나씩 추가 |
+| 여러 브라우저·화면 크기·디바이스 테스트 | [`targets`](/reference/config#targets) 항목을 하나씩 추가 |
 
 타임아웃, 재시도, 워커, 트레이스·영상, 리포터 등 모든 키는
 [설정 레퍼런스](/reference/config)에 있습니다.
 
 <Accordion title="자주 쓰는 옵션이 있는 설정 예제">
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-const app = {
-  url: process.env.APP_URL ?? 'http://localhost:3000',
-  command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-};
-
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // One dev server for both targets, reused when one already runs on the port.
+  services: { app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }) },
   targets: [
-    { name: 'chromium', engine: web({ viewport: { width: 1440, height: 900 } }), app },
-    { name: 'firefox', engine: web({ browser: 'firefox' }), app },
+    { name: 'desktop', engine: web({ app: { service: 'app' }, viewport: { width: 1440, height: 900 } }) },
+    { name: 'phone', engine: web({ app: { service: 'app' }, viewport: { width: 390, height: 844 } }) },
   ],
   timeout: 180_000,
   workers: 4,
@@ -324,8 +321,10 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`--target firefox`는 타깃 하나만 실행합니다. 같은 `command`를 쓰는 타깃은
-서버 프로세스 하나를 공유합니다.
+`--target phone`은 타깃 하나만 실행합니다. 두 타깃 모두 같은 `app`
+서비스를 열므로 서버 프로세스 하나를 공유합니다. Firefox나 WebKit을
+실행하려면 타깃에 [`web({ browser })`](/reference/web#browser)를
+설정하세요.
 </Accordion>
 
 ## 다음

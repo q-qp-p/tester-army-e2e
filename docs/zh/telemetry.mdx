@@ -61,7 +61,7 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 
 每个命令都会发送一个 `e2e_cli_session` 事件。`run` 和 `explore` 还会发送 `e2e_run_completed`；`init` 发送 `e2e_init_completed`（`explore` 先运行初始化向导时也会发送）；`upgrade` 发送 `e2e_upgrade_completed`；`mcp` 为每个 MCP 会话发送一个 `e2e_mcp_session`；`e2e session` 守护进程为每个会话发送一个 `e2e_session`。任何命令使用 `--help` 和 `--version` 时都不发送任何内容。`e2e/runner` 中的 `run()` 和 `explore()` 不发送会话事件，只在每次调用返回报告时发送一个 `e2e_run_completed`。
 
-命令、`run()` 或 `explore()` 结束时，事件会在同一个请求中发送，截止时限为两秒。`e2e mcp` 和 `e2e session` 守护进程为每个会话事件单独发送请求，`e2e run --watch` 则在每次运行结束时发送该次运行的事件。
+命令、`run()` 或 `explore()` 结束时，事件会由一个带有五秒超时的独立后台进程在同一个请求中发送，因此调用方无需等待网络即可退出。`e2e mcp` 和 `e2e session` 守护进程为每个会话事件单独发送请求，`e2e run --watch` 则在每次运行结束时发送该次运行的事件。
 
 事件只包含以下属性。不是大写标记的错误代码会作为 `OTHER` 发送。引擎、平台、模型、机群或 MCP 客户端名称，以及 MCP 客户端版本，如果不是仅由字母、数字、点、连字符和下划线组成的简单标记，都会作为 `other` 发送。不符合 semver 的引擎版本会作为 `unversioned` 发送。在操作和工具调用计数中，项目自有工具统一计为 `tool`，其他任何名称计为 `other`。
 
@@ -71,7 +71,7 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 | 属性 | 值 |
 | --- | --- |
 | `distinct_id` | 存储在偏好设置文件中的随机 ID。CI 改用 `ci:<vendor>`，机群使用 `fleet:<name>`（参阅[在机群中](#in-a-fleet)） |
-| `project_id` | 仓库根提交的哈希值，完整克隆之间共享。在 git 之外和浅克隆中为 `null` |
+| `project_id`, `project_id_source` | 仓库根提交的 SHA-256 哈希值（`root-commit`），完整克隆之间共享。在浅克隆中或 git 之外，会回退到规范化后的 git 远程地址（`git-remote`）或 CI 仓库标识（`ci-env`）的不加盐 SHA-256 哈希值，并去除凭据、查询参数和本地路径。由于回退哈希不加盐以便各克隆共享 ID，知道或猜出仓库主机与标识的人可以验证其是否匹配某个 `project_id`。两者均不可用时均为 `null` |
 | `session_id` | 本次调用的随机 ID |
 | `first_run`, `days_since_first_run` | 此命令是否创建了偏好设置文件，以及此后经过的完整天数。在 CI、机群中，以及开始记录时间之前的偏好设置文件中为 `null` |
 | `os`, `os_release`, `arch`, `cpu_count`, `memory_gb`, `docker`, `wsl`, `tty` | 机器类别 |
@@ -129,7 +129,7 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 | `tests_failed_as_expected` | 失败已由 `test.fail` 覆盖的测试，计为通过 |
 | `attempts_total`, `tests_retried` | 本次运行在各测试和串行组中进行了多少次尝试，以及其中多少需要多次尝试 |
 | `filters_run`, `filters_timed_out`, `filters_failed`, `filters_skipped`, `filters_changed_files`, `tests_left_out_by_filters` | 本次运行应用了多少个[测试过滤器](/filters)、多少个超时、多少个失败；带 `--changed-since` 的运行是否未调用任何过滤器（例如没有文件变化时）；变更涉及多少文件；过滤器排除了多少测试。绝不包含过滤器名称、原因、备注、路径或提交 |
-| `targets`, `platforms`, `engines` | 测试目标数量、所用平台，以及引擎和版本：`web`、`ios`、`web@0.6.1`，或你自己的引擎名称和版本 |
+| `targets`, `platforms`, `engines`, `browsers` | 测试目标数量、所用平台、引擎和版本（`web`、`ios`、`web@0.6.1`，或你自己的引擎名称和版本），以及所用浏览器（`chromium`、`firefox`、`webkit` 或 `other`；非浏览器运行为空） |
 | `steps_total`, `steps_agent`, `steps_locator`, `steps_assertion`, `steps_screen`, `steps_app`, `steps_session`, `steps_resource`, `steps_step` | 按类型统计的步骤数 |
 | `steps_agent_act`, `steps_agent_assert`, `steps_agent_extract`, `steps_agent_waitfor` | 按入口统计的智能体步骤数 |
 | `tests_with_agent_steps`, `tests_with_act` | 已执行的测试中，多少运行过任意智能体步骤，多少运行过 `agent.act` |
@@ -143,7 +143,7 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 | `artifact_bytes` | 本次运行写入的产物大小 |
 | `errors`, `error_codes` | 运行级错误数量，以及本次运行中出现过的不同错误代码（`LOCATOR_NOT_FOUND`、`APP_UNREACHABLE` 等），最多 20 个 |
 | `primary_error_code` | 本次运行记录的、决定其状态的第一个错误：优先使用运行级错误，否则使用失败尝试的判定，再否则使用步骤的判定。无错误的运行为 `null` |
-| `error_kinds` | 对于 `ENGINE_FAILURE`、`MODEL_PROVIDER_FAILED` 和 `ERROR`：代码及按封闭列表（`auth`、`rate-limit`、`overloaded`、`timeout`、`network`、`server`、`bad-request`、`device`、`daemon`、`browser`、`permission`、`not-found`、`memory`、`other`）从消息中识别的类别，例如 `MODEL_PROVIDER_FAILED:rate-limit`。只有类别名称离开机器，绝不发送消息 |
+| `error_kinds` | 对于 `ENGINE_FAILURE`、`MODEL_PROVIDER_FAILED` 和 `ERROR`：代码及按封闭列表（`auth`、`rate-limit`、`overloaded`、`timeout`、`aborted`、`tls`、`network`、`server`、`bad-request`、`memory`、`filesystem`、`crash`、`disconnect`、`navigation`、`sandbox`、`not-installed`、`permission`、`device`、`daemon`、`browser`、`recording`、`runtime`、`process`、`module`、`not-found`、`assertion`、`type-error`、`reference-error`、`syntax-error`、`range-error`、`other`）从消息中识别的类别，例如 `MODEL_PROVIDER_FAILED:rate-limit`。只有类别名称离开机器，绝不发送消息 |
 
 配置特性在配置未加载时不存在。每项都是计数、布尔值或运行器自身的选项值，绝不是你编写的文本：
 
@@ -156,7 +156,7 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 | `config_reporters`, `config_custom_reporters`, `config_artifact_store` | 内置报告器 ID（`list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf`）、配置添加的报告器对象数量，以及是否设置了产物存储 |
 | `config_filters` | 配置声明的测试过滤器数量 |
 | `config_trace_modes`, `config_video_modes` | 各测试目标中不同的录制模式（`off`、`on`、`retain-on-failure`、`on-first-retry`、`on-all-retries`） |
-| `config_app_commands`, `config_environments` | 多少测试目标启动应用命令，以及不同的应用环境（`test`、`staging`、`production`） |
+| `config_services`, `config_environments` | 配置声明的服务数量，以及不同的应用环境（`test`、`staging`、`production`） |
 
 仅在 `e2e explore` 和 `explore()` 中，统计探索所获得的输入和发现：
 
@@ -178,7 +178,7 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 | `client`, `client_version` | MCP 客户端自报的名称和版本（`claude-code`、`cursor-vscode` 等）。客户端自我介绍之前为 `null` |
 | `outcome`, `error_code` | 成功打开的会话为 `closed`；打开失败时为 `open-failed`，并附带失败的运行器代码（`APP_UNREACHABLE`、`ENGINE_FAILURE` 等） |
 | `ended_by` | `close_session` 对应 `agent`，空闲结束对应 `idle`，会话达到时限或暂停中的测试恢复时对应 `step`，服务器关闭对应 `server`。打开失败时为 `null` |
-| `platform`, `engine`, `headed` | 与运行事件相同的测试目标平台、引擎及版本，以及是否显示 UI |
+| `platform`, `engine`, `browser`, `headed` | 与运行事件相同的测试目标平台、引擎及版本、浏览器（`chromium`、`firefox`、`webkit`、`other` 或 `null`），以及是否显示 UI |
 | `attached` | 会话是否附加到了暂停中的测试 |
 | `duration_ms`, `sessions_open` | 会话持续时间，以及它打开时还有多少其他会话处于打开状态 |
 | `calls_total`, `calls_failed`, `calls` | 工具调用数、失败调用数，以及按会话自身工具名称统计的调用数：`{"observe": 4, "tap": 9, "locate": 2, "screenshot": 1}` |

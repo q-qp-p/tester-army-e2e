@@ -9,7 +9,7 @@ description: "@e2e-dev/core API 参考，包含 launch、上下文、存储、�
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 await context.screen.navigate('/products/A-1001');
 console.log(await context.screen.getByTestId('sale-price').textContent());
 ```
@@ -47,8 +47,7 @@ console.log(await context.screen.getByTestId('sale-price').textContent());
 即使在 `e2e` 测试中，你也必须自行关闭每个启动的上下文。如需自动清理以及步骤、截图和视频报告，请使用测试自带的 [`launch` 测试夹具](/reference/context#launch)。
 
 ```ts
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   timeout: 10_000,
   artifactsDir: 'artifacts',
@@ -59,7 +58,9 @@ await using context = await launch(web(), {
 | --- | --- | --- |
 | `name` | `string` | 未命名 |
 | `overrides` | 引擎专属对象 | 引擎默认值 |
-| [`app`](#app) | `AppConfig` | - |
+| [`appIdentity`](#appidentity) | `string` | 引擎对该应用的命名 |
+| [`environment`](#appidentity) | `'test' \| 'staging' \| 'production'` | `'test'` |
+| [`services`](#services) | `Record<string, object>` | - |
 | `secrets` | `SecretsConfig` | - |
 | `storage` | `Blob` | - |
 | `agents` | `AgentsConfig` | - |
@@ -80,7 +81,7 @@ await using context = await launch(web(), {
 - `secrets`：按名称提供的值（每个至少 6 个字符）或返回该值的函数，格式与 `config.secrets` 相同。通过 [`secrets.get(name)`](#secrets) 读取。此处传入的值优先于 `E2E_SECRET_<NAME>` 环境变量；条目值为 `undefined` 时会读取该环境变量。
 - `storage`：来自同一引擎和应用上下文的 [`context.storage.get()`](#storage) 读取结果，将恢复到新上下文中。同一进程中的同一个 `Blob` 对象会按照 [`storage.set`](#storage) 的规则校验。
 - `agents`：供 [`context.agent`](#agent) 运行的智能体，声明格式与 [`agents` 条目](/reference/config#agents)相同：`{ default: { model } }`。请直接使用 `defineTool` 的返回值；仅测试运行器的配置接受工具工厂。AI SDK 在首次智能体调用时加载。
-- `cache`：`agent.act` 的回放缓存，格式与[配置中的 `cache`](/reference/config) 相同。参阅[回放已记录的步骤](/core#replay-recorded-steps)。
+- `cache`：`agent.act` 和 `agent.assert` 的回放缓存，格式与[配置中的 `cache`](/reference/config) 相同。参阅[回放已记录的步骤](/core#replay-recorded-steps)。
 - `headed`：显示浏览器窗口，或在打开桌面应用时将其置于前台。设备会忽略此选项。
 - 将 `AbortSignal` 传给 `signal` 可取消此上下文的打开与后续操作。取消过程会等待挂起的启动完成以及任何已返回句柄的关闭，每次等待均有各自的清理超时。其他上下文保持打开，请自行关闭已拿到的上下文。
 - `artifactsDir` 用于存放截图、下载和录制文件。关闭引擎时会删除其临时目录。如果删除失败，`dispose()` 会通过 `onEvent` 以 `notice` 形式报告路径和原因，若无监听器则通过 `process.emitWarning()` 报告；只有其他清理失败才会导致 Promise 拒绝。你自行指定的目录会被保留。
@@ -91,7 +92,7 @@ await using context = await launch(web(), {
 
 | 抛出 | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 无效的引擎或名称、未知选项、无效或非 JSON 的 `overrides`、无效的 `storage` 或 `signal`，或包含 `command` 或 `readyUrl` 的 `app`。基于已准备引擎的启动还会拒绝本应传给 `prepare()` 的设置。 |
+| `INVALID_ARGUMENT` | 无效的引擎或名称、未知选项、无效或非 JSON 的 `overrides`，或无效的 `storage` 或 `signal`。基于已准备引擎的启动还会拒绝本应传给 `prepare()` 的设置。 |
 | `POLICY_DENIED` | `overrides` 包含 `Secret`。 |
 | `CANCELLED` | `signal` 已中止，或已准备的引擎已关闭。 |
 | `UNSUPPORTED_CAPABILITY` | 引擎无法在已有打开上下文的同时再打开新的上下文。 |
@@ -99,25 +100,30 @@ await using context = await launch(web(), {
 | `SESSION_MISMATCH` | `storage` 是当前进程在另一个引擎、引擎版本或应用上读取的 `Blob`。 |
 | `SESSION_EXPIRED` | `storage` 是当前进程读取的、其中存储已过期的 `Blob`。 |
 | `SESSION_INVALID` | `storage` 不包含该引擎写入的存储数据。 |
-| `INVALID_CONFIG` | `app.environment` 无效，或引擎拒绝该应用配置，例如 `web()` 缺少 `app.url`、`mobile()` 或 `desktop()` 缺少 `app.bundleId` 或 `app.appPath`、`desktop()` 传入了 `app.url`、`app.permissions` 或非 macOS `.app`／Windows `.exe` 的 `app.appPath`，或传入了引擎不接受的 `app` 键。 |
+| `INVALID_CONFIG` | 空的 `appIdentity`、未知的 `environment`、引擎拒绝的 `overrides`，或缺少引擎 `app: { service }` 对应的 `services` 条目。引擎工厂本身会对其无法驱动的应用抛出 `INVALID_CONFIG`，例如缺少 `app.url` 或 `app.service` 的 `web()`。 |
 
 <a id="app" />
+<a id="appidentity" />
 
-##### `app`
+##### `appIdentity` 和 `environment`
 
-`screen.navigate()` 在浏览器中打开的应用，或在设备或电脑上启动的应用。
+由引擎工厂接收被测应用：`web({ app: { url } })`、`mobile({ platform, app: { bundleId } })` 或 `desktop({ app: { appPath } })`。各引擎的 `app` 字段见[网页端](/reference/web)、[移动端](/reference/mobile)和[桌面端](/reference/desktop)。
 
-| 字段 | 适用对象 | 含义 |
-| --- | --- | --- |
-| `url` | `web()` | 应用的 URL。`screen.navigate(path)` 以此为基准解析路径。 |
-| `basicAuth` | `web()` | 针对 `url` 源站的 HTTP Basic 凭据。参阅[配置](/reference/config#basicauth)。 |
-| `bundleId` | `mobile()`、`desktop()` | 要启动的已安装应用。 |
-| `appPath` | `mobile()`、`desktop()`、`electron()` | 移动端构建产物、桌面端的 macOS `.app` 或 Windows `.exe`，或 Electron 应用目录或入口文件。参阅[配置](/reference/config#apppath)。 |
-| `linkBase` | `mobile()` | `screen.navigate(path)` 将路径拼接到此值后作为链接打开。参阅[配置](/reference/config#linkbase)。 |
-| `identity` | 全部 | 用于录制记录的应用名称。默认值：HTTP(S) 的 `url` 为其源和基础路径；`file:` 的 `url` 为该文件的 URL；没有 `url` 时为 `bundleId`，否则为 `appPath`。参阅[配置](/reference/config#appidentity)。 |
-| [`environment`](/reference/config#environment) | 全部 | 按环境区分录制记录和会话。接受 `'test'`、`'staging'` 或 `'production'`。本地主机、文件 URL 或无 URL 时默认为 `'test'`，其余默认为 `'production'`。 |
-| `launchArguments` | `mobile()`、`desktop()`、`electron()` | 应用启动时使用的参数。Electron 接受字符串列表。参阅[配置](/reference/config#launcharguments)。 |
-| `permissions` | `web()`、`mobile()` | 要授予或拒绝的权限，或 `'all'` 授予引擎能授予的所有权限。参阅[配置](/reference/config#permissions)。 |
+`appIdentity` 为被测应用命名。Core 仅为同一应用复用录制和存储。未指定时，引擎会[为应用命名](/reference/config#appidentity)。当该名称在不同运行之间会变化，或你希望共享同一个 `bundleId` 的不同构建使用各自独立的录制时，请设置 `appIdentity`。`environment` 默认为 `test`，用于将 `test`、`staging` 和 `production` 的录制相互隔离。
+
+<a id="services" />
+
+##### `services`
+
+当引擎的应用是一个运行器服务（例如 `web({ app: { service: 'frontend' } })`）时，引擎启动时会从 `services` 中读取该服务的值。在 `e2e run` 之外不会有任何进程启动该服务，因此请自行启动应用，并在同名键下传入其值。`web()` 需要 `{ url }`。
+
+```ts
+await using context = await launch(web({ app: { service: 'frontend' } }), {
+  services: { frontend: { url: 'http://localhost:5173' } },
+});
+```
+
+TypeScript 会要求提供引擎命名的条目；缺少该条目时，`launch()` 和 `prepare()` 会在启动任何内容前抛出 `INVALID_CONFIG`。
 
 <a id="timeout" />
 <a id="setdefaulttimeout" />
@@ -151,11 +157,10 @@ await using context = await launch(web(), {
 | `navigation` | `line` | 应用自行导航的目标位置。 |
 | `error` | `error` | 未被任何调用等待的路径上发生的失败，例如抛出异常的路由处理程序。该错误可能会使正在进行的调用失败；否则，下一次进入该上下文的调用会在到达引擎前失败。如果在 `dispose()` 时该错误仍未处理，释放过程会失败。 |
 
-每个事件在到达时都已对机密值脱敏，其中包括 `app.basicAuth` 密码。`error` 会作为副本到达，其消息和堆栈均已脱敏且不包含 `cause`。`onEvent` 抛出的错误或其返回的 Promise 的拒绝均会被忽略。
+每个事件在到达时都已对你传给 `launch` 的机密值脱敏。`error` 会作为副本到达，其消息和堆栈均已脱敏且不包含 `cause`。`onEvent` 抛出的错误或其返回的 Promise 的拒绝均会被忽略。
 
 ```ts
-await using context = await launch(web(), {
-  app: { url: 'http://localhost:3000' },
+await using context = await launch(web({ app: { url: 'http://localhost:3000' } }), {
   onEvent: (event) => {
     if (event.type === 'notice') console.log(event.message);
     if (event.type === 'error') console.error(event.error);
@@ -175,25 +180,26 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, { name: 'bob', overrides: { locale: 'de-DE' } });
 ```
 
-`launch(browser, client)` 仅接受 `name`、`storage`、`signal` 和 `overrides`（`ContextOptions`）。所有其他[启动选项](#launch)（包括 `app`、`agents` 和 `headed`）请一次性传给 `prepare()`（`PrepareOptions`）。首次启动会为所有客户端解析这些设置。如需更改它们，请重新准备一个引擎。
+`launch(browser, client)` 仅接受 `name`、`storage`、`signal` 和 `overrides`（`ContextOptions`）。所有其他[启动选项](#launch)（包括 `appIdentity`、`services`、`agents` 和 `headed`）请一次性传给 `prepare()`（`PrepareOptions`）。首次启动会为所有客户端解析这些设置。如需更改它们，请重新准备一个引擎。
 
 已准备的引擎在多次启动之间保持打开，即使其所有上下文都已关闭。`await browser.dispose()` 会关闭任何剩余的上下文并释放引擎。使用 `await using` 可实现自动清理，包括多个并行启动中某一个失败的情况。
 
 | 抛出 | 条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 第一个参数不是引擎，或设置中包含客户端选项或未知选项。 |
+| `INVALID_CONFIG` | 引擎的 `app: { service }` 在 `services` 中没有对应条目。 |
 | `AggregateError` | `dispose()` 遇到清理失败，包括失败的启动遗留的问题。 |
 
 <a id="secret" />
 
 #### `secrets`
 
-`secrets.get(name)` 返回传给 `launch` 的机密值句柄，供 `fill`、`app.basicAuth` 或智能体参数使用。如果步骤传入的名称未提供给 `launch`，会抛出 `SECRET_UNAVAILABLE`。
+`secrets.get(name)` 返回传给 `launch` 的机密值句柄，供 `fill` 或智能体参数使用。如果步骤传入的名称未提供给 `launch`，会抛出 `SECRET_UNAVAILABLE`。
 
 ```ts
 import { secrets } from '@e2e-dev/core';
@@ -205,7 +211,7 @@ await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 
 ### Context
 
-`launch()` 返回 `Context<Engine>`。TypeScript 会自动推断引擎类型，因此 `launch(web())` 提供 `context.cookies()`，`launch(mobile(...))` 提供 `context.setLocale()`。如需编写适用于所有引擎的辅助函数，请从 `@e2e-dev/core` 导入 `Context`；如需使用浏览器方法，请使用 `Context<WebEngine>`。
+`launch()` 返回 `Context<Engine>`。TypeScript 会自动推断引擎类型，因此 `launch(web({ app }))` 提供 `context.cookies()`，`launch(mobile(...))` 提供 `context.setLocale()`。如需编写适用于所有引擎的辅助函数，请从 `@e2e-dev/core` 导入 `Context`；如需使用浏览器方法，请使用 `Context<WebEngine>`。
 
 [测试夹具](/reference/context)使用来自 `e2e` 的 `Context`，它为每个上下文额外添加了 `name` 和 `target`。
 
@@ -231,12 +237,11 @@ await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 
 #### `agent`
 
-在 `launch` 中按名称配置智能体。程序和测试中可以使用相同的[智能体方法](/reference/agent)。除非另行指定其他智能体，否则调用默认使用 `default`。内置智能体可以在没有模型的情况下回放记录；没有模型时执行实时调用会抛出 `MODEL_UNAVAILABLE`。
+在 `launch` 中按名称配置智能体。程序和测试中可以使用相同的[智能体方法](/reference/agent)。除非另行指定其他智能体，否则调用默认使用 `default`。内置智能体可以在没有模型的情况下回放记录；需要模型的调用会抛出 `MODEL_UNAVAILABLE`。
 
 ```ts
-await using cart = await launch(web(), {
+await using cart = await launch(web({ app: { url } }), {
   name: 'add-to-cart',
-  app: { url },
   agents: { shopper: { model } },
   cache: 'read-write',
 });
@@ -270,7 +275,7 @@ await cart.screen.getByText('View cart').waitFor();
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app, storage });
+await using next = await launch(web({ app }), { storage });
 ```
 
 <a id="dispose" />

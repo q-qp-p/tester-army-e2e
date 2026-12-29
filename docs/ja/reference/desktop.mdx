@@ -17,7 +17,7 @@ import type { E2EConfig } from 'e2e';
 import { desktop } from '@e2e-dev/desktop';
 
 export default {
-  targets: [{ name: 'mac', engine: desktop(), app: { appPath: 'build/MyApp.app' } }],
+  targets: [{ name: 'mac', engine: desktop({ app: { appPath: 'build/MyApp.app' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -41,10 +41,10 @@ test('opens settings in its own window', async ({ app, context, screen }) => {
 
 ### オプション
 
-`desktop(options)` はエンジンがアプリを操作する方法を設定します。アプリ自体はターゲットの `app` で指定します（[テスト対象アプリ](#the-app-under-test)を参照）。
+`desktop(options)` は `app` でテスト対象アプリを受け取り、エンジンがアプリを操作する方法を設定します（[テスト対象アプリ](#the-app-under-test)を参照）。
 
 ```ts
-desktop({ physicalInput: true, maxDepth: 32 });
+desktop({ app: { bundleId: 'com.example.app' }, physicalInput: true, maxDepth: 32 });
 ```
 
 すべての省略可能な値には `undefined` も渡せるため、未設定の `process.env` を渡す際に条件付きスプレッドは不要です。値が設定されている場合は先にパースしてください。真偽値や数値の代わりに文字列を渡すと `INVALID_CONFIG` になります。
@@ -63,6 +63,7 @@ desktop({ physicalInput: true, maxDepth: 32 });
 
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
+| [`app`](#the-app-under-test) | `{ bundleId?, appPath?, launchArguments? }` | 必須 |
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
 | [`physicalInput`](#physicalinput) | `boolean` | `false` |
 | [`settle`](#settle) | `number \| false` | `150` |
@@ -91,7 +92,7 @@ readonly physicalInput?: boolean | undefined;
 desktop({ physicalInput: true }); // default: false
 ```
 
-実際のポインターとキーボードを有効にします。起動時にアプリを最前面に切り替え（[アタッチ](#attach)したコピーはそのままの位置にとどまります）、キー操作や文字入力は実際のキーボード経由で行われます。また、`doubleTap`、`hover`、座標指定タップも利用できるようになります。各モードで送信される操作と拒否される操作は[入力](#input)を参照してください。
+実際のポインターとキーボードを有効にします。起動時にアプリを最前面に切り替え（[アタッチ](#attach)したコピーはそのままの位置にとどまります）、キー操作や文字入力は実際のキーボード経由で行われます。また、`doubleTap`、`hover`、座標指定タップ、[`screen.mouse`](#screen-mouse) も利用できるようになります。各モードで送信される操作と拒否される操作は[入力](#input)を参照してください。
 
 #### `settle`
 
@@ -125,8 +126,7 @@ readonly attach?: boolean | undefined;
 
 ```json title="open_session"
 {
-  "engine": { "package": "@e2e-dev/desktop", "options": { "attach": true } },
-  "app": { "bundleId": "com.apple.Notes" }
+  "engine": { "package": "@e2e-dev/desktop", "options": { "attach": true, "app": { "bundleId": "com.apple.Notes" } } }
 }
 ```
 
@@ -151,15 +151,14 @@ macOS 専用です。`restart: true` の有無にかかわらず、`app.open()` 
 
 #### テスト対象アプリ
 
-アプリはターゲットの `app` で指定します。詳細は[テスト対象アプリ](/reference/config#the-app-under-test)を参照してください。
+`desktop({ app })` はテスト対象アプリを受け取ります。各フィールドは[テスト対象アプリ](/reference/config#the-app-under-test)で説明しています。`app.bundleId` または `app.appPath` が必要です。
 
 ```ts title="e2e.config.ts"
 export default {
   targets: [
     {
       name: 'mac',
-      engine: desktop(),
-      app: { appPath: 'build/MyApp.app', launchArguments: { AppleLanguages: ['fr'] } },
+      engine: desktop({ app: { appPath: 'build/MyApp.app', launchArguments: { AppleLanguages: ['fr'] } } }),
     },
   ],
 } satisfies E2EConfig;
@@ -220,9 +219,8 @@ macOS 標準アプリ、Mac App Store アプリ、`restrict` フラグ付きで�
 | `keyboard` | フォーカス中のコントロールへの `type` と `press`。[`screen.keyboard`](/reference/screen#keyboard) は先にそのスクリーンのウィンドウをアプリのキーウィンドウにします。[キー](#keys)を参照してください。 |
 | `screens` | 各ウィンドウが[テストの `context` のスクリーン](/reference/context)になります。`context.screens()` と `context.waitForScreen()`、および各スクリーン上の `title`、`isClosed`、`isActive`、`activate`、`close` を提供します。デスクトップには `newScreen` がなく、テストごとに 1 つのアプリを実行します。[別のクライアントを起動する](/reference/context#launch)には別のターゲットを指定してください。 |
 | `locate` | `getByPlaceholder` を除くすべての `screen` クエリ。 |
-| `validate` | [テスト対象アプリ](#the-app-under-test)を参照してください。 |
 | `openApp`, `closeApp` | `app.open()` はアプリを起動または前面表示します。`app.open({ restart: true })` は再起動します。`app.close()` は終了します。`screen.navigate()` と `screen.back()` は `UNSUPPORTED_CAPABILITY` で拒否されます。 |
-| `artifacts` | パスワードフィールドを黒く塗りつぶしたスクリーンショット。動画は未対応で、ターゲットやテストに `video` モードを設定すると試行が `UNSUPPORTED_CAPABILITY` で失敗します。 |
+| `artifacts` | スクリーンショット。動画は未対応で、ターゲットやテストに `video` モードを設定すると試行が `UNSUPPORTED_CAPABILITY` で失敗します。 |
 | `storage` | 未宣言。エンジンが状態を保存しないため、`test.setup` セッションはテスト収集時に拒否されます。 |
 | ワーカー | デスクトップターゲットごとに 1 ワーカー。 |
 
@@ -248,9 +246,10 @@ test('quits and reopens', async ({ app, screen }) => {
 | [`platform`](#platform) | `'macos' \| 'windows'` |
 | `metadata` | `DesktopMetadata`: `{ driverVersion }` |
 | [`screen.keyboard`](#screen-keyboard) | `{ press, type }` |
+| [`screen.mouse`](#screen-mouse) | `DesktopMouse`: `{ move, down, up }` |
 | [`app.close`](#close) | `Promise<void>` |
 
-`screen.keyboard` は各スクリーンにあります。すべての非同期メンバーはステップとして記録され、[`actionTimeout`](/reference/config#actiontimeout) で制限されます。
+`screen.keyboard` と `screen.mouse` は各スクリーンにあります。すべての非同期メンバーはステップとして記録され、[`actionTimeout`](/reference/config#actiontimeout) で制限されます。
 
 | 送出エラー | 条件 |
 | --- | --- |
@@ -297,6 +296,45 @@ await screen.keyboard.type('hello');
 | `ACTION_FAILED` | `press`: アプリは起動しているがウィンドウがない、または `physicalInput` 無効時にアクティブウィンドウがアプリのキーウィンドウではない、あるいは（macOS で）アプリがバックグラウンドにある間にそのショートカットのメニュー項目が無効化されている、あるいは（Windows で）ダイアログによってタイムアウトまでウィンドウが無効化されたままになっている。macOS では、テキスト未選択・未コピー・パスワードフィールドでの[バックグラウンドのコピー・カット・ペースト](#keys)、またはフォーカス中フィールドがアプリの別ウィンドウへ移ったバックグラウンド編集も該当します。何も送信されていません。 |
 | `INVALID_ARGUMENT` | `type`: `text` が文字列ではない。 |
 | `ACTION_FAILED` | `type`: アプリは起動しているがウィンドウがない、（`physicalInput` 無効時に）ウィンドウがアプリのキーウィンドウではない、フォーカス中コントロールが無効化されているかステータスアイテムに属している、テキストに NUL 文字が含まれている、または（エージェントの対象未指定 `type` で `replace: true` の場合）編集可能なテキストフィールドにキーボードフォーカスがない。最初のキーの前に拒否された場合は何も送信されていませんが、入力途中でフォーカスやキーウィンドウが変わった場合はそれ以前の文字がアプリに届いていることがあります。 |
+
+<a id="mouse" />
+
+#### `screen.mouse`
+
+```ts
+readonly mouse: DesktopMouse;
+```
+
+```ts
+const box = await screen.getByTestId('timeline').boundingBox();
+const y = box!.y + box!.height / 2;
+await screen.mouse.move(box!.x + box!.width * 0.25, y);
+await screen.mouse.down();
+await screen.mouse.move(box!.x + box!.width * 0.5, y);
+await expect(screen.getByTestId('preview')).toHaveText('50%');
+await screen.mouse.up();
+await expect(screen.getByTestId('committed')).toHaveText('50%');
+```
+
+| メソッド | 戻り値 |
+| --- | --- |
+| `move(x, y, options?)` | `Promise<void>` |
+| `down(options?)` | `Promise<void>` |
+| `up(options?)` | `Promise<void>` |
+
+- [`desktop({ physicalInput: true })`](#physicalinput) が必要です。座標はスクリーンの左上隅を基準にしたウィンドウポイントで、`locator.boundingBox()` と同じ座標系です。
+- `move(x, y, { steps?, timeout? })` はスクリーンのウィンドウ内で実際のポインターを移動します。ボタンが押されている間はドラッグイベントを送信し、ボタンを押し続けたまま AppKit や SwiftUI のドラッグハンドラーが更新されるよう、デフォルトで経路の中間点を補間します。同じウィンドウ内の前回の `move()` 位置から移動するときのイベント数を選ぶには `steps`（`1` から `1000` の整数）を渡します。セッションで最初の `move()`、別ウィンドウへの非ドラッグ `move()`、または他の物理ポインター操作の後の `move()` は、1 回のイベントで `(x, y)` に直接移動します。
+- `down({ button?, timeout? })` は、そのウィンドウ内の現在のポインター位置で `'left'`（デフォルト）、`'right'`、または `'middle'` を押し下げたままにします。先にそのスクリーンで `move(x, y)` を呼び出してください（`tapAt`、`doubleTap`、`hover` の後も再度呼び出してください）。
+- `up({ button?, timeout? })` は、このスクリーン（押下したスクリーン、または最後にドラッグしたスクリーン）で押し下げているボタンを離します。このスクリーンで押していないボタンに対して `up()` を呼んでも何もしません。
+- テストの終了・失敗・アプリの終了・再起動時に押されたままのボタンは自動的に解放されるため、ホストのマウスのボタンが押されたまま残ることはありません。
+- ボタンが押し下げられている間、他の物理ポインター操作（`tapAt`、`doubleTap`、`secondaryTap`、`hover`）は `up()` を呼ぶまで `ACTION_FAILED` で失敗します。
+
+| 送出エラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | `physicalInput` が `false`。 |
+| `INVALID_ARGUMENT` | `x` または `y` が有限数ではない、`steps` が `1` から `1000` の整数ではない、`button` が `'left'`・`'right'`・`'middle'` のいずれでもない、または未知のオプションが渡された。 |
+| `APP_NOT_OPEN` | アプリが起動していない。 |
+| `ACTION_FAILED` | `(x, y)` がウィンドウの外にある、そのウィンドウで `move()` を呼ぶ前またはすでに押し下げ中のボタンに対して `down()` を呼んだ、スクリーンが閉じた、または別のアプリがその位置を覆っている。 |
 
 <a id="closeapp" />
 
@@ -370,7 +408,7 @@ await expect(main).toHaveTitle('My App');
 
 ### 物理入力
 
-`doubleTap`、`hover`、座標指定タップには `desktop({ physicalInput: true })` が必要です。アプリを最前面に切り替え、実際のポインターを使用します。キー操作や文字入力も実際のキーボード経由になります。
+`doubleTap`、`hover`、座標指定タップ、[`screen.mouse`](#screen-mouse) には `desktop({ physicalInput: true })` が必要です。アプリを最前面に切り替え、実際のポインターを使用します。キー操作や文字入力も実際のキーボード経由になります。
 
 - ポインターの移動前または移動後に、別のウィンドウ（同じアプリ・他アプリ問わず）や要素内の別コントロール（行内のボタンやテキストフィールドなど）がポインターの下にある場合、クリックは拒否されます。
 - 座標指定タップやホバーは、その位置の上に別ウィンドウが重なっている場合に拒否されます。
@@ -418,12 +456,12 @@ macOS では、セッションのコピーまたはカットのショートカ�
 - タブビューでは、選択対象はタブのみであり、開いているタブのページ内にあるコントロールやテキストは含まれません。
 - 無効化されたオプションは、アクションタイムアウトの範囲内でアプリが有効化するのを待ってからオプション名付きで `ACTION_FAILED` となり、メニューを閉じます。
 - 同じタイトルのオプションが 2 つある場合、メニューから有効な方を選択します。ポップアップがすでにそのタイトルを表示している場合はそのままにします。
-- ポップアップボタンで存在しないオプションを選ぶとメニューを閉じ直します。メニューが開いたまま残った場合はエラーメッセージにその旨が記載されます。
-- 編集可能なコンボボックスには代わりに `fill()` を使用してください。手入力を受け付けないコンボボックスは拒否されるため、コンボボックスをタップしてからオプションをタップしてください。
+- ポップアップボタン、コンボボックス、またはリストで存在しないオプションを選ぶと、開いたメニューやドロップダウンを閉じ（macOS では開いているポップアップメニューやコンボのドロップダウンも閉じ、開いたまま残った場合は報告します）、コントロールが公開していれば利用可能なオプション名を最大 20 件含めます。
+- macOS と Windows のコンボボックス（編集可能かどうかにかかわらず）では、`selectOption` は自由入力を行わず一致するプリセットオプションを選択します。一致するプリセットがないかドロップダウンリストがない場合、`ACTION_FAILED` で失敗します（macOS で編集可能なコンボボックスの場合は `fill()` の使用を案内します）。
 
 ## ウィンドウの読み取り
 
-読み取りは 1 つのウィンドウの 1 回のスナップショットです（`screen` は最初のウィンドウ、他のスクリーンはそのウィンドウ自身、エージェントはアクティブウィンドウ）。シートや開いているコンテキストメニュー・ポップアップメニューも含まれるため、`getByRole('menuitem', 'Copy')` でメニュー項目を見つけられます。ウィンドウクローム（閉じる、最小化、ズーム）は除外されます。
+読み取りは 1 つのウィンドウの 1 回のスナップショットです（`screen` は最初のウィンドウ、他のスクリーンはそのウィンドウ自身、エージェントはアクティブウィンドウ）。シートや開いているコンテキストメニュー・ポップアップメニュー（`tap()` で開いたツールバーのメニューボタンを含む）も含まれるため、`getByRole('menuitem', 'Copy')` でメニュー項目を見つけられます。ウィンドウクローム（閉じる、最小化、ズーム）は除外されます。
 
 - 空として読み取られるのは、ウィンドウを 1 つも開いておらず、macOS では[ステータスアイテム](#status-items)もないアプリだけです。読み取れないウィンドウが空として返されることはないため、`not.toBeVisible()` が誤って通ることはありません。
 - [`app.close()`](#close) のあとでは、ロケーターは即座に `APP_NOT_OPEN` で失敗するため、起動していないアプリに対して否定アサーションが誤って通ることはありません。
@@ -516,8 +554,7 @@ macOS では、AppKit のテーブルや SwiftUI のリストのようにリス�
 
 ## セキュリティと後始末
 
-- パスワードフィールドの値は決して公開されず、スクリーンショットでは黒く塗りつぶされます。
-- スクリーンショットでパスワードフィールドを覆い隠せない場合や、ウィンドウが `maxDepth` より深い・読み取り上限を超える場合は、画像を保存せず `POLICY_DENIED` で失敗します。
+- パスワードフィールドの値はツリーに決して公開されません。スクリーンショットにはアプリが描画したとおりに表示されます。
 - 一時状態はテスト実行終了時にクリーンアップされます。実行途中でアプリやワーカーが強制終了された場合でも、次回のデスクトップ実行時に残留したアプリプロセスが自動でクリーンアップされます。
 
 ## 関連項目

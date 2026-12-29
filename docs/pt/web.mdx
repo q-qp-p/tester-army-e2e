@@ -64,7 +64,7 @@ export default defineConfig({
 | `args`, `env` | Passam a porta para o app a partir de uma função síncrona ou assíncrona de `{ port, services }`. Os dois podem ler seus [serviços](/services). |
 | `port` | Usa uma porta fixa, para um app que não aceita uma porta. Sem ela, toda execução escolhe uma porta livre, então vários checkouts rodam ao mesmo tempo. |
 | `reuseExisting: true` | Com uma `port` fixa, reutiliza um servidor que já responde nela, como um iniciado por uma [sessão MCP](/reference/mcp#running-tests-beside-a-session). Na CI, o e2e ignora essa opção e falha se a URL de prontidão já responder. |
-| `log` | Salva o stdout e o stderr em um arquivo relativo ao projeto. Se a inicialização atingir o tempo limite ou o app sair inesperadamente, o e2e cita a saída recente com ocultação limitada. O arquivo salvo não é ocultado. |
+| `log` | Salva o stdout e o stderr em um arquivo relativo ao projeto. Se a inicialização atingir o tempo limite ou o app sair inesperadamente, o e2e cita as últimas linhas do arquivo com os segredos registrados ocultados. O arquivo salvo não é ocultado. |
 | `inheritEnv` | O e2e não repassa o ambiente inteiro do host. Copia as variáveis definidas, por nome ou prefixo: `['DATABASE_URL', 'STRIPE_*']`. `env` prevalece. |
 | `readyPath` | O caminho em que o e2e faz polling até receber resposta, como um endpoint de health check. O padrão é `/`. |
 | `startupTimeout` | Aumenta quanto tempo o e2e espera um app lento responder. |
@@ -110,10 +110,10 @@ engine: web({
 }),
 ```
 
-O navegador envia `app.headers` apenas em requisições que começam na origem de
-`app.url`, e mantém esses cabeçalhos nos redirecionamentos para qualquer
-origem. Para incluir outra origem, como um host de API atrás da mesma
-proteção, liste-a em `app.credentialOrigins` (veja
+O navegador envia `app.headers` apenas para a origem de `app.url` e os descarta
+quando um redirecionamento sai dela. Para incluir outra origem, como um host de
+API ou um destino de redirecionamento atrás da mesma proteção, liste-a em
+`app.credentialOrigins` (veja
 [credenciais de requisição](/reference/security#request-credentials)). Para o
 ngrok, use `'ngrok-skip-browser-warning': '1'`. Defina a `appIdentity` do
 alvo para reutilizar as gravações quando as URLs de preview mudarem.

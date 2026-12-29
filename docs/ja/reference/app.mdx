@@ -127,8 +127,8 @@ expect(warnings).toEqual([]);
 - `app.open()` の前では、`snapshot()` は `APP_NOT_OPEN` をスローせず `[]` を返します。
 - `error` と `warning` のエントリーを最大 500 件、`info` と `debug` のエントリーを最大 500 件保持します。各上限を超えると、そのグループの最も古いエントリーから破棄されるため、大量の出力によってエラーが押し出されることはありません。
 - `at` は e2e がエントリーを受信した時刻の ISO 8601 タイムスタンプです。`location` は、利用可能な場合にソースの `url`（URL、ファイルパス、または `node:...` のようなランタイム名）と 1 始まりの `line` および `column` を保持します。
-- e2e は、到着時、各 `snapshot()` 呼び出し時、および `subscribe()` リスナーへ渡す前に、試行のシークレットを使って `text` と `location.url` を秘匿します。これにより、テストの途中で判明したシークレットも対象になります。
-- e2e は、65,536 文字を超える `text` または `location.url` を到着時の最初の秘匿後に切り詰め、末尾が `…[cut: <n> more characters]` になり全体が最大 65,536 文字に収まるようにします。切り詰めによって先頭 8 文字以上（16 文字未満のシークレットの場合は半分以上）だけが残ったシークレットも、後から判明した際にマスキングされます。
+- e2e は、65,536 文字を超える `text` または `location.url` を到着時に切り詰め、末尾が `…[cut: <n> more characters]` になり全体が最大 65,536 文字に収まるようにします。
+- その後 e2e は、その時点で判明しているシークレットを使って両方を秘匿します。切り詰めより前に残ったシークレットの一部はマスキングされません。
 - 各試行、リトライ、直列グループのメンバー、および [`launch` フィクスチャ](/reference/context#launch) で開いたコンテキストは、空のストリームから始まります。
 - [トレース](/reference/config#trace)を保持する試行が終了すると、e2e は `logs` と `errors` が保持していた内容を[クライアントごとのファイル](/reference/config#app-log-files)に書き出します。
 - エントリーは非同期に届きます。`snapshot()` を呼び出す前に、期待する UI の変化を待つか [`expect.poll`](/reference/expect#polling-a-value) を使用してください。
@@ -147,7 +147,7 @@ expect(await app.errors.snapshot()).toEqual([]);
 
 - `snapshot()`、`watch()`、`subscribe()` の動作、シークレットの秘匿、試行ごとの空スタートは [`logs`](#logs) と同じです。
 - エラーを最大 500 件保持し、上限を超えると最も古いものから破棄します。
-- e2e は `name`、`message`、`stack` を秘匿し、ログエントリーの `text` と同様に各フィールドを 65,536 文字で切り詰めます。`name` または `stack` がない場合は `''` になります。
+- e2e は `name`、`message`、`stack` をそれぞれ 65,536 文字で切り詰めた後、ログエントリーの `text` と同様に秘匿します。`name` または `stack` がない場合は `''` になります。
 - [`failOnAppError`](/reference/config#failonapperror) が有効でない限り、未キャッチのエラーでテストは失敗しません。1 つのテストだけ失敗させるには、テストオプションに [`{ failOnAppError: true }`](/reference/test#failonapperror) を渡します。一部のエラーだけで失敗させるには、`await app.errors.snapshot()` をフィルタリングして残った項目をアサートします。
 
 `logs` と `errors` が送出するエラー:
@@ -169,7 +169,7 @@ expect(await app.errors.snapshot()).toEqual([]);
 | `mobile()` | `install`, `uninstall`, `isInstalled` | [mobile](/reference/mobile#app) |
 | `electron()` | `userDataDir`, `evaluate`, `menu` | [Electron](/reference/electron#app) |
 
-`app.baseUrl` はターゲットの `app.url` に実行時のポートを解決し末尾のスラッシュを除いたもので、ブラウザ外からのリクエストに使います。
+`app.baseUrl` は解決済みのアプリ URL（`app.url` または `app.service` から解決）から末尾のスラッシュを除いたもので、ブラウザ外からのリクエストに使います。
 
 ```ts
 const health = await request.get(`${app.baseUrl}/api/health`);

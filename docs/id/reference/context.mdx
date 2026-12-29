@@ -62,7 +62,7 @@ await context.storage.clear();
 | --- | --- |
 | `get()` | Membaca penyimpanan. |
 | `set(storage)` | Mengganti seluruh penyimpanan dengan apa yang dikembalikan `get()` dan membiarkan aplikasi tertutup. Pemulihan web yang gagal mempertahankan tab yang aktif. |
-| `clear()` | Menghapus penyimpanan dan membiarkan aplikasi tertutup. Di iOS, item keychain tetap ada. Jika reset tidak didukung, aplikasi tetap terbuka. |
+| `clear()` | Menghapus penyimpanan dan membiarkan aplikasi tertutup. Di iOS, item keychain dan [beberapa izin](/reference/mobile#launch-arguments-and-permissions) tetap ada, dan [beberapa data App Group dan `UserDefaults`](/reference/mobile#app) juga bisa tetap ada. Jika reset tidak didukung, aplikasi tetap terbuka. |
 
 Aplikasi tetap tertutup setelah `set` dan `clear`: panggil
 [`app.open()`](/reference/app#open) setelahnya.
@@ -77,6 +77,9 @@ await app.open();
   Di perangkat Android lokal, `get` menghentikan aplikasi. Dalam
   [konteks web persisten](/reference/web#recovering-a-cdp-transport) atau pada
   target yang tidak didukung, keduanya gagal dengan `UNSUPPORTED_CAPABILITY`.
+- Di simulator iOS lokal, `clear` juga mengosongkan
+  [App Groups](/reference/mobile#app) milik aplikasi. Aplikasi lain yang berbagi
+  grup juga kehilangan data tersebut.
 - `get`, `set`, dan `clear` dibatasi oleh
   [`timeout`](/reference/config#timeout).
 
@@ -85,7 +88,7 @@ await app.open();
 | `INVALID_ARGUMENT` | `set` menerima apa pun selain `Blob`. |
 | `SESSION_INVALID` | `set` menerima `Blob` yang tidak berisi penyimpanan yang ditulis engine. |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | Operasi atau engine gagal. |
-| `UNSUPPORTED_CAPABILITY` | `get` atau `set` pada engine tanpa penyimpanan, `clear` pada engine yang tidak bisa mereset, atau pada perangkat tanpa `app.bundleId` dengan build yang belum terpasang. |
+| `UNSUPPORTED_CAPABILITY` | `get` atau `set` pada engine tanpa penyimpanan, `clear` pada engine yang tidak bisa mereset, atau pada perangkat tanpa `app.bundleId` dengan build yang belum terpasang. Di web, `get` ketika IndexedDB menyimpan nilai yang tidak dapat dipulihkan, seperti `CryptoKey` atau `FileList`. |
 
 <Warning>
 Blob ini menyimpan kredensial. Jauhkan dari log dan kontrol versi.
@@ -332,9 +335,11 @@ test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
   Anda meneruskan `session` atau `storage` untuk
   [memulihkan snapshot](/reference/mobile#session-storage).
 - Target berbeda mendapatkan runtime sendiri. Sediakan ruang waktu startup di
-  batas waktu tes. Peluncuran melewati tes setup milik target tersebut dan
-  menolak target yang memiliki `app.command`. Jalankan server secara terpisah
-  untuk target tersebut.
+  batas waktu tes. Peluncuran melewati tes setup milik target tersebut.
+  Peluncuran menolak target yang memerlukan service dengan `autoStart: false`
+  yang tidak dimulai eksekusi: tambahkan service tersebut ke
+  [`needs`](/reference/config#needs) milik target pemanggil, atau hapus
+  `autoStart: false` darinya.
 - Teruskan objek JSON polos di `overrides` hanya untuk klien ini.
   [Web](/reference/web#per-context-options) menerima `viewport`, `locale`,
   `timezoneId`, dan untuk browser lokal, `dedicatedProcess`. Pada
@@ -378,7 +383,7 @@ di tempatnya.
 | `INVALID_ARGUMENT` | Nama yang hilang, tidak valid, atau dipakai ulang, opsi yang tidak dikenal, `signal`, `storage`, `session`, atau `overrides` yang tidak valid, atau memberikan `session` dan `storage` sekaligus. |
 | `UNKNOWN_TARGET` | Tidak ada target yang dikonfigurasi dengan nama itu. |
 | `INVALID_CONFIG` | Tes tidak mencantumkan sesi tersebut. |
-| `UNSUPPORTED_CAPABILITY` | Engine tidak dapat membuka klien lain, sumber daya sudah dipesan, atau target berbeda mendeklarasikan `app.command` atau diminta memulihkan sesi tersimpan. Juga ketika [`failOnAppError`](/reference/config#failonapperror) aktif untuk tes dan engine klien tidak melaporkan error. |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak dapat membuka klien lain, sumber daya sudah dipesan, target berbeda memerlukan service yang tidak dimulai eksekusi, atau target berbeda diminta memulihkan sesi tersimpan. Juga ketika [`failOnAppError`](/reference/config#failonapperror) aktif untuk tes dan engine klien tidak melaporkan error. |
 | `ENGINE_FAILURE` | Klien lain sementara memegang slot runtime terakhir atau reservasi yang dibatalkan masih dilepas. Tes dapat mencoba ulang jika dikonfigurasi. |
 | `POLICY_DENIED` | `overrides` memuat `Secret`. |
 | `CANCELLED` | Signal dibatalkan atau fase tes berakhir saat peluncuran. |
@@ -420,7 +425,7 @@ await popup.close();
 | [`evaluate`](#screen-evaluate) | `Promise<T>` |
 | [`reload`](#screen-reload) | `Promise<void>` |
 | [`forward`](#screen-forward) | `Promise<void>` |
-| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` |
+| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` / `DesktopMouse` |
 
 #### `screen.title`
 
@@ -525,6 +530,7 @@ mengirim input pointer dalam piksel CSS viewport dengan `move`, `wheel`, `down`,
 dan `up`.
 
 ```ts
+// Web and Electron
 await screen.keyboard.down('Shift');
 await screen.mouse.move(120, 300);
 await screen.mouse.down();
@@ -532,6 +538,10 @@ await screen.mouse.move(420, 300);
 await screen.mouse.up();
 await screen.keyboard.up('Shift');
 ```
+
+Di desktop, [`screen.mouse`](/reference/desktop#screen-mouse) mengirim input
+fisik `move`, `down`, dan `up` dalam poin jendela saat
+`desktop({ physicalInput: true })` diaktifkan.
 
 </Fold>
 
@@ -589,7 +599,8 @@ await agent.act('Pay with the saved card');
 | `title`, `isClosed`, `isActive`, `activate`, `close` pada screen | ya | ya | ya | - |
 | `url`, `waitForURL`, `evaluate` pada screen | ya | ya | - | - |
 | `locator` pada screen | ya | ya | - | ya |
-| `reload`, `keyboard.down`, `keyboard.up`, `mouse` pada screen | ya | ya | - | - |
+| `reload`, `keyboard.down`, `keyboard.up` pada screen | ya | ya | - | - |
+| `mouse` pada screen | ya | ya | ya (`move`, `down`, `up` dengan `physicalInput`) | - |
 | `keyboard.insertText` pada screen | web | ya | - | - |
 | `forward` pada screen | ya | - | - | - |
 | `logs`, `errors` pada screen | ya | ya | - | - |

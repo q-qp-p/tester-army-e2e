@@ -4,7 +4,7 @@ description: "Referensi API untuk fixture request, yang mengirim panggilan HTTP 
 ---
 
 Fixture `request` mengirim request HTTP dari sebuah tes. Fixture ini menyelesaikan
-jalur terhadap URL aplikasi milik target. Setiap panggilan adalah satu langkah di
+jalur terhadap URL aplikasi milik engine. Setiap panggilan adalah satu langkah di
 laporan dan berakhir ketika header respons tiba, kecuali Anda menyetel `integrity`.
 
 ```ts title="tests/orders.e2e.ts"
@@ -203,7 +203,7 @@ agar kedua metode menyediakan field `ok` dan `statusText` yang diperlukan.
 
 ## URL
 
-Jalur diselesaikan terhadap `app.url` milik target seperti
+Jalur diselesaikan terhadap `app.url` milik engine seperti
 [`screen.navigate`](/reference/screen) menyelesaikannya. URL `http` atau `https`
 absolut menuju tempat yang disebutnya, di target mana pun.
 

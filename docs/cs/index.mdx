@@ -34,17 +34,17 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
 - **Méně údržby testů.** Popiš uživatelský úkol místo křehkých řetězců
   selektorů a čekání. Když se UI změní, agent se přizpůsobí, takže opravuješ
   méně testů.
-- **Rychlé a levné opakované běhy.** Jakmile krok `agent.act` projde a
-  následná kontrola potvrdí výsledek, e2e [uloží zaznamenané akce do cache](/cache).
+- **Rychlé a levné opakované běhy.** Jakmile krok `agent.act` projde a jeho
+  kontroly potvrdí výsledek, e2e [uloží zaznamenané akce do cache](/cache).
   Další běhy je přehrají s nulovým počtem volání modelu a na agenta se
   přepnou jen tehdy, když se aplikace změní.
 
 ## Jak to funguje
 
-- **Cíle.** Napiš test jednou a spusť ho v Chromiu, Firefoxu, WebKitu, na
-  simulátorech iOS nebo emulátorech Androidu. [Webový engine](/web) ovládá
-  Chromium přes CDP (a Firefox a WebKit pomocí Playwrightu), [mobilní engine](/mobile)
-  ovládá zařízení přes agent-device a můžeš [připojit vlastní engine](/writing-an-engine).
+- **Cíle.** Spusť stejný test v Chromiu, Firefoxu nebo WebKitu pomocí
+  [webového enginu](/web), nebo na simulátorech iOS a emulátorech Androidu
+  pomocí [mobilního enginu](/mobile). Můžeš také
+  [připojit vlastní engine](/writing-an-engine).
 - **Kroky agenta.** `agent.act` splní úkol; `agent.assert`,
   `agent.waitFor` a `agent.extract` zkoumají obrazovku. Použij vlastní
   [předplatné](/subscriptions), [API klíč nebo lokální model](/models).
@@ -66,8 +66,9 @@ můžeš spouštět v CI bez volání modelu:
   `agent.act` nikdy nezavolá model: krok, jehož nahrávka chybí, je neúplná
   nebo zastaralá, selže.
 - **Deterministické kontroly.** `expect(locator)` běží lokálně bez modelu.
-  S vestavěným agentem volají model vždy `agent.assert`, `agent.waitFor` a
-  `agent.extract`.
+  `agent.assert` může na nezměněné obrazovce
+  [znovu použít kontroly](/cache#assertion-checks). Pro chybějící záznamy
+  stále potřebuje model, stejně jako `agent.waitFor` a `agent.extract`.
 
 ## Začínáme
 

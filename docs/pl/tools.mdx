@@ -36,7 +36,7 @@ const seedCart = defineTool(
 );
 
 export default {
-  targets: [{ engine: web(), app: { url: APP_URL } }],
+  targets: [{ engine: web({ app: { url: APP_URL } }) }],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: { seedCart } } },
 } satisfies E2EConfig;
 ```
@@ -58,17 +58,14 @@ wynik przez `toModelOutput`.
 <Note>
 Nie nazywaj własnego narzędzia tak jak wbudowane akcje (`tap`, `screenshot`,
 `complete_step`, `locate`, `run_code`, `test_lines`, `start_recording`,
-`stop_recording` albo `report_finding`), bo zarezerwowane nazwy nie
-przechodzą walidacji konfiguracji. Zawsze opakowuj narzędzia w `defineTool`
-i nie łącz `tools` agenta z własną opcją `executor`.
+`stop_recording`, `report_finding` albo `read_app_log`), bo zarezerwowane
+nazwy nie przechodzą walidacji konfiguracji. Zawsze opakowuj narzędzia w
+`defineTool` i nie łącz `tools` agenta z własną opcją `executor`.
 </Note>
 
 Nie umieszczaj wartości sekretów w definicji narzędzia. Agent czyta
-`<secret:name>` zamiast wartości w opisie narzędzia oraz w tekstach
-`description`, `title` i `$comment` schematu wejścia tego narzędzia.
-Reszta definicji, na przykład nazwa, nazwy pól, dozwolone wartości
-i przykłady, jest wysyłana bez zmian.
-Zobacz
+`<secret:name>` zamiast wartości w opisie narzędzia. Nazwa oraz cały
+schemat wejścia są wysyłane bez zmian. Zobacz
 [Gdzie kończy się maskowanie](/reference/security#where-redaction-stops).
 
 ## Przekaż narzędzie do jednego wywołania
@@ -100,7 +97,7 @@ skonfigurowane narzędzia w [przebiegach z cache'u](#cached-runs).
 
 | Adnotacja | Znaczenie |
 | --- | --- |
-| `mutates: true` | Zmienia stan. Wywołanie zajmuje miejsce w budżecie akcji kroku, zanim się wykona, niezależnie od tego, czy zakończy się błędem. Wykonuje się po kolei z pozostałymi akcjami. [Cache odtwarzania](/cache) nie może odtworzyć tego wywołania, więc agent wykonuje tę część kroku na żywo. |
+| `mutates: true` | Zmienia stan. Wywołanie zajmuje miejsce w budżecie akcji kroku, zanim się wykona, niezależnie od tego, czy zakończy się błędem. Wykonuje się po kolei z pozostałymi akcjami. [Cache odtwarzania](/cache) nie może odtworzyć tego wywołania, więc odtwarzanie zatrzymuje się w tym miejscu i przekazuje sterowanie agentowi. |
 | `mutates: false` | Tylko do odczytu. Wykonuje się bez zajmowania miejsca w budżecie akcji i może obserwować ekran. [Przebieg z cache'u](#cached-runs) wykonuje to narzędzie ponownie. |
 | `platforms: ['ios', 'android']` | Udostępnia narzędzie tylko na tych platformach. Pomiń tę adnotację, żeby udostępnić narzędzie na każdym targecie. |
 
@@ -174,19 +171,16 @@ przebiegu.
 
 - **Używaj stabilnych danych wejściowych w postaci zwykłego JSON-a.** Przekazuj wartości,
   które nie zmieniają się między przebiegami, na przykład tekst z polecenia
-  albo parametr [`unique()`](/reference/agent#unique). Wartość `unique()`
-  przekazana jako liczba zamienia wywołanie w lukę, więc przekazuj ją jako
-  tekst, żeby krok nadal się odtwarzał. Dane wejściowe muszą być zwykłym JSON-em
+  albo zwykły parametr. Kroki łączące [świeże wartości wejściowe](/reference/agent#unique)
+  z narzędziami projektu nie są zapisywane w cache'u i przy każdym przebiegu
+  wywołują model. Dane wejściowe muszą być zwykłym JSON-em
   o rozmiarze najwyżej 16 KB, ze stringami nie dłuższymi niż 4096 znaków,
   bez instancji klas (takich jak `Date`) i bez wartości odczytanych
   z ekranu, ze zrzutu ekranu albo z bieżącej daty. W przeciwnym razie e2e
   nagrywa wywołanie jako lukę i w tym miejscu przestaje nagrywać.
 - **Zwracaj stabilne wyniki w postaci zwykłego JSON-a.** Pomijaj pola, które
   zmieniają się w każdym przebiegu i nie mają znaczenia dla kroku, takie jak
-  znaczniki czasu albo generowane ID. Wartość
-  [`unique()`](/reference/agent#unique) w wyniku narzędzia zgadza się między
-  przebiegami tylko wtedy, gdy stanowi cały string, a nie część dłuższego
-  stringa, takiego jak `order-<id>`. Wynik, który zawiera skonfigurowany sekret
+  znaczniki czasu albo generowane ID. Wynik, który zawiera skonfigurowany sekret
   albo wartości, których nie da się zapisać w JSON-ie (takie jak cykliczne odwołanie albo
   `bigint`), zamienia wywołanie w lukę.
 - **Unikaj opcji i wzorców, które wymuszają lukę.** e2e nagrywa wywołanie
@@ -221,7 +215,7 @@ import { email } from './services/email.ts';
 
 export default defineConfig({
   services: { email },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       model: gateway('openai/gpt-6-luna-fast'),
@@ -281,7 +275,7 @@ tekstem.
 ## Obserwuj ekran w narzędziu
 
 Narzędzie tylko do odczytu może obserwować zamaskowany ekran przez
-`getToolContext`. Ten przykład zapisuje zamaskowany zrzut ekranu jako dowód
+`getToolContext`. Ten przykład zapisuje zrzut ekranu jako dowód
 w raporcie, gdy piksele są dostępne:
 
 ```ts
@@ -309,7 +303,7 @@ const captureEvidence = defineTool(
 ```
 
 - `observe()` zwraca zamaskowany snapshot tekstowy. `tree: true` dodaje
-  drzewo węzłów, a `pixels: true` zamaskowany zrzut ekranu, na tych samych
+  drzewo węzłów, a `pixels: true` zrzut ekranu, na tych samych
   zasadach co wbudowany agent.
 - W narzędziu z `mutates: true` wywołanie `observe()` kończy się błędem
   `POLICY_DENIED`. Obserwuj ekran w osobnym narzędziu tylko do odczytu.

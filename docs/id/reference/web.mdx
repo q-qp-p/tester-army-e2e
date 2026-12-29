@@ -5,10 +5,10 @@ description: "Referensi API untuk @e2e-dev/web: opsi web(), anggota context untu
 "twitter:image": "https://e2e.com/docs/images/og/reference/web.png?v=66fee465a4"
 ---
 
-`@e2e-dev/web` adalah engine browser. Engine ini menggerakkan Chromium secara
-langsung lewat CDP, serta Firefox dan WebKit melalui Playwright. Target web
-menyebutnya sebagai engine dengan `web()`, dan engine ini menambahkan anggota
-khusus browser ke `context`, seperti `context.route()` dan `context.cookies()`,
+`@e2e-dev/web` adalah engine browser. Engine ini menggerakkan Chromium, Firefox,
+dan WebKit secara langsung lewat Chrome DevTools Protocol (CDP) tanpa Playwright.
+Target menggunakan `web()` sebagai engine-nya dan mendapatkan anggota khusus
+browser pada `context`, seperti `context.route()` dan `context.cookies()`,
 anggota halaman sendiri ke setiap layar, seperti `screen.evaluate()`, serta
 `app.baseUrl`.
 
@@ -17,7 +17,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -40,30 +40,35 @@ test('orders in dark mode', async ({ screen, context }) => {
 
 ### Opsi
 
-`web(options)` mengatur cara engine menggerakkan aplikasi. Aplikasinya sendiri
-(`url`, `environment`, `identity`, dan perintah yang menjalankannya) adalah
-`app` milik target, yang didokumentasikan di bawah
-[aplikasi yang diuji](/reference/config#the-app-under-test).
+`web(options)` menerima aplikasi yang diuji di `app` dan mengatur cara engine
+menggerakkannya. Field `app` didokumentasikan di bawah
+[aplikasi yang diuji](/reference/config#the-app-under-test). Service
+[`server()`](/reference/config#server) memulai aplikasi, sedangkan `appIdentity`
+dan `environment`-nya tetap berada pada target.
 
 ```ts
-web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
+web({ app: { url: 'http://localhost:3000' }, viewport: { width: 390, height: 844 }, locale: 'de-DE' });
 ```
 
-- Target `web()` memerlukan `app.url` dan menolak key perangkat (`bundleId`,
-  `appPath`, `launchArguments`). `app.permissions`-nya hanya menerima `'grant'`,
-  untuk nama yang diberikan browser-nya, atau `'all'` untuk semuanya; lihat
-  [`permissions`](/reference/config#permissions).
+- `web()` memerlukan `app.url`, atau `app.service` untuk membuka URL yang
+  dihasilkan [service](/reference/config#a-served-app), dan menerima
+  `app.basicAuth`, `app.headers`, `app.credentialOrigins`, serta
+  `app.permissions` di sampingnya. `app.permissions`-nya hanya menerima
+  `'grant'`, untuk nama yang diberikan browser-nya, atau `'all'` untuk semuanya.
+  Lihat [`permissions`](/reference/config#permissions).
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_CONFIG` | Opsi yang tidak diterima `web()` (termasuk `url`, `basicAuth`, atau key app lainnya), atau key tidak dikenal di dalam `connect`. Pesan menyebut key terdekat yang dikenal untuk kemungkinan salah ketik (`viewprt` adalah `viewport`), atau mencantumkan setiap key. |
-| `INVALID_CONFIG` | Provider browser, `connect`, `headers`, atau `app.basicAuth` pada target yang [`app.url`-nya berupa file](/reference/config#a-file-as-the-app). |
-| `INVALID_CONFIG` | `headers`, `app.basicAuth`, `touchscreen: true`, `userAgent`, `locale`, `timezoneId`, atau `deviceScaleFactor` pada [konteks persisten](#recovering-a-cdp-transport) (`connect.reconnectEndpoint`, atau provider dengan `scope: 'attempt'`). |
+| `INVALID_CONFIG` | Tidak ada atau ada keduanya `app.url` dan `app.service`, key tidak dikenal di `app` (termasuk key perangkat seperti `bundleId`), opsi yang tidak diterima `web()` (termasuk `url`, `basicAuth`, `headers`, dan `credentialOrigins` di luar `app`), atau key tidak dikenal di dalam `connect`. Pesan menyebut key terdekat yang dikenal untuk kemungkinan salah ketik (`viewprt` adalah `viewport`), atau mencantumkan setiap key. |
+| `INVALID_CONFIG` | Provider browser, `connect`, `app.headers`, atau `app.basicAuth` dengan [`app.url` yang berupa file](/reference/config#a-file-as-the-app). |
+| `INVALID_CONFIG` | `app.headers`, `app.basicAuth`, `touchscreen: true`, `userAgent`, `locale`, `timezoneId`, atau `deviceScaleFactor` pada [konteks persisten](#recovering-a-cdp-transport) (`connect.reconnectEndpoint`, atau provider dengan `scope: 'attempt'`). |
+| `UNSUPPORTED_CAPABILITY` | Saat menyambungkan sesi melalui [`connect`](#connect) atau [`BrowserProvider`](#hosted-browsers), browser yang terhubung tidak mendukung nama `app.permissions` eksplisit. |
 
 <Fold>
 
 | Opsi | Tipe | Bawaan |
 | --- | --- | --- |
+| [`app`](/reference/config#the-app-under-test) | `WebAppOptions` | wajib |
 | [`browser`](#browser) | `BrowserName \| BrowserProvider` | `'chromium'` |
 | [`chromiumSandbox`](#chromiumsandbox) | `boolean` | `true`, `false` di Linux |
 | [`dedicatedProcess`](#dedicatedprocess) | `boolean` | `false` |
@@ -71,8 +76,6 @@ web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
 | [`deviceScaleFactor`](#devicescalefactor) | `number` | `1` |
 | [`screencast`](#screencast) | `WebScreencastOptions` | ukuran viewport |
 | [`connect`](#connect) | `WebConnectOptions` | meluncurkan secara lokal |
-| [`headers`](#headers) | `Record<string, string>` | - |
-| [`credentialOrigins`](#credentialorigins) | `string[]` | - |
 | [`testIdAttribute`](#testidattribute) | `string` | `'data-testid'` |
 | [`touchscreen`](#touchscreen) | `boolean` | `false` |
 | [`userAgent`](#useragent) | `string` | milik browser sendiri |
@@ -98,7 +101,7 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://example.com' };
-await using browser = prepare(web({ locale: 'en-US' }), { app });
+await using browser = prepare(web({ locale: 'en-US', app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, {
   name: 'bob',
@@ -116,30 +119,28 @@ dengan `locale`.
 Browser yang akan diluncurkan, atau provider yang menyewakan browser cloud.
 
 ```ts
-web({ browser: 'firefox' }); // default: 'chromium'
+web({ browser: 'chromium' }); // the default
 ```
 
-- `'chromium'`, `'firefox'`, atau `'webkit'`.
-- `BrowserProvider` menyewakan browser cloud sebagai gantinya: satu per slot
-  worker selama eksekusi, atau satu per percobaan. Engine menggerakkan
-  masing-masing sebagai chromium lewat CDP, baik itu Chromium maupun server CDP
-  lain seperti [Lightpanda](/integrations/lightpanda) atau [Moli](/integrations/moli).
+- `'chromium'`, `'firefox'`, dan `'webkit'` memilih browser lokal. Lihat
+  [Memasang browser](#installing-browsers) untuk host dan mode yang didukung.
+- `BrowserProvider` menyewakan browser CDP cloud, satu per slot worker atau
+  satu per percobaan. Provider juga dapat memakai server CDP seperti
+  [Lightpanda](/integrations/lightpanda) atau [Moli](/integrations/moli).
 - Provider dengan `scope: 'attempt'` berjalan di atas konteks persisten, dengan
   batasan di bawah [Memulihkan transport CDP](#recovering-a-cdp-transport).
 - [Browser cloud](#hosted-browsers) memuat kontrak `BrowserProvider` dan contoh
   provider.
-- Dua browser pada satu aplikasi adalah dua target, seperti di
-  [Satu ukuran per target](/web#one-size-per-target). Di CI, pasang setiap
-  browser tambahan berdasarkan namanya dengan [perintah instalasi](#installing-browsers).
 
-```ts title="Target fragment"
-{ name: 'webkit', engine: web({ browser: 'webkit' }), app },
+```ts
+type BrowserName = 'chromium' | 'firefox' | 'webkit';
 ```
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_CONFIG` | `browser: provider` bersama `connect`. |
-| `INVALID_CONFIG` | Nama selain `'chromium'`, `'firefox'`, atau `'webkit'`, atau nilai yang bukan nama maupun provider. |
+| `INVALID_CONFIG` | `connect` bersama provider browser, `browser: 'firefox'`, atau `browser: 'webkit'`. |
+| `INVALID_CONFIG` | Nilai di luar `BrowserName` dan `BrowserProvider`. |
+| `UNSUPPORTED_CAPABILITY` | Target Firefox atau WebKit lokal pada host tanpa [build](#installing-browsers), atau eksekusi headed untuk salah satu browser tersebut. |
 
 #### `chromiumSandbox`
 
@@ -153,10 +154,12 @@ web({ chromiumSandbox: true }); // default: true on macOS and Windows, false on 
   agent; lihat [Keamanan](/security).
 - Di Linux, sandbox memerlukan user namespace tanpa hak istimewa, yang diblokir
   oleh root, sebagian besar kontainer, dan Ubuntu 23.10+. Atur `true` pada host
-  yang mengizinkannya.
+  yang mengizinkannya. Dengan `true`, [`e2e doctor`](/reference/cli#e2e-doctor)
+  menggagalkan pemeriksaan `browser`-nya pada host Linux tempat sandbox tidak
+  dapat dimulai.
+- Firefox dan WebKit mengabaikan opsi ini.
 - Browser yang dijangkau lewat `connect` atau provider diluncurkan oleh
-  host-nya, sedangkan Firefox dan WebKit tidak punya opsi ini, sehingga
-  ketiganya tidak membacanya.
+  host-nya, sehingga tidak membaca opsi ini.
 
 | Melempar | Kapan |
 | --- | --- |
@@ -192,6 +195,13 @@ web({ viewport: { width: 390, height: 844 } }); // default: { width: 1280, heigh
 browser. [`context.setViewport`](#setviewport) tetap dapat menetapkan ukuran.
 [Viewport](/web#viewports) menampilkan rangkaian tes pada beberapa ukuran.
 
+Pada layar berkepadatan tinggi, memberi ukuran pada jendela Chromium
+`viewport: null` belakangan melalui `context.setViewport` atau override
+`launch()` pada browser bersama dapat membuat tindakan di dalam iframe lintas
+situs bersarang gagal dengan `ACTION_FAILED`, dan `longPress()` atau `hover()`
+dapat bertindak pada elemen yang salah. Setel `viewport` pada target sebagai
+gantinya, atau luncurkan konteks dengan `dedicatedProcess: true` beserta ukuran.
+
 | Melempar | Kapan |
 | --- | --- |
 | `INVALID_CONFIG` | Nilai selain `null` atau `{ width, height }` dalam piksel utuh, masing-masing minimal 1, atau ukuran dengan key lain. |
@@ -213,6 +223,10 @@ web({ deviceScaleFactor: 2 }); // default: 1
   yang dibandingkan [`toHaveScreenshot`](/reference/expect#tohavescreenshot);
   berikan `scale: 'device'` ke `toHaveScreenshot` untuk membandingkan piksel
   perangkat asli.
+- Jendela Chromium headed yang diluncurkan e2e untuk viewport tertentu terbuka
+  pada faktor ini, sehingga bawaan 1 terlihat kurang tajam di layar berkepadatan
+  tinggi seperti Retina. Menyetel 2 membuat jendela tajam dan menggandakan
+  setiap sisi screenshot yang disimpan.
 
 | Melempar | Kapan |
 | --- | --- |
@@ -230,20 +244,18 @@ web({ screencast: { size: { width: 800, height: 450 }, quality: 60 } });
   viewport, atau ukuran jendela di bawah `viewport: null`. Ukuran lebih kecil
   menghasilkan file lebih kecil.
 - `quality` adalah kualitas JPEG tiap frame, bilangan bulat dari 0 sampai 100.
-  Bila tidak diatur, nilainya 90 di Chromium dan bawaan Playwright di Firefox
-  dan WebKit.
+  Bawaannya 90.
 - Provider yang [merekam](#recording-on-the-provider) menggantikan screencast
   dan mengabaikan opsi ini.
 - Percobaan mana yang direkam ditentukan mode [`video`](/reference/config#video)
   pada konfigurasi.
-- Di Chromium, pengkodean `.webm` memerlukan ffmpeg dengan VP9 (`libvpx-vp9`):
-  biner yang disebut `E2E_FFMPEG_PATH`, jika tidak build yang dipatok dan
-  di-cache e2e, jika tidak `ffmpeg` di `PATH`, jika tidak build ffmpeg yang
-  dipasang Playwright, jika tidak build yang dipatok dan diunduh dari GitHub
-  Releases pada perekaman pertama (diverifikasi dengan SHA-256). Unduhan yang
-  gagal menggagalkan perekaman dengan `BROWSER_INSTALL_FAILED`; pada mesin
-  offline tanpa ffmpeg Playwright atau pada platform tanpa build yang dipatok,
-  setel `E2E_FFMPEG_PATH` atau taruh `ffmpeg` berkemampuan VP9 di `PATH`.
+- Pengkodean `.webm` memerlukan `ffmpeg` dengan VP9 (`libvpx-vp9`). e2e
+  memeriksa `E2E_FFMPEG_PATH`, lalu build yang dipatok di cache-nya, lalu
+  `ffmpeg` di `PATH`; jika tidak ditemukan, perekaman pertama mengunduh build
+  yang dipatok dan terverifikasi SHA-256 dari GitHub Releases. Unduhan yang
+  gagal menggagalkan perekaman dengan `BROWSER_INSTALL_FAILED`. Pada mesin
+  offline atau platform tanpa build yang dipatok, setel `E2E_FFMPEG_PATH` atau
+  taruh `ffmpeg` berkemampuan VP9 di `PATH`.
 
 ```ts
 export interface WebScreencastOptions {
@@ -258,21 +270,35 @@ export interface WebScreencastOptions {
 
 #### `connect`
 
-Menyambung ke Chromium jarak jauh lewat CDP alih-alih meluncurkannya secara
-lokal, atau ke browser lain yang berbicara CDP, seperti
-[Lightpanda](/integrations/lightpanda) atau [Moli](/integrations/moli) yang
-sedang berjalan.
+Menyambung ke endpoint CDP jarak jauh. Host dapat menjalankan Chromium, build
+CDP dari Firefox atau WebKit, atau browser kompatibel lain seperti
+[Lightpanda](/integrations/lightpanda) atau [Moli](/integrations/moli).
 
 ```ts
 web({ connect: { cdpEndpoint: async () => 'ws://127.0.0.1:9222' } });
 ```
+
+Untuk locator di dalam [closed shadow root](#shadow-dom), jalankan build WebKit
+yang kompatibel pada endpoint jarak jauh. Memasang WebKit secara lokal tidak
+memperbarui endpoint tersebut.
 
 `reconnectEndpoint` memilih masuk ke konteks persisten; lihat
 [Memulihkan transport CDP](#recovering-a-cdp-transport).
 
 Salah satu resolver dapat mengembalikan `{ endpoint, headers }` sebagai
 `CdpTarget` untuk mengautentikasi handshake CDP. Header ini terpisah dari
-`web({ headers })`, yang mengirim header ke aplikasi.
+`web({ app: { headers } })`, yang mengirim header ke aplikasi.
+
+Kredensial di URL endpoint, seperti `http://user:password@host:9222`, dikirim
+ke discovery dan handshake sebagai basic auth, kecuali `headers` menyetel
+`Authorization`.
+
+e2e tidak dapat menyetel skala jendela Chromium yang disambungkan, sehingga
+ketidakcocokan dengan `deviceScaleFactor`, yang bawaannya 1, dapat membuat
+tindakan di dalam iframe lintas situs bersarang gagal dengan `ACTION_FAILED`
+dan membiarkan `longPress()` atau `hover()` bertindak pada elemen yang salah.
+Mulai Chromium tersebut dengan `--force-device-scale-factor` disetel ke nilai
+yang sama dengan `deviceScaleFactor`.
 
 ```ts
 interface WebConnectOptions {
@@ -283,7 +309,8 @@ interface WebConnectOptions {
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_CONFIG` | `connect` tanpa `cdpEndpoint`, atau dengan `cdpEndpoint` berupa string, saat konfigurasi dimuat. Juga `connect` di samping provider `browser`, atau di samping `browser: 'firefox'` atau `'webkit'`. |
+| `INVALID_CONFIG` | `connect` tanpa `cdpEndpoint`, atau dengan `cdpEndpoint` berupa string, saat konfigurasi dimuat. |
+| `INVALID_CONFIG` | `connect` bersama provider browser, `browser: 'firefox'`, atau `browser: 'webkit'`. |
 
 <a id="recovering-a-cdp-transport" />
 
@@ -359,84 +386,101 @@ konteks sebagai gantinya. `app.open({ restart: true })` tetap tersedia.
 
 #### `headers`
 
-Header yang ditambahkan ke setiap permintaan yang dimulai dari origin aplikasi:
-skema, host, dan port dari `app.url`. Permintaan yang dimulai di port lain,
-subdomain, atau host lain tidak mendapatkannya, begitu pula handshake
-WebSocket, bahkan ke origin aplikasi. Pengalihan mempertahankan header awal
-permintaannya ke origin mana pun.
+Header yang dideklarasikan pada `app.headers` dan ditambahkan ke setiap
+permintaan ke origin aplikasi: skema, host, dan port dari `app.url`. Permintaan
+ke port lain, subdomain, atau host lain tidak mendapatkannya, begitu pula
+handshake WebSocket, bahkan ke origin aplikasi. Setiap pengalihan diperiksa
+ulang: pengalihan yang meninggalkan origin aplikasi menghapus header tersebut,
+dan pengalihan yang mendarat di sana menerimanya. Untuk mengirimkannya ke
+target pengalihan di origin lain, cantumkan origin itu di
+[`app.credentialOrigins`](#credentialorigins). Saat pengalihan mengubah POST
+menjadi GET, browser dapat menghapus header body seperti `Content-Type`
+meskipun Anda menyetelnya di `app.headers`.
 
 ```ts
-web({ headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' } });
+web({
+  app: {
+    url: 'https://preview.example.com',
+    headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
+  },
+});
 ```
 
 - Permintaan yang [dilanjutkan](#route) menuju origin yang diizinkan tetap
   membawanya.
 - Nama tidak peka huruf besar-kecil. Header terkonfigurasi menggantikan header
   permintaan dengan nama yang sama.
-- `headers` dan [`app.basicAuth`](#basicauth) adalah cara tes menjangkau
+- Firefox tidak mengirim `Sec-GPC` yang dikonfigurasi, dan WebKit tidak
+  mengirim `Sec-GPC` maupun `DNT`.
+- `app.headers` dan [`app.basicAuth`](#basicauth) adalah cara tes menjangkau
   [pratinjau terlindungi](/web#protected-previews).
 - Lihat [kredensial permintaan](/reference/security#request-credentials).
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_CONFIG` | Entri `user-agent` di samping [`userAgent`](#useragent), atau entri `accept-language` di samping [`locale`](#locale). |
+| `INVALID_CONFIG` | `headers` diteruskan ke `web()` di luar `app`, entri `user-agent` di samping [`userAgent`](#useragent), entri `accept-language` di samping [`locale`](#locale), atau header yang disetel browser sendiri, seperti `Cookie`, `Referer`, `Origin`, `Host`, `Proxy-*`, atau `Sec-*`. `Sec-GPC` dan `Accept-Encoding` diizinkan. Setel cookie dengan [`setCookies`](#setcookies). |
 
 <Note>
-`headers` menonaktifkan cache HTTP browser dan memblokir service worker.
+`app.headers` menonaktifkan cache HTTP browser dan memblokir service worker.
 </Note>
 
 #### `basicAuth`
 
 Autentikasi dasar HTTP, dideklarasikan sebagai
-[`app.basicAuth`](/reference/config#basicauth) milik target. Browser menjawab
+[`app.basicAuth`](/reference/config#basicauth). Browser menjawab
 tantangan `401` dari origin aplikasi dengan kredensial ini. Tantangan dari
-origin lain tidak dijawab kecuali [`credentialOrigins`](#credentialorigins)
+origin lain tidak dijawab kecuali [`app.credentialOrigins`](#credentialorigins)
 mencantumkannya.
 
 ```ts
-import { secrets } from 'e2e';
-
-{
-  engine: web(),
-  app: {
-    url: 'https://staging.example.com',
-    basicAuth: { username: 'staging', password: secrets.get('staging-password') },
-  },
-}
+export default defineConfig({
+  targets: [{
+    engine: web({
+      app: {
+        url: 'https://staging.example.com',
+        basicAuth: { username: 'staging', password: process.env.STAGING_PASSWORD },
+      },
+    }),
+  }],
+});
 ```
 
-Kata sandi dan kredensial base64 pada header `Authorization` yang dihasilkannya
-disamarkan seperti secret terkonfigurasi lainnya. Beri tipe kredensial dengan
-`EngineBasicAuth` dari `e2e/engine`, `{ username: string; password: string
-| Secret }`; `@e2e-dev/web` tidak lagi mengekspor `WebBasicAuth`.
+`password` bertipe `string | undefined` dan harus berupa string biasa minimal
+6 karakter saat target berjalan. Password `undefined` atau kosong dimuat dengan
+bersih agar target yang tidak dipilih tidak merusak eksekusi, lalu gagal dengan
+`INVALID_CONFIG` saat target itu mulai. `web()` menyamarkan kata sandi dan
+token base64 `Authorization` yang dihasilkannya dari keluaran, laporan, trace,
+dan input model. String tidak kosong kurang dari 6 karakter atau referensi
+`secrets.get()` gagal dengan `INVALID_CONFIG` saat konfigurasi dimuat.
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_CONFIG` | `basicAuth` diberikan ke `web()`. |
+| `INVALID_CONFIG` | `basicAuth` diteruskan ke `web()` di luar `app`, `username` kosong atau memuat `:`, `password` tidak kosong kurang dari 6 karakter, referensi `secrets.get()`, `password` tidak disetel atau kosong saat target mulai, atau konteks persisten. |
 
 <Note>
-WebKit tidak dapat membatasi kredensial ke origin pada port bawaan skemanya
-(`https://staging.example.com`) atau dengan host IPv6. Bila origin aplikasi
-atau salah satu di `credentialOrigins` berbentuk demikian, WebKit menjawab
-`401` dari origin mana pun, seperti perilaku bawaan Playwright.
+`basicAuth` menonaktifkan cache HTTP browser.
 </Note>
 
 <Warning>
-Perlindungan secret hanya berlaku untuk teks. Halaman yang merender kata sandi
-di layar tidak disamarkan pada screenshot atau piksel model
+Perlindungan secret hanya berlaku untuk teks. Screenshot dan piksel model
+menampilkan kata sandi saat halaman merendernya
 ([Aturan keamanan](/reference/security#secrets-in-app-basicauth)).
 </Warning>
 
 #### `credentialOrigins`
 
-Origin tambahan yang menerima [`headers`](#headers) dan
-[`basicAuth`](#basicauth), selain milik aplikasi sendiri, seperti API pada host
-lain di balik gerbang yang sama.
+Origin tambahan yang dideklarasikan pada `app.credentialOrigins` yang menerima
+[`app.headers`](#headers) dan [`app.basicAuth`](#basicauth) di luar milik
+aplikasi sendiri, seperti API atau target pengalihan pada host lain di balik
+gerbang yang sama.
 
 ```ts
 web({
-  headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
-  credentialOrigins: ['https://api.staging.example.com'],
+  app: {
+    url: 'https://staging.example.com',
+    headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
+    credentialOrigins: ['https://api.staging.example.com'],
+  },
 });
 ```
 
@@ -445,7 +489,7 @@ mencocokkan permintaan apa pun.
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_CONFIG` | Tanpa `headers` atau `basicAuth`, entri yang bukan origin `http:` atau `https:` tanpa jalur, query, atau fragmen, `*` pada host, atau port `0`. |
+| `INVALID_CONFIG` | `credentialOrigins` diteruskan ke `web()` di luar `app`, tanpa `app.headers` atau `app.basicAuth`, entri yang bukan origin `http:` atau `https:` tanpa jalur, query, atau fragmen, `*` pada host, atau port `0`. |
 
 #### `testIdAttribute`
 
@@ -458,7 +502,7 @@ web({ testIdAttribute: 'data-test' }); // default: 'data-testid'
 
 #### `touchscreen`
 
-Mengemulasi layar sentuh di konteks setiap percobaan agar halaman melihat
+Mengemulasi layar sentuh di Chromium pada konteks setiap percobaan agar halaman melihat
 perangkat sentuh, dengan `navigator.maxTouchPoints > 0`, `'ontouchstart' in
 window`, dan media query yang cocok dengan `(pointer: coarse)` dan
 `(hover: none)`. Opsi ini hanya mengaktifkan sentuhan; tidak mengemulasi
@@ -468,9 +512,6 @@ viewport ponsel, user agent, atau scale factor.
 web({ touchscreen: true }); // default: false
 ```
 
-- Khusus Chromium (termasuk provider CDP berbasis Chromium). Menyetel
-  `touchscreen: true` dengan `browser: 'firefox'` atau `'webkit'` gagal saat
-  konfigurasi dimuat dengan `UNSUPPORTED_CAPABILITY`.
 - `tap()`, `doubleTap()`, `check()`, `uncheck()`, `longPress()`, `dragTo()`,
   `swipe()`, `screen.tapAt()`, `screen.doubleTapAt()`, `screen.swipe()`,
   ketukan tombol pemilih file di `setInputFiles()`, serta ketukan, tekan lama,
@@ -509,7 +550,7 @@ web({ touchscreen: true }); // default: false
 | Melempar | Kapan |
 | --- | --- |
 | `INVALID_CONFIG` | `touchscreen` bukan boolean, atau `touchscreen: true` disetel pada konteks persisten seperti `connect.reconnectEndpoint` atau provider `scope: 'attempt'`. |
-| `UNSUPPORTED_CAPABILITY` | `touchscreen: true` bersama `browser: 'firefox'` atau `'webkit'`, saat konfigurasi dimuat. |
+| `UNSUPPORTED_CAPABILITY` | `touchscreen: true` di Firefox atau WebKit. |
 | `ACTION_FAILED` | Swipe sentuh terlalu pendek untuk menggeser, tidak punya ruang terlihat, atau untuk swipe pada elemen, dimulai di bawah elemen lain. Swipe di antara dua titik hanya memeriksa jarak. |
 | `ACTION_FAILED` | `dragTo()` sentuh yang targetnya berada di luar layar atau tertutup setelah sumber terlihat, karena `dragTo()` tidak men-scroll ke target. |
 | `ACTION_FAILED` | Ketukan, tekan lama, seretan, atau swipe yang terpotong oleh `timeout` tindakan. Sentuhan aktif dibatalkan sebelum tindakan gagal. |
@@ -518,7 +559,7 @@ web({ touchscreen: true }); // default: false
 
 `User-Agent` yang dikirim konteks setiap percobaan dan dilaporkan
 `navigator.userAgent`, untuk aplikasi yang beralih ke mode tes berdasarkan
-penanda di string agent. Di Chromium, string agent ponsel tidak menjadikan
+penanda di string agent. String agent ponsel tidak menjadikan
 halaman sebagai perangkat mobile: di tempat halaman memiliki client hints
 (konteks aman), `navigator.userAgentData.mobile` tetap `false` dan
 `Sec-CH-UA-Mobile` tetap `?0`, seperti di Playwright tanpa `isMobile`.
@@ -545,6 +586,12 @@ dalam menentukan waktu lokal.
 ```ts
 web({ timezoneId: 'Europe/Berlin' }); // default: the machine's
 ```
+
+Nama cocok dalam huruf besar atau kecil apa pun, dan alias seperti `US/Pacific`
+berjalan sebagai zona kanonisnya.
+
+`web({ browser: 'webkit', timezoneId })` gagal dengan `UNSUPPORTED_CAPABILITY`
+hingga `e2e-browser` WebKit mendukung emulasi zona waktu secara penuh.
 
 #### Emulasi media
 
@@ -599,6 +646,9 @@ await screen.navigate('/raffle');
   proyek, atau fungsi.
 - Fungsi tidak dapat menutup (close over) variabel tes. Berikan `arg` JSON
   sebagai gantinya.
+- Setiap skrip berjalan di dalam fungsinya sendiri, seperti di Playwright.
+  `const` tingkat atas tetap lokal bagi skrip itu, dan `return` mengakhirinya.
+  Setel properti `window` untuk berbagi nilai dengan halaman.
 - Skrip yang ditambahkan setelah halaman terbuka berjalan mulai navigasi atau
   muat ulang berikutnya.
 - `context.addInitScript` menerima tiga bentuk yang sama, atau fungsi beserta
@@ -612,7 +662,7 @@ export type WebInitScript = string | { readonly path: string } | (() => unknown)
 
 ### App
 
-`app` pada target web adalah tab-tab browser di `app.url`. `app.open()` membuka
+Fixture `app` pada target web adalah tab-tab browser di `app.url`. `app.open()` membuka
 tab pertama di sana. Jika sudah terbuka, panggilan itu mengaktifkannya tanpa
 bernavigasi. Gunakan `screen.navigate('/')` untuk kembali ke beranda.
 `app.open({ restart: true })` mengganti semua tab dengan satu tab di `app.url`
@@ -620,6 +670,9 @@ dalam konteks browser yang sama. `app.close()` menutup setiap tab dan
 mempertahankan konteksnya: cookie, storage, rute, handler dialog, dan skrip
 init. `screen.navigate()` atau `app.open()` kemudian membuka kembali `screen`
 yang sama. Lihat [`app`](/reference/app).
+
+Setelah Chromium lokal crash, `app.open()` atau `screen.navigate()` meluncurkan
+browser baru dengan cookie dan penyimpanan browser kosong.
 
 ```ts
 await app.open();
@@ -632,9 +685,9 @@ await screen.navigate('/orders'); // the same screen, open again
 
 #### `baseUrl`
 
-`app.baseUrl` mengembalikan `app.url` wajib milik target beserta port eksekusi
-dan tanpa garis miring di akhir. Untuk mengaksesnya pada `WebApp`, impor `test`
-dari `@e2e-dev/web` atau gunakan `createTest(config)`.
+`app.baseUrl` mengembalikan URL aplikasi hasil resolusi (dari `app.url` atau
+`app.service`) tanpa garis miring di akhir. Untuk mengaksesnya pada `WebApp`,
+impor `test` dari `@e2e-dev/web` atau gunakan `createTest(config)`.
 
 ```ts
 const response = await request.get(`${app.baseUrl}/api/users`);
@@ -688,7 +741,7 @@ const conditions = screen.locator(
 - `locator` berhenti pada closed shadow root, yang dapat dijangkau oleh query
   `screen`. Lihat [Shadow DOM](#shadow-dom).
 
-Di Chromium, pembacaan locator yang tidak dipersempit yang mengumpulkan lebih
+Pembacaan locator yang tidak dipersempit yang mengumpulkan lebih
 dari 50.000 elemen kandidat (atau pembacaan tercakup `:scope`/XPath-relatif
 tanpa filter pada dokumen dengan lebih dari 50.000 elemen) gagal tanpa mencoba
 ulang sebagai `ENGINE_FAILURE` alih-alih mengembalikan kecocokan parsial.
@@ -770,14 +823,11 @@ Frame dari situs lain, seperti field kartu yang di-host, memerlukan
 - `agent.act` yang satu-satunya perubahannya ada di dalam frame itu tidak
   pernah merekam [replay](/cache#when-a-recording-is-written).
 
-Di dalam iframe yang dipindahkan atau diskalakan oleh transformasi CSS,
-`boundingBox()`, `tap({ position })`, `click({ position })`, dan
+Di dalam iframe yang transformasi CSS-nya menjaganya tetap tegak dan tidak
+dicerminkan, `boundingBox()`, `tap({ position })`, `click({ position })`, dan
 `locator.screenshot()` cocok dengan tempat elemen tampil di layar. Untuk
 transformasi lain, `boundingBox()` mengembalikan `null`, sedangkan tindakan
-berposisi dan `locator.screenshot()` gagal dengan `LOCATOR_NOT_FOUND`. Chromium
-mendukung transformasi apa pun yang menjaga frame tetap tegak dan tidak
-dicerminkan, sementara Firefox dan WebKit mendukung pergeseran 2D dan skala
-positif.
+berposisi dan `locator.screenshot()` gagal dengan `LOCATOR_NOT_FOUND`.
 
 ```ts
 export interface FrameScreen extends ScreenQueries {
@@ -792,7 +842,7 @@ Error-nya sama pada halaman maupun di dalam frame:
 | --- | --- |
 | `INVALID_LOCATOR` | Selector kosong, di sini atau di `locator` milik frame. |
 | `INVALID_LOCATOR` | `locator` milik frame menerima argumen kedua. |
-| `INVALID_LOCATOR` | Di Chromium, selector cocok dengan satu elemen dan itu bukan iframe, seperti `<div>` placeholder yang memakai id iframe. Langsung gagal, bahkan untuk `toHaveCount(0)`. |
+| `INVALID_LOCATOR` | Selector cocok dengan satu elemen dan itu bukan `<iframe>` atau `<frame>` milik frameset, seperti `<div>` placeholder yang memakai id iframe. Langsung gagal, bahkan untuk `toHaveCount(0)`. |
 | `LOCATOR_NOT_FOUND` | Tidak ada frame yang cocok. |
 | `LOCATOR_AMBIGUOUS` | Beberapa elemen cocok, meskipun hanya satu yang berupa iframe. |
 
@@ -811,7 +861,7 @@ Berikan `waitUntil` untuk memilih event yang menyelesaikan navigasi.
 | --- | --- |
 | `'domcontentloaded'` (bawaan) | Dokumen memicu `DOMContentLoaded`. |
 | `'load'` | Halaman memicu `load`. Gunakan ini untuk mempertahankan penantian bawaan dari `browser.goto()` yang sudah dihapus. |
-| `'networkidle'` | Halaman tidak memiliki koneksi jaringan selama minimal 500 ms. Permintaan latar belakang dapat menahan penantian ini hingga batas waktu habis. |
+| `'networkidle'` | Halaman tidak memiliki koneksi jaringan selama minimal 500 ms. Permintaan latar belakang dapat menahan penantian ini hingga batas waktu habis, kecuali bila hanya hash URL yang berubah pada halaman yang sudah mencapai network idle. |
 
 ```ts
 await screen.navigate('/dashboard', { waitUntil: 'load', timeout: 10_000 });
@@ -891,7 +941,7 @@ const title = await screen.evaluate<string>('document.title');
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_ARGUMENT` | `arg` atau nilai kembalian bukan JSON: string, angka, boolean, `null`, atau array maupun objek biasa dari tipe-tipe tersebut. Instance class, seperti `DOMRect` atau elemen, bukan termasuk: kembalikan `rect.toJSON()` atau field yang Anda butuhkan. |
+| `INVALID_ARGUMENT` | `arg` atau nilai kembalian bukan JSON: string, angka, boolean, `null`, atau array maupun objek biasa dari tipe-tipe tersebut. Objek biasa dari iframe atau `Object.create(null)` dapat digunakan. Untuk instance class atau objek dengan prototipe khusus, salin field yang Anda butuhkan ke objek biasa, atau gunakan `rect.toJSON()` untuk `DOMRect`. Juga bila nilai kembalian memuat lebih dari 268.435.456 nilai, menghitung objek yang dijangkau hasil lebih dari sekali di setiap tempat kemunculannya. |
 | `EVALUATE_FAILED` | Kode yang dievaluasi melempar error, atau halaman mengganti bawaan JavaScript seperti `Map` yang dibutuhkan engine. Error membawa pesannya. |
 | `ACTION_FAILED` | Evaluasi melewati batas waktu. |
 | `ENGINE_FAILURE` | Halaman tertutup atau konteks hilang. |
@@ -915,12 +965,11 @@ await screen.forward({ timeout: 10_000 }); // default: the config's timeout
 Bila tab tidak memiliki halaman ke arah itu, `screen.back()`, `forward`, dan
 `back` milik agent gagal dan tetap di URL saat ini.
 
-Di Chromium dan WebKit, tab baru menyimpan `about:blank` di riwayatnya,
-sehingga `back` dari halaman pertama yang dimuat menuju ke sana alih-alih
-gagal. Firefox tidak, begitu pula tab yang dibuka ke URL dengan
-`target="_blank"` atau `window.open(url)`.
+Tab baru menyimpan `about:blank` di riwayatnya, sehingga `back` dari halaman
+pertama yang dimuat menuju ke sana alih-alih gagal. Tab yang dibuka ke URL
+dengan `target="_blank"` atau `window.open(url)` tidak.
 
-Di Chromium, saat renderer sebuah tab crash, panggilan pada tab langsung gagal
+Saat renderer sebuah tab crash, panggilan pada tab langsung gagal
 dengan `ENGINE_FAILURE` sampai `screen.reload()` atau `screen.navigate()`
 memuat halaman baru di sana. Tindakan yang input-nya sudah terkirim gagal
 dengan `ACTION_FAILED`, karena input mungkin sudah mencapai aplikasi. Panggilan
@@ -948,8 +997,10 @@ await screen.keyboard.insertText('héllo');
 
 - `press` dan `type` menggantikan [keyboard inti](/reference/screen#keyboard)
   dengan milik Playwright. `type` menerima `delay` di antara tombol.
-- `down(key)` menahan tombol sampai `up(key)` melepaskannya, dan `down`
-  berulang mengirim event pengulangan.
+- `down(key)` menahan tombol, dan mengulang `down` mengirim event pengulangan.
+  Memanggil `up(key)` atau `press` apa pun yang menyertakan tombol itu akan
+  melepasnya. Misalnya, `press('KeyA+KeyB')` melepas `KeyA` dan `KeyB` bahkan
+  saat `KeyA` sudah ditahan.
 - `insertText(text)` menyisipkan teks seperti metode input: satu event `input`
   dan tanpa event tombol.
 - Utamakan `locator.press` dan `locator.fill` bila target ada.
@@ -971,15 +1022,19 @@ await screen.mouse.up();
 ```
 
 `move(x, y)` memindahkan pointer, `wheel(deltaX, deltaY)` menggulir, serta
-`down` dan `up` menekan dan melepas tombol utama. Di Chromium, menekan `Escape`
+`down` dan `up` menekan dan melepas tombol utama. Menekan `Escape`
 selama seretan HTML membatalkan seretan, seperti bagi pengguna: halaman
 menerima `dragend` dan tanpa `keydown`, dan `up` tidak menjatuhkan apa pun.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `move` atau `wheel` menerima selain dua angka hingga, atau suatu metode menerima opsi, seperti `button` atau `steps` milik Playwright. |
 
 #### WebMCP
 
 [WebMCP](https://github.com/webmachinelearning/webmcp) adalah API browser
-eksperimental tempat halaman mendaftarkan tool melalui `document.modelContext`
-(`navigator.modelContext` di Firefox). `webMcp` bawaannya `false`; aktifkan di
+eksperimental tempat halaman mendaftarkan tool melalui `document.modelContext`.
+`webMcp` bawaannya `false`; aktifkan di
 `web({ webMcp: true })`. `screen.webMcp` mencantumkan tool yang didaftarkan
 halaman tab ini dan memanggilnya dari kode tes, tanpa melibatkan model, bahkan
 saat tab berada di latar belakang.
@@ -989,7 +1044,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web({ webMcp: true }), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ webMcp: true, app: { url: 'http://localhost:3000' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -1001,11 +1056,10 @@ const result = await screen.webMcp.callTool('add', { a: 2, b: 40 });
 expect(result).toEqual({ content: [{ type: 'text', text: '42' }] });
 ```
 
-- `web({ webMcp: true })` meluncurkan Chromium dengan `--enable-features=WebMCP`,
-  atau Firefox dengan preferensi `dom.modelcontext`-nya. WebKit tidak memiliki
-  WebMCP. Opsi ini hanya untuk browser yang diluncurkan engine: jalankan
-  sendiri browser yang dijangkau lewat [`connect`](#connect) atau provider
-  dengan argumen tersebut.
+- `web({ webMcp: true })` ditujukan untuk Chromium yang diluncurkan secara
+  lokal dan menyetel `--enable-features=WebMCP`. Untuk Chromium yang dijangkau
+  lewat [`connect`](#connect) atau provider, berikan flag tersebut saat Anda
+  memulainya.
 - Halaman harus berada di konteks aman, `https:` atau `localhost`, jika tidak
   ia tidak memiliki `document.modelContext` dan kedua panggilan gagal dengan
   `UNSUPPORTED_CAPABILITY`. Browser yang dijangkau lewat `connect` atau
@@ -1013,20 +1067,18 @@ expect(result).toEqual({ content: [{ type: 'text', text: '42' }] });
 - `listTools()` mengembalikan tool yang terdaftar saat ini, masing-masing
   dengan `name`, `description`, `inputSchema`, dan `annotations` bila halaman
   memberikannya. Halaman yang tidak mendaftarkan apa pun mengembalikan daftar
-  kosong. Urutannya milik browser sendiri dan berbeda antara Chromium dan
-  Firefox.
+  kosong. Urutannya milik browser sendiri.
 - `callTool(name, input)` selesai dengan apa yang dihasilkan `execute` milik
   tool, biasanya objek dengan array `content`. `input` adalah objek JSON; bila
   dihilangkan atau `null`, tool menerima objek kosong. Hasil dengan
   `isError: true` kembali apa adanya, dan tool yang tidak mengembalikan apa pun
   menghasilkan `null`.
-- Objek atau array kembali sebagai JSON-nya, sama di Chromium dan Firefox:
-  properti yang dibiarkan `undefined` tidak ada di dalamnya, dan `Date` di
-  dalamnya menjadi string. Tool yang mengembalikan nilai lain menghasilkan
-  teksnya, diurai bila teks berupa JSON: `'42'` dan `42` sama-sama menghasilkan
-  `42`, dan angka melewati 2^53 kehilangan digit. String kosong menghasilkan
-  `'Operation succeeded'` di Chromium. Kembalikan objek untuk mempertahankan
-  nilai apa adanya.
+- Objek atau array kembali sebagai JSON-nya: properti yang dibiarkan
+  `undefined` tidak ada di dalamnya, dan `Date` di dalamnya menjadi string.
+  Tool yang mengembalikan nilai lain menghasilkan teksnya, diurai bila teks
+  berupa JSON: `'42'` dan `42` sama-sama menghasilkan `42`, dan angka melewati
+  2^53 kehilangan digit. String kosong menghasilkan `'Operation succeeded'`.
+  Kembalikan objek untuk mempertahankan nilai apa adanya.
 - Tool yang membawa halaman ke URL lain mengakhiri panggilan sebelum menjawab.
   Panggilan gagal dengan `ACTION_FAILED` setelah halaman baru dimuat, dan pesan
   menyatakan tool mungkin telah berjalan. Tool yang masih berjalan saat waktu
@@ -1070,7 +1122,7 @@ export interface WebMcpTool {
 | `UNSUPPORTED_CAPABILITY` | Halaman tidak memiliki WebMCP: browser berjalan tanpanya, atau halaman bukan konteks aman. Pesan menyatakan penyebab dan cara memperbaikinya. |
 | `ACTION_FAILED` | `callTool`: halaman tidak mendaftarkan tool dengan nama itu (pesan mencantumkan yang ada), tool melempar error atau mengembalikan nilai yang tidak dapat ditampung JSON (`BigInt` di dalamnya, siklus), atau panggilan berakhir sebelum tool menjawab karena halaman bernavigasi atau waktu habis. Kedua panggilan: tab sudah ditutup, atau waktu habis selagi halaman masih memuat dokumen yang ditujunya sendiri. |
 | `INVALID_ARGUMENT` | `callTool`: `name` bukan string tidak kosong, atau `input` bukan objek JSON. |
-| `INVALID_CONFIG` | `web({ webMcp: true })` bersama `connect`, provider browser, atau WebKit. |
+| `INVALID_CONFIG` | `web({ webMcp: true })` bersama Firefox, WebKit, `connect`, atau provider browser. |
 
 </Fold>
 
@@ -1097,7 +1149,7 @@ tertentu.
   layarnya menjadikannya aktif. Lihat [Tab](#tabs).
 - Setiap panggilan adalah langkah `context.<method>` yang direkam, seperti
   `context.route`.
-- URL relatif diselesaikan terhadap `app.url` milik target, jika tidak
+- URL relatif diselesaikan terhadap `app.url` milik engine, jika tidak
   `APP_URL_REQUIRED`.
 - Dalam rangkaian tes dengan target perangkat, tambahkan `{ platforms: ['web'] }`
   pada tes yang memakai anggota-anggota ini agar runner melewatinya di
@@ -1141,20 +1193,17 @@ Browser tempat tes berjalan, dan versi yang dilaporkan browser tersebut.
 
 ```ts
 test('exports a PDF', async ({ screen, context }) => {
-  test.skip(context.metadata.browser !== 'chromium', 'PDF export is Chromium only');
-  console.log(context.metadata.version); // 159.0.8154.6
+  console.log(context.metadata.browser); // chromium
+  console.log(context.metadata.version); // 161.0.8219.4
   await screen.navigate('/invoice');
 });
 ```
 
-- `metadata.browser` adalah `'chromium'`, `'firefox'`, atau `'webkit'`, nilai
-  dari opsi [`browser`](#browser).
-- Browser yang disambungkan dengan [`connect`](#connect) atau disewa dari
-  provider selalu `'chromium'`: Chrome, Edge, dan server CDP yang bukan
-  Chromium, seperti [Lightpanda](/integrations/lightpanda).
-- `metadata.version` dibaca dari browser yang sedang berjalan. Untuk browser
-  yang disambungkan atau browser cloud, nilainya adalah apa yang dilaporkan
-  endpoint CDP-nya. Opsi [`userAgent`](#useragent) tidak mengubahnya.
+- `metadata.browser` adalah `'chromium'`, `'firefox'`, atau `'webkit'`, dan
+  `metadata.version` adalah versi browser yang sedang berjalan. Keduanya
+  berasal dari `Browser.getVersion` untuk browser lokal,
+  [yang disambungkan](#connect), dan browser cloud. Opsi [`userAgent`](#useragent)
+  tidak mengubahnya.
 - Keduanya adalah properti, bukan langkah, dan dapat dibaca sebelum navigasi
   pertama.
 - Untuk sistem operasi, gunakan `process.platform` bila browser berjalan di
@@ -1184,7 +1233,8 @@ await context.route({ method: 'POST', url: '**/api/orders' }, async (route) => {
 `route.fetch()` mengembalikan `{ url, status, headers, body(), text(), json() }`
 dari upstream beserta header terkonfigurasi bila origin-nya menerimanya, di
 bawah batas waktu tindakan, tanpa memutuskan rute. Panggilan ini tidak
-mengikuti pengalihan. `body()`-nya didekode, sementara `headers`
+mengikuti pengalihan. Ia mengirim `accept-encoding: gzip,deflate,br` kecuali
+header terkonfigurasi menyetelnya. `body()`-nya didekode, sementara `headers`
 mempertahankan `content-encoding` dan `content-length` dari upstream.
 
 - Pola berupa string atau `RegExp`, dibaca seperti [`waitForURL`](#waitforurl)
@@ -1210,16 +1260,22 @@ mempertahankan `content-encoding` dan `content-length` dari upstream.
 - Handler harus memutuskan tepat satu kali, dengan `fulfill`, `continue`,
   `fallback`, atau `abort`.
 - `fulfill` menjawab permintaan. `continue` mengirimkannya ke jaringan dan
-  melewati semua rute lain. `fallback` menyerahkannya ke rute yang didaftarkan
-  sebelum ini, atau ke jaringan bila tidak ada yang cocok. `abort`
-  membatalkannya.
+  melewati semua rute lain. `fallback` langsung kembali dan, setelah handler
+  selesai, menyerahkan permintaan ke rute yang didaftarkan sebelum ini, atau ke
+  jaringan bila tidak ada yang cocok. `abort` membatalkannya.
 - URL `continue` melewati aturan yang sama seperti `screen.navigate` dan harus
   mempertahankan skema permintaan. Header `continue` mengganti setiap header
   permintaan, dengan `headers` terkonfigurasi ditambahkan di atasnya. Header
   `continue` yang disetel ke `undefined` dibuang, termasuk pada pengalihan.
-  Bila URL `continue` meninggalkan origin yang diizinkan, header yang sama
-  dengan nilai `headers` terkonfigurasi juga dibuang; cantumkan origin di
-  [`credentialOrigins`](#credentialorigins) untuk mengirimkannya.
+  Bila URL `continue` atau pengalihan meninggalkan origin yang diizinkan,
+  header yang sama dengan nilai `headers` terkonfigurasi juga dibuang; cantumkan
+  origin di [`credentialOrigins`](#credentialorigins) untuk mengirimkannya.
+- Ketika pengalihan mengubah POST menjadi GET, e2e membuang header
+  `Content-Type`, `Content-Encoding`, `Content-Language`, dan `Content-Location`
+  yang tidak berubah yang disalin dari `route.request.headers`. Nilai baru atau
+  yang diubah dipertahankan, dan [`app.headers`](#headers) ditambahkan jika
+  pengalihan mendarat di origin yang diizinkan. Browser tetap dapat menghapus
+  header-header tersebut.
 - `fulfill` menerima salah satu dari `json`, `body`, atau `path`, atau tidak
   sama sekali untuk body kosong. `body` berupa string atau byte (`Buffer`,
   `Uint8Array`), dikirim apa adanya. `path` menyebut file relatif terhadap root
@@ -1428,6 +1484,10 @@ expect(search.method).toBe('GET');
 - Mengembalikan [`WebRequest`](#route), tipe yang sama dengan `route.request`.
   Header cookie yang ditambahkan browser sendiri hanya ada bila
   [`route`](#route) mencegat permintaan.
+- Saat sebuah rute memanggil `route.continue` dengan override, `WebRequest`
+  yang dikembalikan berubah menjadi permintaan yang dikirim, seperti `request`
+  dari hasil `waitForResponse`. Predikat melihat permintaan sebagaimana dikirim
+  halaman.
 - Predikat berjalan satu kali per permintaan dengan `WebRequest`. Pencocokan
   truthy, predikat async bersamaan, error yang dilempar, dan label trace
   `predicate` bekerja dengan cara yang sama seperti pada
@@ -1465,6 +1525,10 @@ expect(analytics.count).toBe(0);
   tanpa pola untuk merekam setiap permintaan halaman. Predikat di sini harus
   sinkron; gunakan predikat async pada `tracker.waitFor()` untuk membaca body
   selagi mencocokkan.
+- Permintaan yang direkam memiliki header dan body yang sama dengan hasil
+  [`waitForRequest`](#waitforrequest): header cookie milik browser saat
+  [`route`](#route) mencegatnya, dan setelah selesai, override `route.continue`
+  yang dikirim.
 - Merekam permintaan halaman, frame, dan worker, permintaan yang dibatalkan,
   serta aset statis, tetapi bukan fetch milik service worker sendiri.
   Permintaan yang tab-nya ditutup sebelum responsnya tiba dicatat sebagai gagal.
@@ -1572,7 +1636,7 @@ await context.setCookies([{ url: 'http://localhost:3000', name: 'tz', value: 'UT
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_ARGUMENT` | Bukan array, cookie yang tidak diizinkan tipe `Cookie` (tipe field salah, tidak ada atau keduanya `url` dan `domain`/`path`, `domain` bukan host telanjang, `expires` tidak dalam detik, key tidak dikenal), atau di Chromium `sameSite: 'None'` tanpa `secure: true` efektif (`secure: true` eksplisit, atau `url` `https:` dengan `secure` dihilangkan). Tidak ada yang disetel. |
+| `INVALID_ARGUMENT` | Bukan array, cookie yang tidak diizinkan tipe `Cookie` (tipe field salah, tidak ada atau keduanya `url` dan `domain`/`path`, `domain` bukan host telanjang, `expires` tidak dalam detik, key tidak dikenal), atau `sameSite: 'None'` tanpa `secure: true` efektif (`secure: true` eksplisit, atau `url` `https:` dengan `secure` dihilangkan). Tidak ada yang disetel. |
 | `POLICY_DENIED` | Target tidak dapat diurai atau skema terlarang. Tidak ada yang disetel. |
 
 ```ts
@@ -1645,8 +1709,7 @@ await context.setNetwork('online');
 - Mencakup setiap tab, setiap tab yang dibuka sesudahnya, dan service worker
   halaman. Worker tetap dapat menjawab dari cache-nya, sehingga
   `screen.reload()` memuat halaman yang di-cache.
-- Cache HTTP browser juga tetap menjawab. Chromium menyajikan respons yang
-  masih segar, Firefox respons apa pun yang disimpannya, dan WebKit tidak ada.
+- Cache HTTP browser juga tetap menjawab, dengan respons yang masih segar.
   Navigasi ke halaman yang tidak ada di cache akan gagal.
 - Koneksi yang sudah terbuka, seperti event stream, tetap terbuka.
 - Setelah navigasi gagal, Chromium menampilkan halaman error-nya sendiri, dan
@@ -1654,8 +1717,7 @@ await context.setNetwork('online');
 - Bertahan melewati `app.open({ restart: true })` dan `context.storage.clear()`.
   Setiap percobaan dimulai online, termasuk percobaan ulang.
 - Berfungsi sebelum navigasi pertama.
-- Chromium dan WebKit tetap memenuhi permintaan yang dijawab [`route`](#route).
-  Firefox menggagalkannya.
+- Permintaan yang dijawab [`route`](#route) tetap terpenuhi.
 - Dengan [`headers`](#headers) terkonfigurasi, service worker diblokir,
   sehingga tidak ada worker yang menyajikan halaman dari cache.
 - Fixture [`request`](/reference/request) berjalan di proses runner dan tetap
@@ -1744,12 +1806,10 @@ jika pembukanya sudah tidak ada.
 
 - Tab masuk ke daftar ketika halaman pertamanya dimuat. Tautan ke unduhan,
   alamat `mailto:`, atau respons tanpa konten tidak pernah menambah tab.
-- Di Chromium, tab yang pembukanya ditutup sebelum selesai dimuat tetap masuk
-  ke daftar.
-- Screencast merekam tab aktif, satu segmen video per perubahan. Di Chromium,
-  frame yang sudah ditangkap dari tab yang menutup diri sendiri dipertahankan
-  sebagai satu segmen; di Firefox dan WebKit, tab yang menutup diri sendiri
-  tidak menyimpan segmen. Rekaman provider mencakup setiap tab.
+- Tab yang pembukanya ditutup sebelum selesai dimuat tetap masuk ke daftar.
+- Screencast merekam tab aktif, satu segmen video per perubahan. Tab yang
+  menutup diri sendiri mempertahankan frame yang sudah ditangkap sejauh itu
+  sebagai satu segmen. Rekaman provider mencakup setiap tab.
 
 #### `waitForDownload`
 
@@ -1779,7 +1839,8 @@ expect(csv).toContain('Invoice');
 
 | Melempar | Kapan |
 | --- | --- |
-| `ACTION_FAILED` | Unduhan tidak selesai tepat waktu. Pemicu yang selesai tepat waktu tetapi tidak memulai unduhan gagal dengan `no download started within <n>ms; the trigger resolved after <m>ms`. |
+| `ACTION_FAILED` | Unduhan tidak selesai tepat waktu, atau browser membatalkannya, seperti yang dilakukan Chromium ketika server menjawab dengan status error. Pemicu yang selesai tepat waktu tetapi tidak memulai unduhan gagal dengan `no download started within <n>ms; the trigger resolved after <m>ms`. |
+| `ENGINE_FAILURE` | Chromium membatalkan unduhan pada provider browser tanpa [`downloads`](#downloads-on-the-provider). |
 
 Pemicu yang masih berjalan saat batas waktu habis gagal dengan batas waktu
 langkah. Yang melempar error gagal dengan error-nya sendiri.
@@ -1864,14 +1925,29 @@ export interface BrowserClock {
 
 ## Memasang browser
 
-Paket ini mematok `playwright-core` ke satu versi persis. Aplikasi yang
-bergantung pada Playwright sendiri menyimpan salinannya sendiri, dan keduanya
-hanya berbagi cache browser bila versinya cocok.
+e2e mengunduh build yang dipatok untuk browser yang belum tersedia sebelum jam
+tes dimulai.
 
-Browser yang belum ada diunduh satu kali per eksekusi, sebelum jam eksekusi
-mulai berjalan. Untuk memasang browser bagi Playwright yang dipatok engine
-sebagai langkah tersendiri, di CI atau image kontainer, jalankan perintah paket
-ini:
+| Browser | Build | Host yang didukung | Mode |
+| --- | --- | --- | --- |
+| Chromium | [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) | macOS (arm64, x64), Linux (x64, arm64), Windows (x64, arm64, ia32) | Headless dan headed |
+| Firefox, WebKit | Build CDP `e2e-browser` mandiri dari `downloads.e2e.com` | macOS arm64, Linux (x64, arm64), Windows x64 | Headless |
+
+Eksekusi Chromium headless mengunduh headless shell yang lebih kecil. e2e
+memverifikasi unduhan Firefox dan WebKit terhadap hash SHA-256 yang dipatok.
+Menjalankan salah satunya pada host yang tidak didukung atau dengan `--headed`
+gagal dengan `UNSUPPORTED_CAPABILITY`. Windows arm64 menggunakan build Windows
+x64.
+
+Di Linux, Firefox memerlukan glibc 2.39 atau lebih baru (Ubuntu 24.04 ke atas).
+WebKit memerlukan pengguna non-root dan user namespace tanpa hak istimewa untuk
+sandbox `bwrap`-nya. Menjalankannya sebagai root gagal dengan
+`UNSUPPORTED_CAPABILITY`. Firefox dan WebKit gagal dengan
+`UNSUPPORTED_CAPABILITY` untuk URL aplikasi `file:`. Sajikan aplikasi melalui
+HTTP atau HTTPS.
+
+Untuk memasang browser terlebih dahulu di CI atau image kontainer, jalankan
+perintah instalasi.
 
 <CodeGroup>
 ```bash npm
@@ -1887,14 +1963,58 @@ bunx @e2e-dev/web install chromium --with-deps
 ```
 </CodeGroup>
 
-- Sebutkan salah satu dari `chromium`, `firefox`, dan `webkit`. Tanpa nama,
-  perintah ini memasang `chromium`.
-- `--with-deps` juga memasang pustaka sistem yang diperlukan browser di Linux.
-  Bila chromium atau firefox dipasang tanpanya,
-  [`e2e doctor`](/reference/cli#e2e-doctor) gagal pada pemeriksaan `browser`
-  dan peluncuran eksekusi gagal; kedua pesan menyebut pustaka yang hilang dan
-  perintah ini.
-- Perintah keluar dengan exit code milik installer.
+```text
+e2e-web install [chromium|firefox|webkit ...] [--with-deps] [--only-shell]
+```
+
+| Argumen | Efek |
+| --- | --- |
+| `chromium`, `firefox`, `webkit` | Satu atau lebih browser untuk dipasang. Bawaannya `chromium`. |
+| `--with-deps` | Memeriksa dukungan host terlebih dahulu, lalu memasang paket sistem Linux untuk setiap browser terpilih menggunakan `apt-get` (melalui `sudo` kecuali Anda root). WebKit Linux melewati instalasi paket karena menyertakan root filesystem-nya sendiri. |
+| `--only-shell` | Membatasi Chromium hanya ke headless shell. Secara bawaan, memasang Chromium mengunduh headless shell dan build lengkap. |
+
+Perintah keluar dengan `0` saat browser terpasang, `1` saat pemasangan gagal
+atau glibc sistem terlalu tua untuk browser, dan `2` untuk argumen yang tidak
+dikenal.
+
+Di Linux, `--with-deps` memerlukan `apt-get` saat memasang paket sistem. Untuk
+Chromium, flag ini juga memasang `xvfb` dan font tambahan untuk screenshot.
+Jika Chromium dipasang tanpa pustaka sistemnya,
+[`e2e doctor`](/reference/cli#e2e-doctor) gagal pada pemeriksaan `browser` dan
+peluncuran browser gagal. Kedua error menyebut pustaka yang hilang. Jika glibc
+terlalu tua untuk browser, `e2e doctor` menyebut versi yang dibutuhkan dan yang
+Anda miliki, dan eksekusi gagal dengan `UNSUPPORTED_CAPABILITY`. Gunakan rilis
+Linux atau image kontainer yang lebih baru. Untuk build WebKit yang terpasang,
+`e2e doctor` memeriksa apakah `bwrap` dapat membuat user namespace tanpa hak
+istimewa dan memasang `/proc`.
+
+Browser masuk ke satu direktori per pengguna, dipakai bersama proyek-proyek Anda:
+
+| Sistem | Direktori bawaan |
+| --- | --- |
+| macOS | `~/Library/Caches/e2e/browsers` |
+| Linux | `$XDG_CACHE_HOME/e2e/browsers`, atau `~/.cache/e2e/browsers` bila tidak disetel |
+| Windows | `%LOCALAPPDATA%\e2e\browsers` |
+
+- Setel `E2E_BROWSERS_PATH` untuk memakai direktori lain, seperti yang di-cache
+  CI Anda. Setel baik untuk perintah instalasi maupun eksekusi tes. Eksekusi tes
+  menyelesaikan jalur relatif terhadap root proyek, jadi jalankan perintah
+  instalasi dari sana.
+- [Perekaman video](#screencast) lokal memakai `ffmpeg` yang dipatok di cache
+  atau `ffmpeg` sistem dengan `libvpx-vp9`. Jika keduanya tidak tersedia,
+  perekaman pertama mengunduh build yang dipatok ke dalam cache browser yang
+  ditetapkan `E2E_BROWSERS_PATH`. Setel `E2E_FFMPEG_PATH` untuk memakai biner
+  tertentu.
+- Upgrade yang mengubah versi yang dipatok mengunduh build baru dan membiarkan
+  yang lama di direktori. Hapus untuk mengosongkan ruang.
+- Untuk mirror internal, setel `E2E_DOWNLOAD_HOST` ke URL dasar HTTP atau HTTPS
+  seperti `https://mirror.example.com/e2e`. e2e menambahkan jalur arsip asli
+  untuk unduhan Chrome for Testing dan `downloads.e2e.com`.
+- Di balik proxy, setel `NODE_USE_ENV_PROXY=1` bersama `HTTPS_PROXY`.
+
+Error unduhan browser menghentikan eksekusi dengan `BROWSER_INSTALL_FAILED`.
+Jika host tidak memiliki build yang dipatok untuk browser yang dipilih,
+eksekusi gagal dengan `UNSUPPORTED_CAPABILITY`.
 
 ## Browser cloud
 
@@ -2058,8 +2178,8 @@ export default {
       name: 'hosted',
       engine: web({
         browser: hostedBrowsers({ serviceUrl: 'https://browsers.example.com' }),
+        app: { url: 'https://staging.example.com' },
       }),
-      app: { url: 'https://staging.example.com' },
     },
   ],
   workers: 2,
@@ -2217,13 +2337,9 @@ tidak dikumpulkan.
 - Engine mempertahankan pesan lain yang dihasilkan browser, seperti
   pemberitahuan penghentian Chrome dan Content Security Policy.
 - Bila kode melempar nilai yang bukan `Error`, seperti string atau objek biasa,
-  `message` menyimpan seluruh teksnya. Di Chromium, `name` dan `stack` kosong.
-  Objek yang dibuat konstruktor dan memiliki `name` sendiri, seperti
-  `AxiosError` dari versi axios lama, mempertahankan `name` tersebut.
-- Saat penolakan promise yang tidak ditangani terjadi di WebKit, WebKit
-  menyetel `name` ke `Unhandled Promise Rejection`, menaruh nilai yang ditolak
-  sebagai teks di `message` (seperti `Error: rejected`), dan membiarkan `stack`
-  kosong.
+  `message` menyimpan seluruh teksnya, dan `name` serta `stack` kosong. Objek
+  yang dibuat konstruktor dan memiliki `name` sendiri, seperti `AxiosError`
+  dari versi axios lama, mempertahankan `name` tersebut.
 - Saat Anda [menyambung](#connect) ke browser yang sudah ada, `app.logs` dan
   `app.errors` hanya menyertakan pesan yang dicatat selama percobaan di tab
   milik percobaan, mengabaikan keluaran sebelumnya dan tab terbuka lainnya.
@@ -2292,42 +2408,87 @@ karakter tersebut dari setiap nama:
 Saat pembaca semantik melewati batas waktu, observasi agent dapat pulih dengan
 screenshot viewport baru.
 
-- Screenshot menyamarkan field aman di setiap frame yang dapat dijangkau,
-  termasuk open dan closed shadow root.
 - Observasi melaporkan semantik tidak tersedia dan menghapus referensi node
   sebelumnya.
 - Pemulihan memerlukan sisa waktu dalam anggaran operasi. `act`
   mengizinkannya; penilaian memerlukan `vision: true` atau `'only'`.
-- Penyamaran yang gagal, pembatalan, dan error engine berat tetap menghentikan
-  observasi.
+- Pembatalan dan error engine berat tetap menghentikan observasi.
 
 ## surfaceOf
 
-Mengembalikan permukaan Playwright aktif yang terikat pada konteks `web()`
-Firefox atau WebKit, baik `context` milik tes sendiri maupun yang dibuka dengan
-`launch()`.
+Mengembalikan permukaan Chrome DevTools Protocol (CDP) aktif di balik konteks
+`web()`, baik `context` milik tes sendiri maupun yang dibuka dengan `launch()`.
+Gunakan untuk perintah CDP yang tidak dicakup `screen` dan `context`, seperti
+membaca metrik performa Chromium.
 
 ```ts
-import { surfaceOf } from '@e2e-dev/web';
+import { expect } from 'e2e';
+import { surfaceOf, test } from '@e2e-dev/web';
 
-const live = surfaceOf(context);   // PlaywrightLiveSurface | undefined
-live!.page();                      // the active Page of this context
-live!.context();                   // its BrowserContext
+test('the dashboard keeps its heap small', async ({ screen, context }) => {
+  await screen.navigate('/dashboard');
+
+  const page = surfaceOf(context)!.page();
+  await page.send('Performance.enable');
+  const { metrics } = await page.send<{ metrics: { name: string; value: number }[] }>(
+    'Performance.getMetrics',
+  );
+  const heap = metrics.find((metric) => metric.name === 'JSHeapUsedSize');
+  expect(heap?.value ?? Infinity).toBeLessThan(50_000_000);
+});
 ```
 
-- Mengembalikan `undefined` untuk konteks Chromium, karena `web()` menggerakkan
-  Chromium tanpa Playwright, serta untuk konteks dari engine lain dan nilai
-  yang tidak terikat.
+`surfaceOf(context)` mengembalikan `CdpLiveSurface` di Chromium, Firefox, dan
+WebKit. Fungsi ini mengembalikan `undefined` untuk konteks dari engine lain dan
+nilai yang tidak terikat.
+
+| Anggota | Mengembalikan |
+| --- | --- |
+| `page()` | `CdpSession` dari tab aktif. |
+| `browser()` | `CdpSession` dari browser itu sendiri, untuk domain seluruh browser seperti `Target`. |
+| `contextId()` | ID konteks browser. |
+| `targetId()` | ID target dari tab aktif. |
+
+`CdpSession` mengirim perintah dan mendengarkan event:
+
+| Anggota | Deskripsi |
+| --- | --- |
+| `sessionId` | ID sesi. `browser().sessionId` berupa string kosong (`''`). |
+| `send(method, params?)` | Mengirim satu perintah dan selesai dengan hasilnya. Saat tab ditutup dan sesinya terlepas, panggilan yang tertunda maupun berikutnya ditolak. |
+| `on(event, handler)` | Mendengarkan event dan mengembalikan fungsi berhenti berlangganan. |
+| `once(event, predicate?)` | Selesai dengan event berikutnya, atau yang berikutnya yang diterima `predicate`. Ditolak jika sesi ditutup lebih dulu. |
+
+- `page()` dan `targetId()` memerlukan halaman terbuka, jadi panggil
+  `screen.navigate()` atau `app.open()` lebih dulu. Panggil lagi setelah tab
+  aktif berubah.
+- Event hanya tiba saat domainnya aktif (misalnya, setelah
+  `send('Network.enable')`).
+- Engine memakai sesi yang sama. Menonaktifkan domain atau mengubah emulasi
+  melalui satu sesi juga memengaruhi engine.
 - Setiap permukaan tetap terikat pada kliennya sendiri. Menutup konteks itu
-  tidak pernah mengalihkan `live.page()` atau `live.context()` ke klien terbuka
-  lain.
-- Panggilan Playwright langsung tidak direkam sebagai langkah, disamarkan, atau
-  ditutup.
+  tidak pernah mengalihkannya ke klien terbuka lain.
+- Panggilan CDP tidak direkam sebagai langkah, disamarkan, atau ditutup.
+
+```ts
+export interface CdpLiveSurface {
+  readonly page: () => CdpSession;
+  readonly browser: () => CdpSession;
+  readonly contextId: () => string;
+  readonly targetId: () => string;
+}
+
+export interface CdpSession {
+  readonly sessionId: string;
+  send<T = Record<string, unknown>>(method: string, params?: object): Promise<T>;
+  on<T = Record<string, unknown>>(event: string, handler: (params: T) => void): () => void;
+  once<T = Record<string, unknown>>(event: string, predicate?: (params: T) => boolean): Promise<T>;
+}
+```
 
 | Melempar | Kapan |
 | --- | --- |
 | `INVALID_CONFIG` | Anda meneruskan engine `web()`. Teruskan konteksnya sebagai gantinya. Satu engine dapat melayani beberapa klien sekaligus. |
-| `INVALID_STATE` | Akses dipanggil setelah konteks ditutup, atau `page()` sebelum halaman terbuka. |
+| `INVALID_STATE` | Akses dipanggil setelah konteks ditutup, atau `page()` maupun `targetId()` sebelum halaman terbuka. |
 
 ## Terkait
 

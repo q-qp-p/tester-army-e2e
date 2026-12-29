@@ -63,7 +63,7 @@ CI 프로바이더의 테스트 리포트 뷰를 `.e2e/junit.xml`에 연결하�
 
 모든 `agent.act`가 [커밋된 캐시](/cache#commit-the-replay-cache)에서
 리플레이되고 모든 확인이 로케이터를 쓴다면 키를 생략할 수 있습니다. 기록이
-없거나 오래되어 실시간 실행으로 폴백하는 경우와 `agent.assert`, `agent.waitFor`는
+없거나 오래되어 모델 호출로 폴백하는 경우와 `agent.assert`, `agent.waitFor`는
 명시적인 `model`이 필요합니다. 없으면 호출이 `MODEL_UNAVAILABLE`로 실패합니다.
 `--no-cache`를 쓰면 내장 에이전트가 첫 스텝 전에 모델을 확인합니다.
 
@@ -83,7 +83,7 @@ GitHub Actions는 fork 풀 리퀘스트에 시크릿을 넘기지 않습니다.
 
 기본값으로 e2e는 워커 하나, 실패한 테스트 한 번 재시도, 캐시는 읽기만 하고
 쓰지 않습니다. CI는 파일 인자와 `--selection`으로 선택된 파일과 줄의 포커스된
-테스트(`.only`)도 거부하고 `command.reuseExisting`도 무시합니다. 자세한 내용은
+테스트(`.only`)도 거부하고 `server()` 서비스의 `reuseExisting`도 무시합니다. 자세한 내용은
 [CI 기본값](/reference/config#ci)을 보세요.
 
 워커와 재시도 기본값을 바꾸려면 플래그를 쓰세요:
@@ -291,7 +291,9 @@ bunx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdo
 ## 실패 재실행
 
 `--last-failed`는 이전 실행에서 실패한 테스트만 다시 돌립니다
-(`.e2e/report.json`에서 읽음). 같은 CI 스텝에서 이어서 쓸 수 있습니다:
+(`.e2e/report.json`에서 읽음). 이전 실행이 `UNHANDLED_REJECTION`을
+보고한 경우에는 그 실행에서 선택했던 모든 테스트를 다시 돌립니다. 같은
+CI 스텝에서 이어서 쓸 수 있습니다:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

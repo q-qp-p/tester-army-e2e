@@ -38,8 +38,7 @@ export default {
   targets: [
     {
       name: 'notte',
-      engine: web({ browser: notte() }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: notte(), app: { url: 'https://staging.example.com' } }),
     },
   ],
 } satisfies E2EConfig;
@@ -78,7 +77,7 @@ web({
 को एक-दूसरे से अलग रखने के लिए `worker` स्कोप को नए कॉन्टेक्स्ट ही चाहिए। हर
 अटेम्प्ट, रीट्राई भी, एक नए सेशन के डिफ़ॉल्ट कॉन्टेक्स्ट में, उसके पहले टैब पर
 चलता है। हर टेस्ट को नया सेशन शुरू करने की कीमत चुकानी पड़ती है। साथ ही
-[हर अटेम्प्ट वाली लीज़ की सीमाएँ](/reference/web) लागू होती हैं, जिनमें
+[हर अटेम्प्ट वाली लीज़ की सीमाएँ](/reference/web#hosted-browsers) लागू होती हैं, जिनमें
 सेव किए गए सेशन वाली सीमा भी है।
 
 ## सेशन पर नज़र रखें और क्लीनअप करें

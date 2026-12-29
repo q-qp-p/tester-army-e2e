@@ -43,20 +43,16 @@ bun add -d @e2e-dev/smol smolmachines
 Atur `browser` milik target ke `smol()`:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { smol } from '@e2e-dev/smol';
 
 export default {
+  services: {
+    app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost' }),
+  },
   targets: [
-    {
-      name: 'web',
-      engine: web({ browser: smol({ hostPorts: [3000] }) }),
-      app: {
-        url: 'http://localhost:3000',
-        command: { executable: 'npm', args: ['run', 'dev'] },
-      },
-    },
+    { name: 'web', engine: web({ browser: smol({ hostPorts: [3000] }), app: { service: 'app' } }) },
   ],
   workers: 4,
 } satisfies E2EConfig;
@@ -64,7 +60,8 @@ export default {
 
 Di dalam mesin, `localhost` adalah mesin itu sendiri. `hostPorts` mencantumkan
 port di komputer Anda yang dijangkau browser sebagai `localhost`-nya sendiri,
-sehingga `app.url` tetap `http://localhost:3000`.
+sehingga URL yang dihasilkan service `app`, `http://localhost:3000`, juga
+berfungsi di sana.
 
 <Warning>
 `hostPorts` bukan allowlist. Mesin dapat menjangkau port loopback mana pun di
@@ -85,9 +82,8 @@ bawaan, tempat percobaan berjalan. Putuskan koneksi sebelum `prepare` selesai,
 dan biarkan browser tetap berjalan.
 
 <Accordion title="Masuk dengan Playwright">
-Pasang versi `playwright-core` yang dipin `@e2e-dev/web`, 1.66.0 saat ini, dan
-samakan saat Anda melakukan upgrade. pnpm tidak mengizinkan konfigurasi Anda
-mengimpor dependensi dari dependensi.
+Pasang `playwright-core` 1.66.0, versi image Playwright yang dijalankan oleh
+`smol()`.
 
 <CodeGroup>
 ```bash npm
@@ -145,9 +141,9 @@ smol({
 })
 ```
 
-Atur `app.url` ke `http://localhost:<port>` dan jangan deklarasikan
-`app.command`. `setup` dan `start` berjalan di setiap boot mesin, sebelum
-`prepare`.
+Atur `web({ app: { url } })` ke `http://localhost:<port>`, tanpa service
+`server()` untuk aplikasi. `setup` dan `start` berjalan di setiap boot mesin,
+sebelum `prepare`.
 
 | Field `app` | Artinya |
 | ----------- | ------- |

@@ -15,7 +15,7 @@ import { web } from '@e2e-dev/web';
 import { github } from '@e2e-dev/github';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   reporters: ['list', 'junit', github()],
 } satisfies E2EConfig;
 ```
@@ -230,11 +230,13 @@ reporters: ['list', 'ctrf'],
 - Dalam [grup serial](/reference/test#serial), tes dijalankan lagi saat grup
   diulang, sehingga `retries` tetap terisi meskipun tes selalu lulus. Tool
   yang mengartikan `retries` sebagai flakiness akan menghitungnya sebagai
-  flaky, sementara `flaky` tetap tidak diatur. Tes yang dilewati saat
-  percobaan ulang mewakili percobaan yang dilewati itu: tanpa waktu atau
-  lampiran, dan percobaan yang dijalankan tercantum di `retryAttempts`-nya.
-  Tool yang menghitung `retries + 1` jumlah run juga menghitung percobaan
-  yang dilewati.
+  flaky, sementara `flaky` tetap tidak diatur. Percobaan ulang yang gagal
+  diluncurkan tetap berada di riwayat `report.json` milik grup dan tidak
+  dihitung sebagai percobaan ulang tes di CTRF.
+  Tes yang dilewati saat percobaan ulang mewakili percobaan yang dilewati itu:
+  tanpa waktu atau lampiran, dan percobaan yang dijalankan tercantum di
+  `retryAttempts`-nya. Tool yang menghitung `retries + 1` jumlah run juga
+  menghitung percobaan yang dilewati.
 - `status` memakai nilai CTRF: `passed`, `failed`, `skipped`, atau `other`.
   `rawStatus` mempertahankan nilai e2e: `timed-out` menjadi `failed`, dan
   `interrupted` menjadi `other`.
@@ -389,7 +391,7 @@ const upload: Reporter = {
 };
 
 export default {
-  targets: [{ engine: web(), app: { url: 'localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'localhost:3000' } }) }],
   reporters: ['list', upload],
 } satisfies E2EConfig;
 ```
@@ -606,10 +608,11 @@ sendiri. Reporter `json` tidak menyertakannya.
 - Tes yang seharusnya dijalankan ulang tetapi dilewati filter lain tercantum
   di `run.carried` pada percobaan ulang. Isinya adalah hasil terakhir tes,
   grup serial tempat percobaan-percobaannya berada, dan kegagalan
-  `beforeAll` atau `afterAll` yang cakupannya mencakup tes itu, dari run
-  sebelumnya yang melaporkannya.
+  `beforeAll` atau `afterAll` yang cakupannya mencakup tes itu atau
+  `UNHANDLED_REJECTION` yang membuat percobaan ulang wajib menjalankannya, dari
+  run sebelumnya yang melaporkannya.
 - Laporan gabungan menampilkan hasil yang dibawa tersebut sebagai pengganti
-  hasil tidak terpilih dan menghitung kegagalan atau error hook yang dibawa
+  hasil tidak terpilih dan menghitung kegagalan atau error eksekusi yang dibawa
   sebagai bagian dari hasil akhir.
 - Artefak yang dirujuk kedua laporan tersedia di disk di bawah `artifactsRoot`.
 
@@ -619,7 +622,7 @@ sendiri. Reporter `json` tidak menyertakannya.
 - Laporan dari [`e2e merge-reports`](/reference/cli#e2e-merge-reports) tidak
   memiliki `run.shard`. `run.merge`-nya memuat `shardDurationMs`, jumlah
   durasi shard sumber, dan `shards` dalam urutan indeks menaik. Setiap entri
-  berisi `index`, `id`, `status`, `exitCode`, dan `configDigest` shard sumber,
+  berisi `index`, `id`, `status`, `exitCode`, dan `projectDigest` shard sumber,
   serta `ci`, `changes`, `filters`, dan [`systemLoad`](#system-load) jika shard
   tersebut memilikinya.
   `run.ci` milik laporan gabungan adalah run CI dari job yang menjalankan
@@ -690,10 +693,10 @@ type RunEventFact =
   | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; runner; environment; git?; ci?; shard?; targets; agents?; model?; judge?; stepping? }
   | { type: 'plan'; total; files: { file; target; tests }[] } // deprecated
   | { type: 'collected'; total; files: { file; target; tests }[]; repeatEach; tests: CollectedTestInfo[] }
-  | { type: 'notice'; target; message }
+  | { type: 'notice'; target; level: NoticeLevel; source: NoticeSource; message }
   | { type: 'output'; target?; pair?; stream: 'stdout' | 'stderr'; text }
   | { type: 'setup'; step: SetupStep; state: 'started' }
-  | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'reused' | 'failed' | 'timed-out' }
+  | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'failed' | 'timed-out' }
   | { type: 'run-hold'; heldMs: number; heldSince: number | null }
   | { type: 'test-started'; testId; agent; repeat; title; file; serialId; target }
   | { type: 'step'; testId; agent; repeat; target; progress: StepProgress }
@@ -750,14 +753,13 @@ type RunEventFact =
   sehingga tidak memiliki pull request.
 - `setup` mengapit pekerjaan sebelum tes dimulai. `step.kind`-nya adalah
   `collect`, `filter` (salah satu [filter tes](/filters), berdasarkan
-  `name`-nya), `prepare`, `service`, atau `app`. `url` pada langkah `app`
-  adalah URL yang diperiksa probe kesiapan, dengan port bebas yang sudah
-  diisi dan tanpa userinfo atau query. `outcome` bernilai `reused` jika
-  perintah service atau app terhubung ke proses yang sudah melayani URL-nya,
-  `failed` jika filter melempar error atau mengembalikan hasil yang tidak
-  valid, dan `timed-out` jika filter berjalan lebih dari 5 menit.
-- `notice` menyebutkan tujuan barisnya pada `target`: target, `app`,
-  `collect`, `filter` untuk progres dan ringkasan filter tes, atau `run`.
+  `name`-nya), `prepare`, atau `service`. Langkah `service` membawa `name` dan
+  `label` berupa `service "<name>"`. Runner tidak lagi memancarkan jenis `app`
+  yang lama. `outcome` bernilai `failed` jika filter melempar error atau
+  mengembalikan hasil yang tidak valid, dan `timed-out` jika filter berjalan
+  lebih dari 5 menit.
+- `notice` adalah satu baris progres atau peringatan dari luar tes. Bagian
+  [Pemberitahuan](#notices) menjelaskannya.
 - `collected` muncul setelah tes dikumpulkan dan dipilih, sebelum run apa pun
   dimulai. Lihat bagian [Tes yang dikumpulkan](#collected-tests).
 - `plan` sudah usang. Gunakan `collected`, yang mengikutinya dengan nilai
@@ -782,6 +784,32 @@ type RunEventFact =
   yang ingin Anda ubah.
 - Jenis event baru dapat ditambahkan. Tangani jenis yang diketahui dan
   abaikan sisanya; biarkan cabang `default` pada `switch` kosong.
+
+### Pemberitahuan
+
+`level` pada `notice` adalah `info` atau `warning`, `source` menunjukkan asal
+baris tersebut, dan `message` hanya berisi teksnya. Tambahkan sendiri nama atau
+label `warning:` jika Anda mencetaknya:
+
+```ts
+onEvent(event) {
+  if (event.type !== 'notice') return;
+  const { source, level, message } = event;
+  const from = source.kind === 'service' ? `${source.name}: ` : '';
+  console.log(`${level === 'warning' ? 'warning: ' : ''}${from}${message}`);
+},
+```
+
+| `source` | Asal baris | `target` |
+| --- | --- | --- |
+| `{ kind: 'service', name }` | Sebuah [service](/services), berdasarkan namanya. | `service` |
+| `{ kind: 'filter', name? }` | Sebuah [filter tes](/filters). `name` tidak ada saat baris membahas filter secara keseluruhan, seperti jumlah file yang berubah. | `filter` |
+| `{ kind: 'prepare', target }` | Engine yang menyiapkan target sebelum tes, seperti mengunduh browser. | target tersebut |
+| `{ kind: 'collect' }` | File tes yang dilewati eksekusi karena gagal dimuat. | `collect` |
+| `{ kind: 'worker', target }` | Worker saat tes berjalan. `message` biasanya diawali slot worker, seperti `worker 1: booted`. | target tersebut |
+| `{ kind: 'run' }` | Eksekusi itu sendiri, seperti rekaman yang tidak akan dibuatnya. | `run` |
+
+`NoticeLevel` dan `NoticeSource` diekspor dari `e2e`.
 
 ### Tes yang dikumpulkan
 
@@ -808,6 +836,9 @@ interface CollectedTestInfo {
 - `tests` memiliki satu entri untuk setiap kombinasi tes, target, dan agent
   sesuai urutan pemilihan. Tes yang dikeluarkan oleh filter, `--grep`, atau
   shard berstatus `filtered`.
+- `tags` berisi nilai tampilan dengan secret statis terdaftar yang disamarkan.
+  Tag yang berbeda bisa terlihat sama setelah penyamaran. Gunakan tag asli
+  untuk pemilihan.
 - Tes `test` berjalan sebanyak `repeatEach` kali: 1 kali jika
   `--repeat-each` tidak diberikan. Tes `setup` berjalan satu kali.
 - `total` menghitung semua tes yang dikumpulkan run. `files` menghitung tes
@@ -994,8 +1025,8 @@ hello from the test
 - Kedua stream dicetak di tempat yang sama dengan `list`: stdout, atau stderr
   jika digunakan bersama `json`. Tanpa reporter [interaktif](#interactive),
   keluaran dicetak ke stderr sebagaimana adanya.
-- Keluaran saat konfigurasi dimuat dicetak ke stderr sebelum header run. Jika
-  pemuatan gagal, pesan peringatan akan menggantikannya.
+- Keluaran saat konfigurasi dimuat dicetak ke stderr sebagaimana ditulis,
+  sebelum header run.
 - Runner [menyamarkan](/reference/security#redaction) nilai secret.
 - Laporan tidak menyertakan keluaran konsol. Gunakan `expect` atau artefak
   untuk informasi yang perlu dibaca orang lain nanti.

@@ -26,7 +26,7 @@ import { gateway, tool } from 'ai';
 import { z } from 'zod';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       model: gateway('openai/gpt-6-luna-fast'),
@@ -108,7 +108,7 @@ const scripted: StepExecutor = {
 };
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: { default: { executor: scripted } },
 } satisfies E2EConfig;
 ```
@@ -118,11 +118,13 @@ export default {
 | 成员 | 含义 |
 | --- | --- |
 | `ctx.step` | 本次尝试时间线中的 `kind`、指令、参数和 `index`。指令或参数中已配置的机密值会显示为 `<secret:name>`。`secrets.get()` 句柄会以仅包含名称的占位符传入，由 `typeSecret` 填充 |
-| `ctx.observe({ tree, pixels })` | 脱敏后的屏幕文本，可附带节点树和经过遮罩处理的截图 |
+| `ctx.observe({ tree, pixels })` | 脱敏后的屏幕文本，可附带节点树和截图 |
 | `ctx.actions` | 经过检查并记录的操作：`tap`、`doubleTap`、`longPress`、`secondaryTap`、`hover`、`type`、`typeSecret`、`press`、`select`、`check`、`drag`、`scrollTo`、`scrollUntil`、`upload`、`scroll`、`navigate`、`back`、`resize`、`switchTab`、`closeTab`，以及下面的坐标和键盘操作 |
 | `ctx.target` | 测试目标的 `name`、`platform` 和 `verbs`，即其引擎支持的操作。只向模型提供这些操作。当 `tap`、`doubleTap` 和 `secondaryTap` 接受 `{ modifiers }` 时，`tapModifiers` 为 true |
 | `ctx.signal` | 在取消、到达步骤截止时间或发生其他硬停止时中止。截止时间无法停止忽略该信号的工作 |
 | `ctx.replayedPrefix` | 缓存回放先执行了部分步骤时设置。参阅[回放缓存](#replay-cache) |
+| `ctx.recordChecks(proposal)` | 在步骤可录制时设置。将模型提议的检查转换为 [`verify`](#the-verdict) 条目，或返回说明拒绝原因的字符串 |
+| `ctx.verifyOnly` | 当步骤只能读取屏幕并返回[判定结果](#the-verdict)时为 `true`。所有操作都会被拒绝 |
 | `ctx.model`, `ctx.providerOptions` | 智能体配置的模型和 `providerOptions`（如果已设置） |
 | `ctx.agentContext` | 智能体的 `context` 加上测试的 `agentContext` |
 | `ctx.ledger` | 测试中已完成的步骤 |
@@ -131,6 +133,8 @@ export default {
 | `ctx.attachTranscript(text)` | 在 `--debug` 模式下，将模型对话记录附加为 `log` 产物。在结束时调用一次 |
 | `ctx.attachTurns(turns)` | 在步骤上保留裁剪后的模型轮次记录（`{ index, calls, outcome }`）。报告会在失败步骤下显示最后几轮 |
 | `ctx.attachScreenshot(pixels, label)` | 将观察到的像素保留为步骤的 `screenshot` 产物，并解析为其报告 ID |
+
+对于[新鲜输入](/reference/agent#unique)，请将其在 `ctx.step.inputParams` 中的 JSON Pointer 传给 `ctx.actions.typeParam({ id }, '/owner/name')`。它使用与字面填入相同的 `type` 动词，直接填入时返回 `'filled'`，需要键盘输入时返回 `'keyboard'`。回退到键盘输入以及将字符串复制到 `actions.type()` 中都会阻止回放。
 
 `tapAt(point)` 和 `hoverAt(point)` 调用引擎的坐标操作；如果引擎没有对应操作，则对该坐标处列出的控件执行操作。`dragAt(from, to)` 通过引擎的 `dragTo` 指针类型在两点之间拖动。如果没有该类型，但引擎支持 `dragTo` 操作，且两个点落在两个不同的已列出控件上，则按 ID 拖动。其他 `dragAt` 情况都会以 `UNSUPPORTED_CAPABILITY` 失败。`swipeAt(from, to)` 通过 `swipeTo` 指针类型在两点之间滑动。它的起点像 `tapAt` 点位一样记录，回放会从该起点保留滑动路径。`hitTest(point)` 查找某个坐标处的控件，但不执行操作。支持键盘的引擎还提供 `typeText`、`pressKey` 和 `dismissKeyboard`，用于当前聚焦的控件。`upload(target, paths)` 接受相对项目的路径以及[上传策略](/reference/agent#action-tools)中列出的 `sample:` 文件；项目根目录之外的路径或隐藏路径会以 `POLICY_DENIED` 被拒绝，文件不存在则以 `INVALID_ARGUMENT` 失败。
 
@@ -162,11 +166,19 @@ const own: StepExecutor = {
 
 返回 `passed`、`failed` 或 `blocked`，并附带摘要。受阻的判定结果需要错误码，通过的判定结果则不能带错误码。[智能体步骤的工作原理](/agent-steps#how-a-step-ends)列出了这些错误码。只有在相应预算耗尽、超过截止时间或测试被取消时，才能返回 `STEP_BUDGET_EXHAUSTED`、`STEP_TIMEOUT` 或 `CANCELLED`。运行器会以 `MODEL_OUTPUT_INVALID` 拒绝其他用法，以及带错误码的通过判定结果。
 
-对于由执行器自行驱动的模型，`e2e/agent` 中的 `createVerdictTool(ctx.step.kind)` 就是内置智能体的 `complete_step`。向模型提供它的 `tool` 和 `VERDICT_RULES`，然后返回 `verdict()`。在 `act` 步骤中，它会从失败的判定结果中移除 `ASSERTION_INCONCLUSIVE`。
+对于由执行器自行驱动的模型，`e2e/agent` 中的 `createVerdictTool(ctx.step.kind, { checks: ctx.recordChecks ?? false })` 就是内置智能体的 `complete_step`。向模型提供它的 `tool` 和 `VERDICT_RULES`，然后返回 `verdict()`。在 `act` 步骤中，它会从失败的判定结果中移除 `ASSERTION_INCONCLUSIVE`。
+
+通过的 `act` 判定可以包含 `verify`，即一组证明步骤生效的[回放检查](/cache#replay-checks)。e2e 会在保存录制前针对当前屏幕测试这些检查，没有有效检查的步骤不会被缓存。
+
+配合 `ctx.recordChecks` 时，模型可以在 `complete_step` 中发送类似 `{ node: "n42", check: "exact", expected: "Order confirmed" }` 的检查。运行器会将观察到的节点解析为定位器。被拒绝的检查会让判定保持未结束状态以便修正；智能体可以再次检查结果，但不能重复操作。省略 `verify` 可在不录制的情况下完成一个成功的步骤。直接返回 `StepVerdict` 的执行器必须在 `verify` 中提供持久定位器，其类型为 `e2e` 中的 `ReplayCheck`。
+
+`decisionExecutor` 会为该检查选择一个可见文本：状态、警告或日志消息、标题，或者带有测试 ID 的元素上最多 120 个字符的文本。
+
+当 `ctx.verifyOnly` 为 true 时，请检查当前屏幕并返回判定结果，不要重复操作。回放可能在第一个操作前、操作之间或最后一个操作后停止。通过 `ctx.replayedPrefix` 查看已经执行了哪些操作。
 
 ## 回放缓存
 
-`StepExecutor` 上的 `cache` 设置其 `act` 步骤如何使用[回放缓存](/cache)。`assert` 步骤从不缓存。
+`StepExecutor` 上的 `cache` 设置其 `act` 步骤如何使用[回放缓存](/cache)。自定义执行器始终自行运行其 `assert` 步骤。只有内置判定可以[复用断言检查](/cache#assertion-checks)。
 
 默认值 `'inherit'` 遵循配置的缓存模式：已录制的步骤会直接回放，不调用 `runStep`。`'off'` 从不回放或录制。如果执行器自身的历史或内存才是权威来源，请使用此值。
 
@@ -176,9 +188,9 @@ const own: StepExecutor = {
 
 ## 自行驱动页面
 
-在自定义执行器中请使用 `ctx.actions`。它的 `ctx` 描述的是智能体步骤，不暴露 Playwright 页面。
+在自定义执行器中请使用 `ctx.actions`。它的 `ctx` 描述的是智能体步骤，不暴露浏览器页面。
 
-如果需要在 Firefox 或 WebKit 测试中直接访问 Playwright，请将测试的 `context` 传给 [`surfaceOf(context)`](/reference/web#surfaceof)（在直接通过 CDP 驱动浏览器的 Chromium 上返回 `undefined`）。一个引擎可以同时服务多个上下文，因此仅凭引擎本身无法确定对应的页面。直接调用 Playwright 会绕过操作授权和回放。
+在网页端测试中，使用 [`surfaceOf(context)`](/reference/web#surfaceof) 获取其在 Chromium、Firefox 或 WebKit 上的 `CdpLiveSurface`。直接调用 CDP 会绕过操作授权和回放。
 
 ## 提供方密钥
 
@@ -186,7 +198,7 @@ const own: StepExecutor = {
 
 | 函数 | 用途 |
 | --- | --- |
-| `registerProviderKey(name, value)` | 你的智能体用于登录、但未保存在已列出变量中的密钥，例如从它自己的登录文件读取的密钥。此后显示为 `<secret:name>`。`name` 允许字母、数字、`_`、`.` 和 `-`；短于 20 个字符、长于 8,192 个字符或非字符串的值会被忽略。 |
+| `registerProviderKey(name, value)` | 你的智能体用于登录、但未保存在已列出变量中的密钥，例如从它自己的登录文件读取的密钥。此后显示为 `<secret:name>`。`name` 允许字母、数字、`_`、`.` 和 `-`；短于 20 个字符或非字符串的值会被忽略。 |
 | `registerProviderKeys(env)` | 启动智能体所用的环境中（当它不是运行本身的环境时）已列出的变量。 |
 | `redactSecrets(text)` | 在返回之前被你截断或保留的文本。先脱敏：截断后的半个密钥将不再匹配。 |
 | `redactProviderKeys(text)` | 运行已脱敏过的文本（例如 `answer` 问题），在它发出之前使用：仅脱敏当前已知的提供方密钥。 |

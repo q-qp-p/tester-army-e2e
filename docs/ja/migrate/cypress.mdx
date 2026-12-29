@@ -13,7 +13,7 @@ export const migrationPrompt = `このプロジェクトの Cypress テストを
 2. 私が選択済み、または設定済みのプロバイダーをそのまま維持してください。まだ選んでいない場合は、ローカルモデルや API アクセスを提案する前に、どのログインを使うか（Claude Code、Codex、GitHub Copilot、またはその他のサブスクリプション）を私に確認してください。セットアップやテストの記述に進む前に、私の返答を待ってください。API キーがなくても、明示的に依頼された場合のみロケーターのみを使用してください。
 3. 新しく設定を作る場合は、テストプロジェクトで \`npx e2e init --yes --gateway <id>\`（または pnpm、bun の同等コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定します。
 4. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。新しいプロバイダーの場合は設定し、必要なログインコマンドを示してください。サインインを求められたら私の完了を待ってください。
-5. \`cypress.config.*\` を e2e の設定に移してください。\`baseUrl\` と開発サーバーのコマンドはターゲットの \`app\` にします。spec が \`data-cy\` で要素を選ぶ場合は、\`web({ testIdAttribute: 'data-cy' })\` を設定し、\`screen.getByTestId\` で読めるようにしてください。両方のスイートを動かす間は、Cypress をインストールしたままにしてください。
+5. \`cypress.config.*\` を e2e の設定に移してください。\`baseUrl\` は \`web({ app: { url } })\` にし、スイートが起動する開発サーバーは \`server()\` サービスにして \`web({ app: { service } })\` で開きます。spec が \`data-cy\` で要素を選ぶ場合は、\`web({ testIdAttribute: 'data-cy' })\` を設定し、\`screen.getByTestId\` で読めるようにしてください。両方のスイートを動かす間は、Cypress をインストールしたままにしてください。
 6. 依存関係をインストールしてください。
 7. Cypress の E2E spec を一覧にして、最初に移すものを私に確認してください。よく壊れるものや、\`cy.wait(ms)\` で待機するものを提案してください。コンポーネントテストに対応する e2e の機能はないため、Cypress に残してください。
 8. ガイドの表を使い、その spec を \`tests/\` 内の \`.e2e.ts\` に書き換えてください（e2e のデフォルトは \`tests/**/*.e2e.ts\` です）。各行で 1 つの呼び出しを await してください。移す前に「e2e にまだない機能」を確認し、「現在使える方法」を採用するか、テストを Cypress に残して理由を説明してください。\`cy.contains\` が部分一致していた箇所には \`{ exact: false }\` を渡してください。各 \`cy.wait(ms)\` を、待っている状態へのアサーションに置き換えてください。
@@ -37,12 +37,12 @@ e2e は、Cypress のコマンドチェーンを、Node 上で動く非同期の
 
 | Cypress | e2e |
 | --- | --- |
-| `baseUrl`, `start-server-and-test` | ターゲットの `app: { url, command }`。[アプリの起動](/web#starting-your-app)を参照 |
+| `baseUrl`, `start-server-and-test` | `web({ app: { url } })`、または `server()` サービスを `web({ app: { service } })` で開く。[アプリの起動](/web#starting-your-app)を参照 |
 | `data-cy` セレクター | `web({ testIdAttribute: 'data-cy' })` を設定し、`screen.getByTestId` を使用 |
-| `viewportWidth`, `viewportHeight`, `cy.visit(url, { auth, headers })` | `web({ viewport, headers })` と `app: { url, basicAuth }` |
+| `viewportWidth`, `viewportHeight`, `cy.visit(url, { auth, headers })` | `web({ viewport, app: { url, basicAuth, headers } })` |
 | `retries: { runMode: 2, openMode: 0 }` | `retries: process.env.CI ? 2 : 0`。数値のみ |
 | `env`, `Cypress.env()`, `cypress.env.json` | `process.env`。サインインの値は `credentials` と `secrets`。[認証](/authentication)を参照 |
-| `cypress run --browser firefox` | `web({ browser: 'firefox' })` のターゲットを作り、`--target <name>` で実行 |
+| `cypress run --browser firefox` | [`web({ browser: 'firefox' })`](/reference/web#browser) のターゲット |
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -50,8 +50,7 @@ import { web } from '@e2e-dev/web';
 
 export default {
   targets: [{
-    engine: web({ testIdAttribute: 'data-cy' }),
-    app: { url: 'http://localhost:3000' },
+    engine: web({ testIdAttribute: 'data-cy', app: { url: 'http://localhost:3000' } }),
   }],
 } satisfies E2EConfig;
 ```
@@ -106,7 +105,7 @@ describe('todos', () => {
 | `.should($el => ...)` | 複数のアサーションには [`expect(fn).toPass()`](/reference/expect#retrying-a-block)、変化中の単一の値には [`expect.poll`](/reference/expect#polling-a-value) を使用 |
 | `have.text`, `contain`, `have.value`, `have.attr`, `have.length`, `not.exist` | `toHaveText`、`toContainText`、`toHaveValue`、`toHaveAttribute`、`toHaveCount(n)`、`toHaveCount(0)` |
 | `cy.url().should('include', p)`, `cy.title()` | `expect(screen).toHaveURL(/p/)`、`expect(screen).toHaveTitle(t)` |
-| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata)、`context.metadata.browser === 'firefox'`、`context.metadata.version`。Chrome、Edge、Electron はすべて `chromium`。スキップするにはテスト本体で `test.skip(context.metadata.browser === 'firefox', reason)` |
+| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata)（`chromium`、`firefox`、または `webkit`）と `context.metadata.version` |
 | `Cypress.platform`, `Cypress.arch` | `process.platform`、`process.arch`。テストは Node で実行 |
 | `cy.intercept('/api/users', body)` | `context.route('**/api/users', route => route.fulfill({ json: body }))`。アプリの URL を基準に解決される URL の glob |
 | `cy.intercept('POST', '/api/users', body)` | `context.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |

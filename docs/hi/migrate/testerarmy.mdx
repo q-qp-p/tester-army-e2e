@@ -69,10 +69,10 @@ bunx add-mcp --global --name testerarmy https://tester.army/mcp
 
 | TesterArmy | e2e |
 | --- | --- |
-| वेब प्रोजेक्ट `url` | `web()` टारगेट पर `app: { url }` |
-| मोबाइल प्रोजेक्ट और उसके अपलोड किए हुए बिल्ड | `app: { bundleId, appPath }` के साथ `mobile({ platform })` टारगेट। ऐप आप बिल्ड करते हैं, और `app.install()` इसे इंस्टॉल करता है, [मोबाइल](/mobile) देखें |
-| स्टैटिक एनवायरनमेंट (Staging, QA) | हर एनवायरनमेंट के लिए एक टारगेट, हर एक का अपना `app.url`। `--target staging` से कोई एक चलता है |
-| PR प्रीव्यू एनवायरनमेंट | ऐसा CI जॉब जो `app.url` को प्रीव्यू URL पर सेट करे, [प्रोटेक्टेड प्रीव्यू](/web#protected-previews) देखें |
+| वेब प्रोजेक्ट `url` | `web({ app: { url } })` |
+| मोबाइल प्रोजेक्ट और उसके अपलोड किए हुए बिल्ड | `mobile({ platform, app: { bundleId, appPath } })`। ऐप आप बिल्ड करते हैं, और `app.install()` इसे इंस्टॉल करता है, [मोबाइल](/mobile) देखें |
+| स्टैटिक एनवायरनमेंट (Staging, QA) | हर एनवायरनमेंट के लिए एक टारगेट, हर एक का अपना `web({ app: { url } })`। `--target staging` से कोई एक चलता है |
+| PR प्रीव्यू एनवायरनमेंट | ऐसा CI जॉब जो प्रीव्यू URL को `web({ app: { url } })` में पास करे, [प्रोटेक्टेड प्रीव्यू](/web#protected-previews) देखें |
 | `login` क्रेडेंशियल | एक `credentials` एंट्री। TesterArmy पासवर्ड या TOTP सीक्रेट कभी नहीं लौटाता, इसलिए उसे एनवायरनमेंट वेरिएबल से पढ़ें, [ऑथेंटिकेशन](/authentication#credentials) देखें |
 | क्रेडेंशियल `totpSecret` | एक `secrets` एंट्री जिसकी वैल्यू कोड निकालने वाला फ़ंक्शन हो। e2e में TOTP जनरेटर नहीं आता, इसलिए कोई TOTP लाइब्रेरी जोड़ें |
 | क्रेडेंशियल एनवायरनमेंट ओवरराइड | एक `credentials` एंट्री, जिसमें हर एनवायरनमेंट के लिए `E2E_USER_<NAME>_PASSWORD` सेट हो, [किसी एक रन के लिए वैल्यू ओवरराइड करें](/authentication#override-a-value-per-run) देखें |

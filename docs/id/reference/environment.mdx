@@ -94,8 +94,8 @@ Mengaktifkan mode CI:
 
 - Nilai bawaan `retries` dan `workers` adalah `1`.
 - Nilai bawaan `cache` adalah `read-only`.
-- Tes yang difokuskan berstatus `ONLY_IN_CI`.
-- `reuseExisting` pada perintah aplikasi akan diabaikan.
+- Tes yang difokuskan yang dijalankan target terpilih berstatus `ONLY_IN_CI`.
+- `reuseExisting` pada service `server()` akan diabaikan.
 
 ### Cache pemutaran ulang
 
@@ -118,7 +118,7 @@ Menggantikan [`cache.dir`](/reference/config#cache) untuk `e2e run` dan
 
 | Variabel | Contoh | Dibaca sebagai | Dampak |
 | --- | --- | --- | --- |
-| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | Direktori tempat `e2e session` menyimpan soket, metadata bearer-token, dan log crash yang disamarkan; nilai bawaan `$TMPDIR/e2e-session-<uid>` di POSIX atau `%LOCALAPPDATA%\e2e\sessions` di Windows. Di POSIX, harus berupa direktori nyata milik Anda dengan mode `0700`, atau perintah gagal dengan `POLICY_DENIED` |
+| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | Direktori tempat `e2e session` menyimpan soket, metadata bearer-token, dan log crash yang disamarkan; nilai bawaan `$TMPDIR/e2e-session-<uid>` di POSIX atau `%LOCALAPPDATA%\e2e\sessions` di Windows. Di POSIX, harus berupa direktori nyata milik Anda dengan mode `0700`, atau perintah gagal dengan `POLICY_DENIED`, dan cukup pendek untuk jalur soket Unix (104 byte di macOS, 108 di Linux, termasuk nama soket 22 byte), atau `e2e session open` gagal dengan `INVALID_CONFIG` |
 | `LOCALAPPDATA` | `LOCALAPPDATA=C:\Users\ada\AppData\Local` | value | Direktori induk bawaan untuk `e2e session` di Windows (`%LOCALAPPDATA%\e2e\sessions`) ketika `E2E_SESSION_DIR` tidak disetel |
 
 ### Diagnostik
@@ -194,9 +194,10 @@ berakhir:
 | --- | --- | --- | --- |
 | `E2E_DEVICE` | `E2E_DEVICE=emulator-5554` | value | Perangkat lokal (simulator, emulator, atau ponsel) yang digunakan semua target `mobile()`, menggantikan opsi `device`. Target dengan perangkat yang disewa provider mengabaikannya. `e2e run --device` menetapkannya |
 | `AGENT_DEVICE_SESSION` | `AGENT_DEVICE_SESSION=qa` | value | Variabel milik agent-device sendiri. `@e2e-dev/mobile` juga membacanya: setiap target `mobile()` lokal berjalan di dalam sesi agent-device yang sudah terbuka itu, berdasarkan nama atau alamat, pada satu worker, dan membiarkannya tetap terbuka. Nilai ini mengalahkan opsi [`session`](/reference/mobile#session) milik target. Nilai kosong diabaikan, begitu pula target dengan perangkat yang disewa provider |
-| `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Cache browser Playwright yang digunakan oleh hook `provision` engine |
-| `PLAYWRIGHT_SKIP_BROWSER_GC` | `PLAYWRIGHT_SKIP_BROWSER_GC=0` | value | Nilai bawaannya `1` untuk instalasi browser engine sehingga browser lain tetap ada di cache. Nilai `0` mengizinkan instalasi menghapusnya |
-| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | Executable `ffmpeg` berkemampuan VP9 yang digunakan `@e2e-dev/web` (Chromium) dan `@e2e-dev/electron` untuk meng-encode rekaman video `.webm`. Jika tidak disetel, engine memeriksa build tersemat di cache-nya, lalu `PATH`, lalu ffmpeg terpasang milik Playwright (`@e2e-dev/web`), lalu mengunduh build tersemat dari GitHub Releases saat perekaman pertama |
+| `E2E_BROWSERS_PATH` | `E2E_BROWSERS_PATH=~/e2e-browsers` | value | Direktori untuk build browser yang diunduh `@e2e-dev/web`, dan untuk `ffmpeg` yang diunduh `@e2e-dev/web` dan `@e2e-dev/electron`. Nilai bawaan `~/Library/Caches/e2e/browsers` di macOS, `$XDG_CACHE_HOME/e2e/browsers` atau `~/.cache/e2e/browsers` di Linux, dan `%LOCALAPPDATA%\e2e\browsers` di Windows. `e2e run` dan `e2e doctor` menyelesaikan jalur relatif terhadap root proyek, dan perintah instalasi terhadap direktori saat ini. Lihat [Memasang browser](/reference/web#installing-browsers) |
+| `E2E_DOWNLOAD_HOST` | `E2E_DOWNLOAD_HOST=https://mirror.example.com` | value | URL dasar HTTP atau HTTPS yang mengganti origin untuk unduhan browser Chrome for Testing dan `downloads.e2e.com`, sambil mempertahankan jalur arsipnya. Lihat [Memasang browser](/reference/web#installing-browsers) |
+| `HTTPS_PROXY` | `HTTPS_PROXY=http://proxy.example.com:8080` | value | Proxy untuk unduhan browser HTTPS. Memerlukan `NODE_USE_ENV_PROXY=1` |
+| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | Executable `ffmpeg` berkemampuan VP9 yang digunakan `@e2e-dev/web` dan `@e2e-dev/electron` untuk meng-encode rekaman video `.webm`. Jika tidak disetel, engine memeriksa build tersemat di cache-nya, lalu `PATH`, lalu mengunduh build tersemat dari GitHub Releases saat perekaman pertama |
 | `KERNEL_API_KEY` | `KERNEL_API_KEY=<key>` | value | Kunci API yang digunakan `kernel()` dari `@e2e-dev/kernel` untuk membuat browser. Jika tidak disetel, lease browser gagal. Lihat [Kernel](/integrations/kernel) |
 | `NOTTE_API_KEY` | `NOTTE_API_KEY=<key>` | value | Kunci API yang digunakan `notte()` dari `@e2e-dev/notte` untuk memulai sesi. Jika tidak disetel, lease browser gagal. Lihat [Notte](/integrations/notte) |
 | `NOTTE_API_URL` | `NOTTE_API_URL=<url>` | value | URL API Notte yang dipanggil `notte()`. Nilai bawaan `https://api.notte.cc` |
@@ -233,11 +234,11 @@ memulai dan menghentikan sesi simulator. Lihat [Expo Simulators](/integrations/e
 
 ## Variabel yang diwarisi proses aplikasi
 
-Perintah `command` aplikasi menerima `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`,
-`SystemRoot`, dan `COMSPEC`, beserta variabel yang cocok dengan
-`command.inheritEnv` dan semua variabel yang disetel oleh `command.env`.
+Proses [`server()`](/reference/config#server) menerima `PATH`, `HOME`,
+`TMPDIR`, `TMP`, `TEMP`, `SystemRoot`, dan `COMSPEC`, beserta variabel yang
+cocok dengan `inheritEnv`-nya dan semua variabel yang disetel oleh `env`-nya.
 
 Scaffold web generik membaca `APP_URL`, bukan runner. Bila `e2e init` dapat
-menjalankan aplikasi Next.js atau Vite yang terdeteksi, `init` menulis `app.url`
-literal sebagai gantinya. Jika server pengembangan memerlukan `APP_URL`,
-teruskan melalui `command.env`.
+menjalankan aplikasi Next.js atau Vite yang terdeteksi, `init` menulis service
+`server()` bernama `app` sebagai gantinya. Jika server pengembangan memerlukan
+`APP_URL`, teruskan melalui `env` service tersebut.

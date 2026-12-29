@@ -38,7 +38,7 @@ import { web } from '@e2e-dev/web';
 import { htmlReporter } from '@e2e-dev/html-reporter';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   reporters: ['list', htmlReporter()],
   video: 'retain-on-failure',
 } satisfies E2EConfig;
@@ -124,13 +124,19 @@ Artifact'i ya da gömülü bir sayfayı paylaşmadan önce videoları kontrol et
 [Yine de neler sızabilir](/security#what-can-still-leak).
 </Warning>
 
-Bunun yerine tek bir dosya paylaşmak için `htmlReporter({ media: 'embed' })`
-ayarla. Sayfa o zaman ekran görüntülerini ve videoları kendi içinde taşır, bu
-yüzden her kayıtla büyür. Barındırılan bir tarayıcı ya da cihaz hizmetinin
-sakladığı video bağlantı olarak kalır. `media: 'none'` bunları dışarıda bırakır
-ve küçük, yalnızca metin içeren bir sayfa verir.
+Bunun yerine tek bir dosya paylaşmak için `htmlReporter({ media: 'screenshots' })`
+(yalnızca ekran görüntülerini gömer, videoları ve indirmeleri atlar) ya da
+`htmlReporter({ media: 'embed' })` (ekran görüntülerini ve videoları gömer, bu
+yüzden dosya her kayıtla büyür) ayarla. Barındırılan bir tarayıcı ya da cihaz
+hizmetinin sakladığı video bağlantı olarak kalır. `media: 'none'` bunları dışarıda
+bırakır ve küçük, yalnızca metin içeren bir sayfa verir.
 [`htmlReporter()`](/reference/reporters#htmlreporter) bölümü tüm seçenekleri
 listeler.
+
+GitHub Actions üzerinde, etkileşimli raporu doğrudan pull request'in **Artifacts**
+sekmesinde yayınlamak için `htmlReport()` değerini `@e2e-dev/github` paketindeki
+[`github({ artifact: htmlReport() })`](/github#pull-request-artifacts) içine geçir
+(varsayılan olarak ekran görüntüleri gömülü olur ve yerel dosya aktarımı gerekmez).
 
 ## Sıradaki adımlar
 

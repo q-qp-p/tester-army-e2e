@@ -32,7 +32,7 @@ test('GET /api/users returns the seeded users', async ({ request }) => {
 
 ## API 的运行位置
 
-像 `/api/users` 这样的路径会基于测试目标的 `app.url` 解析；如果 URL 声明端口为 `0`，则会使用本次运行选定的端口。因此，同一个文件既可以针对配置中由 `app.command` 启动的应用运行，也可以针对已部署的预览环境运行。开头的 `/` 从来源根路径开始：当 `app.url` 包含路径（例如 `/shop`）时，请写成 ``request.get(`${app.baseUrl}/api/users`)``。
+像 `/api/users` 这样的路径会基于应用的 URL 解析：即引擎的 `app.url`，或其 `app: { service }` 提供的 URL。因此，同一个文件既可以针对由 [`server()`](/reference/config#server) 服务启动的应用运行，也可以针对已部署的预览环境运行。开头的 `/` 从来源根路径开始：当 `app.url` 包含路径（例如 `/shop`）时，请写成 ``request.get(`${app.baseUrl}/api/users`)``。
 
 如果 API 在返回响应后才写入状态，请使用 [`expect.poll`](/reference/expect#polling-a-value) 反复读取，直到匹配器通过。
 
@@ -92,14 +92,27 @@ test('lists my orders', async ({ context, request, screen }) => {
 import type { E2EConfig } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 
-const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+const empty = defineEngine({
+  name: 'empty',
+  version: '1.0.0',
+  platform: 'none',
+  appIdentity: () => 'empty',
+  async start() {
+    return {
+      async launch() {
+        return { baseUrl: 'http://localhost:3000', async dispose() {} };
+      },
+      async dispose() {},
+    };
+  },
+});
 
 export default {
-  targets: [{ name: 'api', engine: empty, app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'api', engine: empty }],
 } satisfies E2EConfig;
 ```
 
-`app.url` 和 [`app.command`](/reference/config#command) 的行为与任何测试目标相同：e2e 会启动该命令、等待 URL 就绪，并基于该 URL 解析 `request` 路径。未设置 `app.url` 时，请向 `request` 传入绝对 URL。
+句柄的 `baseUrl` 用于解析相对 `request` 路径；如果你希望由 e2e 管理 API 进程，可以使用 [`server()`](/reference/config#server) 服务启动它。未设置 `baseUrl` 时，请向 `request` 传入绝对 URL。
 
 该测试目标没有屏幕，因此调用 `app.open()` 和 `screen` 会失败。
 

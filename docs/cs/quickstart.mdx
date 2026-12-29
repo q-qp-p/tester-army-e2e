@@ -87,7 +87,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
 });
 ```
 
@@ -116,7 +116,7 @@ test('app opens', async ({ screen }) => {
 
     <Accordion title="Ukázková konfigurace a test pro iOS">
     Tato konfigurace používá Vercel AI Gateway. Pro Android průvodce nastaví
-    `platform: 'android'` a `app: { bundleId: 'com.android.settings' }`.
+    `mobile({ platform: 'android', app: { bundleId: 'com.android.settings' } })`.
 
 ```ts title="e2e.config.ts"
 import { defineConfig } from 'e2e';
@@ -125,7 +125,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'Settings' } }) }],
   workers: 1,
 });
 ```
@@ -279,8 +279,8 @@ bunx e2e run tests/agent.e2e.ts
 </CodeGroup>
 
 Pokud jsi v průvodci zvolil **Skip for now**, nejdřív [přidej model](/models).
-Přidej `--headed`, pokud chceš webový test sledovat, nebo `--no-cache`, pokud
-chceš místo přehrávání akcí z cache volat model.
+Přidej `--headed`, pokud chceš sledovat běh testu v Chromiu, nebo `--no-cache`,
+pokud chceš místo přehrávání akcí z cache volat model.
 
 ### Nakonfiguruj projekt
 
@@ -289,30 +289,27 @@ mění tato:
 
 | Chceš | Nastav |
 | --- | --- |
-| nasměrovat testy na svou aplikaci | [`app.url`](/reference/config#the-app-under-test), nebo `app.bundleId` na mobilu |
-| spouštět aplikaci spolu s během | [`app.command`](/web#starting-your-app) |
+| nasměrovat testy na svou aplikaci | [`web({ app: { url } })`](/reference/config#the-app-under-test), nebo `mobile({ app: { bundleId } })` |
+| spouštět aplikaci spolu s během | službu [`server()`](/web#let-the-runner-start-it) |
 | použít model | [`agents.default.model`](/models) |
-| testovat více prohlížečů nebo zařízení | pro každý jednu položku [`targets`](/reference/config#targets) |
+| testovat více prohlížečů, velikostí obrazovky nebo zařízení | pro každý jednu položku [`targets`](/reference/config#targets) |
 
 [Reference konfigurace](/reference/config) uvádí všechny klíče, například
 timeouty, opakování, workery, nahrávání a reportery.
 
 <Accordion title="Ukázková konfigurace s běžnými možnostmi">
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-const app = {
-  url: process.env.APP_URL ?? 'http://localhost:3000',
-  command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-};
-
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // One dev server for both targets, reused when one already runs on the port.
+  services: { app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }) },
   targets: [
-    { name: 'chromium', engine: web({ viewport: { width: 1440, height: 900 } }), app },
-    { name: 'firefox', engine: web({ browser: 'firefox' }), app },
+    { name: 'desktop', engine: web({ app: { service: 'app' }, viewport: { width: 1440, height: 900 } }) },
+    { name: 'phone', engine: web({ app: { service: 'app' }, viewport: { width: 390, height: 844 } }) },
   ],
   timeout: 180_000,
   workers: 4,
@@ -321,8 +318,9 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`--target firefox` spustí jeden cíl. Cíle se stejným `command` sdílejí
-jeden serverový proces.
+`--target phone` spustí jeden cíl. Oba cíle otevírají stejnou službu `app`,
+takže sdílejí jeden serverový proces. Pro spuštění Firefoxu nebo WebKitu
+nastav na cíli [`web({ browser })`](/reference/web#browser).
 </Accordion>
 
 ## Co dál

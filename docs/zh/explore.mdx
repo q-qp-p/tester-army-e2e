@@ -56,6 +56,10 @@ bunx e2e explore 'Explore the checkout flow like a first-time buyer and report a
 
 `issue` 会使运行失败，退出码为 1。`warning` 不会。最终报告会将最严重的问题放在前面。每项发现都包含复现步骤，并尽可能附带截图。采取行动前，请将每项发现与其证据核对。其他退出码、JSON 报告和产物路径请参阅 [CLI 参考](/reference/cli#e2e-explore)。
 
+## 屏幕隐藏的错误
+
+在探索过程中，智能体会在提交、保存和加载数据后调用 `read_app_log`，从而将平静 UI 背后隐藏的失败（例如显示“已保存”提示但实际发生 HTTP 500 或未捕获异常）转为以日志行为证据的发现。它会读取自上次读取以来的控制台错误和警告、未捕获异常、失败的请求和 HTTP 错误响应，跳过 `console.log` 输出（这些输出仍保留在报告中）。没有应用日志的引擎会在首次读取时向智能体说明这一点。关于各引擎捕获的内容，请参阅 [`report.json`](/reference/reporters#report-json)。
+
 ## 检查其他屏幕尺寸
 
 如果测试目标的引擎支持调整视口大小（网页端引擎支持），可以在目标中要求检查其他宽度下的布局：
@@ -94,7 +98,7 @@ bunx e2e explore --session admin 'Explore the admin settings and find bugs'
 
 Explore 只运行该准备测试并恢复会话。探索智能体知道应用启动时已登录，因此不会规划登录步骤。
 
-截图会遮盖密码字段。应用在其他任何位置显示的值都会传给模型。参阅[填入机密值后的截图](/reference/security#screenshots-after-a-secret-fill)。
+截图不会被遮盖。应用显示的值（例如点击显示密码开关后的内容）会传给模型。参阅[填入机密值后的截图](/reference/security#screenshots-after-a-secret-fill)。
 
 ## 探索拉取请求（PR）的改动
 
@@ -158,7 +162,7 @@ jobs:
 
 ## 选择测试目标和智能体
 
-Explore 使用 `e2e.config.ts` 中的测试目标、应用命令、模型和智能体。通过 `--target <name>` 和 `--agent <name>` 选择。未指定 `--target` 时，explore 使用第一个测试目标。
+Explore 使用 `e2e.config.ts` 中的测试目标、服务、模型和智能体。通过 `--target <name>` 和 `--agent <name>` 选择。未指定 `--target` 时，explore 使用第一个测试目标。
 
 运行在[你的编码智能体](/subscriptions#use-your-coding-agent)上的智能体会在其上执行探索，无需模型。
 
@@ -181,7 +185,7 @@ behaves clearly differently or worse, and then say what changed:
 `;
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: { model: gateway('openai/gpt-6-luna-fast'), context: vocabulary },
     explorer: { model: gateway('openai/gpt-6-luna-fast'), context: `${vocabulary}\n${reviewed}` },
@@ -210,7 +214,7 @@ Bug Bash 会同时运行多个 `e2e explore` 会话，每个会话负责应用�
 
 ### 开始前
 
-- 确保你的应用可以同时服务多个探索会话。你可以将 `app.command` 设置为 `reuseExisting: true` 以只启动一次应用，或在 URL 中使用端口 `0` 让每次运行获得各自的副本。（在 CI 中，e2e 会忽略 `reuseExisting`，因此请使用端口 `0`。）参阅[启动应用](/web#starting-your-app)。
+- 确保你的应用可以同时服务多个探索会话。未设置 `port` 的 `server()` 服务会为每个探索会话各启动一个使用独立端口的服务器。如果要共享同一个服务器，请在运行探索前自行启动它，或为该服务指定固定 `port` 和 `reuseExisting: true`。（在 CI 中，e2e 会忽略 `reuseExisting`。）参阅[启动应用](/web#starting-your-app)。
 - 在移动端，为每个模拟器配置一个测试目标，让每个探索会话都有自己的设备。
 - 每个探索会话都会发起模型调用，并在结束时打印其 token 用量、费用和耗时。
 - 不要在共享或生产站点上修改数据。

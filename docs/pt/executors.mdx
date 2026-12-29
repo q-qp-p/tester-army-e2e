@@ -152,7 +152,7 @@ export default {
 | Membro | O que é |
 | --- | --- |
 | `ctx.step` | O `kind`, a instrução, os parâmetros e o `index` na linha do tempo da tentativa. O valor de um segredo configurado na instrução ou em um parâmetro aparece como `<secret:name>`. Uma referência de `secrets.get()` chega como um placeholder só com o nome, que `typeSecret` preenche |
-| `ctx.observe({ tree, pixels })` | Texto da tela com dados sensíveis ocultados, com uma árvore de nós opcional e uma captura de tela mascarada |
+| `ctx.observe({ tree, pixels })` | Texto da tela com dados sensíveis ocultados, com uma árvore de nós opcional e uma captura de tela |
 | `ctx.actions` | Ações verificadas e gravadas: `tap`, `doubleTap`, `longPress`, `secondaryTap`, `hover`, `type`, `typeSecret`, `press`, `select`, `check`, `drag`, `scrollTo`, `scrollUntil`, `upload`, `scroll`, `navigate`, `back`, `resize`, `switchTab`, `closeTab` e as ações de ponto e de teclado abaixo |
 | `ctx.target` | O `name`, a `platform` e os `verbs` do alvo, as ações que a engine dele suporta. Ofereça só essas ações ao modelo. `tapModifiers` é verdadeiro quando `tap`, `doubleTap` e `secondaryTap` aceitam `{ modifiers }` |
 | `ctx.signal` | É abortado no cancelamento, no prazo do passo ou em qualquer outra interrupção forçada. O prazo não consegue interromper um trabalho que ignora o sinal |
@@ -338,7 +338,7 @@ ambiente. Cinco funções de `e2e/agent` cobrem o resto:
 
 | Função | Uso |
 | --- | --- |
-| `registerProviderKey(name, value)` | Uma chave com a qual o seu agente faz login e que nenhuma variável listada contém, como uma que ele lê do próprio arquivo de login. Aparece como `<secret:name>` a partir de então. `name` aceita letras, dígitos, `_`, `.` e `-`; um valor com menos de 20 caracteres, com mais de 8.192 ou que não é uma string fica como está. |
+| `registerProviderKey(name, value)` | Uma chave com a qual o seu agente faz login e que nenhuma variável listada contém, como uma que ele lê do próprio arquivo de login. Aparece como `<secret:name>` a partir de então. `name` aceita letras, dígitos, `_`, `.` e `-`; um valor com menos de 20 caracteres ou que não é uma string fica como está. |
 | `registerProviderKeys(env)` | As variáveis listadas de um ambiente com o qual você inicia um agente, quando esse ambiente não é o da própria execução. |
 | `redactSecrets(text)` | Texto que você corta ou guarda antes de retorná-lo. Oculte primeiro: metade de uma chave deixa de corresponder. |
 | `redactProviderKeys(text)` | Texto que a execução já ocultou, como uma pergunta do `answer`, logo antes de sair: só as chaves de provedor conhecidas no momento. |

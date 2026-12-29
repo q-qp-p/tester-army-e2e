@@ -34,7 +34,7 @@ const seedCart = defineTool(
 );
 
 export default {
-  targets: [{ engine: web(), app: { url: APP_URL } }],
+  targets: [{ engine: web({ app: { url: APP_URL } }) }],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: { seedCart } } },
 } satisfies E2EConfig;
 ```
@@ -51,10 +51,10 @@ await expect(screen.getByText('Order confirmed')).toBeVisible();
 エージェントが読み取るツールの結果は最大 400 行または 16 KiB までで、切り詰められた部分が伝えられます。これより大きなオブジェクトの結果は、ツールの `toModelOutput` で整形しない限り、16 KiB で切り詰められた JSON テキストとして渡されます。
 
 <Note>
-組み込み操作（`tap`、`screenshot`、`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording`、`report_finding`）と同じ名前をカスタムツールに付けないでください。予約語を使うと設定の検証で失敗します。ツールは必ず `defineTool` で包み、エージェントの `tools` とカスタムの `executor` を併用しないでください。
+組み込み操作（`tap`、`screenshot`、`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording`、`report_finding`、`read_app_log`）と同じ名前をカスタムツールに付けないでください。予約語を使うと設定の検証で失敗します。ツールは必ず `defineTool` で包み、エージェントの `tools` とカスタムの `executor` を併用しないでください。
 </Note>
 
-シークレットの値はツール定義に含めないでください。ツールの説明や入力スキーマの `description`、`title`、`$comment` テキストに含まれる値は `<secret:name>` に置き換えてエージェントへ渡されます。名前、フィールド名、許可される値、サンプルなど、定義の残りの部分は書かれたまま送信されます。[秘匿が適用されない箇所](/reference/security#where-redaction-stops)を参照してください。
+シークレットの値はツール定義に含めないでください。ツールの説明に含まれる値は `<secret:name>` に置き換えてエージェントへ渡されます。名前と入力スキーマ全体は書かれたまま送信されます。[秘匿が適用されない箇所](/reference/security#where-redaction-stops)を参照してください。
 
 ## 1 回の呼び出しだけにツールを渡す
 
@@ -75,7 +75,7 @@ await agent.act('seed the cart with SKU {sku}, then check out', {
 
 | 注釈 | 意味 |
 | --- | --- |
-| `mutates: true` | 状態を変更します。成否にかかわらず、実行前にステップの操作予算を 1 回分消費し、他の操作と順番に実行されます。[リプレイキャッシュ](/cache)では再生できないため、その部分はエージェントが毎回実行します。 |
+| `mutates: true` | 状態を変更します。成否にかかわらず、実行前にステップの操作予算を 1 回分消費し、他の操作と順番に実行されます。[リプレイキャッシュ](/cache)では再生できないため、リプレイはそこで停止してエージェントに引き継ぎます。 |
 | `mutates: false` | 読み取り専用です。操作予算を消費せず、画面の観測ができます。[キャッシュ実行](#cached-runs)では再度実行されます。 |
 | `platforms: ['ios', 'android']` | そのプラットフォームだけにツールを提供します。省略すると、すべてのターゲットで使えます。 |
 
@@ -109,8 +109,8 @@ const readCode = defineTool(
 
 読み取り専用ツールをリプレイ可能に保つためのポイント:
 
-- **安定したプレーン JSON の入力を使う。** 指示内のテキストや [`unique()`](/reference/agent#unique) パラメーターなど、実行間で変わらない値を渡します。`unique()` の値を数値として渡すとその呼び出しはギャップになるため、ステップをリプレイさせ続けるにはテキストとして渡してください。入力は最大 16 KB のプレーン JSON（各文字列は最大 4,096 文字）でなければならず、`Date` などのクラスインスタンスや、画面・スクリーンショット・現在日時から読み取った値を含めてはいけません。条件を満たさない場合、e2e はその呼び出しをギャップとして記録し、そこで記録を止めます。
-- **安定したプレーン JSON の出力を返す。** タイムスタンプや生成 ID など、実行ごとに変わりステップに不要なフィールドは省きます。ツール出力内の [`unique()`](/reference/agent#unique) 値が実行間で一致するのは、`order-<id>` のような長い文字列の一部ではなく文字列全体がその値である場合だけです。設定済みのシークレットを含む出力や、循環参照・`bigint` など JSON で表現できない値はギャップになります。
+- **安定したプレーン JSON の入力を使う。** 指示内のテキストや通常のパラメーターなど、実行間で変わらない値を渡します。[新しい入力](/reference/agent#unique)とプロジェクトツールを組み合わせたステップはキャッシュされず、毎回の実行でモデルを呼び出します。入力は最大 16 KB のプレーン JSON（各文字列は最大 4,096 文字）でなければならず、`Date` などのクラスインスタンスや、画面・スクリーンショット・現在日時から読み取った値を含めてはいけません。条件を満たさない場合、e2e はその呼び出しをギャップとして記録し、そこで記録を止めます。
+- **安定したプレーン JSON の出力を返す。** タイムスタンプや生成 ID など、実行ごとに変わりステップに不要なフィールドは省きます。設定済みのシークレットを含む出力や、循環参照・`bigint` など JSON で表現できない値はギャップになります。
 - **ギャップになるオプションやパターンを避ける。** `needsApproval` や `toModelOutput` を持つツール、`inputSchema` のないツール、`validate` のない `jsonSchema()` スキーマ、操作や状態変更ツールと同時に実行された呼び出し、[カスタムエグゼキューター](/executors#replay-cache)自身が持ち込むツールでは、e2e は呼び出しをギャップとして記録し、そこで記録を止めます。
 
 <Accordion title="入力、出力、スキーマの注意事項">
@@ -132,7 +132,7 @@ import { email } from './services/email.ts';
 
 export default defineConfig({
   services: { email },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       model: gateway('openai/gpt-6-luna-fast'),
@@ -184,7 +184,7 @@ export default defineConfig({
 
 ## ツールから画面を観測する
 
-読み取り専用ツールは、`getToolContext` を通して、機密情報を秘匿した画面を観測できます。次の例では、ピクセル画像を取得できる場合に、マスキング済みのスクリーンショットをレポートの証拠として保存します。
+読み取り専用ツールは、`getToolContext` を通して、機密情報を秘匿した画面を観測できます。次の例では、ピクセル画像を取得できる場合に、スクリーンショットをレポートの証拠として保存します。
 
 ```ts
 import { defineTool, getToolContext } from 'e2e/agent';
@@ -210,7 +210,7 @@ const captureEvidence = defineTool(
 );
 ```
 
-- `observe()` は、機密情報を秘匿したテキストスナップショットを返します。組み込みエージェントと同じルールで、`tree: true` はノードツリーを、`pixels: true` はマスキング済みのスクリーンショットを追加します。
+- `observe()` は、機密情報を秘匿したテキストスナップショットを返します。組み込みエージェントと同じルールで、`tree: true` はノードツリーを、`pixels: true` はスクリーンショットを追加します。
 - `mutates: true` のツール内では、`observe()` は `POLICY_DENIED` で失敗します。観測は別の読み取り専用ツールで行ってください。
 - `attachScreenshot(pixels, label)` は、画像をステップのアーティファクトに追加し、そのアーティファクト ID を返します。同じラベルを再利用すると、連番のファイル（`evidence-2.png`）になります。
 - [キャッシュ実行](#cached-runs)ではこのツールが再度実行され、返される `evidence` ID は実行ごとに変わるため、リプレイはそこで停止します。ステップをリプレイし続けるには、`{ saved: true }` のような安定した値を返してください。

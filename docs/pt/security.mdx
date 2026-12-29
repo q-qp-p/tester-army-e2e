@@ -6,8 +6,11 @@ description: "Entenda o modelo de segurança do e2e: o que o modelo de IA pode v
 ---
 
 O e2e confia no código que você escreve e trata tudo o que o app mostra como
-não confiável. O conteúdo do app não pode dar ao modelo ferramentas,
-credenciais nem um orçamento maior.
+não confiável. O conteúdo do app não pode dar ao agente embutido ferramentas,
+credenciais nem um orçamento maior. As verificações de ferramentas, as
+referências de segredos e o escopo de credenciais são impostos. A ocultação é
+feita com o melhor esforço: ela evita vazamentos acidentais, mas não conte com
+ela como uma fronteira.
 
 ## Como os segredos ficam fora do modelo
 
@@ -22,13 +25,12 @@ modelo, nos relatórios, na saída do console e nos
 
 ## O que ainda pode vazar
 
-A ocultação compara strings, e as capturas de tela mascaram apenas campos
-seguros:
+A ocultação compara strings, e nada mascara as capturas de tela:
 
-- **Capturas de tela, inclusive as do modelo.** Um segredo genérico preenchido
-  em um campo comum, ou um valor que o app mostra fora de um campo seguro,
-  está na imagem e chega ao seu provedor de modelos. Use credenciais de teste,
-  não segredos de produção.
+- **Capturas de tela, inclusive as do modelo.** Uma imagem mostra o que a tela
+  mostra: um campo de senha como o app o desenha, geralmente pontos, e qualquer
+  segredo em texto puro. Ela chega ao seu provedor de modelos. Use credenciais
+  de teste, não segredos de produção.
 - **Vídeo e downloads.** O vídeo não mascara nada, e um download que não seja
   um arquivo de texto com os segredos ocultados é mantido como foi servido. Se o teste
   digitou uma senha, confira os vídeos e os downloads antes de compartilhá-los.
@@ -40,9 +42,9 @@ seguros:
 - **Valores não preenchidos como segredo.** Só o valor de um segredo
   configurado é ocultado. Um valor que um login define em um cookie não é.
 - **Credenciais de requisição.** Os `app.headers` são enviados em toda
-  requisição que começa na origem do app ou em uma de `app.credentialOrigins`
-  (até requisições iniciadas por uma página de terceiros), e continuam nos
-  redirecionamentos para qualquer origem. `app.basicAuth` responde a um `401` só
+  requisição para a origem do app ou para uma de `app.credentialOrigins`, mesmo
+  quando iniciada por uma página de terceiros. Um redirecionamento para
+  qualquer outra origem os descarta. `app.basicAuth` responde a um `401` só
   dessas origens. Veja [credenciais de
   requisição](/reference/security#request-credentials).
 - **Gravações commitadas.** As entradas do cache guardam os valores digitados
@@ -57,10 +59,9 @@ todos os casos.
 
 O modelo vê a sua instrução, a tela como uma árvore de acessibilidade, a URL
 com dados sensíveis ocultados e registros dos passos anteriores do teste. Ele
-recebe uma captura de tela mascarada quando pede uma ou quando um passo define
-`vision`.
+recebe uma captura de tela quando pede uma ou quando um passo define `vision`.
 
-O modelo só pode agir por ferramentas declaradas. O e2e valida as chamadas de
+O agente embutido só pode agir por ferramentas declaradas. O e2e valida as chamadas de
 ferramenta contra schemas fechados antes de rodá-las (ferramentas embutidas
 sem campos ignoram as chaves extras e rodam) e nunca avalia texto do modelo
 como código. Ações não permitidas (como navegar para `file:`) são bloqueadas.
@@ -80,6 +81,11 @@ armazenamentos, provedores de segredos e serviços, incluindo os processos de
 Rode o código de pull requests não confiáveis em um sandbox externo, sem
 segredos nem tokens de escrita.
 
+O mesmo vale para um agente de código conectado por
+[`acp()`](/subscriptions#what-the-agent-can-use). Ele pode ter ferramentas
+próprias, então são as configurações dele, e não o e2e, que limitam o que o
+conteúdo da página pode levá-lo a fazer.
+
 Um app que o [`@e2e-dev/desktop`](/desktop) inicia recebe só algumas
 variáveis do ambiente da execução, como `HOME` e `PATH` no macOS ou
 `SystemRoot` e `PATH` no Windows, então os seus segredos e as suas chaves de
@@ -98,7 +104,9 @@ vez por dia, `e2e feedback` verifica antes de cada envio, a menos que você pass
 projeto lista.
 
 A engine web baixa os builds que faltam do Chrome for Testing (Chromium) e de
-`downloads.e2e.com` (Firefox e WebKit). Para esses hosts e os destinos das
+`downloads.e2e.com` (Firefox e WebKit). Os downloads do Firefox, do WebKit e do
+`ffmpeg` são verificados contra hashes SHA-256 fixados. O Chromium é fixado só
+pela versão. Para esses hosts e os destinos das
 integrações, veja [Conexões de saída](/reference/security#outbound-connections).
 
 ## Informe uma vulnerabilidade

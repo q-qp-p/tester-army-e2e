@@ -12,7 +12,7 @@ export const migrationPrompt = `Migrasikan tes Android Espresso proyek ini ke e2
 3. Tes e2e berjalan di Node, dengan TypeScript secara bawaan atau JavaScript. Buat proyek tes di folder \`e2e/\` di samping proyek Android.
 4. Untuk konfigurasi baru, jalankan \`npx e2e init --yes --gateway <id> --engine mobile\` di proyek tes (atau padanannya di pnpm atau bun). Pilih \`<id>\` dari \`e2e init --help\` atau \`--gateway none\` untuk locator saja. Sesuaikan atau hapus contoh yang dihasilkan.
 5. Ikuti skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, atau \`node_modules/e2e/skills/e2e/SKILL.md\`). Untuk provider baru, konfigurasikan dan tampilkan perintah login yang diperlukan. Tunggu saya masuk jika diminta.
-6. Porting penyiapan build dan instrumentasi Android ke \`e2e/e2e.config.ts\`: ganti target hasil scaffold dengan target Android yang memakai \`mobile({ platform: 'android' })\` dan \`app: { bundleId, appPath, launchArguments, permissions }\`. Pindahkan kata sandi dan token ke \`credentials\` atau \`secrets\`.
+6. Porting penyiapan build dan instrumentasi Android ke \`e2e/e2e.config.ts\`: ganti target hasil scaffold dengan target Android yang memakai \`mobile({ platform: 'android', app: { bundleId, appPath, launchArguments, permissions } })\`. Pindahkan kata sandi dan token ke \`credentials\` atau \`secrets\`.
 7. Pasang dependensi, lalu jalankan \`npx e2e doctor\` (e2e 0.23.0 atau lebih baru) dan perbaiki yang dilaporkannya.
 8. Daftarkan kelas tes Espresso di bawah \`androidTest/\` dan tanyakan kelas mana yang dipindahkan lebih dulu. Sarankan alur pengguna end-to-end yang bergantung pada \`IdlingResource\` atau rangkaian matcher yang rapuh.
 9. Periksa setiap panggilan Espresso di kelas itu terhadap "Yang belum dimiliki e2e". Pakai entri "Gunakan hari ini" atau "Gunakan sebagai gantinya", atau biarkan tes white-box (seperti \`FragmentScenario\`, fake DI dalam proses, atau \`espresso-intents\`) di Espresso dan beri tahu saya alasannya. Tulis ulang tes sebagai file \`.e2e.ts\` di bawah \`e2e/tests/\`, dimulai dengan \`app.open()\`.
@@ -43,8 +43,8 @@ Untuk migrasi yang berlangsung lintas beberapa sesi, pasang [skill `e2e`](/migra
 
 | Espresso / Gradle | e2e |
 | --- | --- |
-| `applicationId` di `build.gradle.kts` | `app: { bundleId }` pada target |
-| APK debug atau release (`app-debug.apk`) | `app: { appPath }`. Tidak ada APK `androidTest` yang di-build atau dipasang |
+| `applicationId` di `build.gradle.kts` | `mobile({ app: { bundleId } })` |
+| APK debug atau release (`app-debug.apk`) | `mobile({ app: { appPath } })`. Tidak ada APK `androidTest` yang di-build atau dipasang |
 | `testInstrumentationRunnerArguments` | Nilai yang dibaca aplikasi pindah ke `app.launchArguments` (objek berisi nama extra ke nilainya, atau daftar flag `am start`, yang dibaca dari `Intent` peluncuran). Kontrol runner dipetakan terpisah: filter ke `--tag` atau `--grep`, sharding ke `e2e run --shard <index>/<total>`, dan `clearPackageData` ke `context.storage.clear()` |
 | `GrantPermissionRule.grant(...)` | `app.permissions: { camera: 'grant' }`, atau `app.permissions: 'all'` untuk setiap izin runtime yang dideklarasikan manifest |
 | `clearPackageData: true` (Test Orchestrator) | `context.storage.clear()` sebelum `app.open()` di awal tes |
@@ -60,13 +60,15 @@ export default {
   targets: [
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: '../app/build/outputs/apk/debug/app-debug.apk',
-        launchArguments: { e2e: true },
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: '../app/build/outputs/apk/debug/app-debug.apk',
+          launchArguments: { e2e: true },
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -125,11 +127,11 @@ test('signs in', async ({ app, screen }) => {
   di layar dapat menutupi kontrol berikutnya.
 
 Jika serangkaian ketukan berskrip sering rusak, satu tujuan `agent.act` dapat
-menggantikannya. [Cache replay](/cache) merekam tindakannya setelah pemeriksaan
-berikutnya lolos, dan eksekusi berikutnya memutar ulang tindakan itu tanpa
-panggilan model. Kata sandi sebaiknya ditaruh di
-[kredensial yang dikonfigurasi](/authentication), yang tidak pernah dilihat
-model:
+menggantikannya. [Cache replay](/cache) merekam tindakannya setelah langkah
+tersebut lolos dengan pemeriksaan yang membuktikan keberhasilannya, dan
+eksekusi berikutnya memutar ulang tindakan itu tanpa panggilan model. Kata
+sandi sebaiknya ditaruh di [kredensial yang dikonfigurasi](/authentication),
+yang tidak pernah dilihat model:
 
 ```ts
 import { credentials } from 'e2e';
@@ -210,7 +212,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `ActivityScenario.launch(intent)` dengan URI deep link | `screen.navigate('myapp://orders/42')` |
 | `ActivityScenario.launch(intent)` dengan extra | `app.open({ restart: true, launchArguments: { ... } })` |
 | `scenario.recreate()` | Untuk menguji perubahan konfigurasi, putar dengan `context.setOrientation('landscape-left')` lalu kembali. Biarkan tes yang memerlukan pembuatan ulang activity dan pemulihan state tersimpan di Espresso. |
-| `GrantPermissionRule.grant(...)` | `app.permissions` pada target, atau `context.setPermission('location', 'grant')` sebelum `app.open()` |
+| `GrantPermissionRule.grant(...)` | `app.permissions` di dalam `mobile()`, atau `context.setPermission('location', 'grant')` sebelum `app.open()` |
 | `UiDevice.pressHome()`, `UiDevice.pressBack()` | `context.home()`, `screen.back()` |
 | `UiDevice.takeScreenshot()` | `screen.screenshot('label')`, atau `await expect(screen).toHaveScreenshot('name.png')` untuk [perbandingan visual](/visual-testing) |
 | `@Before`, `@After`, `@BeforeClass` | `beforeEach`, `afterEach`, `beforeAll` |

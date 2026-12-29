@@ -220,7 +220,7 @@ que também roda na web declara `platforms: ['ios', 'android']` nesses testes.
 | `driver.isKeyboardShown()` | `screen.keyboard.isShown()`. Ele lê a tela como ela está agora: depois de uma ação que abre ou fecha o teclado, verifique o valor repetidamente com `expect.poll` |
 | `driver.getPageSource()` | `screen.tree()`, ou `screen.debug()` para exibir a árvore |
 | `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport), `{ width, height }` em pontos no iOS e em [pixels independentes de densidade (dp)](/reference/mobile#coordinates) por padrão no Android |
-| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')`, com os campos seguros mascarados |
+| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')` |
 | `startRecordingScreen()`, `stopRecordingScreen()` | `screen.startRecording()`, `screen.stopRecording()`, ou `npx e2e run --video` |
 | `mobile: setPermission`, `mobile: changePermissions` | `context.setPermission('camera', 'grant')`, uma por chamada, antes de o app ser iniciado |
 | `driver.acceptAlert()`, `driver.dismissAlert()` | `context.alert('accept')`, `context.alert('dismiss')` |

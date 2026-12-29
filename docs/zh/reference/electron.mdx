@@ -15,7 +15,7 @@ import type { E2EConfig } from 'e2e';
 import { electron } from '@e2e-dev/electron';
 
 export default {
-  targets: [{ name: 'electron', engine: electron(), app: { appPath: '.' } }],
+  targets: [{ name: 'electron', engine: electron({ app: { appPath: '.' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -39,7 +39,7 @@ test('opens settings in its own window', async ({ app, context, screen }) => {
 
 ### 选项
 
-`electron(options)` 用于配置引擎如何启动 Electron 以及读取其窗口。应用本身通过测试目标的 `app` 字段配置；详见[被测应用](#the-app-under-test)。
+`electron(options)` 通过 `app` 接收被测应用，并配置引擎如何启动 Electron 以及读取其窗口；详见[被测应用](#the-app-under-test)。
 
 ```ts
 electron({ executablePath: 'dist/mac/MyApp.app/Contents/MacOS/MyApp', env: { APP_ENV: 'test' } });
@@ -61,6 +61,7 @@ electron({ executablePath: 'dist/mac/MyApp.app/Contents/MacOS/MyApp', env: { APP
 
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
+| [`app`](#the-app-under-test) | `{ appPath?, launchArguments? }` | - |
 | [`executablePath`](#executablepath) | `string` | 项目中的 `electron` |
 | [`env`](#env) | `Record<string, string>` | `{}` |
 | [`cwd`](#cwd) | `string` | 项目根目录 |
@@ -75,11 +76,12 @@ readonly executablePath?: string | undefined;
 ```
 
 ```ts
-electron(); // default: the project's electron package
+electron({ app: { appPath: '.' } }); // default: the project's electron package
 electron({ executablePath: 'dist/win-unpacked/MyApp.exe' });
 ```
 
 - 指向打包应用的可执行文件，或你自己的 Electron 可执行文件。相对路径相对于项目根目录解析。
+- 未设置 `app.appPath` 时，该路径将用于为应用命名，因此除非你设置了测试目标的 [`appIdentity`](/reference/config#appidentity)，否则每个操作系统会各自维护录制记录。即便设置了，在 `file:` 窗口中录制的步骤也仅在应用位于相同路径时才能回放。在所有操作系统上保持一致的 `app://` URL 则可以匹配。
 - 在 macOS 上，请指向应用包内的可执行文件，而不是 `.app` 目录。
 - 在 Windows 上，请指向应用的 `.exe`，而不是目录或快捷方式。通过 Squirrel 安装程序（`electron-winstaller`，Electron Forge 的默认方式）安装的应用会在 `app-<version>` 目录旁边保留一个同名启动器：请指向版本目录里面的 `.exe`。
 - 使用默认值时，如果 `electron` 包的可执行文件缺失（Electron 45 及更高版本在首次使用前均如此），引擎会在首个测试前自动下载它。共享同一个 `electron` 包的并发运行会等待下载完成，包括 `ELECTRON_OVERRIDE_DIST_PATH` 指向该包的 `dist` 目录的情况。如果覆写路径指向独立安装目录，则会立即启动；若覆写目录中没有可执行文件，则会以 `INVALID_CONFIG` 失败而不会下载，除非该目录就是包的 `dist` 且安装尚未完成。打包应用最低兼容至 Electron 22。
@@ -168,15 +170,14 @@ electron({ touchscreen: true }); // default: false
 
 #### 被测应用
 
-应用配置位于测试目标的 `app` 字段，通用说明见[被测应用](/reference/config#the-app-under-test)。
+`electron({ app })` 接收应用配置，各字段通用说明见[被测应用](/reference/config#the-app-under-test)。
 
 ```ts title="e2e.config.ts"
 export default {
   targets: [
     {
       name: 'electron',
-      engine: electron(),
-      app: { appPath: '.', launchArguments: ['--no-update-check'] },
+      engine: electron({ app: { appPath: '.', launchArguments: ['--no-update-check'] } }),
     },
   ],
 } satisfies E2EConfig;
@@ -186,19 +187,19 @@ export default {
 - [`app.launchArguments`](/reference/config#launcharguments) 包含每次启动附带的开关参数：既可以是应用自定义参数，也可以是 Electron 或 Chromium 参数（例如 `--lang=en-US`）。
 - 引擎不会自动启动应用：测试必须先调用 [`app.open()`](#open)。引擎会等待一个窗口加载完成。任意窗口都算数，因此启动画面可能会先关闭，随后 `screen` 读取已加载的窗口，并在整个测试期间始终指向该窗口。请在启动前准备好 `userDataDir` 和 `onDialog`。
 - 每个测试都从各自独立且空白的用户数据目录开始，并在测试结束时退出应用。[`app.open({ restart: true })`](#open) 在同一份数据上重启应用，`context.storage.clear()` 则清空数据并使应用保持关闭状态。
-- [`screen.back()`](/reference/screen#screen-back) 等待该窗口历史记录中的上一页。如果没有上一页，会以 `ACTION_FAILED` 失败。`screen.navigate()` 会以 `UNSUPPORTED_CAPABILITY` 拒绝。
+- [`screen.back()`](/reference/screen#screen-back) 等待该窗口历史记录中的上一页。如果没有上一页或页面未加载，会以 `ACTION_FAILED` 失败。`screen.navigate()` 会以 `UNSUPPORTED_CAPABILITY` 拒绝。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
 | `INVALID_CONFIG` | 加载配置时：设置了 `app.url`、`app.bundleId` 或 `app.permissions`；`app.appPath` 和 `executablePath` 均未设置；或 `app.launchArguments` 中包含了由引擎保留的开关参数（见[启动参数](#launch-arguments)）。 |
 | `INVALID_CONFIG` | 启动工作进程时：`app.appPath` 未指向二进制文件可运行的应用。错误消息会说明路径的问题。 |
-| `APP_NOT_OPEN` | 应用在打开窗口前退出，或在打开第一个窗口后立即退出。错误消息会引用应用输出到 stderr 的最后几行；超过 500 个字符的行只显示其长度。 |
+| `APP_NOT_OPEN` | 应用在打开窗口前退出，或在打开第一个窗口后立即退出。错误消息会引用应用输出到 stderr 的最后几行；超过 500 个字符的行只显示其长度，另一个进程仍保持 stderr 打开时没有换行符的最后一行也是如此。 |
 | `APP_NOT_OPEN` | 在启动超时内没有窗口加载页面：应用未打开任何窗口、窗口未加载内容，或 Electron 始终未就绪。错误消息会指明具体情况，并在 macOS 上提示可能等待钥匙串弹窗的应用添加 `--use-mock-keychain`。 |
 | `ENGINE_FAILURE` | 操作系统拒绝启动该可执行文件。 |
 
 #### 启动参数
 
-引擎在启动每个应用时都会在测试目标的 `app.launchArguments` 和测试的 [`app.open({ launchArguments })`](#open) 之前添加自带的开关参数，并在 macOS 上在它们之后额外添加一个参数。参数解析严格的应用必须允许这些参数。
+引擎在启动每个应用时都会在 `app.launchArguments` 和测试的 [`app.open({ launchArguments })`](#open) 之前添加自带的开关参数，并在 macOS 上在它们之后额外添加一个参数。参数解析严格的应用必须允许这些参数。
 
 | 开关参数 | 用途 |
 | --- | --- |
@@ -212,7 +213,7 @@ export default {
 | `--touch-events=enabled` | 仅在 [`touchscreen`](#touchscreen) 为 `true` 时添加：使每个窗口从第一条脚本开始就启用触摸事件。 |
 | `-ApplePersistenceIgnoreState YES` | 仅在 macOS 上添加到你的参数之后：防止应用被引擎终止后在下次启动时弹出询问是否重新打开窗口的模态警告。macOS 仅识别两个独立参数的形式，因此应用的 `process.argv` 会以 `-ApplePersistenceIgnoreState` 和非开关参数 `YES` 结尾。若应用会将剩余参数当作文件或 URL 打开，必须跳过这两项。 |
 
-`app.launchArguments` 和 `app.open({ launchArguments })` 不得设置 `--user-data-dir`、`--inspect`、`--inspect-brk`、`--inspect-brk-node`、`--inspect-port`、`--debug-port`、`--inspect-publish-uid`、`--remote-debugging-port` 或 `--remote-debugging-pipe`（无论前缀为 `-`、`--` 或 Windows 上的 `/`，也不区分大小写）：这些参数由引擎独占。
+`app.launchArguments` 和 `app.open({ launchArguments })` 都接受不含 NUL 字符的字符串列表。引擎保留 `--user-data-dir`、`--inspect`、`--inspect-brk`、`--inspect-brk-node`、`--inspect-port`、`--debug-port`、`--inspect-publish-uid`、`--remote-debugging-port` 和 `--remote-debugging-pipe`（无论前缀为 `-`、`--` 或 Windows 上的 `/`，也不区分大小写）。
 
 #### 环境变量
 
@@ -230,16 +231,15 @@ export default {
 
 | 契约成员 | Electron 上的支持情况 |
 | --- | --- |
-| `observe` | 窗口页面，采用 `web()` 相同的角色和名称读取方式：`screen` 对应第一个窗口，智能体对应活动窗口。当窗口显示应用目录之外的 `file:` 页面时，不执行任何观察；详见[安全](#security)。 |
+| `observe` | 窗口页面，采用 `web()` 相同的角色和名称读取方式：`screen` 对应第一个窗口，智能体对应活动窗口。 |
 | `perform` | `tap`、`doubleTap`、`multiTap`、`secondaryTap`、`longPress`、`fill`、`clear`、`press`、`check`、`uncheck`、`focus`、`blur`、`hover`、`scrollIntoView`、`selectOption`、支持路径或内存文件的 `setInputFiles`、`dragTo`、`swipe`，以及点击 `modifiers`。`scrollTo` 返回 `UNSUPPORTED_CAPABILITY`。`press` 支持命名按键和美式键盘字符；其他字符返回 `UNSUPPORTED_CAPABILITY`。 |
 | `performAt` | 在窗口坐标处执行 `tap`、`doubleTap`、`secondaryTap`、`longPress`、`hover`、`dragTo`、`swipe` 和 `swipeTo`。 |
 | `keyboard` | 向窗口中当前获得焦点的元素发送 `type` 和 `press`：[`screen.keyboard`](#keyboard) 作用于该屏幕对应的窗口，智能体作用于活动窗口。 |
 | `screens` | 每个窗口都是测试 [`context` 的一个屏幕](/reference/context)：提供 `context.screens()` 和 `context.waitForScreen()`，并在每个屏幕上提供 `title`、`url`、`locator`、`evaluate`、`isClosed`、`activate` 和 `close`。不提供 `newScreen`：只有应用自身能打开窗口。`launch({ name })` 会在独立的用户数据目录上启动第二个应用进程。 |
 | `locate` | 全部 `screen` 查询，以及通过 [`screen.locator()`](/reference/context#screen-locator) 使用 CSS 选择器。 |
 | `measureViewportIntersection` | [`toBeInViewport`](/reference/expect#tobeinviewport)。 |
-| `validate` | 详见[被测应用](#the-app-under-test)。 |
 | `back`、`openApp`、`closeApp`、`reset` | `app.open()` 启动应用。`app.open({ restart: true })` 重新启动。`app.close()` 退出应用。智能体可以切换窗口，并关闭除最后一个之外的所有窗口。 |
-| `artifacts` | 窗口截图（或带 `fullPage` 的整页截图，密码字段会被涂黑），以及保存为 `video/video.webm` 的视频。测试在同一尝试中稍后启动的录制保存为 `video/video-part<n>.webm`。 |
+| `artifacts` | 窗口截图（或带 `fullPage` 的整页截图），以及保存为 `video/video.webm` 的视频。测试在同一尝试中稍后启动的录制保存为 `video/video-part<n>.webm`。 |
 | `storage` | 未声明。`test.setup` 和 `session:` 不可用。 |
 
 </Fold>
@@ -306,7 +306,7 @@ await app.open({ restart: true }); // fresh, with the target's defaults
 | `cwd` | `string` | 引擎的 `cwd` |
 | `timeout` | `number` | 测试的 `timeout` |
 
-- `launchArguments` 追加在测试目标的 `app.launchArguments` 之后。
+- `launchArguments` 追加在引擎的 `app.launchArguments` 之后。
 - `env` 覆盖引擎的 [`env`](#env)。`cwd` 替代引擎的 [`cwd`](#cwd)，可为绝对路径或相对于项目根目录的路径。
 - 覆写仅对本次启动生效。关闭后的 `app.open()` 和 `app.open({ restart: true })` 都使用测试目标的默认值。
 - 当应用正在运行时，传入 `launchArguments`、`env` 或 `cwd` 需要同时设置 `restart: true`。
@@ -316,7 +316,7 @@ await app.open({ restart: true }); // fresh, with the target's defaults
 | `POLICY_DENIED` | 选项任意位置包含机密值。 |
 | `INVALID_ARGUMENT` | 选项不是对象，或包含上述五个以外的选项。 |
 | `INVALID_ARGUMENT` | 应用正在运行时传入了启动选项，但未设置 `restart: true`。 |
-| `INVALID_ARGUMENT` | `launchArguments` 不是字符串数组，或设置了引擎独占的开关参数（见[启动参数](#launch-arguments)）。 |
+| `INVALID_ARGUMENT` | `launchArguments` 必须是不含 NUL 字符且不包含引擎保留开关参数的字符串数组（见[启动参数](#launch-arguments)）。 |
 | `INVALID_ARGUMENT` | `env` 不是由变量名映射到字符串值的对象、包含空变量名或含 `=` 的变量名，或设置了 `ELECTRON_RUN_AS_NODE` 或 `NODE_OPTIONS`（不区分大小写）。 |
 | `INVALID_ARGUMENT` | `cwd` 不是非空字符串，或指向的路径不是目录。 |
 
@@ -442,7 +442,7 @@ expect(file.suggestedFilename).toBe('report.csv');
 ```
 
 - 返回应用保存文件的绝对路径 `path` 以及 `suggestedFilename`。报告会将文件副本保存为 `download` 产物。
-- 引擎将下载保存到测试的[用户数据目录](#userdatadir)下的 `Downloads` 文件夹，而不是你自己的 Downloads 文件夹。如果文件名已被占用（无论是启动时已有文件、应用自己写入或保存的文件，还是其他下载），都会自动加上编号，例如 `note (1).txt`。Electron 32 以下版本只识别启动时已有文件和此前的下载。如果应用在自己的 `will-download` 处理程序中设置了路径，则保留该路径且不加编号。在应用第一个窗口加载完成前就开始的下载会保存到应用默认位置，`waitForDownload` 无法捕获它。
+- 引擎将下载保存到测试的[用户数据目录](#userdatadir)下的 `Downloads` 文件夹，而不是你自己的 Downloads 文件夹。如果文件名已被占用（无论是启动时已有文件、应用自己写入或保存的文件，还是其他下载），都会自动加上编号，例如 `note (1).txt`。Electron 32 以下版本只识别启动时已有文件和此前的下载。超过 255 字节的名称会被缩短以适配长度并保留扩展名，同时 `suggestedFilename` 保留完整名称。如果应用在自己的 `will-download` 处理程序中设置了路径，则保留该路径且不加编号。在应用第一个窗口加载完成前就开始的下载会保存到应用默认位置，`waitForDownload` 无法捕获它。
 - 等待时间包含 `trigger` 自身的执行时间。如果 `trigger` 抛出异常，则会原样向上抛出。
 
 | 抛出错误 | 触发条件 |
@@ -549,7 +549,7 @@ await screen.keyboard.type('hello');
 - 输入发送到该屏幕对应窗口中当前获得焦点的元素。能定位到具体元素时，请优先使用 `locator.press()` 和 `locator.fill()`。
 - `press` 接收单个按键及其修饰键。`down` 按住单个键直到 `up` 释放；两者均接收不带修饰键的单个键，且按住的修饰键会影响后续的按键和鼠标事件（包括跨窗口）。`up` 向该屏幕对应的窗口发送按键释放事件；当所有按下过该键的窗口都关闭或崩溃时，按键也会自动释放。所有窗口共用同一套键盘状态：按下当前正处于按住状态的键会将其释放，无论发生在哪个窗口。释放 `ShiftLeft` 时如果 `ShiftRight` 仍按住，则 `Shift` 保持按下；释放普通的 `Shift` 会同时释放两者。按住的 `Shift` 不会对传给 `press` 或 `type` 的字符做大小写或符号转换：请直接传 `'A'` 或 `'!'`，而不是 `'a'` 或 `'1'`。原生按键是例外：它经由 macOS 发送，按住的 `Shift` 会转换按键，因此 `press('1', { native: true })` 会输入 `!`。
 - `type` 逐键输入纯文本，相邻按键间隔 `delay` 毫秒（默认：0）。`insertText` 只发送输入事件而不发送键盘事件，类似于输入法上屏提交。
-- `press` 和 `type` 是此键盘自身的成员，替代[核心键盘](/reference/screen#keyboard)，如果测试尚未启动应用，每次调用都会先启动应用。
+- `press` 和 `type` 是此键盘自身的成员，替代[核心键盘](/reference/screen#keyboard)。
 - 页面自己处理的快捷键可以直接工作。菜单快捷键不会触发，`before-input-event` 也不会收到按键，除非给 `press` 传入 `{ native: true }`。否则请使用 [`menu`](#menu) 或 [`evaluate`](#evaluate) 触发菜单项。
 - `press(key, { native: true })` 通过 macOS 将按键发送到该屏幕对应的系统窗口，如同真实键盘一样，因此菜单会响应快捷键，`before-input-event` 也会收到按键。当应用处于后台时，只有菜单会响应它。该选项仅在 macOS 上运行，需要为启动 e2e 的应用授予辅助功能权限，通过桌面引擎的原生驱动（随本包安装的 `@e2e-dev/desktop-darwin-arm64` 或 `-x64`）执行。窗口必须在屏幕上且为应用的主焦点窗口（key window）。
 - 每次调用都记录为 `screen.keyboard.<method>` 步骤，受 `actionTimeout` 或自身的 `timeout` 限制。带 `delay` 的 `type` 受测试超时限制。
@@ -671,10 +671,10 @@ await settings.reload();
 | `reload(options?: ActionOptions)` | `Promise<void>` |
 | `close()` | `Promise<void>` |
 
-- `title()` 返回文档标题。若文档标题为空，引擎会读取系统窗口标题。如果渲染进程在操作超时前未响应，读取会以 `ACTION_FAILED` 失败。位于应用目录之外的本地文件会以 `POLICY_DENIED` 失败。
+- `title()` 返回文档标题。若文档标题为空，引擎会读取系统窗口标题。如果渲染进程在操作超时前未响应，读取会以 `ACTION_FAILED` 失败。
 - 渲染进程崩溃后，`context.screens({ title })` 仍可按系统窗口标题找到该窗口。在渲染进程重新加载之前，`screen.title()` 和 `toHaveTitle()` 都会以 `APP_NOT_OPEN` 失败。
 - `evaluate()` 在窗口页面中运行 `fn`，可访问应用自身的全局变量。它遵循与 [`app.evaluate`](#evaluate) 相同的规则：`fn` 以源码文本形式发送，`arg` 和返回值必须是纯 JSON。
-- `reload({ timeout })` 等待文档重新加载完成，默认使用测试的超时时间。不会绕过取消卸载的 `beforeunload` 守卫，此时 `reload()` 会超时并抛出 `ACTION_FAILED`。
+- `reload({ timeout })` 等待文档重新加载完成，默认使用测试的超时时间；如果页面未加载（例如服务器断开连接），会以 `ACTION_FAILED` 失败。不会绕过取消卸载的 `beforeunload` 守卫，此时 `reload()` 会超时并抛出 `ACTION_FAILED`。
 - `close()` 会绕过任何 `beforeunload` 守卫直接关闭窗口，即使是应用的最后一个窗口也会关闭。对已关闭的窗口调用 `close()` 不会执行任何操作。
 - 当活动窗口关闭时，打开它的窗口会重新成为活动窗口；否则回退到此前活动且仍打开的窗口，再否则为最新打开的窗口。
 - 只要应用保持打开，关闭自身窗口的 `click()`、`dblclick()`、`tapAt()`、定位器 `press()` 以及 `screen.keyboard.press()` 都会成功。
@@ -685,7 +685,7 @@ await settings.reload();
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
-| `ACTION_FAILED` | 对已关闭的窗口调用 `activate`、`evaluate` 或 `reload`。 |
+| `ACTION_FAILED` | 对已关闭的窗口调用 `activate`、`evaluate` 或 `reload`，或 `reload` 的页面未加载。 |
 | `POLICY_DENIED` | `evaluate` 的 `arg` 是机密值或包含机密值。 |
 | `INVALID_ARGUMENT` | `evaluate` 的 `arg` 不是 JSON，或 `fn` 不是函数或无法作为源码文本发送。 |
 | `EVALUATE_FAILED` | `evaluate` 执行的函数抛出异常。 |
@@ -705,13 +705,13 @@ await settings.reload();
 | 主题与语言区域 | `prefers-color-scheme` 跟随 `nativeTheme` 和操作系统。Chromium UI 文案跟随操作系统语言区域；在 `app.launchArguments` 中添加 `--lang=en-US` 可锁定为英文。 |
 | 长按 | 默认按住 800 毫秒，而网页端为 500 毫秒。 |
 | 上传 | `setInputFiles` 支持按路径（相对于项目根目录解析）或从内存附加文件，内存文件会保留你指定的 `name` 和 `mimeType`。内存文件在磁盘上没有路径，因此 `webUtils.getPathForFile()` 对其返回空字符串：当 Electron 应用需要磁盘上的实际文件时，请传入文件路径。它适用于文件 `<input>` 和打开文件选择器的按钮，传入 `[]` 可清空输入。带 `webkitdirectory` 的输入框仅接受单个目录，并获取该目录下的文件。路径未指向文件、对非目录输入框传入目录或将目录与其他路径混用、对带 `webkitdirectory` 的输入框传入文件、文件系统无法解析的路径（名称过长、符号链接循环），或向单选文件选择器传入多个文件，都会触发 `INVALID_ARGUMENT`。 |
-| 渲染进程崩溃 | 窗口崩溃后，读取操作会以 `APP_NOT_OPEN` 失败，直到你使用 `screen.reload()` 重新加载或重启应用。崩溃还会在 `app.errors` 和该窗口的 `screen.errors` 中记录一条错误。详见[控制台日志与错误](#console-logs-and-errors)。 |
+| 渲染进程崩溃 | 窗口崩溃后，读取和输入操作会以 `APP_NOT_OPEN` 失败，直到你使用 `screen.reload()` 重新加载或重启应用。崩溃还会在 `app.errors` 和该窗口的 `screen.errors` 中记录一条错误。详见[控制台日志与错误](#console-logs-and-errors)。 |
 | 视频 | 录制会跟随活动窗口（包括跨 `app.open({ restart: true })`），并保存为单个 `.webm` 文件。编码需要支持 VP9 的 ffmpeg：优先使用 `E2E_FFMPEG_PATH` 指定的路径，其次使用引擎之前下载并保存在 e2e 缓存中的版本，再其次使用 `PATH` 中的版本，否则引擎会在首次录制时自动下载。若下载失败或耗时超过 5 分钟，录制会以 `ELECTRON_INSTALL_FAILED` 失败，并在下次录制时重试。在没有可下载构建版本的平台上，录制会以 `UNSUPPORTED_CAPABILITY` 失败，直到你设置 `E2E_FFMPEG_PATH`。 |
 | 无头模式 | 除非应用自行隐藏窗口，否则 Electron 始终会打开窗口，`--headed` 无效。在 Linux CI 上，请在 `xvfb-run` 下运行。 |
 
 ### 暂不支持
 
-- `iframe` 或 `webview` 内部的内容。`webview` 访客页面会作为窗口列出，因此可以通过 [`context.waitForScreen()`](/reference/context#waitforscreen) 访问。
+- `iframe` 或 `webview` 内部的内容。`webview` 访客页面会作为窗口列出，因此可以通过 [`context.waitForScreen()`](/reference/context#waitforscreen) 访问。向该屏幕发送键盘输入时，会先聚焦宿主窗口中的 `<webview>` 元素；如果该元素无法获取焦点，则会以 `ACTION_FAILED` 失败。在构建时关闭了 `EnableNodeCliInspectArguments` fuse 的打包应用中，引擎按访客页面的 URL 查找该元素，因此当同一窗口中的两个 `<webview>` 元素显示相同 URL 时，输入也会失败。
 - 路由拦截和 Cookie。请改在 [`app.evaluate()`](#evaluate) 中使用 `session.defaultSession`。
 - 会话保存与恢复。
 
@@ -721,7 +721,7 @@ await settings.reload();
 
 - `console.error()` 和 `console.assert()` 映射为 `error`，`console.warn()` 映射为 `warning`，`console.debug()` 和 `console.trace()` 映射为 `debug`，其余所有 console 方法映射为 `info`。e2e 会跳过空白文本的调用。
 - 主进程的控制台输出仅出现在 `app.logs` 中，每行带有 `[main] ` 前缀。禁用主进程调试器的应用不会报告主进程日志。主进程中的未捕获错误不会出现在 `app.errors` 中，该列表只包含窗口错误和渲染进程崩溃。
-- 同站点框架的日志和错误归属于其父窗口。Worker 和跨站点框架不会出现在 `logs` 或 `errors` 中。
+- 同站点框架的日志和错误归属于其父窗口。Worker、跨站点框架以及应用打开的 DevTools 窗口不会出现在 `logs` 或 `errors` 中。
 - 当窗口的渲染进程崩溃时，`app.errors` 和该窗口的 `screen.errors` 会添加一条记录：`name` 为 `Crash`，`message` 为 `a window's renderer crashed`，`stack` 为空。
 - Chromium 自身的消息（例如加载失败）和应用对话框仅出现在测试追踪记录中。
 - 日志对象或数组中超过 100 个字符的字符串会显示为 `…`。Chromium 只保留其开头和结尾，而脱敏无法匹配机密值的片段。
@@ -730,8 +730,8 @@ await settings.reload();
 ## 安全
 
 - **隔离的环境变量：**应用只获取[环境变量](#environment)中列出的变量。应用需要的其他变量请通过 [`env`](#env) 传入。
-- **密码字段：**密码值不可读取，且在截图中会被涂黑（在 `fullPage` 截图中，窗口边缘下方的内容也会涂黑）。如果密码字段位于遮罩无法触及的关闭 shadow root 内，该窗口的截图会被扣留并返回 `POLICY_DENIED`。替换读取器所调用内置方法（如 `Element.prototype.matches`）的页面脚本可能会对 e2e 隐藏密码字段，使其按普通字段读取该值。详见[脱敏的边界](/reference/security#where-redaction-stops)。
-- **本地文件边界：**如果窗口导航到应用目录之外的 `file:` 路径，智能体不会获得观测结果，该窗口的截图和视频帧也会被拒绝，`context.screens()` 列出该窗口时标题为空。应用目录以主进程报告的为准，其次为 `app.appPath`，再次为应用显示的第一个本地页面所在目录或 `.asar` 归档。当 `app.appPath` 指向主脚本时，取该脚本在项目内所属的包目录。若都无法确定，则所有 `file:` 页面均视为越界。
+- **密码字段：**密码值不可读取。截图会按应用绘制的样子显示该字段。替换读取器所调用内置方法（如 `Element.prototype.matches`）的页面脚本可能会对 e2e 隐藏密码字段，使其按普通字段读取该值。详见[脱敏的边界](/reference/security#where-redaction-stops)。
+- **本地文件：**智能体会读取窗口显示的任何页面，包括应用目录之外的 `file:` 页面。
 - **调试器端口：**窗口自动化通过私有管道运行，而主进程在每个测试期间会在未认证的回环端口上监听，供 [`app.evaluate()`](#evaluate) 使用。
 - **辅助功能：**[`menu`](#menu) 和[原生按键](#keyboard)通过 macOS 辅助功能驱动应用，需要为启动 e2e 的应用授予权限。该权限允许测试进程读取和驱动任何应用，而不仅是你的应用。
 - **机密值：**`app.open`、`app.evaluate`、`keyboard` 和屏幕的 `evaluate` 都会拒绝机密值并抛出 `POLICY_DENIED`。请使用 `locator.fill()` 将机密值填入输入框。

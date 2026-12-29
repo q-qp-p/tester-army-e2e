@@ -55,8 +55,7 @@ export default {
   targets: [
     {
       name: 'electron',
-      engine: electron(),
-      app: { appPath: '.', launchArguments: ['--no-update-check'] },
+      engine: electron({ app: { appPath: '.', launchArguments: ['--no-update-check'] } }),
     },
   ],
   credentials: {
@@ -437,7 +436,7 @@ Engine menambahkan `--no-sandbox` di Linux secara otomatis.
 | Tekan lama | Menahan 800 ms secara bawaan, dibandingkan 500 ms di web |
 | Selector CSS | `screen.locator()` mencari dokumen jendela dan shadow root-nya satu root pada satu waktu, dan tidak pernah masuk ke frame. Root tertutup dicari bila skrip melampirkannya; root deklaratif (`shadowrootmode="closed"`) tidak, dan root yang dilampirkan saat aplikasi dimulai dapat terlewat |
 | Jendela besar | Locator gagal pada jendela dengan lebih dari 50.000 elemen |
-| Renderer yang crash | Jendela yang crash menggagalkan pembacaan sampai Anda memuat ulang dengan `screen.reload()` atau memulai ulang aplikasi |
+| Renderer yang crash | Jendela yang crash menggagalkan pembacaan dan input sampai Anda memuat ulang dengan `screen.reload()` atau memulai ulang aplikasi |
 | Konsol dan error | [`app.logs`](/reference/app#logs) menangkap pesan konsol dari setiap jendela dan dari proses utama, dengan baris proses utama diawali `[main] `. [`app.errors`](/reference/app#errors) menangkap error tak tertangani dan crash renderer dari setiap jendela |
 
 [Perilaku di Electron](/reference/electron#behavior-on-electron) memuat daftar
@@ -445,9 +444,9 @@ lengkapnya.
 
 ## Keamanan
 
-Aplikasi berjalan di lingkungan terisolasi, field kata sandi tidak pernah
-dibaca dan dicat hitam di screenshot, dan jendela yang meninggalkan direktori
-aplikasi Anda menuju file lokal lain tidak diamati atau diambil gambarnya.
+Aplikasi berjalan di lingkungan terisolasi dan field kata sandi tidak pernah
+dibaca. Jendela yang meninggalkan direktori aplikasi Anda menuju file lokal
+lain tetap diamati, diambil gambarnya, dan dicatat seperti halaman lainnya.
 Selama setiap tes, proses utama mendengarkan port loopback tanpa autentikasi
 untuk `app.evaluate()`. Lihat [Keamanan](/reference/electron#security) untuk
 detailnya.

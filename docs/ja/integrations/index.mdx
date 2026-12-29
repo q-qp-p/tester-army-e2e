@@ -1,7 +1,7 @@
 ---
 title: 連携
 sidebarTitle: 概要
-description: ホスト型ブラウザやデバイスで e2e テストを実行し、AgentMail や Resend でアプリからのメールを読み取り、emulate でサードパーティ API のローカルデジタルツインを起動します。
+description: ホスト型ブラウザやデバイスで e2e テストを実行し、AgentMail、Resend、MailDev でアプリからのメールを読み取り、emulate でサードパーティ API のローカルデジタルツインを起動します。
 ---
 
 e2e はホスト型ブラウザやデバイス、メールサービス、デジタルツインと連携できます。ターゲットにプロバイダーを組み込んだり、アプリが送信するメールを読み取ったり、サードパーティ API のローカルデジタルツインを起動したりできます。
@@ -34,7 +34,7 @@ e2e はホスト型ブラウザやデバイス、メールサービス、デジ�
     `@e2e-dev/limrun`：アプリのインストールとデバイスのクリーンアップに対応する、ホスト型 iOS シミュレーターと Android エミュレーター。
   </Card>
   <Card title="Argent Cloud" icon="/images/integrations/argent.svg" href="/integrations/argent">
-    `@e2e-dev/argent-cloud`：アプリのインストールとマシンのクリーンアップに対応する、モバイルターゲット用のホスト型 iOS シミュレーター。
+    `@e2e-dev/argent-cloud`：アプリのインストールとデバイスのクリーンアップに対応する、ホスト型 iOS シミュレーターと Android エミュレーター。
   </Card>
   <Card title="TestMu AI" icon="/images/integrations/testmu.svg" href="/integrations/testmu">
     `@e2e-dev/testmu`：モバイル用のホスト型 Android エミュレーター、iOS シミュレーター、実機と、Web 用の Chrome、Edge。
@@ -58,6 +58,9 @@ e2e はホスト型ブラウザやデバイス、メールサービス、デジ�
   </Card>
   <Card title="Resend" icon="/images/integrations/resend.svg" href="/integrations/resend">
     `resend`：アプリが Resend 経由で送信するメールをテストから読み取ります。
+  </Card>
+  <Card title="MailDev" icon="/images/integrations/maildev.svg" href="/integrations/maildev">
+    `maildev`：アプリからのメールを受け取るローカル SMTP サーバー。テストから読み取ります。
   </Card>
 </CardGroup>
 

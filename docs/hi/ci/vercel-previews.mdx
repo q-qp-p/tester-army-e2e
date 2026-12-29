@@ -46,28 +46,25 @@ GitHub Actions उस पर e2e चलाता है। एक
 आपका लोकल ऐप शुरू करता है। कमांड और पोर्ट अपने हिसाब से बदलें:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
 const appUrl = process.env.APP_URL;
 const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+const headers = bypassSecret ? { 'x-vercel-protection-bypass': bypassSecret } : undefined;
 
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // Without a preview URL, the runner starts the dev server.
+  services: {
+    app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true, autoStart: false }),
+  },
   targets: [
     {
-      engine: web(bypassSecret ? { headers: { 'x-vercel-protection-bypass': bypassSecret } } : {}),
-      app: {
-        identity: 'my-app',
-        environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
-        ...(appUrl
-          ? { url: appUrl }
-          : {
-              url: 'http://localhost:3000',
-              command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-            }),
-      },
+      engine: web({ app: appUrl ? { url: appUrl, headers } : { service: 'app', headers } }),
+      appIdentity: 'my-app',
+      environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
     },
   ],
 } satisfies E2EConfig;
@@ -132,8 +129,8 @@ jobs:
       - run: npm ci
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          path: ~/.cache/e2e/browsers
+          key: e2e-browsers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - run: npx e2e-web install chromium --with-deps
 
       - name: Run e2e against the deployment
@@ -185,14 +182,16 @@ Vercel में और वर्कफ़्लो में स्टेटस
 ## एजेंट की रिकॉर्डिंग दोबारा इस्तेमाल करें
 
 CI में रिकॉर्ड हुए `agent.act` स्टेप रीप्ले करने के लिए
-[`.e2e/cache`](/cache#commit-the-replay-cache) कमिट करें। कॉन्फ़िग का तय
-`app.identity` और `test` एनवायरनमेंट होने से लोकल और प्रीव्यू रन अलग-अलग URL
-पर भी वही रिकॉर्डिंग इस्तेमाल करते हैं। प्रोडक्शन की कैश एंट्री अलग होती हैं,
-क्योंकि उसका एनवायरनमेंट अलग है।
+[`.e2e/cache`](/cache#commit-the-replay-cache) कमिट करें। तय
+`appIdentity` और `test` एनवायरनमेंट होने से लोकल और प्रीव्यू रन अलग-अलग URL
+पर भी वही रिकॉर्डिंग इस्तेमाल करते हैं। प्रोडक्शन अपनी अलग रिकॉर्डिंग रखता है,
+क्योंकि वह एक अलग एनवायरनमेंट इस्तेमाल करता है।
 
 CI डिफ़ॉल्ट रूप से रिकॉर्डिंग पढ़ता है, और कैश मिस पर मॉडल कॉल करता है।
-`agent.assert`, `agent.waitFor` और `agent.extract` हमेशा लाइव चलते हैं। इसलिए
-रिकॉर्डिंग होने पर भी मॉडल key की ज़रूरत बनी रहती है।
+`agent.assert` न बदली हुई स्क्रीन पर मैच होने वाली रिकॉर्डिंग दोबारा इस्तेमाल
+करता है और मिस होने पर अपना जज मॉडल कॉल करता है। `agent.waitFor` और
+`agent.extract` हमेशा मॉडल कॉल करते हैं, इसलिए रिकॉर्डिंग होने पर भी मॉडल key
+की ज़रूरत बनी रहती है।
 
 ## नतीजे पुल रिक्वेस्ट पर पोस्ट करें
 

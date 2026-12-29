@@ -14,7 +14,7 @@ export const migrationPrompt = `इस प्रोजेक्ट के Seleni
 3. e2e टेस्ट TypeScript में होते हैं। अगर Selenium टेस्ट सूट Java, Python या किसी और भाषा में है, तो मुझसे पूछें कि नया टेस्ट प्रोजेक्ट कहाँ रखना है, जैसे एक \`e2e/\` फ़ोल्डर में उसकी अपनी \`package.json\` के साथ।
 4. नए कॉन्फ़िग के लिए टेस्ट प्रोजेक्ट में \`npx e2e init --yes --gateway <id>\` (या pnpm या bun की बराबर कमांड) चलाएँ। \`e2e init --help\` से \`<id>\` चुनें, या केवल लोकेटर के लिए \`--gateway none\`।
 5. e2e स्किल (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` या \`node_modules/e2e/skills/e2e/SKILL.md\`) का पालन करें। नए प्रोवाइडर के लिए उसे कॉन्फ़िगर करें और ज़रूरी लॉगिन कमांड दिखाएँ। अगर साइन इन करना हो, तो मेरे साइन इन करने का इंतज़ार करें।
-6. टारगेट का \`app\` उसी URL पर सेट करें जिसे हर \`driver.get\` इस्तेमाल करता था, और अगर टेस्ट सूट ऐप शुरू करता है तो वह कमांड भी दें। पासवर्ड और टोकन को \`credentials\` या \`secrets\` में ले जाएँ।
+6. \`web({ app: { url } })\` को उसी URL पर सेट करें जिसे हर \`driver.get\` इस्तेमाल करता था। अगर टेस्ट सूट ऐप शुरू करता है, तो उसे एक \`server()\` सर्विस के तौर पर डिक्लेयर करें और इसकी जगह \`web({ app: { service } })\` इस्तेमाल करें। पासवर्ड और टोकन को \`credentials\` या \`secrets\` में ले जाएँ।
 7. डिपेंडेंसी इंस्टॉल करें।
 8. पेज ऑब्जेक्ट और उन्हें इस्तेमाल करने वाले फ़्लो की लिस्ट दिखाएँ, और मुझसे पूछें कि पहले किसे माइग्रेट करना है। एक पेज ऑब्जेक्ट और उसके फ़्लो सुझाएँ।
 9. गाइड की टेबल देखकर उन फ़्लो को \`tests/\` के अंदर \`.e2e.ts\` फ़ाइलों में दोबारा लिखें (e2e डिफ़ॉल्ट रूप से \`tests/**/*.e2e.ts\` चलाता है)। किसी फ़्लो को पोर्ट करने से पहले "e2e में अभी क्या नहीं है" देखें। अगर उसमें ऐसी कोई कॉल है जिसकी फ़्लो को ज़रूरत है, तो "अभी क्या इस्तेमाल करें" वाला वर्कअराउंड इस्तेमाल करें, या फ़्लो को Selenium में ही रहने दें और वजह बताएँ। CSS और XPath के बजाय रोल, लेबल और टेस्ट id क्वेरी को प्राथमिकता दें। हर वेट और \`Thread.sleep\` की जगह लोकेटर असर्शन लिखें। जो क्वेरी कई नोड से मैच करे, उसका दायरा छोटा करें। पेज ऑब्जेक्ट के सेटअप कोड को फ़िक्स्चर बना दें।
@@ -41,9 +41,9 @@ Java या Python टेस्ट सूट को दोबारा लिख
 
 | Selenium | e2e |
 | --- | --- |
-| हर `driver.get` में दिया URL | टारगेट पर `app: { url }`, फिर रिलेटिव पाथ |
-| किसी स्क्रिप्ट में ऐप शुरू करना | `app: { url, command }`, [ऐप शुरू करना](/web#starting-your-app) देखें |
-| हर ब्राउज़र के लिए एक ड्राइवर | हर `web({ browser })` बिल्ड के लिए एक टारगेट: `chromium`, `firefox`, या `webkit`, न कि Chrome, Edge, या Safari |
+| हर `driver.get` में दिया URL | `web({ app: { url } })`, फिर रिलेटिव पाथ |
+| किसी स्क्रिप्ट में ऐप शुरू करना | एक [`server()`](/reference/config#server) सर्विस और `web({ app: { service } })`, [ऐप शुरू करना](/web#starting-your-app) देखें |
+| हर ब्राउज़र के लिए एक ड्राइवर | हर ब्राउज़र के लिए एक [`web({ browser })`](/reference/web#browser) टारगेट। WebKit इंजन टेस्ट करने के लिए `webkit` इस्तेमाल करें। |
 | Selenium Grid | पैरेलल रन के लिए `workers`, होस्टेड Chromium के लिए [ब्राउज़र प्रोवाइडर](/reference/web#hosted-browsers) |
 | `System.getenv` से पासवर्ड | कॉन्फ़िग में `credentials` या `secrets`, [ऑथेंटिकेशन](/authentication) देखें |
 
@@ -97,9 +97,10 @@ test('signs in', async ({ screen, context }) => {
 | `switchTo().frame()`, `switchTo().alert().accept()` | `screen.frameLocator('#frame')`, एक्शन से पहले `context.onDialog('accept')` |
 | `switchTo().window(handle)`, `getWindowHandles()`, `switchTo().newWindow()` | कोई स्विचिंग नहीं: हर टैब एक स्क्रीन है जिसे आप सीधे चलाते हैं। `context.screens()`, `context.newScreen()`, और ऐप जो टैब खोले उसके लिए `context.waitForScreen(() => trigger)`, [टैब](/reference/web#tabs) देखें |
 | एक टेस्ट में दो ड्राइवर, WebdriverIO `multiremote` | टेस्ट पर `sessions: ['reviewer']` के साथ `await launch({ name: 'reviewer', session: 'reviewer' })`। [एक टेस्ट में दो यूज़र](/authentication#two-users-in-one-test) देखें |
-| `getCapabilities().getBrowserName()`, `getBrowserVersion()`, WebdriverIO `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata), जो `chromium`, `firefox` या `webkit` होता है (कभी कोई ब्रांड नहीं), और `context.metadata.version` |
+| `getCapabilities().getBrowserName()`, `getBrowserVersion()`, WebdriverIO `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata), जो `chromium`, `firefox` या `webkit` होता है, और `context.metadata.version` |
 | `getCapabilities().getPlatformName()` | रनर की मशीन के ब्राउज़र के लिए `process.platform`; होस्टेड ब्राउज़र के लिए `screen.evaluate(() => navigator.platform)` |
 | `executeScript(script, args)` | `screen.evaluate(fn, arg)`, इनपुट और आउटपुट सिर्फ़ JSON |
+| `executeCdpCommand`, `DevTools.send` | [`surfaceOf(context)`](/reference/web#surfaceof) के ज़रिए CDP कमांड भेजें। ये कॉल रिकॉर्डिंग और रेडैक्शन को छोड़ देती हैं। |
 | `manage().logs().get('browser')` | कंसोल आउटपुट के लिए [`app.logs`](/reference/app#logs) पर और अनकॉट एरर के लिए [`app.errors`](/reference/app#errors) पर `snapshot()` कॉल करें। `snapshot()` कॉल करने से सेव एंट्रियाँ बनी रहती हैं |
 | पेज ऑब्जेक्ट | `test.extend` से बना फ़िक्स्चर, या `agent.act` का एक लक्ष्य, [पेज ऑब्जेक्ट](/page-object-model) देखें |
 
@@ -114,7 +115,7 @@ test('signs in', async ({ screen, context }) => {
 | --- | --- |
 | `executeScript(script, element)`, `getDomProperty`, `getCssValue` | `.tap()` या `.scrollIntoView()` जैसा लोकेटर एक्शन, या CSS सेलेक्टर के साथ `screen.evaluate` |
 | `ChromeOptions.addArguments`, `setBinary`, `Proxy`, `acceptInsecureCerts` | Chrome या Edge को उन फ़्लैग के साथ शुरू करें, फिर `web({ connect })` से अटैच करें |
-| `@BeforeSuite`, `@AfterSuite`, pytest सेशन-स्कोप्ड फ़िक्स्चर, WebdriverIO `onPrepare` | रन के लिए एक बार: `app.command` जो स्क्रिप्ट चलाए, या `e2e run` के आसपास एक रैपर। फ़ाइल के लिए एक बार: `beforeAll` और `afterAll`। साइन इन: टॉप-लेवल `test.setup` जो सेशन सेव करे |
+| `@BeforeSuite`, `@AfterSuite`, pytest सेशन-स्कोप्ड फ़िक्स्चर, WebdriverIO `onPrepare` | रन के लिए एक बार: एक [`server()`](/reference/config#server) सर्विस या आपकी अपनी [सर्विस](/services), या `e2e run` के आसपास एक रैपर। फ़ाइल के लिए एक बार: `beforeAll` और `afterAll`। साइन इन: टॉप-लेवल `test.setup` जो सेशन सेव करे |
 | वेब के लिए BrowserStack या Sauce Labs | आपका अपना [ब्राउज़र प्रोवाइडर](/reference/web#write-a-provider), अगर वेंडर CDP एंडपॉइंट देता हो |
 | रिक्वेस्ट लिसनर, जियोलोकेशन | `context.addInitScript` में जियोलोकेशन स्टब करें। नेटवर्क रिक्वेस्ट लिसनर (Selenium नेटवर्क लिसनर, `wdio mock.calls`) के लिए [`context.trackRequests()`](/reference/web#trackrequests) इस्तेमाल करें |
 | `setNetworkConditions` | ऑफ़लाइन के लिए [`context.setNetwork('offline')`](/reference/web#setnetwork)। थ्रॉटलिंग या लेटेंसी नहीं है, वे टेस्ट Selenium में ही रहने दें |
@@ -123,7 +124,7 @@ test('signs in', async ({ screen, context }) => {
 
 | Selenium | अभी क्या इस्तेमाल करें |
 | --- | --- |
-| `new RemoteWebDriver(gridUrl)`, रिमोट नोड पर Firefox या Safari | CDP एंडपॉइंट पर `web({ connect })`। `firefox` और `webkit` टारगेट लोकल पर चलाएँ |
+| `new RemoteWebDriver(gridUrl)` | किसी ब्राउज़र के CDP एंडपॉइंट पर [`web({ connect })`](/reference/web#connect)। जिन टेस्ट को WebDriver एंडपॉइंट चाहिए, उन्हें Selenium में ही रहने दें। |
 | `getPageSource()`, `getLocalStorage()`, `getSessionStorage()` | `screen.evaluate`, जैसे `() => localStorage.getItem('k')` |
 | Java, Python, C#, या Ruby बाइंडिंग | टेस्ट TypeScript या JavaScript में होते हैं |
 
@@ -134,8 +135,8 @@ test('signs in', async ({ screen, context }) => {
 | Cucumber फ़ीचर फ़ाइलें | हर सिनेरियो को एक टेस्ट के रूप में दोबारा लिखें। अक्सर एक स्टेप एक `agent.act` लक्ष्य में फ़िट बैठता है |
 | `Thread.sleep`, `Actions.pause`, `wait.until(elementToBeClickable(...))` | जिस स्थिति का इंतज़ार है उस पर लोकेटर असर्शन। हर एक्शन अपने नोड का इंतज़ार करता है |
 | डायलॉग खुलने के बाद `switchTo().alert()`, `alertIsPresent()` | डायलॉग खोलने वाले एक्शन से पहले `context.onDialog(handler)` |
-| असली Safari, IE मोड | Safari के सबसे क़रीब `webkit` बिल्ड है। IE मोड के टेस्ट Selenium में ही रहने दें |
-| `executeCdpCommand`, `DevTools.send`, ऐसे SDK जो ड्राइवर लेते हैं | वे टेस्ट Selenium में ही रहने दें। रॉ ड्राइवर कॉल न रिकॉर्ड होती है न छिपाई जाती है |
+| Safari, IE मोड | वे टेस्ट Selenium में ही रहने दें |
+| ऐसे SDK जो ड्राइवर लेते हैं | वे टेस्ट Selenium में ही रहने दें। e2e में इसके बराबर कोई ड्राइवर ऑब्जेक्ट नहीं है। |
 | Allure रिपोर्ट | `junit` रिपोर्टर का XML Allure को दें, या `htmlReporter()` इस्तेमाल करें |
 
 ## जानबूझकर रखे गए फ़र्क

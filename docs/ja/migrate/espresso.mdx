@@ -12,7 +12,7 @@ export const migrationPrompt = `このプロジェクトの Android Espresso テ
 3. e2e のテストは Node 上で動作し、デフォルトでは TypeScript、または JavaScript で記述します。Android プロジェクトの隣に \`e2e/\` フォルダーを作り、テスト用プロジェクトにしてください。
 4. 新しく設定を作る場合は、テストプロジェクトで \`npx e2e init --yes --gateway <id> --engine mobile\`（または pnpm、bun の同等コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定します。生成されたサンプルは対象に合わせて書き換えるか、削除してください。
 5. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。新しいプロバイダーの場合は設定し、必要なログインコマンドを示してください。サインインを求められたら私の完了を待ってください。
-6. Android のビルドとインストルメンテーションの設定を \`e2e/e2e.config.ts\` に移してください。生成されたターゲットを \`mobile({ platform: 'android' })\` と \`app: { bundleId, appPath, launchArguments, permissions }\` を使う Android ターゲットに置き換えます。パスワードとトークンは \`credentials\` または \`secrets\` に移してください。
+6. Android のビルドとインストルメンテーションの設定を \`e2e/e2e.config.ts\` に移してください。生成されたターゲットを \`mobile({ platform: 'android', app: { bundleId, appPath, launchArguments, permissions } })\` を使う Android ターゲットに置き換えます。パスワードとトークンは \`credentials\` または \`secrets\` に移してください。
 7. 依存関係をインストールし、\`npx e2e doctor\`（e2e 0.23.0 以降）を実行して、報告された問題を修正してください。
 8. \`androidTest/\` 配下の Espresso テストクラスを一覧にし、どれから移行するか私に確認してください。\`IdlingResource\` や壊れやすいマッチャーチェーンに依存するエンドツーエンドのユーザーフローを提案してください。
 9. そのクラスの各 Espresso 呼び出しを「e2e にまだない機能」と照合してください。「現在使える方法」または「代わりに使う方法」を使うか、ホワイトボックステスト（\`FragmentScenario\`、インプロセスの DI フェイク、\`espresso-intents\` など）は Espresso に残して理由を説明してください。テストは \`app.open()\` から始め、\`e2e/tests/\` 配下の \`.e2e.ts\` ファイルに書き換えてください。
@@ -40,8 +40,8 @@ e2e は、通常のデバッグ APK またはリリース APK を使い、エミ
 
 | Espresso / Gradle | e2e |
 | --- | --- |
-| `build.gradle.kts` の `applicationId` | ターゲットの `app: { bundleId }` |
-| デバッグまたはリリース APK（`app-debug.apk`） | `app: { appPath }`。`androidTest` APK のビルドやインストールは不要 |
+| `build.gradle.kts` の `applicationId` | `mobile({ app: { bundleId } })` |
+| デバッグまたはリリース APK（`app-debug.apk`） | `mobile({ app: { appPath } })`。`androidTest` APK のビルドやインストールは不要 |
 | `testInstrumentationRunnerArguments` | アプリが読む値は `app.launchArguments`（extra 名から値へのオブジェクト、または `am start` のフラグリスト。起動 `Intent` から読み取り）に移します。ランナーの制御は別に対応します: フィルターは `--tag` や `--grep`、シャーディングは `e2e run --shard <index>/<total>`、`clearPackageData` は `context.storage.clear()` |
 | `GrantPermissionRule.grant(...)` | `app.permissions: { camera: 'grant' }`、またはマニフェストが宣言するすべての実行時権限には `app.permissions: 'all'` |
 | `clearPackageData: true`（Test Orchestrator） | テスト冒頭の `app.open()` の前に `context.storage.clear()` |
@@ -57,13 +57,15 @@ export default {
   targets: [
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: '../app/build/outputs/apk/debug/app-debug.apk',
-        launchArguments: { e2e: true },
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: '../app/build/outputs/apk/debug/app-debug.apk',
+          launchArguments: { e2e: true },
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -118,7 +120,8 @@ test('signs in', async ({ app, screen }) => {
   ソフトキーボードが次のコントロールを覆う可能性がある場合は、`screen.keyboard.dismiss()` を残してください。
 
 スクリプト化した一連のタップが頻繁に壊れる箇所は、1 つの `agent.act` のゴールに置き換えられます。
-[リプレイキャッシュ](/cache)は後続の検証が成功した時点で操作を記録し、次回はモデルを呼ばずに再生します。
+[リプレイキャッシュ](/cache)は、そのステップが動作を証明するチェックを伴って成功した時点で操作を記録し、
+次回はモデルを呼ばずに再生します。
 パスワードは、モデルに渡されない[認証情報の設定](/authentication)に入れます。
 
 ```ts
@@ -197,7 +200,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | ディープリンク URI を含む `ActivityScenario.launch(intent)` | `screen.navigate('myapp://orders/42')` |
 | extra を含む `ActivityScenario.launch(intent)` | `app.open({ restart: true, launchArguments: { ... } })` |
 | `scenario.recreate()` | 構成変更をテストするには、`context.setOrientation('landscape-left')` で回転して戻します。Activity の再生成と状態復元そのものが必要なテストは Espresso に残してください。 |
-| `GrantPermissionRule.grant(...)` | ターゲットの `app.permissions`、または `app.open()` の前に `context.setPermission('location', 'grant')` |
+| `GrantPermissionRule.grant(...)` | `mobile()` の `app.permissions`、または `app.open()` の前に `context.setPermission('location', 'grant')` |
 | `UiDevice.pressHome()`, `UiDevice.pressBack()` | `context.home()`、`screen.back()` |
 | `UiDevice.takeScreenshot()` | `screen.screenshot('label')`。[ビジュアルテスト](/visual-testing)には `await expect(screen).toHaveScreenshot('name.png')` |
 | `@Before`, `@After`, `@BeforeClass` | `beforeEach`、`afterEach`、`beforeAll` |

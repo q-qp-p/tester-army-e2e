@@ -45,8 +45,8 @@ e2e Appium सर्वर, उसके ड्राइवर और क्ल�
 
 | Appium | e2e |
 | --- | --- |
-| `platformName`, `appium:automationName` | `mobile({ platform: 'ios' })` या `'android'` |
-| `appium:deviceName`, `appium:udid` | `mobile({ device: 'iPhone 17' })`: कोई नाम, सिम्युलेटर UDID, या `emulator-5554` सीरियल। फ़ोन उसके नाम से चुना जाता है |
+| `platformName`, `appium:automationName` | `mobile()` पर `platform: 'ios'` या `'android'` |
+| `appium:deviceName`, `appium:udid` | `mobile()` पर `device: 'iPhone 17'`: कोई नाम, सिम्युलेटर UDID, या `emulator-5554` सीरियल। फ़ोन उसके नाम से चुना जाता है |
 | `appium:app` | `app: { appPath }`। बिल्ड खुद इंस्टॉल करें, [अपने ऐप को टारगेट करें](/mobile#point-at-your-app) देखें |
 | `appium:bundleId`, `appium:appPackage` | `app: { bundleId }`, वह ऐप जिसे `app.open()` लॉन्च करता है |
 | `appium:processArguments`, `appium:optionalIntentArguments` | `app.launchArguments`, स्ट्रिंग की लिस्ट या आर्ग्युमेंट नाम से वैल्यू का ऑब्जेक्ट |
@@ -67,23 +67,28 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'ios/build/MyApp.app',
-        launchArguments: ['-e2e', 'YES'],
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'ios',
+        device: 'iPhone 17',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'ios/build/MyApp.app',
+          launchArguments: ['-e2e', 'YES'],
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'android/app/build/outputs/apk/release/app-release.apk',
-        launchArguments: ['--ez', 'e2e', 'true'],
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'android/app/build/outputs/apk/release/app-release.apk',
+          launchArguments: ['--ez', 'e2e', 'true'],
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -124,8 +129,9 @@ test('signs in', async ({ app, screen }) => {
   एक्सप्लिसिट वेट की ज़रूरत नहीं रहती।
 
 जहाँ स्क्रिप्ट किए हुए टैप की कतार बार-बार टूटती है, वहाँ एक `agent.act` लक्ष्य
-उसकी जगह ले सकता है। बाद की जाँच पास होते ही [रीप्ले कैश](/cache) उसके एक्शन
-रिकॉर्ड कर लेता है, और अगले रन में उन्हें बिना मॉडल कॉल के रीप्ले करता है।
+उसकी जगह ले सकता है। जैसे ही स्टेप उन जाँचों के साथ पास होता है जो यह साबित करें
+कि वह काम कर गया, [रीप्ले कैश](/cache) उसके एक्शन रिकॉर्ड कर लेता है, और अगले रन
+में उन्हें बिना मॉडल कॉल के रीप्ले करता है।
 पासवर्ड [कॉन्फ़िगर किए हुए क्रेडेंशियल](/authentication) में जाता है, जिसे मॉडल
 कभी नहीं देखता:
 
@@ -207,7 +213,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `driver.isKeyboardShown()` | `screen.keyboard.isShown()`। यह स्क्रीन को उसी वक़्त पढ़ता है: कीबोर्ड खोलने या बंद करने वाले एक्शन के बाद इसे `expect.poll` से पोल करें |
 | `driver.getPageSource()` | `screen.tree()`, या प्रिंट करने के लिए `screen.debug()` |
 | `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport), iOS पर पॉइंट में और Android पर डिफ़ॉल्ट रूप से [density-independent pixels (dp)](/reference/mobile#coordinates) में `{ width, height }` |
-| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')`, सिक्योर फ़ील्ड मास्क रहते हैं |
+| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')` |
 | `startRecordingScreen()`, `stopRecordingScreen()` | `screen.startRecording()`, `screen.stopRecording()`, या `npx e2e run --video` |
 | `mobile: setPermission`, `mobile: changePermissions` | `context.setPermission('camera', 'grant')`, हर कॉल में एक, ऐप लॉन्च होने से पहले |
 | `driver.acceptAlert()`, `driver.dismissAlert()` | `context.alert('accept')`, `context.alert('dismiss')` |

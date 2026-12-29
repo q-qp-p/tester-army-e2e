@@ -193,6 +193,11 @@ export const tuned = {
 } satisfies TestFilter;
 ```
 
+Use uma tag como `smoke` sem nenhum valor de segredo estático registrado para
+testes que precisam rodar sempre. Os filtros veem tags mascaradas, então
+procurar o valor original do segredo pode deixar de fora um teste obrigatório.
+Confira a seleção com `e2e list --changed-since origin/main`.
+
 Coloque `tuned` em `filters` no lugar de `decisionFilter(...)`. Para rodar
 todos os testes em um pull request específico, omita `--changed-since` quando
 ele tiver a label `all-tests`. Adicione `labeled` aos eventos, para que
@@ -310,10 +315,9 @@ export default {
 - Os filtros se encadeiam em ordem, então cada um só vê os testes mantidos
   pelo filtro anterior.
 - Passe `signal` para todo trabalho assíncrono e passe os prompts por
-  `redact` antes de enviá-los a um modelo. `redact` mascara os segredos
-  estáticos e as senhas de credenciais (incluindo qualquer trecho de 8 ou
-  mais caracteres de uma delas), mas os valores retornados por um provedor de
-  segredos passam sem alteração.
+  `redact` antes de enviá-los a um modelo. `redact` mascara segredos estáticos
+  inteiros e senhas de credenciais inteiras. Partes deles, e valores retornados
+  por um provedor de segredos, passam sem alteração.
 - Mantenha o trabalho de filtragem dentro de `filter()`, e não no nível
   superior do módulo, já que os processos dos workers também importam o seu
   arquivo de configuração.

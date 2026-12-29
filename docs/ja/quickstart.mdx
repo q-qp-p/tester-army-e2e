@@ -88,7 +88,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
 });
 ```
 
@@ -118,7 +118,7 @@ test('app opens', async ({ screen }) => {
 
     <Accordion title="iOS 用の設定とテストの例">
     この例では Vercel AI Gateway を使います。Android を選ぶと、ウィザードは
-    `platform: 'android'` と `app: { bundleId: 'com.android.settings' }` を設定します。
+    `mobile({ platform: 'android', app: { bundleId: 'com.android.settings' } })` を設定します。
 
 ```ts title="e2e.config.ts"
 import { defineConfig } from 'e2e';
@@ -127,7 +127,7 @@ import { gateway } from 'ai';
 
 export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
+  targets: [{ name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'Settings' } }) }],
   workers: 1,
 });
 ```
@@ -276,7 +276,7 @@ bunx e2e run tests/agent.e2e.ts
 </CodeGroup>
 
 ウィザードで **Skip for now** を選んだ場合は、先に [モデルを追加](/models) してください。
-Web テストの実行を画面で見るには `--headed` を、キャッシュされた操作をリプレイせずにモデルを呼び出すには `--no-cache` を渡してください。
+Chromium テストの実行を画面で見るには `--headed` を、キャッシュされた操作をリプレイせずにモデルを呼び出すには `--no-cache` を渡してください。
 
 ### プロジェクトを設定する
 
@@ -284,29 +284,26 @@ Web テストの実行を画面で見るには `--headed` を、キャッシュ�
 
 | 目的 | 設定項目 |
 | --- | --- |
-| テスト対象のアプリを指定する | [`app.url`](/reference/config#the-app-under-test)、モバイルでは `app.bundleId` |
-| テスト実行時にアプリを起動する | [`app.command`](/web#starting-your-app) |
+| テスト対象のアプリを指定する | [`web({ app: { url } })`](/reference/config#the-app-under-test)、モバイルでは `mobile({ app: { bundleId } })` |
+| テスト実行時にアプリを起動する | [`server()`](/web#let-the-runner-start-it) サービス |
 | モデルを使う | [`agents.default.model`](/models) |
-| 複数のブラウザやデバイスで実行する | それぞれに [`targets`](/reference/config#targets) エントリーを追加 |
+| 複数のブラウザ、画面サイズ、またはデバイスで実行する | それぞれに [`targets`](/reference/config#targets) エントリーを追加 |
 
 タイムアウト、リトライ、ワーカー、記録、レポーターなどすべてのキーは、[設定リファレンス](/reference/config) に一覧があります。
 
 <Accordion title="よく使う設定の例">
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-const app = {
-  url: process.env.APP_URL ?? 'http://localhost:3000',
-  command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-};
-
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // One dev server for both targets, reused when one already runs on the port.
+  services: { app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }) },
   targets: [
-    { name: 'chromium', engine: web({ viewport: { width: 1440, height: 900 } }), app },
-    { name: 'firefox', engine: web({ browser: 'firefox' }), app },
+    { name: 'desktop', engine: web({ app: { service: 'app' }, viewport: { width: 1440, height: 900 } }) },
+    { name: 'phone', engine: web({ app: { service: 'app' }, viewport: { width: 390, height: 844 } }) },
   ],
   timeout: 180_000,
   workers: 4,
@@ -315,8 +312,7 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`--target firefox` で実行すると、そのターゲットだけが対象になります。
-同じ `command` を使うターゲットは、1 つのサーバープロセスを共有します。
+`--target phone` で実行すると、そのターゲットだけが対象になります。両方のターゲットが同じ `app` サービスを開くため、1 つのサーバープロセスを共有します。Firefox や WebKit で実行するには、ターゲットに [`web({ browser })`](/reference/web#browser) を設定してください。
 </Accordion>
 
 ## 次のステップ

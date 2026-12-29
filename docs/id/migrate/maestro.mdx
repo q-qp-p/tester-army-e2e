@@ -14,7 +14,7 @@ export const migrationPrompt = `Migrasikan flow Maestro proyek ini ke e2e, satu 
 3. Tes e2e berupa TypeScript. Jika proyek tidak punya \`package.json\`, seperti pada proyek iOS atau Android native, buat proyek tes di folder \`e2e/\` di samping aplikasi.
 4. Untuk konfigurasi baru, jalankan \`npx e2e init --yes --gateway <id> --engine mobile\` di proyek tes (atau padanannya di pnpm atau bun). Pilih \`<id>\` dari \`e2e init --help\` atau \`--gateway none\` untuk locator saja. Sesuaikan atau hapus contoh yang dihasilkan.
 5. Ikuti skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, atau \`node_modules/e2e/skills/e2e/SKILL.md\`). Untuk provider baru, konfigurasikan dan tampilkan perintah login yang diperlukan. Tunggu saya masuk jika diminta.
-6. Porting \`appId\` flow dan \`.maestro/config.yaml\` ke konfigurasi e2e: satu target per platform dengan \`mobile({ platform })\`, \`app: { bundleId }\` pada setiap target, dan tag sebagai \`{ tags }\` pada tes. Pindahkan kata sandi dan token dari \`env\` ke \`credentials\` atau \`secrets\`.
+6. Porting \`appId\` flow dan \`.maestro/config.yaml\` ke konfigurasi e2e: satu target per platform dengan \`mobile({ platform, app: { bundleId } })\`, dan tag sebagai \`{ tags }\` pada tes. Pindahkan kata sandi dan token dari \`env\` ke \`credentials\` atau \`secrets\`.
 7. Pasang dependensi, lalu jalankan \`npx e2e doctor\` (e2e 0.23.0 atau lebih baru) dan perbaiki yang dilaporkannya.
 8. Daftarkan flow dan tanyakan flow mana yang dipindahkan lebih dulu. Sarankan yang langkah \`optional\` dan cabang \`runFlow: { when }\`-nya sering perlu diperbarui.
 9. Tulis ulang flow itu sebagai tes \`.e2e.ts\` di bawah \`tests/\` (e2e menjalankan \`tests/**/*.e2e.ts\` secara bawaan), dengan satu panggilan yang di-await per perintah. Mulai setiap tes dengan \`await app.open()\`. Ikuti bagian "Tulis ulang selector" dan "Apa yang sengaja berbeda" di panduan: e2e mencocokkan seluruh string, gagal pada beberapa kecocokan, dan tidak memberi izin yang tidak disebut konfigurasi. Periksa "Yang belum dimiliki e2e" sebelum mem-porting flow: untuk perintah yang tercantum di sana, pakai solusi "Gunakan hari ini", atau biarkan flow itu di Maestro dan beri tahu saya alasannya.
@@ -41,7 +41,7 @@ Untuk migrasi yang berlangsung lintas beberapa sesi, pasang [skill `e2e`](/migra
 
 | Maestro | e2e |
 | --- | --- |
-| `appId` di bagian atas setiap flow | `app: { bundleId: 'com.example.app' }` pada target, aplikasi yang diluncurkan setiap tes |
+| `appId` di bagian atas setiap flow | `mobile({ platform, app: { bundleId: 'com.example.app' } })`, aplikasi yang diluncurkan setiap tes |
 | `appId` berbeda per flow, atau yang kedua di tengah flow | `app.open({ app: id })` di dalam tes, atau satu konfigurasi per aplikasi |
 | `--platform`, `--device` | `mobile({ platform: 'ios', device: 'iPhone 17' })`, satu target per platform; daftar `device` adalah pool. Untuk satu eksekusi, `e2e run --target ios --device 'iPhone 17'` |
 | `.maestro/config.yaml` `flows`, `'!helper.yaml'` | `tests: ['tests/**/*.e2e.ts', '!tests/helpers/**']` |
@@ -107,8 +107,8 @@ melewatinya. Untuk signature, lihat [screen](/reference/screen),
 | `launchApp` | `app.open()` (panggilan pertama dalam tes meluncurkan secara bersih; berikan `{ restart: true }` untuk meluncurkan ulang di tengah tes) |
 | `clearState`, `launchApp: { clearState: true }` | `await context.storage.clear()`, lalu `await app.open()` |
 | `launchApp: { stopApp: false }` | `app.open()` |
-| `launchApp: { arguments }` | `app.launchArguments` pada target, dengan key yang sama, atau daftar string untuk aplikasi iOS yang membaca `ProcessInfo.processInfo.arguments` (objek ditulis untuk `UserDefaults`: `NO` untuk `false`, tanda kutip di sekitar `a b` atau `-1`); `app.open({ restart: true, launchArguments })` untuk satu peluncuran |
-| `launchApp: { permissions }`, `setPermissions` | `app.permissions` pada target, atau `app.open({ restart: true, permissions })` untuk satu peluncuran; `grant`, `deny`, `reset` untuk `allow`, `deny`, `unset`. `context.setPermission(name, state)` sebelum aplikasi diluncurkan |
+| `launchApp: { arguments }` | `app.launchArguments` di dalam `mobile()`, dengan key yang sama, atau daftar string untuk aplikasi iOS yang membaca `ProcessInfo.processInfo.arguments` (objek ditulis untuk `UserDefaults`: `NO` untuk `false`, tanda kutip di sekitar `a b` atau `-1`); `app.open({ restart: true, launchArguments })` untuk satu peluncuran |
+| `launchApp: { permissions }`, `setPermissions` | `app.permissions` di dalam `mobile()`, atau `app.open({ restart: true, permissions })` untuk satu peluncuran; `grant`, `deny`, `reset` untuk `allow`, `deny`, `unset`. `context.setPermission(name, state)` sebelum aplikasi diluncurkan |
 | `permissions: { all: allow }` | `app.permissions: 'all'` |
 | `stopApp`, `killApp` | `app.close()`, berhenti paksa; `app.open({ restart: true })` untuk menghentikan aplikasi dan meluncurkannya lagi |
 | `openLink` | `screen.navigate(url)` |

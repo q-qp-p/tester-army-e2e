@@ -39,10 +39,10 @@ e2e は Xcode の UI Testing Bundle を、iOS シミュレーターや接続さ�
 | XCUITest / Xcode | e2e |
 | --- | --- |
 | UI Testing Bundle ターゲット（`*UITests.swift`） | `tests/**/*.e2e.ts` を持つ `e2e/` フォルダー |
-| `PRODUCT_BUNDLE_IDENTIFIER` | ターゲットの `app: { bundleId }` |
+| `PRODUCT_BUNDLE_IDENTIFIER` | `mobile({ app: { bundleId } })` |
 | DerivedData の `.app` ビルド成果物 | `app: { appPath }`。`xcrun simctl install` または `app.install()` でインストール |
 | `-destination 'platform=iOS Simulator,name=iPhone 17'` | `mobile({ platform: 'ios', device: 'iPhone 17' })` |
-| `app.launchArguments` | ターゲットの `app.launchArguments`。`ProcessInfo.processInfo.arguments` 用には文字列のリスト、`UserDefaults` 引数用にはオブジェクト |
+| `app.launchArguments` | `mobile()` の `app.launchArguments`。`ProcessInfo.processInfo.arguments` 用には文字列のリスト、`UserDefaults` 引数用にはオブジェクト |
 | Test Plan の並列実行（シミュレーターのクローン） | `device: ['iPhone 17', 'iPhone 17 Pro']` プールと `workers` |
 | Test Plan の再実行（失敗時のリトライ） | `e2e.config.ts` の `retries`、またはテストの `{ retries }` |
 | Scheme の Test pre-actions と post-actions | [サービス](/services)、または `e2e run` の前にセットアップスクリプトを実行 |
@@ -55,13 +55,16 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
-        launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
-        permissions: { camera: 'grant', location: 'grant' },
-      },
+      engine: mobile({
+        platform: 'ios',
+        device: 'iPhone 17',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
+          launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
+          permissions: { camera: 'grant', location: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -120,7 +123,8 @@ test('signs in', async ({ app, screen }) => {
 - 操作は対象要素を待ち、アサーションはリトライするため、`waitForExistence` は不要になります。
 
 スクリプト化した一連のタップが頻繁に壊れる箇所は、1 つの `agent.act` のゴールに置き換えられます。
-[リプレイキャッシュ](/cache)は後続の検証が成功した時点で操作を記録し、次回はモデルを呼ばずに再生します。
+[リプレイキャッシュ](/cache)は、そのステップが動作を証明するチェックを伴って成功した時点で操作を記録し、
+次回はモデルを呼ばずに再生します。
 パスワードはモデルに渡されないよう、[認証情報の設定](/authentication)に入れてください。
 
 ```ts

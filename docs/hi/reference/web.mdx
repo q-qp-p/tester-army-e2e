@@ -5,18 +5,18 @@ description: "@e2e-dev/web का API रेफ़रेंस: web() के ऑ
 "twitter:image": "https://e2e.com/docs/images/og/reference/web.png?v=66fee465a4"
 ---
 
-`@e2e-dev/web` ब्राउज़र इंजन है। यह Chromium को सीधे CDP पर चलाता है, और
-Firefox और WebKit को Playwright के ज़रिए। वेब टारगेट इसे `web()` के साथ अपने
-इंजन के रूप में नाम देता है, और यह `context` में ब्राउज़र-ओनली मेंबर (जैसे
-`context.route()` और `context.cookies()`), हर स्क्रीन में पेज के अपने मेंबर
-(जैसे `screen.evaluate()`), और `app.baseUrl` जोड़ता है।
+`@e2e-dev/web` ब्राउज़र इंजन है। यह Chromium, Firefox, और WebKit को बिना
+Playwright के सीधे Chrome DevTools Protocol (CDP) पर चलाता है। टारगेट `web()`
+को अपने इंजन के रूप में इस्तेमाल करता है और उसे `context` पर ब्राउज़र-ओनली मेंबर
+(जैसे `context.route()` और `context.cookies()`), हर स्क्रीन पर पेज के अपने
+मेंबर (जैसे `screen.evaluate()`), और `app.baseUrl` मिलते हैं।
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -38,29 +38,35 @@ test('orders in dark mode', async ({ screen, context }) => {
 
 ### ऑप्शन
 
-`web(options?)` ब्राउज़र इंजन बनाता है। टेस्ट हो रहा ऐप टारगेट का `app` होता है,
-जिसके बारे में [टेस्ट हो रहा ऐप](/reference/config#the-app-under-test) में बताया
-गया है।
+`web(options)` `app` में टेस्ट हो रहा ऐप लेता है और तय करता है कि इंजन उसे कैसे
+चलाता है। `app` की फ़ील्ड के बारे में
+[टेस्ट हो रहा ऐप](/reference/config#the-app-under-test) में बताया गया है।
+[`server()`](/reference/config#server) सर्विस ऐप शुरू करती है, और उसकी
+`appIdentity` तथा `environment` टारगेट पर रहते हैं।
 
 ```ts
-web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
+web({ app: { url: 'http://localhost:3000' }, viewport: { width: 390, height: 844 }, locale: 'de-DE' });
 ```
 
-- `web()` टारगेट को `app.url` चाहिए और वह डिवाइस की key (`bundleId`, `appPath`,
-  `launchArguments`) मना करता है। इसका `app.permissions` उन नामों के लिए जिन्हें
-  उसका ब्राउज़र देता है सिर्फ़ `'grant'` लेता है, या सबके लिए `'all'`;
+- `web()` को `app.url` चाहिए, या किसी [सर्विस](/reference/config#a-served-app)
+  से yield हुआ URL खोलने के लिए `app.service`, और उनके बगल में यह
+  `app.basicAuth`, `app.headers`, `app.credentialOrigins`, और `app.permissions`
+  लेता है। इसका `app.permissions` उन नामों के लिए जिन्हें उसका ब्राउज़र देता है
+  सिर्फ़ `'grant'` लेता है, या सबके लिए `'all'`।
   [`permissions`](/reference/config#permissions) देखें।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_CONFIG` | ऐसा ऑप्शन जिसे `web()` नहीं लेता (`url`, `basicAuth`, या कोई भी दूसरी app key समेत), या `connect` के अंदर अनजान key। संभावित टाइपो होने पर मैसेज सबसे क़रीबी ज्ञात key का नाम बताता है (`viewprt` के लिए `viewport`), वरना हर key की लिस्ट। |
-| `INVALID_CONFIG` | ऐसे टारगेट पर ब्राउज़र प्रोवाइडर, `connect`, `headers`, या `app.basicAuth` जिसका [`app.url` एक फ़ाइल हो](/reference/config#a-file-as-the-app)। |
-| `INVALID_CONFIG` | [पर्सिस्टेंट कॉन्टेक्स्ट](#recovering-a-cdp-transport) (`connect.reconnectEndpoint`, या `scope: 'attempt'` वाला प्रोवाइडर) पर `headers`, `app.basicAuth`, `touchscreen: true`, `userAgent`, `locale`, `timezoneId`, या `deviceScaleFactor`। |
+| `INVALID_CONFIG` | `app.url` और `app.service` में से दोनों न हों या दोनों साथ हों, `app` में कोई अनजान key हो (`bundleId` जैसी डिवाइस key समेत), ऐसा ऑप्शन जिसे `web()` नहीं लेता (`app` के बाहर `url`, `basicAuth`, `headers`, और `credentialOrigins` समेत), या `connect` के अंदर अनजान key। संभावित टाइपो होने पर मैसेज सबसे क़रीबी ज्ञात key का नाम बताता है (`viewprt` के लिए `viewport`), वरना हर key की लिस्ट। |
+| `INVALID_CONFIG` | ऐसे [`app.url` के साथ जो फ़ाइल हो](/reference/config#a-file-as-the-app), ब्राउज़र प्रोवाइडर, `connect`, `app.headers`, या `app.basicAuth`। |
+| `INVALID_CONFIG` | [पर्सिस्टेंट कॉन्टेक्स्ट](#recovering-a-cdp-transport) (`connect.reconnectEndpoint`, या `scope: 'attempt'` वाला प्रोवाइडर) पर `app.headers`, `app.basicAuth`, `touchscreen: true`, `userAgent`, `locale`, `timezoneId`, या `deviceScaleFactor`। |
+| `UNSUPPORTED_CAPABILITY` | [`connect`](#connect) या [`BrowserProvider`](#hosted-browsers) के ज़रिए सेशन बाइंड करते समय, कनेक्टेड ब्राउज़र किसी स्पष्ट `app.permissions` नाम को सपोर्ट न करे। |
 
 <Fold>
 
 | ऑप्शन | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
+| [`app`](/reference/config#the-app-under-test) | `WebAppOptions` | ज़रूरी |
 | [`browser`](#browser) | `BrowserName \| BrowserProvider` | `'chromium'` |
 | [`chromiumSandbox`](#chromiumsandbox) | `boolean` | `true`, Linux पर `false` |
 | [`dedicatedProcess`](#dedicatedprocess) | `boolean` | `false` |
@@ -68,8 +74,6 @@ web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
 | [`deviceScaleFactor`](#devicescalefactor) | `number` | `1` |
 | [`screencast`](#screencast) | `WebScreencastOptions` | व्यूपोर्ट का साइज़ |
 | [`connect`](#connect) | `WebConnectOptions` | लोकल में लॉन्च करता है |
-| [`headers`](#headers) | `Record<string, string>` | - |
-| [`credentialOrigins`](#credentialorigins) | `string[]` | - |
 | [`testIdAttribute`](#testidattribute) | `string` | `'data-testid'` |
 | [`touchscreen`](#touchscreen) | `boolean` | `false` |
 | [`userAgent`](#useragent) | `string` | ब्राउज़र का अपना |
@@ -95,7 +99,7 @@ import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://example.com' };
-await using browser = prepare(web({ locale: 'en-US' }), { app });
+await using browser = prepare(web({ locale: 'en-US', app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, {
   name: 'bob',
@@ -112,31 +116,28 @@ await using bob = await launch(browser, {
 चलाने वाला ब्राउज़र, या होस्टेड ब्राउज़र के लिए `BrowserProvider`।
 
 ```ts
-web({ browser: 'firefox' }); // default: 'chromium'
+web({ browser: 'chromium' }); // the default
 ```
 
-- `'chromium'`, `'firefox'`, या `'webkit'`।
-- `BrowserProvider` इसकी जगह होस्टेड ब्राउज़र लीज़ पर लेता है: रन के लिए हर
-  वर्कर स्लॉट पर एक, या हर अटेम्प्ट के लिए एक। इंजन हर एक को CDP पर chromium की
-  तरह चलाता है, चाहे वह Chromium हो या कोई दूसरा CDP सर्वर जैसे
-  [Lightpanda](/integrations/lightpanda) या [Moli](/integrations/moli)।
+- `'chromium'`, `'firefox'`, और `'webkit'` लोकल ब्राउज़र चुनते हैं। सपोर्टेड
+  होस्ट और मोड के लिए [ब्राउज़र इंस्टॉल करना](#installing-browsers) देखें।
+- `BrowserProvider` होस्टेड CDP ब्राउज़र लीज़ पर लेता है, हर वर्कर स्लॉट पर एक या
+  हर अटेम्प्ट के लिए एक। प्रोवाइडर [Lightpanda](/integrations/lightpanda) या
+  [Moli](/integrations/moli) जैसे CDP सर्वर भी इस्तेमाल कर सकते हैं।
 - `scope: 'attempt'` वाला प्रोवाइडर पर्सिस्टेंट कॉन्टेक्स्ट पर चलता है, जिसकी
   सीमाएँ [CDP ट्रांसपोर्ट की रिकवरी](#recovering-a-cdp-transport) में हैं।
 - [होस्टेड ब्राउज़र](#hosted-browsers) में `BrowserProvider` कॉन्ट्रैक्ट और एक
   उदाहरण प्रोवाइडर है।
-- एक ऐप पर दो ब्राउज़र दो टारगेट होते हैं, जैसा
-  [हर साइज़ के लिए एक टारगेट](/web#one-size-per-target) में है। CI में हर
-  अतिरिक्त ब्राउज़र को [इंस्टॉल कमांड](#installing-browsers) से नाम देकर इंस्टॉल
-  करें।
 
-```ts title="Target fragment"
-{ name: 'webkit', engine: web({ browser: 'webkit' }), app },
+```ts
+type BrowserName = 'chromium' | 'firefox' | 'webkit';
 ```
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_CONFIG` | `connect` के साथ `browser: provider`। |
-| `INVALID_CONFIG` | `'chromium'`, `'firefox'`, या `'webkit'` के अलावा कोई नाम, या ऐसी वैल्यू जो न नाम हो न प्रोवाइडर। |
+| `INVALID_CONFIG` | ब्राउज़र प्रोवाइडर, `browser: 'firefox'`, या `browser: 'webkit'` के साथ `connect`। |
+| `INVALID_CONFIG` | `BrowserName` और `BrowserProvider` से बाहर की कोई वैल्यू। |
+| `UNSUPPORTED_CAPABILITY` | बिना [बिल्ड](#installing-browsers) वाले होस्ट पर लोकल Firefox या WebKit टारगेट, या दोनों में से किसी ब्राउज़र का हेडेड रन। |
 
 #### `chromiumSandbox`
 
@@ -150,9 +151,12 @@ web({ chromiumSandbox: true }); // default: true on macOS and Windows, false on 
   [सुरक्षा](/security) देखें।
 - Linux पर सैंडबॉक्स को अनप्रिविलेज्ड यूज़र नेमस्पेस चाहिए, जिन्हें root,
   ज़्यादातर कंटेनर, और Ubuntu 23.10+ ब्लॉक करते हैं। उन्हें इजाज़त देने वाले होस्ट
-  पर `true` सेट करें।
-- `connect` या प्रोवाइडर से मिले ब्राउज़र को उसका होस्ट लॉन्च करता है, और Firefox
-  और WebKit में ऐसा कोई ऑप्शन नहीं है, इसलिए उनमें से कोई इसे नहीं पढ़ता।
+  पर `true` सेट करें। `true` होने पर, ऐसे Linux होस्ट पर जहाँ सैंडबॉक्स शुरू न हो
+  सके, [`e2e doctor`](/reference/cli#e2e-doctor) अपनी `browser` जाँच फ़ेल करता
+  है।
+- Firefox और WebKit इस ऑप्शन को अनदेखा करते हैं।
+- `connect` या प्रोवाइडर से मिले ब्राउज़र को उसका होस्ट लॉन्च करता है, इसलिए वह यह
+  ऑप्शन नहीं पढ़ता।
 
 | थ्रो करता है | कब |
 | --- | --- |
@@ -188,6 +192,13 @@ web({ viewport: { width: 390, height: 844 } }); // default: { width: 1280, heigh
 [`context.setViewport`](#setviewport) तब भी एक साइज़ तय कर सकता है।
 [व्यूपोर्ट](/web#viewports) कई साइज़ पर सूट चलाना दिखाता है।
 
+हाई-डेंसिटी डिस्प्ले पर, `viewport: null` वाली Chromium विंडो को बाद में
+`context.setViewport` या शेयर्ड-ब्राउज़र `launch()` ओवरराइड से साइज़ देने पर
+नेस्टेड क्रॉस-साइट iframe के अंदर के एक्शन `ACTION_FAILED` से फ़ेल हो सकते हैं,
+और `longPress()` या `hover()` गलत एलिमेंट पर चल सकते हैं। इसकी जगह टारगेट पर
+`viewport` सेट करें, या कॉन्टेक्स्ट को `dedicatedProcess: true` और एक साइज़ के
+साथ लॉन्च करें।
+
 | थ्रो करता है | कब |
 | --- | --- |
 | `INVALID_CONFIG` | ऐसी वैल्यू जो न `null` हो न पूर्ण पिक्सल में `{ width, height }` (हर एक कम से कम 1), या किसी दूसरी key वाला साइज़। |
@@ -208,6 +219,10 @@ web({ deviceScaleFactor: 2 }); // default: 1
   को जिससे [`toHaveScreenshot`](/reference/expect#tohavescreenshot) तुलना करता
   है; नेटिव डिवाइस पिक्सल की तुलना के लिए `toHaveScreenshot` में `scale: 'device'`
   पास करें।
+- किसी तय व्यूपोर्ट के लिए e2e जो हेडेड Chromium विंडो लॉन्च करता है, वह इसी
+  फ़ैक्टर पर खुलती है, इसलिए Retina जैसे हाई-डेंसिटी डिस्प्ले पर डिफ़ॉल्ट 1 कम
+  शार्प दिखता है। 2 सेट करने पर विंडो शार्प दिखती है और सेव किए स्क्रीनशॉट की
+  दोनों भुजाएँ दोगुनी हो जाती हैं।
 
 | थ्रो करता है | कब |
 | --- | --- |
@@ -224,19 +239,17 @@ web({ screencast: { size: { width: 800, height: 450 }, quality: 60 } });
 - `size` पूर्ण पिक्सल लेता है, हर तरफ़ कम से कम 1। इसका डिफ़ॉल्ट व्यूपोर्ट का
   साइज़ होता है, या `viewport: null` में विंडो का। छोटे साइज़ से छोटी फ़ाइल बनती
   है।
-- `quality` हर फ़्रेम की JPEG क्वालिटी है, 0 से 100 तक इंटीजर। अनसेट होने पर यह
-  Chromium पर 90 और Firefox और WebKit पर Playwright का डिफ़ॉल्ट होती है।
+- `quality` हर फ़्रेम की JPEG क्वालिटी है, 0 से 100 तक इंटीजर। डिफ़ॉल्ट 90 है।
 - जो प्रोवाइडर खुद [रिकॉर्ड](#recording-on-the-provider) करता है, वह स्क्रीनकास्ट
   की जगह रिकॉर्ड करता है और इन ऑप्शन को अनदेखा करता है।
 - कौन-से अटेम्प्ट रिकॉर्ड होंगे यह कॉन्फ़िग का [`video`](/reference/config#video)
   मोड तय करता है।
-- Chromium पर `.webm` एनकोड करने के लिए VP9 (`libvpx-vp9`) वाला ffmpeg चाहिए:
-  `E2E_FFMPEG_PATH` से बताई गई बाइनरी, वरना e2e का कैश्ड पिन बिल्ड, वरना `PATH`
-  पर `ffmpeg`, वरना Playwright का इंस्टॉल किया ffmpeg बिल्ड, वरना पहली रिकॉर्डिंग
-  पर GitHub Releases से डाउनलोड किया गया पिन बिल्ड (SHA-256 से जाँचा हुआ)।
-  डाउनलोड फ़ेल होने पर रिकॉर्डिंग `BROWSER_INSTALL_FAILED` से फ़ेल होती है; बिना
-  Playwright के ffmpeg वाली ऑफ़लाइन मशीनों या बिना पिन बिल्ड वाले प्लेटफ़ॉर्म पर
-  `E2E_FFMPEG_PATH` सेट करें या `PATH` पर VP9-सक्षम `ffmpeg` रखें।
+- `.webm` एनकोड करने के लिए VP9 (`libvpx-vp9`) वाला `ffmpeg` चाहिए। e2e पहले
+  `E2E_FFMPEG_PATH`, फिर अपना कैश्ड पिन बिल्ड, फिर `PATH` पर `ffmpeg` जाँचता है;
+  कोई न मिले तो पहली रिकॉर्डिंग GitHub Releases से SHA-256 से जाँचा हुआ पिन बिल्ड
+  डाउनलोड करती है। डाउनलोड फ़ेल होने पर रिकॉर्डिंग `BROWSER_INSTALL_FAILED` से फ़ेल
+  होती है। ऑफ़लाइन मशीनों या बिना पिन बिल्ड वाले प्लेटफ़ॉर्म पर `E2E_FFMPEG_PATH`
+  सेट करें या `PATH` पर VP9-सक्षम `ffmpeg` रखें।
 
 ```ts
 export interface WebScreencastOptions {
@@ -251,20 +264,34 @@ export interface WebScreencastOptions {
 
 #### `connect`
 
-लोकल Chromium लॉन्च करने के बजाय CDP पर रिमोट Chromium से जुड़ता है, या किसी
-दूसरे CDP बोलने वाले ब्राउज़र से, जैसे चल रहा [Lightpanda](/integrations/lightpanda)
-या [Moli](/integrations/moli)।
+रिमोट CDP एंडपॉइंट से जुड़ता है। होस्ट Chromium, Firefox या WebKit का CDP बिल्ड,
+या कोई दूसरा संगत ब्राउज़र जैसे [Lightpanda](/integrations/lightpanda) या
+[Moli](/integrations/moli) चला सकता है।
 
 ```ts
 web({ connect: { cdpEndpoint: async () => 'ws://127.0.0.1:9222' } });
 ```
 
+[क्लोज़्ड शैडो रूट](#shadow-dom) के अंदर लोकेटर के लिए रिमोट एंडपॉइंट पर एक
+संगत WebKit बिल्ड चलाएँ। लोकल पर WebKit इंस्टॉल करने से वह एंडपॉइंट अपडेट नहीं
+होता।
+
 `reconnectEndpoint` पर्सिस्टेंट कॉन्टेक्स्ट चुनता है;
 [CDP ट्रांसपोर्ट की रिकवरी](#recovering-a-cdp-transport) देखें।
 
 CDP हैंडशेक ऑथेंटिकेट करने के लिए दोनों में से कोई भी रिज़ॉल्वर `CdpTarget` के
-रूप में `{ endpoint, headers }` लौटा सकता है। ये हेडर `web({ headers })` से अलग
-हैं, जो ऐप को हेडर भेजता है।
+रूप में `{ endpoint, headers }` लौटा सकता है। ये हेडर `web({ app: { headers } })`
+से अलग हैं, जो ऐप को हेडर भेजता है।
+
+एंडपॉइंट URL में मौजूद क्रेडेंशियल (जैसे `http://user:password@host:9222`), जब
+तक `headers` `Authorization` सेट न करे, डिस्कवरी और हैंडशेक में बेसिक ऑथ के रूप
+में जाते हैं।
+
+e2e जिस Chromium से कनेक्ट होता है उसका विंडो स्केल सेट नहीं कर सकता, इसलिए
+`deviceScaleFactor` (जिसका डिफ़ॉल्ट 1 है) से मेल न खाने पर नेस्टेड क्रॉस-साइट
+iframe के अंदर के एक्शन `ACTION_FAILED` से फ़ेल हो सकते हैं और `longPress()` या
+`hover()` गलत एलिमेंट पर चल सकते हैं। उस Chromium को `--force-device-scale-factor`
+को `deviceScaleFactor` के बराबर सेट करके शुरू करें।
 
 ```ts
 interface WebConnectOptions {
@@ -275,7 +302,8 @@ interface WebConnectOptions {
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_CONFIG` | कॉन्फ़िग लोड पर बिना `cdpEndpoint` वाला `connect`, या स्ट्रिंग के रूप में दिया `cdpEndpoint`। `browser` प्रोवाइडर, या `browser: 'firefox'` या `'webkit'` के साथ `connect` भी। |
+| `INVALID_CONFIG` | कॉन्फ़िग लोड पर बिना `cdpEndpoint` वाला `connect`, या स्ट्रिंग के रूप में दिया `cdpEndpoint`। |
+| `INVALID_CONFIG` | ब्राउज़र प्रोवाइडर, `browser: 'firefox'`, या `browser: 'webkit'` के साथ `connect`। |
 
 <a id="recovering-a-cdp-transport" />
 
@@ -346,81 +374,97 @@ interface WebConnectOptions {
 
 #### `headers`
 
-ऐप के ऑरिजिन (`app.url` की स्कीम, होस्ट, और पोर्ट) से शुरू होने वाली हर रिक्वेस्ट
-में जोड़े जाने वाले हेडर। किसी दूसरे पोर्ट, सबडोमेन, या किसी भी दूसरे होस्ट से
-शुरू होने वाली रिक्वेस्ट को ये नहीं मिलते, और WebSocket हैंडशेक को भी नहीं (ऐप
-के ऑरिजिन पर भी नहीं)। रीडायरेक्ट किसी भी ऑरिजिन तक वही हेडर रखता है जिनसे
-रिक्वेस्ट शुरू हुई थी।
+`app.headers` पर डिक्लेयर किए गए हेडर, जो ऐप के ऑरिजिन (`app.url` की स्कीम,
+होस्ट, और पोर्ट) पर जाने वाली हर रिक्वेस्ट में जुड़ते हैं। किसी दूसरे पोर्ट,
+सबडोमेन, या किसी भी दूसरे होस्ट पर जाने वाली रिक्वेस्ट को ये नहीं मिलते, और
+WebSocket हैंडशेक को भी नहीं (ऐप के ऑरिजिन पर भी नहीं)। हर रीडायरेक्ट फिर से
+जाँचा जाता है: जो ऐप के ऑरिजिन से बाहर जाए वह हेडर छोड़ देता है, और जो उस पर
+पहुँचे उसे हेडर मिल जाते हैं। किसी दूसरे ऑरिजिन के रीडायरेक्ट टारगेट को इन्हें
+भेजने के लिए उसे [`app.credentialOrigins`](#credentialorigins) में लिस्ट करें।
+जब कोई रीडायरेक्ट POST को GET में बदल दे, तो ब्राउज़र `Content-Type` जैसे बॉडी
+हेडर हटा सकता है, भले ही आपने उन्हें `app.headers` में सेट किया हो।
 
 ```ts
-web({ headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' } });
+web({
+  app: {
+    url: 'https://preview.example.com',
+    headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
+  },
+});
 ```
 
 - मान्य ऑरिजिन पर जाने वाली [जारी की गई](#route) रिक्वेस्ट अब भी इन्हें रखती है।
 - नाम केस-इनसेंसिटिव होते हैं। कॉन्फ़िगर हेडर उसी नाम के रिक्वेस्ट के अपने हेडर
   की जगह लेता है।
-- `headers` और [`app.basicAuth`](#basicauth) से टेस्ट
+- Firefox कॉन्फ़िगर किया हुआ `Sec-GPC` नहीं भेजता, और WebKit न `Sec-GPC` भेजता
+  है न `DNT`।
+- `app.headers` और [`app.basicAuth`](#basicauth) से टेस्ट
   [प्रोटेक्टेड प्रीव्यू](/web#protected-previews) तक पहुँचता है।
 - [रिक्वेस्ट क्रेडेंशियल](/reference/security#request-credentials) देखें।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_CONFIG` | [`userAgent`](#useragent) के साथ `user-agent` एंट्री, या [`locale`](#locale) के साथ `accept-language` एंट्री। |
+| `INVALID_CONFIG` | `app` के बाहर `web()` को `headers` पास किया गया हो, [`userAgent`](#useragent) के साथ `user-agent` एंट्री, [`locale`](#locale) के साथ `accept-language` एंट्री, या कोई ऐसा हेडर जिसे ब्राउज़र खुद सेट करता है (जैसे `Cookie`, `Referer`, `Origin`, `Host`, `Proxy-*`, या `Sec-*`)। `Sec-GPC` और `Accept-Encoding` मान्य हैं। कुकी [`setCookies`](#setcookies) से सेट करें। |
 
 <Note>
-`headers` ब्राउज़र का HTTP कैश बंद कर देता है और सर्विस वर्कर को ब्लॉक करता है।
+`app.headers` ब्राउज़र का HTTP कैश बंद कर देता है और सर्विस वर्कर को ब्लॉक करता है।
 </Note>
 
 #### `basicAuth`
 
-HTTP बेसिक ऑथेंटिकेशन, जिसे टारगेट के [`app.basicAuth`](/reference/config#basicauth)
-के रूप में डिक्लेयर किया जाता है। ब्राउज़र ऐप के ऑरिजिन से आने वाले `401` चैलेंज
+HTTP बेसिक ऑथेंटिकेशन, जिसे [`app.basicAuth`](/reference/config#basicauth) के
+रूप में डिक्लेयर किया जाता है। ब्राउज़र ऐप के ऑरिजिन से आने वाले `401` चैलेंज
 का जवाब इन क्रेडेंशियल से देता है। किसी दूसरे ऑरिजिन का चैलेंज तब तक अनुत्तरित
-रहता है जब तक [`credentialOrigins`](#credentialorigins) उसे लिस्ट न करे।
+रहता है जब तक [`app.credentialOrigins`](#credentialorigins) उसे लिस्ट न करे।
 
 ```ts
-import { secrets } from 'e2e';
-
-{
-  engine: web(),
-  app: {
-    url: 'https://staging.example.com',
-    basicAuth: { username: 'staging', password: secrets.get('staging-password') },
-  },
-}
+export default defineConfig({
+  targets: [{
+    engine: web({
+      app: {
+        url: 'https://staging.example.com',
+        basicAuth: { username: 'staging', password: process.env.STAGING_PASSWORD },
+      },
+    }),
+  }],
+});
 ```
 
-पासवर्ड और उससे बनने वाले `Authorization` हेडर का base64 क्रेडेंशियल किसी भी
-कॉन्फ़िगर सीक्रेट की तरह छिपाया जाता है। क्रेडेंशियल को `e2e/engine` से
-`EngineBasicAuth` (`{ username: string; password: string | Secret }`) से टाइप
-करें; `@e2e-dev/web` अब `WebBasicAuth` एक्सपोर्ट नहीं करता।
+`password` `string | undefined` होता है और टारगेट चलते समय कम से कम 6 कैरेक्टर की
+सादी स्ट्रिंग होना चाहिए। `undefined` या खाली पासवर्ड साफ़ लोड हो जाता है ताकि
+न चुने गए टारगेट रन न तोड़ें, और जब वह टारगेट शुरू हो तो `INVALID_CONFIG` से
+फ़ेल होता है। `web()` पासवर्ड और उससे बनने वाले base64 `Authorization` टोकन को
+आउटपुट, रिपोर्ट, ट्रेस, और मॉडल इनपुट से छिपा देता है। 6 कैरेक्टर से छोटी गैर-खाली
+स्ट्रिंग या `secrets.get()` रेफ़रेंस कॉन्फ़िग लोड पर `INVALID_CONFIG` से फ़ेल
+होता है।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_CONFIG` | `web()` को `basicAuth` पास किया गया हो। |
+| `INVALID_CONFIG` | `app` के बाहर `web()` को `basicAuth` पास किया गया हो, खाली `username` या `:` वाला `username`, 6 कैरेक्टर से छोटा गैर-खाली `password`, `secrets.get()` रेफ़रेंस, टारगेट शुरू होने पर अनसेट या खाली `password`, या पर्सिस्टेंट कॉन्टेक्स्ट। |
 
 <Note>
-WebKit अपनी स्कीम के डिफ़ॉल्ट पोर्ट (`https://staging.example.com`) या IPv6 होस्ट
-वाले ऑरिजिन तक क्रेडेंशियल सीमित नहीं कर सकता। जब ऐप का ऑरिजिन या
-`credentialOrigins` का कोई ऑरिजिन ऐसा हो, तो WebKit Playwright के डिफ़ॉल्ट की तरह
-किसी भी ऑरिजिन के `401` का जवाब देता है।
+`basicAuth` ब्राउज़र का HTTP कैश बंद कर देता है।
 </Note>
 
 <Warning>
-सीक्रेट सुरक्षा सिर्फ़ टेक्स्ट के लिए है। स्क्रीन पर पासवर्ड दिखाने वाला पेज
-स्क्रीनशॉट या मॉडल पिक्सल में मास्क नहीं होता
+सीक्रेट सुरक्षा सिर्फ़ टेक्स्ट के लिए है। जब पेज पासवर्ड रेंडर करता है तो
+स्क्रीनशॉट और मॉडल पिक्सल उसे दिखाते हैं
 ([सुरक्षा नियम](/reference/security#secrets-in-app-basicauth))।
 </Warning>
 
 #### `credentialOrigins`
 
-ऐप के अपने ऑरिजिन के अलावा और ऑरिजिन जिन्हें [`headers`](#headers) और
-[`basicAuth`](#basicauth) मिलते हैं, जैसे उसी गेट के पीछे किसी दूसरे होस्ट का API।
+`app.credentialOrigins` पर डिक्लेयर किए गए अतिरिक्त ऑरिजिन, जिन्हें ऐप के अपने
+ऑरिजिन के अलावा [`app.headers`](#headers) और [`app.basicAuth`](#basicauth) मिलते
+हैं, जैसे उसी गेट के पीछे किसी दूसरे होस्ट का API या रीडायरेक्ट टारगेट।
 
 ```ts
 web({
-  headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
-  credentialOrigins: ['https://api.staging.example.com'],
+  app: {
+    url: 'https://staging.example.com',
+    headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
+    credentialOrigins: ['https://api.staging.example.com'],
+  },
 });
 ```
 
@@ -429,7 +473,7 @@ web({
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_CONFIG` | बिना `headers` या `basicAuth` के, ऐसी एंट्री जो बिना पाथ, क्वेरी, या फ़्रैगमेंट वाला `http:` या `https:` ऑरिजिन न हो, होस्ट में `*`, या पोर्ट `0`। |
+| `INVALID_CONFIG` | `app` के बाहर `web()` को `credentialOrigins` पास किया गया हो, बिना `app.headers` या `app.basicAuth` के, ऐसी एंट्री जो बिना पाथ, क्वेरी, या फ़्रैगमेंट वाला `http:` या `https:` ऑरिजिन न हो, होस्ट में `*`, या पोर्ट `0`। |
 
 #### `testIdAttribute`
 
@@ -442,7 +486,7 @@ web({ testIdAttribute: 'data-test' }); // default: 'data-testid'
 
 #### `touchscreen`
 
-हर अटेम्प्ट के कॉन्टेक्स्ट में टचस्क्रीन एम्युलेट करता है ताकि पेज को टच डिवाइस
+Chromium पर हर अटेम्प्ट के कॉन्टेक्स्ट में टचस्क्रीन एम्युलेट करता है ताकि पेज को टच डिवाइस
 दिखे (`navigator.maxTouchPoints > 0`, `'ontouchstart' in window`, और
 `(pointer: coarse)` तथा `(hover: none)` से मैच होने वाली मीडिया क्वेरी)। यह
 सिर्फ़ टच चालू करता है; यह फ़ोन का व्यूपोर्ट, यूज़र एजेंट, या स्केल फ़ैक्टर
@@ -452,9 +496,6 @@ web({ testIdAttribute: 'data-test' }); // default: 'data-testid'
 web({ touchscreen: true }); // default: false
 ```
 
-- सिर्फ़ Chromium (Chromium-आधारित CDP प्रोवाइडर समेत)। `browser: 'firefox'` या
-  `'webkit'` के साथ `touchscreen: true` सेट करने पर कॉन्फ़िग लोड पर
-  `UNSUPPORTED_CAPABILITY` से फ़ेल होता है।
 - `tap()`, `doubleTap()`, `check()`, `uncheck()`, `longPress()`, `dragTo()`,
   `swipe()`, `screen.tapAt()`, `screen.doubleTapAt()`, `screen.swipe()`,
   `setInputFiles()` में फ़ाइल-चूज़र बटन टैप, और एजेंट या MCP के टैप, लॉन्ग
@@ -491,7 +532,7 @@ web({ touchscreen: true }); // default: false
 | थ्रो करता है | कब |
 | --- | --- |
 | `INVALID_CONFIG` | `touchscreen` बूलियन न हो, या `connect.reconnectEndpoint` या `scope: 'attempt'` प्रोवाइडर जैसे पर्सिस्टेंट कॉन्टेक्स्ट पर `touchscreen: true` सेट हो। |
-| `UNSUPPORTED_CAPABILITY` | कॉन्फ़िग लोड पर `browser: 'firefox'` या `'webkit'` के साथ `touchscreen: true`। |
+| `UNSUPPORTED_CAPABILITY` | Firefox या WebKit पर `touchscreen: true`। |
 | `ACTION_FAILED` | टच स्वाइप पैन करने के लिए बहुत छोटा हो, दिखने लायक जगह न हो, या एलिमेंट पर स्वाइप किसी दूसरे एलिमेंट के नीचे शुरू हो। दो पॉइंट के बीच स्वाइप सिर्फ़ दूरी जाँचता है। |
 | `ACTION_FAILED` | ऐसा टच `dragTo()` जिसका टारगेट सोर्स व्यूपोर्ट में आने के बाद स्क्रीन से बाहर या ढका हो, क्योंकि `dragTo()` टारगेट तक स्क्रॉल नहीं करता। |
 | `ACTION_FAILED` | एक्शन के `timeout` से बीच में कटा टैप, लॉन्ग प्रेस, ड्रैग, या स्वाइप। एक्शन फ़ेल होने से पहले सक्रिय टच कैंसल हो जाता है। |
@@ -500,7 +541,7 @@ web({ touchscreen: true }); // default: false
 
 वह `User-Agent` जिसे हर अटेम्प्ट का कॉन्टेक्स्ट भेजता है और `navigator.userAgent`
 रिपोर्ट करता है, ऐसे ऐप के लिए जो एजेंट स्ट्रिंग के मार्कर से टेस्ट मोड में जाता
-है। Chromium पर फ़ोन की एजेंट स्ट्रिंग पेज को मोबाइल डिवाइस नहीं बनाती: जहाँ पेज
+है। फ़ोन की एजेंट स्ट्रिंग पेज को मोबाइल डिवाइस नहीं बनाती: जहाँ पेज
 में क्लाइंट हिंट हों (सिक्योर कॉन्टेक्स्ट), वहाँ `navigator.userAgentData.mobile`
 `false` और `Sec-CH-UA-Mobile` `?0` ही रहता है, बिना `isMobile` वाले Playwright
 की तरह।
@@ -527,6 +568,13 @@ web({ locale: 'de-DE' }); // default: the browser's own
 ```ts
 web({ timezoneId: 'Europe/Berlin' }); // default: the machine's
 ```
+
+नाम किसी भी केस में मैच होते हैं, और `US/Pacific` जैसा उपनाम अपने कैनोनिकल ज़ोन
+के रूप में चलता है।
+
+जब तक `e2e-browser` WebKit पूरा टाइम ज़ोन एमुलेशन सपोर्ट न करे, तब तक
+`web({ browser: 'webkit', timezoneId })` `UNSUPPORTED_CAPABILITY` से फ़ेल होता
+है।
 
 #### मीडिया एमुलेशन
 
@@ -580,6 +628,9 @@ await screen.navigate('/raffle');
   फ़ंक्शन हो सकती है।
 - फ़ंक्शन टेस्ट के वेरिएबल को क्लोज़ ओवर नहीं कर सकता। इसकी जगह JSON `arg` पास
   करें।
+- हर स्क्रिप्ट Playwright की तरह अपने खुद के फ़ंक्शन के अंदर चलती है। टॉप-लेवल
+  `const` स्क्रिप्ट के लिए लोकल रहता है, और `return` उसे खत्म कर देता है। पेज के
+  साथ कोई वैल्यू शेयर करने के लिए `window` प्रॉपर्टी सेट करें।
 - पेज खुलने के बाद जोड़ी गई स्क्रिप्ट अगले नेविगेशन या रीलोड से चलती है।
 - `context.addInitScript` वही तीनों रूप, या अपने JSON `arg` के साथ फ़ंक्शन लेता
   है।
@@ -592,7 +643,7 @@ export type WebInitScript = string | { readonly path: string } | (() => unknown)
 
 ### ऐप
 
-वेब टारगेट का `app` `app.url` पर ब्राउज़र के टैब होते हैं। `app.open()` वहाँ
+वेब टारगेट का `app` फ़िक्स्चर `app.url` पर ब्राउज़र के टैब होते हैं। `app.open()` वहाँ
 पहला टैब खोलता है। अगर वह पहले से खुला है, तो कॉल नेविगेट किए बिना उसे सक्रिय कर
 देती है। होम पर जाने के लिए `screen.navigate('/')` इस्तेमाल करें।
 `app.open({ restart: true })` सभी टैब की जगह उसी ब्राउज़र कॉन्टेक्स्ट में
@@ -600,6 +651,9 @@ export type WebInitScript = string | { readonly path: string } | (() => unknown)
 रखे रहता है: कुकी, स्टोरेज, रूट, डायलॉग हैंडलर, और इनिट स्क्रिप्ट्स। फिर
 `screen.navigate()` या `app.open()` उसी `screen` को दोबारा खोलता है।
 [`app`](/reference/app) देखें।
+
+लोकल Chromium क्रैश होने के बाद, `app.open()` या `screen.navigate()` खाली कुकी
+और ब्राउज़र स्टोरेज के साथ एक नया ब्राउज़र लॉन्च करता है।
 
 ```ts
 await app.open();
@@ -612,9 +666,9 @@ await screen.navigate('/orders'); // the same screen, open again
 
 #### `baseUrl`
 
-`app.baseUrl` रन के पोर्ट के साथ और बिना अंत के स्लैश के टारगेट का ज़रूरी
-`app.url` लौटाता है। `WebApp` पर इसे एक्सेस करने के लिए `@e2e-dev/web` से `test`
-इंपोर्ट करें या `createTest(config)` इस्तेमाल करें।
+`app.baseUrl` बिना अंत के स्लैश के रिज़ॉल्व किया हुआ ऐप URL (`app.url` या
+`app.service` से) लौटाता है। `WebApp` पर इसे एक्सेस करने के लिए `@e2e-dev/web`
+से `test` इंपोर्ट करें या `createTest(config)` इस्तेमाल करें।
 
 ```ts
 const response = await request.get(`${app.baseUrl}/api/users`);
@@ -668,8 +722,7 @@ const conditions = screen.locator(
 - `locator` क्लोज़्ड शैडो रूट पर रुक जाता है, जिसके अंदर `screen` क्वेरी पहुँच
   जाती हैं। [शैडो DOM](#shadow-dom) देखें।
 
-Chromium में, 50,000 से ज़्यादा कैंडिडेट एलिमेंट इकट्ठा करने वाला बिना संकरा किया
-लोकेटर रीड (या 50,000 से ज़्यादा एलिमेंट वाले डॉक्यूमेंट पर अनफ़िल्टर्ड स्कोप्ड
+50,000 से ज़्यादा कैंडिडेट एलिमेंट इकट्ठा करने वाला बिना संकरा किया लोकेटर रीड (या 50,000 से ज़्यादा एलिमेंट वाले डॉक्यूमेंट पर अनफ़िल्टर्ड स्कोप्ड
 `:scope`/रिलेटिव-XPath रीड) अधूरे मैच लौटाने के बजाय बिना रीट्राई के
 `ENGINE_FAILURE` से फ़ेल हो जाता है। `.first()`, `.last()`, `.nth()`, या
 `.filter({ hasText / hasNotText })` से संकरी की गई मेन-फ़्रेम सेलेक्टर चेन
@@ -748,13 +801,11 @@ MCP फ़्रेम सेलेक्टर को `css:light=` प्री
 - जिस `agent.act` का इकलौता बदलाव उस फ़्रेम में हो, वह कभी
   [रीप्ले](/cache#when-a-recording-is-written) रिकॉर्ड नहीं करता।
 
-CSS ट्रांसफ़ॉर्म से खिसकाए या स्केल किए गए iframe के अंदर `boundingBox()`,
-`tap({ position })`, `click({ position })`, और `locator.screenshot()` वहीं मैच
-करते हैं जहाँ एलिमेंट स्क्रीन पर दिखते हैं। बाकी ट्रांसफ़ॉर्म के लिए
-`boundingBox()` `null` लौटाता है, और पोज़िशन वाले एक्शन और `locator.screenshot()`
-`LOCATOR_NOT_FOUND` से फ़ेल होते हैं। Chromium हर उस ट्रांसफ़ॉर्म को सपोर्ट करता
-है जो फ़्रेम को सीधा और अनमिरर्ड रखता है, जबकि Firefox और WebKit 2D मूव और
-पॉज़िटिव स्केल सपोर्ट करते हैं।
+जिन iframe के CSS ट्रांसफ़ॉर्म उन्हें सीधा और अनमिरर्ड रखते हैं, उनके अंदर
+`boundingBox()`, `tap({ position })`, `click({ position })`, और
+`locator.screenshot()` वहीं मैच करते हैं जहाँ एलिमेंट स्क्रीन पर दिखते हैं।
+बाकी ट्रांसफ़ॉर्म के लिए `boundingBox()` `null` लौटाता है, और पोज़िशन वाले एक्शन
+और `locator.screenshot()` `LOCATOR_NOT_FOUND` से फ़ेल होते हैं।
 
 ```ts
 export interface FrameScreen extends ScreenQueries {
@@ -769,7 +820,7 @@ export interface FrameScreen extends ScreenQueries {
 | --- | --- |
 | `INVALID_LOCATOR` | यहाँ या फ़्रेम के `locator` में खाली सेलेक्टर। |
 | `INVALID_LOCATOR` | फ़्रेम के `locator` को दूसरा आर्ग्युमेंट मिले। |
-| `INVALID_LOCATOR` | Chromium पर, सेलेक्टर एक एलिमेंट से मैच हो और वह iframe न हो, जैसे iframe की id लेने वाला प्लेसहोल्डर `<div>`। यह तुरंत फ़ेल होता है, `toHaveCount(0)` के लिए भी। |
+| `INVALID_LOCATOR` | सेलेक्टर एक एलिमेंट से मैच हो और वह `<iframe>` या फ़्रेमसेट का `<frame>` न हो, जैसे iframe की id लेने वाला प्लेसहोल्डर `<div>`। यह तुरंत फ़ेल होता है, `toHaveCount(0)` के लिए भी। |
 | `LOCATOR_NOT_FOUND` | कोई फ़्रेम मैच न हो। |
 | `LOCATOR_AMBIGUOUS` | कई एलिमेंट मैच हों, भले ही उनमें से सिर्फ़ एक iframe हो। |
 
@@ -788,7 +839,7 @@ export interface FrameScreen extends ScreenQueries {
 | --- | --- |
 | `'domcontentloaded'` (डिफ़ॉल्ट) | डॉक्यूमेंट `DOMContentLoaded` फ़ायर करे। |
 | `'load'` | पेज `load` फ़ायर करे। हटाए गए `browser.goto()` का डिफ़ॉल्ट इंतज़ार बनाए रखने के लिए इसे इस्तेमाल करें। |
-| `'networkidle'` | पेज पर कम से कम 500 ms तक कोई नेटवर्क कनेक्शन न हो। बैकग्राउंड रिक्वेस्ट इस इंतज़ार को टाइमआउट तक खुला रख सकती हैं। |
+| `'networkidle'` | पेज पर कम से कम 500 ms तक कोई नेटवर्क कनेक्शन न हो। बैकग्राउंड रिक्वेस्ट इस इंतज़ार को टाइमआउट तक खुला रख सकती हैं, सिवाय तब के जब पहले से नेटवर्क आइडल हो चुके पेज पर सिर्फ़ URL हैश बदले। |
 
 ```ts
 await screen.navigate('/dashboard', { waitUntil: 'load', timeout: 10_000 });
@@ -867,7 +918,7 @@ const title = await screen.evaluate<string>('document.title');
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | `arg` या रिटर्न वैल्यू JSON न हो: स्ट्रिंग, नंबर, बूलियन, `null`, या उनका ऐरे या प्लेन ऑब्जेक्ट। क्लास इंस्टेंस (जैसे `DOMRect` या एलिमेंट) JSON नहीं है: `rect.toJSON()` या ज़रूरी फ़ील्ड लौटाएँ। |
+| `INVALID_ARGUMENT` | `arg` या रिटर्न वैल्यू JSON न हो: स्ट्रिंग, नंबर, बूलियन, `null`, या उनका ऐरे या प्लेन ऑब्जेक्ट। iframe या `Object.create(null)` का प्लेन ऑब्जेक्ट चलता है। क्लास इंस्टेंस या कस्टम प्रोटोटाइप वाले ऑब्जेक्ट के लिए ज़रूरी फ़ील्ड को प्लेन ऑब्जेक्ट में कॉपी करें, या `DOMRect` के लिए `rect.toJSON()` इस्तेमाल करें। तब भी जब रिटर्न वैल्यू में 268,435,456 से ज़्यादा वैल्यू हों (जिस ऑब्जेक्ट तक नतीजा एक से ज़्यादा बार पहुँचे उसे हर जगह गिनते हुए)। |
 | `EVALUATE_FAILED` | इवैल्यूएट किया कोड थ्रो कर दे, या पेज ने कोई ऐसा JavaScript बिल्ट-इन (जैसे `Map`) बदल दिया हो जिसकी इंजन को ज़रूरत है। एरर में मैसेज होता है। |
 | `ACTION_FAILED` | इवैल्यूएशन टाइमआउट हो गया। |
 | `ENGINE_FAILURE` | पेज बंद हो गया या कॉन्टेक्स्ट खो गया। |
@@ -891,13 +942,12 @@ await screen.forward({ timeout: 10_000 }); // default: the config's timeout
 जब टैब में उस दिशा में कोई पेज न हो, तो `screen.back()`, `forward`, और एजेंट का
 `back` फ़ेल होते हैं और मौजूदा URL पर बने रहते हैं।
 
-Chromium और WebKit में नया टैब अपनी हिस्ट्री में `about:blank` रखता है, इसलिए
-पहले लोड हुए पेज से `back` फ़ेल होने के बजाय वहाँ चला जाता है। Firefox ऐसा नहीं
-करता, और न ही `target="_blank"` या `window.open(url)` से URL पर खुला टैब।
+नया टैब अपनी हिस्ट्री में `about:blank` रखता है, इसलिए पहले लोड हुए पेज से `back`
+फ़ेल होने के बजाय वहाँ चला जाता है। `target="_blank"` या `window.open(url)` से
+URL पर खुला टैब ऐसा नहीं करता।
 
-Chromium में जब किसी टैब का रेंडरर क्रैश हो जाए, तो `screen.reload()` या
-`screen.navigate()` से नया पेज लोड होने तक उस टैब की कॉल तुरंत `ENGINE_FAILURE`
-से फ़ेल होती हैं। जिस एक्शन का इनपुट पहले ही जा चुका हो वह `ACTION_FAILED` से फ़ेल
+जब किसी टैब का रेंडरर क्रैश हो जाए, तो `screen.reload()` या `screen.navigate()`
+से नया पेज लोड होने तक उस टैब की कॉल तुरंत `ENGINE_FAILURE` से फ़ेल होती हैं। जिस एक्शन का इनपुट पहले ही जा चुका हो वह `ACTION_FAILED` से फ़ेल
 होता है, क्योंकि इनपुट ऐप तक पहुँच चुका हो सकता है। जिस क्रॉस-साइट iframe का
 रेंडरर क्रैश हुआ हो, उसमें `frameLocator()` से की गई कॉल भी फ़्रेम या पेज के नया
 डॉक्यूमेंट लोड करने तक तुरंत `ENGINE_FAILURE` से फ़ेल होती हैं।
@@ -921,8 +971,10 @@ await screen.keyboard.insertText('héllo');
 
 - `press` और `type` [कोर कीबोर्ड](/reference/screen#keyboard) की जगह Playwright
   का कीबोर्ड लगाते हैं। `type` बटन के बीच `delay` लेता है।
-- `down(key)` `up(key)` से छोड़े जाने तक बटन दबाए रखता है, और दोबारा `down` रिपीट
-  इवेंट भेजता है।
+- `down(key)` बटन को दबाए रखता है, और दोबारा `down` रिपीट इवेंट भेजता है।
+  `up(key)` या उस बटन को शामिल करने वाला कोई भी `press` उस बटन को छोड़ देता है।
+  उदाहरण के लिए, `KeyA` पहले से दबा होने पर भी `press('KeyA+KeyB')` `KeyA` और
+  `KeyB` दोनों को छोड़ देता है।
 - `insertText(text)` इनपुट मेथड की तरह टेक्स्ट डालता है: एक `input` इवेंट और कोई
   कीबोर्ड इवेंट नहीं।
 - टारगेट मौजूद होने पर `locator.press` और `locator.fill` को तरजीह दें।
@@ -944,25 +996,28 @@ await screen.mouse.up();
 ```
 
 `move(x, y)` पॉइंटर हिलाता है, `wheel(deltaX, deltaY)` स्क्रॉल करता है, और
-`down` तथा `up` प्राइमरी बटन दबाते और छोड़ते हैं। Chromium पर HTML ड्रैग के दौरान
-`Escape` दबाने से यूज़र की तरह ड्रैग कैंसल हो जाता है: पेज को `dragend` मिलता है
-और कोई `keydown` नहीं, और `up` कुछ ड्रॉप नहीं करता।
+`down` तथा `up` प्राइमरी बटन दबाते और छोड़ते हैं। HTML ड्रैग के दौरान `Escape`
+दबाने से यूज़र की तरह ड्रैग कैंसल हो जाता है: पेज को `dragend` मिलता है और कोई
+`keydown` नहीं, और `up` कुछ ड्रॉप नहीं करता।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `INVALID_ARGUMENT` | `move` या `wheel` को दो फ़ाइनाइट नंबर के अलावा कुछ और मिले, या किसी मेथड को कोई ऑप्शन मिले (जैसे Playwright का `button` या `steps`)। |
 
 #### WebMCP
 
 [WebMCP](https://github.com/webmachinelearning/webmcp) एक एक्सपेरिमेंटल ब्राउज़र
-API है जिससे पेज `document.modelContext` (Firefox में `navigator.modelContext`)
-पर टूल रजिस्टर करता है। `webMcp` डिफ़ॉल्ट रूप से `false` होता है; इसे
-`web({ webMcp: true })` में चालू करें। `screen.webMcp` इस टैब के पेज के रजिस्टर
-किए टूल लिस्ट करता है और बिना किसी मॉडल के टेस्ट कोड से उन्हें कॉल करता है, तब भी
-जब टैब बैकग्राउंड में हो।
+API है जिससे पेज `document.modelContext` पर टूल रजिस्टर करता है। `webMcp`
+डिफ़ॉल्ट रूप से `false` होता है; इसे `web({ webMcp: true })` में चालू करें।
+`screen.webMcp` इस टैब के पेज के रजिस्टर किए टूल लिस्ट करता है और बिना किसी
+मॉडल के टेस्ट कोड से उन्हें कॉल करता है, तब भी जब टैब बैकग्राउंड में हो।
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web({ webMcp: true }), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ webMcp: true, app: { url: 'http://localhost:3000' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -974,29 +1029,26 @@ const result = await screen.webMcp.callTool('add', { a: 2, b: 40 });
 expect(result).toEqual({ content: [{ type: 'text', text: '42' }] });
 ```
 
-- `web({ webMcp: true })` Chromium को `--enable-features=WebMCP` के साथ, या
-  Firefox को उसकी `dom.modelcontext` प्रेफ़रेंस के साथ लॉन्च करता है। WebKit में
-  WebMCP नहीं है। यह ऑप्शन सिर्फ़ इंजन के लॉन्च किए ब्राउज़र के लिए है:
-  [`connect`](#connect) या प्रोवाइडर से मिले ब्राउज़र को उस आर्ग्युमेंट के साथ
-  खुद शुरू करें।
+- `web({ webMcp: true })` लोकल में लॉन्च किए गए Chromium के लिए है और
+  `--enable-features=WebMCP` सेट करता है। [`connect`](#connect) या प्रोवाइडर से
+  मिले Chromium के लिए, उसे शुरू करते समय यह फ़्लैग खुद पास करें।
 - पेज सिक्योर कॉन्टेक्स्ट (`https:` या `localhost`) होना चाहिए, वरना उसमें
   `document.modelContext` नहीं होता और दोनों कॉल `UNSUPPORTED_CAPABILITY` से फ़ेल
   होती हैं। `connect` या प्रोवाइडर से मिला बिना WebMCP वाला ब्राउज़र भी इसी तरह
   फ़ेल होता है।
 - `listTools()` अभी रजिस्टर्ड टूल लौटाता है, हर एक उसके `name`, `description`,
   `inputSchema`, और पेज के दिए `annotations` के साथ। कोई टूल रजिस्टर न करने वाला
-  पेज खाली लिस्ट देता है। क्रम ब्राउज़र का अपना होता है और Chromium और Firefox के
-  बीच अलग होता है।
+  पेज खाली लिस्ट देता है। क्रम ब्राउज़र का अपना होता है।
 - `callTool(name, input)` उस वैल्यू पर रिज़ॉल्व होता है जिस पर टूल का `execute`
   रिज़ॉल्व हुआ, आमतौर पर `content` ऐरे वाला ऑब्जेक्ट। `input` JSON ऑब्जेक्ट है;
   छोड़ने या `null` पर टूल को खाली ऑब्जेक्ट मिलता है। `isError: true` वाला नतीजा
   वैसा ही वापस आता है, और कुछ न लौटाने वाला टूल `null` देता है।
-- ऑब्जेक्ट या ऐरे Chromium और Firefox में एक जैसे अपने JSON के रूप में वापस आता
-  है: `undefined` छोड़ी प्रॉपर्टी उसमें नहीं होती, और अंदर का `Date` स्ट्रिंग बन
-  जाता है। कोई और वैल्यू लौटाने वाला टूल अपना टेक्स्ट देता है, और टेक्स्ट JSON
-  होने पर वह पार्स हो जाता है: `'42'` और `42` दोनों `42` देते हैं, और 2^53 से
-  बड़ा नंबर अंक खो देता है। खाली स्ट्रिंग Chromium में `'Operation succeeded'`
-  देती है। वैल्यू को जैसा का तैसा रखने के लिए ऑब्जेक्ट लौटाएँ।
+- ऑब्जेक्ट या ऐरे अपने JSON के रूप में वापस आता है: `undefined` छोड़ी प्रॉपर्टी
+  उसमें नहीं होती, और अंदर का `Date` स्ट्रिंग बन जाता है। कोई और वैल्यू लौटाने
+  वाला टूल अपना टेक्स्ट देता है, और टेक्स्ट JSON होने पर वह पार्स हो जाता है:
+  `'42'` और `42` दोनों `42` देते हैं, और 2^53 से बड़ा नंबर अंक खो देता है। खाली
+  स्ट्रिंग `'Operation succeeded'` देती है। वैल्यू को जैसा का तैसा रखने के लिए
+  ऑब्जेक्ट लौटाएँ।
 - जो टूल पेज को दूसरे URL पर भेज दे वह जवाब देने से पहले ही कॉल खत्म कर देता है।
   नया पेज लोड होते ही कॉल `ACTION_FAILED` से फ़ेल होती है और मैसेज बताता है कि टूल
   शायद चल चुका हो। समय खत्म होने पर अभी चल रहा टूल भी इसी तरह फ़ेल होता है।
@@ -1038,7 +1090,7 @@ export interface WebMcpTool {
 | `UNSUPPORTED_CAPABILITY` | पेज में WebMCP न हो: ब्राउज़र इसके बिना चल रहा हो, या पेज सिक्योर कॉन्टेक्स्ट न हो। मैसेज बताता है कौन-सी वजह है और कैसे ठीक करें। |
 | `ACTION_FAILED` | `callTool`: पेज उस नाम का कोई टूल रजिस्टर न करे (मैसेज मौजूदा नाम लिस्ट करता है), टूल थ्रो करे या ऐसी वैल्यू लौटाए जो JSON में न आ सके (अंदर `BigInt`, साइकल), या पेज नेविगेट होने या समय खत्म होने से टूल जवाब देने से पहले कॉल खत्म हो जाए। दोनों कॉल: टैब बंद हो गया हो, या पेज के खुद गए डॉक्यूमेंट के लोड होते रहते समय खत्म हो जाए। |
 | `INVALID_ARGUMENT` | `callTool`: `name` गैर-खाली स्ट्रिंग न हो, या `input` JSON ऑब्जेक्ट न हो। |
-| `INVALID_CONFIG` | `connect`, ब्राउज़र प्रोवाइडर, या WebKit के साथ `web({ webMcp: true })`। |
+| `INVALID_CONFIG` | Firefox, WebKit, `connect`, या ब्राउज़र प्रोवाइडर के साथ `web({ webMcp: true })`। |
 
 </Fold>
 
@@ -1062,7 +1114,7 @@ export interface WebMcpTool {
   `activate` उसे सक्रिय न कर दे। [टैब](#tabs) देखें।
 - हर कॉल `context.<method>` नाम का रिकॉर्ड किया हुआ स्टेप होती है, जैसे
   `context.route`।
-- रिलेटिव URL टारगेट के `app.url` के सापेक्ष रिज़ॉल्व होता है, वरना
+- रिलेटिव URL इंजन के `app.url` के सापेक्ष रिज़ॉल्व होता है, वरना
   `APP_URL_REQUIRED`।
 - डिवाइस टारगेट वाले सूट में इन मेंबर को इस्तेमाल करने वाले टेस्ट पर
   `{ platforms: ['web'] }` जोड़ें ताकि रनर उसे डिवाइस पर स्किप कर दे, या पहले
@@ -1106,20 +1158,16 @@ export interface WebMcpTool {
 
 ```ts
 test('exports a PDF', async ({ screen, context }) => {
-  test.skip(context.metadata.browser !== 'chromium', 'PDF export is Chromium only');
-  console.log(context.metadata.version); // 159.0.8154.6
+  console.log(context.metadata.browser); // chromium
+  console.log(context.metadata.version); // 161.0.8219.4
   await screen.navigate('/invoice');
 });
 ```
 
-- `metadata.browser` `'chromium'`, `'firefox'`, या `'webkit'` होता है,
-  [`browser`](#browser) ऑप्शन की वैल्यू।
-- [`connect`](#connect) से जुड़ा या प्रोवाइडर से लीज़ किया ब्राउज़र हमेशा
-  `'chromium'` होता है: Chrome, Edge, और ऐसा CDP सर्वर जो Chromium न हो, जैसे
-  [Lightpanda](/integrations/lightpanda)।
-- `metadata.version` चल रहे ब्राउज़र से पढ़ा जाता है। अटैच्ड या होस्टेड ब्राउज़र
-  के लिए यह वह होता है जो उसका CDP एंडपॉइंट रिपोर्ट करता है।
-  [`userAgent`](#useragent) ऑप्शन इसे नहीं बदलता।
+- `metadata.browser` `'chromium'`, `'firefox'`, या `'webkit'` होता है, और
+  `metadata.version` चल रहे ब्राउज़र का वर्ज़न होता है। लोकल, [अटैच्ड](#connect),
+  और होस्टेड ब्राउज़र के लिए दोनों `Browser.getVersion` से आते हैं।
+  [`userAgent`](#useragent) ऑप्शन इन्हें नहीं बदलता।
 - दोनों प्रॉपर्टी हैं, स्टेप नहीं, और पहले नेविगेशन से पहले पढ़े जा सकते हैं।
 - ऑपरेटिंग सिस्टम के लिए, जब ब्राउज़र रनर की मशीन पर चल रहा हो तो
   `process.platform` इस्तेमाल करें। होस्टेड ब्राउज़र के लिए [`evaluate`](#evaluate)
@@ -1147,9 +1195,10 @@ await context.route({ method: 'POST', url: '**/api/orders' }, async (route) => {
 
 `route.fetch()` रूट का फ़ैसला किए बिना, एक्शन टाइमआउट के अंदर अपस्ट्रीम
 `{ url, status, headers, body(), text(), json() }` लौटाता है (जब उसके ऑरिजिन
-को कॉन्फ़िगर हेडर मिलते हों तो उनके साथ)। यह रीडायरेक्ट फ़ॉलो नहीं करता। इसका
-`body()` डिकोडेड होता है, जबकि `headers` अपस्ट्रीम `content-encoding` और
-`content-length` बनाए रखते हैं।
+को कॉन्फ़िगर हेडर मिलते हों तो उनके साथ)। यह रीडायरेक्ट फ़ॉलो नहीं करता। जब तक
+कॉन्फ़िगर हेडर कोई और न सेट करें, यह `accept-encoding: gzip,deflate,br` भेजता
+है। इसका `body()` डिकोडेड होता है, जबकि `headers` अपस्ट्रीम `content-encoding`
+और `content-length` बनाए रखते हैं।
 
 - पैटर्न स्ट्रिंग या `RegExp` होता है, जिसे [`waitForURL`](#waitforurl) की तरह
   पढ़ा जाता है, इसलिए बिना वाइल्डकार्ड वाली स्ट्रिंग ठीक वही URL होती है।
@@ -1172,14 +1221,21 @@ await context.route({ method: 'POST', url: '**/api/orders' }, async (route) => {
 - हैंडलर को `fulfill`, `continue`, `fallback`, या `abort` से ठीक एक बार फ़ैसला
   करना होता है।
 - `fulfill` रिक्वेस्ट का जवाब देता है। `continue` उसे नेटवर्क पर भेजता है और बाकी
-  हर रूट छोड़ देता है। `fallback` उसे इससे पहले रजिस्टर हुए रूट को सौंपता है, या
-  कोई मैच न हो तो नेटवर्क को। `abort` उसे अबॉर्ट करता है।
+  हर रूट छोड़ देता है। `fallback` तुरंत लौटता है और हैंडलर लौटने के बाद रिक्वेस्ट
+  को इससे पहले रजिस्टर हुए रूट को सौंपता है, या कोई मैच न हो तो नेटवर्क को।
+  `abort` उसे अबॉर्ट करता है।
 - `continue` URL `screen.navigate` वाले ही नियम से गुज़रता है और उसे रिक्वेस्ट की
   स्कीम बनाए रखनी होती है। `continue` हेडर हर रिक्वेस्ट हेडर की जगह लेते हैं, और
   उनके ऊपर कॉन्फ़िगर `headers` जुड़ते हैं। `undefined` पर सेट `continue` हेडर हट
-  जाता है, रीडायरेक्ट पर भी। जब `continue` URL मान्य ऑरिजिन से बाहर जाए, तो किसी
-  कॉन्फ़िगर `headers` वैल्यू के बराबर हेडर भी हट जाता है; उसे भेजने के लिए उस
-  ऑरिजिन को [`credentialOrigins`](#credentialorigins) में लिस्ट करें।
+  जाता है, रीडायरेक्ट पर भी। जब `continue` URL या कोई रीडायरेक्ट मान्य ऑरिजिन से
+  बाहर जाए, तो किसी कॉन्फ़िगर `headers` वैल्यू के बराबर हेडर भी हट जाता है; उसे
+  भेजने के लिए उस ऑरिजिन को [`credentialOrigins`](#credentialorigins) में लिस्ट
+  करें।
+- जब कोई रीडायरेक्ट POST को GET में बदल दे, तो e2e `route.request.headers` से
+  कॉपी किए गए अपरिवर्तित `Content-Type`, `Content-Encoding`, `Content-Language`,
+  और `Content-Location` हेडर हटा देता है। यह नई या बदली हुई वैल्यू बनाए रखता है,
+  और अगर रीडायरेक्ट मान्य ऑरिजिन पर पहुँचे तो [`app.headers`](#headers) जोड़ता
+  है। ब्राउज़र फिर भी इन हेडर को हटा सकता है।
 - `fulfill` `json`, `body`, या `path` में से एक लेता है, या खाली बॉडी के लिए
   कोई नहीं। `body` स्ट्रिंग या बाइट्स (`Buffer`, `Uint8Array`) होती है, जो जैसी
   है वैसी भेजी जाती है। `path` प्रोजेक्ट रूट के सापेक्ष फ़ाइल का नाम देता है, और
@@ -1384,6 +1440,9 @@ expect(search.method).toBe('GET');
 - [`WebRequest`](#route) लौटाता है, वही टाइप जो `route.request` का है। ब्राउज़र
   खुद जो कुकी हेडर जोड़ता है वे तभी होते हैं जब कोई [`route`](#route) रिक्वेस्ट
   इंटरसेप्ट करे।
+- जब कोई रूट ओवरराइड के साथ `route.continue` कॉल करे, तो लौटाया गया `WebRequest`
+  उस रिक्वेस्ट में बदल जाता है जो भेजी गई थी, ठीक `waitForResponse` नतीजे की
+  `request` की तरह। प्रेडिकेट को रिक्वेस्ट वैसी दिखती है जैसी पेज ने भेजी थी।
 - प्रेडिकेट हर रिक्वेस्ट पर `WebRequest` के साथ एक बार चलता है। ट्रूदी मैचिंग,
   साथ चलने वाले async प्रेडिकेट, थ्रो हुए एरर, और `predicate` ट्रेस लेबल
   [`waitForResponse`](#waitforresponse) की तरह ही काम करते हैं।
@@ -1419,6 +1478,10 @@ expect(analytics.count).toBe(0);
 - [`waitForRequest`](#waitforrequest) वाले ही पैटर्न लेता है, या हर पेज रिक्वेस्ट
   रिकॉर्ड करने के लिए कोई नहीं। यहाँ प्रेडिकेट सिंक्रोनस होना चाहिए; मैचिंग के
   दौरान बॉडी पढ़ने के लिए `tracker.waitFor()` पर async प्रेडिकेट इस्तेमाल करें।
+- रिकॉर्ड की गई रिक्वेस्ट के वही हेडर और बॉडी होते हैं जो
+  [`waitForRequest`](#waitforrequest) नतीजे के होते हैं: जब कोई [`route`](#route)
+  इसे इंटरसेप्ट करे तो ब्राउज़र के कुकी हेडर, और सेटल होने पर वे `route.continue`
+  ओवरराइड जो भेजे गए थे।
 - पेज, फ़्रेम, और वर्कर रिक्वेस्ट, कैंसल की गई रिक्वेस्ट, और स्टैटिक एसेट रिकॉर्ड
   करता है, लेकिन सर्विस वर्कर की अपनी फ़ेच नहीं। जिस रिक्वेस्ट का टैब रिस्पॉन्स
   आने से पहले बंद हो जाए वह फ़ेल के रूप में दर्ज होती है।
@@ -1523,7 +1586,7 @@ await context.setCookies([{ url: 'http://localhost:3000', name: 'tz', value: 'UT
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | ऐरे न हो, ऐसी कुकी जिसे `Cookie` टाइप स्वीकार न करे (गलत फ़ील्ड टाइप, `url` और `domain`/`path` दोनों हों या दोनों न हों, सादा होस्ट न होने वाला `domain`, सेकंड में न होने वाला `expires`, अनजान key), या Chromium पर प्रभावी `secure: true` के बिना `sameSite: 'None'` (स्पष्ट `secure: true`, या बिना `secure` वाला `https:` `url`)। कुछ भी सेट नहीं होता। |
+| `INVALID_ARGUMENT` | ऐरे न हो, ऐसी कुकी जिसे `Cookie` टाइप स्वीकार न करे (गलत फ़ील्ड टाइप, `url` और `domain`/`path` दोनों हों या दोनों न हों, सादा होस्ट न होने वाला `domain`, सेकंड में न होने वाला `expires`, अनजान key), या प्रभावी `secure: true` के बिना `sameSite: 'None'` (स्पष्ट `secure: true`, या बिना `secure` वाला `https:` `url`)। कुछ भी सेट नहीं होता। |
 | `POLICY_DENIED` | पार्स न होने वाला टारगेट या मना की गई स्कीम। कुछ भी सेट नहीं होता। |
 
 ```ts
@@ -1595,17 +1658,15 @@ await context.setNetwork('online');
 - यह हर टैब, बाद में खुलने वाले हर टैब, और पेज के सर्विस वर्कर को कवर करता है।
   वर्कर तब भी अपने कैश से जवाब दे सकता है, इसलिए `screen.reload()` उसका कैश किया
   पेज लोड कर देता है।
-- ब्राउज़र का HTTP कैश भी जवाब देता रहता है। Chromium ताज़ा रिस्पॉन्स सर्व करता
-  है, Firefox कोई भी स्टोर किया रिस्पॉन्स, और WebKit कोई नहीं। जिस पेज को किसी
-  कैश ने नहीं रखा उस पर नेविगेशन फ़ेल होता है।
+- ब्राउज़र का HTTP कैश भी ताज़ा रिस्पॉन्स के साथ जवाब देता रहता है। जिस पेज को
+  किसी कैश ने नहीं रखा उस पर नेविगेशन फ़ेल होता है।
 - पहले से खुला कनेक्शन (जैसे इवेंट स्ट्रीम) खुला रहता है।
 - नेविगेशन फ़ेल होने के बाद Chromium अपना एरर पेज दिखाता है, और उस पेज का
   `reload()` रिज़ॉल्व हो जाता है। स्क्रीन पर असर्ट करें।
 - यह `app.open({ restart: true })` और `context.storage.clear()` के पार बना रहता
   है। हर अटेम्प्ट (रीट्राई भी) ऑनलाइन शुरू होता है।
 - यह पहले नेविगेशन से पहले काम करता है।
-- Chromium और WebKit तब भी उस रिक्वेस्ट को पूरा करते हैं जिसका जवाब कोई
-  [`route`](#route) देता है। Firefox उसे फ़ेल करता है।
+- जिस रिक्वेस्ट का जवाब कोई [`route`](#route) देता है, वह तब भी पूरी होती है।
 - [`headers`](#headers) कॉन्फ़िगर होने पर सर्विस वर्कर ब्लॉक रहते हैं, इसलिए कोई
   वर्कर कैश किया पेज सर्व नहीं करता।
 - [`request`](/reference/request) फ़िक्स्चर रनर की प्रोसेस में चलता है और ऑनलाइन
@@ -1692,12 +1753,11 @@ await screen.getByRole('textbox', 'Verification code').fill(code ?? '');
 
 - पहला पेज लोड होने पर टैब लिस्ट में जुड़ता है। डाउनलोड लिंक, `mailto:` पता, या
   बिना कंटेंट वाला रिस्पॉन्स कभी टैब नहीं जोड़ता।
-- Chromium पर, जिस टैब का ओपनर उसके लोड होने से पहले बंद हो गया हो वह तब भी
-  लिस्ट में जुड़ता है।
-- स्क्रीनकास्ट सक्रिय टैब को रिकॉर्ड करता है, हर बदलाव पर एक वीडियो सेगमेंट।
-  Chromium पर खुद बंद होने वाले टैब से पहले से कैप्चर हुए फ़्रेम सेगमेंट के रूप
-  में रखे जाते हैं; Firefox और WebKit पर खुद बंद होने वाला टैब कोई सेगमेंट नहीं
-  रखता। प्रोवाइडर की रिकॉर्डिंग हर टैब को कवर करती है।
+- जिस टैब का ओपनर उसके लोड होने से पहले बंद हो गया हो वह तब भी लिस्ट में जुड़ता
+  है।
+- स्क्रीनकास्ट सक्रिय टैब को रिकॉर्ड करता है, हर बदलाव पर एक वीडियो सेगमेंट। खुद
+  बंद होने वाला टैब अब तक कैप्चर हुए फ़्रेम को एक सेगमेंट के रूप में रखता है।
+  प्रोवाइडर की रिकॉर्डिंग हर टैब को कवर करती है।
 
 #### `waitForDownload`
 
@@ -1727,7 +1787,8 @@ expect(csv).toContain('Invoice');
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `ACTION_FAILED` | डाउनलोड समय पर पूरा न हुआ। समय पर रिज़ॉल्व होने वाला ट्रिगर जो कोई डाउनलोड शुरू न करे वह `no download started within <n>ms; the trigger resolved after <m>ms` से फ़ेल होता है। |
+| `ACTION_FAILED` | डाउनलोड समय पर पूरा न हुआ, या ब्राउज़र ने उसे कैंसल कर दिया (जैसा Chromium तब करता है जब सर्वर एरर स्टेटस से जवाब दे)। समय पर रिज़ॉल्व होने वाला ट्रिगर जो कोई डाउनलोड शुरू न करे वह `no download started within <n>ms; the trigger resolved after <m>ms` से फ़ेल होता है। |
+| `ENGINE_FAILURE` | बिना [`downloads`](#downloads-on-the-provider) वाले ब्राउज़र प्रोवाइडर पर Chromium ने डाउनलोड कैंसल कर दिया। |
 
 टाइमआउट पर अभी चल रहा ट्रिगर स्टेप टाइमआउट से फ़ेल होता है। थ्रो करने वाला अपने
 एरर से फ़ेल होता है।
@@ -1808,13 +1869,26 @@ export interface BrowserClock {
 
 ## ब्राउज़र इंस्टॉल करना
 
-पैकेज `playwright-core` को एक ठीक वर्ज़न पर पिन करता है। जो ऐप खुद Playwright पर
-निर्भर हो वह अपनी अलग कॉपी रखता है, और दोनों ब्राउज़र कैश तभी शेयर करते हैं जब
-उनके वर्ज़न मेल खाएँ।
+टेस्ट की घड़ी शुरू होने से पहले e2e गायब ब्राउज़र के लिए पिन किया हुआ बिल्ड
+डाउनलोड करता है।
 
-गायब ब्राउज़र रन में एक बार, रन की घड़ी शुरू होने से पहले डाउनलोड होता है। CI या
-कंटेनर इमेज में इंजन के पिन किए Playwright के लिए ब्राउज़र अलग स्टेप के रूप में
-इंस्टॉल करने के लिए पैकेज की कमांड चलाएँ:
+| ब्राउज़र | बिल्ड | सपोर्टेड होस्ट | मोड |
+| --- | --- | --- | --- |
+| Chromium | [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) | macOS (arm64, x64), Linux (x64, arm64), Windows (x64, arm64, ia32) | हेडलेस और हेडेड |
+| Firefox, WebKit | `downloads.e2e.com` से स्टैंडअलोन `e2e-browser` CDP बिल्ड | macOS arm64, Linux (x64, arm64), Windows x64 | हेडलेस |
+
+हेडलेस Chromium रन छोटा हेडलेस शेल डाउनलोड करता है। e2e Firefox और WebKit के
+डाउनलोड को पिन किए हुए SHA-256 हैश से जाँचता है। अनसपोर्टेड होस्ट पर या
+`--headed` के साथ दोनों में से किसी को चलाना `UNSUPPORTED_CAPABILITY` से फ़ेल
+होता है। Windows arm64 Windows x64 बिल्ड इस्तेमाल करता है।
+
+Linux पर Firefox को glibc 2.39 या नया (Ubuntu 24.04 और बाद के) चाहिए। WebKit
+को अपने `bwrap` सैंडबॉक्स के लिए नॉन-रूट यूज़र और अनप्रिविलेज्ड यूज़र नेमस्पेस
+चाहिए। इसे root के रूप में चलाना `UNSUPPORTED_CAPABILITY` से फ़ेल होता है।
+Firefox और WebKit `file:` ऐप URL के लिए `UNSUPPORTED_CAPABILITY` से फ़ेल होते
+हैं। ऐप को HTTP या HTTPS पर सर्व करें।
+
+CI या कंटेनर इमेज में ब्राउज़र पहले से इंस्टॉल करने के लिए इंस्टॉल कमांड चलाएँ।
 
 <CodeGroup>
 ```bash npm
@@ -1830,14 +1904,58 @@ bunx @e2e-dev/web install chromium --with-deps
 ```
 </CodeGroup>
 
-- `chromium`, `firefox`, और `webkit` में से कोई भी नाम दें। कोई नाम न देने पर
-  यह `chromium` इंस्टॉल करता है।
-- `--with-deps` Linux पर ब्राउज़र को चाहिए होने वाली सिस्टम लाइब्रेरी भी इंस्टॉल
-  करता है। जब chromium या firefox इनके बिना इंस्टॉल हों, तो
-  [`e2e doctor`](/reference/cli#e2e-doctor) अपनी `browser` जाँच फ़ेल करता है और
-  रन का लॉन्च फ़ेल होता है; दोनों मैसेज गायब लाइब्रेरी और इस कमांड का नाम बताते
-  हैं।
-- कमांड इंस्टॉलर के एग्ज़िट कोड के साथ बाहर निकलती है।
+```text
+e2e-web install [chromium|firefox|webkit ...] [--with-deps] [--only-shell]
+```
+
+| आर्ग्युमेंट | असर |
+| --- | --- |
+| `chromium`, `firefox`, `webkit` | इंस्टॉल करने के लिए एक या ज़्यादा ब्राउज़र। डिफ़ॉल्ट `chromium`। |
+| `--with-deps` | पहले होस्ट सपोर्ट जाँचता है, फिर `apt-get` से (जब तक आप root न हों `sudo` के ज़रिए) हर चुने हुए ब्राउज़र के लिए Linux सिस्टम पैकेज इंस्टॉल करता है। Linux WebKit पैकेज इंस्टॉलेशन स्किप करता है क्योंकि वह अपना खुद का रूट फ़ाइलसिस्टम बंडल करता है। |
+| `--only-shell` | Chromium को सिर्फ़ हेडलेस शेल तक सीमित रखता है। डिफ़ॉल्ट रूप से Chromium इंस्टॉल करने पर हेडलेस शेल और पूरा बिल्ड दोनों मिलते हैं। |
+
+ब्राउज़र इंस्टॉल हो जाने पर कमांड `0`, इंस्टॉल फ़ेल होने या सिस्टम की glibc
+ब्राउज़र के लिए बहुत पुरानी होने पर `1`, और अनजान आर्ग्युमेंट के लिए `2` से बाहर
+निकलती है।
+
+Linux पर सिस्टम पैकेज इंस्टॉल करते समय `--with-deps` को `apt-get` चाहिए।
+Chromium के लिए यह `xvfb` और स्क्रीनशॉट के लिए अतिरिक्त फ़ॉन्ट भी इंस्टॉल करता है।
+अगर Chromium अपनी सिस्टम लाइब्रेरी के बिना इंस्टॉल हो, तो
+[`e2e doctor`](/reference/cli#e2e-doctor) अपनी `browser` जाँच फ़ेल करता है और
+ब्राउज़र लॉन्च फ़ेल होता है। दोनों एरर गायब लाइब्रेरी के नाम बताते हैं। अगर
+ब्राउज़र के लिए glibc बहुत पुरानी हो, तो `e2e doctor` ज़रूरी वर्ज़न और आपका
+मौजूदा वर्ज़न बताता है, और रन `UNSUPPORTED_CAPABILITY` से फ़ेल होता है। नया Linux
+रिलीज़ या कंटेनर इमेज इस्तेमाल करें। इंस्टॉल हुए WebKit बिल्ड के लिए `e2e doctor`
+जाँचता है कि `bwrap` अनप्रिविलेज्ड यूज़र नेमस्पेस बना सकता है और `/proc` माउंट
+कर सकता है या नहीं।
+
+ब्राउज़र हर यूज़र के लिए एक डायरेक्टरी में जाते हैं, जिसे आपके प्रोजेक्ट शेयर
+करते हैं:
+
+| सिस्टम | डिफ़ॉल्ट डायरेक्टरी |
+| --- | --- |
+| macOS | `~/Library/Caches/e2e/browsers` |
+| Linux | `$XDG_CACHE_HOME/e2e/browsers`, या सेट न होने पर `~/.cache/e2e/browsers` |
+| Windows | `%LOCALAPPDATA%\e2e\browsers` |
+
+- किसी दूसरी डायरेक्टरी के लिए (जैसे जिसे आपका CI कैश करता हो) `E2E_BROWSERS_PATH`
+  सेट करें। इसे इंस्टॉल कमांड और टेस्ट रन दोनों के लिए सेट करें। टेस्ट रन रिलेटिव
+  पाथ को प्रोजेक्ट रूट के सापेक्ष रिज़ॉल्व करता है, इसलिए इंस्टॉल कमांड वहीं से
+  चलाएँ।
+- लोकल [वीडियो रिकॉर्डिंग](#screencast) कैश्ड पिन किया `ffmpeg` या `libvpx-vp9`
+  वाला सिस्टम `ffmpeg` इस्तेमाल करती है। दोनों न होने पर पहली रिकॉर्डिंग
+  `E2E_BROWSERS_PATH` से सेट ब्राउज़र कैश में पिन किया बिल्ड डाउनलोड करती है।
+  किसी खास बाइनरी के लिए `E2E_FFMPEG_PATH` सेट करें।
+- जो अपग्रेड पिन वर्ज़न बदले, वह नया बिल्ड डाउनलोड करता है और पुराने को डायरेक्टरी
+  में छोड़ देता है। जगह खाली करने के लिए उसे डिलीट कर दें।
+- इंटरनल मिरर के लिए `E2E_DOWNLOAD_HOST` को किसी HTTP या HTTPS बेस URL पर सेट
+  करें, जैसे `https://mirror.example.com/e2e`। Chrome for Testing और
+  `downloads.e2e.com` डाउनलोड के लिए e2e उसके आगे असली आर्काइव पाथ जोड़ देता है।
+- प्रॉक्सी के पीछे `HTTPS_PROXY` के साथ `NODE_USE_ENV_PROXY=1` सेट करें।
+
+ब्राउज़र डाउनलोड एरर रन को `BROWSER_INSTALL_FAILED` से रोक देता है। अगर होस्ट के
+पास चुने हुए ब्राउज़र का पिन बिल्ड न हो, तो रन `UNSUPPORTED_CAPABILITY` से फ़ेल
+होता है।
 
 ## होस्टेड ब्राउज़र
 
@@ -1999,8 +2117,8 @@ export default {
       name: 'hosted',
       engine: web({
         browser: hostedBrowsers({ serviceUrl: 'https://browsers.example.com' }),
+        app: { url: 'https://staging.example.com' },
       }),
-      app: { url: 'https://staging.example.com' },
     },
   ],
   workers: 2,
@@ -2154,12 +2272,9 @@ async record(lease, context): Promise<ProviderRecording> {
 - यह ब्राउज़र के बाकी जेनरेटेड मैसेज रखता है, जैसे Chrome डेप्रिकेशन और Content
   Security Policy नोटिस।
 - जब कोड ऐसी वैल्यू थ्रो करे जो `Error` न हो (जैसे स्ट्रिंग या प्लेन ऑब्जेक्ट),
-  तो `message` में उसका पूरा टेक्स्ट होता है। Chromium में `name` और `stack` खाली
-  होते हैं। कंस्ट्रक्टर से बना ऑब्जेक्ट जिसका अपना `name` हो (जैसे पुराने axios
-  वर्ज़न का `AxiosError`), वह अपना `name` बनाए रखता है।
-- WebKit में अनहैंडल्ड प्रॉमिस रिजेक्शन होने पर WebKit `name` को
-  `Unhandled Promise Rejection` सेट करता है, रिजेक्ट हुई वैल्यू को टेक्स्ट के रूप
-  में `message` में रखता है (जैसे `Error: rejected`), और `stack` खाली छोड़ता है।
+  तो `message` में उसका पूरा टेक्स्ट होता है, और `name` तथा `stack` खाली होते हैं।
+  कंस्ट्रक्टर से बना ऑब्जेक्ट जिसका अपना `name` हो (जैसे पुराने axios वर्ज़न का
+  `AxiosError`), वह अपना `name` बनाए रखता है।
 - जब आप किसी मौजूदा ब्राउज़र से [कनेक्ट](#connect) करते हैं, तो `app.logs` और
   `app.errors` में सिर्फ़ अटेम्प्ट के दौरान अटेम्प्ट के टैब में लॉग हुए मैसेज
   शामिल होते हैं, और पहले का आउटपुट तथा बाकी खुले टैब अनदेखे होते हैं।
@@ -2223,38 +2338,84 @@ await expect(screen.getByText('Access granted')).toBeVisible();
 जब सिमैंटिक रीडर टाइमआउट हो जाए, तो एजेंट ऑब्ज़र्वेशन ताज़ा व्यूपोर्ट स्क्रीनशॉट
 से रिकवर कर सकते हैं।
 
-- स्क्रीनशॉट हर पहुँच वाले फ़्रेम में (ओपन और क्लोज़्ड शैडो रूट समेत) सिक्योर
-  फ़ील्ड मास्क करता है।
 - ऑब्ज़र्वेशन अनुपलब्ध सिमैंटिक्स रिपोर्ट करता है और पुरानी नोड रेफ़रेंस साफ़ कर
   देता है।
 - रिकवरी के लिए ऑपरेशन बजट में समय बचा होना चाहिए। `act` इसकी इजाज़त देता है;
   परख को `vision: true` या `'only'` चाहिए।
-- फ़ेल मास्किंग, कैंसलेशन, और हार्ड इंजन एरर तब भी ऑब्ज़र्वेशन रोक देते हैं।
+- कैंसलेशन और हार्ड इंजन एरर तब भी ऑब्ज़र्वेशन रोक देते हैं।
 
 ## surfaceOf
 
-Firefox या WebKit `web()` कॉन्टेक्स्ट से जुड़ा लाइव Playwright सरफ़ेस लौटाता है,
-चाहे वह टेस्ट का अपना `context` हो या `launch()` से खोला गया।
+`web()` कॉन्टेक्स्ट के पीछे का लाइव Chrome DevTools Protocol (CDP) सरफ़ेस लौटाता
+है, चाहे वह टेस्ट का अपना `context` हो या `launch()` से खोला गया। उन CDP कमांड
+के लिए इसे इस्तेमाल करें जिन्हें `screen` और `context` कवर नहीं करते, जैसे
+Chromium के परफ़ॉर्मेंस मेट्रिक्स पढ़ना।
 
 ```ts
-import { surfaceOf } from '@e2e-dev/web';
+import { expect } from 'e2e';
+import { surfaceOf, test } from '@e2e-dev/web';
 
-const live = surfaceOf(context);   // PlaywrightLiveSurface | undefined
-live!.page();                      // the active Page of this context
-live!.context();                   // its BrowserContext
+test('the dashboard keeps its heap small', async ({ screen, context }) => {
+  await screen.navigate('/dashboard');
+
+  const page = surfaceOf(context)!.page();
+  await page.send('Performance.enable');
+  const { metrics } = await page.send<{ metrics: { name: string; value: number }[] }>(
+    'Performance.getMetrics',
+  );
+  const heap = metrics.find((metric) => metric.name === 'JSHeapUsedSize');
+  expect(heap?.value ?? Infinity).toBeLessThan(50_000_000);
+});
 ```
 
-- Chromium कॉन्टेक्स्ट के लिए यह `undefined` लौटाता है (क्योंकि `web()`
-  Chromium को बिना Playwright के चलाता है), और दूसरे इंजन के कॉन्टेक्स्ट तथा
-  अनबाउंड वैल्यू के लिए भी।
+`surfaceOf(context)` Chromium, Firefox, और WebKit पर `CdpLiveSurface` लौटाता है।
+दूसरे इंजन के कॉन्टेक्स्ट और अनबाउंड वैल्यू के लिए यह `undefined` लौटाता है।
+
+| मेंबर | रिटर्न |
+| --- | --- |
+| `page()` | सक्रिय टैब का `CdpSession`। |
+| `browser()` | खुद ब्राउज़र का `CdpSession`, `Target` जैसे ब्राउज़र-व्यापी डोमेन के लिए। |
+| `contextId()` | ब्राउज़र कॉन्टेक्स्ट की id। |
+| `targetId()` | सक्रिय टैब की टारगेट id। |
+
+`CdpSession` कमांड भेजता है और इवेंट सुनता है:
+
+| मेंबर | विवरण |
+| --- | --- |
+| `sessionId` | सेशन की id। `browser().sessionId` खाली स्ट्रिंग (`''`) होती है। |
+| `send(method, params?)` | एक कमांड भेजता है और उसके नतीजे पर रिज़ॉल्व होता है। जब टैब बंद हो और उसका सेशन डिटैच हो, तो पेंडिंग और बाद की कॉल रिजेक्ट होती हैं। |
+| `on(event, handler)` | किसी इवेंट को सुनता है और अनसब्सक्राइब फ़ंक्शन लौटाता है। |
+| `once(event, predicate?)` | अगले इवेंट, या `predicate` जिसे स्वीकार करे उस अगले इवेंट पर रिज़ॉल्व होता है। अगर सेशन पहले बंद हो जाए तो रिजेक्ट होता है। |
+
+- `page()` और `targetId()` को खुला हुआ पेज चाहिए, इसलिए पहले `screen.navigate()`
+  या `app.open()` कॉल करें। सक्रिय टैब बदलने के बाद इन्हें फिर कॉल करें।
+- इवेंट तभी आते हैं जब उनका डोमेन चालू हो (जैसे `send('Network.enable')` के बाद)।
+- इंजन वही सेशन इस्तेमाल करता है। उनमें से किसी के ज़रिए कोई डोमेन बंद करने या
+  एमुलेशन बदलने का असर इंजन पर भी पड़ता है।
 - हर सरफ़ेस अपने खुद के क्लाइंट से जुड़ा रहता है। उस कॉन्टेक्स्ट को बंद करने से
-  `live.page()` या `live.context()` कभी किसी दूसरे खुले क्लाइंट पर नहीं बदलता।
-- सीधी Playwright कॉल स्टेप के रूप में रिकॉर्ड, रेडैक्ट, या मास्क नहीं होतीं।
+  यह कभी किसी दूसरे खुले क्लाइंट पर नहीं बदलता।
+- CDP कॉल स्टेप के रूप में रिकॉर्ड, रेडैक्ट, या मास्क नहीं होतीं।
+
+```ts
+export interface CdpLiveSurface {
+  readonly page: () => CdpSession;
+  readonly browser: () => CdpSession;
+  readonly contextId: () => string;
+  readonly targetId: () => string;
+}
+
+export interface CdpSession {
+  readonly sessionId: string;
+  send<T = Record<string, unknown>>(method: string, params?: object): Promise<T>;
+  on<T = Record<string, unknown>>(event: string, handler: (params: T) => void): () => void;
+  once<T = Record<string, unknown>>(event: string, predicate?: (params: T) => boolean): Promise<T>;
+}
+```
 
 | थ्रो करता है | कब |
 | --- | --- |
 | `INVALID_CONFIG` | आपने `web()` इंजन पास किया। इसकी जगह कॉन्टेक्स्ट पास करें। एक इंजन एक साथ कई क्लाइंट सर्व कर सकता है। |
-| `INVALID_STATE` | कॉन्टेक्स्ट बंद होने के बाद कोई एक्सेसर कॉल किया गया, या पेज खुलने से पहले `page()`। |
+| `INVALID_STATE` | कॉन्टेक्स्ट बंद होने के बाद कोई एक्सेसर कॉल किया गया, या पेज खुलने से पहले `page()` या `targetId()`। |
 
 ## संबंधित
 

@@ -81,17 +81,17 @@ también te permiten supervisar entornos de staging o producción con datos
 reales, sin sembrarlos. Usa una cuenta de prueba ahí, ya que el modelo ve lo
 que aparece en pantalla. Consulta [Seguridad](/security).
 
-Una vez que pasa una comprobación posterior en el test, e2e graba las
-acciones y las [reproduce](/cache) en la siguiente ejecución sin llamar al
-modelo. Cuando la UI cambia y una grabación ya no coincide, el agente
-[interviene para adaptarse](/self-healing).
+Una vez que el paso pasa con comprobaciones que demuestran que funcionó, e2e
+graba las acciones y las [reproduce](/cache) en la siguiente ejecución sin
+llamar al modelo. Cuando la UI cambia y una grabación ya no coincide, el
+agente [interviene para adaptarse](/self-healing).
 
 Empieza con una llamada para el comportamiento bajo prueba y usa los nombres
 que aparecen en pantalla. Cuando el siguiente paso necesite un estado
 conocido, [divide el flujo](/agent-steps#split-a-long-flow-into-goals). Pasa
 los datos de test en `params`: un [`Secret`](/authentication) mantiene una
 contraseña fuera del alcance del modelo, y [`unique()`](/cache#what-must-match)
-permite que un valor que cambia en cada ejecución siga reproduciéndose.
+permite que un campo use un valor nuevo en la reproducción.
 
 ## Aserciones
 
@@ -175,9 +175,8 @@ para comprobar que su mensaje de validación explica el problema.
   nómbrala en el objetivo o usa localizadores para esas acciones. Un `expect`
   después de `agent.act` atrapa un objetivo que pasó de la forma equivocada.
 - **Las llamadas al modelo añaden latencia, coste y errores ocasionales.** La
-  [caché de reproducción](/cache) elimina la mayor parte de eso para
-  `agent.act`, mientras que las aserciones del agente siempre se ejecutan en
-  vivo.
+  [caché de reproducción](/cache) puede omitir las llamadas al modelo para las
+  acciones y aserciones grabadas en una pantalla sin cambios.
 
 ## Organiza los tests
 

@@ -463,7 +463,7 @@ langkah, dan `--trace=on` untuk mempertahankan trace.
 | --- | --- |
 | e2e tidak dapat memulai agent | Instal CLI atau adapter untuk preset Anda. Untuk `acp()`, periksa `command` dan `args` terhadap instruksi peluncuran ACP agent. Coba jalur executable absolut jika runner memakai `PATH` yang berbeda. |
 | Agent dalam keadaan keluar | Masuk dengan CLI agent sebagai akun yang menjalankan e2e, atau tetapkan variabel API key agent di environment runner. |
-| Agent tidak menawarkan model | Gunakan ID yang tercantum di error, atau hilangkan `model` dan pilih melalui opsi CLI milik agent sendiri. |
+| `INVALID_CONFIG`: agent tidak menawarkan model atau upaya penalaran | Gunakan nilai yang tercantum di error, atau hilangkan `model` atau `effort` dan pilih melalui opsi CLI milik agent sendiri. |
 | Agent tidak dapat menemukan tool langkah | Periksa bahwa versi CLI menerima server MCP yang disediakan oleh klien ACP. |
 | `POLICY_DENIED` | Periksa tool yang dilaporkan. Jika milik agent, nonaktifkan di pengaturan agent. Jika milik e2e, agent mungkin melaporkan identitasnya dalam bentuk yang belum dapat dikenali versi e2e ini. |
 </Accordion>
@@ -496,12 +496,16 @@ sesi.
 
 ### Secret
 
+Setiap langkah mencantumkan [input barunya sendiri](/reference/agent#unique).
+Saat agent mengisi field berdasarkan referensi, replay memakai nilai eksekusi
+tersebut, bahkan bila langkah pertama di sesi itu tidak memiliki input baru.
+
 Param secret sampai ke agent hanya berupa nama. Ketika engine target dapat
 mengisi secret, agent memanggil `type_secret` dan runner mengetik nilainya,
 seperti pada agent bawaan.
 
-Proses agent mendapat environment Anda tanpa variabel `E2E_SECRET_*` dan
-`E2E_USER_*`.
+Proses agent mendapat environment Anda tanpa variabel `E2E_SECRET_*`,
+`E2E_USER_*`, dan `E2E_OAUTH_CREDENTIALS`.
 
 <Warning>
 Secret di variabel lain sampai ke agent. Contohnya `API_KEY` di balik
@@ -526,10 +530,10 @@ Setiap pesan membawa langkah, param non-secret-nya, langkah yang sudah
 selesai, dan layar saat ini. Hasil tindakan menyebutkan apa yang berubah di
 layar, dan `screenshot` sampai ke agent sebagai gambar.
 
-Assertion tidak dapat mengubah layar. `observe`, `screenshot`, scroll, dan
-hover tetap berfungsi. Agent mengakhiri setiap langkah dengan
-`complete_step`: `passed`, `failed`, atau `blocked` dengan kode error, seperti
-yang dilakukan agent bawaan.
+Assertion tidak dapat mengubah layar. `observe`, `screenshot`, dan scroll
+tetap berfungsi. Agent mengakhiri setiap langkah dengan `complete_step`:
+`passed`, `failed`, atau `blocked` dengan kode error, seperti yang dilakukan
+agent bawaan.
   </Accordion>
   <Accordion title="Batasan">
   - Agent Client Protocol tidak melaporkan permintaan model. Setiap giliran

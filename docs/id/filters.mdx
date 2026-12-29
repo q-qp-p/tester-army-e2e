@@ -43,7 +43,7 @@ import { gateway } from 'ai';
 import { decisionFilter } from '@e2e-dev/decision';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -154,7 +154,7 @@ Filter kustom dapat memberikan urutan yang sama dengan mengembalikan skor
 ## Yang Anda lihat
 
 - **Terminal**: satu baris per filter, seperti
-  `decision kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)`.
+  `filter  decision  kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)`.
   Catatan filter keputusan diakhiri dengan biayanya: panggilan model, token,
   dan biaya bila provider melaporkannya, seperti AI Gateway. Baris seperti
   `ranked 7 of 7 tests by relevance, likeliest first` menyusul ketika skor
@@ -193,6 +193,11 @@ export const tuned = {
   },
 } satisfies TestFilter;
 ```
+
+Gunakan tag seperti `smoke` tanpa nilai secret statis terdaftar untuk tes yang
+harus selalu dijalankan. Filter melihat tag yang disamarkan, sehingga memeriksa
+nilai secret asli dapat menyisihkan tes yang wajib berjalan. Periksa seleksinya
+dengan `e2e list --changed-since origin/main`.
 
 Letakkan `tuned` di `filters` sebagai pengganti `decisionFilter(...)`. Untuk
 menjalankan semua tes pada satu pull request, hilangkan `--changed-since`
@@ -298,7 +303,7 @@ import { decisionFilter } from '@e2e-dev/decision';
 import { areas } from './areas-filter.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [areas, decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -313,9 +318,9 @@ export default {
 - Filter berantai sesuai urutan, sehingga setiap filter hanya melihat tes yang
   dipertahankan filter sebelumnya.
 - Teruskan `signal` ke pekerjaan async apa pun, dan teruskan prompt melalui
-  `redact` sebelum mengirimnya ke model. `redact` menyamarkan secret statis
-  dan kata sandi kredensial (termasuk substring sepanjang 8+ karakter dari
-  salah satunya), tetapi nilai yang dikembalikan oleh secret provider lolos.
+  `redact` sebelum mengirimnya ke model. `redact` menyamarkan seluruh nilai
+  secret statis dan kata sandi kredensial. Sebagian darinya, serta nilai yang
+  dikembalikan oleh secret provider, tetap lolos.
 - Simpan pekerjaan pemfilteran di dalam `filter()`, bukan di tingkat atas
   modul, karena proses worker juga mengimpor file konfigurasi Anda.
 

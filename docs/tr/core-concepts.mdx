@@ -81,17 +81,17 @@ ortamını gerçek veriyle izlemeni sağlar; veriyi önceden hazırlaman gerekme
 ekranda görünenleri gördüğü için orada bir test hesabı kullan. Bkz.
 [Güvenlik](/security).
 
-Testteki sonraki bir kontrol geçtiğinde e2e eylemleri kaydeder ve bir sonraki
-çalıştırmada model çağırmadan [yeniden oynatır](/cache). Arayüz değişip kayıt
-artık uyuşmadığında ajan
+Adım, işe yaradığını kanıtlayan kontrollerle geçtiğinde e2e eylemleri kaydeder
+ve bir sonraki çalıştırmada model çağırmadan [yeniden oynatır](/cache). Arayüz
+değişip kayıt artık uyuşmadığında ajan
 [devreye girip uyum sağlar](/self-healing).
 
 Test edilen davranış için tek bir çağrıyla başla ve ekranda görünen adları
 kullan. Sonraki adım bilinen bir durum gerektiriyorsa
 [akışı böl](/agent-steps#split-a-long-flow-into-goals).
 Test verisini `params` ile geçir: [`Secret`](/authentication) bir parolayı
-modelden uzak tutar, [`unique()`](/cache#what-must-match) ise her çalıştırmada
-değişen bir değerin yine de yeniden oynatılabilmesini sağlar.
+modelden uzak tutar, [`unique()`](/cache#what-must-match) ise bir alanın
+yeniden oynatmada yeni bir değer kullanmasına olanak tanır.
 
 ## Doğrulamalar
 
@@ -173,8 +173,8 @@ açıkladığını `agent.assert` ile kontrol et.
   o eylemler için locator kullan. Ajan hedefe yanlış yoldan ulaştıysa
   `agent.act` sonrasındaki bir `expect` bunu yakalar.
 - **Model çağrıları gecikme, maliyet ve ara sıra hata getirir.**
-  [Yeniden oynatma önbelleği](/cache) bunların çoğunu `agent.act` için ortadan
-  kaldırır; ajan doğrulamaları ise her zaman canlı çalışır.
+  [Yeniden oynatma önbelleği](/cache), değişmeyen bir ekranda kaydedilmiş
+  eylemler ve doğrulamalar için model çağrılarını atlayabilir.
 
 ## Testleri düzenle
 

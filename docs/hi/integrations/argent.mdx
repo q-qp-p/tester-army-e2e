@@ -1,12 +1,13 @@
 ---
-title: Argent Cloud पर iOS ऐप्स टेस्ट करें
+title: Argent Cloud पर मोबाइल ऐप्स टेस्ट करें
 sidebarTitle: Argent Cloud
-description: "@e2e-dev/argent-cloud के साथ Argent Cloud के होस्टेड iOS सिम्युलेटर पर e2e मोबाइल ऐप टेस्ट चलाएँ, जो आपका ऐप इंस्टॉल करता है और हर मशीन रिलीज़ कर देता है।"
+description: "@e2e-dev/argent-cloud के साथ Argent Cloud के होस्टेड iOS सिम्युलेटर और Android एम्युलेटर पर e2e मोबाइल ऐप टेस्ट चलाएँ, जो आपका ऐप इंस्टॉल करता है और हर डिवाइस रिलीज़ कर देता है।"
 ---
 
-`@e2e-dev/argent-cloud` आपके iOS टेस्ट [Argent Cloud](https://argent.swmansion.com)
-सिम्युलेटर पर चलाता है। हर वर्कर को अपनी क्लाउड मशीन और सिम्युलेटर मिलता है, जिस
-पर आपका ऐप इंस्टॉल होता है। रन ख़त्म होने पर मशीन रिलीज़ कर दी जाती है।
+`@e2e-dev/argent-cloud` आपके मोबाइल टेस्ट [Argent Cloud](https://argent.swmansion.com)
+iOS सिम्युलेटर और Android एम्युलेटर पर चलाता है। हर वर्कर को अपना क्लाउड डिवाइस
+मिलता है, जिस पर आपका ऐप इंस्टॉल होता है। रन ख़त्म होने पर डिवाइस रिलीज़ कर दिया
+जाता है।
 
 ## ज़रूरतें
 
@@ -14,7 +15,9 @@ description: "@e2e-dev/argent-cloud के साथ Argent Cloud के हो�
 - Apple silicon वाला Mac, या x86_64 या arm64 पर glibc 2.35 या उससे नए वर्शन
   वाला Linux, जैसे Ubuntu 22.04। टेस्ट चलाने के लिए Xcode नहीं चाहिए। Intel
   Mac सपोर्ट नहीं होते।
-- iOS सिम्युलेटर के लिए बिल्ड किया हुआ आपका ऐप।
+- iOS सिम्युलेटर के लिए या Android APK के रूप में बिल्ड किया हुआ आपका ऐप।
+- Android के लिए, [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
+  का `adb`, `PATH` पर या Android SDK में। लोकल एम्युलेटर नहीं चाहिए।
 
 ## सेटअप
 
@@ -46,7 +49,9 @@ description: "@e2e-dev/argent-cloud के साथ Argent Cloud के हो�
   फ़ेल हो जाता है।
   </Step>
 
-  <Step title="सिम्युलेटर के लिए अपना ऐप बिल्ड करें">
+  <Step title="अपना ऐप बिल्ड करें">
+  <Tabs>
+  <Tab title="iOS">
   iOS सिम्युलेटर के लिए एक `.app` बिल्ड करें, जैसे Mac पर:
 
   ```bash
@@ -56,10 +61,21 @@ description: "@e2e-dev/argent-cloud के साथ Argent Cloud के हो�
   ```
 
   ऐप `build/Build/Products/Debug-iphonesimulator/HelloApp.app` पर बनता है।
+  </Tab>
+  <Tab title="Android">
+  अपने Gradle प्रोजेक्ट से एक APK बिल्ड करें:
+
+  ```bash
+  ./gradlew assembleDebug
+  ```
+
+  ऐप `app/build/outputs/apk/debug/app-debug.apk` पर बनता है।
+  </Tab>
+  </Tabs>
   </Step>
 
   <Step title="टारगेट को Argent Cloud पर पॉइंट करें">
-  मोबाइल इंजन पर `device: argent()` और `appPath` में अपने बिल्ड का पाथ सेट करें।
+  मोबाइल इंजन पर `device: argent()` और `app.appPath` में अपने बिल्ड का पाथ सेट करें।
   यह कॉन्फ़िग
   [with-swiftui उदाहरण](https://github.com/e2e-inc/e2e/tree/main/examples/with-swiftui)
   का ऐप चलाता है।
@@ -72,14 +88,33 @@ import { argent } from '@e2e-dev/argent-cloud';
 export default {
   targets: [{
     name: 'ios',
-    engine: mobile({ platform: 'ios', device: argent() }),
-    app: {
-      bundleId: 'dev.e2e.examples.swiftui',
-      appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
-    },
+    engine: mobile({
+      platform: 'ios',
+      device: argent(),
+      app: {
+        bundleId: 'dev.e2e.examples.swiftui',
+        appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
+      },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
+```
+
+  Android के लिए `platform` को `'android'` और `app.appPath` को अपने APK पर सेट करें:
+
+```ts
+{
+  name: 'android',
+  engine: mobile({
+    platform: 'android',
+    device: argent(),
+    app: {
+      bundleId: 'dev.e2e.examples.compose',
+      appPath: 'app/build/outputs/apk/debug/app-debug.apk',
+    },
+  }),
+}
 ```
   </Step>
 
@@ -98,7 +133,7 @@ export default {
   ```
   </CodeGroup>
 
-  किसी मशीन पर पहला रन GitHub से agent-device का iOS रनर डाउनलोड करता है।
+  किसी मशीन पर पहला iOS रन GitHub से agent-device का iOS रनर डाउनलोड करता है।
   बाद के रन तुरंत शुरू हो जाते हैं।
   </Step>
 </Steps>
@@ -128,15 +163,19 @@ test('greets the name you type', async ({ app, screen }) => {
 
 | ऑप्शन | डिफ़ॉल्ट | किसलिए |
 | --- | --- | --- |
-| `device` | पहले से बूट iPhone, वरना सबसे नए iOS पर पहला iPhone | नाम से लीज़ करने वाला सिम्युलेटर, जैसे `'iPhone 17 Pro'`। |
-| `acquireTimeout` | `600` | खाली मशीन के लिए कितने सेकंड इंतज़ार करना है। |
-| `reversePorts` | कुछ नहीं | वे लोकल पोर्ट जिन तक सिम्युलेटर पहुँच सके, जैसे Metro का `8081`। |
+| `device` | iOS: पहले से बूट iPhone, वरना सबसे नए iOS पर पहला iPhone। Android: Argent Cloud का डिफ़ॉल्ट फ़ोन | iOS पर सिम्युलेटर का नाम, जैसे `'iPhone 17 Pro'`। Android पर प्रीसेट id, जैसे `'pixel_tablet'`। |
+| `apiLevel` | उस डिवाइस के लिए Argent Cloud का डिफ़ॉल्ट | Android API लेवल, जैसे `36`। सिर्फ़ Android। |
+| `acquireTimeout` | `600` | खाली डिवाइस के लिए कितने सेकंड इंतज़ार करना है। |
+| `reversePorts` | कुछ नहीं | वे लोकल पोर्ट जिन तक डिवाइस पहुँच सके, जैसे Metro का `8081`। |
 | `argentCloud` | `ARGENT_CLOUD_BIN`, फिर इंस्टॉल किया हुआ क्लाइंट | `argent-cloud` एक्ज़ीक्यूटेबल का पाथ। |
+
+Android प्रीसेट और API लेवल की लिस्ट देखने के लिए `npx argent-cloud login` से
+साइन इन करें, फिर `npx argent-cloud configs` चलाएँ।
 
 ## CI में चलाएँ
 
 - `ARGENT_CLOUD_API_KEY` को सीक्रेट के तौर पर रखें।
-- जॉब्स के बीच रनर को कैश करें, ताकि हर जॉब डाउनलोड से बच सके:
+- iOS के लिए जॉब्स के बीच रनर को कैश करें, ताकि हर जॉब डाउनलोड से बच सके:
   - macOS: `~/Library/Caches/e2e-argent/runner-*`
   - Linux: `$XDG_CACHE_HOME/e2e-argent/runner-*`, डिफ़ॉल्ट रूप से
     `~/.cache/e2e-argent/runner-*`
@@ -185,17 +224,19 @@ test('greets the name you type', async ({ app, screen }) => {
 </Accordion>
 
 <Accordion title="मशीनें और क्लीनअप">
-- टेस्ट चलाने वाले हर वर्कर को अपना `argent-cloud` सेशन, एक Argent Cloud मशीन,
-  और टेस्ट रनर पर अपना agent-device daemon मिलता है।
-- प्रोवाइडर मोबाइल इंजन वाला ही agent-device वर्शन इस्तेमाल करता है, और मशीन
-  लीज़ करने से पहले इसे जाँचता है।
-- रन ख़त्म होने या इंटरप्ट होने पर हर मशीन रिलीज़ कर दी जाती है। अगर टेस्ट रनर
-  प्रोसेस पहले बंद हो जाए, या रिलीज़ लॉग आउट न कर पाए, तो एक वॉचडॉग मशीन को
+- टेस्ट चलाने वाले हर वर्कर को अपना `argent-cloud` सेशन, एक Argent Cloud मशीन या
+  एम्युलेटर, और टेस्ट रनर पर अपना agent-device daemon मिलता है।
+- प्रोवाइडर मोबाइल इंजन वाला ही agent-device वर्शन इस्तेमाल करता है, और लीज़
+  करने से पहले इसे जाँचता है।
+- हर लीज़ से पहले Android एम्युलेटर साफ़ कर दिए जाते हैं। प्रोवाइडर उन्हें लोकल
+  `adb` सर्वर से जोड़ता है, और रिलीज़ होने पर डिस्कनेक्ट कर देता है।
+- रन ख़त्म होने या इंटरप्ट होने पर हर डिवाइस रिलीज़ कर दिया जाता है। अगर टेस्ट
+  रनर प्रोसेस पहले बंद हो जाए, या रिलीज़ लॉग आउट न कर पाए, तो एक वॉचडॉग उसे
   रिलीज़ कर देता है।
 - जब कोई लीज़ फ़ेल होती है, तो उसके लॉग कैश की `logs` डायरेक्टरी में रखे जाते
   हैं, जिन्हें सिर्फ़ आप पढ़ सकते हैं। सबसे नए 20 लॉग रखे जाते हैं।
-- `DEVELOPER_DIR` को अनसेट ही रहने दें, जब तक कि वह पूरे Xcode का नाम न देता हो।
-  Xcode के बिना प्रोवाइडर एक स्टैंड-इन इस्तेमाल करता है।
+- iOS के लिए `DEVELOPER_DIR` को अनसेट ही रहने दें, जब तक कि वह पूरे Xcode का
+  नाम न देता हो। Xcode के बिना प्रोवाइडर एक स्टैंड-इन इस्तेमाल करता है।
 </Accordion>
 
 ## आगे

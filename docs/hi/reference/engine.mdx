@@ -33,6 +33,7 @@ export function kiosk(options: { host: string }): KioskEngine {
     name: 'kiosk',
     version: '1.0.0',
     platform: 'kiosk',
+    appIdentity: () => 'kiosk',
     async start({ signal }) {
       const client = await connect(options.host, { signal });
       return {
@@ -82,14 +83,26 @@ export default {
 [सेशन हैंडल](#enginesessionhandle) के खुलते समय उस पर से पढ़ा जाता है।
 
 ```ts
-import { defineEngine, type Engine } from 'e2e/engine';
+import { defineEngine, type EngineDefinition, type EngineExtension, type EngineRuntime } from 'e2e/engine';
 
 export function defineEngine<
   Resource = undefined,
   Platform extends string = string,
   Extension extends EngineExtension = EngineExtension,
   Options extends object = object,
->(engine: Engine<Resource, Platform, Extension, Options>): Engine<Resource, Platform, Extension, Options>;
+  Started extends EngineRuntime<Extension, Options> = EngineRuntime<Extension, Options>,
+  Service extends string = string,
+>(
+  engine: EngineDefinition<Resource, Platform, Options, Started> & { readonly service: Service },
+): EngineDefinition<Resource, Platform, Options, Started> & { readonly service: Service };
+
+export function defineEngine<
+  Resource = undefined,
+  Platform extends string = string,
+  Extension extends EngineExtension = EngineExtension,
+  Options extends object = object,
+  Started extends EngineRuntime<Extension, Options> = EngineRuntime<Extension, Options>,
+>(engine: EngineDefinition<Resource, Platform, Options, Started>): EngineDefinition<Resource, Platform, Options, Started>;
 ```
 
 ऑब्जेक्ट लिटरल और क्लास इंस्टेंस दोनों सीधे काम करते हैं।
@@ -100,10 +113,37 @@ export function defineEngine<
 | `Platform` | `platform` का लिटरल टाइप, जैसे `'ios'`। जब [कॉन्फ़िग के फ़िक्स्चर टाइप होते हैं](/reference/test#engine-fixtures-across-targets) तो यह टारगेट को अलग पहचानता है, और यही `context.platform` का टाइप होता है। |
 | `Extension` | [`extend`](#extensions) जो लौटाता है। TypeScript हुक से मेंबर का अनुमान लगा लेता है। पूरा कॉन्टेक्स्ट साफ़-साफ़ डिक्लेयर करने के लिए `EngineExtensionOf<MyContext>` पास करें। |
 | `Options` | वे `overrides` जिन्हें [टेस्ट फ़िक्स्चर](/reference/context#launch) और [स्टैंडअलोन लॉन्च](/reference/core#launch) स्वीकार करते हैं। उन्हें `runtime.launch` में वैलिडेट और लागू करें। |
+| `Started` | [`start`](#start) से लौटाया जाने वाला रनटाइम टाइप। डिफ़ॉल्ट `EngineRuntime<Extension, Options>`। |
+| `Service` | जब इंजन एक [`service`](#engine) डिक्लेयर करे तो उसका लिटरल नाम, जैसे `'bus'`। |
 
-`defineEngine` इन्हें इंजन से ही अनुमान लगा लेता है। अपने खुद के टाइप का नाम देने
-के लिए इन्हें साफ़-साफ़ पास करें, जैसा वेब इंजन करता है:
+`defineEngine` इन पैरामीटर का इंजन से ही अनुमान लगा लेता है, और जब आप कोई टाइप
+आर्ग्युमेंट पास न करें तो लिटरल [`service`](#engine) नाम (`service: string` के
+बजाय `service: 'bus'`) बनाए रखता है। अपने खुद के टाइप का नाम देने के लिए स्पष्ट
+आर्ग्युमेंट पास करें, जैसे
 `defineEngine<WebResource, 'web', WebExtension, WebLaunchOptions>(...)`।
+`service` वाले इंजन पर, सभी छह से कम आर्ग्युमेंट पास करने पर `service` चौड़ा होकर
+`string` बन जाता है और `defineConfig` कॉन्फ़िग को मना कर देता है। स्पष्ट
+आर्ग्युमेंट के साथ लिटरल सर्विस नाम बनाए रखने के लिए, नाम को आख़िर में रखते हुए
+सभी छह पास करें:
+
+```ts
+defineEngine<KioskResource, 'kiosk', EngineExtension, object, EngineRuntime<EngineExtension, object>, 'bus'>(/* ... */)
+```
+
+उस सर्विस के लिए स्टैंडअलोन `launch()` को जो वैल्यू पास करनी होगी उसे टाइप करने
+के लिए, फ़ैक्टरी के रिटर्न टाइप में `EngineService<Name, Value>` एक्सटेंड करें,
+जैसे `web({ app: { service } })` `{ url: string }` के साथ करता है। तब
+[`launch()` और `prepare()`](/reference/core#services) कंपाइल टाइम पर
+`services: { [Name]: Value }` माँगते हैं, और `defineConfig` उस सर्विस को मना कर
+देता है जो `Value` yield न करे।
+
+```ts
+import type { Engine, EngineService } from 'e2e/engine';
+
+export interface KioskServedEngine<Name extends string> extends Engine, EngineService<Name, { readonly url: string }> {
+  readonly service: Name;
+}
+```
 
 फ़ैक्टरी से अपना खुद का इंटरफ़ेस लौटाएँ, जैसा ऊपर `KioskEngine` करता है। फिर जो
 कॉन्फ़िग अपना टाइप इनफ़र करता है वह आपके पैकेज का नाम लेता है। `declaration: true`
@@ -114,13 +154,13 @@ export function defineEngine<
 
 ### Engine
 
-एक टारगेट की बॉडी: स्टैटिक तथ्य, रन सेटअप, और `start`। `name`, `version`, और
-`platform` के अलावा हर मेंबर ऑप्शनल है। बिना `start` वाला इंजन ऐसे हैंडल खोलता है
-जो `dispose` के अलावा कुछ डिक्लेयर नहीं करते, उन टेस्ट के लिए जो कोई UI नहीं
-चलाते:
+एक टारगेट की बॉडी: स्टैटिक तथ्य, रन सेटअप, और `start`। `name`, `version`,
+`platform`, और `appIdentity` के अलावा हर मेंबर ऑप्शनल है। बिना `start` वाला
+इंजन ऐसे हैंडल खोलता है जो `dispose` के अलावा कुछ डिक्लेयर नहीं करते, उन टेस्ट के
+लिए जो कोई UI नहीं चलाते:
 
 ```ts
-const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none', appIdentity: () => 'empty' });
 ```
 
 | मेंबर | टाइप |
@@ -128,7 +168,10 @@ const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' }
 | `name` | `string` |
 | `version` | `string` |
 | `platform` | `string` |
-| [`validate`](#validate) | मेथड |
+| [`appIdentity`](#app-identity) | मेथड |
+| `service` | `string` |
+| `redactions` | `() => { name: string; values: string[] }[]` |
+| `validateOverrides` | मेथड |
 | [`doctor`](#doctor) | मेथड |
 | `replayProfile` | मेथड |
 | [`provision`](#provision) | मेथड |
@@ -139,7 +182,10 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
   readonly name: string;
   readonly version: string;
   readonly platform: Platform;
-  validate?(app: EngineAppDeclaration, options: EngineValidateOptions): EngineValidateResult | void;
+  appIdentity(options: { readonly projectRoot: string }): string;
+  readonly service?: string;
+  redactions?(): readonly { readonly name: string; readonly values: readonly string[] }[];
+  validateOverrides?(overrides: Options): void;
   doctor?(options: EngineDoctorOptions): Promise<readonly EngineDoctorCheck[]>;
   replayProfile?(overrides?: Options): object | undefined;
   provision?(options: EngineProvisionOptions): Promise<EngineProvisionResult<Resource>>;
@@ -152,8 +198,11 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
 | मेंबर | विवरण |
 | --- | --- |
 | `name` | डायग्नोस्टिक्स में दिखता है। |
-| `version` | रिपोर्ट और सेशन में दर्ज होता है। सेव किया गया सेशन कभी अलग इंजन वर्ज़न पर रीस्टोर नहीं होता; कैश किया हुआ ट्रेस उनके पार रीप्ले होता है और अपने नोड फिर ढूँढता है। |
+| `version` | रिपोर्ट और सेशन में दर्ज होता है। यह रीप्ले कैश key से बाहर रहता है, इसलिए कैश किया हुआ ट्रेस वर्ज़नों के पार रीप्ले होता है और अपने नोड फिर ढूँढता है। सेव किया गया सेशन कभी अलग इंजन वर्ज़न पर रीस्टोर नहीं होता। |
 | `platform` | प्लेटफ़ॉर्म लेबल: `web`, `ios`, `android`, या इंजन का अपना कोई लेबल। टेस्ट इस पर `platforms` से फ़िल्टर करते हैं, इसे `context.platform` के रूप में पढ़ते हैं, और टूल पैक इसके हिसाब से स्कोप होते हैं; हार्नेस किसी वैल्यू को कोई खास मतलब नहीं देता। टारगेट इसे इनहेरिट करता है। |
+| `service` | जिस रनर [सर्विस](/reference/config#services) की इंजन को ज़रूरत है, उसका नाम। रन `start` कॉल करने से पहले इसे शुरू करता है, और `start` को इसकी वैल्यू `services` में मिलती है। लिटरल टाइप लौटाएँ (या `EngineService` एक्सटेंड करें) ताकि `defineConfig` नाम की जाँच करे। |
+| `redactions` | वे क्रेडेंशियल जो इंजन रखता है, जैसे प्रोवाइडर एक्सेस key, हर वैल्यू कम से कम 6 कैरेक्टर की। रनर इन्हें कॉन्फ़िग लोड पर या `launch()` शुरू होने पर पढ़ता है, इसलिए वही वैल्यू लौटाएँ जो फ़ैक्टरी के पास पहले से हों। यह आउटपुट, रिपोर्ट, और सेशन में इन्हें `<secret:NAME>` से बदल देता है। ये कभी फ़िल करने लायक सीक्रेट नहीं बनते। |
+| `validateOverrides` | लॉन्च के रनटाइम शुरू करने या दोबारा इस्तेमाल करने से पहले हर-क्लाइंट `overrides` वैलिडेट करता है। रनटाइम डिफ़ॉल्ट बदले बिना ऐसे ओवरराइड पर `INVALID_CONFIG` थ्रो करें जिन्हें इंजन मान नहीं सकता। |
 
 उन सेटिंग की पहचान करने के लिए `replayProfile(overrides)` इस्तेमाल करें जो एजेंट
 को दिखने वाली चीज़ें बदलती हैं। इंजन के डिफ़ॉल्ट और कॉलर के ओवरराइड लागू करने के
@@ -174,6 +223,7 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
 
 | मेंबर | टाइप |
 | --- | --- |
+| [`baseUrl`](#app) | `string` |
 | [`observe`](#observation) | मेथड |
 | `locate` | मेथड |
 | [`perform`, `actions`](#actions) | मेथड, `EngineActions` |
@@ -192,6 +242,7 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
 
 ```ts
 export interface EngineSessionHandle<Extension extends EngineExtension = EngineExtension> extends EngineDisposable {
+  readonly baseUrl?: string;
   observe?(options: EngineObserveOptions, call: EngineCall): Promise<EngineSnapshot>;
   locate?(expression: LocatorExpression, call: EngineCall): Promise<readonly SemanticNode[]>;
   perform?(ref: NodeRef, action: LocatorAction, call: EngineCall): Promise<void>;
@@ -229,7 +280,8 @@ export interface EngineSessionHandle<Extension extends EngineExtension = EngineE
 `performAt` (या अपने मेथड के बिना इनमें से कोई भी ग्रुप), `type` और `press` के
 बिना `keyboard`, `list`, `focus`, और `close` के बिना `screens`, `get` और `set` के
 बिना `storage`, `screenshot` के बिना `artifacts`, `stopVideo` के बिना `startVideo`,
-या ऐसा `logs` या `errors` जो बूलियन न हो।
+ऐसा `logs` या `errors` जो बूलियन न हो, या ऐसा `baseUrl` जो नॉन-एम्प्टी स्ट्रिंग
+न हो।
 
 #### `EngineCall`
 
@@ -251,7 +303,7 @@ export function isTimeoutReason(reason: unknown): boolean;
 | --- | --- |
 | `signal` | कॉल का बजट खत्म होने पर, और जब अटेम्प्ट या कॉल चलाने वाला हुक कैंसल हो, तब अबॉर्ट होता है। टाइमआउट पर इसका `reason` एक `OPERATION_TIMEOUT` `EngineError` होता है, जिसे `isTimeoutReason` कॉन्ट्रैक्ट की किसी भी कॉपी से पहचान लेता है। दोनों में फ़र्क करें, और अगर इनपुट पहले ही डिस्पैच हो चुका हो तो फिर भी `ACTION_MAY_HAVE_COMMITTED` थ्रो करें। |
 | `timeoutMs` | कॉल शुरू होते समय बचा हुआ बजट, मिलीसेकंड टाइमआउट लेने वाले API के लिए हिंट के तौर पर। इंतज़ार करने वाली कॉल के आख़िरी लोकेट या रीड को अपनी डेडलाइन से ज़्यादा समय मिल सकता है: अब तक देखे गए सबसे धीमे रीड जितना। हमेशा फ़ाइनाइट, ज़्यादा से ज़्यादा 2147483647 ms। |
-| `origin` | टेस्ट के अपने डिटर्मिनिस्टिक स्टेप के लिए `'test'`, और ऑब्ज़र्व की गई स्क्रीन पर एक्शन करने वाले एजेंट के लिए `'agent'`। डिटर्मिनिस्टिक स्टेप अपना नतीजा `expect` से जाँचता है, इसलिए टारगेट स्थिर होते ही इंजन एक्शन कर सकता है। एजेंट एक्शन के ठीक बाद स्क्रीन पढ़ता है, इसलिए इंजन पहले ट्रांज़िशन खत्म होने का इंतज़ार कर सकता है। |
+| `origin` | टेस्ट के अपने डिटर्मिनिस्टिक स्टेप के लिए `'test'`, और ऑब्ज़र्व की गई स्क्रीन पर एक्शन करने वाले एजेंट के लिए या किसी सेशन के [`locate`](/reference/mcp#locate) टूल से लोकेटर आज़माने के लिए `'agent'`। डिटर्मिनिस्टिक स्टेप अपना नतीजा `expect` से जाँचता है, इसलिए टारगेट स्थिर होते ही इंजन एक्शन कर सकता है। एजेंट एक्शन के ठीक बाद स्क्रीन पढ़ता है, इसलिए इंजन पहले ट्रांज़िशन खत्म होने का इंतज़ार कर सकता है। |
 | `screenId` | वह [स्क्रीन](#screens) जिसे कॉल पढ़ती है या जिस पर एक्शन करती है: `screens.list` की दी हुई id, या `FIRST_SCREEN`। न देने पर कॉल फ़ोकस्ड स्क्रीन पर जाती है। यह सिर्फ़ `screens` डिक्लेयर करने वाले हैंडल को मिलती है। |
 
 ```ts
@@ -290,7 +342,7 @@ throw isTimeoutReason(reason)
 | `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | - | `screen.navigate()`, `screen.back()`, `app.open()`, `app.close()`, `context.storage.clear()`, और एजेंट के `navigate`, `back`, और `resize_viewport` वर्ब। [नेविगेशन](#navigation) देखें। |
 | `flush` | - | फ़ैसले से पहले बैकग्राउंड हैंडलर का इंतज़ार। [`flush`](#flush) देखें। |
 | `info` | - | ट्रेस पेज पर हैंडल के बारे में तथ्य। |
-| `domClasses: true` | - | `expect(locator).toHaveClass()` DOM का `class` ऐट्रिब्यूट पढ़ता है। |
+| `domClasses: true` | - | लोकेट किए गए नोड DOM एलिमेंट होते हैं: `expect(locator).toHaveClass()` DOM का `class` ऐट्रिब्यूट पढ़ता है, और `toHaveScreenshot({ mask })` उन्हें वैसे ही मास्क करता है जैसे Playwright के इन-पेज ओवरले एलिमेंट को ढकते हैं। |
 | `logs: true` | - | [`app.logs`](/reference/app#logs) और [`screen.logs`](/reference/context#screen-logs-and-screen-errors), जो हैंडल के `console` [इवेंट](#events) से पढ़े जाते हैं। |
 | `errors: true` | - | [`app.errors`](/reference/app#errors) और [`screen.errors`](/reference/context#screen-logs-and-screen-errors), जो हैंडल के `pageError` [इवेंट](#events) से पढ़े जाते हैं। |
 | `extend` | - | `context` और हर स्क्रीन पर मेंबर, और एजेंट टूल। [एक्सटेंशन](#extensions) देखें। |
@@ -334,7 +386,7 @@ export interface ViewportIntersection {
 | `long_press` | `longPress` |
 | `right_click` | `secondaryTap` |
 | `hover` | `hover` |
-| `type` | `fill`; बिना टारगेट के `keyboard` |
+| `type` | `fill` (जब `target` के साथ `replace: false` पास हो तो `tap` और `keyboard` भी); बिना टारगेट के `keyboard` |
 | `type_secret` | `fill` |
 | `press` | `press`; बिना टारगेट के `keyboard` |
 | `select` | `selectOption` |
@@ -350,7 +402,7 @@ export interface ViewportIntersection {
 | `tap_at`, `hover_at` | `actions.kinds` या `pointerActions.kinds` में `tap` या `hover` काइंड |
 | `drag_at` | `actions.kinds` या `pointerActions.kinds` में `dragTo` काइंड |
 | `swipe_at` | `pointerActions.kinds` में `swipeTo` काइंड, और वहाँ `dragTo` न हो |
-| `type_at` | `fill` या `keyboard` |
+| `type_at` | `fill` या `keyboard`; `replace: false` के साथ लिस्टेड कंट्रोल पर `tap` और `keyboard` |
 | `press_at` | `press` या `keyboard` |
 | `select_at` | `selectOption` |
 | `dismiss_keyboard` | `keyboard.dismiss` |
@@ -401,7 +453,7 @@ export interface ViewportIntersection {
 | `app.errors`, `screen.errors` | `errors: true` |
 | `context.storage.clear()` | `reset` |
 
-`app.url` वाले टारगेट के लिए `e2e explore` `openApp` कॉल करता है या `navigate` पर
+`baseUrl` वाले हैंडल के लिए `e2e explore` `openApp` कॉल करता है या `navigate` पर
 फ़ॉलबैक करता है। दोनों में से किसी के न होने पर यह पहले ऑब्ज़र्वेशन से पहले ही
 `UNSUPPORTED_CAPABILITY` से फ़ेल हो जाता है।
 
@@ -436,7 +488,7 @@ export interface EnginePressOptions {
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `NOT_ACTIONABLE` | `type` जब कीबोर्ड बटन लेने वाली किसी भी चीज़ पर फ़ोकस न हो (जैसे वेब पर कोई एडिटेबल फ़ील्ड न हो, या डेस्कटॉप पर डिसेबल कंट्रोल, स्टेटस आइटम, बिना विंडो वाला ऐप, या एडिटेबल फ़ील्ड के बिना `replace: true`)। |
+| `NOT_ACTIONABLE` | `type` जब कीबोर्ड बटन लेने वाली किसी भी चीज़ पर फ़ोकस न हो (जैसे वेब पर खुद पेज या कोई रीड-ओनली फ़ील्ड, या डेस्कटॉप पर डिसेबल कंट्रोल, स्टेटस आइटम, बिना विंडो वाला ऐप, या एडिटेबल फ़ील्ड के बिना `replace: true`)। |
 | `UNSUPPORTED_CAPABILITY` | ऐसा बटन वाला `press` जिसे सरफ़ेस नहीं भेज सकता। |
 
 ### लाइफ़साइकिल
@@ -477,8 +529,8 @@ await provisioned?.dispose?.({ signal });
 
 #### `provision`
 
-रनर कलेक्शन के बाद और वर्कर, ऐप कमांड, और रन क्लॉक शुरू होने से पहले हर शेड्यूल्ड
-टारगेट के लिए एक बार ऑप्शनल `provision` हुक कॉल करता है। दूसरे टारगेट पर
+रनर कलेक्शन के बाद, जब रन की सर्विसें शुरू हो रही हों, और वर्कर तथा रन क्लॉक शुरू
+होने से पहले हर शेड्यूल्ड टारगेट के लिए एक बार ऑप्शनल `provision` हुक कॉल करता है। दूसरे टारगेट पर
 [टेस्ट लॉन्च](/reference/context#launch) `demand: 1` के साथ अपना खुद का रनटाइम
 प्रोविज़न करता है। स्टैंडअलोन ऑटोमेशन और MCP सेशन भी `demand: 1` इस्तेमाल करते
 हैं।
@@ -523,7 +575,6 @@ export interface EngineProvisionOptions {
   readonly overrides?: object | undefined;
   readonly runId: string;
   readonly targetName: string;
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly headed: boolean;
   readonly demand: number;
@@ -564,10 +615,9 @@ export interface EngineProvisionResult<Resource> extends Partial<EngineDisposabl
 | --- | --- |
 | `runId` | एक ओपेक रन id, क्लाउड प्रोवाइडर के बिल्ड नाम और स्वीप लेजर के लिए। |
 | `targetName` | जो टारगेट प्रिपेयर हो रहा है, क्लाउड प्रोवाइडर के टैग और लॉग के लिए। |
-| `app` | टारगेट जो ऐप डिक्लेयर करता है; [`EngineApp`](#engineapp) देखें। डिवाइस यहीं इसे इंस्टॉल या वॉर्म अप करता है। |
 | `projectRoot` | वह डायरेक्टरी जिसके सापेक्ष कॉन्फ़िग के रिलेटिव पाथ रिज़ॉल्व होते हैं: कॉन्फ़िग फ़ाइल की डायरेक्टरी, या प्रोग्रामैटिक कॉन्फ़िग के लिए रन का `cwd`। फ़ाइल का नाम लेने वाले इंजन ऑप्शन (जैसे इंस्टॉल करने वाला बिल्ड) को यहीं रिज़ॉल्व करें, `process.cwd()` के सापेक्ष कभी नहीं, जिसे इन-प्रोसेस रन नहीं बदलता। |
 | `headed` | क्या रन ने दिखने वाला सरफ़ेस माँगा (`--headed`)। |
-| `demand` | माँगे गए रनटाइम की अधिकतम संख्या, जो उपलब्ध काम और रनर कॉन्करेंसी से सीमित होती है। ज़ीरो का मतलब सिर्फ़ प्रीफ़्लाइट। |
+| `demand` | माँगे गए रनटाइम की अधिकतम संख्या, जो उपलब्ध काम और रनर कॉन्करेंसी से सीमित होती है। |
 | `reservedResources` | पूरे रन में इस इंजन के लिए पहले से रिज़र्व की गई ID। |
 | `overrides` | डेडिकेटेड लॉन्च के लिए सेटिंग, जैसे माँगा गया लोकल डिवाइस। |
 | `signal` | इंटरप्ट या डेडिकेटेड लॉन्च कैंसल होने पर अबॉर्ट होता है। |
@@ -604,7 +654,6 @@ async doctor({ signal }) {
 
 ```ts
 export interface EngineDoctorOptions {
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly headed: boolean;
   readonly signal: AbortSignal;
@@ -620,7 +669,6 @@ export interface EngineDoctorCheck {
 
 | फ़ील्ड | विवरण |
 | --- | --- |
-| `app` | टारगेट जो ऐप डिक्लेयर करता है, ठीक वैसे जैसे `provision` को मिलता है। |
 | `projectRoot` | वह डायरेक्टरी जिसके सापेक्ष कॉन्फ़िग के रिलेटिव पाथ रिज़ॉल्व होते हैं, [`provision`](#provision) की तरह। |
 | `headed` | क्या रन सरफ़ेस दिखाएगा (`--headed`)। |
 | `onEvent` | प्रोग्रेस की एक लाइन `{ type: 'notice', message }` के रूप में रिपोर्ट करता है; `e2e doctor` इसे stderr पर प्रिंट करता है। |
@@ -652,8 +700,8 @@ async start({ resource, signal, onEvent }) {
   है।
 - फ़ेलियर वर्कर के लिए मेमोइज़ हो जाता है: उस पर हर अटेम्प्ट उसी कारण से फ़ेल होता
   है, और कोई रीट्राई नहीं होता।
-- `start` को कभी खोलने वाला URL नहीं मिलता; URL सिर्फ़ [`navigate`](#navigation)
-  से आते हैं।
+- `start` को URL सिर्फ़ इंजन के अपने ऑप्शन या किसी `services` वैल्यू से मिलता है;
+  टेस्ट के URL [`navigate`](#navigation) से आते हैं।
 - `provision` ने जो प्रोविज़न किया वह `resource` से पढ़ें, `process.env` से कभी
   नहीं: इन-प्रोसेस वर्कर अपना प्रोसेस रनर और हर दूसरे टारगेट के साथ शेयर करता
   है।
@@ -665,9 +713,9 @@ async start({ resource, signal, onEvent }) {
 
 ```ts
 export interface EngineStartOptions<Resource> {
+  readonly services?: Readonly<Record<string, unknown>> | undefined;
   readonly overrides?: object | undefined;
   readonly getReservedResources?: (signal: AbortSignal) => Promise<readonly string[]>;
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly resource?: Resource;
   readonly headed: boolean;
@@ -682,8 +730,8 @@ export interface EngineRuntime<Extension extends EngineExtension = EngineExtensi
 
 | फ़ील्ड | विवरण |
 | --- | --- |
-| `app` | टारगेट जो ऐप डिक्लेयर करता है; [`EngineApp`](#engineapp) देखें। |
 | `projectRoot` | वह डायरेक्टरी जिसके सापेक्ष कॉन्फ़िग के रिलेटिव पाथ रिज़ॉल्व होते हैं, [`provision`](#provision) की तरह। |
+| `services` | टारगेट के लिए उपलब्ध रनर सर्विसों की वैल्यू, नाम के हिसाब से। |
 | `overrides` | डेडिकेटेड रनटाइम के लिए सेटिंग। शेयर्ड रनटाइम इंजन के डिफ़ॉल्ट इस्तेमाल करते हैं। |
 | `getReservedResources` | इस इंजन के लिए फ़िलहाल रिज़र्व ID लौटाता है। जब भी अतिरिक्त रिसोर्स चाहिए हो, इसे लॉन्च सिग्नल के साथ कॉल करें। |
 | `resource` | `provision` से मिला एक रिज़र्वेशन। रिप्लेसमेंट रनटाइम को भी वही रिज़र्वेशन मिलता है। बिना रिज़र्वेशन वाले इंजन के लिए नहीं होता। |
@@ -701,8 +749,8 @@ export interface EngineRuntime<Extension extends EngineExtension = EngineExtensi
 कोर उसे बंद कर देता है।
 
 ```ts
-launch: async ({ basicAuth, onEvent, signal }) => {
-  const session = await client.openSession({ basicAuth, signal });
+launch: async ({ onEvent, signal }) => {
+  const session = await client.openSession({ signal });
   session.on('console', (line) => onEvent?.({ type: 'console', level: line.level, text: line.text }));
   session.on('handlerError', (error) => onEvent?.({ type: 'error', error }));
   return {
@@ -724,7 +772,6 @@ launch: async ({ basicAuth, onEvent, signal }) => {
 export interface EngineLaunchOptions<Options extends object = object> {
   readonly overrides?: Options;
   readonly id?: string;
-  readonly basicAuth?: { readonly username: string; readonly password: string };
   readonly traced?: boolean;
   readonly onTiming?: (phase: string, durationMs: number) => void;
   readonly onEvent?: (event: EngineEvent) => void;
@@ -736,7 +783,6 @@ export interface EngineLaunchOptions<Options extends object = object> {
 | --- | --- |
 | `overrides` | `launch` फ़िक्स्चर या `launch(engine, { overrides })` को पास की गई [हर-क्लाइंट सेटिंग](/reference/web#per-context-options)। इन्हें सिर्फ़ इसी हैंडल पर लागू करें। |
 | `id` | लीज़ और रिकॉर्डिंग के लिए ओपेक क्लाइंट ID। जब रनर टेस्ट का अपना हैंडल खोलता है, तो यह रिपोर्ट की अटेम्प्ट ID से मेल खाती है। |
-| `basicAuth` | `app.origin` के लिए रिज़ॉल्व किए गए HTTP Basic क्रेडेंशियल, जब टारगेट का ऐप [`basicAuth`](/reference/config#the-app-under-test) डिक्लेयर करे। हार्नेस पासवर्ड और `username:password` के base64 रूप पहले ही रेडैक्शन के लिए रजिस्टर कर चुका होता है, इसलिए अपने रिक्वेस्ट हेडर दिखाने वाला पेज भी छिपाया जाता है। जो पेज पासवर्ड को सिक्योर फ़ील्ड के बाहर दिखाए, वह स्क्रीनशॉट में मास्क नहीं होता। |
 | `traced` | हैंडल ट्रेस रखता है: इंजन `snapshot` इवेंट एमिट कर सकता है। |
 | `onTiming` | [`--debug`](/reference/cli#debug-output) के साथ, एक पूरे हुए फ़ेज़ को मिलीसेकंड में दर्ज करता है। `mobile.snapshot` जैसा स्थिर नाम इस्तेमाल करें। फ़ेज़ नामों में आर्ग्युमेंट और ऐप कंटेंट न रखें। |
 | `onEvent` | ऐप ने अपने आप क्या किया, प्रोग्रेस, और जिस पाथ का किसी स्टेप ने इंतज़ार नहीं किया वहाँ के फ़ेलियर रिपोर्ट करता है। [इवेंट](#events) देखें। |
@@ -931,7 +977,6 @@ export interface EngineDisposeOptions {
 | `screens` | `{ count, active }` |
 | [`treeUnavailable`](#pixel-fallback) | `true` |
 | `pixels` | `ObservationPixels` |
-| `maskedRegionCount` | `number` |
 
 सरफ़ेस को ठीक वैसा ही लौटाएँ जैसा वह इस समय है। रनर रिविज़न बनाता है और हर रेफ़
 पर लगाता है; सीक्रेट रेडैक्शन और ऑब्ज़र्वेशन बाइट बजट भी उसी के ज़िम्मे हैं। वैध
@@ -945,14 +990,6 @@ export interface EngineDisposeOptions {
 करके इसे छोड़ दे, वह मॉडल को `switch_tab` और `close_tab` तो देता है, लेकिन कोई
 `tab N of M` लाइन और टैब खुलने का नोट नहीं।
 
-`maskedRegionCount` स्क्रीनशॉट में मास्क किए गए क्षेत्रों की संख्या है; हार्नेस
-जाँचता है कि यह हर सिक्योर नोड को कवर करता है। पिक्सल माँगे जाने पर जो इंजन
-स्क्रीन के हर सिक्योर नोड को मास्क न कर सके, वह `pixels` छोड़ देता है और फिर भी
-जितने क्षेत्र मास्क कर सका उनकी संख्या रिपोर्ट करता है। बिना `pixels` के काउंट को
-हमेशा रोका हुआ माना जाता है, भले ही ट्री में कोई सिक्योर नोड न हो, क्योंकि अधूरा
-पढ़ा गया ट्री कोई नोड छोड़ सकता है: `toHaveScreenshot` `POLICY_DENIED` से फ़ेल
-होता है और एजेंट `MASKING_UNPROVEN` पढ़ता है, गायब स्क्रीनशॉट नहीं।
-
 ```ts
 export interface EngineSnapshot {
   readonly location?: string;
@@ -963,7 +1000,6 @@ export interface EngineSnapshot {
   readonly screens?: { readonly count: number; readonly active: number };
   readonly treeUnavailable?: true;
   readonly pixels?: ObservationPixels;
-  readonly maskedRegionCount?: number;
 }
 
 export interface ObservationPixels {
@@ -988,21 +1024,21 @@ export interface EngineObserveOptions {
 | `location` | सरफ़ेस कहाँ है, प्लेटफ़ॉर्म के समझ में आने वाले ओपेक पते के रूप में: डॉक्यूमेंट प्लेटफ़ॉर्म पर URL, डिवाइस पर फ़ोरग्राउंड स्क्रीन या ऐक्टिविटी, डेस्कटॉप पर सामने वाली विंडो। हार्नेस इसे मॉडल और रिपोर्ट को दिखाता है, ट्रेस रीप्ले को इस पर एंकर करता है, और ऑरिजिन पॉलिसी तभी लागू करता है जब यह URL के रूप में पार्स हो। जब प्लेटफ़ॉर्म में मौजूदा लोकेशन का कोई कॉन्सेप्ट न हो तो इसे छोड़ दें। |
 | `root` | इंजन के बनाए एक रूट के नीचे का ट्री। ऑब्ज़र्वेशन के बीच सरफ़ेस के लिए रूट की id स्थिर होनी चाहिए: `perform(root, swipe)` व्यूपोर्ट स्वाइप है, और हार्नेस इसे पहले के किसी ऑब्ज़र्वेशन से एड्रेस करता है, संभवतः `restart` या `reset` से पहले लिए गए। इसलिए रूट स्वाइप को उस ऑब्ज़र्वेशन के लाइव हैंडल पर निर्भर नहीं होना चाहिए। कई टॉप-लेवल एलिमेंट वाला प्लेटफ़ॉर्म (जैसे डिवाइस की विंडो) उन्हें अपने एक रूट में रैप करता है। |
 | `viewport` | प्लेटफ़ॉर्म की लॉजिकल यूनिट में व्यूपोर्ट का साइज़: ब्राउज़र में CSS पिक्सल, iOS और macOS पर पॉइंट, और Android पर dp या फ़िज़िकल पिक्सल। `SemanticNode.rect`, `ViewportPoint`, और `Engine.performAt` सब यही यूनिट इस्तेमाल करते हैं। |
-| `keyboardVisible` | क्या ऑन-स्क्रीन कीबोर्ड दिख रहा है, जैसा इंजन ने `root` से अलग मापा। न दिखने पर `false` सेट करें; सिर्फ़ तब छोड़ें जब इंजन ने इसे मापा न हो। |
-| `pixels` | माँगे जाने और बनाए जा सकने पर मास्क्ड पिक्सल; वरना नहीं। |
+| `keyboardVisible` | क्या ऑन-स्क्रीन कीबोर्ड दिख रहा है। ट्री में दिखने वाले कीबोर्ड के बटन या डॉक बटन `true` तय कर सकते हैं। `false` तभी सेट करें जब प्लेटफ़ॉर्म पुष्टि करे कि कीबोर्ड मौजूद नहीं है। जब विज़िबिलिटी पता न हो तो यह फ़ील्ड छोड़ दें। |
+| `pixels` | माँगे जाने और बनाए जा सकने पर स्क्रीन जैसी वह ड्रॉ हुई है; वरना नहीं। |
 | `pixels.data` | PNG बाइट्स। e2e PNG हेडर से इमेज का साइज़ पढ़ता है; बिना पढ़े जाने लायक PNG हेडर वाले बाइट्स ऑब्ज़र्वेशन को `ENGINE_FAILURE` से फ़ेल करते हैं। |
 | `pixels.logicalWidth` | इमेज कितनी लॉजिकल यूनिट (वेब पर CSS पिक्सल, नेटिव पर पॉइंट) चौड़ी है। स्केल के लिए e2e इमेज की पिक्सल चौड़ाई को इससे भाग देता है। डिफ़ॉल्ट `viewport.width` है। |
 | `pixels.scale` | हर लॉजिकल यूनिट पर इमेज पिक्सल, ऐसे इंजन के लिए जिसे अनुपात पता हो (जैसे डिस्प्ले का स्केल फ़ैक्टर)। फ़ाइनाइट पॉज़िटिव नंबर सेट होने पर e2e `logicalWidth` नहीं पढ़ता। |
-| `options.pixels` | ट्री वाले ही रिविज़न के लिए व्यूपोर्ट के, या `fullPage` के साथ पूरे पेज के मास्क्ड पिक्सल माँगता है। |
+| `options.pixels` | ट्री वाले ही रिविज़न के लिए व्यूपोर्ट के, या `fullPage` के साथ पूरे पेज के पिक्सल माँगता है। |
 | `options.pixelFallback` | [पिक्सल फ़ॉलबैक](#pixel-fallback) की इजाज़त देता है। |
 | `options.comparable` | पिक्सल की तुलना सेव किए गए स्क्रीनशॉट से होती है: जहाँ प्लेटफ़ॉर्म कर सके, वहाँ स्टेटस बार की घड़ी और बैटरी जैसे सिस्टम क्रोम को स्थिर स्थिति में रखें। |
-| `options.fullPage` | `pixels` के साथ, व्यूपोर्ट के बजाय पूरा स्क्रॉलेबल पेज। पेज पर हर सिक्योर फ़ील्ड मास्क करें और उन सभी को `maskedRegionCount` में गिनें: हार्नेस इस गिनती को ट्री के सिक्योर नोड से मिलाता है, इसलिए सिर्फ़ व्यूपोर्ट तक पढ़ा गया ट्री उसके नीचे कुछ साबित नहीं करता। जब सरफ़ेस व्यूपोर्ट से बाहर कैप्चर न कर सके तो `UNSUPPORTED_CAPABILITY` थ्रो करें। |
+| `options.fullPage` | `pixels` के साथ, व्यूपोर्ट के बजाय पूरा स्क्रॉलेबल पेज। जब सरफ़ेस व्यूपोर्ट से बाहर कैप्चर न कर सके तो `UNSUPPORTED_CAPABILITY` थ्रो करें। |
 | `options.scale` | `pixels` के साथ, कैप्चर के लिए पसंदीदा पिक्सल डेंसिटी: हर लॉजिकल पिक्सल के लिए एक इमेज पिक्सल हेतु `'css'` (डिफ़ॉल्ट), या नेटिव डिवाइस पिक्सल के लिए `'device'`। जो इंजन हमेशा नेटिव डेंसिटी पर कैप्चर करते हैं वे इस पसंद को अनदेखा कर सकते हैं और `pixels.scale` या `pixels.logicalWidth` से असली अनुपात बता सकते हैं; `'css'` माँगे जाने पर `toHaveScreenshot` फिर भी CSS पिक्सल में डाउनस्केल कर देता है। |
 
 फ़ुल-पेज पिक्सल `ObservationPixels.scroll` को लॉजिकल यूनिट में पेज के स्क्रॉल
 होने की दूरी पर, और `logicalWidth` को पेज की चौड़ाई पर या `scale` को पेज की हर
-लॉजिकल यूनिट पर इमेज पिक्सल पर सेट करते हैं। हार्नेस पेज पर मास्क लगाने के लिए
-हर नोड के rect को `scroll` से खिसकाता है।
+लॉजिकल यूनिट पर इमेज पिक्सल पर सेट करते हैं। हार्नेस पेज पर `toHaveScreenshot`
+`mask` लगाने के लिए हर नोड के rect को `scroll` से खिसकाता है।
 
 #### कटे हुए ट्री
 
@@ -1013,9 +1049,8 @@ export interface EngineObserveOptions {
 
 #### पिक्सल फ़ॉलबैक
 
-जब सिमैंटिक कैप्चर टाइमआउट हो जाए, तो इंजन ट्री की जगह मास्क्ड पिक्सल लौटा सकता
-है, लेकिन सिर्फ़ तब जब `pixelFallback` true हो और वह उस कैप्चर के बिना स्क्रीनशॉट
-मास्किंग साबित कर सके।
+जब सिमैंटिक कैप्चर टाइमआउट हो जाए, तो इंजन ट्री की जगह पिक्सल लौटा सकता है,
+लेकिन सिर्फ़ तब जब `pixelFallback` true हो।
 
 ```ts
 return {
@@ -1031,15 +1066,13 @@ return {
   देता। पहले के नोड रेफ़ रिटायर कर दें।
 - यह फ़्लैग गायब सिमैंटिक सबूत को वैध खाली ट्री से अलग बताता है। इससे कभी किसी
   चीज़ के न होने का अनुमान न लगाएँ।
-- बिना इजाज़त, पिक्सल, या स्वतंत्र मास्किंग प्रमाण के, कैप्चर फ़ेलियर को आगे बढ़ा
-  दें। कैंसलेशन, पॉलिसी मनाही, और हार्ड इंजन फ़ेलियर भी आगे बढ़ते हैं।
+- बिना इजाज़त या पिक्सल के, कैप्चर फ़ेलियर को आगे बढ़ा दें। कैंसलेशन, पॉलिसी
+  मनाही, और हार्ड इंजन फ़ेलियर भी आगे बढ़ते हैं।
 - रनर `act` के लिए और `vision: true` या `'only'` वाली परख के लिए फ़ॉलबैक की
   इजाज़त देता है। भले ही शुरुआती ऑब्ज़र्वेशन ने सिर्फ़ ट्री माँगा हो, यह
   स्क्रीनशॉट शामिल करता है।
 - जो स्टेप सिमैंटिक सबूत खो दे, वह ट्रेस रिकॉर्ड नहीं कर सकता और न ही ट्रेस रीप्ले
   करके पूरा हो सकता है।
-- जिन इंजन के मास्क उनके सिमैंटिक कैप्चर पर निर्भर करते हैं, वे यह फ़ॉलबैक नहीं
-  दे सकते।
 
 रनर रनटाइम पर शेप जाँचता है:
 
@@ -1084,10 +1117,7 @@ return {
 | `OBSERVED_NAME_LIMIT` | 256 | `name` |
 | `OBSERVED_TEXT_LIMIT` | 512 | `text`, और इंजन जो भी `value` या `selection` काटे |
 
-- जो इंजन किसी ऑब्ज़र्व्ड फ़ील्ड को काटता है, वह ठीक उसकी सीमा पर काटता है।
-  ठीक सीमा पर मौजूद फ़ील्ड कटा हुआ हो सकता है; उससे छोटा, या इंजन द्वारा पूरा
-  छोड़ा गया बड़ा फ़ील्ड पूरा होता है।
-- शुरुआत रखें और अंत काटें।
+- इंजन लंबी फ़ील्ड को उसकी सीमा तक काट देता है। शुरुआत रखें और अंत काटें।
 - सिंगल-नोड रीड की कोई सीमा नहीं होती और उनमें हमेशा पूरी वैल्यू होती है।
 
 ### एक्शन
@@ -1168,9 +1198,11 @@ export interface EnginePointerActions {
 करता है जब नोड का कोई हिस्सा व्यूपोर्ट से बाहर हो, और मोबाइल इंजन नोड को उसके
 कंटेनर के बीच की ओर तभी ड्रैग करता है जब कोई किनारा उसे काट रहा हो।
 
-सिर्फ़ `screen.scrollUntilVisible()` के अंदर दोहराए जाने वाले व्यूपोर्ट स्वाइप
-`continuation: true` सेट करते हैं, ताकि इंजन स्वाइप के बीच का इंतज़ार छोटा कर
-सकें।
+इंजन `continuation: true` मार्क किए गए स्वाइप से पहले का इंतज़ार छोटा कर सकते
+हैं। `scrollUntilVisible()` इसे स्क्रीन या लोकेटर के दोहराए जाने वाले स्वाइप पर
+सेट करता है। रीप्ले हुआ `scroll_to({ text })` भी पूरे स्क्रीन रीड में कंटेंट का
+नया पेज दिखने के बाद दोहराए जाने वाले व्यूपोर्ट स्वाइप पर इसे सेट कर सकता है।
+पहला स्वाइप इसे हमेशा छोड़ देता है।
 
 ```ts
 async perform(ref, action, call) {
@@ -1401,132 +1433,94 @@ export function parseKey(key: string): ParsedKey | undefined;
 
 ### ऐप
 
-टेस्ट हो रहा ऐप टारगेट पर डिक्लेयर होता है (`targets: [{ engine, app }]`,
-[टेस्ट हो रहा ऐप](/reference/config#the-app-under-test) देखें); इंजन सिर्फ़ उसे
-चलाता है। हार्नेस हर फ़ील्ड का शेप जाँचता है। फिर वह कॉन्फ़िग लोड पर घोषणा को
-[`validate`](#validate) को सौंप देता है।
+<a id="validate" />
+<a id="engineapp" />
 
-| टारगेट फ़ील्ड | इंजन तक कैसे पहुँचता है |
-| --- | --- |
-| `url` | `validate`, और `app.declared.url`। ब्राउज़र इंजन इसे `openApp` में खोलते हैं। |
-| रन के पोर्ट पर `url` का ऑरिजिन | `provision`, `start`, और `doctor` में `app.origin` |
-| `url` की साइट | `provision`, `start`, और `doctor` में `app.site` |
-| `basicAuth` | `validate`, और [`launch`](#launch) में रिज़ॉल्व होकर |
-| `bundleId`, `appPath`, `linkBase`, `launchArguments`, `permissions` | `validate`, और `app.declared`, ठीक वैसे जैसे टारगेट ने डिक्लेयर किया |
-| `command`, `readyUrl` | कभी नहीं। रनर ऐप शुरू करता है। |
-
-`CommandConfig` `e2e` से एक्सपोर्ट होता है, `e2e/engine` से नहीं।
-
-#### `validate`
-
-कॉन्फ़िग लोड पर डिक्लेयर किए गए ऐप को सिंक्रोनस रूप से जाँचता है।
+इंजन फ़ैक्टरी टेस्ट हो रहा ऐप लेती है, कॉल होने पर उसे जाँचती है, और गायब या
+अनसपोर्टेड फ़ील्ड के लिए `INVALID_CONFIG` थ्रो करती है। टारगेट `appIdentity`,
+`environment`, और `needs` रखता है। जिस ऐप को रनर [`server()`](/reference/config#server)
+सर्विस के रूप में शुरू करता है, उसके लिए `service` पर उसका नाम डिक्लेयर करें और
+`start` में `services` से उसका `url` पढ़ें, जैसे `web({ app: { service } })` करता
+है।
 
 ```ts
-validate(app, { fileApp }) {
-  if (app.url === undefined) throw new ConfigurationError('INVALID_CONFIG', 'kiosk needs app.url');
-  if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'kiosk cannot open a file from this machine');
-},
+import { defineEngine, normalizeBaseUrl } from '@e2e-dev/core/engine';
+
+export function kiosk(options: { host: string; app: { url: string } }): KioskEngine {
+  const base = normalizeBaseUrl(options.app.url);
+  return defineEngine({
+    // ...
+    appIdentity: () => base.origin + base.basePath,
+    async start({ signal }) {
+      const client = await connect(options.host, { signal });
+      return {
+        async launch() {
+          const session = await client.openSession();
+          return { baseUrl: base.href, /* ... */ dispose: () => session.dispose() };
+        },
+        dispose: () => client.close(),
+      };
+    },
+  });
+}
 ```
 
-- यह इंजन के हर टारगेट के लिए चलता है, और बिना `app` वाले टारगेट के लिए `{}` के
-  साथ। कोर पहले `url`, `basicAuth`, और हर फ़ील्ड का शेप जाँचता है; प्लेटफ़ॉर्म
-  को क्या चाहिए यह इंजन तय करता है।
-- यहाँ `basicAuth.password` एक प्लेसहोल्डर होता है, ताकि कोई एरर उसे कभी न दिखा
-  सके। पासवर्ड [`launch`](#lifecycle) तक पहुँचता है।
-- `@e2e-dev/web` को `url` चाहिए; `@e2e-dev/mobile` को `bundleId` या `appPath`
-  चाहिए और वह `url` को मना करता है।
-- स्टैंडअलोन लॉन्च पहले क्लाइंट के `options.overrides` को स्टार्टअप से पहले यहाँ
-  पास करता है। शेयर्ड रनटाइम डिफ़ॉल्ट बदले बिना उन्हें वैलिडेट करें।
-- जब ऐप का `url` रनर के डिस्क पर किसी फ़ाइल का नाम ले तो `options.fileApp` सेट
-  होता है। कोर डिफ़ॉल्ट रूप से इसकी इजाज़त देता है और हर फ़ाइल नेविगेशन को उस
-  डिस्क पर जाँचता है, इसलिए ऐसे सरफ़ेस पर (जैसे दूसरी मशीन का ब्राउज़र) जो उस
-  डिस्क को न पढ़ सके, इसे यहीं मना कर दें। हार्नेस सिर्फ़ स्नैपशॉट का `location`
-  जाँचता है, इसलिए `observe` को पढ़े गए टॉप-लेवल डॉक्यूमेंट की लोकेशन रिपोर्ट करनी
-  चाहिए, और चाइल्ड डॉक्यूमेंट को तब तक छोड़ देना चाहिए जब तक पढ़ा गया डॉक्यूमेंट
-  और रीड के बाद ब्राउज़र का उसके लिए URL दोनों ऐप के न हों। रीड से पहले लिया गया
-  URL कुछ तय नहीं करता।
-- `launchArguments` ठीक वैसे आता है जैसे टारगेट ने लिखा — लिस्ट या ऑब्जेक्ट — और
-  `permissions` मैप या `'all'` के रूप में। जिस रूप को प्लेटफ़ॉर्म न मान सके उसे
+- बिल्ट-इन फ़ैक्टरी की तरह ऐप को `app` ऑप्शन में लें, और उसमें किसी भी अनजान key को
   मना कर दें।
-- जब ऐप का कोई `url` न हो तो सेव सेशन और कैश किए ट्रेस बाँधने के लिए
-  `{ appIdentity }` लौटाएँ: कोई स्थिर, गैर-सीक्रेट पहचान जैसे बंडल id या रिज़ॉल्व
-  किया हुआ बिल्ड पाथ। टारगेट का अपना `app.identity`, और फिर उसका URL, पहले आते
-  हैं।
-- हार्नेस मैसेज के शुरू में टारगेट का नाम जोड़ देता है। रनर एरर अपना कोड बनाए
-  रखता है; बाकी कुछ भी `INVALID_CONFIG` बन जाता है।
+- URL खोलने वाला हैंडल `baseUrl` डिक्लेयर करता है, आमतौर पर ऐप का URL। कोर रूट
+  को लेबल करने और रीप्ले में सेम-ऑरिजिन पाथ रिकॉर्ड करने के लिए इसका ऑरिजिन
+  इस्तेमाल करता है। इंजन `navigate` URL को खुद
+  [`resolveNavigationUrl`](#resolvenavigationurl) से रिज़ॉल्व करता है, जो किसी भी
+  `http:` या `https:` URL और `about:blank` को स्वीकार करता है।
+- `file:` `baseUrl` `file:` नेविगेशन को उस फ़ाइल की डायरेक्टरी के अंदर की फ़ाइलों
+  तक सीमित रखता है (उससे बाहर या किसी डायरेक्टरी पर कभी नहीं)।
+- `observe` पढ़े गए टॉप-लेवल डॉक्यूमेंट की लोकेशन रिपोर्ट करता है, और चाइल्ड
+  डॉक्यूमेंट को तब तक छोड़ देता है जब तक पढ़ा गया डॉक्यूमेंट और रीड के बाद ब्राउज़र
+  का उसके लिए URL दोनों ऐप के न हों। रीड से पहले लिया गया URL कुछ तय नहीं करता।
+- अपने खुद के नियम के तहत किसी स्क्रीन को ब्लॉक करने के लिए, इंजन `observe` और
+  `artifacts.screenshot` से `new ConfigurationError('POLICY_DENIED', reason)` थ्रो
+  करता है। जब `call.origin` `'agent'` हो तो यह `locate` से भी थ्रो करता है। टेस्ट
+  के लिए, यह `locate` से थ्रो कर सकता है या टेस्ट के अपने लोकेटर को स्क्रीन पढ़ने
+  दे सकता है। यह उस स्क्रीन के लिए कोई `snapshot` इवेंट एमिट नहीं करता।
+- इंजन जो HTTP Basic क्रेडेंशियल, रिक्वेस्ट हेडर, और बाकी सीक्रेट भेजता है, उन्हें
+  इवेंट और एरर से बाहर रखना उसी की ज़िम्मेदारी है। हार्नेस `config.secrets`,
+  `launch(..., { secrets })`, और इंजन की `redactions` की वैल्यू छिपाता है। इतना
+  छोटा क्रेडेंशियल मना करने के लिए जिसे रेडैक्ट न किया जा सके, फ़ैक्टरी में
+  [`validateRedactionValue`](#validateredactionvalue) कॉल करें।
+
+#### ऐप आइडेंटिटी
+
+`appIdentity({ projectRoot })` टेस्ट हो रहे ऐप के लिए एक नाम लौटाता है। कोर
+रिकॉर्डिंग, सेव सेशन, और स्टोरेज को सिर्फ़ उसी ऐप के लिए दोबारा इस्तेमाल करता है,
+और [शार्ड मर्ज](/reference/cli#e2e-merge-reports) इसी नाम की तुलना करते हैं। जब
+कोई टारगेट, `launch()`, या `prepare()` `appIdentity` सेट करे, तो वह वैल्यू इंजन
+की वैल्यू की जगह ले लेती है।
+
+- हर प्रोसेस और चेकआउट में एक ही वैल्यू लौटाएँ, जैसे बंडल ID, URL का ऑरिजिन और
+  पाथ, या `service:<name>`। जब इंजन कोई ऐप न चलाए तो `'empty'` जैसा कॉन्स्टेंट
+  लौटाएँ।
+- रिपोर्ट में यह वैल्यू दिखती है, इसलिए क्रेडेंशियल, क्वेरी स्ट्रिंग, और फ़्रैगमेंट
+  इससे बाहर रखें।
+- पाथ से नामित ऐप के लिए `portableAppPath(appPath, projectRoot)` लौटाएँ। यह
+  प्रोजेक्ट के अंदर के पाथ को `projectRoot` के सापेक्ष बना देता है ताकि अलग-अलग
+  डायरेक्टरी में चेकआउट सहमत रहें, और बाहर के पाथ को जैसा दिया गया वैसा ही रखता
+  है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `INVALID_CONFIG` | प्लेटफ़ॉर्म को ज़रूरी कोई फ़ील्ड गायब हो, या इंजन किसी को न चला सके। हार्नेस से: ऐसा `appIdentity` जो नॉन-एम्प्टी स्ट्रिंग न हो। |
+| `INVALID_CONFIG`, हार्नेस से | इंजन में `appIdentity` मेथड नहीं है, या वह नॉन-एम्प्टी स्ट्रिंग के अलावा कुछ और लौटाता है। सीधा `launch()` या `prepare()` गायब मेथड पर `INVALID_ARGUMENT` थ्रो करता है। |
 
 ```ts
-export interface EngineAppDeclaration {
-  readonly url?: string;
-  readonly basicAuth?: EngineBasicAuth;
-  readonly [field: string]: unknown;
-}
+export function portableAppPath(appPath: string, projectRoot: string): string;
+```
 
-export interface EngineBasicAuth {
-  readonly username: string;
-  readonly password: string | Secret;
-}
+`AppPermissionState` `e2e/engine` से एक्सपोर्ट होता है, और `LaunchArgumentValue`
+और `LaunchArguments` `@e2e-dev/core` और `e2e` से, ऐसे इंजन के लिए जो बिल्ट-इन
+इंजन वाले ही `permissions` और `launchArguments` लेता है।
 
-export interface EngineValidateOptions {
-  readonly overrides?: object | undefined;
-  readonly fileApp?: boolean;
-}
-
-export interface EngineValidateResult {
-  readonly appIdentity?: string;
-}
-
+```ts
 export type AppPermissionState = 'grant' | 'deny' | 'reset';
 ```
-
-`LaunchArgumentValue` और `LaunchArguments` `@e2e-dev/core` और `e2e` से एक्सपोर्ट
-होते हैं।
-
-| फ़ील्ड | विवरण |
-| --- | --- |
-| `bundleId` | लॉन्च करने वाला इंस्टॉल्ड ऐप। |
-| `appPath` | इंस्टॉल करने वाला बिल्ड, `projectRoot` के सापेक्ष। |
-| `launchArguments` | स्ट्रिंग्स की लिस्ट, या हर `undefined` प्रॉपर्टी छोड़कर `LaunchArgumentValue` का ऑब्जेक्ट। iOS या macOS इंजन ऑब्जेक्ट को यूज़र डिफ़ॉल्ट (`-name value`) के रूप में लिखता है; दूसरे प्लेटफ़ॉर्म का इंजन अपने तरीके से। |
-| `permissions` | ऐप की परमिशन, नाम से: मिली हुई के लिए `'grant'`, मना के लिए `'deny'`, और अभी न पूछी गई के लिए `'reset'` ताकि OS फिर पूछे। प्लेटफ़ॉर्म पर हर स्टेट का मतलब इंजन तय करता है; डिवाइस हर नए लॉन्च से पहले इन्हें सेट करता है। `'all'` वे सारी परमिशन देता है जो इंजन दे सकता है। |
-
-#### `EngineApp`
-
-रिज़ॉल्व किया हुआ ऐप, जैसा `provision`, `start`, और `doctor` को मिलता है:
-नॉर्मलाइज़्ड URL, उसका ऑरिजिन और साइट, और वह घोषणा जिसे `validate` ने स्वीकार
-किया, हर रिलेटिव पाथ जैसे लिखा था वैसे ही। टेस्ट के लिखे URL को `base` के सापेक्ष
-रिज़ॉल्व करें। इंजन जो क्रेडेंशियल इंजेक्ट करे उसका स्कोप ठीक ऑरिजिन तक रखें।
-ऑब्ज़र्व किए गए फ़्रेम पर [`sameSite`](#site-helpers) से साइट लागू करें।
-
-```ts
-const { url } = resolveNavigationUrl(written, app.base);
-if (new URL(request.url).origin === app.origin) request.headers.set('x-api-key', key);
-```
-
-```ts
-export interface EngineApp {
-  readonly origin?: string;
-  readonly base?: NormalizedBaseUrl;
-  readonly site?: string;
-  readonly declared: EngineAppDeclaration;
-}
-
-export interface NormalizedBaseUrl {
-  readonly href: string;
-  readonly origin: string;
-  readonly basePath: string;
-}
-```
-
-| फ़ील्ड | विवरण |
-| --- | --- |
-| `base` | रन के पोर्ट पर कोर से नॉर्मलाइज़ किया गया ऐप का `url`: जिसके सापेक्ष [`resolveNavigationUrl`](#resolvenavigationurl) रिलेटिव URL रिज़ॉल्व करता है। फ़ाइल ऐप में यह `file://` `origin` के साथ होता है। बिना URL वाले ऐप के लिए और ऐसे फ़्री पोर्ट के लिए जिसे रन ने असाइन न किया हो, यह नहीं होता। |
-| `origin` | रन के पोर्ट पर ऐप URL का ऑरिजिन (`scheme://host:port`, जैसे `URL.origin` सीरियलाइज़ करता है)। बिना URL या फ़ाइल URL वाले ऐप के लिए और अनअसाइन्ड फ़्री पोर्ट (`e2e doctor`) के लिए नहीं होता। |
-| `site` | ऐप URL का रजिस्ट्रेबल डोमेन। बिना URL या फ़ाइल URL वाले ऐप के लिए नहीं होता। |
-| `declared` | वह घोषणा जिसे [`validate`](#validate) ने स्वीकार किया। |
 
 ### नेविगेशन
 
@@ -1663,7 +1657,7 @@ export interface EngineScreens {
 | `CANCELLED` | इन्फ़्रास्ट्रक्चर `CANCELLED` | नहीं |
 | `UNSUPPORTED_CAPABILITY` | कॉन्फ़िगरेशन `UNSUPPORTED_CAPABILITY` | नहीं |
 | `INVALID_STATE` | `APP_NOT_OPEN` | नहीं |
-| `APP_UNREACHABLE` | इन्फ़्रास्ट्रक्चर `APP_UNREACHABLE` (कोर `app.url` / `app.command` हिंट जोड़ता है) | नहीं |
+| `APP_UNREACHABLE` | इन्फ़्रास्ट्रक्चर `APP_UNREACHABLE` (कोर ऐप की सर्विस का नाम लेने वाला, या एक शुरू करने का तरीका बताने वाला हिंट जोड़ता है) | नहीं |
 | `ENGINE_FAILURE`, कोई भी नॉन-`EngineError` | इन्फ़्रास्ट्रक्चर `ENGINE_FAILURE` | नहीं |
 
 #### `EngineError`
@@ -1697,6 +1691,10 @@ export type EngineErrorCode =
 सिर्फ़ `NODE_STALE` और `FRAME_NOT_FOUND` रीट्राई हो सकते हैं, क्योंकि दोनों एक
 दोहराए जा सकने वाले रीड को दर्शाते हैं। कोई भी दूसरा रीट्राई दावा नॉन-रीट्राईएबल
 `ENGINE_FAILURE` में बदल दिया जाता है।
+
+जिस लोकेटर रीड की डेडलाइन रीट्राईएबल `NODE_STALE` पर खत्म हो, वह
+`node became stale (<your message>)` से फ़ेल होता है, इसलिए मैसेज ऐसे लिखें कि
+वह बताए रीड किस चीज़ का इंतज़ार कर रहा था।
 
 #### डेडलाइन पर टाइमआउट
 
@@ -1769,14 +1767,15 @@ if (isE2EError(error) && error.category === 'configuration') throw error;
 | [`matchesText`, `toTextPattern`, `describePattern`](#text-patterns) | `boolean`, `TextPattern`, `string` |
 | [`resolveExpression`](#resolveexpression) | `SemanticNode[]` |
 | [`urlMatches`](#urlmatches) | `boolean` |
-| [`resolveNavigationUrl`](#resolvenavigationurl) | `{ url }` |
-| [`sameSite`](#site-helpers) | `boolean` |
+| [`normalizeBaseUrl`, `resolveNavigationUrl`](#resolvenavigationurl) | `NormalizedBaseUrl`, `{ url }` |
+| [`siteOf`, `sameSite`](#site-helpers) | `string`, `boolean` |
 | [`pollCondition`, `Deadline`](#pollcondition) | `Promise<void>`, `Deadline` |
 | [`validateJsonValue`](#validatejsonvalue) | `void` |
 | [`rejectUnknownKeys`](#rejectunknownkeys) | `void` |
 | [`rejectUnknownOptions`](#rejectunknownoptions) | `void` |
 | [`raceAbort`, `callAborted`, `withTimeout`, `sleep`, `withinCleanupBudget`](#timing-helpers) | `Promise<T>`, `EngineError`, `Promise<T>`, `Promise<void>`, `Promise<void>` |
 | [`CallBudget`, `waitDeadline`, `translateCallFailure`](#callbudget) | `CallBudget`, `Deadline`, `Error` |
+| [`validateRedactionValue`](#validateredactionvalue) | `void` |
 | [`isSecret`](#issecret) | `boolean` |
 | `OperationQueue` | एसिंक फ़ंक्शन को क्रम में चलाने के लिए उसी क्यू पर `queue.run(work, signal?)` कॉल करें। अबॉर्ट करने से इंतज़ार कर रही कॉल स्किप हो जाती है। पहले से चल रहा काम सेटल होने तक अपनी बारी बनाए रखता है। |
 | `guardKeyboard(keyboard, owner?)` | ऐसा कीबोर्ड जो सीक्रेट आर्ग्युमेंट को `POLICY_DENIED` से मना कर देता है। ओनर का डिफ़ॉल्ट `screen` है। |
@@ -1935,21 +1934,25 @@ urlMatches('https://shop.test/cart', '/cart', 'https://shop.test/'); // true
 
 #### `resolveNavigationUrl`
 
-जिस URL पर टेस्ट या एजेंट नेविगेट करता है उसके लिए ब्राउज़र नियम — `navigate` के
-लिए और खुद नेविगेट करने वाले मेंबर (जैसे `screen.navigate`) के लिए। `input` को
-ऐप के बेस URL ([`EngineApp.base`](#engineapp)) के सापेक्ष रिज़ॉल्व करता है, और
-ठीक `about:blank` को छोड़कर `http:` और `https:` के अलावा हर स्कीम मना कर देता
-है।
+`normalizeBaseUrl` HTTPS, लूपबैक HTTP, या लोकल फ़ाइल स्वीकार करता है। यह इनवैलिड
+बेस पर `INVALID_APP_URL` थ्रो करता है, जिसमें क्रेडेंशियल, क्वेरी, या फ़्रैगमेंट
+वाला बेस शामिल है। नेविगेशन रिज़ॉल्व करने के लिए इसी बेस का इस्तेमाल करें।
 
 ```ts
+export function normalizeBaseUrl(raw: string): NormalizedBaseUrl;
 export function resolveNavigationUrl(input: string, base: NormalizedBaseUrl | undefined): { url: string };
 ```
 
+`resolveNavigationUrl` टेस्ट या एजेंट के नेविगेशन को हैंडल के
+[`baseUrl`](#app) के सापेक्ष रिज़ॉल्व करता है। नीचे दिए नियम रिज़ॉल्व हुए URL पर
+लागू होते हैं।
+
 ```ts
-const { url } = resolveNavigationUrl('/cart', app.base);
+const base = normalizeBaseUrl('https://shop.example.com');
+const { url } = resolveNavigationUrl('/cart', base);
 ```
 
-- कोई भी `http(s)` ऑरिजिन स्वीकार है: क्लिक भी उस तक पहुँच सकता है।
+- नेविगेशन किसी भी `http(s)` ऑरिजिन और ठीक `about:blank` URL को स्वीकार करता है।
 - `file:` URL सिर्फ़ तब पास होता है जब बेस खुद कोई फ़ाइल हो, और सिर्फ़ उस फ़ाइल की
   डायरेक्टरी या उसके नीचे की फ़ाइल के लिए, डायरेक्टरी के लिए कभी नहीं।
 
@@ -1960,10 +1963,11 @@ const { url } = resolveNavigationUrl('/cart', app.base);
 
 #### साइट हेल्पर्स
 
-`sameSite` बताता है कि कोई URL किसी साइट (रजिस्ट्रेबल डोमेन, जैसे
-[`EngineApp.site`](#engineapp)) पर है या नहीं।
+`siteOf` किसी होस्टनेम की साइट (उसका रजिस्ट्रेबल डोमेन) लौटाता है, और `sameSite`
+बताता है कि कोई URL किसी साइट (जैसे ऐप की साइट) पर है या नहीं।
 
 ```ts
+export function siteOf(hostname: string): string;
 export function sameSite(url: string | URL, site: string): boolean;
 ```
 
@@ -2152,6 +2156,16 @@ async tap(ref: NodeRef, call: EngineCall) {
 का "node is gone"), वे पहले उन्हें मैप करते हैं और बाकी `translateCallFailure` को
 सौंप देते हैं।
 
+#### `validateRedactionValue`
+
+इंजन द्वारा `redactions()` से वैल्यू लौटाने से पहले उसकी जाँच करता है। जब तक
+वैल्यू कम से कम छह Unicode कोड पॉइंट की स्ट्रिंग न हो, `INVALID_CONFIG` थ्रो करता
+है। एरर फ़ील्ड का नाम उसके `label` से बताता है और वैल्यू छोड़ देता है।
+
+```ts
+export function validateRedactionValue(value: unknown, label: string): asserts value is string;
+```
+
 #### `isSecret`
 
 `secrets.get()` हैंडल को स्ट्रिंग से अलग पहचानता है, ऐसे मेंबर के लिए जिसे उस
@@ -2247,11 +2261,11 @@ export interface EngineStorage {
 | [`stopVideo(call)`](#videos) | `Promise<readonly VideoSegment[]>` |
 
 `screenshot` ज़रूरी है और `image/png` टाइप के `Blob` के रूप में PNG लौटाता है;
-फ़ाइल का नाम और लिखना हार्नेस संभालता है। स्क्रीनशॉट छिपाया हुआ होता है: सोर्स पर
-ही सिक्योर फ़ील्ड मास्क करें। `options.fullPage` के साथ व्यूपोर्ट स्क्रीनशॉट
-वाली डेंसिटी पर पूरा पेज कैप्चर करें, और `options.clip` दिया होने पर पेज के CSS
-पिक्सल में उसे काटें। सिर्फ़ व्यूपोर्ट के नहीं, पेज के हर सिक्योर फ़ील्ड को मास्क
-करें। व्यूपोर्ट का `clip` बिना `fullPage` के आता है: उसे हार्नेस काटता है।
+फ़ाइल का नाम और लिखना हार्नेस संभालता है। स्क्रीन को ठीक वैसे ही कैप्चर करें जैसे
+वह ड्रॉ हुई है: हार्नेस `toHaveScreenshot` `mask` खुद पेंट करता है।
+`options.fullPage` के साथ व्यूपोर्ट स्क्रीनशॉट वाली डेंसिटी पर पूरा पेज कैप्चर
+करें, और `options.clip` दिया होने पर पेज के CSS पिक्सल में उसे काटें। व्यूपोर्ट
+का `clip` बिना `fullPage` के आता है: उसे हार्नेस काटता है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
@@ -2326,8 +2340,8 @@ export interface VideoLink {
 
 - वीडियो बिना मास्क के होते हैं और उन पर `redaction: 'incomplete'` होता है।
 - `download` इवेंट जो फ़ाइल रिपोर्ट करता है वे ऐप के बाइट्स होते हैं। जब सेशन को
-  कोई सीक्रेट वैल्यू पता हो, तो रनर टेक्स्ट फ़ाइल (`.txt`, `.csv`, `.json`,
-  `.html`) को दोबारा लिखता है और उस पर `complete` लेबल लगाता है।
+  कोई सीक्रेट वैल्यू पता हो, तो रनर 16 MiB तक की टेक्स्ट फ़ाइल (`.txt`, `.csv`,
+  `.json`, `.html`) में उसे बदल देता है और फ़ाइल पर `complete` लेबल लगाता है।
 - बाकी हर डाउनलोड अपने बाइट्स बनाए रखता है और उस पर `redaction: 'incomplete'`
   होता है।
 
@@ -2570,9 +2584,9 @@ screen: (screen) => ({
 #### एक्सपेक्टेशंस
 
 रनर के [ब्राउज़र मैचर](/reference/expect#browser-matchers) इनेबल करने के लिए
-[`screens.url`](#screens) इम्प्लीमेंट करें। रनर रिलेटिव URL को `app.url` के
-सापेक्ष रिज़ॉल्व करता है। बिना बेस URL वाली विंडो के लिए एब्सोल्यूट URL या रेगुलर
-एक्सप्रेशन इस्तेमाल करें।
+[`screens.url`](#screens) इम्प्लीमेंट करें। रनर रिलेटिव URL को हैंडल के
+`baseUrl` के सापेक्ष रिज़ॉल्व करता है। बिना बेस URL वाली विंडो के लिए एब्सोल्यूट
+URL या रेगुलर एक्सप्रेशन इस्तेमाल करें।
 
 अगर विंडो लिस्ट करने पर प्लेसहोल्डर टाइटल मिल सकता हो तो `screens.title`
 इम्प्लीमेंट करें। सीधे रीड और असर्शन दोनों एक ही हुक इस्तेमाल करते हैं। हर कॉल

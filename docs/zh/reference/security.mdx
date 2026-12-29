@@ -5,7 +5,7 @@ description: "e2e 运行器对模型输入、工具调用、机密值、脱敏�
 "twitter:image": "https://e2e.com/docs/images/og/reference/security.png?v=888009ffe4"
 ---
 
-[安全](/security)指南解释了信任边界。本页按代码的实际执行方式列出其背后的规则。
+[安全](/security)指南解释了信任边界。本页按代码的实际执行方式列出其背后的规则。工具检查、机密值句柄、导航和上传限制以及凭据作用域是安全边界。[脱敏](#redaction)是尽力而为的保护：它能捕获意外泄漏，但也存在[已知盲区](#where-redaction-stops)。
 
 ## 参考
 
@@ -18,10 +18,10 @@ description: "e2e 运行器对模型输入、工具调用、机密值、脱敏�
 | [请求凭据](#request-credentials) | `headers`、`app.basicAuth` |
 | [站点检查](#site-check) | 子框架 |
 | [填入机密值](#secret-fills) | `type_secret`、`fill(secret)` |
-| [填入机密值后的截图](#screenshots-after-a-secret-fill) | 遮盖的范围 |
+| [填入机密值后的截图](#screenshots-after-a-secret-fill) | 图像可能显示的内容 |
 | [`app.basicAuth` 中的机密值](#secrets-in-app-basicauth) | 应用的 HTTP Basic 密码 |
 | [脱敏](#redaction) | 模型输入、报告、下载、输出 |
-| [脱敏的边界](#where-redaction-stops) | 变换后的值、视频、`command.log` |
+| [脱敏的边界](#where-redaction-stops) | 变换后的值、视频、`server()` 的 `log` |
 | [下载](#downloads) | 应用提供的文件 |
 | [会话](#sessions) | 保存的身份验证状态 |
 | [缓存信任](#cache-trust) | 回放缓存文件和 `cache.store` |
@@ -38,7 +38,7 @@ description: "e2e 运行器对模型输入、工具调用、机密值、脱敏�
 | 你的指令和参数 | 引用在 `<instruction>` 中并标记为数据。`Secret` 参数只显示名称和用途。 |
 | 屏幕 | 包含节点 ID、角色、名称、文本、测试 ID、链接目标和状态的无障碍树，按大小上限截断。不包含选择器。链接的查询字符串和片段只显示为 `?…` 和 `#…`。安全字段显示为 `value=<secure>`，除非[页面脚本将其隐藏](#where-redaction-stops)。 |
 | 位置 | 当前 URL，经过脱敏且不含用户信息。判定在应用源内获取路径，在其他源获取完整 URL，并按大小上限截断。在设备上则为应用和屏幕标题。 |
-| 截图 | 在需要或被请求时提供，且仅在引擎能证明安全字段已遮盖时提供。 |
+| 截图 | 在需要或被请求时提供。截图不会遮盖内容：参阅[填入机密值后的截图](#screenshots-after-a-secret-fill)。 |
 | 先前步骤 | `agent.act` 接收来自同一测试或串行组的有限记录。判定只使用当前屏幕、屏幕位置、指令及其参数，以及智能体上下文。 |
 
 ### 工具调用
@@ -48,6 +48,7 @@ description: "e2e 运行器对模型输入、工具调用、机密值、脱敏�
 - 只有只读项目工具可以请求观测。
 - 调用步骤未提供的工具，或向声明字段的内置工具传入未声明参数，都不会执行。模型会将拒绝信息作为调用结果读取并重试。
 - 运行器绝不会将模型文本作为代码、选择器、Shell 命令或配置求值。唯一的例外是 `e2e mcp` 和 `e2e session` 中的 [`run_code`](/reference/mcp#run_code)：它在 MCP 服务器、后台会话守护进程或暂停中的测试工作进程中不受限制地运行编码智能体的 JavaScript，拥有测试文件的权限。`run_code` 返回的内容中，每个已配置机密值的原值会被脱敏。这并不是安全边界：代码可以从配置文件、环境变量或应用中读取所有已配置的机密值和凭据，并能以变化后的形式返回。不要让你不愿托付项目文件和机密值的智能体连接。限制智能体 Shell 的客户端仍可能在限制之外运行此服务器。`run_code` 默认开启，没有标志可以关闭它：批准服务器 `call` 工具的客户端也会同时批准 `run_code`。
+- 这些规则涵盖内置智能体。通过 [`acp()`](/subscriptions#what-the-agent-can-use) 连接的编码智能体以你的操作系统权限运行，并可能拥有自己的工具，因此由它自身的设置来限制页面内容能触及的范围。
 
 | 失败代码 | 触发条件 |
 | --- | --- |
@@ -63,19 +64,16 @@ description: "e2e 运行器对模型输入、工具调用、机密值、脱敏�
 | --- | --- |
 | 导航到 `http:` 和 `https:` 以外的任何协议，`about:blank` 除外 | `file:`、`data:`、`javascript:` 和 `view-source:file:` 等包装协议会加载本地或内联内容。 |
 | 向 `http:` 和 `https:` 以外的任何协议（包括 `about:blank`）发起 `request` 调用 | 它只发送 HTTP 请求；其他协议没有可供读取的响应。 |
-| 在 `app.url` 为文件的测试目标上：导航到该文件目录之外的文件，或导航到目录 | 智能体可能打开你有权读取的任意文件，并将其发送到 http(s) 地址。 |
-| 在此类测试目标上：页面自行跳转到目录之外的文件或目录后，智能体步骤进行观测 | 屏幕内容不会提供给模型、追踪记录或失败证据。 |
+| 在 `app.url` 为文件的引擎上：导航到该文件目录之外的文件，或导航到目录 | 智能体可能打开你有权读取的任意文件，并将其发送到 http(s) 地址。 |
 | 格式错误的 URL | 不会进行任何修复。 |
 | `Secret` 进入 JSON 输出位置 | 句柄不携带值，任何实际值都不得序列化。 |
-| 使用 getter 或 `toHaveValue`、`toHaveText`、`toContainText`、`toHaveAttribute` 匹配器读取安全字段的值、文本或属性 | 应断言结果，而不是机密值。被隐藏的值经过脱敏，并非空值或不存在。 |
+| 使用 getter 或 `toHaveValue`、`toHaveText`、`toContainText`、`toBeEmpty`、`toHaveAttribute` 匹配器读取安全字段的值、文本或 `value` 属性 | 应断言结果，而不是机密值。被隐藏的值经过脱敏，并非空值或不存在。 |
 | `type_secret` 使用未声明的名称 | 只能填入步骤参数中声明的机密值。 |
 | `type_secret` 填入禁用或不可编辑的节点 | 可接收值的节点为 `textbox`、`searchbox` 和 `combobox`。 |
 | 向非密码字段填入密码 | 用途必须匹配。通用机密值可填入任何可编辑输入框。`run_code` 的代码不受此限制。 |
 | 会修改状态的项目工具请求观测 | 请单独调用观测。 |
-| 像素被隐藏时使用 `vision: 'only'` | 没有可回退的内容。 |
-| 工具的输入 schema 或 `agent.extract` 的 schema 嵌套过深，无法遮盖其中的描述 | 无法证明其中的机密值已遮盖，因此不会发送任何内容。 |
+| 没有像素时使用 `vision: 'only'` | 没有可回退的内容。 |
 | `context.setCookies` 使用既非 `http:` 也非 `https:` 的 Cookie URL | 只有网页源可以存储 Cookie。 |
-| 引擎无法证明所有安全字段均已遮盖时调用 `toHaveScreenshot()` | 不会保留截图。 |
 | 智能体、执行器或 MCP `upload` 上传项目根目录外的文件、隐藏文件或隐藏目录下的文件 | 只有项目文件和 e2e 附带的示例文件（`sample:photo.png` 等）可以通过表单离开计算机。 |
 | MCP `screenshot` 的 `path` 位于项目根目录外、是隐藏路径或位于隐藏目录下 | 会话只写入项目文件，绝不覆盖 `.git` 或 `.e2e`。 |
 
@@ -92,10 +90,8 @@ description: "e2e 运行器对模型输入、工具调用、机密值、脱敏�
 | `e2e login` 打开的浏览器 | `http:` 和 `https:` | 其他所有协议；改为打印链接，由你自行打开 |
 
 - 运行器不会重新检查重定向，也不会连接弹出页面。注册 `context.onDialog` 来处理浏览器对话框。
-- 在文件测试目标上，页面中的链接或脚本仍可能将浏览器带到其可读的任意文件。此时不会获取模型观测、追踪记录屏幕或失败屏幕文本。你测试代码自身的读取（`textContent()`、`screen.tree()`、`screen.screenshot()`）仍然有效，因为测试代码是受信任的。
-- 文件应用的任何截图都不会发送给模型或自行保留。`agent.assert` 和失败处理不会保留截图，`vision: 'only'` 会触发 `POLICY_DENIED`。
-- 你启用的[`video`](/reference/config#video) 会录制浏览器访问的所有位置，包括目录之外的文件。
-- 应用文件所在目录即为全部可读范围。如果在项目根目录中，这会包含 `.env` 和 `.git`。
+- 在文件测试目标上，只有导航被限制在应用目录内。页面中的链接或脚本仍可能将浏览器带到其可读的任意文件，且智能体步骤、截图、追踪记录和[`video`](/reference/config#video)都会像对待其他页面一样读取该页面。
+- 智能体可以打开应用文件所在目录中的任何文件。如果在项目根目录中，这会包含 `.env` 和 `.git`。
 
 <Warning>
 没有源白名单。智能体可以跟随应用前往其他站点，并在那里使用步骤中的机密值。
@@ -103,22 +99,21 @@ description: "e2e 运行器对模型输入、工具调用、机密值、脱敏�
 
 ### 请求凭据
 
-浏览器引擎将配置的请求凭据限定到精确的源：`app.url` 的协议、主机和端口，以及 `credentialOrigins` 列出的额外源。
+浏览器引擎将配置的请求凭据限定到精确的源：`app.url` 的协议、主机和端口，以及 `app.credentialOrigins` 列出的额外源。
 
 | 选项 | 发送到 |
 | --- | --- |
-| `headers` | 从允许的源发起的每个请求 |
-| `basicAuth` | 对允许的源发出的 `401` 质询的响应 |
+| `app.headers` | 发往允许源的每个请求，包括重定向 |
+| `app.basicAuth` | 对允许的源发出的 `401` 质询的响应 |
 
-- 同一主机的其他端口、子域名，以及 `vercel.app` 等共享域下的同级主机，都属于其他源。除下文说明的情况外，从那里发起的请求不携带 `headers`，来自那里的 `401` 也不会得到响应。
-- `headers` 取决于请求最初发起的源。向允许的源发起的请求会在所有重定向中保留它们，无论重定向到哪个源。从其他源发起的请求不携带它们，即使重定向到允许的源也是如此。
+- 同一主机的其他端口、子域名，以及 `vercel.app` 等共享域下的同级主机，都属于其他源。发往那里的请求不携带 `headers`，来自那里的 `401` 也不会得到响应。
+- `headers` 会在每次重定向时重新检查。离开允许源的重定向会丢弃它们，落到允许源的重定向则会附带它们，无论请求最初从何处发起。需要携带这些请求头的重定向目标应列入 `app.credentialOrigins`。
 - `basicAuth` 响应发出 `401` 的源。重定向到其他源，例如从 `http:` 到 `https:`，或从根域名到 `www`，不会得到响应，除非你列出了最终落点的源。
-- 在 WebKit 中，如果允许的源使用其协议的默认端口（`https://staging.example.com`）或 IPv6 主机，`basicAuth` 会响应任何源的 `401`。
 - 额外源必须是没有路径、查询字符串或片段的 `http:` 或 `https:` 源，例如 `https://api.example.com`。其他形式、主机中的 `*` 和端口 `0` 都会在加载配置时触发 `INVALID_CONFIG`。
 
 ### 站点检查
 
-观测会排除其他站点的子框架和 `data:` 框架。浏览器引擎在不使用公共后缀列表的情况下比较主机名，因此 `vercel.app` 等共享托管域会被视为同一个站点。
+观测会排除其他站点的子框架和 `data:` 框架。浏览器引擎在不使用公共后缀列表的情况下比较主机名，因此 `vercel.app` 等共享托管域会被视为同一个站点。在 `app.url` 为文件的测试目标上（没有站点概念），只读取浏览器显示为空白或 `srcdoc` 的框架，包括页面向其中写入内容的空白框架。该检查会同时作用于引擎读取的文档以及读取后框架的 URL，因此在读取期间跳转到其他文件的框架仍会被排除。
 
 ### 填入机密值
 
@@ -145,62 +140,61 @@ test('connect Stripe', async ({ app, screen, agent }) => {
 
 ### 填入机密值后的截图
 
-填入机密值不会关闭截图。填入前后，模型、像素工具和运行器保留的产物都会获得相同的遮盖截图。
+填入机密值不会关闭截图。填入前后，模型、像素工具和运行器保留的产物都会获得相同的截图。
 
 <Warning>
-截图只遮盖安全字段。填入普通输入框的通用机密值会出现在图像中，应用在其他任何位置显示的值也一样，例如开启显示密码开关后显示的值。模型提供方也会获得该图像。请使用测试凭据，并像对待[视频](#where-redaction-stops)一样对待截图。
+截图不会遮盖任何内容。密码字段按应用绘制的样子显示，通常为圆点。填入普通输入框的通用机密值会出现在图像中，应用显示的任何值也一样，例如开启显示密码开关后显示的值，或手机键盘回显最后一个字符时的内容。模型提供方也会获得该图像。如需涂抹已存储截图中的某一部分，请在 `toHaveScreenshot` 中使用 [`mask`](/reference/expect#screenshot-options)。请使用测试凭据，并像对待[视频](#where-redaction-stops)一样对待截图。
 </Warning>
 
 ### `app.basicAuth` 中的机密值
 
-`app.basicAuth` 中的密码可以是 `secrets.get(name)` 句柄或普通字符串，不属于填入操作。
+`app.basicAuth` 中的密码是引擎发送的普通字符串，不属于填入操作，也不是 `secrets.get()` 句柄。`web()` 会将其作为引擎的[脱敏值](/reference/engine#engine)交给运行器，因此不需要额外的 `secrets` 条目：
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
-import { secrets } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
     {
-      engine: web(),
-      app: {
-        url: 'https://staging.example.com',
-        basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      },
+      engine: web({
+        app: {
+          url: 'https://staging.example.com',
+          basicAuth: { username: 'preview', password: process.env.PREVIEW_PASSWORD },
+        },
+      }),
     },
   ],
-  secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
 
-- 运行器在每个测试的上下文打开时于主机上解析它，并将该值交给引擎。
-- 运行器注册该值及引擎从中派生的内容以进行脱敏。普通字符串在加载配置时以 `<target>.basicAuth.password` 注册。对于基本身份验证，派生内容是 `Authorization` 请求头中以 base64 编码的 `user:password`。
-- 报告、`screen-at-failure.txt`、追踪记录页面、模型和 `e2e mcp` 会话读取的内容，以及文本下载中的该值都会脱敏。
-- 截图和模型的像素仍然启用。如果页面在屏幕上显示密码，像素中的密码不会被遮盖。
+- 密码在加载配置时像静态 `secrets` 条目一样注册，因此报告、`screen-at-failure.txt`、追踪记录页面、模型和 `e2e mcp` 会话读取的内容以及文本下载中的该值都会脱敏。密码长度必须至少为 6 个字符。
+- `Authorization` 请求头中以 base64 编码的 `user:password`（带填充与不带填充形式）也会一并注册，因此回显请求头的页面会显示 `<secret:basicAuth.password>`。
+- 截图和模型的像素仍然启用，如果页面在屏幕上显示密码，像素中也会显示该密码。
 
 ### 脱敏
 
 运行器会在以下内容中将每个已注册的机密值替换为 `<secret:name>`：
 
-- 模型输入，包括项目工具结果、结构化文本字段、工具或引擎错误消息，以及工具的描述和其输入 schema 中的 `description`、`title` 和 `$comment` 文本（在 [ACP 执行器](/subscriptions#use-your-coding-agent)的工具列表中仅包含工具自身的描述），以及 `agent.extract` schema 中供模型和自定义执行器的 `answer` 读取的这三项文本，
+- 模型输入，包括项目工具结果、结构化文本字段、工具或引擎错误消息，以及工具的描述，
 - 报告和追踪记录页面，包括跳过原因和 AI 追踪记录的工具结果，
 - 文本下载，
 - 你的代码在 `e2e run` 期间打印的内容：测试、配置和测试文件的顶层代码、测试过滤器和报告器。
 
-即使以普通字符串而非 `secrets.get()` 句柄传入，以下位置中的值也会脱敏：测试和 `describe` 标题、步骤标签（`app.open` URL、定位器文本）、`fill`、`agent.act` 或 `agent.assert` 指令、`agent.act` 参数中的字符串、`agentContext`，以及 `e2e explore` 目标。
+即使以普通字符串而非 `secrets.get()` 句柄传入，以下位置中的值也会脱敏：测试和 `describe` 标题与标签、步骤标签（`screen.navigate` URL、定位器文本）、`fill`、`agent.act` 或 `agent.assert` 指令、`agent.act` 参数中的字符串、`agentContext`、内置智能体的 `system`，以及 `e2e explore` 目标。
 
 | 规则 | 详情 |
 | --- | --- |
-| 匹配形式 | 原始形式、JSON 转义、HTML 转义、百分号编码，以及 `console.log` 在值中打印字符串时的形式（包括跨行延续的长多行字符串），不区分字母大小写（因此 CSS `text-transform` 无法隐藏它），以及合并空白后的形式。 |
-| 截断文本 | 按长度上限截断的文本，如果以某个值的前 8 个或更多字符结尾，或以长度不足 16 的值的前半部分结尾，会被遮盖；支持原始形式和合并空白后的形式。 |
-| 观测到的屏幕 | 每个字符串（名称、文本、值、测试 ID、属性、选择器、框架路径）都会在模型、执行器的树、回放缓存描述符或结束锚点读取之前脱敏一次。 |
+| 匹配形式 | 完整的值：原始形式、JSON 转义或 URL 编码。匹配区分大小写。 |
+| 脱敏时机 | 文本在捕获时使用当时已知的值脱敏一次。机密值提供方稍后返回的值不会在已记录的文本中被遮盖。 |
+| 观测到的屏幕 | 每个字符串（名称、文本、值、测试 ID、属性、选择器、框架路径）都会在模型、执行器的树、回放缓存描述符或回放检查读取之前脱敏一次。 |
 | 标题 | 运行器收集测试文件时脱敏。测试 ID、`--grep`、报告器，以及产物和失败页面的文件名看到的都是 `<secret:name>`。两个只在机密值上不同的标题会形成重复的标题路径。 |
+| 标签 | `--tag` 和 `--exclude-tag` 匹配原始标签。测试列表、报告、自定义测试过滤器和标签诊断信息会遮盖已注册的值。标记中的逗号显示为 `%2C`。如果遮盖后的标签仍包含已注册的机密值，整个标签会被替换为 `…`。 |
 | 执行器 | 自定义执行器的 `ctx.step` 和内置智能体的提示词携带的是标记，因此只有句柄才能输入实际值。 |
-| 配置输出 | 加载配置期间打印的输出在加载完成后才显示。如果加载失败，则不显示。 |
+| 配置输出 | 加载配置期间打印的输出会在每行结束时实时流出（在 `run`、`explore` 和 `merge-reports` 期间输出到 stderr，在 `list` 和 `doctor` 等命令期间输出到 stdout），早于配置自身的机密值被获知的时机。其中仅遮盖环境中已有的提供方密钥。 |
 | 最小长度 | 短于 6 个字符的静态值会触发 `INVALID_CONFIG`。提供方返回此类值会使填入失败。 |
 | 断言 | 不受影响。脱敏只改写运行器报告的内容。 |
-| 缓存条目 | 机密值及其截断部分绝不会进入缓存条目。 |
+| 缓存条目 | e2e 会对录制步骤时已知的机密值进行脱敏，因此这些值不会写入缓存。如果某个值在运行稍后才成为机密值（例如机密值提供方在后续步骤中返回它，或在同一步骤中于工具调用记录其输入或输出摘要之后返回它），它仍可能留在缓存条目中。 |
 | 网络追踪记录 | 启用追踪记录的网页端运行会记录请求 URL（去除用户信息、查询字符串和片段）、耗时，以及有大小上限的未压缩 4xx/5xx 响应体；2xx/3xx 响应体绝不会被捕获。未保留追踪记录的尝试（例如在默认的 `trace: 'retain-on-failure'` 下通过的尝试）会在 `report.json` 中保留请求元数据，但会丢弃 4xx/5xx 响应体。脱敏仅匹配已注册的 `Secret` 值和提供方密钥，因此任何可能出现在 URL 路径或 4xx/5xx 错误响应体中的敏感值都应注册为 `Secret`。设置 `trace: 'off'` 会停止响应体捕获和 2xx/3xx 步骤网络事件；失败的请求和 4xx/5xx 响应仍会在 `appLog`（`report.json`）中记录其去除后的 URL 路径。 |
 
 ### 提供方密钥
@@ -219,21 +213,20 @@ e2e 会在终端、报告、追踪记录页面和模型输入中将下方列出�
 
 | 规则 | 详情 |
 | --- | --- |
-| 仅匹配完整密钥 | 按上述形式完整匹配密钥。按长度上限截断时，仅在至少保留一半且不少于 16 个字符时匹配。密钥的其他片段不匹配。 |
-| 长度 | 短于 20 个字符的值（例如本地模型服务器的占位符 `ollama`）保持原样。请将较短的真实密钥列在 [`secrets`](/reference/config#secrets) 下。超过 8,192 个字符的值也保持原样。 |
-| 输出 | 运行会暂存未结束行的末尾，以免它后续拼接成密钥，方式与机密值相同。不带换行符打印的提示会随下一次输出显示，如果测试随后阻塞进程直到停止，该输出会丢失。 |
-| 测试期间加载的密钥 | 每次记录步骤前都会重新读取上述提供方变量。在 `beforeEach` 中加载的密钥会覆盖后续步骤。 |
-| 下载 | 应用可能会返回通过 `inheritEnv` 传入的运行器密钥。要覆盖仅通过 `command.env` 提供的密钥，还需在 `secrets` 下声明其值。扫描限制参阅[下载](#downloads)。 |
+| 长度 | 短于 20 个字符的值（例如本地模型服务器的占位符 `ollama`）保持原样。请将较短的真实密钥列在 [`secrets`](/reference/config#secrets) 下。 |
+| 输出 | 输出按行进行脱敏。不带换行符打印的提示会随下一次输出显示，如果测试随后阻塞进程直到停止，该输出会丢失。 |
+| 读取时机 | 读取一次：在运行开始时以及配置加载之后，因此加载 `.env` 文件的配置也会被覆盖。测试稍后加载的密钥请传给 [`registerProviderKey`](/executors#provider-keys)。 |
+| 下载 | 应用可能会返回通过 `inheritEnv` 传入的运行器密钥。要覆盖仅通过 `server()` 的 `env` 提供的密钥，还需在 `secrets` 下声明其值。扫描限制参阅[下载](#downloads)。 |
 | 错误 | 当步骤抛出 `MODEL_PROVIDER_FAILED`、`CONTEXT_OVERFLOW` 或 `MODEL_OUTPUT_INVALID` 时，捕获的错误文本已脱敏，且不包含提供方 SDK 的原始 `cause`。请按 `error.code` 匹配。 |
 | 会话 | 提供方密钥绝不会加入[会话](#sessions)保存的机密值中。应用保存在自身状态（例如浏览器存储）中的内容会按应用写入的原样加密保存。 |
-| 同时也是机密值的密钥 | 保持为你的机密值：沿用其名称，且其片段也会像任何机密值一样匹配。 |
+| 同时也是机密值的密钥 | 显示为你配置的机密值名称。 |
 
 以下密钥不会脱敏：
 
 - 在代码中传入的密钥，例如 `createOpenAI({ apiKey })`，除非你注册它或将其列在 [`secrets`](/reference/config#secrets) 下，
 - 其他变量中的密钥，例如自定义提供方的变量，
-- 写在测试或 `describe` 标题、跳过原因或 `e2e explore` 目标中的密钥。请将其列在 `secrets` 下，
-- `command.log`，与所有机密值一样，
+- 写在测试或 `describe` 标题或标签、跳过原因或 `e2e explore` 目标中的密钥。请将其列在 `secrets` 下，
+- `server()` 的 `log`，与所有机密值一样，
 - 编码智能体保存在操作系统密钥链中的登录信息，以及 Claude Code 自身的登录文件，
 - 发回给模型的推理内容和其自身工具调用的参数。其普通文本会脱敏，
 - JSON 服务密钥或密钥文件，例如 `AICORE_SERVICE_KEY` 和 `GOOGLE_APPLICATION_CREDENTIALS`，
@@ -243,38 +236,27 @@ e2e 会在终端、报告、追踪记录页面和模型输入中将下方列出�
 
 脱敏依靠字符串匹配。以下内容不会被拦截：
 
-- 经过变换的值，例如其最后四个字符，
-- 整体编码后的值，例如哈希值，或文本[下载](#downloads)和测试过滤器的 `redact` 以外的 base64 编码值，
-- 使用其他 Unicode 规范化形式的值，例如机密值采用组合重音字符，而文本采用分解重音字符，
-- 删除值内部空白的文本。扩大空白的文本也会通过，但观测到的屏幕除外：如果字段合并空白后的形式包含该值，字段会保持合并空白并遮盖，
+- 值的部分片段，例如其最后四个字符、应用截短的行，或位于[观测字段长度上限](/reference/engine#observed-field-limits)处的开头片段，
+- 经过变换的值：哈希值、base64、其他大小写形式（包括 CSS `text-transform`）、HTML 转义，或其他 Unicode 规范化形式，
+- 被日志拆分或重新格式化的值，例如 `console.log` 在对象内打印的多行密钥，
+- 改变值内部空白的文本，但观测到的屏幕除外：如果字段合并空白后的形式包含该值，该字段会被遮盖，
+- 在机密值提供方返回该值之前已记录的文本，
 - 分散在多个节点中的值，例如 PIN 键盘上每个单元格一个字符，
 - 关于某个值的“是”或“否”：`e2e mcp` 的 `locate` 计数会说明屏幕是否匹配智能体传入的文本，包括 `exact: false`，就像测试中的断言一样，
-- 对截断文本规则而言，会改变长度的大小写映射（`ß` 显示为 `SS`），
-- 机密值提供方返回的值，如果出现在标题、测试过滤器读取或发送的内容，以及 `e2e explore --changed-since` 简报中，因为这三者都在任何提供方运行之前脱敏，
+- 机密值提供方返回的值，如果出现在标题或标签、测试过滤器读取或发送的内容，以及 `e2e explore --changed-since` 简报中，因为这些内容都在任何提供方运行之前脱敏，
 - 嵌入宿主在内存中传入配置或测试时，在运行器自身进程中运行的测试的控制台输出，
-- 在网页端和 Electron 引擎上，被页面脚本对 e2e 隐藏的密码字段（例如通过替换 `Element.prototype.matches`）。e2e 会将其视为普通字段读取：观测到的屏幕和 `inputValue` 会显示其值，失败的 `toHaveValue` 也会将其打印出来。当 HTML 的 `value` 属性保存该值时，`getAttribute` 和 `toHaveAttribute` 也是如此。已配置的机密值仍会显示为 `<secret:name>`。截图仍会遮盖该字段。在网页端引擎上，如果字段位于关闭的 shadow root 中且页面同时替换了 `querySelectorAll`，截图会漏遮；在 Electron 上，位于关闭的 shadow root 中的字段会扣留截图，
-- 截图，包括发送给模型的截图：它只遮盖安全字段，因此应用在其他位置显示的值会出现在图像中，
+- 在 [Moli](/integrations/moli) 和 Electron 上，被页面脚本对 e2e 隐藏的密码字段（例如通过替换 `Element.prototype.matches`）。e2e 在那里与页面自身脚本处于同一个 JavaScript 世界中读取页面，因此会将其视为普通字段读取：观测到的屏幕和 `inputValue` 会显示其值，失败的 `toHaveValue` 也会将其打印出来。当 HTML 的 `value` 属性保存该值时，`getAttribute` 和 `toHaveAttribute` 也是如此。已配置的机密值仍会显示为 `<secret:name>`。Chromium、Firefox、WebKit 和 [Lightpanda](/integrations/lightpanda) 从隔离世界中读取，这类替换无法触及它们，
+- 截图，包括发送给模型的截图：不遮盖任何内容，因此应用显示的任何值都会出现在图像中。其标记为 `redaction: "incomplete"`，
 - 视频：不遮盖任何内容，并标记为 `redaction: "incomplete"`。托管浏览器或设备服务保存的录制留在该服务中，报告只包含其 URL，
-- `e2e explore --changed-since` 简报中，某个值不足 8 个连续字符的片段，例如 git 单独输出一行的多行密钥的较短末行，
-- `command.log`：运行器原样捕获应用输出，
-- [项目工具](/tools)定义中除描述以外的部分：名称、输入 schema 的字段名、允许值和默认值、限制、模式、示例及 JSON Schema 未定义的键、输入示例、提供方选项，以及提供方定义工具的 ID 和参数。模型调用工具时需要复述这些内容，或提供方需要读取它们，因此遮盖它们会改变工具本身。[ACP 执行器](/subscriptions#use-your-coding-agent)会自行列出工具：它使用编码智能体读取列表时已知的值来遮盖每个工具自身的描述，而不遮盖字段描述，
-- 非文本字符串形式的描述，以及位于工具输入 schema 中非纯数据部分内的描述：类实例、代理，或自带 `toJSON` 方法或包含 getter / setter 属性的对象或列表。e2e 不会执行 schema 中的任何代码，并将此类部分及其内部所有内容原样传给提供方。继承自 `null` 且没有 getter、setter 或 `toJSON` 的类实例会被视为纯数据读取。
-
-如果 schema 的嵌套深度超出遮盖逻辑所能遍历的上限，则不会发送：步骤会在发起请求前以 `POLICY_DENIED` 失败，并在错误中指出输入 schema 对应的工具，或 `agent.extract` 对应的响应 schema。具体深度取决于机器和进程。
+- `e2e explore --changed-since` 简报以及[测试过滤器](/filters)读取的差异中的多行值，因为 git 会在每一行开头加上 `+`、`-` 或空格，
+- `server()` 的 `log`：运行器原样捕获应用输出，
+- [项目工具](/tools)的名称和输入 schema，以及 [`agent.extract`](/reference/agent#agent-extract) schema 中的描述。这些内容由你编写，因此 e2e 不会对其进行脱敏。
 
 ### 下载
 
-下载内容就是应用提供的内容。当会话知道某个机密值时，运行器会改写文本下载（`.txt`、`.csv`、`.json`、`.html` 或 `.htm`），并标记为 `redaction: "complete"`。以下内容会被替换为 `<secret:name>`：
+当会话知道某个应用机密值或[提供方密钥](#provider-keys)时，运行器会扫描不超过 16 MiB 的 UTF-8 文本下载（`.css`、`.csv`、`.htm`、`.html`、`.ics`、`.js`、`.json`、`.jsonl`、`.log`、`.md`、`.ndjson`、`.rtf`、`.svg`、`.tsv`、`.txt`、`.vcf`、`.xml`、`.yaml` 或 `.yml`）。扫描在报告的副本上进行。`waitForDownload` 返回的文件归测试所有：保留原始字节，并在测试的浏览器上下文关闭时删除。扫描会按[上述形式](#redaction)将每个完整值替换为 `<secret:name>`，不会查找值的部分片段或 base64 编码。
 
-- 该值的每次完整出现，
-- 该值的任意 8 个或更多连续字符，无论是否合并空白，因此与该值有 8 个相同连续字符的无关文本也会被遮盖，
-- 解码后符合上述任一条件的 base64 或 base64url 片段。
-
-其他所有下载都原样保留，并标记为 `redaction: "incomplete"`：
-
-- 任何其他扩展名，
-- 不是有效 UTF-8 或无法改写的文件，
-- 来自不掌握任何机密值的会话的下载。
+使用应用机密值进行的扫描会将下载标记为 `redaction: "complete"`。这表示该文件已针对当时已知的值进行了扫描，而不是保证其中不含任何敏感信息。仅使用提供方密钥进行的扫描即使替换了密钥，仍保留 `redaction: "incomplete"` 标签。被跳过或失败的扫描会将下载原样保留并标记为 `incomplete`。
 
 ### 会话
 
@@ -302,36 +284,36 @@ e2e 会在终端、报告、追踪记录页面和模型输入中将下方列出�
 | 规则 | 详情 |
 | --- | --- |
 | 验证 | 每个条目在使用前都会验证。无效条目视为未命中。 |
-| 文件名 | 预期键的哈希值。拒绝大于 1 MiB 的文件。 |
+| 文件名 | 测试文件和标题加上预期键的短哈希。拒绝大于 1 MiB 的文件。 |
 | 键 | 仅以脱敏文本的哈希形式包含智能体上下文。 |
-| 内容 | 操作和脱敏后的摘要。回放只执行记录的操作和只读工具调用。非机密值的输入内容原样存储，包括智能体根据只读工具输出键入的值。只读[项目工具](/tools#cached-runs)调用会存储工具名称、输入，以及其输出未经加盐的 SHA-256 哈希（而非输出本身）。由于哈希未加盐，六位验证码等较短输出可以通过穷举所有可能值从已提交条目中还原。包含可回放项目工具调用的步骤会省略智能体摘要（其中可能引用工具输出），并在回放时报告通用摘要。如果 e2e 在工具运行前在其输入中，或在调用结束时在其输出中发现已知机密值，只读工具调用会以缺口结束录制，仅保留此前的操作。 |
+| 内容 | 操作、回放检查和脱敏后的摘要。本地 YAML 文件还会将脱敏后的指令显示在 `prompt` 中，并保留参数占位符。回放只执行记录的操作和只读工具调用。非机密值的输入内容原样存储，包括智能体根据只读工具输出键入的值。只读[项目工具](/tools#cached-runs)调用会存储工具名称、输入，以及其输出未经加盐的 SHA-256 哈希（而非输出本身）。由于哈希未加盐，六位验证码等较短输出可以通过穷举所有可能值从已提交条目中还原。包含可回放项目工具调用的步骤会省略智能体摘要（其中可能引用工具输出），并在回放时报告通用摘要。如果 e2e 在工具运行前在其输入中，或在调用结束时在其输出中发现已知机密值，只读工具调用会以缺口结束录制，仅保留此前的操作。 |
 | 项目工具 | 回放仅运行步骤仍然定义的、没有 `needsApproval` 且没有 `toModelOutput` 的只读工具。调用前会按工具的 schema 检查输入。如果调用的输入或输出包含已配置的机密值，e2e 不会存储它，并在该处将步骤交还给智能体。其余细节参阅[缓存运行](/tools#cached-runs)。 |
 | 工具输入 | 在调用 `execute` 之前，e2e 会按工具的 `inputSchema` 检查存储的输入并原样传入。任何编辑缓存条目的人都可以选择 schema 接受的任意输入，且交还时工具的输出会到达智能体。请像审查测试代码一样审查已提交缓存条目的变更。 |
 | 填入机密值 | 存储名称，并在回放时重新授权填入。 |
 | 智能体 | 一个智能体录制的条目绝不会供另一个智能体回放。 |
-| 起始屏幕 | 不以导航开头的条目只会在录制时的路由上回放：路径和查询字符串相同，忽略生成的 ID。应用自身源上的路由可匹配任何共享 `app.identity` 的部署。其他源上的路由会保留该源。参阅[缓存](/cache)。 |
+| 起始屏幕 | 不以导航开头的条目只会在录制时的路由上回放：路径和查询字符串相同，忽略生成的 ID。应用自身源上的路由可匹配任何共享测试目标 `appIdentity` 的部署。其他源上的路由会保留该源。参阅[缓存](/cache)。 |
 | CI | 未显式设置的缓存模式变为 `read-only`，除非配置了 `cache.store`。 |
-| Git | `e2e init` 会忽略 `.e2e/cache/`。如果你[提交录制内容](/cache#commit-the-replay-cache)，请审查其中的操作和输入值。 |
+| Git | `e2e init` 会忽略 `.e2e/cache/`。如果你[提交录制内容](/cache#commit-the-replay-cache)，请审查其中的指令、操作、检查和输入值。 |
 | `cache.store` | 接收每个录制条目，并提供每个回放条目。返回的内容会再次验证。 |
 
 ### 产物
 
-默认情况下，一次运行会写入 `.e2e/` 下。[`output`](/reference/config#output) 选项或 `--output` 可以更改位置。回放缓存仍位于 `cache.dir`，`command.log` 则写入你配置的项目相对路径。
+默认情况下，一次运行会写入 `.e2e/` 下。[`output`](/reference/config#output) 选项或 `--output` 可以更改位置。回放缓存仍位于 `cache.dir`，`server()` 的 `log` 则写入你配置的项目相对路径。
 
 | 路径 | 内容 | 脱敏 |
 | --- | --- | --- |
 | `report.json` | 运行记录。错误、推理摘录、操作摘要，以及保留了追踪记录的尝试中的 4xx/5xx 响应体摘录（仅限已注册的机密值；2xx/3xx 响应体绝不会被捕获）均经过脱敏器。 | 完整 |
 | `results/<test>/trace.md` | 根据脱敏后的报告写入的追踪记录页面。 | 完整 |
-| `results/.../*.png` | 安全字段已遮盖的截图。 | 完整 |
+| `results/.../*.png` | 截图，按屏幕显示的样子保存。 | 不完整 |
 | `results/.../*.webm`、`*.mp4` | 视频，通过 `video` 或 `--video` 启用。 | 不完整 |
 | `results/.../downloads/*` | 应用提供的文件。参阅[下载](#downloads)。 | 完整或不完整 |
 | `results/.../screen-at-failure.txt` | 失败时经过脱敏的树。 | 完整 |
-| `results/.../logs/*.jsonl` | 保留追踪记录的尝试中，[`app.logs`](/reference/app#logs) 和 [`app.errors`](/reference/app#errors) 保留的内容。尝试结束时脱敏。 | 完整 |
+| `results/.../logs/*.jsonl` | 保留追踪记录的尝试中，[`app.logs`](/reference/app#logs) 和 [`app.errors`](/reference/app#errors) 保留的内容。每条记录到达时脱敏。 | 完整 |
 | `ai-trace.json` | 除测试过滤器之外的每次模型调用，通过 `--ai-trace` 启用。提示词是模型看到的脱敏版本。内联图像字节，以及调用输出或工具结果中的 `Buffer`、`Uint8Array` 等二进制值，均替换为其大小。 | 与提示词相同 |
 | `sessions/<runId>/` | 加密会话，在清理时删除。 | 已加密 |
 | `videos/<session>/*.webm`、`*.mp4` | `e2e mcp` 会话通过 `start_recording` 录制的视频，保留到你删除为止。绝不交给 `artifacts.store`。 | 无 |
 | `cache.dir`（默认 `.e2e/cache/`） | 回放缓存条目。 | 录制时已知的机密值 |
-| `command.log` 中的路径 | 应用的标准输出和标准错误，原样保留。必须位于项目根目录内。 | 无 |
+| `server()` 的 `log` 中的路径 | 应用的标准输出和标准错误，原样保留。必须位于项目根目录内。 | 无 |
 
 `artifacts.store` 会在每个产物生成时接收其字节内容，下载脱敏已在此之前完成，同时附带报告记录的 `redaction` 标签。
 
@@ -342,15 +324,16 @@ e2e 会在终端、报告、追踪记录页面和模型输入中将下方列出�
 | `eu.i.posthog.com` | 每次 CLI 调用，或 `e2e/runner` 中每次返回报告的 `run()` 或 `explore()`，发送一次遥测请求；此外 `e2e mcp` 或 `e2e session` 守护进程提供的每个会话最多发送一次，除非你选择退出（[遥测](/telemetry)）。每次发送 `e2e feedback` 报告时发送一次请求；使用 `--dry-run` 或 `E2E_TELEMETRY_DEBUG`、报告缺少 `--repro` 的 Bug，或设置 `E2E_TELEMETRY_DISABLED` 或 `DO_NOT_TRACK` 时不发送。 |
 | 你的模型提供方 | 调用模型的智能体步骤。确定性测试和完全回放的步骤不会调用模型。 |
 | 订阅提供方的登录和模型列表端点 | `e2e login` 和 `e2e models`（[订阅](/subscriptions)）。返回重定向的令牌请求会失败而不再跟随重定向，且 `opencodeConsole()` 仅通过 `https:` 向 `opencode.ai` 及其子域名发送登录请求。 |
-| 应用的 `readyUrl` | 对运行器启动的应用进行就绪探测。 |
-| Playwright 浏览器下载 | 浏览器缺失时下载一次。 |
-| `github.com`（`eugeneware/ffmpeg-static` 发布版本） | 在首次进行 Chromium（`@e2e-dev/web`）或 Electron（`@e2e-dev/electron`）视频录制时下载一次，前提是未设置 `E2E_FFMPEG_PATH`，且缓存、`PATH` 和 Playwright 安装目录（`@e2e-dev/web`）中均没有支持 VP9 的 `ffmpeg`。运行前会校验固定的 SHA-256。 |
+| `server()` 服务的就绪 URL | 对运行器启动的服务器进行就绪探测。 |
+| `storage.googleapis.com`（Chrome for Testing 下载） | 固定版本的 Chromium 构建缺失时下载。版本已固定，但下载不会对照哈希校验。 |
+| `downloads.e2e.com` | 固定版本的独立 Firefox 或 WebKit `e2e-browser` 构建缺失时下载。网页端引擎会在安装前对照固定的 SHA-256 校验下载内容。 |
+| `github.com`（`eugeneware/ffmpeg-static` 发布版本） | 在首次进行浏览器（`@e2e-dev/web`）或 Electron（`@e2e-dev/electron`）视频录制时下载一次，前提是未设置 `E2E_FFMPEG_PATH`，且缓存和 `PATH` 中均没有支持 VP9 的 `ffmpeg`。运行前会校验固定的 SHA-256。 |
 | `web({ connect })` 中的 DevTools 端点 | 每次运行该测试目标时。 |
 | GitHub API | 仅来自 `@e2e-dev/github` 报告器（拉取请求（PR）评论，以及设置 `artifact` 时的拉取请求（PR）产物，可能包含 HTML 报告、已脱敏源代码帧，以及内嵌截图或视频）。 |
 | 你传入的 `model` 的提供方 | 仅来自 [`decisionFilter()`](/filters)：提交更改的差异（只有工作区发生变化的文件仅发送名称）、测试文件，以及保存其会话的准备文件，按[文本下载](#downloads)的方式脱敏，但机密值提供方返回的值除外。 |
 | `registry.npmjs.org` | 终端中运行的 CLI 命令每天最多发送一次请求，检查是否有更新的 e2e 版本。在 CI 中、标准错误被管道重定向时、执行 `e2e mcp` 和 `e2e upgrade` 时，以及设置 `E2E_UPDATE_CHECK_DISABLED`、`NO_UPDATE_NOTIFIER`、`E2E_TELEMETRY_DISABLED` 或 `DO_NOT_TRACK` 时跳过。每次运行 `e2e feedback` 发送一次请求，使用 `--allow-outdated` 或设置 `E2E_TELEMETRY_DISABLED` 或 `DO_NOT_TRACK` 时跳过。每次运行 `e2e upgrade`，为项目中以注册表版本列出的每个 `e2e` 或 `@e2e-dev/*` 包发送一次请求；如果包管理器设置了 `npm_config_registry`，则改为请求该地址；随后包管理器从自己的注册表安装。 |
 | `api.limrun.com`（或 `LIMRUN_BASE_URL`）及其设备 | 仅来自 [`limrun()`](/integrations/limrun)。使用 `LIMRUN_API_KEY` 登录。 |
-| Argent Cloud 路由器（或 `ARGENT_CLOUD_URL`）及其机器（通过 `argent-cloud`） | 仅来自 [`argent()`](/integrations/argent)。来自同名 npm 包的 `argent-cloud` 使用 `ARGENT_CLOUD_API_KEY` 登录，并通过 `ARGENT_CLOUD_CLIENT` 将调用方命名为 `e2e-argent/<version>`。首次使用时，`argent()` 从 `github.com` 下载 agent-device 的 iOS 运行器，并按 `@e2e-dev/argent-cloud` 为该 agent-device 版本固定的 sha256 进行校验。失败租用的日志保存在其缓存的 `logs` 目录中，仅你可读：包含租用运行的命令及参数，以及 agent-device 的状态。`ARGENT_CLOUD_API_KEY` 通过环境变量而非参数传给 `argent-cloud`，垫片程序会在记录日志前将其移除。 |
+| Argent Cloud 路由器（或 `ARGENT_CLOUD_URL`）及其机器（通过 `argent-cloud`） | 仅来自 [`argent()`](/integrations/argent)。来自同名 npm 包的 `argent-cloud` 使用 `ARGENT_CLOUD_API_KEY` 登录，并通过 `ARGENT_CLOUD_CLIENT` 将调用方命名为 `e2e-argent/<version>`。首次运行 iOS 时，`argent()` 从 `github.com` 下载 agent-device 的 iOS 运行器，并按 `@e2e-dev/argent-cloud` 为该 agent-device 版本固定的 sha256 进行校验。失败租用的日志保存在其缓存的 `logs` 目录中，仅你可读：包含租用运行的命令及参数，以及 agent-device 的状态。`ARGENT_CLOUD_API_KEY` 通过环境变量而非参数传给 `argent-cloud`，垫片程序会在记录日志前将其移除。在 Android 上，`argent-cloud` 会发送你的公钥 `~/.android/adbkey.pub` 以授权本地 `adb`。 |
 | Kernel API 及其托管浏览器 | 仅来自 [`kernel()`](/integrations/kernel)。 |
 | `api.notte.cc`（或 `NOTTE_API_URL`）及其托管浏览器 | 仅来自 [`notte()`](/integrations/notte)。使用 `NOTTE_API_KEY` 登录。会话的控制台链接会写入日志；带令牌的查看器 URL 绝不会写入。 |
 | TestMu AI 的 CDP 中心及其托管浏览器 | 仅来自 [`testmuBrowsers()`](/integrations/testmu#run-web-targets-in-browsers)。用户名和访问密钥只通过 CDP URL 传输，绝不出现在日志行中。 |
@@ -372,8 +355,8 @@ e2e 会在终端、报告、追踪记录页面和模型输入中将下方列出�
 | 命令 | 规则 |
 | --- | --- |
 | `e2e mcp` | 使用 stdio，并采用与测试运行相同的操作授权。默认允许打开四个会话（[`--max-sessions`](/reference/mcp)，范围 1 到 16）。关闭空闲会话。`open_session {engine}` 加载智能体指定的已安装包，并调用指定的导出。与配置中的导入一样，这些代码拥有服务器的全部权限。`engine` 只能指定包，不能指定路径或 URL，服务器不会安装任何内容。 |
-| `e2e explore` | 向每个步骤提供所有已配置的凭据。探索器可以看到账号名称和用户名。密码始终是句柄，需要支持敏感值填入的引擎；没有此类引擎时，探索器会跳过密码。没有凭据时，它可能使用编造的测试凭据登录，并以纯文本输入。 |
-| `e2e explore --changed-since` | 向模型发送从基准提交起的提交消息、已更改文件名和已提交补丁，并截断以适应上下文。在 GitHub Actions 的 `pull_request` 或 `pull_request_target` 作业，或 GitLab 合并请求流水线中，还会发送拉取请求（PR）的标题和描述。未被任何提交更改的文件（例如 CI 写入的文件），以及已提交文件后续的本地修改，只发送名称，不读取内容。配置以字符串形式提供的机密值及其连续 8 个或更多字符的片段会从所有这些内容中脱敏。机密值提供方返回的值，以及已提交到仓库但未在配置中命名的机密值，会传给模型。 |
+| `e2e explore` | 向每个步骤提供所有已配置的凭据。探索器可以看到账号名称和用户名。密码始终是句柄，需要支持敏感值填入的引擎；没有此类引擎时，探索器会跳过密码。没有凭据时，它可能使用编造的测试凭据登录，并以纯文本输入。其 `read_app_log` 工具会向模型发送本次尝试中非 `traceOnly` 的控制台错误和警告、未捕获异常，以及失败或 4xx/5xx 的网络状态行（URL 已去除用户信息、查询字符串和片段；不包含响应体；已注册机密值已脱敏）。控制台或错误文本中未注册的令牌或 PII 仍可能到达模型提供方。 |
+| `e2e explore --changed-since` | 向模型发送从基准提交起的提交消息、已更改文件名和已提交补丁，并截断以适应上下文。在 GitHub Actions 的 `pull_request` 或 `pull_request_target` 作业，或 GitLab 合并请求流水线中，还会发送拉取请求（PR）的标题和描述。未被任何提交更改的文件（例如 CI 写入的文件），以及已提交文件后续的本地修改，只发送名称，不读取内容。配置以字符串形式提供的机密值会从所有这些内容中脱敏。机密值提供方返回的值，以及已提交到仓库但未在配置中命名的机密值，会传给模型。 |
 
 ### 附加的桌面应用
 
@@ -386,5 +369,5 @@ e2e 会在终端、报告、追踪记录页面和模型输入中将下方列出�
 | 退出 | 引擎绝不会退出附加的副本。关闭会话会释放它，`app.close()` 会以 `UNSUPPORTED_CAPABILITY` 拒绝，且没有任何启动记录包含它，因此后续运行的清理也不会终止它。 |
 | 环境变量 | 该副本保留你启动它时的环境变量。本次运行的环境变量不会传给它，因此[环境变量规则](/reference/desktop#environment)无需裁剪任何内容。 |
 | 启动参数 | 正在运行的副本无法接收测试目标的 `launchArguments`，因此启动它会以 `INVALID_STATE` 失败，而不会驱动配置不一致的副本。 |
-| 模型输入 | 与启动的应用相同：脱敏后的树，以及安全字段已遮盖或被扣留的截图。副本在安全字段之外显示的内容（例如你的消息和文档）会发送给你的模型提供方。 |
+| 模型输入 | 与启动的应用相同：脱敏后的树，以及截图。副本显示的内容（例如你的消息和文档）会发送给你的模型提供方。 |
 | 填入机密值 | 与任何会话一样进行授权。参阅[填入机密值](#secret-fills)。 |

@@ -94,7 +94,7 @@ Claude Code、Codex 和 Cursor 也可以将这两个 e2e 技能和 MCP 服务器
   </Tab>
 </Tabs>
 
-在 Codex 中信任该项目，并在任意客户端中开启新会话。如果你的测试目标定义了 `app.command`，会话会自动启动应用并打印其 URL 和端口。配置读取的是 MCP 服务器的环境变量，而非智能体所在 shell 的环境变量。
+在 Codex 中信任该项目，并在任意客户端中开启新会话。如果你的应用是 [`server()`](/reference/config#server) 服务，会话会自动启动它并打印其 URL。配置读取的是 MCP 服务器的环境变量，而非智能体所在 shell 的环境变量。
 
 关于 `claude mcp add`、其他包管理器以及 `Connection closed` 错误，请参阅[配置](/reference/mcp#setup)。如果没有 `e2e.config.ts`，智能体可以通过[指定引擎](/reference/mcp#without-a-config)来开启会话。
 
@@ -165,7 +165,7 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ag
 
 ## 使用桌面应用
 
-注册 `e2e mcp` 后（通过插件或你的客户端配置），智能体无需 e2e 项目或配置即可操作你电脑上的原生应用，例如“打开计算器并计算 12 x 34”。MCP 服务器指令会告诉智能体调用 `open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`，以文本形式从无障碍树读取控件并对其执行操作；在大多数应用中，你的鼠标指针和键盘仍可自由使用。它运行在[桌面引擎](/desktop)支持的平台上，首次会话会指示智能体在 `~/.e2e/engines` 中安装一次该引擎。
+注册 `e2e mcp` 后（通过插件或你的客户端配置），智能体无需 e2e 项目或配置即可操作你电脑上的原生应用，例如“打开计算器并计算 12 x 34”。MCP 服务器指令会告诉智能体调用 `open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "<app>"}}}}`，以文本形式从无障碍树读取控件并对其执行操作；在大多数应用中，你的鼠标指针和键盘仍可自由使用。它运行在[桌面引擎](/desktop)支持的平台上，首次会话会指示智能体在 `~/.e2e/engines` 中安装一次该引擎。
 
 它适用于由控件构成的应用：按钮、列表、表单和设置界面。应用自行绘制的内容（例如电子表格的单元格网格或设计画布）不在无障碍树中。在 macOS 上，后台应用会停用“粗体”“保存”等命令，因此智能体在编辑文档时会将应用切到前台：你的鼠标指针仍可自由使用，但在应用处于前台期间，你的键盘输入会发送到该应用。
 

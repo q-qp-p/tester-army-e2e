@@ -97,6 +97,11 @@ Android pada engine mobile), tidak cocok dengan `expanded: true` maupun
 lolos padanya. State `checked`, `disabled`, `selected`, atau `pressed` yang
 tidak ada dihitung sebagai `false` (di engine web, Playwright menolak
 `checked`, `selected`, atau `pressed` pada role yang tidak mendukungnya).
+Di web dan di Electron, filter role menggunakan state elemen yang cocok.
+Misalnya, ikon di dalam tombol yang dinonaktifkan cocok dengan
+`getByRole('img', { disabled: false })`. Memanggil `isDisabled()` pada
+locator tersebut membaca tombolnya dan mengembalikan `true`.
+
 Untuk konten terlihat di dalam item daftar atau status tanpa label, filter
 berdasarkan teks, misalnya
 `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })`.
@@ -135,7 +140,9 @@ Engine web menurunkan role dari HTML seperti yang dilakukan HTML-AAM:
 - `<input type="number">` adalah `spinbutton`. `<input type="file">` adalah
   `button`.
 - `<select size="3">` adalah `listbox`, seperti yang `multiple`. `<input list>`
-  yang menyebut `<datalist>` adalah `combobox`.
+  yang menyebut `<datalist>` adalah `combobox`, dan `<datalist>`-nya adalah
+  `listbox`.
+- `<area href>` pada image-map adalah `link`.
 - `<td>` pada tabel `role="grid"` adalah `gridcell`.
 - `<thead>` dan `<tbody>` adalah `rowgroup`.
 - `<th scope="row">` adalah `rowheader`. `<th>` tanpa scope di samping sel data
@@ -188,11 +195,12 @@ Lexical, atau Slate dirender, adalah `textbox`.
 - Editor kosong terbaca sebagai `''`: yang hanya memuat `<p><br></p>` atau
   spasi tanpa jeda berlebar nol yang dipakai editornya untuk mengisi baris
   kosong. Isian itu tidak pernah menjadi bagian dari nilai.
-- Dalam observasi, ia dinamai oleh `aria-label`, `aria-placeholder`, atau
-  `data-placeholder` yang digambar editornya. Query `getByRole()` yang ketat
-  mengabaikan `aria-placeholder` dan `data-placeholder` (mengikuti Playwright),
-  sehingga hanya membaca `aria-label`, `aria-labelledby`, atau `title`. Blok di
-  dalamnya adalah konten, bukan textbox.
+- Dalam observasi, ia dinamai oleh `aria-label`, `placeholder`,
+  `aria-placeholder`, atau `data-placeholder` yang digambar editornya. Query
+  `getByRole()` yang ketat dan `toHaveAccessibleName()` mengabaikan
+  `placeholder`, `aria-placeholder`, dan `data-placeholder` (mengikuti
+  Playwright), sehingga hanya membaca `aria-label`, `aria-labelledby`, atau
+  `title`. Blok di dalamnya adalah konten, bukan textbox.
 - Tag tidak berpengaruh: `<article contenteditable>` adalah editor, bukan
   article. Kontrol native atau permukaan gambar yang dibuat dapat diedit
   mempertahankan role-nya sendiri.
@@ -488,7 +496,7 @@ gagal dengan `APP_NOT_OPEN`.
 
 #### `screen.navigate`
 
-Membuka URL di layar ini: jalur relatif terhadap `app.url` milik target, atau
+Membuka URL di layar ini: jalur relatif terhadap `app.url` milik engine, atau
 URL `http(s)` absolut mana pun.
 
 ```ts
@@ -534,7 +542,7 @@ await screen.back({ timeout: 10_000 }); // default: actionTimeout (30 seconds)
 
 #### `screen.screenshot`
 
-Mengambil screenshot bukti yang disamarkan dan mengembalikan jalur absolutnya:
+Mengambil screenshot bukti dan mengembalikan jalur absolutnya:
 viewport, seluruh halaman, atau sebagian dari keduanya.
 
 ```ts
@@ -571,14 +579,14 @@ const header = await screen.screenshot({ clip: { x: 0, y: 0, width: 1280, height
 | --- | --- |
 | `INVALID_ARGUMENT` | Opsi tidak dikenal, `clip` yang bukan persegi panjang berukuran positif, atau `clip` yang tidak memiliki apa pun di dalam viewport atau halaman. |
 | `UNSUPPORTED_CAPABILITY` | Engine tidak mengambil screenshot, `fullPage` pada engine yang tidak dapat menangkap di luar viewport, `clip` pada engine tanpa `observe` atau yang screenshot-nya bukan PNG, atau di Electron halaman penuh lebih dari 16384 piksel gambar pada satu sisi (gunakan clip). |
-| `ACTION_FAILED` | Di Chromium, halaman terlalu sibuk untuk disamarkan, seperti dalam skrip panjang atau widget pihak ketiga yang tidak pernah merespons, hingga batas waktu tindakan. |
-| `POLICY_DENIED` | Di iOS dan Android, field aman di layar tidak memiliki batas untuk disamarkan. Di Chromium, frame di halaman tidak dapat disamarkan, atau halaman berubah saat screenshot diambil. Seluruh screenshot ditahan. |
+| `ACTION_FAILED` | Di Chromium, halaman terlalu sibuk untuk ditangkap, seperti dalam skrip panjang atau widget pihak ketiga yang tidak pernah merespons, hingga batas waktu tindakan. |
+| `POLICY_DENIED` | Di Electron, jendela memuat dokumen lain saat screenshot diambil. |
 | `ENGINE_FAILURE` | Pengambilan gagal. |
 
 <Note>
-Screenshot hanya menyamarkan field aman, termasuk setelah pengisian `Secret`.
-Secret yang ditampilkan aplikasi di tempat lain tetap terlihat pada gambar.
-Lihat [screenshot setelah pengisian secret](/reference/security#screenshots-after-a-secret-fill).
+Screenshot tidak disamarkan. Secret yang ditampilkan aplikasi tetap terlihat
+pada gambar. Lihat
+[screenshot setelah pengisian secret](/reference/security#screenshots-after-a-secret-fill).
 </Note>
 
 #### `screen.startRecording`
@@ -670,10 +678,11 @@ await screen.tapAt({ x: '50%', y: '50%' });
   sama seperti [`boundingBox()`](#boundingbox), atau persentase viewport dari
   `'0%'` sampai `'100%'`, dibulatkan ke satuan utuh (`'100%'` adalah yang
   terakhir). Keduanya boleh dicampur: `{ x: '50%', y: 120 }`.
-- Tidak ada yang diselesaikan; halaman yang menentukan apa yang terkena
-  ketukan. Pada target mobile, titik berupa angka tanpa pembacaan layar sejak
-  tindakan terakhir menunggu sisa anggaran `transition` terlebih dulu
-  ([referensi mobile](/reference/mobile)), dalam batas `actionTimeout`.
+- Ketukan menarget titik tersebut secara langsung. Di mobile, jika kedua
+  koordinat berupa angka dan layar belum dibaca sejak tindakan terakhir,
+  ketukan menunggu sisa [anggaran `transition`](/reference/mobile).
+- Di iOS, engine lalu memeriksa apakah [keyboard layar](/reference/mobile#visibility)
+  menutupi titik tersebut.
 - Memakai `config.actionTimeout`.
 - Utamakan locator bila pohon mencantumkan kontrolnya, karena titik bergeser
   mengikuti tata letak. Untuk titik di dalam node, `tap({ position })`
@@ -687,6 +696,8 @@ ketukan sentuh.
 | --- | --- |
 | `INVALID_ARGUMENT` | Koordinat negatif atau tidak terhingga, atau string yang bukan persentase dari `'0%'` sampai `'100%'`. |
 | `UNSUPPORTED_CAPABILITY` | Engine tidak mencantumkan `tap` di pointer actions-nya. |
+| `ACTION_FAILED` | Keyboard iOS menutupi titik, sedang bergerak, atau tidak dapat ditemukan di layar. Ketukan juga gagal jika tangkapan yang tidak lengkap tidak dapat memastikan keyboard tidak menutupinya. |
+| `ENGINE_FAILURE` | Runner iOS tidak dapat menghasilkan [snapshot yang diperlukan](/reference/mobile#visibility). Tidak ada ketukan yang dikirim. |
 
 <Note>
 Hanya `screen` yang memiliki `tapAt` dan `doubleTapAt`. Locator dan frame tidak
@@ -723,6 +734,8 @@ await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
 | --- | --- |
 | `INVALID_ARGUMENT` | Koordinat negatif atau tidak terhingga, string yang bukan persentase dari `'0%'` sampai `'100%'`, atau opsi yang tidak dikenal. |
 | `UNSUPPORTED_CAPABILITY` | Engine tidak mencantumkan `doubleTap` di pointer actions-nya. |
+| `ACTION_FAILED` | Keyboard iOS menutupi titik, sedang bergerak, atau tidak dapat ditemukan di layar. Ketukan juga gagal jika tangkapan yang tidak lengkap tidak dapat memastikan keyboard tidak menutupinya. |
+| `ENGINE_FAILURE` | Runner iOS tidak dapat menghasilkan [snapshot yang diperlukan](/reference/mobile#visibility). Tidak ada ketukan yang dikirim. |
 
 <Note>
 `doubleTapAt` tidak dicakup: pada locator, fungsi ini tetap mengetuk dua kali
@@ -1194,8 +1207,9 @@ mengirim klik mouse di browser dan ketukan di perangkat. Opsinya adalah
 - `position`: offset dari sudut kiri atas node, di dalam border-nya, dalam
   satuan yang sama seperti [`boundingBox()`](#boundingbox). Tanpanya platform
   memilih titik, biasanya tengah node. Engine men-scroll node ke dalam
-  pandangan bila mencantumkan `scrollIntoView`. Pemeriksaan actionability
-  platform lainnya (aktif, tidak tertutup) tidak berjalan.
+  pandangan bila mencantumkan `scrollIntoView`. Ketukan melewati pemeriksaan
+  actionability lainnya pada node. Di iOS, engine tetap memeriksa apakah
+  keyboard menutupi titik tersebut.
 
 | Melempar | Kapan |
 | --- | --- |
@@ -1203,7 +1217,8 @@ mengirim klik mouse di browser dan ketukan di perangkat. Opsinya adalah
 | `UNSUPPORTED_CAPABILITY` | `modifiers` pada engine yang `actions`-nya tidak mendeklarasikan `modifiers`, termasuk engine mobile; dilempar sebelum bertindak. |
 | `UNSUPPORTED_CAPABILITY` | `count` 3 atau lebih pada engine tanpa tindakan `multiTap`, atau di atas batas engine (200 pada engine mobile); dilempar sebelum bertindak. |
 | `UNSUPPORTED_CAPABILITY` | `position` pada engine tanpa pointer action `tap`. |
-| `ACTION_FAILED` | `position` pada node yang tidak dapat dibawa ke pandangan oleh engine browser; scroll-nya menunggu visibilitas. Engine lain gagal sebagaimana dilaporkannya. |
+| `ACTION_FAILED` | Keyboard iOS masih menutupi titik ketukan setelah batas waktu, atau iOS melaporkan adanya keyboard tetapi tidak dapat menemukan posisinya. Dengan `position`, ketukan juga gagal jika iOS tidak dapat memastikan keyboard tidak menutupinya atau engine browser tidak dapat membawa node ke pandangan. |
+| `ENGINE_FAILURE` | Dengan `position`, runner iOS tidak dapat menghasilkan [snapshot yang diperlukan](/reference/mobile#visibility). Tidak ada ketukan yang dikirim. |
 | `LOCATOR_NOT_FOUND` | `position` pada node yang terselesaikan tetapi tidak pernah menampilkan kotak yang terlihat dalam batas waktu. |
 
 #### `doubleTap`
@@ -1340,15 +1355,13 @@ Tombol adalah nol atau lebih modifier dan satu tombol, digabung dengan `+`,
 seperti yang dicantumkan [tata bahasa tombol](/reference/engine#keys).
 `Shift++` menekan `+`.
 
-Pada engine web, karakter yang tidak ada di keyboard AS (`é`, `中`) hanya
-ditekan di Chromium. Halaman mendapat `keydown`, `input`, dan `keyup` yang sama
-seperti tombol lain, dengan `code` kosong dan `keyCode` 0. Masukkan dengan
-[`fill`](#fill) atau [`pressSequentially`](#presssequentially) di Firefox dan
-WebKit.
+Pada engine web, menekan karakter yang tidak ada di keyboard AS (`é`, `中`)
+memberikan `keydown`, `input`, dan `keyup` yang sama ke halaman seperti tombol
+lain, dengan `code` kosong dan `keyCode` 0.
 
 | Melempar | Kapan |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | Tombol yang tidak dimiliki platform. Pada engine web, karakter yang tidak ada di keyboard AS, di Firefox atau WebKit. |
+| `UNSUPPORTED_CAPABILITY` | Tombol yang tidak dimiliki platform. |
 
 #### `check`
 
@@ -1365,11 +1378,9 @@ Pada engine web, checkbox atau radio yang tersembunyi di bawah labelnya sendiri
 titik yang dituju klik tetap gagal dengan `ACTION_FAILED`.
 
 Saat mencentang atau menghapus centang menutup tab popup-nya sendiri, `check()`
-dan `uncheck()` berhasil di Chromium dan WebKit untuk checkbox atau radio
-native yang berakhir pada state yang diinginkan. Keduanya gagal dengan
-`ACTION_FAILED` saat menutup tab popup di Firefox atau pada kontrol ARIA kustom
-`checkbox`, `switch`, dan `radio` di setiap browser, jadi gunakan `click()`
-sebagai gantinya.
+dan `uncheck()` berhasil untuk checkbox atau radio native yang berakhir pada
+state yang diinginkan. Keduanya gagal dengan `ACTION_FAILED` pada kontrol ARIA
+kustom `checkbox`, `switch`, dan `radio`, jadi gunakan `click()` di sana.
 
 Di perangkat, beri toggle yang label atau batasnya berubah mengikuti statenya
 test id unik agar state barunya dapat dikonfirmasi, dan panggil `tap()` pada
@@ -1541,16 +1552,18 @@ dijelaskan [`screen.scrollTo`](#screen-scrollto).
 Pembacaan mengikuti [Aturan pencocokan](#match-rules). `count`, `all`, dan
 `allTextContents` mengambil snapshot dan tidak menunggu.
 
-Pada field aman, `textContent`, `inputValue`, `getAttribute`, dan
-`allTextContents` melempar `POLICY_DENIED`, seperti
-[matcher `expect`](/reference/expect#secure-fields) yang bersesuaian.
-`isEnabled`, `isDisabled`, `isChecked`, dan `boundingBox` diizinkan di sana,
-dan `screenshot` menyamarkan field itu.
+Pada field aman, `textContent`, `inputValue`, `allTextContents`, dan
+`getAttribute('value')` melempar `POLICY_DENIED`, seperti
+[matcher `expect`](/reference/expect#secure-fields) yang bersesuaian. Atribut
+lain dibaca seperti biasa. `isEnabled`, `isDisabled`, `isChecked`, dan
+`boundingBox` diizinkan di sana, dan `screenshot` menampilkan field sebagaimana
+aplikasi menggambarnya.
 
 Di web, `inputValue`, `isEnabled`, `isDisabled`, dan `isChecked`, serta matcher
 `expect` yang bersesuaian, membaca `<label>` sebagai kontrol yang dilabelinya
-dan elemen di dalam tombol sebagai tombol itu, seperti tindakan dan Playwright.
-Label dari field aman tidak memiliki nilai untuk dibaca.
+dan elemen di dalam tombol sebagai tombol itu. Widget yang memiliki nilainya
+sendiri, seperti meter di dalam radio, mempertahankan nilai itu. Label dari
+field aman tidak memiliki nilai untuk dibaca.
 
 <Fold>
 
@@ -1588,6 +1601,9 @@ const message = await screen.getByRole('alert').textContent();
   diikutkan, dan `<br>` terbaca sebagai spasi.
 - Node yang sendiri tidak dirender, seperti yang `display: none`, membaca teks
   DOM-nya, seperti `innerText`.
+- `<input>` bertipe `submit`, `button`, atau `reset` membaca `value`-nya, yaitu
+  keterangan yang ditampilkannya, seperti cara `getByText` dan `toHaveText`
+  milik Playwright membacanya.
 - Teks yang dirender oleh open shadow root disertakan, setelah anak milik host
   sendiri, seperti cara `toHaveText` milik Playwright membacanya. Teks closed
   root tidak disertakan.
@@ -1658,8 +1674,7 @@ membacanya), `identifier` (accessibility identifier dari developer, juga test
 id-nya), `description` (tidak disertakan bila sama dengan accessible name,
 yang dibaca `label`, seperti deskripsi field AppKit yang sering demikian),
 `placeholder`, dan `hint` (teks bantuannya), masing-masing bila dilaporkan
-aplikasi. Pada field kata sandi, `getAttribute` melempar `POLICY_DENIED`,
-seperti di setiap engine.
+aplikasi.
 
 #### `isVisible`
 
@@ -1774,7 +1789,7 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 
 - File ini adalah apa yang disimpan [`screen.screenshot`](#screen-screenshot),
   dipotong ke kotak kecocokan: artifact percobaan di bawah `screenshots/`,
-  dengan penyamaran dan kerapatan piksel yang sama.
+  dengan kerapatan piksel yang sama.
 - `label` bergabung dengan nama langkah dan nama file.
 - Fungsi ini mengembalikan jalur absolut file.
 - Kecocokan di-scroll ke pandangan lebih dulu. Yang lebih besar dari viewport
@@ -1790,7 +1805,7 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 | `LOCATOR_AMBIGUOUS` | Lebih dari satu kecocokan. |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | Scroll atau pengambilan gagal atau melewati batas waktu, seperti pada kecocokan web yang tidak pernah berhenti beranimasi. |
 | `UNSUPPORTED_CAPABILITY` | Engine tidak mengambil screenshot, atau menulis yang bukan PNG. |
-| `POLICY_DENIED` | Di iOS dan Android, field aman di layar tidak memiliki batas yang dapat disamarkan. Di Chromium, frame di halaman tidak dapat disamarkan, atau halaman berubah saat screenshot diambil. Seluruh screenshot ditahan. |
+| `POLICY_DENIED` | Di Electron, jendela memuat dokumen lain saat screenshot diambil. |
 
 #### `count`
 

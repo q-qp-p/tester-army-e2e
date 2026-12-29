@@ -113,9 +113,9 @@ závislosti a spusť klienta v adresáři projektu:
 </Tabs>
 
 V Codexu označ projekt jako důvěryhodný a v každém klientovi spusť novou
-relaci. Pokud tvůj cíl definuje `app.command`, relace spustí aplikaci a vypíše
-její URL a port. Konfigurace čte prostředí MCP serveru, ne shell tvého
-agenta.
+relaci. Pokud je tvá aplikace služba [`server()`](/reference/config#server),
+relace ji spustí a vypíše její URL. Konfigurace čte prostředí MCP serveru, ne
+shell tvého agenta.
 
 Pro `claude mcp add`, jiné správce balíčků a chybu `Connection closed` viz
 [Nastavení](/reference/mcp#setup). Bez `e2e.config.ts` otevře agent relaci
@@ -242,7 +242,7 @@ Když je zaregistrovaný `e2e mcp` (přes plugin nebo konfiguraci klienta), mů�
 agent ovládat nativní aplikaci v tvém počítači bez projektu nebo konfigurace
 e2e, například „otevři kalkulačku a spočítej 12 x 34“. Instrukce MCP serveru
 agentovi říkají, aby zavolal
-`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`, četl
+`open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "<app>"}}}}`, četl
 ovládací prvky jako text ze stromu přístupnosti a ovládal je, zatímco tvůj
 kurzor a klávesnice zůstanou u většiny aplikací volné. Funguje všude, kde
 běží [desktopový engine](/desktop), a první relace agentovi řekne, aby engine

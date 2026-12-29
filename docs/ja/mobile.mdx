@@ -43,22 +43,24 @@ agent-device、Xcode または Android SDK、ターゲットが指定する各�
 
 ## アプリを指定する
 
-ターゲットの `app.bundleId` に、アプリのバンドル ID またはパッケージ名を設定します。テストでは `app.open()` で起動し、`app.open({ restart: true })` で再起動します。
+アプリのバンドル ID またはパッケージ名を `mobile()` の `app.bundleId` に渡します。テストでは `app.open()` で起動し、`app.open({ restart: true })` で再起動します。
 
 ビルドを指定するには `appPath` を追加します。iOS は `.app` バンドル、Android は `.apk` です。
 
 ```ts
 {
   name: 'ios',
-  engine: mobile({ platform: 'ios' }),
-  app: {
-    bundleId: 'com.example.app',
-    appPath: './build/MyApp.app', // the iOS .app bundle
-  },
+  engine: mobile({
+    platform: 'ios',
+    app: {
+      bundleId: 'com.example.app',
+      appPath: './build/MyApp.app', // the iOS .app bundle
+    },
+  }),
 }
 ```
 
-デバイスのターゲットには、`bundleId`、`appPath`、または両方が必要です。エンジンは自動ではインストールしません。インストール済みデバイス（`context.metadata.deviceId`）を記憶する [`auto: true`](/fixtures#run-a-fixture-for-every-test) フィクスチャの中で、デバイスごとに 1 回 `app.install()` を呼んでください。パスを省略すると `app.appPath` をインストールします。`bundleId` がない場合は、ビルドがインストールしたアプリを起動します。
+`mobile()` には `app.bundleId`、`app.appPath`、または両方が必要です。エンジンは自動ではインストールしません。インストール済みデバイス（`context.metadata.deviceId`）を記憶する [`auto: true`](/fixtures#run-a-fixture-for-every-test) フィクスチャの中で、デバイスごとに 1 回 `app.install()` を呼んでください。パスを省略すると `app.appPath` をインストールします。`bundleId` がない場合は、ビルドがインストールしたアプリを起動します。
 
 CI での実行は [モバイルのジョブ](/ci#mobile-jobs) を参照してください。
 
@@ -67,11 +69,14 @@ CI での実行は [モバイルのジョブ](/ci#mobile-jobs) を参照して�
 `app.launchArguments` と `app.permissions` は、新たに起動するたびに適用されます。
 
 ```ts
-app: {
-  bundleId: 'com.example.app',
-  launchArguments: ['-e2e', 'YES'],
-  permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
-},
+engine: mobile({
+  platform: 'ios',
+  app: {
+    bundleId: 'com.example.app',
+    launchArguments: ['-e2e', 'YES'],
+    permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
+  },
+}),
 ```
 
 - 起動引数は、iOS ではプロセスの引数、Android では `am start` の引数です。オブジェクトを使うと各引数に名前を付けられ、`{ e2e: true }` は iOS では `-e2e YES`、Android では `--ez e2e true` になります。[リファレンス](/reference/mobile#launch-arguments-and-permissions)を参照してください。
@@ -79,7 +84,7 @@ app: {
 - iOS の `deny` は、確認画面を出さずにアプリへ拒否を伝えます。Android では権限を取り消すため、OS が再び確認します。
 - `permissions: 'all'` は、プラットフォームが設定できるすべての権限を許可します。Android ではアプリが宣言しているすべての実行時権限、iOS シミュレーターではランタイムが設定できるすべてのプライバシーサービス（位置情報は `always`）です。Android では `INTERNET` などインストール時に付与される権限はスキップされます。シミュレーターは通知の設定を拒否するため、その確認ダイアログは `context.alert('accept')` で許可してください。
 - 各テストは両方を適用する `app.open()` で始めてください。
-- ビルドモードを選ぶ引数は、アプリの識別に影響します。記録を分離するため、モードごとに別の `app.identity` を設定してください。
+- ビルドモードを選ぶ引数は、アプリの識別に影響します。記録を分離するため、モードごとに別のターゲット `appIdentity` を設定してください。
 
 1 つのテストだけに独自の値を使うには、`app.open()` に渡します。渡した各オプションはターゲットの値全体を置き換えます（`permissions: { camera: 'deny' }` はターゲットの他の権限を引き継ぎません）。渡さなかったオプションはターゲットの値を保持します。
 
@@ -108,27 +113,32 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 
 開発ビルド（`expo-dev-client`）は開発ランチャーで起動し、開発サーバーから JavaScript を読み込みます。
 iOS シミュレーターでは、次の起動引数でサーバーを直接開き、開発メニュー、初回案内シート、フローティングボタンを無効にします。
-`app.command` がサーバーを起動します。
+[`server()`](/reference/config#server) サービスがサーバーを起動します。`autoStart: false` を設定すると、
+`needs` でそのサービスを指定したターゲットをテストする実行だけがサーバーを起動します。
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 
+const metro = server({ executable: 'npx', args: ['expo', 'start', '--port', '8081'], port: 8081, host: 'localhost', readyPath: '/status', autoStart: false });
+
 export default {
+  services: { metro },
   targets: [
     {
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: [
-          '--initialUrl', 'http://localhost:8081',
-          '-EXDevMenuShowsAtLaunch', 'NO',
-          '-EXDevMenuIsOnboardingFinished', 'YES',
-          '-EXDevMenuShowFloatingActionButton', 'NO',
-        ],
-        command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
-        readyUrl: 'http://localhost:8081/status',
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: [
+            '--initialUrl', 'http://localhost:8081',
+            '-EXDevMenuShowsAtLaunch', 'NO',
+            '-EXDevMenuIsOnboardingFinished', 'YES',
+            '-EXDevMenuShowFloatingActionButton', 'NO',
+          ],
+        },
+      }),
+      needs: { metro },
     },
   ],
 } satisfies E2EConfig;
@@ -403,8 +413,8 @@ const app = { bundleId: 'com.example.app' };
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app },
-    { name: 'pixel', engine: mobile({ platform: 'android' }), app },
+    { name: 'iphone', engine: mobile({ app, platform: 'ios' }) },
+    { name: 'pixel', engine: mobile({ app, platform: 'android' }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
@@ -422,8 +432,11 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   targets: [{
     name: 'iphone',
-    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
-    app: { bundleId: 'com.example.app' },
+    engine: mobile({
+      platform: 'ios',
+      device: ['iPhone 17', 'iPhone 17 Pro'],
+      app: { bundleId: 'com.example.app' },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -458,7 +471,7 @@ AGENT_DEVICE_SESSION=qa bunx e2e run --target ios
 ```
 </CodeGroup>
 
-ターゲットはそのセッションのデバイス上で 1 ワーカーで実行され、実行終了後もセッションを開いたままにします。セッションを終了してしまうため `app.close()` は使えません。新しいプロセスで起動し直すには `app.open({ restart: true })` を使ってください。`mobile({ platform: 'ios', session: 'qa' })` で開いているセッションを指定することもできます。[`session`](/reference/mobile#session) を参照してください。
+ターゲットはそのセッションのデバイス上で 1 ワーカーで実行され、実行終了後もセッションを開いたままにします。セッションを終了してしまうため `app.close()` は使えません。新しいプロセスで起動し直すには `app.open({ restart: true })` を使ってください。`mobile({ platform: 'ios', session: 'qa', app: { bundleId: 'com.example.app' } })` で開いているセッションを指定することもできます。[`session`](/reference/mobile#session) を参照してください。
 
 ## エージェントのツール
 
@@ -473,20 +486,20 @@ import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
 const app = { bundleId: 'com.example.app' };
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app });
+const pixel = mobile({ platform: 'android', app });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app },
-    { name: 'pixel', engine: pixel, app },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: mobileTools(iphone, pixel) } },
 } satisfies E2EConfig;
 ```
 
 呼び出しは、現在の試行を実行しているエンジンに届きます。
-`open_app` と `alert` はデバイスの状態を変えるため、キャッシュのリプレイ中もライブ実行します。
+`open_app` と `alert` はデバイスの状態を変えるため、キャッシュのリプレイはそこで停止してエージェントに引き継ぎます。
 各ツールは [モバイルエンジンリファレンス](/reference/mobile#agent-tools) を参照してください。
 独自のツールを併用するには、[プロジェクトツール](/tools)を参照してください。
 
@@ -512,8 +525,8 @@ bunx agent-device devices --platform ios
 一覧にある名前または ID を `device` に指定します。
 
 ```ts
-mobile({ platform: 'ios', device: 'QA iPhone' })
-mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
+mobile({ platform: 'ios', device: 'QA iPhone', app: { bundleId: 'com.example.app' } })
+mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E', app: { bundleId: 'com.example.app' } })
 ```
 
 ID には、その一覧に表示される値を使います。iOS ではスマートフォンのハードウェア UDID（別の ID である `xcrun devicectl list devices` の Identifier 列ではありません）、Android では `adb devices` が一覧表示するシリアルです。同じモデルのスマートフォンが 2 台あるときは、ID で見分けてください。名前で指定すると、一致する最初のデバイスが選ばれます。`device` がない場合、ペアリング済みで USB・ネットワーク経由で到達できる iPhone や iPad、接続した Android 端末は起動済みとみなされ、起動済みシミュレーターと同じプールに入ります。
@@ -578,7 +591,7 @@ Limrun は、アプリの自動インストールとデバイスのクリーン�
 - [BrowserStack](/integrations/browserstack): `@e2e-dev/browserstack` の `browserstack()`
 - [E2B](/integrations/e2b) 上の Android: `@e2e-dev/e2b` の `e2b()`
 - [Revyl](/integrations/revyl): `@e2e-dev/revyl` の `revyl()`
-- [Argent Cloud](/integrations/argent) 上の iOS: `@e2e-dev/argent-cloud` の `argent()`
+- [Argent Cloud](/integrations/argent): `@e2e-dev/argent-cloud` の `argent()`
 
 それ以外のサービスでも、下の例の `hostedDevices` のように、数十行でプロバイダーを書けます。
 
@@ -591,7 +604,7 @@ mobile({
 
 - 各ワーカーは専用のセッションを借り、サービスは稼働中のセッションに課金します。
   `workers` はスイートが使い切れる数にしてください。
-- リプレイキャッシュは `app.bundleId` をキーにするため、ローカルの記録をホスト型デバイスでもリプレイできます。
+- リプレイキャッシュはデバイスをキーにしないため、同じターゲット名と `appIdentity` のもとでローカルの記録をホスト型デバイスでもリプレイできます。
 - 借りたデバイスもローカルと同じく、テストの時間計測前に並列でウォームアップします。
 
 <Accordion title="DeviceProvider のコントラクト">
@@ -616,13 +629,13 @@ export interface DeviceLease {
   readonly device?: string;
   /** Device to select inside that daemon by the id agent-device lists it under: a simulator UDID or an Android serial. */
   readonly deviceId?: string;
-  /** Bundle id or package the provider installed itself; skips the target's `app.appPath`. */
+  /** Bundle id or package the provider installed itself; skips the engine's `app.appPath`. */
   readonly installedApp?: string;
 }
 ```
 
 **`acquire`** は、ランナーのプロセスで全ワーカースロットに対して同時に実行されます。
-リクエストには `platform`、`runId`、`targetName`、`slot`、`slots`、`app`（ターゲットの `app.bundleId`）、
+リクエストには `platform`、`runId`、`targetName`、`slot`、`slots`、`app`（エンジンの `app.bundleId`）、
 解決済みの `appPath`、`agentDeviceVersion`（指定バージョンのデーモンを起動するサービス向け）、
 `projectRoot`、`env`、中断用の `signal`、レポーターに届く `log` が含まれます。
 
@@ -772,7 +785,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | `test.setup` でセッションを保存し、`session:` で復元 | ローカルの iOS シミュレーター（アプリコンテナ、App Groups、環境設定、シミュレーター全体のキーチェーン）とローカルの Android エミュレーターまたはデバイス（デバッグ可能ビルドでは `run-as` 経由、Google APIs エミュレーターでは root 経由の `/data/data/<package>`）、および `storage` を実装する任意の `DeviceProvider` で利用できます。事前にインストールされた逆 DNS 形式の `app.bundleId` が必要です。組み込みのローカルバックエンドは iOS 実機に対応しません（`storage` を持つ `DeviceProvider` は独自のデバイス対応範囲を決めます）。`storage` のないホスト型プロバイダーはセッションを保存できません。 |
 | シークレットの入力 | `type_secret` と `screen.getByLabel(...).fill(secret)` が、宣言済みシークレットを機密フィールドに入力します |
 | `--video` は WebM の画面録画を保存 | `--video` はデバイス画面を MP4 で保存します（`videoTouches: true` でタップを表示）。またはデバイスプロバイダー独自の録画を保持します |
-| キャッシュの基準はページのパス | キャッシュの基準は `<bundle id> / <screen title>` という場所です。iOS はナビゲーションバーのタイトル、またはバーがない場合は[先頭の見出し](/reference/mobile#replay-cache-on-a-device)を使います。Android はツールバーのタイトルを使います |
+| キャッシュの基準はページのパス | キャッシュの基準は `app / Settings` のようなアプリと画面タイトルです。iOS はナビゲーションバーまたは[先頭の見出し](/reference/mobile#capabilities)を使い、Android はツールバーを使います |
 
 ### デバイスの既知の制限
 

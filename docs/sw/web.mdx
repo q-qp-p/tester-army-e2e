@@ -1,25 +1,31 @@
 ---
 title: Wavuti
-description: "Fanyia test programu ya wavuti kwenye Chromium, Firefox, au WebKit kwa @e2e-dev/web, ikielekezwa kwenye URL yako au kwenye dev server ambayo runner inaiwasha, kwa ukubwa kadhaa wa viewport."
+description: "Fanyia test programu ya wavuti kwenye Chromium, Firefox, au WebKit kwa @e2e-dev/web."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
-keywords: [browser, Chromium, Firefox, WebKit, Safari]
+keywords: [browser, Chromium, Chrome, Firefox, WebKit, CDP]
 ---
 
-`@e2e-dev/web` huendesha test ndani ya kivinjari dhidi ya URL ya programu
-yako. Kwa [routes](/reference/web#route), [cookies](/reference/web#setcookies),
-[dialogs](/reference/web#ondialog), na
+`@e2e-dev/web` huendesha test kwenye Chromium, Firefox, na WebKit moja kwa moja
+kupitia CDP bila Playwright. Kwa [routes](/reference/web#route),
+[cookies](/reference/web#setcookies), [dialogs](/reference/web#ondialog), na
 [downloads](/reference/web#waitfordownload), angalia
 [marejeleo ya engine ya wavuti](/reference/web).
 
+`web()` hutumia Chromium kwa chaguo-msingi, ambayo inaendeshwa headless au
+headed. Weka `web({ browser: 'firefox' })` au `web({ browser: 'webkit' })`
+ili kuendesha headless kwenye macOS arm64, Linux x64, Linux arm64, au Windows
+x64. e2e hupakua kivinjari kilichosanidiwa kwenye uendeshaji wa kwanza.
+Angalia [Kusakinisha vivinjari](/reference/web#installing-browsers) kwa
+majukwaa, vyanzo vya kupakua, na usanidi wa CI.
+
 ## Kuwasha programu yako
 
-Weka URL ya programu yako kwenye `app` ya target. `screen.navigate('/path')`
-hutafsiriwa kulingana nayo:
+Pitisha URL ya programu yako kwa `web()` katika `app.url`.
+`screen.navigate('/path')` hutafsiriwa kulingana nayo:
 
 ```ts title="Target fragment"
-engine: web(),
-app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
+engine: web({ app: { url: process.env.APP_URL ?? 'http://localhost:3000' } }),
 ```
 
 URL isiyo na scheme hutumia HTTPS, au HTTP kwa host ya loopback. HTTP ya
@@ -29,130 +35,114 @@ seva.
 
 ### Mwache runner aiwashe
 
-Ongeza `app.command` na e2e itawasha dev server yako, itasubiri hadi
-`app.url` ijibu, na itaizima uendeshaji ukiisha (hata kukiwa na kushindwa
-au Ctrl-C):
+Tangaza dev server yako kama huduma ya [`server()`](/reference/config#server)
+na uifungue kwa `app: { service }`. e2e huiwasha kwenye port huru, husubiri
+hadi ijibu, na huizima uendeshaji ukiisha (hata kukiwa na kushindwa au
+Ctrl-C):
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 
-export default {
-  targets: [{
-    engine: web(),
-    app: {
-      url: process.env.APP_URL ?? 'http://localhost:3000',
-      command: {
-        executable: 'npm',
-        args: ['run', 'dev'],
-        reuseExisting: true,
-        log: '.e2e/logs/app.log',
-      },
-    },
-  }],
-} satisfies E2EConfig;
+export default defineConfig({
+  services: {
+    app: server({
+      executable: 'npm',
+      args: ({ port }) => ['run', 'dev', '--', '--port', String(port)],
+      log: '.e2e/logs/app.log',
+    }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
+});
 ```
 
 ```text
- ✓ target "web" command at http://localhost:3000/ ready 1.20s
+ service app  listening at http://127.0.0.1:53187/
+ service app  ready 1.20s
 ```
 
 | Chaguo | Kazi yake |
 | --- | --- |
-| `reuseExisting: true` | Tumia tena seva kwenye port isiyobadilika, kama ile iliyowashwa na [session ya MCP](/reference/mcp#running-tests-beside-a-session). Kwenye CI, e2e hupuuza chaguo hili na hushindwa ikiwa URL ya utayari tayari inajibu. Kwa checkout nyingi, [mwache runner achague port](#let-the-runner-pick-the-port). |
-| `log` | Hifadhi stdout na stderr kwenye faili inayohusiana na mradi. Kukiwa na startup timeout au kuondoka kusikotarajiwa, e2e hunukuu matokeo ya hivi karibuni kwa kuficha kwa kiasi. Faili iliyohifadhiwa haijafichwa chochote. |
-| `env` | Pitisha variables kwa programu, au zirudishe kutoka kwenye function inayosoma [huduma](/services) zako. |
+| `args`, `env` | Pitisha port kwa programu kutoka kwenye function ya sync au async ya `{ port, services }`. Zote mbili zinaweza kusoma [huduma](/services) zako. |
+| `port` | Tumia port isiyobadilika, kwa programu isiyoweza kupokea port. Bila hiyo, kila uendeshaji huchagua port huru, hivyo checkout kadhaa huendeshwa kwa wakati mmoja. |
+| `reuseExisting: true` | Pamoja na `port` isiyobadilika, tumia tena seva ambayo tayari inajibu hapo, kama ile iliyowashwa na [session ya MCP](/reference/mcp#running-tests-beside-a-session). Kwenye CI, e2e hupuuza chaguo hili na hushindwa ikiwa URL ya utayari tayari inajibu. |
+| `log` | Hifadhi stdout na stderr kwenye faili inayohusiana na mradi. Kukiwa na startup timeout au kuondoka kusikotarajiwa, e2e hunukuu mistari yake ya mwisho huku siri zilizosajiliwa zikiwa zimefichwa. Faili iliyohifadhiwa haijafichwa chochote. |
 | `inheritEnv` | e2e haipitishi mazingira yote ya host. Nakili variables zilizowekwa kwa jina au kiambishi: `['DATABASE_URL', 'STRIPE_*']`. `env` hushinda. |
+| `readyPath` | Njia ambayo e2e huikagua mara kwa mara hadi ijibu, kama endpoint ya afya. Chaguo-msingi ni `/`. |
 | `startupTimeout` | Ongeza muda ambao e2e husubiri programu ya polepole ijibu. |
-| `app.readyUrl` | Weka kando ya `command` ili kukagua endpoint ya afya badala ya `app.url`. |
 
-Angalia [marejeleo ya command](/reference/config#command) kwa kanuni za
+Angalia [marejeleo ya `server()`](/reference/config#server) kwa kanuni za
 utekelezaji, mazingira na timeout za chaguo-msingi, na kile ambacho vipande
 vya log hujumuisha na kuficha.
 
 <Note>
 Ili kuwasha database, mock ya API, au dependency nyingine kabla ya programu,
-iongeze kama [huduma](/services).
+iongeze kama [huduma](/services) pia.
 </Note>
 
-### Mwache runner achague port
+### Checkout kadhaa kwa wakati mmoja
 
-Tumia port `0` kuendesha checkout nyingi bila migongano ya port. e2e
-huchagua port iliyo wazi na huweka `{port}` ndani ya `args` na `env`:
+<a id="let-the-runner-pick-the-port" />
 
-```ts title="Target fragment"
-engine: web(),
-app: {
-  url: 'http://127.0.0.1:0',
-  command: { executable: 'pnpm', args: ['dev', '--port', '{port}'], env: { PORT: '{port}' } },
-},
-```
+`server()` isiyo na `port` hupata port huru kila uendeshaji, hivyo checkout
+hazigongani kamwe. Maingizo ya replay cache hutumia key ya `service:app`, si
+port, hivyo yanaendelea kushirikiwa.
 
-- Andika `127.0.0.1` au `[::1]`, anwani ambayo amri inaifunga.
-  `localhost:0` inakataliwa.
-- Test husoma URL yenye port halisi kutoka `app.baseUrl`.
-- Maingizo ya cache hubaki halali port ikibadilika.
-- `reuseExisting` haifanyi kazi na port `0`.
 - Dev server ya Next.js inahitaji ingizo la `allowedDevOrigins` kwa host.
   Angalia [Next.js](/frameworks/nextjs#fix-next-js-problems).
 
-Angalia [port huru](/reference/config#free-ports).
+Angalia [port](/reference/config#free-ports).
 
 ## Preview zilizolindwa
 
-Tumia `headers` kufungua preview iliyolindwa au kuruka ukurasa wa onyo wa
+Tumia `app.headers` kufungua preview iliyolindwa au kuruka ukurasa wa onyo wa
 tunnel. Kwa mfano, preview ya Vercel hupokea header ya kupita ulinzi:
 
 ```ts title="Target fragment"
+appIdentity: 'storefront',
 engine: web({
-  headers: {
-    'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+  app: {
+    url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
+    headers: {
+      'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+    },
   },
 }),
-app: {
-  url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
-  identity: 'storefront',
-},
 ```
 
-Kivinjari hutuma `headers` kwenye maombi yanayoanzia kwenye origin ya
-`app.url` pekee, na huziendeleza kwenye redirect kwenda origin yoyote. Ili
-kujumuisha origin nyingine, kama host ya API iliyo nyuma ya lango lile lile,
-iorodheshe kwenye `credentialOrigins` (angalia
+Kivinjari hutuma `app.headers` kwenye origin ya `app.url` pekee, na huziondoa
+redirect inapotoka kwenye origin hiyo. Ili kujumuisha origin nyingine, kama
+host ya API au lengo la redirect lililo nyuma ya lango lile lile, iorodheshe
+kwenye `app.credentialOrigins` (angalia
 [vitambulisho vya maombi](/reference/security#request-credentials)). Kwa
-ngrok, tumia `'ngrok-skip-browser-warning': '1'`. Kuweka `app.identity`
-huweka key za replay cache bila kubadilika URL za preview zikibadilika.
+ngrok, tumia `'ngrok-skip-browser-warning': '1'`. Weka `appIdentity` ya
+target ili kutumia tena rekodi URL za preview zikibadilika.
 
 <Note>
-Kuweka `headers` huzima HTTP cache ya kivinjari na huzuia service workers.
+Kuweka `app.headers` huzima HTTP cache ya kivinjari na huzuia service workers.
 </Note>
 
 Kwa HTTP basic auth, weka `app.basicAuth`. Hujibu `401` kutoka `app.url` na
-origin yoyote iliyo kwenye `credentialOrigins` (kwenye WebKit, kutoka origin
-yoyote ikiwa mojawapo inatumia port ya chaguo-msingi au host ya IPv6). Tangaza
-nenosiri chini ya `secrets` na upitishe `secrets.get(name)` ili e2e iliweke
-nje ya ripoti, log, na maingizo ya modeli:
+origin yoyote iliyo kwenye `app.credentialOrigins`. Nenosiri ni string ya
+kawaida, na `web()` huliweka nje ya ripoti, log, na maingizo ya modeli yenyewe:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
-import { secrets } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
     {
-      engine: web(),
-      app: {
-        url: 'https://staging.example.com',
-        basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      },
+      engine: web({
+        app: {
+          url: 'https://staging.example.com',
+          basicAuth: { username: 'preview', password: process.env.PREVIEW_PASSWORD },
+        },
+      }),
     },
   ],
-  secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
-
-Nenosiri la string ya kawaida pia hufanya kazi, na hufichwa kwa njia ile ile.
 
 ## Viewport
 
@@ -173,21 +163,22 @@ const app = { url: 'http://localhost:3000' };
 
 export default {
   targets: [
-    { name: 'desktop', engine: web(), app },
-    { name: 'tablet', engine: web({ viewport: { width: 820, height: 1180 } }), app },
-    { name: 'phone', engine: web({ browser: 'webkit', viewport: { width: 390, height: 844 } }), app },
+    { name: 'desktop', engine: web({ app }) },
+    { name: 'tablet', engine: web({ app, viewport: { width: 820, height: 1180 } }) },
+    { name: 'phone', engine: web({ app, viewport: { width: 390, height: 844 } }) },
   ],
 } satisfies E2EConfig;
 ```
 
 Kila test huendeshwa kwenye kila target, ikiwa na matokeo tofauti kwa kila
 jina la target, isipokuwa chaguo lake la
-[`targets`](#scoping-a-test-to-one-size) litaje baadhi. Kila retry huanza kwa
-ukubwa wa target.
+[`targets`](#scoping-a-test-to-one-size) litaje baadhi, au target itaje
+[`tests`](/reference/config#targets), `grep`, au `grepInvert` zake yenyewe.
+Kila retry huanza kwa ukubwa wa target.
 
 - Endesha ukubwa mmoja kwa `npx e2e run --target phone`. Orodhesha jozi za
   test na target kwa `npx e2e list`.
-- Target zinazotangaza `app.command` ile ile hushiriki dev server moja.
+- Target zinazofungua `app: { service }` ile ile hushiriki dev server moja.
 - Target ya kifaa inaweza kukaa kwenye orodha ile ile. Angalia
   [Marejeleo ya engine ya simu](/reference/mobile).
 
@@ -198,7 +189,7 @@ CSS. Ikiwa 2, ukurasa huonyeshwa kama kwenye skrini ya Retina, na picha za
 skrini zinazohifadhiwa huwa mara mbili ya ukubwa wa viewport kila upande:
 
 ```ts title="Target fragment"
-{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+{ name: 'retina', engine: web({ app, deviceScaleFactor: 2 }) }
 ```
 
 Kipimo hicho hakibadilishi picha ambayo modeli husoma wala ile ambayo
@@ -212,7 +203,7 @@ katika uendeshaji wa headed, au kwa hosted browser ambayo mwonekano wake hai
 ungeonyesha ukurasa wa 1280 kwa 720 kwenye kona moja:
 
 ```ts title="Target fragment"
-{ name: 'window', engine: web({ viewport: null }), app }
+{ name: 'window', engine: web({ app, viewport: null }) }
 ```
 
 Kuwasha kivinjari cha headed kwenye kompyuta yako hufungua dirisha dogo.
@@ -287,25 +278,23 @@ hurekodi skrini nzima badala yake.
 
 Chromium ya headless hukataa ruhusa ambayo target haijatoa, hivyo
 `navigator.clipboard.writeText` hushindwa hata baada ya kubofya. Ili
-kuiruhusu programu kutumia clipboard, toa ruhusa hiyo kwenye target:
+kuiruhusu programu kutumia clipboard, toa ruhusa hiyo ndani ya `web({ app })`:
 
 ```ts
 {
-  engine: web(),
-  app: {
+  engine: web({ app: {
     url: 'http://localhost:3000',
     permissions: { 'clipboard-read': 'grant', 'clipboard-write': 'grant' },
-  },
+  } }),
 }
 ```
 
 - Ruhusa hutumika kwa kila ukurasa na origin ya target hiyo.
 - Target za wavuti hukubali `'grant'` pekee (acha ruhusa nje badala ya
   kupitisha `'deny'` au `'reset'`).
-- Majina ya ruhusa hufuata orodha ya Playwright na hutofautiana kulingana na
-  kivinjari. Angalia [`permissions`](/reference/config#permissions).
-- `permissions: 'all'` hutoa kila ruhusa ambayo kivinjari cha target
-  kinaiunga mkono.
+- [`permissions`](/reference/config#permissions) huorodhesha majina hayo.
+- `permissions: 'all'` hutoa kila ruhusa iliyoorodheshwa kwa kivinjari
+  kilichowashwa au kilichounganishwa.
 
 ## Fanya kazi na popup au tab mpya
 

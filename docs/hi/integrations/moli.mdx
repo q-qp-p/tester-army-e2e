@@ -36,8 +36,7 @@ export default {
   targets: [
     {
       name: 'moli',
-      engine: web({ browser: moli() }),
-      app: { url: 'http://localhost:3000' },
+      engine: web({ browser: moli(), app: { url: 'http://localhost:3000' } }),
     },
   ],
 } satisfies E2EConfig;

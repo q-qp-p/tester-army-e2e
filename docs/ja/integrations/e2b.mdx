@@ -6,7 +6,7 @@ description: "@e2e-dev/e2b の e2b() と e2bBrowsers() プロバイダーを使�
 
 `@e2e-dev/e2b` は [E2B](https://e2b.dev) サンドボックスでターゲットを実行します。
 [デバイスプロバイダー](/mobile#hosted-devices)の `e2b()` は Android 16 を、
-`@e2e-dev/e2b/web` の[ブラウザプロバイダー](/reference/web) `e2bBrowsers()` は Chromium を実行します。
+`@e2e-dev/e2b/web` の[ブラウザプロバイダー](/reference/web#hosted-browsers) `e2bBrowsers()` は Chromium を実行します。
 テストを書き換える必要はありません。
 
 ## 認証
@@ -19,7 +19,7 @@ description: "@e2e-dev/e2b の e2b() と e2bBrowsers() プロバイダーを使�
 ## Android ターゲットを実行する
 
 各ワーカーには専用の Android サンドボックスが割り当てられます。約 15〜45 秒で、`.apk` をインストールした状態のサンドボックスが使えるようになります。
-プロバイダーは `device.installApp()` と同様に agent-device 経由で `.apk` をインストールし、
+プロバイダーは `app.install()` と同様に agent-device 経由で `.apk` をインストールし、
 実行終了時にサンドボックスを削除します。
 
 <Tip>
@@ -53,8 +53,7 @@ export default {
   targets: [
     {
       name: 'android',
-      engine: mobile({ platform: 'android', device: e2b() }),
-      app: { bundleId: 'com.example.app', appPath: 'build/app-debug.apk' },
+      engine: mobile({ platform: 'android', device: e2b(), app: { bundleId: 'com.example.app', appPath: 'build/app-debug.apk' } }),
     },
   ],
   workers: 4,
@@ -67,7 +66,7 @@ export default {
 
 各ワーカーには専用の Chromium サンドボックスが割り当てられ、ローカル実行と同様に、各試行はその中の新しいブラウザコンテキストを使います。
 `scope: 'attempt'` の場合は、代わりに各試行に新しいサンドボックスが割り当てられます
-（[このスコープの制限](/reference/web)）。
+（[このスコープの制限](/reference/web#pick-a-lease-scope)）。
 
 Web エンジンとともに連携パッケージをインストールします。
 
@@ -85,8 +84,8 @@ bun add -d e2e @e2e-dev/web @e2e-dev/e2b e2b
 ```
 </CodeGroup>
 
-Playwright イメージからブラウザテンプレートを一度ビルドします。
-`@e2e-dev/web` が使う Playwright バージョンのイメージタグを使い、次の例のようにテンプレートに 4 GB のメモリを割り当ててください。
+Chromium が含まれる Playwright イメージからブラウザテンプレートを一度ビルドします。
+次の例のようにテンプレートに 4 GB のメモリを割り当ててください。
 
 ```ts title="build-template.ts"
 import { Template, defaultBuildLogger } from 'e2b';
@@ -111,8 +110,7 @@ export default {
   targets: [
     {
       name: 'e2b-web',
-      engine: web({ browser: e2bBrowsers() }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: e2bBrowsers(), app: { url: 'https://staging.example.com' } }),
     },
   ],
   workers: 4,
@@ -161,7 +159,7 @@ export default {
   <Card title="ホスト型デバイス" icon="mobile" href="/mobile#hosted-devices">
     デバイスプロバイダーのリースの仕組みを説明します。
   </Card>
-  <Card title="ホスト型ブラウザ" icon="globe" href="/reference/web">
+  <Card title="ホスト型ブラウザ" icon="globe" href="/reference/web#hosted-browsers">
     ブラウザプロバイダーのリースの仕組みを説明します。
   </Card>
 </CardGroup>

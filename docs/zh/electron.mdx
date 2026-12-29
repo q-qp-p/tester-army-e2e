@@ -44,8 +44,7 @@ export default {
   targets: [
     {
       name: 'electron',
-      engine: electron(),
-      app: { appPath: '.', launchArguments: ['--no-update-check'] },
+      engine: electron({ app: { appPath: '.', launchArguments: ['--no-update-check'] } }),
     },
   ],
   credentials: {
@@ -330,14 +329,14 @@ xvfb-run --auto-servernum bunx e2e run
 | 长按 | 默认按住 800 ms，而网页端为 500 ms |
 | CSS 选择器 | `screen.locator()` 会在窗口文档及其 shadow root 中逐根查找，但不会进入 iframe。通过脚本附加的关闭 shadow root 会被查找；声明式关闭 shadow root（`shadowrootmode="closed"`）不会被查找，在应用启动期间附加的也可能漏查 |
 | 大型窗口 | 窗口中元素超过 50,000 个时，定位器会失败 |
-| 渲染进程崩溃 | 窗口崩溃后，读取操作会持续失败，直到你使用 `screen.reload()` 重新加载该窗口或重启应用 |
+| 渲染进程崩溃 | 窗口崩溃后，读取和输入操作会持续失败，直到你使用 `screen.reload()` 重新加载该窗口或重启应用 |
 | 控制台与错误 | [`app.logs`](/reference/app#logs) 会捕获每个窗口和主进程的控制台消息，主进程行带有 `[main] ` 前缀。[`app.errors`](/reference/app#errors) 会捕获每个窗口的未捕获错误和渲染进程崩溃 |
 
 完整列表请参阅 [Electron 上的行为](/reference/electron#behavior-on-electron)。
 
 ## 安全
 
-应用运行在隔离的环境变量中；密码字段不会被读取，且在截图中会被涂黑；导航到应用目录之外的本地文件时，该窗口不会被观察或截图。每次测试期间，主进程会监听一个未鉴权的回环端口供 `app.evaluate()` 使用。详情请参阅[安全](/reference/electron#security)。
+应用运行在隔离的环境中，且密码字段绝不会被读取。离开应用目录并导航到其他本地文件的窗口会像普通页面一样被观察、截图并记录日志。每次测试期间，主进程会监听一个未鉴权的回环端口供 `app.evaluate()` 使用。详情请参阅[安全](/reference/electron#security)。
 
 ## 限制
 

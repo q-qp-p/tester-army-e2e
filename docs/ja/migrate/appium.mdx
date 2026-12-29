@@ -42,8 +42,8 @@ iOS シミュレーター、Android エミュレーター、接続された実�
 
 | Appium | e2e |
 | --- | --- |
-| `platformName`, `appium:automationName` | `mobile({ platform: 'ios' })` または `'android'` |
-| `appium:deviceName`, `appium:udid` | `mobile({ device: 'iPhone 17' })`。名前、シミュレーターの UDID、`emulator-5554` などのシリアル。実機は名前で指定 |
+| `platformName`, `appium:automationName` | `mobile()` の `platform: 'ios'` または `'android'` |
+| `appium:deviceName`, `appium:udid` | `mobile()` の `device: 'iPhone 17'`。名前、シミュレーターの UDID、`emulator-5554` などのシリアル。実機は名前で指定 |
 | `appium:app` | `app: { appPath }`。ビルドは自分でインストールします。[対象アプリの指定](/mobile#point-at-your-app)を参照 |
 | `appium:bundleId`, `appium:appPackage` | `app: { bundleId }`。`app.open()` が起動するアプリ |
 | `appium:processArguments`, `appium:optionalIntentArguments` | `app.launchArguments`。文字列のリスト、または引数名から値へのオブジェクト |
@@ -64,23 +64,28 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'ios/build/MyApp.app',
-        launchArguments: ['-e2e', 'YES'],
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'ios',
+        device: 'iPhone 17',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'ios/build/MyApp.app',
+          launchArguments: ['-e2e', 'YES'],
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'android/app/build/outputs/apk/release/app-release.apk',
-        launchArguments: ['--ez', 'e2e', 'true'],
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'android/app/build/outputs/apk/release/app-release.apk',
+          launchArguments: ['--ez', 'e2e', 'true'],
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -120,7 +125,8 @@ test('signs in', async ({ app, screen }) => {
 - 操作は対象要素を待ち、アサーションは再試行するため、明示的な待機は不要になります。
 
 スクリプト化した一連のタップが頻繁に壊れる箇所は、1 つの `agent.act` のゴールに置き換えられます。
-[リプレイキャッシュ](/cache)は後続の検証が成功した時点で操作を記録し、次回はモデルを呼ばずに再生します。
+[リプレイキャッシュ](/cache)は、そのステップが動作を証明するチェックを伴って成功した時点で操作を記録し、
+次回はモデルを呼ばずに再生します。
 パスワードは、モデルに渡されない[認証情報の設定](/authentication)に入れます。
 
 ```ts
@@ -203,7 +209,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `driver.isKeyboardShown()` | `screen.keyboard.isShown()`。現在の画面をそのまま読むので、キーボードを開閉する操作の直後は `expect.poll` でポーリングする |
 | `driver.getPageSource()` | `screen.tree()`。表示するなら `screen.debug()` |
 | `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport)。iOS ではポイント、Android ではデフォルトで[密度非依存ピクセル（dp）](/reference/mobile#coordinates)の `{ width, height }` |
-| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`、`locator.screenshot('label')`。機密フィールドはマスキング |
+| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`、`locator.screenshot('label')` |
 | `startRecordingScreen()`, `stopRecordingScreen()` | `screen.startRecording()`、`screen.stopRecording()`、または `npx e2e run --video` |
 | `mobile: setPermission`, `mobile: changePermissions` | アプリ起動前に `context.setPermission('camera', 'grant')`。1 回につき 1 つ |
 | `driver.acceptAlert()`, `driver.dismissAlert()` | `context.alert('accept')`、`context.alert('dismiss')` |

@@ -18,7 +18,7 @@ description: "`defineEngine` で `e2e/engine` 契約を実装し、`screen`、`a
 | 担当 | 責任範囲 |
 | --- | --- |
 | ランナー | 収集、ターゲット、リトライ、フック、セッション。検索とアサーションのポーリング、一致がひとつだけであることの厳密な確認、ステップ記録、タイムアウト。エージェントの計画、プロンプト、予算、ステップ履歴。ツールの認可、シークレットの解決、多層防御としての秘匿 |
-| エンジン | その時点の 1 回の検索、1 回のノード読み取り。ノードの操作可否と入力の送出。プロセス、ページ、デバイスの仕組み。機密の観測内容を取得元でマスキングする処理 |
+| エンジン | その時点の 1 回の検索、1 回のノード読み取り。ノードの操作可否と入力の送出。プロセス、ページ、デバイスの仕組み。機密の値を観測内容から省く処理 |
 
 `locate` は現在の一致を即座に返すか、空配列を返します。検索をリトライしたり、複数一致を拒否したりしないでください。
 
@@ -35,19 +35,16 @@ description: "`defineEngine` で `e2e/engine` 契約を実装し、`screen`、`a
 ```ts title="src/index.ts" expandable
 import { ConfigurationError, defineEngine, resolveExpression } from '@e2e-dev/core/engine';
 
-export function hyperdrive(options: { device: string }) {
+export function hyperdrive(options: { device: string; app: { bundleId: string } }) {
+  const { bundleId } = options.app;
+  if (typeof bundleId !== 'string' || bundleId === '') throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive() needs app.bundleId');
   return defineEngine({
     name: 'hyperdrive',
     version: '1.0.0',
     platform: 'ios',
-    validate(app, { fileApp }) {
-      if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive cannot open a local file');
-      if (typeof app['bundleId'] !== 'string') throw new ConfigurationError('INVALID_CONFIG', 'app.bundleId is required');
-      return { appIdentity: app['bundleId'] };
-    },
-    async start({ app, signal }) {
+    appIdentity: () => bundleId,
+    async start({ signal }) {
       const device = await connectDevice(options.device, { signal });
-      const bundleId = String(app.declared['bundleId']);
       return {
         async launch({ signal, onEvent }) {
           const session = await device.createSession({ signal });
@@ -88,14 +85,16 @@ export function hyperdrive(options: { device: string }) {
 ```
 
 ```ts title="e2e.config.ts"
-targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { bundleId: 'com.example.app' } }],
+targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16', app: { bundleId: 'com.example.app' } }) }],
 ```
 
 - `version` は必須です。レポートに名前が記録され、保存済みセッションは保存したバージョンでのみ復元されます。リプレイキャッシュのキーには使いません。
 - すべての操作は `launch` が返すハンドルのメンバーであり、最後に `EngineCall`（`signal`、`timeoutMs`、`origin`、`screenId`）を受け取ります。アプリセッションなど操作間で共有する状態は、ハンドルのクロージャーまたはクラスインスタンスに保持します。
 - ランナーはハンドルを開く際に機能グループを検証します（たとえば `perform` と `actions` の組、`get` と `set` の両方を備えた `storage`、`screenshot` と動画フックの組を備えた `artifacts`）。不完全なグループは `ENGINE_FAILURE` で失敗します。ハンドルではなくエンジン側に操作を宣言すると、設定の読み込み時に `INVALID_CONFIG` になります。
 - `locate` は `screen` のクエリに応答します。エクスポートされている `resolveExpression` は、セマンティックツリーに標準のクエリルールを適用します。
-- テスト対象のアプリは、エンジンオプションではなくターゲットの `app` で指定します。`validate` が設定読み込み時に検証し、ランナーはそのエラーにターゲット名を前置します。`provision` と `start` には `app` として渡され、検証したフィールドは `app.declared` の下に入ります。
+- ファクトリーはテスト対象のアプリを `app` オプションで受け取り、呼び出し時に検証します。これにより、エンジンが駆動できないアプリを含む設定は読み込み時に失敗します。ターゲットの `environment` と `needs` はエンジンには渡りません。`server()` サービスが実行するアプリを開くには、`service` にサービス名を指定し、`start` で `services` からその `url` を読み取ります。`defineEngine` はリテラル名を保持し、ファクトリーの戻り値型で [`EngineService<Name, Value>`](/reference/engine#defineengine) を拡張すると、単体の `launch()` でもその値を渡せるようになります。
+- `appIdentity` は必須で、異なるアプリが記録や保存済みセッションを共有しないようにアプリを識別します。どのチェックアウトでも同じ値を返し、認証情報は含めず、パスで指定するアプリには [`portableAppPath`](/reference/engine#app-identity) を使ってください。ターゲット自身の `appIdentity` がこれを上書きします。
+- エンジンが画面を隠す必要がある場合は、`observe` と `artifacts.screenshot` から `POLICY_DENIED` の `ConfigurationError` を投げてください。`call.origin` が `'agent'` のときは `locate` からも投げます。テスト向けには `locate` から投げるか、テスト自身のロケーターに画面を読ませることができます。その画面の `snapshot` イベントは送出しないでください。
 
 ## 機能
 
@@ -109,13 +108,13 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 | `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | `screen.navigate()`、`screen.back()`、`app.open()`、`app.close()`、`context.storage.clear()`、およびエージェントの `navigate`、`back`、`resize_viewport` アクション |
 | `info(call)` | `{ device: 'iPhone 16' }` のような、トレースページに表示するデバイスやブラウザの情報 |
 
-`validate(app, options)` はハンドルではなくエンジンに配置します。設定読み込み時にターゲットの `app` を検証し、プラットフォームに必要なフィールドが欠けている場合や駆動できないフィールドがある場合は `INVALID_CONFIG` を投げます。
+URL を開くハンドルは、アプリの URL である `baseUrl` を宣言します。これによりリプレイがページをパスで照合できます。[アプリ](/reference/engine#app)を参照してください。
 
 ポインター操作、`keyboard`、`screens`、`storage`、`artifacts`、`extend` もハンドルの任意メンバーです。`perform`、`locate`、`performAt`、`keyboard`、`screens` には `observe` が必要です。エージェントに提供されるのは、宣言した種類で有効になるツールだけです。すべてのメンバーと各種類が有効にするツールの一覧は、[`e2e/engine` の `EngineSessionHandle`](/reference/engine#enginesessionhandle) を参照してください。
 
 エージェントとロケーターの操作は、どちらも `LocatorAction` として `perform` に届きます。特定のノードで宣言済みの操作を実行できない場合は、`UNSUPPORTED_CAPABILITY` を投げてください。
 
-`navigate` はテストやエージェントが書いたままの `{ url }` を受け取ります。エンジンは相対パスを `app.base`（または独自のリンクベース）に対して解決し、プラットフォームの URL スキームルールを適用します。
+`navigate` はテストやエージェントが書いたままの `{ url }` を受け取ります。エンジンは `resolveNavigationUrl` で相対パスをアプリの URL（または独自のリンクベース）に対して解決し、プラットフォームの URL スキームルールを適用します。
 
 `app.open()` と `app.close()` のために、ハンドルに `openApp(options, call)` と `closeApp(call)` を実装します。テストがアプリを開くか遷移するまで、アプリは閉じたままにします。すでに起動しているアプリは、`options.restart` が true でない限り前面に出し、true の場合は再起動します。終了や再起動でもストレージは保持してください。すべての画面読み取りと操作でアプリの状態を確認し、閉じている場合はリトライ不可の `EngineError`（コード `INVALID_STATE`）を投げます。コアはこれを `APP_NOT_OPEN` として報告します。
 
@@ -176,9 +175,9 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 
 ## シークレットを扱う
 
-シークレットの入力は、別の機能フラグなしで `sensitive: true` の付いた `fill` 操作としてエンジンに届きます。エージェントの `type_secret` では、ランナーがすでに認証情報、観測結果、フィールドを検証済みです。テストの `fill(secret)` ではこれらの[検証](/reference/security#secret-fills)を省略します。安全に入力を処理するか、`UNSUPPORTED_CAPABILITY` を投げてください。入力後のスクリーンショットも、[機密フィールドをマスキング](/reference/security#screenshots-after-a-secret-fill)した状態でモデルへ送られます。
+シークレットの入力は、別の機能フラグなしで `sensitive: true` の付いた `fill` 操作としてエンジンに届きます。エージェントの `type_secret` では、ランナーがすでに認証情報、観測結果、フィールドを検証済みです。テストの `fill(secret)` ではこれらの[検証](/reference/security#secret-fills)を省略します。安全に入力を処理するか、`UNSUPPORTED_CAPABILITY` を投げてください。入力後のスクリーンショットも、[マスキングなし](/reference/security#screenshots-after-a-secret-fill)でモデルへ送られます。
 
-ターゲットの `app` が `basicAuth` を宣言している場合、`launch` は解決済みの `basicAuth: { username, password }` を受け取ります。ランナーはパスワードと `username:password` の base64 表現を秘匿対象として登録済みなので、そのままアプリへ渡してください。契約上、エンジンが `secrets.get()` ハンドルを解決する手段は他にありません。エンジンオプションに渡された場合は、`isSecret` で検出して `INVALID_CONFIG` で拒否してください。
+アプリの HTTP Basic パスワードなど、ファクトリーが受け取る認証情報は通常の文字列です。エンジンの [`redactions()`](/reference/engine#engine) フックから返すと、ランナーが設定読み込み時に読み取り、出力、レポート、セッション内でユーザーの `config.secrets` とともに置き換えます。それでもイベント、エラー、通知には含めないように自分で注意してください。契約上、エンジンが `secrets.get()` ハンドルを解決する手段はありません。エンジンオプションに渡された場合は、`isSecret` で検出して `INVALID_CONFIG` で拒否してください。
 
 ## ストレージは認証情報として扱う
 

@@ -23,7 +23,7 @@ UI प्लेटफ़ॉर्म से जोड़ता है। कि�
 | ज़िम्मेदार | क्या संभालता है |
 | --- | --- |
 | रनर | कलेक्शन, टारगेट, रीट्राई, हुक, सेशन। क्वेरी और असर्शन पोलिंग, सख़्त सिंगल-मैच चेक, स्टेप रिकॉर्डिंग, टाइमआउट। एजेंट प्लानिंग, प्रॉम्प्ट, बजट, लेजर। टूल ऑथराइज़ेशन, सीक्रेट रिज़ॉल्व करना, डिफ़ेंस-इन-डेप्थ रेडैक्शन |
-| इंजन | तुरंत होने वाली एक क्वेरी, एक नोड रीड। एक नोड की एक्शनेबिलिटी और इनपुट डिस्पैच। प्रोसेस, पेज और डिवाइस के मैकेनिक्स। सिक्योर ऑब्ज़र्वेशन की सोर्स मास्किंग |
+| इंजन | तुरंत होने वाली एक क्वेरी, एक नोड रीड। एक नोड की एक्शनेबिलिटी और इनपुट डिस्पैच। प्रोसेस, पेज और डिवाइस के मैकेनिक्स। ऑब्ज़र्वेशन से सिक्योर वैल्यू बाहर रखना |
 
 `locate` तुरंत मौजूदा मैच लौटाता है, या खाली ऐरे। क्वेरी को रीट्राई न करें और न
 ही एक से ज़्यादा मैच को रिजेक्ट करें।
@@ -50,19 +50,16 @@ JSON-सेफ़ हैं। इंजन में सिर्फ़ स्�
 ```ts title="src/index.ts" expandable
 import { ConfigurationError, defineEngine, resolveExpression } from '@e2e-dev/core/engine';
 
-export function hyperdrive(options: { device: string }) {
+export function hyperdrive(options: { device: string; app: { bundleId: string } }) {
+  const { bundleId } = options.app;
+  if (typeof bundleId !== 'string' || bundleId === '') throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive() needs app.bundleId');
   return defineEngine({
     name: 'hyperdrive',
     version: '1.0.0',
     platform: 'ios',
-    validate(app, { fileApp }) {
-      if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive cannot open a local file');
-      if (typeof app['bundleId'] !== 'string') throw new ConfigurationError('INVALID_CONFIG', 'app.bundleId is required');
-      return { appIdentity: app['bundleId'] };
-    },
-    async start({ app, signal }) {
+    appIdentity: () => bundleId,
+    async start({ signal }) {
       const device = await connectDevice(options.device, { signal });
-      const bundleId = String(app.declared['bundleId']);
       return {
         async launch({ signal, onEvent }) {
           const session = await device.createSession({ signal });
@@ -103,7 +100,7 @@ export function hyperdrive(options: { device: string }) {
 ```
 
 ```ts title="e2e.config.ts"
-targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { bundleId: 'com.example.app' } }],
+targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16', app: { bundleId: 'com.example.app' } }) }],
 ```
 
 - `version` ज़रूरी है। रिपोर्ट में इसका नाम आता है, और सेव किया गया सेशन सिर्फ़
@@ -120,10 +117,24 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
   समय `INVALID_CONFIG` देता है।
 - `locate` `screen` क्वेरी का जवाब देता है। एक्सपोर्ट किया हुआ `resolveExpression`
   सिमैंटिक ट्री पर स्टैंडर्ड क्वेरी नियम लगाता है।
-- जिस ऐप को टेस्ट किया जा रहा है, वह टारगेट का `app` है, कोई इंजन ऑप्शन नहीं।
-  `validate` कॉन्फ़िग लोड होते समय इसकी जाँच करता है, और रनर इसके एरर के आगे
-  टारगेट का नाम जोड़ देता है। `provision` और `start` को यह `app` के रूप में मिलता
-  है, और आपने जो फ़ील्ड जाँचे हैं वे `app.declared` में होते हैं।
+- फ़ैक्टरी टेस्ट होने वाले ऐप को अपने `app` ऑप्शन में लेती है और कॉल होने पर उसकी
+  जाँच करती है, ताकि ऐसा कॉन्फ़िग जिसमें इंजन उस ऐप को न चला सके, लोड होते समय ही
+  फ़ेल हो जाए। टारगेट का `environment` और `needs` कभी इंजन तक नहीं पहुँचते। किसी
+  `server()` सर्विस से चलने वाले ऐप को खोलने के लिए `service` में उस सर्विस का नाम
+  दें और `start` में `services` से उसका `url` पढ़ें। `defineEngine` लिटरल नाम बनाए
+  रखता है, और अपनी फ़ैक्टरी के रिटर्न टाइप में
+  [`EngineService<Name, Value>`](/reference/engine#defineengine) एक्सटेंड करने से
+  स्टैंडअलोन `launch()` वह वैल्यू पास करता है।
+- `appIdentity` ज़रूरी है और ऐप को नाम देती है ताकि अलग-अलग ऐप रिकॉर्डिंग या सेव
+  किए हुए सेशन शेयर न करें। हर चेकआउट में एक ही वैल्यू लौटाएँ, क्रेडेंशियल बाहर
+  रखें, और पाथ से पहचाने जाने वाले ऐप के लिए
+  [`portableAppPath`](/reference/engine#app-identity) इस्तेमाल करें। टारगेट की
+  अपनी `appIdentity` इसकी जगह ले लेती है।
+- जब इंजन को कोई स्क्रीन छिपानी हो, तो `observe` और `artifacts.screenshot` से
+  `POLICY_DENIED` के साथ `ConfigurationError` थ्रो करें। जब `call.origin`
+  `'agent'` हो, तो `locate` से भी थ्रो करें। टेस्ट के लिए, आप `locate` से थ्रो कर
+  सकते हैं या टेस्ट के अपने लोकेटर को स्क्रीन पढ़ने दे सकते हैं। उस स्क्रीन के लिए
+  कोई `snapshot` इवेंट एमिट न करें।
 
 ## कैपेबिलिटीज़
 
@@ -140,9 +151,8 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 | `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | `screen.navigate()`, `screen.back()`, `app.open()`, `app.close()`, `context.storage.clear()`, और एजेंट के `navigate`, `back`, व `resize_viewport` वर्ब |
 | `info(call)` | ट्रेस पेज पर डिवाइस या ब्राउज़र की जानकारी, जैसे `{ device: 'iPhone 16' }` |
 
-`validate(app, options)` हैंडल पर नहीं, इंजन पर होता है: यह कॉन्फ़िग लोड होते समय
-टारगेट के `app` की जाँच करता है। जिस फ़ील्ड की प्लेटफ़ॉर्म को ज़रूरत है या जिसे वह
-चला नहीं सकता, उस पर `INVALID_CONFIG` थ्रो करें।
+जो हैंडल URL खोलता है वह `baseUrl` डिक्लेयर करता है, यानी ऐप का URL, ताकि रीप्ले
+उसके पेजों को पाथ से मैच कर सकें। [App](/reference/engine#app) देखें।
 
 पॉइंटर एक्शन, `keyboard`, `screens`, `storage`, `artifacts`, और `extend` भी
 ऑप्शनल हैंडल मेंबर हैं। `perform`, `locate`, `performAt`, `keyboard`, और `screens`
@@ -156,8 +166,8 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 करें।
 
 `navigate` को `{ url }` ठीक वैसा ही मिलता है जैसा टेस्ट या एजेंट ने लिखा है; इंजन
-रिलेटिव पाथ को `app.base` (या अपने लिंक बेस) के हिसाब से रिज़ॉल्व करता है और अपने
-प्लेटफ़ॉर्म के URL स्कीम नियम लागू करता है।
+रिलेटिव पाथ को `resolveNavigationUrl` से अपने ऐप के URL के हिसाब से (या अपने लिंक
+बेस के हिसाब से) रिज़ॉल्व करता है और अपने प्लेटफ़ॉर्म के URL स्कीम नियम लागू करता है।
 
 `app.open()` और `app.close()` के लिए हैंडल पर `openApp(options, call)` और
 `closeApp(call)` लागू करें। जब तक टेस्ट ऐप को खोले या नेविगेट न करे, ऐप को बंद
@@ -262,15 +272,15 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 पहले ही क्रेडेंशियल, ऑब्ज़र्वेशन और फ़ील्ड की जाँच कर चुका होता है। टेस्ट का
 `fill(secret)` इन [जाँचों](/reference/security#secret-fills) को स्किप करता है।
 फ़िल को सुरक्षित तरीके से संभालें, या `UNSUPPORTED_CAPABILITY` थ्रो करें। इसके बाद
-के स्क्रीनशॉट तब भी मॉडल को जाते हैं, जिनमें
-[सिक्योर फ़ील्ड मास्क किए हुए](/reference/security#screenshots-after-a-secret-fill)
-होते हैं।
+के स्क्रीनशॉट तब भी मॉडल को जाते हैं,
+[बिना मास्क किए](/reference/security#screenshots-after-a-secret-fill)।
 
-जब टारगेट का `app` `basicAuth` डिक्लेयर करता है, तो `launch` को वह पहले से रिज़ॉल्व
-किए गए `basicAuth: { username, password }` के रूप में मिलता है। रनर पासवर्ड और
-`username:password` के base64 रूप को रेडैक्शन के लिए रजिस्टर कर चुका होता है,
-इसलिए उन्हें जैसा है वैसा ऐप को भेज दें। कॉन्ट्रैक्ट इंजन को `secrets.get()` हैंडल
-रिज़ॉल्व करने का कोई और रास्ता नहीं देता: किसी इंजन ऑप्शन में ऐसा हैंडल आने पर
+आपकी फ़ैक्टरी जो क्रेडेंशियल लेती है, जैसे किसी ऐप का HTTP Basic पासवर्ड, वे सादी
+स्ट्रिंग होती हैं। उन्हें इंजन के [`redactions()`](/reference/engine#engine) हुक
+से लौटाएँ, जिसे रनर कॉन्फ़िग लोड होते समय पढ़ता है। यह यूज़र के `config.secrets` के
+साथ-साथ उन्हें भी आउटपुट, रिपोर्ट, और सेशन में बदल देता है। फिर भी उन्हें अपने आप
+इवेंट, एरर, और नोटिस से बाहर रखें। कॉन्ट्रैक्ट इंजन को `secrets.get()` हैंडल
+रिज़ॉल्व करने का कोई रास्ता नहीं देता: किसी इंजन ऑप्शन में ऐसा हैंडल आने पर
 `isSecret` और `INVALID_CONFIG` के साथ मना कर दें।
 
 ## स्टोरेज एक क्रेडेंशियल है

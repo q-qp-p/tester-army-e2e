@@ -17,7 +17,7 @@ import { run } from 'e2e/runner';
 import { web } from '@e2e-dev/web';
 
 const config: E2EConfig = {
-  targets: [{ name: 'web', engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }],
 };
 const controller = new AbortController();
 const result = await run({
@@ -107,7 +107,7 @@ import { gateway } from 'ai';
 
 const config: E2EConfig = {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'web', engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }],
 };
 const controller = new AbortController();
 const result = await explore({
@@ -174,7 +174,7 @@ console.log(result.status, result.explore.ended, result.explore.findings.length)
 
 #### `list`
 
-`list(options?: ListOptions)` は [`e2e list`](/reference/cli#e2e-list) と同じ収集・選択を行い、そこで終了します。アプリのプロセス、エンジン、ワーカーは起動せず、`sinceLastRun` が記録する git オブジェクトを除き何も書き込みません。
+`list(options?: ListOptions)` は [`e2e list`](/reference/cli#e2e-list) と同じ収集・選択を行い、そこで終了します。サービス、エンジン、ワーカーは起動せず、`sinceLastRun` が記録する git オブジェクトを除き何も書き込みません。
 
 ```ts
 import { isE2EError, list } from 'e2e/runner';
@@ -232,7 +232,7 @@ for (const pair of pairs) {
 | フィールド | 意味 |
 | --- | --- |
 | `id` | `report.json` が繰り返し番号 0 に保存する結果 ID です。 |
-| `file`, `title`, `titlePath`, `kind`, `tags` | 収集したテストです。`kind` は `test` または `setup` です。タグの宣言がなければ `tags` は `[]` です。 |
+| `file`, `title`, `titlePath`, `kind`, `tags` | 収集したテストです。`kind` は `test` または `setup` です。`tags` は登録済みの静的シークレットがマスキングされた表示用の値を含み、テストにタグがない場合は `[]` です。選択用の `tags` と `excludeTags` には元のタグを渡してください。 |
 | `source` | 宣言位置をプロジェクト相対で示す `{ file, line, column }` です。記録していなければ `undefined` です。 |
 | `session` | テスト自身または describe の階層から得た、テストが使うセッションです。使わなければ `undefined` です。 |
 | `sessions` | セットアップが生成するセッション名です。通常のテストでは `[]` です。 |

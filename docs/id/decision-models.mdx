@@ -48,7 +48,7 @@ import { typeSafeAi } from '@ai-sdk/typesafe-ai';
 import { openrouter } from '@openrouter/ai-sdk-provider';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       executor: decisionExecutor({
@@ -114,9 +114,13 @@ terbaru: `tap`, `type`, `typeSecret`, `submit`, `select`, `check`, `upload`,
 dan scroll-to juga menjangkau node berlabel yang bukan kontrol, seperti kartu
 yang membuka menu saat di-hover, dan drag dapat dijatuhkan ke salah satunya.
 `tap` juga menjangkau field teks, untuk membuka pemilih tanggal atau daftar
-saran. Selama keyboard di layar tampil pada engine yang dapat menutupnya,
-seperti engine mobile, executor juga menawarkan `dismiss_keyboard`, bahkan
-ketika keyboard tidak ada di pohon.
+saran. `upload` juga menjangkau tombol dan tautan, untuk tombol unggah yang
+membuka pemilih file. Selama keyboard di layar tampil pada engine yang dapat
+menutupnya, seperti engine mobile, executor juga menawarkan
+`dismiss_keyboard`, bahkan ketika keyboard tidak ada di pohon. Jika penutupan
+oleh agent atau replay mungkin telah menggeser layar sebelum gagal, Decision
+menahan penutupan lain pada langkah itu sampai engine melaporkan keyboard
+sudah tertutup dan muncul kembali.
 
 Setiap operasi yang bertindak pada elemen menanyakan targetnya, bahkan ketika
 hanya satu elemen yang cocok. Setiap pertanyaan target memiliki opsi `none`,
@@ -125,12 +129,22 @@ alih-alih menolak. `none` memblokir langkah.
 
 ## Cara teks diketik
 
-Ketika model keputusan memilih `type`, model teks menulis nilainya dari
-tujuan, param, label field, dan teks halaman. Executor mengetik persis string
-itu. Tanpa nilai di tujuan, executor tidak mengetik apa pun dan model
-keputusan memilih lagi. Untuk `upload`, model teks mencantumkan jalur relatif
-terhadap proyek yang disebut tujuan atau param, dan runner mengotorisasi
-masing-masing. Output model tidak pernah menjadi selector, URL, atau key.
+Ketika model keputusan memilih `type`, model teks menggunakan tujuan, param,
+label field, dan teks halaman untuk memilih apa yang akan dimasukkan. Model
+dapat mengembalikan string literal atau merujuk ke
+[input baru](/reference/agent#unique) agar replay mengisi field dengan nilai
+saat ini. Jika tujuan tidak memberikan nilai, model keputusan memilih lagi.
+
+Tanda titik yang mengakhiri instruksi tidak ikut diketik, sehingga
+`Add a todo named Buy coffee.` mengetik `Buy coffee`. Untuk mengetik nilai
+yang diakhiri titik, beri tanda kutip, seperti
+`Type "Done." into the note field`, letakkan setelah titik dua dan spasi,
+seperti `Type exactly: Done.`, atau teruskan di `params`. Titik dua lebar
+penuh (`：`) tidak memerlukan spasi.
+
+Untuk `upload`, model teks mencantumkan jalur relatif terhadap proyek yang
+disebut tujuan atau param, dan runner mengotorisasi masing-masing. Output
+model tidak pernah menjadi selector, URL, atau key.
 
 Field kata sandi tidak pernah sampai ke model teks, kecuali skrip halaman
 menyembunyikannya dari e2e. Dalam kasus itu model teks melihat nilainya, dan
@@ -169,8 +183,7 @@ sendiri sebelum menetapkan ambang batas.
 
 ## Vision
 
-`vision: true` menambahkan screenshot yang disamarkan pada setiap observasi.
-Assertion dan pemeriksaan penyelesaian melihatnya, sehingga model dapat
+`vision: true` menambahkan screenshot pada setiap observasi. Assertion dan pemeriksaan penyelesaian melihatnya, sehingga model dapat
 menilai konten yang digambar yang tidak ditampilkan pohon. Pertanyaan operasi
 dan target hanya membaca pohon. `agent.assert(..., { vision: true })` dan
 `vision: 'only'` juga berfungsi.
@@ -197,15 +210,25 @@ sana.
 Dengan model teks, vision juga menawarkan `tap_at` untuk kontrol yang tidak
 dicantumkan pohon. Model teks menyebut kontrolnya, seperti "tombol 3 pada
 keypad", dan model keputusan menemukannya di screenshot, lalu di dua potongan
-yang diperbesar. Satu ketukan titik memerlukan empat panggilan decide dan satu
-panggilan teks, atau masing-masing satu untuk mengulang ketukan pada halaman
-yang sama.
+yang diperbesar. Satu ketukan titik memerlukan empat panggilan decide dan satu panggilan teks,
+atau masing-masing satu untuk mengulang ketukan pada halaman yang sama.
+
+Jika keyboard menghalangi ketukan berdasarkan id dan penutupan atau scroll
+tidak dapat menampakkan kontrol, Decision dapat menarget bagian kontrol yang
+terlihat jelas. Selama keyboard tampil, Decision menemukan setiap titik pada
+screenshot saat ini. Titik yang tersimpan dibuang karena kontrol dapat
+berpindah saat keyboard dibuka atau ditutup. Jika tindakan titik gagal,
+Decision menemukan target itu lagi sebelum mencoba ulang, meskipun screenshot
+berubah.
 
 Ketika engine dapat mengetik ke apa pun yang sedang fokus, vision juga
 menawarkan `type_at` untuk field yang digambar. Model teks menyebut field dan
 nilainya dari tujuan, model keputusan menemukan field di screenshot, dan
 executor mengetuknya lalu mengetik nilai di posisi caret, setelah teks yang
-sudah ada. Biayanya dua panggilan decide dan satu panggilan teks.
+sudah ada. Biayanya dua panggilan decide dan satu panggilan teks. Ketukan yang
+berhasil tidak dapat memastikan field gambar mana yang fokus. Jika tata letak
+dapat bergeser, utamakan field yang tercantum di pohon dan `type` berdasarkan
+id.
 
 ## Opsi provider
 

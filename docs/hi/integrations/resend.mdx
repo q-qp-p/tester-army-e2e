@@ -43,7 +43,7 @@ bun add -d resend
 पास करें:
 
 ```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { registerProviderKey } from 'e2e/agent';
 import { web } from '@e2e-dev/web';
 
@@ -51,21 +51,15 @@ registerProviderKey('resend', process.env.RESEND_API_KEY);
 
 export default defineConfig({
   projectId: 'dev.example.signup',
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          inheritEnv: ['RESEND_API_KEY'],
-          env: { PORT: '{port}' },
-        },
-      },
-    },
-  ],
+  services: {
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      inheritEnv: ['RESEND_API_KEY'],
+      env: ({ port }) => ({ PORT: String(port) }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
 });
 ```
 
@@ -183,7 +177,7 @@ expect(email?.html).toContain('Confirm your email');
   <Card title="ब्लॉक रीट्राई करना" href="/reference/expect#retrying-a-block">
     `toPass()` असर्शन को पास होने या टेस्ट के टाइमआउट होने तक कैसे रीट्राई करता है।
   </Card>
-  <Card title="कॉन्फ़िग रेफ़रेंस" href="/reference/config#command">
-    `app.command` पर `inheritEnv` और `env` से अपने ऐप को एनवायरनमेंट वेरिएबल कैसे पास करें।
+  <Card title="कॉन्फ़िग रेफ़रेंस" href="/reference/config#server">
+    `server()` सर्विस पर `inheritEnv` और `env` से अपने ऐप को एनवायरनमेंट वेरिएबल कैसे पास करें।
   </Card>
 </CardGroup>

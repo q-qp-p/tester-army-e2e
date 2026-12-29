@@ -36,18 +36,17 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
   d'enchaînements fragiles de sélecteurs et d'attentes. Quand l'UI évolue,
   l'agent s'adapte et vous corrigez moins de tests.
 - **Des relances rapides et peu coûteuses.** Quand une étape `agent.act` réussit
-  et qu'une vérification ultérieure confirme le résultat, e2e
+  et que ses vérifications confirment le résultat, e2e
   [met en cache les actions enregistrées](/cache). Les exécutions suivantes les
   rejouent sans appel au modèle et ne repassent la main à l'agent que lorsque
   l'app change.
 
 ## Fonctionnement
 
-- **Cibles.** Écrivez un test une seule fois et exécutez-le sur Chromium,
-  Firefox, WebKit, des simulateurs iOS ou des émulateurs Android. Le
-  [moteur web](/web) pilote Chromium via CDP (ainsi que Firefox et WebKit avec
-  Playwright), le [moteur mobile](/mobile) pilote les appareils avec
-  agent-device, et vous pouvez [brancher votre propre moteur](/writing-an-engine).
+- **Cibles.** Exécutez le même test sur Chromium, Firefox ou WebKit avec le
+  [moteur web](/web), ou sur des simulateurs iOS et des émulateurs Android
+  avec le [moteur mobile](/mobile). Vous pouvez aussi
+  [brancher votre propre moteur](/writing-an-engine).
 - **Étapes d'agent.** `agent.act` accomplit un objectif ; `agent.assert`,
   `agent.waitFor` et `agent.extract` inspectent l'écran. Apportez votre propre
   [abonnement](/subscriptions), [clé API ou modèle local](/models).
@@ -69,8 +68,9 @@ commit. Vous pouvez exécuter e2e en CI sans appeler de modèle :
   `agent.act` n'appelle jamais de modèle : une étape dont l'enregistrement est
   manquant, incomplet ou obsolète échoue.
 - **Vérifications déterministes.** `expect(locator)` s'exécute localement sans
-  modèle. Avec l'agent intégré, `agent.assert`, `agent.waitFor` et
-  `agent.extract` appellent toujours le modèle.
+  modèle. `agent.assert` peut [réutiliser les vérifications](/cache#assertion-checks)
+  sur un écran inchangé. Il a toujours besoin d'un modèle en cas de défaut de
+  cache, tout comme `agent.waitFor` et `agent.extract`.
 
 ## Démarrer
 

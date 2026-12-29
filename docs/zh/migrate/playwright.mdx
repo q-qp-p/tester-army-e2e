@@ -21,7 +21,7 @@ export const migrationPrompt = `将这个项目的 Playwright 测试迁移到 e2
 10. 使用 \`npx e2e run <file>\` 运行新文件，修复直到通过。在我确认可以删除前，保留 Playwright 测试文件。
 11. 总结哪些测试已迁移、哪些仍保留在 Playwright 中，以及原因。`;
 
-e2e 可以在同一个项目中与 Playwright 并行运行，让你逐个文件迁移测试。`@e2e-dev/web` 自带固定版本的 `playwright-core`，因此你的 `@playwright/test` 版本不受影响。e2e 默认读取 `e2e.config.ts` 并查找 `tests/**/*.e2e.ts`，因此请确保两套文件匹配模式互不重叠。
+e2e 可以在同一个项目中与 Playwright 并行运行，让你逐个文件迁移测试。`@e2e-dev/web` 不依赖 Playwright，因此你的 `@playwright/test` 版本不受影响。e2e 默认读取 `e2e.config.ts` 并查找 `tests/**/*.e2e.ts`，因此请确保两套文件匹配模式互不重叠。
 
 <SetupPrompt>
 
@@ -39,11 +39,13 @@ e2e 可以在同一个项目中与 Playwright 并行运行，让你逐个文件�
 
 | Playwright | e2e |
 | --- | --- |
-| `use.baseURL`、`webServer` | 测试目标上的 `app: { url, command }`，参阅[启动应用](/web#starting-your-app) |
-| `webServer.reuseExistingServer` | `app.command: { reuseExisting: true }`；CI 会忽略它 |
+| `use.baseURL`、`webServer` | `web({ app: { url } })`，或使用 `web({ app: { service } })` 打开的 `server()` 服务，参阅[启动应用](/web#starting-your-app) |
+| `webServer.reuseExistingServer` | `server({ port, reuseExisting: true })`；CI 会忽略它 |
 | `globalSetup`、`globalTeardown`、`webServer` 数组 | 依赖项使用[服务](/services)，或在运行外层用脚本管理 |
 | `projects` | `targets`，每项一个引擎实例 |
-| `testDir`、`testMatch`、`testIgnore` | `tests`，相对于项目根目录的 glob 模式；前缀 `!` 表示排除 |
+| `testDir`、`testMatch`、`testIgnore` | `tests`，相对于项目根目录的 glob 模式；每条 `testIgnore` 项都会变为带前缀 `!` 的条目。`tests` 仅接受 glob 字符串，因此请将正则形式的 `testMatch` 或 `testIgnore` 改写为 glob |
+| `projects[].testMatch`、`testDir`、`testIgnore` | 测试目标上的 [`tests`](/reference/config#targets)，写法相同 |
+| `projects[].grep`、`grepInvert` | 测试目标上的 [`grep`](/reference/config#targets) 和 `grepInvert`，与测试标题路径匹配；用于筛选标签的 `grep: /@smoke/` 可改为 `--target <name> --tag smoke` |
 | `retries`、`workers`、`timeout` | 名称相同，但[默认值不同](#defaults-that-differ)；`workers` 为整数 |
 | `expect.timeout`、`use.actionTimeout`、`globalTimeout` | `expect.timeout`、`actionTimeout`、`maxDuration`；`maxDuration` 从测试开始时计时，不包含应用启动 |
 | `expect.toPass` | [`expect.toPass`](/reference/config#expect-topass) |
@@ -53,10 +55,10 @@ e2e 可以在同一个项目中与 Playwright 并行运行，让你逐个文件�
 | `reporter`、`outputDir` | `reporters: ['list', 'junit', htmlReporter()]`，其中 `htmlReporter` 来自 `@e2e-dev/html-reporter`；也支持 `dot`、`line`、`json`、`markdown` 和 `ctrf`；`output` 默认为 `.e2e` |
 | `use.viewport`、`deviceScaleFactor`、`locale`、`timezoneId`、`colorScheme`、`reducedMotion`、`userAgent`、`testIdAttribute` | `web({ ... })` 中的同名键 |
 | `use.hasTouch` | 在 Chromium 上使用 `web({ touchscreen: true })`；Firefox 和 WebKit 在加载配置时会失败。参阅 [`touchscreen`](/reference/web#touchscreen) |
-| `use.browserName`、`httpCredentials`、`extraHTTPHeaders` | `web({ browser, headers })` 和 `app: { url, basicAuth }`；`basicAuth` 和 `headers` 仅作用于应用的源，可通过 [`credentialOrigins`](/reference/web#credentialorigins) 添加更多源 |
-| `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })`，仅限 chromium |
+| `use.browserName`、`httpCredentials`、`extraHTTPHeaders` | `web({ browser, app: { url, basicAuth, headers } })`。[`browser`](/reference/web#browser) 可以是 `'chromium'`、`'firefox'`、`'webkit'` 或 `BrowserProvider`。`app.basicAuth` 和 `app.headers` 仅作用于应用的源，可通过 [`app.credentialOrigins`](/reference/web#credentialorigins) 添加更多源 |
+| `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })` |
 | `use.trace`、`use.video` | `trace`、`video`：在配置、测试目标或测试上设置模式。`web({ screencast: { size } })` 设置视频尺寸 |
-| `use.permissions` | 测试目标上的 `app.permissions`，参阅[授予浏览器权限](/web#granting-browser-permissions) |
+| `use.permissions` | `web({ app: { permissions } })`，参阅[授予浏览器权限](/web#granting-browser-permissions) |
 | 来自 `setup` 项目的 `use.storageState` | 使用带有 `session.save(name)` 的 `test.setup`，然后在测试上设置 `{ session }`，参阅[身份验证](/authentication) |
 | 带有固定值的 `use.storageState: { cookies }` | 测试夹具中的 `context.setCookies(cookies)` |
 
@@ -139,7 +141,7 @@ bunx e2e run --last-failed --action-timeout 5000
 | `press(key)` | 单个字符或[命名按键](/reference/engine#keys)的用法相同；按键代码则在 `focus()` 后使用 `screen.keyboard.press` |
 | `innerText()`、`allInnerTexts()`、`scrollIntoViewIfNeeded()` | `textContent()`、`allTextContents()`、`scrollIntoView()` |
 | `textContent()`、`allTextContents()`、`inputValue()`、`getAttribute()`、`boundingBox()`、`isVisible()`、`isHidden()`、`isEnabled()`、`isDisabled()`、`isChecked()`、`waitFor({ state })` | 相同 |
-| `page.keyboard.press`、`type`、`down`、`up`；`page.mouse.move`、`wheel`、`down`、`up` | `screen.keyboard` 和 `screen.mouse` 上的同名方法 |
+| `page.keyboard.press`、`type`、`down`、`up`；`page.mouse.move`、`wheel`、`down`、`up` | `screen.keyboard` 和 `screen.mouse` 上的同名方法；在网页端，`screen.mouse` 不接受 `button`、`clickCount` 或 `steps` |
 | `page.mouse.click(x, y)`、`page.mouse.dblclick(x, y)`、`page.dragAndDrop(source, target)` | `screen.tapAt({ x, y })`、`screen.doubleTapAt({ x, y })`、`source.dragTo(target)` |
 
 </Accordion>
@@ -190,7 +192,7 @@ bunx e2e run --last-failed --action-timeout 5000
 | `page.addInitScript()`、`page.emulateMedia({ colorScheme, reducedMotion })` | `context.addInitScript()` 或 `web({ initScripts })`；`context.emulateMedia()` |
 | `page.clock.install()`、`pauseAt()`、`runFor()`、`fastForward()`、`resume()`、`setFixedTime()`、`setSystemTime()` | `context.clock`，方法和参数相同；作用于所有标签页，类似 Playwright 的 `context.clock` |
 | `context.addCookies()`、`cookies(urls)`、`clearCookies()` | `context.setCookies()`、`context.cookies(urls)`、`context.clearCookies()` |
-| `browserName` 测试夹具、`browser.browserType().name()`、`browser.version()` | [`context.metadata.browser`](/reference/web#metadata)、`context.metadata.version`；在测试体中使用 `test.skip(context.metadata.browser === 'firefox', reason)` |
+| `browserName` 测试夹具、`browser.browserType().name()`、`browser.version()` | [`context.metadata.browser`](/reference/web#metadata)、`context.metadata.version` |
 | `context.setOffline(true)` | [`context.setNetwork('offline')`](/reference/web#setnetwork)，用 `'online'` 恢复 |
 | `request` 测试夹具：`get()`、`post()`、`put()`、`patch()`、`delete()`、`head()`、`fetch()` | [`request`](/reference/request) 上相同：用 `{ json }` 代替 `data`（拒绝 `undefined` 值或 `Date`），用 `{ params }` 代替 `params`（拒绝 `undefined`、`NaN` 或 `Infinity`，而 Playwright 会跳过 `undefined` 并将后两者转为文本；同时会按原样保留 URL 自带的查询字符串，而 Playwright 在传入对象时会重新编码），用 `{ body: new URLSearchParams(...) }` 代替 `form`，用 `{ body: formData }` 代替 `multipart`，用 `{ body: buffer }` 代替 `data` 中的 `Buffer`（不附带 `content-type`，而 Playwright 会发送 `application/octet-stream`），用 `{ redirect: 'manual' }` 代替 `maxRedirects: 0`，用 [`expect(response).toBeOK()`](/reference/expect#tobeok) 代替 `failOnStatusCode`（仅 2xx 通过，因此使用 `redirect: 'manual'` 保留的 3xx 会失败，而 Playwright 会通过），返回带有 `headers.get(name)` 和一次性响应体的 Fetch [`Response`](/reference/request#response)。调用之间不保留 Cookie：请在 `headers` 中传入令牌或会话 Cookie。 |
 | 共享页面 Cookie 的 `page.request` | `request` 配合从 `context.cookies(url)` 构造的 `cookie` 请求头，参阅[已登录请求](/api-testing#signed-in-requests) |
@@ -303,7 +305,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | `page.on('request')`、`page.requests()`、`response.ok()` | 使用 [`context.trackRequests(pattern?)`](/reference/web#trackrequests) 记录匹配的请求、通过 `tracker.requests()` 查看记录、在操作后使用 `tracker.waitFor()` 等待，或通过 `await expect.poll(() => tracker.count).toBe(n)` 统计调用次数。若只需等待单个即将发生的请求，使用 `context.waitForRequest` 或 `context.waitForResponse`。对于 `response.ok()`，使用 `expect(response).toBeOK()` 或读取 `ok` 属性。旧版 `@e2e-dev/web` 可能未设置 `ok`。两者仅在状态码为 200 到 299 时通过，而 Playwright 的 `ok()` 在状态码为 `0` 时也会通过 |
 | `route.fulfill({ response })`、`route.abort(code)`、`route.fetch(options)`、`request.postDataJSON()` | 将 `route.fetch()` 返回的 `status`、`headers` 和 `body` 传给 `route.fulfill()`。对于 `postDataJSON()`，读取 `WebRequest` 上的 `postData`：无请求体时为 `undefined`（Playwright 返回 `null`）；JSON 用 `JSON.parse`，表单用 `Object.fromEntries(new URLSearchParams(postData))` |
 | `page.addLocatorHandler()` | 在 `beforeEach` 中关闭覆盖层，或通过 `context.setCookies` 设置其同意 Cookie |
-| `setGeolocation()`、`grantPermissions()` | `context.addInitScript` 桩实现；测试目标上的 `app.permissions` |
+| `setGeolocation()`、`grantPermissions()` | `context.addInitScript` 桩实现；`web()` 中的 `app.permissions` |
 | `ignoreHTTPSErrors`、`proxy`、`channel`、`launchOptions` | 通过 `http` 提供应用；自行启动浏览器并通过 `web({ connect })` 连接 |
 
 </Accordion>
@@ -314,13 +316,12 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | `testInfo.attach()` | `screen.screenshot(label)` 附加截图 |
 | `test.info()`、钩子和测试夹具中的 `testInfo`、`annotations` | 自己的测试夹具或模块状态；标题中的问题 ID 或标签 |
 | `mergeTests()` | 一条 `extend` 调用链 |
-| `projects[].testMatch`、`testDir`、`testIgnore`、`grep` | 测试上的 `platforms` 或标签，或为每个测试目标单独运行 |
 | `--ui`、`npx playwright show-report`、`--reporter html` | `--watch --headed`；`npx e2e report`（打开 `htmlReporter()` 写入的 `<output>/report.html`） |
 | `test.describe.fixme()`、`test.fixme(title, details, body)` | 测试或组上的 `{ timeout }` 或 `{ skip: 'fixme' }`，details 中的 `tags` 一并写在旁边（报告的跳过原因为 `explicit`，而非 `fixme`） |
 | `test.skip(callback, description)`、`test.fixme(callback, description)` | 在测试体中使用 `test.skip(condition, reason)` 或 `test.fixme(condition, reason)`，或在测试上设置 `platforms` |
 | `failOnFlakyTests`、`use.navigationTimeout`、`--timeout`、`--quiet` | `report.json` 中的 `run.summary.flaky`；`screen.navigate(url, { timeout })`；配置中的 `timeout` |
 | `blob` 报告器和 `merge-reports` | [`e2e merge-reports`](/reference/cli#e2e-merge-reports) 读取每个分片完成的报告目录 |
-| Playwright Docker 镜像 | 与 `@e2e-dev/web` 固定的 `playwright-core` 版本对应的镜像，或 `npx @e2e-dev/web install chromium --with-deps` |
+| Playwright Docker 镜像 | 在镜像中运行 `npx @e2e-dev/web install chromium --with-deps` |
 | 文件或 describe 中的 `test.use({ ... })` | 组上的运行器选项、测试目标上的引擎选项、运行时的 `context.setViewport` |
 | `projects[].dependencies`、`teardown` | 用于登录的顶层 `test.setup`；在运行前后执行的脚本 |
 | `github` 报告器 | `github()` 发布拉取请求（PR）评论 |
@@ -361,7 +362,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | `{ force: true }`、`{ trial: true }` | `click({ position })` 跳过可操作性检查；试运行使用 `toBeVisible()` 和 `toBeEnabled()` |
 | `ariaSnapshot()`、`toMatchAriaSnapshot()`、`toMatchSnapshot()` | `expect(await screen.tree()).toContain(...)`；测试夹具文件和 `toEqual` |
 | `keyboard.insertText()`、`<label>` 上的 `inputValue()` | `fill()`；通过 `getByLabel` 定位控件本身 |
-| `use.connectOptions`、追踪记录模式 `retain-on-first-failure` 和 `retain-on-failure-and-retries` | 通过 CDP 的 `web({ connect })`，仅限 chromium；`retain-on-failure` |
+| `use.connectOptions`、追踪记录模式 `retain-on-first-failure` 和 `retain-on-failure-and-retries` | 通过 CDP 的 `web({ connect })` 和 `trace: 'retain-on-failure'` |
 
 ## 有意保留的差异
 
@@ -381,7 +382,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 - 如果 `expect.poll` 的读取函数抛出异常，会进行重试。
 - 对于 `toPass`，报告中只会显示每次尝试内部的步骤。
 - 会话仅持续一次运行。`test.setup` 以指定名称保存状态，`{ session }` 恢复状态。文件会加密，并在清理时删除，因此没有可复用的 `.auth/user.json`。
-- 测试不会直接收到原始 `Page`，因为其上的 Playwright 调用不会被记录、脱敏或遮蔽。仅将 [`surfaceOf(context)`](/reference/web#surfaceof) 作为显式逃生通道，绑定到特定的 Firefox 或 WebKit `context`（在 Chromium 上返回 `undefined`）。
+- `web()` 通过 CDP 直接驱动 Chromium、Firefox 和 WebKit。在 [`surfaceOf(context)`](/reference/web#surfaceof) 上调用 `page()` 可获取标签页的 CDP 会话，类似 Playwright 的 `context.newCDPSession(page)`。直接的 CDP 调用会绕过录制、脱敏和遮罩。
 
 ## 不同的默认值
 
@@ -397,11 +398,11 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 
 ## Electron 应用
 
-使用 Playwright 的 `_electron` 驱动 Electron 应用的测试套件应迁移到 [Electron 引擎](/electron)，而不是网页端引擎：配置包含 `engine: electron()` 和 `app: { appPath: '.' }` 的测试目标，并从 `@e2e-dev/electron` 导入 `test`。运行 `npx e2e init --yes --gateway <id> --engine electron` 会写入该配置和一个示例测试。
+使用 Playwright 的 `_electron` 驱动 Electron 应用的测试套件应迁移到 [Electron 引擎](/electron)，而不是网页端引擎：配置包含 `engine: electron({ app: { appPath: '.' } })` 的测试目标，并从 `@e2e-dev/electron` 导入 `test`。运行 `npx e2e init --yes --gateway <id> --engine electron` 会写入该配置和一个示例测试。
 
 | Playwright | e2e |
 | --- | --- |
-| 测试夹具中的 `_electron.launch({ args })`、`electronApp.firstWindow()` | 在测试开始时调用 `await app.open()`。应用读取的参数和 Chromium 开关放入测试目标的 `app.launchArguments`，对每个测试相同 |
+| 测试夹具中的 `_electron.launch({ args })`、`electronApp.firstWindow()` | 在测试开始时调用 `await app.open()`。应用读取的参数和 Chromium 开关放入 `electron({ app: { launchArguments } })`，对每个测试相同 |
 | 为单个测试传入值的 `_electron.launch({ args, env })`、启动前填充的数据目录 | `await app.open({ launchArguments, env })` 和 `app.userDataDir`，参阅[按测试传入参数](/electron#launch-with-per-test-arguments)。应用不会继承运行器的环境变量：在 `electron({ env })` 中列出它读取的变量，例如 `PLAYWRIGHT_TEST` |
 | `electronApp.evaluate(fn, arg)` | `app.evaluate(fn, arg)` |
 | 渲染进程中的 `page.evaluate(fn, arg)`、`page.reload()`、`page.url()` | 在窗口的 `screen` 上调用 `screen.evaluate(fn, arg)`、`reload()`、`url()` |

@@ -46,28 +46,25 @@ Odczytuj w konfiguracji `APP_URL`, aby testować deployment. Bez tej zmiennej ta
 uruchamia twoją lokalną aplikację. Dostosuj polecenie i port:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
 const appUrl = process.env.APP_URL;
 const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+const headers = bypassSecret ? { 'x-vercel-protection-bypass': bypassSecret } : undefined;
 
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
+  // Without a preview URL, the runner starts the dev server.
+  services: {
+    app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true, autoStart: false }),
+  },
   targets: [
     {
-      engine: web(bypassSecret ? { headers: { 'x-vercel-protection-bypass': bypassSecret } } : {}),
-      app: {
-        identity: 'my-app',
-        environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
-        ...(appUrl
-          ? { url: appUrl }
-          : {
-              url: 'http://localhost:3000',
-              command: { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-            }),
-      },
+      engine: web({ app: appUrl ? { url: appUrl, headers } : { service: 'app', headers } }),
+      appIdentity: 'my-app',
+      environment: process.env.DEPLOYMENT_ENVIRONMENT === 'production' ? 'production' : 'test',
     },
   ],
 } satisfies E2EConfig;
@@ -133,8 +130,8 @@ jobs:
       - run: npm ci
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          path: ~/.cache/e2e/browsers
+          key: e2e-browsers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - run: npx e2e-web install chromium --with-deps
 
       - name: Run e2e against the deployment
@@ -188,14 +185,16 @@ Zobacz [Deployment Checks](https://vercel.com/docs/deployment-checks#adding-gith
 ## Korzystaj z nagrań agenta
 
 Zacommituj [`.e2e/cache`](/cache#commit-the-replay-cache), aby odtwarzać w CI
-nagrane kroki `agent.act`. Dzięki stałemu `app.identity` i środowisku `test`
-z konfiguracji przebiegi lokalne i przebiegi na preview korzystają ze
-wspólnych nagrań niezależnie od URL-a. Produkcja ma własne wpisy w cache'u,
-bo jej środowisko jest inne.
+nagrane kroki `agent.act`. Dzięki stałemu `appIdentity` i środowisku `test`
+przebiegi lokalne i przebiegi na preview korzystają ze wspólnych nagrań
+niezależnie od URL-a. Produkcja ma własne nagrania, bo używa innego
+środowiska.
 
 CI domyślnie odczytuje nagrania i wywołuje model przy cache miss.
-`agent.assert`, `agent.waitFor` i `agent.extract` zawsze wywołują model na
-żywo, więc mimo nagrań nadal potrzebujesz klucza do modelu.
+`agent.assert` ponownie wykorzystuje pasujące nagranie na niezmienionym
+ekranie, a przy cache miss wywołuje swój model oceniający. `agent.waitFor`
+i `agent.extract` zawsze wywołują model, więc mimo nagrań nadal potrzebujesz
+klucza do modelu.
 
 ## Publikuj wyniki w pull requeście
 

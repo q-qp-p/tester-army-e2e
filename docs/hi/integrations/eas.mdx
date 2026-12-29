@@ -38,7 +38,7 @@ bun add -d e2e @e2e-dev/mobile @e2e-dev/eas
 ```
 </CodeGroup>
 
-टारगेट के `device` को `expoSimulators()` पर सेट करें:
+`mobile()` पर `device` को `expoSimulators()` सेट करें:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -52,8 +52,8 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: expoSimulators({ buildId: process.env.E2E_IOS_BUILD_ID }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
   ],
   workers: 2,
@@ -125,7 +125,7 @@ CI रनर या शेयर की हुई मशीन पर `EXPO_TOKE
 
 सिम्युलेटर बिना किसी ऐप के बूट होता है। अपना ऐप उस पर डालने का एक तरीका चुनें:
 
-| तरीका | `expoSimulators()` | टारगेट का `app` |
+| तरीका | `expoSimulators()` | `mobile()` का `app` |
 | --- | --- | --- |
 | Expo Build का बिल्ड | `buildId`: सिम्युलेटर बिल्ड (`eas.json` में `"ios": { "simulator": true }`) या APK। सेशन तैयार होने से पहले Expo उसे इंस्टॉल करके लॉन्च करता है। बिल्ड कभी Expo से बाहर नहीं जाता। | `bundleId`, ताकि टेस्ट को पता हो कि क्या लॉन्च करना है। `appPath` नहीं, वरना लीज़ फ़ेल होती है। |
 | URL | `applicationArchiveUrl`: एक ऐप आर्काइव, जिसे Expo डाउनलोड करके इसी तरह इंस्टॉल करता है। | `bundleId`, `appPath` नहीं। |
@@ -180,9 +180,9 @@ CI रनर या शेयर की हुई मशीन पर `EXPO_TOKE
 प्रोवाइडर हर सेशन बनाते समय उसका expo.dev पेज लॉग करता है:
 
 ```text
-ℹ leasing 2 ios device(s) from expo-simulators
-ℹ expo-simulators (1 of 2): simulator session 01a0…, https://expo.dev/accounts/acme/projects/shop/simulator-sessions/01a0…
-ℹ expo-simulators: leased 01a0…
+ prepare leasing 2 ios device(s) from expo-simulators
+ prepare expo-simulators (1 of 2): simulator session 01a0…, https://expo.dev/accounts/acme/projects/shop/simulator-sessions/01a0…
+ prepare expo-simulators: leased 01a0…
 ```
 
 जो ब्राउज़र प्रीव्यू बिना टोकन के खुलता है, वह `watch at <url>` की तरह लॉग

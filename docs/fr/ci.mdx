@@ -65,8 +65,8 @@ n'ont besoin d'aucune clé de modèle.
 
 Vous pouvez omettre la clé si chaque `agent.act` est rejoué depuis le
 [cache commité](/cache#commit-the-replay-cache) et que toutes les vérifications
-utilisent des locators. Un enregistrement manquant ou obsolète qui bascule en
-exécution en direct, `agent.assert` et `agent.waitFor` nécessitent un `model`
+utilisent des locators. Un enregistrement manquant ou obsolète qui bascule sur
+un appel au modèle, `agent.assert` et `agent.waitFor` nécessitent un `model`
 explicite. Sans lui, l'appel échoue avec `MODEL_UNAVAILABLE`. Avec `--no-cache`,
 l'agent intégré vérifie la présence d'un modèle avant la première étape.
 
@@ -90,7 +90,7 @@ que vide, `0` ou `false`. Pour tester le comportement en CI localement, lancez
 Par défaut, e2e utilise un seul worker, relance une fois les tests en échec et
 lit le cache sans y écrire. La CI rejette les tests ciblés (`.only`) dans les
 fichiers et lignes sélectionnés par les arguments de fichiers et `--selection`.
-Elle ignore aussi `command.reuseExisting`. Consultez
+Elle ignore aussi `reuseExisting` sur un service `server()`. Consultez
 [Valeurs par défaut en CI](/reference/config#ci) pour les détails.
 
 Pour changer les valeurs par défaut des workers et des nouvelles tentatives, utilisez des options :
@@ -305,8 +305,9 @@ répertoire à la commande `run`.
 ## Relancer les échecs
 
 `--last-failed` ne relance que les tests qui ont échoué lors de l'exécution
-précédente (lus depuis `.e2e/report.json`). Vous pouvez l'enchaîner dans la même
-étape CI :
+précédente (lus depuis `.e2e/report.json`), ou tous les tests que cette
+exécution a sélectionnés lorsqu'elle a signalé `UNHANDLED_REJECTION`. Vous
+pouvez l'enchaîner dans la même étape CI :
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

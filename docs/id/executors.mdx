@@ -32,7 +32,7 @@ import { gateway, tool } from 'ai';
 import { z } from 'zod';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       model: gateway('openai/gpt-6-luna-fast'),
@@ -140,7 +140,7 @@ const scripted: StepExecutor = {
 };
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: { default: { executor: scripted } },
 } satisfies E2EConfig;
 ```
@@ -150,11 +150,13 @@ export default {
 | Anggota | Isinya |
 | --- | --- |
 | `ctx.step` | `kind`, instruksi, param, dan `index` pada timeline attempt. Nilai secret terkonfigurasi di instruksi atau param terbaca `<secret:name>`. Handle `secrets.get()` tiba sebagai placeholder berisi nama saja yang diisi oleh `typeSecret` |
-| `ctx.observe({ tree, pixels })` | Teks layar yang disamarkan, dengan pohon node opsional dan screenshot yang disamarkan |
+| `ctx.observe({ tree, pixels })` | Teks layar yang disamarkan, dengan pohon node opsional dan screenshot |
 | `ctx.actions` | Tindakan yang diperiksa dan direkam: `tap`, `doubleTap`, `longPress`, `secondaryTap`, `hover`, `type`, `typeSecret`, `press`, `select`, `check`, `drag`, `scrollTo`, `scrollUntil`, `upload`, `scroll`, `navigate`, `back`, `resize`, `switchTab`, `closeTab`, serta tindakan titik dan keyboard di bawah |
 | `ctx.target` | `name`, `platform`, dan `verbs` milik target, yaitu tindakan yang didukung engine-nya. Tawarkan hanya ini kepada model. `tapModifiers` bernilai true ketika `tap`, `doubleTap`, dan `secondaryTap` menerima `{ modifiers }` |
 | `ctx.signal` | Dibatalkan saat pembatalan, pada tenggat langkah, atau pada hard stop lainnya. Tenggat tidak dapat menghentikan pekerjaan yang mengabaikannya |
 | `ctx.replayedPrefix` | Terisi ketika replay cache menjalankan sebagian langkah lebih dulu. Lihat [Cache replay](#replay-cache) |
+| `ctx.recordChecks(proposal)` | Terisi ketika langkah dapat direkam. Mengubah pemeriksaan yang diusulkan model Anda menjadi entri [`verify`](#the-verdict), atau mengembalikan string yang menyatakan mengapa usulan ditolak |
+| `ctx.verifyOnly` | `true` ketika langkah hanya boleh membaca layar dan mengembalikan [verdict](#the-verdict). Setiap tindakan ditolak |
 | `ctx.model`, `ctx.providerOptions` | Model dan `providerOptions` terkonfigurasi milik agent, bila diatur |
 | `ctx.agentContext` | `context` milik agent ditambah `agentContext` milik tes |
 | `ctx.ledger` | Langkah tes yang sudah selesai |
@@ -163,6 +165,13 @@ export default {
 | `ctx.attachTranscript(text)` | Dengan `--debug`, melampirkan transkrip model sebagai artefak `log`. Panggil sekali, di akhir |
 | `ctx.attachTurns(turns)` | Menyimpan catatan singkat giliran model (`{ index, calls, outcome }`) pada langkah. Laporan menampilkan yang terakhir di bawah langkah yang gagal |
 | `ctx.attachScreenshot(pixels, label)` | Menyimpan piksel yang diamati sebagai artefak `screenshot` pada langkah dan mengembalikan ID laporannya |
+
+Untuk [input baru](/reference/agent#unique), teruskan JSON Pointer-nya dari
+`ctx.step.inputParams` ke `ctx.actions.typeParam({ id }, '/owner/name')`.
+Ini memakai verb `type` yang sama dengan pengisian literal. Ia mengembalikan
+`'filled'` untuk pengisian langsung atau `'keyboard'` bila langkah memerlukan
+input keyboard. Fallback keyboard dan menyalin string ke `actions.type()`
+sama-sama mencegah replay.
 
 `tapAt(point)` dan `hoverAt(point)` memanggil tindakan koordinat milik engine,
 atau bertindak pada kontrol tercantum di titik itu bila engine tidak
@@ -245,16 +254,42 @@ ketika anggaran habis, batas waktu terlewati, atau tes dibatalkan. Runner
 menolak penggunaan lainnya dan verdict `passed` yang memiliki kode dengan
 `MODEL_OUTPUT_INVALID`.
 
-Untuk model yang dikendalikan sendiri oleh executor, `createVerdictTool(ctx.step.kind)`
+Untuk model yang dikendalikan sendiri oleh executor,
+`createVerdictTool(ctx.step.kind, { checks: ctx.recordChecks ?? false })`
 dari `e2e/agent` adalah tool `complete_step` milik agent bawaan. Berikan
 `tool` dan `VERDICT_RULES` kepada model, lalu kembalikan `verdict()`. Pada
 langkah `act`, fungsi ini menghapus `ASSERTION_INCONCLUSIVE` dari verdict yang
 gagal.
 
+Verdict `act` yang lolos dapat menyertakan `verify`, daftar
+[pemeriksaan replay](/cache#replay-checks) yang membuktikan langkah berhasil.
+e2e mengujinya pada layar sebelum menyimpan rekaman, dan langkah tanpa
+pemeriksaan yang valid tidak di-cache.
+
+Dengan `ctx.recordChecks`, model dapat mengirim pemeriksaan seperti
+`{ node: "n42", check: "exact", expected: "Order confirmed" }` di
+`complete_step`. Runner menyelesaikan node yang diamati menjadi locator.
+Pemeriksaan yang ditolak membiarkan verdict tetap terbuka untuk perbaikan.
+Agent boleh memeriksa hasilnya lagi, tetapi tidak dapat mengulang tindakan.
+Hilangkan `verify` untuk menyelesaikan langkah yang berhasil tanpa merekamnya.
+Executor yang mengembalikan `StepVerdict` secara langsung harus menyediakan
+locator yang tahan lama di `verify`, bertipe `ReplayCheck` dari `e2e`.
+
+`decisionExecutor` memilih satu teks yang terlihat untuk pemeriksaan ini:
+pesan status, alert, atau log, heading, atau teks hingga 120 karakter pada
+elemen dengan test ID.
+
+Ketika `ctx.verifyOnly` bernilai true, periksa layar saat ini dan kembalikan
+verdict. Jangan ulangi tindakan. Replay dapat berhenti sebelum tindakan
+pertama, di antara tindakan, atau setelah tindakan terakhir. Periksa
+`ctx.replayedPrefix` untuk melihat apa yang sudah dijalankan.
+
 ## Cache replay
 
 `cache` pada `StepExecutor` menentukan cara langkah `act` menggunakan
-[cache replay](/cache). Langkah `assert` tidak pernah di-cache.
+[cache replay](/cache). Executor kustom selalu menjalankan langkah `assert`-nya
+sendiri. Hanya judge bawaan yang dapat
+[memakai ulang pemeriksaan assertion](/cache#assertion-checks).
 
 `'inherit'` (bawaan) mengikuti mode cache yang dikonfigurasi: langkah yang
 sudah direkam diputar ulang tanpa memanggil `runStep`. `'off'` tidak pernah
@@ -287,14 +322,11 @@ executor, sehingga mengganti executor agent tetap mempertahankan entrinya.
 ## Mengendalikan halaman sendiri
 
 Gunakan `ctx.actions` dalam executor kustom. `ctx`-nya menggambarkan langkah
-agent dan tidak menyediakan halaman Playwright.
+agent dan tidak menyediakan halaman browser.
 
-Untuk akses Playwright langsung dalam tes di Firefox atau WebKit, teruskan
-`context` milik tes ke [`surfaceOf(context)`](/reference/web#surfaceof)
-(mengembalikan `undefined` di Chromium, yang mengendalikan browser langsung
-lewat CDP). Satu engine dapat melayani beberapa context sekaligus, sehingga
-engine saja tidak cukup untuk menentukan halaman yang tepat. Pemanggilan
-Playwright langsung melewati otorisasi tindakan dan replay.
+Gunakan [`surfaceOf(context)`](/reference/web#surfaceof) dalam tes web untuk
+mendapatkan `CdpLiveSurface`-nya di Chromium, Firefox, atau WebKit. Pemanggilan
+CDP langsung melewati otorisasi tindakan dan replay.
 
 ## Kunci provider
 
@@ -304,7 +336,7 @@ fungsi dari `e2e/agent` menangani sisanya:
 
 | Fungsi | Kegunaan |
 | --- | --- |
-| `registerProviderKey(name, value)` | Key yang dipakai agent untuk masuk dan tidak tersimpan di variabel yang tercantum, misalnya key yang dibaca dari file login agent. Setelah didaftarkan, key tampil sebagai `<secret:name>`. `name` hanya boleh berisi huruf, angka, `_`, `.`, dan `-`. Nilai yang lebih pendek dari 20 karakter, lebih panjang dari 8.192 karakter, atau bukan string tidak disamarkan. |
+| `registerProviderKey(name, value)` | Key yang dipakai agent untuk masuk dan tidak tersimpan di variabel yang tercantum, misalnya key yang dibaca dari file login agent. Setelah didaftarkan, key tampil sebagai `<secret:name>`. `name` hanya boleh berisi huruf, angka, `_`, `.`, dan `-`. Nilai yang lebih pendek dari 20 karakter, atau bukan string, tidak disamarkan. |
 | `registerProviderKeys(env)` | Variabel yang tercantum dari environment yang Anda gunakan untuk memulai agent, jika environment itu bukan milik eksekusi. |
 | `redactSecrets(text)` | Teks yang Anda potong atau simpan sebelum dikembalikan. Samarkan lebih dulu: setengah key tidak lagi cocok. |
 | `redactProviderKeys(text)` | Teks yang sudah disamarkan eksekusi, seperti pertanyaan `answer`, tepat sebelum dikirim: hanya kunci provider yang diketahui saat itu. |

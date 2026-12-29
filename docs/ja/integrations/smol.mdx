@@ -8,7 +8,7 @@ description: "@e2e-dev/smol の smol() ブラウザプロバイダーを使い�
 
 `@e2e-dev/smol` の `smol()` は、手元のコンピューター上の
 [smol machines](https://smolmachines.com) microVM で Chromium を実行する
-[ブラウザプロバイダー](/reference/web)です。
+[ブラウザプロバイダー](/reference/web#hosted-browsers)です。
 各ワーカースロットはブラウザ用のマシンを 1 台起動します。
 デフォルトでは、各テスト試行はそのマシンのコピーオンライトのブランチで実行されます。
 ブランチは約 1 秒で準備でき、どのリトライも同じブラウザ状態から始まります。
@@ -41,20 +41,16 @@ bun add -d @e2e-dev/smol smolmachines
 ターゲットの `browser` に `smol()` を設定します。
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { smol } from '@e2e-dev/smol';
 
 export default {
+  services: {
+    app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost' }),
+  },
   targets: [
-    {
-      name: 'web',
-      engine: web({ browser: smol({ hostPorts: [3000] }) }),
-      app: {
-        url: 'http://localhost:3000',
-        command: { executable: 'npm', args: ['run', 'dev'] },
-      },
-    },
+    { name: 'web', engine: web({ browser: smol({ hostPorts: [3000] }), app: { service: 'app' } }) },
   ],
   workers: 4,
 } satisfies E2EConfig;
@@ -62,7 +58,7 @@ export default {
 
 マシン内の `localhost` は、そのマシン自身を指します。
 `hostPorts` に手元のコンピューターのポートを列挙すると、ブラウザはそれらを自身の `localhost` としてアクセスできるため、
-`app.url` を `http://localhost:3000` のまま使えます。
+`app` サービスが返す URL `http://localhost:3000` もそのまま動作します。
 
 <Warning>
 `hostPorts` は許可リストではありません。マシンは `host.smolvm.internal` 経由で手元のコンピューターの
@@ -81,9 +77,7 @@ export default {
 `prepare` が完了する前に接続を切り、ブラウザ自体は起動したままにします。
 
 <Accordion title="Playwright でログインする">
-`@e2e-dev/web` が固定しているバージョンの `playwright-core` をインストールしてください。
-現在は 1.66.0 です。更新時にもバージョンを合わせます。
-pnpm では、依存パッケージが依存しているだけのパッケージを設定ファイルからインポートできません。
+`smol()` が起動する Playwright イメージのバージョンである `playwright-core` 1.66.0 をインストールしてください。
 
 <CodeGroup>
 ```bash npm
@@ -139,7 +133,7 @@ smol({
 })
 ```
 
-`app.url` を `http://localhost:<port>` に設定し、`app.command` は指定しないでください。
+`web({ app: { url } })` に `http://localhost:<port>` を設定し、アプリ用の `server()` サービスは定義しないでください。
 `setup` と `start` は、各マシンの起動時に `prepare` より先に実行されます。
 
 | `app` のフィールド | 意味 |
@@ -153,7 +147,7 @@ smol({
 ## スコープの選択
 
 デフォルトの `scope: 'attempt'` は、各試行に、スロットの起動済みブラウザから作った専用のブランチを割り当てます。
-[試行ごとのリース](/reference/web)の制限が適用されます。
+[試行ごとのリース](/reference/web#hosted-browsers)の制限が適用されます。
 
 `scope: 'worker'` は、実行中、ワーカースロットごとに 1 台のマシンを維持します。
 ローカル実行と同様に、各試行はそのマシン上で新しいブラウザコンテキストを使うため、
@@ -175,7 +169,7 @@ smol({
 ## ローカルブラウザとの違い
 
 ブラウザの戻る・進むキャッシュは無効なため、戻る操作でページが再読み込みされます。
-`browser.waitForDownload` はローカルと同じように動作します。
+`context.waitForDownload` はローカルと同じように動作します。
 
 ## 残ったマシンの削除
 
@@ -190,7 +184,7 @@ CI ジョブのキャンセルなどでランナーが強制終了すると、`'
   <Card title="セキュリティ" icon="shield-halved" href="/security">
     手元のコンピューターで実行される処理と、情報が漏れる可能性について説明します。
   </Card>
-  <Card title="ホスト型ブラウザ" icon="globe" href="/reference/web">
+  <Card title="ホスト型ブラウザ" icon="globe" href="/reference/web#hosted-browsers">
     ブラウザプロバイダーのリースの仕組みと、`'attempt'` スコープの制限を説明します。
   </Card>
 </CardGroup>

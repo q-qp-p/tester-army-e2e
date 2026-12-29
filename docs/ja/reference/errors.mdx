@@ -101,9 +101,10 @@ export class AgentError extends Error {
 | `TEST_SETUP_FAILED` | プロダクト外でテストの前提条件を整えられなかった場合（blocked: test_setup）、`test.extend()` のフィクスチャが `use()` をちょうど 1 回呼び出さなかった場合、または設定されたモバイルアプリがデバイスにインストールされていない場合 | configuration | 2 |
 | `AUTOMATION_UNSUPPORTED` | デバイスでの右クリックなど、利用可能なツールセットでは実行できない操作をステップが必要とした場合（blocked: automation） | test | 1 |
 | `MODEL_UNAVAILABLE` | 選択されたエージェントにモデルが設定されていない、アカウントにそのモデルへのアクセス権がない、またはプロバイダーの API キーが未設定の場合。リトライせず、[記録](/cache)も削除しません。キーのみが未設定の場合、キャッシュされたリプレイステップやエージェントを使わないテストは引き続き実行できます | configuration | 2 |
-| `POLICY_DENIED` | セキュリティポリシーが操作を拒否した場合（拒否された宛先、禁止された入力、ピクセルなしの `vision: 'only'`、機密フィールドの読み取り、説明文のマスキングができないほどネストが深いツールの入力スキーマや `agent.extract` のスキーマ）。拒否されたスキームの `screen.navigate` リンクも該当します。[ポリシーによる拒否](/reference/security#policy-denials)に全ケースを記載しています | configuration | 2 |
-| `APP_UNREACHABLE` | アプリの URL に到達できなかった、アプリのコマンドが終了したか `startupTimeout` を超えた、またはその `env` 関数が `startupTimeout` 以内に戻らなかった場合。`e2e run` の準備完了後に終了すると、未完了の作業がある依存ターゲットについてのみ実行中のテストを中断し、待機中のテストをスキップします。診断方法は[アプリコマンド](/reference/config#command)を参照してください。エージェント配下では、より具体的なコードを持たないエンジン障害も該当します。デバイスでは、応答不能または使用中の iOS 自動化ランナーと復旧手順をメッセージに示すことがあります。[モバイル](/mobile#troubleshooting)を参照してください。 | infrastructure | 3 |
-| `APP_ALREADY_RUNNING` | ターゲットの `app.command` を起動する前に `readyUrl` が応答し、`reuseExisting` が有効でなかった場合。そのプロセスを停止するか、ローカルで `reuseExisting: true` を設定してください | infrastructure | 3 |
+| `POLICY_DENIED` | セキュリティポリシーが操作を拒否した場合（拒否された宛先、禁止された入力、ピクセルなしの `vision: 'only'`、機密フィールドの読み取り）。拒否されたスキームの `screen.navigate` リンクも該当します。[ポリシーによる拒否](/reference/security#policy-denials)に全ケースを記載しています | configuration | 2 |
+| `INVALID_CONFIG` | エージェントの呼び出しが、[コーディングエージェント](/subscriptions#use-your-coding-agent)が提供していない `model` や `effort` など、不正な設定に遭遇した場合。その他の設定エラーはすべて同名の[ランナーのコード](#runner-codes)が扱います | configuration | 2 |
+| `APP_UNREACHABLE` | アプリの URL に到達できなかった、`server()` プロセスが終了したか `startupTimeout` を超えた、その `args` または `env` 関数が `startupTimeout` 以内に戻らなかった、またはサービスが `fail()` を通じて失敗を報告した場合。`e2e run` の起動後に失敗すると、未完了の作業がある依存ターゲットについてのみ実行中のテストを中断し、待機中のテストをスキップします。診断方法は [`server()`](/reference/config#server) を参照してください。エージェント配下では、より具体的なコードを持たないエンジン障害も該当します。デバイスでは、応答不能または使用中の iOS 自動化ランナーと復旧手順をメッセージに示すことがあります。[モバイル](/mobile#troubleshooting)を参照してください。 | infrastructure | 3 |
+| `APP_ALREADY_RUNNING` | `server()` サービスの準備確認 URL がプロセス起動前に応答し、`reuseExisting` が有効でなかった場合。そのプロセスを停止するか、ローカルで固定の `port` とともに `reuseExisting: true` を設定してください | infrastructure | 3 |
 | `MODEL_PROVIDER_FAILED` | トランスポートのリトライ後に発生したプロバイダーのトランスポート障害（ネットワークエラー、5xx、レート制限、拒否されたキー、または 120 秒のリクエストタイムアウト）。[記録](/cache)は削除しません | infrastructure | 3 |
 | `CANCELLED` | プロセスシグナルなしでランナーが操作をキャンセルした場合。クライアントのキャンセル、接続の切断、またはサーバー終了によって、開始済みの処理を停止したあとに中断された `e2e mcp` の `open_session` や `e2e session open` です。`@e2e-dev/core` では、`signal` で中断された操作、または破棄済みのコンテキストに対する操作です。テストコード内の一部の呼び出しは、代わりに[テストコードのエラー](#test-code-errors)として `CANCELLED` で失敗します | infrastructure | 3 |
 | `MODEL_OUTPUT_INVALID` | 修復予算を使い切ったあとも構造化出力の検証に失敗した場合。[デシジョンモデル](/decision-models)では、有効な選択肢分布のない回答、リクエストにない選択肢、またはプロバイダーが拒否した質問です。デシジョンは修復しません | test | 1 |
@@ -119,8 +120,8 @@ export class AgentError extends Error {
 | `ASSERTION_INCONCLUSIVE` | `agent.assert` が判定できなかった場合。画面に判断するための十分な情報がありません（該当部分が画面外、読み込み中、判読不能など）。`agent.extract` は、プレースホルダーを返す代わりに、要求されたデータが画面に表示されていないとモデルが回答した場合にこのエラーを出します。成功になることはなく必ず失敗となり、不足していた内容を説明に示します。`vision` がオフの状態でツリーだけから判定した場合、メッセージに [vision のヒント](/reference/agent#agent-assert)を追加することがあります | test | 1 |
 | `AUTHENTICATION_FAILED` | アプリ内でのサインインが失敗したとエグゼキューターが結論づけた場合（プロダクト判定）。アプリが設定済み認証情報を拒否した場合の blocked 側は `AUTH_CREDENTIAL_INVALID` です | test | 1 |
 | `STEP_NO_CONCLUSION` | エグゼキューターが `complete_step` を呼ばずに全ターンを使い切った場合。エージェントの最後の要約とともにステップが失敗します | test | 1 |
-| `REPLAY_STALE` | `cache.strict` または `--strict-cache` のもとで、ステップの記録は存在するがリプレイできなくなった場合。リトライしません。`--strict-cache` なし（かつ `cache.strict` オフ）の `read-write` モードでローカル再記録し、更新されたエントリーをコミットしてください。[キャッシュ](/cache)を参照してください | configuration | 2 |
-| `REPLAY_MISSING` | `cache.strict` または `--strict-cache` のもとで、ステップにリプレイ可能な完全な記録がない場合（欠落、読み取り不可、または欠損のある記録）。リトライしません。`--strict-cache` なし（かつ `cache.strict` オフ）の `read-write` モードでローカル記録するか、キャッシュできないステップを修正してください。[キャッシュ](/cache)を参照してください | configuration | 2 |
+| `REPLAY_STALE` | `cache.strict` または `--strict-cache` のもとで、ステップの記録は存在するがリプレイできなくなった場合（アプリと一致しなくなった、キャッシュキーが変わった、読み取り不可または不正である）。リトライしません。`--strict-cache` なし（かつ `cache.strict` オフ）の `read-write` モードでローカル再記録し、更新されたエントリーをコミットしてください。[キャッシュ](/cache)を参照してください | configuration | 2 |
+| `REPLAY_MISSING` | `cache.strict` または `--strict-cache` のもとで、ステップにリプレイ可能な完全な記録がない場合（欠落、`truncated`、または欠損のある記録）、キャッシュストアが利用できない場合、または画面がリプレイ対象の完全なアクセシビリティツリーを提供しなかった場合。リトライしません。`--strict-cache` なし（かつ `cache.strict` オフ）の `read-write` モードでローカル記録するか、キャッシュできないステップを修正してください。[キャッシュ](/cache)を参照してください | configuration | 2 |
 
 ### ランナーのコード
 
@@ -130,12 +131,12 @@ export class AgentError extends Error {
 | --- | --- | --- | ---: |
 | `CONFIG_NOT_FOUND` | `--config <path>` が存在しないファイルを指定している場合、または作業ディレクトリからリポジトリルートまでに `e2e.config.ts`、`e2e.config.mts`、`e2e.config.js`、`e2e.config.mjs` のいずれもない場合 | configuration | 2 |
 | `CONFIG_AMBIGUOUS` | 同じディレクトリに `e2e.config.ts` と `e2e.config.mts` の両方がある場合、または TypeScript 設定がなく `e2e.config.js` と `e2e.config.mjs` の両方がある場合 | configuration | 2 |
-| `CONFIG_LOAD_FAILED` | 設定モジュールのインポートに失敗した場合（宣言されているが未インストールのパッケージ、未宣言のパッケージ、誤ったサブパス、削除されたエクスポート、その他評価時の例外）。修正方法をメッセージに示します。評価中に発生した設定エラーは自身のコードを保持します。設定が呼ぶファクトリーがオプションを拒否した場合や、`secrets.get()` ハンドルを文字列に変換した場合は `INVALID_CONFIG` です | configuration | 2 |
-| `INVALID_CONFIG` | 設定またはファクトリーのオプションが検証に失敗した場合（未知・削除済み・範囲外のキー、ターゲットやエンジンの不足、不正なシークレットや認証情報、または 1 プロセス内での `@e2e-dev/core` バージョンの不一致）。エラーメッセージに問題のあるフィールドと修正方法を示します。発見されたテストファイル外のパスを含む、読み取り不可または不正な [JSON 選択](/filters#use-a-selection-from-ci)でも発生します。[設定リファレンス](/reference/config)を参照してください | configuration | 2 |
+| `CONFIG_LOAD_FAILED` | 設定モジュールのインポートに失敗した場合（宣言されているが未インストールのパッケージ、未宣言のパッケージ、誤ったサブパス、削除されたエクスポート、`e2e` とバージョンが一致しない `@e2e-dev/*` パッケージ、その他評価時の例外）。修正方法をメッセージに示します。評価中に発生した設定エラーは自身のコードを保持します。設定が呼ぶファクトリーがオプションを拒否した場合や、`secrets.get()` ハンドルを文字列に変換した場合は `INVALID_CONFIG` です | configuration | 2 |
+| `INVALID_CONFIG` | 設定またはファクトリーのオプションが検証に失敗した場合。原因には、未知・削除済み・範囲外のキー、ターゲットやエンジンの不足、ターゲットの不正な `tests`・`grep`・`grepInvert`、エンジンの不正な `app` や `server()` オプション、不正な `needs` やサービスの循環、不正なシークレットや認証情報、1 プロセス内での `@e2e-dev/core` バージョンの不一致などがあります。エラーメッセージに問題のあるフィールドと修正方法を示します。発見されたテストファイル外のパスを含む、読み取り不可または不正な [JSON 選択](/filters#use-a-selection-from-ci)でも発生します。[設定リファレンス](/reference/config)を参照してください。 | configuration | 2 |
 | `CONFIG_NOT_DETERMINISTIC` | ワーカーが設定モジュールを再解決したときに、ランナーと異なるダイジェストになった場合 | configuration | 2 |
 | `INVALID_SERVICE_VALUE` | [サービス](/services)が yield した値がプレーンオブジェクトでない、独自クラスのインスタンスなどコピーできない値を含む、または Map や Set に関数を含む場合。エラーメッセージにサービス名と値へのパスを示します | configuration | 2 |
-| `APP_URL_REQUIRED` | ブラウザがアプリを開くか相対パスを解決するのに `app.url` が必要、デバイスがパスを解決するのに `app.linkBase` が必要、または `app.command` にポーリング対象の `app.url` も `app.readyUrl` もない場合 | configuration | 2 |
-| `INVALID_APP_URL` | 解析できないベース URL、ユーザー情報・クエリ・フラグメントを含む URL、`http:`・`https:`・`file:` 以外のスキーム、非ループバックホストでの平文 HTTP、ホスト付きまたはディレクトリを指す `file:` URL、リテラルなループバックアドレス（`127.0.0.1`、`[::1]`）以外のホストでのポート 0、または実行時に空きポートをバインドできなかったループバックアドレス | configuration | 2 |
+| `APP_URL_REQUIRED` | ブラウザがアプリを開くか相対パスを解決するのにベース URL が必要な場合、またはデバイスがパスを解決するのに `app.linkBase` が必要な場合 | configuration | 2 |
+| `INVALID_APP_URL` | 解析できないベース URL、ユーザー情報・クエリ・フラグメントを含む URL、`http:`・`https:`・`file:` 以外のスキーム、非ループバックホストでの平文 HTTP、ホスト付きまたはディレクトリを指す `file:` URL、またはポート 0 | configuration | 2 |
 | `INVALID_GLOB` | 不正な形式の `tests` glob パターン（未対応の構文、バックスラッシュ区切り、プロジェクトルート外に出るパス、ワイルドカードのないディレクトリ）。修正方法をメッセージに示します | configuration | 2 |
 | `UNKNOWN_TARGET` | `--target`、`launch({ name, target })`、または `open_session.target` が、設定にないターゲットを指定した場合 | configuration | 2 |
 | `TARGET_REQUIRED` | `e2e mcp` または `e2e session` で、設定に複数のターゲットが宣言されているのにターゲットを指定しなかった場合 | configuration | 2 |
@@ -149,15 +150,15 @@ export class AgentError extends Error {
 | `UNKNOWN_TOOL` | `e2e mcp` または `e2e session` で、`call` または `tools` がセッションのカタログにないツールを指定した場合。メッセージにカタログを示します。エンジンが宣言していない操作の動詞は、代わりに `UNSUPPORTED_CAPABILITY` になります | configuration | 2 |
 | `TEST_AMBIGUOUS` | `e2e mcp` の `open_session` の `test` が、セッションのターゲット上で複数のテストを選んだ場合。`file:line` 形式で一覧を示します | configuration | 2 |
 | `SESSION_TEST_UNSUPPORTED` | `e2e mcp` の `open_session` の `test` が、セッション単独では実行できないテストを選んだ場合。直列グループのメンバー、`session` や `sessions` でセットアップテストを必要とするテスト、または複数のエージェントとして実行するテストです。`e2e run` で実行してください | configuration | 2 |
-| `UNSUPPORTED_CAPABILITY` | ターゲットのエンジンやエグゼキューターが対応していないフィクスチャ、操作、マッチャー、オプションを使った場合（モバイルでの `storage`、テキスト専用エグゼキューターでの `vision`、互換性のないターゲット間での `launch()`、Firefox や WebKit での `web({ touchscreen: true })` など）、またはエラーを報告しないセッションや起動クライアントのテストで [`failOnAppError`](/reference/config#failonapperror) が有効な場合。不足している機能をメッセージに示します | configuration | 2 |
-| `NO_TESTS` | 設定した glob、CLI フィルター、または `e2e mcp` の `open_session` の選択に一致する実行可能なテストがない場合。`e2e run` では `--pass-with-no-tests` で抑制できます（`e2e mcp` では一致する実行可能なテストが必要です） | configuration | 2 |
+| `UNSUPPORTED_CAPABILITY` | ターゲットのエンジンやエグゼキューターが対応していないフィクスチャ、操作、マッチャー、オプションを使った場合（モバイルでの `storage`、テキスト専用エグゼキューターでの `vision`、互換性のないターゲット間や起動されていない `autoStart: false` サービスを必要とするターゲットに対する `launch()`、Firefox や WebKit での `--headed` など）、またはエラーを報告しないセッションや起動クライアントのテストで [`failOnAppError`](/reference/config#failonapperror) が有効な場合。不足している機能をメッセージに示します | configuration | 2 |
+| `NO_TESTS` | 設定した glob、ターゲットのタイトルフィルター、CLI フィルター、または `e2e mcp` の `open_session` の選択に一致する実行可能なテストがない場合。このエラーを抑制するには `e2e run` に `--pass-with-no-tests` を渡してください。`e2e mcp` では一致する実行可能なテストが必要です。 | configuration | 2 |
 | `RUNNER_BUSY` | このプロセスで別の実行がすでに進行中であるか、`e2e run --step` または `e2e session` デーモンがディレクトリロックを保持している（または残したままになっている）場合。実行中の処理を待つか、ステップ実行やセッションデーモンを停止するか、メッセージにあるロックファイルを削除してください | configuration | 2 |
 | `RUNNER_NOT_INSTALLED` | `e2e` がインストールされていない場所（`@e2e-dev/core` だけを使うプログラムなど）で、`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop`、`@e2e-dev/electron` のいずれかの `test`、`describe`、フックを呼んだ場合。同じエントリーのエンジンファクトリーは引き続き使えます。テストを書くには `e2e` をインストールしてください | configuration | 2 |
 | `NO_LAST_RUN` | `--last-failed` が、実行の出力先に `report.json` を見つけられなかった場合、またはそのファイルが `report-1` ドキュメントでない場合。まずフラグなしで 1 回実行してください。 | configuration | 2 |
 | `INVALID_CHANGED_SINCE` | `--changed-since` が不正である、コミットを指していない、HEAD と履歴（マージベース）を共有しない（浅いクローンなど）、または git が利用できない場合 | configuration | 2 |
 | `SINCE_LAST_RUN_UNAVAILABLE` | `--since-last-run`（`sinceLastRun`）が作業ツリーを記録できなかった場合。プロジェクトが git リポジトリにない、git がインストールされていない、`git add` がファイルを拒否した、または git が 2 分以内に応答しなかったなど、理由をメッセージに示します | configuration | 2 |
 | `ONLY_IN_CI` | フォーカス指定されたテストが CI で実行されようとした場合 | configuration | 2 |
-| `COLLECTION_ERROR` | テストファイルの読み込みに失敗したか、テストやフィクスチャの登録規則に違反した場合（不正なテストまたは `describe` オプション、未知または循環するフィクスチャ、分割代入していないフィクスチャ引数、セットアップセッションの不足）。ファイル、行、修正方法をメッセージに示します | configuration | 2 |
+| `COLLECTION_ERROR` | テストファイルの読み込みに失敗したか、テストやフィクスチャの登録規則に違反した場合。原因には、不正なテストまたは `describe` オプション、未知または循環するフィクスチャ、分割代入していないフィクスチャ引数、セットアップセッションの不足、ターゲットの glob 外にある必須セットアップファイルなどがあります。エラーメッセージにファイル、行、修正方法を示します。 | configuration | 2 |
 | `SESSION_MISMATCH` | 保存したセッションが、現在の実行、ターゲット、エンジン、プラットフォーム、またはアプリの識別情報と一致しない場合、あるいはこのプロセスが別のエンジン・エンジンバージョン・アプリで読み取ったストレージの `Blob` を `context.storage.set()` や `storage` 付き `launch` で復元しようとした場合 | configuration | 2 |
 | `SESSION_EXPIRED` | 保存したセッション、またはこのプロセスが読み取ったストレージの `Blob` が復元時に期限切れの場合（configuration、終了コード 2）、またはセットアップテストが作成時刻より後でない有効期限の状態を保存した場合（test、終了コード 1） | configuration または test | 2 または 1 |
 | `SESSION_INVALID` | 保存したセッションの認証に失敗した場合。改ざんまたは破損しています。エンジンが書き込んだストレージを含まないストレージの `Blob` を `context.storage.set()` や `storage` 付き `launch` に渡した場合も該当します | configuration | 2 |
@@ -172,8 +173,8 @@ export class AgentError extends Error {
 | `UNEXPECTED_PASS` | [`test.fail`](/reference/test#test-fail) を指定したテストが成功した場合。他のテスト失敗と同様にリトライします。原因を修正したら指定を外してください | test | 1 |
 | `RUN_TIMEOUT` | 実行が [`maxDuration`](/reference/config#maxduration) または `--max-duration` を使い切った場合。実行中のテストは `interrupted` で終了し、残りは理由 `time-limit` でスキップします | test | 1 |
 | `LAUNCH_TIMEOUT` | エンジンの初期化または試行の開始が `config.launchTimeout` を超えた場合 | infrastructure | 3 |
-| `CLEANUP_TIMEOUT` | エンジンの試行終了処理が `config.cleanupTimeout` を超えた場合、試行の完了時にエンジンがテストのために実行したルートやダイアログのハンドラーがまだ実行中だった場合、またはテストが `launch({ name })` で作成したコンテキストがその時間内に閉じなかった場合 | infrastructure | 3 |
-| `SERVICE_START_FAILED` | [サービス](/services)の `start` 関数が例外を投げた、yield せずに終了した、非同期ジェネレーターではない、または `startupTimeout` 以内に yield しなかった場合。すでに起動していたサービスはすべて停止します | infrastructure | 3 |
+| `CLEANUP_TIMEOUT` | エンジンの試行終了処理が `config.cleanupTimeout` を超えた場合、実行停止後もエンジンがその時間だけ準備処理を続けていた場合、試行の完了時にエンジンがテストのために実行したルートやダイアログのハンドラーがまだ実行中だった場合、またはテストが `launch({ name })` で作成したコンテキストがその時間内に閉じなかった場合 | infrastructure | 3 |
+| `SERVICE_START_FAILED` | [サービス](/services)の `start` 関数が例外を投げた、yield せずに終了した、非同期ジェネレーターではない、または `startupTimeout` 以内に yield しなかった場合。e2e は起動中のサービスをキャンセルし、すでに起動していたサービスを停止します | infrastructure | 3 |
 | `SERVICE_STOP_FAILED` | [サービス](/services)の `yield` 以降のコードが例外を投げた、2 回目の yield を行った、またはサービスの `shutdownTimeout` 以内に完了しなかった場合。クリーンアップエラーとして記録します | infrastructure | 3 |
 | `BROWSER_INSTALL_FAILED` | ブラウザの準備に失敗した場合 | infrastructure | 3 |
 | `ELECTRON_INSTALL_FAILED` | `@e2e-dev/electron` がプロジェクトの `electron` パッケージの Electron バイナリをダウンロードできなかった、ワーカーがそれなしで起動した（エンジンの prepare ステップを省いたホストなど）、または動画録画に必要な ffmpeg をダウンロードできなかった場合 | infrastructure | 3 |
@@ -182,6 +183,7 @@ export class AgentError extends Error {
 | `WORKER_INIT_FAILED` | 最後に準備完了してから、あるターゲットのワーカーの起動が 2 回失敗した場合。準備完了前にワーカーが終了するか、未捕捉例外または未処理 rejection を報告すると起動失敗になります。そのターゲットの残りのテストはスキップします | infrastructure | 3 |
 | `WORKER_EXIT` | ファイルの実行中にワーカーが予期せず終了した場合。実行中のテストは `WORKER_CRASH` で失敗し、そのファイルのほかのテストはスキップします。終了前に完了した試行はレポートに残します。未処理の rejection によってワーカーが終了した場合（`UNHANDLED_REJECTION` を参照）、実行エラーはこのコードではなく、その rejection です | infrastructure | 3 |
 | `WORKER_CRASH` | 特定のテストの実行中にワーカーが終了した場合 | infrastructure | 3 |
+| `UNCAUGHT_ERROR` | [サービス](/services)など、CLI 自身のプロセス内で実行されるコードが未捕捉例外または未処理 rejection を残した場合。実行は停止し、サービスを終了したうえで、テストが開始されていればレポートを書き込みます。エラーには例外を投げた行を示します | infrastructure | 3 |
 | `WORKER_ENTRY_MISSING` | ワーカーのエントリーモジュールを解決できなかった場合。パッケージングの不具合です。 | infrastructure | 3 |
 | `NODE_UNSUPPORTED` | ランタイムが e2e を実行できない場合。`^22.22.3 \|\| >=24.8.0` の範囲外の Node.js、1.4.3 より古い Bun、または Deno です。CLI は開始前に同じメッセージで終了コード 2 を返します。Bun では `e2e/runner` の `run`、`list`、`explore` もこのエラーを投げます。これらには Node.js が必要です | infrastructure | 3 |
 | `TYPESCRIPT_COMPILER_UNAVAILABLE` | ネイティブの TypeScript コンパイラバインディングを読み込めなかった場合（通常は `--omit=optional` や別プラットフォームの `package-lock.json` によるオプション依存関係の欠落）。`--omit=optional` なしで再インストールしてください | infrastructure | 3 |
@@ -208,8 +210,8 @@ export class AgentError extends Error {
 
 | コード | よくある原因 | 対処法 |
 | --- | --- | --- |
-| `APP_UNREACHABLE` | `app.url` に応答がないか、`app.command` が準備完了しなかった。iOS では自動化ランナーについてメッセージで示すことがある | `app.command.log` を設定して確認する。ポートを確認する。`app.command.startupTimeout` を引き上げる。iOS ランナーについてはメッセージに従う（[モバイル](/mobile#troubleshooting)を参照） |
-| `APP_ALREADY_RUNNING` | ランナーが `app.command` を起動しようとしたときに、すでに別のプロセスが `app.url` で応答している | そのプロセスを停止するか、ローカル実行向けに `reuseExisting: true` を設定する |
+| `APP_UNREACHABLE` | アプリの URL に応答がないか、`server()` サービスが準備完了しなかった。iOS では自動化ランナーについてメッセージで示すことがある | `server()` に `log` を設定して確認する。ポートを確認する。その `startupTimeout` を引き上げる。iOS ランナーについてはメッセージに従う（[モバイル](/mobile#troubleshooting)を参照） |
+| `APP_ALREADY_RUNNING` | ランナーが `server()` サービスを起動しようとしたときに、すでに別のプロセスがその準備確認 URL で応答している | そのプロセスを停止するか、ローカル実行向けに固定の `port` とともに `reuseExisting: true` を設定する |
 | `LOCATOR_NOT_FOUND` | ロールや名前が違う、テキストが完全一致していない、要素が iframe の中にある、ページが開いていない | マークアップからアクセシブルネームを確認する。`exact: false` を試す。iframe には `screen.frameLocator` を使う。`--headed` で確認する |
 | `LOCATOR_AMBIGUOUS` | 非表示の重複要素や繰り返されるラベルなど、2 件以上一致した | `{ name }` を追加する、コンテナー内に絞る、`filter`、`first()`、または `{ visible: true }` を使う |
 | `ASSERTION_FAILED` | 期待値が誤っている、または状態が落ち着くまで 5 秒以上かかる。`agent.assert` では判定が false だった | スクリーンショットと見比べる。マッチャーに `{ timeout }` を渡す。質問を書き直す |

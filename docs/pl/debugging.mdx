@@ -71,7 +71,7 @@ Look at: `tests/todos.e2e.ts:15`
 
 1. ✓ `screen.navigate` `/todos` (37ms in beforeEach) - `tests/todos.e2e.ts:4`
 2. ✓ `agent.act` "Add a todo named Milk." (429ms, 2 model calls) — `tests/todos.e2e.ts:12`
-   - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/1227d5a6….json`)
+   - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/*.1227d5a60012ed67.replay.yaml`)
    - type "Milk" into textbox "New todo" (17ms)
    - press "Enter" on the focused field (5ms)
    - ✗ `POST /api/todos` 500 (42ms)
@@ -225,8 +225,8 @@ tak jak w trybie `--step`. Bez terminala wznów test poleceniem
 ## Sprawdź, co dostał model
 
 Zainstaluj [`@e2e-dev/otel`](/reference/cli#output) obok `ai@^7.1.4`, a
-potem uruchom ponownie krok `agent.act` albo `agent.assert` na żywo, żeby
-nagrać wywołania modelu.
+potem uruchom ponownie krok `agent.act` albo `agent.assert` z `--no-cache`,
+żeby nagrać wywołania modelu.
 
 <CodeGroup>
 ```bash npm

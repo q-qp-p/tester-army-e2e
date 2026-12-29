@@ -18,7 +18,7 @@ description: "使用 defineEngine 实现 e2e/engine 契约，将 screen、app �
 | 负责方 | 职责 |
 | --- | --- |
 | 运行器 | 收集、测试目标、重试、钩子、会话。查询和断言轮询、严格的单一匹配检查、步骤记录、超时。智能体规划、提示词、预算、记录账本。工具授权、机密值解析、多层防御式脱敏 |
-| 引擎 | 一次即时查询、一次节点读取。单个节点的可操作性和输入分发。进程、页面和设备机制。安全观察结果的源头遮罩处理 |
+| 引擎 | 一次即时查询、一次节点读取。单个节点的可操作性和输入分发。进程、页面和设备机制。省略观察结果中的安全字段值 |
 
 `locate` 立即返回当前匹配项，或空数组。不要重试查询，也不要拒绝多个匹配项。
 
@@ -35,19 +35,16 @@ description: "使用 defineEngine 实现 e2e/engine 契约，将 screen、app �
 ```ts title="src/index.ts" expandable
 import { ConfigurationError, defineEngine, resolveExpression } from '@e2e-dev/core/engine';
 
-export function hyperdrive(options: { device: string }) {
+export function hyperdrive(options: { device: string; app: { bundleId: string } }) {
+  const { bundleId } = options.app;
+  if (typeof bundleId !== 'string' || bundleId === '') throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive() needs app.bundleId');
   return defineEngine({
     name: 'hyperdrive',
     version: '1.0.0',
     platform: 'ios',
-    validate(app, { fileApp }) {
-      if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive cannot open a local file');
-      if (typeof app['bundleId'] !== 'string') throw new ConfigurationError('INVALID_CONFIG', 'app.bundleId is required');
-      return { appIdentity: app['bundleId'] };
-    },
-    async start({ app, signal }) {
+    appIdentity: () => bundleId,
+    async start({ signal }) {
       const device = await connectDevice(options.device, { signal });
-      const bundleId = String(app.declared['bundleId']);
       return {
         async launch({ signal, onEvent }) {
           const session = await device.createSession({ signal });
@@ -88,14 +85,16 @@ export function hyperdrive(options: { device: string }) {
 ```
 
 ```ts title="e2e.config.ts"
-targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { bundleId: 'com.example.app' } }],
+targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16', app: { bundleId: 'com.example.app' } }) }],
 ```
 
 - `version` 为必填项。报告会记录它，保存的会话只能在保存时所用的版本下恢复。回放缓存的键不包含它。
 - 每项操作都是 `launch` 返回句柄的成员，并在最后一个参数接收 `EngineCall`：`signal`、`timeoutMs`、`origin` 和 `screenId`。操作之间共享的状态（例如应用会话）保存在句柄的闭包或类实例中。
 - 运行器在句柄打开时会检查其能力分组（例如 `perform` 与 `actions` 配对、`storage` 同时包含 `get` 和 `set`，或 `artifacts` 包含 `screenshot` 及成对的视频钩子），不完整的分组会以 `ENGINE_FAILURE` 失败。声明在引擎而非句柄上的操作会在配置加载时报 `INVALID_CONFIG`。
 - `locate` 响应 `screen` 查询。导出的 `resolveExpression` 将标准查询规则应用于语义树。
-- 被测应用是测试目标的 `app`，不是引擎选项。`validate` 会在配置加载时检查它，运行器会在其错误前加上测试目标名称。`provision` 和 `start` 通过 `app` 接收它，你检查过的字段位于 `app.declared` 下。
+- 工厂函数在其 `app` 选项中接收被测应用，并在调用时检查它，因此配置了引擎无法驱动的应用时会在加载阶段失败。测试目标的 `environment` 和 `needs` 绝不会传给引擎。要打开由 `server()` 服务运行的应用，请在 `service` 中指定服务名称，并在 `start` 中从 `services` 读取其 `url`。`defineEngine` 会保留字面量名称，在工厂返回类型中扩展 [`EngineService<Name, Value>`](/reference/engine#defineengine) 后，独立调用 `launch()` 也会传入该值。
+- `appIdentity` 为必填项，用于命名应用，避免不同应用共享录制记录或已保存的会话。在每次检出中都应返回相同值，不要包含凭据；对于按路径命名的应用，请使用 [`portableAppPath`](/reference/engine#app-identity)。测试目标自身的 `appIdentity` 会替代它。
+- 当引擎必须隐藏屏幕时，从 `observe` 和 `artifacts.screenshot` 抛出错误码为 `POLICY_DENIED` 的 `ConfigurationError`。当 `call.origin` 为 `'agent'` 时，也从 `locate` 抛出。对于测试，你可以从 `locate` 抛出，或允许测试自身的定位器读取该屏幕。不要为该屏幕发出 `snapshot` 事件。
 
 ## 能力
 
@@ -109,13 +108,13 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 | `navigate`、`back`、`resize`、`openApp`、`closeApp`、`reset` | `screen.navigate()`、`screen.back()`、`app.open()`、`app.close()`、`context.storage.clear()`，以及智能体的 `navigate`、`back` 和 `resize_viewport` 动词 |
 | `info(call)` | 追踪记录页面上关于设备或浏览器的信息，例如 `{ device: 'iPhone 16' }` |
 
-`validate(app, options)` 位于引擎上而非句柄上，用于在配置加载时检查测试目标的 `app`。如果缺少平台需要的字段，或包含平台无法处理的字段，抛出 `INVALID_CONFIG`。
+打开 URL 的句柄声明 `baseUrl`（即应用的 URL），使回放能够按路径匹配其页面。参阅 [App](/reference/engine#app)。
 
 指针操作、`keyboard`、`screens`、`storage`、`artifacts` 和 `extend` 也都是可选的句柄成员。`perform`、`locate`、`performAt`、`keyboard` 和 `screens` 依赖 `observe`。智能体只能获得你声明的种类所提供的工具；[`e2e/engine` 中的 `EngineSessionHandle`](/reference/engine#enginesessionhandle) 列出了所有成员，以及每种类型提供哪些工具。
 
 智能体和定位器的操作都会以 `LocatorAction` 的形式传入 `perform`。当某个节点无法执行已声明的操作时，抛出 `UNSUPPORTED_CAPABILITY`。
 
-`navigate` 接收测试或智能体传入的 `{ url }`；引擎基于 `app.base`（或自身的链接基准）解析相对路径，并执行所属平台的 URL 协议规则。
+`navigate` 接收测试或智能体传入的 `{ url }`；引擎使用 `resolveNavigationUrl` 基于其应用的 URL（或自身的链接基准）解析相对路径，并执行所属平台的 URL 协议规则。
 
 在句柄上实现 `openApp(options, call)` 和 `closeApp(call)` 以支持 `app.open()` 和 `app.close()`。在测试打开应用或导航之前，保持应用处于关闭状态。除非 `options.restart` 为 true，否则将运行中的应用切到前台；为 true 时重新启动它。关闭和重启时保留存储状态。每次读取或操作屏幕时检查应用状态：如果已关闭，抛出不可重试且错误码为 `INVALID_STATE` 的 `EngineError`。核心会将其报告为 `APP_NOT_OPEN`。
 
@@ -176,9 +175,9 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 
 ## 处理机密值
 
-机密值填充以带有 `sensitive: true` 的 `fill` 操作传给引擎，没有单独的能力标志。对于智能体的 `type_secret`，运行器已经检查过凭据、观察结果和字段。测试中的 `fill(secret)` 会跳过这些[检查](/reference/security#secret-fills)。请安全地处理填充，否则抛出 `UNSUPPORTED_CAPABILITY`。之后的截图仍会发送给模型，并[遮罩安全字段](/reference/security#screenshots-after-a-secret-fill)。
+机密值填充以带有 `sensitive: true` 的 `fill` 操作传给引擎，没有单独的能力标志。对于智能体的 `type_secret`，运行器已经检查过凭据、观察结果和字段。测试中的 `fill(secret)` 会跳过这些[检查](/reference/security#secret-fills)。请安全地处理填充，否则抛出 `UNSUPPORTED_CAPABILITY`。之后的截图仍会[不加遮盖地](/reference/security#screenshots-after-a-secret-fill)发送给模型。
 
-当测试目标的 `app` 声明了 `basicAuth` 时，`launch` 会收到已解析好的 `basicAuth: { username, password }`。运行器已经将密码以及 `username:password` 的 base64 形式注册为脱敏项，因此直接按原样发送给应用即可。契约没有为引擎提供其他解析 `secrets.get()` 句柄的方式：在引擎选项中遇到它时，请使用 `isSecret` 检查并抛出 `INVALID_CONFIG`。
+你的工厂函数接收的凭据（例如应用的 HTTP Basic 密码）是普通字符串。请通过引擎的 [`redactions()`](/reference/engine#engine) 钩子返回它们，运行器会在配置加载时读取该钩子，并在输出、报告和会话中将它们与用户的 `config.secrets` 一并替换。但你仍应自行避免将它们放入事件、错误和提示中。契约没有为引擎提供任何解析 `secrets.get()` 句柄的方式：在引擎选项中遇到它时，请使用 `isSecret` 检查并抛出 `INVALID_CONFIG`。
 
 ## 存储就是凭据
 

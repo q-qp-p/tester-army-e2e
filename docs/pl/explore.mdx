@@ -72,6 +72,18 @@ zrobisz.
 Pozostałe kody wyjścia, raport JSON i ścieżki artefaktów opisuje
 [dokumentacja CLI](/reference/cli#e2e-explore).
 
+## Błędy, których nie widać na ekranie
+
+Podczas eksploracji agent wywołuje `read_app_log` po wysłaniu formularza,
+zapisaniu danych i załadowaniu danych, dzięki czemu błędy ukryte za
+spokojnym UI (np. toast „Saved” nad HTTP 500 albo nieprzechwycony wyjątek)
+stają się wykrytymi problemami z linią z logu jako dowodem. Narzędzie
+odczytuje błędy i ostrzeżenia konsoli, nieprzechwycone wyjątki, nieudane
+żądania oraz odpowiedzi HTTP z błędami od ostatniego odczytu, pomijając
+wyjście `console.log` (które zostaje w raporcie). Silniki bez logu
+aplikacji zgłaszają to agentowi przy pierwszym odczycie. Co rejestruje
+każdy silnik, opisuje [`report.json`](/reference/reporters#report-json).
+
 ## Sprawdź inne rozmiary ekranu
 
 Gdy silnik targetu może zmieniać rozmiar viewportu (silnik webowy to
@@ -114,8 +126,8 @@ Explore uruchamia tylko ten test przygotowujący i przywraca sesję. Agent
 eksplorujący wie, że aplikacja startuje z zalogowanym użytkownikiem, i nie
 planuje kroku logowania.
 
-Zrzuty ekranu maskują pole hasła. Wartość, którą aplikacja pokazuje
-w jakimkolwiek innym miejscu, trafia do modelu. Zobacz
+Zrzuty ekranu nie są maskowane. Wartość, którą aplikacja pokazuje, na
+przykład po przełączeniu widoczności hasła, trafia do modelu. Zobacz
 [zrzuty ekranu po wypełnieniu sekretem](/reference/security#screenshots-after-a-secret-fill).
 
 ## Eksploruj zmianę z pull requesta
@@ -207,7 +219,7 @@ da się dotrzeć do niczego nowego.
 
 ## Wybierz target i agenta
 
-Explore używa targetów, polecenia aplikacji, modeli i agentów
+Explore używa targetów, usług, modeli i agentów
 z `e2e.config.ts`. Wybierz je przez `--target <name>` i `--agent <name>`.
 Bez `--target` explore używa pierwszego targetu.
 
@@ -235,7 +247,7 @@ behaves clearly differently or worse, and then say what changed:
 `;
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: { model: gateway('openai/gpt-6-luna-fast'), context: vocabulary },
     explorer: { model: gateway('openai/gpt-6-luna-fast'), context: `${vocabulary}\n${reviewed}` },
@@ -273,10 +285,11 @@ problemu i zgłasza go jako błąd tylko wtedy, gdy test nie przechodzi.
 ### Zanim zaczniesz
 
 - Upewnij się, że twoja aplikacja może obsłużyć kilku agentów eksplorujących
-  naraz. Albo uruchom aplikację raz z `reuseExisting: true` w
-  `app.command`, albo użyj portu `0` w URL-u, żeby każdy przebieg
-  dostał własną kopię. (W CI e2e ignoruje `reuseExisting`, więc użyj portu
-  `0`). Zobacz [Uruchamianie aplikacji](/web#starting-your-app).
+  naraz. Usługa `server()` bez `port` uruchamia osobny serwer dla każdego
+  agenta eksplorującego, na własnym porcie. Żeby współdzielić jeden serwer,
+  uruchom go samodzielnie przed agentami eksplorującymi albo ustaw usłudze
+  stały `port` i `reuseExisting: true`. (W CI e2e ignoruje `reuseExisting`.)
+  Zobacz [Uruchamianie aplikacji](/web#starting-your-app).
 - Na urządzeniach mobilnych skonfiguruj osobny target dla każdego
   symulatora lub emulatora, żeby każdy agent eksplorujący miał własne
   urządzenie.

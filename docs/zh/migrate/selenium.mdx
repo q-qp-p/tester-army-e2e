@@ -14,7 +14,7 @@ export const migrationPrompt = `将这个项目的 Selenium 测试迁移到 e2e�
 3. e2e 测试使用 TypeScript。如果 Selenium 测试套件使用 Java、Python 或其他语言，询问我应将新测试项目放在哪里，例如带有独立 \`package.json\` 的 \`e2e/\` 文件夹。
 4. 如需新建配置，在测试项目中运行 \`npx e2e init --yes --gateway <id>\`（或对应的 pnpm 或 bun 命令）。从 \`e2e init --help\` 中选择 \`<id>\`，或使用 \`--gateway none\` 仅启用定位器。
 5. 遵循 e2e 技能（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\` 或 \`node_modules/e2e/skills/e2e/SKILL.md\`）。对于新的提供方，完成配置并显示所需的登录命令。如果提示需要登录，等待我完成登录。
-6. 将测试目标的 \`app\` 设为各个 \`driver.get\` 使用的 URL；如果测试套件负责启动应用，还要设置启动命令。将密码和令牌移入 \`credentials\` 或 \`secrets\`。
+6. 将 \`web({ app: { url } })\` 设为各个 \`driver.get\` 使用的 URL。如果测试套件负责启动应用，请将其声明为一个 \`server()\` 服务，并改用 \`web({ app: { service } })\`。将密码和令牌移入 \`credentials\` 或 \`secrets\`。
 7. 安装依赖项。
 8. 列出页面对象和使用它们的流程，询问我先迁移哪些。建议选择一个页面对象及其流程。
 9. 根据指南中的表格，将这些流程改写为 \`tests/\` 下的 \`.e2e.ts\` 文件（e2e 默认运行 \`tests/**/*.e2e.ts\`）。迁移流程前先检查“e2e 尚未提供的功能”。如果其中列出了该流程需要的调用，使用“当前替代方式”中的方法，或将流程留在 Selenium 中并说明原因。优先使用角色、标签和测试 ID 查询，而不是 CSS 和 XPath。将每个等待和 \`Thread.sleep\` 替换为定位器断言。缩小匹配多个节点的查询范围。将页面对象的准备代码改为测试夹具。
@@ -38,9 +38,9 @@ e2e 用 TypeScript 测试替换 Selenium 测试套件。定位器按角色和标
 
 | Selenium | e2e |
 | --- | --- |
-| 每个 `driver.get` 中的 URL | 测试目标上的 `app: { url }`，之后使用相对路径 |
-| 在脚本中启动应用 | `app: { url, command }`，参阅[启动应用](/web#starting-your-app) |
-| 每个浏览器一个驱动 | 每种 `web({ browser })` 构建对应一个测试目标，使用 `chromium`、`firefox` 或 `webkit`，而非 Chrome、Edge 或 Safari |
+| 每个 `driver.get` 中的 URL | `web({ app: { url } })`，之后使用相对路径 |
+| 在脚本中启动应用 | 一个 [`server()`](/reference/config#server) 服务和 `web({ app: { service } })`，参阅[启动应用](/web#starting-your-app) |
+| 每个浏览器一个驱动 | 每个浏览器对应一个 [`web({ browser })`](/reference/web#browser) 测试目标。使用 `webkit` 测试 WebKit 引擎。 |
 | Selenium Grid | 通过 `workers` 并行运行，通过[浏览器提供方](/reference/web#hosted-browsers)使用托管 Chromium |
 | 来自 `System.getenv` 的密码 | 配置中的 `credentials` 或 `secrets`，参阅[身份验证](/authentication) |
 
@@ -94,9 +94,10 @@ test('signs in', async ({ screen, context }) => {
 | `switchTo().frame()`、`switchTo().alert().accept()` | `screen.frameLocator('#frame')`、在操作前调用 `context.onDialog('accept')` |
 | `switchTo().window(handle)`、`getWindowHandles()`、`switchTo().newWindow()` | 无需切换：每个标签页都是可以直接驱动的屏幕。使用 `context.screens()`、`context.newScreen()`，对于应用打开的标签页使用 `context.waitForScreen(() => trigger)`，参阅[标签页](/reference/web#tabs) |
 | 一个测试中使用两个驱动、WebdriverIO 的 `multiremote` | 在测试上设置 `sessions: ['reviewer']`，然后调用 `await launch({ name: 'reviewer', session: 'reviewer' })`。参阅[在一个测试中模拟两个用户](/authentication#two-users-in-one-test) |
-| `getCapabilities().getBrowserName()`、`getBrowserVersion()`、WebdriverIO 的 `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata)，值为 `chromium`、`firefox` 或 `webkit`（而非浏览器品牌名），以及 `context.metadata.version` |
+| `getCapabilities().getBrowserName()`、`getBrowserVersion()`、WebdriverIO 的 `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata)（值为 `chromium`、`firefox` 或 `webkit`）以及 `context.metadata.version` |
 | `getCapabilities().getPlatformName()` | 运行器所在机器上的浏览器使用 `process.platform`；托管浏览器使用 `screen.evaluate(() => navigator.platform)` |
 | `executeScript(script, args)` | `screen.evaluate(fn, arg)`，输入和输出仅限 JSON |
+| `executeCdpCommand`、`DevTools.send` | 通过 [`surfaceOf(context)`](/reference/web#surfaceof) 发送 CDP 命令。这些调用会绕过录制和脱敏。 |
 | `manage().logs().get('browser')` | 在 [`app.logs`](/reference/app#logs) 上调用 `snapshot()` 获取控制台输出，在 [`app.errors`](/reference/app#errors) 上调用 `snapshot()` 获取未捕获错误。调用 `snapshot()` 会保留已存储的条目 |
 | 页面对象 | 通过 `test.extend` 定义的测试夹具，或 `agent.act` 的目标，参阅[页面对象](/page-object-model) |
 
@@ -110,7 +111,7 @@ test('signs in', async ({ screen, context }) => {
 | --- | --- |
 | `executeScript(script, element)`、`getDomProperty`、`getCssValue` | `.tap()` 或 `.scrollIntoView()` 等定位器操作，或配合 CSS 选择器使用 `screen.evaluate` |
 | `ChromeOptions.addArguments`、`setBinary`、`Proxy`、`acceptInsecureCerts` | 使用这些标志启动 Chrome 或 Edge，再通过 `web({ connect })` 连接 |
-| `@BeforeSuite`、`@AfterSuite`、pytest 会话作用域测试夹具、WebdriverIO 的 `onPrepare` | 每次运行执行一次：`app.command` 启动的脚本，或包装 `e2e run` 的脚本。每个文件执行一次：`beforeAll` 和 `afterAll`。登录：保存会话的顶层 `test.setup` |
+| `@BeforeSuite`、`@AfterSuite`、pytest 会话作用域测试夹具、WebdriverIO 的 `onPrepare` | 每次运行执行一次：[`server()`](/reference/config#server) 服务或你自己的[服务](/services)，或包装 `e2e run` 的脚本。每个文件执行一次：`beforeAll` 和 `afterAll`。登录：保存会话的顶层 `test.setup` |
 | 网页端的 BrowserStack 或 Sauce Labs | 如果厂商提供 CDP 端点，使用你自己的[浏览器提供方](/reference/web#write-a-provider) |
 | 请求监听器、地理位置 | 在 `context.addInitScript` 中模拟地理位置。对于网络请求监听器（Selenium 网络监听器、`wdio mock.calls`），请使用 [`context.trackRequests()`](/reference/web#trackrequests) |
 | `setNetworkConditions` | 离线场景请使用 [`context.setNetwork('offline')`](/reference/web#setnetwork)。不支持带宽限制或延迟，请将这些测试留在 Selenium 中 |
@@ -119,7 +120,7 @@ test('signs in', async ({ screen, context }) => {
 
 | Selenium | 当前替代方式 |
 | --- | --- |
-| `new RemoteWebDriver(gridUrl)`、远程节点上的 Firefox 或 Safari | 使用 `web({ connect })` 连接 CDP 端点。在本地运行 `firefox` 和 `webkit` 测试目标 |
+| `new RemoteWebDriver(gridUrl)` | 使用 [`web({ connect })`](/reference/web#connect) 连接浏览器的 CDP 端点。将需要 WebDriver 端点的测试留在 Selenium 中。 |
 | `getPageSource()`、`getLocalStorage()`、`getSessionStorage()` | `screen.evaluate`，例如 `() => localStorage.getItem('k')` |
 | Java、Python、C# 或 Ruby 绑定 | 测试使用 TypeScript 或 JavaScript |
 
@@ -130,8 +131,8 @@ test('signs in', async ({ screen, context }) => {
 | Cucumber 功能文件 | 将每个场景改写为测试。一个步骤通常适合对应一个 `agent.act` 目标 |
 | `Thread.sleep`、`Actions.pause`、`wait.until(elementToBeClickable(...))` | 对所等待的状态使用定位器断言。每个操作都会等待其节点 |
 | 对话框打开后调用 `switchTo().alert()`、`alertIsPresent()` | 在打开对话框的操作前调用 `context.onDialog(handler)` |
-| 真正的 Safari、IE 模式 | `webkit` 是最接近 Safari 的构建。将 IE 模式测试留在 Selenium 中 |
-| `executeCdpCommand`、`DevTools.send`、接收驱动的 SDK | 将这些测试留在 Selenium 中。原始驱动调用不会被记录或脱敏 |
+| Safari、IE 模式 | 将这些测试留在 Selenium 中 |
+| 接收驱动的 SDK | 将这些测试留在 Selenium 中。e2e 没有对应的驱动对象。 |
 | Allure 报告 | 将 `junit` 报告器的 XML 交给 Allure，或使用 `htmlReporter()` |
 
 ## 有意保留的差异

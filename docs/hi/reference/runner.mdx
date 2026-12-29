@@ -22,7 +22,7 @@ import { run } from 'e2e/runner';
 import { web } from '@e2e-dev/web';
 
 const config: E2EConfig = {
-  targets: [{ name: 'web', engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }],
 };
 const controller = new AbortController();
 const result = await run({
@@ -124,7 +124,7 @@ import { gateway } from 'ai';
 
 const config: E2EConfig = {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'web', engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }],
 };
 const controller = new AbortController();
 const result = await explore({
@@ -205,7 +205,7 @@ console.log(result.status, result.explore.ended, result.explore.findings.length)
 #### `list`
 
 `list(options?: ListOptions)` ठीक [`e2e list`](/reference/cli#e2e-list) की तरह
-कलेक्ट और सिलेक्ट करता है, और वहीं रुक जाता है। कोई ऐप प्रोसेस, इंजन, या वर्कर
+कलेक्ट और सिलेक्ट करता है, और वहीं रुक जाता है। कोई सर्विस, इंजन, या वर्कर
 शुरू नहीं होता, और कुछ लिखा नहीं जाता, सिवाय उन git ऑब्जेक्ट के जिन्हें
 `sinceLastRun` रिकॉर्ड करता है।
 
@@ -278,7 +278,7 @@ for (const pair of pairs) {
 | फ़ील्ड | मतलब |
 | --- | --- |
 | `id` | वह रिज़ल्ट id जिसे `report.json` रिपीट 0 के लिए स्टोर करती है। |
-| `file`, `title`, `titlePath`, `kind`, `tags` | कलेक्ट किया गया टेस्ट। `kind` `test` या `setup` होता है। टेस्ट में टैग न हों तो `tags` `[]` होता है। |
+| `file`, `title`, `titlePath`, `kind`, `tags` | कलेक्ट किया गया टेस्ट। `kind` `test` या `setup` होता है। `tags` में रजिस्टर्ड स्टैटिक सीक्रेट मास्क की हुई डिस्प्ले वैल्यू होती हैं और टेस्ट में कोई टैग न हो तो यह `[]` होता है। सिलेक्शन के लिए `tags` और `excludeTags` में मूल टैग पास करें। |
 | `source` | प्रोजेक्ट के सापेक्ष डिक्लेरेशन: `{ file, line, column }`। टेस्ट ने रिकॉर्ड न किया हो तो `undefined`। |
 | `session` | टेस्ट या उसकी describe चेन से वह सेशन जिसे टेस्ट इस्तेमाल करता है। न करे तो `undefined`। |
 | `sessions` | सेटअप जो सेशन नाम बनाता है। साधारण टेस्ट पर `[]`। |

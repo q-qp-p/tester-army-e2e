@@ -1,131 +1,117 @@
 ---
 title: 网页端
-description: "使用 @e2e-dev/web 在 Chromium、Firefox 或 WebKit 中测试网页应用，可指向你的 URL 或由运行器启动的开发服务器，并支持多种视口尺寸。"
+description: "使用 @e2e-dev/web 在 Chromium、Firefox 或 WebKit 中测试网页应用。"
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
-keywords: [browser, Chromium, Firefox, WebKit, Safari]
+keywords: [browser, Chromium, Chrome, Firefox, WebKit, CDP]
 ---
 
-`@e2e-dev/web` 在浏览器中针对应用的 URL 运行测试。关于[路由](/reference/web#route)、[Cookie](/reference/web#setcookies)、[对话框](/reference/web#ondialog)和[下载](/reference/web#waitfordownload)，参阅[网页端引擎参考](/reference/web)。
+`@e2e-dev/web` 直接通过 CDP 在 Chromium、Firefox 和 WebKit 中运行测试，无需 Playwright。关于[路由](/reference/web#route)、[Cookie](/reference/web#setcookies)、[对话框](/reference/web#ondialog)和[下载](/reference/web#waitfordownload)，参阅[网页端引擎参考](/reference/web)。
+
+`web()` 默认使用 Chromium，支持无头模式和有头模式。设置 `web({ browser: 'firefox' })` 或 `web({ browser: 'webkit' })` 可在 macOS arm64、Linux x64、Linux arm64 或 Windows x64 上以无头模式运行。e2e 会在首次运行时下载配置的浏览器。平台支持、下载来源和 CI 配置请参阅[安装浏览器](/reference/web#installing-browsers)。
 
 ## 启动应用
 
-在测试目标的 `app` 中设置应用 URL。`screen.navigate('/path')` 会基于它解析路径：
+在 `app.url` 中将应用的 URL 传给 `web()`。`screen.navigate('/path')` 会基于它解析路径：
 
 ```ts title="Target fragment"
-engine: web(),
-app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
+engine: web({ app: { url: process.env.APP_URL ?? 'http://localhost:3000' } }),
 ```
 
 没有协议的 URL 使用 HTTPS，回环主机则使用 HTTP。纯 HTTP 仅适用于回环主机。`file:` URL 可打开[磁盘上的单个文件](/reference/config#a-file-as-the-app)，无需服务器。
 
 ### 让运行器启动应用
 
-添加 `app.command`，e2e 就会启动开发服务器，等待 `app.url` 响应，并在运行结束时将其关闭（即使发生失败或按下 Ctrl-C 也是如此）：
+将开发服务器声明为 [`server()`](/reference/config#server) 服务，并通过 `app: { service }` 打开它。e2e 会在空闲端口上启动该服务器，等待其响应，并在运行结束时将其关闭（即使发生失败或按下 Ctrl-C 也是如此）：
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 
-export default {
-  targets: [{
-    engine: web(),
-    app: {
-      url: process.env.APP_URL ?? 'http://localhost:3000',
-      command: {
-        executable: 'npm',
-        args: ['run', 'dev'],
-        reuseExisting: true,
-        log: '.e2e/logs/app.log',
-      },
-    },
-  }],
-} satisfies E2EConfig;
+export default defineConfig({
+  services: {
+    app: server({
+      executable: 'npm',
+      args: ({ port }) => ['run', 'dev', '--', '--port', String(port)],
+      log: '.e2e/logs/app.log',
+    }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
+});
 ```
 
 ```text
- ✓ target "web" command at http://localhost:3000/ ready 1.20s
+ service app  listening at http://127.0.0.1:53187/
+ service app  ready 1.20s
 ```
 
 | 选项 | 用途 |
 | --- | --- |
-| `reuseExisting: true` | 复用固定端口上的服务器，例如 [MCP 会话](/reference/mcp#running-tests-beside-a-session)启动的服务器。在 CI 中，e2e 会忽略此选项，如果就绪 URL 已有响应则会失败。对于多个检出目录，请[让运行器选择端口](#let-the-runner-pick-the-port)。 |
-| `log` | 将标准输出和标准错误保存到项目相对路径的文件中。启动超时或意外退出时，e2e 会引用最近的输出并进行有限脱敏。保存的文件本身不会脱敏。 |
-| `env` | 向应用传递变量，或通过读取你的[服务](/services)的函数返回这些变量。 |
+| `args`、`env` | 通过接收 `{ port, services }` 的同步或异步函数向应用传入端口。两者都可以读取你的[服务](/services)。 |
+| `port` | 使用固定端口，适用于无法接受动态端口的应用。不设置时，每次运行都会挑选空闲端口，使多个检出目录可以同时运行。 |
+| `reuseExisting: true` | 配合固定 `port` 复用已在监听该端口的服务器，例如 [MCP 会话](/reference/mcp#running-tests-beside-a-session)启动的服务器。在 CI 中，e2e 会忽略此选项，如果就绪 URL 已有响应则会失败。 |
+| `log` | 将标准输出和标准错误保存到项目相对路径的文件中。启动超时或意外退出时，e2e 会引用最近的输出，并对已注册的机密值进行脱敏。保存的文件本身不会脱敏。 |
 | `inheritEnv` | e2e 不会传递完整的主机环境。按名称或前缀复制已设置的变量：`['DATABASE_URL', 'STRIPE_*']`。`env` 的优先级更高。 |
+| `readyPath` | e2e 轮询直到有响应的路径，例如健康检查端点。默认为 `/`。 |
 | `startupTimeout` | 增加 e2e 等待启动较慢的应用响应的时间。 |
-| `app.readyUrl` | 与 `command` 同级设置，用于探测健康检查端点而不是 `app.url`。 |
 
-关于执行规则、默认环境和超时，以及日志摘录包含和脱敏的内容，参阅[命令参考](/reference/config#command)。
+关于执行规则、默认环境和超时，以及日志摘录包含和脱敏的内容，参阅 [`server()` 参考](/reference/config#server)。
 
 <Note>
-要在应用之前启动数据库、API 模拟服务或其他依赖项，请将其添加为[服务](/services)。
+要在应用之前启动数据库、API 模拟服务或其他依赖项，也请将其添加为[服务](/services)。
 </Note>
 
-### 让运行器选择端口
+### 同时运行多个检出目录
 
-使用端口 `0`，可同时运行多个检出目录而不发生端口冲突。运行器会选择空闲端口，并替换命令的 `args` 和 `env` 中的 `{port}`：
+<a id="let-the-runner-pick-the-port" />
 
-```ts title="Target fragment"
-engine: web(),
-app: {
-  url: 'http://127.0.0.1:0',
-  command: { executable: 'pnpm', args: ['dev', '--port', '{port}'], env: { PORT: '{port}' } },
-},
-```
+未设置 `port` 的 `server()` 每次运行都会获得一个空闲端口，因此不同检出目录绝不会发生冲突。回放缓存条目以 `service:app` 而非端口为键，因此它们仍可共享。
 
-- 填写命令绑定的地址 `127.0.0.1` 或 `[::1]`。`localhost:0` 会被拒绝。
-- 测试从 `app.baseUrl` 读取带实际端口的 URL。
-- 端口变化时，缓存条目仍然有效。
-- `reuseExisting` 不能与端口 `0` 一起使用。
 - Next.js 开发服务器需要为该主机添加 `allowedDevOrigins` 条目。参阅 [Next.js](/frameworks/nextjs#fix-next-js-problems)。
 
-参阅[空闲端口](/reference/config#free-ports)。
+参阅[端口](/reference/config#free-ports)。
 
 ## 受保护的预览
 
-使用 `headers` 打开受保护的预览，或跳过隧道警告页面。例如，Vercel 预览接受绕过保护的请求头：
+使用 `app.headers` 打开受保护的预览，或跳过隧道警告页面。例如，Vercel 预览接受绕过保护的请求头：
 
 ```ts title="Target fragment"
+appIdentity: 'storefront',
 engine: web({
-  headers: {
-    'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+  app: {
+    url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
+    headers: {
+      'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+    },
   },
 }),
-app: {
-  url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
-  identity: 'storefront',
-},
 ```
 
-浏览器只向从 `app.url` 的源发起的请求发送 `headers`，并在重定向到任何源时保留它们。要包含其他源（例如同一访问控制背后的 API 主机），请将其列入 `credentialOrigins`（参阅[请求凭据](/reference/security#request-credentials)）。对于 ngrok，使用 `'ngrok-skip-browser-warning': '1'`。设置 `app.identity` 可在预览 URL 变化时保持回放缓存键稳定。
+浏览器只向 `app.url` 的源发送 `app.headers`，并在重定向离开该源时将其移除。要包含其他源（例如同一访问控制背后的 API 主机或重定向目标），请将其列入 `app.credentialOrigins`（参阅[请求凭据](/reference/security#request-credentials)）。对于 ngrok，使用 `'ngrok-skip-browser-warning': '1'`。设置测试目标的 `appIdentity`，即可在预览 URL 变化时复用录制记录。
 
 <Note>
-设置 `headers` 会关闭浏览器的 HTTP 缓存并阻止 Service Worker。
+设置 `app.headers` 会关闭浏览器的 HTTP 缓存并阻止 Service Worker。
 </Note>
 
-对于 HTTP 基本身份验证，设置 `app.basicAuth`。它会响应来自 `app.url` 以及 `credentialOrigins` 中任意源的 `401`（在 WebKit 上，如果其中之一使用默认端口或 IPv6 主机，则会响应任意源）。在 `secrets` 中声明密码并传入 `secrets.get(name)`，这样 e2e 就不会让它出现在报告、日志和模型输入中：
+对于 HTTP 基本身份验证，设置 `app.basicAuth`。它会响应来自 `app.url` 以及 `app.credentialOrigins` 中任意源的 `401`。密码是普通字符串，`web()` 会自行避免它出现在报告、日志和模型输入中：
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
-import { secrets } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
     {
-      engine: web(),
-      app: {
-        url: 'https://staging.example.com',
-        basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      },
+      engine: web({
+        app: {
+          url: 'https://staging.example.com',
+          basicAuth: { username: 'preview', password: process.env.PREVIEW_PASSWORD },
+        },
+      }),
     },
   ],
-  secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
-
-普通字符串密码同样可用，并且会以相同方式脱敏。
 
 ## 视口
 
@@ -143,17 +129,17 @@ const app = { url: 'http://localhost:3000' };
 
 export default {
   targets: [
-    { name: 'desktop', engine: web(), app },
-    { name: 'tablet', engine: web({ viewport: { width: 820, height: 1180 } }), app },
-    { name: 'phone', engine: web({ browser: 'webkit', viewport: { width: 390, height: 844 } }), app },
+    { name: 'desktop', engine: web({ app }) },
+    { name: 'tablet', engine: web({ app, viewport: { width: 820, height: 1180 } }) },
+    { name: 'phone', engine: web({ app, viewport: { width: 390, height: 844 } }) },
   ],
 } satisfies E2EConfig;
 ```
 
-每个测试都会在每个测试目标上运行，每个测试目标名称对应独立结果，除非它的 [`targets`](#scoping-a-test-to-one-size) 选项指定了部分测试目标。每次重试都从测试目标设定的尺寸开始。
+每个测试都会在每个测试目标上运行，每个测试目标名称对应独立结果，除非它的 [`targets`](#scoping-a-test-to-one-size) 选项指定了部分测试目标，或测试目标指定了各自的 [`tests`](/reference/config#targets)、`grep` 或 `grepInvert`。每次重试都从测试目标设定的尺寸开始。
 
 - 使用 `npx e2e run --target phone` 只运行一种尺寸。使用 `npx e2e list` 列出测试与测试目标的组合。
-- 声明相同 `app.command` 的测试目标共享一个开发服务器。
+- 打开同一个 `app: { service }` 的测试目标共享一个开发服务器。
 - 同一列表中也可以包含设备测试目标。参阅[移动端引擎参考](/reference/mobile)。
 
 ### 高密度屏幕
@@ -161,7 +147,7 @@ export default {
 `deviceScaleFactor` 设置绘制一个 CSS 像素使用多少设备像素。设为 2 时，页面按 Retina 显示屏渲染，保存的截图每条边都是视口尺寸的两倍：
 
 ```ts title="Target fragment"
-{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+{ name: 'retina', engine: web({ app, deviceScaleFactor: 2 }) }
 ```
 
 该因子不会改变模型读取的图像，也不会改变 `toHaveScreenshot` 比较的图像。
@@ -171,7 +157,7 @@ export default {
 `viewport: null` 不设置尺寸，让页面填满浏览器窗口，智能体、截图和视频也使用该尺寸。可以在有头模式运行中使用，或用于实时视图会将 1280 × 720 页面显示在角落的托管浏览器：
 
 ```ts title="Target fragment"
-{ name: 'window', engine: web({ viewport: null }), app }
+{ name: 'window', engine: web({ app, viewport: null }) }
 ```
 
 本地有头模式启动时会打开一个小窗口。托管浏览器使用你向服务请求的窗口尺寸。`context.setViewport` 仍然有效。
@@ -221,22 +207,21 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
 
 ## 授予浏览器权限
 
-无头模式 Chromium 会拒绝测试目标未授予的权限，因此即使在点击之后，`navigator.clipboard.writeText` 也会失败。要让应用使用剪贴板，请在测试目标上授予权限：
+无头模式 Chromium 会拒绝测试目标未授予的权限，因此即使在点击之后，`navigator.clipboard.writeText` 也会失败。要让应用使用剪贴板，请在 `web({ app })` 中授予权限：
 
 ```ts
 {
-  engine: web(),
-  app: {
+  engine: web({ app: {
     url: 'http://localhost:3000',
     permissions: { 'clipboard-read': 'grant', 'clipboard-write': 'grant' },
-  },
+  } }),
 }
 ```
 
 - 权限适用于该测试目标上的每个页面和源。
 - 网页端测试目标只接受 `'grant'`（不要传入 `'deny'` 或 `'reset'`，直接省略该权限即可）。
-- 权限名称遵循 Playwright 的列表，且因浏览器而异。参阅 [`permissions`](/reference/config#permissions)。
-- `permissions: 'all'` 授予目标浏览器支持的所有权限。
+- [`permissions`](/reference/config#permissions) 列出了权限名称。
+- `permissions: 'all'` 授予所启动或连接的浏览器列出的所有权限。
 
 ## 处理弹窗或新标签页
 

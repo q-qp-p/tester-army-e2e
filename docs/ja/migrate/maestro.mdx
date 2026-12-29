@@ -14,7 +14,7 @@ export const migrationPrompt = `このプロジェクトの Maestro フローを
 3. e2e のテストは TypeScript です。ネイティブの iOS・Android プロジェクトなど、\`package.json\` がない場合は、アプリの隣に \`e2e/\` フォルダーを作り、テスト用プロジェクトにしてください。
 4. 新しく設定を作る場合は、テストプロジェクトで \`npx e2e init --yes --gateway <id> --engine mobile\`（または pnpm、bun の同等コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定します。生成されたサンプルは対象に合わせて書き換えるか、削除してください。
 5. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。新しいプロバイダーの場合は設定し、必要なログインコマンドを示してください。サインインを求められたら私の完了を待ってください。
-6. フローの \`appId\` と \`.maestro/config.yaml\` を e2e の設定に移してください。プラットフォームごとに \`mobile({ platform })\` を使うターゲットを作り、それぞれに \`app: { bundleId }\` を設定し、タグはテストの \`{ tags }\` に指定します。\`env\` 内のパスワードとトークンは \`credentials\` または \`secrets\` に移してください。
+6. フローの \`appId\` と \`.maestro/config.yaml\` を e2e の設定に移してください。プラットフォームごとに \`mobile({ platform, app: { bundleId } })\` を使うターゲットを作り、タグはテストの \`{ tags }\` に指定します。\`env\` 内のパスワードとトークンは \`credentials\` または \`secrets\` に移してください。
 7. 依存関係をインストールし、\`npx e2e doctor\`（e2e 0.23.0 以降）を実行して、報告された問題を修正してください。
 8. フローを一覧にし、どれから移行するか私に確認してください。\`optional\` ステップや \`runFlow: { when }\` の分岐を頻繁に更新するフローを提案してください。
 9. そのフローを \`tests/\` 以下の \`.e2e.ts\` テストに書き換えてください（e2e はデフォルトで \`tests/**/*.e2e.ts\` を実行します）。コマンドごとに 1 つの await 付き呼び出しにします。各テストは \`await app.open()\` から始めてください。ガイドの「セレクターの書き換え」と「意図的な違い」に従ってください。e2e は文字列全体に一致させ、複数一致で失敗し、設定で明示していない権限は付与しません。移行前に「e2e にまだない機能」を確認し、該当するコマンドには「現在使える方法」を使うか、フローを Maestro に残して理由を説明してください。
@@ -40,7 +40,7 @@ e2e は Maestro の YAML フローを TypeScript のテストに置き換えま�
 
 | Maestro | e2e |
 | --- | --- |
-| 各フロー冒頭の `appId` | ターゲットの `app: { bundleId: 'com.example.app' }`。各テストが起動するアプリ |
+| 各フロー冒頭の `appId` | `mobile({ platform, app: { bundleId: 'com.example.app' } })`。各テストが起動するアプリ |
 | フローごとに異なる `appId`、フロー途中の別のアプリ | テスト内の `app.open({ app: id })`、またはアプリごとに別の設定 |
 | `--platform`, `--device` | `mobile({ platform: 'ios', device: 'iPhone 17' })`。プラットフォームごとに 1 ターゲット。`device` のリストはプール。1 回の実行だけなら `e2e run --target ios --device 'iPhone 17'` |
 | `.maestro/config.yaml` の `flows`、`'!helper.yaml'` | `tests: ['tests/**/*.e2e.ts', '!tests/helpers/**']` |
@@ -101,8 +101,8 @@ test('asks for the email', async ({ app, agent, screen, context }) => {
 | `launchApp` | `app.open()`（テスト内の最初の呼び出しで新しく起動。途中で再起動するには `{ restart: true }` を渡す） |
 | `clearState`, `launchApp: { clearState: true }` | `await context.storage.clear()` の後に `await app.open()` |
 | `launchApp: { stopApp: false }` | `app.open()` |
-| `launchApp: { arguments }` | ターゲットの `app.launchArguments`（同じキーのオブジェクト、または `ProcessInfo.processInfo.arguments` を読む iOS アプリ向けの文字列リスト。オブジェクトは `UserDefaults` 形式で、`false` は `NO`、`a b` や `-1` は引用符で囲まれます）。1 回の起動だけなら `app.open({ restart: true, launchArguments })` |
-| `launchApp: { permissions }`, `setPermissions` | ターゲットの `app.permissions`、または 1 回の起動用に `app.open({ restart: true, permissions })`（`allow`、`deny`、`unset` に対して `grant`、`deny`、`reset`）。アプリ起動前には `context.setPermission(name, state)` |
+| `launchApp: { arguments }` | `mobile()` の `app.launchArguments`（同じキーのオブジェクト、または `ProcessInfo.processInfo.arguments` を読む iOS アプリ向けの文字列リスト。オブジェクトは `UserDefaults` 形式で、`false` は `NO`、`a b` や `-1` は引用符で囲まれます）。1 回の起動だけなら `app.open({ restart: true, launchArguments })` |
+| `launchApp: { permissions }`, `setPermissions` | `mobile()` の `app.permissions`、または 1 回の起動用に `app.open({ restart: true, permissions })`（`allow`、`deny`、`unset` に対して `grant`、`deny`、`reset`）。アプリ起動前には `context.setPermission(name, state)` |
 | `permissions: { all: allow }` | `app.permissions: 'all'` |
 | `stopApp`, `killApp` | 強制停止の `app.close()`。アプリを停止して再起動するには `app.open({ restart: true })` |
 | `openLink` | `screen.navigate(url)` |

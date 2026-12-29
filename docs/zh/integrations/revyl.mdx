@@ -30,7 +30,7 @@ bun add -d e2e @e2e-dev/mobile @e2e-dev/revyl
 
 ## 配置测试目标
 
-在移动端引擎上设置 `device: revyl({ app, device })`。`app` 是构建产物的 `https` URL，`device` 是 Revyl 目录中的设备型号。要测试本地构建，请省略 `app` 并设置测试目标的 `app.appPath`。
+在移动端引擎上设置 `device: revyl({ app, device })`。`app` 是构建产物的 `https` URL，`device` 是 Revyl 目录中的设备型号。要测试本地构建，请省略 `app` 并设置引擎的 `app.appPath`。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -44,8 +44,8 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: revyl({ app: 'https://builds.example.com/MyApp-simulator.zip', device: 'iPhone 17 Pro Max', osVersion: 'iOS 27.0' }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
     {
       name: 'android',
@@ -53,8 +53,8 @@ export default {
         platform: 'android',
         coordinates: 'px',
         device: revyl({ app: 'https://builds.example.com/app.apk', device: 'Pixel 7' }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
   ],
   workers: 2,
@@ -64,13 +64,12 @@ export default {
 
 Revyl 在启动每台设备时安装 `app`，因此不要在测试目标上设置 `app.appPath`。对于 Android，`bundleId` 是应用的包名。
 
-不设置 `app` 时，每台设备启动后都没有应用，设备提供方会将测试目标的 `app.appPath` 上传并安装到设备：它可以是压缩为 zip 的 iOS 模拟器 `.app` 或 Android `.apk`。不要再为同一构建调用 `app.install()`，否则会重复上传。
+不设置 `app` 时，每台设备启动后都没有应用，设备提供方会将引擎的 `app.appPath` 上传并安装到设备：它可以是压缩为 zip 的 iOS 模拟器 `.app` 或 Android `.apk`。不要再为同一构建调用 `app.install()`，否则会重复上传。
 
 ```ts title="e2e.config.ts"
 {
   name: 'android-local',
-  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }) }),
-  app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' },
+  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }), app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' } }),
 }
 ```
 
@@ -96,7 +95,7 @@ test('opens the cart', async ({ app, screen }) => {
 
 | 选项 | 默认值 | 用途 |
 | --- | --- | --- |
-| `app` | 无，安装测试目标的 `app.appPath` | 构建产物的 `https` URL。Revyl 无法读取本地路径，因此会拒绝它；本地构建请使用 `app.appPath`。 |
+| `app` | 无，安装引擎的 `app.appPath` | 构建产物的 `https` URL。Revyl 无法读取本地路径，因此会拒绝它；本地构建请使用 `app.appPath`。 |
 | `device` | 必填 | Revyl 列出的设备型号，例如 `iPhone 17 Pro Max` 或 `Pixel 7`。 |
 | `osVersion` | Revyl 为该型号设置的默认值 | Revyl 列出的系统版本，例如 `iOS 27.0` 或 `Android 14`。 |
 
@@ -152,8 +151,8 @@ export default {
       engine: web({
         browser: revylBrowsers({ app: '<Revyl Web app id>', url: 'https://staging.example.com', viewport: { width: 1280, height: 800 } }),
         viewport: null,
+        app: { url: 'https://staging.example.com' },
       }),
-      app: { url: 'https://staging.example.com' },
     },
   ],
 } satisfies E2EConfig;
@@ -191,7 +190,7 @@ await expect(screen.getByText('About').first()).toBeVisible();
 ```
 
 - 在每个测试末尾加上断言。在 `read-write` 模式下，e2e 仅在检查通过后才保存步骤。
-- 对于部署到预览 URL 的网站，请设置 [`app.identity`](/reference/config#the-app-under-test)，以便录制结果跨部署回放。
+- 对于部署到预览 URL 的网站，请设置测试目标的 [`appIdentity`](/reference/config#appidentity)，以便录制结果跨部署回放。
 - 在设备上，步骤只会在录制时所在的屏幕上回放，屏幕按应用及其[屏幕标题](/reference/mobile#replay-cache-on-a-device)命名。同一应用中没有标题的屏幕会共用同一个名称，因此起始检查无法将它们区分开。
 
 ## 下一步

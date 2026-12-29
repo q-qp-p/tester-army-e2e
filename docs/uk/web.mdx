@@ -1,25 +1,32 @@
 ---
 title: Веб
-description: "Тестування вебзастосунку в Chromium, Firefox або WebKit за допомогою @e2e-dev/web за вашим URL або через dev-сервер під керуванням ранера, з кількома розмірами в'юпорту."
+description: "Тестування вебзастосунку в Chromium, Firefox або WebKit за допомогою @e2e-dev/web."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
-keywords: [browser, Chromium, Firefox, WebKit, Safari]
+keywords: [browser, Chromium, Chrome, Firefox, WebKit, CDP]
 ---
 
-Пакет `@e2e-dev/web` запускає тести в браузері на URL вашого застосунку. Про
-[перехоплення запитів](/reference/web#route), [cookies](/reference/web#setcookies),
-[діалогові вікна](/reference/web#ondialog) та
-[завантаження файлів](/reference/web#waitfordownload) читайте в
+Пакет `@e2e-dev/web` запускає тести в Chromium, Firefox і WebKit напряму через
+CDP без Playwright. Про [перехоплення запитів](/reference/web#route),
+[cookies](/reference/web#setcookies), [діалогові вікна](/reference/web#ondialog)
+та [завантаження файлів](/reference/web#waitfordownload) читайте в
 [довідці з вебрушія](/reference/web).
+
+За замовчуванням `web()` використовує Chromium, який працює в режимі headless
+або headed. Задайте `web({ browser: 'firefox' })` або
+`web({ browser: 'webkit' })`, щоб запускати тести в режимі headless на macOS
+arm64, Linux x64, Linux arm64 або Windows x64. e2e завантажує налаштований
+браузер під час першого запуску. Про підтримувані платформи, джерела
+завантаження та налаштування в CI див. у розділі
+[Встановлення браузерів](/reference/web#installing-browsers).
 
 ## Запуск застосунку
 
-Вкажіть URL вашого застосунку в параметрі `app` таргета. Виклик
+Передайте URL вашого застосунку в `web()` через `app.url`. Виклик
 `screen.navigate('/path')` формує адресу відносно нього:
 
 ```ts title="Target fragment"
-engine: web(),
-app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
+engine: web({ app: { url: process.env.APP_URL ?? 'http://localhost:3000' } }),
 ```
 
 URL без схеми використовує HTTPS, а для loopback-хоста HTTP. Звичайний HTTP
@@ -28,130 +35,116 @@ URL без схеми використовує HTTPS, а для loopback-хос�
 
 ### Запуск застосунку ранером
 
-Додайте `app.command`, і e2e сам запустить ваш dev-сервер, дочекається
-відповіді від `app.url` і зупинить його після завершення запуску (навіть у разі
+Оголосіть свій dev-сервер як сервіс [`server()`](/reference/config#server) і
+відкрийте його через `app: { service }`. e2e запускає його на вільному порту,
+чекає, доки він відповість, і зупиняє після завершення запуску (навіть у разі
 збою чи натискання Ctrl-C):
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 
-export default {
-  targets: [{
-    engine: web(),
-    app: {
-      url: process.env.APP_URL ?? 'http://localhost:3000',
-      command: {
-        executable: 'npm',
-        args: ['run', 'dev'],
-        reuseExisting: true,
-        log: '.e2e/logs/app.log',
-      },
-    },
-  }],
-} satisfies E2EConfig;
+export default defineConfig({
+  services: {
+    app: server({
+      executable: 'npm',
+      args: ({ port }) => ['run', 'dev', '--', '--port', String(port)],
+      log: '.e2e/logs/app.log',
+    }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
+});
 ```
 
 ```text
- ✓ target "web" command at http://localhost:3000/ ready 1.20s
+ service app  listening at http://127.0.0.1:53187/
+ service app  ready 1.20s
 ```
 
 | Параметр | Призначення |
 | --- | --- |
-| `reuseExisting: true` | Використовувати вже запущений сервер на фіксованому порту, наприклад піднятий у [сесії MCP](/reference/mcp#running-tests-beside-a-session). У CI e2e ігнорує цю опцію і завершує запуск помилкою, якщо URL готовності вже відповідає. Для кількох копій проєкту [доручіть вибір порту ранеру](#let-the-runner-pick-the-port). |
-| `log` | Зберігати stdout і stderr у файл відносно кореня проєкту. Якщо спливає тайм-аут запуску або процес завершується несподівано, e2e показує останні рядки виводу, маскуючи їх лише частково. Сам файл логу зберігається без маскування. |
-| `env` | Передавати змінні середовища застосунку або повертати їх із функції, яка бере значення з ваших [сервісів](/services). |
+| `args`, `env` | Передавати порт застосунку із синхронної або асинхронної функції від `{ port, services }`. Обидва параметри можуть читати ваші [сервіси](/services). |
+| `port` | Використовувати фіксований порт для застосунку, який не приймає довільний порт. Без нього кожен запуск обирає вільний порт, тож кілька копій проєкту працюють одночасно. |
+| `reuseExisting: true` | Із фіксованим `port` повторно використовувати сервер, який уже відповідає там, наприклад запущений у [сесії MCP](/reference/mcp#running-tests-beside-a-session). У CI e2e ігнорує цю опцію і завершує запуск помилкою, якщо URL готовності вже відповідає. |
+| `log` | Зберігати stdout і stderr у файл відносно кореня проєкту. Якщо спливає тайм-аут запуску або процес завершується несподівано, e2e показує останні рядки з маскуванням зареєстрованих секретів. Сам файл логу зберігається без маскування. |
 | `inheritEnv` | e2e не передає все середовище хоста. Копіювати наявні в ньому змінні за назвою або префіксом: `['DATABASE_URL', 'STRIPE_*']`. Значення з `env` мають вищий пріоритет. |
+| `readyPath` | Шлях, який e2e опитує, доки він не відповість, наприклад health-ендпоїнт. За замовчуванням `/`. |
 | `startupTimeout` | Збільшити час очікування відповіді від повільного застосунку. |
-| `app.readyUrl` | Задати поруч із `command`, щоб опитувати health-ендпоїнт замість `app.url`. |
 
-Правила виконання команд, стандартне середовище й тайм-аути, а також вміст
-фрагментів логу та правила їх маскування описано в
-[довідці з command](/reference/config#command).
+Правила виконання, стандартне середовище й тайм-аути, а також вміст фрагментів
+логу та правила їх маскування описано в
+[довідці з `server()`](/reference/config#server).
 
 <Note>
-Щоб запустити базу даних, мок API або іншу залежність перед застосунком, додайте її як [сервіс](/services).
+Щоб запустити базу даних, мок API або іншу залежність перед застосунком, додайте її теж як [сервіс](/services).
 </Note>
 
-### Автоматичний вибір порту
+### Кілька копій проєкту одночасно
 
-Вкажіть порт `0`, щоб запускати кілька копій проєкту без конфліктів портів. e2e
-підбирає вільний порт і підставляє його замість `{port}` в `args` та `env`:
+<a id="let-the-runner-pick-the-port" />
 
-```ts title="Target fragment"
-engine: web(),
-app: {
-  url: 'http://127.0.0.1:0',
-  command: { executable: 'pnpm', args: ['dev', '--port', '{port}'], env: { PORT: '{port}' } },
-},
-```
+Сервіс `server()` без параметра `port` отримує вільний порт під час кожного
+запуску, тож копії проєкту не конфліктують між собою. Записи кешу відтворення
+прив'язані до `service:app`, а не до порту, тому залишаються спільними.
 
-- Пишіть `127.0.0.1` або `[::1]`, тобто адресу, на якій слухає команда. Адресу
-  `localhost:0` ранер відхиляє.
-- Тести отримують URL із реальним портом через `app.baseUrl`.
-- Записи кешу залишаються чинними, коли порт змінюється.
-- Параметр `reuseExisting` не працює з портом `0`.
 - Для dev-сервера Next.js потрібно додати хост в `allowedDevOrigins`. Див.
   [Next.js](/frameworks/nextjs#fix-next-js-problems).
 
-Див. [вільні порти](/reference/config#free-ports).
+Див. [порти](/reference/config#free-ports).
 
 ## Захищені прев'ю-деплої
 
-Використовуйте `headers`, щоб відкрити захищений прев'ю-деплой (preview) або
+Використовуйте `app.headers`, щоб відкрити захищений прев'ю-деплой (preview) або
 пропустити сторінку попередження тунелю. Наприклад, прев'ю-деплой у Vercel
 приймає заголовок обходу захисту:
 
 ```ts title="Target fragment"
+appIdentity: 'storefront',
 engine: web({
-  headers: {
-    'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+  app: {
+    url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
+    headers: {
+      'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+    },
   },
 }),
-app: {
-  url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
-  identity: 'storefront',
-},
 ```
 
-Браузер надсилає `headers` лише в запитах, що починаються з origin адреси
-`app.url`, і зберігає їх під час редиректів на будь-який origin. Щоб додати
-інший origin, скажімо API-хост за тим самим захистом, укажіть його в
-`credentialOrigins` (див.
+Браузер надсилає `app.headers` лише на origin адреси `app.url` і відкидає їх,
+коли редирект веде на інший origin. Щоб додати інший origin, скажімо API-хост
+або ціль редиректу за тим самим захистом, укажіть його в
+`app.credentialOrigins` (див.
 [облікові дані запитів](/reference/security#request-credentials)). Для ngrok
-використовуйте `'ngrok-skip-browser-warning': '1'`. Поле `app.identity`
-зберігає ключі кешу відтворення стабільними, коли URL прев'ю-деплою змінюється.
+використовуйте `'ngrok-skip-browser-warning': '1'`. Задайте `appIdentity` на
+таргеті, щоб повторно використовувати записи, коли URL прев'ю-деплою
+змінюється.
 
 <Note>
-Якщо задати `headers`, браузер вимикає свій HTTP-кеш і блокує service workers.
+Якщо задати `app.headers`, браузер вимикає свій HTTP-кеш і блокує service workers.
 </Note>
 
 Для HTTP Basic-автентифікації задайте `app.basicAuth`. Браузер відповідає на
-статус `401` від `app.url` і будь-якого origin із `credentialOrigins` (у WebKit
-від будь-якого origin, якщо один із них використовує стандартний порт або має
-IPv6-хост). Оголосіть пароль у `secrets` і передайте `secrets.get(name)`, щоб
-e2e не допускав його у звіти, логи та дані для моделі:
+статус `401` від `app.url` і будь-якого origin з `app.credentialOrigins`. Пароль
+передається звичайним рядком, і `web()` самостійно не допускає його у звіти,
+логи та дані для моделі:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
-import { secrets } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
     {
-      engine: web(),
-      app: {
-        url: 'https://staging.example.com',
-        basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      },
+      engine: web({
+        app: {
+          url: 'https://staging.example.com',
+          basicAuth: { username: 'preview', password: process.env.PREVIEW_PASSWORD },
+        },
+      }),
     },
   ],
-  secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
-
-Звичайний рядок як пароль теж працює і маскується так само.
 
 ## В'юпорти
 
@@ -172,21 +165,22 @@ const app = { url: 'http://localhost:3000' };
 
 export default {
   targets: [
-    { name: 'desktop', engine: web(), app },
-    { name: 'tablet', engine: web({ viewport: { width: 820, height: 1180 } }), app },
-    { name: 'phone', engine: web({ browser: 'webkit', viewport: { width: 390, height: 844 } }), app },
+    { name: 'desktop', engine: web({ app }) },
+    { name: 'tablet', engine: web({ app, viewport: { width: 820, height: 1180 } }) },
+    { name: 'phone', engine: web({ app, viewport: { width: 390, height: 844 } }) },
   ],
 } satisfies E2EConfig;
 ```
 
 Кожен тест запускається на всіх таргетах, і для кожного фіксується окремий
-результат за його назвою. Обмежити список можна опцією тесту
-[`targets`](#scoping-a-test-to-one-size). Повторна спроба завжди починається з
-початкового розміру таргета.
+результат за його назвою, якщо список не обмежено опцією тесту
+[`targets`](#scoping-a-test-to-one-size) або сам таргет не задає власні
+[`tests`](/reference/config#targets), `grep` чи `grepInvert`. Повторна спроба
+завжди починається з початкового розміру таргета.
 
 - Запустіть один розмір командою `npx e2e run --target phone`. Пари
   тест-таргет перелічує `npx e2e list`.
-- Таргети з однаковою `app.command` ділять один dev-сервер.
+- Таргети, які відкривають той самий `app: { service }`, ділять один dev-сервер.
 - У тому самому списку може бути й таргет мобільного пристрою. Див.
   [довідку з мобільного рушія](/reference/mobile).
 
@@ -197,7 +191,7 @@ export default {
 збережені знімки екрана вдвічі більші за в'юпорт із кожного боку:
 
 ```ts title="Target fragment"
-{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+{ name: 'retina', engine: web({ app, deviceScaleFactor: 2 }) }
 ```
 
 Цей коефіцієнт не змінює ані зображення, яке отримує модель, ані зображення,
@@ -211,7 +205,7 @@ export default {
 інакше показав би сторінку 1280 на 720 в одному куті:
 
 ```ts title="Target fragment"
-{ name: 'window', engine: web({ viewport: null }), app }
+{ name: 'window', engine: web({ app, viewport: null }) }
 ```
 
 Локальний запуск у режимі headed відкриває невелике вікно. Хмарний браузер
@@ -285,25 +279,23 @@ Chromium для емуляції сенсорного екрана або [мо�
 
 Chromium у режимі headless відхиляє дозволи, не надані в таргеті, тому
 `navigator.clipboard.writeText` падає навіть після кліку. Щоб дозволити
-застосунку користуватися буфером обміну, надайте дозвіл у таргеті:
+застосунку користуватися буфером обміну, надайте дозвіл у `web({ app })`:
 
 ```ts
 {
-  engine: web(),
-  app: {
+  engine: web({ app: {
     url: 'http://localhost:3000',
     permissions: { 'clipboard-read': 'grant', 'clipboard-write': 'grant' },
-  },
+  } }),
 }
 ```
 
 - Дозволи діють на кожній сторінці та для будь-якого origin цього таргета.
 - Вебтаргет приймає лише `'grant'` (просто не вказуйте дозвіл замість того, щоб
   передавати `'deny'` або `'reset'`).
-- Назви дозволів відповідають списку Playwright і залежать від браузера. Див.
-  [`permissions`](/reference/config#permissions).
-- Значення `permissions: 'all'` надає всі дозволи, які підтримує браузер
-  таргета.
+- Назви дозволів перелічено в розділі [`permissions`](/reference/config#permissions).
+- Значення `permissions: 'all'` надає всі дозволи зі списку для запущеного або
+  підключеного браузера.
 
 ## Робота з попапами або новими вкладками
 

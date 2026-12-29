@@ -43,7 +43,7 @@ import { gateway } from 'ai';
 import { decisionFilter } from '@e2e-dev/decision';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -148,7 +148,7 @@ bunx e2e list --changed-since origin/main
 ## आपको क्या दिखता है
 
 - **टर्मिनल**: हर फ़िल्टर के लिए एक लाइन, जैसे
-  `decision kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)`।
+  `filter  decision  kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)`।
   डिसीज़न फ़िल्टर के नोट के आख़िर में उसका खर्च होता है: मॉडल कॉल, टोकन और लागत,
   अगर प्रोवाइडर लागत बताए, जैसे AI Gateway बताता है। जब स्कोर टेस्ट को एक से
   ज़्यादा बैंड में बाँटें, तो इसके बाद
@@ -186,6 +186,11 @@ export const tuned = {
   },
 } satisfies TestFilter;
 ```
+
+जिन टेस्ट को हमेशा चलना ही है, उनके लिए `smoke` जैसा ऐसा टैग इस्तेमाल करें जिसमें
+कोई रजिस्टर्ड स्टैटिक सीक्रेट वैल्यू न हो। फ़िल्टर को मास्क किए गए टैग दिखते हैं,
+इसलिए असली सीक्रेट वैल्यू चेक करने पर कोई ज़रूरी टेस्ट छूट सकता है।
+`e2e list --changed-since origin/main` से सेलेक्शन चेक करें।
 
 `filters` में `decisionFilter(...)` की जगह `tuned` रखें। किसी एक पुल रिक्वेस्ट
 पर हर टेस्ट चलाने के लिए, जब उस पर `all-tests` लेबल लगा हो तो `--changed-since`
@@ -288,7 +293,7 @@ import { decisionFilter } from '@e2e-dev/decision';
 import { areas } from './areas-filter.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [areas, decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -302,9 +307,8 @@ export default {
 - फ़िल्टर क्रम से एक के बाद एक चलते हैं, इसलिए हर फ़िल्टर को सिर्फ़ वे टेस्ट
   दिखते हैं जिन्हें पिछले फ़िल्टर ने रखा है।
 - किसी भी async काम को `signal` पास करें, और प्रॉम्प्ट को मॉडल तक भेजने से पहले
-  `redact` से गुज़ारें। `redact` स्टैटिक सीक्रेट और क्रेडेंशियल पासवर्ड छिपाता है
-  (उनका 8 या ज़्यादा कैरेक्टर वाला कोई भी हिस्सा भी), लेकिन सीक्रेट प्रोवाइडर से
-  लौटी वैल्यू सीधे आगे चली जाती हैं।
+  `redact` से गुज़ारें। `redact` पूरे स्टैटिक सीक्रेट और क्रेडेंशियल पासवर्ड
+  छिपाता है। उनके हिस्से, और सीक्रेट प्रोवाइडर से लौटी वैल्यू, सीधे आगे चली जाती हैं।
 - फ़िल्टरिंग का काम मॉड्यूल के टॉप लेवल पर नहीं, `filter()` के अंदर रखें, क्योंकि
   वर्कर प्रोसेस भी आपकी कॉन्फ़िग फ़ाइल इंपोर्ट करते हैं।
 

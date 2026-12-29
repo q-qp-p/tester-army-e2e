@@ -13,7 +13,7 @@ export const migrationPrompt = `इस प्रोजेक्ट के Detox 
 2. मेरा चुना हुआ या कॉन्फ़िगर किया हुआ प्रोवाइडर ही रखें। अगर मैंने नहीं चुना है, तो लोकल मॉडल या API ऐक्सेस सुझाने से पहले पूछें कि कौन-सा लॉगिन इस्तेमाल करना है (Claude Code, Codex, GitHub Copilot या कोई और सब्सक्रिप्शन)। सेटअप करने या टेस्ट लिखने से पहले रुकें और मेरे जवाब का इंतज़ार करें। सिर्फ़ साफ़ कहने पर ही केवल लोकेटर इस्तेमाल करें, भले ही API key न हो।
 3. नए कॉन्फ़िग के लिए टेस्ट प्रोजेक्ट में \`npx e2e init --yes --gateway <id> --engine mobile\` (या pnpm या bun की बराबर कमांड) चलाएँ। \`e2e init --help\` से \`<id>\` चुनें, या केवल लोकेटर के लिए \`--gateway none\`। बनाए गए उदाहरण को बदलें या हटा दें।
 4. e2e स्किल (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` या \`node_modules/e2e/skills/e2e/SKILL.md\`) का पालन करें। नए प्रोवाइडर के लिए उसे कॉन्फ़िगर करें और ज़रूरी लॉगिन कमांड दिखाएँ। अगर साइन इन करना हो, तो मेरे साइन इन करने का इंतज़ार करें।
-5. \`.detoxrc.js\` को e2e कॉन्फ़िग में पोर्ट करें: हर प्लेटफ़ॉर्म के लिए \`mobile({ platform })\` के साथ एक टारगेट, टारगेट पर ऐप का \`bundleId\` और \`appPath\`, और डिवाइस टाइप को \`mobile({ device })\` के रूप में। e2e सामान्य डीबग या रिलीज़ बिल्ड इस्तेमाल करता है, बिना Detox फ़्रेमवर्क के।
+5. \`.detoxrc.js\` को e2e कॉन्फ़िग में पोर्ट करें: हर प्लेटफ़ॉर्म के लिए \`mobile({ platform, app: { bundleId, appPath } })\` के साथ एक टारगेट, और डिवाइस टाइप को \`mobile({ device })\` के रूप में। e2e सामान्य डीबग या रिलीज़ बिल्ड इस्तेमाल करता है, बिना Detox फ़्रेमवर्क के।
 6. डिपेंडेंसी इंस्टॉल करें, फिर \`npx e2e doctor\` (e2e 0.23.0 या नया) चलाएँ और जो भी वह बताए उसे ठीक करें।
 7. Detox के स्पेक की लिस्ट दिखाएँ और मुझसे पूछें कि पहले किसे माइग्रेट करना है। ऐसा फ़्लो सुझाएँ जिसमें बार-बार मेंटेनेंस लगता हो।
 8. उस स्पेक की हर Detox कॉल को "e2e में अभी क्या नहीं है" से मिलाएँ। "अभी क्या इस्तेमाल करें" या "इसकी जगह क्या इस्तेमाल करें" वाली एंट्री इस्तेमाल करें, या स्पेक को Detox में ही रहने दें और वजह बताएँ। फिर गाइड की मैपिंग टेबल देखकर स्पेक को Detox फ़ोल्डर में नहीं, \`tests/\` के अंदर \`.e2e.ts\` फ़ाइल में दोबारा लिखें (e2e डिफ़ॉल्ट रूप से \`tests/**/*.e2e.ts\` चलाता है)। हर टेस्ट की शुरुआत \`await app.open()\` से करें। जो क्वेरी कई नोड से मैच करे, उसका दायरा छोटा करें।
@@ -39,13 +39,13 @@ Native ऐप को टेस्ट करता है, और ऐप मे�
 
 | Detox (`.detoxrc.js`) | e2e |
 | --- | --- |
-| `apps.<name>.binaryPath`, `bundleId` | टारगेट पर `app: { appPath, bundleId }` |
+| `apps.<name>.binaryPath`, `bundleId` | `mobile({ app: { appPath, bundleId } })` |
 | `devices.<name>.device.type` | `mobile({ device: 'iPhone 17' })` |
 | `configurations` | `targets`, हर प्लेटफ़ॉर्म के लिए एक इंजन |
 | Jest `maxWorkers` | `workers`, हर डिवाइस के लिए एक |
 | Jest `globalSetup`, `globalTeardown` | [सर्विसें](/services), या रन से पहले डिपेंडेंसी शुरू करें |
-| `apps.<name>.launchArgs` | टारगेट पर `app.launchArguments`। उन्हीं key वाला ऑब्जेक्ट, या हर प्लेटफ़ॉर्म के लिए स्ट्रिंग की लिस्ट इस्तेमाल करें। Android पर हर key लॉन्च इंटेंट पर अलग टाइप्ड एक्स्ट्रा होती है। Detox सभी key को स्ट्रिंग के रूप में एक ही `launchArgs` बंडल एक्स्ट्रा में डालता है, इसलिए `getIntent().getBundleExtra("launchArgs")` पढ़ने वाला कोड बदलें। iOS पर हर key `UserDefaults` आर्ग्युमेंट होती है: `false` `NO` बन जाता है, और `a b` या `-1` जैसी स्ट्रिंग पर कोट्स लगते हैं। अगर ऐप `ProcessInfo.processInfo.arguments` पढ़ता है, तो लिस्ट फ़ॉर्मेट इस्तेमाल करें। नेस्टेड ऑब्जेक्ट सपोर्ट नहीं होते |
-| `launchApp({ permissions })` | टारगेट पर `app.permissions`: `YES`, `NO`, `unset` के लिए `grant`, `deny`, `reset`। और नाम [प्लान में हैं](#planned) |
+| `apps.<name>.launchArgs` | `mobile()` में `app.launchArguments`। उन्हीं key वाला ऑब्जेक्ट, या हर प्लेटफ़ॉर्म के लिए स्ट्रिंग की लिस्ट इस्तेमाल करें। Android पर हर key लॉन्च इंटेंट पर अलग टाइप्ड एक्स्ट्रा होती है। Detox सभी key को स्ट्रिंग के रूप में एक ही `launchArgs` बंडल एक्स्ट्रा में डालता है, इसलिए `getIntent().getBundleExtra("launchArgs")` पढ़ने वाला कोड बदलें। iOS पर हर key `UserDefaults` आर्ग्युमेंट होती है: `false` `NO` बन जाता है, और `a b` या `-1` जैसी स्ट्रिंग पर कोट्स लगते हैं। अगर ऐप `ProcessInfo.processInfo.arguments` पढ़ता है, तो लिस्ट फ़ॉर्मेट इस्तेमाल करें। नेस्टेड ऑब्जेक्ट सपोर्ट नहीं होते |
+| `launchApp({ permissions })` | `mobile()` में `app.permissions`: `YES`, `NO`, `unset` के लिए `grant`, `deny`, `reset`। और नाम [प्लान में हैं](#planned) |
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -55,21 +55,25 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'ios/build/MyApp.app',
-        launchArguments: ['-mockServer', 'http://localhost:9001'],
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'ios/build/MyApp.app',
+          launchArguments: ['-mockServer', 'http://localhost:9001'],
+        },
+      }),
     },
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'android/app/build/outputs/apk/debug/app-debug.apk',
-        launchArguments: ['--es', 'mockServer', 'http://localhost:9001'],
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'android/app/build/outputs/apk/debug/app-debug.apk',
+          launchArguments: ['--es', 'mockServer', 'http://localhost:9001'],
+        },
+      }),
     },
   ],
   workers: 1,

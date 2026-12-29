@@ -13,7 +13,7 @@ import { web } from '@e2e-dev/web';
 import { github } from '@e2e-dev/github';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   reporters: ['list', 'junit', github()],
 } satisfies E2EConfig;
 ```
@@ -165,7 +165,7 @@ reporters: ['list', 'ctrf'],
 - `filePath` と `line` はテストの宣言箇所を指します。テストファイルがインポートしたモジュールで宣言されている場合は、そのモジュールを指します。`suite` はテストファイルで始まり、`summary.suites` はテストファイル数を数えます。
 - 各テストは 1 回の試行、つまり判定に到達した最後の試行を表します。それ以前の試行は `retryAttempts` に入り、その後に実行が打ち切ったリトライは `extra` で件数だけを記録します。失敗後に成功したテストには `flaky: true` が付きます。
 - マージされたセットアップでは、CTRF はマージ後の判定に到達した最小番号のシャードを使います。`report.json` にはすべてのシャードの試行が残ります。
-- [直列グループ](/reference/test#serial)では、グループがリトライするとテストも再実行されるため、毎回成功しても `retries` が付きます。`retries` を不安定さとみなすツールは不安定として数えますが、`flaky` は未設定のままです。リトライでスキップされたテストは、そのスキップされた試行を表し、所要時間や添付ファイルは持たず、実際に実行した試行が `retryAttempts` に入ります。`retries + 1` 回実行したと数えるツールは、スキップされた試行も数えます。
+- [直列グループ](/reference/test#serial)では、グループがリトライするとテストも再実行されるため、毎回成功しても `retries` が付きます。`retries` を不安定さとみなすツールは不安定として数えますが、`flaky` は未設定のままです。起動に失敗したリトライはグループの `report.json` 履歴に残りますが、CTRF ではテストのリトライとしては数えません。リトライでスキップされたテストは、そのスキップされた試行を表し、所要時間や添付ファイルは持たず、実際に実行した試行が `retryAttempts` に入ります。`retries + 1` 回実行したと数えるツールは、スキップされた試行も数えます。
 - `status` は CTRF の `passed`、`failed`、`skipped`、`other` のいずれかです。`rawStatus` は e2e 独自の値を保ちます（`timed-out` は `failed`、`interrupted` は `other`）。
 - 失敗した `afterAll` などの実行エラーは `results.errors` に入り、テストとしては数えません。失敗したテスト数だけを見るツールではこのような実行も成功と判定されるため、終了コードで[ジョブをゲート](/ci#gate-pull-requests)してください。
 - 添付ファイルには、失敗時の画面などのスクリーンショット、動画、ログを、ホスト型 URL、アーティファクトストアの `http(s)` 参照、プロジェクトルート（設定時は `$CI_PROJECT_DIR`）からのパスの順でリンクします。その外のファイルとすべてのダウンロードは含めません。直列グループのテストは、自身のファイルと、動画など単一のテストに属さないグループのファイルだけを列挙します。テストが `launch({ name })` で作成したコンテキストの動画はグループのファイルとして扱います。打ち切られたリトライや、どのテストも実行されなかったグループ試行のファイルは `report.json` にだけ入ります。
@@ -247,7 +247,7 @@ const upload: Reporter = {
 };
 
 export default {
-  targets: [{ engine: web(), app: { url: 'localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'localhost:3000' } }) }],
   reporters: ['list', upload],
 } satisfies E2EConfig;
 ```
@@ -408,14 +408,14 @@ type ReporterSummary = readonly { label: string; text: string }[];
 
 - 再実行自身のレポートでは、実行しなかったテストを未選択として記録します。`@e2e-dev/github` がプルリクエストのコメントを更新するように、同じ場所を最新に保つレポーターは、`foldLastRun(run.report, run.lastRun)` で再実行を `lastRun` に統合して、すべての実行を 1 つにまとめて表示します。
 - `lastRun` には、この実行より前の実行がすでに統合されて入っているため、2 回目の再実行でも最初の実行の成功を参照できます。ランナーは今回の実行を含めた同じ統合結果を、レポートと同じディレクトリに `report-with-reruns.json` として書き込みます。
-- 再実行すべきだったのに別のフィルターで除外されたテストは、再実行の `run.carried` に入ります。そのテストの最後の結果、試行を保持する直列グループ、そのテストをスコープに含む `beforeAll` または `afterAll` の失敗を、それらを報告した過去の実行から引き継ぎます。
-- 統合後は、未選択の結果の代わりに引き継いだ結果を表示し、引き継いだ失敗やフックエラーも実行結果に反映します。
+- 再実行すべきだったのに別のフィルターで除外されたテストは、再実行の `run.carried` に入ります。そのテストの最後の結果、試行を保持する直列グループ、およびそのテストをスコープに含む `beforeAll`・`afterAll` の失敗または再実行を必要にした `UNHANDLED_REJECTION` を、それらを報告した過去の実行から引き継ぎます。
+- 統合後は、未選択の結果の代わりに引き継いだ結果を表示し、引き継いだ失敗や実行エラーも実行結果に反映します。
 - 両方のレポートが参照する成果物は、ディスク上の `artifactsRoot` にあります。
 
 <a id="merged-shard-reports" />
 ##### マージされたシャードレポート
 
-- [`e2e merge-reports`](/reference/cli#e2e-merge-reports) が生成したレポートには `run.shard` がありません。代わりに `run.merge` に、元のシャードの所要時間の合計である `shardDurationMs` と、インデックス昇順の `shards` が入ります。各要素には、元のシャードの `index`、`id`、`status`、`exitCode`、`configDigest` に加え、そのシャードが持っていた場合は `ci`、`changes`、`filters`、[`systemLoad`](#system-load) が入ります。統合後レポート自身の `run.ci` は `e2e merge-reports` を実行したジョブの CI 実行情報で、CI 外で実行した場合は省略されます。
+- [`e2e merge-reports`](/reference/cli#e2e-merge-reports) が生成したレポートには `run.shard` がありません。代わりに `run.merge` に、元のシャードの所要時間の合計である `shardDurationMs` と、インデックス昇順の `shards` が入ります。各要素には、元のシャードの `index`、`id`、`status`、`exitCode`、`projectDigest` に加え、そのシャードが持っていた場合は `ci`、`changes`、`filters`、[`systemLoad`](#system-load) が入ります。統合後レポート自身の `run.ci` は `e2e merge-reports` を実行したジョブの CI 実行情報で、CI 外で実行した場合は省略されます。
 - 各試行には元の `shard` インデックスが付きます。1 つのシャードに属するテスト結果にも `shard` が付きます。共有セットアップについては、各試行のインデックスを参照してください。マージされたレポートに `--last-failed` の再実行を統合しても、`run.merge` は保持されます。
 
 <a id="test-filters" />
@@ -451,10 +451,10 @@ type RunEventFact =
   | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; runner; environment; git?; ci?; shard?; targets; agents?; model?; judge?; stepping? }
   | { type: 'plan'; total; files: { file; target; tests }[] } // deprecated
   | { type: 'collected'; total; files: { file; target; tests }[]; repeatEach; tests: CollectedTestInfo[] }
-  | { type: 'notice'; target; message }
+  | { type: 'notice'; target; level: NoticeLevel; source: NoticeSource; message }
   | { type: 'output'; target?; pair?; stream: 'stdout' | 'stderr'; text }
   | { type: 'setup'; step: SetupStep; state: 'started' }
-  | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'reused' | 'failed' | 'timed-out' }
+  | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'failed' | 'timed-out' }
   | { type: 'run-hold'; heldMs: number; heldSince: number | null }
   | { type: 'test-started'; testId; agent; repeat; title; file; serialId; target }
   | { type: 'step'; testId; agent; repeat; target; progress: StepProgress }
@@ -480,8 +480,8 @@ type RunEventFact =
 - `git.branch`、`ci.job`、`ci.url` にプロバイダーキーや設定の固定シークレット値が含まれる場合、そのマーカーに置き換えられます。
 - 1 つの CI 実行のシャードは同じ `runId` を共有します。GitHub で失敗ジョブだけを再実行すると対象ジョブの `attempt` のみが増えるため、`runId` ごとにシャードをまとめて各シャードの最新 `attempt` を保持してください。CircleCI の再実行は新しい `runId` で始まります。
 - GitHub Actions の `pullRequest` は、`pull_request` または `pull_request_target` 実行のイベントから取得し、それ以外では `pull_request_review` 実行などの `refs/pull/N/*` 参照から取得します。`issue_comment` 実行はデフォルトブランチをチェックアウトするため、含まれません。
-- `setup` はテスト開始前の処理の開始と終了を示します。`step.kind` は `collect`、`filter`（`name` で示す 1 つの[テストフィルター](/filters)）、`prepare`、`service`、`app` のいずれかです。`app` ステップの `url` は、準備完了チェックがポーリングする URL で、空きポートを反映し、ユーザー情報とクエリを除いています。`outcome` は、サービスやアプリのコマンドが、その URL ですでに稼働するプロセスを再利用した場合に `reused`、フィルターが例外を投げるか不正な結果を返した場合に `failed`、5 分を超えた場合に `timed-out` になります。
-- `notice` は、その行が何についての通知かを `target` に示します。値はターゲット名、`app`、`collect`、テストフィルターの進捗やサマリーを示す `filter`、または `run` です。
+- `setup` はテスト開始前の処理の開始と終了を示します。`step.kind` は `collect`、`filter`（`name` で示す 1 つの[テストフィルター](/filters)）、`prepare`、`service` のいずれかです。`service` ステップは `name` と `service "<name>"` という `label` を持ちます。ランナーは以前の `app` 種別を発行しなくなりました。`outcome` は、フィルターが例外を投げるか不正な結果を返した場合に `failed`、5 分を超えた場合に `timed-out` になります。
+- `notice` は、テスト外からの進捗や警告の 1 行です。[通知](#notices)で説明します。
 - `collected` は、テストの収集と選択が終わり、最初のテストが始まる前に 1 回発生します。[収集したテスト](#collected-tests)を参照してください。
 - `plan` は非推奨です。直後に同じ `total` と `files` で発生する `collected` を使用してください。削除は 2027 年 4 月 1 日以降です。
 - `output` は[出力](#output)、`paused` と `resumed` は[一時停止](#pauses)を参照してください。
@@ -491,6 +491,30 @@ type RunEventFact =
 - `explore` は `e2e explore` の実行時だけ発生します。`started`、`planning`、`step-started`、`step-finished`、`finding`、`finished` があります。すべての記録はレポートの `run.explore` にあります。
 - すべてのレポーターが同じイベントオブジェクトを受け取ります。イベント自身のフィールドは凍結されており、含まれるレコードは共有されます。変更したい内容はコピーしてください。
 - イベントの種類は今後追加されます。既知の種類を処理し、それ以外は無視してください。`switch` の `default` 分岐は空にします。
+
+### 通知
+
+`notice` の `level` は `info` または `warning`、`source` は出力元を示し、`message` はテキストのみを含みます。出力する際に名前や `warning:` ラベルを付けたい場合は自分で付加してください。
+
+```ts
+onEvent(event) {
+  if (event.type !== 'notice') return;
+  const { source, level, message } = event;
+  const from = source.kind === 'service' ? `${source.name}: ` : '';
+  console.log(`${level === 'warning' ? 'warning: ' : ''}${from}${message}`);
+},
+```
+
+| `source` | 出力元 | `target` |
+| --- | --- | --- |
+| `{ kind: 'service', name }` | [サービス](/services)（名前付き）。 | `service` |
+| `{ kind: 'filter', name? }` | [テストフィルター](/filters)。変更ファイル数のようにフィルター全体に関する行では `name` はありません。 | `filter` |
+| `{ kind: 'prepare', target }` | ブラウザのダウンロードなど、テスト前にターゲットを準備しているエンジン。 | そのターゲット |
+| `{ kind: 'collect' }` | 読み込みに失敗してスキップされたテストファイル。 | `collect` |
+| `{ kind: 'worker', target }` | テスト実行中のワーカー。`message` は通常 `worker 1: booted` のようにワーカースロットで始まります。 | そのターゲット |
+| `{ kind: 'run' }` | 作成しない録画の通知など、実行自体。 | `run` |
+
+`NoticeLevel` と `NoticeSource` は `e2e` からエクスポートされます。
 
 ### 収集したテスト
 
@@ -514,6 +538,7 @@ interface CollectedTestInfo {
 ```
 
 - `tests` には、テスト、ターゲット、エージェントの組ごとに 1 件が選択順に入ります。フィルター、`--grep`、シャードで除外したテストは `filtered` です。
+- `tags` には登録済みの静的シークレットがマスキングされた表示用の値が入ります。マスキング後に異なるタグが同じ見た目になることがあります。選択には元のタグを使用してください。
 - 実行する `test` は `repeatEach` 回実行します。`--repeat-each` がなければ 1 です。`setup` テストは 1 回だけ実行します。
 - `total` は実行が収集したすべてのテストの件数です。`files` は `run` と `skip` の件数をファイルとターゲットごとに数えるため、レポーターはファイルの結果がそろった時点を判断できます。スキップされた `setup` テストには結果がないため、`files` には含めません。どちらも、繰り返すテストを繰り返しの回数分数えますが、`tests` には 1 回だけ列挙します。
 - このイベントの `at` が実行の開始時刻で、レポートの `startedAt` と一致します。
@@ -636,7 +661,7 @@ hello from the test
 
 - ファイルのトップレベルやレポーターなど、テストの外からの出力は `stdout | runner` または `stderr | runner` の下に出力されます。
 - どちらのストリームも `list` と同じ場所（stdout、`json` と併用時は stderr）に出力されます。[インタラクティブ](#interactive)なレポーターがない場合、出力は書き込まれたそのまま stderr に出力されます。
-- 設定の読み込み時の出力は実行ヘッダーの前に stderr へ出力されます。読み込みが失敗した場合は警告に置き換わります。
+- 設定の読み込み時の出力は、実行ヘッダーの前に書き込まれたタイミングで stderr へ出力されます。
 - ランナーはシークレット値を[秘匿](/reference/security#redaction)します。
 - レポートにはコンソール出力を含めないため、後から参照する必要がある内容は `expect` や成果物を使ってください。
 

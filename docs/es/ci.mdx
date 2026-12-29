@@ -66,7 +66,7 @@ ninguna clave de modelo.
 Puedes omitir la clave si cada `agent.act` se reproduce desde la
 [caché confirmada en git](/cache#commit-the-replay-cache) y todas las
 comprobaciones usan localizadores. Una grabación que falta o está obsoleta y
-recurre a la ejecución en vivo, `agent.assert` y `agent.waitFor` necesitan un
+recurre a llamar al modelo, `agent.assert` y `agent.waitFor` necesitan un
 `model` explícito. Sin uno, la llamada falla con `MODEL_UNAVAILABLE`. Con
 `--no-cache`, el agente integrado comprueba que haya un modelo antes del
 primer paso.
@@ -91,7 +91,7 @@ local, ejecuta `CI=1 npx e2e run`.
 Por defecto, e2e usa un worker, reintenta una vez los tests fallidos y lee la
 caché sin escribir. El CI rechaza los tests enfocados (`.only`) en los
 archivos y líneas seleccionados por los argumentos de archivo y `--selection`.
-También ignora `command.reuseExisting`. Consulta los
+También ignora `reuseExisting` en un servicio `server()`. Consulta los
 [valores por defecto de CI](/reference/config#ci) para más detalles.
 
 Para cambiar los valores por defecto de workers y reintentos, usa banderas:
@@ -313,8 +313,9 @@ de ese directorio al comando de ejecución.
 ## Repetir los fallos
 
 `--last-failed` vuelve a ejecutar solo los tests que fallaron en la ejecución
-anterior (leídos de `.e2e/report.json`). Puedes encadenarlo en el mismo paso
-de CI:
+anterior (leídos de `.e2e/report.json`), o todos los tests que esa ejecución
+seleccionó cuando informó de `UNHANDLED_REJECTION`. Puedes encadenarlo en el
+mismo paso de CI:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed

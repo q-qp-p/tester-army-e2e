@@ -69,6 +69,14 @@ iOS と Android の実機、シミュレーター、エミュレーター、デ�
 
 [npm](https://www.npmjs.com/package/@waitcher/cli) · [ドキュメントと使用例](https://waitcher.dev/docs/repository-workflow)
 
+### `e2e-monitor`
+
+cron スケジュールまたはデプロイ Webhook で `e2e` テスト（自然言語の `agent.act`/`agent.assert` ステップや `@e2e-dev/web` の TypeScript スクリプト）を実行し、`.e2e` リプレイキャッシュと実行アーティファクトをボリュームに永続化して、Slack、Discord、または汎用 Webhook にアラートを送るセルフホスト型の外形監視・定期テストランナーです。
+
+メンテナー: [Revido](https://github.com/Revido-LLC)。2026 年 12 月 25 日公開のバージョン `0.1.0` は、`e2e 0.26.1` と `@e2e-dev/web 0.17.2`（Linux/Docker）で動作します。
+
+[GHCR イメージ](https://github.com/Revido-LLC/e2e-monitor/pkgs/container/e2e-monitor) · [リポジトリとセットアップ](https://github.com/Revido-LLC/e2e-monitor) · [Railway テンプレート](https://railway.com/deploy/ai-e2e-monitor-e2ecom)
+
 ## 関連する連携を探す
 
 e2e チームは、[ホスト型ブラウザとデバイスの連携](/integrations)、[GitHub レポーター](/github)、[組み込みレポーター](/reference/reporters)を保守しています。

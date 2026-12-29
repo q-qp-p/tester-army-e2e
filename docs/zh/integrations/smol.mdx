@@ -6,7 +6,7 @@ description: 使用 @e2e-dev/smol 的 smol() 浏览器提供方，让每次网�
 "twitter:image": "https://e2e.com/docs/images/og/integrations/smol.png?v=93b61e0399"
 ---
 
-`@e2e-dev/smol` 中的 `smol()` 是一个[浏览器提供方](/reference/web)，在你计算机上的 [smol machines](https://smolmachines.com) 微型虚拟机中运行 Chromium。每个工作进程槽位启动一台浏览器虚拟机。默认情况下，每次测试尝试都在它的写时复制分支中运行，约一秒即可就绪，因此每次重试都从相同的浏览器状态开始。只有当应用[在虚拟机中运行](#run-the-app-in-the-machine)时，应用数据才会重置。你计算机上或外部服务中的状态仍然共享。
+`@e2e-dev/smol` 中的 `smol()` 是一个[浏览器提供方](/reference/web#hosted-browsers)，在你计算机上的 [smol machines](https://smolmachines.com) 微型虚拟机中运行 Chromium。每个工作进程槽位启动一台浏览器虚拟机。默认情况下，每次测试尝试都在它的写时复制分支中运行，约一秒即可就绪，因此每次重试都从相同的浏览器状态开始。只有当应用[在虚拟机中运行](#run-the-app-in-the-machine)时，应用数据才会重置。你计算机上或外部服务中的状态仍然共享。
 
 ## 配置提供方
 
@@ -33,26 +33,22 @@ bun add -d @e2e-dev/smol smolmachines
 将测试目标的 `browser` 设置为 `smol()`：
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { smol } from '@e2e-dev/smol';
 
 export default {
+  services: {
+    app: server({ executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost' }),
+  },
   targets: [
-    {
-      name: 'web',
-      engine: web({ browser: smol({ hostPorts: [3000] }) }),
-      app: {
-        url: 'http://localhost:3000',
-        command: { executable: 'npm', args: ['run', 'dev'] },
-      },
-    },
+    { name: 'web', engine: web({ browser: smol({ hostPorts: [3000] }), app: { service: 'app' } }) },
   ],
   workers: 4,
 } satisfies E2EConfig;
 ```
 
-在虚拟机中，`localhost` 指的是虚拟机本身。`hostPorts` 列出你计算机上的端口，浏览器可通过自身的 `localhost` 访问这些端口，因此 `app.url` 仍然是 `http://localhost:3000`。
+在虚拟机中，`localhost` 指的是虚拟机本身。`hostPorts` 列出你计算机上的端口，浏览器可通过自身的 `localhost` 访问这些端口，因此 `app` 服务产出的 URL `http://localhost:3000` 在那里同样有效。
 
 <Warning>
 `hostPorts` 不是允许列表。虚拟机可以通过 `host.smolvm.internal` 访问你计算机上的任何回环端口，并且拥有不受限制的出站网络访问权限。在使用 `smol()` 测试不可信的应用前，请停止敏感的回环服务。
@@ -65,7 +61,7 @@ export default {
 `prepare` 接收浏览器的 DevTools 端点。请在尝试运行所在的默认上下文中操作。在 `prepare` 完成前断开连接，并保持浏览器运行。
 
 <Accordion title="使用 Playwright 登录">
-安装 `@e2e-dev/web` 固定使用的 `playwright-core` 版本，目前为 1.66.0，升级时也要保持版本一致。pnpm 不允许你的配置导入依赖项的依赖项。
+安装 `playwright-core` 1.66.0，即 `smol()` 所启动的 Playwright 镜像的版本。
 
 <CodeGroup>
 ```bash npm
@@ -118,7 +114,7 @@ smol({
 })
 ```
 
-将 `app.url` 设置为 `http://localhost:<port>`，且不要声明 `app.command`。每次虚拟机启动时，都会在 `prepare` 之前运行 `setup` 和 `start`。
+将 `web({ app: { url } })` 设置为 `http://localhost:<port>`，且不要为应用声明 `server()` 服务。每次虚拟机启动时，都会在 `prepare` 之前运行 `setup` 和 `start`。
 
 | `app` 字段 | 含义 |
 | ----------- | ------- |
@@ -130,7 +126,7 @@ smol({
 
 ## 选择作用域
 
-默认值 `scope: 'attempt'` 让每次尝试都获得槽位预热浏览器的独立分支，并受到[每次尝试租约](/reference/web)的限制。
+默认值 `scope: 'attempt'` 让每次尝试都获得槽位预热浏览器的独立分支，并受到[每次尝试租约](/reference/web#hosted-browsers)的限制。
 
 `scope: 'worker'` 在本次运行中为每个工作进程槽位保留一台虚拟机。每次尝试都会在其中获得一个新的浏览器上下文，与本地运行相同，因此会话以及 `headers`、`locale` 等选项都可用。此时不会创建任何分支，设置 `prepare` 会导致 `INVALID_CONFIG`。
 
@@ -148,7 +144,7 @@ smol({
 
 ## 与本地浏览器的差异
 
-浏览器的前进/后退缓存已关闭，因此后退会重新加载页面。`browser.waitForDownload` 的行为与本地一致。
+浏览器的前进/后退缓存已关闭，因此后退会重新加载页面。`context.waitForDownload` 的行为与本地一致。
 
 ## 清理残留虚拟机
 
@@ -160,7 +156,7 @@ smol({
   <Card title="安全" icon="shield-halved" href="/security">
     哪些内容在你的计算机上运行，以及哪些内容仍可能泄露。
   </Card>
-  <Card title="托管浏览器" icon="globe" href="/reference/web">
+  <Card title="托管浏览器" icon="globe" href="/reference/web#hosted-browsers">
     浏览器提供方如何租用浏览器，以及 `'attempt'` 作用域的限制。
   </Card>
 </CardGroup>

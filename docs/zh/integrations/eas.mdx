@@ -30,7 +30,7 @@ bun add -d e2e @e2e-dev/mobile @e2e-dev/eas
 ```
 </CodeGroup>
 
-将测试目标的 `device` 设置为 `expoSimulators()`：
+将 `mobile()` 上的 `device` 设置为 `expoSimulators()`：
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -44,8 +44,8 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: expoSimulators({ buildId: process.env.E2E_IOS_BUILD_ID }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
   ],
   workers: 2,
@@ -94,7 +94,7 @@ jobs:
 
 模拟器启动时没有安装任何应用。选择一种方式安装你的应用：
 
-| 方式 | `expoSimulators()` | 测试目标的 `app` |
+| 方式 | `expoSimulators()` | `mobile()` 的 `app` |
 | --- | --- | --- |
 | Expo Build 的构建 | `buildId`：模拟器构建（在 `eas.json` 中设置 `"ios": { "simulator": true }`）或 APK。Expo 会在会话就绪前安装并启动它。构建始终保留在 Expo 内。 | 设置 `bundleId`，让测试知道要启动哪个应用。不要设置 `appPath`，否则租用会失败。 |
 | URL | `applicationArchiveUrl`：应用归档文件，Expo 以同样的方式下载并安装。 | 设置 `bundleId`，不设置 `appPath`。 |
@@ -133,9 +133,9 @@ Expo 会将超过账户并发上限的会话加入队列。运行结束之前，
 提供方创建会话时，会记录每个会话的 expo.dev 页面：
 
 ```text
-ℹ leasing 2 ios device(s) from expo-simulators
-ℹ expo-simulators (1 of 2): simulator session 01a0…, https://expo.dev/accounts/acme/projects/shop/simulator-sessions/01a0…
-ℹ expo-simulators: leased 01a0…
+ prepare leasing 2 ios device(s) from expo-simulators
+ prepare expo-simulators (1 of 2): simulator session 01a0…, https://expo.dev/accounts/acme/projects/shop/simulator-sessions/01a0…
+ prepare expo-simulators: leased 01a0…
 ```
 
 无需令牌即可打开的浏览器预览会记录为 `watch at <url>`。需要令牌的预览不会写入日志，因为该令牌可以控制模拟器。

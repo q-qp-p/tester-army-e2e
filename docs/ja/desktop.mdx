@@ -83,7 +83,7 @@ Mac でまだ e2e 設定がないプロジェクトでは、`npx e2e init --yes 
 
 ## アプリを指定する
 
-macOS ではビルド済みの `.app` バンドル、Windows では `.exe` をターゲットの `app.appPath` に設定します。
+macOS ではビルド済みの `.app` バンドル、Windows では `.exe` をエンジンの `app.appPath` に設定します。
 またはインストール済みアプリを `app.bundleId` に設定します（macOS では `com.apple.calculator` などの
 バンドル ID または名前、Windows では `mspaint` などの実行ファイル名で、レジストリの App Paths、次に
 `PATH` から検索されます）。両方を指定すると `appPath` のビルドが起動し、`bundleId` がそれを指している
@@ -102,8 +102,7 @@ export default {
   targets: [
     {
       name: 'mac',
-      engine: desktop(),
-      app: { appPath: 'build/MyApp.app' },
+      engine: desktop({ app: { appPath: 'build/MyApp.app' } }),
     },
   ],
   credentials: {
@@ -208,10 +207,10 @@ Dock アイコンを持たないアプリは、ウィンドウなしでステー
 | 項目 | デスクトップターゲットでの挙動 |
 | --- | --- |
 | 入力 | アプリはバックグラウンドで動作します。操作には macOS Accessibility API または Windows UI Automation を使うため、マウスとキーボードは自由に使えます。Windows では WPF・WinUI アプリや管理者権限で動作するアプリなど、一部の操作でアプリが前面に出ることがあります。ドキュメントベースアプリのようにバックグラウンドでウィンドウを開かないアプリには `--headed` または `physicalInput: true` が必要です。[入力](/reference/desktop#input) を参照してください。 |
-| 物理入力 | `doubleTap`、`hover`、座標タップには `desktop({ physicalInput: true })` が必要で、アプリを前面に出して実際のポインターとキーボードを使います。[物理入力](/reference/desktop#physical-input) を参照してください。 |
+| 物理入力 | `doubleTap`、`hover`、座標タップ、`screen.mouse`（`move`、`down`、`up`）には `desktop({ physicalInput: true })` が必要で、アプリを前面に出して実際のポインターとキーボードを使います。[物理入力](/reference/desktop#physical-input) を参照してください。 |
 | クリップボード | macOS では、Copy または Cut を押したテストやセッションが終了すると、e2e がクリップボードを元に戻します。Windows では、Copy または Cut によりクリップボードが上書きされます。[クリップボード](/reference/desktop#clipboard) を参照してください。 |
 | キー | `press` と文字入力はアプリのキーウィンドウ内でフォーカスされているコントロールにのみ届きます。macOS の `ControlOrMeta+q` や Windows の `Alt+F4` のように終了・ロック・ログアウトを行うショートカットはブロックされるため、代わりに `app.close()` でアプリを終了します。`ControlOrMeta` は macOS では Command、Windows では Control になり、一部のショートカットには `physicalInput` が必要です。[キー](/reference/desktop#keys) を参照してください。 |
-| 選択 | `selectOption` はインデックスではなく選択肢のラベルで一致させます。編集可能なコンボボックスには代わりに `fill()` を使ってください。[選択](/reference/desktop#select) を参照してください。 |
+| 選択 | `selectOption` はインデックスではなく選択肢のラベルで一致させ、一致するものがなく選択肢を取得できる場合は利用可能な選択肢を一覧表示できます。編集可能なコンボボックスでは一致するプリセット選択肢を選びます。独自の値には `fill()` を使ってください。[選択](/reference/desktop#select) を参照してください。 |
 | ウィンドウ | `screen` はシートや開いているメニューを含め、アプリの [最初のウィンドウ](#work-with-several-windows) を読み取ります。最小化されたウィンドウやリスト外にスクロールされた行は非表示として扱われるため、`getByRole` はスキップします。[可視性](/reference/desktop#visibility) を参照してください。 |
 | 読み取り | 画面がロックされていることを検出した読み取りは即座に失敗します。ウィンドウが深すぎる・大きすぎるため全体を読み取れない場合、ロケーターは偽陰性を返すのではなくタイムアウトまでリトライを続けます。[ウィンドウの読み取り](/reference/desktop#reading-a-window) を参照してください。 |
 | メニューバー | アプリ自身のメニュー（ファイル、編集）はまだ読み取れません。メニュー項目はキーショートカット（`press`）で実行してください。[ステータス項目](#test-a-menu-bar-app)は読み取れます。 |
@@ -220,9 +219,9 @@ Dock アイコンを持たないアプリは、ウィンドウなしでステー
 | スクロール | `scrollTo(edge)` は未対応です。代わりに `scrollUntilVisible` を使ってください。 |
 | 状態 | `context.storage.clear()` と `screen.back()` はまだ未対応です。`test.setup` セッションや `video: 'on'` も未対応です。 |
 | 未対応 | `getByPlaceholder`、`toBeInViewport`、`toBeEmpty`、`blur`、`longPress`、`dragTo`、`setInputFiles`、タップの `modifiers`、`selectOption({ index })` は未対応である旨のメッセージとともに失敗します。 |
-| シークレット | パスワードフィールドは値を公開せず、スクリーンショットでは黒く塗りつぶされます。覆えないスクリーンショットは保存せず失敗します。 |
+| シークレット | パスワードフィールドはツリーに値を公開しません。スクリーンショットにはアプリが描画したとおりに写ります。 |
 
-`desktop()` には `snapshot`、`physicalInput`、`settle`、`maxDepth` の 4 つのオプションがあります。
+`desktop()` は `app` にアプリを取り、オプションとして `snapshot`、`physicalInput`、`settle`、`maxDepth`、`attach` を取ります。
 [オプション](/reference/desktop#options) を参照してください。
 
 ## 次のステップ

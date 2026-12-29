@@ -7,7 +7,7 @@ description: "Referência do e2e mcp, o servidor MCP que permite que agentes de 
 
 `e2e mcp` permite que agentes de código, como Claude Code e Cursor, inspecionem
 seu app, experimentem localizadores, rodem linhas de teste e tirem capturas de
-tela mascaradas enquanto escrevem testes. Ele roda por stdio e usa a engine
+tela enquanto escrevem testes. Ele roda por stdio e usa a engine
 configurada no projeto. Para a configuração e o que pedir ao agente, veja
 [Deixe o agente usar o app](/coding-agents#let-the-agent-use-the-app).
 
@@ -202,7 +202,7 @@ O que `call` pode rodar depende do alvo da sessão.
 | [`locate`](#locate) | Experimenta um localizador semântico |
 | [`run_code`](#run_code) | Roda JavaScript sobre a API de teste |
 | [`test_lines`](#test_lines) | Retorna as linhas de teste da sessão |
-| [`screenshot`](#screenshot) | Retorna o viewport mascarado, opcionalmente salvo em um arquivo |
+| [`screenshot`](#screenshot) | Retorna o viewport, opcionalmente salvo em um arquivo |
 | [Ferramentas de ponto](#point-tools) | Agem em um ponto da captura de tela |
 | [`start_recording`, `stop_recording`](#recording) | Gravam um vídeo do app |
 | [Ferramentas do projeto](#project-tools) | Suas ferramentas de `defineTool` |
@@ -406,7 +406,7 @@ junto. Veja [Segurança](/reference/security).
 | --- | --- |
 | `INVALID_ARGUMENT` | Código que não passa na análise sintática. A mensagem indica a linha, e nada roda. |
 | `ASSERTION_FAILED` | Um `expect` que não se confirma. |
-| `POLICY_DENIED` | Uma leitura de um campo seguro, como um campo de senha. |
+| `POLICY_DENIED` | Uma leitura do valor ou do texto de um campo seguro, como um campo de senha. |
 
 Um erro que não é do runner, como um `TypeError`, volta pelo nome, com a linha
 em que foi lançado.
@@ -463,7 +463,7 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | --- | --- |
 | Abrir a sessão, sem [`test`](#running-a-test) | `screen.navigate(path)` para um caminho explícito ou a URL web configurada. Um app `file:` usa um caminho relativo ao arquivo configurado. Um app fixado começa com `app.open()`. |
 | `tap`, `double_tap`, `long_press`, `right_click`, `hover` | `tap()`, `doubleTap()`, `longPress()`, `secondaryTap()`, `hover()`, com quaisquer `modifiers` |
-| `type` em um nó | `fill(value)` para texto comum. Um nome de usuário configurado usa `credentials.user(name).username` só fora de frames. |
+| `type` em um nó | `fill(value)` (ou `tap(); await screen.keyboard.type(value)` quando `replace` é `false`) para texto comum. Um nome de usuário configurado usa `credentials.user(name).username` só fora de frames. |
 | `type_secret` | `fill(credentials.user(name).password)` ou `fill(secrets.get(name))` fora de frames, nunca o valor |
 | `press` em um nó, uma vez | `press(key)` |
 | `select`, `check` | `selectOption(label)`, `check()` ou `uncheck()` |
@@ -479,15 +479,15 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 Sem linha: `type` ou `press` sem alvo, `press` com `times` acima de 1, `scroll`,
 `scroll_to` até um texto, `dismiss_keyboard`, `resize_viewport` (defina o
 tamanho com os membros da engine, `context.setViewport` na web), `switch_tab` e
-`close_tab` (`activate()` e `close()` em uma tela de `context.screens()`), um
-`type` ou `type_at` que o nó recebeu pelo teclado, `hover_at` e `drag_at` em
+`close_tab` (`activate()` e `close()` em uma tela de `context.screens()`), um `type` ou `type_at` cujo `fill` recorreu ao teclado em
+um nó que não é campo de entrada, `hover_at` e `drag_at` em
 pontos soltos (nenhuma chamada de `screen` os repete), `type_at` e `press_at` em
 um ponto onde nada está listado, e uma [ferramenta de ponto](#point-tools)
 chamada antes da primeira captura de tela.
 
 #### `screenshot`
 
-O viewport mascarado como imagem.
+O viewport como imagem.
 
 | Argumento | Tipo | Descrição |
 | --- | --- | --- |
@@ -498,10 +498,11 @@ O viewport mascarado como imagem.
 ```
 
 - A partir daí, todo resultado de ação traz uma captura de tela nova.
-- A captura mascara só campos seguros, também depois do preenchimento de um
-  segredo.
-- O arquivo é uma segunda captura, em resolução total, mascarada como
-  `screen.screenshot` a mascara. A imagem anexada pode vir reduzida.
+- A captura não é mascarada, nem mesmo depois do preenchimento de um segredo.
+  Veja
+  [capturas de tela após o preenchimento de um segredo](/reference/security#screenshots-after-a-secret-fill).
+- O arquivo é uma segunda captura, em resolução total. A imagem anexada pode
+  vir reduzida.
 
 #### Ferramentas de ponto
 
@@ -514,7 +515,7 @@ e `swipe_at` recebem o ponto final como `to_x` e `to_y`.
 | `hover_at` | `x`, `y` | Passa o mouse da mesma forma: no ponto diretamente pelo `performAt`, com o tipo `hover`; caso contrário, sobre um controle listado sob o ponto, pelo id. | a ação ou o tipo de ponteiro `hover` |
 | `drag_at` | `x`, `y`, `to_x`, `to_y` | Arrasta do primeiro ponto ao segundo pelo `performAt`, com o tipo `dragTo`. Sem esse tipo, os pontos precisam cair em dois controles listados diferentes, que são arrastados pelo id, ou a chamada falha com `UNSUPPORTED_CAPABILITY`. | a ação ou o tipo de ponteiro `dragTo` |
 | `swipe_at` | `x`, `y`, `to_x`, `to_y` | Desliza do primeiro ponto ao segundo pelo `performAt`, com o tipo `swipeTo`. | o tipo de ponteiro `swipeTo` e nenhum `dragTo` |
-| `type_at` | `x`, `y`, `value`; `replace` em uma engine com teclado | Preenche pelo id um input listado sob o ponto. Com teclado, qualquer outra coisa é tocada para receber o foco e recebe o texto digitado, na posição do cursor, a menos que `replace` esteja definido. Sem teclado, um ponto sobre nada listado falha. | `type` ou um teclado |
+| `type_at` | `x`, `y`, `value`; `replace` em uma engine com teclado | Age pelo id sobre um input listado sob o ponto, substituindo o valor dele, a menos que `replace` seja `false` (o que toca no centro do controle pelo id em vez de em `(x, y)` e insere onde esse toque posiciona o cursor; exige `tap` e `keyboard`). Com teclado, qualquer outra coisa é tocada no ponto para receber o foco e recebe o texto digitado, na posição do cursor, a menos que `replace` esteja definido. Sem teclado, um ponto sobre nada listado falha. | `type` ou um teclado |
 | `press_at` | `x`, `y`, `key` | Envia a tecla pelo id a um controle listado sob o ponto. Com teclado, qualquer outra coisa é tocada para receber o foco, e a tecla passa pelo teclado. | `press` ou um teclado |
 | `select_at` | `x`, `y`, `value` (o rótulo visível da opção) | Escolhe a opção no controle do tipo select listado sob o ponto. Um ponto sem nada listado falha. | `select` |
 
@@ -766,9 +767,8 @@ elas o app, ou para indicar um export:
   `process.stderr` (o código de nível superior da configuração, as ferramentas
   do projeto, um teste que uma sessão roda) vai para o stderr com os valores
   de segredos ocultados.
-- A saída impressa enquanto uma configuração carrega aparece depois que ela
-  termina de carregar. Se o carregamento falha, essa saída é retida, já que os
-  segredos da configuração são desconhecidos.
+- A saída impressa enquanto uma configuração carrega aparece na hora, antes que
+  os segredos da própria configuração possam ser ocultados dela.
 - Uma promise que o teste de uma sessão deixa rejeitada faz esse teste falhar,
   como em uma execução. Uma que rejeita depois que o corpo do teste terminou
   vira uma linha `UNHANDLED_REJECTION` no resultado de `close_session` e um

@@ -13,7 +13,7 @@ export const migrationPrompt = `Migrasikan tes Cypress proyek ini ke e2e, satu s
 2. Pertahankan provider yang sudah saya pilih atau konfigurasikan. Jika saya belum memilih, tanyakan login mana yang akan dipakai (Claude Code, Codex, GitHub Copilot, atau langganan lain) sebelum menawarkan model lokal atau akses API. Berhenti dan tunggu balasan saya sebelum penyiapan atau menulis tes. Gunakan locator hanya jika diminta secara eksplisit, bahkan tanpa API key.
 3. Untuk konfigurasi baru, jalankan \`npx e2e init --yes --gateway <id>\` di proyek tes (atau padanannya di pnpm atau bun). Pilih \`<id>\` dari \`e2e init --help\` atau \`--gateway none\` untuk locator saja.
 4. Ikuti skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, atau \`node_modules/e2e/skills/e2e/SKILL.md\`). Untuk provider baru, konfigurasikan dan tampilkan perintah login yang diperlukan. Tunggu saya masuk jika diminta.
-5. Porting \`cypress.config.*\` ke konfigurasi e2e: \`baseUrl\` dan perintah dev server menjadi \`app\` milik target, dan jika spec memilih elemen dengan \`data-cy\`, atur \`web({ testIdAttribute: 'data-cy' })\` agar \`screen.getByTestId\` membacanya. Biarkan Cypress tetap terpasang selama kedua rangkaian tes berjalan.
+5. Porting \`cypress.config.*\` ke konfigurasi e2e: \`baseUrl\` menjadi \`web({ app: { url } })\`, dev server yang dijalankan rangkaian tes menjadi service \`server()\` yang dibuka dengan \`web({ app: { service } })\`, dan jika spec memilih elemen dengan \`data-cy\`, atur \`web({ testIdAttribute: 'data-cy' })\` agar \`screen.getByTestId\` membacanya. Biarkan Cypress tetap terpasang selama kedua rangkaian tes berjalan.
 6. Pasang dependensi.
 7. Daftarkan spec end-to-end Cypress dan tanyakan spec mana yang dipindahkan lebih dulu. Sarankan yang sering rusak atau menunggu dengan \`cy.wait(ms)\`. Tes komponen tidak punya padanan di e2e; biarkan di Cypress.
 8. Tulis ulang spec itu sebagai file \`.e2e.ts\` di bawah \`tests/\` (e2e menjalankan \`tests/**/*.e2e.ts\` secara bawaan) dengan tabel di panduan, satu panggilan yang di-await per baris. Sebelum mem-porting tes, periksa "Yang belum dimiliki e2e": pakai solusi "Gunakan hari ini", atau biarkan tes di Cypress dan sebutkan alasannya. Jika \`cy.contains\` mencocokkan potongan teks, berikan \`{ exact: false }\`. Ganti setiap \`cy.wait(ms)\` dengan assertion pada state yang ditunggu tes.
@@ -39,12 +39,12 @@ Untuk migrasi yang berlangsung lintas beberapa sesi, pasang [skill `e2e`](/migra
 
 | Cypress | e2e |
 | --- | --- |
-| `baseUrl`, `start-server-and-test` | `app: { url, command }` pada target, lihat [Menjalankan aplikasi Anda](/web#starting-your-app) |
+| `baseUrl`, `start-server-and-test` | `web({ app: { url } })`, atau service `server()` yang dibuka dengan `web({ app: { service } })`, lihat [Menjalankan aplikasi Anda](/web#starting-your-app) |
 | selector `data-cy` | `web({ testIdAttribute: 'data-cy' })`, lalu `screen.getByTestId` |
-| `viewportWidth`, `viewportHeight`, `cy.visit(url, { auth, headers })` | `web({ viewport, headers })`, dan `app: { url, basicAuth }` |
+| `viewportWidth`, `viewportHeight`, `cy.visit(url, { auth, headers })` | `web({ viewport, app: { url, basicAuth, headers } })` |
 | `retries: { runMode: 2, openMode: 0 }` | `retries: process.env.CI ? 2 : 0`, hanya berupa angka |
 | `env`, `Cypress.env()`, `cypress.env.json` | `process.env`; nilai untuk masuk ditaruh di `credentials` dan `secrets`, lihat [Autentikasi](/authentication) |
-| `cypress run --browser firefox` | Target dengan `web({ browser: 'firefox' })`, dijalankan dengan `--target <name>` |
+| `cypress run --browser firefox` | Target dengan [`web({ browser: 'firefox' })`](/reference/web#browser) |
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -52,8 +52,7 @@ import { web } from '@e2e-dev/web';
 
 export default {
   targets: [{
-    engine: web({ testIdAttribute: 'data-cy' }),
-    app: { url: 'http://localhost:3000' },
+    engine: web({ testIdAttribute: 'data-cy', app: { url: 'http://localhost:3000' } }),
   }],
 } satisfies E2EConfig;
 ```
@@ -108,7 +107,7 @@ describe('todos', () => {
 | `.should($el => ...)` | Gunakan [`expect(fn).toPass()`](/reference/expect#retrying-a-block) untuk beberapa assertion. Gunakan [`expect.poll`](/reference/expect#polling-a-value) untuk satu nilai yang berubah |
 | `have.text`, `contain`, `have.value`, `have.attr`, `have.length`, `not.exist` | `toHaveText`, `toContainText`, `toHaveValue`, `toHaveAttribute`, `toHaveCount(n)`, `toHaveCount(0)` |
 | `cy.url().should('include', p)`, `cy.title()` | `expect(screen).toHaveURL(/p/)`, `expect(screen).toHaveTitle(t)` |
-| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata), `context.metadata.browser === 'firefox'`, `context.metadata.version`. Chrome, Edge, dan Electron semuanya `chromium`. Untuk melewati, gunakan `test.skip(context.metadata.browser === 'firefox', reason)` di dalam isi tes |
+| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata), yang bernilai `chromium`, `firefox`, atau `webkit`, serta `context.metadata.version` |
 | `Cypress.platform`, `Cypress.arch` | `process.platform`, `process.arch`. Tes berjalan di Node |
 | `cy.intercept('/api/users', body)` | `context.route('**/api/users', route => route.fulfill({ json: body }))`, glob URL yang diselesaikan terhadap URL aplikasi |
 | `cy.intercept('POST', '/api/users', body)` | `context.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |

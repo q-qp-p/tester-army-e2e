@@ -233,7 +233,9 @@ reporters: ['list', 'ctrf'],
 - Em um [grupo serial](/reference/test#serial), um teste roda de novo quando
   o grupo tenta novamente, então ele tem `retries` mesmo quando passou todas
   as vezes; uma ferramenta que lê `retries` como instabilidade o conta como
-  instável, enquanto `flaky` fica sem valor. Um teste que uma nova tentativa
+  instável, enquanto `flaky` fica sem valor. Uma nova tentativa que falha ao
+  iniciar permanece no histórico do grupo em `report.json` e não conta como
+  nova tentativa do teste no CTRF. Um teste que uma nova tentativa
   pulou representa essa tentativa pulada: sem tempos nem anexos, e as
   tentativas que ele rodou são os `retryAttempts` dele. Uma ferramenta que
   conta `retries + 1` rodadas conta também a tentativa pulada.
@@ -828,6 +830,9 @@ interface CollectedTestInfo {
 
 - `tests` tem uma entrada por teste, alvo e agente, na ordem de seleção.
   Os testes que um filtro, `--grep` ou um shard deixou de fora são `filtered`.
+- `tags` traz valores de exibição com segredos estáticos registrados
+  mascarados. Tags diferentes podem ficar iguais depois do mascaramento. Use as
+  tags originais para a seleção.
 - Um `test` que roda o faz `repeatEach` vezes: 1 sem `--repeat-each`.
   Um teste `setup` roda uma vez.
 - `total` conta todos os testes que a execução coletou, e `files`, os `run` e
@@ -1012,8 +1017,8 @@ hello from the test
 - Os dois streams são impressos onde o `list` imprime: no stdout, ou no
   stderr junto com `json`. Sem um reporter [interativo](#interactive), a
   saída é impressa no stderr como foi escrita.
-- A saída do carregamento da configuração é impressa no stderr antes do
-  cabeçalho da execução, ou um aviso a substitui se o carregamento falhar.
+- A saída do carregamento da configuração é impressa no stderr conforme é
+  escrita, antes do cabeçalho da execução.
 - O runner [oculta](/reference/security#redaction) os valores de segredos.
 - O relatório não inclui a saída do console, então use `expect` ou um
   artefato para tudo de que um leitor posterior precise.

@@ -70,6 +70,19 @@ menyertakan langkah untuk mereproduksinya dan, jika memungkinkan, screenshot.
 Bandingkan setiap temuan dengan buktinya sebelum menindaklanjutinya. Untuk exit
 code lain, laporan JSON, dan jalur artefak, lihat [referensi CLI](/reference/cli#e2e-explore).
 
+## Error yang disembunyikan layar
+
+Saat menjelajah, agent memanggil `read_app_log` setelah pengiriman formulir,
+penyimpanan, dan pemuatan data sehingga kegagalan di balik UI yang tampak
+tenang (seperti toast "Saved" di atas HTTP 500 atau exception tak tertangani)
+menjadi temuan dengan baris log sebagai bukti. Tool ini membaca error dan
+peringatan konsol, exception tak tertangani, permintaan yang gagal, dan
+respons error HTTP sejak pembacaan terakhirnya, melewati output `console.log`
+(yang tetap ada di laporan). Engine tanpa log aplikasi melaporkannya kepada
+agent pada pembacaan pertama. Lihat
+[`report.json`](/reference/reporters#report-json) untuk apa yang ditangkap
+setiap engine.
+
 ## Periksa ukuran layar lain
 
 Jika engine target dapat mengubah ukuran viewport (engine web bisa), tujuan
@@ -112,8 +125,8 @@ Explore hanya menjalankan tes penyiapan tersebut lalu memulihkan sesi.
 Explorer mengetahui bahwa aplikasi sudah dalam keadaan masuk, sehingga tidak
 merencanakan langkah sign-in.
 
-Screenshot menyamarkan field kata sandi. Nilai yang ditampilkan aplikasi di
-tempat lain akan dikirim ke model. Lihat
+Screenshot tidak disamarkan. Nilai yang ditampilkan aplikasi, seperti di balik
+tombol tampilkan kata sandi, akan sampai ke model. Lihat
 [screenshot setelah pengisian secret](/reference/security#screenshots-after-a-secret-fill).
 
 ## Jelajahi perubahan pull request
@@ -204,7 +217,7 @@ jika tidak ada hal baru yang dapat dijangkau.
 
 ## Pilih target dan agent
 
-Explore menggunakan target, perintah aplikasi, model, dan agent dari
+Explore menggunakan target, layanan, model, dan agent dari
 `e2e.config.ts`. Pilih dengan `--target <name>` dan `--agent <name>`. Jika
 `--target` tidak diberikan, explore menggunakan target pertama.
 
@@ -232,7 +245,7 @@ behaves clearly differently or worse, and then say what changed:
 `;
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: { model: gateway('openai/gpt-6-luna-fast'), context: vocabulary },
     explorer: { model: gateway('openai/gpt-6-luna-fast'), context: `${vocabulary}\n${reviewed}` },
@@ -270,10 +283,11 @@ temuan dan melaporkannya sebagai bug hanya jika tes tersebut gagal.
 
 ### Sebelum memulai
 
-- Pastikan aplikasi Anda dapat melayani beberapa explorer sekaligus. Jalankan
-  aplikasi satu kali dengan `reuseExisting: true` pada `app.command`, atau
-  gunakan port `0` di URL agar setiap eksekusi memiliki salinan sendiri. (Di
-  CI, e2e mengabaikan `reuseExisting`, jadi gunakan port `0`.) Lihat
+- Pastikan aplikasi Anda dapat melayani beberapa explorer sekaligus. Layanan
+  `server()` tanpa `port` memulai satu server per explorer, masing-masing di
+  port-nya sendiri. Untuk berbagi satu server, jalankan sendiri sebelum
+  explorer, atau beri layanan `port` tetap dan `reuseExisting: true`. (Di CI,
+  e2e mengabaikan `reuseExisting`.) Lihat
   [Menjalankan aplikasi](/web#starting-your-app).
 - Untuk mobile, konfigurasi satu target per simulator atau emulator agar
   setiap explorer memiliki perangkat sendiri.

@@ -6,8 +6,8 @@ description: "Referensi e2e mcp, server MCP yang memungkinkan coding agent seper
 ---
 
 `e2e mcp` memungkinkan coding agent seperti Claude Code dan Cursor memeriksa
-app, mencoba locator, menjalankan baris tes, dan mengambil screenshot yang
-disamarkan saat menulis tes. Server ini berjalan melalui stdio dan menggunakan
+app, mencoba locator, menjalankan baris tes, dan mengambil screenshot saat
+menulis tes. Server ini berjalan melalui stdio dan menggunakan
 engine yang dikonfigurasi di proyek. Untuk pengaturan dan hal yang dapat
 diminta kepada agent, lihat [Biarkan agent menggunakan app](/coding-agents#let-the-agent-use-the-app).
 
@@ -101,7 +101,7 @@ e2e mcp --max-sessions 8 # default: 4
 #### `open_session`
 
 Tanpa `attach`, tool ini memulai percobaan baru menggunakan konfigurasi,
-engine, dan perintah app untuk target tersebut. App dibuka pada URL-nya atau
+engine, dan service yang dikonfigurasi untuk target tersebut. App dibuka pada URL-nya atau
 dimulai dari awal pada perangkat dengan [app yang dipatok](/mobile#point-at-your-app).
 Tool ini tidak memasang build, jadi target perangkat lokal memerlukan
 `app.bundleId`. Hasilnya memuat ID sesi, katalog, dan satu baris yang
@@ -112,15 +112,12 @@ Katalog dalam respons hanya mencantumkan nama aksi dan argumennya;
 untuk membaca skill e2e (`e2e://guide` atau `.agents/skills/e2e/SKILL.md`)
 sebelum menulis atau mengedit tes.
 
-Ringkasan mencantumkan URL app, termasuk port yang ditetapkan untuk `url`
-berport bebas, serta perintah app: executable, URL kesiapan, nama `env` dan
-`inheritEnv`, serta file log. Ringkasan tidak mencetak `args`, nilai `env`,
-userinfo URL, atau query. e2e tidak memulai proses app lain, jadi database
-yang digunakan app berjalan di luar proses tersebut.
+Ringkasan mencantumkan URL app (tanpa userinfo atau query) serta service yang
+sedang berjalan dan tersedia untuk sesi.
 
 ```text wrap
-App: http://127.0.0.1:57162/ (port 57162, assigned for the declared port 0).
-Process: app.command "node" (ready at http://127.0.0.1:57162/; env PORT, DATABASE_URL; log .e2e/app.log). e2e starts no other app process for this session; a database or other service the app uses runs outside e2e.
+App: http://127.0.0.1:53187/ (served by service "app").
+Services: app. Every session open on this config file that uses one of them shares it.
 ```
 
 ```txt
@@ -134,8 +131,7 @@ open_session {target: "web", headed: true}
 | `headed` | boolean | tidak | `true` menampilkan browser atau simulator sesi ini, `false` menyembunyikannya. Jika tidak diisi, sesi mengikuti `--headed`. |
 | `path` | string | tidak | URL app atau path pada perangkat yang dibuka sebagai pengganti root, misalnya `/settings/members`. Pada perangkat, path dibuka di bawah [`app.linkBase`](/reference/config#linkbase). Sesi dibuka pada halaman tersebut. Tidak dapat digunakan bersama `test`. |
 | `test` | string | tidak | Satu tes yang dijalankan pertama, dengan format seperti argumen posisi `e2e run`. Sesi berhenti di tempat tes berhenti. Lihat [Menjalankan tes](#running-a-test). |
-| `engine` | string or object | tidak | Engine sesi dalam direktori tanpa file konfigurasi, berupa nama paket atau `{package, export, options}`. Lihat [Tanpa konfigurasi](#without-a-config). |
-| `app` | object | tidak | App yang diuji untuk sesi `engine`, ditulis seperti [`app`](/reference/config#the-app-under-test) suatu target. |
+| `engine` | string or object | tidak | Engine sesi dalam direktori tanpa file konfigurasi, berupa nama paket atau `{package, export, options}`, dengan aplikasi yang diuji di `options.app`. Lihat [Tanpa konfigurasi](#without-a-config). |
 | `attach` | string | tidak | ID dari header jeda [tes yang ditahan](#attaching-to-a-held-test). Hanya field ini yang boleh diberikan. |
 
 #### `tools`
@@ -183,7 +179,7 @@ call {tool: "tap", args: {target: "n42"}, session: "<id>"}
 #### `close_session`
 
 Menyimpan rekaman yang masih berjalan, mengakhiri percobaan, dan membuang
-engine. Tool ini menghentikan proses app dan service jika sesi tersebut
+engine. Tool ini menghentikan service jika sesi tersebut
 adalah pengguna terakhirnya. Gunakan pada sesi yang dilampirkan untuk
 melepaskannya dan membiarkan tes tetap tertahan.
 
@@ -211,7 +207,7 @@ Tool yang dapat dijalankan oleh `call` bergantung pada target sesi.
 | [`locate`](#locate) | Mencoba locator semantik |
 | [`run_code`](#run_code) | Menjalankan JavaScript pada API tes |
 | [`test_lines`](#test_lines) | Mengembalikan baris tes sesi |
-| [`screenshot`](#screenshot) | Mengembalikan viewport yang disamarkan, opsional disimpan ke file |
+| [`screenshot`](#screenshot) | Mengembalikan viewport, opsional disimpan ke file |
 | [Tool titik](#point-tools) | Melakukan aksi pada titik di screenshot |
 | [`start_recording`, `stop_recording`](#recording) | Merekam video app |
 | [Tool proyek](#project-tools) | Tool `defineTool` Anda |
@@ -418,7 +414,7 @@ menyetujui `call` juga menyetujui `run_code`. Lihat [Keamanan](/reference/securi
 | --- | --- |
 | `INVALID_ARGUMENT` | Kode tidak dapat diurai. Pesan menunjukkan barisnya dan tidak ada kode yang dijalankan. |
 | `ASSERTION_FAILED` | `expect` tidak terpenuhi. |
-| `POLICY_DENIED` | Pembacaan field aman, seperti input kata sandi. |
+| `POLICY_DENIED` | Pembacaan nilai atau teks dari field aman, seperti input kata sandi. |
 
 Error yang bukan berasal dari runner, seperti `TypeError`, dikembalikan
 beserta namanya dan baris tempat error dilempar.
@@ -480,7 +476,7 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | --- | --- |
 | Membuka sesi, tanpa [`test`](#running-a-test) | `screen.navigate(path)` untuk path eksplisit atau URL web yang dikonfigurasi. App `file:` memakai path relatif terhadap file yang dikonfigurasi. App yang dipatok dimulai dengan `app.open()`. |
 | `tap`, `double_tap`, `long_press`, `right_click`, `hover` | `tap()`, `doubleTap()`, `longPress()`, `secondaryTap()`, `hover()`, beserta `modifiers` jika ada |
-| `type` pada node | `fill(value)` untuk teks biasa. Username terkonfigurasi menggunakan `credentials.user(name).username` hanya di luar frame. |
+| `type` pada node | `fill(value)` (atau `tap(); await screen.keyboard.type(value)` saat `replace` bernilai `false`) untuk teks biasa. Username terkonfigurasi menggunakan `credentials.user(name).username` hanya di luar frame. |
 | `type_secret` | `fill(credentials.user(name).password)` atau `fill(secrets.get(name))` di luar frame, tidak pernah nilainya langsung |
 | `press` pada node, sekali | `press(key)` |
 | `select`, `check` | `selectOption(label)`, `check()` atau `uncheck()` |
@@ -498,14 +494,14 @@ Baris tidak tersedia untuk: `type` atau `press` tanpa target, `press` dengan
 `resize_viewport` (atur ukuran melalui anggota engine, misalnya
 `context.setViewport` di web), `switch_tab` dan `close_tab`
 (`activate()` dan `close()` pada screen dari `context.screens()`), `type` atau
-`type_at` pada node yang diisi melalui keyboard, `hover_at` dan `drag_at`
+`type_at` yang `fill`-nya jatuh ke keyboard pada node non-input, `hover_at` dan `drag_at`
 pada titik bebas (tidak ada pemanggilan `screen` untuk mengulanginya),
 `type_at` dan `press_at` pada titik yang tidak memiliki kontrol terdaftar,
 serta [tool titik](#point-tools) yang dipanggil sebelum screenshot pertama.
 
 #### `screenshot`
 
-Viewport yang disamarkan dalam bentuk gambar.
+Viewport dalam bentuk gambar.
 
 | Argumen | Tipe | Deskripsi |
 | --- | --- | --- |
@@ -516,10 +512,10 @@ Viewport yang disamarkan dalam bentuk gambar.
 ```
 
 - Setelah itu, hasil setiap aksi menyertakan screenshot terbaru.
-- Screenshot hanya menyamarkan field aman, termasuk setelah pengisian secret.
-- File tersebut adalah tangkapan kedua dengan resolusi penuh dan disamarkan
-  seperti `screen.screenshot`. Gambar yang dilampirkan mungkin
-  diperkecil.
+- Screenshot tidak disamarkan, termasuk setelah pengisian secret. Lihat
+  [screenshot setelah pengisian secret](/reference/security#screenshots-after-a-secret-fill).
+- File tersebut adalah tangkapan kedua dengan resolusi penuh. Gambar yang
+  dilampirkan mungkin diperkecil.
 
 #### Tool titik
 
@@ -531,7 +527,7 @@ Setiap tool menerima `x` dan `y` dalam piksel screenshot terbaru. `drag_at` dan 
 | `hover_at` | `x`, `y` | Mengarahkan pointer dengan cara yang sama: titik bebas melalui jenis `hover` pada `performAt`, atau kontrol terdaftar di bawah titik berdasarkan ID. | aksi `hover` atau jenis pointer |
 | `drag_at` | `x`, `y`, `to_x`, `to_y` | Menyeret dari titik pertama ke titik kedua melalui jenis `dragTo` pada `performAt`. Tanpa jenis itu, titik harus berada pada dua kontrol terdaftar yang berbeda agar dapat diseret berdasarkan ID; jika tidak, pemanggilan gagal dengan `UNSUPPORTED_CAPABILITY`. | aksi `dragTo` atau jenis pointer |
 | `swipe_at` | `x`, `y`, `to_x`, `to_y` | Menggeser dari titik pertama ke titik kedua melalui jenis `swipeTo` pada `performAt`. | jenis pointer `swipeTo` tanpa `dragTo` |
-| `type_at` | `x`, `y`, `value`; `replace` pada engine dengan keyboard | Mengisi input terdaftar di bawah titik berdasarkan ID. Dengan keyboard, elemen lain diketuk untuk mendapat fokus lalu diisi pada posisi kursor, kecuali `replace` diatur. Tanpa keyboard, titik yang tidak berada pada kontrol terdaftar akan gagal. | `type` atau keyboard |
+| `type_at` | `x`, `y`, `value`; `replace` pada engine dengan keyboard | Bertindak pada input terdaftar di bawah titik berdasarkan ID, mengganti nilainya kecuali `replace` bernilai `false` (yang mengetuk pusat kontrol berdasarkan ID alih-alih di `(x, y)` lalu menyisipkan di tempat ketukan itu menempatkan kursor; memerlukan `tap` dan `keyboard`). Dengan keyboard, elemen lain diketuk di titik itu untuk mendapat fokus lalu diisi pada posisi kursor, kecuali `replace` diatur. Tanpa keyboard, titik yang tidak berada pada kontrol terdaftar akan gagal. | `type` atau keyboard |
 | `press_at` | `x`, `y`, `key` | Mengirim tombol ke kontrol terdaftar di bawah titik berdasarkan ID. Dengan keyboard, elemen lain diketuk untuk mendapat fokus dan tombol dikirim melalui keyboard. | `press` atau keyboard |
 | `select_at` | `x`, `y`, `value` (label opsi yang terlihat) | Memilih opsi pada kontrol mirip select yang terdaftar di bawah titik. Jika tidak ada kontrol terdaftar di sana, pemanggilan gagal. | `select` |
 
@@ -669,12 +665,14 @@ menuliskan perintah package manager Anda: `npx e2e mcp`, `pnpm exec e2e mcp`,
   manager lain. Daftarkan perintah package manager tersebut, misalnya
   `pnpm exec e2e mcp`.
 - **Services.** Sebuah [service](/services) dimulai saat sesi pertama pada file
-  konfigurasi yang menggunakannya dibuka, dan berhenti setelah setiap sesi dan
-  perintah app yang menggunakannya berhenti. Sebuah sesi menggunakan service
-  yang dilihat targetnya dan service apa pun yang
-  [dibutuhkannya](/reference/config#services). Sebuah service tetap berjalan
-  selama service lain yang sedang berjalan membutuhkannya, sehingga setiap
-  service berhenti sebelum service yang dibutuhkannya.
+  konfigurasi yang menggunakannya dibuka, dan berhenti setelah setiap sesi yang
+  menggunakannya ditutup. Sebuah sesi menggunakan service yang dilihat targetnya
+  dan service apa pun yang [dibutuhkannya](/reference/config#services). Sebuah
+  service tetap berjalan selama service lain yang sedang berjalan
+  membutuhkannya, sehingga setiap service berhenti sebelum service yang
+  dibutuhkannya. Service yang sedang berjalan mempertahankan konfigurasi awal
+  saat ia dimulai, jadi tutup setiap sesi yang menggunakannya untuk menerapkan
+  perubahan konfigurasi pada service tersebut.
 
 Server ini juga tercantum di [MCP Registry](https://registry.modelcontextprotocol.io)
 sebagai `io.github.e2e-inc/e2e`. Klien yang memasangnya dari sana menjalankan
@@ -697,9 +695,9 @@ menggunakan nilai default, sehingga sesi tidak memiliki kredensial, secret,
 atau tool proyek.
 
 ```txt
-open_session {engine: "@e2e-dev/web", app: {url: "http://localhost:3000"}}
-open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios"}}, app: {bundleId: "com.example.app"}}
-open_session {engine: "@e2e-dev/desktop", app: {bundleId: "com.apple.calculator"}}
+open_session {engine: {package: "@e2e-dev/web", options: {app: {url: "http://localhost:3000"}}}}
+open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios", app: {bundleId: "com.example.app"}}}}
+open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "com.apple.calculator"}}}}
 ```
 
 Instruksi server memberi tahu agent bahwa ia dapat membuka
@@ -707,18 +705,19 @@ aplikasi desktop dengan cara ini, sehingga permintaan seperti "buka kalkulator"
 langsung sampai ke `e2e mcp` (lihat
 [Gunakan aplikasi desktop](/coding-agents#use-a-desktop-app)).
 
-Untuk memberikan opsi atau menyebut ekspor tertentu, tulis `engine` sebagai
-objek:
+Tulis `engine` sebagai objek untuk meneruskan opsi ke factory-nya, termasuk
+aplikasi, atau untuk menyebut ekspor tertentu:
 
 | Field | Tipe | Fungsi |
 | --- | --- | --- |
 | `package` | string | Paket yang dimuat. Nilainya dapat menyertakan subpath, seperti `@e2e-dev/testmu/web`. |
 | `export` | string | Ekspor yang dipanggil. Default: ekspor default. |
-| `options` | object | Opsi yang diterima factory, seperti pada `e2e.config.ts`. |
+| `options` | object | Opsi yang diterima factory, seperti pada `e2e.config.ts`, dengan aplikasi yang diuji di `app`. |
 
-- **Nama paket saja** memanggil ekspor default paket tanpa opsi.
-  `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/desktop`, dan
-  `@e2e-dev/electron` mengekspor factory dengan cara ini.
+- **Nama paket saja** memanggil ekspor default paket tanpa opsi. Engine bawaan
+  memerlukan aplikasi, jadi berikan `options` kepadanya. `@e2e-dev/web`,
+  `@e2e-dev/mobile`, `@e2e-dev/desktop`, dan `@e2e-dev/electron` mengekspor
+  factory dengan cara ini.
   [Engine buatan Anda](/writing-an-engine#open-it-by-name) juga dapat
   melakukannya.
 - **Nilai opsi dapat berupa pemanggilan factory lain.** Server membaca nilai
@@ -731,14 +730,14 @@ objek:
   open_session {
     engine: {package: "@e2e-dev/mobile", options: {
       platform: "ios",
+      app: {bundleId: "com.example.app"},
       device: {package: "@e2e-dev/limrun", export: "limrun", options: {region: "eu"}}
-    }},
-    app: {bundleId: "com.example.app"}
+    }}
   }
   ```
 
   Pemanggilan di atas membentuk
-  `mobile({ platform: 'ios', device: limrun({ region: 'eu' }) })`. Provider
+  `mobile({ platform: 'ios', app: { bundleId: 'com.example.app' }, device: limrun({ region: 'eu' }) })`. Provider
   membaca kunci API dari environment server.
 - **Pencarian paket.** Server mencari setiap paket di proyek, lalu di sebelah
   instalasi `e2e` yang berjalan, kemudian di `~/.e2e/engines`. Jika paket
@@ -748,14 +747,14 @@ objek:
   `npm install --prefix ~/.e2e/engines @e2e-dev/web e2e@<version> @e2e-dev/core@<version>`.
   Impor yang gagal dari `~/.e2e/engines` memberi perintah yang sama untuk
   menyegarkan instalasi. Mulai ulang server setelah menjalankannya.
-- **`app`** menerima semua kunci yang diterima [`app`](/reference/config#the-app-under-test)
-  suatu target, seperti [`launchArguments`](/reference/config#launcharguments),
-  [`permissions`](/reference/config#permissions), dan
-  [`command`](/reference/config#command), dan divalidasi dengan cara yang
-  sama. `@e2e-dev/web` memerlukan `url`. `@e2e-dev/mobile` dan
+- **`options.app`** menerima kunci yang diterima [`app`](/reference/config#the-app-under-test)
+  pada factory engine, seperti [`launchArguments`](/reference/config#launcharguments)
+  dan [`permissions`](/reference/config#permissions), dan divalidasi dengan cara
+  yang sama. `@e2e-dev/web` memerlukan `url`. `@e2e-dev/mobile` dan
   `@e2e-dev/desktop` memerlukan `bundleId` atau `appPath`. `@e2e-dev/electron`
   memerlukan `appPath`, atau tidak memerlukan keduanya untuk app terpaket yang
-  ditentukan dengan `options: {executablePath}`.
+  ditentukan dengan `executablePath`. Sesi tanpa konfigurasi tidak menjalankan
+  service apa pun: jalankan aplikasi Anda sendiri.
 - **File.** Root proyek adalah direktori kerja server, dan sesi menulis
   `.e2e/` di sana.
 - **Tes.** `e2e run` dan `open_session {test}` memerlukan konfigurasi. Untuk
@@ -769,8 +768,8 @@ objek:
 | --- | --- |
 | `CONFIG_NOT_FOUND` | `open_session` tanpa `engine` di direktori yang tidak memiliki konfigurasi. |
 | `ENGINE_NOT_INSTALLED` | Paket yang disebut `engine` tidak ada di tiga lokasi pencarian. |
-| `INVALID_ARGUMENT` | `package` bukan nama paket, `export` bukan nama ekspor, `engine` diberikan bersama `target`, `config`, atau `test`, atau direktori memiliki konfigurasi. Berlaku juga untuk `app` tanpa `engine`. |
-| `INVALID_CONFIG` | Ekspor bernama bukan fungsi, factory menolak `options`, factory engine tidak mengembalikan engine, atau engine menolak `app`. Jika ekspor bukan fungsi, pesan mencantumkan fungsi-fungsi paket. |
+| `INVALID_ARGUMENT` | `package` bukan nama paket, `export` bukan nama ekspor, `engine` diberikan bersama `target`, `config`, atau `test`, atau direktori memiliki konfigurasi. |
+| `INVALID_CONFIG` | Ekspor bernama bukan fungsi, factory menolak `options`, factory engine tidak mengembalikan engine, atau factory menolak `options.app`. Jika ekspor bukan fungsi, pesan mencantumkan fungsi-fungsi paket. |
 
 ## Keluaran
 
@@ -779,9 +778,8 @@ objek:
 - Keluaran kode Anda melalui `console`, `process.stdout`, atau
   `process.stderr` (kode tingkat teratas konfigurasi, tool proyek, atau tes
   yang dijalankan sesi) dikirim ke stderr dengan nilai secret disamarkan.
-- Keluaran saat konfigurasi dimuat ditampilkan setelah pemuatan selesai. Jika
-  pemuatan gagal, keluaran tersebut ditahan karena secret konfigurasi belum
-  diketahui.
+- Keluaran saat konfigurasi dimuat langsung tampil, sebelum secret milik
+  konfigurasi sendiri dapat disamarkan darinya.
 - Promise yang dibiarkan ditolak oleh tes sesi akan menggagalkan tes itu,
   seperti dalam run. Promise yang ditolak setelah badan tes berakhir akan
   muncul sebagai baris `UNHANDLED_REJECTION` pada hasil `close_session` dan
@@ -804,13 +802,13 @@ Sesi ditutup:
 - setelah 30 menit tidak aktif,
 - setelah 4 jam,
 - saat klien terputus,
-- saat menerima SIGINT atau SIGTERM.
+- saat menerima SIGINT, SIGTERM, atau SIGHUP.
 
 Batas waktu idle dan masa hidup berlaku untuk sesi yang memulai percobaannya
 sendiri.
 
 Klien terputus jika menutup stdin server atau berhenti. Setelah itu semua
-sesi ditutup, perintah app yang dimulai sesi dihentikan, dan server keluar.
+sesi ditutup, service yang dimulai sesi dihentikan, dan server keluar.
 
 Sesi menerapkan aturan yang sama dengan tes:
 
@@ -919,7 +917,7 @@ On screen, closest to what the locator asked for:
   yang diimpor.
 - **Cache pemutaran ulang.** Tes membaca dan menulis cache seperti percobaan
   pertama pada run: langkah diputar ulang dan rekaman baru disimpan setelah
-  pemeriksaan berikutnya berhasil. Kegagalan menghapus entri yang belum
+  badan tes lulus. Kegagalan menghapus entri yang belum
   dikonfirmasi pemeriksaan. Cache ditetapkan saat badan tes berakhir, jadi
   pemeriksaan `afterEach` tidak mengonfirmasi apa pun. [`cache.strict`](/reference/config#cache)
   berlaku seperti dalam run.
@@ -954,14 +952,15 @@ On screen, closest to what the locator asked for:
 
 Sesi dapat tetap terbuka saat `e2e run` menjalankan suite, sehingga agent
 dapat melihat layar yang gagal setelahnya. Di web, apakah keduanya dapat
-berjalan bersamaan bergantung pada `app` target:
+berjalan bersamaan bergantung pada service [`server()`](/reference/config#server)
+milik aplikasi:
 
-| `app` target | `e2e run` saat sesi terbuka |
+| Aplikasi | `e2e run` saat sesi terbuka |
 | --- | --- |
-| Tanpa `command` | Keduanya berbagi server yang Anda mulai sendiri. |
-| `url` pada port [`0`](/web#let-the-runner-pick-the-port) | Masing-masing memulai server sendiri. Server seperti `next dev` tidak mengizinkan dua instans dalam direktori yang sama. |
-| `command` dengan [`reuseExisting: true`](/web#starting-your-app) | Run menggunakan ulang server sesi. Menutup sesi akan menghentikan server tersebut. |
-| `command` pada port tetap tanpa `reuseExisting` | Gagal karena port sudah digunakan. |
+| Tanpa `server()` | Keduanya berbagi server yang Anda mulai sendiri. |
+| `server()` tanpa `port` | Masing-masing memulai server sendiri pada port masing-masing. |
+| `server()` pada `port` tetap dengan [`reuseExisting: true`](/web#starting-your-app) | Run menggunakan ulang server sesi. Menutup sesi akan menghentikan server tersebut. |
+| `server()` pada `port` tetap tanpa `reuseExisting` | Gagal dengan `APP_ALREADY_RUNNING`. |
 
 - Di CI, e2e mengabaikan `reuseExisting`, sehingga port tetap berlaku seperti
   pada baris terakhir.
@@ -993,20 +992,18 @@ masing membuka sesi dan memberikan ID-nya ke setiap `tools`, `call`, dan
   memiliki instans engine sendiri. Sesi yang menjalankan tes memuat file tes
   dengan cara yang sama. Engine yang dibuat di dalam paket adalah satu
   instans yang digunakan bersama oleh semua sesi.
-- Sesi yang menggunakan satu perintah app berbagi prosesnya: sesi pertama
-  memulainya dan proses berhenti setelah sesi terakhir ditutup. URL yang
-  menetapkan port `0` mendapatkan port dan proses tersendiri untuk setiap
-  sesi.
-- Saat perintah app bersama keluar sendiri (termasuk dengan kode keluar `0`,
+- Sesi pada satu file konfigurasi berbagi setiap service yang dibutuhkannya:
+  sesi pertama yang membutuhkannya akan memulainya, dan service berhenti saat
+  sesi terakhir di antaranya ditutup. Sesi hanya memulai service yang
+  dibutuhkan targetnya.
+- Saat `server()` bersama keluar sendiri (termasuk dengan kode keluar `0`,
   seperti pada `e2e run`), server menghentikan sisa grup prosesnya (di macOS
   dan Linux), mencatat keluarnya sebagai peringatan (beserta keluaran terbaru
-  perintah itu jika perintah menetapkan [`log`](/web#let-the-runner-start-it)),
-  lalu memulai perintah itu lagi untuk sesi berikutnya. Sesi yang sudah
-  terbuka tidak dimulai ulang; pada port tetap, pemuatan halaman berikutnya
-  mencapai app yang dimulai ulang hanya selama sesi yang dibuka setelah
-  perintah keluar masih terbuka, karena menutup sesi terakhir di antaranya
-  menghentikan perintah yang dimulai ulang. Tutup dan buka kembali sesi lama
-  untuk memegang perintah yang dimulai ulang dan mulai bersih.
+  proses tersebut jika menetapkan [`log`](/web#let-the-runner-start-it)), lalu
+  memulainya lagi untuk sesi berikutnya yang membutuhkannya. Sesi yang sudah
+  terbuka tidak dimulai ulang. Tanpa `port` tetap, server yang dimulai ulang
+  mendengarkan pada port baru, jadi tutup dan buka kembali sesi lama untuk
+  menjangkaunya.
 - Di mobile, setiap sesi memerlukan simulator atau emulator sendiri:
   deklarasikan satu target per perangkat, masing-masing dengan `device`-nya,
   dan buka setiap sesi pada target tersendiri. Untuk mengendalikan perangkat
@@ -1026,7 +1023,7 @@ masing membuka sesi dan memberikan ID-nya ke setiap `tools`, `call`, dan
 | `0` | Klien terputus, dengan atau tanpa sesi terbuka, atau sinyal pertama mematikannya secara bersih. |
 | `1` | Error yang tidak ditangani mematikan server. |
 | `2` | Baris perintah tidak valid. |
-| `130` | `SIGINT` atau `SIGTERM` kedua menginterupsi pematian setelah menghentikan grup proses app yang dikelola. |
+| `130` | Setelah `SIGINT`, `SIGTERM`, atau `SIGHUP` sebelumnya, `SIGINT` atau `SIGTERM` menghentikan grup proses server yang dikelola dan menginterupsi pematian. |
 | [Kode kategori](/reference/cli#exit-codes) error | Kegagalan saat mulai. |
 
 Kegagalan konfigurasi dan engine dikembalikan sebagai error tool dengan kode

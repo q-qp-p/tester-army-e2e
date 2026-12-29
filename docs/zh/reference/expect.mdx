@@ -127,6 +127,7 @@ await expect(screen.getByRole('button', 'Pay')).toBeEnabled({ enabled: false });
 
 - `<fieldset disabled>` 内的控件被禁用，除非它位于该 fieldset 的第一个 `<legend>` 中。
 - 祖先上的 `aria-disabled="true"` 会禁用其下的控件，直到 `aria-disabled="false"` 截断该继承链。
+- `aria-disabled` 仅在支持它的角色上生效，例如 `button`、`link`、`textbox` 或 `option`。`<div>`、`<li>` 或没有 `href` 的 `<a>` 仍保持启用状态。
 
 #### `toBeEditable`
 
@@ -248,7 +249,6 @@ await expect(screen.locator('.card')).toHaveClass(/active/);
 - 不支持 DOM class 的测试目标会对正向和取反检查立即以 `UNSUPPORTED_CAPABILITY` 拒绝。
 - 它会轮询节点：定位器暂时没有匹配项时，无论是否取反，都会继续轮询，直到断言超时。
 - 存在歧义的定位器会立即因 `LOCATOR_AMBIGUOUS` 失败。
-- 读取安全字段会以 `POLICY_DENIED` 被拒绝，取反时也如此。
 - 它读取 `class` 属性，因此 `''` 匹配 `class=""`，但不匹配完全没有 `class` 属性的元素。Playwright 的 `toHaveClass('')` 接受这两种情况。
 
 #### `toHaveCount`
@@ -307,12 +307,12 @@ await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('t
 await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 ```
 
-两种形式都接受[截图选项](#screenshot-options)。`fullPage` 和 `clip` 仅适用于 `expect(screen)`：定位器会比较其匹配项的框。
+两种形式都接受[截图选项](#screenshot-options)。`fullPage` 和 `clip` 仅适用于 `expect(screen)`：定位器会比较其匹配项的框。在支持捕获 `fullPage` 的引擎上，大于视口的匹配项会整体比较；在其他引擎上，或当页面超出浏览器单张截图可捕获的尺寸（在 Electron 中单边为 16,384 像素）时，仅比较其位于视口内的部分。
 
 | 属性 | 值 |
 | --- | --- |
 | 存储位置 | `<test file>-snapshots/<name>-<target>-<os>.png`，或 [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate) 指定的位置；名称没有 `.png` 时会自动添加 |
-| 未命名 | 测试的标题路径，转为小写并加上计数：`checkout-pays-by-card-1` |
+| 未命名 | 测试的标题路径，转为小写并加上计数：`checkout-pays-by-card-1`。同一文件中生成相同名称且可在同一测试目标上运行的标题路径（例如 `theme C` 和 `theme C++`），各自末尾都会加上标题路径的摘要：`theme-c-1a2b3c4d-1` |
 | 缺失 | 从连续两张在容差范围内相同的截图中取得，然后触发 `ASSERTION_FAILED`。写入测试文件旁；在未使用 `--update-snapshots` 的 CI 中，仅附加到结果的 `snapshots/<path in the project>` 下 |
 | 本次运行中已写入 | 未使用 `--update-snapshots` 时，以及所有 `.not` 情况下，与同一次运行写入的截图比较都不会通过（包括重试、重复运行或其他测试使用相同名称）：直到下次运行前都会触发 `ASSERTION_FAILED`。使用 `--update-snapshots` 时，正向匹配器会比较，并可能再次写入 |
 | 不同 | 重试，直到有一张匹配或超时；随后触发 `ASSERTION_FAILED`，并在步骤上附加 `-expected`、`-actual` 和 `-diff` 图像 |
@@ -326,7 +326,6 @@ await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 | `INVALID_ARGUMENT` | 读取屏幕之前：名称包含路径分隔符、使用匹配器不接受的选项（Playwright 的 `animations`、`caret`）、在定位器上使用 `fullPage` 或 `clip`，或值超出范围。首次读取之后：`clip` 区域内不包含视口的任何部分 |
 | `UNSUPPORTED_CAPABILITY` | 在无法捕获视口之外区域的引擎（例如移动端和桌面端）上使用 `fullPage` |
 | `ASSERTION_FAILED` | 已存储截图缺失、不同或在同次运行中写入，如上表所示 |
-| `POLICY_DENIED` | 引擎无法证明屏幕上的每个安全字段都已被遮蔽 |
 
 #### 截图选项
 
@@ -337,6 +336,7 @@ await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 | `maxDiffPixelRatio` | `number` | `0` |
 | `scale` | `'css' \| 'device'` | `'css'` |
 | `mask` | `readonly Locator[]` | - |
+| `maskRegions` | `readonly { x, y, width, height }[]` | - |
 | `maskColor` | `string` | `#ff00ff` |
 | `timeout` | `number` | `config.expect.timeout` |
 | `fullPage` | `boolean` | `false` |
@@ -347,14 +347,18 @@ await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 - `maxDiffPixelRatio` 表示允许存在差异的像素比例，范围为 0 到 1。
 - `scale` 选择捕获的像素密度。`'css'`（默认）为每个 CSS 像素或逻辑点捕获一个图像像素，并对高密度捕获进行降采样（iOS 默认为 1x 点，Android 默认为 1x dp，或在 Android 上设置了 [`coordinates: 'px'`](/reference/mobile#coordinates) 时为设备像素）。`'device'` 在所有按设备缩放比例捕获观察结果的平台上保留原生设备像素，不进行降采样。
 - [`config.expect.toHaveScreenshot`](/reference/config#expect-tohavescreenshot) 设置默认的 `threshold` 和 `scale`，以及在调用两者都未指定时的默认 `maxDiffPixels` 和 `maxDiffPixelRatio`。
-- `mask` 列出在比较前涂抹遮挡的定位器，适用于每次运行都会变化的内容。
-- `maskColor` 是 `mask` 遮挡框的颜色，格式为 `#rrggbb`。
+- `mask` 列出在比较前涂抹遮挡的定位器，适用于每次运行都会变化的内容。在网页端和 Electron 上，保留自身框的隐藏匹配项（例如 `visibility: hidden` 下的元素）也会被涂抹遮挡，但位于框架内部时除外：隐藏框架会隐藏其中的元素，此时不会涂抹遮挡。
+- `maskRegions` 列出在 `mask` 遮挡框之外额外涂抹遮挡的矩形区域，适用于定位器无法触及的内容，例如画布的一部分。
+- `maskColor` 是 `mask` 遮挡框和 `maskRegions` 的颜色，格式为 `#rrggbb`。
 - `timeout` 是断言的时间预算，单位为毫秒。
 
 类型为 `ScreenshotOptions`。
 
 - `fullPage` 比较整个可滚动页面。网页端和 Electron 引擎声明了该能力；移动端和桌面端引擎未声明。无论页面滚动多远，遮挡框都会落在其定位器在页面上的实际位置。
 - `clip` 以视口的逻辑单位（网页端为 CSS 像素，iOS 和 macOS 为点，Android 为 dp，除非设置了 [`coordinates: 'px'`](/reference/mobile#coordinates)）比较一个矩形区域，从视口左上角起算；配合 `fullPage` 时从页面左上角起算。超出截图范围的部分会被忽略。区域内不包含视口任何部分的 `clip` 会立即触发 `INVALID_ARGUMENT`；超出页面底部的区域会持续重试直到超时，因为页面可能仍在增长。
+- `maskRegions` 的测量方式与 `clip` 相同：在两种 `scale` 下都使用相同的单位，从视口左上角起算，配合 `fullPage` 时从页面左上角起算。它们绝不从 `clip` 的左上角或定位器的框起算，因此无论调用保留哪部分图像，同一个区域始终遮挡同一位置。每个区域都必须是有限数字，且宽度和高度大于 0，否则在读取屏幕前即触发 `INVALID_ARGUMENT`。区域中超出所保留图像的部分会被忽略，不包含图像任何部分的区域不会涂抹任何内容。
+- 在定位器上，匹配项滚动进入视图后，区域仍保持在其视口坐标处，因此它落在匹配项中的位置取决于视口尺寸和匹配项上方的内容。`mask` 定位器则会始终停留在其对应节点上。
+- 只会涂抹遮挡 `mask` 和 `maskRegions`。密码字段会按应用绘制的样子存储。
 
 </Fold>
 
@@ -441,7 +445,7 @@ expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
 ```
 
 - 基本类型使用 `Object.is` 比较，因此 `NaN` 等于 `NaN`，而 `0` 不等于 `-0`。
-- 数组和普通对象按内容比较，`Date` 按时间比较，`RegExp` 按源模式和标志比较，`Map` 和 `Set` 按条目比较。每个条目都必须与另一个集合中不同的条目匹配，顺序不限。
+- 数组和普通对象按内容比较，`Date` 按时间比较，`RegExp` 按源模式和标志比较，`ArrayBuffer` 按字节比较，`DataView` 按其视图中的字节比较，`Map` 和 `Set` 按条目比较。每个条目都必须与另一个集合中不同的条目匹配，顺序不限。当条目匹配时，`Map` 或 `Set` 子类可等于其基类型。
 - 值为 `undefined` 的属性视为不存在，稀疏数组与对应位置包含 `undefined` 的数组相等。
 - 不比较类类型：类实例与具有相同属性的普通对象相等。[`toStrictEqual`](#tostrictequal) 会比较它们。
 
@@ -471,6 +475,7 @@ expect(order).toMatchObject({ customer: { name: 'Ada' }, lines: [{ sku: 'a' }, {
 - 忽略 `expected` 未列出的属性。
 - `expected` 中的数组与相同长度的数组逐元素匹配，每个元素仍按子集规则匹配。
 - `expected` 中的 `RegExp` 匹配具有相同源模式和标志的另一个 `RegExp`。若要测试字符串，请使用 `expect.stringMatching(/^paid$/)`。
+- `expected` 中的 `ArrayBuffer` 或 `DataView` 匹配具有相同字节的相同类型，不匹配 `null` 或其他对象。
 - 两边都必须是对象；任意一边为基本类型都会被拒绝。
 
 #### `toBeTruthy` 和 `toBeFalsy`
@@ -508,7 +513,7 @@ expect(order).toHaveProperty('customer.email', 'ada@example.test');
 expect(order).toHaveProperty(['lines', 0, 'sku'], 'a');
 ```
 
-- `path` 可以是点分路径（`'user.address.city'`）或键数组（`['user', 'address', 'city']`）。键包含点号，或需要用数字索引数组时，使用数组形式。
+- `path` 可以是点分路径（`'user.address.city'`）或键数组（`['user', 'address', 'city']`）。键包含点号或为空，或需要用数字索引数组时，使用数组形式。
 - 继承的属性也算，值为 `undefined` 的属性也视为存在。
 - 路径上的字符串、数字或布尔值会通过其包装对象读取，与 Jest 相同，因此 `toHaveProperty('label.length', 3)` 和 `toHaveProperty(['label', 0], 'a')` 可以访问字符串内部。
 - `null` 和 `undefined` 没有属性。
@@ -742,6 +747,7 @@ ASSERTION_FAILED: 2 soft assertions failed
 ```
 
 - 测试体结束后、`afterEach` 之前，尝试会以一个 `ASSERTION_FAILED` 失败，并按顺序列出所有保留的失败。错误的源码行是第一个失败的软匹配器所在行。
+- 软定位器匹配器也会将匹配多个节点的定位器的 `LOCATOR_AMBIGUOUS` 错误作为失败保留。其他错误（例如无效选项或被拒绝的读取）仍会抛出。
 - 软定位器或 `browser` 匹配器仍会记录为一个 `expect.<matcher>` 步骤，并标为失败，因此报告能显示它在流程中的位置。
 - 软值匹配器与硬值匹配器一样，不算步骤；其失败出现在尝试的错误记录中。
 - 如果测试体自行抛出异常或超时，该错误仍是尝试的判定结果，软断言失败则记录在旁边的 `secondaryErrors` 下。
@@ -750,7 +756,7 @@ ASSERTION_FAILED: 2 soft assertions failed
 - `expect.soft(promise).resolves` 和 `.rejects` 也是软断言：保留失败后，返回的 Promise 会正常解析。
 
 <Note>
-测试体之外没有可供延后处理失败的对象，因此 `expect.soft` 会像 `expect` 一样立即抛出异常：独立脚本中如此，`afterEach` 钩子中也如此，因为该钩子在软断言失败处理完毕后运行。没有 `expect.soft.poll`；`expect.poll` 使用自己的超时来判定失败。
+测试体之外没有可供延后处理失败的对象，因此 `expect.soft` 会像 `expect` 一样立即抛出异常：独立脚本中如此，`afterEach` 钩子中也如此，因为该钩子在软断言失败处理完毕后运行。由测试体超时后遗留仍在运行的代码产生的软断言失败会被丢弃：该测试已有判定结果，也不会计入此时正在运行的测试。没有 `expect.soft.poll`；`expect.poll` 使用自己的超时来判定失败。
 </Note>
 
 ### 轮询值
@@ -772,7 +778,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 | --- | --- | --- |
 | `timeout` | `number` | 尝试或钩子期间使用 `config.expect.timeout`，两者之外为 5000 毫秒 |
 | `interval`（已弃用） | `number` | - |
-| `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
+| `intervals` | `readonly number[]` | 尝试或钩子期间使用 [`config.expect.poll.intervals`](/reference/config#expect-poll)，两者之外为 `[100, 250, 500, 1000]` |
 | `message` | `string` | - |
 
 - `timeout` 是以毫秒为单位的截止时间，必须是大于或等于 0 的有限数字。在测试体内受测试截止时间限制，在 `afterEach` 期间受钩子的 `cleanupTimeout` 限制。在 `beforeAll`、`afterAll` 和工作进程测试夹具清理中，受钩子截止时间限制。`0` 表示一直轮询到该上限，因此在测试或钩子之外使用会导致 `INVALID_CONFIG`。最大超时为 2147483647 毫秒。
@@ -901,13 +907,13 @@ last: expected 202 to be 200
 
 ### 安全字段
 
-安全字段（例如密码输入框）绝不会被判定：引擎不会提供其值和文本。
+安全字段（例如密码输入框）的值和文本绝不会被判定。
 
 | 匹配器 | 在安全字段上的行为 |
 | --- | --- |
 | `toHaveValue`、`toHaveText`、`toContainText`、`toBeEmpty` | 与 `inputValue()` 和 `textContent()` 一样触发 `POLICY_DENIED`，取反或列表形式也如此 |
-| `toHaveAttribute` | 与 `getAttribute()` 一样触发 `POLICY_DENIED`，所有属性名以及取反形式都如此 |
-| `toHaveAccessibleName`、`toHaveRole` 和状态匹配器 | 正常返回结果 |
+| `toHaveAttribute` | 对 `value` 与 `getAttribute('value')` 一样触发 `POLICY_DENIED`，取反形式也如此。其他任何属性（例如 `type`）正常返回结果 |
+| `toHaveClass`、`toHaveAccessibleName`、`toHaveRole` 和状态匹配器 | 正常返回结果 |
 
 请断言填入操作的结果，而不是字段本身。
 

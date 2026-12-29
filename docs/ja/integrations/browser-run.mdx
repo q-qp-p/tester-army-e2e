@@ -39,8 +39,7 @@ import { browserRun } from '@e2e-dev/browser-run';
 export default {
   targets: [{
     name: 'cloudflare',
-    engine: web({ browser: browserRun() }),
-    app: { url: 'https://staging.example.com' },
+    engine: web({ browser: browserRun(), app: { url: 'https://staging.example.com' } }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -61,7 +60,7 @@ export default {
 
 ワーカースコープでは、試行ごとに独立したコンテキストを作ります。
 試行スコープでは、新しいブラウザのデフォルトコンテキストを使い、通信が途切れた後もそのブラウザに再接続できます。
-[試行ごとのプロバイダーの制限](/reference/web) が適用されます。
+[試行ごとのプロバイダーの制限](/reference/web#hosted-browsers) が適用されます。
 
 セッションは終了処理で削除されます。
 ランナーがクリーンアップ前に終了した場合は、無操作のタイムアウトでブラウザが終了します。
@@ -85,6 +84,6 @@ HTTP `401` または `403` の場合は、確認すべきトークンの権限�
 ## 次のステップ
 
 <CardGroup cols={2}>
-  <Card title="ホスト型ブラウザ" href="/reference/web">プロバイダーのスコープと分離の仕組みを確認します。</Card>
+  <Card title="ホスト型ブラウザ" href="/reference/web#hosted-browsers">プロバイダーのスコープと分離の仕組みを確認します。</Card>
   <Card title="Web エンジン" href="/web">ビューポート、アプリへのアクセス、動画を設定します。</Card>
 </CardGroup>

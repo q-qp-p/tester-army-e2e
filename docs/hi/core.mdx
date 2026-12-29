@@ -68,7 +68,7 @@ bun add @e2e-dev/core @e2e-dev/web
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 
 for (const sku of ['A-1001', 'B-2040']) {
   await context.screen.navigate(`/products/${sku}`);
@@ -86,7 +86,7 @@ Node.js 24 या Bun पर, `await using` ब्लॉक के आख़ि�
 Node.js 22 पर, `finally` ब्लॉक के अंदर `dispose()` कॉल करें।
 
 ```ts
-const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+const context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 try {
   await context.screen.navigate('/products/A-1001');
 } finally {
@@ -110,23 +110,23 @@ Ctrl-C पर, बीच में रुकी कॉल `CANCELLED` थ्र�
 const stop = new AbortController();
 process.once('SIGINT', () => stop.abort());
 process.once('SIGTERM', () => stop.abort());
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), { signal: stop.signal });
 await context.app.open();
 ```
 
 ### ब्राउज़र शेयर करें
 
-एक ही ब्राउज़र में दो यूज़र चलाने के लिए, शेयर्ड ऐप को एक बार
-`prepare(web(), { app })` में पास करें। पहला `launch()` Chromium शुरू करता है।
-दूसरा अपने खुद के स्टोरेज के साथ एक अलग ब्राउज़र कॉन्टेक्स्ट खोलता है। आप हर यूज़र
-के लिए अलग व्यूपोर्ट भी सेट कर सकते हैं।
+एक ही ब्राउज़र में दो यूज़र चलाने के लिए, इंजन को एक बार `prepare(web({ app }))`
+से तैयार करें। पहला `launch()` Chromium शुरू करता है। दूसरा अपने खुद के स्टोरेज के
+साथ एक अलग ब्राउज़र कॉन्टेक्स्ट खोलता है। आप हर यूज़र के लिए अलग व्यूपोर्ट भी सेट
+कर सकते हैं।
 
 ```ts
 import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, {
   name: 'bob',
@@ -195,9 +195,10 @@ bunx agent-device close --session "SESSION"
 import { launch } from '@e2e-dev/core';
 import { mobile } from '@e2e-dev/mobile/engine';
 
-await using context = await launch(mobile({ platform: 'ios' }), {
+await using context = await launch(mobile({
+  platform: 'ios',
   app: { bundleId: 'com.example.shop', linkBase: 'https://shop.example.com' },
-});
+}));
 await context.screen.navigate('/products/A-1001');
 ```
 
@@ -223,7 +224,7 @@ iOS सिम्युलेटर कस्टम-स्कीम लिंक 
 import { launch } from '@e2e-dev/core';
 import { desktop } from '@e2e-dev/desktop/engine';
 
-await using context = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await using context = await launch(desktop({ app: { appPath: 'build/MyApp.app' } }));
 await context.app.open();
 await context.screen.getByRole('textbox', 'Username').fill('ada');
 await context.screen.getByRole('button', 'Sign in').tap();
@@ -258,7 +259,7 @@ await context.app.close();
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
+await using next = await launch(web({ app: { url: 'https://shop.example.com' } }), { storage });
 ```
 
 मोबाइल पर, रिस्टोर करने से पहले ऐप इंस्टॉल करें और उसके बाद `app.open()` कॉल
@@ -288,8 +289,7 @@ await using next = await launch(web(), { app: { url: 'https://shop.example.com' 
 ```ts
 import { launch, secrets } from '@e2e-dev/core';
 
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   secrets: { SHOP_PASSWORD: process.env.SHOP_PASSWORD! },
 });
 await context.screen.navigate('/login');
@@ -347,9 +347,8 @@ import { web } from '@e2e-dev/web/engine';
 import { gateway } from 'ai';
 import { z } from 'zod';
 
-await using context = await launch(web(), {
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   name: 'best-coupon',
-  app: { url: 'https://shop.example.com' },
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   // An explicit mode records in CI too, where a defaulted one only replays.
   cache: { dir: '.shop-bot/cache', mode: 'read-write' },
@@ -392,14 +391,12 @@ if (order.total <= 39_000) {
 कॉन्टेक्स्ट के भीतर क्रम का भी इस्तेमाल करता है।
 
 प्रीव्यू होस्ट पर लोकल रिकॉर्डिंग रीप्ले करने के लिए, दोनों होस्ट पर `launch()` या
-`prepare()` में वही [`identity` और `environment`](/reference/core#app) पास
-करें, उदाहरण के लिए `app: { url, identity: 'shop', environment: 'test' }`।
-प्रीव्यू पर `cache: 'read-only'` सेट करें ताकि वह शेयर्ड रिकॉर्डिंग को बदल या
-डिलीट न कर सके।
+`prepare()` में वही [`appIdentity` और `environment`](/reference/core#appidentity)
+पास करें, उदाहरण के लिए `{ appIdentity: 'shop', environment: 'test' }`। प्रीव्यू पर
+`cache: 'read-only'` सेट करें ताकि वह शेयर्ड रिकॉर्डिंग को बदल या डिलीट न कर सके।
 
-अगर स्टेप के बाद `locator.waitFor()`, `agent.assert()`, या `agent.waitFor()`
-जैसी कोई जाँच पास हुई हो, तो कॉन्टेक्स्ट बंद होने पर रिकॉर्डिंग सेव हो जाती हैं।
-फ़ेल होने वाला एजेंट स्टेप अनकन्फ़र्म रिकॉर्डिंग हटा देता है। रीप्ले और
+अगर स्टेप की रीप्ले जाँचें पास हुई हों, तो कॉन्टेक्स्ट बंद होने पर रिकॉर्डिंग सेव हो
+जाती हैं। फ़ेल होने वाला एजेंट स्टेप अनकन्फ़र्म रिकॉर्डिंग हटा देता है। रीप्ले और
 सेल्फ़-हीलिंग कैसे काम करते हैं, इसके लिए [कैशिंग](/cache) देखें।
 
 | ऑप्शन | डिफ़ॉल्ट | मतलब |
@@ -426,7 +423,6 @@ if (order.total <= 39_000) {
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
@@ -435,7 +431,7 @@ if (order.total <= 39_000) {
 
     export const test = base.extend<{ shop: Shop }, { engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'worker' }],
 
@@ -472,14 +468,13 @@ if (order.total <= 39_000) {
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
 
     const test = base.extend<{ engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'file' }],
     });
@@ -498,10 +493,10 @@ if (order.total <= 39_000) {
 
 | नियम | क्यों |
 | --- | --- |
-| शेयर्ड सेटिंग्स | `prepare()` में `app`, एजेंट, और कैश एक बार सेट करें। हर टेस्ट `launch()` में अपना `name`, `overrides`, `storage`, और `signal` पास कर सकता है। |
+| शेयर्ड सेटिंग्स | इंजन को उसके ऐप के साथ पास करें, और `prepare()` में एजेंट व कैश एक बार सेट करें। हर टेस्ट `launch()` में अपना `name`, `overrides`, `storage`, और `signal` पास कर सकता है। |
 | सिग्नल | `launch` कोई सिग्नल हैंडलर इंस्टॉल नहीं करता, इसलिए आपके रनर की `SIGINT` व `SIGTERM` हैंडलिंग और फ़िक्स्चर टियरडाउन कंट्रोल में रहते हैं। |
 | कैंसल करना और टाइमआउट | अपने रनर का `AbortSignal` (जैसे Vitest का `signal`) `launch()` में पास करें। Playwright Test में `signal` छोड़ दें ताकि फ़ेलियर स्क्रीनशॉट लेने के लिए फ़िक्स्चर टियरडाउन के पास अपना बजट रहे। हर ऑपरेशन के डिफ़ॉल्ट के लिए `prepare()` में `timeout` सेट करें। |
-| कैश्ड स्टेप कन्फ़र्म करें | हर टेस्ट को एक स्टेबल कॉन्टेक्स्ट नाम दें। `agent.act()` के बाद `locator.waitFor()` जैसी जाँच रखें ताकि `dispose()` रिकॉर्डिंग सेव करे। |
+| कैश्ड स्टेप कन्फ़र्म करें | हर टेस्ट को एक स्टेबल कॉन्टेक्स्ट नाम दें। `agent.act()` के बाद `locator.waitFor()` जैसी जाँच रखें ताकि बाद में कोई फ़ेलियर उसकी रिकॉर्डिंग न हटा दे। |
 | आर्टिफ़ैक्ट रखें | `dispose()` के बाद स्क्रीनशॉट और रिकॉर्डिंग रखने के लिए `prepare()` में `artifactsDir` पास करें, या कॉन्टेक्स्ट खुले रहते हुए टेस्ट टियरडाउन के दौरान उन्हें अटैच करें। |
 
 ## आगे

@@ -1,12 +1,12 @@
 ---
-title: Uji aplikasi iOS di Argent Cloud
+title: Uji aplikasi mobile di Argent Cloud
 sidebarTitle: Argent Cloud
-description: "Jalankan tes aplikasi mobile e2e di simulator iOS cloud milik Argent Cloud dengan @e2e-dev/argent-cloud, yang menginstal aplikasi Anda dan melepas setiap mesin."
+description: "Jalankan tes aplikasi mobile e2e di simulator iOS dan emulator Android cloud milik Argent Cloud dengan @e2e-dev/argent-cloud, yang menginstal aplikasi Anda dan melepas setiap perangkat."
 ---
 
-`@e2e-dev/argent-cloud` menjalankan tes iOS Anda di simulator [Argent Cloud](https://argent.swmansion.com).
-Setiap worker mendapat mesin cloud dan simulatornya sendiri, dengan aplikasi Anda sudah terinstal.
-Mesin dilepas saat eksekusi berakhir.
+`@e2e-dev/argent-cloud` menjalankan tes mobile Anda di simulator iOS dan emulator Android [Argent Cloud](https://argent.swmansion.com).
+Setiap worker mendapat perangkat cloud-nya sendiri, dengan aplikasi Anda sudah terinstal.
+Perangkat dilepas saat eksekusi berakhir.
 
 ## Kebutuhan
 
@@ -14,7 +14,10 @@ Mesin dilepas saat eksekusi berakhir.
 - Mac dengan Apple silicon, atau Linux x86_64 atau arm64 dengan glibc 2.35 atau
   lebih baru, seperti Ubuntu 22.04. Tes dapat berjalan tanpa Xcode. Mac Intel
   tidak didukung.
-- Aplikasi Anda, yang di-build untuk simulator iOS.
+- Aplikasi Anda, yang di-build untuk simulator iOS atau sebagai APK Android.
+- Untuk Android, `adb` dari
+  [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools),
+  di `PATH` atau di Android SDK. Anda tidak memerlukan emulator lokal.
 
 ## Penyiapan
 
@@ -46,7 +49,9 @@ Mesin dilepas saat eksekusi berakhir.
   `INVALID_CONFIG`.
   </Step>
 
-  <Step title="Build aplikasi Anda untuk simulator">
+  <Step title="Build aplikasi Anda">
+  <Tabs>
+  <Tab title="iOS">
   Build `.app` untuk simulator iOS, misalnya di Mac:
 
   ```bash
@@ -56,10 +61,21 @@ Mesin dilepas saat eksekusi berakhir.
   ```
 
   Aplikasi ada di `build/Build/Products/Debug-iphonesimulator/HelloApp.app`.
+  </Tab>
+  <Tab title="Android">
+  Build APK dengan proyek Gradle Anda:
+
+  ```bash
+  ./gradlew assembleDebug
+  ```
+
+  Aplikasi ada di `app/build/outputs/apk/debug/app-debug.apk`.
+  </Tab>
+  </Tabs>
   </Step>
 
   <Step title="Arahkan target ke Argent Cloud">
-  Atur `device: argent()` pada engine mobile dan `appPath` ke build Anda.
+  Atur `device: argent()` pada engine mobile dan `app.appPath` ke build Anda.
   Konfigurasi ini menjalankan aplikasi dari
   [contoh with-swiftui](https://github.com/e2e-inc/e2e/tree/main/examples/with-swiftui).
 
@@ -71,14 +87,33 @@ import { argent } from '@e2e-dev/argent-cloud';
 export default {
   targets: [{
     name: 'ios',
-    engine: mobile({ platform: 'ios', device: argent() }),
-    app: {
-      bundleId: 'dev.e2e.examples.swiftui',
-      appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
-    },
+    engine: mobile({
+      platform: 'ios',
+      device: argent(),
+      app: {
+        bundleId: 'dev.e2e.examples.swiftui',
+        appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
+      },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
+```
+
+  Untuk Android, atur `platform` ke `'android'` dan `app.appPath` ke APK Anda:
+
+```ts
+{
+  name: 'android',
+  engine: mobile({
+    platform: 'android',
+    device: argent(),
+    app: {
+      bundleId: 'dev.e2e.examples.compose',
+      appPath: 'app/build/outputs/apk/debug/app-debug.apk',
+    },
+  }),
+}
 ```
   </Step>
 
@@ -97,7 +132,7 @@ export default {
   ```
   </CodeGroup>
 
-  Eksekusi pertama di suatu mesin mengunduh runner iOS agent-device dari GitHub.
+  Eksekusi iOS pertama di suatu mesin mengunduh runner iOS agent-device dari GitHub.
   Eksekusi berikutnya langsung dimulai.
   </Step>
 </Steps>
@@ -127,15 +162,19 @@ test('greets the name you type', async ({ app, screen }) => {
 
 | Opsi | Bawaan | Tujuan |
 | --- | --- | --- |
-| `device` | iPhone yang sudah boot, atau iPhone pertama di iOS terbaru | Simulator yang disewa berdasarkan nama, seperti `'iPhone 17 Pro'`. |
-| `acquireTimeout` | `600` | Detik menunggu mesin yang tersedia. |
-| `reversePorts` | Tidak ada | Port lokal yang dapat dijangkau simulator, seperti `8081` milik Metro. |
+| `device` | iOS: iPhone yang sudah boot, atau iPhone pertama di iOS terbaru. Android: ponsel bawaan Argent Cloud | Di iOS, nama simulator, seperti `'iPhone 17 Pro'`. Di Android, preset id, seperti `'pixel_tablet'`. |
+| `apiLevel` | Bawaan Argent Cloud untuk perangkat itu | Level API Android, seperti `36`. Khusus Android. |
+| `acquireTimeout` | `600` | Detik menunggu perangkat yang tersedia. |
+| `reversePorts` | Tidak ada | Port lokal yang dapat dijangkau perangkat, seperti `8081` milik Metro. |
 | `argentCloud` | `ARGENT_CLOUD_BIN`, lalu klien yang terinstal | Jalur ke executable `argent-cloud`. |
+
+Untuk mendaftar preset dan level API Android, masuk dengan `npx argent-cloud login`,
+lalu jalankan `npx argent-cloud configs`.
 
 ## Jalankan di CI
 
 - Simpan `ARGENT_CLOUD_API_KEY` sebagai secret.
-- Cache runner di antara job, agar setiap job melewati unduhan:
+- Untuk iOS, cache runner di antara job, agar setiap job melewati unduhan:
   - macOS: `~/Library/Caches/e2e-argent/runner-*`
   - Linux: `$XDG_CACHE_HOME/e2e-argent/runner-*`, secara bawaan
     `~/.cache/e2e-argent/runner-*`
@@ -185,15 +224,17 @@ Provider berkomunikasi dengan Argent Cloud melalui `argent-cloud`, klien Argent 
 
 <Accordion title="Mesin dan pembersihan">
 - Setiap worker yang menjalankan tes mendapat sesi `argent-cloud` sendiri, satu
-  mesin Argent Cloud, dan daemon agent-device sendiri di test runner.
+  mesin atau emulator Argent Cloud, dan daemon agent-device sendiri di test runner.
 - Provider memakai versi agent-device yang sama dengan engine mobile, dan
-  memeriksanya sebelum menyewa mesin.
-- Setiap mesin dilepas saat eksekusi selesai atau terinterupsi. Jika proses
+  memeriksanya sebelum menyewa perangkat.
+- Emulator Android dihapus bersih sebelum setiap lease. Provider menghubungkannya ke
+  server `adb` lokal, dan memutusnya saat pelepasan.
+- Setiap perangkat dilepas saat eksekusi selesai atau terinterupsi. Jika proses
   test runner mati lebih dulu, atau pelepasan tidak dapat logout, watchdog
   melepaskannya.
 - Saat lease gagal, log-nya disimpan di direktori `logs` pada cache, yang hanya
   dapat dibaca oleh Anda. Dua puluh log terbaru disimpan.
-- Biarkan `DEVELOPER_DIR` tidak disetel kecuali menunjuk ke Xcode lengkap. Tanpa
+- Untuk iOS, biarkan `DEVELOPER_DIR` tidak disetel kecuali menunjuk ke Xcode lengkap. Tanpa
   Xcode, provider memakai pengganti.
 </Accordion>
 

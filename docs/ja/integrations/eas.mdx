@@ -35,7 +35,7 @@ bun add -d e2e @e2e-dev/mobile @e2e-dev/eas
 ```
 </CodeGroup>
 
-ターゲットの `device` に `expoSimulators()` を設定します。
+`mobile()` の `device` に `expoSimulators()` を設定します。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -49,8 +49,8 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: expoSimulators({ buildId: process.env.E2E_IOS_BUILD_ID }),
+        app: { bundleId: 'com.example.app' },
       }),
-      app: { bundleId: 'com.example.app' },
     },
   ],
   workers: 2,
@@ -114,7 +114,7 @@ CI ランナーや共有マシンでは `EXPO_TOKEN` を設定してください
 
 シミュレーターはアプリがない状態で起動します。次のいずれかの方法でアプリをインストールします。
 
-| 方法 | `expoSimulators()` | ターゲットの `app` |
+| 方法 | `expoSimulators()` | `mobile()` の `app` |
 | --- | --- | --- |
 | Expo Build のビルド | `buildId`: シミュレーター用ビルド（`eas.json` の `"ios": { "simulator": true }`）または APK。Expo がセッションの準備完了前にインストールして起動します。ビルドは Expo の外に出ません。 | テストが起動対象を認識できるように `bundleId` を指定します。`appPath` を指定するとリースの取得が失敗します。 |
 | URL | `applicationArchiveUrl`: Expo が同様にダウンロードしてインストールするアプリアーカイブ。 | `bundleId` を指定し、`appPath` は指定しません。 |
@@ -161,9 +161,9 @@ Expo は準備完了から `maxDurationMinutes` 後にセッションを停止�
 プロバイダーは各セッションの作成時に、その expo.dev ページをログに出力します。
 
 ```text
-ℹ leasing 2 ios device(s) from expo-simulators
-ℹ expo-simulators (1 of 2): simulator session 01a0…, https://expo.dev/accounts/acme/projects/shop/simulator-sessions/01a0…
-ℹ expo-simulators: leased 01a0…
+ prepare leasing 2 ios device(s) from expo-simulators
+ prepare expo-simulators (1 of 2): simulator session 01a0…, https://expo.dev/accounts/acme/projects/shop/simulator-sessions/01a0…
+ prepare expo-simulators: leased 01a0…
 ```
 
 トークンなしで開けるブラウザプレビューは `watch at <url>` としてログに出力されます。

@@ -5,7 +5,7 @@ description: "Claude Code や Cursor などのコーディングエージェン�
 "twitter:image": "https://e2e.com/docs/images/og/reference/mcp.png?v=3d3880edad"
 ---
 
-`e2e mcp` を使うと、Claude Code や Cursor などのコーディングエージェントが、テストを書きながらアプリを調べ、ロケーターやテストの行を試し、マスキングされたスクリーンショットを撮影できます。stdio で動作し、プロジェクトに設定したエンジンを使います。設定方法とエージェントへの依頼例は [MCP サーバーガイド](/coding-agents#let-the-agent-use-the-app)を参照してください。
+`e2e mcp` を使うと、Claude Code や Cursor などのコーディングエージェントが、テストを書きながらアプリを調べ、ロケーターやテストの行を試し、スクリーンショットを撮影できます。stdio で動作し、プロジェクトに設定したエンジンを使います。設定方法とエージェントへの依頼例は [MCP サーバーガイド](/coding-agents#let-the-agent-use-the-app)を参照してください。
 
 ```json title=".mcp.json"
 {
@@ -86,13 +86,13 @@ e2e mcp --max-sessions 8 # default: 4
 
 #### `open_session`
 
-`attach` を指定しない場合は、ターゲットの設定、エンジン、アプリコマンドを使って新しい試行を開始します。アプリは URL で開きます。デバイスでは[指定したアプリ](/mobile#point-at-your-app)を新たに起動します。ビルドはインストールしないため、ローカルデバイスのターゲットには `app.bundleId` が必要です。セッション ID、カタログ、および最初の画面の 1 行（リビジョン、パス、ノード数）を返します。[`observe`](#observe) はノードを一覧表示し、アクションの結果はその画面からの変化を報告します。返されるカタログは各アクションの名前と引数だけを一覧表示し、[`tools`](#tools-2) がそれぞれの詳細を説明します。サマリーは、テストを作成・編集する前に e2e スキル（`e2e://guide` または `.agents/skills/e2e/SKILL.md`）を読むようエージェントに伝えます。サーバーの指示にも同じ内容があります。
+`attach` を指定しない場合は、ターゲットの設定、エンジン、設定済みサービスを使って新しい試行を開始します。アプリは URL で開きます。デバイスでは[指定したアプリ](/mobile#point-at-your-app)を新たに起動します。ビルドはインストールしないため、ローカルデバイスのターゲットには `app.bundleId` が必要です。セッション ID、カタログ、および最初の画面の 1 行（リビジョン、パス、ノード数）を返します。[`observe`](#observe) はノードを一覧表示し、アクションの結果はその画面からの変化を報告します。返されるカタログは各アクションの名前と引数だけを一覧表示し、[`tools`](#tools-2) がそれぞれの詳細を説明します。サマリーは、テストを作成・編集する前に e2e スキル（`e2e://guide` または `.agents/skills/e2e/SKILL.md`）を読むようエージェントに伝えます。
 
-サマリーにはアプリの URL を表示し、空きポートを使う `url` には割り当てたポートを反映します。アプリのコマンドについては、実行ファイル、準備完了を確認する URL、`env` と `inheritEnv` の名前、ログファイルを示します。`args`、`env` の値、URL のユーザー情報やクエリは表示しません。e2e はほかのアプリプロセスを起動しないため、アプリが使うデータベースなどは e2e とは別に動いている必要があります。
+サマリーにはアプリの URL（ユーザー情報やクエリを除く）と、セッションで利用できる稼働中のサービスを表示します。
 
 ```text wrap
-App: http://127.0.0.1:57162/ (port 57162, assigned for the declared port 0).
-Process: app.command "node" (ready at http://127.0.0.1:57162/; env PORT, DATABASE_URL; log .e2e/app.log). e2e starts no other app process for this session; a database or other service the app uses runs outside e2e.
+App: http://127.0.0.1:53187/ (served by service "app").
+Services: app. Every session open on this config file that uses one of them shares it.
 ```
 
 ```txt
@@ -104,10 +104,9 @@ open_session {target: "web", headed: true}
 | `target` | string | いいえ | 開くターゲットです。省略時は `--target`、それもなければ唯一のターゲットを使います。 |
 | `config` | string（パス） | いいえ | このセッションの設定です。絶対パスか、サーバーの作業ディレクトリ（クライアントの MCP 設定の `cwd`）からの相対パスを指定します。省略時は `--config`、それもなければ `e2e run` と同じ方法で検出します。 |
 | `headed` | boolean | いいえ | `true` はこのセッションのブラウザやシミュレーターを表示し、`false` は非表示にします。省略時は `--headed` に従います。 |
-| `path` | string | いいえ | アプリの URL のルートの代わりに開く場所です。たとえば `/settings/members` です。最初の観察はそのページになります。`test` とは併用できません。 |
+| `path` | string | いいえ | アプリのルートの代わりに開く場所です。たとえば `/settings/members` です。アプリの URL 上、またはデバイス上の [`app.linkBase`](/reference/config#linkbase) の配下を指します。セッションはそのページで開きます。`test` とは併用できません。 |
 | `test` | string | いいえ | 最初に実行する 1 つのテストです。`e2e run` の位置引数と同じ形式で指定します。セッションはテストが止まった場所で停止します。[テストの実行](#running-a-test)を参照してください。 |
-| `engine` | string または object | いいえ | 設定ファイルのないディレクトリで使うセッションのエンジンです。パッケージ名、または `{package, export, options}` を指定します。[設定ファイルなしで使う](#without-a-config)を参照してください。 |
-| `app` | object | いいえ | `engine` セッションのテスト対象アプリです。`url`、`bundleId`、`appPath` で指定します。 |
+| `engine` | string または object | いいえ | 設定ファイルのないディレクトリで使うセッションのエンジンです。パッケージ名、または `{package, export, options}` を指定し、テスト対象アプリは `options.app` に入れます。[設定ファイルなしで使う](#without-a-config)を参照してください。 |
 | `attach` | string | いいえ | [一時停止中のテスト](#attaching-to-a-held-test)の一時停止ヘッダーに表示される ID です。このフィールドだけを渡します。 |
 
 #### `tools`
@@ -144,7 +143,7 @@ call {tool: "tap", args: {target: "n42"}, session: "<id>"}
 
 #### `close_session`
 
-録画中なら保存し、試行を終了してエンジンを破棄します。セッションが起動したアプリのプロセスは、ほかのセッションが使わなくなった時点で停止します。アタッチしたセッションでは、テストを一時停止させたままデタッチします。
+録画中なら保存し、試行を終了してエンジンを破棄します。セッションが最後の利用者である場合、サービスを停止します。アタッチしたセッションでは、テストを一時停止させたままデタッチします。
 
 ```txt
 close_session {session: "<id>"}
@@ -170,7 +169,7 @@ close_session {session: "<id>"}
 | [`locate`](#locate) | セマンティックロケーターを試します |
 | [`run_code`](#run_code) | テスト API 上で JavaScript を実行します |
 | [`test_lines`](#test_lines) | セッションのテスト行を返します |
-| [`screenshot`](#screenshot) | マスキングしたビューポートを返し、必要に応じてファイルに保存します |
+| [`screenshot`](#screenshot) | ビューポートを返し、必要に応じてファイルに保存します |
 | [座標ツール](#point-tools) | スクリーンショット上の座標で操作します |
 | [`start_recording`, `stop_recording`](#recording) | アプリの動画を録画します |
 | [プロジェクトツール](#project-tools) | `defineTool` で定義したツールです |
@@ -276,7 +275,7 @@ Test lines: 2, 1 failed.
 | --- | --- |
 | `INVALID_ARGUMENT` | 構文解析できないコード。メッセージに行を示し、何も実行しません。 |
 | `ASSERTION_FAILED` | 成り立たない `expect`。 |
-| `POLICY_DENIED` | パスワード入力などの機密フィールドの読み取り。 |
+| `POLICY_DENIED` | パスワード入力などの機密フィールドの値またはテキストの読み取り。 |
 
 `TypeError` のようにランナーのものではないエラーは、その名前と、投げられた行とともに返ります。
 
@@ -307,7 +306,7 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | --- | --- |
 | [`test`](#running-a-test) なしでセッションを開く | 明示的なパスまたは設定済みの Web URL には `screen.navigate(path)`。`file:` アプリは設定ファイルからの相対パスを使います。指定アプリは `app.open()` で始めます。 |
 | `tap`、`double_tap`、`long_press`、`right_click`、`hover` | `tap()`、`doubleTap()`、`longPress()`、`secondaryTap()`、`hover()`。指定した `modifiers` も含めます |
-| ノードへの `type` | 通常のテキストには `fill(value)`。設定済みユーザー名はフレーム外に限り `credentials.user(name).username` |
+| ノードへの `type` | 通常のテキストには `fill(value)`（`replace` が `false` の場合は `tap(); await screen.keyboard.type(value)`）。設定済みユーザー名はフレーム外に限り `credentials.user(name).username` |
 | `type_secret` | フレーム外で `fill(credentials.user(name).password)` または `fill(secrets.get(name))`。値そのものは含めません |
 | ノードへの 1 回の `press` | `press(key)` |
 | `select`、`check` | `selectOption(label)`、`check()` または `uncheck()` |
@@ -320,11 +319,11 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | 一覧にある 2 つのコントロール間の `drag_at` | `dragTo(locator)` |
 | `swipe_at` | 同じ論理単位での `screen.swipe({ from, to })`。同様のコメント付き |
 
-行を生成しない操作は、対象のない `type` または `press`、`times` が 1 を超える `press`、`scroll`、テキストへの `scroll_to`、`dismiss_keyboard`、`resize_viewport`（サイズはエンジンのメンバーで設定します。Web では `context.setViewport`）、`switch_tab` と `close_tab`（`context.screens()` から得た画面の `activate()` と `close()`）、ノードがキーボード経由で受け取った `type` または `type_at`、座標での `hover_at` と `drag_at`（対応する `screen` の呼び出しがないため）、一覧に何もない座標への `type_at` と `press_at`、および最初のスクリーンショットより前に呼ばれた[座標ツール](#point-tools)です。
+行を生成しない操作は、対象のない `type` または `press`、`times` が 1 を超える `press`、`scroll`、テキストへの `scroll_to`、`dismiss_keyboard`、`resize_viewport`（サイズはエンジンのメンバーで設定します。Web では `context.setViewport`）、`switch_tab` と `close_tab`（`context.screens()` から得た画面の `activate()` と `close()`）、非入力ノードへの `fill` がキーボードにフォールバックした `type` または `type_at`、座標での `hover_at` と `drag_at`（対応する `screen` の呼び出しがないため）、一覧に何もない座標への `type_at` と `press_at`、および最初のスクリーンショットより前に呼ばれた[座標ツール](#point-tools)です。
 
 #### `screenshot`
 
-マスキングしたビューポートを画像として返します。
+ビューポートを画像として返します。
 
 | 引数 | 型 | 説明 |
 | --- | --- | --- |
@@ -335,8 +334,8 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 ```
 
 - 以後、すべての操作結果に最新のスクリーンショットを含めます。
-- シークレット入力後も含め、マスキングするのは機密フィールドだけです。
-- ファイルは、`app.screenshot` と同じマスキングを適用して、フル解像度で別途撮影したものです。添付画像は縮小されることがあります。
+- シークレット入力後も含め、マスキングされません。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。
+- ファイルは、フル解像度で別途撮影したものです。添付画像は縮小されることがあります。
 
 #### 座標ツール
 
@@ -348,7 +347,7 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | `hover_at` | `x`, `y` | 同様にホバーします。`performAt` の `hover` 種類で座標を直接操作し、なければ座標下の一覧にあるコントロールを ID で操作します。 | `hover` 操作またはポインター種類 |
 | `drag_at` | `x`, `y`, `to_x`, `to_y` | `performAt` の `dragTo` 種類で、最初の座標から次の座標へドラッグします。その種類がなければ、2 つの座標が一覧にある別々のコントロール上にある必要があり、ID でドラッグします。条件を満たさなければ `UNSUPPORTED_CAPABILITY` で失敗します。 | `dragTo` 操作またはポインター種類 |
 | `swipe_at` | `x`, `y`, `to_x`, `to_y` | `performAt` の `swipeTo` 種類で、最初の座標から次の座標へスワイプします。 | `swipeTo` ポインター種類があり、`dragTo` がないこと |
-| `type_at` | `x`、`y`、`value`。キーボードがあるエンジンでは `replace` | 座標下の一覧にある入力欄に、ID で入力します。キーボードがある場合、それ以外の場所はタップしてフォーカスし、`replace` がなければカーソル位置に入力します。キーボードがなく、座標下に一覧の要素もなければ失敗します。 | `type` またはキーボード |
+| `type_at` | `x`、`y`、`value`。キーボードがあるエンジンでは `replace` | 座標下の一覧にある入力欄を ID で操作し、`replace` が `false` でない限りその値を置き換えます（`replace: false` のときは `(x, y)` ではなく ID でコントロールの中央をタップしてキャレット位置に挿入し、`tap` と `keyboard` が必要です）。キーボードがある場合、それ以外の場所は座標をタップしてフォーカスし、`replace` がなければカーソル位置に入力します。キーボードがなく、座標下に一覧の要素もなければ失敗します。 | `type` またはキーボード |
 | `press_at` | `x`, `y`, `key` | 座標下の一覧にあるコントロールに、ID でキーを送ります。キーボードがある場合、それ以外の場所はタップしてフォーカスし、キーボード経由でキーを送ります。 | `press` またはキーボード |
 | `select_at` | `x`、`y`、`value`（選択肢の表示ラベル） | 座標下の一覧にある選択コントロールで、選択肢を選びます。一覧にある要素がなければ失敗します。 | `select` |
 
@@ -447,7 +446,7 @@ call {tool: "stop_recording"}
 
 - **プラグイン。** [e2e プラグイン](/coding-agents#install-the-skill)にはサーバーが `npx -y e2e@<version> mcp` として含まれており、プロジェクトに別のバージョンがインストールされていてもプラグインの e2e リリースを実行します。プラグインを使わない場合はプロジェクトにサーバーを登録してください。両方を併用するとエージェントにすべてのツールが 2 つずつ見えるため、片方を削除してください。
 - **`Connection closed`。** クライアントがこのエラーを報告し、ターミナルでコマンドを実行すると `EBADDEVENGINES` で失敗する場合、プロジェクトの `devEngines` が別のパッケージマネージャーを固定しています。`pnpm exec e2e mcp` など、そのパッケージマネージャーのコマンドを登録してください。
-- **サービス。** [サービス](/services)は、それを使う設定ファイル上の最初のセッションが開くときに起動し、それを使うすべてのセッションとアプリコマンドが停止した時点で停止します。セッションが使うのは、そのターゲットから見えるサービスと、それらのサービスが[必要とする](/reference/config#services)サービスです。実行中の別サービスから必要とされている間は動作を続けるため、各サービスは依存先サービスより先に停止します。
+- **サービス。** [サービス](/services)は、それを使う設定ファイル上の最初のセッションが開くときに起動し、それを使うすべてのセッションが閉じた時点で停止します。セッションが使うのは、そのターゲットから見えるサービスと、それらのサービスが[必要とする](/reference/config#services)サービスです。実行中の別サービスから必要とされている間は動作を続けるため、各サービスは依存先サービスより先に停止します。実行中のサービスは起動時の設定を保持するため、そのサービスへの設定変更を反映するにはそれを使うすべてのセッションを閉じてください。
 
 サーバーは [MCP Registry](https://registry.modelcontextprotocol.io) に `io.github.e2e-inc/e2e` としても登録されています。そこからインストールするクライアントは、掲載されたリリースを `npx` で実行し、プロジェクトディレクトリで起動する必要があります。設定がインポートするため、プロジェクト側にも e2e とエンジンのインストールが必要です。掲載リリースとプロジェクトの e2e のバージョンが異なると、未知の設定キーを拒否することがあります。上記の登録方法なら、常にバージョンが一致します。
 
@@ -458,37 +457,37 @@ call {tool: "stop_recording"}
 設定ファイルのないディレクトリでは、`open_session` に `engine` が必要です。セッションは、そのエンジン上の 1 つのターゲットを持ちます。その他はすべてデフォルト設定のため、認証情報、シークレット、プロジェクトツールはありません。
 
 ```txt
-open_session {engine: "@e2e-dev/web", app: {url: "http://localhost:3000"}}
-open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios"}}, app: {bundleId: "com.example.app"}}
-open_session {engine: "@e2e-dev/desktop", app: {bundleId: "com.apple.calculator"}}
+open_session {engine: {package: "@e2e-dev/web", options: {app: {url: "http://localhost:3000"}}}}
+open_session {engine: {package: "@e2e-dev/mobile", options: {platform: "ios", app: {bundleId: "com.example.app"}}}}
+open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "com.apple.calculator"}}}}
 ```
 
-サーバーのインストラクションによりエージェントはこの方法でデスクトップアプリを開けることを認識するため、[`desktop-computer-use` スキル](/coding-agents#use-a-desktop-app)がなくても「計算機を開いて」のような依頼が `e2e mcp` に届きます。
+サーバーのインストラクションによりエージェントはこの方法でデスクトップアプリを開けることを認識するため、「計算機を開いて」のような依頼が `e2e mcp` に直接届きます（[デスクトップアプリを使う](/coding-agents#use-a-desktop-app)を参照）。
 
-オプションが不要なエンジンなら、パッケージ名だけで指定できます。オプションを渡す場合やエクスポート名を指定する場合は、`engine` をオブジェクトで書きます。
+テスト対象アプリを含むオプションをファクトリーに渡す場合やエクスポート名を指定する場合は、`engine` をオブジェクトで書きます。
 
 | フィールド | 型 | 動作 |
 | --- | --- | --- |
 | `package` | string | 読み込むパッケージです。`@e2e-dev/testmu/web` のようなサブパスも含められます。 |
 | `export` | string | 呼び出すエクスポートです。デフォルトはデフォルトエクスポートです。 |
-| `options` | object | `e2e.config.ts` と同じ形式で、ファクトリーに渡すオプションです。 |
+| `options` | object | `e2e.config.ts` と同じ形式で、ファクトリーに渡すオプションです。テスト対象アプリは `app` に入れます。 |
 
-- **パッケージ名だけ**の場合、オプションなしでそのパッケージのデフォルトエクスポートを呼び出します。`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop`、`@e2e-dev/electron` は、この形式でファクトリーを公開しています。[独自のエンジン](/writing-an-engine#open-it-by-name)でも同じようにできます。
+- **パッケージ名だけ**の場合、オプションなしでそのパッケージのデフォルトエクスポートを呼び出します。組み込みエンジンにはアプリが必要なため、`options` を渡してください。`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop`、`@e2e-dev/electron` は、この形式でファクトリーを公開しています。[独自のエンジン](/writing-an-engine#open-it-by-name)でも同じようにできます。
 - **オプションに別のファクトリー呼び出しを指定できます。** オプション値が `package` を持ち、それ以外のキーが `export` と `options` だけの場合、サーバーは呼び出しとして解釈します。先にその呼び出しを行い、結果をオプションとして渡します。エンジンにデバイスやブラウザのプロバイダーを渡すときに使えます。
 
   ```txt
   open_session {
     engine: {package: "@e2e-dev/mobile", options: {
       platform: "ios",
+      app: {bundleId: "com.example.app"},
       device: {package: "@e2e-dev/limrun", export: "limrun", options: {region: "eu"}}
-    }},
-    app: {bundleId: "com.example.app"}
+    }}
   }
   ```
 
-  上記の呼び出しは `mobile({ platform: 'ios', device: limrun({ region: 'eu' }) })` を組み立てます。プロバイダーはサーバーの環境から API キーを読み取ります。
+  上記の呼び出しは `mobile({ platform: 'ios', app: { bundleId: 'com.example.app' }, device: limrun({ region: 'eu' }) })` を組み立てます。プロバイダーはサーバーの環境から API キーを読み取ります。
 - **検索先。** サーバーは各パッケージを、プロジェクト、実行中の `e2e` と同じ場所、`~/.e2e/engines` の順に探します。パッケージが見つからない場合は、全プロジェクトで使えるようにインストールし、`e2e` と `@e2e-dev/core` をサーバーのバージョンに固定するコマンドをエラーに示します（例: `npm install --prefix ~/.e2e/engines @e2e-dev/web e2e@<version> @e2e-dev/core@<version>`）。`~/.e2e/engines` からのインポートに失敗した場合も、インストールを更新するための同じコマンドを示します。実行後はサーバーを再起動してください。
-- **`app`** は、[`launchArguments`](/reference/config#launcharguments)、[`permissions`](/reference/config#permissions)、[`command`](/reference/config#command) など、ターゲットの [`app`](/reference/config#the-app-under-test) が受け取るすべてのキーを受け取り、同じ方法で検証します。`@e2e-dev/web` には `url`、`@e2e-dev/mobile` と `@e2e-dev/desktop` には `bundleId` または `appPath` が必要です。`@e2e-dev/electron` には `appPath` が必要ですが、`options: {executablePath}` でパッケージ済みアプリを指定する場合は不要です。
+- **`options.app`** は、[`launchArguments`](/reference/config#launcharguments) や [`permissions`](/reference/config#permissions) など、エンジンファクトリーの [`app`](/reference/config#the-app-under-test) が受け取るキーを受け取り、同じ方法で検証します。`@e2e-dev/web` には `url`、`@e2e-dev/mobile` と `@e2e-dev/desktop` には `bundleId` または `appPath` が必要です。`@e2e-dev/electron` には `appPath` が必要ですが、`executablePath` でパッケージ済みアプリを指定する場合は不要です。設定ファイルなしのセッションはサービスを起動しないため、アプリは自分で起動してください。
 - **ファイル。** プロジェクトルートはサーバーの作業ディレクトリで、セッションはそこに `.e2e/` を書き込みます。
 - **テスト。** `e2e run` と `open_session {test}` には設定が必要です。セッションのテスト行をテストとして保存するには、[`e2e init`](/reference/cli#e2e-init) で設定を作成してください。
 - **複数のセッション。** `engine` で開いたセッションは並行して動かせます。それらが開いている間は、設定を使うセッションを開けず、`CONFIG_IN_USE` で失敗します。
@@ -497,14 +496,14 @@ open_session {engine: "@e2e-dev/desktop", app: {bundleId: "com.apple.calculator"
 | --- | --- |
 | `CONFIG_NOT_FOUND` | `engine` なしで `open_session` を呼び、ディレクトリに設定がない場合。 |
 | `ENGINE_NOT_INSTALLED` | `engine` が指定するパッケージが、3 つの検索先のどこにもない場合。 |
-| `INVALID_ARGUMENT` | `package` がパッケージ名でない、`export` がエクスポート名でない、`engine` と `target`、`config`、`test` を併用した、またはディレクトリに設定がある場合。`engine` なしの `app` も該当します。 |
-| `INVALID_CONFIG` | 指定したエクスポートが関数でない、ファクトリーが `options` を拒否した、エンジンのファクトリーがエンジンを返さなかった、またはエンジンが `app` を拒否した場合。エクスポートが関数でなければ、パッケージの関数をメッセージに列挙します。 |
+| `INVALID_ARGUMENT` | `package` がパッケージ名でない、`export` がエクスポート名でない、`engine` と `target`、`config`、`test` を併用した、またはディレクトリに設定がある場合。 |
+| `INVALID_CONFIG` | 指定したエクスポートが関数でない、ファクトリーが `options` を拒否した、エンジンのファクトリーがエンジンを返さなかった、またはファクトリーが `options.app` を拒否した場合。エクスポートが関数でなければ、パッケージの関数をメッセージに列挙します。 |
 
 ## 出力
 
 - 操作状況の出力は `e2e mcp:` を付けて stderr に送ります。stdout はプロトコル専用です。
 - コードが `console`、`process.stdout`、`process.stderr` に書き込む内容（設定のトップレベルコード、プロジェクトツール、セッションが実行するテスト）は、シークレットの値を秘匿して stderr に送ります。
-- 設定の読み込み中の出力は、読み込み後に表示します。読み込みに失敗した場合、設定のシークレットが不明なので、その出力は表示しません。
+- 設定の読み込み中の出力は、設定自身のシークレットを秘匿できるようになる前にすぐ表示されます。
 - セッションのテストが未処理のまま残した Promise の reject は、通常の実行と同様にそのテストを失敗にします。テスト本体の終了後に reject した場合は、`close_session` の結果に `UNHANDLED_REJECTION` 行を含め、セッション終了後なら stderr に警告を出します。どのセッションもまだテストを実行していない段階の reject を含め、それ以外の未処理エラーは秘匿してログに記録し、サーバーを終了します。
 
 <Note>
@@ -521,11 +520,11 @@ open_session {engine: "@e2e-dev/desktop", app: {bundleId: "com.apple.calculator"
 - 30 分間操作がなかったとき。
 - 4 時間経過したとき。
 - クライアントが切断したとき。
-- SIGINT または SIGTERM を受けたとき。
+- SIGINT、SIGTERM、または SIGHUP を受けたとき。
 
 無操作時間と存続時間の上限は、自分で試行を開いたセッションに適用されます。
 
-クライアントがサーバーの stdin を閉じるか、クライアント自身が終了すると切断されます。その場合、すべてのセッションを閉じ、セッションが起動したアプリのコマンドを停止して、サーバーを終了します。
+クライアントがサーバーの stdin を閉じるか、クライアント自身が終了すると切断されます。その場合、すべてのセッションを閉じ、セッションが起動したサービスを停止して、サーバーを終了します。
 
 セッションでも、テストと同じ規則を適用します。
 
@@ -578,7 +577,7 @@ On screen, closest to what the locator asked for:
 - **テスト行。** テスト自身のステップは[テスト行](#test_lines)を出力しません。セッションの行はエージェントの最初の操作から始まり、`test_lines` はテストの続きを書く行として返します。
 - **後処理。** `afterEach` フック、フィクスチャの後処理、`afterAll` フックは、`close_session` またはセッションの自動終了時に実行します。失敗は `Cleanup (afterEach)` と `Cleanup (afterAll)` の行で表示します。
 - **再実行。** `close_session` の後、再び `open_session {test}` を呼びます。各セッションは、設定とテストファイル、それらがインポートするファイルも新たに読み込みます。
-- **リプレイキャッシュ。** テストは通常の実行の初回試行と同じようにキャッシュを読み書きします。ステップをリプレイし、その後のチェックが成功すると新しい記録を保存します。失敗時には、どのチェックも確認していないエントリーを削除します。キャッシュは本体終了時に確定するため、`afterEach` のチェックは記録を確認済みにしません。[`cache.strict`](/reference/config#cache) も通常の実行と同じように適用します。
+- **リプレイキャッシュ。** テストは通常の実行の初回試行と同じようにキャッシュを読み書きします。ステップをリプレイし、テスト本体が成功すると新しい記録を保存します。失敗時には、どのチェックも確認していないエントリーを削除します。キャッシュは本体終了時に確定するため、`afterEach` のチェックは記録を確認済みにしません。[`cache.strict`](/reference/config#cache) も通常の実行と同じように適用します。
 - **アプリエラー。** テストで [`failOnAppError`](/reference/config#failonapperror) が有効な場合、本体終了時にアプリが投げた未捕捉のエラーがあればテストは失敗します。テストが成功したあと、セッションのツールが操作している間や後処理中にアプリがエラーを投げた場合、`close_session` が `Cleanup (afterEach): APP_ERROR` の行として報告します。テストが開いたままにしたクライアントはその時点まで開いており、そのチェックの前に閉じます。
 - **対象外。** テスト結果、レポート、トレースページ、[アプリのログファイル](/reference/config#app-log-files)は作りません。リトライと、テストの `trace`、`video` モードは適用しません。失敗時のスクリーンショットと `screen-at-failure.txt` は、セッションの成果物ディレクトリに保存します。
 - **スクリーンショット。** `toHaveScreenshot` では、各セッションを独立した実行として扱います。あるセッションが書き込んだベースラインを、次のセッションで比較に使います。
@@ -594,21 +593,21 @@ On screen, closest to what the locator asked for:
 
 ## セッションと並行してテストを実行する
 
-`e2e run` でテストスイートを実行している間もセッションを開いたままにできるため、エージェントはその後に失敗した画面へ移動できます。Web で両者を同時に実行できるかどうかは、ターゲットの `app` 設定によって決まります。
+`e2e run` でテストスイートを実行している間もセッションを開いたままにできるため、エージェントはその後に失敗した画面へ移動できます。Web で両者を同時に実行できるかどうかは、アプリの [`server()`](/reference/config#server) サービスによって決まります。
 
-| ターゲットの `app` | セッションが開いている間の `e2e run` |
+| アプリ | セッションが開いている間の `e2e run` |
 | --- | --- |
-| `command` なし | 両者が自分で起動したサーバーを共有します。 |
-| ポート [`0`](/web#let-the-runner-pick-the-port) の `url` | それぞれ独自のサーバーを起動します。`next dev` のようなサーバーでは、同じディレクトリで 2 つのインスタンスを起動できません。 |
-| [`reuseExisting: true`](/web#starting-your-app) を指定した `command` | テスト実行がセッションのサーバーを再利用します。セッションを閉じるとそのサーバーも停止します。 |
-| `reuseExisting` なしの固定ポートの `command` | ポートが使用中のため失敗します。 |
+| `server()` なし | 両者が自分で起動したサーバーを共有します。 |
+| `port` なしの `server()` | それぞれ独自のポートで独自のサーバーを起動します。 |
+| [`reuseExisting: true`](/web#starting-your-app) を指定した固定 `port` の `server()` | テスト実行がセッションのサーバーを再利用します。セッションを閉じるとそのサーバーも停止します。 |
+| `reuseExisting` なしの固定 `port` の `server()` | `APP_ALREADY_RUNNING` で失敗します。 |
 
 - CI では e2e は `reuseExisting` を無視するため、固定ポートは最後の行と同じ挙動になります。
 - ポートやモバイルデバイスで競合する実行の前には、セッションを閉じてください。
 
 ## 複数のセッション
 
-`--max-sessions` を上限として、複数のセッションを同時に開けます。それぞれ独自の試行とブラウザまたはデバイスを持ちます。コーディングエージェントのサブエージェントなど、並行して動くエージェントは、この方法で 1 つのサーバーを共有します。各エージェントがセッションを開き、すべての `tools`、`call`、`close_session` にその ID を渡します。[バグバッシュ](/explore)でも使います。再現手順をスクリプトのテストに仕上げる検証用サブエージェントが、自分のセッションを操作します。
+`--max-sessions` を上限として、複数のセッションを同時に開けます。それぞれ独自の試行とブラウザまたはデバイスを持ちます。コーディングエージェントのサブエージェントなど、並行して動くエージェントは、この方法で 1 つのサーバーを共有します。各エージェントがセッションを開き、すべての `tools`、`call`、`close_session` にその ID を渡します。
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
@@ -623,8 +622,8 @@ On screen, closest to what the locator asked for:
 - 同時に開くセッションは、1 つの設定を共有します。認証情報とシークレットを、プロセスごとに 1 つのレジストリで解決するためです。
 - サーバーの終了中は、オープン処理中のセッションをキャンセルして待ち、すべてのセッションを閉じ、新しいセッションを拒否します。キャンセルしたオープンは、`readyUrl` を待っているアプリコマンドなど、開始したものが停止してから失敗します。
 - 各セッションは、スプレッドするベース設定など、パスでインポートするファイルも含めて設定を新たに読み込みます。そのため、それぞれ独自のエンジンインスタンスを持ちます。テストを実行するセッションは、テストファイルも同じように読み込みます。パッケージ内で作成したエンジンは、すべてのセッションが共有する 1 つのインスタンスです。
-- 同じアプリコマンドを使うセッションは、プロセスを共有します。最初のセッションが起動し、最後のセッションが閉じたときに停止します。ポート `0` の URL は各セッションに独自のポートを割り当てるため、プロセスも個別になります。共有する起動を待つセッションがすべて諦めた場合、その起動をキャンセルし、次のセッションで新たに起動します。
-- 共有のアプリコマンドが自律的に終了した場合（`e2e run` と同じく終了コード `0` を含む）、サーバーはそのプロセスグループの残りを停止し（macOS と Linux）、終了を警告として記録したうえで（コマンドが [`log`](/web#let-the-runner-start-it) を設定している場合は直近の出力も含む）、次のセッション向けにコマンドを再起動します。すでに開いていたセッションは再起動されません。固定ポートの場合、それらのセッションの次のページ読み込みが再起動後のアプリへ届くのは、終了後に開いたセッションが開いている間だけです（新しいセッションの最後が閉じると再起動後のコマンドが停止するため）。再起動後のコマンドを維持しクリーンな状態で始めるには、古いセッションを閉じて開き直してください。
+- 同じ設定ファイル上のセッションは、必要とする各サービスを共有します。最初にそれを必要とするセッションが起動し、最後のセッションが閉じたときに停止します。セッションは、自身のターゲットが必要とするサービスだけを起動します。
+- 共有の `server()` が自律的に終了した場合（`e2e run` と同じく終了コード `0` を含む）、サーバーはそのプロセスグループの残りを停止し（macOS と Linux）、終了を警告として記録したうえで（プロセスが [`log`](/web#let-the-runner-start-it) を設定している場合は直近の出力も含む）、次にそれを必要とするセッション向けに再起動します。すでに開いていたセッションは再起動されません。固定の `port` がない場合、再起動後のサーバーは新しいポートで待ち受けるため、そこに接続するには古いセッションを閉じて開き直してください。
 - モバイルでは、各セッションに独自のシミュレーターまたはエミュレーターが必要です。デバイスごとにターゲットを宣言し、それぞれに `device` を指定して、各セッションを別々のターゲットで開いてください。すでに agent-device セッションが保持しているデバイスを操作するには、`AGENT_DEVICE_SESSION` またはエンジンの [`session`](/reference/mobile#session) にそのセッションを指定してください。
 
 ## リソース
@@ -640,7 +639,7 @@ On screen, closest to what the locator asked for:
 | `0` | セッションの有無にかかわらずクライアントが切断した場合、または最初のシグナルで正常に終了した場合。 |
 | `1` | 未処理エラーでサーバーが終了した場合。 |
 | `2` | コマンドラインが不正な場合。 |
-| `130` | 管理対象のアプリプロセスグループを強制終了したあと、2 回目の `SIGINT` または `SIGTERM` で終了処理を中断した場合。 |
+| `130` | 先の `SIGINT`、`SIGTERM`、または `SIGHUP` のあとで、`SIGINT` または `SIGTERM` により管理対象のサーバープロセスグループを強制終了し、終了処理を中断した場合。 |
 | エラーの[分類別コード](/reference/cli#exit-codes) | 起動に失敗した場合。 |
 
 設定とエンジンの失敗は、CLI が表示するものと同じコードのツールエラーとして返します。

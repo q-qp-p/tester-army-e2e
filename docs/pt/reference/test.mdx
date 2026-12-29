@@ -848,7 +848,9 @@ quais falhas são tentadas novamente.
 
 #### `tags`
 
-As tags pelas quais `--tag` seleciona. As tags de todas as camadas são unidas.
+`--tag` e `--exclude-tag` correspondem às tags originais no teste e nos grupos
+que o envolvem. Listagens de testes e relatórios mascaram segredos registrados
+nas tags.
 
 ```ts
 describe('checkout', { tags: ['billing', 'smoke'] }, () => {});
@@ -1048,6 +1050,8 @@ describe('checkout', { serial: true }, () => {
   pulados em vez disso.
 - Se uma nova tentativa é interrompida ou nunca chega aos membros, eles mantêm
   os vereditos e as durações da última tentativa que os rodou.
+- Se um membro falha e `afterAll` também falha, o grupo para sem tentar
+  novamente. O relatório mantém a falha do membro e o erro do hook.
 
 | Lança | Quando |
 | --- | --- |

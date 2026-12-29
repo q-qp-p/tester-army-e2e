@@ -22,10 +22,10 @@ export const migrationPrompt = `इस प्रोजेक्ट के Playwr
 11. संक्षेप में बताएँ कि कौन-से टेस्ट माइग्रेट हुए, कौन-से Playwright में ही रहे, और क्यों।`;
 
 एक ही प्रोजेक्ट में Playwright के साथ-साथ e2e चलाया जा सकता है, ताकि आप एक बार में
-एक फ़ाइल करके टेस्ट माइग्रेट कर सकें। `@e2e-dev/web` अपना पिन किया हुआ
-`playwright-core` साथ लाता है, इसलिए आपका `@playwright/test` वर्ज़न वैसा ही
-रहता है। e2e `e2e.config.ts` पढ़ता है और डिफ़ॉल्ट रूप से `tests/**/*.e2e.ts`
-ढूँढता है, इसलिए दोनों फ़ाइल पैटर्न अलग रखें।
+एक फ़ाइल करके टेस्ट माइग्रेट कर सकें। `@e2e-dev/web` Playwright पर निर्भर नहीं
+करता, इसलिए आपका `@playwright/test` वर्ज़न वैसा ही रहता है। e2e `e2e.config.ts`
+पढ़ता है और डिफ़ॉल्ट रूप से `tests/**/*.e2e.ts` ढूँढता है, इसलिए दोनों फ़ाइल
+पैटर्न अलग रखें।
 
 <SetupPrompt>
 
@@ -45,11 +45,13 @@ key देने पर एरर आता है, जिसमें सही
 
 | Playwright | e2e |
 | --- | --- |
-| `use.baseURL`, `webServer` | टारगेट पर `app: { url, command }`, [ऐप शुरू करना](/web#starting-your-app) देखें |
-| `webServer.reuseExistingServer` | `app.command: { reuseExisting: true }`; CI इसे अनदेखा करता है |
+| `use.baseURL`, `webServer` | `web({ app: { url } })`, या एक `server()` सर्विस जिसे `web({ app: { service } })` से खोला जाता है, [ऐप शुरू करना](/web#starting-your-app) देखें |
+| `webServer.reuseExistingServer` | `server({ port, reuseExisting: true })`; CI इसे अनदेखा करता है |
 | `globalSetup`, `globalTeardown`, `webServer` एरे | डिपेंडेंसी के लिए [सर्विसें](/services), या रन के आसपास कोई स्क्रिप्ट |
 | `projects` | `targets`, हर एक का अपना इंजन इंस्टेंस |
-| `testDir`, `testMatch`, `testIgnore` | `tests`, प्रोजेक्ट रूट से ग्लॉब; शुरुआत में `!` से फ़ाइलें बाहर रखी जाती हैं |
+| `testDir`, `testMatch`, `testIgnore` | `tests`, प्रोजेक्ट रूट से ग्लॉब; हर `testIgnore` एंट्री शुरुआत में `!` वाली एंट्री बन जाती है। `tests` सिर्फ़ ग्लॉब स्ट्रिंग लेता है, इसलिए किसी RegExp `testMatch` या `testIgnore` को ग्लॉब के रूप में दोबारा लिखें |
+| `projects[].testMatch`, `testDir`, `testIgnore` | टारगेट पर [`tests`](/reference/config#targets), उसी तरह लिखा हुआ |
+| `projects[].grep`, `grepInvert` | टारगेट पर [`grep`](/reference/config#targets) और `grepInvert`, जो टेस्ट के टाइटल पाथ से मैच होते हैं; टैग चुनने वाला `grep: /@smoke/` बदलकर `--target <name> --tag smoke` हो जाता है |
 | `retries`, `workers`, `timeout` | वही नाम, [अलग डिफ़ॉल्ट](#defaults-that-differ) के साथ; `workers` एक इंटीजर है |
 | `expect.timeout`, `use.actionTimeout`, `globalTimeout` | `expect.timeout`, `actionTimeout`, `maxDuration`; `maxDuration` की घड़ी ऐप शुरू होने पर नहीं, टेस्ट शुरू होने पर चलती है |
 | `expect.toPass` | [`expect.toPass`](/reference/config#expect-topass) |
@@ -59,10 +61,10 @@ key देने पर एरर आता है, जिसमें सही
 | `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`, जहाँ `htmlReporter` `@e2e-dev/html-reporter` से आता है; साथ में `dot`, `line`, `json`, `markdown` और `ctrf` भी; `output`, डिफ़ॉल्ट `.e2e` |
 | `use.viewport`, `deviceScaleFactor`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | `web({ ... })` में वही key |
 | `use.hasTouch` | Chromium पर `web({ touchscreen: true })`; Firefox और WebKit कॉन्फ़िग लोड होते ही फ़ेल हो जाते हैं। [`touchscreen`](/reference/web#touchscreen) देखें |
-| `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, headers })` और `app: { url, basicAuth }`; `basicAuth` और `headers` सिर्फ़ ऐप के ऑरिजिन पर लागू होते हैं, [`credentialOrigins`](/reference/web#credentialorigins) से और ऑरिजिन जुड़ते हैं |
-| `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })`, सिर्फ़ chromium के लिए |
+| `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, app: { url, basicAuth, headers } })`। [`browser`](/reference/web#browser) `'chromium'`, `'firefox'`, `'webkit'` या कोई `BrowserProvider` हो सकता है। `app.basicAuth` और `app.headers` सिर्फ़ ऐप के ऑरिजिन पर लागू होते हैं, और [`app.credentialOrigins`](/reference/web#credentialorigins) से और ऑरिजिन जुड़ते हैं |
+| `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })` |
 | `use.trace`, `use.video` | `trace`, `video`: कॉन्फ़िग, टारगेट या टेस्ट पर एक मोड। `web({ screencast: { size } })` वीडियो का साइज़ तय करता है |
-| `use.permissions` | टारगेट पर `app.permissions`, [ब्राउज़र परमिशन देना](/web#granting-browser-permissions) देखें |
+| `use.permissions` | `web({ app: { permissions } })`, [ब्राउज़र परमिशन देना](/web#granting-browser-permissions) देखें |
 | `setup` प्रोजेक्ट से `use.storageState` | `session.save(name)` के साथ `test.setup`, फिर टेस्ट पर `{ session }`, [ऑथेंटिकेशन](/authentication) देखें |
 | तय वैल्यू के साथ `use.storageState: { cookies }` | फ़िक्स्चर में `context.setCookies(cookies)` |
 
@@ -154,7 +156,7 @@ bunx e2e run --last-failed --action-timeout 5000
 | `press(key)` | एक कैरेक्टर या [नेम्ड कीबोर्ड बटन](/reference/engine#keys) के लिए वही; कीबोर्ड कोड के लिए `focus()` के बाद `screen.keyboard.press` |
 | `innerText()`, `allInnerTexts()`, `scrollIntoViewIfNeeded()` | `textContent()`, `allTextContents()`, `scrollIntoView()` |
 | `textContent()`, `allTextContents()`, `inputValue()`, `getAttribute()`, `boundingBox()`, `isVisible()`, `isHidden()`, `isEnabled()`, `isDisabled()`, `isChecked()`, `waitFor({ state })` | वही |
-| `page.keyboard.press`, `type`, `down`, `up`; `page.mouse.move`, `wheel`, `down`, `up` | `screen.keyboard` और `screen.mouse` पर वही |
+| `page.keyboard.press`, `type`, `down`, `up`; `page.mouse.move`, `wheel`, `down`, `up` | `screen.keyboard` और `screen.mouse` पर वही; वेब पर `screen.mouse` `button`, `clickCount` या `steps` नहीं लेता |
 | `page.mouse.click(x, y)`, `page.mouse.dblclick(x, y)`, `page.dragAndDrop(source, target)` | `screen.tapAt({ x, y })`, `screen.doubleTapAt({ x, y })`, `source.dragTo(target)` |
 
 </Accordion>
@@ -204,7 +206,7 @@ bunx e2e run --last-failed --action-timeout 5000
 | `page.addInitScript()`, `page.emulateMedia({ colorScheme, reducedMotion })` | `context.addInitScript()` या `web({ initScripts })`; `context.emulateMedia()` |
 | `page.clock.install()`, `pauseAt()`, `runFor()`, `fastForward()`, `resume()`, `setFixedTime()`, `setSystemTime()` | `context.clock`, वही मेथड और आर्ग्युमेंट; यह हर टैब पर लागू होता है, Playwright के `context.clock` की तरह |
 | `context.addCookies()`, `cookies(urls)`, `clearCookies()` | `context.setCookies()`, `context.cookies(urls)`, `context.clearCookies()` |
-| `browserName` फ़िक्स्चर, `browser.browserType().name()`, `browser.version()` | [`context.metadata.browser`](/reference/web#metadata), `context.metadata.version`; बॉडी में `test.skip(context.metadata.browser === 'firefox', reason)` |
+| `browserName` फ़िक्स्चर, `browser.browserType().name()`, `browser.version()` | [`context.metadata.browser`](/reference/web#metadata), `context.metadata.version` |
 | `context.setOffline(true)` | [`context.setNetwork('offline')`](/reference/web#setnetwork), वापस आने के लिए `'online'` |
 | `request` फ़िक्स्चर: `get()`, `post()`, `put()`, `patch()`, `delete()`, `head()`, `fetch()` | [`request`](/reference/request) पर वही: `data` के लिए `{ json }` (यह `undefined` वैल्यू या `Date` नहीं लेता), `params` के लिए `{ params }` (यह `undefined`, `NaN` या `Infinity` वैल्यू रिजेक्ट करता है, जहाँ Playwright `undefined` छोड़ देता है और बाकी दोनों को टेक्स्ट में भेजता है, और यह URL की अपनी क्वेरी को वैसा ही रखता है, जबकि Playwright ऑब्जेक्ट मिलने पर उसे फिर से एन्कोड करता है), `form` के लिए `{ body: new URLSearchParams(...) }`, `multipart` के लिए `{ body: formData }`, `data` में `Buffer` के लिए `{ body: buffer }` (बिना `content-type` के, जबकि Playwright `application/octet-stream` भेजता है), `maxRedirects: 0` के लिए `{ redirect: 'manual' }`, `failOnStatusCode` के लिए [`expect(response).toBeOK()`](/reference/expect#tobeok) (यह सिर्फ़ 2xx पर पास होता है, इसलिए `redirect: 'manual'` से मिला 3xx इस पर फ़ेल होता है जबकि Playwright इसे पास करता है), `headers.get(name)` और सिंगल-यूज़ बॉडी वाला Fetch [`Response`](/reference/request#response)। यह कॉल के बीच कुकी सेव नहीं रखता: `headers` में टोकन या सेशन कुकी पास करें। |
 | `page.request`, जो पेज की कुकी शेयर करता है | `context.cookies(url)` से मिले `cookie` हेडर के साथ `request`, [साइन-इन की हुई रिक्वेस्ट](/api-testing#signed-in-requests) देखें |
@@ -323,7 +325,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | `page.on('request')`, `page.requests()`, `response.ok()` | मेल खाने वाली रिक्वेस्ट रिकॉर्ड करने, `tracker.requests()` देखने, एक्शन के बाद `tracker.waitFor()` से इंतज़ार करने, या `await expect.poll(() => tracker.count).toBe(n)` से कॉल गिनने के लिए [`context.trackRequests(pattern?)`](/reference/web#trackrequests) इस्तेमाल करें। आने वाली किसी एक रिक्वेस्ट के लिए `context.waitForRequest` या `context.waitForResponse` इस्तेमाल करें। `response.ok()` के लिए `expect(response).toBeOK()` इस्तेमाल करें, या `ok` प्रॉपर्टी पढ़ें। `@e2e-dev/web` के पुराने वर्शन में `ok` अनसेट रह सकता है। दोनों सिर्फ़ 200 से 299 स्टेटस पर ही पास होते हैं, जबकि Playwright का `ok()` स्टेटस `0` पर भी पास होता है |
 | `route.fulfill({ response })`, `route.abort(code)`, `route.fetch(options)`, `request.postDataJSON()` | `route.fetch()` से `status`, `headers` और `body` लेकर `route.fulfill()` को पास करें। `postDataJSON()` के लिए `WebRequest` पर `postData` पढ़ें: बॉडी न होने पर यह `undefined` होता है, जबकि Playwright `null` लौटाता है; JSON के लिए `JSON.parse` करें, फ़ॉर्म के लिए `Object.fromEntries(new URLSearchParams(postData))` |
 | `page.addLocatorHandler()` | `beforeEach` में ओवरले बंद करें, या `context.setCookies` से उसकी कंसेंट कुकी सेट करें |
-| `setGeolocation()`, `grantPermissions()` | `context.addInitScript` स्टब; टारगेट पर `app.permissions` |
+| `setGeolocation()`, `grantPermissions()` | `context.addInitScript` स्टब; `web()` में `app.permissions` |
 | `ignoreHTTPSErrors`, `proxy`, `channel`, `launchOptions` | ऐप को `http` पर सर्व करें; ब्राउज़र खुद शुरू करें और `web({ connect })` से अटैच करें |
 
 </Accordion>
@@ -334,13 +336,12 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | `testInfo.attach()` | `screen.screenshot(label)` स्क्रीनशॉट अटैच करता है |
 | `test.info()`, हुक और फ़िक्स्चर में `testInfo`, `annotations` | आपका अपना फ़िक्स्चर या मॉड्यूल स्टेट; टाइटल में इश्यू id या एक टैग |
 | `mergeTests()` | `extend` कॉल की एक चेन |
-| `projects[].testMatch`, `testDir`, `testIgnore`, `grep` | टेस्ट पर `platforms` या टैग, या हर टारगेट के लिए एक रन |
 | `--ui`, `npx playwright show-report`, `--reporter html` | `--watch --headed`; `npx e2e report` (`htmlReporter()` से लिखी `<output>/report.html` खोलता है) |
 | `test.describe.fixme()`, `test.fixme(title, details, body)` | टेस्ट या ग्रुप पर `{ timeout }` या `{ skip: 'fixme' }`, साथ में details के `tags` (रिपोर्ट में स्किप की वजह `fixme` नहीं, `explicit` दिखती है) |
 | `test.skip(callback, description)`, `test.fixme(callback, description)` | बॉडी के अंदर `test.skip(condition, reason)` या `test.fixme(condition, reason)`, या टेस्ट पर `platforms` |
 | `failOnFlakyTests`, `use.navigationTimeout`, `--timeout`, `--quiet` | `report.json` में `run.summary.flaky`; `screen.navigate(url, { timeout })`; कॉन्फ़िग में `timeout` |
 | `blob` रिपोर्टर और `merge-reports` | [`e2e merge-reports`](/reference/cli#e2e-merge-reports) हर शार्ड की पूरी हो चुकी रिपोर्ट डायरेक्टरी पढ़ता है |
-| Playwright Docker इमेज | `@e2e-dev/web` जिस `playwright-core` वर्ज़न को पिन करता है उसकी इमेज, या `npx @e2e-dev/web install chromium --with-deps` |
+| Playwright Docker इमेज | अपनी इमेज में `npx @e2e-dev/web install chromium --with-deps` चलाएँ |
 | फ़ाइल या describe में `test.use({ ... })` | ग्रुप पर रनर ऑप्शन, टारगेट पर इंजन ऑप्शन, रनटाइम पर `context.setViewport` |
 | `projects[].dependencies`, `teardown` | साइन इन के लिए टॉप-लेवल `test.setup`; रन के आसपास एक स्क्रिप्ट |
 | `github` रिपोर्टर | `github()` पुल रिक्वेस्ट पर कमेंट पोस्ट करता है |
@@ -381,7 +382,7 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 | `{ force: true }`, `{ trial: true }` | `click({ position })` एक्शनबिलिटी जाँच छोड़ देता है; ट्रायल के लिए `toBeVisible()` और `toBeEnabled()` |
 | `ariaSnapshot()`, `toMatchAriaSnapshot()`, `toMatchSnapshot()` | `expect(await screen.tree()).toContain(...)`; एक फ़िक्स्चर फ़ाइल और `toEqual` |
 | `keyboard.insertText()`, `<label>` पर `inputValue()` | `fill()`; `getByLabel` से ढूँढा गया खुद कंट्रोल |
-| `use.connectOptions`, ट्रेस मोड `retain-on-first-failure` और `retain-on-failure-and-retries` | CDP पर `web({ connect })`, सिर्फ़ chromium; `retain-on-failure` |
+| `use.connectOptions`, ट्रेस मोड `retain-on-first-failure` और `retain-on-failure-and-retries` | CDP पर `web({ connect })` और `trace: 'retain-on-failure'` |
 
 ## जानबूझकर रखे गए फ़र्क
 
@@ -416,10 +417,10 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 - सेशन एक रन तक चलते हैं। `test.setup` स्टेट को एक नाम से सेव करता है और
   `{ session }` उसे रिस्टोर करता है। फ़ाइल एन्क्रिप्ट होती है और क्लीनअप पर डिलीट
   हो जाती है, इसलिए दोबारा इस्तेमाल के लिए कोई `.auth/user.json` नहीं होती।
-- टेस्ट को सीधे रॉ `Page` नहीं मिलता, क्योंकि उस पर की गई Playwright कॉल रिकॉर्ड,
-  छिपाई या मास्क नहीं होतीं। [`surfaceOf(context)`](/reference/web#surfaceof) को
-  सिर्फ़ एक स्पष्ट एस्केप हैच के रूप में इस्तेमाल करें, जो किसी ख़ास Firefox या
-  WebKit `context` से जुड़ा होता है (Chromium पर यह `undefined` लौटाता है)।
+- `web()` Chromium, Firefox और WebKit को सीधे CDP पर चलाता है। टैब के CDP सेशन
+  के लिए [`surfaceOf(context)`](/reference/web#surfaceof) पर `page()` कॉल करें,
+  Playwright के `context.newCDPSession(page)` की तरह। सीधी CDP कॉल रिकॉर्डिंग,
+  रेडैक्शन और मास्किंग को छोड़ देती हैं।
 
 ## अलग डिफ़ॉल्ट
 
@@ -436,14 +437,14 @@ export const test = base.extend<{ accountPage: AccountPage }>({
 ## Electron ऐप्स
 
 जो टेस्ट सूट Playwright के `_electron` से किसी Electron ऐप को चलाता है, वह वेब
-इंजन नहीं बल्कि [Electron इंजन](/electron) पर जाता है: `engine: electron()` और
-`app: { appPath: '.' }` वाला टारगेट, और `@e2e-dev/electron` से `test`।
-`npx e2e init --yes --gateway <id> --engine electron` वही कॉन्फ़िग और एक उदाहरण
-टेस्ट लिख देता है।
+इंजन नहीं बल्कि [Electron इंजन](/electron) पर जाता है:
+`engine: electron({ app: { appPath: '.' } })` वाला टारगेट, और `@e2e-dev/electron`
+से `test`। `npx e2e init --yes --gateway <id> --engine electron` वही कॉन्फ़िग और
+एक उदाहरण टेस्ट लिख देता है।
 
 | Playwright | e2e |
 | --- | --- |
-| फ़िक्स्चर में `_electron.launch({ args })`, `electronApp.firstWindow()` | टेस्ट की शुरुआत में `await app.open()`। जो आर्ग्युमेंट ऐप पढ़ता है, और Chromium स्विच, वे टारगेट के `app.launchArguments` में जाते हैं, हर टेस्ट के लिए एक जैसे |
+| फ़िक्स्चर में `_electron.launch({ args })`, `electronApp.firstWindow()` | टेस्ट की शुरुआत में `await app.open()`। जो आर्ग्युमेंट ऐप पढ़ता है, और Chromium स्विच, वे `electron({ app: { launchArguments } })` में जाते हैं, हर टेस्ट के लिए एक जैसे |
 | एक टेस्ट की वैल्यू के साथ `_electron.launch({ args, env })`, लॉन्च से पहले भरी हुई डेटा डायरेक्टरी | `await app.open({ launchArguments, env })` और `app.userDataDir`, [हर टेस्ट के लिए आर्ग्युमेंट](/electron#launch-with-per-test-arguments) देखें। ऐप रनर का एनवायरनमेंट इनहेरिट नहीं करता: वह जो वेरिएबल पढ़ता है, जैसे `PLAYWRIGHT_TEST`, उसका नाम `electron({ env })` में लिखें |
 | `electronApp.evaluate(fn, arg)` | `app.evaluate(fn, arg)` |
 | रेंडरर में `page.evaluate(fn, arg)`, `page.reload()`, `page.url()` | विंडो की स्क्रीन पर `screen.evaluate(fn, arg)`, `reload()`, `url()` |

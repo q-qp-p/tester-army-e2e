@@ -26,7 +26,7 @@ import { gateway, tool } from 'ai';
 import { z } from 'zod';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       model: gateway('openai/gpt-6-luna-fast'),
@@ -108,7 +108,7 @@ const scripted: StepExecutor = {
 };
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: { default: { executor: scripted } },
 } satisfies E2EConfig;
 ```
@@ -118,11 +118,13 @@ export default {
 | メンバー | 内容 |
 | --- | --- |
 | `ctx.step` | `kind`、指示、パラメーター、試行のタイムライン内の `index`。指示やパラメーター内の設定済みシークレットは `<secret:name>` になります。`secrets.get()` のハンドルは名前だけのプレースホルダーとして届き、`typeSecret` が入力します |
-| `ctx.observe({ tree, pixels })` | 機密情報を秘匿した画面テキスト。任意でノードツリーとマスキング済みスクリーンショットも含む |
+| `ctx.observe({ tree, pixels })` | 機密情報を秘匿した画面テキスト。任意でノードツリーとスクリーンショットも含む |
 | `ctx.actions` | 検証・記録される操作: `tap`、`doubleTap`、`longPress`、`secondaryTap`、`hover`、`type`、`typeSecret`、`press`、`select`、`check`、`drag`、`scrollTo`、`scrollUntil`、`upload`、`scroll`、`navigate`、`back`、`resize`、`switchTab`、`closeTab`、および以下の座標・キーボード操作 |
 | `ctx.target` | ターゲットの `name`、`platform`、エンジンが対応する操作を示す `verbs`。モデルにはこれらだけを提供します。`tap`、`doubleTap`、`secondaryTap` が `{ modifiers }` を受け取れる場合、`tapModifiers` は true です |
 | `ctx.signal` | キャンセル、ステップの期限、その他の強制停止で中断されます。期限を無視する処理は止められません |
 | `ctx.replayedPrefix` | キャッシュのリプレイがステップの一部を先に実行した場合に設定。[リプレイキャッシュ](#replay-cache)を参照 |
+| `ctx.recordChecks(proposal)` | ステップを記録できる場合に設定。モデルが提案したチェックを [`verify`](#the-verdict) のエントリーに変換するか、拒否理由を示す文字列を返します |
+| `ctx.verifyOnly` | ステップが画面の読み取りと[判定](#the-verdict)の返却だけを行える場合に `true`。すべての操作が拒否されます |
 | `ctx.model`, `ctx.providerOptions` | 設定されている場合、エージェントのモデルと `providerOptions` |
 | `ctx.agentContext` | エージェントの `context` とテストの `agentContext` を合わせたもの |
 | `ctx.ledger` | テストの完了済みステップ |
@@ -131,6 +133,8 @@ export default {
 | `ctx.attachTranscript(text)` | `--debug` 時にモデルのトランスクリプトを `log` アーティファクトとして添付。最後に 1 回呼び出します |
 | `ctx.attachTurns(turns)` | モデルのターン（`{ index, calls, outcome }`）を短縮した記録としてステップに保持。失敗したステップの下に直近のものを表示します |
 | `ctx.attachScreenshot(pixels, label)` | 観測した画像をステップの `screenshot` アーティファクトとして保持し、レポート内の ID を返します |
+
+[新しい入力](/reference/agent#unique)には、`ctx.step.inputParams` の JSON Pointer を `ctx.actions.typeParam({ id }, '/owner/name')` に渡します。通常の入力と同じ `type` 動詞を使います。直接入力できた場合は `'filled'`、キーボード入力が必要だった場合は `'keyboard'` を返します。キーボードへのフォールバックと、`actions.type()` への文字列コピーはどちらもリプレイを防ぎます。
 
 `tapAt(point)` と `hoverAt(point)` は、エンジンの座標操作を呼び出します。座標操作がない場合は、その地点にある、観測で列挙されたコントロールを操作します。`dragAt(from, to)` は、エンジンの `dragTo` ポインター操作で 2 点間をドラッグします。それがなくても `dragTo` 操作に対応するエンジンなら、2 点がそれぞれ別の列挙済みコントロール上にあるときに ID でドラッグします。それ以外の `dragAt` は `UNSUPPORTED_CAPABILITY` で失敗します。`swipeAt(from, to)` は、`swipeTo` ポインター操作で 2 点間をスワイプします。始点は `tapAt` の座標と同様に記録され、リプレイではそこからの軌跡を保持します。`hitTest(point)` は操作せずに、その座標のコントロールを探します。キーボードに対応するエンジンには、フォーカス中のコントロール向けの `typeText`、`pressKey`、`dismissKeyboard` が加わります。`upload(target, paths)` はプロジェクト相対パスと、[アップロードポリシー](/reference/agent#action-tools)にある `sample:` ファイルを受け取ります。プロジェクトルート外や隠しパスは `POLICY_DENIED`、存在しないファイルは `INVALID_ARGUMENT` で拒否します。
 
@@ -162,11 +166,19 @@ const own: StepExecutor = {
 
 要約とともに `passed`、`failed`、`blocked` を返します。`blocked` にはエラーコードが必要で、`passed` には付けません。コードの一覧は[エージェントステップの仕組み](/agent-steps#how-a-step-ends)にあります。`STEP_BUDGET_EXHAUSTED`、`STEP_TIMEOUT`、`CANCELLED` は、それぞれ予算を使い切った、期限を過ぎた、テストがキャンセルされた場合にだけ返してください。その他の使い方や、コード付きの成功判定は、ランナーが `MODEL_OUTPUT_INVALID` で拒否します。
 
-エグゼキューター自身がモデルを動かす場合、`e2e/agent` の `createVerdictTool(ctx.step.kind)` が組み込みエージェントの `complete_step` に相当します。モデルにその `tool` と `VERDICT_RULES` を渡し、`verdict()` を返してください。`act` ステップでは、このツールは失敗判定から `ASSERTION_INCONCLUSIVE` を取り除きます。
+エグゼキューター自身がモデルを動かす場合、`e2e/agent` の `createVerdictTool(ctx.step.kind, { checks: ctx.recordChecks ?? false })` が組み込みエージェントの `complete_step` に相当します。モデルにその `tool` と `VERDICT_RULES` を渡し、`verdict()` を返してください。`act` ステップでは、このツールは失敗判定から `ASSERTION_INCONCLUSIVE` を取り除きます。
+
+成功した `act` 判定には、ステップが機能したことを証明する[リプレイチェック](/cache#replay-checks)の配列 `verify` を含められます。e2e は記録を保存する前にそれらを画面に対してテストし、有効なチェックがないステップはキャッシュしません。
+
+`ctx.recordChecks` を使うと、モデルは `complete_step` で `{ node: "n42", check: "exact", expected: "Order confirmed" }` のようなチェックを送信できます。ランナーは観測したノードをロケーターに解決します。チェックが拒否された場合、判定は修正可能な状態のままになります。エージェントは結果をもう一度確認できますが、操作を繰り返すことはできません。記録せずに成功ステップを終えるには `verify` を省略します。`StepVerdict` を直接返すエグゼキューターは、`e2e` の `ReplayCheck` 型の永続的なロケーターを `verify` に指定する必要があります。
+
+`decisionExecutor` はこのチェックに表示中のテキストを 1 つ選びます。ステータス・アラート・ログメッセージ、見出し、またはテスト ID を持つ要素上の 120 文字以下のテキストが対象です。
+
+`ctx.verifyOnly` が true のときは、現在の画面を確認して判定を返してください。操作を繰り返さないでください。リプレイは最初の操作の前、操作の途中、または最後の操作の後で止まることがあります。実行済みの内容は `ctx.replayedPrefix` で確認してください。
 
 ## リプレイキャッシュ
 
-`StepExecutor` の `cache` は、`act` ステップで[リプレイキャッシュ](/cache)をどう使うかを設定します。`assert` ステップはキャッシュされません。
+`StepExecutor` の `cache` は、`act` ステップで[リプレイキャッシュ](/cache)をどう使うかを設定します。カスタムエグゼキューターは常に自身の `assert` ステップを実行します。[アサーションチェックの再利用](/cache#assertion-checks)ができるのは組み込みのジャッジだけです。
 
 デフォルトの `'inherit'` は設定済みのキャッシュモードに従い、記録済みのステップは `runStep` を呼ばずに再生されます。`'off'` は再生も記録も行いません。エグゼキューター自身の履歴やメモリーを正とする場合に使ってください。
 
@@ -176,9 +188,9 @@ const own: StepExecutor = {
 
 ## ページを直接操作する
 
-カスタムエグゼキューターでは `ctx.actions` を使ってください。エグゼキューターの `ctx` はエージェントステップを表すものであり、Playwright のページは公開しません。
+カスタムエグゼキューターでは `ctx.actions` を使ってください。エグゼキューターの `ctx` はエージェントステップを表すものであり、ブラウザのページは公開しません。
 
-Firefox や WebKit のテストで Playwright に直接アクセスするには、テストの `context` を [`surfaceOf(context)`](/reference/web#surfaceof) に渡します（CDP でブラウザを直接駆動する Chromium では `undefined` を返します）。1 つのエンジンが複数のコンテキストを同時に処理できるため、エンジンだけでは該当するページを特定できません。Playwright の直接呼び出しは、操作の認可とリプレイを通過しません。
+Web テストで Chromium、Firefox、WebKit の `CdpLiveSurface` を取得するには、[`surfaceOf(context)`](/reference/web#surfaceof) を使ってください。CDP の直接呼び出しは、操作の認可とリプレイを通過しません。
 
 ## プロバイダーキー
 
@@ -186,7 +198,7 @@ Firefox や WebKit のテストで Playwright に直接アクセスするには�
 
 | 関数 | 用途 |
 | --- | --- |
-| `registerProviderKey(name, value)` | エージェント自身のログインファイルから読み込むなど、一覧にある環境変数に含まれないログイン用キーを登録します。以降は `<secret:name>` として表示されます。`name` には英数字、`_`、`.`、`-` が使えます。20 文字未満、8,192 文字超、または文字列でない値はそのままにされます。 |
+| `registerProviderKey(name, value)` | エージェント自身のログインファイルから読み込むなど、一覧にある環境変数に含まれないログイン用キーを登録します。以降は `<secret:name>` として表示されます。`name` には英数字、`_`、`.`、`-` が使えます。20 文字未満、または文字列でない値はそのままにされます。 |
 | `registerProviderKeys(env)` | 実行自身の環境以外でエージェントを起動する際、その環境にある一覧対象の変数を登録します。 |
 | `redactSecrets(text)` | 返す前に切り詰めたり保持したりするテキストを秘匿します。先に秘匿してください。キーの半分だけでは一致しなくなります。 |
 | `redactProviderKeys(text)` | `answer` の質問など、実行がすでに秘匿したテキストを送出直前に秘匿します。対象はその時点で既知のプロバイダーキーだけです。 |

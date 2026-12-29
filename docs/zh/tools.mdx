@@ -34,7 +34,7 @@ const seedCart = defineTool(
 );
 
 export default {
-  targets: [{ engine: web(), app: { url: APP_URL } }],
+  targets: [{ engine: web({ app: { url: APP_URL } }) }],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: { seedCart } } },
 } satisfies E2EConfig;
 ```
@@ -51,10 +51,10 @@ await expect(screen.getByText('Order confirmed')).toBeVisible();
 智能体最多读取工具结果中的 400 行或 16 KiB，并会收到截断提示。更大的对象结果会以截断在 16 KiB 的 JSON 文本传给智能体，除非工具的 `toModelOutput` 对其进行了渲染。
 
 <Note>
-避免将自定义工具命名为内置操作（`tap`、`screenshot`、`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording` 或 `report_finding`），因为保留名称会导致配置校验失败。请始终使用 `defineTool` 包装工具，不要将智能体的 `tools` 与自定义 `executor` 组合使用。
+避免将自定义工具命名为内置操作（`tap`、`screenshot`、`complete_step`、`locate`、`run_code`、`test_lines`、`start_recording`、`stop_recording`、`report_finding` 或 `read_app_log`），因为保留名称会导致配置校验失败。请始终使用 `defineTool` 包装工具，不要将智能体的 `tools` 与自定义 `executor` 组合使用。
 </Note>
 
-不要将机密值写入工具定义中。智能体会在工具描述以及输入 schema 的 `description`、`title` 和 `$comment` 文本中看到 `<secret:name>` 来替代实际值。定义的其余部分（例如名称、字段名、允许的值和示例）会按原文发送。请参阅[脱敏的边界](/reference/security#where-redaction-stops)。
+不要将机密值写入工具定义中。智能体会在工具描述中看到 `<secret:name>` 来替代实际值。名称和整个输入 schema 会按原文发送。请参阅[脱敏的边界](/reference/security#where-redaction-stops)。
 
 ## 向单次调用传入工具
 
@@ -75,7 +75,7 @@ await agent.act('seed the cart with SKU {sku}, then check out', {
 
 | 注解 | 含义 |
 | --- | --- |
-| `mutates: true` | 更改状态。调用会在执行前占用步骤操作预算中的一个名额，无论成功与否，并与其他操作按顺序运行。[回放缓存](/cache)无法回放它，因此智能体会实时执行步骤的这一部分。 |
+| `mutates: true` | 更改状态。调用会在执行前占用步骤操作预算中的一个名额，无论成功与否，并与其他操作按顺序运行。[回放缓存](/cache)无法回放它，因此回放会在那里停止并交接给智能体。 |
 | `mutates: false` | 只读。运行时不占用操作名额，可以观察屏幕。[缓存运行](#cached-runs)会再次运行它。 |
 | `platforms: ['ios', 'android']` | 仅在这些平台上提供工具。省略后会在所有测试目标上提供工具。 |
 
@@ -109,8 +109,8 @@ const readCode = defineTool(
 
 要让只读工具保持可回放：
 
-- **使用稳定的普通 JSON 输入。** 传入在多次运行间保持不变的值，例如指令中的文本或 [`unique()`](/reference/agent#unique) 参数。以数字形式传入的 `unique()` 值会使该调用成为缺口，请以文本形式传入以保持步骤可回放。输入必须是最多 16 KB 的普通 JSON，每个字符串不超过 4,096 个字符，不包含类实例（例如 `Date`），也不包含从屏幕、截图或当前日期读取的值。否则 e2e 会将该调用记录为缺口并在此停止录制。
-- **返回稳定的普通 JSON 输出。** 省略每次运行都会变化且与步骤无关的字段，例如时间戳或生成的 ID。工具输出中的 [`unique()`](/reference/agent#unique) 值只有在作为完整字符串时才会跨运行匹配，作为较长字符串的一部分（如 `order-<id>`）时不会匹配。包含已配置机密值，或包含 JSON 无法表示的值（如循环引用或 `bigint`）的输出，会使该调用成为缺口。
+- **使用稳定的普通 JSON 输入。** 传入在多次运行间保持不变的值，例如指令中的文本或普通参数。将[新鲜输入](/reference/agent#unique)与项目工具混用的步骤不会被缓存，且每次运行都会调用模型。输入必须是最多 16 KB 的普通 JSON，每个字符串不超过 4,096 个字符，不包含类实例（例如 `Date`），也不包含从屏幕、截图或当前日期读取的值。否则 e2e 会将该调用记录为缺口并在此停止录制。
+- **返回稳定的普通 JSON 输出。** 省略每次运行都会变化且与步骤无关的字段，例如时间戳或生成的 ID。包含已配置机密值，或包含 JSON 无法表示的值（如循环引用或 `bigint`）的输出，会使该调用成为缺口。
 - **避免会强制产生缺口的选项和模式。** 对于带有 `needsApproval` 或 `toModelOutput` 的工具、没有 `inputSchema` 的工具、没有 `validate` 的 `jsonSchema()` schema、与操作或变更工具同时运行的调用，以及[自定义执行器](/executors#replay-cache)自带的工具，e2e 会将该调用记录为缺口并在此停止录制。
 
 <Accordion title="输入、输出与 schema 边界情况">
@@ -132,7 +132,7 @@ import { email } from './services/email.ts';
 
 export default defineConfig({
   services: { email },
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       model: gateway('openai/gpt-6-luna-fast'),
@@ -184,7 +184,7 @@ export default defineConfig({
 
 ## 从工具中观察
 
-只读工具可以通过 `getToolContext` 观察脱敏后的屏幕。此示例在像素可用时保存一张经过遮罩处理的截图，作为报告证据：
+只读工具可以通过 `getToolContext` 观察脱敏后的屏幕。此示例在像素可用时保存一张截图，作为报告证据：
 
 ```ts
 import { defineTool, getToolContext } from 'e2e/agent';
@@ -210,7 +210,7 @@ const captureEvidence = defineTool(
 );
 ```
 
-- `observe()` 返回脱敏后的文本快照。`tree: true` 添加节点树，`pixels: true` 添加经过遮罩处理的截图，遵循内置智能体的规则。
+- `observe()` 返回脱敏后的文本快照。`tree: true` 添加节点树，`pixels: true` 添加截图，遵循内置智能体的规则。
 - 在 `mutates: true` 的工具中，`observe()` 会失败并报 `POLICY_DENIED`。请在单独的只读工具中观察。
 - `attachScreenshot(pixels, label)` 将图像添加到步骤的产物中，并返回其产物 ID。重复使用同一标签会生成带编号的文件（`evidence-2.png`）。
 - [缓存运行](#cached-runs)会再次运行该工具，而它返回的 `evidence` ID 每次运行都会变化，因此回放会在该处停止。返回一个稳定的值（例如 `{ saved: true }`）即可让步骤保持可回放。

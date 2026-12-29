@@ -1,24 +1,31 @@
 ---
 title: वेब
-description: "@e2e-dev/web के साथ Chromium, Firefox या WebKit में वेब ऐप टेस्ट करें: अपने URL पर या रनर के शुरू किए डेव सर्वर पर, कई व्यूपोर्ट साइज़ पर।"
+description: "@e2e-dev/web के साथ Chromium, Firefox या WebKit में वेब ऐप टेस्ट करें।"
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
-keywords: [browser, Chromium, Firefox, WebKit, Safari]
+keywords: [browser, Chromium, Chrome, Firefox, WebKit, CDP]
 ---
 
-`@e2e-dev/web` आपके ऐप के URL पर ब्राउज़र में टेस्ट चलाता है।
-[रूट](/reference/web#route), [कुकीज़](/reference/web#setcookies),
-[डायलॉग](/reference/web#ondialog), और [डाउनलोड](/reference/web#waitfordownload)
-के लिए [वेब इंजन रेफ़रेंस](/reference/web) देखें।
+`@e2e-dev/web` बिना Playwright के सीधे CDP पर Chromium, Firefox, और WebKit में
+टेस्ट चलाता है। [रूट](/reference/web#route),
+[कुकीज़](/reference/web#setcookies), [डायलॉग](/reference/web#ondialog), और
+[डाउनलोड](/reference/web#waitfordownload) के लिए
+[वेब इंजन रेफ़रेंस](/reference/web) देखें।
+
+`web()` डिफ़ॉल्ट रूप से Chromium इस्तेमाल करता है, जो हेडलेस या हेडेड चलता है।
+macOS arm64, Linux x64, Linux arm64, या Windows x64 पर हेडलेस चलाने के लिए
+`web({ browser: 'firefox' })` या `web({ browser: 'webkit' })` सेट करें। पहले रन
+पर e2e कॉन्फ़िगर किया हुआ ब्राउज़र डाउनलोड कर लेता है। प्लेटफ़ॉर्म, डाउनलोड सोर्स,
+और CI सेटअप के लिए [ब्राउज़र इंस्टॉल करना](/reference/web#installing-browsers)
+देखें।
 
 ## अपना ऐप शुरू करना
 
-अपने ऐप का URL टारगेट के `app` में सेट करें। `screen.navigate('/path')` इसी URL
-के आधार पर रिज़ॉल्व होता है:
+अपने ऐप का URL `web()` को `app.url` में पास करें। `screen.navigate('/path')` इसी
+URL के आधार पर रिज़ॉल्व होता है:
 
 ```ts title="Target fragment"
-engine: web(),
-app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
+engine: web({ app: { url: process.env.APP_URL ?? 'http://localhost:3000' } }),
 ```
 
 URL में स्कीम न हो, तो HTTPS लगता है, या लूपबैक होस्ट के लिए HTTP। सादा HTTP
@@ -27,131 +34,116 @@ URL में स्कीम न हो, तो HTTPS लगता है, य�
 
 ### रनर से इसे शुरू करवाएँ
 
-`app.command` जोड़ दें, तो e2e आपका डेव सर्वर शुरू करता है, `app.url` के जवाब
-देने तक रुकता है, और रन ख़त्म होने पर उसे बंद कर देता है (फ़ेलियर या Ctrl-C पर
-भी):
+अपने डेव सर्वर को [`server()`](/reference/config#server) सर्विस के रूप में
+डिक्लेयर करें और उसे `app: { service }` से खोलें। e2e इसे किसी खाली पोर्ट पर शुरू
+करता है, जवाब देने तक इंतज़ार करता है, और रन ख़त्म होने पर बंद कर देता है (फ़ेलियर
+या Ctrl-C पर भी):
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 
-export default {
-  targets: [{
-    engine: web(),
-    app: {
-      url: process.env.APP_URL ?? 'http://localhost:3000',
-      command: {
-        executable: 'npm',
-        args: ['run', 'dev'],
-        reuseExisting: true,
-        log: '.e2e/logs/app.log',
-      },
-    },
-  }],
-} satisfies E2EConfig;
+export default defineConfig({
+  services: {
+    app: server({
+      executable: 'npm',
+      args: ({ port }) => ['run', 'dev', '--', '--port', String(port)],
+      log: '.e2e/logs/app.log',
+    }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
+});
 ```
 
 ```text
- ✓ target "web" command at http://localhost:3000/ ready 1.20s
+ service app  listening at http://127.0.0.1:53187/
+ service app  ready 1.20s
 ```
 
 | ऑप्शन | किस लिए |
 | --- | --- |
-| `reuseExisting: true` | किसी तय पोर्ट पर पहले से चल रहा सर्वर दोबारा इस्तेमाल करें, जैसे [MCP सेशन](/reference/mcp#running-tests-beside-a-session) का शुरू किया हुआ सर्वर। CI में e2e इस ऑप्शन को नज़रअंदाज़ करता है और अगर रेडीनेस URL पहले से जवाब दे रहा हो तो फ़ेल हो जाता है। कई चेकआउट के लिए [पोर्ट चुनने का काम रनर पर छोड़ें](#let-the-runner-pick-the-port)। |
-| `log` | stdout और stderr को प्रोजेक्ट-रिलेटिव फ़ाइल में सेव करें। स्टार्टअप टाइमआउट या अचानक बंद होने पर e2e सीमित रेडैक्शन के साथ हालिया आउटपुट दिखाता है। सेव की गई फ़ाइल अनरेडैक्टेड होती है। |
-| `env` | ऐप को वेरिएबल पास करें, या किसी ऐसे फ़ंक्शन से लौटाएँ जो आपकी [सर्विसें](/services) पढ़ता हो। |
+| `args`, `env` | `{ port, services }` वाले सिंक या एसिंक फ़ंक्शन से ऐप को पोर्ट पास करें। दोनों आपकी [सर्विसें](/services) पढ़ सकते हैं। |
+| `port` | ऐसे ऐप के लिए एक तय पोर्ट इस्तेमाल करें जो डायनामिक पोर्ट नहीं ले सकता। इसके बिना हर रन एक खाली पोर्ट चुनता है, ताकि कई चेकआउट एक साथ चल सकें। |
+| `reuseExisting: true` | तय `port` के साथ, वहाँ पहले से जवाब दे रहे सर्वर को दोबारा इस्तेमाल करें, जैसे [MCP सेशन](/reference/mcp#running-tests-beside-a-session) का शुरू किया हुआ सर्वर। CI में e2e इस ऑप्शन को नज़रअंदाज़ करता है और अगर रेडीनेस URL पहले से जवाब दे रहा हो तो फ़ेल हो जाता है। |
+| `log` | stdout और stderr को प्रोजेक्ट-रिलेटिव फ़ाइल में सेव करें। स्टार्टअप टाइमआउट या अचानक बंद होने पर e2e रजिस्टर किए गए सीक्रेट छिपाकर उसकी आख़िरी लाइनें दिखाता है। सेव की गई फ़ाइल अनरेडैक्टेड होती है। |
 | `inheritEnv` | e2e पूरा होस्ट एनवायरनमेंट पास नहीं करता। नाम या प्रीफ़िक्स से सेट वेरिएबल कॉपी करें: `['DATABASE_URL', 'STRIPE_*']`। `env` की बात ऊपर रहती है। |
+| `readyPath` | वह पाथ जिसे e2e जवाब मिलने तक पोल करता है, जैसे कोई हेल्थ एंडपॉइंट। डिफ़ॉल्ट `/` है। |
 | `startupTimeout` | धीमे ऐप के जवाब देने के लिए e2e कितनी देर इंतज़ार करे, इसे बढ़ाएँ। |
-| `app.readyUrl` | `app.url` की जगह किसी हेल्थ एंडपॉइंट की जाँच करने के लिए `command` के साथ सेट करें। |
 
 चलाने के नियम, डिफ़ॉल्ट एनवायरनमेंट और टाइमआउट, और लॉग के हिस्सों में क्या आता
-है व क्या छिपाया जाता है, इसके लिए [कमांड रेफ़रेंस](/reference/config#command)
+है व क्या छिपाया जाता है, इसके लिए [`server()` रेफ़रेंस](/reference/config#server)
 देखें।
 
 <Note>
-ऐप से पहले कोई डेटाबेस, API मॉक, या कोई दूसरी डिपेंडेंसी शुरू करने के लिए उसे
+ऐप से पहले कोई डेटाबेस, API मॉक, या कोई दूसरी डिपेंडेंसी शुरू करने के लिए उसे भी
 [सर्विस](/services) के रूप में जोड़ें।
 </Note>
 
-### पोर्ट चुनने का काम रनर पर छोड़ें
+### एक साथ कई चेकआउट
 
-बिना पोर्ट टकराए कई चेकआउट चलाने के लिए पोर्ट `0` इस्तेमाल करें। e2e कोई खाली पोर्ट
-चुनता है और `args` व `env` में `{port}` की जगह उसे रख देता है:
+<a id="let-the-runner-pick-the-port" />
 
-```ts title="Target fragment"
-engine: web(),
-app: {
-  url: 'http://127.0.0.1:0',
-  command: { executable: 'pnpm', args: ['dev', '--port', '{port}'], env: { PORT: '{port}' } },
-},
-```
+बिना `port` वाले `server()` को हर रन में एक खाली पोर्ट मिलता है, इसलिए चेकआउट
+कभी आपस में नहीं टकराते। रीप्ले कैश एंट्री पोर्ट पर नहीं, बल्कि `service:app` पर
+key बनाती हैं, इसलिए वे शेयर बनी रहती हैं।
 
-- `127.0.0.1` या `[::1]` लिखें, यानी वही पता जिस पर कमांड बाइंड करती है।
-  `localhost:0` रिजेक्ट हो जाता है।
-- टेस्ट असली पोर्ट वाला URL `app.baseUrl` से पढ़ते हैं।
-- पोर्ट बदलने पर भी कैश एंट्री वैलिड रहती हैं।
-- पोर्ट `0` के साथ `reuseExisting` काम नहीं करता।
 - Next.js डेव सर्वर को उस होस्ट के लिए `allowedDevOrigins` एंट्री चाहिए।
   [Next.js](/frameworks/nextjs#fix-next-js-problems) देखें।
 
-[फ़्री पोर्ट](/reference/config#free-ports) देखें।
+[पोर्ट](/reference/config#free-ports) देखें।
 
 ## प्रोटेक्टेड प्रीव्यू
 
-प्रोटेक्टेड प्रीव्यू खोलने या किसी टनल का वॉर्निंग पेज स्किप करने के लिए `headers`
-इस्तेमाल करें। उदाहरण के लिए, Vercel प्रीव्यू प्रोटेक्शन बाईपास हेडर लेता है:
+प्रोटेक्टेड प्रीव्यू खोलने या किसी टनल का वॉर्निंग पेज स्किप करने के लिए
+`app.headers` इस्तेमाल करें। उदाहरण के लिए, Vercel प्रीव्यू प्रोटेक्शन बाईपास हेडर
+लेता है:
 
 ```ts title="Target fragment"
+appIdentity: 'storefront',
 engine: web({
-  headers: {
-    'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+  app: {
+    url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
+    headers: {
+      'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+    },
   },
 }),
-app: {
-  url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
-  identity: 'storefront',
-},
 ```
 
-ब्राउज़र `headers` सिर्फ़ उन्हीं रिक्वेस्ट पर भेजता है जो `app.url` के ऑरिजिन से
-शुरू होती हैं, और किसी भी ऑरिजिन पर रीडायरेक्ट होने पर उन्हें बनाए रखता है। कोई
-दूसरा ऑरिजिन, जैसे उसी गेट के पीछे वाला API होस्ट, जोड़ने के लिए उसे
-`credentialOrigins` में लिखें
-([रिक्वेस्ट क्रेडेंशियल](/reference/security#request-credentials) देखें)। ngrok के
-लिए `'ngrok-skip-browser-warning': '1'` इस्तेमाल करें। `app.identity` सेट करने से
-प्रीव्यू URL बदलने पर भी रीप्ले कैश key स्थिर रहती हैं।
+ब्राउज़र `app.headers` सिर्फ़ `app.url` के ऑरिजिन को भेजता है, और रीडायरेक्ट उस
+ऑरिजिन से बाहर जाने पर उन्हें हटा देता है। कोई दूसरा ऑरिजिन, जैसे उसी गेट के पीछे
+वाला API होस्ट या रीडायरेक्ट टारगेट, जोड़ने के लिए उसे `app.credentialOrigins` में
+लिखें ([रिक्वेस्ट क्रेडेंशियल](/reference/security#request-credentials) देखें)।
+ngrok के लिए `'ngrok-skip-browser-warning': '1'` इस्तेमाल करें। प्रीव्यू URL
+बदलने पर भी रिकॉर्डिंग दोबारा इस्तेमाल करने के लिए टारगेट की `appIdentity` सेट करें।
 
 <Note>
-`headers` सेट करने पर ब्राउज़र का HTTP कैश बंद हो जाता है और सर्विस वर्कर ब्लॉक
-हो जाते हैं।
+`app.headers` सेट करने पर ब्राउज़र का HTTP कैश बंद हो जाता है और सर्विस वर्कर
+ब्लॉक हो जाते हैं।
 </Note>
 
 HTTP basic ऑथेंटिकेशन के लिए `app.basicAuth` सेट करें। यह `app.url` और
-`credentialOrigins` के किसी भी ऑरिजिन से आने वाले `401` का जवाब देता है (WebKit
-पर किसी भी ऑरिजिन से, अगर उनमें से कोई डिफ़ॉल्ट पोर्ट या IPv6 होस्ट इस्तेमाल करे)।
-पासवर्ड को `secrets` में डिक्लेयर करें और `secrets.get(name)` पास करें ताकि e2e
-उसे रिपोर्ट, लॉग और मॉडल इनपुट से बाहर रखे:
+`app.credentialOrigins` के किसी भी ऑरिजिन से आने वाले `401` का जवाब देता है।
+पासवर्ड एक सादी स्ट्रिंग है, और `web()` खुद ही उसे रिपोर्ट, लॉग और मॉडल इनपुट से
+बाहर रखता है:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
-import { secrets } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
     {
-      engine: web(),
-      app: {
-        url: 'https://staging.example.com',
-        basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      },
+      engine: web({
+        app: {
+          url: 'https://staging.example.com',
+          basicAuth: { username: 'preview', password: process.env.PREVIEW_PASSWORD },
+        },
+      }),
     },
   ],
-  secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
-
-सादी स्ट्रिंग वाला पासवर्ड भी चलता है, और ठीक उसी तरह छिपाया जाता है।
 
 ## व्यूपोर्ट
 
@@ -172,20 +164,21 @@ const app = { url: 'http://localhost:3000' };
 
 export default {
   targets: [
-    { name: 'desktop', engine: web(), app },
-    { name: 'tablet', engine: web({ viewport: { width: 820, height: 1180 } }), app },
-    { name: 'phone', engine: web({ browser: 'webkit', viewport: { width: 390, height: 844 } }), app },
+    { name: 'desktop', engine: web({ app }) },
+    { name: 'tablet', engine: web({ app, viewport: { width: 820, height: 1180 } }) },
+    { name: 'phone', engine: web({ app, viewport: { width: 390, height: 844 } }) },
   ],
 } satisfies E2EConfig;
 ```
 
 हर टेस्ट हर टारगेट पर चलता है, और हर टारगेट नाम के लिए अलग नतीजा आता है, जब तक
-उसका [`targets`](#scoping-a-test-to-one-size) ऑप्शन कुछ खास टारगेट न बताए। हर
-रीट्राई टारगेट के साइज़ से शुरू होता है।
+उसका [`targets`](#scoping-a-test-to-one-size) ऑप्शन कुछ खास टारगेट न बताए, या कोई
+टारगेट अपने खुद के [`tests`](/reference/config#targets), `grep`, या `grepInvert`
+न बताए। हर रीट्राई टारगेट के साइज़ से शुरू होता है।
 
 - एक साइज़ चलाने के लिए `npx e2e run --target phone` चलाएँ। `npx e2e list` से
   टेस्ट-टारगेट जोड़े देखें।
-- जिन टारगेट में एक ही `app.command` है, वे एक ही डेव सर्वर शेयर करते हैं।
+- जो टारगेट एक ही `app: { service }` खोलते हैं, वे एक ही डेव सर्वर शेयर करते हैं।
 - इसी लिस्ट में डिवाइस टारगेट भी रख सकते हैं।
   [मोबाइल इंजन रेफ़रेंस](/reference/mobile) देखें।
 
@@ -196,7 +189,7 @@ export default {
 दोनों तरफ़ से व्यूपोर्ट के दोगुने साइज़ के होते हैं:
 
 ```ts title="Target fragment"
-{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+{ name: 'retina', engine: web({ app, deviceScaleFactor: 2 }) }
 ```
 
 इस फ़ैक्टर से वह इमेज नहीं बदलती जिसे मॉडल पढ़ता है या जिसकी तुलना
@@ -210,7 +203,7 @@ export default {
 का पेज एक कोने में दिखता:
 
 ```ts title="Target fragment"
-{ name: 'window', engine: web({ viewport: null }), app }
+{ name: 'window', engine: web({ app, viewport: null }) }
 ```
 
 लोकल हेडेड लॉन्च छोटी विंडो खोलता है। होस्टेड ब्राउज़र वही विंडो साइज़ इस्तेमाल
@@ -283,25 +276,23 @@ Chromium पर टचस्क्रीन एम्युलेट करन�
 
 टारगेट जो परमिशन ग्रांट नहीं करता, हेडलेस Chromium उसे मना कर देता है, इसलिए
 क्लिक के बाद भी `navigator.clipboard.writeText` फ़ेल होता है। ऐप को क्लिपबोर्ड
-इस्तेमाल करने देने के लिए टारगेट पर उसे ग्रांट करें:
+इस्तेमाल करने देने के लिए उसे `web({ app })` में ग्रांट करें:
 
 ```ts
 {
-  engine: web(),
-  app: {
+  engine: web({ app: {
     url: 'http://localhost:3000',
     permissions: { 'clipboard-read': 'grant', 'clipboard-write': 'grant' },
-  },
+  } }),
 }
 ```
 
 - परमिशन उस टारगेट के हर पेज और ऑरिजिन पर लागू होती हैं।
 - वेब टारगेट सिर्फ़ `'grant'` लेते हैं (`'deny'` या `'reset'` पास करने के बजाय उस
   परमिशन को छोड़ दें)।
-- परमिशन के नाम Playwright की लिस्ट के मुताबिक हैं और ब्राउज़र के हिसाब से बदलते
-  हैं। [`permissions`](/reference/config#permissions) देखें।
-- `permissions: 'all'` वह हर परमिशन ग्रांट कर देता है जिसे टारगेट ब्राउज़र सपोर्ट
-  करता है।
+- [`permissions`](/reference/config#permissions) में नामों की लिस्ट है।
+- `permissions: 'all'` लॉन्च या कनेक्ट किए गए ब्राउज़र के लिए लिस्ट की गई हर
+  परमिशन ग्रांट कर देता है।
 
 ## पॉपअप या नए टैब के साथ काम करें
 

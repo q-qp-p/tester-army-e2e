@@ -15,7 +15,7 @@ import type { E2EConfig } from 'e2e';
 import { electron } from '@e2e-dev/electron';
 
 export default {
-  targets: [{ name: 'electron', engine: electron(), app: { appPath: '.' } }],
+  targets: [{ name: 'electron', engine: electron({ app: { appPath: '.' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -39,7 +39,7 @@ test('opens settings in its own window', async ({ app, context, screen }) => {
 
 ### オプション
 
-`electron(options)` は、エンジンが Electron を起動してウィンドウを読み取る方法を設定します。アプリ自体はターゲットの `app` で指定します。[テスト対象アプリ](#the-app-under-test)を参照してください。
+`electron(options)` は `app` でテスト対象アプリを受け取り、エンジンが Electron を起動してウィンドウを読み取る方法を設定します。[テスト対象アプリ](#the-app-under-test)を参照してください。
 
 ```ts
 electron({ executablePath: 'dist/mac/MyApp.app/Contents/MacOS/MyApp', env: { APP_ENV: 'test' } });
@@ -61,6 +61,7 @@ electron({ executablePath: 'dist/mac/MyApp.app/Contents/MacOS/MyApp', env: { APP
 
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
+| [`app`](#the-app-under-test) | `{ appPath?, launchArguments? }` | - |
 | [`executablePath`](#executablepath) | `string` | プロジェクトの `electron` |
 | [`env`](#env) | `Record<string, string>` | `{}` |
 | [`cwd`](#cwd) | `string` | プロジェクトルート |
@@ -75,11 +76,12 @@ readonly executablePath?: string | undefined;
 ```
 
 ```ts
-electron(); // default: the project's electron package
+electron({ app: { appPath: '.' } }); // default: the project's electron package
 electron({ executablePath: 'dist/win-unpacked/MyApp.exe' });
 ```
 
 - パッケージ済みアプリのバイナリ、または独自の Electron バイナリを指定します。相対パスはプロジェクトルートを基準に解決します。
+- `app.appPath` がない場合、このパスがアプリ名になるため、ターゲットの [`appIdentity`](/reference/config#appidentity) を設定しない限り OS ごとに別の記録になります。設定した場合でも、`file:` ウィンドウで記録されたステップはアプリが同じパスにある環境でのみリプレイされます。すべての OS で共通の `app://` URL であれば一致します。
 - macOS では `.app` ディレクトリではなく、バンドル内のバイナリを指定してください。
 - Windows ではフォルダーやショートカットではなく、アプリの `.exe` を指定してください。Squirrel インストーラー（`electron-winstaller`、Electron Forge のデフォルト）でインストールしたアプリは、`app-<version>` フォルダーの横に同名のランチャーを置きます。バージョンフォルダー内の `.exe` を指定してください。
 - デフォルトでは、Electron 45 以降の初回利用前のように `electron` パッケージのバイナリが存在しない場合、エンジンは最初のテストの前にダウンロードします。同じ `electron` パッケージを共有する実行は、そのダウンロード完了を待ちます（`ELECTRON_OVERRIDE_DIST_PATH` がそのパッケージの `dist` ディレクトリを指している場合も同様です）。別のインストール先を指すオーバーライドは直ちに起動します。バイナリのないオーバーライドディレクトリは、パッケージの `dist` でありインストールが未完了の場合を除き、ダウンロードせず `INVALID_CONFIG` で失敗します。パッケージ済みアプリは Electron 22 までさかのぼって動作します。
@@ -168,15 +170,14 @@ Electron 45 以降では `navigator.maxTouchPoints` は `1` を返し、それ�
 
 #### テスト対象アプリ
 
-アプリはターゲットの `app` で設定します。詳細は[テスト対象アプリ](/reference/config#the-app-under-test)を参照してください。
+`electron({ app })` はテスト対象アプリを受け取ります。各フィールドは[テスト対象アプリ](/reference/config#the-app-under-test)で説明しています。
 
 ```ts title="e2e.config.ts"
 export default {
   targets: [
     {
       name: 'electron',
-      engine: electron(),
-      app: { appPath: '.', launchArguments: ['--no-update-check'] },
+      engine: electron({ app: { appPath: '.', launchArguments: ['--no-update-check'] } }),
     },
   ],
 } satisfies E2EConfig;
@@ -186,19 +187,19 @@ export default {
 - [`app.launchArguments`](/reference/config#launcharguments) は、すべての起動に渡すスイッチを指定します。アプリ独自のスイッチや、`--lang=en-US` のような Electron・Chromium のスイッチを含められます。
 - アプリは自動では起動しません。テストではまず [`app.open()`](#open) を呼び出します。エンジンはウィンドウが読み込まれるのを待ちます。どのウィンドウでも対象になるため、スプラッシュ画面が先に閉じる場合もあります。その後、`screen` は読み込まれたウィンドウを参照し、テスト全体を通してそのウィンドウに留まります。`userDataDir` や `onDialog` の準備は起動前に済ませてください。
 - 各テストは専用の空のユーザーデータディレクトリで開始し、終了時にアプリを終了します。[`app.open({ restart: true })`](#open) は同じデータディレクトリで再起動し、`context.storage.clear()` はディレクトリを空にしてアプリを閉じた状態にします。
-- [`screen.back()`](/reference/screen#screen-back) はそのウィンドウの履歴の前のページを待ちます。前のページがなければ `ACTION_FAILED` で失敗します。`screen.navigate()` は `UNSUPPORTED_CAPABILITY` で拒否されます。
+- [`screen.back()`](/reference/screen#screen-back) はそのウィンドウの履歴の前のページを待ちます。前のページがないかページが読み込まれない場合は `ACTION_FAILED` で失敗します。`screen.navigate()` は `UNSUPPORTED_CAPABILITY` で拒否されます。
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
 | `INVALID_CONFIG` | 設定の読み込み時: `app.url`、`app.bundleId`、`app.permissions` が設定されている、`app.appPath` も `executablePath` もない、またはエンジンが所有するスイッチを `app.launchArguments` に含めている（[起動引数](#launch-arguments)を参照）。 |
 | `INVALID_CONFIG` | ワーカー起動時: `app.appPath` がバイナリで実行できるアプリを指していない。メッセージに原因を示します。 |
-| `APP_NOT_OPEN` | ウィンドウを開く前、または最初のウィンドウを開いた直後にアプリが終了した。アプリが stderr に出力した末尾の行をメッセージに引用します（500 文字を超える行は長さのみ表示）。 |
+| `APP_NOT_OPEN` | ウィンドウを開く前、または最初のウィンドウを開いた直後にアプリが終了した。アプリが stderr に出力した末尾の行をメッセージに引用します（500 文字を超える行は長さのみ表示し、別プロセスが stderr を開いたまま改行のない末尾行があるときも同様です）。 |
 | `APP_NOT_OPEN` | 起動時間内にページを読み込んだウィンドウがなかった（ウィンドウを開かなかった、何も読み込まなかった、または Electron が準備完了しなかった）。メッセージに原因を示し、macOS でキーチェーンのプロンプト待ちになっている場合は `--use-mock-keychain` を案内します。 |
 | `ENGINE_FAILURE` | OS がバイナリの起動を拒否した。 |
 
 #### 起動引数
 
-エンジンはすべてのアプリ起動時、ターゲットの `app.launchArguments` とテストの [`app.open({ launchArguments })`](#open) の前に独自のスイッチを渡し、macOS ではさらに後ろに 1 つ追加します。厳格な引数パーサーを持つアプリはこれらを許可する必要があります。
+エンジンはすべてのアプリ起動時、`app.launchArguments` とテストの [`app.open({ launchArguments })`](#open) の前に独自のスイッチを渡し、macOS ではさらに後ろに 1 つ追加します。厳格な引数パーサーを持つアプリはこれらを許可する必要があります。
 
 | スイッチ | 理由 |
 | --- | --- |
@@ -212,7 +213,7 @@ export default {
 | `--touch-events=enabled` | [`touchscreen`](#touchscreen) が `true` のときのみ。すべてのウィンドウで最初のスクリプトからタッチイベントを有効にします。 |
 | `-ApplePersistenceIgnoreState YES` | macOS のみ、ユーザー引数の後に追加します。エンジンが終了させたアプリに対してウィンドウ再オープン確認のモーダルダイアログが出ないようにするためです。macOS は 2 つの引数としてのみ読み取るため、アプリの `process.argv` の末尾は `-ApplePersistenceIgnoreState` と、スイッチではない `YES` で終わります。残りの引数をファイルや URL として開くアプリは両方をスキップしてください。 |
 
-`app.launchArguments` と `app.open({ launchArguments })` では、`--user-data-dir`、`--inspect`、`--inspect-brk`、`--inspect-brk-node`、`--inspect-port`、`--debug-port`、`--inspect-publish-uid`、`--remote-debugging-port`、`--remote-debugging-pipe` を設定できません。`-` や `--`（Windows では `/`）、大文字小文字にかかわらずエンジンが所有しています。
+`app.launchArguments` と `app.open({ launchArguments })` はどちらも NUL 文字を含まない文字列のリストを受け取ります。エンジンは、`--user-data-dir`、`--inspect`、`--inspect-brk`、`--inspect-brk-node`、`--inspect-port`、`--debug-port`、`--inspect-publish-uid`、`--remote-debugging-port`、`--remote-debugging-pipe` を `-` や `--`（Windows では `/`）、大文字小文字にかかわらず予約しています。
 
 #### 環境変数
 
@@ -230,16 +231,15 @@ export default {
 
 | コントラクトメンバー | Electron での挙動 |
 | --- | --- |
-| `observe` | `web()` と同じロールと名前でウィンドウのページを読み取ります。`screen` は最初のウィンドウ、エージェントはアクティブなウィンドウを対象にします。アプリのディレクトリ外の `file:` ページを表示するウィンドウは観測しません。[セキュリティ](#security)を参照してください。 |
+| `observe` | `web()` と同じロールと名前でウィンドウのページを読み取ります。`screen` は最初のウィンドウ、エージェントはアクティブなウィンドウを対象にします。 |
 | `perform` | `tap`、`doubleTap`、`multiTap`、`secondaryTap`、`longPress`、`fill`、`clear`、`press`、`check`、`uncheck`、`focus`、`blur`、`hover`、`scrollIntoView`、`selectOption`、パスまたはメモリ上のファイルを使う `setInputFiles`、`dragTo`、`swipe`（タップの `modifiers` 対応）。`scrollTo` は `UNSUPPORTED_CAPABILITY` です。`press` は名前付きキーと US キーボードの文字を受け付け、その他の文字は `UNSUPPORTED_CAPABILITY` です。 |
 | `performAt` | ウィンドウ上の座標に対する `tap`、`doubleTap`、`secondaryTap`、`longPress`、`hover`、`dragTo`、`swipe`、`swipeTo`。 |
 | `keyboard` | ウィンドウ内でフォーカスを持つ要素への `type` と `press`。[`screen.keyboard`](#keyboard) はその画面のウィンドウ、エージェントはアクティブなウィンドウを対象にします。 |
 | `screens` | 各ウィンドウは[テストの `context` の画面](/reference/context)として扱います。`context.screens()` と `context.waitForScreen()`、各画面の `title`、`url`、`locator`、`evaluate`、`isClosed`、`activate`、`close` が使えます。ウィンドウを開けるのはアプリだけなので `newScreen` はありません。`launch({ name })` は独自のユーザーデータディレクトリで 2 つ目のアプリプロセスを起動します。 |
 | `locate` | すべての `screen` クエリと、[`screen.locator()`](/reference/context#screen-locator) による CSS セレクター。 |
 | `measureViewportIntersection` | [`toBeInViewport`](/reference/expect#tobeinviewport)。 |
-| `validate` | [テスト対象アプリ](#the-app-under-test)を参照してください。 |
 | `back`、`openApp`、`closeApp`、`reset` | `app.open()` がアプリを起動し、`app.open({ restart: true })` が新規起動し、`app.close()` がアプリを終了します。エージェントはウィンドウを切り替え、最後の 1 つ以外を閉じられます。 |
-| `artifacts` | パスワードフィールドを黒塗りしたウィンドウのスクリーンショット（`fullPage` ではページ全体）、および `video/video.webm` 形式の動画。同じ試行の途中でテストが開始した録画は `video/video-part<n>.webm` になります。 |
+| `artifacts` | ウィンドウのスクリーンショット（`fullPage` ではページ全体）、および `video/video.webm` 形式の動画。同じ試行の途中でテストが開始した録画は `video/video-part<n>.webm` になります。 |
 | `storage` | 未宣言です。`test.setup` と `session:` は利用できません。 |
 
 </Fold>
@@ -306,7 +306,7 @@ await app.open({ restart: true }); // fresh, with the target's defaults
 | `cwd` | `string` | エンジンの `cwd` |
 | `timeout` | `number` | テストの `timeout` |
 
-- `launchArguments` はターゲットの `app.launchArguments` の後ろに追加します。
+- `launchArguments` はエンジンの `app.launchArguments` の後ろに追加します。
 - `env` はエンジンの [`env`](#env) に上書きします。`cwd` はエンジンの [`cwd`](#cwd) を置き換えます（絶対パスまたはプロジェクトルートからの相対パス）。
 - 上書きはその 1 回の起動だけに適用します。終了後の `app.open()` も `app.open({ restart: true })` も、ターゲットのデフォルトを使います。
 - アプリが起動中の場合、`launchArguments`、`env`、`cwd` には `restart: true` が必要です。
@@ -316,7 +316,7 @@ await app.open({ restart: true }); // fresh, with the target's defaults
 | `POLICY_DENIED` | オプションのどこかにシークレットが含まれている。 |
 | `INVALID_ARGUMENT` | オプションがオブジェクトではない、またはこれら 5 つ以外のオプション名を含む。 |
 | `INVALID_ARGUMENT` | アプリ起動中に `restart: true` なしで起動オプションを指定した。 |
-| `INVALID_ARGUMENT` | `launchArguments` が文字列の配列ではない、またはエンジンが所有するスイッチを設定している（[起動引数](#launch-arguments)を参照）。 |
+| `INVALID_ARGUMENT` | `launchArguments` は NUL 文字やエンジンが所有するスイッチを含まない文字列のリストである必要があります（[起動引数](#launch-arguments)を参照）。 |
 | `INVALID_ARGUMENT` | `env` が変数名から文字列値へのオブジェクトではない、空の変数名や `=` を含む変数名がある、または大文字小文字を問わず `ELECTRON_RUN_AS_NODE` や `NODE_OPTIONS` を設定している。 |
 | `INVALID_ARGUMENT` | `cwd` が空でない文字列ではない、またはディレクトリではないパスを指定している。 |
 
@@ -442,7 +442,7 @@ expect(file.suggestedFilename).toBe('report.csv');
 ```
 
 - アプリが保存したファイルの絶対パス `path` と `suggestedFilename` を返します。レポートには `download` 成果物としてコピーを保持します。
-- エンジンはダウンロードを自分の Downloads フォルダーではなく、テストの[ユーザーデータディレクトリ](#userdatadir)内の `Downloads` フォルダーに保存します。起動時にそこにあったファイル、アプリ自身が書き込んだファイル、または別のダウンロードによってすでに同じ名前が使われている場合は、`note (1).txt` のように連番を付けます。Electron 32 より古いバージョンでは、起動時にあったファイルとダウンロードだけを認識します。アプリが独自の `will-download` ハンドラーで設定したパスは連番を付けずそのまま使います。アプリの最初のウィンドウが読み込まれる前に始まったダウンロードはアプリの本来の保存先へ保存され、`waitForDownload` には見えません。
+- エンジンはダウンロードを自分の Downloads フォルダーではなく、テストの[ユーザーデータディレクトリ](#userdatadir)内の `Downloads` フォルダーに保存します。起動時にそこにあったファイル、アプリ自身が書き込んだファイル、または別のダウンロードによってすでに同じ名前が使われている場合は、`note (1).txt` のように連番を付けます。Electron 32 より古いバージョンでは、起動時にあったファイルとダウンロードだけを認識します。255 バイトを超えるファイル名は拡張子を保ったまま収まるように短縮され、`suggestedFilename` には元の完全な名前が残ります。アプリが独自の `will-download` ハンドラーで設定したパスは連番を付けずそのまま使います。アプリの最初のウィンドウが読み込まれる前に始まったダウンロードはアプリの本来の保存先へ保存され、`waitForDownload` には見えません。
 - 待機時間にはトリガー自身の実行時間も含まれます。トリガーが例外を投げた場合はそのエラーで失敗します。
 
 | 投げるエラー | 発生条件 |
@@ -549,7 +549,7 @@ await screen.keyboard.type('hello');
 - 入力はその画面のウィンドウ内でフォーカスを持つ要素へ送ります。要素を名前で指定できる場合は `locator.press()` と `locator.fill()` を使ってください。
 - `press` は修飾キー付きの 1 キーを受け取ります。`down` は `up` で離すまで 1 キーを押し続けます。どちらも修飾キーなしの 1 キーを受け取り、押し続けている修飾キーはウィンドウをまたいでも後続のキーやマウスイベントに適用されます。`up` はその画面のウィンドウにキーアップイベントを送り、キーを押したすべてのウィンドウが閉じるかクラッシュするとキーは解放されます。1 つのキーボードがすべてのウィンドウで共有されており、押されているキーをどのウィンドウで押しても解放されます。`ShiftRight` が押されている間に `ShiftLeft` を離しても `Shift` は押されたままになり、修飾なしの `Shift` を離すと両方解放されます。押し続けている `Shift` は `press` や `type` に渡した文字をシフトしません（`'a'` や `'1'` ではなく `'A'` や `'!'` を渡してください）。例外はネイティブのキー送信で、macOS を経由するため押されている `Shift` がキーをシフトし、`press('1', { native: true })` は `!` を入力します。
 - `type` はプレーンテキストを `delay` ミリ秒（デフォルト: 0）間隔で 1 キーずつ入力します。`insertText` は IME の確定のようにキーイベントなしで入力イベントだけを送ります。
-- `press` と `type` は[コアのキーボード](/reference/screen#keyboard)の代わりにこのキーボード独自の実装が使われ、テストがまだアプリを起動していない場合は各呼び出しが先にアプリを起動します。
+- `press` と `type` は[コアのキーボード](/reference/screen#keyboard)の代わりにこのキーボード独自の実装が使われます。
 - ページが処理するショートカットは動作します。メニューのアクセラレーターは動作せず、`before-input-event` にもキーは届きません（`press` に `{ native: true }` を渡した場合を除く）。それ以外の場合は [`menu`](#menu) または [`evaluate`](#evaluate) でメニュー項目を実行してください。
 - `press(key, { native: true })` は実際のキーボードのように macOS 経由でその画面の OS ウィンドウへキーを送るため、メニューのアクセラレーターが反応し、`before-input-event` にもキーが届きます。アプリがバックグラウンドにある場合はメニューだけが受け取ります。macOS のみで動作し、デスクトップエンジンのネイティブドライバー（このパッケージとともにインストールされる `@e2e-dev/desktop-darwin-arm64` または `-x64`）経由で、e2e を起動するアプリへのアクセシビリティ権限が必要です。ウィンドウは画面上に表示されており、アプリのキーウィンドウである必要があります。
 - 各呼び出しは `screen.keyboard.<method>` ステップとして記録され、`actionTimeout` または自身の `timeout` で制限されます。`delay` 付きの `type` はテストのタイムアウトで制限されます。
@@ -671,10 +671,10 @@ await settings.reload();
 | `reload(options?: ActionOptions)` | `Promise<void>` |
 | `close()` | `Promise<void>` |
 
-- `title()` はドキュメントのタイトルを返します。空の場合は OS ウィンドウのタイトルを読み取ります。レンダラーがアクションタイムアウトまでに応答しない場合、`ACTION_FAILED` で失敗します。アプリディレクトリ外のローカルファイルは `POLICY_DENIED` で失敗します。
+- `title()` はドキュメントのタイトルを返します。空の場合は OS ウィンドウのタイトルを読み取ります。レンダラーがアクションタイムアウトまでに応答しない場合、`ACTION_FAILED` で失敗します。
 - レンダラーがクラッシュした後でも、`context.screens({ title })` は OS タイトルでウィンドウを見つけられます。`screen.title()` と `toHaveTitle()` は、レンダラーが再読み込みされるまで `APP_NOT_OPEN` で失敗します。
 - `evaluate()` はアプリ独自のグローバル変数があるウィンドウのページ内で `fn` を実行します。[`app.evaluate`](#evaluate) と同じ規則に従い、`fn` はテキストとして送られ、`arg` と結果はプレーンな JSON です。
-- `reload({ timeout })` はドキュメントが再び読み込まれるのを待ちます。デフォルトはテストのタイムアウトです。アンロードをキャンセルする `beforeunload` ガードは回避されず、`reload()` は `ACTION_FAILED` でタイムアウトします。
+- `reload({ timeout })` はドキュメントが再び読み込まれるのを待ちます。デフォルトはテストのタイムアウトで、サーバーが接続を切った場合などページが読み込まれなければ `ACTION_FAILED` で失敗します。アンロードをキャンセルする `beforeunload` ガードは回避されず、`reload()` は `ACTION_FAILED` でタイムアウトします。
 - `close()` は `beforeunload` ガードを越えてウィンドウを閉じます（アプリの最後のウィンドウも含みます）。すでに閉じたウィンドウを閉じても何もしません。
 - アクティブウィンドウが閉じると、それを開いたウィンドウが再びアクティブになり、なければその前にアクティブでまだ開いているウィンドウ、それもなければ最新のウィンドウがアクティブになります。
 - `click()`、`dblclick()`、`tapAt()`、ロケーターの `press()`、`screen.keyboard.press()` は、その操作によって自身のウィンドウが閉じてもアプリが開いたままであれば成功します。
@@ -685,7 +685,7 @@ await settings.reload();
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
-| `ACTION_FAILED` | すでに閉じたウィンドウに対する `activate`、`evaluate`、`reload`。 |
+| `ACTION_FAILED` | すでに閉じたウィンドウに対する `activate`、`evaluate`、`reload`、またはページが読み込まれなかった `reload`。 |
 | `POLICY_DENIED` | `arg` がシークレットであるかシークレットを含む `evaluate`。 |
 | `INVALID_ARGUMENT` | `arg` が JSON ではない、または `fn` が関数でないかソーステキストとして送れない `evaluate`。 |
 | `EVALUATE_FAILED` | `evaluate` が実行した関数が例外を投げた。 |
@@ -705,13 +705,13 @@ await settings.reload();
 | テーマとロケール | `prefers-color-scheme` は `nativeTheme` と OS に従います。Chromium の UI 文字列は OS のロケールに従います。英語に固定するには `app.launchArguments` に `--lang=en-US` を追加してください。 |
 | 長押し | デフォルトで 800 ミリ秒押し続けます（Web では 500 ミリ秒）。 |
 | アップロード | `setInputFiles` はプロジェクトルート基準のファイルパス、またはメモリ上のファイル（指定した `name` と `mimeType` を保持）を添付します。メモリ上のファイルにはディスク上のパスがないため、`webUtils.getPathForFile()` は空文字列を返します。Electron アプリがディスク上のファイルを必要とする場合はファイルパスを使ってください。ファイル `<input>` とファイル選択ダイアログを開くボタンの両方で動作し、`[]` で入力をクリアします。`webkitdirectory` 付きの入力はディレクトリを 1 つだけ受け取り、配下のファイルを取得します。ファイルが存在しないパス、他の入力に対するディレクトリや他パスとの併用、`webkitdirectory` 入力へのファイル指定、ファイルシステムが参照できないパス（長すぎる名前やリンクループ）は `INVALID_ARGUMENT` になり、単一選択のファイル選択に複数ファイルを渡した場合も同様です。 |
-| クラッシュしたレンダラー | クラッシュしたウィンドウは、`screen.reload()` で再読み込みするかアプリを再起動するまで読み取りが `APP_NOT_OPEN` で失敗します。クラッシュ時には `app.errors` とそのウィンドウの `screen.errors` にもエラーが追加されます。[コンソールログとエラー](#console-logs-and-errors)を参照してください。 |
+| クラッシュしたレンダラー | クラッシュしたウィンドウは、`screen.reload()` で再読み込みするかアプリを再起動するまで読み取りと入力が `APP_NOT_OPEN` で失敗します。クラッシュ時には `app.errors` とそのウィンドウの `screen.errors` にもエラーが追加されます。[コンソールログとエラー](#console-logs-and-errors)を参照してください。 |
 | 動画 | 録画は `app.open({ restart: true })` をまたいでもアクティブなウィンドウを追従し、1 つの `.webm` として保存します。エンコードには VP9 対応の ffmpeg が必要です。`E2E_FFMPEG_PATH` の指定、エンジンが以前にダウンロードして e2e キャッシュに保存したもの、`PATH` 上のもの、初回録画時にエンジンがダウンロードするものの順に使います。ダウンロードが失敗するか 5 分を超えると録画は `ELECTRON_INSTALL_FAILED` で失敗し、次の録画で再試行します。ダウンロード用ビルドのないプラットフォームでは、`E2E_FFMPEG_PATH` を設定するまで `UNSUPPORTED_CAPABILITY` で失敗します。 |
 | ヘッドレスモード | アプリ自身が隠さない限り Electron は常にウィンドウを開き、`--headed` は効果がありません。Linux CI では `xvfb-run` の配下で実行してください。 |
 
 ### 未対応の機能
 
-- `iframe` または `webview` 内のコンテンツ。`webview` ゲストはウィンドウとして一覧されるため、[`context.waitForScreen()`](/reference/context#waitforscreen) で取得できます。
+- `iframe` または `webview` 内のコンテンツ。`webview` ゲストはウィンドウとして一覧されるため、[`context.waitForScreen()`](/reference/context#waitforscreen) で取得できます。その画面へのキーボード入力はまずホストウィンドウの `<webview>` 要素にフォーカスし、要素がフォーカスを受け取れない場合は `ACTION_FAILED` で失敗します。`EnableNodeCliInspectArguments` フューズを無効にしてビルドしたパッケージ済みアプリでは、エンジンがゲストの URL で要素を探すため、1 つのウィンドウ内の 2 つの `<webview>` 要素が同じ URL を表示している場合も入力は失敗します。
 - ルートと Cookie。代わりに [`app.evaluate()`](#evaluate) で `session.defaultSession` を使ってください。
 - セッションの保存と復元。
 
@@ -721,7 +721,7 @@ await settings.reload();
 
 - `console.error()` と `console.assert()` は `error`、`console.warn()` は `warning`、`console.debug()` と `console.trace()` は `debug`、その他のコンソールメソッドは `info` にマップされます。テキストが空の呼び出しはスキップされます。
 - メインプロセスのコンソール出力は `app.logs` にのみ現れ、各行の先頭に `[main] ` が付きます。メインプロセスのインスペクターを無効にしているアプリではメインプロセスのログは報告されません。メインプロセスの未捕捉エラーは `app.errors` には含まれません（`app.errors` はウィンドウのエラーとレンダラーのクラッシュを保持します）。
-- 同一サイトのフレームは親ウィンドウ配下にログとエラーを報告します。ワーカーや別サイトのフレームは `logs` や `errors` に現れません。
+- 同一サイトのフレームは親ウィンドウ配下にログとエラーを報告します。ワーカー、別サイトのフレーム、およびアプリが開く DevTools ウィンドウは `logs` や `errors` に現れません。
 - ウィンドウのレンダラーがクラッシュすると、`app.errors` とそのウィンドウの `screen.errors` に、`name` が `Crash`、`message` が `a window's renderer crashed`、`stack` が空のエントリーが追加されます。
 - 読み込み失敗など Chromium 自身のメッセージとアプリのダイアログは、テストのトレースにのみ現れます。
 - ログ出力されたオブジェクトや配列内の 100 文字を超える文字列は `…` として表示されます。Chromium が先頭と末尾しか保持せず、秘匿処理がシークレットの一部と照合できないためです。
@@ -730,8 +730,8 @@ await settings.reload();
 ## セキュリティ
 
 - **隔離された環境変数:** アプリには[環境変数](#environment)に挙げた変数だけを渡します。アプリに必要な変数は [`env`](#env) で渡してください。
-- **パスワードフィールド:** パスワードの値は読み取れず、スクリーンショットでは黒く塗りつぶされます（`fullPage` ではウィンドウの端より下の部分も同様です）。マスキングが届かないクローズドな Shadow Root 内にパスワードフィールドがある場合、そのウィンドウのスクリーンショットは `POLICY_DENIED` で差し止めます。ページのスクリプトが `Element.prototype.matches` など読み取り側が呼ぶ組み込み機能を置き換えると、e2e からパスワードフィールドが隠され、通常のフィールドとして値が読み取られる場合があります。[秘匿の対象外](/reference/security#where-redaction-stops)を参照してください。
-- **ローカルファイルの境界:** ウィンドウがアプリのディレクトリ外の `file:` パスへ移動すると、エージェントへの観測は行われず、スクリーンショットと動画フレームも拒否され、`context.screens()` では空タイトルとして一覧されます。アプリのディレクトリはメインプロセスが報告するパス、なければ `app.appPath`、それもなければアプリが最初に表示したローカルページのディレクトリまたは `.asar` アーカイブです。`app.appPath` がメインスクリプトを指す場合は、プロジェクト内のそのスクリプトのパッケージディレクトリです。いずれも不明な場合はすべての `file:` ページが境界外とみなされます。
+- **パスワードフィールド:** パスワードの値は読み取れません。スクリーンショットにはアプリが描画したとおりに表示されます。ページのスクリプトが `Element.prototype.matches` など読み取り側が呼ぶ組み込み機能を置き換えると、e2e からパスワードフィールドが隠され、通常のフィールドとして値が読み取られる場合があります。[秘匿の対象外](/reference/security#where-redaction-stops)を参照してください。
+- **ローカルファイル:** エージェントは、アプリのディレクトリ外の `file:` ページを含め、ウィンドウが表示するページをそのまま読み取ります。
 - **インスペクターポート:** ウィンドウ自動化はプライベートパイプで動作しますが、各テスト中はメインプロセスが [`app.evaluate()`](#evaluate) のために認証なしのループバックポートで待ち受けます。
 - **アクセシビリティ:** [`menu`](#menu) と[ネイティブのキー送信](#keyboard)は macOS のアクセシビリティ経由でアプリを操作するため、e2e を起動するアプリへの権限が必要です。その権限があると、テストプロセスは対象アプリだけでなく任意のアプリを読み取り・操作できます。
 - **シークレット:** `app.open`、`app.evaluate`、`keyboard`、および画面の `evaluate` はシークレットを `POLICY_DENIED` で拒否します。フィールドへの入力には `locator.fill()` を使ってください。

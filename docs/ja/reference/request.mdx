@@ -3,7 +3,7 @@ title: request
 description: "テストから HTTP リクエストを送信し、各呼び出しをレポートのステップとして記録する request フィクスチャの API リファレンスです。URL、タイムアウト、Cookie についても説明します。"
 ---
 
-`request` フィクスチャはテストから HTTP リクエストを送信します。パスはターゲットのアプリ URL を基準に解決します。各呼び出しはレポートのステップとなり、`integrity` を指定しない限りレスポンスヘッダーが到着した時点で終了します。
+`request` フィクスチャはテストから HTTP リクエストを送信します。パスはエンジンのアプリ URL を基準に解決します。各呼び出しはレポートのステップとなり、`integrity` を指定しない限りレスポンスヘッダーが到着した時点で終了します。
 
 ```ts title="tests/orders.e2e.ts"
 import { expect, test } from 'e2e';
@@ -122,7 +122,7 @@ const text = await copy.text();
 
 ## URL
 
-パスは [`screen.navigate`](/reference/screen) と同様に、ターゲットの `app.url` を基準に解決します。絶対 `http` または `https` URL は、どのターゲットでも指定先にアクセスします。
+パスは [`screen.navigate`](/reference/screen) と同様に、エンジンの `app.url` を基準に解決します。絶対 `http` または `https` URL は、どのターゲットでも指定先にアクセスします。
 
 - 先頭の `/` はオリジンを基準にします。`app.url` が `https://example.com/shop` の場合、`/api/orders` は `https://example.com/api/orders` になります。ベースパスを保持するには ``request.get(`${app.baseUrl}/api/orders`)`` と書きます。
 - 呼び出しはランナーのプロセスで、ランナーのネットワークを使って実行されます。ランナーがブラウザだけを操作する仮想マシン内のアプリなど、ランナーから到達できないアプリには `request` もアクセスできません。

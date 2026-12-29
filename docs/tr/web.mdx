@@ -1,25 +1,31 @@
 ---
 title: Web
-description: "@e2e-dev/web ile bir web uygulamasını Chromium, Firefox ya da WebKit'te, URL'ne ya da çalıştırıcının başlattığı bir geliştirme sunucusuna yönelterek, farklı viewport boyutlarında test et."
+description: "@e2e-dev/web ile bir web uygulamasını Chromium, Firefox ya da WebKit'te test et."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
-keywords: [browser, Chromium, Firefox, WebKit, Safari]
+keywords: [browser, Chromium, Chrome, Firefox, WebKit, CDP]
 ---
 
-`@e2e-dev/web`, testleri uygulamanın URL'sinde, tarayıcıda çalıştırır.
-[Route'lar](/reference/web#route), [cookie'ler](/reference/web#setcookies),
-[dialog'lar](/reference/web#ondialog) ve
-[indirmeler](/reference/web#waitfordownload) için
+`@e2e-dev/web`, testleri Playwright olmadan doğrudan CDP üzerinden Chromium,
+Firefox ve WebKit'te çalıştırır. [Route'lar](/reference/web#route),
+[cookie'ler](/reference/web#setcookies), [dialog'lar](/reference/web#ondialog)
+ve [indirmeler](/reference/web#waitfordownload) için
 [web motoru başvurusuna](/reference/web) bak.
+
+`web()` varsayılan olarak headless ya da headed çalışan Chromium'u kullanır.
+macOS arm64, Linux x64, Linux arm64 ya da Windows x64 üzerinde headless
+çalıştırmak için `web({ browser: 'firefox' })` ya da
+`web({ browser: 'webkit' })` ayarla. e2e, yapılandırılan tarayıcıyı ilk
+çalıştırmada indirir. Platformlar, indirme kaynakları ve CI kurulumu için bkz.
+[Tarayıcıları kurma](/reference/web#installing-browsers).
 
 ## Uygulamanı başlat
 
-Uygulamanın URL'sini target'ın `app` alanında ayarla. `screen.navigate('/path')` bu
-URL'ye göre çözülür:
+Uygulamanın URL'sini `web()` çağrısına `app.url` içinde ver.
+`screen.navigate('/path')` bu URL'ye göre çözülür:
 
 ```ts title="Target fragment"
-engine: web(),
-app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
+engine: web({ app: { url: process.env.APP_URL ?? 'http://localhost:3000' } }),
 ```
 
 Şeması olmayan bir URL HTTPS kullanır; loopback bir host için HTTP kullanır. Düz
@@ -28,131 +34,117 @@ HTTP yalnızca loopback bir host'ta çalışır. Bir `file:` URL'si, sunucu olma
 
 ### Çalıştırıcı başlatsın
 
-`app.command` ekle; e2e geliştirme sunucunu başlatır, `app.url` yanıt verene
-kadar bekler ve çalıştırma bitince (hata ya da Ctrl-C olsa bile) kapatır:
+Geliştirme sunucunu bir [`server()`](/reference/config#server) servisi olarak
+tanımla ve `app: { service }` ile aç. e2e sunucuyu boş bir portta başlatır,
+yanıt verene kadar bekler ve çalıştırma bitince (hata ya da Ctrl-C olsa bile)
+kapatır:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 
-export default {
-  targets: [{
-    engine: web(),
-    app: {
-      url: process.env.APP_URL ?? 'http://localhost:3000',
-      command: {
-        executable: 'npm',
-        args: ['run', 'dev'],
-        reuseExisting: true,
-        log: '.e2e/logs/app.log',
-      },
-    },
-  }],
-} satisfies E2EConfig;
+export default defineConfig({
+  services: {
+    app: server({
+      executable: 'npm',
+      args: ({ port }) => ['run', 'dev', '--', '--port', String(port)],
+      log: '.e2e/logs/app.log',
+    }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
+});
 ```
 
 ```text
- ✓ target "web" command at http://localhost:3000/ ready 1.20s
+ service app  listening at http://127.0.0.1:53187/
+ service app  ready 1.20s
 ```
 
 | Seçenek | Amaç |
 | --- | --- |
-| `reuseExisting: true` | Sabit bir porttaki sunucuyu, örneğin bir [MCP oturumunun](/reference/mcp#running-tests-beside-a-session) başlattığını yeniden kullanır. CI'da e2e bu seçeneği yok sayar ve hazır olma URL'si zaten yanıt veriyorsa başarısız olur. Birden çok checkout için [portu çalıştırıcının seçmesine izin ver](#let-the-runner-pick-the-port). |
-| `log` | stdout ve stderr çıktısını projeye göreli bir dosyaya kaydeder. Başlatma zaman aşımında ya da beklenmedik çıkışta e2e, son çıktıyı sınırlı maskelemeyle alıntılar. Kaydedilen dosya maskelenmemiştir. |
-| `env` | Değişkenleri uygulamaya geçirir ya da bunları [servislerini](/services) okuyan bir fonksiyondan döndürür. |
+| `args`, `env` | Portu uygulamaya `{ port, services }` alan eşzamanlı ya da asenkron bir fonksiyondan geçirir. İkisi de [servislerini](/services) okuyabilir. |
+| `port` | Port parametresi alamayan bir uygulama için sabit port kullanır. Bu ayar olmadan her çalıştırma boş bir port seçer; böylece birden çok checkout aynı anda çalışır. |
+| `reuseExisting: true` | Sabit bir `port` ile orada zaten yanıt veren bir sunucuyu, örneğin bir [MCP oturumunun](/reference/mcp#running-tests-beside-a-session) başlattığını yeniden kullanır. CI'da e2e bu seçeneği yok sayar ve hazır olma URL'si zaten yanıt veriyorsa başarısız olur. |
+| `log` | stdout ve stderr çıktısını projeye göreli bir dosyaya kaydeder. Başlatma zaman aşımında ya da beklenmedik çıkışta e2e, kayıtlı gizli bilgileri maskeleyerek dosyanın son satırlarını alıntılar. Kaydedilen dosya maskelenmemiştir. |
 | `inheritEnv` | e2e, host ortamının tamamını geçirmez. Ayarlı değişkenleri ada ya da önek ile kopyala: `['DATABASE_URL', 'STRIPE_*']`. `env` önceliklidir. |
+| `readyPath` | e2e'nin yanıt verene kadar yokladığı yol, örneğin bir sağlık uç noktası. Varsayılan `/`. |
 | `startupTimeout` | Yavaş bir uygulamanın yanıt vermesi için e2e'nin bekleme süresini artırır. |
-| `app.readyUrl` | `app.url` yerine bir sağlık uç noktasını yoklamak için `command` yanına koy. |
 
 Yürütme kuralları, varsayılan ortam ve zaman aşımları, log alıntılarının neleri
-içerip neleri maskelediği için [command başvurusuna](/reference/config#command) bak.
+içerip neleri maskelediği için [`server()` başvurusuna](/reference/config#server) bak.
 
 <Note>
 Uygulamadan önce bir veritabanı, bir API mock'u ya da başka bir bağımlılık
-başlatmak için onu bir [servis](/services) olarak ekle.
+başlatmak için onu da bir [servis](/services) olarak ekle.
 </Note>
 
-### Portu çalıştırıcı seçsin
+### Aynı anda birden çok checkout
 
-Port çakışması olmadan birden çok checkout çalıştırmak için `0` portunu kullan.
-e2e boş bir port seçer ve `args` ile `env` içindeki `{port}` ifadesini onunla
-değiştirir:
+<a id="let-the-runner-pick-the-port" />
 
-```ts title="Target fragment"
-engine: web(),
-app: {
-  url: 'http://127.0.0.1:0',
-  command: { executable: 'pnpm', args: ['dev', '--port', '{port}'], env: { PORT: '{port}' } },
-},
-```
+`port` ayarı olmayan bir `server()` her çalıştırmada boş bir port alır; böylece
+checkout'lar hiçbir zaman çakışmaz. Yeniden oynatma önbelleği girdileri porta
+göre değil `service:app` değerine göre anahtarlanır; bu yüzden paylaşılmaya
+devam eder.
 
-- Komutun bağlandığı adres olan `127.0.0.1` ya da `[::1]` yaz.
-  `localhost:0` reddedilir.
-- Testler, gerçek portu içeren URL'yi `app.baseUrl` üzerinden okur.
-- Port değiştiğinde önbellek girdileri geçerli kalır.
-- `reuseExisting`, `0` portuyla çalışmaz.
 - Bir Next.js geliştirme sunucusunun, host için bir `allowedDevOrigins` girdisine
   ihtiyacı vardır. Bkz.
   [Next.js](/frameworks/nextjs#fix-next-js-problems).
 
-Bkz. [boş portlar](/reference/config#free-ports).
+Bkz. [portlar](/reference/config#free-ports).
 
 ## Korumalı önizlemeler
 
 Korumalı bir önizlemeyi açmak ya da bir tünelin uyarı sayfasını atlamak için
-`headers` kullan. Örneğin bir Vercel önizlemesi koruma atlatma header'ı alır:
+`app.headers` kullan. Örneğin bir Vercel önizlemesi koruma atlatma header'ı alır:
 
 ```ts title="Target fragment"
+appIdentity: 'storefront',
 engine: web({
-  headers: {
-    'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+  app: {
+    url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
+    headers: {
+      'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+    },
   },
 }),
-app: {
-  url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
-  identity: 'storefront',
-},
 ```
 
-Tarayıcı `headers` değerlerini yalnızca `app.url` origin'inden başlayan isteklere
-gönderir ve her origin'e yapılan yönlendirmelerde de korur. Aynı kapının
-arkasındaki bir API host'u gibi başka bir origin'i de eklemek için onu
-`credentialOrigins` içinde listele (bkz.
+Tarayıcı `app.headers` değerlerini yalnızca `app.url` origin'ine gönderir ve bir
+yönlendirme o origin'den çıktığında onları düşürür. Aynı kapının arkasındaki bir
+API host'u ya da yönlendirme hedefi gibi başka bir origin'i de eklemek için onu
+`app.credentialOrigins` içinde listele (bkz.
 [istek kimlik bilgileri](/reference/security#request-credentials)). ngrok için
-`'ngrok-skip-browser-warning': '1'` kullan. `app.identity` ayarlamak, önizleme
-URL'leri değiştiğinde yeniden oynatma önbelleği anahtarlarını sabit tutar.
+`'ngrok-skip-browser-warning': '1'` kullan. Önizleme URL'leri değiştiğinde
+kayıtları yeniden kullanmak için target'ın `appIdentity` değerini ayarla.
 
 <Note>
-`headers` ayarlamak tarayıcının HTTP önbelleğini devre dışı bırakır ve service
-worker'ları engeller.
+`app.headers` ayarlamak tarayıcının HTTP önbelleğini devre dışı bırakır ve
+service worker'ları engeller.
 </Note>
 
-HTTP basic auth için `app.basicAuth` ayarla. `app.url` adresinden ve `credentialOrigins`
-içindeki her origin'den gelen bir `401` yanıtını karşılar (WebKit'te, bunlardan
-biri varsayılan bir port ya da IPv6 host kullanıyorsa her origin'den). Parolayı
-`secrets` altında tanımla ve `secrets.get(name)` ile geç; böylece e2e onu
-raporlardan, loglardan ve model girdisinden uzak tutar:
+HTTP basic auth için `app.basicAuth` ayarla. `app.url` adresinden ve
+`app.credentialOrigins` içindeki her origin'den gelen bir `401` yanıtını
+karşılar. Parola düz bir string'dir ve `web()` onu kendi başına raporlardan,
+loglardan ve model girdisinden uzak tutar:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
-import { secrets } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
     {
-      engine: web(),
-      app: {
-        url: 'https://staging.example.com',
-        basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      },
+      engine: web({
+        app: {
+          url: 'https://staging.example.com',
+          basicAuth: { username: 'preview', password: process.env.PREVIEW_PASSWORD },
+        },
+      }),
     },
   ],
-  secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
-
-Düz metin bir parola da çalışır ve aynı şekilde maskelenir.
 
 ## Viewport'lar
 
@@ -173,20 +165,22 @@ const app = { url: 'http://localhost:3000' };
 
 export default {
   targets: [
-    { name: 'desktop', engine: web(), app },
-    { name: 'tablet', engine: web({ viewport: { width: 820, height: 1180 } }), app },
-    { name: 'phone', engine: web({ browser: 'webkit', viewport: { width: 390, height: 844 } }), app },
+    { name: 'desktop', engine: web({ app }) },
+    { name: 'tablet', engine: web({ app, viewport: { width: 820, height: 1180 } }) },
+    { name: 'phone', engine: web({ app, viewport: { width: 390, height: 844 } }) },
   ],
 } satisfies E2EConfig;
 ```
 
-Her test her target'ta çalışır ve target adı başına ayrı bir sonuç üretir. Testin
-[`targets`](#scoping-a-test-to-one-size) seçeneği bazı target'ları adlandırıyorsa
-test yalnız onlarda çalışır. Her yeniden deneme, target'ın boyutuyla başlar.
+Her test her target'ta çalışır ve target adı başına ayrı bir sonuç üretir;
+ancak testin [`targets`](#scoping-a-test-to-one-size) seçeneği bazı target'ları
+adlandırıyorsa ya da bir target kendi [`tests`](/reference/config#targets),
+`grep` veya `grepInvert` ayarını belirtiyorsa yalnız o seçime göre çalışır.
+Her yeniden deneme, target'ın boyutuyla başlar.
 
 - Tek bir boyutu `npx e2e run --target phone` ile çalıştır. Test-target
   çiftlerini `npx e2e list` ile listele.
-- Aynı `app.command` tanımını yapan target'lar tek bir geliştirme sunucusunu
+- Aynı `app: { service }` değerini açan target'lar tek bir geliştirme sunucusunu
   paylaşır.
 - Bir cihaz target'ı da aynı listede durabilir. Bkz.
   [Mobil motor başvurusu](/reference/mobile).
@@ -198,7 +192,7 @@ test yalnız onlarda çalışır. Her yeniden deneme, target'ın boyutuyla başl
 görüntüleri, viewport'un her kenarının iki katı boyutunda olur:
 
 ```ts title="Target fragment"
-{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+{ name: 'retina', engine: web({ app, deviceScaleFactor: 2 }) }
 ```
 
 Bu çarpan, modelin okuduğu görüntüyü ya da `toHaveScreenshot` ile
@@ -212,7 +206,7 @@ ajan, ekran görüntüleri ve videolar bu boyutu kullanır. Bunu headed bir
 gösterecek olan barındırılan bir tarayıcıda kullan:
 
 ```ts title="Target fragment"
-{ name: 'window', engine: web({ viewport: null }), app }
+{ name: 'window', engine: web({ app, viewport: null }) }
 ```
 
 Yerel bir headed başlatma küçük bir pencere açar. Barındırılan bir tarayıcı,
@@ -287,24 +281,23 @@ gibi kayıt yapan bir tarayıcı sağlayıcısı bunun yerine tüm ekranı kayde
 
 Headless Chromium, target'ın vermediği bir izni reddeder; bu yüzden
 `navigator.clipboard.writeText`, bir tıklamadan sonra bile başarısız olur.
-Uygulamanın panoyu kullanabilmesi için izni target üzerinde ver:
+Uygulamanın panoyu kullanabilmesi için izni `web({ app })` içinde ver:
 
 ```ts
 {
-  engine: web(),
-  app: {
+  engine: web({ app: {
     url: 'http://localhost:3000',
     permissions: { 'clipboard-read': 'grant', 'clipboard-write': 'grant' },
-  },
+  } }),
 }
 ```
 
 - İzinler, o target için her sayfaya ve origin'e uygulanır.
 - Web target'ları yalnızca `'grant'` kabul eder (`'deny'` ya da `'reset'` vermek
   yerine bir izni dışarıda bırak).
-- İzin adları Playwright'ın listesini izler ve tarayıcıya göre değişir. Bkz.
-  [`permissions`](/reference/config#permissions).
-- `permissions: 'all'`, target tarayıcısının desteklediği her izni verir.
+- [`permissions`](/reference/config#permissions) adları listeler.
+- `permissions: 'all'`, başlatılan ya da bağlanılan tarayıcı için listelenen her
+  izni verir.
 
 ## Bir popup ya da yeni sekmeyle çalış
 

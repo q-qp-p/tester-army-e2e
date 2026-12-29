@@ -119,7 +119,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "ios"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: ios$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target ios --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -166,7 +166,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "android"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: android$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target android --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -246,12 +246,12 @@ Codemagic ऐप पर `e2e` वेरिएबल ग्रुप बनाए
 को उसके बिना चलाएँ। [मॉडल क्रेडेंशियल](/ci#model-credentials) देखें।
 </Warning>
 
-एजेंट स्टेप को हर रन में key की ज़रूरत नहीं होती। जैसे ही बाद की कोई जाँच नतीजे
-को कन्फ़र्म कर देती है, e2e रिकॉर्ड कर लेता है कि `agent.act` स्टेप ने क्या किया,
+एजेंट स्टेप को हर रन में key की ज़रूरत नहीं होती। जैसे ही उसकी जाँचें नतीजे
+को कन्फ़र्म कर देती हैं, e2e रिकॉर्ड कर लेता है कि `agent.act` स्टेप ने क्या किया,
 और बाद के रन उसे बिना किसी मॉडल कॉल के कैश से (डिफ़ॉल्ट रूप से `.e2e/cache`)
 रीप्ले करते हैं। रिकॉर्डिंग कमिट कर दें और Codemagic उसे हर बिल्ड पर रीप्ले करेगा।
 CI सिर्फ़ कैश पढ़ता है। अगर ऐप बदल जाए और रिकॉर्डिंग पुरानी पड़ चुकी हो, या किसी
-स्टेप की कोई रिकॉर्डिंग न हो, तो लाइव एजेंट काम संभाल लेता है और मॉडल कॉल करता
+स्टेप की कोई रिकॉर्डिंग न हो, तो एजेंट काम संभाल लेता है और मॉडल कॉल करता
 है। इसकी जगह फ़ेल करने के लिए `--strict-cache` जोड़ें।
 [कैश](/cache#fail-on-a-stale-recording) देखें।
 

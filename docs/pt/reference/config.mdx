@@ -342,7 +342,9 @@ failOnSkippedFailure: true, // default: false
 - As falhas dele continuam no relatório, e a CLI as mostra em
   `Skipped After Failure` com qualquer um dos dois valores.
 - Pulos sem falha anterior, novas tentativas bem-sucedidas e diagnósticos da
-  limpeza da engine não acionam essa opção.
+  limpeza da engine não acionam essa opção. Uma nova tentativa serial que nunca
+  chega aos testes, por exemplo porque a sessão dela falhou ao iniciar, não
+  conta contra nenhum membro.
 
 <Note>
 Um pulo depois de um `expect.soft` que falhou não precisa de opção: ele
@@ -1013,18 +1015,14 @@ engine: web({ app: { url: pathToFileURL('dist/index.html').href } }),
   desse diretório e qualquer diretório são `POLICY_DENIED`, com os links
   simbólicos resolvidos. Um caminho que começa com `/` é a raiz do disco,
   então escreva-o relativo.
-- Esse diretório é o que o agente pode ler. Mantenha o arquivo em uma pasta
-  que contenha só o app, não na raiz de um projeto ao lado do `.env`. Veja
-  [Navegação](/reference/security#navigation).
+- O agente pode abrir qualquer arquivo nesse diretório. Mantenha o arquivo em
+  uma pasta que contenha só o app, não na raiz de um projeto ao lado do `.env`.
+  Veja [Navegação](/reference/security#navigation).
 - Um arquivo não tem site nem origem. As observações leem um frame só
   enquanto o navegador o mostra em branco ou como `srcdoc`, o que inclui um
   frame em branco em que a página escreveu; um frame que carrega outro arquivo
   fica de fora, mesmo quando vai para esse arquivo enquanto a página está
   sendo lida.
-- O agente trabalha só com a árvore: ele não recebe captura de tela.
-  `agent.assert` com `vision: true` julga pela árvore, `vision: 'only'` é
-  `POLICY_DENIED`, e nem `agent.assert` nem uma falha mantém uma captura de
-  tela.
 - Uma engine `web()` com um provedor de navegadores ou `connect` recusa esse
   arquivo, assim como todas as outras engines embutidas.
 - Uma gravação de `agent.act` tem como chave o caminho absoluto do arquivo,
@@ -1185,8 +1183,8 @@ async put(artifact, { signal }) {
   na primeira vez que você acessa a propriedade. Ele será removido não antes
   de 1º de abril de 2027.
 - `artifact.redaction` é o rótulo do relatório. Um armazenamento que só
-  exporta o que o runner garante retém um artefato `incomplete`: um vídeo ou
-  um download que o runner não reescreveu.
+  exporta o que o runner garante retém um artefato `incomplete`: uma captura de
+  tela, um vídeo ou um download que o runner não varreu atrás de segredos.
 - `artifact.path` é relativo ao relatório, com separadores `/`, e estável
   entre execuções do mesmo teste. `stepId` é o passo que produziu o artefato,
   quando havia um rodando, e `startedAt` é quando um artefato baseado em tempo,
@@ -1229,7 +1227,7 @@ serial compartilham um diretório.
 
 | Artefato | Quando |
 | --- | --- |
-| Capturas de tela | Uma tentativa que falhou captura uma quando a engine consegue. O `agent.assert` embutido captura uma depois de qualquer um dos vereditos, a menos que `screenshot: false`. `screen.screenshot('label')` captura uma sob demanda, e `locator.screenshot('label')`, uma de um elemento. Elas mascaram só campos seguros. Veja [capturas de tela depois de um preenchimento de segredo](/reference/security#screenshots-after-a-secret-fill). |
+| Capturas de tela | Uma tentativa que falhou captura uma quando a engine consegue. O `agent.assert` embutido captura uma depois de qualquer um dos vereditos, a menos que `screenshot: false`. `screen.screenshot('label')` captura uma sob demanda, e `locator.screenshot('label')`, uma de um elemento. Elas não são mascaradas. Veja [capturas de tela depois de um preenchimento de segredo](/reference/security#screenshots-after-a-secret-fill). |
 | Downloads | Arquivos salvos por `context.waitForDownload`, do tipo `download`, como o app os serviu. [Downloads](/reference/security#downloads) diz quando o runner mascara segredos neles. |
 | Vídeos | Quando um modo de [`video`](#video) grava a tentativa. Vídeos não mascaram nada. Veja [onde a ocultação termina](/reference/security#where-redaction-stops). |
 | Transcrições do agente | Com [`--debug`](/reference/cli#debug-output), uma por passo planejado do agente. |
@@ -1262,9 +1260,7 @@ antigo para o mais novo, com `kind` diferenciando os dois. Com o padrão
   um membro posterior falhou.
 - Uma sessão do [`e2e mcp`](/reference/mcp#running-a-test) não mantém trace,
   então não escreve arquivo.
-- Todo campo de texto é ocultado com os segredos que a tentativa conhece
-  quando termina, inclusive os descobertos depois de a entrada chegar e os de
-  clientes que já fecharam. Campos longos são cortados como em
+- Todo campo de texto é ocultado e cortado como em
   [`app.logs`](/reference/app#logs).
 - Os arquivos têm o media type `application/x-ndjson` e
   `redaction: 'complete'`, então [`artifacts.store`](#artifacts) e o reporter
@@ -1747,14 +1743,14 @@ para ele:
 | `TestFilterCandidate.id` | O `testId` do relatório, e a chave que `exclude` e `relevance` usam. |
 | `TestFilterCandidate.file` | Caminho do arquivo de teste, relativo ao projeto. |
 | `TestFilterCandidate.titlePath` | Os títulos dos describes, depois o título do teste. |
-| `TestFilterCandidate.tags` | As tags da cadeia de describes, depois as do próprio teste. |
+| `TestFilterCandidate.tags` | As tags da cadeia de describes, depois as do próprio teste, com segredos registrados mascarados. |
 | `TestFilterCandidate.setupFile` | Caminho, relativo ao projeto, do arquivo do teste de preparação que salva a sessão do teste. Ausente quando não há um. |
 | `TestFilterCandidate.setupFiles` | Caminhos, relativos ao projeto, dos arquivos dos testes de preparação que salvam a `session` do teste e cada uma das suas [`sessions`](/reference/test#sessions). Ausente quando não há nenhum. |
 | `TestFilterContext.projectRoot` | Raiz absoluta do projeto, escrita como no disco, assim como `changes.root`. |
 | `TestFilterContext.configFile` | O arquivo de configuração que a execução carregou, relativo a `changes.root`, assim como `changes.files`. `undefined` para um objeto de configuração ou um arquivo fora do repositório. |
 | `TestFilterContext.signal` | É abortado quando a execução é interrompida, ou com um `TimeoutError` depois de 5 minutos. |
 | `TestFilterContext.log` | Imprime uma linha de progresso. |
-| `TestFilterContext.redact` | Substitui em `text` cada segredo de valor fixo e cada senha de credencial, e qualquer sequência de 8 ou mais caracteres consecutivos de um deles. |
+| `TestFilterContext.redact` | Substitui em `text` cada segredo de valor fixo e cada senha de credencial. |
 | `TestFilterChanges.base` | A base de merge entre a ref de `--changed-since` e `HEAD`. |
 | `TestFilterChanges.root` | Caminho absoluto da raiz do repositório, escrito como no disco, assim como `projectRoot`. |
 | `TestFilterChanges.files` | Caminhos POSIX, relativos ao repositório, de cada arquivo alterado, incluindo os arquivos não commitados e os não rastreados. A lista é ordenada e nunca vazia. |
@@ -2024,8 +2020,10 @@ export default defineConfig({
   um aviso, e a próxima sessão inicia o servidor de novo.
 - `log` acrescenta o stdout e o stderr a um arquivo dentro da raiz do projeto.
   Em um tempo limite de inicialização ou em uma saída inesperada, o erro cita
-  as linhas recentes desse arquivo com os valores de `env`, de `inheritEnv` e
-  dos segredos ocultados.
+  as últimas 20 linhas desse arquivo, com no máximo 4.096 caracteres, com os
+  segredos registrados e as chaves de provedor ocultados. Os outros valores de
+  `env` e de `inheritEnv` aparecem como foram impressos, então declare qualquer
+  valor sensível em [`secrets`](#secrets).
 - `reuseExisting` precisa de uma `port` fixa. Quando `readyPath` já responde
   antes de o servidor iniciar, o runner usa esse processo. Ele não inicia nem
   encerra nada. A CI ignora essa opção, com um aviso, e sempre inicia o
@@ -2170,8 +2168,8 @@ await screen.getByLabel('API key').fill(secrets.get('apiKey'));
 - Ela não tem acessor de texto puro e é aceita apenas pelos parâmetros de
   `locator.fill`, `agent.act`, `agent.assert` e `agent.waitFor`.
 - `locator.fill` e `agent.act` resolvem a referência
-  contra o `config.secrets` da execução ativa, mascarando o valor em toda
-  observação e ocultando-o dos logs, dos traces e do relatório. Os parâmetros
+  contra o `config.secrets` da execução ativa, mascarando o valor nas
+  observações em texto e ocultando-o dos logs, dos traces e do relatório. Os parâmetros
   de `agent.assert` e `agent.waitFor` só verificam se o nome está configurado;
   os segredos deles nunca são preenchidos.
 - Um nome não configurado (incluindo a senha de uma credencial, que é

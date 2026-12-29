@@ -6,7 +6,7 @@ description: 使用 @e2e-dev/testmu，在 TestMu AI（原 LambdaTest）的模拟
 "twitter:image": "https://e2e.com/docs/images/og/integrations/testmu.png?v=4bc1e43b07"
 ---
 
-`@e2e-dev/testmu` 在 [TestMu AI](https://www.lambdatest.com)（原 LambdaTest）上运行测试目标。`testmu()` 是适用于 Android 模拟器、iOS 模拟器和真机的[设备提供方](/mobile#hosted-devices)。`@e2e-dev/testmu/web` 中的 `testmuBrowsers()` 是适用于托管 Chrome 和 Edge 的[浏览器提供方](/reference/web)。测试无需修改。
+`@e2e-dev/testmu` 在 [TestMu AI](https://www.lambdatest.com)（原 LambdaTest）上运行测试目标。`testmu()` 是适用于 Android 模拟器、iOS 模拟器和真机的[设备提供方](/mobile#hosted-devices)。`@e2e-dev/testmu/web` 中的 `testmuBrowsers()` 是适用于托管 Chrome 和 Edge 的[浏览器提供方](/reference/web#hosted-browsers)。测试无需修改。
 
 ## 身份验证
 
@@ -51,24 +51,24 @@ export default {
       engine: mobile({
         platform: 'android',
         device: testmu({ device: 'Galaxy S22 Ultra 5G', osVersion: '14', app: apk }),
+        app: { bundleId: 'com.lambdatest.proverbial' },
       }),
-      app: { bundleId: 'com.lambdatest.proverbial' },
     },
     {
       name: 'ios-real',
       engine: mobile({
         platform: 'ios',
         device: testmu({ device: 'iPhone 16', osVersion: '18', app: ipa, deviceType: 'real' }),
+        app: { bundleId: 'proverbial' },
       }),
-      app: { bundleId: 'proverbial' },
     },
     {
       name: 'android-real',
       engine: mobile({
         platform: 'android',
         device: testmu({ device: 'Pixel 6', osVersion: '14', app: apk, deviceType: 'real' }),
+        app: { bundleId: 'com.lambdatest.proverbial' },
       }),
-      app: { bundleId: 'com.lambdatest.proverbial' },
     },
   ],
   workers: 1,
@@ -77,7 +77,7 @@ export default {
 
 `device` 和 `osVersion` 必须与 TestMu AI 目录中的值完全一致，具体见[能力配置生成器](https://www.lambdatest.com/capabilities-generator)：虚拟 iOS 设备使用 `18.0`，iOS 真机使用 `18`，Android 使用 `14`。真机和虚拟设备有各自的目录。
 
-`app` 是 TestMu AI 为每个会话安装的构建产物：可以是 `lt://` 应用 ID、`https` URL，或相对于 `e2e.config.ts` 所在目录解析并上传的本地路径。Android 使用 `.apk` 或 `.aab`，iOS 模拟器使用压缩为 zip 的 `.app`，iOS 真机使用已签名的 `.ipa`。省略测试目标的 `app.appPath`，保留 `app.bundleId`，让测试知道要启动哪个应用。
+`app` 是 TestMu AI 为每个会话安装的构建产物：可以是 `lt://` 应用 ID、`https` URL，或相对于 `e2e.config.ts` 所在目录解析并上传的本地路径。Android 使用 `.apk` 或 `.aab`，iOS 模拟器使用压缩为 zip 的 `.app`，iOS 真机使用已签名的 `.ipa`。省略引擎的 `app.appPath`，保留 `app.bundleId`，让测试知道要启动哪个应用。
 
 <Accordion title="测试示例">
 
@@ -125,8 +125,7 @@ export default {
   targets: [
     {
       name: 'testmu-web',
-      engine: web({ browser: testmuBrowsers(), viewport: null }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: testmuBrowsers(), viewport: null, app: { url: 'https://staging.example.com' } }),
     },
   ],
 } satisfies E2EConfig;
@@ -195,7 +194,7 @@ testmuBrowsers({
   <Card title="托管设备" icon="mobile" href="/mobile#hosted-devices">
     设备提供方如何租用设备。
   </Card>
-  <Card title="托管浏览器" icon="globe" href="/reference/web">
+  <Card title="托管浏览器" icon="globe" href="/reference/web#hosted-browsers">
     浏览器提供方如何租用浏览器。
   </Card>
 </CardGroup>

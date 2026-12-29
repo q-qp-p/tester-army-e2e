@@ -29,11 +29,11 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
 ## 为什么选择 e2e
 
 - **更低的测试维护成本。** 描述用户目标，而不是编写脆弱的选择器和等待链条。UI 变化时，智能体会适应变化，让你少修测试。
-- **快速、低成本的重复运行。** 当 `agent.act` 步骤通过且后续检查确认结果后，e2e 会[缓存已记录的操作](/cache)。后续运行无需调用模型即可直接回放，仅在应用发生变化时才回退到智能体。
+- **快速、低成本的重复运行。** 当 `agent.act` 步骤通过且其检查确认结果后，e2e 会[缓存已记录的操作](/cache)。后续运行无需调用模型即可直接回放，仅在应用发生变化时才回退到智能体。
 
 ## 工作原理
 
-- **测试目标。** 编写一次测试，即可在 Chromium、Firefox、WebKit、iOS 模拟器或 Android 模拟器上运行。[网页端引擎](/web)通过 CDP 操作 Chromium（通过 Playwright 操作 Firefox 和 WebKit），[移动端引擎](/mobile)通过 agent-device 操作设备，你也可以[接入自己的引擎](/writing-an-engine)。
+- **测试目标。** 使用[网页端引擎](/web)在 Chromium、Firefox 或 WebKit 上运行同一个测试，或使用[移动端引擎](/mobile)在 iOS 模拟器和 Android 模拟器上运行。你也可以[接入自己的引擎](/writing-an-engine)。
 - **智能体步骤。** `agent.act` 完成目标；`agent.assert`、`agent.waitFor` 和 `agent.extract` 检查屏幕内容。你可以使用自己的[订阅](/subscriptions)、[API 密钥或本地模型](/models)。
 - **报告与安全。** e2e 会对模型输入中的[已注册机密值进行脱敏](/security)，并将步骤、截图和追踪记录写入[报告](/debugging)，供你或编码智能体查看。
 
@@ -43,7 +43,7 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
 
 - **仅使用定位器的测试。** 使用定位器和 `expect()` 编写测试（或让你的[编码智能体](/coding-agents)编写）。这类测试不需要模型或 API 密钥。
 - **提交录制记录。** [提交你的回放缓存](/cache#commit-the-replay-cache)，让 CI 无需调用模型即可回放已录制的 `agent.act` 步骤。传入 [`--strict-cache`](/cache#fail-on-a-stale-recording) 后，`agent.act` 绝不会调用模型：录制记录缺失、不完整或过期的步骤都会直接失败。
-- **确定性检查。** `expect(locator)` 在本地运行，无需调用模型。使用内置智能体时，`agent.assert`、`agent.waitFor` 和 `agent.extract` 始终会调用模型。
+- **确定性检查。** `expect(locator)` 在本地运行，无需调用模型。在屏幕未变化时，`agent.assert` 可以[复用检查](/cache#assertion-checks)。缓存未命中时它仍需要模型，`agent.waitFor` 和 `agent.extract` 也是如此。
 
 ## 开始使用
 

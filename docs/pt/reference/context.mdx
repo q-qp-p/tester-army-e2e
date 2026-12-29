@@ -89,7 +89,7 @@ await app.open();
 | `INVALID_ARGUMENT` | `set` recebe qualquer coisa que não seja um `Blob`. |
 | `SESSION_INVALID` | `set` recebe um `Blob` que não guarda nenhum armazenamento que a engine escreveu. |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | A operação ou a engine falhou. |
-| `UNSUPPORTED_CAPABILITY` | `get` ou `set` em uma engine sem armazenamento, `clear` em uma que não consegue resetar, ou em um dispositivo sem `app.bundleId`, com o build ainda não instalado. |
+| `UNSUPPORTED_CAPABILITY` | `get` ou `set` em uma engine sem armazenamento, `clear` em uma que não consegue resetar, ou em um dispositivo sem `app.bundleId`, com o build ainda não instalado. Na web, `get` quando o IndexedDB guarda um valor que ele não consegue restaurar, como um `CryptoKey` ou `FileList`. |
 
 <Warning>
 O blob guarda credenciais. Mantenha-o fora de logs e do controle de versão.

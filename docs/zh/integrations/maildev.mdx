@@ -1,0 +1,165 @@
+---
+title: 使用 MailDev 测试邮件
+sidebarTitle: MailDev
+description: 使用本地 MailDev 服务器捕获应用发送的邮件，并在测试中读取这些邮件。
+---
+
+[MailDev](https://github.com/maildev/maildev) 是一个带有网页 UI 和 REST API 的开源 SMTP 服务器。它会在本地捕获应用发送的每一封邮件，因此邮件不会进入真实收件箱，也不需要外部账号或网络连接。先将其作为[服务](/services)在应用运行前启动，再在测试中通过它的 API 读取这些邮件。
+
+## 安装
+
+将 MailDev 安装为开发依赖项：
+
+<CodeGroup>
+```bash npm
+npm install --save-dev maildev
+```
+
+```bash pnpm
+pnpm add -D maildev
+```
+
+```bash bun
+bun add -d maildev
+```
+</CodeGroup>
+
+本指南中的示例使用 MailDev 3。早期版本的 Node.js API 和 REST API 有所不同。
+
+## 启动 MailDev
+
+定义一个启动 MailDev 并产出其网页 URL 和 SMTP 地址的服务。为 `smtp` 和 `web` 传入 `0`，让两个服务器各自获取空闲端口。MailDev 还会将每封邮件以 `.eml` 文件的形式写入磁盘，因此请将 `mailDirectory` 指向临时目录，并在服务停止时删除它，否则文件会在 MailDev 的共享临时目录中越积越多：
+
+```ts title="services/maildev.ts"
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { defineService } from 'e2e';
+import { MailDev } from 'maildev';
+
+export const email = defineService({
+  async *start() {
+    const mailDirectory = await mkdtemp(join(tmpdir(), 'maildev-'));
+
+    try {
+      const maildev = new MailDev({
+        smtp: 0,
+        ip: '127.0.0.1',
+        web: 0,
+        webIp: '127.0.0.1',
+        mailDirectory,
+        silent: true,
+      });
+
+      const { api, smtp } = await maildev.start();
+      const web = api?.getAddress();
+
+      if (!web) {
+        await maildev.stop();
+
+        throw new Error('The MailDev web server has no address.');
+      }
+
+      yield {
+        url: `http://${web.host}:${web.port}`,
+        smtp: smtp.getAddress(),
+      };
+
+      await maildev.stop();
+    } finally {
+      await rm(mailDirectory, { recursive: true, force: true });
+    }
+  },
+});
+```
+
+<Note>
+  MailDev 的网页 UI 和 API 不需要登录，并且会接受浏览器中打开的任何网站发出的请求。请将 MailDev 保持绑定在 `127.0.0.1`，并且只向它发送测试邮件。
+</Note>
+
+## 将 SMTP 地址传递给应用
+
+将 `email` 服务添加到配置中，将其列入 `needs` 以确保先启动它，再通过 `env` 传递它的 SMTP 主机和端口：
+
+```ts title="e2e.config.ts"
+import { defineConfig, server } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { email } from './services/maildev.ts';
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  services: {
+    email,
+    // The app under test, started after MailDev so its env can point at it.
+    app: server({
+      executable: 'node',
+      args: ['app/server.mjs'],
+      needs: { email },
+      env: ({ port, services }) => ({
+        PORT: String(port),
+        SMTP_HOST: services.email.smtp.host,
+        SMTP_PORT: String(services.email.smtp.port),
+      }),
+    }),
+  },
+  targets: [{ name: 'web', engine: web({ app: { service: 'app' } }) }],
+});
+```
+
+将 `SMTP_HOST` 和 `SMTP_PORT` 替换为你的应用读取的环境变量。在此配置下，MailDev 接受无需身份验证的明文 SMTP，因此请在应用的 SMTP 设置中关闭 TLS，并留空用户名和密码。
+
+## 在测试中读取邮件
+
+首先，将配置的类型传给 `test.extend`，以便测试中的 `services` 具备类型信息：
+
+```ts title="tests/fixtures.ts"
+import { test as base } from 'e2e';
+import type config from '../e2e.config.ts';
+
+export const test = base.extend<{}, {}, typeof config>({});
+```
+
+接着，使用唯一邮箱地址注册，并查询 MailDev 的 API 以获取发送到该地址的邮件。提交表单后邮件可能不会立刻送达，因此请将检查包裹在 [`toPass()`](/reference/expect#retrying-a-block) 中，不断重试直到邮件到达：
+
+```ts title="tests/signup.e2e.ts"
+import { randomUUID } from 'node:crypto';
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('signing up sends a welcome email', async ({ screen, services }) => {
+  const address = `${randomUUID()}@maildev.test`;
+
+  await screen.navigate('/');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  await expect(async () => {
+    const response = await fetch(
+      `${services.email.url}/api/email?envelope.to.address=${encodeURIComponent(address)}`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      expect.objectContaining({
+        subject: 'Welcome',
+        html: expect.stringContaining('Confirm your email'),
+      }),
+    ]);
+  }).toPass({ timeout: 10_000 });
+});
+```
+
+所有工作进程共享同一个 MailDev 服务器，因此请在每个测试中使用全新的地址，而不是清空收件箱。清空收件箱可能会删掉其他测试仍在等待的邮件。
+
+即使设置了 `silent: true`，MailDev 在启动时仍会打印其网页 UI 的 URL。在测试运行期间（例如执行 `e2e explore` 时），可以在浏览器中打开它查看邮件。
+
+## 下一步
+
+<CardGroup cols={2}>
+  <Card title="服务" href="/services">
+    了解服务如何启动、停止，以及如何与测试共享数据。
+  </Card>
+  <Card title="重试代码块" href="/reference/expect#retrying-a-block">
+    了解 `toPass()` 如何重试断言，直到通过或超时。
+  </Card>
+</CardGroup>

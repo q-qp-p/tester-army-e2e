@@ -79,16 +79,16 @@ hlídat staging nebo produkci se skutečnými daty bez jejich naplňování
 předem. Použij tam testovací účet, protože model vidí vše, co je na
 obrazovce. Viz [Zabezpečení](/security).
 
-Jakmile některá z dalších kontrol v testu projde, e2e zaznamená akce a při
-dalším běhu je [přehraje](/cache) bez volání modelu. Když se UI změní a
-nahrávka už nesedí, [zasáhne agent a přizpůsobí se](/self-healing).
+Jakmile krok projde s kontrolami, které potvrdí, že fungoval, e2e zaznamená
+akce a při dalším běhu je [přehraje](/cache) bez volání modelu. Když se UI
+změní a nahrávka už nesedí, [zasáhne agent a přizpůsobí se](/self-healing).
 
 Začni jedním voláním pro testované chování a používej názvy zobrazené na
 obrazovce. Když další krok potřebuje známý stav,
 [rozděl průchod na úkoly](/agent-steps#split-a-long-flow-into-goals).
 Testovací data předávej v `params`: [`Secret`](/authentication) udrží heslo
-mimo dosah modelu a [`unique()`](/cache#what-must-match) umožní přehrávat i
-hodnotu, která se mění při každém běhu.
+mimo dosah modelu a [`unique()`](/cache#what-must-match) umožní poli použít
+při přehrání čerstvou hodnotu.
 
 ## Aserce
 
@@ -170,8 +170,8 @@ Nebo vyplň a odešli formulář pomocí lokátorů a pak přes `agent.assert` o
   úkolu nebo pro tyto akce použij lokátory. `expect` za `agent.act` zachytí
   úkol, který prošel špatnou cestou.
 - **Volání modelu přidávají latenci, náklady a občasné chyby.**
-  [Replay cache](/cache) většinu z toho u `agent.act` odstraní, zatímco
-  agentní aserce vždy běží živě.
+  [Replay cache](/cache) dokáže na nezměněné obrazovce přeskočit volání modelu
+  u zaznamenaných akcí i asercí.
 
 ## Uspořádání testů
 

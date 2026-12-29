@@ -40,8 +40,7 @@ export default {
   targets: [
     {
       name: 'kernel',
-      engine: web({ browser: kernel() }),
-      app: { url: 'https://staging.example.com' },
+      engine: web({ browser: kernel(), app: { url: 'https://staging.example.com' } }),
     },
   ],
 } satisfies E2EConfig;

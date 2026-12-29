@@ -287,7 +287,7 @@ posterior no mesmo processo enxerga uma edição.
 | Campo | Significado |
 | --- | --- |
 | `id` | O id de resultado que o `report.json` guarda para a repetição 0. |
-| `file`, `title`, `titlePath`, `kind`, `tags` | O teste coletado. `kind` é `test` ou `setup`. `tags` é `[]` quando o teste não declara nenhuma. |
+| `file`, `title`, `titlePath`, `kind`, `tags` | O teste coletado. `kind` é `test` ou `setup`. `tags` traz valores de exibição com segredos estáticos registrados mascarados e é `[]` quando o teste não tem tags. Passe as tags originais para `tags` e `excludeTags` para a seleção. |
 | `source` | A declaração, relativa ao projeto: `{ file, line, column }`. `undefined` quando o teste não registrou nenhuma. |
 | `session` | A sessão que o teste consome, vinda do teste ou da cadeia de describe dele. `undefined` quando o teste não consome nenhuma. |
 | `sessions` | Os nomes das sessões que um teste de preparação produz. `[]` em um teste comum. |

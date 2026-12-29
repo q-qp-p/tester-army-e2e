@@ -3,7 +3,7 @@ title: セルフヒーリングするテスト
 description: "UI が変わっても再生中のエージェントステップが回復し、次回の実行に向けて記録を自動修復する、e2e のセルフヒーリングテストの仕組みを説明します。"
 ---
 
-セルフヒーリングするテストは、記録済みの `agent.act()` ステップに関わる UI が変わっても成功し続けます。e2e は画面と一致しているところまで記録を再生し、その後ライブのエージェントに引き継いでゴールを完了します。`read-write` モードでは、後続のアサーションが成功すると、更新されたフローが自動的に保存されます。
+セルフヒーリングするテストは、記録済みの `agent.act()` ステップに関わる UI が変わっても成功し続けます。e2e は画面と一致しているところまで記録を再生し、その後エージェントに引き継いでゴールを完了します。`read-write` モードでは、テストが成功すると、更新されたフローが自動的に保存されます。
 
 この方法で修復されたステップは、実行サマリーで `handed off` に数えられます。
 
@@ -26,9 +26,9 @@ test('applies a discount code', async ({ agent, screen }) => {
 ```
 
 1. リプレイが、モデルを呼び出さずに `Discount code` フィールドへ `SUMMER` を入力します。
-2. 記録済みのボタン `Apply` を探します。現在の名前は `Redeem` なので、15 秒以内に一致するコントロールが見つかりません。リプレイは `target-not-found` で停止します。
+2. ボタンにはテスト ID がなかったため、リプレイは記録された名前 `Apply` で探します。現在の名前は `Redeem` なので、15 秒以内に一致するコントロールが見つかりません。リプレイは `target-not-found` で停止します。
 3. エージェントは、リプレイが行った操作の記録とともにステップを受け取ります。画面を読み、`Redeem` を見つけてタップします。
-4. `expect` が成功します。試行の終了時、ランナーは `Apply` を `Redeem` に置き換えた新しい記録を保存します。
+4. エージェントのリプレイチェックが成功し、`expect` も成功します。試行の終了時、ランナーは `Apply` を `Redeem` に置き換えた新しい記録を保存します。
 5. 次の実行では、モデルを呼び出さずにステップ全体を再生します。
 
 リプレイは推測しません。記録済みのコントロールが一致しなくなった場合は、似ているコントロールをタップするのではなく、エージェントに引き継ぎます。一致の判定方法は[リプレイの仕組み](/cache#how-a-replay-works)を参照してください。
@@ -41,19 +41,19 @@ test('applies a discount code', async ({ agent, screen }) => {
 Cached replay already performed these recorded actions for this step:
 1. type "SUMMER" into textbox "Discount code"
 Replay stopped (target-not-found) after 1 of 2 recorded actions.
-Continue the step from the CURRENT screen state shown below — do NOT redo the actions above.
+Continue the step from the CURRENT screen state shown below. Do not redo the actions above.
 ```
 
 プロンプトは、すでに送信済みの処理など、それまでの操作を繰り返さないようエージェントに指示します。次の 2 つの停止理由では、警告も加わります。
 
-- `end-mismatch`: すべての操作は実行されたものの、記録どおりの結果が得られたと確認できません。結果が表示されなかったか、リプレイの操作前から表示されていた場合です。エージェントには、操作する前にステップの効果があったか確認するよう伝えます。
+- `end-mismatch`: 操作前に結果がすでに表示されていた、予期しないアラートが現れた、または最終の[リプレイチェック](/cache#replay-checks)が失敗しました。リプレイ開始前であれば、自動記録はエージェントに通常の操作を許可します。手作業で編集した記録の場合や、操作を 1 つ以上リプレイした後は、エージェントは画面を読み取ってステップの効果があったかを判断するだけです。この引き継ぎ中に 2 回目の決済が送信されることはありません。
 - `action-uncertain`: 操作が失敗しましたが、アプリには届いている可能性があります。エージェントには、同様の操作を再度試す前に現在の状態を確認するよう伝えます。
 
 再生済みの操作と待機時間は、ステップの[予算](/reference/agent#budgets)と制限時間に含まれます。すべての停止理由は[キャッシュのページ](/cache#why-a-step-was-not-replayed)に記載しています。リプレイが最初の操作より前に止まった場合、そのステップは引き継ぎではなくキャッシュミスになります。エージェントは通知を受けずに、ステップを最初から実行します。
 
 ## 記録が修復される仕組み
 
-修復したステップは、`read-write` モードで後続の検証（ロケーターやエンジンのアサーション、または `agent.assert()` など）が成功すると新しい記録を保存します。そうでなければ、ステップが失敗した、後続の確認で検証されなかった、画面に変化がなかった、`end-mismatch` の後に修復が必要だったなどの理由で、古いエントリーは削除されます。
+修復したステップは、`read-write` モードで[リプレイチェック](/cache#replay-checks)とテストが成功すると新しい記録を保存します。そうでなければ、ステップが失敗した、有効なチェックがなかったなどの理由で古いエントリーは削除されます。[手作業で編集した記録](/cache#review-and-edit-recordings)が上書きまたは削除されることはありません。
 
 実行がキャンセルされた場合やモデルに接続できなかった場合は、既存のエントリーがそのまま残ります。詳しいルールは[記録が書き込まれる条件](/cache#when-a-recording-is-written)を参照してください。
 
@@ -68,7 +68,7 @@ Continue the step from the CURRENT screen state shown below — do NOT redo the 
 修復された各ステップは、`step.cache.mode: 'agent-concluded'` と停止理由を報告します。`step.cache.detail` には、リプレイが止まった位置と理由が入ります。[トレースページ](/debugging#traces)では、ステップの下に表示されます。
 
 ```text
-cache: replayed 1 of 2 recorded actions, then the agent took over: a recorded target is not on the screen; recorded with `openai/gpt-6-luna-fast`; at action 2 of 2, tap button "Apply"; recording saved (`.e2e/cache/<entry>.json`)
+cache: replayed 1 of 2 recorded actions, then the agent took over: a recorded target is not on the screen; recorded with `openai/gpt-6-luna-fast`; at action 2 of 2, tap button "Apply"; recording saved (`.e2e/cache/*.<key-prefix>.replay.yaml`)
 ```
 
 `agent.act()` は、`write` を除く同じ記録を `result.cache` として返します。[カスタムエグゼキューター](/executors#replay-cache)は、`ctx.replayedPrefix` で引き継ぎを受け取ります。エグゼキューターも、現在の画面から処理を続ける必要があります。

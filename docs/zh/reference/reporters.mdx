@@ -13,7 +13,7 @@ import { web } from '@e2e-dev/web';
 import { github } from '@e2e-dev/github';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   reporters: ['list', 'junit', github()],
 } satisfies E2EConfig;
 ```
@@ -165,7 +165,7 @@ reporters: ['list', 'ctrf'],
 - `filePath` 和 `line` 指向声明该测试的位置；如果测试是由测试文件导入的模块声明的，则指向该模块。`suite` 以测试文件开头，`summary.suites` 统计测试文件数量。
 - 每个测试代表一次尝试：最后一次得出结果的尝试。它之前的尝试位于 `retryAttempts` 中，在它之后被运行截断的重试仅在 `extra` 中计数。先失败后通过的测试带有 `flaky: true`。
 - 对于合并的准备测试，CTRF 使用得出合并判定结果的最小编号分片。`report.json` 保留每个分片的尝试。
-- 在[串行分组](/reference/test#serial)中，分组重试时测试会再次运行，因此即使每次都通过也会有 `retries`；把 `retries` 视为不稳定性的工具会将其计为不稳定，而 `flaky` 字段保持未设置。重试时被跳过的测试代表那次跳过的尝试：没有耗时和附件，它实际运行过的尝试位于 `retryAttempts` 中。按 `retries + 1` 计算运行次数的工具也会把这次跳过的尝试算进去。
+- 在[串行分组](/reference/test#serial)中，分组重试时测试会再次运行，因此即使每次都通过也会有 `retries`；把 `retries` 视为不稳定性的工具会将其计为不稳定，而 `flaky` 字段保持未设置。启动失败的重试会保留在分组的 `report.json` 历史记录中，但在 CTRF 中不计为测试重试。重试时被跳过的测试代表那次跳过的尝试：没有耗时和附件，它实际运行过的尝试位于 `retryAttempts` 中。按 `retries + 1` 计算运行次数的工具也会把这次跳过的尝试算进去。
 - `status` 是 CTRF 的 `passed`、`failed`、`skipped` 或 `other`。`rawStatus` 保留 e2e 自身的状态：`timed-out` 映射为 `failed`，`interrupted` 映射为 `other`。
 - 运行级错误（例如失败的 `afterAll`）记录在 `results.errors` 中，不计为测试。只统计失败测试的工具会把这类运行视为通过，因此应按退出码[作为作业门禁](/ci#gate-pull-requests)。
 - 附件会链接截图、视频和日志（例如失败时的屏幕），优先使用托管 URL，其次是产物存储的 `http(s)` 引用，最后是相对于项目根目录的路径（设置了 `$CI_PROJECT_DIR` 时相对该目录）。位于该目录之外的文件以及所有下载文件均不包含。串行分组中的测试只列出它自己的文件，加上不属于任何单个测试的分组文件（例如分组视频）。测试通过 `launch({ name })` 创建的上下文的视频归为分组文件。被截断的重试或未运行任何测试的分组尝试的文件仅出现在 `report.json` 中。
@@ -247,7 +247,7 @@ const upload: Reporter = {
 };
 
 export default {
-  targets: [{ engine: web(), app: { url: 'localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'localhost:3000' } }) }],
   reporters: ['list', upload],
 } satisfies E2EConfig;
 ```
@@ -406,14 +406,14 @@ type ReporterSummary = readonly { label: string; text: string }[];
 
 - 重新运行自身的报告将未包含的测试列为未选中。对于持续更新同一位置的报告器，例如 `@e2e-dev/github` 更新拉取请求（PR）评论，会用 `foldLastRun(run.report, run.lastRun)` 将重跑结果合并到 `lastRun`，把所有运行作为一次展示。
 - `lastRun` 包含本次之前的各次运行，且已经合并在一起，因此第二次重跑仍能看到第一次运行的通过结果。运行器会把包含本次运行在内的同一合并结果写入报告旁的 `report-with-reruns.json`。
-- 本应重新运行却被其他筛选器排除的测试位于此次重跑的 `run.carried` 中。它包含该测试的上次结果、其尝试所属的串行分组，以及作用域包含该测试的 `beforeAll` 或 `afterAll` 失败，取自曾报告这些内容的较早运行。
-- 合并后会用沿用结果替代未选中结果，并将沿用的失败或钩子错误计入运行结果。
+- 本应重新运行却被其他筛选器排除的测试位于此次重跑的 `run.carried` 中。它包含该测试的上次结果、其尝试所属的串行分组，以及作用域包含该测试的 `beforeAll` 或 `afterAll` 失败，或导致重跑仍需执行该测试的 `UNHANDLED_REJECTION`，取自曾报告这些内容的较早运行。
+- 合并后会用沿用结果替代未选中结果，并将沿用的失败或运行错误计入运行结果。
 - 两份报告列出的产物都保存在磁盘上的 `artifactsRoot` 下。
 
 <a id="merged-shard-reports" />
 ##### 合并的分片报告
 
-- 来自 [`e2e merge-reports`](/reference/cli#e2e-merge-reports) 的报告没有 `run.shard`。其 `run.merge` 包含 `shardDurationMs`（各源分片耗时之和）以及按索引升序排列的 `shards`。每一项记录一个源分片的 `index`、`id`、`status`、`exitCode` 和 `configDigest`，在该分片包含 `ci`、`changes` 和 `filters` 时也一并记录。合并后报告自身的 `run.ci` 是运行 `e2e merge-reports` 作业的 CI 运行信息，在 CI 外部运行该作业时不存在。
+- 来自 [`e2e merge-reports`](/reference/cli#e2e-merge-reports) 的报告没有 `run.shard`。其 `run.merge` 包含 `shardDurationMs`（各源分片耗时之和）以及按索引升序排列的 `shards`。每一项记录一个源分片的 `index`、`id`、`status`、`exitCode` 和 `projectDigest`，在该分片包含 `ci`、`changes`、`filters` 和 [`systemLoad`](#system-load) 时也一并记录。合并后报告自身的 `run.ci` 是运行 `e2e merge-reports` 作业的 CI 运行信息，在 CI 外部运行该作业时不存在。
 - 尝试记录带有其源 `shard` 索引。由单个分片执行的测试结果带有 `shard`。对于共享准备测试，请读取每次尝试上的索引。合并到分片合并报告中的 `--last-failed` 重跑会保留 `run.merge`。
 
 <a id="test-filters" />
@@ -449,10 +449,10 @@ type RunEventFact =
   | { type: 'run-started'; runId; projectId; projectRoot; artifactsRoot; runner; environment; git?; ci?; shard?; targets; agents?; model?; judge?; stepping? }
   | { type: 'plan'; total; files: { file; target; tests }[] } // deprecated
   | { type: 'collected'; total; files: { file; target; tests }[]; repeatEach; tests: CollectedTestInfo[] }
-  | { type: 'notice'; target; message }
+  | { type: 'notice'; target; level: NoticeLevel; source: NoticeSource; message }
   | { type: 'output'; target?; pair?; stream: 'stdout' | 'stderr'; text }
   | { type: 'setup'; step: SetupStep; state: 'started' }
-  | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'reused' | 'failed' | 'timed-out' }
+  | { type: 'setup'; step: SetupStep; state: 'finished'; durationMs; outcome?: 'failed' | 'timed-out' }
   | { type: 'run-hold'; heldMs: number; heldSince: number | null }
   | { type: 'test-started'; testId; agent; repeat; title; file; serialId; target }
   | { type: 'step'; testId; agent; repeat; target; progress: StepProgress }
@@ -478,8 +478,8 @@ type RunEventFact =
 - 在 `git.branch`、`ci.job` 或 `ci.url` 中出现的提供方密钥或配置中固定值的机密值，会被替换为对应的脱敏标记。
 - 同一次 CI 运行的各个分片共享同一个 `runId`。GitHub 重跑失败作业时仅会提高这些作业的 `attempt`，因此请按 `runId` 对分片分组，并保留每个分片的最新 `attempt`。CircleCI 重跑会以新的 `runId` 开始。
 - GitHub Actions 上的 `pullRequest` 来自 `pull_request` 或 `pull_request_target` 运行的事件，否则来自 `refs/pull/N/*` 引用（例如 `pull_request_review` 运行）。`issue_comment` 运行检出默认分支，因此不包含该字段。
-- `setup` 标记测试开始前工作的起止。其 `step.kind` 为 `collect`、`filter`（一个[测试筛选器](/filters)，以 `name` 标识）、`prepare`、`service` 或 `app`。`app` 步骤的 `url` 是就绪探针轮询的 URL，已填入空闲端口，且不含用户信息或查询参数。服务或应用命令连接到已在该 URL 提供服务的进程时，`outcome` 为 `reused`；筛选器抛出异常或返回无效结果时为 `failed`；筛选器运行超过 5 分钟时为 `timed-out`。
-- `notice` 在 `target` 中指出该行的主题：某个测试目标、`app`、`collect`、表示测试筛选器进度和摘要的 `filter`，或 `run`。
+- `setup` 标记测试开始前工作的起止。其 `step.kind` 为 `collect`、`filter`（一个[测试筛选器](/filters)，以 `name` 标识）、`prepare` 或 `service`。`service` 步骤携带 `name` 以及格式为 `service "<name>"` 的 `label`。运行器不再发出旧的 `app` 类型。筛选器抛出异常或返回无效结果时，`outcome` 为 `failed`；筛选器运行超过 5 分钟时为 `timed-out`。
+- `notice` 是来自测试之外的一行进度信息或警告。参见[通知](#notices)。
 - `collected` 在测试收集并选定之后、任何测试运行之前发出一次。参见[已收集的测试](#collected-tests)。
 - `plan` 已弃用：请读取紧随其后、带有相同 `total` 和 `files` 的 `collected`。最早于 2027 年 4 月 1 日移除。
 - `output` 参见[输出](#output)，`paused` 和 `resumed` 参见[暂停](#pauses)。
@@ -489,6 +489,30 @@ type RunEventFact =
 - `explore` 仅出现在 `e2e explore` 运行中：`started`、`planning`、`step-started`、`step-finished`、`finding` 和 `finished`。完整记录位于报告的 `run.explore` 中。
 - 所有报告器收到的是同一个事件对象。事件自身的字段是冻结的，它携带的记录是共享的：要修改的内容请先复制。
 - 新事件类型会陆续加入。处理你认识的类型，忽略其余类型；将 `switch` 的 `default` 分支留空。
+
+### 通知
+
+`notice` 上的 `level` 为 `info` 或 `warning`，`source` 说明该行来自哪里，`message` 仅包含文本本身。如果要输出该消息，请自行添加名称或 `warning:` 标签：
+
+```ts
+onEvent(event) {
+  if (event.type !== 'notice') return;
+  const { source, level, message } = event;
+  const from = source.kind === 'service' ? `${source.name}: ` : '';
+  console.log(`${level === 'warning' ? 'warning: ' : ''}${from}${message}`);
+},
+```
+
+| `source` | 来源 | `target` |
+| --- | --- | --- |
+| `{ kind: 'service', name }` | 某个[服务](/services)，按其名称标识。 | `service` |
+| `{ kind: 'filter', name? }` | 某个[测试筛选器](/filters)。当该行针对整体筛选器（例如更改的文件数）时，不含 `name`。 | `filter` |
+| `{ kind: 'prepare', target }` | 引擎在测试前准备某个测试目标，例如下载浏览器。 | 该测试目标 |
+| `{ kind: 'collect' }` | 因加载失败而被运行跳过的测试文件。 | `collect` |
+| `{ kind: 'worker', target }` | 测试运行期间的工作进程。`message` 通常以工作进程槽位开头，例如 `worker 1: booted`。 | 该测试目标 |
+| `{ kind: 'run' }` | 运行本身，例如它不会执行的录制。 | `run` |
+
+`NoticeLevel` 和 `NoticeSource` 从 `e2e` 导出。
 
 ### 已收集的测试
 
@@ -512,6 +536,7 @@ interface CollectedTestInfo {
 ```
 
 - `tests` 按选择顺序，为每个测试、测试目标和智能体的组合包含一项。被筛选器、`--grep` 或分片排除的测试为 `filtered`。
+- `tags` 包含已遮蔽注册静态机密值的显示值。不同标签在遮蔽后可能看起来相同。进行选择时请使用原始标签。
 - 会运行的 `test` 运行 `repeatEach` 次：没有 `--repeat-each` 时为 1。`setup` 测试只运行一次。
 - `total` 统计运行收集到的所有测试，`files` 按文件和测试目标统计 `run` 和 `skip` 的项，因此报告器能知道某个文件的结果何时齐全。被跳过的 `setup` 测试没有结果，因此 `files` 不包含它。两者都会按每次重复统计重复运行的测试，而 `tests` 只列出一次。
 - 该事件的 `at` 是运行的开始时间，即报告中的 `startedAt`。
@@ -574,7 +599,7 @@ type StepProgress = (
 - 重试有新的尝试 ID 和更大的尝试索引；其步骤索引重新从零开始。
 - 串行分组的成员共享分组的尝试 ID 和索引。每个成员的步骤 ID 仍各不相同。
 - 使用 `stepId` 匹配 start、activity、event、replay 和 end 阶段，包括嵌套步骤。
-- 当步骤运行的会话不是测试自身的会话时，`actor` 给出该会话的名称：即测试用 [`context.create()`](/reference/context#create) 打开的会话。
+- 当步骤运行的会话不是测试自身的会话时，`actor` 给出该会话的名称：即测试用 [`launch({ name })`](/reference/context#launch) 打开的会话。
 - `parentStepId` 是该步骤所在的 [`test.step`](/reference/test#test-step) 的 `stepId`。`test.step` 本身也是类型为 `step`、API 为 `test.step`、标签为其标题的步骤。
 - 类型中的 `identity` 是可选的，因此报告器也能接受旧版事件流。
 
@@ -634,7 +659,7 @@ hello from the test
 
 - 来自测试之外的输出（例如文件顶层或报告器）会输出在 `stdout | runner` 或 `stderr | runner` 下。
 - 两个流的输出位置与 `list` 相同：输出到 stdout，与 `json` 同时使用时输出到 stderr。没有[交互式](#interactive)报告器时，输出会按原样打印到 stderr。
-- 配置加载期间的输出会在运行标题之前打印到 stderr；如果加载失败，则会改为显示警告。
+- 配置加载期间的输出会在写入时直接打印到 stderr，位于运行标题之前。
 - 运行器会对机密值进行[脱敏](/reference/security#redaction)。
 - 报告不包含控制台输出，因此如果后续查看者需要某些信息，请使用 `expect` 或产物。
 

@@ -50,8 +50,7 @@ export default {
   targets: [
     {
       name: 'lightpanda',
-      engine: web({ browser: lightpanda() }),
-      app: { url: 'http://localhost:3000' },
+      engine: web({ browser: lightpanda(), app: { url: 'http://localhost:3000' } }),
     },
   ],
 } satisfies E2EConfig;
@@ -61,7 +60,7 @@ export default {
 每个工作进程都有自己的服务器，因此 `workers` 决定同时运行多少个服务器，运行日志会列出每个服务器：
 
 ```text
-ℹ lightpanda (1 of 2): lightpanda 1.1.0-nightly at ws://127.0.0.1:51165/
+ prepare lightpanda (1 of 2): lightpanda 1.1.0-nightly at ws://127.0.0.1:51165/
 ```
 
 ## 连接正在运行的服务器
@@ -69,7 +68,10 @@ export default {
 对于已经运行的 Lightpanda（例如 CI 中的 Docker 镜像），应使用 [`connect`](/reference/web#options) 测试目标，而不是提供方：引擎会连接到其 CDP 端点，结束后保留服务器运行。
 
 ```ts title="e2e.config.ts"
-web({ connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' } })
+web({
+  connect: { cdpEndpoint: () => process.env.LIGHTPANDA_URL ?? 'ws://127.0.0.1:9222/' },
+  app: { url: 'http://localhost:3000' },
+})
 ```
 
 ```bash
@@ -93,7 +95,10 @@ docker run -d --name lightpanda -p 127.0.0.1:9222:9222 lightpanda/browser:nightl
 `lightpanda serve` 默认不请求任何子资源：没有图片、外部样式表或 iframe。提供方默认会请求样式表，`loadResources` 用于设置资源列表，对应服务器的 `--load-resources`。传入列表会替换该默认值，因此需要保留其中的 `stylesheet`，而 `[]` 表示不获取任何子资源：
 
 ```ts
-web({ browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }) })
+web({
+  browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }),
+  app: { url: 'http://localhost:3000' },
+})
 ```
 
 内联样式、`<style>` 块和 `hidden` 属性已经会影响可见性；`stylesheet` 会让外部文件中的规则也生效，因此链接样式表隐藏的节点在查询时也会被视为隐藏。`image` 会获取图片头部，使 `load` 和 `error` 反映真实状态。

@@ -14,7 +14,7 @@ export const migrationPrompt = `इस प्रोजेक्ट के Maestr
 3. e2e टेस्ट TypeScript में होते हैं। अगर प्रोजेक्ट में \`package.json\` नहीं है, जैसे किसी नेटिव iOS या Android प्रोजेक्ट में, तो ऐप के बगल में एक \`e2e/\` फ़ोल्डर में टेस्ट प्रोजेक्ट बनाएँ।
 4. नए कॉन्फ़िग के लिए टेस्ट प्रोजेक्ट में \`npx e2e init --yes --gateway <id> --engine mobile\` (या pnpm या bun की बराबर कमांड) चलाएँ। \`e2e init --help\` से \`<id>\` चुनें, या केवल लोकेटर के लिए \`--gateway none\`। बनाए गए उदाहरण को बदलें या हटा दें।
 5. e2e स्किल (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` या \`node_modules/e2e/skills/e2e/SKILL.md\`) का पालन करें। नए प्रोवाइडर के लिए उसे कॉन्फ़िगर करें और ज़रूरी लॉगिन कमांड दिखाएँ। अगर साइन इन करना हो, तो मेरे साइन इन करने का इंतज़ार करें।
-6. फ़्लो के \`appId\` और \`.maestro/config.yaml\` को e2e कॉन्फ़िग में पोर्ट करें: हर प्लेटफ़ॉर्म के लिए \`mobile({ platform })\` के साथ एक टारगेट, हर टारगेट पर \`app: { bundleId }\`, और टेस्ट पर \`{ tags }\` के रूप में टैग। \`env\` से पासवर्ड और टोकन को \`credentials\` या \`secrets\` में ले जाएँ।
+6. फ़्लो के \`appId\` और \`.maestro/config.yaml\` को e2e कॉन्फ़िग में पोर्ट करें: हर प्लेटफ़ॉर्म के लिए \`mobile({ platform, app: { bundleId } })\` के साथ एक टारगेट, और टेस्ट पर \`{ tags }\` के रूप में टैग। \`env\` से पासवर्ड और टोकन को \`credentials\` या \`secrets\` में ले जाएँ।
 7. डिपेंडेंसी इंस्टॉल करें, फिर \`npx e2e doctor\` (e2e 0.23.0 या नया) चलाएँ और जो भी वह बताए उसे ठीक करें।
 8. फ़्लो की लिस्ट दिखाएँ और मुझसे पूछें कि पहले किसे माइग्रेट करना है। ऐसा फ़्लो सुझाएँ जिसके \`optional\` स्टेप और \`runFlow: { when }\` ब्रांच बार-बार अपडेट करने पड़ते हों।
 9. उस फ़्लो को \`tests/\` के अंदर \`.e2e.ts\` टेस्ट में दोबारा लिखें (e2e डिफ़ॉल्ट रूप से \`tests/**/*.e2e.ts\` चलाता है), हर कमांड के लिए एक awaited कॉल के साथ। हर टेस्ट की शुरुआत \`await app.open()\` से करें। गाइड के "सेलेक्टर दोबारा लिखें" और "जानबूझकर रखे गए फ़र्क" सेक्शन का पालन करें: e2e पूरी स्ट्रिंग से मैच करता है, कई मैच पर फ़ेल होता है, और ऐसी कोई परमिशन नहीं देता जिसका नाम कॉन्फ़िग में न हो। फ़्लो पोर्ट करने से पहले "e2e में अभी क्या नहीं है" देखें: वहाँ दी गई किसी कमांड के लिए उसका "अभी क्या इस्तेमाल करें" वाला वर्कअराउंड इस्तेमाल करें, या उस फ़्लो को Maestro में ही रहने दें और मुझे वजह बताएँ।
@@ -41,7 +41,7 @@ e2e Maestro के YAML फ़्लो की जगह TypeScript टेस्
 
 | Maestro | e2e |
 | --- | --- |
-| हर फ़्लो के ऊपर `appId` | टारगेट पर `app: { bundleId: 'com.example.app' }`, वह ऐप जिसे हर टेस्ट लॉन्च करता है |
+| हर फ़्लो के ऊपर `appId` | `mobile({ platform, app: { bundleId: 'com.example.app' } })`, वह ऐप जिसे हर टेस्ट लॉन्च करता है |
 | हर फ़्लो में अलग `appId`, या फ़्लो के बीच में दूसरा ऐप | टेस्ट में `app.open({ app: id })`, या हर ऐप के लिए एक कॉन्फ़िग |
 | `--platform`, `--device` | `mobile({ platform: 'ios', device: 'iPhone 17' })`, हर प्लेटफ़ॉर्म के लिए एक टारगेट; `device` लिस्ट एक पूल है। एक रन के लिए `e2e run --target ios --device 'iPhone 17'` |
 | `.maestro/config.yaml` `flows`, `'!helper.yaml'` | `tests: ['tests/**/*.e2e.ts', '!tests/helpers/**']` |
@@ -106,8 +106,8 @@ test('asks for the email', async ({ app, agent, screen, context }) => {
 | `launchApp` | `app.open()` (टेस्ट में पहली कॉल ऐप को नए सिरे से लॉन्च करती है; टेस्ट के बीच में दोबारा लॉन्च करने के लिए `{ restart: true }` पास करें) |
 | `clearState`, `launchApp: { clearState: true }` | `await context.storage.clear()`, फिर `await app.open()` |
 | `launchApp: { stopApp: false }` | `app.open()` |
-| `launchApp: { arguments }` | टारगेट पर `app.launchArguments`, उन्हीं key के साथ, या जो iOS ऐप `ProcessInfo.processInfo.arguments` पढ़ता है उसके लिए स्ट्रिंग की लिस्ट (ऑब्जेक्ट `UserDefaults` के हिसाब से लिखा जाता है: `false` के लिए `NO`, `a b` या `-1` पर कोट्स); एक लॉन्च के लिए `app.open({ restart: true, launchArguments })` |
-| `launchApp: { permissions }`, `setPermissions` | टारगेट पर `app.permissions`, या एक लॉन्च के लिए `app.open({ restart: true, permissions })`; `allow`, `deny`, `unset` के लिए `grant`, `deny`, `reset`। ऐप लॉन्च होने से पहले `context.setPermission(name, state)` |
+| `launchApp: { arguments }` | `mobile()` में `app.launchArguments`, उन्हीं key के साथ, या जो iOS ऐप `ProcessInfo.processInfo.arguments` पढ़ता है उसके लिए स्ट्रिंग की लिस्ट (ऑब्जेक्ट `UserDefaults` के हिसाब से लिखा जाता है: `false` के लिए `NO`, `a b` या `-1` पर कोट्स); एक लॉन्च के लिए `app.open({ restart: true, launchArguments })` |
+| `launchApp: { permissions }`, `setPermissions` | `mobile()` में `app.permissions`, या एक लॉन्च के लिए `app.open({ restart: true, permissions })`; `allow`, `deny`, `unset` के लिए `grant`, `deny`, `reset`। ऐप लॉन्च होने से पहले `context.setPermission(name, state)` |
 | `permissions: { all: allow }` | `app.permissions: 'all'` |
 | `stopApp`, `killApp` | `app.close()`, जो फ़ोर्स स्टॉप करता है; ऐप रोककर दोबारा लॉन्च करने के लिए `app.open({ restart: true })` |
 | `openLink` | `screen.navigate(url)` |

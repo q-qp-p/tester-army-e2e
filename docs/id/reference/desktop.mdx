@@ -31,7 +31,7 @@ import type { E2EConfig } from 'e2e';
 import { desktop } from '@e2e-dev/desktop';
 
 export default {
-  targets: [{ name: 'mac', engine: desktop(), app: { appPath: 'build/MyApp.app' } }],
+  targets: [{ name: 'mac', engine: desktop({ app: { appPath: 'build/MyApp.app' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -55,12 +55,11 @@ test('opens settings in its own window', async ({ app, context, screen }) => {
 
 ### Opsi
 
-`desktop(options)` mengatur cara engine menggerakkan aplikasi. Aplikasinya
-sendiri adalah `app` milik target; lihat
-[Aplikasi yang diuji](#the-app-under-test).
+`desktop(options)` menerima aplikasi yang diuji di `app` dan mengatur cara
+engine menggerakkannya; lihat [Aplikasi yang diuji](#the-app-under-test).
 
 ```ts
-desktop({ physicalInput: true, maxDepth: 32 });
+desktop({ app: { bundleId: 'com.example.app' }, physicalInput: true, maxDepth: 32 });
 ```
 
 Setiap nilai opsional juga menerima `undefined`, sehingga nilai `process.env`
@@ -81,6 +80,7 @@ lebih dulu: string untuk boolean atau angka menghasilkan `INVALID_CONFIG`.
 
 | Opsi | Tipe | Bawaan |
 | --- | --- | --- |
+| [`app`](#the-app-under-test) | `{ bundleId?, appPath?, launchArguments? }` | wajib |
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
 | [`physicalInput`](#physicalinput) | `boolean` | `false` |
 | [`settle`](#settle) | `number \| false` | `150` |
@@ -113,8 +113,8 @@ desktop({ physicalInput: true }); // default: false
 
 Mengaktifkan pointer dan keyboard fisik. Peluncuran membawa aplikasi ke depan
 (salinan yang di-[attach](#attach) tetap di tempatnya), tombol dan pengetikan
-melalui keyboard fisik, dan engine juga menawarkan `doubleTap`, `hover`, serta
-ketukan pada titik koordinat. [Input](#input) mencantumkan apa yang dikirim dan
+melalui keyboard fisik, dan engine juga menawarkan `doubleTap`, `hover`,
+ketukan pada titik koordinat, serta [`screen.mouse`](#screen-mouse). [Input](#input) mencantumkan apa yang dikirim dan
 ditolak setiap mode.
 
 #### `settle`
@@ -153,8 +153,7 @@ readonly attach?: boolean | undefined;
 
 ```json title="open_session"
 {
-  "engine": { "package": "@e2e-dev/desktop", "options": { "attach": true } },
-  "app": { "bundleId": "com.apple.Notes" }
+  "engine": { "package": "@e2e-dev/desktop", "options": { "attach": true, "app": { "bundleId": "com.apple.Notes" } } }
 }
 ```
 
@@ -199,16 +198,16 @@ dokumen Anda, sebagaimana pada layar lain yang diamati agent. Lihat
 
 #### Aplikasi yang diuji
 
-Aplikasi adalah `app` milik target, didokumentasikan pada
-[aplikasi yang diuji](/reference/config#the-app-under-test).
+`desktop({ app })` menerima aplikasi, dengan field yang didokumentasikan pada
+[aplikasi yang diuji](/reference/config#the-app-under-test). Diperlukan
+`app.bundleId` atau `app.appPath`.
 
 ```ts title="e2e.config.ts"
 export default {
   targets: [
     {
       name: 'mac',
-      engine: desktop(),
-      app: { appPath: 'build/MyApp.app', launchArguments: { AppleLanguages: ['fr'] } },
+      engine: desktop({ app: { appPath: 'build/MyApp.app', launchArguments: { AppleLanguages: ['fr'] } } }),
     },
   ],
 } satisfies E2EConfig;
@@ -314,9 +313,8 @@ peluncuran terakhirnya.
 | `keyboard` | `type` dan `press` ke apa pun yang sedang fokus. [`screen.keyboard`](/reference/screen#keyboard) menjadikan jendela screen itu sebagai key window aplikasi terlebih dahulu. Lihat [Tombol](#keys). |
 | `screens` | Setiap jendela adalah [screen milik `context` tes](/reference/context): `context.screens()` dan `context.waitForScreen()`, serta pada setiap screen `title`, `isClosed`, `isActive`, `activate`, dan `close`. Desktop tidak memiliki `newScreen` dan menjalankan satu aplikasi per tes. Untuk [meluncurkan klien lain](/reference/context#launch), tentukan target yang berbeda. |
 | `locate` | Setiap kueri `screen` kecuali `getByPlaceholder`. |
-| `validate` | Lihat [Aplikasi yang diuji](#the-app-under-test). |
 | `openApp`, `closeApp` | `app.open()` meluncurkan atau membawa aplikasi ke depan. `app.open({ restart: true })` meluncurkannya ulang. `app.close()` menutupnya. `screen.navigate()` dan `screen.back()` ditolak dengan `UNSUPPORTED_CAPABILITY`. |
-| `artifacts` | Screenshot, dengan field kata sandi dicat hitam. Tidak ada video: mode `video` yang disetel pada target atau tes menggagalkan percobaan dengan `UNSUPPORTED_CAPABILITY`. |
+| `artifacts` | Screenshot. Tidak ada video: mode `video` yang disetel pada target atau tes menggagalkan percobaan dengan `UNSUPPORTED_CAPABILITY`. |
 | `storage` | Tidak dideklarasikan. Sesi `test.setup` ditolak saat tes dikumpulkan, karena engine tidak menyimpan state. |
 | Worker | Satu worker per target desktop. |
 
@@ -347,9 +345,10 @@ test('quits and reopens', async ({ app, screen }) => {
 | [`platform`](#platform) | `'macos' \| 'windows'` |
 | `metadata` | `DesktopMetadata`: `{ driverVersion }` |
 | [`screen.keyboard`](#screen-keyboard) | `{ press, type }` |
+| [`screen.mouse`](#screen-mouse) | `DesktopMouse`: `{ move, down, up }` |
 | [`app.close`](#close) | `Promise<void>` |
 
-`screen.keyboard` ada pada setiap screen. Setiap anggota asinkron adalah langkah
+`screen.keyboard` dan `screen.mouse` ada pada setiap screen. Setiap anggota asinkron adalah langkah
 terekam, dibatasi oleh [`actionTimeout`](/reference/config#actiontimeout).
 
 | Melempar | Kapan |
@@ -405,6 +404,63 @@ await screen.keyboard.type('hello');
 | `ACTION_FAILED` | `press`: aplikasi berjalan tetapi tidak memiliki jendela, atau tanpa `physicalInput` jendela aktif bukan key window aplikasi atau (di macOS) item menu pintasan dinonaktifkan saat aplikasi di latar belakang, atau (di Windows) dialog menahan jendela tetap nonaktif melewati batas waktu. Di macOS, juga [Copy, Cut, atau Paste di latar belakang](#keys) tanpa teks terpilih, tanpa teks tersalin, atau di field kata sandi, atau pengeditan latar belakang saat field fokus berpindah ke jendela lain milik aplikasi. Tidak ada yang dikirim. |
 | `INVALID_ARGUMENT` | `type`: `text` bukan string. |
 | `ACTION_FAILED` | `type`: aplikasi berjalan tanpa jendela, jendela bukan key window aplikasi (tanpa `physicalInput`), kontrol yang fokus dinonaktifkan atau milik status item, teks berisi karakter NUL, atau (untuk tool `type` tanpa target milik agent dengan `replace: true`) tidak ada field teks yang dapat diedit yang memiliki fokus keyboard. Tidak ada yang dikirim bila ditolak sebelum tombol pertama; jika fokus atau key window berubah di tengah pengetikan, karakter sebelumnya mungkin sudah mencapai aplikasi. |
+
+<a id="mouse" />
+
+#### `screen.mouse`
+
+```ts
+readonly mouse: DesktopMouse;
+```
+
+```ts
+const box = await screen.getByTestId('timeline').boundingBox();
+const y = box!.y + box!.height / 2;
+await screen.mouse.move(box!.x + box!.width * 0.25, y);
+await screen.mouse.down();
+await screen.mouse.move(box!.x + box!.width * 0.5, y);
+await expect(screen.getByTestId('preview')).toHaveText('50%');
+await screen.mouse.up();
+await expect(screen.getByTestId('committed')).toHaveText('50%');
+```
+
+| Metode | Mengembalikan |
+| --- | --- |
+| `move(x, y, options?)` | `Promise<void>` |
+| `down(options?)` | `Promise<void>` |
+| `up(options?)` | `Promise<void>` |
+
+- Memerlukan [`desktop({ physicalInput: true })`](#physicalinput). Koordinat
+  dalam poin jendela dari sudut kiri atas screen, ruang koordinat yang sama
+  dengan `locator.boundingBox()`.
+- `move(x, y, { steps?, timeout? })` memindahkan pointer fisik di dalam jendela
+  screen. Saat tombol ditahan, metode ini mengirim event drag dan secara bawaan
+  menginterpolasi titik antara di sepanjang jalur agar handler drag AppKit dan
+  SwiftUI diperbarui selagi tombol tetap ditekan. Teruskan `steps` (bilangan
+  bulat dari `1` sampai `1000`) untuk memilih jumlah event saat bergerak dari
+  posisi `move()` sebelumnya di jendela yang sama; `move()` pertama dalam sesi,
+  `move()` non-drag ke jendela berbeda, atau `move()` setelah tindakan pointer
+  fisik lain langsung melompat ke `(x, y)` dalam satu event.
+- `down({ button?, timeout? })` menekan `'left'` (bawaan), `'right'`, atau
+  `'middle'` di posisi pointer saat ini pada jendela tersebut tanpa melepasnya.
+  Panggil `move(x, y)` pada screen itu terlebih dahulu (dan lagi setelah `tapAt`,
+  `doubleTap`, atau `hover`).
+- `up({ button?, timeout? })` melepas tombol yang ditahan pada screen ini
+  (screen yang menekannya atau terakhir menyeretnya). Memanggil `up()` untuk
+  tombol yang tidak ditahan pada screen ini tidak melakukan apa pun.
+- Tombol apa pun yang masih ditahan saat tes berakhir, gagal, menutup aplikasi,
+  atau memulai ulang aplikasi akan dilepas otomatis agar tombol mouse host
+  tidak tertahan.
+- Selama tombol ditahan, tindakan pointer fisik lain (`tapAt`, `doubleTap`,
+  `secondaryTap`, `hover`) gagal dengan `ACTION_FAILED` sampai Anda memanggil
+  `up()`.
+
+| Melempar | Kapan |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | `physicalInput` bernilai `false`. |
+| `INVALID_ARGUMENT` | `x` atau `y` bukan angka hingga, `steps` bukan bilangan bulat dari `1` sampai `1000`, `button` bukan `'left'`, `'right'`, atau `'middle'`, atau opsi yang tidak dikenal diteruskan. |
+| `APP_NOT_OPEN` | Aplikasi tidak berjalan. |
+| `ACTION_FAILED` | `(x, y)` di luar jendela, `down()` dipanggil sebelum `move()` pada jendela itu atau untuk tombol yang sudah ditahan, screen tertutup, atau aplikasi lain menutupi titik tersebut. |
 
 <a id="closeapp" />
 
@@ -525,9 +581,9 @@ di latar belakang, seperti aplikasi berbasis dokumen, memerlukan `--headed` atau
 
 ### Input fisik
 
-`doubleTap`, `hover`, dan ketukan koordinat memerlukan
-`desktop({ physicalInput: true })`, yang membawa aplikasi ke depan dan
-menggunakan pointer fisik. Tombol dan pengetikan lalu menggunakan keyboard
+`doubleTap`, `hover`, ketukan koordinat, dan [`screen.mouse`](#screen-mouse)
+memerlukan `desktop({ physicalInput: true })`, yang membawa aplikasi ke depan
+dan menggunakan pointer fisik. Tombol dan pengetikan lalu menggunakan keyboard
 fisik.
 
 - Klik ditolak jika jendela lain, milik aplikasi maupun lainnya, atau kontrol di
@@ -652,19 +708,24 @@ lain, apakah pintasan menyalin atau tidak bergantung pada aplikasi: lihat
   dan menu ditutup.
 - Dari dua opsi dengan judul sama, select memilih yang aktif dari menu. Pop-up
   yang sudah menampilkan judul itu dibiarkan apa adanya.
-- Memilih opsi yang tidak ada di tombol pop-up menutup menunya kembali. Jika
-  menu tetap terbuka, pesan error menyatakannya.
-- Untuk combo box yang dapat diedit, gunakan `fill()` sebagai gantinya. Combo
-  box yang tidak menerima nilai ketikan ditolak, jadi ketuk dulu lalu ketuk
-  opsinya.
+- Memilih opsi yang tidak ada di tombol pop-up, combo box, atau daftar menutup
+  menu atau dropdown apa pun yang dibukanya (dan di macOS, menu pop-up atau
+  dropdown combo mana pun yang terbuka, serta melaporkan jika tetap terbuka)
+  dan menyertakan hingga 20 nama opsi yang tersedia bila kontrol
+  mengeksposnya.
+- Pada combo box (dapat diedit maupun tidak) di macOS dan Windows,
+  `selectOption` memilih opsi preset yang cocok tanpa menulis teks bebas. Bila
+  tidak ada preset yang cocok atau tidak ada daftar dropdown, metode ini gagal
+  dengan `ACTION_FAILED` (dan di macOS menyarankan `fill()` untuk combo box
+  yang dapat diedit).
 
 ## Membaca jendela
 
 Pembacaan adalah satu snapshot dari satu jendela: yang pertama untuk `screen`,
 jendelanya sendiri untuk screen lain, jendela aktif untuk agent. Sheet dan menu
-konteks atau pop-up yang terbuka disertakan, sehingga
-`getByRole('menuitem', 'Copy')` menemukan item menu. Chrome jendela (Close,
-Minimize, Zoom) dikecualikan.
+konteks atau pop-up yang terbuka (termasuk tombol menu toolbar yang dibuka
+dengan `tap()`) disertakan, sehingga `getByRole('menuitem', 'Copy')` menemukan
+item menu. Chrome jendela (Close, Minimize, Zoom) dikecualikan.
 
 - Hanya aplikasi tanpa jendela terbuka, dan di macOS tanpa
   [status item](#status-items), yang terbaca kosong. Jendela yang tidak dapat
@@ -840,11 +901,8 @@ gagal dengan pesan yang menyatakannya.
 
 ## Keamanan dan pembersihan
 
-- Field kata sandi tidak pernah mengekspos nilainya dan dicat hitam pada
-  screenshot.
-- Jika screenshot tidak dapat menutupi field kata sandi, atau jendela lebih
-  dalam dari `maxDepth` atau lebih besar dari batas pembacaan, screenshot gagal
-  dengan `POLICY_DENIED` alih-alih disimpan.
+- Field kata sandi tidak pernah mengekspos nilainya di pohon. Screenshot
+  menampilkannya sebagaimana aplikasi menggambarnya.
 - State sementara dibersihkan saat eksekusi berakhir. Jika aplikasi atau worker
   dimatikan di tengah eksekusi, eksekusi desktop berikutnya membersihkan proses
   aplikasi yang tersisa secara otomatis.

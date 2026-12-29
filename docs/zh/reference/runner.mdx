@@ -17,7 +17,7 @@ import { run } from 'e2e/runner';
 import { web } from '@e2e-dev/web';
 
 const config: E2EConfig = {
-  targets: [{ name: 'web', engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }],
 };
 const controller = new AbortController();
 const result = await run({
@@ -107,7 +107,7 @@ import { gateway } from 'ai';
 
 const config: E2EConfig = {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'web', engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }],
 };
 const controller = new AbortController();
 const result = await explore({
@@ -174,7 +174,7 @@ console.log(result.status, result.explore.ended, result.explore.findings.length)
 
 #### `list`
 
-`list(options?: ListOptions)` 按 [`e2e list`](/reference/cli#e2e-list) 的方式收集并选择测试，到此即止。不会启动应用进程、引擎或工作进程，也不会写入任何内容，但 `sinceLastRun` 记录的 git 对象除外。
+`list(options?: ListOptions)` 按 [`e2e list`](/reference/cli#e2e-list) 的方式收集并选择测试，到此即止。不会启动服务、引擎或工作进程，也不会写入任何内容，但 `sinceLastRun` 记录的 git 对象除外。
 
 ```ts
 import { isE2EError, list } from 'e2e/runner';
@@ -232,7 +232,7 @@ for (const pair of pairs) {
 | 字段 | 含义 |
 | --- | --- |
 | `id` | `report.json` 为第 0 次重复运行保存的结果 ID。 |
-| `file`、`title`、`titlePath`、`kind`、`tags` | 收集到的测试。`kind` 为 `test` 或 `setup`。测试未声明标签时，`tags` 为 `[]`。 |
+| `file`、`title`、`titlePath`、`kind`、`tags` | 收集到的测试。`kind` 为 `test` 或 `setup`。`tags` 包含已遮蔽注册静态机密值的显示值，测试没有标签时为 `[]`。进行选择时，请向 `tags` 和 `excludeTags` 传入原始标签。 |
 | `source` | 相对于项目的声明位置：`{ file, line, column }`。测试未记录时为 `undefined`。 |
 | `session` | 测试使用的会话，来自测试本身或其 describe 链。不使用会话时为 `undefined`。 |
 | `sessions` | 准备测试产生的会话名称。普通测试中为 `[]`。 |

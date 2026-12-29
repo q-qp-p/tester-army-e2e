@@ -41,11 +41,12 @@ test('GET /api/users returns the seeded users', async ({ request }) => {
 
 ## Де працює API
 
-Шлях на кшталт `/api/users` формується відносно `app.url` таргета (із портом,
-який обрав ранер, якщо в URL задано порт `0`). Завдяки цьому той самий файл працює і з сервером, який конфіг запускає через `app.command`, і з
-прев'ю-деплоєм (preview). Початковий символ `/` відлічується від origin: якщо
-`app.url` містить шлях, наприклад `/shop`, пишіть
-``request.get(`${app.baseUrl}/api/users`)``.
+Шлях на кшталт `/api/users` формується відносно URL застосунку: параметра
+`app.url` рушія або URL, який повертає його сервіс `app: { service }`. Завдяки
+цьому той самий файл працює і із застосунком, який запускає сервіс
+[`server()`](/reference/config#server), і з прев'ю-деплоєм (preview).
+Початковий символ `/` відлічується від origin: якщо `app.url` містить шлях,
+наприклад `/shop`, пишіть ``request.get(`${app.baseUrl}/api/users`)``.
 
 Коли API оновлює стан уже після відповіді, використовуйте
 [`expect.poll`](/reference/expect#polling-a-value), щоб повторювати запит, доки
@@ -124,17 +125,30 @@ API-тести без браузера, додайте таргет із пор�
 import type { E2EConfig } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 
-const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+const empty = defineEngine({
+  name: 'empty',
+  version: '1.0.0',
+  platform: 'none',
+  appIdentity: () => 'empty',
+  async start() {
+    return {
+      async launch() {
+        return { baseUrl: 'http://localhost:3000', async dispose() {} };
+      },
+      async dispose() {},
+    };
+  },
+});
 
 export default {
-  targets: [{ name: 'api', engine: empty, app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'api', engine: empty }],
 } satisfies E2EConfig;
 ```
 
-Параметри `app.url` та [`app.command`](/reference/config#command) працюють так
-само, як на будь-якому іншому таргеті: e2e запускає команду, чекає на
-доступність URL і формує шляхи `request` відносно нього. Без `app.url`
-передавайте в `request` абсолютний URL.
+Поле `baseUrl` дескриптора формує відносні шляхи `request`, а сервіс
+[`server()`](/reference/config#server) може запускати процес API, якщо ви
+хочете, щоб ним керував e2e. Без `baseUrl` передавайте в `request` абсолютний
+URL.
 
 Цей таргет не має екрана, тому `app.open()` і `screen` завершуються помилкою.
 

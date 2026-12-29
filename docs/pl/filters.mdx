@@ -42,7 +42,7 @@ import { gateway } from 'ai';
 import { decisionFilter } from '@e2e-dev/decision';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -154,7 +154,7 @@ od 0 do 1 ([zobacz niżej](#write-your-own)).
 ## Co widzisz
 
 - **Terminal**: jedna linia na filtr, np.
-  `decision kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)`.
+  `filter  decision  kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)`.
   Notatka filtra decyzyjnego kończy się informacją o wydatkach: liczbą
   wywołań modelu, liczbą tokenów i kosztem, jeśli dostawca go raportuje, jak robi to
   AI Gateway. Gdy oceny rozkładają testy na więcej niż jeden przedział, dalej
@@ -192,6 +192,12 @@ export const tuned = {
   },
 } satisfies TestFilter;
 ```
+
+Używaj dla testów, które muszą zawsze się uruchamiać, tagu takiego jak
+`smoke`, bez zarejestrowanej statycznej wartości sekretu. Filtry widzą
+zamaskowane tagi, więc sprawdzanie oryginalnej wartości sekretu może pominąć
+wymagany test. Sprawdź wynik wyboru poleceniem
+`e2e list --changed-since origin/main`.
 
 Umieść `tuned` w `filters` zamiast `decisionFilter(...)`. Aby uruchomić
 wszystkie testy w jednym pull requeście, pomijaj `--changed-since`, gdy pull
@@ -295,7 +301,7 @@ import { decisionFilter } from '@e2e-dev/decision';
 import { areas } from './areas-filter.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [areas, decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -309,10 +315,9 @@ export default {
 - Filtry tworzą łańcuch i działają po kolei, więc każdy widzi tylko testy
   zachowane przez poprzedni filtr.
 - Przekazuj `signal` do każdej pracy asynchronicznej, a prompty przepuszczaj
-  przez `redact`, zanim wyślesz je do modelu. `redact` maskuje statyczne
-  sekrety i hasła z danych logowania (także każdy ich fragment o
-  długości co najmniej 8 znaków), ale wartości zwracane przez dostawcę
-  sekretów przepuszcza bez zmian.
+  przez `redact`, zanim wyślesz je do modelu. `redact` maskuje całe
+  statyczne sekrety i hasła z danych logowania. Ich fragmenty oraz wartości
+  zwracane przez dostawcę sekretów przepuszcza bez zmian.
 - Wykonuj pracę filtra wewnątrz `filter()`, a nie na najwyższym poziomie
   modułu, bo procesy workerów też importują twój plik konfiguracji.
 

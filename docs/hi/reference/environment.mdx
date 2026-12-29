@@ -93,8 +93,8 @@ CI मोड चालू करता है:
 
 - `retries` का डिफ़ॉल्ट 1 और `workers` का 1 हो जाता है।
 - `cache` का डिफ़ॉल्ट `read-only` हो जाता है।
-- फ़ोकस्ड टेस्ट पर `ONLY_IN_CI` आता है।
-- ऐप कमांड पर `reuseExisting` अनदेखा हो जाता है।
+- जिस फ़ोकस्ड टेस्ट को कोई चुना हुआ टारगेट चलाता है, उस पर `ONLY_IN_CI` आता है।
+- `server()` सर्विस पर `reuseExisting` अनदेखा हो जाता है।
 
 ### रीप्ले कैश
 
@@ -117,7 +117,7 @@ CI मोड चालू करता है:
 
 | वेरिएबल | उदाहरण | कैसे पढ़ा जाता है | असर |
 | --- | --- | --- | --- |
-| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | वह डायरेक्टरी जहाँ `e2e session` सॉकेट, बेयरर-टोकन मेटाडेटा, और छिपाए गए क्रैश लॉग रखता है; POSIX पर डिफ़ॉल्ट `$TMPDIR/e2e-session-<uid>` या Windows पर `%LOCALAPPDATA%\e2e\sessions`। POSIX पर यह आपकी ओन की हुई असली डायरेक्टरी होनी चाहिए जिसका मोड `0700` हो, वरना कमांड `POLICY_DENIED` से फ़ेल हो जाती है |
+| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | वह डायरेक्टरी जहाँ `e2e session` सॉकेट, बेयरर-टोकन मेटाडेटा, और छिपाए गए क्रैश लॉग रखता है; POSIX पर डिफ़ॉल्ट `$TMPDIR/e2e-session-<uid>` या Windows पर `%LOCALAPPDATA%\e2e\sessions`। POSIX पर यह आपकी ओन की हुई असली डायरेक्टरी होनी चाहिए जिसका मोड `0700` हो, वरना कमांड `POLICY_DENIED` से फ़ेल हो जाती है, और Unix सॉकेट पाथ के लिए काफी छोटी होनी चाहिए (macOS पर 104 बाइट, Linux पर 108 बाइट, 22-बाइट सॉकेट नाम समेत), वरना `e2e session open` `INVALID_CONFIG` से फ़ेल हो जाता है |
 | `LOCALAPPDATA` | `LOCALAPPDATA=C:\Users\ada\AppData\Local` | value | जब `E2E_SESSION_DIR` सेट न हो, तो Windows पर `e2e session` के लिए डिफ़ॉल्ट पैरेंट डायरेक्टरी (`%LOCALAPPDATA%\e2e\sessions`) |
 
 ### डायग्नोस्टिक्स
@@ -192,9 +192,10 @@ CI मोड चालू करता है:
 | --- | --- | --- | --- |
 | `E2E_DEVICE` | `E2E_DEVICE=emulator-5554` | value | वह एक लोकल सिम्युलेटर, एम्युलेटर, या फ़ोन जिस पर हर `mobile()` टारगेट अपने `device` ऑप्शन की जगह नाम या id से चलता है। जिस टारगेट के डिवाइस प्रोवाइडर लीज़ करता है, वह इसे अनदेखा करता है। `e2e run --device` इसे सेट करता है |
 | `AGENT_DEVICE_SESSION` | `AGENT_DEVICE_SESSION=qa` | value | agent-device का अपना वेरिएबल। `@e2e-dev/mobile` भी इसे पढ़ता है: हर लोकल `mobile()` टारगेट पहले से खुले उस agent-device सेशन में नाम या एड्रेस से एक वर्कर पर चलता है, और उसे खुला छोड़ देता है। यह टारगेट के [`session`](/reference/mobile#session) ऑप्शन पर भारी पड़ता है। खाली वैल्यू अनदेखी होती है, और जिस टारगेट के डिवाइस प्रोवाइडर लीज़ करता है वह भी इसे अनदेखा करता है |
-| `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Playwright का ब्राउज़र कैश, जिसे इंजन का `provision` हुक मानता है |
-| `PLAYWRIGHT_SKIP_BROWSER_GC` | `PLAYWRIGHT_SKIP_BROWSER_GC=0` | value | इंजन के ब्राउज़र इंस्टॉल के लिए डिफ़ॉल्ट `1` होता है, जिससे कैश में बाकी ब्राउज़र बने रहते हैं। `0` रखने पर इंस्टॉल उन्हें हटा सकता है |
-| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | वह VP9-कैपेबल `ffmpeg` एक्ज़ीक्यूटेबल जिसे `@e2e-dev/web` (Chromium) और `@e2e-dev/electron` `.webm` वीडियो रिकॉर्डिंग एनकोड करने के लिए इस्तेमाल करते हैं। सेट न होने पर इंजन अपना कैश किया हुआ पिन किया बिल्ड, फिर `PATH`, फिर Playwright का इंस्टॉल किया हुआ ffmpeg (`@e2e-dev/web`) देखता है, और पहली रिकॉर्डिंग पर GitHub Releases से पिन किया हुआ बिल्ड डाउनलोड करता है |
+| `E2E_BROWSERS_PATH` | `E2E_BROWSERS_PATH=~/e2e-browsers` | value | वह डायरेक्टरी जहाँ `@e2e-dev/web` अपने डाउनलोड किए गए ब्राउज़र बिल्ड रखता है, और जहाँ `@e2e-dev/web` और `@e2e-dev/electron` अपना डाउनलोड किया हुआ `ffmpeg` रखते हैं। डिफ़ॉल्ट macOS पर `~/Library/Caches/e2e/browsers`, Linux पर `$XDG_CACHE_HOME/e2e/browsers` या `~/.cache/e2e/browsers`, और Windows पर `%LOCALAPPDATA%\e2e\browsers`। `e2e run` और `e2e doctor` रिलेटिव पाथ को प्रोजेक्ट रूट के सापेक्ष रिज़ॉल्व करते हैं, और इंस्टॉल कमांड मौजूदा डायरेक्टरी के सापेक्ष। [ब्राउज़र इंस्टॉल करना](/reference/web#installing-browsers) देखें |
+| `E2E_DOWNLOAD_HOST` | `E2E_DOWNLOAD_HOST=https://mirror.example.com` | value | HTTP या HTTPS बेस URL जो Chrome for Testing और `downloads.e2e.com` के ब्राउज़र डाउनलोड के लिए ऑरिजिन की जगह लेता है, आर्काइव पाथ को वैसा ही रखते हुए। [ब्राउज़र इंस्टॉल करना](/reference/web#installing-browsers) देखें |
+| `HTTPS_PROXY` | `HTTPS_PROXY=http://proxy.example.com:8080` | value | HTTPS ब्राउज़र डाउनलोड के लिए प्रॉक्सी। इसके लिए `NODE_USE_ENV_PROXY=1` ज़रूरी है |
+| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | वह VP9-कैपेबल `ffmpeg` एक्ज़ीक्यूटेबल जिसे `@e2e-dev/web` और `@e2e-dev/electron` `.webm` वीडियो रिकॉर्डिंग एनकोड करने के लिए इस्तेमाल करते हैं। सेट न होने पर इंजन अपना कैश किया हुआ पिन किया बिल्ड, फिर `PATH` देखता है, और पहली रिकॉर्डिंग पर GitHub Releases से पिन किया हुआ बिल्ड डाउनलोड करता है |
 | `KERNEL_API_KEY` | `KERNEL_API_KEY=<key>` | value | वह API key जिससे `@e2e-dev/kernel` का `kernel()` ब्राउज़र बनाता है। सेट न होने पर ब्राउज़र लीज़ फ़ेल हो जाती है। [Kernel](/integrations/kernel) देखें |
 | `NOTTE_API_KEY` | `NOTTE_API_KEY=<key>` | value | वह API key जिससे `@e2e-dev/notte` का `notte()` सेशन शुरू करता है। सेट न होने पर ब्राउज़र लीज़ फ़ेल हो जाती है। [Notte](/integrations/notte) देखें |
 | `NOTTE_API_URL` | `NOTTE_API_URL=<url>` | value | वह Notte API URL जिसे `notte()` कॉल करता है। डिफ़ॉल्ट `https://api.notte.cc` |
@@ -231,10 +232,11 @@ CI मोड चालू करता है:
 
 ## ऐप प्रोसेस को कौन-से वेरिएबल मिलते हैं
 
-ऐप `command` को `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `SystemRoot`, और
-`COMSPEC` मिलते हैं, साथ में वे वेरिएबल जो `command.inheritEnv` से मैच हों और जो
-`command.env` सेट करे।
+[`server()`](/reference/config#server) प्रोसेस को `PATH`, `HOME`, `TMPDIR`,
+`TMP`, `TEMP`, `SystemRoot`, और `COMSPEC` मिलते हैं, साथ में वे वेरिएबल जो उसके
+`inheritEnv` से मैच हों और जो उसका `env` सेट करे।
 
 जेनेरिक वेब स्कैफ़ोल्ड `APP_URL` पढ़ता है, रनर नहीं। जब `e2e init` किसी पहचाने
-गए Next.js या Vite ऐप को शुरू कर सकता है, तो वह इसकी जगह सीधे `app.url` लिखता
-है। अगर डेव सर्वर को `APP_URL` चाहिए, तो इसे `command.env` से पास करें।
+गए Next.js या Vite ऐप को शुरू कर सकता है, तो वह इसकी जगह एक `app` `server()`
+सर्विस लिखता है। अगर डेव सर्वर को `APP_URL` चाहिए, तो इसे सर्विस के `env` से
+पास करें।

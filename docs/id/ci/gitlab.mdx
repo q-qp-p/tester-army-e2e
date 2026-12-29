@@ -43,14 +43,14 @@ e2e:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   variables:
     APP_URL: http://127.0.0.1:3000
-    PLAYWRIGHT_BROWSERS_PATH: $CI_PROJECT_DIR/.cache/ms-playwright
+    E2E_BROWSERS_PATH: $CI_PROJECT_DIR/.cache/e2e/browsers
   cache:
     key:
       files:
         - package-lock.json
     paths:
       - .npm/
-      - .cache/ms-playwright/
+      - .cache/e2e/browsers/
   script:
     - npm ci --cache .npm --prefer-offline
     - npx @e2e-dev/web install chromium --with-deps
@@ -70,7 +70,7 @@ Aturan `rules` berada di job, bukan di blok `workflow:`, sehingga job yang
 sama dapat dipakai di pipeline tersendiri atau
 [di samping job lain Anda](#add-it-to-an-existing-pipeline).
 
-GitLab hanya men-cache jalur di dalam proyek, jadi `PLAYWRIGHT_BROWSERS_PATH`
+GitLab hanya men-cache jalur di dalam proyek, jadi `E2E_BROWSERS_PATH`
 memindahkan [browser](/reference/web#installing-browsers) ke sana. Cache
 menyimpannya sampai lockfile berubah.
 

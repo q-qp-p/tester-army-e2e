@@ -12,7 +12,7 @@ export const migrationPrompt = `将这个项目的 Android Espresso 测试迁移
 3. e2e 测试在 Node 中运行，默认使用 TypeScript，也可以使用 JavaScript。在 Android 项目旁的 \`e2e/\` 文件夹中创建测试项目。
 4. 如需新建配置，在测试项目中运行 \`npx e2e init --yes --gateway <id> --engine mobile\`（或对应的 pnpm 或 bun 命令）。从 \`e2e init --help\` 中选择 \`<id>\`，或使用 \`--gateway none\` 仅启用定位器。按需调整或删除生成的示例测试。
 5. 遵循 e2e 技能（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\` 或 \`node_modules/e2e/skills/e2e/SKILL.md\`）。对于新的提供方，完成配置并显示所需的登录命令。如果提示需要登录，等待我完成登录。
-6. 将 Android 构建和 instrumentation 配置迁移到 \`e2e/e2e.config.ts\`：将生成的测试目标替换为使用 \`mobile({ platform: 'android' })\` 和 \`app: { bundleId, appPath, launchArguments, permissions }\` 的 Android 测试目标。将密码和令牌移入 \`credentials\` 或 \`secrets\`。
+6. 将 Android 构建和 instrumentation 配置迁移到 \`e2e/e2e.config.ts\`：将生成的测试目标替换为使用 \`mobile({ platform: 'android', app: { bundleId, appPath, launchArguments, permissions } })\` 的 Android 测试目标。将密码和令牌移入 \`credentials\` 或 \`secrets\`。
 7. 安装依赖项，然后运行 \`npx e2e doctor\`（e2e 0.23.0 或更高版本），并修复它报告的问题。
 8. 列出 \`androidTest/\` 下的 Espresso 测试类，询问我要先迁移哪一个。建议选择依赖 \`IdlingResource\` 或脆弱匹配器链的端到端用户流程。
 9. 对照“e2e 尚未提供的功能”检查该类中的每个 Espresso 调用。使用“当前替代方式”或“替代方式”中的条目，或将白盒测试（如 \`FragmentScenario\`、进程内 DI 桩实现或 \`espresso-intents\`）保留在 Espresso 中并告诉我原因。将该测试改写为 \`e2e/tests/\` 下的 \`.e2e.ts\` 文件，并以 \`app.open()\` 开始。
@@ -38,8 +38,8 @@ e2e 在模拟器或已连接的手机上，从应用进程外部测试你的 And
 
 | Espresso / Gradle | e2e |
 | --- | --- |
-| `build.gradle.kts` 中的 `applicationId` | 测试目标上的 `app: { bundleId }` |
-| 调试或发布 APK（`app-debug.apk`） | `app: { appPath }`。无需构建或安装 `androidTest` APK |
+| `build.gradle.kts` 中的 `applicationId` | `mobile({ app: { bundleId } })` |
+| 调试或发布 APK（`app-debug.apk`） | `mobile({ app: { appPath } })`。无需构建或安装 `androidTest` APK |
 | `testInstrumentationRunnerArguments` | 应用读取的值移至 `app.launchArguments`（extra 名称到值的对象，或 `am start` 标志列表，从启动 `Intent` 中读取）。运行器控制项分别映射：过滤对应 `--tag` 或 `--grep`，分片对应 `e2e run --shard <index>/<total>`，`clearPackageData` 对应 `context.storage.clear()` |
 | `GrantPermissionRule.grant(...)` | `app.permissions: { camera: 'grant' }`，或使用 `app.permissions: 'all'` 授予清单中声明的所有运行时权限 |
 | `clearPackageData: true`（Test Orchestrator） | 在测试开始时、调用 `app.open()` 之前调用 `context.storage.clear()` |
@@ -55,13 +55,15 @@ export default {
   targets: [
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: '../app/build/outputs/apk/debug/app-debug.apk',
-        launchArguments: { e2e: true },
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: '../app/build/outputs/apk/debug/app-debug.apk',
+          launchArguments: { e2e: true },
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -112,7 +114,7 @@ test('signs in', async ({ app, screen }) => {
 - 应用不会自动启动，因此测试以 `app.open()` 开始。
 - 操作会等待视图就绪，断言会自动重试，因此不再需要 `IdlingResource`。当软键盘可能遮挡下一个控件时，保留 `screen.keyboard.dismiss()`。
 
-如果一连串脚本化的点击操作经常失效，可以用一个 `agent.act` 目标替代。后续检查通过后，[回放缓存](/cache)会记录其操作，下次运行无需调用模型即可直接回放。密码应放在[配置的凭据](/authentication)中，模型永远看不到密码：
+如果一连串脚本化的点击操作经常失效，可以用一个 `agent.act` 目标替代。当该步骤通过并有检查证明其生效后，[回放缓存](/cache)会记录其操作，下次运行无需调用模型即可直接回放。密码应放在[配置的凭据](/authentication)中，模型永远看不到密码：
 
 ```ts
 import { credentials } from 'e2e';
@@ -188,7 +190,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | 带深度链接 URI 的 `ActivityScenario.launch(intent)` | `screen.navigate('myapp://orders/42')` |
 | 带 extra 的 `ActivityScenario.launch(intent)` | `app.open({ restart: true, launchArguments: { ... } })` |
 | `scenario.recreate()` | 要测试配置变更，可通过 `context.setOrientation('landscape-left')` 旋转再转回。需要验证 Activity 重建与状态恢复的测试请留在 Espresso 中。 |
-| `GrantPermissionRule.grant(...)` | 测试目标上的 `app.permissions`，或在 `app.open()` 前调用 `context.setPermission('location', 'grant')` |
+| `GrantPermissionRule.grant(...)` | `mobile()` 中的 `app.permissions`，或在 `app.open()` 前调用 `context.setPermission('location', 'grant')` |
 | `UiDevice.pressHome()`、`UiDevice.pressBack()` | `context.home()`、`screen.back()` |
 | `UiDevice.takeScreenshot()` | `screen.screenshot('label')`，或用于[视觉对比](/visual-testing)的 `await expect(screen).toHaveScreenshot('name.png')` |
 | `@Before`、`@After`、`@BeforeClass` | `beforeEach`、`afterEach`、`beforeAll` |

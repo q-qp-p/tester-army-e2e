@@ -68,7 +68,7 @@ bunx e2e doctor
 
 ## 指定应用
 
-将测试目标的 `app.appPath` 设为已构建的 `.app` 包（macOS）或 `.exe`（Windows），或将 `app.bundleId` 设为已安装应用：在 macOS 上为 bundle ID 或名称，例如 `com.apple.calculator`；在 Windows 上为可执行文件名称，例如 `mspaint`，引擎会依次通过注册表的 App Paths 和 `PATH` 查找。同时设置两者时，会启动 `appPath` 构建，且 `bundleId` 必须指向该构建。每次启动都会传入 `app.launchArguments`。与 iOS 一样，对象条目会变为 `-name value`，因此在 macOS 上 `{ AppleLanguages: ['fr'] }` 会以法语打开应用。
+将引擎的 `app.appPath` 设为已构建的 `.app` 包（macOS）或 `.exe`（Windows），或将 `app.bundleId` 设为已安装应用：在 macOS 上为 bundle ID 或名称，例如 `com.apple.calculator`；在 Windows 上为可执行文件名称，例如 `mspaint`，引擎会依次通过注册表的 App Paths 和 `PATH` 查找。同时设置两者时，会启动 `appPath` 构建，且 `bundleId` 必须指向该构建。每次启动都会传入 `app.launchArguments`。与 iOS 一样，对象条目会变为 `-name value`，因此在 macOS 上 `{ AppleLanguages: ['fr'] }` 会以法语打开应用。
 
 启动的应用只会获得最小化的环境变量，因此你的机密值、模型密钥和 CI 令牌绝不会泄漏到应用中。参考文档列出了[它接收的环境变量](/reference/desktop#environment)以及部分应用随之收到的启动参数。
 
@@ -80,8 +80,7 @@ export default {
   targets: [
     {
       name: 'mac',
-      engine: desktop(),
-      app: { appPath: 'build/MyApp.app' },
+      engine: desktop({ app: { appPath: 'build/MyApp.app' } }),
     },
   ],
   credentials: {
@@ -154,10 +153,10 @@ await expect(screen.getByRole('menuitem', 'Focus 25:00')).toBeVisible();
 | 方面 | 在桌面端测试目标上 |
 | --- | --- |
 | 输入 | 应用在后台运行。操作使用 macOS Accessibility API 或 Windows UI Automation，因此你的鼠标和键盘不受占用。在 Windows 上，部分操作仍可能将应用置前，例如在 WPF 和 WinUI 应用中，以及以管理员身份运行的应用中。不在后台打开窗口的应用（如文档型应用）需要 `--headed` 或 `physicalInput: true`。参阅[输入](/reference/desktop#input) |
-| 物理输入 | `doubleTap`、`hover` 和坐标点击需要 `desktop({ physicalInput: true })`，它会将应用置于前台并使用真实的指针和键盘。参阅[物理输入](/reference/desktop#physical-input) |
+| 物理输入 | `doubleTap`、`hover`、坐标点击以及 `screen.mouse`（`move`、`down`、`up`）需要 `desktop({ physicalInput: true })`，它会将应用置于前台并使用真实的指针和键盘。参阅[物理输入](/reference/desktop#physical-input) |
 | 剪贴板 | 在 macOS 上，当按下了复制或剪切的测试或会话结束时，e2e 会恢复你的剪贴板。在 Windows 上，复制或剪切会替换你的剪贴板。参阅[剪贴板](/reference/desktop#clipboard) |
 | 按键 | `press` 和输入只作用于应用关键窗口中获得焦点的控件。用于退出、锁屏或注销的快捷键（如 macOS 上的 `ControlOrMeta+q` 和 Windows 上的 `Alt+F4`）会被阻止：请改用 `app.close()` 结束应用。`ControlOrMeta` 在 macOS 上对应 Command，在 Windows 上对应 Control，且部分快捷键需要 `physicalInput`。参阅[按键](/reference/desktop#keys) |
-| 选择 | `selectOption` 按选项标签匹配，不按索引匹配。对于可编辑的组合框，请改用 `fill()`。参阅[选择](/reference/desktop#select) |
+| 选择 | `selectOption` 按选项标签匹配，不按索引匹配；在控件暴露了选项列表且无匹配项时，可以列出可用选项。在可编辑的组合框中，它会选择匹配的预设选项；自定义值请改用 `fill()`。参阅[选择](/reference/desktop#select) |
 | 窗口 | `screen` 读取应用的[第一个窗口](#work-with-several-windows)，包含其工作表（sheet）和打开的菜单。最小化的窗口以及滚动到列表之外的行会被读取为隐藏，因此 `getByRole` 会跳过它们。参阅[可见性](/reference/desktop#visibility) |
 | 读取 | 如果读取时发现屏幕已锁定，会立即失败。如果窗口树过深或过大而无法完整读取，定位器会持续重试直到超时，而不是返回错误的否定结果。参阅[读取窗口](/reference/desktop#reading-a-window) |
 | 菜单栏 | 应用自身的菜单（File、Edit）尚不可读取；请用快捷键触发菜单项（`press`）。它的[状态栏项](#test-a-menu-bar-app)是可读取的。 |
@@ -166,9 +165,9 @@ await expect(screen.getByRole('menuitem', 'Focus 25:00')).toBeVisible();
 | 滚动 | 不支持 `scrollTo(edge)`。请改用 `scrollUntilVisible`。 |
 | 状态 | 尚不支持 `context.storage.clear()` 和 `screen.back()`，也不支持 `test.setup` 会话或 `video: 'on'`。 |
 | 不支持 | `getByPlaceholder`、`toBeInViewport`、`toBeEmpty`、`blur`、`longPress`、`dragTo`、`setInputFiles`、点击的 `modifiers` 以及 `selectOption({ index })` 会失败并给出相应提示。 |
-| 机密值 | 密码字段从不暴露其值，在截图中会被涂黑。无法遮盖密码字段的截图会失败而不是保存。 |
+| 机密值 | 密码字段从不在树中暴露其值。截图按应用绘制的原样显示它们。 |
 
-`desktop()` 接受四个选项：`snapshot`、`physicalInput`、`settle` 和 `maxDepth`。参阅[选项](/reference/desktop#options)。
+`desktop()` 在 `app` 中接收应用配置，并支持 `snapshot`、`physicalInput`、`settle`、`maxDepth` 和 `attach` 选项。参阅[选项](/reference/desktop#options)。
 
 ## 下一步
 

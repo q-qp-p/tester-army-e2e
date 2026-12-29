@@ -121,7 +121,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "ios"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: ios$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target ios --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -168,7 +168,7 @@ definitions:
         FILES="tests/sign-in.e2e.ts tests/order.e2e.ts"
         # Sample only: the agent test runs with AI_GATEWAY_API_KEY or a committed recording for this
         # platform. For another model provider, check its key variable here instead.
-        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '"targetId": "android"' .e2e/cache/*.json; then
+        if [ -n "${AI_GATEWAY_API_KEY:-}" ] || grep -qs '^target: android$' .e2e/cache/*.replay.yaml; then
           FILES="$FILES tests/agent.e2e.ts"
         fi
         npx e2e run --target android --reporter list,junit $FILES 2>&1 | tee .e2e/run.log
@@ -250,12 +250,12 @@ branch dan tag yang Anda percayai, dan jalankan pull request tanpanya. Lihat
 [Kredensial model](/ci#model-credentials).
 </Warning>
 
-Langkah agent tidak memerlukan key pada setiap eksekusi. Setelah pemeriksaan
-berikutnya mengonfirmasi hasilnya, e2e merekam apa yang dilakukan langkah
+Langkah agent tidak memerlukan key pada setiap eksekusi. Setelah
+pemeriksaannya mengonfirmasi hasilnya, e2e merekam apa yang dilakukan langkah
 `agent.act`, dan eksekusi berikutnya memutarnya ulang dari cache, secara
 bawaan `.e2e/cache`, tanpa panggilan model. Commit rekamannya dan Codemagic
 memutarnya ulang pada setiap build. CI hanya membaca cache. Jika aplikasi berubah dan rekaman menjadi usang, atau suatu langkah tidak
-memiliki rekaman, agent langsung mengambil alih dan memanggil model. Tambahkan
+memiliki rekaman, agent mengambil alih dan memanggil model. Tambahkan
 `--strict-cache` agar gagal sebagai gantinya. Lihat
 [Cache](/cache#fail-on-a-stale-recording).
 

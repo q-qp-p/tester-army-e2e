@@ -14,7 +14,7 @@ export const migrationPrompt = `このプロジェクトの Selenium テスト�
 3. e2e のテストは TypeScript です。Selenium のスイートが Java、Python、その他の言語なら、新しいテストプロジェクトの場所を私に確認してください。たとえば、独自の \`package.json\` を持つ \`e2e/\` フォルダーです。
 4. 新しく設定を作る場合は、テストプロジェクトで \`npx e2e init --yes --gateway <id>\`（または pnpm、bun の同等コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定します。
 5. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。新しいプロバイダーの場合は設定し、必要なログインコマンドを示してください。サインインを求められたら私の完了を待ってください。
-6. 各 \`driver.get\` が使う URL を、ターゲットの \`app\` に設定してください。スイートがアプリを起動している場合は、そのコマンドも設定してください。パスワードとトークンは \`credentials\` または \`secrets\` に移してください。
+6. 各 \`driver.get\` が使う URL を \`web({ app: { url } })\` に設定してください。スイートがアプリを起動している場合は、\`server()\` サービスとして宣言し、代わりに \`web({ app: { service } })\` を使ってください。パスワードとトークンは \`credentials\` または \`secrets\` に移してください。
 7. 依存関係をインストールしてください。
 8. ページオブジェクトとそれを使うフローを一覧にし、最初に移すものを私に確認してください。1 つのページオブジェクトと、それに関連するフローを提案してください。
 9. ガイドの表を使い、それらのフローを \`tests/\` 内の \`.e2e.ts\` に書き換えてください（e2e のデフォルトは \`tests/**/*.e2e.ts\` です）。移す前に「e2e にまだない機能」を確認してください。必要な呼び出しが載っていれば、「現在使える方法」を採用するか、そのフローを Selenium に残して理由を説明してください。CSS や XPath より、ロール、ラベル、テスト ID のクエリを優先してください。すべての待機と \`Thread.sleep\` をロケーターアサーションに置き換えてください。複数ノードに一致するクエリは絞り込んでください。ページオブジェクトの準備コードはフィクスチャにしてください。
@@ -38,9 +38,9 @@ e2e は Selenium のスイートを TypeScript のテストに置き換えます
 
 | Selenium | e2e |
 | --- | --- |
-| 各 `driver.get` の URL | ターゲットの `app: { url }` に設定し、以後は相対パス |
-| スクリプトでアプリを起動 | `app: { url, command }`。[アプリの起動](/web#starting-your-app)を参照 |
-| ブラウザごとのドライバー | `web({ browser })` のビルドごとにターゲットを作成。Chrome、Edge、Safari ではなく `chromium`、`firefox`、`webkit` |
+| 各 `driver.get` の URL | `web({ app: { url } })` に設定し、以後は相対パス |
+| スクリプトでアプリを起動 | [`server()`](/reference/config#server) サービスと `web({ app: { service } })`。[アプリの起動](/web#starting-your-app)を参照 |
+| ブラウザごとのドライバー | ブラウザごとに [`web({ browser })`](/reference/web#browser) ターゲットを 1 つ作成。WebKit エンジンのテストには `webkit` を使用 |
 | Selenium Grid | 並列実行には `workers`、ホスト型 Chromium には[ブラウザプロバイダー](/reference/web#hosted-browsers) |
 | `System.getenv` からのパスワード | 設定の `credentials` または `secrets`。[認証](/authentication)を参照 |
 
@@ -94,9 +94,10 @@ test('signs in', async ({ screen, context }) => {
 | `switchTo().frame()`, `switchTo().alert().accept()` | `screen.frameLocator('#frame')`、操作前に `context.onDialog('accept')` |
 | `switchTo().window(handle)`, `getWindowHandles()`, `switchTo().newWindow()` | 切り替えは不要で、各タブを 1 つの画面として直接操作できます。`context.screens()`、`context.newScreen()`、アプリが開くタブには `context.waitForScreen(() => trigger)`。[タブ](/reference/web#tabs)を参照 |
 | 1 テストに 2 つのドライバー、WebdriverIO の `multiremote` | テストに `sessions: ['reviewer']` を指定して `await launch({ name: 'reviewer', session: 'reviewer' })`。[1 つのテストで 2 人のユーザーを使う](/authentication#two-users-in-one-test)を参照 |
-| `getCapabilities().getBrowserName()`, `getBrowserVersion()`, WebdriverIO `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata)（ブランド名ではなく `chromium`、`firefox`、`webkit` のいずれか）と `context.metadata.version` |
+| `getCapabilities().getBrowserName()`, `getBrowserVersion()`, WebdriverIO `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata)（`chromium`、`firefox`、または `webkit`）と `context.metadata.version` |
 | `getCapabilities().getPlatformName()` | ランナーのマシン上のブラウザには `process.platform`、ホスト型ブラウザには `screen.evaluate(() => navigator.platform)` |
 | `executeScript(script, args)` | `screen.evaluate(fn, arg)`。入出力は JSON のみ |
+| `executeCdpCommand`, `DevTools.send` | [`surfaceOf(context)`](/reference/web#surfaceof) 経由で CDP コマンドを送信します。これらの呼び出しは記録と秘匿の対象外です。 |
 | `manage().logs().get('browser')` | コンソール出力は [`app.logs`](/reference/app#logs)、未捕捉エラーは [`app.errors`](/reference/app#errors) で `snapshot()` を呼び出します。`snapshot()` を呼んでも保存済みエントリーは保持されます |
 | ページオブジェクト | `test.extend` のフィクスチャ、または `agent.act` のゴール。[ページオブジェクト](/page-object-model)を参照 |
 
@@ -110,7 +111,7 @@ test('signs in', async ({ screen, context }) => {
 | --- | --- |
 | `executeScript(script, element)`, `getDomProperty`, `getCssValue` | `.tap()` や `.scrollIntoView()` などのロケーターアクション、または CSS セレクターを渡す `screen.evaluate` |
 | `ChromeOptions.addArguments`, `setBinary`, `Proxy`, `acceptInsecureCerts` | フラグを指定して Chrome または Edge を起動し、`web({ connect })` で接続 |
-| `@BeforeSuite`、`@AfterSuite`、pytest のセッションスコープのフィクスチャ、WebdriverIO の `onPrepare` | 実行ごとに 1 回なら、`app.command` が起動するスクリプト、または `e2e run` を囲むラッパー。ファイルごとなら `beforeAll` と `afterAll`。サインインはセッションを保存するトップレベルの `test.setup` |
+| `@BeforeSuite`、`@AfterSuite`、pytest のセッションスコープのフィクスチャ、WebdriverIO の `onPrepare` | 実行ごとに 1 回なら、[`server()`](/reference/config#server) サービスや独自の[サービス](/services)、または `e2e run` を囲むラッパー。ファイルごとなら `beforeAll` と `afterAll`。サインインはセッションを保存するトップレベルの `test.setup` |
 | Web 用の BrowserStack または Sauce Labs | ベンダーに CDP エンドポイントがあれば、独自の[ブラウザプロバイダー](/reference/web#write-a-provider) |
 | リクエストリスナー、位置情報 | `context.addInitScript` で位置情報をスタブ化。ネットワークリクエストリスナー（Selenium のネットワークリスナー、`wdio mock.calls`）には [`context.trackRequests()`](/reference/web#trackrequests) を使用 |
 | `setNetworkConditions` | オフラインには [`context.setNetwork('offline')`](/reference/web#setnetwork)。帯域制限や遅延を再現する機能はないため、それらのテストは Selenium に残す |
@@ -119,7 +120,7 @@ test('signs in', async ({ screen, context }) => {
 
 | Selenium | 現在使える方法 |
 | --- | --- |
-| `new RemoteWebDriver(gridUrl)`、リモートノード上の Firefox または Safari | `web({ connect })` で CDP エンドポイントに接続。`firefox` と `webkit` のターゲットはローカルで実行 |
+| `new RemoteWebDriver(gridUrl)` | [`web({ connect })`](/reference/web#connect) でブラウザの CDP エンドポイントに接続。WebDriver エンドポイントが必要なテストは Selenium に残してください。 |
 | `getPageSource()`, `getLocalStorage()`, `getSessionStorage()` | `screen.evaluate`。例: `() => localStorage.getItem('k')` |
 | Java、Python、C#、Ruby のバインディング | テストは TypeScript または JavaScript |
 
@@ -130,8 +131,8 @@ test('signs in', async ({ screen, context }) => {
 | Cucumber の feature ファイル | 各シナリオをテストに書き換え。1 ステップを 1 つの `agent.act` のゴールにできることが多い |
 | `Thread.sleep`, `Actions.pause`, `wait.until(elementToBeClickable(...))` | 待ちたい状態へのロケーターアサーション。各アクションは対象のノードを待つ |
 | ダイアログが開いた後の `switchTo().alert()`、`alertIsPresent()` | ダイアログを開く操作の前に `context.onDialog(handler)` |
-| 実際の Safari、IE モード | Safari に最も近いビルドは `webkit`。IE モードのテストは Selenium に残す |
-| `executeCdpCommand`、`DevTools.send`、ドライバーを受け取る SDK | Selenium に残す。生のドライバー呼び出しは記録も秘匿もされない |
+| Safari、IE モード | それらのテストは Selenium に残す |
+| ドライバーを受け取る SDK | それらのテストは Selenium に残す。e2e には相当するドライバーオブジェクトがありません。 |
 | Allure レポート | `junit` レポーターの XML を Allure に渡すか、`htmlReporter()` を使用 |
 
 ## 意図的に異なる点

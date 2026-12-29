@@ -23,8 +23,8 @@ a menos que a entrada do agente na configuração defina um
 Para `act`, o primeiro prompt traz a instrução, os parâmetros, os passos
 concluídos e um snapshot em texto da tela com os dados sensíveis ocultados:
 papéis, nomes, textos e estados. Ele não traz HTML bruto, cookies,
-cabeçalhos nem valores do ambiente. Os campos de senha são mascarados, a
-menos que um script da página esconda um deles do e2e
+cabeçalhos nem valores do ambiente. O valor de um campo de senha fica de fora,
+a menos que um script da página esconda o campo do e2e
 ([onde a ocultação termina](/reference/security#where-redaction-stops)).
 Um valor de segredo configurado que aparece na tela vira `<secret:name>`.
 
@@ -40,10 +40,10 @@ usar um [modelo juiz](/models#a-judge-of-its-own) separado. As asserções
 embutidas com exploração usam `agents.<name>.model`, mesmo quando `judge`
 está definido.
 
-`vision: true` adiciona uma captura de tela mascarada, e `vision: 'only'`
-avalia apenas a captura de tela. Veja a
-[referência do agente](/reference/agent#vision) para os modos. As capturas
-de tela mascaram apenas campos seguros
+`vision: true` adiciona uma captura de tela, e `vision: 'only'` avalia
+apenas a captura de tela. Veja a
+[referência do agente](/reference/agent#vision) para os modos. As capturas de
+tela mostram a tela como ela está, incluindo senhas quando o app as exibe
 ([depois de um preenchimento de segredo](/reference/security#screenshots-after-a-secret-fill)).
 
 ## O que o modelo pode fazer

@@ -38,7 +38,7 @@ import { gateway } from 'ai';
 import { decisionFilter } from '@e2e-dev/decision';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -109,7 +109,7 @@ bunx e2e list --changed-since origin/main
 
 ## 結果の表示
 
-- **ターミナル**: `decision kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)` のように、フィルターごとに 1 行表示します。デシジョンフィルターの注記末尾には、モデル呼び出し回数、トークン数、AI Gateway のようにプロバイダーが報告する場合は費用が付きます。スコアが複数の段階に分かれる場合は、`ranked 7 of 7 tests by relevance, likeliest first` のような行が続きます。サマリーには `Left out` 行が追加されます。フィルターによって実行対象がなくなった場合、アプリを起動せずに成功します。
+- **ターミナル**: `filter  decision  kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)` のように、フィルターごとに 1 行表示します。デシジョンフィルターの注記末尾には、モデル呼び出し回数、トークン数、AI Gateway のようにプロバイダーが報告する場合は費用が付きます。スコアが複数の段階に分かれる場合は、`ranked 7 of 7 tests by relevance, likeliest first` のような行が続きます。サマリーには `Left out` 行が追加されます。フィルターによって実行対象がなくなった場合、アプリを起動せずに成功します。
 - **[プルリクエストコメント](/github)と `summary.md`**: `7 passed, 70 left out by filters` という見出しと、各テストと理由を示す折りたたみ表が表示されます。
 - **`junit.xml` と `report.json`**: 除外した各テストはスキップされたケースになります。レポートには `run.filters`、`run.changes` とともに `skip.filter` が入ります。[レポーター](/reference/reporters#test-filters)を参照してください。
 
@@ -135,6 +135,8 @@ export const tuned = {
   },
 } satisfies TestFilter;
 ```
+
+必ず実行すべきテストには、登録済みの静的シークレット値を含まない `smoke` のようなタグを使ってください。フィルターにはマスキング済みのタグが渡るため、元のシークレット値で判定すると必須テストが除外されることがあります。選択結果は `e2e list --changed-since origin/main` で確認してください。
 
 `filters` 内の `decisionFilter(...)` を `tuned` に置き換えます。特定のプルリクエストで全テストを実行するには、`all-tests` ラベルが付いている場合に `--changed-since` を省略します。ラベルを付けたときに実行が始まるよう、イベントに `labeled` を追加してください。
 
@@ -224,7 +226,7 @@ import { decisionFilter } from '@e2e-dev/decision';
 import { areas } from './areas-filter.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [areas, decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -232,7 +234,7 @@ export default {
 - `exclude` に含めなかったテストはすべて実行されます（残ったテストと同じ直列実行グループに属する除外テストも同様です）。
 - `relevance` はテスト ID を 0 から 1 のスコアに対応付けます（複数のフィルターがある場合は最大値が採用されます）。例外を投げるフィルターでも、エラーに `relevance` マップを付けておけば、直接変更されたテストを先に実行できます。
 - フィルターは順に連結されるため、各フィルターが見るのは前のフィルターが残したテストだけです。
-- 非同期処理には `signal` を渡し、プロンプトをモデルに送る前に `redact` を通してください。`redact` は静的なシークレットと認証情報のパスワード（その 8 文字以上の部分文字列を含む）をマスキングしますが、シークレットプロバイダーが返す値はそのまま通過します。
+- 非同期処理には `signal` を渡し、プロンプトをモデルに送る前に `redact` を通してください。`redact` は静的なシークレットと認証情報のパスワードの全体一致をマスキングします。その一部や、シークレットプロバイダーが返す値はそのまま通過します。
 - ワーカープロセスも設定ファイルをインポートするため、フィルタリング処理はモジュールのトップレベルではなく `filter()` の中に入れてください。
 
 すべてのフィールドは [`filters`](/reference/config#filters) を参照してください。

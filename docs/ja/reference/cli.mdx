@@ -147,7 +147,7 @@ Next.js または Vite アプリでは、Web ターゲットがアプリを起�
 | 作成するもの | 内容 |
 | --- | --- |
 | `package.json` | なければ非公開の ESM パッケージとして作成し、既存なら不足する依存関係とスクリプトだけを追加します。関連パッケージ（`@e2e-dev/core`、`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/electron`、`@e2e-dev/desktop`）には CLI と同時にリリースしたバージョンのキャレット範囲を指定し、CLI がプレリリースなら完全一致のバージョンを指定します。既存のものがなければ、`e2e run` を実行する `test:e2e` スクリプトを追加します |
-| `e2e.config.ts` | `defineConfig` で作成し、選んだエンジンごとにターゲットを 1 つ作り、その `app` にアプリを設定します。Playwright は `APP_URL`（デフォルト `http://localhost:3000`）を `app.url` に読み込み、コメントで `app.command` を示します。Next.js または Vite アプリでは、代わりに `app.url` と `app.command` を設定します。[Next.js アプリ](#nextjs-apps)と[Vite アプリ](#vite-apps)を参照してください。モバイルは iOS で `app: { bundleId: 'Settings' }`、Android で `com.android.settings`、および `workers: 1` を設定します。デスクトップは `app: { bundleId: 'com.apple.calculator' }` を設定します。ゲートウェイがあれば `agents.default` は `{ model, system }` です |
+| `e2e.config.ts` | `defineConfig` で作成し、選んだエンジンごとにターゲットを 1 つ作り、各エンジンにアプリを渡します。Web ターゲットは `APP_URL`（デフォルト `http://localhost:3000`）を `web({ app: { url } })` に読み込み、コメントで `server()` サービスを示します。Next.js または Vite アプリでは、代わりにアプリを `app` [`server()`](/reference/config#server) サービスとして宣言し、`web({ app: { service: 'app' } })` で開きます。[Next.js アプリ](#nextjs-apps)と[Vite アプリ](#vite-apps)を参照してください。モバイルは iOS で `app: { bundleId: 'Settings' }`、Android で `com.android.settings`、および `workers: 1` を設定します。デスクトップは `desktop({ app: { bundleId: 'com.apple.calculator' } })` を設定します。ゲートウェイがあれば `agents.default` は `{ model, system }` です |
 | `tests/e2e-fixtures.ts` | 新しい設定の場合のみ作成します。`../e2e.config.js` に対して [`createTest(config)`](/reference/test#createtest) を呼び出し、設定のターゲットとサービスから型付けされた `test`、`describe`、`beforeEach`、`afterEach`、`beforeAll`、`afterAll` をエクスポートします |
 | `tests/example.e2e.ts` | 新しい設定の場合のみ作成します。`./e2e-fixtures.js` から `test`、`e2e` から `expect` をインポートします。どのページでも成功するアプリ起動テストと、コメントアウトしたエージェントテストです。デバイス向けでは、代わりに設定アプリの確認を作り、デスクトップ向けでは計算機の確認を作ります。複数のエンジンを選ぶと、`tests/web.e2e.ts` や `tests/electron.e2e.ts` のようにエンジンごとに 1 ファイルを作成し、各テストの `platforms` にそのターゲットのプラットフォームを指定して、ほかのターゲットではスキップさせます |
 | `.gitignore` | `node_modules/`、`.e2e/results/`、`.e2e/cache/`、`.e2e/sessions/`、`.e2e/report.json`、`.e2e/ai-trace.json`、`.e2e/timings.json`、`.e2e/junit.xml`、`.e2e/summary.md`、`.e2e/ctrf.json`、`.e2e/logs/`、`.e2e/videos/` を追記します。キャッシュのコミットは任意です。[リプレイキャッシュのコミット](/cache#commit-the-replay-cache)を参照してください |
@@ -161,9 +161,9 @@ Next.js または Vite アプリでは、Web ターゲットがアプリを起�
 
 `init` は、`package.json` の `dependencies` または `devDependencies` に `next` がある場合に Next.js アプリと認識します。Web ターゲットはプロジェクトのパッケージマネージャーでアプリ自身のスクリプトを実行し、`init` は書き込んだコマンドと URL を表示します。
 
-- `app.url` は `http://localhost:<port>` です。ポートには `dev` スクリプト内の `next` コマンドの `--port` / `-p` フラグまたは `PORT=` 変数を使い、指定がなければ 3000 になります。`127.0.0.1` は `next dev` で[ハイドレーションしない](/frameworks/nextjs#fix-next-js-problems)ため使いません。
-- ローカルでは、`app.command` が `reuseExisting: true` で `dev` スクリプトを実行します。
-- 同じポートを使う `build` と `start` スクリプトもアプリにある場合、CI では `app.command` が本番ビルドに対して `start` を実行します。`init` で作成した [CI パイプライン](#ci-pipeline)はテスト前に `build` を実行します。そうでない場合、CI でも `dev` を実行します。
+- サービスは `localhost` と、`dev` スクリプト内の `next` コマンドの `--port` / `-p` フラグまたは `PORT=` 変数で指定されたポート（指定がなければ 3000）で待ち受けます。`127.0.0.1` は `next dev` で[ハイドレーションしない](/frameworks/nextjs#fix-next-js-problems)ため使いません。
+- ローカルでは、サービスが `reuseExisting: true` で `dev` スクリプトを実行します。
+- 同じポートを使う `build` と `start` スクリプトもアプリにある場合、CI ではサービスが本番ビルドに対して `start` を実行します。`init` で作成した [CI パイプライン](#ci-pipeline)はテスト前に `build` を実行します。そうでない場合、CI でも `dev` を実行します。
 
 `dev` スクリプトがない場合、またはポートが固定の数値でない場合（`$PORT` など）やスクリプト内の別コマンドが設定している場合は、ほかのプロジェクトと同様に `APP_URL` を読み込み、`init` が設定すべき内容を表示します。
 
@@ -175,7 +175,7 @@ Next.js または Vite アプリでは、Web ターゲットがアプリを起�
 それ以外の場合はほかのプロジェクトと同様に `APP_URL` を読み込み、`init` が設定すべき内容を表示します。よくあるケースは次のとおりです。
 
 - ルートの `vite.config.*` で別のポートを設定している。
-- バックエンドがアプリを配信し、Vite はアセットだけを配信している（Laravel、Symfony、Rails、Django）。`app.url` にはバックエンドのサーバーを指定してください。
+- バックエンドがアプリを配信し、Vite はアセットだけを配信している（Laravel、Symfony、Rails、Django）。エンジンの `app.url` にはバックエンドのサーバーを指定してください。
 - 開発サーバーが HTTPS を使っている。
 
 <a id="ci-pipeline" />
@@ -219,8 +219,8 @@ bunx e2e init --yes --ci gitlab
 - ジョブはプロジェクトのパッケージマネージャーと、`.nvmrc` または `.node-version` の Node バージョン（なければ 24）を使います。GitHub はファイルを読むため、正確なバージョンを使います。GitLab の Web ジョブは、そのメジャーバージョンの `node` イメージを使います。たとえば `22.22.3` なら `node:22` です。GitHub のアクションはコミットで固定します。
 - `init` は、`AI_GATEWAY_API_KEY` など追加すべきシークレットや変数と、それを追加する `gh` または `glab` コマンドを示します。
 - サブフォルダー内のプロジェクトでは、ファイルをリポジトリルートに置き、ジョブはサブフォルダーで実行します。
-- 設定が Next.js の本番ビルドを配信する場合（`app.command` が `start` スクリプトを実行する場合）、Web ジョブは `e2e run` の前に `build` スクリプトを実行します。
-- 設定に `app.command` がなければ、ランナー上でほかにアプリを起動するものがないため、`init` は警告します。サインイン情報がローカルマシンに残るサブスクリプションのゲートウェイや、ローカルマシン上の OpenAI 互換 `baseURL` にも警告します。どちらも CI ではエージェントステップが失敗します。
+- 設定が Next.js の本番ビルドを配信する場合（`server()` サービスが `start` スクリプトを実行する場合）、Web ジョブは `e2e run` の前に `build` スクリプトを実行します。
+- 設定に `server()` サービスがなければ、ランナー上でほかにアプリを起動するものがないため、`init` は警告します。サインイン情報がローカルマシンに残るサブスクリプションのゲートウェイや、ローカルマシン上の OpenAI 互換 `baseURL` にも警告します。どちらも CI ではエージェントステップが失敗します。
 - 既存のパイプラインファイルは変更しません。`.gitlab-ci.yml` があれば、`init` はその隣に `.gitlab/e2e.gitlab-ci.yml` を書き込み、追加すべき `include:` 行を表示します。ジョブは `test` ステージで実行し、`stages:` にそれがなければ `init` が知らせます。同名のジョブ（`e2e-web`、`e2e-ios`、`e2e-android`）がある場合は、すべてのジョブ名に `-run` を付けます。
 - `init` は、シンボリックリンクの `.github` や `.gitlab` フォルダーを経由して書き込みません。警告し、何も書き込みません。
 - すでに `e2e run` を実行するワークフローや `.gitlab-ci.yml` には何も追加しません。Web もモバイルもエンジンがないプロジェクトも同様です。
@@ -523,9 +523,9 @@ bunx e2e session close [--session <id>] [--all]
 | `list` | 現在のスコープで開いているセッションを一覧表示します。`list --json` は各セッションの `scope` を含みます。`--all` は起動中の全デーモンに問い合わせ、テキスト出力に `SCOPE` 列を追加し、問い合わせできなかったデーモンがあれば JSON に `skipped` を含みます。`--all` と `--config` は併用できません。 |
 | `tools [tool]` | 開いているセッションの設定とエンジンで使えるすべてのツールを一覧表示するか、1 つのツールの完全な説明と JSON Schema を表示します。機械可読な出力には `--json` を渡してください。 |
 | `call <tool> [args]` | ツールのスキーマに対して引数を検証し、ツールを実行して秘匿済みの結果を表示します。JSON オブジェクト、または stdin から JSON を読む `-` を渡せます。`run_code`（`e2e mcp` と同様に、デーモンまたは一時停止中のテストワーカー内で制限なく実行されます）のような複数行の値には `--file <field=path>`（stdin の場合は `field=-`）を渡してください。`screenshot` のインライン画像は、モード `0600` で `--out <path>`（`screenshot` のプロジェクト相対の `path` 引数とは異なり、クライアント側のパスです）またはセッションのアーティファクトディレクトリに保存し、ファイルパスとして表示します。 |
-| `close` | 1 つのセッションを閉じ（`--all` を付けると開いている全セッションを閉じてデーモンを停止します。`--session` とは併用できません）、実行中の録画を保存します。単独セッションはそのエンジン、アプリプロセス、サービスを停止します。アタッチしたセッションは切り離し、テストは一時停止のまま残します。 |
+| `close` | 1 つのセッションを閉じ（`--all` を付けると開いている全セッションを閉じてデーモンを停止します。`--session` とは併用できません）、実行中の録画を保存します。単独セッションはそのエンジンとサービスを停止します。アタッチしたセッションは切り離し、テストは一時停止のまま残します。 |
 
-デーモンは起動した `open` の環境を引き継ぐため、後でエクスポートした変数を反映するには `e2e session close --all`（`--config` を指定して開いた場合は同じ `--config` を付けて）で一度停止する必要があります。1 つのデーモンで同時に開けるセッションは最大 4 つ（Bun では 1 つ）です。`open` は、併用できないフラグの組み合わせをデーモン起動前に拒否します。`--attach` と他のターゲットフラグ、`--engine` と `--config`・`--target`・`--test`、`--engine` なしの `--app` または `--url`、`--path` と `--test` です。`E2E_SESSION_DIR` を設定すると、デーモンのソケット、メタデータ、秘匿済みクラッシュログを既定のユーザー専用一時ディレクトリから移動できます（ログは正常終了時に削除され、クラッシュ時に残ります）。
+デーモンは起動した `open` の環境を引き継ぐため、後でエクスポートした変数を反映するには `e2e session close --all`（`--config` を指定して開いた場合は同じ `--config` を付けて）で一度停止する必要があります。実行中のサービスも起動時の設定を保持するため、そのサービスへの設定変更を反映するにはそれを使うすべてのセッションを閉じてください。1 つのデーモンで同時に開けるセッションは最大 4 つ（Bun では 1 つ）です。`open` は、併用できないフラグの組み合わせをデーモン起動前に拒否します。`--attach` と他のターゲットフラグ、`--engine` と `--config`・`--target`・`--test`、`--engine` なしの `--app` または `--url`、`--path` と `--test` です。`E2E_SESSION_DIR` を設定すると、デーモンのソケット、メタデータ、秘匿済みクラッシュログを既定のユーザー専用一時ディレクトリから移動できます（ログは正常終了時に削除され、クラッシュ時に残ります）。
 
 `--json` を付けると、すべてのサブコマンドが `ok` を含む 1 つの JSON オブジェクトを stdout に出力します。コマンド自体、フラグ、または `call` が実行したツールによる失敗は `{ "ok": false, "code", "category", "message" }` になり、コマンドが拒否したフラグや引数は `INVALID_ARGUMENT` です。開いているセッションに到達してから失敗した `call` は `sessionId` と `content` を追加します。`tools --json` は `{ ok, sessionId, target, tools }`、1 つのツールでは `{ ok, sessionId, target, tool }` を出力し、各ツールに `name`、`description`、`signature`、`readOnly`、`project`、`inputSchema` を含めます。`close --json` は開いているセッションがなかったときに `closed: false` を出力します。
 
@@ -541,7 +541,7 @@ npx e2e run
 npx e2e run tests/signup.e2e.ts --tag smoke
 npx e2e run tests/signup.e2e.ts:12
 npx e2e run 'tests/**/*.smoke.e2e.ts'
-npx e2e run --target web,webkit --tag smoke,billing --tag-mode all
+npx e2e run --target web,phone --tag smoke,billing --tag-mode all
 npx e2e run --grep checkout --grep-invert '/refund/i'
 npx e2e run --last-failed
 npx e2e run --changed-since origin/main
@@ -556,7 +556,7 @@ pnpm exec e2e run
 pnpm exec e2e run tests/signup.e2e.ts --tag smoke
 pnpm exec e2e run tests/signup.e2e.ts:12
 pnpm exec e2e run 'tests/**/*.smoke.e2e.ts'
-pnpm exec e2e run --target web,webkit --tag smoke,billing --tag-mode all
+pnpm exec e2e run --target web,phone --tag smoke,billing --tag-mode all
 pnpm exec e2e run --grep checkout --grep-invert '/refund/i'
 pnpm exec e2e run --last-failed
 pnpm exec e2e run --changed-since origin/main
@@ -571,7 +571,7 @@ bunx e2e run
 bunx e2e run tests/signup.e2e.ts --tag smoke
 bunx e2e run tests/signup.e2e.ts:12
 bunx e2e run 'tests/**/*.smoke.e2e.ts'
-bunx e2e run --target web,webkit --tag smoke,billing --tag-mode all
+bunx e2e run --target web,phone --tag smoke,billing --tag-mode all
 bunx e2e run --grep checkout --grep-invert '/refund/i'
 bunx e2e run --last-failed
 bunx e2e run --changed-since origin/main
@@ -616,7 +616,7 @@ e2e run [files...]
 | オプション | 説明 |
 | --- | --- |
 | `--config <path>` | 設定パスを明示します。デフォルトは最も近い `e2e.config.ts`、`.mts`、`.js`、`.mjs` です（[読み込み](/reference/config#loading)を参照）。ファイルがなければ `CONFIG_NOT_FOUND` です。 |
-| `--target <ids>` | ターゲット名をカンマ区切りまたは繰り返し指定します。デフォルトは設定済みの全ターゲットです。アプリのコマンドを起動するのは選択したターゲットだけです。未知の ID は `UNKNOWN_TARGET` です。 |
+| `--target <ids>` | ターゲット名をカンマ区切りまたは繰り返し指定します。デフォルトは設定済みの全ターゲットです。`autoStart: false` のサービスは、それを指定する選択済みターゲットに対してのみ起動します。未知の ID は `UNKNOWN_TARGET` です。 |
 | `--selection <file>` | パッケージ内の `schema/selection-v1.schema.json` で定義された [UTF-8 JSON の選択ファイル](/filters#use-a-selection-from-ci)に実行を絞り込みます。ドキュメントのパスとその `include` エントリーはプロジェクトルートから解決します。各エントリーは、大文字小文字とスラッシュを含め、検出された `file` と完全に一致する必要があります。ドキュメントの欠落や不正、余分なキー、未知のファイルは `INVALID_CONFIG` です。空の配列はテストを 1 件も選択しません。ファイル引数やほかのフィルターは選択をさらに絞り込みます。必要なセットアップテストは引き続き実行します。 |
 | `--tag <tags>` | 指定タグを持つテストだけを選びます。カンマ区切りまたは繰り返し指定します。いずれかのタグに一致すれば対象となり、`--tag-mode all` ではすべての一致が必要です。 |
 | `--tag-mode <mode>` | 複数タグの組み合わせ方です。`any` または `all` で、デフォルトは `any` です。 |
@@ -627,13 +627,13 @@ e2e run [files...]
 | `--since-last-run` | 現在の作業ツリーに対して成功済みのテストをすべて除外し、最後のファイル変更以降に成功していないテストだけを実行します。テストフィルターは呼び出しません。仕組みは[表の後の一覧](#since-last-run)を参照してください。`--changed-since` とは併用できません。 |
 | `--last-failed` | 前回成功しなかったテストだけを選びます。対象の詳細は表の後の一覧にあります。 |
 | `--shard <index/total>` | `2/3` など、選択したテストの連続した一部分を実行します。ほかのすべてのフラグの後で分割します。各部分のテスト数の差は最大 1 件です。直列グループは 1 件と数え、分割しません。各シャードは自身のテストに必要なセットアップだけを伴います。スキップするテストは 1 つのシャードだけが報告します。各シャードはインデックスだけを変えて同じコマンドを実行し、どのマシンでも同じ分割になります。テストのないシャードは、`--pass-with-no-tests` がなければ `NO_TESTS` です。レポートはシャードを `run.shard` として記録し、分割により別シャードへ割り当てられた各テストに `skip.otherShard` を付けます。`--last-failed` と併用すると、前回成功しなかったテストを分割します。[シャーディング](/ci#sharding)を参照してください。 |
-| `--pass-with-no-tests` | 選択結果が空の場合、`NO_TESTS` ではなく 0 で終了します。実行対象がなければ、エンジンの準備もアプリやサービスのコマンドの起動も行いません。 |
+| `--pass-with-no-tests` | 選択結果が空の場合、`NO_TESTS` ではなく 0 で終了します。実行対象がなければ、エンジンの準備もサービスの起動も行いません。 |
 
 **実行**
 
 | オプション | 説明 |
 | --- | --- |
-| `--headed` | エンジンが対応していれば UI を表示します。 |
+| `--headed` | エンジンが対応していれば UI を表示します。ローカルの Web ターゲットでは Chromium を使用してください。 |
 | `--device <name>` | [`E2E_DEVICE`](/reference/environment#engines) にデバイス名、シミュレーターの UDID、またはエミュレーターのシリアル（`emulator-5554`）を設定します。選択したすべてのローカルモバイルターゲットの `device` を上書きします。Android に iOS の名前を渡すなどの混同を避けるため、`--target` を併用してください。貸し出しデバイスを含むほかのターゲットは設定どおりに実行します。単独の `launch(mobile(...))` も `E2E_DEVICE` を読み取り、別のセッションがそのデバイスを保持している場合は失敗します。同じターゲット上では、[`launch` フィクスチャ](/reference/mobile#device-option)が別の空いている設定済みまたは起動済みデバイスを使います。特定のデバイスを選ぶには `overrides: { device }` を渡してください。`e2e login --device` は別のフラグです。 |
 | `--agent <names>` | エージェントを固定していないテストを、選択したエージェントごとに 1 回実行します。カンマ区切りまたは繰り返し指定し、デフォルトは `default` です。`{ agent }` のあるテストでは、共通の名前があればそれらを選び、なければテスト自身の指定を維持します。未知の名前は `INVALID_CONFIG` です。 |
 | `--retries <n>` | `config.retries` を置き換えます。0〜10 の整数で、デフォルトは設定値です。 |
@@ -671,8 +671,9 @@ e2e run [files...]
 `--since-last-run` は、チェックアウトしている参照にかかわらず、現在の作業ツリーに対して成功済みのテストをすべて除外します。ローカル開発のループ向けであり、CI のような新規チェックアウトには記録がないため、すべてのテストを実行します。
 
 - このフラグを付けて実行するたびに、未追跡ファイルを含む作業ツリーを git ツリーオブジェクトとして書き込み、[`output`](/reference/config#output) の下に `since-last-run.json` を書き込みます。ここにはターゲットおよびエージェントごとに、成功した各テストと成功時のツリーを記録します。ツリーは参照されず push もされないままリポジトリのオブジェクトストアに残り、`git gc` で整理されます。git が無視していない未追跡ファイルの内容もこれに含まれます。
-- 記録がない場合、記録ファイルとして不正な場合、または別の設定の記録である場合は、すべてのテストを実行します。別の設定とは、別の設定ファイル、またはレポート内の設定ダイジェスト（`run.configDigest`）が異なる設定を指します（すべてのオプションがダイジェストを変えるわけではありません）。
+- 記録がない場合、記録ファイルとして不正な場合、または別の設定の記録である場合は、すべてのテストを実行します。別の設定とは、別の設定ファイル、またはレポート内の設定ダイジェスト（`run.project.digest`）が異なる設定を指します（すべてのオプションがダイジェストを変えるわけではありません）。
 - ツリーが現在の作業ツリーと一致するテストは除外します。レポートとサマリーには除外したフィルターとして `since-last-run` を記載します。実行対象が 0 件になった実行は成功します。
+- `--since-last-run` は [`appIdentity`](/reference/config#appidentity) のみでアプリを比較します。URL が変わっていても、同じ `appIdentity` のもとで成功したテストは除外されます。
 - それ以外の選択されたテスト（別のファイル状態に対して成功したテスト、失敗したテスト、到達しなかったテスト、新しいテスト）はすべて実行します。したがって、編集を行うとその前に成功していたテストはすべて再実行されます。
 - 設定済みの[テストフィルター](/filters)は呼び出さず、レポートに `run.changes` も含まれません。変更が影響し得る範囲で絞り込むには、`--changed-since` を渡してください。
 - テストが成功したとき（リトライや `--repeat-each` の全回数を含む）または自身でスキップしたとき、そのテストは記録に追加されるか今回のツリーへ更新されます。一方、失敗したとき、その上にある `beforeAll` や `afterAll` が失敗したとき、クリーンアップや直列グループのクリーンアップが失敗したとき、セッションを保存するセットアップの再実行が必要なとき、[`failOnSkippedFailure`](/reference/config#failonskippedfailure) の下で失敗後にスキップしたとき、または収集でテストが見つからなくなったときは、記録から外れます。未処理の拒否、エンジンの準備失敗、レポート書き込み失敗など、特定のテストに属さないエラーで実行が終了した場合は、このフラグの有無にかかわらず、選択されたすべてのテストが記録から外れます。`--max-duration` で停止した実行では、停止前に成功したテストを保持します。このフラグなしの実行では記録への追加は行わず、失敗または未到達だったテストだけを記録から外します。[`ignoreSnapshots`](/reference/config#ignoresnapshots) を有効にした実行は専用の記録を保持するため、その成功によって比較ありの実行のテストが除外されることはありません。また、[`failOnAppError`](/reference/config#failonapperror) を有効にしたターゲットの組み合わせごとにも専用の記録を保持するため、あるターゲットで有効・無効を切り替えると全テストが再実行されます。
@@ -686,15 +687,16 @@ e2e run [files...]
 - 失敗、タイムアウト、中断したテスト。
 - セットアップ、直列グループの先行テスト、フック、ワーカーの失敗、または `--max-failures`、`--max-duration` による実行停止でスキップしたテスト。
 - 失敗した `beforeAll` または `afterAll` が、そのターゲット上の describe またはファイルで対象にした全テスト。セットアップの場合は、そのセッションを使うテストです。再実行でフックをもう一度実行し、まだ失敗するなら再び報告します。そのスコープ内のいずれかのテストを実行し、フックが失敗しなければ解消します。
-- 別のフィルター（`--grep`、`--tag`、`--target`、`--agent`、位置引数）が再実行から除外したテストは、再実行が必要なままです。レポートは、その最後の結果と、そのテストをスコープに含むフックの失敗を `run.carried` に引き継ぎます。次の `--last-failed` は再び選択し、[`@e2e-dev/github`](/github) のページは成功するまで赤のままです。再実行自身の終了コードとサマリーは、実際に実行したものだけを数えます。
+- `UNHANDLED_REJECTION` を報告した場合、実行が選択したすべてのテスト（原因を 1 つのテストに特定できないため）。
+- 別のフィルター（`--grep`、`--tag`、`--target`、`--agent`、位置引数）が再実行から除外したテストは、再実行が必要なままです。レポートは、その最後の結果と、そのテストをスコープに含むフックの失敗または `UNHANDLED_REJECTION` を `run.carried` に引き継ぎます。次の `--last-failed` は再び選択し、[`@e2e-dev/github`](/github) のページは成功するまで赤のままです。再実行自身の終了コードとサマリーは、実際に実行したものだけを数えます。
 - 再実行は前回のレポートが参照する成果物を維持し、自身の成果物を各テストの `rerun-<n>/` に保存します。前の試行のファイルを上書きしません。
-- レポートの隣に `report-with-reruns.json` を書き込みます。最初の実行とその後のすべての再実行を 1 つの report-1 ドキュメントにまとめたもので、`report.json` と同じ実行 ID を持ちます。最初の実行の成功と、各テストの複数回にわたる試行を保持するため、失敗後に成功したテストは `flaky` になります。`--max-failures` でスキップされたテストをフィルターが除外した場合、再実行がステップの予算を使い切っても、統合レポートは `failed` になります。収集で削除が確認されたテストと、設定から削除されたターゲットは履歴から除かれます。`--target` で絞り込んだ場合は、ほかのターゲットの履歴を維持します。`--last-failed` なしの実行は、この履歴ファイルを削除します。
+- レポートの隣に `report-with-reruns.json` を書き込みます。最初の実行とその後のすべての再実行を 1 つの report-1 ドキュメントにまとめたもので、`report.json` と同じ実行 ID を持ちます。最初の実行の成功と、各テストの複数回にわたる試行を保持するため、失敗後に成功したテストは `flaky` になります。`--max-failures` でスキップされたテストをフィルターが除外した場合、再実行がステップの予算を使い切っても、統合レポートは `failed` になります。収集で削除が確認されたテストは履歴から除かれます。また、ターゲットの `tests`・`grep`・`grepInvert` やテストの `platforms`・`targets` が変わった、テストに `skip`・`fixme`・`todo` が付いた、または設定からターゲットが削除されたことで、そのテストを実行しなくなったターゲット上の結果も履歴から除かれます。元に戻してもそれらの結果は復元されません。`--target` で絞り込んだ場合は、ほかのターゲットの履歴を維持します。`--last-failed` なしの実行は、この履歴ファイルを削除します。
 - テストはターゲットとエージェントごとに識別します。
 - レポートがなければ `NO_LAST_RUN` です。前回の失敗がなければ選択結果は空になり、`--pass-with-no-tests` がなければ `NO_TESTS` です。
 
 範囲外の `--retries` と `--workers` は、設定値と同様、何かを開始する前に `INVALID_CONFIG` で失敗します。`--target`、`--tag`、`--exclude-tag`、`--agent`、`--reporter` は各名前を 1 回だけ扱います。空の値（`--tag ''`、または変数未設定の `--tag "$TAGS"`）は、選択範囲を広げず、終了コード 2 の使い方のエラーにします。空の `--reporter` も同じエラーであり、レポーターなしの実行にはなりません。数値フラグ（`--retries`、`--workers`、`--max-failures`、各種タイムアウト）は 10 進数字だけを受け付けます。空の値（変数未設定の `--retries "$RETRIES"`）、`0x1`、`1e3` などは同じ使い方のエラーになり、別の数値として解釈されることはありません。
 
-ファイル引数と `--selection` は、e2e が `.only` を確認する前にファイルと行を絞り込みます。CI がフォーカスされたテストを拒否するのも、その集合の中だけです。次に、`--tag`、`--exclude-tag`、`--grep`、`--grep-invert`、`--last-failed`、プラットフォームと機能の規則、`--shard` の順に適用します。実行対象がなくなると、`NO_TESTS` が各フィルターの除外数とタグ・パターンを示します。どのテストも宣言していないタグを明示し、最も近い宣言済みタグを示します。`--changed-since` があれば、設定済みの[テストフィルター](/filters)を最後に実行します。
+ファイル引数と `--selection` は、e2e が `.only` を確認する前にファイルと行を絞り込みます。CI がフォーカスされたテストを拒否するのも、その集合の中だけです。次に、`--tag`、`--exclude-tag`、`--grep`、`--grep-invert`、`--last-failed`、プラットフォームと機能の規則、`--shard` の順に適用します。実行対象がなくなると、`NO_TESTS` が各フィルターの除外数とタグ・パターンを示します。どのテストも宣言していないタグを明示し、どちらのタグもマスキングされていない場合に最も近い宣言済みタグを提案します。`--changed-since` があれば、設定済みの[テストフィルター](/filters)を最後に実行します。
 
 <a id="debug-output" />
 
@@ -738,7 +740,7 @@ $ npx e2e run --debug
 | `list` | ターミナルの進捗、周辺コード付きの失敗、実行サマリーです。TTY では現在のエージェントステップ、モデルのターン、ツール呼び出し、推論の抜粋をリアルタイムに表示します。stdout がターミナルでなければ（パイプ、リダイレクト、多くの CI）、各テストの完了時に表示します。最後に、失敗した各テストのファイルと行、エラーの最初の行、作成済みならトレースページを示します。 |
 | `dot` | 選択した各テストの結果を 1 文字で表示し、その後に失敗の詳細と実行サマリーを表示します。記号、色、改行については [`dot`](/reference/reporters#dot) を参照してください。`dot,json` では、ターミナル向けの出力をすべて stderr に送ります。 |
 | `line` | 進捗を 1 行で表示し、TTY では同じ行を更新し、それ以外ではテスト完了ごとに 1 行出力します。失敗は発生時に出力し、最後に実行サマリーを表示します。[`line`](/reference/reporters#line) を参照してください。`line,json` では、ターミナル向けの出力をすべて stderr に送ります。 |
-| `json` | stdout にレポートドキュメントだけを出すため、`e2e run --reporter json \| jq` を使えます。内容は `<output>/report.json` と同じで、パッケージの `schema/report-v1.schema.json` に定義されています。形式の変更は `schemaVersion` フィールドの変更時だけです（現在は `report-1`）。 |
+| `json` | stdout にレポートドキュメントだけを出すため、`e2e run --reporter json \| jq` を使えます。内容は `<output>/report.json` と同じで、パッケージの `schema/report-v1.schema.json` に定義されています。`schemaVersion` は `report-1` です。形式の破壊的変更はすべてチェンジログに記載されます。 |
 | `junit` | レポートと同じ場所の `junit.xml` です。ファイルごとに 1 つの `<testsuite>`、テストとターゲットの組ごとに `title > path [target]` という名前の `<testcase>` を作ります。test 分類のエラーは `<failure>`、それ以外は `<error>`、スキップは理由付きの `<skipped>` です。中断したテストには判定がないため、メッセージが `interrupted:` で始まる `<skipped>` にします。[テストフィルター](/filters)が除外したテストは、`left out by filter <name>:` で始まる `<skipped>` です。それ以外の未選択テストは載せません。実行全体のエラーは `run` スイートにまとめます。 |
 | `markdown` | レポートと同じ場所の `summary.md` です。件数、コスト、エラー、失敗の詳細を載せ、トレースページを残したものにはそのパスを示します。探索実行では発見事項を表示します。[`@e2e-dev/github`](/github) はこのサマリーをプルリクエストのコメントに使います。 |
 | `ctrf` | レポートと同じ場所の `ctrf.json` です。[Common Test Report Format](https://ctrf.io) 0.3.0 形式で、`run` スイート以外の `junit` テストケースごとに 1 つのテストを、過去の試行、ステップ、添付ファイルとともに出力します。実行全体のエラーは `results.errors` に入り、テスト数には含めません。[`ctrf`](/reference/reporters#ctrf) を参照してください。 |
@@ -749,7 +751,7 @@ $ npx e2e run --debug
 - [`trace`](/reference/config#trace) モードで保持するトレースページ。`results/` 内の各テストのディレクトリに保存します。
 - レポートと同じディレクトリの、レポーターのファイル。
 
-テスト開始前に停止した実行は、これらを何も書かず、前回のファイルを残します。設定や収集のエラー、`NO_TESTS`、`NO_LAST_RUN`、アプリコマンドの起動失敗、中断が該当します。エラーはターミナルと終了コードで示します。`junit.xml`、`summary.md`、または `ctrf.json` の書き込み失敗は stderr の 1 行で示し、実行エラーにはしません。
+テスト開始前に停止した実行は、これらを何も書かず、前回のファイルを残します。設定や収集のエラー、`NO_TESTS`、`NO_LAST_RUN`、サービスの起動失敗、中断が該当します。エラーはターミナルと終了コードで示します。`junit.xml`、`summary.md`、または `ctrf.json` の書き込み失敗は stderr の 1 行で示し、実行エラーにはしません。
 
 `list`、`dot`、`line` レポーターは実行エラーを `Run Errors` の下に表示します。いずれも、また他の[インタラクティブ](/reference/reporters#interactive)なレポーターもなければ、`json` の場合も含め、各エラーを stderr に `CODE: message` として表示します。
 
@@ -833,7 +835,7 @@ bunx e2e run --watch tests/checkout.e2e.ts --headed
 ```
 </CodeGroup>
 
-- 設定の [`tests`](/reference/config#top-level) glob に一致するテストファイルを保存すると、位置引数の代わりに、そのファイルだけを全体として再実行します。
+- いずれかのターゲットの [`tests`](/reference/config#targets) glob に一致するテストファイルを保存すると、位置引数の代わりに、そのファイルだけを全体として再実行します。
 - テスト付近のソースファイル（ヘルパーやフィクスチャ。glob が指定するディレクトリ内、または設定の隣にある `.ts`、`.js`、`.json`）、または設定を保存すると、選択結果を再実行します。
 - どちらもコマンドラインのほかのフィルターと、`p`、`t` のフィルターを維持します。
 - 実行中の変更は完了を待ち、まとめて次に実行します。初回実行中はテストディレクトリがまだ設定から分からないため、設定とそのディレクトリだけを監視します。
@@ -855,7 +857,7 @@ bunx e2e run --watch tests/checkout.e2e.ts --headed
 
 - 実行中にこれらのキー（スペースや `c` も含む）を押すと、中断と同じように実行をキャンセルします。もう一度押すと強制的にキャンセルし、セッションは再び待機状態に戻ります。
 - Ctrl-C または Ctrl-D は実行を中断し、セッションを終了します。`p` や `t` の入力中も同様です。Escape は入力中以外なら同じ動作で、入力中なら入力画面だけを閉じます。Ctrl-Z は通常どおりプロセスを一時停止します。
-- 再実行は毎回完全な実行です。設定を読み込むと、実行対象がない場合を除き、`report.json` とレポーターのファイルを書き、アプリのコマンドを起動・停止します。再実行の間も開発サーバーを維持するには、自分で起動し、コマンドに [`reuseExisting`](/reference/config#command) を設定してください。
+- 再実行は毎回完全な実行です。設定を読み込むと、実行対象がない場合を除き、`report.json` とレポーターのファイルを書き、サービスを起動・停止します。再実行の間も開発サーバーを維持するには、自分で起動し、`server()` に [`reuseExisting`](/reference/config#server) を設定してください。
 - `--last-failed`、`--since-last-run`、およびテストフィルターは初回実行だけに適用するため、再実行ではフィルターのモデルを呼びません。何も選ばない再実行は、空のまま成功します。
 - 終了コードは、最後に完了した実行のコードです。
 - stdin がターミナルでなければ、ファイル変更だけで再実行します。
@@ -983,9 +985,9 @@ Next: e2e run --step next to run it, e2e run --step rest to run the rest, or e2e
 
 シグナルは回数に応じて停止を強めます。
 
-1. 最初の `SIGINT` または `SIGTERM` は中断です。実行中のテストは `interrupted` で終わり、`afterEach` フックとセッションのクローズをクリーンアップの予算内で実行します。未開始のテストは cause `infrastructure-unavailable`、理由 `run interrupted before execution` でスキップします。レポートには予定した全テストを載せ、`--last-failed` は中断したものと未開始のものを再実行します。ランナーはレポートを書いて 130 で終了します。テスト開始前（収集中、エンジンの `start`、アプリの起動中）の中断ではレポートを書かず、前回のものを残します。
-2. 2 回目のシグナルは強制停止です。ワーカーはすぐエンジンを破棄し、クリーンアップの予算を使い切ると強制終了します。レポートは引き続き書き込み、`junit`、`markdown`、`ctrf` レポーターが有効なら `junit.xml`、`summary.md`、`ctrf.json` も書きます。レポーターファイルと `onRunFinished` は合計であと 5 秒を共有し、それを超えて実行中のレポーター呼び出しは打ち切られ、返していなかったファイルは書き込まれません。
-3. 3 回目のシグナルは、実行が起動した全アプリコマンドのプロセスグループを強制終了して、直ちに終了します。`reuseExisting` で接続したプロセスには触れません。
+1. 最初の `SIGINT`、`SIGTERM`、または `SIGHUP`（ターミナルを閉じたとき）は中断です。実行中のテストは `interrupted` で終わり、`afterEach` フックとセッションのクローズをクリーンアップの予算内で実行します。未開始のテストは cause `infrastructure-unavailable`、理由 `run interrupted before execution` でスキップします。レポートには予定した全テストを載せ、`--last-failed` は中断したものと未開始のものを再実行します。ランナーはレポートを書いて 130 で終了します。テスト開始前（収集中、エンジンの `start`、アプリの起動中）の中断ではレポートを書かず、前回のものを残します。
+2. 2 回目の `SIGINT` または `SIGTERM` は強制停止です。ターミナルを閉じるときシェルが 2 回送るため、重複した `SIGHUP` は無視されます。ワーカーはすぐエンジンを破棄し、クリーンアップの予算を使い切ると強制終了します。`server()` プロセスは `shutdownTimeout` を待たずに強制終了します。レポートは引き続き書き込み、`junit`、`markdown`、`ctrf` レポーターが有効なら `junit.xml`、`summary.md`、`ctrf.json` も書きます。レポーターファイルと `onRunFinished` は合計であと 5 秒を共有し、それを超えて実行中のレポーター呼び出しは打ち切られ、返していなかったファイルは書き込まれません。
+3. 3 回目の `SIGINT` または `SIGTERM` は、実行が起動した全 `server()` のプロセスグループを強制終了して、直ちに終了します。`reuseExisting` で接続したプロセスには触れません。
 
 #### `e2e explore`
 
@@ -1019,8 +1021,8 @@ bunx e2e explore 'Hunt for broken forms and dead links' --agent thorough --video
 | `[goal]` | 探索する内容を 1 文で指定します。デフォルトは `Explore the app and find bugs` です。 |
 | `--config <path>` | 設定パスを明示します。エラーは `run` と同じで、デフォルトでは自動検出します。設定が見つからず stdin と stdout がどちらもターミナルなら、まず作業ディレクトリで [`e2e init`](#e2e-init) ウィザードを実行します。依存関係のインストール、モデルのキー設定またはサインイン、Web ターゲットの用意が済み、手作業が残っていなければ、そのまま探索へ進みます（探索する URL を示します）。それ以外では、残りの手順と入力どおりの `e2e explore` コマンドを示して init を終えます。ターミナルがなく設定もなければ `CONFIG_NOT_FOUND` です。 |
 | `--target <id>` | 探索する 1 つのターゲットです。デフォルトは最初の設定済みターゲットです。複数あるのにフラグを指定しない場合、最初を探索して stderr にその旨を示します。未知の名前は `UNKNOWN_TARGET` です。 |
-| `--agent <name>` | 探索に使う設定済みエージェントです。デフォルトは `default` です。組み込みエージェントのモデル、`system`、ツール、コンテキストを再利用します。`@e2e-dev/acp` など `extend` を持つ `StepExecutor` はそのまま動作し、探索のルールと `report_finding` を受け取ります。`extend` を持たないエグゼキューターは通知を出して組み込みエージェントに置き換えます。組み込みエージェントにモデルがない場合、または維持したエグゼキューターに `answer` がなく、エグゼキューターにもエントリーにもステップを計画するための `judge` や `model` がない場合は、開始前に `MODEL_UNAVAILABLE` になります。未知の名前は `INVALID_CONFIG` です。 |
-| `--session <name>` | サインイン済みの状態で始めます。設定のテストファイルから、そのセッションを宣言するセットアップテストを先に実行します。`{ session }` を使うテストと同様に、保存した状態を探索で復元します。ほかのテストは実行しません。どのセットアップも宣言していない名前は、アプリプロセスの起動前に `COLLECTION_ERROR` となり、宣言済みの名前を示します。[サインイン済みで始める](/explore#start-signed-in)を参照してください。 |
+| `--agent <name>` | 探索に使う設定済みエージェントです。デフォルトは `default` です。組み込みエージェントのモデル、`system`、ツール、コンテキストを再利用します。`@e2e-dev/acp` など `extend` を持つ `StepExecutor` はそのまま動作し、探索のルール、`report_finding`、`read_app_log` を受け取ります。`extend` を持たないエグゼキューターは通知を出して組み込みエージェントに置き換えます。組み込みエージェントにモデルがない場合、または維持したエグゼキューターに `answer` がなく、エグゼキューターにもエントリーにもステップを計画するための `judge` や `model` がない場合は、開始前に `MODEL_UNAVAILABLE` になります。未知の名前は `INVALID_CONFIG` です。 |
+| `--session <name>` | サインイン済みの状態で始めます。設定のテストファイルから、そのセッションを宣言するセットアップテストを先に実行します。`{ session }` を使うテストと同様に、保存した状態を探索で復元します。ほかのテストは実行しません。どのセットアップも宣言していない名前は、サービスの起動前に `COLLECTION_ERROR` となり、宣言済みの名前を示します。[サインイン済みで始める](/explore#start-signed-in)を参照してください。 |
 | `--changed-since <ref>` | 指定した参照と HEAD のマージベース以降の変更を探索します。プランナーはコミットメッセージとコミット済みの差分を読み、GitHub Actions の `pull_request` ジョブや GitLab のマージリクエストパイプラインでは、プルリクエストのタイトルと説明も読みます。ゴールを省略すると `Explore what this change affects and find bugs in it` となり、ユーザーに見える影響がない変更はプランナーがスキップできます。その場合、実行は `skipped` で終わり、成功になります。空の参照、`-` で始まる参照、git が差分を計測できない参照は `INVALID_CHANGED_SINCE` です。レポートは変更を `run.explore.change` に記録します。[プルリクエストの変更を探索する](/explore#explore-a-pull-requests-change)と、モデルが読む内容についての[セキュリティ](/reference/security#mcp-and-explore)を参照してください。 |
 | `--max-steps <n>` | 探索ステップ数の上限です。1〜100 の整数で、デフォルトは `8` です。範囲外は 2 で終了します。 |
 | `--timeout <ms>` | 実行の実時間の上限です。180000〜7200000 の整数で、デフォルトは `600000` です。最後の 1 分は最終評価用に確保します。範囲外は 2 で終了します。 |
@@ -1037,7 +1039,7 @@ bunx e2e explore 'Hunt for broken forms and dead links' --agent thorough --video
 ##### レポート
 
 - 実行には仮想ファイル `explore` の下に 1 つの結果があり、ゴールをタイトルに使います。
-- 探索は最初にアプリを開きます。ターゲットの `app.url` を開くか、デバイスでは[指定したアプリ](/mobile#point-at-your-app)を新たに起動します。ビルドはインストールしないため、ローカルデバイスのターゲットには `app.bundleId` が必要です。
+- 探索は最初にアプリを開きます。エンジンの `app.url` を開くか、デバイスでは[指定したアプリ](/mobile#point-at-your-app)を新たに起動します。ビルドはインストールしないため、ローカルデバイスのターゲットには `app.bundleId` が必要です。
 - `--session` があれば、セットアップテストの結果も含めます。プロジェクトのほかのテストは、`run` が位置引数で指定されていないファイルのテストを扱うのと同じく、cause `filtered` でスキップとして載せます。
 - 設定にかかわらず、探索ではリプレイキャッシュを無効にし、リトライを 0 回にします。`--session` のセットアップテストは、設定のエージェント、キャッシュ、リトライを使い、`run` と同じように実行します。
 - `<output>/report.json` には `run.explore` を追加します。ゴール、予算、終了理由（`finished`、`skipped`、`step-limit`、`time`、`stuck`、`aborted`）、評価、`--changed-since` の変更（`base` と `files`）、ステップ、発見事項を含みます。
@@ -1067,7 +1069,7 @@ bunx e2e explore 'Hunt for broken forms and dead links' --agent thorough --video
 
 #### `e2e list`
 
-ドライランです。`list` は `run` とまったく同じようにテストを選び、テストとターゲットの組ごとに 1 行表示して終了します。アプリプロセス、エンジン、ワーカーは起動せず、`--since-last-run` が記録する git オブジェクト以外は書き込みません。
+ドライランです。`list` は `run` とまったく同じようにテストを選び、テストとターゲットの組ごとに 1 行表示して終了します。サービス、エンジン、ワーカーは起動せず、`--since-last-run` が記録する git オブジェクト以外は書き込みません。
 
 <CodeGroup>
 ```bash npm
@@ -1109,14 +1111,16 @@ bunx e2e list --since-last-run
 
 | レポーター | 出力内容 |
 | --- | --- |
-| `list` | 選択順に、組ごとに `file › title [target]` を 1 行表示します。describe の階層は ` › ` でつなぎ（`tests/billing.e2e.ts › checkout › pays [web]`）、その後に各宣言済みタグを `#tag` として付けます（`tests/billing.e2e.ts › checkout › pays [web] #smoke #billing`）。スキップするテストも行を残し、`(skipped: <reason>)` を付けます。テストフィルターが除外したものは `(left out by <filter>: <reason>)` で終えます。セットアップテストも同じように載せます。 |
-| `json` | `{ "pairs": [...] }` を stdout に出します。各組には `id`、`file`、`title`、`titlePath`、`kind`（`test` または `setup`）、`tags`（宣言したタグ、なければ `[]`）、宣言位置が分かる場合の `source`、セッションを使う場合の `session`、`sessions`、直列グループに属する場合の `serialId`、`target`、`agent`、`disposition`（`run`、`skip`、テストフィルターで除外した場合の `filtered`）、スキップや除外の `reason`、除外したテストフィルター名の `filter` を含めます。 |
+| `list` | 選択順に、組ごとに `file › title [target]` を 1 行表示します。describe の階層は ` › ` でつなぎ（`tests/billing.e2e.ts › checkout › pays [web]`）、その後に各タグを `#tag` として付けます（`tests/billing.e2e.ts › checkout › pays [web] #smoke #billing`）。スキップするテストも行を残し、`(skipped: <reason>)` を付けます。テストフィルターが除外したものは `(left out by <filter>: <reason>)` で終えます。セットアップテストも同じように載せます。 |
+| `json` | `{ "pairs": [...] }` を stdout に出します。各組には `id`、`file`、`title`、`titlePath`、`kind`（`test` または `setup`）、`tags`（表示用のタグ、なければ `[]`）、宣言位置が分かる場合の `source`、セッションを使う場合の `session`、`sessions`、直列グループに属する場合の `serialId`、`target`、`agent`、`disposition`（`run`、`skip`、テストフィルターで除外した場合の `filtered`）、スキップや除外の `reason`、除外したテストフィルター名の `filter` を含めます。 |
+
+どちらの形式でも、タグ内の登録済み静的シークレットがマスキングされます。選択用の `--tag` と `--exclude-tag` には元のタグを渡してください。マスキング後の値は、それをそのまま宣言している別のテストに一致することがあります。
 
 選択用フラグで除外した組は載せません。[`e2e/runner` の `list`](/reference/runner) は同じ選択をプロセス内で行い、除外した組も返します。
 
 #### `e2e doctor`
 
-ここで `e2e run` を開始できるか、実際には何も起動せずに確認します。設定を読み込み、各ターゲットのエンジンチェックを実行し、各エージェントが解決したモデルを示します。アプリ、エンジンのセッション、ワーカーは起動しません。独自プロセスで動くエンジンのサーバーだけは起動します。`--check-model` を渡さなければ、モデルは呼びません。
+ここで `e2e run` を開始できるか、実際には何も起動せずに確認します。設定を読み込み、各ターゲットのエンジンチェックを実行し、各エージェントが解決したモデルを示します。アプリ、エンジンのセッション、ワーカーは起動しません。独自プロセスで動くエンジンのサーバーだけは起動します。`--check-model` を渡さなければ、モデルは呼びません。ローカルの Web ターゲット向けにブラウザを事前インストールするには、[`e2e-web install`](/reference/web#installing-browsers) を使用してください。
 
 <CodeGroup>
 ```bash npm
@@ -1145,7 +1149,7 @@ bunx e2e doctor --target web --headed
 | --- | --- |
 | `--config <path>` | [`run`](#flags) と同じです。 |
 | `--target <ids>` | 指定ターゲットだけを確認します。[`run`](#flags) と同じ指定方法です。 |
-| `--headed` | ヘッドレスシェルではなく完全版の Chromium など、画面付き実行に必要なものを確認します。 |
+| `--headed` | 完全版の Chromium や、Linux 上のディスプレイサーバーなど、画面付き実行に必要なものを確認します。Firefox と WebKit はヘッドレス専用です。 |
 | `--check-model` | 短いプロンプトとエージェントのプロバイダーオプションで、各エージェントのモデルを 1 回呼びます。ジャッジが別モデルならそちらも呼びます。要求した JSON でない回答や拒否も、応答として数えます。 |
 | `--json` | チェックごとの行の代わりに、`doctor-1` レポートを表示します。 |
 
@@ -1155,6 +1159,10 @@ bunx e2e doctor --target web --headed
 | `config` | `path` と `targets`（`name`、`platform`、`engine`）を持つ `pass`、または `CONFIG_*`、`UNKNOWN_TARGET` コード付きの `fail` です。`config` が失敗すると、そこでチェックを終えます。 |
 | `target` 付きのエンジンチェック | エンジンが報告するターゲット固有のチェックです（`web()` のブラウザインストールや Linux システムライブラリ、`mobile()` のツールチェーン、デバイス、アプリバンドルのチェックなど）。リモートプロバイダー使用時、またはエンジンに `doctor` フックがない場合は `skip` です。 |
 | `agent` 付きの `model` | 設定された `model` と `judge` の認証情報を確認します（[`e2e login`](/subscriptions) サブスクリプションは `pass`/`fail`、ゲートウェイや OpenRouter のキー欠如は `warn`、独自のプロバイダーやエグゼキューターは `unknown`、モデル未設定は `skip`）。`--check-model` を付けるとライブのテストプロンプトを送り、`pass` または `fail` を報告します。 |
+
+稼働中のローカル agent-device デーモンがモバイルクライアントより新しい場合、`daemon-version` はデーモンとクライアントの両方のバージョンを報告します。もう一方のデーモンを動かしたままにするには、`e2e doctor` と `e2e run` に対して `AGENT_DEVICE_STATE_DIR` に別のディレクトリを設定してください。
+
+`AGENT_DEVICE_SESSION` が設定されている場合は、代わりに `attach-session` が（新しいデーモンでも古いデーモンでも）両方のバージョンを報告します。別のディレクトリを使うには、この変数も解除してください。
 
 デフォルトでは、チェックごとに記号、チェック ID、角括弧内のターゲットまたはエージェント、詳細を 1 行で表示します。最後の行で実行を開始できるかを示し、警告の数も表示します。
 
@@ -1195,9 +1203,11 @@ bunx e2e cache ls --config packages/web/e2e.config.ts
 
 | コマンド | 出力内容 |
 | --- | --- |
-| `e2e cache ls` | エントリーごとに、記録対象のテストとターゲット、指示のダイジェストの先頭 12 文字、経過時間、リプレイする操作数を 1 行で表示します（記録が操作数の上限に達した場合は `(truncated)`）。テスト、ターゲットの順にまとめ、古い順に並べます。 |
-| `e2e cache stats` | ストアのディレクトリ、読み取れるエントリー数、合計サイズ、あれば読み取れないファイル数を表示します。 |
-| `e2e cache clear` | すべてのキャッシュファイルを削除し、ほかに何も残っていなければディレクトリも削除して、削除したファイル数を報告します。 |
+| `e2e cache ls` | 各記録のテスト、ターゲット、経過時間、ステップ数、ファイル名を表示します。手動編集されたファイルには `(edited)` が付きます。 |
+| `e2e cache stats` | ディレクトリ、記録の件数とサイズ、および編集済み・読み取り不可・レガシーファイルの件数を表示します。 |
+| `e2e cache clear` | 手動編集されたファイルを含む記録とレガシーな JSON エントリーを削除します。空になればディレクトリも削除します。 |
+
+消去する前にキャッシュへの書き込みプロセスを停止してください。並行して書き込みがあると、リプレイ可能な記録が残ることがあります。
 
 | オプション | 説明 |
 | --- | --- |
@@ -1205,9 +1215,9 @@ bunx e2e cache ls --config packages/web/e2e.config.ts
 | `--cache-dir <dir>` | ストアのディレクトリです。デフォルトは `E2E_CACHE_DIR`、次に `cache.dir`、なければ `.e2e/cache/` です。 |
 
 ```text
-TEST                             TARGET  INSTRUCTION   AGE  ACTIONS
-tests/billing.e2e.ts::upgrades   web     4f1c0a9d3b62  2h   4
-tests/signup.e2e.ts::signs%20up  web     9ab7715ce004  3d   7 (truncated)
+TEST                            TARGET  AGE  STEPS  FILE
+tests/billing.e2e.ts::upgrades  web     2h   4      billing-upgrades.4f1c0a9d3b62ccfb.replay.yaml
+tests/signup.e2e.ts::signs up   web     3d   7      signup-signs-up.9ab7715ce00419bc.replay.yaml (edited)
 ```
 
 - 記録元の情報を持つようになる前のエントリーは、その列に `-` を表示しますが、引き続きリプレイできます。
@@ -1387,7 +1397,9 @@ E2E_TELEMETRY_DEBUG=1 bunx e2e run
 e2e merge-reports <directories...> --output <dir>
 ```
 
-同じ実行の各シャードの出力ディレクトリを 1 つずつ渡します。相対入力ディレクトリは作業ディレクトリ基準です。同じ CI 実行から各シャードの最新出力をダウンロードしてください。e2e が認識する CI プロバイダーでは各レポートがその実行を `run.ci.runId` に記録しますが、このコマンドはそれらを比較しません。一致する `report-with-reruns.json` があれば、`report.json` より優先します。コマンドはシャードのインデックスと総数、プロジェクト、ランナーバージョン、記録されたコミット、ターゲットとその環境、テストとエージェントの選択を検証します。実行可能なテストを含む新しいシャードは、同じリピート回数でなければなりません。コミットが記録されていないシャードは、コミットが一致するシャードと統合できます。設定ダイジェストやエンジンメタデータが異なる場合は警告を出します。同じ設定のシャードでは、同じループバックアドレス上で別の割り当てポートを使えます。シャードが欠けている場合、統合は失敗します。再実行後も未完了の結果が残っているシャードには、対応する統合済みレポートが必要です。
+同じ実行の各シャードの出力ディレクトリを 1 つずつ渡します。相対入力ディレクトリは作業ディレクトリ基準です。同じ CI 実行から各シャードの最新出力をダウンロードしてください。e2e が認識する CI プロバイダーでは各レポートがその実行を `run.ci.runId` に記録しますが、このコマンドはそれらを比較しません。一致する `report-with-reruns.json` があれば、`report.json` より優先します。コマンドはシャードのインデックスと総数、プロジェクト、ランナーバージョン、記録されたコミット、ターゲットとその環境および実行対象アプリ、テストとエージェントの選択を検証します。実行可能なテストを含む新しいシャードは、同じリピート回数でなければなりません。コミットが記録されていないシャードは、コミットが一致するシャードと統合できます。`run.project.digest` の値やエンジンメタデータが異なる場合は警告を出します。`run.project.digest` に含まれる内容はどのリリースでも変わり得るため、スクリプトでは依存しないでください。シャードが欠けている場合、統合は失敗します。再実行後も未完了の結果が残っているシャードには、対応する統合済みレポートが必要です。
+
+各ターゲットは、それを実行したすべてのシャードで同じ [`appIdentity`](/reference/config#appidentity) を持つ必要があり、一致しない場合は統合に失敗します。同じ `appIdentity` を持つシャードは異なる URL に対して実行されていても統合されるため、デプロイメントごとに結果を分けたい場合はそれぞれ独自の `appIdentity` を付けてください。
 
 | フラグ | 意味 |
 | --- | --- |
@@ -1442,7 +1454,7 @@ bunx e2e report --output out
 | 0 | 選択した全テストが成功、リトライ後に成功、または明示的にスキップされた |
 | 1 | テストまたはセットアップが最終的に失敗、またはテストがタイムアウトした |
 | 2 | CLI、設定、収集、依存関係、認証情報、モデル設定、ポリシーのエラー |
-| 3 | エンジン、アプリプロセス、モデルプロバイダー、成果物、クリーンアップのインフラ障害。配信できなかった `e2e feedback`、レジストリに接続できなかった `e2e upgrade` |
+| 3 | エンジン、サーバープロセス、モデルプロバイダー、成果物、クリーンアップのインフラ障害。配信できなかった `e2e feedback`、レジストリに接続できなかった `e2e upgrade` |
 | 4 | ランナー内部の不変条件違反、またはランナーの未処理エラー |
 | 130 | ユーザーや CI のシグナル、`--step` または `screen.pause()` の入力待ちでの `q`、`e2e run --step stop` による中断 |
 
@@ -1467,5 +1479,5 @@ Bun は自身の TypeScript サポートで設定とテストファイルをコ�
 - `e2e run --watch` と `e2e mcp` は `tsconfig.json` を 1 回だけ読み、計算したパスで `import()` または `require()` が指定するファイルも 1 回だけ読み込みます。どちらかを編集した後、またはインポートが見つけられなかったファイルを追加した後は再起動してください。
 - `e2e mcp` は一度に 1 セッションだけを開き、`--max-sessions` を無視します。
 - [`e2e/runner`](/reference/runner) には Node.js が必要です。
-- `executable: 'node'` を持つアプリの `command` には Node.js が必要です。ただし `bun run` または `bunx` が CLI を起動した場合を除きます。これらは Bun を実行する `node` を `PATH` に配置します。
+- `executable: 'node'` を持つ `server()` には Node.js が必要です。ただし `bun run` または `bunx` が CLI を起動した場合を除きます。これらは Bun を実行する `node` を `PATH` に配置します。
 - ヘルパーが `await` の後で宣言するテストは、そのヘルパー内の行を報告します。

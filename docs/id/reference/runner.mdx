@@ -24,7 +24,7 @@ import { run } from 'e2e/runner';
 import { web } from '@e2e-dev/web';
 
 const config: E2EConfig = {
-  targets: [{ name: 'web', engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }],
 };
 const controller = new AbortController();
 const result = await run({
@@ -129,7 +129,7 @@ import { gateway } from 'ai';
 
 const config: E2EConfig = {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
-  targets: [{ name: 'web', engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ name: 'web', engine: web({ app: { url: 'http://localhost:3000' } }) }],
 };
 const controller = new AbortController();
 const result = await explore({
@@ -211,7 +211,7 @@ Setiap eksplorasi yang mengembalikan laporan mengirim satu peristiwa anonim
 #### `list`
 
 `list(options?: ListOptions)` mengumpulkan dan memilih tes seperti
-[`e2e list`](/reference/cli#e2e-list), lalu berhenti. Proses aplikasi, engine,
+[`e2e list`](/reference/cli#e2e-list), lalu berhenti. Service, engine,
 atau worker tidak dimulai dan tidak ada yang ditulis, kecuali objek git yang
 direkam `sinceLastRun`.
 
@@ -289,7 +289,7 @@ berikutnya dalam proses yang sama melihat perubahan.
 | Kolom | Arti |
 | --- | --- |
 | `id` | ID hasil yang disimpan `report.json` untuk pengulangan 0. |
-| `file`, `title`, `titlePath`, `kind`, `tags` | Tes yang dikumpulkan. `kind` bernilai `test` atau `setup`. `tags` bernilai `[]` jika tes tidak mendeklarasikan tag. |
+| `file`, `title`, `titlePath`, `kind`, `tags` | Tes yang dikumpulkan. `kind` bernilai `test` atau `setup`. `tags` berisi nilai tampilan dengan secret statis terdaftar yang disamarkan dan bernilai `[]` jika tes tidak memiliki tag. Teruskan tag asli ke `tags` dan `excludeTags` untuk pemilihan. |
 | `source` | Deklarasi relatif terhadap proyek: `{ file, line, column }`. Bernilai `undefined` jika tidak ada deklarasi yang direkam. |
 | `session` | Sesi yang digunakan tes, dari tes itu sendiri atau rangkaian `describe`-nya. Bernilai `undefined` jika tes tidak menggunakan sesi. |
 | `sessions` | Nama sesi yang dihasilkan penyiapan. Bernilai `[]` pada tes biasa. |

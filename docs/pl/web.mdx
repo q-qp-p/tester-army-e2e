@@ -1,26 +1,33 @@
 ---
 title: Web
-description: "Testuj aplikację webową w Chromium, Firefoksie albo WebKicie z @e2e-dev/web, pod twoim URL-em albo na serwerze deweloperskim uruchamianym przez runner, w kilku rozmiarach viewportu."
+description: "Testuj aplikację webową w Chromium, Firefoksie albo WebKicie z @e2e-dev/web."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
-keywords: [browser, Chromium, Firefox, WebKit, Safari]
+keywords: [browser, Chromium, Chrome, Firefox, WebKit, CDP]
 ---
 
-`@e2e-dev/web` uruchamia testy w przeglądarce pod adresem URL twojej aplikacji.
+`@e2e-dev/web` uruchamia testy w Chromium, Firefoksie i WebKicie
+bezpośrednio przez CDP, bez Playwrighta.
 [Przechwytywanie żądań](/reference/web#route),
 [ciasteczka](/reference/web#setcookies),
 [okna dialogowe](/reference/web#ondialog) i
 [pobieranie plików](/reference/web#waitfordownload) opisuje
 [dokumentacja silnika webowego](/reference/web).
 
+`web()` domyślnie używa Chromium, które działa w trybie headless lub headed.
+Ustaw `web({ browser: 'firefox' })` albo `web({ browser: 'webkit' })`, żeby
+uruchamiać testy w trybie headless na macOS arm64, Linux x64, Linux arm64
+lub Windows x64. e2e pobiera skonfigurowaną przeglądarkę przy pierwszym
+przebiegu. Platformy, źródła pobierania i konfigurację CI opisuje sekcja
+[Instalowanie przeglądarek](/reference/web#installing-browsers).
+
 ## Uruchamianie aplikacji
 
-Ustaw URL aplikacji w polu `app` targetu. `screen.navigate('/path')`
+Przekaż URL swojej aplikacji do `web()` w `app.url`. `screen.navigate('/path')`
 otwiera ścieżkę względem tego adresu:
 
 ```ts title="Target fragment"
-engine: web(),
-app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
+engine: web({ app: { url: process.env.APP_URL ?? 'http://localhost:3000' } }),
 ```
 
 URL bez schematu otwiera się przez HTTPS, a jeśli wskazuje host loopback —
@@ -29,132 +36,117 @@ przez HTTP. Zwykłe HTTP działa tylko na hoście loopback. URL `file:` otwiera
 
 ### Niech runner uruchomi aplikację
 
-Gdy dodasz `app.command`, e2e uruchomi twój serwer deweloperski, poczeka, aż
-`app.url` zacznie odpowiadać, i zamknie go po zakończeniu przebiegu testów
-(także po błędach albo Ctrl-C):
+Zadeklaruj swój serwer deweloperski jako usługę
+[`server()`](/reference/config#server) i otwórz go przez `app: { service }`.
+e2e uruchomi go na wolnym porcie, poczeka, aż zacznie odpowiadać, i zamknie
+go po zakończeniu przebiegu testów (także po błędach albo Ctrl-C):
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig, server } from 'e2e';
 import { web } from '@e2e-dev/web';
 
-export default {
-  targets: [{
-    engine: web(),
-    app: {
-      url: process.env.APP_URL ?? 'http://localhost:3000',
-      command: {
-        executable: 'npm',
-        args: ['run', 'dev'],
-        reuseExisting: true,
-        log: '.e2e/logs/app.log',
-      },
-    },
-  }],
-} satisfies E2EConfig;
+export default defineConfig({
+  services: {
+    app: server({
+      executable: 'npm',
+      args: ({ port }) => ['run', 'dev', '--', '--port', String(port)],
+      log: '.e2e/logs/app.log',
+    }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
+});
 ```
 
 ```text
- ✓ target "web" command at http://localhost:3000/ ready 1.20s
+ service app  listening at http://127.0.0.1:53187/
+ service app  ready 1.20s
 ```
 
 | Opcja | Do czego służy |
 | --- | --- |
-| `reuseExisting: true` | Korzystaj z już działającego serwera na stałym porcie, np. uruchomionego przez [sesję MCP](/reference/mcp#running-tests-beside-a-session). W CI e2e ignoruje tę opcję i kończy się błędem, jeśli URL, pod którym sprawdza gotowość, już odpowiada. Przy kilku kopiach repozytorium [pozwól runnerowi wybrać port](#let-the-runner-pick-the-port). |
-| `log` | Zapisz stdout i stderr do pliku (ścieżka względem katalogu projektu). Gdy start przekroczy limit czasu albo proces nieoczekiwanie się zakończy, e2e przytacza ostatnie linie wyjścia, maskując je tylko częściowo. Zapisany plik nie jest maskowany. |
-| `env` | Przekaż zmienne do aplikacji albo zwróć je z funkcji, która odczytuje twoje [usługi](/services). |
+| `args`, `env` | Przekaż port do aplikacji z synchronicznej albo asynchronicznej funkcji przyjmującej `{ port, services }`. Obie mogą odczytywać twoje [usługi](/services). |
+| `port` | Użyj stałego portu dla aplikacji, która nie przyjmuje go jako parametru. Bez tej opcji każdy przebieg wybiera wolny port, więc kilka kopii repozytorium może działać jednocześnie. |
+| `reuseExisting: true` | Ze stałym `port` korzystaj z serwera, który już tam odpowiada, np. uruchomionego przez [sesję MCP](/reference/mcp#running-tests-beside-a-session). W CI e2e ignoruje tę opcję i kończy się błędem, jeśli URL sprawdzania gotowości już odpowiada. |
+| `log` | Zapisz stdout i stderr do pliku (ścieżka względem katalogu projektu). Gdy start przekroczy limit czasu albo proces nieoczekiwanie się zakończy, e2e przytacza jego ostatnie linie z zamaskowanymi zarejestrowanymi sekretami. Zapisany plik nie jest maskowany. |
 | `inheritEnv` | e2e nie przekazuje całego środowiska hosta. Skopiuj ustawione zmienne po nazwie albo prefiksie: `['DATABASE_URL', 'STRIPE_*']`. `env` ma pierwszeństwo. |
+| `readyPath` | Ścieżka, którą e2e odpytuje, aż odpowie, na przykład endpoint health checka. Domyślnie `/`. |
 | `startupTimeout` | Wydłuż czas, przez jaki e2e czeka, aż wolna aplikacja zacznie odpowiadać. |
-| `app.readyUrl` | Ustaw obok `command`, żeby odpytywać endpoint health checka zamiast `app.url`. |
 
-[Dokumentacja opcji command](/reference/config#command) opisuje zasady
+[Dokumentacja `server()`](/reference/config#server) opisuje zasady
 wykonania polecenia, domyślne środowisko i limity czasu oraz to, co
 zawierają i maskują fragmenty logu.
 
 <Note>
 Żeby uruchomić bazę danych, mock API albo inną zależność przed aplikacją,
-dodaj ją jako [usługę](/services).
+dodaj ją również jako [usługę](/services).
 </Note>
 
-### Niech runner wybierze port
+### Kilka kopii repozytorium naraz
 
-Użyj portu `0`, żeby uruchamiać kilka kopii repozytorium bez konfliktów portów.
-e2e wybiera wolny port i podstawia go za `{port}` w `args` i `env`:
+<a id="let-the-runner-pick-the-port" />
 
-```ts title="Target fragment"
-engine: web(),
-app: {
-  url: 'http://127.0.0.1:0',
-  command: { executable: 'pnpm', args: ['dev', '--port', '{port}'], env: { PORT: '{port}' } },
-},
-```
+Usługa `server()` bez `port` w każdym przebiegu dostaje wolny port, więc
+kopie repozytorium nigdy ze sobą nie kolidują. Wpisy cache'u odtwarzania
+używają klucza `service:app`, a nie portu, więc pozostają wspólne.
 
-- Wpisz `127.0.0.1` albo `[::1]`, czyli adres, na którym nasłuchuje polecenie.
-  e2e odrzuca `localhost:0`.
-- URL z faktycznym portem testy odczytują z `app.baseUrl`.
-- Wpisy w cache'u pozostają ważne po zmianie portu.
-- `reuseExisting` nie działa z portem `0`.
 - Serwer deweloperski Next.js potrzebuje wpisu `allowedDevOrigins` dla hosta.
   Zobacz [Next.js](/frameworks/nextjs#fix-next-js-problems).
 
-Zobacz [wolne porty](/reference/config#free-ports).
+Zobacz [porty](/reference/config#free-ports).
 
 ## Chronione wersje preview
 
-Użyj `headers`, żeby otworzyć chronioną wersję preview albo pominąć stronę
-z ostrzeżeniem tunelu. Na przykład preview na Vercelu przyjmuje nagłówek
-omijający ochronę:
+Użyj `app.headers`, żeby otworzyć chronioną wersję preview albo pominąć
+stronę z ostrzeżeniem tunelu. Na przykład preview na Vercelu przyjmuje
+nagłówek omijający ochronę:
 
 ```ts title="Target fragment"
+appIdentity: 'storefront',
 engine: web({
-  headers: {
-    'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+  app: {
+    url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
+    headers: {
+      'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '',
+    },
   },
 }),
-app: {
-  url: process.env.PREVIEW_URL ?? 'http://localhost:3000',
-  identity: 'storefront',
-},
 ```
 
-Przeglądarka wysyła `headers` tylko w żądaniach skierowanych do originu
-`app.url`, i zachowuje je przy przekierowaniach do dowolnego originu. Żeby
-objąć nimi inny origin, np. host API za tą samą ochroną, wpisz go do
-`credentialOrigins` (zobacz
+Przeglądarka wysyła `app.headers` tylko do originu `app.url` i usuwa je,
+gdy przekierowanie opuszcza ten origin. Żeby objąć nimi inny origin, np.
+host API albo cel przekierowania za tą samą ochroną, wpisz go do
+`app.credentialOrigins` (zobacz
 [dane uwierzytelniające żądań](/reference/security#request-credentials)). Dla ngroka
-użyj `'ngrok-skip-browser-warning': '1'`. Ustawienie `app.identity` utrzymuje
-stałe klucze cache'u odtwarzania, gdy zmieniają się URL-e preview.
+użyj `'ngrok-skip-browser-warning': '1'`. Ustaw `appIdentity` targetu, żeby
+ponownie wykorzystywać nagrania, gdy zmieniają się URL-e preview.
 
 <Note>
-Ustawienie `headers` wyłącza cache HTTP przeglądarki i blokuje service
+Ustawienie `app.headers` wyłącza cache HTTP przeglądarki i blokuje service
 workery.
 </Note>
 
 Do uwierzytelniania HTTP Basic ustaw `app.basicAuth`. Odpowiada na `401`
-z `app.url` i z każdego originu w `credentialOrigins` (w WebKicie z dowolnego
-originu, jeśli któryś z nich używa domyślnego portu albo hosta IPv6).
-Zadeklaruj hasło w `secrets` i przekaż `secrets.get(name)`, żeby e2e nie
-dopuścił go do raportów, logów ani do tego, co trafia do modelu:
+z `app.url` i z każdego originu w `app.credentialOrigins`. Hasło jest
+zwykłym stringiem, a `web()` samo utrzymuje je poza raportami, logami i
+danymi wejściowymi dla modelu:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
-import { secrets } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
   targets: [
     {
-      engine: web(),
-      app: {
-        url: 'https://staging.example.com',
-        basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      },
+      engine: web({
+        app: {
+          url: 'https://staging.example.com',
+          basicAuth: { username: 'preview', password: process.env.PREVIEW_PASSWORD },
+        },
+      }),
     },
   ],
-  secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
-
-Hasło jako zwykły string też działa i jest maskowane w ten sam sposób.
 
 ## Viewporty
 
@@ -175,21 +167,23 @@ const app = { url: 'http://localhost:3000' };
 
 export default {
   targets: [
-    { name: 'desktop', engine: web(), app },
-    { name: 'tablet', engine: web({ viewport: { width: 820, height: 1180 } }), app },
-    { name: 'phone', engine: web({ browser: 'webkit', viewport: { width: 390, height: 844 } }), app },
+    { name: 'desktop', engine: web({ app }) },
+    { name: 'tablet', engine: web({ app, viewport: { width: 820, height: 1180 } }) },
+    { name: 'phone', engine: web({ app, viewport: { width: 390, height: 844 } }) },
   ],
 } satisfies E2EConfig;
 ```
 
 Każdy test uruchamia się na każdym targecie, z osobnym wynikiem dla każdej
 nazwy targetu, chyba że jego opcja [`targets`](#scoping-a-test-to-one-size)
-wskazuje tylko niektóre. Każda ponowna próba startuje z rozmiarem targetu.
+wskazuje tylko niektóre albo target ustawia własne
+[`tests`](/reference/config#targets), `grep` lub `grepInvert`. Każda
+ponowna próba startuje z rozmiarem targetu.
 
 - Jeden rozmiar uruchomisz przez `npx e2e run --target phone`. Pary test-target
   wypiszesz przez `npx e2e list`.
-- Targety, które deklarują to samo `app.command`, współdzielą jeden serwer
-  deweloperski.
+- Targety, które otwierają to samo `app: { service }`, współdzielą jeden
+  serwer deweloperski.
 - Na tej samej liście może się znaleźć target urządzenia. Zobacz
   [dokumentację silnika mobilnego](/reference/mobile).
 
@@ -200,7 +194,7 @@ piksel CSS. Przy wartości 2 strona renderuje się jak na ekranie Retina,
 a zapisane zrzuty ekranu są dwa razy większe od viewportu w każdym wymiarze:
 
 ```ts title="Target fragment"
-{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+{ name: 'retina', engine: web({ app, deviceScaleFactor: 2 }) }
 ```
 
 Współczynnik nie zmienia obrazu, który czyta model, ani tego, który porównuje
@@ -214,7 +208,7 @@ w trybie headed albo z przeglądarką w chmurze, której podgląd na żywo
 pokazałby stronę 1280 na 720 w rogu okna:
 
 ```ts title="Target fragment"
-{ name: 'window', engine: web({ viewport: null }), app }
+{ name: 'window', engine: web({ app, viewport: null }) }
 ```
 
 Lokalnie w trybie headed przeglądarka otwiera małe okno. Przeglądarka
@@ -289,25 +283,23 @@ rozmiarze. Dostawca przeglądarek, który sam nagrywa, np.
 Chromium w trybie headless odmawia każdego uprawnienia, którego target nie
 nadaje, więc `navigator.clipboard.writeText` kończy się błędem nawet po
 kliknięciu. Żeby aplikacja mogła korzystać ze schowka, nadaj jej to
-uprawnienie w targecie:
+uprawnienie w `web({ app })`:
 
 ```ts
 {
-  engine: web(),
-  app: {
+  engine: web({ app: {
     url: 'http://localhost:3000',
     permissions: { 'clipboard-read': 'grant', 'clipboard-write': 'grant' },
-  },
+  } }),
 }
 ```
 
 - Uprawnienia obowiązują na każdej stronie i w każdym originie tego targetu.
 - Target webowy przyjmuje tylko `'grant'` (zamiast przekazywać `'deny'` albo
   `'reset'`, po prostu pomiń uprawnienie).
-- Nazwy uprawnień pochodzą z listy Playwrighta i różnią się między
-  przeglądarkami. Zobacz [`permissions`](/reference/config#permissions).
-- `permissions: 'all'` nadaje wszystkie uprawnienia, które obsługuje
-  przeglądarka targetu.
+- Nazwy wymienia sekcja [`permissions`](/reference/config#permissions).
+- `permissions: 'all'` nadaje wszystkie uprawnienia wymienione dla
+  uruchomionej lub podłączonej przeglądarki.
 
 ## Praca z popupem albo nową kartą
 

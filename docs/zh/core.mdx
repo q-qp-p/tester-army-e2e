@@ -58,7 +58,7 @@ bun add @e2e-dev/core @e2e-dev/web
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 
 for (const sku of ['A-1001', 'B-2040']) {
   await context.screen.navigate(`/products/${sku}`);
@@ -74,7 +74,7 @@ for (const sku of ['A-1001', 'B-2040']) {
 在 Node.js 24 或 Bun 上，`await using` 会在代码块结束时关闭上下文。在 Node.js 22 上，请在 `finally` 代码块中调用 `dispose()`。
 
 ```ts
-const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+const context = await launch(web({ app: { url: 'https://shop.example.com' } }));
 try {
   await context.screen.navigate('/products/A-1001');
 } finally {
@@ -97,20 +97,20 @@ try {
 const stop = new AbortController();
 process.once('SIGINT', () => stop.abort());
 process.once('SIGTERM', () => stop.abort());
-await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), { signal: stop.signal });
 await context.app.open();
 ```
 
 ### 共享浏览器
 
-要在同一个浏览器中操作两个用户，先将共享的 `app` 传给 `prepare(web(), { app })` 一次。第一次 `launch()` 会启动 Chromium。第二次会打开一个拥有独立存储的独立浏览器上下文。你也可以为每个用户设置不同的视口。
+要在同一个浏览器中操作两个用户，使用 `prepare(web({ app }))` 准备一次引擎。第一次 `launch()` 会启动 Chromium。第二次会打开一个拥有独立存储的独立浏览器上下文。你也可以为每个用户设置不同的视口。
 
 ```ts
 import { launch, prepare } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
 const app = { url: 'https://shop.example.com' };
-await using browser = prepare(web(), { app });
+await using browser = prepare(web({ app }));
 await using alice = await launch(browser, { name: 'alice' });
 await using bob = await launch(browser, {
   name: 'bob',
@@ -156,9 +156,10 @@ bunx agent-device close --session "SESSION"
 import { launch } from '@e2e-dev/core';
 import { mobile } from '@e2e-dev/mobile/engine';
 
-await using context = await launch(mobile({ platform: 'ios' }), {
+await using context = await launch(mobile({
+  platform: 'ios',
   app: { bundleId: 'com.example.shop', linkBase: 'https://shop.example.com' },
-});
+}));
 await context.screen.navigate('/products/A-1001');
 ```
 
@@ -174,7 +175,7 @@ iOS 模拟器可能会在自定义协议链接处弹出“Open in ...?”提示�
 import { launch } from '@e2e-dev/core';
 import { desktop } from '@e2e-dev/desktop/engine';
 
-await using context = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await using context = await launch(desktop({ app: { appPath: 'build/MyApp.app' } }));
 await context.app.open();
 await context.screen.getByRole('textbox', 'Username').fill('ada');
 await context.screen.getByRole('button', 'Sign in').tap();
@@ -195,7 +196,7 @@ await context.app.close();
 
 ```ts
 const storage = await context.storage.get();
-await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
+await using next = await launch(web({ app: { url: 'https://shop.example.com' } }), { storage });
 ```
 
 在移动端，请先安装应用再恢复，之后再调用 `app.open()`。第二次本地启动需要另一台空闲设备。由于快照包含整个钥匙串，请使用专用的 iOS 模拟器。在 Android 上，读取存储会停止应用，且 Keystore 密钥保留在设备上。参阅[移动端存储支持](/mobile#what-differs-from-the-web)。
@@ -211,8 +212,7 @@ await using next = await launch(web(), { app: { url: 'https://shop.example.com' 
 ```ts
 import { launch, secrets } from '@e2e-dev/core';
 
-await using context = await launch(web(), {
-  app: { url: 'https://shop.example.com' },
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   secrets: { SHOP_PASSWORD: process.env.SHOP_PASSWORD! },
 });
 await context.screen.navigate('/login');
@@ -261,9 +261,8 @@ import { web } from '@e2e-dev/web/engine';
 import { gateway } from 'ai';
 import { z } from 'zod';
 
-await using context = await launch(web(), {
+await using context = await launch(web({ app: { url: 'https://shop.example.com' } }), {
   name: 'best-coupon',
-  app: { url: 'https://shop.example.com' },
   agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   // An explicit mode records in CI too, where a defaulted one only replays.
   cache: { dir: '.shop-bot/cache', mode: 'read-write' },
@@ -297,9 +296,9 @@ if (order.total <= 39_000) {
 
 在 `launch` 上设置 `cache`，以录制通过的 `agent.act` 步骤，并在后续运行中直接回放而无需调用模型。为每个流程向 `launch()` 传入稳定的 `name`。未命名的上下文共享默认名称。缓存还会结合应用、实际生效的引擎设置、智能体名称、指令、参数以及在上下文中的出现次数来定位条目。
 
-要在预览主机上回放本地录制，请在两台主机上向 `launch()` 或 `prepare()` 传入相同的 [`identity` 和 `environment`](/reference/core#app)，例如 `app: { url, identity: 'shop', environment: 'test' }`。在预览环境中设置 `cache: 'read-only'`，防止它替换或删除共享录制。
+要在预览主机上回放本地录制，请在两台主机上向 `launch()` 或 `prepare()` 传入相同的 [`appIdentity` 和 `environment`](/reference/core#appidentity)，例如 `{ appIdentity: 'shop', environment: 'test' }`。在预览环境中设置 `cache: 'read-only'`，防止它替换或删除共享录制。
 
-如果步骤之后跟有通过的检查（例如 `locator.waitFor()`、`agent.assert()` 或 `agent.waitFor()`），录制会在上下文关闭时保存。失败的智能体步骤会丢弃未确认的录制。关于回放和自修复的工作原理，参阅[缓存](/cache)。
+如果步骤的回放检查通过，录制会在上下文关闭时保存。失败的智能体步骤会丢弃未确认的录制。关于回放和自修复的工作原理，参阅[缓存](/cache)。
 
 | 选项 | 默认值 | 含义 |
 | --- | --- | --- |
@@ -323,7 +322,6 @@ if (order.total <= 39_000) {
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
@@ -332,7 +330,7 @@ if (order.total <= 39_000) {
 
     export const test = base.extend<{ shop: Shop }, { engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'worker' }],
 
@@ -367,14 +365,13 @@ if (order.total <= 39_000) {
     import { gateway } from 'ai';
 
     const settings = {
-      app: { url: 'http://127.0.0.1:3000' },
       agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
       cache: { dir: '.e2e/cache' },
     };
 
     const test = base.extend<{ engine: PreparedEngine<WebEngine> }>({
       engine: [async ({}, use) => {
-        await using engine = prepare(web(), settings);
+        await using engine = prepare(web({ app: { url: 'http://127.0.0.1:3000' } }), settings);
         await use(engine);
       }, { scope: 'file' }],
     });
@@ -393,10 +390,10 @@ if (order.total <= 39_000) {
 
 | 规则 | 原因 |
 | --- | --- |
-| 共享设置 | 在 `prepare()` 中统一设置 `app`、智能体和缓存。每个测试都可以向 `launch()` 传入各自的 `name`、`overrides`、`storage` 和 `signal`。 |
+| 共享设置 | 在 `prepare()` 中统一传入带应用配置的引擎，并设置智能体和缓存。每个测试都可以向 `launch()` 传入各自的 `name`、`overrides`、`storage` 和 `signal`。 |
 | 信号 | `launch` 不会安装信号处理程序，因此你的运行器仍掌控 `SIGINT` 和 `SIGTERM` 处理及测试夹具清理。 |
 | 取消和超时 | 将你的运行器的 `AbortSignal`（例如 Vitest 的 `signal`）传给 `launch()`。在 Playwright Test 中不要传 `signal`，这样测试夹具清理仍保留自己的预算来截取失败截图。在 `prepare()` 中设置 `timeout` 以指定单次操作的默认超时。 |
-| 确认缓存步骤 | 为每个测试提供稳定的上下文名称。在 `agent.act()` 后添加检查（例如 `locator.waitFor()`），以便 `dispose()` 保存录制。 |
+| 确认缓存步骤 | 为每个测试提供稳定的上下文名称。在 `agent.act()` 后添加检查（例如 `locator.waitFor()`），避免后续失败丢弃其录制。 |
 | 保留产物 | 向 `prepare()` 传入 `artifactsDir`，在 `dispose()` 之后保留截图和录制，或在上下文仍打开时于测试清理阶段附加它们。 |
 
 ## 下一步

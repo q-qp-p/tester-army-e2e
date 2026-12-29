@@ -87,8 +87,9 @@ dan daemon `e2e session` mengirim satu `e2e_session` per sesi. `--help` dan
 `explore()` dari `e2e/runner` tidak mengirim event sesi, hanya satu
 `e2e_run_completed` per panggilan yang mengembalikan laporan.
 
-Event dikirim dalam satu permintaan ketika perintah, `run()`, atau `explore()`
-berakhir, dengan tenggat dua detik. `e2e mcp` dan daemon `e2e session` mengirim
+Event dikirim dalam satu permintaan dari proses latar belakang terpisah dengan
+batas waktu lima detik ketika perintah, `run()`, atau `explore()` berakhir,
+sehingga pemanggil langsung keluar tanpa menunggu jaringan. `e2e mcp` dan daemon `e2e session` mengirim
 setiap event sesi dalam permintaannya sendiri, dan `e2e run --watch` mengirim
 event setiap eksekusi ketika eksekusi itu berakhir.
 
@@ -106,7 +107,7 @@ milik proyek sendiri dihitung bersama sebagai `tool`, dan nama lain sebagai
 | Properti | Nilai |
 | --- | --- |
 | `distinct_id` | ID acak yang disimpan di file preferensi. CI memakai `ci:<vendor>` sebagai gantinya, dan fleet memakai `fleet:<name>` (lihat [Dalam fleet](#in-a-fleet)) |
-| `project_id` | Hash dari commit akar repositori, dibagi di seluruh clone penuh. `null` di luar git dan pada clone dangkal |
+| `project_id`, `project_id_source` | Hash SHA-256 dari commit akar repositori (`root-commit`), dibagi di seluruh clone penuh. Pada clone dangkal atau di luar git, jatuh kembali ke hash SHA-256 tanpa salt dari git remote yang dikanonisasi (`git-remote`) atau slug repositori CI (`ci-env`), dengan kredensial, query, dan jalur lokal dihapus. Karena hash cadangan tidak memakai salt agar clone berbagi satu id, seseorang yang mengetahui atau menebak host dan slug repositori dapat memverifikasi apakah cocok dengan `project_id` tertentu. Keduanya `null` bila tidak ada yang tersedia |
 | `session_id` | ID acak untuk satu pemanggilan ini |
 | `first_run`, `days_since_first_run` | Apakah perintah ini membuat file preferensi, dan jumlah hari penuh sejak itu. `null` di CI, di fleet, dan untuk file preferensi dari sebelum waktunya dicatat |
 | `os`, `os_release`, `arch`, `cpu_count`, `memory_gb`, `docker`, `wsl`, `tty` | Kelas mesin |
@@ -164,7 +165,7 @@ milik proyek sendiri dihitung bersama sebagai `tool`, dan nama lain sebagai
 | `tests_failed_as_expected` | Tes yang kegagalannya ditutup `test.fail`, dihitung sebagai lolos |
 | `attempts_total`, `tests_retried` | Berapa percobaan yang dibuat eksekusi di seluruh tes dan grup serial, dan berapa dari itu yang memerlukan lebih dari satu |
 | `filters_run`, `filters_timed_out`, `filters_failed`, `filters_skipped`, `filters_changed_files`, `tests_left_out_by_filters` | Berapa [filter tes](/filters) yang diterapkan eksekusi, berapa yang kehabisan waktu, dan berapa yang gagal, apakah eksekusi dengan `--changed-since` tidak memanggil satu pun, seperti ketika tidak ada file yang berubah, berapa file dalam perubahan, dan berapa tes yang disisihkan filter. Tidak pernah nama, alasan, atau catatan filter, jalur, atau commit |
-| `targets`, `platforms`, `engines` | Berapa target, pada platform mana, dan dengan engine dan versi apa: `web`, `ios`, `web@0.6.1`, atau nama dan versi engine Anda sendiri |
+| `targets`, `platforms`, `engines`, `browsers` | Berapa target, pada platform mana, dengan engine dan versi apa (`web`, `ios`, `web@0.6.1`, atau nama dan versi engine Anda sendiri), dan browser apa (`chromium`, `firefox`, `webkit`, atau `other`; kosong untuk eksekusi non-browser) |
 | `steps_total`, `steps_agent`, `steps_locator`, `steps_assertion`, `steps_screen`, `steps_app`, `steps_session`, `steps_resource`, `steps_step` | Jumlah langkah menurut jenisnya |
 | `steps_agent_act`, `steps_agent_assert`, `steps_agent_extract`, `steps_agent_waitfor` | Langkah agent menurut titik masuknya |
 | `tests_with_agent_steps`, `tests_with_act` | Berapa tes yang dijalankan menjalankan langkah agent apa pun, dan berapa yang menjalankan `agent.act` |
@@ -178,7 +179,7 @@ milik proyek sendiri dihitung bersama sebagai `tool`, dan nama lain sebagai
 | `artifact_bytes` | Ukuran artefak yang ditulis eksekusi |
 | `errors`, `error_codes` | Berapa error tingkat eksekusi, dan kode error berbeda yang terlihat di mana pun dalam eksekusi (`LOCATOR_NOT_FOUND`, `APP_UNREACHABLE`, ...), paling banyak 20 |
 | `primary_error_code` | Error pertama yang menentukan status eksekusi (error tingkat eksekusi, verdict percobaan yang gagal, atau error langkah), atau `null` untuk eksekusi yang bersih |
-| `error_kinds` | Untuk `ENGINE_FAILURE`, `MODEL_PROVIDER_FAILED`, dan `ERROR`: kode dan jenis yang dibaca dari pesan terhadap daftar tertutup (`auth`, `rate-limit`, `overloaded`, `timeout`, `network`, `server`, `bad-request`, `device`, `daemon`, `browser`, `permission`, `not-found`, `memory`, `other`), seperti `MODEL_PROVIDER_FAILED:rate-limit`. Hanya nama jenisnya yang meninggalkan mesin, tidak pernah pesannya |
+| `error_kinds` | Untuk `ENGINE_FAILURE`, `MODEL_PROVIDER_FAILED`, dan `ERROR`: kode dan jenis yang dibaca dari pesan terhadap daftar tertutup (`auth`, `rate-limit`, `overloaded`, `timeout`, `aborted`, `tls`, `network`, `server`, `bad-request`, `memory`, `filesystem`, `crash`, `disconnect`, `navigation`, `sandbox`, `not-installed`, `permission`, `device`, `daemon`, `browser`, `recording`, `runtime`, `process`, `module`, `not-found`, `assertion`, `type-error`, `reference-error`, `syntax-error`, `range-error`, `other`), seperti `MODEL_PROVIDER_FAILED:rate-limit`. Hanya nama jenisnya yang meninggalkan mesin, tidak pernah pesannya |
 
 Fitur konfigurasi, tidak ada bila konfigurasi tidak dimuat. Masing-masing
 berupa jumlah, boolean, atau salah satu nilai opsi milik runner sendiri, tidak
@@ -193,7 +194,7 @@ pernah teks yang Anda tulis:
 | `config_reporters`, `config_custom_reporters`, `config_artifact_store` | ID reporter bawaan (`list`, `dot`, `line`, `json`, `junit`, `markdown`, `ctrf`), berapa objek reporter yang ditambahkan konfigurasi, dan apakah artifact store diatur |
 | `config_filters` | Berapa filter tes yang dideklarasikan konfigurasi |
 | `config_trace_modes`, `config_video_modes` | Mode perekaman berbeda di seluruh target (`off`, `on`, `retain-on-failure`, `on-first-retry`, `on-all-retries`) |
-| `config_app_commands`, `config_environments` | Berapa target yang menjalankan perintah aplikasi, dan environment aplikasi berbeda (`test`, `staging`, `production`) |
+| `config_services`, `config_environments` | Berapa layanan yang dideklarasikan konfigurasi, dan environment aplikasi berbeda (`test`, `staging`, `production`) |
 
 Hanya pada `e2e explore` dan `explore()`, jumlah dari apa yang diberikan dan
 ditemukan eksplorasi:
@@ -218,7 +219,7 @@ mematikan server tidak dikirim.
 | `client`, `client_version` | Nama dan versi yang diberikan klien MCP pada dirinya (`claude-code`, `cursor-vscode`, ...). `null` sebelum klien memperkenalkan dirinya |
 | `outcome`, `error_code` | `closed` untuk sesi yang terbuka, `open-failed` dengan kode runner dari kegagalan (`APP_UNREACHABLE`, `ENGINE_FAILURE`, ...) |
 | `ended_by` | `agent` untuk `close_session`, `idle`, `step` ketika sesi mencapai batas waktunya atau tes yang ditahan dilanjutkan, `server` ketika server dimatikan. `null` untuk pembukaan yang gagal |
-| `platform`, `engine`, `headed` | Platform dan engine target beserta versinya, seperti pada eksekusi, dan apakah UI ditampilkan |
+| `platform`, `engine`, `browser`, `headed` | Platform target, engine beserta versinya, dan browser (`chromium`, `firefox`, `webkit`, `other`, atau `null`), seperti pada eksekusi, dan apakah UI ditampilkan |
 | `attached` | Apakah sesi terhubung ke tes yang ditahan |
 | `duration_ms`, `sessions_open` | Berapa lama sesi hidup, dan berapa sesi lain yang terbuka ketika sesi ini dibuka |
 | `calls_total`, `calls_failed`, `calls` | Panggilan tool, panggilan yang gagal, dan panggilan menurut nama tool milik sesi sendiri: `{"observe": 4, "tap": 9, "locate": 2, "screenshot": 1}` |

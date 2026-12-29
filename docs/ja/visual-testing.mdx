@@ -130,7 +130,8 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `maxDiffPixelRatio` | `0` | 異なっていてよいピクセルの割合。0〜1 |
 | `scale` | `'css'` | `'css'` は CSS ピクセルまたは論理ポイントごとに 1 画像ピクセルを取得します。`'device'` は縮小せずネイティブデバイスピクセルをそのまま保持します |
 | `mask` | なし | 実行ごとに変わる内容を比較前に塗りつぶすロケーター |
-| `maskColor` | `#ff00ff` | マスク領域の色 |
+| `maskRegions` | なし | ロケーターが到達できない内容向けに、`clip` と同様に計測して塗りつぶす矩形 |
+| `maskColor` | `#ff00ff` | `mask` ボックスと `maskRegions` の色 |
 | `timeout` | `expect.timeout` | アサーションの制限時間。ミリ秒単位 |
 
 すべての呼び出しにデフォルト値を設定するには、設定ファイルに記述します。呼び出し側で指定したオプションが優先されます。
@@ -140,14 +141,14 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
 } satisfies E2EConfig;
 ```
 
 Web では、e2e がアニメーションを停止し、テキストカーソルを隠します。iOS と Android ではステータスバーを固定し、時計とバッテリー表示を毎回同じにします。
 
-e2e は、シークレット入力後も含めて、すべてのスクリーンショットで機密フィールドをマスキングします。すべての機密フィールドがマスキングされていることをエンジンが保証できない場合、未マスキングの画像を保存する代わりにアサーションが失敗します。
+e2e が塗りつぶすのは、`mask` と `maskRegions` に指定した対象だけです。保存されたスクリーンショットにはパスワードフィールドがアプリで描画されたとおりに写るため、実際の値が表示される箇所はマスクしてください。
 
 ## 次のステップ
 

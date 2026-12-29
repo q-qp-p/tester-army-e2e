@@ -39,7 +39,7 @@ import { typeSafeAi } from '@ai-sdk/typesafe-ai';
 import { openrouter } from '@openrouter/ai-sdk-provider';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       executor: decisionExecutor({
@@ -97,13 +97,17 @@ const executor = decisionExecutor({
 
 ## 模型可以做什么
 
-每一轮都会提供引擎在最新屏幕元素上支持的操作：`tap`、`type`、`typeSecret`、`submit`、`select`、`check`、`upload`、`hover`、`secondary_tap`（右键单击）、`double_tap`、`long_press`、`drag`、`scroll_to`、`scroll_up`、`scroll_down` 和 `back`。悬停、右键单击、拖动和滚动到指定位置也可以作用于带标签的非控件节点，例如悬停时打开菜单的卡片；拖动也可以将元素放到这些节点上。`tap` 还可以作用于文本字段，以打开日期选择器或建议列表。当移动端引擎等支持关闭屏幕键盘的引擎显示键盘时，即使语义树中没有键盘，执行器也会提供 `dismiss_keyboard`。
+每一轮都会提供引擎在最新屏幕元素上支持的操作：`tap`、`type`、`typeSecret`、`submit`、`select`、`check`、`upload`、`hover`、`secondary_tap`（右键单击）、`double_tap`、`long_press`、`drag`、`scroll_to`、`scroll_up`、`scroll_down` 和 `back`。悬停、右键单击、拖动和滚动到指定位置也可以作用于带标签的非控件节点，例如悬停时打开菜单的卡片；拖动也可以将元素放到这些节点上。`tap` 还可以作用于文本字段，以打开日期选择器或建议列表。`upload` 也可以作用于按钮和链接，以支持会打开文件选择器的上传按钮。当移动端引擎等支持关闭屏幕键盘的引擎显示键盘时，即使语义树中没有键盘，执行器也会提供 `dismiss_keyboard`。如果智能体或回放执行的关闭键盘操作在失败前可能移动了屏幕，Decision 会在该步骤中暂停提供另一次关闭操作，直到引擎报告键盘已关闭且键盘再次出现。
 
 每个作用于元素的操作都会询问操作对象，即使只有一个元素符合条件。每个操作对象问题都有一个 `none` 选项，因此，没有合适操作对象时，提供方会回答 `none`，而不是拒绝回答。`none` 会使该步骤受阻。
 
 ## 如何输入文本
 
-当决策模型选择 `type` 时，文本模型会根据目标、参数、字段标签和页面文本生成值。执行器会原样输入该字符串。如果目标中没有值，它不会输入任何内容，决策模型会重新选择。对于 `upload`，文本模型会列出目标或参数指定的项目相对路径，运行器对每条路径进行授权。模型输出绝不会用作选择器、URL 或按键。
+当决策模型选择 `type` 时，文本模型会根据目标、参数、字段标签和页面文本决定输入内容。它可以返回字面字符串，或指向一个[新鲜输入](/reference/agent#unique)，以便回放时向该字段填入当前值。如果目标没有提供值，决策模型会重新选择。
+
+指令末尾的英文句号不会被输入，因此 `Add a todo named Buy coffee.` 会输入 `Buy coffee`。要输入以句号结尾的值，请用引号括起来（如 `Type "Done." into the note field`）、放在冒号加空格之后（如 `Type exactly: Done.`），或通过 `params` 传入。全角冒号（`：`）后不需要空格。
+
+对于 `upload`，文本模型会列出目标或参数指定的项目相对路径，运行器对每条路径进行授权。模型输出绝不会用作选择器、URL 或按键。
 
 密码字段不会传给文本模型，除非页面脚本向 e2e 隐藏了该字段。在这种情况下，文本模型会看到其值，`type` 也可以填入它（[脱敏的边界](/reference/security#where-redaction-stops)）。只有 `typeSecret` 可以通过已声明的句柄填入已配置的机密值。
 
@@ -125,7 +129,7 @@ const executor = decisionExecutor({ model, minProbability: 0.9, minConfidence: 0
 
 ## 视觉
 
-`vision: true` 会为每次观察添加一张经过遮罩处理的截图。断言和完成检查都可以看到它，因此模型能判定语义树中没有的绘制内容。操作和操作对象问题只读取语义树。也支持 `agent.assert(..., { vision: true })` 和 `vision: 'only'`。
+`vision: true` 会为每次观察添加一张截图。断言和完成检查都可以看到它，因此模型能判定语义树中没有的绘制内容。操作和操作对象问题只读取语义树。也支持 `agent.assert(..., { vision: true })` 和 `vision: 'only'`。
 
 模型必须接受图像并回答 `score` 问题。TypeSafe Jev 支持这一点，需要 `@ai-sdk/typesafe-ai` 3.0.19 或更高版本，并在 `TYPESAFE_AI_API_KEY` 中设置 TypeSafe API 密钥：
 
@@ -144,7 +148,9 @@ const executor = decisionExecutor({
 
 如果配置了文本模型，视觉模式还会为语义树中未列出的控件提供 `tap_at`。文本模型描述控件，例如“小键盘上的 3 键”，决策模型先在截图中查找它，再在两张放大的裁剪图中定位。一次坐标点击需要四次决策调用和一次文本调用；在同一页面上重复点击则各需一次。
 
-当引擎支持向当前焦点所在位置输入文本时，视觉模式还会为绘制的字段提供 `type_at`。文本模型根据目标描述字段和值，决策模型在截图中找到字段，然后执行器点击它，在光标处、已有文本之后输入该值。这需要两次决策调用和一次文本调用。
+如果键盘遮挡了按 ID 执行的点击，且关闭键盘或滚动都无法露出该控件，Decision 可以指向该控件清晰可见的部分。键盘可见时，Decision 会在当前截图上重新定位每个坐标点，并丢弃已保存的坐标点，因为键盘弹出或收起可能会导致控件移动。如果坐标操作失败，即使截图发生变化，Decision 也会在重试前重新定位该目标。
+
+当引擎支持向当前焦点所在位置输入文本时，视觉模式还会为绘制的字段提供 `type_at`。文本模型根据目标描述字段和值，决策模型在截图中找到字段，然后执行器点击它，在光标处、已有文本之后输入该值。这需要两次决策调用和一次文本调用。点击成功并不能确认焦点落在了哪个绘制字段上。如果布局可能发生变化，请优先使用树中列出的字段并按 ID 执行 `type`。
 
 ## 提供方选项
 

@@ -48,7 +48,7 @@ import { typeSafeAi } from '@ai-sdk/typesafe-ai';
 import { openrouter } from '@openrouter/ai-sdk-provider';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   agents: {
     default: {
       executor: decisionExecutor({
@@ -116,9 +116,14 @@ i przewijanie do elementu działają też na węzłach z etykietą, które nie s
 kontrolkami, na przykład na karcie, która po najechaniu kursorem otwiera
 menu. Przeciągany element można też upuścić na dowolny z takich węzłów.
 `tap` działa też na polach tekstowych, żeby otworzyć kalendarz (date picker)
-albo listę podpowiedzi. Gdy widać klawiaturę ekranową, a silnik może ją schować, jak
-silnik mobilny, executor oferuje też `dismiss_keyboard`, nawet jeśli
-klawiatury nie ma w drzewie.
+albo listę podpowiedzi. `upload` działa też na przyciskach i linkach, na
+przykład dla przycisku przesyłania, który otwiera okno wyboru pliku. Gdy
+widać klawiaturę ekranową, a silnik może ją schować, jak silnik mobilny,
+executor oferuje też `dismiss_keyboard`, nawet jeśli klawiatury nie ma w
+drzewie. Jeśli schowanie klawiatury wykonane przez agenta albo z
+odtwarzania mogło przesunąć ekran przed niepowodzeniem, Decision wstrzymuje
+kolejne próby schowania w tym kroku, dopóki silnik nie zgłosi, że
+klawiatura została zamknięta, a potem pojawi się ona ponownie.
 
 Każda operacja na elemencie pyta o element docelowy, nawet gdy pasuje do
 niej tylko jeden element. Każde pytanie o element docelowy ma opcję `none`,
@@ -127,13 +132,22 @@ odmówić odpowiedzi. `none` blokuje krok.
 
 ## Jak wpisywany jest tekst
 
-Gdy model decyzyjny wybierze `type`, model tekstowy pisze wartość na
-podstawie celu, parametrów, etykiety pola i tekstu strony. Executor wpisuje
-dokładnie ten string. Jeśli w celu nie ma wartości, executor nic nie wpisuje,
-a model decyzyjny wybiera ponownie. Przy `upload` model tekstowy wypisuje
-ścieżki względem katalogu projektu podane w celu albo parametrach, a runner
-autoryzuje każdą z nich. Odpowiedź modelu nigdy nie staje się selektorem,
-URL-em ani klawiszem.
+Gdy model decyzyjny wybierze `type`, model tekstowy na podstawie celu,
+parametrów, etykiety pola i tekstu strony decyduje, co wpisać. Może zwrócić
+dosłowny string albo wskazać [świeżą wartość wejściową](/reference/agent#unique),
+żeby odtwarzanie wpisało w pole bieżącą wartość. Jeśli cel nie podaje
+wartości, model decyzyjny wybiera ponownie.
+
+Kropka kończąca instrukcję nie jest wpisywana, więc
+`Add a todo named Buy coffee.` wpisuje `Buy coffee`. Żeby wpisać wartość
+kończącą się kropką, ujmij ją w cudzysłów, jak w
+`Type "Done." into the note field`, podaj po dwukropku i spacji, jak w
+`Type exactly: Done.`, albo przekaż ją w `params`. Dwukropek pełnej
+szerokości (`：`) nie wymaga spacji.
+
+Przy `upload` model tekstowy wypisuje ścieżki względem katalogu projektu
+podane w celu albo parametrach, a runner autoryzuje każdą z nich. Odpowiedź
+modelu nigdy nie staje się selektorem, URL-em ani klawiszem.
 
 Pola haseł nigdy nie trafiają do modelu tekstowego, chyba że skrypt strony
 ukryje któreś z nich przed e2e. Wtedy model tekstowy widzi wartość tego pola,
@@ -172,7 +186,7 @@ Zanim ustawisz próg, zmierz dokładność na własnych testach.
 
 ## Tryb vision
 
-`vision: true` dodaje do każdej obserwacji zamaskowany zrzut ekranu.
+`vision: true` dodaje do każdej obserwacji zrzut ekranu.
 Asercje i sprawdzenia ukończenia widzą ten zrzut, więc model może ocenić
 narysowaną treść, której nie pokazuje drzewo. Pytania o operację i element docelowy
 korzystają tylko z drzewa. Działają też `agent.assert(..., { vision: true })`
@@ -205,12 +219,21 @@ kosztuje cztery wywołania modelu decyzyjnego i jedno modelu tekstowego,
 a powtórzenie tapnięcia na tej samej stronie po jednym wywołaniu każdego
 z nich.
 
+Jeśli klawiatura zasłania tapnięcie po ID, a jej schowanie ani przewinięcie
+nie odsłania kontrolki, Decision może wskazać wyraźnie widoczną jej część.
+Dopóki klawiatura jest widoczna, Decision wyznacza każdy punkt na bieżącym
+zrzucie ekranu. Odrzuca zapisane punkty, bo kontrolki mogą się przesuwać
+przy otwieraniu i zamykaniu klawiatury. Jeśli akcja na punkcie nie powiedzie
+się, Decision wyznacza ten cel ponownie przed ponowną próbą, nawet jeśli
+zrzut ekranu się zmienił.
+
 Gdy silnik może wpisywać tekst do elementu z fokusem, tryb vision oferuje
 też `type_at` dla narysowanego pola. Model tekstowy nazywa pole i podaje
 wartość z celu, model decyzyjny znajduje pole na zrzucie ekranu, a executor
 tapuje to pole i wpisuje wartość w miejscu kursora, za tekstem, który już tam
 jest. Kosztuje to dwa wywołania modelu decyzyjnego i jedno modelu
-tekstowego.
+tekstowego. Udane tapnięcie nie potwierdza, które narysowane pole ma fokus.
+Jeśli układ może się przesunąć, lepiej użyć pola z listy i `type` po ID.
 
 ## Opcje dostawcy
 

@@ -69,6 +69,14 @@ reporters: ['list', costReporter({ runsPerDay: 30 })],
 
 [npm](https://www.npmjs.com/package/@waitcher/cli) · [文档和示例](https://waitcher.dev/docs/repository-workflow)
 
+### `e2e-monitor`
+
+自托管的合成监控与定时测试运行器，按 cron 计划或部署 Webhook 执行 `e2e` 测试（自然语言 `agent.act`/`agent.assert` 步骤或原生 `@e2e-dev/web` TypeScript 脚本），在数据卷中持久化 `.e2e` 回放缓存和运行产物，并发送 Slack、Discord 或通用 Webhook 告警。
+
+维护者：[Revido](https://github.com/Revido-LLC)。版本 `0.1.0`（发布于 2026 年 12 月 25 日）运行在 `e2e 0.26.1` 和 `@e2e-dev/web 0.17.2`（Linux/Docker）上。
+
+[GHCR 镜像](https://github.com/Revido-LLC/e2e-monitor/pkgs/container/e2e-monitor) · [仓库和配置](https://github.com/Revido-LLC/e2e-monitor) · [Railway 模板](https://railway.com/deploy/ai-e2e-monitor-e2ecom)
+
 ## 查找相关集成
 
 e2e 团队维护[托管浏览器和设备集成](/integrations)、[GitHub 报告器](/github)和[内置报告器](/reference/reporters)。

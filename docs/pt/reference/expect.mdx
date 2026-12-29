@@ -357,8 +357,6 @@ await expect(screen.locator('.card')).toHaveClass(/active/);
   nada continua o polling, negado ou não, até o tempo limite da asserção
   acabar.
 - Um localizador ambíguo falha na hora com `LOCATOR_AMBIGUOUS`.
-- A leitura de um campo seguro é negada com `POLICY_DENIED`, com o matcher
-  negado ou não.
 - O matcher lê o atributo `class`, então `''` corresponde a `class=""` e não a
   um elemento sem nenhum atributo `class`. O `toHaveClass('')` do Playwright
   aceita os dois.
@@ -442,7 +440,7 @@ captura em uma única captura de tela (16.384 pixels de lado no Electron).
 | Propriedade | Valor |
 | --- | --- |
 | Armazenada em | `<test file>-snapshots/<name>-<target>-<os>.png`, ou onde [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate) a coloca; `.png` é adicionado a um nome sem ele |
-| Sem nome | O caminho do título do teste, em minúsculas, e um contador: `checkout-pays-by-card-1` |
+| Sem nome | O caminho do título do teste, em minúsculas, e um contador: `checkout-pays-by-card-1`. Caminhos de título em um mesmo arquivo que geram o mesmo nome e podem rodar no mesmo alvo, como `theme C` e `theme C++`, terminam cada um com um digest do caminho do título: `theme-c-1a2b3c4d-1` |
 | Ausente | Tirada de duas capturas de tela seguidas que são iguais dentro da tolerância, e então `ASSERTION_FAILED`. Escrita ao lado do teste; na CI sem `--update-snapshots`, apenas anexada aos resultados, em `snapshots/<path in the project>` |
 | Escrita antes na mesma execução | Sem `--update-snapshots`, e sempre para `.not`, nenhuma comparação passa contra uma captura de tela que a mesma execução escreveu (uma nova tentativa, uma repetição, outro teste que a nomeia): `ASSERTION_FAILED` até a próxima execução. Com `--update-snapshots`, um matcher positivo compara e pode escrevê-la de novo |
 | Diferente | Tentada novamente até uma corresponder ou até o tempo limite acabar; então `ASSERTION_FAILED` com as imagens `-expected`, `-actual` e `-diff` no passo |
@@ -456,7 +454,6 @@ captura em uma única captura de tela (16.384 pixels de lado no Electron).
 | `INVALID_ARGUMENT` | Antes de a tela ser lida: um nome com separador de caminho, uma opção que o matcher não aceita (`animations`, `caret` do Playwright), `fullPage` ou `clip` em um localizador, ou um valor fora da faixa. Depois da primeira leitura: um `clip` sem nenhuma parte do viewport dentro dele |
 | `UNSUPPORTED_CAPABILITY` | `fullPage` em uma engine que não consegue capturar além do viewport, como a mobile e a desktop |
 | `ASSERTION_FAILED` | Uma captura de tela armazenada ausente, diferente ou da mesma execução, como na tabela acima |
-| `POLICY_DENIED` | A engine não consegue provar que todo campo seguro na tela está mascarado |
 
 #### Opções de captura de tela
 
@@ -524,10 +521,8 @@ O tipo das opções é `ScreenshotOptions`.
   da correspondência em que a região cai depende do tamanho do viewport e do
   conteúdo acima da correspondência. Um localizador de `mask` acompanha o nó
   dele onde quer que o nó esteja.
-- A engine mascara os campos seguros antes de aplicar qualquer `clip`, `mask`
-  ou `maskRegions`. Uma região sobre um campo seguro não substitui essa
-  máscara: quando a engine não consegue provar que todo campo seguro está
-  mascarado, a chamada é `POLICY_DENIED` mesmo assim.
+- Só `mask` e `maskRegions` são pintados por cima. Um campo de senha é
+  armazenado como o app o desenha.
 
 </Fold>
 
@@ -719,7 +714,7 @@ expect(order).toHaveProperty(['lines', 0, 'sku'], 'a');
 
 - `path` é um caminho com pontos (`'user.address.city'`) ou um array de chaves
   (`['user', 'address', 'city']`). Use a forma de array quando uma chave
-  contém um ponto, ou para indexar um array por número.
+  contém um ponto ou é vazia, ou para indexar um array por número.
 - Propriedades herdadas contam, e uma propriedade que contém `undefined` existe.
 - Uma string, um número ou um booleano no caminho é lido pelo objeto wrapper
   correspondente, como no Jest, então `toHaveProperty('label.length', 3)` e
@@ -1275,14 +1270,14 @@ satisfaz antes do tempo limite.
 
 ### Campos seguros
 
-Um campo seguro, como um campo de senha, nunca é julgado: a engine retém o
-valor e o texto dele.
+O valor e o texto de um campo seguro, como um campo de senha, nunca são
+julgados.
 
 | Matcher | Em um campo seguro |
 | --- | --- |
 | `toHaveValue`, `toHaveText`, `toContainText`, `toBeEmpty` | `POLICY_DENIED`, como `inputValue()` e `textContent()`, também quando negado ou na forma de lista |
-| `toHaveAttribute` | `POLICY_DENIED`, como `getAttribute()`, para qualquer nome de atributo e também quando negado |
-| `toHaveAccessibleName`, `toHaveRole` e os matchers de estado | Respondem normalmente |
+| `toHaveAttribute` | `POLICY_DENIED` para `value`, como `getAttribute('value')`, também quando negado. Qualquer outro atributo, como `type`, responde normalmente |
+| `toHaveClass`, `toHaveAccessibleName`, `toHaveRole` e os matchers de estado | Respondem normalmente |
 
 Verifique o resultado do preenchimento, não o campo.
 

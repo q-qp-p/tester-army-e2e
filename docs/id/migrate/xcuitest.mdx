@@ -43,10 +43,10 @@ memindahkan satu bagian demi satu bagian selagi rangkaian tes lama tetap hijau.
 | XCUITest / Xcode | e2e |
 | --- | --- |
 | UI Testing Bundle target (`*UITests.swift`) | Folder `e2e/` dengan tes `tests/**/*.e2e.ts` |
-| `PRODUCT_BUNDLE_IDENTIFIER` | `app: { bundleId }` pada target |
+| `PRODUCT_BUNDLE_IDENTIFIER` | `mobile({ app: { bundleId } })` |
 | Produk build `.app` di DerivedData | `app: { appPath }`, dipasang dengan `xcrun simctl install` atau `app.install()` |
 | `-destination 'platform=iOS Simulator,name=iPhone 17'` | `mobile({ platform: 'ios', device: 'iPhone 17' })` |
-| `app.launchArguments` | `app.launchArguments` pada target: daftar string untuk `ProcessInfo.processInfo.arguments`, atau objek untuk argumen `UserDefaults` |
+| `app.launchArguments` | `app.launchArguments` di dalam `mobile()`: daftar string untuk `ProcessInfo.processInfo.arguments`, atau objek untuk argumen `UserDefaults` |
 | Eksekusi paralel pada Test Plan (klona simulator) | `workers` dengan kumpulan `device: ['iPhone 17', 'iPhone 17 Pro']` |
 | Pengulangan tes di Test Plan (coba lagi saat gagal) | `retries` di `e2e.config.ts`, atau `{ retries }` pada tes |
 | Tindakan sebelum dan sesudah tes pada Scheme | [Services](/services), atau jalankan skrip penyiapan sebelum `e2e run` |
@@ -59,13 +59,16 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
-        launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
-        permissions: { camera: 'grant', location: 'grant' },
-      },
+      engine: mobile({
+        platform: 'ios',
+        device: 'iPhone 17',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
+          launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
+          permissions: { camera: 'grant', location: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -126,10 +129,11 @@ test('signs in', async ({ app, screen }) => {
   tidak diperlukan.
 
 Jika rangkaian tap dalam skrip sering bermasalah, satu tujuan `agent.act` dapat
-menggantikannya. [Cache replay](/cache) merekam tindakannya setelah pemeriksaan
-berikutnya berhasil, lalu memutarnya kembali pada eksekusi selanjutnya tanpa
-panggilan model. Simpan kata sandi di [credentials yang dikonfigurasi](/authentication)
-agar nilainya tidak terlihat oleh model:
+menggantikannya. [Cache replay](/cache) merekam tindakannya setelah langkah
+tersebut lolos dengan pemeriksaan yang membuktikan keberhasilannya, lalu
+memutarnya kembali pada eksekusi selanjutnya tanpa panggilan model. Simpan kata
+sandi di [credentials yang dikonfigurasi](/authentication) agar nilainya tidak
+terlihat oleh model:
 
 ```ts
 import { credentials } from 'e2e';

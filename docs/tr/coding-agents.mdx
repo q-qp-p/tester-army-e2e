@@ -112,9 +112,9 @@ istemciyi proje dizininde başlat:
 </Tabs>
 
 Codex'te projeyi güvenilir olarak işaretle ve herhangi bir istemcide yeni bir oturum başlat.
-Target bir `app.command` tanımlıyorsa oturum uygulamanı başlatır ve URL'si ile
-portunu yazdırır. Yapılandırma, ajanının shell'ini değil MCP sunucusunun
-ortamını okur.
+Uygulaman bir [`server()`](/reference/config#server) servisiyse oturum onu
+başlatır ve URL'sini yazdırır. Yapılandırma, ajanının shell'ini değil MCP
+sunucusunun ortamını okur.
 
 `claude mcp add`, diğer paket yöneticileri ve `Connection closed` hatası için
 bkz. [Kurulum](/reference/mcp#setup). `e2e.config.ts` yoksa ajan bir oturumu
@@ -242,7 +242,7 @@ etmesini sağlar. Bkz.
 ajan bilgisayarındaki yerel bir uygulamayı herhangi bir e2e projesi ya da
 yapılandırması olmadan kullanabilir, örneğin "hesap makinesini aç ve 12 x 34
 işlemini hesapla". MCP sunucusunun talimatları ajana
-`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}` çağrısını
+`open_session {engine: {package: "@e2e-dev/desktop", options: {app: {bundleId: "<app>"}}}}` çağrısını
 yapmasını, kontrolleri erişilebilirlik ağacından metin olarak okumasını ve çoğu
 uygulamada işaretçinle klavyeni serbest bırakarak işlem yapmasını söyler.
 [Masaüstü motorunun](/desktop) çalıştığı yerlerde çalışır ve ilk oturum ajana

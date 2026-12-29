@@ -3,7 +3,7 @@ title: 自修复测试
 description: "了解 e2e 中的自修复测试如何工作：当 UI 变化时，回放的智能体步骤会自动恢复，并修复录制内容供下次运行使用。"
 ---
 
-即使已录制的 `agent.act()` 步骤对应的 UI 发生变化，自修复测试仍能继续通过。e2e 会在录制内容仍与屏幕匹配时尽可能回放，随后交接给实时智能体完成目标。在 `read-write` 模式下，一旦后续断言通过，更新后的流程会自动保存。
+即使已录制的 `agent.act()` 步骤对应的 UI 发生变化，自修复测试仍能继续通过。e2e 会在录制内容仍与屏幕匹配时尽可能回放，随后交接给智能体完成目标。在 `read-write` 模式下，一旦测试通过，更新后的流程会自动保存。
 
 运行摘要会将每个通过这种方式修复的步骤计为 `handed off`：
 
@@ -26,9 +26,9 @@ test('applies a discount code', async ({ agent, screen }) => {
 ```
 
 1. 回放将 `SUMMER` 输入 `Discount code` 字段，无需调用模型。
-2. 回放查找已录制的按钮 `Apply`。按钮现在叫 `Redeem`，因此在 15 秒内找不到匹配的控件。回放以 `target-not-found` 停止。
+2. 该按钮没有测试 ID，因此回放按其已录制的名称 `Apply` 查找它。它现在叫 `Redeem`，因此在 15 秒内找不到匹配的控件。回放以 `target-not-found` 停止。
 3. 智能体收到该步骤，以及回放已执行操作的记录。它读取屏幕，看到 `Redeem` 并点击它。
-4. `expect` 通过。在本次尝试结束时，运行器保存新录制内容，用 `Redeem` 替换 `Apply`。
+4. 智能体的回放检查和 `expect` 都通过了。在本次尝试结束时，运行器保存新录制内容，用 `Redeem` 替换 `Apply`。
 5. 下次运行时会回放整个步骤，无需调用模型。
 
 回放从不猜测。已录制的控件不再匹配时，会交给智能体处理，绝不会点击最接近的控件。有关控件如何匹配，请参阅[回放的工作原理](/cache#how-a-replay-works)。
@@ -41,19 +41,19 @@ test('applies a discount code', async ({ agent, screen }) => {
 Cached replay already performed these recorded actions for this step:
 1. type "SUMMER" into textbox "Discount code"
 Replay stopped (target-not-found) after 1 of 2 recorded actions.
-Continue the step from the CURRENT screen state shown below — do NOT redo the actions above.
+Continue the step from the CURRENT screen state shown below. Do not redo the actions above.
 ```
 
 提示词要求智能体不要重复这些操作，例如已经成功的提交。有两种停止原因会附加警告：
 
-- `end-mismatch`：所有操作都已执行，但回放无法证明它们产生了录制时的结果。结果没有出现，或者在回放执行操作之前就已经显示在屏幕上。智能体会被要求先检查步骤是否生效，再采取操作。
+- `end-mismatch`：在操作前结果就已经出现、出现了意外弹窗，或最终的[回放检查](/cache#replay-checks)失败。在回放开始前，自动录制会让智能体正常执行操作。对于手动编辑的录制，或在已回放某次操作之后，智能体只能读取屏幕以判断步骤是否已生效。在此交接过程中，它无法再次提交付款。
 - `action-uncertain`：某个操作失败了，但可能已经到达应用。智能体会被要求先检查当前状态，再尝试类似操作。
 
 回放的操作和等待时间都会计入步骤的[预算](/reference/agent#budgets)和截止时间。[缓存页面](/cache#why-a-step-was-not-replayed)列出了所有停止原因。如果回放在第一次操作之前就停止，该步骤会计为未命中，而非交接：智能体会从头运行它，不会收到通知。
 
 ## 录制内容如何自行修复
 
-在 `read-write` 模式下，一旦后续验证检查（例如定位器断言、引擎断言或 `agent.assert()`）通过，修复后的步骤就会保存一份新的录制内容。否则会删除旧条目，例如步骤失败、未经后续检查确认、未改变屏幕上的任何内容，或需要在 `end-mismatch` 后进行修复。
+在 `read-write` 模式下，当修复后的步骤的[回放检查](/cache#replay-checks)通过且测试通过时，它会保存一份新的录制内容。否则会删除旧条目，例如步骤失败或没有有效检查。你[手动编辑过的录制](/cache#review-and-edit-recordings)绝不会被覆盖或删除。
 
 如果运行被取消或无法连接模型，现有条目保持不变。完整规则请参阅[何时写入录制内容](/cache#when-a-recording-is-written)。
 
@@ -68,7 +68,7 @@ Continue the step from the CURRENT screen state shown below — do NOT redo the 
 每个修复后的步骤都会报告 `step.cache.mode: 'agent-concluded'` 及停止原因，`step.cache.detail` 则说明回放在哪停止、为什么停止。[追踪记录页面](/debugging#traces)会在步骤下显示这些信息：
 
 ```text
-cache: replayed 1 of 2 recorded actions, then the agent took over: a recorded target is not on the screen; recorded with `openai/gpt-6-luna-fast`; at action 2 of 2, tap button "Apply"; recording saved (`.e2e/cache/<entry>.json`)
+cache: replayed 1 of 2 recorded actions, then the agent took over: a recorded target is not on the screen; recorded with `openai/gpt-6-luna-fast`; at action 2 of 2, tap button "Apply"; recording saved (`.e2e/cache/*.<key-prefix>.replay.yaml`)
 ```
 
 `agent.act()` 通过 `result.cache` 返回相同的记录，但不包含 `write`。[自定义执行器](/executors#replay-cache)通过 `ctx.replayedPrefix` 接收交接，也必须从当前屏幕继续。

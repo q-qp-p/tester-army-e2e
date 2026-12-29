@@ -45,9 +45,9 @@ uvádí, a sestavení v `appPath`. Bez `appPath` ověří, že je nainstalované
 
 ## Nasměrování na tvou aplikaci
 
-Nastav v cíli `app.bundleId` na bundle id nebo název balíčku tvé aplikace.
-Test ji spustí pomocí `app.open()` a `app.open({ restart: true })` ji spustí
-znovu.
+Předej bundle id nebo název balíčku své aplikace do `mobile()` v
+`app.bundleId`. Test ji spustí pomocí `app.open()` a
+`app.open({ restart: true })` ji spustí znovu.
 
 Přidej `appPath`, chceš-li určit sestavení: bundle `.app` pro iOS, nebo `.apk`
 pro Android:
@@ -55,15 +55,17 @@ pro Android:
 ```ts
 {
   name: 'ios',
-  engine: mobile({ platform: 'ios' }),
-  app: {
-    bundleId: 'com.example.app',
-    appPath: './build/MyApp.app', // the iOS .app bundle
-  },
+  engine: mobile({
+    platform: 'ios',
+    app: {
+      bundleId: 'com.example.app',
+      appPath: './build/MyApp.app', // the iOS .app bundle
+    },
+  }),
 }
 ```
 
-Cíl pro zařízení potřebuje `bundleId`, `appPath`, nebo obojí. Engine sám nic
+`mobile()` potřebuje `app.bundleId`, `app.appPath`, nebo obojí. Engine sám nic
 neinstaluje. Zavolej `app.install()` jednou pro každé zařízení ve fixture s
 [`auto: true`](/fixtures#run-a-fixture-for-every-test), která si pamatuje
 zařízení, na která už instalovala (`context.metadata.deviceId`). Bez cesty
@@ -77,11 +79,14 @@ Spouštění sady testů v CI popisuje [Mobilní joby](/ci#mobile-jobs).
 `app.launchArguments` a `app.permissions` platí pro každé nové spuštění.
 
 ```ts
-app: {
-  bundleId: 'com.example.app',
-  launchArguments: ['-e2e', 'YES'],
-  permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
-},
+engine: mobile({
+  platform: 'ios',
+  app: {
+    bundleId: 'com.example.app',
+    launchArguments: ['-e2e', 'YES'],
+    permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
+  },
+}),
 ```
 
 - Spouštěcí argumenty jsou na iOS argumenty procesu a na Androidu argumenty
@@ -101,7 +106,7 @@ app: {
   dotaz potvrď pomocí `context.alert('accept')`.
 - Každý test začni voláním `app.open()`, které předá obojí.
 - Argumenty, které volí režim sestavení, mění, čím aplikace je. Dej každému
-  režimu vlastní `app.identity`, aby se jeho nahrávky držely odděleně.
+  režimu vlastní cílové `appIdentity`, aby se jeho nahrávky držely odděleně.
 
 Chceš-li spustit jeden test s vlastními hodnotami, předej je do `app.open()`.
 Každá předaná volba nahradí celou hodnotu cíle:
@@ -142,27 +147,33 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 Vývojové sestavení (`expo-dev-client`) se otevře v dev launcheru a svůj
 JavaScript načítá z vývojového serveru. Na simulátoru iOS tyto spouštěcí
 argumenty otevřou server přímo a vypnou vývojářské menu, jeho úvodní panel
-i plovoucí tlačítko. Server spouští `app.command`:
+i plovoucí tlačítko. Server spouští služba
+[`server()`](/reference/config#server). S `autoStart: false` ji spustí jen
+běh, který testuje cíl, jehož `needs` ji uvádí:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 
+const metro = server({ executable: 'npx', args: ['expo', 'start', '--port', '8081'], port: 8081, host: 'localhost', readyPath: '/status', autoStart: false });
+
 export default {
+  services: { metro },
   targets: [
     {
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: [
-          '--initialUrl', 'http://localhost:8081',
-          '-EXDevMenuShowsAtLaunch', 'NO',
-          '-EXDevMenuIsOnboardingFinished', 'YES',
-          '-EXDevMenuShowFloatingActionButton', 'NO',
-        ],
-        command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
-        readyUrl: 'http://localhost:8081/status',
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: [
+            '--initialUrl', 'http://localhost:8081',
+            '-EXDevMenuShowsAtLaunch', 'NO',
+            '-EXDevMenuIsOnboardingFinished', 'YES',
+            '-EXDevMenuShowFloatingActionButton', 'NO',
+          ],
+        },
+      }),
+      needs: { metro },
     },
   ],
 } satisfies E2EConfig;
@@ -486,8 +497,8 @@ const app = { bundleId: 'com.example.app' };
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app },
-    { name: 'pixel', engine: mobile({ platform: 'android' }), app },
+    { name: 'iphone', engine: mobile({ app, platform: 'ios' }) },
+    { name: 'pixel', engine: mobile({ app, platform: 'android' }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
@@ -508,8 +519,11 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   targets: [{
     name: 'iphone',
-    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
-    app: { bundleId: 'com.example.app' },
+    engine: mobile({
+      platform: 'ios',
+      device: ['iPhone 17', 'iPhone 17 Pro'],
+      app: { bundleId: 'com.example.app' },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -561,7 +575,7 @@ Cíl běží na jednom workeru, na zařízení dané relace, a po skončení bě
 relaci nechá otevřenou. `app.close()` tam není k dispozici, protože by
 ukončilo relaci: pro nový proces použij `app.open({ restart: true })`.
 Otevřenou relaci můžeš pojmenovat také v
-`mobile({ platform: 'ios', session: 'qa' })`; viz
+`mobile({ platform: 'ios', session: 'qa', app: { bundleId: 'com.example.app' } })`; viz
 [`session`](/reference/mobile#session).
 
 ## Nástroje agenta
@@ -577,23 +591,23 @@ import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
 const app = { bundleId: 'com.example.app' };
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app });
+const pixel = mobile({ platform: 'android', app });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app },
-    { name: 'pixel', engine: pixel, app },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: mobileTools(iphone, pixel) } },
 } satisfies E2EConfig;
 ```
 
 Volání směřují na engine, který spouští aktuální pokus. `open_app` a `alert`
-mění stav zařízení, takže je agent během přehrávání z cache spouští naživo.
-Každý nástroj popisuje [reference mobilního enginu](/reference/mobile#agent-tools).
-Jak vedle nich přidat vlastní nástroje, najdeš v části
-[Projektové nástroje](/tools).
+mění stav zařízení, takže přehrávání z cache se na nich zastaví a předá
+řízení agentovi. Každý nástroj popisuje
+[reference mobilního enginu](/reference/mobile#agent-tools). Jak vedle nich
+přidat vlastní nástroje, najdeš v části [Projektové nástroje](/tools).
 
 ## Fyzická zařízení
 
@@ -617,8 +631,8 @@ bunx agent-device devices --platform ios
 Pak telefon pojmenuj v `device` jeho názvem nebo id:
 
 ```ts
-mobile({ platform: 'ios', device: 'QA iPhone' })
-mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
+mobile({ platform: 'ios', device: 'QA iPhone', app: { bundleId: 'com.example.app' } })
+mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E', app: { bundleId: 'com.example.app' } })
 ```
 
 Id je to, které ukáže výpis: na iOS hardwarové UDID telefonu (ne sloupec
@@ -697,7 +711,7 @@ Pro [Expo Simulators](/integrations/eas) použij `expoSimulators()` z
 `@e2e-dev/testmu`. Pro [BrowserStack](/integrations/browserstack) použij
 `browserstack()` z `@e2e-dev/browserstack`. Pro Android na
 [E2B](/integrations/e2b) použij `e2b()` z `@e2e-dev/e2b`. Pro
-[Revyl](/integrations/revyl) použij `revyl()` z `@e2e-dev/revyl`. Pro iOS na
+[Revyl](/integrations/revyl) použij `revyl()` z `@e2e-dev/revyl`. Pro
 [Argent Cloud](/integrations/argent) použij `argent()` z
 `@e2e-dev/argent-cloud`. Pro jinou službu napiš poskytovatele na pár desítek
 řádků, například `hostedDevices` v ukázce níže:
@@ -711,8 +725,8 @@ mobile({
 
 - Každý worker si pronajme vlastní relaci a služba ji účtuje, dokud běží.
   Drž `workers` na počtu, který sada testů dokáže naplnit.
-- Replay cache používá jako klíč `app.bundleId`, takže lokální nahrávky se
-  přehrají i na hostovaných zařízeních.
+- Replay cache nepoužívá jako klíč zařízení, takže lokální nahrávky se pod
+  stejným názvem cíle a `appIdentity` přehrají i na hostovaných zařízeních.
 - Pronajatá zařízení se zahřívají paralelně před začátkem měření času testů.
 
 <Accordion title="Kontrakt DeviceProvider">
@@ -737,14 +751,14 @@ export interface DeviceLease {
   readonly device?: string;
   /** Device to select inside that daemon by the id agent-device lists it under: a simulator UDID or an Android serial. */
   readonly deviceId?: string;
-  /** Bundle id or package the provider installed itself; skips the target's `app.appPath`. */
+  /** Bundle id or package the provider installed itself; skips the engine's `app.appPath`. */
   readonly installedApp?: string;
 }
 ```
 
 **`acquire`** běží pro všechny sloty workerů najednou, v procesu runneru.
 Požadavek nese `platform`, `runId`, `targetName`, `slot`, `slots`, `app`
-(`app.bundleId` cíle), vyhodnocenou `appPath`, `agentDeviceVersion` (pro
+(`app.bundleId` enginu), vyhodnocenou `appPath`, `agentDeviceVersion` (pro
 službu, která spouští démona zvolené verze), `projectRoot`, `env`, signál pro
 zrušení `signal` a funkci `log`, která se dostane do reporteru.
 
@@ -954,7 +968,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | `test.setup` uloží relaci, `session:` ji obnoví | Lokální simulátory iOS (kontejner aplikace, App Groups, předvolby, klíčenka celého simulátoru) a lokální emulátory nebo zařízení Android (`/data/data/<package>` přes `run-as` pro laditelná sestavení, nebo root na emulátorech Google APIs), plus jakýkoli `DeviceProvider` implementující `storage`. Vyžaduje předem nainstalované reverse-DNS `app.bundleId`. Vestavěný lokální backend nepodporuje fyzická zařízení iOS (`DeviceProvider` se `storage` určuje vlastní podporu zařízení); hostovaní poskytovatelé bez `storage` nemohou relace ukládat. |
 | Vstup tajných klíčů | `type_secret` a `screen.getByLabel(...).fill(secret)` vyplní deklarované tajné klíče do chráněných polí |
 | `--video` zapisuje WebM záznam obrazovky | `--video` zapisuje MP4 obrazovky zařízení (`videoTouches: true` zobrazuje klepnutí), nebo ponechá vlastní záznam poskytovatele zařízení |
-| Cache se kotví na cestu stránky | Cache se kotví na `<bundle id> / <screen title>`. iOS používá název navigační lišty, nebo pokud lišta chybí, [horní nadpis](/reference/mobile#replay-cache-on-a-device). Android používá název toolbaru |
+| Cache se kotví na cestu stránky | Cache se kotví na aplikaci a název obrazovky, například `app / Settings`. iOS používá navigační lištu nebo [horní nadpis](/reference/mobile#capabilities) a Android používá toolbar |
 
 ### Známá omezení zařízení
 

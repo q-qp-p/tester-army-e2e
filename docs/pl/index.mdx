@@ -36,19 +36,17 @@ test('a member upgrades to Pro', async ({ agent, screen }) => {
   i instrukcji czekania opisujesz cel użytkownika. Gdy UI się zmienia, agent się
   dostosowuje, więc poprawiasz mniej testów.
 - **Szybkie i tanie ponowne uruchomienia.** Gdy krok `agent.act` przejdzie,
-  a późniejsze sprawdzenie potwierdzi wynik, e2e
+  a jego sprawdzenia potwierdzą wynik, e2e
   [zapisuje nagrane akcje w cache'u](/cache). Kolejne przebiegi odtwarzają
   je bez wywoływania modelu i przekazują sterowanie agentowi tylko wtedy, gdy
   aplikacja się zmieni.
 
 ## Jak to działa
 
-- **Targety.** Napisz test raz i uruchamiaj go w przeglądarkach Chromium,
-  Firefox i WebKit, na symulatorach iOS albo na emulatorach Androida.
-  [Silnik webowy](/web) steruje Chromium przez CDP (a Firefoksem i WebKitem
-  przez Playwright),
-  [silnik mobilny](/mobile) steruje urządzeniami przez agent-device, a do
-  tego możesz [podłączyć własny silnik](/writing-an-engine).
+- **Targety.** Uruchamiaj ten sam test w przeglądarkach Chromium, Firefox
+  lub WebKit za pomocą [silnika webowego](/web) albo na symulatorach iOS i
+  emulatorach Androida za pomocą [silnika mobilnego](/mobile). Możesz też
+  [podłączyć własny silnik](/writing-an-engine).
 - **Kroki agenta.** `agent.act` realizuje cel, a `agent.assert`,
   `agent.waitFor` i `agent.extract` sprawdzają ekran. Użyj własnej
   [subskrypcji](/subscriptions), [klucza API albo lokalnego modelu](/models).
@@ -70,8 +68,9 @@ każdym commicie. e2e możesz uruchamiać w CI bez wywoływania modelu:
   nigdy nie wywoła modelu: krok bez nagrania albo z nagraniem niekompletnym
   lub nieaktualnym kończy się błędem.
 - **Deterministyczne sprawdzenia.** `expect(locator)` działa lokalnie, bez
-  modelu. Przy wbudowanym agencie `agent.assert`, `agent.waitFor`
-  i `agent.extract` zawsze wywołują model.
+  modelu. `agent.assert` może [ponownie wykorzystać sprawdzenia](/cache#assertion-checks)
+  na niezmienionym ekranie. Nadal potrzebuje modelu przy cache missach,
+  podobnie jak `agent.waitFor` i `agent.extract`.
 
 ## Pierwsze kroki
 

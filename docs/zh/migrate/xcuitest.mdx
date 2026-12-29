@@ -37,10 +37,10 @@ e2e 用 TypeScript 测试替代你的 Xcode UI Testing Bundle，在 iOS 模拟�
 | XCUITest / Xcode | e2e |
 | --- | --- |
 | UI Testing Bundle target（`*UITests.swift`） | 包含 `tests/**/*.e2e.ts` 的 `e2e/` 文件夹 |
-| `PRODUCT_BUNDLE_IDENTIFIER` | 测试目标上的 `app: { bundleId }` |
+| `PRODUCT_BUNDLE_IDENTIFIER` | `mobile({ app: { bundleId } })` |
 | DerivedData 中的 `.app` 构建产物 | `app: { appPath }`，使用 `xcrun simctl install` 或 `app.install()` 安装 |
 | `-destination 'platform=iOS Simulator,name=iPhone 17'` | `mobile({ platform: 'ios', device: 'iPhone 17' })` |
-| `app.launchArguments` | 测试目标上的 `app.launchArguments`：供 `ProcessInfo.processInfo.arguments` 读取的字符串列表，或供 `UserDefaults` 参数使用的对象 |
+| `app.launchArguments` | `mobile()` 中的 `app.launchArguments`：供 `ProcessInfo.processInfo.arguments` 读取的字符串列表，或供 `UserDefaults` 参数使用的对象 |
 | Test Plan 并行执行（模拟器克隆） | `workers` 配合 `device: ['iPhone 17', 'iPhone 17 Pro']` 设备池 |
 | Test Plan 重复运行（失败重试） | `e2e.config.ts` 中的 `retries`，或测试上的 `{ retries }` |
 | Scheme Test 的 pre-actions 和 post-actions | [服务](/services)，或在 `e2e run` 前运行准备脚本 |
@@ -53,13 +53,16 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
-        launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
-        permissions: { camera: 'grant', location: 'grant' },
-      },
+      engine: mobile({
+        platform: 'ios',
+        device: 'iPhone 17',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
+          launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
+          permissions: { camera: 'grant', location: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -117,7 +120,7 @@ test('signs in', async ({ app, screen }) => {
 - 应用不会自动启动，因此测试以 `app.open()` 开始。
 - 操作会等待元素就绪，断言会自动重试，因此不再需要 `waitForExistence`。
 
-如果一连串脚本化的点击操作经常失效，可以用一个 `agent.act` 目标替代。后续检查通过后，[回放缓存](/cache)会记录其操作，下次运行无需调用模型即可直接回放。将密码放在[配置的凭据](/authentication)中，让模型永远看不到密码：
+如果一连串脚本化的点击操作经常失效，可以用一个 `agent.act` 目标替代。当该步骤通过并有检查证明其生效后，[回放缓存](/cache)会记录其操作，下次运行无需调用模型即可直接回放。将密码放在[配置的凭据](/authentication)中，让模型永远看不到密码：
 
 ```ts
 import { credentials } from 'e2e';

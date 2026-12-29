@@ -41,7 +41,7 @@ bunx e2e init
 ```
 </CodeGroup>
 
-Pilih **Web (Playwright)** dan sebuah provider model. Wizard menulis
+Pilih **Web** dan sebuah provider model. Wizard menulis
 `e2e.config.ts`, `tests/e2e-fixtures.ts`, dan `tests/example.e2e.ts`,
 menambahkan dependensi, dan menambahkan output eksekusi `.e2e/` ke `.gitignore`.
 Lihat [Quickstart](/quickstart) untuk setiap pilihan.
@@ -55,13 +55,14 @@ Found Next.js: the web target starts npm run dev on http://localhost:3000, and n
 
 ## Jalankan aplikasi dari konfigurasi
 
-`app.command` menjalankan aplikasi Anda dan menunggu sampai `app.url`
-merespons. `init` menghasilkan target dengan package manager dan port dev
-Anda. Jika Anda menambahkan ini ke konfigurasi yang sudah ada, pertahankan
-entri `agents` Anda:
+Service [`server()`](/reference/config#server) menjalankan aplikasi Anda dan
+menunggu sampai merespons, lalu target membukanya dengan `app: { service }`.
+`init` menghasilkan service dengan package manager dan port dev Anda. Jika
+Anda menambahkan ini ke konfigurasi yang sudah ada, pertahankan entri `agents`
+Anda:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 // e2e reads CI the same way: unset, '', '0', and 'false' mean a local run.
@@ -69,16 +70,13 @@ const ci = !['', '0', 'false'].includes(process.env.CI?.trim().toLowerCase() ?? 
 
 export default {
   // Keep the `agents` entry that `init` wrote.
-  targets: [{
-    engine: web(),
-    app: {
-      url: 'http://localhost:3000',
-      // CI serves the production build: run `next build` before `e2e run`.
-      command: ci
-        ? { executable: 'npm', args: ['run', 'start'] }
-        : { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-    },
-  }],
+  services: {
+    // CI serves the production build: run `next build` before `e2e run`.
+    app: server(ci
+      ? { executable: 'npm', args: ['run', 'start'], port: 3000, host: 'localhost' }
+      : { executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -86,8 +84,8 @@ export default {
   yang sudah berjalan bila `reuseExisting: true` diatur).
 - **Di CI**, e2e menjalankan `next start` terhadap build produksi Anda (dan
   mengabaikan `reuseExisting`).
-- **Kecocokan port:** `dev` dan `start` sama-sama harus mendengarkan di port
-  pada `app.url` (3000 secara bawaan). Jika `package.json` Anda tidak memiliki
+- **Kecocokan port:** `dev` dan `start` sama-sama harus mendengarkan di `port`
+  milik service (3000 secara bawaan). Jika `package.json` Anda tidak memiliki
   skrip `start` atau memakai port yang berbeda, `init` kembali memakai
   `next dev` di mana-mana.
 
@@ -107,7 +105,7 @@ bunx e2e run
 ```
 </CodeGroup>
 
-Untuk opsi `command` lainnya, seperti `log`, `env`, dan port `0`, lihat
+Untuk opsi `server()` lainnya, seperti `log` dan `env`, lihat
 [Menjalankan aplikasi](/web#starting-your-app).
 
 ## Jalankan di CI
@@ -147,13 +145,12 @@ Untuk menguji setiap deployment preview Vercel, lihat
 <AccordionGroup>
 <Accordion title="Halaman tampil tetapi tidak pernah di-hydrate">
 Next.js 16 memblokir permintaan lintas origin ke resource dev-nya. Ketika
-target membuka `127.0.0.1` atau `[::1]`, seperti yang dilakukan
-[port `0`](/web#let-the-runner-pick-the-port), `next dev` tetap
+target membuka `127.0.0.1` atau `[::1]`, `next dev` tetap
 mengidentifikasi diri sebagai `localhost`. Halaman tampil, locator ditemukan,
 dan klik mendarat, tetapi tidak ada handler React yang berjalan.
 
 Tambahkan host yang dibuka target ke `allowedDevOrigins`. Gunakan `'[::1]'`
-ketika `app.url` membuka `http://[::1]:0`:
+ketika `app.url` membuka `http://[::1]:3000`:
 
 ```ts title="next.config.ts"
 import type { NextConfig } from 'next';

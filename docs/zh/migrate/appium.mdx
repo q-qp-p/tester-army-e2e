@@ -38,8 +38,8 @@ e2e 用一个 Node 包替代 Appium 服务器、驱动和客户端库。`@e2e-de
 
 | Appium | e2e |
 | --- | --- |
-| `platformName`、`appium:automationName` | `mobile({ platform: 'ios' })` 或 `'android'` |
-| `appium:deviceName`、`appium:udid` | `mobile({ device: 'iPhone 17' })`：设备名称、模拟器 UDID 或 `emulator-5554` 序列号。真机使用设备名称 |
+| `platformName`、`appium:automationName` | `mobile()` 上的 `platform: 'ios'` 或 `'android'` |
+| `appium:deviceName`、`appium:udid` | `mobile()` 上的 `device: 'iPhone 17'`：设备名称、模拟器 UDID 或 `emulator-5554` 序列号。真机使用设备名称 |
 | `appium:app` | `app: { appPath }`。请自行安装构建产物，参阅[指向你的应用](/mobile#point-at-your-app) |
 | `appium:bundleId`、`appium:appPackage` | `app: { bundleId }`，即 `app.open()` 启动的应用 |
 | `appium:processArguments`、`appium:optionalIntentArguments` | `app.launchArguments`，字符串列表或参数名到值的对象 |
@@ -60,23 +60,28 @@ export default {
   targets: [
     {
       name: 'ios',
-      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'ios/build/MyApp.app',
-        launchArguments: ['-e2e', 'YES'],
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'ios',
+        device: 'iPhone 17',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'ios/build/MyApp.app',
+          launchArguments: ['-e2e', 'YES'],
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
     {
       name: 'android',
-      engine: mobile({ platform: 'android' }),
-      app: {
-        bundleId: 'com.example.app',
-        appPath: 'android/app/build/outputs/apk/release/app-release.apk',
-        launchArguments: ['--ez', 'e2e', 'true'],
-        permissions: { notifications: 'grant' },
-      },
+      engine: mobile({
+        platform: 'android',
+        app: {
+          bundleId: 'com.example.app',
+          appPath: 'android/app/build/outputs/apk/release/app-release.apk',
+          launchArguments: ['--ez', 'e2e', 'true'],
+          permissions: { notifications: 'grant' },
+        },
+      }),
     },
   ],
   workers: 1,
@@ -115,7 +120,7 @@ test('signs in', async ({ app, screen }) => {
 - 应用不会自动启动，因此测试以 `app.open()` 开始。
 - 操作会自动等待元素就绪，断言会自动重试，因此不再需要显式等待。
 
-如果一连串脚本化的点击操作经常失效，可以用一个 `agent.act` 目标替代。后续检查通过后，[回放缓存](/cache)会记录其操作，下次运行无需调用模型即可直接回放。密码应放在[配置的凭据](/authentication)中，模型永远看不到密码：
+如果一连串脚本化的点击操作经常失效，可以用一个 `agent.act` 目标替代。当该步骤通过并有检查证明其生效后，[回放缓存](/cache)会记录其操作，下次运行无需调用模型即可直接回放。密码应放在[配置的凭据](/authentication)中，模型永远看不到密码：
 
 ```ts
 import { credentials } from 'e2e';
@@ -194,7 +199,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `driver.isKeyboardShown()` | `screen.keyboard.isShown()`。它读取当前屏幕状态：在打开或关闭键盘的操作后，请用 `expect.poll` 轮询 |
 | `driver.getPageSource()` | `screen.tree()`，或使用 `screen.debug()` 打印 |
 | `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport)，iOS 上以逻辑点返回 `{ width, height }`，Android 上默认以[密度无关像素（dp）](/reference/mobile#coordinates)返回 |
-| `driver.takeScreenshot()`、`element.takeScreenshot()` | `screen.screenshot('label')`、`locator.screenshot('label')`，敏感输入字段会自动遮罩 |
+| `driver.takeScreenshot()`、`element.takeScreenshot()` | `screen.screenshot('label')`、`locator.screenshot('label')` |
 | `startRecordingScreen()`、`stopRecordingScreen()` | `screen.startRecording()`、`screen.stopRecording()`，或 `npx e2e run --video` |
 | `mobile: setPermission`、`mobile: changePermissions` | `context.setPermission('camera', 'grant')`，每次调用设置一项，在应用启动前执行 |
 | `driver.acceptAlert()`、`driver.dismissAlert()` | `context.alert('accept')`、`context.alert('dismiss')` |

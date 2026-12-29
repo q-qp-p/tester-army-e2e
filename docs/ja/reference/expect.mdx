@@ -128,6 +128,7 @@ await expect(screen.getByRole('button', 'Pay')).toBeEnabled({ enabled: false });
 
 - `<fieldset disabled>` 内のコントロールは、その fieldset の最初の `<legend>` 内にない限り無効です。
 - 祖先の `aria-disabled="true"` は、その下のウィジェットを無効にします。途中に `aria-disabled="false"` があると、この継承を止めます。
+- `aria-disabled` は、`button`、`link`、`textbox`、`option` など、それをサポートするロールでのみ有効です。`<div>`、`<li>`、`href` のない `<a>` は有効のままです。
 
 #### `toBeEditable`
 
@@ -250,7 +251,6 @@ await expect(screen.locator('.card')).toHaveClass(/active/);
 - DOM のクラスに対応していないターゲットでは、肯定・否定のどちらも直ちに `UNSUPPORTED_CAPABILITY` で失敗します。
 - ノード自体もポーリングします。まだ一致するノードがないロケーターは、否定の有無にかかわらず、アサーションのタイムアウトまでポーリングを続けます。
 - 曖昧なロケーターは、直ちに `LOCATOR_AMBIGUOUS` で失敗します。
-- 機密フィールドの読み取りは、否定の有無にかかわらず `POLICY_DENIED` で拒否されます。
 - `class` 属性を読み取るため、`''` は `class=""` に一致しますが、`class` 属性自体がない要素には一致しません。Playwright の `toHaveClass('')` はどちらも受け付けます。
 
 #### `toHaveCount`
@@ -309,12 +309,12 @@ await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('t
 await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 ```
 
-どちらの形式でも[スクリーンショットのオプション](#screenshot-options)を指定できます。`fullPage` と `clip` は `expect(screen)` 専用で、ロケーターは一致ノードのボックスを比較します。
+どちらの形式でも[スクリーンショットのオプション](#screenshot-options)を指定できます。`fullPage` と `clip` は `expect(screen)` 専用で、ロケーターは一致ノードのボックスを比較します。ビューポートより大きい一致ノードは、`fullPage` をキャプチャできるエンジンでは全体を比較し、それ以外のエンジンやページがブラウザの 1 枚のスクリーンショットの上限サイズ（Electron では 1 辺 16,384 ピクセル）を超える場合はビューポート内の部分だけを比較します。
 
 | 項目 | 値 |
 | --- | --- |
 | 保存先 | `<test file>-snapshots/<name>-<target>-<os>.png`、または [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate) が指定する場所。名前に `.png` がなければ追加します |
-| 名前の省略 | テストのタイトルパスを小文字にしたものと連番。例: `checkout-pays-by-card-1` |
+| 名前の省略 | テストのタイトルパスを小文字にしたものと連番。例: `checkout-pays-by-card-1`。同じファイル内で同じ名前になり、同じターゲットで実行され得るタイトルパス（`theme C` と `theme C++` など）は、それぞれの末尾にタイトルパスのダイジェストが付きます。例: `theme-c-1a2b3c4d-1` |
 | 保存画像がない場合 | 許容範囲内で一致する連続 2 枚のスクリーンショットから作成し、`ASSERTION_FAILED` にします。テストの隣に保存しますが、CI で `--update-snapshots` がない場合は、結果の `snapshots/<path in the project>` に添付するだけです |
 | 同じ実行中に保存済みの場合 | `--update-snapshots` がない場合、および `.not` の場合は常に、同じ実行が保存した画像との比較は成功しません（リトライ、繰り返し、同じ名前を使う別テストも含む）。次の実行まで `ASSERTION_FAILED` になります。`--update-snapshots` があれば、肯定形のマッチャーは比較を行い、再度書き込むこともあります |
 | 異なる場合 | 一致するかタイムアウトするまでリトライします。時間切れになると `ASSERTION_FAILED` となり、ステップに `-expected`、`-actual`、`-diff` の画像を添付します |
@@ -328,7 +328,6 @@ await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 | `INVALID_ARGUMENT` | 画面を読み取る前に検証します。名前にパス区切り文字がある、受け付けないオプション（Playwright の `animations`、`caret`）がある、ロケーターに `fullPage` や `clip` を指定した、または値が範囲外の場合。初回の読み取り後：ビューポートにまったく重ならない `clip` |
 | `UNSUPPORTED_CAPABILITY` | モバイルやデスクトップなど、ビューポート外をキャプチャできないエンジンで `fullPage` を指定した場合 |
 | `ASSERTION_FAILED` | 上の表のとおり、保存画像がない、異なる、または同じ実行中に保存された場合 |
-| `POLICY_DENIED` | 画面上のすべての機密フィールドをマスキングしたとエンジンが確認できない場合 |
 
 #### スクリーンショットのオプション
 
@@ -339,6 +338,7 @@ await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 | `maxDiffPixelRatio` | `number` | `0` |
 | `scale` | `'css' \| 'device'` | `'css'` |
 | `mask` | `readonly Locator[]` | - |
+| `maskRegions` | `readonly { x, y, width, height }[]` | - |
 | `maskColor` | `string` | `#ff00ff` |
 | `timeout` | `number` | `config.expect.timeout` |
 | `fullPage` | `boolean` | `false` |
@@ -349,14 +349,18 @@ await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 - `maxDiffPixelRatio` は、異なってよいピクセルの割合（0 から 1）です。
 - `scale` は、キャプチャするピクセル密度を選びます。`'css'`（デフォルト）は CSS ピクセルまたは論理ポイントあたり 1 画像ピクセルでキャプチャし、高密度キャプチャをダウンスケールします（デフォルトでは iOS は 1x ポイント、Android は 1x dp。Android で [`coordinates: 'px'`](/reference/mobile#coordinates) を指定した場合はデバイスピクセル）。`'device'` は、デバイススケールで観測をキャプチャするすべてのプラットフォームで、ダウンスケールせずにネイティブのデバイスピクセルを保ちます。
 - [`config.expect.toHaveScreenshot`](/reference/config#expect-tohavescreenshot) は、デフォルトの `threshold` と `scale`、および呼び出し時にどちらも指定しない場合のデフォルトの `maxDiffPixels`・`maxDiffPixelRatio` を設定します。
-- `mask` は、実行ごとに変化する内容を隠すため、比較前に塗りつぶすロケーターの一覧です。
-- `maskColor` は、`mask` の塗りつぶし色（`#rrggbb` 形式）です。
+- `mask` は、実行ごとに変化する内容を隠すため、比較前に塗りつぶすロケーターの一覧です。Web と Electron では、`visibility: hidden` のようにボックスを保つ非表示の一致要素も塗りつぶされます。ただしフレーム内にある場合は、非表示のフレームによって隠されるため塗りつぶされません。
+- `maskRegions` は、キャンバスの一部などロケーターで指定できない内容向けに、`mask` のボックスと並べて塗りつぶす矩形の一覧です。
+- `maskColor` は、`mask` のボックスと `maskRegions` の塗りつぶし色（`#rrggbb` 形式）です。
 - `timeout` は、アサーションの予算（ミリ秒）です。
 
 型は `ScreenshotOptions` です。
 
 - `fullPage` はスクロール可能なページ全体を比較します。Web エンジンと Electron エンジンが対応しており、モバイルとデスクトップのエンジンは未対応です。マスクはスクロール位置にかかわらず、ページ上でロケーターが置かれている位置に適用されます。
 - `clip` は、ビューポートの論理単位（Web では CSS ピクセル、iOS と macOS ではポイント、Android では [`coordinates: 'px'`](/reference/mobile#coordinates) を指定しない限り dp）で、ビューポートの左上隅（`fullPage` 時はページの左上隅）から測った 1 つの矩形を比較します。スクリーンショットの外に出る部分は省かれます。ビューポートにまったく重ならない `clip` は直ちに `INVALID_ARGUMENT` になります。ページの末尾より先の領域は、ページが後から伸びる可能性があるためタイムアウトまでリトライします。
+- `maskRegions` は `clip` と同じ方法で測ります。どちらの `scale` でも同じ単位を使い、ビューポートの左上隅（`fullPage` 時はページの左上隅）を基準にします。`clip` の隅やロケーターのボックス基準にはならないため、何を切り出すかにかかわらず同じ領域は同じ場所をマスクします。各領域には有限の数値と 0 より大きい幅・高さが必要で、満たさない場合は画面を読み取る前に `INVALID_ARGUMENT` になります。保持する画像の外に出る部分は省かれ、画像内に何も含まれない領域は何も塗りつぶしません。
+- ロケーターに対して指定した場合、一致要素がビューポート内にスクロールされた後も領域はビューポート座標に留まるため、一致要素のどこに重なるかはビューポートのサイズや上にあるコンテンツに依存します。`mask` ロケーターは要素がどこにあってもそのノードに追従します。
+- 塗りつぶされるのは `mask` と `maskRegions` だけです。パスワードフィールドはアプリが描画したまま保存されます。
 
 </Fold>
 
@@ -443,7 +447,7 @@ expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
 ```
 
 - プリミティブは `Object.is` で比較します。`NaN` は `NaN` と等しく、`0` は `-0` と等しくありません。
-- 配列とプレーンオブジェクトは内容、`Date` は時刻、`RegExp` はパターンとフラグ、`Map` と `Set` はエントリーで比較します。各エントリーは、もう一方のコレクション内の重複しないエントリーと、順序を問わず一致する必要があります。
+- 配列とプレーンオブジェクトは内容、`Date` は時刻、`RegExp` はパターンとフラグ、`ArrayBuffer` はバイト列、`DataView` はビュー内のバイト列、`Map` と `Set` はエントリーで比較します。各エントリーは、もう一方のコレクション内の重複しないエントリーと、順序を問わず一致する必要があります。`Map` や `Set` のサブクラスは、エントリーが一致すれば基底型と等しくなります。
 - 値が `undefined` のプロパティは存在しないものとして扱い、疎な配列はその位置に `undefined` を持つ配列と等しくなります。
 - クラスの型は比較しません。同じプロパティを持つクラスインスタンスとプレーンオブジェクトは等しくなります。これらを比較するには [`toStrictEqual`](#tostrictequal) を使います。
 
@@ -473,6 +477,7 @@ expect(order).toMatchObject({ customer: { name: 'Ada' }, lines: [{ sku: 'a' }, {
 - `expected` にないプロパティは無視します。
 - `expected` の配列は、同じ長さの配列と要素ごとに比較します。各要素も部分一致で比較します。
 - `expected` 内の `RegExp` は、同じパターンとフラグを持つ別の `RegExp` に一致します。文字列を検証するには `expect.stringMatching(/^paid$/)` を使ってください。
+- `expected` 内の `ArrayBuffer` や `DataView` は、同じ型で同じバイト列を持つ値にのみ一致し、`null` や他のオブジェクトには一致しません。
 - 両辺ともオブジェクトでなければなりません。いずれかがプリミティブなら拒否します。
 
 #### `toBeTruthy` と `toBeFalsy`
@@ -510,7 +515,7 @@ expect(order).toHaveProperty('customer.email', 'ada@example.test');
 expect(order).toHaveProperty(['lines', 0, 'sku'], 'a');
 ```
 
-- `path` はドット区切り（`'user.address.city'`）またはキーの配列（`['user', 'address', 'city']`）です。キーにドットを含む場合や、配列を数値の添字で参照する場合は配列形式を使います。
+- `path` はドット区切り（`'user.address.city'`）またはキーの配列（`['user', 'address', 'city']`）です。キーにドットを含む場合や空の場合、あるいは配列を数値の添字で参照する場合は配列形式を使います。
 - 継承したプロパティも対象です。値が `undefined` でもプロパティは存在するとみなします。
 - パス上の文字列、数値、真偽値は、Jest と同様にラッパーオブジェクト経由で読みます。そのため `toHaveProperty('label.length', 3)` や `toHaveProperty(['label', 0], 'a')` で文字列の中を参照できます。
 - `null` と `undefined` にプロパティはありません。
@@ -744,6 +749,7 @@ ASSERTION_FAILED: 2 soft assertions failed
 ```
 
 - テスト本体が終了すると、`afterEach` の前に、保持したすべての失敗を順に並べた 1 つの `ASSERTION_FAILED` で試行を失敗にします。エラーのソース行は、最初に失敗したソフトマッチャーの行です。
+- ロケーターのソフトマッチャーは、複数のノードに一致したときの `LOCATOR_AMBIGUOUS` エラーも失敗として保持します。無効なオプションや拒否された読み取りなど、その他のエラーは引き続きスローします。
 - ロケーターや `browser` のソフトマッチャーも `expect.<matcher>` ステップとして記録し、失敗の印を付けます。レポートでフローのどこで失敗したかを確認できます。
 - 値のソフトマッチャーは通常のマッチャーと同じくステップにはならず、失敗は試行のエラー記録に現れます。
 - テスト本体が別の例外をスローした場合やタイムアウトした場合、そのエラーを試行の判定として維持し、ソフトアサーションの失敗を `secondaryErrors` に併記します。
@@ -752,7 +758,7 @@ ASSERTION_FAILED: 2 soft assertions failed
 - `expect.soft(promise).resolves` と `.rejects` もソフトに動作し、失敗を保持した後、返された Promise は解決します。
 
 <Note>
-テスト本体の外では失敗を後でまとめる対象がないため、`expect.soft` は `expect` と同じく直ちにスローします。単独のスクリプトや、ソフトアサーションの失敗を処理した後に実行する `afterEach` フックが該当します。`expect.soft.poll` はありません。`expect.poll` は自分自身のタイムアウトで失敗します。
+テスト本体の外では失敗を後でまとめる対象がないため、`expect.soft` は `expect` と同じく直ちにスローします。単独のスクリプトや、ソフトアサーションの失敗を処理した後に実行する `afterEach` フックが該当します。タイムアウト後もテスト本体が残したコードから発生したソフトアサーションの失敗は破棄されます。そのテストの判定はすでに確定しており、次に実行中のテストに計上されることはありません。`expect.soft.poll` はありません。`expect.poll` は自分自身のタイムアウトで失敗します。
 </Note>
 
 ### 値のポーリング
@@ -774,7 +780,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 | --- | --- | --- |
 | `timeout` | `number` | 試行またはフック中は `config.expect.timeout`、それ以外は 5000 ms |
 | `interval`（非推奨） | `number` | - |
-| `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
+| `intervals` | `readonly number[]` | 試行またはフック中は [`config.expect.poll.intervals`](/reference/config#expect-poll)、それ以外は `[100, 250, 500, 1000]` |
 | `message` | `string` | - |
 
 - `timeout` は期限までのミリ秒数で、0 以上の有限の数値です。テスト本体ではテストの期限、`afterEach` 中はフックの `cleanupTimeout` が上限になります。`beforeAll`、`afterAll`、ワーカーフィクスチャの後処理ではフックの期限が上限です。`0` はその上限までポーリングする指定なので、テストやフックの外では `INVALID_CONFIG` になります。最大タイムアウトは 2147483647 ms です。
@@ -903,13 +909,13 @@ last: expected 202 to be 200
 
 ### 機密フィールド
 
-パスワード入力欄などの機密フィールドの値は判定しません。エンジンが値とテキストを渡さないためです。
+パスワード入力欄などの機密フィールドの値とテキストは判定しません。
 
 | マッチャー | 機密フィールドでの動作 |
 | --- | --- |
 | `toHaveValue`, `toHaveText`, `toContainText`, `toBeEmpty` | `inputValue()` や `textContent()` と同じく `POLICY_DENIED`。否定やリスト形式も同様 |
-| `toHaveAttribute` | `getAttribute()` と同じく `POLICY_DENIED`。すべての属性名と否定も対象 |
-| `toHaveAccessibleName`、`toHaveRole`、状態のマッチャー | 通常どおりに判定 |
+| `toHaveAttribute` | `value` に対しては `getAttribute('value')` と同じく `POLICY_DENIED`（否定も同様）。`type` などその他の属性は通常どおりに判定 |
+| `toHaveClass`、`toHaveAccessibleName`、`toHaveRole`、状態のマッチャー | 通常どおりに判定 |
 
 フィールドそのものではなく、入力した結果を検証してください。
 

@@ -47,8 +47,8 @@ bunx e2e doctor
 
 ## Підключення вашого застосунку
 
-Задайте в `app.bundleId` таргета ідентифікатор бандлу (bundle ID) або ім'я
-пакета вашого застосунку. Тест запускає його викликом `app.open()`, а
+Передайте ідентифікатор бандлу (bundle ID) або ім'я пакета вашого застосунку в
+`mobile()` через `app.bundleId`. Тест запускає його викликом `app.open()`, а
 `app.open({ restart: true })` перезапускає його.
 
 Додайте `appPath`, щоб вказати шлях до збірки: бандлу `.app` для iOS або файлу
@@ -57,15 +57,17 @@ bunx e2e doctor
 ```ts
 {
   name: 'ios',
-  engine: mobile({ platform: 'ios' }),
-  app: {
-    bundleId: 'com.example.app',
-    appPath: './build/MyApp.app', // the iOS .app bundle
-  },
+  engine: mobile({
+    platform: 'ios',
+    app: {
+      bundleId: 'com.example.app',
+      appPath: './build/MyApp.app', // the iOS .app bundle
+    },
+  }),
 }
 ```
 
-Таргету пристрою потрібен `bundleId`, `appPath` або обидва параметри. Сам рушій
+Рушію `mobile()` потрібен `app.bundleId`, `app.appPath` або обидва параметри. Сам рушій
 нічого не встановлює. Викликайте `app.install()` один раз на пристрій у
 фікстурі з опцією [`auto: true`](/fixtures#run-a-fixture-for-every-test):
 запам'ятовуйте `context.metadata.deviceId`, щоб не встановлювати застосунок
@@ -82,11 +84,14 @@ bunx e2e doctor
 кожного чистого запуску.
 
 ```ts
-app: {
-  bundleId: 'com.example.app',
-  launchArguments: ['-e2e', 'YES'],
-  permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
-},
+engine: mobile({
+  platform: 'ios',
+  app: {
+    bundleId: 'com.example.app',
+    launchArguments: ['-e2e', 'YES'],
+    permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
+  },
+}),
 ```
 
 - Аргументи запуску передаються як аргументи процесу на iOS і як аргументи
@@ -106,8 +111,8 @@ app: {
   сповіщення, тому підтверджуйте цей запит через `context.alert('accept')`.
 - Починайте кожен тест із `app.open()`, який передає обидва параметри.
 - Аргументи, які перемикають режим збірки, змінюють сам застосунок. Задайте
-  кожному режиму окремий `app.identity`, щоб їхні записи в кеші не
-  перетиналися.
+  кожному режиму окремий параметр `appIdentity` на таргеті, щоб їхні записи в
+  кеші не перетиналися.
 
 Щоб запустити один тест із власними параметрами, передайте їх в `app.open()`.
 Кожна передана опція повністю замінює відповідне значення з конфігу таргета:
@@ -150,27 +155,33 @@ test('opens Settings in French', async ({ app, screen, context }) => {
 Development-збірка (`expo-dev-client`) відкривається в dev launcher і
 завантажує JavaScript із dev-сервера. На симуляторі iOS наведені нижче
 аргументи запуску відкривають сервер напряму та вимикають dev-меню, його
-вітальний екран і плаваючу кнопку. Сам сервер запускає `app.command`:
+вітальний екран і плаваючу кнопку. Сам сервер запускає сервіс
+[`server()`](/reference/config#server). Із `autoStart: false` його запускає
+лише той запуск, який тестує таргет із цим сервісом у `needs`:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 
+const metro = server({ executable: 'npx', args: ['expo', 'start', '--port', '8081'], port: 8081, host: 'localhost', readyPath: '/status', autoStart: false });
+
 export default {
+  services: { metro },
   targets: [
     {
-      engine: mobile({ platform: 'ios' }),
-      app: {
-        bundleId: 'com.example.app',
-        launchArguments: [
-          '--initialUrl', 'http://localhost:8081',
-          '-EXDevMenuShowsAtLaunch', 'NO',
-          '-EXDevMenuIsOnboardingFinished', 'YES',
-          '-EXDevMenuShowFloatingActionButton', 'NO',
-        ],
-        command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
-        readyUrl: 'http://localhost:8081/status',
-      },
+      engine: mobile({
+        platform: 'ios',
+        app: {
+          bundleId: 'com.example.app',
+          launchArguments: [
+            '--initialUrl', 'http://localhost:8081',
+            '-EXDevMenuShowsAtLaunch', 'NO',
+            '-EXDevMenuIsOnboardingFinished', 'YES',
+            '-EXDevMenuShowFloatingActionButton', 'NO',
+          ],
+        },
+      }),
+      needs: { metro },
     },
   ],
 } satisfies E2EConfig;
@@ -503,8 +514,8 @@ const app = { bundleId: 'com.example.app' };
 
 export default {
   targets: [
-    { name: 'iphone', engine: mobile({ platform: 'ios' }), app },
-    { name: 'pixel', engine: mobile({ platform: 'android' }), app },
+    { name: 'iphone', engine: mobile({ app, platform: 'ios' }) },
+    { name: 'pixel', engine: mobile({ app, platform: 'android' }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
@@ -526,8 +537,11 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   targets: [{
     name: 'iphone',
-    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
-    app: { bundleId: 'com.example.app' },
+    engine: mobile({
+      platform: 'ios',
+      device: ['iPhone 17', 'iPhone 17 Pro'],
+      app: { bundleId: 'com.example.app' },
+    }),
   }],
   workers: 2,
 } satisfies E2EConfig;
@@ -581,7 +595,7 @@ AGENT_DEVICE_SESSION=qa bunx e2e run --target ios
 відкритою після завершення запуску. Метод `app.close()` там недоступний, бо він
 завершив би сесію: для чистого процесу використовуйте
 `app.open({ restart: true })`. Відкриту сесію також можна вказати в
-`mobile({ platform: 'ios', session: 'qa' })`; див.
+`mobile({ platform: 'ios', session: 'qa', app: { bundleId: 'com.example.app' } })`; див.
 [`session`](/reference/mobile#session).
 
 ## Інструменти агента
@@ -597,21 +611,21 @@ import { mobileTools } from '@e2e-dev/mobile/tools';
 import { gateway } from 'ai';
 
 const app = { bundleId: 'com.example.app' };
-const iphone = mobile({ platform: 'ios' });
-const pixel = mobile({ platform: 'android' });
+const iphone = mobile({ platform: 'ios', app });
+const pixel = mobile({ platform: 'android', app });
 
 export default {
   targets: [
-    { name: 'iphone', engine: iphone, app },
-    { name: 'pixel', engine: pixel, app },
+    { name: 'iphone', engine: iphone },
+    { name: 'pixel', engine: pixel },
   ],
   agents: { default: { model: gateway('openai/gpt-6-luna-fast'), tools: mobileTools(iphone, pixel) } },
 } satisfies E2EConfig;
 ```
 
 Виклики надходять до рушія, який виконує поточну спробу. Інструменти
-`open_app` і `alert` змінюють стан пристрою, тому під час відтворення з кешу
-агент виконує їх наживо. Кожен інструмент описано в
+`open_app` і `alert` змінюють стан пристрою, тому відтворення з кешу зупиняється
+в цьому місці й передає керування агенту. Кожен інструмент описано в
 [довідці з мобільного рушія](/reference/mobile#agent-tools). Як додати разом із
 ними власні інструменти, див. на сторінці [Інструменти проєкту](/tools).
 
@@ -638,8 +652,8 @@ bunx agent-device devices --platform ios
 Після цього вкажіть телефон у `device` за його назвою або ідентифікатором:
 
 ```ts
-mobile({ platform: 'ios', device: 'QA iPhone' })
-mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E' })
+mobile({ platform: 'ios', device: 'QA iPhone', app: { bundleId: 'com.example.app' } })
+mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E', app: { bundleId: 'com.example.app' } })
 ```
 
 Візьміть ідентифікатор із того самого списку: на iOS це апаратний UDID телефону
@@ -723,7 +737,7 @@ iPad, доступний через USB або мережу, а також пі�
 використовуйте `browserstack()` із `@e2e-dev/browserstack`. Для Android в
 [E2B](/integrations/e2b) використовуйте `e2b()` із `@e2e-dev/e2b`. Для
 [Revyl](/integrations/revyl) використовуйте `revyl()` із `@e2e-dev/revyl`. Для
-iOS в [Argent Cloud](/integrations/argent) використовуйте `argent()` із
+[Argent Cloud](/integrations/argent) використовуйте `argent()` із
 `@e2e-dev/argent-cloud`. Для іншого сервісу напишіть власного провайдера на
 кілька десятків рядків, як `hostedDevices` у прикладі нижче:
 
@@ -736,8 +750,9 @@ mobile({
 
 - Кожен воркер бронює власну сесію, а сервіс тарифікує сесію, поки вона працює.
   Тримайте `workers` на рівні, який набір тестів справді завантажує.
-- Ключ кешу відтворення базується на `app.bundleId`, тому локальні записи
-  відтворюються й на хмарних пристроях.
+- Ключ кешу відтворення не залежить від пристрою, тому локальні записи
+  відтворюються й на хмарних пристроях під тією самою назвою таргета та
+  `appIdentity`.
 - Заброньовані пристрої проходять прогрів (warm-up) паралельно до початку
   відліку часу тестів.
 
@@ -763,14 +778,14 @@ export interface DeviceLease {
   readonly device?: string;
   /** Device to select inside that daemon by the id agent-device lists it under: a simulator UDID or an Android serial. */
   readonly deviceId?: string;
-  /** Bundle id or package the provider installed itself; skips the target's `app.appPath`. */
+  /** Bundle id or package the provider installed itself; skips the engine's `app.appPath`. */
   readonly installedApp?: string;
 }
 ```
 
 **`acquire`** викликається одночасно для всіх слотів воркерів у процесі ранера.
 Запит містить `platform`, `runId`, `targetName`, `slot`, `slots`, `app`
-(`app.bundleId` таргета), розв'язаний `appPath`, `agentDeviceVersion` (для
+(`app.bundleId` рушія), розв'язаний `appPath`, `agentDeviceVersion` (для
 сервісу, що запускає демон обраної версії), `projectRoot`, `env`, сигнал
 скасування `signal` і функцію `log`, яка передає повідомлення в репортер.
 
@@ -983,7 +998,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 | `test.setup` зберігає сесію, `session:` відновлює її | Локальні симулятори iOS (контейнер застосунку, App Groups, налаштування, загальний keychain симулятора) і локальні емулятори чи пристрої Android (`/data/data/<package>` через `run-as` для debuggable-збірок або root на емуляторах Google APIs), а також будь-який `DeviceProvider`, що реалізує `storage`. Потрібен заздалегідь встановлений застосунок із reverse-DNS `app.bundleId`. Вбудований локальний бекенд не підтримує фізичні пристрої iOS (`DeviceProvider` із `storage` сам визначає підтримувані пристрої); хмарні провайдери без `storage` не можуть зберігати сесії. |
 | Введення секретів | `type_secret` і `screen.getByLabel(...).fill(secret)` вводять оголошені секрети в захищені поля |
 | `--video` записує скринкаст WebM | `--video` записує MP4 екрана пристрою (`videoTouches: true` показує тапи) або зберігає власний запис провайдера пристроїв |
-| Кеш прив'язується до шляху сторінки | Кеш прив'язується до `<bundle id> / <screen title>`. На iOS використовується заголовок панелі навігації або, коли її немає, [верхній заголовок](/reference/mobile#replay-cache-on-a-device). На Android береться заголовок панелі інструментів |
+| Кеш прив'язується до шляху сторінки | Кеш прив'язується до застосунку й заголовка екрана, наприклад `app / Settings`. На iOS використовується панель навігації або [верхній заголовок](/reference/mobile#capabilities), а на Android панель інструментів |
 
 ### Відомі обмеження пристроїв
 

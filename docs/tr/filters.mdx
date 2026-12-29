@@ -43,7 +43,7 @@ import { gateway } from 'ai';
 import { decisionFilter } from '@e2e-dev/decision';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -151,7 +151,7 @@ sağlayabilir ([aşağıya bak](#write-your-own)).
 ## Ne görürsün
 
 - **Terminal**: her filtre için bir satır, örneğin
-  `decision kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)`.
+  `filter  decision  kept 7 of 77 tests, left out 70 (1 call, 17.6k tokens, $0.0007)`.
   Karar filtresinin notu harcamasıyla biter: model çağrıları, token'lar ve
   sağlayıcı bildiriyorsa (AI Gateway gibi) maliyet. Puanlar testleri birden çok
   banda ayırıyorsa ardından `ranked 7 of 7 tests by relevance, likeliest first`
@@ -190,6 +190,11 @@ export const tuned = {
   },
 } satisfies TestFilter;
 ```
+
+Her zaman çalışması gereken testler için, kayıtlı statik bir gizli bilgi değeri
+içermeyen `smoke` gibi bir etiket kullan. Filtreler maskelenmiş etiketleri görür;
+bu yüzden özgün gizli bilgi değerini kontrol etmek zorunlu bir testi dışarıda
+bırakabilir. Seçimi `e2e list --changed-since origin/main` ile kontrol et.
 
 `filters` içinde `decisionFilter(...)` yerine `tuned` koy. Bir pull request'te
 her testi çalıştırmak için `all-tests` etiketi olduğunda `--changed-since`
@@ -293,7 +298,7 @@ import { decisionFilter } from '@e2e-dev/decision';
 import { areas } from './areas-filter.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://localhost:3000' } }) }],
   filters: [areas, decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })],
 } satisfies E2EConfig;
 ```
@@ -307,10 +312,9 @@ export default {
 - Filtreler sırayla zincirlenir, bu yüzden her biri yalnızca önceki filtrenin
   tuttuğu testleri görür.
 - Her asenkron işe `signal` ver ve prompt'ları bir modele göndermeden önce
-  `redact` üzerinden geçir. `redact`, statik gizli bilgileri ve kimlik bilgisi
-  parolalarını (parolanın 8 ve daha uzun karakterli herhangi bir parçası dahil)
-  maskeler, ancak gizli bilgi sağlayıcısının döndürdüğü değerler maskelenmeden
-  geçer.
+  `redact` üzerinden geçir. `redact`, statik gizli bilgilerin ve kimlik bilgisi
+  parolalarının tamamını maskeler. Bunların parçaları ve gizli bilgi
+  sağlayıcısının döndürdüğü değerler maskelenmeden geçer.
 - Filtreleme işini modül kapsamında değil `filter()` içinde yap, çünkü worker
   süreçleri de config dosyanı içe aktarır.
 

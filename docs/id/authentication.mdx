@@ -118,7 +118,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -147,7 +147,7 @@ import { web } from '@e2e-dev/web';
 import { vault } from './support/vault.ts';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   credentials: {
     admin: {
       username: 'admin@example.test',
@@ -180,8 +180,8 @@ runner mensyaratkan field kata sandi lalu mengetikkan nilainya. Lihat
 [aturan pengisian secret](/reference/security#secret-fills). Agent tidak dapat
 membaca field aman, jadi gunakan assertion untuk memastikan sign-in berhasil.
 
-Screenshot menyamarkan field kata sandi. Nilai yang ditampilkan aplikasi di
-tempat lain akan dikirim ke model. Lihat
+Screenshot tidak disamarkan. Nilai yang ditampilkan aplikasi, seperti di balik
+tombol tampilkan kata sandi, akan sampai ke model. Lihat
 [screenshot setelah pengisian secret](/reference/security#screenshots-after-a-secret-fill).
 
 <Warning>
@@ -201,7 +201,7 @@ import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 export default {
-  targets: [{ engine: web(), app: { url: 'http://127.0.0.1:3000' } }],
+  targets: [{ engine: web({ app: { url: 'http://127.0.0.1:3000' } }) }],
   secrets: {
     'stripe-key': process.env.STRIPE_TEST_KEY ?? '',
     'webhook-token': process.env.WEBHOOK_TOKEN ?? '',
@@ -220,14 +220,14 @@ await agent.act('Connect Stripe with the given key', {
 });
 ```
 
-Entri `secrets` dapat mengisi input apa pun yang dapat diedit. Meminta secret
-yang belum dikonfigurasi akan menggagalkan langkah. Karena input biasa tidak
-disamarkan seperti field kata sandi, screenshot (termasuk screenshot untuk
-model) akan menampilkan nilai selama masih terlihat di input.
-`credentials.admin` dan `secrets.admin` berada di namespace terpisah.
+Entri `secrets` dapat mengisi input apa pun yang dapat diedit, dan meminta
+secret yang belum dikonfigurasi akan menggagalkan langkah. Input biasa
+menampilkan nilainya, jadi screenshot (termasuk screenshot untuk model) juga
+menampilkannya. `credentials.admin` dan `secrets.admin` berada di namespace
+terpisah.
 
-Anda juga dapat memberikan `secrets.get()` ke
-[`basicAuth`](/web#protected-previews) milik app. Lihat
+Kata sandi [`basicAuth`](/web#protected-previews) milik aplikasi berupa string
+biasa, bukan entri `secrets`. `web()` menyamarkannya sendiri. Lihat
 [Secret di `app.basicAuth`](/reference/security#secrets-in-app-basicauth).
 
 ## Ganti nilai untuk satu eksekusi

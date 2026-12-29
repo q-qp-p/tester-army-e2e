@@ -24,6 +24,7 @@ export function kiosk(options: { host: string }): KioskEngine {
     name: 'kiosk',
     version: '1.0.0',
     platform: 'kiosk',
+    appIdentity: () => 'kiosk',
     async start({ signal }) {
       const client = await connect(options.host, { signal });
       return {
@@ -71,14 +72,26 @@ export default {
 推論された `Resource`、`Platform`、`Extension`、`Options` の型を保持したままエンジンをそのまま返します。ターゲットができることは、各[セッションハンドル](#enginesessionhandle)が開くときに読み取られます。
 
 ```ts
-import { defineEngine, type Engine } from 'e2e/engine';
+import { defineEngine, type EngineDefinition, type EngineExtension, type EngineRuntime } from 'e2e/engine';
 
 export function defineEngine<
   Resource = undefined,
   Platform extends string = string,
   Extension extends EngineExtension = EngineExtension,
   Options extends object = object,
->(engine: Engine<Resource, Platform, Extension, Options>): Engine<Resource, Platform, Extension, Options>;
+  Started extends EngineRuntime<Extension, Options> = EngineRuntime<Extension, Options>,
+  Service extends string = string,
+>(
+  engine: EngineDefinition<Resource, Platform, Options, Started> & { readonly service: Service },
+): EngineDefinition<Resource, Platform, Options, Started> & { readonly service: Service };
+
+export function defineEngine<
+  Resource = undefined,
+  Platform extends string = string,
+  Extension extends EngineExtension = EngineExtension,
+  Options extends object = object,
+  Started extends EngineRuntime<Extension, Options> = EngineRuntime<Extension, Options>,
+>(engine: EngineDefinition<Resource, Platform, Options, Started>): EngineDefinition<Resource, Platform, Options, Started>;
 ```
 
 オブジェクトリテラルとクラスインスタンスのどちらもそのまま使えます。
@@ -89,17 +102,33 @@ export function defineEngine<
 | `Platform` | `'ios'` のような `platform` のリテラル型。[設定のフィクスチャに型を付ける](/reference/test#engine-fixtures-across-targets)際にターゲットを区別し、`context.platform` の型になります。 |
 | `Extension` | [`extend`](#extensions) が返す型。TypeScript がフックからメンバーを推論します。コンテキスト全体を明示的に宣言するには `EngineExtensionOf<MyContext>` を渡します。 |
 | `Options` | [テストフィクスチャ](/reference/context#launch)や[スタンドアロン起動](/reference/core#launch)が受け付ける `overrides`。`runtime.launch` で検証して適用します。 |
+| `Started` | [`start`](#start) が返すランタイムの型。デフォルトは `EngineRuntime<Extension, Options>` です。 |
+| `Service` | エンジンが宣言する場合の [`service`](#engine) のリテラル名（`'bus'` など）。 |
 
-`defineEngine` はエンジンからこれらを推論します。Web エンジンのように独自の型名を付けるには、明示的に指定します: `defineEngine<WebResource, 'web', WebExtension, WebLaunchOptions>(...)`。
+`defineEngine` はエンジンからこれらのパラメーターを推論し、型引数を渡さない場合はリテラルの [`service`](#engine) 名（`service: string` ではなく `service: 'bus'`）を保持します。独自の型名を付けるには、`defineEngine<WebResource, 'web', WebExtension, WebLaunchOptions>(...)` のように明示的に引数を渡します。`service` を持つエンジンで 6 個未満の型引数を渡すと `service` が `string` に広がり、`defineConfig` が設定を拒否します。明示的な引数でリテラルのサービス名を保持するには、最後にサービス名を置いて 6 個すべてを渡します。
+
+```ts
+defineEngine<KioskResource, 'kiosk', EngineExtension, object, EngineRuntime<EngineExtension, object>, 'bus'>(/* ... */)
+```
+
+スタンドアロン `launch()` がそのサービスに対して渡す値の型を定義するには、`web({ app: { service } })` が `{ url: string }` で行っているように、ファクトリーの戻り値型で `EngineService<Name, Value>` を拡張します。これにより、[`launch()` と `prepare()`](/reference/core#services) はコンパイル時に `services: { [Name]: Value }` を要求し、`defineConfig` は `Value` を yield しないサービスを拒否します。
+
+```ts
+import type { Engine, EngineService } from 'e2e/engine';
+
+export interface KioskServedEngine<Name extends string> extends Engine, EngineService<Name, { readonly url: string }> {
+  readonly service: Name;
+}
+```
 
 上の `KioskEngine` のように、ファクトリーからは独自のインターフェースを返してください。そうすると型を推論する設定があなたのパッケージ名を参照するようになります。生の `Engine` を返すと、`declaration: true` を設定した pnpm プロジェクトで TS2883 エラーになることがあります。インターフェースにリテラルのプラットフォーム型を保つには、`MobileEngine` のようにデフォルトが `string` の `Platform` パラメーターを持たせ、ファクトリーの戻り値型にリテラルを指定します。
 
 ### Engine
 
-1 つのターゲットの本体です。静的な情報、実行のセットアップ、`start` を定義します。`name`、`version`、`platform` 以外のメンバーはすべて任意です。`start` を持たないエンジンは `dispose` のみを宣言するハンドルを開き、UI を操作しないテストに使えます。
+1 つのターゲットの本体です。静的な情報、実行のセットアップ、`start` を定義します。`name`、`version`、`platform`、`appIdentity` 以外のメンバーはすべて任意です。`start` を持たないエンジンは `dispose` のみを宣言するハンドルを開き、UI を操作しないテストに使えます。
 
 ```ts
-const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none', appIdentity: () => 'empty' });
 ```
 
 | メンバー | 型 |
@@ -107,7 +136,10 @@ const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' }
 | `name` | `string` |
 | `version` | `string` |
 | `platform` | `string` |
-| [`validate`](#validate) | method |
+| [`appIdentity`](#app-identity) | method |
+| `service` | `string` |
+| `redactions` | `() => { name: string; values: string[] }[]` |
+| `validateOverrides` | method |
 | [`doctor`](#doctor) | method |
 | `replayProfile` | method |
 | [`provision`](#provision) | method |
@@ -118,7 +150,10 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
   readonly name: string;
   readonly version: string;
   readonly platform: Platform;
-  validate?(app: EngineAppDeclaration, options: EngineValidateOptions): EngineValidateResult | void;
+  appIdentity(options: { readonly projectRoot: string }): string;
+  readonly service?: string;
+  redactions?(): readonly { readonly name: string; readonly values: readonly string[] }[];
+  validateOverrides?(overrides: Options): void;
   doctor?(options: EngineDoctorOptions): Promise<readonly EngineDoctorCheck[]>;
   replayProfile?(overrides?: Options): object | undefined;
   provision?(options: EngineProvisionOptions): Promise<EngineProvisionResult<Resource>>;
@@ -131,8 +166,11 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
 | メンバー | 説明 |
 | --- | --- |
 | `name` | 診断情報に表示されます。 |
-| `version` | レポートとセッションに記録されます。保存されたセッションはエンジンのバージョンをまたいで復元されませんが、キャッシュされたトレースはバージョンをまたいでリプレイされ、ノードを再検索します。 |
+| `version` | レポートとセッションに記録されます。リプレイキャッシュキーには含まれないため、キャッシュされたトレースはバージョンをまたいでリプレイされ、ノードを再検索します。保存されたセッションはエンジンのバージョンをまたいで復元されません。 |
 | `platform` | プラットフォームのラベルです。`web`、`ios`、`android`、またはエンジン独自の値を指定します。テストは `platforms` で絞り込み、`context.platform` で読み取り、ツールパックのスコープにも使われます。ハーネス側では特定の値に特別な意味を持たせません。ターゲットはこの値を継承します。 |
+| `service` | エンジンが必要とするランナー[サービス](/reference/config#services)の名前です。実行は `start` を呼ぶ前にそれを起動し、`start` はその値を `services` で受け取ります。`defineConfig` が名前を検査できるよう、リテラル型を返すか `EngineService` を拡張してください。 |
+| `redactions` | プロバイダーのアクセスキーなど、エンジンが保持する認証情報です（各値は 6 文字以上）。ランナーは設定の読み込み時や `launch()` の開始時にこれらを読み取るため、ファクトリーがすでに持っている値を返してください。出力、レポート、セッションで `<secret:NAME>` に置き換えられます。入力可能なシークレットになることはありません。 |
+| `validateOverrides` | 起動がランタイムを開始または再利用する前に、クライアントごとの `overrides` を検証します。ランタイムのデフォルトを変更せずに、エンジンが従えないオーバーライドに対して `INVALID_CONFIG` をスローしてください。 |
 
 エージェントが見る画面を変える設定を識別するために `replayProfile(overrides)` を使います。エンジンのデフォルトと呼び出し元の `overrides` を適用したあと、シークレットを含まない値だけを入れたプレーンオブジェクトを返してください。デフォルト設定の場合は `undefined` を返します。このフックを省略すると、コアは起動時の `overrides` を使います。Web エンジンは `dedicatedProcess` を除外します。モバイルエンジンはマシンごとにローカルデバイス ID が異なってもよいように `device` を除外します。別の録画が必要なデバイスには別のターゲット名を使ってください。このフックはエージェントのリプレイにだけ影響し、ストレージの転送は制限しません。
 
@@ -142,6 +180,7 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
 
 | メンバー | 型 |
 | --- | --- |
+| [`baseUrl`](#app) | `string` |
 | [`observe`](#observation) | method |
 | `locate` | method |
 | [`perform`, `actions`](#actions) | method, `EngineActions` |
@@ -160,6 +199,7 @@ export interface Engine<Resource = unknown, Platform extends string = string, Ex
 
 ```ts
 export interface EngineSessionHandle<Extension extends EngineExtension = EngineExtension> extends EngineDisposable {
+  readonly baseUrl?: string;
   observe?(options: EngineObserveOptions, call: EngineCall): Promise<EngineSnapshot>;
   locate?(expression: LocatorExpression, call: EngineCall): Promise<readonly SemanticNode[]>;
   perform?(ref: NodeRef, action: LocatorAction, call: EngineCall): Promise<void>;
@@ -188,7 +228,7 @@ export interface EngineSessionHandle<Extension extends EngineExtension = EngineE
 
 `locate` は、1 つの式を現時点で一致するノードに 1 回だけ解決します。ポーリング、strictness、staleness はハーネス側が管理します。
 
-ランナーはハンドルが開くときに宣言されているメンバーを読み取り、ハンドル上で各メンバーを呼び出すため、クラスインスタンスもそのまま動作します。`dispose` メソッドを持つオブジェクトでないハンドルは試行を `ENGINE_FAILURE` で失敗させます。また、機能が中途半端に宣言されているハンドルも同様に失敗し、ハーネスが閉じます。たとえば、1 つ以上の種類を持つ `actions` がない `perform`、1 つ以上の種類を持つ `pointerActions` がない `performAt`（または対応するメソッドがないどちらかのグループ）、`type` と `press` がない `keyboard`、`list`・`focus`・`close` がない `screens`、`get` と `set` がない `storage`、`screenshot` がない `artifacts`、`stopVideo` がない `startVideo`、真偽値でない `logs` や `errors` が該当します。
+ランナーはハンドルが開くときに宣言されているメンバーを読み取り、ハンドル上で各メンバーを呼び出すため、クラスインスタンスもそのまま動作します。`dispose` メソッドを持つオブジェクトでないハンドルは試行を `ENGINE_FAILURE` で失敗させます。また、機能が中途半端に宣言されているハンドルも同様に失敗し、ハーネスが閉じます。たとえば、1 つ以上の種類を持つ `actions` がない `perform`、1 つ以上の種類を持つ `pointerActions` がない `performAt`（または対応するメソッドがないどちらかのグループ）、`type` と `press` がない `keyboard`、`list`・`focus`・`close` がない `screens`、`get` と `set` がない `storage`、`screenshot` がない `artifacts`、`stopVideo` がない `startVideo`、真偽値でない `logs` や `errors`、空でない文字列でない `baseUrl` が該当します。
 
 #### `EngineCall`
 
@@ -209,7 +249,7 @@ export function isTimeoutReason(reason: unknown): boolean;
 | --- | --- |
 | `signal` | 呼び出しの予算が尽きたとき、および試行や呼び出しを実行中のフックがキャンセルされたときにアボートされます。タイムアウト時の `reason` は `OPERATION_TIMEOUT` の `EngineError` であり、`isTimeoutReason` は契約のどのコピーから作られたものでも認識します。両者を区別し、入力をすでに送出した場合は引き続き `ACTION_MAY_HAVE_COMMITTED` をスローしてください。 |
 | `timeoutMs` | 呼び出し開始時点の残り予算です。ミリ秒タイムアウトを受け取る API へのヒントとして使います。待機を伴う呼び出しの最後の `locate` や読み取りは、それまでに観測した最も遅い呼び出しと同じ長さまで、期限の残り時間より長く与えられることがあります。常に有限値で、最大 2147483647 ms です。 |
-| `origin` | テスト自身の決定論的ステップなら `'test'`、観測した画面を操作するエージェントなら `'agent'` です。決定論的ステップは `expect` で結果を検証するため、エンジンは対象が静止したらすぐ操作して構いません。エージェントは操作直後に画面を読み取るため、エンジンは遷移が終わるまで待ってから戻って構いません。 |
+| `origin` | テスト自身の決定論的ステップなら `'test'`、観測した画面を操作するエージェントやセッションの [`locate`](/reference/mcp#locate) ツールでロケーターを試す場合なら `'agent'` です。決定論的ステップは `expect` で結果を検証するため、エンジンは対象が静止したらすぐ操作して構いません。エージェントは操作直後に画面を読み取るため、エンジンは遷移が終わるまで待ってから戻って構いません。 |
 | `screenId` | 呼び出しが読み取りまたは操作を行う[スクリーン](#screens)です。`screens.list` が返した ID、または `FIRST_SCREEN` です。省略時はフォーカス中のスクリーンに向かいます。`screens` を宣言しているハンドルにだけ渡されます。 |
 
 ```ts
@@ -241,7 +281,7 @@ throw isTimeoutReason(reason)
 | `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | - | `screen.navigate()`、`screen.back()`、`app.open()`、`app.close()`、`context.storage.clear()`、およびエージェントの `navigate`、`back`、`resize_viewport` 操作。[ナビゲーション](#navigation)を参照してください。 |
 | `flush` | - | 判定前にバックグラウンドハンドラーの完了を待つこと。[`flush`](#flush)を参照してください。 |
 | `info` | - | トレースページに表示するハンドル情報。 |
-| `domClasses: true` | - | `expect(locator).toHaveClass()` が DOM の `class` 属性を読み取ること。 |
+| `domClasses: true` | - | 特定されたノードが DOM 要素であること。`expect(locator).toHaveClass()` が DOM の `class` 属性を読み取り、`toHaveScreenshot({ mask })` は Playwright のページ内オーバーレイが要素を覆うのと同様にマスキングします。 |
 | `logs: true` | - | ハンドルの `console` [イベント](#events)から読み取る [`app.logs`](/reference/app#logs) と [`screen.logs`](/reference/context#screen-logs-and-screen-errors)。 |
 | `errors: true` | - | ハンドルの `pageError` [イベント](#events)から読み取る [`app.errors`](/reference/app#errors) と [`screen.errors`](/reference/context#screen-logs-and-screen-errors)。 |
 | `extend` | - | `context` と各スクリーンのメンバー、およびエージェントツール。[拡張機能](#extensions)を参照してください。 |
@@ -272,7 +312,7 @@ export interface ViewportIntersection {
 | `long_press` | `longPress` |
 | `right_click` | `secondaryTap` |
 | `hover` | `hover` |
-| `type` | `fill`。ターゲットなしの場合は `keyboard` |
+| `type` | `fill`（`target` と `replace: false` が渡された場合は `tap` と `keyboard` も必要）。ターゲットなしの場合は `keyboard` |
 | `type_secret` | `fill` |
 | `press` | `press`。ターゲットなしの場合は `keyboard` |
 | `select` | `selectOption` |
@@ -288,7 +328,7 @@ export interface ViewportIntersection {
 | `tap_at`, `hover_at` | `actions.kinds` または `pointerActions.kinds` に `tap` または `hover` があること |
 | `drag_at` | `actions.kinds` または `pointerActions.kinds` に `dragTo` があること |
 | `swipe_at` | `pointerActions.kinds` に `swipeTo` があり、`dragTo` がないこと |
-| `type_at` | `fill` または `keyboard` |
+| `type_at` | `fill` または `keyboard`。一覧にあるコントロールで `replace: false` の場合は `tap` と `keyboard` |
 | `press_at` | `press` または `keyboard` |
 | `select_at` | `selectOption` |
 | `dismiss_keyboard` | `keyboard.dismiss` |
@@ -327,7 +367,7 @@ export interface ViewportIntersection {
 | `app.errors`, `screen.errors` | `errors: true` |
 | `context.storage.clear()` | `reset` |
 
-`app.url` を持つターゲットでは、`e2e explore` は `openApp` を呼び出すか、`navigate` にフォールバックします。どちらのフックもない場合、最初の観測の前に `UNSUPPORTED_CAPABILITY` で失敗します。
+`baseUrl` を持つハンドルでは、`e2e explore` は `openApp` を呼び出すか、`navigate` にフォールバックします。どちらのフックもない場合、最初の観測の前に `UNSUPPORTED_CAPABILITY` で失敗します。
 
 #### キーボード
 
@@ -359,7 +399,7 @@ export interface EnginePressOptions {
 
 | スローするエラー | 条件 |
 | --- | --- |
-| `NOT_ACTIONABLE` | `type` でキー入力を受け付ける対象にフォーカスがない場合（たとえば Web で編集可能なフィールドがない場合、またはデスクトップで無効なコントロール、ステータス項目、ウィンドウのないアプリ、編集可能フィールドがない状態での `replace: true` など）。 |
+| `NOT_ACTIONABLE` | `type` でキー入力を受け付ける対象にフォーカスがない場合（たとえば Web でページ自体や読み取り専用フィールドの場合、またはデスクトップで無効なコントロール、ステータス項目、ウィンドウのないアプリ、編集可能フィールドがない状態での `replace: true` など）。 |
 | `UNSUPPORTED_CAPABILITY` | `press` でサーフェスが配信できないキーが指定された場合。 |
 
 ### ライフサイクル
@@ -393,7 +433,7 @@ await provisioned?.dispose?.({ signal });
 
 #### `provision`
 
-ランナーはテストの収集後、ワーカー・アプリコマンド・実行時計の開始前に、スケジュールされたターゲットごとに任意の `provision` フックを 1 回呼び出します。別ターゲットへの[テスト内起動](/reference/context#launch)は `demand: 1` で自身のランタイムをプロビジョニングします。スタンドアロン自動化や MCP セッションも `demand: 1` を使います。
+ランナーはテストの収集後、実行のサービスを起動するのと並行して、ワーカーと実行時計の開始前に、スケジュールされたターゲットごとに任意の `provision` フックを 1 回呼び出します。別ターゲットへの[テスト内起動](/reference/context#launch)は `demand: 1` で自身のランタイムをプロビジョニングします。スタンドアロン自動化や MCP セッションも `demand: 1` を使います。
 
 ```ts
 async provision({ demand, signal, onEvent }) {
@@ -428,7 +468,6 @@ export interface EngineProvisionOptions {
   readonly overrides?: object | undefined;
   readonly runId: string;
   readonly targetName: string;
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly headed: boolean;
   readonly demand: number;
@@ -456,10 +495,9 @@ export interface EngineProvisionResult<Resource> extends Partial<EngineDisposabl
 | --- | --- |
 | `runId` | クラウドプロバイダーのビルド名やクリーンアップ台帳に使う不透明な実行 ID。 |
 | `targetName` | 準備対象のターゲット名。クラウドプロバイダーのタグやログに使います。 |
-| `app` | ターゲットが宣言するアプリ。[`EngineApp`](#engineapp) を参照してください。デバイスがここでインストールやウォームアップを行う対象です。 |
 | `projectRoot` | 設定内の相対パスを解決する基準ディレクトリ。設定ファイルのディレクトリ、またはプログラマティック設定の場合は実行時の `cwd` です。インストールするビルドなどファイルを指すエンジンオプションは、インプロセス実行では変更されない `process.cwd()` ではなく、必ずここを基準に解決してください。 |
 | `headed` | 実行が可視サーフェス（`--headed`）を要求したかどうか。 |
-| `demand` | 要求された最大ランタイム数。利用可能な作業量とランナーの同時実行数で制限されます。0 は事前チェックのみを意味します。 |
+| `demand` | 要求された最大ランタイム数。利用可能な作業量とランナーの同時実行数で制限されます。 |
 | `reservedResources` | この実行全体でこのエンジン向けにすでに予約済みの ID。 |
 | `overrides` | 要求されたローカルデバイスなど、専用起動のための設定。 |
 | `signal` | 割り込み、または専用起動のキャンセル時にアボートされます。 |
@@ -487,7 +525,6 @@ async doctor({ signal }) {
 
 ```ts
 export interface EngineDoctorOptions {
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly headed: boolean;
   readonly signal: AbortSignal;
@@ -503,7 +540,6 @@ export interface EngineDoctorCheck {
 
 | フィールド | 説明 |
 | --- | --- |
-| `app` | `provision` が受け取るものと同じ、ターゲットが宣言するアプリ。 |
 | `projectRoot` | [`provision`](#provision) と同じ、設定内の相対パスを解決する基準ディレクトリ。 |
 | `headed` | 実行がサーフェスを表示するか（`--headed`）。 |
 | `onEvent` | 1 行の進捗を `{ type: 'notice', message }` として報告します。`e2e doctor` は stderr に出力します。 |
@@ -528,7 +564,7 @@ async start({ resource, signal, onEvent }) {
 
 - 起動タイムアウト内で実行され、ステップ予算には計上されません。共有ワーカーランタイムの起動シグナルは割り込みまたは起動タイムアウトでアボートされます。
 - 失敗はそのワーカー内でメモ化されます。そのワーカー上のすべての試行は同じ原因で失敗し、リトライされません。
-- `start` は開く URL を知りません。URL は [`navigate`](#navigation) のみを通じて渡されます。
+- `start` が URL を知るのはエンジン自身のオプションか `services` の値からだけです。テストの URL は [`navigate`](#navigation) を通じて渡されます。
 - `provision` が用意した内容は `process.env` ではなく `resource` から読み取ってください。インプロセスワーカーはランナーや他のすべてのターゲットとプロセスを共有しています。
 
 | スローするエラー | 条件 |
@@ -538,9 +574,9 @@ async start({ resource, signal, onEvent }) {
 
 ```ts
 export interface EngineStartOptions<Resource> {
+  readonly services?: Readonly<Record<string, unknown>> | undefined;
   readonly overrides?: object | undefined;
   readonly getReservedResources?: (signal: AbortSignal) => Promise<readonly string[]>;
-  readonly app: EngineApp;
   readonly projectRoot: string;
   readonly resource?: Resource;
   readonly headed: boolean;
@@ -555,8 +591,8 @@ export interface EngineRuntime<Extension extends EngineExtension = EngineExtensi
 
 | フィールド | 説明 |
 | --- | --- |
-| `app` | ターゲットが宣言するアプリ。[`EngineApp`](#engineapp) を参照してください。 |
 | `projectRoot` | [`provision`](#provision) と同じ、設定内の相対パスを解決する基準ディレクトリ。 |
+| `services` | そのターゲットが利用できるランナーサービスの値（名前をキーとするオブジェクト）。 |
 | `overrides` | 専用ランタイム用の設定。共有ランタイムはエンジンのデフォルトを使います。 |
 | `getReservedResources` | このエンジン向けに現在予約されている ID を返します。追加のリソースが必要になるたびに起動シグナル付きで呼び出してください。 |
 | `resource` | `provision` からの 1 つの予約。代替ランタイムも同じ予約を受け取ります。予約のないエンジンでは省略されます。 |
@@ -569,8 +605,8 @@ export interface EngineRuntime<Extension extends EngineExtension = EngineExtensi
 `runtime.launch(options)` は、独自の Cookie、ストレージ、アプリデータを持つブラウザコンテキストやアプリインスタンスのような分離されたクライアントハンドルを 1 つ開き、それを操作する [`EngineSessionHandle`](#enginesessionhandle) を返します。[`launch` フィクスチャ](/reference/context#launch)を呼び出すたびに別のハンドルが開きます。1 つのランタイム上で複数のハンドルが同時に開いていることがあります。コアは各コンテキストの終了時にハンドルを閉じます。
 
 ```ts
-launch: async ({ basicAuth, onEvent, signal }) => {
-  const session = await client.openSession({ basicAuth, signal });
+launch: async ({ onEvent, signal }) => {
+  const session = await client.openSession({ signal });
   session.on('console', (line) => onEvent?.({ type: 'console', level: line.level, text: line.text }));
   session.on('handlerError', (error) => onEvent?.({ type: 'error', error }));
   return {
@@ -589,7 +625,6 @@ launch: async ({ basicAuth, onEvent, signal }) => {
 export interface EngineLaunchOptions<Options extends object = object> {
   readonly overrides?: Options;
   readonly id?: string;
-  readonly basicAuth?: { readonly username: string; readonly password: string };
   readonly traced?: boolean;
   readonly onTiming?: (phase: string, durationMs: number) => void;
   readonly onEvent?: (event: EngineEvent) => void;
@@ -601,7 +636,6 @@ export interface EngineLaunchOptions<Options extends object = object> {
 | --- | --- |
 | `overrides` | `launch` フィクスチャや `launch(engine, { overrides })` に渡された[クライアントごとの設定](/reference/web#per-context-options)。このハンドルにだけ適用します。 |
 | `id` | リースや録画に使う不透明なクライアント ID。ランナーがテスト自身のハンドルを開く場合、レポート内の試行 ID と一致します。 |
-| `basicAuth` | ターゲットのアプリが [`basicAuth`](/reference/config#the-app-under-test) を宣言している場合に解決される、`app.origin` 用の HTTP Basic 認証情報。ハーネスはパスワードと `username:password` の base64 表現をあらかじめ秘匿対象として登録しているため、リクエストヘッダーをそのまま表示するページも秘匿されます。機密フィールドの外にパスワードを表示するページはスクリーンショットではマスキングされません。 |
 | `traced` | ハンドルがトレースを記録するかどうか。エンジンは `snapshot` イベントを送出できます。 |
 | `onTiming` | [`--debug`](/reference/cli#debug-output) 有効時に、完了した 1 つのフェーズをミリ秒単位で記録します。`mobile.snapshot` のような固定名を使い、引数やアプリの内容はフェーズ名に含めないでください。 |
 | `onEvent` | アプリが自律的に行ったこと、進捗、どのステップも待機していない経路での失敗を報告します。[イベント](#events)を参照してください。 |
@@ -744,13 +778,10 @@ export interface EngineDisposeOptions {
 | `screens` | `{ count, active }` |
 | [`treeUnavailable`](#pixel-fallback) | `true` |
 | `pixels` | `ObservationPixels` |
-| `maskedRegionCount` | `number` |
 
 現時点のサーフェスをそのまま返してください。リビジョンの発行と各 ref への付与はランナーが行い、シークレットの秘匿と観測バイト数の予算もランナーが管理します。正当な空ツリーは子を持たない `root` で構成でき、`pixels` を含められます。
 
 `screens` は任意です。マルチスクリーンエンジンは 2 つ以上のスクリーンが開いているときに設定します。`count` と、[`screens.list`](#screens) が返す順序で `root` が読み取っているスクリーンの 0 始まり位置 `active` です。開いているスクリーンが 1 つのときは省略してください。モバイルのような単一スクリーンエンジンは設定しません。ハーネスがこれを埋めるためにスクリーン一覧を取得することはないため、`screens` グループを宣言してこれを省略したエンジンでもモデルに `switch_tab` と `close_tab` は提供されますが、`tab N of M` の行やタブが開いた旨の通知は表示されません。
-
-`maskedRegionCount` はスクリーンショット内でマスキングした領域の数です。ハーネスはすべての機密ノードを網羅しているかを検査します。ピクセルを要求されたエンジンが画面上のすべての機密ノードをマスキングできない場合、`pixels` を省略したうえでマスキングできた領域数を報告してください。`pixels` がない状態で件数が報告された場合、ツリーに機密ノードが含まれていなくても常に「差し止め」と解釈されます（部分的にしか読み取られていないツリーでは機密ノードが漏れる可能性があるためです）。この場合、`toHaveScreenshot` は `POLICY_DENIED` で失敗し、エージェントにはスクリーンショット欠落ではなく `MASKING_UNPROVEN` が伝わります。
 
 ```ts
 export interface EngineSnapshot {
@@ -762,7 +793,6 @@ export interface EngineSnapshot {
   readonly screens?: { readonly count: number; readonly active: number };
   readonly treeUnavailable?: true;
   readonly pixels?: ObservationPixels;
-  readonly maskedRegionCount?: number;
 }
 
 export interface ObservationPixels {
@@ -787,18 +817,18 @@ export interface EngineObserveOptions {
 | `location` | サーフェスが現在いる場所を表す、プラットフォーム固有の不透明なアドレスです。ドキュメントプラットフォームでは URL、デバイスではフォアグラウンドの画面やアクティビティ、デスクトップでは前面ウィンドウになります。ハーネスはこれをモデルとレポートに表示し、トレースのリプレイのアンカーとして使い、URL として解釈できる場合にのみオリジンポリシーを適用します。現在ロケーションという概念がないプラットフォームでは省略してください。 |
 | `root` | エンジンが発行した 1 つのルート配下のツリーです。ルートの ID は観測をまたいでそのサーフェスに対して安定している必要があります。`perform(root, swipe)` はビューポートのスワイプであり、ハーネスは以前の観測（場合によっては `restart` や `reset` の前の観測）からこのルートを指定します。したがってルートスワイプはその観測の生存ハンドルに依存してはいけません。デバイスのウィンドウ群のようにトップレベル要素が複数あるプラットフォームでは、独自のルートでラップします。 |
 | `viewport` | プラットフォームの論理単位でのビューポートサイズです。ブラウザでは CSS ピクセル、iOS と macOS ではポイント、Android では dp または物理ピクセルになります。`SemanticNode.rect`、`ViewportPoint`、`Engine.performAt` はすべてこの単位を使います。 |
-| `keyboardVisible` | `root` とは別にエンジンが測定した、オンスクリーンキーボードの表示状態です。表示されていないと測定できた場合は `false` を設定し、測定しなかった場合にのみ省略してください。 |
-| `pixels` | 要求され、生成できた場合のマスキング済みピクセルです。それ以外は省略します。 |
+| `keyboardVisible` | オンスクリーンキーボードが表示されているかどうかです。ツリー上の表示中のキーやドックボタンによって `true` を判定できます。プラットフォームがキーボードの不在を確認できた場合にのみ `false` を設定してください。表示状態が不明な場合は省略します。 |
+| `pixels` | 要求され、生成できた場合の描画どおりの画面ピクセルです。それ以外は省略します。 |
 | `pixels.data` | PNG のバイト列です。e2e は PNG ヘッダーから画像サイズを読み取るため、読み取り可能な PNG ヘッダーがないバイト列は観測を `ENGINE_FAILURE` で失敗させます。 |
 | `pixels.logicalWidth` | 画像の幅が何論理単位（Web では CSS ピクセル、ネイティブではポイント）に相当するかです。e2e は画像のピクセル幅をこれで割ってスケールを求めます。デフォルトは `viewport.width` です。 |
 | `pixels.scale` | ディスプレイのスケールファクターなど比率を知っているエンジン向けの、論理単位あたりの画像ピクセル数です。有限の正の数を設定すると、e2e は `logicalWidth` を読みません。 |
-| `options.pixels` | ツリーと同じリビジョンの、ビューポート（`fullPage` 時はページ全体）のマスキング済みピクセルを要求します。 |
+| `options.pixels` | ツリーと同じリビジョンの、ビューポート（`fullPage` 時はページ全体）のピクセルを要求します。 |
 | `options.pixelFallback` | [画像へのフォールバック](#pixel-fallback)を許可します。 |
 | `options.comparable` | 保存済みのスクリーンショットと比較するためのピクセルです。プラットフォームが対応している場合、ステータスバーの時計やバッテリーなどシステム UI を固定状態に保ってください。 |
-| `options.fullPage` | `pixels` と併用し、ビューポートではなくスクロール可能なページ全体を対象にします。ページ上のすべての機密フィールドをマスキングし、その総数を `maskedRegionCount` に数えてください。ハーネスはツリーの機密ノード数と照合するため、ビューポート分だけ読んだツリーではその下の安全性を証明できません。サーフェスがビューポート外を撮影できない場合は `UNSUPPORTED_CAPABILITY` をスローしてください。 |
+| `options.fullPage` | `pixels` と併用し、ビューポートではなくスクロール可能なページ全体を対象にします。サーフェスがビューポート外を撮影できない場合は `UNSUPPORTED_CAPABILITY` をスローしてください。 |
 | `options.scale` | `pixels` と併用し、キャプチャ時の希望ピクセル密度を指定します。`'css'`（デフォルト）は論理ピクセルあたり 1 画像ピクセル、`'device'` はネイティブデバイスピクセルです。常にネイティブ密度で撮影するエンジンはこの指定を無視し、実際の比率を `pixels.scale` または `pixels.logicalWidth` で報告して構いません。`'css'` が要求された場合、`toHaveScreenshot` が CSS ピクセルへ縮小します。 |
 
-フルページピクセルでは、`ObservationPixels.scroll` にページのスクロール量（論理単位）、`logicalWidth` にページ幅（または `scale` にページの論理単位あたりの画像ピクセル数）を設定します。ハーネスはページ上にマスクを配置するため、すべてのノード矩形を `scroll` 分ずらします。
+フルページピクセルでは、`ObservationPixels.scroll` にページのスクロール量（論理単位）、`logicalWidth` にページ幅（または `scale` にページの論理単位あたりの画像ピクセル数）を設定します。ハーネスはページ上に `toHaveScreenshot` の `mask` を配置するため、すべてのノード矩形を `scroll` 分ずらします。
 
 #### 省略されたツリー
 
@@ -806,7 +836,7 @@ export interface EngineObserveOptions {
 
 #### 画像へのフォールバック
 
-セマンティックキャプチャがタイムアウトしたとき、`pixelFallback` が `true` であり、かつそのキャプチャなしでスクリーンショットのマスキングを証明できる場合に限り、エンジンはツリーの代わりにマスキング済みピクセルを返せます。
+セマンティックキャプチャがタイムアウトしたとき、`pixelFallback` が `true` の場合に限り、エンジンはツリーの代わりにピクセルを返せます。
 
 ```ts
 return {
@@ -819,10 +849,9 @@ return {
 
 - `treeUnavailable: true`、最新の `pixels`、および安定した `ref` のみを持つ `root` を返してください。その `ref` はビューポート操作を支えますが、セマンティックノードの根拠は持ちません。以前のノード ref は失効させてください。
 - このフラグは、セマンティック根拠の欠落と正当な空ツリーを区別します。これをもとに要素が存在しないと推論してはいけません。
-- 許可、ピクセル、独立したマスキング証明のいずれかが欠けている場合は、キャプチャの失敗をそのまま伝播させてください。キャンセル、ポリシー拒否、重大なエンジン失敗もそのまま伝播させます。
+- 許可またはピクセルが欠けている場合は、キャプチャの失敗をそのまま伝播させてください。キャンセル、ポリシー拒否、重大なエンジン失敗もそのまま伝播させます。
 - ランナーは `act` および `vision: true` または `'only'` のジャッジでフォールバックを許可します。最初の観測がツリーのみを要求していた場合でもスクリーンショットを含めます。
 - セマンティック根拠を失ったステップは、トレースを記録したりリプレイで完了したりできません。
-- マスキングがセマンティックキャプチャに依存するエンジンはこのフォールバックを提供できません。
 
 ランナーは実行時に構造を検査します。
 
@@ -862,8 +891,7 @@ return {
 | `OBSERVED_NAME_LIMIT` | 256 | `name` |
 | `OBSERVED_TEXT_LIMIT` | 512 | `text`、およびエンジンが切り詰める `value` や `selection` |
 
-- 観測フィールドを切り詰めるエンジンは、ちょうどその上限で切り詰めます。ちょうど上限の長さのフィールドは切り詰められた可能性があり、それより短いもの、またはエンジンが丸ごと残したより長いものは完全です。
-- 先頭を残し、末尾を切り詰めてください。
+- エンジンは上限より長いフィールドを上限まで切り詰めます。先頭を残し、末尾を切り詰めてください。
 - 単一ノードの読み取りには上限がなく、常に完全な値を返します。
 
 ### 操作
@@ -919,7 +947,7 @@ export interface EnginePointerActions {
 
 `scrollUntilVisible()` と `scroll_to({ text })` は、最初のチェックで一致した場合でもターゲットを見つけたあとに `scrollIntoView` を呼び出します。ノードがすでに完全に視界内にある場合はそのままにしてください。たとえば Web エンジンはノードの一部がビューポート外にあるときだけスクロールし、モバイルエンジンは端が切れているときだけノードをコンテナーの中央へ向けてドラッグします。
 
-`screen.scrollUntilVisible()` 内の反復ビューポートスワイプだけが `continuation: true` を設定するため、エンジンはスワイプ間の待機を短縮できます。
+エンジンは `continuation: true` が付いたスワイプの前の待機を短縮できます。`scrollUntilVisible()` は、スクリーンでもロケーターでも反復スワイプにこれを設定します。リプレイされた `scroll_to({ text })` も、完全な画面読み取りで新しいページのコンテンツが表示された後の反復ビューポートスワイプにこれを設定することがあります。最初のスワイプでは常に省略されます。
 
 ```ts
 async perform(ref, action, call) {
@@ -1122,106 +1150,61 @@ export function parseKey(key: string): ParsedKey | undefined;
 
 ### アプリ
 
-テスト対象のアプリはターゲット上で宣言されます（`targets: [{ engine, app }]`、[テスト対象のアプリ](/reference/config#the-app-under-test)を参照）。エンジンはそれを操作するだけです。ハーネスがすべてのフィールドの形状を検査し、設定読み込み時にその宣言を [`validate`](#validate) へ渡します。
+<a id="validate" />
+<a id="engineapp" />
 
-| ターゲットフィールド | エンジンに届く形 |
-| --- | --- |
-| `url` | `validate` および `app.declared.url`。ブラウザエンジンは `openApp` でこれを開きます。 |
-| 実行ポート上の `url` のオリジン | `provision`、`start`、`doctor` での `app.origin` |
-| `url` のサイト | `provision`、`start`、`doctor` での `app.site` |
-| `basicAuth` | `validate`、および [`launch`](#launch) で解決された値 |
-| `bundleId`, `appPath`, `linkBase`, `launchArguments`, `permissions` | `validate`、およびターゲットが宣言したそのままの `app.declared` |
-| `command`, `readyUrl` | 届きません。ランナーがアプリを起動します。 |
-
-`CommandConfig` は `e2e/engine` ではなく `e2e` からエクスポートされます。
-
-#### `validate`
-
-設定読み込み時に宣言されたアプリを同期的に検証します。
+エンジンファクトリーはテスト対象のアプリを受け取り、呼び出し時に検証して、欠落または非対応のフィールドに対して `INVALID_CONFIG` をスローします。ターゲットには `appIdentity`、`environment`、`needs` が残ります。ランナーが [`server()`](/reference/config#server) サービスとして起動するアプリの場合は、`web({ app: { service } })` と同様に `service` にその名前を宣言し、`start` の `services` からその `url` を読み取ってください。
 
 ```ts
-validate(app, { fileApp }) {
-  if (app.url === undefined) throw new ConfigurationError('INVALID_CONFIG', 'kiosk needs app.url');
-  if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'kiosk cannot open a file from this machine');
-},
+import { defineEngine, normalizeBaseUrl } from '@e2e-dev/core/engine';
+
+export function kiosk(options: { host: string; app: { url: string } }): KioskEngine {
+  const base = normalizeBaseUrl(options.app.url);
+  return defineEngine({
+    // ...
+    appIdentity: () => base.origin + base.basePath,
+    async start({ signal }) {
+      const client = await connect(options.host, { signal });
+      return {
+        async launch() {
+          const session = await client.openSession();
+          return { baseUrl: base.href, /* ... */ dispose: () => session.dispose() };
+        },
+        dispose: () => client.close(),
+      };
+    },
+  });
+}
 ```
 
-- エンジンが担当するすべてのターゲットに対して実行されます。`app` を宣言していないターゲットには `{}` が渡されます。コアが先に `url`、`basicAuth`、および各フィールドの形状を検査するため、プラットフォームに何が必要かを判定するのはエンジンの役割です。
-- ここでは `basicAuth.password` はプレースホルダーになっているため、エラーにパスワードが表示されることはありません。実際のパスワードは [`launch`](#lifecycle) に届きます。
-- `@e2e-dev/web` は `url` を必須とし、`@e2e-dev/mobile` は `bundleId` または `appPath` を必須として `url` を拒否します。
-- スタンドアロン起動では、起動前に最初のクライアントの `options.overrides` がここに渡されます。共有ランタイムのデフォルトを変更せずに検証してください。
-- アプリの `url` がランナーのディスク上のファイルを指す場合、`options.fileApp` が設定されます。コアはデフォルトでこれを許可し、すべてのファイルナビゲーションをそのディスクに対して検査するため、別マシンのブラウザなどそのディスクを読めないサーフェスではここで拒否してください。ハーネスはスナップショットの `location` のみを検査するため、`observe` は読み取ったトップレベルドキュメントのロケーションを報告し、読み取ったドキュメントとその読み取り後にブラウザが示す URL の両方がアプリのものである場合を除いて子ドキュメントを省く必要があります。読み取り前に取得した URL では判断できません。
-- `launchArguments` はターゲットが書いたまま配列またはオブジェクトとして、`permissions` はマップまたは `'all'` として届きます。プラットフォームが対応できない形式は拒否してください。
-- アプリに `url` がない場合に保存済みセッションやキャッシュ済みトレースを結び付けるため、`{ appIdentity }` を返します。バンドル ID や解決済みビルドパスのような、安定していてシークレットを含まない識別子を使ってください。ターゲット自身の `app.identity`、次いでその URL が優先されます。
-- ハーネスはメッセージの先頭にターゲット名を付けます。ランナーエラーはそのコードを保持し、それ以外は `INVALID_CONFIG` になります。
+- 組み込みファクトリーと同様に `app` オプションでアプリを受け取り、その中の未知のキーを拒否してください。
+- URL を開くハンドルは、通常アプリの URL である `baseUrl` を宣言します。コアはそのオリジンを使ってルートにラベルを付け、リプレイに同一オリジンのパスを記録します。エンジンは [`resolveNavigationUrl`](#resolvenavigationurl) を使って自分で `navigate` の URL を解決します。これは任意の `http:`・`https:` URL と `about:blank` を許可します。
+- `file:` の `baseUrl` は、`file:` ナビゲーションをそのファイルのディレクトリ内のファイル（ディレクトリ外やディレクトリ自体は不可）に制限します。
+- `observe` は読み取ったトップレベルドキュメントのロケーションを報告し、読み取ったドキュメントとその読み取り後にブラウザが示す URL の両方がアプリのものである場合を除いて子ドキュメントを省きます。読み取り前に取得した URL では判断できません。
+- 独自の規則で画面をブロックするには、エンジンは `observe` と `artifacts.screenshot` から `new ConfigurationError('POLICY_DENIED', reason)` をスローします。`call.origin` が `'agent'` のときは `locate` からもスローします。テストに対しては、`locate` からスローするかテスト自身のロケーターに画面を読ませるかを選べます。その画面の `snapshot` イベントは送出しません。
+- HTTP Basic 認証情報、リクエストヘッダー、その他エンジンが送信するシークレットは、イベントやエラーに含めないようエンジン自身が管理します。ハーネスは `config.secrets`、`launch(..., { secrets })`、およびエンジンの `redactions` にある値を秘匿します。短すぎて秘匿できない認証情報をファクトリーで拒否するには [`validateRedactionValue`](#validateredactionvalue) を呼び出してください。
+
+#### アプリの識別子
+
+`appIdentity({ projectRoot })` はテスト対象アプリの名前を返します。コアは同じアプリに対してのみ記録、保存済みセッション、ストレージを再利用し、[シャード統合](/reference/cli#e2e-merge-reports)もこの名前を比較します。ターゲット、`launch()`、または `prepare()` が `appIdentity` を設定している場合、その値がエンジンの値を置き換えます。
+
+- バンドル ID、URL のオリジンとパス、`service:<name>` のように、どのプロセスやチェックアウトでも同じ値を返してください。アプリを操作しないエンジンでは `'empty'` のような定数を返します。
+- レポートにこの値が表示されるため、認証情報、クエリ文字列、フラグメントは含めないでください。
+- パスで指定されるアプリには `portableAppPath(appPath, projectRoot)` を返してください。プロジェクト内のパスは `projectRoot` からの相対パスにして別ディレクトリのチェックアウト間でも一致させ、プロジェクト外のパスはそのまま残します。
 
 | スローするエラー | 条件 |
 | --- | --- |
-| `INVALID_CONFIG` | プラットフォームに必要なフィールドが欠けているか、エンジンが扱えない場合。ハーネスからは、`appIdentity` が空でない文字列でない場合。 |
+| `INVALID_CONFIG`（ハーネスから） | エンジンに `appIdentity` メソッドがない、または空でない文字列以外を返した場合。直接の `launch()` や `prepare()` はメソッド欠落に対して `INVALID_ARGUMENT` をスローします。 |
 
 ```ts
-export interface EngineAppDeclaration {
-  readonly url?: string;
-  readonly basicAuth?: EngineBasicAuth;
-  readonly [field: string]: unknown;
-}
+export function portableAppPath(appPath: string, projectRoot: string): string;
+```
 
-export interface EngineBasicAuth {
-  readonly username: string;
-  readonly password: string | Secret;
-}
+組み込みエンジンと同じ `permissions` と `launchArguments` を受け取るエンジン向けに、`e2e/engine` から `AppPermissionState`、`@e2e-dev/core` と `e2e` から `LaunchArgumentValue` と `LaunchArguments` がエクスポートされます。
 
-export interface EngineValidateOptions {
-  readonly overrides?: object | undefined;
-  readonly fileApp?: boolean;
-}
-
-export interface EngineValidateResult {
-  readonly appIdentity?: string;
-}
-
+```ts
 export type AppPermissionState = 'grant' | 'deny' | 'reset';
 ```
-
-`LaunchArgumentValue` と `LaunchArguments` は `@e2e-dev/core` と `e2e` からエクスポートされます。
-
-| フィールド | 説明 |
-| --- | --- |
-| `bundleId` | 起動するインストール済みアプリ。 |
-| `appPath` | インストールするビルド（`projectRoot` からの相対パス）。 |
-| `launchArguments` | 文字列の配列、またはすべての `undefined` プロパティを除いた `LaunchArgumentValue` のオブジェクト。iOS と macOS のエンジンはオブジェクトをユーザーデフォルト（`-name value`）として展開し、他のプラットフォームのエンジンは独自の形式で扱います。 |
-| `permissions` | 名前ごとのアプリ権限状態。`'grant'` は許可済み、`'deny'` は拒否、`'reset'` は未確認（OS が再度確認する状態）です。各状態がプラットフォーム上で何を意味するかはエンジンが決めます。デバイスは新規起動のたびにこれらを設定します。`'all'` はエンジンが付与できるすべての権限を許可します。 |
-
-#### `EngineApp`
-
-`provision`、`start`、`doctor` が受け取る解決済みのアプリ情報です。正規化された URL、そのオリジンとサイト、および `validate` が受け入れた宣言（相対パスは記述どおり）を含みます。テストが書いた URL は `base` を基準に解決してください。エンジンが注入する認証情報は完全一致のオリジンに限定してください。観測されたフレームへのサイト適用には [`sameSite`](#site-helpers) を使います。
-
-```ts
-const { url } = resolveNavigationUrl(written, app.base);
-if (new URL(request.url).origin === app.origin) request.headers.set('x-api-key', key);
-```
-
-```ts
-export interface EngineApp {
-  readonly origin?: string;
-  readonly base?: NormalizedBaseUrl;
-  readonly site?: string;
-  readonly declared: EngineAppDeclaration;
-}
-
-export interface NormalizedBaseUrl {
-  readonly href: string;
-  readonly origin: string;
-  readonly basePath: string;
-}
-```
-
-| フィールド | 説明 |
-| --- | --- |
-| `base` | コアが実行ポート上で正規化したアプリの `url`。[`resolveNavigationUrl`](#resolvenavigationurl) が相対 URL を解決する基準です。ファイルアプリにも `origin` が `file://` の値が入ります。アプリに URL がない場合や、実行がまだ空きポートを割り当てていない場合は存在しません。 |
-| `origin` | 実行ポート上のアプリ URL のオリジン（`URL.origin` がシリアライズする `scheme://host:port`）。アプリに URL がない場合、ファイル URL の場合、および実行がまだ空きポートを割り当てていない場合（`e2e doctor`）は存在しません。 |
-| `site` | アプリ URL の登録可能ドメイン。アプリに URL がない場合やファイル URL の場合は存在しません。 |
-| `declared` | [`validate`](#validate) が受け入れた宣言。 |
 
 ### ナビゲーション
 
@@ -1337,7 +1320,7 @@ export interface EngineScreens {
 | `CANCELLED` | インフラストラクチャエラー `CANCELLED` | no |
 | `UNSUPPORTED_CAPABILITY` | 設定エラー `UNSUPPORTED_CAPABILITY` | no |
 | `INVALID_STATE` | `APP_NOT_OPEN` | no |
-| `APP_UNREACHABLE` | インフラストラクチャエラー `APP_UNREACHABLE`（コアが `app.url` / `app.command` のヒントを付与） | no |
+| `APP_UNREACHABLE` | インフラストラクチャエラー `APP_UNREACHABLE`（コアがアプリのサービス名、または起動方法のヒントを付与） | no |
 | `ENGINE_FAILURE`, `EngineError` 以外の任意のエラー | インフラストラクチャエラー `ENGINE_FAILURE` | no |
 
 #### `EngineError`
@@ -1368,6 +1351,8 @@ export type EngineErrorCode =
 ```
 
 `retryable` はランナーが再解決とリトライを行ってよいかを表します。リトライ可能にできるのは、どちらも再実行可能な読み取りを表す `NODE_STALE` と `FRAME_NOT_FOUND` だけです。それ以外をリトライ可能として宣言しても、リトライ不可の `ENGINE_FAILURE` に強制変換されます。
+
+リトライ可能な `NODE_STALE` で期限切れになったロケーターの読み取りは `node became stale (<your message>)` で失敗するため、メッセージには読み取りが何を待っていたかを書いてください。
 
 #### 期限間際のタイムアウト
 
@@ -1431,14 +1416,15 @@ if (isE2EError(error) && error.category === 'configuration') throw error;
 | [`matchesText`, `toTextPattern`, `describePattern`](#text-patterns) | `boolean`, `TextPattern`, `string` |
 | [`resolveExpression`](#resolveexpression) | `SemanticNode[]` |
 | [`urlMatches`](#urlmatches) | `boolean` |
-| [`resolveNavigationUrl`](#resolvenavigationurl) | `{ url }` |
-| [`sameSite`](#site-helpers) | `boolean` |
+| [`normalizeBaseUrl`, `resolveNavigationUrl`](#resolvenavigationurl) | `NormalizedBaseUrl`, `{ url }` |
+| [`siteOf`, `sameSite`](#site-helpers) | `string`, `boolean` |
 | [`pollCondition`, `Deadline`](#pollcondition) | `Promise<void>`, `Deadline` |
 | [`validateJsonValue`](#validatejsonvalue) | `void` |
 | [`rejectUnknownKeys`](#rejectunknownkeys) | `void` |
 | [`rejectUnknownOptions`](#rejectunknownoptions) | `void` |
 | [`raceAbort`, `callAborted`, `withTimeout`, `sleep`, `withinCleanupBudget`](#timing-helpers) | `Promise<T>`, `EngineError`, `Promise<T>`, `Promise<void>`, `Promise<void>` |
 | [`CallBudget`, `waitDeadline`, `translateCallFailure`](#callbudget) | `CallBudget`, `Deadline`, `Error` |
+| [`validateRedactionValue`](#validateredactionvalue) | `void` |
 | [`isSecret`](#issecret) | `boolean` |
 | `OperationQueue` | 同じキュー上で `queue.run(work, signal?)` を呼ぶと非同期関数を順番に実行します。アボートすると待機中の呼び出しはスキップされ、すでに実行中の処理は完了するまで順番を保持します。 |
 | `guardKeyboard(keyboard, owner?)` | シークレット引数を `POLICY_DENIED` で拒否するキーボード。`owner` のデフォルトは `screen` です。 |
@@ -1551,17 +1537,21 @@ urlMatches('https://shop.test/cart', '/cart', 'https://shop.test/'); // true
 
 #### `resolveNavigationUrl`
 
-`navigate` および `screen.navigate` のように独自にナビゲートするメンバー向けの、テストやエージェントが遷移する URL に対するブラウザルールです。`input` をアプリのベース URL（[`EngineApp.base`](#engineapp)）に対して解決し、完全一致の `about:blank` を除き、`http:` と `https:` 以外のすべてのスキームを拒否します。
+`normalizeBaseUrl` は HTTPS、ループバックの HTTP、またはローカルファイルを受け付けます。認証情報、クエリ、フラグメントを含むものなど不正なベースには `INVALID_APP_URL` をスローします。そのベースを使ってナビゲーションを解決してください。
 
 ```ts
+export function normalizeBaseUrl(raw: string): NormalizedBaseUrl;
 export function resolveNavigationUrl(input: string, base: NormalizedBaseUrl | undefined): { url: string };
 ```
 
+`resolveNavigationUrl` はテストやエージェントのナビゲーションをハンドルの [`baseUrl`](#app) に対して解決します。解決後の URL には以下の規則が適用されます。
+
 ```ts
-const { url } = resolveNavigationUrl('/cart', app.base);
+const base = normalizeBaseUrl('https://shop.example.com');
+const { url } = resolveNavigationUrl('/cart', base);
 ```
 
-- 任意の `http(s)` オリジンは許可されます（クリックでも同様に到達できるためです）。
+- ナビゲーションは任意の `http(s)` オリジンと完全一致の `about:blank` を許可します。
 - `file:` URL は、ベース自身がファイルであり、かつそのファイルのディレクトリ配下にあるファイル（ディレクトリ自体は不可）の場合にのみ許可されます。
 
 | スローするエラー | 条件 |
@@ -1571,9 +1561,10 @@ const { url } = resolveNavigationUrl('/cart', app.base);
 
 #### サイトのヘルパー
 
-`sameSite` は、URL が [`EngineApp.site`](#engineapp) のような登録可能ドメインのサイト上にあるかを判定します。
+`siteOf` はホスト名のサイト（登録可能ドメイン）を返し、`sameSite` は URL がアプリのサイトなどのサイト上にあるかを判定します。
 
 ```ts
+export function siteOf(hostname: string): string;
 export function sameSite(url: string | URL, site: string): boolean;
 ```
 
@@ -1733,6 +1724,14 @@ async tap(ref: NodeRef, call: EngineCall) {
 
 `translate` のデフォルトは `translateCallFailure` です。ランナーエラーと契約のどのコピーからの `EngineError` もそのまま保持し、`send` のルールを適用し、それ以外は `ENGINE_FAILURE`（入力送出済みなら `ACTION_MAY_HAVE_COMMITTED`）にします。プロトコルの「node is gone」など独自の失敗を持つエンジンは、それらを先に変換してから残りを `translateCallFailure` に渡してください。
 
+#### `validateRedactionValue`
+
+エンジンが `redactions()` から返す前に値を検証します。値が 6 つ以上の Unicode コードポイントを持つ文字列でない限り `INVALID_CONFIG` をスローします。エラーは `label` でフィールドを示し、値は省略します。
+
+```ts
+export function validateRedactionValue(value: unknown, label: string): asserts value is string;
+```
+
 #### `isSecret`
 
 背後にフィールドがないテキスト入力など、保護できないシークレットを拒否する必要があるメンバー向けに、`secrets.get()` のハンドルと文字列を区別します。
@@ -1807,7 +1806,7 @@ export interface EngineStorage {
 | [`startVideo(call)`](#videos) | `Promise<void>` |
 | [`stopVideo(call)`](#videos) | `Promise<readonly VideoSegment[]>` |
 
-`screenshot` は必須で、`image/png` 型の `Blob` として PNG を返します。ファイル名の決定と書き込みはハーネスが行います。スクリーンショットは秘匿済みである必要があり、機密フィールドは取得元でマスキングしてください。`options.fullPage` 指定時はビューポートスクリーンショットと同じ密度でページ全体を撮影し、`options.clip` が指定されていればページの CSS ピクセル単位で切り抜きます。ビューポート内だけでなくページ上のすべての機密フィールドをマスキングしてください。`fullPage` なしのビューポート `clip` はハーネスが切り抜きます。
+`screenshot` は必須で、`image/png` 型の `Blob` として PNG を返します。ファイル名の決定と書き込みはハーネスが行います。画面は描画されたとおりに撮影してください。`toHaveScreenshot` の `mask` はハーネス自身が塗りつぶします。`options.fullPage` 指定時はビューポートスクリーンショットと同じ密度でページ全体を撮影し、`options.clip` が指定されていればページの CSS ピクセル単位で切り抜きます。`fullPage` なしのビューポート `clip` はハーネスが切り抜きます。
 
 | スローするエラー | 条件 |
 | --- | --- |
@@ -1871,7 +1870,7 @@ export interface VideoLink {
 #### 秘匿
 
 - 動画はマスキングされず、`redaction: 'incomplete'` が付きます。
-- `download` イベントが報告するファイルはアプリのバイト列そのままです。セッションがシークレット値を知っている場合、ランナーはテキストファイル（`.txt`、`.csv`、`.json`、`.html`）を書き換えて `complete` とラベル付けします。
+- `download` イベントが報告するファイルはアプリのバイト列そのままです。セッションがシークレット値を知っている場合、ランナーは最大 16 MiB までのテキストファイル（`.txt`、`.csv`、`.json`、`.html`）内のシークレットを置き換えて `complete` とラベル付けします。
 - その他のダウンロードはバイト列をそのまま保持し、`redaction: 'incomplete'` が付きます。
 
 ### 拡張機能
@@ -2062,7 +2061,7 @@ screen: (screen) => ({
 
 #### アサーション
 
-ランナーの[ブラウザマッチャー](/reference/expect#browser-matchers)を有効にするには [`screens.url`](#screens) を実装します。ランナーは相対 URL を `app.url` に対して解決します。ベース URL のないウィンドウでは絶対 URL または正規表現を使ってください。
+ランナーの[ブラウザマッチャー](/reference/expect#browser-matchers)を有効にするには [`screens.url`](#screens) を実装します。ランナーは相対 URL をハンドルの `baseUrl` に対して解決します。ベース URL のないウィンドウでは絶対 URL または正規表現を使ってください。
 
 ウィンドウ一覧がプレースホルダーのタイトルを返す可能性がある場合は `screens.title` を実装してください。直接の読み取りとアサーションはどちらも同じフックを使い、各呼び出しで 1 回読み取ります。ナビゲーション中に値が一時的に取得できない場合はリトライ可能な `EngineError` をスローしてください。ランナーはアサーションタイムアウト内でリトライします。
 

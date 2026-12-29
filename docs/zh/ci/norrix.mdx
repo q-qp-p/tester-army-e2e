@@ -47,14 +47,14 @@ import { mobile } from '@e2e-dev/mobile';
 export default {
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [
-    { name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'org.example.myapp' } },
-    { name: 'android', engine: mobile({ platform: 'android' }), app: { bundleId: 'org.example.myapp' } },
+    { name: 'ios', engine: mobile({ platform: 'ios', app: { bundleId: 'org.example.myapp' } }) },
+    { name: 'android', engine: mobile({ platform: 'android', app: { bundleId: 'org.example.myapp' } }) },
   ],
   workers: 1,
 } satisfies E2EConfig;
 ```
 
-- Norrix 将每个测试目标的 `app.appPath` 设置为其构建。在 `mobile()` 中省略 `device`，即可使用 Norrix 启动的模拟器。
+- Norrix 会将每个 `mobile()` 引擎上的 `app.appPath` 设置为其构建。在 `mobile()` 中省略 `device`，即可使用 Norrix 启动的模拟器。
 - 为测试检查的元素设置 `testID`，并使用 `getByTestId` 查找它们。参阅[各框架的测试 ID](/mobile#test-ids-by-framework)。
 - Norrix 按组织、项目和平台在运行之间保留[回放缓存](/cache)，并向其中写入，尽管 CI 默认为只读。设置了 `cache: 'off'` 或自定义 `store` 的配置仍使用自身设置。
 

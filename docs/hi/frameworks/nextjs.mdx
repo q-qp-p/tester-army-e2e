@@ -41,7 +41,7 @@ bunx e2e init
 ```
 </CodeGroup>
 
-**Web (Playwright)** और एक मॉडल प्रोवाइडर चुनें। विज़ार्ड `e2e.config.ts`,
+**Web** और एक मॉडल प्रोवाइडर चुनें। विज़ार्ड `e2e.config.ts`,
 `tests/e2e-fixtures.ts` और `tests/example.e2e.ts` लिखता है, डिपेंडेंसी जोड़ता है,
 और `.e2e/` रन आउटपुट को `.gitignore` में जोड़ता है। हर चॉइस के लिए
 [क्विकस्टार्ट](/quickstart) देखें।
@@ -55,12 +55,13 @@ Found Next.js: the web target starts npm run dev on http://localhost:3000, and n
 
 ## कॉन्फ़िग से ऐप शुरू करें
 
-`app.command` आपका ऐप शुरू करती है और `app.url` से जवाब आने तक इंतज़ार करती
-है। `init` आपके पैकेज मैनेजर और डेव पोर्ट के हिसाब से टारगेट बनाता है। अगर आप
-इसे पहले से मौजूद कॉन्फ़िग में जोड़ रहे हैं, तो अपनी `agents` एंट्री बनाए रखें:
+एक [`server()`](/reference/config#server) सर्विस आपका ऐप शुरू करती है और जवाब
+आने तक इंतज़ार करती है, और टारगेट उसे `app: { service }` से खोलता है। `init`
+आपके पैकेज मैनेजर और डेव पोर्ट के हिसाब से सर्विस बनाता है। अगर आप इसे पहले से
+मौजूद कॉन्फ़िग में जोड़ रहे हैं, तो अपनी `agents` एंट्री बनाए रखें:
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { server, type E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 
 // e2e reads CI the same way: unset, '', '0', and 'false' mean a local run.
@@ -68,16 +69,13 @@ const ci = !['', '0', 'false'].includes(process.env.CI?.trim().toLowerCase() ?? 
 
 export default {
   // Keep the `agents` entry that `init` wrote.
-  targets: [{
-    engine: web(),
-    app: {
-      url: 'http://localhost:3000',
-      // CI serves the production build: run `next build` before `e2e run`.
-      command: ci
-        ? { executable: 'npm', args: ['run', 'start'] }
-        : { executable: 'npm', args: ['run', 'dev'], reuseExisting: true },
-    },
-  }],
+  services: {
+    // CI serves the production build: run `next build` before `e2e run`.
+    app: server(ci
+      ? { executable: 'npm', args: ['run', 'start'], port: 3000, host: 'localhost' }
+      : { executable: 'npm', args: ['run', 'dev'], port: 3000, host: 'localhost', reuseExisting: true }),
+  },
+  targets: [{ engine: web({ app: { service: 'app' } }) }],
 } satisfies E2EConfig;
 ```
 
@@ -85,7 +83,7 @@ export default {
   पहले से चल रहे डेव सर्वर को दोबारा इस्तेमाल करता है)।
 - **CI में**, e2e आपके प्रोडक्शन बिल्ड पर `next start` चलाता है (और
   `reuseExisting` को अनदेखा करता है)।
-- **पोर्ट मैचिंग:** `dev` और `start` दोनों को `app.url` वाले पोर्ट पर लिसन करना
+- **पोर्ट मैचिंग:** `dev` और `start` दोनों को सर्विस के `port` पर लिसन करना
   होगा (डिफ़ॉल्ट 3000 है)। अगर आपके `package.json` में `start` स्क्रिप्ट नहीं
   है या दोनों अलग-अलग पोर्ट इस्तेमाल करते हैं, तो `init` हर जगह `next dev` पर
   फ़ॉलबैक करता है।
@@ -106,7 +104,7 @@ bunx e2e run
 ```
 </CodeGroup>
 
-`command` के बाकी ऑप्शन, जैसे `log`, `env` और पोर्ट `0`, के लिए
+`server()` के बाकी ऑप्शन, जैसे `log` और `env`, के लिए
 [अपना ऐप शुरू करना](/web#starting-your-app) देखें।
 
 ## CI में चलाएँ
@@ -145,13 +143,12 @@ bunx e2e run
 <AccordionGroup>
 <Accordion title="पेज रेंडर होता है लेकिन कभी हाइड्रेट नहीं होता">
 Next.js 16 अपने डेव रिसोर्स के लिए आने वाली क्रॉस-ऑरिजिन रिक्वेस्ट रोक देता
-है। जब टारगेट `127.0.0.1` या `[::1]` खोलता है, जैसा
-[पोर्ट `0`](/web#let-the-runner-pick-the-port) करता है, तब भी `next dev`
+है। जब टारगेट `127.0.0.1` या `[::1]` खोलता है, तब भी `next dev`
 खुद को `localhost` ही मानता है। पेज रेंडर होता है, लोकेटर रिज़ॉल्व होते हैं
 और क्लिक भी लगते हैं, लेकिन कोई React हैंडलर नहीं चलता।
 
 टारगेट जो होस्ट खोलता है, उसे `allowedDevOrigins` में जोड़ें। जब `app.url`
-`http://[::1]:0` खोलता है, तो `'[::1]'` इस्तेमाल करें:
+`http://[::1]:3000` खोलता है, तो `'[::1]'` इस्तेमाल करें:
 
 ```ts title="next.config.ts"
 import type { NextConfig } from 'next';

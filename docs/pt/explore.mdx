@@ -81,7 +81,7 @@ capturada) virem achados com a linha do log como evidência. A ferramenta lê os
 erros e avisos do console, as exceções não capturadas, as requisições que
 falharam e as respostas HTTP de erro desde a última leitura, e pula a saída de
 `console.log` (que fica no relatório). Engines sem log do app informam isso ao
-agente na primeira leitura, e apps `file:` recusam a ferramenta. Veja
+agente na primeira leitura. Veja
 [`report.json`](/reference/reporters#report-json) para saber o que cada engine
 captura.
 
@@ -126,8 +126,8 @@ bunx e2e explore --session admin 'Explore the admin settings and find bugs'
 O explore roda só esse teste de preparação e restaura a sessão. O explorador
 sabe que o app começa com o login feito e não planeja nenhum passo de login.
 
-As capturas de tela mascaram o campo de senha. Um valor que o app mostra em
-qualquer outro lugar chega ao modelo. Veja
+As capturas de tela não são mascaradas. Um valor que o app exibe, como atrás de
+um botão para mostrar a senha, chega ao modelo. Veja
 [capturas de tela após o preenchimento de um segredo](/reference/security#screenshots-after-a-secret-fill).
 
 ## Explore a mudança de um pull request

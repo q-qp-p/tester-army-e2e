@@ -224,8 +224,8 @@ await agent.assert('the table lists {name}', { params: { name } });
 | `vision` | [`VisionMode`](#vision) | `false` |
 | `agent` | `string` | o agente do teste |
 
-`screenshot` controla a captura de tela com dados ocultados anexada como
-evidência depois do julgamento, quer ele passe, quer falhe.
+`screenshot` controla a captura de tela anexada como evidência depois do
+julgamento, quer ele passe, quer falhe.
 `vision` controla o que o modelo vê antes do julgamento. Nenhuma evidência é
 capturada com `screenshot: false`.
 
@@ -411,7 +411,7 @@ com Shift estende uma seleção.
 | `long_press({ target })` | `longPress` | Pressiona um nó e segura, para um menu ou uma ação de toque longo. |
 | `right_click({ target, modifiers? })` | `secondaryTap` | Clica com o botão direito em um nó para abrir o menu de contexto do nó. |
 | `hover({ target })` | `hover` | Move o ponteiro sobre um nó sem pressionar: menus que abrem com hover, flyouts, tooltips, controles que aparecem ao passar o mouse. |
-| `type({ target?, value, replace? })` | `fill`; sem `target`, `keyboard` | Substitui o valor do nó; sem um alvo, digita no que estiver em foco. |
+| `type({ target?, value, replace? })` | `fill` (mais `tap` e `keyboard` com `target` e `replace: false`); sem `target`, `keyboard` | Substitui o valor do nó por padrão (`replace` omitido ou `true`). `replace` só é oferecido em engines com `keyboard`; com `target` e `replace: false`, toca no centro do nó pelo id e insere onde o toque posiciona o cursor (falhando com `UNSUPPORTED_CAPABILITY` se faltar `tap`). Sem um alvo, digita no que estiver em foco. |
 | `type_param({ target, param })` | `fill` | Preenche o nó com um valor de entrada novo e público, indicado pelo JSON Pointer exato dele, como `/owners/0/email`. |
 | `type_secret({ target, name })` | `fill` | Preenche um segredo declarado nos parâmetros do passo. Em um passo que não declara nenhum, não preenche nada. |
 | `press({ target?, key, times? })` | `press`; sem `target`, `keyboard` | Envia uma tecla a um nó ou ao controle em foco, até 20 vezes em uma chamada. Cada pressionamento é uma ação; com um alvo, o primeiro pressionamento vai para o nó e os demais vão para o que estiver em foco, então um `Tab` repetido continua avançando. |
@@ -447,9 +447,19 @@ com Shift estende uma seleção.
 Em engines com teclado, incluindo as engines de navegador e de dispositivo,
 `type` e `press` podem omitir `target` para agir no campo em foco. `type`
 então insere o texto na posição do cursor; `replace: true` limpa o campo
-antes. A engine de navegador rejeita a digitação quando só a própria página ou
-um campo somente leitura tem o foco, e rejeita `replace: true` quando nenhum
-campo editável tem o foco, também dentro de shadow roots e frames.
+antes. `replace` só é oferecido no schema em engines com teclado (sem suporte
+a teclado, passar `replace` falha na validação do schema com
+`INVALID_ARGUMENT`). Com `target`, `type` substitui o valor do nó por padrão
+(`replace` omitido ou `true`); passar `replace: false` toca no centro do alvo
+pelo id e insere onde o toque posiciona o cursor em vez disso, exigindo suporte
+a `tap` (`UNSUPPORTED_CAPABILITY` caso contrário). Como tocar pelo id acerta o
+centro do nó (que pode cair no meio do texto em um campo longo ou de várias
+linhas), omita `target` para manter a posição atual do cursor sem tocar de novo
+ou, em engines com suporte a toque em ponto solto, chame `tap_at` seguido de
+`type` sem `target` para posicionar o cursor com exatidão. A engine de navegador
+rejeita a digitação quando só a própria página ou um campo somente leitura tem
+o foco, e rejeita `replace: true` quando nenhum campo editável tem o foco,
+também dentro de shadow roots e frames.
 
 Quando a engine informa um texto selecionado dentro do campo em foco, a tela
 que o modelo lê mostra esse texto como `selection="..."` depois do valor. A
@@ -485,12 +495,12 @@ O agente embutido oferece estas ferramentas:
 
 | Ferramenta | O que faz |
 | --- | --- |
-| `screenshot()` | Retorna uma captura de tela mascarada do viewport e inclui uma captura nova depois de cada ação seguinte no passo. |
+| `screenshot()` | Retorna uma captura de tela do viewport e inclui uma captura nova depois de cada ação seguinte no passo. |
 | `tap_at({ x, y })` | Toca nas coordenadas. Em uma engine que não consegue, toca no controle listado no ponto pelo id do nó. |
 | `hover_at({ x, y })` | Move o ponteiro para as coordenadas. Em uma engine que não consegue, passa o ponteiro sobre o controle listado no ponto pelo id do nó. Precisa de `hover` como ação ou como tipo de ponteiro. |
 | `drag_at({ x, y, to_x, to_y })` | Arrasta de um ponto ao outro, para uma forma em um canvas ou um alfinete em um mapa. Em uma engine que não consegue, arrasta pelo id do nó quando os pontos caem em dois controles listados diferentes. Precisa de `dragTo` como ação ou como tipo de ponteiro. |
 | `swipe_at({ x, y, to_x, to_y })` | Desliza um dedo de um ponto ao outro, para revelar uma ação de uma linha, mover um card ou fechar um painel. Oferecido em uma engine com o tipo de ponteiro `swipeTo` e sem o `dragTo`, como um dispositivo. |
-| `type_at({ x, y, value, replace? })` | Substitui o valor de um campo listado. Para um campo não listado, toca para focar e digita na posição do cursor, a menos que `replace` esteja definido. Campos não listados exigem suporte a teclado. |
+| `type_at({ x, y, value, replace? })` | Age pelo id sobre um campo listado sob o ponto, substituindo o valor dele, a menos que `replace` seja `false` (o que toca no centro do controle pelo id em vez de em `(x, y)` e insere onde esse toque posiciona o cursor; exige `tap` e `keyboard`). Para um campo não listado, toca no ponto para focar e digita na posição do cursor, a menos que `replace` esteja definido. Campos não listados exigem suporte a teclado. |
 | `press_at({ x, y, key })` | Envia uma tecla ao controle no ponto. Se nenhum controle estiver listado, toca para focar e usa o teclado da engine. |
 | `select_at({ x, y, value })` | Seleciona uma opção pelo rótulo visível no controle no ponto. |
 
@@ -520,11 +530,10 @@ O agente embutido oferece estas ferramentas:
 - Um passo que enviou pixels registra `visionInput: true` e
   `metrics.pixelBytes`.
 
-Se a captura semântica estoura o tempo limite, uma engine que prova o
-mascaramento de forma independente pode retornar uma captura de tela nova com
-um aviso de árvore indisponível, e `act` continua a partir dessa captura. O
-replay do trace é interrompido, e o passo não pode gravar uma nova entrada de
-trace, mesmo que a árvore se recupere depois.
+Se a captura semântica estoura o tempo limite, uma engine pode retornar uma
+captura de tela nova com um aviso de árvore indisponível, e `act` continua a
+partir dessa captura. O replay do trace é interrompido, e o passo não pode
+gravar uma nova entrada de trace, mesmo que a árvore se recupere depois.
 
 ## Visão
 
@@ -541,8 +550,8 @@ await agent.assert('no overlay covers the checkout form', { vision: 'only' }); /
 | `vision` | Evidências enviadas ao juiz |
 | --- | --- |
 | `false`, o padrão | Árvore semântica |
-| `true` | Árvore semântica e uma captura de tela mascarada |
-| `'only'` | Só a captura de tela mascarada, sem árvore nem localização |
+| `true` | Árvore semântica e uma captura de tela |
+| `'only'` | Só a captura de tela, sem árvore nem localização |
 
 Use `'only'` para verificações visuais, como se um overlay cobre um
 formulário ou se um gráfico parece correto. As capturas de tela mostram o
@@ -552,18 +561,17 @@ A árvore semântica da engine de navegador deixa de fora o conteúdo de um
 [frame de outro site](/reference/web#framelocator). Para julgar esse
 conteúdo, use `true` ou `'only'`.
 
-Os pixels são retidos, e a árvore é enviada sozinha, quando:
+Quando a engine não consegue capturar pixels (`UNSUPPORTED_CAPABILITY`), a
+árvore é enviada sozinha. No modo `'only'`, isso falha com `POLICY_DENIED` em
+vez disso.
 
-- a engine mascarou menos regiões do que os campos seguros que observou
-  (`MASKING_UNPROVEN`), ou
-- a engine não consegue capturar pixels (`UNSUPPORTED_CAPABILITY`).
-
-No modo `'only'`, esses casos falham com `POLICY_DENIED` em vez disso.
+As capturas de tela não são mascaradas. Veja
+[capturas de tela após o preenchimento de um segredo](/reference/security#screenshots-after-a-secret-fill).
 
 Com `vision: true` ou `'only'`, uma falha recuperável da captura semântica
-pode usar uma captura de tela nova quando a engine prova o mascaramento de
-forma independente. Com `vision: false`, a falha de captura interrompe o
-julgamento antes de qualquer chamada ao modelo.
+pode usar uma captura de tela nova quando a engine suporta isso. Com
+`vision: false`, a falha de captura interrompe o julgamento antes de qualquer
+chamada ao modelo.
 
 Se a captura falha antes de um julgamento, o relatório registra zero chamadas
 ao modelo e omite `observationRevision` e `explanation`. O erro do passo
