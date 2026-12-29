@@ -248,12 +248,12 @@ describe('installBrowsers', () => {
     expect(download.mock.calls[0]![0]).toMatch(new RegExp(`^${base.replaceAll('.', '\\.')}/chrome-for-testing-public/${VERSION.replaceAll('.', '\\.')}/([\\w-]+)/chrome-headless-shell-\\1\\.zip$`));
   });
 
-  it.each(['mirror.corp.example', 'ftp://mirror.corp.example', 'https://user:hunter2@mirror.corp.example', 'https://mirror.corp.example/?token=hunter2'])('refuses E2E_DOWNLOAD_HOST=%s before any download, without echoing it', async (configured) => {
+  it.each(['mirror.corp.example', 'ftp://mirror.corp.example', 'https://user:hunter2@mirror.corp.example', 'https://mirror.corp.example/?token=hunter2'])('refuses E2E_DOWNLOAD_HOST=%s in the install and in doctor before any download, without echoing it', async (configured) => {
     env['E2E_DOWNLOAD_HOST'] = configured;
     const download = serve((url) => archiveFor(url));
-    await expect(installBrowsers(['chromium'], context())).rejects.toMatchObject({
-      code: 'INVALID_CONFIG', category: 'configuration', message: expect.stringMatching(/^E2E_DOWNLOAD_HOST must be an http(?!.*hunter2)/),
-    });
+    const message = expect.stringMatching(/^E2E_DOWNLOAD_HOST must be an http(?!.*hunter2)/);
+    await expect(installBrowsers(['chromium'], context())).rejects.toMatchObject({ code: 'INVALID_CONFIG', category: 'configuration', message });
+    expect(await browserCheck('chromium', env, false)).toEqual([{ id: 'browser', status: 'fail', message }]);
     expect(download).not.toHaveBeenCalled();
   });
 

@@ -161,6 +161,11 @@ export async function browserCheck(
   const build = browserBuild(name, env, headed);
   if (build === undefined) return [{ id: 'browser', status: 'fail', message: unsupportedPlatform(name) }];
   if (!await isInstalled(name)) {
+    try {
+      downloadUrl(build.url, env);
+    } catch (error) {
+      return [{ id: 'browser', status: 'fail', message: message(error) }];
+    }
     return [
       {
         id: 'browser',
