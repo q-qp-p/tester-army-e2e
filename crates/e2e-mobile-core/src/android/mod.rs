@@ -27,7 +27,7 @@ use agent::Agent;
 pub(crate) use apksim::Apksim;
 use control::StandIn;
 use input::{Screen, keycode};
-use protocol::{Arguments, Hello, Operation, Reader, Tree};
+use protocol::{Arguments, Hello, KeyGoal, Operation, Reader, Tree};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use tree::{Gap, Geometry};
@@ -410,7 +410,7 @@ impl MobileSession for AndroidSession {
     }
 
     fn back(&mut self, call: &Call) -> Outcome<()> {
-        self.changing(|session| session.agent.key(keycode::BACK, 0, call))
+        self.changing(|session| session.agent.key(keycode::BACK, 0, KeyGoal::Focus, call))
     }
 
     fn home(&mut self, call: &Call) -> Outcome<()> {

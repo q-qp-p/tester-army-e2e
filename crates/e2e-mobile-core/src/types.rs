@@ -458,6 +458,9 @@ pub struct NodeTarget {
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
     pub secure: bool,
+    /// The app the element is in. One that looks the same in another app is another element.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundle_id: Option<String>,
     /// The texts shown inside an element that nothing of its own tells from others. One that shows others is another element.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<Vec<String>>,
@@ -475,20 +478,22 @@ pub struct NodeTargetParent {
 }
 
 impl NodeTarget {
-    pub fn is_like(&self, node: &RawNode) -> bool {
-        node.role == self.role && node.identifier == self.identifier && node.label == self.label && (node.secure || !self.secure)
+    /// `app` is the snapshot's, which owns the nodes that name no other.
+    pub fn is_like(&self, node: &RawNode, app: Option<&str>) -> bool {
+        let is_in_app = self.bundle_id.is_none() || self.bundle_id.as_deref() == node.bundle_id.as_deref().or(app);
+        is_in_app && node.role == self.role && node.identifier == self.identifier && node.label == self.label && (node.secure || !self.secure)
     }
 
-    /// The node that is this element in a newer snapshot: the same role, identifier, label, and content, a password field if it
+    /// The node that is this element in a newer snapshot: the same app, role, identifier, label, and content, a password field if it
     /// was one, and the nearest one when several match, as the rows of a list do.
-    pub fn find<'a>(&self, nodes: &'a [RawNode]) -> Option<&'a RawNode> {
+    pub fn find<'a>(&self, nodes: &'a [RawNode], app: Option<&str>) -> Option<&'a RawNode> {
         let from = self.rect.center();
         let distance = |node: &RawNode| (node.rect.center().x - from.x).hypot(node.rect.center().y - from.y);
         let nearest = |a: &&RawNode, b: &&RawNode| distance(a).total_cmp(&distance(b));
         let shows_content = |at: usize| self.content.as_ref().is_none_or(|content| content.iter().map(String::as_str).eq(content_of(&nodes[at..])));
-        let matches = |node: &&RawNode| self.is_like(node);
+        let matches = |node: &&RawNode| self.is_like(node, app);
         let Some(parent) = &self.parent else {
-            return nodes.iter().enumerate().filter(|(at, node)| self.is_like(node) && shows_content(*at)).map(|(_, node)| node).min_by(nearest);
+            return nodes.iter().enumerate().filter(|(at, node)| self.is_like(node, app) && shows_content(*at)).map(|(_, node)| node).min_by(nearest);
         };
         let mut scopes = Vec::new();
         nodes

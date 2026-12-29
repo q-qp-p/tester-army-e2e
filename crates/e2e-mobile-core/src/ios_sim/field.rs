@@ -290,7 +290,8 @@ impl Target {
     fn has_focus(&self, elements: &[Element]) -> bool {
         match self {
             Self::Named(named) => named.find(elements).is_some(),
-            Self::Hidden => focused(elements).is_none(),
+            // The screen of an app has at least the app. One with nothing is of another app.
+            Self::Hidden => !elements.is_empty() && focused(elements).is_none(),
         }
     }
 }
@@ -384,7 +385,9 @@ pub trait Keyboard: Sized {
     /// Deletes the last line. Needs no Shift.
     fn delete_line(&mut self, call: &Call) -> Outcome<()>;
     fn backspace(&mut self, call: &Call) -> Outcome<()>;
-    fn type_keys(&mut self, text: impl Iterator<Item = char>, pace: Duration, call: &Call) -> Outcome<()>;
+    fn type_key(&mut self, key: char, pace: Duration, call: &Call) -> Outcome<()>;
+    /// Whether the app that gets filled is still in front. Always when none is.
+    fn is_in_front(&mut self, call: &Call) -> Outcome<bool>;
     /// Pastes the text, and puts back what the clipboard held.
     fn paste(&mut self, text: &str, target: Option<&Target>, call: &Call) -> Outcome<()>;
     /// Whether the system ignores Shift right now.
@@ -478,6 +481,18 @@ pub trait Keyboard: Sized {
         })
     }
 
+    /// Keys go to whichever app is in front, so each that changes a text comes after this.
+    fn need_front(&mut self, call: &Call) -> Outcome<()> {
+        if self.is_in_front(call)? { Ok(()) } else { Err(lost_focus(call)) }
+    }
+
+    fn type_keys(&mut self, mut text: impl Iterator<Item = char>, pace: Duration, call: &Call) -> Outcome<()> {
+        text.try_for_each(|key| {
+            self.need_front(call)?;
+            self.type_key(key, pace, call)
+        })
+    }
+
     /// Replaces what the field holds, which has the focus.
     fn fill_field(&mut self, text: &str, params: &FillParams, on: &Focused, call: &Call) -> Outcome<()> {
         let (field, target) = (on.field.as_ref(), &on.target);
@@ -494,6 +509,7 @@ pub trait Keyboard: Sized {
 
     /// Deletes what a field with a single line holds, and answers whether it is empty then. An app may keep its text.
     fn empties(&mut self, target: &Target, call: &Call) -> Outcome<bool> {
+        self.need_front(call)?;
         self.delete_line(call)?;
         self.until(Duration::from_millis(200), call, |state, call| {
             let Target::Named(named) = target else { return Ok(false) };
@@ -506,6 +522,7 @@ pub trait Keyboard: Sized {
         let (field, target) = (on.field.as_ref(), &on.target);
         let pastes = needs_paste(text, params.sensitive, params.key_delay_ms);
         if filled {
+            self.need_front(call)?;
             self.select_all(call)?;
             if text.is_empty() || pastes || field.is_none_or(Element::is_secure) {
                 self.clear(target, call)?;
@@ -581,6 +598,7 @@ pub trait Keyboard: Sized {
             }
             (slowly, unsent) = (true, "");
             let again = |state: &mut Self| {
+                state.need_front(call)?;
                 state.select_all(call)?;
                 let left = state.empty(named, call)?;
                 Ok((left, state.enter(text, target, params.sensitive, Instant::now(), pace.max(SLOW_PACE), call)?))
@@ -761,13 +779,14 @@ pub trait Keyboard: Sized {
 
     /// Deletes what is selected, and waits until the field is empty.
     fn clear(&mut self, target: &Target, call: &Call) -> Outcome<()> {
+        self.need_front(call)?;
         self.backspace(call)?;
         let empty = self.until(Duration::from_secs(1), call, |state, call| {
             let elements = state.shown(call)?;
             match target {
                 Target::Named(named) => named.find(&elements).map(|field| !field.is_filled()).ok_or_else(|| lost_focus(call)),
-                Target::Hidden if focused(&elements).is_some() => Err(lost_focus(call)),
-                Target::Hidden => Ok(true),
+                Target::Hidden if target.has_focus(&elements) => Ok(true),
+                Target::Hidden => Err(lost_focus(call)),
             }
         })?;
         if empty { Ok(()) } else { Err(DriverFailure::engine("the field did not clear")) }
@@ -781,6 +800,7 @@ pub trait Keyboard: Sized {
             named.find(&elements).map(|field| held_by(field).to_owned()).ok_or_else(|| lost_focus(call))
         };
         let before = value(self, call)?;
+        self.need_front(call)?;
         self.backspace(call)?;
         let (mut now, mut since) = (before.clone(), None);
         let emptied = self.until(Duration::from_secs(1), call, |state, call| {
@@ -952,6 +972,10 @@ mod tests {
         /// Vertical offset applied to all fields, simulating a banner pushing the form down.
         shift: f64,
         keyboard: bool,
+        /// Whether another app is in front, so that nothing of this one shows.
+        is_away: bool,
+        /// The number of keys after which another app comes to the front.
+        leaves_after: Option<usize>,
         /// Whether the second field is beside the first one, as one for the next digit of a code is.
         in_a_row: bool,
     }
@@ -977,6 +1001,8 @@ mod tests {
                 placeholder: "",
                 shift: 0.0,
                 keyboard: true,
+                is_away: false,
+                leaves_after: None,
                 in_a_row: false,
             }
         }
@@ -1046,7 +1072,7 @@ mod tests {
 
     impl Keyboard for Form {
         fn shown(&mut self, _call: &Call) -> Outcome<Vec<Element>> {
-            let elements = self.elements();
+            let elements = if self.is_away { Vec::new() } else { self.elements() };
             self.focus = self.moves_to.take().unwrap_or(self.focus);
             if self.values[0].is_empty()
                 && let Some(value) = &self.put_back
@@ -1080,14 +1106,17 @@ mod tests {
             Ok(())
         }
 
-        fn type_keys(&mut self, text: impl Iterator<Item = char>, _pace: Duration, _call: &Call) -> Outcome<()> {
-            for char in text {
-                if self.loses != Some(self.keys) {
-                    self.change(|value| value.push(char));
-                }
-                self.keys += 1;
+        fn type_key(&mut self, key: char, _pace: Duration, _call: &Call) -> Outcome<()> {
+            if self.loses != Some(self.keys) {
+                self.change(|value| value.push(key));
             }
+            self.keys += 1;
+            self.is_away |= self.leaves_after == Some(self.keys);
             Ok(())
+        }
+
+        fn is_in_front(&mut self, _call: &Call) -> Outcome<bool> {
+            Ok(!self.is_away)
         }
 
         fn paste(&mut self, _text: &str, _target: Option<&Target>, _call: &Call) -> Outcome<()> {
@@ -1357,6 +1386,30 @@ mod tests {
         let mut form = Form { focus: 1, in_a_row: true, ..Form::holding("5") };
         form.follow_all("567", "67", &named, Duration::ZERO, &call).expect("the second field takes the rest");
         assert_eq!(form.values, ["5".to_owned(), "67".to_owned()]);
+    }
+
+    #[test]
+    fn a_field_that_hides_gets_no_key_once_another_app_is_in_front() {
+        let call = Call::new("fill", Duration::from_secs(60), CancelToken::default());
+        Form { focus: 9, ..Form::holding("") }.confirm(&Target::Hidden, &call).expect("no other field has the focus");
+        let on = Focused { field: None, target: Target::Hidden, newly: true };
+        let params = FillParams { point: Point { x: 0.0, y: 0.0 }, target: None, text: "Ada".into(), sensitive: false, key_delay_ms: None };
+        // Shift is confirmed at first, and what is selected is deleted without it.
+        for drops_shift in [true, false] {
+            let mut form = Form { is_away: true, drops_shift, ..Form::holding("") };
+            let failure = form.fill_field("Ada", &params, &on, &call).expect_err("the field is not on the screen");
+            assert_eq!((failure.code, form.keys), (DriverErrorCode::ElementNotActionable, 0));
+        }
+    }
+
+    #[test]
+    fn a_plain_text_stops_at_the_key_before_which_another_app_came_to_the_front() {
+        // A code with a field for each digit waits for each key to show, which none does in the other app.
+        for (text, in_a_row) in [("Ada Lovelace", false), ("1234", true)] {
+            let mut form = Form { leaves_after: Some(2), in_a_row, ..Form::holding("") };
+            let failure = form.fill(text).expect_err("the rest would go to the other app");
+            assert_eq!((failure.code, form.keys), (DriverErrorCode::ElementNotActionable, 2), "{text}");
+        }
     }
 
     #[test]

@@ -63,7 +63,7 @@ describe('perform', () => {
     ]);
     expect(h.fake.of('tap', before)[0]).toEqual({
       point: { x: 195, y: 142 },
-      target: { role: 'Cell', identifier: 'ABOUT', label: 'About', rect: { x: 0, y: 120, width: 390, height: 44 } },
+      target: { role: 'Cell', identifier: 'ABOUT', label: 'About', rect: { x: 0, y: 120, width: 390, height: 44 }, bundleId: SETTINGS_ID },
     });
     expect(h.fake.of('settle', before)).not.toHaveLength(0);
     expect(h.fake.calls.every(({ signal }) => signal instanceof AbortSignal)).toBe(true);
@@ -125,6 +125,27 @@ describe('perform', () => {
     });
     await h.handle.perform!(code.ref, { kind: 'press', key: 'Backspace' }, operation());
     expect(h.fake.sent(before).slice(1)).toEqual([['tap', 'Code'], ['pressKey', { key: 'Backspace' }]]);
+  });
+
+  it('sends no key when a tap brings up another app with a focused field in the same place', async () => {
+    autoAdvanceTimers();
+    let appBundleId = 'com.example.shop';
+    const h = harness();
+    h.fake.respond('snapshot', () => ({
+      appBundleId,
+      nodes: [
+        { depth: 0, role: 'Application' },
+        { depth: 1, role: 'TextField', label: 'Code', focused: appBundleId === 'com.example.bank', rect: { x: 0, y: 100, width: 390, height: 44 } },
+      ],
+    }));
+    await openHandle(h);
+    const code = await observed(h, 'Code');
+    h.fake.respond('tap', () => {
+      appBundleId = 'com.example.bank';
+    });
+    const before = h.fake.calls.length;
+    await expect(h.handle.perform!(code.ref, { kind: 'press', key: 'a' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+    expect(h.fake.sent(before)).toEqual([['tap', 'Code']]);
   });
 
   it('refuses Backspace on a control that is not a text field, so it cannot delete from the field that kept focus', async () => {

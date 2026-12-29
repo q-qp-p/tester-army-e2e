@@ -89,7 +89,7 @@ impl Geometry {
 }
 
 /// The app the snapshot is about: the one in the active window, or the one under a prompt that took it over.
-fn app_of(windows: &[Window]) -> Option<&str> {
+pub fn app_of(windows: &[Window]) -> Option<&str> {
     let is_app = |window: &Window| window.kind == APPLICATION && !window.nodes.is_empty();
     let is_prompt = |window: &Window| package(window).is_some_and(|package| PROMPTS.contains(&package));
     let active = windows.iter().find(|window| window.active && !window.nodes.is_empty());

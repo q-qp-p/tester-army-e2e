@@ -3,7 +3,7 @@
 use super::adb::{Device, Shell, quote, said};
 use super::console::{Console, Posture, port_of};
 use super::input::{Screen, keycode};
-use super::protocol::{Arguments, LockState, Operation, Reader};
+use super::protocol::{Arguments, KeyGoal, LockState, Operation, Reader};
 use super::tree::PROMPTS;
 use super::{AndroidSession, CLEANUP, confirm};
 use crate::call::Call;
@@ -330,7 +330,7 @@ impl AndroidSession {
 
     /// Android goes home a moment after it took the key, and the app stays in front until then.
     pub(super) fn go_home(&mut self, call: &Call) -> Outcome<()> {
-        self.agent.key(keycode::HOME, 0, call)?;
+        self.agent.key(keycode::HOME, 0, KeyGoal::Focus, call)?;
         let missing = DriverFailure::engine(format!("{}: the home screen did not show", call.label())).with_hint("unlock the device first, if it is locked");
         confirm(call, SHOWS, POLL, missing, || Ok(self.foreground(call)?.is_home))
     }
@@ -713,7 +713,7 @@ impl AndroidSession {
             return Err(DriverFailure::unsupported(format!("{}: the device's screen lock is set to None, so nothing locks it", call.label()))
                 .with_hint("set the screen lock to Swipe in Settings > Security"));
         }
-        self.agent.key(keycode::SLEEP, 0, call)?;
+        self.agent.key(keycode::SLEEP, 0, KeyGoal::Focus, call)?;
         // A lock with a credential may wait for its "lock after screen timeout" first, up to a minute.
         let waiting = Duration::from_secs(65);
         let missing = DriverFailure::engine(format!("{}: the display is off, but Android still reports the screen unlocked", call.label()));
@@ -721,7 +721,7 @@ impl AndroidSession {
     }
 
     fn wake(&mut self, call: &Call) -> Outcome<()> {
-        self.agent.key(keycode::WAKEUP, 0, call)?;
+        self.agent.key(keycode::WAKEUP, 0, KeyGoal::Focus, call)?;
         self.device.cmd(&["window", "dismiss-keyguard"], call).map(drop).map_err(DriverFailure::delivered)
     }
 

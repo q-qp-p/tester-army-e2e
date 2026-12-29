@@ -13,6 +13,7 @@ use crate::types::*;
 use crate::typing::{Kept, incomplete, kept};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::cell::Cell;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -212,7 +213,7 @@ impl Session {
             if !std::mem::take(&mut read) {
                 screen = self.look(call)?;
             }
-            Ok(target.find(&screen.nodes).map(Seen::from))
+            Ok(target.find(&screen.nodes, screen.app_bundle_id.as_deref()).map(Seen::from))
         })?;
         if tree::is_presented(&screen.nodes, rect) {
             // The picture only says when, so one that cannot be read is no reason not to tap.
@@ -278,18 +279,30 @@ impl Session {
     /// Taps a field until it has the focus, and answers the screen then. An app that still loads loses the first tap, and a
     /// second one on a field only moves its caret. A secret goes to the field at the point and to no other.
     fn focus(&mut self, before: &RawSnapshot, point: Point, sensitive: bool, call: &Call) -> Outcome<RawSnapshot> {
-        let had = in_focus(before).map(|at| Naming::of(&before.nodes, at));
-        let wanted = field_at(before, point).map(|at| Naming::of(&before.nodes, at));
+        let had = in_focus(before).map(|at| Naming::of(before, at));
+        let aimed = app_of(before, before.nodes.iter().rposition(|node| node.rect.contains(point)));
+        let wanted = field_at(before, point).map(|at| Naming::of(before, at));
         // The app may hand the focus to another field than the one at the point, as a search bar does. A field that had it
         // all along got it from no tap.
+        let is_away = Cell::new(false);
         let focused = |screen: &RawSnapshot| {
-            let has = in_focus(screen).map(|at| Naming::of(&screen.nodes, at))?;
+            is_away.set(screen.app_bundle_id != before.app_bundle_id);
+            if is_away.get() {
+                return None;
+            }
+            let has = Naming::of(screen, in_focus(screen)?);
+            let is_new = had.as_ref() != Some(&has);
+            if has.app.as_deref() != aimed {
+                is_away.set(is_new);
+                return None;
+            }
             let right = wanted.as_ref() == Some(&has);
-            (had.as_ref() != Some(&has) || right).then(|| (right, screen.clone()))
+            (is_new || right).then(|| (right, screen.clone()))
         };
         self.touch(point, call)?;
         let mut found = after_input(self.watch(FOCUS, call, focused))?;
-        if found.is_none() {
+        // Another app that came to the front gets no tap that is not for it.
+        if found.is_none() && !is_away.get() {
             after_input(self.touch(point, call))?;
             found = after_input(self.watch(FOCUS, call, focused))?;
         }
@@ -560,24 +573,36 @@ fn in_focus(screen: &RawSnapshot) -> Option<usize> {
     screen.nodes.iter().rposition(|node| node.focused && !node.on_keyboard)
 }
 
+/// The app an element is of: a system alert is SpringBoard's, over the app that the screen is about.
+fn app_of(screen: &RawSnapshot, at: Option<usize>) -> Option<&str> {
+    at.and_then(|at| screen.nodes[at].bundle_id.as_deref()).or(screen.app_bundle_id.as_deref())
+}
+
 /// What an element is called, which it keeps while it moves and its text changes.
 #[derive(Debug, PartialEq)]
 struct Naming {
+    app: Option<String>,
     role: String,
     identifier: Option<String>,
     label: Option<String>,
     placeholder: Option<String>,
-    /// Its place among the elements that are called the same.
+    /// Its place among the elements of its app that are called the same.
     position: usize,
 }
 
 impl Naming {
-    fn of(nodes: &[RawNode], at: usize) -> Self {
+    fn of(screen: &RawSnapshot, at: usize) -> Self {
+        let nodes = &screen.nodes;
         let node = &nodes[at];
         let alike = |other: &&RawNode| {
-            other.role == node.role && other.identifier == node.identifier && other.label == node.label && other.placeholder == node.placeholder
+            other.bundle_id == node.bundle_id
+                && other.role == node.role
+                && other.identifier == node.identifier
+                && other.label == node.label
+                && other.placeholder == node.placeholder
         };
         Self {
+            app: app_of(screen, Some(at)).map(str::to_owned),
             role: node.role.clone(),
             identifier: node.identifier.clone(),
             label: node.label.clone(),
@@ -588,7 +613,9 @@ impl Naming {
 }
 
 /// The field that a text goes into, told from every other one for as long as it keeps the focus.
+#[derive(PartialEq)]
 struct Filled {
+    app: Option<String>,
     /// What had the focus when the text was typed: the field, or something around it.
     holder: Option<Naming>,
     point: Point,
@@ -596,13 +623,14 @@ struct Filled {
 
 impl Filled {
     fn of(screen: &RawSnapshot, point: Point) -> Self {
-        Self { holder: in_focus(screen).map(|at| Naming::of(&screen.nodes, at)), point }
+        let holder = in_focus(screen);
+        let app = app_of(screen, holder.or_else(|| field_at(screen, point)));
+        Self { app: app.map(str::to_owned), holder: holder.map(|at| Naming::of(screen, at)), point }
     }
 
     /// The field on a later screen, and `None` once something else has the focus, or nothing.
     fn find<'a>(&self, screen: &'a RawSnapshot) -> Option<&'a RawNode> {
-        let holder = in_focus(screen).map(|at| Naming::of(&screen.nodes, at));
-        if holder == self.holder { active_field(screen, self.point) } else { None }
+        if Self::of(screen, self.point) == *self { active_field(screen, self.point) } else { None }
     }
 }
 
@@ -615,7 +643,7 @@ fn takes_none(call: &Call) -> DriverFailure {
 fn is_meant(screen: &RawSnapshot, point: Point, params: &FillParams) -> bool {
     let Some(target) = &params.target else { return true };
     let nodes = &screen.nodes;
-    let Some(found) = target.find(nodes).filter(|found| found.rect.contains(point)) else { return false };
+    let Some(found) = target.find(nodes, screen.app_bundle_id.as_deref()).filter(|found| found.rect.contains(point)) else { return false };
     if !params.sensitive {
         return true;
     }
@@ -1013,6 +1041,7 @@ impl MobileSession for Session {
             rect: buttons[chosen].rect,
             parent: None,
             secure: false,
+            bundle_id: None,
             content: None,
         };
         let shown = alert_text(&screen);

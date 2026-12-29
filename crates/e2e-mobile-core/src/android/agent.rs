@@ -2,7 +2,7 @@
 
 use super::adb::{Device, Shell, Socket};
 use super::artifacts;
-use super::protocol::{self, Arguments, Hello, Operation, Reader, Refusal, Reply, Tree};
+use super::protocol::{self, Arguments, Hello, KeyGoal, Operation, Reader, Refusal, Reply, Tree};
 use super::tree::{fold_roles, hide_faded_drawings};
 use crate::call::Call;
 use crate::types::{DriverErrorCode, DriverFailure, Outcome};
@@ -239,8 +239,8 @@ impl Agent {
         Reader::new(&answer).tree().map(fold_roles).map(hide_faded_drawings)
     }
 
-    pub fn key(&mut self, code: i32, meta: i32, call: &Call) -> Outcome<()> {
-        self.request(Operation::Key, &Arguments::default().int(code).int(meta), call).map(drop)
+    pub fn key(&mut self, code: i32, meta: i32, goal: KeyGoal, call: &Call) -> Outcome<()> {
+        self.request(Operation::Key, &Arguments::default().int(code).int(meta).int(goal as i32), call).map(drop)
     }
 }
 

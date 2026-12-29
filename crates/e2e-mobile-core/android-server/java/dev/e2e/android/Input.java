@@ -5,6 +5,7 @@ import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.TextUtils;
 import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.KeyCharacterMap;
@@ -19,6 +20,8 @@ import java.util.Set;
 /** Touches, keys, and text. */
 final class Input {
   private static final int ASYNC = 0, WAIT_FOR_FINISH = 2;
+  /** What keys may go to besides whatever has the focus: the app of the field that is filled, or that field alone. */
+  private static final int FILLED_APP = 1, HANDED_FIELD = 2;
   /** One move per frame of a 120 Hz screen. */
   private static final int MOVE_MS = 8;
   /**
@@ -43,6 +46,8 @@ final class Input {
   private boolean direct = true;
   /** The one field a secret may go into: the one the last secret fill gave the focus, or found it in. */
   private AccessibilityNodeInfo handed;
+  /** The app of the field that the last fill gave the focus, or found it in. */
+  private CharSequence filled;
 
   Input(UiAutomation ui, Screen screen, Nodes nodes) {
     this.ui = ui;
@@ -149,8 +154,9 @@ final class Input {
     }
   }
 
-  void key(int code, int meta) throws Exception {
+  void key(int code, int meta, int goal) throws Exception {
     afterEdit();
+    if (goal == FILLED_APP) requireFilledApp();
     long down = SystemClock.uptimeMillis();
     for (int action : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
       KeyEvent event = new KeyEvent(
@@ -160,10 +166,12 @@ final class Input {
   }
 
   /** A secret's keys each wait for the one before, since any of them can make the app move the focus on. */
-  void type(boolean sensitive, String text) throws Exception {
+  void type(int goal, String text) throws Exception {
     KeyEvent[] events = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(text.toCharArray());
     if (events == null) throw new Refusal(Refusal.UNSPELLABLE, "the text has characters that no key types");
     afterEdit();
+    if (goal == FILLED_APP) requireFilledApp();
+    boolean sensitive = goal == HANDED_FIELD;
     Set<Integer> held = new HashSet<>();
     int next = 0;
     try {
@@ -230,23 +238,35 @@ final class Input {
 
   /**
    * Taps the point unless the field there has the focus already, and returns once a field has it. For a secret that is the
-   * field at the point and no other, and it is remembered.
+   * field at the point and no other, and it is remembered. `aimed` is the app that the point was found in, and empty when
+   * that is not known. A field of another app that came to the front has nothing to do with the tap, but a search bar that is
+   * no field itself may open the search of another app.
    */
-  void focus(float x, float y, int timeout, boolean sensitive) throws Exception {
+  void focus(float x, float y, int timeout, boolean sensitive, String aimed) throws Exception {
     handed = null;
     AccessibilityNodeInfo before = field();
     if (before != null && covers(before, x, y)) {
-      if (sensitive) handed = before;
+      requireOf(aimed, before);
+      hand(before, sensitive);
       return;
     }
     AccessibilityNodeInfo wanted = null;
     for (AccessibilityNodeInfo field : nodes.fields()) if (field.isVisibleToUser() && covers(field, x, y)) wanted = field;
+    if (wanted != null) requireOf(aimed, wanted);
+    else if (!aimed.isEmpty() && !isUp(aimed)) throw elsewhere();
+    boolean mayOpenApp = wanted == null && !sensitive;
+    CharSequence app = aimed;
+    if (aimed.isEmpty() && !mayOpenApp) {
+      AccessibilityNodeInfo tapped = wanted == null ? ui.getRootInActiveWindow() : wanted;
+      app = tapped == null ? null : tapped.getPackageName();
+    }
     touch(x, y, 1, 0, 0);
     long deadline = SystemClock.uptimeMillis() + timeout;
     while (true) {
       AccessibilityNodeInfo now = field();
-      if (now != null && (covers(now, x, y) || now.equals(wanted) || !sensitive && !now.equals(before) && !isThere(wanted))) {
-        if (sensitive) handed = now;
+      boolean isOfApp = now != null && (mayOpenApp || app == null || TextUtils.equals(app, now.getPackageName()));
+      if (isOfApp && (covers(now, x, y) || now.equals(wanted) || !sensitive && !now.equals(before) && !isThere(wanted))) {
+        hand(now, sensitive);
         return;
       }
       if (SystemClock.uptimeMillis() >= deadline) throw new Refusal(Refusal.NO_FIELD, "a tap there gave no text field the focus");
@@ -259,7 +279,33 @@ final class Input {
     handed = null;
     AccessibilityNodeInfo field = field();
     if (field == null || field.hashCode() != view || !covers(field, x, y)) throw new Refusal(Refusal.NO_FIELD, "the focus is not in that field");
-    if (sensitive) handed = field;
+    hand(field, sensitive);
+  }
+
+  private void hand(AccessibilityNodeInfo field, boolean sensitive) {
+    handed = sensitive ? field : null;
+    filled = field.getPackageName();
+  }
+
+  private static void requireOf(String aimed, AccessibilityNodeInfo field) throws Refusal {
+    if (!aimed.isEmpty() && !TextUtils.equals(aimed, field.getPackageName())) throw elsewhere();
+  }
+
+  private static Refusal elsewhere() {
+    return new Refusal(Refusal.NO_FIELD, "another app came to the front");
+  }
+
+  /** Refuses keys for a fill once another app is in front. An app may take the focus away as soon as it has enough. */
+  private void requireFilledApp() throws Exception {
+    AccessibilityNodeInfo front = field();
+    if (front == null) front = ui.getRootInActiveWindow();
+    if (front != null && !TextUtils.equals(filled, front.getPackageName())) throw elsewhere();
+  }
+
+  /** Whether an app has a window on the screen. */
+  private boolean isUp(String app) throws Exception {
+    for (AccessibilityNodeInfo root : nodes.roots(nodes.windows())) if (root != null && TextUtils.equals(app, root.getPackageName())) return true;
+    return false;
   }
 
   /**
@@ -284,6 +330,7 @@ final class Input {
       AccessibilityNodeInfo field = field();
       if (field == null) throw new Refusal(Refusal.NO_FIELD, "no text field has the focus");
       if (sensitive) requireHanded(field);
+      else if (!TextUtils.equals(filled, field.getPackageName())) throw elsewhere();
       boolean taken = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments);
       editedAt = SystemClock.uptimeMillis();
       screen.stirred();
@@ -296,13 +343,13 @@ final class Input {
   }
 
   /** Pastes, waits for the field to take it, and puts the clipboard back. */
-  void paste(String text) throws Exception {
+  void paste(int goal, String text) throws Exception {
     AccessibilityNodeInfo field = field();
     CharSequence before = field == null ? null : field.getText();
     android.content.ClipData held = clipboard.clip();
     clipboard.setClipboard(text);
     try {
-      key(KeyEvent.KEYCODE_PASTE, 0);
+      key(KeyEvent.KEYCODE_PASTE, 0, goal);
       long deadline = SystemClock.uptimeMillis() + PASTE_MS;
       while (SystemClock.uptimeMillis() < deadline) {
         SystemClock.sleep(MOVE_MS);

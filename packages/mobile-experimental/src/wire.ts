@@ -260,6 +260,10 @@ export type NodeTarget = { role: string, identifier?: string, label?: string, re
  */
 secure?: boolean,
 /**
+ * The app the element is in. One that looks the same in another app is another element.
+ */
+bundleId?: string,
+/**
  * The texts shown inside an element that nothing of its own tells from others. One that shows others is another element.
  */
 content?: Array<string>, };

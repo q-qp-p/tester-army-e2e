@@ -199,7 +199,7 @@ fn a_lost_change_counts_as_delivered_and_the_next_call_starts_the_server_again()
         }
     });
     let (mut agent, _) = Agent::start(adb.device(), &call(5000)).unwrap();
-    let lost = agent.key(4, 0, &call(5000)).unwrap_err();
+    let lost = agent.key(4, 0, KeyGoal::Focus, &call(5000)).unwrap_err();
     assert_eq!((lost.code, lost.delivered), (DriverErrorCode::EngineFailure, true));
     assert_eq!(agent.request(Operation::Foreground, &Arguments::default(), &call(5000)).unwrap(), b"back");
     assert_eq!(adb.services().iter().filter(|service| service.contains("app_process")).count(), 2);

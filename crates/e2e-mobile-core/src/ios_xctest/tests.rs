@@ -565,6 +565,7 @@ fn a_tap_goes_where_the_element_is_once_it_holds_still() {
         rect: Rect { x: 0.0, y: 700.0, width: 400.0, height: 40.0 },
         parent: None,
         secure: false,
+        bundle_id: None,
         content: None,
     };
     runner.session().tap(&TapParams { point: Point { x: 200.0, y: 720.0 }, target: Some(target) }, &call(5000)).unwrap();
@@ -627,7 +628,7 @@ fn input_cancelled_while_its_runner_starts_is_never_sent() {
 }
 
 fn target(role: &str, identifier: &str, rect: Rect) -> NodeTarget {
-    NodeTarget { role: role.into(), identifier: Some(identifier.into()), label: None, rect, parent: None, secure: false, content: None }
+    NodeTarget { role: role.into(), identifier: Some(identifier.into()), label: None, rect, parent: None, secure: false, bundle_id: None, content: None }
 }
 
 #[test]
@@ -711,19 +712,96 @@ fn a_secret_never_goes_to_a_field_that_took_the_focus_from_its_own() {
 #[test]
 fn a_secret_is_typed_only_while_its_own_field_is_there_and_hides_it() {
     let password = |kind: u32, identifier: &str| vec![json!([2, kind, 4, 20, 100, 360, 40, identifier, ""])];
-    for (after, is_typed) in [(password(50, "password"), true), (password(49, "password"), false), (password(50, "confirm"), false)] {
+    let (shop, other) = ("com.example.shop", "com.example.other");
+    for (app, after, is_typed) in [
+        (shop, password(50, "password"), true),
+        (shop, password(49, "password"), false),
+        (shop, password(50, "confirm"), false),
+        (other, password(50, "password"), false),
+    ] {
         // The field changes after it was seen to hold still.
         let runner = Runner::start(move |request, count| match request["op"].as_str() {
-            Some("snapshot") => Answer::Json(screen("com.example.shop", if count < 2 { password(50, "password") } else { after.clone() })),
+            Some("snapshot") if count < 2 => Answer::Json(screen(shop, password(50, "password"))),
+            Some("snapshot") => Answer::Json(screen(app, after.clone())),
             _ => Answer::Json(Value::Null),
         });
         let of = target("SecureTextField", "password", Rect { x: 20.0, y: 100.0, width: 360.0, height: 40.0 });
-        let secret = FillParams { target: Some(of), sensitive: true, ..fill("1234") };
+        let secret = FillParams { target: Some(NodeTarget { bundle_id: Some(shop.into()), ..of }), sensitive: true, ..fill("1234") };
         let outcome = runner.session().fill(&secret, &call(20_000));
         assert_eq!(runner.ops().contains(&"type_text".into()), is_typed);
         let failure = outcome.err().map(|failure| (failure.code, failure.delivered));
         assert_eq!(failure, (!is_typed).then_some((DriverErrorCode::ElementNotActionable, false)));
     }
+}
+
+#[test]
+fn a_field_that_gets_the_focus_in_another_app_gets_neither_a_key_nor_a_second_tap() {
+    let password = |state: u32| vec![json!([2, 50, state, 20, 100, 360, 40, "password", ""])];
+    for sensitive in [false, true] {
+        let mut is_tapped = false;
+        let runner = Runner::start(move |request, _| {
+            is_tapped |= request["op"] == "tap";
+            let (app, state) = if is_tapped { ("com.example.other", 4) } else { ("com.example.shop", 0) };
+            Answer::Json(if request["op"] == "snapshot" { screen(app, password(state)) } else { Value::Null })
+        });
+        let failure = runner.session().fill(&FillParams { sensitive, ..fill("1234") }, &call(20_000)).unwrap_err();
+        assert_eq!((failure.code, failure.delivered), (DriverErrorCode::ElementNotActionable, true));
+        let inputs: Vec<_> = runner.ops().into_iter().filter(|op| op != "snapshot").collect();
+        assert_eq!(inputs, ["tap"]);
+    }
+}
+
+/// The shop with a field that has the focus, and an alert of the system over it with one that any tap gives the focus.
+fn a_shop_under_an_alert(kind: u32) -> (Runner, Session) {
+    let (mut focused, mut held) = ("shop", 3);
+    let runner = Runner::start(move |request, _| {
+        let row = |name: &str, depth: u32, top: u32, held: usize| {
+            json!([depth, kind, if focused == name { 4 } else { 0 }, 80, top, 240, 40, "password", "", "\u{2022}".repeat(held)])
+        };
+        let is_front = request["app"].is_null();
+        match request["op"].as_str().unwrap() {
+            "snapshot" if is_front => {
+                let alert = vec![json!([2, 7, 0, 60, 300, 280, 180, "", "Sign in"]), row("alert", 3, 360, held)];
+                return Answer::Json(screen("com.apple.springboard", alert));
+            }
+            "snapshot" => return Answer::Json(screen("com.example.shop", vec![row("shop", 2, 100, 0)])),
+            "foreground_app" => {
+                let front = if is_front { "com.apple.springboard" } else { "com.example.shop" };
+                return Answer::Json(json!({ "bundleId": front, "pid": 42 }));
+            }
+            "tap" => focused = "alert",
+            "type_text" => {
+                for key in request["text"].as_str().unwrap().chars() {
+                    held = if key == '\u{8}' { held.saturating_sub(1) } else { held + 1 };
+                }
+            }
+            _ => {}
+        }
+        Answer::Json(Value::Null)
+    });
+    let mut session = runner.session();
+    let open = AppOpenParams { bundle_id: Some("com.example.shop".into()), url: None, relaunch: false, arguments: vec![], environment: Default::default() };
+    session.open_app(&open, &call(10_000)).unwrap();
+    runner.requests();
+    (runner, session)
+}
+
+#[test]
+fn a_password_field_of_a_system_alert_is_emptied_and_filled() {
+    let (runner, mut session) = a_shop_under_an_alert(50);
+    let secret = FillParams { point: Point { x: 200.0, y: 380.0 }, sensitive: true, ..fill("1234") };
+    session.fill(&secret, &call(20_000)).unwrap();
+    let typed: Vec<_> = runner.requests().into_iter().filter(|request| request["op"] == "type_text").map(|request| request["text"].clone()).collect();
+    assert_eq!(typed, [json!("\u{8}\u{8}\u{8}"), json!("1234")]);
+}
+
+#[test]
+fn a_text_for_an_app_never_goes_to_a_field_of_the_alert_over_it() {
+    let (runner, mut session) = a_shop_under_an_alert(49);
+    let failure = session.fill(&FillParams { point: Point { x: 200.0, y: 250.0 }, ..fill("1234") }, &call(20_000)).unwrap_err();
+    assert_eq!((failure.code, failure.delivered), (DriverErrorCode::ElementNotActionable, true));
+    let inputs: Vec<_> = runner.ops().into_iter().filter(|op| op == "tap" || op == "type_text").collect();
+    assert_eq!(inputs, ["tap"]);
 }
 
 /// Counts how often an app was started.

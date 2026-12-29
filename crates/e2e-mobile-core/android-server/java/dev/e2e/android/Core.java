@@ -137,13 +137,13 @@ final class Core {
         input.hover(in.readFloat(), in.readFloat());
         return null;
       case KEY:
-        input.key(in.readInt(), in.readInt());
+        input.key(in.readInt(), in.readInt(), in.readInt());
         return null;
       case TYPE:
-        input.type(in.readBoolean(), text(in));
+        input.type(in.readInt(), text(in));
         return null;
       case FOCUS:
-        input.focus(in.readFloat(), in.readFloat(), in.readInt(), in.readBoolean());
+        input.focus(in.readFloat(), in.readFloat(), in.readInt(), in.readBoolean(), text(in));
         return null;
       case BIND:
         input.bind(in.readInt(), in.readFloat(), in.readFloat(), in.readBoolean());
@@ -152,7 +152,7 @@ final class Core {
         input.setText(in.readBoolean(), text(in));
         return null;
       case PASTE:
-        input.paste(text(in));
+        input.paste(in.readInt(), text(in));
         return null;
       case SHOT:
         return screen.shot(in.readBoolean(), in.readInt());
