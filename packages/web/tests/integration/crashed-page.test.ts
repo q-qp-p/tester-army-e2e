@@ -66,6 +66,7 @@ describe('a crashed tab', () => {
   it('fails calls at once until a navigation or a reload recovers it', async () => {
     await open('/analytics');
     const [button] = await opened.handle.locate(byRole('button', 'Export everything'), call());
+    await browser.route('**/report', (route) => route.abort());
     await crash();
     await expect(browser.shown.evaluate(() => 1)).rejects.toMatchObject(CRASHED);
     await expect(browser.shown.title()).rejects.toMatchObject(CRASHED);
@@ -73,6 +74,14 @@ describe('a crashed tab', () => {
     await expect(opened.handle.perform(button!.ref as NodeRef, { kind: 'tap' }, call())).rejects.toMatchObject(CRASHED);
     await expect(browser.shown.keyboard.press('Tab')).rejects.toMatchObject(CRASHED);
     await expect(browser.shown.mouse.move(1, 1)).rejects.toMatchObject(CRASHED);
+    await expect(browser.route('**/export', (route) => route.abort())).rejects.toMatchObject(CRASHED);
+    await expect(browser.unroute('**/report')).rejects.toMatchObject(CRASHED);
+    await expect(browser.unrouteAll()).rejects.toMatchObject(CRASHED);
+    await expect(browser.emulateMedia({ colorScheme: 'dark' })).rejects.toMatchObject(CRASHED);
+    await expect(browser.addInitScript('window.seen = true')).rejects.toMatchObject(CRASHED);
+    await expect(browser.clock.install()).rejects.toMatchObject(CRASHED);
+    await expect(browser.setNetwork('offline')).rejects.toMatchObject(CRASHED);
+    await expect(opened.handle.storage!.get(call())).rejects.toMatchObject(CRASHED);
 
     await browser.shown.navigate('/tickets');
     expect(await opened.handle.locate(byRole('heading', 'Tickets'), call())).toHaveLength(1);

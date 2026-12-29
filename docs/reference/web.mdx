@@ -940,6 +940,10 @@ When a tab's renderer crashes, calls on the tab fail at once
 with `ENGINE_FAILURE` until `screen.reload()` or `screen.navigate()` loads a
 new page in it. An action whose input already went out fails with
 `ACTION_FAILED`, since the input may have reached the app.
+While any tab is crashed, `context.route()`, `context.unroute()`,
+`context.unrouteAll()`, `context.emulateMedia()`, `context.addInitScript()`,
+`context.clock`, `context.setNetwork()`, and `context.storage.get()` fail the
+same way.
 Calls through `frameLocator()` into a cross-site iframe whose renderer
 crashed also fail at once with `ENGINE_FAILURE`, until the frame or the page
 loads a new document.

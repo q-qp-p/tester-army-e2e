@@ -1361,11 +1361,13 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   }
 
   async addInitScript(source: string): Promise<void> {
+    this.throwIfAnyCrashed();
     this.documentSetup.push(source);
     await this.everyPage((page) => page.addInitScript(source));
   }
 
   async clock(call: ClockCall, signal?: AbortSignal): Promise<void> {
+    this.throwIfAnyCrashed();
     this.clockUsed = true;
     const sample = this.livePages()[0];
     const at = sample === undefined
@@ -1390,6 +1392,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   route(pattern: StoredRoute['pattern'], handler: StoredRoute['handler'], call: EngineCall, times?: number): Promise<void> {
     return this.routeOps.run(async () => {
       const binding = this.current();
+      this.throwIfAnyCrashed();
       const stored: StoredRoute = {
         pattern,
         handler,
@@ -1420,6 +1423,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   unroute(pattern: StoredRoute['pattern'], signal?: AbortSignal): Promise<void> {
     return this.routeOps.run(async () => {
       const binding = this.current();
+      this.throwIfAnyCrashed();
       await binding.network.removeRoutes(pattern);
       const removed = toRoutePattern('context.unroute', pattern);
       for (let index = this.routes.length - 1; index >= 0; index -= 1) {
@@ -1430,7 +1434,9 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
 
   unrouteAll(signal?: AbortSignal): Promise<void> {
     return this.routeOps.run(async () => {
-      await this.current().network.clearRoutes();
+      const binding = this.current();
+      this.throwIfAnyCrashed();
+      await binding.network.clearRoutes();
       this.routes.length = 0;
     }, signal);
   }
@@ -1475,12 +1481,14 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   }
 
   async emulateMedia(media: WebMedia): Promise<void> {
+    this.throwIfAnyCrashed();
     this.media = { ...this.media, ...media };
     const merged = this.media;
     await this.everyPage((page) => page.emulateMedia(merged));
   }
 
   async setOffline(offline: boolean): Promise<void> {
+    this.throwIfAnyCrashed();
     this.offline = offline;
     await this.current().network.setOffline(offline);
   }
@@ -1493,6 +1501,10 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
         if (!page.isClosed()) throw cause;
       }
     }));
+  }
+
+  private throwIfAnyCrashed(): void {
+    for (const page of this.livePages()) page.throwIfCrashed();
   }
 
   private livePages(): CdpPage[] {
@@ -1692,6 +1704,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     return {
       get: (call) => this.guard(call, 'storage read', async ({ signal }) => {
         const binding = this.current();
+        this.throwIfAnyCrashed();
         const sessions = [...binding.pages.values()].filter((page) => !page.isClosed()).flatMap((page) => page.allSessions());
         const { connection } = binding.browser;
         const state = await exportStorageState(connection, binding.commandContextId, sessions, binding.origins, TargetRouter.of(connection), signal);
