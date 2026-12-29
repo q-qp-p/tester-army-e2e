@@ -685,11 +685,17 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       this.pageLogs.release(page.targetId);
       return;
     }
-    if (page.url() === '') {
-      const off = page.session.on('Page.frameNavigated', ({ frame }) => {
-        if (frame.parentId !== undefined || page.url() === '') return;
-        off();
+    if (page.url() === '' && !this.painted.has(page.session)) {
+      const retry = () => {
+        offNavigated();
+        offPainted();
         this.join(binding, page, opener);
+      };
+      const offNavigated = page.session.on('Page.frameNavigated', ({ frame }) => {
+        if (frame.parentId === undefined && page.url() !== '') retry();
+      });
+      const offPainted = page.session.on('Page.lifecycleEvent', ({ frameId, name }) => {
+        if (frameId === page.targetId && name === 'firstPaint') retry();
       });
       return;
     }

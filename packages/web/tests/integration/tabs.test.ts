@@ -16,6 +16,7 @@ const PAGES: Readonly<Record<string, string>> = {
     <a href="/popup" target="_blank">Open link</a>
     <a href="/popup">Plain link</a>
     <button onclick="const tab = window.open('', '_blank'); tab.document.write('<title>Written</title><p>Code TAB-88421</p>'); tab.document.close();">Write tab</button>
+    <button onclick="const tab = window.open('javascript:void(0)', '_blank'); tab.document.write('<title>Scripted</title><p>Code TAB-51907</p>'); tab.document.close();">Write script tab</button>
     <a href="/slow" target="_blank">Open slow</a>
     <a href="/hang" target="_blank">Open hang</a>
     <a href="/no-content" target="_blank">Open nothing</a>
@@ -240,7 +241,7 @@ describe('tabs', () => {
     });
   });
 
-  it('a target="_blank" link opens a tab, and a tab the app wrote with no navigation reads once focused', async () => {
+  it('a target="_blank" link opens a tab, and a tab the app wrote with no navigation or a javascript: URL reads once focused', async () => {
     await withAttempt(async (handle) => {
       await tap(handle, 'Open link');
       await withTabs(handle, 2);
@@ -250,6 +251,11 @@ describe('tabs', () => {
       await focus(handle, 2);
       await expect.poll(async () => flatten((await observe(handle)).root).some((node) => node.text === 'Code TAB-88421'), { timeout: 10_000 }).toBe(true);
       expect(await tabsOf(handle)).toEqual({ count: 3, focused: 2 });
+      await focus(handle, 0);
+      await tap(handle, 'Write script tab');
+      await withTabs(handle, 4);
+      await focus(handle, 3);
+      await expect.poll(async () => flatten((await observe(handle)).root).some((node) => node.text === 'Code TAB-51907'), { timeout: 10_000 }).toBe(true);
     });
   });
 
