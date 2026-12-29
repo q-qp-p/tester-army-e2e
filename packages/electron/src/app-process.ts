@@ -708,9 +708,14 @@ async function placeDownloads(main: MainProcess, directory: string, withinMs: nu
       const folderOf = (file: string): string => file.replace(/[\\/][^\\/]*$/, '').replaceAll('\\', '/').toLowerCase();
       const unique = (name: string): string => {
         const dot = name.lastIndexOf('.');
-        const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
-        let candidate = name;
-        for (let count = 1; taken.has(candidate.toLowerCase()) || files?.existsSync(`${downloads}/${candidate}`) === true; count += 1) candidate = `${stem} (${count})${extension}`;
+        const [stem, extension] = dot > 0 && new TextEncoder().encode(name.slice(dot)).length < 240 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+        const fit = (tail: string): string => {
+          const characters = Array.from(stem);
+          while (characters.length > 1 && new TextEncoder().encode(characters.join('') + tail).length > 255) characters.pop();
+          return characters.join('') + tail;
+        };
+        let candidate = fit(extension);
+        for (let count = 1; taken.has(candidate.toLowerCase()) || files?.existsSync(`${downloads}/${candidate}`) === true; count += 1) candidate = fit(` (${count})${extension}`);
         taken.add(candidate.toLowerCase());
         return candidate;
       };

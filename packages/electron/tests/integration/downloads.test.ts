@@ -88,7 +88,7 @@ describe.skipIf(process.platform === 'win32')('downloads', () => {
     expect(filesIn(outside)).toEqual([]);
   });
 
-  it('numbers a download to avoid a filename that the app saved itself or a file written after launch', async () => {
+  it('numbers a download to avoid a filename that the app saved itself or a file written after launch, and shortens a name too long for the file system', async () => {
     await using context = await launchApp(savingFirstDownloadIn(`app.getPath('downloads')`));
     await context.app.open();
     const origin = new URL(await context.screen.url()).origin;
@@ -103,6 +103,8 @@ describe.skipIf(process.platform === 'win32')('downloads', () => {
     await download('report.txt', 'report.txt');
     await download('report.txt', 'report (1).txt');
     await download('notes.txt', 'notes (1).txt');
+    await download(`${'a'.repeat(300)}.txt`, `${'a'.repeat(251)}.txt`);
+    await download(`${'a'.repeat(300)}.txt`, `${'a'.repeat(247)} (1).txt`);
 
     expect(readFileSync(path.join(downloads, 'report.txt'), 'utf8')).toBe('/report.txt');
     expect(readFileSync(path.join(downloads, 'notes.txt'), 'utf8')).toBe('the app\'s own');

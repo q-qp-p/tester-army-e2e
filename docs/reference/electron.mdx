@@ -588,7 +588,9 @@ expect(file.suggestedFilename).toBe('report.csv');
   already taken there gets a number, as `note (1).txt`: by a file there at
   launch, one the app wrote or saved there itself, or another download. An
   Electron older than 32 knows only the files there at launch and the
-  downloads. A path the app sets in its own `will-download` handler stays as
+  downloads. A name longer than 255 bytes is shortened to fit, with its
+  extension kept, and `suggestedFilename` keeps the full name. A path the app
+  sets in its own `will-download` handler stays as
   the app set it, with no number. A download that starts before the app's
   first window loads goes where the app would save it, and `waitForDownload`
   does not see it.

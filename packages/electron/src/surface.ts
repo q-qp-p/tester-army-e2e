@@ -636,7 +636,7 @@ export class ElectronSurface {
       const copies = path.join(this.scratch(), 'downloads');
       mkdirSync(copies, { recursive: true });
       this.downloads += 1;
-      const copy = path.join(copies, `${String(this.downloads)}${path.extname(finished.filename)}`);
+      const copy = path.join(copies, String(this.downloads));
       await copyFile(finished.path, copy);
       data = await openAsBlob(copy);
     } catch {
