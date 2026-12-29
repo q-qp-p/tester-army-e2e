@@ -448,7 +448,8 @@ async function fetchArchive(build: BrowserBuild, target: string, log: (line: str
     await response.body?.cancel();
     throw new HttpError(response.status);
   }
-  const total = Number(response.headers.get('content-length') ?? 0);
+  const encoded = (response.headers.get('content-encoding') ?? 'identity').trim().toLowerCase() !== 'identity';
+  const total = encoded ? 0 : Number(response.headers.get('content-length') ?? 0);
   let received = 0;
   let nextTenth = 1;
   const report = async function* (chunks: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {

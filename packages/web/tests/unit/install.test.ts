@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utim
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { launch } from '@e2e-dev/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { web } from '../../src/engine.ts';
@@ -178,6 +179,18 @@ describe('installBrowsers', () => {
 
     expect(download).toHaveBeenCalledTimes(3);
     expect(logs).toEqual(expect.arrayContaining([expect.stringContaining('failed (HTTP 503)'), expect.stringContaining('failed (the download ended after 2 of 100 bytes)')]));
+    expect(await installedExecutable('chromium', env, false)).not.toBe(false);
+  });
+
+  it('installs a download the mirror compressed, whose content-length counts the compressed bytes', async () => {
+    const download = serve((url) => {
+      const archive = browserArchive(path.posix.basename(url.pathname, '.zip'));
+      return new Response(new Uint8Array(archive), { headers: { 'content-encoding': 'gzip', 'content-length': String(gzipSync(archive).length) } });
+    });
+
+    await installBrowsers(['chromium'], context());
+
+    expect(download).toHaveBeenCalledTimes(1);
     expect(await installedExecutable('chromium', env, false)).not.toBe(false);
   });
 
