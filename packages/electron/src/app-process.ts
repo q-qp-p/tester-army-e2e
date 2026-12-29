@@ -312,6 +312,7 @@ export class AppProcess {
     root.on('Target.targetInfoChanged', ({ targetInfo }) => {
       const changed = app.pages.get(targetInfo.targetId);
       changed?.navigated(targetInfo.url);
+      changed?.typed(targetInfo.type);
       changed?.focusKeyboardWith(targetInfo.type === 'webview' ? webviewFocus(app, changed, targetInfo.parentId) : undefined);
       if (targetInfo.url !== '') app.wakeLaunch?.();
     });
@@ -485,6 +486,18 @@ export class AppProcess {
     if (app === undefined) throw this.notRunning();
     const source = await (await this.main(app)).evaluate(mediaSourceId, page.targetId);
     return source === undefined ? undefined : /^window:(\d+):/.exec(source)?.[1];
+  }
+
+  async reloadGuest(page: PageTarget, check: () => void): Promise<void> {
+    const app = this.app;
+    if (app === undefined) throw this.notRunning();
+    const main = await answerWithin(app.main, ANSWER_MS);
+    check();
+    if (main === undefined) {
+      await page.session.send('Runtime.evaluate', { expression: 'location.reload()' });
+      return;
+    }
+    await main.evaluate(({ webContents }, targetId) => webContents.fromDevToolsTargetId(targetId)?.reload(), page.targetId);
   }
 
   async closeWindow(page: PageTarget): Promise<void> {
