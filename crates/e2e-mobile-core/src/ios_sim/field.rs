@@ -94,6 +94,29 @@ fn held_in_row<'a>(field: &'a Element, rest: &str) -> &'a str {
     if holds_hint { &field.value } else { held_by(field) }
 }
 
+/// What stands between the parts of a code. An app may leave it out.
+const SEPARATORS: [char; 2] = ['-', ' '];
+
+/// The rest of a text after what a box shows of it. A box may show its letters as capitals.
+fn after_box<'a>(rest: &'a str, value: &str) -> Option<&'a str> {
+    value.chars().try_fold(rest, |rest, shown| {
+        let is_same = |typed: char| shown == typed || shown == typed.to_ascii_uppercase();
+        rest.strip_prefix(is_same).or_else(|| rest.trim_start_matches(SEPARATORS).strip_prefix(is_same))
+    })
+}
+
+/// The boxes of a code, which all have the size of the first field.
+fn boxes<'a>(fields: &'a [&'a Element]) -> impl Iterator<Item = &'a Element> {
+    let Rect { width, height, .. } = fields.first().map_or_else(Rect::default, |first| first.frame);
+    row(fields).take_while(move |field| (field.frame.width - width).abs() < 1.0 && (field.frame.height - height).abs() < 1.0)
+}
+
+/// Whether a code goes on in a box beside the first field, which has the focus or holds some of the rest.
+fn goes_on(fields: &[&Element], rest: &str) -> bool {
+    let holds_some = |field: &Element| held_by(field).chars().next().is_some_and(|char| rest.contains(char));
+    boxes(fields).skip(1).any(|field| field.is_focused() || holds_some(field))
+}
+
 /// Looks for the text in its field and those beside it, since a code may have a field for each digit.
 fn spread(text: &str, named: &Naming, elements: &[Element]) -> Spread {
     let fields: Vec<&Element> = elements.iter().filter(|element| element.is_field()).collect();
@@ -101,23 +124,26 @@ fn spread(text: &str, named: &Naming, elements: &[Element]) -> Spread {
     // An app that sent the text off may have emptied all of them.
     let is_in_use = row(&fields[first..]).any(|field| field.is_focused() || field.is_filled());
     let value = if is_in_use { held_in_row(fields[first], text).trim_end_matches('\n') } else { "" };
+    let mut count = fields.len();
     match kept(value, "", text) {
         _ if value.is_empty() => return Spread::Unknown,
         Kept::Whole => return Spread::Whole,
         Kept::Start(_) | Kept::Part => {}
+        // A box with the letter of `A12` says nothing about the digits, but those after it do once the focus or a digit is there.
+        Kept::Unsure if after_box(text, value).is_some_and(|rest| goes_on(&fields[first..], rest)) => count = boxes(&fields[first..]).count(),
         Kept::Unsure | Kept::Old => return Spread::Unknown,
     }
     let (mut rest, mut takes_keys, mut shows_rest) = (text, false, false);
-    for field in row(&fields[first..]) {
+    for field in row(&fields[first..]).take(count) {
         takes_keys = field.is_focused();
         let value = held_in_row(field, rest);
         if value.is_empty() {
             shows_rest = field.may_be_filled() && field.value == rest;
             break;
         }
-        let Some(after) = rest.strip_prefix(value) else { return Spread::Lost };
+        let Some(after) = after_box(rest, value) else { return Spread::Lost };
         rest = after;
-        if rest.is_empty() {
+        if rest.trim_start_matches(SEPARATORS).is_empty() {
             return Spread::Whole;
         }
         if takes_keys {
@@ -1265,6 +1291,53 @@ mod tests {
         assert_eq!(form.fill("abcde").expect_err("it lacks a letter in the middle").code, DriverErrorCode::ElementNotActionable);
         let mut form = Form { full: 4, ..Form::holding("") };
         assert_eq!(form.fill("12345").expect_err("the rest went to a field of its own").code, DriverErrorCode::ElementNotActionable);
+    }
+
+    #[test]
+    fn a_digit_that_a_code_with_letters_lost_between_its_boxes_is_typed_again_or_fails() {
+        let mut form = Form { full: 1, in_a_row: true, loses: Some(3), ..Form::holding("") };
+        form.fill("A123").expect("the last digit is typed again");
+        assert_eq!(form.values, ["A".to_owned(), "123".to_owned()]);
+        let mut form = Form { full: 1, in_a_row: true, loses: Some(1), ..Form::holding("") };
+        assert_eq!(form.fill("A123").expect_err("the boxes hold A23").code, DriverErrorCode::ElementNotActionable);
+        assert_eq!(form.values, ["A".to_owned(), "23".to_owned()]);
+        // Boxes that show capitals hold the code all the same.
+        let mut form = Form { full: 1, in_a_row: true, shows: |_, next| next.to_uppercase(), ..Form::holding("") };
+        form.fill("a123").expect("the boxes hold all of it");
+        assert_eq!(form.values, ["A".to_owned(), "123".to_owned()]);
+    }
+
+    #[test]
+    fn a_separator_that_the_app_leaves_out_of_a_code_is_not_missing() {
+        let mut form = Form { full: 1, in_a_row: true, loses: Some(1), ..Form::holding("") };
+        form.fill("A-123").expect("the boxes hold every letter and digit");
+        assert_eq!((form.values.clone(), form.keys), (["A".to_owned(), "123".to_owned()], 5));
+        let named = Naming::of_focused(&Form::holding("").elements()).unwrap();
+        form.values[1] = "12".into();
+        assert_eq!(spread("A-123", &named, &form.elements()), Spread::Lacks("3".into()));
+    }
+
+    #[test]
+    fn a_field_that_is_not_a_box_of_the_code_gets_no_key_again() {
+        let named = Naming::of_focused(&Form::holding("").elements()).unwrap();
+        let form = Form { focus: 1, in_a_row: true, values: ["A".into(), "1".into()], ..Form::holding("") };
+        let mut elements = form.elements();
+        assert_eq!(spread("A12", &named, &elements), Spread::Lacks("2".into()));
+        // The code ends there, whatever comes after it.
+        let next = Element {
+            traits: EDITING,
+            address: "0x2".into(),
+            identifier: "2".into(),
+            value: String::new(),
+            frame: Rect { x: 600.0, ..elements[1].frame },
+            ..elements[1].clone()
+        };
+        elements.push(next);
+        (elements[1].traits, elements[2].frame.width) = (0, 400.0);
+        assert_eq!(spread("A12", &named, &elements), Spread::Lost);
+        elements[1].frame.width = 400.0;
+        elements[2].frame.width = 200.0;
+        assert_eq!(spread("A12", &named, &elements), Spread::Unknown);
     }
 
     #[test]

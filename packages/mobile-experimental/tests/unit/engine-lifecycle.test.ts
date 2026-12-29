@@ -806,6 +806,14 @@ describe('lifecycle', () => {
     expect(pastTimeout[0], 'the slow screen read uses up the same timeout').toBe(0);
     readMs = 0;
 
+    const calls = h.fake.calls.length;
+    const options = { launchArguments: ['-Mode', 'demo'] };
+    await expect(h.handle.openApp!(options, operation()), 'the app may be in the background, where it ignores them').rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+      message: expect.stringContaining('may still be running; pass { restart: true }'),
+    });
+    expect(h.fake.calls.slice(calls).map((call) => call.method)).not.toContain('openApp');
+
     const reopened = h.handle.openApp!(undefined, operation());
     await vi.advanceTimersByTimeAsync(500);
     front = { bundleId: SETTINGS_ID };

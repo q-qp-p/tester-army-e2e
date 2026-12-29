@@ -266,7 +266,7 @@ export class SurfaceApps {
     sameHandle();
     if (signal.aborted) throw cancelled(`${label} cancelled`);
     if (instead !== undefined) {
-      this.open?.suspects.set(this.launchedId(app), 'ended');
+      this.open?.suspects.set(this.launchedId(app), 'unknown');
       throw invalidState(`${label} launched the app, but ${instead} is in front now; the app may have crashed as it started`);
     }
     const detail = last === undefined ? 'could not be read before the timeout' : `stayed unreadable: ${last.message}`;
