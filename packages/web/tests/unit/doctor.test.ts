@@ -46,6 +46,12 @@ describe('web doctor', () => {
     }
   });
 
+  it.each([undefined, ''])('fails Basic password %j, as start would', async (password) => {
+    vi.stubEnv('E2E_BROWSERS_PATH', projectRoot);
+    const checks = await web({ app: { url: 'https://app.example', basicAuth: { username: 'qa', password } } }).doctor!(info());
+    expect(checks).toContainEqual({ id: 'basic-auth', status: 'fail', message: expect.stringContaining('app.basicAuth.password is undefined or empty') });
+  });
+
   it('fails an init script file that does not read, as prepare would', async () => {
     writeFileSync(path.join(projectRoot, 'present.js'), 'window.present = true;');
     const engine = web({ app: { url: 'https://app.example' }, initScripts: [{ path: 'present.js' }, { path: 'missing.js' }], connect: { cdpEndpoint: async () => 'http://127.0.0.1:9222' } });

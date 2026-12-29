@@ -26,6 +26,8 @@ const NATIVE_APP_KEYS = ['bundleId', 'appPath', 'launchArguments', 'linkBase'] a
 
 const WEB_APP_KEYS = ['url', 'service', 'basicAuth', 'permissions', 'headers', 'credentialOrigins'] as const;
 
+const MISSING_PASSWORD_MESSAGE = 'app.basicAuth.password is undefined or empty; set the value it reads, such as an environment variable, before running this target';
+
 type WebBasicAuth = { readonly username: string; readonly password: string };
 
 interface ValidatedWebApp {
@@ -39,6 +41,7 @@ export type ResolvedWebApp = BrowserApp & Pick<WebAppBaseOptions, 'permissions'>
 
 export function defineWebEngine(settings: WebSettings, options: WebOptions): Engine<WebResource, 'web', WebExtension, WebLaunchOptions> {
   const { destination, username, basicAuth, permissions } = validateWebApp(options, settings);
+  const missingPassword = username !== undefined && basicAuth === undefined;
   return defineEngine({
     name: 'web',
     version: ownVersion(),
@@ -72,11 +75,12 @@ export function defineWebEngine(settings: WebSettings, options: WebOptions): Eng
       };
     },
     provision: (provisionOptions) => prepareWeb(settings, provisionOptions),
-    doctor: (doctorOptions) => doctorWeb(settings, doctorOptions),
+    doctor: async (doctorOptions) => {
+      const checks = await doctorWeb(settings, doctorOptions);
+      return missingPassword ? [{ id: 'basic-auth', status: 'fail', message: MISSING_PASSWORD_MESSAGE }, ...checks] : checks;
+    },
     start: async (startOptions) => {
-      if (username !== undefined && basicAuth === undefined) {
-        throw new ConfigurationError('INVALID_CONFIG', 'app.basicAuth.password is undefined or empty; set the value it reads, such as an environment variable, before running this target');
-      }
+      if (missingPassword) throw new ConfigurationError('INVALID_CONFIG', MISSING_PASSWORD_MESSAGE);
       const app = typeof destination === 'string' ? serviceApp(destination, startOptions.services) : destination;
       const { ChromiumWorker } = await import('./chromium/worker.ts');
       return ChromiumWorker.start(settings, startOptions, { ...app, basicAuth, permissions });
