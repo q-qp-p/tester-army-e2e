@@ -382,7 +382,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   }
 
   static async open(worker: ChromiumWorker, options: EngineLaunchOptions<WebLaunchOptions>): Promise<ChromiumSurface> {
-    const dir = await mkdtemp(path.join(os.tmpdir(), 'e2e-web-'));
+    const dir = await mkdtemp(path.resolve(os.tmpdir(), 'e2e-web-'));
     let handle: ChromiumSurface;
     try {
       handle = new ChromiumSurface(worker, options, dir);

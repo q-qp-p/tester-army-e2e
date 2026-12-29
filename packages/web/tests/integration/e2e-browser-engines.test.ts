@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launch, type SessionEvent } from '@e2e-dev/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { surfaceOf, web } from '../../src/engine.ts';
 import { installedExecutable } from '../../src/install.ts';
 import { decodePng } from '../helpers/png.ts';
@@ -237,6 +237,19 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       await screen.navigate('/');
       await screen.evaluate('(target) => { window.location.href = target; }', `${url}/echo?${String(round)}`);
       await screen.waitForURL(`**/echo?${String(round)}`);
+    }
+  }, 60_000);
+
+  it.skipIf(!ready || process.platform === 'win32')('opens the page when TMPDIR is a relative path', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'e2e-relative-tmp-'));
+    vi.stubEnv('TMPDIR', path.relative(process.cwd(), directory));
+    try {
+      await using client = await launch(web({ browser, app: { url } }));
+      await client.screen.navigate('/');
+      expect(JSON.stringify(await client.screen.tree())).toContain('Orders');
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(directory, { recursive: true, force: true });
     }
   }, 60_000);
 
