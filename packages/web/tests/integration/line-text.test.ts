@@ -185,3 +185,12 @@ it('reads no fallback text a canvas, video, or audio never paints', async () => 
   `);
   expect(lines(nodes)).toEqual(['Ready']);
 });
+
+it('reads the masks that -webkit-text-security paints in text and names, not the characters it hides', async () => {
+  const nodes = await observe('<p>Member <span data-testid="m" style="-webkit-text-security: disc">AB123456</span></p>');
+  expect(lines(nodes)).toEqual(['Member ••••••••', '••••••••']);
+  const mask = 'style="-webkit-text-security: disc; text-transform: uppercase"';
+  expect(lines(await observe(`<p ${mask}>a<!-- --> <!-- -->b</p><p ${mask}>straße</p>`))).toEqual(['•••', '•••••••']);
+  const named = await observe('<table><tr><td style="-webkit-text-security: disc">AB1234</td></tr></table><button>Reveal <span style="-webkit-text-security: disc">EF9012</span></button>');
+  expect(lines(named).filter((line) => line.includes('"'))).toEqual(['row "••••••"', 'cell "••••••" ••••••', 'button "Reveal ••••••" Reveal ••••••']);
+});

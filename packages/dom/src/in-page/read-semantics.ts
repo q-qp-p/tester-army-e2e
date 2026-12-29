@@ -700,6 +700,13 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return mask.repeat(glyphs.length);
   };
 
+  const maskedTextOf = (node: Text, parent: Element, before: string): string => {
+    const data = node.data;
+    const style = styleOf(parent);
+    const masked = style !== undefined && TEXT_SECURITY_MASKS.has(style.getPropertyValue('-webkit-text-security')) && !isUnrendered(parent) && (data.trim() !== '' || drawsBox(node));
+    return masked ? securedText(casedText(data, style.textTransform, parent, before), style) : data;
+  };
+
   const firstLineOf = memoized((el: Element): { readonly transform: string; readonly middle: number } | null => {
     let block = el;
     let style = styleOf(el);
@@ -1592,7 +1599,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     let out = walk.accessible ? beforeContentOf(el) : '';
     for (const child of contentChildrenOf(el, walk)) {
       if (child.nodeType === 3) {
-        if (walk.hiddenAllowed || !foldsChild(el, child)) out += child.nodeValue ?? '';
+        if (walk.hiddenAllowed || !foldsChild(el, child)) out += maskedTextOf(child as Text, el, out);
         continue;
       }
       if (!(child instanceof Element) || (!walk.hiddenAllowed && (child instanceof SVGTitleElement || child instanceof SVGDescElement))) continue;
@@ -1798,7 +1805,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     let out = '';
     for (const child of renderedChildrenOf(el)) {
       if (foldsChild(el, child)) continue;
-      if (child.nodeType === 3) out += child.nodeValue ?? '';
+      if (child.nodeType === 3) out += maskedTextOf(child as Text, el, out);
       if (child.nodeType !== 1) continue;
       const inner = child as Element;
       if (flowsInLine(inner)) {
