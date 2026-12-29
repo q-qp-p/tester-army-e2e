@@ -49,7 +49,7 @@ import { DialogRouter } from '../dialogs.ts';
 import type { WebExtension } from '../fixtures.ts';
 import type { WebMedia } from '../media.ts';
 import { withConnectionBudget, withOperationDeadline, type ConnectionBudget, type OperationBound } from '../operation-budget.ts';
-import { contextSettings, isPersistent, persistentContextLimit, type WebLaunchOptions } from '../options.ts';
+import { canonicalTimeZone, contextSettings, isPersistent, persistentContextLimit, type WebLaunchOptions } from '../options.ts';
 import { navigationEvent, urlResolver } from '../page-members.ts';
 import { grantedPermissions, grantPermissions, requireConnectedPermissions } from '../permissions.ts';
 import { RefIds } from '../refs.ts';
@@ -350,7 +350,8 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   private readonly routeOps = new OperationQueue();
 
   private constructor(readonly worker: ChromiumWorker, options: EngineLaunchOptions<WebLaunchOptions>, readonly dir: string) {
-    this.settings = contextSettings(worker.settings, options.overrides);
+    const settings = contextSettings(worker.settings, options.overrides);
+    this.settings = settings.timezoneId === undefined ? settings : { ...settings, timezoneId: canonicalTimeZone(settings.timezoneId) };
     this.testIdAttribute = this.settings.testIdAttribute;
     this.attemptId = options.id ?? randomUUID();
     this.persistent = isPersistent(this.settings);

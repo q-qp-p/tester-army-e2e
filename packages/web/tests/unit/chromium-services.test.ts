@@ -1481,7 +1481,7 @@ process.stdin.on('end', () => {
   });
 
   it('gives a service worker in another renderer the configured user agent, locale and time zone', async () => {
-    const { worker } = await startWorker({ userAgent: 'Dispatch/23', locale: 'de-DE', timezoneId: 'Pacific/Chatham', app: { url: app.origin } });
+    const { worker } = await startWorker({ userAgent: 'Dispatch/23', locale: 'de-DE', timezoneId: 'nz-chat', app: { url: app.origin } });
     try {
       const tab = await testPage((await openHandle(worker)).handle);
       await tab.goto(resolveUrl('/isolated'));

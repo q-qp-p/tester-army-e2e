@@ -306,11 +306,15 @@ function isLanguageTag(tag: string): boolean {
 function isTimeZone(timeZone: string): boolean {
   if (/^[+-]/.test(timeZone)) return false;
   try {
-    const resolved = new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
-    return resolved === timeZone || resolved.toLowerCase() !== timeZone.toLowerCase();
+    canonicalTimeZone(timeZone);
+    return true;
   } catch {
     return false;
   }
+}
+
+export function canonicalTimeZone(timeZone: string): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
 }
 
 export function validatePixelSize(option: string, size: unknown): void {

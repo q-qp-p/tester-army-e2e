@@ -559,6 +559,9 @@ resolve local time against.
 web({ timezoneId: 'Europe/Berlin' }); // default: the machine's
 ```
 
+Names match in any case, and an alias such as `US/Pacific` runs as its
+canonical zone.
+
 `web({ browser: 'webkit', timezoneId })` fails with `UNSUPPORTED_CAPABILITY`
 until `e2e-browser` WebKit supports full time zone emulation.
 

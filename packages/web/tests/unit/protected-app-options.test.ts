@@ -150,7 +150,7 @@ describe('web({ locale, timezoneId })', () => {
     for (const locale of ['', 'de_DE', 'und']) {
       expect(() => web({ app: { url: 'https://app.example' }, locale })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/BCP 47/) }));
     }
-    for (const timezoneId of ['', 'Mars/Olympus_Mons', '+01:00', 'utc']) {
+    for (const timezoneId of ['', 'Mars/Olympus_Mons', '+01:00']) {
       expect(() => web({ app: { url: 'https://app.example' }, timezoneId })).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/IANA time zone/) }));
     }
   });
