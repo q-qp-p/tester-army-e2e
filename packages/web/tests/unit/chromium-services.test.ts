@@ -892,6 +892,31 @@ describe('direct Chromium services', () => {
     expect(await evaluate("fetch('/stop').then(r=>r.status)")).toBe(200);
   });
 
+  it('drops the decision of a route that settles after its session detached', async () => {
+    const { manager, errors } = network();
+    await manager.attachSession(session);
+    await navigate(session);
+    let entered!: () => void;
+    const handling = new Promise<void>((resolve) => { entered = resolve; });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let fulfilled: Promise<void> | undefined;
+    await manager.addRoute('/late', async (route) => {
+      entered();
+      await held;
+      fulfilled = route.fulfill({ body: 'late' });
+      await fulfilled;
+    }, call());
+    const loading = evaluate("fetch('/late').then(r => r.status, () => 'failed')");
+    await handling;
+    await manager.detachSession(session);
+    release();
+    await vi.waitFor(() => expect(fulfilled).toBeDefined());
+    await fulfilled;
+    await loading;
+    expect(errors).toEqual([]);
+  });
+
   it('matches other tabs, waits for streamed bodies, preserves predicate failures and applies offline state', async () => {
     const { manager } = network();
     await manager.attachSession(session);

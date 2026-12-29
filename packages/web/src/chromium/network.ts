@@ -1027,7 +1027,7 @@ export class CdpNetworkManager {
       await session.send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
     };
     const abortOnFailure = async (cause: unknown): Promise<void> => {
-      if (cause instanceof ProtocolError && (cause.message.endsWith('Invalid InterceptionId.') || isDisconnectedError(cause))) return;
+      if (cause instanceof ProtocolError && (cause.message.endsWith('Invalid InterceptionId.') || isDisconnectedError(cause) || this.sessions.get(session) !== state)) return;
       await abort().catch(() => undefined);
       throw cause;
     };
