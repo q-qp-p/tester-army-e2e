@@ -46,7 +46,7 @@ const OPERATIONS: Readonly<Record<Operation | Control, string>> = {
   long_press: 'Press and hold an element.',
   drag: 'Drag an element and drop it on another.',
   scroll_to: 'Bring an element outside the viewport into view.',
-  upload: 'Attach the files the goal names to a file input.',
+  upload: 'Attach the files the goal names to a file input, or through a control that opens a file chooser, such as an upload button.',
   tap_at: 'Tap an unlisted control in the screenshot.',
   type_at: 'Type text into a field drawn in the screenshot that the element table does not list.',
   scroll_up: 'Scroll the viewport up.',

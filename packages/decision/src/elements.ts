@@ -165,7 +165,7 @@ export function actionSpace(ctx: StepExecutorContext, observation: SpaceObservat
       }
       if (verbs.has('select') && nativeSelect) operations.push('select');
       if (verbs.has('check') && checkable.has(role) && !checkedRadio) operations.push('check');
-      if (verbs.has('upload') && fileInput && canType) operations.push('upload');
+      if (verbs.has('upload') && (fileInput || pressable) && canType) operations.push('upload');
       const interactive = operations.length > 0;
       if (pressable) {
         if (verbs.has('doubleTap')) operations.push('double_tap');
