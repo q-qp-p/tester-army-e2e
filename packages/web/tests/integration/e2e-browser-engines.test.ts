@@ -340,6 +340,18 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
     });
   }, 60_000);
 
+  it.skipIf(!ready)('fails the storage save on an IndexedDB value it cannot restore, such as a CryptoKey', async () => {
+    await using client = await launch(web({ browser, app: { url } }));
+    const { screen } = client;
+    await screen.navigate('/idb');
+    await screen.evaluate(async () => {
+      const key = await crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      await idb('readwrite', (store) => { store.put(key, 'key'); });
+      return null;
+    });
+    await expect(client.storage.get()).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining('CryptoKey') });
+  }, 60_000);
+
   it.skipIf(!ready)('tells the page and the server the same user agent, the one its users know', async () => {
     const agents = async (options: { readonly userAgent?: string }) => {
       await using client = await launch(web({ browser, app: { url }, ...options }));

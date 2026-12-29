@@ -3,7 +3,7 @@ import type { Protocol } from 'devtools-protocol';
 import type { Connection, Session } from '@e2e-dev/dom/cdp';
 import { isOrigin, type StorageSnapshot, type StoredOrigin as Origin } from '../storage-state.ts';
 import { savedCookieParams } from './cookies.ts';
-import { isDisconnectedError, isNavigationRaceError } from './errors.ts';
+import { isDisconnectedError, isNavigationRaceError, unsupported } from './errors.ts';
 import type { TargetRouter } from './targets.ts';
 
 type Database = NonNullable<Origin['indexedDB']>[number];
@@ -173,12 +173,7 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
         }
         if (kind === 'Map') return { id, m: members(item).map(([key, value]) => ({ k: encode(key), v: encode(value) })) };
         if (kind === 'Set') return { id, s: members(item).map(([value]) => encode(value)) };
-        const entries: { k: string; v: unknown }[] = [];
-        for (const key in item as Record<string, unknown>) {
-          const val = (item as Record<string, unknown>)[key];
-          if (typeof val !== 'function') entries.push({ k: key, v: encode(val) });
-        }
-        return { id, o: entries };
+        throw new Error(`unsupported IndexedDB value: ${kind}`);
       }
       plain = false;
       if (typeof item === 'bigint') return { bi: String(item) };
@@ -417,9 +412,12 @@ async function storageForFrame(session: Session, frameId: string, origin: string
     awaitPromise: true, returnByValue: true,
   });
   if (exceptionDetails) {
-    if ((exceptionDetails.exception?.description ?? exceptionDetails.text).includes('storage origin changed')) {
+    const description = exceptionDetails.exception?.description ?? exceptionDetails.text;
+    if (description.includes('storage origin changed')) {
       throw new StorageOriginChanged('the frame left the origin before its storage was read');
     }
+    const kind = /unsupported IndexedDB value: (\w+)/.exec(description)?.[1];
+    if (kind !== undefined) throw unsupported(`IndexedDB of ${origin} holds a ${kind}, which browser storage cannot save`);
     throw new Error('the browser could not access origin storage');
   }
   return result.value;
