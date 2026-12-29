@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readSemanticsFunction, SECURE_FIELD_SELECTOR } from '@e2e-dev/dom';
 import { flatten, openDomPage, testIdSelector, type DomPage } from '../helpers/dom-page.ts';
@@ -597,5 +599,27 @@ describe('label associations', () => {
       mode: { kind: 'all', maxNodes: 10_000, idSeed: 1, filter: { kind: 'label' } },
     });
     expect(nodes.filter((node) => node.testId !== null).map((node) => [node.testId, node.name])).toEqual([['name', 'Name'], ['email', 'Email']]);
+  });
+
+  it('reads labels and names in an XHTML document, where tag names are lower case, as in an HTML one', async () => {
+    const body = '<label>Country <select data-testid="country"><option>Norway</option><option>Peru</option></select></label>' +
+      '<label>Notes <textarea data-testid="notes">typed words</textarea></label>' +
+      '<button data-testid="button">one<br/>two</button>';
+    const xhtml = `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body>${body}</body></html>`;
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/xhtml+xml' });
+      response.end(xhtml);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      await page.goto(`http://127.0.0.1:${String((server.address() as AddressInfo).port)}/`);
+      expect(await page.evaluate(() => document.body.tagName)).toBe('body');
+      expect(await page.testIds(labelNode('Country'))).toEqual(['country']);
+      expect(await page.testIds(labelNode('Notes'))).toEqual(['notes']);
+      expect(await page.testIds(roleNode('button', 'one two'))).toEqual(['button']);
+    } finally {
+      await page.goto('about:blank');
+      server.close();
+    }
   });
 });
