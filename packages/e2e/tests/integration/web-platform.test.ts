@@ -313,7 +313,7 @@ test('a viewport set before the first navigation holds through app.open', async 
 test('record the viewport after a successful resize', async ({ app, context, screen }) => {
   await context.setViewport({ width: 0, height: 480 });
   await context.setViewport({ width: 640, height: 480 });
-  await expect(context.setViewport({ width: -1, height: 480 })).rejects.toThrow('whole, non-negative pixels');
+  await expect(context.setViewport({ width: -1, height: 480 })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
   await app.open();
   await expect(context.setViewport({ width: 20000000, height: 480 })).rejects.toThrow('setDeviceMetricsOverride');
   expect(await screen.evaluate(() => innerWidth)).toBe(640);

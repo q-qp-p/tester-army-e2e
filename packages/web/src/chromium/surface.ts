@@ -1465,7 +1465,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     if (typeof size !== 'object' || size === null) throw new TestError('INVALID_ARGUMENT', 'context.setViewport takes { width, height }');
     const { width, height } = size;
     if (![width, height].every((side) => Number.isInteger(side) && side >= 0)) {
-      throw new Error(`the viewport needs whole, non-negative pixels, got ${width}x${height}`);
+      throw new TestError('INVALID_ARGUMENT', `context.setViewport needs whole, non-negative pixels, got ${width}x${height}`);
     }
     const next = { width, height };
     const request = ++this.viewportRequests;

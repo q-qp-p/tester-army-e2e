@@ -1639,6 +1639,10 @@ await screen.navigate('/');
 - The size holds for the rest of the attempt, through
   `app.open({ restart: true })` and `context.storage.clear()`.
 
+| Throws | When |
+| --- | --- |
+| `INVALID_ARGUMENT` | A size that is not `{ width, height }` in whole, non-negative pixels. |
+
 #### `setNetwork`
 
 Takes the browser offline, or back online, for the rest of the attempt.
