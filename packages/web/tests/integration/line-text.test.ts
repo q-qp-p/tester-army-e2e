@@ -105,6 +105,31 @@ it('reads the shadow tree an inline custom element renders, open or closed, and 
   ]);
 });
 
+it('reads text a shadow root holds outside any element, open or closed, and light text slotted under a block wrapper', async () => {
+  const nodes = await observe(`
+    <order-status></order-status>
+    <order-total></order-total>
+    <closed-notice></closed-notice>
+    <order-card>Your order has shipped</order-card>
+    <closed-price><span>$42</span></closed-price>
+    <fallback-card>Total <span>$42</span></fallback-card>
+    <block-slot>Delivered today</block-slot>
+    <script>
+      const define = (name, mode, html) => customElements.define(name, class extends HTMLElement {
+        connectedCallback() { this.attachShadow({ mode }).innerHTML = html; }
+      });
+      define('order-status', 'open', 'Order confirmed');
+      define('order-total', 'open', '<b>Total</b> 42 dollars');
+      define('closed-notice', 'closed', 'Payment declined');
+      define('order-card', 'open', '<div><slot></slot></div>');
+      define('closed-price', 'closed', 'Total<div><slot></slot></div>');
+      define('fallback-card', 'open', '<div><slot>No total</slot></div>');
+      define('block-slot', 'open', '<slot style="display: block"></slot>');
+    </script>
+  `);
+  expect(lines(nodes)).toEqual(['Order confirmed', 'Total 42 dollars', 'Payment declined', 'Your order has shipped', 'Total', '$42', 'Total $42', 'Delivered today']);
+});
+
 it('reads no slotted text a hidden slot hides, and lists a slotted child that shows itself again', async () => {
   const nodes = await observe(`
     <p>Status <hidden-slot>secret <span style="visibility:visible">shown</span></hidden-slot> end</p>

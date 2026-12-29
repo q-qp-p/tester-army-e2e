@@ -1750,13 +1750,19 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   };
 
   const directTextOf = memoized((el: Element): string => {
-    if (skipsContents(el, styleOf(el))) return '';
-    let out = '';
-    for (const child of Array.from(childNodesOf(el))) {
-      if (child.nodeType === 3 && !foldsChild(el, child)) out += child.nodeValue ?? '';
-    }
-    return out.replace(/\s+/g, ' ').trim();
+    if (skipsContents(el, styleOf(el)) || (el instanceof HTMLSlotElement && el.assignedNodes().length > 0 && flowsInLine(el))) return '';
+    return textNodesOf(el, renderedChildrenOf(el)).replace(/\s+/g, ' ').trim();
   });
+
+  const textNodesOf = (el: Element, nodes: readonly Node[]): string => {
+    let out = '';
+    for (const child of nodes) {
+      if (foldsChild(el, child)) continue;
+      if (child.nodeType === 3) out += child.nodeValue ?? '';
+      if (child instanceof HTMLSlotElement && child.assignedNodes().length > 0 && flowsInLine(child)) out += textNodesOf(child, child.assignedNodes());
+    }
+    return out;
+  };
 
   const LINE_BREAKING_TAGS = [...SKIP_TAGS, ...OPAQUE_TAGS, 'iframe', 'img', 'input', 'select', 'textarea', 'br'];
 
@@ -1817,7 +1823,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   });
 
   const isReadInLine = memoized((el: Element): boolean => {
-    const parent = assignedSlotOf(el) ?? parentOrHostOf(el);
+    const parent = flatParentOf(el);
     if (parent === null || !flowsInLine(el)) return false;
     if (!ownsLine(parent)) return isReadInLine(parent);
     const fits = projection.textLimit === null || lineTextOf(parent).length <= projection.textLimit;
