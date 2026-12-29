@@ -1448,11 +1448,8 @@ async function touchDrag(
     const to = target === undefined ? route.to : await target();
     const at = (index: number): ViewportPoint => whole({ x: from.x + ((to.x - from.x) * index) / steps, y: from.y + ((to.y - from.y) * index) / steps });
     if (durationMs === undefined) {
-      const moves = Array.from({ length: steps - 1 }, (_, index) => at(index + 1));
-      const last = moves.pop();
-      await Promise.all(moves.map((point) => move(point)));
+      await Promise.all(Array.from({ length: steps - 1 }, (_, index) => move(at(index + 1))));
       await holdFinger(budget, TOUCH_REST_MS);
-      if (last !== undefined) await move(last);
       await move(to);
       return;
     }

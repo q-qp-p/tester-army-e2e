@@ -90,11 +90,13 @@ const ROUTES: Record<string, string> = {
     });
   </script>`,
   '/drag': `<!doctype html><style>body{margin:0}</style>
-    <div role="button" aria-label="Card" style="position:fixed;left:20px;top:20px;width:80px;height:40px">Card</div>
+    <div role="button" aria-label="Card" style="position:fixed;left:20px;top:20px;width:80px;height:40px;touch-action:none">Card</div>
     <div role="region" aria-label="Drop" style="position:fixed;left:220px;top:20px;width:80px;height:40px">Drop</div>
     <script>
       window.drag = [];
       window.dragTimes = [];
+      window.clicks = 0;
+      document.addEventListener('click', () => { window.clicks += 1; });
       for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
         document.addEventListener(type, (event) => {
           const touch = event.changedTouches[0];
@@ -575,6 +577,8 @@ describe('web({ touchscreen })', () => {
     const [, down = 0] = times[0] ?? [];
     const [, moved = 0] = times.find(([type]) => type === 'touchmove') ?? [];
     expect(moved - down).toBeGreaterThanOrEqual(50);
+    await session.screen.getByRole('button', 'Card').tap();
+    await expect.poll(() => session.screen.evaluate<number>('window.clicks')).toBe(1);
 
     await session.screen.evaluate('window.drag = []');
     await session.screen.swipe({ from: { x: 40, y: 120 }, to: { x: 240, y: 120 }, duration: 100 });
