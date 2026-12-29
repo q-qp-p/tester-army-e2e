@@ -76,6 +76,15 @@ describe('context.clearCookies', () => {
     expect(await remaining()).toEqual(['language=en', 'session-id=x']);
   });
 
+  it('clears a cookie whose path has a space', async () => {
+    await page.evaluate(() => {
+      document.cookie = 'spaced=1; path=/My App';
+    });
+    expect(await remaining()).toContain('spaced=1');
+    await browser.clearCookies({ name: 'spaced' });
+    expect(await remaining()).toEqual(['language=en', 'session-id=x', 'session=admin', 'session=root']);
+  });
+
   it('clears every cookie without options and keeps page storage', async () => {
     await page.evaluate(() => {
       localStorage.setItem('preference', 'kept');

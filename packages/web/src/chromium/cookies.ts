@@ -69,7 +69,7 @@ export function savedCookieParams(cookie: StorageSnapshot['cookies'][number]): P
   };
 }
 
-export async function clearCookies(root: Session, browserContextId: string | undefined, filter?: CookieFilter): Promise<void> {
+export async function clearCookies(root: Session, page: Session | undefined, browserContextId: string | undefined, filter?: CookieFilter): Promise<void> {
   const fields = ['name', 'domain', 'path'] as const;
   rejectUnknownOptions('context.clearCookies', filter, fields);
   const tests = fields.map((key) => {
@@ -86,6 +86,15 @@ export async function clearCookies(root: Session, browserContextId: string | und
     value === undefined || (typeof value === 'string' ? cookie[key] === value : new RegExp(value).test(cookie[key])),
   ));
   if (selected.length === 0) return;
+  if (page !== undefined) {
+    try {
+      await Promise.all(selected.map(({ name, domain, path, partitionKey }) =>
+        page.send('Network.deleteCookies', { name, domain, path, ...(partitionKey === undefined ? {} : { partitionKey }) })));
+      return;
+    } catch (cause) {
+      if (!page.isDetached()) throw cause;
+    }
+  }
   await root.send('Storage.setCookies', {
     ...context,
     cookies: selected.map(({ name, value, domain, path, secure, httpOnly, partitionKey }) => ({

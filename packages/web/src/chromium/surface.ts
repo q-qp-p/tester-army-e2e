@@ -1416,9 +1416,9 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     return this.current().downloads;
   }
 
-  cookieJar(): { readonly root: Session; readonly browserContextId: string | undefined } {
+  cookieJar(): { readonly root: Session; readonly page: Session | undefined; readonly browserContextId: string | undefined } {
     const binding = this.current();
-    return { root: binding.browser.connection.root, browserContextId: binding.commandContextId };
+    return { root: binding.browser.connection.root, page: this.tabs.open.find((tab) => !tab.page.isClosed())?.page.session, browserContextId: binding.commandContextId };
   }
 
   private async prepareViewport(page: CdpPage): Promise<void> {

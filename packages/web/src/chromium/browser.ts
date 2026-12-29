@@ -145,8 +145,8 @@ export function createChromiumBrowser(surface: ChromiumSurface, step: EngineStep
       })),
     clearCookies: step({ name: 'context.clearCookies' }, (call, options?: CookieFilter) =>
       surface.guard(call, 'clearCookies', () => {
-        const { root, browserContextId } = surface.cookieJar();
-        return clearCookies(root, browserContextId, options);
+        const { root, page, browserContextId } = surface.cookieJar();
+        return clearCookies(root, page, browserContextId, options);
       })),
     setViewport: (size) => resize(typeof size === 'object' && size !== null ? { width: size.width, height: size.height } : size),
     emulateMedia: step({ name: 'context.emulateMedia', label: (media) => mediaLabel(media) }, async (call, media: WebMedia) => {
