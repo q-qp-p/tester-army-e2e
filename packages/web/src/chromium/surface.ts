@@ -44,7 +44,7 @@ import type { AppOpenOptions } from '@e2e-dev/core';
 import type { Session } from '@e2e-dev/dom/cdp';
 import type { BrowserMembers } from '../browser.ts';
 import { BROWSER_TITLES, type BrowserName } from '../browser-connection.ts';
-import type { ClockCall } from '../clock.ts';
+import { clockModel, type ClockCall } from '../clock.ts';
 import { DialogRouter } from '../dialogs.ts';
 import type { WebExtension } from '../fixtures.ts';
 import type { WebMedia } from '../media.ts';
@@ -338,6 +338,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   private readonly painted = new WeakMap<Session, string>();
   private readonly documentSetup: string[];
   private clockUsed = false;
+  private readonly clockState = clockModel();
   private media: WebMedia;
   private viewport: { readonly width: number; readonly height: number } | null;
   private readonly pendingViewports = new WeakMap<CdpPage, ViewportSize>();
@@ -1346,6 +1347,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       ? Date.now()
       : await sample.evaluateIsolated<number>(sample.mainFrame, 'Date.now()').catch(() => Date.now());
     if (signal?.aborted) throw callAborted(signal, 'clock');
+    this.clockState.apply(call);
     this.documentSetup.push(clockScript([call], at));
     await this.everyPage((page) => page.applyClock(call, at));
   }
@@ -1353,7 +1355,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   async clockNow(): Promise<number | undefined> {
     const times = await Promise.all(this.livePages().map((page) => page.clockNow().catch(() => undefined)));
     const read = times.filter((time) => typeof time === 'number');
-    return read.length === 0 ? undefined : Math.max(...read);
+    return read.length === 0 ? this.clockState.now() : Math.max(...read);
   }
 
   private async replayRoutes(network: CdpNetworkManager): Promise<void> {
