@@ -655,6 +655,9 @@ export class CdpNetworkManager {
         void this.authenticate(session, state, event).catch(() =>
           session.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Aborted' }).catch(() => undefined));
       }),
+      session.on('Page.frameNavigated', ({ frame }) => {
+        if (frame.parentId === undefined) void this.reapplyOffline();
+      }),
     );
     try {
       const setup = [this.configure(session, state)];
@@ -705,6 +708,7 @@ export class CdpNetworkManager {
     reset.push(this.configure(session, state, true));
     if (this.offline) reset.push(this.emulate(session, false));
     await Promise.allSettled(reset);
+    await this.reapplyOffline();
   }
 
   waitForRequest(pattern: Parameters<BrowserMembers['waitForRequest']>[0], options: WaitOptions, call: EngineCall): Promise<WebRequest> {
@@ -813,6 +817,10 @@ export class CdpNetworkManager {
   async setOffline(offline: boolean): Promise<void> {
     this.offline = offline;
     await this.eachSession((session) => this.emulate(session));
+  }
+
+  private async reapplyOffline(): Promise<void> {
+    if (this.offline) await this.eachSession((session) => this.emulate(session)).catch(() => undefined);
   }
 
   private emulate(session: Session, offline = this.offline): Promise<void> {

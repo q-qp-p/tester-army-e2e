@@ -129,6 +129,28 @@ describe('a popup tab a checkbox closes', () => {
     }
   });
 
+  it('keeps the opener offline when a popup opens or closes while setNetwork is offline', async () => {
+    await using session = await launch(prepared);
+    await session.screen.navigate('/opener');
+    await session.screen.evaluate(() => {
+      const heard: string[] = [];
+      Object.assign(window, { heard });
+      for (const type of ['offline', 'online']) addEventListener(type, () => { heard.push(type); });
+      return null;
+    });
+    const openPopup = () => session.waitForScreen(async () => { await session.screen.evaluate(() => { Object.assign(window, { popup: window.open('/popup', '_blank') }); return null; }); });
+    const staysOffline = async (change: () => Promise<unknown>, label: string) => {
+      await session.screen.evaluate(() => { (window as unknown as { heard: string[] }).heard.length = 0; return null; });
+      await change();
+      await expect.poll(() => session.screen.evaluate(() => (window as unknown as { heard: string[] }).heard.includes('online')), { message: label, timeout: 10_000 }).toBe(true);
+      await expect.poll(() => session.screen.evaluate(() => navigator.onLine), { message: label, timeout: 10_000 }).toBe(false);
+    };
+    await openPopup();
+    await session.setNetwork('offline');
+    await staysOffline(() => session.screen.evaluate(() => { (window as unknown as { popup: Window }).popup.close(); return null; }), 'close');
+    await staysOffline(openPopup, 'open');
+  });
+
   it('treats a mouse click at a point that closes its own popup tab, on the click or on the press, as done', async () => {
     await using session = await launch(prepared);
     await session.screen.navigate('/opener');
