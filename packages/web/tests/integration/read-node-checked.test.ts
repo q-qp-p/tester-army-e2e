@@ -80,14 +80,15 @@ describe('checked and selected', () => {
     }
   });
 
-  it('applies the option limit to offered choices after hidden options are excluded', async () => {
-    await page.setContent(`<select aria-label="Many choices">${'<option hidden>Excluded</option>'.repeat(60)}${Array.from({ length: 61 }, (_, index) => `<option data-testid="choice-${index}">Choice ${index}</option>`).join('')}</select>`);
+  it('applies the option limit to offered choices after hidden options are excluded and keeps the selected choice', async () => {
+    await page.setContent(`<select aria-label="Many choices">${'<option hidden>Excluded</option>'.repeat(60)}${Array.from({ length: 62 }, (_, index) => `<option data-testid="choice-${index}"${index === 61 ? ' selected' : ''}>Choice ${index}</option>`).join('')}</select>`);
     const nodes = await page.nodesByTestId();
     expect(nodes.get('choice-0')?.name).toBe('Choice 0');
     expect(nodes.get('choice-59')?.name).toBe('Choice 59');
     expect(nodes.has('choice-60')).toBe(false);
-    expect([...nodes.values()].filter((node) => node.role === 'option')).toHaveLength(60);
-    expect(await page.locate(roleNode('option'))).toHaveLength(61);
+    expect(nodes.get('choice-61')?.states?.selected).toBe(true);
+    expect([...nodes.values()].filter((node) => node.role === 'option')).toHaveLength(61);
+    expect(await page.locate(roleNode('option'))).toHaveLength(62);
   });
 
   it('reads selected boolean values without case sensitivity while native option state wins', async () => {

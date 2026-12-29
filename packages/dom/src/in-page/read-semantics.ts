@@ -3123,7 +3123,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (tag === 'select') {
       let offered = 0;
       for (const option of Array.from((el as HTMLSelectElement).options)) {
-        if (offered >= MAX_SELECT_OPTIONS) break;
+        if (offered >= MAX_SELECT_OPTIONS && !selectedOf(option)) continue;
         if (!isOfferedOption(option) || emittedOptions.has(option)) continue;
         offered += 1;
         if (nodes.length >= maxNodes) {
