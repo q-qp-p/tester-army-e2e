@@ -1,0 +1,30 @@
+<resources>
+  <style name="NativeLab.Status" parent="">
+    <item name="android:layout_width">wrap_content</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:textAppearance">?attr/textAppearanceBodySmall</item>
+  </style>
+
+  <style name="NativeLab.CaseRow" parent="">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:background">?attr/selectableItemBackground</item>
+    <item name="android:clickable">true</item>
+    <item name="android:focusable">true</item>
+    <item name="android:orientation">vertical</item>
+    <item name="android:paddingHorizontal">16dp</item>
+    <item name="android:paddingVertical">12dp</item>
+  </style>
+
+  <style name="NativeLab.CaseTitle" parent="">
+    <item name="android:layout_width">wrap_content</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+  </style>
+
+  <style name="NativeLab.CaseSummary" parent="">
+    <item name="android:layout_width">wrap_content</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:textAppearance">?attr/textAppearanceBodyMedium</item>
+  </style>
+</resources>

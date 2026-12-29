@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <activity
+      android:name=".compose.ComposeLabActivity"
+      android:exported="false"
+      android:label="@string/native_lab_compose_title"
+      android:theme="@style/Theme.NativeLab.Compose"
+      android:windowSoftInputMode="adjustResize" />
+    <activity
+      android:name=".views.ViewsLabActivity"
+      android:exported="false"
+      android:label="@string/native_lab_views_title"
+      android:theme="@style/Theme.NativeLab.Views"
+      android:windowSoftInputMode="adjustResize" />
+  </application>
+</manifest>

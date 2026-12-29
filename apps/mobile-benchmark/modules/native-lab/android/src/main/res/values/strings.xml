@@ -1,0 +1,29 @@
+<resources>
+  <string name="native_lab_compose_title">Compose Lab</string>
+  <string name="native_lab_views_title">Views Lab</string>
+  <string name="native_lab_cancel">Cancel</string>
+  <string name="native_lab_language_prompt">Language</string>
+
+  <string-array name="native_lab_countries">
+    <item>Poland</item>
+    <item>Germany</item>
+    <item>France</item>
+    <item>Spain</item>
+    <item>Japan</item>
+  </string-array>
+
+  <string-array name="native_lab_languages">
+    <item>English</item>
+    <item>Polish</item>
+    <item>German</item>
+    <item>Japanese</item>
+  </string-array>
+
+  <string-array name="native_lab_cities">
+    <item>Berlin</item>
+    <item>Bern</item>
+    <item>Bergen</item>
+    <item>Warsaw</item>
+    <item>Tokyo</item>
+  </string-array>
+</resources>

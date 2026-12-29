@@ -5,13 +5,27 @@ name: mobile
 # (`mobile` in `.github/filters.yml`). Draft PRs are skipped until marked ready
 # for review, merge queue entries run no suite (the pull request already ran
 # them, and device suites are the slowest and flakiest check), and pushes to
-# `main` are skipped (the daily `nightly-agent-device` workflow runs the full
-# suite on `main` and refreshes `main`'s Expo app cache).
+# `main` are skipped: the daily schedule here runs every test on `main` with
+# the driver the lockfile pins and refreshes `main`'s Expo app cache, and the
+# daily `nightly-agent-device` workflow runs them with the driver's nightly.
 #
 # The Expo app is the expensive part (about twenty minutes of native build on
 # iOS). .github/actions/expo-app builds it once per native fingerprint and
 # otherwise refreshes the cached build's JS bundle, so only a native change
 # rebuilds.
+#
+# The deterministic suite has two tiers. A pull request runs the tests tagged
+# `quick` (`QUICK` in the benchmark's tests/fixtures.ts): what ran here before
+# the hard cases were added, and one or two tests of each screen since. The
+# tier is a third of the tests, sized so no job a pull request waits on takes
+# more than twenty minutes; every test takes forty on iOS. Every test runs on
+# the daily schedule, on the daily `nightly-agent-device` run, and on a manual
+# dispatch (`gh workflow run mobile.yml --ref <branch>`), which nothing waits
+# on. A pull request that changes the benchmark runs every test on a Mac
+# first (the benchmark's README, "Every test, before a pull request"). The
+# known-gap marks describe the pinned driver, so the schedule is the run that
+# says whether `main` is green; a nightly driver that closes a gap fails its
+# run with `UNEXPECTED_PASS` until the pin moves and the mark goes.
 #
 # One job per platform and suite, with three shards for Android deterministic.
 # Each runs `e2e run` on its own booted device and reruns failures with
@@ -56,9 +70,16 @@ on:
         description: Which platform to run (all, ios, or android)
         type: string
         default: all
+      tier:
+        description: Which deterministic tests to run (full or quick)
+        type: string
+        default: full
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
+  schedule:
+    # Every test on `main` with the pinned driver, hours before the nightly driver's run.
+    - cron: '43 3 * * *'
   workflow_dispatch:
     inputs:
       platform:
@@ -67,6 +88,12 @@ on:
         default: all
         type: choice
         options: [all, ios, android]
+      tier:
+        description: Which deterministic tests to run
+        required: false
+        default: full
+        type: choice
+        options: [full, quick]
 
 env:
   # The repository's own runs are not usage: the CLI sends no telemetry from CI here.
@@ -100,15 +127,17 @@ jobs:
   # Plans the run. A non-draft pull request gets the suites only when the
   # change touches mobile-specific files (`mobile` in `.github/filters.yml`,
   # which excludes `*runner` so non-mobile PRs skip in seconds); a manual
-  # dispatch or compatibility call always gets them; a merge queue entry gets
-  # none so `mobile gate` passes immediately.
+  # dispatch, the schedule, or a compatibility call always gets them; a merge
+  # queue entry gets none so `mobile gate` passes immediately.
   changes:
+    if: ${{ github.event_name != 'schedule' || github.repository == 'e2e-inc/e2e' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       suites: ${{ steps.plan.outputs.suites }}
       android_suites: ${{ steps.plan.outputs.android_suites }}
       draft_mobile: ${{ steps.plan.outputs.draft_mobile }}
+      tier: ${{ steps.plan.outputs.tier }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # A pull request's files come from the API. Runs on drafts too so `gate`
@@ -127,6 +156,7 @@ jobs:
           PLATFORM: ${{ inputs.platform || 'all' }}
           DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft || false }}
           MOBILE: ${{ steps.filter.outputs.mobile }}
+          TIER: ${{ inputs.tier || 'full' }}
           # Dependabot's pull requests come from this repository but run with
           # Dependabot's secrets, which hold no model key: the agentic suite
           # would fail every step without a recording.
@@ -135,6 +165,10 @@ jobs:
           suites='[]'
           android_suites='[]'
           draft_mobile=false
+          tier="$TIER"
+          if [ "$EVENT" = pull_request ]; then
+            tier=quick
+          fi
           if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ] && [ "$MOBILE" = true ]; then
             draft_mobile=true
           elif [ "$EVENT" = workflow_dispatch ] || { [ "$DRAFT" != true ] && [ "$MOBILE" = true ]; }; then
@@ -160,6 +194,7 @@ jobs:
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
           echo "android_suites=$android_suites" >> "$GITHUB_OUTPUT"
           echo "draft_mobile=$draft_mobile" >> "$GITHUB_OUTPUT"
+          echo "tier=$tier" >> "$GITHUB_OUTPUT"
 
   # One job per suite, each on its own Mac with two simulators: the
   # deterministic suite and the agentic one take about as long as each other,
@@ -169,7 +204,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.suites != '[]' }}
     runs-on: blacksmith-6vcpu-macos-26
-    timeout-minutes: 60
+    timeout-minutes: ${{ needs.changes.outputs.tier == 'quick' && 60 || 120 }}
     permissions:
       contents: read
       pull-requests: write
@@ -265,7 +300,7 @@ jobs:
           GITHUB_TOKEN: ${{ inputs.agent-device-version == '' && github.token || '' }}
           E2E_MOBILE_BENCHMARK_IOS_APP: ${{ steps.app.outputs.app-path }}
           E2E_MOBILE_BENCHMARK_COMMENT: ios${{ matrix.suite == 'agentic' && ' agent' || '' }}
-          E2E_RUN: node node_modules/e2e/dist/cli/bin.js run --target ios-simulator ${{ matrix.suite == 'agentic' && '--config e2e.agent.config.ts --output .e2e/agent' || '' }}
+          E2E_RUN: node node_modules/e2e/dist/cli/bin.js run --target ios-simulator ${{ matrix.suite == 'agentic' && '--config e2e.agent.config.ts --output .e2e/agent' || needs.changes.outputs.tier == 'quick' && '--tag quick' || '' }}
         run: $E2E_RUN || $E2E_RUN --last-failed
       # The artifact upload below fails whenever the repository's quota is
       # full, so the failure evidence goes into the log as well.
@@ -313,7 +348,7 @@ jobs:
     if: ${{ needs.changes.outputs.android_suites != '[]' }}
     # GitHub-hosted x64 Linux runners expose KVM, which the emulator needs.
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: ${{ needs.changes.outputs.tier == 'quick' && 60 || 90 }}
     permissions:
       contents: read
       pull-requests: write
@@ -380,7 +415,7 @@ jobs:
           GITHUB_TOKEN: ${{ inputs.agent-device-version == '' && github.token || '' }}
           E2E_MOBILE_BENCHMARK_ANDROID_APP: ${{ steps.app.outputs.app-path }}
           E2E_MOBILE_BENCHMARK_COMMENT: ${{ matrix.comment }}
-          E2E_RUN: node node_modules/e2e/dist/cli/bin.js run --target android-emulator ${{ matrix.suite == 'agentic' && '--config e2e.agent.config.ts --output .e2e/agent --strict-cache --exclude-tag live' || '' }}
+          E2E_RUN: node node_modules/e2e/dist/cli/bin.js run --target android-emulator ${{ matrix.suite == 'agentic' && '--config e2e.agent.config.ts --output .e2e/agent --strict-cache --exclude-tag live' || needs.changes.outputs.tier == 'quick' && '--tag quick' || '' }}
           E2E_SHARD: ${{ matrix.shard != '' && format('--shard {0}', matrix.shard) || '' }}
           # The agentic suite's second pass; `true` for the deterministic one, which has none.
           E2E_LIVE_RUN: ${{ matrix.suite == 'agentic' && 'node node_modules/e2e/dist/cli/bin.js run --target android-emulator --config e2e.agent.config.ts --output .e2e/agent-live --tag live' || 'true' }}

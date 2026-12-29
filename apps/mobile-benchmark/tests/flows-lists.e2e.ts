@@ -1,6 +1,6 @@
-import { expect, openScenario, test } from './fixtures.ts';
+import { QUICK, expect, openScenario, test } from './fixtures.ts';
 
-test('infinite scroll reaches the target item', async ({ context, screen }) => {
+test('infinite scroll reaches the target item', QUICK, async ({ context, screen }) => {
   await openScenario(context, 'Infinite Scroll List');
   const target = screen.getByTestId('item-137');
   await screen.scrollUntilVisible(target, { direction: 'down', timeout: 120_000 });
@@ -8,7 +8,7 @@ test('infinite scroll reaches the target item', async ({ context, screen }) => {
   await expect(screen.getByTestId('success-message')).toHaveText('Found item 137');
 });
 
-test('product catalog adds exactly two of the right variant', async ({ context, screen }) => {
+test('product catalog adds exactly two of the right variant', QUICK, async ({ context, screen }) => {
   await openScenario(context, 'Product Catalog');
   await screen.getByTestId('product-trail-mix-500').tap();
   await screen.getByTestId('quantity-increase').tap();
@@ -18,7 +18,7 @@ test('product catalog adds exactly two of the right variant', async ({ context, 
   await expect(screen.getByTestId('success-message')).toHaveText('Order ready: 2 × Trail Mix 500 g');
 });
 
-test('gestures: long-press, then swipe left', async ({ context, screen }) => {
+test('gestures: long-press, then swipe left', QUICK, async ({ context, screen }) => {
   await openScenario(context, 'Gestures');
   await screen.getByTestId('long-press-target').longPress({ duration: 1200 });
   await expect(screen.getByText('Step 2 of 3')).toBeVisible();
@@ -26,7 +26,7 @@ test('gestures: long-press, then swipe left', async ({ context, screen }) => {
   await expect(screen.getByText('Step 3 of 3')).toBeVisible();
 });
 
-test('gestures: double-tap completes the flow', { platforms: ['android'] }, async ({ context, screen }) => {
+test('gestures: double-tap completes the flow', { ...QUICK, platforms: ['android'] }, async ({ context, screen }) => {
   await openScenario(context, 'Gestures');
   await screen.getByTestId('long-press-target').longPress({ duration: 1200 });
   await screen.getByTestId('swipe-target').swipe({ direction: 'right', distance: 0.65, duration: 150 });
@@ -34,7 +34,7 @@ test('gestures: double-tap completes the flow', { platforms: ['android'] }, asyn
   await expect(screen.getByTestId('success-message')).toHaveText('All gestures completed');
 });
 
-test('sticky chrome: accept below the fold, then continue', async ({ context, screen }) => {
+test('sticky chrome: accept below the fold, then continue', QUICK, async ({ context, screen }) => {
   await openScenario(context, 'Sticky Chrome Target');
   await screen.getByTestId('continue-button').tap();
   await expect(screen.getByText('Accept the terms at the bottom first')).toBeVisible();
@@ -50,7 +50,7 @@ test('sticky chrome: accept below the fold, then continue', async ({ context, sc
   await expect(screen.getByTestId('success-message')).toHaveText('Terms accepted');
 });
 
-test('async states: load, pull to refresh, claim through the toast', async ({ context, screen }) => {
+test('async states: load, pull to refresh, claim through the toast', QUICK, async ({ context, screen }) => {
   await openScenario(context, 'Async States');
   await expect(screen.getByTestId('initial-loading')).toBeVisible();
   const content = screen.getByText('Pull down to refresh and reveal your reward');
@@ -77,7 +77,7 @@ test('async states: load, pull to refresh, claim through the toast', async ({ co
   await expect(claimed).toHaveText('Reward claimed');
 });
 
-test('huge virtualized list reaches row 512', { timeout: 300_000 }, async ({ context, screen }) => {
+test('huge virtualized list reaches row 512', { ...QUICK, timeout: 300_000 }, async ({ context, screen }) => {
   await openScenario(context, 'Huge Virtualized List');
   const rows = screen.getByTestId('huge-list').getByText(/^Row \d{4}$/);
   await expect(rows.first()).toHaveText('Row 0001');
@@ -90,9 +90,9 @@ test('huge virtualized list reaches row 512', { timeout: 300_000 }, async ({ con
   await expect(screen.getByTestId('success-message')).toHaveText('Found Row 0512');
 });
 
-test('web view coupon form applies the code shown on the page', { platforms: ['ios'] }, async ({ context, screen }) => {
+test('web view coupon form applies the code shown on the page', { ...QUICK, platforms: ['ios'] }, async ({ context, screen }) => {
   await openScenario(context, 'WebView Accessibility');
-  await expect(screen.getByText('TA-BENCH-50')).toBeVisible({ timeout: 20_000 });
+  await expect(screen.getByText('TA-BENCH-50', { exact: false }).first()).toBeVisible({ timeout: 20_000 });
   await screen.getByRole('textbox', 'Coupon code').fill('TA-BENCH-50');
   await screen.getByRole('switch', 'I accept the terms').tap();
   await screen.getByRole('button', 'Apply coupon').tap();

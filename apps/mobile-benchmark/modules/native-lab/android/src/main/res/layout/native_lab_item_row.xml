@@ -1,0 +1,24 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/row"
+  android:layout_width="match_parent"
+  android:layout_height="56dp"
+  android:background="?attr/selectableItemBackground"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:paddingStart="16dp"
+  android:paddingEnd="4dp">
+
+  <TextView
+    android:id="@+id/row_title"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+  <ImageButton
+    android:id="@+id/favorite_button"
+    android:layout_width="48dp"
+    android:layout_height="48dp"
+    android:background="?attr/selectableItemBackgroundBorderless"
+    android:src="@drawable/native_lab_ic_star" />
+</LinearLayout>

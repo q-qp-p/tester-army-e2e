@@ -1,6 +1,7 @@
 import { type LinkingOptions, NavigationContainer, useNavigation } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { examples } from "./examples";
@@ -49,6 +50,7 @@ const linking: LinkingOptions<Record<string, undefined>> = {
 
 export default function App() {
   return (
+    <GestureHandlerRootView style={styles.root}>
     <SafeAreaProvider>
       <NavigationContainer linking={linking}>
         <Stack.Navigator initialRouteName="Benchmark Examples">
@@ -64,10 +66,14 @@ export default function App() {
         </Stack.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   exampleGrid: {
     flexDirection: "row",
     flexWrap: "wrap",

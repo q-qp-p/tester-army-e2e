@@ -1,0 +1,46 @@
+buildscript {
+  repositories {
+    google()
+    mavenCentral()
+  }
+
+  dependencies {
+    classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:${rootProject.ext.kotlinVersion}"
+  }
+}
+
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+group = 'dev.e2e.benchmark'
+version = '1.0.0'
+
+android {
+  namespace "dev.e2e.benchmark.nativelab"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+  buildFeatures {
+    compose true
+    viewBinding true
+  }
+}
+
+dependencies {
+  implementation 'androidx.activity:activity-compose:1.12.4'
+  implementation 'androidx.compose.foundation:foundation:1.10.6'
+  implementation 'androidx.compose.ui:ui:1.10.6'
+  implementation 'androidx.compose.material3:material3:1.4.0'
+
+  implementation 'androidx.appcompat:appcompat:1.7.1'
+  implementation 'androidx.fragment:fragment-ktx:1.8.9'
+  implementation 'androidx.recyclerview:recyclerview:1.4.0'
+  implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+  implementation 'androidx.viewpager2:viewpager2:1.1.0'
+  implementation 'com.google.android.material:material:1.13.0'
+}

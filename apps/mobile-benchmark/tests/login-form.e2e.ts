@@ -1,8 +1,8 @@
 import { credentials } from 'e2e';
 import type { Credential } from 'e2e';
-import { expect, openScenario, test } from './fixtures.ts';
+import { QUICK, expect, openScenario, test } from './fixtures.ts';
 
-test.describe('login form', () => {
+test.describe('login form', QUICK, () => {
   let account: Credential;
 
   test.beforeEach(async ({ context }) => {

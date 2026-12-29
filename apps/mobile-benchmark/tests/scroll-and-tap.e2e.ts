@@ -1,6 +1,6 @@
-import { expect, openScenario, test } from './fixtures.ts';
+import { QUICK, expect, openScenario, test } from './fixtures.ts';
 
-test('scrollUntilVisible delivers each tap after long scrolls in both directions', { platforms: ['ios'], timeout: 300_000 }, async ({ context, screen }) => {
+test('scrollUntilVisible delivers each tap after long scrolls in both directions', { ...QUICK, platforms: ['ios'], timeout: 300_000 }, async ({ context, screen }) => {
   await openScenario(context, 'Tap After Scroll');
   const list = screen.getByTestId('scroll-tap-list');
   const pressed = screen.getByTestId('scroll-tap-last-pressed');

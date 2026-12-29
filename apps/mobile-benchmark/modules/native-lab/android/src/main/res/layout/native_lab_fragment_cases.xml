@@ -1,0 +1,76 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent">
+
+  <LinearLayout
+    android:id="@+id/cases"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+      android:id="@+id/case_form"
+      style="@style/NativeLab.CaseRow">
+
+      <TextView
+        style="@style/NativeLab.CaseTitle"
+        android:text="Form" />
+
+      <TextView
+        style="@style/NativeLab.CaseSummary"
+        android:text="Text fields, toggles, a seek bar, spinners, and autocomplete" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:id="@+id/case_dialogs"
+      style="@style/NativeLab.CaseRow">
+
+      <TextView
+        style="@style/NativeLab.CaseTitle"
+        android:text="Dialogs" />
+
+      <TextView
+        style="@style/NativeLab.CaseSummary"
+        android:text="Alerts, choice lists, pickers, menus, a toast, a snackbar, and a bottom sheet" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:id="@+id/case_list"
+      style="@style/NativeLab.CaseRow">
+
+      <TextView
+        style="@style/NativeLab.CaseTitle"
+        android:text="List" />
+
+      <TextView
+        style="@style/NativeLab.CaseSummary"
+        android:text="500 recycled rows with swipe to dismiss, drag to reorder, and pull to refresh" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:id="@+id/case_pager"
+      style="@style/NativeLab.CaseRow">
+
+      <TextView
+        style="@style/NativeLab.CaseTitle"
+        android:text="Pager" />
+
+      <TextView
+        style="@style/NativeLab.CaseSummary"
+        android:text="Tabs over a pager, with a navigation drawer" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:id="@+id/case_motion"
+      style="@style/NativeLab.CaseRow">
+
+      <TextView
+        style="@style/NativeLab.CaseTitle"
+        android:text="Motion" />
+
+      <TextView
+        style="@style/NativeLab.CaseSummary"
+        android:text="Still controls beside endless animations, and a button that never stops moving" />
+    </LinearLayout>
+  </LinearLayout>
+</ScrollView>

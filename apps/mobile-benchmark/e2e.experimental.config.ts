@@ -5,6 +5,8 @@ import { htmlReport } from '@e2e-dev/html-reporter';
 
 const APP_ID = 'dev.e2e.benchmark';
 
+process.env.E2E_MOBILE_BENCHMARK_ENGINE = 'experimental';
+
 const comment = process.env.E2E_MOBILE_BENCHMARK_COMMENT;
 
 const iosDevices = process.env.E2E_MOBILE_BENCHMARK_IOS_DEVICE?.split(',')
@@ -21,6 +23,7 @@ const ios = mobile({
 
 const android = mobile({
   platform: 'android',
+  device: process.env.E2E_MOBILE_BENCHMARK_ANDROID_DEVICE,
   session: 'e2e-mobile-experimental-android',
   app: { bundleId: APP_ID, appPath: process.env.E2E_MOBILE_BENCHMARK_ANDROID_APP },
   transition: 1_500,

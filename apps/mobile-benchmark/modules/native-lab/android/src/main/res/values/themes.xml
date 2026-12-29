@@ -1,0 +1,5 @@
+<resources>
+  <style name="Theme.NativeLab.Compose" parent="android:Theme.Material.Light.NoActionBar" />
+
+  <style name="Theme.NativeLab.Views" parent="Theme.Material3.DayNight.NoActionBar" />
+</resources>

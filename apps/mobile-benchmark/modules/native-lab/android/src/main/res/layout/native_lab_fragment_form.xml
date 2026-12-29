@@ -1,0 +1,181 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:orientation="vertical">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/colorSurfaceVariant"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="8dp">
+    <TextView
+      android:id="@+id/saves"
+      style="@style/NativeLab.Status" />
+    <TextView
+      android:id="@+id/terms"
+      style="@style/NativeLab.Status" />
+    <TextView
+      android:id="@+id/notifications"
+      style="@style/NativeLab.Status" />
+    <TextView
+      android:id="@+id/plan"
+      style="@style/NativeLab.Status" />
+    <TextView
+      android:id="@+id/volume"
+      style="@style/NativeLab.Status" />
+    <TextView
+      android:id="@+id/country"
+      style="@style/NativeLab.Status" />
+    <TextView
+      android:id="@+id/language"
+      style="@style/NativeLab.Status" />
+    <TextView
+      android:id="@+id/phone"
+      style="@style/NativeLab.Status" />
+  </LinearLayout>
+
+  <androidx.core.widget.NestedScrollView
+    android:id="@+id/form_scroll"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1">
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical"
+      android:padding="16dp">
+
+      <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/name_layout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Name">
+
+        <com.google.android.material.textfield.TextInputEditText
+          android:id="@+id/name_field"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:inputType="textPersonName" />
+      </com.google.android.material.textfield.TextInputLayout>
+
+      <EditText
+        android:id="@+id/age_field"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:hint="Age"
+        android:importantForAutofill="no"
+        android:inputType="number" />
+
+      <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/password_layout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:hint="Password"
+        app:endIconMode="password_toggle">
+
+        <com.google.android.material.textfield.TextInputEditText
+          android:id="@+id/password_field"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:inputType="textPassword" />
+      </com.google.android.material.textfield.TextInputLayout>
+
+      <EditText
+        android:id="@+id/phone_field"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:hint="Phone"
+        android:importantForAutofill="no"
+        android:inputType="phone" />
+
+      <CheckBox
+        android:id="@+id/terms_checkbox"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Accept terms" />
+
+      <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/notifications_switch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Notifications" />
+
+      <RadioGroup
+        android:id="@+id/plan_group"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:checkedButton="@+id/plan_free"
+        android:orientation="horizontal">
+
+        <RadioButton
+          android:id="@id/plan_free"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="Free" />
+
+        <RadioButton
+          android:id="@+id/plan_pro"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="16dp"
+          android:text="Pro" />
+
+        <RadioButton
+          android:id="@+id/plan_team"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="16dp"
+          android:text="Team" />
+      </RadioGroup>
+
+      <SeekBar
+        android:id="@+id/volume_seekbar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:contentDescription="Volume"
+        android:max="100"
+        android:progress="30" />
+
+      <Spinner
+        android:id="@+id/country_spinner"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:contentDescription="Country"
+        android:entries="@array/native_lab_countries" />
+
+      <Spinner
+        android:id="@+id/language_spinner"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:contentDescription="Language"
+        android:entries="@array/native_lab_languages"
+        android:prompt="@string/native_lab_language_prompt"
+        android:spinnerMode="dialog" />
+
+      <AutoCompleteTextView
+        android:id="@+id/city_field"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:completionThreshold="1"
+        android:hint="City"
+        android:importantForAutofill="no"
+        android:inputType="text" />
+
+      <Button
+        android:id="@+id/save_button"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:enabled="false"
+        android:text="Save" />
+    </LinearLayout>
+  </androidx.core.widget.NestedScrollView>
+</LinearLayout>

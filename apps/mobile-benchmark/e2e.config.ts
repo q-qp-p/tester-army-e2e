@@ -21,6 +21,7 @@ export const ios = mobile({
 
 export const android = mobile({
   platform: 'android',
+  device: process.env.E2E_MOBILE_BENCHMARK_ANDROID_DEVICE,
   session: 'e2e-mobile-benchmark-android',
   app: { bundleId: APP_ID, appPath: process.env.E2E_MOBILE_BENCHMARK_ANDROID_APP },
   transition: 1_500,

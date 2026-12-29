@@ -1,0 +1,52 @@
+<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:id="@+id/drawer"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:background="?attr/colorSurfaceVariant"
+      android:orientation="vertical"
+      android:paddingHorizontal="16dp"
+      android:paddingVertical="8dp">
+      <TextView
+        android:id="@+id/page"
+        style="@style/NativeLab.Status" />
+      <TextView
+        android:id="@+id/opened"
+        style="@style/NativeLab.Status" />
+      <TextView
+        android:id="@+id/drawer_state"
+        style="@style/NativeLab.Status" />
+      <TextView
+        android:id="@+id/drawer_selection"
+        style="@style/NativeLab.Status" />
+    </LinearLayout>
+
+    <com.google.android.material.tabs.TabLayout
+      android:id="@+id/tabs"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:tabMode="scrollable" />
+
+    <androidx.viewpager2.widget.ViewPager2
+      android:id="@+id/pager"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1" />
+  </LinearLayout>
+
+  <com.google.android.material.navigation.NavigationView
+    android:id="@+id/drawer_menu"
+    android:layout_width="wrap_content"
+    android:layout_height="match_parent"
+    android:layout_gravity="start"
+    app:menu="@menu/native_lab_menu_drawer" />
+</androidx.drawerlayout.widget.DrawerLayout>
