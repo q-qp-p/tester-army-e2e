@@ -110,6 +110,7 @@ import {
   type ScreenOutput,
 } from '../../src/agent/public.ts';
 import type { AgentToolFactory, Report, ServiceMap, ServiceNeeds, ServiceValues, TestFixtures, WorkerFixtures } from '../../src/index.ts';
+import type { VideoAssertionOptions, VideoWindow } from '../../src/experimental/video-review.ts';
 import type { ToolSet } from 'ai';
 import type { LanguageModelV2, LanguageModelV3, LanguageModelV4 } from '@ai-sdk/provider';
 import { chatgpt } from '../../src/oauth/chatgpt.ts';
@@ -200,7 +201,24 @@ declare function startExtending<const Extension extends EngineExtension>(extend:
 
 void (async () => {
   await screen.startRecording({ name: 'dialog' });
-  const [video] = await screen.stopRecording();
+  const videos = await screen.stopRecording();
+  const [video] = videos;
+  const reference: VideoWindow = { videos, start: 0 };
+  const native = { prompt: 'Check rotation', model: 'gpt-6.3-astra', provider: (await import('@ai-sdk/openai')).openai };
+  const review: VideoAssertionOptions = { reference, duration: 800, native: { ...native, allowUnredactedUpload: true } };
+  await (expect(reference, 'playback').toPassVideoReview(review) satisfies Promise<void>);
+  await expect(reference).not.toPassVideoReview(review);
+  await expect.soft(reference).toPassVideoReview(review);
+  await expect.soft(reference).not.toPassVideoReview(review);
+  expect(reference).toEqual(reference);
+  // @ts-expect-error a recording alone has no start offset
+  void expect(videos).toPassVideoReview(review);
+  // @ts-expect-error no repeated, billable video reads from polling
+  void expect.poll(() => reference).toPassVideoReview(review);
+  // @ts-expect-error uploading requires affirmative consent
+  void expect(reference).toPassVideoReview({ reference, duration: 800, native });
+  // @ts-expect-error no implicit model or provider
+  void expect(reference).toPassVideoReview({ reference, duration: 800 });
   if ('path' in video) video.path satisfies string;
   else video.url satisfies string;
   // @ts-expect-error a video is a file or a link; narrow before reading the path

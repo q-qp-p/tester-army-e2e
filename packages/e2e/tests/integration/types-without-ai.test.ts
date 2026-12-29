@@ -14,6 +14,7 @@ const PEER_SEGMENTS = ['/node_modules/ai/', '/node_modules/@ai-sdk/'];
 const PROBE = `import { credentials, expect, secrets, test, type E2EConfig, type RunEvent, type StepExecutor } from 'e2e';
 import { defineEngine, type Engine } from 'e2e/engine';
 import { run } from 'e2e/runner';
+import type { RecordedVideo } from 'e2e';
 
 declare const engine: Engine;
 declare const event: RunEvent;
@@ -23,6 +24,11 @@ const own: StepExecutor = {
     return { status: 'passed', summary: 'done' };
   },
 };
+declare const videos: readonly RecordedVideo[];
+// @ts-expect-error only e2e/experimental/video-review adds this matcher
+void expect({ videos, start: 0 }).toPassVideoReview;
+// @ts-expect-error only e2e/experimental/video-review adds this matcher
+void expect.soft({ videos, start: 0 }).toPassVideoReview;
 export default { targets: [{ engine }], agents: { default: { executor: own } } } satisfies E2EConfig;
 export { credentials, defineEngine, event, expect, run, secrets, test };
 `;

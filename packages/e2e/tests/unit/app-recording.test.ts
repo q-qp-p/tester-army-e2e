@@ -1,12 +1,14 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineEngine, type EngineEvent } from '@e2e-dev/core/lib/engine/index';
-import type { EngineCall, SessionVideoSegment, TargetSession } from '@e2e-dev/core/lib/engine/surface';
-import { sessionRecordings } from '@e2e-dev/core/lib/run/recordings';
+import { EngineError, type EngineCall, type SessionVideoSegment, type TargetSession } from '@e2e-dev/core/lib/engine/surface';
+import { recordedPageEnding, recordedVideoInfo, sessionRecordings } from '@e2e-dev/core/lib/run/recordings';
+import { ConfigurationError, InfrastructureError, type E2EError } from '@e2e-dev/core/lib/internal/errors';
 import type { ArtifactSink } from '@e2e-dev/core/lib/run/client';
 import { attemptFixtures } from '../helpers/attempt-fixtures.ts';
+import { createFakeEngine } from '../helpers/fake-engine.ts';
 
 const operation: EngineCall = { signal: new AbortController().signal, timeoutMs: 1_000, origin: 'test' };
 
@@ -87,6 +89,83 @@ describe('screen recordings', () => {
     expect(readFileSync(path.join(dir, 'recordings', '001-dialog_opens.webm'), 'utf8')).toBe('2');
     expect(calls).toEqual(['start', 'stop', 'start', 'stop']);
     expect(recordings.spanRunning).toBe(false);
+  });
+
+  it.each([
+    ['before the video starts', [-200], 2000],
+    ['as the video starts', [0], 0],
+    ['before and after the video starts', [-200, 700, 900], 700],
+  ])('measures coverage with a page closed %s', async (_, closes, capturedMs) => {
+    const startedAt = Date.parse('2026-10-27T10:00:00.000Z');
+    const now = vi.spyOn(Date, 'now');
+    try {
+      const recorded = { ...session(), baseUrl: Object.assign(new URL('http://127.0.0.1/'), { basePath: '/' }) };
+      const recordings = sessionRecordings(recorded, 'web');
+      await recordings.startSpan('early', operation);
+      for (const at of closes) {
+        now.mockReturnValue(startedAt + at);
+        recordedPageEnding(recorded);
+      }
+      now.mockReturnValue(startedAt + 2000);
+      const { videos } = await recordings.stopSpan(operation, sink());
+      expect(recordedVideoInfo(videos)).toMatchObject({ capturedMs });
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it.each<[string, 'set' | 'clear', E2EError | undefined, number, boolean?]>([
+    ['keeps coverage when the engine rejects the saved storage', 'set', new ConfigurationError('SESSION_INVALID', 'not JSON'), 2000],
+    ['ends coverage before a rejected restore that lost the page', 'set', new ConfigurationError('SESSION_INVALID', 'rejected'), 700, true],
+    ['ends coverage before a restore that may have closed the page', 'set', new InfrastructureError('OPERATION_TIMEOUT', 'timed out'), 700],
+    ['ends coverage before a restore that replaces the page', 'set', undefined, 700],
+    ['keeps coverage when the engine cannot clear storage', 'clear', new ConfigurationError('UNSUPPORTED_CAPABILITY', 'persistent context'), 2000],
+    ['ends coverage before a clear that may have closed the page', 'clear', new InfrastructureError('OPERATION_TIMEOUT', 'timed out'), 700],
+  ])('%s', async (_, method, failure, capturedMs, losesPage = false) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-27T10:00:00.000Z') });
+    try {
+      const replacePage = () => {
+        vi.setSystemTime(new Date('2026-10-27T10:00:01.500Z'));
+        if (losesPage) screens!.relist(() => []);
+        if (failure !== undefined) throw failure;
+      };
+      const { engine, screens } = createFakeEngine({ screens: {}, navigation: true, storage: true, video: true, onRestore: replacePage, onReset: replacePage });
+      const { fixtures } = await attemptFixtures(engine, { artifacts: sink() });
+      const saved = await fixtures.context.storage.get();
+      await fixtures.screen.startRecording();
+      vi.setSystemTime(new Date('2026-10-27T10:00:00.700Z'));
+      const [restored] = await Promise.allSettled([method === 'set' ? fixtures.context.storage.set(saved) : fixtures.context.storage.clear()]);
+      expect(restored).toMatchObject(failure === undefined ? { status: 'fulfilled' } : { reason: { code: failure.code } });
+      vi.setSystemTime(new Date('2026-10-27T10:00:02.000Z'));
+      expect(recordedVideoInfo(await fixtures.screen.stopRecording())).toMatchObject({ capturedMs });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([false, true])('fails storage.set() with a queued engine error instead of losing it (recording: %s)', async (recording) => {
+    const fake = createFakeEngine({ screens: {}, storage: true, video: true });
+    const { fixtures } = await attemptFixtures(fake.engine, { artifacts: sink() });
+    const saved = await fixtures.context.storage.get();
+    if (recording) await fixtures.screen.startRecording();
+    fake.emit(0, { type: 'error', error: new Error('a route handler threw') });
+    await expect(fixtures.context.storage.set(saved)).rejects.toThrow('a route handler threw');
+    expect(fake.restoredStates).toEqual([]);
+  });
+
+  it.each([false, true])('restores storage while screens cannot be listed (recording: %s)', async (recording) => {
+    const fake = createFakeEngine({ screens: {}, storage: true, video: true });
+    const { fixtures } = await attemptFixtures(fake.engine, { artifacts: sink(), budgetMs: 3000 });
+    const saved = await fixtures.context.storage.get();
+    if (recording) await fixtures.screen.startRecording();
+    let listings = 0;
+    fake.screens!.relist(() => {
+      listings += 1;
+      throw new EngineError('FRAME_NOT_FOUND', 'the page is navigating', { retryable: true });
+    });
+    await fixtures.context.storage.set(saved);
+    expect(fake.operations.find(({ method }) => method === 'storage.set')?.timeoutMs).toBeGreaterThan(1500);
+    expect(listings > 0).toBe(recording);
   });
 
   it('returns a provider link as a url and registers it as a link', async () => {

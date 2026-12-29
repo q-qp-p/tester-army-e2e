@@ -4,7 +4,7 @@ import type { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import { leftRunning } from '@e2e-dev/core/lib/run/operation-scope';
 import { markAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
 import type { PassOptions } from '@e2e-dev/core/lib/types';
-import { CollectionError, TestError } from '@e2e-dev/core/lib/internal/errors';
+import { CollectionError, TestError, type E2EError } from '@e2e-dev/core/lib/internal/errors';
 import { realmSlot } from '@e2e-dev/core/lib/internal/realm-slot';
 import { MAX_TIMER_MS } from '@e2e-dev/core/lib/internal/time';
 
@@ -20,7 +20,7 @@ export interface RunningSuiteHook {
   readonly assertionTimeout: number;
   readonly toPass: Readonly<Required<PassOptions>>;
   readonly pollIntervals: readonly number[];
-  readonly recordSecondaryError: (error: TestError) => void;
+  readonly recordSecondaryError: (error: E2EError) => void;
   readonly setTimeout?: (update: TimeoutUpdate) => TimeoutChange;
 }
 

@@ -389,7 +389,7 @@ describe('expect.poll in a poll scope', () => {
     vexpect(error).toBeInstanceOf(TestError);
     vexpect(error?.code).toBe('STEP_NOT_AWAITED');
     vexpect(error?.message).toBe(
-      'the test body returned before expect.poll(...).toBe(...) finished; put `await` in front of every expect.poll, resolves, rejects, and toPass matcher',
+      'the test body returned before expect.poll(...).toBe(...) finished; put `await` in front of every expect.poll, resolves, rejects, toPass, and toPassVideoReview matcher',
     );
     vexpect(error?.stack).toContain('expect-poll.test.ts');
     const rejection = await rejectionOf(poll);

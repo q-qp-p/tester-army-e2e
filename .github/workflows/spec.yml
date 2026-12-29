@@ -60,6 +60,7 @@ jobs:
       bun: ${{ steps.plan.outputs.bun }}
       install: ${{ steps.plan.outputs.install }}
       crates: ${{ steps.plan.outputs.crates }}
+      video: ${{ steps.plan.outputs.video }}
       native: ${{ steps.plan.outputs.native }}
       native-linux: ${{ steps.plan.outputs.native-linux }}
       native-windows: ${{ steps.plan.outputs.native-windows }}
@@ -409,6 +410,17 @@ jobs:
             echo "::warning::$SUITE failed on the first try in the merge queue; retrying once"
             "${turbo[@]}" "${args[@]}"
           fi
+
+      # Run this file explicitly on one leg. Its Vitest shard can change when other tests move.
+      - name: Test video encoding
+        if: ${{ matrix.node == 26 && needs.changes.outputs.video == 'true' && startsWith(matrix.suite, 'runner 1/') }}
+        env:
+          E2E_FFMPEG_PATH: /usr/bin/ffmpeg
+          E2E_REQUIRE_VIDEO_TOOLS: '1'
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg
+          pnpm --filter e2e exec vitest run tests/unit/video-encoding.test.ts --reporter=verbose
 
   # The built CLI on Bun's newest release with no Node.js on its PATH
   # (packages/e2e/tests/integration/bun-runtime.test.ts). Vitest itself runs

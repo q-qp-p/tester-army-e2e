@@ -239,8 +239,9 @@ bunx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 calls, tokens, prompt-cache share, and cost when the provider reports one.
 See [Debug output](/reference/cli#debug-output).
 
-`--ai-trace` writes every model call to `.e2e/ai-trace.json` as an
-OpenTelemetry span. Send the file to an OpenTelemetry backend, as
+`--ai-trace` writes every model call, except a test filter's or a
+`toPassVideoReview` review's, to `.e2e/ai-trace.json` as an OpenTelemetry span. Send
+the file to an OpenTelemetry backend, as
 [Output](/reference/cli#output) shows, to see the prompts and tool calls.
 A replayed step makes no model call and leaves no AI trace, so `--no-cache` traces the whole flow and rules out a stale
 [recording](/cache). [Agent steps](/agent-steps) explains what the model

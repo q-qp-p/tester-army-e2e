@@ -31,6 +31,7 @@ test('checkout summary', async ({ app, screen }) => {
 | --- | --- |
 | [`expect(locator, message?)`](#locator-matchers) | `AsyncExpectation` |
 | [`expect(screen, message?)`](#screenshot-matchers) | `ScreenExpectation`, plus [window and browser matchers](#browser-matchers) |
+| [`expect(candidate).toPassVideoReview(options)`](#video-assertions-experimental) | `Promise<void>` |
 | [`expect(value, message?)`](#value-matchers) | `ValueExpectation<T>` |
 | [`expect.poll(read, options?)`](#polling-a-value) | `PollExpectation<T>` |
 | [`expect(fn).toPass(options?)`](#retrying-a-block) | `Promise<void>` |
@@ -42,6 +43,8 @@ test('checkout summary', async ({ app, screen }) => {
 - `screen` gets screenshot matchers. Windowed screens (desktop, Electron, and
   browsers) also get `toHaveTitle`, and screens with a URL (web and Electron)
   also get `toHaveURL` ([window and browser matchers](#browser-matchers)).
+- A recorded window also gets [`toPassVideoReview`](#video-assertions-experimental),
+  once the test file imports `e2e/experimental/video-review`.
 - Every other argument gets the value matchers, a promise included. Await a
   promise before passing its result to `expect`, or check what it settles
   with through [`resolves` and `rejects`](#resolves-and-rejects).
@@ -505,6 +508,135 @@ The options type is `ScreenshotOptions`.
   as the app draws it.
 
 </Fold>
+
+### Video assertions (experimental)
+
+`await expect(candidate).toPassVideoReview({ reference, duration, native })` asks
+an OpenAI model that reads video whether a recorded action meets a prompt. It
+works with recordings from the web engine (Chromium, Firefox and WebKit). It
+does not work with Electron or mobile recordings, or with a hosted browser
+recording that is only a link.
+
+Import `e2e/experimental/video-review` in each test file that uses the matcher.
+Without it, TypeScript rejects the call, and running it throws
+`UNSUPPORTED_CAPABILITY`. The import also exports the types `VideoWindow`,
+`VideoAssertionOptions` and `VideoExpectation`. A release may change or remove
+this import.
+
+```ts
+import { openai } from '@ai-sdk/openai';
+import { expect } from 'e2e';
+import 'e2e/experimental/video-review';
+
+await expect(candidate).toPassVideoReview({
+  reference,
+  duration: 2800,
+  native: {
+    provider: openai,
+    model: 'gpt-6.3-astra',
+    prompt: 'The checkout panel stays visible throughout the transition.',
+    allowUnredactedUpload: true,
+  },
+});
+```
+
+| Option | Value |
+| --- | --- |
+| `candidate`, `reference` | `{ videos, start }`. `videos` is the array [`screen.stopRecording()`](/reference/screen#screen-stoprecording) returned in this process, unchanged. `start` is where the action starts in that recording, in whole milliseconds |
+| `duration` | How much of both recordings to compare, in milliseconds: 200 through 10000 in steps of 40 |
+| `native.provider` | The provider from `@ai-sdk/openai` |
+| `native.model` | A model that reads video, such as `gpt-6.3-astra` |
+| `native.prompt` | What the candidate must do |
+| `native.allowUnredactedUpload` | Must be `true` |
+
+<Warning>
+The provider receives the prompt and both unmasked windows, and the call may
+incur charges. Use this matcher only on a test app with test data. Don't use it
+in a run that drives a real account, such as an MCP session on your own login: a
+recording can show real user data that e2e can't recognize. See
+[what leaves your machine](/reference/security#outbound-connections).
+</Warning>
+
+| Verdict | `toPassVideoReview` | `not.toPassVideoReview` |
+| --- | --- | --- |
+| No defect | Passes | `ASSERTION_FAILED` |
+| Defect | `ASSERTION_FAILED` with the time or time range after `start` | Passes |
+| Uncertain | `ASSERTION_INCONCLUSIVE` | `ASSERTION_INCONCLUSIVE` |
+
+Each failure includes the model's one-sentence reason.
+
+Before the first run:
+
+- Install `@ai-sdk/openai` 4.0.134 or newer and `ai` 7.0.89 or newer, and set
+  `OPENAI_API_KEY`.
+- Set `E2E_FFMPEG_PATH` to the absolute path of a trusted `ffmpeg` with
+  `libx264` and `libvpx-vp9`, since the recorder uses it too. Put `ffprobe` in
+  the same directory. The matcher never searches `PATH`. Both programs read the
+  full unmasked recordings.
+- Run the test in its own process, with a config that has no `secrets` or app
+  password: `e2e run --config video.config.ts tests/motion.e2e.ts`. Once a
+  config declares an app secret or e2e learns one, used or not, e2e refuses
+  uploads until the process ends. A value passed only through a `server()`
+  `env` or `app.headers` does not count as an app secret. Declare it under
+  `secrets` too.
+
+<Accordion title="Video assertion limits, errors and cleanup">
+
+**Limits**
+
+- Each window must end by the time you call `screen.stopRecording()` or close
+  the recorded page. The matcher does not notice a page that closes itself.
+- Each recording is one local WebM of an HTTP or HTTPS app, up to 1280 by 720
+  and 32 MiB. For a larger or taller viewport, record a smaller size with
+  `web({ screencast: { size } })`. Both recordings need equal dimensions.
+- Each recording holds up to 500 frames, about 19 seconds, including time
+  outside the window.
+- Each window needs exactly one recorded frame every 40 ms, which is how the
+  web engine records. The matcher refuses a recording with missing or extra
+  frames there, such as a hosted browser's at another frame rate, before it
+  uploads anything.
+- The window starts at the first frame recorded at or after `start`, so a
+  reported time can be up to 39 ms early.
+- When the browser sends no new image, the recorder repeats the last one. The
+  matcher cannot tell that recording stall from an app freeze. It manages no
+  baselines.
+- A verdict counts only when the model read an uncropped frame every 40 ms
+  across the window.
+
+| Throws | When |
+| --- | --- |
+| `INVALID_ARGUMENT` | An option or recording is outside the limits, or the call is inside a `toPass` or `expect.poll` callback, which stops the retries |
+| `UNSUPPORTED_CAPABILITY` | The `e2e/experimental/video-review` import, `E2E_FFMPEG_PATH` or `ffprobe` is missing |
+| `ACTION_FAILED` | `ffmpeg` or `ffprobe` failed or ran for more than 15 seconds |
+| `POLICY_DENIED` | The process has declared or learned an app secret |
+| `MODEL_UNAVAILABLE` | The SDK or model does not support video, or the API key is not set |
+| `MODEL_PROVIDER_FAILED` | The upload or review failed, or the provider did not confirm the deletion |
+| `MODEL_OUTPUT_INVALID`, `MODEL_REFUSED` | The model skipped frames, gave no valid verdict, or refused |
+
+`expect.soft` holds only an `ASSERTION_FAILED` until the test ends.
+
+**Running**
+
+- Allow time in the test for media preparation, plus up to 15 seconds for the
+  upload, 60 for the review, and 15 for the deletion.
+- Retrying the test can repeat the upload and the charge. Set `--retries 0` to
+  prevent that.
+
+**Cleanup**
+
+- The matcher deletes the upload after the review. When the test times out or
+  is cancelled, the runner waits for the deletion. If the deletion fails, the
+  runner adds the failure to the test's errors in the report. A cancelled
+  `e2e mcp` or `e2e session` reports it when the session closes. A killed process
+  cannot delete it. The matcher asks the provider to expire the upload after an
+  hour.
+- If an upload fails without a usable response, the error names the submitted
+  file in case the provider saved it.
+- If a deletion is not confirmed, the error also gives the SHA-256 hash of the
+  uploaded file ID. Providers can rename files, so hash each possible file ID
+  as UTF-8 with no trailing newline to find the clip.
+
+</Accordion>
 
 ### browser matchers
 

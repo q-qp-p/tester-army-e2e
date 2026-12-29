@@ -56,9 +56,11 @@ export async function runHook(
     await (typeof timeout === 'number' ? withTimeout(work, timeout, timedOut) : timeout.race(work, timedOut));
   } catch (cause) {
     polls.close();
+    await polls.settle();
     throw cause;
   }
   const notAwaited = polls.close();
+  await polls.settle();
   if (notAwaited !== undefined) throw notAwaited;
 }
 

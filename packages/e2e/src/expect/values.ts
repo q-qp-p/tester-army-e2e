@@ -1,7 +1,10 @@
 import { types } from 'node:util';
 import { DEFAULT_PASS_OPTIONS } from '@e2e-dev/core/lib/config/validate';
 import { currentAttempt } from './attempt.ts';
+import { currentPollScope, requireOutsideRead } from './poll-scope.ts';
+import { AgentError } from '@e2e-dev/core/lib/agent/error';
 import { errorMessage, hasCallerCause, TestError } from '@e2e-dev/core/lib/internal/errors';
+import { rejectUnknownOptions } from '@e2e-dev/core/lib/internal/options';
 import { abortError, cancelledError, withAbort } from '@e2e-dev/core/lib/internal/time';
 import { testPattern } from '@e2e-dev/core/lib/internal/regexp';
 import { describeIssue, requireStandardSchema } from '@e2e-dev/core/lib/internal/standard-schema';
@@ -10,6 +13,7 @@ import { toTextPattern } from '@e2e-dev/core/lib/internal/text';
 import { printableUrl } from '@e2e-dev/core/lib/internal/urls';
 import type { PassOptions, StandardSchemaV1, WebResponse } from '@e2e-dev/core/lib/types';
 import type { Class, NegatedPromisedValueExpectation, NegatedValueExpectation, PromisedValueExpectation, PropertyPath, ThrowExpectation, ValueExpectation, ValueMatcherName } from '../types/expect.ts';
+import type { VideoAssertionOptions, VideoWindow } from '../types/video-review.ts';
 import { isRuntimeSkip } from '../internal/skip.ts';
 import { format, formatStrict, isError } from './format.ts';
 import { isCloseTo, validDigits } from './close-to.ts';
@@ -19,6 +23,7 @@ import { describeExpected, isInstance, matchesThrown } from './thrown.ts';
 import { collectionEquality } from './collection-equality.ts';
 import { arrayBufferEquality } from './array-buffer-equality.ts';
 import { symbolSubsetEquality } from './symbol-subset-equality.ts';
+import { requireVideoReview } from './video-opt-in.ts';
 import { vitestExpect } from './vitest-expect.ts';
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -149,6 +154,36 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
 
   get rejects(): Promised<unknown> {
     return promised(this.actual, 'rejects', this.negated, this.message);
+  }
+
+  toPassVideoReview(this: ValueExpectationImpl<VideoWindow>, options: VideoAssertionOptions): Promise<void> {
+    const label = `expect(...).${this.negated ? 'not.' : ''}toPassVideoReview()`;
+    return track(label, async (trackSignal) => {
+      trackSignal?.throwIfAborted();
+      requireVideoReview(label);
+      requireOutsideRead(label);
+      const context = currentAttempt() ?? runningSuiteHook();
+      const signal = anySignal([trackSignal, context?.budget.signal]);
+      rejectUnknownOptions(label, options, ['reference', 'duration', 'native']);
+      if (!options?.native) throw new TestError('INVALID_ARGUMENT', `${label} requires native video review.`);
+      rejectUnknownOptions(`${label} native`, options.native, ['provider', 'model', 'prompt', 'allowUnredactedUpload']);
+      if (!this.actual?.videos || !options.reference?.videos) throw new TestError('INVALID_ARGUMENT', `${label} requires candidate and reference recordings.`);
+      const candidate = { videos: this.actual.videos, start: this.actual.start };
+      const request = { ...options, reference: { videos: options.reference.videos, start: options.reference.start }, native: { ...options.native } };
+      const { defectTime, reviewVideo } = await import('./video-review.ts');
+      const review = reviewVideo(candidate, request, signal).catch((error: unknown) => {
+        if (trackSignal?.aborted && error instanceof AgentError && error.code !== 'CANCELLED') context?.recordSecondaryError(error);
+        throw error;
+      });
+      currentPollScope()?.holdForCleanup(review);
+      const result = await review;
+      if (result.outcome === 'uncertain') throw new AgentError('ASSERTION_INCONCLUSIVE', withMessage(this.message, `${label} failed because the video review was uncertain: ${result.evidence}`));
+      if (result.outcome === 'defect') {
+        if (!this.negated) this.fail(`${label} found a defect ${defectTime(result)} after start: ${result.evidence}`);
+      } else if (this.negated) {
+        this.fail(`${label} found no defect: ${result.evidence}`);
+      }
+    });
   }
 
   async toPass(options: PassOptions = {}): Promise<void> {

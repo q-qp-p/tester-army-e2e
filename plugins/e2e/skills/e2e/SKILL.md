@@ -22,6 +22,7 @@ Pages by task:
 | Test structure, hooks, fixtures, auth sessions | `reference/test.mdx`, `fixtures.mdx`, `authentication.mdx` |
 | Local and hosted mobile sessions, device support and cleanup | `mobile.mdx`, `reference/mobile.mdx` |
 | Locators, role filters, state reads, actions, assertions, context, multi-user, API tests | `reference/screen.mdx`, `reference/expect.mdx`, `reference/context.mdx`, `reference/request.mdx`, `api-testing.mdx` |
+| Screenshots and experimental video assertions | `visual-testing.mdx`, `reference/expect.mdx`, `reference/security.mdx` |
 | Agent steps, budgets, replay cache, executors | `agent-steps.mdx`, `reference/agent.mdx`, `cache.mdx`, `agents.mdx` |
 | Standalone core (`@e2e-dev/core`) | `core.mdx`, `reference/core.mdx` |
 | CLI flags, CI, reporters, combined `--last-failed` reports | `reference/cli.mdx`, `ci.mdx`, `reference/reporters.mdx` |

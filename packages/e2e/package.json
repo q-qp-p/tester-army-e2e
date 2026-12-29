@@ -60,6 +60,10 @@
       "types": "./dist/reporters.d.ts",
       "default": "./dist/reporters.js"
     },
+    "./experimental/video-review": {
+      "types": "./dist/experimental/video-review.d.ts",
+      "default": "./dist/experimental/video-review.js"
+    },
     "./oauth/chatgpt": {
       "types": "./dist/oauth/chatgpt.d.ts",
       "default": "./dist/oauth/chatgpt.js"

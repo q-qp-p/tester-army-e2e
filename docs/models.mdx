@@ -14,7 +14,8 @@ gateway, a direct API key, a local server, or your
 [subscription](/subscriptions). For a first setup, `e2e init` writes the
 config. See the [quickstart](/quickstart#use-a-subscription-or-api-key).
 
-Tests without agent steps need no model. The built-in agent needs a model
+Tests without agent steps need no model, except for experimental
+[`toPassVideoReview`](/reference/expect#video-assertions-experimental). The built-in agent needs a model
 that supports tool calls and images. [Decision models](/decision-models)
 such as Clef or Jev run through a custom executor instead.
 

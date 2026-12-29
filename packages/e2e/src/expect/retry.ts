@@ -4,7 +4,7 @@ import { isPlainObject, rejectUnknownKeys } from '@e2e-dev/core/lib/internal/opt
 import { abortError, cancelledError, Deadline, MAX_TIMER_MS, sleep, withAbort, withTimeout } from '@e2e-dev/core/lib/internal/time';
 import type { PublishedAttempt } from './attempt.ts';
 import { readSignal as pollReadSignal } from '@e2e-dev/core/lib/run/operation-scope';
-import { currentPollScope, pollRead } from './poll-scope.ts';
+import { currentPollScope, isForbiddenRead, pollRead } from './poll-scope.ts';
 import { isRuntimeSkip } from '../internal/skip.ts';
 
 const CALL_STACK_FRAMES = 20;
@@ -133,8 +133,7 @@ export function retry(
         if (!deadline.expired()) {
           const result = await sample(read, currentDeadline, signal);
           if (signal?.aborted) throw abortError(signal, cancelledError);
-          // oxlint-disable-next-line typescript/only-throw-error -- the attempt runner must receive the original skip verdict
-          if ('error' in result && isRuntimeSkip(result.error)) throw result.error;
+          if ('error' in result && (isRuntimeSkip(result.error) || isForbiddenRead(result.error))) throw result.error;
           if ('cut' in result) {
             if ('error' in result) last = { last: errorMessage(result.error), cause: result.error };
             deadline = currentDeadline();

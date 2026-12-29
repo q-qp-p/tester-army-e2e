@@ -13,7 +13,7 @@ locator does exactly what you wrote.
 | --- | --- | --- |
 | [Goal](#goals) | `agent.act` | Yes, unless replayed from [cache](/cache) |
 | [Assertion](#assertions) | `agent.assert`, `agent.waitFor`, `agent.extract` | Yes |
-| [Locator](#locators) | `screen` and `expect` | No |
+| [Locator](#locators) | `screen` and `expect` | No, except experimental [`toPassVideoReview`](/reference/expect#video-assertions-experimental) |
 
 A test can be fully deterministic: written with locators only, it never
 calls a model and needs no API key. It can also be fully agentic, or mix

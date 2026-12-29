@@ -322,6 +322,7 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
           stepsRan = steps.all().length;
         }
         await withTimeout(work, config.cleanupTimeout, () => new Error('the test body did not stop')).catch(() => undefined);
+        await polls.settle();
         await guests.quiesce();
         await new Promise<void>((resolve) => setImmediate(resolve));
         const lateSoft = soft.close(env.redact);
@@ -384,6 +385,10 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
       durationMs: Date.now() - startedMs,
       steps: steps.all().slice(0, stepsRan),
     };
+    if (env.signal.aborted) {
+      const unread = outcome.error === undefined ? secondaryErrors : [outcome.error, ...secondaryErrors];
+      lateErrors.push(...unread.filter((error) => error.code !== 'CANCELLED'));
+    }
     return { started: { realm, teardowns: fixtures?.cleanup() ?? [], skipped: outcome.status === 'skipped' }, outcome };
   };
 

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { markAbandonedRejection, relocateStack } from '@e2e-dev/core/lib/internal/abandoned';
-import { operationSlot, type OperationScope } from '@e2e-dev/core/lib/run/operation-scope';
+import { operationSlot, readSignal, type OperationScope } from '@e2e-dev/core/lib/run/operation-scope';
 import { TestError, withHint } from '@e2e-dev/core/lib/internal/errors';
 
 interface RunningPoll {
@@ -13,6 +13,7 @@ interface RunningPoll {
 
 export class PollScope {
   private readonly running = new Set<RunningPoll>();
+  private readonly cleanups = new Set<Promise<unknown>>();
   private closed = false;
 
   constructor(private readonly owner: string) {}
@@ -40,6 +41,14 @@ export class PollScope {
     return promise;
   }
 
+  holdForCleanup(work: Promise<unknown>): void {
+    this.cleanups.add(work);
+  }
+
+  async settle(): Promise<void> {
+    await Promise.allSettled(this.cleanups);
+  }
+
   close(): TestError | undefined {
     this.closed = true;
     const polls = [...this.running];
@@ -49,7 +58,7 @@ export class PollScope {
     const more = polls.length > 1 ? ` and ${polls.length - 1} more` : '';
     const error = new TestError(
       'STEP_NOT_AWAITED',
-      withHint(`${this.owner} returned before ${first.label}${more} finished`, 'put `await` in front of every expect.poll, resolves, rejects, and toPass matcher'),
+      withHint(`${this.owner} returned before ${first.label}${more} finished`, 'put `await` in front of every expect.poll, resolves, rejects, toPass, and toPassVideoReview matcher'),
     );
     relocateStack(error, first.stack);
     return error;
@@ -104,6 +113,18 @@ export function pollRead<T>(run: () => T, signal: AbortSignal): T {
   const active = storage();
   const owner = active.getStore();
   return active.run({ ...owner, scope: owner?.scope, readSignal: signal }, run);
+}
+
+const forbiddenRead = Symbol.for('e2e.forbiddenRead.v1');
+
+export function requireOutsideRead(operation: string): void {
+  if (readSignal() === undefined) return;
+  const message = `${operation} cannot run inside toPass or expect.poll. Run it once after the retry.`;
+  throw Object.assign(new TestError('INVALID_ARGUMENT', message), { [forbiddenRead]: true });
+}
+
+export function isForbiddenRead(error: unknown): boolean {
+  return error instanceof Error && forbiddenRead in error && error[forbiddenRead] === true;
 }
 
 export function outlivesTest(): boolean {

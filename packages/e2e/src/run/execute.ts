@@ -947,6 +947,7 @@ export class TargetExecutor implements SerialHost {
         }
       }
       cutBody = undefined;
+      await bodyPolls.settle();
       await guests.quiesce();
       await new Promise<void>((resolve) => setImmediate(resolve));
       const lateSoft = soft.close(redact);

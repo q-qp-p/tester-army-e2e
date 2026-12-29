@@ -181,6 +181,70 @@ e2e paints over only what you list in `mask` and `maskRegions`. A stored
 screenshot shows password fields as the app draws them, so mask any that
 show a real value.
 
+## Compare motion (experimental)
+
+A screenshot can miss a panel that disappears during a transition. Record the
+same action on two versions of your app, a reference and a candidate. Then ask
+a model that reads video whether the candidate still does what you expect.
+
+This needs a model because your prompt describes behavior, such as "the panel
+stays visible", and a pixel comparison can't judge that. It needs an upload
+because the model reads only files its provider holds. For a fixed picture, use
+`toHaveScreenshot`, which compares locally.
+
+Importing `e2e/experimental/video-review` adds the matcher. It works with the
+web engine and an OpenAI model. Install `ai` and
+`@ai-sdk/openai`, and set `OPENAI_API_KEY`. Set `E2E_FFMPEG_PATH` to the
+absolute path of a trusted `ffmpeg` with `libx264` and `libvpx-vp9`. Put
+`ffprobe` in the same directory. Use a config with no `secrets` or app
+password. Once a config declares an app secret, e2e refuses the upload.
+
+Recordings can be up to 1280 by 720. For a larger or taller viewport, set
+`web({ screencast: { size } })`. Set `video: 'off'` on the test, and give each
+recording its own start time in milliseconds to align the actions.
+
+```ts
+import { openai } from '@ai-sdk/openai';
+import { expect, test } from 'e2e';
+import 'e2e/experimental/video-review';
+
+test('the checkout panel stays visible', { video: 'off' }, async ({ screen }) => {
+  async function record(route: string) {
+    await screen.navigate(route);
+    const checkout = screen.getByRole('button', 'Check out');
+    await expect(checkout).toBeVisible();
+    await screen.startRecording();
+    const actionAt = Date.now();
+    await checkout.tap();
+    await expect(screen.getByRole('status')).toHaveText('Complete');
+    const videos = await screen.stopRecording();
+    return { videos, start: actionAt - Date.parse(videos[0].startedAt) };
+  }
+
+  const reference = await record('/reference');
+  const candidate = await record('/candidate');
+  await expect(candidate).toPassVideoReview({
+    reference,
+    duration: 2800,
+    native: {
+      provider: openai,
+      model: 'gpt-6.3-astra',
+      prompt: 'The checkout panel stays visible throughout the transition.',
+      allowUnredactedUpload: true,
+    },
+  });
+});
+```
+
+This sends the prompt and both unmasked video windows to the provider and may
+incur charges. Use it only on a test app with test data, never in a run that
+drives a real account. The example records three-second animations. Each window
+must end before you stop recording.
+
+Keep the locator checks. A model can miss a defect or report one that isn't
+there. See [video assertions](/reference/expect#video-assertions-experimental)
+for setup, limits, and errors.
+
 ## Next
 
 <CardGroup cols={2}>

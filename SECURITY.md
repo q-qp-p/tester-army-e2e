@@ -26,6 +26,7 @@ e2e runs locally or in CI with your normal OS user permissions, like Node or Pla
 3. **Local files stay local.** Built-in agent navigation opens only `http:`/`https:` and `about:blank` (plus files inside the app's own directory for `file:` apps, and the configured app link scheme on mobile). Model-driven uploads accept only built-in samples and non-hidden regular files inside the project directory.
 4. **Scoped transport credentials.** `app.basicAuth` and `app.headers` are sent only to `app.url`'s exact origin and `app.credentialOrigins`, and are dropped when a redirect leaves those origins.
 5. **Verified downloads.** Firefox, WebKit, and `ffmpeg` archives downloaded by e2e are checked against pinned SHA-256 hashes before install. Chrome for Testing is version-pinned.
+6. **Opt-in video upload.** Experimental `toPassVideoReview()`, added by importing `e2e/experimental/video-review`, sends unmasked video to the provider you pass, only with `allowUnredactedUpload: true`. Use it only on test apps with test data, never in a run that drives a real account: e2e cannot recognize real user data in a recording. It refuses `file:` apps, hosted links, edited recordings, and any process that has declared or learned an app secret. It requests deletion after each review and reports a deletion the provider does not confirm.
 
 ## Best-effort hygiene
 

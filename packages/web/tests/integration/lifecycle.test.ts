@@ -1,10 +1,11 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { EngineCall, LocatorExpression, SemanticNode, VideoFile, VideoSegment } from '@e2e-dev/core/engine';
+import { Ffmpeg } from '../../src/chromium/ffmpeg.ts';
 import { web, type WebEngine } from '../../src/index.ts';
 import { selectorNode } from '../helpers/locators.ts';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
@@ -16,6 +17,13 @@ function videoFiles(segments: readonly VideoSegment[]): VideoFile[] {
     if (!('data' in segment)) throw new Error(`expected a video file, got a link to ${segment.url}`);
     return segment;
   });
+}
+
+async function frameTimes(file: string): Promise<number[]> {
+  const ffmpeg = await new Ffmpeg().ensure(process.env, AbortSignal.timeout(30_000));
+  const packets = execFileSync(ffmpeg, ['-v', 'error', '-i', file, '-c', 'copy', '-f', 'framecrc', '-'], { encoding: 'utf8' });
+  expect(packets).toContain('#tb 0: 1/1000');
+  return packets.split('\n').filter((line) => /^\d/.test(line)).map((line) => Number(line.split(',')[2]));
 }
 
 const cleanup = () => ({ signal: AbortSignal.timeout(30_000) });
@@ -1226,7 +1234,7 @@ describe('web engine lifecycle', () => {
     });
   });
 
-  it('records a video started mid-test at the viewport size, each time it starts', async () => {
+  it('records a video started mid-test at the viewport size with a frame every 40 ms, each time it starts', async () => {
     const engine = web({ app: { url: app.url } });
     await withHandle(engine, async (handle) => {
       await handle.navigate({ url: `${app.url}/` }, operation());
@@ -1241,6 +1249,11 @@ describe('web engine lifecycle', () => {
       }
       expect(['video.webm', 'video-part2.webm'].map((name) => existsSync(path.join(handle.dir, name)))).toEqual([true, true]);
       expect(segments).toHaveLength(2);
+      for (const name of ['video.webm', 'video-part2.webm']) {
+        const times = await frameTimes(path.join(handle.dir, name));
+        expect(times.length, name).toBeGreaterThan(1);
+        expect(times, name).toEqual(times.map((_, frame) => frame * 40));
+      }
       for (const [index, segment] of segments.entries()) {
         const label = `segment ${String(index + 1)}`;
         const frame = await lastFrame(viewer, Buffer.from(await segment.data.arrayBuffer()));

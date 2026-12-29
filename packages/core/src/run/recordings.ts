@@ -1,15 +1,53 @@
-import { mkdirSync, renameSync } from 'node:fs';
+import { lstatSync, mkdirSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { hostedVideoUrl } from '../internal/urls.ts';
 import { diagnosticCall, EngineError, type EngineCall, type SessionVideoSegment, type TargetSession } from '../engine/surface.ts';
 import { ConfigurationError, TestError } from '../internal/errors.ts';
+import { realmSlot } from '../internal/realm-slot.ts';
 import type { RecordedVideo } from '../types.ts';
 import { artifactFile } from './artifacts.ts';
 import type { ArtifactSink } from './client.ts';
+import { processHasSeenAppSecret } from './secrecy.ts';
+
+interface RecordingFacts {
+  readonly file: string;
+  readonly stamp: string;
+  readonly capturedMs: number;
+}
+
+const recordingsSlot = realmSlot<WeakMap<readonly RecordedVideo[], RecordingFacts>>('e2e.recordingFacts.v1');
+
+function recordingFacts(): WeakMap<readonly RecordedVideo[], RecordingFacts> {
+  let facts = recordingsSlot.get(globalThis);
+  if (facts === undefined) {
+    facts = new WeakMap();
+    recordingsSlot.set(globalThis, facts);
+  }
+  return facts;
+}
+
+function recordingStamp(file: string): string | undefined {
+  try {
+    const stat = lstatSync(file, { bigint: true });
+    return stat.isFile() ? [stat.dev, stat.ino, stat.size, stat.ctimeNs].join('/') : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function recordedVideoInfo(videos: readonly RecordedVideo[]) {
+  const saved = recordingFacts().get(videos);
+  if (saved === undefined || videos.length !== 1) return undefined;
+  const [video] = videos;
+  if (video === undefined || !('path' in video) || video.path !== saved.file) return undefined;
+  if (recordingStamp(saved.file) !== saved.stamp) return undefined;
+  return { file: saved.file, capturedMs: saved.capturedMs, hasAppSecrets: processHasSeenAppSecret() };
+}
 
 interface Span {
   readonly index: number;
   readonly stem: string;
+  readonly pageEnds: Set<{ readonly at: number }>;
 }
 
 class SessionRecordings {
@@ -23,6 +61,14 @@ class SessionRecordings {
 
   get spanRunning(): boolean {
     return typeof this.holder === 'object';
+  }
+
+  pageEnding(): (() => void) | undefined {
+    const span = this.holder;
+    if (typeof span !== 'object') return undefined;
+    const end = { at: Date.now() };
+    span.pageEnds.add(end);
+    return () => { span.pageEnds.delete(end); };
   }
 
   async startAttemptVideo(operation: EngineCall): Promise<void> {
@@ -50,7 +96,7 @@ class SessionRecordings {
       throw new TestError('INVALID_ARGUMENT', 'screen.startRecording(): a recording is already running; await screen.stopRecording() before starting another');
     }
     const index = this.spans + 1;
-    const span: Span = { index, stem: `${String(index).padStart(3, '0')}-${fileStem(name)}` };
+    const span: Span = { index, stem: `${String(index).padStart(3, '0')}-${fileStem(name)}`, pageEnds: new Set() };
     this.holder = span;
     try {
       await startVideo(operation);
@@ -68,6 +114,7 @@ class SessionRecordings {
       throw new TestError('INVALID_ARGUMENT', 'screen.stopRecording(): no recording is running; call screen.startRecording() first');
     }
     this.holder = 'stopping';
+    const stopRequestedAt = Date.now();
     let segments: readonly SessionVideoSegment[];
     try {
       segments = await this.session.artifacts.stopVideo!(operation);
@@ -99,7 +146,19 @@ class SessionRecordings {
     if (first === undefined) {
       throw new TestError('ACTION_FAILED', 'nothing was shown while recording');
     }
-    return { ids, videos: [first, ...rest] };
+    const result: readonly [RecordedVideo, ...RecordedVideo[]] = [first, ...rest];
+    this.rememberSpan(result, [...Array.from(span.pageEnds, ({ at }) => at), stopRequestedAt]);
+    return { ids, videos: result };
+  }
+
+  private rememberSpan(videos: readonly [RecordedVideo, ...RecordedVideo[]], ends: readonly number[]): void {
+    const [video, ...others] = videos;
+    if (others.length > 0 || !('path' in video) || !/^https?:/.test(this.session.baseUrl?.href ?? '')) return;
+    const stamp = recordingStamp(video.path);
+    if (stamp === undefined) return;
+    const startedAt = Date.parse(video.startedAt);
+    const endedAt = ends.find((at) => at >= startedAt) ?? startedAt;
+    recordingFacts().set(videos, { file: video.path, stamp, capturedMs: endedAt - startedAt });
   }
 }
 
@@ -112,6 +171,10 @@ export function sessionRecordings(session: TargetSession, targetName: string): S
     recordingsBySession.set(session, recordings);
   }
   return recordings;
+}
+
+export function recordedPageEnding(session: TargetSession): (() => void) | undefined {
+  return recordingsBySession.get(session)?.pageEnding();
 }
 
 function fileStem(name: string | undefined): string {

@@ -618,6 +618,43 @@ describe('tool output sent to the model', () => {
   });
 });
 
+it('denies native video review before upload for a session with an app secret', async () => {
+  const fake = createFakeEngine({ video: true });
+  const project = createProject({
+    'tests/video.e2e.ts': `import { expect, test } from 'e2e';
+import { recordedVideoInfo } from '@e2e-dev/core/lib/run/recordings';
+import 'e2e/experimental/video-review';
+import { createOpenAI } from '@ai-sdk/openai';
+import assert from 'node:assert/strict';
+
+test('private recording', { video: 'off' }, async ({ app, screen }) => {
+  await app.open();
+  await screen.startRecording();
+  const videos = await screen.stopRecording();
+  assert.equal(videos.length, 1);
+  assert.ok(videos[0].path.endsWith('.webm'));
+  assert.equal(recordedVideoInfo(videos)?.file, videos[0].path);
+  assert.equal(recordedVideoInfo(videos)?.hasAppSecrets, true);
+  const side = { videos, start: 0 };
+  let calls = 0;
+  const provider = createOpenAI({ apiKey: 'offline-only', fetch: async () => { calls++; throw new Error('unexpected upload'); } });
+  const native = { model: 'gpt-6.3-astra', prompt: 'Check movement.', provider, allowUnredactedUpload: true };
+  await assert.rejects(expect(side).toPassVideoReview({ reference: side, duration: 200, native }), /process with known app secrets/);
+  assert.equal(calls, 0);
+});`,
+  });
+  try {
+    const outcome = await runExisting(project, { config: {
+      targets: [{ name: 'fake', engine: fake.engine }],
+      secrets: { token: 'only-in-this-fixture' },
+    } });
+    const attempt = resultByTitle(outcome, 'private recording').attempts[0]!;
+    expect(attempt.status, JSON.stringify(attempt.error)).toBe('passed');
+  } finally {
+    project.cleanup();
+  }
+});
+
 describe('network trace redaction policy', () => {
   it('redacts registered secrets in hostnames, paths, path-into-query URLs, statusText, and clipped 5xx bodies, strips queries, and drops 2xx bodies at the core seam', async () => {
     const tenant = 'tenantSecretXyZ9876';
