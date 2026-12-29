@@ -589,11 +589,11 @@ describe('label associations', () => {
     }
   });
 
-  it('reads labels on a page that replaced the global Document, as MooTools does', async () => {
+  it('reads labels on a page that replaced the global Document or Node, as MooTools and graph libraries do', async () => {
     await page.setContent(`
       <label>Name <input data-testid="name"></label>
       <label for="email">Email</label><input id="email" data-testid="email">
-      <script>window.Document = function Document() {};</script>
+      <script>window.Document = function Document() {}; window.Node = { ELEMENT_NODE: 1 };</script>
     `);
     const { nodes } = await page.on('html', readSemanticsFunction<{ readonly kind: 'all'; readonly maxNodes: number; readonly idSeed: number; readonly filter: { readonly kind: 'label' } }>, {
       testIdAttribute: 'data-testid',

@@ -151,6 +151,14 @@ describe('nested frame locators', () => {
     expect(matches.map((node) => node.name)).toEqual(['Save']);
   });
 
+  it('names a button that the page moves into a frame after a read, as a portal does', async () => {
+    await page.setContent('<button id="delete"><span>Delete</span></button><iframe id="portal"></iframe>');
+    expect((await handle.locate(buttonNamed('Delete'), operation)).map((node) => node.name)).toEqual(['Delete']);
+    await page.evaluate(() => document.querySelector<HTMLIFrameElement>('#portal')!.contentDocument!.body.append(document.querySelector('#delete')!));
+    const matches = await handle.locate(withinFrames(['#portal'], buttonNamed('Delete')), operation);
+    expect(matches.map((node) => node.name)).toEqual(['Delete']);
+  });
+
   it('enters each frame of a frameset page and taps inside one', async () => {
     const frame = (name: string, html: string) => `<frame name="${name}" src="data:text/html,${encodeURIComponent(html)}">`;
     await page.setContent(`<frameset cols="200,*">${frame('menu', '<button onclick="this.textContent = \'Opened\'">Orders</button>')}${frame('main', '<h1>Dashboard</h1>')}</frameset>`);
