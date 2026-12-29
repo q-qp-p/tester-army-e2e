@@ -750,7 +750,10 @@ async function setInputFiles(step: Step, upload: Upload): Promise<void> {
   if (state === 'chooser') {
     return step.page.withFileChooser(
       () => primaryTap(step),
-      ({ frameId, backendNodeId }) => withHandle(step, (objectId) => attach(step.budget, { page: step.page, frameId, objectId }, upload, false), { frameId, backendNodeId: backendNodeId ?? -1 }),
+      ({ frameId, backendNodeId }) => {
+        if (backendNodeId === undefined) throw notActionable('upload clicked the control but the file chooser it opened belongs to no file input in the page');
+        return withHandle(step, (objectId) => attach(step.budget, { page: step.page, frameId, objectId }, upload, false), { frameId, backendNodeId });
+      },
       Math.max(1, step.deadline.remaining()),
       step.call.signal,
     );
