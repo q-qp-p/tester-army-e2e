@@ -23,6 +23,7 @@ import {
   type EngineTypeOptions,
   type KeyModifier,
   type LocatorAction,
+  type LocatorExpression,
   type NodeRef,
   type PointerAction,
   type ScrollDirection,
@@ -504,6 +505,7 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
     }
   }
   const unchanged = (detail = ''): EngineError => notActionable(`${verb} clicked the control but its checked state did not change${detail}`);
+  const earlier = await matchesBefore(step);
   const watch = toggle.native ? await watchChecked(control) : undefined;
   const tabClosed = (): boolean => page.isClosed() && !page.connection.isClosed();
   const closedFailure = (): EngineError => watch?.reported() === undefined
@@ -538,7 +540,7 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
           if (!isStaleProtocolError(cause) && !isDetached(cause)) throw cause;
           if (!firstRead) throw unchanged(' before the control was replaced');
           if (watch?.reported() === want) return true;
-          const replacement = await replacementOf(step);
+          const replacement = await replacementOf(step, earlier);
           if (replacement === undefined) return true;
           current = replacement;
           first = true;
@@ -557,7 +559,54 @@ async function noticeTabClosed({ page, frameId }: Step, cause: unknown): Promise
   await page.session.send('Runtime.evaluate', { expression: '0', returnByValue: true }).catch(() => undefined);
 }
 
-async function replacementOf(step: Step): Promise<Step | undefined> {
+function withoutIndexes(expression: LocatorExpression): LocatorExpression {
+  switch (expression.kind) {
+    case 'index':
+      return withoutIndexes(expression.source);
+    case 'query': {
+      const scope = expression.scope === undefined ? undefined : withoutIndexes(expression.scope);
+      return scope === undefined || scope === expression.scope ? expression : { ...expression, scope };
+    }
+    case 'filter': {
+      const source = withoutIndexes(expression.source);
+      return source === expression.source ? expression : { ...expression, source };
+    }
+    case 'custom': {
+      const source = expression.source === undefined ? undefined : withoutIndexes(expression.source);
+      const scope = expression.scope === undefined ? undefined : withoutIndexes(expression.scope);
+      return source === expression.source && scope === expression.scope ? expression : { ...expression, ...(source === undefined ? {} : { source }), ...(scope === undefined ? {} : { scope }) };
+    }
+    case 'union': {
+      const left = withoutIndexes(expression.left);
+      const right = withoutIndexes(expression.right);
+      return left === expression.left && right === expression.right ? expression : { ...expression, left, right };
+    }
+  }
+}
+
+const homeKey = ({ frameId, registryId }: Pick<RefHome, 'frameId' | 'registryId'>): string => `${frameId}\n${registryId}`;
+
+async function matchesBefore(step: Step): Promise<ReadonlySet<string> | undefined> {
+  const { unique } = step.home;
+  if (unique === undefined) return undefined;
+  const broad = withoutIndexes(unique.expression);
+  if (broad === unique.expression) return undefined;
+  try {
+    const { homes = [] } = await locate(step.page, broad, {
+      registry: step.registry,
+      settings: unique.settings,
+      deadline: Date.now() + Math.max(1, step.deadline.remaining()),
+      signal: step.call.signal,
+      store: false,
+    });
+    return new Set(homes.flatMap((home) => (home === undefined ? [] : [homeKey(home)])));
+  } catch (cause) {
+    if (cause instanceof EngineError) return undefined;
+    throw cause;
+  }
+}
+
+async function replacementOf(step: Step, earlier: ReadonlySet<string> | undefined): Promise<Step | undefined> {
   if (step.home.unique === undefined) return undefined;
   let match: Pick<RefHome, 'frameId' | 'registryId'>;
   try {
@@ -565,6 +614,12 @@ async function replacementOf(step: Step): Promise<Step | undefined> {
   } catch (cause) {
     if (cause instanceof EngineError && (cause.code === 'NODE_STALE' || cause.code === 'FRAME_NOT_FOUND' || cause.code === 'FRAME_AMBIGUOUS')) return undefined;
     throw cause;
+  }
+  if (earlier?.has(homeKey(match)) === true && homeKey(match) !== homeKey(step)) {
+    return followLabel(step).catch((cause: unknown) => {
+      if (isStaleProtocolError(cause) || isDetached(cause)) return undefined;
+      throw cause;
+    });
   }
   const replacement = { ...step, frameId: match.frameId, registryId: match.registryId };
   return followLabel(replacement).catch((cause: unknown) => {
