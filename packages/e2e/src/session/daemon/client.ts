@@ -8,6 +8,7 @@ import { isLockFresh, parseLine, probeSocket, readSocketLines } from '../../inte
 import type { SessionInfo } from '../info.ts';
 import type { OpenSessionOptions } from '../open-options.ts';
 import {
+  daemonSocketPath,
   ensureSessionDir,
   listDaemonMetas,
   pruneStaleMeta,
@@ -58,6 +59,7 @@ export interface RequestOptions {
 async function ensureDaemon(options: EnsureDaemonOptions, address: SessionAddress, deadline: number): Promise<{ readonly meta: DaemonMeta; readonly reused: boolean }> {
   const existing = readDaemonMeta(address.meta);
   if (existing !== undefined) return { meta: existing, reused: true };
+  daemonSocketPath(address);
 
   const serveArgs = [
     'session',

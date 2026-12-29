@@ -265,6 +265,19 @@ describe('daemon IPC, security, and redaction', () => {
     }
   });
 
+  it.skipIf(process.platform === 'win32')('refuses a session directory too long for a Unix socket before starting a daemon', async () => {
+    const cwd = makeTemp('e2e-long-dir-');
+    const env = { E2E_SESSION_DIR: path.join(cwd, 'd'.repeat(120)) };
+    const cliEntry = path.join(cwd, 'daemon.mjs');
+    fs.writeFileSync(cliEntry, 'process.exitCode = 1;');
+    const failure = await openOnDaemon({ cwd, env, scope: cwd, version: 'test', cliEntry, signal: AbortSignal.timeout(5000) }, {}).then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    expect(classifyError(failure)).toMatchObject({ code: 'INVALID_CONFIG', category: 'configuration' });
+    expect(String(failure)).toContain('E2E_SESSION_DIR');
+  });
+
   it('redacts the name, signature, and description of a tool contract, and passes its developer-written schema through', () => {
     const redact = (text: string): string => text.replaceAll('hunter2', '<secret:key>');
     const tools: ToolSet = { unlock: tool({ description: 'Looks up hunter2.', inputSchema: z.object({ hunter2: z.string(), pin: z.number().optional() }) }) };

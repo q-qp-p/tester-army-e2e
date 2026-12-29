@@ -111,7 +111,7 @@ Replaces [`cache.dir`](/reference/config#cache) for `e2e run` and
 
 | Variable | Example | Reading | Effect |
 | --- | --- | --- | --- |
-| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | Directory where `e2e session` stores sockets, bearer-token metadata, and redacted crash logs; default `$TMPDIR/e2e-session-<uid>` on POSIX or `%LOCALAPPDATA%\e2e\sessions` on Windows. On POSIX, must be a real directory owned by you with mode `0700`, or commands fail with `POLICY_DENIED` |
+| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | Directory where `e2e session` stores sockets, bearer-token metadata, and redacted crash logs; default `$TMPDIR/e2e-session-<uid>` on POSIX or `%LOCALAPPDATA%\e2e\sessions` on Windows. On POSIX, must be a real directory owned by you with mode `0700`, or commands fail with `POLICY_DENIED`, and short enough for a Unix socket path (104 bytes on macOS, 108 on Linux, including the 22-byte socket name), or `e2e session open` fails with `INVALID_CONFIG` |
 | `LOCALAPPDATA` | `LOCALAPPDATA=C:\Users\ada\AppData\Local` | value | Default parent directory for `e2e session` on Windows (`%LOCALAPPDATA%\e2e\sessions`) when `E2E_SESSION_DIR` is unset |
 
 ### Diagnostics

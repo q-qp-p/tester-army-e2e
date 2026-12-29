@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import { discoverConfig } from '../../config/load.ts';
 import { ensurePrivateDir } from '../../internal/local-socket.ts';
 
@@ -22,6 +23,7 @@ export interface SessionAddress {
 const META_SUFFIX = '.meta.json';
 const SCOPE_ID = /^[0-9a-f]{16}$/;
 const WINDOWS_PIPE_PREFIX = String.raw`\\.\pipe\e2e-session-`;
+const MAX_SOCKET_PATH_BYTES = process.platform === 'linux' ? 108 : 104;
 
 const DaemonMetaSchema = z.object({
   id: z.string().regex(SCOPE_ID),
@@ -83,7 +85,15 @@ export function sessionAddress(scope: string, env: NodeJS.ProcessEnv = process.e
 
 export function daemonSocketPath(address: SessionAddress): string {
   if (process.platform === 'win32') return `${WINDOWS_PIPE_PREFIX}${address.id}-${randomBytes(16).toString('hex')}`;
-  return path.join(address.dir, `${address.id}.sock`);
+  const socket = path.join(address.dir, `${address.id}.sock`);
+  const bytes = Buffer.byteLength(socket);
+  if (bytes > MAX_SOCKET_PATH_BYTES) {
+    throw new ConfigurationError(
+      'INVALID_CONFIG',
+      `session socket path ${socket} is ${bytes} bytes, over the ${MAX_SOCKET_PATH_BYTES}-byte Unix socket path limit; set E2E_SESSION_DIR to a shorter directory`,
+    );
+  }
+  return socket;
 }
 
 export function generateDaemonToken(): string {
