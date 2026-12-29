@@ -44,14 +44,26 @@ describe('opening the app', () => {
     expect(await withView.screens()).toHaveLength(1);
   });
 
-  it('lists a <webview> guest as a separate screen that reloads without its host', async () => {
-    const page = '<title>Host</title><webview src="data:text/html,<title>Guest</title>"></webview>';
+  it('lists a <webview> guest as a separate screen that reloads without its host, and gives an untitled guest or view no title of its host window', async () => {
+    const page = '<title>Host</title><webview src="data:text/html,<title>Guest</title>"></webview><webview src="data:text/html,<p>Untitled</p>"></webview>';
     await using context = await launchApp(`app.whenReady().then(() => new BrowserWindow({ show: false, webPreferences: { webviewTag: true } }).loadURL(${JSON.stringify(dataUrl(page))}));`);
     await context.app.open();
 
     const guest = await context.waitForScreen({ title: 'Guest' });
+    const untitled = await context.waitForScreen({ url: 'data:text/html,<p>Untitled</p>' });
 
     expect(await context.screen.title()).toBe('Host');
+    expect(await untitled.title()).toBe('');
+    expect(await context.screens({ title: 'Host' })).toHaveLength(1);
+
+    await context.app.evaluate(({ BaseWindow, WebContentsView }, url) => {
+      const view = new WebContentsView();
+      new BaseWindow({ show: false, title: 'Base' }).contentView.addChildView(view);
+      void view.webContents.loadURL(url);
+    }, 'data:text/html,<p>Viewed</p>');
+    const viewed = await context.waitForScreen({ url: 'data:text/html,<p>Viewed</p>' });
+
+    expect(await viewed.title()).toBe('');
     expect(await guest.isActive()).toBe(false);
 
     await context.screen.evaluate(() => Reflect.set(window, 'kept', true));

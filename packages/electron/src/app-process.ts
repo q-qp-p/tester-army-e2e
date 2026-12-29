@@ -628,7 +628,9 @@ function describeExit({ code, signal }: ProcessExit): string {
 
 function osWindowTitle({ BrowserWindow, webContents }: ElectronMainModule, targetId: string): string | undefined {
   const contents = webContents.fromDevToolsTargetId(targetId);
-  return contents === undefined ? undefined : BrowserWindow.fromWebContents(contents)?.getTitle();
+  if (contents === undefined) return undefined;
+  const window = BrowserWindow.fromWebContents(contents);
+  return window instanceof BrowserWindow && window.webContents.id === contents.id ? window.getTitle() : undefined;
 }
 
 function webviewFocus(app: RunningApp, guest: PageTarget, embedderId: string | undefined): (check: () => void) => Promise<void> {
