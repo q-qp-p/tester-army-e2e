@@ -279,10 +279,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const isAriaDisabled = (widget: Element): boolean =>
     above(widget, '[aria-disabled="true" i]') !== null &&
     readSemanticsFunction(widget, { testIdAttribute: '', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' } }).states.disabled;
-  const isNativelyDisabled = (widget: Element): boolean => {
-    const control = elClosest(widget, 'button, input, select, textarea, option, optgroup');
-    return control !== null && elMatches(control, ':disabled');
-  };
+  const isNativelyDisabled = (widget: Element): boolean => elClosest(widget, ':disabled:not(fieldset)') !== null;
   const isDisabled = (target: Element): boolean => {
     const widget = labelled(target);
     return isNativelyDisabled(widget) || isAriaDisabled(widget);
