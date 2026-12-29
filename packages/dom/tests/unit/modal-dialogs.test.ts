@@ -179,15 +179,15 @@ describe.each([
 
 it('numbers dialogs opened while the page was paused in the order they opened, and later openings above them, also before the replay', () => {
   const Dialog = newDialogClass();
-  const { isolated, performance, install, replay } = isolatedReader({ HTMLDialogElement: Dialog });
-  performance.paused = true;
+  const { isolated, visualViewport, install, replay } = isolatedReader({ HTMLDialogElement: Dialog });
+  visualViewport.paused = true;
   install();
   const first = new Dialog();
   const second = new Dialog();
   first.showModal();
   second.showModal();
   first.showModal();
-  performance.paused = false;
+  visualViewport.paused = false;
   const third = new Dialog();
   third.showModal();
   replay();

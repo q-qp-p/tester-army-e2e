@@ -33,22 +33,22 @@ describe('closed shadow roots recorded in an isolated world', () => {
   });
 
   it('ignores an announcement that carries no shadow root', () => {
-    const { isolated, performance, FocusEvent, install } = isolatedReader();
+    const { isolated, visualViewport, FocusEvent, install } = isolatedReader();
     install();
     const host = {};
-    performance.dispatchEvent(new FocusEvent('channel:closed-root', { relatedTarget: { host } }));
+    visualViewport.dispatchEvent(new FocusEvent('channel:closed-root', { relatedTarget: { host } }));
     expect([recordIn(isolated)!.has(host), recordIn(isolated)!.count]).toEqual([false, 0]);
   });
 
   it('has no record while a paused page drops events, and a complete one after the replay', () => {
-    const { isolated, performance, Element, install, replay } = isolatedReader();
-    performance.paused = true;
+    const { isolated, visualViewport, Element, install, replay } = isolatedReader();
+    visualViewport.paused = true;
     install();
     const host = new Element();
     const root = host.attachShadow({ mode: 'closed' });
     replay();
     expect(recordIn(isolated)).toBeUndefined();
-    performance.paused = false;
+    visualViewport.paused = false;
     replay();
     replay();
     expect([recordIn(isolated)!.get(host), recordIn(isolated)!.count]).toEqual([root, 1]);

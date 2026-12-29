@@ -37,6 +37,8 @@ window.idb = (mode, act) => new Promise((resolve, reject) => {
 });
 </script>`;
 
+const POPUP = `<!doctype html><div id="host"></div><script>host.attachShadow({ mode: 'closed' }).innerHTML = '<button>Popup pay</button>'</script><p id="ready"></p>`;
+
 const PENDING = `<!doctype html><style>
 @font-face { font-family: Missing; src: url(/missing-font) }
 @font-face { font-family: Late; src: url(/late-font) }
@@ -81,6 +83,7 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       if (request.url?.startsWith('/leave')) return void response.writeHead(302, { location: request.url.slice('/leave?'.length) }).end();
       if (request.url === '/echo') return void response.end(request.headers.cookie ?? '');
       if (request.url === '/idb') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(IDB_PAGE);
+      if (request.url === '/popup') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(POPUP);
       if (request.url === '/pending') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PENDING);
       if (request.url === '/never') return;
       if (request.url === '/hiding') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html><h1>Leaving</h1><script>addEventListener('pagehide', () => { navigator.sendBeacon('/hidden'); const end = Date.now() + 2000; while (Date.now() < end); });</script>`);
@@ -168,6 +171,19 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
     expect(await options.count()).toBe(2);
     expect(await options.first().isVisible()).toBe(true);
     expect(await options.last().isHidden()).toBe(true);
+
+    await screen.evaluate(() => {
+      document.open();
+      document.write('<div id="host"></div><button onclick="window.open(\'/popup\')">Open popup</button>');
+      document.close();
+      document.getElementById('host')!.attachShadow({ mode: 'closed' }).innerHTML = '<button>Rewritten</button>';
+      return null;
+    });
+    expect(await screen.getByRole('button', { name: 'Rewritten' }).count()).toBe(1);
+
+    const popup = await client.waitForScreen(() => screen.getByRole('button', { name: 'Open popup' }).tap());
+    await expect.poll(() => popup.locator('#ready').count()).toBe(1);
+    expect(await popup.getByRole('button', { name: 'Popup pay' }).count()).toBe(1);
   }, 60_000);
 
   it.skipIf(!ready)('presses editing keys that change nothing and the same keys where they edit', async () => {

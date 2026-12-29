@@ -30,7 +30,7 @@ class FakeFocusEvent extends Event {
   }
 }
 
-class PausablePerformance extends EventTarget {
+class PausableViewport extends EventTarget {
   paused = false;
   override dispatchEvent(event: Event): boolean {
     return this.paused || super.dispatchEvent(event);
@@ -38,7 +38,7 @@ class PausablePerformance extends EventTarget {
 }
 
 export function isolatedReader(page: Readonly<Record<string, unknown>> = {}) {
-  const performance = new PausablePerformance();
+  const visualViewport = new PausableViewport();
   const Element = class extends FakeElement {};
   const FocusEvent = class extends FakeFocusEvent {};
   Object.defineProperty(FocusEvent.prototype, 'relatedTarget', Object.getOwnPropertyDescriptor(FakeFocusEvent.prototype, 'relatedTarget')!);
@@ -51,7 +51,7 @@ export function isolatedReader(page: Readonly<Record<string, unknown>> = {}) {
       this.#onclick = typeof handler === 'function' ? handler : null;
     }
   };
-  const shared = { performance, FocusEvent, EventTarget: PausablePerformance, Element, HTMLElement, ShadowRoot: FakeShadowRoot, HTMLDialogElement: undefined, ...page };
+  const shared = { visualViewport, FocusEvent, EventTarget: PausableViewport, Element, HTMLElement, ShadowRoot: FakeShadowRoot, HTMLDialogElement: undefined, ...page };
   const main: object = { ...shared, Event, Reflect, Object };
   const isolated: object = { ...shared };
   const run = (world: object, source: string) => void new Function('globalThis', `with (globalThis) { ${source} }`)(world);
@@ -59,7 +59,7 @@ export function isolatedReader(page: Readonly<Record<string, unknown>> = {}) {
   const hook = (channel = 'channel') => run(main, isolatedReaderScripts(channel).hook);
   return {
     isolated,
-    performance,
+    visualViewport,
     Element,
     HTMLElement,
     FocusEvent,

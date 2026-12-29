@@ -147,11 +147,13 @@ export interface IsolatedReaderScripts {
  *
  * An event is the one thing that carries a node between worlds: `hook`
  * dispatches a `FocusEvent` whose `relatedTarget` is that node.
- * It goes to `performance`, since `document.open()` drops the listeners on the
- * window and the document. `channel` prefixes the event types and has to be
- * unguessable, so that no page listens in. The channel assumes the browser
- * engine does not retarget `FocusEvent.relatedTarget` when dispatching a
- * `ShadowRoot` on `performance`; Chromium and Lightpanda do not.
+ * It goes to `visualViewport`, since `document.open()` drops the listeners on
+ * the window and the document, and on WebKit also on `performance`, which
+ * WebKit replaces as well when a popup loads its first page in the window it
+ * opened with. `channel` prefixes the event types and has to be unguessable,
+ * so that no page listens in. The channel assumes the browser engine does not
+ * retarget `FocusEvent.relatedTarget` when dispatching a `ShadowRoot` on
+ * `visualViewport`; Chromium, Firefox, WebKit, and Lightpanda do not.
  *
  * Both can run again on a document that has them, on another channel too: the
  * first `receiver` keeps the records, and a later one only answers for its
@@ -168,7 +170,7 @@ export function isolatedReaderScripts(channel: string): IsolatedReaderScripts {
   return {
     receiver: `((channel) => {
   const publish = (key, value) => Object.defineProperty(globalThis, Symbol.for(key), { value, enumerable: false, configurable: false, writable: false });
-  const on = (kind, receive) => performance.addEventListener(channel + kind, (event) => {
+  const on = (kind, receive) => visualViewport.addEventListener(channel + kind, (event) => {
     event.preventDefault();
     receive?.(event.relatedTarget);
   });
@@ -235,8 +237,8 @@ export function isolatedReaderScripts(channel: string): IsolatedReaderScripts {
     watch(dialog);
     number(dialog);
   });
-  const hasOnclick = (el) => !performance.dispatchEvent(new FocusEvent(channel + ':onclick', { cancelable: true, relatedTarget: el }));
-  const hasCustomFocus = (el) => !performance.dispatchEvent(new FocusEvent(channel + ':custom-focus', { cancelable: true, relatedTarget: el }));
+  const hasOnclick = (el) => !visualViewport.dispatchEvent(new FocusEvent(channel + ':onclick', { cancelable: true, relatedTarget: el }));
+  const hasCustomFocus = (el) => !visualViewport.dispatchEvent(new FocusEvent(channel + ':custom-focus', { cancelable: true, relatedTarget: el }));
   on(':ready', () => {
     publish(${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)}, roots);
     publish(${JSON.stringify(HAS_ONCLICK_KEY)}, hasOnclick);
@@ -247,7 +249,7 @@ export function isolatedReaderScripts(channel: string): IsolatedReaderScripts {
   });
 })(${JSON.stringify(channel)});`,
     hook: `((channel) => {
-  const { performance, FocusEvent, Element, ShadowRoot, HTMLElement, HTMLDialogElement, EventTarget, Event, Reflect, Object } = globalThis;
+  const { visualViewport, FocusEvent, Element, ShadowRoot, HTMLElement, HTMLDialogElement, EventTarget, Event, Reflect, Object } = globalThis;
   const { apply, getPrototypeOf } = Reflect;
   const { getOwnPropertyDescriptor } = Object;
   const { addEventListener, dispatchEvent } = EventTarget.prototype;
@@ -256,7 +258,7 @@ export function isolatedReaderScripts(channel: string): IsolatedReaderScripts {
   const htmlProto = HTMLElement.prototype;
   const onclickOf = getOwnPropertyDescriptor(htmlProto, 'onclick').get;
   const heard = (kind, relatedTarget) =>
-    !apply(dispatchEvent, performance, [new FocusEvent(channel + kind, { __proto__: null, cancelable: true, relatedTarget })]);
+    !apply(dispatchEvent, visualViewport, [new FocusEvent(channel + kind, { __proto__: null, cancelable: true, relatedTarget })]);
   if (heard(':hooked', null)) return;
   let first;
   let last;
@@ -275,17 +277,17 @@ export function isolatedReaderScripts(channel: string): IsolatedReaderScripts {
     else last.next = missed;
     last = missed;
   };
-  apply(addEventListener, performance, [channel + ':hooked', (event) => {
+  apply(addEventListener, visualViewport, [channel + ':hooked', (event) => {
     apply(preventDefault, event, []);
     drain();
   }]);
-  apply(addEventListener, performance, [channel + ':onclick', (event) => {
+  apply(addEventListener, visualViewport, [channel + ':onclick', (event) => {
     const target = apply(relatedTargetOf, event, []);
     try {
       if (apply(onclickOf, target, []) !== null) apply(preventDefault, event, []);
     } catch {}
   }]);
-  apply(addEventListener, performance, [channel + ':custom-focus', (event) => {
+  apply(addEventListener, visualViewport, [channel + ':custom-focus', (event) => {
     const target = apply(relatedTargetOf, event, []);
     if (target === null) return;
     try {
@@ -343,6 +345,6 @@ export function isolatedReaderScripts(channel: string): IsolatedReaderScripts {
   }
   announce(':ready');
 })(${JSON.stringify(channel)});`,
-    replay: `performance.dispatchEvent(new Event(${JSON.stringify(`${channel}:hooked`)}, { cancelable: true }));`,
+    replay: `visualViewport.dispatchEvent(new Event(${JSON.stringify(`${channel}:hooked`)}, { cancelable: true }));`,
   };
 }
