@@ -10,6 +10,8 @@ type Database = NonNullable<Origin['indexedDB']>[number];
 type Store = Database['stores'][number];
 type KeyPath = Pick<Store, 'keyPath' | 'keyPathArray'>;
 
+declare function XPCNativeWrapper<T extends object>(value: T): T;
+
 interface Encoded {
   id?: number;
   ref?: number;
@@ -43,6 +45,11 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
     return btoa(text);
   };
   const brand = (item: object) => Object.prototype.toString.call(item).slice(8, -1);
+  const fields = (item: object): [string, unknown][] => {
+    const waived = Object.getOwnPropertyDescriptor(item, 'wrappedJSObject')?.get?.call(item) as object | undefined;
+    if (!waived) return Object.entries(item);
+    return Object.entries(waived).map(([k, v]) => [k, typeof v === 'object' && v !== null ? XPCNativeWrapper(v) : v]);
+  };
   const encodeBytes = (source: ArrayBufferLike, offset?: number, length?: number) => {
     const view = new Uint8Array(source, offset, length);
     const copy = new Uint8Array(view.byteLength);
@@ -81,7 +88,7 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
       } else if (kind === 'Set') {
         for (const [v] of members(item)) countUses(v);
       } else if (kind === 'Object') {
-        for (const v of Object.values(item)) countUses(v);
+        for (const [, v] of fields(item)) countUses(v);
       }
     };
     countUses(data);
@@ -92,8 +99,7 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
       if (typeof item === 'string' || typeof item === 'boolean') return item;
       if (typeof item === 'number' && Number.isFinite(item) && !Object.is(item, -0)) return item;
       if (typeof item === 'object') {
-        const object = Object.getPrototypeOf(item) === Object.prototype;
-        if (!object && !Array.isArray(item)) plain = false;
+        if (Object.getPrototypeOf(item) !== Object.prototype && !Array.isArray(item)) plain = false;
         const kind = brand(item);
         if (kind === 'Date') {
           const ref = refs.get(item);
@@ -162,8 +168,8 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
           }
           return { id, a: out };
         }
-        if (object) {
-          return { id, o: Object.entries(item).map(([k, value]) => ({ k, v: encode(value) })) };
+        if (kind === 'Object') {
+          return { id, o: fields(item).map(([k, value]) => ({ k, v: encode(value) })) };
         }
         if (kind === 'Map') return { id, m: members(item).map(([key, value]) => ({ k: encode(key), v: encode(value) })) };
         if (kind === 'Set') return { id, s: members(item).map(([value]) => encode(value)) };

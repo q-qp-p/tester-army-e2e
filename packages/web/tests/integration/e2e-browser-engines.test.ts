@@ -309,29 +309,34 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
     await screen.navigate('/idb');
     await screen.evaluate(async () => {
       const buffer = new Uint8Array([1, 2, 3, 4]).buffer;
+      const named = { constructor: 'c', toString: 't', valueOf: 1, hasOwnProperty: 'h' };
       const value = {
         when: new Date(1), map: new Map([[new Date(2), 'two']]), set: new Set(['a']), re: /a/gi, error: new RangeError('bad'),
         buffer, view: new Uint8Array(buffer, 1, 2), blob: new Blob(['hi'], { type: 'text/plain' }), file: new File(['f'], 'f.txt'),
+        named, picked: new Set([named]),
       };
-      await idb('readwrite', (store) => { store.put(value, new Date(5)); store.put('binary', new Uint8Array([9]).buffer); });
+      await idb('readwrite', (store) => { store.put(value, new Date(5)); store.put([named, { named }], 'pair'); store.put('binary', new Uint8Array([9]).buffer); });
       return null;
     });
     const saved = await client.storage.get();
     await client.storage.clear();
     await client.storage.set(saved);
     await screen.navigate('/idb');
+    const fields = [['constructor', 'c'], ['toString', 't'], ['valueOf', 1], ['hasOwnProperty', 'h']];
     expect(await screen.evaluate(async () => {
-      const [keys, values] = await idb('readonly', (store) => [store.getAllKeys(), store.getAll()]) as [IDBValidKey[], [unknown, string]];
-      const { when, map, set, re, error, buffer, view, blob, file } = values[0] as { when: Date; map: Map<Date, string>; set: Set<string>; re: RegExp; error: Error; buffer: ArrayBuffer; view: Uint8Array; blob: Blob; file: File };
+      const [keys, values] = await idb('readonly', (store) => [store.getAllKeys(), store.getAll()]) as [IDBValidKey[], [unknown, [object, { named: object }], string]];
+      const { when, map, set, re, error, buffer, view, blob, file, named, picked } = values[0] as { when: Date; map: Map<Date, string>; set: Set<string>; re: RegExp; error: Error; buffer: ArrayBuffer; view: Uint8Array; blob: Blob; file: File; named: object; picked: Set<object> };
+      const [first, second] = values[1];
       return {
         keys: keys.map((key) => Object.prototype.toString.call(key)), when: when.getTime(),
         map: [...map].map(([key, entry]) => [key.getTime(), entry]), set: [...set], re: String(re),
-        error: [error.name, error.message], view: [...view], shared: view.buffer === buffer,
-        blob: [blob.type, await blob.text()], file: [file.name, await file.text()], binary: values[1],
+        error: [error.name, error.message], view: [...view], shared: [view.buffer === buffer, picked.has(named), first === second.named],
+        blob: [blob.type, await blob.text()], file: [file.name, await file.text()], named: [Object.entries(named), Object.entries(first)], binary: values[2],
       };
     })).toEqual({
-      keys: ['[object Date]', '[object ArrayBuffer]'], when: 1, map: [[2, 'two']], set: ['a'], re: '/a/gi', error: ['RangeError', 'bad'],
-      view: [2, 3], shared: true, blob: ['text/plain', 'hi'], file: ['f.txt', 'f'], binary: 'binary',
+      keys: ['[object Date]', '[object String]', '[object ArrayBuffer]'], when: 1, map: [[2, 'two']], set: ['a'], re: '/a/gi', error: ['RangeError', 'bad'],
+      view: [2, 3], shared: [true, true, true], blob: ['text/plain', 'hi'], file: ['f.txt', 'f'],
+      named: [fields, fields], binary: 'binary',
     });
   }, 60_000);
 
