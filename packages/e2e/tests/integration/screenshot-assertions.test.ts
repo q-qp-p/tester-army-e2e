@@ -409,6 +409,25 @@ test('after a fill', async ({ screen }) => {
   );
 
   it(
+    'replaces a stored screenshot that is not a PNG under updateSnapshots',
+    async () => {
+      const { fake } = screenEngine(() => screenPng(WHITE, BLUE));
+      const stored = path.join('tests', 'home.e2e.ts-snapshots', `home${SUFFIX}.png`);
+      const { outcome, project } = await runProject(
+        { 'tests/home.e2e.ts': SCREEN_TEST, [stored]: 'version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 123\n' },
+        { appUrl: FAKE_APP_URL, config: fakeConfig(fake), runOptions: { updateSnapshots: true } },
+      );
+      try {
+        expect(attemptOf(outcome, 'home').error).toBeUndefined();
+        expect(readPng(path.join(project.dir, stored)).width).toBe(WIDTH);
+      } finally {
+        project.cleanup();
+      }
+    },
+    30_000,
+  );
+
+  it(
     'never passes a retry against the screenshot its first attempt wrote, and in CI writes none into the project, attaching it under the path it belongs at',
     async () => {
       const { fake } = screenEngine(() => screenPng(WHITE, BLUE));
