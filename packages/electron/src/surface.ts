@@ -28,7 +28,7 @@ import { desktopDriver, driverCall, requireAccessibility, type DesktopDriver } f
 import { DevTools } from './devtools.ts';
 import { DialogRouter, type DialogHandler } from './dialogs.ts';
 import type { ElectronMainModule, ElectronMenuItem } from './fixtures.ts';
-import { closedWindow, invalidState, notActionable } from './errors.ts';
+import { closedWindow, invalidState, notActionable, tornDown } from './errors.ts';
 import { checkJsonArgument, EvaluateError, functionSource } from './evaluate.ts';
 import { ensureFfmpeg } from './ffmpeg.ts';
 import { menuItems, pressMenuPath } from './menu.ts';
@@ -283,7 +283,8 @@ export class ElectronSurface {
       try {
         return await this.readTarget(screen, new Deadline(0));
       } catch (cause) {
-        if (!(cause instanceof EngineError && cause.code === 'NODE_STALE') || !budget.live() || budget.waits.expired()) throw cause;
+        const navigated = cause instanceof EngineError ? cause.code === 'NODE_STALE' : tornDown(cause);
+        if (!navigated || !budget.live() || budget.waits.expired()) throw cause;
       }
     }
   }
