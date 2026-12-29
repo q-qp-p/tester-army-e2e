@@ -32,7 +32,7 @@ export interface KernelOptions extends KernelBrowserParams {
    * How an attempt that records video is recorded. On (the default), or
    * Kernel's start-replay body (`framerate`, `max_duration_in_seconds`,
    * `record_audio`): a Kernel replay of the browser's screen, saved as the
-   * attempt's `video/replay.mp4`. `false`: the web engine's screencast of
+   * attempt's `video/001.mp4`. `false`: the web engine's screencast of
    * the page. A headless browser, which Kernel cannot replay, always gets
    * the screencast.
    */

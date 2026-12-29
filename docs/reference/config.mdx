@@ -1337,9 +1337,9 @@ engine.
 
 | Recorder | Files under the attempt's artifact directory |
 | --- | --- |
-| Browser engine | `video/video.webm`, one segment per page the attempt showed, later ones as `video/video-part<n>.webm`. [`web({ screencast })`](/reference/web#options) sets the frame size and quality |
-| Mobile engine, agent-device | `video/video.mp4` |
-| A provider's own recording ([`BrowserProvider.record`](/reference/web#recording-on-the-provider), [`DeviceProvider.record`](/mobile#hosted-devices)) | the file the provider wrote, as `video/<file>`: Kernel's is `video/replay.mp4`. Or a link to a recording the service keeps, recorded with `url` in place of `path`; the runner never downloads it |
+| Browser engine | Numbered files from `video/001.webm`, one segment per page the attempt showed. [`web({ screencast })`](/reference/web#options) sets the frame size and quality |
+| Mobile engine, agent-device | `video/001.mp4` |
+| A provider's own recording ([`BrowserProvider.record`](/reference/web#recording-on-the-provider), [`DeviceProvider.record`](/mobile#hosted-devices)) | the file the provider wrote, saved under the same numbered name, such as `video/001.mp4`. Or a link to a recording the service keeps, recorded with `url` in place of `path`; the runner never downloads it |
 
 - Each segment carries `startedAt`, so `step.startedAt - artifact.startedAt`
   is a step's offset into it.

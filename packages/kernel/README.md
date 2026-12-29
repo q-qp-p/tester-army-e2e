@@ -31,7 +31,7 @@ and slot, and `timeout_seconds` defaults to 600 so Kernel deletes a browser a
 dead worker never released. Each lease logs `browser <id>`, and the live view
 URL stays out of the log because it carries tokens that act on the session. On a headed browser, an attempt that records video (`--video`, or
 a test's `video` option) gets a Kernel replay of the browser's screen as its
-`video/replay.mp4`; a headless browser and `replay: false` get the page
+`video/001.mp4`; a headless browser and `replay: false` get the page
 screencast.
 
 Full documentation lives at [e2e.com/docs/integrations/kernel](https://e2e.com/docs/integrations/kernel).

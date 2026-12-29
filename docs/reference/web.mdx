@@ -2188,7 +2188,8 @@ bar included.
 its `stop` does one of two things:
 
 - Writes a file into the directory it gets and returns `{ file }`. e2e keeps
-  it as `video/<file>` beside the attempt's other artifacts.
+  it as a numbered file such as `video/001.mp4` beside the attempt's other
+  artifacts.
 - Returns `{ url, mediaType }` for a recording the service keeps. The
   report links to it.
 

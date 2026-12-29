@@ -807,7 +807,7 @@ it instead of agent-device's screen recording. The worker may be another
 process, so `record` gets only the lease fields, not state `acquire` kept.
 It returns a `ProviderRecording` whose `stop`
 either writes a file into the directory it gets and returns `{ file }`,
-kept as `video/<file>`, or returns `{ url, mediaType }` for a recording the
+kept as a numbered file such as `video/001.mp4`, or returns `{ url, mediaType }` for a recording the
 service keeps, which the report links. A `record` that fails fails the
 attempt's launch. A `stop` that fails is tried one more time when the
 attempt ends. Import `ProviderRecording` and `ProviderRecordContext` from

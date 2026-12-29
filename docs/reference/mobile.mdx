@@ -581,7 +581,7 @@ timeout; the next attempt waits for them to finish.
 | `keyboard` | `type` and `press` into the focused field, the agent's `type` and `press` without a target and the fallback of `type_at` and `press_at`, and `dismiss`, the agent's `dismiss_keyboard`. |
 | `locate` | Every `screen` query. Text and label queries answer with the innermost match. On Android a test id query, a string or a RegExp, also matches a resource id without its `<package>:id/` prefix, for any package but the framework's `android`, when nothing on the screen matches the full id. `screen.locator('id=…')` is agent-device's selector and takes the full id. |
 | `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` opens a link in the pinned app. `openApp` launches or foregrounds it. With `{ restart: true }`, it starts a fresh process. `closeApp` quits the app and keeps its storage. `reset` clears storage. |
-| `artifacts` | Screenshots under `screenshots/NNN-<label>.png`. Video, when the attempt's [video mode](/reference/config#video) records, as `video/video.mp4`, or a device provider's own recording. |
+| `artifacts` | Screenshots under `screenshots/NNN-<label>.png`. Video, when the attempt's [video mode](/reference/config#video) records, as `video/001.mp4`, or a device provider's own recording. |
 | `location` | `app / <screen title>` for the app under test, `<bundle id> / <screen title>` for any other app. Replays anchor on this value. iOS uses the navigation bar title, or, without one, the first heading that starts in the top third of the screen. Android uses the toolbar title. |
 | `storage` | Built in on supported local devices. Hosted providers opt in with `DeviceProvider.storage` (`get`, `set`, `clear`). |
 

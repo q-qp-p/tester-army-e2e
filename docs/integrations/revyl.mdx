@@ -234,7 +234,7 @@ Unknown or invalid options fail config load with `INVALID_CONFIG`.
 - The CDP URL works once. A dropped connection is not reattached, and the
   attempt fails; a retry starts a new session.
 - An attempt that records video, such as with `--video`, gets Revyl's own
-  recording of the session as `video/recording.mp4`. Revyl publishes it only
+  recording of the session as `video/001.mp4`. Revyl publishes it only
   once the session ends, so stopping a recording ends the session. In a test
   with `video: 'off'` that calls `screen.startRecording()`, the
   `screen.stopRecording()` call ends the session, and the rest of the test

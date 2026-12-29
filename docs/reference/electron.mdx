@@ -326,7 +326,7 @@ Neither layer can set `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`.
 | `locate` | Every `screen` query, and CSS selectors through [`screen.locator()`](/reference/context#screen-locator). |
 | `measureViewportIntersection` | [`toBeInViewport`](/reference/expect#tobeinviewport). |
 | `back`, `openApp`, `closeApp`, `reset` | `app.open()` launches the app. `app.open({ restart: true })` launches fresh. `app.close()` quits the app. The agent can switch windows and close all but the last one. |
-| `artifacts` | Screenshots of the window, or with `fullPage` of the whole page, and video as `video/video.webm`. A recording a test starts later in the same attempt is `video/video-part<n>.webm`. |
+| `artifacts` | Screenshots of the window, or with `fullPage` of the whole page, and video as `video/001.webm`. Recordings made with [`screen.startRecording()`](/reference/screen#screen-startrecording) go to `recordings/001-<name>.webm`, `recordings/002-<name>.webm`, and so on. |
 | `storage` | Not declared. `test.setup` and `session:` are unavailable. |
 
 </Fold>
