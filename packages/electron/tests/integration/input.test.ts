@@ -53,6 +53,17 @@ describe('pointer input in a hidden window', () => {
   });
 });
 
+describe('keyboard input to a new window', () => {
+  it('types into the autofocused field right after open', async () => {
+    await using context = await launchApp(oneWindow('<title>Login</title><input autofocus aria-label="Login">'));
+    await context.app.open();
+
+    await context.screen.keyboard.type('abc');
+
+    await expect(context.screen.getByRole('textbox')).toHaveValue('abc');
+  });
+});
+
 describe('held input across windows', () => {
   it('leaves no modifier held in other windows after a key press times out on a busy window', async () => {
     const page = (title: string) => JSON.stringify(dataUrl(`<title>${title}</title><input aria-label="Field" value="abc">`));

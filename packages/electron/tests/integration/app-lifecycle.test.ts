@@ -107,6 +107,19 @@ describe('opening the app', () => {
     expect(await context.screen.title()).toBe('Slow');
   });
 
+  it('waits for a module script that the server is slow to send, and stays on the window when its <webview> guest loads first', async () => {
+    await using context = await launchApp(`app.whenReady().then(() => {
+      const server = require('node:http').createServer((request, response) => {
+        if (request.url === '/bundle.js') setTimeout(() => response.writeHead(200, { 'Content-Type': 'text/javascript' }).end('document.title = "Ready"'), 800);
+        else response.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Waiting</title><webview src="data:text/html,<title>Guest</title>"></webview><script type="module" src="/bundle.js"></script>');
+      });
+      server.listen(0, '127.0.0.1', () => new BrowserWindow({ show: false, webPreferences: { webviewTag: true } }).loadURL('http://127.0.0.1:' + server.address().port + '/'));
+    });`);
+    await context.app.open();
+
+    expect(await context.screen.title()).toBe('Ready');
+  });
+
   it('opens on a later window when the first one closes before it loads', async () => {
     await using context = await launchApp(`app.on('window-all-closed', () => undefined);
     app.whenReady().then(() => {
