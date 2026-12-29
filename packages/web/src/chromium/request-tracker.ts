@@ -29,7 +29,7 @@ function elapsedMs(hop: Hop, timestamp: number): number {
   return Math.max(0, Math.round((timestamp - hop.startTimestamp) * 1000));
 }
 
-async function readBody(hop: Hop, response: Protocol.Network.Response): Promise<Buffer> {
+async function readBody(hop: Hop, response: Protocol.Network.Response, fulfilled: boolean): Promise<Buffer> {
   const ended = await hop.ended;
   if (typeof ended === 'string') throw new Error(ended);
   const { requestId, session } = hop;
@@ -37,7 +37,7 @@ async function readBody(hop: Hop, response: Protocol.Network.Response): Promise<
     if (ended === session) throw cause;
     return session.send('Network.getResponseBody', { requestId });
   });
-  if (body.body || !refetchable(hop.request, hop.resourceType, response)) return Buffer.from(body.body, body.base64Encoded ? 'base64' : 'utf8');
+  if (body.body || fulfilled || !refetchable(hop.request, hop.resourceType, response)) return Buffer.from(body.body, body.base64Encoded ? 'base64' : 'utf8');
   return loadFromCache(session, hop.request.url, hop.frameId);
 }
 
@@ -46,12 +46,12 @@ export class CdpRequestFeed {
 
   constructor(private readonly hub: RequestTrackerHub) {}
 
-  watch(session: Session, isLeftOut: () => boolean): void {
-    const unwatched = this.hub.addSource(() => this.listen(session, isLeftOut));
+  watch(session: Session, isLeftOut: () => boolean, fulfilledBody: (requestId: string) => Buffer | undefined): void {
+    const unwatched = this.hub.addSource(() => this.listen(session, isLeftOut, fulfilledBody));
     session.onDetach(unwatched);
   }
 
-  private listen(session: Session, isLeftOut: () => boolean): void {
+  private listen(session: Session, isLeftOut: () => boolean, fulfilledBody: (requestId: string) => Buffer | undefined): void {
     const { hops, hub } = this;
     const forget = (requestId: string): Hop | undefined => {
       const hop = hops.get(requestId);
@@ -84,7 +84,10 @@ export class CdpRequestFeed {
     });
     session.on('Network.responseReceived', ({ requestId, response, timestamp }) => {
       const hop = hops.get(requestId);
-      if (hop !== undefined) hub.response(hop, this.response(hop, response, timestamp));
+      if (hop === undefined) return;
+      const fulfilled = { bytes: fulfilledBody(requestId) };
+      hub.response(hop, this.response(hop, response, timestamp, fulfilled));
+      fulfilled.bytes = undefined;
     });
     session.on('Network.dataReceived', ({ requestId, dataLength }) => {
       const hop = hops.get(requestId);
@@ -109,8 +112,9 @@ export class CdpRequestFeed {
     });
   }
 
-  private response(hop: Hop, response: Protocol.Network.Response, timestamp: number): TrackedResponseSource {
-    const read = (): Promise<Buffer> => readBody(hop, response);
+  private response(hop: Hop, response: Protocol.Network.Response, timestamp: number, fulfilled?: { bytes: Buffer | undefined }): TrackedResponseSource {
+    const wasFulfilled = fulfilled?.bytes !== undefined;
+    const read = (): Promise<Buffer> => readBody(hop, response, wasFulfilled);
     return {
       url: hop.request.url === hop.announcedUrl ? response.url : hop.request.url,
       status: response.status,
@@ -118,9 +122,11 @@ export class CdpRequestFeed {
       headers: lowercaseNames(response.headers),
       durationMs: elapsedMs(hop, timestamp),
       capture: async (maxBytes, deadlineMs) => {
+        const kept = fulfilled?.bytes;
         const ended = await raceTimeout(hop.ended, deadlineMs);
         if (ended === undefined) return {};
         if (typeof ended === 'string') return { failure: ended };
+        if (kept !== undefined) return kept.byteLength > maxBytes ? {} : { bytes: kept };
         if (hop.bodyBytes > maxBytes) return {};
         const bytes = await raceTimeout(read(), deadlineMs);
         return bytes === undefined || bytes.byteLength > maxBytes ? {} : { bytes };

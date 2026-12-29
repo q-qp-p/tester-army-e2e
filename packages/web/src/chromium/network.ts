@@ -524,6 +524,14 @@ export class CdpNetworkManager {
     return this.heldDocuments.get(frameId)?.url;
   }
 
+  fulfilledBody(requestId: string): Buffer | undefined {
+    for (const state of this.sessions.values()) {
+      const fulfilled = state.requests.get(requestId)?.interception?.fulfilled;
+      if (fulfilled !== undefined) return fulfilled;
+    }
+    return undefined;
+  }
+
   private holdDocument(frameId: string, url: string): () => void {
     this.heldDocuments.set(frameId, { count: (this.heldDocuments.get(frameId)?.count ?? 0) + 1, url });
     let held = true;

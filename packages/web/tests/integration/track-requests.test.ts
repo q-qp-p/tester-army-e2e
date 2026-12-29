@@ -434,20 +434,23 @@ describe('context.trackRequests and route times', () => {
     const missing = await browser.trackRequests('**/api/missing');
     const image = await browser.trackRequests('**/logo.png');
     const mocked = await browser.trackRequests('**/api/mocked');
+    const mockedImage = await browser.trackRequests('**/mocked.png');
     const aborted = await browser.trackRequests('**/api/aborted');
 
     await browser.route('**/api/mocked', (route) => route.fulfill({ status: 202, json: { mocked: true } }));
+    await browser.route('**/mocked.png', (route) => route.fulfill({ contentType: 'image/png', body: 'mocked-image' }));
     await browser.route('**/api/aborted', (route) => route.abort());
 
     await browser.shown.evaluate(async () => {
-      const img = document.createElement('img');
-      const loaded = new Promise<void>((resolve) => {
+      const load = (src: string) => new Promise<void>((resolve) => {
+        const img = document.createElement('img');
         img.addEventListener('load', () => resolve(), { once: true });
         img.addEventListener('error', () => resolve(), { once: true });
+        img.src = src;
+        document.body.append(img);
       });
-      img.src = '/logo.png';
-      document.body.append(img);
-      await loaded;
+      await load('/logo.png');
+      await load('/mocked.png');
       await (await fetch('/api/missing')).text();
       await (await fetch('/api/mocked')).text();
       await fetch('/api/aborted').catch(() => undefined);
@@ -476,6 +479,10 @@ describe('context.trackRequests and route times', () => {
     expect(mockEntry.state).toBe('responded');
     expect(mockEntry.response?.status).toBe(202);
     await expect(mockEntry.response!.json()).resolves.toEqual({ mocked: true });
+
+    const mockedImageEntry = await mockedImage.waitFor();
+    await expect(mockedImageEntry.response!.text()).resolves.toBe('mocked-image');
+    expect(hits.get('/mocked.png')).toBeUndefined();
 
     const abortEntry = await aborted.waitFor();
     expect(abortEntry.state).toBe('failed');

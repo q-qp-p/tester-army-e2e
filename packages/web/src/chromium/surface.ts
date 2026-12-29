@@ -738,7 +738,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       page: () => binding.pages.get(targetId),
       ...(info.type === 'page' && popupUrl !== undefined ? { popupUrl } : {}),
     }, this.networkTrace);
-    this.requestFeed.watch(session, () => this.pageLogs.isLeftOut(targetId));
+    this.requestFeed.watch(session, () => this.pageLogs.isLeftOut(targetId), (requestId) => binding.network.fulfilledBody(requestId));
     if (info.type === 'worker') {
       await Promise.all([
         binding.network.attachSession(session, 'worker'),
