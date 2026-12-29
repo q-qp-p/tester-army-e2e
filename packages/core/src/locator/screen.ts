@@ -498,8 +498,11 @@ class LocatorImpl extends QueriesImpl implements Locator {
   }
 
   fill(value: string | Secret, options?: ActionOptions): Promise<void> {
-    rejectUnknownOptions('fill', options, ['timeout']);
     const sensitive = isSecret(value);
+    if (!sensitive && typeof value !== 'string') {
+      throw new TestError('INVALID_ARGUMENT', `fill takes a string or a Secret, got ${describeValue(value)}`);
+    }
+    rejectUnknownOptions('fill', options, ['timeout']);
     return this.action('locator.fill', async () =>
       this.context.engine.perform(
         this.expression,

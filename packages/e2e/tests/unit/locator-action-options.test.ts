@@ -313,6 +313,15 @@ describe('locator action options', () => {
     expect(performed).toEqual([]);
   });
 
+  it('fill refuses an unset value, such as process.env.PASSWORD! with no variable, before any action', async () => {
+    const { screen, performed } = await boxScreen();
+    await expect(Promise.resolve().then(() => screen.getByLabel('Agree').fill(invalid<string>(undefined)))).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+      message: expect.stringContaining('fill takes a string or a Secret'),
+    });
+    expect(performed).toEqual([]);
+  });
+
   it('setInputFiles hands an empty list to the engine, which clears the input', async () => {
     const { screen, steps, actions } = await boxScreen();
     await screen.getByLabel('Agree').setInputFiles([]);
