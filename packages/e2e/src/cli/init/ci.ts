@@ -11,6 +11,7 @@ import type { E2EConfig } from '../../run-types.ts';
 import { DOCS_URL } from '../docs-url.ts';
 import type { CiId } from './choices.ts';
 import { GATEWAYS, type GatewayPreset } from './gateways.ts';
+import { OBSERVABILITY, type ObservabilityPreset } from './observability.ts';
 
 export interface CiFile {
   readonly file: string;
@@ -594,6 +595,10 @@ export function posixRelative(root: string, target: string): string {
 
 export function gatewaysInConfig(config: string): readonly GatewayPreset[] {
   return GATEWAYS.filter((gateway) => importPattern(gateway.import)?.test(config) === true);
+}
+
+export function observabilityInConfig(config: string): readonly ObservabilityPreset[] {
+  return OBSERVABILITY.filter((preset) => importPattern(preset.import)?.test(config) === true);
 }
 
 function importPattern(line: string): RegExp | undefined {

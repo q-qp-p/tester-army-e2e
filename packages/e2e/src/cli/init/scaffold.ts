@@ -4,6 +4,7 @@ import { getEnginePreset, type EngineId, type EnginePreset } from './engines.ts'
 import type { FrameworkApp } from './frameworks.ts';
 import { dependencyRange, siblingDependency } from './versions.ts';
 import { AI_DEPENDENCIES, renderExpression, type GatewayPreset } from './gateways.ts';
+import type { ObservabilityPreset } from './observability.ts';
 
 export interface ScaffoldModel {
   readonly gateway: GatewayPreset;
@@ -116,7 +117,7 @@ export function runnerDependency(): Readonly<Record<string, string>> {
   return { e2e: dependencyRange(packageVersion(import.meta.url, '../../../package.json', '0.0.0')) };
 }
 
-export function createScaffold(engineIds: NonEmpty<EngineId>, model: ScaffoldModel | undefined, app?: ScaffoldApp) {
+export function createScaffold(engineIds: NonEmpty<EngineId>, model: ScaffoldModel | undefined, app?: ScaffoldApp, observability?: ObservabilityPreset) {
   const [first, ...rest] = engineIds;
   const engines: NonEmpty<EnginePreset> = [getEnginePreset(first), ...rest.map(getEnginePreset)];
   const gateway = model?.gateway;
@@ -125,11 +126,13 @@ export function createScaffold(engineIds: NonEmpty<EngineId>, model: ScaffoldMod
     webApp === undefined ? "import { defineConfig } from 'e2e';" : "import { defineConfig, server } from 'e2e';",
     ...engines.flatMap((engine) => engine.imports),
     ...(gateway === undefined ? [] : [gateway.import]),
+    ...(observability === undefined ? [] : [observability.import]),
   ];
   const configFields = [
     ...(model === undefined ? [] : [agentConfig(model)]),
     ...(webApp === undefined ? [] : [appServices(webApp)]),
     targetsConfig(engines, webApp),
+    ...(observability === undefined ? [] : [`  // ${observability.comment}\n  reporters: ['list', ${observability.expression}],`]),
   ];
   const preamble = webApp?.app.production === undefined ? '' : `${CI_CONSTANT}\n\n`;
 
@@ -138,6 +141,7 @@ export function createScaffold(engineIds: NonEmpty<EngineId>, model: ScaffoldMod
       ...runnerDependency(),
       ...Object.fromEntries(engines.flatMap((engine) => Object.entries(engine.dependencies))),
       ...siblingDependency('@e2e-dev/core'),
+      ...observability?.dependencies,
       ...(gateway === undefined ? {} : { ...(gateway.field === 'model' ? AI_DEPENDENCIES : {}), ...gateway.dependencies }),
     },
     config: `${imports.join('\n')}

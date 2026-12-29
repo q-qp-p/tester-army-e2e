@@ -1,5 +1,5 @@
 import * as clack from '@clack/prompts';
-import { listModels, loadGateways } from './catalog.ts';
+import { listModels, loadCatalog, type Catalog } from './catalog.ts';
 import { DEFAULT_ENDPOINT, GATEWAYS, takesEndpoint, takesModel, validateEndpoint, type GatewayPreset } from './gateways.ts';
 import { isCancelled } from './prompts.ts';
 import type { ScaffoldModel } from './scaffold.ts';
@@ -15,12 +15,12 @@ interface ModelAnswers {
   readonly yes: boolean;
 }
 
-export async function chooseModel(given: ModelAnswers): Promise<ScaffoldModel | undefined | symbol> {
-  const gateways = given.gateway === undefined ? await offeredGateways() : GATEWAYS;
-  if (isCancelled(gateways)) return gateways;
+export async function chooseModel(given: ModelAnswers, offered: readonly GatewayPreset[]): Promise<ScaffoldModel | undefined | symbol> {
+  const gateways = given.gateway === undefined ? offered : GATEWAYS;
+  const [first] = gateways;
   const id = given.gateway ?? await clack.select<string>({
     message: 'Which model for agent steps? No API key needed during setup.',
-    initialValue: DEFAULT_GATEWAY,
+    initialValue: first !== undefined && (first.priority ?? 0) > 0 ? first.id : DEFAULT_GATEWAY,
     options: [
       ...gateways.map((gateway) => ({ value: gateway.id, label: gateway.label, hint: gateway.hint })),
       { value: 'none', label: 'Skip for now', hint: 'deterministic tests only; add a model later' },
@@ -54,14 +54,14 @@ export async function chooseModel(given: ModelAnswers): Promise<ScaffoldModel | 
   return { gateway, ...(endpoint === undefined ? {} : { endpoint }), ...(model === undefined ? {} : { model }) };
 }
 
-async function offeredGateways(): Promise<readonly GatewayPreset[] | symbol> {
+export async function offeredCatalog(): Promise<Catalog | symbol> {
   const interrupt = new AbortController();
   const spinner = clack.spinner({ onCancel: () => interrupt.abort() });
   spinner.start('Loading providers');
-  const gateways = await loadGateways(interrupt.signal);
+  const catalog = await loadCatalog(interrupt.signal);
   if (interrupt.signal.aborted) return clack.CANCEL_SYMBOL;
   spinner.clear();
-  return gateways;
+  return catalog;
 }
 
 async function pickModel(gateway: GatewayPreset): Promise<string | undefined | symbol> {

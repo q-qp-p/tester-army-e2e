@@ -180,9 +180,11 @@ In a Next.js or Vite app, the web target starts the app. See
 The two model questions read the network: the provider list from
 `raw.githubusercontent.com`, so a provider added since your release is
 offered, and the model list from `ai-gateway.vercel.sh` or `openrouter.ai`.
-Offline or behind a firewall, the wizard offers the providers it ships and
-writes the default model. `--gateway` skips the first read, `--model` the
-second, and `--yes` both.
+When the provider list names an observability reporter, the wizard asks
+about it after the model and adds the one you pick to
+[`reporters`](/reference/config#reporters). Offline or behind a firewall,
+the wizard offers the providers it ships and writes the default model.
+`--model` skips the second read, and `--yes` both.
 
 After you confirm the file changes, the wizard asks whether to install the
 selected dependencies. The installer follows the project's `packageManager`

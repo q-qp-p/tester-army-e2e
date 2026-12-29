@@ -105,5 +105,6 @@
       "expression": "grok({model})",
       "defaultModel": "grok-4"
     }
-  ]
+  ],
+  "observability": []
 }

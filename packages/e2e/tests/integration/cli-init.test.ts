@@ -21,7 +21,7 @@ const { collect } = await import(collectModule) as typeof import('../../src/coll
 const scaffoldModule = '../../dist/cli/init/scaffold.js';
 const { createScaffold } = await import(scaffoldModule) as typeof import('../../src/cli/init/scaffold.ts');
 const gatewaysModule = '../../dist/cli/init/gateways.js';
-const { GATEWAYS } = await import(gatewaysModule) as typeof import('../../src/cli/init/gateways.ts');
+const { GATEWAYS, parseGateways } = await import(gatewaysModule) as typeof import('../../src/cli/init/gateways.ts');
 
 const execFileAsync = promisify(execFile);
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -170,6 +170,25 @@ describe('initializing standalone projects', () => {
     expect(config.targets[0]!.engine.service).toBe('app');
     const service = config.services.find((entry) => entry.name === 'app');
     expect(service?.service.autoStart).toBe(false);
+  });
+
+  it('takes a fetched provider from a package of ours published after this release, and none that pins a package released with it', () => {
+    const provider = { label: 'Acme', hint: 'uses E2E_API_KEY', comment: 'Acme serves the model id.', keys: ['E2E_API_KEY'], expression: 'acme({model})', defaultModel: 'acme-1' };
+    const core = { ...provider, import: "import { acme } from '@e2e-dev/core';" };
+    const fetched = parseGateways({
+      providers: [
+        { ...core, id: 'pinned', dependencies: { '@e2e-dev/core': '^9.0.0' }, since: '0.1.0' },
+        { ...core, id: 'undated', dependencies: { '@e2e-dev/core': 'sibling' } },
+        { ...core, id: 'released', dependencies: { '@e2e-dev/core': 'sibling' }, since: '0.1.0' },
+        { ...provider, id: 'later', dependencies: { '@e2e-dev/gateway': '^1.0.0' }, import: "import { acme } from '@e2e-dev/gateway';" },
+        { ...provider, id: 'later-and-pinned', dependencies: { '@e2e-dev/gateway': '^1.0.0', '@e2e-dev/core': 'sibling' }, import: "import { acme } from '@e2e-dev/gateway';" },
+      ],
+    }, true);
+    const coreVersion = (JSON.parse(readFileSync(path.resolve(PACKAGE_ROOT, '..', 'core', 'package.json'), 'utf8')) as { version: string }).version;
+    expect(fetched.map((gateway) => [gateway.id, gateway.dependencies])).toEqual([
+      ['released', { '@e2e-dev/core': dependencyRange(coreVersion) }],
+      ['later', { '@e2e-dev/gateway': '^1.0.0' }],
+    ]);
   });
 
   it.each([

@@ -10,26 +10,31 @@ export const DEFAULT_ENDPOINT = 'http://127.0.0.1:11434/v1';
 
 export const AI_DEPENDENCIES: Readonly<Record<string, string>> = { ai: '^7.0.0', zod: '^4.1.8' };
 
-export interface GatewayPreset {
+export interface CatalogEntry {
   readonly id: string;
   readonly label: string;
   readonly hint: string;
   readonly dependencies: Readonly<Record<string, string>>;
   readonly import: string;
   readonly comment: string;
-  readonly login?: string;
   readonly keys?: readonly string[];
+  readonly expression: string;
+  readonly priority?: number;
+}
+
+export interface GatewayPreset extends CatalogEntry {
+  readonly login?: string;
   readonly signIn?: string;
   readonly provider?: string;
   readonly sendsEmptyKey?: true;
   readonly field: 'model' | 'executor';
-  readonly expression: string;
   readonly defaultModel?: string;
   readonly models?: string;
 }
 
 export const LINE_BREAK = /[\p{Cc}\p{Zl}\p{Zp}]/u;
-const IMPORT_LINE = /^import \{ \w+ \} from '[^']+';$/u;
+const IMPORT_LINE = /^import \{ (\w+) \} from '([^']+)';$/u;
+const GATEWAY_CALL = /^(\w+)\((?:\{model\})?\)$/u;
 const RUNNER_VERSION = parseVersion(packageVersion(import.meta.url, '../../../package.json', '0.0.0'));
 
 function isStrings(value: unknown): value is string[] {
@@ -44,63 +49,61 @@ function runsSince(since: string): boolean {
 const PINNED_PACKAGE = /^(?:e2e|ai|zod)$/u;
 const PACKAGE = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/u;
 const RANGE = /^\^?\d+\.\d+\.\d+$/u;
-const SCAFFOLD_NAMES = new Set(['defineConfig', 'ci', 'process']);
+const SCAFFOLD_NAMES = new Set(['defineConfig', 'server', 'ci', 'process']);
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
 const RESERVED = new Set(['arguments', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do', 'else', 'enum', 'eval', 'export', 'extends', 'false', 'finally', 'for', 'function', 'if', 'implements', 'import', 'in', 'instanceof', 'interface', 'let', 'new', 'null', 'package', 'private', 'protected', 'public', 'return', 'static', 'super', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield']);
 
 interface FetchedEntry {
   readonly import: string;
-  readonly expression: string;
+  readonly call: string | undefined;
   readonly dependencies: Readonly<Record<string, unknown>>;
   readonly keys: readonly string[];
   readonly since: string | undefined;
-  readonly signIn: string | undefined;
-  readonly login: string | undefined;
+}
+
+export function importedName(line: string): string | undefined {
+  return IMPORT_LINE.exec(line)?.[1];
+}
+
+function isSibling(name: string): boolean {
+  return name.startsWith('@e2e-dev/') && recordedSiblingRange(name) !== undefined;
 }
 
 function isPlainEntry(entry: FetchedEntry): boolean {
-  const [, binding, specifier] = /^import \{ (\w+) \} from '([^']+)';$/u.exec(entry.import) ?? [];
-  const call = /^(\w+)\((?:\{model\})?\)$/u.exec(entry.expression)?.[1];
-  if (binding === undefined || specifier === undefined || call !== binding) return false;
+  const [, binding, specifier] = IMPORT_LINE.exec(entry.import) ?? [];
+  if (binding === undefined || specifier === undefined || entry.call !== binding) return false;
   if (!IDENTIFIER.test(binding) || RESERVED.has(binding)) return false;
-  if (entry.signIn !== undefined || entry.login !== undefined || SCAFFOLD_NAMES.has(binding) || getEnginePresets().some((engine) => engine.imports.some((line) => line.startsWith(`import { ${binding} }`)))) return false;
+  if (SCAFFOLD_NAMES.has(binding) || getEnginePresets().some((engine) => engine.imports.some((line) => line.startsWith(`import { ${binding} }`)))) return false;
   const packages = Object.entries(entry.dependencies);
-  const siblings = packages.filter(([name]) => name.startsWith('@e2e-dev/'));
-  const others = packages.filter(([name]) => !name.startsWith('@e2e-dev/'));
-  const ours = specifier.startsWith('e2e/') || specifier.startsWith('@e2e-dev/');
+  const siblings = packages.filter(([name]) => isSibling(name));
+  const others = packages.filter(([name]) => !isSibling(name));
+  const ours = specifier.startsWith('e2e/') || isSibling(specifier);
   if (ours ? entry.since === undefined : siblings.length > 0) return false;
-  if (!siblings.every(([name, range]) => range === 'sibling' && recordedSiblingRange(name) !== undefined)) return false;
-  if (specifier.startsWith('@e2e-dev/') && !Object.hasOwn(entry.dependencies, specifier)) return false;
+  if (!siblings.every(([, range]) => range === 'sibling')) return false;
+  if (isSibling(specifier) && !Object.hasOwn(entry.dependencies, specifier)) return false;
   const requiredDependencies = specifier === 'ai' ? 0 : 1;
   if (ours ? others.length > 1 : others.length !== requiredDependencies) return false;
-  return others.every(([name, range]) => (ours || name === specifier) && PACKAGE.test(name) && !PINNED_PACKAGE.test(name) && typeof range === 'string' && RANGE.test(range))
+  return others.every(([name, range]) => (name === specifier || (ours && !name.startsWith('@e2e-dev/'))) && PACKAGE.test(name) && !PINNED_PACKAGE.test(name) && typeof range === 'string' && RANGE.test(range))
     && entry.keys.every((key) => PROVIDER_KEY_VARIABLES.includes(key));
 }
 
-function parsePreset(entry: unknown, fetched: boolean): GatewayPreset | undefined {
-  if (!isRecord(entry)) return undefined;
-  const text = (key: string): string | undefined => {
-    const value = entry[key];
-    return typeof value === 'string' && value !== '' ? value : undefined;
-  };
-  const [id, label, hint, comment, expression, importLine] = ['id', 'label', 'hint', 'comment', 'expression', 'import'].map(text);
-  const { dependencies, keys } = entry;
-  const field = entry['field'] ?? 'model';
-  const [login, provider, defaultModel, models, since, signIn] = ['login', 'provider', 'defaultModel', 'models', 'since', 'signIn'].map(text);
+function text(entry: Record<string, unknown>, key: string): string | undefined {
+  const value = entry[key];
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+export function parseEntry(entry: Record<string, unknown>, fetched: boolean, call: RegExp): CatalogEntry | undefined {
+  const [id, label, hint, comment, expression, importLine, since] = ['id', 'label', 'hint', 'comment', 'expression', 'import', 'since'].map((key) => text(entry, key));
+  const { dependencies, keys, priority } = entry;
   if (id === undefined || label === undefined || hint === undefined) return undefined;
   if (comment === undefined || expression === undefined || importLine === undefined) return undefined;
   if (!/^[a-z0-9][a-z0-9-]*$/u.test(id) || id === 'none' || !IMPORT_LINE.test(importLine)) return undefined;
   if ([label, hint, comment].some((line) => LINE_BREAK.test(line))) return undefined;
-  if (defaultModel !== undefined && LINE_BREAK.test(defaultModel)) return undefined;
-  if (field !== 'model' && field !== 'executor') return undefined;
   if (!isRecord(dependencies) || (keys !== undefined && !isStrings(keys))) return undefined;
-  if (keys?.some((key) => !/^[A-Z_][A-Z0-9_]*$/u.test(key)) === true || (login !== undefined && !/^[a-z0-9-]+$/u.test(login))) return undefined;
-  if (signIn !== undefined && !/^[a-z0-9-]+(?: [a-z0-9-]+)*$/u.test(signIn)) return undefined;
-  if (fetched && !isPlainEntry({ import: importLine, expression, dependencies, keys: keys ?? [], since, signIn, login })) return undefined;
+  if (keys?.some((key) => !/^[A-Z_][A-Z0-9_]*$/u.test(key)) === true) return undefined;
+  if (fetched && !isPlainEntry({ import: importLine, call: call.exec(expression)?.[1], dependencies, keys: keys ?? [], since })) return undefined;
   const ranges = Object.entries(dependencies).map(([name, range]) => [name, range === 'sibling' ? siblingDependency(name)[name] : range] as const);
   if (!ranges.every((pair): pair is readonly [string, string] => typeof pair[1] === 'string')) return undefined;
-  if (expression.includes('{model}') && defaultModel === undefined) return undefined;
-  if (models !== undefined && !(URL.canParse(models) && new URL(models).protocol === 'https:')) return undefined;
   if (since !== undefined && !runsSince(since)) return undefined;
   return {
     id,
@@ -109,10 +112,28 @@ function parsePreset(entry: unknown, fetched: boolean): GatewayPreset | undefine
     dependencies: Object.fromEntries(ranges),
     import: importLine,
     comment,
-    field,
     expression,
-    ...(login === undefined ? {} : { login }),
     ...(keys === undefined ? {} : { keys }),
+    ...(typeof priority === 'number' && Number.isFinite(priority) ? { priority } : {}),
+  };
+}
+
+function parsePreset(entry: Record<string, unknown>, fetched: boolean): GatewayPreset | undefined {
+  const common = parseEntry(entry, fetched, GATEWAY_CALL);
+  if (common === undefined) return undefined;
+  const field = entry['field'] ?? 'model';
+  const [login, provider, defaultModel, models, signIn] = ['login', 'provider', 'defaultModel', 'models', 'signIn'].map((key) => text(entry, key));
+  if (defaultModel !== undefined && LINE_BREAK.test(defaultModel)) return undefined;
+  if (field !== 'model' && field !== 'executor') return undefined;
+  if (login !== undefined && !/^[a-z0-9-]+$/u.test(login)) return undefined;
+  if (signIn !== undefined && !/^[a-z0-9-]+(?: [a-z0-9-]+)*$/u.test(signIn)) return undefined;
+  if (fetched && (signIn !== undefined || login !== undefined)) return undefined;
+  if (common.expression.includes('{model}') && defaultModel === undefined) return undefined;
+  if (models !== undefined && !(URL.canParse(models) && new URL(models).protocol === 'https:')) return undefined;
+  return {
+    ...common,
+    field,
+    ...(login === undefined ? {} : { login }),
     ...(signIn === undefined ? {} : { signIn }),
     ...(provider === undefined ? {} : { provider }),
     ...(entry['sendsEmptyKey'] === true ? { sendsEmptyKey: true } : {}),
@@ -121,13 +142,18 @@ function parsePreset(entry: unknown, fetched: boolean): GatewayPreset | undefine
   };
 }
 
-export function parseGateways(document: unknown, fetched: boolean): GatewayPreset[] {
-  if (!isRecord(document) || !Array.isArray(document['providers'])) return [];
-  const presets = new Map<string, GatewayPreset>();
-  for (const preset of document['providers'].flatMap((entry) => parsePreset(entry, fetched) ?? [])) {
+export function parseEntries<Preset extends { readonly id: string }>(document: unknown, list: string, parse: (entry: Record<string, unknown>) => Preset | undefined): Preset[] {
+  const entries = isRecord(document) ? document[list] : undefined;
+  if (!Array.isArray(entries)) return [];
+  const presets = new Map<string, Preset>();
+  for (const preset of entries.flatMap((entry: unknown) => (isRecord(entry) ? parse(entry) ?? [] : []))) {
     if (!presets.has(preset.id)) presets.set(preset.id, preset);
   }
   return [...presets.values()];
+}
+
+export function parseGateways(document: unknown, fetched: boolean): GatewayPreset[] {
+  return parseEntries(document, 'providers', (entry) => parsePreset(entry, fetched));
 }
 
 export const GATEWAYS: readonly GatewayPreset[] = parseGateways(readJson(import.meta.url, '../../../providers.json'), false);

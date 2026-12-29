@@ -1,6 +1,7 @@
 import { USER_AGENT } from '@e2e-dev/core/lib/internal/client-identity';
 import { isRecord } from '@e2e-dev/core/lib/internal/objects';
 import { GATEWAYS, parseGateways, type GatewayPreset } from './gateways.ts';
+import { OBSERVABILITY, parseObservability, type ObservabilityPreset } from './observability.ts';
 
 const CATALOG_URL = 'https://raw.githubusercontent.com/e2e-inc/e2e/main/packages/e2e/providers.json';
 const CATALOG_TIMEOUT_MS = 2500;
@@ -17,15 +18,34 @@ async function fetchJson(url: string, timeout: number, signal: AbortSignal | und
   return response.json();
 }
 
-export async function loadGateways(signal?: AbortSignal): Promise<readonly GatewayPreset[]> {
-  let latest: GatewayPreset[];
+interface Ranked {
+  readonly id: string;
+  readonly label: string;
+  readonly priority?: number;
+}
+
+function merge<Preset extends Ranked>(shipped: readonly Preset[], latest: readonly Preset[]): readonly Preset[] {
+  const name = (preset: Preset): string => preset.label.trim().toLowerCase();
+  const added = latest.filter((fetched) => !shipped.some((bundled) => bundled.id === fetched.id || name(bundled) === name(fetched)));
+  return [...shipped, ...added].toSorted((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+}
+
+export interface Catalog {
+  readonly gateways: readonly GatewayPreset[];
+  readonly observability: readonly ObservabilityPreset[];
+}
+
+export async function loadCatalog(signal?: AbortSignal): Promise<Catalog> {
+  let latest: unknown;
   try {
-    latest = parseGateways(await fetchJson(CATALOG_URL, CATALOG_TIMEOUT_MS, signal), true);
+    latest = await fetchJson(CATALOG_URL, CATALOG_TIMEOUT_MS, signal);
   } catch {
-    return GATEWAYS;
+    latest = undefined;
   }
-  const name = (preset: GatewayPreset): string => preset.label.trim().toLowerCase();
-  return [...GATEWAYS, ...latest.filter((added) => !GATEWAYS.some((shipped) => shipped.id === added.id || name(shipped) === name(added)))];
+  return {
+    gateways: merge(GATEWAYS, parseGateways(latest, true)),
+    observability: merge(OBSERVABILITY, parseObservability(latest, true)),
+  };
 }
 
 export interface ListedModel {
