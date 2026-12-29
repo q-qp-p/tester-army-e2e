@@ -992,6 +992,10 @@ and `up` press and release the primary button. Pressing `Escape`
 during an HTML drag cancels the drag, as it does for a user: the page gets
 `dragend` and no `keydown`, and `up` drops nothing.
 
+| Throws | When |
+| --- | --- |
+| `INVALID_ARGUMENT` | `move` or `wheel` gets anything but two finite numbers, or a method gets an option, such as Playwright's `button` or `steps`. |
+
 #### WebMCP
 
 [WebMCP](https://github.com/webmachinelearning/webmcp) is an experimental

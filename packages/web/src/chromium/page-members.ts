@@ -126,11 +126,23 @@ function tabKeyboard(surface: ChromiumSurface, step: EngineStepFactory): WebKeyb
 
 function tabMouse(surface: ChromiumSurface, step: EngineStepFactory): WebMouse {
   const input = tabInput(surface, step);
+  const twoNumbers = (call: string) => (...args: unknown[]): void => {
+    const [first, second, ...rest] = args;
+    const finite = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value);
+    if (!finite(first) || !finite(second) || rest.some((value) => value !== undefined)) {
+      throw new TestError('INVALID_ARGUMENT', `screen.mouse.${call} takes two finite numbers and no options`);
+    }
+  };
+  const noArguments = (method: 'down' | 'up', action: string) => (...args: unknown[]): void => {
+    if (args.some((value) => value !== undefined)) {
+      throw new TestError('INVALID_ARGUMENT', `screen.mouse.${method}() takes no arguments; it ${action} the primary button`);
+    }
+  };
   return {
-    move: input<[x: number, y: number]>('mouse.move', { send: ({ page }, signal, x, y) => page.mouse.move(x, y, { signal }) }),
-    wheel: input<[deltaX: number, deltaY: number]>('mouse.wheel', { send: ({ page }, _signal, deltaX, deltaY) => page.mouse.wheel(deltaX, deltaY) }),
-    down: input<[]>('mouse.down', { send: ({ page }) => page.mouse.down() }),
-    up: input<[]>('mouse.up', { send: ({ page }) => page.mouse.up() }),
+    move: input<[x: number, y: number]>('mouse.move', { check: twoNumbers('move(x, y)'), send: ({ page }, signal, x, y) => page.mouse.move(x, y, { signal }) }),
+    wheel: input<[deltaX: number, deltaY: number]>('mouse.wheel', { check: twoNumbers('wheel(deltaX, deltaY)'), send: ({ page }, _signal, deltaX, deltaY) => page.mouse.wheel(deltaX, deltaY) }),
+    down: input<[]>('mouse.down', { check: noArguments('down', 'presses'), send: ({ page }) => page.mouse.down() }),
+    up: input<[]>('mouse.up', { check: noArguments('up', 'releases'), send: ({ page }) => page.mouse.up() }),
   };
 }
 

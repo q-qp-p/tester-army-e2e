@@ -67,6 +67,12 @@ describe('held keyboard input', () => {
     const events = await browser.shown.evaluate(() => document.querySelector('#events')?.textContent ?? '');
     expect(events).toBe('');
   });
+  it('rejects Playwright mouse options instead of sending a primary-button press or a one-step move', async () => {
+    const mouse = browser.shown.mouse as unknown as Record<'down' | 'up' | 'move', (...args: unknown[]) => Promise<void>>;
+    await expect(mouse.down({ button: 'right' })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.up({ button: 'right' })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(mouse.move(10, 10, { steps: 5 })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+  });
   it('marks a second down as repeat and a later release ends the held sequence', async () => {
     await browser.shown.keyboard.down('a');
     await browser.shown.keyboard.down('a');
