@@ -59,12 +59,26 @@ function inFrame<T>(page: CdpPage, frameId: string, source: string, timeoutMs: n
   return withTimeout(page.evaluateEngineWorld<T>(frameId, withOwnBuiltins(source)), Math.max(1, timeoutMs), busy);
 }
 
+const FONTS_SETTLED = `(async () => {
+  const fonts = document.fonts;
+  const loading = () => {
+    document.documentElement?.getBoundingClientRect();
+    return [...fonts].filter((face) => face.status === 'loading');
+  };
+  const loaded = async () => {
+    for (let faces = loading(); faces.length > 0; faces = loading()) {
+      await Promise.all(faces.map((face) => face.loaded.catch(() => undefined)));
+    }
+  };
+  await Promise.race([fonts.ready, loaded()]);
+})()`;
+
 function fontsTimedOut(): EngineError {
   return new EngineError('OPERATION_TIMEOUT', "the screenshot timed out waiting for the page's web fonts to load", { retryable: false });
 }
 
 async function settleFonts(page: CdpPage, budget: CallBudget, wholeTimeout: boolean): Promise<void> {
-  const ready = page.nonStallingEvaluate('document.fonts.ready.then(() => undefined)').catch(() => undefined);
+  const ready = page.nonStallingEvaluate(FONTS_SETTLED).catch(() => undefined);
   if (wholeTimeout) {
     await withTimeout(raceAbort(ready, budget.call.signal, 'screenshot fonts'), Math.max(1, budget.waits.remaining()), fontsTimedOut);
     return;

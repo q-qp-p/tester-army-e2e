@@ -37,6 +37,12 @@ window.idb = (mode, act) => new Promise((resolve, reject) => {
 });
 </script>`;
 
+const PENDING = `<!doctype html><style>
+@font-face { font-family: Missing; src: url(/missing-font) }
+@font-face { font-family: Late; src: url(/late-font) }
+h1 { font-family: Missing, Late }
+</style><h1>Pending</h1><img src="/never">`;
+
 declare function idb(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest[] | void): Promise<unknown[] | undefined>;
 
 const PINNED = createRequire(import.meta.url)('../../browsers.json') as Readonly<Record<'firefox' | 'webkit', Readonly<Record<string, object>>>>;
@@ -71,6 +77,16 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       if (request.url?.startsWith('/leave')) return void response.writeHead(302, { location: request.url.slice('/leave?'.length) }).end();
       if (request.url === '/echo') return void response.end(request.headers.cookie ?? '');
       if (request.url === '/idb') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(IDB_PAGE);
+      if (request.url === '/pending') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PENDING);
+      if (request.url === '/never') return;
+      if (request.url === '/missing-font') {
+        const timer = setTimeout(() => response.writeHead(404).end(), 500);
+        return void request.on('close', () => clearTimeout(timer));
+      }
+      if (request.url === '/late-font') {
+        const timer = setTimeout(() => response.writeHead(200, { 'content-type': 'font/ttf' }).end(), 1_000);
+        return void request.on('close', () => clearTimeout(timer));
+      }
       if (request.url === '/sw.js') return void response.writeHead(200, { 'content-type': 'text/javascript' }).end("addEventListener('activate', (event) => event.waitUntil(clients.claim()));");
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE);
     });
@@ -285,6 +301,15 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       secure.closeAllConnections();
       await new Promise((resolve) => secure.close(resolve));
     }
+  }, 60_000);
+
+  it.skipIf(!ready)('takes a screenshot while an image never loads, once the fallback web font arrives', async () => {
+    await using client = await launch(web({ browser, app: { url } }));
+    const { screen } = client;
+    await screen.navigate('/pending');
+    expect(await screen.evaluate(() => document.readyState)).toBe('interactive');
+    await screen.screenshot();
+    expect(await screen.evaluate(() => [...document.fonts].map((face) => face.status))).not.toContain('loading');
   }, 60_000);
 
   it.skipIf(!ready)('saves the storage of an origin with no open tab while a service worker controls the page', async () => {
