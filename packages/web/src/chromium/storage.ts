@@ -42,6 +42,20 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
     for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
     return btoa(text);
   };
+  const brand = (item: object) => Object.prototype.toString.call(item).slice(8, -1);
+  const encodeBytes = (source: ArrayBufferLike, offset?: number, length?: number) => {
+    const view = new Uint8Array(source, offset, length);
+    const copy = new Uint8Array(view.byteLength);
+    copy.set(view);
+    return base64(copy);
+  };
+  const members = (item: object): [unknown, unknown][] => {
+    const out: [unknown, unknown][] = [];
+    const add = (value: unknown, key: unknown) => { out.push([key, value]); };
+    if (brand(item) === 'Map') Map.prototype.forEach.call(item, add);
+    else Set.prototype.forEach.call(item, add);
+    return out;
+  };
   const buffer = (encoded: string) => Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0)).buffer;
   const readBlobs: (() => Promise<void>)[] = [];
   const pack = (name: 'key' | 'value', data: unknown) => {
@@ -49,7 +63,8 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
     const walked = new Set<object>();
     const countUses = (item: unknown): void => {
       if (typeof item !== 'object' || item === null) return;
-      if (item instanceof ArrayBuffer || item instanceof Date) {
+      const kind = brand(item);
+      if (kind === 'ArrayBuffer' || kind === 'Date') {
         uses.set(item, (uses.get(item) ?? 0) + 1);
         return;
       }
@@ -61,11 +76,11 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
       walked.add(item);
       if (Array.isArray(item)) {
         for (let i = 0; i < item.length; i += 1) if (i in item) countUses(item[i]);
-      } else if (item instanceof Map) {
-        for (const [k, v] of item) { countUses(k); countUses(v); }
-      } else if (item instanceof Set) {
-        for (const v of item) countUses(v);
-      } else if (Object.getPrototypeOf(item) === Object.prototype) {
+      } else if (kind === 'Map') {
+        for (const [k, v] of members(item)) { countUses(k); countUses(v); }
+      } else if (kind === 'Set') {
+        for (const [v] of members(item)) countUses(v);
+      } else if (kind === 'Object') {
         for (const v of Object.values(item)) countUses(v);
       }
     };
@@ -79,32 +94,40 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
       if (typeof item === 'object') {
         const object = Object.getPrototypeOf(item) === Object.prototype;
         if (!object && !Array.isArray(item)) plain = false;
-        if (item instanceof Date) {
+        const kind = brand(item);
+        if (kind === 'Date') {
           const ref = refs.get(item);
           if (ref !== undefined) return { ref };
-          if ((uses.get(item) ?? 0) <= 1) return { d: item.toJSON() };
+          const d = new Date(Date.prototype.getTime.call(item)).toJSON();
+          if ((uses.get(item) ?? 0) <= 1) return { d };
           const id = refs.size + 1;
           refs.set(item, id);
-          return { id, d: item.toJSON() };
+          return { id, d };
         }
-        if (item instanceof RegExp) return { r: { p: item.source, f: item.flags } };
-        if (item instanceof Error) return { e: { n: item.name, m: item.message, s: item.stack ?? '' } };
-        if (item instanceof ArrayBuffer) {
+        if (kind === 'RegExp') {
+          const regexp = new RegExp(item as RegExp);
+          return { r: { p: regexp.source, f: regexp.flags } };
+        }
+        if (kind === 'Error' || kind === 'DOMException') {
+          const error = item as Error;
+          return { e: { n: error.name, m: error.message, s: error.stack ?? '' } };
+        }
+        if (kind === 'ArrayBuffer') {
           const ref = refs.get(item);
           if (ref !== undefined) return { ref };
-          const b = base64(new Uint8Array(item));
+          const b = encodeBytes(item as ArrayBuffer);
           if ((uses.get(item) ?? 0) <= 1) return { ab: { b } };
           const id = refs.size + 1;
           refs.set(item, id);
           return { id, ab: { b } };
         }
         for (const [k, ArrayType] of arrays) {
-          if (item instanceof ArrayType) {
+          if (kind === ArrayType.name && ArrayBuffer.isView(item)) {
             const ref = refs.get(item);
             if (ref !== undefined) return { ref };
             const shared = (uses.get(item.buffer) ?? 0) > 1;
             if (!shared && item.byteOffset === 0 && item.byteLength === item.buffer.byteLength) {
-              return { ta: { k, b: base64(new Uint8Array(item.buffer, item.byteOffset, item.byteLength)) } };
+              return { ta: { k, b: encodeBytes(item.buffer, item.byteOffset, item.byteLength) } };
             }
             const id = refs.size + 1;
             refs.set(item, id);
@@ -118,12 +141,13 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
         }
         const id = refs.size + 1;
         refs.set(item, id);
-        if (item instanceof Blob) {
+        if (kind === 'Blob' || kind === 'File') {
+          const file = item as File;
           const blob = {
-            b: '', type: item.type,
-            ...(item instanceof File ? { file: { name: item.name, lastModified: item.lastModified } } : {}),
+            b: '', type: file.type,
+            ...(kind === 'File' ? { file: { name: file.name, lastModified: file.lastModified } } : {}),
           };
-          readBlobs.push(async () => { blob.b = base64(new Uint8Array(await item.arrayBuffer())); });
+          readBlobs.push(async () => { blob.b = encodeBytes(await file.arrayBuffer()); });
           return { id, blob };
         }
         if (Array.isArray(item)) {
@@ -141,8 +165,8 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
         if (object) {
           return { id, o: Object.entries(item).map(([k, value]) => ({ k, v: encode(value) })) };
         }
-        if (item instanceof Map) return { id, m: [...item].map(([key, value]) => ({ k: encode(key), v: encode(value) })) };
-        if (item instanceof Set) return { id, s: [...item].map(encode) };
+        if (kind === 'Map') return { id, m: members(item).map(([key, value]) => ({ k: encode(key), v: encode(value) })) };
+        if (kind === 'Set') return { id, s: members(item).map(([value]) => encode(value)) };
         const entries: { k: string; v: unknown }[] = [];
         for (const key in item as Record<string, unknown>) {
           const val = (item as Record<string, unknown>)[key];

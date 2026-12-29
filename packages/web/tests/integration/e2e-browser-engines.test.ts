@@ -23,6 +23,22 @@ const PAGE = `<!doctype html><title>Orders</title>
 <button onclick="document.getElementById('folder').click()">Pick folder</button>
 <p id="greeting"></p><p id="sum"></p>`;
 
+const IDB_PAGE = `<!doctype html><title>IndexedDB</title><script>
+window.idb = (mode, act) => new Promise((resolve, reject) => {
+  const open = indexedDB.open('types', 1);
+  open.onupgradeneeded = () => open.result.createObjectStore('items');
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const transaction = open.result.transaction('items', mode);
+    const requests = act(transaction.objectStore('items'));
+    transaction.oncomplete = () => { open.result.close(); resolve(requests?.map((request) => request.result)); };
+    transaction.onabort = () => reject(transaction.error);
+  };
+});
+</script>`;
+
+declare function idb(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest[] | void): Promise<unknown[] | undefined>;
+
 const PINNED = createRequire(import.meta.url)('../../browsers.json') as Readonly<Record<'firefox' | 'webkit', Readonly<Record<string, object>>>>;
 
 const REQUIRED = process.env['E2E_REQUIRE_E2E_BROWSERS'] ?? '';
@@ -54,6 +70,7 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       if (request.url === '/gate') return void response.end(String(request.headers['x-gate']));
       if (request.url?.startsWith('/leave')) return void response.writeHead(302, { location: request.url.slice('/leave?'.length) }).end();
       if (request.url === '/echo') return void response.end(request.headers.cookie ?? '');
+      if (request.url === '/idb') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(IDB_PAGE);
       if (request.url === '/sw.js') return void response.writeHead(200, { 'content-type': 'text/javascript' }).end("addEventListener('activate', (event) => event.waitUntil(clients.claim()));");
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE);
     });
@@ -284,6 +301,38 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       return navigator.serviceWorker.controller !== null;
     })).toBe(true);
     expect(await (await client.storage.get()).text()).toContain(other);
+  }, 60_000);
+
+  it.skipIf(!ready)('keeps IndexedDB dates, maps, sets, regexps, errors, buffers, blobs, and binary keys through a storage round trip', async () => {
+    await using client = await launch(web({ browser, app: { url } }));
+    const { screen } = client;
+    await screen.navigate('/idb');
+    await screen.evaluate(async () => {
+      const buffer = new Uint8Array([1, 2, 3, 4]).buffer;
+      const value = {
+        when: new Date(1), map: new Map([[new Date(2), 'two']]), set: new Set(['a']), re: /a/gi, error: new RangeError('bad'),
+        buffer, view: new Uint8Array(buffer, 1, 2), blob: new Blob(['hi'], { type: 'text/plain' }), file: new File(['f'], 'f.txt'),
+      };
+      await idb('readwrite', (store) => { store.put(value, new Date(5)); store.put('binary', new Uint8Array([9]).buffer); });
+      return null;
+    });
+    const saved = await client.storage.get();
+    await client.storage.clear();
+    await client.storage.set(saved);
+    await screen.navigate('/idb');
+    expect(await screen.evaluate(async () => {
+      const [keys, values] = await idb('readonly', (store) => [store.getAllKeys(), store.getAll()]) as [IDBValidKey[], [unknown, string]];
+      const { when, map, set, re, error, buffer, view, blob, file } = values[0] as { when: Date; map: Map<Date, string>; set: Set<string>; re: RegExp; error: Error; buffer: ArrayBuffer; view: Uint8Array; blob: Blob; file: File };
+      return {
+        keys: keys.map((key) => Object.prototype.toString.call(key)), when: when.getTime(),
+        map: [...map].map(([key, entry]) => [key.getTime(), entry]), set: [...set], re: String(re),
+        error: [error.name, error.message], view: [...view], shared: view.buffer === buffer,
+        blob: [blob.type, await blob.text()], file: [file.name, await file.text()], binary: values[1],
+      };
+    })).toEqual({
+      keys: ['[object Date]', '[object ArrayBuffer]'], when: 1, map: [[2, 'two']], set: ['a'], re: '/a/gi', error: ['RangeError', 'bad'],
+      view: [2, 3], shared: true, blob: ['text/plain', 'hi'], file: ['f.txt', 'f'], binary: 'binary',
+    });
   }, 60_000);
 
   it.skipIf(!ready)('tells the page and the server the same user agent, the one its users know', async () => {
