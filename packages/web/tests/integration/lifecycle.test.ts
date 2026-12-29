@@ -761,6 +761,21 @@ describe('web engine lifecycle', () => {
       });
     });
 
+    it('swipes a list taller than the short pane it scrolls in by its distance, without first jumping the pane to its end', async () => {
+      await inHandle(async (handle) => {
+        await handle.navigate({ url: `${app.url}/` }, operation());
+        const page = await testPage(handle);
+        await page.setContent(`
+          <body style="margin: 0"><div id="pane" style="height: 300px; overflow: auto"><h2 style="height: 40px; margin: 0">Head</h2><ul aria-label="Feed" style="height: 4000px; margin: 0"></ul></div></body>`);
+        const [feed] = await handle.locate(byRole('list'), operation());
+        const scrollTop = () => page.evaluate(() => document.querySelector('#pane')?.scrollTop);
+        await handle.perform(feed!.ref, { kind: 'swipe', direction: 'up', distance: 0.02, durationMs: 200 }, operation());
+        expect(await scrollTop()).toBe(0);
+        await handle.perform(feed!.ref, { kind: 'swipe', direction: 'down', distance: 0.02, durationMs: 200 }, operation());
+        await expect.poll(scrollTop).toBe(120);
+      });
+    });
+
     it('walks through a display:contents element to the fields it lays out', async () => {
       await inHandle(async (handle) => {
         await handle.navigate({ url: `${app.url}/contents` }, operation());

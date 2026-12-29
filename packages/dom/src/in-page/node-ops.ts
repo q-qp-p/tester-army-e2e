@@ -986,15 +986,21 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   };
   const aim = (
     box: NonNullable<ReturnType<NodeOps['box']>>,
-    within = { left: 0, top: 0, right: viewWidth(), bottom: viewHeight() },
+    within?: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number },
   ): ActionableProbe => {
-    const left = Math.max(within.left, box.x);
-    const top = Math.max(within.top, box.y);
-    const right = Math.min(within.right, box.x + box.width);
-    const bottom = Math.min(within.bottom, box.y + box.height);
+    const area = within ?? { left: 0, top: 0, right: viewWidth(), bottom: viewHeight() };
+    const left = Math.max(area.left, box.x);
+    const top = Math.max(area.top, box.y);
+    const right = Math.min(area.right, box.x + box.width);
+    const bottom = Math.min(area.bottom, box.y + box.height);
     if (right <= left || bottom <= top) return { ok: false, reason: 'it is outside the viewport', outside: true };
     const centre = { x: left + (right - left) / 2, y: top + (bottom - top) / 2 };
     const hit = ops.hitTest(centre.x, centre.y);
+    const shown = !hit.ok && within === undefined ? clippedRect(live(), { left, top, right, bottom }) : null;
+    if (shown !== null && shown.right > shown.left && shown.bottom > shown.top) {
+      const inside = { x: shown.left + (shown.right - shown.left) / 2, y: shown.top + (shown.bottom - shown.top) / 2 };
+      if (ops.hitTest(inside.x, inside.y).ok) return { ok: true, point: inside, ownBox: ops.box() };
+    }
     if (!hit.ok) return { ok: false, reason: hit.reason, covered: true, ...(isSvgEl(live()) || turned(live()) ? { turned: { width: viewWidth(), height: viewHeight() } } : {}) };
     return { ok: true, point: centre, ownBox: ops.box() };
   };
