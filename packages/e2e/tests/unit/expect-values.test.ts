@@ -116,7 +116,7 @@ describe('value matchers', () => {
     e2eExpect('done').toMatch(sticky);
   });
 
-  it('numeric comparisons include the bound only when inclusive, and keep a bigint bound', () => {
+  it('numeric comparisons include the bound only when inclusive, and keep a bigint value or bound', () => {
     e2eExpect(5).toBeGreaterThan(4);
     e2eExpect(4).toBeGreaterThanOrEqual(4);
     e2eExpect(4).toBeLessThanOrEqual(4);
@@ -126,6 +126,9 @@ describe('value matchers', () => {
     failsWith(() => e2eExpect('x' as unknown as number).toBeGreaterThan(2), /requires a number/);
     e2eExpect(5).toBeGreaterThan(3n as unknown as number);
     failsWith(() => e2eExpect(5).not.toBeGreaterThan(3n as unknown as number), /not to be greater than 3/);
+    e2eExpect(10n).toBeGreaterThan(5);
+    e2eExpect(10n).toBeGreaterThanOrEqual(10n as unknown as number);
+    failsWith(() => e2eExpect(1n).toBeLessThan(1n as unknown as number), /expected 1 to be less than 1/);
   });
 
   it('keeps the custom message when a value matcher precondition fails, negated and resolved too', async () => {

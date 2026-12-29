@@ -485,10 +485,10 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     );
   }
 
-  private compareNumber(name: string, expected: number, holds: (actual: number) => boolean, phrase: string): void {
+  private compareNumber(name: string, expected: number, holds: (actual: number | bigint) => boolean, phrase: string): void {
     if (typeof expected !== 'bigint') requireNumber(name, expected);
     const actual = this.actual as unknown;
-    if (typeof actual !== 'number') this.fail(`${name} requires a number, got ${format(actual)}`);
+    if (typeof actual !== 'number' && typeof actual !== 'bigint') this.fail(`${name} requires a number, got ${format(actual)}`);
     this.check(
       holds(actual),
       () => `expected ${actual} to be ${phrase} ${expected}`,
