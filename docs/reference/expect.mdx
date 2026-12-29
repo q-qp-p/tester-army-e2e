@@ -689,7 +689,7 @@ expect(order).toHaveProperty(['lines', 0, 'sku'], 'a');
 
 - `path` is dotted (`'user.address.city'`) or an array of keys
   (`['user', 'address', 'city']`). Use the array form when a key contains a
-  dot, or to index an array by number.
+  dot or is empty, or to index an array by number.
 - Inherited properties count, and a property holding `undefined` exists.
 - A string, number, or boolean on the path is read through its wrapper
   object, as in Jest, so `toHaveProperty('label.length', 3)` and

@@ -305,6 +305,7 @@ describe('value matchers', () => {
     e2eExpect(user).toHaveProperty('address.city', 'London');
     e2eExpect(user).toHaveProperty(['address', 'zip.code'], 'N1');
     e2eExpect(user).toHaveProperty(['tags', 1], 'b');
+    e2eExpect({ packages: { '': { name: 'app' } } }).toHaveProperty(['packages', '', 'name'], 'app');
     e2eExpect(user).toHaveProperty('none');
     e2eExpect(user).toHaveProperty('none', undefined);
     e2eExpect(user).not.toHaveProperty('name', 'Bob');

@@ -298,7 +298,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
 
   toHaveProperty(path: PropertyPath, ...expected: [] | [expected: unknown]): void {
     const keys = typeof path === 'string' ? path.split('.') : [...path];
-    if (keys.length === 0 || keys.some((key) => key === '')) {
+    if (keys.length === 0 || (typeof path === 'string' && keys.includes(''))) {
       this.fail(`toHaveProperty takes a dotted path or an array of keys, got ${format(path)}`);
     }
     const label = keys.map(String).join('.');
