@@ -2,7 +2,7 @@ import { ConfigurationError, type EngineDoctorCheck, type EngineDoctorOptions, t
 import { obj } from './objects.ts';
 import { defaultChromiumSandbox, type BrowserLaunchOptions, type BrowserName } from './browser-connection.ts';
 import { ConfiguredInitScripts } from './init-scripts.ts';
-import { browserCheck, ensureBrowsersInstalled, launchSupportProblem } from './install.ts';
+import { browserCheck, ensureBrowsersInstalled, launchSupportProblem, projectEnv } from './install.ts';
 import type { WebMedia } from './media.ts';
 import { contextSettings, type WebAppBaseOptions, type WebConnectOptions, type WebOptions, type WebScreencastOptions } from './options.ts';
 import { lowercaseNames } from './protected-app.ts';
@@ -68,7 +68,7 @@ export async function prepareWeb(settings: WebSettings, options: EngineProvision
   if (settings.connect === undefined) {
     const problem = launchSupportProblem(settings.browserName, options.headed);
     if (problem !== undefined) throw new ConfigurationError('UNSUPPORTED_CAPABILITY', problem);
-    await ensureBrowsersInstalled([settings.browserName], { env: process.env, signal: options.signal, log: (line) => options.onEvent({ type: 'notice', message: line }), headed: options.headed });
+    await ensureBrowsersInstalled([settings.browserName], { env: projectEnv(options.projectRoot), signal: options.signal, log: (line) => options.onEvent({ type: 'notice', message: line }), headed: options.headed });
   }
   return {};
 }
@@ -77,5 +77,5 @@ export async function doctorWeb(settings: WebSettings, options: EngineDoctorOpti
   const scripts = await new ConfiguredInitScripts(settings.initScripts).doctor(options.projectRoot);
   if (settings.provider !== undefined) return [...scripts, { id: 'browser', status: 'skip', message: `browsers come from the "${settings.provider.name}" provider` }];
   if (settings.connect !== undefined) return [...scripts, { id: 'browser', status: 'skip', message: 'the browser is attached over CDP' }];
-  return [...scripts, ...(await browserCheck(settings.browserName, process.env, options.headed))];
+  return [...scripts, ...(await browserCheck(settings.browserName, projectEnv(options.projectRoot), options.headed))];
 }

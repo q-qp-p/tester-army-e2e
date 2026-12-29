@@ -106,6 +106,11 @@ function isComplete({ directory, executable }: BrowserBuild): boolean {
   return existsSync(path.join(directory, COMPLETE_MARKER)) && existsSync(executable);
 }
 
+export function projectEnv(projectRoot: string): NodeJS.ProcessEnv {
+  const configured = process.env['E2E_BROWSERS_PATH'];
+  return configured ? { ...process.env, E2E_BROWSERS_PATH: path.resolve(projectRoot, configured) } : process.env;
+}
+
 export async function installedExecutable(name: BrowserName, env: Env, headed: boolean): Promise<string | false> {
   const build = browserBuild(name, env, headed);
   return build !== undefined && isComplete(build) && build.executable;

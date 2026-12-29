@@ -7,7 +7,7 @@ import type { Readable, Writable } from 'node:stream';
 import { ConfigurationError, EngineError, raceAbort, withTimeout } from '@e2e-dev/core/engine';
 import { Connection, pipeTransport } from '@e2e-dev/dom/cdp';
 import { browserOfProduct, BROWSER_TITLES, type BrowserLaunchOptions, type BrowserName, type CdpTarget } from '../browser-connection.ts';
-import { launchSupportProblem, runnableExecutable } from '../install.ts';
+import { launchSupportProblem, projectEnv, runnableExecutable } from '../install.ts';
 import { connectionFailure, openCdpSocket, type ConnectOptions } from './cdp/socket.ts';
 import { killGroup, startWatchdog, type Watchdog } from './watchdog.ts';
 
@@ -27,6 +27,7 @@ export interface LaunchedChromium {
 
 interface LaunchOptions extends ConnectOptions {
   readonly browserName?: BrowserName | undefined;
+  readonly projectRoot?: string | undefined;
   readonly headed: boolean;
   readonly chromiumSandbox: boolean;
   readonly deviceScaleFactor?: number | undefined;
@@ -190,8 +191,12 @@ interface LaunchCommand {
   readonly windowScale?: number | undefined;
 }
 
+function browsersEnv({ projectRoot }: LaunchOptions): NodeJS.ProcessEnv {
+  return projectRoot === undefined ? process.env : projectEnv(projectRoot);
+}
+
 async function chromiumCommand(options: LaunchOptions, signal: AbortSignal): Promise<LaunchCommand> {
-  const runnable = await raceAbort(() => runnableExecutable('chromium', process.env, options.headed), signal, 'Chromium launch');
+  const runnable = await raceAbort(() => runnableExecutable('chromium', browsersEnv(options), options.headed), signal, 'Chromium launch');
   if (runnable === undefined) throw new EngineError('ENGINE_FAILURE', 'Chromium is not installed. Run "npx @e2e-dev/web install chromium".', { retryable: false });
   signal.throwIfAborted();
   const profile = await mkdtemp(path.join(os.tmpdir(), 'e2e-chromium-'));
@@ -200,7 +205,7 @@ async function chromiumCommand(options: LaunchOptions, signal: AbortSignal): Pro
 }
 
 async function standaloneCommand(browserName: Exclude<BrowserName, 'chromium'>, options: LaunchOptions, signal: AbortSignal): Promise<LaunchCommand> {
-  const runnable = await raceAbort(() => runnableExecutable(browserName, process.env, false), signal, `${BROWSER_TITLES[browserName]} launch`);
+  const runnable = await raceAbort(() => runnableExecutable(browserName, browsersEnv(options), false), signal, `${BROWSER_TITLES[browserName]} launch`);
   if (runnable === undefined) throw new EngineError('ENGINE_FAILURE', `${browserName} is not installed. Run "npx @e2e-dev/web install ${browserName}".`, { retryable: false });
   signal.throwIfAborted();
   const env = { ...process.env };

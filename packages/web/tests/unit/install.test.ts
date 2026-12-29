@@ -437,6 +437,16 @@ describe('ensureBrowsersInstalled', () => {
     rmSync(String(await installedExecutable('chromium', env, false)));
     expect(await ensure(false)).toHaveBeenCalledOnce();
   });
+
+  it('resolves a relative E2E_BROWSERS_PATH against the project root, where the test workers run', async () => {
+    serve((url) => archiveFor(url));
+    vi.stubEnv('E2E_BROWSERS_PATH', 'browsers');
+    const engine = web({ app: { url: 'http://127.0.0.1' } });
+    const options = { projectRoot: cache, runId: 'run', targetName: 'web', demand: 1, headed: false, signal: new AbortController().signal, onEvent: () => {} };
+    await engine.provision!(options);
+    expect(readdirSync(path.join(cache, 'browsers'))).toEqual([SHELL]);
+    expect(await engine.doctor!(options)).toEqual([{ id: 'browser', status: 'pass', message: 'chromium is installed' }]);
+  });
 });
 
 describe('browserLibraryGaps', () => {

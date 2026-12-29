@@ -1931,7 +1931,9 @@ Browsers go into one directory per user, shared by your projects:
 | Windows | `%LOCALAPPDATA%\e2e\browsers` |
 
 - Set `E2E_BROWSERS_PATH` to use another directory, such as one your CI
-  caches. Set it for both the install command and the test run.
+  caches. Set it for both the install command and the test run. The test
+  run resolves a relative path against the project root, so run the install
+  command from there.
 - Local [video recording](#screencast) uses a cached pinned `ffmpeg` or the
   system `ffmpeg` with `libvpx-vp9`. If neither is available, the first
   recording downloads a pinned build into the browser cache set by

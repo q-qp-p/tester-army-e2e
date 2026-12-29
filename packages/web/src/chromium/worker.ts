@@ -12,7 +12,7 @@ import type { ResolvedWebApp } from '../definition.ts';
 import type { WebExtension } from '../fixtures.ts';
 import { libraryGapsMessage } from '../host-libraries.ts';
 import { ConfiguredInitScripts } from '../init-scripts.ts';
-import { browserLibraryGaps } from '../install.ts';
+import { browserLibraryGaps, projectEnv } from '../install.ts';
 import { contextSettings, isPersistent, type WebLaunchOptions } from '../options.ts';
 import { credentialOrigins } from '../protected-app.ts';
 import { WorkerLeases, type BrowserLease } from '../provider.ts';
@@ -144,7 +144,7 @@ export class ChromiumWorker implements EngineRuntime<WebExtension, WebLaunchOpti
       if (cause instanceof EngineError && (verb !== 'launch' || cause.code !== 'ENGINE_FAILURE' || cause.message.includes('web({ chromiumSandbox: false })'))) {
         throw cause;
       }
-      const gaps = verb === 'launch' ? await browserLibraryGaps(settings.browserName, process.env, this.headed, { signal }).catch(() => undefined) : undefined;
+      const gaps = verb === 'launch' ? await browserLibraryGaps(settings.browserName, projectEnv(this.projectRoot), this.headed, { signal }).catch(() => undefined) : undefined;
       const problem = gaps && libraryGapsMessage(settings.browserName, gaps);
       if (problem === undefined && cause instanceof EngineError) throw cause;
       const reason = problem === undefined ? message(cause) : `${problem}\nlaunch error: ${message(cause)}`;
@@ -157,6 +157,7 @@ export class ChromiumWorker implements EngineRuntime<WebExtension, WebLaunchOpti
     const { settings } = this;
     return launchChromium({
       browserName: settings.browserName,
+      projectRoot: this.projectRoot,
       headed: this.headed,
       chromiumSandbox: settings.chromiumSandbox,
       deviceScaleFactor: viewport === null ? undefined : (settings.deviceScaleFactor ?? 1),
