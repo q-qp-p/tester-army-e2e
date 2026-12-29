@@ -76,6 +76,7 @@ async function settleFonts(page: CdpPage, budget: CallBudget, wholeTimeout: bool
 
 async function captureStill(page: CdpPage, region: Region, scale: 'css' | 'device', budget: CallBudget, wholeFontWait: boolean): Promise<Shot & { readonly generation: number }> {
   const generation = page.generation;
+  const loader = page.frame(page.mainFrame)?.loaderId;
   await settleFonts(page, budget, wholeFontWait);
   budget.check();
   if (page.generation !== generation) throw stale('the page loaded another document while the screenshot waited for its fonts');
@@ -93,7 +94,13 @@ async function captureStill(page: CdpPage, region: Region, scale: 'css' | 'devic
     const taking = takeShot(page, region, scale, viewport, shotAbort.signal);
     taking.catch(() => undefined);
     const timeoutMs = Math.max(1, budget.deadline.remaining());
-    const shot = await withTimeout(raceAbort(taking, signal, 'screenshot'), timeoutMs, () => new EngineError('OPERATION_TIMEOUT', `the screenshot timed out after ${timeoutMs}ms`, { retryable: false }));
+    const replaced = loader === undefined
+      ? new Promise<never>(() => undefined)
+      : page.waitForLoadState('commit', timeoutMs, shotAbort.signal, loader).then(
+        () => Promise.reject(stale('the page loaded another document while the screenshot was taken')),
+        () => new Promise<never>(() => undefined),
+      );
+    const shot = await withTimeout(raceAbort(Promise.race([taking, replaced]), signal, 'screenshot'), timeoutMs, () => new EngineError('OPERATION_TIMEOUT', `the screenshot timed out after ${timeoutMs}ms`, { retryable: false }));
     return { ...shot, generation };
   } finally {
     shotAbort.abort();
