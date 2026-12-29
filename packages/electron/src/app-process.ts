@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import type { Protocol } from 'devtools-protocol';
 import { Deadline, EngineError, OperationQueue, raceAbort, TestError, type EngineCall, type EngineEvent, type LogLocation } from '@e2e-dev/core/engine';
@@ -629,7 +629,8 @@ async function readVersions(app: RunningApp, main: MainProcess | undefined): Pro
 }
 
 async function placeDownloads(main: MainProcess, directory: string, withinMs: number): Promise<void> {
-  const saved = existsSync(directory) ? readdirSync(directory) : [];
+  mkdirSync(directory, { recursive: true });
+  const saved = readdirSync(directory);
   await answerWithin(
     main.evaluate(({ app: electronApp, session, webContents }, { downloads, saved: earlier }) => {
       electronApp.setPath('downloads', downloads);

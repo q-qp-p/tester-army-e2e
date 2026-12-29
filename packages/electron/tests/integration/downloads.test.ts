@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'vitest';
 import { expect } from 'e2e';
@@ -99,9 +99,9 @@ describe.skipIf(process.platform === 'win32')('downloads', () => {
       await expect.poll(() => filesIn(downloads)).toContain(expected);
     };
 
+    await context.app.evaluate(({ app }) => process.getBuiltinModule('node:fs').writeFileSync(`${app.getPath('downloads')}/notes.txt`, 'the app\'s own'));
     await download('report.txt', 'report.txt');
     await download('report.txt', 'report (1).txt');
-    writeFileSync(path.join(downloads, 'notes.txt'), 'the app\'s own');
     await download('notes.txt', 'notes (1).txt');
 
     expect(readFileSync(path.join(downloads, 'report.txt'), 'utf8')).toBe('/report.txt');
