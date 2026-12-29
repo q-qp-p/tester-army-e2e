@@ -43,6 +43,8 @@ const FRAME_INPUT = new Set(['mouse.move', 'mouse.wheel', 'hover', 'longPress', 
 
 const TOUCH_FRAME_INPUT = new Set(['tap', 'doubleTap', 'multiTap', 'check', 'uncheck', 'setInputFiles', 'setInputFilePayloads']);
 
+const KEYBOARD_INPUT = new Set(['fill', 'clear', 'press', 'keyboard.type', 'keyboard.press', 'keyboard.insertText', 'keyboard.down', 'keyboard.up']);
+
 const CRASH_RELOAD_WAIT_MS = 2_000;
 
 const TRACE_READ_MS = 1_000;
@@ -353,6 +355,10 @@ export class ElectronSurface {
         if (hiddenThrottled && needsFrames && !(await this.app.windowVisible(page))) {
           budget.check();
           release = page.keepDrawing();
+        }
+        if (KEYBOARD_INPUT.has(label)) {
+          await page.takeKeyboard(() => budget.check());
+          budget.check();
         }
         await input(budget);
       }, budget.deadline));

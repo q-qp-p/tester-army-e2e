@@ -947,6 +947,11 @@ These hold on an Electron target and differ from a web target.
 
 - Content inside an `iframe` or `webview`. A `webview` guest is listed as a
   window, so [`context.waitForScreen()`](/reference/context#waitforscreen) reaches it.
+  Keyboard input to that screen first focuses its `<webview>` element in the
+  host window, and fails with `ACTION_FAILED` when the element cannot take
+  focus. In a packaged app built with the `EnableNodeCliInspectArguments`
+  fuse off, the engine finds the element by the guest's URL, so input also
+  fails when two `<webview>` elements in one window show the same URL.
 - Routes and cookies. Use `session.defaultSession` in
   [`app.evaluate()`](#evaluate) instead.
 - Session save and restore.
