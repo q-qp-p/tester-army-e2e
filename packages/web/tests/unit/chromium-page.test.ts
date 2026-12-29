@@ -4223,13 +4223,16 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('fills an editing host whose focus handler moves focus to an editable block inside it, but not to a non-editable control or a nested field inside it', async () => {
+  it('fills an editing host whose focus handler moves focus to an editable block inside it, but not to a non-editable control or a nested field inside it, and fills a field inside an editing host instead of the host', async () => {
     const own = await tab('/plain');
     try {
       await own.evaluateMainWorld(
         own.mainFrame,
-        `document.body.innerHTML = '<input id="other"><div id="editor" contenteditable onfocus="line.focus()"><p id="line" tabindex="0">Draft</p></div><div id="widget" contenteditable onfocus="pick.focus()"><button id="pick" contenteditable="false">Pick</button>Draft</div><div id="embed" contenteditable onfocus="field.focus()">Draft<input id="field"></div>'`,
+        `document.body.innerHTML = '<input id="other"><div id="editor" contenteditable onfocus="line.focus()"><p id="line" tabindex="0">Draft</p></div><div id="widget" contenteditable onfocus="pick.focus()"><button id="pick" contenteditable="false">Pick</button>Draft</div><div id="embed" contenteditable onfocus="field.focus()">Draft<input id="field"></div><div id="note" contenteditable>Title <input id="pass" type="password"><textarea id="area">keep</textarea></div>'`,
       );
+      await performOnNode(own, registry, (await onlyNode(own, '#pass')).ref, { kind: 'fill', value: 'hunter2', sensitive: true }, call());
+      await performOnNode(own, registry, (await onlyNode(own, '#area')).ref, { kind: 'clear' }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `[document.querySelector('#note').textContent, document.querySelector('#pass').value, document.querySelector('#area').value]`)).toEqual(['Title keep', 'hunter2', '']);
       await performOnNode(own, registry, (await onlyNode(own, '#editor')).ref, { kind: 'fill', value: 'New', sensitive: false }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `[document.querySelector('#editor').textContent, document.querySelector('#other').value]`)).toEqual(['New', '']);
       await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#other').focus()`);

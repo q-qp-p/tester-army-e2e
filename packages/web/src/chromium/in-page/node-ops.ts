@@ -673,7 +673,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   };
   const editingHost = (target: Element): Element => {
     let host = target;
-    if (isEditableEl(target)) {
+    if (isEditableEl(target) && !isInput(target) && !isTextArea(target)) {
       const root = ownerDocOf(target).documentElement;
       for (let parent = parentElOf(host); parent?.isContentEditable === true && parent !== root; parent = parentElOf(host)) host = parent;
     }
