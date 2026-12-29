@@ -6,15 +6,22 @@ on:
   schedule:
     # 03:00 UTC daily: a `nightly` snapshot of `main`.
     - cron: '0 3 * * *'
-  # Cuts a `nightly` snapshot of `main` now instead of waiting for the night.
+  # Cuts a `nightly` or `beta` release of `main` on demand.
   workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Dist-tag channel to publish'
+        type: choice
+        default: nightly
+        options:
+          - nightly
+          - beta
 
-# Separate groups for versioned releases (`push`) and nightlies
-# (`schedule` / `workflow_dispatch`): they publish different dist-tags and
-# touch no shared git refs, so a burst of merges to `main` never cancels a
-# queued nightly run.
+# Separate groups for versioned releases (`push`), nightlies, and betas: they
+# publish different dist-tags and touch no shared git refs, so a burst of merges
+# to `main` never cancels a queued nightly or beta run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'release' || 'nightly' }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'release' || inputs.channel || 'nightly' }}-${{ github.ref }}
   cancel-in-progress: false
 
 # The repository's own runs are not usage: the CLI sends no telemetry from CI here.
@@ -82,6 +89,7 @@ jobs:
         if: ${{ github.event_name != 'push' }}
         env:
           EVENT_NAME: ${{ github.event_name }}
+          CHANNEL: ${{ inputs.channel || 'nightly' }}
         run: node scripts/nightly/target.ts
 
   # The native drivers of the desktop and experimental mobile engines for both
@@ -402,11 +410,13 @@ jobs:
       VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
 
   # A changesets snapshot of every public package, published to the `nightly`
-  # dist-tag as `<next version>-nightly-<datetime>`. Same filename as the
-  # versioned release on purpose: npm Trusted Publishing is granted per
+  # dist-tag (`<next version>-nightly-<datetime>`) or, on manual `beta`
+  # dispatch, to the `beta` dist-tag (`<next version>-beta.<N>`). Same filename
+  # as the versioned release on purpose: npm Trusted Publishing is granted per
   # workflow file. Nothing is committed; the version bump and the pinned peer
   # ranges stay in the job's checkout.
   nightly:
+    name: ${{ inputs.channel || 'nightly' }}
     needs: [nightly-due, native, native-linux, native-windows]
     if: ${{ github.event_name != 'push' && needs.nightly-due.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
@@ -434,9 +444,15 @@ jobs:
       - name: Version and build the snapshot
         run: |
           node scripts/canary-changeset.ts
-          pnpm exec changeset version --snapshot nightly
+          if [ "$CHANNEL" = "beta" ]; then
+            template="$(node scripts/nightly/beta-template.ts)"
+            pnpm exec changeset version --snapshot beta --snapshot-prerelease-template "$template"
+          else
+            pnpm exec changeset version --snapshot nightly
+          fi
           pnpm run build
         env:
+          CHANNEL: ${{ inputs.channel || 'nightly' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Each engine's artifacts, one per operating system, into one directory.
@@ -458,5 +474,7 @@ jobs:
 
       # The step name records the shipped SHA so `scripts/nightly/target.ts`
       # knows which commit went out even when nightly fell back from HEAD.
-      - name: Publish ${{ needs.nightly-due.outputs.sha }} to the nightly tag
-        run: pnpm exec changeset publish --tag nightly --no-git-tag
+      - name: Publish ${{ needs.nightly-due.outputs.sha }} to the ${{ inputs.channel || 'nightly' }} tag
+        env:
+          CHANNEL: ${{ inputs.channel || 'nightly' }}
+        run: pnpm exec changeset publish --tag "$CHANNEL" --no-git-tag

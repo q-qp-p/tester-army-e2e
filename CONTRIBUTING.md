@@ -373,6 +373,9 @@ rerun `pnpm check:peer-ranges` before retrying the release.
 ### Release channels
 
 - `latest`: the current stable release. Install with no tag.
+- `beta`: a numbered prerelease of `main` (`<next version>-beta.<N>`) published
+  on demand by dispatching `release.yml` with `channel: beta` (requires a
+  passing `spec.yml` push run on `main` `HEAD`). Install with `@beta`.
 - `next`: release candidates cut from `main` ahead of a `latest` release.
   This is the build we ask reporters to confirm a fix against. Install with
   `@next`.

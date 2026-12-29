@@ -50,13 +50,16 @@ export function publishedShaFromJobs(jobs: readonly RunJob[], fallbackHeadSha: s
   return fallbackHeadSha;
 }
 
+export type ReleaseChannel = 'nightly' | 'beta';
+
 export function selectNightlyTarget(input: {
   event: 'schedule' | 'workflow_dispatch';
+  channel?: ReleaseChannel;
   commits: readonly string[];
   specRuns: readonly SpecRun[];
   lastShippedSha: string | undefined;
 }): NightlyTargetDecision {
-  const { event, commits, specRuns, lastShippedSha } = input;
+  const { event, channel = 'nightly', commits, specRuns, lastShippedSha } = input;
   const head = commits[0];
   if (head === undefined) {
     return { action: 'fail', reason: 'no commits found on main' };
@@ -67,6 +70,17 @@ export function selectNightlyTarget(input: {
     if (!latestSpecBySha.has(run.head_sha)) {
       latestSpecBySha.set(run.head_sha, run);
     }
+  }
+
+  if (channel === 'beta') {
+    const headRun = latestSpecBySha.get(head);
+    if (headRun?.status === 'completed' && headRun.conclusion === 'success') {
+      return { action: 'publish', sha: head, reason: `HEAD ${head} passed spec.yml` };
+    }
+    return {
+      action: 'fail',
+      reason: `HEAD ${head} spec.yml is ${describeSpecStatus(headRun)}; beta releases require a passing spec.yml push run on main HEAD`,
+    };
   }
 
   if (event === 'schedule' && head === lastShippedSha) {
@@ -195,6 +209,16 @@ if (import.meta.main) {
     process.stderr.write(`EVENT_NAME must be "schedule" or "workflow_dispatch", got ${JSON.stringify(event)}\n`);
     process.exit(2);
   }
+  const rawChannel = process.env.CHANNEL || 'nightly';
+  if (rawChannel !== 'nightly' && rawChannel !== 'beta') {
+    process.stderr.write(`CHANNEL must be "nightly" or "beta", got ${JSON.stringify(rawChannel)}\n`);
+    process.exit(2);
+  }
+  const channel: ReleaseChannel = rawChannel;
+  if (channel === 'beta' && event !== 'workflow_dispatch') {
+    process.stderr.write('beta releases only run on workflow_dispatch\n');
+    process.exit(2);
+  }
   const output = process.env.GITHUB_OUTPUT;
   if (!dryRun && !output) {
     process.stderr.write('GITHUB_OUTPUT is required (or pass --dry-run)\n');
@@ -203,9 +227,9 @@ if (import.meta.main) {
 
   const commits = mainCommits(MAX_COMMITS);
   const head = commits[0];
-  const lastShippedSha = await findLastShippedSha(fetchReleaseRunPage, fetchRunJobs);
+  const lastShippedSha = channel === 'nightly' ? await findLastShippedSha(fetchReleaseRunPage, fetchRunJobs) : undefined;
 
-  if (event === 'schedule' && head !== undefined && head === lastShippedSha) {
+  if (channel === 'nightly' && event === 'schedule' && head !== undefined && head === lastShippedSha) {
     const reason = `main is still at ${head}, already shipped as nightly`;
     console.log(reason);
     if (!dryRun && output) appendFileSync(output, 'skip=true\nsha=\n');
@@ -223,10 +247,11 @@ if (import.meta.main) {
     }
   }
 
-  const decision = selectNightlyTarget({ event, commits, specRuns, lastShippedSha });
+  const decision = selectNightlyTarget({ event, channel, commits, specRuns, lastShippedSha });
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
   if (summaryPath) {
-    appendFileSync(summaryPath, `Nightly target (${event}): **${decision.action}** - ${decision.reason}\n`);
+    const label = channel === 'beta' ? 'Beta' : 'Nightly';
+    appendFileSync(summaryPath, `${label} target (${event}): **${decision.action}** - ${decision.reason}\n`);
   }
 
   if (decision.action === 'fail') {

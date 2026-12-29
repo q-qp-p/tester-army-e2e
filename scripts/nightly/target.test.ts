@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { nextBetaNumber } from './beta-template.ts';
 import {
   findLastShippedSha,
   publishedShaFromJobs,
@@ -134,8 +135,64 @@ void test('findLastShippedSha paginates past skipped runs and prefers the latest
   assert.equal(sha, SHA_2);
 });
 
-void test('release.yml guards nightly runs to main and records the resolved SHA in the publish step name', () => {
+void test('selectNightlyTarget in beta mode publishes a passing HEAD and refuses fallback when HEAD failed', () => {
+  const passing = selectNightlyTarget({
+    event: 'workflow_dispatch',
+    channel: 'beta',
+    commits: [SHA_3, SHA_2],
+    specRuns: [specRun(SHA_3, 'success'), specRun(SHA_2, 'success')],
+    lastShippedSha: SHA_3,
+  });
+  assert.equal(passing.action, 'publish');
+  assert.equal(passing.sha, SHA_3);
+
+  for (const headRun of [specRun(SHA_3, 'failure'), specRun(SHA_3, null, 'in_progress')]) {
+    const blocked = selectNightlyTarget({
+      event: 'workflow_dispatch',
+      channel: 'beta',
+      commits: [SHA_3, SHA_2],
+      specRuns: [headRun, specRun(SHA_2, 'success')],
+      lastShippedSha: undefined,
+    });
+    assert.equal(blocked.action, 'fail');
+  }
+});
+
+void test('nextBetaNumber starts at 0 and advances numerically past the highest matching beta across packages', () => {
+  const releases = [
+    { name: 'e2e', newVersion: '0.27.0' },
+    { name: '@e2e-dev/web', newVersion: '0.18.0' },
+    { name: '@e2e-dev/mobile-experimental', newVersion: '0.1.0' },
+  ];
+
+  assert.equal(
+    nextBetaNumber(
+      releases,
+      new Map([
+        ['e2e', ['0.26.1', '0.27.0-nightly-20261228093446']],
+        ['@e2e-dev/web', ['0.17.2', '0.17.2-beta.5']],
+        ['@e2e-dev/mobile-experimental', ['0.0.0']],
+      ]),
+    ),
+    0,
+  );
+
+  assert.equal(
+    nextBetaNumber(
+      releases,
+      new Map([
+        ['e2e', ['0.27.0-beta.0', '0.27.0-beta.1', '0.27.0-beta.9', '0.27.0-beta.10', '0.27.0-beta.20.extra']],
+        ['@e2e-dev/web', ['0.18.0-beta.2']],
+        ['@e2e-dev/mobile-experimental', ['0.0.0']],
+      ]),
+    ),
+    11,
+  );
+});
+
+void test('release.yml guards nightly and beta runs to main and records the resolved SHA in the publish step name', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
   assert.match(workflow, /if: \$\{\{ github\.event_name != 'push' && github\.ref != 'refs\/heads\/main' \}\}/);
-  assert.match(workflow, /name: Publish \$\{\{ needs\.nightly-due\.outputs\.sha \}\} to the nightly tag/);
+  assert.match(workflow, /name: \$\{\{ inputs\.channel \|\| 'nightly' \}\}/);
+  assert.match(workflow, /name: Publish \$\{\{ needs\.nightly-due\.outputs\.sha \}\} to the \$\{\{ inputs\.channel \|\| 'nightly' \}\} tag/);
 });
