@@ -266,7 +266,7 @@ export class AppProcess {
     };
     const report: AppReport = {
       log: (page, event) => {
-        if (replaced()) return;
+        if (replaced() || page?.url().startsWith('devtools://')) return;
         const kind = heldKind(event);
         held.push({ page, event, kind, chars: heldChars(event) });
 

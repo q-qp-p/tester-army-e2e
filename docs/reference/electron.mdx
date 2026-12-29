@@ -974,7 +974,8 @@ through [`app.logs`](/reference/app#logs) and
   appear in `app.errors`, which holds errors from windows and renderer
   crashes.
 - Same-site frames report logs and errors under their parent window.
-  Workers and frames from another site don't appear in `logs` or `errors`.
+  Workers, frames from another site, and DevTools windows the app opens
+  don't appear in `logs` or `errors`.
 - When a window's renderer crashes, `app.errors` and that window's
   `screen.errors` add an entry with `name` set to `Crash`, `message` set to
   `a window's renderer crashed`, and an empty `stack`.

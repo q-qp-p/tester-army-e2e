@@ -151,6 +151,24 @@ describe('the app log', () => {
     expect(await context.screen.logs.snapshot()).toEqual([]);
   });
 
+  it('leaves what the DevTools of an app window logs out of app.logs', async () => {
+    await using context = await launchApp(LOADED);
+    await context.app.open();
+
+    await context.app.evaluate(async ({ BrowserWindow }) => {
+      const contents = BrowserWindow.getAllWindows()[0]?.webContents;
+      if (contents === undefined) throw new Error('the app has no window');
+      const opened = new Promise<void>((resolve) => contents.once('devtools-opened', () => resolve()));
+      contents.openDevTools({ mode: 'detach', activate: false });
+      await opened;
+      await contents.devToolsWebContents?.executeJavaScript("console.error('from devtools')");
+      await contents.executeJavaScript("console.log('from the window')");
+    });
+
+    await expect.poll(async () => (await context.app.logs.snapshot()).map(({ text }) => text)).toContain('from the window');
+    expect((await context.app.logs.snapshot()).map(({ text }) => text)).toEqual(['from the window']);
+  });
+
   it('lets the app collect an object it logged, in a window or the main process, once the console history drops it', async () => {
     await using context = await launchApp(`app.commandLine.appendSwitch('js-flags', '--expose-gc');
       require('node:v8').setFlagsFromString('--expose-gc');
