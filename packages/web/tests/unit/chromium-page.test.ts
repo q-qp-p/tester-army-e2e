@@ -1937,6 +1937,25 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('drops a touch dragTo on a target that touching the source shows', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+      await own.evaluateMainWorld(own.mainFrame, `{
+        document.body.innerHTML = ${JSON.stringify('<div id="card" style="position:absolute;top:60px;width:120px;height:60px;touch-action:none">Soup</div><div id="archive" hidden style="position:absolute;top:60px;left:300px;width:120px;height:60px">Archive</div>')};
+        const archive = document.querySelector('#archive');
+        document.querySelector('#card').addEventListener('pointerdown', () => { archive.hidden = false; });
+        addEventListener('pointerup', (event) => { if (document.elementFromPoint(event.clientX, event.clientY) === archive) archive.textContent = 'Soup'; });
+      }`);
+      const source = await onlyNode(own, '#card');
+      const target = await onlyNode(own, '#archive');
+      await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(3_000), { touchscreen: true });
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#archive').textContent`)).toBe('Soup');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('drops through a hint the drag\'s start shows over a target that was clear before the press', async () => {
     const own = await tab('/hint-on-dragstart');
     try {
