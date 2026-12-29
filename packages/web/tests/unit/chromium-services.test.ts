@@ -977,6 +977,8 @@ describe('direct Chromium services', () => {
           const store = open.result.createObjectStore('notes', {keyPath: 'id', autoIncrement: true});
           store.createIndex('compound',['topic', 'title'],{unique:true});
           store.add({topic:'news', title:'one'});
+          store.add({topic:'news', title:'two'});
+          store.delete(2);
           open.result.createObjectStore('bytes').add({data: new Uint8Array([0,255]), at:new Date(123), labels:new Set(['a'])}, 'k');
         };
         open.onsuccess = () => { open.result.close(); resolve(); };
@@ -994,7 +996,7 @@ describe('direct Chromium services', () => {
           { k: 'at', v: { d: new Date(123).toJSON() } },
           { k: 'labels', v: { id: 2, s: ['a'] } },
         ] } }] },
-        { name: 'notes', keyPath: 'id', indexes: [{ keyPathArray: ['topic', 'title'] }], records: [{ value: { topic: 'news', id: 1 } }] },
+        { name: 'notes', keyPath: 'id', nextKey: 3, indexes: [{ keyPathArray: ['topic', 'title'] }], records: [{ value: { topic: 'news', id: 1 } }] },
       ] }],
     }]);
     const restored = await context();

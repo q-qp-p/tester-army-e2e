@@ -288,6 +288,16 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
               const id = 'key' in record ? record.key : unpack(record.keyEncoded);
               target.add(value, id as IDBValidKey | undefined);
             }
+            if (store.autoIncrement && store.nextKey !== undefined) {
+              const last = store.nextKey - 1;
+              const taken = target.count(last);
+              taken.addEventListener('success', () => {
+                if (taken.result) return;
+                if (store.keyPath === undefined) target.add(null, last);
+                else target.add(store.keyPath.split('.').reduceRight<unknown>((value, part) => ({ [part]: value }), last));
+                target.delete(last);
+              });
+            }
           }
         });
       } finally {
@@ -312,7 +322,19 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
         const records = values.map((value, i) => ({
           ...(store.keyPath === null ? pack('key', keys[i]) : {}), ...pack('value', value),
         }));
-        return { name, ...key(store.keyPath), autoIncrement: store.autoIncrement, indexes, records };
+        const nextKey = store.autoIncrement ? await new Promise<number | undefined>((resolve) => {
+          const transaction = db.transaction(name, 'readwrite');
+          const add = transaction.objectStore(name).add({});
+          let generated: number | undefined;
+          add.addEventListener('success', () => {
+            generated = add.result as number;
+            transaction.abort();
+          });
+          add.addEventListener('error', (event) => event.preventDefault());
+          transaction.addEventListener('abort', () => resolve(generated));
+          transaction.addEventListener('complete', () => resolve(undefined));
+        }) : undefined;
+        return { name, ...key(store.keyPath), autoIncrement: store.autoIncrement, ...(nextKey === undefined ? {} : { nextKey }), indexes, records };
       }));
       databases.push({ name: db.name, version: db.version, stores });
     } finally {

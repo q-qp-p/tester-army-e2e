@@ -24,6 +24,7 @@ interface KeyPath {
 interface Store extends KeyPath {
   name: string;
   autoIncrement: boolean;
+  nextKey?: number;
   indexes: (KeyPath & { name: string; unique: boolean; multiEntry: boolean })[];
   records: { key?: unknown; keyEncoded?: unknown; value?: unknown; valueEncoded?: unknown }[];
 }
@@ -112,10 +113,15 @@ function isStore(entry: unknown): boolean {
     isRecord(entry) &&
     typeof entry['name'] === 'string' &&
     typeof entry['autoIncrement'] === 'boolean' &&
+    (entry['nextKey'] === undefined || isNextKey(entry['nextKey'])) &&
     isKeyPath(entry) &&
     everyOf(entry['records'], isRecord) &&
     everyOf(entry['indexes'], (index) => isRecord(index) && typeof index['name'] === 'string' && typeof index['multiEntry'] === 'boolean' && typeof index['unique'] === 'boolean' && isKeyPath(index))
   );
+}
+
+function isNextKey(value: unknown): boolean {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 2 ** 53;
 }
 
 function isKeyPath(entry: Readonly<Record<string, unknown>>): boolean {
