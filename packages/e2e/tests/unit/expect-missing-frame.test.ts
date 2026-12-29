@@ -57,5 +57,15 @@ describe('whole-set matchers on a missing frame', () => {
     const button = await closedFrame(400);
     await expect(button).toHaveCount(1);
     await expect(button).toHaveText(['Pay']);
+    await expect(await closedFrame(400)).toHaveText('Pay');
+  });
+});
+
+describe('single-node matchers on a missing frame', () => {
+  it('fail as an assertion, not a missing locator', async () => {
+    await vexpect(expect(await closedFrame()).toHaveText('Pay', { timeout: 300 })).rejects.toMatchObject({
+      code: 'ASSERTION_FAILED',
+      message: vexpect.stringContaining('observed: no node (match count 0)'),
+    });
   });
 });

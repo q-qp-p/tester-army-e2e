@@ -214,7 +214,7 @@ function exceeds(box: ImageBox, viewport: ImageSize): boolean {
 async function matchCut(context: ScreenContext, expression: LocatorExpression, reads: ReadWindow, state: CaptureState): Promise<Cut | { readonly missing: string }> {
   const { engine } = context;
   const shown = describeExpression(expression);
-  let { node } = await engine.tryRead(expression, reads);
+  let { node } = await engine.tryRead(expression, reads, 'empty');
   if (node !== null && state.scrolls && !state.scrolled) {
     try {
       await engine.performUntil(expression, { kind: 'scrollIntoView' }, reads.deadline);
@@ -222,14 +222,14 @@ async function matchCut(context: ScreenContext, expression: LocatorExpression, r
       if (!isE2EError(cause) || cause.code !== 'LOCATOR_NOT_FOUND') throw cause;
     }
     state.scrolled = true;
-    ({ node } = await engine.tryRead(expression, reads));
+    ({ node } = await engine.tryRead(expression, reads, 'empty'));
   } else if (node !== null && state.scrolls && !reads.deadline.expired()) {
     try {
       await engine.session.perform(node.ref, { kind: 'scrollIntoView' }, engine.readOperation(Math.min(reads.deadline.remaining(), SCROLL_INTO_VIEW_LIMIT_MS)));
     } catch (cause) {
       if (asEngineError(cause)?.code !== 'NODE_STALE' && !scrollIntoViewGaveUp(cause)) throw translateLocatorError(cause, expression);
     }
-    ({ node } = await engine.tryRead(expression, reads));
+    ({ node } = await engine.tryRead(expression, reads, 'empty'));
   }
   if (node === null) return { missing: `no node matches ${shown}` };
   if (!isNodeVisible(node) || node.rect === undefined) return { missing: `${shown} is not visible` };

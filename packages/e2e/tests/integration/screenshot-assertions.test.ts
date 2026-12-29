@@ -1105,6 +1105,33 @@ test('negated', async ({ screen }) => {
   );
 
   it(
+    'fails a locator under a missing frame as an assertion, not a missing locator',
+    async () => {
+      const fake = createFakeEngine({
+        tree: TREE,
+        locate: () => {
+          throw engineFailure('FRAME_NOT_FOUND', 'no frame matches "#late"', true);
+        },
+        pixels: () => ({ pixels: screenPng(WHITE, BLUE) }),
+      });
+      const test = `import { test, expect } from 'e2e';
+
+test('framed', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen.getByRole('button')).toHaveScreenshot('button', { timeout: 300 });
+});
+`;
+      const { outcome, project } = await runProject({ 'tests/framed.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
+      try {
+        expect(attemptOf(outcome, 'framed').error).toMatchObject({ code: 'ASSERTION_FAILED', message: expect.stringContaining('no node matches') });
+      } finally {
+        project.cleanup();
+      }
+    },
+    30_000,
+  );
+
+  it(
     'opens a locator and a screen screenshot failure with the caller\'s message, when none is stored, in CI too, and on a mismatch',
     async () => {
       let shown = screenPng(WHITE, BLUE);
