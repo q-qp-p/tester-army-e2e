@@ -243,6 +243,20 @@ describe('value matchers', () => {
     failsWith(() => e2eExpect({}).toMatchObject(null as unknown as object), /takes an object/);
   });
 
+  it('toMatchObject matches symbol-keyed properties as a subset too', () => {
+    const or = Symbol.for('op.or');
+    const where = { status: 'paid', [or]: [{ id: 1, total: 5 }, { id: 2 }] };
+    e2eExpect({ where }).toMatchObject({ where: { [or]: [{ id: 1 }, { id: 2 }] } });
+    e2eExpect(where).not.toMatchObject({ [or]: [{ id: 3 }, { id: 2 }] });
+    e2eExpect({}).not.toMatchObject({ [or]: [] });
+    e2eExpect({ where: {} }).not.toMatchObject({ where: { [or]: [] } });
+    const tree = (extra = {}): Record<PropertyKey, unknown> => { const node: Record<PropertyKey, unknown> = { ...extra }; node[or] = [node]; return node; };
+    e2eExpect(tree({ label: 'root' })).toMatchObject(tree());
+    e2eExpect({ wrap: { [or]: [{ [or]: [1] }] } }).not.toMatchObject({ wrap: tree() });
+    const parented = (extra = {}): Record<PropertyKey, unknown> => { const node: Record<PropertyKey, unknown> = { ...extra }; node.child = { [or]: node }; return node; };
+    e2eExpect(parented({ label: 'root' })).toMatchObject(parented());
+  });
+
   it('toMatchObject prints differing Map and Set entries', () => {
     failsWith(() => e2eExpect(new Map([['sku', 1]])).toMatchObject(new Map([['sku', 2]])), /'sku' => 1.*to match object.*'sku' => 2/);
     failsWith(
