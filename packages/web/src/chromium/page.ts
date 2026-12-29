@@ -658,6 +658,8 @@ export class CdpPage {
   private documents = 0;
   private withinDocument = 0;
   private movedWithinDocument = 0;
+  private readonly subframeTraversals = new Set<string>();
+  private movedSubframe: { readonly frameId: string; readonly loaderId: string | undefined } | undefined;
   private readonly inflight = new Map<string, InflightRequest>();
   private readonly documentRequests = new Map<string, string>();
   private networkQuietSince = Date.now();
@@ -1790,7 +1792,8 @@ export class CdpPage {
             documents = this.documents;
             moved = this.movedWithinDocument;
             targetEntry = entry.id;
-            const snap = { before, documents, moved };
+            this.subframeTraversals.clear();
+            const snap = { before, documents, moved, subframe: this.movedSubframe };
             await this.session.send('Page.navigateToHistoryEntry', { entryId: entry.id });
             return { entryUrl: entry.url, snapshot: snap };
           },
@@ -1800,11 +1803,24 @@ export class CdpPage {
         );
         targetUrl = entryUrl;
         await this.waitFor(
-          () => (this.documents !== snapshot.documents || this.movedWithinDocument !== snapshot.moved ? true : undefined),
+          () => (this.documents !== snapshot.documents || this.movedWithinDocument !== snapshot.moved || this.movedSubframe !== snapshot.subframe ? true : undefined),
           Math.max(1, deadline - Date.now()),
           'navigation',
           signal,
         );
+        const subframe = this.movedSubframe;
+        if (this.documents === snapshot.documents && subframe !== snapshot.subframe && subframe?.loaderId !== undefined && options.waitUntil !== 'commit') {
+          const event = options.waitUntil === 'domcontentloaded' ? 'DOMContentLoaded' : 'load';
+          await this.waitFor(
+            () => {
+              const frame = this.frameStates.get(subframe.frameId);
+              return frame === undefined || frame.loaderId !== subframe.loaderId || frame.lifecycle.has(event) ? true : undefined;
+            },
+            Math.max(1, deadline - Date.now()),
+            `navigation waiting for ${event}`,
+            signal,
+          );
+        }
         if (this.documents === snapshot.documents) {
           await this.settle(undefined, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), signal, 'navigation');
           return;
@@ -2252,6 +2268,7 @@ export class CdpPage {
           if (frame.loaderId !== '') this.seenMainLoaders.add(frame.loaderId);
         }
         this.committed(frame, session, true, type === 'BackForwardCacheRestore');
+        if (this.subframeTraversals.delete(frame.id)) this.movedSubframe = { frameId: frame.id, loaderId: frame.loaderId };
         if (frame.id === this.mainFrameId) for (const handler of this.urlHandlers) handler(this.url());
         this.changed();
       }),
@@ -2263,8 +2280,13 @@ export class CdpPage {
           this.withinDocument += 1;
           if (navigationType !== 'historyApi') this.movedWithinDocument += 1;
           for (const handler of this.urlHandlers) handler(url);
+        } else if (navigationType !== 'historyApi' && this.subframeTraversals.delete(frameId)) {
+          this.movedSubframe = { frameId, loaderId: frame?.loaderId };
         }
         this.changed();
+      }),
+      session.on('Page.frameStartedNavigating', ({ frameId, navigationType }) => {
+        if (frameId !== this.mainFrameId && (navigationType === 'historyDifferentDocument' || navigationType === 'historySameDocument')) this.subframeTraversals.add(frameId);
       }),
       session.on('Page.frameDetached', ({ frameId, reason }) => {
         if (reason !== 'swap') this.removeFrame(frameId);

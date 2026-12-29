@@ -352,5 +352,38 @@ describe('history moves', () => {
         expect(await browser.shown.url()).toBe(`${app.url}/#step-1`);
       });
     });
+
+    it('back and forward that move only an iframe wait for that iframe to load while other frames commit and replace state', async () => {
+      await attempt(async (browser) => {
+        await browser.route(/\/(form|login)$/, async (route) => {
+          await setTimeout(300);
+          await route.fulfill({ contentType: 'text/html', body: "<script>setInterval(() => history.replaceState(null, ''), 16)</script><img src=\"/late-font?ms=300\">" });
+        });
+        await browser.shown.navigate('/');
+        await inPage(
+          browser,
+          `return new Promise((resolve) => {
+            const frame = document.createElement('iframe');
+            frame.id = 'moving';
+            frame.src = '/form';
+            frame.addEventListener('load', () => {
+              frame.addEventListener('load', () => resolve(true), { once: true });
+              setTimeout(() => frame.contentWindow.location.assign('/login'), 0);
+            }, { once: true });
+            document.body.append(frame);
+          })`,
+        );
+        await inPage(browser, "setInterval(() => document.body.append(Object.assign(document.createElement('iframe'), { src: '/fresh' })), 20)");
+        const frameState = () => browser.shown.evaluate(() => {
+          const frame = (document.getElementById('moving') as HTMLIFrameElement).contentWindow;
+          return frame === null ? null : `${frame.location.pathname} ${frame.document.readyState}`;
+        });
+        await browser.shown.back({ timeout: 10_000 });
+        expect(await frameState()).toBe('/form complete');
+        await browser.shown.forward({ timeout: 10_000 });
+        expect(await frameState()).toBe('/login complete');
+        expect(await browser.shown.url()).toBe(`${app.url}/`);
+      });
+    });
   });
 });
