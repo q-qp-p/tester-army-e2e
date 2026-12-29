@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/argent-cloud",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Argent Cloud hosted iOS simulators and Android emulators for e2e mobile tests",
   "keywords": [
     "e2e",
