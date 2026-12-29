@@ -668,20 +668,22 @@ describe('context.trackRequests and route times', () => {
     expect(hits.get('/api/echo')).toBe(1);
   });
 
-  it('shows the body and cookie a routed request sent in waitForRequest and the tracked request', async () => {
+  it('shows the url, body, and cookie a routed request sent in waitForRequest and the tracked request', async () => {
     await browser.shown.navigate('/');
     await browser.shown.evaluate(() => { document.cookie = 'lang=en; path=/'; return null; });
     const tracker = await browser.trackRequests('**/api/orders*');
-    await browser.route('**/api/orders*', (route) => route.continue({ postData: 'final' }));
+    await browser.route('**/api/orders*', (route) => route.continue({ url: '/api/orders?seq=rewritten', postData: 'final' }));
     const [request, response] = await Promise.all([
       browser.waitForRequest('**/api/orders*'),
       browser.waitForResponse('**/api/orders*'),
       browser.shown.evaluate(() => fetch('/api/orders?seq=continued', { method: 'POST', body: 'draft' }).then(() => null)),
     ]);
     const tracked = await tracker.waitFor();
+    const sent = `${origin}/api/orders?seq=rewritten`;
+    expect([request.url, response.url, tracked.url, tracked.response?.url]).toEqual([sent, sent, sent, sent]);
     expect([request.postData, response.request.postData, tracked.postData]).toEqual(['final', 'final', 'final']);
     expect([request.headers['cookie'], tracked.headers['cookie']]).toEqual(['lang=en', 'lang=en']);
-    await expect(response.json()).resolves.toMatchObject({ received: 'final' });
+    await expect(response.json()).resolves.toMatchObject({ seq: 'rewritten', received: 'final' });
   });
 
   it('preserves latched handler errors when a { times: 1 } route throws or fails to decide', async () => {

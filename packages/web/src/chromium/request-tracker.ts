@@ -14,6 +14,7 @@ interface Hop {
   readonly requestId: string;
   readonly session: Session;
   readonly request: WebRequest;
+  readonly announcedUrl: string;
   readonly resourceType: Protocol.Network.ResourceType | undefined;
   readonly frameId: string | undefined;
   readonly loaderId: string;
@@ -77,7 +78,7 @@ export class CdpRequestFeed {
       let end!: Hop['end'];
       const ended = new Promise<Session | string>((resolve) => { end = resolve; });
       const view = requestView(request);
-      const hop: Hop = { requestId, session, request: view, resourceType: type, frameId, loaderId, startTimestamp: timestamp, announcedMs: Date.now(), bodyBytes: 0, ended, end };
+      const hop: Hop = { requestId, session, request: view, announcedUrl: request.url, resourceType: type, frameId, loaderId, startTimestamp: timestamp, announcedMs: Date.now(), bodyBytes: 0, ended, end };
       hops.set(requestId, hop);
       hub.request(hop, { request: view, resourceType: (type ?? 'Other').toLowerCase(), startedAt: new Date(wallTime * 1000).toISOString() });
     });
@@ -111,7 +112,7 @@ export class CdpRequestFeed {
   private response(hop: Hop, response: Protocol.Network.Response, timestamp: number): TrackedResponseSource {
     const read = (): Promise<Buffer> => readBody(hop, response);
     return {
-      url: response.url,
+      url: hop.request.url === hop.announcedUrl ? response.url : hop.request.url,
       status: response.status,
       statusText: response.statusText,
       headers: lowercaseNames(response.headers),
