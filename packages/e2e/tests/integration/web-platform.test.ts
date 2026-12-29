@@ -310,10 +310,15 @@ test('a viewport set before the first navigation holds through app.open', async 
   if (cleared !== 390) throw new Error('innerWidth after clearing storage ' + cleared);
 });
 
-test('record the viewport after a successful resize', async ({ context }) => {
+test('record the viewport after a successful resize', async ({ app, context, screen }) => {
   await context.setViewport({ width: 0, height: 480 });
   await context.setViewport({ width: 640, height: 480 });
   await expect(context.setViewport({ width: -1, height: 480 })).rejects.toThrow('whole, non-negative pixels');
+  await app.open();
+  await expect(context.setViewport({ width: 20000000, height: 480 })).rejects.toThrow('setDeviceMetricsOverride');
+  expect(await screen.evaluate(() => innerWidth)).toBe(640);
+  await app.open({ restart: true });
+  expect(await screen.evaluate(() => innerWidth)).toBe(640);
 });
 
 test('a viewport set before the first navigation opens no page', async ({ screen, context }) => {
@@ -663,11 +668,12 @@ describe('web platform integration', () => {
 
   it('records the viewport only when the resize succeeds', () => {
     const result = resultByTitle(outcome, 'record the viewport after a successful resize');
-    expect(result.status).toBe('passed');
+    expect(result.status, JSON.stringify(result.attempts[0]?.error)).toBe('passed');
     const resizes = result.attempts[0]!.steps.filter((step) => step.api === 'context.setViewport');
     expect(resizes.map(({ status, viewport }) => [status, viewport])).toEqual([
       ['passed', undefined],
       ['passed', { width: 640, height: 480, scale: 1 }],
+      ['failed', undefined],
       ['failed', undefined],
     ]);
   });

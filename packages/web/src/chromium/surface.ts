@@ -341,6 +341,8 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   private media: WebMedia;
   private viewport: { readonly width: number; readonly height: number } | null;
   private readonly pendingViewports = new WeakMap<CdpPage, ViewportSize>();
+  private viewportRequests = 0;
+  private viewportSaved = 0;
   private offline = false;
   private readonly routes: StoredRoute[] = [];
   private initial: { readonly targetId: string; readonly sessionId: string } | undefined;
@@ -700,7 +702,8 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   ): Promise<CdpPage> {
     const { settings } = this;
     const userAgent = settings.userAgent ?? binding.browser.userAgent;
-    const viewport = this.viewport === null ? null : (options.viewport ?? this.viewport);
+    const attachedViewport = this.viewport;
+    const viewport = attachedViewport === null ? null : (options.viewport ?? attachedViewport);
     const page = await CdpPage.attach({
       connection: binding.browser.connection,
       targetId,
@@ -725,6 +728,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       onSession: (session, info) => this.sessionStarted(binding, targetId, session, info, options.popupUrl),
     });
     binding.pages.set(targetId, page);
+    if (this.viewport !== attachedViewport && this.viewport !== null) this.pendingViewports.set(page, this.viewport);
     page.onClose(() => this.pageClosed(binding, page));
     return page;
   }
@@ -1435,10 +1439,17 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     if (![width, height].every((side) => Number.isInteger(side) && side >= 0)) {
       throw new Error(`the viewport needs whole, non-negative pixels, got ${width}x${height}`);
     }
-    this.viewport = { width, height };
-    for (const page of this.livePages()) this.pendingViewports.set(page, this.viewport);
-    const shown = this.shownTab();
-    if (shown !== undefined) await this.prepareViewport(shown.page);
+    const next = { width, height };
+    const request = ++this.viewportRequests;
+    const shown = this.shownTab()?.page;
+    if (shown !== undefined) await shown.setViewport(next, this.settings.deviceScaleFactor);
+    if (request < this.viewportSaved) return;
+    this.viewportSaved = request;
+    if (shown !== undefined) this.pendingViewports.delete(shown);
+    this.viewport = next;
+    for (const page of this.livePages()) if (page !== shown) this.pendingViewports.set(page, next);
+    const current = this.shownTab()?.page;
+    if (current !== undefined && current !== shown) await this.prepareViewport(current);
   }
 
   async emulateMedia(media: WebMedia): Promise<void> {
