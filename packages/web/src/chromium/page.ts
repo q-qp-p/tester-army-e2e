@@ -653,6 +653,7 @@ export class CdpPage {
   private pendingDocument: { readonly key: string; readonly url: string } | undefined;
   private readonly seenMainLoaders = new Set<string>();
   private pendingErrorNavigation: { readonly beforeCommit: number } | undefined;
+  private failedMainDocument: { readonly loaderId: string; readonly errorText: string } | undefined;
   private documents = 0;
   private withinDocument = 0;
   private movedWithinDocument = 0;
@@ -1573,7 +1574,7 @@ export class CdpPage {
       return new TestError('ACTION_FAILED', `navigation failed: ${failure.message}`, { cause: failure });
     }
     if (options.appUnreachable === true) {
-      const reason = unreachableReason(failure);
+      const reason = unreachableReason(errorText);
       if (reason !== undefined) return new EngineError('APP_UNREACHABLE', reason, { retryable: false, cause: failure });
     }
     return failure;
@@ -1618,6 +1619,8 @@ export class CdpPage {
       return;
     }
     await this.settle(before, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), options.signal, 'navigation', answer.loaderId, beforeCommit, crashesBefore);
+    const failed = this.failedMainDocument;
+    if (failed?.loaderId === answer.loaderId) throw this.navigationFailure(failed.errorText, url, options);
     if (options.settleScripts && this.scriptLoader === answer.loaderId) {
       const allowance = Math.min(200, (deadline - Date.now()) / 2);
       if (allowance > 0) {
@@ -1738,7 +1741,8 @@ export class CdpPage {
   }
 
   showsErrorPage(): boolean {
-    return this.frameStates.get(this.mainFrameId)?.unreachableUrl !== undefined;
+    const frame = this.frameStates.get(this.mainFrameId);
+    return frame !== undefined && (frame.unreachableUrl !== undefined || this.failedMainDocument?.loaderId === frame.loaderId);
   }
 
   private throwIfErrorPage(): void {
@@ -2216,6 +2220,7 @@ export class CdpPage {
       this.documentRequests.delete(key);
       const frame = this.frameStates.get(documentFrame);
       if (frame !== undefined && errorText !== undefined) frame.loadError = errorText;
+      if (errorText !== undefined && errorText !== 'net::ERR_ABORTED' && documentFrame === this.mainFrameId) this.failedMainDocument = { loaderId: requestId, errorText };
       if (errorText !== undefined && this.pendingDocument?.key === key) this.pendingDocument = undefined;
     }
     if (!this.inflight.delete(requestId)) return;

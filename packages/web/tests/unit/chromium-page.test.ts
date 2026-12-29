@@ -522,6 +522,11 @@ beforeAll(async () => {
       request.socket.destroy();
       return;
     }
+    if (request.url === '/bad-gzip') {
+      response.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' });
+      response.end('not a gzip stream');
+      return;
+    }
     if (request.url === '/slow') {
       setTimeout(() => response.end('ready'), 1_000);
       return;
@@ -2762,6 +2767,16 @@ describe('CdpPage regressions on real Chromium', () => {
       }, 3_000);
       expect(await dead).toMatchObject({ code: 'OPERATION_TIMEOUT' });
       expect(events).toEqual(['next uploads']);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('rejects navigate() when the committed document body fails to decode', async () => {
+    const own = await tab('/plain');
+    try {
+      await expect(own.navigate(`${origin}/bad-gzip`, { timeoutMs: 10_000, waitUntil: 'load' })).rejects.toThrow(`net::ERR_CONTENT_DECODING_FAILED at ${origin}/bad-gzip`);
+      expect(own.showsErrorPage()).toBe(true);
     } finally {
       await own.close();
     }
