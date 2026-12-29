@@ -1,6 +1,5 @@
 import type { EngineObserveOptions, EngineSnapshot, LocatorAction, LocatorExpression, SemanticNode } from '@e2e-dev/core/engine';
-import { readSemanticsFunction, SECURE_FIELD_SELECTOR, type AllCandidateFilter, type RawObservedNode } from '@e2e-dev/dom';
-import { querySelectorAllDeep, queryXPath } from '../../src/chromium/in-page/node-ops.ts';
+import { querySelectorAllDeep, queryXPath, readSemanticsFunction, SECURE_FIELD_SELECTOR, type AllCandidateFilter, type RawObservedNode } from '@e2e-dev/dom';
 import type { WebOptions } from '../../src/options.ts';
 import { call, openHandle, startWorker, testPage, type AnySurface, type AnyWorker, type TestPage } from './harness.ts';
 

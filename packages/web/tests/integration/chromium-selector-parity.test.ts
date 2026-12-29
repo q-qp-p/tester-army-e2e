@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LocatorExpression, TextPattern } from '@e2e-dev/core/engine';
+import { querySelectorAllDeep, queryXPath } from '@e2e-dev/dom';
 import { call, openHandle, startWorker, testPage, type AnySurface, type AnyWorker, type OpenedHandle } from '../helpers/harness.ts';
-import { querySelectorAllDeep, queryXPath } from '../../src/chromium/in-page/node-ops.ts';
 
 const op = call({ timeoutMs: 15_000 });
 

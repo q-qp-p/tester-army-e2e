@@ -20,6 +20,8 @@ import {
   decodeJsonTransfer,
   encodeJsonTransfer,
   CLOSED_SHADOW_ROOTS_KEY,
+  querySelectorAllDeep,
+  queryXPath,
   REGISTRY_KEY,
   SECURE_FIELD_SELECTOR,
   type AllCandidateFilter,
@@ -34,7 +36,6 @@ import { invalidState } from '../support.ts';
 import { measureViewportIntersection as measureInPage } from '../viewport-measure.ts';
 import { capturePixels } from './capture.ts';
 import { isDisconnectedError, isNavigationRaceError, isStaleProtocolError, stale } from './errors.ts';
-import { querySelectorAllDeep, queryXPath } from './in-page/node-ops.ts';
 import { newObjectGroup, type CdpFrame, type CdpPage } from './page.ts';
 
 export const ROOT_NODE_ID = 'root';

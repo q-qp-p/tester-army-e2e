@@ -1,5 +1,5 @@
 import type { ViewportIntersection } from '@e2e-dev/core/engine';
-import type { ClockHost } from './clock.ts';
+import type { ClockHost } from '@e2e-dev/dom';
 
 export function measureViewportIntersection(element: Element): Promise<ViewportIntersection | 'detached' | 'unsupported'> {
   if (!element.isConnected) return Promise.resolve('detached');

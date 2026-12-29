@@ -1,6 +1,6 @@
 import { EngineError, pollCondition, sleep, type Deadline, type EngineCall, type ScrollDirection, type ViewportPoint } from '@e2e-dev/core/engine';
+import { activeUnder, nextFrame, type NodeOps, type Readiness, type ScrollAlign } from '@e2e-dev/dom';
 import { isPreMutationDetached, notActionable, stale } from './errors.ts';
-import { activeUnder, nextFrame, type NodeOps, type Readiness, type ScrollAlign } from './in-page/node-ops.ts';
 import { newObjectGroup, type CdpPage } from './page.ts';
 
 export interface Box {

@@ -1,9 +1,15 @@
-import type * as Dom from '@e2e-dev/dom';
-import type { ClockHost } from '../../clock.ts';
+import type * as Dom from '../index.ts';
 
 declare const readSemanticsFunction: typeof Dom.readSemanticsFunction;
 declare const SECURE_FIELD_SELECTOR: typeof Dom.SECURE_FIELD_SELECTOR;
 declare const FRAME_CHANNEL: string;
+
+export interface ClockHost {
+  readonly __pwClock?: {
+    readonly builtins: Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame' | 'setTimeout' | 'clearTimeout'>;
+    readonly controller: { now(): number };
+  };
+}
 
 export type Readiness = { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly final?: true };
 

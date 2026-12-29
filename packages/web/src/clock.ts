@@ -41,13 +41,6 @@ export type ClockCall =
   | { readonly method: 'install' | 'pauseAt' | 'setFixedTime' | 'setSystemTime' | 'fastForward' | 'runFor'; readonly ms: number }
   | { readonly method: 'resume' };
 
-export interface ClockHost {
-  readonly __pwClock?: {
-    readonly builtins: Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame' | 'setTimeout' | 'clearTimeout'>;
-    readonly controller: { now(): number };
-  };
-}
-
 export function pausedInThePast(label: string, cause?: unknown): TestError {
   return new TestError('INVALID_ARGUMENT', `${label}: the time is before the clock's current time`, cause === undefined ? undefined : { cause });
 }
