@@ -132,7 +132,7 @@ export class ElectronProcess {
 
   stderrTail(count: number): string[] {
     const { lines, unfinished } = this.stderr;
-    const tail = [...new Set(lines)].slice(-count);
+    const tail = lines.filter((line, index) => line !== lines[index - 1]).slice(-count);
     return unfinished.trim() === '' ? tail : [...tail, `(unfinished last line of ${unfinished.length} characters not shown)`];
   }
 
