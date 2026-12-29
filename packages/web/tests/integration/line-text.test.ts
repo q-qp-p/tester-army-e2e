@@ -175,3 +175,13 @@ it('reads no default text in an edited or cleared textarea, only its current val
     ['Comment', '', ''],
   ]);
 });
+
+it('reads no fallback text a canvas, video, or audio never paints', async () => {
+  const nodes = await observe(`
+    <video controls>Your browser does not support the video tag.</video>
+    <audio controls>No audio support.</audio>
+    <canvas>Canvas is not supported.</canvas>
+    <p>Ready</p>
+  `);
+  expect(lines(nodes)).toEqual(['Ready']);
+});

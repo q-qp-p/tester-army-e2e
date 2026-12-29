@@ -1755,6 +1755,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const directTextOf = memoized((el: Element): string => {
     if (localOf(el) === 'textarea' && isHtml(el)) return '';
+    const tag = tagOf(el).toLowerCase();
+    if (OPAQUE_TAGS.indexOf(tag) !== -1 && tag !== 'svg' && tag !== 'math') return '';
     if (skipsContents(el, styleOf(el)) || (el instanceof HTMLSlotElement && el.assignedNodes().length > 0 && flowsInLine(el))) return '';
     return textNodesOf(el, renderedChildrenOf(el)).replace(/\s+/g, ' ').trim();
   });
