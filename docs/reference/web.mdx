@@ -274,6 +274,8 @@ locally does not update that endpoint.
 
 Either resolver can return `{ endpoint, headers }` as a `CdpTarget` to authenticate the CDP handshake. These headers are separate from `web({ app: { headers } })`, which sends headers to the app.
 
+Credentials in the endpoint URL, such as `http://user:password@host:9222`, go to discovery and the handshake as basic auth, unless `headers` sets `Authorization`.
+
 e2e cannot set the window scale of a Chromium it connects to, so a mismatch
 with `deviceScaleFactor`, which defaults to 1, can cause actions inside nested
 cross-site iframes to fail with `ACTION_FAILED` and let `longPress()` or
