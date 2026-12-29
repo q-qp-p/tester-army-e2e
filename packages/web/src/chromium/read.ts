@@ -951,6 +951,7 @@ export async function readThroughNavigation<T>(page: CdpPage, deadline: number, 
         if (raced && !(cause instanceof EngineError)) throw stale('the page loaded another document while it was read', cause);
         throw cause;
       }
+      if (isNavigationRaceError(cause)) await page.waitForPendingNavigation(Math.max(1, deadline - Date.now()), signal);
     }
   }
 }

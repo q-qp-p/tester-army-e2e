@@ -59,6 +59,10 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
   let server: Server;
   let url = '';
   const gated: string[] = [];
+  let markHidden = (): void => undefined;
+  const hidden = new Promise<void>((resolve) => {
+    markHidden = resolve;
+  });
 
   beforeAll(async () => {
     if (!ready) return;
@@ -79,6 +83,12 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       if (request.url === '/idb') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(IDB_PAGE);
       if (request.url === '/pending') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PENDING);
       if (request.url === '/never') return;
+      if (request.url === '/hiding') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html><h1>Leaving</h1><script>addEventListener('pagehide', () => { navigator.sendBeacon('/hidden'); const end = Date.now() + 2000; while (Date.now() < end); });</script>`);
+      if (request.url === '/hidden') {
+        markHidden();
+        return void response.end();
+      }
+      if (request.url === '/moved') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><h1>Moved</h1>');
       if (request.url === '/missing-font') {
         const timer = setTimeout(() => response.writeHead(404).end(), 500);
         return void request.on('close', () => clearTimeout(timer));
@@ -321,6 +331,15 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       await screen.evaluate('(target) => { window.location.href = target; }', `${url}/echo?${String(round)}`);
       await screen.waitForURL(`**/echo?${String(round)}`);
     }
+  }, 60_000);
+
+  it.skipIf(!ready)('reads the tree of the document a navigation commits while the old one unloads', async () => {
+    await using client = await launch(web({ browser, app: { url } }));
+    const { screen } = client;
+    await screen.navigate('/hiding');
+    await screen.evaluate('() => { window.location.href = "/moved"; }');
+    await hidden;
+    expect(JSON.stringify(await screen.tree())).toContain('Moved');
   }, 60_000);
 
   it.skipIf(!ready || process.platform === 'win32')('opens the page when TMPDIR is a relative path', async () => {

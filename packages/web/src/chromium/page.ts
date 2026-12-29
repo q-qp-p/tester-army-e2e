@@ -1489,6 +1489,11 @@ export class CdpPage {
     }, timeoutMs, 'screenshot waiting for frames to settle', signal).then(() => undefined);
   }
 
+  waitForPendingNavigation(timeoutMs: number, signal?: AbortSignal): Promise<void> {
+    if (!this.mainFrameNavigating) return Promise.resolve();
+    return this.waitFor(() => (this.mainFrameNavigating ? undefined : true), timeoutMs, 'pending navigation', signal).then(() => undefined);
+  }
+
   waitForLoadState(waitUntil: WaitUntil, timeoutMs: number, signal?: AbortSignal, beforeLoaderId?: string): Promise<void> {
     return this.settle(beforeLoaderId, waitUntil, timeoutMs, signal, 'load state');
   }
