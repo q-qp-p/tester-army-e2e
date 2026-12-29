@@ -2557,8 +2557,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return 'none';
   };
 
+  const formulaTextOf = (el: Element): string => foreignTextOf(el, false, '').replace(/\s+/g, ' ').trim();
+
   const projectedText = (el: Element, style: CSSStyleDeclaration | undefined): string => {
-    if (projection.lineText) return lineTextOf(el);
+    if (projection.lineText) return tagOf(el).toLowerCase() === 'math' ? formulaTextOf(el) : lineTextOf(el);
     if (isButtonInput(el)) return valueOf(el);
     if (style?.visibility === 'visible') return shadowTextOf(el);
     if (style === undefined || !isHtml(el)) return paintableTextOf(el);
@@ -3073,6 +3075,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (implicitRole(el) !== null && !isPresentational(el)) return true;
     const name = accessibleName(el);
     if (name !== null && name !== svgTitleOf(el)) return true;
+    if (tagOf(el).toLowerCase() === 'math') return formulaTextOf(el) !== '';
     if (isReadInLine(el) && offersAction(el)) return lineTextOf(el) !== '';
     return directTextOf(el) !== '' && !isReadInLine(el);
   };

@@ -194,3 +194,12 @@ it('reads the masks that -webkit-text-security paints in text and names, not the
   const named = await observe('<table><tr><td style="-webkit-text-security: disc">AB1234</td></tr></table><button>Reveal <span style="-webkit-text-security: disc">EF9012</span></button>');
   expect(lines(named).filter((line) => line.includes('"'))).toEqual(['row "••••••"', 'cell "••••••" ••••••', 'button "Reveal ••••••" Reveal ••••••']);
 });
+
+it('lists each MathML formula as one node with its text, including the clipped copy a KaTeX formula reads', async () => {
+  const clipped = 'position:absolute;clip:rect(1px,1px,1px,1px);width:1px;height:1px;overflow:hidden';
+  const nodes = await observe(`
+    <p>Total due: <math><mi>x</mi><mo>=</mo><mn>42</mn></math></p>
+    <p>Rate: <span><span style="${clipped}"><math><mn>77</mn></math></span><span aria-hidden="true">77</span></span></p>
+  `);
+  expect(lines(nodes)).toEqual(['Total due:', 'x = 42', 'Rate:', '77']);
+});
