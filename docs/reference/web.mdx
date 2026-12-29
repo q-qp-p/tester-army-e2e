@@ -1778,7 +1778,8 @@ expect(csv).toContain('Invoice');
 
 | Throws | When |
 | --- | --- |
-| `ACTION_FAILED` | The download did not complete in time. A trigger that resolved in time but started no download fails with `no download started within <n>ms; the trigger resolved after <m>ms`. |
+| `ACTION_FAILED` | The download did not complete in time, or the browser canceled it, as Chromium does when the server answers with an error status. A trigger that resolved in time but started no download fails with `no download started within <n>ms; the trigger resolved after <m>ms`. |
+| `ENGINE_FAILURE` | Chromium canceled the download on a browser provider without [`downloads`](#downloads-on-the-provider). |
 
 A trigger still running at the timeout fails with the step timeout. One that
 throws fails with its own error.

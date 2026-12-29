@@ -128,7 +128,9 @@ export class CdpDownloadManager {
             if (state === 'inProgress' || !pending.delete(guid)) return;
             if (state === 'canceled') {
               const hint = this.settings.unserved;
-              reject(new EngineError('ENGINE_FAILURE', `download failed: canceled${hint === undefined ? '' : `; ${hint}`}`, { retryable: false }));
+              reject(hint === undefined
+                ? new TestError('ACTION_FAILED', 'download failed: the browser canceled the download before it finished')
+                : new EngineError('ENGINE_FAILURE', `download failed: canceled; ${hint}`, { retryable: false }));
             } else if (started.size === count && !pending.size) {resolve();}
           }),
         );

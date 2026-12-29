@@ -1642,6 +1642,10 @@ process.stdin.on('end', () => {
     const failure = new Error('trigger');
     await expect(downloads.collectDownloads(async () => { throw failure; }, 1, 'context.waitForDownload', call())).rejects.toBe(failure);
     await expect(downloads.collectDownloads(async () => {}, 2, 'context.waitForDownloads', call(50))).rejects.toThrow('0 of 2 downloads');
+    await navigate(session);
+    await expect(downloads.collectDownloads(async () => {
+      await evaluate("const a = document.createElement('a'); a.href='/bad'; a.download='report.csv'; a.click()");
+    }, 1, 'context.waitForDownload', call())).rejects.toMatchObject({ code: 'ACTION_FAILED', message: expect.stringContaining('canceled') });
   });
 
   it('gives concurrent waits distinct downloads from the same tab', async () => {
