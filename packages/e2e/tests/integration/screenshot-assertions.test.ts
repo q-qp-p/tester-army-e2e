@@ -1043,6 +1043,55 @@ test('${title}', async ({ screen }) => {
     60_000,
   );
 
+  it(
+    'gives tests whose titles differ only in symbols unnamed screenshots of their own, and keeps the names that did not collide',
+    async () => {
+      const { fake } = screenEngine(() => screenPng(WHITE, BLUE));
+      const test = `import { test, expect } from 'e2e';
+
+for (const title of ['theme C', 'theme C++', 'theme D', 'checkout '.repeat(13) + 'C++', 'checkout '.repeat(13) + 'C#']) {
+  test(title, async ({ screen }) => {
+    await screen.navigate('/');
+    await expect(screen).toHaveScreenshot({ timeout: 1000 });
+  });
+}
+
+test.describe('theme', () => {
+  test('C', async ({ screen }) => {
+    await screen.navigate('/');
+    await expect(screen).toHaveScreenshot({ timeout: 1000 });
+  });
+});
+
+for (const [title, target] of [['mode A', 'fake'], ['mode A+', 'other']]) {
+  test(title, { targets: [target] }, async ({ screen }) => {
+    await screen.navigate('/');
+    await expect(screen).toHaveScreenshot({ timeout: 1000 });
+  });
+}
+
+test('mode A#', { platforms: [] }, async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveScreenshot({ timeout: 1000 });
+});
+`;
+      const targets = [{ name: 'fake', engine: fake.engine }, { name: 'other', engine: fake.engine }];
+      const { project } = await runProject({ 'tests/symbols.e2e.ts': test }, { appUrl: FAKE_APP_URL, config: fakeConfig(fake, { targets }) });
+      try {
+        const files = readdirSync(path.join(project.dir, 'tests', 'symbols.e2e.ts-snapshots'));
+        expect(files.filter((file) => /^theme-c-[0-9a-f]{8}-1-fake-/u.test(file))).toHaveLength(3);
+        expect(files).toContain(`theme-d-1${SUFFIX}.png`);
+        expect(files).toContain(`${'checkout-'.repeat(11)}c-23f101c4-1${SUFFIX}.png`);
+        expect(files).toContain(`${'checkout-'.repeat(11)}c-c92879d6-1${SUFFIX}.png`);
+        expect(files).toContain(`mode-a-1${SUFFIX}.png`);
+        expect(files).toContain(`mode-a-1-other-${process.platform}.png`);
+      } finally {
+        project.cleanup();
+      }
+    },
+    60_000,
+  );
+
   it.each([
     ['a name with a path separator', `'../home'`, 'name must be a file name'],
     ['an unknown option', `'home', { animations: 'disabled' }`, '"animations"'],

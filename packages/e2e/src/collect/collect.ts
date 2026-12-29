@@ -23,12 +23,14 @@ import {
 import { parallelPlacements, type ParallelPlacement } from './parallel.ts';
 import type { SourceLocation } from '@e2e-dev/core/lib/internal/source';
 import type { TestIdentity } from '../run/records.ts';
+import { unnamedScreenshotTitle } from '../run/screenshots.ts';
 import type { TestOptions } from '../types/test.ts';
 
 export interface CollectedTest extends RegisteredTest, TestIdentity {
   readonly serialRoot: GroupNode | undefined;
   readonly parallel: ParallelPlacement;
   readonly selected: boolean;
+  readonly screenshotTitleShared: boolean;
 }
 
 export function testIdentity(test: CollectedTest): TestIdentity {
@@ -292,6 +294,23 @@ function deriveSerialIds(
   return resolved;
 }
 
+function sharedScreenshotTitles(tests: readonly RegisteredTest[]): boolean[] {
+  const groups = new Map<string, { readonly titlePath: string; readonly scope: TargetScope }[]>();
+  const entries = tests.map((registered) => {
+    const title = unnamedScreenshotTitle(registered.titlePath, false);
+    const group = groups.get(title) ?? [];
+    groups.set(title, group);
+    const entry = {
+      titlePath: JSON.stringify(registered.titlePath),
+      scope: resolveTargetScope([...groupChain(registered.group).map((node) => node.options), registered.options]),
+    };
+    group.push(entry);
+    return { entry, group };
+  });
+  return entries.map(({ entry, group }) => group.length > 1 && group.some((other) =>
+    other.titlePath !== entry.titlePath && other.scope.platforms?.length !== 0 && !scopesDisjoint(other.scope, entry.scope)));
+}
+
 function declaredIn(absolutePath: string, source: SourceLocation | undefined): boolean {
   if (source === undefined) return false;
   return source.file === absolutePath || realPath(source.file) === realPath(absolutePath);
@@ -313,6 +332,7 @@ function toCollectedTests(
       selected &&
       (lines === undefined || (declaredIn(absolutePath, registered.source) && lines.includes(registered.source!.line))),
   );
+  const shared = sharedScreenshotTitles(registration.tests);
   return registration.tests.map((registered, index) => {
     const serialRoot = serialRoots[index];
     return {
@@ -323,6 +343,7 @@ function toCollectedTests(
       parallel: placementOf(groupChain(registered.group)),
       serialId: serialRoot === undefined ? undefined : serialIds.get(serialRoot),
       selected: isSelected[index]!,
+      screenshotTitleShared: shared[index]!,
     };
   });
 }

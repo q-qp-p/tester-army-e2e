@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
 import { isFraction, isPixelCount, isScreenshotScale } from '@e2e-dev/core/lib/config/screenshot-tolerance';
 import { TestError } from '@e2e-dev/core/lib/internal/errors';
@@ -8,7 +7,7 @@ import { isPlainObject, rejectUnknownOptions } from '@e2e-dev/core/lib/internal/
 import { parseMaskRegions, parseScreenshotRegion, type ScreenshotRegion } from '@e2e-dev/core/lib/internal/screenshot-region';
 import { locatorInternals, ownedLocator, type ScreenContext } from '@e2e-dev/core/lib/locator/screen';
 import type { ScreenshotScale } from '@e2e-dev/core/lib/types';
-import type { ScreenshotContext } from '../run/screenshots.ts';
+import { unnamedScreenshotTitle, type ScreenshotContext } from '../run/screenshots.ts';
 import type { ScreenshotAssertionOptions } from '../types/expect.ts';
 
 export interface ScreenshotCall {
@@ -30,7 +29,6 @@ const OPTION_KEYS = ['threshold', 'maxDiffPixels', 'maxDiffPixelRatio', 'scale',
 const DEFAULT_MASK_COLOR: readonly [number, number, number] = [255, 0, 255];
 const UNSAFE_NAME = /[\\/<>:"|?*\p{Cc}]/u;
 const MAX_NAME_BYTES = 150;
-const MAX_TITLE_NAME_BYTES = 100;
 
 const unnamedCalls = new WeakMap<ScreenshotContext, number>();
 
@@ -101,24 +99,8 @@ function namedStem(api: string, name: string): string {
 function unnamedStem(store: ScreenshotContext): string {
   const count = (unnamedCalls.get(store) ?? 0) + 1;
   unnamedCalls.set(store, count);
-  const whole = store.titlePath.join(' ');
-  const dashed = whole.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-');
-  const title = dashed.slice(dashed.startsWith('-') ? 1 : 0, dashed.length > 1 && dashed.endsWith('-') ? -1 : undefined);
-  const cut = cutToBytes(title, MAX_TITLE_NAME_BYTES);
-  const fitted = cut === title ? title : `${cut}-${createHash('sha256').update(whole).digest('hex').slice(0, 8)}`;
   const context = store.context === undefined ? '' : `--${store.context.toLowerCase()}`;
-  return `${fitted === '' ? 'screenshot' : fitted}${context}-${count}`;
-}
-
-function cutToBytes(text: string, maxBytes: number): string {
-  let bytes = 0;
-  let end = 0;
-  for (const point of text) {
-    bytes += Buffer.byteLength(point);
-    if (bytes > maxBytes) break;
-    end += point.length;
-  }
-  return text.slice(0, end);
+  return `${unnamedScreenshotTitle(store.titlePath, store.titleShared)}${context}-${count}`;
 }
 
 function maskExpressions(api: string, context: ScreenContext, mask: unknown): readonly LocatorExpression[] {

@@ -425,7 +425,7 @@ a side in Electron).
 | Property | Value |
 | --- | --- |
 | Stored at | `<test file>-snapshots/<name>-<target>-<os>.png`, or where [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate) puts it; `.png` is added to a name without it |
-| Unnamed | The test's title path, lowercase, and a count: `checkout-pays-by-card-1` |
+| Unnamed | The test's title path, lowercase, and a count: `checkout-pays-by-card-1`. Title paths in one file that give the same name and can run on the same target, such as `theme C` and `theme C++`, each end in a digest of the title path: `theme-c-1a2b3c4d-1` |
 | Missing | Taken from two screenshots in a row that are the same within the tolerance, then `ASSERTION_FAILED`. Written beside the test; in CI without `--update-snapshots` only attached to the results, at `snapshots/<path in the project>` |
 | Written earlier in the run | Without `--update-snapshots`, and always for `.not`, no comparison passes against a screenshot the same run wrote (a retry, a repeat, another test naming it): `ASSERTION_FAILED` until the next run. With `--update-snapshots` a positive matcher compares and may write it again |
 | Different | Retried until one matches or the timeout; then `ASSERTION_FAILED` with `-expected`, `-actual`, and `-diff` images on the step |
