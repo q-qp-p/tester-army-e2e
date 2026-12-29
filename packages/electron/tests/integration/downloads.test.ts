@@ -80,6 +80,36 @@ describe('context.waitForDownload', () => {
       await context.app.evaluate(({ BrowserWindow }, address) => BrowserWindow.getAllWindows()[0]?.webContents.downloadURL(address), url);
     }, { timeout: 20_000 })).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: 'the download of report.txt was cancelled' });
   });
+
+  it('fails a download wait at once when the app cancels the download from its own updated listener', async () => {
+    await using context = await launchApp(`app.whenReady().then(() => {
+      require('electron').session.defaultSession.on('will-download', (_event, item) => item.once('updated', () => item.cancel()));
+      const server = require('node:http').createServer((request, response) => {
+        if (request.url === '/') return response.end('<title>Loaded</title><a href="/export" download="report.csv">Export</a>');
+        response.write(' '.repeat(2048));
+      });
+      server.listen(0, '127.0.0.1', () => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + server.address().port + '/'));
+    });`);
+    await context.app.open();
+
+    await expect(context.waitForDownload(() => context.screen.getByRole('link', { name: 'Export' }).tap(), { timeout: 20_000 }))
+      .rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: 'the download of report.csv was cancelled' });
+  });
+
+  it('fails a download wait at once when the server answers the download with an error status', async () => {
+    await using context = await launchApp(`app.whenReady().then(() => {
+      const server = require('node:http').createServer((request, response) => {
+        if (request.url === '/') return response.end('<title>Loaded</title><a href="/export" download="report.csv">Export</a>');
+        response.statusCode = 500;
+        response.end('boom');
+      });
+      server.listen(0, '127.0.0.1', () => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + server.address().port + '/'));
+    });`);
+    await context.app.open();
+
+    await expect(context.waitForDownload(() => context.screen.getByRole('link', { name: 'Export' }).tap(), { timeout: 20_000 }))
+      .rejects.toMatchObject({ code: 'ACTION_FAILED', message: 'download failed: Electron interrupted the download of report.csv before it finished' });
+  });
 });
 
 describe.skipIf(process.platform === 'win32')('downloads', () => {

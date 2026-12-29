@@ -737,6 +737,10 @@ async function placeDownloads(main: MainProcess, directory: string, withinMs: nu
           const entry = { filename: item.getFilename(), path: item.getSavePath(), state: item.getState() === 'cancelled' ? 'cancelled' : 'progressing' };
           const log = ((globalThis as { e2eDownloads?: (typeof entry)[] }).e2eDownloads ??= []);
           log.push(entry);
+          item.on('updated', () => {
+            const state = item.getState();
+            if (state === 'progressing' || state === 'interrupted') entry.state = state;
+          });
           item.once('done', (_done, state) => {
             entry.path = item.getSavePath();
             entry.state = state;

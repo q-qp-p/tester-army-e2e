@@ -600,8 +600,8 @@ expect(file.suggestedFilename).toBe('report.csv');
 | Throws | When |
 | --- | --- |
 | `INVALID_ARGUMENT` | `trigger` is not a function. |
-| `ACTION_FAILED` | No download finished in time. The message is `no download finished within <n>ms; the trigger resolved after <m>ms`, `context.waitForDownload exceeded its timeout of <n>ms while its trigger ran`, or `no download finished within <n>ms: the app's main process did not answer` while it is too busy to. |
-| `ENGINE_FAILURE` | The download ended without completing, such as one the app cancelled. |
+| `ACTION_FAILED` | No download finished in time. The message is `no download finished within <n>ms; the trigger resolved after <m>ms`, `context.waitForDownload exceeded its timeout of <n>ms while its trigger ran`, or `no download finished within <n>ms: the app's main process did not answer` while it is too busy to. Also when Electron interrupts the download, as it does when the server answers with an error status: `download failed: Electron interrupted the download of <name> before it finished`. |
+| `ENGINE_FAILURE` | The app cancelled the download. |
 | `UNSUPPORTED_CAPABILITY` | The main process opened no inspector, as a packaged app built with the `EnableNodeCliInspectArguments` fuse off does: the engine reads the app's downloads there. |
 
 #### `onDialog`

@@ -648,6 +648,7 @@ export class ElectronSurface {
       onTimeout: timedOut,
     }), operation.signal, 'context.waitForDownload').catch((cause: unknown) => Promise.reject(blocked(cause)));
     if (finished === undefined) throw invalidState('the download was lost');
+    if (finished.state === 'interrupted') throw new TestError('ACTION_FAILED', `download failed: Electron interrupted the download of ${finished.filename} before it finished`);
     if (finished.state !== 'completed') throw new EngineError('ENGINE_FAILURE', `the download of ${finished.filename} was ${finished.state}`, { retryable: false });
     let data: Blob | undefined;
     try {
