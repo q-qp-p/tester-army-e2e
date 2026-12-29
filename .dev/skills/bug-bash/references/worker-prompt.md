@@ -30,7 +30,7 @@ Not bugs: intended behavior, behavior that matches Playwright or the docs, docum
 
 ## Fixture projects
 
-The repository root has no `e2e` package to import. In each fixture project under your repro directory, symlink `node_modules` to the matching app's: `apps/testbed/node_modules` for web, `apps/electron-testbed/node_modules` for Electron, `apps/mobile-benchmark/node_modules` for mobile. Run the project with `node <relative path>/packages/e2e/dist/cli/bin.js run` from its directory, and call `await app.open()` before you use `screen`.
+The repository root has no `e2e` package to import. Each repro script writes its fixture projects at run time, in a new directory beside itself (`import.meta.dirname`). In each fixture project, symlink `node_modules` to the matching app's: `apps/testbed/node_modules` for web, `apps/electron-testbed/node_modules` for Electron, `apps/mobile-benchmark/node_modules` for mobile. Run the project with `node <absolute path>/packages/e2e/dist/cli/bin.js run` from its directory, and call `await app.open()` before you use `screen`. Build every repository path from `process.cwd()`, the repository root, at run time.
 
 ## Method (web areas)
 
@@ -52,7 +52,8 @@ Drive the engine through the built CLI against its testbed app (`apps/electron-t
 - When a path needs a model, build a fake (a fake AI SDK model with canned responses) that drives the same engine code. Skip a path only when no fake can reach it, and name it in your final reply.
 - Use random free ports, and kill every browser and server you start before you finish.
 - Do not spawn subagents. Do not file issues or post anything.
-- Make each repro a self-contained script under `<run>/repro/<area>/` that runs from the repository root, runs the scenario on every engine it names plus the Chromium control, prints what each engine did, exits with status 1 while the bug exists, and exits 0 when fixed. Run it yourself and confirm it fails for the stated reason.
+- Make each repro one `.mjs` file under `<run>/repro/<area>/` that runs from the repository root, runs the scenario on every engine it names plus the Chromium control, prints what each engine did, exits with status 1 while the bug exists, and exits 0 when fixed. The coordinator attaches this file to the issue, so it must need no other file: it writes every page, test, config, and fixture file it uses at run time, copies shared helpers into itself instead of importing them, never names the run directory or your home directory, and stays under 40,000 characters. Copy it alone into an empty directory under `<run>/repro/<area>/`, run the copy from the repository root, and confirm it fails for the stated reason.
+- Do not change a script after you report it: the coordinator copies it when it sees your candidate. To fix a reported repro, write a new script and append a new candidate.
 
 ## Output
 

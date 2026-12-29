@@ -10,7 +10,7 @@ metadata:
 
 Find as many real, user-hittable engine bugs as the budget allows, with a reproduction for each one. The main targets are the engines (`@e2e-dev/web`, `@e2e-dev/electron`, `@e2e-dev/mobile`, and the others) and the [`e2e-browser`](https://github.com/e2e-inc/e2e-browser) Firefox and WebKit CDP builds that `packages/web/browsers.json` pins. Every finding names the repository that owns the defect: `e2e` or `e2e-browser`.
 
-This version is **local only**: it writes a report under the run directory and never files issues, opens PRs, or posts anywhere. Hand the report to the human.
+This version is **local only**: it writes a report under the run directory and never files issues, opens PRs, or posts anywhere. Hand the report to the human. Each finding in the report carries its full repro script, so a finding filed as an issue keeps a repro that runs without the run directory.
 
 ## 1. Budget and scope
 
@@ -66,9 +66,9 @@ Workers append candidates to `$run/workers/<area>.jsonl`. The deadline ends disc
 node "$ledger" pending "$run"
 ```
 
-`pending` prints each candidate not yet reviewed, with a `ref` such as `input:3`, and the current `stop` value. A `sameSource` list names the accepted findings and other candidates that cite the same `repo` and `source`. Workers report faster than one coordinator can re-run repros one by one, so start the `repro` commands of all pending candidates at once, each in its own background shell, and review each one as its run ends. Run repros one at a time when they share a fixture project directory (each CLI run rewrites its `.e2e/` output) or one simulator, emulator, or desktop session. For each candidate:
+`pending` prints each candidate not yet reviewed, with a `ref` such as `input:3`, and the current `stop` value. A `sameSource` list names the accepted findings and other candidates that cite the same `repo` and `source`. `pending` also copies each candidate's repro script alone into an empty directory under `$run/verify/` and prints the command that runs the copy as `verify`. That copy is the script that the report attaches, and running it proves that it needs no other file. When a repro is malformed, longer than 40,000 characters, or names the run or home directory, `pending` prints `verifyError` instead. Workers report faster than one coordinator can re-run repros one by one, so start the `verify` commands of all pending candidates at once, each in its own background shell, and review each one as its run ends. Run them one at a time when they share one simulator, emulator, or desktop session. For each candidate:
 
-1. Read the result of its `repro` run. It must still show the `actual` behavior on the engines it lists. For a browser difference, it must also show the Chromium control behaving as expected.
+1. Read the result of its `verify` run. It must still show the `actual` behavior on the engines it lists. For a browser difference, it must also show the Chromium control behaving as expected. A copy that fails because it needs a file beside the original is not a reproduction: reject the candidate, and tell the worker, if it still runs, to append a corrected candidate.
 2. Check the owner. `e2e-browser` needs evidence below `packages/web`: a raw CDP exchange against the `e2e-browser-cdp` executable that differs from Chromium's, or a cited line in the e2e-browser checkout that causes it. Otherwise the owner is `e2e`, including browser-specific branches in `packages/web` that handle Firefox or WebKit wrongly.
 3. Read the cited `source` line and the owning docs or tests. It must be the line whose change would fix the defect. If it only shows the symptom, find the cause and correct `source`, or reject the candidate when you cannot. Reject intended behavior, behavior that matches Playwright or the docs, documented limits (for example the WebKit time zone note in `docs/reference/web.mdx`), planted bugs in benchmark or testbed apps, missing optional dependencies, sandbox or network failures, and code-only speculation.
 4. Check it against the accepted findings, starting with its `sameSource` entries: a second symptom of one cause is a duplicate, even when another area found it. Set the severity yourself: 1 (cosmetic) to 5 (data loss, wrong pass/fail result, security invariant broken).
@@ -89,7 +89,7 @@ Overwrite `reviewed.jsonl` before each `accept` with only the rows you just conf
 - `engine`: the engines that show the bug, comma-separated: `web-chromium`, `web-firefox`, `web-webkit`, `electron`, `mobile-ios`, `mobile-android`, `desktop`, or a remote engine name.
 - `proof`: `Test` (a script against built `dist/` or raw CDP) or `CLI` (the built `e2e` binary).
 
-The ledger rejects missing fields, sources that are not committed, bad lines, line 1, an e2e-browser checkout at the wrong tag, private paths, and credentials. It records a repeated title within a repository and area as a duplicate. When no candidate is pending, wait for a worker to report or finish. When the deadline passes, stop the workers and finish reviewing what they appended. When the count limit fires, stop the workers; `accept` admits nothing more.
+`accept` stores the staged copy of each repro script with the finding. The ledger rejects missing fields, sources that are not committed, bad lines, line 1, an e2e-browser checkout at the wrong tag, a repro that is not `node <run>/repro/<area>/<name>.mjs`, private paths, and credentials in the other fields. It records a repeated title within a repository and area as a duplicate. When no candidate is pending, wait for a worker to report or finish. When the deadline passes, stop the workers and finish reviewing what they appended. When the count limit fires, stop the workers; `accept` admits nothing more.
 
 ## 5. Finish
 
@@ -98,4 +98,4 @@ node "$ledger" finish "$run"                     # after a limit fires
 node "$ledger" finish "$run" --reason "<why>"    # custom condition or early stop
 ```
 
-This freezes the register and writes `findings.md` (accepted findings, then rejected candidates with reasons, then unreviewed ones), `findings.csv`, and `findings.jsonl` in `$run`. Report the e2e revision and the e2e-browser version, the areas and engines covered and not covered, the stop reason, the accepted counts per repository, the rejected count, a severity-sorted list of titles, and the path of `findings.md`. Leave the run directory in place.
+This freezes the register and writes `findings.md` (accepted findings, each with its repro script inline, then rejected candidates with reasons, then unreviewed ones), `findings.csv`, and `findings.jsonl` (with the script in `script`) in `$run`. A human who files a finding as an issue can copy its section of `findings.md`, so that the issue carries the repro. Report the e2e revision and the e2e-browser version, the areas and engines covered and not covered, the stop reason, the accepted counts per repository, the rejected count, a severity-sorted list of titles, and the path of `findings.md`. Leave the run directory in place.
