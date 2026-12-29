@@ -43,6 +43,7 @@ import { resolveExpression } from './locate.ts';
 import { stopProviderRecording, type ProviderRecording } from './provider-recording.ts';
 import { launchArgumentList, launchArgumentsForOpen, type ResolvedLaunchArguments } from './launch-arguments.ts';
 import {
+  holdsOneLine,
   isWithin,
   keyboardElementsTop,
   keyboardBand,
@@ -255,6 +256,7 @@ interface NodeBinding {
   readonly originUnknown: boolean;
   readonly captureViewport: ViewportSize | undefined;
   readonly takesText: boolean;
+  readonly oneLine: boolean;
   readonly ordinal: number;
   readonly lookalikes: number;
   readonly read: ScreenRead;
@@ -1875,6 +1877,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       originUnknown: snapshot.originUnknown,
       captureViewport: snapshot.screen,
       takesText: mayTakeText(entry.node),
+      oneLine: holdsOneLine(entry),
       ordinal: place?.ordinal ?? -1,
       lookalikes: place?.group.length ?? 0,
       refsGeneration: snapshot.refsGeneration,
@@ -2236,6 +2239,9 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
         case 'fill':
         case 'clear': {
           const text = action.kind === 'fill' ? action.value : '';
+          if (target.oneLine && /[\r\n]/.test(text)) {
+            throw unsupported(`agent-device cannot fill a line break into single-line field node ${target.id}: the device would press Return, which moves focus or submits the form. Remove the line break, and press Enter on the field to submit.`);
+          }
           const provider = this.device?.client?.leaseProvider;
           const paced = this.options.platform === 'ios' && (provider === undefined || !PROVIDER_TEXT_BACKENDS.has(provider))
             && action.kind === 'fill' && !action.sensitive && !target.node.states?.secure && /^\d{2,}$/.test(text);

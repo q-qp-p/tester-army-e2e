@@ -394,7 +394,9 @@ waits out the budget before the next action lands on it.
 
 `fill` and `clear` on a field that is missing, changed its security state, or
 was captured incompletely return `NODE_STALE` before typing, then retry after
-a fresh observation. Non-input targets return `UNSUPPORTED_CAPABILITY`. An
+a fresh observation. Non-input targets return `UNSUPPORTED_CAPABILITY`, as
+does a `fill` value with a line break on an iOS single-line text, search, or
+secure field, where typing it would press Return. Nothing is sent. An
 iOS `other`, the type of an element the platform did not classify, is typed
 into when it holds a value or only text, as a custom-drawn field (Compose
 Multiplatform, Flutter) can.

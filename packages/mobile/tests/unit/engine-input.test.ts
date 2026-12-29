@@ -66,6 +66,21 @@ describe('input freshness', () => {
     expect(h.fake.methods()).not.toContain('interactions.fill');
   });
 
+  it.each([
+    ['text-field', 'abc\n', 'UNSUPPORTED_CAPABILITY', undefined],
+    ['text-view', 'line1\nline2', 'filled', { ref: '@e20', text: 'line1\nline2' }],
+  ] as const)('fills a line break into an iOS %s only when it holds several lines as typing starts', async (type, value, outcome, sent) => {
+    const h = harness();
+    await openHandle(h);
+    h.fake.respond('capture.snapshot', () => form(237, { type: 'text-view' }));
+    const field = await observed(h, 'Account');
+    h.fake.respond('capture.snapshot', () => form(237, { type }));
+    const result = await h.handle.perform!(field.ref, { kind: 'fill', value, sensitive: false }, { ...operation(), origin: 'test' })
+      .then(() => 'filled', (error: unknown) => (error as EngineError).code);
+    expect(result).toBe(outcome);
+    expect(h.fake.lastArgs('interactions.fill')).toEqual(sent);
+  });
+
   const unclassified = (field: Partial<RawNode>, inside?: RawNode) => {
     const snapshot = form(237, { type: 'Other', ...field });
     return inside === undefined ? snapshot : { ...snapshot, nodes: [...snapshot.nodes, inside] };

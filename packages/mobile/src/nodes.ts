@@ -77,6 +77,7 @@ const ROLE_MAP: Readonly<Record<string, string>> = {
 
 const SECURE_KINDS = new Set(['secure-text-field', 'securetextfield', 'password-field']);
 const TEXT_INPUT_ROLES = new Set(['textbox', 'searchbox', 'combobox']);
+const SINGLE_LINE_KINDS = new Set(['text-field', 'textfield', 'search-field', 'secure-text-field', 'securetextfield']);
 
 export function mayTakeText(node: SemanticNode): boolean {
   if (node.role === undefined) return false;
@@ -85,6 +86,10 @@ export function mayTakeText(node: SemanticNode): boolean {
   if (node.value !== undefined) return true;
   const children = node.children ?? [];
   return children.length > 0 && children.every((child) => child.role === 'text' && child.children === undefined);
+}
+
+export function holdsOneLine(entry: ProjectedNode): boolean {
+  return SINGLE_LINE_KINDS.has(entry.kind);
 }
 
 const FIELD_ROLES: ReadonlySet<string> = new Set(['textbox', 'searchbox']);
