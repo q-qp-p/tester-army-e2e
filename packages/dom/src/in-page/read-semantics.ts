@@ -3063,15 +3063,19 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (truncated || walked.has(el)) return;
     walked.add(el);
     const tag = tagOf(el).toLowerCase();
-    if (SKIP_TAGS.indexOf(tag) !== -1) return;
+    if (tag !== 'frame' && tag !== 'frameset' && SKIP_TAGS.indexOf(tag) !== -1) return;
     const style = styleOf(el);
     const place = modal === undefined ? 'inside' : modal.placeOf(el);
     if (place === 'outside') return;
     if ((place === 'ancestor' ? hidesSubtreeOfModal(el, style) : hidesSubtree(el, style)) || slotPathOf(el, modal).dropped) return;
+    if (tag === 'frameset') {
+      for (const child of childrenOf(el)) walk(child, parent);
+      return;
+    }
     const hidden = isHidden(el);
-    if (hidden && (tag === 'iframe' || tag === 'select')) return;
+    if (hidden && (tag === 'iframe' || tag === 'frame' || tag === 'select')) return;
 
-    if (tag === 'iframe') {
+    if (tag === 'iframe' || tag === 'frame') {
       if (nodes.length >= maxNodes) {
         truncated = true;
         return;
