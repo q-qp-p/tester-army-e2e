@@ -431,12 +431,11 @@ list.
 
 ## Security
 
-The app runs in an isolated environment, password fields are never read, and a window that leaves your app's
-directory for another local file is not observed or captured. For those
-windows, `app.logs`, `screen.logs`, and `app.errors` also skip page-authored
-console and uncaught-error events, while renderer crashes are still reported.
-During each test the main process listens on an unauthenticated loopback port
-for `app.evaluate()`. See [Security](/reference/electron#security) for the
+The app runs in an isolated environment and password fields are never read.
+A window that leaves your app's directory for another local file is
+observed, captured, and logged like any other page. During each test the
+main process listens on an unauthenticated loopback port for
+`app.evaluate()`. See [Security](/reference/electron#security) for the
 details.
 
 ## Limits

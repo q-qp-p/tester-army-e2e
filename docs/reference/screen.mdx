@@ -559,7 +559,7 @@ const header = await screen.screenshot({ clip: { x: 0, y: 0, width: 1280, height
 | `INVALID_ARGUMENT` | An unknown option, a `clip` that is not a rectangle with a positive size, or a `clip` with nothing inside the viewport or page. |
 | `UNSUPPORTED_CAPABILITY` | The engine takes no screenshots, `fullPage` on an engine that can't capture beyond the viewport, `clip` on an engine without `observe` or whose screenshot is not a PNG, or on Electron a full page more than 16384 image pixels on a side (clip it). |
 | `ACTION_FAILED` | In Chromium, the page stayed too busy to capture, such as in a long script or a third-party widget that never answers, until the action timeout. |
-| `POLICY_DENIED` | On Electron, the window loaded another document while the screenshot was taken, or shows a local file outside the app's directory. |
+| `POLICY_DENIED` | On Electron, the window loaded another document while the screenshot was taken. |
 | `ENGINE_FAILURE` | The capture failed. |
 
 <Note>
@@ -1753,7 +1753,7 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 | `LOCATOR_AMBIGUOUS` | More than one match. |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | The scroll or the capture failed or timed out, as on a web match that never stops animating. |
 | `UNSUPPORTED_CAPABILITY` | The engine takes no screenshots, or writes one that is not a PNG. |
-| `POLICY_DENIED` | On Electron, the window loaded another document while the screenshot was taken, or shows a local file outside the app's directory. |
+| `POLICY_DENIED` | On Electron, the window loaded another document while the screenshot was taken. |
 
 #### `count`
 
