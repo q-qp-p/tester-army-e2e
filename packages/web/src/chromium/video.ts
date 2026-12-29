@@ -24,6 +24,15 @@ function bounded<T>(answer: Promise<T>): Promise<T> {
   return withTimeout(answer, CDP_TIMEOUT_MS, () => new Error('the browser did not answer a screencast command'));
 }
 
+async function viewportOf(session: Session): Promise<ViewportSize> {
+  const { frameTree } = await bounded(session.send('Page.getFrameTree'));
+  const { executionContextId } = await bounded(session.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'e2e-video' }));
+  const { result } = await bounded(session.send('Runtime.evaluate', { expression: '[innerWidth, innerHeight]', contextId: executionContextId, returnByValue: true }));
+  const [width, height] = Array.isArray(result.value) ? result.value as unknown[] : [];
+  if (typeof width !== 'number' || typeof height !== 'number' || !(width > 0 && height > 0)) throw new Error('the page did not report its viewport size');
+  return { width, height };
+}
+
 export class VideoRecorder {
   private ffmpeg: string | undefined;
   private current: Segment | undefined;
@@ -81,11 +90,10 @@ export class VideoRecorder {
   private async begin(session: Session): Promise<void> {
     if (this.ffmpeg === undefined || this.current?.session === session) return;
     await this.end(false);
-    let size = this.options.size;
-    if (size === undefined) {
+    const size = this.options.size ?? await viewportOf(session).catch(async () => {
       const { cssVisualViewport } = await bounded(session.send('Page.getLayoutMetrics'));
-      size = { width: cssVisualViewport.clientWidth, height: cssVisualViewport.clientHeight };
-    }
+      return { width: cssVisualViewport.clientWidth, height: cssVisualViewport.clientHeight };
+    });
     const width = Math.max(2, Math.floor(size.width / 2) * 2);
     const height = Math.max(2, Math.floor(size.height / 2) * 2);
     mkdirSync(this.dir, { recursive: true });

@@ -1336,6 +1336,27 @@ echo libvpx-vp9
     await expect(recorder.stop()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('could not be finalized') });
   });
 
+  it.skipIf(process.platform === 'win32')('sizes a default recording to the whole viewport when the page shows a scrollbar', async () => {
+    const binaries = new Ffmpeg();
+    const fake = path.join(dir, 'fake-ffmpeg.mjs');
+    await writeFile(fake, `#!/usr/bin/env node
+import { writeFileSync } from 'node:fs';
+const out = process.argv.at(-1);
+writeFileSync(out + '.args', JSON.stringify(process.argv.slice(2)));
+process.stdin.resume();
+process.stdin.on('end', () => writeFileSync(out, 'webm-data'));
+`, { mode: 0o755 });
+    vi.spyOn(binaries, 'ensure').mockResolvedValue(fake);
+    await session.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 600, deviceScaleFactor: 1, mobile: false });
+    await navigate(session, 'data:text/html,<style>::-webkit-scrollbar{width:16px}</style><body style="height:2000px">');
+    expect(await evaluate('innerWidth - document.documentElement.clientWidth')).toBe(16);
+    const recorder = new VideoRecorder(dir, binaries);
+    await recorder.arm(session);
+    await recorder.stop();
+    const args = JSON.parse(await readFile(path.join(dir, 'video.webm.args'), 'utf8')) as string[];
+    expect(args[args.indexOf('-vf') + 1]).toContain('pad=800:600:');
+  });
+
   it.skipIf(process.platform === 'win32')('feeds repeat frames before stop() while idle and gates idle ticks under stdin backpressure', async () => {
     const binaries = new Ffmpeg();
     const fake = path.join(dir, 'fake-ffmpeg.mjs');
