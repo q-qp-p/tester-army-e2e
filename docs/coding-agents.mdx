@@ -195,7 +195,9 @@ The terminal prints the path of a [trace page](/debugging#traces) under each
 failure (`❯ trace .e2e/results/<test>/trace.md`). The agent reads `trace.md`
 rather than the raw `report.json`: it has the failing line, every step's
 target and outcome, console errors, failed network requests, the agent's
-last turns, and the screen at failure.
+last turns, and the screen at failure. A test's page is written when the
+test finishes, so during a long run the agent can read a failure from
+`.e2e/results/` before the run ends.
 
 - **A screen that isn't in the trace.** The agent opens that URL in a
   session instead of walking the flow again.

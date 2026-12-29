@@ -1299,6 +1299,10 @@ trace: 'on', // default: 'retain-on-failure'
   [test's directory](#what-a-run-captures) under `<output>/results/`.
 - It works on every engine. [What a trace page holds](#what-a-trace-page-holds)
   lists its parts, and [Debugging](/debugging#traces) shows one.
+- e2e writes a test's page when the test finishes, after its last retry, so
+  you can read it while the run is still going. A serial group's pages come
+  when the group finishes. Until the run ends, the page's last line says the
+  run was still going, because `report.json` isn't written yet.
 
 #### `video`
 

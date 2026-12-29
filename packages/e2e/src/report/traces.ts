@@ -3,7 +3,7 @@ import path from 'node:path';
 import { displayPath } from '@e2e-dev/core/lib/internal/paths';
 import { resultSegment } from '../run/result-paths.ts';
 import type { Report1Document, ReportExplore, ReportResult } from './build.ts';
-import { renderTracePage } from './failure-text.ts';
+import { renderTracePage, type TracePageReport } from './failure-text.ts';
 import { outcome, type Outcome } from './outcome.ts';
 import { posixRelative, writeTextReport } from './write.ts';
 
@@ -13,7 +13,11 @@ export function isExploreVerdict(final: Outcome, explore: ReportExplore): boolea
   return final.final.error?.code === 'ASSERTION_FAILED' && explore.findings.some((finding) => finding.kind === 'issue');
 }
 
-function tracedResults(report: Report1Document, traced: ReadonlySet<string>): ReportResult[] {
+interface TraceReport {
+  readonly run: TracePageReport['run'] & Pick<Report1Document['run'], 'serialGroups' | 'results' | 'explore'>;
+}
+
+function tracedResults(report: TraceReport, traced: ReadonlySet<string>): ReportResult[] {
   const explore = report.run.explore;
   const serialGroups = new Map(report.run.serialGroups.map((group) => [group.id, group]));
   return report.run.results.filter((result) => {
@@ -27,11 +31,12 @@ export interface WriteTracePagesOptions {
   readonly resultsRoot: string;
   readonly publishedResultsRoot?: string;
   readonly cacheDir?: string | undefined;
+  readonly running?: boolean | undefined;
 }
 
 const TRACE_PAGE = 'trace.md';
 
-export async function writeTracePages(report: Report1Document, traced: ReadonlySet<string>, options: WriteTracePagesOptions): Promise<TracePages> {
+export async function writeTracePages(report: TraceReport, traced: ReadonlySet<string>, options: WriteTracePagesOptions): Promise<TracePages> {
   const relative = (absolute: string): string => posixRelative(options.projectRoot, absolute);
   const serialGroups = new Map(report.run.serialGroups.map((group) => [group.id, group]));
   const readArtifact = (reportPath: string): string | undefined => {
@@ -51,6 +56,7 @@ export async function writeTracePages(report: Report1Document, traced: ReadonlyS
       pageDir: dir,
       readArtifact,
       ...(options.cacheDir === undefined ? {} : { cacheDir: displayPath(options.projectRoot, options.cacheDir) }),
+      running: options.running,
     });
     await writeTextReport(file, page);
     pages.set(result.id, relative(path.join(publishedResults, dir, TRACE_PAGE)));

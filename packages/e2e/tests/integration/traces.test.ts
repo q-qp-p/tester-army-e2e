@@ -1,11 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { E2EConfig } from '../../src/index.ts';
 import type { RunEvent } from '../../src/run/events.ts';
 import { createFakeEngine, FAKE_APP_URL } from '../helpers/fake-engine.ts';
 import { assertValidReport } from '../helpers/report-schema.ts';
-import { runProject } from '../helpers/run-project.ts';
+import { runProject, runProjectWithConfigFile, workerFakeConfigSource } from '../helpers/run-project.ts';
 
 const SUITE = `import { test, expect } from 'e2e';
 
@@ -410,6 +410,92 @@ test('fails', async ({ screen }) => {
       expect(await traced({ trace: 'on' })).toEqual(['fails', 'passes']);
       expect(await traced({ retries: 1, trace: 'off' }, { trace: 'on-first-retry' })).toEqual(['fails']);
       expect(await traced({ trace: 'on-first-retry' })).toEqual([]);
+    },
+    60_000,
+  );
+
+  it(
+    "writes each test's page once the test is finished, a serial group's with its last member, where a later test of the same run reads them, and tells the same again when the run ends",
+    async () => {
+      const suite = `import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { test, expect } from 'e2e';
+
+test('fails first', async ({ screen }) => {
+  await screen.navigate('/');
+  throw new Error('nope');
+});
+
+test.describe('group', { serial: true }, () => {
+  test('fails in a group', async ({ screen }) => {
+    await screen.navigate('/');
+    throw new Error('nope');
+  });
+  test('is skipped after it', async () => {});
+});
+
+test('reads the pages of the tests before it', async () => {
+  const results = path.join('.e2e', 'results');
+  const pages = () => readdirSync(results).map((name) => path.join(results, name, 'trace.md')).filter((file) => existsSync(file));
+  await expect.poll(() => pages().length, { timeout: 20_000 }).toBe(3);
+  writeFileSync('pages-during-the-run.json', JSON.stringify(pages().map((file) => [file, readFileSync(file, 'utf8')])));
+});
+`;
+      const { outcome, project } = await runProjectWithConfigFile({ 'tests/early.e2e.ts': suite }, { configSource: workerFakeConfigSource(1) });
+      try {
+        const reader = outcome.report.run.results.at(-1)!;
+        expect(outcome.report.run.results.map((result) => result.status), JSON.stringify(reader.attempts.at(-1)?.error)).toEqual(['failed', 'failed', 'skipped', 'passed']);
+        const during = JSON.parse(readFileSync(path.join(project.dir, 'pages-during-the-run.json'), 'utf8')) as [string, string][];
+        const told = during.map(([file, text]) => ({ during: text.split('\n'), after: readFileSync(path.join(project.dir, file), 'utf8').split('\n') }));
+        expect(told.map((page) => page.after[0]!).toSorted()).toEqual(['# ✗ fails first', '# ✗ group › fails in a group', '# ✗ group › is skipped after it']);
+        for (const page of told) {
+          expect(page.during.at(-2)).toMatch(/ · written while the run was still going; `report\.json` has the whole run once it ends<\/sub>$/);
+          expect(page.after.at(-2)).toMatch(/ · the whole run is in `report\.json`<\/sub>$/);
+          expect(page.during.slice(0, -2)).toEqual(page.after.slice(0, -2));
+        }
+      } finally {
+        project.cleanup();
+      }
+    },
+    60_000,
+  );
+
+  it(
+    'carries on when a page cannot be written while the run is going: one notice, and the test after it still runs',
+    async () => {
+      const suite = `import { mkdirSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'e2e';
+
+for (const title of ['fails with its page path taken', 'fails the same way']) {
+  test(title, async ({ screen }) => {
+    await screen.navigate('/');
+    const results = path.join('.e2e', 'results');
+    for (const name of readdirSync(results)) mkdirSync(path.join(results, name, 'trace.md', 'in-the-way'), { recursive: true });
+    throw new Error('nope');
+  });
+}
+
+test('runs after them', async ({ screen }) => {
+  await screen.navigate('/');
+});
+`;
+      const events: RunEvent[] = [];
+      const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      try {
+        const { outcome, project } = await runProjectWithConfigFile(
+          { 'tests/blocked.e2e.ts': suite },
+          { configSource: workerFakeConfigSource(1), runOptions: { onEvent: (event) => void events.push(event) } },
+        );
+        project.cleanup();
+        expect(outcome.report.run.results.map((result) => result.status)).toEqual(['failed', 'failed', 'passed']);
+        expect([outcome.status, outcome.exitCode, outcome.report.run.errors]).toEqual(['failed', 1, []]);
+        const notices = events.flatMap((event) => (event.type === 'notice' ? [event.message] : []));
+        expect(notices).toEqual([expect.stringMatching(/^a trace page could not be written while the run was going: /)]);
+        expect(stderr.mock.calls.map(([text]) => text)).toEqual([expect.stringMatching(/^e2e: the trace pages could not be written: /)]);
+      } finally {
+        stderr.mockRestore();
+      }
     },
     60_000,
   );
