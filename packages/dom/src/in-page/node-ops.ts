@@ -626,6 +626,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     return editingHost(active) === host;
   };
   const unfocusableHost = (host: Element): boolean => getComputedStyle(host).display === 'contents';
+  const focusFrameOf = (target: Element): void => {
+    const doc = ownerDocOf(target);
+    const view = doc.defaultView ?? window;
+    if (view !== view.parent && !doc.hasFocus()) view.focus();
+  };
   const keepsInput = (host: Element): boolean => {
     if (focusInHost(host)) return true;
     if (!unfocusableHost(host)) return false;
@@ -1119,6 +1124,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       }
       prevRoot.removeEventListener('focus', onFocus, true);
       if (holdsFocus(target)) {
+        focusFrameOf(target);
         if (resetSelection && !wasFocused && isInput(target)) {
           try {
             target.setSelectionRange(0, 0);
@@ -1177,6 +1183,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (!focusInHost(host) && !selectsUnfocused) return 'lostFocus';
       if (field) return 'held';
       if (!focusInHost(host)) (doc.defaultView ?? window).focus();
+      else focusFrameOf(host);
       const range = doc.createRange();
       range.selectNodeContents(target);
       const selection = doc.getSelection();
