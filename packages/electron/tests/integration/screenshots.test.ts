@@ -83,7 +83,7 @@ describe('the part of the page captured', () => {
     expect(await screen.evaluate(() => scrollY)).toBe(2500);
   });
 
-  it('shows the agent the part of the page a scrolled window shows, one image pixel per CSS pixel, on a dense display', async () => {
+  it('shows the agent the part of the page a scrolled, zoomed window shows, one image pixel per CSS pixel, on a dense display', async () => {
     const images: Uint8Array[] = [];
     const model = scriptedModel<ToolResultPart>(({ prompt }) => {
       const results = prompt.filter((message) => message.role === 'tool').flatMap((message) => (typeof message.content === 'string' ? [] : message.content));
@@ -114,6 +114,8 @@ describe('the part of the page captured', () => {
     await using context = await pageApp(RED_THEN_GREEN, { width: 400, height: 300, scale: 2 }, { agents: { default: { model } } });
     await context.app.open();
 
+    await context.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(2));
+    await expect.poll(() => context.screen.evaluate(() => devicePixelRatio)).toBe(4);
     await context.screen.evaluate(() => scrollTo(0, 2500));
     const size = await context.screen.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     await context.agent.act('Look at the window');

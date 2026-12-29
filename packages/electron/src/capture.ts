@@ -40,7 +40,8 @@ async function captureViewport(window: AppWindow, scale: 'css' | 'device'): Prom
   if (scale === 'css') {
     const [{ cssVisualViewport: scrolled }, { width, height }, ratio] = await Promise.all([page.session.send('Page.getLayoutMetrics'), page.evaluate(viewportSize), page.evaluate(pixelRatio)]);
     logicalWidth = width;
-    if (ratio !== 1) clip = { x: scrolled.pageX, y: scrolled.pageY, width, height, scale: 1 / ratio };
+    const zoom = scrolled.zoom ?? 1;
+    if (ratio !== 1) clip = { x: scrolled.pageX * zoom, y: scrolled.pageY * zoom, width: width * zoom, height: height * zoom, scale: 1 / ratio };
   }
   const { data } = await page.captured(() => page.session.send('Page.captureScreenshot', { format: 'png', ...(clip === undefined ? {} : { clip }) }));
   return { image: Buffer.from(data, 'base64'), ...(logicalWidth === undefined ? {} : { logicalWidth }) };
