@@ -165,6 +165,12 @@ async function chromiumSandboxProblem(env: NodeJS.ProcessEnv, headed: boolean, s
   }
 }
 
+function hasDisplayServer(env: Env): boolean {
+  if (env['DISPLAY'] || env['WAYLAND_DISPLAY']) return true;
+  const runtime = env['XDG_RUNTIME_DIR'];
+  return env['WAYLAND_DISPLAY'] === undefined && !!runtime && statSync(path.join(runtime, 'wayland-0'), { throwIfNoEntry: false })?.isSocket() === true;
+}
+
 export async function browserCheck(
   name: BrowserName,
   env: NodeJS.ProcessEnv,
@@ -175,6 +181,9 @@ export async function browserCheck(
 ): Promise<EngineDoctorCheck[]> {
   const problem = launchSupportProblem(name, headed);
   if (problem !== undefined) return [{ id: 'browser', status: 'fail', message: problem }];
+  if (headed && process.platform === 'linux' && !hasDisplayServer(env)) {
+    return [{ id: 'browser', status: 'fail', message: `headed ${name} needs a display server on Linux, but DISPLAY and WAYLAND_DISPLAY are unset; run headless or under xvfb-run` }];
+  }
   const build = browserBuild(name, env, headed);
   if (build === undefined) return [{ id: 'browser', status: 'fail', message: unsupportedPlatform(name) }];
   if (!await isInstalled(name)) {

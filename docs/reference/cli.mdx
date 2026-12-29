@@ -1571,7 +1571,7 @@ bunx e2e doctor --target web --headed
 | --- | --- |
 | `--config <path>` | As for [`run`](#flags). |
 | `--target <ids>` | Checks only these targets. As for [`run`](#flags). |
-| `--headed` | Checks for what a headed run needs, such as the full Chromium build. Firefox and WebKit are headless only. |
+| `--headed` | Checks for what a headed run needs, such as the full Chromium build and, on Linux, a display server. Firefox and WebKit are headless only. |
 | `--check-model` | Calls each agent's model, and its judge when that is a different model, once with a short prompt and the agent's provider options. A reply that isn't the JSON asked for, or a refusal, still counts as an answer. |
 | `--json` | Prints the `doctor-1` report instead of one line per check. |
 
