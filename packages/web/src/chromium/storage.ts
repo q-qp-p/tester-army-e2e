@@ -441,7 +441,7 @@ async function backgroundStorage(
     const session = connection.session(sessionId);
     await wait(Promise.all([
       session.send('Page.enable'),
-      session.send('Network.setBypassServiceWorker', { bypass: true }),
+      session.send('Network.setBypassServiceWorker', { bypass: true }).catch(() => undefined),
       session.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }),
       session.send('Runtime.runIfWaitingForDebugger'),
     ]));

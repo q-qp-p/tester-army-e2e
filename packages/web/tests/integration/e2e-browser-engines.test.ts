@@ -54,6 +54,7 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       if (request.url === '/gate') return void response.end(String(request.headers['x-gate']));
       if (request.url?.startsWith('/leave')) return void response.writeHead(302, { location: request.url.slice('/leave?'.length) }).end();
       if (request.url === '/echo') return void response.end(request.headers.cookie ?? '');
+      if (request.url === '/sw.js') return void response.writeHead(200, { 'content-type': 'text/javascript' }).end("addEventListener('activate', (event) => event.waitUntil(clients.claim()));");
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE);
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -254,6 +255,22 @@ describe.each(['firefox', 'webkit'] as const)('web({ browser: %j })', (browser) 
       secure.closeAllConnections();
       await new Promise((resolve) => secure.close(resolve));
     }
+  }, 60_000);
+
+  it.skipIf(!ready)('saves the storage of an origin with no open tab while a service worker controls the page', async () => {
+    await using client = await launch(web({ browser, app: { url } }));
+    const { screen } = client;
+    const other = url.replace('127.0.0.1', 'localhost');
+    await screen.navigate(`${other}/`);
+    await screen.evaluate(() => { localStorage.setItem('other', 'kept'); return null; });
+    await screen.navigate('/');
+    expect(await screen.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) await new Promise((resolve) => { navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }); });
+      return navigator.serviceWorker.controller !== null;
+    })).toBe(true);
+    expect(await (await client.storage.get()).text()).toContain(other);
   }, 60_000);
 
   it.skipIf(!ready)('tells the page and the server the same user agent, the one its users know', async () => {
