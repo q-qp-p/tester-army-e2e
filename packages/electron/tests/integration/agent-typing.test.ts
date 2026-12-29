@@ -70,7 +70,7 @@ describe('the agent typing into the focused element', () => {
     await expect(screen.getByRole('status')).toHaveText('ab');
   });
 
-  it('types into a text field, an editing host, or a listbox, and refuses a checkbox, a read-only field, or a button', async () => {
+  it('types into a text field, an editing host, a listbox, a checkbox, or a button, and refuses a read-only field', async () => {
     const typing = typingAgent();
     await using context = await launchApp(showing(`
       <input id="text" aria-label="Text">
@@ -83,18 +83,18 @@ describe('the agent typing into the focused element', () => {
     const { screen } = context;
 
     expect(await typing.typeInto(screen, context.agent, () => document.getElementById('text')?.focus(), 'a')).toContain(TYPED);
-    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('box')?.focus(), 'x')).toContain(REFUSED);
+    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('box')?.focus(), 'b')).toContain(TYPED);
     expect(await typing.typeInto(screen, context.agent, () => document.getElementById('read-only')?.focus(), 'x')).toContain(REFUSED);
-    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('editor')?.focus(), 'b')).toContain(TYPED);
-    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('list')?.focus(), 'c')).toContain(TYPED);
-    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('button')?.focus(), 'x')).toContain(REFUSED);
+    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('editor')?.focus(), 'c')).toContain(TYPED);
+    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('list')?.focus(), 'd')).toContain(TYPED);
+    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('button')?.focus(), 'e')).toContain(TYPED);
 
     await expect(screen.getByRole('textbox', { name: 'Text' })).toHaveValue('a');
-    await expect(screen.locator('#editor')).toHaveText('b');
-    await expect(screen.getByRole('status')).toHaveText('abc');
+    await expect(screen.locator('#editor')).toHaveText('c');
+    await expect(screen.getByRole('status')).toHaveText('abcde');
   });
 
-  it('types into a canvas or a widget that handles its own key input, and refuses a link, a select, or the page', async () => {
+  it('types into a canvas, a widget that handles its own key input, a link, or a select, and refuses the page', async () => {
     const typing = typingAgent();
     await using context = await launchApp(showing(`
       <canvas id="canvas" tabindex="0"></canvas>
@@ -107,11 +107,11 @@ describe('the agent typing into the focused element', () => {
 
     expect(await typing.typeInto(screen, context.agent, () => document.getElementById('canvas')?.focus(), 'a')).toContain(TYPED);
     expect(await typing.typeInto(screen, context.agent, () => document.getElementById('widget')?.focus(), 'b')).toContain(TYPED);
-    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('link')?.focus(), 'x')).toContain(REFUSED);
-    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('svg-link')?.focus(), 'x')).toContain(REFUSED);
-    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('pick')?.focus(), 'x')).toContain(REFUSED);
+    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('link')?.focus(), 'c')).toContain(TYPED);
+    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('svg-link')?.focus(), 'd')).toContain(TYPED);
+    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('pick')?.focus(), 'e')).toContain(TYPED);
     expect(await typing.typeInto(screen, context.agent, () => document.querySelector<HTMLElement>(':focus')?.blur(), 'x')).toContain(REFUSED);
 
-    await expect(screen.getByRole('status')).toHaveText('ab');
+    await expect(screen.getByRole('status')).toHaveText('abcde');
   });
 });

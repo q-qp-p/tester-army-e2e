@@ -136,10 +136,11 @@ describe('controls', () => {
   it('sets nothing on a select or date field the app replaces on focus', async () => {
     await using context = await launchApp(oneWindow(`<title>Page</title>
       <select aria-label="Replaced"><option value="a">A</option><option value="b">B</option></select>
+      <label>Region <select aria-label="Region"><option value="a">A</option><option value="b">B</option></select></label>
       <input type="date" aria-label="Due" value="2026-01-02">
       <output>No change</output>
       <script>
-        for (const label of ['Replaced', 'Due']) {
+        for (const label of ['Replaced', 'Region', 'Due']) {
           const old = document.querySelector('[aria-label="' + label + '"]');
           old.addEventListener('change', () => (document.querySelector('output').value = label + ' changed after it was replaced'));
           old.addEventListener('focus', () => old.replaceWith(old.cloneNode(true)), { once: true });
@@ -149,11 +150,24 @@ describe('controls', () => {
     const { screen } = context;
 
     await expect(screen.getByRole('combobox', { name: 'Replaced' }).selectOption({ value: 'b' })).rejects.toThrow('selectOption: the node went away while the input was sent');
+    await expect(screen.locator('label').selectOption({ value: 'b' })).rejects.toThrow('selectOption: the node went away while the input was sent');
     await expect(screen.getByLabel('Due').fill('2026-03-04')).rejects.toThrow('fill: the node went away while the input was sent');
 
     await expect(screen.getByRole('combobox', { name: 'Replaced' })).toHaveValue('a');
+    await expect(screen.getByRole('combobox', { name: 'Region' })).toHaveValue('a');
     await expect(screen.getByLabel('Due')).toHaveValue('2026-01-02');
     await expect(screen.getByRole('status')).toHaveText('No change');
+  });
+
+  it('selects through a visible label the hidden select it names', async () => {
+    await using context = await launchApp(oneWindow(`<title>Page</title>
+      <label>Size <select style="display: none"><option value="s">Small</option><option value="m">Medium</option></select></label>`));
+    await context.app.open();
+    const { screen } = context;
+
+    await screen.locator('label').selectOption({ value: 'm' }, REFUSAL_WAIT);
+
+    await expect(screen.locator('select')).toHaveValue('m');
   });
 
   it('suggests { value } for a select option named by its value', async () => {

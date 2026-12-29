@@ -157,7 +157,7 @@ export async function swipeWindow(context: ActionContext, window: AppWindow, act
 
 export async function typeText(context: ActionContext, window: AppWindow, text: string, replace: boolean, budget: Budget): Promise<void> {
   const { keyboard } = window.page;
-  if (!(await context.devtools.focusedTakesText(window.page))) throw notActionable('nothing that takes text has keyboard focus; tap the field first');
+  if (!(await context.devtools.focusedTakesText(window.page, replace))) throw notActionable('nothing that takes text has keyboard focus; tap the field first');
   if (replace) {
     await withModifiers(budget, window, ['ControlOrMeta'], () => budget.send(() => keyboard.press('A')));
     await budget.send(() => keyboard.press('Delete'));
@@ -375,7 +375,12 @@ async function press(step: Step, action: ActionOf<'press'>): Promise<void> {
 async function selectOption(step: Step, action: ActionOf<'selectOption'>): Promise<void> {
   const option = typeof action.value === 'string' ? { label: action.value } : action.value;
   await waitReady(step, 'checkSelect', option);
-  const outcome = await step.budget.send(() => step.devtools.callOn(step.window.page, step.backendNodeId, 'selectOption', option));
+  const { devtools, window, budget } = step;
+  const control = await devtools.followLabel(window.page, step.backendNodeId);
+  await budget.send(() => devtools.callOn(window.page, control, 'focus'));
+  const ready = await devtools.callOn(window.page, step.backendNodeId, 'checkSelect', option);
+  if (!ready.ok) throw notActionable(`the element cannot take the action: ${ready.reason}`);
+  const outcome = await budget.send(() => devtools.callOn(window.page, control, 'selectOption', option));
   if (!outcome.ok) throw notActionable(outcome.reason);
 }
 
@@ -407,10 +412,10 @@ async function setInputFilePayloads(step: Step, action: ActionOf<'setInputFilePa
 }
 
 async function attachFiles(step: Step, count: number, attach: (backendNodeId: number, inDocument: boolean) => Promise<unknown>, directory = false): Promise<void> {
-  if (!(await step.devtools.callOn(step.window.page, step.backendNodeId, 'isFileInput'))) return await chooseFiles(step, count, attach, directory);
+  if ((await step.devtools.callOn(step.window.page, step.backendNodeId, 'fileInputState', count)).kind === 'chooser') return await chooseFiles(step, count, attach, directory);
   await waitReady(step, 'checkFileInput');
-  const takes = await step.devtools.callOn(step.window.page, step.backendNodeId, 'takesFiles', count);
-  if (!takes.ok) throw new TestError('INVALID_ARGUMENT', `setInputFiles: ${takes.reason}`);
+  const takes = await step.devtools.callOn(step.window.page, step.backendNodeId, 'fileInputState', count);
+  if (takes.kind === 'invalid') throw new TestError('INVALID_ARGUMENT', `setInputFiles: ${takes.reason}`);
   await checkFolderUpload(step, step.backendNodeId, count, directory);
   if (count === 0) await step.budget.send(() => step.devtools.callOn(step.window.page, step.backendNodeId, 'clearFiles', true));
   else await step.budget.send(() => attach(step.backendNodeId, true));
@@ -418,7 +423,7 @@ async function attachFiles(step: Step, count: number, attach: (backendNodeId: nu
 
 async function checkFolderUpload(step: Step, backendNodeId: number, count: number, directory: boolean): Promise<void> {
   if (count === 0) return;
-  const folders = await step.devtools.callOn(step.window.page, backendNodeId, 'takesDirectory');
+  const { directory: folders } = await step.devtools.callOn(step.window.page, backendNodeId, 'fileInputKind');
   if (directory && !folders) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: the file input takes no directory: it has no webkitdirectory attribute; pass the files themselves');
   if (!directory && folders) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: the file input takes a directory: it has a webkitdirectory attribute; pass the path of one directory');
 }

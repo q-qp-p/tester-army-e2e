@@ -3,15 +3,56 @@ import { writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { EngineError } from '@e2e-dev/core/engine';
-import { decodeJsonTransfer, encodeJsonTransfer, READER_INIT_SCRIPTS, readSemanticsFunction, REGISTRY_KEY, type JsonTransfer, type RawObservedNode, type SemanticMode } from '@e2e-dev/dom';
+import {
+  activeUnder,
+  decodeJsonTransfer,
+  encodeJsonTransfer,
+  mayAffectGeometry,
+  nodeOp,
+  READER_INIT_SCRIPTS,
+  readSemanticsFunction,
+  REGISTRY_KEY,
+  SECURE_FIELD_SELECTOR,
+  type JsonTransfer,
+  type RawObservedNode,
+  type SemanticMode,
+} from '@e2e-dev/dom';
 import type { Connection, Session } from '@e2e-dev/dom/cdp';
 import { closedWindow, stale } from './errors.ts';
 import { inView } from './in-page/in-view.ts';
-import { activeUnder, nodeOp, queryAll, type NodeOps } from './in-page/node-ops.ts';
+import { ownNodeOp, queryAll, type NodeOps, type OwnNodeOps } from './in-page/node-ops.ts';
 import { thrown, WORLD_NAME, type PageTarget } from './page.ts';
 
 const CALL = 'function (...args) { return this(...args); }';
-const NODE_OP = nodeOp.toString();
+const OWN_OPS: Record<keyof OwnNodeOps, true> = {
+  checkConnected: true,
+  checkEnabled: true,
+  hitTest: true,
+  checkStable: true,
+  scrollIntoView: true,
+  focus: true,
+  blur: true,
+  checkEditable: true,
+  setValue: true,
+  selectContents: true,
+  followLabel: true,
+  checkControlEnabled: true,
+  readChecked: true,
+  readCheckedAsLeft: true,
+  watchChecked: true,
+  checkFileInput: true,
+  isNativeRadio: true,
+};
+const NODE_OP = `(() => {
+  const readSemanticsFunction = ${readSemanticsFunction.toString()};
+  const mayAffectGeometry = ${mayAffectGeometry.toString()};
+  const SECURE_FIELD_SELECTOR = ${JSON.stringify(SECURE_FIELD_SELECTOR)};
+  const FRAME_CHANNEL = ${JSON.stringify(`e2e:${randomUUID()}`)};
+  const shared = ${nodeOp.toString()};
+  const own = ${ownNodeOp.toString()};
+  const ownOps = new Set(${JSON.stringify(Object.keys(OWN_OPS))});
+  return (node, name, args) => (ownOps.has(name) ? own : shared)(node, name, args);
+})()`;
 const IN_VIEW = inView.toString();
 const ACTIVE_UNDER = activeUnder.toString();
 
@@ -268,7 +309,7 @@ export class DevTools {
     });
   }
 
-  focusedTakesText(page: PageTarget): Promise<boolean> {
+  focusedTakesText(page: PageTarget, replacing: boolean): Promise<boolean> {
     return this.inWorld(page, async (session, executionContextId, objectGroup) => {
       const focusedUnder = async (objectId: string): Promise<string | undefined> =>
         (await session.send('Runtime.callFunctionOn', { objectId, functionDeclaration: ACTIVE_UNDER, arguments: [{ objectId }], objectGroup })).result.objectId;
@@ -289,7 +330,7 @@ export class DevTools {
         objectId: await page.script(NODE_OP, executionContextId),
         functionDeclaration: CALL,
         objectGroup,
-        arguments: [{ objectId: active }, { value: 'takesText' satisfies keyof NodeOps }, { value: [] }],
+        arguments: [{ objectId: active }, { value: 'takesText' satisfies keyof NodeOps }, { value: [replacing] }],
         returnByValue: true,
       });
       return result.value === true;

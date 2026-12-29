@@ -1,7 +1,8 @@
 import { pollCondition, withTimeout, type Deadline, type EngineCall, type ViewportPoint } from '@e2e-dev/core/engine';
+import type { Readiness } from '@e2e-dev/dom';
 import type { DevTools } from './devtools.ts';
 import { GONE, notActionable } from './errors.ts';
-import type { NodeOps, Readiness } from './in-page/node-ops.ts';
+import type { NodeOps } from './in-page/node-ops.ts';
 import type { AppWindow } from './windows.ts';
 
 export interface Box {
@@ -46,6 +47,7 @@ export async function waitReady<K extends ReadinessCheck>(target: WaitTarget, ch
     negated: false,
     evaluate: async () => {
       const state: Readiness = await target.devtools.callOn(target.window.page, target.backendNodeId, check, ...args);
+      if (!state.ok && state.final === true) throw notActionable(`the element cannot take the action: ${state.reason}`);
       if (state.ok && (check === 'checkConnected' || !(await blocked(target)))) return true;
       reason = state.ok ? 'it is inert (a modal or the app blocks it)' : state.reason;
       return false;
@@ -70,7 +72,7 @@ export async function actionablePoint(
     if (scroll && covered) await devtools.callOn(window.page, backendNodeId, 'scrollIntoView');
     else if (scroll) await session.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => devtools.callOn(window.page, backendNodeId, 'scrollIntoView'));
     let own = await contentBox(target);
-    let label = scroll && own === undefined ? await devtools.callOn(window.page, backendNodeId, 'labelPoint', true) : undefined;
+    let fallback = scroll && own === undefined ? await fallbackBox(target, true) : undefined;
     if (stable) {
       const still = await checkStable(target, reason);
       if (!still.ok) return still.reason;
@@ -81,9 +83,9 @@ export async function actionablePoint(
         if (!controlRested.ok) return controlRested.reason;
       }
       own = await contentBox(target);
-      label = undefined;
+      fallback = undefined;
     }
-    const box = own ?? pointBox(label !== undefined ? label : await devtools.callOn(window.page, backendNodeId, 'labelPoint', false));
+    const box = own ?? (fallback !== undefined ? fallback : await fallbackBox(target, false)) ?? undefined;
     if (box === undefined) return 'it has no box on screen (hidden, or empty)';
     const { cssVisualViewport: viewport } = await session.send('Page.getLayoutMetrics');
     const area = scroll || own === undefined ? { x: 0, y: 0, width: viewport.clientWidth, height: viewport.clientHeight } : await devtools.visibleBox(window.page, backendNodeId);
@@ -122,8 +124,10 @@ export async function contentBox(target: Pick<WaitTarget, 'devtools' | 'window' 
   return quads.map(boxOf).find((box) => box.width * box.height > 0);
 }
 
-function pointBox(point: ViewportPoint | null): Box | undefined {
-  return point === null ? undefined : { x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1 };
+async function fallbackBox(target: Pick<WaitTarget, 'devtools' | 'window' | 'backendNodeId'>, scroll: boolean): Promise<Box | null> {
+  const { devtools, window, backendNodeId } = target;
+  if (scroll) await devtools.callOn(window.page, backendNodeId, 'scrollIntoViewIfNeeded', true);
+  return (await devtools.callOn(window.page, backendNodeId, 'stableBox', false)).box;
 }
 
 export function whole(point: ViewportPoint): ViewportPoint {
