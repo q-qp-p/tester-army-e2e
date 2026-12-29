@@ -159,3 +159,19 @@ it('reads no bare text in the folded body of closed details, and reads it once t
   const footnote = await observe(`<div>Fees apply <details ${inline}><summary ${inline}>[1]</summary>Waived for members.</details> today.</div>`);
   expect(footnote[0]!.text).toBe('Fees apply [1] today.');
 });
+
+it('reads no default text in an edited or cleared textarea, only its current value', async () => {
+  const nodes = await observe(`
+    <label>Note <textarea id="note">Old draft</textarea></label>
+    <label>Comment <textarea id="comment">Removed draft</textarea></label>
+    <script>
+      document.getElementById('note').value = 'New text';
+      document.getElementById('comment').value = '';
+    </script>
+  `);
+  const fields = nodes.filter((node) => node.role === 'textbox');
+  expect(fields.map((node) => [node.name, node.text, node.value])).toEqual([
+    ['Note', '', 'New text'],
+    ['Comment', '', ''],
+  ]);
+});
