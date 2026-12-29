@@ -44,7 +44,7 @@ describe('opening the app', () => {
     expect(await withView.screens()).toHaveLength(1);
   });
 
-  it('lists a <webview> guest as a separate screen that reloads without its host, and gives an untitled guest or view no title of its host window', async () => {
+  it('lists a <webview> guest as a separate screen that reloads and closes without its host, and gives an untitled guest or view no title of its host window', async () => {
     const page = '<title>Host</title><webview src="data:text/html,<title>Guest</title>"></webview><webview src="data:text/html,<p>Untitled</p>"></webview>';
     await using context = await launchApp(`app.whenReady().then(() => new BrowserWindow({ show: false, webPreferences: { webviewTag: true } }).loadURL(${JSON.stringify(dataUrl(page))}));`);
     await context.app.open();
@@ -73,6 +73,12 @@ describe('opening the app', () => {
     expect(await guest.isClosed()).toBe(false);
     expect(await guest.evaluate(() => Reflect.get(window, 'kept') ?? null)).toBeNull();
     expect(await context.screen.evaluate(() => Reflect.get(window, 'kept') ?? null)).toBe(true);
+
+    await guest.close();
+
+    expect(await guest.isClosed()).toBe(true);
+    expect(await context.screens({ title: 'Guest' })).toHaveLength(0);
+    expect(await context.screen.title()).toBe('Host');
   });
 
   it('waits for a window that loads its first page late, and lists a later window once it loads', async () => {
@@ -298,6 +304,10 @@ describe('closing the app', () => {
 
     expect(await context.app.evaluate(() => process.pid)).toBe(pid);
     expect(await context.screen.title()).toBe('Host');
+
+    await guest.close();
+
+    expect(await guest.isClosed()).toBe(true);
   });
 
   it.each([

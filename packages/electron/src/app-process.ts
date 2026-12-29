@@ -506,15 +506,19 @@ export class AppProcess {
     if (app === undefined) throw this.notRunning();
     const gone = page.isClosed() ? Promise.resolve() : page.next('close');
     const main = await answerWithin(app.main, ANSWER_MS);
+    const guest = page.isGuest();
     const closed = await main
-      ?.evaluate(({ webContents }, targetId) => {
+      ?.evaluate(async ({ webContents }, { targetId, webview }) => {
         const contents = webContents.fromDevToolsTargetId(targetId);
-        if (contents === undefined || contents.isDestroyed()) return false;
+        if (contents === undefined || contents.isDestroyed()) return webview;
+        const destroyed = new Promise<void>((resolve) => contents.once('destroyed', () => resolve()));
         contents.close({ waitForBeforeUnload: false });
+        if (webview) await destroyed;
         return true;
-      }, page.targetId)
+      }, { targetId: page.targetId, webview: guest })
       .catch(() => false);
     if (closed !== true) await app.process.browser.root.send('Target.closeTarget', { targetId: page.targetId });
+    else if (guest) page.emit('close');
     await gone;
   }
 }
