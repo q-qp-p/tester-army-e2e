@@ -98,6 +98,59 @@ describe('web engine over CDP', () => {
     }
   }, 60_000);
 
+  it('gives a page the remote restores from the back/forward cache, and its frames, the clock calls made while it was away', async () => {
+    const { worker } = await startWorker({ app: { url: app.url }, connect: { cdpEndpoint: () => chrome.endpoint } });
+    try {
+      const { handle, close } = await openHandle(worker);
+      const browser = driverOf(handle, [], { action: 30_000, test: 30_000 });
+      const paused = Date.parse('2040-06-01T00:00:00Z');
+      await browser.shown.navigate('/form');
+      await browser.shown.navigate('/login');
+      await browser.clock.install({ time: paused - 3_600_000 });
+      await browser.clock.pauseAt(paused);
+      await browser.shown.back();
+      expect(await browser.shown.evaluate('[location.pathname, Date.now()]')).toEqual(['/form', paused]);
+      await browser.shown.forward();
+      await browser.addInitScript(() => {
+        addEventListener('message', (event) => {
+          if (event.data === 'now') (event.source as Window).postMessage(Date.now(), '*');
+        });
+      });
+      await browser.shown.navigate('/');
+      await browser.shown.evaluate(() => Promise.all(['/form', `${location.origin.replace('127.0.0.1', 'localhost')}/form`].map((src) => new Promise((resolve) => {
+        const frame = document.createElement('iframe');
+        frame.src = src;
+        frame.addEventListener('load', resolve, { once: true });
+        document.body.append(frame);
+      }))).then(() => {
+        Reflect.set(window, 'ticks', 0);
+        setInterval(() => Reflect.set(window, 'ticks', (Reflect.get(window, 'ticks') as number) + 1), 1000);
+        const errors: string[] = [];
+        Reflect.set(window, 'errors', errors);
+        addEventListener('error', (event) => errors.push(event.message));
+        setTimeout(() => { throw new Error('boom'); }, 7_000);
+        return null;
+      }));
+      const crossOriginNow = () => browser.shown.evaluate(() => new Promise<number>((resolve) => {
+        addEventListener('message', (event) => resolve(event.data as number), { once: true });
+        frames[1]?.postMessage('now', '*');
+      }));
+      await browser.shown.navigate('/login');
+      await browser.clock.runFor(5_000);
+      await browser.clock.runFor(5_000);
+      await browser.shown.back();
+      expect(await browser.shown.evaluate('[location.pathname, Date.now(), frames[0].Date.now(), window.ticks, window.errors]')).toEqual(['/', paused + 10_000, paused + 10_000, 10, ['Uncaught Error: boom']]);
+      expect(await crossOriginNow()).toBe(paused + 10_000);
+      await browser.clock.runFor(1_000);
+      await browser.shown.forward();
+      await browser.shown.back();
+      expect(await browser.shown.evaluate('[location.pathname, Date.now(), window.ticks]')).toEqual(['/', paused + 11_000, 11]);
+      await close();
+    } finally {
+      await worker.dispose(cleanup());
+    }
+  }, 60_000);
+
   it('sizes the remote tab\'s window to the viewport, at launch and on each setViewport', async () => {
     const { worker } = await startWorker(web({ connect: { cdpEndpoint: () => chrome.endpoint }, app: { url: app.url } }));
     try {

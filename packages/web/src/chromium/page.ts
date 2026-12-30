@@ -567,6 +567,25 @@ const CLOCK_REPLAY = `function (call, at) {
   } catch {}
 }`;
 
+const CLOCK_RESTORE = `async function (calls, now) {
+  if (!('__pwClock' in globalThis)) {
+    for (const { call, at } of calls) (${CLOCK_REPLAY})(call, at);
+    return;
+  }
+  const controller = globalThis.__pwClock.controller;
+  let moment = now;
+  for (const { call, at } of calls) {
+    if (controller.running()) controller.shift(at - moment);
+    moment = at;
+    try {
+      await (call.method === 'resume' ? controller.resume() : controller[call.method](call.ms));
+    } catch (error) {
+      reportError(error);
+    }
+  }
+  if (controller.running()) controller.shift(now - moment);
+}`;
+
 function initScript(source: string): string {
   return `(() => {\n${source}\n})();`;
 }
@@ -654,6 +673,9 @@ export class CdpPage {
   private readonly chooserWaits: ((chooser: FileChooser) => void)[] = [];
   private chooserTurn: Promise<unknown> = Promise.resolve();
   private readonly initScripts: string[];
+  private readonly clockCalls: { readonly call: ClockCall; readonly at: number; readonly sampledAt: number }[] = [];
+  private readonly clockCallsSeen = new Map<string, number>();
+  private clockRestore: Promise<unknown> = Promise.resolve();
   private readonly runInitScriptsNow: boolean;
   private recovering: boolean;
   private emulation: PageEmulation;
@@ -1896,6 +1918,7 @@ export class CdpPage {
       },
     );
     if (this.documents === documents + 1) this.throwIfErrorPage();
+    await this.raceWait(this.clockRestore, Math.max(1, deadline - Date.now()), options.signal, 'navigation');
   }
 
   private async sendActivePage<T>(
@@ -1942,7 +1965,11 @@ export class CdpPage {
   }
 
   async applyClock(call: ClockCall, at?: number): Promise<void> {
+    await this.clockRestore;
     const browserAt = at ?? await this.evaluateIsolated<number>(this.mainFrameId, 'Date.now()').catch(() => Date.now());
+    this.clockCalls.push({ call, at: browserAt, sampledAt: Date.now() });
+    const main = this.frameStates.get(this.mainFrameId);
+    if (main !== undefined) this.clockCallsSeen.set(main.loaderId, this.clockCalls.length);
     await this.addInitScript(clockScript([call], browserAt));
     const failures: unknown[] = [];
     await Promise.all(this.frames().filter(({ mainWorldId }) => mainWorldId !== undefined).map(async ({ frameId }) => {
@@ -2255,6 +2282,20 @@ export class CdpPage {
     }
   }
 
+  private replayMissedClockCalls(loaderId: string, session: Session): void {
+    const missed = this.clockCalls.slice(this.clockCallsSeen.get(loaderId) ?? 0);
+    const last = this.clockCalls.at(-1);
+    if (missed.length === 0 || last === undefined) return;
+    this.clockCallsSeen.set(loaderId, this.clockCalls.length);
+    const args = [missed, last.at + Date.now() - last.sampledAt];
+    const subframes = [...this.frameStates.values()].flatMap((frame) => {
+      if (frame.frameId === this.mainFrameId) return [];
+      if (frame.session !== session) return [this.evaluateMainWorld(frame.frameId, CLOCK_RESTORE, args)];
+      return frame.mainWorldId === undefined ? [] : [this.evaluateIn(frame, frame.mainWorldId, CLOCK_RESTORE, args)];
+    });
+    this.clockRestore = Promise.all([this.evaluateMainWorld(this.mainFrameId, CLOCK_RESTORE, args), ...subframes].map((replay) => replay.catch(() => undefined)));
+  }
+
   private dropInflight(gone: (request: InflightRequest) => boolean): void {
     if (this.inflight.size === 0) return;
     for (const [requestId, request] of this.inflight) if (gone(request)) this.inflight.delete(requestId);
@@ -2329,6 +2370,8 @@ export class CdpPage {
           this.pendingDocument = undefined;
           if (frame.loaderId !== '') this.seenMainLoaders.add(frame.loaderId);
         }
+        if (frame.id === this.mainFrameId && type === 'BackForwardCacheRestore') this.replayMissedClockCalls(frame.loaderId, session);
+        else if (frame.id === this.mainFrameId && this.clockCalls.length > 0) this.clockCallsSeen.set(frame.loaderId, this.clockCalls.length);
         this.committed(frame, session, true, type === 'BackForwardCacheRestore');
         if (this.subframeTraversals.delete(frame.id)) this.movedSubframe = { frameId: frame.id, loaderId: frame.loaderId };
         if (frame.id === this.mainFrameId) for (const handler of this.urlHandlers) handler(this.url());
