@@ -1,5 +1,373 @@
 # @e2e-dev/desktop
 
+## 0.2.0
+
+### Minor Changes
+
+- **Breaking:** Pin `screen` and `app` to the first screen (first tab or window) instead of following the active tab or window, and add the `context` and `launch` fixtures for multi-screen and multi-user tests. ([#2689](https://github.com/e2e-inc/e2e/pull/2689))
+  
+  A test that opens a popup or second window and reads it through `screen`, `app.screenshot()`, or `expect(screen).toHaveScreenshot()` still compiles, but now reads the first screen (same for `context.screen` of a context `launch()` opened). Locators on `screen` that find nothing while another screen is active hint toward `context.waitForScreen()` and `context.screens()`.
+  
+  #### Migration
+  
+  ```ts
+  // Before: screen followed the popup
+  test('pays in the popup', async ({ app, screen, browser }) => {
+    await app.open('/cart');
+    await browser.waitForPopup(() => screen.getByRole('button', 'Pay').tap());
+    await screen.getByRole('button', 'Confirm').tap();
+  });
+  
+  // After: each popup or window is its own screen
+  test('pays in the popup', async ({ screen, context }) => {
+    await screen.navigate('/cart');
+    const popup = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
+    await popup.getByRole('button', 'Confirm').tap();
+  });
+  ```
+  
+  - `context.waitForScreen()` does not activate the new screen; call `popup.activate()` before `agent.act()`.
+  - Tests that open a window in `beforeEach` or read a separate desktop dialog window must grab it with `context.screens({ title })`.
+  - Rename any custom fixture called `context` or `launch`. Both names now belong to built-in fixtures.
+  
+  #### Multi-screen, keyboard, and multi-user APIs
+  
+  - **`context` and screens**: `context.screens({ title, url })`, `context.waitForScreen(() => trigger)`, `context.waitForScreen({ title, url })`, and `context.newScreen()` (web). Each screen exposes `title()`, `isClosed()`, `isActive()`, `activate()`, `close()`, plus `url()`, `locator()`, `evaluate()` on web, and `url()`, `locator()`, `evaluate()`, `reload()` on Electron.
+  - **`screen.keyboard`**: `type()` and `press()` target focus on that screen (bringing the window forward on desktop); `screen.keyboard.dismiss()` hides the on-screen keyboard on mobile.
+  - Use the [`launch` fixture](https://e2e.com/docs/reference/context#launch) to add users on the same target or another configured target. Each client has its own `screen`, `agent`, video and recordings. All steps appear in one report.
+  - List saved sessions in the test's `sessions` option to run their setup tests first. Test filter candidates now expose `setupFiles`.
+  - **Web**: `context.waitForResponse()`, `waitForRequest()`, and `waitForDownload()` listen across all tabs.
+  
+  Choose a unique name for each launch, even after closing a client. Names are case-insensitive. The test's own context is `default`. Both `default` and `video` are reserved.
+  
+  ```ts
+  test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
+    const phone = await launch({ name: 'buyer', target: 'ios' });
+    await screen.navigate('/login');
+    await phone.app.open();
+    await phone.screen.getByRole('button', 'Approve').tap();
+    await expect(screen.getByText('Welcome')).toBeVisible();
+  });
+  ```
+  
+  #### Removed web tab APIs
+  
+  Use `context.screens()`, `context.waitForScreen()`, `context.newScreen()` and `WebScreen` in place of `browser.tabs()`, `browser.waitForPopup()`, `browser.newTab()` and `BrowserTab`.
+  
+  #### For engine authors
+  
+  Declare `screens: { list, focus, close, open? }` and read `EngineCall.screenId` (`FIRST_SCREEN` or an id from `list`). Use `extend()` to add members to `context` and each `screen`. The `launch` fixture reuses the runtime on the same target. `@e2e-dev/web`, `@e2e-dev/electron`, and `@e2e-dev/desktop` now require `@e2e-dev/core` and `e2e` 0.27.0+.
+
+- **Breaking:** Stop reading off-screen row contents in macOS lists and tables until scrolled into view. ([#2825](https://github.com/e2e-inc/e2e/pull/2825))
+  
+  #### Migration
+  
+  ```diff
+  - await screen.getByText('Row 150').tap();
+  + await screen.getByRole('list').scrollUntilVisible(screen.getByText('Row 150'));
+  + await screen.getByText('Row 150').tap();
+  ```
+  
+  See [Visibility](https://e2e.com/docs/reference/desktop#visibility).
+
+- **Breaking:** Move engine members flat onto `context`, move `locator()`/`frameLocator()` onto `screen`, move `basicAuth` into `web({ app })`, and ship engine contract 2. ([#2830](https://github.com/e2e-inc/e2e/pull/2830))
+  
+  Engine methods now live directly on `context` (`context.cookies()`, `context.setLocale()`, `context.waitForDownload()`), with `context.platform` narrowing types across multi-engine configs and `context.metadata` exposing runtime details. The runner and MCP `run_code` no longer inject `browser`, `device`, `electron` or `desktop`. User fixtures defined through `test.extend()` can still use those names.
+  
+  #### Migration for tests and configs
+  
+  ```ts
+  // Before
+  test('exports a report', async ({ app, screen, browser }) => {
+    await app.open('/reports');
+    await browser.locator('#export').tap();
+    await browser.waitForDownload(() => screen.getByRole('button', 'Confirm').tap());
+  });
+  
+  // After
+  test('exports a report', async ({ screen, context }) => {
+    await screen.navigate('/reports');
+    await screen.locator('#export').tap();
+    await context.waitForDownload(() => screen.getByRole('button', 'Confirm').tap());
+  });
+  ```
+  
+  ```ts
+  // Before: @e2e-dev/core launch()
+  await launch(web(), { app: { url: 'http://localhost:3000' }, onNotice: (message) => console.log(message) });
+  
+  // After
+  await launch(web({ app: { url: 'http://localhost:3000' } }), {
+    onEvent: (event) => {
+      if (event.type === 'notice') console.log(event.message);
+    },
+  });
+  ```
+  
+  - **`app.basicAuth`**: move `web({ basicAuth })` to `web({ app: { url, basicAuth: { username, password } } })` (`WebBasicAuth` is removed, and the password is redacted automatically).
+  - **Test-scoped fixtures**: `screen` and `context` are test-scoped on every engine (move mobile `beforeAll`/`afterAll`/worker setup to `beforeEach` or test fixtures keyed on `context.metadata.deviceId`).
+  - **Downloads and sessions**: `waitForDownload()` returns an absolute `path` (unredacted test copy, cleaned on context close). Every recording made before this release misses the cache once. A `read-write` run records it again, and `--strict-cache` fails with `REPLAY_STALE` (or `REPLAY_MISSING` when the app identity changed or with a custom `cache.store`) until then. Commit the new entries and delete the old ones. Saved sessions keyed on changed app identities also miss once.
+  - **Report steps and errors**: step names move to `context.*` (`context.setLocale`, etc.), an open is `app.open`, and a navigation is `screen.navigate`. `UNSUPPORTED_ARTIFACT` is removed in favor of `UNSUPPORTED_CAPABILITY`.
+  - **Additional capabilities**: the `launch` fixture works on mobile pools, `desktop({ attach: true })` works in test runs, `e2e run --device` sets `E2E_DEVICE`, `mobile()` exposes the agent `navigate` tool, standalone launches and MCP sessions can share an engine definition, `MobileMetadata`/`DesktopMetadata` drop redundant `platform` and type args, and `launch()` infers its types from the engine (`EngineContextOf`, `EngineOverridesOf`).
+  
+  #### Migration for engine authors (engine contract 2)
+  
+  Clean break from contract 1. See [Writing an engine](https://e2e.com/docs/writing-an-engine) and [Engine reference](https://e2e.com/docs/reference/engine):
+  
+  - Move the old `prepare()` allocation hook to `provision()`. Engines that still declare `prepare()` are rejected before allocation.
+  - Call `start()` once per runtime and `runtime.launch({ overrides })` once per isolated context. Close each handle, then the runtime, with `dispose()`. Engines that need shared installation or allocation can implement `provision({ demand })` and return a `limit` or reserved `resources`. This removes `spiVersion`, `capabilities`, `init`, `startAttempt`, `settleAttempt`, `endAttempt`, `finish`, and the out-of-process engine protocol (`connectEngine`, `serveEngine`, transports, `engine-manifest-v1`).
+  - Return device IDs in `reservedResources` from `provision()`. Call `getReservedResources(signal)` from `start()` whenever the runtime needs another device. A launch on another target gets its own runtime and passes `overrides` to `provision()`.
+  - Return plain objects for context, app, and screen extensions. Set `domClasses: true` on the handle if locators read DOM class attributes, to enable `expect(locator).toHaveClass()`.
+  - **App identity**: every engine must implement `appIdentity({ projectRoot })`. Keep credentials out of the name and return them from `redactions()`.
+  - **Services**: name a runner service in `service` and read its value in `start({ services })`. `defineEngine` preserves a literal `service` name, and extending `EngineService<Name, Value>` types the `services` argument for standalone `launch()` and `prepare()`.
+  - **Handle operations and extensions**: operations live on `EngineSessionHandle` with `EngineCall` last (`keyboard.*`, `screens.*`, `storage.*`, `artifacts.*`). `extend(step, screen)` replaces `fixtures` and `members`. `navigate({ url })` passes raw URLs (use `resolveNavigationUrl` with the app's URL). Binary payloads (`screenshot`, `VideoSegment`, `storage`, `download`) use `Blob`, and progress or unawaited errors use `onEvent`.
+
+- **Breaking:** Move the app under test from the target's `app` into the engine factory, and start the app as a `server()` service instead of a target `command`. ([#3168](https://github.com/e2e-inc/e2e/pull/3168))
+  
+  #### Migration
+  
+  ```diff
+  - import type { E2EConfig } from 'e2e';
+  + import { defineConfig, server } from 'e2e';
+  
+  + const app = server({
+  +   executable: 'pnpm',
+  +   args: ({ port }) => ['dev', '--port', String(port)],
+  +   autoStart: false,
+  + });
+  +
+  - export default {
+  + export default defineConfig({
+  +   services: { app },
+      targets: [{
+  -     engine: web({ viewport }),
+  -     app: {
+  -       url: 'http://127.0.0.1:0',
+  -       command: { executable: 'pnpm', args: ['dev', '--port', '{port}'] },
+  -       identity: 'shop',
+  -     },
+  +     engine: web({ viewport, app: { service: 'app' } }),
+  +     appIdentity: 'shop',
+      }],
+  - } satisfies E2EConfig;
+  + });
+  ```
+  
+  - **Engine factories**: `web({ app: { url | service, basicAuth, headers, credentialOrigins, permissions } })`, `mobile({ platform, app: { bundleId, appPath, launchArguments, permissions, linkBase } })`, `desktop({ app: { bundleId, appPath, launchArguments } })`, and `electron({ app: { appPath, launchArguments } })`. `web()` needs `app.url` or `app.service`, `mobile()` and `desktop()` need `bundleId` or `appPath`, and `electron()` needs `app.appPath` or `executablePath`. A target with `app` (or `web()` with top-level `headers` or `credentialOrigins`) fails with `INVALID_CONFIG`.
+  - **`appIdentity` and replay cache**: `app.identity` moves onto the target as [`appIdentity`](https://e2e.com/docs/reference/config#appidentity) (or `launch(engine, { appIdentity })`). e2e reuses recordings and saved sessions only for the same app, named by `appIdentity` or by the engine when unset. Existing 0.26 recordings miss once, so `--strict-cache` fails. Run once without `--strict-cache`, commit the cache, then turn `--strict-cache` back on.
+  - **`server()` and `ServiceStartContext`**: `server()` spawns a process, polls `readyPath` until it answers 200-499, and yields `{ url, port }`. Without `port`, each run picks a free one and passes `{ port, services }` to a sync or async `args` or `env` function. `reuseExisting` requires a fixed `port`. In `e2e mcp` and `e2e session`, open sessions share one running server until the last user closes. Service `start()` callbacks now also receive `projectRoot`, `env`, `notice`, and `fail`.
+  - **Target `command` and `readyUrl`**: removed. Both fail with `INVALID_CONFIG` pointing to `server()`. Set `autoStart: false` on the server, and open it with `web({ app: { service } })` or list it in the target's `needs`, like `needs: { app }`, so it starts only for targets that use it, as `command` did. By default, a server also starts when you run only other targets, and if it can't start or crashes, their tests stop too.
+  - **`app: { service }`**: starts the named service (even with `autoStart: false`) for selected targets that use it, and validates the name and `{ url: string }` shape in `defineConfig`.
+  - **`environment`**: always defaults to `'test'`, dropping the old `'production'` default for non-loopback and non-`*.test` targets. Those targets now key replay cache and saved sessions on `'test'`, so they miss their cache once and won't restore saved sessions unless you set `environment: 'production'` (or `'staging'`).
+  - **`app.basicAuth.password`**: takes `string | undefined` (plain string of at least 6 characters, not `secrets.get()`). An unset or empty password loads cleanly so unselected targets don't break a run, and fails with `INVALID_CONFIG` when that target starts. `web()` redacts it without a `secrets` entry. Engines can also declare `redactions()`.
+  - **Reports**: target records carry `appIdentity` instead of `baseOrigin`. `e2e merge-reports` rejects shards that ran a target with different `appIdentity` values, and merges shards with the same `appIdentity` even across different URLs. Give each deployment its own `appIdentity` when their results shouldn't mix.
+  - **`--since-last-run`**: with the same config, leaves out a test that passed under the same `appIdentity`, even if the URL changed.
+  - **`agent.assert` evidence**: keeps a screenshot only when the executor observed the screen before its verdict.
+  - **`@e2e-dev/core`**: `launch()` and `prepare()` take `appIdentity` and `environment` instead of `app`: `launch(web({ app: { url } }))`. For a served app, pass its value in `services`, like `launch(web({ app: { service: 'frontend' } }), { services: { frontend: { url } } })`.
+  - **`e2e mcp`**: `open_session` drops `app`. Pass it in the engine options instead: `{engine: {package: "@e2e-dev/web", options: {app: {url}}}}`. Sessions on one config file share each service they need.
+  
+  See [`server()`](https://e2e.com/docs/reference/config#server) and [The app under test](https://e2e.com/docs/reference/config#the-app-under-test).
+
+- **Breaking:** Stop painting password fields black in screenshots and stop withholding screenshots with `POLICY_DENIED` when a field can't be covered. ([#4450](https://github.com/e2e-inc/e2e/pull/4450))
+  
+  Reports, `toHaveScreenshot`, MCP sessions, and the images sent to your model provider now show password fields as the app draws them, usually as dots. Text snapshots still leave their values out. Electron screenshots also show embedded frames (`<iframe>`, `<frame>`, `<webview>`, `<embed>`, `<object>`) instead of painting them black. `mask` and `maskRegions` in `toHaveScreenshot` work as before.
+  
+  Reports and `artifacts.store` now label screenshots `redaction: 'incomplete'`. A store that keeps only `complete` artifacts skips them.
+  
+  #### Migration
+  
+  Update stored screenshots that show a password field with `e2e run --update-snapshots`, or paint over the field yourself and refresh affected baselines (explicit masks default to magenta, not black):
+  
+  ```diff
+  - await expect(screen).toHaveScreenshot('sign-in.png');
+  + await expect(screen).toHaveScreenshot('sign-in.png', {
+  +   mask: [screen.getByLabel('Password')],
+  + });
+  ```
+  
+  See [Screenshots after a secret fill](https://e2e.com/docs/reference/security#screenshots-after-a-secret-fill).
+
+- **Breaking:** Remove the `desktop` fixture and its `Desktop`, `DesktopWindow`, and `WindowMatcher` types. ([#2903](https://github.com/e2e-inc/e2e/pull/2903))
+  
+  #### Migration
+  
+  Use `app.open({ restart: true })` to restart. Replace `app.clearState()` with `context.storage.clear()`, then `app.open()`. Take screenshots and control recordings through `screen`.
+  
+  Open the app before using a screen. Use `screen.keyboard` for `desktop.keyboard` and `app.close()` for `desktop.closeApp()`. Replace `windows()` with `context.screens()` and `window({ title })` with `context.waitForScreen({ title })`. Use `context.platform` for the OS.
+  
+  ```diff
+  - test('opens settings', async ({ desktop, screen }) => {
+  -   await desktop.waitForWindow(() => screen.getByText('Settings').tap());
+  -   await desktop.keyboard.press('Escape');
+  -   await desktop.closeApp();
+  + test('opens settings', async ({ app, context, screen }) => {
+  +   await app.open();
+  +   const settings = await context.waitForScreen(() => screen.getByText('Settings').tap());
+  +   await settings.keyboard.press('Escape');
+  +   await app.close();
+    });
+  ```
+
+- **Breaking:** Remove the `momentum` option from `screen.swipe()`, `locator.swipe()`, and `scrollUntilVisible()`, along with the `Momentum` type. Use `distance` to set what fraction of the container to scroll and `duration` to set each touch drag in milliseconds. Swipes default to `distance: 0.5` and `duration: 400`, and `scrollUntilVisible()` steps default to `distance: 0.65` and `duration: 800`. ([#2178](https://github.com/e2e-inc/e2e/pull/2178))
+  
+  On web and mobile, `screen.swipe()` and `screen.scrollUntilVisible()` now scroll the container under the screen's center instead of the whole viewport. Mobile swipes run as one or more touch drags. Web swipes send one wheel event and ignore `duration`.
+  
+  #### Migration
+  
+  Replace `momentum` with `distance`. On the web, `'fast'` scrolled `1.5` viewports and `'slow'` scrolled `0.75`. Since `distance` caps at `1`, swipe twice on the web to move further than one container. On a device, screen swipes previously ignored `momentum`, and locator swipes scrolled `0.8` of the element for `'fast'` and `0.25` for `'slow'`. Lower `duration` on a device when you want a fling.
+  
+  ```diff
+    // Web
+  - await screen.swipe({ direction: 'down', momentum: 'fast' });
+  + await screen.swipe({ direction: 'down', distance: 1 });
+    // Device
+  - await list.swipe({ direction: 'down', momentum: 'fast' });
+  + await list.swipe({ direction: 'down', distance: 0.8 });
+  - await screen.scrollUntilVisible(row, { momentum: 'none' });
+  + await screen.scrollUntilVisible(row, { distance: 0.5 });
+  ```
+  
+  For engine authors, `SwipeAction` now requires `distance` and `durationMs` instead of `momentum`. See [screen.swipe](https://e2e.com/docs/reference/screen#screen-swipe) and [Locator actions](https://e2e.com/docs/reference/engine#locator-actions).
+
+### Patch Changes
+
+- Improve first-run error diagnostics and `e2e doctor` failure output for `CONFIG_NOT_FOUND`, `CONFIG_LOAD_FAILED`, `INVALID_CONFIG`, `NO_TESTS`, `COLLECTION_ERROR`, and `BROWSER_INSTALL_FAILED`. ([#4283](https://github.com/e2e-inc/e2e/pull/4283))
+  
+  Errors now point to concrete fixes, including nested monorepo configs, TypeScript path aliases, ESM syntax and Windows native-binding recovery, misplaced `*.e2e.ts` test directories, proxy/TLS/disk browser install fixes, and macOS/Windows `e2e doctor` recovery steps.
+
+- Speed up screenshot comparison (2.3-4.8x) and shrink native bindings (14-28 MB to 0.8-1.6 MB) by switching to `@swc/anyfiles-image`. ([#2653](https://github.com/e2e-inc/e2e/pull/2653))
+
+- Speed up screenshot resize (~30%) and stop full-page screenshot encoding from blocking the worker event loop (~3 ms vs ~240 ms). ([#2653](https://github.com/e2e-inc/e2e/pull/2653))
+
+- Add `{ within }` to `screen.locator(selector, { within })` to scope CSS or XPath queries inside another locator. ([#2334](https://github.com/e2e-inc/e2e/pull/2334))
+  
+  ```ts
+  const price = screen.locator('td.price', { within: row });
+  ```
+  
+  For engine authors: custom locator expressions accept optional `scope` and `customLocator(screen, expression, { within })` scopes engine locators; `@e2e-dev/web` now requires `@e2e-dev/core` and `e2e` 0.27.0+. See [locator](https://e2e.com/docs/reference/web#locator).
+
+- Fix `desktop({ attach: true })` hanging `app.open()` on a locked screen instead of failing immediately with `the screen is locked`. ([#2776](https://github.com/e2e-inc/e2e/pull/2776))
+
+- Fix `desktop({ attach: true })` opening an empty screen on macOS apps running with no window open (such as Finder). ([#2871](https://github.com/e2e-inc/e2e/pull/2871))
+
+- Add `desktop({ attach: true })` to attach to an already-running macOS app without quitting it on close. ([#2729](https://github.com/e2e-inc/e2e/pull/2729))
+  
+  ```ts
+  desktop({ attach: true, app: { bundleId: 'com.apple.finder' } })
+  ```
+  
+  macOS-only; requires `e2e` and `@e2e-dev/core` 0.27.0+.
+
+- Fix macOS `press` silently succeeding when a shortcut menu item is disabled in a background app (now fails with `ACTION_FAILED`). ([#2796](https://github.com/e2e-inc/e2e/pull/2796))
+
+- On macOS without `physicalInput`, `press` now does Select All, Copy, Cut, and Paste (`ControlOrMeta+a`, `+c`, `+x`, `+v`) in the focused text field of an app in the background, and leaves the app there. Before, the key did nothing, or `press` failed because the app disables those menu items in the background. Copy and Cut keep the selected text for the test or `e2e mcp` session and never write the system clipboard; Paste inserts that text and never reads the clipboard. Copy or Cut with nothing selected, Paste with nothing copied, or Copy, Cut, or Paste in a password field fails with `ACTION_FAILED` and sends nothing. ([#2872](https://github.com/e2e-inc/e2e/pull/2872))
+
+- Fix a desktop context losing its app when it opened while the previous context was still closing. ([#3172](https://github.com/e2e-inc/e2e/pull/3172))
+  
+  The screen now stays taken until the previous context has restored the clipboard and quit its app. An open before then fails with `UNSUPPORTED_CAPABILITY`.
+
+- Fix reading macOS menu bar status items for non-Dock system agents such as Control Center (`com.apple.controlcenter` with `attach: true`), which previously returned no status items. ([#3256](https://github.com/e2e-inc/e2e/pull/3256))
+
+- Fix a desktop app that quits before it shows a window leaving the processes it started running. The end of the test, `app.close()`, and the next `app.open()` now quit them, as they do for an app that is still running. ([#3479](https://github.com/e2e-inc/e2e/pull/3479))
+
+- Fix `screen` reporting the first desktop window as closed after it reappears in `context.screens()`. ([#3185](https://github.com/e2e-inc/e2e/pull/3185))
+
+- Fix desktop handle disposal ignoring the caller timeout during cleanup. ([#2885](https://github.com/e2e-inc/e2e/pull/2885))
+
+- Preserve and restore the macOS clipboard across `ControlOrMeta+c` and `ControlOrMeta+x` shortcuts in desktop sessions. See [Clipboard](https://e2e.com/docs/reference/desktop#clipboard). ([#2870](https://github.com/e2e-inc/e2e/pull/2870))
+
+- Fix macOS windows with very long tables or lists (such as Activity Monitor) truncating reads and failing locators with `NODE_STALE`. ([#2829](https://github.com/e2e-inc/e2e/pull/2829))
+
+- Fix `not.toBeVisible()` passing on macOS when the desktop engine could not read the window's accessibility root. ([#4356](https://github.com/e2e-inc/e2e/pull/4356))
+
+- Fix `fill()` on macOS numeric sliders failing with `ACTION_FAILED` when the app stores the value with 32-bit floating-point precision. ([#3250](https://github.com/e2e-inc/e2e/pull/3250))
+  
+  Decimal values such as `"0.6"` now verify against single-precision floating-point rounding while clamped or rejected writes still fail.
+
+- Require a target for the desktop `launch` fixture in `createTest(config)` and `test.extend<{}, {}, typeof config>()`. ([#2842](https://github.com/e2e-inc/e2e/pull/2842))
+  
+  Desktop targets host one context per test, so calling `launch({ name })` on desktop is now caught at compile time instead of failing at run time with `UNSUPPORTED_CAPABILITY`.
+
+- Add `screen.mouse` (`move`, `down`, `up`) for step-by-step physical drags that can pause before releasing the mouse button when `desktop({ physicalInput: true })` is enabled. ([#3211](https://github.com/e2e-inc/e2e/pull/3211))
+  
+  ```ts
+  const box = await screen.getByTestId('timeline').boundingBox();
+  const y = box!.y + box!.height / 2;
+  await screen.mouse.move(box!.x + box!.width * 0.25, y);
+  await screen.mouse.down();
+  await screen.mouse.move(box!.x + box!.width * 0.5, y);
+  await expect(screen.getByTestId('preview')).toHaveText('50%');
+  await screen.mouse.up();
+  await expect(screen.getByTestId('committed')).toHaveText('50%');
+  ```
+  
+  See [screen.mouse](https://e2e.com/docs/reference/desktop#screen-mouse).
+
+- Fix `context.screens({ url })` and `context.waitForScreen({ url })` matching desktop windows by their app name or window title. ([#3187](https://github.com/e2e-inc/e2e/pull/3187))
+
+- Pass desktop window screenshots through without decoding or re-encoding PNG bytes, and crop clipped captures directly on the native thread pool. ([#2956](https://github.com/e2e-inc/e2e/pull/2956))
+
+- Improve the error when launching a macOS app that always runs (such as Finder) to point to `desktop({ attach: true })` instead of raw `Launchd job spawn failed`. ([#2871](https://github.com/e2e-inc/e2e/pull/2871))
+
+- Speed up macOS accessibility snapshots by about 10% by asking the app under test for less per window. ([#4357](https://github.com/e2e-inc/e2e/pull/4357))
+
+- Stabilize node IDs for anonymous and look-alike sibling nodes across unchanged desktop snapshots so repeated observations and actions do not regenerate subtrees and trigger full-tree diffs. ([#3259](https://github.com/e2e-inc/e2e/pull/3259))
+
+- Add support for macOS menu bar status items (exposed as `menuitem` under `menubar`) and menu-bar-only apps with no window or Dock icon. ([#2745](https://github.com/e2e-inc/e2e/pull/2745))
+
+- Fix macOS 27 window reads including system Window-sharing overlays and reporting collapsed toolbar search buttons as `textbox` instead of `button`. ([#2614](https://github.com/e2e-inc/e2e/pull/2614))
+
+- Support `tap()` on macOS toolbar pop-up and menu buttons with open menus surfaced in window snapshots, list bounded available option names on missing-option `selectOption()` errors when exposed on macOS and Windows, and support selecting preset options on editable and non-editable combo boxes (failing with `ACTION_FAILED`, and suggesting `fill()` for editable macOS combo boxes, instead of `UNSUPPORTED_CAPABILITY` or agent `POLICY_DENIED` when no preset matches or no dropdown list exists). ([#3251](https://github.com/e2e-inc/e2e/pull/3251))
+
+- Allow `screen.keyboard.type()` and the agent's untargeted `type` (with `replace: false`) to type into focused read-only controls (such as Terminal.app) and windows with no focused editable field (such as Calculator). ([#3257](https://github.com/e2e-inc/e2e/pull/3257))
+  
+  Calls with `replace: true` still fail with `ACTION_FAILED` unless the focused control is an editable text field, so select-all and delete never reach a button, list, or read-only terminal.
+
+- Add experimental Windows x64 support to `@e2e-dev/desktop` (with `@e2e-dev/desktop-win32-x64`). ([#2625](https://github.com/e2e-inc/e2e/pull/2625))
+  
+  ```ts
+  targets: [{ name: 'win', engine: desktop({ app: { appPath: 'build/App.exe' } }) }]
+  ```
+  
+  `desktop()` now reports its platform as `macos` or `windows` based on the host OS. See [Desktop](https://e2e.com/docs/desktop).
+
+- Add macOS native menu bar access (`app.menu`) and native key events (`screen.keyboard.press(key, { native: true })`) to `@e2e-dev/electron`. ([#2732](https://github.com/e2e-inc/e2e/pull/2732))
+  
+  ```ts
+  const items = await app.menu.items();
+  await app.menu.click(['File', 'Save']);
+  await screen.keyboard.press('Meta+s', { native: true });
+  ```
+  
+  Requires macOS Accessibility permission.
+
+- Align engine packages with the required `Engine.platform` contract release (each engine already declares `platform`). ([#2589](https://github.com/e2e-inc/e2e/pull/2589))
+
+- Fix the `INVALID_CONFIG` message from `web()`, `mobile()`, `desktop()`, and `electron()` to show where `app` belongs when it is missing. It now includes an example, tells you to move `app` into the engine call if `app` is set in the target, and shows how to move `app.command` and `app.readyUrl` into `services`. ([#4182](https://github.com/e2e-inc/e2e/pull/4182))
+
+- Stop reading PNG screenshot headers in engines, letting `@e2e-dev/core` resolve screenshot dimensions and scale from the returned PNG bytes. ([#2955](https://github.com/e2e-inc/e2e/pull/2955))
+
+- Fix the `INVALID_CONFIG` messages for `command` in a target or its `app`, and for `app.readyUrl`, to suggest `server()` with `autoStart: false`, so it starts only for targets that use it. The `command` messages also say when to add it to the target's `needs`. ([#4215](https://github.com/e2e-inc/e2e/pull/4215))
+
+- Export `ProviderRecordContext`, `ProviderRecording`, `ProviderRecordingResult`, and `ProviderRecordingStopContext` from `@e2e-dev/web` and `@e2e-dev/mobile`, and move platform-specific recording and launch-argument helpers out of `@e2e-dev/core/engine`. ([#2990](https://github.com/e2e-inc/e2e/pull/2990))
+
+- Updated for the required `ok` and `statusText` fields on `WebResponse`, which the engine contract exports. These engines do not return `WebResponse`. ([#2695](https://github.com/e2e-inc/e2e/pull/2695))
+
+- Fix `getByRole(role, { expanded: false })` matching non-expandable controls (such as plain buttons) on Electron, desktop, and mobile targets. ([#2585](https://github.com/e2e-inc/e2e/pull/2585))
+
+- Fix `getByRole` with `checked` or `pressed` matching a mixed control, such as an indeterminate checkbox or `aria-pressed="mixed"`, inside a closed shadow root or in an Electron app. A mixed control now matches neither `true` nor `false`, as in Playwright. ([#3184](https://github.com/e2e-inc/e2e/pull/3184))
+  
+  In Chromium and Electron, `getByRole` now finds options in a closed `<select>` and zero-size elements that remain in the accessibility tree. Text reads on hidden elements now use `textContent`.
+  
+  Engine authors can use `resolveExpression` with `mixed` to identify mixed controls and `roleHidden` to supply a full accessibility-tree hidden predicate for role queries while keeping `offTree` additive. See [resolveExpression](https://e2e.com/docs/reference/engine#resolveexpression).
+
+- Scroll the matched element into view after `scrollUntilVisible()` finds it, even on the first check. On the web, an element already rendered below the fold scrolls into view without a swipe. On a device, the engine drags a clipped element toward the middle of its scroll container. If the element keeps moving, the search stops trying after at most 10 seconds and still succeeds if the element reads as visible. ([#2178](https://github.com/e2e-inc/e2e/pull/2178))
+  
+  See [screen.scrollUntilVisible](https://e2e.com/docs/reference/screen#screen-scrolluntilvisible).
+
+- Fix Windows controls in windows disabled by a Win32, WinForms, or WPF modal dialog reading as enabled and accepting taps. ([#2819](https://github.com/e2e-inc/e2e/pull/2819))
+
 ## 0.1.1
 
 ### Patch Changes

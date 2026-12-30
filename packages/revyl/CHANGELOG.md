@@ -1,5 +1,32 @@
 # @e2e-dev/revyl
 
+## 0.1.0
+
+### Minor Changes
+
+- **Breaking:** Require `@e2e-dev/mobile` 0.14.0 or newer. ([#2907](https://github.com/e2e-inc/e2e/pull/2907))
+  
+  BrowserStack and Limrun now load their providers from `@agent-device/browserstack` and `@agent-device/limrun`.
+  
+  #### Migration
+  
+  Update the mobile engine alongside your provider.
+  
+  ```diff
+  - "@e2e-dev/mobile": "^0.13.1"
+  + "@e2e-dev/mobile": "^0.14.0"
+  ```
+
+### Patch Changes
+
+- Bump `agent-device` and its provider packages to 0.22.19. ([#4254](https://github.com/e2e-inc/e2e/pull/4254))
+
+- Update the `app.appPath` error message to point to the engine instead of the target. ([#3168](https://github.com/e2e-inc/e2e/pull/3168))
+
+- Export `ProviderRecordContext`, `ProviderRecording`, `ProviderRecordingResult`, and `ProviderRecordingStopContext` from `@e2e-dev/web` and `@e2e-dev/mobile`, and move platform-specific recording and launch-argument helpers out of `@e2e-dev/core/engine`. ([#2990](https://github.com/e2e-inc/e2e/pull/2990))
+
+- Fix the Revyl client stalling when stripping trailing slashes from an `apiUrl` with a long run of slashes. ([#2716](https://github.com/e2e-inc/e2e/pull/2716))
+
 ## 0.0.4
 
 ### Patch Changes

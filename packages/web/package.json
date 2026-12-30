@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/web",
-  "version": "0.17.2",
+  "version": "0.18.0",
   "description": "Web engine for e2e agentic end-to-end testing, driving Chromium, Firefox, and WebKit over the Chrome DevTools Protocol",
   "keywords": [
     "e2e",

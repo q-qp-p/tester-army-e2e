@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/otel",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "OpenTelemetry recorder for AI traces in e2e",
   "license": "Apache-2.0",
   "repository": {

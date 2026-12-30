@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/moli",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Moli browsers for e2e: start a local CDP browser for each web worker and stop it with the run",
   "keywords": [
     "e2e",

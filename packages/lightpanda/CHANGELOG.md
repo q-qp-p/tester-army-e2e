@@ -1,5 +1,11 @@
 # @e2e-dev/lightpanda
 
+## 0.0.4
+
+### Patch Changes
+
+- Fix `lightpanda()` sometimes leaving the binary's stderr out of the error when the binary exits before its CDP server answers. ([#3784](https://github.com/e2e-inc/e2e/pull/3784))
+
 ## 0.0.3
 
 ### Patch Changes

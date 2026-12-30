@@ -1,5 +1,21 @@
 # @e2e-dev/eas
 
+## 0.3.8
+
+### Patch Changes
+
+- Give `expoSimulators()` up to 30 seconds to stop a session when its device request is cancelled, matching the time available to release a granted lease during rollback. ([#3500](https://github.com/e2e-inc/e2e/pull/3500))
+
+- Add `systemImage` to `expoSimulators()` to pick the Android system image an Expo emulator boots. ([#3215](https://github.com/e2e-inc/e2e/pull/3215))
+  
+  ```ts
+  expoSimulators({ device: 'pixel_9', systemImage: 'system-images;android-36;google_apis;x86_64' });
+  ```
+  
+  See [Options](https://e2e.com/docs/integrations/eas#options).
+
+- Update the `app.appPath` error message to point to the engine instead of the target. ([#3168](https://github.com/e2e-inc/e2e/pull/3168))
+
 ## 0.3.7
 
 ### Patch Changes

@@ -1,5 +1,19 @@
 # @e2e-dev/smol
 
+## 0.1.5
+
+### Patch Changes
+
+- `@e2e-dev/smol` boots the `mcr.microsoft.com/playwright:v1.66.0-noble` image. ([#3318](https://github.com/e2e-inc/e2e/pull/3318))
+  
+  A cookie set with a `url` now gets the RFC 6265 default path, the URL's directory without its final slash: `https://example.com/api/login` sets path `/api`, not `/api/`. Pass `domain` and `path` to choose another scope.
+
+- Fix `smol()` leaving a warm browser machine running until the worker exits when an attempt is cancelled while `prepare` runs. ([#3483](https://github.com/e2e-inc/e2e/pull/3483))
+
+- Reject attempt-scoped browser leases without an `attemptId` before starting a machine. The web engine supplies the ID automatically. ([#2847](https://github.com/e2e-inc/e2e/pull/2847))
+
+- Fix `smol()` failing a browser lease with another client's cancellation. When two `launch()` calls wait on a worker slot's first boot and the first one is cancelled, the other now boots the browser again instead of failing. ([#3487](https://github.com/e2e-inc/e2e/pull/3487))
+
 ## 0.1.4
 
 ### Patch Changes

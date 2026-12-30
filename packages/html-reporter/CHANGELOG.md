@@ -1,5 +1,49 @@
 # @e2e-dev/html-reporter
 
+## 0.0.5
+
+### Patch Changes
+
+- Add a redacted file per context of what `app.logs` and `app.errors` captured, one JSON object per line, as `logs/default.jsonl` and `logs/<name>.jsonl` in the attempt's results directory. An attempt writes them when it keeps its trace, so under the default `trace: 'retain-on-failure'` a passing attempt writes none. The report lists each file as a `log` artifact. See [App log files](https://e2e.com/docs/reference/config#app-log-files). ([#2901](https://github.com/e2e-inc/e2e/pull/2901))
+  
+  Fail the run when a serial group member's cleanup fails, as an ordinary test's failed cleanup does.
+
+- Add a one-line flaky-test debugging hint to GitHub Actions job summaries and CI HTML reports when a run has flaky tests, linking to [Flaky tests](https://e2e.com/docs/debugging#flaky-tests). ([#4604](https://github.com/e2e-inc/e2e/pull/4604))
+
+- Change the test code in the HTML report to a code block: syntax colors, line numbers a selection leaves out, the step's line and call highlighted, and what the app showed under a failed step's line. ([#3221](https://github.com/e2e-inc/e2e/pull/3221))
+
+- Fix the HTML report showing a run interruption instead of the failure when a failed test's retry was interrupted. The test list and the test page now open on the attempt that failed, and the interrupted retry stays one tab away. ([#3480](https://github.com/e2e-inc/e2e/pull/3480))
+
+- Correct the minimum `e2e` version to 0.25.0, the first published version that satisfies the previous range. ([#3239](https://github.com/e2e-inc/e2e/pull/3239))
+
+- Add `htmlReport()` and `media: 'screenshots'` for rendering a compact self-contained HTML report in memory (such as for `github({ artifact: htmlReport() })`), and fix hash navigation, search, embedded screenshots, and fullscreen controls inside sandboxed `srcdoc` iframes. ([#3167](https://github.com/e2e-inc/e2e/pull/3167))
+  
+  ```ts
+  import { htmlReport, htmlReporter } from '@e2e-dev/html-reporter';
+  import { github } from '@e2e-dev/github';
+  
+  export default {
+    reporters: ['list', htmlReporter({ media: 'screenshots' }), github({ artifact: htmlReport() })],
+  };
+  ```
+  
+  See [HTML report](https://e2e.com/docs/html-report#share-it-from-ci).
+
+- Identify steps from the `launch` fixture in the report's actor tooltip. ([#3098](https://github.com/e2e-inc/e2e/pull/3098))
+
+- Add per-step network capture to `@e2e-dev/web` traces and a Network tab to `@e2e-dev/html-reporter`. ([#2881](https://github.com/e2e-inc/e2e/pull/2881))
+  
+  - With tracing on, `@e2e-dev/web` records `fetch`, `xhr`, `document`, `eventsource`, `ping`, and `beacon` requests with timing in every browser, plus bounded uncompressed 4xx/5xx response bodies. 2xx/3xx bodies are never captured.
+  - `@e2e-dev/html-reporter` shows network rows under each step and an attempt-level Network tab with resource type and error filters and search.
+  
+  See [Debugging](https://e2e.com/docs/debugging) and [Security](https://e2e.com/docs/reference/security).
+
+- Add machine-overload warnings (CPU, memory, event loop delay, container throttling) to terminal, markdown, and HTML reports, recorded as `run.systemLoad` in `report.json`. ([#2824](https://github.com/e2e-inc/e2e/pull/2824))
+
+- Fix the Markdown, JUnit, and HTML reports blaming a serial group member for a sibling's failure. A member the group attempt skipped no longer shows that sibling's error or counts the attempt as failed, and a member flaky only through its group's retry says so. ([#3502](https://github.com/e2e-inc/e2e/pull/3502))
+
+- Fix the HTML report labeling steps failed by `cache.strict` as "live" instead of "not replayed". ([#2648](https://github.com/e2e-inc/e2e/pull/2648))
+
 ## 0.0.4
 
 ### Patch Changes

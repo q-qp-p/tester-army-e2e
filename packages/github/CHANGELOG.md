@@ -1,5 +1,28 @@
 # @e2e-dev/github
 
+## 0.4.8
+
+### Patch Changes
+
+- Add a one-line flaky-test debugging hint to GitHub Actions job summaries and CI HTML reports when a run has flaky tests, linking to [Flaky tests](https://e2e.com/docs/debugging#flaky-tests). ([#4604](https://github.com/e2e-inc/e2e/pull/4604))
+
+- Add `artifact` and `comment` options to `github()` to publish an HTML or Markdown report to the pull request's Artifacts tab. ([#3167](https://github.com/e2e-inc/e2e/pull/3167))
+  
+  ```ts
+  import { github } from '@e2e-dev/github';
+  import { htmlReport } from '@e2e-dev/html-reporter';
+  
+  export default {
+    reporters: ['list', github({ artifact: htmlReport() })],
+  };
+  ```
+  
+  Pass `htmlReport()` from `@e2e-dev/html-reporter`, `'markdown'`, or any custom `(run, signal) => ({ format, body, name? })` renderer. See [Pull request artifacts](https://e2e.com/docs/github#pull-request-artifacts).
+
+- Skip posting or updating the pull request comment when a run finishes as `interrupted` (such as a cancelled GitHub Actions job), while still writing the job summary. ([#3102](https://github.com/e2e-inc/e2e/pull/3102))
+
+- Defer loading `e2e` inside the GitHub reporter until `onRunFinished` renders in GitHub Actions, speeding up config loading and local CLI commands. ([#3428](https://github.com/e2e-inc/e2e/pull/3428))
+
 ## 0.4.7
 
 ### Patch Changes

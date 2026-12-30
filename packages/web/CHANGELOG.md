@@ -1,5 +1,1681 @@
 # @e2e-dev/web
 
+## 0.18.0
+
+### Minor Changes
+
+- **Breaking:** Drive Chromium directly over CDP in `web()`. ([#3184](https://github.com/e2e-inc/e2e/pull/3184))
+  
+  - Unnarrowed Chromium locator queries collecting more than 50,000 candidate elements fail without retrying as `ENGINE_FAILURE`.
+
+- **Breaking:** Pin `screen` and `app` to the first screen (first tab or window) instead of following the active tab or window, and add the `context` and `launch` fixtures for multi-screen and multi-user tests. ([#2689](https://github.com/e2e-inc/e2e/pull/2689))
+  
+  A test that opens a popup or second window and reads it through `screen`, `app.screenshot()`, or `expect(screen).toHaveScreenshot()` still compiles, but now reads the first screen (same for `context.screen` of a context `launch()` opened). Locators on `screen` that find nothing while another screen is active hint toward `context.waitForScreen()` and `context.screens()`.
+  
+  #### Migration
+  
+  ```ts
+  // Before: screen followed the popup
+  test('pays in the popup', async ({ app, screen, browser }) => {
+    await app.open('/cart');
+    await browser.waitForPopup(() => screen.getByRole('button', 'Pay').tap());
+    await screen.getByRole('button', 'Confirm').tap();
+  });
+  
+  // After: each popup or window is its own screen
+  test('pays in the popup', async ({ screen, context }) => {
+    await screen.navigate('/cart');
+    const popup = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
+    await popup.getByRole('button', 'Confirm').tap();
+  });
+  ```
+  
+  - `context.waitForScreen()` does not activate the new screen; call `popup.activate()` before `agent.act()`.
+  - Tests that open a window in `beforeEach` or read a separate desktop dialog window must grab it with `context.screens({ title })`.
+  - Rename any custom fixture called `context` or `launch`. Both names now belong to built-in fixtures.
+  
+  #### Multi-screen, keyboard, and multi-user APIs
+  
+  - **`context` and screens**: `context.screens({ title, url })`, `context.waitForScreen(() => trigger)`, `context.waitForScreen({ title, url })`, and `context.newScreen()` (web). Each screen exposes `title()`, `isClosed()`, `isActive()`, `activate()`, `close()`, plus `url()`, `locator()`, `evaluate()` on web, and `url()`, `locator()`, `evaluate()`, `reload()` on Electron.
+  - **`screen.keyboard`**: `type()` and `press()` target focus on that screen (bringing the window forward on desktop); `screen.keyboard.dismiss()` hides the on-screen keyboard on mobile.
+  - Use the [`launch` fixture](https://e2e.com/docs/reference/context#launch) to add users on the same target or another configured target. Each client has its own `screen`, `agent`, video and recordings. All steps appear in one report.
+  - List saved sessions in the test's `sessions` option to run their setup tests first. Test filter candidates now expose `setupFiles`.
+  - **Web**: `context.waitForResponse()`, `waitForRequest()`, and `waitForDownload()` listen across all tabs.
+  
+  Choose a unique name for each launch, even after closing a client. Names are case-insensitive. The test's own context is `default`. Both `default` and `video` are reserved.
+  
+  ```ts
+  test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
+    const phone = await launch({ name: 'buyer', target: 'ios' });
+    await screen.navigate('/login');
+    await phone.app.open();
+    await phone.screen.getByRole('button', 'Approve').tap();
+    await expect(screen.getByText('Welcome')).toBeVisible();
+  });
+  ```
+  
+  #### Removed web tab APIs
+  
+  Use `context.screens()`, `context.waitForScreen()`, `context.newScreen()` and `WebScreen` in place of `browser.tabs()`, `browser.waitForPopup()`, `browser.newTab()` and `BrowserTab`.
+  
+  #### For engine authors
+  
+  Declare `screens: { list, focus, close, open? }` and read `EngineCall.screenId` (`FIRST_SCREEN` or an id from `list`). Use `extend()` to add members to `context` and each `screen`. The `launch` fixture reuses the runtime on the same target. `@e2e-dev/web`, `@e2e-dev/electron`, and `@e2e-dev/desktop` now require `@e2e-dev/core` and `e2e` 0.27.0+.
+
+- **Breaking:** Remove Playwright (`playwright-core`) from `@e2e-dev/web` and run Chromium, Firefox, and WebKit directly over CDP. ([#4005](https://github.com/e2e-inc/e2e/pull/4005))
+  
+  - Chromium downloads a pinned Chrome for Testing build. Firefox and WebKit download pinned standalone `e2e-browser` CDP builds from `downloads.e2e.com`, verified with SHA-256. Both run headless on macOS arm64, Linux x64, Linux arm64, and Windows x64 (also used on Windows arm64); other hosts, `--headed`, and `touchscreen: true` fail with `UNSUPPORTED_CAPABILITY`.
+  - On Linux, Firefox requires glibc 2.39 or newer (Ubuntu 24.04+), and WebKit requires a non-root user and unprivileged user namespaces.
+  - Firefox and WebKit fail with `UNSUPPORTED_CAPABILITY` for `file:` app URLs. WebKit also fails with `UNSUPPORTED_CAPABILITY` when you set `timezoneId`.
+  - `web({ browser: 'firefox', webMcp: true })` now fails with `INVALID_CONFIG` (`webMcp` is Chromium-only), and Firefox `app.permissions` no longer accepts `local-network-access`, `push`, or `screen-wake-lock`.
+  - `surfaceOf(context)` now returns a `CdpLiveSurface` instead of `PlaywrightLiveSurface`. `page()` and `browser()` return a `CdpSession`, and `contextId()` and `targetId()` return the context and target IDs.
+  - The browser cache moves from `PLAYWRIGHT_BROWSERS_PATH` and `ms-playwright` to `E2E_BROWSERS_PATH`. The defaults are `~/.cache/e2e/browsers` on Linux, `~/Library/Caches/e2e/browsers` on macOS, and `%LOCALAPPDATA%\e2e\browsers` on Windows.
+  
+  #### Migration
+  
+  Use `screen` and `context` methods or send CDP commands through `surfaceOf`.
+  
+  ```diff
+  - const page = surfaceOf(context)!.page();
+  - const title = await page.title();
+  + const session = surfaceOf(context)!.page();
+  + const { result } = await session.send<{ result: { value: string } }>('Runtime.evaluate', {
+  +   expression: 'document.title',
+  + });
+  ```
+  
+  Update the browser cache path in CI.
+  
+  ```diff
+  - path: ~/.cache/ms-playwright
+  - key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+  + path: ~/.cache/e2e/browsers
+  + key: e2e-browsers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+  ```
+  
+  If you set `PLAYWRIGHT_BROWSERS_PATH`, set `E2E_BROWSERS_PATH` instead.
+  
+  Replace `PLAYWRIGHT_DOWNLOAD_HOST` with `E2E_DOWNLOAD_HOST` for browser mirrors. Set `NODE_USE_ENV_PROXY=1` alongside `HTTPS_PROXY` for browser downloads through a proxy.
+  
+  Serve local apps over HTTP or HTTPS for Firefox and WebKit, and remove `timezoneId` from WebKit targets.
+  
+  See [Installing browsers](https://e2e.com/docs/reference/web#installing-browsers) and [surfaceOf](https://e2e.com/docs/reference/web#surfaceof).
+
+- **Breaking:** Move engine members flat onto `context`, move `locator()`/`frameLocator()` onto `screen`, move `basicAuth` into `web({ app })`, and ship engine contract 2. ([#2830](https://github.com/e2e-inc/e2e/pull/2830))
+  
+  Engine methods now live directly on `context` (`context.cookies()`, `context.setLocale()`, `context.waitForDownload()`), with `context.platform` narrowing types across multi-engine configs and `context.metadata` exposing runtime details. The runner and MCP `run_code` no longer inject `browser`, `device`, `electron` or `desktop`. User fixtures defined through `test.extend()` can still use those names.
+  
+  #### Migration for tests and configs
+  
+  ```ts
+  // Before
+  test('exports a report', async ({ app, screen, browser }) => {
+    await app.open('/reports');
+    await browser.locator('#export').tap();
+    await browser.waitForDownload(() => screen.getByRole('button', 'Confirm').tap());
+  });
+  
+  // After
+  test('exports a report', async ({ screen, context }) => {
+    await screen.navigate('/reports');
+    await screen.locator('#export').tap();
+    await context.waitForDownload(() => screen.getByRole('button', 'Confirm').tap());
+  });
+  ```
+  
+  ```ts
+  // Before: @e2e-dev/core launch()
+  await launch(web(), { app: { url: 'http://localhost:3000' }, onNotice: (message) => console.log(message) });
+  
+  // After
+  await launch(web({ app: { url: 'http://localhost:3000' } }), {
+    onEvent: (event) => {
+      if (event.type === 'notice') console.log(event.message);
+    },
+  });
+  ```
+  
+  - **`app.basicAuth`**: move `web({ basicAuth })` to `web({ app: { url, basicAuth: { username, password } } })` (`WebBasicAuth` is removed, and the password is redacted automatically).
+  - **Test-scoped fixtures**: `screen` and `context` are test-scoped on every engine (move mobile `beforeAll`/`afterAll`/worker setup to `beforeEach` or test fixtures keyed on `context.metadata.deviceId`).
+  - **Downloads and sessions**: `waitForDownload()` returns an absolute `path` (unredacted test copy, cleaned on context close). Every recording made before this release misses the cache once. A `read-write` run records it again, and `--strict-cache` fails with `REPLAY_STALE` (or `REPLAY_MISSING` when the app identity changed or with a custom `cache.store`) until then. Commit the new entries and delete the old ones. Saved sessions keyed on changed app identities also miss once.
+  - **Report steps and errors**: step names move to `context.*` (`context.setLocale`, etc.), an open is `app.open`, and a navigation is `screen.navigate`. `UNSUPPORTED_ARTIFACT` is removed in favor of `UNSUPPORTED_CAPABILITY`.
+  - **Additional capabilities**: the `launch` fixture works on mobile pools, `desktop({ attach: true })` works in test runs, `e2e run --device` sets `E2E_DEVICE`, `mobile()` exposes the agent `navigate` tool, standalone launches and MCP sessions can share an engine definition, `MobileMetadata`/`DesktopMetadata` drop redundant `platform` and type args, and `launch()` infers its types from the engine (`EngineContextOf`, `EngineOverridesOf`).
+  
+  #### Migration for engine authors (engine contract 2)
+  
+  Clean break from contract 1. See [Writing an engine](https://e2e.com/docs/writing-an-engine) and [Engine reference](https://e2e.com/docs/reference/engine):
+  
+  - Move the old `prepare()` allocation hook to `provision()`. Engines that still declare `prepare()` are rejected before allocation.
+  - Call `start()` once per runtime and `runtime.launch({ overrides })` once per isolated context. Close each handle, then the runtime, with `dispose()`. Engines that need shared installation or allocation can implement `provision({ demand })` and return a `limit` or reserved `resources`. This removes `spiVersion`, `capabilities`, `init`, `startAttempt`, `settleAttempt`, `endAttempt`, `finish`, and the out-of-process engine protocol (`connectEngine`, `serveEngine`, transports, `engine-manifest-v1`).
+  - Return device IDs in `reservedResources` from `provision()`. Call `getReservedResources(signal)` from `start()` whenever the runtime needs another device. A launch on another target gets its own runtime and passes `overrides` to `provision()`.
+  - Return plain objects for context, app, and screen extensions. Set `domClasses: true` on the handle if locators read DOM class attributes, to enable `expect(locator).toHaveClass()`.
+  - **App identity**: every engine must implement `appIdentity({ projectRoot })`. Keep credentials out of the name and return them from `redactions()`.
+  - **Services**: name a runner service in `service` and read its value in `start({ services })`. `defineEngine` preserves a literal `service` name, and extending `EngineService<Name, Value>` types the `services` argument for standalone `launch()` and `prepare()`.
+  - **Handle operations and extensions**: operations live on `EngineSessionHandle` with `EngineCall` last (`keyboard.*`, `screens.*`, `storage.*`, `artifacts.*`). `extend(step, screen)` replaces `fixtures` and `members`. `navigate({ url })` passes raw URLs (use `resolveNavigationUrl` with the app's URL). Binary payloads (`screenshot`, `VideoSegment`, `storage`, `download`) use `Blob`, and progress or unawaited errors use `onEvent`.
+
+- **Breaking:** Move the app under test from the target's `app` into the engine factory, and start the app as a `server()` service instead of a target `command`. ([#3168](https://github.com/e2e-inc/e2e/pull/3168))
+  
+  #### Migration
+  
+  ```diff
+  - import type { E2EConfig } from 'e2e';
+  + import { defineConfig, server } from 'e2e';
+  
+  + const app = server({
+  +   executable: 'pnpm',
+  +   args: ({ port }) => ['dev', '--port', String(port)],
+  +   autoStart: false,
+  + });
+  +
+  - export default {
+  + export default defineConfig({
+  +   services: { app },
+      targets: [{
+  -     engine: web({ viewport }),
+  -     app: {
+  -       url: 'http://127.0.0.1:0',
+  -       command: { executable: 'pnpm', args: ['dev', '--port', '{port}'] },
+  -       identity: 'shop',
+  -     },
+  +     engine: web({ viewport, app: { service: 'app' } }),
+  +     appIdentity: 'shop',
+      }],
+  - } satisfies E2EConfig;
+  + });
+  ```
+  
+  - **Engine factories**: `web({ app: { url | service, basicAuth, headers, credentialOrigins, permissions } })`, `mobile({ platform, app: { bundleId, appPath, launchArguments, permissions, linkBase } })`, `desktop({ app: { bundleId, appPath, launchArguments } })`, and `electron({ app: { appPath, launchArguments } })`. `web()` needs `app.url` or `app.service`, `mobile()` and `desktop()` need `bundleId` or `appPath`, and `electron()` needs `app.appPath` or `executablePath`. A target with `app` (or `web()` with top-level `headers` or `credentialOrigins`) fails with `INVALID_CONFIG`.
+  - **`appIdentity` and replay cache**: `app.identity` moves onto the target as [`appIdentity`](https://e2e.com/docs/reference/config#appidentity) (or `launch(engine, { appIdentity })`). e2e reuses recordings and saved sessions only for the same app, named by `appIdentity` or by the engine when unset. Existing 0.26 recordings miss once, so `--strict-cache` fails. Run once without `--strict-cache`, commit the cache, then turn `--strict-cache` back on.
+  - **`server()` and `ServiceStartContext`**: `server()` spawns a process, polls `readyPath` until it answers 200-499, and yields `{ url, port }`. Without `port`, each run picks a free one and passes `{ port, services }` to a sync or async `args` or `env` function. `reuseExisting` requires a fixed `port`. In `e2e mcp` and `e2e session`, open sessions share one running server until the last user closes. Service `start()` callbacks now also receive `projectRoot`, `env`, `notice`, and `fail`.
+  - **Target `command` and `readyUrl`**: removed. Both fail with `INVALID_CONFIG` pointing to `server()`. Set `autoStart: false` on the server, and open it with `web({ app: { service } })` or list it in the target's `needs`, like `needs: { app }`, so it starts only for targets that use it, as `command` did. By default, a server also starts when you run only other targets, and if it can't start or crashes, their tests stop too.
+  - **`app: { service }`**: starts the named service (even with `autoStart: false`) for selected targets that use it, and validates the name and `{ url: string }` shape in `defineConfig`.
+  - **`environment`**: always defaults to `'test'`, dropping the old `'production'` default for non-loopback and non-`*.test` targets. Those targets now key replay cache and saved sessions on `'test'`, so they miss their cache once and won't restore saved sessions unless you set `environment: 'production'` (or `'staging'`).
+  - **`app.basicAuth.password`**: takes `string | undefined` (plain string of at least 6 characters, not `secrets.get()`). An unset or empty password loads cleanly so unselected targets don't break a run, and fails with `INVALID_CONFIG` when that target starts. `web()` redacts it without a `secrets` entry. Engines can also declare `redactions()`.
+  - **Reports**: target records carry `appIdentity` instead of `baseOrigin`. `e2e merge-reports` rejects shards that ran a target with different `appIdentity` values, and merges shards with the same `appIdentity` even across different URLs. Give each deployment its own `appIdentity` when their results shouldn't mix.
+  - **`--since-last-run`**: with the same config, leaves out a test that passed under the same `appIdentity`, even if the URL changed.
+  - **`agent.assert` evidence**: keeps a screenshot only when the executor observed the screen before its verdict.
+  - **`@e2e-dev/core`**: `launch()` and `prepare()` take `appIdentity` and `environment` instead of `app`: `launch(web({ app: { url } }))`. For a served app, pass its value in `services`, like `launch(web({ app: { service: 'frontend' } }), { services: { frontend: { url } } })`.
+  - **`e2e mcp`**: `open_session` drops `app`. Pass it in the engine options instead: `{engine: {package: "@e2e-dev/web", options: {app: {url}}}}`. Sessions on one config file share each service they need.
+  
+  See [`server()`](https://e2e.com/docs/reference/config#server) and [The app under test](https://e2e.com/docs/reference/config#the-app-under-test).
+
+- **Breaking:** Stop painting password fields black in screenshots and stop withholding screenshots with `POLICY_DENIED` when a field can't be covered. ([#4450](https://github.com/e2e-inc/e2e/pull/4450))
+  
+  Reports, `toHaveScreenshot`, MCP sessions, and the images sent to your model provider now show password fields as the app draws them, usually as dots. Text snapshots still leave their values out. Electron screenshots also show embedded frames (`<iframe>`, `<frame>`, `<webview>`, `<embed>`, `<object>`) instead of painting them black. `mask` and `maskRegions` in `toHaveScreenshot` work as before.
+  
+  Reports and `artifacts.store` now label screenshots `redaction: 'incomplete'`. A store that keeps only `complete` artifacts skips them.
+  
+  #### Migration
+  
+  Update stored screenshots that show a password field with `e2e run --update-snapshots`, or paint over the field yourself and refresh affected baselines (explicit masks default to magenta, not black):
+  
+  ```diff
+  - await expect(screen).toHaveScreenshot('sign-in.png');
+  + await expect(screen).toHaveScreenshot('sign-in.png', {
+  +   mask: [screen.getByLabel('Password')],
+  + });
+  ```
+  
+  See [Screenshots after a secret fill](https://e2e.com/docs/reference/security#screenshots-after-a-secret-fill).
+
+- **Breaking:** Remove `ToolContext.read()`, `StepExecutorContext.read()`, and the optional `EngineSessionHandle.readStyle()` hook. ([#3007](https://github.com/e2e-inc/e2e/pull/3007))
+  
+  #### Migration
+  
+  Move exact CSS checks into web tests. Read-only tools and executors can still call `observe()` for redacted text, the node tree, or screenshots.
+  
+  ```diff
+  - const { style } = await getToolContext(options).read({ id }, { style: ['color'] });
+  - return style.color;
+  + const color = await context.evaluate(() => getComputedStyle(document.querySelector('[role="alert"]')!).color);
+  + expect(color).toBe('rgb(255, 0, 0)');
+  ```
+  
+  Remove `readStyle` from custom engines and drop imports of `ExecutorReadOptions`, `ExecutorReadResult`, `ComputedStyleProperty`, `ComputedStyleValues`, and `validateComputedStyleProperties`. Upgrade browser and Electron engines alongside `@e2e-dev/core`.
+
+- **Breaking:** Send `app.headers` on a redirect only when it lands on the app's origin or one in `app.credentialOrigins`, matching `app.basicAuth`. ([#4444](https://github.com/e2e-inc/e2e/pull/4444))
+  
+  They are no longer forwarded when a redirect leaves those origins, such as to an identity provider, or when `app.url` on `http:` or an apex domain redirects to `https:` or `www`. A redirect from another origin back to an allowed one now carries them.
+  
+  #### Migration
+  
+  Use the final URL as `app.url`, or list each redirect target that needs the headers:
+  
+  ```diff
+    web({
+      app: {
+        url: 'https://preview.example.com',
+        headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' },
+  +     credentialOrigins: ['https://login.preview.example.com'],
+      },
+    });
+  ```
+  
+  See [`credentialOrigins`](https://e2e.com/docs/reference/web#credentialorigins).
+
+- **Breaking:** Move tab navigation from `context` to `screen`. Open the first tab with `app.open()` or `screen.navigate(url)`. On web, read `app.baseUrl` from `WebApp`. ([#2903](https://github.com/e2e-inc/e2e/pull/2903))
+  
+  `app.open()` activates an open first tab without changing its URL. Use `screen.navigate('/')` to go home. `app.open({ restart: true })` replaces all tabs in the same browser context. `app.close()` closes every tab and keeps the browser context. Replace `app.open(path)`, `context.goto(path)`, and `screen.goto(path)` with `screen.navigate(path)`. Move `keyboard`, `mouse`, `url()`, `title()`, `evaluate()`, `waitForURL()`, `reload()`, `back()`, and `forward()` from `context` to `screen`. Check the tab with `expect(screen).toHaveURL()` and `expect(screen).toHaveTitle()`. Check a class with `expect(locator).toHaveClass(expected)`.
+  
+  For browser assertions, let `expect(screen)` infer its return type. The web engine no longer exports `BrowserExpectation`.
+  
+  #### Migration
+  
+  ```diff
+  - test('lists drafts', async ({ context }) => {
+  -   await context.goto('/drafts');
+  + test('lists drafts', async ({ screen }) => {
+  +   await screen.navigate('/drafts');
+    });
+  ```
+  
+  - `screen.navigate(url, { timeout })` and the initial `app.open()` wait for `DOMContentLoaded`. Use locator assertions for readiness. On web, use `screen.navigate(url, { waitUntil: 'load' })` to keep the default wait of the removed `browser.goto()`. Web also supports `'networkidle'`.
+  - Open the app before calling `context.newScreen(url?)`. Call `navigate()` and `back()` on the tab you want. The `screen` fixture stays on the first tab.
+  - Replace `surfaceOf(engine)` with `surfaceOf(context)` to access that client's live CDP surface. Passing a `web()` engine now throws `INVALID_CONFIG`. Custom executors no longer have direct page access through the engine. Use `ctx.actions` inside an executor.
+  - Enable `web({ webMcp: true })` and use `screen.webMcp.listTools()` and `screen.webMcp.callTool()` on the tab that owns the tools.
+  - `FrameScreen` now extends `ScreenQueries`. Use the parent screen for navigation and input. For a screenshot inside a frame, pass a locator to `expect()`. Pass only a selector to `frame.locator()`.
+  - Use `path` in place of the removed `absolutePath` on web downloads from `waitForDownload()` and `waitForDownloads()`.
+  - On web, pass `overrides` to `launch(engine, { overrides })` or the test fixture `launch({ name, overrides })`. `WebLaunchOptions` accepts `viewport`, `locale`, `timezoneId` and local `dedicatedProcess`. Use `prepare(web({ app: { url } }))` to share a browser across launches.
+  
+  `screen.title()` reads only the selected tab. If the renderer does not answer before the action timeout, the read fails with `ACTION_FAILED`.
+
+- **Breaking:** Remove the `momentum` option from `screen.swipe()`, `locator.swipe()`, and `scrollUntilVisible()`, along with the `Momentum` type. Use `distance` to set what fraction of the container to scroll and `duration` to set each touch drag in milliseconds. Swipes default to `distance: 0.5` and `duration: 400`, and `scrollUntilVisible()` steps default to `distance: 0.65` and `duration: 800`. ([#2178](https://github.com/e2e-inc/e2e/pull/2178))
+  
+  On web and mobile, `screen.swipe()` and `screen.scrollUntilVisible()` now scroll the container under the screen's center instead of the whole viewport. Mobile swipes run as one or more touch drags. Web swipes send one wheel event and ignore `duration`.
+  
+  #### Migration
+  
+  Replace `momentum` with `distance`. On the web, `'fast'` scrolled `1.5` viewports and `'slow'` scrolled `0.75`. Since `distance` caps at `1`, swipe twice on the web to move further than one container. On a device, screen swipes previously ignored `momentum`, and locator swipes scrolled `0.8` of the element for `'fast'` and `0.25` for `'slow'`. Lower `duration` on a device when you want a fling.
+  
+  ```diff
+    // Web
+  - await screen.swipe({ direction: 'down', momentum: 'fast' });
+  + await screen.swipe({ direction: 'down', distance: 1 });
+    // Device
+  - await list.swipe({ direction: 'down', momentum: 'fast' });
+  + await list.swipe({ direction: 'down', distance: 0.8 });
+  - await screen.scrollUntilVisible(row, { momentum: 'none' });
+  + await screen.scrollUntilVisible(row, { distance: 0.5 });
+  ```
+  
+  For engine authors, `SwipeAction` now requires `distance` and `durationMs` instead of `momentum`. See [screen.swipe](https://e2e.com/docs/reference/screen#screen-swipe) and [Locator actions](https://e2e.com/docs/reference/engine#locator-actions).
+
+- **Breaking:** Change `screen.back()`, `screen.forward()`, and the agent's `back` to fail with `ACTION_FAILED` when a `web()` tab has no page in that direction. ([#2964](https://github.com/e2e-inc/e2e/pull/2964))
+  
+  The URL stays the same. Before, these calls resolved without moving, so a test could pass on the wrong page.
+  
+  #### Migration
+  
+  A test that calls `back()` or `forward()` with nowhere to go now fails. Remove the call, or navigate to a page first so there is one to go to.
+  
+  ```diff
+    await screen.navigate('/orders');
+  - await screen.forward();
+  ```
+  
+  See [reload, back, forward](https://e2e.com/docs/reference/web#reload-back-forward).
+
+- **Breaking:** Require `ok` and `statusText` on `WebResponse` and `PageResponse`. ([#3404](https://github.com/e2e-inc/e2e/pull/3404))
+  
+  #### Migration
+  
+  Update custom responses and test doubles. Use an empty string when the server sends no reason phrase.
+  
+  ```diff
+    return {
+      status,
+  +   ok: status >= 200 && status <= 299,
+  +   statusText: message ?? '',
+  ```
+
+### Patch Changes
+
+- Improve first-run error diagnostics and `e2e doctor` failure output for `CONFIG_NOT_FOUND`, `CONFIG_LOAD_FAILED`, `INVALID_CONFIG`, `NO_TESTS`, `COLLECTION_ERROR`, and `BROWSER_INSTALL_FAILED`. ([#4283](https://github.com/e2e-inc/e2e/pull/4283))
+  
+  Errors now point to concrete fixes, including nested monorepo configs, TypeScript path aliases, ESM syntax and Windows native-binding recovery, misplaced `*.e2e.ts` test directories, proxy/TLS/disk browser install fixes, and macOS/Windows `e2e doctor` recovery steps.
+
+- Fix `toHaveValue`, `inputValue()`, `toBeChecked`, and `isChecked()` reading an `<input>`, `<select>`, or `<option>` moved into the page from a same-origin iframe as empty or unchecked. Such a control keeps the iframe's prototypes, and its value and checked state are now read like any other control's. ([#3613](https://github.com/e2e-inc/e2e/pull/3613))
+
+- Fix `toHaveValue`, `inputValue()`, and `toBeEditable` failing with "not a form control" on a `contenteditable` editor copied or moved from another frame or window, such as a draft cloned into a print-preview popup. The editor now reads as a `textbox` whose value is its rendered text. ([#3561](https://github.com/e2e-inc/e2e/pull/3561))
+
+- Fix `boundingBox()` measuring the original points of an SVG `<polyline>` or `<polygon>` with `vector-effect="non-scaling-stroke"` whose `points` an SVG animation such as `<set>` changes. It now measures the points the shape currently draws, as Playwright does. ([#4043](https://github.com/e2e-inc/e2e/pull/4043))
+
+- Fix `web({ app: { headers } })` accepting headers the browser sets itself, such as `Cookie` and `Referer`, and then never sending them. The config now fails with `INVALID_CONFIG` naming the header. ([#4495](https://github.com/e2e-inc/e2e/pull/4495))
+
+- Fix `app.headers` dropping `Sec-GPC` and `DNT` without an error. Chromium now sends both to the app's origins, and Firefox sends `DNT`, so a test can simulate a user who opted out of tracking. ([#4381](https://github.com/e2e-inc/e2e/pull/4381))
+
+- Fix `screen.tree()` and `getByLabel()` failing when a page stores its own data in a `labels` property of an element that is not a form control, such as `card.labels = ['urgent']` on a custom element. ([#3466](https://github.com/e2e-inc/e2e/pull/3466))
+
+- Add `app.logs` and `app.errors` to read console output and uncaught errors during a test on `@e2e-dev/web`. ([#2113](https://github.com/e2e-inc/e2e/pull/2113))
+  
+  ```ts
+  await screen.navigate('/checkout');
+  const logs = app.logs.watch();
+  
+  await screen.getByRole('button', 'Place order').tap();
+  await expect(screen.getByText('Order placed')).toBeVisible();
+  
+  expect(await app.errors.snapshot()).toEqual([]);
+  expect((await logs.snapshot()).filter((entry) => entry.level === 'error')).toEqual([]);
+  ```
+  
+  A custom engine supports them by setting `logs` and `errors` on its session handle and sending `console` and `pageError` events, which now take `location`, `error`, `traceOnly`, and the `debug` level. Web `console` events that `launch({ onEvent })` receives now carry the location in `location`, not at the end of `text`. They also include `console.debug()` and `console.trace()` messages with the new `debug` level, so a handler that switches over every `level` needs a case for it. When a page throws a value that isn't an `Error`, such as `throw 'Request failed: 500'`, its `pageError` event now has the whole text in `message` and an empty `name`.
+  
+  See [`app.logs`](https://e2e.com/docs/reference/app#logs) and [`app.errors`](https://e2e.com/docs/reference/app#errors).
+
+- Fix `app.open()` on Chromium navigating the first tab to `app.url`, and losing its state, when it was the first call after a persistent remote browser (`connect.reconnectEndpoint` or an attempt-scoped `BrowserProvider`) dropped its connection. It now reconnects first and keeps the tab's current URL. ([#3458](https://github.com/e2e-inc/e2e/pull/3458))
+
+- Fix `getByRole('link', { name })` on Chromium naming an image-map `<area href>` by its `title` instead of its `alt` text. The link is now named by `alt` when it has one, as in Playwright. ([#4053](https://github.com/e2e-inc/e2e/pull/4053))
+
+- Fix `toHaveRole('link')` on an image-map `<area href>` and `toHaveRole('listbox')` on a `<datalist>` failing with `no role`. Both now read the role Playwright reads. ([#3808](https://github.com/e2e-inc/e2e/pull/3808))
+
+- Roles and ARIA boolean states are read without case sensitivity, as browsers read them. A template that writes `role="Button"` or `aria-checked="TRUE"` now reports the role and the checked, expanded, pressed, selected, and disabled states, where the tree used to drop them while `getByRole` already matched. A recording made from such a page can miss on replay: record again a test that then fails as `REPLAY_STALE` under `cache.strict`. ([#2878](https://github.com/e2e-inc/e2e/pull/2878))
+
+- Fix `isEnabled()`, `toBeDisabled`, `toBeEditable`, and `fill()` inside an ancestor with `aria-disabled="true"`, such as a locked `role="group"`. A `contenteditable` editor there no longer reads as disabled, and an image-map `<area href>` link and a `<datalist>` now read as disabled, as in Playwright. ([#3880](https://github.com/e2e-inc/e2e/pull/3880))
+
+- Fix `isEnabled()`, `toBeEnabled()`, `click()`, `fill()`, `getByRole(..., { disabled: true })`, and raw `role=...[disabled]` selectors treating `aria-disabled="true"` as disabled on an element whose role does not support it, such as a `<div>`, a `<li>`, an `<a>` without `href`, or a contenteditable editor. As in Playwright, these elements are enabled. ([#3790](https://github.com/e2e-inc/e2e/pull/3790))
+
+- Fix `inputValue()` and `toHaveValue()` reading a custom `combobox`, `textbox`, or `searchbox` that is not a native form control as `""`, so `toHaveValue('')` passed after the user picked an option. They now read the text the widget shows, such as the option a select-only combobox displays, as Chromium reports its value. ([#3669](https://github.com/e2e-inc/e2e/pull/3669))
+
+- Fix `getByRole('banner')` and `getByRole('contentinfo')` on Chromium missing a `<header>` or `<footer>` inside an element whose `role` list starts with a non-sectioning role, such as `role="feed region"`. The element's first supported role now decides whether it scopes the landmark, as in Playwright. ([#3887](https://github.com/e2e-inc/e2e/pull/3887))
+
+- Improve observation speed on large pages with non-ASCII text. ([#2978](https://github.com/e2e-inc/e2e/pull/2978))
+
+- Fix `getByRole('region')` and `getByRole('form')` skipping a `<section>` or `<form>` whose `aria-label` is blank (`aria-label=""`) on Chromium and Electron. As in Playwright, an `aria-label` or `aria-labelledby` attribute now gives it the landmark role even when its value is empty. ([#4050](https://github.com/e2e-inc/e2e/pull/4050))
+
+- Fix `tap()`, `click()`, `doubleTap()`, `secondaryTap()`, `check()`, and `uncheck()` on Chromium pressing again after an element moved away and the first press landed in an iframe under it. They now fail with an `ACTION_FAILED` error that says the input may have reached the app, and when every press was blocked until the timeout, the error says why the element could not take the action. ([#3949](https://github.com/e2e-inc/e2e/pull/3949))
+
+- Fix a crashed browser or a dropped `connect` transport failing the next screen call with `APP_NOT_OPEN`. It now fails with `ENGINE_FAILURE`, so the run reports an infrastructure fault instead of a test failure. ([#4536](https://github.com/e2e-inc/e2e/pull/4536))
+
+- Fail an agent's next observation with a dialog nothing answered, as every other step already failed. ([#2991](https://github.com/e2e-inc/e2e/pull/2991))
+
+- Add `{ within }` to `screen.locator(selector, { within })` to scope CSS or XPath queries inside another locator. ([#2334](https://github.com/e2e-inc/e2e/pull/2334))
+  
+  ```ts
+  const price = screen.locator('td.price', { within: row });
+  ```
+  
+  For engine authors: custom locator expressions accept optional `scope` and `customLocator(screen, expression, { within })` scopes engine locators; `@e2e-dev/web` now requires `@e2e-dev/core` and `e2e` 0.27.0+. See [locator](https://e2e.com/docs/reference/web#locator).
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` reading an `<input type="submit">`, `type="button"`, or `type="reset"` as empty. Such an input now reads its `value`, the caption it shows, as `getByText` finds it and as Playwright's `toHaveText` reads it, so `expect(screen.getByRole('button')).toHaveText('Saving…')` passes after a form changes the caption. ([#4219](https://github.com/e2e-inc/e2e/pull/4219))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` on an element styled `text-transform: capitalize` that also holds an open shadow root reading words in a different case than Chromium draws them. `<button lang="ja">日本語help</button>` now reads `日本語Help`. ([#3628](https://github.com/e2e-inc/e2e/pull/3628))
+
+- Fix `check()` and `uncheck()` reversing a state the app set while the action waited for the control to become actionable, such as a disabled box the app checks and then enables. The action now reads the state again just before the click and clicks nothing when it already matches. ([#3447](https://github.com/e2e-inc/e2e/pull/3447))
+
+- Fix `isChecked()` throwing `ACTION_FAILED` on an element inside a `role="checkbox"`, `radio`, or `switch` button that has no `aria-checked` yet. It now returns `false`, as Playwright does, and `toBeChecked()` reports the button as unchecked. ([#3879](https://github.com/e2e-inc/e2e/pull/3879))
+
+- Speed up locator actions such as `check()`, `click()`, and `fill()` on Chromium on large pages when the locator uses only test ids, placeholders, text, and CSS selectors without pseudo-classes. Such an action now takes about as long as `count()` when the page did not change after the locator found its element, not twice as long. ([#3673](https://github.com/e2e-inc/e2e/pull/3673))
+
+- Update `agent.act` to reduce the time spent checking whether a scroll target is in view during Chromium swipes. ([#3296](https://github.com/e2e-inc/e2e/pull/3296))
+
+- Fix `click()`, `tap()`, and other pointer actions on Chromium failing with `ACTION_FAILED` ("it is still moving") on an animated child of a still button, such as a bouncing cart badge. As in Playwright, the action now waits for the enclosing button, checkbox, or radio to stop moving, not the child. ([#3831](https://github.com/e2e-inc/e2e/pull/3831))
+
+- Fix `getByRole()` inside a `frameLocator()` on Chromium matching nothing when the `<iframe>` or one of its ancestors has `aria-hidden="true"`. As in Playwright, `aria-hidden` in the parent document no longer hides the frame's own content from role queries. ([#3899](https://github.com/e2e-inc/e2e/pull/3899))
+
+- Fix `route.fetch()` on Chromium with `app.basicAuth` dropping the cookies a `401` challenge sets. The cookies are now stored in the browser and sent on the authenticated retry, as in Playwright. ([#3786](https://github.com/e2e-inc/e2e/pull/3786))
+
+- Fix `app.basicAuth` on Chromium leaving the browser's HTTP cache on, so a fetch could return a stale cached response. `basicAuth` now disables the cache, as Playwright's `httpCredentials` does. ([#3803](https://github.com/e2e-inc/e2e/pull/3803))
+
+- Fix locator assertions, `locator.waitFor()`, and `expect(screen).toHaveTitle()` in Chromium giving up up to 250 ms before their timeout while the page's main thread is busy. An element or title that appears inside the timeout no longer fails the step. ([#3852](https://github.com/e2e-inc/e2e/pull/3852))
+
+- Fix `screen.screenshot()` on Chromium failing with `POLICY_DENIED` while the page runs a long script for more than 2 seconds. The screenshot now waits for the page within the action timeout, and a page that stays busy past it fails with `ACTION_FAILED` as a timeout. ([#3445](https://github.com/e2e-inc/e2e/pull/3445))
+
+- Fix `context.waitForDownload` and `context.waitForDownloads` on Chromium failing with `ENGINE_FAILURE` (exit code 3) when the browser cancels a download, for example after a 404 or 500 answer. They now fail with `ACTION_FAILED`, as an app failure, except on a browser provider without `downloads`. ([#4489](https://github.com/e2e-inc/e2e/pull/4489))
+
+- Speed up local Chromium page navigation, snapshots, and large document reads by reducing DevTools message serialization overhead. ([#4004](https://github.com/e2e-inc/e2e/pull/4004))
+
+- Fix `click()` and other pointer actions on Chromium failing with "it is not visible" on a `display: contents` element with `visibility: hidden` whose child sets `visibility: visible`, which `toBeVisible()` and Playwright treat as visible. ([#3886](https://github.com/e2e-inc/e2e/pull/3886))
+
+- Fix `click()`, `dblclick()`, `check()`, and other mouse clicks on Chromium failing with `ACTION_FAILED` ("the frame it is in is still moving") on a still element inside an iframe that the host page keeps moving, such as a floating player. As in Playwright, a mouse click now waits only for the element to stop moving inside its frame. Touch actions still wait for the frame to stop moving. ([#3865](https://github.com/e2e-inc/e2e/pull/3865))
+
+- Fix `click()` on Chromium timing out when its handler calls `history.back()` to a same-document entry, or when a Navigation API router intercepts the navigation, while the page still loads a resource. The click now resolves once the URL changes, as in Playwright, instead of waiting for the page or the router's handler to finish loading. ([#3905](https://github.com/e2e-inc/e2e/pull/3905))
+
+- Fix `context.clock.runFor()` and the other clock calls on Chromium resolving when a page timer throws an error whose message contains "frame was detached". The call now fails with `EVALUATE_FAILED`, as it does for any other timer error. ([#3604](https://github.com/e2e-inc/e2e/pull/3604))
+
+- Fix `context.clock.runFor()` on Chromium skipping `setInterval` ticks when the delay is less than 1 ms. ([#3971](https://github.com/e2e-inc/e2e/pull/3971))
+
+- Fix `context.clock.install()` on Chromium sometimes starting `performance.now()` 1 to 3 ms ahead of `Date.now()`, so after `context.clock.pauseAt()` a `requestAnimationFrame` callback could fire one tick early. Both clocks now start together at install, as in Playwright. ([#3694](https://github.com/e2e-inc/e2e/pull/3694))
+
+- Fix `context.clock.runFor()` on Chromium leaving the last tick of a fractional `setInterval` (such as `1000 / 60`) pending when it is due exactly at the end of the run. Interval ticks now add up the same way as in Playwright. ([#4012](https://github.com/e2e-inc/e2e/pull/4012))
+
+- Fix a `setInterval` on Chromium's running fake clock falling behind its schedule after each late wake-up, which lost the last tick before a timeout due at the same time. Interval ticks now stay on their original schedule, as in Playwright. ([#4061](https://github.com/e2e-inc/e2e/pull/4061))
+
+- Fix `context.clock` calls on Chromium timing out on a page with a `loading="lazy"` iframe that has not loaded, and `runFor()` and `fastForward()` advancing a still-loading iframe twice. A clock call now skips a frame without a document, which picks up the clock when its document starts, as in Playwright. ([#4129](https://github.com/e2e-inc/e2e/pull/4129))
+
+- Fix `context.clock` on Chromium leaving `performance.getEntries()`, `getEntriesByName()`, and `getEntriesByType()` native, so a `performance.mark()` start time with a real timestamp was compared with the faked `performance.now()`. These methods now return no entries while the clock is installed, as in Playwright. ([#3909](https://github.com/e2e-inc/e2e/pull/3909))
+
+- Fix `performance.mark()` and `performance.measure()` on Chromium using real time while `context.clock` is installed, so a countdown that starts from a mark ran off by the real time the page was open. Their times now follow the fake clock, like `performance.now()`. ([#4130](https://github.com/e2e-inc/e2e/pull/4130))
+
+- Fix Chromium pages ignoring a replaced `Date.now` and throwing `TypeError` on a replaced `performance.now` after a `context.clock` call. Apps can now wrap both functions, as in Playwright. ([#3914](https://github.com/e2e-inc/e2e/pull/3914))
+
+- Fix `context.clock.runFor()` on Chromium firing a timer or `requestAnimationFrame` callback scheduled less than 1 ms ahead 1 ms late, so a 60 Hz `setInterval` and `requestAnimationFrame` animation could end one frame behind. As in Playwright, only a zero delay now waits 1 ms while the clock runs timers. ([#3904](https://github.com/e2e-inc/e2e/pull/3904))
+
+- Fix `app.close()` and `app.open({ restart: true })` in Chromium leaving open a popup that a tap opened just before the call. ([#4521](https://github.com/e2e-inc/e2e/pull/4521))
+
+- Speed up Chromium page navigation, document reads, and actions by reducing the script parsed in each document. ([#4003](https://github.com/e2e-inc/e2e/pull/4003))
+
+- Fix Chromium keeping every object a page passes to `console.*` in memory for the life of the page. Logged objects can now be garbage collected once Chromium's own console history drops them. ([#3435](https://github.com/e2e-inc/e2e/pull/3435))
+
+- Fix `app.logs` on Chromium printing the non-index properties of a logged array-like value as extra items, for example the `index` and `input` of a `match()` result or the `value` of a `classList`. The text now lists only the indexed items, as Playwright's `ConsoleMessage.text()` does. ([#4063](https://github.com/e2e-inc/e2e/pull/4063))
+
+- Fix Chromium console entries in `app.logs` showing a `Date` as `{}` and a `RegExp`, `Map`, `Set`, `URL`, DOM node, or `Promise` as a list of its internal properties. These arguments now print as the browser describes them, such as the date string, `/^\d+$/g`, or `Map(1)`. ([#3436](https://github.com/e2e-inc/e2e/pull/3436))
+
+- Fix `app.logs` on Chromium adding `, …` to a logged object with more than 5 properties or an array with more than 100 items. The text now lists the kept properties only, as Playwright's `ConsoleMessage.text()` does. ([#3691](https://github.com/e2e-inc/e2e/pull/3691))
+
+- Fix `click()` and `tap()` on a contenteditable inside a `role=button` or link container on Chromium succeeding when another element in that container covers it. The action now fails with `ACTION_FAILED` like other covered targets, instead of clicking the covering element. ([#3800](https://github.com/e2e-inc/e2e/pull/3800))
+
+- Fix `context.route()`, `context.unroute()`, `context.unrouteAll()`, `context.emulateMedia()`, `context.addInitScript()`, `context.clock`, `context.setNetwork()`, and `context.storage.get()` hanging until the test timeout after a Chromium tab crashed. They now fail at once with `ENGINE_FAILURE: the page crashed`, like other calls on a crashed tab, until `screen.navigate()` or `screen.reload()` recovers it. ([#4620](https://github.com/e2e-inc/e2e/pull/4620))
+
+- Fix `screen.screenshot()` on Chromium waiting about 8 seconds and then failing with `POLICY_DENIED` after an out-of-process iframe crashed. The crashed frame shows only the browser's placeholder, so the page is captured without waiting for it. ([#3440](https://github.com/e2e-inc/e2e/pull/3440))
+
+- On Chromium, a `trackRequests()` entry for a request that the page's Content Security Policy blocked now has `error: 'csp'`, as in Playwright, instead of `'failed'`. Network traces show the same reason. ([#4037](https://github.com/e2e-inc/e2e/pull/4037))
+
+- Fix `:hover` staying at the drag source after `dragTo()` on Chromium when the page re-renders on drop. The pointer now hovers the drop point, as in Playwright, so the row dropped into a re-rendered list shows its hover state. ([#4048](https://github.com/e2e-inc/e2e/pull/4048))
+
+- Fix `dragTo()` on Chromium sending a short pointer move toward the unscrolled target before scrolling a target below the viewport into view. Pointer drags now move straight into the target and then to its center, so apps that pick a drag direction from the first move get the same result as in Playwright. ([#3906](https://github.com/e2e-inc/e2e/pull/3906))
+
+- Fix `dragTo()` on Chromium clicking the source element when it fails because the drop target is covered. The drop target is now waited for before the source is pressed, so the failed drag sends no input. ([#3459](https://github.com/e2e-inc/e2e/pull/3459))
+
+- Fix `dragTo()` on Chromium failing with `ACTION_FAILED` when the app re-renders the drop target as the drag starts. The drop now goes to the one element the target locator matches at that point. ([#3461](https://github.com/e2e-inc/e2e/pull/3461))
+
+- Fix `app.errors` on Chromium reporting the class name of an uncaught error whose own `name` is set to `''`. The entry now has an empty `name`, as Playwright's `pageerror` does, and keeps the error's `message`. ([#3813](https://github.com/e2e-inc/e2e/pull/3813))
+
+- On Chromium, a request with an empty body, such as `fetch(url, { method: 'POST', body: '' })`, had a `postData` of `""`. It now has no `postData`, the same as on Firefox and in Playwright. ([#4036](https://github.com/e2e-inc/e2e/pull/4036))
+
+- Fix `app.errors` on Chromium giving an empty `name` for an uncaught error that a function constructor built, such as `AxiosError` from older axios versions. The entry now has the error's own `name`, as Playwright reports it. A thrown plain object still has an empty `name`. ([#3692](https://github.com/e2e-inc/e2e/pull/3692))
+
+- Fix `screen.evaluate()` on Chromium so that an error thrown by code it started, such as a timer, reaches the page's `window.onerror` with its message instead of `Script error.`, and a rejection it leaves unhandled fires `unhandledrejection`, as in Playwright. ([#3693](https://github.com/e2e-inc/e2e/pull/3693))
+
+- Fix `context.clock.fastForward()` on Chromium firing a timer early when given a fractional duration. It now drops the fraction, as WebKit does, so `fastForward(1000 / 60)` advances 16 ms and leaves a 17 ms timer pending. ([#3434](https://github.com/e2e-inc/e2e/pull/3434))
+
+- Fix `locator.fill()` in Chromium failing with "the page changed while the input was sent" when the app replaces a date, time, color, or range input with a focused copy as it takes focus. The action now finds the replacement within its timeout and fills it, as it already did for text fields. ([#4018](https://github.com/e2e-inc/e2e/pull/4018))
+
+- Fix `locator.fill()` and `locator.clear()` in Chromium failing with `ACTION_FAILED` when the app replaces the field with a focused copy as it takes focus. The action now finds the replacement within its timeout and fills it. ([#3686](https://github.com/e2e-inc/e2e/pull/3686))
+
+- Fix `locator.fill()` and `locator.clear()` in Chromium failing with `LOCATOR_NOT_FOUND` when a focus handler replaces the field with a new one that the locator does not match. The action now fills the field that has focus, as in Playwright. ([#4034](https://github.com/e2e-inc/e2e/pull/4034))
+
+- Fix `locator.fill()` and `locator.clear()` in Chromium failing with "the page changed while the input was sent" when the app replaces the field with a focused copy in a microtask after it takes focus. The action now finds the replacement within its timeout and fills it, as it already did when the field is replaced synchronously. ([#3855](https://github.com/e2e-inc/e2e/pull/3855))
+
+- Fix `locator.fill()` and `locator.clear()` in Chromium acting on the whole value of an input or textarea whose focus handler moves the caret. They now work from that caret, as in Playwright: `fill()` inserts the text there and `clear()` keeps the text before it. ([#3686](https://github.com/e2e-inc/e2e/pull/3686))
+
+- Fix `fill()` and `clear()` on a `<textarea>` below the fold in Chromium leaving it partly out of view. The whole textarea now scrolls into view, as in Playwright. ([#3827](https://github.com/e2e-inc/e2e/pull/3827))
+
+- Fix `locator.fill()` and `locator.clear()` in Chromium keeping the old text of a `<textarea>` whose focus handler moves the caret to the end when nothing is selected. The textarea now has its whole value selected when it takes focus, as in Playwright, so `fill()` replaces it. ([#3835](https://github.com/e2e-inc/e2e/pull/3835))
+
+- Fix `fill()` and `clear()` on Chromium refusing an element as read-only because its `contenteditable` container has `aria-readonly="true"`. The element's own `aria-readonly` decides, as in `toBeEditable()` and Playwright, so a grid cell with `aria-readonly="false"` in a read-only grid is filled. ([#3788](https://github.com/e2e-inc/e2e/pull/3788))
+
+- Fix `locator.focus()`, `locator.press()`, and `locator.pressSequentially()` in Chromium failing with `ACTION_FAILED` when the element's focus handler moves focus to another field, as a search box that opens a popover does. As in Playwright, the action now succeeds and the keys go to the field that holds focus. ([#3687](https://github.com/e2e-inc/e2e/pull/3687))
+
+- Fix `locator.fill()`, `clear()`, `focus()`, `press()`, and `pressSequentially()` in Chromium failing with "the page changed while the input was sent" or "the tab closed while the input was sent" when moving focus to the element makes the app remove or reload its frame. The action now finds the element in the new frame within its timeout and acts on it, as Playwright does. ([#4025](https://github.com/e2e-inc/e2e/pull/4025))
+
+- Fix non-exact and regex `getByLabel()` on Chromium for forms with controls named `ariaLabelledByElements`. ([#3933](https://github.com/e2e-inc/e2e/pull/3933))
+
+- Fix `screen.navigate()` to a `#fragment` of the current page on Chromium returning before the page reached the fragment when the app had another navigation pending, so `screen.url()` right after it read the old URL. ([#4017](https://github.com/e2e-inc/e2e/pull/4017))
+
+- Fix `click()` and other actions on Chromium missing an element in an iframe inside a modal dialog under a transformed ancestor, inside an inline element with a `transform`, or under a `perspective` wrapper. ([#4026](https://github.com/e2e-inc/e2e/pull/4026))
+
+- Fix a failing assertion on a `frameLocator()` locator on Chromium sometimes failing with `LOCATOR_NOT_FOUND` ("the frame has no document to read yet") instead of `ASSERTION_FAILED` with the text it observed, when its last read ran out of time before it reached the frame. ([#3437](https://github.com/e2e-inc/e2e/pull/3437))
+
+- Fix `click()` and other pointer actions on Chromium failing with "something covers the frame" on an iframe control under a fixed header of the host page. When the frame is covered at the control, the retry now also scrolls inside the iframe to move the control, as Playwright does. ([#3866](https://github.com/e2e-inc/e2e/pull/3866))
+
+- Fix `filter({ has })` and `filter({ hasNot })` on Chromium failing with `UNSUPPORTED_CAPABILITY` when both locators come from the same `frameLocator()`. The inner locator now reads inside each match in that frame, as Playwright reads it. ([#3602](https://github.com/e2e-inc/e2e/pull/3602))
+
+- Fix `click()` and other pointer actions on Chromium failing with "it is disabled" on an offscreen iframe control that the page enables once it scrolls into view. The action now scrolls the control into view before it waits for it to turn enabled, as Playwright does. ([#3868](https://github.com/e2e-inc/e2e/pull/3868))
+
+- Fix `fill()`, `tap()`, and other actions through a `frameLocator()` on Chromium failing at once with `LOCATOR_NOT_FOUND` ("the frame has no document to read yet") when the app re-mounts the iframe as the action starts. The action now waits for the new frame until its timeout. ([#3612](https://github.com/e2e-inc/e2e/pull/3612))
+
+- Fix `screen.navigate()` with `waitUntil: 'networkidle'` on Chromium timing out when only the URL hash changes and a request is still open. If the page already reached network idle, the navigation now completes at once, as in Playwright. ([#3829](https://github.com/e2e-inc/e2e/pull/3829))
+
+- Fix `hover()` on Chromium failing with `ACTION_FAILED` when the app answers the pointer's move by covering the element, such as a tooltip that opens over its button. ([#3457](https://github.com/e2e-inc/e2e/pull/3457))
+
+- Fix `hover()` on Chromium during a manual HTML5 drag (`hover()`, `mouse.down()`, `hover()`, `mouse.up()`) failing when the app's `dragstart` hides the target, or moving the pointer a second time when `dragstart` shifts it. The hover now moves the pointer once and resolves, as in Playwright. ([#4124](https://github.com/e2e-inc/e2e/pull/4124))
+
+- Fix `hover()` on Chromium failing with `ACTION_FAILED` ("the frame it is in is still moving") on a still element inside an iframe that the host page keeps moving, such as a floating player. As with `click()`, a hover now waits only for the element to stop moving inside its frame, as in Playwright. ([#4032](https://github.com/e2e-inc/e2e/pull/4032))
+
+- Fix `hover()` on Chromium failing with `LOCATOR_AMBIGUOUS`, or hovering another element after `first()`, when the hover inserts a second match above the element and moves it. `hover()` now moves to the same element again, as in Playwright. ([#4020](https://github.com/e2e-inc/e2e/pull/4020))
+
+- Fix `hover()` on Chromium failing with `ACTION_FAILED` when the app answers the pointer by moving the element and covering it, for example with a drawer. A hover that reached the element now succeeds, as in Playwright. ([#3897](https://github.com/e2e-inc/e2e/pull/3897))
+
+- Preserve invalid `Date` values, sparse array holes, shared `ArrayBuffer` references, and typed-array view offsets in Chromium `context.storage` snapshots, bump the serialized storage envelope to `version: 2` (while continuing to read `version: 1` snapshots), and keep those snapshots restorable through Playwright contexts. ([#3274](https://github.com/e2e-inc/e2e/pull/3274))
+
+- Fix Chromium `app.errors` and `screen.errors` folding an error name with a space that the error's class supplies, such as `get name() { return 'Media Error'; }`, into the message. The entry now has `name: 'Media Error'` and `message: 'Audio disconnected'` instead of an empty name. ([#3579](https://github.com/e2e-inc/e2e/pull/3579))
+
+- Fix an init script on Chromium reading the host locale and color scheme in a tab from `context.newScreen()` or a popup. It now sees the `web({ locale, colorScheme })` values from the first document, matching Playwright. ([#3847](https://github.com/e2e-inc/e2e/pull/3847))
+
+- Fix a source or `{ path }` init script on Chromium running at the top level of the page. A top-level `const` in `context.addInitScript` or `web({ initScripts })` no longer collides with the page's own declaration, and a top-level `return` no longer fails the script, matching Playwright. ([#3834](https://github.com/e2e-inc/e2e/pull/3834))
+
+- Fix `click()` and `check()` on Chromium pressing a link inside an inline element, such as a consent `<label>` that starts with its checkbox and ends with a Terms link. They now press the first piece of the element's content that is in the viewport, here the checkbox, as Playwright does. ([#3923](https://github.com/e2e-inc/e2e/pull/3923))
+
+- Fix a `:is()` or `:where()` selector that mixes a `:scope` branch with a plain one, such as `:is(:scope > .fee, li)`, matching the `within` element itself on Chromium. Only the `:scope` branch can match that element now, as in Playwright. ([#4019](https://github.com/e2e-inc/e2e/pull/4019))
+
+- Fix a popup the app opens with a `javascript:` URL, such as `window.open('javascript:void(0)')` followed by `document.write()`, never showing in `context.screens()` on Chromium, which made `context.waitForScreen()` time out. ([#4556](https://github.com/e2e-inc/e2e/pull/4556))
+
+- Fix `screen.keyboard.press('++ArrowRight')` failing with `INVALID_ARGUMENT` in Chromium when a chord starts with a literal `+`. As in Playwright, a `+` at the start of a key name is the `+` key. ([#4014](https://github.com/e2e-inc/e2e/pull/4014))
+
+- Fix `screen.keyboard.press('ArrowUp+ArrowRight')` and other chords with ([#3759](https://github.com/e2e-inc/e2e/pull/3759))
+  multiple non-modifier keys in Chromium.
+
+- Fix layout selectors on Chromium ordering matches differently from Playwright when a selector combines two layout pseudo-classes or nests one in `:is()`, so `first()` picked a different element. `button:below(#front):above(#exit)` now orders by the last layout condition, and `:is(button:above(#exit))` keeps its layout order. ([#3824](https://github.com/e2e-inc/e2e/pull/3824))
+
+- Fix Chromium screenshot retries across mid-navigation frame resets, make concurrent session disposal wait for teardown without rethrowing prior failures, keep idle video recordings fed during long static stretches, and include the underlying network cause in HTTP(S) CDP connection errors. ([#3276](https://github.com/e2e-inc/e2e/pull/3276))
+
+- Fix a `:light()` inside `:is()` or `:where()`, such as `footer :is(a, :light(button))`, also matching buttons inside an open shadow root on Chromium, so `first().click()` could click a widget's shadow button. It now keeps `:light()` to the light DOM, as Playwright does. ([#4142](https://github.com/e2e-inc/e2e/pull/4142))
+
+- Fix `css:light=` and `:light()` selectors finding nothing on Chromium when scoped with `within` or `filter({ has })` under an element inside an open shadow root. They now search from that element, as Playwright does. ([#3817](https://github.com/e2e-inc/e2e/pull/3817))
+
+- Fix `app.permissions: { 'local-network-access': 'grant' }` on Chromium leaving the `local-network` and `loopback-network` permissions denied. It now grants all three, as Playwright does, and still grants `local-network-access` alone on an older Chromium that has no other names. ([#3822](https://github.com/e2e-inc/e2e/pull/3822))
+
+- Fix `dblclick()` and `click({ count })` on Chromium waiting for the page to answer each press before sending the next. A page that re-renders after the first press, for example a gallery that shows a selection bar, could take the later presses on another element. All presses are now sent together, as in Playwright. ([#4067](https://github.com/e2e-inc/e2e/pull/4067))
+
+- Fix `context.trackRequests()` on Chromium leaving a request `pending` forever when a navigation cancelled it before its response, so `waitFor()` for a settled request timed out. The request is now recorded as `failed` with `net::ERR_ABORTED`, as in Playwright. ([#4042](https://github.com/e2e-inc/e2e/pull/4042))
+
+- Fix `navigate()` with `waitUntil: 'networkidle'` timing out on Chromium when the page's `load` event never fires, for example while an iframe document stays open after `document.open()`. It now resolves once the network is idle, as Playwright does. ([#3823](https://github.com/e2e-inc/e2e/pull/3823))
+
+- Fix the opener tab reporting `navigator.onLine` as `true` on Chromium when a popup opens or closes while `context.setNetwork('offline')` is on. ([#4537](https://github.com/e2e-inc/e2e/pull/4537))
+
+- Fix locators, actions, and screenshots on Chromium failing with `EVALUATE_FAILED` or misbehaving when the page replaces, deletes, or extends JavaScript and DOM built-ins, as Prototype.js, MooTools, and top-level classes named `Map` or `Element` do. ([#3954](https://github.com/e2e-inc/e2e/pull/3954))
+
+- Fix `scrollIntoView()` and pointer actions on Chromium settling before newly started CSS entrance animations begin moving. ([#3269](https://github.com/e2e-inc/e2e/pull/3269))
+
+- Fix Chromium popups opened with `window.open(url, name, 'width=480,height=640')` laying out at the context viewport: such a popup now gets the size it asks for, as in the other browsers. A popup that names no size keeps the context viewport. ([#3433](https://github.com/e2e-inc/e2e/pull/3433))
+
+- Fix `context.waitForResponse()` on Chromium returning an empty body for a `<link rel="prefetch">` response. `text()` and `json()` now return the prefetched bytes, as in Playwright. ([#3908](https://github.com/e2e-inc/e2e/pull/3908))
+
+- Fix `click()` on Chromium for a button that sets `aria-disabled` as the pointer enters it. It failed with `it is disabled` and the click was lost. Now the click goes through, as in Playwright. A button that becomes natively `disabled` as the pointer enters is still refused. ([#4074](https://github.com/e2e-inc/e2e/pull/4074))
+
+- Fix `locator.press()`, `locator.focus()`, and `locator.pressSequentially()` in Chromium failing with `LOCATOR_NOT_FOUND` when the app replaces the element with a different one as it takes focus, as a grid cell that turns into an editor does. The keys now go to whatever element has focus, as in Playwright. ([#3853](https://github.com/e2e-inc/e2e/pull/3853))
+
+- Fix `locator.press()`, `locator.focus()`, and `locator.pressSequentially()` in Chromium failing with `ACTION_FAILED` when the app replaces the field as it takes focus, as an editor built on first focus does. The action now finds the replacement within its timeout and sends the keys to it. ([#3629](https://github.com/e2e-inc/e2e/pull/3629))
+
+- Fix `locator.press()` and `locator.focus()` in Chromium leaving focus on a child editor that the element mounts on its first focus. Focus now returns to the element before the key goes out, as in Playwright, so a grid cell gets its own arrow keys. ([#3854](https://github.com/e2e-inc/e2e/pull/3854))
+
+- Fix Chromium `role=form` selectors that mistake unnamed forms for landmarks when form controls are named `ariaLabelledByElements`, and preserve their actual label references. ([#3958](https://github.com/e2e-inc/e2e/pull/3958))
+
+- Fix `pressSequentially()` and `screen.keyboard.type()` on Chromium succeeding on a read-only `<input role="combobox">` while the typed text was dropped. They now fail with `ACTION_FAILED`, as on WebKit and Firefox. ([#3442](https://github.com/e2e-inc/e2e/pull/3442))
+
+- Fix `screen.tree()` timing out, and each traced action waiting about 750 ms with no screen in its trace step, on a Chromium persistent context after a CDP reconnect, until the page loaded a new document. The recovered page now keeps the load state its document already reached. ([#3596](https://github.com/e2e-inc/e2e/pull/3596))
+
+- Fix `route.continue({ headers })` on Chromium dropping the page's `Authorization` header from a same-origin redirect, so the redirected endpoint saw an anonymous request. The header now stays on a same-origin redirect, as in Playwright. ([#4119](https://github.com/e2e-inc/e2e/pull/4119))
+
+- Fix `context.waitForRequest()` and `waitForResponse().request` on Chromium reporting the page's original body and headers for a redirect that replays `route.continue({ postData, headers })` overrides, such as a `307`. They now show what the redirect sent. ([#3587](https://github.com/e2e-inc/e2e/pull/3587))
+
+- Fix a `context.route()` handler sometimes running for the target of a cross-origin redirect on Chromium, so a route that counts, changes, or mocks requests saw the redirect hop on some requests. The handler now runs only for the first request and the redirect is followed without routing, as in Playwright. ([#4035](https://github.com/e2e-inc/e2e/pull/4035))
+
+- Fix `reload()`, `back()`, and `forward()` failing on Chromium with `ACTION_FAILED: navigation failed` when the page loads and then its own script redirect fails, for example `location.replace()` to a server that is down. They now resolve like Playwright, and the page shows the browser's error page. ([#3825](https://github.com/e2e-inc/e2e/pull/3825))
+
+- Fix `fill()`, `focus()`, `screen.keyboard.type()`, and XPath locators in Chromium on pages that replace `window.Document`, as MooTools does. They failed with `ACTION_FAILED` or `INVALID_LOCATOR`. ([#3419](https://github.com/e2e-inc/e2e/pull/3419))
+
+- Fix `context.setViewport()` on headless Chromium firing the page's `resize` event before `window.outerWidth` and `outerHeight` change, so a layout chosen from the outer size in a `resize` handler stayed one viewport behind. The handler now reads the new outer size, as in Playwright. ([#4126](https://github.com/e2e-inc/e2e/pull/4126))
+
+- Fix `context.route()` on Chromium failing the next step with `Fetch.fulfillRequest: session detached` when the tab that sent the request closed before the handler called `route.fulfill()`, `route.continue()`, or `route.abort()`. The request is gone, so the decision now resolves and reports nothing, as it does when a navigation cancels the request. ([#3569](https://github.com/e2e-inc/e2e/pull/3569))
+
+- Fix `route.fallback()` on Chromium waiting until the older route has answered the request. It now returns at once, and the older route runs after the handler ends, so code after `await route.fallback()` runs first, as in Playwright. ([#3796](https://github.com/e2e-inc/e2e/pull/3796))
+
+- Fix `route.fallback()` on Chromium handing the request to an older route that `context.unroute()` removed after the request started. The removed route is now skipped, as in Playwright. ([#3798](https://github.com/e2e-inc/e2e/pull/3798))
+
+- Fix `route.fetch()` on Chromium skipping the response's `Set-Cookie` headers when it rejects because the upstream body fails to decompress, so a session cookie that the response renewed was lost. The cookies are now stored before `route.fetch()` rejects, as in Playwright. ([#4140](https://github.com/e2e-inc/e2e/pull/4140))
+
+- Fix `context.route()` on Chromium missing requests that a service worker sends to the network, such as a fetch it forwards with `event.respondWith(fetch(event.request))`. `waitForRequest` and `waitForResponse` still hear page requests only. ([#3454](https://github.com/e2e-inc/e2e/pull/3454))
+
+- Fix Chromium evaluating `:nth-match()` and layout pseudo-classes such as `:below()` once per scope element in a `:scope` selector after `>>`. As in Playwright, they now count from the parent of the scope, so `tr >> :scope > :nth-match(td, 2)` matches only the second `td` of a table body, not the second cell of every row. ([#3793](https://github.com/e2e-inc/e2e/pull/3793))
+
+- Fix a selector after `>>` whose `:scope` follows a sibling combinator, such as `article >> h2 + :scope > button`, matching nothing on Chromium. It now matches the buttons of the articles after the heading, as Playwright does. ([#4128](https://github.com/e2e-inc/e2e/pull/4128))
+
+- Fix `screenshot()` on Chromium capturing fallback text when a web font loaded after half of the timeout, or after 5 seconds. The screenshot now waits for the page's fonts for the whole timeout, as Playwright does, and times out if they are still loading. ([#4078](https://github.com/e2e-inc/e2e/pull/4078))
+
+- Fix `screen.screenshot()` on Chromium timing out when the page loads another document during the capture. The screenshot now captures the document that is showing, as on Firefox and WebKit. ([#4567](https://github.com/e2e-inc/e2e/pull/4567))
+
+- Fix `screen.screenshot()` and `toHaveScreenshot()` on Chromium capturing fallback text while a web font is still loading. The capture now waits for the page's fonts to load first, as Playwright does. ([#3709](https://github.com/e2e-inc/e2e/pull/3709))
+
+- Fix `click()`, `hover()`, and other pointer actions on Chromium scrolling a partly visible target to the center of the viewport. They now scroll only as far as Playwright does: to the nearest edge for a partly visible target, to the center for a hidden one, and they honor `scroll-padding` and `scroll-margin`. ([#3869](https://github.com/e2e-inc/e2e/pull/3869))
+
+- Fix `click()` and `hover()` on Chromium failing with `ACTION_FAILED` on a page that turns off pointer events while it scrolls. A retry now leaves a target that is already in view where it is, as Playwright does, so the page can turn pointer events back on. ([#4024](https://github.com/e2e-inc/e2e/pull/4024))
+
+- Fix `selectOption()` on Chromium selecting an option marked `aria-disabled="true"`. It now waits for the option to become enabled and fails on timeout, as on Firefox and WebKit. ([#3670](https://github.com/e2e-inc/e2e/pull/3670))
+
+- Fix `selectOption({ label })` on Chromium picking a later option with the exact label over an earlier option whose label matches after whitespace normalization, such as `Main&nbsp;Street` for `'Main Street'`. It now selects the first matching option in document order, as on Firefox and WebKit. ([#3670](https://github.com/e2e-inc/e2e/pull/3670))
+
+- Fix `selectOption()` on Chromium not matching an option whose label contains a nonbreaking space, such as `Next&nbsp;day` for `'Next day'`. Labels now match with whitespace normalized on both sides, as on Firefox and WebKit. ([#3456](https://github.com/e2e-inc/e2e/pull/3456))
+
+- Fix a CSS selector list without spaces, such as `a,button`, inside a `has` filter ordering its matches differently on Chromium when some sit inside an open shadow root, so `last()` there picked a different element than outside the filter. It now keeps document order, as `a, button` and Playwright do. ([#4039](https://github.com/e2e-inc/e2e/pull/4039))
+
+- Improve Chromium `screen.locator()` and `check()` parity with Playwright for raw `role=` accessible names and disabled states, anchored regex and light-DOM text selectors, empty-prefix syntax validation, shorthand quotes, case-insensitive pseudo-classes, fallback ARIA role lists, and forms with an `ownerDocument` control. ([#3273](https://github.com/e2e-inc/e2e/pull/3273))
+
+- Fix Chromium finding no `<template>`, `<style>`, `<script>`, or other unrendered element for a scope-relative selector run `{ within }` a locator that is not a selector, such as `getByTestId()` or `getByRole()`. `screen.locator(':scope > template', { within: screen.getByTestId('products') })` now matches the same elements as Playwright's `getByTestId('products').locator(':scope > template')`, so `count()` and `toBeAttached()` agree with Playwright. ([#4040](https://github.com/e2e-inc/e2e/pull/4040))
+
+- Fix service workers on Chromium ignoring `web({ userAgent, locale })`: their requests now send the configured `User-Agent` and `Accept-Language` headers, and `navigator.language` reports the locale. `navigator.userAgent` inside a service worker still reports the browser's own. ([#3453](https://github.com/e2e-inc/e2e/pull/3453))
+
+- Fix `web({ browser: 'chromium', timezoneId })` not applying to a service worker that runs in a different renderer process from the page, for example when only the page is cross-origin isolated. The service worker now reads the configured time zone instead of the host's. ([#3821](https://github.com/e2e-inc/e2e/pull/3821))
+
+- Fix a page controlled by a service worker hanging on every `fetch()` after the worker updates on Chromium. Chromium restarts the old worker during the update and holds it until it is resumed, which `web()` now does. ([#3600](https://github.com/e2e-inc/e2e/pull/3600))
+
+- Fix Chromium `screen.locator()` with `:text-is()` or `text="..."` matching a shadow host by the text placed directly in its open shadow root. `text="$20"` no longer matches a `<bank-amount>` host whose shadow root holds `$20`, so it finds only the `$20` cell and does not fail with a strict mode error, as in Playwright. ([#3792](https://github.com/e2e-inc/e2e/pull/3792))
+
+- Fix several workers on one `web({ connect: { cdpEndpoint } })` browser on Chromium letting another worker's new popups and workers run before that worker set them up, which could skip its init scripts and other setup. ([#3448](https://github.com/e2e-inc/e2e/pull/3448))
+
+- Fix a `SharedWorker` never starting on Chromium, which left the page waiting for its first message. ([#3446](https://github.com/e2e-inc/e2e/pull/3446))
+
+- Fix a CSS selector wrapped in a single-selector `:is()` or `:where()` returning its matches in a different order on Chromium when some sit inside an open shadow root, so `first()` picked a different element. `:is(.seat)` now orders matches like `.seat`, as Playwright does. ([#3820](https://github.com/e2e-inc/e2e/pull/3820))
+
+- Fix `click()` and other actions on Chromium scrolling a target in a smooth-scrolling pane only to the edge of the pane's `scroll-padding` when the target was hidden under that padding. The target now scrolls to the center of the padded area, as in Playwright. ([#4085](https://github.com/e2e-inc/e2e/pull/4085))
+
+- Speed up pointer actions on Chromium when elements or their ancestors run paint-only CSS animations such as `color`, `background-color`, or `box-shadow`, while keeping full stability checks for geometric, `opacity`, `filter`, and SVG hit-region animations. ([#3343](https://github.com/e2e-inc/e2e/pull/3343))
+
+- Fix `context.storage.get()` and `session.save()` on Chromium sometimes failing with "the browser could not access origin storage" when a tab or frame moved to another origin during the read, such as a silent-renew iframe or a redirect. The storage of the origin it left is now read in the background instead. ([#3438](https://github.com/e2e-inc/e2e/pull/3438))
+
+- Fix Chromium `screen.locator()` not decoding CSS hex escapes in a quoted `:text-is()`, `:has-text()`, `:text()`, or `:text-matches()` argument. A selector built with `CSS.escape()`, such as `td:text-is("\32 026-12-03")`, now matches the `2026-12-03` cell, as in Playwright. ([#3791](https://github.com/e2e-inc/e2e/pull/3791))
+
+- Fix Chromium `screen.locator()` keeping a CSS line continuation (a backslash followed by a newline) in a quoted `:has-text()`, `:text-is()`, `:text()`, or `:text-matches()` argument. The backslash and the newline are now removed, so `article:has-text("Inv\<newline>oice 18")` matches `<article>Invoice 18</article>`, as in Playwright. ([#4029](https://github.com/e2e-inc/e2e/pull/4029))
+
+- Fix `screen.title()` on Chromium returning `''` inside a route handler that holds a page navigation. It now returns the loading title, such as `Loading https://example.com/report`, as Playwright does. ([#3911](https://github.com/e2e-inc/e2e/pull/3911))
+
+- Fix `screen.title()` on Chromium waiting for a navigation to a slow server, and timing out when the server answered after the action timeout. It now returns the loading title, such as `Loading https://example.com/report`, at once, as Playwright does. ([#4057](https://github.com/e2e-inc/e2e/pull/4057))
+
+- Fix `screen.title()` on Chromium reading empty while a navigation commits or a dialog closes. It now waits for the page to settle and fails with `OPERATION_TIMEOUT` if the navigation hangs. Inside a route or dialog handler that holds the page, it still returns `''` instead of waiting on itself. ([#3536](https://github.com/e2e-inc/e2e/pull/3536))
+
+- Fix `tap()` with `touchscreen: true` on Chromium failing with "the click was held back" when the app removes the tapped element in its own `pointerdown` or `pointerup` handler, such as an autocomplete option or a modal backdrop. The tap now passes, as in Playwright. ([#4133](https://github.com/e2e-inc/e2e/pull/4133))
+
+- Fix `context.trackRequests()` on Chromium reporting the original URL as `response.url` after a route rewrote the URL with `route.continue({ url })`. The tracked response now shows the URL that was sent, like `context.waitForResponse()`. ([#4508](https://github.com/e2e-inc/e2e/pull/4508))
+
+- Fix `locator.pressSequentially()` in Chromium refusing a focused `<select>` with `ACTION_FAILED`. The typed text now reaches the listbox or dropdown, which picks the option whose label starts with it, as in Playwright. ([#3599](https://github.com/e2e-inc/e2e/pull/3599))
+
+- Fix `locator.pressSequentially()` with a `delay` in Chromium failing with `LOCATOR_NOT_FOUND` ("node became stale") when the app re-renders the focused field while the text is typed, after part of it had landed. Typing now goes on into the copy that holds focus. ([#3611](https://github.com/e2e-inc/e2e/pull/3611))
+
+- Fix `or()` inside `filter({ has })` on Chromium putting light-DOM matches before earlier matches in a shadow root, so `.first()` there could pick a different element than the same locator outside the filter. The union now keeps document order in both places. ([#3608](https://github.com/e2e-inc/e2e/pull/3608))
+
+- Fix `window.outerWidth` and `window.outerHeight` on headless Chromium staying at the browser's default window size: the window now follows `web({ viewport })` and `context.setViewport()`, as in the other browsers. ([#3432](https://github.com/e2e-inc/e2e/pull/3432))
+
+- Fix `screen.locator(selector, { within })` on Chromium failing with `ENGINE_FAILURE` on a page with more than 50,000 matches even when `.first()`, `.last()`, `.nth()`, or `filter({ hasText })` picks one, when `within` is a `locator()` of selectors only. The position now applies in the page before the limit, as it does without `within`. ([#3585](https://github.com/e2e-inc/e2e/pull/3585))
+
+- Fix Chromium leaving `<style>`, `<script>`, `<template>`, `<link>`, and `<meta>` elements out of `count()`, `all()`, `toHaveCount()`, and other list reads of a selector run with `{ within }` a selector locator, while `nth()` counted them. `screen.locator(':scope > *', { within: list })` now matches the same children as Playwright's `list.locator(':scope > *')`. ([#3794](https://github.com/e2e-inc/e2e/pull/3794))
+
+- Fix `screen.navigate(url, { waitUntil: 'networkidle' })` timing out on Chromium when the page starts a dedicated `Worker`. ([#3451](https://github.com/e2e-inc/e2e/pull/3451))
+
+- Fix `screen.navigate(url, { waitUntil: 'networkidle' })` on Chromium finishing while a dedicated `Worker` still has a request in flight. ([#3478](https://github.com/e2e-inc/e2e/pull/3478))
+
+- Fix `context.clearCookies()` with a filter on Chromium failing with `ENGINE_FAILURE` and clearing nothing when the filter matched a cookie without a name, such as one set by `Set-Cookie: legacy-session`. It now clears the matched cookies, as Playwright does. ([#3819](https://github.com/e2e-inc/e2e/pull/3819))
+
+- Fix `context.clearCookies({ name, domain, path })` leaving a matching cookie in Chromium when its path has a space or another character that URLs escape. ([#4506](https://github.com/e2e-inc/e2e/pull/4506))
+
+- Fix `click()`, `hover()`, and `tap()` on Chromium scrolling a pane sideways when the element was only above or below the visible part. They now scroll only along the axis where the element is not fully in view, as Playwright does. ([#3717](https://github.com/e2e-inc/e2e/pull/3717))
+
+- Fix `click()`, `hover()`, and `tap()` on Chromium scrolling the page for an item in an open popover or modal dialog whose DOM parent has `overflow: hidden`, which closed menus that hide on scroll. An element in the top layer is no longer treated as clipped by its DOM parents, as in Playwright. ([#3719](https://github.com/e2e-inc/e2e/pull/3719))
+
+- Fix `click()` and `tap()` on Chromium clicking a different element when the one it found moved as the pointer reached it, such as `getByRole('button').first()` in a list that re-sorts on hover. The click now retries on the same element at its new place, as Playwright does, and locates it again only when the app removed it. ([#3720](https://github.com/e2e-inc/e2e/pull/3720))
+
+- Fix `click()`, `hover()`, and `tap()` on Chromium scrolling to an element that is still moving and then acting on it. They now wait for the element to stop moving before they scroll to it, as Playwright does, so an element that keeps moving until it is scrolled into view fails with `ACTION_FAILED` after the timeout. ([#3718](https://github.com/e2e-inc/e2e/pull/3718))
+
+- Fix `click()`, `hover()`, and `tap()` on Chromium acting on an element that a `requestAnimationFrame` animation still moves while an installed `context.clock` runs. They now wait for it to stop moving, as they do without the clock and as Playwright does. ([#3721](https://github.com/e2e-inc/e2e/pull/3721))
+
+- Fix `click()` and other taps that time out after the press kept landing on another element: the `ACTION_FAILED` error now names that element instead of saying only "it never became actionable". ([#4601](https://github.com/e2e-inc/e2e/pull/4601))
+
+- Fix `screen.tree()` and `toHaveRole('form')` reading a named `<form>` as a textbox on Chromium and WebKit when it holds a control named `isContentEditable`. ([#4597](https://github.com/e2e-inc/e2e/pull/4597))
+
+- Fix `context.clock.pauseAt` accepting a time before the clock's current time when no page is open. It now fails with `INVALID_ARGUMENT`, as it already did with a page open. ([#4516](https://github.com/e2e-inc/e2e/pull/4516))
+
+- Fix `context.clock.pauseAt()` on Chromium dropping a time set with `setFixedTime()` on an open page, so `Date.now()` and `new Date()` moved with `runFor()` and `fastForward()`. They now stay at the fixed time while the timers advance, as Playwright does. ([#3816](https://github.com/e2e-inc/e2e/pull/3816))
+
+- Fix `context.clock.runFor`, `fastForward`, and `pauseAt` dropping the thrown value when a page timer throws a string or other non-error value. The `EVALUATE_FAILED` message now carries it. ([#4542](https://github.com/e2e-inc/e2e/pull/4542))
+
+- Fix `screen.tree()` showing the bare text in the body of a closed `<details>` element, such as a collapsed FAQ answer, as text on the page. The text now shows only after the details open. ([#4549](https://github.com/e2e-inc/e2e/pull/4549))
+
+- Fix `isVisible()`, `toBeHidden()`, and `{ visible: true }` on Chromium and WebKit treating a `display: contents` element with text in the body of a closed `<details>` as visible. It is now hidden, as Firefox already reported. ([#4603](https://github.com/e2e-inc/e2e/pull/4603))
+
+- Fix `route.request` and `context.waitForRequest()` on Chromium leaving out the `web({ app: { headers } })` a request carries, while `waitForResponse()` showed them. All three views now list the configured headers, as Playwright's `extraHTTPHeaders` do. ([#3665](https://github.com/e2e-inc/e2e/pull/3665))
+
+- Fix `context.clock` on a Chromium target that uses `connect`: a page that `screen.back()` or `screen.forward()` restores from the back/forward cache now gets the clock calls made while it was away. ([#4579](https://github.com/e2e-inc/e2e/pull/4579))
+
+- Fix `textContent()`, `toHaveText()`, and `toContainText()` reading `""` for an element in a `content-visibility: auto` row below the fold, such as a button in a long inbox list, and leaving those rows out of the list's own text. They now read the rows' text, as Playwright does. ([#3848](https://github.com/e2e-inc/e2e/pull/3848))
+
+- Fix `getByRole()` on Chromium naming a row or other container around a contenteditable element differently from Playwright. `<tr><td>Owner</td><td contenteditable>Bob<br>Jones</td></tr>` is now named `Owner Bob Jones`, not `Owner BobJones`, and the `aria-label` or `title` of the contenteditable element is now used in the name. ([#4107](https://github.com/e2e-inc/e2e/pull/4107))
+
+- Improve engine isolation across navigation and startup: ([#3080](https://github.com/e2e-inc/e2e/pull/3080))
+  
+  - Add `APP_UNREACHABLE` to `ENGINE_ERROR_CODES` so engines classify unreachable targets directly and core attaches its recovery hint (the app's service, or how to start one) without parsing browser-specific error text.
+  - Forward engine-specific `screen.navigate(url, options)` options through `EngineNavigateOptions.options` and share one `navigationLabel` rule across HTTP(S) URLs and custom-scheme deep links, so `@e2e-dev/mobile` uses core's `screen.navigate` directly.
+  - Align MCP `open_session` and `e2e explore` startup to call `app.open()` whenever the engine implements `openApp`, treating an unconfigured target as nothing to open yet.
+
+- Fail with `SESSION_INVALID` instead of `INVALID_STATE` when a storage `Blob` to restore holds no storage the engine wrote, a malformed cookie or origin included, and leave the open context as it was. ([#2969](https://github.com/e2e-inc/e2e/pull/2969))
+
+- Fix `getByRole()` giving an empty name to a button whose icon sets CSS `content: url(...) / "Dismiss"` on the element itself. The alternative text after `/` now names the element on Chromium, so `getByRole('button', { name: 'Dismiss' })` finds it, as in Playwright. ([#3920](https://github.com/e2e-inc/e2e/pull/3920))
+
+- Fix `getByRole()` leaving out CSS alternative text after a gradient, such as `content: radial-gradient(...) / "unread"` on a button's `::after`, on Chromium. The text after `/` is now part of the name, so `getByRole('button', { name: 'Support unread' })` finds the button, as in Playwright. ([#4049](https://github.com/e2e-inc/e2e/pull/4049))
+
+- Fix `tap()`, `toBeVisible()` and other locator reads failing with `EVALUATE_FAILED` (`RangeError: Maximum call stack size exceeded`) on a page whose DOM is nested about 1,500 levels deep, which Chromium still renders. ([#3638](https://github.com/e2e-inc/e2e/pull/3638))
+
+- Fix `getByRole('button', { expanded: true })` not finding an open `<details role="button">`. A `<details>` element now takes its expanded state from its `open` attribute, as Playwright does. ([#3883](https://github.com/e2e-inc/e2e/pull/3883))
+
+- Fix `toBeExpanded()` failing and `.not.toBeExpanded()` passing on an open `<details>` element. `screen.tree()` now marks it `[expanded]`, because a `<details>` element of any role takes its expanded state from its `open` attribute, as Playwright does. ([#4560](https://github.com/e2e-inc/e2e/pull/4560))
+
+- Fix `e2e doctor` passing a `web()` target whose `app.basicAuth.password` is unset or empty. Doctor now fails it with the same message that `e2e run` gives. ([#4563](https://github.com/e2e-inc/e2e/pull/4563))
+
+- Fix `e2e doctor` passing `web({ chromiumSandbox: true })` on a Linux host where the Chromium sandbox cannot start. The `browser` check now fails and names the option, so the problem shows up before `e2e run`. ([#4517](https://github.com/e2e-inc/e2e/pull/4517))
+
+- Fix `e2e doctor` reporting that the run can start when `E2E_DOWNLOAD_HOST` is malformed and the browser still needs a download. The browser check now fails with the same `INVALID_CONFIG` message that `e2e run` gives. ([#4518](https://github.com/e2e-inc/e2e/pull/4518))
+
+- Fix `getByLabel()` finding nothing, and form fields losing their `<label>` names in `screen.tree()` and `getByRole()`, on pages that replace `window.Document`, as MooTools does. ([#3419](https://github.com/e2e-inc/e2e/pull/3419))
+
+- Fix `getByRole()` filtering by a surrounding control's disabled or checked state instead of the matched element's state. `inputValue()` now reads a nested widget's own value, such as a meter inside a radio. ([#3761](https://github.com/e2e-inc/e2e/pull/3761))
+
+- Extract the internal browser in-page reader into `@e2e-dev/dom` for `@e2e-dev/web` (no public API or behavior change). ([#2686](https://github.com/e2e-inc/e2e/pull/2686))
+
+- Share observation tree projection from `@e2e-dev/dom` across browser engines (no public API or behavior change). ([#2691](https://github.com/e2e-inc/e2e/pull/2691))
+
+- Fix `getByRole()` mixed-state evaluation for explicit role overrides and indeterminate radios, and exclude name-prohibited roles, `aria-placeholder`, and editor placeholders from strict role accessible names. ([#3272](https://github.com/e2e-inc/e2e/pull/3272))
+
+- Fix `dragTo()` on Chromium failing with `ACTION_FAILED` on a drag source marked `aria-disabled="true"`. Like Playwright, it no longer waits for the source to be enabled. ([#3667](https://github.com/e2e-inc/e2e/pull/3667))
+
+- Fix `dragTo()` on Chromium dropping onto another element when the drag's first move shifts or covers the iframe that holds the target. It now drops on the target where it moved to, and waits for a cover over the frame to go away instead of dropping on the cover. ([#3590](https://github.com/e2e-inc/e2e/pull/3590))
+
+- Fix `dragTo()` on Chromium dropping at the exact centre of a target with a fractional height, so a list that compares `pointerup` with the row's middle inserted after the row. Like Playwright, the drop point is now the centre rounded to hundredths of a pixel. ([#4030](https://github.com/e2e-inc/e2e/pull/4030))
+
+- Fix `dragTo()` on Chromium moving a pointer drag to the target's new place when the drag's first move inside the source moved the target, so a column resize handle dragged onto the next handle went too far. Pointer drags now end at the target point found before that move, as in Playwright. ([#4064](https://github.com/e2e-inc/e2e/pull/4064))
+
+- Fix `dragTo()` on Chromium moving the pressed pointer over the midpoint between the source and the target. It now starts the drag inside the source and then moves straight to the target, so a sortable list that swaps items as the pointer enters them ends in the same order as with Playwright. ([#3729](https://github.com/e2e-inc/e2e/pull/3729))
+
+- Fix `dragTo()` on Chromium rounding the drop point to whole pixels. Like Playwright, it now drops at the exact centre of the target, so a list that compares the drop position with the middle of an odd-height row inserts on the same side. ([`b4b28f0`](https://github.com/e2e-inc/e2e/commit/b4b28f0be8bf45e7808482c896cfe3dc441cb83a))
+
+- Fix `dragTo()` on Chromium failing with `ACTION_FAILED` when the app removes or hides the drop target after the source is pressed and renders it again a moment later. Like Playwright, it now waits for the target locator to match a shown element again until the action's timeout. ([#3732](https://github.com/e2e-inc/e2e/pull/3732))
+
+- Fix `dragTo()` on Chromium dropping on a target that only the drag's start shows. Like Playwright, it now waits for the target to show before moving the pressed source, and fails if the target stays hidden. ([#3667](https://github.com/e2e-inc/e2e/pull/3667))
+
+- Fix `dragTo()` on Chromium timing out when the drop target is hidden until the source is pressed. It now presses the source and waits for the target to show. ([#3642](https://github.com/e2e-inc/e2e/pull/3642))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` on a Dutch `text-transform: capitalize` element that also holds an open shadow root reading only the `i` of an initial `ij` in upper case. `<h2 lang="nl">ijsselmeer</h2>` now reads `IJsselmeer`, as Chromium draws it. ([#4134](https://github.com/e2e-inc/e2e/pull/4134))
+
+- Fix `inputValue()` and `toHaveValue` reading a `contenteditable` editor as empty after a user presses Enter in it. The blank lines it renders are now part of its value, as `innerText` reads them; an editor holding only the `<p><br></p>` of an empty line still reads `''`. ([#3597](https://github.com/e2e-inc/e2e/pull/3597))
+
+- Fix strict `getByRole()` naming a `contenteditable` textbox by its `placeholder` attribute in Chromium and Electron. `getByRole('textbox', { name, exact: true })` now finds such an editor only by its `aria-label`, `aria-labelledby`, or `title`, as in Playwright. The agent's observation still shows the placeholder as its name. ([#3801](https://github.com/e2e-inc/e2e/pull/3801))
+
+- Align `@e2e-dev/electron` roles, names, and locator behavior with `web()` (re-record any cached Electron agent steps that fail with `REPLAY_STALE`). ([#2719](https://github.com/e2e-inc/e2e/pull/2719))
+  
+  - Align heading/listitem/row/treeitem `level` with Playwright across all browser engines and exclude slotted controls under hidden/`aria-hidden` shadow elements.
+  - `@e2e-dev/electron` now requires `@e2e-dev/core` 0.27.0+ (`resolveExpression` accepts `offTree`).
+
+- Fix `getByRole()` and `toHaveAccessibleName()` adding the `title` of an empty `display: contents` element to the name of the control around it, such as an empty badge wrapper slotted into a button ("Book Discount"). The element now adds nothing, as in Playwright and Chrome's accessibility tree. ([#4150](https://github.com/e2e-inc/e2e/pull/4150))
+
+- Fix `click({ modifiers: [] })` and `tap({ modifiers: [] })` still sending a key held with `screen.keyboard.down()`. An empty list now releases the held modifiers for that click and restores them afterward, as in Playwright. `modifiers: []` beside `position` now fails with `INVALID_ARGUMENT`, like any other `modifiers` list there, because that path cannot release held keys yet. ([#3666](https://github.com/e2e-inc/e2e/pull/3666))
+
+- Align engine packages with the required `Engine.platform` contract release (each engine already declares `platform`). ([#2589](https://github.com/e2e-inc/e2e/pull/2589))
+
+- Fix the `INVALID_CONFIG` message from `web()`, `mobile()`, `desktop()`, and `electron()` to show where `app` belongs when it is missing. It now includes an example, tells you to move `app` into the engine call if `app` is set in the target, and shows how to move `app.command` and `app.readyUrl` into `services`. ([#4182](https://github.com/e2e-inc/e2e/pull/4182))
+
+- Stop reading PNG screenshot headers in engines, letting `@e2e-dev/core` resolve screenshot dimensions and scale from the returned PNG bytes. ([#2955](https://github.com/e2e-inc/e2e/pull/2955))
+
+- Fix `screen.keyboard.press('Escape')` during a `screen.mouse` HTML drag on Chromium: the drag is now cancelled, so `screen.mouse.up()` no longer drops the item. ([#3584](https://github.com/e2e-inc/e2e/pull/3584))
+
+- Fix `screen.evaluate()` failing with `INVALID_ARGUMENT` when it returns a plain object created in a same-origin iframe, such as `screen.evaluate('frames[0].draft')`. ([#3582](https://github.com/e2e-inc/e2e/pull/3582))
+
+- Fix `screen.evaluate()` turning `-0` into `0` in its result on every browser and in its argument on Chromium, so `screen.evaluate(() => Math.round(-0.2))` now returns `-0`. ([#3643](https://github.com/e2e-inc/e2e/pull/3643))
+
+- Fix `screen.evaluate()` to throw `INVALID_ARGUMENT` when a result inherits from ([#3758](https://github.com/e2e-inc/e2e/pull/3758))
+  a custom prototype rooted at `null`, including instances of classes that extend
+  `null`, instead of silently dropping inherited fields.
+
+- Fix `screen.evaluate()` hiding a page global named `arg` from the evaluated code, so `screen.evaluate('arg.district')` read the test's argument, or `undefined`, instead of `window.arg`. ([#3634](https://github.com/e2e-inc/e2e/pull/3634))
+
+- Fix `screen.evaluate()` on Chromium copying an object its argument reaches more than once, so `screen.evaluate((s) => s.stores.indexOf(s.selected), { stores: [store], selected: store })` returned `-1`. The page now gets one object for each object in the argument, as on Firefox and WebKit. ([#3637](https://github.com/e2e-inc/e2e/pull/3637))
+
+- Fix `screen.evaluate()` copying an object its result reaches more than once, so `s.selected === s.items[0]` was `false` and a store whose snapshots share data could take seconds to return or time out. The result now has one object for each object the page returned, as in Playwright. ([#3695](https://github.com/e2e-inc/e2e/pull/3695))
+  
+  A result that would hold more than 268,435,456 values, counting a shared object at each place it appears, now fails with `INVALID_ARGUMENT`. Such a result could not be returned before either.
+
+- Fix a failed `dragTo()` on Chromium clicking its source when pressing the source covered the drop target. A drag or mouse `longPress()` given up after the press now releases the button without activating what it pressed. ([#3592](https://github.com/e2e-inc/e2e/pull/3592))
+
+- Speed up screenshots on large web pages, especially ones with many shadow roots. ([#2981](https://github.com/e2e-inc/e2e/pull/2981))
+
+- Speed up repeated `@e2e-dev/web` observations when an agent reads the same page or frame multiple times. ([#2982](https://github.com/e2e-inc/e2e/pull/2982))
+
+- Fix `isEnabled()`, `toBeEnabled()`, `toBeDisabled()`, `getByRole(..., { disabled: true })`, and raw `role=...[disabled]` selectors in Chromium reading a `<fieldset disabled>` itself and every option of a `<select disabled>` as disabled. As in Playwright, only the controls inside the fieldset and the select itself are disabled. ([#3674](https://github.com/e2e-inc/e2e/pull/3674))
+
+- Fix `toHaveAccessibleName()` and `getByRole()` naming a `<figure>` or `<fieldset>` after its `<figcaption>` or `<legend>` when its `aria-labelledby` target is empty. It now gets the empty name, as in Playwright and Chrome's accessibility tree. ([#4117](https://github.com/e2e-inc/e2e/pull/4117))
+
+- Fix `getByRole()` and `toHaveAccessibleName()` naming a control from a whole `<figure>` inside its `<label>` or `aria-labelledby` target, such as an image choice card ("Visa logo Visa card"). The figure now gives only its `<figcaption>` ("Visa card"), as in Playwright. ([#4138](https://github.com/e2e-inc/e2e/pull/4138))
+
+- Fix `toHaveAccessibleName()` reading an unlabelled file input as `""` or its `title`, and a labelled submit, reset, or button input as its `<label>`. A file input is now `Choose File`, and a button input is its value, its `Submit` or `Reset` default, or its `title`, never its `<label>`, as Playwright reads them. `getByRole()` no longer matches a labelled `<input type="button">` with no `value` or `title` by its label. The agent's observation still shows these as before. ([`8cc79d8`](https://github.com/e2e-inc/e2e/commit/8cc79d857040e2caa143614487f7410a8b26f823))
+
+- Fix `file:` app observations reading child frames that navigated away from blank/`srcdoc` or reporting a stale local file location. ([#2746](https://github.com/e2e-inc/e2e/pull/2746))
+
+- Fix `fill()` on Chromium typing over a whole editor when the editor's focus handler rebuilds its content around the element you filled. `fill()` now finds the element again and fills only that part. ([#4663](https://github.com/e2e-inc/e2e/pull/4663))
+
+- Fix `fill()`, `clear()`, `press()`, `pressSequentially()`, and `focus()` on the body of a `designMode` frame in Firefox. The keys went to the field that had focus before, or nothing changed, and the action still succeeded. The frame now takes focus and the keys. ([#4606](https://github.com/e2e-inc/e2e/pull/4606))
+
+- Fix `context.storage.get()` and saved sessions dropping IndexedDB object fields named `constructor`, `toString`, `valueOf`, or `hasOwnProperty` on Firefox. ([#4554](https://github.com/e2e-inc/e2e/pull/4554))
+
+- Fix `context.storage.get()` and saved sessions on Firefox losing IndexedDB dates, maps, sets, regular expressions, errors, buffers, typed arrays, and blobs, or failing to save or restore them. ([#4540](https://github.com/e2e-inc/e2e/pull/4540))
+
+- Fix `tap({ position })` offsets for bordered HTML elements inside zoomed SVG foreign objects on Firefox. ([#3955](https://github.com/e2e-inc/e2e/pull/3955))
+
+- Fix `screen.tree()`, agent observations, and locators failing with `LOCATOR_NOT_FOUND: node became stale` on Firefox and WebKit when the page starts to load another document during the read. The read now waits for the new document and reads it. ([#4619](https://github.com/e2e-inc/e2e/pull/4619))
+
+- Fix `boundingBox()` and pointer actions on stroked SVG shapes under CSS `zoom` in Firefox, which returned an unzoomed box that missed the shape. ([#4623](https://github.com/e2e-inc/e2e/pull/4623))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` on a block styled with a `::first-letter` `text-transform` that also holds an open shadow root ignoring that transform. `<p>paid<status-mark></status-mark></p>` under `p::first-letter { text-transform: uppercase }` now reads `Paid`, as `innerText` does. ([#4071](https://github.com/e2e-inc/e2e/pull/4071))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` on a block styled with a `::first-line` `text-transform` that also holds an open shadow root ignoring that transform. `<p>How to export data<sla-badge></sla-badge></p>` under `p::first-line { text-transform: uppercase }` now reads `HOW TO EXPORT DATA`, as `innerText` does. ([#4145](https://github.com/e2e-inc/e2e/pull/4145))
+
+- Fix `context.clock.pauseAt()` occasionally staying unpaused after a navigation when the browser clock ticked between replay calls, and clear any earlier `setFixedTime()` when pausing. ([#3286](https://github.com/e2e-inc/e2e/pull/3286))
+
+- Fix `screen.back()`, `screen.forward()`, and `screen.reload()` failing intermittently when called right after a navigation. ([#3317](https://github.com/e2e-inc/e2e/pull/3317))
+
+- Fix `tap()` and other element actions acting at once on a disabled form-associated custom element, such as a design-system button inside `<fieldset disabled>`, or on content inside it, while the browser drops the click. The action now waits until the element is enabled, as it does for a native `<button>`. ([#4580](https://github.com/e2e-inc/e2e/pull/4580))
+
+- Fix `frameLocator()` on Chromium reading a selector that matches a non-iframe element, such as a placeholder `<div>`, as a missing frame. It now fails at once with `INVALID_LOCATOR`, as Playwright does, so `count()` no longer returns `0` and `toHaveCount(0)` no longer passes. ([#3683](https://github.com/e2e-inc/e2e/pull/3683))
+
+- Fix `frameLocator()` on Chromium finding no frame when the `<iframe>` has `role="document"`, as an embedded document preview does. Locators inside such a frame now match, as in Playwright. ([#3683](https://github.com/e2e-inc/e2e/pull/3683))
+
+- Fix `frameLocator()` on Chromium failing with `INVALID_LOCATOR` for a `<frame>` in a `<frameset>` page. It now enters the frame, as Playwright does, so locators and actions inside a legacy frameset page work. ([#4056](https://github.com/e2e-inc/e2e/pull/4056))
+
+- Fix `screen.tree()` and the agent's observation listing nothing on a `<frameset>` page. The documents in its same-site `<frame>` elements are now listed like iframe content. ([#4544](https://github.com/e2e-inc/e2e/pull/4544))
+
+- Fix `route.fulfill()` taking the first `content-type` header when `headers` sets it twice in different case, such as `{ ...defaults, 'Content-Type': 'application/problem+json' }`. The last one now wins, as in Playwright. ([#3797](https://github.com/e2e-inc/e2e/pull/3797))
+
+- Fix `route.fulfill()` on Chromium leaving out `Vary: Origin` when it adds `Access-Control-Allow-Origin` to a cross-origin response. It now adds `Origin` to `Vary`, or appends it to a `Vary` the handler set, as Playwright does. ([#3799](https://github.com/e2e-inc/e2e/pull/3799))
+
+- Add `{ fullPage, clip }` options to `screen.screenshot()` and `expect(screen).toHaveScreenshot()`. ([#2405](https://github.com/e2e-inc/e2e/pull/2405))
+  
+  ```ts
+  await screen.screenshot('checkout', { fullPage: true });
+  await expect(screen).toHaveScreenshot('header.png', { clip: { x: 0, y: 0, width: 800, height: 120 } });
+  ```
+  
+  `clip` works on all PNG screenshot engines; `fullPage` works on `@e2e-dev/web` and `@e2e-dev/electron` (throws `UNSUPPORTED_CAPABILITY` elsewhere). For engine authors: `artifacts.screenshot` receives `{ fullPage, clip }`, `observe` receives `fullPage`, and `ObservationPixels.scroll` reports viewport offset.
+
+- Fix `e2e-web install` failing every download through an `E2E_DOWNLOAD_HOST` mirror or proxy that gzip-compresses the browser archive in transit. ([#4484](https://github.com/e2e-inc/e2e/pull/4484))
+
+- Fix `keyboard.press('Shift+ArrowDown')` on Chromium leaving Shift down when `keyboard.down('Shift')` already held it. The press now releases every modifier it names, as Playwright does, so a later `click()` is no longer a Shift-click. ([#3666](https://github.com/e2e-inc/e2e/pull/3666))
+
+- Fix `getByRole()` and `toHaveAccessibleName()` adding the text of an `aria-owns` target to a name when the target sits inside a hidden container. A tab with `aria-owns` that points to a badge in a `hidden` portal is now named "Events", not "Events10", as in Playwright. ([#3918](https://github.com/e2e-inc/e2e/pull/3918))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` on an element that contains an open shadow root adding a space around a hidden block. `$<div hidden="until-found">Coupon</div>120` and a `visibility: hidden` block now read `$120`, as `innerText` does. ([#4147](https://github.com/e2e-inc/e2e/pull/4147))
+
+- Fix `toHaveAccessibleName()` reading the full name of an element hidden from the accessibility tree, such as a button under `aria-hidden="true"` or inside a `hidden` container. It now reads the empty name Playwright reads, so a name check catches an app shell left `aria-hidden` behind a closed drawer. ([#3845](https://github.com/e2e-inc/e2e/pull/3845))
+
+- Fix `getByRole()` and `toHaveAccessibleName()` leaving out a hidden `<figcaption>` or `<legend>` when they name a cell, row, or button that holds the `<figure>` or `<fieldset>`. The hidden caption is now part of the name, so `getByRole('cell', { name: 'ACME Rising', exact: true })` finds a cell that holds a figure with the hidden caption "Rising", as Playwright does. ([#4044](https://github.com/e2e-inc/e2e/pull/4044))
+
+- Fix `getByRole()` on Chromium adding a selected option inside a hidden group of a custom listbox to the name of the row or control around it. `getByRole('row', 'Priority New')` now finds a row whose listbox also keeps a hidden selected `Legacy` option, as Playwright does. ([#4106](https://github.com/e2e-inc/e2e/pull/4106))
+
+- Fix `toHaveAccessibleName()` reading an empty name for a control that `getByRole()` found by its hidden `<label>`, `<legend>`, `<figcaption>`, or `<caption>`. It now reads that label's text, as Playwright does. ([#4155](https://github.com/e2e-inc/e2e/pull/4155))
+
+- Fix `locator.isVisible()` and `toBeHidden()` for options in hidden list box groups on WebKit. ([#4280](https://github.com/e2e-inc/e2e/pull/4280))
+
+- Fix exact `getByLabel()` missing a field whose `<label>` is hidden, such as `<label for="code" hidden>Reference code</label>`. A hidden label still labels its field, as the substring and `RegExp` forms and Playwright's `getByLabel` already read it. ([#3605](https://github.com/e2e-inc/e2e/pull/3605))
+
+- Fix `textContent()`, `toHaveText`, and `toContainText` on a `visibility: hidden` element reading its hidden text beside a child that sets `visibility: visible`. `<div style="visibility:hidden">$3150 <span style="visibility:visible">Pending</span></div>` now reads `Pending`, as `innerText` does. ([#3635](https://github.com/e2e-inc/e2e/pull/3635))
+
+- Fix `getByRole()` and `toHaveAccessibleName()` skipping the text of a hidden `aria-labelledby` target that has an open shadow root but does not slot that text. A button labelled by a hidden tooltip host that holds "Copy link" is now named "Copy link", as in Playwright. ([#3702](https://github.com/e2e-inc/e2e/pull/3702))
+
+- Fix `textContent()`, `toHaveText`, and `toContainText` on an element that is not rendered and also sets `visibility: hidden` dropping text such as `<noscript>` content. `<div hidden style="visibility:hidden">Shipping help. <noscript>Enable JavaScript.</noscript></div>` now reads its full DOM text, as `innerText` does and as the same element without `visibility: hidden` already reads. ([#4072](https://github.com/e2e-inc/e2e/pull/4072))
+
+- Fix `hover()` on Chromium failing with `ACTION_FAILED` when the app answers the pointer by mounting the element anew under a tooltip. A hover that reached the element now succeeds. ([#3591](https://github.com/e2e-inc/e2e/pull/3591))
+
+- Fix `context.storage.set()` restarting IndexedDB autoIncrement keys, so a restored store no longer reuses the keys of deleted records. ([#4504](https://github.com/e2e-inc/e2e/pull/4504))
+
+- Fix `pressSequentially()` and `screen.keyboard.type()` failing with `ACTION_FAILED` on the editable `<body>` of an iframe rich-text editor (a `contenteditable` body or a `designMode` document). The text now goes into the editor. ([#3449](https://github.com/e2e-inc/e2e/pull/3449))
+
+- Fix `getByRole()` leaving out the default `Submit` name of an `<input type="image">` with no `alt`, `title`, or label when it names a row, cell, button, or link from its content. A row with `Statement` and such an image button is now `Statement Submit`, as in Playwright. ([#3802](https://github.com/e2e-inc/e2e/pull/3802))
+
+- Fix `toBeFocused()` passing on an element in an iframe, such as the body of an iframe rich-text editor, while focus is in another document. An element now counts as focused only when its document has focus, as in Playwright. ([#3668](https://github.com/e2e-inc/e2e/pull/3668))
+
+- Fail `context.storage.get()` and session saves with `UNSUPPORTED_CAPABILITY` when IndexedDB holds a value that browser storage cannot restore, such as a `CryptoKey` or `FileList`. Before, the value was saved as a plain object, so the restored session broke. ([#4570](https://github.com/e2e-inc/e2e/pull/4570))
+
+- Fix `context.addInitScript()` passing its argument through the page's `JSON.parse`, so an earlier init script that replaced `JSON.parse` changed the argument. ([#3842](https://github.com/e2e-inc/e2e/pull/3842))
+
+- Fix `context.addInitScript()` and `screen.webMcp.callTool()` reading each property of their argument twice, so a getter ran twice and the page received a different value than the one checked. ([#3839](https://github.com/e2e-inc/e2e/pull/3839))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` on an element that contains an open shadow root dropping the line breaks of a block at the start or end of an inline child. `From<span style="display: inline-block"><b style="display: block">Kyoto</b></span>JST` now reads `From Kyoto JST`, as `innerText` does. ([#4146](https://github.com/e2e-inc/e2e/pull/4146))
+
+- Fix Chromium screenshots showing the text caret of a field whose inline style sets `caret-color` with `!important`. Screenshots now hide that caret too, as Playwright does, and the field's inline style is restored after the capture. ([#4058](https://github.com/e2e-inc/e2e/pull/4058))
+
+- Fix exact `getByLabel()` missing a field whose `<label>` splits one word across flex or grid items, such as `<span>계정</span><span>번호</span>`. The label now also matches as the joined word, as Playwright's `getByLabel` reads it. ([#3627](https://github.com/e2e-inc/e2e/pull/3627))
+
+- Fix exact `getByLabel()` matching a field by its `<label>` when an `aria-label` names it, which made a page with a header `aria-label="Search"` box and a labelled member search fail with `LOCATOR_AMBIGUOUS`. A field now matches by its `aria-labelledby` text, else its `aria-label`, else its `<label>`, as Playwright's `getByLabel` reads it. ([#3664](https://github.com/e2e-inc/e2e/pull/3664))
+
+- Fix `toHaveAccessibleName()` and `screen.tree()` reading only the visible text of a `<label>` or `<legend>` that has its own `aria-label`, `aria-labelledby`, or `title`. The control or fieldset now takes that label's accessible name, the same name `getByRole()` already matched. ([#3705](https://github.com/e2e-inc/e2e/pull/3705))
+
+- Fix the first `getByRole()`, `getByLabel()`, or other locator read on Chromium taking tens of seconds on a page with thousands of form controls, such as a table with a checkbox and a button on each row. ([#3467](https://github.com/e2e-inc/e2e/pull/3467))
+
+- Fix exact `getByLabel` locators with `.filter()` after `first()`, `last()`, or `nth()` dropping the filter when used as a parent scope, `filter({ has })`, or `within`. ([#2334](https://github.com/e2e-inc/e2e/pull/2334))
+
+- Fix exact `getByLabel()` missing a field whose `<label>` holds an `<img alt>`, an `aria-hidden` marker, or hidden text, such as `getByLabel('Email *')` for `Email <span aria-hidden="true">*</span>`. A `<label>` or `aria-labelledby` target now matches by its text content, as Playwright's `getByLabel` reads it, and still by the text it shows. ([#3664](https://github.com/e2e-inc/e2e/pull/3664))
+
+- Fix exact `getByLabel()` missing a field whose label marks a word break with a zero-width space or a soft hyphen (`&shy;`). `getByLabel('Coworker')` now matches `<label>Co&shy;worker</label>`, as the substring form already did. ([#3624](https://github.com/e2e-inc/e2e/pull/3624))
+
+- Fix `getByRole()` and `toHaveAccessibleName()` reading a row or cell name from the content of a `<button>`, `<output>`, or form-associated custom element that a `<label>` names. The control now adds its label text, so `getByRole('row', { name: 'Notifications' })` finds a row whose custom switch is labelled "Notifications". ([#3701](https://github.com/e2e-inc/e2e/pull/3701))
+
+- Fix `getByRole()` and the `role=` selector on Chromium naming a row or other content-named element by the `alt` of an `<input type="image">` inside it when that input has a `<label>`. `getByRole('row', { name: 'Invoice Download' })` now finds a row whose image button has `alt="PDF"` and is labelled "Download", as Playwright does. ([#3907](https://github.com/e2e-inc/e2e/pull/3907))
+
+- Fix `getByRole()` naming an element whose `aria-labelledby` points to a `<fieldset>`, `<figure>`, or `<table>` from all of its content, field labels and values included. It now reads only the `<legend>`, `<figcaption>`, or `<caption>`, as Playwright does, so `<button aria-labelledby="edit address">` is `Edit Home address`. ([#3805](https://github.com/e2e-inc/e2e/pull/3805))
+
+- Fix `getByRole('banner')` and `getByRole('contentinfo')` on Chromium finding no `<header>` or `<footer>` inside a `<section>` or `<article>` with an explicit non-sectioning role, such as `<section role="tabpanel">`. The header and footer are now page landmarks there, as in Playwright and Chrome, and `screen.tree()` reports them the same way. ([#4015](https://github.com/e2e-inc/e2e/pull/4015))
+
+- Set `web({ dedicatedProcess: true })` to give each test client its own local browser process. By default, clients share the browser and keep separate cookies and storage. ([#3098](https://github.com/e2e-inc/e2e/pull/3098))
+  
+  To give one client its own process, pass `overrides` to the [`launch` fixture](https://e2e.com/docs/reference/context#launch). Switching process isolation keeps existing recordings reusable.
+  
+  ```ts
+  const bob = await launch({ name: 'bob', overrides: { dedicatedProcess: true } });
+  ```
+
+- Name every lease a browser or device provider could not release, and every warmed session mobile could not close (a refused close only when `DeviceProvider.release()` failed too), in the `provision` error when preparation fails part-way. Releasing what a run prepared now stops waiting once its cleanup budget ends, and the error names each lease still pending. ([#2980](https://github.com/e2e-inc/e2e/pull/2980))
+
+- Fix `count()`, `isVisible()`, and assertions that accept zero matches, such as `toBeHidden()` and `toHaveCount(0)`, reading a `frameLocator()` iframe as empty on Chromium while it still loads its first document. They now wait for that document, as on Playwright. ([#3699](https://github.com/e2e-inc/e2e/pull/3699))
+
+- Fix `expect(locator).toHaveScreenshot()` comparing only the part inside the viewport of a match larger than the viewport. Engines that capture `fullPage`, such as web and Electron, now compare the whole match, as Playwright does. On a page past the size the browser captures in one screenshot, such as 32,767 pixels in Firefox, the web engine now refuses the full-page capture with `UNSUPPORTED_CAPABILITY`, and the match is compared inside the viewport as before. ([#3713](https://github.com/e2e-inc/e2e/pull/3713))
+
+- Fix mouse input from `tap()`, `click()`, `hover()`, and `longPress()` on Chromium passing without reaching an element in a cross-site iframe that had only just loaded. These actions now wait until the iframe receives the mouse, and fail with an `ACTION_FAILED` error if it never does. ([#3976](https://github.com/e2e-inc/e2e/pull/3976))
+
+- Fix `e2e mcp` recording no test line for actions inside verified iframes by using `screen.frameLocator()`. Inside frames, configured usernames, secret fills, and file uploads leave only a comment because the destination can change on replay. ([#3237](https://github.com/e2e-inc/e2e/pull/3237))
+
+- Fix `screen.tree()` listing the fallback text of a `<canvas>`, `<video>`, or `<audio>`, such as "Your browser does not support the video tag.", which the browser never paints. ([#4591](https://github.com/e2e-inc/e2e/pull/4591))
+
+- Fix the `INVALID_CONFIG` messages for `command` in a target or its `app`, and for `app.readyUrl`, to suggest `server()` with `autoStart: false`, so it starts only for targets that use it. The `command` messages also say when to add it to the target's `needs`. ([#4215](https://github.com/e2e-inc/e2e/pull/4215))
+
+- Fix `click({ modifiers })` on Chromium releasing a modifier held with `keyboard.down()` before it presses the requested one. Like Playwright, it now presses and releases modifiers in Alt, Control, Meta, Shift order, so swapping Shift for Control keeps one modifier held throughout. ([#3728](https://github.com/e2e-inc/e2e/pull/3728))
+
+- Fix `getByRole()` and `screen.tree()` dropping the accessible name of an element that the page moves into a same-origin iframe after a read, as a portal does. `getByRole('button', { name })` missed such a button, so `toHaveCount(0)` passed while it was on screen. ([#4595](https://github.com/e2e-inc/e2e/pull/4595))
+
+- Fix `getByText()`, `filter({ hasText })`, and raw `text=` and `role=` selectors on Chromium reading a `value` getter that the page defines on an `<input type="button">`, `submit`, or `reset`, such as a customized built-in that returns an internal id. They now match the caption the button shows, as Playwright does. ([#4022](https://github.com/e2e-inc/e2e/pull/4022))
+
+- Fix `check()` skipping the click when the page defines a `checked` getter on the box, such as a tri-state "select all". Also fix `selectOption()` on Chromium failing to match an option whose `value` getter the page redefines, and writing through a `selectedIndex` setter the page defines. Both actions now use the native state, as Playwright does. ([#3832](https://github.com/e2e-inc/e2e/pull/3832))
+  
+  On Chromium, `role=` selectors with `[checked]` or `[selected]` now read the native state too, so they agree with `isChecked()`.
+
+- Fix `check()` and `uncheck()` failing with "Not a checkbox or radio button" on a native checkbox or radio whose page code overrides `type`, such as a customized built-in `<input is="..." type="checkbox">` switch. They now read the native input type, as Playwright does. ([#4016](https://github.com/e2e-inc/e2e/pull/4016))
+
+- Fix `toHaveAccessibleName` reading an empty name when the page defines its own `checkVisibility()` method on the element and it returns `false`, such as on a custom switch. The name read now uses the browser's own visibility check, as Playwright does. ([#4023](https://github.com/e2e-inc/e2e/pull/4023))
+
+- Fix `inputValue()`, `toHaveValue`, `isChecked()`, and `toBeChecked` reading a `value` or `checked` accessor that the page defines on the element, such as the unmasked digits an input-mask library returns. They now read the value the field shows and its native checked state, as Playwright does. ([#3832](https://github.com/e2e-inc/e2e/pull/3832))
+
+- Fix `setInputFiles()` on Chromium succeeding without setting the files when the page overrides `files` on the input, such as a customized built-in `<input is="...">`. Also fix `selectOption({ label })` on Chromium matching the `label` the page overrides on an option instead of its native label. Both now use the native accessors, as Playwright does. ([#4013](https://github.com/e2e-inc/e2e/pull/4013))
+
+- Fix `fill()` and `clear()` on Chromium trusting a `type` or `readOnly` getter that the page defines on the field. They now use the native state, as Playwright does, so a writable field is no longer refused and a read-only one fails with `ACTION_FAILED` instead of passing with nothing typed. `screen.keyboard.type()` now refuses such a read-only field too. ([#3970](https://github.com/e2e-inc/e2e/pull/3970))
+
+- Fix a native `<option>` with a `label` attribute being named by its text, so `getByRole('option', 'Compact layout')` and `screen.tree()` now name `<option label="Compact layout">Compact</option>` by its label, as Chromium and Playwright do. ([#3576](https://github.com/e2e-inc/e2e/pull/3576))
+
+- Fix `screen.navigate()` on Chromium resolving to an empty page when the response body fails to load, for example a broken gzip body or invalid chunked encoding. It now fails with `ACTION_FAILED` and the network error. ([#4525](https://github.com/e2e-inc/e2e/pull/4525))
+
+- Fix `toHaveAccessibleName()` and `getByRole()` repeating the text of a `<label>` nested inside another label of the same control, such as a toggle component inside a settings row label ("Notifications On On"). The control is now named "Notifications On", as in Playwright and Chrome's accessibility tree. ([#4131](https://github.com/e2e-inc/e2e/pull/4131))
+
+- Fix screenshots, `context.setNetwork()`, `context.emulateMedia()`, `context.route()`, and `reload()` failing for the rest of a Chromium test with site isolation after a cross-site iframe that held a frame from the page's own site navigated back to the page's site, as 3-D Secure payment flows do. ([#3465](https://github.com/e2e-inc/e2e/pull/3465))
+
+- Fix `click()` and other actions on Chromium scrolling a smooth-scrolling pane to the wrong position when the target is hidden in a list inside it and the pane has `scroll-padding` or the target has `scroll-margin`. The target is now centered as in Playwright. ([#4434](https://github.com/e2e-inc/e2e/pull/4434))
+
+- Fix `getByRole()` and `toHaveAccessibleName()`, and raw `role=...[name=...]` selectors on Chromium, dropping the text of a nested element that lists itself in its own `aria-labelledby`. A menu item that holds `<a id="action" aria-labelledby="action file">Download</a>` is now named "Download Report", not "Report", as in Playwright. ([#3922](https://github.com/e2e-inc/e2e/pull/3922))
+
+- Fix `getByRole()` and `toHaveAccessibleName()` naming a cell, row, or button that holds a nested table with a `<caption>` from the nested table's cells. The nested table now adds only its caption, so `getByRole('cell', { name: 'Tracking events', exact: true })` finds a cell whose detail table has the caption "Tracking events", as Playwright does. ([#3785](https://github.com/e2e-inc/e2e/pull/3785))
+
+- Fix `getByRole('cell', { name })` and `role=cell[name=...]` on Chromium leaving out the `summary` of a nested table without a `<caption>`. The nested table now adds its summary to the cell name, so a cell that holds `Summary <table summary="Sales by region">` is named "Summary Sales by region", as in Playwright. ([#4081](https://github.com/e2e-inc/e2e/pull/4081))
+
+- Add per-step network capture to `@e2e-dev/web` traces and a Network tab to `@e2e-dev/html-reporter`. ([#2881](https://github.com/e2e-inc/e2e/pull/2881))
+  
+  - With tracing on, `@e2e-dev/web` records `fetch`, `xhr`, `document`, `eventsource`, `ping`, and `beacon` requests with timing in every browser, plus bounded uncompressed 4xx/5xx response bodies. 2xx/3xx bodies are never captured.
+  - `@e2e-dev/html-reporter` shows network rows under each step and an attempt-level Network tab with resource type and error filters and search.
+  
+  See [Debugging](https://e2e.com/docs/debugging) and [Security](https://e2e.com/docs/reference/security).
+
+- Fix a pending `context.waitForRequest()` or `context.waitForResponse()` on Chromium waiting until its timeout after the browser died or its CDP connection closed. It now fails at once with `ENGINE_FAILURE`. ([#3460](https://github.com/e2e-inc/e2e/pull/3460))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` on an element that holds an open shadow root reading the markup of a `<noscript>` fallback. `<article>Trail pack<bag-icon></bag-icon><noscript><img src="pack.jpg"></noscript></article>` now reads `Trail pack`, as `innerText` does. ([#4139](https://github.com/e2e-inc/e2e/pull/4139))
+
+- Fix a Chromium CSS selector with `:scope` inside `:nth-child(... of ...)` matching nothing under a scope. `locator(':nth-child(1 of :scope > a)', { within: locator('nav') })` now finds the first direct link of the `<nav>`, as in Playwright, because the nested `:scope` refers to the scope element. ([#4079](https://github.com/e2e-inc/e2e/pull/4079))
+
+- Fix `getByRole()` and `screen.tree()` missing the links, buttons, and text an `<object>` shows as fallback when its resource fails to load. An `<object>` that shows its resource still leaves its fallback out. ([#4565](https://github.com/e2e-inc/e2e/pull/4565))
+
+- Fix `getByRole('group', name)` and the `role=group[name="..."]` selector not finding a native `<optgroup>` by its `label` attribute. `getByRole('group', 'Friday').getByRole('option', 'Intro')` now finds the option in `<optgroup label="Friday">`, as Playwright does. ([#3740](https://github.com/e2e-inc/e2e/pull/3740))
+
+- Fix `inputValue()` and `toHaveValue()` reading an `<option>` as its `value` attribute, whether or not it was selected, so a test aimed at an option instead of its `<select>` passed. Both now refuse an option as not a form control, as Playwright does. ([#3669](https://github.com/e2e-inc/e2e/pull/3669))
+
+- Fix an option in a native `<select>` taking the alt text, `aria-label`, `title`, or SVG title of an icon inside it into its name, though the select does not draw the icon. `<option><img alt="Germany flag"> Deutsch</option>` is now named `Deutsch` by `getByRole()` and `toHaveAccessibleName()`, as in Playwright. ([#4047](https://github.com/e2e-inc/e2e/pull/4047))
+
+- Fix an `<output>` inside a control's `<label>` becoming part of the control's accessible name. In `<label>Budget <input type="range"> <output>100</output></label>`, `getByRole('slider', { name: 'Budget' })` and `locator('role=slider[name="Budget"]')` now find the slider and `toHaveAccessibleName('Budget')` passes, as in Playwright. ([#3840](https://github.com/e2e-inc/e2e/pull/3840))
+
+- Fix `context.addInitScript()` and `screen.evaluate()` calling a function with no arguments when no argument is given. The function now gets one `undefined` argument, as in Playwright, so `arguments.length` and rest parameters see it. ([#3843](https://github.com/e2e-inc/e2e/pull/3843))
+
+- Fix `setInputFiles()` with a file or directory path on Chromium running the input's `change` handler without user activation, so `requestFullscreen()` in an upload handler failed. A path upload now gives the page user activation, as a payload upload does and as in Playwright. ([#4132](https://github.com/e2e-inc/e2e/pull/4132))
+
+- Reduce CDP round-trips during Chromium page observations when a document has no child iframes. ([#3412](https://github.com/e2e-inc/e2e/pull/3412))
+
+- Reduce runner startup time, worker memory, and worker IPC overhead by deferring browser driver, cache YAML, model adapter, and unused reporter imports until needed, fast-pathing plain `expect().toEqual()` checks, and trimming redundant worker IPC messages. ([#4363](https://github.com/e2e-inc/e2e/pull/4363))
+
+- Fix `toHaveAccessibleName()` reading an `aria-placeholder`, a `data-placeholder`, or a rich-text editor's `placeholder` as a field's name. Such a field with no label now has the empty name Playwright reads, while a native `<input placeholder>` keeps its placeholder name. The agent's observation still shows the placeholder as its name. ([#4095](https://github.com/e2e-inc/e2e/pull/4095))
+
+- `@e2e-dev/smol` boots the `mcr.microsoft.com/playwright:v1.66.0-noble` image. ([#3318](https://github.com/e2e-inc/e2e/pull/3318))
+  
+  A cookie set with a `url` now gets the RFC 6265 default path, the URL's directory without its final slash: `https://example.com/api/login` sets path `/api`, not `/api/`. Pass `domain` and `path` to choose another scope.
+
+- Fix the raw `role=cell` selector on Chromium matching the cells of a `<tr role="presentation">` or of a row in a presentational `<tbody>`, `<thead>`, or `<tfoot>`. `screen.locator('role=cell')` now counts the same cells as `getByRole('cell')` and Playwright. ([#3787](https://github.com/e2e-inc/e2e/pull/3787))
+
+- Fix a button or link containing an icon marked `role="presentation"` or `role="none"` taking the icon's `alt` or `title` into its name, so `getByRole('button', { name: 'Close' })` and `locator('role=button[name="Close"]')` now find `<button><img role="presentation" alt="icon">Close</button>`. ([#3468](https://github.com/e2e-inc/e2e/pull/3468))
+
+- Fix a button or link that holds an `<svg role="presentation">` or `<svg role="none">` taking the icon's `<title>` into its name, and any svg's `<desc>` text, so `getByRole('button', 'Bookmark guide')`, `toHaveAccessibleName()`, and `screen.tree()` now read `<button><svg role="presentation"><title>Star icon</title></svg>Bookmark guide</button>` as Chromium does. ([#3621](https://github.com/e2e-inc/e2e/pull/3621))
+
+- Fix `pressSequentially()` typing at the start of a prefilled text field, textarea, or contenteditable element, or replacing its whole value on WebKit. On the web, `focus()` and `pressSequentially()` now put the caret at the end of a field that did not have focus, so the typed text is appended. ([#4546](https://github.com/e2e-inc/e2e/pull/4546))
+
+- Fix `toHaveAccessibleName()` reading the `title` of a `<time>`, `<strong>`, `<code>`, `<mark>`, `role="generic"`, or other element whose role prohibits a name as its name. It now reads the empty name Playwright reads. The agent's observation still shows the title. ([#4097](https://github.com/e2e-inc/e2e/pull/4097))
+
+- Fix `BrowserProvider.cdpHeaders()` getting no `request.attemptId` for an attempt-scoped provider (`scope: 'attempt'`), on the first connection and on reconnect, so a provider can pick per-attempt CDP credentials. ([#3463](https://github.com/e2e-inc/e2e/pull/3463))
+
+- Export `ProviderRecordContext`, `ProviderRecording`, `ProviderRecordingResult`, and `ProviderRecordingStopContext` from `@e2e-dev/web` and `@e2e-dev/mobile`, and move platform-specific recording and launch-argument helpers out of `@e2e-dev/core/engine`. ([#2990](https://github.com/e2e-inc/e2e/pull/2990))
+
+- Fix `screen.tree()` leaving out an empty element whose only visible content comes from `::before` or `::after`, such as a close button drawn with `content: "×"` or an icon-font glyph. It is now listed as a `box` like an empty element with a background or border. ([#4599](https://github.com/e2e-inc/e2e/pull/4599))
+
+- Fix the `name` and `description` filters of the `role=` selector in `screen.locator()` on Chromium for CSS generated content and referenced elements. CSS `content` alternative text, a hidden or block `::before`, a hidden `aria-owns` target, the `<label>` of an `aria-describedby` target, and the value of a `<select>` or `<input>` that `aria-labelledby` points to now give the same text as in Playwright. ([#4028](https://github.com/e2e-inc/e2e/pull/4028))
+
+- Fix the `description` filter of the `role=` selector in `screen.locator()` on Chromium for form help text. An empty `aria-describedby` target no longer falls back to `title`, a repeated id is read once, a progressbar is read by its text, and a closed `<details>` gives only its summary, as in Playwright. ([#3898](https://github.com/e2e-inc/e2e/pull/3898))
+
+- Fix the `role=` selector in `screen.locator()` on Chromium leaving out the value of a text input, select, or slider that `aria-labelledby` references directly. `screen.locator('role=button[name="Ship to Berlin"]')` now finds a button labelled by a `Ship to` span and an input with the value `Berlin`, as in Playwright and `getByRole()`. ([#4069](https://github.com/e2e-inc/e2e/pull/4069))
+
+- Fix the `role=` selector in `screen.locator()` on Chromium naming a row differently from `getByRole()` and Playwright when the row holds a custom listbox, a native select with a hidden placeholder option, a file input, a labelled button, or a button labelled by a hidden element. `screen.locator('role=row[name="Ada Choose File"s]')` now finds a row with a name cell and a file input. ([#3881](https://github.com/e2e-inc/e2e/pull/3881))
+
+- Fix the `role=` selector in `screen.locator()` on Chromium missing an SVG element other than `<svg>` named by its child `<title>`. `screen.locator('role=button[name="Seat A1"]')` now finds `<g role="button"><title>Seat A1</title></g>`, as `getByRole()` and Playwright do. ([#3741](https://github.com/e2e-inc/e2e/pull/3741))
+
+- Fix a Chromium reconnect to a persistent remote browser (`connect.reconnectEndpoint` or an attempt-scoped `BrowserProvider`) leaving its new CDP WebSocket open when the call ran out of time while the reconnect was still setting up. The same now holds for the first connection. ([#3462](https://github.com/e2e-inc/e2e/pull/3462))
+
+- Fix `route.continue({ headers })` restoring inherited body headers such as `Content-Type` when a redirect changes a POST to a GET. ([#4280](https://github.com/e2e-inc/e2e/pull/4280))
+
+- Fix `context.setViewport` keeping a size the browser rejected, which made every later page operation in the test fail. The previous viewport now stays in place. ([#4528](https://github.com/e2e-inc/e2e/pull/4528))
+
+- Say where the page went when its own navigation replaces a `screen.navigate()`, or a `screen.reload()` on Firefox and WebKit. ([#4463](https://github.com/e2e-inc/e2e/pull/4463))
+  
+  The `ACTION_FAILED` message used to say only `net::ERR_ABORTED`. When the browser reports the page's navigation in time, it now ends with `the page replaced it with its own navigation to <url>`, without the query string. When the URL you navigate to has a query, hash, or credentials, it leaves out `to <url>`.
+
+- `request` takes more of what `fetch` and Playwright take. `body` accepts a `URLSearchParams`, a `FormData`, a `Blob`, an `ArrayBuffer`, a `DataView`, or a typed array such as a `Buffer`, beside a string. `params` adds query parameters, which a step label never shows. `signal` ends a call when it aborts, with `ACTION_FAILED`. `headers` accepts a `Headers` or an iterable of `[name, value]` pairs such as a `Map`. Non-string values become strings at runtime; TypeScript rejects `null` and `undefined`. `route.fetch()` and `context.waitForResponse()` now return `ok` and `statusText` in every browser. ([#2695](https://github.com/e2e-inc/e2e/pull/2695))
+  
+  In `e2e mcp`, `run_code` has `request` in scope and its calls join the `test_lines` draft. A drafted line now writes an argument it cannot spell, such as a `FormData` or a `Buffer` passed to any fixture, as an expression that throws when the test runs. Before, it wrote `undefined`, and the line ran without the argument. A cancelled `run_code` call now also ends a call its code made before the first `await`. A failed `run_code` call now says a line that failed may have acted before it failed, as a `request` that timed out may have. Before, it said the app was where the passing lines left it. A header entry keeps its name when only the value should follow a configured username.
+  
+  A `Secret` handle passed as the whole `headers` now fails with `POLICY_DENIED`. Before, its name and purpose were sent as headers.
+
+- Web records the dimensions passed to a successful `context.setViewport()` call even if the caller changes the size object while the resize is pending. It also records the configured device scale factor. Step reports omit invalid viewport metadata and discard extra fields supplied by an engine. ([#2891](https://github.com/e2e-inc/e2e/pull/2891))
+
+- Fix agent replay across browser profiles. The effective browser and viewport now distinguish recordings, as do locale and timezone on web. Previously cached steps for custom profiles may need recording again. ([#3098](https://github.com/e2e-inc/e2e/pull/3098))
+
+- Speed up `getByText()` and `filter({ hasText })` on large web pages. ([#4226](https://github.com/e2e-inc/e2e/pull/4226))
+
+- Fix `screen.scrollUntilVisible()` and viewport swipes taking a step of the viewport's size, and skipping entries, in a scroll container that rests at its starting edge with its content toward negative offsets, such as a `flex-direction: column-reverse` feed or a `writing-mode: vertical-rl` pane. ([#3594](https://github.com/e2e-inc/e2e/pull/3594))
+
+- Fix `getByRole` with `checked` or `pressed` matching a mixed control, such as an indeterminate checkbox or `aria-pressed="mixed"`, inside a closed shadow root or in an Electron app. A mixed control now matches neither `true` nor `false`, as in Playwright. ([#3184](https://github.com/e2e-inc/e2e/pull/3184))
+  
+  In Chromium and Electron, `getByRole` now finds options in a closed `<select>` and zero-size elements that remain in the accessibility tree. Text reads on hidden elements now use `textContent`.
+  
+  Engine authors can use `resolveExpression` with `mixed` to identify mixed controls and `roleHidden` to supply a full accessibility-tree hidden predicate for role queries while keeping `offTree` additive. See [resolveExpression](https://e2e.com/docs/reference/engine#resolveexpression).
+
+- Fix `getByRole()` with `exact: false` missing names whose upper case differs in length or letter, such as `STRASSE` for "Straße" or `IŞIK` for "ışık". The substring match now compares upper-cased text, as Playwright does. ([#3625](https://github.com/e2e-inc/e2e/pull/3625))
+
+- Fix `getByRole()` with `name` and raw `role=...[name=...]` selectors on Chromium keeping the text of a `visibility: collapse` descendant in the accessible name, so a menu item with a collapsed shortcut hint was named `Save Ctrl+S` instead of `Save`. Such text is now left out, as Playwright and Chromium's accessibility tree do. As in Playwright, an `<option>` inside a `<select>` keeps its name at any `visibility`, and raw `role=` names keep the text of a `display: contents` element, as `getByRole()` already did. ([#3878](https://github.com/e2e-inc/e2e/pull/3878))
+
+- Fix `getByRole()` with a `name` that contains a zero-width space or soft hyphen finding nothing, even when the name is the element's own text. The query name now drops those characters, as the accessible name it matches does. ([#3626](https://github.com/e2e-inc/e2e/pull/3626))
+
+- Fix `route.fetch()` on Chromium sending no `Accept-Encoding` header. It now sends `accept-encoding: gzip,deflate,br` when the request has none, the same as Playwright, so servers that compress by `Accept-Encoding` answer as they would in the browser. ([#3807](https://github.com/e2e-inc/e2e/pull/3807))
+
+- Fix `route.fetch()` on Chromium dropping `content-encoding` and reporting the decoded `content-length` for a compressed response. Its `headers` now keep the upstream values, as on Playwright, and `body()` stays decoded. ([#3696](https://github.com/e2e-inc/e2e/pull/3696))
+
+- Fix `route.fetch()` on Chromium returning the raw bytes as a successful response when the upstream body does not match its `content-encoding`. It now throws `failed to decompress '<encoding>' encoding`, as on Playwright and Firefox. ([#3888](https://github.com/e2e-inc/e2e/pull/3888))
+
+- Fix the status text of a `route.fulfill()` response on Chromium to match Playwright: `418` is `I'm a teapot`, `306` is `Switch Proxy`, and `509` is `Unknown`. ([#3814](https://github.com/e2e-inc/e2e/pull/3814))
+
+- Fix `toHaveScreenshot` masks and locator screenshots on Chromium and Electron landing in the wrong place on a right-to-left page that overflows to the left, when the screenshot covers the whole page. ([#4519](https://github.com/e2e-inc/e2e/pull/4519))
+
+- Fix `screen.back()` and `screen.forward()` on Chromium returning before `load` when they move between entries of the same document, such as one `history.pushState()` added. They now wait for `load`, as documented and as on Playwright. `screen.navigate()` to a fragment of the current page waits for its `waitUntil` event the same way. ([#3697](https://github.com/e2e-inc/e2e/pull/3697))
+
+- Fix Chromium `click()`, `check()`, `hover()`, `fill()`, `scrollTo()`, touch `swipe()`, and other actions timing out on a control in an `<iframe sandbox>` that does not allow scripts. ([#3676](https://github.com/e2e-inc/e2e/pull/3676))
+
+- Fix `click()` and other actions on Chromium failing with "it is still moving" on an element in a sandboxed iframe without `allow-scripts` when a repeating CSS animation holds the element still between short moves. They now act on it while it stands still, as Playwright does. ([#3806](https://github.com/e2e-inc/e2e/pull/3806))
+
+- Fix `count()`, `toHaveCount(0)`, and `not.toBeVisible()` finding no match for a `screen.locator()` scoped with `within` or filtered with `has` while the page re-renders its scope. The locator now reads the page again instead. ([#4588](https://github.com/e2e-inc/e2e/pull/4588))
+
+- Fix a scoped CSS locator that starts with `:scope ~` or `:scope +` on Chromium listing a later sibling's shadow-root matches in the wrong order. `locator(':scope ~ article button', { within })` now lists the light-DOM matches of all later siblings before their shadow-root matches, and a selector list keeps document order, as in Playwright. ([#4080](https://github.com/e2e-inc/e2e/pull/4080))
+
+- Add `screen.logs` and `screen.errors` to read console entries and uncaught errors for a single tab or window. ([#2897](https://github.com/e2e-inc/e2e/pull/2897))
+  
+  ```ts
+  const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
+  await expect(popup.getByText('Paid')).toBeVisible();
+  expect(await popup.errors.snapshot()).toEqual([]);
+  ```
+  
+  See [screen.logs and screen.errors](https://e2e.com/docs/reference/context#screen-logs-and-screen-errors).
+
+- Fix `screen.screenshot()`, `locator.screenshot()`, and `toHaveScreenshot()` firing `animationend` on an endless CSS animation, so a page that reacts to `animationend` changed state only because of the screenshot. The page now gets `animationcancel` and then `animationstart`, as with Playwright's `animations: 'disabled'`. ([#4547](https://github.com/e2e-inc/e2e/pull/4547))
+
+- Fix endless CSS animations on Chromium ignoring `animation-play-state` after any screenshot, so a ticker's Pause button or hover-to-pause stopped working. After `screen.screenshot()`, `locator.screenshot()`, `toHaveScreenshot()`, or an agent observation, the animation now goes on from where it was. ([#3671](https://github.com/e2e-inc/e2e/pull/3671))
+
+- Fix `toHaveScreenshot()` on Chromium and Electron drawing an endless CSS animation that fills backwards, or has a negative delay, at a frame of the animation. A blinking badge or a bouncing loader is now drawn without the animation, as in Playwright, so a change to it fails the comparison. ([#4122](https://github.com/e2e-inc/e2e/pull/4122))
+
+- Fix a Chromium screenshot taken while the page navigates timing out. The wait for web fonts before a screenshot now stops as soon as the page starts to navigate, as in Playwright, and a screenshot whose page loaded another document during that wait is taken again once the new document has painted. ([#3746](https://github.com/e2e-inc/e2e/pull/3746))
+
+- Fix screenshots on Chromium and Electron picking up the app's own popover styles, such as a `::backdrop` rule that dimmed the image with no popover open. ([#3441](https://github.com/e2e-inc/e2e/pull/3441))
+
+- Fix screenshots on Chromium and Electron leaving a paused CSS animation at its current frame, so a scroll-reveal section below the fold was stored invisible in a `toHaveScreenshot()` baseline. A paused finite animation now jumps to its end for the capture, and a paused endless one is drawn at its start, as a running one is, as in Playwright. ([#3889](https://github.com/e2e-inc/e2e/pull/3889))
+
+- Add `scale: 'css' | 'device'` to `toHaveScreenshot` and `expect.toHaveScreenshot` in `e2e.config.ts` to capture native device pixels without downscaling. ([#3202](https://github.com/e2e-inc/e2e/pull/3202))
+  
+  ```ts
+  await expect(screen.getByRole('button', 'Pay')).toHaveScreenshot('pay-button.png', {
+    scale: 'device',
+  });
+  ```
+  
+  See [Screenshot options](https://e2e.com/docs/reference/expect#screenshot-options).
+
+- Fix screenshots on Chromium drawing CSS scroll-driven animations (`animation-timeline: scroll()` or `view()`) without their scroll progress. `screen.screenshot()`, `locator.screenshot()`, and `toHaveScreenshot()` now show a reading-progress bar or a `view()` fade-in as the page shows it. ([#3623](https://github.com/e2e-inc/e2e/pull/3623))
+
+- Fix `screen.screenshot()` failing with `POLICY_DENIED` on Chromium right after the page adds an iframe or an iframe starts loading another site. The screenshot now waits for the frame's new document to start, and the failure screenshot of a test that fails at that moment is kept. ([#3580](https://github.com/e2e-inc/e2e/pull/3580))
+
+- Fix `toBeInViewport()` on Chromium for an element in an iframe sandboxed without `allow-scripts`, which ignored clipping by the top-level viewport and read a half-visible button as fully in view. The ratio now counts every viewport the element is in, as in Playwright. ([#4127](https://github.com/e2e-inc/e2e/pull/4127))
+
+- Scroll the matched element into view after `scrollUntilVisible()` finds it, even on the first check. On the web, an element already rendered below the fold scrolls into view without a swipe. On a device, the engine drags a clipped element toward the middle of its scroll container. If the element keeps moving, the search stops trying after at most 10 seconds and still succeeds if the element reads as visible. ([#2178](https://github.com/e2e-inc/e2e/pull/2178))
+  
+  See [screen.scrollUntilVisible](https://e2e.com/docs/reference/screen#screen-scrolluntilvisible).
+
+- Speed up `screen.scrollUntilVisible()` on Chromium by skipping redundant pointer moves on continuation viewport swipes when the pointer already rests at the viewport center with no button held. ([#3342](https://github.com/e2e-inc/e2e/pull/3342))
+
+- Fix `screen.tree()` and agent observations dropping the selected option of a `<select>` with more than 60 options when that option comes after the 60th. The selected option is now listed and marked `[selected]`. ([#4594](https://github.com/e2e-inc/e2e/pull/4594))
+
+- `selectOption` for an option the select does not have now fails with "selectOption found no option labeled ..." instead of "did not become actionable in time", so a run or an agent no longer reads a visible, enabled select as blocked. ([#2766](https://github.com/e2e-inc/e2e/pull/2766))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` on an element that holds a `<select>`: on Chromium the option text no longer runs into the text before it when an open shadow root is beside the select, and on Firefox the option text is no longer dropped. `<label>Plan<select><option>Standard</option></select></label>` now reads `Plan Standard` in both browsers. ([#4070](https://github.com/e2e-inc/e2e/pull/4070))
+
+- Fix `getByRole()` on Chromium dropping a control's own text from its name when its `aria-labelledby` lists a `<label>` for it and the control itself. `<label id="org" for="picker">Organization</label><button role="combobox" id="picker" aria-labelledby="org picker">Acme</button>` is now named `Organization Acme`, as Playwright names it. ([#3921](https://github.com/e2e-inc/e2e/pull/3921))
+
+- Fix `getByRole()` on Chromium dropping a control's own value from its name when its `ariaLabelledByElements` lists the control itself. A combobox showing `West` with `ariaLabelledByElements = [regionLabel, combobox]` is now named `Region West`, as Playwright names it. ([#4055](https://github.com/e2e-inc/e2e/pull/4055))
+
+- Fix `context.setViewport` to fail with `INVALID_ARGUMENT` instead of `ENGINE_FAILURE` when a side is missing, fractional, or negative, so a bad size counts as a test error and not an infrastructure failure. ([#4622](https://github.com/e2e-inc/e2e/pull/4622))
+
+- Fix `screen.tree()` leaving out `selection="..."` for a focused `contenteditable` editor inside a shadow root, such as a web component's rich text field. ([#3577](https://github.com/e2e-inc/e2e/pull/3577))
+
+- Fix `textContent()`, `toHaveText`, and `toContainText` running the labels on both sides of a `display: block` SVG together when the element contains an open shadow root. `Urgent<svg style="display: block"></svg>High` now reads `Urgent High`, as Playwright's `innerText()` does. ([#4137](https://github.com/e2e-inc/e2e/pull/4137))
+
+- Fix `toBeFocused()` failing on a custom element whose shadow tree holds focus, such as a field that uses `delegatesFocus`. The host now counts as focused, as it matches `:focus` and Playwright's `toBeFocused()` passes on it. ([#3668](https://github.com/e2e-inc/e2e/pull/3668))
+
+- Fix `textContent()`, `toHaveText`, and `toContainText` adding a space where an SVG holds a `visibility="hidden"` `<text>` when the element contains an open shadow root. `JR<svg><text visibility="hidden">Kyoto</text></svg>12` now reads `JR12`, as Playwright's `innerText()` does. ([#4136](https://github.com/e2e-inc/e2e/pull/4136))
+
+- Fix `textContent()`, `toHaveText`, and `toContainText` on Chromium joining MathML tokens when the element holds an open shadow root. `Copay <math><mn>25</mn><mo>+</mo><mn>10</mn></math> USD` now reads `Copay 25 + 10 USD`, as Playwright's `innerText()` does. ([#4141](https://github.com/e2e-inc/e2e/pull/4141))
+
+- Fix a locator scoped to a shadow host on Chromium, such as `screen.locator('button', { within: screen.locator('x-drawer') })` or `x-drawer >> button`, listing the shadow matches of slotted components before the host's own shadow matches, so `first()` picked the wrong element. Matches now follow Playwright's order. ([#3700](https://github.com/e2e-inc/e2e/pull/3700))
+
+- Fix `textContent()`, `toHaveText`, and `toContainText` reading the branches of an SVG `<switch>` that the browser does not render when the element contains an open shadow root. A `<switch>` with a French and an English `<text>` now reads only the English one in an English browser, as Playwright's `innerText()` does. ([#4143](https://github.com/e2e-inc/e2e/pull/4143))
+
+- Fix `getByText()` on Chromium matching a shadow host whose shadow root holds the text split across its children or as bare text. `getByText('USD 42.00')` no longer matches `<x-price>` whose shadow root is `<span>USD </span><b>42.00</b>`, as in Playwright. ([#3742](https://github.com/e2e-inc/e2e/pull/3742))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` dropping a space or line break that an open shadow root draws between two runs of text, so `<p>Shared by<note-separator></note-separator><span>Mina</span></p>` with a root holding `' '` now reads `Shared by Mina`. ([#3588](https://github.com/e2e-inc/e2e/pull/3588))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` missing text an open shadow root renders, which `filter({ hasText })` already matched. ([#3400](https://github.com/e2e-inc/e2e/pull/3400))
+  
+  A host such as `<cart-total>` now reads `Total: $5.00` instead of an empty string, so `not.toContainText` on it no longer passes by accident. Text in a closed shadow root stays unread, as in Playwright.
+
+- Fix the first locator read or observation on Chromium taking seconds, or timing out, on a page with thousands of `content-visibility: auto` rows or closed `<details>` elements. `getByRole('button').count()` on 8,000 such rows drops from about 13 s to 0.3 s, so a `tap()` on the last row no longer times out. ([#3641](https://github.com/e2e-inc/e2e/pull/3641))
+
+- Fix a `role=` selector on Chromium keeping `aria-hidden` text in a name read through `aria-labelledby` from a `<slot>` that has assigned content, such as a required-field asterisk, so `role=textbox[name="Guest"]` found nothing. It now finds the field, as in Playwright. ([#4149](https://github.com/e2e-inc/e2e/pull/4149))
+
+- Fix `toBeDisabled`, `getByRole({ disabled })`, actions, and `screen.tree()` reading `aria-disabled` through a component's light DOM instead of its slots. A control slotted into a shadow `<div aria-disabled="true"><slot>` is now disabled, and one slotted under `aria-disabled="false"` is enabled, as in Chromium's and WebKit's accessibility tree. ([#4661](https://github.com/e2e-inc/e2e/pull/4661))
+
+- Fix `inputValue()`, `isChecked()`, `isEnabled()`, `isDisabled()`, `toHaveValue()`, `toBeChecked()`, `toBeEnabled()`, `toBeDisabled()`, and `toBeEditable()` reading a `<label>` itself instead of the control it labels, so a page object could `fill()` or `check()` a field through its label but not verify it. These reads now follow a label to its control and an element inside a button to that button, as actions and Playwright do. ([#3669](https://github.com/e2e-inc/e2e/pull/3669))
+
+- Fix `toHaveAccessibleName()` reading an empty name for a `<details>` `<summary>`. A summary now takes its name from its content, as in Playwright, and `screen.tree()` shows that name. ([#3706](https://github.com/e2e-inc/e2e/pull/3706))
+
+- Fix `locator.boundingBox()` in Firefox and WebKit returning a box far larger than the shape for some SVG arcs with `vector-effect: non-scaling-stroke`, such as progress rings. ([#4434](https://github.com/e2e-inc/e2e/pull/4434))
+
+- Fix `focus()` on a contenteditable on Chromium not blurring a focused SVG or MathML element first, so that element's `focusout` reported the editor as `relatedTarget`. The element is now blurred first and `relatedTarget` is `null`, as in Playwright. ([#4041](https://github.com/e2e-inc/e2e/pull/4041))
+
+- Fix `locator.boundingBox()` on Chromium leaving out the stroke of an SVG shape whose `stroke-width` uses `calc()`, so a `<line>` with `stroke-width="calc(2px + 2%)"` had a height of 0. The box now includes the stroke, as Playwright's does. ([#4102](https://github.com/e2e-inc/e2e/pull/4102))
+
+- Fix `getByRole()` with `name` and `toHaveAccessibleName()` leaving out the `<desc>` text of a hidden SVG that names an element through `aria-labelledby`. `<button aria-labelledby="chart">` with `<svg id="chart" style="display:none"><desc>Sales</desc><text>Up 20%</text></svg>` is now named "Sales Up 20%", as in Playwright and Chrome. ([#4021](https://github.com/e2e-inc/e2e/pull/4021))
+
+- Fix `press()` and `focus()` on Chromium moving focus off the focused field when the target is an SVG element that cannot take focus, such as `<g role="button">` without `tabindex`. Focus and the pressed key now stay on the field, as in Playwright. ([#3809](https://github.com/e2e-inc/e2e/pull/3809))
+
+- Fix `locator.boundingBox()` on the web for a rotated SVG path with an elliptical arc and `vector-effect: non-scaling-stroke`, which was about 20 pixels off at the top. The box now follows the arc's painted extent, as Playwright's does. ([#4060](https://github.com/e2e-inc/e2e/pull/4060))
+
+- Fix `locator.boundingBox()` on the web for an SVG shape with a percentage `stroke-width` in an `<svg>` that CSS resizes: the stroke was sized from the `width` and `height` attributes, so it came out too thin. The stroke is now sized from the CSS size of the `<svg>`, as in Playwright. ([#4103](https://github.com/e2e-inc/e2e/pull/4103))
+
+- Fix `locator.boundingBox()` on the web leaving out the stroke of an SVG shape, so a horizontal `<line>` with a 12-pixel stroke had a height of 0. The box now includes the stroke, as Playwright's does. ([#3633](https://github.com/e2e-inc/e2e/pull/3633))
+
+- Fix `locator.boundingBox()` on a stroked SVG shape under a CSS perspective transform, which dropped the perspective and reported a smaller box in the wrong place. The box now follows the projected shape, as Playwright's does. ([#4104](https://github.com/e2e-inc/e2e/pull/4104))
+
+- Fix `textContent()`, `toHaveText`, and `toContainText` ignoring CSS `text-transform` on SVG `<text>` when the element read also holds an open shadow root, so a chart label styled `uppercase` reads `MON`, as it is drawn, instead of `Mon`. ([#3632](https://github.com/e2e-inc/e2e/pull/3632))
+
+- Fix `getByRole()` and `role=` selectors on Chromium naming an SVG by the text of its child `<title>` when that `<title>` has an `aria-label`. The SVG now takes the `aria-label` as its name, as Playwright does. ([#4077](https://github.com/e2e-inc/e2e/pull/4077))
+
+- Fix `textContent()`, `toHaveText`, and `toContainText` adding the text of an SVG `<title>` or `<desc>` inside `<text>` when the element also holds an open shadow root. `<svg><text><title>Seat</title>19C</text></svg>` now reads `19C`, as `innerText` does. ([#4073](https://github.com/e2e-inc/e2e/pull/4073))
+
+- Fix touch `swipe()` and `screen.swipe()`, between two points too, coasting too far or not at all when a busy machine sends the moves late. This applies to Chromium browsers launched locally, not ones attached with `connect` or a provider. ([#3947](https://github.com/e2e-inc/e2e/pull/3947))
+
+- Fix `locator.scrollUntilVisible()` and `locator.swipe()` on Chromium scrolling a scrollable pane inside the locator's element when that pane covers the element's center. The wheel now goes to a point of the element where it scrolls the element itself. ([#3583](https://github.com/e2e-inc/e2e/pull/3583))
+
+- Fix `swipe()` and `scrollUntilVisible()` on a list taller than the short scroll pane it sits in, which first jumped the pane to its end. Swipes and taps now aim at the part of the element its scroll pane shows. ([#4610](https://github.com/e2e-inc/e2e/pull/4610))
+
+- Fix state reads and actions on a `<label role="switch">` that wraps a checkbox stopping at the label. `isEnabled()`, `isChecked()`, `toBeDisabled()`, `click()`, and `check()` now follow the label to its checkbox, as Playwright does, so `click()` on a switch label whose checkbox is disabled waits for the checkbox to become enabled instead of passing without checking anything. ([#4125](https://github.com/e2e-inc/e2e/pull/4125))
+
+- Fix `isEnabled()`, `isChecked()`, `toBeEnabled()`, `toBeChecked()`, `check()`, and `uncheck()` on text inside a non-button `role="switch"` element acting on the switch. They now act on the text itself, as Playwright does, so `toBeEnabled()` passes on the label text of an `aria-disabled` switch and `check()` on that text fails with "Not a checkbox or radio button". ([#3919](https://github.com/e2e-inc/e2e/pull/3919))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` on an element that contains an open shadow root adding a space after a `display: table-cell` or `table-row` child. `<span style="display: table-cell">$1800</span>/mo` now reads `$1800/mo`, and cells and rows are separated as `innerText` separates them. ([#4148](https://github.com/e2e-inc/e2e/pull/4148))
+
+- Fix `getByRole('table', { name })`, `role=table[name=...]`, and `toHaveAccessibleName()` so a `<table>` with an empty `<caption>` has an empty name, not the name from its `title` attribute, as in Playwright. ([#4082](https://github.com/e2e-inc/e2e/pull/4082))
+
+- Fix `getByRole('table', { name })` and `role=table[name=...]` on Chromium so a `<table>` without a `<caption>` takes its name from its `summary` attribute, as in Playwright. ([#3902](https://github.com/e2e-inc/e2e/pull/3902))
+
+- Fix `getByText()` with a regex on Chromium dropping an element when only a deeper descendant matches. `getByText(/^Error/)` now finds both `<div>Error: <span>failed with <code>Error 500</code></span></div>` and the `<code>`, as in Playwright, because only a match in a direct child or in the element's shadow root leaves the element out. ([#3912](https://github.com/e2e-inc/e2e/pull/3912))
+
+- Fix `toHaveText`, `toContainText`, and `textContent()` on an element styled `-webkit-text-security` that also holds an open shadow root reading the real text. `<member-id style="-webkit-text-security: disc">AB123456</member-id>` now reads the masking dots, as `innerText` does. ([#4144](https://github.com/e2e-inc/e2e/pull/4144))
+
+- Fix `screen.tree()` showing the original text of a `<textarea>` after it was edited or cleared. A textarea now shows only its current `value`. ([#4585](https://github.com/e2e-inc/e2e/pull/4585))
+
+- Fix touch `dragTo()` on Chromium with `touchscreen: true` failing with `ACTION_FAILED` when the drop target is outside the viewport. It now scrolls so that the source and the drop target are both on screen before the touch, as mouse `dragTo()` does. ([#4582](https://github.com/e2e-inc/e2e/pull/4582))
+
+- Fix touch `dragTo()` on Chromium with `touchscreen: true` failing with `ACTION_FAILED` when the drop target is hidden until the source is touched. It now touches the source and waits for the target to show, as mouse `dragTo()` does. ([#4572](https://github.com/e2e-inc/e2e/pull/4572))
+
+- Fix `swipe()` with `web({ touchscreen: true })` failing with `ACTION_FAILED` ("the frame it is in is still moving") on an element in a rotated iframe. ([#4564](https://github.com/e2e-inc/e2e/pull/4564))
+
+- Fix `tap({ modifiers })` with `web({ touchscreen: true })` on Chromium tapping a disabled element that the page enables while a modifier key is held. The tap now fails on the disabled element like `click({ modifiers })`. ([#3810](https://github.com/e2e-inc/e2e/pull/3810))
+
+- Fix `context.trackRequests()` on Chromium returning an empty body for a `<link rel="prefetch">` response, so `response.json()` threw. The tracked response now reads the prefetched bytes from the browser cache, as `waitForResponse()` and Playwright do. ([#4121](https://github.com/e2e-inc/e2e/pull/4121))
+
+- Fix `context.trackRequests()` recording a routed request as the page sent it: the entry kept the original `postData` after `route.continue({ postData })` changed the body, and on Chromium it had no `cookie` header although the browser sent one. A tracked request now shows the `route.continue` overrides and the cookies that were sent, like `waitForRequest()` and Playwright. ([#4120](https://github.com/e2e-inc/e2e/pull/4120))
+
+- Fix `context.trackRequests()` on Chromium returning the real server's body, and requesting it from the server, for images and other static assets that `context.route()` fulfilled. ([#4505](https://github.com/e2e-inc/e2e/pull/4505))
+
+- Fix `screen.tree()` dropping an element that holds its items through `aria-owns`, such as a `role="tree"` whose items a virtualized list renders elsewhere, and listing those items at the document root. The tree now lists each owned element under its owner when the owner comes first in the page and leaves it in place otherwise, as Playwright's `ariaSnapshot()` does. ([#3617](https://github.com/e2e-inc/e2e/pull/3617))
+
+- Fix `screen.tree()` naming a labelled submit, reset, or button `<input>` by its `<label>`. The tree now shows the name that `getByRole()` matches: the input's `value`, its `Submit` or `Reset` default, or its `title`. ([#4602](https://github.com/e2e-inc/e2e/pull/4602))
+
+- Fix `screen.tree()` leaving out everything inside an inline `<svg>`. The tree now lists the controls, links and text an SVG draws (a map pin with `role="button"`, a chart label) under the SVG's image, where `getByRole()` already found them. ([#3581](https://github.com/e2e-inc/e2e/pull/3581))
+
+- Fix `screen.tree()` leaving out MathML formulas, such as the `x = 42` in `<math><mi>x</mi><mo>=</mo><mn>42</mn></math>` or the hidden MathML copy of a KaTeX formula. The tree now lists each formula as one node with its text, which `toHaveText()` and `getByText()` already read. ([#4600](https://github.com/e2e-inc/e2e/pull/4600))
+
+- Fix `screen.tree()` listing a web component's slotted content beside its shadow root instead of where the slot renders it. A dialog drawn in a shadow root now holds the body and buttons slotted into it, as Chromium's accessibility tree and Playwright's `ariaSnapshot()` show them, and a light child no slot takes is left out. ([#3630](https://github.com/e2e-inc/e2e/pull/3630))
+
+- Fix `screen.tree()` showing the characters that `-webkit-text-security` masks on screen. Text and names now read mask characters in their place, as Chromium's accessibility tree does, so `getByRole(..., { name })` matches masked content by its masks (for example `'••••'`), not by its hidden characters. ([#4583](https://github.com/e2e-inc/e2e/pull/4583))
+
+- Fix `toHaveAccessibleName()` reading the text of a `status`, `alert`, or list item with no label as its name. An `<output>` that says `Changes saved.` now has the empty name Playwright reads, as `getByRole('status', { name: '' })` already found. The agent's observation still shows these by their text. ([#3739](https://github.com/e2e-inc/e2e/pull/3739))
+
+- Fix `getByRole()` adding text that does not render to an accessible name in Chromium and Electron. Text inside a `content-visibility: hidden` element or the body of a closed `<details>` no longer joins a name, so a button reads `Appointments` and not `Appointments Loading` while its hidden loader is mounted, as in Playwright. The agent's observation shows these shorter names too. ([#3804](https://github.com/e2e-inc/e2e/pull/3804))
+
+- Fix `web({ userAgent })` on Chromium making the page report a mobile device when the agent string contains `Mobile`. `navigator.userAgentData.mobile` now stays `false` and `Sec-CH-UA-Mobile` stays `?0`, as on Playwright. ([#3698](https://github.com/e2e-inc/e2e/pull/3698))
+
+- Fix `context.waitForRequest()` returning the request as the page sent it after a route changed it with `route.continue({ url, method, headers, postData })`. The returned request now shows the overrides that were sent, like `waitForResponse().request`. ([#3884](https://github.com/e2e-inc/e2e/pull/3884))
+
+- Fix `fill()` and `clear()` on incompatible inputs and `setInputFiles()` with too many files in Firefox and WebKit so they fail the test (exit 1). On all three browsers, `screen.navigate()` now fails with `ACTION_FAILED` when the response is HTTP 204 or starts a download. ([#3398](https://github.com/e2e-inc/e2e/pull/3398))
+
+- Fix a cross-origin `fetch` on Chromium that failed CORS when `app.headers` was set and a redirect brought it back to the app. The redirected request now keeps its `Origin` header, as on Firefox and WebKit. ([#4555](https://github.com/e2e-inc/e2e/pull/4555))
+
+- Fix `screen.back()` and `screen.forward()` timing out in Chromium when the history move only navigates an iframe. They now resolve once the iframe moves. ([#4550](https://github.com/e2e-inc/e2e/pull/4550))
+
+- Fix `back()` and `forward()` timing out when an attached Chromium browser restores a page from the back-forward cache. ([#3652](https://github.com/e2e-inc/e2e/pull/3652))
+
+- Speed up `e2e doctor` and web run startup when browsers are already installed on Linux or when using headless Chromium on macOS. ([#3236](https://github.com/e2e-inc/e2e/pull/3236))
+
+- Fix `app.open()` and `screen.navigate()` after a local Chromium crash. They launch a fresh browser in the existing `e2e session` or `e2e mcp` session. ([#3972](https://github.com/e2e-inc/e2e/pull/3972))
+
+- Fix `context.screens({ title })` leaving out a tab whose page was busy for more than 1 second, and `context.waitForScreen()` spending up to 1 second of its timeout on each listing while another tab was busy. ([#4382](https://github.com/e2e-inc/e2e/pull/4382))
+  
+  A busy tab is now listed with the title the browser holds for it, and a listing no longer waits for it again while it stays busy.
+
+- Fix `tap()`, `click()`, `press()`, and other actions on Chromium that start a navigation waiting for the new page's `DOMContentLoaded`. They now resolve once the navigation commits, as in Playwright, so a tap that opens a streamed page no longer fails with `ACTION_FAILED` while the page's HTML is still arriving. ([#3570](https://github.com/e2e-inc/e2e/pull/3570))
+
+- Fix Chromium shadow-slot hit-testing, `display: contents` layout/scrolling, `.sr-only` checkbox rounding, offscreen `dragTo()`, and `scrollTo()` container settling. ([#3285](https://github.com/e2e-inc/e2e/pull/3285))
+  
+  Slotted shadow DOM controls, `display: contents` hosts and text nodes, `.sr-only` checkboxes, offscreen HTML5 drag targets, and snap-scrolling or row-unmounting `scrollTo()` containers now resolve and settle reliably.
+
+- Fix `click()` and `tap()` on Chromium refusing plain text inside an `aria-disabled="true"` group as disabled while `toBeEnabled()` passes on it. As in `toBeEnabled()`, an inherited `aria-disabled` now disables only the widgets below it, and text inside a button or check control, or in a control's label, still counts as part of that control. ([#3618](https://github.com/e2e-inc/e2e/pull/3618))
+
+- Fix `locator.blur()` on Chromium running the page's `blur` handler without user activation, so a handler that calls `showPicker()` or `window.open()` works as it does in Playwright. ([#4109](https://github.com/e2e-inc/e2e/pull/4109))
+
+- Fix `check()` and `uncheck()` on Chromium passing when the app cancels the click and renders an unchanged copy of the control in its place. The action now reads the control its locator matches after the click and fails with `ACTION_FAILED` when that control never reaches the wanted state, unless the replaced box reported its change. ([#3622](https://github.com/e2e-inc/e2e/pull/3622))
+
+- Fix `locator.selectOption()`, `locator.check()`, and `locator.uncheck()` on Chromium rejecting a `<select>`, checkbox, or radio button that the app moved into the page from a same-origin iframe with `ACTION_FAILED`, including a visually hidden checkbox inside its `<label>`. ([#3680](https://github.com/e2e-inc/e2e/pull/3680))
+
+- Fix `selectOption()` and `setInputFiles()` with file payloads on Chromium running the page's `change` handler without user activation, so a handler that calls `requestFullscreen()` or `window.open()` works as it does after `tap()`. ([#3589](https://github.com/e2e-inc/e2e/pull/3589))
+
+- Fix `locator.setInputFiles()` on Chromium uploading only the first of several files through a file chooser whose input the app made single after it opened the chooser. The call now fails with `INVALID_ARGUMENT`, as it does with Playwright. ([#3704](https://github.com/e2e-inc/e2e/pull/3704))
+
+- Fix `locator.clear()` and `locator.fill('')` on Chromium sending no Delete to a field that is already empty, so recipient and tag editors that remove the last chip on Delete kept it. ([#3688](https://github.com/e2e-inc/e2e/pull/3688))
+
+- Fix `locator.setInputFiles([])` on Chromium emptying the `FileList` that the app kept from the previous selection. The input now gets a new empty list, as it does with Playwright. ([#3710](https://github.com/e2e-inc/e2e/pull/3710))
+
+- Fix `locator.clear()` and `locator.fill('')` on Chromium passing without clearing a number input that holds text it cannot parse, such as a lone `-`, which kept the input invalid. ([#3620](https://github.com/e2e-inc/e2e/pull/3620))
+
+- Fix `locator.click()` and other pointer actions on Chromium landing on a different row when the page re-renders a list in reaction to the action's own scroll, such as a chat that loads older messages at the top. The action now presses the target right after it scrolls to it, as Playwright does, so it opens the message it was given and not message 1. ([#4118](https://github.com/e2e-inc/e2e/pull/4118))
+
+- Fix `context.clock` on Chromium holding back timers that come due together while the clock runs in real time, such as after `install()` or `setFixedTime()`. A page with 250 timers due at once delayed a later 100 ms timer by about a second; every due timer now fires without a 4 ms gap between them, as with Playwright's clock. ([#3578](https://github.com/e2e-inc/e2e/pull/3578))
+
+- Fix `context.clock` on Chromium firing a timer whose delay is past 2147483647 ms on `runFor(0)`. Like Playwright's clock, it now treats such a delay as 1 ms. ([#3601](https://github.com/e2e-inc/e2e/pull/3601))
+
+- Fix `context.clock` on Chromium restarting `performance.now()` in a new document while `Date` kept the time the running clock had run. After a reload, `Date.now()` and `performance.timeOrigin + performance.now()` now agree, as with Playwright's clock. ([#3603](https://github.com/e2e-inc/e2e/pull/3603))
+
+- Fix `app.logs` on Chromium recording a getter property of a logged object as `accessor`, for example `{qty: 10, value: accessor}`. The property now shows as `undefined`, as in Playwright's console message text. ([#4045](https://github.com/e2e-inc/e2e/pull/4045))
+
+- Fix Chromium `context.setCookies()` to keep explicit `secure` values on URL-form cookies and reject `sameSite: 'None'` without an effective `secure: true` flag with `INVALID_ARGUMENT`. ([#3282](https://github.com/e2e-inc/e2e/pull/3282))
+
+- Fix `setInputFiles()` with a directory on Chromium failing with `ACTION_FAILED` after a timeout when the app's `change` handler stops the event, although the app received the files. ([#3567](https://github.com/e2e-inc/e2e/pull/3567))
+
+- On Chromium, `dragTo()` no longer fails with "another element would receive the click" when the app's `dragstart` shows a drop hint over a target that was clear before the press. The drop lands at the target's point, as in Playwright. ([#4038](https://github.com/e2e-inc/e2e/pull/4038))
+
+- Fix `web({ connect })` failing on an `http://user:password@host` CDP endpoint and printing the password in the error, `report.json`, and `trace.md`. ([#4475](https://github.com/e2e-inc/e2e/pull/4475))
+  
+  e2e now sends the URL credentials as basic auth to discovery and the WebSocket handshake, and reports a connection failure without the endpoint.
+
+- Fix `click()`, `hover()`, and `tap()` on Chromium pressing the nearest whole pixel instead of the element's centre. Like Playwright, the pointer now lands on the exact centre, so a seek bar at a fractional position reads 50.00% instead of 50.03%. ([#3864](https://github.com/e2e-inc/e2e/pull/3864))
+
+- Fix a click on a file input on Chromium holding the file chooser so the input never fired `cancel`. Outside `locator.setInputFiles()`, the browser now handles the chooser as it does with Playwright: a headless browser closes it and the input fires `cancel`, and a headed browser opens the native file picker. ([#3707](https://github.com/e2e-inc/e2e/pull/3707))
+
+- Fix `locator.fill()` and `locator.clear()` on Chromium rejecting an input, textarea, or `contenteditable` element that the app moved into the page from a same-origin iframe with "Element is not an <input>, <textarea> or [contenteditable] element". Such a `contenteditable` element inside a `<label>` is now filled itself, not the label's control. `locator.focus()`, `locator.blur()`, and `locator.press()` on such an element now focus or blur it instead of leaving focus where it was, and the agent's `type` with `replace: true` now clears such a field first. ([#3614](https://github.com/e2e-inc/e2e/pull/3614))
+
+- Enforce Chromium CSS `interactivity: inert`, ancestor iframe actionability, and async focus-redirect guards on `fill()` and `selectOption()`. ([#3333](https://github.com/e2e-inc/e2e/pull/3333))
+  
+  Direct form mutations now reject controls inside hidden, zero-size, or inert ancestor iframes (including iframes hidden asynchronously during focus), honor CSS `interactivity: inert` across flat-tree ancestors, and drain chained focus-handler microtasks before inserting or clearing text.
+
+- Fix `locator.fill()` and `locator.clear()` on Chromium refusing a `contenteditable` element with `aria-readonly="true"` and no ARIA role that takes it. They now read `aria-readonly` as `toBeEditable()` does, only on roles such as `textbox` that support it. ([#3615](https://github.com/e2e-inc/e2e/pull/3615))
+
+- Fix `locator.fill()` on Chromium failing with `ACTION_FAILED` for a valid CSS color, such as `rebeccapurple` or `rgb(102, 51, 153)`, on an `<input type="color">`. The input stores the color as hex, as it does with Playwright. ([#3598](https://github.com/e2e-inc/e2e/pull/3598))
+
+- Fix `locator.fill()` on Chromium running the `change` handler of a date, time, color, or range input without user activation. A handler that opens a picker with `showPicker()` or another call that needs a user gesture now works, as it does after a person picks the value. ([#3606](https://github.com/e2e-inc/e2e/pull/3606))
+
+- Fix `fill()` on Chromium refusing a date, time, color, or range input whose own focus handler opens a modal dialog or makes the field read-only, disabled, or hidden. The value is now set and `input` and `change` fire, as in Playwright. ([#3915](https://github.com/e2e-inc/e2e/pull/3915))
+
+- Fix `locator.fill()` on Chromium running the `focus` handler microtasks of a date, time, color, or range input before the new value is set. A focus handler that reads the value in a microtask now sees the filled value, as in Playwright. ([#3682](https://github.com/e2e-inc/e2e/pull/3682))
+
+- Fix `locator.fill()` and `locator.clear()` on Chromium failing with `ACTION_FAILED` ("did not keep keyboard focus") on the body of a `designMode` document, such as a rich-text editor in an `about:blank` iframe. ([#3610](https://github.com/e2e-inc/e2e/pull/3610))
+
+- Fix `fill()` and `clear()` failing at once on a disabled `<input>` of a type that cannot be filled, such as a loading placeholder `<input type="button">`, on Chromium. They now wait for the element to be visible and enabled before they reject its type, as Playwright does, so a placeholder the app replaces with a text field gets filled. ([#3861](https://github.com/e2e-inc/e2e/pull/3861))
+
+- Fix `locator.fill()` on Chromium failing with `ACTION_FAILED` ("did not keep keyboard focus") on a `contenteditable` editor with `display: contents`, which cannot take focus. The text now goes into the editor, as in Playwright. ([#3893](https://github.com/e2e-inc/e2e/pull/3893))
+
+- Fix `locator.fill()` on Chromium failing with `ACTION_FAILED` ("did not keep keyboard focus") on a `contenteditable` editor whose focus handler moves focus to an editable block inside it, as block editors do. The text now replaces the editor's contents, as in Playwright. ([#4033](https://github.com/e2e-inc/e2e/pull/4033))
+
+- Fix `locator.fill()` on Chromium failing with `ACTION_FAILED` "Malformed value" for a value that a date, time, color, or range input cannot store, such as `2027-02-29`. The input now takes the value as Chromium sanitizes it (an empty date, a default range, black), as it does with Playwright. ([#3681](https://github.com/e2e-inc/e2e/pull/3681))
+
+- Fix `locator.fill()` on Chromium leaving the end of the old text in a `<textarea>` whose `value` getter the page overrides, such as one from an input-mask library. The new text now replaces all of the old text, as in Playwright. ([#4112](https://github.com/e2e-inc/e2e/pull/4112))
+
+- Fix `locator.fill()` and `locator.clear()` on Chromium failing at once on a disabled editor that is not yet `contenteditable`, such as one that loads its draft first. They now wait for the editor to be enabled within the action timeout, as Playwright does. ([#3616](https://github.com/e2e-inc/e2e/pull/3616))
+
+- Fix `locator.fill()` and `locator.clear()` on Chromium failing at once on an editor that is read-only (`aria-readonly`) or hidden and not yet `contenteditable` while it loads. They now wait for the editor to be visible and editable within the action timeout, as Playwright does. ([#3722](https://github.com/e2e-inc/e2e/pull/3722))
+
+- Fix the first `screen.navigate()` or `app.open()` in Chromium closing the tab when its load wait timed out after the page had loaded its document, which failed every later step with `APP_NOT_OPEN` and left the failure report without its screenshot. The tab now keeps the page, as it does on later navigations. ([#3571](https://github.com/e2e-inc/e2e/pull/3571))
+
+- Fix `click()` and other pointer actions on Chromium failing with "the frame it is in is hidden" on an element in a fixed iframe that sticks out past the viewport edge. The action now aims at the part of the element that is on screen, as Playwright does. ([#3924](https://github.com/e2e-inc/e2e/pull/3924))
+
+- Fix `click()` and other actions on Chromium scrolling a smooth-scrolling pane to the wrong position when the target is a `position: fixed` element that a transformed ancestor clips. The engine now centers the target in the pane, which matches Playwright. ([#4086](https://github.com/e2e-inc/e2e/pull/4086))
+
+- Fix `locator.press()`, `locator.pressSequentially()`, `locator.fill()`, and `locator.focus()` on Chromium focusing a main-frame element without user activation, so a `focus` handler that calls `requestFullscreen()` or `window.open()` works as it does in Playwright. ([#3724](https://github.com/e2e-inc/e2e/pull/3724))
+
+- Guard Chromium in-page DOM reads against `<form>` named-input shadowing and validate `nth=`/`visible=` selector values. ([#3332](https://github.com/e2e-inc/e2e/pull/3332))
+  
+  Element queries, observations, and node operations now read DOM properties through native prototypes when `<form>` inputs shadow them, and malformed `nth=` or `visible=` selector parts report value errors instead of unknown-engine errors.
+
+- Fix `screen.tapAt()`, `screen.doubleTapAt()`, and mouse `screen.swipe({ from, to })` on Chromium rounding a fractional point to whole pixels. The page now gets the exact point you pass, such as touch `clientX` 99.5 instead of 100, as Playwright does. ([#3851](https://github.com/e2e-inc/e2e/pull/3851))
+
+- Fix `click()` and other pointer actions on Chromium on an element larger than its iframe. They pressed the centre of the part inside the iframe's own viewport, which could edit the wrong line or fail with "another element would receive the click". They now press the centre of the part the page viewport shows, as Playwright does. ([#4099](https://github.com/e2e-inc/e2e/pull/4099))
+
+- Fix actions on Chromium failing with "the frame it is in is hidden, or something covers the frame" on an element in a tall iframe inside a scrollable panel. The action now scrolls each panel that clips the element's point in the iframe, as Playwright does. ([#3675](https://github.com/e2e-inc/e2e/pull/3675))
+
+- Fix `filter({ has })` on Chromium matching nothing when the `has` locator starts with a `:scope` selector and continues, as in `locator('article').filter({ has: locator(':scope > .actions').getByRole('button') })`. The `:scope` now refers to each filtered element, as in Playwright. ([#4051](https://github.com/e2e-inc/e2e/pull/4051))
+
+- Fix `screen.back()` and `screen.forward()` in Chromium waiting out the whole timeout when the history entry now answers `204 No Content` or starts a download. They now fail at once with `ACTION_FAILED` (`net::ERR_ABORTED`) and the tab stays on its page. ([#3640](https://github.com/e2e-inc/e2e/pull/3640))
+
+- Fix `locator.click()` and `locator.hover()` failing with "it is still moving" on Chromium for a still inline link or `role="button"` span that starts with an animated child, such as a bouncing arrow or a spinning icon. The stability check now looks at the element's own box, as Playwright does. ([#4135](https://github.com/e2e-inc/e2e/pull/4135))
+
+- Fix `click()` and `hover()` on Chromium scrolling the page when the element is hidden only inside a scrollable list, such as a dropdown menu. They now scroll only the list when that shows the element, as Playwright does, so a menu that closes on page scroll stays open. ([#3858](https://github.com/e2e-inc/e2e/pull/3858))
+
+- Fix `click()`, `hover()`, and the other pointer actions on Chromium succeeding on a text field or other control that its own `<label>` covers, while the pointer events went to the label. They now wait and fail with `ACTION_FAILED` as in Firefox, WebKit, and Playwright. A checkbox or radio hidden under its own label is still clicked through that label. ([#3737](https://github.com/e2e-inc/e2e/pull/3737))
+
+- Fix `click()` on the `<label>` of a disabled control on Chromium: it now waits until the control is enabled, as Playwright does, instead of clicking at once and leaving the control unchanged. ([#3860](https://github.com/e2e-inc/e2e/pull/3860))
+
+- Fix `fill()`, `clear()`, `check()`, `uncheck()`, and `selectOption()` on a `<label>` on Chromium when the app points the label at another control while the action waits. They now act on the control the label names when it becomes ready, as Playwright does, instead of waiting on the first control until the timeout. ([#3862](https://github.com/e2e-inc/e2e/pull/3862))
+
+- Fix `click()` and `tap()` on Chromium failing with "another element (html) would receive the click" on an element that a CSS motion path (`offset-path`) rotates while the viewport clips part of it. The action now aims at the middle of the element's visible part, as Playwright does. ([#4059](https://github.com/e2e-inc/e2e/pull/4059))
+
+- Fix `tap()` and `click()` on Chromium pressing with no `mousemove` first when the pointer rested on the same point before a navigation or reload. A newly loaded page now sees the pointer move to the point before the press, as in a real browser. ([#3573](https://github.com/e2e-inc/e2e/pull/3573))
+
+- Fix Chromium navigation, download timeout, and persistent CDP disconnect error handling across `screen.reload()`, `screen.back()`, `screen.forward()`, `screen.evaluate()`, `screen.webMcp`, `screen.screenshot()`, and `context.waitForDownload()`. ([#3283](https://github.com/e2e-inc/e2e/pull/3283))
+  
+  Dismissed `beforeunload` dialogs, offline error-page reloads, and mid-call WebMCP tab closures now fail or resolve as documented; timed-out downloads release only their own trigger action; and persistent CDP transport drops report `ENGINE_FAILURE` and wait for existing cross-site iframes before returning from reconnect.
+
+- Fix `click()` and the other pointer actions on Chromium scrolling the page before they act on a fully visible element inside a nested `<svg>`. The page now stays where it is, as in Playwright. ([#3735](https://github.com/e2e-inc/e2e/pull/3735))
+
+- Fix Chromium `context.route()` and `screen.route()` CORS preflight handling and configured header forwarding across route-fulfilled redirects. ([#3281](https://github.com/e2e-inc/e2e/pull/3281))
+  
+  Unmatched CORS preflight requests now pass through to the server with their original `Access-Control-Request-Headers` and `Access-Control-Request-Method` headers intact, and configured request headers are kept when a route fulfills with a 3xx redirect.
+
+- Fix `locator.click()` and `locator.hover()` failing with `ENGINE_FAILURE` on Chromium inside a custom element that defines its own `getAnimations()` method. The engine now reads animations with the browser's built-in method, as Playwright does. ([#4116](https://github.com/e2e-inc/e2e/pull/4116))
+
+- Fix `locator.click()` and other pointer actions failing with "it is outside the viewport" on Chromium when the target element defines its own `scrollIntoView()` method. The engine now scrolls with the browser's built-in method, as Playwright does, so the page's override no longer runs. ([#3891](https://github.com/e2e-inc/e2e/pull/3891))
+
+- Fix every locator call, `screen.swipe()`, and screenshots failing on Chromium when the page declares a top-level class named after a JavaScript or DOM built-in, such as `Set`, `Map`, `Element`, or `Symbol`. Locators failed with `EVALUATE_FAILED` ("the page deleted or replaced a JavaScript built-in") and screenshots were withheld; they now work as they do with Playwright. ([#3818](https://github.com/e2e-inc/e2e/pull/3818))
+
+- Fix `locator.selectOption()`, `locator.fill()` on a date input, and `locator.setInputFiles()` with a file from memory or `[]` failing with `ACTION_FAILED` on Chromium when the page declares its own top-level `Event` class. The page's `input` and `change` handlers now run, as they do with Playwright. ([#3815](https://github.com/e2e-inc/e2e/pull/3815))
+
+- Fix `locator.click()` and other pointer actions failing with "it is outside the viewport" on Chromium when the target is visible in a scrolling pane but below the edge of the window. The engine now retries with other scroll alignments, as Playwright does, so the pane scrolls the target into the window. ([#4100](https://github.com/e2e-inc/e2e/pull/4100))
+
+- Fix `locator.setInputFiles()` on Chromium giving a file from memory with an empty `mimeType` an empty `File.type`. The type now comes from the file name's extension, or is `application/octet-stream` for an unknown extension, as it does with Playwright. ([#3708](https://github.com/e2e-inc/e2e/pull/3708))
+
+- Fix `locator.setInputFiles()` on Chromium giving `application/octet-stream`, or another type than Playwright, to a file from memory with an empty `mimeType` and an extension such as `.geojson`, `.gltf`, `.glb`, or `.mdx`. The type now comes from the same extension lookup that Playwright uses. ([#3894](https://github.com/e2e-inc/e2e/pull/3894))
+
+- Fix `locator.setInputFiles()` with a file from memory failing with `ACTION_FAILED` on Chromium when the page declares its own top-level `File` or `DataTransfer` class. The upload now uses the browser's own classes, as it does with Playwright. ([#3712](https://github.com/e2e-inc/e2e/pull/3712))
+
+- Fix `locator.click()` and `locator.dblclick()` on Chromium pressing a button again and again, then failing with "it is disabled", when the page's own `pointerdown` handler disables the button for the press, such as a double-submit guard. The button is now pressed once and the action succeeds, as in Playwright. ([#4123](https://github.com/e2e-inc/e2e/pull/4123))
+
+- Fix `click()`, `dblclick()`, and `secondaryTap()` on Chromium around overlays that a hover handler mounts. A card whose `mouseenter` handler shows a "Quick view" overlay one task later no longer fails with `ACTION_FAILED`, and a tooltip that appears as the pointer arrives no longer takes the press silently. The target is now checked when the first pointer event of the press reaches the page, and a press that would land on another element is held back and retried, as in Playwright. ([#3738](https://github.com/e2e-inc/e2e/pull/3738))
+
+- Fix `click()`, `tap()`, `dblclick()`, and `secondaryTap()` on Chromium pressing another element when the pointer already rested on the point and the page moved a different element there after the actionability check, as a live list that re-sorts does. The element is now checked under the pointer right before the press, and the action locates it again when it moved. ([#3609](https://github.com/e2e-inc/e2e/pull/3609))
+
+- Fix `click()` and `tap()` on Chromium failing with "another element (html) would receive the click" on a rotated or skewed element whose box centre lies outside the viewport while part of the element is visible. The action now aims at the middle of the element's visible quad, as Playwright does. ([#3593](https://github.com/e2e-inc/e2e/pull/3593))
+
+- Fix `click()` and `hover()` on Chromium failing with "another element (html) would receive the click" on a rotated element that the edge of its iframe partly hides. They now act on the visible part of the element, as they already did in the top-level page and as Playwright does. ([#3857](https://github.com/e2e-inc/e2e/pull/3857))
+
+- Fix `selectOption()` on Chromium scrolling a scrolled `<select multiple>` list to the new option, which changed what `toBeInViewport()` saw for the other options. The list now keeps its scroll position, as in Playwright. ([#4113](https://github.com/e2e-inc/e2e/pull/4113))
+
+- Fix `locator.selectOption()` on Chromium checking visibility on the `<select>` a matched `<label>` names instead of on the label itself. A visible label of a hidden native `<select>` now selects the option, and a hidden label of a visible `<select>` waits, as in Playwright. ([#3917](https://github.com/e2e-inc/e2e/pull/3917))
+
+- Fix `locator.selectOption()` on Chromium changing the `<select>` when the locator matches one of its `<option>` elements inside a wrapping `<label>`. It now fails with `ACTION_FAILED` ("Element is not a <select> element") as it does without the label, and as Playwright does. ([#3725](https://github.com/e2e-inc/e2e/pull/3725))
+
+- Fix `locator.selectOption()` on Chromium failing at once with "Element is not a <select> element" on a disabled or hidden placeholder that stands in for the select while its options load. It now waits for the element to be visible and enabled within the action timeout, and selects from the `<select>` that replaces it, as Playwright does. ([#3727](https://github.com/e2e-inc/e2e/pull/3727))
+
+- Fix `click()` and `hover()` on Chromium scrolling the page on a smooth-scrolling page when the element is hidden inside a scrollable list and sits in an `overflow: hidden` group, such as a grouped dropdown menu. They now scroll only the list when that shows the element, as Playwright does, so a menu that closes on page scroll stays open. ([#4065](https://github.com/e2e-inc/e2e/pull/4065))
+
+- Fix Chromium `click()` and `hover()` on a target below the viewport also scrolling its smooth-scrolling list when the target already fits in the list. Only the page scrolls now, as in Playwright. ([#4084](https://github.com/e2e-inc/e2e/pull/4084))
+
+- Fix `dragTo()` on Chromium dropping beside a target narrower than one pixel, such as a thin bar in a dense SVG chart, when the app moves the target's frame by less than half a pixel during the drag. The drop now lands on the target's current position, as in Playwright. ([#3734](https://github.com/e2e-inc/e2e/pull/3734))
+
+- Fix `click()` and the other pointer actions on Chromium failing with `ACTION_FAILED` ("another element would receive the click") on SVG text whose box centre is empty space, such as a label drawn along a curve with `<textPath>`. The pointer now aims at a glyph of the text, as Playwright does. ([#3736](https://github.com/e2e-inc/e2e/pull/3736))
+
+- Fix `tap()`, `doubleTap()`, `check()`, and `uncheck()` with `web({ touchscreen: true })` on Chromium pressing another element when the page moved it under the touch point, as a live list that re-sorts does. If another element would get the touch, the touch is held back and the action locates its element again. If the page moves another element there after the touch reached the element and before the click, the click is held back and the action fails with `ACTION_FAILED`, so on a list that re-sorts every few frames some taps fail instead of pressing the wrong element. ([#3690](https://github.com/e2e-inc/e2e/pull/3690))
+
+- Fix `click()`, `tap()`, `hover()`, and other pointer actions on Chromium aiming at the centre of the bounding box of an element drawn under a perspective 3D transform, or of a rotated element partly outside the viewport. They now aim at the middle of the element's visible shape, as Playwright does, so they reach the same child. ([#3867](https://github.com/e2e-inc/e2e/pull/3867))
+
+- On Chromium, `click()` on a fully visible element under a perspective 3D transform inside an iframe pressed the centre of its bounding box and hit a different child than Playwright. It now presses the middle of the drawn shape, as in the top-level page. ([#4031](https://github.com/e2e-inc/e2e/pull/4031))
+
+- Fix `locator.pressSequentially()` and `screen.keyboard.type()` on Chromium refusing keys with "nothing that takes keystrokes has focus" when focus is on a typeahead widget whose `role` lists fallbacks (such as `role="combobox button"`), or on a `menuitemradio` or `menuitemcheckbox`. The keys now reach the widget, as in Playwright. ([#3726](https://github.com/e2e-inc/e2e/pull/3726))
+
+- Fix `screen.waitForURL()` in Chromium missing a URL the tab shows only briefly, such as a page that calls `location.replace()` as it loads or a `pushState()` the app replaces in the same task. Every URL the tab moves to while the wait runs now counts. ([#3574](https://github.com/e2e-inc/e2e/pull/3574))
+
+- Fix `screen.webMcp.callTool()` on Chromium running the tool without user activation, so a tool that calls `window.open()` or `requestFullscreen()` works as it does in Firefox. ([#3586](https://github.com/e2e-inc/e2e/pull/3586))
+
+- Fix `click()` and other actions on Chromium scrolling the page before acting on a fully visible element inside an `overflow: hidden` container that has CSS `zoom`, a fractional size, a rotation, an `overflow-clip-margin`, or an inline display. Menus that close on scroll no longer close before the click, which matches Playwright. ([#3882](https://github.com/e2e-inc/e2e/pull/3882))
+
+- Fix `check()`, `uncheck()`, and `tapAt()` failing when the action closes its own popup tab. ([#3065](https://github.com/e2e-inc/e2e/pull/3065))
+  
+  Native `check()` and `uncheck()` now succeed on Chromium and WebKit when the control reaches the wanted state, closing-popup checks fail with `ACTION_FAILED` on Firefox, `tapAt()` succeeds across all browsers when a click closes the tab, and Chromium fails actions whose tab closed before the first input went out.
+
+- Fix `check()` and `uncheck()` on a native `<option>` with `aria-checked` failing with `ACTION_FAILED` ("Not a checkbox or radio button"). The option's implicit `option` role now counts, so the action clicks it and waits for `aria-checked` to change, as in Playwright. ([#3913](https://github.com/e2e-inc/e2e/pull/3913))
+
+- Fix `check()` and `uncheck()` failing with `ACTION_FAILED` on a positional locator such as `first()` when the click removes the control. The removed control counts as done instead of the next match being judged in its place. ([#4552](https://github.com/e2e-inc/e2e/pull/4552))
+
+- Fix `context.setNetwork('offline')` on Chromium leaving `SharedWorker` requests online. ([#4529](https://github.com/e2e-inc/e2e/pull/4529))
+
+- Fix `context.cookies()` reporting `sameSite: 'Lax'` for cookies that have no `SameSite` attribute. It now leaves `sameSite` out for them, since Firefox and WebKit treat such cookies as `None`, not `Lax`. ([#4490](https://github.com/e2e-inc/e2e/pull/4490))
+
+- Fix locator calls through `frameLocator()` into a crashed out-of-process iframe on Chromium waiting out their full timeout and then failing with a timeout or not-found error. Actions, reads, `count()`, and assertions in that frame now fail at once with `ENGINE_FAILURE` "the frame ... crashed" until the frame or the page loads a new document. ([#3684](https://github.com/e2e-inc/e2e/pull/3684))
+
+- Fix calls on a Chromium tab whose renderer crashed waiting out their full timeout. Actions, reads, `screen.title()`, and `screen.evaluate()` in flight or started after the crash now fail at once with `ENGINE_FAILURE` "the page crashed", or `ACTION_FAILED` when the action's input already went out, until `screen.navigate()` or `screen.reload()` loads a new page. ([#3430](https://github.com/e2e-inc/e2e/pull/3430))
+
+- Fix `screen.navigate()` and `screen.reload()` on Chromium failing with `ENGINE_FAILURE` "the page crashed" when they recover a tab whose renderer had crashed. The navigation now succeeds when the new page loads. ([#3429](https://github.com/e2e-inc/e2e/pull/3429))
+
+- Fix downloads and other per-test temporary files staying in the temp directory when a worker process crashes or exits before the test ends. ([#4532](https://github.com/e2e-inc/e2e/pull/4532))
+
+- Fix a tap, click, or key press sometimes failing with `ACTION_FAILED` when the page opens an `alert`, `confirm`, or `prompt` from a timer or a finished request just after the input, and the `context.onDialog` handler answers it after the step's timeout. The action now finishes once the dialog opens if the handler has not answered yet. ([#3369](https://github.com/e2e-inc/e2e/pull/3369))
+
+- Fix `setInputFiles()` with a folder on Firefox, WebKit, and remote browsers failing with `ENGINE_FAILURE` when the folder holds a symlink to a missing file. The broken link is now skipped and the other files upload, as on local Chromium. ([#4609](https://github.com/e2e-inc/e2e/pull/4609))
+
+- Fix `e2e doctor` and `e2e-web install` passing on Linux when the system glibc is too old to start Firefox. ([#4428](https://github.com/e2e-inc/e2e/pull/4428))
+  
+  Both now fail and name the glibc version the browser needs and the one you have. A run fails with `UNSUPPORTED_CAPABILITY` and the same message. `e2e-web install` also says when an installed browser still lacks system libraries.
+
+- Fix `e2e doctor --headed` passing the `browser` check for local Chromium on Linux when there is no display server. It now fails and tells you to run headless or under `xvfb-run`, since `e2e run --headed` cannot start Chromium there. ([#4562](https://github.com/e2e-inc/e2e/pull/4562))
+
+- Fix `setInputFiles` on Chromium blaming a page change when the clicked button opens a File System Access picker (`showOpenFilePicker()` or `showDirectoryPicker()`). It now fails with `ACTION_FAILED` and says the chooser belongs to no file input. ([#4573](https://github.com/e2e-inc/e2e/pull/4573))
+
+- Fix `fill()` and `clear()` on an `<input>` or `<textarea>` inside a `contenteditable` element in Chromium and WebKit. They now change the field instead of typing into the surrounding editable text. ([#4473](https://github.com/e2e-inc/e2e/pull/4473))
+
+- Fix `web({ browser: 'firefox' })` and `web({ browser: 'webkit' })` leaving the browser profile in `/tmp` when the test worker crashes or is interrupted during launch. ([#4511](https://github.com/e2e-inc/e2e/pull/4511))
+
+- Fix `focus()` and `press()` on Chromium leaving focus on the page body for a focusable MathML element such as `<math tabindex="0">`, so its key handlers now get the keys as in Playwright. ([#3910](https://github.com/e2e-inc/e2e/pull/3910))
+
+- Fix `toHaveScreenshot()` and `screen.screenshot()` capturing an iframe before its web fonts loaded. Chromium stored baselines with the iframe's text missing, and Firefox stored the iframe as solid black. ([#4515](https://github.com/e2e-inc/e2e/pull/4515))
+
+- Fix `screen.navigate()`, `screen.reload()`, `screen.back()`, `screen.forward()`, and `screen.waitForURL()` in Chromium giving up up to 250 ms before their timeout. A page that loads, or a URL that matches, inside the timeout no longer fails the step. ([#3595](https://github.com/e2e-inc/e2e/pull/3595))
+
+- Fix Playwright closing the browser on `SIGHUP` before tests and `launch()` callers can clean up. ([#3975](https://github.com/e2e-inc/e2e/pull/3975))
+
+- Fix `filter({ has })` and `filter({ hasNot })` ignoring `<source>`, `<track>`, `<embed>`, `<style>`, and other elements the screen read skips when the inner selector starts from `:scope`. ([#4587](https://github.com/e2e-inc/e2e/pull/4587))
+
+- Fix `check()`, `uncheck()`, `click()`, and other pointer actions on a node inside a hidden `<iframe>` acting at once. They now wait until the frame is shown, so a frame that sets up its controls before it shows them ends in the state the test asked for. ([#3837](https://github.com/e2e-inc/e2e/pull/3837))
+
+- Fix saved Chromium sessions restoring a Date used twice in one IndexedDB record as two separate objects, which broke `Map` lookups keyed by that Date. ([#3497](https://github.com/e2e-inc/e2e/pull/3497))
+
+- Fix `screen.keyboard.press`, `screen.mouse`, and agent key presses failing with `ACTION_FAILED` on Chromium when the input closes its own popup tab. They now succeed, like the same input sent through a locator. ([#4598](https://github.com/e2e-inc/e2e/pull/4598))
+
+- Fix Chromium tests failing with `Fetch.fulfillRequest: Fetch domain is not enabled` when `context.storage.clear()` runs while a `context.route()` handler is still deciding a request. ([#4524](https://github.com/e2e-inc/e2e/pull/4524))
+
+- Fix `screen.mouse` ignoring arguments it does not support. `down({ button: 'right' })` and `up({ button: 'right' })` pressed the primary button, and `move(x, y, { steps })` moved in one step. These calls now fail with `INVALID_ARGUMENT`, as do `move` and `wheel` calls without two finite numbers. ([#4548](https://github.com/e2e-inc/e2e/pull/4548))
+
+- Fix `frameLocator` chains reporting a visible box for an element that an outer iframe clips. Every frame around the element now clips its box, so locators and agent observations agree on what is visible. ([#3179](https://github.com/e2e-inc/e2e/pull/3179))
+
+- Fix Chromium taps, clicks, long presses, and `hover()` landing at the wrong point inside nested cross-site iframes during `--headed` runs on high-density displays and full-build headless runs with a non-default `deviceScaleFactor`. ([#3983](https://github.com/e2e-inc/e2e/pull/3983))
+  
+  Headed windows on high-density displays now look less sharp unless you set `deviceScaleFactor: 2`. You may need to update `toHaveScreenshot` baselines from headed runs or full-build headless runs where `deviceScaleFactor` is not 1, while default headless baselines stay unchanged.
+
+- Fix `context.route()` and `context.setNetwork()` failing with `APP_NOT_OPEN` on Chromium when called right after a popup tab closes. They now apply to the tabs that are still open. ([#4503](https://github.com/e2e-inc/e2e/pull/4503))
+
+- Fix `app.open()` failing with the timeout of an earlier `app.open()` that gave up while the first tab was still opening. The later call now opens the app on its own budget. ([#4611](https://github.com/e2e-inc/e2e/pull/4611))
+
+- Normalize whitespace when matching string arguments in `getByPlaceholder` on `web()` targets, matching `getByLabel` and other engines. See [getByPlaceholder](https://e2e.com/docs/reference/screen#getbyplaceholder). ([#2730](https://github.com/e2e-inc/e2e/pull/2730))
+
+- Fix `context.clock` in a tab the app opens with `window.open` on Firefox and WebKit. `performance.now()` in the tab now follows the clock, and on WebKit the tab's timers no longer stop after the first one fires, so `context.clock.runFor()` no longer times out. ([#4514](https://github.com/e2e-inc/e2e/pull/4514))
+
+- Fix hosted browsers leaking when a `BrowserProvider` lease arrives after its request was cancelled or has an `id` but no usable `cdpEndpoint`: `release()` now gets a signal of its own with a 30 second budget, and the error names a lease it could not release. ([#3173](https://github.com/e2e-inc/e2e/pull/3173))
+  
+  A worker slot whose `acquire()` never answers no longer keeps the other slots' browsers leased after a failed or cancelled run: they are released at once, and `request.signal` now also aborts for the slots still waiting when another slot fails.
+  
+  `acquire()` failing with a `ConfigurationError` such as `INVALID_CONFIG` now keeps that code instead of `ENGINE_FAILURE`.
+
+- Fix `web({ browser: provider })` in `worker` scope failing every remaining test of a worker slot once its browser dropped. A restarted worker that cannot connect to the browser leased at prepare now leases a replacement. ([#4520](https://github.com/e2e-inc/e2e/pull/4520))
+
+- Fix `reconnectEndpoint` recovery carrying on with a tab that closed mid-reconnect: the original tab closing now fails the call, and a closed background tab is dropped. ([#3653](https://github.com/e2e-inc/e2e/pull/3653))
+
+- Fix `e2e run` failing with "is not installed" when `E2E_BROWSERS_PATH` is a relative path and the run starts outside the project root. A relative `E2E_BROWSERS_PATH` now resolves against the project root in `e2e run`, `e2e doctor`, and the first-run download. ([#4502](https://github.com/e2e-inc/e2e/pull/4502))
+
+- Fix `web({ browser: 'firefox' })` and `web({ browser: 'webkit' })` failing to open with `ENGINE_FAILURE` when `TMPDIR` is a relative path. ([#4507](https://github.com/e2e-inc/e2e/pull/4507))
+
+- Include `colorScheme` and `reducedMotion` in the web engine's `replayProfile`, so targets with different media preferences do not share replay cache entries. ([#3997](https://github.com/e2e-inc/e2e/pull/3997))
+
+- Fix `response.text()` dropping a UTF-8 byte order mark at the start of a response body. `text()` from `context.waitForResponse()`, `route.fetch()`, and tracked requests now keeps it as `\uFEFF`, as Playwright does, so `json()` fails on a JSON body that starts with one. ([#3812](https://github.com/e2e-inc/e2e/pull/3812))
+
+- Fix `context.storage.clear()` and `context.storage.set()` after the local browser crashes: they now start a fresh browser like `app.open()` does, instead of failing and leaving every later `app.open()` in the test failing too. ([#4527](https://github.com/e2e-inc/e2e/pull/4527))
+
+- Fix `context.storage.get()` dropping `localStorage` keys that share a name with a `Storage` member, such as `length` on Chromium or `key`, `clear`, and `length` on Firefox. ([#4500](https://github.com/e2e-inc/e2e/pull/4500))
+
+- Fix `context.storage.get()` saving cookies that have no `SameSite` attribute as `SameSite=Lax`. A restored Firefox or WebKit session now sends those cookies on cross-site form posts again, as the original session did. ([#4486](https://github.com/e2e-inc/e2e/pull/4486))
+
+- Fix `setInputFiles()` failing with `ACTION_FAILED` on Firefox and WebKit when a path is a symlink to a file. The file now uploads under the name of the link, as on Chromium. ([#4608](https://github.com/e2e-inc/e2e/pull/4608))
+
+- Fix `web({ timezoneId })` with a miscased alias such as `'us/pacific'` failing every `app.open()` on Chromium with `Invalid timezone id`. Time zone names now match in any case, so `'europe/berlin'` and `'utc'` no longer fail with `INVALID_CONFIG`. ([#4481](https://github.com/e2e-inc/e2e/pull/4481))
+
+- Fix the first `tap()` or `check()` after a touch `dragTo()` on `web({ browser: 'chromium', touchscreen: true })` sending no click on Linux. Chromium read the end of the drag as a fling and used the next tap to stop it. ([#4557](https://github.com/e2e-inc/e2e/pull/4557))
+
+- Send `longPress()`, `dragTo()`, `swipe()`, `check()`, `uncheck()`, and file-chooser taps in `setInputFiles()` as touch input under `web({ touchscreen: true })`, along with `screen.swipe()` and the agent's long presses, drags, and scrolls. ([#3358](https://github.com/e2e-inc/e2e/pull/3358))
+  
+  A touch `swipe()` scrolls in drags of at most 0.65 of the element, as on a device, and a touch `dragTo()` starts no HTML drag and drop. See [touchscreen](https://e2e.com/docs/reference/web#touchscreen).
+
+- Add `web({ touchscreen: true })` to emulate a touchscreen in Chromium. ([#2114](https://github.com/e2e-inc/e2e/pull/2114))
+  
+  It turns on touch only and doesn't emulate a phone's viewport, user agent, or scale factor. `tap()`, `doubleTap()`, `screen.tapAt()`, and `screen.doubleTapAt()` send touch taps, while `click()`, `dblclick()`, `hover()`, `secondaryTap()`, and `screen.mouse` stay mouse input. Firefox and WebKit fail at config load with `UNSUPPORTED_CAPABILITY`.
+  
+  ```ts
+  export default defineConfig({
+    targets: [{ name: 'web', engine: web({ touchscreen: true, app: { url: 'http://localhost:3000' } }) }],
+  });
+  ```
+  
+  See [touchscreen](https://e2e.com/docs/reference/web#touchscreen).
+
+- Add `context.trackRequests()` to record matching page requests from every tab without intercepting them, and a `{ times }` option on `context.route()` to answer only the first matching requests. ([#2895](https://github.com/e2e-inc/e2e/pull/2895))
+  
+  ```ts
+  const orders = await context.trackRequests({ method: 'POST', url: '**/api/orders' });
+  await screen.getByRole('button', 'Place order').tap();
+  
+  const created = await orders.waitFor();
+  expect(created.response?.status).toBe(201);
+  expect(await created.response!.json()).toMatchObject({ status: 'created' });
+  await expect.poll(() => orders.count).toBe(1);
+  
+  await context.route('**/api/retry', (route) => route.fulfill({ status: 503 }), { times: 2 });
+  ```
+  
+  See [trackRequests](https://e2e.com/docs/reference/web#trackrequests) and [route](https://e2e.com/docs/reference/web#route).
+
+- Fix `context.trackRequests()` marking a `navigator.sendBeacon()` request as failed with `net::ERR_ABORTED` when the page navigates before the server answers. The beacon now settles with the server's response. On Chromium its response body is not available. ([#4513](https://github.com/e2e-inc/e2e/pull/4513))
+
+- Fix `boundingBox()`, `tap({ position })`, `click({ position })`, and `locator.screenshot()` coordinates inside moved or scaled iframes. ([#3064](https://github.com/e2e-inc/e2e/pull/3064))
+  
+  In rotated, mirrored, or otherwise unsupported iframes, `boundingBox()` now returns `null` and positioned actions and `locator.screenshot()` fail with `LOCATOR_NOT_FOUND` instead of using wrong coordinates. See [`frameLocator`](https://e2e.com/docs/reference/web#framelocator).
+
+- Fix `locator.pressSequentially()` failing with "nothing that takes keystrokes has focus" when focus is on a button, a link, or a range, checkbox, or color input. This also happened with `delay` when a typed key moved focus to a button, such as a command menu. The keys now reach the focused control, as in Playwright. ([#3789](https://github.com/e2e-inc/e2e/pull/3789))
+
+- Fix `navigate()`, `reload()`, `back()`, and link clicks failing with `APP_NOT_OPEN` on a page with an unsaved-changes guard when no `context.onDialog` handler is registered. ([#3677](https://github.com/e2e-inc/e2e/pull/3677))
+  
+  An unhandled `beforeunload` dialog is now accepted and the page leaves, as in Playwright. Register `context.onDialog('dismiss')` to stay on the page.
+
+- Fix losing the video of a run stopped with Ctrl+C in the terminal. The interrupted test now keeps its video instead of failing cleanup with `video segment video.webm could not be finalized`. ([#4568](https://github.com/e2e-inc/e2e/pull/4568))
+
+- Fix web videos zooming in on the first and last second when `deviceScaleFactor` is above 1 and `screencast.size` is larger than the viewport, in browsers that e2e launches. Every frame now has the same scale. ([#4496](https://github.com/e2e-inc/e2e/pull/4496))
+
+- Fix Chromium videos coming out narrower than the viewport, with a gray bar along the bottom, when the page shows a scrollbar in a headed or connected browser. Without `screencast.size`, videos now match the full viewport size. ([#4551](https://github.com/e2e-inc/e2e/pull/4551))
+
+- Fix `context.waitForResponse` and `context.waitForRequest` timing out earlier than their configured timeout by applying the wait margin twice. ([#3126](https://github.com/e2e-inc/e2e/pull/3126))
+
+- Fix a pending `context.waitForResponse()` or `context.waitForRequest()` timing out with `ACTION_FAILED` when `context.storage.clear()` or `context.storage.set()` runs before the request. The wait now sees requests from the new browser context, as it does across `app.open({ restart: true })`. ([#4543](https://github.com/e2e-inc/e2e/pull/4543))
+
+- Fix `scrollIntoView` and element screenshot timeout messages printing fractional milliseconds (`Timeout 1622.4099999999999ms exceeded`) instead of whole milliseconds. ([#2906](https://github.com/e2e-inc/e2e/pull/2906))
+
+- Update Firefox and WebKit to `e2e-browser` v0.5.8. WebKit locators now work when a page replaces built-ins like `Map`, Linux uploads preserve `File.lastModified`, and `e2e doctor` reports blocked WebKit sandboxes. ([#4280](https://github.com/e2e-inc/e2e/pull/4280))
+
+- Fix screen queries and `screen.tree()` on WebKit missing elements in a closed shadow root that a page attaches after `document.open()`, or that a `window.open()` popup attaches. ([#4625](https://github.com/e2e-inc/e2e/pull/4625))
+
+- Fix `screen.screenshot()` on WebKit timing out while an image or frame on the page never finishes loading. The screenshot still waits for the web fonts that are loading. ([#4578](https://github.com/e2e-inc/e2e/pull/4578))
+
+- Fix `fill()` and `clear()` on a `contenteditable` element inside a shadow root in WebKit. The text stayed the same, and the action still succeeded. ([#4612](https://github.com/e2e-inc/e2e/pull/4612))
+
+- Fix `context.storage.get()` on WebKit failing with `storage read failed` when a service worker controls an open page and the context also holds storage for an origin with no open tab. ([#4501](https://github.com/e2e-inc/e2e/pull/4501))
+
+- Fix `tap()`, `click()`, and other pointer actions on an element inside a CSS-zoomed iframe in WebKit. They failed with `ACTION_FAILED` on an element nothing covered, and pressed an overlay that covered the element. The check now looks at the point the pointer lands on. ([#4630](https://github.com/e2e-inc/e2e/pull/4630))
+
+- Fix `screen.webMcp.listTools()` and `screen.webMcp.callTool()` on Chromium seeing tools that only a frame inside the page registered. Both now cover only the tab's main frame, as documented, and calling a frame's tool fails with `ACTION_FAILED`. ([#3830](https://github.com/e2e-inc/e2e/pull/3830))
+
+- Retry `screen.webMcp.listTools()` when the page navigates during a listing. This also applies to the listing before `screen.webMcp.callTool()`. If the step times out, it fails with `ACTION_FAILED`. A call already in progress still fails with `ACTION_FAILED` because the tool may have run. ([#2669](https://github.com/e2e-inc/e2e/pull/2669))
+
+- Fix `filter({ has })` and `or()` mixing a held screen and the active screen when combining `screen.locator()` with another locator. See [context](https://e2e.com/docs/reference/context). ([#2785](https://github.com/e2e-inc/e2e/pull/2785))
+
+- Fix `getByLabel()` and `getByRole()` with a `name` missing elements on a page served as `application/xhtml+xml` when a label wraps a `<select>` or `<textarea>`, or a name contains a `<br>`. They now match as on an HTML page. ([#4586](https://github.com/e2e-inc/e2e/pull/4586))
+
+- Fix `isVisible()`, `toBeVisible()`, and `{ visible: true }` reading a checkbox or radio with no size as visible when a visible label wraps it (as in Element Plus). It now reads hidden, as Playwright reads it. `getByRole()` still finds it, `check()` still clicks it through its label, and the agent still sees it. ([#3743](https://github.com/e2e-inc/e2e/pull/3743))
+
+- Fix `getByRole()` and `toHaveAccessibleName()` adding `aria-hidden` text to a name when the `aria-labelledby` target or `<label>` sits in a zero-size box. A shown label such as an absolutely positioned menu anchor with `width: 0; height: 0` now gives "Permissions", not "Permissions ⚙", as in Playwright. ([#3703](https://github.com/e2e-inc/e2e/pull/3703))
+
+- Updated dependencies:
+  - @e2e-dev/dom@0.0.1
+
 ## 0.17.2
 
 ### Patch Changes

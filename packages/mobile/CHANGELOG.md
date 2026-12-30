@@ -1,5 +1,498 @@
 # @e2e-dev/mobile
 
+## 0.14.0
+
+### Minor Changes
+
+- **Breaking:** Remove `'managed'` from `DeviceClientConfig.daemonLifecycle` (`'attach'` only) and refuse non-loopback plain-http `daemon.baseUrl` leases after upgrading `agent-device` to 0.22.19. ([#2907](https://github.com/e2e-inc/e2e/pull/2907))
+  
+  Custom `DeviceProvider` implementations whose lease omits `daemon` (attaching to a local daemon at `client.stateDir` or the default state directory) must now install `agent-device` (matching the engine's `0.22.19`) and start that daemon before `acquire` returns; `agentDeviceLeases()` from `@e2e-dev/mobile/lease` already does, and the engine starts the default local daemon automatically for local device pools.
+  
+  #### Migration
+  
+  ```diff
+  + import { ensureDaemon } from 'agent-device';
+  +
+  + await ensureDaemon({ stateDir });
+  - return { id, client: { stateDir, daemonLifecycle: 'managed' } };
+  + return { id, client: { stateDir } };
+  ```
+  
+  Remote `daemon.baseUrl` endpoints must use `https://` or loopback `http://` (use an SSH tunnel or Tailscale Serve, or set `AGENT_DEVICE_ALLOW_INSECURE_TRANSPORT=1` to override). See [Hosted devices](https://e2e.com/docs/mobile#hosted-devices).
+  
+  On an iOS simulator, `agent-device` now sends taps as native touchscreen events. If the touchscreen service is unavailable, taps fail with `UNSUPPORTED_CAPABILITY` and a hint to restart it. On iOS, `context.alert` now picks the button by its English label, so an alert in another language can fail where it used to tap the localized button.
+
+- **Breaking:** Change Android coordinates in `mobile()` from physical pixels to density-independent pixels (dp) by default. ([#2173](https://github.com/e2e-inc/e2e/pull/2173))
+  
+  Element boxes, `screen.viewport()`, screenshot `clip` rectangles, points, `context.unstable_raw`, and `unstable_deviceSession()` now use dp on Android, matching iOS points.
+  
+  #### Migration
+  
+  Set `coordinates: 'px'` on `mobile()` to keep physical pixels. Revyl Android and daemons older than agent-device 0.21.47 require it.
+  
+  ```diff
+    targets: [{
+      name: 'android',
+  -   engine: mobile({ platform: 'android', app: { bundleId: 'com.example.app' } }),
+  +   engine: mobile({ platform: 'android', coordinates: 'px', app: { bundleId: 'com.example.app' } }),
+    }]
+  ```
+  
+  To adopt dp on Android:
+  
+  - Divide hard-coded Android points and `clip` rectangles by the display density (for example, 2.625 on a 420 dpi device).
+  - Regenerate Android `toHaveScreenshot` baselines with `e2e run --update-snapshots`, because the default `scale: 'css'` saves them at the smaller dp size unless you set `scale: 'device'` to keep native resolution.
+  - Re-record Android agent steps that tap or swipe at a point.
+  
+  **Custom `DeviceProvider`:** remove `coordinateUnit` and `coordinateDensity` from `lease.client` (`DeviceClientConfig` and startup reject both on iOS and Android) and set `mobile({ platform: 'android', coordinates: 'px' })` instead. Built-in providers set neither key.
+  
+  See [coordinates](https://e2e.com/docs/reference/mobile#coordinates).
+
+- **Breaking:** Move engine members flat onto `context`, move `locator()`/`frameLocator()` onto `screen`, move `basicAuth` into `web({ app })`, and ship engine contract 2. ([#2830](https://github.com/e2e-inc/e2e/pull/2830))
+  
+  Engine methods now live directly on `context` (`context.cookies()`, `context.setLocale()`, `context.waitForDownload()`), with `context.platform` narrowing types across multi-engine configs and `context.metadata` exposing runtime details. The runner and MCP `run_code` no longer inject `browser`, `device`, `electron` or `desktop`. User fixtures defined through `test.extend()` can still use those names.
+  
+  #### Migration for tests and configs
+  
+  ```ts
+  // Before
+  test('exports a report', async ({ app, screen, browser }) => {
+    await app.open('/reports');
+    await browser.locator('#export').tap();
+    await browser.waitForDownload(() => screen.getByRole('button', 'Confirm').tap());
+  });
+  
+  // After
+  test('exports a report', async ({ screen, context }) => {
+    await screen.navigate('/reports');
+    await screen.locator('#export').tap();
+    await context.waitForDownload(() => screen.getByRole('button', 'Confirm').tap());
+  });
+  ```
+  
+  ```ts
+  // Before: @e2e-dev/core launch()
+  await launch(web(), { app: { url: 'http://localhost:3000' }, onNotice: (message) => console.log(message) });
+  
+  // After
+  await launch(web({ app: { url: 'http://localhost:3000' } }), {
+    onEvent: (event) => {
+      if (event.type === 'notice') console.log(event.message);
+    },
+  });
+  ```
+  
+  - **`app.basicAuth`**: move `web({ basicAuth })` to `web({ app: { url, basicAuth: { username, password } } })` (`WebBasicAuth` is removed, and the password is redacted automatically).
+  - **Test-scoped fixtures**: `screen` and `context` are test-scoped on every engine (move mobile `beforeAll`/`afterAll`/worker setup to `beforeEach` or test fixtures keyed on `context.metadata.deviceId`).
+  - **Downloads and sessions**: `waitForDownload()` returns an absolute `path` (unredacted test copy, cleaned on context close). Every recording made before this release misses the cache once. A `read-write` run records it again, and `--strict-cache` fails with `REPLAY_STALE` (or `REPLAY_MISSING` when the app identity changed or with a custom `cache.store`) until then. Commit the new entries and delete the old ones. Saved sessions keyed on changed app identities also miss once.
+  - **Report steps and errors**: step names move to `context.*` (`context.setLocale`, etc.), an open is `app.open`, and a navigation is `screen.navigate`. `UNSUPPORTED_ARTIFACT` is removed in favor of `UNSUPPORTED_CAPABILITY`.
+  - **Additional capabilities**: the `launch` fixture works on mobile pools, `desktop({ attach: true })` works in test runs, `e2e run --device` sets `E2E_DEVICE`, `mobile()` exposes the agent `navigate` tool, standalone launches and MCP sessions can share an engine definition, `MobileMetadata`/`DesktopMetadata` drop redundant `platform` and type args, and `launch()` infers its types from the engine (`EngineContextOf`, `EngineOverridesOf`).
+  
+  #### Migration for engine authors (engine contract 2)
+  
+  Clean break from contract 1. See [Writing an engine](https://e2e.com/docs/writing-an-engine) and [Engine reference](https://e2e.com/docs/reference/engine):
+  
+  - Move the old `prepare()` allocation hook to `provision()`. Engines that still declare `prepare()` are rejected before allocation.
+  - Call `start()` once per runtime and `runtime.launch({ overrides })` once per isolated context. Close each handle, then the runtime, with `dispose()`. Engines that need shared installation or allocation can implement `provision({ demand })` and return a `limit` or reserved `resources`. This removes `spiVersion`, `capabilities`, `init`, `startAttempt`, `settleAttempt`, `endAttempt`, `finish`, and the out-of-process engine protocol (`connectEngine`, `serveEngine`, transports, `engine-manifest-v1`).
+  - Return device IDs in `reservedResources` from `provision()`. Call `getReservedResources(signal)` from `start()` whenever the runtime needs another device. A launch on another target gets its own runtime and passes `overrides` to `provision()`.
+  - Return plain objects for context, app, and screen extensions. Set `domClasses: true` on the handle if locators read DOM class attributes, to enable `expect(locator).toHaveClass()`.
+  - **App identity**: every engine must implement `appIdentity({ projectRoot })`. Keep credentials out of the name and return them from `redactions()`.
+  - **Services**: name a runner service in `service` and read its value in `start({ services })`. `defineEngine` preserves a literal `service` name, and extending `EngineService<Name, Value>` types the `services` argument for standalone `launch()` and `prepare()`.
+  - **Handle operations and extensions**: operations live on `EngineSessionHandle` with `EngineCall` last (`keyboard.*`, `screens.*`, `storage.*`, `artifacts.*`). `extend(step, screen)` replaces `fixtures` and `members`. `navigate({ url })` passes raw URLs (use `resolveNavigationUrl` with the app's URL). Binary payloads (`screenshot`, `VideoSegment`, `storage`, `download`) use `Blob`, and progress or unawaited errors use `onEvent`.
+
+- **Breaking:** Move the app under test from the target's `app` into the engine factory, and start the app as a `server()` service instead of a target `command`. ([#3168](https://github.com/e2e-inc/e2e/pull/3168))
+  
+  #### Migration
+  
+  ```diff
+  - import type { E2EConfig } from 'e2e';
+  + import { defineConfig, server } from 'e2e';
+  
+  + const app = server({
+  +   executable: 'pnpm',
+  +   args: ({ port }) => ['dev', '--port', String(port)],
+  +   autoStart: false,
+  + });
+  +
+  - export default {
+  + export default defineConfig({
+  +   services: { app },
+      targets: [{
+  -     engine: web({ viewport }),
+  -     app: {
+  -       url: 'http://127.0.0.1:0',
+  -       command: { executable: 'pnpm', args: ['dev', '--port', '{port}'] },
+  -       identity: 'shop',
+  -     },
+  +     engine: web({ viewport, app: { service: 'app' } }),
+  +     appIdentity: 'shop',
+      }],
+  - } satisfies E2EConfig;
+  + });
+  ```
+  
+  - **Engine factories**: `web({ app: { url | service, basicAuth, headers, credentialOrigins, permissions } })`, `mobile({ platform, app: { bundleId, appPath, launchArguments, permissions, linkBase } })`, `desktop({ app: { bundleId, appPath, launchArguments } })`, and `electron({ app: { appPath, launchArguments } })`. `web()` needs `app.url` or `app.service`, `mobile()` and `desktop()` need `bundleId` or `appPath`, and `electron()` needs `app.appPath` or `executablePath`. A target with `app` (or `web()` with top-level `headers` or `credentialOrigins`) fails with `INVALID_CONFIG`.
+  - **`appIdentity` and replay cache**: `app.identity` moves onto the target as [`appIdentity`](https://e2e.com/docs/reference/config#appidentity) (or `launch(engine, { appIdentity })`). e2e reuses recordings and saved sessions only for the same app, named by `appIdentity` or by the engine when unset. Existing 0.26 recordings miss once, so `--strict-cache` fails. Run once without `--strict-cache`, commit the cache, then turn `--strict-cache` back on.
+  - **`server()` and `ServiceStartContext`**: `server()` spawns a process, polls `readyPath` until it answers 200-499, and yields `{ url, port }`. Without `port`, each run picks a free one and passes `{ port, services }` to a sync or async `args` or `env` function. `reuseExisting` requires a fixed `port`. In `e2e mcp` and `e2e session`, open sessions share one running server until the last user closes. Service `start()` callbacks now also receive `projectRoot`, `env`, `notice`, and `fail`.
+  - **Target `command` and `readyUrl`**: removed. Both fail with `INVALID_CONFIG` pointing to `server()`. Set `autoStart: false` on the server, and open it with `web({ app: { service } })` or list it in the target's `needs`, like `needs: { app }`, so it starts only for targets that use it, as `command` did. By default, a server also starts when you run only other targets, and if it can't start or crashes, their tests stop too.
+  - **`app: { service }`**: starts the named service (even with `autoStart: false`) for selected targets that use it, and validates the name and `{ url: string }` shape in `defineConfig`.
+  - **`environment`**: always defaults to `'test'`, dropping the old `'production'` default for non-loopback and non-`*.test` targets. Those targets now key replay cache and saved sessions on `'test'`, so they miss their cache once and won't restore saved sessions unless you set `environment: 'production'` (or `'staging'`).
+  - **`app.basicAuth.password`**: takes `string | undefined` (plain string of at least 6 characters, not `secrets.get()`). An unset or empty password loads cleanly so unselected targets don't break a run, and fails with `INVALID_CONFIG` when that target starts. `web()` redacts it without a `secrets` entry. Engines can also declare `redactions()`.
+  - **Reports**: target records carry `appIdentity` instead of `baseOrigin`. `e2e merge-reports` rejects shards that ran a target with different `appIdentity` values, and merges shards with the same `appIdentity` even across different URLs. Give each deployment its own `appIdentity` when their results shouldn't mix.
+  - **`--since-last-run`**: with the same config, leaves out a test that passed under the same `appIdentity`, even if the URL changed.
+  - **`agent.assert` evidence**: keeps a screenshot only when the executor observed the screen before its verdict.
+  - **`@e2e-dev/core`**: `launch()` and `prepare()` take `appIdentity` and `environment` instead of `app`: `launch(web({ app: { url } }))`. For a served app, pass its value in `services`, like `launch(web({ app: { service: 'frontend' } }), { services: { frontend: { url } } })`.
+  - **`e2e mcp`**: `open_session` drops `app`. Pass it in the engine options instead: `{engine: {package: "@e2e-dev/web", options: {app: {url}}}}`. Sessions on one config file share each service they need.
+  
+  See [`server()`](https://e2e.com/docs/reference/config#server) and [The app under test](https://e2e.com/docs/reference/config#the-app-under-test).
+
+- **Breaking:** Require `device` or `--device` (`E2E_DEVICE`) in CI when more free booted devices match than this run's worker slots (`min(workers, runnable work units)`), failing with `INVALID_CONFIG` and listing each matching device. ([#3199](https://github.com/e2e-inc/e2e/pull/3199))
+  
+  Local runs without `device` now log each selected device's ID alongside its name and list any other free booted devices.
+  
+  #### Migration
+  
+  Set `device` on the mobile target or pass `--device` (`E2E_DEVICE`) in CI jobs that boot multiple devices:
+  
+  ```diff
+    targets: [{
+      name: 'ios',
+  -   engine: mobile({ platform: 'ios', app: { bundleId: 'com.example.app' } }),
+  +   engine: mobile({ platform: 'ios', device: process.env.E2E_IOS_DEVICE, app: { bundleId: 'com.example.app' } }),
+    }]
+  ```
+
+- **Breaking:** Change `videoTouches` default on `mobile()` from `true` to `false`. ([#2646](https://github.com/e2e-inc/e2e/pull/2646))
+  
+  #### Migration
+  
+  ```diff
+    mobile({
+      platform: 'ios',
+      app: { bundleId: 'com.example.app' },
+  +   videoTouches: true,
+    })
+  ```
+
+- **Breaking:** Stop painting password fields black in screenshots and stop withholding screenshots with `POLICY_DENIED` when a field can't be covered. ([#4450](https://github.com/e2e-inc/e2e/pull/4450))
+  
+  Reports, `toHaveScreenshot`, MCP sessions, and the images sent to your model provider now show password fields as the app draws them, usually as dots. Text snapshots still leave their values out. Electron screenshots also show embedded frames (`<iframe>`, `<frame>`, `<webview>`, `<embed>`, `<object>`) instead of painting them black. `mask` and `maskRegions` in `toHaveScreenshot` work as before.
+  
+  Reports and `artifacts.store` now label screenshots `redaction: 'incomplete'`. A store that keeps only `complete` artifacts skips them.
+  
+  #### Migration
+  
+  Update stored screenshots that show a password field with `e2e run --update-snapshots`, or paint over the field yourself and refresh affected baselines (explicit masks default to magenta, not black):
+  
+  ```diff
+  - await expect(screen).toHaveScreenshot('sign-in.png');
+  + await expect(screen).toHaveScreenshot('sign-in.png', {
+  +   mask: [screen.getByLabel('Password')],
+  + });
+  ```
+  
+  See [Screenshots after a secret fill](https://e2e.com/docs/reference/security#screenshots-after-a-secret-fill).
+
+- **Breaking:** Remove the `swipe` tool from `mobileTools()` in favor of the built-in replayable `swipe_at` action. ([#2658](https://github.com/e2e-inc/e2e/pull/2658))
+  
+  Agent swipes now replay without model calls (reporting `swipeAt` in `onAction` and emitting `screen.swipe({ from, to })` in `e2e mcp`).
+  
+  #### Migration
+  
+  Re-record any cached step containing a `tool swipe` gap in `read-write` mode. `@e2e-dev/mobile` now requires `@e2e-dev/core` and `e2e` 0.27.0+.
+
+- **Breaking:** Launch the app with `app.open()` or open a link with `screen.navigate(url)`, and manage the install through `app`. ([#2903](https://github.com/e2e-inc/e2e/pull/2903))
+  
+  `app.open()` starts the app or brings it forward. Pass `app.open({ app: 'com.apple.Preferences' })` to open another installed app for one call. Plain `app.open()`, `app.close()`, `app.install()`, and `context.storage.clear()` still use the pinned app. Passing `launchArguments` or `permissions` while the selected app runs fails with `INVALID_ARGUMENT` unless you pass `restart: true`. `screen.navigate(url)` takes a path against `app.linkBase`, an `http(s)` URL, or a custom scheme, and launches the app on the first call; `file:`, `data:`, `javascript:`, `intent:`, `content:`, and similar schemes are refused.
+  
+  #### Migration
+  
+  Replace `app.open(path)` with `screen.navigate(path)`, `app.restart()` with `app.open({ restart: true })`, and `app.back()` or `context.back()` with `screen.back()`. Replace the removed `context.openApp(id)` with `app.open({ app: id })` and `context.closeApp()` with `app.close()` for the pinned app.
+  
+  ```diff
+  - test('opens an order', async ({ device }) => {
+  -   await device.installApp(path);
+  -   await device.openLink('shopapp://orders/42');
+  + test('opens an order', async ({ app, screen }) => {
+  +   await app.install(path);
+  +   await screen.navigate('shopapp://orders/42');
+    });
+  ```
+  
+  - Replace the `device` fixture and `Device` type with `context` and `MobileContext` for device settings. Install and manage apps with `app.install()`, `app.uninstall()` and `app.isInstalled()`.
+  - Use `screen.back()`, `screen.locator()` and `screen.keyboard` for input. Replace `device.dismissKeyboard()` with `screen.keyboard.dismiss()` and `device.isKeyboardShown()` with `screen.keyboard.isShown()`.
+  - `context.storage.clear()` leaves the app closed; call `app.open()` to relaunch it.
+  
+  Use `screen.viewport()` for the dimensions of the screen where you tap. It replaces `device.viewport()`.
+
+- **Breaking:** Remove the `momentum` option from `screen.swipe()`, `locator.swipe()`, and `scrollUntilVisible()`, along with the `Momentum` type. Use `distance` to set what fraction of the container to scroll and `duration` to set each touch drag in milliseconds. Swipes default to `distance: 0.5` and `duration: 400`, and `scrollUntilVisible()` steps default to `distance: 0.65` and `duration: 800`. ([#2178](https://github.com/e2e-inc/e2e/pull/2178))
+  
+  On web and mobile, `screen.swipe()` and `screen.scrollUntilVisible()` now scroll the container under the screen's center instead of the whole viewport. Mobile swipes run as one or more touch drags. Web swipes send one wheel event and ignore `duration`.
+  
+  #### Migration
+  
+  Replace `momentum` with `distance`. On the web, `'fast'` scrolled `1.5` viewports and `'slow'` scrolled `0.75`. Since `distance` caps at `1`, swipe twice on the web to move further than one container. On a device, screen swipes previously ignored `momentum`, and locator swipes scrolled `0.8` of the element for `'fast'` and `0.25` for `'slow'`. Lower `duration` on a device when you want a fling.
+  
+  ```diff
+    // Web
+  - await screen.swipe({ direction: 'down', momentum: 'fast' });
+  + await screen.swipe({ direction: 'down', distance: 1 });
+    // Device
+  - await list.swipe({ direction: 'down', momentum: 'fast' });
+  + await list.swipe({ direction: 'down', distance: 0.8 });
+  - await screen.scrollUntilVisible(row, { momentum: 'none' });
+  + await screen.scrollUntilVisible(row, { distance: 0.5 });
+  ```
+  
+  For engine authors, `SwipeAction` now requires `distance` and `durationMs` instead of `momentum`. See [screen.swipe](https://e2e.com/docs/reference/screen#screen-swipe) and [Locator actions](https://e2e.com/docs/reference/engine#locator-actions).
+
+### Patch Changes
+
+- Improve first-run error diagnostics and `e2e doctor` failure output for `CONFIG_NOT_FOUND`, `CONFIG_LOAD_FAILED`, `INVALID_CONFIG`, `NO_TESTS`, `COLLECTION_ERROR`, and `BROWSER_INSTALL_FAILED`. ([#4283](https://github.com/e2e-inc/e2e/pull/4283))
+  
+  Errors now point to concrete fixes, including nested monorepo configs, TypeScript path aliases, ESM syntax and Windows native-binding recovery, misplaced `*.e2e.ts` test directories, proxy/TLS/disk browser install fixes, and macOS/Windows `e2e doctor` recovery steps.
+
+- Fix `scrollUntilVisible()` and `scrollIntoView()` on Android sometimes leaving an element that only peeks in at the bottom of a list where it is. They now drag it toward the middle, as they do on iOS. ([#3956](https://github.com/e2e-inc/e2e/pull/3956))
+
+- Speed up screenshot comparison (2.3-4.8x) and shrink native bindings (14-28 MB to 0.8-1.6 MB) by switching to `@swc/anyfiles-image`. ([#2653](https://github.com/e2e-inc/e2e/pull/2653))
+
+- Speed up screenshot resize (~30%) and stop full-page screenshot encoding from blocking the worker event loop (~3 ms vs ~240 ms). ([#2653](https://github.com/e2e-inc/e2e/pull/2653))
+
+- Add `{ within }` to `screen.locator(selector, { within })` to scope CSS or XPath queries inside another locator. ([#2334](https://github.com/e2e-inc/e2e/pull/2334))
+  
+  ```ts
+  const price = screen.locator('td.price', { within: row });
+  ```
+  
+  For engine authors: custom locator expressions accept optional `scope` and `customLocator(screen, expression, { within })` scopes engine locators; `@e2e-dev/web` now requires `@e2e-dev/core` and `e2e` 0.27.0+. See [locator](https://e2e.com/docs/reference/web#locator).
+
+- **Breaking:** Pin `screen` and `app` to the first screen (first tab or window) instead of following the active tab or window, and add the `context` and `launch` fixtures for multi-screen and multi-user tests. ([#2689](https://github.com/e2e-inc/e2e/pull/2689))
+  
+  A test that opens a popup or second window and reads it through `screen`, `app.screenshot()`, or `expect(screen).toHaveScreenshot()` still compiles, but now reads the first screen (same for `context.screen` of a context `launch()` opened). Locators on `screen` that find nothing while another screen is active hint toward `context.waitForScreen()` and `context.screens()`.
+  
+  #### Migration
+  
+  ```ts
+  // Before: screen followed the popup
+  test('pays in the popup', async ({ app, screen, browser }) => {
+    await app.open('/cart');
+    await browser.waitForPopup(() => screen.getByRole('button', 'Pay').tap());
+    await screen.getByRole('button', 'Confirm').tap();
+  });
+  
+  // After: each popup or window is its own screen
+  test('pays in the popup', async ({ screen, context }) => {
+    await screen.navigate('/cart');
+    const popup = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
+    await popup.getByRole('button', 'Confirm').tap();
+  });
+  ```
+  
+  - `context.waitForScreen()` does not activate the new screen; call `popup.activate()` before `agent.act()`.
+  - Tests that open a window in `beforeEach` or read a separate desktop dialog window must grab it with `context.screens({ title })`.
+  - Rename any custom fixture called `context` or `launch`. Both names now belong to built-in fixtures.
+  
+  #### Multi-screen, keyboard, and multi-user APIs
+  
+  - **`context` and screens**: `context.screens({ title, url })`, `context.waitForScreen(() => trigger)`, `context.waitForScreen({ title, url })`, and `context.newScreen()` (web). Each screen exposes `title()`, `isClosed()`, `isActive()`, `activate()`, `close()`, plus `url()`, `locator()`, `evaluate()` on web, and `url()`, `locator()`, `evaluate()`, `reload()` on Electron.
+  - **`screen.keyboard`**: `type()` and `press()` target focus on that screen (bringing the window forward on desktop); `screen.keyboard.dismiss()` hides the on-screen keyboard on mobile.
+  - Use the [`launch` fixture](https://e2e.com/docs/reference/context#launch) to add users on the same target or another configured target. Each client has its own `screen`, `agent`, video and recordings. All steps appear in one report.
+  - List saved sessions in the test's `sessions` option to run their setup tests first. Test filter candidates now expose `setupFiles`.
+  - **Web**: `context.waitForResponse()`, `waitForRequest()`, and `waitForDownload()` listen across all tabs.
+  
+  Choose a unique name for each launch, even after closing a client. Names are case-insensitive. The test's own context is `default`. Both `default` and `video` are reserved.
+  
+  ```ts
+  test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
+    const phone = await launch({ name: 'buyer', target: 'ios' });
+    await screen.navigate('/login');
+    await phone.app.open();
+    await phone.screen.getByRole('button', 'Approve').tap();
+    await expect(screen.getByText('Welcome')).toBeVisible();
+  });
+  ```
+  
+  #### Removed web tab APIs
+  
+  Use `context.screens()`, `context.waitForScreen()`, `context.newScreen()` and `WebScreen` in place of `browser.tabs()`, `browser.waitForPopup()`, `browser.newTab()` and `BrowserTab`.
+  
+  #### For engine authors
+  
+  Declare `screens: { list, focus, close, open? }` and read `EngineCall.screenId` (`FIRST_SCREEN` or an id from `list`). Use `extend()` to add members to `context` and each `screen`. The `launch` fixture reuses the runtime on the same target. `@e2e-dev/web`, `@e2e-dev/electron`, and `@e2e-dev/desktop` now require `@e2e-dev/core` and `e2e` 0.27.0+.
+
+- Improve engine isolation across navigation and startup: ([#3080](https://github.com/e2e-inc/e2e/pull/3080))
+  
+  - Add `APP_UNREACHABLE` to `ENGINE_ERROR_CODES` so engines classify unreachable targets directly and core attaches its recovery hint (the app's service, or how to start one) without parsing browser-specific error text.
+  - Forward engine-specific `screen.navigate(url, options)` options through `EngineNavigateOptions.options` and share one `navigationLabel` rule across HTTP(S) URLs and custom-scheme deep links, so `@e2e-dev/mobile` uses core's `screen.navigate` directly.
+  - Align MCP `open_session` and `e2e explore` startup to call `app.open()` whenever the engine implements `openApp`, treating an unconfigured target as nothing to open yet.
+
+- Add `locator.scrollIntoView()` and agent `scroll_to` by node ID on mobile devices. When the top or bottom edge of a scroll container cuts off an element, `scrollIntoView()` drags it toward the middle. ([#2178](https://github.com/e2e-inc/e2e/pull/2178))
+  
+  ```ts
+  await screen.getByTestId('row').scrollIntoView();
+  ```
+  
+  See [Mobile scrolling](https://e2e.com/docs/reference/mobile#scrolling).
+
+- Add an `e2e doctor` check verifying that an iOS `app.appPath` bundle is a simulator build matching `app.bundleId`. ([#2429](https://github.com/e2e-inc/e2e/pull/2429))
+
+- Align engine packages with the required `Engine.platform` contract release (each engine already declares `platform`). ([#2589](https://github.com/e2e-inc/e2e/pull/2589))
+
+- Fix the `INVALID_CONFIG` message from `web()`, `mobile()`, `desktop()`, and `electron()` to show where `app` belongs when it is missing. It now includes an example, tells you to move `app` into the engine call if `app` is set in the target, and shows how to move `app.command` and `app.readyUrl` into `services`. ([#4182](https://github.com/e2e-inc/e2e/pull/4182))
+
+- Stop reading PNG screenshot headers in engines, letting `@e2e-dev/core` resolve screenshot dimensions and scale from the returned PNG bytes. ([#2955](https://github.com/e2e-inc/e2e/pull/2955))
+
+- Fix `press('Enter')` hanging for up to 30 seconds and failing on a local iOS device while a page loads. ([#4371](https://github.com/e2e-inc/e2e/pull/4371))
+
+- Fix `fill()` and `clear()` on prefilled fields when the iOS simulator has no hardware keyboard service. The iOS runner also waits between digits in `fill()` so live phone and currency formatters have time to apply each edit. ([#3351](https://github.com/e2e-inc/e2e/pull/3351))
+
+- An iOS screen read through the accessibility service, as Revyl's simulators report it, now has a screen title: its first drawn heading when that heading starts in the top third of the screen, since that tree has no navigation bar. The replay cache anchors a step on `<bundle id> / <screen title>` there too, so a step recorded on Settings > General no longer replays from another Settings screen. Trees from XCTest are unchanged. A Revyl iOS recording made before this was anchored on the bundle id alone, so it misses once with `wrong-context` and is recorded again in `read-write` mode; under `--strict-cache` it fails with `REPLAY_STALE` until it is recorded again. ([#2694](https://github.com/e2e-inc/e2e/pull/2694))
+
+- On iOS, partly exposed controls now count as visible for `toBeVisible()`, `toBeHidden()`, and `getByRole()`. Locator actions wait for the keyboard to uncover the tap point, including when focusing a field, and coordinate taps fail with `ACTION_FAILED` if they would hit the keyboard or its dock. ([#3350](https://github.com/e2e-inc/e2e/pull/3350))
+
+- On a local iOS simulator, `context.storage.clear()` now also empties the app's App Groups. An app that kept its login there stayed signed in. Other apps that share a group lose that data too. ([#4259](https://github.com/e2e-inc/e2e/pull/4259))
+
+- Fix `screen.keyboard.dismiss()` on iOS SwiftUI forms and scroll views that use interactive keyboard dismissal or sit inside a `NavigationStack`. ([#3352](https://github.com/e2e-inc/e2e/pull/3352))
+
+- Find a SwiftUI `Menu` with `getByRole('button')` on iOS, and press the button inside it on a tap, so a menu in a `List` row opens. ([#4406](https://github.com/e2e-inc/e2e/pull/4406))
+  
+  On iOS 26, some menus still refuse the tap. In a list row, that tap used to pass and leave the menu closed. It now fails with `ACTION_FAILED`.
+
+- Name every lease a browser or device provider could not release, and every warmed session mobile could not close (a refused close only when `DeviceProvider.release()` failed too), in the `provision` error when preparation fails part-way. Releasing what a run prepared now stops waiting once its cleanup budget ends, and the error names each lease still pending. ([#2980](https://github.com/e2e-inc/e2e/pull/2980))
+
+- Fix the `INVALID_CONFIG` messages for `command` in a target or its `app`, and for `app.readyUrl`, to suggest `server()` with `autoStart: false`, so it starts only for targets that use it. The `command` messages also say when to add it to the target's `needs`. ([#4215](https://github.com/e2e-inc/e2e/pull/4215))
+
+- Fix `DeviceProvider` runs that kept waiting for queued devices after another slot failed. The run now cancels pending requests, releases late leases and reports cleanup failures alongside the original error. ([#3500](https://github.com/e2e-inc/e2e/pull/3500))
+
+- Fix `app.open()` failing on an incomplete Android screen capture by retrying the read within the launch timeout without restarting the app. ([#3363](https://github.com/e2e-inc/e2e/pull/3363))
+
+- Report `TEST_SETUP_FAILED` when agent-device identifies a missing app during `app.open()`, `context.storage.clear()`, `app.open({ app })`, `screen.navigate()` to a link that launches an app, or `context.setPermission()`. The error names the app and explains how to install it with `app.install(path)`. ([#2286](https://github.com/e2e-inc/e2e/pull/2286))
+
+- Change a local `mobile()` target to run inside an `agent-device` session that is already open when `AGENT_DEVICE_SESSION` or the `session` option names it, and to leave that session open afterwards. ([#3303](https://github.com/e2e-inc/e2e/pull/3303))
+  
+  ```bash
+  AGENT_DEVICE_SESSION=<name> e2e run --target ios
+  ```
+  
+  The target runs on one worker on the session's device, and `app.close()` fails with `UNSUPPORTED_CAPABILITY` there. See [session](https://e2e.com/docs/reference/mobile#session).
+
+- `check()` and `uncheck()` on a device read the control again after the tap and fail with `ACTION_FAILED` when its checked state does not change before the timeout, as on the web, for the agent's `check` too. A control the read cannot find again passes unconfirmed, as before. `uncheck()` on a checked radio is refused instead of tapping it and passing. ([#2042](https://github.com/e2e-inc/e2e/pull/2042))
+
+- Reset the app's permissions in `context.storage.clear()` on an iOS simulator, as on Android. The app asks again for a permission an earlier test granted or denied, unless `app.permissions` sets it. A local or Limrun iOS simulator keeps the notification permission, which `simctl` cannot reset. When the runtime cannot reset them, or Revyl declines the reset, the simulator keeps them all. ([#3965](https://github.com/e2e-inc/e2e/pull/3965))
+
+- Fix a cancelled mobile run hiding a device it left held. When a run is cancelled while it boots a named device to learn its id, and the boot's session will not close once the boot lands, the run now reports that session and how to release it. ([#3492](https://github.com/e2e-inc/e2e/pull/3492))
+
+- Fix locator actions such as `tap()` and `fill()` failing right away with `ACTION_FAILED` when a sliding screen, closing drawer, or soft keyboard briefly covers a node. The action now waits for the cover to go, up to its timeout, and still fails with `ACTION_FAILED` if the cover stays. ([#3099](https://github.com/e2e-inc/e2e/pull/3099))
+
+- Show the count and duration of mobile launches, snapshots, transition and stability waits, relocations, swipes and other inputs in `e2e run --debug`. ([#2997](https://github.com/e2e-inc/e2e/pull/2997))
+
+- Bump `tar` to 8.2.3. ([#4254](https://github.com/e2e-inc/e2e/pull/4254))
+
+- Add `context.isLocked()` to read whether an Android phone or tablet or an iOS simulator screen is locked without changing device state. ([#3044](https://github.com/e2e-inc/e2e/pull/3044))
+  
+  ```ts
+  await context.lock();
+  expect(await context.isLocked()).toBe(true);
+  ```
+  
+  See [context.isLocked](https://e2e.com/docs/reference/mobile#islocked).
+
+- Allow `mobile({ device })` and `e2e run --device` to target a physical device by iOS UDID or Android `adb` serial. ([#2194](https://github.com/e2e-inc/e2e/pull/2194))
+  
+  ```ts
+  mobile({ platform: 'ios', device: '00008030-001A2B3C0E12802E', app: { bundleId: 'com.example.app' } })
+  ```
+
+- Fix `context` device commands such as `context.setOrientation()`, `context.home()`, `context.lock()`, `context.unlock()`, and `context.isLocked()` failing with `APP_NOT_OPEN` when called before `app.open()`, including on the first test of a file after a failed test recycles the worker. ([#3205](https://github.com/e2e-inc/e2e/pull/3205))
+
+- Add `context.setLocale(locale)` (`device.setLocale`) to set language and region via BCP 47 tag on iOS simulators and Android 8.0+, restoring the previous locale after the test. ([#2832](https://github.com/e2e-inc/e2e/pull/2832))
+  
+  ```ts
+  await context.setLocale('fr-FR');
+  ```
+
+- Show the daemon and client versions in `e2e doctor` when a newer agent-device daemon is already running, or when a daemon of another version holds the session in `AGENT_DEVICE_SESSION`. The failed check explains how to use a separate daemon and no longer suggests stopping the running one. ([#3367](https://github.com/e2e-inc/e2e/pull/3367))
+
+- `provision` no longer opens the pinned app on each device before the run. It boots the device and, on iOS, starts the automation runner. The first `app.open()` launches the app once, with the target's launch arguments and permissions, instead of relaunching an app the warm-up had just opened. Before the first `app.open()` on a device, reading the screen fails with `APP_NOT_OPEN` on iOS, which has no app session yet, and reads whatever is on screen on Android. Start each test with `app.open()`. ([#2915](https://github.com/e2e-inc/e2e/pull/2915))
+
+- Add `context.keyboard.type(text)`, `context.keyboard.press(key)`, and `Backspace` support on iOS and Android. ([#2296](https://github.com/e2e-inc/e2e/pull/2296))
+  
+  ```ts
+  await context.keyboard.type('hello');
+  await context.keyboard.press('Backspace');
+  ```
+  
+  Locator `press` also now focuses search fields, editable combo boxes, and unclassified iOS fields (Flutter/Compose) before typing.
+
+- Fix `fill()` on an iOS single-line field pressing Return for a line break in the value, which moved focus to the next field or submitted the form. It now fails with `UNSUPPORTED_CAPABILITY` before typing. ([#4510](https://github.com/e2e-inc/e2e/pull/4510))
+
+- Fix `locator.focus()` and `locator.pressSequentially()` selecting the last word in an already focused iOS text field, which could cause the next keystroke to replace it. ([#3368](https://github.com/e2e-inc/e2e/pull/3368))
+
+- Choose a local device for a [test launch](https://e2e.com/docs/reference/context#launch) on a configured mobile target. Launches skip devices held by other workers and clients. Changing the device ID keeps recordings reusable on the same target. ([#3098](https://github.com/e2e-inc/e2e/pull/3098))
+  
+  ```ts
+  const phone = await launch({ name: 'buyer', target: 'ios', overrides: { device: 'iPhone 17' } });
+  ```
+
+- Fix `screen.navigate()` launching a closed app before it opens the link. The link now starts the app, so routers such as Expo Router build the screens behind the linked one and `screen.back()` returns to them. Targets with `app.launchArguments`, and web links on an iOS simulator, still launch the app first. ([#4421](https://github.com/e2e-inc/e2e/pull/4421))
+
+- Fix `app.open()` on Android succeeding while the app is stuck behind its "keeps stopping" dialog. It now restarts the crashed app with the target's launch arguments and permissions. ([#4422](https://github.com/e2e-inc/e2e/pull/4422))
+
+- Fix `app.open()` on mobile returning before the launched app's accessibility tree is ready to automate. `app.open()` and `open_app` now wait for an initial accessibility snapshot under the launch budget, retrying transient startup errors (stopping after 10 s when the device keeps reporting the app as not running) and deferred sparse captures, and failing with `ENGINE_FAILURE` if the screen stays unreadable. ([#3230](https://github.com/e2e-inc/e2e/pull/3230))
+
+- A test's `screen.tapAt`, `screen.doubleTapAt`, and `screen.swipe({ from, to })` given as numbers now wait out the remaining `transition` budget after the last action, as screen swipes do, so a tap at a point in a modal that is still sliding in lands on the modal. A point placed from a read after the last action (a percentage, `tap({ position })`, `click({ position })`, a replayed `tap_at` or `swipe_at`) is sent at once, as before. The wait counts against the action's timeout: one too short for the rest of the budget fails with `ACTION_FAILED` and sends nothing. ([#2569](https://github.com/e2e-inc/e2e/pull/2569))
+
+- Fix `locator.press` (and agent/MCP node press) sending keys to a previously focused field when called on an unfocused disabled text field (now fails with `ACTION_FAILED`). ([#2875](https://github.com/e2e-inc/e2e/pull/2875))
+
+- Speed up reading the screen on iOS and Android, so each mobile action and assertion spends less time projecting the accessibility tree. ([#3067](https://github.com/e2e-inc/e2e/pull/3067))
+
+- Fix cached `agent.act()` steps missing with `wrong-context` when a build's bundle id differs from the recorded one. Set the same `appIdentity` on the target or in `launch(engine, { appIdentity })` to replay recordings across build flavors such as `com.example.app.dev` and `com.example.app.pr123`. Existing mobile recordings miss once and record again. ([#3403](https://github.com/e2e-inc/e2e/pull/3403))
+
+- Fix a device provider recording that only stops on a later retry leaving its video file in the temp directory. When the stop fails both on `stopVideo` and on handle close, the stop run when the next handle opens or the worker is disposed now removes the file it writes. ([#3496](https://github.com/e2e-inc/e2e/pull/3496))
+
+- Fix test actions on mobile firing during a screen transition when the target control stays in the same place. Control actions now wait out `transition` when the screen changes, and on Android the first control action after `app.open()` or `screen.navigate()` waits up to about 2 seconds for the screen to stop moving. ([#3103](https://github.com/e2e-inc/e2e/pull/3103))
+
+- Speed up `screen.scrollUntilVisible()` on mobile when `transition` exceeds 500 ms. Repeat swipes in one search cap the wait at 500 ms. The first swipe and subsequent taps keep the configured wait. ([#2996](https://github.com/e2e-inc/e2e/pull/2996))
+
+- Add built-in local session state capture, restore, and post-attempt scrubbing for local iOS simulators (app container, App Groups, live `cfprefsd` preferences, and simulator keychain) and local Android emulators/devices (`/data/data/<package>` via `run-as` or root shell without `pm clear`). ([#2748](https://github.com/e2e-inc/e2e/pull/2748))
+
+- Mobile device providers can implement `storage` to let tests reuse a signed-in session and clear app data before the next test. ([#2747](https://github.com/e2e-inc/e2e/pull/2747))
+  
+  ```ts
+  const provider: DeviceProvider = {
+    ...cloudDevices(options),
+    storage: { get, set, clear },
+  };
+  ```
+  
+  [Hosted devices](https://e2e.com/docs/mobile#hosted-devices)
+
+- Speed up `getByText()`, `getByLabel()`, and scoped or filtered locators on large mobile screens. ([#2994](https://github.com/e2e-inc/e2e/pull/2994))
+
+- Fix the error of `mobileTools()`, `tvTools()`, and `foldTools()` for an engine that another package made. It now names the package to import from. ([#4360](https://github.com/e2e-inc/e2e/pull/4360))
+
+- Fix `screen.startRecording()` and the test's `video` failing with `a video is already recording` for the rest of the test after the device refused to start a recording. A recording the device may have started anyway is still stopped when the test ends. ([#3128](https://github.com/e2e-inc/e2e/pull/3128))
+
+- A `locator.swipe()` on a node that reaches under the soft keyboard now runs inside the part of the node above the keyboard, as `scrollTo` already does. It used to fail with `ENGINE_FAILURE`. When the keyboard covers the whole node, or is up with unknown bounds, the swipe fails with `ACTION_FAILED` before anything is sent. ([#2866](https://github.com/e2e-inc/e2e/pull/2866))
+
+- Speed up startup with a `DeviceProvider` by warming leased devices in parallel before tests start. ([#3057](https://github.com/e2e-inc/e2e/pull/3057))
+
+- Export `ProviderRecordContext`, `ProviderRecording`, `ProviderRecordingResult`, and `ProviderRecordingStopContext` from `@e2e-dev/web` and `@e2e-dev/mobile`, and move platform-specific recording and launch-argument helpers out of `@e2e-dev/core/engine`. ([#2990](https://github.com/e2e-inc/e2e/pull/2990))
+
+- Updated for the required `ok` and `statusText` fields on `WebResponse`, which the engine contract exports. These engines do not return `WebResponse`. ([#2695](https://github.com/e2e-inc/e2e/pull/2695))
+
+- Fix `getByRole(role, { expanded: false })` matching non-expandable controls (such as plain buttons) on Electron, desktop, and mobile targets. ([#2585](https://github.com/e2e-inc/e2e/pull/2585))
+
+- Fix `getByRole` with `checked` or `pressed` matching a mixed control, such as an indeterminate checkbox or `aria-pressed="mixed"`, inside a closed shadow root or in an Electron app. A mixed control now matches neither `true` nor `false`, as in Playwright. ([#3184](https://github.com/e2e-inc/e2e/pull/3184))
+  
+  In Chromium and Electron, `getByRole` now finds options in a closed `<select>` and zero-size elements that remain in the accessibility tree. Text reads on hidden elements now use `textContent`.
+  
+  Engine authors can use `resolveExpression` with `mixed` to identify mixed controls and `roleHidden` to supply a full accessibility-tree hidden predicate for role queries while keeping `offTree` additive. See [resolveExpression](https://e2e.com/docs/reference/engine#resolveexpression).
+
+- Scroll the matched element into view after `scrollUntilVisible()` finds it, even on the first check. On the web, an element already rendered below the fold scrolls into view without a swipe. On a device, the engine drags a clipped element toward the middle of its scroll container. If the element keeps moving, the search stops trying after at most 10 seconds and still succeeds if the element reads as visible. ([#2178](https://github.com/e2e-inc/e2e/pull/2178))
+  
+  See [screen.scrollUntilVisible](https://e2e.com/docs/reference/screen#screen-scrolluntilvisible).
+
 ## 0.13.1
 
 ### Patch Changes

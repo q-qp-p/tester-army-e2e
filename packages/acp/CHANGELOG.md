@@ -1,5 +1,80 @@
 # @e2e-dev/acp
 
+## 0.1.6
+
+### Patch Changes
+
+- Add per-call `agent.act(..., { tools })` support to `claudeCode()`, `codex()`, `devin()`, `antigravity()`, and `acp()`. ([#2774](https://github.com/e2e-inc/e2e/pull/2774))
+  
+  Requires `e2e` 0.27.0+ for per-call `tools` (0.26.0+ for configured tools).
+
+- Add each tool call's arguments and the runner's reply to the `--debug` transcript of steps on `claudeCode()`, `codex()`, `devin()`, `antigravity()`, and `acp()`, which listed tool names only. ([#4300](https://github.com/e2e-inc/e2e/pull/4300))
+  
+  A step that times out or is cancelled mid-turn now keeps its transcript.
+
+- Bump `@agentclientprotocol/sdk` to 2.14.0 and `@modelcontextprotocol/server` to 2.5.0. ([#2816](https://github.com/e2e-inc/e2e/pull/2816))
+
+- Fix a step on an ACP agent that exits while starting or mid-step failing with `ACP connection closed` instead of the agent's exit code and last stderr line. ([#3938](https://github.com/e2e-inc/e2e/pull/3938))
+
+- Let ACP agents fill fresh `agent.act` inputs by reference, even when the first step in the session has no fresh inputs. ([#3654](https://github.com/e2e-inc/e2e/pull/3654))
+
+- Fix an ACP agent step failing with `MODEL_PROVIDER_FAILED` when the previous step's late tool call closed the session while the step read its screen. The step now starts a fresh agent instead. ([#3501](https://github.com/e2e-inc/e2e/pull/3501))
+
+- Fix a step on a Node-based ACP agent that crashes reporting only `Node.js v24.22.1` instead of the error that crashed it, such as a missing module or an unhandled rejection. ([#3966](https://github.com/e2e-inc/e2e/pull/3966))
+
+- Keep `E2E_OAUTH_CREDENTIALS` out of the coding agent's environment, as with `E2E_SECRET_*` and `E2E_USER_*`. ([#4209](https://github.com/e2e-inc/e2e/pull/4209))
+
+- Fix ACP executors reusing the agent's session after it ran a tool of its own in a step that ended with a runtime error, such as `STEP_BUDGET_EXHAUSTED`. The next step now starts a fresh agent. ([#3503](https://github.com/e2e-inc/e2e/pull/3503))
+
+- Add an optional `effort` setting on ACP executors (`acp()`, `claudeCode()`, `codex()`, `devin()`, and `antigravity()`) to select the session's `thought_level` reasoning effort after `model`. ([#3360](https://github.com/e2e-inc/e2e/pull/3360))
+  
+  ```ts
+  import { codex } from '@e2e-dev/acp';
+  
+  export default {
+    agents: {
+      default: {
+        executor: codex({ model: 'gpt-6.3-astra', effort: 'high' }),
+      },
+    },
+  };
+  ```
+  
+  Sessions fail to start with `INVALID_CONFIG` and list the offered values when the agent does not support the requested effort. See [Use your coding agent](https://e2e.com/docs/subscriptions#use-your-coding-agent).
+
+- ACP agents can return replay checks when completing a step. After a replay finishes with an unexpected result, the agent can inspect the screen without repeating the actions. ([#3477](https://github.com/e2e-inc/e2e/pull/3477))
+
+- Shorten the step message `claudeCode()`, `codex()`, `devin()`, `antigravity()`, and `acp()` send on `agent.assert`: it names the tools that work instead of listing every tool that does not. ([#4298](https://github.com/e2e-inc/e2e/pull/4298))
+  
+  After a cached replay hands a step to the agent, the message says why the replay stopped in plain words instead of a code such as `end-mismatch`.
+
+- Fix `claudeCode()` and `codex()` failing with `INVALID_CONFIG` when resolving their adapters under Yarn Plug'n'Play. ([#2717](https://github.com/e2e-inc/e2e/pull/2717))
+
+- Re-run read-only project tools during cached `agent.act` replay instead of skipping them, handing off to the agent (or failing with `REPLAY_MISSING` under `--strict-cache`) when outputs change. ([#2659](https://github.com/e2e-inc/e2e/pull/2659))
+  
+  Also redacts numeric tool outputs matching configured secrets and replays per-call read-only tools in custom/ACP executors. Clear and re-record existing entries (`npx e2e cache clear`) to enable tool replay on them. See [Cached runs](https://e2e.com/docs/tools#cached-runs).
+
+- Fix `antigravity()` steps failing with `POLICY_DENIED` after Antigravity CLI 1.5.26 switched to lazy MCP tool loading. ([#4176](https://github.com/e2e-inc/e2e/pull/4176))
+
+- Add `devin()` and `antigravity()` ACP presets for running agent steps on Devin CLI and Antigravity CLI. ([#2737](https://github.com/e2e-inc/e2e/pull/2737))
+  
+  ```ts
+  import { antigravity, devin } from '@e2e-dev/acp';
+  
+  agents: {
+    devin: { executor: devin({ model: 'swe' }) },
+    agy: { executor: antigravity() },
+  }
+  ```
+  
+  Also redacts `WINDSURF_API_KEY` and `GEMINI_API_KEY`.
+
+- Mask registered secrets as `<secret:name>` in tool descriptions before sending them to models or ACP agents. Input schemas are sent as written. ([#2699](https://github.com/e2e-inc/e2e/pull/2699))
+  
+  See [Where redaction stops](https://e2e.com/docs/reference/security#where-redaction-stops).
+
+- Set `openWorldHint: true` on `e2e mcp` (`open_session`, `call`, `close_session`) and `@e2e-dev/acp` step tools. ([#2636](https://github.com/e2e-inc/e2e/pull/2636))
+
 ## 0.1.5
 
 ### Patch Changes

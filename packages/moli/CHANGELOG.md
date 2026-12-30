@@ -1,5 +1,13 @@
 # @e2e-dev/moli
 
+## 0.0.2
+
+### Patch Changes
+
+- Fix a Moli binary that exits before its CDP server answers sometimes failing without the stderr it printed. ([#3658](https://github.com/e2e-inc/e2e/pull/3658))
+
+- Fix `moli()` assigning the same port to workers starting together. ([#3541](https://github.com/e2e-inc/e2e/pull/3541))
+
 ## 0.0.1
 
 ### Patch Changes

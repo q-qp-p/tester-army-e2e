@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/mobile-experimental",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Experimental Rust-native mobile engine (iOS and Android) for e2e agentic end-to-end testing",
   "keywords": [
     "e2e",

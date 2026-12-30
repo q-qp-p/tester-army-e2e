@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/dom",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Internal to the e2e browser engines: the in-page DOM reader and its wire types. No stability promise.",
   "license": "Apache-2.0",
   "repository": {

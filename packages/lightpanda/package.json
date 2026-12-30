@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/lightpanda",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Lightpanda browsers for e2e: run web targets in the open-source headless browser, started and stopped per run",
   "keywords": [
     "e2e",

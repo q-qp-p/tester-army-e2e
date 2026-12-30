@@ -1,5 +1,15 @@
 # @e2e-dev/integrations
 
+## 0.2.5
+
+### Patch Changes
+
+- Fix `kernel()` leaving a browser running when a run is cancelled or another slot fails while Kernel is still creating it. The browser is now deleted once Kernel returns it, instead of billing until `timeout_seconds`. ([#3488](https://github.com/e2e-inc/e2e/pull/3488))
+
+- The `replay` option's docs now name the file a Kernel replay is saved as, `video/001.mp4`, in place of `video/replay.mp4`. ([#4628](https://github.com/e2e-inc/e2e/pull/4628))
+
+- Export `ProviderRecordContext`, `ProviderRecording`, `ProviderRecordingResult`, and `ProviderRecordingStopContext` from `@e2e-dev/web` and `@e2e-dev/mobile`, and move platform-specific recording and launch-argument helpers out of `@e2e-dev/core/engine`. ([#2990](https://github.com/e2e-inc/e2e/pull/2990))
+
 ## 0.2.4
 
 ### Patch Changes

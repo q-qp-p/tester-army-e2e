@@ -1,6 +1,6 @@
 {
   "name": "@e2e-dev/mobile-experimental-linux-x64-gnu",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The Linux x64 (glibc) native driver of @e2e-dev/mobile-experimental, which npm installs with it",
   "keywords": [
     "e2e",
