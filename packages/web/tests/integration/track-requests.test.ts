@@ -6,6 +6,7 @@ import { TestError } from '@e2e-dev/core/engine';
 import type { RequestTracker } from '../../src/request-tracker.ts';
 import {
   call,
+  chromiumOf,
   drive,
   openHandle,
   startWorker,
@@ -40,7 +41,7 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 
 function releaseHeld(): void {
   for (const response of held.splice(0)) {
-    response.writeHead(200, { 'content-type': 'application/json' });
+    if (!response.headersSent) response.writeHead(200, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ released: true }));
   }
 }
@@ -74,6 +75,12 @@ function startTestServer(hits: Map<string, number>): Promise<{ server: Server; u
     const pathname = url.pathname;
     hits.set(pathname, (hits.get(pathname) ?? 0) + 1);
     if (pathname === '/api/held') {
+      held.push(response);
+      return;
+    }
+    if (pathname === '/api/started') {
+      response.writeHead(200, { 'content-type': 'text/plain', 'x-started': '1' });
+      response.write('ab');
       held.push(response);
       return;
     }
@@ -515,7 +522,7 @@ describe('context.trackRequests and route times', () => {
     expect(entry.durationMs).toBeGreaterThanOrEqual(0);
   });
 
-  it('fails pending page and child-frame requests that a navigation cancels', async () => {
+  it('fails pending page and child-frame requests that a navigation cancels, and settles a beacon that outlives it', async () => {
     await browser.shown.navigate('/');
     const tracker = await browser.trackRequests('**/api/held');
     await browser.shown.evaluate(async () => {
@@ -526,14 +533,33 @@ describe('context.trackRequests and route times', () => {
       document.body.append(frame);
       await loaded;
       void frame.contentWindow?.fetch('/api/held').catch(() => undefined);
+      navigator.sendBeacon('/api/held', 'x');
+      frame.contentWindow?.navigator.sendBeacon('/api/held', 'x');
       return null;
     });
-    await expect.poll(() => tracker.requests().map((entry) => entry.state)).toEqual(['pending', 'pending']);
+    await expect.poll(() => tracker.requests().map((entry) => entry.state)).toEqual(['pending', 'pending', 'pending', 'pending']);
+    await expect.poll(() => held.filter(({ req }) => req.method === 'POST').length).toBe(2);
 
     await browser.shown.navigate('/other');
-    await expect.poll(() => tracker.requests().map(({ state, error }) => ({ state, error }))).toEqual([
-      { state: 'failed', error: 'net::ERR_ABORTED' },
-      { state: 'failed', error: 'net::ERR_ABORTED' },
+    releaseHeld();
+    await expect.poll(() => tracker.requests().map(({ state, error, response }) => ({ state, error, status: response?.status }))).toEqual([
+      { state: 'failed', error: 'net::ERR_ABORTED', status: undefined },
+      { state: 'failed', error: 'net::ERR_ABORTED', status: undefined },
+      { state: 'responded', error: undefined, status: 200 },
+      { state: 'failed', error: 'net::ERR_ABORTED', status: undefined },
+    ]);
+  });
+
+  it('settles a beacon whose response started before a navigation', async () => {
+    await browser.shown.navigate('/');
+    const tracker = await browser.trackRequests('**/api/started');
+    const started = chromiumOf(surface).target(undefined).page.session.once('Network.responseReceivedExtraInfo', ({ headers }) => headers['x-started'] === '1');
+    await browser.shown.evaluate(() => navigator.sendBeacon('/api/started', 'x'));
+    await started;
+
+    await browser.shown.navigate('/other');
+    await expect.poll(() => tracker.requests().map(({ state, response }) => ({ state, status: response?.status }))).toEqual([
+      { state: 'responded', status: 200 },
     ]);
   });
 
