@@ -262,6 +262,9 @@ export default {
   the app quit. [`app.open({ restart: true })`](#open) relaunches on the
   same data, and `context.storage.clear()` empties it and leaves the app
   closed.
+- On macOS and Linux, the engine ends the instance that the app starts with
+  Electron's `app.relaunch()` when the old one quits. Call `app.open()` to
+  launch the app again.
 - [`screen.back()`](/reference/screen#screen-back) waits for the previous
   page in that window's history. It fails with `ACTION_FAILED` if there
   is no previous page or the page does not load. `screen.navigate()` rejects with `UNSUPPORTED_CAPABILITY`.
