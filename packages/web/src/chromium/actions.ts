@@ -1539,9 +1539,16 @@ async function touchDrag(
 async function touchDragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
   const { page, registry } = step;
   const otherHome = registry.lookup(action.target);
-  const from = await actionableTarget(step, false);
+  let from = await actionableTarget(step, false);
   let to = from.point;
   if (await dropTargetShown(step, otherHome)) {
+    const shown = await untilMatched(step, otherHome, (node) => op(node, 'probeActionable', false, false));
+    if (!shown.ok) {
+      await untilMatched(step, otherHome, (node) => op(node, 'scrollIntoView', 'nearest'));
+      await dropTarget(step, otherHome);
+      await op(step, 'scrollIntoView', 'nearest');
+      from = await actionableTarget(step, false);
+    }
     ({ found: { point: to } } = await dropTarget(step, otherHome, false));
     const again = await actionableTarget(step, false, { scroll: false });
     if (again.point.x !== from.point.x || again.point.y !== from.point.y) throw stale('the dragTo source moved while its target was waited on');

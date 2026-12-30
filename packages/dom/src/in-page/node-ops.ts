@@ -23,7 +23,7 @@ export interface WantedOption {
 
 type TouchLanding = 'unseen' | 'touched' | 'missed' | 'clicked' | 'clickMissed';
 
-export type ScrollAlign = 'start' | 'center' | 'end';
+export type ScrollAlign = 'start' | 'center' | 'end' | 'nearest';
 
 type ActionableProbe =
   | {
@@ -439,6 +439,10 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const alignDelta = (pos: number, size: number, low: number, high: number): number => {
       if (block === 'start') return pos - low;
       if (block === 'end') return pos + size - high;
+      if (block === 'nearest') {
+        if (pos < low && pos + size > high) return 0;
+        return pos < low ? pos - low : Math.max(0, pos + size - high);
+      }
       return pos + size / 2 - (low + (high - low) / 2);
     };
     const isViewportFixed = (el: Element): boolean => !(el instanceof HTMLElement) || el.offsetParent === null;

@@ -1990,6 +1990,32 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it.each([
+    { shown: 'below the viewport and a fixed bottom bar', scrolled: 0, card: (height: number) => Math.round(height / 2) - 60, archive: (height: number) => height + 30, archiveHeight: 60, bar: 'bottom' },
+    { shown: 'below the viewport, under a fixed top bar', scrolled: 0, card: (height: number) => Math.round(height / 2), archive: (height: number) => height + 40, archiveHeight: 60, bar: 'top' },
+    { shown: 'partly on screen, too tall to show whole with the source', scrolled: 1, card: (height: number) => height + 20, archive: (height: number) => 2 * height - 40, archiveHeight: 200, bar: 'none' },
+    { shown: 'partly scrolled off the top, from a source just above a fixed bottom bar', scrolled: 1, card: (height: number) => 2 * height - 130, archive: (height: number) => height - 100, archiveHeight: 150, bar: 'bottom' },
+  ])('drops a touch dragTo on a drop target $shown', async ({ scrolled, card, archive, archiveHeight, bar }) => {
+    const own = await tab('/plain');
+    try {
+      await own.session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+      const height = await own.evaluateMainWorld<number>(own.mainFrame, 'innerHeight');
+      await own.evaluateMainWorld(own.mainFrame, `{
+        document.body.style.height = '${height * 4}px';
+        document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(`<div id="card" style="position:absolute;top:${card(height)}px;width:120px;height:60px;touch-action:none">Soup</div><div id="archive" style="position:absolute;top:${archive(height)}px;left:300px;width:120px;height:${archiveHeight}px">Archive</div>${bar === 'none' ? '' : `<nav style="position:fixed;left:0;right:0;${bar}:0;height:60px;background:#ccc"></nav>`}`)});
+        const archive = document.querySelector('#archive');
+        addEventListener('pointerup', (event) => { if (document.elementFromPoint(event.clientX, event.clientY) === archive) archive.textContent = 'Soup'; });
+        scrollTo(0, ${scrolled * height});
+      }`);
+      const source = await onlyNode(own, '#card');
+      const target = await onlyNode(own, '#archive');
+      await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(3_000), { touchscreen: true });
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#archive').textContent`)).toBe('Soup');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('drops through a hint the drag\'s start shows over a target that was clear before the press', async () => {
     const own = await tab('/hint-on-dragstart');
     try {

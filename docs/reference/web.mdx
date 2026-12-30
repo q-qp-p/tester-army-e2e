@@ -526,7 +526,7 @@ web({ touchscreen: true }); // default: false
 | `INVALID_CONFIG` | `touchscreen` isn't a boolean, or `touchscreen: true` is set on a persistent context such as `connect.reconnectEndpoint` or a `scope: 'attempt'` provider. |
 | `UNSUPPORTED_CAPABILITY` | `touchscreen: true` on Firefox or WebKit. |
 | `ACTION_FAILED` | A touch swipe is too short to pan, lacks visible room, or, for a swipe on an element, starts under another element. A swipe between two points checks distance only. |
-| `ACTION_FAILED` | A touch `dragTo()` whose target is off screen or covered once the source is in view, since `dragTo()` doesn't scroll to the target. |
+| `ACTION_FAILED` | A touch `dragTo()` whose target is covered, or doesn't fit on screen together with the source, since `dragTo()` doesn't scroll once the finger is down. |
 | `ACTION_FAILED` | A tap, long press, drag, or swipe cut short by the action's `timeout`. The active touch is cancelled before the action fails. |
 
 #### `userAgent`
