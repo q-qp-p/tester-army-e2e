@@ -644,7 +644,7 @@ class LocatorImpl extends QueriesImpl implements Locator {
     const node = await this.readGuarded();
     if (node.value !== undefined) return node.value;
     if (isValueControl(node)) return '';
-    throw new TestError('ACTION_FAILED', `Node is not an <input>, <textarea> or <select> element: ${this.label}`);
+    throw new TestError('ACTION_FAILED', `Node is not an <input>, <textarea> or <select> element, or it labels a secure field whose value is withheld: ${this.label}`);
   }
 
   async getAttribute(name: string): Promise<string | null> {

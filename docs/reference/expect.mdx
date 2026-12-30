@@ -317,9 +317,10 @@ await expect(screen.getByLabel('Search')).toHaveValue('');
 - On a device, a node reads the accessibility value the platform reports.
   Android drops the value of a non-editable node when it repeats the node's
   label.
-- Any other node with no value, such as a heading or a link, never satisfies
-  `toHaveValue`, negated or not. The message reads
-  `no value (not a form control)`.
+- Any other node with no value, such as a heading, a link, or the label of a
+  secure field, never satisfies `toHaveValue`, negated or not. The message
+  reads
+  `no value (not a form control, or a label of a secure field whose value is withheld)`.
 
 #### `toHaveAttribute`
 

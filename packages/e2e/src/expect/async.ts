@@ -269,7 +269,7 @@ class AsyncExpectationImpl implements AsyncExpectation {
         observed: (sample) => {
           if (sample.node === null) return 'no node';
           const actual = readField(def, sample.node);
-          if (actual === undefined) return `no ${def.field} (not a form control)`;
+          if (actual === undefined) return `no ${def.field} (not a form control, or a label of a secure field whose value is withheld)`;
           return `${def.field} ${printField(def, actual)}`;
         },
       },

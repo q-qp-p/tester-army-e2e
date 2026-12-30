@@ -190,11 +190,11 @@ describe('toHaveValue outside form controls', () => {
     expect(read.status).toBe('passed');
     const refused = resultByTitle(outcome, 'still refuses a range widget with no value');
     expect(refused.status).toBe('failed');
-    expect(refused.attempts.at(-1)?.error?.message).toContain('no value (not a form control)');
+    expect(refused.attempts.at(-1)?.error?.message).toContain('no value (not a form control, or a label of a secure field whose value is withheld)');
     for (const title of ['still refuses a range widget with a blank value', 'still refuses an indeterminate progress', 'still refuses a stray value attribute on a range widget', 'still refuses a meter with no value attribute', 'still refuses a progress outside the HTML namespace', 'still refuses an option of a select']) {
       const failed = resultByTitle(outcome, title);
       expect(failed.status, title).toBe('failed');
-      expect(failed.attempts.at(-1)?.error?.message, title).toContain('no value (not a form control)');
+      expect(failed.attempts.at(-1)?.error?.message, title).toContain('no value (not a form control, or a label of a secure field whose value is withheld)');
     }
     for (const title of ['never runs a range widget value getter while finding another field', 'never runs a customized built-in value getter', 'reads a form control adopted from another frame as before']) {
       const passed = resultByTitle(outcome, title);
