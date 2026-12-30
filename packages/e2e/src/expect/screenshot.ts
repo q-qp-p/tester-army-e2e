@@ -97,10 +97,11 @@ async function compareCaptured(a: CapturedImage, b: CapturedImage, tolerance: Im
 
 async function matchOrSettle(run: Run, expected: CapturedImage | undefined, deadline: Deadline): Promise<CapturedImage | undefined> {
   const settles = expected === undefined || run.store.update;
-  let latest: { readonly image: CapturedImage; readonly comparison: ImageComparison | undefined } | undefined;
+  let latest: { readonly image: CapturedImage; readonly comparison: ImageComparison | undefined; readonly moved: string | undefined } | undefined;
   let missing: string | undefined;
   let previous: CapturedImage | undefined;
   let unsettled: readonly [CapturedImage, CapturedImage] | undefined;
+  let moved: string | undefined;
   let settled: CapturedImage | undefined;
   let captures = 0;
   await pollReads({
@@ -117,7 +118,7 @@ async function matchOrSettle(run: Run, expected: CapturedImage | undefined, dead
       captures += 1;
       const current = capture.image;
       const comparison = expected === undefined ? undefined : await compareCaptured(expected, current, run.call.tolerance);
-      latest = { image: current, comparison };
+      latest = { image: current, comparison, moved: capture.moved };
       if (comparison?.kind === 'match') return true;
       if (!settles) return false;
       const before = previous;
@@ -131,12 +132,13 @@ async function matchOrSettle(run: Run, expected: CapturedImage | undefined, dead
         return true;
       }
       unsettled = [before, current];
+      moved = capture.moved;
       return false;
     },
     onTimeout: async (cause) => {
       if (latest === undefined) return failure(run.heading, missing ?? (cause === undefined ? 'no screenshot was taken' : 'the last screenshot ran past the timeout'), run.stored, 'no screenshot', cause);
       if (!settles && expected !== undefined && latest.comparison !== undefined && latest.comparison.kind !== 'match') {
-        return await mismatch(run, expected, latest.image, latest.comparison, cause);
+        return await mismatch(run, expected, latest.image, latest.comparison, latest.moved, cause);
       }
       const images: string[] = [];
       if (unsettled !== undefined) {
@@ -148,7 +150,7 @@ async function matchOrSettle(run: Run, expected: CapturedImage | undefined, dead
       }
       const message = captures < 2
         ? `took ${captures} screenshot${captures === 1 ? '' : 's'} before the timeout and needs two the same; give it a longer timeout`
-        : `the screen never held still: no two of ${captures} screenshots in a row were the same`;
+        : `the screen never held still: no two of ${captures} screenshots in a row were the same${moved === undefined ? '' : `; ${moved}`}`;
       return failure(run.heading, [message, ...images].join('\n'), run.stored, 'no stable screenshot', cause);
     },
   });
@@ -217,6 +219,7 @@ async function mismatch(
   expected: CapturedImage,
   actual: CapturedImage,
   comparison: Exclude<ImageComparison, { kind: 'match' }>,
+  moved: string | undefined,
   cause: unknown,
 ): Promise<TestError> {
   const { stem } = run.call;
@@ -229,7 +232,7 @@ async function mismatch(
   const observed = comparison.kind === 'size'
     ? `a ${comparison.actual.width}x${comparison.actual.height} screenshot where ${shown} is ${comparison.expected.width}x${comparison.expected.height}`
     : `${comparison.diffPixels} pixels (${formatRatio(comparison.ratio)} of the image) differ from ${shown}`;
-  return failure(run.heading, [`${observed}; run with --update-snapshots to keep this run's`, ...images].join('\n'), run.stored, observed, cause);
+  return failure(run.heading, [`${observed}; ${moved ?? 'run with --update-snapshots to keep this run\'s'}`, ...images].join('\n'), run.stored, observed, cause);
 }
 
 function failure(heading: string, detail: string, stored: Stored, observed: string, cause?: unknown): TestError {

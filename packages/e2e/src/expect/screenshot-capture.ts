@@ -24,7 +24,7 @@ export interface CapturedImage {
   rgba(): Promise<RgbaImage>;
 }
 
-export type Capture = { readonly image: CapturedImage } | { readonly missing: string };
+export type Capture = { readonly image: CapturedImage; readonly moved?: string } | { readonly missing: string };
 
 function decodedImage(image: RgbaImage): CapturedImage {
   const resolved = Promise.resolve(image);
@@ -51,10 +51,17 @@ interface CaptureState {
   readonly scrolls: boolean;
   scrolled: boolean;
   wholePage: boolean | undefined;
+  previous: Boxes | undefined;
+  unscrolled: string | undefined;
+}
+
+interface Boxes {
+  readonly target: ImageBox | undefined;
+  readonly masks: readonly (readonly ImageBox[])[];
 }
 
 export function screenshotCapturer(context: ScreenContext, request: CaptureRequest, reads: ReadWindow): () => Promise<Capture> {
-  const state: CaptureState = { scrolls: context.engine.session.actions.has('scrollIntoView'), scrolled: false, wholePage: undefined };
+  const state: CaptureState = { scrolls: context.engine.session.actions.has('scrollIntoView'), scrolled: false, wholePage: undefined, previous: undefined, unscrolled: undefined };
   return () => captureOnce(context, request, reads, state);
 }
 
@@ -86,17 +93,16 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
   }
   const { pixels } = observation;
   if (pixels === undefined) return { missing: 'the engine returned no screenshot' };
-  const masked: ImageBox[] = [];
-  for (const mask of request.masks) {
-    const hiddenKeepBox = engine.session.domClasses && !inNestedDocument(mask);
-    for (const node of await engine.readAllNow(mask, reads)) {
-      if (node.rect !== undefined && (hiddenKeepBox || isNodeVisible(node))) masked.push(node.rect);
-    }
-  }
+  const masks = await maskBoxes(context, request, reads);
+  let crop: ImageBox | undefined;
+  const done = (image: CapturedImage, painted: readonly (readonly ImageBox[])[]): Capture => {
+    const moved = movedSince(state, request, { target: crop, masks: painted });
+    return moved === undefined ? { image } : { image, moved };
+  };
   const pixelScale = pixels.scale > 0 ? pixels.scale : 1;
   const native = request.scale === 'device' || pixelScale === 1;
   if (native && cut.keep === undefined && request.masks.length === 0 && request.maskRegions.length === 0) {
-    return { image: rawPngImage(pixels.data) };
+    return done(rawPngImage(pixels.data), []);
   }
   const boxScale = request.scale === 'device' ? pixelScale : 1;
   const scroll = pixels.scroll ?? { x: 0, y: 0 };
@@ -110,6 +116,7 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
       if (kept === undefined) return cut.keep.outside(logicalSize(pixels, pixelScale));
       image = await cropPngToRgba(pixels.data, kept);
       corner = kept;
+      crop = kept;
     } else {
       image = await decodePng(pixels.data);
     }
@@ -125,20 +132,57 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
       if (kept === undefined) return cut.keep.outside(image);
       image = cropImage(image, kept);
       corner = kept;
+      crop = kept;
     }
   }
-  if (masked.length === 0 && request.maskRegions.length === 0) return { image: decodedImage(image) };
-  const boxes: ImageBox[] = masked.map((rect) => {
+  const painted = masks.map((rects) => rects.flatMap((rect) => {
     const [left, right] = paintedSpan(rect.x + scroll.x, rect.width, boxScale, engine.session.domClasses);
     const [top, bottom] = paintedSpan(rect.y + scroll.y, rect.height, boxScale, engine.session.domClasses);
-    return { x: left - corner.x, y: top - corner.y, width: right - left, height: bottom - top };
-  });
+    return clipBox(image, { x: left - corner.x, y: top - corner.y, width: right - left, height: bottom - top }) ?? [];
+  }));
+  const boxes = painted.flat();
+  if (boxes.length === 0 && request.maskRegions.length === 0) return done(decodedImage(image), painted);
   const regionsScroll = cut.keep?.scrolls === true;
   for (const region of request.maskRegions) {
     const pixelBox = clipBox(whole, scaleBox(scrolledBox(region, regionsScroll, scroll), boxScale));
     if (pixelBox !== undefined) boxes.push({ ...pixelBox, x: pixelBox.x - corner.x, y: pixelBox.y - corner.y });
   }
-  return { image: decodedImage(paintBoxes(image, boxes, request.maskColor)) };
+  return done(decodedImage(paintBoxes(image, boxes, request.maskColor)), painted);
+}
+
+function movedSince(state: CaptureState, request: CaptureRequest, current: Boxes): string | undefined {
+  const { previous } = state;
+  state.previous = current;
+  if (previous === undefined) return undefined;
+  if (request.target.kind === 'locator' && !sameBoxes([previous.target], [current.target])) {
+    return `${describeExpression(request.target.expression)} moved between the last two screenshots, so its crop never held still. If an animation moves it, compare a container that holds still, or stop the animation first`;
+  }
+  const mask = request.masks.find((_, index) => !sameBoxes(previous.masks[index], current.masks[index]));
+  if (mask === undefined) return undefined;
+  return `the mask ${describeExpression(mask)} moved between the last two screenshots, so it was painted in a different place on each. If an animation moves it, cover its area with maskRegions, or stop the animation first`;
+}
+
+async function maskBoxes(context: ScreenContext, request: CaptureRequest, reads: ReadWindow): Promise<ImageBox[][]> {
+  const { engine } = context;
+  const boxes: ImageBox[][] = [];
+  for (const mask of request.masks) {
+    const hiddenKeepBox = engine.session.domClasses && !inNestedDocument(mask);
+    const rects: ImageBox[] = [];
+    for (const node of await engine.readAllNow(mask, reads)) {
+      if (node.rect !== undefined && (hiddenKeepBox || isNodeVisible(node))) rects.push(node.rect);
+    }
+    boxes.push(rects);
+  }
+  return boxes;
+}
+
+function sameBoxes(a: readonly (ImageBox | undefined)[] | undefined, b: readonly (ImageBox | undefined)[] | undefined): boolean {
+  return a !== undefined && b !== undefined && a.length === b.length &&
+    a.every((box, index) => {
+      const other = b[index];
+      if (box === undefined || other === undefined) return box === other;
+      return box.x === other.x && box.y === other.y && box.width === other.width && box.height === other.height;
+    });
 }
 
 function scrolledBox(box: ImageBox, scrolls: boolean, scroll: { readonly x: number; readonly y: number }): ImageBox {
@@ -219,7 +263,15 @@ async function matchCut(context: ScreenContext, expression: LocatorExpression, r
     try {
       await engine.performUntil(expression, { kind: 'scrollIntoView' }, reads.deadline);
     } catch (cause) {
-      if (!isE2EError(cause) || cause.code !== 'LOCATOR_NOT_FOUND') throw cause;
+      if (!isE2EError(cause)) throw cause;
+      const late = cause.code === 'ACTION_FAILED' && cause.cause === undefined && reads.deadline.expired();
+      if (late || scrollIntoViewGaveUp(cause.cause)) {
+        const engineError = asEngineError(cause.cause);
+        if (engineError?.code === 'NOT_ACTIONABLE') state.unscrolled = engineError.message;
+        const reason = state.unscrolled ?? 'it was not in view and still before the timeout';
+        return { missing: `${shown} cannot be cropped: ${reason}. If an animation moves it, compare a container that holds still, or stop the animation first` };
+      }
+      if (cause.code !== 'LOCATOR_NOT_FOUND') throw cause;
     }
     state.scrolled = true;
     ({ node } = await engine.tryRead(expression, reads, 'empty'));
