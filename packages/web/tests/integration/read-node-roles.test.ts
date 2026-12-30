@@ -61,6 +61,30 @@ describe('role mapping', () => {
     expect(nodes.get('clear')?.role).toBeUndefined();
   });
 
+  it('lists a glyph from ::before or ::after as a box, but not an empty overlay, a transparent glyph, or a glyph inside a listed link', async () => {
+    await page.setContent(`
+      <style>
+        span, i { display: inline-block; position: relative; width: 32px; height: 32px }
+        .close::before { content: "\\00d7" }
+        .glyph::after { content: "\\e001" }
+        .ripple::before { content: ""; position: absolute; inset: 0; background: black; opacity: 0 }
+        .faded::before { content: "\\00d7"; opacity: 0 }
+        .card { position: relative; width: 200px; height: 100px }
+        .card i { position: absolute; top: 0; right: 0 }
+      </style>
+      <span class="close"></span>
+      <span class="glyph"></span>
+      <span class="ripple"></span>
+      <span class="faded"></span>
+      <a href="/leave" title="Sign out"><i class="glyph"></i></a>
+      <div class="card"><a href="/dismiss" aria-label="Dismiss"><i class="close"></i></a></div>
+      <div class="card"><a href="/close" aria-label="Close" aria-owns="owned"><i class="close" id="owned"></i></a></div>
+    `);
+    const { root } = await page.observe();
+    const shape = (node: SemanticNode): unknown[] => [node.role, ...(node.children ?? []).map(shape)];
+    expect(root.children?.map(shape)).toEqual([['box'], ['box'], ['link'], ['box'], ['link']]);
+  });
+
   it('reads role, expanded, pressed, and disabled without case sensitivity', async () => {
     await page.setContent(`
       <div role="Button" tabindex="0" data-testid="role">Save</div>
