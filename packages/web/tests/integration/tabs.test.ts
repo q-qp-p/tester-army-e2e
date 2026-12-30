@@ -8,7 +8,7 @@ import type { EngineSnapshot, LocatorExpression } from '@e2e-dev/core/engine';
 import { flatten } from '../helpers/dom-page.ts';
 import { createHandleSession } from '@e2e-dev/core/lib/engine/session';
 import type { WebEngine } from '../../src/engine.ts';
-import { driverOf, call, focusOpened, openHandle, startWorker, testPage, type Driver, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
+import { chromiumOf, driverOf, call, focusOpened, openHandle, startWorker, testPage, type Driver, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
 
 const PAGES: Readonly<Record<string, string>> = {
   '/opener': `<!doctype html><title>Opener</title><h1>Opener</h1>
@@ -212,6 +212,29 @@ describe('tabs', () => {
         expect(Date.now() - started, link).toBeLessThan(1_000);
         await new Promise((resolve) => setTimeout(resolve, 500));
         expect(await tabsOf(handle), link).toEqual({ count: 1, focused: 0 });
+      }
+    });
+  });
+
+  it('closing the app also closes a tab the app was still opening', async () => {
+    await withAttempt(async (handle) => {
+      const { root } = (await chromiumOf(handle).worker.acquireBrowser(shown().signal)).connection;
+      const popups = new Set<string>();
+      const off = root.on('Target.attachedToTarget', ({ targetInfo }) => {
+        if (targetInfo.openerId !== undefined) popups.add(targetInfo.targetId);
+      });
+      const openPopups = async () => {
+        const { targetInfos } = await root.send('Target.getTargets');
+        return targetInfos.filter(({ targetId }) => popups.has(targetId)).length;
+      };
+      try {
+        await tap(handle, 'Open link');
+        await handle.closeApp(shown());
+        await expect.poll(() => popups.size, { timeout: 10_000 }).toBe(1);
+        await expect.poll(openPopups, { timeout: 10_000 }).toBe(0);
+        expect((await handle.screens.list(shown())).screens).toEqual([]);
+      } finally {
+        off();
       }
     });
   });
