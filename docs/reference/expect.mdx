@@ -300,7 +300,8 @@ await expect(screen.getByLabel('Search')).toHaveValue('');
 - No normalization: newlines and trailing spaces count, and the failure
   message prints the value that way.
 - A `contenteditable` editor's value is its rendered text, kept the same way.
-  An empty editor reads as `''`.
+  An empty editor reads as `''`. On Chromium, a blank line typed into a
+  `white-space: pre-wrap` editor can read as two newlines.
 - A control the platform reports without a value, such as a cleared field on
   a device, reads as `''`.
 - On the web, a `slider`, `spinbutton`, `progressbar`, `meter`, or `scrollbar`

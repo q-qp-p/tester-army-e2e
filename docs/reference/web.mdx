@@ -520,6 +520,10 @@ web({ touchscreen: true }); // default: false
   remaining drags.
 - A touch `dragTo()` sends touch events and doesn't trigger HTML drag-and-drop
   on `draggable="true"` elements.
+- A touch `longPress()` puts a finger down, waits `duration`, and lifts it.
+  Headless Chromium doesn't run its long-press gesture for that, so the press
+  ends as a tap: the page gets `click` and no `contextmenu`, and a long press
+  on a link follows it.
 
 | Throws | When |
 | --- | --- |
@@ -1840,6 +1844,9 @@ await context.clock.fastForward('30:00'); // jumps 30 minutes, firing each due t
   It holds through navigation, `app.open({ restart: true })`, and
   `context.storage.clear()`, and
   ends with the attempt.
+- After `setFixedTime`, `pauseAt` keeps the fixed time in pages already
+  open, but a page loaded later drops it and shows the paused clock's time,
+  as in Playwright.
 - After `context.storage.clear()` or a session restore, a paused or fixed clock
   comes back as it was. A running one loses the real time that passed
   before the clear.

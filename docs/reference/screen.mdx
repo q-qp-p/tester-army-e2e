@@ -184,10 +184,12 @@ widget, such as `tooltip` or `figure`, matches nothing on a phone.
 A `contenteditable` editing host, the root a TipTap, ProseMirror, Lexical, or
 Slate editor renders into, is a `textbox`.
 
-- Its value is its text as rendered. While it has focus, its `selection` is
-  the text selected inside it. The value keeps spaces and newlines, so
-  `toHaveValue` and `inputValue()` read a `white-space: pre-wrap` editor like
-  a textarea.
+- Its value is its text as rendered (`innerText`). While it has focus, its
+  `selection` is the text selected inside it. The value keeps spaces and
+  newlines, so `toHaveValue` and `inputValue()` read a `white-space: pre-wrap`
+  editor much like a textarea.
+- On Chromium, a blank line that `fill()` types into a `pre-wrap` editor can
+  read as two newlines, so `toHaveValue` may not match the typed text.
 - An empty editor reads as `''`: one holding only the `<p><br></p>` or the
   zero-width no-break space its editor pads an empty line with. That padding
   is never part of a value.
@@ -555,6 +557,11 @@ const header = await screen.screenshot({ clip: { x: 0, y: 0, width: 1280, height
   files too.
 - `label` names the step and joins the file name.
 - A screenshot taken while the page navigates captures the document showing.
+- On the web, a screenshot, `locator.screenshot()` included, jumps each finite
+  time-based animation to its end and leaves it there. A CSS animation fires
+  `animationend`, a Web Animation fires `finish`, and `finished` resolves, so
+  a toast that removes itself when its animation ends is gone after the
+  capture. Scroll-driven and zero-rate animations stay where they are.
 
 | Throws | When |
 | --- | --- |
