@@ -91,6 +91,46 @@ describe('video', () => {
     expect(last?.[2]).toBeGreaterThan(180);
   });
 
+  it('records a window larger than the first one as a new video at its own size', async () => {
+    await using context = await launchApp(`require('electron').Menu.setApplicationMenu(null);
+app.whenReady().then(async () => {
+  await new BrowserWindow({ show: ${SHOWN}, width: 200, height: 120, useContentSize: true }).loadURL(${page('Small', 'rgb(255,0,0)')});
+  await new BrowserWindow({ show: ${SHOWN}, width: 400, height: 300, useContentSize: true }).loadURL(${page('Large', 'rgb(0,0,255)')});
+});`);
+    await context.app.open();
+    const large = await context.waitForScreen({ title: 'Large' });
+
+    await context.screen.startRecording();
+    await record(400);
+    await large.activate();
+    await record(400);
+    const videos = await context.screen.stopRecording();
+    const sizes = videos.map((video) => {
+      if (!('path' in video)) throw new Error('the recording made no video file');
+      const { stderr } = spawnSync(FFMPEG, ['-i', video.path]);
+      return /Video:.*?, (\d+)x(\d+)/.exec(String(stderr))?.slice(1).map(Number);
+    });
+
+    expect(sizes).toEqual([[200, 120], [400, 300]]);
+  });
+
+  it('keeps one video when the next window is only a little larger', async () => {
+    await using context = await launchApp(`require('electron').Menu.setApplicationMenu(null);
+app.whenReady().then(async () => {
+  await new BrowserWindow({ show: ${SHOWN}, width: 400, height: 300, useContentSize: true }).loadURL(${page('First', 'rgb(255,0,0)')});
+  await new BrowserWindow({ show: ${SHOWN}, width: 440, height: 330, useContentSize: true }).loadURL(${page('Second', 'rgb(0,0,255)')});
+});`);
+    await context.app.open();
+    const second = await context.waitForScreen({ title: 'Second' });
+
+    await context.screen.startRecording();
+    await record(400);
+    await second.activate();
+    await record(400);
+
+    expect(await context.screen.stopRecording()).toHaveLength(1);
+  });
+
   it(SHOWN ? 'records a window the app showed and then hid' : 'records a window the app never showed', async () => {
     const blinking = '<body style="margin:0;background:rgb(255,0,0)"><script>let blue = false; setInterval(() => { blue = !blue; document.body.style.background = blue ? "rgb(0,0,255)" : "rgb(255,0,0)"; }, 100)</script>';
     await using context = await launchApp(`app.whenReady().then(async () => {
