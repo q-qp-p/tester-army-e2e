@@ -1106,7 +1106,8 @@ A web target's `context` holds the operations shared by its tabs. Use
   `addInitScript`, and [`clock`](#clock).
 - `setViewport` sizes the active tab and every tab opened after it.
 - [`emulateMedia`](#media-emulation) changes media on all open and future tabs.
-- [`setNetwork`](#setnetwork) takes every tab and service worker offline.
+- [`setNetwork`](#setnetwork) takes every tab, shared worker, and service
+  worker offline.
 - A tab the app opens stays in the background until `activate` on its
   screen makes it active. See [Tabs](#tabs).
 - Every call is a recorded `context.<method>` step, such as `context.route`.
@@ -1658,9 +1659,9 @@ await context.setNetwork('online');
 - Offline, a request that reaches the network fails as it does with no
   connection, and `navigator.onLine` is `false`. The open page gets an
   `offline` event.
-- It covers every tab, every tab opened after, and the page's service
-  workers. A worker can still answer from its cache, so `screen.reload()`
-  loads a page it cached.
+- It covers every tab, every tab opened after, and the page's shared and
+  service workers. A service worker can still answer from its cache, so
+  `screen.reload()` loads a page it cached.
 - The browser's HTTP cache still answers too, with a response that is still
   fresh. A navigation to a page no cache holds fails.
 - A connection that is already open, such as an event stream, stays open.

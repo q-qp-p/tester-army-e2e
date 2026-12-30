@@ -64,7 +64,7 @@ export class TargetRouter {
         return;
       }
     }
-    const owner = (targetInfo.type === 'page' || targetInfo.type === 'service_worker') && targetInfo.browserContextId !== undefined ? this.owners.get(targetInfo.browserContextId) : undefined;
+    const owner = (targetInfo.type === 'page' || targetInfo.type === 'service_worker' || targetInfo.type === 'shared_worker') && targetInfo.browserContextId !== undefined ? this.owners.get(targetInfo.browserContextId) : undefined;
     if (owner === undefined) {
       releaseTarget(this.connection, sessionId, await this.mayResume(targetInfo.browserContextId));
       return;

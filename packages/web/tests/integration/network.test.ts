@@ -46,11 +46,21 @@ describe('context.setNetwork', () => {
       const page = await testPage(handle);
       await page.evaluate(() => {
         const heard: string[] = [];
-        Object.assign(window, { heard });
+        const source = "onconnect = ({ ports: [port] }) => { port.onmessage = ({ data }) => fetch(data, { cache: 'no-store' }).then((response) => response.ok, () => false).then((ok) => port.postMessage(ok)); };";
+        const shared = new SharedWorker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+        shared.port.start();
+        const askShared = () => new Promise<boolean>((resolve) => {
+          shared.port.addEventListener('message', ({ data }: MessageEvent<boolean>) => resolve(data), { once: true });
+          shared.port.postMessage(new URL('/form', location.href).href, []);
+        });
+        Object.assign(window, { heard, askShared });
         for (const type of ['offline', 'online']) addEventListener(type, () => { heard.push(type); });
       });
+      const askShared = () => page.evaluate(() => (window as unknown as { askShared: () => Promise<boolean> }).askShared());
+      expect(await askShared()).toBe(true);
       await browser.setNetwork('offline');
       expect(await reading()).toEqual(OFFLINE);
+      expect(await askShared()).toBe(false);
       expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(['offline']);
       await browser.route('**/mocked', (route) => route.fulfill({ body: 'mocked' }));
       const mocked = await page.evaluate(() => fetch('/mocked').then((response) => response.text(), () => 'failed'));

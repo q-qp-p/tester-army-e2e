@@ -617,12 +617,14 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
 
   private attached(binding: Binding, event: Protocol.Target.AttachedToTargetEvent): void {
     const { targetInfo, sessionId } = event;
-    if (targetInfo.type === 'service_worker') {
+    if (targetInfo.type === 'service_worker' || targetInfo.type === 'shared_worker') {
       const { connection } = binding.browser;
       const session = connection.session(sessionId);
-      installCdpAppLog(session, targetInfo.targetId, (entry) => {
-        if (entry.type === 'console') this.emit(entry);
-      }, this.pageLogs, { browser: binding.browser.browser, ownNavigation: () => false, testPage: () => undefined });
+      if (targetInfo.type === 'service_worker') {
+        installCdpAppLog(session, targetInfo.targetId, (entry) => {
+          if (entry.type === 'console') this.emit(entry);
+        }, this.pageLogs, { browser: binding.browser.browser, ownNavigation: () => false, testPage: () => undefined });
+      }
       const override = userAgentOverride(binding.browser.browser, this.settings.userAgent ?? binding.browser.userAgent, this.settings.locale);
       if (override !== undefined) void session.send('Emulation.setUserAgentOverride', override).catch(() => undefined);
       const { timezoneId } = this.settings;
