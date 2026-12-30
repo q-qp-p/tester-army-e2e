@@ -88,6 +88,11 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
         </script>`);
         return;
       }
+      if (request.url === '/rebuilt-editor' || request.url === '/rebuilt-editor?microtask') {
+        const rebuild = "this.innerHTML = 'Before <b>New</b> after'";
+        response.end(`<!doctype html><div contenteditable onfocus="${request.url.endsWith('?microtask') ? `queueMicrotask(() => { ${rebuild} })` : rebuild}">Before <b>Old</b> after</div>`);
+        return;
+      }
       if (request.url === '/placeholder-field') {
         response.end(`<!doctype html><input id="temp" placeholder="Add item" onfocus="const field = document.createElement('input'); field.id = 'sku'; this.replaceWith(field); field.focus();">`);
         return;
@@ -481,7 +486,7 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     expect(await context.screen.url()).toBe(`${url}/?step=pay`);
   });
 
-  it('reaches the field the app swaps in as it takes focus, for focus(), press() and fill()', async () => {
+  it('reaches the field the app swaps in as it takes focus, for focus(), press() and fill(), and fills the editor part it rebuilds', async () => {
     await using context = await open();
     const formula = context.screen.getByRole('textbox', { name: 'Formula bar' });
     const focusedSelection = () => context.screen.evaluate(() => {
@@ -506,6 +511,11 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     await context.screen.navigate('/placeholder-field');
     await context.screen.locator('#temp').fill('Coffee');
     expect(await context.screen.locator('#sku').inputValue()).toBe('Coffee');
+    for (const rebuilt of ['/rebuilt-editor', '/rebuilt-editor?microtask']) {
+      await context.screen.navigate(rebuilt);
+      await context.screen.locator('b').fill('Typed');
+      expect(await context.screen.evaluate(() => document.querySelector('[contenteditable]')!.textContent), rebuilt).toBe('Before Typed after');
+    }
   });
 
   it('acts in the frame the page mounts again as focus moves into the old one, for fill() and press(), in and out of process', async () => {

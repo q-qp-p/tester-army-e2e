@@ -1221,7 +1221,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       }
       if (isHtmlEl(host)) host.focus();
       host.removeEventListener('focus', onFocus);
-      if (took && !target.isConnected && doc.activeElement !== null && doc.activeElement !== doc.body) return 'replaced';
+      const swapped = !target.isConnected && doc.activeElement !== null && doc.activeElement !== doc.body;
+      if (took && swapped) {
+        if (host === target) return 'replaced';
+        live();
+      }
       live(false);
       const selectsUnfocused = allowUnfocusable && !field && !took && unfocusableHost(host);
       if (!focusInHost(host) && !selectsUnfocused) return 'lostFocus';
@@ -1885,12 +1889,16 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           return { kind: 'applySet', value: checked.value };
         }
       }
+      const whole = editingHost(initial) === initial;
       const selected = ops.selectContents(value !== '');
       if (selected !== 'held') return { kind: selected };
       await drainMicrotasks();
       modalState = undefined;
       const doc = ownerDocOf(initial);
-      if (!initial.isConnected && doc.activeElement !== null && doc.activeElement !== doc.body) return { kind: 'replaced' };
+      if (!initial.isConnected && doc.activeElement !== null && doc.activeElement !== doc.body) {
+        if (whole) return { kind: 'replaced' };
+        live();
+      }
       const target = live(false);
       const host = editingHost(target);
       if (!(value === '' ? focusInHost(host) : keepsInput(host))) return { kind: 'lostFocus' };
