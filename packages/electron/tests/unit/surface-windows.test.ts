@@ -1,9 +1,10 @@
-import { waitDeadline } from '@e2e-dev/core/engine';
+import { FIRST_SCREEN, waitDeadline } from '@e2e-dev/core/engine';
 import type { RawObservedNode } from '@e2e-dev/dom';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { touchEmulationError, type PageRead } from '../../src/devtools.ts';
 import { PageTarget } from '../../src/page.ts';
-import { screenId, type Windows } from '../../src/windows.ts';
+import type { ElectronSurface } from '../../src/surface.ts';
+import { screenId, type AppWindow, type Windows } from '../../src/windows.ts';
 import { answeringSession } from './helpers/session.ts';
 import { call, testSurface } from './helpers/surface.ts';
 
@@ -16,6 +17,13 @@ function openWindow(windows: Windows, id: string, answer?: (method: string) => o
 
   return window;
 }
+
+const ROOT: RawObservedNode = {
+  role: null, name: null, labels: null, text: null, value: null, selection: null,
+  inputPurpose: 'none', attributes: {}, testId: null, level: null,
+  states: { checked: null, disabled: false, selected: null, expanded: null, pressed: null, focused: false, hidden: false, secure: false, readonly: null, empty: null },
+  rect: null, origin: null, parent: -1,
+};
 
 describe('screen.activate', () => {
   it('keeps the active screen and shows no window when the wait is cancelled while the window comes to the front', async () => {
@@ -41,6 +49,90 @@ describe('screen.activate', () => {
 });
 
 describe('reading a window that closes', () => {
+  const BUTTON = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true } } } as const;
+
+  async function windowless(test: (surface: ElectronSurface) => Promise<void>) {
+    const surface = testSurface();
+    vi.spyOn(surface['app'], 'running', 'get').mockReturnValue(true);
+    const windows = surface['windowList'];
+    const main = openWindow(windows, '1');
+    windows.startOn(main);
+    windows.discard(main.page);
+    vi.useFakeTimers();
+    try {
+      await test(surface);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  function readableWindow(surface: ElectronSurface, reads: string[]) {
+    return openWindow(surface['windowList'], '2', (method) => {
+      reads.push(method);
+      if (method === 'Runtime.evaluate') return { result: { objectId: 'reader' } };
+      if (method !== 'Runtime.callFunctionOn') return {};
+      const button: RawObservedNode = { ...ROOT, role: 'button', name: 'Sign in', parent: 0 };
+      const read: PageRead = { nodes: [ROOT, button], ids: ['n1', 'n2'], truncated: false, title: 'Sign in', viewport: { width: 800, height: 600 }, selected: {}, invalid: {} };
+      return { result: { value: JSON.stringify(read) } };
+    });
+  }
+
+  it('fails with no open window instead of matching nothing, so a negated assertion cannot pass', async () => {
+    await windowless(async (surface) => {
+      for (const screen of [FIRST_SCREEN, undefined]) {
+        const located = expect(surface.locate(BUTTON, call(30_000, undefined, screen))).rejects.toMatchObject({ code: 'INVALID_STATE', message: 'the app has no open window' });
+        await vi.advanceTimersByTimeAsync(2_000);
+        await located;
+      }
+    });
+  });
+
+  it('waits for the window the app opens next, as a window swap does', async () => {
+    await windowless(async (surface) => {
+      const located = surface.locate(BUTTON, call(10_000, undefined, FIRST_SCREEN));
+      await vi.advanceTimersByTimeAsync(1_000);
+      readableWindow(surface, []);
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect((await located).map((node) => node.name)).toEqual(['Sign in']);
+    });
+  });
+
+  it('stops waiting for a window when the call is cancelled', async () => {
+    await windowless(async (surface) => {
+      const cancel = new AbortController();
+      const located = expect(surface.locate(BUTTON, call(10_000, cancel.signal, FIRST_SCREEN))).rejects.toMatchObject({ code: 'CANCELLED' });
+      cancel.abort();
+      await located;
+      const reads: string[] = [];
+      readableWindow(surface, reads);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(reads).toEqual([]);
+    });
+  });
+
+  it('reads the window the app opens in place of its only one, as when a logout swaps the main window for a sign-in window', async () => {
+    const surface = testSurface();
+    vi.spyOn(surface['app'], 'running', 'get').mockReturnValue(true);
+    const windows = surface['windowList'];
+    const main = openWindow(windows, '1');
+    windows.startOn(main);
+    const opened: AppWindow[] = [];
+
+    const serial = await surface['inTarget'](FIRST_SCREEN, waitDeadline(1_000), async (window) => {
+      if (window === main) {
+        setTimeout(() => opened.push(openWindow(windows, '2')), 0);
+        throw new Error('Target closed');
+      }
+
+      return window.serial;
+    });
+
+    expect(opened).toHaveLength(1);
+    expect(serial).toBe(opened[0]?.serial);
+  });
+
   it('fails when a named window closes during a read, and reads no other window in its place', async () => {
     const surface = testSurface();
     const windows = surface['windowList'];
@@ -84,13 +176,6 @@ describe('reading a window that closes', () => {
 });
 
 describe('observing a window that navigates', () => {
-  const ROOT: RawObservedNode = {
-    role: null, name: null, labels: null, text: null, value: null, selection: null,
-    inputPurpose: 'none', attributes: {}, testId: null, level: null,
-    states: { checked: null, disabled: false, selected: null, expanded: null, pressed: null, focused: false, hidden: false, secure: false, readonly: null, empty: null },
-    rect: null, origin: null, parent: -1,
-  };
-
   function navigatingWindow(navigations: number, readMs = 0, torn = 0) {
     const surface = testSurface();
     vi.spyOn(surface['app'], 'running', 'get').mockReturnValue(true);
