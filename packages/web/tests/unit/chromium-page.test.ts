@@ -148,6 +148,7 @@ const PAGES: Readonly<Record<string, string>> = {
   </script></body>`,
   '/check-watch': `<!doctype html><body><label><input id="ok" type="checkbox">OK</label><label><input id="refuse" type="checkbox" onclick="event.preventDefault()">Refuse</label></body>`,
   '/typing': '<!doctype html><body><input id="t" autofocus></body>',
+  '/rtl-overflow': '<!doctype html><html dir="rtl"><body style="margin:0;width:1200px;height:1200px;position:relative"><div id="left" style="position:absolute;left:-380px;top:20px;width:150px;height:60px;background:rgb(0,255,0)"></div></body></html>',
   '/activation': `<!doctype html><body><select id="mode"><option>Inline</option><option>Fullscreen</option></select><input id="file" type="file"><div id="draft" contenteditable>Draft</div><script>
     globalThis.active = null;
     for (const control of document.querySelectorAll('select, input')) control.addEventListener('change', () => { globalThis.active = navigator.userActivation.isActive; });
@@ -2976,6 +2977,26 @@ describe('CdpPage regressions on real Chromium', () => {
       expect(decodePng(await blobBytes(captureScreenshot(own, {}, call()))).pixelAt(400, 300)).toEqual([0, 255, 0, 255]);
     } finally {
       await own.close();
+    }
+  });
+
+  it('places node rects where they are in a whole-page capture of a right-to-left page that overflows to the left, scrolled by a fraction of a CSS pixel on a 150% display with an odd viewport width, and leaves a page that does not overflow where it is', async () => {
+    const scaled = await launchChromium({ headed: false, chromiumSandbox: false, timeoutMs: 20_000, launch: { args: ['--force-device-scale-factor=1.5'] } });
+    try {
+      const { targetId } = await scaled.connection.root.send('Target.createTarget', { url: 'about:blank' });
+      const own = await CdpPage.attach({ connection: scaled.connection, targetId, viewport: { width: 801, height: 600 }, deviceScaleFactor: 1.5 });
+      await own.navigate(`${origin}/rtl-overflow`, { timeoutMs: 10_000, waitUntil: 'load' });
+      expect(await own.evaluateMainWorld<number>(own.mainFrame, 'scrollTo(0, 101); scrollY % 1')).not.toBe(0);
+      const settings: ReadSettings = { testIdAttribute: 'data-testid', site: origin, base64Transfer: true };
+      const { pixels } = await observePage(own, registry, settings, { pixels: true, fullPage: true }, call());
+      const rect = (await onlyNode(own, '#left')).rect!;
+      expect(rect.x + pixels!.scroll!.x).toBeCloseTo(0, 3);
+      expect(rect.y + pixels!.scroll!.y).toBeCloseTo(20, 3);
+      expect(decodePng(pixels!.data).pixelAt(75, 50)).toEqual([0, 255, 0, 255]);
+      await own.navigate(`${origin}/typing`, { timeoutMs: 10_000, waitUntil: 'load' });
+      expect((await observePage(own, registry, settings, { pixels: true, fullPage: true }, call())).pixels?.scroll).toEqual({ x: 0, y: 0 });
+    } finally {
+      await scaled.close();
     }
   });
 

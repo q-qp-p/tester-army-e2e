@@ -6,7 +6,7 @@ import { answeringSession } from './helpers/session.ts';
 const ANSWERS: Readonly<Record<string, object>> = {
   'Page.getFrameTree': { frameTree: { frame: { id: 'F' } } },
   'Page.createIsolatedWorld': { executionContextId: 1 },
-  'Page.getLayoutMetrics': { cssContentSize: { width: 400, height: 800 }, cssVisualViewport: { pageX: 0, pageY: 0, zoom: 1 } },
+  'Page.getLayoutMetrics': { cssContentSize: { width: 400, height: 800 }, cssVisualViewport: { pageX: 0, pageY: 0, clientWidth: 400, zoom: 1 }, cssLayoutViewport: { pageX: 0, pageY: 0 } },
   'Runtime.evaluate': { result: { value: { count: 0, boxes: '', placed: true } } },
   'Page.captureScreenshot': { data: '' },
 };

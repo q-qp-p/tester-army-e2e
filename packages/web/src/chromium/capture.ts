@@ -166,8 +166,9 @@ async function takeShot(page: CdpPage, region: Region, scale: 'css' | 'device', 
   const metrics = await session.send('Page.getLayoutMetrics');
   if (signal.aborted) throw new EngineError('OPERATION_TIMEOUT', 'the screenshot ended before capture started', { retryable: false });
   const zoom = metrics.cssVisualViewport.zoom ?? 1;
-  const scrolled = { x: metrics.cssVisualViewport.pageX, y: metrics.cssVisualViewport.pageY };
-  const content = metrics.cssContentSize;
+  const { cssVisualViewport: visual, cssLayoutViewport: layout, cssContentSize: content } = metrics;
+  const extent = content.width - visual.clientWidth;
+  const scrolled = { x: layout.pageX - visual.pageX >= 1 ? visual.pageX + extent : visual.pageX, y: visual.pageY };
   const whole = { x: 0, y: 0, width: Math.ceil(content.width), height: Math.ceil(content.height) };
   let kept = whole;
   if (region.clip !== undefined) {
