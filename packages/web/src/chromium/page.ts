@@ -930,11 +930,11 @@ export class CdpPage {
     }
   }
 
-  async nonStallingEvaluate(expression: string): Promise<void> {
+  async nonStallingEvaluate(frameId: string, expression: string): Promise<void> {
     if (this.evaluationStalled()) return;
     const stall = this.waitForStall();
     try {
-      const read = this.evaluateIsolated<unknown>(this.mainFrameId, expression);
+      const read = this.evaluateIsolated<unknown>(frameId, expression);
       read.catch(() => undefined);
       await Promise.race([read, stall.promise]);
     } finally {

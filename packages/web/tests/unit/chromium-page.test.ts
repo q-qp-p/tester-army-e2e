@@ -168,7 +168,7 @@ const PAGES: Readonly<Record<string, string>> = {
   '/nested': '<!doctype html><body><p>Nested</p><iframe srcdoc="<p>Deep</p>" style="width:100px;height:40px"></iframe></body>',
   '/busy-frame': '<!doctype html><body><iframe id="busy" src="OTHER_SITE/busy-inner"></iframe></body>',
   '/busy-inner': `<!doctype html><body><p>Status: pending</p><script>addEventListener('message', () => {
-    const end = Date.now() + 3000;
+    const end = Date.now() + 10_000;
     while (Date.now() < end);
   });</script></body>`,
   '/pays': '<!doctype html><body><iframe id="bank" src="OTHER_SITE/bank" style="width:300px;height:120px"></iframe></body>',
@@ -1058,7 +1058,7 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('times out a frame chain whose frame the deadline left unread, never calling the frame missing', async () => {
+  it('times out a frame chain whose frame the deadline left unread, never calling the frame missing, and captures past that busy frame', async () => {
     const own = await tab('/busy-frame');
     try {
       await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
@@ -1067,6 +1067,7 @@ describe('CdpPage regressions on real Chromium', () => {
       const settings: ReadSettings = { testIdAttribute: 'data-testid', site: origin, base64Transfer: true };
       await expect(locate(own, frameNode('#busy', selectorNode('p')), { registry, settings, deadline: Date.now() + 500, signal: new AbortController().signal }))
         .rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+      expect((await captureScreenshot(own, {}, call(6_000))).size).toBeGreaterThan(0);
     } finally {
       await own.close();
     }
