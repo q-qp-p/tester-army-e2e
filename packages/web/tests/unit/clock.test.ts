@@ -254,4 +254,64 @@ describe('running clock', () => {
     vm.runInContext(`(${clockControl.toString()})({ method: 'install', ms: 1_000 }, 'frames');`, context);
     expect(vm.runInContext('Date.now()', context)).toBe(1_000);
   });
+
+  it('keeps time and timers past page wrappers of performance.now and mark, and on the document a popup loads into the window of its first blank document', async () => {
+    let real = 1_100;
+    class PagePerformance extends EventTarget {
+      readonly #origin: number;
+      constructor(origin: number) {
+        super();
+        this.#origin = origin;
+      }
+      get timeOrigin(): number {
+        return this.#origin;
+      }
+      now(): number {
+        return real - this.#origin;
+      }
+      mark(name: string, options?: PerformanceMarkOptions): { name: string; startTime: number | undefined } {
+        return { name, startTime: options?.startTime };
+      }
+    }
+    let page = new PagePerformance(1_000);
+    const channels: MessageChannel[] = [];
+    const context: Record<string, unknown> = {
+      document: {},
+      get performance() {
+        return page;
+      },
+      EventTarget,
+      Event,
+      MessageChannel: class extends MessageChannel {
+        constructor() {
+          super();
+          channels.push(this);
+        }
+      },
+      setTimeout,
+      clearTimeout,
+      requestAnimationFrame: () => 0,
+      cancelAnimationFrame: () => undefined,
+    };
+    context['window'] = context;
+    vm.createContext(context);
+    vm.runInContext(`
+      const nativeNow = performance.now.bind(performance);
+      performance.now = () => nativeNow();
+      performance.mark = function (...args) { return Object.getPrototypeOf(performance).mark.apply(this, args); };
+    `, context);
+    vm.runInContext(`(${clockControl.toString()})({ method: 'install', ms: 5_000 });`, context);
+    real = 1_150;
+    const read = (): unknown => vm.runInContext('[Date.now(), performance.now()]', context);
+    expect(read()).toEqual([5_050, 50]);
+    expect(vm.runInContext(`performance.mark('opened').startTime`, context)).toBe(50);
+    context['document'] = {};
+    page = new PagePerformance(1_040);
+    channels[0]!.port1.close();
+    real = 1_200;
+    expect(read()).toEqual([5_100, 100]);
+    vm.runInContext(`globalThis.reminder = 'scheduled'; setTimeout(() => { reminder = 'due'; }, 1_000);`, context);
+    await vm.runInContext('__pwClock.controller.runFor(2_000)', context);
+    expect([vm.runInContext('reminder', context), read()]).toEqual(['due', [7_100, 2_100]]);
+  });
 });
