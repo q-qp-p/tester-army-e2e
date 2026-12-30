@@ -51,6 +51,25 @@ describe('locators', () => {
     expect(inspect(failure)).toContain('the window was read only in part (more than 50000 elements)');
   });
 
+  it('fails a CSS query that matches 150,000 elements with the large-window error', async () => {
+    await using context = await launchApp(oneWindow(`<title>Page</title><ul></ul>`));
+    await context.app.open();
+    const { screen } = context;
+
+    const listBottom = await screen.evaluate(() => {
+      const items = document.createDocumentFragment();
+      for (let index = 0; index < 150_000; index += 1) items.append(document.createElement('li'));
+      const list = document.querySelector('ul');
+      list?.append(items);
+      return list?.getBoundingClientRect().bottom ?? 0;
+    });
+    expect(listBottom).toBeGreaterThan(0);
+
+    const failure = await screen.locator('li').first().tap(REFUSAL_WAIT).then(() => undefined, (error: unknown) => error);
+
+    expect(inspect(failure)).toContain('the window was read only in part (more than 50000 elements)');
+  });
+
   it('leaves a control under aria-hidden out of role queries, while text and CSS locators still find it', async () => {
     await using context = await launchApp(oneWindow(`<title>Page</title>
       <div aria-hidden="true"><button id="copy">Save</button></div>

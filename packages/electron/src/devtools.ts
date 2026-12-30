@@ -103,6 +103,9 @@ const PAGE_READ = `(options, selectors, screen, valued) => {
       invalid[selector] = error instanceof Error ? error.message : String(error);
     }
   }
+  if (options.mode.kind === 'all' && keep.size > options.mode.maxNodes) {
+    return encodeJsonTransfer({ nodes: [], ids: [], truncated: true, title: document.title, viewport: { width: innerWidth, height: innerHeight }, selected: Object.create(null), invalid }, true);
+  }
   const registry = ${JSON.stringify(REGISTRY_KEY)};
   const read = readSemantics(document.documentElement, { ...options, registry, keep });
   const listed = new Set(read.ids);

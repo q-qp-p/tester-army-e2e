@@ -307,7 +307,7 @@ export function queryAll(selector: string): Element[] {
   const closed = (globalThis as Record<symbol, WeakMap<Element, ShadowRoot> | undefined>)[Symbol.for('e2e.closedShadowRoots')];
   const found: Element[] = [];
   const visit = (root: Document | ShadowRoot): void => {
-    found.push(...root.querySelectorAll(selector));
+    for (const element of root.querySelectorAll(selector)) found.push(element);
     for (const element of root.querySelectorAll('*')) {
       const shadow = Reflect.get(Element.prototype, 'shadowRoot', element) ?? closed?.get(element) ?? null;
       if (shadow !== null) visit(shadow);

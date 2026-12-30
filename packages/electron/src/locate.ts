@@ -152,6 +152,7 @@ async function readAll(devtools: DevTools, window: AppWindow, context: ReadConte
   );
   const invalid = Object.entries(answer.invalid)[0];
   if (invalid !== undefined) throw new TestError('INVALID_LOCATOR', `${JSON.stringify(invalid[0])} is not a CSS selector: ${invalid[1]}`);
+  if (expression !== undefined && answer.truncated) throw stale(`the window was read only in part (more than ${MAX_LOCATE_NODES} elements), so its matches may not be all of them`);
   const read = built(window, generation, answer, answer, false);
   const idOf = (id: string): string => nodeId(window, generation, id);
   const labels = new Map<string, readonly string[]>();
@@ -356,6 +357,5 @@ export async function locateIn(
     resolvedExpression = rewriteRoles(valueQueries, [read.root]);
   }
   const nodes = resolveExpression(resolvedExpression, [read.root], resolveOptions);
-  if (read.truncated) throw stale(`the window was read only in part (more than ${MAX_LOCATE_NODES} elements), so its matches may not be all of them`);
   return { nodes, screen: read.screen };
 }
