@@ -103,7 +103,7 @@ describe('disabled state', () => {
     });
   });
 
-  it('inherits aria-disabled from an ancestor, across a shadow root, until an aria-disabled="false" cuts the chain', async () => {
+  it('inherits aria-disabled from an ancestor, across a shadow root and through a slot, until an aria-disabled="false" cuts the chain', async () => {
     await page.setContent(`
       <div aria-disabled="true">
         <button data-testid="under-aria">Save</button>
@@ -117,7 +117,11 @@ describe('disabled state', () => {
         <button data-testid="in-toolbar">Bold</button>
       </div>
       <button data-testid="outside">Outside</button>
+      <x-locked><button data-testid="slotted">Slotted</button></x-locked>
+      <x-unlocked aria-disabled="true"><button data-testid="slotted-reenabled">Slotted again</button></x-unlocked>
       <script>
+        document.querySelector('x-locked').attachShadow({ mode: 'open' }).innerHTML = '<div aria-disabled="true"><slot></slot></div>';
+        document.querySelector('x-unlocked').attachShadow({ mode: 'open' }).innerHTML = '<div role="group" aria-disabled="false"><slot></slot></div>';
         const host = document.querySelector('x-host');
         const root = host.attachShadow({ mode: 'open' });
         const button = document.createElement('button');
@@ -135,6 +139,8 @@ describe('disabled state', () => {
       'own-aria': true,
       'in-toolbar': true,
       outside: false,
+      slotted: true,
+      'slotted-reenabled': false,
     });
     states.delete('host');
   });

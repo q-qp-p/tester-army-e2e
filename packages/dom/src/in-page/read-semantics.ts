@@ -2529,11 +2529,11 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return isA(root, ShadowRoot) ? root.host : null;
   };
 
-  const ariaDisabledInChain = memoizedUp((el) => parentOrHostOf(el), (el: Element): boolean => {
+  const ariaDisabledInChain = memoizedUp((el) => flatParentOf(el), (el: Element): boolean => {
     const attribute = (getAttr(el, 'aria-disabled') ?? '').toLowerCase();
     if (attribute === 'true') return true;
     if (attribute === 'false') return false;
-    const parent = parentOrHostOf(el);
+    const parent = flatParentOf(el);
     return parent === null ? false : ariaDisabledInChain(parent);
   });
 

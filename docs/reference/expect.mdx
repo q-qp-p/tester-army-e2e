@@ -166,7 +166,9 @@ the state the browser applies, not the attribute alone, as in Playwright:
 - A control inside a `<fieldset disabled>` is disabled unless it sits in
   that fieldset's first `<legend>`.
 - `aria-disabled="true"` on an ancestor disables the widgets below it until
-  an `aria-disabled="false"` cuts the chain.
+  an `aria-disabled="false"` cuts the chain. Unlike Playwright, the chain
+  follows slots, so a control slotted into a component's `aria-disabled`
+  wrapper is disabled too.
 - `aria-disabled` counts only on a role that supports it, such as `button`,
   `link`, `textbox`, or `option`. A `<div>`, a `<li>`, or an `<a>` without
   `href` stays enabled.
