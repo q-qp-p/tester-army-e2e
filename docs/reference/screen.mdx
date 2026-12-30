@@ -1278,6 +1278,9 @@ await screen.getByLabel('City').pressSequentially('War', { delay: 50 });
 - Focus, pauses, and keystrokes share the one action deadline: a pause is cut
   short at it and no character is sent past it.
 - The step records the locator, not the text, like `fill`.
+- On the web, a field that already has focus takes the text at its caret.
+  An `email` or `number` input has no caret position to set, so the browser
+  decides where the text goes.
 
 | Throws | When |
 | --- | --- |
@@ -1389,6 +1392,10 @@ focus(options?: ActionOptions): Promise<void>;
 ```ts
 await screen.getByLabel('Email').focus();
 ```
+
+On the web, a text field, textarea, or contenteditable element that did not
+have focus gets its caret at the end of its content. A focus handler on the
+page that selects the content still applies.
 
 #### `blur`
 

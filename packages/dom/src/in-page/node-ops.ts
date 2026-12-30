@@ -1128,6 +1128,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (isHtmlEl(target) && hasCustomFocus?.(target) === true) {
         return resetSelection && !wasFocused && isInput(target) ? 'customReset' : 'custom';
       }
+      const caretToEnd = !resetSelection && !wasFocused;
+      if (caretToEnd && (isInput(target) || isTextArea(target)) && target.selectionStart !== null) {
+        const end = target.value.length;
+        if (target.selectionStart !== end || target.selectionEnd !== end) target.setSelectionRange(end, end);
+      }
       let took = false;
       const onFocus = (event: Event): void => {
         if (event.target === target) took = true;
@@ -1144,6 +1149,30 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           try {
             target.setSelectionRange(0, 0);
           } catch {
+          }
+        } else if (caretToEnd && isEditableEl(target) && !isInput(target) && !isTextArea(target)) {
+          const doc = ownerDocOf(target);
+          const selection = doc.getSelection();
+          const anchor = selection?.anchorNode ?? null;
+          if (selection === null || (!selection.isCollapsed && anchor !== null && target.contains(anchor))) return 'held';
+          const walker = doc.createTreeWalker(target, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+            acceptNode: (at: Node) => {
+              if (at.parentElement?.isContentEditable !== true) return NodeFilter.FILTER_REJECT;
+              if (at.nodeType === Node.TEXT_NODE) return /\S/.test((at as Text).data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+              return tagOf(at as Element) === 'BR' || !isEditableEl(at as Element) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+            },
+          });
+          let last: Node | null = null;
+          for (let at = walker.nextNode(); at !== null; at = walker.nextNode()) last = at;
+          const parent = last?.parentNode ?? null;
+          if (last === null || parent === null) {
+            selection.selectAllChildren(target);
+            selection.collapseToEnd();
+          } else if (last.nodeType === Node.TEXT_NODE) {
+            selection.collapse(last, (last as Text).data.length);
+          } else {
+            const index = [...childNodesOf(parent)].indexOf(last as ChildNode);
+            selection.collapse(parent, tagOf(last as Element) === 'BR' ? index : index + 1);
           }
         }
         return 'held';

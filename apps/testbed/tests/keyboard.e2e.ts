@@ -633,13 +633,13 @@ test.describe('page keyboard', { platforms: ['web'], tags: ['playwright'] }, () 
     `));
 
     const editor = screen.locator('shadow-element > .editor').first();
-    await editor.pressSequentially('This is the first box: ');
+    await editor.pressSequentially(' This is the first box');
 
     const sectionEditor = screen.locator('section .editor');
-    await sectionEditor.pressSequentially('This is the second box: ');
+    await sectionEditor.pressSequentially(' This is the second box');
 
-    expect(await editor.textContent()).toBe('This is the first box: hello');
-    expect(await sectionEditor.textContent()).toBe('This is the second box: world');
+    expect(await editor.textContent()).toBe('hello This is the first box');
+    expect(await sectionEditor.textContent()).toBe('world This is the second box');
   });
 
   test('should type repeatedly in input in shadow dom', async ({ screen }) => {
