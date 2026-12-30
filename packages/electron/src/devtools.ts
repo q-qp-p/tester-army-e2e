@@ -53,8 +53,15 @@ const NODE_OP = `(() => {
   const ownOps = new Set(${JSON.stringify(Object.keys(OWN_OPS))});
   return (node, name, args) => (ownOps.has(name) ? own : shared)(node, name, args);
 })()`;
+const FRAME_OWNERS: ReadonlySet<string> = new Set(['IFRAME', 'FRAME', 'WEBVIEW']);
 const IN_VIEW = inView.toString();
 const ACTIVE_UNDER = activeUnder.toString();
+
+interface FocusedElement {
+  readonly nodeName: string;
+  readonly backendNodeId: number;
+  op<K extends 'takesText' | 'selectAll'>(name: K, args: Parameters<NodeOps[K]>): Promise<boolean>;
+}
 
 export interface PageReadOptions {
   readonly testIdAttribute: string;
@@ -309,16 +316,29 @@ export class DevTools {
     });
   }
 
-  focusedTakesText(page: PageTarget, replacing: boolean): Promise<boolean> {
+  focusedTextField(page: PageTarget, replacing: boolean): Promise<number | undefined> {
+    return this.onFocused(page, undefined, async (focused) => ((await focused.op('takesText', [replacing])) ? focused.backendNodeId : undefined));
+  }
+
+  selectFocused(page: PageTarget, field: number, send: (select: () => Promise<boolean>) => Promise<boolean>): Promise<boolean> {
+    return this.onFocused(page, false, (focused) => {
+      if (focused.backendNodeId !== field) return Promise.resolve(false);
+      return FRAME_OWNERS.has(focused.nodeName) ? Promise.resolve(true) : send(() => focused.op('selectAll', []));
+    });
+  }
+
+  private onFocused<T>(page: PageTarget, unfocused: T, run: (focused: FocusedElement) => Promise<T>): Promise<T> {
     return this.inWorld(page, async (session, executionContextId, objectGroup) => {
       const focusedUnder = async (objectId: string): Promise<string | undefined> =>
         (await session.send('Runtime.callFunctionOn', { objectId, functionDeclaration: ACTIVE_UNDER, arguments: [{ objectId }], objectGroup })).result.objectId;
       const { result: document } = await session.send('Runtime.evaluate', { expression: 'document', contextId: executionContextId, objectGroup });
       const first = document.objectId === undefined ? undefined : await focusedUnder(document.objectId);
-      if (first === undefined) return false;
+      if (first === undefined) return unfocused;
       let active: string = first;
+      let described: { readonly nodeName: string; readonly backendNodeId: number };
       for (;;) {
         const { node } = await session.send('DOM.describeNode', { objectId: active, depth: 1, pierce: true });
+        described = node;
         const closed = node.shadowRoots?.find((root) => root.shadowRootType === 'closed');
         if (closed === undefined) break;
         const { object: root } = await session.send('DOM.resolveNode', { backendNodeId: closed.backendNodeId, executionContextId, objectGroup });
@@ -326,14 +346,20 @@ export class DevTools {
         if (inner === undefined) break;
         active = inner;
       }
-      const { result } = await session.send('Runtime.callFunctionOn', {
-        objectId: await page.script(NODE_OP, executionContextId),
-        functionDeclaration: CALL,
-        objectGroup,
-        arguments: [{ objectId: active }, { value: 'takesText' satisfies keyof NodeOps }, { value: [replacing] }],
-        returnByValue: true,
+      return run({
+        nodeName: described.nodeName,
+        backendNodeId: described.backendNodeId,
+        op: async (name, args) => {
+          const { result } = await session.send('Runtime.callFunctionOn', {
+            objectId: await page.script(NODE_OP, executionContextId),
+            functionDeclaration: CALL,
+            objectGroup,
+            arguments: [{ objectId: active }, { value: name }, { value: args }],
+            returnByValue: true,
+          });
+          return result.value === true;
+        },
       });
-      return result.value === true;
     });
   }
 

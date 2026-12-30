@@ -9,7 +9,7 @@ const TYPED = 'Typed into the focused field.';
 const REFUSED = 'nothing that takes text has keyboard focus; tap the field first';
 
 function typingAgent() {
-  const values: string[] = [];
+  const values: { readonly value: string; readonly replace: boolean }[] = [];
   const answers: string[] = [];
   let calls = 0;
   let pending: string | undefined;
@@ -22,7 +22,7 @@ function typingAgent() {
     if (result === undefined) {
       pending = id;
 
-      return toolCall(id, 'type', { value: values.shift() });
+      return toolCall(id, 'type', values.shift());
     }
 
     answers.push(JSON.stringify(result.output));
@@ -31,9 +31,9 @@ function typingAgent() {
     return toolCall(id, 'complete_step', { status: 'passed', summary: 'Typed.' });
   });
 
-  async function typeInto(screen: ElectronScreen, agent: Agent, focus: () => void, value: string): Promise<string | undefined> {
+  async function typeInto(screen: ElectronScreen, agent: Agent, focus: () => void, value: string, replace = false): Promise<string | undefined> {
     await screen.evaluate(focus);
-    values.push(value);
+    values.push({ value, replace });
     await agent.act(`Type ${value}`);
 
     return answers.at(-1);
@@ -113,5 +113,41 @@ describe('the agent typing into the focused element', () => {
     expect(await typing.typeInto(screen, context.agent, () => document.querySelector<HTMLElement>(':focus')?.blur(), 'x')).toContain(REFUSED);
 
     await expect(screen.getByRole('status')).toHaveText('abcde');
+  });
+
+  it('replaces the text of a field whose app takes Ctrl+A for itself, of an editor that keeps its text outside the focused textarea, and of a field in a frame, and clears no field the shortcut moves focus to', async () => {
+    const typing = typingAgent();
+    await using context = await launchApp(oneWindow(`<title>Page</title>
+      <input id="name" aria-label="Name" value="old">
+      <div id="editor"><textarea id="keys" aria-label="Editor keys"></textarea><pre id="model">old text</pre></div>
+      <iframe srcdoc="<input value=old>"></iframe>
+      <input id="search" aria-label="Search" value="query">
+      <input id="draft" aria-label="Draft" value="Keep this draft">
+      <script>
+        const all = (event) => (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a';
+        document.addEventListener('keydown', (event) => { if (all(event)) event.preventDefault(); });
+        const keys = document.getElementById('keys');
+        const model = document.getElementById('model');
+        let selected = false;
+        keys.addEventListener('keydown', (event) => {
+          if (all(event)) selected = true;
+          else if (event.key === 'Delete' && selected) { model.textContent = ''; selected = false; }
+        });
+        keys.addEventListener('input', () => { model.textContent += keys.value; keys.value = ''; selected = false; });
+        document.getElementById('search').addEventListener('keydown', (event) => { if (all(event)) document.getElementById('draft').focus(); });
+      </script>`), { agents: { default: { model: typing.model } } });
+    await context.app.open();
+    const { screen } = context;
+    await expect.poll(() => screen.evaluate(() => document.querySelector('iframe')?.contentDocument?.querySelector('input')?.value)).toBe('old');
+
+    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('name')?.focus(), 'new', true)).toContain(TYPED);
+    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('keys')?.focus(), 'new', true)).toContain(TYPED);
+    expect(await typing.typeInto(screen, context.agent, () => document.querySelector('iframe')?.contentDocument?.querySelector('input')?.focus(), 'new', true)).toContain(TYPED);
+    expect(await typing.typeInto(screen, context.agent, () => document.getElementById('search')?.focus(), 'new', true)).toContain('ACTION_FAILED');
+
+    await expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('new');
+    await expect(screen.locator('#model')).toHaveText('new');
+    expect(await screen.evaluate(() => document.querySelector('iframe')?.contentDocument?.querySelector('input')?.value)).toBe('new');
+    await expect(screen.getByRole('textbox', { name: 'Draft' })).toHaveValue('Keep this draft');
   });
 });
